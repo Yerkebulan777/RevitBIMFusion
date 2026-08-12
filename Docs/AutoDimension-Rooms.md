@@ -4,7 +4,7 @@
 Первая половина конвейера (периметр) — в [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md).
 
 Ribbon **Auto Dimension** → `AutoDimensionCommand` → `AutoDimensiondHandler` → `PlanDimensionCoordinator.Execute`.
-Только **активный** `ViewPlan` (Floor Plan, `Discipline` Architectural, ориентация **Project North**) + `GenLevel`. Оси Grid **не участвуют**.
+Только **активный** `ViewPlan` (Floor Plan, `Discipline` Architectural, ориентация **Project North**) + `GenLevel`. Оси Grid **не участвуют**, кроме шага **9.2** (удлинение победителя hole-пары).
 
 **Результат (помещения):** отладочные `DetailLine` границ помещений (HSV по комнате, серый для merged).
 
@@ -23,12 +23,14 @@ Ribbon **Auto Dimension** → `AutoDimensionCommand` → `AutoDimensiondHandler`
 | **5** | Взять помещения уровня (валидные, Area>0, по убыванию площади) | `RoomBoundaryCollector.GetRoomsOnLevel` | `ViewPlan` → `Room[]` |
 | **6** | finish-контур (IFC) + привязка ElementId (с подстановкой последнего валидного) + **вес** элемента + тесселляция; **отсева здесь нет** (подшаги 6.1–6.5) | `RoomBoundaryCollector.Collect` | `Room[]` → сырые (по одному элементу) `RoomBoundarySegment[]` |
 | **8** | **Build** finish-линий (нормаль + оси; отсев коротких реально скрытых < 1500 мм) → двухэтапный жадный merge (внутри `Room.Id`, затем общий; вес группы = min весов граней); между этапами merge отсева нет (подшаги 8.0–8.2) | `RoomOffsetLineBuilder.Build` → `RoomLineMerger.MergeLines` | сегменты → смерженные finish-`RoomLine[]` |
-| **9** | Табличный inward-offset одной величиной на линию (площадь = max среди `Rooms`, длина группы), затем **весь** отсев: длина по весу → sharedSmall → вложенные встречные (подшаги 9.1–9.4a) | `RoomOffsetLineBuilder.ApplyOffset` → `RoomBoundaryFilter.Apply` | finish-`RoomLine[]` → отфильтрованные офсетнутые `RoomLine[]` |
-| **9.5** | Дотянуть оба конца до ближней грани перпендикулярной стены, видимой на активном виде (не дальше половины длины линии); после отсева | `RoomLineWallExtender.Extend` | `RoomLine[]` + `view` → раздвинутые `AlongMin`/`AlongMax` |
+| **9.1** | Табличный inward-offset одной величиной на линию (площадь = max среди `Rooms`, длина группы) | `RoomOffsetLineBuilder.ApplyOffset` | finish-`RoomLine[]` → офсетнутые `RoomLine[]` |
+| **9.2** | Пары `RoomHole` → победитель → удлинение только победителя до Grid/стены → немедленный drop проигравшей стороны | `RoomHolePairResolver.Apply` | офсетнутые `RoomLine[]` → список без loser'ов hole-пар |
+| **9.3–9.4a** | Отсев по итоговой линии: длина по весу → sharedSmall → вложенные встречные | `RoomBoundaryFilter.Apply` | `RoomLine[]` → отфильтрованные `RoomLine[]` |
+| **9.5** | Дотянуть оба конца до ближней грани перпендикулярной стены, видимой на активном виде (не дальше допустимой дальности — фикс `RoomHoleWallReachMaxMm` для `RoomHole`, иначе длина линии); после отсева | `RoomLineWallExtender.Extend` | `RoomLine[]` + `view` → раздвинутые `AlongMin`/`AlongMax` |
 | **10** | Нарисовать отладочные линии помещений (HSV по комнате, серый для merged), сняв линии прошлого запуска | `PlanDebugLineHelper.RemovePreviousDebugLines` → `RoomDimensionService.DrawDebugLines` | линии → `DetailLine` |
 
 **Фазы транзакций** (`PlanDimensionCoordinator.Execute`):
-- Вне основной TX: `ClearRoomPolygonCache` → **4** (Room Bounding, отдельная Commit-TX) → **5 → 6** (`Collect`: сбор граней → finish-линии → жадный merge **8** → offset **9** → отсев) → **9.5** (дотягивание концов).
+- Вне основной TX: `ClearRoomPolygonCache` → **4** (Room Bounding, отдельная Commit-TX) → **5 → 6** (`Collect`: сбор граней → finish-линии → жадный merge **8** → offset **9.1** → hole-пары **9.2** → отсев **9.3–9.4a**) → **9.5** (дотягивание концов).
 - Одна основная TX: снятие debug-линий прошлого запуска → контур периметра **3** → отрисовка помещений **10**.
 - После TX: итог `== Итог: периметр …, комнаты … ==` и DBG-сводка `RoomSide` (`GeometryHelper.LogRoomSideNormalSummary`).
 
@@ -49,7 +51,8 @@ flowchart LR
   B --> L["8.1 RoomLineMerger<br/>локальный greedy merge по Room.Id<br/>до пустой очереди"]
   L --> G["8.2 RoomLineMerger<br/>общий greedy merge<br/>до пустой очереди, без отсева"]
   G --> O["9.1 ApplyOffset<br/>таблица inward, max Area"]
-  O --> F["9.3–9.4a RoomBoundaryFilter.Apply<br/>длина по весу → sharedSmall → вложенные встречные"]
+  O --> H["9.2 RoomHolePairResolver<br/>пары → победитель → удлинение → drop loser"]
+  H --> F["9.3–9.4a RoomBoundaryFilter.Apply<br/>длина по весу → sharedSmall → вложенные встречные"]
   F --> E["9.5 RoomLineWallExtender"]
   E --> D["10 DrawDebugLines"]
 ```
@@ -260,7 +263,7 @@ RoomPolygonProbeMm = 150)` — нормаль в сторону interior пом�
 - допустимость пары определяется предикатами `SegmentMergePredicate`: параллельность
   (`|sin| ≤ sin 3°`), **сонаправленность перпендикуляров** (`Perpendicular · Perpendicular > 0`),
   Δperp ≤ `FinishBoundaryMergeMm` (**300 мм**),
-  разрыв вдоль оси ≤ `CollinearGapMm` (**1000 мм** — шире Δperp, добирает простенки и проёмы). Строгое условие сонаправленности значит,
+  разрыв вдоль оси ≤ `CollinearGapMm` (**1000 мм**), либо ≤ `CollinearGapMm × RoomHoleMergeGapFactor` (**3000 мм**), если вес **любой** стороны пары — `RoomHole` (шире Δperp, добирает простенки и проёмы). Строгое условие сонаправленности значит,
   что противоположные стороны комнаты и стена между двумя комнатами (встречные нормали) не сливаются,
   как бы ни были близки геометрически;
 - **сравнение относительное.** `PerpOffset`/`AlongMin`/`AlongMax` — не расстояния, а координаты,
@@ -286,10 +289,11 @@ RoomPolygonProbeMm = 150)` — нормаль в сторону interior пом�
 
 ---
 
-## 9 — табличный offset + весь отсев (шаг 9)
+## 9 — табличный offset, hole-пары, отсев (шаги 9.1–9.4a)
 
 `RoomOffsetLineBuilder.ApplyOffset(mergedLines)` → офсетнутые `RoomLine[]`, затем
-`RoomBoundaryFilter.Apply(offsetLines, logger)` → `List<RoomLine>`. Оба вызова — внутри `Collect` (шаг 6),
+`RoomHolePairResolver.Apply(offsetLines, view, logger)` → список без проигравших сторон hole-пар,
+затем `RoomBoundaryFilter.Apply(...)` → `List<RoomLine>`. Все три вызова — внутри `Collect` (шаг 6),
 вне основной транзакции; отрисовка (10) — в TX.
 
 **9.1 — величина отступа внутрь.**
@@ -315,6 +319,44 @@ RoomPolygonProbeMm = 150)` — нормаль в сторону interior пом�
 
 Условия попарно взаимоисключающие, поэтому срабатывает не более одной поправки площади и одной
 поправки длины. `ApplyOffset` делает `PerpOffset += MmToFoot(offsetMm)` — одна ровная линия на группу.
+
+**9.2 — пары `RoomHole`, победитель, удлинение, drop loser.**
+
+`RoomHolePairResolver.Apply(lines, view, logger)` — после offset, до общего фильтра. Одиночный
+`RoomHole` без встречной пары здесь не трогается (только шанс смержиться на шаге 8).
+
+**Кандидат в пару** — две линии после offset, обе **pure** `RoomHole` (`Weight == RoomHole` и
+все `Segments[i].Weight == RoomHole`; смешанные wall+hole после gap×3 merge **не** парятся), и все
+пункты истинны:
+
+1. общий `BoundaryElementId` в `Segments` (не `InvalidElementId`);
+2. встречные inward-нормали: `Perpendicular · Perpendicular < 0`;
+3. параллель осей — `SegmentMergePredicate.AreParallel`, допуск `sin 3°` (как merge);
+4. **и** одно из: `Dominant.Room.Id` совпадает, **или** `|Δperp| ≤ RoomHolePairMaxPerpMm` (**1500 мм**)
+   после `ProjectInto` в базис более длинной (целые мм через `FootToWholeMm`).
+
+**Жадность пар:** пока есть непокрытые кандидаты — пара с мин. `|Δperp|`, затем мин. разницей длин
+(целые мм), затем стабильный tie-break по id. Каждая линия — не больше чем в одной паре. При 3+ hole
+с одним `ElementId` остаток без пары не удлиняется и не отсекается в 9.2.
+
+**Победитель (до удлинения):** (1) короче по `AlongMax − AlongMin` (целые мм); (2) длины равны →
+ближе к ближайшей цели Grid **или** стене (мин. досягаемость любого конца, без порога 3000 — только
+сравнение); (3) ничья → меньший стабильный ключ (`Dominant.BoundaryElementId` / `UniqueId` комнаты).
+Loser **сразу** удаляется. Удлиняется **только** победитель; длину после удлинения с loser'ом **не**
+пересравниваем.
+
+**Удлинение победителя** — меняются только `AlongMin` / `AlongMax` (концы независимо). Цели:
+
+| Цель | Условия |
+|------|---------|
+| Grid (`OST_Grids` на активном виде) | прямая ось; дуга — skip; hit луча вдоль линии |
+| Стена | прямая `LocationCurve`; не витраж; **видима** (`IsElementVisibleInView`); толщина **≥** `RoomBoundingWallOnMinWidthMm` (**100 мм**); ближняя грань (ось − halfWidth), как 9.5 |
+
+**На конец:** (1) если до ближайшего Grid `dist ≤ RoomHoleGridFlushMm` (**500 мм**) → тянем **только к Grid**;
+(2) иначе среди Grid и стен с `dist ≤ RoomHoleExtendMaxMm` (**3000 мм**) — ближайшая. Нет цели в пороге →
+конец не двигаем. 9.5 после фильтра может ещё дотянуть победителя — допустимо.
+
+Лог: DBG `room-hole: пар {P}, удлинено концов {H}, отсеяно {Dropped}`.
 
 **9.3 — отсев по длине и весу (по итоговой линии).**
 Длина (`AlongMax − AlongMin`) сравнивается с порогом **своего веса**
@@ -374,7 +416,7 @@ RoomPolygonProbeMm = 150)` — нормаль в сторону interior пом�
    конец не меняется. Дальность = `RoomHoleWallReachMaxMm` (3000 мм, фикс) для `RoomHole` (шахты/колонны
    — грань дыры коротка сама по себе, длина линии не годится в качестве порога); для остальных весов —
    длина самой линии.
-4. **Порядок.** После 9.3/9.4/9.4a: пороги судят длину до дотягивания.
+4. **Порядок.** После 9.2/9.3/9.4/9.4a: пороги судят длину до дотягивания.
 5. **Лог.** DBG `room-линии: концов дотянуто до стены {Hits} из {Total} (остальные без продления)`.
 
 ---
@@ -414,7 +456,13 @@ RoomPolygonProbeMm = 150)` — нормаль в сторону interior пом�
 |-----------|----------|------------|
 | `MinLengthMmForWeight(w)` | 5 / 25 / 50 / 150 / 1500 / 5000 мм | min итоговая длина смерженной линии по `BoundaryWeight` `RoomHole`…`Invisible` (шаг 9.3) |
 | `FinishBoundaryMergeMm` | 300 мм | жадный merge **finish**-линий на каждом из двух этапов: Δperp (шаг 8) |
-| `CollinearGapMm` | 1000 мм | along-gap при merge коллинеарных — периметр и finish-линии комнат (шаг 8). После каждого pair-merge обновляются finish-`PerpOffset` и общий интервал группы, а не сам порог. Merge идёт **до** offset (9) и **до пост-merge отсева** (9.3+) — отброшенные позже грани работают мостом; короткие реально скрытые уже отсеяны в Build (8.0) |
+| `CollinearGapMm` | 1000 мм | along-gap при merge коллинеарных — периметр и finish-линии комнат (шаг 8). Для пар с участием `RoomHole` — × `RoomHoleMergeGapFactor` (**3000 мм**). После каждого pair-merge обновляются finish-`PerpOffset` и общий интервал группы, а не сам порог. Merge идёт **до** offset (9.1) и **до пост-merge отсева** (9.3+) — отброшенные позже грани работают мостом; короткие реально скрытые уже отсеяны в Build (8.0) |
+| `RoomHoleMergeGapFactor` | 3 | множитель `CollinearGapMm` для пар merge с `RoomHole` (шаг 8) |
+| `RoomHolePairMaxPerpMm` | 1500 мм | max `\|Δperp\|` для hole-пары без общей комнаты (шаг 9.2) |
+| `RoomHoleExtendMaxMm` | 3000 мм | max досягаемость конца победителя hole-пары до Grid/стены (шаг 9.2) |
+| `RoomHoleGridFlushMm` | 500 мм | «вплотную к оси» → удлинение только к Grid на этот конец (шаг 9.2) |
+| `RoomBoundingWallOnMinWidthMm` | 100 мм | reuse: мин. толщина стены-цели удлинения победителя hole-пары (шаг 9.2); также Room Bounding on (шаг 4) |
+| `RoomHoleWallReachMaxMm` | 3000 мм | reuse-цель другая: max дальность луча в 9.5 для линий веса `RoomHole` (не зависит от длины самой линии) |
 | `PreMergeHiddenMinLengthMm` | 1500 мм | в Build (8.0): реально скрытый на виде (`IsElementVisibleInView`) сегмент короче порога не становится finish-линией |
 | `ElementMatchToleranceMm` | 300 мм | IFC ↔ BoundarySegment; при промахе подставляется последний валидный id помещения (6.4) |
 | `SmallRoomAreaM2` | 10 м² | `sharedSmall`, отсев после merge (шаг 9.4) — совпадает с `RoomOffsetMediumAreaM2` случайно, шаги независимы |
@@ -473,7 +521,8 @@ Runtime: вес линий помещений = 5.
 | Линия съехала со стены / нарисована под углом | базис и смещение группы берутся у самой длинной грани и взвешиваются по длине (шаг 8); если линия всё равно косая — проверить ортонормированность `Perpendicular` (8.0) и WRN/ERR `RoomSide fail` |
 | Пропала стена между двумя малыми помещениями | `sharedSmall` (9.4): счётчик `shared` в DBG `отсев линий`; из пары остаётся одна линия — большего помещения |
 | Пропала короткая линия у длинной параллельной | вложенные встречные (9.4a): зазор смещённых линий <= 1500 мм, встречные нормали, along целиком внутри; счётчик `вложенных встречных` в DBG `отсев линий` |
-| Мало room-линий | DBG `room-границы: сегментов {Raw} → finish {Finish} → merge {Merged}; без id {Unresolved}` (шаги 6 → 8), DBG `room-offset: …` (шаг 9.1) и DBG `отсев линий: {Merged}→{Final}; …` (шаги 9.3–9.4a) |
+| Мало room-линий | DBG `room-границы: сегментов {Raw} → finish {Finish} → merge {Merged}; без id {Unresolved}` (шаги 6 → 8), DBG `room-offset: …` (шаг 9.1), DBG `room-hole: пар …, удлинено концов …, отсеяно …` (шаг 9.2) и DBG `отсев линий: {Merged}→{Final}; …` (шаги 9.3–9.4a) |
+| Две стороны шахты/колонны вместо одной | hole-пара (9.2): DBG `room-hole: пар …`; проигравшая сторона drop до фильтра; одиночный `RoomHole` без пары — только merge на шаге 8 |
 | Грань без элемента | `без id {Unresolved}` в DBG `room-границы: …` — счётчик подстановок последнего валидного id (6.4), не отказов |
 | Конец линии не дотянут до стены | DBG шага 9.5: стена невидима / дуга / витраж / не перпендикулярна / нет пересечения / дальше допустимой дальности (RoomHole — 3000 мм фикс, иначе длина линии) |
 | Линии помещений не построены | WRN `room-линии: не построены из {BoundaryCount} сегментов` (шаг 8.0) |
@@ -494,6 +543,9 @@ Runtime: вес линий помещений = 5.
 | 2026-08-12 | Короткие реально скрытые до merge (шаг 8.0) | — → `PreMergeHiddenMinLengthMm` (**1500 мм**) | В Build сегмент с `!IsElementVisibleInView` и длиной < 1500 мм не становится finish-линией; длинные скрытые и `Invisible` по группе остаются мостом |
 | 2026-08-12 | Δperp merge (шаг 8) | `FinishBoundaryMergeOverlapPerpMm` (500 мм) + ветка overlap → один `FinishBoundaryMergeMm` (**300 мм**) | Допуск пары — только Δperp и along-gap; отдельный порог при перекрытии along-интервалов убран |
 | 2026-08-12 | Along-gap merge | `ContourCollinearGapMm` 1500 / `FinishBoundaryMergeGapMm` 1000 → один `CollinearGapMm` (**1000 мм**) | Along-gap одинаков для периметра и комнат; Contour/Finish-алиасы убраны |
+| 2026-08-13 | Дальность 9.5 для `RoomHole` (шаг 9.5) | половина длины линии → длина линии, затем → фикс `RoomHoleWallReachMaxMm` (**3000 мм**) | Грань дыры (колонна/шахта) коротка сама по себе — длина собственной линии не годится в качестве порога дотягивания до стены |
+| 2026-08-13 | RoomHole merge gap (шаг 8) | — → `RoomHoleMergeGapFactor` (**3**) | Пары с участием `RoomHole`: along-gap = `CollinearGapMm × 3` (**3000 мм**) |
+| 2026-08-13 | Hole-пары после offset (шаг 9.2) | — → `RoomHolePairResolver` | Встречные `RoomHole` с общим ElementId → победитель (короче) → удлинение до Grid/стены → немедленный drop loser; Grid только здесь |
 
 ## Глоссарий
 

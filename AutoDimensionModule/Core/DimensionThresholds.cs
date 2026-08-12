@@ -68,6 +68,15 @@ internal static class DimensionThresholds
     // по длине, отсеивается (шаг 9.4a).
     public const double NestedOppositeMaxGapMm = 1500.0;
 
+    // Множитель CollinearGapMm для пар merge с участием RoomHole (шаг 8).
+    public const double RoomHoleMergeGapFactor = 3.0;
+    // Max |Δperp| для hole-пары без общей комнаты (шаг 9.2).
+    public const double RoomHolePairMaxPerpMm = 1500.0;
+    // Max досягаемость конца победителя hole-пары до Grid/стены (шаг 9.2).
+    public const double RoomHoleExtendMaxMm = 3000.0;
+    // Конец «вплотную» к Grid → удлинение только к оси (шаг 9.2).
+    public const double RoomHoleGridFlushMm = 500.0;
+
     // ── Дотягивание концов до стены (шаг 9.5) ────────────────────────────────────────
 
     // RoomHole (шахты/колонны): грань дыры коротка сама по себе, поэтому дальность луча

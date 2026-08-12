@@ -1,7 +1,7 @@
 # Авторазмеры — оглавление
 
 Ribbon **Auto Dimension** → `AutoDimensionCommand` → `AutoDimensiondHandler` → `PlanDimensionCoordinator.Execute`.
-Только **активный** `ViewPlan` (Floor Plan, `Discipline` Architectural, ориентация **Project North**) + `GenLevel`. Оси Grid **не участвуют**.
+Только **активный** `ViewPlan` (Floor Plan, `Discipline` Architectural, ориентация **Project North**) + `GenLevel`. Оси Grid **не участвуют**, кроме шага **9.2** (удлинение победителя hole-пары).
 
 **Результат:** отладочные `DetailLine` периметра и помещений (выделение периметральных элементов в Revit не выполняется).
 
@@ -16,7 +16,7 @@ Ribbon **Auto Dimension** → `AutoDimensionCommand` → `AutoDimensiondHandler`
 | Документ | Содержание |
 |----------|-----------|
 | [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) | **Шаги 1–4.** Сбор элементов, flood-fill периметр, отладочный контур (чёрные/красные линии), Room Bounding |
-| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | **Шаги 5–10.** Помещения на уровне, IFC finish-контур + привязка ElementId + вес, finish-линии → двухэтапный жадный merge → табличный offset внутрь → отсев по весу/shared/вложенным встречным, дотягивание концов, отрисовка |
+| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | **Шаги 5–10.** Помещения на уровне, IFC finish-контур + привязка ElementId + вес, finish-линии → двухэтапный жадный merge → табличный offset внутрь → hole-пары **9.2** → отсев по весу/shared/вложенным встречным, дотягивание концов, отрисовка |
 
 ## Карта шагов (полный конвейер)
 
@@ -28,8 +28,10 @@ flowchart TB
   S4 --> S5[5 GetRoomsOnLevel]
   S5 --> S6[6 Collect: IFC-контур + ElementId + тесселляция]
   S6 --> S8[8 RoomLineMerger: finish-линии, внутри Room.Id, затем между помещениями]
-  S8 --> S9[9 RoomOffsetLineBuilder.ApplyOffset + RoomBoundaryFilter.Apply]
-  S9 --> S95[9.5 RoomLineWallExtender]
+  S8 --> S91[9.1 RoomOffsetLineBuilder.ApplyOffset]
+  S91 --> S92[9.2 RoomHolePairResolver]
+  S92 --> S93[9.3–9.4a RoomBoundaryFilter.Apply]
+  S93 --> S95[9.5 RoomLineWallExtender]
   S95 --> S10[10 RemovePreviousDebugLines + RoomDimensionService]
   S3 --> TX[Transaction]
   S10 --> TX
@@ -37,7 +39,7 @@ flowchart TB
 ```
 
 **Фазы транзакций** (`PlanDimensionCoordinator.Execute`):
-- Вне основной TX: `ClearRoomPolygonCache` → **1 → 2** (периметр) → **4** (Room Bounding — отдельная Commit-TX) → **5 → 6** (`Collect`: сбор граней → finish-линии → жадный merge **8** → offset **9** → отсев) → **9.5** (дотягивание концов).
+- Вне основной TX: `ClearRoomPolygonCache` → **1 → 2** (периметр) → **4** (Room Bounding — отдельная Commit-TX) → **5 → 6** (`Collect`: сбор граней → finish-линии → жадный merge **8** → offset **9.1** → hole-пары **9.2** → отсев **9.3–9.4a**) → **9.5** (дотягивание концов).
 - Одна основная TX: снятие debug-линий прошлого запуска → отладочный контур **3** → отрисовка помещений **10**.
 - После TX: итог `== Итог: периметр {N}, комнаты {M} ==` и DBG-сводка `RoomSide: …` — выделение в Revit не выполняется.
 - Периметр пуст после шага 2 → `Failure`, комнаты не считаются.

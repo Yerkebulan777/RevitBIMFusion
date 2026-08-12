@@ -16,6 +16,13 @@ internal static class RoomLineMerger
         Math.Sin(RoomLineMergeOrdering.BucketDegrees * Math.PI / 180.0);
     private static readonly double ParallelOffsetFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeMm);
     private static readonly double CollinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
+    private static readonly double RoomHoleCollinearGapFt =
+        UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm * DimensionThresholds.RoomHoleMergeGapFactor);
+
+    private static double ResolveCollinearGapFt(RoomLine left, RoomLine right) =>
+        left.Weight == BoundaryWeight.RoomHole || right.Weight == BoundaryWeight.RoomHole
+            ? RoomHoleCollinearGapFt
+            : CollinearGapFt;
 
     // Двухэтапный greedy merge finish-линий (до табличного offset).
     public static List<RoomLine> MergeLines(IReadOnlyList<RoomLine> rawLines, ILogger? logger = null)
@@ -234,13 +241,15 @@ internal static class RoomLineMerger
 
         if (perpGap > ParallelOffsetFt)
         {
-            LogMergeReject(logger, left, right, "perp", perpGap, ParallelOffsetFt, alongGap);
+            LogMergeReject(logger, left, right, "perp", perpGap, ParallelOffsetFt, alongGap, ResolveCollinearGapFt(left, right));
             return false;
         }
 
-        if (alongGap > CollinearGapFt)
+        double alongGapThresholdFt = ResolveCollinearGapFt(left, right);
+
+        if (alongGap > alongGapThresholdFt)
         {
-            LogMergeReject(logger, left, right, "along", perpGap, ParallelOffsetFt, alongGap);
+            LogMergeReject(logger, left, right, "along", perpGap, ParallelOffsetFt, alongGap, alongGapThresholdFt);
             return false;
         }
 
@@ -255,7 +264,8 @@ internal static class RoomLineMerger
         string reason,
         double perpGapFt,
         double perpThresholdFt,
-        double alongGapFt)
+        double alongGapFt,
+        double alongThresholdFt)
     {
         logger?.LogDebug(
             "merge-reject: {Left}/{Right} {Reason} Δperp={PerpMm}/{ThrMm} gap={AlongMm}/{GapThrMm} room={Room}",
@@ -265,7 +275,7 @@ internal static class RoomLineMerger
             UnitManager.FootToWholeMm(perpGapFt),
             UnitManager.FootToWholeMm(perpThresholdFt),
             UnitManager.FootToWholeMm(alongGapFt),
-            UnitManager.FootToWholeMm(CollinearGapFt),
+            UnitManager.FootToWholeMm(alongThresholdFt),
             left.Dominant.Room.Id);
     }
 

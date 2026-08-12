@@ -70,6 +70,7 @@ internal static class RoomBoundaryCollector
         List<RoomLine> finishLines = RoomOffsetLineBuilder.Build(segments, view, logger);
         List<RoomLine> mergedLines = RoomLineMerger.MergeLines(finishLines, logger);
         List<RoomLine> offsetLines = RoomOffsetLineBuilder.ApplyOffset(mergedLines, logger);
+        List<RoomLine> holeResolvedLines = RoomHolePairResolver.Apply(offsetLines, view, logger);
 
         logger?.LogDebug(
             "room-границы: сегментов {Raw} → finish {Finish} → merge {Merged}; без id {Unresolved}",
@@ -78,7 +79,7 @@ internal static class RoomBoundaryCollector
             mergedLines.Count,
             unresolved);
 
-        return RoomBoundaryFilter.Apply(offsetLines, logger);
+        return RoomBoundaryFilter.Apply(holeResolvedLines, logger);
     }
 
     // Двухфазный обход IFC-петель: (1) ElementId + тесселляция + площадь → внешний = max |area|;
