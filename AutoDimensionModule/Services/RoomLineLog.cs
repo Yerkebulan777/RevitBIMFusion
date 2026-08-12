@@ -2,31 +2,56 @@ using System.Text;
 using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
 internal static class RoomLineLog
 {
-    public static string Format(RoomLine line)
+    public static string Rooms(IReadOnlyList<Room> rooms)
     {
         var text = new StringBuilder();
-        _ = text.Append("weight=").Append(line.Weight);
-        _ = text.Append(" lenMm=").Append(UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin));
-        _ = text.Append(" minMm=").Append(DimensionThresholds.MinLengthMmForWeight(line.Weight));
-        _ = text.Append(" rooms=[").Append(Rooms(line.Rooms)).Append(']');
-        _ = text.Append(" segs=[").Append(Segments(line.Segments)).Append(']');
+        AppendRooms(text, rooms);
         return text.ToString();
     }
 
-    public static string Rooms(IReadOnlyList<Room> rooms)
+    public static string Segments(IReadOnlyList<RoomBoundarySegment> segments)
     {
-        if (rooms.Count == 0)
+        var text = new StringBuilder();
+        AppendSegments(text, segments);
+        return text.ToString();
+    }
+
+    public static void Append(StringBuilder lines, RoomLine line, string reason = "")
+    {
+        if (reason.Length > 0)
         {
-            return string.Empty;
+            _ = lines.Append(reason).Append(' ');
         }
 
-        var text = new StringBuilder();
+        _ = lines.Append("weight=").Append(line.Weight);
+        _ = lines.Append(" lenMm=").Append(UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin));
+        _ = lines.Append(" minMm=").Append(DimensionThresholds.MinLengthMmForWeight(line.Weight));
+        _ = lines.Append(" rooms=[");
+        AppendRooms(lines, line.Rooms);
+        _ = lines.Append("] segs=[");
+        AppendSegments(lines, line.Segments);
+        _ = lines.Append("]\n");
+    }
+
+    public static void LogDrops(ILogger? logger, StringBuilder drops)
+    {
+        if (drops.Length == 0)
+        {
+            return;
+        }
+
+        logger?.LogDebug("room-drop:\n{Lines}", drops);
+    }
+
+    private static void AppendRooms(StringBuilder text, IReadOnlyList<Room> rooms)
+    {
         for (int index = 0; index < rooms.Count; index++)
         {
             if (index > 0)
@@ -36,18 +61,10 @@ internal static class RoomLineLog
 
             _ = text.Append(rooms[index].Id);
         }
-
-        return text.ToString();
     }
 
-    public static string Segments(IReadOnlyList<RoomBoundarySegment> segments)
+    private static void AppendSegments(StringBuilder text, IReadOnlyList<RoomBoundarySegment> segments)
     {
-        if (segments.Count == 0)
-        {
-            return string.Empty;
-        }
-
-        var text = new StringBuilder();
         for (int index = 0; index < segments.Count; index++)
         {
             if (index > 0)
@@ -60,17 +77,5 @@ internal static class RoomLineLog
             _ = text.Append(':');
             _ = text.Append(segment.Weight);
         }
-
-        return text.ToString();
-    }
-
-    public static void Append(StringBuilder lines, string reason, RoomLine line)
-    {
-        if (reason.Length > 0)
-        {
-            _ = lines.Append(reason).Append(' ');
-        }
-
-        _ = lines.Append(Format(line)).Append('\n');
     }
 }

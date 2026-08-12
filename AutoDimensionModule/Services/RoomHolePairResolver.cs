@@ -58,7 +58,7 @@ internal static class RoomHolePairResolver
         {
             if (loserIndices.Contains(index))
             {
-                RoomLineLog.Append(drops, "hole", lines[index]);
+                RoomLineLog.Append(drops, lines[index], "hole");
                 continue;
             }
 
@@ -70,10 +70,7 @@ internal static class RoomHolePairResolver
             pairs.Count,
             extendedEnds,
             loserIndices.Count);
-        if (drops.Length > 0)
-        {
-            logger?.LogDebug("room-drop:\n{Lines}", drops);
-        }
+        RoomLineLog.LogDrops(logger, drops);
 
         return result;
     }

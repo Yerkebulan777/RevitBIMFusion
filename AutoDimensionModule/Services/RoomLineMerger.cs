@@ -40,7 +40,7 @@ internal static class RoomLineMerger
         var groupLines = new StringBuilder();
         foreach (RoomLine line in groups)
         {
-            RoomLineLog.Append(groupLines, string.Empty, line);
+            RoomLineLog.Append(groupLines, line);
         }
 
         if (groupLines.Length > 0)

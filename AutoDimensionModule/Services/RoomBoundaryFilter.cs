@@ -27,7 +27,7 @@ internal static class RoomBoundaryFilter
             if (UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin) < DimensionThresholds.MinLengthMmForWeight(line.Weight))
             {
                 filteredShort++;
-                RoomLineLog.Append(drops, "short", line);
+                RoomLineLog.Append(drops, line, "short");
                 continue;
             }
 
@@ -46,14 +46,14 @@ internal static class RoomBoundaryFilter
                 && HasLosingOppositeSide(byBoundaryElement, line))
             {
                 filteredSharedSmall++;
-                RoomLineLog.Append(drops, "shared", line);
+                RoomLineLog.Append(drops, line, "shared");
                 continue;
             }
 
             if (lengthPassed.Any(cover => !ReferenceEquals(cover, line) && LosesToNestedCover(line, cover)))
             {
                 filteredNested++;
-                RoomLineLog.Append(drops, "nested", line);
+                RoomLineLog.Append(drops, line, "nested");
                 continue;
             }
 
@@ -67,10 +67,7 @@ internal static class RoomBoundaryFilter
             filteredShort,
             filteredSharedSmall,
             filteredNested);
-        if (drops.Length > 0)
-        {
-            logger?.LogDebug("room-drop:\n{Lines}", drops);
-        }
+        RoomLineLog.LogDrops(logger, drops);
 
         return final;
     }
