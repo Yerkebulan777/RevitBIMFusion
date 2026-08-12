@@ -84,14 +84,14 @@ internal static class RoomLineMerger
         var candidates = new CandidateSet();
         void SeedNeighborCandidates(int lineId, bool onlyGreaterIds)
         {
-            (int Prev, int Self, int Next) neighborBuckets = RoomLineMergeOrdering.NeighborBuckets(bucketById[lineId]);
+            (int Prev, int Self, int Next) = RoomLineMergeOrdering.NeighborBuckets(bucketById[lineId]);
             for (int neighborIndex = 0; neighborIndex < 3; neighborIndex++)
             {
                 int bucket = neighborIndex switch
                 {
-                    0 => neighborBuckets.Prev,
-                    1 => neighborBuckets.Self,
-                    _ => neighborBuckets.Next,
+                    0 => Prev,
+                    1 => Self,
+                    _ => Next,
                 };
 
                 if (!idsByBucket.TryGetValue(bucket, out HashSet<int>? bucketIds))

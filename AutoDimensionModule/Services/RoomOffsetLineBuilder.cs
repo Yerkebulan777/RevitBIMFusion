@@ -1,4 +1,3 @@
-using System.Linq;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;

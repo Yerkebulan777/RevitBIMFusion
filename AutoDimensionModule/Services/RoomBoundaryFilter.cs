@@ -1,4 +1,3 @@
-using System.Linq;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
@@ -191,23 +190,8 @@ internal static class RoomBoundaryFilter
             line.AlongMax,
             line.PerpOffset);
 
-        if (UnitManager.FootToWholeMm(Math.Abs(perpOffset - cover.PerpOffset)) >= DimensionThresholds.NestedOppositeMaxGapMm)
-        {
-            return false;
-        }
-
-        if (UnitManager.FootToWholeMm(cover.AlongMin - alongMin) > 0
-            || UnitManager.FootToWholeMm(alongMax - cover.AlongMax) > 0)
-        {
-            return false;
-        }
-
-        if (lineLengthMm < coverLengthMm)
-        {
-            return true;
-        }
-
-        return InwardOffsetMm(line) > InwardOffsetMm(cover);
+        return UnitManager.FootToWholeMm(Math.Abs(perpOffset - cover.PerpOffset)) < DimensionThresholds.NestedOppositeMaxGapMm && UnitManager.FootToWholeMm(cover.AlongMin - alongMin) <= 0
+            && UnitManager.FootToWholeMm(alongMax - cover.AlongMax) <= 0 && (lineLengthMm < coverLengthMm || InwardOffsetMm(line) > InwardOffsetMm(cover));
     }
 
     private static double InwardOffsetMm(RoomLine line)

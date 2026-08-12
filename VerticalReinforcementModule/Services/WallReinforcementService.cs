@@ -37,7 +37,7 @@ public sealed class WallReinforcementService(ILogger<WallReinforcementService> l
             request.DiameterMm,
             request.StepMm);
 
-        var curve = wall.Location is LocationCurve locationCurve ? locationCurve.Curve : null;
+        Curve? curve = wall.Location is LocationCurve locationCurve ? locationCurve.Curve : null;
         if (curve is null)
         {
             return Array.Empty<ReinforcementSegment>();

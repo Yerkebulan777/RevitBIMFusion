@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 
 namespace VerticalReinforcementModule.Core;
