@@ -101,7 +101,7 @@ internal static class RoomBoundaryCollector
             // На петлю, не на комнату: петли независимы (внешний контур + отдельная петля-дыра
             // у колонны/шахты) — подстановка id через границу петель приписала бы кусок дыры
             // последней опознанной грани внешнего контура, физически с ней не связанной.
-            
+
             var polygon = new List<XYZ>();
             ElementId lastResolvedId = ElementId.InvalidElementId;
             var curves = new List<(ElementId ElementId, IList<XYZ> Points)>();
@@ -117,11 +117,8 @@ internal static class RoomBoundaryCollector
                     elementId = lastResolvedId;
                     unresolved++;
                 }
-                else
-                {
-                    lastResolvedId = elementId;
-                }
 
+                lastResolvedId = elementId;
                 curves.Add((elementId, points));
                 AppendPolygonPoints(points, polygon);
             }
