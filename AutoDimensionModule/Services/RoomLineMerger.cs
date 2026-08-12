@@ -17,7 +17,7 @@ internal static class RoomLineMerger
     public static List<RoomLine> MergeOffsetLines(IReadOnlyList<RoomLine> rawLines, ILogger? logger = null)
     {
         List<RoomLine> insideRooms = MergeInsideRooms(rawLines);
-        List<RoomLine> groups = MergeNearest(insideRooms);
+        List<RoomLine> groups = MergeNearest(insideRooms, preferShort: false);
 
         logger?.LogDebug(
             "merge по помещениям и общий: {Raw} офсетнутых линий → {InsideRooms} после помещений → {Groups} групп",
@@ -50,14 +50,14 @@ internal static class RoomLineMerger
         foreach (ElementId roomId in roomIds)
         {
             List<RoomLine> roomLines = linesByRoom[roomId];
-            List<RoomLine> mergedLines = MergeNearest(roomLines);
+            List<RoomLine> mergedLines = MergeNearest(roomLines, preferShort: true);
             result.AddRange(mergedLines);
         }
 
         return result;
     }
 
-    private static List<RoomLine> MergeNearest(IReadOnlyList<RoomLine> rawLines)
+    private static List<RoomLine> MergeNearest(IReadOnlyList<RoomLine> rawLines, bool preferShort)
     {
         if (rawLines.Count == 0)
         {
@@ -65,22 +65,42 @@ internal static class RoomLineMerger
         }
 
         var active = new Dictionary<int, RoomLine>(rawLines.Count);
+        var bucketById = new Dictionary<int, int>(rawLines.Count);
+        var idsByBucket = new Dictionary<int, HashSet<int>>();
         for (int index = 0; index < rawLines.Count; index++)
         {
-            active[index] = rawLines[index];
+            RoomLine line = rawLines[index];
+            int bucket = RoomLineMergeOrdering.DirectionBucketIndex(line.Direction);
+            active[index] = line;
+            bucketById[index] = bucket;
+            AddToBucket(idsByBucket, bucket, index);
         }
 
-        var candidates = new SortedSet<(double AlongGap, double PerpGap, int LeftId, int RightId)>();
-        for (int left = 0; left < rawLines.Count; left++)
+        var candidates = new SortedSet<(double AlongGap, double PerpGap, double LengthKey, int LeftId, int RightId)>();
+        for (int leftId = 0; leftId < rawLines.Count; leftId++)
         {
-            for (int right = left + 1; right < rawLines.Count; right++)
+            (int Prev, int Self, int Next) neighborBuckets = RoomLineMergeOrdering.NeighborBuckets(bucketById[leftId]);
+            for (int neighborIndex = 0; neighborIndex < 3; neighborIndex++)
             {
-                AddCandidate(
-                    candidates,
-                    left,
-                    rawLines[left],
-                    right,
-                    rawLines[right]);
+                int bucket = neighborIndex switch
+                {
+                    0 => neighborBuckets.Prev,
+                    1 => neighborBuckets.Self,
+                    _ => neighborBuckets.Next,
+                };
+
+                if (!idsByBucket.TryGetValue(bucket, out HashSet<int>? bucketIds))
+                {
+                    continue;
+                }
+
+                foreach (int rightId in bucketIds)
+                {
+                    if (rightId > leftId)
+                    {
+                        AddCandidate(candidates, leftId, active[leftId], rightId, active[rightId], preferShort);
+                    }
+                }
             }
         }
 
@@ -88,7 +108,7 @@ internal static class RoomLineMerger
 
         while (candidates.Count > 0)
         {
-            (double AlongGap, double PerpGap, int LeftId, int RightId) candidate = candidates.Min;
+            (double AlongGap, double PerpGap, double LengthKey, int LeftId, int RightId) candidate = candidates.Min;
             _ = candidates.Remove(candidate);
 
             if (!active.TryGetValue(candidate.LeftId, out RoomLine? left)
@@ -99,21 +119,43 @@ internal static class RoomLineMerger
 
             _ = active.Remove(candidate.LeftId);
             _ = active.Remove(candidate.RightId);
+            int leftBucket = bucketById[candidate.LeftId];
+            int rightBucket = bucketById[candidate.RightId];
+            _ = bucketById.Remove(candidate.LeftId);
+            _ = bucketById.Remove(candidate.RightId);
+            RemoveFromBucket(idsByBucket, leftBucket, candidate.LeftId);
+            RemoveFromBucket(idsByBucket, rightBucket, candidate.RightId);
 
             RoomLine merged = MergePair(left, right);
             int mergedId = nextId++;
-
-            foreach (KeyValuePair<int, RoomLine> entry in active)
-            {
-                AddCandidate(
-                    candidates,
-                    mergedId,
-                    merged,
-                    entry.Key,
-                    entry.Value);
-            }
-
+            int mergedBucket = RoomLineMergeOrdering.DirectionBucketIndex(merged.Direction);
             active[mergedId] = merged;
+            bucketById[mergedId] = mergedBucket;
+            AddToBucket(idsByBucket, mergedBucket, mergedId);
+
+            (int Prev, int Self, int Next) neighborBuckets = RoomLineMergeOrdering.NeighborBuckets(mergedBucket);
+            for (int neighborIndex = 0; neighborIndex < 3; neighborIndex++)
+            {
+                int bucket = neighborIndex switch
+                {
+                    0 => neighborBuckets.Prev,
+                    1 => neighborBuckets.Self,
+                    _ => neighborBuckets.Next,
+                };
+
+                if (!idsByBucket.TryGetValue(bucket, out HashSet<int>? bucketIds))
+                {
+                    continue;
+                }
+
+                foreach (int otherId in bucketIds)
+                {
+                    if (otherId != mergedId)
+                    {
+                        AddCandidate(candidates, mergedId, merged, otherId, active[otherId], preferShort);
+                    }
+                }
+            }
         }
 
         var result = new List<RoomLine>(active.Count);
@@ -125,12 +167,7 @@ internal static class RoomLineMerger
         return result;
     }
 
-    private static void AddCandidate(
-        SortedSet<(double AlongGap, double PerpGap, int LeftId, int RightId)> candidates,
-        int leftId,
-        RoomLine left,
-        int rightId,
-        RoomLine right)
+    private static void AddCandidate(SortedSet<(double AlongGap, double PerpGap, double LengthKey, int LeftId, int RightId)> candidates, int leftId, RoomLine left, int rightId, RoomLine right, bool preferShort)
     {
         if (!TryGetCandidateDistances(
                 left,
@@ -141,7 +178,30 @@ internal static class RoomLineMerger
             return;
         }
 
-        _ = candidates.Add((alongGap, perpGap, Math.Min(leftId, rightId), Math.Max(leftId, rightId)));
+        double minLen = Math.Min(Length(left), Length(right));
+        double lengthKey = RoomLineMergeOrdering.LengthKey(minLen, preferShort);
+        _ = candidates.Add((alongGap, perpGap, lengthKey, Math.Min(leftId, rightId), Math.Max(leftId, rightId)));
+    }
+
+    private static void AddToBucket(Dictionary<int, HashSet<int>> idsByBucket, int bucket, int id)
+    {
+        if (!idsByBucket.TryGetValue(bucket, out HashSet<int>? bucketIds))
+        {
+            bucketIds = [];
+            idsByBucket.Add(bucket, bucketIds);
+        }
+
+        _ = bucketIds.Add(id);
+    }
+
+    private static void RemoveFromBucket(Dictionary<int, HashSet<int>> idsByBucket, int bucket, int id)
+    {
+        HashSet<int> bucketIds = idsByBucket[bucket];
+        _ = bucketIds.Remove(id);
+        if (bucketIds.Count == 0)
+        {
+            _ = idsByBucket.Remove(bucket);
+        }
     }
 
     private static bool TryGetCandidateDistances(
