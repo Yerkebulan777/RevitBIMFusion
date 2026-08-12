@@ -1,3 +1,4 @@
+using System.Text;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
@@ -18,6 +19,7 @@ internal static class RoomBoundaryFilter
         // может сравнить выжившую линию с кандидатом, который сам будет удалён — обе стороны shared-
         // стены исчезнут (C1). 9.4a тоже смотрит только этот список: покрывающая должна пройти 9.3.
         var lengthPassed = new List<RoomLine>(mergedLines.Count);
+        var drops = new StringBuilder();
         int filteredShort = 0;
 
         foreach (RoomLine line in mergedLines)
@@ -25,6 +27,7 @@ internal static class RoomBoundaryFilter
             if (UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin) < DimensionThresholds.MinLengthMmForWeight(line.Weight))
             {
                 filteredShort++;
+                RoomLineLog.Append(drops, "short", line);
                 continue;
             }
 
@@ -43,12 +46,14 @@ internal static class RoomBoundaryFilter
                 && HasLosingOppositeSide(byBoundaryElement, line))
             {
                 filteredSharedSmall++;
+                RoomLineLog.Append(drops, "shared", line);
                 continue;
             }
 
             if (lengthPassed.Any(cover => !ReferenceEquals(cover, line) && LosesToNestedCover(line, cover)))
             {
                 filteredNested++;
+                RoomLineLog.Append(drops, "nested", line);
                 continue;
             }
 
@@ -62,6 +67,10 @@ internal static class RoomBoundaryFilter
             filteredShort,
             filteredSharedSmall,
             filteredNested);
+        if (drops.Length > 0)
+        {
+            logger?.LogDebug("room-drop:\n{Lines}", drops);
+        }
 
         return final;
     }

@@ -1,3 +1,4 @@
+using System.Text;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
@@ -51,11 +52,13 @@ internal static class RoomHolePairResolver
         }
 
         var result = new List<RoomLine>(lines.Count - loserIndices.Count);
+        var drops = new StringBuilder();
 
         for (int index = 0; index < lines.Count; index++)
         {
             if (loserIndices.Contains(index))
             {
+                RoomLineLog.Append(drops, "hole", lines[index]);
                 continue;
             }
 
@@ -67,6 +70,10 @@ internal static class RoomHolePairResolver
             pairs.Count,
             extendedEnds,
             loserIndices.Count);
+        if (drops.Length > 0)
+        {
+            logger?.LogDebug("room-drop:\n{Lines}", drops);
+        }
 
         return result;
     }

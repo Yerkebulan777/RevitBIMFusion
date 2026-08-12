@@ -1,3 +1,4 @@
+using System.Text;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
@@ -16,6 +17,7 @@ internal static class RoomOffsetLineBuilder
     {
         var built = new List<RoomLine>(boundaries.Count);
         var visibilityCache = new Dictionary<ElementId, bool>();
+        var culledIds = new StringBuilder();
         int culledHiddenShort = 0;
 
         foreach (RoomBoundarySegment boundary in boundaries)
@@ -23,6 +25,11 @@ internal static class RoomOffsetLineBuilder
             if (IsShortReallyHidden(boundary, view, visibilityCache))
             {
                 culledHiddenShort++;
+                _ = culledIds.Append("id=").Append(boundary.BoundaryElementId);
+                _ = culledIds.Append(" weight=").Append(boundary.Weight);
+                _ = culledIds.Append(" room=").Append(boundary.Room.Id);
+                _ = culledIds.Append(" lenMm=").Append(UnitManager.FootToWholeMm(boundary.Segment.ApproximateLength));
+                _ = culledIds.Append('\n');
                 continue;
             }
 
@@ -35,9 +42,10 @@ internal static class RoomOffsetLineBuilder
         if (culledHiddenShort > 0)
         {
             logger?.LogDebug(
-                "room-линии: скрытых коротких <{ThresholdMm} мм отсеяно {Culled}",
+                "room-линии: скрытых коротких <{ThresholdMm} мм отсеяно {Culled}:\n{Ids}",
                 (int)DimensionThresholds.PreMergeHiddenMinLengthMm,
-                culledHiddenShort);
+                culledHiddenShort,
+                culledIds);
         }
 
         if (built.Count == 0 && boundaries.Count > 0)

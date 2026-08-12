@@ -1,10 +1,8 @@
 using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
-using System.Text;
 
 namespace AutoDimensionModule.Services;
 
@@ -66,53 +64,8 @@ internal static class RoomDimensionService
             line.Weight,
             lengthMm,
             minMm,
-            FormatRoomIds(line.Rooms),
-            FormatSegments(line.Segments));
-    }
-
-    private static string FormatRoomIds(IReadOnlyList<Room> rooms)
-    {
-        if (rooms.Count == 0)
-        {
-            return string.Empty;
-        }
-
-        var text = new StringBuilder();
-        for (int index = 0; index < rooms.Count; index++)
-        {
-            if (index > 0)
-            {
-                _ = text.Append(',');
-            }
-
-            _ = text.Append(rooms[index].Id);
-        }
-
-        return text.ToString();
-    }
-
-    private static string FormatSegments(IReadOnlyList<RoomBoundarySegment> segments)
-    {
-        if (segments.Count == 0)
-        {
-            return string.Empty;
-        }
-
-        var text = new StringBuilder();
-        for (int index = 0; index < segments.Count; index++)
-        {
-            if (index > 0)
-            {
-                _ = text.Append(',');
-            }
-
-            RoomBoundarySegment segment = segments[index];
-            _ = text.Append(segment.BoundaryElementId);
-            _ = text.Append(':');
-            _ = text.Append(segment.Weight);
-        }
-
-        return text.ToString();
+            RoomLineLog.Rooms(line.Rooms),
+            RoomLineLog.Segments(line.Segments));
     }
 
     private static Dictionary<ElementId, int> BuildRoomOrder(IReadOnlyList<RoomLine> lines)
