@@ -16,7 +16,7 @@ Ribbon **Auto Dimension** → `AutoDimensionCommand` → `AutoDimensiondHandler`
 | Документ | Содержание |
 |----------|-----------|
 | [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) | **Шаги 1–4.** Сбор элементов, flood-fill периметр, отладочный контур (чёрные/красные линии), Room Bounding |
-| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | **Шаги 5–10.** Помещения на уровне, IFC finish-контур + привязка ElementId + вес, finish-линии → двухэтапный жадный merge → табличный offset внутрь → отсев по весу/shared, дотягивание концов, отрисовка |
+| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | **Шаги 5–10.** Помещения на уровне, IFC finish-контур + привязка ElementId + вес, finish-линии → двухэтапный жадный merge → табличный offset внутрь → отсев по весу/shared/вложенным встречным, дотягивание концов, отрисовка |
 
 ## Карта шагов (полный конвейер)
 

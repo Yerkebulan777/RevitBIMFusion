@@ -51,7 +51,7 @@ internal static class DimensionThresholds
     // Допуск сопоставления элементов границы.
     public const double ElementMatchToleranceMm = 300.0;
 
-    // ── Единый фильтр после merge (по весу / sharedSmall) ───────────────────────────
+    // ── Единый фильтр после merge (по весу / sharedSmall / вложенные встречные) ──────
 
     public static double MinLengthMmForWeight(BoundaryWeight weight) => weight switch
     {
@@ -67,6 +67,9 @@ internal static class DimensionThresholds
     public const double SmallRoomAreaM2 = 10.0;
     // Допуск длины общей границы помещений.
     public const double SharedBoundaryLengthToleranceMm = 300.0;
+    // Max зазор смещённых параллельных линий со встречными нормалями: короткая, целиком вложенная
+    // по длине, отсеивается (шаг 9.4a).
+    public const double NestedOppositeMaxGapMm = 500.0;
 
     // ── Offset внутрь помещения ────────────────────────────────────────────────────
 

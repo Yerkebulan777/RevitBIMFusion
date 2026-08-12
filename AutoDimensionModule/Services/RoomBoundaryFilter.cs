@@ -1,6 +1,8 @@
+using System.Linq;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -15,7 +17,7 @@ internal static class RoomBoundaryFilter
     {
         // Индекс строится только по линиям, прошедшим порог длины: иначе HasLosingOppositeSide
         // может сравнить выжившую линию с кандидатом, который сам будет удалён — обе стороны shared-
-        // стены исчезнут (C1).
+        // стены исчезнут (C1). 9.4a тоже смотрит только этот список: покрывающая должна пройти 9.3.
         var lengthPassed = new List<RoomLine>(mergedLines.Count);
         int filteredShort = 0;
 
@@ -34,6 +36,7 @@ internal static class RoomBoundaryFilter
 
         var final = new List<RoomLine>(lengthPassed.Count);
         int filteredSharedSmall = 0;
+        int filteredNested = 0;
 
         foreach (RoomLine line in lengthPassed)
         {
@@ -44,15 +47,22 @@ internal static class RoomBoundaryFilter
                 continue;
             }
 
+            if (lengthPassed.Any(cover => !ReferenceEquals(cover, line) && LosesToNestedCover(line, cover)))
+            {
+                filteredNested++;
+                continue;
+            }
+
             final.Add(line);
         }
 
         logger?.LogDebug(
-            "отсев линий: {Merged}→{Final}; коротких по весу {Short}, дублей shared {SharedSmall}",
+            "отсев линий: {Merged}→{Final}; коротких по весу {Short}, дублей shared {SharedSmall}, вложенных встречных {Nested}",
             mergedLines.Count,
             final.Count,
             filteredShort,
-            filteredSharedSmall);
+            filteredSharedSmall,
+            filteredNested);
 
         return final;
     }
@@ -149,5 +159,60 @@ internal static class RoomBoundaryFilter
         return Math.Abs(siblingArea - lineArea) > 1e-9
             ? siblingArea > lineArea
             : string.CompareOrdinal(sibling.Dominant.Room.UniqueId, line.Dominant.Room.UniqueId) < 0;
+    }
+
+    // Короткая (или равная с большим inward-offset) смещённая линия: параллель, встречные нормали,
+    // зазор < 500 мм, along целиком внутри покрывающей. Равные длина и offset — никто не выбывает.
+    private static bool LosesToNestedCover(RoomLine line, RoomLine cover)
+    {
+        if (!SegmentMergePredicate.AreParallel(line.Direction, cover.Direction, Math.Sin(RoomLineMergeOrdering.BucketDegrees * Math.PI / 180.0)))
+        {
+            return false;
+        }
+
+        if (cover.Perpendicular.Dot(line.Perpendicular) >= 0)
+        {
+            return false;
+        }
+
+        double lineLengthMm = UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
+        double coverLengthMm = UnitManager.FootToWholeMm(cover.AlongMax - cover.AlongMin);
+        if (lineLengthMm > coverLengthMm)
+        {
+            return false;
+        }
+
+        (double alongMin, double alongMax, double perpOffset) = SegmentMergePredicate.ProjectInto(
+            cover.Direction,
+            cover.Perpendicular,
+            line.Direction,
+            line.Perpendicular,
+            line.AlongMin,
+            line.AlongMax,
+            line.PerpOffset);
+
+        if (UnitManager.FootToWholeMm(Math.Abs(perpOffset - cover.PerpOffset)) >= DimensionThresholds.NestedOppositeMaxGapMm)
+        {
+            return false;
+        }
+
+        if (UnitManager.FootToWholeMm(cover.AlongMin - alongMin) > 0
+            || UnitManager.FootToWholeMm(alongMax - cover.AlongMax) > 0)
+        {
+            return false;
+        }
+
+        if (lineLengthMm < coverLengthMm)
+        {
+            return true;
+        }
+
+        return InwardOffsetMm(line) > InwardOffsetMm(cover);
+    }
+
+    private static double InwardOffsetMm(RoomLine line)
+    {
+        XYZ normal = TopologyXyz.ToXyz(line.Perpendicular);
+        return DimensionThresholds.ResolveRoomOffsetMm(UnitManager.FootSqToMeterSq(line.Rooms.Max(static room => room.Area)), UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin), normal.X, normal.Y);
     }
 }
