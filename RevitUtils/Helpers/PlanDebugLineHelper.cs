@@ -97,7 +97,7 @@ public static class PlanDebugLineHelper
             _ = doc.Delete(stale);
         }
 
-        logger?.LogInformation("debug-линии: удалено с прошлого запуска {Count}", stale.Count);
+        logger?.LogDebug("debug-линии: удалено с прошлого запуска {Count}", stale.Count);
 
         return stale.Count;
     }
@@ -110,8 +110,10 @@ public static class PlanDebugLineHelper
         Color color,
         int weight,
         ILogger? logger,
+        out ElementId detailLineId,
         string? context = null)
     {
+        detailLineId = ElementId.InvalidElementId;
         Line viewLine = ProjectToViewPlane(line, view);
 
         if (viewLine.Length < 1e-9)
@@ -133,6 +135,7 @@ public static class PlanDebugLineHelper
                 .SetProjectionLineWeight(weight);
 
             view.SetElementOverrides(detailCurve.Id, overrides);
+            detailLineId = detailCurve.Id;
             return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)

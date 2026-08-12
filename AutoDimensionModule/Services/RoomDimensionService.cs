@@ -1,4 +1,7 @@
+using System.Text;
 using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Architecture;
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
@@ -27,13 +30,22 @@ internal static class RoomDimensionService
                 ? PlanDebugLineHelper.MergedRoomColor
                 : PlanDebugLineHelper.GetRoomColor(roomIndex);
 
-            if (PlanDebugLineHelper.TryDraw(doc, view, dimLine, color, PlanDebugLineHelper.DefaultWeight, logger, "room-линии: комната"))
+            if (PlanDebugLineHelper.TryDraw(
+                    doc,
+                    view,
+                    dimLine,
+                    color,
+                    PlanDebugLineHelper.DefaultWeight,
+                    logger,
+                    out ElementId detailLineId,
+                    "room-линии: комната"))
             {
+                LogDrawnLine(logger, detailLineId, line);
                 drawn++;
             }
         }
 
-        logger?.LogInformation("room-линии: нарисовано {Drawn}/{Total}", drawn, lines.Count);
+        logger?.LogDebug("room-линии: нарисовано {Drawn}/{Total}", drawn, lines.Count);
 
         if (drawn == 0 && lines.Count > 0)
         {
@@ -41,6 +53,66 @@ internal static class RoomDimensionService
         }
 
         return drawn;
+    }
+
+    private static void LogDrawnLine(ILogger? logger, ElementId detailLineId, RoomLine line)
+    {
+        double lengthMm = UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
+        double minMm = DimensionThresholds.MinLengthMmForWeight(line.Weight);
+
+        logger?.LogDebug(
+            "room-line DetailLine={DetailLine} weight={Weight} lenMm={LengthMm} minMm={MinMm} rooms=[{Rooms}] segs=[{Segments}]",
+            detailLineId,
+            line.Weight,
+            lengthMm,
+            minMm,
+            FormatRoomIds(line.Rooms),
+            FormatSegments(line.Segments));
+    }
+
+    private static string FormatRoomIds(IReadOnlyList<Room> rooms)
+    {
+        if (rooms.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var text = new StringBuilder();
+        for (int index = 0; index < rooms.Count; index++)
+        {
+            if (index > 0)
+            {
+                _ = text.Append(',');
+            }
+
+            _ = text.Append(rooms[index].Id);
+        }
+
+        return text.ToString();
+    }
+
+    private static string FormatSegments(IReadOnlyList<RoomBoundarySegment> segments)
+    {
+        if (segments.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var text = new StringBuilder();
+        for (int index = 0; index < segments.Count; index++)
+        {
+            if (index > 0)
+            {
+                _ = text.Append(',');
+            }
+
+            RoomBoundarySegment segment = segments[index];
+            _ = text.Append(segment.BoundaryElementId);
+            _ = text.Append(':');
+            _ = text.Append(segment.Weight);
+        }
+
+        return text.ToString();
     }
 
     private static Dictionary<ElementId, int> BuildRoomOrder(IReadOnlyList<RoomLine> lines)

@@ -31,7 +31,7 @@ public static class GeometryHelper
     /// <summary>Итог выбора внутренней нормали (см. ResolveRoomSideNormal).</summary>
     public static void LogRoomSideNormalSummary(ILogger? logger)
     {
-        logger?.LogInformation(
+        logger?.LogDebug(
             "RoomSide: winding={Winding}, polygon={Polygon}, polygonMiss={Miss}, GetRoomAtPoint={Room}, fail={Fail}",
             _roomSideWindingCount,
             _roomSidePolygonCount,

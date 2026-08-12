@@ -54,7 +54,7 @@ internal static class PerimeterElementFinder
 
         // Элементов — вход вида; выбрано — отобранный flood периметр; отсеяно — стены и линии
         // разделения, не прошедшие порог; колонн-отсеяно — колонны, не вошедшие в периметр.
-        logger?.LogInformation(
+        logger?.LogDebug(
             "периметр: элементов {Elements}, выбрано {Selected}, отсеяно {Rejected}, колонн-отсеяно {ColumnRejected}",
             elements.Count,
             selectedCount,
@@ -75,7 +75,7 @@ internal static class PerimeterElementFinder
         int open = outside + free;
         double outsideOfOpenPercent = open > 0 ? 100.0 * outside / open : 0;
 
-        logger.LogInformation(
+        logger.LogDebug(
             "flood: снаружи {Outside}/{Open} ({OutsidePercent:F0}%), занято {Occupied}",
             outside,
             open,

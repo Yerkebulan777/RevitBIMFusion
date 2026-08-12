@@ -28,7 +28,7 @@ internal static class RoomLineWallExtender
             });
         }
 
-        logger?.LogInformation(
+        logger?.LogDebug(
             "room-линии: концов дотянуто до стены {Hits} из {Total} (остальные без продления)",
             hits,
             lines.Count * 2);

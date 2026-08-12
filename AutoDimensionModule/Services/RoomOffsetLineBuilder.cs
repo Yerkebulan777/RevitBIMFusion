@@ -57,7 +57,7 @@ internal static class RoomOffsetLineBuilder
 
         if (offset.Count > 0)
         {
-            logger?.LogInformation(
+            logger?.LogDebug(
                 "room-offset: линий {Count}, multi-room {Multi}, offset мм {Min}…{Max}",
                 offset.Count,
                 multiRoom,

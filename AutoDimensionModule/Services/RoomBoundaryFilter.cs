@@ -47,7 +47,7 @@ internal static class RoomBoundaryFilter
             final.Add(line);
         }
 
-        logger?.LogInformation(
+        logger?.LogDebug(
             "отсев линий: {Merged}→{Final}; коротких по весу {Short}, дублей shared {SharedSmall}",
             mergedLines.Count,
             final.Count,

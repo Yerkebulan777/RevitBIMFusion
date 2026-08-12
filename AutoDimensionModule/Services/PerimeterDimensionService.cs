@@ -57,7 +57,15 @@ internal static class PerimeterDimensionService
             return false;
         }
 
-        if (!PlanDebugLineHelper.TryDraw(view.Document, view, line, color, PerimeterWeight, null, context))
+        if (!PlanDebugLineHelper.TryDraw(
+                view.Document,
+                view,
+                line,
+                color,
+                PerimeterWeight,
+                null,
+                out _,
+                context))
         {
             RollBackOrThrow(subTransaction);
             logger?.LogWarning("{Context}: сторона {Index} отклонена Revit API — пропуск", context, index);
@@ -105,7 +113,7 @@ internal static class PerimeterDimensionService
         int drawnHang,
         ILogger? logger)
     {
-        logger?.LogInformation(
+        logger?.LogDebug(
             "контур: сторон {Sides} (offset {Offset}, fallback {Fallback}), нарисовано {DrawnValid}, висящих {HangDrawn}/{HangTotal}, стен {Elements}, осей-колонн {ColumnAxisInput}, стыков {Natural}+{Extension}",
             offset.Lines.Count,
             offset.OffsetCount,

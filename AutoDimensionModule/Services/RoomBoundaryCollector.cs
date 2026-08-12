@@ -72,7 +72,7 @@ internal static class RoomBoundaryCollector
         List<RoomLine> mergedLines = RoomLineMerger.MergeLines(finishLines, logger);
         List<RoomLine> offsetLines = RoomOffsetLineBuilder.ApplyOffset(mergedLines, logger);
 
-        logger?.LogInformation(
+        logger?.LogDebug(
             "room-границы: сегментов {Raw} → finish {Finish} → merge {Merged}; без id {Unresolved}",
             segments.Count,
             finishLines.Count,
