@@ -1,3 +1,4 @@
+using System.Text;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.DB.IFC;
@@ -55,10 +56,17 @@ internal static class RoomBoundaryCollector
         var unrecognizedGroups = new HashSet<string>(StringComparer.Ordinal);
 
         int unresolved = 0;
+        int shortCulled = 0;
+        var unmatched = new StringBuilder();
 
         foreach (Room room in rooms)
         {
-            unresolved += ProcessRoom(room, view, weightCache, unrecognizedGroups, segments);
+            ProcessRoom(room, view, weightCache, unrecognizedGroups, segments, unmatched, ref unresolved, ref shortCulled);
+        }
+
+        if (unmatched.Length > 0)
+        {
+            logger?.LogCritical("room-границы: BoundaryId не найден:\n{Details}", unmatched);
         }
 
         if (unrecognizedGroups.Count > 0)
@@ -73,19 +81,28 @@ internal static class RoomBoundaryCollector
         List<RoomLine> holeResolvedLines = RoomHolePairResolver.Apply(offsetLines, view, logger);
 
         logger?.LogDebug(
-            "room-границы: сегментов {Raw} → finish {Finish} → merge {Merged}; без id {Unresolved}",
+            "room-границы: сегментов {Raw} → finish {Finish} → merge {Merged}; без id {Unresolved}; коротких <{MinMm} мм {ShortCulled}",
             segments.Count,
             finishLines.Count,
             mergedLines.Count,
-            unresolved);
+            unresolved,
+            (int)DimensionThresholds.PreMergeMinSegmentLengthMm,
+            shortCulled);
 
         return RoomBoundaryFilter.Apply(holeResolvedLines, logger);
     }
 
     // Двухфазный обход IFC-петель: (1) ElementId + тесселляция + площадь → внешний = max |area|;
     // (2) вес: дыра → RoomHole/Invisible по видимости; внешний → Resolve + кэш группы.
-    // Возвращает число неопознанных граней (для лога).
-    private static int ProcessRoom(Room room, View view, Dictionary<ElementId, BoundaryWeight> weightCache, HashSet<string> unrecognizedGroups, List<RoomBoundarySegment> segments)
+    private static void ProcessRoom(
+        Room room,
+        View view,
+        Dictionary<ElementId, BoundaryWeight> weightCache,
+        HashSet<string> unrecognizedGroups,
+        List<RoomBoundarySegment> segments,
+        StringBuilder unmatched,
+        ref int unresolved,
+        ref int shortCulled)
     {
         IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true);
 
@@ -94,8 +111,6 @@ internal static class RoomBoundaryCollector
         var loopBuffers = new List<(List<(ElementId ElementId, IList<XYZ> Points)> Curves, List<XYZ> Polygon, double AbsArea)>(curveLoops.Count);
 
         Document doc = view.Document;
-
-        int unresolved = 0;
 
         foreach (CurveLoop curveLoop in curveLoops)
         {
@@ -110,19 +125,32 @@ internal static class RoomBoundaryCollector
             foreach (Curve curve in curveLoop)
             {
                 IList<XYZ> points = curve.Tessellate();
+                AppendPolygonPoints(points, polygon);
+
+                if (UnitManager.FootToWholeMm(curve.ApproximateLength) < DimensionThresholds.PreMergeMinSegmentLengthMm)
+                {
+                    shortCulled++;
+                    continue;
+                }
+
                 XYZ midpoint = curve.Evaluate(0.5, true);
                 ElementId elementId = ResolveElementId(midpoint, candidates);
 
                 if (elementId == ElementId.InvalidElementId)
                 {
-
+                    _ = unmatched.Append("room=").Append(room.Id);
+                    _ = unmatched.Append(" prev=").Append(lastResolvedId);
+                    _ = unmatched.Append(" mid=(");
+                    _ = unmatched.Append(UnitManager.FootToWholeMm(midpoint.X));
+                    _ = unmatched.Append(',');
+                    _ = unmatched.Append(UnitManager.FootToWholeMm(midpoint.Y));
+                    _ = unmatched.Append(") мм\n");
                     elementId = lastResolvedId;
                     unresolved++;
                 }
 
                 lastResolvedId = elementId;
                 curves.Add((elementId, points));
-                AppendPolygonPoints(points, polygon);
             }
 
             loopBuffers.Add((curves, polygon, AbsPolygonArea(polygon)));
@@ -167,8 +195,6 @@ internal static class RoomBoundaryCollector
             // После обхода петель, а не до: полигон нужен только позже, при Build finish (ResolveRoomSideNormal).
             GeometryHelper.RegisterRoomPolygon(room, polygonLoops);
         }
-
-        return unresolved;
     }
 
 

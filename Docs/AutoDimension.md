@@ -16,7 +16,7 @@ Ribbon **Auto Dimension** → `AutoDimensionCommand` → `AutoDimensiondHandler`
 | Документ | Содержание |
 |----------|-----------|
 | [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) | **Шаги 1–4.** Сбор элементов, flood-fill периметр, отладочный контур (чёрные/красные линии), Room Bounding |
-| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | **Шаги 5–10.** Помещения на уровне, IFC finish-контур + привязка ElementId + вес, finish-линии → двухэтапный жадный merge → табличный offset внутрь → hole-пары **9.2** → отсев по весу/shared/вложенным встречным, дотягивание концов, отрисовка |
+| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | **Шаги 5–10.** Помещения на уровне, IFC finish-контур + привязка ElementId + вес, отсев IFC-кривых < 50 мм (`ApproximateLength`), finish-линии → двухэтапный жадный merge → табличный offset внутрь → hole-пары **9.2** → отсев по длине только `Finish`/`Auxiliary`/`Invisible` + shared/вложенные, дотягивание концов, отрисовка |
 
 ## Карта шагов (полный конвейер)
 
@@ -26,7 +26,7 @@ flowchart TB
   S2 --> S3[3 PerimeterDimensionService]
   S2 --> S4[4 RoomBoundingFilter]
   S4 --> S5[5 GetRoomsOnLevel]
-  S5 --> S6[6 Collect: IFC-контур + ElementId + тесселляция]
+  S5 --> S6[6 Collect: IFC-контур + ElementId + тесселляция, отсев кривых < 50 мм]
   S6 --> S8[8 RoomLineMerger: finish-линии, внутри Room.Id, затем между помещениями]
   S8 --> S91[9.1 RoomOffsetLineBuilder.ApplyOffset]
   S91 --> S92[9.2 RoomHolePairResolver]

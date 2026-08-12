@@ -38,7 +38,7 @@ public class DocsLogConsistencyTests
     // (для LogWarning(ex, "...") первый литерал тоже сообщение). «\??» — null-conditional «?.»:
     // logger?.LogX либо logger.LogX. $-интерполяция не матчится.
     private static readonly Regex LogCallRegex = new(
-        @"logger\??\.Log(?:Information|Warning|Debug|Error)\(\s*(?:[^""]*?,\s*)?(""[^""\\]*(?:\\.[^""\\]*)*"")",
+        @"logger\??\.Log(?:Information|Warning|Debug|Error|Critical)\(\s*(?:[^""]*?,\s*)?(""[^""\\]*(?:\\.[^""\\]*)*"")",
         RegexOptions.Compiled);
 
     private static readonly Regex BacktickRegex = new("`([^`]+)`", RegexOptions.Compiled);

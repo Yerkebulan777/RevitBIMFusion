@@ -45,16 +45,17 @@ internal static class DimensionThresholds
     public const double FinishBoundaryMergeMm = 300.0;
     // Допуск сопоставления элементов границы.
     public const double ElementMatchToleranceMm = 300.0;
+    // В сборе (шаг 6): IFC-кривая с ApproximateLength короче порога не становится сегментом (мелкие ступени контура).
+    public const double PreMergeMinSegmentLengthMm = 50.0;
     // В Build до merge: реально скрытый на виде сегмент короче порога не становится finish-линией.
     public const double PreMergeHiddenMinLengthMm = 1500.0;
 
     // ── Единый фильтр после merge (по весу / sharedSmall / вложенные встречные) ──────
 
+    // 0 = без отсева по длине: RoomHole / Insulation / Wall уже отсеяны на шаге 6 (< 50 мм).
     public static double MinLengthMmForWeight(BoundaryWeight weight) => weight switch
     {
-        BoundaryWeight.RoomHole => 5.0,
-        BoundaryWeight.Insulation => 25.0,
-        BoundaryWeight.Wall => 50.0,
+        BoundaryWeight.RoomHole or BoundaryWeight.Insulation or BoundaryWeight.Wall => 0.0,
         BoundaryWeight.Finish => 150.0,
         BoundaryWeight.Auxiliary => 1500.0,
         _ => 5000.0,
