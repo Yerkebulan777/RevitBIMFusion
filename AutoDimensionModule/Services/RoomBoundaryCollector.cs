@@ -31,7 +31,7 @@ internal static class RoomBoundaryCollector
 
             foreach (SpatialElement spatialElement in collector.Cast<SpatialElement>())
             {
-                if (spatialElement is Room { Location: LocationPoint, Perimeter: > 0 } room)
+                if (spatialElement is Room { Location: LocationPoint, Perimeter: > 5 } room)
                 {
                     rooms.Add(room);
                 }
