@@ -64,9 +64,8 @@ internal static class RoomBoundaryCollector
 
         if (unrecognizedGroups.Count > 0)
         {
-            logger?.LogWarning(
-                "Неопознанные «Группа модели» ({Count}): {Groups}", unrecognizedGroups.Count,
-                string.Join(", ", unrecognizedGroups.OrderBy(static group => group)));
+            string groups = string.Join(", ", unrecognizedGroups.OrderBy(static group => group));
+            logger?.LogWarning("Неопознанные «Группа модели» ({Count}): {Groups}", unrecognizedGroups.Count, groups);
         }
 
         List<RoomLine> offsetLines = RoomOffsetLineBuilder.Build(segments, logger);
