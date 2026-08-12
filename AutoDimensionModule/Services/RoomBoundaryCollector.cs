@@ -54,14 +54,13 @@ internal static class RoomBoundaryCollector
 
         var segments = new List<RoomBoundarySegment>(1000);
         var weightCache = new Dictionary<ElementId, BoundaryWeight>();
-        var holeWeightCache = new Dictionary<ElementId, BoundaryWeight>();
         var unrecognizedGroups = new HashSet<string>(StringComparer.Ordinal);
 
         int unresolved = 0;
 
         foreach (Room room in rooms)
         {
-            unresolved += ProcessRoom(room, doc, view, weightCache, holeWeightCache, unrecognizedGroups, segments);
+            unresolved += ProcessRoom(room, doc, view, weightCache, unrecognizedGroups, segments);
         }
 
         if (unrecognizedGroups.Count > 0)
@@ -92,14 +91,14 @@ internal static class RoomBoundaryCollector
         Document doc,
         View view,
         Dictionary<ElementId, BoundaryWeight> weightCache,
-        Dictionary<ElementId, BoundaryWeight> holeWeightCache,
         HashSet<string> unrecognizedGroups,
         List<RoomBoundarySegment> segments)
     {
         IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true);
 
         List<MatchCandidate> candidates = BuildMatchCandidates(room);
-        var loopBuffers = new List<LoopBuffer>(curveLoops.Count);
+        var holeWeightCache = new Dictionary<ElementId, BoundaryWeight>();
+        var loopBuffers = new List<(List<(ElementId ElementId, IList<XYZ> Points)> Curves, List<XYZ> Polygon, double AbsArea)>(curveLoops.Count);
         int unresolved = 0;
 
         foreach (CurveLoop curveLoop in curveLoops)
@@ -109,7 +108,7 @@ internal static class RoomBoundaryCollector
             // последней опознанной грани внешнего контура, физически с ней не связанной.
             ElementId lastResolvedId = ElementId.InvalidElementId;
             var polygon = new List<XYZ>();
-            var curves = new List<CurvePayload>();
+            var curves = new List<(ElementId ElementId, IList<XYZ> Points)>();
 
             foreach (Curve curve in curveLoop)
             {
@@ -127,11 +126,11 @@ internal static class RoomBoundaryCollector
                     lastResolvedId = elementId;
                 }
 
-                curves.Add(new CurvePayload(elementId, points));
+                curves.Add((elementId, points));
                 AppendPolygonPoints(points, polygon);
             }
 
-            loopBuffers.Add(new LoopBuffer(curves, polygon, AbsPolygonArea(polygon)));
+            loopBuffers.Add((curves, polygon, AbsPolygonArea(polygon)));
         }
 
         int outerIndex = 0;
@@ -150,21 +149,21 @@ internal static class RoomBoundaryCollector
 
         for (int idx = 0; idx < loopBuffers.Count; idx++)
         {
-            LoopBuffer buffer = loopBuffers[idx];
+            (List<(ElementId ElementId, IList<XYZ> Points)> curves, List<XYZ> polygon, _) = loopBuffers[idx];
             bool isHole = idx != outerIndex;
 
-            foreach (CurvePayload curve in buffer.Curves)
+            foreach ((ElementId elementId, IList<XYZ> points) in curves)
             {
                 BoundaryWeight weight = isHole
-                    ? ResolveHoleWeight(curve.ElementId, doc, view, holeWeightCache)
-                    : ResolveWeight(curve.ElementId, doc, view, weightCache, unrecognizedGroups);
+                    ? ResolveHoleWeight(elementId, doc, view, holeWeightCache)
+                    : ResolveWeight(elementId, doc, view, weightCache, unrecognizedGroups);
 
-                AddSegments(room, curve.ElementId, weight, curve.Points, segments);
+                AddSegments(room, elementId, weight, points, segments);
             }
 
-            if (buffer.Polygon.Count >= 3)
+            if (polygon.Count >= 3)
             {
-                polygonLoops.Add(buffer.Polygon);
+                polygonLoops.Add(polygon);
             }
         }
 
@@ -203,11 +202,6 @@ internal static class RoomBoundaryCollector
         View view,
         Dictionary<ElementId, BoundaryWeight> cache)
     {
-        if (elementId == ElementId.InvalidElementId)
-        {
-            return BoundaryWeight.Invisible;
-        }
-
         if (!cache.TryGetValue(elementId, out BoundaryWeight weight))
         {
             Element? element = doc.GetElement(elementId);
@@ -221,27 +215,11 @@ internal static class RoomBoundaryCollector
     }
 
 
-    private static double AbsPolygonArea(List<XYZ> polygon)
-    {
-        if (polygon.Count < 3)
-        {
-            return 0;
-        }
+    private static double AbsPolygonArea(List<XYZ> polygon) =>
+        polygon.Count < 3
+            ? 0
+            : Math.Abs(PlanarMath.SignedArea(polygon.ConvertAll(static p => TopologyXyz.ToTopologyPoint(p))));
 
-        var points = new List<TopologyPoint>(polygon.Count);
-
-        foreach (XYZ point in polygon)
-        {
-            points.Add(TopologyXyz.ToTopologyPoint(point));
-        }
-
-        return Math.Abs(PlanarMath.SignedArea(points));
-    }
-
-
-    private readonly record struct CurvePayload(ElementId ElementId, IList<XYZ> Points);
-
-    private readonly record struct LoopBuffer(List<CurvePayload> Curves, List<XYZ> Polygon, double AbsArea);
 
     private readonly record struct MatchCandidate(Curve Curve, ElementId Id, XYZ Center, double Radius);
 

@@ -9,7 +9,6 @@ internal static class BoundaryWeightResolver
 {
     public const string InsulationGroup = "Утеплители";
     public const string CurtainGroup = "Витражи";
-    public const string ColumnGroup = "Колонны монолитные";
 
     private const string ParameterName = "Группа модели";
     private const string MissingGroupLabel = "(нет)";
@@ -26,7 +25,7 @@ internal static class BoundaryWeightResolver
         ("Фасады", BoundaryWeight.Finish),
         (CurtainGroup, BoundaryWeight.Auxiliary),
         ("Временные конструкции", BoundaryWeight.Auxiliary),
-        (ColumnGroup, BoundaryWeight.Auxiliary),
+        ("Колонны монолитные", BoundaryWeight.Auxiliary),
     ];
 
     public static BoundaryWeight Resolve(
