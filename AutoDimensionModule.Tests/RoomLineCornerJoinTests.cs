@@ -59,6 +59,17 @@ public class RoomLineCornerJoinTests
     }
 
     [Fact]
+    public void TryExtendToCornerSkipsWhenHitLiesInsidePartnerSpan()
+    {
+        RoomLineCornerJoin.AxisSpan stub = Horizontal(alongMin: 0.4, alongMax: 2.0, y: 0);
+        RoomLineCornerJoin.AxisSpan through = Vertical(alongMin: -5.0, alongMax: 10.0, x: 0);
+
+        Assert.False(RoomLineCornerJoin.TryExtendToCorner(
+            stub, through, MaxJoin, ParallelEpsilon,
+            out _, out _, out _));
+    }
+
+    [Fact]
     public void IsNearCornerDetectsStubInTheGap()
     {
         var corner = new TopologyPoint(0, 0);

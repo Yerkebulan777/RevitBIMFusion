@@ -93,8 +93,9 @@ internal static class RoomLineMerger
     }
 
     // После коллинеарного merge комнаты: две длинные стены буквы Г дотягиваются до пересечения
-    // (зазор ≤ FinishBoundaryMergeMm), короткий торец у этого угла снимается. Встречные параллельные
-    // не трогаем — сюда попадают только перпендикулярные оси.
+    // (оба конца не дальше FinishBoundaryMergeMm и оба не доходят до hit). Короткий торец у этого
+    // угла снимается. Т-стык (hit внутри along-интервала партнёра) не закрываем — иначе короткая
+    // линия уезжает в пустой зазор длинной merge-группы. Встречные параллельные не трогаем.
     private static List<RoomLine> ClosePerpendicularCorners(
         IReadOnlyList<RoomLine> lines,
         StringBuilder extensions,
@@ -143,8 +144,12 @@ internal static class RoomLineMerger
                     continue;
                 }
 
-                AppendCornerExtension(extensions, lines[i], alongMin[i], alongMax[i], joinedLeft, lines[j], ref extendedEnds);
-                AppendCornerExtension(extensions, lines[j], alongMin[j], alongMax[j], joinedRight, lines[i], ref extendedEnds);
+                AppendCornerExtension(
+                    extensions, lines[i], alongMin[i], alongMax[i], joinedLeft,
+                    lines[j], alongMin[j], alongMax[j], ref extendedEnds);
+                AppendCornerExtension(
+                    extensions, lines[j], alongMin[j], alongMax[j], joinedRight,
+                    lines[i], alongMin[i], alongMax[i], ref extendedEnds);
                 alongMin[i] = joinedLeft.AlongMin;
                 alongMax[i] = joinedLeft.AlongMax;
                 alongMin[j] = joinedRight.AlongMin;
@@ -177,6 +182,8 @@ internal static class RoomLineMerger
         double beforeMax,
         RoomLineCornerJoin.AxisSpan after,
         RoomLine partner,
+        double partnerMin,
+        double partnerMax,
         ref int extendedEnds)
     {
         const double alongEpsilon = 1e-9;
@@ -201,7 +208,8 @@ internal static class RoomLineMerger
         _ = lines.Append(" lenMm=").Append(beforeMm).Append('→').Append(afterMm);
         _ = lines.Append(" rooms=[").Append(RoomLineLog.Rooms(line.Rooms)).Append(']');
         _ = lines.Append(" segs=[").Append(RoomLineLog.Segments(line.Segments)).Append(']');
-        _ = lines.Append(" with segs=[").Append(RoomLineLog.Segments(partner.Segments)).Append("]\n");
+        _ = lines.Append(" with lenMm=").Append(UnitManager.FootToWholeMm(partnerMax - partnerMin));
+        _ = lines.Append(" segs=[").Append(RoomLineLog.Segments(partner.Segments)).Append("]\n");
     }
 
     private static bool IsStubAtClosedCorner(RoomLine line, List<TopologyPoint> corners)
