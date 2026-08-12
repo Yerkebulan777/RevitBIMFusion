@@ -116,24 +116,16 @@ internal static class RoomBoundaryCollector
 
                 if (elementId == ElementId.InvalidElementId)
                 {
-                    // Контур обходится по порядку, поэтому неопознанный кусок — почти всегда
-                    // продолжение предыдущей грани (скос, добор, стык). Без подстановки такая
-                    // грань шла мимо категориального отсева и оставалась в индексе shared-стен
-                    // как «ничей» элемент.
-                    unresolved++;
                     elementId = lastResolvedId;
+                    unresolved++;
                 }
                 else
                 {
                     lastResolvedId = elementId;
                 }
 
-                AddSegments(
-                    room,
-                    elementId,
-                    ResolveWeight(elementId, doc, view, weightCache, unrecognizedGroups),
-                    points,
-                    segments);
+                BoundaryWeight weight = ResolveWeight(elementId, doc, view, weightCache, unrecognizedGroups);
+                AddSegments(room, elementId, weight, points, segments);
                 AppendPolygonPoints(points, polygon);
             }
 
