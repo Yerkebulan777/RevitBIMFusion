@@ -1,3 +1,4 @@
+using System.Text;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
@@ -241,7 +242,20 @@ internal static class RoomLineMerger
 
         if (perpGap > ParallelOffsetFt)
         {
-            LogMergeReject(logger, left, right, "perp", perpGap, ParallelOffsetFt, alongGap, ResolveCollinearGapFt(left, right));
+            LogMergeReject(
+                logger,
+                left,
+                right,
+                frame,
+                item,
+                itemAlongMin,
+                itemAlongMax,
+                itemPerpOffset,
+                "perp",
+                perpGap,
+                ParallelOffsetFt,
+                alongGap,
+                ResolveCollinearGapFt(left, right));
             return false;
         }
 
@@ -249,7 +263,20 @@ internal static class RoomLineMerger
 
         if (alongGap > alongGapThresholdFt)
         {
-            LogMergeReject(logger, left, right, "along", perpGap, ParallelOffsetFt, alongGap, alongGapThresholdFt);
+            LogMergeReject(
+                logger,
+                left,
+                right,
+                frame,
+                item,
+                itemAlongMin,
+                itemAlongMax,
+                itemPerpOffset,
+                "along",
+                perpGap,
+                ParallelOffsetFt,
+                alongGap,
+                alongGapThresholdFt);
             return false;
         }
 
@@ -257,10 +284,16 @@ internal static class RoomLineMerger
     }
 
     // Только после параллельности и сонаправленных нормалей: иначе шум от встречных сторон комнаты.
+    // along/perp item — уже в базисе frame (после ProjectInto); gap = пустой участок между этими интервалами.
     private static void LogMergeReject(
         ILogger? logger,
         RoomLine left,
         RoomLine right,
+        RoomLine frame,
+        RoomLine item,
+        double itemAlongMinFt,
+        double itemAlongMaxFt,
+        double itemPerpOffsetFt,
         string reason,
         double perpGapFt,
         double perpThresholdFt,
@@ -268,7 +301,7 @@ internal static class RoomLineMerger
         double alongThresholdFt)
     {
         logger?.LogDebug(
-            "merge-reject: {Left}/{Right} {Reason} Δperp={PerpMm}/{ThrMm} gap={AlongMm}/{GapThrMm} room={Room}",
+            "merge-reject: {Left}/{Right} {Reason} Δperp={PerpMm}/{ThrMm} gap={AlongMm}/{GapThrMm} room={Room} frame={FrameId}:{FrameWeight} along={FrameAlongMin}..{FrameAlongMax} perp={FramePerp} len={FrameLen} segs=[{FrameSegs}] item={ItemId}:{ItemWeight} along={ItemAlongMin}..{ItemAlongMax} perp={ItemPerp} len={ItemLen} segs=[{ItemSegs}]",
             left.Dominant.BoundaryElementId,
             right.Dominant.BoundaryElementId,
             reason,
@@ -276,7 +309,45 @@ internal static class RoomLineMerger
             UnitManager.FootToWholeMm(perpThresholdFt),
             UnitManager.FootToWholeMm(alongGapFt),
             UnitManager.FootToWholeMm(alongThresholdFt),
-            left.Dominant.Room.Id);
+            left.Dominant.Room.Id,
+            frame.Dominant.BoundaryElementId,
+            frame.Weight,
+            UnitManager.FootToWholeMm(frame.AlongMin),
+            UnitManager.FootToWholeMm(frame.AlongMax),
+            UnitManager.FootToWholeMm(frame.PerpOffset),
+            UnitManager.FootToWholeMm(Length(frame)),
+            FormatSegments(frame.Segments),
+            item.Dominant.BoundaryElementId,
+            item.Weight,
+            UnitManager.FootToWholeMm(itemAlongMinFt),
+            UnitManager.FootToWholeMm(itemAlongMaxFt),
+            UnitManager.FootToWholeMm(itemPerpOffsetFt),
+            UnitManager.FootToWholeMm(itemAlongMaxFt - itemAlongMinFt),
+            FormatSegments(item.Segments));
+    }
+
+    private static string FormatSegments(IReadOnlyList<RoomBoundarySegment> segments)
+    {
+        if (segments.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var text = new StringBuilder();
+        for (int index = 0; index < segments.Count; index++)
+        {
+            if (index > 0)
+            {
+                _ = text.Append(',');
+            }
+
+            RoomBoundarySegment segment = segments[index];
+            _ = text.Append(segment.BoundaryElementId);
+            _ = text.Append(':');
+            _ = text.Append(segment.Weight);
+        }
+
+        return text.ToString();
     }
 
     private static RoomLine MergePair(RoomLine left, RoomLine right)
