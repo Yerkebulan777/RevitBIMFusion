@@ -47,7 +47,7 @@ internal static class RoomBoundaryCollector
     }
 
 
-    public static List<RoomLine> Collect(IEnumerable<Room> rooms, ViewPlan view, ILogger? logger = null)
+    public static List<RoomLine> CollectBoundaryLines(IEnumerable<Room> rooms, ViewPlan view, ILogger? logger = null)
     {
         Document doc = view.Document;
 

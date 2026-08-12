@@ -64,7 +64,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     {
         RoomBoundingFilter.Apply(collected, doc, logger);
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
-        List<RoomLine> lines = RoomBoundaryCollector.Collect(rooms, view, logger);
+        List<RoomLine> lines = RoomBoundaryCollector.CollectBoundaryLines(rooms, view, logger);
 
         return RoomLineWallExtender.Extend(lines, collected, logger);
     }
