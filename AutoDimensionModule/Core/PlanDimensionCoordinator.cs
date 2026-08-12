@@ -41,7 +41,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         if (TransactionHelper.CreateTransaction(doc, "Auto Dimension debug lines", () =>
             {
                 // До отрисовки: иначе линии прошлого запуска остаются под новыми (backlog P2).
-                PlanDebugLineHelper.RemovePreviousDebugLines(doc, view, logger);
+                _ = PlanDebugLineHelper.RemovePreviousDebugLines(doc, view, logger);
 
                 perimeterDrawn = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, logger);
 

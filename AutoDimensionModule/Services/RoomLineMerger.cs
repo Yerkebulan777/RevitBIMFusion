@@ -141,7 +141,7 @@ internal static class RoomLineMerger
             return;
         }
 
-        candidates.Add((alongGap, perpGap, Math.Min(leftId, rightId), Math.Max(leftId, rightId)));
+        _ = candidates.Add((alongGap, perpGap, Math.Min(leftId, rightId), Math.Max(leftId, rightId)));
     }
 
     private static bool TryGetCandidateDistances(

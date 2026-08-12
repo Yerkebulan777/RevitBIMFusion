@@ -267,15 +267,7 @@ public static class LinkHelper
         return linkTransform.AlmostEqual(projectTransform);
     }
 
-    private static XYZ GetLinkCoordinates(RevitLinkInstance linkInstance)
-    {
-        if (linkInstance.Location is LocationPoint point)
-        {
-            return point.Point;
-        }
-
-        return XYZ.Zero;
-    }
+    private static XYZ GetLinkCoordinates(RevitLinkInstance linkInstance) => linkInstance.Location is LocationPoint point ? point.Point : XYZ.Zero;
 
     private static void SetProjectCoordinates(Document doc, XYZ coordinates)
     {

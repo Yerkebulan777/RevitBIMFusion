@@ -56,12 +56,7 @@ internal static class BoundaryWeightResolver
     public static string? GetModelGroup(Element element)
     {
         ElementId typeId = element.GetTypeId();
-        if (typeId == ElementId.InvalidElementId)
-        {
-            return null;
-        }
-
-        return element.Document.GetElement(typeId)?.FindParameter(ParameterName)?.AsString();
+        return typeId == ElementId.InvalidElementId ? null : (element.Document.GetElement(typeId)?.FindParameter(ParameterName)?.AsString());
     }
 
     public static bool MatchesModelGroup(string? modelGroup, string marker) =>

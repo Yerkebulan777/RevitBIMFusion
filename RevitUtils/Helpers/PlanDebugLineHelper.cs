@@ -94,7 +94,7 @@ public static class PlanDebugLineHelper
 
         if (stale.Count > 0)
         {
-            doc.Delete(stale);
+            _ = doc.Delete(stale);
         }
 
         logger?.LogInformation("debug-линии: удалено с прошлого запуска {Count}", stale.Count);

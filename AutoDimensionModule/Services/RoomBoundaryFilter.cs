@@ -123,7 +123,7 @@ internal static class RoomBoundaryFilter
                     continue;
                 }
 
-                if (Math.Abs((sibling.AlongMax - sibling.AlongMin) - length) > _sharedLengthTolerance)
+                if (Math.Abs(sibling.AlongMax - sibling.AlongMin - length) > _sharedLengthTolerance)
                 {
                     continue;
                 }

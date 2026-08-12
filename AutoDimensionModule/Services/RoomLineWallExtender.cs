@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
 using Microsoft.Extensions.Logging;

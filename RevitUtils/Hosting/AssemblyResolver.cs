@@ -107,7 +107,7 @@ public static class AssemblyResolver
             {
                 // Нечитаемый манифест = обрезанный при копировании файл. Нативных DLL в деплое
                 // нет ни на одной версии Revit — если появятся, отсеивать их здесь по имени.
-                missing.Add(Path.GetFileNameWithoutExtension(path));
+                _ = missing.Add(Path.GetFileNameWithoutExtension(path));
                 continue;
             }
 
@@ -125,7 +125,7 @@ public static class AssemblyResolver
                     && !IsHostProvided(reference.Name)
                     && !File.Exists(Path.Combine(addinDir, $"{reference.Name}.dll")))
                 {
-                    missing.Add(reference.Name);
+                    _ = missing.Add(reference.Name);
                 }
             }
         }

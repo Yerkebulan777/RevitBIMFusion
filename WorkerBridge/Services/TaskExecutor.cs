@@ -57,15 +57,7 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
     }
 
 
-    private static string? FormatLinkWarning(string revitFilePath, IReadOnlyList<string> linkWarnings)
-    {
-        if (linkWarnings.Count == 0)
-        {
-            return null;
-        }
-
-        return ErrorFormatter.WithFilePath(revitFilePath, string.Join("; ", linkWarnings));
-    }
+    private static string? FormatLinkWarning(string revitFilePath, IReadOnlyList<string> linkWarnings) => linkWarnings.Count == 0 ? null : ErrorFormatter.WithFilePath(revitFilePath, string.Join("; ", linkWarnings));
 
 
     private static OpenOptions CreateWorkerOpenOptions()

@@ -56,7 +56,7 @@ public class DocsLogConsistencyTests
         {
             Regex pattern = ToPattern(snippet);
 
-            if (!templates.Any(template => pattern.IsMatch(template)))
+            if (!templates.Any(pattern.IsMatch))
             {
                 failures.Add($"  {doc}: `{snippet}`");
             }
@@ -99,7 +99,7 @@ public class DocsLogConsistencyTests
 
                 foreach (Match match in LogCallRegex.Matches(text))
                 {
-                    templates.Add(match.Groups[1].Value);
+                    _ = templates.Add(match.Groups[1].Value);
                 }
             }
         }
@@ -163,17 +163,17 @@ public class DocsLogConsistencyTests
 
             if (c == '…')
             {
-                builder.Append(".*");
+                _ = builder.Append(".*");
             }
             else if (c == '{')
             {
-                builder.Append(@"\{[^{}\n]*\}");
+                _ = builder.Append(@"\{[^{}\n]*\}");
                 int close = snippet.IndexOf('}', index);
                 index = close >= 0 ? close : index;
             }
             else
             {
-                builder.Append(Regex.Escape(c.ToString()));
+                _ = builder.Append(Regex.Escape(c.ToString()));
             }
         }
 

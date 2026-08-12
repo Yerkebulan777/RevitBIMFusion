@@ -311,7 +311,7 @@ public static class GeometryHelper
         // на «обратных» рёбрах контура.
         inwardNormal = new XYZ(-matchedDir.Y, matchedDir.X, 0);
 
-        var (plusInside, minusInside) = ProbeBothSides(mid, inwardNormal, polygonProbeMm, loops);
+        (bool plusInside, bool minusInside) = ProbeBothSides(mid, inwardNormal, polygonProbeMm, loops);
 
         // Страховка: правим знак только когда проба однозначна.
         if (minusInside && !plusInside)

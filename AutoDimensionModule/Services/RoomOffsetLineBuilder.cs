@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
@@ -48,9 +47,9 @@ internal static class RoomOffsetLineBuilder
             DimensionThresholds.RoomInteriorStepMm,
             DimensionThresholds.RoomPolygonProbeMm);
 
-        TopologyPoint start = TopologyXyz.ToTopologyPoint(finish.GetEndPoint(0));
-        TopologyPoint end = TopologyXyz.ToTopologyPoint(finish.GetEndPoint(1));
-        TopologyPoint hint = TopologyXyz.ToTopologyPoint(roomSideNormal);
+        var start = TopologyXyz.ToTopologyPoint(finish.GetEndPoint(0));
+        var end = TopologyXyz.ToTopologyPoint(finish.GetEndPoint(1));
+        var hint = TopologyXyz.ToTopologyPoint(roomSideNormal);
 
         TopologyPoint direction = (end - start).Normalize();
         if (direction.X < -1e-9 || (Math.Abs(direction.X) < 1e-9 && direction.Y < 0))

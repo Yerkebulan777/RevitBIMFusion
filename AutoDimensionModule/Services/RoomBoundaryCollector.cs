@@ -23,25 +23,25 @@ internal static class RoomBoundaryCollector
         Document doc = view.Document;
         var rooms = new List<Room>();
 
-        if (view.GenLevel is null)
+        if (view.GenLevel is not null)
         {
+            FilteredElementCollector collector = new FilteredElementCollector(doc)
+                .OfClass(typeof(SpatialElement)).WherePasses(new RoomFilter())
+                .WherePasses(new ElementLevelFilter(view.GenLevel.Id));
+
+            foreach (SpatialElement spatialElement in collector.Cast<SpatialElement>())
+            {
+                if (spatialElement is Room { Location: LocationPoint, Perimeter: > 0 } room)
+                {
+                    rooms.Add(room);
+                }
+            }
+
+            // Большие первыми: их границы — опорные до фильтра малых.
+            rooms.Sort(static (left, right) => right.Area.CompareTo(left.Area));
+
             return rooms;
         }
-
-        FilteredElementCollector collector = new FilteredElementCollector(doc)
-            .OfClass(typeof(SpatialElement)).WherePasses(new RoomFilter())
-            .WherePasses(new ElementLevelFilter(view.GenLevel.Id));
-
-        foreach (SpatialElement spatialElement in collector.Cast<SpatialElement>())
-        {
-            if (spatialElement is Room { Location: LocationPoint, Area: > 0 } room)
-            {
-                rooms.Add(room);
-            }
-        }
-
-        // Большие первыми: их границы — опорные до фильтра малых.
-        rooms.Sort(static (left, right) => right.Area.CompareTo(left.Area));
 
         return rooms;
     }
@@ -90,11 +90,6 @@ internal static class RoomBoundaryCollector
     {
         IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true);
 
-        if (curveLoops.Count == 0)
-        {
-            return 0;
-        }
-
         List<MatchCandidate> candidates = BuildMatchCandidates(room);
         var polygonLoops = new List<List<XYZ>>(curveLoops.Count);
         int unresolved = 0;
@@ -109,10 +104,9 @@ internal static class RoomBoundaryCollector
 
             foreach (Curve curve in curveLoop)
             {
-                // Одна тесселляция на кривую — она же идёт и в сегменты, и в полигон комнаты;
-                // раньше каждая кривая тесселировалась дважды (второй раз в RegisterRoomPolygon).
                 IList<XYZ> points = curve.Tessellate();
-                ElementId elementId = ResolveElementId(curve.Evaluate(0.5, true), candidates);
+                XYZ midpoint = curve.Evaluate(0.5, true);
+                ElementId elementId = ResolveElementId(midpoint, candidates);
 
                 if (elementId == ElementId.InvalidElementId)
                 {

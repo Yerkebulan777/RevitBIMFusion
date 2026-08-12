@@ -27,12 +27,7 @@ public static class ErrorFormatter
 
         string path = revitFilePath!;
 
-        if (message.StartsWith(path, StringComparison.OrdinalIgnoreCase))
-        {
-            return message;
-        }
-
-        return $"{path}: {message}";
+        return message.StartsWith(path, StringComparison.OrdinalIgnoreCase) ? message : $"{path}: {message}";
     }
 
     private static (string Category, string Cause) Describe(Exception ex)
@@ -58,12 +53,9 @@ public static class ErrorFormatter
     {
         string? location = ExtractOurLocation(ex);
 
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return location is null ? "неизвестная причина" : $"в {location}";
-        }
-
-        return location is null ? Truncate(raw) : $"{Truncate(raw)} (в {location})";
+        return string.IsNullOrWhiteSpace(raw)
+            ? location is null ? "неизвестная причина" : $"в {location}"
+            : location is null ? Truncate(raw) : $"{Truncate(raw)} (в {location})";
     }
 
     private static bool IsInvalidLinkReference(string message) =>
@@ -79,12 +71,7 @@ public static class ErrorFormatter
     private static string Truncate(string text, int maxLen = 240)
     {
         string trimmed = text.Trim();
-        if (trimmed.Length <= maxLen)
-        {
-            return trimmed;
-        }
-
-        return trimmed.Substring(0, maxLen - 1) + "…";
+        return trimmed.Length <= maxLen ? trimmed : trimmed[..(maxLen - 1)] + "…";
     }
 
     /// <summary>Маппит тип исключения в человекочитаемую категорию.</summary>
