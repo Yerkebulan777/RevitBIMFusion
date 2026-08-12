@@ -21,8 +21,8 @@ internal static class RoomLineMerger
     // Двухэтапный greedy merge finish-линий (до табличного offset).
     public static List<RoomLine> MergeLines(IReadOnlyList<RoomLine> rawLines, ILogger? logger = null)
     {
-        List<RoomLine> insideRooms = MergeInsideRooms(rawLines);
-        List<RoomLine> groups = MergeNearest(insideRooms, preferShort: false);
+        List<RoomLine> insideRooms = MergeInsideRooms(rawLines, logger);
+        List<RoomLine> groups = MergeNearest(insideRooms, preferShort: false, logger);
 
         logger?.LogDebug(
             "merge по помещениям и общий: {Raw} линий → {InsideRooms} после помещений → {Groups} групп",
@@ -33,7 +33,7 @@ internal static class RoomLineMerger
         return groups;
     }
 
-    private static List<RoomLine> MergeInsideRooms(IReadOnlyList<RoomLine> rawLines)
+    private static List<RoomLine> MergeInsideRooms(IReadOnlyList<RoomLine> rawLines, ILogger? logger)
     {
         var linesByRoom = new Dictionary<ElementId, List<RoomLine>>();
         var roomIds = new List<ElementId>();
@@ -55,14 +55,14 @@ internal static class RoomLineMerger
         foreach (ElementId roomId in roomIds)
         {
             List<RoomLine> roomLines = linesByRoom[roomId];
-            List<RoomLine> mergedLines = MergeNearest(roomLines, preferShort: true);
+            List<RoomLine> mergedLines = MergeNearest(roomLines, preferShort: true, logger);
             result.AddRange(mergedLines);
         }
 
         return result;
     }
 
-    private static List<RoomLine> MergeNearest(IReadOnlyList<RoomLine> rawLines, bool preferShort)
+    private static List<RoomLine> MergeNearest(IReadOnlyList<RoomLine> rawLines, bool preferShort, ILogger? logger)
     {
         if (rawLines.Count == 0)
         {
@@ -104,7 +104,7 @@ internal static class RoomLineMerger
                     if (otherId != lineId && (!onlyGreaterIds || otherId > lineId))
                     {
                         var pair = new CandidateLines(lineId, active[lineId], otherId, active[otherId]);
-                        AddCandidate(candidates, pair, preferShort);
+                        AddCandidate(candidates, pair, preferShort, logger);
                     }
                 }
             }
@@ -156,11 +156,12 @@ internal static class RoomLineMerger
         return result;
     }
 
-    private static void AddCandidate(CandidateSet candidates, CandidateLines pair, bool preferShort)
+    private static void AddCandidate(CandidateSet candidates, CandidateLines pair, bool preferShort, ILogger? logger)
     {
         if (!TryGetCandidateDistances(
                 pair.Left,
                 pair.Right,
+                logger,
                 out double alongGap,
                 out double perpGap))
         {
@@ -196,6 +197,7 @@ internal static class RoomLineMerger
     private static bool TryGetCandidateDistances(
         RoomLine left,
         RoomLine right,
+        ILogger? logger,
         out double alongGap,
         out double perpGap)
     {
@@ -229,17 +231,45 @@ internal static class RoomLineMerger
         bool overlapping = frame.AlongMin <= itemAlongMax && itemAlongMin <= frame.AlongMax;
         double perpThreshold = overlapping ? OverlapParallelOffsetFt : ParallelOffsetFt;
         perpGap = Math.Abs(frame.PerpOffset - itemPerpOffset);
-
-        if (perpGap > perpThreshold)
-        {
-            return false;
-        }
-
         alongGap = overlapping
             ? 0
             : Math.Max(itemAlongMin - frame.AlongMax, frame.AlongMin - itemAlongMax);
 
-        return alongGap <= CollinearGapFt;
+        if (perpGap > perpThreshold)
+        {
+            LogMergeReject(logger, left, right, "perp", perpGap, perpThreshold, alongGap);
+            return false;
+        }
+
+        if (alongGap > CollinearGapFt)
+        {
+            LogMergeReject(logger, left, right, "along", perpGap, perpThreshold, alongGap);
+            return false;
+        }
+
+        return true;
+    }
+
+    // Только после параллельности и сонаправленных нормалей: иначе шум от встречных сторон комнаты.
+    private static void LogMergeReject(
+        ILogger? logger,
+        RoomLine left,
+        RoomLine right,
+        string reason,
+        double perpGapFt,
+        double perpThresholdFt,
+        double alongGapFt)
+    {
+        logger?.LogDebug(
+            "merge-reject: {Left}/{Right} {Reason} Δperp={PerpMm}/{ThrMm} gap={AlongMm}/{GapThrMm} room={Room}",
+            left.Dominant.BoundaryElementId,
+            right.Dominant.BoundaryElementId,
+            reason,
+            UnitManager.FootToWholeMm(perpGapFt),
+            UnitManager.FootToWholeMm(perpThresholdFt),
+            UnitManager.FootToWholeMm(alongGapFt),
+            UnitManager.FootToWholeMm(CollinearGapFt),
+            left.Dominant.Room.Id);
     }
 
     private static RoomLine MergePair(RoomLine left, RoomLine right)

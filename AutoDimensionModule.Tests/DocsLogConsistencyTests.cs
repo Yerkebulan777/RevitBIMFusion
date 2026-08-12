@@ -22,7 +22,7 @@ public class DocsLogConsistencyTests
     [
         "периметр:", "flood:", "flood-подозрение:", "контур:",
         "room-границы:", "отсев линий:", "room-линии:", "debug-линии:",
-        "RB включено", "merge по помещениям и общий:", "RoomSide",
+        "RB включено", "merge по помещениям и общий:", "merge-reject:", "RoomSide",
         "== Итог:", "=== AutoDimension:", "знак нормали", "без id",
         "коротких по весу",
     ];
@@ -74,7 +74,7 @@ public class DocsLogConsistencyTests
     [Fact]
     public void RoomMergeLogReportsOnlyStageLineCounts()
     {
-        const string expected = "\"merge по помещениям и общий: {Raw} офсетнутых линий → {InsideRooms} после помещений → {Groups} групп\"";
+        const string expected = "\"merge по помещениям и общий: {Raw} линий → {InsideRooms} после помещений → {Groups} групп\"";
 
         Assert.Contains(expected, CollectLogTemplates());
     }
