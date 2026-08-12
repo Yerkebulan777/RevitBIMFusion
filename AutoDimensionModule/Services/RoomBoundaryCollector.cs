@@ -50,8 +50,6 @@ internal static class RoomBoundaryCollector
 
     public static List<RoomLine> CollectBoundaryLines(IEnumerable<Room> rooms, ViewPlan view, ILogger? logger = null)
     {
-        Document doc = view.Document;
-
         var segments = new List<RoomBoundarySegment>(1000);
         var weightCache = new Dictionary<ElementId, BoundaryWeight>();
         var unrecognizedGroups = new HashSet<string>(StringComparer.Ordinal);
@@ -60,7 +58,7 @@ internal static class RoomBoundaryCollector
 
         foreach (Room room in rooms)
         {
-            unresolved += ProcessRoom(room, doc, view, weightCache, unrecognizedGroups, segments);
+            unresolved += ProcessRoom(room, view, weightCache, unrecognizedGroups, segments);
         }
 
         if (unrecognizedGroups.Count > 0)
@@ -86,19 +84,16 @@ internal static class RoomBoundaryCollector
     // Двухфазный обход IFC-петель: (1) ElementId + тесселляция + площадь → внешний = max |area|;
     // (2) вес: дыра → RoomHole/Invisible по видимости; внешний → Resolve + кэш группы.
     // Возвращает число неопознанных граней (для лога).
-    private static int ProcessRoom(
-        Room room,
-        Document doc,
-        View view,
-        Dictionary<ElementId, BoundaryWeight> weightCache,
-        HashSet<string> unrecognizedGroups,
-        List<RoomBoundarySegment> segments)
+    private static int ProcessRoom(Room room, View view, Dictionary<ElementId, BoundaryWeight> weightCache, HashSet<string> unrecognizedGroups, List<RoomBoundarySegment> segments)
     {
         IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true);
 
         List<MatchCandidate> candidates = BuildMatchCandidates(room);
         var holeWeightCache = new Dictionary<ElementId, BoundaryWeight>();
         var loopBuffers = new List<(List<(ElementId ElementId, IList<XYZ> Points)> Curves, List<XYZ> Polygon, double AbsArea)>(curveLoops.Count);
+
+        Document doc = view.Document;
+
         int unresolved = 0;
 
         foreach (CurveLoop curveLoop in curveLoops)
@@ -106,8 +101,9 @@ internal static class RoomBoundaryCollector
             // На петлю, не на комнату: петли независимы (внешний контур + отдельная петля-дыра
             // у колонны/шахты) — подстановка id через границу петель приписала бы кусок дыры
             // последней опознанной грани внешнего контура, физически с ней не связанной.
-            ElementId lastResolvedId = ElementId.InvalidElementId;
+            
             var polygon = new List<XYZ>();
+            ElementId lastResolvedId = ElementId.InvalidElementId;
             var curves = new List<(ElementId ElementId, IList<XYZ> Points)>();
 
             foreach (Curve curve in curveLoop)
