@@ -66,7 +66,7 @@ internal static class DimensionThresholds
     public const double SharedBoundaryLengthToleranceMm = 300.0;
     // Max зазор смещённых параллельных линий со встречными нормалями: короткая, целиком вложенная
     // по длине, отсеивается (шаг 9.4a).
-    public const double NestedOppositeMaxGapMm = 500.0;
+    public const double NestedOppositeMaxGapMm = 1500.0;
 
     // ── Offset внутрь помещения ────────────────────────────────────────────────────
 

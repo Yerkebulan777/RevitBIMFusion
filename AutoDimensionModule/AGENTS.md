@@ -34,7 +34,7 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish (привязка ElementId с подстановкой последнего валидного) + **вес** грани (дыра = не max-площадь → `RoomHole`/`Invisible` по видимости; внешний → `BoundaryWeightResolver`, кэш на ElementId) + orchestration: finish-`RoomLine` (Build с `View`) → **жадный merge** → табличный offset → отсев. Короткие реально скрытые отсекаются в Build; внутри merge отсева нет |
 
-| `Services/RoomBoundaryFilter.cs` | Единственный `Apply`, **после** merge и offset, только по итоговой линии: длина < порога своего веса (`DimensionThresholds.MinLengthMmForWeight`) → sharedSmall → вложенные встречные (параллель, зазор < 500 мм, короткая целиком внутри длинной). Индекс shared-стен по **всем** граням, обязательны встречные нормали, из пары остаётся ровно одна линия. Категориальных правил нет — категория свёрнута в вес при сборе |
+| `Services/RoomBoundaryFilter.cs` | Единственный `Apply`, **после** merge и offset, только по итоговой линии: длина < порога своего веса (`DimensionThresholds.MinLengthMmForWeight`) → sharedSmall → вложенные встречные (параллель, зазор <= 1500 мм, короткая целиком внутри длинной). Индекс shared-стен по **всем** граням, обязательны встречные нормали, из пары остаётся ровно одна линия. Категориальных правил нет — категория свёрнута в вес при сборе |
 
 | `Services/RoomBoundingFilter.cs` | Room Bounding on для толстых / утеплителя (шаг 4, Commit; без выключения; skip витражей и Model Group) |
 

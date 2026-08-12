@@ -161,7 +161,7 @@ internal static class RoomBoundaryFilter
     }
 
     // Короткая (или равная с большим inward-offset) смещённая линия: параллель, встречные нормали,
-    // зазор < 500 мм, along целиком внутри покрывающей. Равные длина и offset — никто не выбывает.
+    // зазор <= 1500 мм, along целиком внутри покрывающей. Равные длина и offset — никто не выбывает.
     private static bool LosesToNestedCover(RoomLine line, RoomLine cover)
     {
         if (!SegmentMergePredicate.AreParallel(line.Direction, cover.Direction, Math.Sin(RoomLineMergeOrdering.BucketDegrees * Math.PI / 180.0)))
@@ -190,7 +190,7 @@ internal static class RoomBoundaryFilter
             line.AlongMax,
             line.PerpOffset);
 
-        return UnitManager.FootToWholeMm(Math.Abs(perpOffset - cover.PerpOffset)) < DimensionThresholds.NestedOppositeMaxGapMm && UnitManager.FootToWholeMm(cover.AlongMin - alongMin) <= 0
+        return UnitManager.FootToWholeMm(Math.Abs(perpOffset - cover.PerpOffset)) <= DimensionThresholds.NestedOppositeMaxGapMm && UnitManager.FootToWholeMm(cover.AlongMin - alongMin) <= 0
             && UnitManager.FootToWholeMm(alongMax - cover.AlongMax) <= 0 && (lineLengthMm < coverLengthMm || InwardOffsetMm(line) > InwardOffsetMm(cover));
     }
 
