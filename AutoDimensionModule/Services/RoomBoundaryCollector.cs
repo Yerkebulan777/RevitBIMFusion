@@ -81,7 +81,6 @@ internal static class RoomBoundaryCollector
         return RoomBoundaryFilter.Apply(mergedLines, logger);
     }
 
-
     // Обход всех CurveLoop одной комнаты: привязка ElementId (с подстановкой последнего валидного),
     // тесселляция в сегменты с весом, сбор полигонов для inward-нормали. Возвращает число
     // неопознанных граней (для лога).
