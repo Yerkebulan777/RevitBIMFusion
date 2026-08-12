@@ -22,7 +22,7 @@ public class DocsLogConsistencyTests
     [
         "периметр:", "flood:", "flood-подозрение:", "контур:",
         "room-границы:", "отсев линий:", "room-линии:", "debug-линии:",
-        "RB включено", "merge по помещениям и общий:", "room-group:", "room-drop:", "RoomSide",
+        "RB включено", "merge по помещениям и общий:", "room-group:", "room-угол:", "room-drop:", "RoomSide",
         "== Итог:", "=== AutoDimension:", "знак нормали", "без id",
         "коротких по весу",
     ];

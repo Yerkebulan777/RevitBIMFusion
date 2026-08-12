@@ -56,13 +56,15 @@ internal static class RoomDimensionService
     private static void LogDrawnLine(ILogger? logger, ElementId detailLineId, RoomLine line)
     {
         double lengthMm = UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
+        double materialMm = UnitManager.FootToWholeMm(line.MaterialLength);
         double minMm = DimensionThresholds.MinLengthMmForWeight(line.Weight);
 
         logger?.LogDebug(
-            "room-line DetailLine={DetailLine} weight={Weight} lenMm={LengthMm} minMm={MinMm} rooms=[{Rooms}] segs=[{Segments}]",
+            "room-line DetailLine={DetailLine} weight={Weight} lenMm={LengthMm} matMm={MaterialMm} minMm={MinMm} rooms=[{Rooms}] segs=[{Segments}]",
             detailLineId,
             line.Weight,
             lengthMm,
+            materialMm,
             minMm,
             RoomLineLog.Rooms(line.Rooms),
             RoomLineLog.Segments(line.Segments));

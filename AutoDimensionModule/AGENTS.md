@@ -50,7 +50,7 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Services/RoomLineWallExtender.cs` | Шаг 9.5, после отсева: луч до ближней грани перпендикулярной прямой стены с активного вида; иначе без продления. Дальность луча — `min(длина самой линии, WallReachMaxMm)` (3000 мм), кроме `RoomHole` (шахты/колонны): там грань дыры коротка сама по себе, поэтому фикс-порог `RoomHoleWallReachMaxMm` (тоже 3000 мм) |
 
-| `Services/RoomLineLog.cs` | Общий формат room-логов: `weight`/`lenMm`/`minMm`/`rooms`/`segs`. Блоки `room-group` (после merge) и `room-drop` (hole/short/shared/nested) |
+| `Services/RoomLineLog.cs` | Общий формат room-логов: `weight`/`lenMm`/`matMm`/`minMm`/`rooms`/`segs`. `lenMm` — along после merge/дотяга, `matMm` — сумма исходных граней. Блоки `room-group` (после merge), `room-угол` (дотяг Г), `room-drop` (hole/short/shared/nested) |
 
 | `Services/RoomDimensionService.cs` | Room debug lines (шаг 10) — along-пределы приходят из жадного merge (`RoomLineMerger.MergeLines`), раздвинутые на 9.5. `CanonicalLineBuilder.Build` берёт `Direction`/`Perpendicular` через `TopologyXyz.ToXyz`. Линии прошлого запуска снимает `PlanDebugLineHelper.RemovePreviousDebugLines` (метка — подкатегория `RevitBIMFusion Debug`) |
 
@@ -81,7 +81,7 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 - Ribbon `AutoDimensionCommand` → active view only; **not in Worker**
 
 - Log: `%USERPROFILE%\Documents\RevitBIMFusion\Logs\DIM\{DocumentName} DIM.log` (полный путь; сокращённо — `Logs/DIM/...` относительно `%USERPROFILE%\Documents\RevitBIMFusion`)
-- Trace ElementId: grep в `BoundaryId не найден` (`prev=`), `коротких <` (ступени < 50 мм), `room-линии: скрытых коротких` (`id=`), `room-group:` (`segs=`), `room-drop:` (`short`/`shared`/`nested`/`hole`), `room-line` (`segs=`)
+- Trace ElementId: grep в `BoundaryId не найден` (`prev=`), `коротких <` (ступени < 50 мм), `room-линии: скрытых коротких` (`id=`), `room-угол:` (`+… mm` / `stub`), `room-group:` (`segs=`), `room-drop:` (`short`/`shared`/`nested`/`hole`), `room-line` (`segs=`)
 
 
 

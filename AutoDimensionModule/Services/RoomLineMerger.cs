@@ -28,7 +28,7 @@ internal static class RoomLineMerger
     // Двухэтапный greedy merge finish-линий (до табличного offset).
     public static List<RoomLine> MergeLines(IReadOnlyList<RoomLine> rawLines, ILogger? logger = null)
     {
-        List<RoomLine> insideRooms = MergeInsideRooms(rawLines);
+        List<RoomLine> insideRooms = MergeInsideRooms(rawLines, logger);
         List<RoomLine> groups = MergeNearest(insideRooms, preferShort: false);
 
         logger?.LogDebug(
@@ -51,7 +51,7 @@ internal static class RoomLineMerger
         return groups;
     }
 
-    private static List<RoomLine> MergeInsideRooms(IReadOnlyList<RoomLine> rawLines)
+    private static List<RoomLine> MergeInsideRooms(IReadOnlyList<RoomLine> rawLines, ILogger? logger)
     {
         var linesByRoom = new Dictionary<ElementId, List<RoomLine>>();
         var roomIds = new List<ElementId>();
@@ -69,12 +69,24 @@ internal static class RoomLineMerger
             roomLines.Add(line);
         }
 
+        var extensions = new StringBuilder();
+        int extendedEnds = 0;
+        int droppedStubs = 0;
         var result = new List<RoomLine>(rawLines.Count);
         foreach (ElementId roomId in roomIds)
         {
             List<RoomLine> roomLines = linesByRoom[roomId];
             List<RoomLine> mergedLines = MergeNearest(roomLines, preferShort: true);
-            result.AddRange(ClosePerpendicularCorners(mergedLines));
+            result.AddRange(ClosePerpendicularCorners(mergedLines, extensions, ref extendedEnds, ref droppedStubs));
+        }
+
+        logger?.LogDebug(
+            "room-угол: дотянуто концов {Hits}, снято торцов {Stubs}",
+            extendedEnds,
+            droppedStubs);
+        if (extensions.Length > 0)
+        {
+            logger?.LogDebug("room-угол:\n{Lines}", extensions);
         }
 
         return result;
@@ -83,7 +95,11 @@ internal static class RoomLineMerger
     // После коллинеарного merge комнаты: две длинные стены буквы Г дотягиваются до пересечения
     // (зазор ≤ FinishBoundaryMergeMm), короткий торец у этого угла снимается. Встречные параллельные
     // не трогаем — сюда попадают только перпендикулярные оси.
-    private static List<RoomLine> ClosePerpendicularCorners(IReadOnlyList<RoomLine> lines)
+    private static List<RoomLine> ClosePerpendicularCorners(
+        IReadOnlyList<RoomLine> lines,
+        StringBuilder extensions,
+        ref int extendedEnds,
+        ref int droppedStubs)
     {
         if (lines.Count < 2)
         {
@@ -127,6 +143,8 @@ internal static class RoomLineMerger
                     continue;
                 }
 
+                AppendCornerExtension(extensions, lines[i], alongMin[i], alongMax[i], joinedLeft, lines[j], ref extendedEnds);
+                AppendCornerExtension(extensions, lines[j], alongMin[j], alongMax[j], joinedRight, lines[i], ref extendedEnds);
                 alongMin[i] = joinedLeft.AlongMin;
                 alongMax[i] = joinedLeft.AlongMax;
                 alongMin[j] = joinedRight.AlongMin;
@@ -141,6 +159,8 @@ internal static class RoomLineMerger
             RoomLine line = lines[i];
             if (alongMax[i] - alongMin[i] <= ParallelOffsetFt && IsStubAtClosedCorner(line, corners))
             {
+                droppedStubs++;
+                RoomLineLog.Append(extensions, line, "stub");
                 continue;
             }
 
@@ -148,6 +168,40 @@ internal static class RoomLineMerger
         }
 
         return result;
+    }
+
+    private static void AppendCornerExtension(
+        StringBuilder lines,
+        RoomLine line,
+        double beforeMin,
+        double beforeMax,
+        RoomLineCornerJoin.AxisSpan after,
+        RoomLine partner,
+        ref int extendedEnds)
+    {
+        const double alongEpsilon = 1e-9;
+        if (after.AlongMin < beforeMin - alongEpsilon)
+        {
+            extendedEnds++;
+        }
+
+        if (after.AlongMax > beforeMax + alongEpsilon)
+        {
+            extendedEnds++;
+        }
+
+        double beforeMm = UnitManager.FootToWholeMm(beforeMax - beforeMin);
+        double afterMm = UnitManager.FootToWholeMm(after.AlongMax - after.AlongMin);
+        if (afterMm <= beforeMm)
+        {
+            return;
+        }
+
+        _ = lines.Append('+').Append(afterMm - beforeMm).Append(" mm weight=").Append(line.Weight);
+        _ = lines.Append(" lenMm=").Append(beforeMm).Append('→').Append(afterMm);
+        _ = lines.Append(" rooms=[").Append(RoomLineLog.Rooms(line.Rooms)).Append(']');
+        _ = lines.Append(" segs=[").Append(RoomLineLog.Segments(line.Segments)).Append(']');
+        _ = lines.Append(" with segs=[").Append(RoomLineLog.Segments(partner.Segments)).Append("]\n");
     }
 
     private static bool IsStubAtClosedCorner(RoomLine line, List<TopologyPoint> corners)

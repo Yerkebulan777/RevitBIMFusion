@@ -32,6 +32,7 @@ internal static class RoomLineLog
 
         _ = lines.Append("weight=").Append(line.Weight);
         _ = lines.Append(" lenMm=").Append(UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin));
+        _ = lines.Append(" matMm=").Append(UnitManager.FootToWholeMm(line.MaterialLength));
         _ = lines.Append(" minMm=").Append(DimensionThresholds.MinLengthMmForWeight(line.Weight));
         _ = lines.Append(" rooms=[");
         AppendRooms(lines, line.Rooms);
