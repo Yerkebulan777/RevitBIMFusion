@@ -13,12 +13,13 @@ Revit add-in (2019–2026): export, WorkerBridge, auto-dimension. Explicit compo
 ## Architecture
 
 ```
-RevitBIMFusion/   Host
-CommonUtils/      Logging, files
-RevitUtils/       Revit helpers
-ExportModule/     Export
-WorkerBridge/     XML contract
-AutoDimensionModule/  Auto-dimension
+RevitBIMFusion/           Host
+CommonUtils/              Logging, files
+RevitUtils/               Revit helpers
+ExportModule/             Export
+WorkerBridge/             XML contract
+AutoDimensionModule/      Auto-dimension
+VerticalReinforcementModule/  Wall reinforcement scaffold
 ```
 
 Details: [`Docs/Architecture.md`](Docs/Architecture.md)

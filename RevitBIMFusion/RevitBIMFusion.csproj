@@ -48,6 +48,7 @@
         <ProjectReference Include="..\ExportModule\ExportModule.csproj" />
         <ProjectReference Include="..\WorkerBridge\WorkerBridge.csproj" />
         <ProjectReference Include="..\AutoDimensionModule\AutoDimensionModule.csproj" />
+        <ProjectReference Include="..\VerticalReinforcementModule\VerticalReinforcementModule.csproj" />
     </ItemGroup>
 
 </Project>
