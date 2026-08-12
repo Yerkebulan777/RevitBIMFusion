@@ -11,7 +11,7 @@ internal static class PerimeterContour
     private const double GeometryTolerance = 1e-9;
 
     private static readonly double _collinearPerp = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm);
-    private static readonly double _collinearGap = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearGapMm);
+    private static readonly double _collinearGap = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
     private static readonly double _maxExtension = UnitManager.MmToFoot(DimensionThresholds.ContourRayMaxExtensionMm);
     private static readonly double _facadeExtendMax = UnitManager.MmToFoot(DimensionThresholds.ContourFacadeExtendMaxMm);
     private static readonly double _minTurnSin = DimensionThresholds.ContourMinTurnSin;

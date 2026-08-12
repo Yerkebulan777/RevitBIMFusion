@@ -15,8 +15,7 @@ internal static class RoomLineMerger
     private static readonly double ParallelTolerance =
         Math.Sin(RoomLineMergeOrdering.BucketDegrees * Math.PI / 180.0);
     private static readonly double ParallelOffsetFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeMm);
-    private static readonly double OverlapParallelOffsetFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeOverlapPerpMm);
-    private static readonly double CollinearGapFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeGapMm);
+    private static readonly double CollinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
 
     // Двухэтапный greedy merge finish-линий (до табличного offset).
     public static List<RoomLine> MergeLines(IReadOnlyList<RoomLine> rawLines, ILogger? logger = null)
@@ -228,22 +227,20 @@ internal static class RoomLineMerger
             item.AlongMax,
             item.PerpOffset);
 
-        bool overlapping = frame.AlongMin <= itemAlongMax && itemAlongMin <= frame.AlongMax;
-        double perpThreshold = overlapping ? OverlapParallelOffsetFt : ParallelOffsetFt;
         perpGap = Math.Abs(frame.PerpOffset - itemPerpOffset);
-        alongGap = overlapping
-            ? 0
-            : Math.Max(itemAlongMin - frame.AlongMax, frame.AlongMin - itemAlongMax);
+        alongGap = Math.Max(
+            0,
+            Math.Max(itemAlongMin - frame.AlongMax, frame.AlongMin - itemAlongMax));
 
-        if (perpGap > perpThreshold)
+        if (perpGap > ParallelOffsetFt)
         {
-            LogMergeReject(logger, left, right, "perp", perpGap, perpThreshold, alongGap);
+            LogMergeReject(logger, left, right, "perp", perpGap, ParallelOffsetFt, alongGap);
             return false;
         }
 
         if (alongGap > CollinearGapFt)
         {
-            LogMergeReject(logger, left, right, "along", perpGap, perpThreshold, alongGap);
+            LogMergeReject(logger, left, right, "along", perpGap, ParallelOffsetFt, alongGap);
             return false;
         }
 

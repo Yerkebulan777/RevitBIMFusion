@@ -11,7 +11,7 @@ internal static class PerimeterElementFinder
     private static readonly double _margin = UnitManager.MmToFoot(DimensionThresholds.PerimeterGridMarginMm);
     private static readonly double _gridCellSize = UnitManager.MmToFoot(DimensionThresholds.PerimeterGridCellMm);
     private static readonly double _minFacadeLength = UnitManager.MmToFoot(DimensionThresholds.PerimeterMinFacadeLengthMm);
-    private static readonly double _interiorGap = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearGapMm);
+    private static readonly double _interiorGap = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
 
     private sealed record Footprint(
         Element Element,

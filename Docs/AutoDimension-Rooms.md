@@ -259,9 +259,8 @@ RoomPolygonProbeMm = 150)` — нормаль в сторону interior пом�
   finish); без неё координаты необратимы в точку;
 - допустимость пары определяется предикатами `SegmentMergePredicate`: параллельность
   (`|sin| ≤ sin 3°`), **сонаправленность перпендикуляров** (`Perpendicular · Perpendicular > 0`),
-  Δperp ≤ `FinishBoundaryMergeMm` (**300 мм**) при мосте через зазор и ≤ `FinishBoundaryMergeOverlapPerpMm`
-  (**500 мм**) при перекрытии along-интервалов (короткая грань внутри или частично перекрывает длинную),
-  разрыв вдоль оси ≤ `FinishBoundaryMergeGapMm` (**1000 мм** — шире Δperp, добирает простенки и проёмы). Строгое условие сонаправленности значит,
+  Δperp ≤ `FinishBoundaryMergeMm` (**300 мм**),
+  разрыв вдоль оси ≤ `CollinearGapMm` (**1000 мм** — шире Δperp, добирает простенки и проёмы). Строгое условие сонаправленности значит,
   что противоположные стороны комнаты и стена между двумя комнатами (встречные нормали) не сливаются,
   как бы ни были близки геометрически;
 - **сравнение относительное.** `PerpOffset`/`AlongMin`/`AlongMax` — не расстояния, а координаты,
@@ -282,7 +281,7 @@ RoomPolygonProbeMm = 150)` — нормаль в сторону interior пом�
 
 **Пересчёт группы.** После каждого объединения новая `RoomLine` получает базис самой длинной линии,
 общий along-интервал и взвешенный по длине finish-`PerpOffset`. Новая группа сравнивается только с ещё
-активными линиями. `FinishBoundaryMergeGapMm` остаётся константой. Очередь пуста — фикс-пойнт;
+активными линиями. `CollinearGapMm` остаётся константой. Очередь пуста — фикс-пойнт;
 верхняя оценка `O(n² log n)`.
 
 ---
@@ -413,7 +412,7 @@ RoomPolygonProbeMm = 150)` — нормаль в сторону interior пом�
 |-----------|----------|------------|
 | `MinLengthMmForWeight(w)` | 5 / 25 / 50 / 150 / 1500 / 5000 мм | min итоговая длина смерженной линии по `BoundaryWeight` `RoomHole`…`Invisible` (шаг 9.3) |
 | `FinishBoundaryMergeMm` | 300 мм | жадный merge **finish**-линий на каждом из двух этапов: Δperp (шаг 8) |
-| `FinishBoundaryMergeGapMm` | 1000 мм | жадный merge finish-линий: gap вдоль оси (шаг 8) — шире Δperp, добирает простенки и проёмы. Константа: после каждого pair-merge обновляются finish-`PerpOffset` и общий интервал группы, а не сам порог. Merge идёт **до** offset (9) и **до пост-merge отсева** (9.3+) — отброшенные позже грани работают мостом; короткие реально скрытые уже отсеяны в Build (8.0) |
+| `CollinearGapMm` | 1000 мм | along-gap при merge коллинеарных — периметр и finish-линии комнат (шаг 8). После каждого pair-merge обновляются finish-`PerpOffset` и общий интервал группы, а не сам порог. Merge идёт **до** offset (9) и **до пост-merge отсева** (9.3+) — отброшенные позже грани работают мостом; короткие реально скрытые уже отсеяны в Build (8.0) |
 | `PreMergeHiddenMinLengthMm` | 1500 мм | в Build (8.0): реально скрытый на виде (`IsElementVisibleInView`) сегмент короче порога не становится finish-линией |
 | `ElementMatchToleranceMm` | 300 мм | IFC ↔ BoundarySegment; при промахе подставляется последний валидный id помещения (6.4) |
 | `SmallRoomAreaM2` | 10 м² | `sharedSmall`, отсев после merge (шаг 9.4) — совпадает с `RoomOffsetMediumAreaM2` случайно, шаги независимы |
@@ -468,7 +467,7 @@ Runtime: вес линий помещений = 5.
 |---------|--------------|
 | Нет / мало помещений | `GetRoomsOnLevel` (шаг 5) не логирует count — смотреть входной rawCount в логе шага 6: `room-границы: сегментов {RawCount}` означает, что на уровне нет `Room` с `Area > 0` |
 | Скрытая стена не мержится с видимой | короткие реально скрытые (< 1500 мм) отсекаются в Build (8.0, DBG `скрытых коротких`); длинные скрытые доходят до merge и могут мостить; вес 5 влияет на порог отсева 9.3, только если он самый приоритетный в группе |
-| Ряд стен разваливается на куски | зазор > `FinishBoundaryMergeGapMm` (1000 мм) или Δperp > 300/500 мм. DBG `merge-reject: {Left}/{Right} {Reason} Δperp={PerpMm}/{ThrMm} gap={AlongMm}/{GapThrMm} room={Room}` (`Reason` = `perp`\|`along`; Id — `Dominant.BoundaryElementId`, не DetailLine). Сводка: DBG `merge по помещениям и общий: {Raw} линий → {InsideRooms} после помещений → {Groups} групп` |
+| Ряд стен разваливается на куски | зазор > `CollinearGapMm` (1000 мм) или Δperp > `FinishBoundaryMergeMm` (300 мм). DBG `merge-reject: {Left}/{Right} {Reason} Δperp={PerpMm}/{ThrMm} gap={AlongMm}/{GapThrMm} room={Room}` (`Reason` = `perp`\|`along`; Id — `Dominant.BoundaryElementId`, не DetailLine). Сводка: DBG `merge по помещениям и общий: {Raw} линий → {InsideRooms} после помещений → {Groups} групп` |
 | Линия съехала со стены / нарисована под углом | базис и смещение группы берутся у самой длинной грани и взвешиваются по длине (шаг 8); если линия всё равно косая — проверить ортонормированность `Perpendicular` (8.0) и WRN/ERR `RoomSide fail` |
 | Пропала стена между двумя малыми помещениями | `sharedSmall` (9.4): счётчик `shared` в DBG `отсев линий`; из пары остаётся одна линия — большего помещения |
 | Пропала короткая линия у длинной параллельной | вложенные встречные (9.4a): зазор смещённых линий < 500 мм, встречные нормали, along целиком внутри; счётчик `вложенных встречных` в DBG `отсев линий` |
@@ -491,6 +490,8 @@ Runtime: вес линий помещений = 5.
 | 2026-08-12 | Порядок offset / merge | offset до merge → merge до offset | Finish-линии мержатся, затем один табличный offset (площадь = max `Rooms`); убран `MergePerpOffset` |
 | 2026-08-12 | Вложенные встречные после offset (шаг 9.4a) | — → `NestedOppositeMaxGapMm` (**500 мм**) | Короткая смещённая линия внутри длинной со встречной нормалью и зазором < 500 мм отсеивается; при равной длине выбывает больший inward-offset |
 | 2026-08-12 | Короткие реально скрытые до merge (шаг 8.0) | — → `PreMergeHiddenMinLengthMm` (**1500 мм**) | В Build сегмент с `!IsElementVisibleInView` и длиной < 1500 мм не становится finish-линией; длинные скрытые и `Invisible` по группе остаются мостом |
+| 2026-08-12 | Δperp merge (шаг 8) | `FinishBoundaryMergeOverlapPerpMm` (500 мм) + ветка overlap → один `FinishBoundaryMergeMm` (**300 мм**) | Допуск пары — только Δperp и along-gap; отдельный порог при перекрытии along-интервалов убран |
+| 2026-08-12 | Along-gap merge | `ContourCollinearGapMm` 1500 / `FinishBoundaryMergeGapMm` 1000 → один `CollinearGapMm` (**1000 мм**) | Along-gap одинаков для периметра и комнат; Contour/Finish-алиасы убраны |
 
 ## Глоссарий
 

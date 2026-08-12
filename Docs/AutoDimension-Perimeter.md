@@ -58,7 +58,7 @@ Ribbon **Auto Dimension** → `AutoDimensionCommand` → `AutoDimensiondHandler`
 
 После отбора геометрия Revit повторно не читается — точки центральной линии и направление оси
 берутся один раз из уже готового `Footprint`. Ось стены режется по наружным интервалам, если наружная
-полоса (union plus∪minus) не покрывает её целиком с зазорами ≤ `ContourCollinearGapMm` (1500 мм);
+полоса (union plus∪minus) не покрывает её целиком с зазорами ≤ `CollinearGapMm` (1000 мм);
 подсегменты короче `PerimeterMinFacadeLengthMm` отбрасываются. Merge коллинеарных участков сюда не
 входит — он выполняется отдельно, в `PerimeterContour` (шаг 3).
 
@@ -77,10 +77,10 @@ Ribbon **Auto Dimension** → `AutoDimensionCommand` → `AutoDimensiondHandler`
 
 **Контурные входы (2.6):**
 - прошедшие отбор `Wall` → центральная линия целиком, либо резаная по наружным интервалам (см. «Идея»
-  выше — критерий `ContourCollinearGapMm`, подсегменты короче `PerimeterMinFacadeLengthMm` отбрасываются);
+  выше — критерий `CollinearGapMm`, подсегменты короче `PerimeterMinFacadeLengthMm` отбрасываются);
 - вытянутые колонны (`max(local) ≥ min(local) × ColumnAxisMinAspectRatio` по XY геометрии `FamilySymbol`,
   кэш на тип) → ось по центру вдоль длинной стороны;
-- merge коллинеарных стен и колонн (Δperp `ContourCollinearPerpMm`, gap `ContourCollinearGapMm`)
+- merge коллинеарных стен и колонн (Δperp `ContourCollinearPerpMm`, gap `CollinearGapMm`)
   выполняется отдельно, в `PerimeterContour` (шаг 3) — не здесь.
 
 **Итог шага 2:** состав периметра определяет только flood. Квадратные колонны и линии разделения
@@ -129,7 +129,7 @@ Ribbon **Auto Dimension** → `AutoDimensionCommand` → `AutoDimensiondHandler`
 7. Рисует каждую `DetailLine` в **отдельной** `SubTransaction`: офсетнутые валидные — чёрные,
    висящие оси — красные. Ошибка одной стороны не откатывает уже нарисованные.
 
-Слияние коллинеарных (Δperp ≤ `ContourCollinearPerpMm`, зазор оси ≤ `ContourCollinearGapMm`)
+Слияние коллинеарных (Δperp ≤ `ContourCollinearPerpMm`, зазор оси ≤ `CollinearGapMm`)
 выполняется в `PerimeterContour.MergeContourSegments` (`WallContourSegmentMerger`) для стен и осей колонн — finder отдаёт сырые оси.
 
 Один и тот же набор осевых точек и направлений используется от finder до Revit-линий.
@@ -205,7 +205,7 @@ Ribbon **Auto Dimension** → `AutoDimensionCommand` → `AutoDimensiondHandler`
 | `PerimeterMinFacadeLengthMm` | 300 мм | min наружная длина оси (ось короче — целиком) |
 | `PerimeterOffsetMm` | 1000 мм | простой offset каждой чёрной debug-линии наружу от оси (шаг 3) |
 | `ContourCollinearPerpMm` | 500 мм | Δperp при слиянии коллинеарных осевых участков; natural-gap углов; tip interior / spur tip (не полоса торца conjugacy) |
-| `ContourCollinearGapMm` | 1500 мм | max зазор вдоль оси при слиянии коллинеарных (разрыв у колонны) |
+| `CollinearGapMm` | 1000 мм | max зазор вдоль оси при слиянии коллинеарных (along-gap; периметр и room merge) |
 | `ContourRayMaxExtensionMm` | 1500 мм | max удлинение/обрезка сегмента до точки сопряжения с соседом |
 | `ContourFacadeExtendMaxMm` | 5000 мм | продление прямых чёрных фасадов до пересечения (разрыв у дуги) |
 | `ContourMinTurnSin` | 0.5 (sin 30°/150°) | |sin| угла между соседями ≥ порога → поворот в [30°, 150°] |

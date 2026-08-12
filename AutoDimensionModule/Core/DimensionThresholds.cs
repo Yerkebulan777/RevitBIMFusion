@@ -19,8 +19,8 @@ internal static class DimensionThresholds
     public const double PerimeterOffsetMm = 1000.0;
     // Допуск поперечного смещения коллинеарных участков.
     public const double ContourCollinearPerpMm = 500.0;
-    // Допустимый зазор между коллинеарными участками.
-    public const double ContourCollinearGapMm = 1500.0;
+    // Допустимый зазор вдоль оси при merge коллинеарных (along-gap) — периметр и комнаты.
+    public const double CollinearGapMm = 1000.0;
     // Максимальное удлинение луча контура.
     public const double ContourRayMaxExtensionMm = 1500.0;
     // Максимальное удлинение фасадного участка.
@@ -41,13 +41,8 @@ internal static class DimensionThresholds
 
     // ── Finish-контур помещений + двухэтапный merge ──────────────────────────────────
 
-    // Допуск поперечного сближения границ при merge.
+    // Допуск поперечного сближения границ при merge (Δperp).
     public const double FinishBoundaryMergeMm = 300.0;
-    // Допустимый зазор границ при merge.
-    public const double FinishBoundaryMergeGapMm = 1000.0;
-    // Поперечное смещение границы при merge, если along-интервалы пересекаются (короткая грань внутри
-    // или частично перекрывает длинную) — шире стандартного FinishBoundaryMergeMm (шаг 9.1).
-    public const double FinishBoundaryMergeOverlapPerpMm = 500.0;
     // Допуск сопоставления элементов границы.
     public const double ElementMatchToleranceMm = 300.0;
     // В Build до merge: реально скрытый на виде сегмент короче порога не становится finish-линией.
