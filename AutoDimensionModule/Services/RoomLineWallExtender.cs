@@ -14,7 +14,7 @@ internal static class RoomLineWallExtender
 
     public static List<RoomLine> Extend(IReadOnlyList<RoomLine> lines, View view, ILogger? logger = null)
     {
-        List<WallAxis> axes = CollectWallAxes(view);
+        List<AxisTarget> axes = CollectWallAxes(view);
         var extended = new List<RoomLine>(lines.Count);
         int hits = 0;
 
@@ -38,14 +38,14 @@ internal static class RoomLineWallExtender
         return extended;
     }
 
-    private static double ResolveReach(RoomLine line, double along, TopologyPoint rayDirection, List<WallAxis> axes, ref int hits)
+    private static double ResolveReach(RoomLine line, double along, TopologyPoint rayDirection, List<AxisTarget> axes, ref int hits)
     {
         TopologyPoint rayOrigin = (line.Direction * along) + (line.Perpendicular * line.PerpOffset);
 
         double? nearest = null;
         double halfWidth = 0;
 
-        foreach (WallAxis axis in axes)
+        foreach (AxisTarget axis in axes)
         {
             if (!VectorHelper.IsPerpendicular(TopologyXyz.ToXyz(rayDirection), axis.Direction))
             {
@@ -82,9 +82,9 @@ internal static class RoomLineWallExtender
         return reach;
     }
 
-    private static List<WallAxis> CollectWallAxes(View view)
+    private static List<AxisTarget> CollectWallAxes(View view)
     {
-        var axes = new List<WallAxis>();
+        var axes = new List<AxisTarget>();
 
         foreach (Element element in new FilteredElementCollector(view.Document, view.Id)
                      .OfCategory(BuiltInCategory.OST_Walls)
@@ -93,25 +93,15 @@ internal static class RoomLineWallExtender
             // Curtain wall не отдаёт Wall.Width (см. RoomBoundingFilter); дуговые оси — backlog P1.
             if (element is not Wall wall
                 || wall.WallType?.Kind == WallKind.Curtain
-                || wall.Location is not LocationCurve { Curve: Line axis })
+                || wall.Location is not LocationCurve { Curve: Line axis }
+                || !AxisTarget.TryCreate(axis, wall.Width / 2.0, out AxisTarget target))
             {
                 continue;
             }
 
-            XYZ start = axis.GetEndPoint(0);
-            XYZ delta = axis.GetEndPoint(1) - start;
-            var planarDelta = new XYZ(delta.X, delta.Y, 0);
-
-            if (planarDelta.IsZeroLength())
-            {
-                continue;
-            }
-
-            axes.Add(new WallAxis(start, planarDelta.Normalize(), axis.ApproximateLength, wall.Width / 2.0));
+            axes.Add(target);
         }
 
         return axes;
     }
-
-    private readonly record struct WallAxis(XYZ Start, XYZ Direction, double Length, double HalfWidth);
 }

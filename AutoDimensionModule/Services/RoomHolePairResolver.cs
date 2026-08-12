@@ -83,6 +83,13 @@ internal static class RoomHolePairResolver
             }
         }
 
+        var elementIdsByIndex = new Dictionary<int, HashSet<ElementId>>(holeIndices.Count);
+
+        foreach (int index in holeIndices)
+        {
+            elementIdsByIndex[index] = CollectElementIds(lines[index]);
+        }
+
         var candidates = new SortedSet<(double PerpGapMm, double LenDiffMm, int Left, int Right)>();
 
         for (int leftPos = 0; leftPos < holeIndices.Count; leftPos++)
@@ -93,7 +100,13 @@ internal static class RoomHolePairResolver
             {
                 int rightIndex = holeIndices[rightPos];
 
-                if (!TryPair(lines[leftIndex], lines[rightIndex], out double perpGapMm, out double lenDiffMm))
+                if (!TryPair(
+                        lines[leftIndex],
+                        lines[rightIndex],
+                        elementIdsByIndex[leftIndex],
+                        elementIdsByIndex[rightIndex],
+                        out double perpGapMm,
+                        out double lenDiffMm))
                 {
                     continue;
                 }
@@ -138,12 +151,18 @@ internal static class RoomHolePairResolver
         return true;
     }
 
-    private static bool TryPair(RoomLine left, RoomLine right, out double perpGapMm, out double lenDiffMm)
+    private static bool TryPair(
+        RoomLine left,
+        RoomLine right,
+        HashSet<ElementId> leftElementIds,
+        HashSet<ElementId> rightElementIds,
+        out double perpGapMm,
+        out double lenDiffMm)
     {
         perpGapMm = 0;
         lenDiffMm = 0;
 
-        if (!SharesElementId(left, right)
+        if (!leftElementIds.Overlaps(rightElementIds)
             || left.Perpendicular.Dot(right.Perpendicular) >= 0
             || !SegmentMergePredicate.AreParallel(left.Direction, right.Direction, ParallelTolerance))
         {
@@ -171,27 +190,19 @@ internal static class RoomHolePairResolver
             || perpGapMm <= DimensionThresholds.RoomHolePairMaxPerpMm;
     }
 
-    private static bool SharesElementId(RoomLine left, RoomLine right)
+    private static HashSet<ElementId> CollectElementIds(RoomLine line)
     {
-        var leftIds = new HashSet<ElementId>();
+        var ids = new HashSet<ElementId>();
 
-        foreach (RoomBoundarySegment segment in left.Segments)
+        foreach (RoomBoundarySegment segment in line.Segments)
         {
             if (segment.BoundaryElementId != ElementId.InvalidElementId)
             {
-                leftIds.Add(segment.BoundaryElementId);
+                ids.Add(segment.BoundaryElementId);
             }
         }
 
-        foreach (RoomBoundarySegment segment in right.Segments)
-        {
-            if (segment.BoundaryElementId != ElementId.InvalidElementId && leftIds.Contains(segment.BoundaryElementId))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return ids;
     }
 
     // Короче побеждает; при равной длине — ближе к Grid|стене (без cap 3000); tie → UniqueId / ElementId.
@@ -342,9 +353,9 @@ internal static class RoomHolePairResolver
                      .OfCategory(BuiltInCategory.OST_Grids)
                      .WhereElementIsNotElementType())
         {
-            if (element is Grid { Curve: Line axis })
+            if (element is Grid { Curve: Line axis } && AxisTarget.TryCreate(axis, halfWidth: 0, out AxisTarget target))
             {
-                TryAddPlanarAxis(axis, halfWidth: 0, grids);
+                grids.Add(target);
             }
         }
 
@@ -363,30 +374,15 @@ internal static class RoomHolePairResolver
                 || wall.WallType?.Kind == WallKind.Curtain
                 || wall.Location is not LocationCurve { Curve: Line axis }
                 || !view.IsElementVisibleInView(wall)
-                || wall.Width < MinWallWidthFt)
+                || wall.Width < MinWallWidthFt
+                || !AxisTarget.TryCreate(axis, wall.Width / 2.0, out AxisTarget target))
             {
                 continue;
             }
 
-            TryAddPlanarAxis(axis, wall.Width / 2.0, walls);
+            walls.Add(target);
         }
 
         return walls;
     }
-
-    private static void TryAddPlanarAxis(Line axis, double halfWidth, List<AxisTarget> targets)
-    {
-        XYZ start = axis.GetEndPoint(0);
-        XYZ delta = axis.GetEndPoint(1) - start;
-        var planarDelta = new XYZ(delta.X, delta.Y, 0);
-
-        if (planarDelta.IsZeroLength())
-        {
-            return;
-        }
-
-        targets.Add(new AxisTarget(start, planarDelta.Normalize(), axis.ApproximateLength, halfWidth));
-    }
-
-    private readonly record struct AxisTarget(XYZ Start, XYZ Direction, double Length, double HalfWidth);
 }
