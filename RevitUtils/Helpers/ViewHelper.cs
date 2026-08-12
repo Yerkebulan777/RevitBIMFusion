@@ -531,6 +531,11 @@ public static class ViewHelper
 
     public static bool IsElementVisibleInView(this View view, Element element)
     {
+        if (element.Category is null)
+        {
+            return false;
+        }
+
         FilterRule idRule = ParameterFilterRuleFactory.CreateEqualsRule(new ElementId(BuiltInParameter.ID_PARAM), element.Id);
         return element.Document.CollectElements(view.Id)
             .WherePasses(new ElementCategoryFilter(element.Category.Id))

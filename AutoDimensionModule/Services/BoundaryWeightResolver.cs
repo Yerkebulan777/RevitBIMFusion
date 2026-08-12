@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
 using Nice3point.Revit.Extensions;
+using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
@@ -31,7 +32,8 @@ internal static class BoundaryWeightResolver
     public static BoundaryWeight Resolve(
         Element? element, View view, HashSet<string>? unrecognizedGroups = null)
     {
-        if (element is null || element.IsHidden(view))
+        // Реальная видимость на виде (категория / фильтр / Hide / workset), не только IsHidden.
+        if (element is null || !view.IsElementVisibleInView(element))
         {
             return BoundaryWeight.Invisible;
         }

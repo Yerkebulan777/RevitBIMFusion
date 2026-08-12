@@ -38,7 +38,7 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Services/RoomBoundingFilter.cs` | Room Bounding on для толстых / утеплителя (шаг 4, Commit; без выключения; skip витражей и Model Group) |
 
-| `Services/BoundaryWeightResolver.cs` | Вес (`BoundaryWeight`, enum в `Models`): видимость на активном виде + типовой параметр «Группа модели» (в т.ч. «Колонны монолитные» → `Column`); совпадение маркеров через `Contains`. Неопознанный / невидимый — `Invisible` (чужие значения — в лог). Переиспользуется в шагах 4 (`GetModelGroup` / `MatchesModelGroup`) и 6 |
+| `Services/BoundaryWeightResolver.cs` | Вес (`BoundaryWeight`, enum в `Models`): реальная видимость на активном виде (`IsElementVisibleInView`) + типовой параметр «Группа модели» (в т.ч. «Колонны монолитные» → `Column`); совпадение маркеров через `Contains`. Неопознанный / невидимый — `Invisible` (чужие значения — в лог). Переиспользуется в шагах 4 (`GetModelGroup` / `MatchesModelGroup`) и 6 |
 
 | `Services/RoomLineMerger.cs` | Двухэтапный greedy merge **finish**-линий (до табличного offset): сначала `MergeNearest` внутри каждого `Dominant.Room.Id` до пустой очереди, затем `MergeNearest` по всем группам до пустой очереди, без отсева между этапами. Посев кандидатов — бакеты направления 3° (ось **[0°, 180°)**, 60 бакетов, соседство `k±1` с wrap). Из `SortedSet` — ближайшая допустимая пара (`along-gap → Δperp → LengthKey → id`); внутри комнат `preferShort` (короткие раньше), общий этап — `preferLong` (длинные раньше). Пара сразу заменяется группой с общими осями, along-интервалом и взвешенным finish-`PerpOffset`. Отсева до merge нет: витраж/колонна/раздел/тонкая/врем/скрытая работают мостом |
 
