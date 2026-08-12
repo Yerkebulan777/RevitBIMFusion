@@ -54,6 +54,7 @@ internal static class RoomBoundaryCollector
         var segments = new List<RoomBoundarySegment>(1000);
         var weightCache = new Dictionary<ElementId, BoundaryWeight>();
         var unrecognizedGroups = new HashSet<string>(StringComparer.Ordinal);
+
         int unresolved = 0;
 
         foreach (Room room in rooms)
@@ -64,13 +65,10 @@ internal static class RoomBoundaryCollector
         if (unrecognizedGroups.Count > 0)
         {
             logger?.LogWarning(
-                "Неопознанные «Группа модели» ({Count}): {Groups}",
-                unrecognizedGroups.Count,
+                "Неопознанные «Группа модели» ({Count}): {Groups}", unrecognizedGroups.Count,
                 string.Join(", ", unrecognizedGroups.OrderBy(static group => group)));
         }
 
-        // Порядок: offset → merge → отсев. Отсеивать до merge нельзя — выброшенная грань оставляет в
-        // ряду дыру, и если элемент шире моста (FinishBoundaryMergeGapMm), ряд разваливается на куски.
         List<RoomLine> offsetLines = RoomOffsetLineBuilder.Build(segments, logger);
 
         List<RoomLine> mergedLines = RoomLineMerger.MergeOffsetLines(offsetLines, logger);
@@ -88,13 +86,7 @@ internal static class RoomBoundaryCollector
     // Обход всех CurveLoop одной комнаты: привязка ElementId (с подстановкой последнего валидного),
     // тесселляция в сегменты с весом, сбор полигонов для inward-нормали. Возвращает число
     // неопознанных граней (для лога).
-    private static int ProcessRoom(
-        Room room,
-        Document doc,
-        View view,
-        Dictionary<ElementId, BoundaryWeight> weightCache,
-        HashSet<string> unrecognizedGroups,
-        List<RoomBoundarySegment> segments)
+    private static int ProcessRoom(Room room, Document doc, View view, Dictionary<ElementId, BoundaryWeight> weightCache, HashSet<string> unrecognizedGroups, List<RoomBoundarySegment> segments)
     {
         IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true);
 
