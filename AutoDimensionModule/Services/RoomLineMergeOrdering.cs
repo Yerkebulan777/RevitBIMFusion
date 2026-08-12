@@ -7,14 +7,19 @@ internal static class RoomLineMergeOrdering
 {
     internal const double BucketDegrees = 3.0;
 
-    internal static int BucketCount { get; } = (int)Math.Round(360.0 / BucketDegrees);
+    internal static int BucketCount { get; } = (int)Math.Round(180.0 / BucketDegrees);
 
     internal static int DirectionBucketIndex(TopologyPoint direction)
     {
         double degrees = Math.Atan2(direction.Y, direction.X) * (180.0 / Math.PI);
-        if (degrees < 0)
+        while (degrees < 0)
         {
-            degrees += 360.0;
+            degrees += 180.0;
+        }
+
+        while (degrees >= 180.0)
+        {
+            degrees -= 180.0;
         }
 
         int index = (int)Math.Floor(degrees / BucketDegrees);

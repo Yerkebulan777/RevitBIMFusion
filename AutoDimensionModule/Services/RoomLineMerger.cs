@@ -9,6 +9,8 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomLineMerger
 {
+    private readonly record struct CandidateLines(int LeftId, RoomLine Left, int RightId, RoomLine Right);
+
     private static readonly double ParallelTolerance = Math.Sin(3.0 * Math.PI / 180.0);
     private static readonly double ParallelOffsetFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeMm);
     private static readonly double OverlapParallelOffsetFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeOverlapPerpMm);
@@ -98,7 +100,7 @@ internal static class RoomLineMerger
                 {
                     if (rightId > leftId)
                     {
-                        AddCandidate(candidates, leftId, active[leftId], rightId, active[rightId], preferShort);
+                        AddCandidate(candidates, new CandidateLines(leftId, active[leftId], rightId, active[rightId]), preferShort);
                     }
                 }
             }
@@ -152,7 +154,7 @@ internal static class RoomLineMerger
                 {
                     if (otherId != mergedId)
                     {
-                        AddCandidate(candidates, mergedId, merged, otherId, active[otherId], preferShort);
+                        AddCandidate(candidates, new CandidateLines(mergedId, merged, otherId, active[otherId]), preferShort);
                     }
                 }
             }
@@ -167,20 +169,20 @@ internal static class RoomLineMerger
         return result;
     }
 
-    private static void AddCandidate(SortedSet<(double AlongGap, double PerpGap, double LengthKey, int LeftId, int RightId)> candidates, int leftId, RoomLine left, int rightId, RoomLine right, bool preferShort)
+    private static void AddCandidate(SortedSet<(double AlongGap, double PerpGap, double LengthKey, int LeftId, int RightId)> candidates, CandidateLines pair, bool preferShort)
     {
         if (!TryGetCandidateDistances(
-                left,
-                right,
+                pair.Left,
+                pair.Right,
                 out double alongGap,
                 out double perpGap))
         {
             return;
         }
 
-        double minLen = Math.Min(Length(left), Length(right));
+        double minLen = Math.Min(Length(pair.Left), Length(pair.Right));
         double lengthKey = RoomLineMergeOrdering.LengthKey(minLen, preferShort);
-        _ = candidates.Add((alongGap, perpGap, lengthKey, Math.Min(leftId, rightId), Math.Max(leftId, rightId)));
+        _ = candidates.Add((alongGap, perpGap, lengthKey, Math.Min(pair.LeftId, pair.RightId), Math.Max(pair.LeftId, pair.RightId)));
     }
 
     private static void AddToBucket(Dictionary<int, HashSet<int>> idsByBucket, int bucket, int id)

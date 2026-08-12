@@ -7,13 +7,23 @@ namespace AutoDimensionModule.Tests;
 public class RoomLineMergeOrderingTests
 {
     [Fact]
-    public void DirectionBucketIndexWrapsNearPlusMinus180()
+    public void DirectionBucketIndexWrapsAxisAcrossZeroAnd180()
     {
-        int nearPos = RoomLineMergeOrdering.DirectionBucketIndex(AngleDirection(179.0));
-        int nearNeg = RoomLineMergeOrdering.DirectionBucketIndex(AngleDirection(-179.0));
-        (int prev, int self, int next) = RoomLineMergeOrdering.NeighborBuckets(nearPos);
+        int nearZero = RoomLineMergeOrdering.DirectionBucketIndex(AngleDirection(1.0));
+        int near180 = RoomLineMergeOrdering.DirectionBucketIndex(AngleDirection(179.0));
+        (int prev, int self, int next) = RoomLineMergeOrdering.NeighborBuckets(nearZero);
 
-        Assert.Contains(nearNeg, new[] { prev, self, next });
+        Assert.Contains(near180, new[] { prev, self, next });
+    }
+
+    [Fact]
+    public void NearVerticalAntiParallelDirectionsShareNeighborBuckets()
+    {
+        int positive = RoomLineMergeOrdering.DirectionBucketIndex(AngleDirection(89.0));
+        int negative = RoomLineMergeOrdering.DirectionBucketIndex(AngleDirection(-89.0));
+        (int prev, int self, int next) = RoomLineMergeOrdering.NeighborBuckets(positive);
+
+        Assert.Contains(negative, new[] { prev, self, next });
     }
 
     [Theory]
