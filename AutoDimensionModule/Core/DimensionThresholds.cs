@@ -50,6 +50,8 @@ internal static class DimensionThresholds
     public const double FinishBoundaryMergeOverlapPerpMm = 500.0;
     // Допуск сопоставления элементов границы.
     public const double ElementMatchToleranceMm = 300.0;
+    // В Build до merge: реально скрытый на виде сегмент короче порога не становится finish-линией.
+    public const double PreMergeHiddenMinLengthMm = 1500.0;
 
     // ── Единый фильтр после merge (по весу / sharedSmall / вложенные встречные) ──────
 

@@ -68,7 +68,7 @@ internal static class RoomBoundaryCollector
             logger?.LogWarning("Неопознанные «Группа модели» ({Count}): {Groups}", unrecognizedGroups.Count, groups);
         }
 
-        List<RoomLine> finishLines = RoomOffsetLineBuilder.Build(segments, logger);
+        List<RoomLine> finishLines = RoomOffsetLineBuilder.Build(segments, view, logger);
         List<RoomLine> mergedLines = RoomLineMerger.MergeLines(finishLines, logger);
         List<RoomLine> offsetLines = RoomOffsetLineBuilder.ApplyOffset(mergedLines, logger);
 

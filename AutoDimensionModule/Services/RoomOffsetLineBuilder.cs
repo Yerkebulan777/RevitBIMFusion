@@ -11,16 +11,34 @@ namespace AutoDimensionModule.Services;
 internal static class RoomOffsetLineBuilder
 {
     // Finish-линия на каждый сырой сегмент: inward-нормаль и оси без табличного сдвига.
-    public static List<RoomLine> Build(IReadOnlyList<RoomBoundarySegment> boundaries, ILogger? logger = null)
+    // Короткие реально скрытые на виде (< PreMergeHiddenMinLengthMm) не строятся — до merge.
+    public static List<RoomLine> Build(
+        IReadOnlyList<RoomBoundarySegment> boundaries, View view, ILogger? logger = null)
     {
         var built = new List<RoomLine>(boundaries.Count);
+        var visibilityCache = new Dictionary<ElementId, bool>();
+        int culledHiddenShort = 0;
 
         foreach (RoomBoundarySegment boundary in boundaries)
         {
+            if (IsShortReallyHidden(boundary, view, visibilityCache))
+            {
+                culledHiddenShort++;
+                continue;
+            }
+
             if (TryBuildFinishLine(boundary, logger, out RoomLine? line))
             {
                 built.Add(line);
             }
+        }
+
+        if (culledHiddenShort > 0)
+        {
+            logger?.LogDebug(
+                "room-линии: скрытых коротких <{ThresholdMm} мм отсеяно {Culled}",
+                (int)DimensionThresholds.PreMergeHiddenMinLengthMm,
+                culledHiddenShort);
         }
 
         if (built.Count == 0 && boundaries.Count > 0)
@@ -29,6 +47,39 @@ internal static class RoomOffsetLineBuilder
         }
 
         return built;
+    }
+
+    // Реально скрыт на виде и длина < PreMergeHiddenMinLengthMm → не мост и не finish-линия.
+    private static bool IsShortReallyHidden(
+        RoomBoundarySegment boundary,
+        View view,
+        Dictionary<ElementId, bool> visibilityCache)
+    {
+        ElementId id = boundary.BoundaryElementId;
+        if (id == ElementId.InvalidElementId)
+        {
+            return false;
+        }
+
+        if (UnitManager.FootToWholeMm(boundary.Segment.ApproximateLength)
+            >= DimensionThresholds.PreMergeHiddenMinLengthMm)
+        {
+            return false;
+        }
+
+        if (!visibilityCache.TryGetValue(id, out bool visible))
+        {
+            Element? element = view.Document.GetElement(id);
+            if (element is null)
+            {
+                return false;
+            }
+
+            visible = view.IsElementVisibleInView(element);
+            visibilityCache[id] = visible;
+        }
+
+        return !visible;
     }
 
     // Табличный inward-offset после merge: площадь — max среди Rooms, длина — всей линии.
