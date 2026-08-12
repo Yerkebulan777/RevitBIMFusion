@@ -74,10 +74,98 @@ internal static class RoomLineMerger
         {
             List<RoomLine> roomLines = linesByRoom[roomId];
             List<RoomLine> mergedLines = MergeNearest(roomLines, preferShort: true);
-            result.AddRange(mergedLines);
+            result.AddRange(ClosePerpendicularCorners(mergedLines));
         }
 
         return result;
+    }
+
+    // После коллинеарного merge комнаты: две длинные стены буквы Г дотягиваются до пересечения
+    // (зазор ≤ FinishBoundaryMergeMm), короткий торец у этого угла снимается. Встречные параллельные
+    // не трогаем — сюда попадают только перпендикулярные оси.
+    private static List<RoomLine> ClosePerpendicularCorners(IReadOnlyList<RoomLine> lines)
+    {
+        if (lines.Count < 2)
+        {
+            return [.. lines];
+        }
+
+        var alongMin = new double[lines.Count];
+        var alongMax = new double[lines.Count];
+        for (int i = 0; i < lines.Count; i++)
+        {
+            alongMin[i] = lines[i].AlongMin;
+            alongMax[i] = lines[i].AlongMax;
+        }
+
+        var corners = new List<TopologyPoint>();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (alongMax[i] - alongMin[i] <= ParallelOffsetFt)
+            {
+                continue;
+            }
+
+            for (int j = i + 1; j < lines.Count; j++)
+            {
+                if (alongMax[j] - alongMin[j] <= ParallelOffsetFt)
+                {
+                    continue;
+                }
+
+                var left = new RoomLineCornerJoin.AxisSpan(
+                    lines[i].Direction, lines[i].Perpendicular, alongMin[i], alongMax[i], lines[i].PerpOffset);
+                var right = new RoomLineCornerJoin.AxisSpan(
+                    lines[j].Direction, lines[j].Perpendicular, alongMin[j], alongMax[j], lines[j].PerpOffset);
+
+                if (!RoomLineCornerJoin.TryExtendToCorner(
+                    left, right, ParallelOffsetFt, ParallelTolerance,
+                    out RoomLineCornerJoin.AxisSpan joinedLeft,
+                    out RoomLineCornerJoin.AxisSpan joinedRight,
+                    out TopologyPoint corner))
+                {
+                    continue;
+                }
+
+                alongMin[i] = joinedLeft.AlongMin;
+                alongMax[i] = joinedLeft.AlongMax;
+                alongMin[j] = joinedRight.AlongMin;
+                alongMax[j] = joinedRight.AlongMax;
+                corners.Add(corner);
+            }
+        }
+
+        var result = new List<RoomLine>(lines.Count);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            RoomLine line = lines[i];
+            if (alongMax[i] - alongMin[i] <= ParallelOffsetFt && IsStubAtClosedCorner(line, corners))
+            {
+                continue;
+            }
+
+            result.Add(line with { AlongMin = alongMin[i], AlongMax = alongMax[i] });
+        }
+
+        return result;
+    }
+
+    private static bool IsStubAtClosedCorner(RoomLine line, List<TopologyPoint> corners)
+    {
+        TopologyPoint mid = RoomLineCornerJoin.PointAt(
+            new RoomLineCornerJoin.AxisSpan(
+                line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset),
+            (line.AlongMin + line.AlongMax) / 2.0);
+
+        foreach (TopologyPoint corner in corners)
+        {
+            if (RoomLineCornerJoin.IsNearCorner(mid, corner, ParallelOffsetFt))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static List<RoomLine> MergeNearest(IReadOnlyList<RoomLine> rawLines, bool preferShort)

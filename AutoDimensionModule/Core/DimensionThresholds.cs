@@ -41,7 +41,7 @@ internal static class DimensionThresholds
 
     // ── Finish-контур помещений + двухэтапный merge ──────────────────────────────────
 
-    // Допуск поперечного сближения границ при merge (Δperp).
+    // Допуск поперечного сближения границ при merge (Δperp) и закрытия перпендикулярного угла Г (шаг 8.1).
     public const double FinishBoundaryMergeMm = 300.0;
     // Допуск сопоставления элементов границы.
     public const double ElementMatchToleranceMm = 300.0;
