@@ -52,10 +52,12 @@ internal static class DimensionThresholds
 
     // ── Единый фильтр после merge (по весу / sharedSmall / вложенные встречные) ──────
 
-    // 0 = без отсева по длине: RoomHole / Insulation / Wall уже отсеяны на шаге 6 (< 50 мм).
+    // Минимальный порог длины итоговой линии (шаг 9.3): RoomHole / Insulation / Wall.
+    public const double PostMergeMinLengthMm = 100.0;
+
     public static double MinLengthMmForWeight(BoundaryWeight weight) => weight switch
     {
-        BoundaryWeight.RoomHole or BoundaryWeight.Insulation or BoundaryWeight.Wall => 0.0,
+        BoundaryWeight.RoomHole or BoundaryWeight.Insulation or BoundaryWeight.Wall => PostMergeMinLengthMm,
         BoundaryWeight.Finish => 150.0,
         BoundaryWeight.Auxiliary => 1500.0,
         _ => 5000.0,
