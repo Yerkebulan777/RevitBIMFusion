@@ -56,6 +56,7 @@ internal static class RoomDimensionService
         ILogger? logger)
     {
         int drawn = 0;
+        using var scope = new DebugWorksets.Scope(doc, workset);
 
         foreach (RoomLine line in lines)
         {

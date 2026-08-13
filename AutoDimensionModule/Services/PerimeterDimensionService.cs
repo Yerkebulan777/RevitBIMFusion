@@ -18,6 +18,7 @@ internal static class PerimeterDimensionService
             logger);
 
         PerimeterContourOffset.Result offset = PerimeterContourOffset.Apply(result.ContourLines, perimeter.FloodGrid);
+        using var scope = new DebugWorksets.Scope(view.Document, workset);
         int drawnValid = DrawLines(view, offset.Lines, DebugWorksets.PerimeterColor, "контур", workset, logger);
         int drawnHang = DrawLines(view, result.HangLines, DebugWorksets.PerimeterHangColor, "контур: висящие", workset, logger);
         int drawn = drawnValid + drawnHang;

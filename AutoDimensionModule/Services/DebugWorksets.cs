@@ -12,13 +12,13 @@ internal sealed record DebugWorksets(
     Workset? AfterCull,
     Workset? Final)
 {
-    public const string PerimeterName = "Perimeter";
-    public const string FinishName = "DIM Finish";
-    public const string MergeName = "DIM Merge";
-    public const string OffsetName = "DIM Offset";
-    public const string BeforeCullName = "DIM BeforeCull";
-    public const string AfterCullName = "DIM AfterCull";
-    public const string FinalName = "DIM Final";
+    public const string PerimeterName = "1 DIM Perim";
+    public const string FinishName = "2 DIM Finish";
+    public const string MergeName = "3 DIM Merge";
+    public const string OffsetName = "4 DIM Offset";
+    public const string BeforeCullName = "5 DIM BeforeCull";
+    public const string AfterCullName = "6 DIM AfterCull";
+    public const string FinalName = "7 DIM Final";
 
     public static readonly Color PerimeterColor = new(0, 0, 0);
     public static readonly Color PerimeterHangColor = new(255, 0, 0);
@@ -61,5 +61,34 @@ internal sealed record DebugWorksets(
         }
 
         return Workset.Create(doc, name);
+    }
+
+    /// <summary>Новые DetailLine наследуют активный набор — параметр «Рабочий набор» у свежей линии часто read-only.</summary>
+    internal readonly struct Scope : IDisposable
+    {
+        private readonly WorksetTable? _table;
+        private readonly WorksetId? _previous;
+
+        public Scope(Document doc, Workset? workset)
+        {
+            if (workset is null)
+            {
+                _table = null;
+                _previous = null;
+                return;
+            }
+
+            _table = doc.GetWorksetTable();
+            _previous = _table.GetActiveWorksetId();
+            _table.SetActiveWorksetId(workset.Id);
+        }
+
+        public void Dispose()
+        {
+            if (_table is not null && _previous is not null)
+            {
+                _table.SetActiveWorksetId(_previous);
+            }
+        }
     }
 }
