@@ -14,7 +14,7 @@ internal static class RoomLineLog
 
     public static void AppendId(StringBuilder ids, string id) => AppendToken(ids, id);
 
-    // Ray-fallback (6.4): wall id + distance to its face along the ray, whole mm.
+    // Id + характерная длина в целых мм: дистанция луча (ray-fallback) или длина снятой грани (2.8).
     public static void AppendIdWithMm(StringBuilder ids, ElementId id, double distanceMm)
     {
         AppendToken(ids, id);
@@ -55,6 +55,7 @@ internal static class RoomLineLog
         string roomLabel,
         int segments,
         int finish,
+        int keptAfterCull,
         int localMerged,
         int cornerHits,
         int cornerStubs,
@@ -62,6 +63,8 @@ internal static class RoomLineLog
         StringBuilder shortIds,
         int contourGaps,
         StringBuilder gapIds,
+        int hiddenShort,
+        StringBuilder hiddenIds,
         int rayResolved,
         StringBuilder rayIds,
         int noId,
@@ -89,7 +92,8 @@ internal static class RoomLineLog
 
         _ = passes.Append("    ").Append(segments)
             .Append(" segments → ").Append(finish)
-            .Append(" finish lines → ").Append(localMerged)
+            .Append(" finish lines (02) → ").Append(keptAfterCull)
+            .Append(" after cull → ").Append(localMerged)
             .AppendLine(" after local merge");
 
         if (cornerHits > 0 || cornerStubs > 0)
@@ -101,6 +105,7 @@ internal static class RoomLineLog
 
         AppendTail(passes, "short", shortCulled, shortIds);
         AppendTail(passes, "contour gaps", contourGaps, gapIds);
+        AppendTail(passes, "hidden short", hiddenShort, hiddenIds);
         AppendTail(passes, "ray", rayResolved, rayIds);
 
         if (noId > 0)
