@@ -66,7 +66,7 @@ public static class ErrorFormatter
         || ContainsIgnoreCase(message, "changes made to the Element table");
 
     private static bool ContainsIgnoreCase(string haystack, string needle) =>
-        haystack.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0;
+        haystack.Contains(needle, StringComparison.OrdinalIgnoreCase);
 
     private static string Truncate(string text, int maxLen = 240)
     {
