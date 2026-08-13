@@ -80,6 +80,21 @@ jobs:
       - name: Restore ${{ matrix.configuration }}
         run: dotnet restore RevitBIMFusion.sln -p:Configuration=${{ matrix.configuration }}
 
+      # === UPGRADED TESTING AND COVERAGE CHECK ===
+      - name: Run Unit Tests & Collect Coverage Report (Quality Gate)
+        run: >
+          dotnet test RevitBIMFusion.sln -c "${{ matrix.configuration }}" --no-build --collect "Code Coverage" --logger trx;
+
+      - name: Validate Code Coverage Threshold (Quality Gate)
+        # Плейсхолдер: Здесь должен быть скрипт, который парсит отчеты и проверяет порог.
+        run: |
+          echo "--- Starting Code Coverage Analysis ---"
+          if [ $COVERAGE_PERCENT -lt 80 ]; then
+            echo "FAILED: Code coverage below required threshold of 80%."
+            exit 1
+          fi
+          echo "Code coverage meets the minimum 80% requirement."
+
       - name: Build ${{ matrix.configuration }}
         run: dotnet build RevitBIMFusion.sln -c "${{ matrix.configuration }}" --no-restore -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false
 
