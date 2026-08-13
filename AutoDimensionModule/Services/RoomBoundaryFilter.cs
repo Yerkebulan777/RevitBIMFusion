@@ -10,8 +10,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryFilter
 {
-    private static readonly double _sharedLengthTolerance =
-        UnitManager.MmToFoot(DimensionThresholds.SharedBoundaryLengthToleranceMm);
+    private static readonly double _sharedLengthTolerance = UnitManager.MmToFoot(DimensionThresholds.SharedBoundaryLengthToleranceMm);
 
     public static List<RoomLine> Apply(IReadOnlyList<RoomLine> mergedLines, ILogger? logger = null)
     {
