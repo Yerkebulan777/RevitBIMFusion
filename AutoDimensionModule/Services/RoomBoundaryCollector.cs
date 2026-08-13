@@ -395,69 +395,49 @@ internal static class RoomBoundaryCollector
 
 
     // Ray-fallback (6.4): кривая не сопоставилась ни с одной гранью комнаты → луч от середины кривой
-    // по наружной нормали петли (interior слева от обхода → наружу направо от хода, и наоборот) до
-    // ближайшей стены активного вида; грань ближе BoundaryIdRayMaxMm → её ElementId, иначе Invalid.
-    // hitDistanceMm — дистанция до грани стены вдоль луча (для DBG `BoundaryId по лучу`).
+    // по наружной нормали петли до ближайшей стены активного вида; грань ближе BoundaryIdRayMaxMm →
+    // её ElementId, иначе Invalid. hitDistanceMm — дистанция до грани стены вдоль луча (для DBG).
     private static ElementId ResolveByWallRay(
         XYZ midpoint, IList<XYZ> points, bool ccwLoop, IReadOnlyList<AxisTarget> wallAxes, out double hitDistanceMm)
     {
         hitDistanceMm = 0;
 
-        XYZ chord = points[^1] - points[0];
+        TopologyPoint chord = TopologyXyz.ToTopologyPoint(points[^1] - points[0]);
 
         // Полная окружность (колонна): направление хода не определено — луча нет.
-        if (chord.GetLength() < 1e-9)
+        if (chord.IsZeroLength())
         {
             return ElementId.InvalidElementId;
         }
 
-        // RayHitDistance и IsPerpendicular требуют нормализованных направлений: иначе порог приёмки
-        // масштабировался бы длиной грани (chord в футах), а HalfWidth вычитался бы в чужих единицах.
-        XYZ outward = (ccwLoop
-            ? new XYZ(chord.Y, -chord.X, 0)
-            : new XYZ(-chord.Y, chord.X, 0)).Normalize();
-
-        TopologyPoint rayOrigin = TopologyXyz.ToTopologyPoint(midpoint);
-        TopologyPoint rayDirection = TopologyXyz.ToTopologyPoint(outward);
-        double maxFaceDistance = UnitManager.MmToFoot(DimensionThresholds.BoundaryIdRayMaxMm);
-        ElementId bestId = ElementId.InvalidElementId;
-        double bestDistance = double.PositiveInfinity;
+        var axes = new List<RayAxis>(wallAxes.Count);
 
         foreach (AxisTarget wall in wallAxes)
         {
-            if (!VectorHelper.IsPerpendicular(outward, wall.Direction))
-            {
-                continue;
-            }
-
-            double? axisDistance = PlanarMath.RayHitDistance(
-                rayOrigin,
-                rayDirection,
+            axes.Add(new RayAxis(
                 TopologyXyz.ToTopologyPoint(wall.Start),
                 TopologyXyz.ToTopologyPoint(wall.Direction),
                 wall.Length,
-                ParallelEpsilon);
-
-            if (axisDistance is null)
-            {
-                continue;
-            }
-
-            double faceDistance = Math.Max(0, axisDistance.Value - wall.HalfWidth);
-
-            if (faceDistance <= maxFaceDistance && faceDistance < bestDistance)
-            {
-                bestDistance = faceDistance;
-                bestId = wall.Id;
-            }
+                wall.HalfWidth));
         }
 
-        if (bestId != ElementId.InvalidElementId)
+        double maxFaceDistance = UnitManager.MmToFoot(DimensionThresholds.BoundaryIdRayMaxMm);
+        int index = RayCast.NearestFaceAxis(
+            TopologyXyz.ToTopologyPoint(midpoint),
+            RayCast.OutwardNormal(chord, ccwLoop),
+            axes,
+            maxFaceDistance,
+            Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0),
+            ParallelEpsilon,
+            out double faceDistance);
+
+        if (index < 0)
         {
-            hitDistanceMm = UnitManager.FootToWholeMm(bestDistance);
+            return ElementId.InvalidElementId;
         }
 
-        return bestId;
+        hitDistanceMm = UnitManager.FootToWholeMm(faceDistance);
+        return wallAxes[index].Id;
     }
 
     // Точки петли для полигона комнаты: последняя точка кривой — первая точка следующей, дубли стыка

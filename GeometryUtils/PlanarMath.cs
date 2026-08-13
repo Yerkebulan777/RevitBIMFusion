@@ -345,3 +345,77 @@ public static class PlanarMath
 
     private readonly record struct EndpointPair(int Left, int Right, double Distance);
 }
+
+/// <summary>Ось стены для ray-fallback привязки грани к элементу (шаг 6.4 AutoDimension).</summary>
+public readonly record struct RayAxis(TopologyPoint Start, TopologyPoint Direction, double Length, double HalfWidth);
+
+/// <summary>
+/// Ray-fallback привязки (шаг 6.4 AutoDimension): луч от середины кривой finish-контура по наружной
+/// нормали петли до ближайшей стены. Ось стены — цель, грань = ось минус HalfWidth.
+/// </summary>
+public static class RayCast
+{
+    /// <summary>
+    /// Наружная нормаль к хорде сегмента петли: interior слева от обхода (CCW) → наружу направо от хода,
+    /// CW — наоборот. Всегда нормализована — снимает зависимость порога приёмки от длины грани.
+    /// </summary>
+    public static TopologyPoint OutwardNormal(TopologyPoint chord, bool ccwLoop)
+    {
+        TopologyPoint outward = ccwLoop
+            ? new TopologyPoint(chord.Y, -chord.X)
+            : new TopologyPoint(-chord.Y, chord.X);
+        return outward.Normalize();
+    }
+
+    /// <summary>
+    /// Ближайшая ось, чья грань (пересечение луча с осью минус HalfWidth) не дальше maxFaceDistance.
+    /// Перпендикулярный допуск — |dot| &lt; perpendicularSin (оси и луч нормализованы). Возвращает индекс
+    /// в axes либо −1; faceDistance — дистанция до грани победителя (0 при промахе).
+    /// </summary>
+    public static int NearestFaceAxis(
+        TopologyPoint rayOrigin,
+        TopologyPoint rayDirection,
+        IReadOnlyList<RayAxis> axes,
+        double maxFaceDistance,
+        double perpendicularSin,
+        double parallelEpsilon,
+        out double faceDistance)
+    {
+        faceDistance = 0;
+        int bestIndex = -1;
+        double best = double.PositiveInfinity;
+
+        for (int index = 0; index < axes.Count; index++)
+        {
+            RayAxis axis = axes[index];
+
+            if (Math.Abs(rayDirection.Dot(axis.Direction)) >= perpendicularSin)
+            {
+                continue;
+            }
+
+            double? axisDistance = PlanarMath.RayHitDistance(
+                rayOrigin, rayDirection, axis.Start, axis.Direction, axis.Length, parallelEpsilon);
+
+            if (axisDistance is null)
+            {
+                continue;
+            }
+
+            double current = Math.Max(0, axisDistance.Value - axis.HalfWidth);
+
+            if (current <= maxFaceDistance && current < best)
+            {
+                best = current;
+                bestIndex = index;
+            }
+        }
+
+        if (bestIndex >= 0)
+        {
+            faceDistance = best;
+        }
+
+        return bestIndex;
+    }
+}
