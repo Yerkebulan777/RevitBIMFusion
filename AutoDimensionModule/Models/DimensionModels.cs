@@ -16,32 +16,13 @@ internal enum BoundaryWeight
 
 internal sealed record RoomBoundarySegment(Room Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment);
 
-internal sealed record RoomLine
-{
-    public RoomLine(TopologyPoint direction, TopologyPoint perpendicular, double alongMin, double alongMax, double perpOffset, IReadOnlyList<RoomBoundarySegment> segments)
-    {
-        Direction = direction;
-        Perpendicular = perpendicular;
-        AlongMin = alongMin;
-        AlongMax = alongMax;
-        PerpOffset = perpOffset;
-        Segments = segments;
-        Weight = ResolveWeight(segments);
-        Dominant = ResolveDominant(segments);
-        Rooms = ResolveRooms(segments, Dominant);
-        MaterialLength = ResolveMaterialLength(segments);
-    }
 
-    public TopologyPoint Direction { get; init; }
-    public TopologyPoint Perpendicular { get; init; }
-    public double AlongMin { get; init; }
-    public double AlongMax { get; init; }
-    public double PerpOffset { get; init; }
-    public IReadOnlyList<RoomBoundarySegment> Segments { get; init; }
-    public BoundaryWeight Weight { get; }
-    public RoomBoundarySegment Dominant { get; }
-    public IReadOnlyList<Room> Rooms { get; }
-    internal double MaterialLength { get; }
+internal sealed record RoomLine(TopologyPoint Direction, TopologyPoint Perpendicular, double AlongMin, double AlongMax, double PerpOffset, IReadOnlyList<RoomBoundarySegment> Segments)
+{
+    public BoundaryWeight Weight => ResolveWeight(Segments);
+    public RoomBoundarySegment Dominant => ResolveDominant(Segments);
+    public IReadOnlyList<Room> Rooms => ResolveRooms(Segments, Dominant);
+    internal double MaterialLength => ResolveMaterialLength(Segments);
 
     private static BoundaryWeight ResolveWeight(IReadOnlyList<RoomBoundarySegment> segments)
     {
