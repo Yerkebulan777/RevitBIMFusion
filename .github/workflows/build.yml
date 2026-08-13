@@ -3,6 +3,8 @@ name: Build
 on:
   push:
     branches: [main, master]
+  pull_request:
+    branches: [main, master]
   workflow_dispatch:
 
 permissions:
@@ -53,6 +55,19 @@ jobs:
             exit 1
           }
 
+      # Ловит невалидные выражения ${{ }}, неизвестные ключи и битые ссылки на actions.
+      # PowerShell внутри run: не разбирает — синтаксис самих скриптов остаётся на ревью.
+      - name: Lint workflows
+        shell: pwsh
+        run: |
+          $version = "1.7.7"
+          $url = "https://github.com/rhysd/actionlint/releases/download/v$version/actionlint_${version}_windows_amd64.zip"
+
+          Invoke-WebRequest -Uri $url -OutFile actionlint.zip
+          Expand-Archive actionlint.zip -DestinationPath actionlint-bin
+
+          ./actionlint-bin/actionlint.exe -color
+
   build:
     name: Build ${{ matrix.configuration }}
     runs-on: windows-2022
@@ -61,7 +76,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        configuration: [Debug.R23]
+        # R23 = net48 (анализаторы CA выключены), R25 = net8.0-windows7.0 — единственный
+        # TFM, где EnableNETAnalyzers=true, т.е. где CA-правила из .editorconfig реально работают.
+        configuration: [Debug.R23, Debug.R25]
 
     steps:
       - uses: actions/checkout@v7
@@ -74,88 +91,29 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-${{ hashFiles('Directory.Packages.props', '**/*.csproj', '**/packages.lock.json') }}
+          key: ${{ runner.os }}-nuget-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
           restore-keys: ${{ runner.os }}-nuget-
 
+      # NuGetAudit задан в Directory.Build.props; в ошибку возводим только коды аудита.
+      # Не -warnaserror: плавающие версии ($(RevitVersion).*) дают безобидный NU1603,
+      # ронять на нём сборку — не про правила кода.
       - name: Restore ${{ matrix.configuration }}
-        run: dotnet restore RevitBIMFusion.sln -p:Configuration=${{ matrix.configuration }}
-
-      # === UPGRADED TESTING AND COVERAGE CHECK ===
-      - name: Run Unit Tests & Collect Coverage Report (Quality Gate)
-        run: >
-          dotnet test RevitBIMFusion.sln -c "${{ matrix.configuration }}" --no-build --collect "Code Coverage" --logger trx;
-
-      - name: Validate Code Coverage Threshold (Quality Gate)
-        # Плейсхолдер: Здесь должен быть скрипт, который парсит отчеты и проверяет порог.
-        run: |
-          echo "--- Starting Code Coverage Analysis ---"
-          if [ $COVERAGE_PERCENT -lt 80 ]; then
-            echo "FAILED: Code coverage below required threshold of 80%."
-            exit 1
-          fi
-          echo "Code coverage meets the minimum 80% requirement."
-
-      - name: Build ${{ matrix.configuration }}
-        run: dotnet build RevitBIMFusion.sln -c "${{ matrix.configuration }}" --no-restore -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false
-
-  dead-code-analysis:
-    name: Dead code analysis
-    runs-on: windows-2022
-    timeout-minutes: 15
-    needs: repository-hygiene
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '8.0.x'
-
-      - name: Cache NuGet
-        uses: actions/cache@v5
-        with:
-          path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-${{ hashFiles('Directory.Packages.props', '**/*.csproj', '**/packages.lock.json') }}
-          restore-keys: ${{ runner.os }}-nuget-
-
-      - name: Restore Debug.R23
-        run: dotnet restore RevitBIMFusion.sln -p:Configuration=Debug.R23
-
-      - name: Analyze unused code
-        run: >
-          dotnet build RevitBIMFusion.sln
-          -c "Debug.R23"
-          --no-restore
-          -p:LaunchRevit=false
-          -p:DeployAddin=false
-          -p:DeployRevitAddin=false
-          -p:EnforceCodeStyleInBuild=true
-          -p:WarningsAsErrors=CA1801%3BCA1811%3BIDE0051%3BIDE0060
-
-  dependency-audit:
-    name: Dependency audit
-    runs-on: windows-2022
-    timeout-minutes: 10
-    needs: repository-hygiene
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '8.0.x'
-
-      - name: Cache NuGet
-        uses: actions/cache@v5
-        with:
-          path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-${{ hashFiles('Directory.Packages.props', '**/*.csproj', '**/packages.lock.json') }}
-          restore-keys: ${{ runner.os }}-nuget-
-
-      - name: Audit NuGet vulnerabilities
         run: >
           dotnet restore RevitBIMFusion.sln
-          -p:Configuration=Debug.R23
-          -p:NuGetAudit=true
-          -p:NuGetAuditMode=all
+          -p:Configuration=${{ matrix.configuration }}
           -p:WarningsAsErrors=NU1901%3BNU1902%3BNU1903%3BNU1904
+
+      # -warnaserror: severity из .editorconfig становится отказом сборки.
+      # Локальная сборка остаётся с warning — флаг только в CI.
+      - name: Build ${{ matrix.configuration }}
+        run: dotnet build RevitBIMFusion.sln -c "${{ matrix.configuration }}" --no-restore -warnaserror -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false
+
+      # ponytail: тесты — единственный работающий gate; порог покрытия не включён,
+      # т.к. инструментируется только AutoDimensionModule.Tests + GeometryUtils.
+      # Для реального порога: dotnet-coverage -> cobertura + свой порог на срез.
+      - name: Test ${{ matrix.configuration }} (Quality Gate)
+        run: dotnet test RevitBIMFusion.sln -c "${{ matrix.configuration }}" --no-build --logger trx
+
+  # Джобы dead-code-analysis и dependency-audit удалены: их правила перенесены в
+  # .editorconfig (CA1801/CA1811/IDE0051, -warnaserror на шаге Build) и в
+  # Directory.Build.props (NuGetAudit, коды NU19xx на шаге Restore).
