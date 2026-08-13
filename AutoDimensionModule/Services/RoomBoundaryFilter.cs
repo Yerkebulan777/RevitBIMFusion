@@ -28,6 +28,7 @@ internal static class RoomBoundaryFilter
             {
                 filteredShort++;
                 RoomLineLog.Append(drops, line, "short");
+                logger?.LogDebug("Discarded (too short): Wall ID {WallId}. Length: {Length:.2f} mm. Threshold: {Threshold:0.2f} mm.", line.Dominant.Id, UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin), DimensionThresholds.MinLengthMmForWeight(line.Weight));
                 continue;
             }
 
