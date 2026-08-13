@@ -87,11 +87,18 @@ internal static class RoomHolePairResolver
             }
         }
 
-        var elementIdsByIndex = new Dictionary<int, HashSet<ElementId>>(holeIndices.Count);
+        // leftIndex не меняется по всему внутреннему rightPos-перебору ниже, а каждый rightIndex
+        // повторяется на разных leftPos — ElementIds/длину (FootToWholeMm)/Dominant (сканирует
+        // Segments) считаем один раз на индекс, а не на каждую пару.
+        var infoByIndex = new Dictionary<int, HoleLineInfo>(holeIndices.Count);
 
         foreach (int index in holeIndices)
         {
-            elementIdsByIndex[index] = CollectElementIds(lines[index]);
+            RoomLine line = lines[index];
+            infoByIndex[index] = new HoleLineInfo(
+                CollectElementIds(line),
+                UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin),
+                line.Dominant);
         }
 
         var candidates = new SortedSet<(double PerpGapMm, double LenDiffMm, int Left, int Right)>();
@@ -107,8 +114,8 @@ internal static class RoomHolePairResolver
                 if (!TryPair(
                         lines[leftIndex],
                         lines[rightIndex],
-                        elementIdsByIndex[leftIndex],
-                        elementIdsByIndex[rightIndex],
+                        infoByIndex[leftIndex],
+                        infoByIndex[rightIndex],
                         out double perpGapMm,
                         out double lenDiffMm))
                 {
@@ -155,27 +162,27 @@ internal static class RoomHolePairResolver
         return true;
     }
 
+    private readonly record struct HoleLineInfo(HashSet<ElementId> ElementIds, double LengthMm, RoomBoundarySegment Dominant);
+
     private static bool TryPair(
         RoomLine left,
         RoomLine right,
-        HashSet<ElementId> leftElementIds,
-        HashSet<ElementId> rightElementIds,
+        HoleLineInfo leftInfo,
+        HoleLineInfo rightInfo,
         out double perpGapMm,
         out double lenDiffMm)
     {
         perpGapMm = 0;
         lenDiffMm = 0;
 
-        if (!leftElementIds.Overlaps(rightElementIds)
+        if (!leftInfo.ElementIds.Overlaps(rightInfo.ElementIds)
             || left.Perpendicular.Dot(right.Perpendicular) >= 0
             || !SegmentMergePredicate.AreParallel(left.Direction, right.Direction, ParallelTolerance))
         {
             return false;
         }
 
-        double leftLengthMm = UnitManager.FootToWholeMm(left.AlongMax - left.AlongMin);
-        double rightLengthMm = UnitManager.FootToWholeMm(right.AlongMax - right.AlongMin);
-        RoomLine longer = leftLengthMm >= rightLengthMm ? left : right;
+        RoomLine longer = leftInfo.LengthMm >= rightInfo.LengthMm ? left : right;
         RoomLine other = ReferenceEquals(longer, left) ? right : left;
 
         (_, _, double projectedPerp) = SegmentMergePredicate.ProjectInto(
@@ -188,9 +195,9 @@ internal static class RoomHolePairResolver
             other.PerpOffset);
 
         perpGapMm = UnitManager.FootToWholeMm(Math.Abs(projectedPerp - longer.PerpOffset));
-        lenDiffMm = Math.Abs(leftLengthMm - rightLengthMm);
+        lenDiffMm = Math.Abs(leftInfo.LengthMm - rightInfo.LengthMm);
 
-        return left.Dominant.Room.Id == right.Dominant.Room.Id
+        return leftInfo.Dominant.Room.Id == rightInfo.Dominant.Room.Id
             || perpGapMm <= DimensionThresholds.RoomHolePairMaxPerpMm;
     }
 
@@ -320,11 +327,13 @@ internal static class RoomHolePairResolver
         IReadOnlyList<AxisTarget> targets)
     {
         TopologyPoint rayOrigin = (line.Direction * along) + (line.Perpendicular * line.PerpOffset);
+        // rayDirection не меняется по targets — ToXyz (аллокация XYZ) считаем один раз, а не на каждую цель.
+        XYZ rayDirectionXyz = TopologyXyz.ToXyz(rayDirection);
         double? nearest = null;
 
         foreach (AxisTarget target in targets)
         {
-            if (!VectorHelper.IsPerpendicular(TopologyXyz.ToXyz(rayDirection), target.Direction))
+            if (!VectorHelper.IsPerpendicular(rayDirectionXyz, target.Direction))
             {
                 continue;
             }

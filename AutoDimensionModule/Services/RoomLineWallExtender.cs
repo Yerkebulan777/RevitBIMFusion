@@ -42,13 +42,15 @@ internal static class RoomLineWallExtender
     private static double ResolveReach(RoomLine line, double along, TopologyPoint rayDirection, List<AxisTarget> axes, ref int hits)
     {
         TopologyPoint rayOrigin = (line.Direction * along) + (line.Perpendicular * line.PerpOffset);
+        // rayDirection не меняется по axes — ToXyz (аллокация XYZ) считаем один раз, а не на каждую ось.
+        XYZ rayDirectionXyz = TopologyXyz.ToXyz(rayDirection);
 
         double? nearest = null;
         double halfWidth = 0;
 
         foreach (AxisTarget axis in axes)
         {
-            if (!VectorHelper.IsPerpendicular(TopologyXyz.ToXyz(rayDirection), axis.Direction))
+            if (!VectorHelper.IsPerpendicular(rayDirectionXyz, axis.Direction))
             {
                 continue;
             }
