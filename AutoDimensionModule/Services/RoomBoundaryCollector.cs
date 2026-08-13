@@ -71,6 +71,7 @@ internal static class RoomBoundaryCollector
             ProcessRoom(
                 room,
                 view,
+                logger,
                 weightCache,
                 unrecognizedGroups,
                 wallAxes,
@@ -128,6 +129,7 @@ internal static class RoomBoundaryCollector
     private static void ProcessRoom(
         Room room,
         View view,
+        ILogger? logger,
         Dictionary<ElementId, BoundaryWeight> weightCache,
         HashSet<string> unrecognizedGroups,
         IReadOnlyList<AxisTarget> wallAxes,
@@ -242,7 +244,7 @@ internal static class RoomBoundaryCollector
                     {
                         ccw ??= PlanarMath.SignedArea(
                             polygon.ConvertAll(static p => TopologyXyz.ToTopologyPoint(p))) > 0;
-                        rayId = ResolveByWallRay(midpoint, points, ccw.Value, wallAxes, out hitMm);
+                        rayId = ResolveByWallRay(midpoint, points, ccw.Value, wallAxes, out hitMm, logger);
                     }
 
                     if (rayId != ElementId.InvalidElementId)
@@ -398,7 +400,8 @@ internal static class RoomBoundaryCollector
     // по наружной нормали петли до ближайшей стены активного вида; грань ближе BoundaryIdRayMaxMm →
     // её ElementId, иначе Invalid. hitDistanceMm — дистанция до грани стены вдоль луча (для DBG).
     private static ElementId ResolveByWallRay(
-        XYZ midpoint, IList<XYZ> points, bool ccwLoop, IReadOnlyList<AxisTarget> wallAxes, out double hitDistanceMm)
+        XYZ midpoint, IList<XYZ> points, bool ccwLoop, IReadOnlyList<AxisTarget> wallAxes,
+        out double hitDistanceMm, ILogger? logger)
     {
         hitDistanceMm = 0;
 
@@ -429,15 +432,25 @@ internal static class RoomBoundaryCollector
             maxFaceDistance,
             Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0),
             ParallelEpsilon,
-            out double faceDistance);
+            out double faceDistance,
+            out int perpendicularAxes,
+            out double nearestFaceDistance);
 
-        if (index < 0)
+        if (index >= 0)
         {
-            return ElementId.InvalidElementId;
+            hitDistanceMm = UnitManager.FootToWholeMm(faceDistance);
+            return wallAxes[index].Id;
         }
 
-        hitDistanceMm = UnitManager.FootToWholeMm(faceDistance);
-        return wallAxes[index].Id;
+        logger?.LogDebug(
+            "[DEBUG-ray] miss: lenMm={Len} ccw={Ccw} axes={Axes} perp={Perp} nearestFaceMm={Nearest}",
+            UnitManager.FootToWholeMm(chord.Length),
+            ccwLoop,
+            wallAxes.Count,
+            perpendicularAxes,
+            double.IsPositiveInfinity(nearestFaceDistance) ? -1 : UnitManager.FootToWholeMm(nearestFaceDistance));
+
+        return ElementId.InvalidElementId;
     }
 
     // Точки петли для полигона комнаты: последняя точка кривой — первая точка следующей, дубли стыка

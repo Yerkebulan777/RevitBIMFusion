@@ -370,7 +370,9 @@ public static class RayCast
     /// <summary>
     /// Ближайшая ось, чья грань (пересечение луча с осью минус HalfWidth) не дальше maxFaceDistance.
     /// Перпендикулярный допуск — |dot| &lt; perpendicularSin (оси и луч нормализованы). Возвращает индекс
-    /// в axes либо −1; faceDistance — дистанция до грани победителя (0 при промахе).
+    /// в axes либо −1; faceDistance — дистанция до грани победителя (0 при промахе); perpendicularAxes —
+    /// сколько осей прошло фильтр перпендикулярности; nearestFaceDistance — ближайшая грань среди всех
+    /// перпендикулярных осей без учёта maxFaceDistance (+∞ если таких нет) — для диагностики промаха.
     /// </summary>
     public static int NearestFaceAxis(
         TopologyPoint rayOrigin,
@@ -379,9 +381,13 @@ public static class RayCast
         double maxFaceDistance,
         double perpendicularSin,
         double parallelEpsilon,
-        out double faceDistance)
+        out double faceDistance,
+        out int perpendicularAxes,
+        out double nearestFaceDistance)
     {
         faceDistance = 0;
+        perpendicularAxes = 0;
+        nearestFaceDistance = double.PositiveInfinity;
         int bestIndex = -1;
         double best = double.PositiveInfinity;
 
@@ -394,6 +400,8 @@ public static class RayCast
                 continue;
             }
 
+            perpendicularAxes++;
+
             double? axisDistance = PlanarMath.RayHitDistance(
                 rayOrigin, rayDirection, axis.Start, axis.Direction, axis.Length, parallelEpsilon);
 
@@ -403,6 +411,11 @@ public static class RayCast
             }
 
             double current = Math.Max(0, axisDistance.Value - axis.HalfWidth);
+
+            if (current < nearestFaceDistance)
+            {
+                nearestFaceDistance = current;
+            }
 
             if (current <= maxFaceDistance && current < best)
             {
