@@ -42,8 +42,7 @@ internal static class RoomBoundaryFilter
 
         foreach (RoomLine line in lengthPassed)
         {
-            if (UnitManager.FootSqToMeterSq(line.Dominant.Room.Area) < DimensionThresholds.SmallRoomAreaM2
-                && HasLosingOppositeSide(byBoundaryElement, line))
+            if (UnitManager.FootSqToMeterSq(line.Dominant.Room.Area) < DimensionThresholds.SmallRoomAreaM2 && HasLosingOppositeSide(byBoundaryElement, line))
             {
                 filteredSharedSmall++;
                 RoomLineLog.Append(drops, line, "shared");
