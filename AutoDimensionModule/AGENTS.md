@@ -31,7 +31,7 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 | `Services/PerimeterContourOffset.cs` | Простой offset каждой чёрной линии наружу на `PerimeterOffsetMm` (без удлинения концов); знак «наружу» — по flood-grid из шага 2, fallback — центроид |
 
 | `Services/PerimeterDimensionService.cs` | Поочерёдная отрисовка: офсетнутые валидные стороны (чёрный) + висящие оси (красный, шаг 3) стилем `1 DIM Perim`. Тонкая оболочка над `PerimeterContour` + `PerimeterContourOffset` |
-| `Services/DebugWorksets.cs` | Find-or-create подкатегорий линий стадий (`1 DIM Perim`, `2 DIM Finish` / `3 DIM Merge` / `4 DIM Offset` / `5 DIM BeforeCull` / `6 DIM AfterCull` / `7 DIM Final`) и их цвета. DetailLine нельзя посадить на пользовательский рабочий набор |
+| `Services/DebugWorksets.cs` | Find-or-create подкатегорий линий стадий (`1 DIM Perim`, `2 DIM Finish` / `3 DIM Merge` / `4 DIM Offset` / `5 DIM BeforeCull` / `6 DIM AfterCull` / `7 DIM Final`) и их цвета |
 
 | `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish (привязка ElementId с подстановкой последнего валидного) + **вес** грани (дыра = не max-площадь → `RoomHole`/`Invisible` по видимости; внешний → `BoundaryWeightResolver`, кэш на ElementId) + отсев IFC-кривых с `ApproximateLength` < `PreMergeMinSegmentLengthMm` (полигон не трогается) + orchestration: finish-`RoomLine` (Build с `View`) → **жадный merge** → табличный offset → **hole-пары (9.2)** → отсев. Короткие реально скрытые отсекаются в Build; внутри merge отсева нет |
 

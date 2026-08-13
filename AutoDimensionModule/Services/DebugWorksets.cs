@@ -3,7 +3,6 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Стили линий стадий (подкатегории OST_Lines). DetailLine нельзя посадить на пользовательский рабочий набор — аннотация вида.</summary>
 internal sealed record DebugWorksets(
     ElementId Perimeter,
     ElementId Finish,

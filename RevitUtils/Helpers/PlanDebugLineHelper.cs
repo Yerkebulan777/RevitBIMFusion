@@ -51,9 +51,10 @@ public static class PlanDebugLineHelper
     public static int RemovePreviousDebugLines(
         Document doc, View view, ILogger? logger = null, IReadOnlyCollection<string>? extraStyleNames = null)
     {
-        var styleIds = new HashSet<ElementId> { EnsureDebugLineStyle(doc) };
+        var styleIds = new HashSet<ElementId>();
         Category lines = doc.Settings.Categories.get_Item(BuiltInCategory.OST_Lines);
         CategoryNameMap subCategories = lines.SubCategories;
+        AddStyleIdIfExists(subCategories, styleIds, DebugLineStyleName);
         foreach (string styleName in LegacyDebugStyleNames)
         {
             AddStyleIdIfExists(subCategories, styleIds, styleName);
@@ -96,7 +97,6 @@ public static class PlanDebugLineHelper
         ILogger? logger,
         out ElementId detailLineId,
         string? context = null,
-        Workset? workset = null,
         ElementId? lineStyleId = null)
     {
         detailLineId = ElementId.InvalidElementId;
@@ -113,7 +113,6 @@ public static class PlanDebugLineHelper
 
             // Метка «своя линия» — по ней следующий запуск удалит эту линию (RemovePreviousDebugLines).
             detailCurve.LineStyle = doc.GetElement(lineStyleId ?? EnsureDebugLineStyle(doc));
-            AssignWorkset(detailCurve, workset);
 
             OverrideGraphicSettings overrides = new OverrideGraphicSettings()
                 .SetProjectionLineColor(color)
@@ -139,23 +138,6 @@ public static class PlanDebugLineHelper
         }
 
         _ = styleIds.Add(subCategories.get_Item(styleName).GetGraphicsStyle(GraphicsStyleType.Projection).Id);
-    }
-
-
-    private static void AssignWorkset(Element element, Workset? workset)
-    {
-        if (workset is null)
-        {
-            return;
-        }
-
-        Parameter? param = element.get_Parameter(BuiltInParameter.ELEM_PARTITION_PARAM);
-        if (param is null || param.IsReadOnly)
-        {
-            return;
-        }
-
-        _ = param.Set(workset.Id.IntegerValue);
     }
 
 
