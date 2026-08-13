@@ -30,8 +30,8 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Services/PerimeterContourOffset.cs` | Простой offset каждой чёрной линии наружу на `PerimeterOffsetMm` (без удлинения концов); знак «наружу» — по flood-grid из шага 2, fallback — центроид |
 
-| `Services/PerimeterDimensionService.cs` | Поочерёдная отрисовка: офсетнутые валидные стороны (чёрный) + висящие оси (красный, шаг 3) в рабочий набор `1 DIM Perim`. Тонкая оболочка над `PerimeterContour` + `PerimeterContourOffset` |
-| `Services/DebugWorksets.cs` | Find-or-create рабочих наборов стадий (`1 DIM Perim`, `2 DIM Finish` / `3 DIM Merge` / `4 DIM Offset` / `5 DIM BeforeCull` / `6 DIM AfterCull` / `7 DIM Final`) и их цвета. Без совместной работы — `null`, стадии только цветом |
+| `Services/PerimeterDimensionService.cs` | Поочерёдная отрисовка: офсетнутые валидные стороны (чёрный) + висящие оси (красный, шаг 3) стилем `1 DIM Perim`. Тонкая оболочка над `PerimeterContour` + `PerimeterContourOffset` |
+| `Services/DebugWorksets.cs` | Find-or-create подкатегорий линий стадий (`1 DIM Perim`, `2 DIM Finish` / `3 DIM Merge` / `4 DIM Offset` / `5 DIM BeforeCull` / `6 DIM AfterCull` / `7 DIM Final`) и их цвета. DetailLine нельзя посадить на пользовательский рабочий набор |
 
 | `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish (привязка ElementId с подстановкой последнего валидного) + **вес** грани (дыра = не max-площадь → `RoomHole`/`Invisible` по видимости; внешний → `BoundaryWeightResolver`, кэш на ElementId) + отсев IFC-кривых с `ApproximateLength` < `PreMergeMinSegmentLengthMm` (полигон не трогается) + orchestration: finish-`RoomLine` (Build с `View`) → **жадный merge** → табличный offset → **hole-пары (9.2)** → отсев. Короткие реально скрытые отсекаются в Build; внутри merge отсева нет |
 
@@ -53,7 +53,7 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Services/RoomLineLog.cs` | Списки id в одну строку: `{причина} {N}: id,id,id`. Grep ElementId в `вид: не собрано` / `flood-*` / `RB-skip` / `room-miss` / `BoundaryId` / `коротких <` / `скрытых коротких` / `room-drop *` |
 
-| `Services/RoomDimensionService.cs` | Room debug lines (шаг 10) — рабочие наборы `2 DIM Finish` / `3 DIM Merge` / `4 DIM Offset` / `5 DIM BeforeCull` / `6 DIM AfterCull` / `7 DIM Final`, каждый своим цветом. Периметр — набор `1 DIM Perim`. Переключение: ВГ → Рабочие наборы. Снятие прошлого запуска — подкатегория `RevitBIMFusion Debug` |
+| `Services/RoomDimensionService.cs` | Room debug lines (шаг 10) — стили линий `2 DIM Finish` / `3 DIM Merge` / `4 DIM Offset` / `5 DIM BeforeCull` / `6 DIM AfterCull` / `7 DIM Final`, каждый своим цветом. Периметр — `1 DIM Perim`. Переключение: ВГ → Категории аннотаций → Линии. Снятие прошлого запуска — эти стили плюс подкатегория `RevitBIMFusion Debug` |
 
 | `Models/DimensionModels.cs` | `RoomBoundarySegment` — одна Revit-грань с весом. `RoomLine` — единственная модель линии: каноническая геометрия, плоский список исходных `Segments`, кэшированные `Weight`/`Rooms`/`Dominant` |
 

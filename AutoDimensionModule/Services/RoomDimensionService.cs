@@ -13,21 +13,21 @@ internal static class RoomDimensionService
         View view,
         RoomCollectResult stages,
         IReadOnlyList<RoomLine> finalLines,
-        DebugWorksets worksets,
+        DebugWorksets styles,
         ILogger? logger = null)
     {
         int finishDrawn = DrawDebugLines(
-            doc, view, stages.Finish, DebugWorksets.FinishColor, 2, worksets.Finish, logger);
+            doc, view, stages.Finish, DebugWorksets.FinishColor, 2, styles.Finish, logger);
         int mergeDrawn = DrawDebugLines(
-            doc, view, stages.Merged, DebugWorksets.MergeColor, 4, worksets.Merge, logger);
+            doc, view, stages.Merged, DebugWorksets.MergeColor, 4, styles.Merge, logger);
         int offsetDrawn = DrawDebugLines(
-            doc, view, stages.Offset, DebugWorksets.OffsetColor, 4, worksets.Offset, logger);
+            doc, view, stages.Offset, DebugWorksets.OffsetColor, 4, styles.Offset, logger);
         int beforeCullDrawn = DrawDebugLines(
-            doc, view, stages.BeforeCull, DebugWorksets.BeforeCullColor, 5, worksets.BeforeCull, logger);
+            doc, view, stages.BeforeCull, DebugWorksets.BeforeCullColor, 5, styles.BeforeCull, logger);
         int afterCullDrawn = DrawDebugLines(
-            doc, view, stages.AfterCull, DebugWorksets.AfterCullColor, 5, worksets.AfterCull, logger);
+            doc, view, stages.AfterCull, DebugWorksets.AfterCullColor, 5, styles.AfterCull, logger);
         int finalDrawn = DrawDebugLines(
-            doc, view, finalLines, DebugWorksets.FinalColor, PlanDebugLineHelper.DefaultWeight, worksets.Final, logger);
+            doc, view, finalLines, DebugWorksets.FinalColor, PlanDebugLineHelper.DefaultWeight, styles.Final, logger);
 
         logger?.LogDebug(
             "room-стадии: finish {Finish}, merge {Merge}, offset {Offset}, до отсева {BeforeCull}, после отсева {AfterCull}, итог {Final}",
@@ -52,11 +52,10 @@ internal static class RoomDimensionService
         IReadOnlyList<RoomLine> lines,
         Color color,
         int weight,
-        Workset? workset,
+        ElementId lineStyleId,
         ILogger? logger)
     {
         int drawn = 0;
-        using var scope = new DebugWorksets.Scope(doc, workset);
 
         foreach (RoomLine line in lines)
         {
@@ -74,7 +73,7 @@ internal static class RoomDimensionService
                     logger,
                     out _,
                     "room-линии: комната",
-                    workset: workset))
+                    lineStyleId: lineStyleId))
             {
                 drawn++;
             }

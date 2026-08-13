@@ -1,16 +1,17 @@
 using Autodesk.Revit.DB;
-using Microsoft.Extensions.Logging;
+using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
+/// <summary>Стили линий стадий (подкатегории OST_Lines). DetailLine нельзя посадить на пользовательский рабочий набор — аннотация вида.</summary>
 internal sealed record DebugWorksets(
-    Workset? Perimeter,
-    Workset? Finish,
-    Workset? Merge,
-    Workset? Offset,
-    Workset? BeforeCull,
-    Workset? AfterCull,
-    Workset? Final)
+    ElementId Perimeter,
+    ElementId Finish,
+    ElementId Merge,
+    ElementId Offset,
+    ElementId BeforeCull,
+    ElementId AfterCull,
+    ElementId Final)
 {
     public const string PerimeterName = "1 DIM Perim";
     public const string FinishName = "2 DIM Finish";
@@ -19,6 +20,17 @@ internal sealed record DebugWorksets(
     public const string BeforeCullName = "5 DIM BeforeCull";
     public const string AfterCullName = "6 DIM AfterCull";
     public const string FinalName = "7 DIM Final";
+
+    public static readonly string[] StyleNames =
+    [
+        PerimeterName,
+        FinishName,
+        MergeName,
+        OffsetName,
+        BeforeCullName,
+        AfterCullName,
+        FinalName,
+    ];
 
     public static readonly Color PerimeterColor = new(0, 0, 0);
     public static readonly Color PerimeterHangColor = new(255, 0, 0);
@@ -29,66 +41,15 @@ internal sealed record DebugWorksets(
     public static readonly Color AfterCullColor = new(180, 0, 160);
     public static readonly Color FinalColor = new(0, 170, 50);
 
-    public static DebugWorksets Ensure(Document doc, ILogger? logger)
+    public static DebugWorksets Ensure(Document doc)
     {
-        if (!doc.IsWorkshared)
-        {
-            logger?.LogWarning("рабочие наборы: документ без совместной работы — стадии только цветом");
-            return new DebugWorksets(null, null, null, null, null, null, null);
-        }
-
-        var existing = new Dictionary<string, Workset>(StringComparer.Ordinal);
-        foreach (Workset workset in new FilteredWorksetCollector(doc).OfKind(WorksetKind.UserWorkset))
-        {
-            existing[workset.Name] = workset;
-        }
-
         return new DebugWorksets(
-            FindOrCreate(doc, existing, PerimeterName),
-            FindOrCreate(doc, existing, FinishName),
-            FindOrCreate(doc, existing, MergeName),
-            FindOrCreate(doc, existing, OffsetName),
-            FindOrCreate(doc, existing, BeforeCullName),
-            FindOrCreate(doc, existing, AfterCullName),
-            FindOrCreate(doc, existing, FinalName));
-    }
-
-    private static Workset FindOrCreate(Document doc, Dictionary<string, Workset> existing, string name)
-    {
-        if (existing.TryGetValue(name, out Workset? workset))
-        {
-            return workset;
-        }
-
-        return Workset.Create(doc, name);
-    }
-
-    /// <summary>Новые DetailLine наследуют активный набор — параметр «Рабочий набор» у свежей линии часто read-only.</summary>
-    internal readonly struct Scope : IDisposable
-    {
-        private readonly WorksetTable? _table;
-        private readonly WorksetId? _previous;
-
-        public Scope(Document doc, Workset? workset)
-        {
-            if (workset is null)
-            {
-                _table = null;
-                _previous = null;
-                return;
-            }
-
-            _table = doc.GetWorksetTable();
-            _previous = _table.GetActiveWorksetId();
-            _table.SetActiveWorksetId(workset.Id);
-        }
-
-        public void Dispose()
-        {
-            if (_table is not null && _previous is not null)
-            {
-                _table.SetActiveWorksetId(_previous);
-            }
-        }
+            PlanDebugLineHelper.EnsureLineStyle(doc, PerimeterName, PerimeterColor),
+            PlanDebugLineHelper.EnsureLineStyle(doc, FinishName, FinishColor),
+            PlanDebugLineHelper.EnsureLineStyle(doc, MergeName, MergeColor),
+            PlanDebugLineHelper.EnsureLineStyle(doc, OffsetName, OffsetColor),
+            PlanDebugLineHelper.EnsureLineStyle(doc, BeforeCullName, BeforeCullColor),
+            PlanDebugLineHelper.EnsureLineStyle(doc, AfterCullName, AfterCullColor),
+            PlanDebugLineHelper.EnsureLineStyle(doc, FinalName, FinalColor));
     }
 }

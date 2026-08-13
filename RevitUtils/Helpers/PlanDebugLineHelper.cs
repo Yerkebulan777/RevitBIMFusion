@@ -23,33 +23,48 @@ public static class PlanDebugLineHelper
     /// Требует открытой транзакции.</summary>
     public static ElementId EnsureDebugLineStyle(Document doc)
     {
+        // WHY: публичный контракт RevitUtils — вызывающий код не тащит имя метки.
+        return EnsureLineStyle(doc, DebugLineStyleName);
+    }
+
+    /// <summary>Подкатегория «Линии» по имени (создаётся при первом вызове). Требует открытой транзакции.</summary>
+    public static ElementId EnsureLineStyle(Document doc, string styleName, Color? color = null)
+    {
         Category lines = doc.Settings.Categories.get_Item(BuiltInCategory.OST_Lines);
         CategoryNameMap subCategories = lines.SubCategories;
+        Category category = subCategories.Contains(styleName)
+            ? subCategories.get_Item(styleName)
+            : doc.Settings.Categories.NewSubcategory(lines, styleName);
 
-        Category debugCategory = subCategories.Contains(DebugLineStyleName)
-            ? subCategories.get_Item(DebugLineStyleName)
-            : doc.Settings.Categories.NewSubcategory(lines, DebugLineStyleName);
+        if (color is not null)
+        {
+            category.LineColor = color;
+        }
 
-        return debugCategory.GetGraphicsStyle(GraphicsStyleType.Projection).Id;
+        return category.GetGraphicsStyle(GraphicsStyleType.Projection).Id;
     }
 
 
     /// <summary>Удаляет отладочные линии прежнего запуска на этом виде — только помеченные
     /// своими подкатегориями, пользовательские detail-линии не трогает.
     /// Требует открытой транзакции.</summary>
-    public static int RemovePreviousDebugLines(Document doc, View view, ILogger? logger = null)
+    public static int RemovePreviousDebugLines(
+        Document doc, View view, ILogger? logger = null, IReadOnlyCollection<string>? extraStyleNames = null)
     {
         var styleIds = new HashSet<ElementId> { EnsureDebugLineStyle(doc) };
         Category lines = doc.Settings.Categories.get_Item(BuiltInCategory.OST_Lines);
         CategoryNameMap subCategories = lines.SubCategories;
         foreach (string styleName in LegacyDebugStyleNames)
         {
-            if (!subCategories.Contains(styleName))
-            {
-                continue;
-            }
+            AddStyleIdIfExists(subCategories, styleIds, styleName);
+        }
 
-            _ = styleIds.Add(subCategories.get_Item(styleName).GetGraphicsStyle(GraphicsStyleType.Projection).Id);
+        if (extraStyleNames is not null)
+        {
+            foreach (string styleName in extraStyleNames)
+            {
+                AddStyleIdIfExists(subCategories, styleIds, styleName);
+            }
         }
 
         ICollection<ElementId> stale =
@@ -81,7 +96,8 @@ public static class PlanDebugLineHelper
         ILogger? logger,
         out ElementId detailLineId,
         string? context = null,
-        Workset? workset = null)
+        Workset? workset = null,
+        ElementId? lineStyleId = null)
     {
         detailLineId = ElementId.InvalidElementId;
         Line viewLine = ProjectToViewPlane(line, view);
@@ -96,9 +112,7 @@ public static class PlanDebugLineHelper
             DetailCurve detailCurve = doc.Create.NewDetailCurve(view, viewLine);
 
             // Метка «своя линия» — по ней следующий запуск удалит эту линию (RemovePreviousDebugLines).
-            // Стиль ищется на каждой линии, а не протаскивается параметром через оба сервиса:
-            // это поиск подкатегории по имени, сотня вызовов за прогон ничего не стоит.
-            detailCurve.LineStyle = doc.GetElement(EnsureDebugLineStyle(doc));
+            detailCurve.LineStyle = doc.GetElement(lineStyleId ?? EnsureDebugLineStyle(doc));
             AssignWorkset(detailCurve, workset);
 
             OverrideGraphicSettings overrides = new OverrideGraphicSettings()
@@ -114,6 +128,17 @@ public static class PlanDebugLineHelper
             logger?.LogWarning(ex, "{Context}: DetailLine failed", context ?? "Debug line");
             return false;
         }
+    }
+
+
+    private static void AddStyleIdIfExists(CategoryNameMap subCategories, HashSet<ElementId> styleIds, string styleName)
+    {
+        if (!subCategories.Contains(styleName))
+        {
+            return;
+        }
+
+        _ = styleIds.Add(subCategories.get_Item(styleName).GetGraphicsStyle(GraphicsStyleType.Projection).Id);
     }
 
 

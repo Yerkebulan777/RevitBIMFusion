@@ -6,7 +6,7 @@
 Ribbon **Auto Dimension** → `AutoDimensionCommand` → `AutoDimensiondHandler` → `PlanDimensionCoordinator.Execute`.
 Только **активный** `ViewPlan` (Floor Plan, `Discipline` Architectural, ориентация **Project North**) + `GenLevel`. Оси Grid **не участвуют**.
 
-**Результат (периметр):** отладочные `DetailLine` контура в рабочем наборе `1 DIM Perim` (чёрные — валидные стороны, красные — висящие оси; выделение периметральных элементов в Revit не выполняется).
+**Результат (периметр):** отладочные `DetailLine` контура стилем `1 DIM Perim` (чёрные — валидные стороны, красные — висящие оси; выделение периметральных элементов в Revit не выполняется).
 
 | | |
 |---|---|

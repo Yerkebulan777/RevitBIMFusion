@@ -39,7 +39,7 @@ Legacy `RevitCommand`/`CommandContext` removed.
 | Families | `FamilyHelper`, `FamilyLoadOptions`, `ElementTypeHelper` |
 | Other | `CategoryHelper`, `LevelHelper`, `GroupHelper`, `LinkHelper`, `RevitWorksetHelper`, `TransactionHelper`, `CommandExecutionHelper`, `RevitFileHelper`, `FilePathHelper`, `UnitManager` |
 | Failures/Dialogs | `FailureService`, `RevitDialogMonitor`, `RevitDialogHandler` (legacy) |
-| Debug | `PlanDebugLineHelper` — DetailLine (`TryDraw` помечает подкатегорией `RevitBIMFusion Debug`, опционально рабочий набор) + снятие линий прошлого запуска (`RemovePreviousDebugLines`, открытая транзакция) |
+| Debug | `PlanDebugLineHelper` — DetailLine (`TryDraw` помечает подкатегорией линии, опционально рабочий набор — у DetailLine набор вида read-only) + снятие линий прошлого запуска (`RemovePreviousDebugLines`, открытая транзакция) |
 | Grid/Flood-fill | `GridFloodFill` — occupancy grid + BFS flood-fill, DDA-трассировка, голосование стороны стены (`VoteOutsideSide`) |
 | Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()`; резолвит DLL из папки add-in (itextsharp и пр.). `FindMissingDependencies()` — проверка целостности деплоя на старте; сканирует только неподписанные сборки (наши + Nice3point), внутрь сторонних пакетов не заходит |
 

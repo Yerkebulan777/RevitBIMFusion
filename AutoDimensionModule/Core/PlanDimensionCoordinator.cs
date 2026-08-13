@@ -43,14 +43,14 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         if (TransactionHelper.CreateTransaction(doc, "Auto Dimension debug lines", () =>
             {
-                DebugWorksets worksets = DebugWorksets.Ensure(doc, logger);
+                DebugWorksets styles = DebugWorksets.Ensure(doc);
 
                 // До отрисовки: иначе линии прошлого запуска остаются под новыми (backlog P2).
-                _ = PlanDebugLineHelper.RemovePreviousDebugLines(doc, view, logger);
+                _ = PlanDebugLineHelper.RemovePreviousDebugLines(doc, view, logger, DebugWorksets.StyleNames);
 
-                perimeterDrawn = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, worksets.Perimeter, logger);
+                perimeterDrawn = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, styles.Perimeter, logger);
 
-                roomDrawn = RoomDimensionService.DrawStageLines(doc, view, stages, lines, worksets, logger);
+                roomDrawn = RoomDimensionService.DrawStageLines(doc, view, stages, lines, styles, logger);
             },
             logger))
         {

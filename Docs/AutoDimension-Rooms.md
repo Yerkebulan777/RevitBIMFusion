@@ -6,9 +6,9 @@
 Ribbon **Auto Dimension** → `AutoDimensionCommand` → `AutoDimensiondHandler` → `PlanDimensionCoordinator.Execute`.
 Только **активный** `ViewPlan` (Floor Plan, `Discipline` Architectural, ориентация **Project North**) + `GenLevel`. Оси Grid **не участвуют**, кроме шага **9.2** (удлинение победителя hole-пары).
 
-**Результат (помещения):** отладочные `DetailLine`. Переключение стадий — **ВГ → Рабочие наборы** (файл должен быть с совместной работой). Один набор на крупный шаг, свой цвет:
+**Результат (помещения):** отладочные `DetailLine`. Переключение стадий — **ВГ → Категории аннотаций → Линии**. Один стиль на крупный шаг, свой цвет. DetailLine — аннотация вида, пользовательский рабочий набор ей не назначить.
 
-| Рабочий набор | Шаг | Цвет |
+| Стиль линии | Шаг | Цвет |
 |---|---|---|
 | `1 DIM Perim` | 3, контур периметра | чёрный (висящие — красный) |
 | `2 DIM Finish` | 8.0, до merge | серый |
@@ -18,7 +18,7 @@ Ribbon **Auto Dimension** → `AutoDimensionCommand` → `AutoDimensiondHandler`
 | `6 DIM AfterCull` | 9.3–9.4a, после отсева | пурпурный |
 | `7 DIM Final` | 9.5, после дотяга | зелёный |
 
-Без совместной работы наборы не создаются — стадии только цветом. Метка линий для снятия прошлого запуска — подкатегория `RevitBIMFusion Debug`.
+Без совместной работы стили линий всё равно создаются. Метка линий прошлого запуска — эти стили плюс подкатегория `RevitBIMFusion Debug`.
 
 | | |
 |---|---|
@@ -39,7 +39,7 @@ Ribbon **Auto Dimension** → `AutoDimensionCommand` → `AutoDimensiondHandler`
 | **9.2** | Пары `RoomHole` → победитель → удлинение только победителя до Grid/стены → немедленный drop проигравшей стороны | `RoomHolePairResolver.Apply` | офсетнутые `RoomLine[]` → список без loser'ов hole-пар |
 | **9.3–9.4a** | Отсев по итоговой линии: длина по весу (`RoomHole`/`Insulation`/`Wall` минимум 100 / `Finish` 150 / `Auxiliary` 1500 / `Invisible` 5000) → sharedSmall → вложенные встречные | `RoomBoundaryFilter.Apply` | `RoomLine[]` → отфильтрованные `RoomLine[]` |
 | **9.5** | Дотянуть оба конца до ближней грани перпендикулярной стены, видимой на активном виде (не дальше допустимой дальности — фикс `RoomHoleWallReachMaxMm` для `RoomHole`, иначе `min(длина линии, WallReachMaxMm)`); после отсева | `RoomLineWallExtender.Extend` | `RoomLine[]` + `view` → раздвинутые `AlongMin`/`AlongMax` |
-| **10** | Нарисовать отладочные линии по рабочим наборам стадий + периметр `1 DIM Perim` | `DebugWorksets.Ensure` → `PlanDebugLineHelper.RemovePreviousDebugLines` → `PerimeterDimensionService` / `RoomDimensionService.DrawStageLines` | `RoomCollectResult` + итог → `DetailLine` |
+| **10** | Нарисовать отладочные линии по стилям стадий + периметр `1 DIM Perim` | `DebugWorksets.Ensure` → `PlanDebugLineHelper.RemovePreviousDebugLines` → `PerimeterDimensionService` / `RoomDimensionService.DrawStageLines` | `RoomCollectResult` + итог → `DetailLine` |
 
 **Фазы транзакций** (`PlanDimensionCoordinator.Execute`):
 - Вне основной TX: `ClearRoomPolygonCache` → **4** (Room Bounding, отдельная Commit-TX) → **5 → 6** (`Collect`: сбор граней → finish-линии → жадный merge **8** → offset **9.1** → hole-пары **9.2** → отсев **9.3–9.4a**) → **9.5** (дотягивание концов).
@@ -321,7 +321,7 @@ RoomPolygonProbeMm = 150)` — нормаль в сторону interior пом�
 верхняя оценка `O(n² log n)`.
 Сводка: DBG `merge по помещениям и общий: {Raw} линий → {InsideRooms} после помещений → {Groups} групп`.
 Закрытие угла Г — DBG `room-угол: дотянуто концов {H}, снято торцов {S}`.
-Группы на плане — рабочий набор `3 DIM Merge` (grep id — в `room-drop *`, если линия не дошла до итога).
+Группы на плане — стиль линии `3 DIM Merge` (grep id — в `room-drop *`, если линия не дошла до итога).
 
 ---
 
@@ -475,8 +475,8 @@ DBG `room-drop hole {Dropped}: {id},{id},…`.
    `CanonicalLineBuilder.Build(TopologyXyz.ToXyz(Direction), TopologyXyz.ToXyz(Perpendicular), AlongMin,
    AlongMax, PerpOffset, view.Origin.Z)` — along-пределы приходят из жадного merge (шаг 8), раздвинутые
    дотягиванием концов до перпендикулярных стен (шаг 9.5).
-2. **Цвет и рабочий набор.** Каждая стадия — свой цвет `DebugWorksets` и свой набор
-   (`2 DIM Finish` … `7 DIM Final`). Переключение: ВГ → Рабочие наборы.
+2. **Цвет и стиль линии.** Каждая стадия — свой цвет `DebugWorksets` и своя подкатегория
+   (`2 DIM Finish` … `7 DIM Final`). Переключение: ВГ → Категории аннотаций → Линии.
 3. **Отрисовка.** Каждая `DetailLine` рисуется через `PlanDebugLineHelper.TryDraw` внутри основной
    транзакции `Execute`; отдельные `SubTransaction` на линию делает только контур периметра (шаг 3).
    Сбой одной линии не откатывает уже нарисованные.
@@ -560,7 +560,7 @@ Runtime: вес линий помещений = 5.
 | Симптом | Где смотреть |
 |---------|--------------|
 | Нет / мало помещений | `GetRoomsOnLevel` (шаг 5) не логирует count — смотреть входной rawCount в логе шага 6: `room-границы: сегментов {RawCount}` означает, что на уровне нет `Room` с `Area > 0` |
-| Проследить стену / грань по ElementId | grep id в `{причина} N: id,id,…`: `вид: не собрано`, `flood-skip` / `flood-drop`, `RB-skip`, `room-miss`, `коротких <`, `BoundaryId не найден`, `скрытых коротких`, `room-drop short` / `shared` / `nested` / `hole`. На плане: рабочие наборы `1 DIM Perim` / `2 DIM Finish` / `3 DIM Merge` / `4 DIM Offset` / `5 DIM BeforeCull` / `6 DIM AfterCull` / `7 DIM Final` (ВГ → Рабочие наборы) |
+| Проследить стену / грань по ElementId | grep id в `{причина} N: id,id,…`: `вид: не собрано`, `flood-skip` / `flood-drop`, `RB-skip`, `room-miss`, `коротких <`, `BoundaryId не найден`, `скрытых коротких`, `room-drop short` / `shared` / `nested` / `hole`. На плане: стили линий `1 DIM Perim` / `2 DIM Finish` / `3 DIM Merge` / `4 DIM Offset` / `5 DIM BeforeCull` / `6 DIM AfterCull` / `7 DIM Final` (ВГ → Категории аннотаций → Линии) |
 | Скрытая стена не мержится с видимой | короткие реально скрытые (< 1500 мм) отсекаются в Build (8.0, DBG `скрытых коротких`); длинные скрытые доходят до merge и могут мостить; вес 5 на 9.3 режет линию < 5000 мм, только если он самый приоритетный в группе. `RoomHole`/`Insulation`/`Wall` на 9.3 по длине не режутся |
 | Ряд стен разваливается на куски | зазор > `CollinearGapMm` (1000 мм) или Δperp > `FinishBoundaryMergeMm` (300 мм). Сводка: DBG `merge по помещениям и общий: {Raw} линий → {InsideRooms} после помещений → {Groups} групп`. На плане — `3 DIM Merge` |
 | Линия съехала со стены / нарисована под углом | базис и смещение группы берутся у самой длинной грани и взвешиваются по длине (шаг 8); если линия всё равно косая — проверить ортонормированность `Perpendicular` (8.0) и WRN `RoomSide fail` |
@@ -576,7 +576,7 @@ Runtime: вес линий помещений = 5.
 | Линия дыры длиннее шахты / ушла за ось | DBG `room-угол: дотянуто концов …, снято торцов …` — дотяг Г на шаге 8.1. 9.2: `room-hole: … удлинено концов`; 9.5: `концов дотянуто до стены`. На плане — `3 DIM Merge` vs `7 DIM Final` |
 | Линии помещений не построены | WRN `room-линии: не построены из {BoundaryCount} сегментов` (шаг 8.0) |
 | Линии помещений не нарисованы | DBG `room-стадии: … итог {Final}`; `{Final} == 0` при ненулевом AfterCull → WRN `room-линии: все отклонены DetailLine API` (шаг 10) |
-| Почему нарисована конкретная линия | на плане рабочий набор `7 DIM Final`; если линии нет — grep id в `room-drop *` / `room-miss` / `вид: не собрано` / `скрытых коротких` |
+| Почему нарисована конкретная линия | на плане стиль линии `7 DIM Final`; если линии нет — grep id в `room-drop *` / `room-miss` / `вид: не собрано` / `скрытых коротких` |
 | Линии прошлого запуска остались на виде | DBG `debug-линии: удалено с прошлого запуска {Count}` (шаг 10.0); `Count = 0` при видимых старых линиях → они нарисованы до появления подкатегории `RevitBIMFusion Debug` и снимаются только вручную |
 
 ---
