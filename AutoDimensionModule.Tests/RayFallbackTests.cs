@@ -4,9 +4,9 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-// Ray-fallback привязки (шаг 6.4): наружная нормаль петли + выбор ближайшей стены лучом.
-// Регресс на normalize-баг: направление луча не нормализовалось, порог приёмки масштабировался
-// длиной грани (chord в футах), а HalfWidth вычитался в чужих единицах.
+// Ray-fallback привязки (шаг 6.4): выбор ближайшей стены лучом от середины кривой finish-контура.
+// Направление луча — наружная нормаль из winding-механизма GeometryHelper (см. −ResolveRoomSideNormal);
+// здесь тестируется сам выбор: порог BoundaryIdRayMaxMm, ближайшая ось, фильтр перпендикулярности.
 public class RayFallbackTests
 {
     private const double FtPerMm = 1.0 / 304.8;
@@ -29,30 +29,6 @@ public class RayFallbackTests
             MmPt(0, 0), rayDirection, axes, MaxFaceDistance, PerpendicularSin, ParallelEpsilon,
             out faceDistance, out _, out _);
         return index;
-    }
-
-    [Fact]
-    public void OutwardNormalCcwIsToRightOfTravel()
-    {
-        TopologyPoint normal = RayCast.OutwardNormal(new TopologyPoint(1, 0), ccwLoop: true);
-        Assert.Equal(0, normal.X, 4);
-        Assert.Equal(-1, normal.Y, 4);
-    }
-
-    [Fact]
-    public void OutwardNormalCwIsToLeftOfTravel()
-    {
-        TopologyPoint normal = RayCast.OutwardNormal(new TopologyPoint(1, 0), ccwLoop: false);
-        Assert.Equal(0, normal.X, 4);
-        Assert.Equal(1, normal.Y, 4);
-    }
-
-    [Fact]
-    public void OutwardNormalLongChordIsNormalized()
-    {
-        // 6-метровая грань: без Normalize направление в футах ~19.7 и порог приёмки луча расползался.
-        TopologyPoint normal = RayCast.OutwardNormal(MmPt(6000, 0), ccwLoop: true);
-        Assert.Equal(1, normal.Length, 6);
     }
 
     [Fact]

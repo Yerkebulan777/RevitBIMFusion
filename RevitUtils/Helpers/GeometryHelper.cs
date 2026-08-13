@@ -302,6 +302,30 @@ public static class GeometryHelper
     }
 
 
+    /// <summary>
+    /// Наружная нормаль к грани по нормализованному полигону помещения (внешний CCW, «дыры» CW ⇒
+    /// interior слева от обхода, см. RegisterRoomPolygon): наружу — противоположно внутренней нормали
+    /// TryResolveInwardNormalByWinding (тот же winding + проба знака). Без fallback'ов
+    /// ResolveRoomSideNormal. false — грань не совпала ни с одним ребром полигона (свободная граница).
+    /// </summary>
+    public static bool TryResolveOutwardNormalByWinding(
+        Line segment,
+        Room room,
+        double polygonProbeMm,
+        out XYZ outwardNormal)
+    {
+        if (TryGetRoomPolygon(room, out List<List<XYZ>> loops)
+            && TryResolveInwardNormalByWinding(segment, loops, polygonProbeMm, out XYZ inwardNormal))
+        {
+            outwardNormal = inwardNormal.Negate();
+            return true;
+        }
+
+        outwardNormal = null!;
+        return false;
+    }
+
+
     // Уровень 2: нормаль по лестнице IsPointInsidePolygon 50/100/150/200/250 мм — структурно идентичен
     // TryResolveInwardNormalByRoomProbes (точки 0.25/0.5/0.75 × шаги ×1…×5), только источник
     // геометрии — кэшированный полигон комнаты, а не Revit API.

@@ -33,7 +33,7 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 | `Services/PerimeterDimensionService.cs` | Поочерёдная отрисовка: офсетнутые валидные стороны (чёрный) + висящие оси (красный, шаг 3) стилем `1 DIM Perim`. Тонкая оболочка над `PerimeterContour` + `PerimeterContourOffset` |
 | `Services/DebugWorksets.cs` | Find-or-create подкатегорий линий стадий (`1 DIM Perim`, `2 DIM Finish` / `3 DIM Merge` / `4 DIM Offset` / `5 DIM BeforeCull` / `6 DIM AfterCull` / `7 DIM Final`) и их цвета |
 
-| `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish (привязка ElementId с подстановкой последнего валидного) + **вес** грани (дыра = не max-площадь → `RoomHole`/`Invisible` по видимости; внешний → `BoundaryWeightResolver`, кэш на ElementId) + отсев IFC-кривых с `ApproximateLength` < `PreMergeMinSegmentLengthMm` (полигон не трогается) + orchestration: finish-`RoomLine` (Build с `View`) → **жадный merge** → табличный offset → **hole-пары (9.2)** → отсев. Короткие реально скрытые отсекаются в Build; внутри merge отсева нет |
+| `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish (привязка ElementId: прямое сопоставление середины кривой; промах длиннее `BoundaryIdRayMinLengthMm` — луч по наружной нормали из winding-механизма после `RegisterRoomPolygon`; подстановки prev id нет) + **вес** грани (дыра = не max-площадь → `RoomHole`/`Invisible` по видимости; внешний → `BoundaryWeightResolver`, кэш на ElementId) + отсев IFC-кривых с `ApproximateLength` < `PreMergeMinSegmentLengthMm` (полигон не трогается) + orchestration: finish-`RoomLine` (Build с `View`) → **жадный merge** → табличный offset → **hole-пары (9.2)** → отсев. Короткие реально скрытые отсекаются в Build; внутри merge отсева нет |
 
 | `Services/RoomBoundaryFilter.cs` | Единственный `Apply`, **после** merge, offset и **9.2**, только по итоговой линии: длина < порога своего веса (`DimensionThresholds.MinLengthMmForWeight`; у `RoomHole`/`Insulation`/`Wall` минимум `PostMergeMinLengthMm` **100 мм**) → sharedSmall → вложенные встречные (параллель, зазор <= 1500 мм, короткая целиком внутри длинной). Hole-пары не знает — loser уже drop в 9.2. Индекс shared-стен по **всем** граням, обязательны встречные нормали, из пары остаётся ровно одна линия. Категориальных правил нет — категория свёрнута в вес при сборе |
 
@@ -82,7 +82,7 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 - Ribbon `AutoDimensionCommand` → active view only; **not in Worker**
 
 - Log: `%USERPROFILE%\Documents\RevitBIMFusion\Logs\DIM\{DocumentName} DIM.log` (полный путь; сокращённо — `Logs/DIM/...` относительно `%USERPROFILE%\Documents\RevitBIMFusion`)
-- Trace ElementId: grep id в строке `{причина} N: id,id,…` — `вид: не собрано`, `flood-skip` / `flood-drop`, `RB-skip`, `room-miss`, `коротких <`, `BoundaryId по лучу` (id и дистанция до грани в мм), `BoundaryId не найден` (prev), `скрытых коротких`, `room-drop short` / `shared` / `nested` / `hole`. Сводки без id: `room-угол`, `merge по помещениям`, `отсев линий`, `room-стадии`
+- Trace ElementId: grep id в строке `{причина} N: id,id,…` — `вид: не собрано`, `flood-skip` / `flood-drop`, `RB-skip`, `room-miss`, `коротких <`, `BoundaryId по лучу` (id и дистанция до грани в мм), `скрытых коротких`, `room-drop short` / `shared` / `nested` / `hole`. Сводки без id: `room-границы` (`без id`, `по лучу`), `room-угол`, `merge по помещениям`, `отсев линий`, `room-стадии`
 
 
 

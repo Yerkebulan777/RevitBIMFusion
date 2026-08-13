@@ -356,18 +356,6 @@ public readonly record struct RayAxis(TopologyPoint Start, TopologyPoint Directi
 public static class RayCast
 {
     /// <summary>
-    /// Наружная нормаль к хорде сегмента петли: interior слева от обхода (CCW) → наружу направо от хода,
-    /// CW — наоборот. Всегда нормализована — снимает зависимость порога приёмки от длины грани.
-    /// </summary>
-    public static TopologyPoint OutwardNormal(TopologyPoint chord, bool ccwLoop)
-    {
-        TopologyPoint outward = ccwLoop
-            ? new TopologyPoint(chord.Y, -chord.X)
-            : new TopologyPoint(-chord.Y, chord.X);
-        return outward.Normalize();
-    }
-
-    /// <summary>
     /// Ближайшая ось, чья грань (пересечение луча с осью минус HalfWidth) не дальше maxFaceDistance.
     /// Перпендикулярный допуск — |dot| &lt; perpendicularSin (оси и луч нормализованы). Возвращает индекс
     /// в axes либо −1; faceDistance — дистанция до грани победителя (0 при промахе); perpendicularAxes —
