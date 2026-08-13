@@ -15,6 +15,7 @@ internal static class RoomLineMerger
 
     private static readonly double _parallelTolerance = Math.Sin(RoomLineMergeOrdering.BucketDegrees * Math.PI / 180.0);
     private static readonly double _parallelOffsetFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeMm);
+    private static readonly double _cornerJoinMaxFt = UnitManager.MmToFoot(DimensionThresholds.CornerJoinMaxMm);
     private static readonly double _collinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
     private static readonly double _roomHoleCollinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm * DimensionThresholds.RoomHoleMergeGapFactor);
 
@@ -259,7 +260,7 @@ internal static class RoomLineMerger
     }
 
     // После коллинеарного merge: перпендикулярные линии дотягиваются до пересечения (угол Г), если
-    // hit у конца или за концом (в пределах FinishBoundaryMergeMm) хотя бы одной из них. Т-стык —
+    // hit у конца или за концом (в пределах CornerJoinMaxMm) хотя бы одной из них. Т-стык —
     // hit строго ВНУТРИ along-интервала обеих линий — не закрывается. Короткие линии участвуют
     // наравне с длинными. Короткий торец у закрытого угла снимается. Встречные параллельные не трогаем.
     private static List<RoomLine> ClosePerpendicularCorners(
@@ -293,7 +294,7 @@ internal static class RoomLineMerger
                     lines[j].Direction, lines[j].Perpendicular, alongMin[j], alongMax[j], lines[j].PerpOffset);
 
                 if (!RoomLineCornerJoin.TryExtendToCorner(
-                    left, right, _parallelOffsetFt, _parallelTolerance,
+                    left, right, _cornerJoinMaxFt, _parallelTolerance,
                     out RoomLineCornerJoin.AxisSpan joinedLeft,
                     out RoomLineCornerJoin.AxisSpan joinedRight,
                     out TopologyPoint corner))
