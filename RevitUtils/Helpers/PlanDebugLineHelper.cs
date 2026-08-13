@@ -21,11 +21,9 @@ public static class PlanDebugLineHelper
 
     /// <summary>Стиль-метка отладочных линий (подкатегория создаётся при первом запуске).
     /// Требует открытой транзакции.</summary>
-    public static ElementId EnsureDebugLineStyle(Document doc)
-    {
+    public static ElementId EnsureDebugLineStyle(Document doc) =>
         // WHY: публичный контракт RevitUtils — вызывающий код не тащит имя метки.
-        return EnsureLineStyle(doc, DebugLineStyleName);
-    }
+        EnsureLineStyle(doc, DebugLineStyleName);
 
     /// <summary>Подкатегория «Линии» по имени (создаётся при первом вызове). Требует открытой транзакции.</summary>
     public static ElementId EnsureLineStyle(Document doc, string styleName, Color? color = null)

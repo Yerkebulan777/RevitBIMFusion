@@ -1,4 +1,4 @@
-namespace AutoDimensionModule.Models;
+namespace AutoDimensionModule.Tests.Support;
 
 // Заглушка для link DimensionThresholds.cs без Revit (значения = DimensionModels.cs).
 public enum BoundaryWeight

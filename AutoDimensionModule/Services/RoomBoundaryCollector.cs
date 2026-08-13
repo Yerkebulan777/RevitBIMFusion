@@ -1,4 +1,3 @@
-using System.Text;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.DB.IFC;
@@ -7,6 +6,7 @@ using AutoDimensionModule.Models;
 using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
+using System.Text;
 
 namespace AutoDimensionModule.Services;
 
@@ -214,9 +214,9 @@ internal static class RoomBoundaryCollector
         RoomPassCounters roomPass)
     {
         roomSegments.Clear();
-        shortIds.Clear();
-        rayIds.Clear();
-        hiddenIds.Clear();
+        _ = shortIds.Clear();
+        _ = rayIds.Clear();
+        _ = hiddenIds.Clear();
         roomPass.Clear();
 
         string roomLabel = RoomLineLog.FormatRoomNumber(room);
@@ -575,8 +575,8 @@ internal static class RoomBoundaryCollector
         }
 
         double maxFaceDistance = UnitManager.MmToFoot(DimensionThresholds.BoundaryIdRayMaxMm);
-        TopologyPoint rayOrigin = TopologyXyz.ToTopologyPoint(midpoint);
-        TopologyPoint rayDirection = TopologyXyz.ToTopologyPoint(outward);
+        var rayOrigin = TopologyXyz.ToTopologyPoint(midpoint);
+        var rayDirection = TopologyXyz.ToTopologyPoint(outward);
         int index = RayCast.NearestFaceAxis(
             rayOrigin,
             rayDirection,

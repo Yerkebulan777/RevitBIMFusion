@@ -58,8 +58,8 @@ internal static class RoomLineMerger
             return [.. lines];
         }
 
-        var alongMin = new double[lines.Count];
-        var alongMax = new double[lines.Count];
+        double[] alongMin = new double[lines.Count];
+        double[] alongMax = new double[lines.Count];
         for (int i = 0; i < lines.Count; i++)
         {
             alongMin[i] = lines[i].AlongMin;

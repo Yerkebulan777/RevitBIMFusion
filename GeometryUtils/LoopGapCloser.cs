@@ -183,16 +183,6 @@ public static class LoopGapCloser
         double alongMin = Math.Min(alongStart, alongEnd);
         double alongMax = Math.Max(alongStart, alongEnd);
 
-        if (alongHit < alongMin)
-        {
-            return alongMin - alongHit;
-        }
-
-        if (alongHit > alongMax)
-        {
-            return alongHit - alongMax;
-        }
-
-        return 0;
+        return alongHit < alongMin ? alongMin - alongHit : alongHit > alongMax ? alongHit - alongMax : 0;
     }
 }

@@ -1,10 +1,10 @@
-using System.Text;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
+using System.Text;
 
 namespace AutoDimensionModule.Services;
 
@@ -47,7 +47,7 @@ internal static class RoomHolePairResolver
                 RoomLine winner = leftWins ? leftLine : rightLine;
 
                 winnerByIndex[winnerIndex] = ExtendWinner(winner, grids, walls, ref extendedEnds);
-                loserIndices.Add(loserIndex);
+                _ = loserIndices.Add(loserIndex);
             }
         }
 
@@ -122,7 +122,7 @@ internal static class RoomHolePairResolver
                     continue;
                 }
 
-                candidates.Add((perpGapMm, lenDiffMm, Math.Min(leftIndex, rightIndex), Math.Max(leftIndex, rightIndex)));
+                _ = candidates.Add((perpGapMm, lenDiffMm, Math.Min(leftIndex, rightIndex), Math.Max(leftIndex, rightIndex)));
             }
         }
 
@@ -136,8 +136,8 @@ internal static class RoomHolePairResolver
                 continue;
             }
 
-            used.Add(left);
-            used.Add(right);
+            _ = used.Add(left);
+            _ = used.Add(right);
             pairs.Add((left, right));
         }
 
@@ -209,7 +209,7 @@ internal static class RoomHolePairResolver
         {
             if (segment.BoundaryElementId != ElementId.InvalidElementId)
             {
-                ids.Add(segment.BoundaryElementId);
+                _ = ids.Add(segment.BoundaryElementId);
             }
         }
 

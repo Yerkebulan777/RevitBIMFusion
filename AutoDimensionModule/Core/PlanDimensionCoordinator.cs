@@ -1,10 +1,10 @@
-using System.Text;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
+using System.Text;
 
 namespace AutoDimensionModule.Core;
 
@@ -47,7 +47,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 _ = PlanDebugLineHelper.RemovePreviousDebugLines(
                     doc, view, logger, [.. DebugWorksets.StyleNames, .. DebugWorksets.PreviousStyleNames]);
                 PlanDebugLineHelper.TryDeleteNonBuiltInLineStyles(doc, logger);
-                DebugWorksets styles = DebugWorksets.Ensure(doc);
+                var styles = DebugWorksets.Ensure(doc);
 
                 perimeterDrawn = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, styles.Perimeter);
 

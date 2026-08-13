@@ -76,18 +76,5 @@ internal static class RoomLineCornerJoin
     internal static bool IsNearCorner(TopologyPoint point, TopologyPoint corner, double maxJoin) =>
         point.DistanceTo(corner) <= maxJoin;
 
-    private static double GapToHit(double alongMin, double alongMax, double alongHit)
-    {
-        if (alongHit < alongMin)
-        {
-            return alongMin - alongHit;
-        }
-
-        if (alongHit > alongMax)
-        {
-            return alongHit - alongMax;
-        }
-
-        return 0;
-    }
+    private static double GapToHit(double alongMin, double alongMax, double alongHit) => alongHit < alongMin ? alongMin - alongHit : alongHit > alongMax ? alongHit - alongMax : 0;
 }
