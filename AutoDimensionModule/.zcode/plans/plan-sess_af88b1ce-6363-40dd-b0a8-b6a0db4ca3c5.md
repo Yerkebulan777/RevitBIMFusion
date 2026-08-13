@@ -1,45 +1,46 @@
 ## Цель
-Залогировать, почему отдельные продольные (коллинеарные) линии не слились с соседями и почему короткие (< 300 мм) не дотягиваются в углах. Сейчас merge логирует только сводку `merge: N → M` без причин отказа — невозможно понять, почему конкретная линия осталась одиночкой.
+Залогировать незамкнутые концы граней помещений на двух этапах: после merge+углов (шаг 3) и после финального дотяга до стен (шаг 7). Сейчас `room-corners:` даёт только счётчик замкнувшихся, а список незамкнутых концов с ElementId отсутствует.
+
+## Понятие «незамкнутый конец»
+Точка конца линии (`AlongMin` или `AlongMax`, через `RoomLineCornerJoin.PointAt`), которая **не близка** (дальше порога `_parallelOffsetFt` 300 мм) ни к одной точке-углу и (на финале) ни к стене.
 
 ## Изменения
 
-### 1. `RoomLineMerger.cs` — диагностика одиночек после cross-room merge (3.2)
+### 1. `RoomLineMerger.ClosePerpendicularCorners` — лог незамкнутых концов после шага 3
+После построения `corners` (список замкнутых углов), перед возвратом `result`: для каждой линии проверить оба конца (`AlongMin`, `AlongMax`) через `RoomLineCornerJoin.IsNearCorner(point, corner, _parallelOffsetFt)` по всем `corners`. Конец, не близкий ни к одному углу → незамкнутый. Собрать в `StringBuilder` через `RoomLineLog.AppendLineIds` + метка стороны (`min`/`max`) + длина линии в мм (`UnitManager.FootToWholeMm`).
 
-Добавить приватный метод `DiagnoseSingles(IReadOnlyList<RoomLine> allLines, IReadOnlyList<RoomLine> merged, ILogger?)`, вызываемый в `MergeLines` **после** `MergeNearest` (до `ClosePerpendicularCorners`). Логика:
-- Найти линии из `allLines`, чьи `Segments` не вошли ни в одну смерженную группу (сравнение по доминирующему `BoundaryElementId` или по попаданию along-интервала). Простой способ: для каждой исходной линии проверить, есть ли в `merged` линия, чей along-интервал покрывает её середину и чьё направление в том же бакете — если нет, она «одиночка».
-- Для каждой одиночки найти ближайшего коллинеарного соседа из `allLines` и определить причину:
-  - **counter-parallel** — `Perpendicular · Perpendicular <= 0` (встречные нормали);
-  - **perp-gap** — `Δperp > FinishBoundaryMergeMm` (300 мм);
-  - **along-gap** — зазор вдоль оси `> CollinearGapMm` (1000 мм, с учётом RoomHole ×3);
-  - **no-neighbor** — коллинеарного соседа в бакетах k±1 вообще нет.
-- Вывод: DBG `merge-singles {Count}: along-gap {A} [{ids}], perp-gap {P} [{ids}], counter {C} [{ids}], no-neighbor {N} [{ids}]` (только непустые категории), через `RoomLineLog.AppendLineIds`. Формат — по образцу `отсев линий` / `room-miss` (сводка + списки id).
+Лог: `merge-open-ends {Count}: [{id} ({mm} mm, {side}), …]` — пишется только если есть незамкнутые. `Count` = число незамкнутых концов (не линий — у линии может быть два незамкнутых конца).
 
-### 2. `RoomLineMerger.cs` — диагностика коротких, пропущенных в замыкании угла
+Нюанс: `ClosePerpendicularCorners` вызывается дважды (3.1 per-room, 3.2 cross-room). Лог будет в обоих. В 3.1 per-room это шумно (много промежуточных разрывов, которые закроются в 3.2). Чтобы не дублировать, добавлю `bool logOpenEnds` параметр: `true` только в 3.2 (`MergeLines`), `false` в 3.1 (`MergeInsideRoom`). Таким образом лог незамкнутых концов шага 3 — только общий (3.2), как и `merge-singles`.
 
-В `ClosePerpendicularCorners` собирать id линий, пропущенных по `alongMax[i] - alongMin[i] <= ParallelOffsetFt` (300 мм) — это строки 80 и 87 (внешний и внутренний цикл). Передать `ILogger?` в `ClosePerpendicularCorners` и вывести один DBG на вызов:
-`merge-corners-skip {Count} lines <{Mm} mm: [{ids}]`
-- `ClosePerpendicularCorners` уже вызывается из `MergeInsideRoom` (3.1, per-room) и `MergeLines` (3.2, cross-room) — лог будет в обоих, но в 3.1 коротких мало. Чтобы не дублировать сигнатуры, добавить `ILogger? logger = null` параметром в конец `ClosePerpendicularCorners`; `MergeInsideRoom` уже имеет доступ к logger через вызывателя? — нет, проверю: `MergeInsideRoom` вызывается из `RoomBoundaryCollector.CollectOneRoom` без logger. Вариант: добавить `ILogger?` в `MergeInsideRoom` тоже, либо логировать skip только в `MergeLines` (3.2). Предпочту второй — меньше правок, глобальная картина та же.
+### 2. `RoomLineWallExtender.Extend` — лог незамкнутых концов после шага 7
+В цикле по линиям уже вычисляются `minReach`/`maxReach` (`ResolveReach`). Конец с `reach == 0` — кандидат на незамкнутый (не дотянулся до стены). Но не каждый `reach == 0` — дефект: линия может кончаться в углу (там стена есть, но луч не перпендикулярен). Поэтому дополнительная проверка: конец с `reach == 0` логирую как незамкнутый, только если рядом (в радиусе `_parallelOffsetFt`) нет перпендикулярной оси стены из `axes` (через `PlanarMath.RayHitDistance` без порога, или проверка `IsPerpendicular` соседей). Проще: логирую все концы с `reach == 0` с пометкой, что это «не дотянут до стены» — оставляю интерпретацию пользователю, т.к. контекст углов после offset утерян.
+
+Лог: `room-open-ends {Count}: [{id} ({mm} mm, {side}), …]` — пишется только если есть. Формат идентичен `merge-open-ends`, префикс `room-` отличает финал от merge.
 
 ### 3. Сигнатуры
-- `ClosePerpendicularCorners(...)` — добавить `ILogger? logger = null` в конец.
-- `MergeLines(...)` — уже имеет `ILogger?`, передаст его в `ClosePerpendicularCorners`.
-- `MergeInsideRoom(...)` — без изменений (лог short-skip только в 3.2).
+- `ClosePerpendicularCorners(...)` — добавить `bool logOpenEnds = false` (после `ILogger?`).
+- `MergeLines` передаёт `logOpenEnds: true`; `MergeInsideRoom` не передаёт (по умолчанию false).
+- `RoomLineWallExtender.Extend` — уже имеет `ILogger?`, без новых параметров.
 
 ### 4. Документация — `Docs/AutoDimension-Rooms.md`
-- В §3 (диагностика) добавить строки `merge-singles` и `merge-corners-skip` в таблицу диагностики и grep-руководство.
-- В таблицу «Диагностика помещений» добавить строку: «Линия осталась одиночкой / короткая не дотянулась» → `merge-singles`, `merge-corners-skip`.
-- Обновить §3.2 описание новым логом.
+- В сводку §3 добавить `merge-open-ends` (после `room-corners:`).
+- В §7 добавить `room-open-ends`.
+- В таблицу диагностики добавить строку: «Контур помещения разомкнут / конец грани висит» → `merge-open-ends` (шаг 3) / `room-open-ends` (шаг 7).
+- В `AGENTS.md` grep-теги добавить оба.
+- История порогов — запись (диагностика, не порог; возможно в отдельной строке или пропустить — история порогов, не логов; добавлю кратко).
 
 ## Что НЕ меняется
-- Логика merge и замыкания — без изменений, только наблюдение.
-- Hot-path `MergeNearest` O(n²) — не трогается; диагностика одиночек отдельным проходом O(n·m) после merge.
-- Per-room блок `Per-room pipeline` — без изменений.
-
-## Порядок
-1. `RoomLineMerger.cs`: добавить `DiagnoseSingles`, short-skip сбор в `ClosePerpendicularCorners`, `ILogger?` параметры.
-2. Прогнать `dotnet build -c Debug.R26` + `dotnet test`.
-3. `Docs/AutoDimension-Rooms.md`: диагностика + grep.
+- Логика merge/углов/шага 7 — без изменений, только наблюдение.
+- `TryExtendToCorner` — без изменений.
 
 ## Риски
-- Диагностика одиночек добавляет один O(n·m) проход (n = одиночки, m = все линии). На модели ~400 сегментов это пренебрежимо; если линия не одиночка — пропускается сразу.
-- Логи `merge-singles` / `merge-corners-skip` могут быть длинными (десятки id) — формат с подсчётом по категориям держит их читаемыми; при отсутствии одиночек строка не пишется.
+- Лог `merge-open-ends` после 3.2 может содержать концы, которые позже закроются offset (шаг 4) или шагом 7 — это ожидаемо, для того и два этапа. Пользователь сравнит merge vs финал.
+- «Незамкнутый» — геометрическое определение (нет угла/стены в радиусе 300 мм), не семантическое. Некоторые концы намеренно открыты (стена короче помещения). Лог показывает кандидатов, фильтрация — за пользователем.
+- Производительность: O(линий × углов) на шаге 3, O(линий × стен) на шаге 7 — уже выполняется в существующих циклах, дополнительный проход только по ends.
+
+## Порядок
+1. `RoomLineMerger.cs`: лог `merge-open-ends` в `ClosePerpendicularCorners`, параметр `logOpenEnds`.
+2. `RoomLineWallExtender.cs`: лог `room-open-ends`.
+3. `dotnet test` + build/deploy R2023.
+4. Документация.

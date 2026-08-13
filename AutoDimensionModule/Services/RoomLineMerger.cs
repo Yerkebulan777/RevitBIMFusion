@@ -13,17 +13,15 @@ internal static class RoomLineMerger
 {
     private readonly record struct CandidateLines(int LeftId, RoomLine Left, int RightId, RoomLine Right);
 
-    private static readonly double ParallelTolerance =
-        Math.Sin(RoomLineMergeOrdering.BucketDegrees * Math.PI / 180.0);
-    private static readonly double ParallelOffsetFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeMm);
-    private static readonly double CollinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
-    private static readonly double RoomHoleCollinearGapFt =
-        UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm * DimensionThresholds.RoomHoleMergeGapFactor);
+    private static readonly double _parallelTolerance = Math.Sin(RoomLineMergeOrdering.BucketDegrees * Math.PI / 180.0);
+    private static readonly double _parallelOffsetFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeMm);
+    private static readonly double _collinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
+    private static readonly double _roomHoleCollinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm * DimensionThresholds.RoomHoleMergeGapFactor);
 
     private static double ResolveCollinearGapFt(RoomLine left, RoomLine right) =>
         left.Weight == BoundaryWeight.RoomHole || right.Weight == BoundaryWeight.RoomHole
-            ? RoomHoleCollinearGapFt
-            : CollinearGapFt;
+            ? _roomHoleCollinearGapFt
+            : _collinearGapFt;
 
     public static List<RoomLine> MergeInsideRoom(
         IReadOnlyList<RoomLine> roomLines,
@@ -45,7 +43,7 @@ internal static class RoomLineMerger
     {
         List<RoomLine> groups = MergeNearest(insideRoomLines, preferShort: false);
         DiagnoseSingles(insideRoomLines, groups, logger);
-        List<RoomLine> closed = ClosePerpendicularCorners(groups, ref extendedEnds, ref droppedStubs, logger);
+        List<RoomLine> closed = ClosePerpendicularCorners(groups, ref extendedEnds, ref droppedStubs, logger, logOpenEnds: true);
 
         logger?.LogDebug(
             "merge: {InsideRooms} after local merge → {Groups} after cross-room merge",
@@ -85,12 +83,14 @@ internal static class RoomLineMerger
         var perpGapIds = new StringBuilder();
         var counterIds = new StringBuilder();
         var noNeighborIds = new StringBuilder();
+        int absorbed = 0;
 
         foreach (RoomLine line in rawLines)
         {
             ElementId id = line.Segments[0].BoundaryElementId;
             if (mergedElementIds.Contains(id) && WasAbsorbed(line, merged))
             {
+                absorbed++;
                 continue;
             }
 
@@ -113,6 +113,15 @@ internal static class RoomLineMerger
 
         int total = CountTokens(alongGapIds) + CountTokens(perpGapIds)
             + CountTokens(counterIds) + CountTokens(noNeighborIds);
+
+        // Всегда пишем сводку (даже при 0 одиночек) — подтверждает, что диагностика отработала,
+        // и показывает баланс raw / absorbed / singles.
+        logger.LogDebug(
+            "merge-singles: raw {Raw}, absorbed {Absorbed}, singles {Total}",
+            rawLines.Count,
+            absorbed,
+            total);
+
         if (total == 0)
         {
             return;
@@ -185,7 +194,7 @@ internal static class RoomLineMerger
                 continue;
             }
 
-            if (!SegmentMergePredicate.AreParallel(line.Direction, other.Direction, ParallelTolerance))
+            if (!SegmentMergePredicate.AreParallel(line.Direction, other.Direction, _parallelTolerance))
             {
                 continue;
             }
@@ -222,7 +231,7 @@ internal static class RoomLineMerger
             // Пара в допуске merge (perpGap ≤ 300 мм и alongGap ≤ CollinearGapMm) должна была слиться —
             // это не причина одиночки. Коллинеарные с разрывом < 300 мм не трогаем в диагностике:
             // они сольются на merge и так. Причину назначаем только при реальном превышении порога.
-            if (perpGap > ParallelOffsetFt)
+            if (perpGap > _parallelOffsetFt)
             {
                 reason = SingleReason.PerpGap;
             }
@@ -237,7 +246,7 @@ internal static class RoomLineMerger
     }
 
     private static int CountTokens(StringBuilder ids) =>
-        ids.Length == 0 ? 0 : ids.ToString().Split(", ", StringSplitOptions.RemoveEmptyEntries).Length;
+        ids.Length == 0 ? 0 : ids.ToString().Split(new[] { ", " }, StringSplitOptions.RemoveEmptyEntries).Length;
 
     private static void AppendCategory(List<string> parts, string label, StringBuilder ids)
     {
@@ -249,15 +258,16 @@ internal static class RoomLineMerger
         parts.Add($"{label} {CountTokens(ids)} [{ids}]");
     }
 
-    // После коллинеарного merge комнаты: две длинные стены буквы Г дотягиваются до пересечения
-    // (оба конца не дальше FinishBoundaryMergeMm и оба не доходят до hit). Короткий торец у этого
-    // угла снимается. Т-стык (hit внутри along-интервала партнёра) не закрываем — иначе короткая
-    // линия уезжает в пустой зазор длинной merge-группы. Встречные параллельные не трогаем.
+    // После коллинеарного merge: перпендикулярные линии дотягиваются до пересечения (угол Г), если
+    // hit у конца или за концом (в пределах FinishBoundaryMergeMm) хотя бы одной из них. Т-стык —
+    // hit строго ВНУТРИ along-интервала обеих линий — не закрывается. Короткие линии участвуют
+    // наравне с длинными. Короткий торец у закрытого угла снимается. Встречные параллельные не трогаем.
     private static List<RoomLine> ClosePerpendicularCorners(
         IReadOnlyList<RoomLine> lines,
         ref int extendedEnds,
         ref int droppedStubs,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        bool logOpenEnds = false)
     {
         if (lines.Count < 2)
         {
@@ -272,48 +282,18 @@ internal static class RoomLineMerger
             alongMax[i] = lines[i].AlongMax;
         }
 
-        // Короткие (≤ FinishBoundaryMergeMm 300 мм) в замыкании угла не участвуют — отдельный сбор
-        // их id одним проходом, без дублей (одна линия может быть пропущена и во внешнем, и во внутр. цикле).
-        StringBuilder? shortSkipIds = logger is null ? null : new();
-        for (int i = 0; i < lines.Count; i++)
-        {
-            if (alongMax[i] - alongMin[i] <= ParallelOffsetFt && shortSkipIds is not null)
-            {
-                RoomLineLog.AppendLineIds(shortSkipIds, lines[i]);
-            }
-        }
-
-        if (shortSkipIds is { Length: > 0 })
-        {
-            logger!.LogDebug(
-                "merge-corners-skip {Count} lines <{Mm} mm: [{Ids}]",
-                CountTokens(shortSkipIds),
-                (int)DimensionThresholds.FinishBoundaryMergeMm,
-                shortSkipIds);
-        }
-
         var corners = new List<TopologyPoint>();
         for (int i = 0; i < lines.Count; i++)
         {
-            if (alongMax[i] - alongMin[i] <= ParallelOffsetFt)
-            {
-                continue;
-            }
-
             for (int j = i + 1; j < lines.Count; j++)
             {
-                if (alongMax[j] - alongMin[j] <= ParallelOffsetFt)
-                {
-                    continue;
-                }
-
                 var left = new RoomLineCornerJoin.AxisSpan(
                     lines[i].Direction, lines[i].Perpendicular, alongMin[i], alongMax[i], lines[i].PerpOffset);
                 var right = new RoomLineCornerJoin.AxisSpan(
                     lines[j].Direction, lines[j].Perpendicular, alongMin[j], alongMax[j], lines[j].PerpOffset);
 
                 if (!RoomLineCornerJoin.TryExtendToCorner(
-                    left, right, ParallelOffsetFt, ParallelTolerance,
+                    left, right, _parallelOffsetFt, _parallelTolerance,
                     out RoomLineCornerJoin.AxisSpan joinedLeft,
                     out RoomLineCornerJoin.AxisSpan joinedRight,
                     out TopologyPoint corner))
@@ -335,7 +315,7 @@ internal static class RoomLineMerger
         for (int i = 0; i < lines.Count; i++)
         {
             RoomLine line = lines[i];
-            if (alongMax[i] - alongMin[i] <= ParallelOffsetFt && IsStubAtClosedCorner(line, corners))
+            if (alongMax[i] - alongMin[i] <= _parallelOffsetFt && IsStubAtClosedCorner(line, corners))
             {
                 droppedStubs++;
                 continue;
@@ -344,7 +324,76 @@ internal static class RoomLineMerger
             result.Add(line with { AlongMin = alongMin[i], AlongMax = alongMax[i] });
         }
 
+        LogOpenEnds(result, corners, logger, logOpenEnds, "merge-open-ends");
+
         return result;
+    }
+
+    // Незамкнутый конец — точка конца линии (AlongMin/AlongMax), не близкая (дальше _parallelOffsetFt)
+    // ни к одному замкнутому углу. Логируется только при logOpenEnds (3.2, общий merge), в 3.1 шумно.
+    private static void LogOpenEnds(
+        IReadOnlyList<RoomLine> lines,
+        List<TopologyPoint> corners,
+        ILogger? logger,
+        bool enabled,
+        string tag)
+    {
+        if (!enabled || logger is null)
+        {
+            return;
+        }
+
+        var openEnds = new StringBuilder();
+        int count = 0;
+        foreach (RoomLine line in lines)
+        {
+            var span = new RoomLineCornerJoin.AxisSpan(
+                line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
+            int lengthMm = (int)UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
+
+            if (!IsEndNearCorner(span, line.AlongMin, corners))
+            {
+                AppendOpenEnd(openEnds, line, lengthMm, "min");
+                count++;
+            }
+
+            if (!IsEndNearCorner(span, line.AlongMax, corners))
+            {
+                AppendOpenEnd(openEnds, line, lengthMm, "max");
+                count++;
+            }
+        }
+
+        if (count > 0)
+        {
+            logger.LogDebug("{Tag} {Count}: [{Ends}]", tag, count, openEnds);
+        }
+    }
+
+    private static bool IsEndNearCorner(
+        RoomLineCornerJoin.AxisSpan span, double along, List<TopologyPoint> corners)
+    {
+        TopologyPoint end = RoomLineCornerJoin.PointAt(span, along);
+        foreach (TopologyPoint corner in corners)
+        {
+            if (RoomLineCornerJoin.IsNearCorner(end, corner, _parallelOffsetFt))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void AppendOpenEnd(StringBuilder openEnds, RoomLine line, int lengthMm, string side)
+    {
+        if (openEnds.Length > 0)
+        {
+            _ = openEnds.Append(", ");
+        }
+
+        _ = openEnds.Append(line.Dominant.BoundaryElementId.IntegerValue)
+            .Append(" (").Append(lengthMm).Append(" mm, ").Append(side).Append(')');
     }
 
     private static void CountCornerExtension(
@@ -374,7 +423,7 @@ internal static class RoomLineMerger
 
         foreach (TopologyPoint corner in corners)
         {
-            if (RoomLineCornerJoin.IsNearCorner(mid, corner, ParallelOffsetFt))
+            if (RoomLineCornerJoin.IsNearCorner(mid, corner, _parallelOffsetFt))
             {
                 return true;
             }
@@ -524,7 +573,7 @@ internal static class RoomLineMerger
         alongGap = 0;
         perpGap = 0;
 
-        if (!SegmentMergePredicate.AreParallel(frame.Direction, item.Direction, ParallelTolerance)
+        if (!SegmentMergePredicate.AreParallel(frame.Direction, item.Direction, _parallelTolerance)
             || frame.Perpendicular.Dot(item.Perpendicular) <= 0)
         {
             return false;
@@ -544,7 +593,7 @@ internal static class RoomLineMerger
             0,
             Math.Max(itemAlongMin - frame.AlongMax, frame.AlongMin - itemAlongMax));
 
-        return perpGap <= ParallelOffsetFt && alongGap <= ResolveCollinearGapFt(left, right);
+        return perpGap <= _parallelOffsetFt && alongGap <= ResolveCollinearGapFt(left, right);
     }
 
     private static RoomLine MergePair(RoomLine left, RoomLine right)

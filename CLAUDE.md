@@ -35,6 +35,14 @@ dotnet build -c "Debug.R26"   # net8.0-windows
 
 Конфигурации: `Debug.R19`…`Release.R26` → Revit 2019–2026, символы `REVIT2019`…`REVIT2026`. F5 в VS запускает Revit, add-in деплоится в AddIns.
 
+**Рабочая версия — Revit 2023 (`Debug.R23`, net48).** Ручная проверка изменений и отладка ведутся в 2023; прочие версии (2019/2025/2026) — по необходимости. Деплой в AddIns управляется только главным проектом (`RevitBIMFusion.csproj`, `<DeployAddin>true</DeployAddin>`) — он собирает весь bundle и копирует его в `%APPDATA%\Autodesk\Revit\Addins\<версия>\`. Сборка отдельного модуля (напр. `AutoDimensionModule`) кладёт DLL только в `bin\` и **не деплоит** в AddIns. Поэтому для проверки в Revit собирай главный проект:
+
+```powershell
+dotnet build RevitBIMFusion/RevitBIMFusion.csproj -c "Debug.R23"   # деплой в Addins\2023\
+```
+
+Если Revit открыт во время деплоя — перезапустите его, иначе старая DLL остаётся в памяти.
+
 ## Architecture
 
 1. **Composition root:** `AppServices.Initialize()` — сервисы, процессоры, `HandlerRegistry`.

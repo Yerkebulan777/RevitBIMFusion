@@ -51,10 +51,19 @@ internal static class RoomLineCornerJoin
         double leftGap = GapToHit(left.AlongMin, left.AlongMax, leftAlong);
         double rightGap = GapToHit(right.AlongMin, right.AlongMax, rightAlong);
 
-        // Оба конца должны не доходить до пересечения: это буква Г, а не Т
-        // (попадание внутрь чужого along-интервала, в том числе в пустой зазор merge).
-        if (leftGap > maxJoin || rightGap > maxJoin
-            || leftGap <= GeometryEpsilon || rightGap <= GeometryEpsilon)
+        // Конец слишком далеко от угла — не дотянется в пределах maxJoin.
+        if (leftGap > maxJoin || rightGap > maxJoin)
+        {
+            return false;
+        }
+
+        // Т-стык: hit строго ВНУТРИ along-интервала линии (gap == 0) — линия проходит через
+        // пересечение и продолжается дальше, это примыкание, не угол. Г: hit за концом линии
+        // (gap > 0) — угол, дотягиваем конец до hit. Замыкаем, если хотя бы одна линия
+        // образует угол (gap > 0). Обе gap == 0 — перекрестье/полный стык, не угол.
+        bool leftFormsCorner = leftGap > GeometryEpsilon;
+        bool rightFormsCorner = rightGap > GeometryEpsilon;
+        if (!leftFormsCorner && !rightFormsCorner)
         {
             return false;
         }

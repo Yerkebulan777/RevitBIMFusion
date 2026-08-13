@@ -4,6 +4,7 @@ using AutoDimensionModule.Models;
 using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
+using System.Text;
 
 namespace AutoDimensionModule.Services;
 
@@ -18,11 +19,26 @@ internal static class RoomLineWallExtender
         List<AxisTarget> axes = CollectWallAxes(view);
         var extended = new List<RoomLine>(lines.Count);
         int hits = 0;
+        StringBuilder? openEnds = logger is null ? null : new();
+        int openCount = 0;
 
         foreach (RoomLine line in lines)
         {
             double minReach = ResolveReach(line, line.AlongMin, line.Direction.Negate(), axes, ref hits);
             double maxReach = ResolveReach(line, line.AlongMax, line.Direction, axes, ref hits);
+
+            int lengthMm = (int)UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
+            if (minReach == 0 && openEnds is not null)
+            {
+                AppendOpenEnd(openEnds, line, lengthMm, "min");
+                openCount++;
+            }
+
+            if (maxReach == 0 && openEnds is not null)
+            {
+                AppendOpenEnd(openEnds, line, lengthMm, "max");
+                openCount++;
+            }
 
             extended.Add(line with
             {
@@ -36,7 +52,23 @@ internal static class RoomLineWallExtender
             hits,
             lines.Count * 2);
 
+        if (openEnds is { Length: > 0 })
+        {
+            logger!.LogDebug("room-open-ends {Count}: [{Ends}]", openCount, openEnds);
+        }
+
         return extended;
+    }
+
+    private static void AppendOpenEnd(StringBuilder openEnds, RoomLine line, int lengthMm, string side)
+    {
+        if (openEnds.Length > 0)
+        {
+            _ = openEnds.Append(", ");
+        }
+
+        _ = openEnds.Append(line.Dominant.BoundaryElementId.IntegerValue)
+            .Append(" (").Append(lengthMm).Append(" mm, ").Append(side).Append(')');
     }
 
     private static double ResolveReach(RoomLine line, double along, TopologyPoint rayDirection, List<AxisTarget> axes, ref int hits)

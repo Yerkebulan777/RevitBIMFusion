@@ -62,8 +62,6 @@ internal static class DimensionThresholds
     public const double IfcLoopGapMm = 500.0;
     // Max |Δperp| чтобы два соседних ребра IFC считать коллинеарными при зазоре < IfcLoopGapMm.
     public const double IfcLoopCollinearPerpMm = 50.0;
-    // В Build до merge: реально скрытый на виде сегмент короче порога не становится finish-линией.
-    public const double PreMergeHiddenMinLengthMm = 1500.0;
 
     // ── Единый фильтр после merge (по весу / sharedSmall / вложенные встречные) ──────
 

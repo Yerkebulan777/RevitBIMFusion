@@ -54,7 +54,6 @@ internal static class RoomBoundaryCollector
         IEnumerable<Room> rooms, ViewPlan view, IList<Element> collected, ILogger? logger = null)
     {
         var weightCache = new Dictionary<ElementId, BoundaryWeight>();
-        var visibilityCache = new Dictionary<ElementId, bool>();
         var unrecognizedGroups = new HashSet<string>(StringComparer.Ordinal);
         var seenBoundaryIds = new HashSet<ElementId>();
         List<AxisTarget> wallAxes = RoomLineWallExtender.CollectWallAxes(view);
@@ -64,7 +63,7 @@ internal static class RoomBoundaryCollector
         var roomSegments = new List<RoomBoundarySegment>(64);
         var shortIds = new StringBuilder();
         var rayIds = new StringBuilder();
-        var hiddenIds = new StringBuilder();
+        var gapIds = new StringBuilder();
         var roomPasses = new StringBuilder();
         var ifcClosure = new IfcClosureLog();
         var totals = new RoomPassCounters();
@@ -79,7 +78,6 @@ internal static class RoomBoundaryCollector
                 logger,
                 logDebug,
                 weightCache,
-                visibilityCache,
                 unrecognizedGroups,
                 wallAxes,
                 seenBoundaryIds,
@@ -87,7 +85,7 @@ internal static class RoomBoundaryCollector
                 roomSegments,
                 shortIds,
                 rayIds,
-                hiddenIds,
+                gapIds,
                 roomPasses,
                 finishLines,
                 localMerged,
@@ -133,7 +131,7 @@ internal static class RoomBoundaryCollector
         List<RoomLine> afterCull = RoomBoundaryFilter.Apply(holeResolvedLines, logger);
 
         logger?.LogDebug(
-            "room-boundaries: {Raw} segments → {Finish} finish → {Local} local merge → {Merged} cross-room; no id {NoId}; ray {Ray} (inverted {Inverted}); short <{MinMm} mm {ShortCulled}; hidden {Hidden}",
+            "room-boundaries: {Raw} segments → {Finish} finish → {Local} local merge → {Merged} cross-room; no id {NoId}; ray {Ray} (inverted {Inverted}); short <{MinMm} mm {ShortCulled}; contour gaps {Gaps} (max {MaxGapMm} mm)",
             totals.SegmentCount,
             finishLines.Count,
             localMerged.Count,
@@ -143,7 +141,8 @@ internal static class RoomBoundaryCollector
             totals.RayInverted,
             (int)DimensionThresholds.PreMergeMinSegmentLengthMm,
             totals.ShortCulled,
-            totals.HiddenShort);
+            totals.ContourGaps,
+            (int)Math.Round(totals.MaxGapMm));
 
         return new RoomCollectResult(finishLines, mergedLines, offsetLines, holeResolvedLines, afterCull);
     }
@@ -157,7 +156,8 @@ internal static class RoomBoundaryCollector
         public int GapInserted;
         public int GapCorners;
         public int GapCollinear;
-        public int HiddenShort;
+        public int ContourGaps;
+        public double MaxGapMm;
         public int CornerHits;
         public int CornerStubs;
         public int SegmentCount;
@@ -171,7 +171,8 @@ internal static class RoomBoundaryCollector
             GapInserted = 0;
             GapCorners = 0;
             GapCollinear = 0;
-            HiddenShort = 0;
+            ContourGaps = 0;
+            MaxGapMm = 0;
             CornerHits = 0;
             CornerStubs = 0;
             SegmentCount = 0;
@@ -186,7 +187,8 @@ internal static class RoomBoundaryCollector
             GapInserted += other.GapInserted;
             GapCorners += other.GapCorners;
             GapCollinear += other.GapCollinear;
-            HiddenShort += other.HiddenShort;
+            ContourGaps += other.ContourGaps;
+            MaxGapMm = Math.Max(MaxGapMm, other.MaxGapMm);
             CornerHits += other.CornerHits;
             CornerStubs += other.CornerStubs;
             SegmentCount += other.SegmentCount;
@@ -199,7 +201,6 @@ internal static class RoomBoundaryCollector
         ILogger? logger,
         bool logDebug,
         Dictionary<ElementId, BoundaryWeight> weightCache,
-        Dictionary<ElementId, bool> visibilityCache,
         HashSet<string> unrecognizedGroups,
         IReadOnlyList<AxisTarget> wallAxes,
         HashSet<ElementId> seenBoundaryIds,
@@ -207,7 +208,7 @@ internal static class RoomBoundaryCollector
         List<RoomBoundarySegment> roomSegments,
         StringBuilder shortIds,
         StringBuilder rayIds,
-        StringBuilder hiddenIds,
+        StringBuilder gapIds,
         StringBuilder roomPasses,
         List<RoomLine> finishLines,
         List<RoomLine> localMerged,
@@ -217,7 +218,7 @@ internal static class RoomBoundaryCollector
         roomSegments.Clear();
         _ = shortIds.Clear();
         _ = rayIds.Clear();
-        _ = hiddenIds.Clear();
+        _ = gapIds.Clear();
         roomPass.Clear();
 
         string roomLabel = RoomLineLog.FormatRoomNumber(room);
@@ -232,12 +233,12 @@ internal static class RoomBoundaryCollector
             roomSegments,
             rayIds,
             shortIds,
+            gapIds,
             seenBoundaryIds,
             ifcClosure,
             roomPass);
 
-        List<RoomLine> roomFinish = RoomOffsetLineBuilder.Build(
-            roomSegments, view, visibilityCache, hiddenIds, ref roomPass.HiddenShort, logger);
+        List<RoomLine> roomFinish = RoomOffsetLineBuilder.Build(roomSegments, logger);
         List<RoomLine> roomLocal = RoomLineMerger.MergeInsideRoom(
             roomFinish, ref roomPass.CornerHits, ref roomPass.CornerStubs);
 
@@ -257,8 +258,8 @@ internal static class RoomBoundaryCollector
                 roomPass.CornerStubs,
                 roomPass.ShortCulled,
                 shortIds,
-                roomPass.HiddenShort,
-                hiddenIds,
+                roomPass.ContourGaps,
+                gapIds,
                 roomPass.RayResolved,
                 rayIds,
                 roomPass.NoId,
@@ -288,6 +289,7 @@ internal static class RoomBoundaryCollector
         List<RoomBoundarySegment> segments,
         StringBuilder rayIds,
         StringBuilder shortDetails,
+        StringBuilder gapDetails,
         HashSet<ElementId> seenBoundaryIds,
         IfcClosureLog ifcClosure,
         RoomPassCounters pass)
@@ -306,6 +308,11 @@ internal static class RoomBoundaryCollector
         {
             var polygon = new List<XYZ>();
             var curves = new List<(ElementId DirectId, IList<XYZ> Points, XYZ Midpoint, double LengthMm)>();
+
+            // Стадия 02 рисует ровно эти кривые: всё, что не попало в curves, оставляет в контуре
+            // разрыв. Меряем его по цепочке оставленных кривых (последняя замыкается на первую).
+            XYZ? firstKeptStart = null;
+            XYZ? lastKeptEnd = null;
 
             foreach (Curve curve in RoomIfcLoopCloser.Close(
                 curveLoop, ref pass.GapInserted, ref pass.GapCorners, ref pass.GapCollinear))
@@ -332,7 +339,20 @@ internal static class RoomBoundaryCollector
                     continue;
                 }
 
+                if (lastKeptEnd is not null)
+                {
+                    MeasureGap(lastKeptEnd, curve.GetEndPoint(0), gapDetails, pass);
+                }
+
+                firstKeptStart ??= curve.GetEndPoint(0);
+                lastKeptEnd = curve.GetEndPoint(1);
+
                 curves.Add((directId, points, midpoint, lengthMm));
+            }
+
+            if (firstKeptStart is not null && lastKeptEnd is not null)
+            {
+                MeasureGap(lastKeptEnd, firstKeptStart, gapDetails, pass);
             }
 
             loopBuffers.Add((curves, polygon, AbsPolygonArea(polygon)));
@@ -417,6 +437,22 @@ internal static class RoomBoundaryCollector
         }
 
         return ifc;
+    }
+
+
+    // Разрыв цепочки finish-кривых (стадия 02): всё, что дальше 1 мм, — дыра в контуре помещения.
+    private static void MeasureGap(XYZ from, XYZ to, StringBuilder gapDetails, RoomPassCounters pass)
+    {
+        double gapMm = UnitManager.FootToWholeMm(from.DistanceTo(to));
+
+        if (gapMm <= 1.0)
+        {
+            return;
+        }
+
+        pass.ContourGaps++;
+        pass.MaxGapMm = Math.Max(pass.MaxGapMm, gapMm);
+        RoomLineLog.AppendId(gapDetails, (int)Math.Round(gapMm) + " mm");
     }
 
 
