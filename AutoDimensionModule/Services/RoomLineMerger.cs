@@ -1,4 +1,3 @@
-using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
@@ -24,55 +23,25 @@ internal static class RoomLineMerger
             ? RoomHoleCollinearGapFt
             : CollinearGapFt;
 
-    // Двухэтапный greedy merge finish-линий (до табличного offset).
-    public static List<RoomLine> MergeLines(IReadOnlyList<RoomLine> rawLines, ILogger? logger = null)
+    public static List<RoomLine> MergeInsideRoom(
+        IReadOnlyList<RoomLine> roomLines,
+        ref int extendedEnds,
+        ref int droppedStubs)
     {
-        List<RoomLine> insideRooms = MergeInsideRooms(rawLines, logger);
-        List<RoomLine> groups = MergeNearest(insideRooms, preferShort: false);
+        List<RoomLine> merged = MergeNearest(roomLines, preferShort: true);
+        return ClosePerpendicularCorners(merged, ref extendedEnds, ref droppedStubs);
+    }
+
+    public static List<RoomLine> MergeLines(IReadOnlyList<RoomLine> insideRoomLines, ILogger? logger = null)
+    {
+        List<RoomLine> groups = MergeNearest(insideRoomLines, preferShort: false);
 
         logger?.LogDebug(
-            "merge по помещениям и общий: {Raw} линий → {InsideRooms} после помещений → {Groups} групп",
-            rawLines.Count,
-            insideRooms.Count,
+            "merge: {InsideRooms} after local merge → {Groups} after cross-room merge",
+            insideRoomLines.Count,
             groups.Count);
 
         return groups;
-    }
-
-    private static List<RoomLine> MergeInsideRooms(IReadOnlyList<RoomLine> rawLines, ILogger? logger)
-    {
-        var linesByRoom = new Dictionary<ElementId, List<RoomLine>>();
-        var roomIds = new List<ElementId>();
-
-        foreach (RoomLine line in rawLines)
-        {
-            ElementId roomId = line.Dominant.Room.Id;
-            if (!linesByRoom.TryGetValue(roomId, out List<RoomLine>? roomLines))
-            {
-                roomLines = [];
-                linesByRoom.Add(roomId, roomLines);
-                roomIds.Add(roomId);
-            }
-
-            roomLines.Add(line);
-        }
-
-        int extendedEnds = 0;
-        int droppedStubs = 0;
-        var result = new List<RoomLine>(rawLines.Count);
-        foreach (ElementId roomId in roomIds)
-        {
-            List<RoomLine> roomLines = linesByRoom[roomId];
-            List<RoomLine> mergedLines = MergeNearest(roomLines, preferShort: true);
-            result.AddRange(ClosePerpendicularCorners(mergedLines, ref extendedEnds, ref droppedStubs));
-        }
-
-        logger?.LogDebug(
-            "room-угол: дотянуто концов {Hits}, снято торцов {Stubs}",
-            extendedEnds,
-            droppedStubs);
-
-        return result;
     }
 
     // После коллинеарного merge комнаты: две длинные стены буквы Г дотягиваются до пересечения

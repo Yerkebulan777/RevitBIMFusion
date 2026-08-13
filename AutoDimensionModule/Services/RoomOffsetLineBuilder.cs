@@ -12,20 +12,23 @@ internal static class RoomOffsetLineBuilder
 {
     // Finish-линия на каждый сырой сегмент: inward-нормаль и оси без табличного сдвига.
     // Короткие реально скрытые на виде (< PreMergeHiddenMinLengthMm) не строятся — до merge.
+    // visibilityCache общий на все комнаты: одна проверка IsElementVisibleInView на ElementId.
     public static List<RoomLine> Build(
-        IReadOnlyList<RoomBoundarySegment> boundaries, View view, ILogger? logger = null)
+        IReadOnlyList<RoomBoundarySegment> boundaries,
+        View view,
+        Dictionary<ElementId, bool> visibilityCache,
+        StringBuilder hiddenShortIds,
+        ref int hiddenShortCount,
+        ILogger? logger = null)
     {
         var built = new List<RoomLine>(boundaries.Count);
-        var visibilityCache = new Dictionary<ElementId, bool>();
-        var culledIds = new StringBuilder();
-        int culledHiddenShort = 0;
 
         foreach (RoomBoundarySegment boundary in boundaries)
         {
             if (IsShortReallyHidden(boundary, view, visibilityCache))
             {
-                culledHiddenShort++;
-                RoomLineLog.AppendId(culledIds, boundary.BoundaryElementId);
+                hiddenShortCount++;
+                RoomLineLog.AppendId(hiddenShortIds, boundary.BoundaryElementId);
                 continue;
             }
 
@@ -35,11 +38,12 @@ internal static class RoomOffsetLineBuilder
             }
         }
 
-        RoomLineLog.LogIds(logger, "скрытых коротких", culledHiddenShort, culledIds);
-
         if (built.Count == 0 && boundaries.Count > 0)
         {
-            logger?.LogWarning("room-линии: не построены из {BoundaryCount} сегментов", boundaries.Count);
+            logger?.LogWarning(
+                "{Room}: no finish lines from {BoundaryCount} segments",
+                RoomLineLog.FormatRoomNumber(boundaries[0].Room),
+                boundaries.Count);
         }
 
         return built;
@@ -105,7 +109,7 @@ internal static class RoomOffsetLineBuilder
         if (offset.Count > 0)
         {
             logger?.LogDebug(
-                "room-offset: линий {Count}, multi-room {Multi}, offset мм {Min}…{Max}",
+                "room-offset: {Count} lines, multi-room {Multi}, offset {Min}…{Max} mm",
                 offset.Count,
                 multiRoom,
                 (int)Math.Round(minOffsetMm),

@@ -21,8 +21,9 @@ public class DocsLogConsistencyTests
     private static readonly string[] LogPrefixes =
     [
         "периметр:", "flood:", "flood-подозрение:", "контур:",
-        "room-границы:", "отсев линий:", "room-линии:", "debug-линии:", "debug-стили:", "room-ifc",
-        "RB включено", "merge по помещениям и общий:", "room-group:", "room-угол:", "room-drop:", "RoomSide",
+        "room-boundaries:", "отсев линий:", "room-линии:", "debug-линии:", "debug-стили:",
+        "IFC closed", "IFC open", "IFC no contour", "IFC gaps:",
+        "RB включено", "merge:", "Per-room pipeline:", "room-group:", "room-corners:", "room-drop:", "RoomSide",
         "== Итог:", "=== AutoDimension:", "знак нормали", "без id",
         "коротких по весу",
     ];
@@ -74,7 +75,7 @@ public class DocsLogConsistencyTests
     [Fact]
     public void RoomMergeLogReportsOnlyStageLineCounts()
     {
-        const string expected = "\"merge по помещениям и общий: {Raw} линий → {InsideRooms} после помещений → {Groups} групп\"";
+        const string expected = "\"merge: {InsideRooms} after local merge → {Groups} after cross-room merge\"";
 
         Assert.Contains(expected, CollectLogTemplates());
     }

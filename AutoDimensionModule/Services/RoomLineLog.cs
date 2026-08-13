@@ -1,5 +1,6 @@
 using System.Text;
 using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
 
@@ -11,15 +12,13 @@ internal static class RoomLineLog
 
     public static void AppendId(StringBuilder ids, long id) => AppendToken(ids, id);
 
-    // Ray-fallback (6.4): id стены + дистанция до её грани вдоль луча в целых мм.
+    public static void AppendId(StringBuilder ids, string id) => AppendToken(ids, id);
+
+    // Ray-fallback (6.4): wall id + distance to its face along the ray, whole mm.
     public static void AppendIdWithMm(StringBuilder ids, ElementId id, double distanceMm)
     {
-        if (ids.Length > 0)
-        {
-            _ = ids.Append(',');
-        }
-
-        _ = ids.Append(id).Append('(').Append((int)Math.Round(distanceMm)).Append(')');
+        AppendToken(ids, id);
+        _ = ids.Append(" (").Append((int)Math.Round(distanceMm)).Append(" mm)");
     }
 
     public static void AppendLineIds(StringBuilder ids, RoomLine line)
@@ -34,6 +33,12 @@ internal static class RoomLineLog
         }
     }
 
+    public static string FormatRoomNumber(Room room)
+    {
+        string number = room.Number;
+        return "Room " + (string.IsNullOrWhiteSpace(number) ? room.Id.ToString() : number);
+    }
+
     public static void LogIds(
         ILogger? logger, string title, int count, StringBuilder ids, LogLevel level = LogLevel.Debug)
     {
@@ -45,11 +50,86 @@ internal static class RoomLineLog
         logger?.Log(level, "{Title} {Count}: {Ids}", title, count, ids);
     }
 
+    public static void AppendRoomPass(
+        StringBuilder passes,
+        string roomLabel,
+        int segments,
+        int finish,
+        int localMerged,
+        int cornerHits,
+        int cornerStubs,
+        int shortCulled,
+        StringBuilder shortIds,
+        int hiddenShort,
+        StringBuilder hiddenIds,
+        int rayResolved,
+        StringBuilder rayIds,
+        int noId,
+        bool emptyIfc,
+        bool openIfc)
+    {
+        if (passes.Length > 0)
+        {
+            _ = passes.AppendLine();
+        }
+
+        _ = passes.AppendLine();
+        _ = passes.Append("  ").Append(roomLabel).AppendLine();
+
+        if (emptyIfc)
+        {
+            _ = passes.AppendLine("    no IFC contour");
+            return;
+        }
+
+        if (openIfc)
+        {
+            _ = passes.AppendLine("    open IFC loop");
+        }
+
+        _ = passes.Append("    ").Append(segments)
+            .Append(" segments → ").Append(finish)
+            .Append(" finish lines → ").Append(localMerged)
+            .AppendLine(" after local merge");
+
+        if (cornerHits > 0 || cornerStubs > 0)
+        {
+            _ = passes.Append("    corners: ").Append(cornerHits)
+                .Append(" ends extended, ").Append(cornerStubs)
+                .AppendLine(" stubs dropped");
+        }
+
+        AppendTail(passes, "short", shortCulled, shortIds);
+        AppendTail(passes, "hidden short", hiddenShort, hiddenIds);
+        AppendTail(passes, "ray", rayResolved, rayIds);
+
+        if (noId > 0)
+        {
+            _ = passes.Append("    missing element id: ").Append(noId).AppendLine();
+        }
+    }
+
+    private static void AppendTail(StringBuilder passes, string title, int count, StringBuilder ids)
+    {
+        if (count == 0)
+        {
+            return;
+        }
+
+        _ = passes.Append("    ").Append(title).Append(": ").Append(count);
+        if (ids.Length > 0)
+        {
+            _ = passes.Append(" [").Append(ids).Append(']');
+        }
+
+        _ = passes.AppendLine();
+    }
+
     private static void AppendToken(StringBuilder ids, object token)
     {
         if (ids.Length > 0)
         {
-            _ = ids.Append(',');
+            _ = ids.Append(", ");
         }
 
         _ = ids.Append(token);
