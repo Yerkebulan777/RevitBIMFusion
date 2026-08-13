@@ -126,7 +126,8 @@ internal static class RoomBoundaryCollector
             logger?.LogWarning("Unrecognized model group ({Count}): {Groups}", unrecognizedGroups.Count, groups);
         }
 
-        List<RoomLine> mergedLines = RoomLineMerger.MergeLines(localMerged, logger);
+        List<RoomLine> mergedLines = RoomLineMerger.MergeLines(
+            localMerged, ref totals.CornerHits, ref totals.CornerStubs, logger);
         List<RoomLine> offsetLines = RoomOffsetLineBuilder.ApplyOffset(mergedLines, logger);
         List<RoomLine> holeResolvedLines = RoomHolePairResolver.Apply(offsetLines, view, logger);
         List<RoomLine> afterCull = RoomBoundaryFilter.Apply(holeResolvedLines, logger);
