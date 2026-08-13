@@ -25,11 +25,7 @@ internal static class RoomOffsetLineBuilder
             if (IsShortReallyHidden(boundary, view, visibilityCache))
             {
                 culledHiddenShort++;
-                _ = culledIds.Append("id=").Append(boundary.BoundaryElementId);
-                _ = culledIds.Append(" weight=").Append(boundary.Weight);
-                _ = culledIds.Append(" room=").Append(boundary.Room.Id);
-                _ = culledIds.Append(" lenMm=").Append(UnitManager.FootToWholeMm(boundary.Segment.ApproximateLength));
-                _ = culledIds.Append('\n');
+                RoomLineLog.AppendId(culledIds, boundary.BoundaryElementId);
                 continue;
             }
 
@@ -39,14 +35,7 @@ internal static class RoomOffsetLineBuilder
             }
         }
 
-        if (culledHiddenShort > 0)
-        {
-            logger?.LogDebug(
-                "room-линии: скрытых коротких <{ThresholdMm} мм отсеяно {Culled}:\n{Ids}",
-                (int)DimensionThresholds.PreMergeHiddenMinLengthMm,
-                culledHiddenShort,
-                culledIds);
-        }
+        RoomLineLog.LogIds(logger, "скрытых коротких", culledHiddenShort, culledIds);
 
         if (built.Count == 0 && boundaries.Count > 0)
         {

@@ -1,3 +1,4 @@
+using System.Text;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Models;
@@ -25,6 +26,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         GeometryHelper.ClearRoomPolygonCache();
 
         IList<Element> collected = ViewHelper.CollectVisibleElements(doc, view, _collectCategories);
+        LogWallsNotCollected(doc, view, collected);
 
         PerimeterFindResult perimeterFindResult = PerimeterElementFinder.FindPerimeterElements(collected, logger);
 
@@ -33,19 +35,22 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             return DimensionResult.Failure("Наружные элементы периметра не найдены.");
         }
 
-        List<RoomLine> lines = CollectRoomBoundaries(doc, view, collected);
+        RoomCollectResult stages = CollectRoomBoundaries(doc, view, collected);
+        List<RoomLine> lines = RoomLineWallExtender.Extend(stages.AfterCull, view, logger);
 
         int perimeterDrawn = 0;
         int roomDrawn = 0;
 
         if (TransactionHelper.CreateTransaction(doc, "Auto Dimension debug lines", () =>
             {
+                DebugWorksets worksets = DebugWorksets.Ensure(doc, logger);
+
                 // До отрисовки: иначе линии прошлого запуска остаются под новыми (backlog P2).
                 _ = PlanDebugLineHelper.RemovePreviousDebugLines(doc, view, logger);
 
-                perimeterDrawn = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, logger);
+                perimeterDrawn = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, worksets.Perimeter, logger);
 
-                roomDrawn = RoomDimensionService.DrawDebugLines(doc, view, lines, logger);
+                roomDrawn = RoomDimensionService.DrawStageLines(doc, view, stages, lines, worksets, logger);
             },
             logger))
         {
@@ -60,15 +65,38 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         return DimensionResult.Success();
     }
 
-    private List<RoomLine> CollectRoomBoundaries(Document doc, ViewPlan view, IList<Element> collected)
+    private RoomCollectResult CollectRoomBoundaries(Document doc, ViewPlan view, IList<Element> collected)
     {
         RoomBoundingFilter.Apply(collected, doc, logger);
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
-        List<RoomLine> lines = RoomBoundaryCollector.CollectBoundaryLines(rooms, view, logger);
-
-        return RoomLineWallExtender.Extend(lines, view, logger);
+        return RoomBoundaryCollector.CollectBoundaryLines(rooms, view, collected, logger);
     }
 
+    private void LogWallsNotCollected(Document doc, ViewPlan view, IList<Element> collected)
+    {
+        if (view.GenLevel is null)
+        {
+            return;
+        }
 
+        var collectedIds = new HashSet<ElementId>(collected.Select(static element => element.Id));
 
+        var missing = new StringBuilder();
+        int count = 0;
+
+        foreach (Element element in new FilteredElementCollector(doc)
+            .OfClass(typeof(Wall))
+            .WherePasses(new ElementLevelFilter(view.GenLevel.Id)))
+        {
+            if (collectedIds.Contains(element.Id))
+            {
+                continue;
+            }
+
+            RoomLineLog.AppendId(missing, element.Id);
+            count++;
+        }
+
+        RoomLineLog.LogIds(logger, "вид: не собрано стен уровня", count, missing);
+    }
 }

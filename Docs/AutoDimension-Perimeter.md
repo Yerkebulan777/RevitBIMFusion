@@ -6,7 +6,7 @@
 Ribbon **Auto Dimension** → `AutoDimensionCommand` → `AutoDimensiondHandler` → `PlanDimensionCoordinator.Execute`.
 Только **активный** `ViewPlan` (Floor Plan, `Discipline` Architectural, ориентация **Project North**) + `GenLevel`. Оси Grid **не участвуют**.
 
-**Результат (периметр):** отладочные `DetailLine` контура периметра (чёрные — валидные стороны, красные — висящие оси; выделение периметральных элементов в Revit не выполняется).
+**Результат (периметр):** отладочные `DetailLine` контура в рабочем наборе `Perimeter` (чёрные — валидные стороны, красные — висящие оси; выделение периметральных элементов в Revit не выполняется).
 
 | | |
 |---|---|
@@ -251,11 +251,11 @@ Runtime: pad колонн = `PerimeterGridCellMm`; вес линий перим�
 | Симптом | Где смотреть |
 |---------|--------------|
 | Пустой периметр | шаг 2: INF `периметр: геометрия не собрана` (нет геометрии) либо DBG `периметр: элементов {Elements}, выбрано {Selected}, …` (всё отсеял flood) |
-| Стена не попала в периметр | нет per-элементного лога — только агрегаты: DBG `flood: до классификации пропущено стен: {Count}` (нет footprint/оси) и DBG `периметр: …, отсеяно {Rejected}, колонн-отсеяно {ColumnRejected}` (не прошла flood-порог) |
-| Лишние interior / протечка flood | WRN `flood-подозрение: стена {ElementId}: обе стороны наружу (…)`; DBG `flood: снаружи {Outside}/{Open} ({OutsidePercent}%), занято {Occupied}` (шаг 2) |
+| Стена не попала в периметр | DBG `вид: не собрано стен уровня N: id,id,…` (нет в `CollectVisibleElements`); `flood-skip нет оси`; `flood-drop не фасад`; `flood-drop нет участка ≥300 мм`; `flood-drop колонны` |
+| Стена не получила Room Bounding | DBG `RB-skip curtain` / `grouped` / `thin` / `no-param` — по строке `N: id,id,…` |
+| Лишние interior / протечка flood | WRN `flood-подозрение обе стороны N: id,id,…`; DBG `flood: снаружи {Outside}/{Open} ({OutsidePercent}%), занято {Occupied}` (шаг 2) |
 | Красный контур не нарисован | шаг 3: 0 валидных сторон после лучей / все стороны отклонены Revit; WRN `контур: {Reason}` |
-| Частичный / красный контур | чёрные = валидные стороны; красные = висящие оси фасада (WRN `контур: висящий {End} стены {ElementId} …` — отказ `mid`/`band`/`sin`/`ValidButUnassigned`, угол для этого tip не назначен, не «валиден у другого tip»); interior spur → `Dropped`, не красным (шаг 3) |
+| Частичный / красный контур | чёрные = валидные стороны; красные = висящие оси фасада (WRN `контур: висящих N: id,id,…`); interior spur → `Dropped`, не красным (шаг 3) |
 | Разрыв контура 500–ray мм | conjugacy endpoint band / spur L (не только flood), шаг 3 |
 | Tip-to-tip ≤ ray, line-hit не у tip | hang↔hang bridge закрывает пару (не красный Hang), шаг 3 |
 | Сторона дуги не построена, WRN hang у обоих торцов в одной точке | пологий излом (< 30°) на стыке дуги и стены: bridge по совпавшим торцам (≤ `ContourCollinearPerpMm`), шаг 3 |
-| Стена не получила Room Bounding | нет per-стенного лога — только агрегат DBG `RB включено {Changed}: толстых {Thick}, утеплитель {Insulation}, витражей {Curtain}, в группах {Grouped}` (шаг 4); причину по конкретной стене нужно проверять по правилам из раздела «4 — Room Bounding», а не по логу |

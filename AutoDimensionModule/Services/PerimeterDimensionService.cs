@@ -6,11 +6,10 @@ namespace AutoDimensionModule.Services;
 
 internal static class PerimeterDimensionService
 {
-    private static readonly Color _contourColor = new(0, 0, 0);
-    private static readonly Color _hangColor = new(255, 0, 0);
     private const int PerimeterWeight = 10;
 
-    public static int DrawDebugLines(View view, PerimeterFindResult perimeter, ILogger? logger = null)
+    public static int DrawDebugLines(
+        View view, PerimeterFindResult perimeter, Workset? workset = null, ILogger? logger = null)
     {
         PerimeterContour.BuildResult result = PerimeterContour.Build(
             perimeter.RawWallSegments,
@@ -19,21 +18,22 @@ internal static class PerimeterDimensionService
             logger);
 
         PerimeterContourOffset.Result offset = PerimeterContourOffset.Apply(result.ContourLines, perimeter.FloodGrid);
-        int drawnValid = DrawLines(view, offset.Lines, _contourColor, "контур", logger);
-        int drawnHang = DrawLines(view, result.HangLines, _hangColor, "контур: висящие", logger);
+        int drawnValid = DrawLines(view, offset.Lines, DebugWorksets.PerimeterColor, "контур", workset, logger);
+        int drawnHang = DrawLines(view, result.HangLines, DebugWorksets.PerimeterHangColor, "контур: висящие", workset, logger);
         int drawn = drawnValid + drawnHang;
 
         LogDebugContourSummary(result, offset, drawnValid, drawnHang, logger);
         return drawn;
     }
 
-    private static int DrawLines(View view, IReadOnlyList<Line> lines, Color color, string context, ILogger? logger)
+    private static int DrawLines(
+        View view, IReadOnlyList<Line> lines, Color color, string context, Workset? workset, ILogger? logger)
     {
         int drawn = 0;
 
         for (int index = 0; index < lines.Count; index++)
         {
-            if (TryDrawLine(view, lines[index], color, context, index, logger))
+            if (TryDrawLine(view, lines[index], color, context, index, workset, logger))
             {
                 drawn++;
             }
@@ -42,7 +42,8 @@ internal static class PerimeterDimensionService
         return drawn;
     }
 
-    private static bool TryDrawLine(View view, Line line, Color color, string context, int index, ILogger? logger)
+    private static bool TryDrawLine(
+        View view, Line line, Color color, string context, int index, Workset? workset, ILogger? logger)
     {
         using var subTransaction = new SubTransaction(view.Document);
         TransactionStatus startStatus = subTransaction.Start();
@@ -65,7 +66,8 @@ internal static class PerimeterDimensionService
                 PerimeterWeight,
                 null,
                 out _,
-                context))
+                context,
+                workset: workset))
         {
             RollBackOrThrow(subTransaction);
             logger?.LogWarning("{Context}: сторона {Index} отклонена Revit API — пропуск", context, index);

@@ -1,3 +1,4 @@
+using System.Text;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using GeometryUtils;
@@ -295,15 +296,28 @@ internal static class PerimeterContour
         }
 
         var survivorIds = new HashSet<long>(mergedSegments.Select(segment => segment.SourceId));
-        int absorbed = rawWallSegments
-            .Select(segment => segment.SourceId)
-            .Distinct()
-            .Count(wallId => !survivorIds.Contains(wallId));
+        var absorbedIds = new HashSet<long>();
 
-        if (absorbed > 0)
+        foreach (WallContourSourceSegment segment in rawWallSegments)
         {
-            logger.LogDebug("контур: поглощено коллинеарным merge: {Count} стен", absorbed);
+            if (!survivorIds.Contains(segment.SourceId))
+            {
+                _ = absorbedIds.Add(segment.SourceId);
+            }
         }
+
+        if (absorbedIds.Count == 0)
+        {
+            return;
+        }
+
+        var lines = new StringBuilder();
+        foreach (long wallId in absorbedIds)
+        {
+            RoomLineLog.AppendId(lines, wallId);
+        }
+
+        RoomLineLog.LogIds(logger, "контур: поглощено коллинеарным merge", absorbedIds.Count, lines);
     }
 
     private static void LogBoxedCurves(
@@ -347,7 +361,17 @@ internal static class PerimeterContour
             return;
         }
 
-        logger.LogDebug("контур: отброшено до сопряжения углов: {Count}", dropped.Count);
+        var lines = new StringBuilder();
+        var seen = new HashSet<long>();
+        foreach (WallContourDroppedInfo info in dropped)
+        {
+            if (seen.Add(info.SourceId))
+            {
+                RoomLineLog.AppendId(lines, info.SourceId);
+            }
+        }
+
+        RoomLineLog.LogIds(logger, "контур: отброшено до сопряжения углов", seen.Count, lines);
     }
 
     private static void LogHangInfo(IReadOnlyList<WallContourHangInfo> hangs, ILogger? logger)
@@ -357,59 +381,16 @@ internal static class PerimeterContour
             return;
         }
 
+        var hangIds = new StringBuilder();
+        var seen = new HashSet<long>();
         foreach (WallContourHangInfo info in hangs)
         {
-            string reject = FormatHangReject(info);
-            double distanceMm = double.IsPositiveInfinity(info.NearestNonParallelDistance)
-                ? double.NaN
-                : UnitManager.FootToMm(info.NearestNonParallelDistance);
-
-            if (info.NearestNonParallelSourceId == 0)
+            if (seen.Add(info.SourceId))
             {
-                logger.LogWarning(
-                    "контур: висящий {End} стены {ElementId} ({X:F0},{Y:F0}) мм — {Reject}",
-                    info.IsStartEnd ? "start" : "end",
-                    info.SourceId,
-                    UnitManager.FootToMm(info.EndPoint.X),
-                    UnitManager.FootToMm(info.EndPoint.Y),
-                    reject);
-                continue;
+                RoomLineLog.AppendId(hangIds, info.SourceId);
             }
-
-            logger.LogWarning(
-                "контур: висящий {End} стены {ElementId} ({X:F0},{Y:F0}) мм, ближ. {NeighborId} на {Distance:F0} мм — {Reject}",
-                info.IsStartEnd ? "start" : "end",
-                info.SourceId,
-                UnitManager.FootToMm(info.EndPoint.X),
-                UnitManager.FootToMm(info.EndPoint.Y),
-                info.NearestNonParallelSourceId,
-                distanceMm,
-                reject);
         }
+
+        RoomLineLog.LogIds(logger, "контур: висящих", seen.Count, hangIds, LogLevel.Warning);
     }
-
-    private static string FormatHangReject(WallContourHangInfo info)
-    {
-        double? selfMm = info.SelfAlong is null ? null : UnitManager.FootToMm(info.SelfAlong.Value);
-        double? otherMm = info.OtherAlong is null ? null : UnitManager.FootToMm(info.OtherAlong.Value);
-        double? otherLenMm = info.OtherLength is null ? null : UnitManager.FootToMm(info.OtherLength.Value);
-
-        return info.RejectKind switch
-        {
-            WallContourHangRejectKind.NoNonParallel => "нет непараллельной оси (|sin|)",
-            WallContourHangRejectKind.NoIntersection => "нет пересечения прямых",
-            WallContourHangRejectKind.SelfOutsideBand =>
-                $"вне band своей оси (param={selfMm:F0} мм)",
-            WallContourHangRejectKind.OtherOutsideBand =>
-                $"вне band чужой оси (param={otherMm:F0} мм, L={otherLenMm:F0} мм)",
-            WallContourHangRejectKind.SelfNotEndpoint =>
-                $"не торец своей оси (param={selfMm:F0} мм)",
-            WallContourHangRejectKind.OtherNotEndpoint =>
-                $"mid чужой оси (param={otherMm:F0} мм, L={otherLenMm:F0} мм)",
-            WallContourHangRejectKind.ValidButUnassigned =>
-                $"угол валиден, но не назначен (self={selfMm:F0}, other={otherMm:F0} мм)",
-            _ => info.RejectKind.ToString()
-        };
-    }
-
 }

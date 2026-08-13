@@ -30,7 +30,8 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Services/PerimeterContourOffset.cs` | Простой offset каждой чёрной линии наружу на `PerimeterOffsetMm` (без удлинения концов); знак «наружу» — по flood-grid из шага 2, fallback — центроид |
 
-| `Services/PerimeterDimensionService.cs` | Поочерёдная отрисовка: офсетнутые валидные стороны (чёрный) + висящие оси (красный, шаг 3). Тонкая оболочка над `PerimeterContour` + `PerimeterContourOffset` |
+| `Services/PerimeterDimensionService.cs` | Поочерёдная отрисовка: офсетнутые валидные стороны (чёрный) + висящие оси (красный, шаг 3) в рабочий набор `Perimeter`. Тонкая оболочка над `PerimeterContour` + `PerimeterContourOffset` |
+| `Services/DebugWorksets.cs` | Find-or-create рабочих наборов стадий (`Perimeter`, `DIM Finish` / `Merge` / `Offset` / `BeforeCull` / `AfterCull` / `Final`) и их цвета. Без совместной работы — `null`, стадии только цветом |
 
 | `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish (привязка ElementId с подстановкой последнего валидного) + **вес** грани (дыра = не max-площадь → `RoomHole`/`Invisible` по видимости; внешний → `BoundaryWeightResolver`, кэш на ElementId) + отсев IFC-кривых с `ApproximateLength` < `PreMergeMinSegmentLengthMm` (полигон не трогается) + orchestration: finish-`RoomLine` (Build с `View`) → **жадный merge** → табличный offset → **hole-пары (9.2)** → отсев. Короткие реально скрытые отсекаются в Build; внутри merge отсева нет |
 
@@ -50,9 +51,9 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Services/RoomLineWallExtender.cs` | Шаг 9.5, после отсева: луч до ближней грани перпендикулярной прямой стены с активного вида; иначе без продления. Дальность луча — `min(длина самой линии, WallReachMaxMm)` (3000 мм), кроме `RoomHole` (шахты/колонны): там грань дыры коротка сама по себе, поэтому фикс-порог `RoomHoleWallReachMaxMm` (тоже 3000 мм) |
 
-| `Services/RoomLineLog.cs` | Общий формат room-логов: `weight`/`lenMm`/`matMm`/`minMm`/`rooms`/`segs`. `lenMm` — along после merge/дотяга, `matMm` — сумма исходных граней. Блоки `room-group` (после merge), `room-угол` (дотяг Г), `room-drop` (hole/short/shared/nested) |
+| `Services/RoomLineLog.cs` | Списки id в одну строку: `{причина} {N}: id,id,id`. Grep ElementId в `вид: не собрано` / `flood-*` / `RB-skip` / `room-miss` / `BoundaryId` / `коротких <` / `скрытых коротких` / `room-drop *` |
 
-| `Services/RoomDimensionService.cs` | Room debug lines (шаг 10) — along-пределы приходят из жадного merge (`RoomLineMerger.MergeLines`), раздвинутые на 9.5. `CanonicalLineBuilder.Build` берёт `Direction`/`Perpendicular` через `TopologyXyz.ToXyz`. Линии прошлого запуска снимает `PlanDebugLineHelper.RemovePreviousDebugLines` (метка — подкатегория `RevitBIMFusion Debug`) |
+| `Services/RoomDimensionService.cs` | Room debug lines (шаг 10) — рабочие наборы `DIM Finish` / `DIM Merge` / `DIM Offset` / `DIM BeforeCull` / `DIM AfterCull` / `DIM Final`, каждый своим цветом. Периметр — набор `Perimeter`. Переключение: ВГ → Рабочие наборы. Снятие прошлого запуска — подкатегория `RevitBIMFusion Debug` |
 
 | `Models/DimensionModels.cs` | `RoomBoundarySegment` — одна Revit-грань с весом. `RoomLine` — единственная модель линии: каноническая геометрия, плоский список исходных `Segments`, кэшированные `Weight`/`Rooms`/`Dominant` |
 
@@ -81,7 +82,7 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 - Ribbon `AutoDimensionCommand` → active view only; **not in Worker**
 
 - Log: `%USERPROFILE%\Documents\RevitBIMFusion\Logs\DIM\{DocumentName} DIM.log` (полный путь; сокращённо — `Logs/DIM/...` относительно `%USERPROFILE%\Documents\RevitBIMFusion`)
-- Trace ElementId: grep в `BoundaryId не найден` (`prev=`), `коротких <` (ступени < 50 мм), `room-линии: скрытых коротких` (`id=`), `room-угол:` (`+… mm` / `stub`), `room-group:` (`segs=`), `room-drop:` (`short`/`shared`/`nested`/`hole`), `room-line` (`segs=`)
+- Trace ElementId: grep id в строке `{причина} N: id,id,…` — `вид: не собрано`, `flood-skip` / `flood-drop`, `RB-skip`, `room-miss`, `BoundaryId не найден` (prev), `коротких <`, `скрытых коротких`, `room-drop short` / `shared` / `nested` / `hole`. Сводки без id: `room-угол`, `merge по помещениям`, `отсев линий`, `room-стадии`
 
 
 

@@ -16,6 +16,13 @@ internal enum BoundaryWeight
 
 internal sealed record RoomBoundarySegment(Room Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment);
 
+internal sealed record RoomCollectResult(
+    List<RoomLine> Finish,
+    List<RoomLine> Merged,
+    List<RoomLine> Offset,
+    List<RoomLine> BeforeCull,
+    List<RoomLine> AfterCull);
+
 
 internal sealed record RoomLine(TopologyPoint Direction, TopologyPoint Perpendicular, double AlongMin, double AlongMax, double PerpOffset, IReadOnlyList<RoomBoundarySegment> Segments)
 {

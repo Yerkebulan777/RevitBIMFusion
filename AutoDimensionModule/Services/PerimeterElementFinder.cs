@@ -1,3 +1,4 @@
+using System.Text;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using GeometryUtils;
@@ -48,6 +49,7 @@ internal static class PerimeterElementFinder
         int selectedCount = candidates.Count;
         IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, candidates, flood.WallOutsideSides, grid);
         IReadOnlyList<WallContourSourceSegment> columnAxisSegments = CollectColumnAxisSegments(elements, candidates);
+        LogSelectedWithoutSegments(footprints, candidates, wallSegments, logger);
 
         // Merge коллинеарных участков перенесён в PerimeterContour — здесь только сырые оси.
         LogFloodGrid(grid, logger);
@@ -90,7 +92,22 @@ internal static class PerimeterElementFinder
             return;
         }
 
+        var axisByWall = new Dictionary<ElementId, double>();
+        foreach (Footprint footprint in footprints)
+        {
+            if (footprint.Element is not Wall wall)
+            {
+                continue;
+            }
+
+            double dx = footprint.End.X - footprint.Start.X;
+            double dy = footprint.End.Y - footprint.Start.Y;
+            _ = axisByWall.TryGetValue(wall.Id, out double axis);
+            axisByWall[wall.Id] = axis + Math.Sqrt((dx * dx) + (dy * dy));
+        }
+
         int skipped = 0;
+        var skippedIds = new StringBuilder();
 
         foreach (Element element in elements)
         {
@@ -99,30 +116,58 @@ internal static class PerimeterElementFinder
                 continue;
             }
 
-            double axis = 0;
-
-            foreach (Footprint footprint in footprints)
+            if (axisByWall.TryGetValue(wall.Id, out double axis) && axis > 1e-9)
             {
-                if (footprint.Element.Id != wall.Id)
-                {
-                    continue;
-                }
-
-                double dx = footprint.End.X - footprint.Start.X;
-                double dy = footprint.End.Y - footprint.Start.Y;
-                axis += Math.Sqrt((dx * dx) + (dy * dy));
+                continue;
             }
 
-            if (axis <= 1e-9)
-            {
-                skipped++;
-            }
+            skipped++;
+            RoomLineLog.AppendId(skippedIds, wall.Id);
         }
 
-        if (skipped > 0)
+        RoomLineLog.LogIds(logger, "flood-skip нет оси", skipped, skippedIds);
+    }
+
+    private static void LogSelectedWithoutSegments(
+        IReadOnlyList<Footprint> footprints,
+        HashSet<ElementId> candidates,
+        IReadOnlyList<WallContourSourceSegment> wallSegments,
+        ILogger? logger)
+    {
+        if (logger is null)
         {
-            logger.LogDebug("flood: до классификации пропущено стен: {Count}", skipped);
+            return;
         }
+
+        var withSegments = new HashSet<long>();
+        foreach (WallContourSourceSegment segment in wallSegments)
+        {
+            _ = withSegments.Add(segment.SourceId);
+        }
+
+        var missing = new StringBuilder();
+        var seen = new HashSet<ElementId>();
+        int count = 0;
+
+        foreach (Footprint footprint in footprints)
+        {
+            if (footprint.Element is not Wall wall
+                || !candidates.Contains(wall.Id)
+                || !seen.Add(wall.Id)
+                || withSegments.Contains(GetRawElementId(wall.Id)))
+            {
+                continue;
+            }
+
+            RoomLineLog.AppendId(missing, wall.Id);
+            count++;
+        }
+
+        RoomLineLog.LogIds(
+            logger,
+            "flood-drop нет участка ≥" + (int)DimensionThresholds.PerimeterMinFacadeLengthMm + " мм",
+            count,
+            missing);
     }
 
     private static GridFloodFill BuildGrid(List<Footprint> footprints, double cellSize)
@@ -230,6 +275,9 @@ internal static class PerimeterElementFinder
 
         int rejected = 0;
         var wallOutsideSides = new Dictionary<ElementId, int>();
+        var rejectedIds = new StringBuilder();
+        var bothSidesIds = new StringBuilder();
+        int bothSides = 0;
 
         foreach (KeyValuePair<ElementId, FacadeEvidence> pair in evidence)
         {
@@ -244,21 +292,34 @@ internal static class PerimeterElementFinder
 
                 if (plusExposed && minusExposed)
                 {
-                    logger?.LogWarning(
-                        "flood-подозрение: стена {ElementId}: обе стороны наружу (p={Plus:F0} мм, m={Minus:F0} мм, ось={Axis:F0} мм)",
-                        GetRawElementId(pair.Key),
-                        UnitManager.FootToMm(facade.Plus),
-                        UnitManager.FootToMm(facade.Minus),
-                        UnitManager.FootToMm(facade.Axis));
+                    bothSides++;
+                    RoomLineLog.AppendId(bothSidesIds, pair.Key);
                 }
             }
             else
             {
                 rejected++;
+                RoomLineLog.AppendId(rejectedIds, pair.Key);
             }
         }
 
-        int columnRejected = columnIds.Count(id => !candidates.Contains(id));
+        var columnDrop = new StringBuilder();
+        int columnRejected = 0;
+
+        foreach (ElementId columnId in columnIds)
+        {
+            if (candidates.Contains(columnId))
+            {
+                continue;
+            }
+
+            columnRejected++;
+            RoomLineLog.AppendId(columnDrop, columnId);
+        }
+
+        RoomLineLog.LogIds(logger, "flood-drop не фасад", rejected, rejectedIds);
+        RoomLineLog.LogIds(logger, "flood-drop колонны", columnRejected, columnDrop);
+        RoomLineLog.LogIds(logger, "flood-подозрение обе стороны", bothSides, bothSidesIds, LogLevel.Warning);
 
         return new FloodClassificationResult(candidates, wallOutsideSides, rejected, columnRejected);
     }

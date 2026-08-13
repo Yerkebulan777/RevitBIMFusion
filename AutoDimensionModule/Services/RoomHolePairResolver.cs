@@ -52,13 +52,13 @@ internal static class RoomHolePairResolver
         }
 
         var result = new List<RoomLine>(lines.Count - loserIndices.Count);
-        var drops = new StringBuilder();
+        var dropIds = new StringBuilder();
 
         for (int index = 0; index < lines.Count; index++)
         {
             if (loserIndices.Contains(index))
             {
-                RoomLineLog.Append(drops, lines[index], "hole");
+                RoomLineLog.AppendLineIds(dropIds, lines[index]);
                 continue;
             }
 
@@ -70,7 +70,7 @@ internal static class RoomHolePairResolver
             pairs.Count,
             extendedEnds,
             loserIndices.Count);
-        RoomLineLog.LogDrops(logger, drops);
+        RoomLineLog.LogIds(logger, "room-drop hole", loserIndices.Count, dropIds);
 
         return result;
     }

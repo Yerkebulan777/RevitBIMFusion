@@ -18,7 +18,9 @@ internal static class RoomBoundaryFilter
         // может сравнить выжившую линию с кандидатом, который сам будет удалён — обе стороны shared-
         // стены исчезнут (C1). 9.4a тоже смотрит только этот список: покрывающая должна пройти 9.3.
         var lengthPassed = new List<RoomLine>(mergedLines.Count);
-        var drops = new StringBuilder();
+        var shortIds = new StringBuilder(100);
+        var sharedIds = new StringBuilder(100);
+        var nestedIds = new StringBuilder(100);
         int filteredShort = 0;
 
         foreach (RoomLine line in mergedLines)
@@ -26,8 +28,7 @@ internal static class RoomBoundaryFilter
             if (UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin) < DimensionThresholds.MinLengthMmForWeight(line.Weight))
             {
                 filteredShort++;
-                RoomLineLog.Append(drops, line, "short");
-                logger?.LogDebug("Discarded (too short): Wall ID {WallId}. Length: {Length:.2f} mm. Threshold: {Threshold:0.2f} mm.", line.Dominant.BoundaryElementId, UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin), DimensionThresholds.MinLengthMmForWeight(line.Weight));
+                RoomLineLog.AppendLineIds(shortIds, line);
                 continue;
             }
 
@@ -45,14 +46,14 @@ internal static class RoomBoundaryFilter
             if (UnitManager.FootSqToMeterSq(line.Dominant.Room.Area) < DimensionThresholds.SmallRoomAreaM2 && HasLosingOppositeSide(byBoundaryElement, line))
             {
                 filteredSharedSmall++;
-                RoomLineLog.Append(drops, line, "shared");
+                RoomLineLog.AppendLineIds(sharedIds, line);
                 continue;
             }
 
             if (lengthPassed.Any(cover => !ReferenceEquals(cover, line) && LosesToNestedCover(line, cover)))
             {
                 filteredNested++;
-                RoomLineLog.Append(drops, line, "nested");
+                RoomLineLog.AppendLineIds(nestedIds, line);
                 continue;
             }
 
@@ -66,7 +67,9 @@ internal static class RoomBoundaryFilter
             filteredShort,
             filteredSharedSmall,
             filteredNested);
-        RoomLineLog.LogDrops(logger, drops);
+        RoomLineLog.LogIds(logger, "room-drop short", filteredShort, shortIds);
+        RoomLineLog.LogIds(logger, "room-drop shared", filteredSharedSmall, sharedIds);
+        RoomLineLog.LogIds(logger, "room-drop nested", filteredNested, nestedIds);
 
         return final;
     }

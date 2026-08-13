@@ -155,28 +155,13 @@ public static class GeometryHelper
                     normal,
                     loops,
                     interiorStepMm,
-                    out XYZ polygonNormal,
-                    out bool plusInside,
-                    out bool minusInside,
-                    out double polygonProbeStepMm))
+                    out XYZ polygonNormal))
             {
                 _roomSidePolygonCount++;
-                logger?.LogDebug(
-                    "RoomSide polygon Room {RoomId} step={StepMm:F0}mm +in={PlusIn} −in={MinusIn}",
-                    room.Id,
-                    polygonProbeStepMm,
-                    plusInside,
-                    minusInside);
-
                 return polygonNormal;
             }
 
             _roomSidePolygonMissCount++;
-            logger?.LogDebug(
-                "RoomSide polygon miss Room {RoomId} +in={PlusIn} −in={MinusIn} → GetRoomAtPoint",
-                room.Id,
-                plusInside,
-                minusInside);
         }
 
         if (TryResolveInwardNormalByRoomProbes(
@@ -184,15 +169,9 @@ public static class GeometryHelper
                 normal,
                 room,
                 interiorStepMm,
-                out XYZ roomNormal,
-                out double roomProbeStepMm))
+                out XYZ roomNormal))
         {
             _roomSideGetRoomAtPointCount++;
-            logger?.LogDebug(
-                "RoomSide GetRoomAtPoint Room {RoomId} step={StepMm:F0}mm",
-                room.Id,
-                roomProbeStepMm);
-
             return roomNormal;
         }
 
@@ -331,15 +310,9 @@ public static class GeometryHelper
         XYZ normal,
         IReadOnlyList<List<XYZ>> loops,
         double interiorStepMm,
-        out XYZ inwardNormal,
-        out bool plusInside,
-        out bool minusInside,
-        out double probeStepMm)
+        out XYZ inwardNormal)
     {
         inwardNormal = null!;
-        plusInside = false;
-        minusInside = false;
-        probeStepMm = 0;
         double[] sampleParams = [0.25, 0.5, 0.75];
         double[] stepMm =
         [
@@ -356,12 +329,11 @@ public static class GeometryHelper
 
             foreach (double stepDistanceMm in stepMm)
             {
-                (plusInside, minusInside) = ProbeBothSides(samplePoint, normal, stepDistanceMm, loops);
+                (bool plusInside, bool minusInside) = ProbeBothSides(samplePoint, normal, stepDistanceMm, loops);
 
                 if (plusInside != minusInside)
                 {
                     inwardNormal = plusInside ? normal : normal.Negate();
-                    probeStepMm = stepDistanceMm;
                     return true;
                 }
             }
@@ -380,11 +352,9 @@ public static class GeometryHelper
         XYZ normal,
         Room room,
         double interiorStepMm,
-        out XYZ inwardNormal,
-        out double probeStepMm)
+        out XYZ inwardNormal)
     {
         inwardNormal = null!;
-        probeStepMm = 0;
         double[] sampleParams = [0.25, 0.5, 0.75];
         double[] stepMm =
         [
@@ -408,7 +378,6 @@ public static class GeometryHelper
                 if (plusInRoom != minusInRoom)
                 {
                     inwardNormal = plusInRoom ? normal : normal.Negate();
-                    probeStepMm = stepDistanceMm;
                     return true;
                 }
             }

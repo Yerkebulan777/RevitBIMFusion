@@ -49,11 +49,14 @@ internal static class RoomBoundaryCollector
     }
 
 
-    public static List<RoomLine> CollectBoundaryLines(IEnumerable<Room> rooms, ViewPlan view, ILogger? logger = null)
+    public static RoomCollectResult CollectBoundaryLines(
+        IEnumerable<Room> rooms, ViewPlan view, IList<Element> collected, ILogger? logger = null)
     {
         var segments = new List<RoomBoundarySegment>(1000);
         var weightCache = new Dictionary<ElementId, BoundaryWeight>();
         var unrecognizedGroups = new HashSet<string>(StringComparer.Ordinal);
+        var seenBoundaryIds = new HashSet<ElementId>();
+        var shortDetails = new StringBuilder();
 
         int unresolved = 0;
         int shortCulled = 0;
@@ -61,13 +64,28 @@ internal static class RoomBoundaryCollector
 
         foreach (Room room in rooms)
         {
-            ProcessRoom(room, view, weightCache, unrecognizedGroups, segments, unmatched, ref unresolved, ref shortCulled);
+            ProcessRoom(
+                room,
+                view,
+                weightCache,
+                unrecognizedGroups,
+                segments,
+                unmatched,
+                shortDetails,
+                seenBoundaryIds,
+                ref unresolved,
+                ref shortCulled);
         }
 
-        if (unmatched.Length > 0)
-        {
-            logger?.LogCritical("room-границы: BoundaryId не найден:\n{Details}", unmatched);
-        }
+        RoomLineLog.LogIds(logger, "BoundaryId не найден", unresolved, unmatched);
+
+        RoomLineLog.LogIds(
+            logger,
+            "коротких <" + (int)DimensionThresholds.PreMergeMinSegmentLengthMm + " мм",
+            shortCulled,
+            shortDetails);
+
+        LogCollectedWallsWithoutBoundary(collected, seenBoundaryIds, logger);
 
         if (unrecognizedGroups.Count > 0)
         {
@@ -79,6 +97,7 @@ internal static class RoomBoundaryCollector
         List<RoomLine> mergedLines = RoomLineMerger.MergeLines(finishLines, logger);
         List<RoomLine> offsetLines = RoomOffsetLineBuilder.ApplyOffset(mergedLines, logger);
         List<RoomLine> holeResolvedLines = RoomHolePairResolver.Apply(offsetLines, view, logger);
+        List<RoomLine> afterCull = RoomBoundaryFilter.Apply(holeResolvedLines, logger);
 
         logger?.LogDebug(
             "room-границы: сегментов {Raw} → finish {Finish} → merge {Merged}; без id {Unresolved}; коротких <{MinMm} мм {ShortCulled}",
@@ -89,7 +108,7 @@ internal static class RoomBoundaryCollector
             (int)DimensionThresholds.PreMergeMinSegmentLengthMm,
             shortCulled);
 
-        return RoomBoundaryFilter.Apply(holeResolvedLines, logger);
+        return new RoomCollectResult(finishLines, mergedLines, offsetLines, holeResolvedLines, afterCull);
     }
 
     // Двухфазный обход IFC-петель: (1) ElementId + тесселляция + площадь → внешний = max |area|;
@@ -101,6 +120,8 @@ internal static class RoomBoundaryCollector
         HashSet<string> unrecognizedGroups,
         List<RoomBoundarySegment> segments,
         StringBuilder unmatched,
+        StringBuilder shortDetails,
+        HashSet<ElementId> seenBoundaryIds,
         ref int unresolved,
         ref int shortCulled)
     {
@@ -127,26 +148,32 @@ internal static class RoomBoundaryCollector
                 IList<XYZ> points = curve.Tessellate();
                 AppendPolygonPoints(points, polygon);
 
-                if (UnitManager.FootToWholeMm(curve.ApproximateLength) < DimensionThresholds.PreMergeMinSegmentLengthMm)
-                {
-                    shortCulled++;
-                    continue;
-                }
-
+                double lengthMm = UnitManager.FootToWholeMm(curve.ApproximateLength);
                 XYZ midpoint = curve.Evaluate(0.5, true);
                 ElementId elementId = ResolveElementId(midpoint, candidates);
 
+                if (lengthMm < DimensionThresholds.PreMergeMinSegmentLengthMm)
+                {
+                    shortCulled++;
+                    RoomLineLog.AppendId(shortDetails, elementId);
+                    if (elementId != ElementId.InvalidElementId)
+                    {
+                        _ = seenBoundaryIds.Add(elementId);
+                    }
+
+                    continue;
+                }
+
                 if (elementId == ElementId.InvalidElementId)
                 {
-                    _ = unmatched.Append("room=").Append(room.Id);
-                    _ = unmatched.Append(" prev=").Append(lastResolvedId);
-                    _ = unmatched.Append(" mid=(");
-                    _ = unmatched.Append(UnitManager.FootToWholeMm(midpoint.X));
-                    _ = unmatched.Append(',');
-                    _ = unmatched.Append(UnitManager.FootToWholeMm(midpoint.Y));
-                    _ = unmatched.Append(") мм\n");
+                    RoomLineLog.AppendId(unmatched, lastResolvedId);
                     elementId = lastResolvedId;
                     unresolved++;
+                }
+
+                if (elementId != ElementId.InvalidElementId)
+                {
+                    _ = seenBoundaryIds.Add(elementId);
                 }
 
                 lastResolvedId = elementId;
@@ -338,5 +365,23 @@ internal static class RoomBoundaryCollector
     }
 
 
+    private static void LogCollectedWallsWithoutBoundary(
+        IList<Element> collected, HashSet<ElementId> seenBoundaryIds, ILogger? logger)
+    {
+        var missing = new StringBuilder();
+        int count = 0;
 
+        foreach (Element element in collected)
+        {
+            if (element is not Wall || seenBoundaryIds.Contains(element.Id))
+            {
+                continue;
+            }
+
+            RoomLineLog.AppendId(missing, element.Id);
+            count++;
+        }
+
+        RoomLineLog.LogIds(logger, "room-miss не граница помещения", count, missing);
+    }
 }
