@@ -1,8 +1,6 @@
-using System.Text;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using GeometryUtils;
-using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -29,8 +27,7 @@ internal static class PerimeterContour
     internal static BuildResult Build(
         IReadOnlyList<WallContourSourceSegment> rawWallSegments,
         IReadOnlyList<WallContourSourceSegment> rawColumnAxisSegments,
-        View view,
-        ILogger? logger = null)
+        View view)
     {
         // 1. Дуговые стены → описанные прямые стороны (чтобы слиться с примыкающими стенами).
         IReadOnlyList<WallContourSourceSegment> boxedWallSegments = WallContourCurveBoxer.BoxCurvedRuns(
@@ -39,13 +36,9 @@ internal static class PerimeterContour
             _minTurnSin,
             GeometryTolerance);
 
-        LogBoxedCurves(rawWallSegments, boxedWallSegments, logger);
-
         // 2. Слияние коллинеарных осей стен и колонн.
         IReadOnlyList<WallContourSourceSegment> sources = MergeContourSegments(boxedWallSegments, rawColumnAxisSegments);
         int wallCount = sources.Select(segment => segment.SourceId).Distinct().Count();
-
-        LogAbsorbedWallIds(rawWallSegments, sources, logger);
 
         // 3. Сопряжение углов.
         WallContourBuildResult contour = WallContourRayCloser.Close(
@@ -56,9 +49,6 @@ internal static class PerimeterContour
             _minTurnSin,
             _maxParallelStubSin,
             _collinearPerp);
-
-        LogHangInfo(contour.Hangs, logger);
-        LogDroppedInfo(contour.Dropped, logger);
 
         var columnIds = new HashSet<long>(rawColumnAxisSegments.Select(segment => segment.SourceId));
         var arcIds = new HashSet<long>(
@@ -82,33 +72,24 @@ internal static class PerimeterContour
                            && !columnIds.Contains(source.SourceId)
                            && !arcIds.Contains(source.SourceId))
                        .ToList(),
-                   _facadeExtendMax,
-                   "facade-extend",
-                   logger)
+                   _facadeExtendMax)
                ?? contour;
 
         contour = TryStitchFallback(
                    contour,
                    sources.Where(source => !droppedIds.Contains(source.SourceId)).ToList(),
-                   _maxExtension,
-                   "tip-stitch",
-                   logger)
+                   _maxExtension)
                ?? contour;
-
-        if (contour.FailureReason is not null)
-        {
-            logger?.LogWarning("контур: {Reason}", contour.FailureReason);
-        }
 
         // 4. Revit-линии (валидные стороны + оси висящих участков).
         double elevation = view.Origin.Z;
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
 
-        List<Line> contourLines = ToRevitContourLines(contour.Edges, elevation, shortCurveTolerance, logger);
+        List<Line> contourLines = ToRevitContourLines(contour.Edges, elevation, shortCurveTolerance);
         IReadOnlyList<WallContourHangInfo> drawableHangs = contour.Hangs
             .Where(hang => !columnIds.Contains(hang.SourceId) && !arcIds.Contains(hang.SourceId))
             .ToList();
-        List<Line> hangLines = ToRevitHangLines(sources, drawableHangs, elevation, shortCurveTolerance, logger);
+        List<Line> hangLines = ToRevitHangLines(sources, drawableHangs, elevation, shortCurveTolerance);
 
         return new BuildResult(contourLines, hangLines, wallCount, rawColumnAxisSegments.Count, contour.Stats);
     }
@@ -116,9 +97,7 @@ internal static class PerimeterContour
     private static WallContourBuildResult? TryStitchFallback(
         WallContourBuildResult contour,
         IReadOnlyList<WallContourSourceSegment> stitchSources,
-        double maxExtension,
-        string label,
-        ILogger? logger)
+        double maxExtension)
     {
         if (contour.FailureReason is null)
         {
@@ -146,10 +125,6 @@ internal static class PerimeterContour
             return null;
         }
 
-        logger?.LogInformation(
-            "{Label}: контур замкнут (Close: {Reason})",
-            label,
-            contour.FailureReason);
         return stitched with { Dropped = contour.Dropped, Stats = contour.Stats };
     }
 
@@ -176,31 +151,20 @@ internal static class PerimeterContour
     private static List<Line> ToRevitContourLines(
         IReadOnlyList<WallContourEdge> edges,
         double elevation,
-        double shortCurveTolerance,
-        ILogger? logger)
+        double shortCurveTolerance)
     {
         var lines = new List<Line>(edges.Count);
 
-        for (int index = 0; index < edges.Count; index++)
+        foreach (WallContourEdge edge in edges)
         {
-            WallContourEdge edge = edges[index];
-
             if (!IsParallelToWall(edge))
             {
-                logger?.LogWarning(
-                    "контур: сторона {Index} (стена {ElementId}) не параллельна — пропуск",
-                    index,
-                    edge.SourceId);
                 continue;
             }
 
             if (TryCreateLine(edge.Start, edge.End, elevation, shortCurveTolerance, out Line? line))
             {
                 lines.Add(line!);
-            }
-            else
-            {
-                logger?.LogWarning("контур: сторона {Index} отклонена (длина) — пропуск", index);
             }
         }
 
@@ -224,8 +188,7 @@ internal static class PerimeterContour
         IReadOnlyList<WallContourSourceSegment> sources,
         IReadOnlyList<WallContourHangInfo> hangs,
         double elevation,
-        double shortCurveTolerance,
-        ILogger? logger)
+        double shortCurveTolerance)
     {
         if (hangs.Count == 0)
         {
@@ -250,10 +213,6 @@ internal static class PerimeterContour
             if (TryCreateLine(source.Start, source.End, elevation, shortCurveTolerance, out Line? line))
             {
                 hangLines.Add(line!);
-            }
-            else
-            {
-                logger?.LogWarning("контур: диагностика стены {ElementId} отклонена — пропуск", source.SourceId);
             }
         }
 
@@ -283,114 +242,5 @@ internal static class PerimeterContour
 
         line = Line.CreateBound(start, end);
         return true;
-    }
-
-    private static void LogAbsorbedWallIds(
-        IReadOnlyList<WallContourSourceSegment> rawWallSegments,
-        IReadOnlyList<WallContourSourceSegment> mergedSegments,
-        ILogger? logger)
-    {
-        if (logger is null || rawWallSegments.Count == 0)
-        {
-            return;
-        }
-
-        var survivorIds = new HashSet<long>(mergedSegments.Select(segment => segment.SourceId));
-        var absorbedIds = new HashSet<long>();
-
-        foreach (WallContourSourceSegment segment in rawWallSegments)
-        {
-            if (!survivorIds.Contains(segment.SourceId))
-            {
-                _ = absorbedIds.Add(segment.SourceId);
-            }
-        }
-
-        if (absorbedIds.Count == 0)
-        {
-            return;
-        }
-
-        var lines = new StringBuilder();
-        foreach (long wallId in absorbedIds)
-        {
-            RoomLineLog.AppendId(lines, wallId);
-        }
-
-        RoomLineLog.LogIds(logger, "контур: поглощено коллинеарным merge", absorbedIds.Count, lines);
-    }
-
-    private static void LogBoxedCurves(
-        IReadOnlyList<WallContourSourceSegment> rawWallSegments,
-        IReadOnlyList<WallContourSourceSegment> boxedWallSegments,
-        ILogger? logger)
-    {
-        if (logger is null || rawWallSegments.Count == 0)
-        {
-            return;
-        }
-
-        Dictionary<long, int> before = CountSegmentsBySource(rawWallSegments);
-        Dictionary<long, int> after = CountSegmentsBySource(boxedWallSegments);
-        int boxed = before.Count(pair =>
-            pair.Value >= 2 && after.TryGetValue(pair.Key, out int count) && count != pair.Value);
-
-        if (boxed > 0)
-        {
-            logger.LogDebug("контур: дуг → стороны: {Count}", boxed);
-        }
-    }
-
-    private static Dictionary<long, int> CountSegmentsBySource(IReadOnlyList<WallContourSourceSegment> segments)
-    {
-        var counts = new Dictionary<long, int>();
-
-        foreach (WallContourSourceSegment segment in segments)
-        {
-            _ = counts.TryGetValue(segment.SourceId, out int count);
-            counts[segment.SourceId] = count + 1;
-        }
-
-        return counts;
-    }
-
-    private static void LogDroppedInfo(IReadOnlyList<WallContourDroppedInfo> dropped, ILogger? logger)
-    {
-        if (logger is null || dropped.Count == 0)
-        {
-            return;
-        }
-
-        var lines = new StringBuilder();
-        var seen = new HashSet<long>();
-        foreach (WallContourDroppedInfo info in dropped)
-        {
-            if (seen.Add(info.SourceId))
-            {
-                RoomLineLog.AppendId(lines, info.SourceId);
-            }
-        }
-
-        RoomLineLog.LogIds(logger, "контур: отброшено до сопряжения углов", seen.Count, lines);
-    }
-
-    private static void LogHangInfo(IReadOnlyList<WallContourHangInfo> hangs, ILogger? logger)
-    {
-        if (logger is null || hangs.Count == 0)
-        {
-            return;
-        }
-
-        var hangIds = new StringBuilder();
-        var seen = new HashSet<long>();
-        foreach (WallContourHangInfo info in hangs)
-        {
-            if (seen.Add(info.SourceId))
-            {
-                RoomLineLog.AppendId(hangIds, info.SourceId);
-            }
-        }
-
-        RoomLineLog.LogIds(logger, "контур: висящих", seen.Count, hangIds, LogLevel.Warning);
     }
 }

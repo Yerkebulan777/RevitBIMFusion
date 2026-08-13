@@ -21,7 +21,7 @@ public class DocsLogConsistencyTests
     private static readonly string[] LogPrefixes =
     [
         "периметр:", "flood:", "flood-подозрение:", "контур:",
-        "room-границы:", "отсев линий:", "room-линии:", "debug-линии:",
+        "room-границы:", "отсев линий:", "room-линии:", "debug-линии:", "debug-стили:", "room-ifc",
         "RB включено", "merge по помещениям и общий:", "room-group:", "room-угол:", "room-drop:", "RoomSide",
         "== Итог:", "=== AutoDimension:", "знак нормали", "без id",
         "коротких по весу",

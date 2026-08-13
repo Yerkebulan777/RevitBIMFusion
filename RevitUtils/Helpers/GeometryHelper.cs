@@ -144,7 +144,7 @@ public static class GeometryHelper
 
         if (TryGetRoomPolygon(room, out List<List<XYZ>> loops))
         {
-            if (TryResolveInwardNormalByWinding(segment, loops, polygonProbeMm, out XYZ windingNormal))
+            if (TryResolveInwardNormalByWinding(segment, loops, polygonProbeMm, _finishEdgeMatchToleranceMm, out XYZ windingNormal))
             {
                 _roomSideWindingCount++;
                 return windingNormal;
@@ -205,11 +205,17 @@ public static class GeometryHelper
     }
 
 
+    // Допуск сопоставления ребра для внутренней/finish-нормали (ResolveRoomSideNormal) — узкий,
+    // проверенный на реальных проектах. Ray-fallback (TryResolveOutwardNormalByWinding) сознательно
+    // берёт более широкий polygonProbeMm — грани border-кривых там дальше от расчётного ребра.
+    private const double _finishEdgeMatchToleranceMm = 100.0;
+
     // Уровень 1: нормаль по обходу полигона (winding).
     private static bool TryResolveInwardNormalByWinding(
         Line segment,
         IReadOnlyList<List<XYZ>> loops,
         double polygonProbeMm,
+        double edgeMatchToleranceMm,
         out XYZ inwardNormal)
     {
         inwardNormal = null!;
@@ -227,7 +233,7 @@ public static class GeometryHelper
         XYZ mid = segment.Evaluate(0.5, true);
 
         const double parallelTolerance = 0.985;
-        double maxPerpDistance = UnitManager.MmToFoot(100.0);
+        double maxPerpDistance = UnitManager.MmToFoot(edgeMatchToleranceMm);
 
         int bestLoop = -1;
         int bestEdge = -1;
@@ -292,8 +298,16 @@ public static class GeometryHelper
 
         (bool plusInside, bool minusInside) = ProbeBothSides(mid, inwardNormal, polygonProbeMm, loops);
 
-        // Страховка: правим знак только когда проба однозначна.
-        if (minusInside && !plusInside)
+        if (plusInside == minusInside)
+        {
+            // Проба неоднозначна (обе стороны внутри или обе снаружи) — знак недостоверен. Отдаём
+            // «не сматчилось», чтобы вызывающий код упал на следующий уровень (ResolveRoomSideNormal —
+            // polygon-probe/GetRoomAtPoint; ray-fallback — без нормали), а не тихо взял возможный неверный знак.
+            inwardNormal = null!;
+            return false;
+        }
+
+        if (minusInside)
         {
             inwardNormal = inwardNormal.Negate();
         }
@@ -314,8 +328,10 @@ public static class GeometryHelper
         double polygonProbeMm,
         out XYZ outwardNormal)
     {
+        // Допуск сопоставления ребра здесь — сам polygonProbeMm (шире, чем у finish-нормали): border-кривые
+        // ray-fallback дальше от расчётного ребра полигона, чем finish-грани.
         if (TryGetRoomPolygon(room, out List<List<XYZ>> loops)
-            && TryResolveInwardNormalByWinding(segment, loops, polygonProbeMm, out XYZ inwardNormal))
+            && TryResolveInwardNormalByWinding(segment, loops, polygonProbeMm, polygonProbeMm, out XYZ inwardNormal))
         {
             outwardNormal = inwardNormal.Negate();
             return true;

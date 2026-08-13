@@ -87,25 +87,34 @@ internal static class RoomLineWallExtender
         return reach;
     }
 
-    // Общая для 9.5 и ray-fallback привязки (шаг 6.4) коллекция осей стен активного вида.
+    // Общая для шага 7 и ray-fallback привязки (шаг 2.5) коллекция осей стен активного вида.
+    // Тесселяция вместо ветвления Line/Arc — единый путь без спецкейса для дуговых стен.
     internal static List<AxisTarget> CollectWallAxes(View view)
     {
         var axes = new List<AxisTarget>();
+        double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
 
         foreach (Element element in new FilteredElementCollector(view.Document, view.Id)
                      .OfCategory(BuiltInCategory.OST_Walls)
                      .WhereElementIsNotElementType())
         {
-            // Curtain wall не отдаёт Wall.Width (см. RoomBoundingFilter); дуговые оси — backlog P1.
+            // Curtain wall не отдаёт Wall.Width (см. RoomBoundingFilter).
             if (element is not Wall wall
                 || wall.WallType?.Kind == WallKind.Curtain
-                || wall.Location is not LocationCurve { Curve: Line axis }
-                || !AxisTarget.TryCreate(axis, wall.Width / 2.0, wall.Id, out AxisTarget target))
+                || wall.Location is not LocationCurve { Curve: Curve curve })
             {
                 continue;
             }
 
-            axes.Add(target);
+            double halfWidth = wall.Width / 2.0;
+
+            foreach ((XYZ start, XYZ end) in CurveHelper.TessellateSegments(curve, shortCurveTolerance))
+            {
+                if (AxisTarget.TryCreate(Line.CreateBound(start, end), halfWidth, wall.Id, out AxisTarget target))
+                {
+                    axes.Add(target);
+                }
+            }
         }
 
         return axes;

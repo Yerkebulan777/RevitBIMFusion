@@ -63,7 +63,12 @@ internal static class RoomBoundaryCollector
         int noId = 0;
         int shortCulled = 0;
         int rayResolved = 0;
+        int rayInverted = 0;
         var rayIds = new StringBuilder();
+        var ifcClosure = new IfcClosureLog();
+        int gapInserted = 0;
+        int gapCorners = 0;
+        int gapCollinear = 0;
 
         foreach (Room room in rooms)
         {
@@ -78,11 +83,22 @@ internal static class RoomBoundaryCollector
                 rayIds,
                 shortDetails,
                 seenBoundaryIds,
+                ifcClosure,
                 ref noId,
                 ref shortCulled,
-                ref rayResolved);
+                ref rayResolved,
+                ref rayInverted,
+                ref gapInserted,
+                ref gapCorners,
+                ref gapCollinear);
         }
 
+        ifcClosure.Write(logger);
+        logger?.LogDebug(
+            "room-ifc разрывы: вставлено {Inserted}, угол {Corners}, коллинеарных {Collinear}",
+            gapInserted,
+            gapCorners,
+            gapCollinear);
         RoomLineLog.LogIds(logger, "BoundaryId по лучу", rayResolved, rayIds);
 
         RoomLineLog.LogIds(
@@ -106,19 +122,21 @@ internal static class RoomBoundaryCollector
         List<RoomLine> afterCull = RoomBoundaryFilter.Apply(holeResolvedLines, logger);
 
         logger?.LogDebug(
-            "room-границы: сегментов {Raw} → finish {Finish} → merge {Merged}; без id {NoId}; по лучу {Ray}; коротких <{MinMm} мм {ShortCulled}",
+            "room-границы: сегментов {Raw} → finish {Finish} → merge {Merged}; без id {NoId}; по лучу {Ray} (инверсия {Inverted}); коротких <{MinMm} мм {ShortCulled}",
             segments.Count,
             finishLines.Count,
             mergedLines.Count,
             noId,
             rayResolved,
+            rayInverted,
             (int)DimensionThresholds.PreMergeMinSegmentLengthMm,
             shortCulled);
 
         return new RoomCollectResult(finishLines, mergedLines, offsetLines, holeResolvedLines, afterCull);
     }
 
-    // Двухфазный обход IFC-петель: (1) тесселляция + полигон + прямое сопоставление ElementId по
+    // Двухфазный обход IFC-петель: (0) закрытие разрывов (вставка / угол / середина) до ElementId;
+    // (1) тесселляция + полигон + прямое сопоставление ElementId по
     // середине кривой; площадь → внешний = max |area|; полигон регистрируется (RegisterRoomPolygon),
     // после чего доступна сторона помещения. (2) неопознанные кривые длиннее BoundaryIdRayMinLengthMm —
     // луч наружу (из той же winding-нормали, что у finish-линий) до ближайшей стены; промах остаётся
@@ -134,11 +152,18 @@ internal static class RoomBoundaryCollector
         StringBuilder rayIds,
         StringBuilder shortDetails,
         HashSet<ElementId> seenBoundaryIds,
+        IfcClosureLog ifcClosure,
         ref int noId,
         ref int shortCulled,
-        ref int rayResolved)
+        ref int rayResolved,
+        ref int rayInverted,
+        ref int gapInserted,
+        ref int gapCorners,
+        ref int gapCollinear)
     {
-        IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true);
+        IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true)
+            ?? Array.Empty<CurveLoop>();
+        ifcClosure.Record(room, curveLoops);
 
         List<MatchCandidate> candidates = BuildMatchCandidates(room);
         var holeWeightCache = new Dictionary<ElementId, BoundaryWeight>();
@@ -151,7 +176,7 @@ internal static class RoomBoundaryCollector
             var polygon = new List<XYZ>();
             var curves = new List<(ElementId DirectId, IList<XYZ> Points, XYZ Midpoint, double LengthMm)>();
 
-            foreach (Curve curve in curveLoop)
+            foreach (Curve curve in RoomIfcLoopCloser.Close(curveLoop, ref gapInserted, ref gapCorners, ref gapCollinear))
             {
                 IList<XYZ> points = curve.Tessellate();
                 AppendPolygonPoints(points, polygon);
@@ -225,11 +250,17 @@ internal static class RoomBoundaryCollector
                 if (resolvedId == ElementId.InvalidElementId
                     && lengthMm > DimensionThresholds.BoundaryIdRayMinLengthMm)
                 {
-                    ElementId rayId = ResolveByWallRay(midpoint, points, room, wallAxes, out double hitMm, logger);
+                    ElementId rayId = ResolveByWallRay(midpoint, points, room, wallAxes, out double hitMm, out bool viaMirror, logger);
 
                     if (rayId != ElementId.InvalidElementId)
                     {
                         rayResolved++;
+
+                        if (viaMirror)
+                        {
+                            rayInverted++;
+                        }
+
                         RoomLineLog.AppendIdWithMm(rayIds, rayId, hitMm);
                         resolvedId = rayId;
                     }
@@ -362,28 +393,38 @@ internal static class RoomBoundaryCollector
     }
 
 
-    // Ray-fallback (6.4): кривая не сопоставилась с гранями комнаты → луч от середины кривой по
+    // Ray-fallback (2.5): кривая не сопоставилась с гранями комнаты → луч от середины кривой по
     // наружной нормали (из winding-механизма GeometryHelper: та же сторона, что у finish-линий, но
     // наружу) до ближайшей стены активного вида; грань ближе BoundaryIdRayMaxMm → её ElementId.
-    // hitDistanceMm — дистанция до грани стены вдоль луча (для DBG).
+    // Двойной fallback: если прямой луч промахнулся, а зеркальный (в противоположную сторону) попал
+    // в допуск — это инверсия знака winding-нормали, а не отсутствие стены; принимаем зеркальное
+    // попадание и громко логируем (LogWarning), чтобы инверсия оставалась на виду, а не тихо лечилась.
+    // hitDistanceMm — дистанция до грани стены вдоль луча (для DBG); viaMirror — попадание зеркальным лучом.
     private static ElementId ResolveByWallRay(
         XYZ midpoint, IList<XYZ> points, Room room, IReadOnlyList<AxisTarget> wallAxes,
-        out double hitDistanceMm, ILogger? logger)
+        out double hitDistanceMm, out bool viaMirror, ILogger? logger)
     {
         hitDistanceMm = 0;
+        viaMirror = false;
 
         // Winding-сопоставление по подхорде тесселляции вокруг середины: для дуг полная хорда
         // не совпадает ни с одним ребром полигона (полигон — ломаная по точкам тесселляции).
         int middle = (points.Count - 1) / 2;
 
-        if (points[0].IsAlmostEqualTo(points[^1])
-            || points[middle].IsAlmostEqualTo(points[middle + 1])
-            || !GeometryHelper.TryResolveOutwardNormalByWinding(
+        if (points[0].IsAlmostEqualTo(points[^1]) || points[middle].IsAlmostEqualTo(points[middle + 1]))
+        {
+            return ElementId.InvalidElementId;
+        }
+
+        if (!GeometryHelper.TryResolveOutwardNormalByWinding(
                 Line.CreateBound(points[middle], points[middle + 1]),
                 room,
                 DimensionThresholds.RoomPolygonProbeMm,
                 out XYZ outward))
         {
+            logger?.LogDebug(
+                "[DEBUG-ray] no-normal: lenMm={Len}",
+                UnitManager.FootToWholeMm(points[^1].DistanceTo(points[0])));
             return ElementId.InvalidElementId;
         }
 
@@ -418,18 +459,35 @@ internal static class RoomBoundaryCollector
             return wallAxes[index].Id;
         }
 
-        // Временная диагностика промаха: зеркальный луч в противоположную сторону. outwardMm ≈ 0
-        // при верном направлении (своя стена); oppositeMm ≈ 0 при инверсии знака winding.
-        _ = RayCast.NearestFaceAxis(
+        // Двойной fallback: зеркальный луч в противоположную сторону. outwardMm ≈ 0 при верном
+        // направлении (своя стена); oppositeMm ≈ 0 при инверсии знака winding. Принимаем зеркальное
+        // попадание, только если прямое направление не нашло рядом ничего похожего на стену —
+        // nearestFaceDistance (без допуска) минимум в BoundaryIdRayMirrorMinRatio раз дальше зеркального
+        // попадания. Иначе это могла быть просто соседняя стена по другую сторону, а не инверсия знака.
+        int mirrorIndex = RayCast.NearestFaceAxis(
             rayOrigin,
             rayDirection.Negate(),
             axes,
             maxFaceDistance,
             Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0),
             ParallelEpsilon,
-            out _,
+            out double mirrorFaceDistance,
             out _,
             out double oppositeFace);
+
+        if (mirrorIndex >= 0
+            && nearestFaceDistance >= mirrorFaceDistance * DimensionThresholds.BoundaryIdRayMirrorMinRatio)
+        {
+            viaMirror = true;
+            hitDistanceMm = UnitManager.FootToWholeMm(mirrorFaceDistance);
+
+            logger?.LogWarning(
+                "[DEBUG-ray] winding-инверсия: id={ElementId} hitMm={HitMm}",
+                wallAxes[mirrorIndex].Id,
+                hitDistanceMm);
+
+            return wallAxes[mirrorIndex].Id;
+        }
 
         logger?.LogDebug(
             "[DEBUG-ray] miss: lenMm={Len} axes={Axes} perp={Perp} outwardMm={Outward} oppositeMm={Opposite}",
@@ -492,5 +550,69 @@ internal static class RoomBoundaryCollector
         }
 
         RoomLineLog.LogIds(logger, "room-miss не граница помещения", count, missing);
+    }
+
+
+    // Сводка IsOpen() по IFC-петлям комнаты: любая открытая петля (внешняя или дыра) → разомкнут.
+    private sealed class IfcClosureLog
+    {
+        private readonly StringBuilder _closed = new();
+        private readonly StringBuilder _open = new();
+        private readonly StringBuilder _empty = new();
+        private int _closedCount;
+        private int _openCount;
+        private int _emptyCount;
+
+        public void Record(Room room, IList<CurveLoop> loops)
+        {
+            if (loops.Count == 0)
+            {
+                _emptyCount++;
+                AppendRoomNumber(_empty, room);
+                return;
+            }
+
+            foreach (CurveLoop loop in loops)
+            {
+                if (loop.IsOpen())
+                {
+                    _openCount++;
+                    AppendRoomNumber(_open, room);
+                    return;
+                }
+            }
+
+            _closedCount++;
+            AppendRoomNumber(_closed, room);
+        }
+
+        public void Write(ILogger? logger)
+        {
+            if (_closedCount > 0)
+            {
+                logger?.LogDebug("room-ifc замкнуты {Count}: {Numbers}", _closedCount, _closed);
+            }
+
+            if (_openCount > 0)
+            {
+                logger?.LogDebug("room-ifc разомкнуты {Count}: {Numbers}", _openCount, _open);
+            }
+
+            if (_emptyCount > 0)
+            {
+                logger?.LogDebug("room-ifc без контура {Count}: {Numbers}", _emptyCount, _empty);
+            }
+        }
+
+        private static void AppendRoomNumber(StringBuilder ids, Room room)
+        {
+            if (ids.Length > 0)
+            {
+                _ = ids.Append(',');
+            }
+
+            string number = room.Number;
+            _ = ids.Append('№').Append(string.IsNullOrWhiteSpace(number) ? room.Id.ToString() : number);
+        }
     }
 }

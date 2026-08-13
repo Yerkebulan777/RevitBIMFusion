@@ -28,7 +28,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         IList<Element> collected = ViewHelper.CollectVisibleElements(doc, view, _collectCategories);
         LogWallsNotCollected(doc, view, collected);
 
-        PerimeterFindResult perimeterFindResult = PerimeterElementFinder.FindPerimeterElements(collected, logger);
+        PerimeterFindResult perimeterFindResult = PerimeterElementFinder.FindPerimeterElements(collected);
 
         if (perimeterFindResult.SelectedCount == 0)
         {
@@ -43,12 +43,13 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         if (TransactionHelper.CreateTransaction(doc, "Auto Dimension debug lines", () =>
             {
+                // До отрисовки: иначе линии прошлого запуска остаются под новыми (backlog P2).
+                _ = PlanDebugLineHelper.RemovePreviousDebugLines(
+                    doc, view, logger, [.. DebugWorksets.StyleNames, .. DebugWorksets.PreviousStyleNames]);
+                PlanDebugLineHelper.TryDeleteNonBuiltInLineStyles(doc, logger);
                 DebugWorksets styles = DebugWorksets.Ensure(doc);
 
-                // До отрисовки: иначе линии прошлого запуска остаются под новыми (backlog P2).
-                _ = PlanDebugLineHelper.RemovePreviousDebugLines(doc, view, logger, DebugWorksets.StyleNames);
-
-                perimeterDrawn = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, styles.Perimeter, logger);
+                perimeterDrawn = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, styles.Perimeter);
 
                 roomDrawn = RoomDimensionService.DrawStageLines(doc, view, stages, lines, styles, logger);
             },

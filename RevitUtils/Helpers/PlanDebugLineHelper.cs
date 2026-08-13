@@ -45,6 +45,47 @@ public static class PlanDebugLineHelper
     }
 
 
+    /// <summary>Пытается удалить все пользовательские подкатегории «Линии».
+    /// Встроенные (отрицательный Id) не трогает; занятые Revit не отдаёт — пропускаем.
+    /// Требует открытой транзакции.</summary>
+    public static void TryDeleteNonBuiltInLineStyles(Document doc, ILogger? logger = null)
+    {
+        Category lines = doc.Settings.Categories.get_Item(BuiltInCategory.OST_Lines);
+        var pending = new List<ElementId>();
+
+        foreach (Category sub in lines.SubCategories)
+        {
+            if (GetRawId(sub.Id) < 0)
+            {
+                continue;
+            }
+
+            pending.Add(sub.Id);
+        }
+
+        int deleted = 0;
+        int busy = 0;
+
+        foreach (ElementId id in pending)
+        {
+            try
+            {
+                _ = doc.Delete(id);
+                deleted++;
+            }
+            catch (Autodesk.Revit.Exceptions.ApplicationException)
+            {
+                busy++;
+            }
+        }
+
+        if (deleted > 0 || busy > 0)
+        {
+            logger?.LogDebug("debug-стили: удалено {Deleted}, занято {Busy}", deleted, busy);
+        }
+    }
+
+
     /// <summary>Удаляет отладочные линии прежнего запуска на этом виде — только помеченные
     /// своими подкатегориями, пользовательские detail-линии не трогает.
     /// Требует открытой транзакции.</summary>
@@ -139,6 +180,14 @@ public static class PlanDebugLineHelper
 
         _ = styleIds.Add(subCategories.get_Item(styleName).GetGraphicsStyle(GraphicsStyleType.Projection).Id);
     }
+
+
+    private static long GetRawId(ElementId id) =>
+#if NET5_0_OR_GREATER || REVIT2024
+        id.Value;
+#else
+        id.IntegerValue;
+#endif
 
 
     private static Line ProjectToViewPlane(Line line, View view)

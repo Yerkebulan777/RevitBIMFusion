@@ -17,7 +17,7 @@ internal static class RoomDimensionService
         ILogger? logger = null)
     {
         int finishDrawn = DrawDebugLines(
-            doc, view, stages.Finish, DebugWorksets.FinishColor, 2, styles.Finish, logger);
+            doc, view, stages.Finish, color: null, 2, styles.Finish, logger);
         int mergeDrawn = DrawDebugLines(
             doc, view, stages.Merged, DebugWorksets.MergeColor, 4, styles.Merge, logger);
         int offsetDrawn = DrawDebugLines(
@@ -50,7 +50,7 @@ internal static class RoomDimensionService
         Document doc,
         View view,
         IReadOnlyList<RoomLine> lines,
-        Color color,
+        Color? color,
         int weight,
         ElementId lineStyleId,
         ILogger? logger)
@@ -64,11 +64,13 @@ internal static class RoomDimensionService
                 continue;
             }
 
+            Color lineColor = color ?? DebugWorksets.FinishColorForWeight(line.Weight);
+
             if (PlanDebugLineHelper.TryDraw(
                     doc,
                     view,
                     dimLine,
-                    color,
+                    lineColor,
                     weight,
                     logger,
                     out _,

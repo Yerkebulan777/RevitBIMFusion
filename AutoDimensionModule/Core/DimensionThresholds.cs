@@ -41,23 +41,33 @@ internal static class DimensionThresholds
 
     // ── Finish-контур помещений + двухэтапный merge ──────────────────────────────────
 
-    // Допуск поперечного сближения границ при merge (Δperp) и закрытия перпендикулярного угла Г (шаг 8.1).
+    // Допуск поперечного сближения границ при merge (Δperp) и закрытия перпендикулярного угла Г (шаг 3.1).
     public const double FinishBoundaryMergeMm = 300.0;
     // Допуск сопоставления элементов границы.
     public const double ElementMatchToleranceMm = 300.0;
-    // Ray-fallback привязки (шаг 6.4): луч до стены только для кривых длиннее порога —
-    // короче грань всё равно срежется на 9.3 по длине.
+    // Ray-fallback привязки (шаг 2.5): луч до стены только для кривых длиннее порога —
+    // короче грань всё равно срежется на 6.1 по длине.
     public const double BoundaryIdRayMinLengthMm = 100.0;
     // Max дистанция от середины кривой до грани стены вдоль луча ray-fallback.
     public const double BoundaryIdRayMaxMm = 300.0;
-    // В сборе (шаг 6): IFC-кривая с ApproximateLength короче порога не становится сегментом (мелкие ступени контура).
+    // Двойной fallback (2.5): зеркальный луч принимается только когда прямое направление не нашло
+    // ничего похожего рядом — nearestFaceDistance (без учёта допуска) минимум во столько раз дальше
+    // зеркального попадания. Иначе это не инверсия знака, а случайная стена с другой стороны.
+    public const double BoundaryIdRayMirrorMinRatio = 2.0;
+    // В сборе (шаг 2): IFC-кривая с ApproximateLength короче порога не становится сегментом (мелкие ступени контура).
     public const double PreMergeMinSegmentLengthMm = 50.0;
+    // Разрыв IFC-петли (стык конец→начало соседней кривой, включая последнюю с первой).
+    // Угол Г закрывается всегда (дотяг до пересечения). Иначе: больше порога — вставить ребро;
+    // меньше — коллинеарные на середину зазора.
+    public const double IfcLoopGapMm = 500.0;
+    // Max |Δperp| чтобы два соседних ребра IFC считать коллинеарными при зазоре < IfcLoopGapMm.
+    public const double IfcLoopCollinearPerpMm = 50.0;
     // В Build до merge: реально скрытый на виде сегмент короче порога не становится finish-линией.
     public const double PreMergeHiddenMinLengthMm = 1500.0;
 
     // ── Единый фильтр после merge (по весу / sharedSmall / вложенные встречные) ──────
 
-    // Минимальный порог длины итоговой линии (шаг 9.3): RoomHole / Insulation / Wall.
+    // Минимальный порог длины итоговой линии (шаг 6.1): RoomHole / Insulation / Wall.
     public const double PostMergeMinLengthMm = 100.0;
 
     public static double MinLengthMmForWeight(BoundaryWeight weight) => weight switch
@@ -73,19 +83,19 @@ internal static class DimensionThresholds
     // Допуск длины общей границы помещений.
     public const double SharedBoundaryLengthToleranceMm = 300.0;
     // Max зазор смещённых параллельных линий со встречными нормалями: короткая, целиком вложенная
-    // по длине, отсеивается (шаг 9.4a).
+    // по длине, отсеивается (шаг 6.3).
     public const double NestedOppositeMaxGapMm = 1500.0;
 
-    // Множитель CollinearGapMm для пар merge с участием RoomHole (шаг 8).
+    // Множитель CollinearGapMm для пар merge с участием RoomHole (шаг 3).
     public const double RoomHoleMergeGapFactor = 3.0;
-    // Max |Δperp| для hole-пары без общей комнаты (шаг 9.2).
+    // Max |Δperp| для hole-пары без общей комнаты (шаг 5).
     public const double RoomHolePairMaxPerpMm = 1500.0;
-    // Max досягаемость конца победителя hole-пары до Grid/стены (шаг 9.2).
+    // Max досягаемость конца победителя hole-пары до Grid/стены (шаг 5).
     public const double RoomHoleExtendMaxMm = 3000.0;
-    // Конец «вплотную» к Grid → удлинение только к оси (шаг 9.2).
+    // Конец «вплотную» к Grid → удлинение только к оси (шаг 5).
     public const double RoomHoleGridFlushMm = 500.0;
 
-    // ── Дотягивание концов до стены (шаг 9.5) ────────────────────────────────────────
+    // ── Дотягивание концов до стены (шаг 7) ────────────────────────────────────────
 
     // RoomHole (шахты/колонны): грань дыры коротка сама по себе, поэтому дальность луча
     // не зависит от длины линии — фиксированный порог вместо lineLength.
