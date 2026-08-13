@@ -366,7 +366,7 @@ internal static class RoomHolePairResolver
                      .OfCategory(BuiltInCategory.OST_Grids)
                      .WhereElementIsNotElementType())
         {
-            if (element is Grid { Curve: Line axis } && AxisTarget.TryCreate(axis, halfWidth: 0, out AxisTarget target))
+            if (element is Grid { Curve: Line axis } && AxisTarget.TryCreate(axis, halfWidth: 0, element.Id, out AxisTarget target))
             {
                 grids.Add(target);
             }
@@ -388,7 +388,7 @@ internal static class RoomHolePairResolver
                 || wall.Location is not LocationCurve { Curve: Line axis }
                 || !view.IsElementVisibleInView(wall)
                 || wall.Width < MinWallWidthFt
-                || !AxisTarget.TryCreate(axis, wall.Width / 2.0, out AxisTarget target))
+                || !AxisTarget.TryCreate(axis, wall.Width / 2.0, wall.Id, out AxisTarget target))
             {
                 continue;
             }

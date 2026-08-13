@@ -87,7 +87,8 @@ internal static class RoomLineWallExtender
         return reach;
     }
 
-    private static List<AxisTarget> CollectWallAxes(View view)
+    // Общая для 9.5 и ray-fallback привязки (шаг 6.4) коллекция осей стен активного вида.
+    internal static List<AxisTarget> CollectWallAxes(View view)
     {
         var axes = new List<AxisTarget>();
 
@@ -99,7 +100,7 @@ internal static class RoomLineWallExtender
             if (element is not Wall wall
                 || wall.WallType?.Kind == WallKind.Curtain
                 || wall.Location is not LocationCurve { Curve: Line axis }
-                || !AxisTarget.TryCreate(axis, wall.Width / 2.0, out AxisTarget target))
+                || !AxisTarget.TryCreate(axis, wall.Width / 2.0, wall.Id, out AxisTarget target))
             {
                 continue;
             }

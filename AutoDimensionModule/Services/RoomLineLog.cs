@@ -11,6 +11,17 @@ internal static class RoomLineLog
 
     public static void AppendId(StringBuilder ids, long id) => AppendToken(ids, id);
 
+    // Ray-fallback (6.4): id стены + дистанция до её грани вдоль луча в целых мм.
+    public static void AppendIdWithMm(StringBuilder ids, ElementId id, double distanceMm)
+    {
+        if (ids.Length > 0)
+        {
+            _ = ids.Append(',');
+        }
+
+        _ = ids.Append(id).Append('(').Append((int)Math.Round(distanceMm)).Append(')');
+    }
+
     public static void AppendLineIds(StringBuilder ids, RoomLine line)
     {
         var seen = new HashSet<ElementId>();

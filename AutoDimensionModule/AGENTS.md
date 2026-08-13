@@ -82,7 +82,7 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 - Ribbon `AutoDimensionCommand` → active view only; **not in Worker**
 
 - Log: `%USERPROFILE%\Documents\RevitBIMFusion\Logs\DIM\{DocumentName} DIM.log` (полный путь; сокращённо — `Logs/DIM/...` относительно `%USERPROFILE%\Documents\RevitBIMFusion`)
-- Trace ElementId: grep id в строке `{причина} N: id,id,…` — `вид: не собрано`, `flood-skip` / `flood-drop`, `RB-skip`, `room-miss`, `BoundaryId не найден` (prev), `коротких <`, `скрытых коротких`, `room-drop short` / `shared` / `nested` / `hole`. Сводки без id: `room-угол`, `merge по помещениям`, `отсев линий`, `room-стадии`
+- Trace ElementId: grep id в строке `{причина} N: id,id,…` — `вид: не собрано`, `flood-skip` / `flood-drop`, `RB-skip`, `room-miss`, `коротких <`, `BoundaryId по лучу` (id и дистанция до грани в мм), `BoundaryId не найден` (prev), `скрытых коротких`, `room-drop short` / `shared` / `nested` / `hole`. Сводки без id: `room-угол`, `merge по помещениям`, `отсев линий`, `room-стадии`
 
 
 

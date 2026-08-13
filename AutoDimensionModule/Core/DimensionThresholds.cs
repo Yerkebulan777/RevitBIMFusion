@@ -45,6 +45,11 @@ internal static class DimensionThresholds
     public const double FinishBoundaryMergeMm = 300.0;
     // Допуск сопоставления элементов границы.
     public const double ElementMatchToleranceMm = 300.0;
+    // Ray-fallback привязки (шаг 6.4): луч до стены только для кривых длиннее порога —
+    // короче грань всё равно срежется на 9.3 по длине.
+    public const double BoundaryIdRayMinLengthMm = 100.0;
+    // Max дистанция от середины кривой до грани стены вдоль луча ray-fallback.
+    public const double BoundaryIdRayMaxMm = 300.0;
     // В сборе (шаг 6): IFC-кривая с ApproximateLength короче порога не становится сегментом (мелкие ступени контура).
     public const double PreMergeMinSegmentLengthMm = 50.0;
     // В Build до merge: реально скрытый на виде сегмент короче порога не становится finish-линией.
