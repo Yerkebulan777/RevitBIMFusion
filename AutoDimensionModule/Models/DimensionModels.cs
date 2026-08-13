@@ -14,11 +14,7 @@ internal enum BoundaryWeight
     Invisible = 5,
 }
 
-internal sealed record RoomBoundarySegment(
-    Room Room,
-    ElementId BoundaryElementId,
-    BoundaryWeight Weight,
-    Line Segment);
+internal sealed record RoomBoundarySegment(Room Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment);
 
 internal sealed record RoomLine
 {
