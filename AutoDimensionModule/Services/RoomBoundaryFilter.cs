@@ -18,8 +18,6 @@ internal static class RoomBoundaryFilter
         // может сравнить выжившую линию с кандидатом, который сам будет удалён — обе стороны shared-
         // стены исчезнут (C1). 9.4a тоже смотрит только этот список: покрывающая должна пройти 9.3.
         var lengthPassed = new List<RoomLine>(mergedLines.Count);
-        // Длина каждой линии в мм нужна и как line, и как cover у всех остальных линий в переборе
-        // ниже — считаем её один раз здесь (заодно с порогом по весу), а не заново на каждую пару.
         var alongLengthMm = new List<double>(mergedLines.Count);
         var shortIds = new StringBuilder(100);
         var sharedIds = new StringBuilder(100);
