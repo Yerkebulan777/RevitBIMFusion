@@ -8,7 +8,6 @@ namespace AutoDimensionModule.Services;
 internal static class RoomDimensionService
 {
     public static int DrawStageLines(
-        Document doc,
         View view,
         RoomCollectResult stages,
         IReadOnlyList<RoomLine> finalLines,
@@ -16,17 +15,17 @@ internal static class RoomDimensionService
         ILogger? logger = null)
     {
         int finishDrawn = DrawDebugLines(
-            doc, view, stages.Finish, color: null, 2, styles.Finish, logger);
+            view, stages.Finish, color: null, 2, styles.Finish, logger);
         int mergeDrawn = DrawDebugLines(
-            doc, view, stages.LocalMerged, DebugWorksets.MergeColor, 4, styles.Merge, logger);
+            view, stages.LocalMerged, DebugWorksets.MergeColor, 4, styles.Merge, logger);
         int offsetDrawn = DrawDebugLines(
-            doc, view, stages.Offset, DebugWorksets.OffsetColor, 4, styles.Offset, logger);
+            view, stages.Offset, DebugWorksets.OffsetColor, 4, styles.Offset, logger);
         int crossMergeDrawn = DrawDebugLines(
-            doc, view, stages.CrossMerged, DebugWorksets.CrossMergeColor, 5, styles.CrossMerge, logger);
+            view, stages.CrossMerged, DebugWorksets.CrossMergeColor, 5, styles.CrossMerge, logger);
         int cullDrawn = DrawDebugLines(
-            doc, view, stages.Culled, DebugWorksets.CullColor, 5, styles.Cull, logger);
+            view, stages.Culled, DebugWorksets.CullColor, 5, styles.Cull, logger);
         int finalDrawn = DrawDebugLines(
-            doc, view, finalLines, DebugWorksets.FinalColor, PlanDebugLineHelper.DefaultWeight, styles.Final, logger);
+            view, finalLines, DebugWorksets.FinalColor, PlanDebugLineHelper.DefaultWeight, styles.Final, logger);
 
         logger?.LogDebug(
             "room-стадии: finish {Finish}, merge {Merge}, offset {Offset}, cross-merge {CrossMerge}, отсев {Cull}, итог {Final}",
@@ -46,7 +45,6 @@ internal static class RoomDimensionService
     }
 
     private static int DrawDebugLines(
-        Document doc,
         View view,
         IReadOnlyList<RoomLine> lines,
         Color? color,
@@ -66,7 +64,7 @@ internal static class RoomDimensionService
             Color lineColor = color ?? DebugWorksets.FinishColorForWeight(line.Weight);
 
             if (PlanDebugLineHelper.TryDraw(
-                    doc,
+                    view.Document,
                     view,
                     dimLine,
                     lineColor,

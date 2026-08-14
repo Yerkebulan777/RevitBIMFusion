@@ -8,8 +8,14 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundingFilter
 {
-    public static void Apply(IEnumerable<Element> elements, Document doc, ILogger? logger = null)
+    public static void Apply(IReadOnlyList<Element> elements, ILogger? logger = null)
     {
+        if (elements.Count == 0)
+        {
+            return;
+        }
+
+        Document doc = elements[0].Document;
         int thick = 0;
         int curtain = 0;
         int grouped = 0;

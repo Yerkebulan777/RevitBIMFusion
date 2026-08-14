@@ -173,7 +173,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `AutoDimensiondHandler` →
 
 ## 4 — Room Bounding (шаг 4)
 
-`RoomBoundingFilter.Apply(collected, doc)` — перед сбором границ помещений.
+`RoomBoundingFilter.Apply(collected)` — перед сбором границ помещений.
 Отдельная Commit-TX → меняет модель (`WALL_ATTR_ROOM_BOUNDING`): только включает.
 Выключение Room Bounding и красные debug-оси RB-off не выполняются.
 

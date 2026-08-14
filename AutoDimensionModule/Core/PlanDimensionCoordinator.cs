@@ -26,7 +26,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         GeometryHelper.ClearRoomPolygonCache();
 
         IList<Element> collected = ViewHelper.CollectVisibleElements(doc, view, _collectCategories);
-        LogWallsNotCollected(doc, view, collected);
+        LogWallsNotCollected(view, collected);
 
         PerimeterFindResult perimeterFindResult = PerimeterElementFinder.FindPerimeterElements(collected);
 
@@ -35,7 +35,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             return DimensionResult.Failure("Наружные элементы периметра не найдены.");
         }
 
-        RoomCollectResult stages = CollectRoomBoundaries(doc, view, collected);
+        RoomCollectResult stages = CollectRoomBoundaries(view, collected);
         List<RoomLine> lines = RoomLineWallExtender.Extend(stages.Culled, view, logger);
 
         int perimeterDrawn = 0;
@@ -51,7 +51,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
                 perimeterDrawn = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, styles.Perimeter);
 
-                roomDrawn = RoomDimensionService.DrawStageLines(doc, view, stages, lines, styles, logger);
+                roomDrawn = RoomDimensionService.DrawStageLines(view, stages, lines, styles, logger);
             },
             logger))
         {
@@ -69,9 +69,9 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     // Стадии 5 (общий merge между комнатами, после Offset) → 6 (hole-пары + shared/вложенные,
     // объединённые BeforeCull+AfterCull). Стадии 2-4 — в RoomBoundaryCollector.CollectBoundaryLines;
     // стадия 7 (дотяг + отсев по длине/весу) — отдельно, RoomLineWallExtender.Extend в Execute.
-    private RoomCollectResult CollectRoomBoundaries(Document doc, ViewPlan view, IList<Element> collected)
+    private RoomCollectResult CollectRoomBoundaries(ViewPlan view, IList<Element> collected)
     {
-        RoomBoundingFilter.Apply(collected, doc, logger);
+        RoomBoundingFilter.Apply(collected, logger);
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
         RoomEarlyStages early = RoomBoundaryCollector.CollectBoundaryLines(rooms, view, collected, logger);
 
@@ -93,7 +93,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         return new RoomCollectResult(early.Finish, early.LocalMerged, early.Offset, crossMerged, culled);
     }
 
-    private void LogWallsNotCollected(Document doc, ViewPlan view, IList<Element> collected)
+    private void LogWallsNotCollected(ViewPlan view, IList<Element> collected)
     {
         if (view.GenLevel is null)
         {
@@ -105,7 +105,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         var missing = new StringBuilder();
         int count = 0;
 
-        foreach (Element element in new FilteredElementCollector(doc)
+        foreach (Element element in new FilteredElementCollector(view.Document)
             .OfClass(typeof(Wall))
             .WherePasses(new ElementLevelFilter(view.GenLevel.Id)))
         {
