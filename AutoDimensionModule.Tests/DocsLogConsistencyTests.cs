@@ -25,7 +25,7 @@ public class DocsLogConsistencyTests
         "IFC closed", "IFC open", "IFC no contour", "IFC gaps:",
         "RB включено", "merge:", "Per-room pipeline:", "room-group:", "room-corners:", "room-drop:", "RoomSide",
         "== Итог:", "=== AutoDimension:", "знак нормали", "без id",
-        "коротких по весу",
+        "коротких по весу", "finish-closure (02):",
     ];
 
     private static readonly string[] DocFiles =

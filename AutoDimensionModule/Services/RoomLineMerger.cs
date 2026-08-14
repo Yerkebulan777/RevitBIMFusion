@@ -10,6 +10,16 @@ internal static class RoomLineMerger
 {
     private readonly record struct CandidateLines(int LeftId, RoomLine Left, int RightId, RoomLine Right);
 
+    // Счётчики локального merge (03) одной комнаты: дотянутые концы углов Г, снятые торцы,
+    // снятые Invisible + id снятых Invisible для Per-room pipeline.
+    internal sealed class RoomMergeCounters
+    {
+        public int ExtendedEnds { get; set; }
+        public int DroppedStubs { get; set; }
+        public int DroppedInvisible { get; set; }
+        public RoomLineIds DroppedInvisibleIds { get; } = new();
+    }
+
     private static readonly double _parallelTolerance = Math.Sin(RoomLineMergeOrdering.BucketDegrees * Math.PI / 180.0);
     private static readonly double _parallelOffsetFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeMm);
     private static readonly double _cornerJoinMaxFt = UnitManager.MmToFoot(DimensionThresholds.CornerJoinMaxMm);
@@ -22,19 +32,13 @@ internal static class RoomLineMerger
             ? _roomHoleCollinearGapFt
             : _collinearGapFt;
 
-    public static List<RoomLine> MergeInsideRoom(
-        IReadOnlyList<RoomLine> roomLines,
-        ref int extendedEnds,
-        ref int droppedStubs,
-        RoomLineIds? droppedInvisibleIds,
-        ref int droppedInvisible)
+    public static List<RoomLine> MergeInsideRoom(IReadOnlyList<RoomLine> roomLines, RoomMergeCounters counters, IReadOnlyList<TopologyPoint> priorCorners)
     {
         IReadOnlyList<RoomLine> toMerge = IsSmallRoom(roomLines)
-            ? DropEntirelyInvisible(roomLines, droppedInvisibleIds, ref droppedInvisible)
+            ? DropEntirelyInvisible(roomLines, counters)
             : roomLines;
-        List<RoomLine> merged = MergeNearest(
-            toMerge, preferShort: true, droppedInvisibleIds, ref droppedInvisible);
-        return ClosePerpendicularCorners(merged, ref extendedEnds, ref droppedStubs);
+        List<RoomLine> merged = MergeNearest(toMerge, preferShort: true, counters);
+        return ClosePerpendicularCorners(merged, priorCorners, counters);
     }
 
     // После коллинеарного merge внутри комнаты: перпендикулярные линии дотягиваются до пересечения
@@ -42,10 +46,7 @@ internal static class RoomLineMerger
     // Т-стык — hit строго ВНУТРИ along-интервала обеих линий — не закрывается. Короткие линии
     // участвуют наравне с длинными. Короткий торец у закрытого угла снимается. Встречные
     // параллельные не трогаем. Между помещениями не вызывается.
-    private static List<RoomLine> ClosePerpendicularCorners(
-        IReadOnlyList<RoomLine> lines,
-        ref int extendedEnds,
-        ref int droppedStubs)
+    private static List<RoomLine> ClosePerpendicularCorners(IReadOnlyList<RoomLine> lines, IReadOnlyList<TopologyPoint> priorCorners, RoomMergeCounters counters)
     {
         if (lines.Count < 2)
         {
@@ -60,7 +61,9 @@ internal static class RoomLineMerger
             alongMax[i] = lines[i].AlongMax;
         }
 
-        var corners = new List<TopologyPoint>();
+        // Углы, закрытые на стадии 02 (RoomFinishGapCloser), тоже участвуют в снятии торцов:
+        // пара, сведённая на 02, на 03 даёт gap == 0 и не детектируется как угол.
+        var corners = new List<TopologyPoint>(priorCorners);
         for (int i = 0; i < lines.Count; i++)
         {
             for (int j = i + 1; j < lines.Count; j++)
@@ -79,8 +82,8 @@ internal static class RoomLineMerger
                     continue;
                 }
 
-                CountCornerExtension(alongMin[i], alongMax[i], joinedLeft, ref extendedEnds);
-                CountCornerExtension(alongMin[j], alongMax[j], joinedRight, ref extendedEnds);
+                CountCornerExtension(alongMin[i], alongMax[i], joinedLeft, counters);
+                CountCornerExtension(alongMin[j], alongMax[j], joinedRight, counters);
                 alongMin[i] = joinedLeft.AlongMin;
                 alongMax[i] = joinedLeft.AlongMax;
                 alongMin[j] = joinedRight.AlongMin;
@@ -95,7 +98,7 @@ internal static class RoomLineMerger
             RoomLine line = lines[i];
             if (alongMax[i] - alongMin[i] <= _parallelOffsetFt && IsStubAtClosedCorner(line, corners))
             {
-                droppedStubs++;
+                counters.DroppedStubs++;
                 continue;
             }
 
@@ -109,17 +112,17 @@ internal static class RoomLineMerger
         double beforeMin,
         double beforeMax,
         RoomLineCornerJoin.AxisSpan after,
-        ref int extendedEnds)
+        RoomMergeCounters counters)
     {
         const double alongEpsilon = 1e-9;
         if (after.AlongMin < beforeMin - alongEpsilon)
         {
-            extendedEnds++;
+            counters.ExtendedEnds++;
         }
 
         if (after.AlongMax > beforeMax + alongEpsilon)
         {
-            extendedEnds++;
+            counters.ExtendedEnds++;
         }
     }
 
@@ -141,11 +144,7 @@ internal static class RoomLineMerger
         return false;
     }
 
-    private static List<RoomLine> MergeNearest(
-        IReadOnlyList<RoomLine> rawLines,
-        bool preferShort,
-        RoomLineIds? droppedInvisibleIds,
-        ref int droppedInvisible)
+    private static List<RoomLine> MergeNearest(IReadOnlyList<RoomLine> rawLines, bool preferShort, RoomMergeCounters counters)
     {
         if (rawLines.Count == 0)
         {
@@ -231,25 +230,22 @@ internal static class RoomLineMerger
         }
 
         // После пустой очереди: линии веса Invisible (одиночки и склейки Invisible между собой).
-        return DropEntirelyInvisible(active.Values, droppedInvisibleIds, ref droppedInvisible);
+        return DropEntirelyInvisible(active.Values, counters);
     }
 
     private static bool IsSmallRoom(IReadOnlyList<RoomLine> lines) =>
         lines.Count > 0
         && UnitManager.FootSqToMeterSq(lines[0].Dominant.Room.Area) < DimensionThresholds.SmallRoomAreaM2;
 
-    private static List<RoomLine> DropEntirelyInvisible(
-        IEnumerable<RoomLine> lines,
-        RoomLineIds? droppedInvisibleIds,
-        ref int droppedInvisible)
+    private static List<RoomLine> DropEntirelyInvisible(IEnumerable<RoomLine> lines, RoomMergeCounters counters)
     {
         var kept = new List<RoomLine>();
         foreach (RoomLine line in lines)
         {
             if (IsEntirelyInvisible(line))
             {
-                droppedInvisible++;
-                droppedInvisibleIds?.AddWithMm(
+                counters.DroppedInvisible++;
+                counters.DroppedInvisibleIds.AddWithMm(
                     line.Dominant.BoundaryElementId,
                     UnitManager.FootToWholeMm(Length(line)));
 
