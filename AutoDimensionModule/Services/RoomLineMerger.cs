@@ -528,15 +528,21 @@ internal static class RoomLineMerger
             SeedNeighborCandidates(mergedId, onlyGreaterIds: false);
         }
 
-        // Чисто-невидимая группа не становится линией: могла склеиться с коллинеарной
-        // при Δperp ≤ InvisibleMergePerpMm и along-gap 1 % от обычного — сюда доходят
-        // только те, кого так и не с кем было склеить, либо склейка невидимых между собой.
+        // После пустой очереди: чисто-невидимые одиночки и склейки невидимых между собой.
         var result = new List<RoomLine>(active.Count);
         foreach (RoomLine line in active.Values)
         {
             if (IsEntirelyInvisible(line))
             {
-                RecordDroppedInvisible(line, droppedInvisibleIds, ref droppedInvisible);
+                droppedInvisible++;
+                if (droppedInvisibleIds is not null)
+                {
+                    RoomLineLog.AppendIdWithMm(
+                        droppedInvisibleIds,
+                        line.Dominant.BoundaryElementId,
+                        UnitManager.FootToWholeMm(Length(line)));
+                }
+
                 continue;
             }
 
@@ -544,21 +550,6 @@ internal static class RoomLineMerger
         }
 
         return result;
-    }
-
-    private static void RecordDroppedInvisible(
-        RoomLine line,
-        StringBuilder? droppedInvisibleIds,
-        ref int droppedInvisible)
-    {
-        droppedInvisible++;
-        if (droppedInvisibleIds is not null)
-        {
-            RoomLineLog.AppendIdWithMm(
-                droppedInvisibleIds,
-                line.Dominant.BoundaryElementId,
-                UnitManager.FootToWholeMm(Length(line)));
-        }
     }
 
     private static bool IsEntirelyInvisible(RoomLine line)

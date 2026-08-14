@@ -240,8 +240,7 @@ internal static class RoomBoundaryCollector
         List<RoomLine> roomFinish = RoomOffsetLineBuilder.Build(roomSegments, logger);
         finishLines.AddRange(roomFinish);
 
-        // Стадия 03: жадный merge внутри комнаты. Чисто-невидимая любой длины склеивается с
-        // коллинеарной при своём Δperp/along-gap; иначе снимается в MergeNearest.
+        // Стадия 03: жадный merge внутри комнаты. Склейка двух невидимых всё равно снимается.
         List<RoomLine> roomLocal = RoomLineMerger.MergeInsideRoom(
             roomFinish,
             ref roomPass.CornerHits,

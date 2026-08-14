@@ -59,15 +59,12 @@ internal static class DimensionThresholds
     // зеркального попадания. Иначе это не инверсия знака, а случайная стена с другой стороны.
     public const double BoundaryIdRayMirrorMinRatio = 2.0;
     // В сборе (шаг 2): IFC-кривая с ApproximateLength короче порога не становится сегментом (мелкие
-    // ступени контура, мусор). Отсев сразу, до стадии 02 — сама 02 DIM Finish отсева невидимых не
-    // делает (отсев по видимости на стадии 02 нет).
+    // ступени контура, мусор). На стадии 02 по видимости ничего не снимается.
     public const double PreMergeMinSegmentLengthMm = 25.0;
-    // Шаг 3 (`MergeNearest`): чисто-невидимая линия любой длины может склеиться с коллинеарной
-    // при Δperp ≤ InvisibleMergePerpMm и along-gap ≤ InvisibleMergeAlongGapFactor от CollinearGapMm;
-    // иначе снимается.
-    // Доля обычного along-gap для пары с чисто-невидимой линией (1 % → 10 мм при CollinearGapMm 1000).
+    // Шаг 3 (`MergeNearest`): пара с чисто-невидимой линией — Δperp ≤ InvisibleMergePerpMm и
+    // along-gap ≤ InvisibleMergeAlongGapFactor от CollinearGapMm; иначе остаток снимается.
+    // Длина не проверяется. 1 % → 10 мм при CollinearGapMm 1000; обычный merge — 300 мм.
     public const double InvisibleMergeAlongGapFactor = 0.01;
-    // Max Δperp для пары с чисто-невидимой линией (обычный merge остаётся на FinishBoundaryMergeMm 300 мм).
     public const double InvisibleMergePerpMm = 50.0;
     // Разрыв IFC-петли (стык конец→начало соседней кривой, включая последнюю с первой).
     // Угол Г закрывается всегда (дотяг до пересечения). Иначе: больше порога — вставить ребро;

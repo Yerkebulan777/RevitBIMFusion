@@ -15,8 +15,8 @@ internal enum BoundaryWeight
 }
 
 // IsVisible — реальная видимость элемента на активном виде (BoundaryWeightResolver.Resolve /
-// видимость дыры), определяется один раз вместе с Weight (2.5a) и переиспользуется отсевом
-// невидимых стен/разделителей (шаг 3) без повторного IsElementVisibleInView.
+// видимость дыры), определяется один раз вместе с Weight (2.5a). MergeNearest (шаг 3) читает
+// флаг с сегментов, без повторного IsElementVisibleInView.
 internal sealed record RoomBoundarySegment(Room Room, ElementId BoundaryElementId, BoundaryWeight Weight, bool IsVisible, Line Segment);
 
 // Стадии 2 → 4, из RoomBoundaryCollector.CollectBoundaryLines. CornerHits/CornerStubs — счётчики

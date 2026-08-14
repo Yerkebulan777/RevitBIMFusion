@@ -14,7 +14,7 @@ internal static class RoomLineLog
 
     public static void AppendId(StringBuilder ids, string id) => AppendToken(ids, id);
 
-    // Id + характерная длина в целых мм: дистанция луча (ray-fallback) или длина снятой грани (2.8).
+    // Id + характерная длина в целых мм: дистанция луча (ray-fallback) или длина снятой грани.
     public static void AppendIdWithMm(StringBuilder ids, ElementId id, double distanceMm)
     {
         AppendToken(ids, id);
