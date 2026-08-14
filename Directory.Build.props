@@ -64,6 +64,13 @@
         <DefineConstants>$(DefineConstants);REVIT2026</DefineConstants>
     </PropertyGroup>
 
+    <!-- Fallback для конфигураций Debug/Release без суффикса (IntelliSense, default build) -->
+    <PropertyGroup Condition="'$(TargetFramework)' == ''">
+        <RevitVersion>2025</RevitVersion>
+        <TargetFramework>net8.0-windows7.0</TargetFramework>
+        <DefineConstants>$(DefineConstants);REVIT2025</DefineConstants>
+    </PropertyGroup>
+
     <!--
         ВАЖНО: только после групп выше — TargetFramework задаётся там, а MSBuild
         вычисляет свойства сверху вниз. Условие на $(TargetFramework) раньше этой
