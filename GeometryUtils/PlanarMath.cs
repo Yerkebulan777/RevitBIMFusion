@@ -10,16 +10,10 @@ public readonly record struct ContiguousSegmentPlacement(int Index, bool Reverse
 public static class PlanarMath
 {
     /// <summary>Расстояние от точки до бесконечной прямой (направление должно быть нормализовано).</summary>
-    public static double DistanceToLine(TopologyPoint point, TopologyPoint origin, TopologyPoint direction) =>
-        Math.Abs((point - origin).Cross(direction));
+    public static double DistanceToLine(TopologyPoint point, TopologyPoint origin, TopologyPoint direction) => Math.Abs((point - origin).Cross(direction));
 
     /// <summary>Точка пересечения двух бесконечных прямых или null, если они параллельны.</summary>
-    public static TopologyPoint? LineIntersection(
-        TopologyPoint leftStart,
-        TopologyPoint leftDirection,
-        TopologyPoint rightStart,
-        TopologyPoint rightDirection,
-        double parallelEpsilon)
+    public static TopologyPoint? LineIntersection(TopologyPoint leftStart, TopologyPoint leftDirection, TopologyPoint rightStart, TopologyPoint rightDirection, double parallelEpsilon)
     {
         double denominator = leftDirection.Cross(rightDirection);
 

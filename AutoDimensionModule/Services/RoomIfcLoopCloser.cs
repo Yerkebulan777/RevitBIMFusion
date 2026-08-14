@@ -5,17 +5,17 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// IFC-петля → закрытие разрывов (угол всегда, иначе вставка / середина) → список Curve.
-// BoundaryElementId решается уже по закрытым кривым.
+
 internal static class RoomIfcLoopCloser
 {
-    private static readonly double GapLimitFt = UnitManager.MmToFoot(DimensionThresholds.IfcLoopGapMm);
-    private static readonly double ConnectedFt = UnitManager.MmToFoot(1.0);
-    private static readonly double CollinearPerpFt = UnitManager.MmToFoot(DimensionThresholds.IfcLoopCollinearPerpMm);
-    private static readonly double ParallelSin =
-        Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
+    private static readonly double _connectedFt = UnitManager.MmToFoot(0.5);
+    private static readonly double _gapLimitFt = UnitManager.MmToFoot(DimensionThresholds.IfcLoopGapMm);
+    private static readonly double _collinearPerpFt = UnitManager.MmToFoot(DimensionThresholds.IfcLoopCollinearPerpMm);
+    private static readonly double _parallelSin = Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
 
-    private const double IntersectionEpsilon = 1e-9;
+
+    private const double IntersectionEpsilon = 1e-7;
+
 
     internal static List<Curve> Close(CurveLoop loop, ref int inserted, ref int corners, ref int collinear)
     {
@@ -31,6 +31,7 @@ internal static class RoomIfcLoopCloser
         }
 
         var segments = new List<PlanarSegment>(source.Count);
+
         foreach (Curve curve in source)
         {
             segments.Add(new PlanarSegment(
@@ -38,16 +39,10 @@ internal static class RoomIfcLoopCloser
                 TopologyXyz.ToTopologyPoint(curve.GetEndPoint(1))));
         }
 
-        LoopGapCloseResult closed = LoopGapCloser.Close(
-            segments,
-            GapLimitFt,
-            ConnectedFt,
-            ParallelSin,
-            CollinearPerpFt,
-            IntersectionEpsilon);
+        LoopGapCloseResult closed = LoopGapCloser.Close(segments, _gapLimitFt, _connectedFt, _parallelSin, _collinearPerpFt, IntersectionEpsilon);
 
-        inserted += closed.Inserted;
         corners += closed.Corners;
+        inserted += closed.Inserted;
         collinear += closed.Collinear;
 
         if (closed.Inserted == 0 && closed.Corners == 0 && closed.Collinear == 0)
@@ -60,9 +55,7 @@ internal static class RoomIfcLoopCloser
 
         foreach (PlanarSegment segment in closed.Segments)
         {
-            result.Add(Line.CreateBound(
-                TopologyXyz.ToXyz(segment.Start, z),
-                TopologyXyz.ToXyz(segment.End, z)));
+            result.Add(Line.CreateBound(TopologyXyz.ToXyz(segment.Start, z), TopologyXyz.ToXyz(segment.End, z)));
         }
 
         return result;
