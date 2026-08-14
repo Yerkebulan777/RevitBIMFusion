@@ -4,7 +4,6 @@ using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
-using System.Text;
 
 namespace AutoDimensionModule.Core;
 
@@ -102,8 +101,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         var collectedIds = new HashSet<ElementId>(collected.Select(static element => element.Id));
 
-        var missing = new StringBuilder();
-        int count = 0;
+        var missing = new RoomLineIds();
 
         foreach (Element element in new FilteredElementCollector(view.Document)
             .OfClass(typeof(Wall))
@@ -114,10 +112,9 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 continue;
             }
 
-            RoomLineLog.AppendId(missing, element.Id);
-            count++;
+            missing.Add(element.Id);
         }
 
-        RoomLineLog.LogIds(logger, "вид: не собрано стен уровня", count, missing);
+        RoomLineLog.LogIds(logger, "вид: не собрано стен уровня", missing.Count, missing);
     }
 }

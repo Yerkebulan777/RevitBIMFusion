@@ -6,33 +6,43 @@ using System.Text;
 
 namespace AutoDimensionModule.Services;
 
-internal static class RoomLineLog
+internal sealed class RoomLineIds
 {
-    public static void AppendId(StringBuilder ids, ElementId id) => AppendToken(ids, id);
+    private readonly List<string> _ids = [];
 
-    public static void AppendId(StringBuilder ids, long id) => AppendToken(ids, id);
+    public int Count => _ids.Count;
 
-    public static void AppendId(StringBuilder ids, string id) => AppendToken(ids, id);
+    public void Add(ElementId id) => _ids.Add(id.ToString());
 
-    // Id + характерная длина в целых мм: дистанция луча (ray-fallback) или длина снятой грани.
-    public static void AppendIdWithMm(StringBuilder ids, ElementId id, double distanceMm)
-    {
-        AppendToken(ids, id);
-        _ = ids.Append(" (").Append((int)Math.Round(distanceMm)).Append(" mm)");
-    }
+    public void Add(long id) => _ids.Add(id.ToString());
 
-    public static void AppendLineIds(StringBuilder ids, RoomLine line)
+    public void Add(string token) => _ids.Add(token);
+
+    public void AddWithMm(ElementId id, double distanceMm) =>
+        _ids.Add(id + " (" + (int)Math.Round(distanceMm) + " mm)");
+
+    public void AddLine(RoomLine line)
     {
         var seen = new HashSet<ElementId>();
         foreach (RoomBoundarySegment segment in line.Segments)
         {
             if (seen.Add(segment.BoundaryElementId))
             {
-                AppendId(ids, segment.BoundaryElementId);
+                Add(segment.BoundaryElementId);
             }
         }
     }
 
+    public void AddOpenEnd(long elementId, int lengthMm, string side) =>
+        _ids.Add(elementId + " (" + lengthMm + " mm, " + side + ")");
+
+    public void Clear() => _ids.Clear();
+
+    public override string ToString() => string.Join(", ", _ids);
+}
+
+internal static class RoomLineLog
+{
     public static string FormatRoomNumber(Room room)
     {
         string number = room.Number;
@@ -40,7 +50,7 @@ internal static class RoomLineLog
     }
 
     public static void LogIds(
-        ILogger? logger, string title, int count, StringBuilder ids, LogLevel level = LogLevel.Debug)
+        ILogger? logger, string title, int count, RoomLineIds ids, LogLevel level = LogLevel.Debug)
     {
         if (count == 0)
         {
@@ -58,16 +68,11 @@ internal static class RoomLineLog
         int afterLocalMerge,
         int cornerHits,
         int cornerStubs,
-        int shortCulled,
-        StringBuilder shortIds,
-        int invisibleCulled,
-        StringBuilder invisibleIds,
-        int contourGaps,
-        StringBuilder gapIds,
-        int rayResolved,
-        StringBuilder rayIds,
-        int prevInherited,
-        StringBuilder prevIds,
+        RoomLineIds shortIds,
+        RoomLineIds invisibleIds,
+        RoomLineIds gapIds,
+        RoomLineIds rayIds,
+        RoomLineIds prevIds,
         int noId,
         bool emptyIfc,
         bool openIfc)
@@ -103,11 +108,11 @@ internal static class RoomLineLog
                 .AppendLine(" stubs dropped");
         }
 
-        AppendTail(passes, "short", shortCulled, shortIds);
-        AppendTail(passes, "invisible", invisibleCulled, invisibleIds);
-        AppendTail(passes, "contour gaps", contourGaps, gapIds);
-        AppendTail(passes, "ray", rayResolved, rayIds);
-        AppendTail(passes, "prev", prevInherited, prevIds);
+        AppendTail(passes, "short", shortIds);
+        AppendTail(passes, "invisible", invisibleIds);
+        AppendTail(passes, "contour gaps", gapIds);
+        AppendTail(passes, "ray", rayIds);
+        AppendTail(passes, "prev", prevIds);
 
         if (noId > 0)
         {
@@ -115,29 +120,14 @@ internal static class RoomLineLog
         }
     }
 
-    private static void AppendTail(StringBuilder passes, string title, int count, StringBuilder ids)
+    private static void AppendTail(StringBuilder passes, string title, RoomLineIds ids)
     {
-        if (count == 0)
+        if (ids.Count == 0)
         {
             return;
         }
 
-        _ = passes.Append("    ").Append(title).Append(": ").Append(count);
-        if (ids.Length > 0)
-        {
-            _ = passes.Append(" [").Append(ids).Append(']');
-        }
-
-        _ = passes.AppendLine();
-    }
-
-    private static void AppendToken(StringBuilder ids, object token)
-    {
-        if (ids.Length > 0)
-        {
-            _ = ids.Append(", ");
-        }
-
-        _ = ids.Append(token);
+        _ = passes.Append("    ").Append(title).Append(": ").Append(ids.Count)
+            .Append(" [").Append(ids).Append(']').AppendLine();
     }
 }

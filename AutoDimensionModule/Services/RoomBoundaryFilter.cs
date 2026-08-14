@@ -4,7 +4,6 @@ using AutoDimensionModule.Models;
 using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
-using System.Text;
 
 namespace AutoDimensionModule.Services;
 
@@ -25,8 +24,8 @@ internal static class RoomBoundaryFilter
         Dictionary<ElementId, List<RoomLine>> byBoundaryElement = BuildBoundaryElementIndex(holeResolvedLines);
 
         var final = new List<RoomLine>(holeResolvedLines.Count);
-        var sharedIds = new StringBuilder(100);
-        var nestedIds = new StringBuilder(100);
+        var sharedIds = new RoomLineIds();
+        var nestedIds = new RoomLineIds();
         int filteredSharedSmall = 0;
         int filteredNested = 0;
 
@@ -37,7 +36,7 @@ internal static class RoomBoundaryFilter
             if (UnitManager.FootSqToMeterSq(line.Dominant.Room.Area) < DimensionThresholds.SmallRoomAreaM2 && HasLosingOppositeSide(byBoundaryElement, line))
             {
                 filteredSharedSmall++;
-                RoomLineLog.AppendLineIds(sharedIds, line);
+                sharedIds.AddLine(line);
                 continue;
             }
 
@@ -57,7 +56,7 @@ internal static class RoomBoundaryFilter
             if (nested)
             {
                 filteredNested++;
-                RoomLineLog.AppendLineIds(nestedIds, line);
+                nestedIds.AddLine(line);
                 continue;
             }
 

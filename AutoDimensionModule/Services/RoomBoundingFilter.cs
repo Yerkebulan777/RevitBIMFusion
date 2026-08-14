@@ -2,13 +2,12 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
-using System.Text;
 
 namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundingFilter
 {
-    public static void Apply(IReadOnlyList<Element> elements, ILogger? logger = null)
+    public static void Apply(IList<Element> elements, ILogger? logger = null)
     {
         if (elements.Count == 0)
         {
@@ -17,16 +16,12 @@ internal static class RoomBoundingFilter
 
         Document doc = elements[0].Document;
         int thick = 0;
-        int curtain = 0;
-        int grouped = 0;
         int insulation = 0;
-        int thin = 0;
-        int noParam = 0;
         int changed = 0;
-        var curtainIds = new StringBuilder();
-        var groupedIds = new StringBuilder();
-        var thinIds = new StringBuilder();
-        var noParamIds = new StringBuilder();
+        var curtainIds = new RoomLineIds();
+        var groupedIds = new RoomLineIds();
+        var thinIds = new RoomLineIds();
+        var noParamIds = new RoomLineIds();
 
         _ = TransactionHelper.CreateTransaction(doc, "Apply room-bounding wall filter", () =>
         {
@@ -41,24 +36,21 @@ internal static class RoomBoundingFilter
 
                 if (BoundaryWeightResolver.MatchesModelGroup(modelGroup, BoundaryWeightResolver.CurtainGroup))
                 {
-                    curtain++;
-                    RoomLineLog.AppendId(curtainIds, wall.Id);
+                    curtainIds.Add(wall.Id);
                     continue;
                 }
 
                 // Изменение члена группы вне Edit Group → Revit предлагает Ungroup.
                 if (wall.GroupId != ElementId.InvalidElementId)
                 {
-                    grouped++;
-                    RoomLineLog.AppendId(groupedIds, wall.Id);
+                    groupedIds.Add(wall.Id);
                     continue;
                 }
 
                 Parameter? param = wall.get_Parameter(BuiltInParameter.WALL_ATTR_ROOM_BOUNDING);
                 if (param is null)
                 {
-                    noParam++;
-                    RoomLineLog.AppendId(noParamIds, wall.Id);
+                    noParamIds.Add(wall.Id);
                     continue;
                 }
 
@@ -80,8 +72,7 @@ internal static class RoomBoundingFilter
 
                 if (!enable)
                 {
-                    thin++;
-                    RoomLineLog.AppendId(thinIds, wall.Id);
+                    thinIds.Add(wall.Id);
                 }
 
                 if (enable && param.Set(1))
@@ -101,11 +92,11 @@ internal static class RoomBoundingFilter
             changed,
             thick,
             insulation,
-            curtain,
-            grouped);
-        RoomLineLog.LogIds(logger, "RB-skip curtain", curtain, curtainIds);
-        RoomLineLog.LogIds(logger, "RB-skip grouped", grouped, groupedIds);
-        RoomLineLog.LogIds(logger, "RB-skip thin", thin, thinIds);
-        RoomLineLog.LogIds(logger, "RB-skip no-param", noParam, noParamIds);
+            curtainIds.Count,
+            groupedIds.Count);
+        RoomLineLog.LogIds(logger, "RB-skip curtain", curtainIds.Count, curtainIds);
+        RoomLineLog.LogIds(logger, "RB-skip grouped", groupedIds.Count, groupedIds);
+        RoomLineLog.LogIds(logger, "RB-skip thin", thinIds.Count, thinIds);
+        RoomLineLog.LogIds(logger, "RB-skip no-param", noParamIds.Count, noParamIds);
     }
 }

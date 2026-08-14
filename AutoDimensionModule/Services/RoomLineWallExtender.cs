@@ -4,7 +4,6 @@ using AutoDimensionModule.Models;
 using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
-using System.Text;
 
 namespace AutoDimensionModule.Services;
 
@@ -23,16 +22,15 @@ internal static class RoomLineWallExtender
         var extended = new List<RoomLine>(lines.Count);
         int hits = 0;
         int filteredShort = 0;
-        var shortIds = new StringBuilder();
-        StringBuilder? openEnds = logger is null ? null : new();
-        int openCount = 0;
+        var shortIds = new RoomLineIds();
+        RoomLineIds? openEnds = logger is null ? null : new();
 
         foreach (RoomLine line in lines)
         {
             if (!TryGetLengthMm(line, out int lengthMm))
             {
                 filteredShort++;
-                RoomLineLog.AppendLineIds(shortIds, line);
+                shortIds.AddLine(line);
                 continue;
             }
 
@@ -41,14 +39,12 @@ internal static class RoomLineWallExtender
 
             if (minReach == 0 && openEnds is not null)
             {
-                AppendOpenEnd(openEnds, line, lengthMm, "min");
-                openCount++;
+                openEnds.AddOpenEnd(GetRawElementId(line.Dominant.BoundaryElementId), lengthMm, "min");
             }
 
             if (maxReach == 0 && openEnds is not null)
             {
-                AppendOpenEnd(openEnds, line, lengthMm, "max");
-                openCount++;
+                openEnds.AddOpenEnd(GetRawElementId(line.Dominant.BoundaryElementId), lengthMm, "max");
             }
 
             extended.Add(line with
@@ -65,9 +61,9 @@ internal static class RoomLineWallExtender
             (lines.Count - filteredShort) * 2);
         RoomLineLog.LogIds(logger, "room-drop short", filteredShort, shortIds);
 
-        if (openEnds is { Length: > 0 })
+        if (openEnds is { Count: > 0 })
         {
-            logger!.LogDebug("room-open-ends {Count}: [{Ends}]", openCount, openEnds);
+            logger!.LogDebug("room-open-ends {Count}: [{Ends}]", openEnds.Count, openEnds);
         }
 
         return extended;
@@ -79,17 +75,6 @@ internal static class RoomLineWallExtender
     {
         lengthMm = (int)UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
         return lengthMm >= DimensionThresholds.MinLengthMmForWeight(line.Weight);
-    }
-
-    private static void AppendOpenEnd(StringBuilder openEnds, RoomLine line, int lengthMm, string side)
-    {
-        if (openEnds.Length > 0)
-        {
-            _ = openEnds.Append(", ");
-        }
-
-        _ = openEnds.Append(GetRawElementId(line.Dominant.BoundaryElementId))
-            .Append(" (").Append(lengthMm).Append(" mm, ").Append(side).Append(')');
     }
 
     private static double ResolveReach(RoomLine line, double along, TopologyPoint rayDirection, List<AxisTarget> axes, ref int hits)

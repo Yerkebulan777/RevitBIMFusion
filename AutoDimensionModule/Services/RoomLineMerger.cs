@@ -4,7 +4,6 @@ using AutoDimensionModule.Models;
 using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
-using System.Text;
 using CandidateSet = System.Collections.Generic.SortedSet<(double AlongGap, double PerpGap, double LengthKey, int LeftId, int RightId)>;
 
 namespace AutoDimensionModule.Services;
@@ -29,7 +28,7 @@ internal static class RoomLineMerger
         IReadOnlyList<RoomLine> roomLines,
         ref int extendedEnds,
         ref int droppedStubs,
-        StringBuilder? droppedInvisibleIds,
+        RoomLineIds? droppedInvisibleIds,
         ref int droppedInvisible)
     {
         IReadOnlyList<RoomLine> toMerge = IsSmallRoom(roomLines)
@@ -89,10 +88,10 @@ internal static class RoomLineMerger
             }
         }
 
-        var alongGapIds = new StringBuilder();
-        var perpGapIds = new StringBuilder();
-        var counterIds = new StringBuilder();
-        var noNeighborIds = new StringBuilder();
+        var alongGapIds = new RoomLineIds();
+        var perpGapIds = new RoomLineIds();
+        var counterIds = new RoomLineIds();
+        var noNeighborIds = new RoomLineIds();
         int absorbed = 0;
 
         foreach (RoomLine line in rawLines)
@@ -107,22 +106,21 @@ internal static class RoomLineMerger
             switch (ClassifySingleReason(line, rawLines))
             {
                 case SingleReason.AlongGap:
-                    RoomLineLog.AppendLineIds(alongGapIds, line);
+                    alongGapIds.AddLine(line);
                     break;
                 case SingleReason.PerpGap:
-                    RoomLineLog.AppendLineIds(perpGapIds, line);
+                    perpGapIds.AddLine(line);
                     break;
                 case SingleReason.CounterParallel:
-                    RoomLineLog.AppendLineIds(counterIds, line);
+                    counterIds.AddLine(line);
                     break;
                 default:
-                    RoomLineLog.AppendLineIds(noNeighborIds, line);
+                    noNeighborIds.AddLine(line);
                     break;
             }
         }
 
-        int total = CountTokens(alongGapIds) + CountTokens(perpGapIds)
-            + CountTokens(counterIds) + CountTokens(noNeighborIds);
+        int total = alongGapIds.Count + perpGapIds.Count + counterIds.Count + noNeighborIds.Count;
 
         // Всегда пишем сводку (даже при 0 одиночек) — подтверждает, что диагностика отработала,
         // и показывает баланс raw / absorbed / singles.
@@ -255,17 +253,14 @@ internal static class RoomLineMerger
         return reason;
     }
 
-    private static int CountTokens(StringBuilder ids) =>
-        ids.Length == 0 ? 0 : ids.ToString().Split(new[] { ", " }, StringSplitOptions.RemoveEmptyEntries).Length;
-
-    private static void AppendCategory(List<string> parts, string label, StringBuilder ids)
+    private static void AppendCategory(List<string> parts, string label, RoomLineIds ids)
     {
-        if (ids.Length == 0)
+        if (ids.Count == 0)
         {
             return;
         }
 
-        parts.Add($"{label} {CountTokens(ids)} [{ids}]");
+        parts.Add(label + " " + ids.Count + " [" + ids + "]");
     }
 
     // После коллинеарного merge: перпендикулярные линии дотягиваются до пересечения (угол Г), если
@@ -353,8 +348,7 @@ internal static class RoomLineMerger
             return;
         }
 
-        var openEnds = new StringBuilder();
-        int count = 0;
+        var openEnds = new RoomLineIds();
         foreach (RoomLine line in lines)
         {
             var span = new RoomLineCornerJoin.AxisSpan(
@@ -363,20 +357,18 @@ internal static class RoomLineMerger
 
             if (!IsEndNearCorner(span, line.AlongMin, corners))
             {
-                AppendOpenEnd(openEnds, line, lengthMm, "min");
-                count++;
+                openEnds.AddOpenEnd(GetRawElementId(line.Dominant.BoundaryElementId), lengthMm, "min");
             }
 
             if (!IsEndNearCorner(span, line.AlongMax, corners))
             {
-                AppendOpenEnd(openEnds, line, lengthMm, "max");
-                count++;
+                openEnds.AddOpenEnd(GetRawElementId(line.Dominant.BoundaryElementId), lengthMm, "max");
             }
         }
 
-        if (count > 0)
+        if (openEnds.Count > 0)
         {
-            logger.LogDebug("{Tag} {Count}: [{Ends}]", tag, count, openEnds);
+            logger.LogDebug("{Tag} {Count}: [{Ends}]", tag, openEnds.Count, openEnds);
         }
     }
 
@@ -393,17 +385,6 @@ internal static class RoomLineMerger
         }
 
         return false;
-    }
-
-    private static void AppendOpenEnd(StringBuilder openEnds, RoomLine line, int lengthMm, string side)
-    {
-        if (openEnds.Length > 0)
-        {
-            _ = openEnds.Append(", ");
-        }
-
-        _ = openEnds.Append(GetRawElementId(line.Dominant.BoundaryElementId))
-            .Append(" (").Append(lengthMm).Append(" mm, ").Append(side).Append(')');
     }
 
     private static void CountCornerExtension(
@@ -445,7 +426,7 @@ internal static class RoomLineMerger
     private static List<RoomLine> MergeNearest(
         IReadOnlyList<RoomLine> rawLines,
         bool preferShort,
-        StringBuilder? droppedInvisibleIds,
+        RoomLineIds? droppedInvisibleIds,
         ref int droppedInvisible)
     {
         if (rawLines.Count == 0)
@@ -541,7 +522,7 @@ internal static class RoomLineMerger
 
     private static List<RoomLine> DropEntirelyInvisible(
         IEnumerable<RoomLine> lines,
-        StringBuilder? droppedInvisibleIds,
+        RoomLineIds? droppedInvisibleIds,
         ref int droppedInvisible)
     {
         var kept = new List<RoomLine>();
@@ -550,13 +531,9 @@ internal static class RoomLineMerger
             if (IsEntirelyInvisible(line))
             {
                 droppedInvisible++;
-                if (droppedInvisibleIds is not null)
-                {
-                    RoomLineLog.AppendIdWithMm(
-                        droppedInvisibleIds,
-                        line.Dominant.BoundaryElementId,
-                        UnitManager.FootToWholeMm(Length(line)));
-                }
+                droppedInvisibleIds?.AddWithMm(
+                    line.Dominant.BoundaryElementId,
+                    UnitManager.FootToWholeMm(Length(line)));
 
                 continue;
             }

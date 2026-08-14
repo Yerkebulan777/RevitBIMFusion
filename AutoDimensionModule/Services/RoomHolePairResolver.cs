@@ -4,7 +4,6 @@ using AutoDimensionModule.Models;
 using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
-using System.Text;
 
 namespace AutoDimensionModule.Services;
 
@@ -52,13 +51,13 @@ internal static class RoomHolePairResolver
         }
 
         var result = new List<RoomLine>(lines.Count - loserIndices.Count);
-        var dropIds = new StringBuilder();
+        var dropIds = new RoomLineIds();
 
         for (int index = 0; index < lines.Count; index++)
         {
             if (loserIndices.Contains(index))
             {
-                RoomLineLog.AppendLineIds(dropIds, lines[index]);
+                dropIds.AddLine(lines[index]);
                 continue;
             }
 
