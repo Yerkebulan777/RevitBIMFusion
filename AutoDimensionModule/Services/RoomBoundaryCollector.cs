@@ -55,13 +55,14 @@ internal static class RoomBoundaryCollector
     // (PlanDimensionCoordinator), потому что Offset теперь идёт до общего merge, а не после.
     public static RoomEarlyStages CollectBoundaryLines(IEnumerable<Room> rooms, ViewPlan view, IList<Element> collected, ILogger? logger = null)
     {
-        var unrecognizedGroups = new HashSet<string>(StringComparer.Ordinal);
         var seenBoundaryIds = new HashSet<ElementId>();
+        var unrecognizedGroups = new HashSet<string>(StringComparer.Ordinal);
         List<AxisTarget> wallAxes = RoomLineWallExtender.CollectWallAxes(view);
 
-        var finishLines = new List<RoomLine>();
-        var localMerged = new List<RoomLine>();
-        var roomSegments = new List<RoomBoundarySegment>(64);
+        var roomSegments = new List<RoomBoundarySegment>(100);
+        var finishLines = new List<RoomLine>(100);
+        var localMerged = new List<RoomLine>(100);
+        
         var roomPasses = new StringBuilder();
         var ifcClosure = new IfcClosureLog();
         var totals = new RoomPassCounters();
