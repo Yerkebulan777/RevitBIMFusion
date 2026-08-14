@@ -73,9 +73,8 @@ internal static class RoomLineWallExtender
         return extended;
     }
 
-    // Третье место отсева конвейера (бывший 6.1): длина линии против порога её веса. Отдельный
-    // именованный метод — та же роль, что у RoomBoundaryCollector.CullLongInvisibleWalls на шаге 3,
-    // чтобы отсев не терялся инлайн-условием внутри цикла дотягивания.
+    // Отсев по длине/весу (бывший 6.1): длина линии против порога её веса. Отдельный
+    // именованный метод, чтобы отсев не терялся инлайн-условием внутри цикла дотягивания.
     private static bool TryGetLengthMm(RoomLine line, out int lengthMm)
     {
         lengthMm = (int)UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);

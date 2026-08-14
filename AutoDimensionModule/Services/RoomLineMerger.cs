@@ -18,6 +18,7 @@ internal static class RoomLineMerger
     private static readonly double _cornerJoinMaxFt = UnitManager.MmToFoot(DimensionThresholds.CornerJoinMaxMm);
     private static readonly double _collinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
     private static readonly double _roomHoleCollinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm * DimensionThresholds.RoomHoleMergeGapFactor);
+    private static readonly double _invisibleMergePerpFt = UnitManager.MmToFoot(DimensionThresholds.InvisibleMergePerpMm);
 
     private static double ResolveCollinearGapFt(RoomLine left, RoomLine right) =>
         left.Weight == BoundaryWeight.RoomHole || right.Weight == BoundaryWeight.RoomHole
@@ -27,9 +28,12 @@ internal static class RoomLineMerger
     public static List<RoomLine> MergeInsideRoom(
         IReadOnlyList<RoomLine> roomLines,
         ref int extendedEnds,
-        ref int droppedStubs)
+        ref int droppedStubs,
+        StringBuilder? droppedInvisibleIds,
+        ref int droppedInvisible)
     {
-        List<RoomLine> merged = MergeNearest(roomLines, preferShort: true);
+        List<RoomLine> merged = MergeNearest(
+            roomLines, preferShort: true, droppedInvisibleIds, ref droppedInvisible);
         return ClosePerpendicularCorners(merged, ref extendedEnds, ref droppedStubs);
     }
 
@@ -42,7 +46,9 @@ internal static class RoomLineMerger
         ref int droppedStubs,
         ILogger? logger = null)
     {
-        List<RoomLine> groups = MergeNearest(insideRoomLines, preferShort: false);
+        int droppedInvisible = 0;
+        List<RoomLine> groups = MergeNearest(
+            insideRoomLines, preferShort: false, droppedInvisibleIds: null, ref droppedInvisible);
         DiagnoseSingles(insideRoomLines, groups, logger);
         List<RoomLine> closed = ClosePerpendicularCorners(groups, ref extendedEnds, ref droppedStubs, logger, logOpenEnds: true);
 
@@ -433,7 +439,11 @@ internal static class RoomLineMerger
         return false;
     }
 
-    private static List<RoomLine> MergeNearest(IReadOnlyList<RoomLine> rawLines, bool preferShort)
+    private static List<RoomLine> MergeNearest(
+        IReadOnlyList<RoomLine> rawLines,
+        bool preferShort,
+        StringBuilder? droppedInvisibleIds,
+        ref int droppedInvisible)
     {
         if (rawLines.Count == 0)
         {
@@ -518,13 +528,50 @@ internal static class RoomLineMerger
             SeedNeighborCandidates(mergedId, onlyGreaterIds: false);
         }
 
+        // Чисто-невидимая группа не становится линией: могла склеиться с коллинеарной
+        // при Δperp ≤ InvisibleMergePerpMm и along-gap 1 % от обычного — сюда доходят
+        // только те, кого так и не с кем было склеить, либо склейка невидимых между собой.
         var result = new List<RoomLine>(active.Count);
         foreach (RoomLine line in active.Values)
         {
+            if (IsEntirelyInvisible(line))
+            {
+                RecordDroppedInvisible(line, droppedInvisibleIds, ref droppedInvisible);
+                continue;
+            }
+
             result.Add(line);
         }
 
         return result;
+    }
+
+    private static void RecordDroppedInvisible(
+        RoomLine line,
+        StringBuilder? droppedInvisibleIds,
+        ref int droppedInvisible)
+    {
+        droppedInvisible++;
+        if (droppedInvisibleIds is not null)
+        {
+            RoomLineLog.AppendIdWithMm(
+                droppedInvisibleIds,
+                line.Dominant.BoundaryElementId,
+                UnitManager.FootToWholeMm(Length(line)));
+        }
+    }
+
+    private static bool IsEntirelyInvisible(RoomLine line)
+    {
+        foreach (RoomBoundarySegment segment in line.Segments)
+        {
+            if (segment.IsVisible)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static void AddCandidate(CandidateSet candidates, CandidateLines pair, bool preferShort)
@@ -593,6 +640,12 @@ internal static class RoomLineMerger
         alongGap = Math.Max(
             0,
             Math.Max(itemAlongMin - frame.AlongMax, frame.AlongMin - itemAlongMax));
+
+        if (IsEntirelyInvisible(left) || IsEntirelyInvisible(right))
+        {
+            return perpGap <= _invisibleMergePerpFt
+                && alongGap <= ResolveCollinearGapFt(left, right) * DimensionThresholds.InvisibleMergeAlongGapFactor;
+        }
 
         return perpGap <= _parallelOffsetFt && alongGap <= ResolveCollinearGapFt(left, right);
     }

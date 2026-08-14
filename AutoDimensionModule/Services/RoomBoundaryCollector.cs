@@ -19,8 +19,6 @@ internal static class RoomBoundaryCollector
     };
 
     private static readonly double _elementMatchTolerance = UnitManager.MmToFoot(DimensionThresholds.ElementMatchToleranceMm);
-    private static readonly ElementId _wallCategoryId = new(BuiltInCategory.OST_Walls);
-    private static readonly ElementId _roomSeparatorCategoryId = new(BuiltInCategory.OST_RoomSeparationLines);
     private const double ParallelEpsilon = 1e-9;
 
     public static List<Room> GetRoomsOnLevel(ViewPlan view)
@@ -59,7 +57,6 @@ internal static class RoomBoundaryCollector
         IEnumerable<Room> rooms, ViewPlan view, IList<Element> collected, ILogger? logger = null)
     {
         var weightCache = new Dictionary<ElementId, (BoundaryWeight Weight, bool IsVisible)>();
-        var wallSeparatorCategoryCache = new Dictionary<ElementId, bool>();
         var unrecognizedGroups = new HashSet<string>(StringComparer.Ordinal);
         var seenBoundaryIds = new HashSet<ElementId>();
         List<AxisTarget> wallAxes = RoomLineWallExtender.CollectWallAxes(view);
@@ -70,7 +67,7 @@ internal static class RoomBoundaryCollector
         var shortIds = new StringBuilder();
         var rayIds = new StringBuilder();
         var gapIds = new StringBuilder();
-        var longInvisibleIds = new StringBuilder();
+        var invisibleIds = new StringBuilder();
         var roomPasses = new StringBuilder();
         var ifcClosure = new IfcClosureLog();
         var totals = new RoomPassCounters();
@@ -85,7 +82,6 @@ internal static class RoomBoundaryCollector
                 logger,
                 logDebug,
                 weightCache,
-                wallSeparatorCategoryCache,
                 unrecognizedGroups,
                 wallAxes,
                 seenBoundaryIds,
@@ -94,7 +90,7 @@ internal static class RoomBoundaryCollector
                 shortIds,
                 rayIds,
                 gapIds,
-                longInvisibleIds,
+                invisibleIds,
                 roomPasses,
                 finishLines,
                 localMerged,
@@ -128,18 +124,16 @@ internal static class RoomBoundaryCollector
         List<RoomLine> offsetLines = RoomOffsetLineBuilder.ApplyOffset(localMerged, logger);
 
         logger?.LogDebug(
-            "room-boundaries: {Raw} segments → {Finish} finish (02) → {Kept} after cull (03) → {Local} local merge (03); no id {NoId}; ray {Ray} (inverted {Inverted}); short <{MinMm} mm {ShortCulled}; long invisible >{LongMm} mm {LongInvisibleCulled}; contour gaps {Gaps} (max {MaxGapMm} mm)",
+            "room-boundaries: {Raw} segments → {Finish} finish (02) → {Local} local merge (03); no id {NoId}; ray {Ray} (inverted {Inverted}); short <{MinMm} mm {ShortCulled}; invisible {InvisibleCulled}; contour gaps {Gaps} (max {MaxGapMm} mm)",
             totals.SegmentCount,
             finishLines.Count,
-            finishLines.Count - totals.LongInvisibleCulled,
             localMerged.Count,
             totals.NoId,
             totals.RayResolved,
             totals.RayInverted,
             (int)DimensionThresholds.PreMergeMinSegmentLengthMm,
             totals.ShortCulled,
-            (int)DimensionThresholds.LongInvisibleFaceMinMm,
-            totals.LongInvisibleCulled,
+            totals.InvisibleCulled,
             totals.ContourGaps,
             (int)Math.Round(totals.MaxGapMm));
 
@@ -150,7 +144,7 @@ internal static class RoomBoundaryCollector
     {
         public int NoId;
         public int ShortCulled;
-        public int LongInvisibleCulled;
+        public int InvisibleCulled;
         public int RayResolved;
         public int RayInverted;
         public int GapInserted;
@@ -166,7 +160,7 @@ internal static class RoomBoundaryCollector
         {
             NoId = 0;
             ShortCulled = 0;
-            LongInvisibleCulled = 0;
+            InvisibleCulled = 0;
             RayResolved = 0;
             RayInverted = 0;
             GapInserted = 0;
@@ -183,7 +177,7 @@ internal static class RoomBoundaryCollector
         {
             NoId += other.NoId;
             ShortCulled += other.ShortCulled;
-            LongInvisibleCulled += other.LongInvisibleCulled;
+            InvisibleCulled += other.InvisibleCulled;
             RayResolved += other.RayResolved;
             RayInverted += other.RayInverted;
             GapInserted += other.GapInserted;
@@ -203,7 +197,6 @@ internal static class RoomBoundaryCollector
         ILogger? logger,
         bool logDebug,
         Dictionary<ElementId, (BoundaryWeight Weight, bool IsVisible)> weightCache,
-        Dictionary<ElementId, bool> wallSeparatorCategoryCache,
         HashSet<string> unrecognizedGroups,
         IReadOnlyList<AxisTarget> wallAxes,
         HashSet<ElementId> seenBoundaryIds,
@@ -212,7 +205,7 @@ internal static class RoomBoundaryCollector
         StringBuilder shortIds,
         StringBuilder rayIds,
         StringBuilder gapIds,
-        StringBuilder longInvisibleIds,
+        StringBuilder invisibleIds,
         StringBuilder roomPasses,
         List<RoomLine> finishLines,
         List<RoomLine> localMerged,
@@ -223,7 +216,7 @@ internal static class RoomBoundaryCollector
         _ = shortIds.Clear();
         _ = rayIds.Clear();
         _ = gapIds.Clear();
-        _ = longInvisibleIds.Clear();
+        _ = invisibleIds.Clear();
         roomPass.Clear();
 
         string roomLabel = RoomLineLog.FormatRoomNumber(room);
@@ -247,12 +240,14 @@ internal static class RoomBoundaryCollector
         List<RoomLine> roomFinish = RoomOffsetLineBuilder.Build(roomSegments, logger);
         finishLines.AddRange(roomFinish);
 
-        // Стадия 03: единственный отсев перед локальным merge — невидимая (реальная видимость из
-        // weightCache, 2.5a) стена/разделитель помещений длиннее LongInvisibleFaceMinMm.
-        List<RoomLine> roomKept = CullLongInvisibleWalls(
-            roomFinish, view.Document, wallSeparatorCategoryCache, longInvisibleIds, ref roomPass.LongInvisibleCulled);
+        // Стадия 03: жадный merge внутри комнаты. Чисто-невидимая любой длины склеивается с
+        // коллинеарной при своём Δperp/along-gap; иначе снимается в MergeNearest.
         List<RoomLine> roomLocal = RoomLineMerger.MergeInsideRoom(
-            roomKept, ref roomPass.CornerHits, ref roomPass.CornerStubs);
+            roomFinish,
+            ref roomPass.CornerHits,
+            ref roomPass.CornerStubs,
+            invisibleIds,
+            ref roomPass.InvisibleCulled);
 
         localMerged.AddRange(roomLocal);
         roomPass.SegmentCount = roomSegments.Count;
@@ -264,14 +259,13 @@ internal static class RoomBoundaryCollector
                 roomLabel,
                 roomSegments.Count,
                 roomFinish.Count,
-                roomKept.Count,
                 roomLocal.Count,
                 roomPass.CornerHits,
                 roomPass.CornerStubs,
                 roomPass.ShortCulled,
                 shortIds,
-                roomPass.LongInvisibleCulled,
-                longInvisibleIds,
+                roomPass.InvisibleCulled,
+                invisibleIds,
                 roomPass.ContourGaps,
                 gapIds,
                 roomPass.RayResolved,
@@ -282,38 +276,6 @@ internal static class RoomBoundaryCollector
         }
 
         totals.Add(roomPass);
-    }
-
-    // Шаг 3 (начало «03 DIM Merge»): невидимая стена/разделитель — не мостик, самостоятельный
-    // невидимый объект. Контур 02 DIM Finish уже показал грань целиком; здесь линия снимается
-    // перед локальным merge, тем же способом, что раньше был инлайн-отсевом до Build (2.6a).
-    private static List<RoomLine> CullLongInvisibleWalls(
-        List<RoomLine> lines,
-        Document doc,
-        Dictionary<ElementId, bool> wallSeparatorCategoryCache,
-        StringBuilder longInvisibleIds,
-        ref int longInvisibleCulled)
-    {
-        var kept = new List<RoomLine>(lines.Count);
-
-        foreach (RoomLine line in lines)
-        {
-            RoomBoundarySegment boundary = line.Segments[0];
-            double lengthMm = UnitManager.FootToWholeMm(boundary.Segment.ApproximateLength);
-
-            if (!boundary.IsVisible
-                && lengthMm > DimensionThresholds.LongInvisibleFaceMinMm
-                && IsWallOrSeparatorCategory(boundary.BoundaryElementId, doc, wallSeparatorCategoryCache))
-            {
-                longInvisibleCulled++;
-                RoomLineLog.AppendIdWithMm(longInvisibleIds, boundary.BoundaryElementId, lengthMm);
-                continue;
-            }
-
-            kept.Add(line);
-        }
-
-        return kept;
     }
 
     // Двухфазный обход IFC-петель: (0) закрытие разрывов (вставка / угол / середина) до ElementId;
@@ -478,8 +440,7 @@ internal static class RoomBoundaryCollector
                     ? ResolveHoleWeight(resolvedId, doc, view, holeWeightCache)
                     : ResolveWeight(resolvedId, doc, view, weightCache, unrecognizedGroups);
 
-                // Отсев невидимых стен/разделителей > 1000 мм переехал после Build (стадия 03,
-                // CullLongInvisibleWalls) — контур 02 DIM Finish теперь показывает эту грань как есть.
+                // Контур 02 DIM Finish показывает грань как есть — отсева по видимости на шаге 2 нет.
                 AddSegments(room, resolvedId, weight, isVisible, points, segments);
             }
         }
@@ -506,7 +467,7 @@ internal static class RoomBoundaryCollector
 
     // Групповой вес внешнего контура + реальная видимость — один раз на ElementId
     // (GetElement + «Группа модели» + IsElementVisibleInView, всё внутри Resolve). Видимость идёт
-    // дальше на сегмент (IsVisible) и переиспользуется отсевом невидимых стен/разделителей (шаг 3).
+    // дальше на сегмент (IsVisible) и в MergeNearest: чисто-невидимая группа не становится линией.
     private static (BoundaryWeight Weight, bool IsVisible) ResolveWeight(
         ElementId elementId,
         Document doc,
@@ -522,27 +483,6 @@ internal static class RoomBoundaryCollector
         }
 
         return resolved;
-    }
-
-
-    // Категория стены/разделителя помещений — один раз на ElementId (GetElement + Category.Id).
-    private static bool IsWallOrSeparatorCategory(
-        ElementId elementId, Document doc, Dictionary<ElementId, bool> cache)
-    {
-        if (elementId == ElementId.InvalidElementId)
-        {
-            return false;
-        }
-
-        if (!cache.TryGetValue(elementId, out bool isMatch))
-        {
-            Category? category = doc.GetElement(elementId)?.Category;
-            isMatch = category is not null
-                && (category.Id == _wallCategoryId || category.Id == _roomSeparatorCategoryId);
-            cache[elementId] = isMatch;
-        }
-
-        return isMatch;
     }
 
 

@@ -55,14 +55,13 @@ internal static class RoomLineLog
         string roomLabel,
         int segments,
         int finish,
-        int keptAfterCull,
-        int localMerged,
+        int afterLocalMerge,
         int cornerHits,
         int cornerStubs,
         int shortCulled,
         StringBuilder shortIds,
-        int longInvisibleCulled,
-        StringBuilder longInvisibleIds,
+        int invisibleCulled,
+        StringBuilder invisibleIds,
         int contourGaps,
         StringBuilder gapIds,
         int rayResolved,
@@ -92,8 +91,7 @@ internal static class RoomLineLog
 
         _ = passes.Append("    ").Append(segments)
             .Append(" segments → ").Append(finish)
-            .Append(" finish lines (02) → ").Append(keptAfterCull)
-            .Append(" after cull → ").Append(localMerged)
+            .Append(" finish lines (02) → ").Append(afterLocalMerge)
             .AppendLine(" after local merge");
 
         if (cornerHits > 0 || cornerStubs > 0)
@@ -104,7 +102,7 @@ internal static class RoomLineLog
         }
 
         AppendTail(passes, "short", shortCulled, shortIds);
-        AppendTail(passes, "long invisible", longInvisibleCulled, longInvisibleIds);
+        AppendTail(passes, "invisible", invisibleCulled, invisibleIds);
         AppendTail(passes, "contour gaps", contourGaps, gapIds);
         AppendTail(passes, "ray", rayResolved, rayIds);
 
