@@ -20,7 +20,7 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Core/PlanDimensionCoordinator.cs` | Pipeline: сбор вида (`ViewHelper.CollectVisibleElements`, шаг 1) → периметр → room-границы → отладочные линии |
 
-| `Core/DimensionThresholds.cs` | Пороги мм (flood, perimeter offset, finish-merge — шаг 3, room offset — шаг 4, `PreMergeMinSegmentLengthMm` / `IfcLoopGapMm` — шаг 2, `PostMergeMinLengthMm` — шаг 6.1; нумерация — «Карта шагов (помещения)» в `Docs/AutoDimension-Rooms.md`) |
+| `Core/DimensionThresholds.cs` | Пороги мм (flood, perimeter offset, finish-merge — шаг 3, room offset — шаг 4, `PreMergeMinSegmentLengthMm` / `IfcLoopGapMm` — шаг 2, `PostMergeMinLengthMm` — шаг 7; нумерация — «Карта шагов (помещения)» в `Docs/AutoDimension-Rooms.md`) |
 
 | `Services/PerimeterElementFinder.cs` | Flood-only поиск периметра + подготовка сырых осевых участков найденных стен и осей вытянутых колонн (без merge) |
 

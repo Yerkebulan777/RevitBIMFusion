@@ -1,9 +1,10 @@
-# Авторазмеры — оглавление
+# Авторазмеры — алгоритм
 
-Ribbon Auto Dimension → `AutoDimensionCommand` → `AutoDimensiondHandler` → `PlanDimensionCoordinator.Execute`.
-Только активный `ViewPlan` (Floor Plan, `Discipline` Architectural, ориентация Project North) + `GenLevel`. Оси Grid не участвуют, кроме шага 9.2 (удлинение победителя hole-пары).
+Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.Execute`.
+Только активный `ViewPlan` (Floor Plan, `Discipline` Architectural, ориентация Project North) + `GenLevel`.
+Оси Grid не участвуют, кроме шага 6.1 (удлинение победителя hole-пары).
 
-Результат: отладочные `DetailLine` периметра и помещений (выделение периметральных элементов в Revit не выполняется).
+Результат — отладочные `DetailLine` периметра и помещений (выделение периметральных элементов в Revit не выполняется).
 
 | | |
 |---|---|
@@ -11,23 +12,36 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `AutoDimensiondHandler` →
 | Пороги | [`DimensionThresholds.cs`](../AutoDimensionModule/Core/DimensionThresholds.cs) |
 | Модули | [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md) |
 
+## Карта стадий (полный конвейер)
+
+Один счётчик стадий 1–7: **номер стадии = номер стиля линии** (`01 DIM …`…`07 DIM Final`).
+Стадия 1 — периметр (свой конвейер, подшаги 1–4 в его документе), стадии 2–7 — помещения.
+
+| Стадия | Стиль | Цель | Документ |
+|---|---|---|---|
+| 1 | `01 DIM Perim` | Периметр: сбор элементов → flood-поиск наружного контура → debug-контур → Room Bounding | [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) |
+| 2 | `02 DIM Finish` | finish-контур помещения (IFC), привязка ElementId, вес грани, построение линий | [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) |
+| 3 | `03 DIM Merge` | Локальный жадный merge внутри комнаты + закрытие угла Г | `AutoDimension-Rooms.md` |
+| 4 | `04 DIM Offset` | Табличный offset внутрь помещения | `AutoDimension-Rooms.md` |
+| 5 | `05 DIM CrossMerge` | Снимок offset (межкомнатного merge нет) | `AutoDimension-Rooms.md` |
+| 6 | `06 DIM Cull` | Hole-пары → отсев дублей shared-стены и вложенных встречных | `AutoDimension-Rooms.md` |
+| 7 | `07 DIM Final` | Отсев по длине/весу + дотягивание до стены | `AutoDimension-Rooms.md` |
+
+Каждый стиль отвечает ровно за одну операцию конвейера — включив в ВГ (Категории аннотаций → Линии)
+только нужную подкатегорию, видно состояние ровно до/после этой стадии, без скрытого отсева с других стадий.
+
 ## Документы по алгоритмам
 
 | Документ | Содержание |
 |----------|-----------|
-| [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) | Шаги 1–4. Сбор элементов, flood-fill периметр, отладочный контур (чёрные/красные линии), Room Bounding |
-| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | Шаги 5–10. Помещения на уровне, IFC finish-контур + привязка ElementId + вес, отсев IFC-кривых < 50 мм (`ApproximateLength`), finish-линии → двухэтапный жадный merge → табличный offset внутрь → hole-пары 9.2 → отсев по длине (`RoomHole`/`Insulation`/`Wall` минимум 100 мм; `Finish` 150 / `Auxiliary` 1500 / `Invisible` 5000) + shared/вложенные, дотягивание концов, отрисовка |
+| [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) | Стадия 1: сбор элементов, flood-fill периметр, debug-контур (чёрные/красные линии), Room Bounding |
+| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | Стадии 2–7: finish-контур + ElementId + вес, finish-линии, локальный merge, offset, снимок, hole-пары и отсев дублей, отсев по длине/весу + дотягивание, отрисовка |
 
-## Карта шагов (полный конвейер)
+## Фазы транзакций
 
-Периметр (1–4) и помещения (5–10) — два независимых участка одного вызова `Execute`; периметр
-не блокирует сбор помещений (шаг 2 не ждёт результата шага 3), а шаг 4 (Room Bounding) идёт
-сразу после шага 2, перед стартом шага 5. Подробные шаги — в «Карте шагов (периметр)»
-([`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md)) и «Карте шагов (помещения)»
-([`AutoDimension-Rooms.md`](AutoDimension-Rooms.md)).
+`PlanDimensionCoordinator.Execute`:
 
-Фазы транзакций (`PlanDimensionCoordinator.Execute`):
-- Вне основной TX: `ClearRoomPolygonCache` → 1 → 2 (периметр) → 4 (Room Bounding — отдельная Commit-TX) → 5 → 6 (`Collect`: сбор граней → finish-линии → жадный merge 8 → offset 9.1 → hole-пары 9.2 → отсев 9.3–9.4a) → 9.5 (дотягивание концов).
-- Одна основная TX: снятие debug-линий прошлого запуска → попытка удалить пользовательские стили линий → `Ensure` `01`…`07` → отладочный контур 3 → отрисовка помещений 10.
-- После TX: итог `== Итог: периметр {N}, комнаты {M} ==` и DBG-сводка `RoomSide: …` — выделение в Revit не выполняется.
-- Периметр пуст после шага 2 → `Failure`, комнаты не считаются.
+- Вне основной TX: `ClearRoomPolygonCache` → стадия 1 (1.1 сбор → 1.2 периметр) → 1.4 (Room Bounding, отдельная Commit-TX) → стадии помещений 2 → 3 → 4 → 5 → 6 → 7.
+- Одна основная TX: снятие debug-линий прошлого запуска → попытка удалить пользовательские стили линий → `Ensure` `01`…`07` → отладочный контур периметра (1.3) → отрисовка помещений (стадии 2–7).
+- После TX: итог `== Итог: периметр {N}, комнаты {M} ==` и DBG-сводка `RoomSide` — выделение в Revit не выполняется.
+- Периметр пуст после стадии 1.2 → `Failure`, помещения не считаются.
