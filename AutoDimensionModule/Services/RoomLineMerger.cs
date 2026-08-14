@@ -1,14 +1,12 @@
-using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
-using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 using CandidateSet = System.Collections.Generic.SortedSet<(double AlongGap, double PerpGap, double LengthKey, int LeftId, int RightId)>;
 
 namespace AutoDimensionModule.Services;
 
-internal static partial class RoomLineMerger
+internal static class RoomLineMerger
 {
     private readonly record struct CandidateLines(int LeftId, RoomLine Left, int RightId, RoomLine Right);
 
@@ -39,40 +37,15 @@ internal static partial class RoomLineMerger
         return ClosePerpendicularCorners(merged, ref extendedEnds, ref droppedStubs);
     }
 
-    // 3.2 — общий merge: коллинеарный MergeNearest (preferLong), затем закрытие перпендикулярных
-    // углов Г по всем линиям (межкомнатные углы — per-room замыкание 3.1 их не видит). Счётчики
-    // CornerHits/CornerStubs накапливаются в те же поля, что и per-room, — один лог room-corners:.
-    public static List<RoomLine> MergeLines(
-        IReadOnlyList<RoomLine> insideRoomLines,
-        ref int extendedEnds,
-        ref int droppedStubs,
-        ILogger? logger = null)
-    {
-        int droppedInvisible = 0;
-        List<RoomLine> groups = MergeNearest(
-            insideRoomLines, preferShort: false, droppedInvisibleIds: null, ref droppedInvisible);
-        DiagnoseSingles(insideRoomLines, groups, logger);
-        List<RoomLine> closed = ClosePerpendicularCorners(groups, ref extendedEnds, ref droppedStubs, logger, logOpenEnds: true);
-
-        logger?.LogDebug(
-            "merge: {InsideRooms} after local merge → {Groups} after cross-room merge",
-            insideRoomLines.Count,
-            closed.Count);
-
-        return closed;
-    }
-
-
-    // После коллинеарного merge: перпендикулярные линии дотягиваются до пересечения (угол Г), если
-    // hit у конца или за концом (в пределах CornerJoinMaxMm) хотя бы одной из них. Т-стык —
-    // hit строго ВНУТРИ along-интервала обеих линий — не закрывается. Короткие линии участвуют
-    // наравне с длинными. Короткий торец у закрытого угла снимается. Встречные параллельные не трогаем.
+    // После коллинеарного merge внутри комнаты: перпендикулярные линии дотягиваются до пересечения
+    // (угол Г), если hit у конца или за концом (в пределах CornerJoinMaxMm) хотя бы одной из них.
+    // Т-стык — hit строго ВНУТРИ along-интервала обеих линий — не закрывается. Короткие линии
+    // участвуют наравне с длинными. Короткий торец у закрытого угла снимается. Встречные
+    // параллельные не трогаем. Между помещениями не вызывается.
     private static List<RoomLine> ClosePerpendicularCorners(
         IReadOnlyList<RoomLine> lines,
         ref int extendedEnds,
-        ref int droppedStubs,
-        ILogger? logger = null,
-        bool logOpenEnds = false)
+        ref int droppedStubs)
     {
         if (lines.Count < 2)
         {
@@ -129,62 +102,7 @@ internal static partial class RoomLineMerger
             result.Add(line with { AlongMin = alongMin[i], AlongMax = alongMax[i] });
         }
 
-        LogOpenEnds(result, corners, logger, logOpenEnds, "merge-open-ends");
-
         return result;
-    }
-
-    // Незамкнутый конец — точка конца линии (AlongMin/AlongMax), не близкая (дальше _parallelOffsetFt)
-    // ни к одному замкнутому углу. Логируется только при logOpenEnds (3.2, общий merge), в 3.1 шумно.
-    private static void LogOpenEnds(
-        IReadOnlyList<RoomLine> lines,
-        List<TopologyPoint> corners,
-        ILogger? logger,
-        bool enabled,
-        string tag)
-    {
-        if (!enabled || logger is null)
-        {
-            return;
-        }
-
-        var openEnds = new RoomLineIds();
-        foreach (RoomLine line in lines)
-        {
-            var span = new RoomLineCornerJoin.AxisSpan(
-                line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
-            int lengthMm = (int)UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
-
-            if (!IsEndNearCorner(span, line.AlongMin, corners))
-            {
-                openEnds.AddOpenEnd(TopologyXyz.GetRawElementId(line.Dominant.BoundaryElementId), lengthMm, "min");
-            }
-
-            if (!IsEndNearCorner(span, line.AlongMax, corners))
-            {
-                openEnds.AddOpenEnd(TopologyXyz.GetRawElementId(line.Dominant.BoundaryElementId), lengthMm, "max");
-            }
-        }
-
-        if (openEnds.Count > 0)
-        {
-            logger.LogDebug("{Tag} {Count}: [{Ends}]", tag, openEnds.Count, openEnds);
-        }
-    }
-
-    private static bool IsEndNearCorner(
-        RoomLineCornerJoin.AxisSpan span, double along, List<TopologyPoint> corners)
-    {
-        TopologyPoint end = RoomLineCornerJoin.PointAt(span, along);
-        foreach (TopologyPoint corner in corners)
-        {
-            if (RoomLineCornerJoin.IsNearCorner(end, corner, _parallelOffsetFt))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static void CountCornerExtension(

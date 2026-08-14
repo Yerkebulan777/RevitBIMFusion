@@ -50,9 +50,8 @@ internal static class RoomBoundaryCollector
     }
 
 
-    // Стадии 2 → 4 (Finish → локальный merge (03) → Offset (04)). Общий merge между комнатами (05),
-    // hole-пары + shared/вложенные (06) и финальный отсев+дотяг (07) — вне этого метода, в оркестраторе
-    // (PlanDimensionCoordinator), потому что Offset теперь идёт до общего merge, а не после.
+    // Стадии 2 → 4 (Finish → локальный merge (03) → Offset (04)). Снимок Offset (05), hole-пары +
+    // shared/вложенные (06) и финальный отсев+дотяг (07) — в оркестраторе (PlanDimensionCoordinator).
     public static RoomEarlyStages CollectBoundaryLines(IEnumerable<Room> rooms, ViewPlan view, IList<Element> collected, ILogger? logger = null)
     {
         var seenBoundaryIds = new HashSet<ElementId>();

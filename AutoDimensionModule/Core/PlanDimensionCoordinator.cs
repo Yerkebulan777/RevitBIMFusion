@@ -65,27 +65,24 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         return DimensionResult.Success();
     }
 
-    // Стадии 5 (общий merge между комнатами, после Offset) → 6 (hole-пары + shared/вложенные,
-    // объединённые BeforeCull+AfterCull). Стадии 2-4 — в RoomBoundaryCollector.CollectBoundaryLines;
-    // стадия 7 (дотяг + отсев по длине/весу) — отдельно, RoomLineWallExtender.Extend в Execute.
+    // Стадия 5 — снимок офсетнутых линий без межкомнатного merge/дотяга (это только шаг 3,
+    // внутри помещения). Стадия 6 — hole-пары + shared/вложенные. Стадии 2-4 — в
+    // RoomBoundaryCollector.CollectBoundaryLines; стадия 7 — RoomLineWallExtender.Extend в Execute.
     private RoomCollectResult CollectRoomBoundaries(ViewPlan view, IList<Element> collected)
     {
         RoomBoundingFilter.Apply(collected, logger);
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
         RoomEarlyStages early = RoomBoundaryCollector.CollectBoundaryLines(rooms, view, collected, logger);
 
-        int cornerHits = early.CornerHits;
-        int cornerStubs = early.CornerStubs;
-        List<RoomLine> crossMerged = RoomLineMerger.MergeLines(early.Offset, ref cornerHits, ref cornerStubs, logger);
-
-        if (cornerHits > 0 || cornerStubs > 0)
+        if (early.CornerHits > 0 || early.CornerStubs > 0)
         {
             logger.LogDebug(
                 "room-corners: {Hits} ends extended, {Stubs} stubs dropped",
-                cornerHits,
-                cornerStubs);
+                early.CornerHits,
+                early.CornerStubs);
         }
 
+        List<RoomLine> crossMerged = [.. early.Offset];
         List<RoomLine> holeResolved = RoomHolePairResolver.Apply(crossMerged, view, logger);
         List<RoomLine> culled = RoomBoundaryFilter.Apply(holeResolved, logger);
 

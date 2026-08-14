@@ -16,9 +16,8 @@ internal enum BoundaryWeight
 
 internal sealed record RoomBoundarySegment(Room Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment);
 
-// Стадии 2 → 4, из RoomBoundaryCollector.CollectBoundaryLines. CornerHits/CornerStubs — счётчики
-// закрытия угла Г из локального merge (03), нужны оркестратору как стартовые значения для
-// RoomLineMerger.MergeLines (05) — итоговый лог room-corners: считает сумму обоих этапов.
+// Стадии 2 → 4, из RoomBoundaryCollector.CollectBoundaryLines. CornerHits/CornerStubs — закрытие
+// угла Г только в локальном merge (03); оркестратор пишет их в лог room-corners:.
 internal sealed record RoomEarlyStages(
     List<RoomLine> Finish,
     List<RoomLine> LocalMerged,
@@ -27,7 +26,7 @@ internal sealed record RoomEarlyStages(
     int CornerStubs);
 
 // Полный результат конвейера помещений (стадии 2 → 6), собирается оркестратором
-// (PlanDimensionCoordinator) из RoomEarlyStages + общий merge (05) + hole-пары/shared/вложенные (06).
+// (PlanDimensionCoordinator) из RoomEarlyStages + снимок offset (05) + hole-пары/shared/вложенные (06).
 // Стадия 7 (дотяг до стены + отсев по длине/весу) — отдельно, RoomLineWallExtender.Extend.
 internal sealed record RoomCollectResult(
     List<RoomLine> Finish,
