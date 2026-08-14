@@ -66,6 +66,8 @@ internal static class RoomLineLog
         StringBuilder gapIds,
         int rayResolved,
         StringBuilder rayIds,
+        int prevInherited,
+        StringBuilder prevIds,
         int noId,
         bool emptyIfc,
         bool openIfc)
@@ -105,6 +107,7 @@ internal static class RoomLineLog
         AppendTail(passes, "invisible", invisibleCulled, invisibleIds);
         AppendTail(passes, "contour gaps", contourGaps, gapIds);
         AppendTail(passes, "ray", rayResolved, rayIds);
+        AppendTail(passes, "prev", prevInherited, prevIds);
 
         if (noId > 0)
         {

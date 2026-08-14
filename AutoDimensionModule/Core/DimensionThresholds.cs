@@ -38,6 +38,10 @@ internal static class DimensionThresholds
 
     // Минимальная толщина стены для Room Bounding.
     public const double RoomBoundingWallOnMinWidthMm = 100.0;
+    // Fallback веса внешнего контура (2.5a), если «Группа модели» не опознана: ≤ Finish → Finish,
+    // ≤ Wall → Wall, иначе / нулевая толщина / витраж → Auxiliary.
+    public const double FinishWallMaxWidthMm = 50.0;
+    public const double WallByWidthMaxMm = 150.0;
 
     // ── Finish-контур помещений + двухэтапный merge ──────────────────────────────────
 
@@ -49,8 +53,8 @@ internal static class DimensionThresholds
     public const double CornerJoinMaxMm = 1000.0;
     // Допуск сопоставления элементов границы.
     public const double ElementMatchToleranceMm = 300.0;
-    // Ray-fallback привязки (шаг 2.5): луч до стены только для кривых длиннее порога —
-    // короче грань всё равно срежется на 6.1 по длине.
+    // Ray-fallback и prev-id привязки (шаг 2.5): луч и наследование предыдущего ElementId петли
+    // только для кривых длиной ≥ порога — короче грань не несёт стену.
     public const double BoundaryIdRayMinLengthMm = 100.0;
     // Max дистанция от середины кривой до грани стены вдоль луча ray-fallback.
     public const double BoundaryIdRayMaxMm = 300.0;

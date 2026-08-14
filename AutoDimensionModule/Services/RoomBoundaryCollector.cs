@@ -66,6 +66,7 @@ internal static class RoomBoundaryCollector
         var roomSegments = new List<RoomBoundarySegment>(64);
         var shortIds = new StringBuilder();
         var rayIds = new StringBuilder();
+        var prevIds = new StringBuilder();
         var gapIds = new StringBuilder();
         var invisibleIds = new StringBuilder();
         var roomPasses = new StringBuilder();
@@ -89,6 +90,7 @@ internal static class RoomBoundaryCollector
                 roomSegments,
                 shortIds,
                 rayIds,
+                prevIds,
                 gapIds,
                 invisibleIds,
                 roomPasses,
@@ -124,13 +126,14 @@ internal static class RoomBoundaryCollector
         List<RoomLine> offsetLines = RoomOffsetLineBuilder.ApplyOffset(localMerged, logger);
 
         logger?.LogDebug(
-            "room-boundaries: {Raw} segments → {Finish} finish (02) → {Local} local merge (03); no id {NoId}; ray {Ray} (inverted {Inverted}); short <{MinMm} mm {ShortCulled}; invisible {InvisibleCulled}; contour gaps {Gaps} (max {MaxGapMm} mm)",
+            "room-boundaries: {Raw} segments → {Finish} finish (02) → {Local} local merge (03); no id {NoId}; ray {Ray} (inverted {Inverted}); prev {Prev}; short <{MinMm} mm {ShortCulled}; invisible {InvisibleCulled}; contour gaps {Gaps} (max {MaxGapMm} mm)",
             totals.SegmentCount,
             finishLines.Count,
             localMerged.Count,
             totals.NoId,
             totals.RayResolved,
             totals.RayInverted,
+            totals.PrevInherited,
             (int)DimensionThresholds.PreMergeMinSegmentLengthMm,
             totals.ShortCulled,
             totals.InvisibleCulled,
@@ -147,6 +150,7 @@ internal static class RoomBoundaryCollector
         public int InvisibleCulled;
         public int RayResolved;
         public int RayInverted;
+        public int PrevInherited;
         public int GapInserted;
         public int GapCorners;
         public int GapCollinear;
@@ -163,6 +167,7 @@ internal static class RoomBoundaryCollector
             InvisibleCulled = 0;
             RayResolved = 0;
             RayInverted = 0;
+            PrevInherited = 0;
             GapInserted = 0;
             GapCorners = 0;
             GapCollinear = 0;
@@ -180,6 +185,7 @@ internal static class RoomBoundaryCollector
             InvisibleCulled += other.InvisibleCulled;
             RayResolved += other.RayResolved;
             RayInverted += other.RayInverted;
+            PrevInherited += other.PrevInherited;
             GapInserted += other.GapInserted;
             GapCorners += other.GapCorners;
             GapCollinear += other.GapCollinear;
@@ -204,6 +210,7 @@ internal static class RoomBoundaryCollector
         List<RoomBoundarySegment> roomSegments,
         StringBuilder shortIds,
         StringBuilder rayIds,
+        StringBuilder prevIds,
         StringBuilder gapIds,
         StringBuilder invisibleIds,
         StringBuilder roomPasses,
@@ -215,6 +222,7 @@ internal static class RoomBoundaryCollector
         roomSegments.Clear();
         _ = shortIds.Clear();
         _ = rayIds.Clear();
+        _ = prevIds.Clear();
         _ = gapIds.Clear();
         _ = invisibleIds.Clear();
         roomPass.Clear();
@@ -230,6 +238,7 @@ internal static class RoomBoundaryCollector
             wallAxes,
             roomSegments,
             rayIds,
+            prevIds,
             shortIds,
             gapIds,
             seenBoundaryIds,
@@ -270,6 +279,8 @@ internal static class RoomBoundaryCollector
                 gapIds,
                 roomPass.RayResolved,
                 rayIds,
+                roomPass.PrevInherited,
+                prevIds,
                 roomPass.NoId,
                 emptyIfc: ifc == IfcKind.Empty,
                 openIfc: ifc == IfcKind.Open);
@@ -282,8 +293,9 @@ internal static class RoomBoundaryCollector
     // (1) тесселляция + полигон + прямое сопоставление ElementId по
     // середине кривой; площадь → внешний = max |area|; полигон регистрируется (RegisterRoomPolygon),
     // после чего доступна сторона помещения. (2) неопознанные кривые длиннее BoundaryIdRayMinLengthMm —
-    // луч наружу (из той же winding-нормали, что у finish-линий) до ближайшей стены; промах остаётся
-    // без ElementId → вес Invisible → отсев на 9.3. Подстановки prev id нет.
+    // луч наружу (из той же winding-нормали, что у finish-линий) до ближайшей стены; промах при длине
+    // ≥ BoundaryIdRayMinLengthMm берёт предыдущий валидный ElementId той же петли (замкнуто на первую).
+    // Иначе без ElementId → вес Invisible → отсев на шаге 7.
     private enum IfcKind { Closed, Open, Empty }
 
     private static IfcKind ProcessRoom(
@@ -296,6 +308,7 @@ internal static class RoomBoundaryCollector
         IReadOnlyList<AxisTarget> wallAxes,
         List<RoomBoundarySegment> segments,
         StringBuilder rayIds,
+        StringBuilder prevIds,
         StringBuilder shortDetails,
         StringBuilder gapDetails,
         HashSet<ElementId> seenBoundaryIds,
@@ -403,29 +416,20 @@ internal static class RoomBoundaryCollector
                 _, _) = loopBuffers[idx];
             bool isHole = idx != outerIndex;
 
-            foreach ((ElementId directId, IList<XYZ> points, XYZ midpoint, double lengthMm) in curves)
+            var resolvedIds = new ElementId[curves.Count];
+            for (int curveIndex = 0; curveIndex < curves.Count; curveIndex++)
             {
-                ElementId resolvedId = directId;
+                (ElementId directId, IList<XYZ> points, XYZ midpoint, double lengthMm) = curves[curveIndex];
+                resolvedIds[curveIndex] = ResolveCurveElementId(
+                    directId, lengthMm, midpoint, points, room, roomLabel, wallAxes, logger, pass, rayIds);
+            }
 
-                if (resolvedId == ElementId.InvalidElementId
-                    && lengthMm > DimensionThresholds.BoundaryIdRayMinLengthMm)
-                {
-                    ElementId rayId = ResolveByWallRay(
-                        midpoint, points, room, roomLabel, wallAxes, out double hitMm, out bool viaMirror, logger);
+            InheritPreviousElementIds(curves, resolvedIds, pass, prevIds);
 
-                    if (rayId != ElementId.InvalidElementId)
-                    {
-                        pass.RayResolved++;
-
-                        if (viaMirror)
-                        {
-                            pass.RayInverted++;
-                        }
-
-                        RoomLineLog.AppendIdWithMm(rayIds, rayId, hitMm);
-                        resolvedId = rayId;
-                    }
-                }
+            for (int curveIndex = 0; curveIndex < curves.Count; curveIndex++)
+            {
+                IList<XYZ> points = curves[curveIndex].Points;
+                ElementId resolvedId = resolvedIds[curveIndex];
 
                 if (resolvedId == ElementId.InvalidElementId)
                 {
@@ -446,6 +450,84 @@ internal static class RoomBoundaryCollector
         }
 
         return ifc;
+    }
+
+
+    private static ElementId ResolveCurveElementId(
+        ElementId directId,
+        double lengthMm,
+        XYZ midpoint,
+        IList<XYZ> points,
+        Room room,
+        string roomLabel,
+        IReadOnlyList<AxisTarget> wallAxes,
+        ILogger? logger,
+        RoomPassCounters pass,
+        StringBuilder rayIds)
+    {
+        if (directId != ElementId.InvalidElementId)
+        {
+            return directId;
+        }
+
+        if (lengthMm <= DimensionThresholds.BoundaryIdRayMinLengthMm)
+        {
+            return ElementId.InvalidElementId;
+        }
+
+        ElementId rayId = ResolveByWallRay(
+            midpoint, points, room, roomLabel, wallAxes, out double hitMm, out bool viaMirror, logger);
+
+        if (rayId == ElementId.InvalidElementId)
+        {
+            return ElementId.InvalidElementId;
+        }
+
+        pass.RayResolved++;
+        if (viaMirror)
+        {
+            pass.RayInverted++;
+        }
+
+        RoomLineLog.AppendIdWithMm(rayIds, rayId, hitMm);
+        return rayId;
+    }
+
+
+    // Замкнутая петля: «предыдущий» у первой кривой — последний валидный id той же петли.
+    // Короче BoundaryIdRayMinLengthMm (100 мм) не наследуют — их всё равно снимет шаг 2 / 7.
+    private static void InheritPreviousElementIds(
+        List<(ElementId DirectId, IList<XYZ> Points, XYZ Midpoint, double LengthMm)> curves,
+        ElementId[] resolvedIds,
+        RoomPassCounters pass,
+        StringBuilder prevIds)
+    {
+        ElementId previousId = ElementId.InvalidElementId;
+        for (int index = resolvedIds.Length - 1; index >= 0; index--)
+        {
+            if (resolvedIds[index] != ElementId.InvalidElementId)
+            {
+                previousId = resolvedIds[index];
+                break;
+            }
+        }
+
+        for (int index = 0; index < resolvedIds.Length; index++)
+        {
+            if (resolvedIds[index] == ElementId.InvalidElementId
+                && curves[index].LengthMm >= DimensionThresholds.BoundaryIdRayMinLengthMm
+                && previousId != ElementId.InvalidElementId)
+            {
+                resolvedIds[index] = previousId;
+                pass.PrevInherited++;
+                RoomLineLog.AppendIdWithMm(prevIds, previousId, curves[index].LengthMm);
+            }
+
+            if (resolvedIds[index] != ElementId.InvalidElementId)
+            {
+                previousId = resolvedIds[index];
+            }
+        }
     }
 
 
@@ -486,9 +568,8 @@ internal static class RoomBoundaryCollector
     }
 
 
-    // Вес дыры — только видимость; отдельный кэш, не смешивается с групповым Resolve. Вес и
-    // видимость дыры совпадают 1:1 (RoomHole ⇔ видима), но возвращаем оба явно — тот же контракт,
-    // что и у ResolveWeight, чтобы вызывающий код не различал источник сегмента.
+    // Вес дыры — видимость, кроме линий разделения: они Invisible до проверки видимости
+    // (тот же порядок, что у Resolve). Иначе видимый разделитель на внутренней петле стал бы RoomHole.
     private static (BoundaryWeight Weight, bool IsVisible) ResolveHoleWeight(
         ElementId elementId,
         Document doc,
@@ -497,8 +578,17 @@ internal static class RoomBoundaryCollector
     {
         if (!cache.TryGetValue(elementId, out (BoundaryWeight Weight, bool IsVisible) resolved))
         {
-            bool isVisible = BoundaryWeightResolver.IsVisible(doc.GetElement(elementId), view);
-            resolved = (isVisible ? BoundaryWeight.RoomHole : BoundaryWeight.Invisible, isVisible);
+            Element? element = doc.GetElement(elementId);
+            if (BoundaryWeightResolver.IsRoomSeparation(element))
+            {
+                resolved = (BoundaryWeight.Invisible, BoundaryWeightResolver.IsVisible(element, view));
+            }
+            else
+            {
+                bool isVisible = BoundaryWeightResolver.IsVisible(element, view);
+                resolved = (isVisible ? BoundaryWeight.RoomHole : BoundaryWeight.Invisible, isVisible);
+            }
+
             cache[elementId] = resolved;
         }
 
