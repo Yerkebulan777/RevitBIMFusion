@@ -31,27 +31,17 @@ internal static class BoundaryWeightResolver
         ("Колонны монолитные", BoundaryWeight.Auxiliary),
     ];
 
-    // isVisible — реальная видимость на виде (категория / фильтр / Hide / workset), не только
-    // IsHidden; единственное место, где она считается для внешнего контура. Вызывающий код (2.5a)
-    // кэширует её вместе с весом, чтобы не пересчитывать видимость отдельно ниже по конвейеру (шаг 3).
+    // Видимость на виде сворачивается в вес Invisible (IsVisible → IsElementVisibleInView).
     // Категория раньше группы: разделитель → Invisible; не OST_Walls → Auxiliary.
     // Стена: «Группа модели», иначе толщина.
     public static BoundaryWeight Resolve(
-        Element? element, View view, out bool isVisible, HashSet<string>? unrecognizedGroups = null)
+        Element? element, View view, HashSet<string>? unrecognizedGroups = null)
     {
-        if (element is null)
+        if (element is null || !IsVisible(element, view))
         {
-            isVisible = false;
             return BoundaryWeight.Invisible;
         }
 
-        if (!view.IsElementVisibleInView(element))
-        {
-            isVisible = false;
-            return BoundaryWeight.Invisible;
-        }
-
-        isVisible = true;
         if (IsRoomSeparation(element))
         {
             return BoundaryWeight.Invisible;
@@ -79,9 +69,8 @@ internal static class BoundaryWeightResolver
         return element is Wall wall ? WeightFromWallThickness(wall) : BoundaryWeight.Auxiliary;
     }
 
-    // Общая проверка реальной видимости — используется и здесь (внешний контур), и для веса дыры
-    // (RoomBoundaryCollector.ResolveHoleWeight), чтобы не дублировать один и тот же вызов
-    // IsElementVisibleInView в двух местах.
+    // Общая проверка реальной видимости — только отсюда IsElementVisibleInView:
+    // Resolve (внешний контур) и вес дыры в RoomBoundaryCollector.ResolveWeight.
     public static bool IsVisible(Element? element, View view) =>
         element is not null && view.IsElementVisibleInView(element);
 

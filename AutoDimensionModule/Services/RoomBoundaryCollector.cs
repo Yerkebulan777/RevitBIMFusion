@@ -56,7 +56,6 @@ internal static class RoomBoundaryCollector
     public static RoomEarlyStages CollectBoundaryLines(
         IEnumerable<Room> rooms, ViewPlan view, IList<Element> collected, ILogger? logger = null)
     {
-        var weightCache = new Dictionary<ElementId, (BoundaryWeight Weight, bool IsVisible)>();
         var unrecognizedGroups = new HashSet<string>(StringComparer.Ordinal);
         var seenBoundaryIds = new HashSet<ElementId>();
         List<AxisTarget> wallAxes = RoomLineWallExtender.CollectWallAxes(view);
@@ -82,7 +81,6 @@ internal static class RoomBoundaryCollector
                 view,
                 logger,
                 logDebug,
-                weightCache,
                 unrecognizedGroups,
                 wallAxes,
                 seenBoundaryIds,
@@ -202,7 +200,6 @@ internal static class RoomBoundaryCollector
         ViewPlan view,
         ILogger? logger,
         bool logDebug,
-        Dictionary<ElementId, (BoundaryWeight Weight, bool IsVisible)> weightCache,
         HashSet<string> unrecognizedGroups,
         IReadOnlyList<AxisTarget> wallAxes,
         HashSet<ElementId> seenBoundaryIds,
@@ -233,7 +230,6 @@ internal static class RoomBoundaryCollector
             roomLabel,
             view,
             logger,
-            weightCache,
             unrecognizedGroups,
             wallAxes,
             roomSegments,
@@ -249,8 +245,8 @@ internal static class RoomBoundaryCollector
         List<RoomLine> roomFinish = RoomOffsetLineBuilder.Build(roomSegments, logger);
         finishLines.AddRange(roomFinish);
 
-        // Стадия 03: жадный merge внутри комнаты. Малая комната (< 10 м²) — все невидимые грани
-        // снимаются сразу; иначе невидимая может стать мостом, leftover всё равно снимается.
+        // Стадия 03: жадный merge внутри комнаты. Малая комната (< 10 м²) — все грани веса
+        // Invisible снимаются сразу; иначе Invisible может стать мостом, leftover всё равно снимается.
         List<RoomLine> roomLocal = RoomLineMerger.MergeInsideRoom(
             roomFinish,
             ref roomPass.CornerHits,
@@ -303,7 +299,6 @@ internal static class RoomBoundaryCollector
         string roomLabel,
         View view,
         ILogger? logger,
-        Dictionary<ElementId, (BoundaryWeight Weight, bool IsVisible)> weightCache,
         HashSet<string> unrecognizedGroups,
         IReadOnlyList<AxisTarget> wallAxes,
         List<RoomBoundarySegment> segments,
@@ -320,10 +315,7 @@ internal static class RoomBoundaryCollector
         IfcKind ifc = ifcClosure.Record(room, curveLoops);
 
         List<MatchCandidate> candidates = BuildMatchCandidates(room);
-        var holeWeightCache = new Dictionary<ElementId, (BoundaryWeight Weight, bool IsVisible)>();
         var loopBuffers = new List<(List<(ElementId DirectId, IList<XYZ> Points, XYZ Midpoint, double LengthMm)> Curves, List<XYZ> Polygon, double AbsArea)>(curveLoops.Count);
-
-        Document doc = view.Document;
 
         foreach (CurveLoop curveLoop in curveLoops)
         {
@@ -412,16 +404,15 @@ internal static class RoomBoundaryCollector
 
         for (int idx = 0; idx < loopBuffers.Count; idx++)
         {
-            (List<(ElementId DirectId, IList<XYZ> Points, XYZ Midpoint, double LengthMm)> curves,
-                _, _) = loopBuffers[idx];
+            (List<(ElementId DirectId, IList<XYZ> Points, XYZ Midpoint, double LengthMm)> curves, _, _) = loopBuffers[idx];
+
             bool isHole = idx != outerIndex;
 
             var resolvedIds = new ElementId[curves.Count];
             for (int curveIndex = 0; curveIndex < curves.Count; curveIndex++)
             {
                 (ElementId directId, IList<XYZ> points, XYZ midpoint, double lengthMm) = curves[curveIndex];
-                resolvedIds[curveIndex] = ResolveCurveElementId(
-                    directId, lengthMm, midpoint, points, room, roomLabel, wallAxes, logger, pass, rayIds);
+                resolvedIds[curveIndex] = ResolveCurveElementId(directId, lengthMm, midpoint, points, room, roomLabel, wallAxes, logger, pass, rayIds);
             }
 
             InheritPreviousElementIds(curves, resolvedIds, pass, prevIds);
@@ -440,12 +431,10 @@ internal static class RoomBoundaryCollector
                     _ = seenBoundaryIds.Add(resolvedId);
                 }
 
-                (BoundaryWeight weight, bool isVisible) = isHole
-                    ? ResolveHoleWeight(resolvedId, doc, view, holeWeightCache)
-                    : ResolveWeight(resolvedId, doc, view, weightCache, unrecognizedGroups);
+                BoundaryWeight weight = ResolveWeight(resolvedId, view, isHole, unrecognizedGroups);
 
                 // Контур 02 DIM Finish показывает грань как есть — отсева по видимости на шаге 2 нет.
-                AddSegments(room, resolvedId, weight, isVisible, points, segments);
+                AddSegments(room, resolvedId, weight, points, segments);
             }
         }
 
@@ -547,52 +536,21 @@ internal static class RoomBoundaryCollector
     }
 
 
-    // Групповой вес внешнего контура + реальная видимость — один раз на ElementId
-    // (GetElement + «Группа модели» + IsElementVisibleInView, всё внутри Resolve). Видимость идёт
-    // дальше на сегмент (IsVisible) и в MergeNearest: чисто-невидимая группа не становится линией.
-    private static (BoundaryWeight Weight, bool IsVisible) ResolveWeight(
-        ElementId elementId,
-        Document doc,
-        View view,
-        Dictionary<ElementId, (BoundaryWeight Weight, bool IsVisible)> cache,
-        HashSet<string> unrecognizedGroups)
+    // Дыра: разделитель → Invisible (иначе стал бы RoomHole); видим → RoomHole, иначе Invisible.
+    private static BoundaryWeight ResolveWeight(ElementId elementId, View view, bool isHole, HashSet<string> unrecognizedGroups)
     {
-        if (!cache.TryGetValue(elementId, out (BoundaryWeight Weight, bool IsVisible) resolved))
+        Element? element = view.Document.GetElement(elementId);
+
+        if (!isHole)
         {
-            BoundaryWeight weight = BoundaryWeightResolver.Resolve(doc.GetElement(elementId), view, out bool isVisible, unrecognizedGroups);
-            resolved = (weight, isVisible);
-            cache[elementId] = resolved;
+            return BoundaryWeightResolver.Resolve(element, view, unrecognizedGroups);
+        }
+        else if (BoundaryWeightResolver.IsRoomSeparation(element) || !BoundaryWeightResolver.IsVisible(element, view))
+        {
+            return BoundaryWeight.Invisible;
         }
 
-        return resolved;
-    }
-
-
-    // Вес дыры — видимость, кроме линий разделения: они Invisible до проверки видимости
-    // (тот же порядок, что у Resolve). Иначе видимый разделитель на внутренней петле стал бы RoomHole.
-    private static (BoundaryWeight Weight, bool IsVisible) ResolveHoleWeight(
-        ElementId elementId,
-        Document doc,
-        View view,
-        Dictionary<ElementId, (BoundaryWeight Weight, bool IsVisible)> cache)
-    {
-        if (!cache.TryGetValue(elementId, out (BoundaryWeight Weight, bool IsVisible) resolved))
-        {
-            Element? element = doc.GetElement(elementId);
-            if (BoundaryWeightResolver.IsRoomSeparation(element))
-            {
-                resolved = (BoundaryWeight.Invisible, BoundaryWeightResolver.IsVisible(element, view));
-            }
-            else
-            {
-                bool isVisible = BoundaryWeightResolver.IsVisible(element, view);
-                resolved = (isVisible ? BoundaryWeight.RoomHole : BoundaryWeight.Invisible, isVisible);
-            }
-
-            cache[elementId] = resolved;
-        }
-
-        return resolved;
+        return BoundaryWeight.RoomHole;
     }
 
 
@@ -791,7 +749,7 @@ internal static class RoomBoundaryCollector
 
 
     // Тесселированная кривая контура → линейные сегменты.
-    private static void AddSegments(Room room, ElementId elementId, BoundaryWeight weight, bool isVisible, IList<XYZ> points, List<RoomBoundarySegment> segments)
+    private static void AddSegments(Room room, ElementId elementId, BoundaryWeight weight, IList<XYZ> points, List<RoomBoundarySegment> segments)
     {
         for (int idx = 0; idx < points.Count - 1; idx++)
         {
@@ -803,7 +761,7 @@ internal static class RoomBoundaryCollector
                 continue;
             }
 
-            segments.Add(new RoomBoundarySegment(room, elementId, weight, isVisible, Line.CreateBound(start, end)));
+            segments.Add(new RoomBoundarySegment(room, elementId, weight, Line.CreateBound(start, end)));
         }
     }
 

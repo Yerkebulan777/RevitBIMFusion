@@ -531,7 +531,7 @@ internal static class RoomLineMerger
             SeedNeighborCandidates(mergedId, onlyGreaterIds: false);
         }
 
-        // После пустой очереди: чисто-невидимые одиночки и склейки невидимых между собой.
+        // После пустой очереди: линии веса Invisible (одиночки и склейки Invisible между собой).
         return DropEntirelyInvisible(active.Values, droppedInvisibleIds, ref droppedInvisible);
     }
 
@@ -567,18 +567,10 @@ internal static class RoomLineMerger
         return kept;
     }
 
-    private static bool IsEntirelyInvisible(RoomLine line)
-    {
-        foreach (RoomBoundarySegment segment in line.Segments)
-        {
-            if (segment.IsVisible)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    // Вес линии — min по сегментам; Invisible самый низкий приоритет, значит все грани Invisible.
+    // Видимость на виде уже свёрнута в вес на шаге 2.5a (Resolve), повторно не проверяется.
+    private static bool IsEntirelyInvisible(RoomLine line) =>
+        line.Weight == BoundaryWeight.Invisible;
 
     private static void AddCandidate(CandidateSet candidates, CandidateLines pair, bool preferShort)
     {

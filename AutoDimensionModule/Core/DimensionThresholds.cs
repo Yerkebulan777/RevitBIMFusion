@@ -65,9 +65,9 @@ internal static class DimensionThresholds
     // В сборе (шаг 2): IFC-кривая с ApproximateLength короче порога не становится сегментом (мелкие
     // ступени контура, мусор). На стадии 02 по видимости ничего не снимается.
     public const double PreMergeMinSegmentLengthMm = 25.0;
-    // Шаг 3, помещение ≥ SmallRoomAreaM2: пара с чисто-невидимой линией — Δperp ≤ InvisibleMergePerpMm
+    // Шаг 3, помещение ≥ SmallRoomAreaM2: пара с линией веса Invisible — Δperp ≤ InvisibleMergePerpMm
     // и along-gap ≤ InvisibleMergeAlongGapFactor от CollinearGapMm; иначе остаток снимается.
-    // Меньше 10 м² — все чисто-невидимые грани снимаются до merge. Длина не проверяется.
+    // Меньше 10 м² — все грани веса Invisible снимаются до merge. Длина не проверяется.
     // 1 % → 10 мм при CollinearGapMm 1000; обычный merge — 300 мм.
     public const double InvisibleMergeAlongGapFactor = 0.01;
     public const double InvisibleMergePerpMm = 50.0;
@@ -91,7 +91,7 @@ internal static class DimensionThresholds
         _ => 5000.0,
     };
 
-    // Площадь, ниже которой помещение считается малым: шаг 3 снимает все чисто-невидимые грани
+    // Площадь, ниже которой помещение считается малым: шаг 3 снимает все грани веса Invisible
     // до merge; шаг 6.2 — sharedSmall.
     public const double SmallRoomAreaM2 = 10.0;
     // Допуск длины общей границы помещений.
