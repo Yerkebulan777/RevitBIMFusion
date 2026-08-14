@@ -14,14 +14,30 @@ internal enum BoundaryWeight
     Invisible = 5,
 }
 
-internal sealed record RoomBoundarySegment(Room Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment);
+// IsVisible — реальная видимость элемента на активном виде (BoundaryWeightResolver.Resolve /
+// видимость дыры), определяется один раз вместе с Weight (2.5a) и переиспользуется отсевом
+// невидимых стен/разделителей (шаг 3) без повторного IsElementVisibleInView.
+internal sealed record RoomBoundarySegment(Room Room, ElementId BoundaryElementId, BoundaryWeight Weight, bool IsVisible, Line Segment);
 
+// Стадии 2 → 4, из RoomBoundaryCollector.CollectBoundaryLines. CornerHits/CornerStubs — счётчики
+// закрытия угла Г из локального merge (03), нужны оркестратору как стартовые значения для
+// RoomLineMerger.MergeLines (05) — итоговый лог room-corners: считает сумму обоих этапов.
+internal sealed record RoomEarlyStages(
+    List<RoomLine> Finish,
+    List<RoomLine> LocalMerged,
+    List<RoomLine> Offset,
+    int CornerHits,
+    int CornerStubs);
+
+// Полный результат конвейера помещений (стадии 2 → 6), собирается оркестратором
+// (PlanDimensionCoordinator) из RoomEarlyStages + общий merge (05) + hole-пары/shared/вложенные (06).
+// Стадия 7 (дотяг до стены + отсев по длине/весу) — отдельно, RoomLineWallExtender.Extend.
 internal sealed record RoomCollectResult(
     List<RoomLine> Finish,
-    List<RoomLine> Merged,
+    List<RoomLine> LocalMerged,
     List<RoomLine> Offset,
-    List<RoomLine> BeforeCull,
-    List<RoomLine> AfterCull);
+    List<RoomLine> CrossMerged,
+    List<RoomLine> Culled);
 
 
 internal sealed record RoomLine(TopologyPoint Direction, TopologyPoint Perpendicular, double AlongMin, double AlongMax, double PerpOffset, IReadOnlyList<RoomBoundarySegment> Segments)

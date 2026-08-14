@@ -36,7 +36,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         }
 
         RoomCollectResult stages = CollectRoomBoundaries(doc, view, collected);
-        List<RoomLine> lines = RoomLineWallExtender.Extend(stages.AfterCull, view, logger);
+        List<RoomLine> lines = RoomLineWallExtender.Extend(stages.Culled, view, logger);
 
         int perimeterDrawn = 0;
         int roomDrawn = 0;
@@ -66,11 +66,31 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         return DimensionResult.Success();
     }
 
+    // Стадии 5 (общий merge между комнатами, после Offset) → 6 (hole-пары + shared/вложенные,
+    // объединённые BeforeCull+AfterCull). Стадии 2-4 — в RoomBoundaryCollector.CollectBoundaryLines;
+    // стадия 7 (дотяг + отсев по длине/весу) — отдельно, RoomLineWallExtender.Extend в Execute.
     private RoomCollectResult CollectRoomBoundaries(Document doc, ViewPlan view, IList<Element> collected)
     {
         RoomBoundingFilter.Apply(collected, doc, logger);
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
-        return RoomBoundaryCollector.CollectBoundaryLines(rooms, view, collected, logger);
+        RoomEarlyStages early = RoomBoundaryCollector.CollectBoundaryLines(rooms, view, collected, logger);
+
+        int cornerHits = early.CornerHits;
+        int cornerStubs = early.CornerStubs;
+        List<RoomLine> crossMerged = RoomLineMerger.MergeLines(early.Offset, ref cornerHits, ref cornerStubs, logger);
+
+        if (cornerHits > 0 || cornerStubs > 0)
+        {
+            logger.LogDebug(
+                "room-corners: {Hits} ends extended, {Stubs} stubs dropped",
+                cornerHits,
+                cornerStubs);
+        }
+
+        List<RoomLine> holeResolved = RoomHolePairResolver.Apply(crossMerged, view, logger);
+        List<RoomLine> culled = RoomBoundaryFilter.Apply(holeResolved, logger);
+
+        return new RoomCollectResult(early.Finish, early.LocalMerged, early.Offset, crossMerged, culled);
     }
 
     private void LogWallsNotCollected(Document doc, ViewPlan view, IList<Element> collected)

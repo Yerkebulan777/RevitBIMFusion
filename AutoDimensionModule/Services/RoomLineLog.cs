@@ -65,8 +65,6 @@ internal static class RoomLineLog
         StringBuilder longInvisibleIds,
         int contourGaps,
         StringBuilder gapIds,
-        int hiddenShort,
-        StringBuilder hiddenIds,
         int rayResolved,
         StringBuilder rayIds,
         int noId,
@@ -108,7 +106,6 @@ internal static class RoomLineLog
         AppendTail(passes, "short", shortCulled, shortIds);
         AppendTail(passes, "long invisible", longInvisibleCulled, longInvisibleIds);
         AppendTail(passes, "contour gaps", contourGaps, gapIds);
-        AppendTail(passes, "hidden short", hiddenShort, hiddenIds);
         AppendTail(passes, "ray", rayResolved, rayIds);
 
         if (noId > 0)

@@ -28,15 +28,19 @@ internal static class BoundaryWeightResolver
         ("Колонны монолитные", BoundaryWeight.Auxiliary),
     ];
 
+    // isVisible — реальная видимость на виде (категория / фильтр / Hide / workset), не только
+    // IsHidden; единственное место, где она считается для внешнего контура. Вызывающий код (2.5a)
+    // кэширует её вместе с весом, чтобы не пересчитывать видимость отдельно ниже по конвейеру (шаг 3).
     public static BoundaryWeight Resolve(
-        Element? element, View view, HashSet<string>? unrecognizedGroups = null)
+        Element? element, View view, out bool isVisible, HashSet<string>? unrecognizedGroups = null)
     {
-        // Реальная видимость на виде (категория / фильтр / Hide / workset), не только IsHidden.
         if (element is null || !view.IsElementVisibleInView(element))
         {
+            isVisible = false;
             return BoundaryWeight.Invisible;
         }
 
+        isVisible = true;
         string? rawGroup = GetModelGroup(element);
         if (rawGroup is null || string.IsNullOrWhiteSpace(rawGroup))
         {
@@ -53,6 +57,12 @@ internal static class BoundaryWeightResolver
         _ = unrecognizedGroups?.Add(group);
         return BoundaryWeight.Invisible;
     }
+
+    // Общая проверка реальной видимости — используется и здесь (внешний контур), и для веса дыры
+    // (RoomBoundaryCollector.ResolveHoleWeight), чтобы не дублировать один и тот же вызов
+    // IsElementVisibleInView в двух местах.
+    public static bool IsVisible(Element? element, View view) =>
+        element is not null && view.IsElementVisibleInView(element);
 
     public static string? GetModelGroup(Element element)
     {

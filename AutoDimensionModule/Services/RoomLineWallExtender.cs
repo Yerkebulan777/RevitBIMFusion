@@ -14,20 +14,31 @@ internal static class RoomLineWallExtender
     private static readonly double RoomHoleReachMaxFt = UnitManager.MmToFoot(DimensionThresholds.RoomHoleWallReachMaxMm);
     private static readonly double WallReachMaxFt = UnitManager.MmToFoot(DimensionThresholds.WallReachMaxMm);
 
+    // Стадия 07: единственный отсев по длине/весу (бывший 6.1, теперь последним из трёх мест отсева
+    // конвейера) — сразу здесь, до попытки дотянуть, одним проходом с дотягиванием до стены.
+    // Короткая линия отбрасывается сразу, без луча: дотягивать заведомо отбракованную не нужно.
     public static List<RoomLine> Extend(IReadOnlyList<RoomLine> lines, View view, ILogger? logger = null)
     {
         List<AxisTarget> axes = CollectWallAxes(view);
         var extended = new List<RoomLine>(lines.Count);
         int hits = 0;
+        int filteredShort = 0;
+        var shortIds = new StringBuilder();
         StringBuilder? openEnds = logger is null ? null : new();
         int openCount = 0;
 
         foreach (RoomLine line in lines)
         {
+            if (!TryGetLengthMm(line, out int lengthMm))
+            {
+                filteredShort++;
+                RoomLineLog.AppendLineIds(shortIds, line);
+                continue;
+            }
+
             double minReach = ResolveReach(line, line.AlongMin, line.Direction.Negate(), axes, ref hits);
             double maxReach = ResolveReach(line, line.AlongMax, line.Direction, axes, ref hits);
 
-            int lengthMm = (int)UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
             if (minReach == 0 && openEnds is not null)
             {
                 AppendOpenEnd(openEnds, line, lengthMm, "min");
@@ -48,9 +59,11 @@ internal static class RoomLineWallExtender
         }
 
         logger?.LogDebug(
-            "room-линии: концов дотянуто до стены {Hits} из {Total} (остальные без продления)",
+            "room-линии: коротких по весу {Short}, концов дотянуто до стены {Hits} из {Total} (остальные без продления)",
+            filteredShort,
             hits,
-            lines.Count * 2);
+            (lines.Count - filteredShort) * 2);
+        RoomLineLog.LogIds(logger, "room-drop short", filteredShort, shortIds);
 
         if (openEnds is { Length: > 0 })
         {
@@ -58,6 +71,15 @@ internal static class RoomLineWallExtender
         }
 
         return extended;
+    }
+
+    // Третье место отсева конвейера (бывший 6.1): длина линии против порога её веса. Отдельный
+    // именованный метод — та же роль, что у RoomBoundaryCollector.CullLongInvisibleWalls на шаге 3,
+    // чтобы отсев не терялся инлайн-условием внутри цикла дотягивания.
+    private static bool TryGetLengthMm(RoomLine line, out int lengthMm)
+    {
+        lengthMm = (int)UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
+        return lengthMm >= DimensionThresholds.MinLengthMmForWeight(line.Weight);
     }
 
     private static void AppendOpenEnd(StringBuilder openEnds, RoomLine line, int lengthMm, string side)

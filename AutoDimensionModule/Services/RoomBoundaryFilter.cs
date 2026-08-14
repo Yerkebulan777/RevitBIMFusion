@@ -12,42 +12,27 @@ internal static class RoomBoundaryFilter
 {
     private static readonly double _sharedLengthTolerance = UnitManager.MmToFoot(DimensionThresholds.SharedBoundaryLengthToleranceMm);
 
-    public static List<RoomLine> Apply(IReadOnlyList<RoomLine> mergedLines, ILogger? logger = null)
+    // Стадия 06: shared-дубли (6.2) + вложенные встречные (6.3), после hole-пар. Отсев по длине/весу
+    // (бывший 6.1) переехал в стадию 07 — там же, где дотяг до стены, одним проходом.
+    public static List<RoomLine> Apply(IReadOnlyList<RoomLine> holeResolvedLines, ILogger? logger = null)
     {
-        // Индекс строится только по линиям, прошедшим порог длины: иначе HasLosingOppositeSide
-        // может сравнить выжившую линию с кандидатом, который сам будет удалён — обе стороны shared-
-        // стены исчезнут (C1). 9.4a тоже смотрит только этот список: покрывающая должна пройти 9.3.
-        var lengthPassed = new List<RoomLine>(mergedLines.Count);
-        var alongLengthMm = new List<double>(mergedLines.Count);
-        var shortIds = new StringBuilder(100);
-        var sharedIds = new StringBuilder(100);
-        var nestedIds = new StringBuilder(100);
-        int filteredShort = 0;
-
-        foreach (RoomLine line in mergedLines)
+        var alongLengthMm = new List<double>(holeResolvedLines.Count);
+        foreach (RoomLine line in holeResolvedLines)
         {
-            double lengthMm = UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
-
-            if (lengthMm < DimensionThresholds.MinLengthMmForWeight(line.Weight))
-            {
-                filteredShort++;
-                RoomLineLog.AppendLineIds(shortIds, line);
-                continue;
-            }
-
-            lengthPassed.Add(line);
-            alongLengthMm.Add(lengthMm);
+            alongLengthMm.Add(UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin));
         }
 
-        Dictionary<ElementId, List<RoomLine>> byBoundaryElement = BuildBoundaryElementIndex(lengthPassed);
+        Dictionary<ElementId, List<RoomLine>> byBoundaryElement = BuildBoundaryElementIndex(holeResolvedLines);
 
-        var final = new List<RoomLine>(lengthPassed.Count);
+        var final = new List<RoomLine>(holeResolvedLines.Count);
+        var sharedIds = new StringBuilder(100);
+        var nestedIds = new StringBuilder(100);
         int filteredSharedSmall = 0;
         int filteredNested = 0;
 
-        for (int lineIndex = 0; lineIndex < lengthPassed.Count; lineIndex++)
+        for (int lineIndex = 0; lineIndex < holeResolvedLines.Count; lineIndex++)
         {
-            RoomLine line = lengthPassed[lineIndex];
+            RoomLine line = holeResolvedLines[lineIndex];
 
             if (UnitManager.FootSqToMeterSq(line.Dominant.Room.Area) < DimensionThresholds.SmallRoomAreaM2 && HasLosingOppositeSide(byBoundaryElement, line))
             {
@@ -60,9 +45,9 @@ internal static class RoomBoundaryFilter
             double? lineInwardOffsetMm = null;
             bool nested = false;
 
-            for (int coverIndex = 0; coverIndex < lengthPassed.Count; coverIndex++)
+            for (int coverIndex = 0; coverIndex < holeResolvedLines.Count; coverIndex++)
             {
-                if (coverIndex != lineIndex && LosesToNestedCover(line, lengthPassed[coverIndex], lineLengthMm, alongLengthMm[coverIndex], ref lineInwardOffsetMm))
+                if (coverIndex != lineIndex && LosesToNestedCover(line, holeResolvedLines[coverIndex], lineLengthMm, alongLengthMm[coverIndex], ref lineInwardOffsetMm))
                 {
                     nested = true;
                     break;
@@ -80,13 +65,11 @@ internal static class RoomBoundaryFilter
         }
 
         logger?.LogDebug(
-            "отсев линий: {Merged}→{Final}; коротких по весу {Short}, дублей shared {SharedSmall}, вложенных встречных {Nested}",
-            mergedLines.Count,
+            "отсев линий: {HoleResolved}→{Final}; дублей shared {SharedSmall}, вложенных встречных {Nested}",
+            holeResolvedLines.Count,
             final.Count,
-            filteredShort,
             filteredSharedSmall,
             filteredNested);
-        RoomLineLog.LogIds(logger, "room-drop short", filteredShort, shortIds);
         RoomLineLog.LogIds(logger, "room-drop shared", filteredSharedSmall, sharedIds);
         RoomLineLog.LogIds(logger, "room-drop nested", filteredNested, nestedIds);
 
