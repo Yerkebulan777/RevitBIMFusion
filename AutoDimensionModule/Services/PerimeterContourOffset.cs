@@ -26,7 +26,7 @@ internal static class PerimeterContourOffset
 
         foreach (Line source in contourLines)
         {
-            double signedDistance = ResolveOutwardSign(source, offsetDistance, normal, centroid, floodGrid);
+            double signedDistance = ResolveOutwardSign(source, offsetDistance, centroid, floodGrid);
 
             Line working = source;
             if (TryOffsetLine(source, signedDistance, normal, out Line? offsetLine) && offsetLine is not null)
@@ -48,7 +48,6 @@ internal static class PerimeterContourOffset
     private static double ResolveOutwardSign(
         Line sample,
         double distance,
-        XYZ normal,
         TopologyPoint centroid,
         GridFloodFill? floodGrid)
     {
@@ -74,7 +73,7 @@ internal static class PerimeterContourOffset
             }
         }
 
-        return SignedDistanceByCentroid(sample, distance, normal, centroid);
+        return SignedDistanceByCentroid(sample, distance, centroid);
     }
 
     // Арифметически: середина офсетнутой линии = mid ± perp*d; наружу — та, что дальше от центроида.

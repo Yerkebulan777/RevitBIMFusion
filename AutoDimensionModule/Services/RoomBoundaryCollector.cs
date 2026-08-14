@@ -536,14 +536,10 @@ internal static class RoomBoundaryCollector
             {
                 Curve curve = segment.GetCurve();
                 XYZ center = curve.Evaluate(0.5, true);
-                double radius = 0;
 
-                foreach (XYZ point in curve.Tessellate())
-                {
-                    radius = Math.Max(radius, center.DistanceTo(point));
-                }
-
-                candidates.Add(new MatchCandidate(curve, segment.ElementId, center, radius));
+                // Верхняя оценка расстояния от середины до любой точки кривой (полудлина) — для
+                // арифметического отсева кандидатов в ResolveElementId, без тесселляции здесь.
+                candidates.Add(new MatchCandidate(curve, segment.ElementId, center, curve.ApproximateLength * 0.5));
             }
         }
 

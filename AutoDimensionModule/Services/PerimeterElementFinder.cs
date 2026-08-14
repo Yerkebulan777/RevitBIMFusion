@@ -21,13 +21,7 @@ internal static class PerimeterElementFinder
         XYZ? BoxMin = null,
         XYZ? BoxMax = null);
 
-    private sealed record FacadeEvidence(double Plus, double Minus, double Axis);
-
     private readonly record struct SymbolPlanExtents(double MinX, double MaxX, double MinY, double MaxY);
-
-    private sealed record FloodClassificationResult(
-        HashSet<ElementId> Candidates,
-        Dictionary<ElementId, int> WallOutsideSides);
 
     public static PerimeterFindResult FindPerimeterElements(IList<Element> elements)
     {
@@ -37,10 +31,9 @@ internal static class PerimeterElementFinder
         }
 
         GridFloodFill grid = BuildGrid(footprints, _gridCellSize);
-        FloodClassificationResult flood = CollectFloodCandidates(footprints, grid);
-        HashSet<ElementId> candidates = flood.Candidates;
+        (HashSet<ElementId> candidates, Dictionary<ElementId, int> wallOutsideSides) = CollectFloodCandidates(footprints, grid);
         int selectedCount = candidates.Count;
-        IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, candidates, flood.WallOutsideSides, grid);
+        IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, candidates, wallOutsideSides, grid);
         IReadOnlyList<WallContourSourceSegment> columnAxisSegments = CollectColumnAxisSegments(elements, candidates);
 
         // Merge коллинеарных участков перенесён в PerimeterContour — здесь только сырые оси.
@@ -102,12 +95,12 @@ internal static class PerimeterElementFinder
         return grid;
     }
 
-    private static FloodClassificationResult CollectFloodCandidates(
+    private static (HashSet<ElementId> Candidates, Dictionary<ElementId, int> WallOutsideSides) CollectFloodCandidates(
         IReadOnlyList<Footprint> footprints,
         GridFloodFill grid)
     {
         var candidates = new HashSet<ElementId>();
-        var evidence = new Dictionary<ElementId, FacadeEvidence>();
+        var evidence = new Dictionary<ElementId, (double Plus, double Minus, double Axis)>();
 
         foreach (Footprint footprint in footprints)
         {
@@ -140,29 +133,29 @@ internal static class PerimeterElementFinder
             }
 
             (double wallPlus, double wallMinus) = grid.MeasureOutsideLength(footprint.Start, footprint.End, footprint.HalfWidth);
-            _ = evidence.TryGetValue(footprint.Element.Id, out FacadeEvidence? total);
-            evidence[footprint.Element.Id] = new FacadeEvidence(
-                (total?.Plus ?? 0) + wallPlus,
-                (total?.Minus ?? 0) + wallMinus,
-                (total?.Axis ?? 0) + axis);
+            evidence.TryGetValue(footprint.Element.Id, out (double Plus, double Minus, double Axis) total);
+            evidence[footprint.Element.Id] = (
+                total.Plus + wallPlus,
+                total.Minus + wallMinus,
+                total.Axis + axis);
         }
 
         var wallOutsideSides = new Dictionary<ElementId, int>();
 
-        foreach (KeyValuePair<ElementId, FacadeEvidence> pair in evidence)
+        foreach (KeyValuePair<ElementId, (double Plus, double Minus, double Axis)> pair in evidence)
         {
-            FacadeEvidence facade = pair.Value;
-            bool plusExposed = IsExposedEnough(facade.Plus, facade.Axis);
-            bool minusExposed = IsExposedEnough(facade.Minus, facade.Axis);
+            (double plus, double minus, double axis) = pair.Value;
+            bool plusExposed = IsExposedEnough(plus, axis);
+            bool minusExposed = IsExposedEnough(minus, axis);
 
             if (plusExposed || minusExposed)
             {
                 _ = candidates.Add(pair.Key);
-                wallOutsideSides[pair.Key] = facade.Plus >= facade.Minus ? 1 : -1;
+                wallOutsideSides[pair.Key] = plus >= minus ? 1 : -1;
             }
         }
 
-        return new FloodClassificationResult(candidates, wallOutsideSides);
+        return (candidates, wallOutsideSides);
     }
 
     private static bool IsExposedEnough(double outside, double extent) => outside >= Math.Min(_minFacadeLength, extent);
@@ -266,7 +259,7 @@ internal static class PerimeterElementFinder
                 continue;
             }
 
-            if (!TryBuildColumnOrientedPlanAxis(column, bbox, extentsBySymbolId, out TopologyPoint start, out TopologyPoint end))
+            if (!TryBuildColumnOrientedPlanAxis(column, extentsBySymbolId, out TopologyPoint start, out TopologyPoint end))
             {
                 continue;
             }
@@ -283,7 +276,6 @@ internal static class PerimeterElementFinder
 
     private static bool TryBuildColumnOrientedPlanAxis(
         FamilyInstance column,
-        BoundingBoxXYZ bbox,
         Dictionary<ElementId, SymbolPlanExtents?> extentsBySymbolId,
         out TopologyPoint start,
         out TopologyPoint end)
