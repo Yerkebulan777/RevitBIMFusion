@@ -32,8 +32,11 @@ internal static class RoomLineMerger
         StringBuilder? droppedInvisibleIds,
         ref int droppedInvisible)
     {
+        IReadOnlyList<RoomLine> toMerge = IsSmallRoom(roomLines)
+            ? DropEntirelyInvisible(roomLines, droppedInvisibleIds, ref droppedInvisible)
+            : roomLines;
         List<RoomLine> merged = MergeNearest(
-            roomLines, preferShort: true, droppedInvisibleIds, ref droppedInvisible);
+            toMerge, preferShort: true, droppedInvisibleIds, ref droppedInvisible);
         return ClosePerpendicularCorners(merged, ref extendedEnds, ref droppedStubs);
     }
 
@@ -529,8 +532,20 @@ internal static class RoomLineMerger
         }
 
         // После пустой очереди: чисто-невидимые одиночки и склейки невидимых между собой.
-        var result = new List<RoomLine>(active.Count);
-        foreach (RoomLine line in active.Values)
+        return DropEntirelyInvisible(active.Values, droppedInvisibleIds, ref droppedInvisible);
+    }
+
+    private static bool IsSmallRoom(IReadOnlyList<RoomLine> lines) =>
+        lines.Count > 0
+        && UnitManager.FootSqToMeterSq(lines[0].Dominant.Room.Area) < DimensionThresholds.SmallRoomAreaM2;
+
+    private static List<RoomLine> DropEntirelyInvisible(
+        IEnumerable<RoomLine> lines,
+        StringBuilder? droppedInvisibleIds,
+        ref int droppedInvisible)
+    {
+        var kept = new List<RoomLine>();
+        foreach (RoomLine line in lines)
         {
             if (IsEntirelyInvisible(line))
             {
@@ -546,10 +561,10 @@ internal static class RoomLineMerger
                 continue;
             }
 
-            result.Add(line);
+            kept.Add(line);
         }
 
-        return result;
+        return kept;
     }
 
     private static bool IsEntirelyInvisible(RoomLine line)
