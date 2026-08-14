@@ -1,19 +1,14 @@
 namespace GeometryUtils;
 
 /// <summary>Двумерная точка или вектор в единицах входной геометрии.</summary>
-public readonly struct TopologyPoint : IEquatable<TopologyPoint>
+public readonly struct TopologyPoint(double x, double y) : IEquatable<TopologyPoint>
 {
-    public TopologyPoint(double x, double y)
-    {
-        X = x;
-        Y = y;
-    }
 
     /// <summary>Координата X.</summary>
-    public double X { get; }
+    public double X { get; } = x;
 
     /// <summary>Координата Y.</summary>
-    public double Y { get; }
+    public double Y { get; } = y;
 
     /// <summary>Длина вектора.</summary>
     public double Length => Math.Sqrt((X * X) + (Y * Y));
