@@ -6,6 +6,7 @@ using AutoDimensionModule.Models;
 using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
+using System.Text;
 
 namespace AutoDimensionModule.Services;
 
@@ -18,6 +19,9 @@ internal static class RoomBoundaryCollector
     };
 
     private static readonly double _elementMatchTolerance = UnitManager.MmToFoot(DimensionThresholds.ElementMatchToleranceMm);
+    private static readonly ElementId _wallCategoryId = new(BuiltInCategory.OST_Walls);
+    private static readonly ElementId _roomSeparatorCategoryId = new(BuiltInCategory.OST_RoomSeparationLines);
+    private const double ParallelEpsilon = 1e-9;
 
     public static List<Room> GetRoomsOnLevel(ViewPlan view)
     {
@@ -48,80 +52,346 @@ internal static class RoomBoundaryCollector
     }
 
 
-    public static List<RoomLine> CollectBoundaryLines(IEnumerable<Room> rooms, ViewPlan view, ILogger? logger = null)
+    public static RoomCollectResult CollectBoundaryLines(
+        IEnumerable<Room> rooms, ViewPlan view, IList<Element> collected, ILogger? logger = null)
     {
-        var segments = new List<RoomBoundarySegment>(1000);
         var weightCache = new Dictionary<ElementId, BoundaryWeight>();
+        var visibilityCache = new Dictionary<ElementId, bool>();
+        var wallSeparatorCategoryCache = new Dictionary<ElementId, bool>();
         var unrecognizedGroups = new HashSet<string>(StringComparer.Ordinal);
+        var seenBoundaryIds = new HashSet<ElementId>();
+        List<AxisTarget> wallAxes = RoomLineWallExtender.CollectWallAxes(view);
 
-        int unresolved = 0;
+        var finishLines = new List<RoomLine>();
+        var localMerged = new List<RoomLine>();
+        var roomSegments = new List<RoomBoundarySegment>(64);
+        var shortIds = new StringBuilder();
+        var rayIds = new StringBuilder();
+        var gapIds = new StringBuilder();
+        var hiddenIds = new StringBuilder();
+        var longInvisibleIds = new StringBuilder();
+        var roomPasses = new StringBuilder();
+        var ifcClosure = new IfcClosureLog();
+        var totals = new RoomPassCounters();
+        var roomPass = new RoomPassCounters();
+        bool logDebug = logger?.IsEnabled(LogLevel.Debug) == true;
 
         foreach (Room room in rooms)
         {
-            unresolved += ProcessRoom(room, view, weightCache, unrecognizedGroups, segments);
+            CollectOneRoom(
+                room,
+                view,
+                logger,
+                logDebug,
+                weightCache,
+                visibilityCache,
+                wallSeparatorCategoryCache,
+                unrecognizedGroups,
+                wallAxes,
+                seenBoundaryIds,
+                ifcClosure,
+                roomSegments,
+                shortIds,
+                rayIds,
+                gapIds,
+                hiddenIds,
+                longInvisibleIds,
+                roomPasses,
+                finishLines,
+                localMerged,
+                totals,
+                roomPass);
         }
+
+        ifcClosure.Write(logger);
+        if (totals.GapInserted > 0 || totals.GapCorners > 0 || totals.GapCollinear > 0)
+        {
+            logger?.LogDebug(
+                "IFC gaps: inserted {Inserted}, corners {Corners}, collinear {Collinear}",
+                totals.GapInserted,
+                totals.GapCorners,
+                totals.GapCollinear);
+        }
+
+        if (roomPasses.Length > 0)
+        {
+            logger?.LogDebug("Per-room pipeline:{Passes}", roomPasses);
+        }
+
+        if (totals.CornerHits > 0 || totals.CornerStubs > 0)
+        {
+            logger?.LogDebug(
+                "room-corners: {Hits} ends extended, {Stubs} stubs dropped",
+                totals.CornerHits,
+                totals.CornerStubs);
+        }
+
+        LogCollectedWallsWithoutBoundary(collected, seenBoundaryIds, logger);
 
         if (unrecognizedGroups.Count > 0)
         {
             string groups = string.Join(", ", unrecognizedGroups.OrderBy(static group => group));
-            logger?.LogWarning("Неопознанные «Группа модели» ({Count}): {Groups}", unrecognizedGroups.Count, groups);
+            logger?.LogWarning("Unrecognized model group ({Count}): {Groups}", unrecognizedGroups.Count, groups);
         }
 
-        List<RoomLine> finishLines = RoomOffsetLineBuilder.Build(segments, view, logger);
-        List<RoomLine> mergedLines = RoomLineMerger.MergeLines(finishLines, logger);
+        List<RoomLine> mergedLines = RoomLineMerger.MergeLines(
+            localMerged, ref totals.CornerHits, ref totals.CornerStubs, logger);
         List<RoomLine> offsetLines = RoomOffsetLineBuilder.ApplyOffset(mergedLines, logger);
+        List<RoomLine> holeResolvedLines = RoomHolePairResolver.Apply(offsetLines, view, logger);
+        List<RoomLine> afterCull = RoomBoundaryFilter.Apply(holeResolvedLines, logger);
 
         logger?.LogDebug(
-            "room-границы: сегментов {Raw} → finish {Finish} → merge {Merged}; без id {Unresolved}",
-            segments.Count,
+            "room-boundaries: {Raw} segments → {Finish} finish (02) → {Kept} after cull → {Local} local merge → {Merged} cross-room; no id {NoId}; ray {Ray} (inverted {Inverted}); short <{MinMm} mm {ShortCulled}; long invisible >{LongMm} mm {LongInvisibleCulled}; contour gaps {Gaps} (max {MaxGapMm} mm); hidden {Hidden}",
+            totals.SegmentCount,
             finishLines.Count,
+            finishLines.Count - totals.HiddenShort,
+            localMerged.Count,
             mergedLines.Count,
-            unresolved);
+            totals.NoId,
+            totals.RayResolved,
+            totals.RayInverted,
+            (int)DimensionThresholds.PreMergeMinSegmentLengthMm,
+            totals.ShortCulled,
+            (int)DimensionThresholds.LongInvisibleFaceMinMm,
+            totals.LongInvisibleCulled,
+            totals.ContourGaps,
+            (int)Math.Round(totals.MaxGapMm),
+            totals.HiddenShort);
 
-        return RoomBoundaryFilter.Apply(offsetLines, logger);
+        return new RoomCollectResult(finishLines, mergedLines, offsetLines, holeResolvedLines, afterCull);
     }
 
-    // Двухфазный обход IFC-петель: (1) ElementId + тесселляция + площадь → внешний = max |area|;
-    // (2) вес: дыра → RoomHole/Invisible по видимости; внешний → Resolve + кэш группы.
-    // Возвращает число неопознанных граней (для лога).
-    private static int ProcessRoom(Room room, View view, Dictionary<ElementId, BoundaryWeight> weightCache, HashSet<string> unrecognizedGroups, List<RoomBoundarySegment> segments)
+    private sealed class RoomPassCounters
     {
-        IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true);
+        public int NoId;
+        public int ShortCulled;
+        public int LongInvisibleCulled;
+        public int RayResolved;
+        public int RayInverted;
+        public int GapInserted;
+        public int GapCorners;
+        public int GapCollinear;
+        public int ContourGaps;
+        public double MaxGapMm;
+        public int HiddenShort;
+        public int CornerHits;
+        public int CornerStubs;
+        public int SegmentCount;
+
+        public void Clear()
+        {
+            NoId = 0;
+            ShortCulled = 0;
+            LongInvisibleCulled = 0;
+            RayResolved = 0;
+            RayInverted = 0;
+            GapInserted = 0;
+            GapCorners = 0;
+            GapCollinear = 0;
+            ContourGaps = 0;
+            MaxGapMm = 0;
+            HiddenShort = 0;
+            CornerHits = 0;
+            CornerStubs = 0;
+            SegmentCount = 0;
+        }
+
+        public void Add(RoomPassCounters other)
+        {
+            NoId += other.NoId;
+            ShortCulled += other.ShortCulled;
+            LongInvisibleCulled += other.LongInvisibleCulled;
+            RayResolved += other.RayResolved;
+            RayInverted += other.RayInverted;
+            GapInserted += other.GapInserted;
+            GapCorners += other.GapCorners;
+            GapCollinear += other.GapCollinear;
+            ContourGaps += other.ContourGaps;
+            MaxGapMm = Math.Max(MaxGapMm, other.MaxGapMm);
+            HiddenShort += other.HiddenShort;
+            CornerHits += other.CornerHits;
+            CornerStubs += other.CornerStubs;
+            SegmentCount += other.SegmentCount;
+        }
+    }
+
+    private static void CollectOneRoom(
+        Room room,
+        ViewPlan view,
+        ILogger? logger,
+        bool logDebug,
+        Dictionary<ElementId, BoundaryWeight> weightCache,
+        Dictionary<ElementId, bool> visibilityCache,
+        Dictionary<ElementId, bool> wallSeparatorCategoryCache,
+        HashSet<string> unrecognizedGroups,
+        IReadOnlyList<AxisTarget> wallAxes,
+        HashSet<ElementId> seenBoundaryIds,
+        IfcClosureLog ifcClosure,
+        List<RoomBoundarySegment> roomSegments,
+        StringBuilder shortIds,
+        StringBuilder rayIds,
+        StringBuilder gapIds,
+        StringBuilder hiddenIds,
+        StringBuilder longInvisibleIds,
+        StringBuilder roomPasses,
+        List<RoomLine> finishLines,
+        List<RoomLine> localMerged,
+        RoomPassCounters totals,
+        RoomPassCounters roomPass)
+    {
+        roomSegments.Clear();
+        _ = shortIds.Clear();
+        _ = rayIds.Clear();
+        _ = gapIds.Clear();
+        _ = hiddenIds.Clear();
+        _ = longInvisibleIds.Clear();
+        roomPass.Clear();
+
+        string roomLabel = RoomLineLog.FormatRoomNumber(room);
+        IfcKind ifc = ProcessRoom(
+            room,
+            roomLabel,
+            view,
+            logger,
+            weightCache,
+            wallSeparatorCategoryCache,
+            unrecognizedGroups,
+            wallAxes,
+            roomSegments,
+            rayIds,
+            shortIds,
+            gapIds,
+            longInvisibleIds,
+            seenBoundaryIds,
+            ifcClosure,
+            roomPass);
+
+        // Стадия 02 забирает полный контур комнаты, отсев — сразу после неё, до merge.
+        List<RoomLine> roomFinish = RoomOffsetLineBuilder.Build(roomSegments, logger);
+        finishLines.AddRange(roomFinish);
+
+        List<RoomLine> roomKept = RoomOffsetLineBuilder.CullShortHidden(
+            roomFinish, view, visibilityCache, hiddenIds, ref roomPass.HiddenShort);
+        List<RoomLine> roomLocal = RoomLineMerger.MergeInsideRoom(
+            roomKept, ref roomPass.CornerHits, ref roomPass.CornerStubs);
+
+        localMerged.AddRange(roomLocal);
+        roomPass.SegmentCount = roomSegments.Count;
+
+        if (logDebug)
+        {
+            RoomLineLog.AppendRoomPass(
+                roomPasses,
+                roomLabel,
+                roomSegments.Count,
+                roomFinish.Count,
+                roomKept.Count,
+                roomLocal.Count,
+                roomPass.CornerHits,
+                roomPass.CornerStubs,
+                roomPass.ShortCulled,
+                shortIds,
+                roomPass.LongInvisibleCulled,
+                longInvisibleIds,
+                roomPass.ContourGaps,
+                gapIds,
+                roomPass.HiddenShort,
+                hiddenIds,
+                roomPass.RayResolved,
+                rayIds,
+                roomPass.NoId,
+                emptyIfc: ifc == IfcKind.Empty,
+                openIfc: ifc == IfcKind.Open);
+        }
+
+        totals.Add(roomPass);
+    }
+
+    // Двухфазный обход IFC-петель: (0) закрытие разрывов (вставка / угол / середина) до ElementId;
+    // (1) тесселляция + полигон + прямое сопоставление ElementId по
+    // середине кривой; площадь → внешний = max |area|; полигон регистрируется (RegisterRoomPolygon),
+    // после чего доступна сторона помещения. (2) неопознанные кривые длиннее BoundaryIdRayMinLengthMm —
+    // луч наружу (из той же winding-нормали, что у finish-линий) до ближайшей стены; промах остаётся
+    // без ElementId → вес Invisible → отсев на 9.3. Подстановки prev id нет.
+    private enum IfcKind { Closed, Open, Empty }
+
+    private static IfcKind ProcessRoom(
+        Room room,
+        string roomLabel,
+        View view,
+        ILogger? logger,
+        Dictionary<ElementId, BoundaryWeight> weightCache,
+        Dictionary<ElementId, bool> wallSeparatorCategoryCache,
+        HashSet<string> unrecognizedGroups,
+        IReadOnlyList<AxisTarget> wallAxes,
+        List<RoomBoundarySegment> segments,
+        StringBuilder rayIds,
+        StringBuilder shortDetails,
+        StringBuilder gapDetails,
+        StringBuilder longInvisibleDetails,
+        HashSet<ElementId> seenBoundaryIds,
+        IfcClosureLog ifcClosure,
+        RoomPassCounters pass)
+    {
+        IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true)
+            ?? Array.Empty<CurveLoop>();
+        IfcKind ifc = ifcClosure.Record(room, curveLoops);
 
         List<MatchCandidate> candidates = BuildMatchCandidates(room);
         var holeWeightCache = new Dictionary<ElementId, BoundaryWeight>();
-        var loopBuffers = new List<(List<(ElementId ElementId, IList<XYZ> Points)> Curves, List<XYZ> Polygon, double AbsArea)>(curveLoops.Count);
+        var loopBuffers = new List<(List<(ElementId DirectId, IList<XYZ> Points, XYZ Midpoint, double LengthMm)> Curves, List<XYZ> Polygon, double AbsArea)>(curveLoops.Count);
 
         Document doc = view.Document;
 
-        int unresolved = 0;
-
         foreach (CurveLoop curveLoop in curveLoops)
         {
-            // На петлю, не на комнату: петли независимы (внешний контур + отдельная петля-дыра
-            // у колонны/шахты) — подстановка id через границу петель приписала бы кусок дыры
-            // последней опознанной грани внешнего контура, физически с ней не связанной.
-
             var polygon = new List<XYZ>();
-            ElementId lastResolvedId = ElementId.InvalidElementId;
-            var curves = new List<(ElementId ElementId, IList<XYZ> Points)>();
+            var curves = new List<(ElementId DirectId, IList<XYZ> Points, XYZ Midpoint, double LengthMm)>();
 
-            foreach (Curve curve in curveLoop)
+            // Стадия 02 рисует ровно эти кривые: всё, что не попало в curves, оставляет в контуре
+            // разрыв. Меряем его по цепочке оставленных кривых (последняя замыкается на первую).
+            XYZ? firstKeptStart = null;
+            XYZ? lastKeptEnd = null;
+
+            foreach (Curve curve in RoomIfcLoopCloser.Close(
+                curveLoop, ref pass.GapInserted, ref pass.GapCorners, ref pass.GapCollinear))
             {
                 IList<XYZ> points = curve.Tessellate();
+                AppendPolygonPoints(points, polygon);
+
+                double lengthMm = UnitManager.FootToWholeMm(curve.ApproximateLength);
                 XYZ midpoint = curve.Evaluate(0.5, true);
-                ElementId elementId = ResolveElementId(midpoint, candidates);
+                ElementId directId = ResolveElementId(midpoint, candidates);
 
-                if (elementId == ElementId.InvalidElementId)
+                if (lengthMm < DimensionThresholds.PreMergeMinSegmentLengthMm)
                 {
+                    pass.ShortCulled++;
+                    RoomLineLog.AppendId(shortDetails, directId);
 
-                    elementId = lastResolvedId;
-                    unresolved++;
+                    // И короткие сегменты — границы помещения: без пометки стена, у которой только
+                    // <50 мм грань, ложно всплыла бы в room-miss.
+                    if (directId != ElementId.InvalidElementId)
+                    {
+                        _ = seenBoundaryIds.Add(directId);
+                    }
+
+                    continue;
                 }
 
-                lastResolvedId = elementId;
-                curves.Add((elementId, points));
-                AppendPolygonPoints(points, polygon);
+                if (lastKeptEnd is not null)
+                {
+                    MeasureGap(lastKeptEnd, curve.GetEndPoint(0), gapDetails, pass);
+                }
+
+                firstKeptStart ??= curve.GetEndPoint(0);
+                lastKeptEnd = curve.GetEndPoint(1);
+
+                curves.Add((directId, points, midpoint, lengthMm));
+            }
+
+            if (firstKeptStart is not null && lastKeptEnd is not null)
+            {
+                MeasureGap(lastKeptEnd, firstKeptStart, gapDetails, pass);
             }
 
             loopBuffers.Add((curves, polygon, AbsPolygonArea(polygon)));
@@ -139,21 +409,13 @@ internal static class RoomBoundaryCollector
             }
         }
 
+        // Полигон регистрируется до разрешения ElementId лучом: направление «наружу» берётся из того же
+        // winding-механизма (внешний CCW, дыры CW ⇒ interior слева), что и внутренняя нормаль finish-линий.
         var polygonLoops = new List<List<XYZ>>(loopBuffers.Count);
 
         for (int idx = 0; idx < loopBuffers.Count; idx++)
         {
-            (List<(ElementId ElementId, IList<XYZ> Points)> curves, List<XYZ> polygon, _) = loopBuffers[idx];
-            bool isHole = idx != outerIndex;
-
-            foreach ((ElementId elementId, IList<XYZ> points) in curves)
-            {
-                BoundaryWeight weight = isHole
-                    ? ResolveHoleWeight(elementId, doc, view, holeWeightCache)
-                    : ResolveWeight(elementId, doc, view, weightCache, unrecognizedGroups);
-
-                AddSegments(room, elementId, weight, points, segments);
-            }
+            List<XYZ> polygon = loopBuffers[idx].Polygon;
 
             if (polygon.Count >= 3)
             {
@@ -163,11 +425,85 @@ internal static class RoomBoundaryCollector
 
         if (polygonLoops.Count > 0)
         {
-            // После обхода петель, а не до: полигон нужен только позже, при Build finish (ResolveRoomSideNormal).
             GeometryHelper.RegisterRoomPolygon(room, polygonLoops);
         }
 
-        return unresolved;
+        for (int idx = 0; idx < loopBuffers.Count; idx++)
+        {
+            (List<(ElementId DirectId, IList<XYZ> Points, XYZ Midpoint, double LengthMm)> curves,
+                _, _) = loopBuffers[idx];
+            bool isHole = idx != outerIndex;
+
+            foreach ((ElementId directId, IList<XYZ> points, XYZ midpoint, double lengthMm) in curves)
+            {
+                ElementId resolvedId = directId;
+
+                if (resolvedId == ElementId.InvalidElementId
+                    && lengthMm > DimensionThresholds.BoundaryIdRayMinLengthMm)
+                {
+                    ElementId rayId = ResolveByWallRay(
+                        midpoint, points, room, roomLabel, wallAxes, out double hitMm, out bool viaMirror, logger);
+
+                    if (rayId != ElementId.InvalidElementId)
+                    {
+                        pass.RayResolved++;
+
+                        if (viaMirror)
+                        {
+                            pass.RayInverted++;
+                        }
+
+                        RoomLineLog.AppendIdWithMm(rayIds, rayId, hitMm);
+                        resolvedId = rayId;
+                    }
+                }
+
+                if (resolvedId == ElementId.InvalidElementId)
+                {
+                    pass.NoId++;
+                }
+                else
+                {
+                    _ = seenBoundaryIds.Add(resolvedId);
+                }
+
+                BoundaryWeight weight = isHole
+                    ? ResolveHoleWeight(resolvedId, doc, view, holeWeightCache)
+                    : ResolveWeight(resolvedId, doc, view, weightCache, unrecognizedGroups);
+
+                // Тем же способом, что и короткие IFC-кривые (< 50 мм) выше: длинная невидимая
+                // стена/разделитель — не сегмент, contour 02 показывает разрыв там же, где он есть
+                // в модели. seenBoundaryIds уже помечен — в room-miss элемент не попадёт.
+                if (weight == BoundaryWeight.Invisible
+                    && lengthMm > DimensionThresholds.LongInvisibleFaceMinMm
+                    && IsWallOrSeparatorCategory(resolvedId, doc, wallSeparatorCategoryCache))
+                {
+                    pass.LongInvisibleCulled++;
+                    RoomLineLog.AppendIdWithMm(longInvisibleDetails, resolvedId, lengthMm);
+                    continue;
+                }
+
+                AddSegments(room, resolvedId, weight, points, segments);
+            }
+        }
+
+        return ifc;
+    }
+
+
+    // Разрыв цепочки finish-кривых (стадия 02): всё, что дальше 1 мм, — дыра в контуре помещения.
+    private static void MeasureGap(XYZ from, XYZ to, StringBuilder gapDetails, RoomPassCounters pass)
+    {
+        double gapMm = UnitManager.FootToWholeMm(from.DistanceTo(to));
+
+        if (gapMm <= 1.0)
+        {
+            return;
+        }
+
+        pass.ContourGaps++;
+        pass.MaxGapMm = Math.Max(pass.MaxGapMm, gapMm);
+        RoomLineLog.AppendId(gapDetails, (int)Math.Round(gapMm) + " mm");
     }
 
 
@@ -186,6 +522,27 @@ internal static class RoomBoundaryCollector
         }
 
         return weight;
+    }
+
+
+    // Категория стены/разделителя помещений — один раз на ElementId (GetElement + Category.Id).
+    private static bool IsWallOrSeparatorCategory(
+        ElementId elementId, Document doc, Dictionary<ElementId, bool> cache)
+    {
+        if (elementId == ElementId.InvalidElementId)
+        {
+            return false;
+        }
+
+        if (!cache.TryGetValue(elementId, out bool isMatch))
+        {
+            Category? category = doc.GetElement(elementId)?.Category;
+            isMatch = category is not null
+                && (category.Id == _wallCategoryId || category.Id == _roomSeparatorCategoryId);
+            cache[elementId] = isMatch;
+        }
+
+        return isMatch;
     }
 
 
@@ -279,6 +636,116 @@ internal static class RoomBoundaryCollector
     }
 
 
+    // Ray-fallback (2.5): кривая не сопоставилась с гранями комнаты → луч от середины кривой по
+    // наружной нормали (из winding-механизма GeometryHelper: та же сторона, что у finish-линий, но
+    // наружу) до ближайшей стены активного вида; грань ближе BoundaryIdRayMaxMm → её ElementId.
+    // Двойной fallback: если прямой луч промахнулся, а зеркальный (в противоположную сторону) попал
+    // в допуск — это инверсия знака winding-нормали, а не отсутствие стены; принимаем зеркальное
+    // попадание и громко логируем (LogWarning), чтобы инверсия оставалась на виду, а не тихо лечилась.
+    // hitDistanceMm — дистанция до грани стены вдоль луча (для DBG); viaMirror — попадание зеркальным лучом.
+    private static ElementId ResolveByWallRay(
+        XYZ midpoint, IList<XYZ> points, Room room, string roomLabel, IReadOnlyList<AxisTarget> wallAxes,
+        out double hitDistanceMm, out bool viaMirror, ILogger? logger)
+    {
+        hitDistanceMm = 0;
+        viaMirror = false;
+
+        // Winding-сопоставление по подхорде тесселляции вокруг середины: для дуг полная хорда
+        // не совпадает ни с одним ребром полигона (полигон — ломаная по точкам тесселляции).
+        int middle = (points.Count - 1) / 2;
+
+        if (points[0].IsAlmostEqualTo(points[^1]) || points[middle].IsAlmostEqualTo(points[middle + 1]))
+        {
+            return ElementId.InvalidElementId;
+        }
+
+        if (!GeometryHelper.TryResolveOutwardNormalByWinding(
+                Line.CreateBound(points[middle], points[middle + 1]),
+                room,
+                DimensionThresholds.RoomPolygonProbeMm,
+                out XYZ outward))
+        {
+            logger?.LogDebug(
+                "[DEBUG-ray] no-normal {Room}: length {Len} mm",
+                roomLabel,
+                UnitManager.FootToWholeMm(points[^1].DistanceTo(points[0])));
+            return ElementId.InvalidElementId;
+        }
+
+        var axes = new List<RayAxis>(wallAxes.Count);
+
+        foreach (AxisTarget wall in wallAxes)
+        {
+            axes.Add(new RayAxis(
+                TopologyXyz.ToTopologyPoint(wall.Start),
+                TopologyXyz.ToTopologyPoint(wall.Direction),
+                wall.Length,
+                wall.HalfWidth));
+        }
+
+        double maxFaceDistance = UnitManager.MmToFoot(DimensionThresholds.BoundaryIdRayMaxMm);
+        var rayOrigin = TopologyXyz.ToTopologyPoint(midpoint);
+        var rayDirection = TopologyXyz.ToTopologyPoint(outward);
+        int index = RayCast.NearestFaceAxis(
+            rayOrigin,
+            rayDirection,
+            axes,
+            maxFaceDistance,
+            Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0),
+            ParallelEpsilon,
+            out double faceDistance,
+            out int perpendicularAxes,
+            out double nearestFaceDistance);
+
+        if (index >= 0)
+        {
+            hitDistanceMm = UnitManager.FootToWholeMm(faceDistance);
+            return wallAxes[index].Id;
+        }
+
+        // Двойной fallback: зеркальный луч в противоположную сторону. outwardMm ≈ 0 при верном
+        // направлении (своя стена); oppositeMm ≈ 0 при инверсии знака winding. Принимаем зеркальное
+        // попадание, только если прямое направление не нашло рядом ничего похожего на стену —
+        // nearestFaceDistance (без допуска) минимум в BoundaryIdRayMirrorMinRatio раз дальше зеркального
+        // попадания. Иначе это могла быть просто соседняя стена по другую сторону, а не инверсия знака.
+        int mirrorIndex = RayCast.NearestFaceAxis(
+            rayOrigin,
+            rayDirection.Negate(),
+            axes,
+            maxFaceDistance,
+            Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0),
+            ParallelEpsilon,
+            out double mirrorFaceDistance,
+            out _,
+            out double oppositeFace);
+
+        if (mirrorIndex >= 0
+            && nearestFaceDistance >= mirrorFaceDistance * DimensionThresholds.BoundaryIdRayMirrorMinRatio)
+        {
+            viaMirror = true;
+            hitDistanceMm = UnitManager.FootToWholeMm(mirrorFaceDistance);
+
+            logger?.LogWarning(
+                "[DEBUG-ray] winding inverted {Room}: id={ElementId} hit={HitMm} mm",
+                roomLabel,
+                wallAxes[mirrorIndex].Id,
+                hitDistanceMm);
+
+            return wallAxes[mirrorIndex].Id;
+        }
+
+        logger?.LogDebug(
+            "[DEBUG-ray] miss {Room}: length {Len} mm, axes={Axes}, perp={Perp}, outward={Outward} mm, opposite={Opposite} mm",
+            roomLabel,
+            UnitManager.FootToWholeMm(points[^1].DistanceTo(points[0])),
+            wallAxes.Count,
+            perpendicularAxes,
+            double.IsPositiveInfinity(nearestFaceDistance) ? -1 : UnitManager.FootToWholeMm(nearestFaceDistance),
+            double.IsPositiveInfinity(oppositeFace) ? -1 : UnitManager.FootToWholeMm(oppositeFace));
+
+        return ElementId.InvalidElementId;
+    }
+
     // Точки петли для полигона комнаты: последняя точка кривой — первая точка следующей, дубли стыка
     // схлопываются (та же нормализация, что в GeometryHelper.TessellateBoundaryLoop).
     private static void AppendPolygonPoints(IList<XYZ> points, List<XYZ> polygon)
@@ -311,5 +778,80 @@ internal static class RoomBoundaryCollector
     }
 
 
+    private static void LogCollectedWallsWithoutBoundary(
+        IList<Element> collected, HashSet<ElementId> seenBoundaryIds, ILogger? logger)
+    {
+        var missing = new StringBuilder();
+        int count = 0;
 
+        foreach (Element element in collected)
+        {
+            if (element is not Wall || seenBoundaryIds.Contains(element.Id))
+            {
+                continue;
+            }
+
+            RoomLineLog.AppendId(missing, element.Id);
+            count++;
+        }
+
+        RoomLineLog.LogIds(logger, "room-miss not a room boundary", count, missing);
+    }
+
+
+    // Сводка IsOpen() по IFC-петлям комнаты: любая открытая петля (внешняя или дыра) → разомкнут.
+    private sealed class IfcClosureLog
+    {
+        private readonly StringBuilder _closed = new();
+        private readonly StringBuilder _open = new();
+        private readonly StringBuilder _empty = new();
+        private int _closedCount;
+        private int _openCount;
+        private int _emptyCount;
+
+        public IfcKind Record(Room room, IList<CurveLoop> loops)
+        {
+            if (loops.Count == 0)
+            {
+                _emptyCount++;
+                AppendRoomNumber(_empty, room);
+                return IfcKind.Empty;
+            }
+
+            foreach (CurveLoop loop in loops)
+            {
+                if (loop.IsOpen())
+                {
+                    _openCount++;
+                    AppendRoomNumber(_open, room);
+                    return IfcKind.Open;
+                }
+            }
+
+            _closedCount++;
+            AppendRoomNumber(_closed, room);
+            return IfcKind.Closed;
+        }
+
+        public void Write(ILogger? logger)
+        {
+            if (_closedCount > 0)
+            {
+                logger?.LogDebug("IFC closed {Count}: {Numbers}", _closedCount, _closed);
+            }
+
+            if (_openCount > 0)
+            {
+                logger?.LogDebug("IFC open {Count}: {Numbers}", _openCount, _open);
+            }
+
+            if (_emptyCount > 0)
+            {
+                logger?.LogDebug("IFC no contour {Count}: {Numbers}", _emptyCount, _empty);
+            }
+        }
+
+        private static void AppendRoomNumber(StringBuilder ids, Room room) =>
+            RoomLineLog.AppendId(ids, RoomLineLog.FormatRoomNumber(room));
+    }
 }

@@ -14,38 +14,22 @@ internal enum BoundaryWeight
     Invisible = 5,
 }
 
-internal sealed record RoomBoundarySegment(
-    Room Room,
-    ElementId BoundaryElementId,
-    BoundaryWeight Weight,
-    Line Segment);
+internal sealed record RoomBoundarySegment(Room Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment);
 
-internal sealed record RoomLine
+internal sealed record RoomCollectResult(
+    List<RoomLine> Finish,
+    List<RoomLine> Merged,
+    List<RoomLine> Offset,
+    List<RoomLine> BeforeCull,
+    List<RoomLine> AfterCull);
+
+
+internal sealed record RoomLine(TopologyPoint Direction, TopologyPoint Perpendicular, double AlongMin, double AlongMax, double PerpOffset, IReadOnlyList<RoomBoundarySegment> Segments)
 {
-    public RoomLine(TopologyPoint direction, TopologyPoint perpendicular, double alongMin, double alongMax, double perpOffset, IReadOnlyList<RoomBoundarySegment> segments)
-    {
-        Direction = direction;
-        Perpendicular = perpendicular;
-        AlongMin = alongMin;
-        AlongMax = alongMax;
-        PerpOffset = perpOffset;
-        Segments = segments;
-        Weight = ResolveWeight(segments);
-        Dominant = ResolveDominant(segments);
-        Rooms = ResolveRooms(segments, Dominant);
-        MaterialLength = ResolveMaterialLength(segments);
-    }
-
-    public TopologyPoint Direction { get; init; }
-    public TopologyPoint Perpendicular { get; init; }
-    public double AlongMin { get; init; }
-    public double AlongMax { get; init; }
-    public double PerpOffset { get; init; }
-    public IReadOnlyList<RoomBoundarySegment> Segments { get; init; }
-    public BoundaryWeight Weight { get; }
-    public RoomBoundarySegment Dominant { get; }
-    public IReadOnlyList<Room> Rooms { get; }
-    internal double MaterialLength { get; }
+    public BoundaryWeight Weight => ResolveWeight(Segments);
+    public RoomBoundarySegment Dominant => ResolveDominant(Segments);
+    public IReadOnlyList<Room> Rooms => ResolveRooms(Segments, Dominant);
+    internal double MaterialLength => ResolveMaterialLength(Segments);
 
     private static BoundaryWeight ResolveWeight(IReadOnlyList<RoomBoundarySegment> segments)
     {

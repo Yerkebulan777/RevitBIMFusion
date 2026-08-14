@@ -144,7 +144,7 @@ public static class GeometryHelper
 
         if (TryGetRoomPolygon(room, out List<List<XYZ>> loops))
         {
-            if (TryResolveInwardNormalByWinding(segment, loops, polygonProbeMm, out XYZ windingNormal))
+            if (TryResolveInwardNormalByWinding(segment, loops, polygonProbeMm, _finishEdgeMatchToleranceMm, out XYZ windingNormal))
             {
                 _roomSideWindingCount++;
                 return windingNormal;
@@ -155,28 +155,13 @@ public static class GeometryHelper
                     normal,
                     loops,
                     interiorStepMm,
-                    out XYZ polygonNormal,
-                    out bool plusInside,
-                    out bool minusInside,
-                    out double polygonProbeStepMm))
+                    out XYZ polygonNormal))
             {
                 _roomSidePolygonCount++;
-                logger?.LogDebug(
-                    "RoomSide polygon Room {RoomId} step={StepMm:F0}mm +in={PlusIn} −in={MinusIn}",
-                    room.Id,
-                    polygonProbeStepMm,
-                    plusInside,
-                    minusInside);
-
                 return polygonNormal;
             }
 
             _roomSidePolygonMissCount++;
-            logger?.LogDebug(
-                "RoomSide polygon miss Room {RoomId} +in={PlusIn} −in={MinusIn} → GetRoomAtPoint",
-                room.Id,
-                plusInside,
-                minusInside);
         }
 
         if (TryResolveInwardNormalByRoomProbes(
@@ -184,15 +169,9 @@ public static class GeometryHelper
                 normal,
                 room,
                 interiorStepMm,
-                out XYZ roomNormal,
-                out double roomProbeStepMm))
+                out XYZ roomNormal))
         {
             _roomSideGetRoomAtPointCount++;
-            logger?.LogDebug(
-                "RoomSide GetRoomAtPoint Room {RoomId} step={StepMm:F0}mm",
-                room.Id,
-                roomProbeStepMm);
-
             return roomNormal;
         }
 
@@ -226,11 +205,17 @@ public static class GeometryHelper
     }
 
 
+    // Допуск сопоставления ребра для внутренней/finish-нормали (ResolveRoomSideNormal) — узкий,
+    // проверенный на реальных проектах. Ray-fallback (TryResolveOutwardNormalByWinding) сознательно
+    // берёт более широкий polygonProbeMm — грани border-кривых там дальше от расчётного ребра.
+    private const double _finishEdgeMatchToleranceMm = 100.0;
+
     // Уровень 1: нормаль по обходу полигона (winding).
     private static bool TryResolveInwardNormalByWinding(
         Line segment,
         IReadOnlyList<List<XYZ>> loops,
         double polygonProbeMm,
+        double edgeMatchToleranceMm,
         out XYZ inwardNormal)
     {
         inwardNormal = null!;
@@ -248,7 +233,7 @@ public static class GeometryHelper
         XYZ mid = segment.Evaluate(0.5, true);
 
         const double parallelTolerance = 0.985;
-        double maxPerpDistance = UnitManager.MmToFoot(100.0);
+        double maxPerpDistance = UnitManager.MmToFoot(edgeMatchToleranceMm);
 
         int bestLoop = -1;
         int bestEdge = -1;
@@ -313,13 +298,47 @@ public static class GeometryHelper
 
         (bool plusInside, bool minusInside) = ProbeBothSides(mid, inwardNormal, polygonProbeMm, loops);
 
-        // Страховка: правим знак только когда проба однозначна.
-        if (minusInside && !plusInside)
+        if (plusInside == minusInside)
+        {
+            // Проба неоднозначна (обе стороны внутри или обе снаружи) — знак недостоверен. Отдаём
+            // «не сматчилось», чтобы вызывающий код упал на следующий уровень (ResolveRoomSideNormal —
+            // polygon-probe/GetRoomAtPoint; ray-fallback — без нормали), а не тихо взял возможный неверный знак.
+            inwardNormal = null!;
+            return false;
+        }
+
+        if (minusInside)
         {
             inwardNormal = inwardNormal.Negate();
         }
 
         return true;
+    }
+
+
+    /// <summary>
+    /// Наружная нормаль к грани по нормализованному полигону помещения (внешний CCW, «дыры» CW ⇒
+    /// interior слева от обхода, см. RegisterRoomPolygon): наружу — противоположно внутренней нормали
+    /// TryResolveInwardNormalByWinding (тот же winding + проба знака). Без fallback'ов
+    /// ResolveRoomSideNormal. false — грань не совпала ни с одним ребром полигона (свободная граница).
+    /// </summary>
+    public static bool TryResolveOutwardNormalByWinding(
+        Line segment,
+        Room room,
+        double polygonProbeMm,
+        out XYZ outwardNormal)
+    {
+        // Допуск сопоставления ребра здесь — сам polygonProbeMm (шире, чем у finish-нормали): border-кривые
+        // ray-fallback дальше от расчётного ребра полигона, чем finish-грани.
+        if (TryGetRoomPolygon(room, out List<List<XYZ>> loops)
+            && TryResolveInwardNormalByWinding(segment, loops, polygonProbeMm, polygonProbeMm, out XYZ inwardNormal))
+        {
+            outwardNormal = inwardNormal.Negate();
+            return true;
+        }
+
+        outwardNormal = null!;
+        return false;
     }
 
 
@@ -331,15 +350,9 @@ public static class GeometryHelper
         XYZ normal,
         IReadOnlyList<List<XYZ>> loops,
         double interiorStepMm,
-        out XYZ inwardNormal,
-        out bool plusInside,
-        out bool minusInside,
-        out double probeStepMm)
+        out XYZ inwardNormal)
     {
         inwardNormal = null!;
-        plusInside = false;
-        minusInside = false;
-        probeStepMm = 0;
         double[] sampleParams = [0.25, 0.5, 0.75];
         double[] stepMm =
         [
@@ -356,12 +369,11 @@ public static class GeometryHelper
 
             foreach (double stepDistanceMm in stepMm)
             {
-                (plusInside, minusInside) = ProbeBothSides(samplePoint, normal, stepDistanceMm, loops);
+                (bool plusInside, bool minusInside) = ProbeBothSides(samplePoint, normal, stepDistanceMm, loops);
 
                 if (plusInside != minusInside)
                 {
                     inwardNormal = plusInside ? normal : normal.Negate();
-                    probeStepMm = stepDistanceMm;
                     return true;
                 }
             }
@@ -380,11 +392,9 @@ public static class GeometryHelper
         XYZ normal,
         Room room,
         double interiorStepMm,
-        out XYZ inwardNormal,
-        out double probeStepMm)
+        out XYZ inwardNormal)
     {
         inwardNormal = null!;
-        probeStepMm = 0;
         double[] sampleParams = [0.25, 0.5, 0.75];
         double[] stepMm =
         [
@@ -408,7 +418,6 @@ public static class GeometryHelper
                 if (plusInRoom != minusInRoom)
                 {
                     inwardNormal = plusInRoom ? normal : normal.Negate();
-                    probeStepMm = stepDistanceMm;
                     return true;
                 }
             }

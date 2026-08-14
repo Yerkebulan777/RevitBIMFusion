@@ -49,7 +49,7 @@ public static class PdfFilesMerger
     {
         return ex is FileNotFoundException fileNotFound
             && !string.IsNullOrWhiteSpace(fileNotFound.FileName)
-            && fileNotFound.FileName.IndexOf("itextsharp", StringComparison.OrdinalIgnoreCase) >= 0
+            && fileNotFound.FileName.Contains("itextsharp", StringComparison.OrdinalIgnoreCase)
             ? "не загружена сборка itextsharp (проверьте деплой add-in и AssemblyResolver)"
             : ex is FileNotFoundException missing ? $"не найдена сборка или файл: {missing.FileName ?? missing.Message}" : ex.Message;
     }

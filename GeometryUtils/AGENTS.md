@@ -15,6 +15,7 @@
 | `WallContourRayCloser.cs` | Пайплайн: ориентация → отсев interior spur → сопряжение углов (все непараллельные пары, ближайшее пересечение к торцам, поворот [30°, 150°]) → hang↔hang bridge по торцам → рёбра (T-стыки и parallel-stub дуги отбрасываются) → переклассификация hang→spur |
 | `WallContourTipStitcher.cs` | Fallback: facade-extend (чёрные прямые) + tip↔tip / пересечение в ±ray → кольцо |
 | `PlanarMath.cs` | Общая 2D-математика: пересечение, расстояние до прямой, shoelace, полоса вдоль оси, near-endpoint, interior/near-interior on-segment, упорядочивание цепочки/`OrderContiguousComponents` по ближайшим торцам |
+| `LoopGapCloser.cs` | Разрывы ломаной петли: угол Г — всегда дотяг до пересечения; иначе > порога — вставка ребра, < порога — середина коллинеарных |
 | `OutsideIntervalMerge.cs` | Дискретные наружные интервалы оси: cell-пробы flood → непрерывные [From, To] — режут ось стены на наружные участки (шаг 1) |
 | `SegmentMergePredicate.cs` | Общие предикаты merge коллинеарных/почти параллельных: `AreParallel`, `WithinPerpGap`, `AlongConnected`, `WeightedPerpOffset` (`Σ perp·len / Σ len` — итоговый perp-offset слитой группы) — единое место для контурного и room merge |
 

@@ -96,8 +96,8 @@ public static class LinkHelper
     private static bool IsInvalidElementException(Exception ex)
     {
         string message = ex.Message ?? string.Empty;
-        return message.IndexOf("referenced object is not valid", StringComparison.OrdinalIgnoreCase) >= 0
-            || message.IndexOf("is not a valid object", StringComparison.OrdinalIgnoreCase) >= 0;
+        return message.Contains("referenced object is not valid", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("is not a valid object", StringComparison.OrdinalIgnoreCase);
     }
 
 
@@ -148,7 +148,7 @@ public static class LinkHelper
 
             string name = link.Name;
 
-            if (keepersByName.TryGetValue(name, out ElementId keeperId))
+            if (keepersByName.TryGetValue(name, out ElementId? keeperId))
             {
                 bool isLinkLoaded = RevitLinkType.IsLoaded(doc, linkId);
                 bool isKeeperLoaded = RevitLinkType.IsLoaded(doc, keeperId);

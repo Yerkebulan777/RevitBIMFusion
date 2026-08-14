@@ -4,51 +4,78 @@ using AutoDimensionModule.Models;
 using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
+using System.Text;
 
 namespace AutoDimensionModule.Services;
 
 internal static class RoomOffsetLineBuilder
 {
     // Finish-линия на каждый сырой сегмент: inward-нормаль и оси без табличного сдвига.
-    // Короткие реально скрытые на виде (< PreMergeHiddenMinLengthMm) не строятся — до merge.
+    // Отсева здесь нет: любая дыра в ряду сегментов — разрыв контура на стадии 02, который merge
+    // (along-gap 1000 мм) перекрывает не всегда. Невидимое на виде уже свёрнуто в вес Invisible
+    // (шаг 2.5a) и срезается по длине на 6.1.
     public static List<RoomLine> Build(
-        IReadOnlyList<RoomBoundarySegment> boundaries, View view, ILogger? logger = null)
+        IReadOnlyList<RoomBoundarySegment> boundaries,
+        ILogger? logger = null)
     {
         var built = new List<RoomLine>(boundaries.Count);
-        var visibilityCache = new Dictionary<ElementId, bool>();
-        int culledHiddenShort = 0;
 
         foreach (RoomBoundarySegment boundary in boundaries)
         {
-            if (IsShortReallyHidden(boundary, view, visibilityCache))
-            {
-                culledHiddenShort++;
-                continue;
-            }
-
             if (TryBuildFinishLine(boundary, logger, out RoomLine? line))
             {
                 built.Add(line);
             }
         }
 
-        if (culledHiddenShort > 0)
-        {
-            logger?.LogDebug(
-                "room-линии: скрытых коротких <{ThresholdMm} мм отсеяно {Culled}",
-                (int)DimensionThresholds.PreMergeHiddenMinLengthMm,
-                culledHiddenShort);
-        }
-
         if (built.Count == 0 && boundaries.Count > 0)
         {
-            logger?.LogWarning("room-линии: не построены из {BoundaryCount} сегментов", boundaries.Count);
+            logger?.LogWarning(
+                "{Room}: no finish lines from {BoundaryCount} segments",
+                RoomLineLog.FormatRoomNumber(boundaries[0].Room),
+                boundaries.Count);
         }
 
         return built;
     }
 
-    // Реально скрыт на виде и длина < PreMergeHiddenMinLengthMm → не мост и не finish-линия.
+    // Отсев сразу после стадии 02 (до локального merge): линия реально скрытого на виде элемента
+    // короче PreMergeHiddenMinLengthMm мостом не служит. Работает по построенным линиям, поэтому
+    // контур 02 остаётся целым — в отличие от прежнего отсева внутри Build.
+    // visibilityCache общий на все комнаты: одна проверка IsElementVisibleInView на ElementId.
+    public static List<RoomLine> CullShortHidden(
+        List<RoomLine> lines,
+        View view,
+        Dictionary<ElementId, bool> visibilityCache,
+        StringBuilder hiddenShortIds,
+        ref int hiddenShortCount)
+    {
+        var kept = new List<RoomLine>(lines.Count);
+
+        foreach (RoomLine line in lines)
+        {
+            RoomBoundarySegment boundary = line.Segments[0];
+
+            if (IsShortReallyHidden(boundary, view, visibilityCache))
+            {
+                hiddenShortCount++;
+
+                // Длина = размер дыры, которую отсев оставляет в контуре после стадии 02:
+                // по ней видно, перекроет ли её merge (along-gap 1000 мм).
+                RoomLineLog.AppendIdWithMm(
+                    hiddenShortIds,
+                    boundary.BoundaryElementId,
+                    UnitManager.FootToWholeMm(boundary.Segment.ApproximateLength));
+                continue;
+            }
+
+            kept.Add(line);
+        }
+
+        return kept;
+    }
+
+    // Реально скрыт на виде и длина < PreMergeHiddenMinLengthMm → не мост и не линия.
     private static bool IsShortReallyHidden(
         RoomBoundarySegment boundary,
         View view,
@@ -108,7 +135,7 @@ internal static class RoomOffsetLineBuilder
         if (offset.Count > 0)
         {
             logger?.LogDebug(
-                "room-offset: линий {Count}, multi-room {Multi}, offset мм {Min}…{Max}",
+                "room-offset: {Count} lines, multi-room {Multi}, offset {Min}…{Max} mm",
                 offset.Count,
                 multiRoom,
                 (int)Math.Round(minOffsetMm),

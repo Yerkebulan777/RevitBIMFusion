@@ -127,6 +127,9 @@ dotnet_style_unused_value_expression_statement_preference = discard_variable:sug
 # IDE0060: Remove unused parameter — handled at CA level below
 dotnet_diagnostic.IDE0060.severity = none
 
+# IDE0051: Remove unused private member — мёртвый код (YAGNI)
+dotnet_diagnostic.IDE0051.severity = warning
+
 # IDE0161: Convert to file-scoped namespace (already preferred above)
 dotnet_diagnostic.IDE0161.severity = warning
 
@@ -136,8 +139,11 @@ dotnet_diagnostic.IDE0290.severity = suggestion
 # IDE0305: Collection initializers
 dotnet_style_prefer_collection_expression = when_types_loosely_match:suggestion
 
-# IDE0370: Suppressions — explicit
-dotnet_diagnostic.IDE0370.severity = warning
+# IDE0370: Suppressions — explicit.
+# NOT cross-TFM safe: на net8.0 компилятор доказывает non-null и требует убрать "!",
+# но в net47/net48 референс-сборки без nullable-аннотаций — без "!" там CS8600/8603/8604.
+# Multi-target репозиторий, поэтому правило выключено (ср. заголовок секции CA).
+dotnet_diagnostic.IDE0370.severity = none
 
 ##########################################
 # C# — CA rules (Code Analysis)

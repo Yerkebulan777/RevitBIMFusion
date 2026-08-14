@@ -42,7 +42,6 @@ nul
 
 # NuGet packages
 *.nupkg
-packages.lock.json
 
 # Test results
 TestResults/
