@@ -66,7 +66,6 @@ internal static class RoomBoundaryCollector
         var roomPasses = new StringBuilder();
         var ifcClosure = new IfcClosureLog();
         var totals = new RoomPassCounters();
-        var roomPass = new RoomPassCounters();
         bool logDebug = logger?.IsEnabled(LogLevel.Debug) == true;
 
         foreach (Room room in rooms)
@@ -84,8 +83,7 @@ internal static class RoomBoundaryCollector
                 roomPasses,
                 finishLines,
                 localMerged,
-                totals,
-                roomPass);
+                totals);
         }
 
         ifcClosure.Write(logger);
@@ -154,29 +152,6 @@ internal static class RoomBoundaryCollector
         public RoomLineIds GapIds { get; } = new();
         public RoomLineIds InvisibleIds { get; } = new();
 
-        public void Reset()
-        {
-            NoId = 0;
-            ShortCulled = 0;
-            InvisibleCulled = 0;
-            RayResolved = 0;
-            RayInverted = 0;
-            PrevInherited = 0;
-            GapInserted = 0;
-            GapCorners = 0;
-            GapCollinear = 0;
-            ContourGaps = 0;
-            MaxGapMm = 0;
-            CornerHits = 0;
-            CornerStubs = 0;
-            SegmentCount = 0;
-            ShortIds.Clear();
-            RayIds.Clear();
-            PrevIds.Clear();
-            GapIds.Clear();
-            InvisibleIds.Clear();
-        }
-
         public void Add(RoomPassCounters other)
         {
             NoId += other.NoId;
@@ -209,11 +184,10 @@ internal static class RoomBoundaryCollector
         StringBuilder roomPasses,
         List<RoomLine> finishLines,
         List<RoomLine> localMerged,
-        RoomPassCounters totals,
-        RoomPassCounters roomPass)
+        RoomPassCounters totals)
     {
         roomSegments.Clear();
-        roomPass.Reset();
+        var roomPass = new RoomPassCounters();
 
         string roomLabel = RoomLineLog.FormatRoomNumber(room);
         IfcKind ifc = ProcessRoom(

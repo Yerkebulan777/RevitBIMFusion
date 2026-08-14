@@ -203,7 +203,7 @@ internal static class PerimeterElementFinder
             if (!HasLargeInteriorGap(intervals, length, _interiorGap))
             {
                 // Наружная полоса покрывает ось почти целиком (зазоры ≤ порога) — полная ось.
-                segments.Add(new WallContourSourceSegment(GetRawElementId(footprint.Element.Id), start, end, direction));
+                segments.Add(new WallContourSourceSegment(TopologyXyz.GetRawElementId(footprint.Element.Id), start, end, direction));
                 continue;
             }
 
@@ -216,7 +216,7 @@ internal static class PerimeterElementFinder
 
                 var segStart = new TopologyPoint(footprint.Start.X + (direction.X * from), footprint.Start.Y + (direction.Y * from));
                 var segEnd = new TopologyPoint(footprint.Start.X + (direction.X * to), footprint.Start.Y + (direction.Y * to));
-                segments.Add(new WallContourSourceSegment(GetRawElementId(footprint.Element.Id), segStart, segEnd, direction));
+                segments.Add(new WallContourSourceSegment(TopologyXyz.GetRawElementId(footprint.Element.Id), segStart, segEnd, direction));
             }
         }
 
@@ -275,7 +275,7 @@ internal static class PerimeterElementFinder
             double dy = end.Y - start.Y;
             double length = Math.Sqrt((dx * dx) + (dy * dy));
             var direction = new TopologyPoint(dx / length, dy / length);
-            segments.Add(new WallContourSourceSegment(GetRawElementId(column.Id), start, end, direction));
+            segments.Add(new WallContourSourceSegment(TopologyXyz.GetRawElementId(column.Id), start, end, direction));
         }
 
         return segments;
@@ -507,12 +507,5 @@ internal static class PerimeterElementFinder
         footprints.Add(new Footprint(familyInstance, c, d, halfY, IsColumnBox: true, BoxMin: min, BoxMax: max));
         footprints.Add(new Footprint(familyInstance, d, a, halfX, IsColumnBox: true, BoxMin: min, BoxMax: max));
     }
-
-    private static long GetRawElementId(ElementId id) =>
-#if NET5_0_OR_GREATER || REVIT2024
-        id.Value;
-#else
-        id.IntegerValue;
-#endif
-
 }
+

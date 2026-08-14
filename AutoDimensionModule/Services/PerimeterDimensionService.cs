@@ -21,74 +21,30 @@ internal static class PerimeterDimensionService
         return drawnValid + drawnHang;
     }
 
+    // Тот же паттерн, что RoomDimensionService.DrawDebugLines: PlanDebugLineHelper.TryDraw сам
+    // обрабатывает отказы API, отдельная SubTransaction на линию не нужна.
     private static int DrawLines(
         View view, IReadOnlyList<Line> lines, Color color, string context, ElementId lineStyleId)
     {
         int drawn = 0;
 
-        for (int index = 0; index < lines.Count; index++)
+        foreach (Line line in lines)
         {
-            if (TryDrawLine(view, lines[index], color, context, index, lineStyleId))
+            if (PlanDebugLineHelper.TryDraw(
+                    view.Document,
+                    view,
+                    line,
+                    color,
+                    PerimeterWeight,
+                    null,
+                    out _,
+                    context,
+                    lineStyleId: lineStyleId))
             {
                 drawn++;
             }
         }
 
         return drawn;
-    }
-
-    private static bool TryDrawLine(
-        View view, Line line, Color color, string context, int index, ElementId lineStyleId)
-    {
-        using var subTransaction = new SubTransaction(view.Document);
-        TransactionStatus startStatus = subTransaction.Start();
-
-        if (startStatus != TransactionStatus.Started)
-        {
-            return false;
-        }
-
-        if (!PlanDebugLineHelper.TryDraw(
-                view.Document,
-                view,
-                line,
-                color,
-                PerimeterWeight,
-                null,
-                out _,
-                context,
-                lineStyleId: lineStyleId))
-        {
-            RollBackOrThrow(subTransaction);
-            return false;
-        }
-
-        TransactionStatus commitStatus = subTransaction.Commit();
-
-        if (commitStatus == TransactionStatus.Committed)
-        {
-            return true;
-        }
-
-        if (subTransaction.GetStatus() == TransactionStatus.Started)
-        {
-            RollBackOrThrow(subTransaction);
-        }
-        else if (subTransaction.GetStatus() != TransactionStatus.RolledBack)
-        {
-            throw new InvalidOperationException($"SubTransaction стороны {index} завершилась со статусом {subTransaction.GetStatus()}");
-        }
-
-        return false;
-    }
-
-    private static void RollBackOrThrow(SubTransaction subTransaction)
-    {
-        TransactionStatus rollbackStatus = subTransaction.RollBack();
-
-        if (rollbackStatus != TransactionStatus.RolledBack)
-        {
-            throw new InvalidOperationException($"Не удалось отменить SubTransaction контура, статус {rollbackStatus}");
-        }
     }
 }

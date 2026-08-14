@@ -77,19 +77,23 @@ internal static class PerimeterContourOffset
         return SignedDistanceByCentroid(sample, distance, normal, centroid);
     }
 
-    private static double SignedDistanceByCentroid(Line sample, double distance, XYZ normal, TopologyPoint centroid)
+    // Арифметически: середина офсетнутой линии = mid ± perp*d; наружу — та, что дальше от центроида.
+    // Раньше здесь создавались две Revit-кривые через TryOffsetLine только ради выбора знака.
+    private static double SignedDistanceByCentroid(Line sample, double distance, TopologyPoint centroid)
     {
         XYZ mid = Midpoint(sample);
         var midPlanar = new TopologyPoint(mid.X, mid.Y);
+        XYZ perp = XYZ.BasisZ.CrossProduct(sample.Direction);
+
+        var plusPlanar = new TopologyPoint(mid.X + (perp.X * distance), mid.Y + (perp.Y * distance));
+        var minusPlanar = new TopologyPoint(mid.X - (perp.X * distance), mid.Y - (perp.Y * distance));
         double baseDist = midPlanar.DistanceTo(centroid);
 
-        return TryOffsetLine(sample, distance, normal, out Line? positive) && positive is not null
-            && new TopologyPoint(Midpoint(positive).X, Midpoint(positive).Y).DistanceTo(centroid) > baseDist
+        return plusPlanar.DistanceTo(centroid) > baseDist
             ? distance
-            : TryOffsetLine(sample, -distance, normal, out Line? negative) && negative is not null
-            && new TopologyPoint(Midpoint(negative).X, Midpoint(negative).Y).DistanceTo(centroid) > baseDist
-            ? -distance
-            : distance;
+            : minusPlanar.DistanceTo(centroid) > baseDist
+                ? -distance
+                : distance;
     }
 
     private static bool TryOffsetLine(Line line, double signedDistance, XYZ normal, out Line? offsetLine)

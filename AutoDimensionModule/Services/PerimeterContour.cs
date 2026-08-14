@@ -19,10 +19,7 @@ internal static class PerimeterContour
 
     internal sealed record BuildResult(
         List<Line> ContourLines,
-        List<Line> HangLines,
-        int WallCount,
-        int ColumnAxisInputCount,
-        WallContourStats Stats);
+        List<Line> HangLines);
 
     internal static BuildResult Build(
         IReadOnlyList<WallContourSourceSegment> rawWallSegments,
@@ -38,7 +35,6 @@ internal static class PerimeterContour
 
         // 2. Слияние коллинеарных осей стен и колонн.
         IReadOnlyList<WallContourSourceSegment> sources = MergeContourSegments(boxedWallSegments, rawColumnAxisSegments);
-        int wallCount = sources.Select(segment => segment.SourceId).Distinct().Count();
 
         // 3. Сопряжение углов.
         WallContourBuildResult contour = WallContourRayCloser.Close(
@@ -91,7 +87,7 @@ internal static class PerimeterContour
             .ToList();
         List<Line> hangLines = ToRevitHangLines(sources, drawableHangs, elevation, shortCurveTolerance);
 
-        return new BuildResult(contourLines, hangLines, wallCount, rawColumnAxisSegments.Count, contour.Stats);
+        return new BuildResult(contourLines, hangLines);
     }
 
     private static WallContourBuildResult? TryStitchFallback(

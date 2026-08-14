@@ -39,12 +39,12 @@ internal static class RoomLineWallExtender
 
             if (minReach == 0 && openEnds is not null)
             {
-                openEnds.AddOpenEnd(GetRawElementId(line.Dominant.BoundaryElementId), lengthMm, "min");
+                openEnds.AddOpenEnd(TopologyXyz.GetRawElementId(line.Dominant.BoundaryElementId), lengthMm, "min");
             }
 
             if (maxReach == 0 && openEnds is not null)
             {
-                openEnds.AddOpenEnd(GetRawElementId(line.Dominant.BoundaryElementId), lengthMm, "max");
+                openEnds.AddOpenEnd(TopologyXyz.GetRawElementId(line.Dominant.BoundaryElementId), lengthMm, "max");
             }
 
             extended.Add(line with
@@ -157,11 +157,5 @@ internal static class RoomLineWallExtender
 
         return axes;
     }
-
-    private static long GetRawElementId(ElementId id) =>
-#if NET5_0_OR_GREATER || REVIT2024
-        id.Value;
-#else
-        id.IntegerValue;
-#endif
 }
+
