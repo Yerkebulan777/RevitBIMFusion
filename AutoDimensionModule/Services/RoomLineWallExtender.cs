@@ -67,7 +67,7 @@ internal static class RoomLineWallExtender
             _ = openEnds.Append(", ");
         }
 
-        _ = openEnds.Append(line.Dominant.BoundaryElementId.IntegerValue)
+        _ = openEnds.Append(GetRawElementId(line.Dominant.BoundaryElementId))
             .Append(" (").Append(lengthMm).Append(" mm, ").Append(side).Append(')');
     }
 
@@ -151,4 +151,11 @@ internal static class RoomLineWallExtender
 
         return axes;
     }
+
+    private static long GetRawElementId(ElementId id) =>
+#if NET5_0_OR_GREATER || REVIT2024
+        id.Value;
+#else
+        id.IntegerValue;
+#endif
 }

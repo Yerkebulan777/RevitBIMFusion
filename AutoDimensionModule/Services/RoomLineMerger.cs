@@ -393,7 +393,7 @@ internal static class RoomLineMerger
             _ = openEnds.Append(", ");
         }
 
-        _ = openEnds.Append(line.Dominant.BoundaryElementId.IntegerValue)
+        _ = openEnds.Append(GetRawElementId(line.Dominant.BoundaryElementId))
             .Append(" (").Append(lengthMm).Append(" mm, ").Append(side).Append(')');
     }
 
@@ -636,4 +636,11 @@ internal static class RoomLineMerger
     }
 
     private static double Length(RoomLine line) => line.AlongMax - line.AlongMin;
+
+    private static long GetRawElementId(ElementId id) =>
+#if NET5_0_OR_GREATER || REVIT2024
+        id.Value;
+#else
+        id.IntegerValue;
+#endif
 }
