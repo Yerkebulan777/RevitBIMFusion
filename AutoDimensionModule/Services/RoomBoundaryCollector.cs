@@ -321,6 +321,7 @@ internal static class RoomBoundaryCollector
         foreach (CurveLoop curveLoop in curveLoops)
         {
             var polygon = new List<XYZ>();
+
             var curves = new List<(ElementId DirectId, IList<XYZ> Points, XYZ Midpoint, double LengthMm)>();
 
             // Стадия 02 рисует ровно эти кривые: всё, что не попало в curves, оставляет в контуре
