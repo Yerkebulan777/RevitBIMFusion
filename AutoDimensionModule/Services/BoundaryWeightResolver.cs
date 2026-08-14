@@ -34,7 +34,8 @@ internal static class BoundaryWeightResolver
     // isVisible — реальная видимость на виде (категория / фильтр / Hide / workset), не только
     // IsHidden; единственное место, где она считается для внешнего контура. Вызывающий код (2.5a)
     // кэширует её вместе с весом, чтобы не пересчитывать видимость отдельно ниже по конвейеру (шаг 3).
-    // Категория раньше группы: не OST_Walls → Auxiliary. Стена: «Группа модели», иначе толщина.
+    // Категория раньше группы: разделитель → Invisible; не OST_Walls → Auxiliary.
+    // Стена: «Группа модели», иначе толщина.
     public static BoundaryWeight Resolve(
         Element? element, View view, out bool isVisible, HashSet<string>? unrecognizedGroups = null)
     {
@@ -51,6 +52,11 @@ internal static class BoundaryWeightResolver
         }
 
         isVisible = true;
+        if (IsRoomSeparation(element))
+        {
+            return BoundaryWeight.Invisible;
+        }
+
         if (element.Category?.Id != _wallCategoryId)
         {
             return BoundaryWeight.Auxiliary;
