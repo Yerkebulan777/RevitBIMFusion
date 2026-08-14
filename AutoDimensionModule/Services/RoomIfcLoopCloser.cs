@@ -8,13 +8,11 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomIfcLoopCloser
 {
+    private const double IntersectionEpsilon = 1e-7;
     private static readonly double _connectedFt = UnitManager.MmToFoot(0.5);
     private static readonly double _gapLimitFt = UnitManager.MmToFoot(DimensionThresholds.IfcLoopGapMm);
     private static readonly double _collinearPerpFt = UnitManager.MmToFoot(DimensionThresholds.IfcLoopCollinearPerpMm);
     private static readonly double _parallelSin = Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
-
-
-    private const double IntersectionEpsilon = 1e-7;
 
 
     internal static List<Curve> Close(CurveLoop loop, ref int inserted, ref int corners, ref int collinear)
