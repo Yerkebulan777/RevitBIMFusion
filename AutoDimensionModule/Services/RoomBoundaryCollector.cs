@@ -310,11 +310,12 @@ internal static class RoomBoundaryCollector
         IfcClosureLog ifcClosure,
         RoomPassCounters pass)
     {
-        IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true)
-            ?? Array.Empty<CurveLoop>();
+        IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true) ?? Array.Empty<CurveLoop>();
+
         IfcKind ifc = ifcClosure.Record(room, curveLoops);
 
         List<MatchCandidate> candidates = BuildMatchCandidates(room);
+
         var loopBuffers = new List<(List<(ElementId DirectId, IList<XYZ> Points, XYZ Midpoint, double LengthMm)> Curves, List<XYZ> Polygon, double AbsArea)>(curveLoops.Count);
 
         foreach (CurveLoop curveLoop in curveLoops)
