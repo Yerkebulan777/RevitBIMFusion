@@ -2,9 +2,9 @@ name: Build
 
 on:
   push:
-    branches: [main, master]
+    branches: [master]
   pull_request:
-    branches: [main, master]
+    branches: [master]
   workflow_dispatch:
 
 permissions:
@@ -87,9 +87,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # R23 = net48 (анализаторы CA выключены), R25 = net8.0-windows7.0 — единственный
-        # TFM, где EnableNETAnalyzers=true, т.е. где CA-правила из .editorconfig реально работают.
-        configuration: [Debug.R23, Debug.R25]
+        # R25 = net8.0-windows7.0 — единственный TFM, где EnableNETAnalyzers=true,
+        # т.е. где CA-правила из .editorconfig реально работают.
+        configuration: [Debug.R25]
 
     steps:
       - uses: actions/checkout@v7
