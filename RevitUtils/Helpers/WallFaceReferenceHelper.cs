@@ -202,65 +202,6 @@ public static class WallFaceReferenceHelper
     }
 
 
-    /// <summary>
-    /// Торцевая грань стены через ReferenceIntersector (ray-cast от rayOrigin вдоль rayDirection,
-    /// пересечение только с этой стеной). Устойчивее TryGetClosestParallelFace на стыках/митрах
-    /// стен, где проба у самого торца может по геометрии дать отрицательную дистанцию до его же
-    /// грани и уйти на дальний торец: ray-cast ищет реальное пересечение вдоль траектории, а не
-    /// алгебраическую дистанцию до плоскости. Требует View3D (без крыши/шаблона) в документе;
-    /// если такого вида нет, вызывающий код обязан иметь fallback на TryGetClosestParallelFace.
-    /// </summary>
-    public static bool TryGetEndCapFaceByRay(
-        Document doc,
-        Wall wall,
-        XYZ rayOrigin,
-        XYZ rayDirection,
-        out Reference reference,
-        out XYZ faceCenter)
-    {
-        reference = null!;
-        faceCenter = XYZ.Zero;
-
-        if (rayDirection.IsZeroLength())
-        {
-            return false;
-        }
-
-        View3D? view3D = FindAny3DView(doc);
-
-        if (view3D is null)
-        {
-            return false;
-        }
-
-        ReferenceIntersector intersector = new(wall.Id, FindReferenceTarget.Face, view3D);
-        ReferenceWithContext? hit = intersector.FindNearest(rayOrigin, rayDirection.Normalize());
-
-        if (hit is null)
-        {
-            return false;
-        }
-
-        Reference hitReference = hit.GetReference();
-
-        if (wall.GetGeometryObjectFromReference(hitReference) is not PlanarFace planarFace)
-        {
-            return false;
-        }
-
-        reference = hitReference;
-        faceCenter = EvaluateFaceCenter(planarFace);
-        return true;
-    }
-
-
-    private static View3D? FindAny3DView(Document doc) =>
-        new FilteredElementCollector(doc)
-            .OfClass(typeof(View3D))
-            .Cast<View3D>()
-            .FirstOrDefault(static view => !view.IsTemplate);
-
-
     private static double ScoreOutward(XYZ faceCenter, XYZ buildingCentroid, XYZ outwardAxis) =>
         (faceCenter - buildingCentroid).DotProduct(outwardAxis);
 
