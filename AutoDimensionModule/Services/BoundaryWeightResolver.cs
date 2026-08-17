@@ -10,9 +10,6 @@ internal static class BoundaryWeightResolver
 {
     public const string InsulationGroup = "Утеплители";
     public const string CurtainGroup = "Витражи";
-
-    private const string ParameterName = "Группа модели";
-    private const string MissingGroupLabel = "(нет)";
     private static readonly ElementId _roomSeparationCategoryId = new(BuiltInCategory.OST_RoomSeparationLines);
     private static readonly ElementId _wallCategoryId = new(BuiltInCategory.OST_Walls);
 
@@ -20,7 +17,7 @@ internal static class BoundaryWeightResolver
     // хвост вроде «Стены наружные несущие», когда пользователь не прописал имя группы дословно.
     private static readonly (string Marker, BoundaryWeight Weight)[] _groupRules =
     [
-        (InsulationGroup, BoundaryWeight.Insulation),
+        ("Утеплители", BoundaryWeight.Insulation),
         ("Стены наружные", BoundaryWeight.Wall),
         ("Стены внутренние", BoundaryWeight.Wall),
         ("Перегородки", BoundaryWeight.Wall),
@@ -33,7 +30,7 @@ internal static class BoundaryWeightResolver
 
     // Видимость на виде сворачивается в вес Invisible (IsVisible → IsElementVisibleInView).
     // Категория раньше группы: разделитель → Invisible; не OST_Walls → Auxiliary.
-    // Стена: «Группа модели», иначе толщина.
+    // Стена: ALL_MODEL_MODEL («Группа модели»), иначе толщина.
     public static BoundaryWeight Resolve(Element? element, View view, HashSet<string>? unrecognizedGroups = null)
     {
         if (element is null || !IsVisible(element, view))
@@ -52,6 +49,7 @@ internal static class BoundaryWeightResolver
         }
 
         string group = GetModelGroup(element) ?? string.Empty;
+
         if (string.IsNullOrWhiteSpace(group))
         {
             _ = unrecognizedGroups?.Add(MissingGroupLabel);
@@ -76,14 +74,10 @@ internal static class BoundaryWeightResolver
     public static bool IsRoomSeparation(Element? element) =>
         element?.Category?.Id == _roomSeparationCategoryId;
 
-    public static string? GetModelGroup(Element element)
-    {
-        ElementId typeId = element.GetTypeId();
-        return typeId == ElementId.InvalidElementId ? null : (element.Document.GetElement(typeId)?.FindParameter(ParameterName)?.AsString());
-    }
+    public static string? GetModelGroup(Element element) =>
+        element.FindParameter(BuiltInParameter.ALL_MODEL_MODEL)?.AsString();
 
-    public static bool MatchesModelGroup(string? modelGroup, string marker) =>
-        modelGroup?.Contains(marker) == true;
+    public static bool MatchesModelGroup(string? modelGroup, string marker) => modelGroup?.Contains(marker) == true;
 
     private static bool TryMatchWeight(string group, out BoundaryWeight weight)
     {

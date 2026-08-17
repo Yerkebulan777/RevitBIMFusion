@@ -112,10 +112,10 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | 4 | `Width` (целые мм) ≥ `RoomBoundingWallOnMinWidthMm` (100 мм) | on |
 | 5 | иначе | не трогать |
 
-«Группа модели» — типовой параметр, проверка `Contains` маркера (не точное равенство; слой
-`CompoundStructure` не проверяется). Тот же параметр — единственный источник веса грани в стадии 2
-помещений (подшаг 2.5a), так что классификация элементов во всём модуле одна: `GetModelGroup` +
-`MatchesModelGroup`.
+«Группа модели» — типовой `BuiltInParameter.ALL_MODEL_MODEL` (не поиск по отображаемому имени),
+проверка `Contains` маркера (не точное равенство; слой `CompoundStructure` не проверяется). Тот же
+параметр — единственный источник веса грани в стадии 2 помещений (подшаг 2.5a), так что
+классификация элементов во всём модуле одна: `GetModelGroup` + `MatchesModelGroup`.
 
 ---
 

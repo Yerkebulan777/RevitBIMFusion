@@ -126,7 +126,7 @@ interior всегда остаётся слева от обхода (polygon-wit
   1. нет элемента / не видим на виде                  → Invisible
   2. OST_RoomSeparationLines                           → Invisible
   3. категория не OST_Walls                            → Auxiliary
-  4. стена, типовой параметр «Группа модели» (Contains):
+  4. стена, типовой `ALL_MODEL_MODEL` («Группа модели» / Model, Contains):
        Утеплители                                      → Insulation
        Стены наружные / внутренние, Перегородки        → Wall
        Отделка, Фасады                                 → Finish
@@ -494,6 +494,7 @@ dropped` (только шаг 3).
 | 2026-08-14 | Prev-id после ray-fallback (шаг 2.5) | подстановки нет → при длине ≥ `BoundaryIdRayMinLengthMm` (100 мм) берётся предыдущий валидный ElementId той же IFC-петли (петля замкнута) | Прямой матч и луч часто не дают id (в логе `ray 0`, `no id 60`); соседняя кривая той же стены — тот же элемент |
 | 2026-08-14 | Вес линий разделения помещений (2.5a) | Invisible только как «нет Группы модели» после видимости → `OST_RoomSeparationLines` → Invisible **до** `IsElementVisibleInView` (внешний контур и дыра) | Разделитель не должен стать Wall/Finish по случайной группе и не должен стать `RoomHole` на внутренней петле; `IsVisible` по-прежнему считается после веса |
 | 2026-08-14 | Вес внешнего контура без группы (2.5a) | неопознанная / пустая «Группа модели» → Invisible; разделитель → Invisible до видимости | категория раньше группы: `OST_RoomSeparationLines` → Invisible; не `OST_Walls` → Auxiliary; стена без группы — толщина (`FinishWallMaxWidthMm` 50 / `WallByWidthMaxMm` 150, 0 и витраж → Auxiliary). Скрытое на виде по-прежнему Invisible. Дыра: разделитель → Invisible (без RoomHole) |
+| 2026-08-17 | Поиск «Группа модели» (2.5a / шаг 4 периметра) | `FindParameter("Группа модели")` на типе | `FindParameter(BuiltInParameter.ALL_MODEL_MODEL)` — имя UI зависит от языка Revit |
 
 ---
 
@@ -515,5 +516,5 @@ dropped` (только шаг 3).
 | `polygon-with-holes` | Полигон с «дырами»: внешний контур CCW, внутренние (колонны) CW — interior слева от обхода любого контура |
 | `RoomBoundarySegment` | Единый сегментный тип: одна тесселированная грань помещения — `Room`, `ElementId`, `BoundaryWeight`, Revit `Line` |
 | `RoomLine` | Единственная модель отладочной линии помещения: `Direction`, `Perpendicular` (`TopologyPoint`), `AlongMin`/`AlongMax`, `PerpOffset` и плоский список `Segments`; `Weight`/`Rooms`/`Dominant` вычисляются один раз при создании |
-| `Weight` (вес) | `BoundaryWeight` — приоритет грани, `RoomHole`(0) … `Invisible`(5): дыра IFC (не max-площадь) + видимость → `RoomHole`; иначе видимость, затем категория (`OST_RoomSeparationLines` → `Invisible`, не стена → `Auxiliary`), затем «Группа модели» (`Contains`), иначе толщина стены (≤ 50 Finish / ≤ 150 Wall / 0 и > 150 Auxiliary); отсев по длине — на шаге 7, минимум 100 мм (`RoomHole` / `Insulation` / `Wall`), `Finish` 150 / `Auxiliary` 1500 / `Invisible` 5000 |
+| `Weight` (вес) | `BoundaryWeight` — приоритет грани, `RoomHole`(0) … `Invisible`(5): дыра IFC (не max-площадь) + видимость → `RoomHole`; иначе видимость, затем категория (`OST_RoomSeparationLines` → `Invisible`, не стена → `Auxiliary`), затем `ALL_MODEL_MODEL` («Группа модели», `Contains`), иначе толщина стены (≤ 50 Finish / ≤ 150 Wall / 0 и > 150 Auxiliary); отсев по длине — на шаге 7, минимум 100 мм (`RoomHole` / `Insulation` / `Wall`), `Finish` 150 / `Auxiliary` 1500 / `Invisible` 5000 |
 | `Room Bounding` | Параметр стены Revit: учитывать ли её при вычислении границ и площади помещения |
