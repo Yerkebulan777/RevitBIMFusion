@@ -61,7 +61,7 @@ internal static class RoomBoundaryCollector
         var roomSegments = new List<RoomBoundarySegment>(100);
         var finishLines = new List<RoomLine>(100);
         var localMerged = new List<RoomLine>(100);
-        
+
         var roomPasses = new StringBuilder();
         var ifcClosure = new IfcClosureLog();
         var totals = new RoomPassCounters();
@@ -93,6 +93,14 @@ internal static class RoomBoundaryCollector
                 totals.GapInserted,
                 totals.GapCorners,
                 totals.GapCollinear);
+        }
+
+        if (totals.FinishBridges > 0 || totals.FinishCornerEnds > 0)
+        {
+            logger?.LogDebug(
+                "finish-closure (02): {Bridges} gaps bridged, {Ends} ends extended",
+                totals.FinishBridges,
+                totals.FinishCornerEnds);
         }
 
         if (roomPasses.Length > 0)
@@ -143,6 +151,8 @@ internal static class RoomBoundaryCollector
         public double MaxGapMm { get; set; }
         public int CornerHits { get; set; }
         public int CornerStubs { get; set; }
+        public int FinishBridges { get; set; }
+        public int FinishCornerEnds { get; set; }
         public int SegmentCount { get; set; }
 
         public RoomLineIds ShortIds { get; } = new();
@@ -166,6 +176,8 @@ internal static class RoomBoundaryCollector
             MaxGapMm = Math.Max(MaxGapMm, other.MaxGapMm);
             CornerHits += other.CornerHits;
             CornerStubs += other.CornerStubs;
+            FinishBridges += other.FinishBridges;
+            FinishCornerEnds += other.FinishCornerEnds;
             SegmentCount += other.SegmentCount;
         }
     }
@@ -201,20 +213,21 @@ internal static class RoomBoundaryCollector
             ifcClosure,
             roomPass);
 
-        // Стадия 02 забирает полный контур комнаты, без отсева по видимости.
+        // Стадия 02 забирает полный контур комнаты, без отсева по видимости. Дотяг коллинеарных
+        // разрывов и углов Г — до локального merge, чтобы 02 показывал уже замкнутый контур.
         List<RoomLine> roomFinish = RoomOffsetLineBuilder.Build(roomSegments, logger);
-        finishLines.AddRange(roomFinish);
+        RoomFinishClosure finishClosure = RoomFinishGapCloser.Close(roomFinish);
+        finishLines.AddRange(finishClosure.Lines);
 
         // Стадия 03: жадный merge внутри комнаты. Малая комната (< 10 м²) — все грани веса
         // Invisible снимаются сразу; иначе Invisible может стать мостом, leftover всё равно снимается.
-        int cornerHits = roomPass.CornerHits;
-        int cornerStubs = roomPass.CornerStubs;
-        int invisibleCulled = roomPass.InvisibleCulled;
-        List<RoomLine> roomLocal = RoomLineMerger.MergeInsideRoom(
-            roomFinish, ref cornerHits, ref cornerStubs, roomPass.InvisibleIds, ref invisibleCulled);
-        roomPass.CornerHits = cornerHits;
-        roomPass.CornerStubs = cornerStubs;
-        roomPass.InvisibleCulled = invisibleCulled;
+        var mergeCounters = new RoomLineMerger.RoomMergeCounters();
+        List<RoomLine> roomLocal = RoomLineMerger.MergeInsideRoom(finishClosure.Lines, mergeCounters, finishClosure.Corners);
+        roomPass.CornerHits = mergeCounters.ExtendedEnds;
+        roomPass.CornerStubs = mergeCounters.DroppedStubs;
+        roomPass.InvisibleCulled = mergeCounters.DroppedInvisible;
+        roomPass.FinishBridges = finishClosure.GapBridges;
+        roomPass.FinishCornerEnds = finishClosure.CornerExtensions;
 
         localMerged.AddRange(roomLocal);
         roomPass.SegmentCount = roomSegments.Count;

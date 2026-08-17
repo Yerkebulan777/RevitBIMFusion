@@ -44,8 +44,8 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 
 | Шаг | Цель | Исполнитель | Вход → выход | Стиль |
 |---|---|---|---|---|
-| 2 | finish-контур (IFC) + привязка ElementId + вес → finish-линии | `GetRoomsOnLevel` → `RoomBoundaryCollector.Collect` → `RoomOffsetLineBuilder.Build` | `ViewPlan` → finish-`RoomLine[]` | `02` |
-| 3 | Локальный greedy merge внутри комнаты + закрытие угла Г | `RoomLineMerger.MergeInsideRoom` | finish → локально смерженные | `03` |
+| 2 | finish-контур (IFC) + привязка ElementId + вес + дотяг разрывов и углов Г | `GetRoomsOnLevel` → `RoomBoundaryCollector.Collect` → `RoomOffsetLineBuilder.Build` → `RoomFinishGapCloser.Close` | `ViewPlan` → замкнутый finish-`RoomLine[]` | `02` |
+| 3 | Локальный greedy merge внутри комнаты + закрытие угла Г | `RoomLineMerger.MergeInsideRoom` | замкнутый finish → локально смерженные | `03` |
 | 4 | Табличный inward-offset | `RoomOffsetLineBuilder.ApplyOffset` | смерженные → офсетнутые | `04` |
 | 5 | Снимок offset (без межкомнатного merge и углов) | копия `Offset` в оркестраторе | офсетнутые → тот же набор | `05` |
 | 6 | Hole-пары → победитель → удлинение → drop loser; затем shared-дубли и вложенные встречные | `RoomHolePairResolver.Apply` → `RoomBoundaryFilter.Apply` | общие → отфильтрованные | `06` |
@@ -82,8 +82,8 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 `CurveLoop[]` по чистовой отделке (внутренняя поверхность стен с учётом штукатурки/облицовки).
 Нет петель (помещение не замкнуто) → комната пропускается.
 
-1. `CurveLoop.IsOpen()` — **до** любого отсева (сырое состояние «как отдал Revit»): лог `IFC closed/open/no contour` по `Room.Number`.
-2. Закрытие разрывов петли (`RoomIfcLoopCloser` / `LoopGapCloser`), каждый стык конец→начало (включая последняя↔первая): угол Г (оба конца не доходят до пересечения) — дотяг **всегда**; иначе разрыв > `IfcLoopGapMm` (500 мм) → вставить прямое ребро; разрыв ≤ 500 мм и коллинеарные (|Δperp| ≤ `IfcLoopCollinearPerpMm` 50 мм, параллельность 3°) → оба конца на середину зазора. Лог `IFC gaps: inserted/corners/collinear`.
+1. `CurveLoop.IsOpen()` — **до** любого отсева (сырое состояние «как отдал Revit»): лог `IFC closed {Count}: {Numbers}` / `IFC open …` / `IFC no contour …` по `Room.Number`.
+2. Закрытие разрывов петли (`RoomIfcLoopCloser` / `LoopGapCloser`), каждый стык конец→начало (включая последняя↔первая): угол Г (оба конца не доходят до пересечения) — дотяг **всегда**; иначе разрыв > `IfcLoopGapMm` (500 мм) → вставить прямое ребро; разрыв ≤ 500 мм и коллинеарные (|Δperp| ≤ `IfcLoopCollinearPerpMm` 50 мм, параллельность 3°) → оба конца на середину зазора. Лог `IFC gaps: inserted {Inserted}, corners {Corners}, collinear {Collinear}`.
 3. Тесселляция кривых → только потом привязка ElementId (2.5).
 
 ### 2.4 — полигон комнаты
@@ -181,12 +181,33 @@ offset и без отсева: стадия `02 DIM Finish` = ровно рез�
 `RoomSide fail`. Builder использует нормаль только как hint: сам нормализует `Direction` грани,
 строит `Perpendicular = rot90(Direction)` и при необходимости разворачивает — пара ортонормирована.
 
+### 2.8 — дотяг finish-линий (стадия 02, до локального merge)
+
+`RoomFinishGapCloser.Close` — сразу после Build, **до** `MergeInsideRoom` (03). Закрывает разрывы
+контура на самих finish-линиях, не группируя и не снимая их:
+
+1. Коллинеарные разрывы — те же допуски, что у merge (шаг 3): параллельность (sin 3°),
+   сонаправленные нормали, Δperp ≤ `FinishBoundaryMergeMm` (300 мм), along-gap ≤ `CollinearGapMm`
+   (1000 мм, ×3 с `RoomHole`). Удлиняется только конец **короткой** линии до конца длинной
+   (точной проекцией точки `PointAt` → `Dot(item.Direction)`) — merge на 03 получает тот же
+   along-интервал, мост становится виден уже на `02 DIM Finish`. Повторный проход до пустого
+   изменения (рост интервалов закрывает соседние зазоры).
+2. Углы Г — тот же `RoomLineCornerJoin.TryExtendToCorner` (`CornerJoinMaxMm` 1000 мм, Т-стык не
+   замыкается). Точки закрытых углов передаются в `MergeInsideRoom`: снятие коротких торцов
+   (stub drop на 03) видит углы, закрытые уже на 02 (иначе пара со сведёнными концами даёт
+   `gap == 0` и на 03 перестаёт детектироваться как угол).
+
+Линии веса `Invisible` в дотяге не участвуют — их правила (мост 50 мм / 1 % или снятие, малые
+комнаты < 10 м² — снятие до merge) остаются в `MergeNearest` на 03. Лог: DBG
+`finish-closure (02): {Bridges} gaps bridged, {Ends} ends extended`.
+
 ---
 
 ## Шаг 3 — локальный merge
 
-`RoomLineMerger.MergeInsideRoom` — в цикле комнаты, сразу после Build (2.7). Merge и угол Г — только
-**внутри помещения**; между комнатами линии не склеиваются (шаг 5 — снимок).
+`RoomLineMerger.MergeInsideRoom` — в цикле комнаты, сразу после дотяга (2.8). Merge и угол Г — только
+**внутри помещения**; между комнатами линии не склеиваются (шаг 5 — снимок). Геометрически мосты и
+углы уже закрыты на 02 — здесь они склеиваются в группы (без «появления» новых линий на `03`).
 
 1. Комната < `SmallRoomAreaM2` (10 м²): все линии веса `Invisible` снимаются **до** merge.
 2. `MergeNearest` (preferShort) до пустой очереди:
@@ -201,7 +222,7 @@ offset и без отсева: стадия `02 DIM Finish` = ровно рез�
 приоритетный) из членов; `PerpOffset` — взвешенный по длине (`Σ perp·len / Σ len`).
 
 Сводки: `Per-room pipeline` (блок `Room …`, затем `segments → finish lines (02) → after local merge`),
-`room-boundaries: {Raw} → {Finish} → {Local}; …`, `room-corners: {Hits} ends extended, {Stubs} stubs
+`room-boundaries: {Raw} segments → {Finish} finish (02) → {Local} local merge (03); …`, `room-corners: {Hits} ends extended, {Stubs} stubs
 dropped` (только шаг 3).
 
 ---
@@ -423,7 +444,7 @@ dropped` (только шаг 3).
 | Стена привязалась не к той грани / офсет в другую сторону | подозрение на инверсию winding-нормали — grep `[DEBUG-ray] winding inverted` (WRN); принято через зеркальный луч (2.5), счётчик `inverted {N}` |
 | Линия съехала со стены / нарисована под углом | базис и смещение группы — у самой длинной грани, взвешены по длине (шаг 3); если косая — проверить ортонормированность `Perpendicular` (2.7) и WRN `RoomSide fail` |
 | Конец линии не дотянут до стены | шаг 7: стена невидима / дуга / витраж / не перпендикулярна / нет пересечения / дальше дальности (`RoomHole` — 3000 мм фикс, иначе min(длина линии, 3000 мм)); линия могла быть отсеяна раньше — `room-drop short` |
-| IFC-контур помещения | `IFC closed/open/no contour` (2.3, до любого отсева); закрытие разрывов — `IFC gaps: inserted/corners/collinear`; в `Per-room pipeline` — `no IFC contour` / `open IFC loop` |
+| IFC-контур помещения | `IFC closed {Count}: {Numbers}` / `IFC open …` / `IFC no contour …` (2.3, до любого отсева); закрытие разрывов — `IFC gaps: inserted {Inserted}, corners {Corners}, collinear {Collinear}`; в `Per-room pipeline` — `no IFC contour` / `open IFC loop` |
 | Линии помещений не нарисованы | `room-стадии: … итог {Final}`; `{Final} == 0` при ненулевом списке → WRN `room-линии: все отклонены DetailLine API` |
 | Линии прошлого запуска остались на виде | `debug-линии: удалено с прошлого запуска {Count}`; `Count = 0` при видимых старых линиях → они до появления подкатегории `RevitBIMFusion Debug` / до переименования `BeforeCull`/`AfterCull`, снимаются только вручную |
 | ВГ полон чужих стилей линий | `debug-стили: удалено {Deleted}, занято {Busy}` — свободные пользовательские сняты, занятые Revit не отдаёт |
@@ -438,6 +459,7 @@ dropped` (только шаг 3).
 | Дата | Порог | Было → Стало | Причина |
 |------|-------|--------------|---------|
 | 2026-08-14 | Межкомнатный merge и угол Г на шаге 5 | `MergeLines` (коллинеарный мост + `ClosePerpendicularCorners` между комнатами) → снимок offset без merge/дотяга | Merge и замыкание контура только внутри помещения (шаг 3). На 05 линии разных комнат не склеиваются и не дотягиваются друг к другу |
+| 2026-08-15 | Дотяг разрывов и углов Г (шаг 3 → 2) | коллинеарный мост и угол Г только внутри `MergeInsideRoom` (03) → отдельный проход `RoomFinishGapCloser.Close` на стадии 02, до локального merge | `02 DIM Finish` показывает уже замкнутый контур: коллинеарные разрывы (те же допуски merge) и углы Г закрываются на finish-линиях без группировки — на 03 «новых» линий не появляется. Линии не снимаются, группы не создаются: merge на 03 даёт тот же along-интервал. Точки углов передаются в `MergeInsideRoom` — stub drop на 03 видит углы, закрытые на 02 (иначе пара со сведёнными концами даёт `gap == 0` и не детектируется). `Invisible` в дотяге не участвует — его правила остаются на 03. Лог: DBG `finish-closure (02):`. Счётчики углов Г в `room-corners:` падают (часть дотяга ушла на 02) |
 | 2026-08-14 | Реструктуризация конвейера помещений (шаги 2–7) | offset после общего merge → offset до общего merge (новая стадия «05 DIM CrossMerge»); отсев невидимых стен (было 2.6a, до Build) → шаг 3, после Build; отсев коротких реально скрытых (было 2.8, `PreMergeHiddenMinLengthMm` 1500 мм) — убран целиком; отсев по длине/весу (было 6.1) → шаг 7, слит с дотягиванием до стены; `05 DIM BeforeCull` + `06 DIM AfterCull` → один `06 DIM Cull`; `PreMergeMinSegmentLengthMm` 50 → 25 мм; вес + реальная видимость определяются одним проходом (2.5a) вместо раздельных кэшей | Каждая стадия/стиль отвечает ровно за одну операцию — для точной пошаговой диагностики: `02 DIM Finish` теперь показывает полный контур (без скрытого отсева невидимости до неё), а отсев виден ровно на своей стадии. Ровно три места отсева во всём конвейере: шаг 2 (мусор < 25 мм), шаг 3 (невидимая стена/разделитель > 1000 мм), шаг 6+7 (hole-пары/shared/вложенные, затем длина/вес слитно с дотягиванием) |
 | 2026-08-11 | Допуск параллельности осей merge (шаг 8) | `sin 5°` → `sin 3°` | Грани, расходящиеся на 3–5°, ошибочно сливались в одну линию; значение приведено в соответствие с контуром периметра (`ContourParallelToleranceDeg` = 3.0, шаг 3). Затронуто: `RoomLineMerger.ParallelTolerance` и `VectorHelper.IsParallel/IsPerpendicular` (общий допуск) |
 | 2026-08-11 | Δperp при перекрытии along-интервалов (шаг 8) | `FinishBoundaryMergeMm` (300 мм) → `FinishBoundaryMergeOverlapPerpMm` (500 мм) | Короткая грань внутри или частично перекрывающая длинную при поперечном сдвиге 300–500 мм не терялась из линии; мост через зазор остался на 300 мм |
