@@ -30,14 +30,12 @@ internal static class RoomBoundingFilter
         {
             foreach (Element element in elements)
             {
-                if (element is not Wall wall)
+                if (element is Wall wall)
                 {
-                    continue;
-                }
-
-                if (Decide(wall, stats) == Decision.Enable)
-                {
-                    stats._changed++;
+                    if (Decide(wall, stats) == Decision.Enable)
+                    {
+                        stats._changed++;
+                    }
                 }
             }
 
@@ -45,6 +43,7 @@ internal static class RoomBoundingFilter
             {
                 doc.Regenerate();
             }
+
         }, log.Logger);
 
         log.Dbg(
