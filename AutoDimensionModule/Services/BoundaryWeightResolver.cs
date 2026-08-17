@@ -34,8 +34,7 @@ internal static class BoundaryWeightResolver
     // Видимость на виде сворачивается в вес Invisible (IsVisible → IsElementVisibleInView).
     // Категория раньше группы: разделитель → Invisible; не OST_Walls → Auxiliary.
     // Стена: «Группа модели», иначе толщина.
-    public static BoundaryWeight Resolve(
-        Element? element, View view, HashSet<string>? unrecognizedGroups = null)
+    public static BoundaryWeight Resolve(Element? element, View view, HashSet<string>? unrecognizedGroups = null)
     {
         if (element is null || !IsVisible(element, view))
         {
