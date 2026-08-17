@@ -15,7 +15,7 @@ internal static class RoomIfcLoopCloser
     private static readonly double _parallelSin = Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
 
 
-    internal static List<Curve> Close(CurveLoop loop, ref int inserted, ref int corners, ref int collinear)
+    internal static (List<Curve> Curves, int Inserted, int Corners, int Collinear) Close(CurveLoop loop)
     {
         var source = new List<Curve>();
         foreach (Curve curve in loop)
@@ -25,7 +25,7 @@ internal static class RoomIfcLoopCloser
 
         if (source.Count == 0)
         {
-            return source;
+            return (source, 0, 0, 0);
         }
 
         var segments = new List<PlanarSegment>(source.Count);
@@ -39,13 +39,9 @@ internal static class RoomIfcLoopCloser
 
         LoopGapCloseResult closed = LoopGapCloser.Close(segments, _gapLimitFt, _connectedFt, _parallelSin, _collinearPerpFt, IntersectionEpsilon);
 
-        corners += closed.Corners;
-        inserted += closed.Inserted;
-        collinear += closed.Collinear;
-
         if (closed.Inserted == 0 && closed.Corners == 0 && closed.Collinear == 0)
         {
-            return source;
+            return (source, closed.Inserted, closed.Corners, closed.Collinear);
         }
 
         double z = source[0].GetEndPoint(0).Z;
@@ -56,6 +52,6 @@ internal static class RoomIfcLoopCloser
             result.Add(Line.CreateBound(TopologyXyz.ToXyz(segment.Start, z), TopologyXyz.ToXyz(segment.End, z)));
         }
 
-        return result;
+        return (result, closed.Inserted, closed.Corners, closed.Collinear);
     }
 }

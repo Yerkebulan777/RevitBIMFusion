@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
-using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -19,7 +18,7 @@ internal static class RoomHolePairResolver
         UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallOnMinWidthMm);
     private const double ParallelEpsilon = 1e-9;
 
-    public static List<RoomLine> Apply(IReadOnlyList<RoomLine> lines, View view, ILogger? logger = null)
+    public static List<RoomLine> Apply(IReadOnlyList<RoomLine> lines, View view, DimLog log)
     {
         if (lines.Count == 0)
         {
@@ -43,33 +42,32 @@ internal static class RoomHolePairResolver
                 bool leftWins = CompareWinner(leftLine, rightLine, grids, walls) <= 0;
                 int winnerIndex = leftWins ? left : right;
                 int loserIndex = leftWins ? right : left;
-                RoomLine winner = leftWins ? leftLine : rightLine;
 
-                winnerByIndex[winnerIndex] = ExtendWinner(winner, grids, walls, ref extendedEnds);
+                (RoomLine extended, int ends) = ExtendWinner(
+                    leftWins ? leftLine : rightLine, grids, walls);
+                winnerByIndex[winnerIndex] = extended;
+                extendedEnds += ends;
                 _ = loserIndices.Add(loserIndex);
             }
         }
 
         var result = new List<RoomLine>(lines.Count - loserIndices.Count);
-        var dropIds = new RoomLineIds();
 
         for (int index = 0; index < lines.Count; index++)
         {
             if (loserIndices.Contains(index))
             {
-                dropIds.AddLine(lines[index]);
                 continue;
             }
 
             result.Add(winnerByIndex.TryGetValue(index, out RoomLine? extended) ? extended : lines[index]);
         }
 
-        logger?.LogDebug(
+        log.Dbg(
             "room-hole: пар {Pairs}, удлинено концов {Hits}, отсеяно {Dropped}",
             pairs.Count,
             extendedEnds,
             loserIndices.Count);
-        RoomLineLog.LogIds(logger, "room-drop hole", loserIndices.Count, dropIds);
 
         return result;
     }
@@ -271,30 +269,20 @@ internal static class RoomHolePairResolver
         }
     }
 
-    private static RoomLine ExtendWinner(
+    private static (RoomLine Extended, int ExtendedEnds) ExtendWinner(
         RoomLine winner,
         IReadOnlyList<AxisTarget> grids,
-        IReadOnlyList<AxisTarget> walls,
-        ref int extendedEnds)
+        IReadOnlyList<AxisTarget> walls)
     {
         double minReach = ResolveReach(winner, winner.AlongMin, winner.Direction.Negate(), grids, walls);
         double maxReach = ResolveReach(winner, winner.AlongMax, winner.Direction, grids, walls);
 
-        if (minReach > 0)
-        {
-            extendedEnds++;
-        }
-
-        if (maxReach > 0)
-        {
-            extendedEnds++;
-        }
-
-        return winner with
+        return (winner with
         {
             AlongMin = winner.AlongMin - minReach,
             AlongMax = winner.AlongMax + maxReach,
-        };
+        },
+        (minReach > 0 ? 1 : 0) + (maxReach > 0 ? 1 : 0));
     }
 
     private static double ResolveReach(

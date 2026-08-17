@@ -10,7 +10,7 @@ internal static class TopologyXyz
 
     public static XYZ ToXyz(TopologyPoint point, double z = 0) => new(point.X, point.Y, z);
 
-    // Единственная копия сырого значения ElementId (для RoomLineIds): R26 даёт long Value, R19 — int.
+    // Единственная копия сырого значения ElementId: R26 даёт long Value, R19 — int.
     public static long GetRawElementId(ElementId id) =>
 #if NET5_0_OR_GREATER || REVIT2024
         id.Value;

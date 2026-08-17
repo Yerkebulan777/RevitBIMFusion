@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
-using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -16,35 +15,32 @@ internal static class RoomLineWallExtender
     // Стадия 07: единственный отсев по длине/весу (бывший 6.1, теперь последним из трёх мест отсева
     // конвейера) — сразу здесь, до попытки дотянуть, одним проходом с дотягиванием до стены.
     // Короткая линия отбрасывается сразу, без луча: дотягивать заведомо отбракованную не нужно.
-    public static List<RoomLine> Extend(IReadOnlyList<RoomLine> lines, View view, ILogger? logger = null)
+    public static List<RoomLine> Extend(IReadOnlyList<RoomLine> lines, View view, DimLog log)
     {
         List<AxisTarget> axes = CollectWallAxes(view);
         var extended = new List<RoomLine>(lines.Count);
         int hits = 0;
         int filteredShort = 0;
-        var shortIds = new RoomLineIds();
-        RoomLineIds? openEnds = logger is null ? null : new();
 
         foreach (RoomLine line in lines)
         {
-            if (!TryGetLengthMm(line, out int lengthMm))
+            if (!MeetsMinLength(line))
             {
                 filteredShort++;
-                shortIds.AddLine(line);
                 continue;
             }
 
-            double minReach = ResolveReach(line, line.AlongMin, line.Direction.Negate(), axes, ref hits);
-            double maxReach = ResolveReach(line, line.AlongMax, line.Direction, axes, ref hits);
+            double minReach = ResolveReach(line, line.AlongMin, line.Direction.Negate(), axes);
+            double maxReach = ResolveReach(line, line.AlongMax, line.Direction, axes);
 
-            if (minReach == 0 && openEnds is not null)
+            if (minReach > 0)
             {
-                openEnds.AddOpenEnd(TopologyXyz.GetRawElementId(line.Dominant.BoundaryElementId), lengthMm, "min");
+                hits++;
             }
 
-            if (maxReach == 0 && openEnds is not null)
+            if (maxReach > 0)
             {
-                openEnds.AddOpenEnd(TopologyXyz.GetRawElementId(line.Dominant.BoundaryElementId), lengthMm, "max");
+                hits++;
             }
 
             extended.Add(line with
@@ -54,30 +50,21 @@ internal static class RoomLineWallExtender
             });
         }
 
-        logger?.LogDebug(
+        log.Dbg(
             "room-линии: коротких по весу {Short}, концов дотянуто до стены {Hits} из {Total} (остальные без продления)",
             filteredShort,
             hits,
             (lines.Count - filteredShort) * 2);
-        RoomLineLog.LogIds(logger, "room-drop short", filteredShort, shortIds);
-
-        if (openEnds is { Count: > 0 })
-        {
-            logger!.LogDebug("room-open-ends {Count}: [{Ends}]", openEnds.Count, openEnds);
-        }
 
         return extended;
     }
 
     // Отсев по длине/весу (бывший 6.1): длина линии против порога её веса. Отдельный
     // именованный метод, чтобы отсев не терялся инлайн-условием внутри цикла дотягивания.
-    private static bool TryGetLengthMm(RoomLine line, out int lengthMm)
-    {
-        lengthMm = (int)UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
-        return lengthMm >= DimensionThresholds.MinLengthMmForWeight(line.Weight);
-    }
+    private static bool MeetsMinLength(RoomLine line) =>
+        (int)UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin) >= DimensionThresholds.MinLengthMmForWeight(line.Weight);
 
-    private static double ResolveReach(RoomLine line, double along, TopologyPoint rayDirection, List<AxisTarget> axes, ref int hits)
+    private static double ResolveReach(RoomLine line, double along, TopologyPoint rayDirection, List<AxisTarget> axes)
     {
         TopologyPoint rayOrigin = (line.Direction * along) + (line.Perpendicular * line.PerpOffset);
         // rayDirection не меняется по axes — ToXyz (аллокация XYZ) считаем один раз, а не на каждую ось.
@@ -112,17 +99,10 @@ internal static class RoomLineWallExtender
         double maxReach = line.Weight == BoundaryWeight.RoomHole
             ? RoomHoleReachMaxFt
             : Math.Min(line.AlongMax - line.AlongMin, WallReachMaxFt);
-        double reach = RoomLineExtensionPolicy.ResolveWallReach(wallFaceDistance, maxReach);
-
-        if (reach == 0)
-        {
-            return 0;
-        }
-
-        hits++;
 
         // Целимся в ближнюю грань, а не в ось стены; конец уже за гранью → не двигаем.
-        return reach;
+        // reach > 0 — попадание, счётчик дотянутых концов ведёт вызывающий.
+        return RoomLineExtensionPolicy.ResolveWallReach(wallFaceDistance, maxReach);
     }
 
     // Общая для шага 7 и ray-fallback привязки (шаг 2.5) коллекция осей стен активного вида.

@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
-using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -12,22 +11,22 @@ internal static class RoomDimensionService
         RoomCollectResult stages,
         IReadOnlyList<RoomLine> finalLines,
         DebugWorksets styles,
-        ILogger? logger = null)
+        DimLog log)
     {
         int finishDrawn = DrawDebugLines(
-            view, stages.Finish, color: null, 2, styles.Finish, logger);
+            view, stages.Finish, color: null, 2, styles.Finish, log);
         int mergeDrawn = DrawDebugLines(
-            view, stages.LocalMerged, DebugWorksets.MergeColor, 4, styles.Merge, logger);
+            view, stages.LocalMerged, DebugWorksets.MergeColor, 4, styles.Merge, log);
         int offsetDrawn = DrawDebugLines(
-            view, stages.Offset, DebugWorksets.OffsetColor, 4, styles.Offset, logger);
+            view, stages.Offset, DebugWorksets.OffsetColor, 4, styles.Offset, log);
         int crossMergeDrawn = DrawDebugLines(
-            view, stages.CrossMerged, DebugWorksets.CrossMergeColor, 5, styles.CrossMerge, logger);
+            view, stages.CrossMerged, DebugWorksets.CrossMergeColor, 5, styles.CrossMerge, log);
         int cullDrawn = DrawDebugLines(
-            view, stages.Culled, DebugWorksets.CullColor, 5, styles.Cull, logger);
+            view, stages.Culled, DebugWorksets.CullColor, 5, styles.Cull, log);
         int finalDrawn = DrawDebugLines(
-            view, finalLines, DebugWorksets.FinalColor, PlanDebugLineHelper.DefaultWeight, styles.Final, logger);
+            view, finalLines, DebugWorksets.FinalColor, PlanDebugLineHelper.DefaultWeight, styles.Final, log);
 
-        logger?.LogDebug(
+        log.Dbg(
             "room-стадии: finish {Finish}, merge {Merge}, offset {Offset}, cross-merge {CrossMerge}, отсев {Cull}, итог {Final}",
             finishDrawn,
             mergeDrawn,
@@ -38,7 +37,7 @@ internal static class RoomDimensionService
 
         if (finalDrawn == 0 && finalLines.Count > 0)
         {
-            logger?.LogWarning("room-линии: все отклонены DetailLine API");
+            log.Warn("room-линии: все отклонены DetailLine API");
         }
 
         return finalDrawn;
@@ -50,7 +49,7 @@ internal static class RoomDimensionService
         Color? color,
         int weight,
         ElementId lineStyleId,
-        ILogger? logger)
+        DimLog log)
     {
         int drawn = 0;
 
@@ -69,7 +68,7 @@ internal static class RoomDimensionService
                     dimLine,
                     lineColor,
                     weight,
-                    logger,
+                    log.Logger,
                     out _,
                     "room-линии: комната",
                     lineStyleId: lineStyleId))

@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
-using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -15,13 +14,13 @@ internal static class RoomOffsetLineBuilder
     // (шаг 2.5a) и срезается по длине на 6.1.
     public static List<RoomLine> Build(
         IReadOnlyList<RoomBoundarySegment> boundaries,
-        ILogger? logger = null)
+        DimLog log)
     {
         var built = new List<RoomLine>(boundaries.Count);
 
         foreach (RoomBoundarySegment boundary in boundaries)
         {
-            if (TryBuildFinishLine(boundary, logger, out RoomLine? line))
+            if (TryBuildFinishLine(boundary, log, out RoomLine? line))
             {
                 built.Add(line);
             }
@@ -29,9 +28,9 @@ internal static class RoomOffsetLineBuilder
 
         if (built.Count == 0 && boundaries.Count > 0)
         {
-            logger?.LogWarning(
+            log.Warn(
                 "{Room}: no finish lines from {BoundaryCount} segments",
-                RoomLineLog.FormatRoomNumber(boundaries[0].Room),
+                DimLog.FormatRoomNumber(boundaries[0].Room),
                 boundaries.Count);
         }
 
@@ -39,7 +38,7 @@ internal static class RoomOffsetLineBuilder
     }
 
     // Табличный inward-offset после merge: площадь — max среди Rooms, длина — всей линии.
-    public static List<RoomLine> ApplyOffset(IReadOnlyList<RoomLine> lines, ILogger? logger = null)
+    public static List<RoomLine> ApplyOffset(IReadOnlyList<RoomLine> lines, DimLog log)
     {
         var offset = new List<RoomLine>(lines.Count);
         int multiRoom = 0;
@@ -64,7 +63,7 @@ internal static class RoomOffsetLineBuilder
 
         if (offset.Count > 0)
         {
-            logger?.LogDebug(
+            log.Dbg(
                 "room-offset: {Count} lines, multi-room {Multi}, offset {Min}…{Max} mm",
                 offset.Count,
                 multiRoom,
@@ -75,7 +74,7 @@ internal static class RoomOffsetLineBuilder
         return offset;
     }
 
-    private static bool TryBuildFinishLine(RoomBoundarySegment boundary, ILogger? logger, out RoomLine line)
+    private static bool TryBuildFinishLine(RoomBoundarySegment boundary, DimLog log, out RoomLine line)
     {
         line = null!;
 
@@ -87,7 +86,7 @@ internal static class RoomOffsetLineBuilder
         }
 
         XYZ roomSideNormal = GeometryHelper.ResolveRoomSideNormal(
-            finish, boundary.Room, logger,
+            finish, boundary.Room, log.Logger,
             DimensionThresholds.RoomInteriorStepMm,
             DimensionThresholds.RoomPolygonProbeMm);
 

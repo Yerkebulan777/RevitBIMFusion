@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
-using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -13,7 +12,7 @@ internal static class RoomBoundaryFilter
 
     // Стадия 06: shared-дубли (6.2) + вложенные встречные (6.3), после hole-пар. Отсев по длине/весу
     // (бывший 6.1) переехал в стадию 07 — там же, где дотяг до стены, одним проходом.
-    public static List<RoomLine> Apply(IReadOnlyList<RoomLine> holeResolvedLines, ILogger? logger = null)
+    public static List<RoomLine> Apply(IReadOnlyList<RoomLine> holeResolvedLines, DimLog log)
     {
         var alongLengthMm = new List<double>(holeResolvedLines.Count);
         foreach (RoomLine line in holeResolvedLines)
@@ -24,8 +23,6 @@ internal static class RoomBoundaryFilter
         Dictionary<ElementId, List<RoomLine>> byBoundaryElement = BuildBoundaryElementIndex(holeResolvedLines);
 
         var final = new List<RoomLine>(holeResolvedLines.Count);
-        var sharedIds = new RoomLineIds();
-        var nestedIds = new RoomLineIds();
         int filteredSharedSmall = 0;
         int filteredNested = 0;
 
@@ -36,7 +33,6 @@ internal static class RoomBoundaryFilter
             if (UnitManager.FootSqToMeterSq(line.Dominant.Room.Area) < DimensionThresholds.SmallRoomAreaM2 && HasLosingOppositeSide(byBoundaryElement, line))
             {
                 filteredSharedSmall++;
-                sharedIds.AddLine(line);
                 continue;
             }
 
@@ -56,21 +52,18 @@ internal static class RoomBoundaryFilter
             if (nested)
             {
                 filteredNested++;
-                nestedIds.AddLine(line);
                 continue;
             }
 
             final.Add(line);
         }
 
-        logger?.LogDebug(
+        log.Dbg(
             "отсев линий: {HoleResolved}→{Final}; дублей shared {SharedSmall}, вложенных встречных {Nested}",
             holeResolvedLines.Count,
             final.Count,
             filteredSharedSmall,
             filteredNested);
-        RoomLineLog.LogIds(logger, "room-drop shared", filteredSharedSmall, sharedIds);
-        RoomLineLog.LogIds(logger, "room-drop nested", filteredNested, nestedIds);
 
         return final;
     }

@@ -19,13 +19,13 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     public DimensionResult Execute(ViewPlan view)
     {
         Document doc = view.Document;
+        var log = new DimLog(logger);
 
-        logger.LogInformation("=== AutoDimension: view {ViewId} ({Level}) ===", view.Id, view.GenLevel?.Name);
+        log.Info("=== AutoDimension: view {ViewId} ({Level}) ===", view.Id, view.GenLevel?.Name);
 
         GeometryHelper.ClearRoomPolygonCache();
 
         IList<Element> collected = ViewHelper.CollectVisibleElements(doc, view, _collectCategories);
-        LogWallsNotCollected(view, collected);
 
         PerimeterFindResult perimeterFindResult = PerimeterElementFinder.FindPerimeterElements(collected);
 
@@ -34,8 +34,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             return DimensionResult.Failure("Наружные элементы периметра не найдены.");
         }
 
-        RoomCollectResult stages = CollectRoomBoundaries(view, collected);
-        List<RoomLine> lines = RoomLineWallExtender.Extend(stages.Culled, view, logger);
+        RoomCollectResult stages = CollectRoomBoundaries(view, collected, log);
+        List<RoomLine> lines = RoomLineWallExtender.Extend(stages.Culled, view, log);
 
         int perimeterDrawn = 0;
         int roomDrawn = 0;
@@ -44,23 +44,23 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             {
                 // До отрисовки: иначе линии прошлого запуска остаются под новыми (backlog P2).
                 _ = PlanDebugLineHelper.RemovePreviousDebugLines(
-                    doc, view, logger, [.. DebugWorksets.StyleNames, .. DebugWorksets.PreviousStyleNames]);
-                PlanDebugLineHelper.TryDeleteNonBuiltInLineStyles(doc, logger);
+                    doc, view, log.Logger, [.. DebugWorksets.StyleNames, .. DebugWorksets.PreviousStyleNames]);
+                PlanDebugLineHelper.TryDeleteNonBuiltInLineStyles(doc, log.Logger);
                 var styles = DebugWorksets.Ensure(doc);
 
                 perimeterDrawn = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, styles.Perimeter);
 
-                roomDrawn = RoomDimensionService.DrawStageLines(view, stages, lines, styles, logger);
+                roomDrawn = RoomDimensionService.DrawStageLines(view, stages, lines, styles, log);
             },
-            logger))
+            log.Logger))
         {
-            logger.LogInformation(
+            log.Info(
                 "== Итог: периметр {Perimeter}, комнаты {Room} ==",
                 perimeterDrawn,
                 roomDrawn);
         }
 
-        GeometryHelper.LogRoomSideNormalSummary(logger);
+        GeometryHelper.LogRoomSideNormalSummary(log.Logger);
 
         return DimensionResult.Success();
     }
@@ -68,50 +68,16 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     // Стадия 5 — снимок офсетнутых линий без межкомнатного merge/дотяга (это только шаг 3,
     // внутри помещения). Стадия 6 — hole-пары + shared/вложенные. Стадии 2-4 — в
     // RoomBoundaryCollector.CollectBoundaryLines; стадия 7 — RoomLineWallExtender.Extend в Execute.
-    private RoomCollectResult CollectRoomBoundaries(ViewPlan view, IList<Element> collected)
+    private static RoomCollectResult CollectRoomBoundaries(ViewPlan view, IList<Element> collected, DimLog log)
     {
-        RoomBoundingFilter.Apply(collected, logger);
+        RoomBoundingFilter.Apply(collected, log);
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
-        RoomEarlyStages early = RoomBoundaryCollector.CollectBoundaryLines(rooms, view, collected, logger);
-
-        if (early.CornerHits > 0 || early.CornerStubs > 0)
-        {
-            logger.LogDebug(
-                "room-corners: {Hits} ends extended, {Stubs} stubs dropped",
-                early.CornerHits,
-                early.CornerStubs);
-        }
+        RoomEarlyStages early = RoomBoundaryCollector.CollectBoundaryLines(rooms, view, log);
 
         List<RoomLine> crossMerged = [.. early.Offset];
-        List<RoomLine> holeResolved = RoomHolePairResolver.Apply(crossMerged, view, logger);
-        List<RoomLine> culled = RoomBoundaryFilter.Apply(holeResolved, logger);
+        List<RoomLine> holeResolved = RoomHolePairResolver.Apply(crossMerged, view, log);
+        List<RoomLine> culled = RoomBoundaryFilter.Apply(holeResolved, log);
 
         return new RoomCollectResult(early.Finish, early.LocalMerged, early.Offset, crossMerged, culled);
-    }
-
-    private void LogWallsNotCollected(ViewPlan view, IList<Element> collected)
-    {
-        if (view.GenLevel is null)
-        {
-            return;
-        }
-
-        var collectedIds = new HashSet<ElementId>(collected.Select(static element => element.Id));
-
-        var missing = new RoomLineIds();
-
-        foreach (Element element in new FilteredElementCollector(view.Document)
-            .OfClass(typeof(Wall))
-            .WherePasses(new ElementLevelFilter(view.GenLevel.Id)))
-        {
-            if (collectedIds.Contains(element.Id))
-            {
-                continue;
-            }
-
-            missing.Add(element.Id);
-        }
-
-        RoomLineLog.LogIds(logger, "вид: не собрано стен уровня", missing.Count, missing);
     }
 }

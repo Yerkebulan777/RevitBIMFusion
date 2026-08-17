@@ -10,6 +10,8 @@ internal static class BoundaryWeightResolver
 {
     public const string InsulationGroup = "Утеплители";
     public const string CurtainGroup = "Витражи";
+
+    private const string MissingGroupLabel = "(нет)";
     private static readonly ElementId _roomSeparationCategoryId = new(BuiltInCategory.OST_RoomSeparationLines);
     private static readonly ElementId _wallCategoryId = new(BuiltInCategory.OST_Walls);
 
@@ -30,8 +32,8 @@ internal static class BoundaryWeightResolver
 
     // Видимость на виде сворачивается в вес Invisible (IsVisible → IsElementVisibleInView).
     // Категория раньше группы: разделитель → Invisible; не OST_Walls → Auxiliary.
-    // Стена: ALL_MODEL_MODEL («Группа модели»), иначе толщина.
-    public static BoundaryWeight Resolve(Element? element, View view, HashSet<string>? unrecognizedGroups = null)
+    // Стена: ALL_MODEL_MODEL («Группа модели»), иначе толщина. Нераспознанная группа → WRN в DimLog.
+    public static BoundaryWeight Resolve(Element? element, View view, DimLog? log = null)
     {
         if (element is null || !IsVisible(element, view))
         {
@@ -52,7 +54,7 @@ internal static class BoundaryWeightResolver
 
         if (string.IsNullOrWhiteSpace(group))
         {
-            _ = unrecognizedGroups?.Add(MissingGroupLabel);
+            log?.UnrecognizedGroup(MissingGroupLabel);
         }
         else if (TryMatchWeight(group, out BoundaryWeight weight))
         {
@@ -60,7 +62,7 @@ internal static class BoundaryWeightResolver
         }
         else
         {
-            _ = unrecognizedGroups?.Add(group);
+            log?.UnrecognizedGroup(group);
         }
 
         return element is Wall wall ? WeightFromWallThickness(wall) : BoundaryWeight.Auxiliary;
