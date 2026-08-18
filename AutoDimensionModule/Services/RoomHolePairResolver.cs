@@ -64,7 +64,7 @@ internal static class RoomHolePairResolver
         }
 
         log.Dbg(
-            "room-hole: пар {Pairs}, удлинено концов {Hits}, отсеяно {Dropped}",
+            "room-hole: {Pairs} pairs, {Hits} ends extended, {Dropped} culled",
             pairs.Count,
             extendedEnds,
             loserIndices.Count);

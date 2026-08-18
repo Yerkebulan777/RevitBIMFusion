@@ -51,7 +51,7 @@ internal static class RoomLineWallExtender
         }
 
         log.Dbg(
-            "room-линии: коротких по весу {Short}, концов дотянуто до стены {Hits} из {Total} (остальные без продления)",
+            "room-lines: {Short} too short by weight, {Hits} of {Total} ends extended to wall (rest unchanged)",
             filteredShort,
             hits,
             (lines.Count - filteredShort) * 2);

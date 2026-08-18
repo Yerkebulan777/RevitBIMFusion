@@ -59,7 +59,7 @@ internal static class RoomBoundaryFilter
         }
 
         log.Dbg(
-            "отсев линий: {HoleResolved}→{Final}; дублей shared {SharedSmall}, вложенных встречных {Nested}",
+            "line cull: {HoleResolved}→{Final}; shared duplicates {SharedSmall}, nested opposite {Nested}",
             holeResolvedLines.Count,
             final.Count,
             filteredSharedSmall,

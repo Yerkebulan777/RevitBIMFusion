@@ -15,8 +15,8 @@ internal static class PerimeterDimensionService
             view);
 
         PerimeterContourOffset.Result offset = PerimeterContourOffset.Apply(result.ContourLines, perimeter.FloodGrid);
-        int drawnValid = DrawLines(view, offset.Lines, DebugWorksets.PerimeterColor, "контур", lineStyleId);
-        int drawnHang = DrawLines(view, result.HangLines, DebugWorksets.PerimeterHangColor, "контур: висящие", lineStyleId);
+        int drawnValid = DrawLines(view, offset.Lines, DebugWorksets.PerimeterColor, "perimeter contour", lineStyleId);
+        int drawnHang = DrawLines(view, result.HangLines, DebugWorksets.PerimeterHangColor, "perimeter contour: hanging", lineStyleId);
 
         return drawnValid + drawnHang;
     }

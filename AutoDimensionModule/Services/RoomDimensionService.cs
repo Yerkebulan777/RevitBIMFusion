@@ -35,7 +35,7 @@ internal static class RoomDimensionService
             view, finalLines, DebugWorksets.FinalColor, PlanDebugLineHelper.DefaultWeight, styles.Final, log);
 
         log.Dbg(
-            "room-стадии: finish {Finish}, merge {Merge}, offset {Offset}, cross-merge {CrossMerge}, отсев {Cull}, итог {Final}",
+            "room-stages: finish {Finish}, merge {Merge}, offset {Offset}, cross-merge {CrossMerge}, culled {Cull}, final {Final}",
             finishDrawn,
             mergeDrawn,
             offsetDrawn,
@@ -45,7 +45,7 @@ internal static class RoomDimensionService
 
         if (finalDrawn == 0 && finalLines.Count > 0)
         {
-            log.Warn("room-линии: все отклонены DetailLine API");
+            log.Warn("room-lines: all rejected by DetailLine API");
         }
 
         return finalDrawn;
@@ -78,7 +78,7 @@ internal static class RoomDimensionService
                     weight,
                     log.Logger,
                     out _,
-                    "room-линии: комната",
+                    "room-lines: room",
                     lineStyleId: lineStyleId))
             {
                 drawn++;

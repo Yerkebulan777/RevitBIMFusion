@@ -31,7 +31,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         if (perimeterFindResult.SelectedCount == 0)
         {
-            return DimensionResult.Failure("Наружные элементы периметра не найдены.");
+            return DimensionResult.Failure("No exterior perimeter elements found.");
         }
 
         RoomCollectResult stages = CollectRoomBoundaries(view, collected, log);
@@ -55,7 +55,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             log.Logger))
         {
             log.Info(
-                "== Итог: периметр {Perimeter}, комнаты {Room} ==",
+                "== Result: perimeter {Perimeter}, rooms {Room} ==",
                 perimeterDrawn,
                 roomDrawn);
         }

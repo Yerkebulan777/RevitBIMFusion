@@ -47,7 +47,7 @@ internal static class RoomBoundingFilter
         }, log.Logger);
 
         log.Dbg(
-            "RB включено {Changed}: толстых {Thick}, утеплитель {Insulation}, витражей {Curtain}, в группах {Grouped}",
+            "RB enabled {Changed}: thick {Thick}, insulation {Insulation}, curtain {Curtain}, grouped {Grouped}",
             stats._changed,
             stats._thick,
             stats._insulation,

@@ -11,7 +11,7 @@ internal static class BoundaryWeightResolver
     public const string InsulationGroup = "Утеплители";
     public const string CurtainGroup = "Витражи";
 
-    private const string MissingGroupLabel = "(нет)";
+    private const string MissingGroupLabel = "(none)";
     private static readonly ElementId _roomSeparationCategoryId = new(BuiltInCategory.OST_RoomSeparationLines);
     private static readonly ElementId _wallCategoryId = new(BuiltInCategory.OST_Walls);
 
