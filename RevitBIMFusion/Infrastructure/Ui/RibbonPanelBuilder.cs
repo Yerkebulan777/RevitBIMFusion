@@ -14,37 +14,30 @@ internal static class RibbonPanelBuilder
         }
 
         RibbonPanel panel = application.CreatePanel("Commands", "RevitBIMFusion");
-        string assemblyLocation = typeof(RibbonPanelBuilder).Assembly.Location;
 
-        // Экспорт активного документа: формат выбирается вкладками выпадающего списка кнопки.
-        var exportButtonData = new SplitButtonData("Export", "EXPORT");
-        SplitButton exportButton = (SplitButton)panel.AddItem(exportButtonData);
+        // Экспорт активного документа: формат выбирается пунктами выпадающего списка.
+        // WHY: PulldownButton вместо SplitButton — у SplitButton лицо кнопки меняется на текст
+        // последнего выбранного формата (CurrentButton), а сбросить его API не позволяет.
+        PulldownButton exportButton = panel.AddPullDownButton("Export", "EXPORT");
+        exportButton.SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png");
 
-        exportButton.AddPushButton(CreateExportButton("ExportPdf", "PDF", typeof(ExportPdfCommand),
-            "Export the active document's sheets to a merged PDF file."));
-        exportButton.AddPushButton(CreateExportButton("ExportDwg", "DWG", typeof(ExportDwgCommand),
-            "Export the active document's sheets to DWG files."));
-        exportButton.AddPushButton(CreateExportButton("ExportNwc", "NWC", typeof(ExportNwcCommand),
-            "Export the active document to a Navisworks NWC file."));
-        exportButton.AddPushButton(CreateExportButton("ExportIfc", "IFC", typeof(ExportIfcCommand),
-            "Export the active document to an IFC file."));
-        exportButton.AddPushButton(CreateExportButton("ExportData", "DATA", typeof(ExportDataCommand),
-            "Export the active document's element data to a Markdown snapshot."));
+        exportButton.AddPushButton<ExportPdfCommand>("PDF")
+            .SetAvailabilityController<ExportAvailability>()
+            .SetToolTip("Export the active document's sheets to a merged PDF file.");
+        exportButton.AddPushButton<ExportDwgCommand>("DWG")
+            .SetAvailabilityController<ExportAvailability>()
+            .SetToolTip("Export the active document's sheets to DWG files.");
+        exportButton.AddPushButton<ExportNwcCommand>("NWC")
+            .SetAvailabilityController<ExportAvailability>()
+            .SetToolTip("Export the active document to a Navisworks NWC file.");
+        exportButton.AddPushButton<ExportIfcCommand>("IFC")
+            .SetAvailabilityController<ExportAvailability>()
+            .SetToolTip("Export the active document to an IFC file.");
+        exportButton.AddPushButton<ExportDataCommand>("DATA")
+            .SetAvailabilityController<ExportAvailability>()
+            .SetToolTip("Export the active document's element data to a Markdown snapshot.");
 
-        var dimensionButtonData = new PushButtonData("AutoDimension", " Auto Dimension ", assemblyLocation, typeof(AutoDimensionCommand).FullName)
-        {
-            ToolTip = "Draw exterior and room debug lines on the active Floor Plan view."
-        };
-
-        _ = panel.AddItem(dimensionButtonData);
-    }
-
-    private static PushButtonData CreateExportButton(string name, string text, Type commandType, string toolTip)
-    {
-        return new PushButtonData(name, text, typeof(RibbonPanelBuilder).Assembly.Location, commandType.FullName)
-        {
-            AvailabilityClassName = typeof(ExportAvailability).FullName,
-            ToolTip = toolTip,
-        };
+        panel.AddPushButton<AutoDimensionCommand>("Auto Dimension")
+            .SetToolTip("Draw exterior and room debug lines on the active Floor Plan view.");
     }
 }

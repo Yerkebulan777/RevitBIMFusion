@@ -49,6 +49,38 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
     }
 
 
+    /// <summary>
+    /// Сообщение о неполном результате пакета листов: «X из Y валидных» + причина (merge/перенос не выполняются).
+    /// Фрагменты текста передаются вызывающим — у PDF и DWG разная русская морфология.
+    /// </summary>
+    public static string BuildIncompleteBatchMessage(
+        string actionLabel,
+        string noneSucceededVerb,
+        string partialVerb,
+        string deferredAction,
+        int successCount,
+        int totalCount,
+        IReadOnlyCollection<string>? missingItems = null,
+        StringBuilder? errors = null,
+        int errorCount = 0)
+    {
+        string summary = successCount == 0
+            ? $"{actionLabel} — {noneSucceededVerb} из {totalCount} валидных."
+            : $"{actionLabel} — {partialVerb} {successCount} из {totalCount} валидных листов ({deferredAction}).";
+
+        if (missingItems is { Count: > 0 })
+        {
+            const int maxListed = 30;
+            string missing = missingItems.Count <= maxListed
+                ? string.Join(", ", missingItems)
+                : string.Join(", ", missingItems.Take(maxListed)) + $" и ещё {missingItems.Count - maxListed}";
+            summary += $" Не напечатаны: {missing}.";
+        }
+
+        return errorCount == 0 ? summary : summary + Environment.NewLine + errors;
+    }
+
+
     private static void AppendError(StringBuilder errors, ref int errorCount, string format, params object?[] args)
     {
         _ = errors.AppendFormat(CultureInfo.InvariantCulture, format, args);

@@ -55,7 +55,16 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
                 if (printed.Count != sheets.Count)
                 {
                     return ExportResult.Failure(
-                        BuildIncompletePrintMessage(printed.Count, sheets.Count, sheets, errors, errorCount));
+                        SheetExportService.BuildIncompleteBatchMessage(
+                            "Сбой печати PDF",
+                            "не напечатан ни один лист",
+                            "напечатано",
+                            "merge не выполняется",
+                            printed.Count,
+                            sheets.Count,
+                            missingItems: sheets.Where(s => s.TempFilePath is null).Select(s => s.SheetNumber).ToList(),
+                            errors,
+                            errorCount));
                 }
 
                 List<SheetModel> ordered = SheetModelHelper.OrderByBrowser(uidoc.Document, printed);
@@ -75,11 +84,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
     private static string SetupPrintManager(Document doc, VirtualPrinterBase printer, ExportRequest request)
     {
-        // Уникальный каталог на запуск — иначе leftover PDF от прошлого сбоя даёт
-        // Revit "The files already exist!" на SubmitPrint (см. лог S9 ОРС04).
-        string tempDir = Path.Combine(
-            Path.GetTempPath(),
-            $"{request.RevitFileName}-{printer.VirtualPrinterName}-{Guid.NewGuid():N}");
+        string tempDir = CreateTempDirectory(request, printer.VirtualPrinterName);
 
         PrintManager printManager = doc.PrintManager;
 
@@ -89,7 +94,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         printer.Initialize(tempDir);
 
-        return DirectoryLocator.EnsureCreated(tempDir);
+        return tempDir;
     }
 
 
@@ -178,46 +183,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
     private static string FormatErrors(StringBuilder errors, int errorCount, string summary) =>
         errorCount == 0 ? summary : summary + Environment.NewLine + errors;
-
-
-    /// <summary>Сообщение при printed &lt; valid: почему меньше и какие листы не напечатаны (без merge).</summary>
-    private static string BuildIncompletePrintMessage(
-        int printedCount,
-        int validCount,
-        IReadOnlyCollection<SheetModel> sheets,
-        StringBuilder errors,
-        int errorCount)
-    {
-        string summary = printedCount == 0
-            ? $"Сбой печати PDF — не напечатан ни один лист из {validCount} валидных."
-            : $"Сбой печати PDF — напечатано {printedCount} из {validCount} валидных листов (merge не выполняется).";
-
-        List<SheetModel> missing = [.. sheets.Where(s => s.TempFilePath is null)];
-        if (missing.Count > 0)
-        {
-            const int maxListed = 30;
-            var missingList = new StringBuilder();
-            int listed = Math.Min(missing.Count, maxListed);
-            for (int i = 0; i < listed; i++)
-            {
-                if (i > 0)
-                {
-                    _ = missingList.Append(", ");
-                }
-
-                _ = missingList.Append(missing[i].SheetNumber);
-            }
-
-            if (missing.Count > maxListed)
-            {
-                _ = missingList.Append(" и ещё ").Append(missing.Count - maxListed);
-            }
-
-            summary += " Не напечатаны: " + missingList + ".";
-        }
-
-        return FormatErrors(errors, errorCount, summary);
-    }
 
 
     /// <summary>Порядок merge — важная диагностика; детали в StringBuilder, один Log*.</summary>

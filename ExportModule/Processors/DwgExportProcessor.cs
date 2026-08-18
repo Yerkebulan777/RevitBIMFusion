@@ -39,7 +39,7 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
         Document doc = uidoc.Document;
         logger.LogInformation("DWG start: {File}, {Count} sheets", request.RevitFileName, sheets.Count);
 
-        string tempDir = DirectoryLocator.EnsureCreated(Path.Combine(Path.GetTempPath(), request.RevitFileName));
+        string tempDir = CreateTempDirectory(request);
 
         try
         {
@@ -48,12 +48,16 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
             // Инвариант: нет частичного успеха — перенос в выходную папку только при полном наборе.
             if (batch.SuccessCount != batch.TotalCount)
             {
-                string summary = batch.SuccessCount == 0
-                    ? $"Сбой экспорта DWG — не экспортирован ни один лист из {batch.TotalCount} валидных."
-                    : $"Сбой экспорта DWG — экспортировано {batch.SuccessCount} из {batch.TotalCount} валидных листов (перенос файлов не выполняется).";
-
                 return ExportResult.Failure(
-                    batch.ErrorCount == 0 ? summary : summary + Environment.NewLine + batch.Errors);
+                    SheetExportService.BuildIncompleteBatchMessage(
+                        "Сбой экспорта DWG",
+                        "не экспортирован ни один лист",
+                        "экспортировано",
+                        "перенос файлов не выполняется",
+                        batch.SuccessCount,
+                        batch.TotalCount,
+                        errors: batch.Errors,
+                        errorCount: batch.ErrorCount));
             }
 
             FileHelper.MoveFiles(tempDir, request.ExportDirectory, "*.dwg");
