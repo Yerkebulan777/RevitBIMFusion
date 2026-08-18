@@ -10,13 +10,14 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryCollector
 {
+    private static readonly double _elementMatchTolerance = UnitManager.MmToFoot(DimensionThresholds.ElementMatchToleranceMm);
+
     private static readonly SpatialElementBoundaryOptions _boundaryOptions = new()
     {
         SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish,
         StoreFreeBoundaryFaces = true,
     };
 
-    private static readonly double _elementMatchTolerance = UnitManager.MmToFoot(DimensionThresholds.ElementMatchToleranceMm);
     private const double ParallelEpsilon = 1e-9;
 
     public static List<Room> GetRoomsOnLevel(ViewPlan view)
