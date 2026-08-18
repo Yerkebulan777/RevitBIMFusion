@@ -29,10 +29,9 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
         {
             try
             {
-                isFailed = !exportSheet(sheet);
-                if (isFailed)
+                if (exportSheet(sheet))
                 {
-                    logger.LogWarning("Sheet {SheetNumber}: export failed", sheet.SheetNumber);
+                    isFailed = true;
                     break;
                 }
 
@@ -41,6 +40,7 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
             catch (Exception ex)
             {
                 AppendError(errors, ref errorCount, "Sheet '{0}': {1}", sheet.SheetNumber, ex.Message);
+                logger.LogError(ex, "Ошибка экспорта листа '{SheetNumber}'", sheet.SheetNumber);
                 isFailed = true;
                 break;
             }
@@ -51,12 +51,7 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
 
 
     /// <summary>Сообщение «X из Y валидных листов» + details + причины (merge/перенос не выполняются).</summary>
-    public static string BuildIncompleteBatchMessage(
-        BatchFailureSpec spec,
-        int successCount,
-        int totalCount,
-        string? details = null,
-        StringBuilder? errors = null)
+    public static string BuildIncompleteBatchMessage(BatchFailureSpec spec, int successCount, int totalCount, string? details = null, StringBuilder? errors = null)
     {
         string summary = $"{spec.ActionLabel} — {spec.Verb} {successCount} из {totalCount} валидных листов ({spec.DeferredAction}).";
 
