@@ -24,11 +24,16 @@ internal static class RoomLineMerger
 
     public static List<RoomLine> MergeInsideRoom(IReadOnlyList<RoomLine> roomLines, IReadOnlyList<TopologyPoint> priorCorners, DimLog log)
     {
-        IReadOnlyList<RoomLine> toMerge = IsSmallRoom(roomLines)
-            ? DropEntirelyInvisible(roomLines, log)
-            : roomLines;
-        List<RoomLine> merged = MergeNearest(toMerge, preferShort: true, log);
-        return ClosePerpendicularCorners(merged, priorCorners, log);
+        if (!IsSmallRoom(roomLines))
+        {
+            return CloseVisibleAndAppendInvisible(MergeNearest(roomLines, preferShort: true, log), priorCorners, log);
+        }
+
+        (List<RoomLine> visibleLines, List<RoomLine> invisibleLines) = SeparateInvisible(roomLines);
+        List<RoomLine> localMerged = ClosePerpendicularCorners(
+            MergeNearest(visibleLines, preferShort: true, log), priorCorners, log);
+        localMerged.AddRange(invisibleLines);
+        return localMerged;
     }
 
     // После коллинеарного merge внутри комнаты: перпендикулярные линии дотягиваются до пересечения
@@ -219,29 +224,39 @@ internal static class RoomLineMerger
             SeedNeighborCandidates(mergedId, onlyGreaterIds: false);
         }
 
-        // После пустой очереди: линии веса Invisible (одиночки и склейки Invisible между собой).
-        return DropEntirelyInvisible(active.Values, log);
+        return [.. active.Values];
     }
 
     private static bool IsSmallRoom(IReadOnlyList<RoomLine> lines) =>
         lines.Count > 0
             && UnitManager.FootSqToMeterSq(lines[0].Dominant.Room.Area) < DimensionThresholds.SmallRoomAreaM2;
 
-    private static List<RoomLine> DropEntirelyInvisible(IEnumerable<RoomLine> lines, DimLog log)
+    private static List<RoomLine> CloseVisibleAndAppendInvisible(IReadOnlyList<RoomLine> lines, IReadOnlyList<TopologyPoint> priorCorners, DimLog log)
     {
-        var kept = new List<RoomLine>();
+        (List<RoomLine> visibleLines, List<RoomLine> invisibleLines) = SeparateInvisible(lines);
+        List<RoomLine> closed = ClosePerpendicularCorners(visibleLines, priorCorners, log);
+        closed.AddRange(invisibleLines);
+        return closed;
+    }
+
+    private static (List<RoomLine> Visible, List<RoomLine> Invisible) SeparateInvisible(IReadOnlyList<RoomLine> lines)
+    {
+        var visible = new List<RoomLine>(lines.Count);
+        var invisible = new List<RoomLine>();
+
         foreach (RoomLine line in lines)
         {
             if (IsEntirelyInvisible(line))
             {
-                log.InvisibleDropped();
-                continue;
+                invisible.Add(line);
             }
-
-            kept.Add(line);
+            else
+            {
+                visible.Add(line);
+            }
         }
 
-        return kept;
+        return (visible, invisible);
     }
 
     // Вес линии — min по сегментам; Invisible самый низкий приоритет, значит все грани Invisible.

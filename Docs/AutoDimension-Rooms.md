@@ -26,7 +26,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 Отсев во всём конвейере ровно в трёх местах (намеренно, для точной настройки алгоритма):
 
 1. Шаг 2 — IFC-кривые короче `PreMergeMinSegmentLengthMm` (25 мм).
-2. Шаг 3 — вес `Invisible`: комната < `SmallRoomAreaM2` (10 м²) — все снимаются до merge; иначе склейка с коллинеарной (Δperp ≤ 50 мм, along-gap 1 %) или снятие.
+2. После снимка шага 4, перед шагом 5 — чисто `Invisible`: на 03/04 они остаются для диагностики; далее не попадают в общий конвейер.
 3. Шаг 7 — длина/вес (`MinLengthMmForWeight`), одним проходом с дотягиванием до стены. Shared-дубли и вложенные встречные (шаг 6) — отдельные геометрические правила, идут до шага 7.
 
 В коде и порогах историческая нумерация (`9.1`/`9.2` в именах и DBG-тегах) не отражает шаги ниже —
@@ -45,9 +45,9 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | Шаг | Цель | Исполнитель | Вход → выход | Стиль |
 |---|---|---|---|---|
 | 2 | finish-контур (IFC) + привязка ElementId + вес + дотяг разрывов и углов Г | `GetRoomsOnLevel` → `RoomBoundaryCollector.Collect` → `RoomOffsetLineBuilder.Build` → `RoomFinishGapCloser.Close` | `ViewPlan` → замкнутый finish-`RoomLine[]` | `02` |
-| 3 | Локальный greedy merge внутри комнаты + закрытие угла Г | `RoomLineMerger.MergeInsideRoom` | замкнутый finish → локально смерженные | `03` |
-| 4 | Табличный inward-offset | `RoomOffsetLineBuilder.ApplyOffset` | смерженные → офсетнутые | `04` |
-| 5 | Снимок offset (без межкомнатного merge и углов) | копия `Offset` в оркестраторе | офсетнутые → тот же набор | `05` |
+| 3 | Локальный greedy merge внутри комнаты + закрытие угла Г | `RoomLineMerger.MergeInsideRoom` | замкнутый finish → локально смерженные, включая `Invisible` | `03` |
+| 4 | Табличный inward-offset | `RoomOffsetLineBuilder.ApplyOffset` | смерженные → офсетнутые, включая `Invisible` | `04` |
+| 5 | Снимок offset (без межкомнатного merge и углов) | отбрасывание чисто `Invisible`, затем копия `Offset` в оркестраторе | офсетнутые → набор для общего конвейера | `05` |
 | 6 | Hole-пары → победитель → удлинение → drop loser; затем shared-дубли и вложенные встречные | `RoomHolePairResolver.Apply` → `RoomBoundaryFilter.Apply` | общие → отфильтрованные | `06` |
 | 7 | Отсев по длине/весу + дотягивание концов до стены | `RoomLineWallExtender.Extend` | `RoomLine[]` + view → отсеянные + раздвинутые | `07` |
 
@@ -208,10 +208,10 @@ offset и без отсева: стадия `02 DIM Finish` = ровно рез�
 **внутри помещения**; между комнатами линии не склеиваются (шаг 5 — снимок). Геометрически мосты и
 углы уже закрыты на 02 — здесь они склеиваются в группы (без «появления» новых линий на `03`).
 
-1. Комната < `SmallRoomAreaM2` (10 м²): все линии веса `Invisible` снимаются **до** merge.
+1. Комната < `SmallRoomAreaM2` (10 м²): чисто `Invisible` остаются на снимке 03, но не участвуют в merge.
 2. `MergeNearest` (preferShort) до пустой очереди:
    - допустимость пары: параллельность (sin 3°), сонаправленные нормали (`Perpendicular · Perpendicular > 0`), Δperp ≤ `FinishBoundaryMergeMm` (300 мм), along-gap ≤ `CollinearGapMm` (1000 мм) — либо × `RoomHoleMergeGapFactor` (3), если вес любой стороны — `RoomHole`;
-   - линия веса `Invisible` (только комната ≥ 10 м²): склейка только с коллинеарной при Δperp ≤ `InvisibleMergePerpMm` (50 мм) и along-gap `InvisibleMergeAlongGapFactor` (1 %); иначе снимается;
+   - линия веса `Invisible`: склейка только с коллинеарной при Δperp ≤ `InvisibleMergePerpMm` (50 мм) и along-gap `InvisibleMergeAlongGapFactor` (1 %); одиночки остаются на снимке 03;
    - посев кандидатов — бакеты направления 3° (ось [0°, 180°), 60 бакетов, соседство `k±1` с wrap); ближайшая пара — min along-gap → Δperp → `LengthKey` → id;
    - сравнение относительное: короткая линия пересчитывается в базис длинной (`ProjectInto`) — иначе у модели вдали от origin набегает фиктивный зазор;
    - останов — пустая очередь кандидатов; верхняя оценка O(n² log n) на комнату.
@@ -258,8 +258,8 @@ dropped` (только шаг 3).
 
 `05 DIM CrossMerge` **не** склеивает линии между помещениями и **не** дотягивает межкомнатные углы Г
 (merge и замыкание контура — только шаг 3, внутри комнаты). В `PlanDimensionCoordinator.CollectRoomBoundaries`
-это копия офсетнутых линий (шаг 4) для отрисовки и входа в hole-пары (шаг 6).
-На плане совпадает с `04 DIM Offset`.
+чисто `Invisible` линии снимаются после диагностического снимка `04 DIM Offset`; оставшееся — копия
+офсетнутых линий для отрисовки и входа в hole-пары (шаг 6). Поэтому `05` может быть меньше `04`.
 
 ---
 

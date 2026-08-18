@@ -66,8 +66,6 @@ internal static class RoomBoundaryCollector
 
         List<RoomLine> offsetLines = RoomOffsetLineBuilder.ApplyOffset(localMerged, log);
 
-        log.Flush(finishLines.Count, localMerged.Count);
-
         return new RoomEarlyStages(finishLines, localMerged, offsetLines);
     }
 
@@ -92,8 +90,8 @@ internal static class RoomBoundaryCollector
         finishLines.AddRange(finishClosure.Lines);
         log.FinishClosure(finishClosure.GapBridges, finishClosure.CornerExtensions);
 
-        // Стадия 03: жадный merge внутри комнаты. Малая комната (< 10 м²) — все грани веса
-        // Invisible снимаются сразу; иначе Invisible может стать мостом, leftover всё равно снимается.
+        // Стадия 03: жадный merge внутри комнаты. Чисто Invisible остаются на снимках 03/04
+        // без участия в merge малой комнаты и снимаются оркестратором перед шагом 05.
         List<RoomLine> roomLocal = RoomLineMerger.MergeInsideRoom(finishClosure.Lines, finishClosure.Corners, log);
         localMerged.AddRange(roomLocal);
 

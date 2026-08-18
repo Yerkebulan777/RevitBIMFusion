@@ -28,7 +28,7 @@ internal static class BoundaryWeightExtensions
 
 internal sealed record RoomBoundarySegment(Room Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment);
 
-// Стадии 2 → 4, из RoomBoundaryCollector.CollectBoundaryLines (сводки стадий пишет DimLog.Flush).
+// Стадии 2 → 4, из RoomBoundaryCollector.CollectBoundaryLines (сводки пишет оркестратор).
 internal sealed record RoomEarlyStages(
     List<RoomLine> Finish,
     List<RoomLine> LocalMerged,

@@ -74,7 +74,21 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
         RoomEarlyStages early = RoomBoundaryCollector.CollectBoundaryLines(rooms, view, log);
 
-        List<RoomLine> crossMerged = [.. early.Offset];
+        var crossMerged = new List<RoomLine>(early.Offset.Count);
+        foreach (RoomLine line in early.Offset)
+        {
+            // 03/04 — полные снимки merge и offset; чисто Invisible не должны попасть в шаг 5.
+            if (line.Weight == BoundaryWeight.Invisible)
+            {
+                log.InvisibleDropped();
+                continue;
+            }
+
+            crossMerged.Add(line);
+        }
+
+        log.Flush(early.Finish.Count, early.LocalMerged.Count);
+
         List<RoomLine> holeResolved = RoomHolePairResolver.Apply(crossMerged, view, log);
         List<RoomLine> culled = RoomBoundaryFilter.Apply(holeResolved, log);
 
