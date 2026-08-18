@@ -3,6 +3,7 @@ using CommonUtils.Logging;
 using ExportModule.Core;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Commands;
+using RevitUtils.Failures;
 using RevitUtils.Helpers;
 
 namespace RevitBIMFusion.Commands;
@@ -37,9 +38,14 @@ public abstract class ExportCommandHandler(
 
         var request = ExportRequest.FromRevitPath(pathName, exportType);
 
-        IReadOnlyList<string> linkWarnings = LinkHelper.ManageDocumentLinks(uidoc.Document, request.SectionName, logger);
+        IReadOnlyList<string> linkWarnings;
+        ExportResult result;
 
-        ExportResult result = exportCoordinator.Export(uidoc, request);
+        using (var dialogMonitor = new RevitDialogMonitor(commandData.Application, logger))
+        {
+            linkWarnings = LinkHelper.ManageDocumentLinks(uidoc.Document, request.SectionName, logger);
+            result = exportCoordinator.Export(uidoc, request);
+        }
 
         if (result.IsSuccess)
         {
