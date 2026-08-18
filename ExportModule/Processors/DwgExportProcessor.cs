@@ -81,7 +81,13 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
 
         string expectedFile = Path.Combine(exportDir, $"{sheetExportName}.dwg");
 
-        return FileValidator.Verify(() => doc.Export(exportDir, sheetExportName, sheetIds, _defaultDwgOptions), expectedFile, logger);
+        if (!FileValidator.Verify(() => doc.Export(exportDir, sheetExportName, sheetIds, _defaultDwgOptions), expectedFile, logger))
+        {
+            logger.LogWarning("Sheet {SheetNumber}: DWG file not created: {File}", sheet.SheetNumber, PathNormalizer.SanitizeForLog(expectedFile));
+            return false;
+        }
+
+        return true;
     }
 
 
