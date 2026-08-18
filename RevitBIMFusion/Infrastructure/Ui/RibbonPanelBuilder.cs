@@ -17,7 +17,7 @@ internal static class RibbonPanelBuilder
         string assemblyLocation = typeof(RibbonPanelBuilder).Assembly.Location;
 
         // Экспорт активного документа: формат выбирается вкладками выпадающего списка кнопки.
-        var exportButtonData = new SplitButtonData("Export", " Export ");
+        var exportButtonData = new SplitButtonData("Export", "EXPORT");
         SplitButton exportButton = (SplitButton)panel.AddItem(exportButtonData);
 
         exportButton.AddPushButton(CreateExportButton("ExportPdf", "PDF", typeof(ExportPdfCommand),
