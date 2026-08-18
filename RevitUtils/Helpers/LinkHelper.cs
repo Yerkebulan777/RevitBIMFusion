@@ -177,17 +177,12 @@ public static class LinkHelper
 
     private static void HandleUnloadedLink(Document doc, RevitLinkType linkType, ILogger? logger)
     {
-        if (RevitLinkType.IsLoaded(doc, linkType.Id))
+        if (!LinkCleanupPolicy.ShouldDelete(RevitLinkType.IsLoaded(doc, linkType.Id)))
         {
             return;
         }
 
-        // Выгруженные связи не загружаем — экспорт идёт с фактическим состоянием связей.
-        // Выгруженные overlay-связи не видны на листах, удаляем как мусор.
-        if (linkType.AttachmentType == AttachmentType.Overlay)
-        {
-            _ = TryDeleteLink(doc, linkType.Id, SafeLinkName(linkType), logger);
-        }
+        _ = TryDeleteLink(doc, linkType.Id, SafeLinkName(linkType), logger);
     }
 
 
