@@ -103,7 +103,7 @@ public static class PdfFilesMerger
 
                     if (pageNum == 1)
                     {
-                        AddBookmark(copy, absolutePage, sheet.SheetNumber);
+                        AddBookmark(copy, absolutePage, sheet.ExportName!);
                     }
                 }
                 catch (Exception ex)

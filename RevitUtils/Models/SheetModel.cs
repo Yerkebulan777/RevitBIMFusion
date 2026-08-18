@@ -8,6 +8,7 @@ public class SheetModel(ElementId elementId)
     public ElementId SheetId { get; } = elementId;
     public string SheetNumber { get; set; } = string.Empty;
     public required string SheetName { get; set; }
+    public string? ExportName { get; set; }
     public int ViewportCount { get; set; }
     public required string OrganizationGroupName { get; set; }
     public PageOrientationType Orientation { get; set; }

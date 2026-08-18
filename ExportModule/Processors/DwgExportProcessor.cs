@@ -43,7 +43,7 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
 
         try
         {
-            SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, tempDir));
+            SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, tempDir, request.RevitFileName));
 
             // Инвариант: нет частичного успеха — перенос в выходную папку только при полном наборе.
             if (batch.SuccessCount != batch.TotalCount)
@@ -69,15 +69,15 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
 
 
     /// <summary>Экспортирует лист в DWG.</summary>
-    private bool TryExportSingleSheet(Document doc, SheetModel sheet, string exportDir)
+    private bool TryExportSingleSheet(Document doc, SheetModel sheet, string exportDir, string revitFileName)
     {
         List<ElementId> sheetIds = [sheet.SheetId];
 
-        string safeSheetNumber = sheet.SheetNumber.GetSafeFileName();
+        string sheetExportName = StringHelper.BuildSheetExportName(revitFileName, sheet.SheetNumber, sheet.SheetName);
 
-        string expectedFile = Path.Combine(exportDir, $"{safeSheetNumber}.dwg");
+        string expectedFile = Path.Combine(exportDir, $"{sheetExportName}.dwg");
 
-        return FileValidator.Verify(() => doc.Export(exportDir, safeSheetNumber, sheetIds, _defaultDwgOptions), expectedFile, logger);
+        return FileValidator.Verify(() => doc.Export(exportDir, sheetExportName, sheetIds, _defaultDwgOptions), expectedFile, logger);
     }
 
 

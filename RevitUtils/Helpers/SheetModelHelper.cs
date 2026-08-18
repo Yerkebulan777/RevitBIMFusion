@@ -54,19 +54,6 @@ public static class SheetModelHelper
         }
     }
 
-    /// <summary>Форматирует имя листа по заданным параметрам.</summary>
-    public static string FormatSheetName(string projectName, string groupName, string sheetNumber, string viewSheetName)
-    {
-        string normalizedNumber = sheetNumber.GetSafeFileName();
-
-        string sheetTitle = string.IsNullOrWhiteSpace(groupName)
-            ? $"{projectName} - Лист-{normalizedNumber} - {viewSheetName}"
-            : $"{projectName} - Лист-{groupName}-{normalizedNumber} - {viewSheetName}";
-
-        string sheetName = sheetTitle.NormalizeLength();
-        return sheetName.GetSafeFileName();
-    }
-
     private static string NormalizeSheetName(string rawName) => rawName.GetSafeFileName().NormalizeLength();
 
     private static IEnumerable<ViewSheet> GetBrowserVisibleSheets(Document doc, BrowserOrganization organization)
