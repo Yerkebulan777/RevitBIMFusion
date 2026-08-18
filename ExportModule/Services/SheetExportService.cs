@@ -29,7 +29,7 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
         {
             try
             {
-                if (exportSheet(sheet))
+                if (!exportSheet(sheet))
                 {
                     isFailed = true;
                     break;
