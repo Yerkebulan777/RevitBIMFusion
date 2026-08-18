@@ -56,7 +56,7 @@ Handler implements `IApplicationCommandHandler.Execute(ExternalCommandData, out 
 
 ## ExportModule
 
-PDF/DWG/NWC/IFC/DATA — интерактивно через ribbon-кнопку Export (pulldown «EXPORT») или headless через Worker/TaskFile. `ExportCoordinator` + `IExportProcessor`. Add format: processor → `ExportType` → `AppServices` → `DirectoryLocator` + контракт. Details: [`ExportModule/AGENTS.md`](../ExportModule/AGENTS.md).
+PDF/DWG/NWC/IFC/DATA — интерактивно через ribbon-кнопку Export (pulldown «EXPORT») или headless через Worker/TaskFile. `ExportCoordinator` + `IExportProcessor`. Add format: processor → `ExportType` → `AppServices` → `DirectoryLocator` + контракт. Details: [`ExportModule/AGENTS.md`](../ExportModule/AGENTS.md); алгоритм (контракт: пути, именование листов, инварианты) — [`Docs/Export.md`](Export.md).
 
 ## WorkerBridge
 

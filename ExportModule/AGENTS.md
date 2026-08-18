@@ -1,8 +1,10 @@
 # ExportModule — AI Agent Guide
 
-> [`STYLEGUIDE.md`](../STYLEGUIDE.md) · Контракт с очередью: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md) · Механика печати: [`RevitUtils/AGENTS.md`](../RevitUtils/AGENTS.md)
+> Style: [`STYLEGUIDE.md`](../STYLEGUIDE.md) · Algorithm: [`Docs/Export.md`](../Docs/Export.md) — эталон алгоритма (конвейер, все пути, именование листов, инварианты) · Contract: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md) · Механика печати: [`RevitUtils/AGENTS.md`](../RevitUtils/AGENTS.md)
 
 Экспорт активного документа в PDF/DWG/NWC/IFC/DATA. Revit-механика — только через `RevitUtils.Helpers` (frozen zone: править тела можно, удалять нельзя).
+
+> **Алгоритм — контракт:** шаги, пути, имена файлов и инварианты зафиксированы в [`Docs/Export.md`](../Docs/Export.md). Не меняй их самовольно (см. «Запрет отката реализованного» в корневом `AGENTS.md`).
 
 ## Двухслойная архитектура (Service Layer)
 
@@ -24,99 +26,44 @@ ExportCommandHandler ──┴→ ExportCoordinator.Export → CanExport → IEx
 - **Интерактив:** ribbon-кнопки PDF/DWG/NWC/IFC/DATA → `ExportCommandHandler` напрямую (без Worker).
 - **Preflight (`CanExport`):** валидный документ, есть элементы; для PDF/DWG — есть листы. Ошибка до процессора → `ExportResult.Failure` с текстом причины.
 
-## Процессоры
-
-| Type | Processor | Выход |
-|------|-----------|-------|
-| PDF | `PrinterPdfProcessor` | `03_PDF/{RevitFileName}.pdf` |
-| DWG | `DwgExportProcessor` | `02_DWG/{RevitFileName}/*.dwg` |
-| NWC | `NwcExportProcessor` | `05_NWC/{RevitFileName}.nwc` |
-| IFC | `IfcExportProcessor` | `07_IFC/{RevitFileName}.ifc` |
-| DATA | `DataExportProcessor` | `08_DATA/{RevitFileName}.md` |
-
-PDF/DWG — наследники `SheetProcessorBase` (листовые); NWC/IFC/DATA — `IExportProcessor` напрямую (без листов, `Execute` переопределён полностью).
-
-## Контракты
-
-- `ExportRequest` — из пути RVT (`FromRevitPath`): `BaseDirectory`/`SectionName` через `DirectoryLocator.GetBaseDirectory`, `IsColorEnabled = SectionName != "STR"`.
-- `ExportRequest.ExportDirectory` — DWG: `{Base}/02_DWG/{RevitFileName}`, остальные: `{Base}/{папка}`. `OutputFilePath` — `{ExportDirectory}/{RevitFileName}.{ext}` (для не-листовых форматов; создаёт папку).
-- `ExportResult` — `Success(path)` = полное выполнение; `Failure(message)` = частичный успех не существует.
-- `SheetExportBatchResult(Total, Success, IsFailed, Errors, ErrorCount)` — структурированный результат пакета.
-
-## Директории и секции (CommonUtils/DirectoryLocator)
-
-| Код | Папка | Секция (ключ в пути) | ISO-код |
-|-----|-------|---------------------|---------|
-| PDF | `03_PDF` | `_AR`, `_AS`, `_APT` | ARC |
-| DWG | `02_DWG` | `_OV`, `_VK`, `_OViK`, `_OVIK` | MEP |
-| NWC | `05_NWC` | `_KJ`, `_KR`, `_KG` | STR |
-| IFC | `07_IFC` | `_EOM`, `_EM` | ELE |
-| DATA | `08_DATA` | `_PS`, `_SS` | ELV |
-| — | — | не найдено | BIM |
-
-`GetBaseDirectory` ищет ключ секции вверх по родителям пути RVT; не найдено → папка самого RVT. STR-секция печатается без цвета (`IsColorEnabled = false`).
-
-## Именование и идентификация
-
-- Имя файла листа: `StringHelper.BuildSheetExportName` → `"{RevitFileName} - Лист-{№} - {Имя}"`, очистка `GetSafeFileName` (Windows/Autodesk-символы `,;=`, управляющие, Format/Surrogate), максимум **125** символов (обрезка по последнему пробелу + `...`); префикс `RevitFileName` > 25 символов игнорируется.
-- Идентификация листа в файлах/закладках/ошибках/логах — **только `SheetNumber`**.
-- Валидные листы (`SheetModelHelper.GetSheetModels`): видимы в текущей Browser Organization, `CanBePrinted`, не placeholder, есть title block, номер < 1000, группа без `#`. `OrderByBrowser` — порядок Project Browser (или SheetNumber+Name).
-
-## Общие инварианты (листовые форматы)
-
-- **Нет частичного успеха:** `printed/exported != valid` → `failed` **до** merge/переноса. Текст «X из Y валидных» + причины — `SheetExportService.BuildIncompleteBatchMessage` (общий для PDF/DWG; PDF добавляет список ненапечатанных листов через details).
-- `SheetExportService.ExportSheets` — стоп на первой ошибке листа.
-- `TempFilePath` выставляется только после успешного `FileValidator.VerifyFileWithRetry` (существует, не пуст, разблокирован).
-- Temp-каталоги: `SheetProcessorBase.CreateTempDirectory` → `%TEMP%` пользователя, **уникальны на запуск** (GUID в имени): PDF и DWG — `{Temp}/{RevitFileName}-{Guid}`; файлы внутри уникальны по номеру листа. Уникальность каталога исключает пересечение с leftover от прошлого сбоя (PDF: Revit «The files already exist!», лог S9 ОРС04).
-
-## PDF essentials
-
-- **Очереди принтеров** (`VirtualPrinterQueue`): установленные `PDF24` (0), `PDF24-N`, опционально `PDFCreator`; мьютекс `Global\VirtualPrinter{Имя}` на принтер; случайный старт сканирования; ожидание 5 мин; `AbandonedMutexException` обрабатывается. Нет принтеров → `failure`.
-- **Пре-печать листа** (`SheetPrintHelper`, RevitUtils): refresh viewport views → activate sheet → `TitleBlockHelper.TryPrepareSheetLayout` (hide элементов/viewports с overlap с bbox title block < 50%) → один `Regenerate` → `TryZoomToRectangle` / `TryZoomSheetNative` → удалить target если существует → `SubmitPrint`.
-- **Форматы** (`SheetFormatGrouper`): ГОСТ/ISO A0–A4 + удлинённые (A1x3…A4x9), допуск 3 мм, неизвестные — `Custom {W} x {H}`; группы по (формат, ориентация); размер бумаги в принтере — `PaperSizeManager.GetOrCreatePaperSize`; `PrintSettingsManager.SetupPrintSetting` (ориентация/размер/цвет).
-- Первая ошибка группы — **конец выполнения**: остальные группы не печатаются, merge не вызывается.
-- **Merge** (`PdfFilesMerger`, iTextSharp): закладки по `SheetNumber` (первая страница листа), порядок — Project Browser; перед merge один лог `PDF merge order…` (`[i/n] Sheet {номер}`, детали через StringBuilder); после успеха — `PDF done: {Merged}/{Total} sheets`; raster quality `Medium`; при неполном/упавшем merge — удаление output и failure с причиной (`itextsharp` не загружена → отдельный текст про AssemblyResolver).
-- `AssemblyResolver` (RevitUtils/Hosting) резолвит `itextsharp`/зависимости из папки add-in (Revit LoadFrom) — ставится до `AppServices.Initialize()`.
-
-## DWG essentials
-
-- Опции: ACIS, `TrueColorPerView`, R2007, TargetUnit mm, `MergedViews`, `HideReferencePlane`, `SharedCoords` и др. (`_defaultDwgOptions`).
-- Инвариант: перенос в `02_DWG/{RevitFileName}/` только при полном наборе (`FileHelper.MoveFiles`, `*.dwg`); иначе `failed` до MoveFiles.
-- Temp-каталог удаляется в `finally`.
-
-## NWC essentials
-
-- `NwcViewService`: 3D-вид `3DNavisView` — переиспользуется (Levenshtein-похожесть имени > 0.5) или создаётся; конфигурация: `Fine` + `ShadingWithEdges`, скрытие категорий Mass/Lines и элементов с префиксом `#`; при неудаче созданный вид удаляется (`CleanupFailedExport`).
-- Опции: `ExportScope.View`, `Coordinates.Shared`, `ConvertElementProperties`, `ExportRoomAsAttribute`, `DivideFileIntoLevels` (Room/Links/Urls/Parts — off).
-- Проверка файла — `FileValidator.Verify`.
-
-## IFC essentials
-
-- `IFC2x3` — максимальная совместимость R19–R26; `ExportBaseQuantities=false`, `WallAndColumnSplitting=false`.
-- **Требует открытой транзакции** — иначе `ModificationOutsideTransactionException` (в отличие от DWG/NWC/PDF).
-
-## DATA essentials
-
-- `ElementDataExporter` + `ElementDataAggregator`: фильтруемые категории, группировка по (категория, тип), имена параметров; Markdown `# Element Data Export` + `export_time` (UTC); размер файла — в лог.
-
 ## Структура
 
-```
-Core/            ExportCoordinator, ExportRequest, ExportResult, IExportProcessor/ExportType
-Processors/      SheetProcessorBase, PrinterPdfProcessor, DwgExportProcessor, Nwc/Ifc/Data
-Services/        SheetExportService, PdfFilesMerger, NwcViewService, ElementDataExporter/Aggregator
-Infrastructure/  VirtualPrinterQueue, SheetFormatGrouper, PrintSettingsManager, PaperSizeManager,
-                 Printers/ (VirtualPrinterBase, Pdf24VirtualPrinter, PdfCreatorVirtualPrinter), Native/ (WinSpool P/Invoke)
-```
+| Файл | Роль |
+|------|------|
+| `Core/ExportCoordinator.cs` | Preflight (`CanExport`) → выбор процессора по `ExportType` → единый try/catch |
+| `Core/ExportRequest.cs` | Из пути RVT: `BaseDirectory`/`SectionName` (`DirectoryLocator.GetBaseDirectory`), `ExportDirectory`/`OutputFilePath` (DWG — подпапка `{RevitFileName}`), `IsColorEnabled = SectionName != "STR"`, `IsFreshOutputAvailable` (≤ 30 дней) |
+| `Core/ExportResult.cs` | `Success(path)` = полное выполнение; `Failure(message)` — частичного успеха не существует |
+| `Core/IExportProcessor.cs` | Контракт процессора + `ExportType` (Pdf/Dwg/Nwc/Ifc/Data) |
+| `Processors/SheetProcessorBase.cs` | Общий `Execute` листовых форматов: EnsureCreated выходной папки → `GetSheetModels` → `ExportCore`; `CreateTempDirectory` (`%TEMP%/{RevitFileName}-{GUID}`) |
+| `Processors/PrinterPdfProcessor.cs` | PDF: очередь виртуальных принтеров → группы форматов → печать листов → merge (iTextSharp) → `{Base}/03_PDF/{RevitFileName}.pdf` |
+| `Processors/DwgExportProcessor.cs` | DWG: экспорт в temp → `FileHelper.MoveFiles` в `{Base}/02_DWG/{RevitFileName}/` при полном наборе |
+| `Processors/NwcExportProcessor.cs` | NWC через `NwcViewService` (3D-вид) → `{Base}/05_NWC/{RevitFileName}.nwc` |
+| `Processors/IfcExportProcessor.cs` | IFC2x3 в транзакции → `{Base}/07_IFC/{RevitFileName}.ifc` |
+| `Processors/DataExportProcessor.cs` | Markdown-снимок элементов → `{Base}/08_DATA/{RevitFileName}.md` |
+| `Services/SheetExportService.cs` | `ExportSheets` — пакетный цикл листов (стоп на первой ошибке, ошибки в `Errors` + лог), `BuildIncompleteBatchMessage` |
+| `Services/PdfFilesMerger.cs` | Merge PDF по порядку Project Browser, закладки `ExportName` |
+| `Services/NwcViewService.cs` | 3D-вид для NWC (reuse по Levenshtein > 0.5, cleanup при неудаче) |
+| `Services/ElementDataExporter.cs`, `ElementDataAggregator.cs` | DATA: категории → (категория, тип) → параметры, Markdown |
+| `Infrastructure/VirtualPrinterQueue.cs` | Мьютексы `Global\VirtualPrinter{Имя}`, случайный старт сканирования, ожидание 5 мин |
+| `Infrastructure/SheetFormatGrouper.cs` | ГОСТ/ISO A0–A4 + удлинённые, допуск 3 мм, группы (формат, ориентация) |
+| `Infrastructure/PrintSettingsManager.cs`, `PaperSizeManager.cs` | Настройка печати и размера бумаги принтера |
+| `Infrastructure/Printers/` | `VirtualPrinterBase` (реестр: `Initialize`/`ResetToDefaults`), PDF24, PDFCreator |
+| `Infrastructure/Native/PrinterApiWrapper.cs` | WinSpool P/Invoke |
 
-Принтеры настраиваются через реестр (`VirtualPrinterBase.Initialize/ResetToDefaults`); `ResetToDefaults` — в `finally` после печати.
+## Документы
+
+| Документ | Содержание |
+|----------|-----------|
+| [`Docs/Export.md`](../Docs/Export.md) | Алгоритм-контракт: входные точки, preflight, конвейер, стандарт имени листа, **все пути** (секции, папки, temp, логи, TaskFile/ResultFile), инварианты, essentials PDF/DWG/NWC/IFC/DATA |
+| [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md) | TaskFile/ResultFile XML, fresh skip, headless startup, `/language RUS` |
+| [`RevitUtils/AGENTS.md`](../RevitUtils/AGENTS.md) | Механика печати (`SheetPrintHelper`), frozen zone |
 
 ## Добавить формат
 
 1. `ExportType` + `IExportProcessor` в `Processors/`.
 2. `AppServices.Initialize()` (хост) + `DirectoryLocator.TryGetExportFolderName` (папка `NN_XXX`).
 3. Ribbon-кнопка в `RevitBIMFusion/Infrastructure/Ui/RibbonPanelBuilder.cs` + dispatched command, если нужен интерактив.
-4. Обновить [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md) и этот документ.
+4. Обновить [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md), [`Docs/Export.md`](../Docs/Export.md) и этот документ.
 5. Сборка `Debug.R19`, `Debug.R23`, `Debug.R26`.
 
 ## Логирование
@@ -124,3 +71,4 @@ Infrastructure/  VirtualPrinterQueue, SheetFormatGrouper, PrintSettingsManager, 
 - Идентификация листа — только `SheetNumber`. Per-sheet Warning/Error при сбое (`Sheet {номер}: {причина}`).
 - Детали цикла — через `StringBuilder`, один `Log*` (STYLEGUIDE).
 - `ViewHelper.LogSheetViewportDiagnostics` — только Warning при пустом листе (без перечисления имён видов).
+- Пути логов — `Logs/{КОМАНДА}/{RevitFileName} {Команда}.log` (см. `Docs/Export.md` → «Все пути»).

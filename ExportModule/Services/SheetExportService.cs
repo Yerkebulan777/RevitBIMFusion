@@ -31,6 +31,8 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
             {
                 if (!exportSheet(sheet))
                 {
+                    AppendError(errors, ref errorCount, "Sheet '{0}': export failed", sheet.SheetNumber);
+                    logger.LogWarning("Sheet {SheetNumber}: export failed", sheet.SheetNumber);
                     isFailed = true;
                     break;
                 }

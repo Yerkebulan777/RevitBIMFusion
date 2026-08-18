@@ -67,7 +67,7 @@ dotnet build RevitBIMFusion/RevitBIMFusion.csproj -c "Debug.R23"   # депло�
 | `CommonUtils` | Logging, filesystem, Revit-free утилиты | [AGENTS.md](CommonUtils/AGENTS.md) |
 | `GeometryUtils` | Чистая 2D-математика/топология (без Revit API) | [AGENTS.md](GeometryUtils/AGENTS.md) — planar graph, contour |
 | `RevitUtils` | Revit API helpers | [AGENTS.md](RevitUtils/AGENTS.md) — helpers, constraints |
-| `ExportModule` | PDF/DWG/NWC/IFC/DATA | [AGENTS.md](ExportModule/AGENTS.md) — processors, PDF invariants |
+| `ExportModule` | PDF/DWG/NWC/IFC/DATA | [AGENTS.md](ExportModule/AGENTS.md) — processors · [алгоритм/пути](Docs/Export.md) |
 | `WorkerBridge` | TaskFile/ResultFile XML | [AGENTS.md](WorkerBridge/AGENTS.md) — contract flow |
 | `AutoDimensionModule` | Auto-dimension (ribbon only) | [AGENTS.md](AutoDimensionModule/AGENTS.md) — алгоритм |
 | `VerticalReinforcementModule` | Vertical reinforcement scaffold | [AGENTS.md](VerticalReinforcementModule/AGENTS.md) — wall reinforcement layout |
@@ -79,6 +79,7 @@ dotnet build RevitBIMFusion/RevitBIMFusion.csproj -c "Debug.R23"   # депло�
 - Build config: `Directory.Build.props`, `Directory.Packages.props`, `Directory.Build.targets`, `RevitBIMFusion.addin`
 - [`Docs/Architecture.md`](Docs/Architecture.md) — structure, commands, modules
 - [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) — TaskFile/ResultFile XML
+- [`Docs/Export.md`](Docs/Export.md) — export algorithm (contract: paths, sheet naming, invariants)
 - GitNexus code intelligence: [`AGENTS.md`](AGENTS.md)
 
 <!-- gitnexus:start -->
