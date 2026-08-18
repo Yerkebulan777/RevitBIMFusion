@@ -8,8 +8,8 @@ namespace ExportModule.Services;
 /// <summary>Результат пакетного экспорта листов.</summary>
 public sealed record SheetExportBatchResult(int TotalCount, int SuccessCount, bool IsFailed, StringBuilder Errors, int ErrorCount);
 
-/// <summary>Фрагменты текста сообщения о неполном пакете листов (морфология PDF/DWG разная).</summary>
-public sealed record BatchFailureSpec(string ActionLabel, string NoneSucceededVerb, string PartialVerb, string DeferredAction);
+/// <summary>Словоформы действия для сообщения о неполном пакете листов (морфология PDF/DWG разная).</summary>
+public sealed record BatchFailureSpec(string ActionLabel, string Verb, string DeferredAction);
 
 /// <summary>
 /// Пакетный экспорт листов.
@@ -52,7 +52,7 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
     }
 
 
-    /// <summary>Сообщение «X из Y валидных» + details + причины (merge/перенос не выполняются).</summary>
+    /// <summary>Сообщение «X из Y валидных листов» + details + причины (merge/перенос не выполняются).</summary>
     public static string BuildIncompleteBatchMessage(
         BatchFailureSpec spec,
         int successCount,
@@ -60,9 +60,7 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
         string? details = null,
         StringBuilder? errors = null)
     {
-        string summary = successCount == 0
-            ? $"{spec.ActionLabel} — {spec.NoneSucceededVerb} из {totalCount} валидных."
-            : $"{spec.ActionLabel} — {spec.PartialVerb} {successCount} из {totalCount} валидных листов ({spec.DeferredAction}).";
+        string summary = $"{spec.ActionLabel} — {spec.Verb} {successCount} из {totalCount} валидных листов ({spec.DeferredAction}).";
 
         if (details is not null)
         {

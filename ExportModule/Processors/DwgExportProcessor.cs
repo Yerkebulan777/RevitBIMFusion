@@ -52,7 +52,6 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
                     SheetExportService.BuildIncompleteBatchMessage(
                         new BatchFailureSpec(
                             "Сбой экспорта DWG",
-                            "не экспортирован ни один лист",
                             "экспортировано",
                             "перенос файлов не выполняется"),
                         batch.SuccessCount,

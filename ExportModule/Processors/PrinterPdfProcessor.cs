@@ -59,7 +59,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
                         SheetExportService.BuildIncompleteBatchMessage(
                             new BatchFailureSpec(
                                 "Сбой печати PDF",
-                                "не напечатан ни один лист",
                                 "напечатано",
                                 "merge не выполняется"),
                             printed.Count,
