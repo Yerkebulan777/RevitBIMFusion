@@ -1,5 +1,3 @@
-using AutoDimensionModule.Models;
-
 namespace AutoDimensionModule.Core;
 
 internal static class DimensionThresholds
@@ -82,14 +80,6 @@ internal static class DimensionThresholds
 
     // Минимальный порог длины итоговой линии (шаг 6.1): RoomHole / Insulation / Wall.
     public const double PostMergeMinLengthMm = 100.0;
-
-    public static double MinLengthMmForWeight(BoundaryWeight weight) => weight switch
-    {
-        BoundaryWeight.RoomHole or BoundaryWeight.Insulation or BoundaryWeight.Wall => PostMergeMinLengthMm,
-        BoundaryWeight.Finish => 150.0,
-        BoundaryWeight.Auxiliary => 1500.0,
-        _ => 5000.0,
-    };
 
     // Площадь, ниже которой помещение считается малым: шаг 3 снимает все грани веса Invisible
     // до merge; шаг 6.2 — sharedSmall.

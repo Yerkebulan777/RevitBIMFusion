@@ -14,6 +14,18 @@ internal enum BoundaryWeight
     Invisible = 5,
 }
 
+internal static class BoundaryWeightExtensions
+{
+    public static double MinLengthMmForWeight(this BoundaryWeight weight)
+        => weight switch
+        {
+            BoundaryWeight.RoomHole or BoundaryWeight.Insulation or BoundaryWeight.Wall => 100,
+            BoundaryWeight.Finish => 150.0,
+            BoundaryWeight.Auxiliary => 1500.0,
+            _ => 5000.0,
+        };
+}
+
 internal sealed record RoomBoundarySegment(Room Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment);
 
 // Стадии 2 → 4, из RoomBoundaryCollector.CollectBoundaryLines (сводки стадий пишет DimLog.Flush).

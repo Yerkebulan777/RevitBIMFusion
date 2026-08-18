@@ -62,7 +62,7 @@ internal static class RoomLineWallExtender
     // Отсев по длине/весу (бывший 6.1): длина линии против порога её веса. Отдельный
     // именованный метод, чтобы отсев не терялся инлайн-условием внутри цикла дотягивания.
     private static bool MeetsMinLength(RoomLine line) =>
-        (int)UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin) >= DimensionThresholds.MinLengthMmForWeight(line.Weight);
+        (int)UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin) >= line.Weight.MinLengthMmForWeight();
 
     private static double ResolveReach(RoomLine line, double along, TopologyPoint rayDirection, List<AxisTarget> axes)
     {
