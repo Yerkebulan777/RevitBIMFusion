@@ -26,12 +26,11 @@ public abstract class SheetProcessorBase(ILogger logger) : IExportProcessor
     protected abstract ExportResult ExportCore(UIDocument uidoc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request);
 
 
-    /// <summary>Уникальный временный каталог экспорта: {RevitFileName}-{discriminator}-{Guid} в %TEMP%.</summary>
-    protected static string CreateTempDirectory(ExportRequest request, string? discriminator = null)
+    protected static string CreateTempDirectory(ExportRequest request)
     {
-        // WHY: уникальный каталог на запуск — иначе leftover от прошлого сбоя даёт Revit «The files already exist!».
-        string prefix = discriminator is null ? request.RevitFileName : $"{request.RevitFileName}-{discriminator}";
-        return DirectoryLocator.EnsureCreated(Path.Combine(Path.GetTempPath(), $"{prefix}-{Guid.NewGuid():N}"));
+        // WHY: уникальный каталог на запуск — leftover от прошлого сбоя не пересекается с новым прогоном
+        // (PDF: Revit «The files already exist!», лог S9 ОРС04).
+        return DirectoryLocator.EnsureCreated(Path.Combine(Path.GetTempPath(), $"{request.RevitFileName}-{Guid.NewGuid():N}"));
     }
 
 }

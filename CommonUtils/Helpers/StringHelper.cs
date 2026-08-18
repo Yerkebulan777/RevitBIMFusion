@@ -11,15 +11,15 @@ public static class StringHelper
     private static readonly HashSet<char> _invalidFileNameChars = [.. Path.GetInvalidFileNameChars()];
 
 
-    /// <summary>Стандарт имени листа при экспорте DWG/PDF: "[Имя файла]-Лист - [№] - [Имя листа]".
+    /// <summary>Стандарт имени листа при экспорте DWG/PDF: "[Имя файла] - Лист-[№] - [Имя листа]".
     /// Имя файла длиннее 25 символов игнорируется. Имя очищается до допустимых
     /// для Autodesk/Windows/принтера символов и ограничено 125 символами
     /// (обрезка по последнему пробелу с "...").</summary>
     public static string BuildSheetExportName(string revitFileName, string sheetNumber, string sheetName)
     {
-        string prefix = revitFileName.Length <= MaxRevitFilePrefixLength ? $"{revitFileName}-" : string.Empty;
+        string prefix = revitFileName.Length <= MaxRevitFilePrefixLength ? $"{revitFileName} - " : string.Empty;
 
-        return $"{prefix}Лист - {sheetNumber} - {sheetName}"
+        return $"{prefix}Лист-{sheetNumber} - {sheetName}"
             .GetSafeFileName(MaxSheetExportNameLength);
     }
 

@@ -15,27 +15,26 @@ internal static class RibbonPanelBuilder
 
         RibbonPanel panel = application.CreatePanel("Commands", "RevitBIMFusion");
 
-        // Экспорт активного документа: формат выбирается пунктами выпадающего списка.
         // WHY: PulldownButton вместо SplitButton — у SplitButton лицо кнопки меняется на текст
         // последнего выбранного формата (CurrentButton), а сбросить его API не позволяет.
         PulldownButton exportButton = panel.AddPullDownButton("Export", "EXPORT");
         exportButton.SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png");
 
-        exportButton.AddPushButton<ExportPdfCommand>("PDF")
-            .SetAvailabilityController<ExportAvailability>()
-            .SetToolTip("Export the active document's sheets to a merged PDF file.");
-        exportButton.AddPushButton<ExportDwgCommand>("DWG")
-            .SetAvailabilityController<ExportAvailability>()
-            .SetToolTip("Export the active document's sheets to DWG files.");
-        exportButton.AddPushButton<ExportNwcCommand>("NWC")
-            .SetAvailabilityController<ExportAvailability>()
-            .SetToolTip("Export the active document to a Navisworks NWC file.");
-        exportButton.AddPushButton<ExportIfcCommand>("IFC")
-            .SetAvailabilityController<ExportAvailability>()
-            .SetToolTip("Export the active document to an IFC file.");
-        exportButton.AddPushButton<ExportDataCommand>("DATA")
-            .SetAvailabilityController<ExportAvailability>()
-            .SetToolTip("Export the active document's element data to a Markdown snapshot.");
+        (Type Command, string Text, string ToolTip)[] exportFormats =
+        [
+            (typeof(ExportPdfCommand), "PDF", "Export the active document's sheets to a merged PDF file."),
+            (typeof(ExportDwgCommand), "DWG", "Export the active document's sheets to DWG files."),
+            (typeof(ExportNwcCommand), "NWC", "Export the active document to a Navisworks NWC file."),
+            (typeof(ExportIfcCommand), "IFC", "Export the active document to an IFC file."),
+            (typeof(ExportDataCommand), "DATA", "Export the active document's element data to a Markdown snapshot."),
+        ];
+
+        foreach ((Type command, string text, string toolTip) in exportFormats)
+        {
+            exportButton.AddPushButton(command, text)
+                .SetAvailabilityController<ExportAvailability>()
+                .SetToolTip(toolTip);
+        }
 
         panel.AddPushButton<AutoDimensionCommand>("Auto Dimension")
             .SetToolTip("Draw exterior and room debug lines on the active Floor Plan view.");

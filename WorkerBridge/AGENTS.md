@@ -17,7 +17,7 @@ Core/Contracts.cs, XmlIo.cs
 
 **Headless:** `REVITBIMFUSION_TASK_FILE` → `OnStartup` → one-shot `Idling` → `ExternalEvent` → `WorkerEventHandler` → `WorkerCommandHandler.Execute(..., isHeadless: true)`.
 
-Ribbon-кнопка Worker заменена на интерактивный Export (`RevitBIMFusion`): вкладки PDF/DWG/NWC/IFC/DATA → `ExportCommandHandler` → `ExportCoordinator` напрямую, без TaskFile/ResultFile. WorkerBridge остаётся headless-only.
+Ribbon-кнопка Worker заменена на интерактивный Export (`RevitBIMFusion`): pulldown «EXPORT» с пунктами PDF/DWG/NWC/IFC/DATA → `ExportCommandHandler` → `ExportCoordinator` напрямую, без TaskFile/ResultFile. WorkerBridge остаётся headless-only.
 
 **Core:** parse TaskFile → `CheckFreshResult` → `TaskExecutor` → write ResultFile to `task.ResultFilePath` → headless: delete task file + close Revit.
 

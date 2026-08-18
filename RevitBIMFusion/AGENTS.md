@@ -32,7 +32,7 @@ OnStartup → AssemblyResolver.Install() → AbortOnIncompleteDeploy() → AppSe
 
 ## Ribbon
 
-- **Export** — split button, вкладки PDF/DWG/NWC/IFC/DATA; активный документ → `ExportCommandHandler` → `ExportCoordinator` напрямую (без Worker)
+- **Export** — pulldown button «EXPORT» (лицо стабильно, формат — пункты списка PDF/DWG/NWC/IFC/DATA); активный документ → `ExportCommandHandler` → `ExportCoordinator` напрямую (без Worker)
 - **Auto Dimension** — active view, `AutoDimensionModule`
 
 ## TaskExecutor (headless)

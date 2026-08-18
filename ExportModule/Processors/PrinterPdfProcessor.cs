@@ -32,7 +32,8 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             VirtualPrinterBase printer = queue.Printer;
 
-            string tempDir = SetupPrintManager(uidoc.Document, printer, request);
+            string tempDir = CreateTempDirectory(request);
+            SetupPrintManager(uidoc.Document, printer, tempDir);
 
             logger.LogInformation("PDF temp: {TempDir}", tempDir);
 
@@ -56,15 +57,15 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
                 {
                     return ExportResult.Failure(
                         SheetExportService.BuildIncompleteBatchMessage(
-                            "Сбой печати PDF",
-                            "не напечатан ни один лист",
-                            "напечатано",
-                            "merge не выполняется",
+                            new BatchFailureSpec(
+                                "Сбой печати PDF",
+                                "не напечатан ни один лист",
+                                "напечатано",
+                                "merge не выполняется"),
                             printed.Count,
                             sheets.Count,
-                            missingItems: sheets.Where(s => s.TempFilePath is null).Select(s => s.SheetNumber).ToList(),
-                            errors,
-                            errorCount));
+                            details: BuildMissingSheetsDetails(sheets),
+                            errors));
                 }
 
                 List<SheetModel> ordered = SheetModelHelper.OrderByBrowser(uidoc.Document, printed);
@@ -82,10 +83,8 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private static string SetupPrintManager(Document doc, VirtualPrinterBase printer, ExportRequest request)
+    private static void SetupPrintManager(Document doc, VirtualPrinterBase printer, string tempDir)
     {
-        string tempDir = CreateTempDirectory(request, printer.VirtualPrinterName);
-
         PrintManager printManager = doc.PrintManager;
 
         PrintSettingsManager.EnsureSelected(printManager, printer.VirtualPrinterName);
@@ -93,8 +92,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         printManager.PrintToFile = true;
 
         printer.Initialize(tempDir);
-
-        return tempDir;
     }
 
 
@@ -183,6 +180,19 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
     private static string FormatErrors(StringBuilder errors, int errorCount, string summary) =>
         errorCount == 0 ? summary : summary + Environment.NewLine + errors;
+
+
+    /// <summary>Список ненапечатанных листов (до 30 + «и ещё N») — вокабулярий печати, только у PDF.</summary>
+    private static string BuildMissingSheetsDetails(IReadOnlyCollection<SheetModel> sheets)
+    {
+        List<string> missing = [.. sheets.Where(s => s.TempFilePath is null).Select(s => s.SheetNumber)];
+
+        const int maxListed = 30;
+        string list = missing.Count <= maxListed
+            ? string.Join(", ", missing)
+            : string.Join(", ", missing.Take(maxListed)) + $" и ещё {missing.Count - maxListed}";
+        return $" Не напечатаны: {list}.";
+    }
 
 
     /// <summary>Порядок merge — важная диагностика; детали в StringBuilder, один Log*.</summary>

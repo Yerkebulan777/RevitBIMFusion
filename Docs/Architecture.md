@@ -56,7 +56,7 @@ Handler implements `IApplicationCommandHandler.Execute(ExternalCommandData, out 
 
 ## ExportModule
 
-PDF/DWG/NWC/IFC/DATA — интерактивно через ribbon-кнопку Export (вкладки форматов) или headless через Worker/TaskFile. `ExportCoordinator` + `IExportProcessor`. Add format: processor → `ExportType` → `AppServices` → `DirectoryLocator` + контракт. Details: [`ExportModule/AGENTS.md`](../ExportModule/AGENTS.md).
+PDF/DWG/NWC/IFC/DATA — интерактивно через ribbon-кнопку Export (pulldown «EXPORT») или headless через Worker/TaskFile. `ExportCoordinator` + `IExportProcessor`. Add format: processor → `ExportType` → `AppServices` → `DirectoryLocator` + контракт. Details: [`ExportModule/AGENTS.md`](../ExportModule/AGENTS.md).
 
 ## WorkerBridge
 
@@ -66,6 +66,6 @@ PDF/DWG/NWC/IFC/DATA — интерактивно через ribbon-кнопку
 
 1. Project + reference in `RevitBIMFusion.csproj`
 2. Wire in `AppServices.Initialize()` + `ResolveHandlerType`
-3. Ribbon command only if interactive (export formats — вкладки ribbon-кнопки Export + через TaskFile `commandText` в headless)
+3. Ribbon command only if interactive (export formats — пункты pulldown «EXPORT» + через TaskFile `commandText` в headless)
 
 Host wiring: [`RevitBIMFusion/AGENTS.md`](../RevitBIMFusion/AGENTS.md).

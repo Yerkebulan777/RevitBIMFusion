@@ -11,7 +11,7 @@ public class StringHelperTests
     {
         string name = StringHelper.BuildSheetExportName("Проект123", "АР-01", "План 1 этажа");
 
-        Assert.Equal("Проект123-Лист - АР-01 - План 1 этажа", name);
+        Assert.Equal("Проект123 - Лист-АР-01 - План 1 этажа", name);
     }
 
     [Fact]
@@ -21,7 +21,7 @@ public class StringHelperTests
 
         string name = StringHelper.BuildSheetExportName(longFileName, "АР-01", "План");
 
-        Assert.Equal("Лист - АР-01 - План", name);
+        Assert.Equal("Лист-АР-01 - План", name);
     }
 
     [Fact]
@@ -32,7 +32,7 @@ public class StringHelperTests
 
         string name = StringHelper.BuildSheetExportName(longFileName, "АР-01", $"{sheetName} Конец");
 
-        // Последний пробел до 122-го символа — внутри префикса "Лист - АР-01 - "; итог ≤ 125.
+        // Последний пробел до 122-го символа — внутри префикса "Лист-АР-01 - "; итог ≤ 125.
         Assert.True(name.Length <= 125, $"length={name.Length}");
         Assert.EndsWith("...", name);
     }

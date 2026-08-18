@@ -8,6 +8,9 @@ namespace ExportModule.Services;
 /// <summary>Результат пакетного экспорта листов.</summary>
 public sealed record SheetExportBatchResult(int TotalCount, int SuccessCount, bool IsFailed, StringBuilder Errors, int ErrorCount);
 
+/// <summary>Фрагменты текста сообщения о неполном пакете листов (морфология PDF/DWG разная).</summary>
+public sealed record BatchFailureSpec(string ActionLabel, string NoneSucceededVerb, string PartialVerb, string DeferredAction);
+
 /// <summary>
 /// Пакетный экспорт листов.
 /// </summary>
@@ -49,35 +52,24 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
     }
 
 
-    /// <summary>
-    /// Сообщение о неполном результате пакета листов: «X из Y валидных» + причина (merge/перенос не выполняются).
-    /// Фрагменты текста передаются вызывающим — у PDF и DWG разная русская морфология.
-    /// </summary>
+    /// <summary>Сообщение «X из Y валидных» + details + причины (merge/перенос не выполняются).</summary>
     public static string BuildIncompleteBatchMessage(
-        string actionLabel,
-        string noneSucceededVerb,
-        string partialVerb,
-        string deferredAction,
+        BatchFailureSpec spec,
         int successCount,
         int totalCount,
-        IReadOnlyCollection<string>? missingItems = null,
-        StringBuilder? errors = null,
-        int errorCount = 0)
+        string? details = null,
+        StringBuilder? errors = null)
     {
         string summary = successCount == 0
-            ? $"{actionLabel} — {noneSucceededVerb} из {totalCount} валидных."
-            : $"{actionLabel} — {partialVerb} {successCount} из {totalCount} валидных листов ({deferredAction}).";
+            ? $"{spec.ActionLabel} — {spec.NoneSucceededVerb} из {totalCount} валидных."
+            : $"{spec.ActionLabel} — {spec.PartialVerb} {successCount} из {totalCount} валидных листов ({spec.DeferredAction}).";
 
-        if (missingItems is { Count: > 0 })
+        if (details is not null)
         {
-            const int maxListed = 30;
-            string missing = missingItems.Count <= maxListed
-                ? string.Join(", ", missingItems)
-                : string.Join(", ", missingItems.Take(maxListed)) + $" и ещё {missingItems.Count - maxListed}";
-            summary += $" Не напечатаны: {missing}.";
+            summary += details;
         }
 
-        return errorCount == 0 ? summary : summary + Environment.NewLine + errors;
+        return errors is { Length: > 0 } ? summary + Environment.NewLine + errors : summary;
     }
 
 

@@ -50,14 +50,14 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
             {
                 return ExportResult.Failure(
                     SheetExportService.BuildIncompleteBatchMessage(
-                        "Сбой экспорта DWG",
-                        "не экспортирован ни один лист",
-                        "экспортировано",
-                        "перенос файлов не выполняется",
+                        new BatchFailureSpec(
+                            "Сбой экспорта DWG",
+                            "не экспортирован ни один лист",
+                            "экспортировано",
+                            "перенос файлов не выполняется"),
                         batch.SuccessCount,
                         batch.TotalCount,
-                        errors: batch.Errors,
-                        errorCount: batch.ErrorCount));
+                        errors: batch.Errors));
             }
 
             FileHelper.MoveFiles(tempDir, request.ExportDirectory, "*.dwg");
