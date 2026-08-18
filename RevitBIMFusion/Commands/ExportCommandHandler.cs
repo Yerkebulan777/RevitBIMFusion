@@ -34,9 +34,9 @@ public abstract class ExportCommandHandler(
             return Result.Failed;
         }
 
-        LogManager.Initialize(pathName, exportType.ToString());
-
         var request = ExportRequest.FromDocument(uidoc.Document, exportType);
+
+        LogManager.Initialize(request.RevitFileName, exportType.ToString());
 
         IReadOnlyList<string> linkWarnings;
         ExportResult result;

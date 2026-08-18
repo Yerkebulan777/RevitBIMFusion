@@ -39,7 +39,7 @@ Why `ExternalEvent`: Revit blocks `ActiveView` inside `Idling`; PDF activates vi
 - `DIMENSION` — interactive only, not in Worker
 - RVT open: `TaskExecutor` with `Audit=true`, detach; never pass `.rvt` as Revit CLI arg
 - `options` — reserved, must be empty
-- `CheckFreshResult` — `Enum.TryParse<ExportType>` + `ExportRequest.FromRevitPath` + `IsFreshOutputAvailable`; reuse request downstream
+- `CheckFreshResult` — `Enum.TryParse<ExportType>` + `ExportRequest.FromRevitPath` (с `revitUsername` — имя без суффикса `_{пользователь}`) + `IsFreshOutputAvailable`; reuse request downstream (в т.ч. `LogManager.Initialize(request.RevitFileName, …)`)
 
 ## Pre-commit (Worker changes)
 

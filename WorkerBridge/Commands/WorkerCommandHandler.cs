@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using RevitUtils.Commands;
 using RevitUtils.Helpers;
 using System.Diagnostics;
+using System.IO;
 using WorkerBridge.Core;
 using WorkerBridge.Services;
 
@@ -43,11 +44,11 @@ public sealed class WorkerCommandHandler(TaskExecutor executor, ILogger<WorkerCo
             resultFilePath = task.ResultFilePath;
             revitFilePath = task.FilePath;
 
-            LogManager.Initialize(task.FilePath, task.CommandText);
+            (ResultFile? freshResult, ExportRequest? request) = CheckFreshResult(task, application);
+
+            LogManager.Initialize(request?.RevitFileName ?? Path.GetFileNameWithoutExtension(task.FilePath), task.CommandText);
 
             logger.LogInformation("Running cmd {CommandText} ", task.CommandText);
-
-            (ResultFile? freshResult, ExportRequest? request) = CheckFreshResult(task);
 
             resultFile = freshResult ?? executor.Execute(application, task, request!);
 
@@ -74,11 +75,11 @@ public sealed class WorkerCommandHandler(TaskExecutor executor, ILogger<WorkerCo
     }
 
 
-    private (ResultFile? Result, ExportRequest? Request) CheckFreshResult(TaskFile task)
+    private (ResultFile? Result, ExportRequest? Request) CheckFreshResult(TaskFile task, UIApplication application)
     {
         if (Enum.TryParse(task.CommandText, ignoreCase: true, out ExportType exportType))
         {
-            var request = ExportRequest.FromRevitPath(task.FilePath, exportType);
+            var request = ExportRequest.FromRevitPath(task.FilePath, exportType, revitUsername: application.Application.Username);
 
             if (request.IsFreshOutputAvailable(task.FilePath, out string outputPath))
             {

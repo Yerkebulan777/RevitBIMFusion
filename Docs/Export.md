@@ -16,7 +16,7 @@ Ribbon «EXPORT» (PDF/DWG/NWC/IFC/DATA) или Worker TaskFile → `ExportCoord
 
 | Точка | Путь |
 |---|---|
-| Интерактив | Ribbon pulldown «EXPORT» → `ExportCommandHandler` (без Worker): `LogManager.Initialize` → `ExportRequest.FromRevitPath` → `LinkHelper.ManageDocumentLinks` (секция + невыгруженные связи) → `ExportCoordinator.Export` |
+| Интерактив | Ribbon pulldown «EXPORT» → `ExportCommandHandler` (без Worker): `LogManager.Initialize` → `ExportRequest.FromDocument` → `LinkHelper.ManageDocumentLinks` (секция + невыгруженные связи) → `ExportCoordinator.Export` |
 | Headless | Worker → `TaskFile` (`commandText` = `PDF`/`DWG`/`NWC`/`IFC`/`DATA`) → `WorkerCommandHandler` → `TaskExecutor`: `OpenAndActivateDocument` (Audit, DetachAndPreserveWorksets, все worksets) → `ManageDocumentLinks` → `ExportCoordinator.Export` |
 | Fresh skip (только Worker) | `IsFreshOutputAvailable`: output новее RVT и ≤ 30 дней → `done` без повторного экспорта |
 
@@ -63,6 +63,8 @@ ExportCoordinator.Export(uidoc, request)
 
 `GetBaseDirectory(revitFilePath)` — поиск ключа секции **вверх по родителям** пути RVT (первое совпадение по `Contains`, без учёта регистра); не найдено → папка самого RVT. `IsColorEnabled = SectionName != "STR"`.
 
+Источник пути для базы: интерактив — путь **центральной модели** (`ExportRequest.FromDocument`, workshared); недоступен (не общая модель, сервер вне сети) — локальный путь (`doc.PathName`). Headless — `filePath` TaskFile.
+
 | Ключи секции (порядок поиска) | ISO-код |
 |---|---|
 | `_AR`, `_AS`, `_APT` | ARC |
@@ -93,7 +95,7 @@ ExportCoordinator.Export(uidoc, request)
 | Файл | Путь |
 |---|---|
 | Стартовый | `%USERPROFILE%\Documents\RevitBIMFusion\RevitBIMFusion.log` |
-| Per-task | `%USERPROFILE%\Documents\RevitBIMFusion\Logs\{КОМАНДА}\{RevitFileName} {Команда}.log` — папка `commandText.ToUpperInvariant()`, имя — `"{имя RVT} {commandText}"` через `GetSafeFileName`; автоочистка по возрасту (3 дня, `FileCleaner`) |
+| Per-task | `%USERPROFILE%\Documents\RevitBIMFusion\Logs\{КОМАНДА}\{RevitFileName} {Команда}.log` — папка `commandText.ToUpperInvariant()`, имя — `"{имя RVT} {commandText}"` через `GetSafeFileName`; автоочистка по возрасту (3 дня, `FileCleaner`). `RevitFileName` — имя файла экспорта (без суффикса `_{имя пользователя}`), как в выходных файлах |
 
 ### TaskFile / ResultFile (Worker)
 

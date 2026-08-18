@@ -31,7 +31,7 @@ ExportCommandHandler ──┴→ ExportCoordinator.Export → CanExport → IEx
 | Файл | Роль |
 |------|------|
 | `Core/ExportCoordinator.cs` | Preflight (`CanExport`) → выбор процессора по `ExportType` → единый try/catch |
-| `Core/ExportRequest.cs` | Из пути RVT: `BaseDirectory`/`SectionName` (`DirectoryLocator.GetBaseDirectory`), `ExportDirectory`/`OutputFilePath` (DWG — подпапка `{RevitFileName}`), `IsColorEnabled = SectionName != "STR"`, `IsFreshOutputAvailable` (≤ 30 дней) |
+| `Core/ExportRequest.cs` | `FromRevitPath` (Worker): `BaseDirectory`/`SectionName` (`DirectoryLocator.GetBaseDirectory`), `ExportDirectory`/`OutputFilePath` (DWG — подпапка `{RevitFileName}`), `IsColorEnabled = SectionName != "STR"`, `IsFreshOutputAvailable` (≤ 30 дней). `FromDocument` (интерактив): база/секция и имя файла — от пути центральной модели; недоступен — от локального пути |
 | `Core/ExportResult.cs` | `Success(path)` = полное выполнение; `Failure(message)` — частичного успеха не существует |
 | `Core/IExportProcessor.cs` | Контракт процессора + `ExportType` (Pdf/Dwg/Nwc/Ifc/Data) |
 | `Processors/SheetProcessorBase.cs` | Общий `Execute` листовых форматов: EnsureCreated выходной папки → `GetSheetModels` → `ExportCore`; `CreateTempDirectory` (`%TEMP%/{RevitFileName}-{GUID}`) |
