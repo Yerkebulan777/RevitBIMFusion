@@ -8,9 +8,9 @@ Entry point, composition root, ribbon, command dispatch.
 
 ```
 Application.cs              — startup, headless ExternalEvent, crash handlers
-Commands/                   — AutoDimensiondHandler; Dispatched/ (Worker, AutoDimension)
+Commands/                   — ExportCommandHandler (PDF/DWG/NWC/IFC/DATA), AutoDimensiondHandler
 Infrastructure/AppServices.cs — composition root
-Infrastructure/Ui/          — RibbonPanelBuilder, WorkerAvailability
+Infrastructure/Ui/          — RibbonPanelBuilder, ExportAvailability
 ```
 
 WorkerBridge: `Services/TaskExecutor.cs` — open RVT + export.
@@ -32,10 +32,8 @@ OnStartup → AssemblyResolver.Install() → AbortOnIncompleteDeploy() → AppSe
 
 ## Ribbon
 
-- **Worker** — always enabled (`WorkerAvailability`), TaskFile pipeline
+- **Export** — split button, вкладки PDF/DWG/NWC/IFC/DATA; активный документ → `ExportCommandHandler` → `ExportCoordinator` напрямую (без Worker)
 - **Auto Dimension** — active view, `AutoDimensionModule`
-
-Export formats — Worker only, not separate ribbon buttons.
 
 ## TaskExecutor (headless)
 

@@ -16,7 +16,7 @@ RevitBIMFusion.sln
 | Category | Project | Role |
 |----------|---------|------|
 | Host | `RevitBIMFusion` | `IExternalApplication`, composition root |
-| Module | `ExportModule`, `AutoDimensionModule`, `VerticalReinforcementModule` | Feature logic: `ExportModule` — headless, через Worker/TaskFile; `AutoDimensionModule` — интерактивная ribbon-команда; `VerticalReinforcementModule` — каркас для вертикального армирования стен |
+| Module | `ExportModule`, `AutoDimensionModule`, `VerticalReinforcementModule` | Feature logic: `ExportModule` — интерактивная ribbon-команда + headless через Worker/TaskFile; `AutoDimensionModule` — интерактивная ribbon-команда; `VerticalReinforcementModule` — каркас для вертикального армирования стен |
 | Bridge | `WorkerBridge` | XML contract adapter |
 | Infra | `CommonUtils`, `RevitUtils` | Stateless helpers |
 
@@ -45,7 +45,7 @@ Commands run in `ToolkitResolveScope` (R23+ assembly resolve).
 Единственный паттерн — handler открывает документ сам:
 
 ```csharp
-public sealed class WorkerCommand : RevitApplicationCommand<WorkerCommandHandler>;
+public sealed class ExportPdfCommand : RevitApplicationCommand<ExportPdfHandler>;
 ```
 
 Handler implements `IApplicationCommandHandler.Execute(ExternalCommandData, out message)`. No `async/await`. Legacy `RevitCommand`/`CommandContext` removed.
@@ -56,7 +56,7 @@ Handler implements `IApplicationCommandHandler.Execute(ExternalCommandData, out 
 
 ## ExportModule
 
-PDF/DWG/NWC/IFC/DATA через Worker only. `ExportCoordinator` + `IExportProcessor`. Add format: processor → `ExportType` → `AppServices` → `DirectoryLocator` + контракт. Details: [`ExportModule/AGENTS.md`](../ExportModule/AGENTS.md).
+PDF/DWG/NWC/IFC/DATA — интерактивно через ribbon-кнопку Export (вкладки форматов) или headless через Worker/TaskFile. `ExportCoordinator` + `IExportProcessor`. Add format: processor → `ExportType` → `AppServices` → `DirectoryLocator` + контракт. Details: [`ExportModule/AGENTS.md`](../ExportModule/AGENTS.md).
 
 ## WorkerBridge
 
@@ -66,6 +66,6 @@ PDF/DWG/NWC/IFC/DATA через Worker only. `ExportCoordinator` + `IExportProce
 
 1. Project + reference in `RevitBIMFusion.csproj`
 2. Wire in `AppServices.Initialize()` + `ResolveHandlerType`
-3. Ribbon command only if interactive (export formats — через TaskFile `commandText`, не отдельные ribbon-кнопки)
+3. Ribbon command only if interactive (export formats — вкладки ribbon-кнопки Export + через TaskFile `commandText` в headless)
 
 Host wiring: [`RevitBIMFusion/AGENTS.md`](../RevitBIMFusion/AGENTS.md).

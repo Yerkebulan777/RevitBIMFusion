@@ -17,6 +17,7 @@ namespace RevitBIMFusion.Infrastructure;
 public static class AppServices
 {
     private static TaskExecutor? _executor;
+    private static ExportCoordinator? _exportCoordinator;
     private static bool _initialized;
 
     // ── Инициализация ───────────────────────────────────────────────────
@@ -61,6 +62,7 @@ public static class AppServices
         IExportProcessor[] processors = [dwgProcessor, nwcProcessor, pdfProcessor, dataProcessor, ifcProcessor];
 
         var exportCoordinator = new ExportCoordinator(processors, LoggerFactory.CreateLogger<ExportCoordinator>());
+        _exportCoordinator = exportCoordinator;
 
         // ── 4. Исполнитель WorkerBridge ────────────────────────
         _executor = new TaskExecutor(exportCoordinator, LoggerFactory.CreateLogger<TaskExecutor>());
@@ -80,10 +82,33 @@ public static class AppServices
     /// <summary>Резолвит хендлер по типу. Вызывается из HandlerRegistry.</summary>
     private static object ResolveHandlerType(Type type)
     {
-        return type == typeof(WorkerCommandHandler)
-            ? new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>())
-            : type == typeof(AutoDimensiondHandler)
-            ? (object)new AutoDimensiondHandler(LoggerFactory.CreateLogger<AutoDimensiondHandler>())
+        if (type == typeof(WorkerCommandHandler))
+        {
+            return new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>());
+        }
+
+        if (type == typeof(AutoDimensiondHandler))
+        {
+            return new AutoDimensiondHandler(LoggerFactory.CreateLogger<AutoDimensiondHandler>());
+        }
+
+        return ResolveExportHandler(type);
+    }
+
+    private static object ResolveExportHandler(Type type)
+    {
+        ExportCoordinator coordinator = _exportCoordinator ?? throw new InvalidOperationException($"{nameof(ExportCoordinator)} is not initialized.");
+
+        return type == typeof(ExportPdfHandler)
+            ? new ExportPdfHandler(coordinator, LoggerFactory.CreateLogger<ExportPdfHandler>())
+            : type == typeof(ExportDwgHandler)
+            ? new ExportDwgHandler(coordinator, LoggerFactory.CreateLogger<ExportDwgHandler>())
+            : type == typeof(ExportNwcHandler)
+            ? new ExportNwcHandler(coordinator, LoggerFactory.CreateLogger<ExportNwcHandler>())
+            : type == typeof(ExportIfcHandler)
+            ? new ExportIfcHandler(coordinator, LoggerFactory.CreateLogger<ExportIfcHandler>())
+            : type == typeof(ExportDataHandler)
+            ? new ExportDataHandler(coordinator, LoggerFactory.CreateLogger<ExportDataHandler>())
             : throw new InvalidOperationException($"Unknown handler type: {type}");
     }
 }
