@@ -1,5 +1,5 @@
-using System.Text;
 using CommonUtils.Helpers;
+using System.Text;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -27,7 +27,7 @@ public class StringHelperTests
     [Fact]
     public void BuildSheetExportNameTruncatesTo125ByLastSpace()
     {
-        string sheetName = new string('ы', 200);
+        string sheetName = new('ы', 200);
         string longFileName = new('x', 25);
 
         string name = StringHelper.BuildSheetExportName(longFileName, "АР-01", $"{sheetName} Конец");

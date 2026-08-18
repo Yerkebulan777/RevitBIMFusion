@@ -82,17 +82,11 @@ public static class AppServices
     /// <summary>Резолвит хендлер по типу. Вызывается из HandlerRegistry.</summary>
     private static object ResolveHandlerType(Type type)
     {
-        if (type == typeof(WorkerCommandHandler))
-        {
-            return new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>());
-        }
-
-        if (type == typeof(AutoDimensiondHandler))
-        {
-            return new AutoDimensiondHandler(LoggerFactory.CreateLogger<AutoDimensiondHandler>());
-        }
-
-        return ResolveExportHandler(type);
+        return type == typeof(WorkerCommandHandler)
+            ? new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>())
+            : type == typeof(AutoDimensiondHandler)
+            ? new AutoDimensiondHandler(LoggerFactory.CreateLogger<AutoDimensiondHandler>())
+            : ResolveExportHandler(type);
     }
 
     private static object ResolveExportHandler(Type type)

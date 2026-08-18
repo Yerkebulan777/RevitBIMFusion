@@ -133,7 +133,7 @@ internal static class PerimeterElementFinder
             }
 
             (double wallPlus, double wallMinus) = grid.MeasureOutsideLength(footprint.Start, footprint.End, footprint.HalfWidth);
-            evidence.TryGetValue(footprint.Element.Id, out (double Plus, double Minus, double Axis) total);
+            _ = evidence.TryGetValue(footprint.Element.Id, out (double Plus, double Minus, double Axis) total);
             evidence[footprint.Element.Id] = (
                 total.Plus + wallPlus,
                 total.Minus + wallMinus,

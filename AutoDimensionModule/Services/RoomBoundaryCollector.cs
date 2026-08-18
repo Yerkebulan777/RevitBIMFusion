@@ -140,10 +140,10 @@ internal static class RoomBoundaryCollector
             XYZ? firstKeptStart = null;
             XYZ? lastKeptEnd = null;
 
-            (List<Curve> Curves, int Inserted, int Corners, int Collinear) loopClosed = RoomIfcLoopCloser.Close(curveLoop);
-            log.IfcGaps(loopClosed.Inserted, loopClosed.Corners, loopClosed.Collinear);
+            (List<Curve> Curves, int Inserted, int Corners, int Collinear) = RoomIfcLoopCloser.Close(curveLoop);
+            log.IfcGaps(Inserted, Corners, Collinear);
 
-            foreach (Curve curve in loopClosed.Curves)
+            foreach (Curve curve in Curves)
             {
                 IList<XYZ> points = curve.Tessellate();
                 AppendPolygonPoints(points, polygon);

@@ -105,16 +105,10 @@ internal static class BoundaryWeightResolver
         }
 
         double widthMm = UnitManager.FootToWholeMm(wall.Width);
-        if (widthMm <= 0)
-        {
-            return BoundaryWeight.Auxiliary;
-        }
-
-        if (widthMm <= DimensionThresholds.FinishWallMaxWidthMm)
-        {
-            return BoundaryWeight.Finish;
-        }
-
-        return widthMm <= DimensionThresholds.WallByWidthMaxMm ? BoundaryWeight.Wall : BoundaryWeight.Auxiliary;
+        return widthMm <= 0
+            ? BoundaryWeight.Auxiliary
+            : widthMm <= DimensionThresholds.FinishWallMaxWidthMm
+            ? BoundaryWeight.Finish
+            : widthMm <= DimensionThresholds.WallByWidthMaxMm ? BoundaryWeight.Wall : BoundaryWeight.Auxiliary;
     }
 }

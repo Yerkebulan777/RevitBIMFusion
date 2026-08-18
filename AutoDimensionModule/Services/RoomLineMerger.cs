@@ -316,13 +316,10 @@ internal static class RoomLineMerger
             0,
             Math.Max(itemAlongMin - frame.AlongMax, frame.AlongMin - itemAlongMax));
 
-        if (IsEntirelyInvisible(left) || IsEntirelyInvisible(right))
-        {
-            return perpGap <= _invisibleMergePerpFt
-                && alongGap <= ResolveCollinearGapFt(left, right) * DimensionThresholds.InvisibleMergeAlongGapFactor;
-        }
-
-        return perpGap <= _parallelOffsetFt && alongGap <= ResolveCollinearGapFt(left, right);
+        return IsEntirelyInvisible(left) || IsEntirelyInvisible(right)
+            ? perpGap <= _invisibleMergePerpFt
+                && alongGap <= ResolveCollinearGapFt(left, right) * DimensionThresholds.InvisibleMergeAlongGapFactor
+            : perpGap <= _parallelOffsetFt && alongGap <= ResolveCollinearGapFt(left, right);
     }
 
     private static RoomLine MergePair(RoomLine left, RoomLine right)

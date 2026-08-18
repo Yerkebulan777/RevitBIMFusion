@@ -18,7 +18,7 @@ internal static class RibbonPanelBuilder
         // WHY: PulldownButton вместо SplitButton — у SplitButton лицо кнопки меняется на текст
         // последнего выбранного формата (CurrentButton), а сбросить его API не позволяет.
         PulldownButton exportButton = panel.AddPullDownButton("Export", "EXPORT");
-        exportButton.SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png");
+        _ = exportButton.SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png");
 
         (Type Command, string Text, string ToolTip)[] exportFormats =
         [
@@ -31,12 +31,12 @@ internal static class RibbonPanelBuilder
 
         foreach ((Type command, string text, string toolTip) in exportFormats)
         {
-            exportButton.AddPushButton(command, text)
+            _ = exportButton.AddPushButton(command, text)
                 .SetAvailabilityController<ExportAvailability>()
                 .SetToolTip(toolTip);
         }
 
-        panel.AddPushButton<AutoDimensionCommand>("Auto Dimension")
+        _ = panel.AddPushButton<AutoDimensionCommand>("Auto Dimension")
             .SetToolTip("Draw exterior and room debug lines on the active Floor Plan view.");
     }
 }
