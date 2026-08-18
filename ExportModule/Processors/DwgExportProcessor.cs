@@ -48,12 +48,8 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
             // Инвариант: нет частичного успеха — перенос в выходную папку только при полном наборе.
             if (batch.SuccessCount != batch.TotalCount)
             {
-                return ExportResult.Failure(
-                    SheetExportService.BuildIncompleteBatchMessage(
-                        new BatchFailureSpec(
-                            "Сбой экспорта DWG",
-                            "экспортировано",
-                            "перенос файлов не выполняется"),
+                return ExportResult.Failure(SheetExportService.BuildIncompleteBatchMessage(
+                        new BatchFailureSpec("Сбой экспорта DWG", "экспортировано", "перенос файлов не выполняется"),
                         batch.SuccessCount,
                         batch.TotalCount,
                         errors: batch.Errors));
