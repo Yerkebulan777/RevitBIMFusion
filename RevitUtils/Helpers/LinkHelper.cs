@@ -31,9 +31,9 @@ public static class LinkHelper
             {
                 HandleStrSectionLink(doc, linkType, warnings, logger);
             }
-            else if (HandleUnloadedLink(doc, linkType, logger))
+            else
             {
-                continue;
+                HandleUnloadedLink(doc, linkType, logger);
             }
         }
 
@@ -175,35 +175,18 @@ public static class LinkHelper
     }
 
 
-    private static bool HandleUnloadedLink(Document doc, RevitLinkType linkType, ILogger? logger)
+    private static void HandleUnloadedLink(Document doc, RevitLinkType linkType, ILogger? logger)
     {
-        return !RevitLinkType.IsLoaded(doc, linkType.Id) && linkType.AttachmentType switch
+        if (RevitLinkType.IsLoaded(doc, linkType.Id))
         {
-            AttachmentType.Attachment => TryReloadLink(linkType, SafeLinkName(linkType), logger),
-            AttachmentType.Overlay => !TryDeleteLink(doc, linkType.Id, SafeLinkName(linkType), logger),
-            _ => throw new InvalidOperationException("Unexpected AttachmentType: " + linkType.AttachmentType)
-        };
-    }
-
-
-    private static bool TryReloadLink(RevitLinkType linkType, string linkTypeName, ILogger? logger = null)
-    {
-        try
-        {
-            LinkLoadResult result = linkType.Reload();
-
-            if (result.LoadResult != LinkLoadResultType.LinkLoaded)
-            {
-                logger?.LogWarning("Reload failed for '{LinkName}': {LoadResult}", linkTypeName, result.LoadResult);
-                return false;
-            }
-
-            return true;
+            return;
         }
-        catch (Exception ex)
+
+        // Выгруженные связи не загружаем — экспорт идёт с фактическим состоянием связей.
+        // Выгруженные overlay-связи не видны на листах, удаляем как мусор.
+        if (linkType.AttachmentType == AttachmentType.Overlay)
         {
-            logger?.LogError(ex, "Failed to reload '{LinkName}'", linkTypeName);
-            return false;
+            _ = TryDeleteLink(doc, linkType.Id, SafeLinkName(linkType), logger);
         }
     }
 
