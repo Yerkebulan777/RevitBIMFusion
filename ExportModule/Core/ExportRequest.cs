@@ -1,4 +1,7 @@
+using Autodesk.Revit.DB;
 using CommonUtils.FileSystem;
+using CommonUtils.Helpers;
+using RevitUtils.Helpers;
 
 namespace ExportModule.Core;
 
@@ -45,11 +48,12 @@ public sealed record ExportRequest
     /// <summary>Путь единственного выходного файла (для форматов, не разбитых по листам). Также создаёт ExportDirectory.</summary>
     public string? OutputFilePath => OutputFileExtension is null ? null : Path.Combine(ExportDirectory, $"{RevitFileName}{OutputFileExtension}");
 
-    /// <summary>Собирает запрос из пути к RVT-файлу: путь — единый источник для всех полей.</summary>
-    public static ExportRequest FromRevitPath(string revitFilePath, ExportType exportType)
+    /// <summary>Собирает запрос из пути к RVT-файлу: база и секция — из пути; имя файла —
+    /// из пути либо из параметра (имя центральной модели общей модели).</summary>
+    public static ExportRequest FromRevitPath(string revitFilePath, ExportType exportType, string? revitFileName = null)
     {
         string baseDirectory = DirectoryLocator.GetBaseDirectory(revitFilePath, out string sectionName);
-        string revitFileName = Path.GetFileNameWithoutExtension(revitFilePath);
+        revitFileName ??= Path.GetFileNameWithoutExtension(revitFilePath);
         bool isColorEnabled = sectionName is not "STR";
 
         return new ExportRequest
@@ -60,6 +64,27 @@ public sealed record ExportRequest
             SectionName = sectionName,
             ExportType = exportType,
         };
+    }
+
+    /// <summary>Собирает запрос из открытого документа: имя файла — от пути к центральной модели
+    /// (общая модель), база и секция — от пути локального файла.</summary>
+    public static ExportRequest FromDocument(Document doc, ExportType exportType)
+        => FromRevitPath(doc.PathName, exportType, ResolveExportFileName(doc));
+
+    private static string ResolveExportFileName(Document doc)
+    {
+        string? centralModelPath = null;
+
+        try
+        {
+            centralModelPath = FilePathHelper.GetRevitFilePath(doc);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            // Путь центральной модели недоступен (не общая модель, сервер вне сети) — имя из локального пути.
+        }
+
+        return StringHelper.BuildExportFileName(doc.PathName, centralModelPath, doc.Application.Username);
     }
 
     public bool IsFreshOutputAvailable(string revitFilePath, out string outputPath)

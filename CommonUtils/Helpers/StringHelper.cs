@@ -24,7 +24,34 @@ public static class StringHelper
     }
 
 
-    /// <summary>Санитайзер имени файла: Windows-недопустимые символы, Autodesk-недопустимые
+    /// <summary>Вырезает из имени файла суффикс "_{имя пользователя}" — так Revit называет локальный файл
+    /// общей модели. Сравнение без учёта регистра.</summary>
+    public static string TrimUserNameSuffix(this string fileName, string? userName)
+    {
+        if (string.IsNullOrEmpty(fileName) || string.IsNullOrWhiteSpace(userName))
+        {
+            return fileName;
+        }
+
+        string suffix = $"_{userName}";
+
+        return fileName.Length > suffix.Length && fileName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
+            ? fileName[..^suffix.Length]
+            : fileName;
+    }
+
+
+    /// <summary>Имя файла экспорта: имя центральной модели (общая модель); недоступна —
+    /// имя локального файла без суффикса "_{имя пользователя}".</summary>
+    public static string BuildExportFileName(string localFilePath, string? centralModelPath, string? revitUsername)
+    {
+        return !string.IsNullOrWhiteSpace(centralModelPath)
+            ? Path.GetFileNameWithoutExtension(centralModelPath)
+            : Path.GetFileNameWithoutExtension(localFilePath).TrimUserNameSuffix(revitUsername);
+    }
+
+
+    /// <summary>Санитайзер имени файла: Windows-недопустимые символы, Autodesk-недопустимые</summary>
     /// для DWG-экспорта (",", ";", "="), управляющие и не-кодируемые в UTF-8 символы
     /// (Format/Surrogate — рассинхрон с драйвером принтера). Обрезает пробелы
     /// и завершающие точки. Бросает <see cref="ArgumentException"/>, если вход или результат пустой.</summary>

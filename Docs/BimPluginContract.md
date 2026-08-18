@@ -90,6 +90,20 @@ Atomic write: `{path}.tmp` → rename. TaskFile удаляет AddIn (headless, 
 
 `UnhandledException` / `UnobservedTaskException` → log → flush → headless kill. Worker видит отсутствие ResultFile → retry policy.
 
+## Kill-семантика (AddIn)
+
+Revit завершается **только в headless** (процесс запущен оркестратором с `REVITBIMFUSION_TASK_FILE`). При ручном запуске команды экспорта процесс **не убивается**:
+
+| Запуск | Путь | Kill |
+|--------|------|:----:|
+| Headless (env `REVITBIMFUSION_TASK_FILE`) | `WorkerEventHandler` → `WorkerCommandHandler.Execute(isHeadless: true)` | да, после ResultFile |
+| Ручной Worker (file picker, env отсутствует) | `TaskFilePathResolver.TryResolve` → `isHeadless: false` | нет |
+| Ribbon «EXPORT» (PDF/DWG/NWC/IFC/DATA) | `ExportCommandHandler` → `ExportCoordinator` напрямую | нет |
+
+Режим определяется только по наличию env-переменной (`TaskFilePathResolver.TryResolve`). Crash-handlers (`OnUnhandledException` / `LogUnobservedTaskException`) убивают процесс также только headless; в интерактиве — flush логов (и `SetObserved` для unobserved), Revit остаётся живым.
+
+Исключение: `AbortOnIncompleteDeploy` — неполная установка add-in закрывает Revit и в интерактиве, но до этого показывает `TaskDialog` с причиной.
+
 ## Worker ↔ ResultFile
 
 | Условие | Итог |

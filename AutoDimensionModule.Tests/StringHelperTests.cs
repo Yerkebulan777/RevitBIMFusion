@@ -54,6 +54,60 @@ public class StringHelperTests
     }
 
     [Fact]
+    public void TrimUserNameSuffixStripsUnderscoreSuffix()
+    {
+        string name = StringHelper.TrimUserNameSuffix("Общая модель_Иванов", "Иванов");
+
+        Assert.Equal("Общая модель", name);
+    }
+
+    [Fact]
+    public void TrimUserNameSuffixIgnoresCase()
+    {
+        Assert.Equal("Общая модель", StringHelper.TrimUserNameSuffix("Общая модель_ivanov", "Ivanov"));
+    }
+
+    [Fact]
+    public void TrimUserNameSuffixKeepsNameWhenNoSuffix()
+    {
+        Assert.Equal("Общая модель", StringHelper.TrimUserNameSuffix("Общая модель", "Иванов"));
+        Assert.Equal("Общая модель_Петров", StringHelper.TrimUserNameSuffix("Общая модель_Петров", "Иванов"));
+    }
+
+    [Fact]
+    public void TrimUserNameSuffixKeepsNameWhenUserIsEmpty()
+    {
+        Assert.Equal("Общая модель_Иванов", StringHelper.TrimUserNameSuffix("Общая модель_Иванов", null));
+        Assert.Equal("Общая модель_Иванов", StringHelper.TrimUserNameSuffix("Общая модель_Иванов", "  "));
+    }
+
+    [Fact]
+    public void BuildExportFileNamePrefersCentralModelPath()
+    {
+        string name = StringHelper.BuildExportFileName(
+            @"C:\Local\Общая модель_Иванов.rvt",
+            @"\\Server\Проект\Общая модель.rvt",
+            "Иванов");
+
+        Assert.Equal("Общая модель", name);
+    }
+
+    [Fact]
+    public void BuildExportFileNameFallsBackToLocalNameWithoutUserName()
+    {
+        Assert.Equal("Общая модель", StringHelper.BuildExportFileName(@"C:\Local\Общая модель_Иванов.rvt", null, "Иванов"));
+        Assert.Equal("Общая модель", StringHelper.BuildExportFileName(@"C:\Local\Общая модель_Иванов.rvt", "", "Иванов"));
+    }
+
+    [Fact]
+    public void BuildExportFileNameKeepsNonSharedModelNameUntrimmed()
+    {
+        string name = StringHelper.BuildExportFileName(@"C:\Local\Проект_Иванов.rvt", @"C:\Local\Проект_Иванов.rvt", "Иванов");
+
+        Assert.Equal("Проект_Иванов", name);
+    }
+
+    [Fact]
     public void NormalizeLengthCutsAtLastSpaceWithEllipsis()
     {
         string text = "слово1 слово2 слово3";

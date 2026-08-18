@@ -36,7 +36,7 @@ public abstract class ExportCommandHandler(
 
         LogManager.Initialize(pathName, exportType.ToString());
 
-        var request = ExportRequest.FromRevitPath(pathName, exportType);
+        var request = ExportRequest.FromDocument(uidoc.Document, exportType);
 
         IReadOnlyList<string> linkWarnings;
         ExportResult result;

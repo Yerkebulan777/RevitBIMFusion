@@ -21,6 +21,8 @@ Ribbon-кнопка Worker заменена на интерактивный Expo
 
 **Core:** parse TaskFile → `CheckFreshResult` → `TaskExecutor` → write ResultFile to `task.ResultFilePath` → headless: delete task file + close Revit.
 
+**Kill-семантика:** `CloseRevitApplication` — только headless (`isHeadless`, env-var). Ручной запуск (file picker → `isHeadless: false`, ribbon Export) процесс не убивает. Подробно: [`BimPluginContract.md` §Kill-семантика](../Docs/BimPluginContract.md).
+
 Why `ExternalEvent`: Revit blocks `ActiveView` inside `Idling`; PDF activates views per sheet. See [`RevitBIMFusion/AGENTS.md`](../RevitBIMFusion/AGENTS.md).
 
 ## Critical Rules
