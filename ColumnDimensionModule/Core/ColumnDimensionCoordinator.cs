@@ -84,7 +84,7 @@ public sealed class ColumnDimensionCoordinator(ILogger logger)
                 View = view,
             };
 
-            List<Grid> grids = new FilteredElementCollector(doc, view.Id)
+            var grids = new FilteredElementCollector(doc, view.Id)
                 .OfCategory(BuiltInCategory.OST_Grids)
                 .Cast<Grid>()
                 .ToList();
@@ -105,7 +105,7 @@ public sealed class ColumnDimensionCoordinator(ILogger logger)
             }
 
             DeleteMeasureTextType(doc, measureTextTypeId);
-            group.Assimilate();
+            _ = group.Assimilate();
         }
         finally
         {
@@ -182,15 +182,15 @@ public sealed class ColumnDimensionCoordinator(ILogger logger)
             case StorageType.String:
                 if (sourceParameter.AsString() is not null)
                 {
-                    targetParameter.Set(sourceParameter.AsString()!);
+                    _ = targetParameter.Set(sourceParameter.AsString()!);
                 }
 
                 break;
             case StorageType.Double:
-                targetParameter.Set(sourceParameter.AsDouble());
+                _ = targetParameter.Set(sourceParameter.AsDouble());
                 break;
             case StorageType.Integer:
-                targetParameter.Set(sourceParameter.AsInteger());
+                _ = targetParameter.Set(sourceParameter.AsInteger());
                 break;
         }
     }
@@ -201,7 +201,7 @@ public sealed class ColumnDimensionCoordinator(ILogger logger)
         {
             if (measureTextTypeId != ElementId.InvalidElementId)
             {
-                doc.Delete(measureTextTypeId);
+                _ = doc.Delete(measureTextTypeId);
             }
         }, logger);
     }

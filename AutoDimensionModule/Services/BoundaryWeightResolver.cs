@@ -130,13 +130,10 @@ internal static class BoundaryWeightResolver
         }
 
         WorksetId worksetId = element.WorksetId;
-        if (worksetId != WorksetId.InvalidWorksetId
-            && view.GetWorksetVisibility(worksetId) == WorksetVisibility.Hidden)
-        {
-            return "workset";
-        }
-
-        return "view";
+        return worksetId != WorksetId.InvalidWorksetId
+            && view.GetWorksetVisibility(worksetId) == WorksetVisibility.Hidden
+            ? "workset"
+            : "view";
     }
 
     public static string? GetModelGroup(Element element) =>

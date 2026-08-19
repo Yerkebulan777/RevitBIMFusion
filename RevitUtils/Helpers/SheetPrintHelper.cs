@@ -2,12 +2,16 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
 using Microsoft.Extensions.Logging;
+using WinForms = System.Windows.Forms;
 
 namespace RevitUtils.Helpers;
 
 /// <summary>Печать листа в файл: подготовка листа и SubmitPrint.</summary>
 public static class SheetPrintHelper
 {
+    private const int SettleCycles = 5;
+    private const int SettleCycleDelayMs = 50;
+
     public static bool TryPrintSheetToFile(UIDocument uidoc, ViewSheet sheet, string outputPath, ILogger? logger = null)
     {
         if (!RefreshAndPrepareSheet(uidoc, sheet, logger, out string? failureReason))
@@ -26,7 +30,6 @@ public static class SheetPrintHelper
 
         if (printManager.SubmitPrint(sheet))
         {
-            Thread.Sleep(100);
             return true;
         }
 
@@ -50,6 +53,8 @@ public static class SheetPrintHelper
                 failureReason = "viewport refresh failed";
                 return false;
             }
+
+            SettleUiBeforePrint();
         }
 
         if (!ViewHelper.OpenView(uidoc, sheet, logger))
@@ -57,6 +62,8 @@ public static class SheetPrintHelper
             failureReason = "sheet activate failed";
             return false;
         }
+
+        SettleUiBeforePrint();
 
         if (!TitleBlockHelper.TryPrepareSheetLayout(doc, sheet, logger, out failureReason))
         {
@@ -85,6 +92,20 @@ public static class SheetPrintHelper
             return false;
         }
 
+        SettleUiBeforePrint();
+
         return true;
+    }
+
+    // WHY: ActiveView/RefreshActiveView/Zoom применяются асинхронно через очередь сообщений
+    // UI-потока, а SubmitPrint фиксирует состояние «как есть» — чистый Sleep очередь не
+    // обрабатывает, и Revit не может доделать работу, пока поток занят.
+    private static void SettleUiBeforePrint()
+    {
+        for (int i = 0; i < SettleCycles; i++)
+        {
+            WinForms.Application.DoEvents();
+            Thread.Sleep(SettleCycleDelayMs);
+        }
     }
 }

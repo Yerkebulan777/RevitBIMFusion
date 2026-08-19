@@ -21,12 +21,7 @@ internal static class ColumnSelectionService
         }
 
         List<FamilyInstance> columns = GetColumnsFromSelection(doc, selection);
-        if (columns.Count == 0)
-        {
-            return PickColumns(doc, selection, logger);
-        }
-
-        return columns;
+        return columns.Count == 0 ? PickColumns(doc, selection, logger) : columns;
     }
 
     private static List<FamilyInstance> GetColumnsFromSelection(Document doc, Selection selection)

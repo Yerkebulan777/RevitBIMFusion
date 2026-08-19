@@ -10,13 +10,13 @@ internal static class TextMeasureService
     public static double MeasureTextWidth(Document doc, View view, string text, ElementId textTypeId, int viewScale)
     {
         using Transaction transaction = new(doc);
-        transaction.Start("Измерить ширину текста");
+        _ = transaction.Start("Измерить ширину текста");
 
-        TextNote note = TextNote.Create(doc, view.Id, XYZ.Zero, text, textTypeId);
+        var note = TextNote.Create(doc, view.Id, XYZ.Zero, text, textTypeId);
         double width = note.Width * viewScale;
-        doc.Delete(note.Id);
+        _ = doc.Delete(note.Id);
 
-        transaction.Commit();
+        _ = transaction.Commit();
         return width;
     }
 }

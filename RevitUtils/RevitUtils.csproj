@@ -1,6 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <ItemGroup>
+        <!-- DoEvents (SheetPrintHelper.SettleUiBeforePrint): стабилизация UI перед SubmitPrint. -->
+        <Reference Include="System.Windows.Forms" Condition="'$(TargetFramework)' == 'net47' Or '$(TargetFramework)' == 'net48'"/>
+        <FrameworkReference Include="Microsoft.WindowsDesktop.App" Condition="'$(TargetFramework)' == 'net8.0-windows7.0'"/>
+    </ItemGroup>
+
+    <ItemGroup>
         <!-- Logging is handled by CommonUtils.Logging. No MEL DI needed here. -->
         <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All"/>
         <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" PrivateAssets="All"/>

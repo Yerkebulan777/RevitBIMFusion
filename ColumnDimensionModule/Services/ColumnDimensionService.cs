@@ -19,8 +19,9 @@ internal static class ColumnDimensionService
             return;
         }
 
-        Document doc = context.Doc;
-        View view = context.View;
+        _ = context.Doc;
+
+        _ = context.View;
         XYZ point = locationPoint.Point;
         XYZ hand = column.HandOrientation;
         XYZ facing = column.FacingOrientation;
@@ -28,7 +29,7 @@ internal static class ColumnDimensionService
         (double sizeX, double sizeY) = ColumnGeometryService.GetProfileSize(column);
 
         // Ось вдоль HandOrientation: размерная линия через центр, длина — габарит по X профиля.
-        Line boundHand = Line.CreateBound(point - sizeX / 2 * hand, point + sizeX / 2 * hand);
+        var boundHand = Line.CreateBound(point - (sizeX / 2 * hand), point + (sizeX / 2 * hand));
         if (!DimensionAxis(column, boundHand, dimDirection: hand, offsetDirection: facing.Negate(),
                 crossSize: sizeY, gridDirection: facing, faceDirection: 0, options, context, logger))
         {
@@ -36,7 +37,7 @@ internal static class ColumnDimensionService
         }
 
         // Ось вдоль FacingOrientation: размерная линия через центр, длина — габарит по X профиля.
-        Line boundFacing = Line.CreateBound(point - sizeX / 2 * facing, point + sizeX / 2 * facing);
+        var boundFacing = Line.CreateBound(point - (sizeX / 2 * facing), point + (sizeX / 2 * facing));
         _ = DimensionAxis(column, boundFacing, dimDirection: facing, offsetDirection: hand,
             crossSize: sizeX, gridDirection: hand, faceDirection: 1, options, context, logger);
     }
@@ -79,7 +80,7 @@ internal static class ColumnDimensionService
             if (textWidth > bound.Length)
             {
                 XYZ position = dimension.TextPosition
-                    + dimDirection * (bound.Length / 2 + textWidth / 2 + twoMmScaled);
+                    + (dimDirection * ((bound.Length / 2) + (textWidth / 2) + twoMmScaled));
                 SetDimensionTextPosition(doc, dimension, position);
             }
         }
@@ -117,8 +118,8 @@ internal static class ColumnDimensionService
                             continue;
                         }
 
-                        double amount = segmentLength.Value / 2 + textWidth / 2 + twoMmScaled;
-                        XYZ position = segment.TextPosition + (shiftLeft ? -1 : 1) * dimDirection * amount;
+                        double amount = (segmentLength.Value / 2) + (textWidth / 2) + twoMmScaled;
+                        XYZ position = segment.TextPosition + ((shiftLeft ? -1 : 1) * dimDirection * amount);
                         SetSegmentTextPosition(doc, segment, position);
                         shiftLeft = !shiftLeft;
                     }
@@ -135,12 +136,12 @@ internal static class ColumnDimensionService
         try
         {
             using Transaction transaction = new(doc);
-            transaction.Start("Создать размер колонны");
+            _ = transaction.Start("Создать размер колонны");
 
             Dimension dimension = doc.Create.NewDimension(view, bound, references, dimensionType);
             ElementTransformUtils.MoveElement(doc, dimension.Id, offset);
 
-            transaction.Commit();
+            _ = transaction.Commit();
             return dimension;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
@@ -153,17 +154,17 @@ internal static class ColumnDimensionService
     private static void SetDimensionTextPosition(Document doc, Dimension dimension, XYZ position)
     {
         using Transaction transaction = new(doc);
-        transaction.Start("Переместить текст размера");
+        _ = transaction.Start("Переместить текст размера");
         dimension.TextPosition = position;
-        transaction.Commit();
+        _ = transaction.Commit();
     }
 
     private static void SetSegmentTextPosition(Document doc, DimensionSegment segment, XYZ position)
     {
         using Transaction transaction = new(doc);
-        transaction.Start("Переместить текст сегмента размера");
+        _ = transaction.Start("Переместить текст сегмента размера");
         segment.TextPosition = position;
-        transaction.Commit();
+        _ = transaction.Commit();
     }
 
     /// <summary>Первая ось, пересекающая размерную линию и направленная параллельно gridDirection.</summary>

@@ -6,10 +6,7 @@ namespace AutoDimensionModule.Tests;
 public class InvisibleBoundLogTests
 {
     [Fact]
-    public void SummarizeEmptyIsEmpty()
-    {
-        Assert.Equal(string.Empty, InvisibleBoundLog.Summarize([]));
-    }
+    public void SummarizeEmptyIsEmpty() => Assert.Equal(string.Empty, InvisibleBoundLog.Summarize([]));
 
     [Fact]
     public void SummarizeNoIdCountsSegmentsWithoutIds()
