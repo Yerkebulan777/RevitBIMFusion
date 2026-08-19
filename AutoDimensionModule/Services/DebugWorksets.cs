@@ -12,7 +12,8 @@ internal sealed record DebugWorksets(
     ElementId Invisible,
     ElementId CrossMerge,
     ElementId Cull,
-    ElementId Final)
+    ElementId Final,
+    ElementId Normal)
 {
     // 01–08: ведущий ноль — иначе Revit сортирует лексикографически, и «10 …» встал бы перед «2 …».
     public const string PerimeterName = "01 DIM Perim";
@@ -24,6 +25,9 @@ internal sealed record DebugWorksets(
     public const string CullName = "07 DIM Cull";
     public const string FinalName = "08 DIM Final";
 
+    // Не стадия конвейера, а индикатор к 08: красный штрих нормали у финальных линий.
+    public const string NormalName = "08 DIM Normal";
+
     public static readonly string[] StyleNames =
     [
         PerimeterName,
@@ -34,6 +38,7 @@ internal sealed record DebugWorksets(
         CrossMergeName,
         CullName,
         FinalName,
+        NormalName,
     ];
 
     // До ведущего нуля: иначе RemovePrevious не находит DetailLine прошлого плагина. Плюс имена
@@ -65,6 +70,7 @@ internal sealed record DebugWorksets(
     public static readonly Color CrossMergeColor = new(50, 115, 205);
     public static readonly Color CullColor = new(22, 68, 155);
     public static readonly Color FinalColor = new(8, 25, 80);
+    public static readonly Color NormalColor = new(255, 0, 0);
 
     public static Color FinishColorForWeight(BoundaryWeight weight) => weight switch
     {
@@ -86,6 +92,7 @@ internal sealed record DebugWorksets(
             PlanDebugLineHelper.EnsureLineStyle(doc, InvisibleName, InvisibleColor),
             PlanDebugLineHelper.EnsureLineStyle(doc, CrossMergeName, CrossMergeColor),
             PlanDebugLineHelper.EnsureLineStyle(doc, CullName, CullColor),
-            PlanDebugLineHelper.EnsureLineStyle(doc, FinalName, FinalColor));
+            PlanDebugLineHelper.EnsureLineStyle(doc, FinalName, FinalColor),
+            PlanDebugLineHelper.EnsureLineStyle(doc, NormalName, NormalColor));
     }
 }

@@ -27,6 +27,7 @@ internal static class RoomDimensionService
             view, stages.Culled, DebugWorksets.CullColor, 5, styles.Cull, log);
         int finalDrawn = DrawDebugLines(
             view, finalLines, DebugWorksets.FinalColor, PlanDebugLineHelper.DefaultWeight, styles.Final, log);
+        int normalDrawn = DrawNormalIndicators(view, finalLines, styles.Normal, log);
 
         log.Dbg(
             "room-stages: finish {Finish}, merge {Merge}, offset {Offset}, invisible {Invisible}, cross-merge {CrossMerge}, culled {Cull}, final {Final}",
@@ -37,6 +38,11 @@ internal static class RoomDimensionService
             crossMergeDrawn,
             cullDrawn,
             finalDrawn);
+
+        if (normalDrawn > 0)
+        {
+            log.Dbg("room-normals: {Drawn}", normalDrawn);
+        }
 
         if (finalDrawn == 0 && finalLines.Count > 0)
         {
@@ -74,6 +80,46 @@ internal static class RoomDimensionService
                     log.Logger,
                     out _,
                     "room-lines: room",
+                    lineStyleId: lineStyleId))
+            {
+                drawn++;
+            }
+        }
+
+        return drawn;
+    }
+
+    // Длина красного штриха нормали у середины финальной линии.
+    private const double NormalIndicatorLengthMm = 50.0;
+
+    // Штрих нормали у каждой финальной линии: от середины в сторону границы помещения, т.е. против
+    // Perpendicular (нормаль — внутрь комнаты, offset шага 4 шёл вдоль неё). Правильный знак — штрих
+    // от offset-линии к finish-границе; инвертированный hint (WRN RoomSide fail) сразу виден: штрих
+    // уходит вглубь комнаты, а сама линия выпадает из merge (06, сонаправленность) и nested-фильтра
+    // (07, встречность) — пара параллельных рядом остаётся несмерженной.
+    private static int DrawNormalIndicators(View view, IReadOnlyList<RoomLine> lines, ElementId lineStyleId, DimLog log)
+    {
+        int drawn = 0;
+
+        foreach (RoomLine line in lines)
+        {
+            XYZ direction = TopologyXyz.ToXyz(line.Direction);
+            XYZ perpendicular = TopologyXyz.ToXyz(line.Perpendicular);
+            XYZ mid = (direction * ((line.AlongMin + line.AlongMax) / 2)) + (perpendicular * line.PerpOffset);
+            XYZ end = mid - (perpendicular * UnitManager.MmToFoot(NormalIndicatorLengthMm));
+            var indicator = Line.CreateBound(
+                new XYZ(mid.X, mid.Y, view.Origin.Z),
+                new XYZ(end.X, end.Y, view.Origin.Z));
+
+            if (PlanDebugLineHelper.TryDraw(
+                    view.Document,
+                    view,
+                    indicator,
+                    DebugWorksets.NormalColor,
+                    PlanDebugLineHelper.DefaultWeight,
+                    log.Logger,
+                    out _,
+                    "room-lines: normal",
                     lineStyleId: lineStyleId))
             {
                 drawn++;
