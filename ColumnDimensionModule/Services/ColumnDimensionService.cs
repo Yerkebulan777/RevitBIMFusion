@@ -76,7 +76,7 @@ internal static class ColumnDimensionService
                 return false;
             }
 
-            double textWidth = TextMeasureService.MeasureTextWidth(doc, view, dimension.ValueString, context.MeasureTextTypeId, scale);
+            double textWidth = TextMeasureService.MeasureTextWidth(doc, view, dimension.ValueString, context.MeasureTextTypeId);
             if (textWidth > bound.Length)
             {
                 XYZ position = dimension.TextPosition
@@ -112,7 +112,7 @@ internal static class ColumnDimensionService
                             continue;
                         }
 
-                        double textWidth = TextMeasureService.MeasureTextWidth(doc, view, segment.ValueString, context.MeasureTextTypeId, scale);
+                        double textWidth = TextMeasureService.MeasureTextWidth(doc, view, segment.ValueString, context.MeasureTextTypeId);
                         if (textWidth <= segmentLength.Value)
                         {
                             continue;
