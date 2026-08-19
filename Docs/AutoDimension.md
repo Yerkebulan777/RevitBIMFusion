@@ -44,5 +44,5 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 
 - Вне основной TX: `ClearRoomPolygonCache` → стадия 1 (1.1 сбор → 1.2 периметр) → 1.4 (Room Bounding, отдельная Commit-TX) → стадии помещений 2 → 3 → 4 → 5 → 6 → 7 → 8.
 - Одна основная TX: снятие debug-линий прошлого запуска → попытка удалить пользовательские стили линий → `Ensure` `01`…`08` → отладочный контур периметра (1.3) → отрисовка помещений (стадии 2–8).
-- После TX: итог `== Итог: периметр {N}, комнаты {M} ==` и DBG-сводка `RoomSide` — выделение в Revit не выполняется.
+- После TX: итог `== Result: perimeter {Perimeter}, rooms {Room} ==` и DBG-сводка `RoomSide` — выделение в Revit не выполняется.
 - Периметр пуст после стадии 1.2 → `Failure`, помещения не считаются.

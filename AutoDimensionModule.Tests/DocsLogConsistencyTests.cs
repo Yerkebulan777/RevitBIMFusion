@@ -21,11 +21,11 @@ public class DocsLogConsistencyTests
     private static readonly string[] LogPrefixes =
     [
         "периметр:", "flood:", "flood-подозрение:", "контур:",
-        "room-boundaries:", "отсев линий:", "room-линии:", "debug-линии:", "debug-стили:",
-        "IFC:", "IFC gaps:",
-        "RB включено", "merge:", "Per-room pipeline:", "room-group:", "room-corners:", "room-stages:", "RoomSide",
-        "== Итог:", "=== AutoDimension:", "знак нормали", "без id",
-        "коротких по весу", "finish-closure (02):",
+        "room-boundaries:", "line cull:", "room-lines:", "debug-линии:", "debug-стили:",
+        "IFC:", "IFC gaps:", "invisible-bound", "boundary-element",
+        "RB enabled", "merge:", "Per-room pipeline:", "room-group:", "room-corners:", "room-stages:", "RoomSide",
+        "== Result:", "=== AutoDimension:", "знак нормали", "без id",
+        "finish-closure (02):",
     ];
 
     private static readonly string[] DocFiles =
@@ -36,10 +36,11 @@ public class DocsLogConsistencyTests
     ];
 
     // Первый строковый литерал вызова логирования — формат-строка. Прямые вызовы MEL
-    // (logger?.LogX, для RevitUtils) и проходки через DimLog (log.Dbg/Warn/Info).
-    // «\??» — null-conditional «?.»: logger?.LogX либо logger.LogX. $-интерполяция не матчится.
+    // (logger?.LogX, для RevitUtils), проходки через DimLog (log.Dbg/Warn) и внутренние
+    // сводки DimLog (голые Dbg/Info/Warn без префикса). «\??» — null-conditional «?.»;
+    // (?<![\w.]) отсекает log.Dbg и чужие методы с тем же именем. $-интерполяция не матчится.
     private static readonly Regex LogCallRegex = new(
-        @"(?:logger\??\.Log(?:Information|Warning|Debug|Error|Critical)|log\.(?:Info|Dbg|Warn))\(\s*(?:[^""]*?,\s*)?(""[^""\\]*(?:\\.[^""\\]*)*"")",
+        @"(?:logger\??\.Log(?:Information|Warning|Debug|Error|Critical)|log\.(?:Info|Dbg|Warn)|(?<![\w.])(?:Info|Dbg|Warn))\(\s*(?:[^""]*?,\s*)?(""[^""\\]*(?:\\.[^""\\]*)*"")",
         RegexOptions.Compiled);
 
     private static readonly Regex BacktickRegex = new("`([^`]+)`", RegexOptions.Compiled);

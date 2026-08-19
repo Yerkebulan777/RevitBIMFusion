@@ -170,7 +170,7 @@ Runtime: pad колонн = `PerimeterGridCellMm`; вес линий перим�
 ## Диагностика периметра
 
 Периметр (шаги 2–3: `PerimeterElementFinder`, `PerimeterContour`, `PerimeterDimensionService`) в лог
-не пишет — единственный след — итоговая строка `== Итог: периметр {N}, комнаты {M} ==`.
+не пишет — единственный след — итоговая строка `== Result: perimeter {Perimeter}, rooms {Room} ==`.
 Диагностика — по отладочным линиям на виде (`01 DIM Perim`: чёрные — валидные стороны, красные —
 висящие оси фасада).
 
@@ -178,7 +178,7 @@ Runtime: pad колонн = `PerimeterGridCellMm`; вес линий перим�
 |---------|--------------|
 | Пустой периметр | `perimeterFindResult.SelectedCount == 0` → `DimensionResult.Failure("Наружные элементы периметра не найдены.")` |
 | Стена не попала в периметр | стена не собрана `CollectVisibleElements` (невидима на виде); далее — `PerimeterElementFinder` (flood-классификация, порог `PerimeterMinFacadeLengthMm`) |
-| Стена без Room Bounding | счётчики `витражей` / `в группах` в DBG `RB включено …` (витражи, стены в группах и без параметра пропускаются) |
+| Стена без Room Bounding | счётчики `витражей` / `в группах` в DBG `RB enabled …` (витражи, стены в группах и без параметра пропускаются) |
 | Красный контур не нарисован / частичный контур | на виде: 0 чёрных линий после `PerimeterContour.Build` → смотреть `WallContourRayCloser.Close` / `TryStitchFallback` |
 | Разрыв контура 500–ray мм | conjugacy endpoint band / spur L (не только flood), шаг 3 |
 | Tip-to-tip ≤ ray, line-hit не у tip | hang↔hang bridge закрывает пару (не красный Hang), шаг 3 |
