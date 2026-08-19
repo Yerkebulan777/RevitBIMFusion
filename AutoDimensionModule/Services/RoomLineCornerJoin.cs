@@ -22,12 +22,10 @@ internal static class RoomLineCornerJoin
         double maxJoin,
         double perpendicularTolerance,
         out AxisSpan extendedLeft,
-        out AxisSpan extendedRight,
-        out TopologyPoint corner)
+        out AxisSpan extendedRight)
     {
         extendedLeft = left;
         extendedRight = right;
-        corner = default;
 
         if (Math.Abs(left.Direction.Dot(right.Direction)) > perpendicularTolerance)
         {
@@ -78,12 +76,8 @@ internal static class RoomLineCornerJoin
             AlongMin = Math.Min(right.AlongMin, rightAlong),
             AlongMax = Math.Max(right.AlongMax, rightAlong),
         };
-        corner = hit.Value;
         return true;
     }
-
-    internal static bool IsNearCorner(TopologyPoint point, TopologyPoint corner, double maxJoin) =>
-        point.DistanceTo(corner) <= maxJoin;
 
     private static double GapToHit(double alongMin, double alongMax, double alongHit) => alongHit < alongMin ? alongMin - alongHit : alongHit > alongMax ? alongHit - alongMax : 0;
 }

@@ -33,14 +33,14 @@ internal sealed class DimLog(ILogger? logger)
     private double _maxGapMm;
     private int _gapInserted, _gapCorners, _gapCollinear;
     private int _finishBridges;
-    private int _cornerHits, _cornerStubs;
+    private int _cornerHits;
     private int _ifcClosed, _ifcOpen, _ifcEmpty;
     private readonly HashSet<string> _unrecognizedGroups = new(StringComparer.Ordinal);
 
     // Per-room блок: снимок счётчиков на BeginRoom → дельты на FinishRoom.
     private readonly StringBuilder _passes = new();
     private readonly List<InvisibleBoundLog.Hit> _invisibleHits = [];
-    private int _roomNoId, _roomCornerHits, _roomCornerStubs;
+    private int _roomNoId, _roomCornerHits;
 
     public void NoId() => _noId++;
     public void ShortCulled() => _shortCulled++;
@@ -57,7 +57,6 @@ internal sealed class DimLog(ILogger? logger)
     public void RayInverted() => _rayInverted++;
     public void PrevInherited() => _prevInherited++;
     public void CornerExtended() => _cornerHits++;
-    public void CornerStubDropped() => _cornerStubs++;
     public void IfcClosed() => _ifcClosed++;
     public void IfcOpen() => _ifcOpen++;
     public void IfcEmpty() => _ifcEmpty++;
@@ -84,7 +83,6 @@ internal sealed class DimLog(ILogger? logger)
         _invisibleHits.Clear();
         _roomNoId = _noId;
         _roomCornerHits = _cornerHits;
-        _roomCornerStubs = _cornerStubs;
     }
 
     public void FinishRoom(int segments, int finish, int local, bool emptyIfc, bool openIfc)
@@ -117,12 +115,10 @@ internal sealed class DimLog(ILogger? logger)
             .AppendLine(" after local merge");
 
         int cornerHits = _cornerHits - _roomCornerHits;
-        int cornerStubs = _cornerStubs - _roomCornerStubs;
-        if (cornerHits > 0 || cornerStubs > 0)
+        if (cornerHits > 0)
         {
             _ = _passes.Append("    corners: ").Append(cornerHits)
-                .Append(" ends extended, ").Append(cornerStubs)
-                .AppendLine(" stubs dropped");
+                .AppendLine(" ends extended");
         }
 
         int noId = _noId - _roomNoId;
@@ -169,9 +165,9 @@ internal sealed class DimLog(ILogger? logger)
             Dbg("Per-room pipeline:{Passes}", _passes);
         }
 
-        if (_cornerHits > 0 || _cornerStubs > 0)
+        if (_cornerHits > 0)
         {
-            Dbg("room-corners: {Hits} ends extended, {Stubs} stubs dropped", _cornerHits, _cornerStubs);
+            Dbg("room-corners: {Hits} ends extended", _cornerHits);
         }
 
         if (_unrecognizedGroups.Count > 0)

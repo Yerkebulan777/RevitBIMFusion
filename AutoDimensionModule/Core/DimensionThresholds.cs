@@ -44,12 +44,10 @@ internal static class DimensionThresholds
 
     // ── Finish-контур помещений + merge внутри комнаты ───────────────────────────────
 
-    // Допуск поперечного сближения границ при merge (Δperp); он же — длина короткого торца,
-    // снимаемого у закрытого угла Г (шаг 3.1).
+    // Допуск поперечного сближения границ при merge (Δperp).
     public const double FinishBoundaryMergeMm = 300.0;
     // Дотяг конца до пересечения при закрытии перпендикулярного угла Г (шаг 3, внутри комнаты).
-    // Тот же бюджет, что у along-gap merge: разрыв контура до 1000 мм закрываем и в углу.
-    public const double CornerJoinMaxMm = 1000.0;
+    public const double CornerJoinMaxMm = 500.0;
     // Допуск сопоставления элементов границы.
     public const double ElementMatchToleranceMm = 300.0;
     // Ray-fallback и prev-id привязки (шаг 2.5): луч и наследование предыдущего ElementId петли
