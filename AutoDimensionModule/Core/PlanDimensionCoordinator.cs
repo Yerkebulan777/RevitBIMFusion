@@ -97,7 +97,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         }
     }
 
-    // Стадия 3 — локальный merge. Стадия 5 — отсев чисто Invisible. Стадия 6 — общий merge всех линий.
+    // Стадия 3 — локальный merge + угол Г. Стадия 5 — отсев чисто Invisible. Стадия 6 — общий merge всех линий.
     // Стадия 7 — hole-пары + shared/вложенные. Стадии 2-4 — в CollectBoundaryLines;
     // стадия 8 — RoomLineWallExtender.Extend в CollectRooms (после Commit RB, до отката группы).
     private static RoomCollectResult CollectRoomBoundaries(ViewPlan view, DimLog log)

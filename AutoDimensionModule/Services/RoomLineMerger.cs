@@ -22,31 +22,32 @@ internal static class RoomLineMerger
             ? _roomHoleCollinearGapFt
             : _collinearGapFt;
 
-    public static List<RoomLine> MergeInsideRoom(IReadOnlyList<RoomLine> roomLines, IReadOnlyList<TopologyPoint> priorCorners, DimLog log)
+    public static List<RoomLine> MergeInsideRoom(IReadOnlyList<RoomLine> roomLines, DimLog log)
     {
         if (!IsSmallRoom(roomLines))
         {
-            return CloseVisibleAndAppendInvisible(MergeNearest(roomLines, preferShort: true, log), priorCorners, log);
+            return CloseVisibleAndAppendInvisible(MergeNearest(roomLines, preferShort: true, log), log);
         }
 
         (List<RoomLine> visibleLines, List<RoomLine> invisibleLines) = SeparateInvisible(roomLines);
         List<RoomLine> localMerged = ClosePerpendicularCorners(
-            MergeNearest(visibleLines, preferShort: true, log), priorCorners, log);
+            MergeNearest(visibleLines, preferShort: true, log), log);
         localMerged.AddRange(invisibleLines);
         return localMerged;
     }
 
     // Общий greedy merge всех линий после отсева Invisible: те же пороги, что у шага 3.
-    // Room.Id не смотрим — пара из одной комнаты и из разных равноправны. Угол Г — по всему набору.
+    // Room.Id не смотрим — пара из одной комнаты и из разных равноправны. Угол Г сюда не входит:
+    // он закрывается один раз на шаге 3, после локального merge, до offset.
     public static List<RoomLine> MergeLines(IReadOnlyList<RoomLine> lines, DimLog log) =>
-        ClosePerpendicularCorners(MergeNearest(lines, preferShort: true, log), priorCorners: [], log);
+        MergeNearest(lines, preferShort: true, log);
 
-    // После коллинеарного merge: перпендикулярные линии дотягиваются до пересечения
-    // (угол Г), если hit у конца или за концом (в пределах CornerJoinMaxMm) хотя бы одной из них.
-    // Т-стык — hit строго ВНУТРИ along-интервала обеих линий — не закрывается. Короткие линии
-    // участвуют наравне с длинными. Короткий торец у закрытого угла снимается. Встречные
-    // параллельные не трогаем. Шаг 3 — внутри комнаты; шаг 6 (`MergeLines`) — по всем линиям.
-    private static List<RoomLine> ClosePerpendicularCorners(IReadOnlyList<RoomLine> lines, IReadOnlyList<TopologyPoint> priorCorners, DimLog log)
+    // После коллинеарного merge внутри комнаты (шаг 3): перпендикулярные линии дотягиваются до
+    // пересечения (угол Г), если hit у конца или за концом (в пределах CornerJoinMaxMm) хотя бы
+    // одной из них. Т-стык — hit строго ВНУТРИ along-интервала обеих линий — не закрывается.
+    // Короткие линии участвуют наравне с длинными. Короткий торец у закрытого угла снимается.
+    // Встречные параллельные не трогаем. Единственное место закрытия угла Г в room-flow.
+    private static List<RoomLine> ClosePerpendicularCorners(IReadOnlyList<RoomLine> lines, DimLog log)
     {
         if (lines.Count < 2)
         {
@@ -61,9 +62,7 @@ internal static class RoomLineMerger
             alongMax[i] = lines[i].AlongMax;
         }
 
-        // Углы, закрытые на стадии 02 (RoomFinishGapCloser), тоже участвуют в снятии торцов:
-        // пара, сведённая на 02, на 03 даёт gap == 0 и не детектируется как угол.
-        var corners = new List<TopologyPoint>(priorCorners);
+        var corners = new List<TopologyPoint>();
         for (int i = 0; i < lines.Count; i++)
         {
             for (int j = i + 1; j < lines.Count; j++)
@@ -236,10 +235,10 @@ internal static class RoomLineMerger
         lines.Count > 0
             && UnitManager.FootSqToMeterSq(lines[0].Dominant.Room.Area) < DimensionThresholds.SmallRoomAreaM2;
 
-    private static List<RoomLine> CloseVisibleAndAppendInvisible(IReadOnlyList<RoomLine> lines, IReadOnlyList<TopologyPoint> priorCorners, DimLog log)
+    private static List<RoomLine> CloseVisibleAndAppendInvisible(IReadOnlyList<RoomLine> lines, DimLog log)
     {
         (List<RoomLine> visibleLines, List<RoomLine> invisibleLines) = SeparateInvisible(lines);
-        List<RoomLine> closed = ClosePerpendicularCorners(visibleLines, priorCorners, log);
+        List<RoomLine> closed = ClosePerpendicularCorners(visibleLines, log);
         closed.AddRange(invisibleLines);
         return closed;
     }

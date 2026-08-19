@@ -86,15 +86,16 @@ internal static class RoomBoundaryCollector
         IfcKind ifc = ProcessRoom(room, view, wallAxes, roomSegments, invisibleHints, log);
 
         // Стадия 02 забирает полный контур комнаты, без отсева по видимости. Дотяг коллинеарных
-        // разрывов и углов Г — до локального merge, чтобы 02 показывал уже замкнутый контур.
+        // разрывов — до локального merge, чтобы мост был виден на 02. Угол Г — на 03, после merge.
         List<RoomLine> roomFinish = RoomOffsetLineBuilder.Build(roomSegments, log);
         RoomFinishClosure finishClosure = RoomFinishGapCloser.Close(roomFinish);
         finishLines.AddRange(finishClosure.Lines);
-        log.FinishClosure(finishClosure.GapBridges, finishClosure.CornerExtensions);
+        log.FinishClosure(finishClosure.GapBridges);
 
-        // Стадия 03: жадный merge внутри комнаты. Чисто Invisible остаются на снимках 03/04
-        // без участия в merge малой комнаты и снимаются оркестратором на шаге 05.
-        List<RoomLine> roomLocal = RoomLineMerger.MergeInsideRoom(finishClosure.Lines, finishClosure.Corners, log);
+        // Стадия 03: жадный merge внутри комнаты, затем единственное закрытие угла Г.
+        // Чисто Invisible остаются на снимках 03/04 без участия в merge малой комнаты
+        // и снимаются оркестратором на шаге 05.
+        List<RoomLine> roomLocal = RoomLineMerger.MergeInsideRoom(finishClosure.Lines, log);
         localMerged.AddRange(roomLocal);
 
         log.FinishRoom(

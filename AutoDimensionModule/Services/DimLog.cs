@@ -32,7 +32,7 @@ internal sealed class DimLog(ILogger? logger)
     private int _contourGaps;
     private double _maxGapMm;
     private int _gapInserted, _gapCorners, _gapCollinear;
-    private int _finishBridges, _finishCornerEnds;
+    private int _finishBridges;
     private int _cornerHits, _cornerStubs;
     private int _ifcClosed, _ifcOpen, _ifcEmpty;
     private readonly HashSet<string> _unrecognizedGroups = new(StringComparer.Ordinal);
@@ -76,11 +76,7 @@ internal sealed class DimLog(ILogger? logger)
         _gapCollinear += collinear;
     }
 
-    public void FinishClosure(int bridges, int cornerEnds)
-    {
-        _finishBridges += bridges;
-        _finishCornerEnds += cornerEnds;
-    }
+    public void FinishClosure(int bridges) => _finishBridges += bridges;
 
     public void BeginRoom(Room room)
     {
@@ -163,10 +159,9 @@ internal sealed class DimLog(ILogger? logger)
                 _gapInserted, _gapCorners, _gapCollinear);
         }
 
-        if (_finishBridges > 0 || _finishCornerEnds > 0)
+        if (_finishBridges > 0)
         {
-            Dbg("finish-closure (02): {Bridges} gaps bridged, {Ends} ends extended",
-                _finishBridges, _finishCornerEnds);
+            Dbg("finish-closure (02): {Bridges} gaps bridged", _finishBridges);
         }
 
         if (_passes.Length > 0)
