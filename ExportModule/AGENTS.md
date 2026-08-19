@@ -42,7 +42,7 @@ ExportCommandHandler ──┴→ ExportCoordinator.Export → CanExport → IEx
 | `Processors/DataExportProcessor.cs` | Markdown-снимок элементов → `{Base}/08_DATA/{RevitFileName}.md` |
 | `Services/SheetExportService.cs` | `ExportSheets` — пакетный цикл листов (стоп на первой ошибке, ошибки в `Errors` + лог), `BuildIncompleteBatchMessage` |
 | `Services/PdfFilesMerger.cs` | Merge PDF по порядку Project Browser, закладки `ExportName` |
-| `Services/NwcViewService.cs` | 3D-вид для NWC (reuse по Levenshtein > 0.5, cleanup при неудаче) |
+| `Services/NwcViewService.cs` | 3D-вид для NWC (reuse при точном совпадении имени, cleanup при неудаче) |
 | `Services/ElementDataExporter.cs`, `ElementDataAggregator.cs` | DATA: категории → (категория, тип) → параметры, Markdown |
 | `Infrastructure/VirtualPrinterQueue.cs` | Мьютексы `Global\VirtualPrinter{Имя}`, случайный старт сканирования, ожидание 5 мин |
 | `Infrastructure/SheetFormatGrouper.cs` | ГОСТ/ISO A0–A4 + удлинённые, допуск 3 мм, группы (формат, ориентация) |

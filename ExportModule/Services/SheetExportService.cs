@@ -66,7 +66,7 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
     }
 
 
-    private static void AppendError(StringBuilder errors, ref int errorCount, string format, params object?[] args)
+    internal static void AppendError(StringBuilder errors, ref int errorCount, string format, params object?[] args)
     {
         _ = errors.AppendFormat(CultureInfo.InvariantCulture, format, args);
         _ = errors.AppendLine();

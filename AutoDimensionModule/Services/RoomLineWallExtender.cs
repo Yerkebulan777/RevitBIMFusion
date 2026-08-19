@@ -102,7 +102,7 @@ internal static class RoomLineWallExtender
 
         // Целимся в ближнюю грань, а не в ось стены; конец уже за гранью → не двигаем.
         // reach > 0 — попадание, счётчик дотянутых концов ведёт вызывающий.
-        return RoomLineExtensionPolicy.ResolveWallReach(wallFaceDistance, maxReach);
+        return wallFaceDistance is { } faceDistance && faceDistance <= maxReach ? faceDistance : 0;
     }
 
     // Общая для шага 7 и ray-fallback привязки (шаг 2.5) коллекция осей стен активного вида.

@@ -122,7 +122,7 @@ ExportCoordinator.Export(uidoc, request)
 
 ## NWC (`NwcExportProcessor` + `NwcViewService`)
 
-1. 3D-вид `3DNavisView`: переиспользуется (Levenshtein-похожесть имени > 0.5) или создаётся; конфигурация `Fine` + `ShadingWithEdges`; скрытие категорий Mass/Lines и элементов с префиксом `#`. Созданный при неудаче вид удаляется (`CleanupFailedExport`).
+1. 3D-вид `3DNavisView`: переиспользуется при точном совпадении имени или создаётся; конфигурация `Fine` + `ShadingWithEdges`; скрытие категорий Mass/Lines и элементов с префиксом `#`. Созданный при неудаче вид удаляется (`CleanupFailedExport`).
 2. Опции: `ExportScope.View`, `Coordinates.Shared`, `ConvertElementProperties`, `ExportRoomAsAttribute`, `DivideFileIntoLevels` (Room/Links/Urls/Parts — off).
 3. `FileValidator.Verify` → `Success(outputPath)` / `Failure`.
 

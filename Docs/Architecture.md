@@ -10,13 +10,12 @@ RevitBIMFusion.sln
 ├── ExportModule/                 Module — export processors
 ├── WorkerBridge/                 Bridge — TaskFile/ResultFile
 ├── AutoDimensionModule/          Module — auto-dimension (ribbon)
-└── VerticalReinforcementModule/  Module — wall reinforcement scaffold
 ```
 
 | Category | Project | Role |
 |----------|---------|------|
 | Host | `RevitBIMFusion` | `IExternalApplication`, composition root |
-| Module | `ExportModule`, `AutoDimensionModule`, `VerticalReinforcementModule` | Feature logic: `ExportModule` — интерактивная ribbon-команда + headless через Worker/TaskFile; `AutoDimensionModule` — интерактивная ribbon-команда; `VerticalReinforcementModule` — каркас для вертикального армирования стен |
+| Module | `ExportModule`, `AutoDimensionModule` | Feature logic: `ExportModule` — интерактивная ribbon-команда + headless через Worker/TaskFile; `AutoDimensionModule` — интерактивная ribbon-команда |
 | Bridge | `WorkerBridge` | XML contract adapter |
 | Infra | `CommonUtils`, `RevitUtils` | Stateless helpers |
 

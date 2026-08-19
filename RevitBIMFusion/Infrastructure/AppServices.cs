@@ -5,7 +5,6 @@ using ExportModule.Infrastructure;
 using ExportModule.Processors;
 using ExportModule.Services;
 using RevitBIMFusion.Commands;
-using VerticalReinforcementModule.Core;
 using WorkerBridge.Commands;
 using WorkerBridge.Services;
 
@@ -67,10 +66,7 @@ public static class AppServices
         // ── 4. Исполнитель WorkerBridge ────────────────────────
         _executor = new TaskExecutor(exportCoordinator, LoggerFactory.CreateLogger<TaskExecutor>());
 
-        // ── 5. Обязательная инициализация нового модуля ──────
-        _ = new VerticalReinforcementCoordinator(LoggerFactory.CreateLogger<VerticalReinforcementCoordinator>());
-
-        // ── 6. Публикация готового резолвера ───────────────────
+        // ── 5. Публикация готового резолвера ───────────────────
         HandlerRegistry.SetResolver(ResolveHandlerType);
 
         // _initialized остаётся false при исключении выше — повторный вызов Initialize() может восстановиться.

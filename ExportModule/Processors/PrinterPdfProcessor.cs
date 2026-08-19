@@ -98,7 +98,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     {
         if (!manager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
         {
-            AppendError(errors, ref errorCount, "Format {0}: paper size unavailable.", group.Format.Name);
+            SheetExportService.AppendError(errors, ref errorCount, "Format {0}: paper size unavailable.", group.Format.Name);
             logger.LogWarning("Format {Format}: paper size unavailable", group.Format.Name);
             return false;
         }
@@ -112,7 +112,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             return true;
         }
 
-        AppendError(errors, ref errorCount, "Format {0}: {1} error(s): {2}", group.Format.Name, result.ErrorCount, result.Errors);
+        SheetExportService.AppendError(errors, ref errorCount, "Format {0}: {1} error(s): {2}", group.Format.Name, result.ErrorCount, result.Errors);
         return false;
     }
 
@@ -166,14 +166,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
                 errors,
                 errorCount,
                 $"Сбой слияния PDF — напечатано {printedCount} из {totalCount}, слито {mergedSheets}: {reason}"));
-    }
-
-
-    private static void AppendError(StringBuilder errors, ref int errorCount, string format, params object?[] args)
-    {
-        _ = errors.AppendFormat(System.Globalization.CultureInfo.InvariantCulture, format, args);
-        _ = errors.AppendLine();
-        errorCount++;
     }
 
 

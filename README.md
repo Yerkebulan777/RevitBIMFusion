@@ -19,7 +19,6 @@ RevitUtils/               Revit helpers
 ExportModule/             Export
 WorkerBridge/             XML contract
 AutoDimensionModule/      Auto-dimension
-VerticalReinforcementModule/  Wall reinforcement scaffold
 ```
 
 Details: [`Docs/Architecture.md`](Docs/Architecture.md)

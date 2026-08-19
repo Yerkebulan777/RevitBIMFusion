@@ -24,6 +24,11 @@ obj/
 .superpowers/
 .worktrees/
 
+# Tool/agent runtime state (SQLite cache, per-session plans)
+.freebuff/
+**/.zcode/plans/
+**/.kilo/plans/
+
 # OS generated files
 .DS_Store
 Thumbs.db
