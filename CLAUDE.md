@@ -43,6 +43,10 @@ dotnet build RevitBIMFusion/RevitBIMFusion.csproj -c "Debug.R23"   # депло�
 
 Если Revit открыт во время деплоя — перезапустите его, иначе старая DLL остаётся в памяти.
 
+## Tests
+
+Единственный тест-проект — `AutoDimensionModule.Tests` (xunit). Тесты всегда **один TFM — `net8.0`**: без мульти-таргета, без конфигураций по Revit-версиям и без `#if REVIT20xx`. Тестируется только чистая логика без Revit API — исходники модулей линкуются `<Compile Include>`; новый тест добавляется в этот же проект, отдельные NET-версии для тестов не заводятся. Запуск: локально `dotnet test AutoDimensionModule.Tests`, в CI — одна конфигурация `Debug.R25` (build.yml).
+
 ## Architecture
 
 1. **Composition root:** `AppServices.Initialize()` — сервисы, процессоры, `HandlerRegistry`.
@@ -71,6 +75,7 @@ dotnet build RevitBIMFusion/RevitBIMFusion.csproj -c "Debug.R23"   # депло�
 | `WorkerBridge` | TaskFile/ResultFile XML | [AGENTS.md](WorkerBridge/AGENTS.md) — contract flow |
 | `AutoDimensionModule` | Auto-dimension (ribbon only) | [AGENTS.md](AutoDimensionModule/AGENTS.md) — алгоритм |
 | `ColumnDimensionModule` | Column dimensioning (ribbon only) | [AGENTS.md](ColumnDimensionModule/AGENTS.md) — порт ColumnDimensioner |
+| `AutoDimensionModule.Tests` | xunit-тесты чистой логики (только net8.0) | [Tests](#tests) |
 
 ## Development
 

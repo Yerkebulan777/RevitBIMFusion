@@ -22,8 +22,8 @@ public class DocsLogConsistencyTests
     [
         "периметр:", "flood:", "flood-подозрение:", "контур:",
         "room-boundaries:", "line cull:", "room-lines:", "room-normals:", "debug-линии:", "debug-стили:",
-        "IFC:", "IFC gaps:", "invisible-bound", "boundary-element",
-        "RB enabled", "merge:", "Per-room pipeline:", "room-group:", "room-corners:", "room-stages:", "RoomSide",
+        "IFC:", "IFC gaps:", "invisible-bound", "boundary-element", "boundary-id",
+        "RB enabled", "merge:", "Per-room pipeline:", "room-group:", "room-stages:", "RoomSide",
         "== Result:", "=== AutoDimension:", "знак нормали", "без id",
         "finish-closure (02):",
     ];
@@ -36,11 +36,11 @@ public class DocsLogConsistencyTests
     ];
 
     // Первый строковый литерал вызова логирования — формат-строка. Прямые вызовы MEL
-    // (logger?.LogX, для RevitUtils), проходки через DimLog (log.Dbg/Warn) и внутренние
-    // сводки DimLog (голые Dbg/Info/Warn без префикса). «\??» — null-conditional «?.»;
+    // (logger?.LogX, для RevitUtils), проходки через DimLog (log.Dbg/Warn/Error) и внутренние
+    // сводки DimLog (голые Dbg/Info/Warn/Error без префикса). «\??» — null-conditional «?.»;
     // (?<![\w.]) отсекает log.Dbg и чужие методы с тем же именем. $-интерполяция не матчится.
     private static readonly Regex LogCallRegex = new(
-        @"(?:logger\??\.Log(?:Information|Warning|Debug|Error|Critical)|log\.(?:Info|Dbg|Warn)|(?<![\w.])(?:Info|Dbg|Warn))\(\s*(?:[^""]*?,\s*)?(""[^""\\]*(?:\\.[^""\\]*)*"")",
+        @"(?:logger\??\.Log(?:Information|Warning|Debug|Error|Critical)|log\.(?:Info|Dbg|Warn|Error)|(?<![\w.])(?:Info|Dbg|Warn|Error))\(\s*(?:[^""]*?,\s*)?(""[^""\\]*(?:\\.[^""\\]*)*"")",
         RegexOptions.Compiled);
 
     private static readonly Regex BacktickRegex = new("`([^`]+)`", RegexOptions.Compiled);

@@ -21,7 +21,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 |---|---|---|---|
 | 1 | `01 DIM Perim` | Периметр: сбор элементов → flood-поиск наружного контура → debug-контур | [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) |
 | 2 | `02 DIM Finish` | finish-контур помещения (IFC), привязка ElementId, вес грани, коллинеарные разрывы | [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) |
-| 3 | `03 DIM Merge` | Локальный жадный merge внутри комнаты + закрытие угла Г | `AutoDimension-Rooms.md` |
+| 3 | `03 DIM Merge` | Локальный жадный merge внутри комнаты (только коллинеарные) | `AutoDimension-Rooms.md` |
 | 4 | `04 DIM Offset` | Табличный offset внутрь помещения | `AutoDimension-Rooms.md` |
 | 5 | `05 DIM Invisible` | Отсев чисто `Invisible` (оставшиеся линии) | `AutoDimension-Rooms.md` |
 | 6 | `06 DIM CrossMerge` | Общий greedy merge всех линий (комната не важна) | `AutoDimension-Rooms.md` |

@@ -2,8 +2,10 @@
 
     <PropertyGroup>
         <!--
-            net8.0: тесты без Revit/Windows — сверка строк логов в доках с формат-строками кода
-            (читаются текстовые файлы, Revit API не нужен).
+            Тесты — всегда один TFM net8.0: без мульти-таргета, без конфигураций по
+            Revit-версиям и без #if REVIT20xx (правило — CLAUDE.md → Tests).
+            Тесты без Revit/Windows: чистая логика линкуется Compile Include,
+            сверка строк логов в доках читает текстовые файлы.
         -->
         <TargetFramework>net8.0</TargetFramework>
         <AssemblyName>AutoDimensionModule.Tests</AssemblyName>
