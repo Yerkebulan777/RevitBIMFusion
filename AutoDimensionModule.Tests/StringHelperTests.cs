@@ -48,10 +48,7 @@ public class StringHelperTests
     }
 
     [Fact]
-    public void TrimUserNameSuffixIgnoresCase()
-    {
-        Assert.Equal("Общая модель", StringHelper.TrimUserNameSuffix("Общая модель_ivanov", "Ivanov"));
-    }
+    public void TrimUserNameSuffixIgnoresCase() => Assert.Equal("Общая модель", StringHelper.TrimUserNameSuffix("Общая модель_ivanov", "Ivanov"));
 
     [Fact]
     public void TrimUserNameSuffixKeepsNameWhenNoSuffix()
