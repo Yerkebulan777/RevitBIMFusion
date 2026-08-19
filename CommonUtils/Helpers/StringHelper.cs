@@ -5,23 +5,12 @@ namespace CommonUtils.Helpers;
 public static class StringHelper
 {
     private const int DefaultMaxNameLength = 100;
-    private const int MaxSheetExportNameLength = 125;
-    private const int MaxRevitFilePrefixLength = 25;
-
     private static readonly HashSet<char> _invalidFileNameChars = [.. Path.GetInvalidFileNameChars()];
 
 
-    /// <summary>Стандарт имени листа при экспорте DWG/PDF: "[Имя файла] - Лист-[№] - [Имя листа]".
-    /// Имя файла длиннее 25 символов игнорируется. Имя очищается до допустимых
-    /// для Autodesk/Windows/принтера символов и ограничено 125 символами
-    /// (обрезка по последнему пробелу с "...").</summary>
-    public static string BuildSheetExportName(string revitFileName, string sheetNumber, string sheetName)
-    {
-        string prefix = revitFileName.Length <= MaxRevitFilePrefixLength ? $"{revitFileName} - " : string.Empty;
-
-        return $"{prefix}Лист-{sheetNumber} - {sheetName}"
-            .GetSafeFileName(MaxSheetExportNameLength);
-    }
+    /// <summary>Формирует безопасное имя листа для экспорта PDF/DWG.</summary>
+    public static string BuildSheetExportName(string sheetNumber, string sheetName) =>
+        $"Лист-{sheetNumber} - {sheetName}".GetSafeFileName();
 
 
     /// <summary>Вырезает из имени файла суффикс "_{имя пользователя}" — так Revit называет локальный файл

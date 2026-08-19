@@ -49,13 +49,13 @@ ExportCoordinator.Export(uidoc, request)
 
 ## Стандарт имени листа (`BuildSheetExportName`)
 
-Формат: `{prefix}Лист-{№} - {Имя}` → через `GetSafeFileName(125)`:
+Формат: `Лист-{№} - {Имя}` → через `GetSafeFileName(100)`:
 
-- `prefix` = `"{RevitFileName} - "` **только если** `RevitFileName.Length ≤ 25`; длиннее — без префикса.
-- Потолок **125 символов**: обрезка по последнему пробелу + `...`; нет пробела — жёстко 122 символа + `...`.
+- Имя Revit-файла не входит в имя экспортируемого листа.
+- Потолок **100 символов**: обрезка по последнему пробелу + `...`; нет пробела — жёстко 97 символов + `...`.
 - Санитайзер (`GetSafeFileName`): Windows-недопустимые символы, Autodesk-DWG-недопустимые (`,`, `;`, `=`), управляющие, Unicode `Format`/`Surrogate` (рассинхрон с драйвером принтера); trim и удаление завершающих точек. Пустой результат — `ArgumentException`.
 - Идентификация листа в логах/ошибках/ResultFile — **только `SheetNumber`** (`Sheet {номер}: {причина}`). `ExportName` — только имя файла и закладка PDF.
-- Примеры и крайние случаи — `AutoDimensionModule.Tests/StringHelperTests.cs` (`BuildSheetExportNameFollowsStandard`, `…IgnoresRevitFileNameLongerThan25Chars`, `…TruncatesTo125ByLastSpace`, `…StripsAutodeskWindowsAndNonUtf8Chars`).
+- Примеры и крайние случаи — `AutoDimensionModule.Tests/StringHelperTests.cs` (`BuildSheetExportNameUsesSheetNumberAndNameOnly`, `…LimitsResultTo100Characters`, `…PreservesCyrillicAndRemovesUnsafeCharacters`).
 
 ## Все пути
 
@@ -88,7 +88,7 @@ ExportCoordinator.Export(uidoc, request)
 
 ### Temp-каталоги (листовые форматы)
 
-`SheetProcessorBase.CreateTempDirectory` → `%TEMP%/{RevitFileName}-{GUID}` — **уникален на запуск** (GUID), создаётся `EnsureCreated`, удаляется в `finally` (DWG — `Directory.Delete(recursive)`, PDF — тоже + `printer.ResetToDefaults`). Уникальность исключает leftover от прошлого сбоя (PDF: Revit «The files already exist!», лог S9 ОРС04). Внутри файлы уникальны по номеру листа: `{ExportName}.pdf` / `{ExportName}.dwg`.
+`SheetProcessorBase.CreateTempDirectory` → `%TEMP%/RBF-{GUID}` — **уникален на запуск** (GUID), создаётся `EnsureCreated`, удаляется в `finally` (DWG — `Directory.Delete(recursive)`, PDF — тоже + `printer.ResetToDefaults`). Короткое имя ограничивает длину пути для Windows-принтеров; GUID исключает leftover от прошлого сбоя (PDF: Revit «The files already exist!», лог S9 ОРС04). Внутри файлы уникальны по номеру листа: `{ExportName}.pdf` / `{ExportName}.dwg`.
 
 ### Логи (`CommonUtils.Logging.LogManager`)
 

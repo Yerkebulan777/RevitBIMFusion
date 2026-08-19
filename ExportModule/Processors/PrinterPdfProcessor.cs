@@ -32,7 +32,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             VirtualPrinterBase printer = queue.Printer;
 
-            string tempDir = CreateTempDirectory(request);
+            string tempDir = CreateTempDirectory();
             SetupPrintManager(uidoc.Document, printer, tempDir);
 
             logger.LogInformation("PDF temp: {TempDir}", tempDir);
@@ -44,7 +44,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
                 foreach (SheetFormatGroup group in groups)
                 {
                     // Первая ошибка группы — конец выполнения: остальные группы не печатаем, merge не вызываем.
-                    if (!TryPrintFormatGroup(uidoc, printer.VirtualPrinterName, group, tempDir, errors, ref errorCount, request.IsColorEnabled, request.RevitFileName))
+                    if (!TryPrintFormatGroup(uidoc, printer.VirtualPrinterName, group, tempDir, errors, ref errorCount, request.IsColorEnabled))
                     {
                         break;
                     }
@@ -94,7 +94,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private bool TryPrintFormatGroup(UIDocument uidoc, string printerName, SheetFormatGroup group, string tempPath, StringBuilder errors, ref int errorCount, bool isColorEnabled, string revitFileName)
+    private bool TryPrintFormatGroup(UIDocument uidoc, string printerName, SheetFormatGroup group, string tempPath, StringBuilder errors, ref int errorCount, bool isColorEnabled)
     {
         if (!manager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
         {
@@ -105,7 +105,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         PrintSettingsManager.SetupPrintSetting(uidoc.Document, group.Orientation, paperSize!, printerName, isColorEnabled);
 
-        SheetExportBatchResult result = service.ExportSheets(group.Sheets, sheet => TryPrintSingleSheet(sheet, uidoc, tempPath, revitFileName));
+        SheetExportBatchResult result = service.ExportSheets(group.Sheets, sheet => TryPrintSingleSheet(sheet, uidoc, tempPath));
 
         if (!result.IsFailed)
         {
@@ -117,7 +117,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private bool TryPrintSingleSheet(SheetModel sheet, UIDocument uidoc, string tempDir, string revitFileName)
+    private bool TryPrintSingleSheet(SheetModel sheet, UIDocument uidoc, string tempDir)
     {
         Document doc = uidoc.Document;
 
@@ -129,7 +129,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         sheet.ViewportCount = viewSheet.GetAllViewports().Count;
 
-        sheet.ExportName = StringHelper.BuildSheetExportName(revitFileName, sheet.SheetNumber, sheet.SheetName);
+        sheet.ExportName = StringHelper.BuildSheetExportName(sheet.SheetNumber, sheet.SheetName);
 
         string tempFile = Path.Combine(tempDir, $"{sheet.ExportName}.pdf");
 

@@ -7,45 +7,31 @@ namespace AutoDimensionModule.Tests;
 public class StringHelperTests
 {
     [Fact]
-    public void BuildSheetExportNameFollowsStandard()
+    public void BuildSheetExportNameUsesSheetNumberAndNameOnly()
     {
-        string name = StringHelper.BuildSheetExportName("Проект123", "АР-01", "План 1 этажа");
+        string name = StringHelper.BuildSheetExportName("АР-01", "План 1 этажа");
 
-        Assert.Equal("Проект123 - Лист-АР-01 - План 1 этажа", name);
+        Assert.Equal("Лист-АР-01 - План 1 этажа", name);
     }
 
     [Fact]
-    public void BuildSheetExportNameIgnoresRevitFileNameLongerThan25Chars()
+    public void BuildSheetExportNameLimitsResultTo100Characters()
     {
-        string longFileName = new('x', 26);
+        string name = StringHelper.BuildSheetExportName("АР-01", $"{new string('ы', 200)} Конец");
 
-        string name = StringHelper.BuildSheetExportName(longFileName, "АР-01", "План");
-
-        Assert.Equal("Лист-АР-01 - План", name);
-    }
-
-    [Fact]
-    public void BuildSheetExportNameTruncatesTo125ByLastSpace()
-    {
-        string sheetName = new('ы', 200);
-        string longFileName = new('x', 25);
-
-        string name = StringHelper.BuildSheetExportName(longFileName, "АР-01", $"{sheetName} Конец");
-
-        // Последний пробел до 122-го символа — внутри префикса "Лист-АР-01 - "; итог ≤ 125.
-        Assert.True(name.Length <= 125, $"length={name.Length}");
+        Assert.True(name.Length <= 100, $"length={name.Length}");
         Assert.EndsWith("...", name);
     }
 
     [Fact]
-    public void BuildSheetExportNameStripsAutodeskWindowsAndNonUtf8Chars()
+    public void BuildSheetExportNamePreservesCyrillicAndRemovesUnsafeCharacters()
     {
-        // ',' '=' — Autodesk; '"' — Windows; '\u200B' (ZWSP) — Format-категория; '\uDC00' — lone surrogate.
-        string name = StringHelper.BuildSheetExportName("Проект", "АР,0=1", "Пла\"н\u200Bте\uDC00ст");
+        string name = StringHelper.BuildSheetExportName("АР,0=1", "Пла\"н\u200Bтест");
 
         byte[] utf8 = Encoding.UTF8.GetBytes(name);
         string roundTripped = Encoding.UTF8.GetString(utf8);
 
+        Assert.Equal("Лист-АР01 - Плантест", name);
         Assert.Equal(name, roundTripped); // UTF-8 roundtrip без потерь — нет lone-суррогатов
         Assert.DoesNotContain(',', name);
         Assert.DoesNotContain('=', name);

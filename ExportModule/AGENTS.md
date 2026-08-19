@@ -34,7 +34,7 @@ ExportCommandHandler ──┴→ ExportCoordinator.Export → CanExport → IEx
 | `Core/ExportRequest.cs` | `FromRevitPath` (Worker): `BaseDirectory`/`SectionName` (`DirectoryLocator.GetBaseDirectory`), `ExportDirectory`/`OutputFilePath` (DWG — подпапка `{RevitFileName}`), `IsColorEnabled = SectionName != "STR"`, `IsFreshOutputAvailable` (≤ 30 дней). `FromDocument` (интерактив): база/секция и имя файла — от пути центральной модели; недоступен — от локального пути |
 | `Core/ExportResult.cs` | `Success(path)` = полное выполнение; `Failure(message)` — частичного успеха не существует |
 | `Core/IExportProcessor.cs` | Контракт процессора + `ExportType` (Pdf/Dwg/Nwc/Ifc/Data) |
-| `Processors/SheetProcessorBase.cs` | Общий `Execute` листовых форматов: EnsureCreated выходной папки → `GetSheetModels` → `ExportCore`; `CreateTempDirectory` (`%TEMP%/{RevitFileName}-{GUID}`) |
+| `Processors/SheetProcessorBase.cs` | Общий `Execute` листовых форматов: EnsureCreated выходной папки → `GetSheetModels` → `ExportCore`; `CreateTempDirectory` (`%TEMP%/RBF-{GUID}`) |
 | `Processors/PrinterPdfProcessor.cs` | PDF: очередь виртуальных принтеров → группы форматов → печать листов → merge (iTextSharp) → `{Base}/03_PDF/{RevitFileName}.pdf` |
 | `Processors/DwgExportProcessor.cs` | DWG: экспорт в temp → `FileHelper.MoveFiles` в `{Base}/02_DWG/{RevitFileName}/` при полном наборе |
 | `Processors/NwcExportProcessor.cs` | NWC через `NwcViewService` (3D-вид) → `{Base}/05_NWC/{RevitFileName}.nwc` |
