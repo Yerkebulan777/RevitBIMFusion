@@ -10,7 +10,7 @@ internal static class RoomLineWallExtender
 {
     private const double ParallelEpsilon = 1e-9;
     private static readonly double GridPriorityFt = UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
-    private static readonly double WallReachMaxFt = UnitManager.MmToFoot(DimensionThresholds.WallReachMaxMm);
+    private static readonly double MinHalfWidthFt = UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallOnMinWidthMm) / 2.0;
 
     // Стадия 07: единственный отсев по длине/весу (бывший 6.1, теперь последним из трёх мест отсева
     // конвейера) — сразу здесь, до попытки дотянуть, одним проходом с дотягиванием до стены.
@@ -95,11 +95,10 @@ internal static class RoomLineWallExtender
         XYZ rayDirectionXyz = TopologyXyz.ToXyz(rayDirection);
 
         double? nearest = null;
-        double halfWidth = 0;
 
         foreach (AxisTarget axis in axes)
         {
-            if (!VectorHelper.IsPerpendicular(rayDirectionXyz, axis.Direction))
+            if (axis.HalfWidth < MinHalfWidthFt || !VectorHelper.IsPerpendicular(rayDirectionXyz, axis.Direction))
             {
                 continue;
             }
@@ -115,20 +114,21 @@ internal static class RoomLineWallExtender
             if (distance is not null && (nearest is null || distance < nearest))
             {
                 nearest = distance;
-                halfWidth = axis.HalfWidth;
             }
         }
 
-        double? wallFaceDistance = nearest is null ? null : Math.Max(0, nearest.Value - halfWidth);
-        double maxReach = Math.Min(line.AlongMax - line.AlongMin, WallReachMaxFt);
+        // Порог дотяга — доля длины самой линии (L/2): длинная линия не тянется дальше половины себя.
+        double maxReach = (line.AlongMax - line.AlongMin) * DimensionThresholds.WallReachLengthFactor;
 
-        // Целимся в ближнюю грань, а не в ось стены; конец уже за гранью → не двигаем.
+        // Цель — ось стены, а не грань; конец уже за осью — луч мимо, конец не двигаем.
         // reach > 0 — попадание, счётчик дотянутых концов ведёт вызывающий.
-        return wallFaceDistance is { } faceDistance && faceDistance <= maxReach ? faceDistance : 0;
+        return nearest is { } axisDistance && axisDistance <= maxReach ? axisDistance : 0;
     }
 
     // Общая для шага 7 и ray-fallback привязки (шаг 2.5) коллекция осей стен активного вида.
     // Тесселяция вместо ветвления Line/Arc — единый путь без спецкейса для дуговых стен.
+    // Толщину коллектор не фильтрует: дотяг шага 8 отбирает стены ≥ 100 мм сам (MinHalfWidthFt),
+    // ray-fallback 2.5 ищет грань любой стены.
     internal static List<AxisTarget> CollectWallAxes(View view)
     {
         var axes = new List<AxisTarget>();

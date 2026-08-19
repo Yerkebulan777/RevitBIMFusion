@@ -35,7 +35,8 @@ internal static class DimensionThresholds
     // ── Room Bounding по толщине стены ──────────────────────────────────────────────
 
     // Стадия 02, TransactionGroup: RB on у видимых ≥ порога, off у невидимых ≤ порога.
-    // Оркестратор коммитит внутреннюю TX (авто-regen) и откатывает группу. Тот же порог — hole-пары (шаг 7).
+    // Оркестратор коммитит внутреннюю TX (авто-regen) и откатывает группу. Тот же порог —
+    // hole-пары (шаг 7) и min толщина стены-цели дотяга шага 8.
     public const double RoomBoundingWallOnMinWidthMm = 100.0;
     // Fallback веса внешнего контура (2.5a), если «Группа модели» не опознана: ≤ Finish → Finish,
     // ≤ Wall → Wall, иначе / нулевая толщина / витраж → Auxiliary. Room Bounding этот порог не использует.
@@ -100,9 +101,9 @@ internal static class DimensionThresholds
 
     // ── Дотягивание концов до стены (шаг 8) ────────────────────────────────────────
 
-    // Дальность луча до стены для весов кроме RoomHole: длина линии, но не более этого потолка.
-    // RoomHole — без потолка, цель выбирает RoomHoleGridReach (Grid первична, стена — fallback).
-    public const double WallReachMaxMm = 3000.0;
+    // Порог дотяга конца до оси стены для весов кроме RoomHole — доля длины самой линии (L/2).
+    // RoomHole — без порога, цель выбирает RoomHoleGridReach (Grid первична, стена — fallback).
+    public const double WallReachLengthFactor = 0.5;
 
     // ── Offset внутрь помещения ────────────────────────────────────────────────────
 
