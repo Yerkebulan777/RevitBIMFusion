@@ -17,7 +17,7 @@ public class RoomLineCornerJoinTests
 
         Assert.True(RoomLineCornerJoin.TryExtendToCorner(
             horizontal, vertical, MaxJoin, ParallelEpsilon,
-            out RoomLineCornerJoin.AxisSpan joinedH, out RoomLineCornerJoin.AxisSpan joinedV, out _));
+            out RoomLineCornerJoin.AxisSpan joinedH, out RoomLineCornerJoin.AxisSpan joinedV));
 
         Assert.Equal(0.0, joinedH.AlongMin, 6);
         Assert.Equal(10.0, joinedH.AlongMax, 6);
@@ -35,7 +35,7 @@ public class RoomLineCornerJoinTests
 
         Assert.False(RoomLineCornerJoin.TryExtendToCorner(
             horizontal, vertical, MaxJoin, ParallelEpsilon,
-            out _, out _, out _));
+            out _, out _));
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public class RoomLineCornerJoinTests
 
         Assert.True(RoomLineCornerJoin.TryExtendToCorner(
             atHit, short_, MaxJoin, ParallelEpsilon,
-            out _, out RoomLineCornerJoin.AxisSpan joinedShort, out _));
+            out _, out RoomLineCornerJoin.AxisSpan joinedShort));
         Assert.Equal(0.0, joinedShort.AlongMin, 6);
     }
 
@@ -62,7 +62,7 @@ public class RoomLineCornerJoinTests
 
         Assert.False(RoomLineCornerJoin.TryExtendToCorner(
             horizontal, vertical, MaxJoin, ParallelEpsilon,
-            out _, out _, out _));
+            out _, out _));
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public class RoomLineCornerJoinTests
 
         Assert.False(RoomLineCornerJoin.TryExtendToCorner(
             left, right, MaxJoin, ParallelEpsilon,
-            out _, out _, out _));
+            out _, out _));
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public class RoomLineCornerJoinTests
 
         Assert.False(RoomLineCornerJoin.TryExtendToCorner(
             horizontal, vertical, MaxJoin, ParallelEpsilon,
-            out _, out _, out _));
+            out _, out _));
     }
 
     [Fact]
@@ -97,18 +97,8 @@ public class RoomLineCornerJoinTests
 
         Assert.True(RoomLineCornerJoin.TryExtendToCorner(
             stub, through, MaxJoin, ParallelEpsilon,
-            out RoomLineCornerJoin.AxisSpan joinedStub, out _, out _));
+            out RoomLineCornerJoin.AxisSpan joinedStub, out _));
         Assert.Equal(0.0, joinedStub.AlongMin, 6);
-    }
-
-    [Fact]
-    public void IsNearCornerDetectsStubInTheGap()
-    {
-        var corner = new TopologyPoint(0, 0);
-        var stubMid = new TopologyPoint(0.15, 0.15);
-
-        Assert.True(RoomLineCornerJoin.IsNearCorner(stubMid, corner, MaxJoin));
-        Assert.False(RoomLineCornerJoin.IsNearCorner(new TopologyPoint(5, 5), corner, MaxJoin));
     }
 
     private static RoomLineCornerJoin.AxisSpan Horizontal(double alongMin, double alongMax, double y) =>

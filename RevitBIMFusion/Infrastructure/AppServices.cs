@@ -82,6 +82,8 @@ public static class AppServices
             ? new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>())
             : type == typeof(AutoDimensiondHandler)
             ? new AutoDimensiondHandler(LoggerFactory.CreateLogger<AutoDimensiondHandler>())
+            : type == typeof(ColumnDimensionHandler)
+            ? new ColumnDimensionHandler(LoggerFactory.CreateLogger<ColumnDimensionHandler>())
             : ResolveExportHandler(type);
     }
 

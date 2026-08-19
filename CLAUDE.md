@@ -70,6 +70,7 @@ dotnet build RevitBIMFusion/RevitBIMFusion.csproj -c "Debug.R23"   # депло�
 | `ExportModule` | PDF/DWG/NWC/IFC/DATA | [AGENTS.md](ExportModule/AGENTS.md) — processors · [алгоритм/пути](Docs/Export.md) |
 | `WorkerBridge` | TaskFile/ResultFile XML | [AGENTS.md](WorkerBridge/AGENTS.md) — contract flow |
 | `AutoDimensionModule` | Auto-dimension (ribbon only) | [AGENTS.md](AutoDimensionModule/AGENTS.md) — алгоритм |
+| `ColumnDimensionModule` | Column dimensioning (ribbon only) | [AGENTS.md](ColumnDimensionModule/AGENTS.md) — порт ColumnDimensioner |
 
 ## Development
 
