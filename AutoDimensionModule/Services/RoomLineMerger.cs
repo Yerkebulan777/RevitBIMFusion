@@ -11,7 +11,6 @@ internal static class RoomLineMerger
     private readonly record struct CandidateLines(int LeftId, RoomLine Left, int RightId, RoomLine Right);
 
     private static readonly double _parallelTolerance = Math.Sin(RoomLineMergeOrdering.BucketDegrees * Math.PI / 180.0);
-    private static readonly double _parallelOffsetFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeMm);
     private static readonly double _cornerJoinMaxFt = UnitManager.MmToFoot(DimensionThresholds.CornerJoinMaxMm);
     private static readonly double _collinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
     private static readonly double _roomHoleCollinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm * DimensionThresholds.RoomHoleMergeGapFactor);
@@ -21,6 +20,12 @@ internal static class RoomLineMerger
         left.Weight == BoundaryWeight.RoomHole || right.Weight == BoundaryWeight.RoomHole
             ? _roomHoleCollinearGapFt
             : _collinearGapFt;
+
+    // Δperp-порог пары — по самой длинной линии пары (frame длиннейшая): пол FinishBoundaryMergeMm,
+    // дальше доля длины (MergePerpGapLengthFactor). Пары с Invisible — плоский порог, без масштаба.
+    private static double ResolvePerpGapFt(RoomLine frame) =>
+        UnitManager.MmToFoot(
+            DimensionThresholds.ResolveMergePerpGapMm(UnitManager.FootToMm(Length(frame))));
 
     public static List<RoomLine> MergeInsideRoom(IReadOnlyList<RoomLine> roomLines, DimLog log)
     {
@@ -310,7 +315,7 @@ internal static class RoomLineMerger
         return IsEntirelyInvisible(left) || IsEntirelyInvisible(right)
             ? perpGap <= _invisibleMergePerpFt
                 && alongGap <= ResolveCollinearGapFt(left, right) * DimensionThresholds.InvisibleMergeAlongGapFactor
-            : perpGap <= _parallelOffsetFt && alongGap <= ResolveCollinearGapFt(left, right);
+            : perpGap <= ResolvePerpGapFt(frame) && alongGap <= ResolveCollinearGapFt(left, right);
     }
 
     private static RoomLine MergePair(RoomLine left, RoomLine right)

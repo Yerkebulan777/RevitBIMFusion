@@ -45,8 +45,12 @@ internal static class DimensionThresholds
 
     // ── Finish-контур помещений + merge внутри комнаты ───────────────────────────────
 
-    // Допуск поперечного сближения границ при merge (Δperp).
+    // Допуск поперечного сближения границ при merge (Δperp) — пол порога любой пары.
     public const double FinishBoundaryMergeMm = 300.0;
+    // Доля длины самой длинной линии пары в Δperp-пороге merge (шаги 3 и 6): 50 мм на метр,
+    // ≈ sin допуска параллельности 3° — расхождение, объяснимое только наклоном внутри допуска,
+    // merge блокировать не должно. До 6 м действует плоский порог FinishBoundaryMergeMm.
+    public const double MergePerpGapLengthFactor = 0.05;
     // Дотяг конца до пересечения при закрытии перпендикулярного угла Г (шаг 3, внутри комнаты).
     public const double CornerJoinMaxMm = 500.0;
     // Допуск сопоставления элементов границы.
@@ -153,4 +157,9 @@ internal static class DimensionThresholds
 
         return baseOffsetMm + correctionMm;
     }
+
+    // Δperp-порог пары merge (шаги 3 и 6): пол FinishBoundaryMergeMm, дальше — доля длины самой
+    // длинной линии пары. Пары с Invisible — строгий плоский InvisibleMergePerpMm, без масштаба.
+    public static double ResolveMergePerpGapMm(double longestLineMm) =>
+        Math.Max(FinishBoundaryMergeMm, longestLineMm * MergePerpGapLengthFactor);
 }
