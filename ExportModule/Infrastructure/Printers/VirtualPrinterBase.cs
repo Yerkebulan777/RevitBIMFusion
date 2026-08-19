@@ -1,7 +1,6 @@
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
-using System.Security;
 
 namespace ExportModule.Infrastructure.Printers;
 
@@ -33,15 +32,7 @@ internal abstract class VirtualPrinterBase
         {
             return Registry.CurrentUser.CreateSubKey(path, RegistryKeyPermissionCheck.ReadWriteSubTree);
         }
-        catch (SecurityException ex)
-        {
-            throw new SecurityException($"No permissions to access registry at {path}", ex);
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            throw new UnauthorizedAccessException($"Access denied to registry path {path}", ex);
-        }
-        catch (Exception ex) when (ex is not (SecurityException or UnauthorizedAccessException))
+        catch (Exception ex)
         {
             throw new InvalidOperationException($"Registry path not accessible: {path}", ex);
         }

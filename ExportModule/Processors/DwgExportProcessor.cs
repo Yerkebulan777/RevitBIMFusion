@@ -70,7 +70,7 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
     /// <summary>Экспортирует лист в DWG.</summary>
     private bool TryExportSingleSheet(Document doc, SheetModel sheet, string exportDir)
     {
-        List<ElementId> sheetIds = [sheet.SheetId];
+        List<ElementId> sheetIds = [sheet.ElementId];
 
         string sheetExportName = StringHelper.BuildSheetExportName(sheet.SheetNumber, sheet.SheetName);
 

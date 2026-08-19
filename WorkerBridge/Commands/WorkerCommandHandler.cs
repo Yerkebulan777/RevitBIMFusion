@@ -4,7 +4,6 @@ using CommonUtils.Helpers;
 using CommonUtils.Logging;
 using ExportModule.Core;
 using Microsoft.Extensions.Logging;
-using RevitUtils.Commands;
 using RevitUtils.Helpers;
 using System.Diagnostics;
 using System.IO;
@@ -16,21 +15,9 @@ namespace WorkerBridge.Commands;
 /// <summary>
 /// Выполняет задачу BIM Worker и атомарно записывает результат.
 /// </summary>
-public sealed class WorkerCommandHandler(TaskExecutor executor, ILogger<WorkerCommandHandler> logger) : IApplicationCommandHandler
+public sealed class WorkerCommandHandler(TaskExecutor executor, ILogger<WorkerCommandHandler> logger)
 {
-    public Result Execute(ExternalCommandData commandData, out string message)
-    {
-        if (TaskFilePathResolver.TryResolve(out string? taskFilePath, out bool isHeadless))
-        {
-            return Execute(commandData.Application, taskFilePath!, isHeadless, out message);
-        }
-
-        message = "Cancelled: no request file selected.";
-        logger.LogInformation(message);
-        return Result.Cancelled;
-    }
-
-    public Result Execute(UIApplication application, string taskFilePath, bool isHeadless, out string message)
+    public Result Execute(UIApplication application, string taskFilePath, out string message)
     {
         var executionTimer = Stopwatch.StartNew();
         string? resultFilePath = null;
@@ -64,12 +51,9 @@ public sealed class WorkerCommandHandler(TaskExecutor executor, ILogger<WorkerCo
 
         Result revitResult;
 
-        (revitResult, message) = WriteResultAndGetOutcome(resultFile, resultFilePath, taskFilePath, isHeadless);
+        (revitResult, message) = WriteResultAndGetOutcome(resultFile, resultFilePath, taskFilePath);
 
-        if (isHeadless)
-        {
-            RevitFileHelper.CloseRevitApplication(application);
-        }
+        RevitFileHelper.CloseRevitApplication(application);
 
         return revitResult;
     }
@@ -104,7 +88,7 @@ public sealed class WorkerCommandHandler(TaskExecutor executor, ILogger<WorkerCo
     }
 
 
-    private (Result, string) WriteResultAndGetOutcome(ResultFile? resultFile, string? resultFilePath, string taskFilePath, bool isHeadless)
+    private (Result, string) WriteResultAndGetOutcome(ResultFile? resultFile, string? resultFilePath, string taskFilePath)
     {
         if (resultFilePath is null)
         {

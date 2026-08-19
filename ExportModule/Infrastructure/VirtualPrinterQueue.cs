@@ -27,31 +27,26 @@ internal sealed class VirtualPrinterQueue : IDisposable
     {
         try
         {
-            return CreateSupportedPrinters(SysPrinterSettings.InstalledPrinters.Cast<string>());
+            var names = new HashSet<string>(SysPrinterSettings.InstalledPrinters.Cast<string>(), StringComparer.OrdinalIgnoreCase);
+
+            List<VirtualPrinterBase> printers =
+            [
+                .. names.Select(name => (Name: name, Number: GetPdf24PrinterNumber(name))).Where(x => x.Number >= 0).OrderBy(x => x.Number)
+                    .Select(x => x.Number == 0 ? Pdf24VirtualPrinter.Standard() : Pdf24VirtualPrinter.Numbered(x.Name)),
+            ];
+
+            if (names.Contains("PDFCreator"))
+            {
+                printers.Add(new PdfCreatorVirtualPrinter());
+            }
+
+            return [.. printers];
         }
         catch (Win32Exception ex)
         {
             logger.LogError(ex, "Printer list failed");
             return [];
         }
-    }
-
-    internal static VirtualPrinterBase[] CreateSupportedPrinters(IEnumerable<string> installedPrinterNames)
-    {
-        var names = new HashSet<string>(installedPrinterNames, StringComparer.OrdinalIgnoreCase);
-
-        List<VirtualPrinterBase> printers =
-        [
-            .. names.Select(name => (Name: name, Number: GetPdf24PrinterNumber(name))).Where(x => x.Number >= 0).OrderBy(x => x.Number)
-                .Select(x => x.Number == 0 ? Pdf24VirtualPrinter.Standard() : Pdf24VirtualPrinter.Numbered(x.Name)),
-        ];
-
-        if (names.Contains("PDFCreator"))
-        {
-            printers.Add(new PdfCreatorVirtualPrinter());
-        }
-
-        return [.. printers];
     }
 
     private static int GetPdf24PrinterNumber(string name)
@@ -68,7 +63,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
     }
 
     /// <summary>Занимает свободный PDF-принтер.</summary>
-    public static VirtualPrinterQueue? TryAcquire(ILogger logger, out string failureReason, TimeSpan? timeout = null)
+    public static VirtualPrinterQueue? TryAcquire(ILogger logger, out string failureReason)
     {
         VirtualPrinterBase[] installed = GetInstalledPrinters(logger);
 
@@ -96,7 +91,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
         int idx;
         try
         {
-            idx = WaitHandle.WaitAny(handles, timeout ?? PrinterAcquireTimeout);
+            idx = WaitHandle.WaitAny(handles, PrinterAcquireTimeout);
         }
         catch (AbandonedMutexException ex)
         {
@@ -110,8 +105,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
                 m.Dispose();
             }
 
-            TimeSpan effective = timeout ?? PrinterAcquireTimeout;
-            failureReason = $"PDF printers busy after {(int)effective.TotalMinutes} min";
+            failureReason = $"PDF printers busy after {(int)PrinterAcquireTimeout.TotalMinutes} min";
             logger.LogError("{Reason}", failureReason);
             return null;
         }

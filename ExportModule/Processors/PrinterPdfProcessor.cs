@@ -186,23 +186,12 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    /// <summary>Порядок merge — важная диагностика; детали в StringBuilder, один Log*.</summary>
+    /// <summary>Порядок merge — важная диагностика; одна Log* запись.</summary>
     private void LogMergeOrder(IReadOnlyList<SheetModel> ordered)
     {
-        var sb = new StringBuilder();
-        _ = sb.Append("PDF merge order (").Append(ordered.Count).Append(" sheets, Project Browser):");
+        string detail = string.Join(Environment.NewLine, ordered.Select((sheet, i) =>
+            $"[{i + 1}/{ordered.Count}] Sheet {sheet.SheetNumber}, {sheet.ViewportCount} viewport(s)"));
 
-        for (int i = 0; i < ordered.Count; i++)
-        {
-            SheetModel sheet = ordered[i];
-            _ = sb.AppendLine()
-                .Append('[').Append(i + 1).Append('/').Append(ordered.Count).Append("] Sheet ")
-                .Append(sheet.SheetNumber)
-                .Append(", ")
-                .Append(sheet.ViewportCount)
-                .Append(" viewport(s)");
-        }
-
-        logger.LogInformation("{MergeOrder}", sb.ToString());
+        logger.LogInformation("PDF merge order ({Count} sheets, Project Browser): {Detail}", ordered.Count, detail);
     }
 }

@@ -80,9 +80,6 @@ internal static class DimensionThresholds
 
     // ── Единый фильтр после merge (по весу / sharedSmall / вложенные встречные) ──────
 
-    // Минимальный порог длины итоговой линии (шаг 6.1): RoomHole / Insulation / Wall.
-    public const double PostMergeMinLengthMm = 100.0;
-
     // Площадь, ниже которой помещение считается малым: шаг 3 снимает все грани веса Invisible
     // до merge; шаг 6.2 — sharedSmall.
     public const double SmallRoomAreaM2 = 10.0;

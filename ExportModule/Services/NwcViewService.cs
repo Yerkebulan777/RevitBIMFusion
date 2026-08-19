@@ -15,6 +15,10 @@ public sealed class NwcViewService(ILogger Logger)
         BuiltInCategory.OST_Lines
     ];
 
+    private const string ViewName = "3DNavisView";
+
+    private static bool MatchesViewName(string? name) => string.Equals(name, ViewName, StringComparison.Ordinal);
+
     /// <summary>Готовит 3D-вид.</summary>
     public (View3D? View, bool WasCreated) PrepareForExport(Document doc)
     {
@@ -53,7 +57,7 @@ public sealed class NwcViewService(ILogger Logger)
     {
         using FilteredElementCollector allViews = doc.CollectElements();
         View3D? existing = allViews.OfClass<View3D>().Cast<View3D>()
-            .LastOrDefault(v => !v.IsTemplate && NwcViewName.Matches(v.Name));
+            .LastOrDefault(v => !v.IsTemplate && MatchesViewName(v.Name));
 
         if (existing != null)
         {
@@ -63,7 +67,7 @@ public sealed class NwcViewService(ILogger Logger)
 
         try
         {
-            View3D created = ViewHelper.Create3DView(doc, NwcViewName.Value, Logger);
+            View3D created = ViewHelper.Create3DView(doc, ViewName, Logger);
             Logger.LogDebug("3D view created: {ViewId}", created.Id);
             return (created, true);
         }
@@ -138,11 +142,4 @@ public sealed class NwcViewService(ILogger Logger)
             Logger.LogWarning(ex, "Prefix scan failed: {Prefix}", prefix);
         }
     }
-}
-
-internal static class NwcViewName
-{
-    internal const string Value = "3DNavisView";
-
-    internal static bool Matches(string? name) => string.Equals(name, Value, StringComparison.Ordinal);
 }

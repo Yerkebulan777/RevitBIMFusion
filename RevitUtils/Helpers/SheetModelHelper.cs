@@ -159,10 +159,10 @@ public static class SheetModelHelper
     /// <summary>Сортирует листы в порядке Project Browser.</summary>
     public static List<SheetModel> OrderByBrowser(Document doc, IReadOnlyCollection<SheetModel> sheets)
     {
-        var sheetByViewId = sheets.ToDictionary(sheet => sheet.SheetId);
+        var sheetByViewId = sheets.ToDictionary(sheet => sheet.ElementId);
 
         var viewSheets = sheets
-            .Select(sheet => doc.GetElement(sheet.SheetId))
+            .Select(sheet => doc.GetElement(sheet.ElementId))
             .OfType<ViewSheet>()
             .ToList();
 

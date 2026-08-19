@@ -116,7 +116,7 @@ internal static class PerimeterContour
             preferredStartIds,
             _minTurnSin);
 
-        return stitched is null ? null : (stitched with { Dropped = contour.Dropped, Stats = contour.Stats });
+        return stitched is null ? null : (stitched with { Dropped = contour.Dropped });
     }
 
     private static IReadOnlyList<WallContourSourceSegment> MergeContourSegments(

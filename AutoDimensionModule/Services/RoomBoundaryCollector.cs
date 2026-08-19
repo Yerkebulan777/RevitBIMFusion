@@ -528,7 +528,6 @@ internal static class RoomBoundaryCollector
             Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0),
             ParallelEpsilon,
             out _,
-            out _,
             out double nearestFaceDistance);
 
         if (index >= 0)
@@ -549,7 +548,6 @@ internal static class RoomBoundaryCollector
             Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0),
             ParallelEpsilon,
             out double mirrorFaceDistance,
-            out _,
             out _);
 
         if (mirrorIndex >= 0

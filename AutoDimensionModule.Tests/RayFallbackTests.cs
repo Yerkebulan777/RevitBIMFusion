@@ -27,7 +27,7 @@ public class RayFallbackTests
     {
         int index = RayCast.NearestFaceAxis(
             MmPt(0, 0), rayDirection, axes, MaxFaceDistance, PerpendicularSin, ParallelEpsilon,
-            out faceDistance, out _, out _);
+            out faceDistance, out _);
         return index;
     }
 

@@ -225,7 +225,7 @@ file sealed class WorkerEventHandler : IExternalEventHandler
         if (TaskFilePathResolver.TryResolveEnvTaskFile(out string? taskFilePath))
         {
             WorkerCommandHandler handler = HandlerRegistry.Resolve<WorkerCommandHandler>();
-            Result result = handler.Execute(application, taskFilePath!, isHeadless: true, out string message);
+            Result result = handler.Execute(application, taskFilePath!, out string message);
             logger.LogInformation("Headless worker command finished: result={Result}, message={Message}", result, message);
         }
     }

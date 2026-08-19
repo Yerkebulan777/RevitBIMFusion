@@ -35,18 +35,24 @@ public sealed record ExportRequest
         }
     }
 
-    public string? OutputFileExtension => ExportType switch
-    {
-        ExportType.Pdf => ".pdf",
-        ExportType.Dwg => ".dwg",
-        ExportType.Nwc => ".nwc",
-        ExportType.Ifc => ".ifc",
-        ExportType.Data => ".md",
-        _ => null,
-    };
-
     /// <summary>Путь единственного выходного файла (для форматов, не разбитых по листам). Также создаёт ExportDirectory.</summary>
-    public string? OutputFilePath => OutputFileExtension is null ? null : Path.Combine(ExportDirectory, $"{RevitFileName}{OutputFileExtension}");
+    public string? OutputFilePath
+    {
+        get
+        {
+            string? extension = ExportType switch
+            {
+                ExportType.Pdf => ".pdf",
+                ExportType.Dwg => ".dwg",
+                ExportType.Nwc => ".nwc",
+                ExportType.Ifc => ".ifc",
+                ExportType.Data => ".md",
+                _ => null,
+            };
+
+            return extension is null ? null : Path.Combine(ExportDirectory, $"{RevitFileName}{extension}");
+        }
+    }
 
     /// <summary>Собирает запрос из пути к RVT-файлу: база и секция — из пути; имя файла —
     /// из пути (с удалением суффикса "_{имя пользователя}", если передан) либо из параметра.</summary>

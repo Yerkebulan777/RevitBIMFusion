@@ -7,12 +7,6 @@ namespace RevitUtils.Helpers;
 /// <summary>Помощник для работы с вложенными семействами.</summary>
 public static class FamilyHelper
 {
-    /// <summary>Возвращает элемент-основу для экземпляра семейства или null.</summary>
-    public static Element? GetHost(FamilyInstance instance) => instance?.Host;
-
-    /// <summary>Находит родительское семейство по экземпляру вложенного семейства.</summary>
-    public static Element? GetParentFamily(FamilyInstance nestedInstance) => nestedInstance?.SuperComponent;
-
     /// <summary>Возвращает все вложенные семейства из родительского экземпляра.</summary>
     public static List<FamilyInstance> GetNestedFamilies(Document doc, FamilyInstance parent, ILogger? logger = null)
     {

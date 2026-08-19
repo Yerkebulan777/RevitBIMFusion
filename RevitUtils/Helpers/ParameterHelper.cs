@@ -6,9 +6,6 @@ namespace RevitUtils.Helpers;
 
 public static class ParameterHelper
 {
-    /// <summary>Возвращает параметр по имени с поиском в экземпляре и типе.</summary>
-    public static Parameter? GetParameterByName(Element element, string parameterName) => element.FindParameter(parameterName);
-
     public static void SetParamValue(Element element, string parameterName, object value, StorageType storage, ILogger? logger = null)
     {
         Parameter? parameter = element.FindParameter(parameterName);

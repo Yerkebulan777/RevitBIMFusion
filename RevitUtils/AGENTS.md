@@ -11,10 +11,17 @@ Stateless Revit API helpers — **стабилизационный слой дл
 | Запрещено | Разрешено |
 |-----------|-----------|
 | Удалять файлы в `Commands/`, `Helpers/`, `Failures/`, `Models/`, `Hosting/` | Редактировать тела методов (fix, refactor, null-checks, logging) |
-| Удалять методы (public, internal, private) — «мёртвые» тоже | Добавлять новые методы и `#if REVIT20xx`-ветки |
-| Переименовывать классы/методы без `[Obsolete]` + forwarding shim | Помечать `[Obsolete]` + shim при необходимости обратной совместимости; предпочтительно `#if LEGACY_REVIT_UTILS_API` |
+| Удалять методы (public, internal, private) — «мёртвые» тоже | **Удалять только методы-дубликаты** — чистые делегаты, переэкспонирующие уже существующее API (Revit API или Nice3point), без вызовов вне RevitUtils |
+| Переименовывать классы/методы без `[Obsolete]` + forwarding shim | Добавлять новые методы и `#if REVIT20xx`-ветки; помечать `[Obsolete]` + shim при необходимости обратной совместимости (`#if LEGACY_REVIT_UTILS_API`) |
 
-> Ponytail-audit / «bloat review»: находки в `RevitUtils/` **не применять** (не удалять файлы и методы). Чистить можно другие модули; здесь — только правки существующего кода.
+> Ponytail-audit / «bloat review»: находки в `RevitUtils/` **не применять** (не удалять файлы и методы), **кроме** удаления методов-дубликатов по правилу выше. Чистить можно другие модули; здесь — только правки существующего кода.
+
+**Методы-дубликаты (удалены 2026-08-20):**
+- `FamilyHelper.GetHost` / `GetParentFamily` — один в один `FamilyInstance.Host` / `SuperComponent`.
+- `ParameterHelper.GetParameterByName` — один в один `Element.FindParameter` (Nice3point).
+- `SheetModel.SheetId` — дубль-алиас `SheetModel.ElementId` (вызов `DwgExportProcessor` переведён на `ElementId`).
+
+Мёртвый, но **не** дублирующий код (`SolidHelper`, `ScheduleHelper`, …) остаётся на месте — frozen zone.
 
 **Before new code:** check [Nice3point.RevitExtensions](https://github.com/Nice3point/RevitExtensions) (`FindParameter`, `CollectElements`, `ToMillimeters`, …). Modules call RevitUtils, not raw Revit patterns.
 

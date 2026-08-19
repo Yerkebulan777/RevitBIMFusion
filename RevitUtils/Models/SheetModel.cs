@@ -5,7 +5,6 @@ namespace RevitUtils.Models;
 public class SheetModel(ElementId elementId)
 {
     public ElementId ElementId { get; } = elementId;
-    public ElementId SheetId { get; } = elementId;
     public string SheetNumber { get; set; } = string.Empty;
     public required string SheetName { get; set; }
     public string? ExportName { get; set; }

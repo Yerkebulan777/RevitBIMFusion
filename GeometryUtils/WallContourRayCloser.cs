@@ -71,7 +71,7 @@ public static class WallContourRayCloser
 
         if (built.Edges.Count == 0)
         {
-            return Failure("после сопряжения не построено ни одной валидной стороны", hangs, allDropped, built.Stats);
+            return Failure("после сопряжения не построено ни одной валидной стороны", hangs, allDropped);
         }
 
         bool closedRing = corners.CloseRing
@@ -80,13 +80,13 @@ public static class WallContourRayCloser
 
         if (closedRing)
         {
-            return new WallContourBuildResult(built.Edges, built.Stats, FailureReason: null, [], allDropped);
+            return new WallContourBuildResult(built.Edges, FailureReason: null, [], allDropped);
         }
 
         string reason = built.Edges.Count < 3
             ? "замкнутый контур не собран — возвращаются только валидные стороны"
             : "контур не замкнулся — возвращаются только валидные стороны";
-        return new WallContourBuildResult(built.Edges, built.Stats, reason, hangs, allDropped);
+        return new WallContourBuildResult(built.Edges, reason, hangs, allDropped);
     }
 
     private static List<OrientedSegment> OrientSegments(IReadOnlyList<WallContourSourceSegment> segments, double tolerance)
@@ -296,10 +296,7 @@ public static class WallContourRayCloser
             return true;
         }
 
-        (WallContourHangRejectKind kind, _, _) =
-            DiagnoseConjugacyReject(segment, nearest, maxExtension, hangingIsStart: isStart);
-
-        return kind is not WallContourHangRejectKind.ValidButUnassigned;
+        return !DiagnoseConjugacyReject(segment, nearest, maxExtension, hangingIsStart: isStart);
     }
 
     private static void AssignBridgeParam(
@@ -388,9 +385,6 @@ public static class WallContourRayCloser
         var edges = new List<WallContourEdge>(segments.Count);
         var hangs = new List<WallContourHangInfo>();
         var dropped = new List<WallContourDroppedInfo>();
-        int natural = 0;
-        int extension = 0;
-        double maxExtensionLength = 0;
 
         for (int index = 0; index < segments.Count; index++)
         {
@@ -398,7 +392,7 @@ public static class WallContourRayCloser
 
             if (IsRedundantParallelStub(segment, segments, index, tolerance, maxParallelStubSin, maxParallelStubPerp))
             {
-                dropped.Add(new WallContourDroppedInfo(segment.Source.SourceId, "избыточный параллельный stub"));
+                dropped.Add(new WallContourDroppedInfo(segment.Source.SourceId));
                 continue;
             }
 
@@ -417,9 +411,7 @@ public static class WallContourRayCloser
 
                 if ((tStub.AtStart && tStub.AtEnd) || !startResolvable || !endResolvable)
                 {
-                    dropped.Add(new WallContourDroppedInfo(
-                        segment.Source.SourceId,
-                        $"T-стык (внутри стены {tStub.CulpritId})"));
+                    dropped.Add(new WallContourDroppedInfo(segment.Source.SourceId));
                     continue;
                 }
 
@@ -429,12 +421,12 @@ public static class WallContourRayCloser
 
             if (start is null)
             {
-                hangs.Add(Hang(segment, isStart: true, segments, index, maxExtension, minTurnSin));
+                hangs.Add(Hang(segment, isStart: true, segments, index, minTurnSin));
             }
 
             if (end is null)
             {
-                hangs.Add(Hang(segment, isStart: false, segments, index, maxExtension, minTurnSin));
+                hangs.Add(Hang(segment, isStart: false, segments, index, minTurnSin));
             }
 
             if (start is null || end is null || end.Value - start.Value <= tolerance)
@@ -450,12 +442,9 @@ public static class WallContourRayCloser
                 WallContourEdgeKind.Wall,
                 segment.Source.SourceId,
                 segment.Source.WallDirection));
-
-            Accumulate(Math.Abs(start.Value), naturalGap, ref natural, ref extension, ref maxExtensionLength);
-            Accumulate(Math.Abs(end.Value - segment.Length), naturalGap, ref natural, ref extension, ref maxExtensionLength);
         }
 
-        return new EdgeBuildResult(edges, hangs, dropped, new WallContourStats(natural, extension, maxExtensionLength));
+        return new EdgeBuildResult(edges, hangs, dropped);
     }
 
     /// <summary>
@@ -549,9 +538,7 @@ public static class WallContourRayCloser
 
             if (bothT || !freeHasLNeighbor)
             {
-                dropped.Add(new WallContourDroppedInfo(
-                    segment.Source.SourceId,
-                    $"interior spur (стена {tStub.CulpritId})"));
+                dropped.Add(new WallContourDroppedInfo(segment.Source.SourceId));
                 continue;
             }
 
@@ -615,7 +602,6 @@ public static class WallContourRayCloser
                 continue;
             }
 
-            long culpritId = 0;
             bool onHost = false;
 
             for (int index = 0; index < segments.Count; index++)
@@ -641,7 +627,6 @@ public static class WallContourRayCloser
                         tipTolerance))
                 {
                     onHost = true;
-                    culpritId = other.Source.SourceId;
                     break;
                 }
             }
@@ -652,7 +637,6 @@ public static class WallContourRayCloser
                 && hang.NearestNonParallelDistance <= tipTolerance)
             {
                 onHost = true;
-                culpritId = FindNearestNonParallelCulprit(hang.EndPoint, self, segments, selfIndex, minTurnSin);
             }
 
             if (!onHost)
@@ -663,49 +647,11 @@ public static class WallContourRayCloser
 
             if (droppedIds.Add(hang.SourceId))
             {
-                dropped.Add(new WallContourDroppedInfo(
-                    hang.SourceId,
-                    $"interior spur hang (стена {culpritId})"));
+                dropped.Add(new WallContourDroppedInfo(hang.SourceId));
             }
         }
 
         return (keptHangs, dropped);
-    }
-
-    private static long FindNearestNonParallelCulprit(
-        TopologyPoint tip,
-        OrientedSegment self,
-        IReadOnlyList<OrientedSegment> segments,
-        int selfIndex,
-        double minTurnSin)
-    {
-        long culpritId = 0;
-        double nearest = double.PositiveInfinity;
-
-        for (int index = 0; index < segments.Count; index++)
-        {
-            if (index == selfIndex || segments[index].Source.SourceId == self.Source.SourceId)
-            {
-                continue;
-            }
-
-            OrientedSegment other = segments[index];
-
-            if (Math.Abs(self.Direction.Cross(other.Direction)) < minTurnSin)
-            {
-                continue;
-            }
-
-            double distance = PlanarMath.DistanceToLine(tip, other.Start, other.Direction);
-
-            if (distance < nearest)
-            {
-                nearest = distance;
-                culpritId = other.Source.SourceId;
-            }
-        }
-
-        return culpritId;
     }
 
     /// <summary>
@@ -812,45 +758,20 @@ public static class WallContourRayCloser
         bool isStart,
         IReadOnlyList<OrientedSegment> segments,
         int index,
-        double maxExtension,
         double minTurnSin)
     {
         TopologyPoint tip = isStart ? segment.Start : segment.End;
-        (OrientedSegment? nearest, double distance) = FindNearestNonParallel(tip, segment, segments, index, minTurnSin);
+        (_, double distance) = FindNearestNonParallel(tip, segment, segments, index, minTurnSin);
 
-        if (nearest is null)
-        {
-            return new WallContourHangInfo(
-                segment.Source.SourceId,
-                tip,
-                isStart,
-                double.PositiveInfinity,
-                NearestNonParallelSourceId: 0,
-                WallContourHangRejectKind.NoNonParallel,
-                SelfAlong: null,
-                OtherAlong: null,
-                OtherLength: null);
-        }
-
-        (WallContourHangRejectKind kind, double? selfAlong, double? otherAlong) =
-            DiagnoseConjugacyReject(segment, nearest, maxExtension, hangingIsStart: isStart);
-
-        return new WallContourHangInfo(
-            segment.Source.SourceId,
-            tip,
-            isStart,
-            distance,
-            nearest.Source.SourceId,
-            kind,
-            selfAlong,
-            otherAlong,
-            nearest.Length);
+        return new WallContourHangInfo(segment.Source.SourceId, tip, isStart, distance);
     }
 
     /// <summary>
-    /// Почему пара self×other не даёт угол: band / торец / нет hit — те же проверки, что ConjugateAllPairs.
+    /// Валиден ли угол пары self×other (band / торец / нет hit) — те же проверки, что ConjugateAllPairs.
+    /// true — пересечение существует и находится у торцов обеих осей, но параметр не назначен
+    /// (перебит ближайшим другим углом).
     /// </summary>
-    private static (WallContourHangRejectKind Kind, double? SelfAlong, double? OtherAlong) DiagnoseConjugacyReject(
+    private static bool DiagnoseConjugacyReject(
         OrientedSegment self,
         OrientedSegment other,
         double maxExtension,
@@ -865,42 +786,25 @@ public static class WallContourRayCloser
 
         if (hit is null)
         {
-            return (WallContourHangRejectKind.NoIntersection, null, null);
+            return false;
         }
 
         double onSelf = (hit.Value - self.Start).Dot(self.Direction);
         double onOther = (hit.Value - other.Start).Dot(other.Direction);
 
-        if (!PlanarMath.IsWithinSegmentBand(onSelf, self.Length, maxExtension))
+        if (!PlanarMath.IsWithinSegmentBand(onSelf, self.Length, maxExtension)
+            || !PlanarMath.IsWithinSegmentBand(onOther, other.Length, maxExtension)
+            || !PlanarMath.IsNearEndpoint(onSelf, self.Length, maxExtension)
+            || !PlanarMath.IsNearEndpoint(onOther, other.Length, maxExtension))
         {
-            return (WallContourHangRejectKind.SelfOutsideBand, onSelf, onOther);
-        }
-
-        if (!PlanarMath.IsWithinSegmentBand(onOther, other.Length, maxExtension))
-        {
-            return (WallContourHangRejectKind.OtherOutsideBand, onSelf, onOther);
-        }
-
-        if (!PlanarMath.IsNearEndpoint(onSelf, self.Length, maxExtension))
-        {
-            return (WallContourHangRejectKind.SelfNotEndpoint, onSelf, onOther);
-        }
-
-        if (!PlanarMath.IsNearEndpoint(onOther, other.Length, maxExtension))
-        {
-            return (WallContourHangRejectKind.OtherNotEndpoint, onSelf, onOther);
+            return false;
         }
 
         double toStart = Math.Abs(onSelf);
         double toEnd = Math.Abs(onSelf - self.Length);
         bool hitNearHangingTip = hangingIsStart ? toStart <= toEnd : toEnd <= toStart;
 
-        if (!hitNearHangingTip)
-        {
-            return (WallContourHangRejectKind.SelfNotEndpoint, onSelf, onOther);
-        }
-
-        return (WallContourHangRejectKind.ValidButUnassigned, onSelf, onOther);
+        return hitNearHangingTip;
     }
 
     private static (OrientedSegment? Nearest, double Distance) FindNearestNonParallel(
@@ -939,31 +843,11 @@ public static class WallContourRayCloser
         return (nearest, nearestDistance);
     }
 
-    private static void Accumulate(
-        double extensionLength,
-        double naturalGap,
-        ref int natural,
-        ref int extensionCount,
-        ref double maxLength)
-    {
-        if (extensionLength <= naturalGap)
-        {
-            natural++;
-        }
-        else
-        {
-            extensionCount++;
-        }
-
-        maxLength = Math.Max(maxLength, extensionLength);
-    }
-
     private static WallContourBuildResult Failure(
         string reason,
         IReadOnlyList<WallContourHangInfo>? hangs = null,
-        IReadOnlyList<WallContourDroppedInfo>? dropped = null,
-        WallContourStats? stats = null) =>
-        new([], stats ?? new WallContourStats(0, 0, 0), reason, hangs ?? [], dropped ?? []);
+        IReadOnlyList<WallContourDroppedInfo>? dropped = null) =>
+        new([], reason, hangs ?? [], dropped ?? []);
 
     private readonly record struct InteriorTStub(bool AtStart, bool AtEnd, long CulpritId);
 
@@ -972,8 +856,7 @@ public static class WallContourRayCloser
     private sealed record EdgeBuildResult(
         List<WallContourEdge> Edges,
         List<WallContourHangInfo> Hangs,
-        List<WallContourDroppedInfo> Dropped,
-        WallContourStats Stats);
+        List<WallContourDroppedInfo> Dropped);
 
     private sealed record OrientedSegment(
         WallContourSourceSegment Source,

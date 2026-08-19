@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
+using System.Text;
 
 namespace ExportModule.Services;
 
@@ -20,16 +21,15 @@ public sealed class ElementDataExporter(ILogger<ElementDataExporter> logger)
 
         var typeNameCache = new Dictionary<ElementId, string?>();
 
-        IEnumerable<ElementDataAggregator.ElementSummary> summaries = doc.CollectElements()
+        IEnumerable<ElementSummary> summaries = doc.CollectElements()
             .WherePasses(categoryFilter)
             .WhereElementIsNotElementType()
             .Select(element => ToSummary(element, typeNameCache));
 
-        List<ElementDataAggregator.CategoryTypeGroup> groups =
-            ElementDataAggregator.GroupByCategoryAndType(summaries);
+        List<CategoryTypeGroup> groups = GroupByCategoryAndType(summaries);
         int totalElements = groups.Sum(group => group.Count);
 
-        string markdown = ElementDataAggregator.BuildMarkdown(
+        string markdown = BuildMarkdown(
             Path.GetFileName(doc.PathName),
             DateTime.UtcNow,
             groups,
@@ -41,9 +41,9 @@ public sealed class ElementDataExporter(ILogger<ElementDataExporter> logger)
             outputPath, groups.Count, totalElements);
     }
 
-    private static ElementDataAggregator.ElementSummary ToSummary(Element element, Dictionary<ElementId, string?> typeNameCache)
+    private static ElementSummary ToSummary(Element element, Dictionary<ElementId, string?> typeNameCache)
     {
-        return new ElementDataAggregator.ElementSummary(
+        return new ElementSummary(
             element.Category?.Name ?? "Uncategorized",
             GetElementTypeName(element, typeNameCache) ?? "Unknown",
             GetParameterNames(element));
@@ -80,5 +80,61 @@ public sealed class ElementDataExporter(ILogger<ElementDataExporter> logger)
         }
 
         return names;
+    }
+
+    private static List<CategoryTypeGroup> GroupByCategoryAndType(IEnumerable<ElementSummary> summaries)
+    {
+        var groups = new Dictionary<(string Category, string Type), CategoryTypeGroup>();
+
+        foreach (ElementSummary summary in summaries)
+        {
+            (string Category, string Type) key = (summary.Category, summary.Type);
+            if (!groups.TryGetValue(key, out CategoryTypeGroup? group))
+            {
+                group = new CategoryTypeGroup(summary.Category, summary.Type);
+                groups[key] = group;
+            }
+
+            group.Count++;
+            foreach (string paramName in summary.ParameterNames)
+            {
+                _ = group.ParameterNames.Add(paramName);
+            }
+        }
+
+        return [.. groups.Values.OrderByDescending(g => g.Count)];
+    }
+
+    private static string BuildMarkdown(string revitFileName, DateTime exportTimeUtc, IReadOnlyList<CategoryTypeGroup> groups, int totalElements)
+    {
+        var sb = new StringBuilder();
+        _ = sb.AppendLine("# Element Data Export");
+        _ = sb.AppendLine();
+        _ = sb.AppendLine($"- export_time: {exportTimeUtc:O}");
+        _ = sb.AppendLine($"- revit_file: {revitFileName}");
+        _ = sb.AppendLine($"- total_elements: {totalElements}");
+        _ = sb.AppendLine();
+        _ = sb.AppendLine("| category | type | count | parameters |");
+        _ = sb.AppendLine("|---|---|---|---|");
+
+        foreach (CategoryTypeGroup group in groups)
+        {
+            // ponytail: category/type/parameter names with a literal "|" would break the table;
+            // Revit element names practically never contain one, not escaping.
+            string parameters = string.Join(", ", group.ParameterNames.OrderBy(p => p, StringComparer.Ordinal));
+            _ = sb.AppendLine($"| {group.Category} | {group.Type} | {group.Count} | {parameters} |");
+        }
+
+        return sb.ToString();
+    }
+
+    private sealed record ElementSummary(string Category, string Type, IReadOnlyCollection<string> ParameterNames);
+
+    private sealed class CategoryTypeGroup(string category, string type)
+    {
+        public string Category { get; } = category;
+        public string Type { get; } = type;
+        public int Count { get; set; }
+        public HashSet<string> ParameterNames { get; init; } = [];
     }
 }

@@ -18,8 +18,8 @@ public static class WallContourTipStitcher
         IReadOnlyList<WallContourSourceSegment> segments,
         double maxExtension,
         double tolerance,
-        IReadOnlyCollection<long>? preferredStartSourceIds = null,
-        double minTurnSin = 0.5)
+        IReadOnlyCollection<long> preferredStartSourceIds,
+        double minTurnSin)
     {
         if (segments is null)
         {
@@ -71,13 +71,8 @@ public static class WallContourTipStitcher
 
     private static int FindPreferredStartIndex(
         IReadOnlyList<WallContourSourceSegment> remaining,
-        IReadOnlyCollection<long>? preferredStartSourceIds)
+        IReadOnlyCollection<long> preferredStartSourceIds)
     {
-        if (preferredStartSourceIds is null)
-        {
-            return 0;
-        }
-
         if (preferredStartSourceIds.Count == 0)
         {
             return -1;
@@ -295,7 +290,7 @@ public static class WallContourTipStitcher
             }
         }
 
-        return new WallContourBuildResult(chain, new WallContourStats(0, 0, 0), FailureReason: null, [], []);
+        return new WallContourBuildResult(chain, FailureReason: null, [], []);
     }
 
     private static WallContourEdge CreateEdge(WallContourSourceSegment source, TopologyPoint start, TopologyPoint end) =>
