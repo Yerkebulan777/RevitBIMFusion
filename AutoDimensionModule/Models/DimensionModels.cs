@@ -4,12 +4,15 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Models;
 
+// Порядок = приоритет при мерже: вес группы — минимум по сегментам (RoomLine.ResolveWeight).
+// RoomHole после Finish: грань реальной стены/отделки в смерженной группе побеждает дыру;
+// чистые дыры (и дыра с Auxiliary/Invisible) остаются RoomHole для hole-пар (шаг 7, pure-проверка по сегментам).
 internal enum BoundaryWeight
 {
-    RoomHole = 0,
-    Insulation = 1,
-    Wall = 2,
-    Finish = 3,
+    Insulation = 0,
+    Wall = 1,
+    Finish = 2,
+    RoomHole = 3,
     Auxiliary = 4,
     Invisible = 5,
 }

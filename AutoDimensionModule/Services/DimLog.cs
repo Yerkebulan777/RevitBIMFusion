@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Core;
 using Microsoft.Extensions.Logging;
@@ -43,6 +44,14 @@ internal sealed class DimLog(ILogger? logger)
     public void NoId() => _noId++;
     public void ShortCulled() => _shortCulled++;
     public void InvisibleDropped() => _invisibleCulled++;
+
+    // Кривая привязана к ElementId, но вес Invisible — причина и id для трассировки в Revit.
+    public void InvisibleWeight(string reason, ElementId elementId, double lengthMm) =>
+        Dbg("invisible-bound {Room}: id={ElementId} {LengthMm} mm - {Reason}", RoomLabel, elementId, (int)lengthMm, reason);
+
+    // Валидный ElementId не резолвится в элемент документа (связанный файл / удалён) — WRN.
+    public void MissingBoundaryElement(ElementId elementId) =>
+        Warn("boundary-element {Room}: id={ElementId} not found in document", RoomLabel, elementId);
     public void RayResolved() => _rayResolved++;
     public void RayInverted() => _rayInverted++;
     public void PrevInherited() => _prevInherited++;
