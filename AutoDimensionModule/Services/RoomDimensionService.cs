@@ -13,14 +13,6 @@ internal static class RoomDimensionService
         DebugWorksets styles,
         DimLog log)
     {
-        // Команда создаёт диагностические линии: прошлое скрытие подкатегории не должно
-        // маскировать снимки 03/04, уже созданные в этой транзакции.
-        CategoryNameMap lineSubcategories = view.Document.Settings.Categories
-            .get_Item(BuiltInCategory.OST_Lines)
-            .SubCategories;
-        view.SetCategoryHidden(lineSubcategories.get_Item(DebugWorksets.MergeName).Id, false);
-        view.SetCategoryHidden(lineSubcategories.get_Item(DebugWorksets.OffsetName).Id, false);
-
         int finishDrawn = DrawDebugLines(
             view, stages.Finish, color: null, 2, styles.Finish, log);
         int mergeDrawn = DrawDebugLines(
