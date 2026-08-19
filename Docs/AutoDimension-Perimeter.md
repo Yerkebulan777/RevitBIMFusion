@@ -20,18 +20,18 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 
 ## Карта шагов (периметр)
 
-Стадия 1 конвейера; подшаги 1–4 ниже.
+Стадия 1 конвейера; подшаги 1–3 ниже.
 
 | Шаг | Цель | Исполнитель | Вход → выход |
 |---|---|---|---|
 | 1 | Собрать элементы с активного вида | `ViewHelper.CollectVisibleElements` | `ViewPlan` → `Element[]` |
 | 2 | Найти периметр: flood-fill по сетке «снаружи» | `PerimeterElementFinder.FindPerimeterElements` | `Element[]` → `PerimeterFindResult` (элементы + сырые оси + `FloodGrid`) |
 | 3 | Отладочный контур (offset наружу) | `PerimeterDimensionService` → `PerimeterContour` → `PerimeterContourOffset` | `PerimeterFindResult` → `DetailLine` (`01 DIM Perim`) |
-| 4 | Включить Room Bounding у толстых стен и утеплителя | `RoomBoundingFilter.Apply` | `Element[]` с шага 1 → модель изменена |
 
-Фазы транзакций: шаги 1–2 вне основной TX; шаг 4 — отдельная Commit-TX; шаг 3 — в основной TX
-(снятие debug-линий прошлого запуска → стили `01`…`07` → контур). Периметр пуст после шага 2 →
-`Failure`, помещения не считаются.
+Фазы транзакций: шаги 1–2 вне TX отрисовки (шаг 1 — своя TX с откатом вида). Шаг 3 — в TX отрисовки
+вместе со стадиями помещений. Room Bounding — не шаг периметра: `TransactionGroup` + Commit + откат
+(см. [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) шаг 2).
+Периметр пуст после шага 2 → `Failure`, помещения не считаются.
 
 ---
 
@@ -90,32 +90,9 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 5. Fallback, если контур не замкнулся (`FailureReason != null`): (1) `TryStitch` по прямым чёрным осям (без Dropped / колонн / дуг, порог `ContourFacadeExtendMaxMm` 5000 мм); (2) иначе обычный tip-stitch с `ContourRayMaxExtensionMm`. Успех любого прохода подменяет рёбра.
 6. Рёбра → Revit `Line` (параллельность стене, пределы координат, `ShortCurveTolerance`); оси висящих участков — отдельно, без колонн и дуг.
 7. `PerimeterContourOffset.Apply`: каждая чёрная сторона — `CreateOffset` на `PerimeterOffsetMm` (1000 мм); знак «наружу» — по flood-grid из `FloodGrid` (пробы midpoint ± offset; fallback на центроид, если grid отсутствует или обе пробы одинаковы); линия без компонент, `CurveLoop` и стыковки; сбой `CreateOffset` → исходная линия + warning.
-8. Отрисовка: каждый `DetailLine` в отдельной `SubTransaction` — офсетнутые валидные чёрные, висящие оси красные. Ошибка одной стороны не откатывает уже нарисованные.
+8. Отрисовка: TX отрисовки (вместе со стадиями помещений).
 
 Один и тот же набор осевых точек и направлений используется от finder до Revit-линий.
-
----
-
-## Шаг 4 — Room Bounding
-
-`RoomBoundingFilter.Apply(collected)` — перед сбором границ помещений. Отдельная Commit-TX → меняет
-модель (`WALL_ATTR_ROOM_BOUNDING`): только включает; выключение и красные debug-оси RB-off не выполняются.
-
-Стены отдельно не ищутся: `Apply` переиспользует тот же `collected` с шага 1. Для каждой `Wall` —
-первый подходящий пункт:
-
-| # | Условие | Room Bounding |
-|---|---------|---------------|
-| 1 | «Группа модели» = Витражи | не трогать |
-| 2 | стена в Model Group (`GroupId` ≠ Invalid) | не трогать |
-| 3 | «Группа модели» = Утеплители | on |
-| 4 | `Width` (целые мм) ≥ `RoomBoundingWallOnMinWidthMm` (100 мм) | on |
-| 5 | иначе | не трогать |
-
-«Группа модели» — типовой `BuiltInParameter.ALL_MODEL_MODEL` (не поиск по отображаемому имени),
-проверка `Contains` маркера (не точное равенство; слой `CompoundStructure` не проверяется). Тот же
-параметр — единственный источник веса грани в стадии 2 помещений (подшаг 2.5a), так что
-классификация элементов во всём модуле одна: `GetModelGroup` + `MatchesModelGroup`.
 
 ---
 
@@ -135,7 +112,8 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | `ContourParallelToleranceDeg` | 3° | max отклонение стороны контура от направления оси стены |
 | `ContourParallelStubMaxDeg` | 10° | max угол для отсечения короткой хорды дуги, параллельной более длинному участку |
 | `ColumnAxisMinAspectRatio` | 2 | min max/min XY FamilySymbol колонны для debug-оси (шаг 3); кэш на тип; не world-AABB |
-| `RoomBoundingWallOnMinWidthMm` | 100 мм | Room Bounding on (шаг 4); сравнение по целым мм |
+| `RoomBoundingWallOnMinWidthMm` | 100 мм | стадия 02 помещений: RB on у видимых ≥ 100 мм, off у невидимых ≤ 100 мм; мин. толщина стены-цели hole-пары (шаг 7) |
+| `FinishWallMaxWidthMm` | 50 мм | fallback веса Finish в 2.5a (1…50 мм); Room Bounding не использует |
 
 Runtime: pad колонн = `PerimeterGridCellMm`; вес линий периметра (чёрный контур и красная диагностика) = `PlanDebugLineHelper.DefaultWeight` (5), как у стадий помещений.
 
@@ -147,7 +125,6 @@ Runtime: pad колонн = `PerimeterGridCellMm`; вес линий перим�
 - Отладочный контур строится по осям найденных стен и вытянутых колонн периметра (merge + ray closer + tip-stitch fallback); квадратные колонны и линии разделения в контур не входят.
 - Стена с обеими сторонами «внутри» — не периметр (flood-инвариант).
 - Разрыв контура > ячейки сетки → протечка flood.
-- Шаг 4 меняет модель (включает Room Bounding у толстых стен и утеплителя; выключение не выполняется).
 
 ---
 
@@ -178,7 +155,7 @@ Runtime: pad колонн = `PerimeterGridCellMm`; вес линий перим�
 |---------|--------------|
 | Пустой периметр | `perimeterFindResult.SelectedCount == 0` → `DimensionResult.Failure("Наружные элементы периметра не найдены.")` |
 | Стена не попала в периметр | стена не собрана `CollectVisibleElements` (невидима на виде); далее — `PerimeterElementFinder` (flood-классификация, порог `PerimeterMinFacadeLengthMm`) |
-| Стена без Room Bounding | счётчики `витражей` / `в группах` в DBG `RB enabled …` (витражи, стены в группах и без параметра пропускаются) |
+| Стена без Room Bounding | счётчики `витражей` / `в группах` в DBG `RB enabled …`; `disabled {N} thin-hidden` — сколько отделочных стен снято с границ помещений |
 | Красный контур не нарисован / частичный контур | на виде: 0 чёрных линий после `PerimeterContour.Build` → смотреть `WallContourRayCloser.Close` / `TryStitchFallback` |
 | Разрыв контура 500–ray мм | conjugacy endpoint band / spur L (не только flood), шаг 3 |
 | Tip-to-tip ≤ ray, line-hit не у tip | hang↔hang bridge закрывает пару (не красный Hang), шаг 3 |

@@ -34,8 +34,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             return DimensionResult.Failure("No exterior perimeter elements found.");
         }
 
-        RoomCollectResult stages = CollectRoomBoundaries(view, collected, log);
-        List<RoomLine> lines = RoomLineWallExtender.Extend(stages.Culled, view, log);
+        (RoomCollectResult stages, List<RoomLine> lines) = CollectRooms(view, collected, log);
 
         int perimeterDrawn = 0;
         int roomDrawn = 0;
@@ -49,7 +48,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 var styles = DebugWorksets.Ensure(doc);
 
                 perimeterDrawn = PerimeterDimensionService.DrawDebugLines(view, perimeterFindResult, styles.Perimeter);
-
                 roomDrawn = RoomDimensionService.DrawStageLines(view, stages, lines, styles, log);
             },
             log.Logger))
@@ -65,12 +63,45 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         return DimensionResult.Success();
     }
 
+    // Группа: Commit RB (авто-regen помещений) → сбор IFC в памяти → RollBack группы.
+    // Явный Document.Regenerate не нужен. Отрисовка — отдельная TX.
+    private static (RoomCollectResult Stages, List<RoomLine> Lines) CollectRooms(
+        ViewPlan view, IList<Element> collected, DimLog log)
+    {
+        Document doc = view.Document;
+        using TransactionGroup group = new(doc, "Temp room bounding");
+        bool grouped = group.Start() == TransactionStatus.Started;
+        if (!grouped)
+        {
+            log.Warn("RB transaction group failed to start; collecting with current Room Bounding");
+        }
+
+        try
+        {
+            if (grouped)
+            {
+                _ = TransactionHelper.CreateTransaction(
+                    doc, "Temp room bounding", () => RoomBoundingFilter.Apply(collected, view, log), log.Logger);
+            }
+
+            RoomCollectResult stages = CollectRoomBoundaries(view, log);
+            List<RoomLine> lines = RoomLineWallExtender.Extend(stages.Culled, view, log);
+            return (stages, lines);
+        }
+        finally
+        {
+            if (grouped && !group.HasEnded())
+            {
+                _ = group.RollBack();
+            }
+        }
+    }
+
     // Стадия 3 — локальный merge. Стадия 5 — отсев чисто Invisible. Стадия 6 — общий merge всех линий.
     // Стадия 7 — hole-пары + shared/вложенные. Стадии 2-4 — в CollectBoundaryLines;
-    // стадия 8 — RoomLineWallExtender.Extend в Execute.
-    private static RoomCollectResult CollectRoomBoundaries(ViewPlan view, IList<Element> collected, DimLog log)
+    // стадия 8 — RoomLineWallExtender.Extend в CollectRooms (после Commit RB, до отката группы).
+    private static RoomCollectResult CollectRoomBoundaries(ViewPlan view, DimLog log)
     {
-        RoomBoundingFilter.Apply(collected, log);
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
         RoomEarlyStages early = RoomBoundaryCollector.CollectBoundaryLines(rooms, view, log);
 

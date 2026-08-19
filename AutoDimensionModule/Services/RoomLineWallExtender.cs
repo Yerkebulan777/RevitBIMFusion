@@ -116,9 +116,9 @@ internal static class RoomLineWallExtender
                      .OfCategory(BuiltInCategory.OST_Walls)
                      .WhereElementIsNotElementType())
         {
-            // Curtain wall не отдаёт Wall.Width (см. RoomBoundingFilter).
+            // Curtain wall не отдаёт Wall.Width (см. BoundaryWeightResolver.IsCurtain).
             if (element is not Wall wall
-                || wall.WallType?.Kind == WallKind.Curtain
+                || BoundaryWeightResolver.IsCurtain(wall)
                 || wall.Location is not LocationCurve { Curve: Curve curve })
             {
                 continue;

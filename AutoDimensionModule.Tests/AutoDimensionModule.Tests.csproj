@@ -27,6 +27,7 @@
         <Compile Include="..\RevitUtils\Helpers\LinkCleanupPolicy.cs" Link="RevitUtils\LinkCleanupPolicy.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomLineMergeOrdering.cs" Link="Services\RoomLineMergeOrdering.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomLineCornerJoin.cs" Link="Services\RoomLineCornerJoin.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\InvisibleBoundLog.cs" Link="Services\InvisibleBoundLog.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionThresholds.cs" Link="Core\DimensionThresholds.cs" />
     </ItemGroup>
 

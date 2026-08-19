@@ -15,6 +15,8 @@ internal static class BoundaryWeightResolver
     private static readonly ElementId _roomSeparationCategoryId = new(BuiltInCategory.OST_RoomSeparationLines);
     private static readonly ElementId _wallCategoryId = new(BuiltInCategory.OST_Walls);
 
+    internal readonly record struct InvisibleHint(string Reason, int WidthMm, string? Group);
+
     // Маркеры «Стены наружные» / «Стены внутренние» уже содержат «Стены» — Contains допускает
     // хвост вроде «Стены наружные несущие», когда пользователь не прописал имя группы дословно.
     private static readonly (string Marker, BoundaryWeight Weight)[] _groupRules =
@@ -76,6 +78,67 @@ internal static class BoundaryWeightResolver
     public static bool IsRoomSeparation(Element? element) =>
         element?.Category?.Id == _roomSeparationCategoryId;
 
+    public static bool IsCurtain(Wall wall, string? modelGroup = null) =>
+        wall.WallType?.Kind == WallKind.Curtain
+        || MatchesModelGroup(modelGroup ?? GetModelGroup(wall), CurtainGroup);
+
+    // Почему вес Invisible: no-id / missing / sep / hidden:{hide|cat|workset|view}.
+    // Для стены — толщина и «Группа модели», чтобы скрытая отделка отличалась от несущей.
+    public static InvisibleHint DescribeInvisible(Element? element, ElementId elementId, View view)
+    {
+        if (elementId == ElementId.InvalidElementId)
+        {
+            return new InvisibleHint("no-id", 0, null);
+        }
+
+        if (element is null)
+        {
+            return new InvisibleHint("missing", 0, null);
+        }
+
+        if (IsRoomSeparation(element))
+        {
+            return new InvisibleHint("sep", 0, null);
+        }
+
+        int widthMm = 0;
+        string? group = null;
+        if (element is Wall wall && !IsCurtain(wall))
+        {
+            widthMm = (int)UnitManager.FootToWholeMm(wall.Width);
+            group = GetModelGroup(wall);
+            if (string.IsNullOrWhiteSpace(group))
+            {
+                group = null;
+            }
+        }
+
+        return new InvisibleHint("hidden:" + HiddenHow(element, view), widthMm, group);
+    }
+
+    private static string HiddenHow(Element element, View view)
+    {
+        if (element.IsHidden(view))
+        {
+            return "hide";
+        }
+
+        Category? category = element.Category;
+        if (category is not null && view.CanCategoryBeHidden(category.Id) && view.GetCategoryHidden(category.Id))
+        {
+            return "cat";
+        }
+
+        WorksetId worksetId = element.WorksetId;
+        if (worksetId != WorksetId.InvalidWorksetId
+            && view.GetWorksetVisibility(worksetId) == WorksetVisibility.Hidden)
+        {
+            return "workset";
+        }
+
+        return "view";
+    }
+
     public static string? GetModelGroup(Element element) =>
         element.FindParameter(BuiltInParameter.ALL_MODEL_MODEL)?.AsString();
 
@@ -99,7 +162,7 @@ internal static class BoundaryWeightResolver
     // Витраж не отдаёт Wall.Width; нулевая толщина — не отделка.
     private static BoundaryWeight WeightFromWallThickness(Wall wall)
     {
-        if (wall.WallType?.Kind == WallKind.Curtain)
+        if (IsCurtain(wall))
         {
             return BoundaryWeight.Auxiliary;
         }

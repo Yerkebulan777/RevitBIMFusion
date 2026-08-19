@@ -371,9 +371,9 @@ internal static class RoomHolePairResolver
                      .WhereElementIsNotElementType())
         {
             if (element is not Wall wall
-                || wall.WallType?.Kind == WallKind.Curtain
+                || BoundaryWeightResolver.IsCurtain(wall)
                 || wall.Location is not LocationCurve { Curve: Line axis }
-                || !view.IsElementVisibleInView(wall)
+                || !BoundaryWeightResolver.IsVisible(wall, view)
                 || wall.Width < MinWallWidthFt
                 || !AxisTarget.TryCreate(axis, wall.Width / 2.0, wall.Id, out AxisTarget target))
             {

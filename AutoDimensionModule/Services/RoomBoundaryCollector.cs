@@ -58,10 +58,11 @@ internal static class RoomBoundaryCollector
         var roomSegments = new List<RoomBoundarySegment>(100);
         var finishLines = new List<RoomLine>(100);
         var localMerged = new List<RoomLine>(100);
+        var invisibleHints = new Dictionary<ElementId, BoundaryWeightResolver.InvisibleHint>();
 
         foreach (Room room in rooms)
         {
-            CollectOneRoom(room, view, wallAxes, roomSegments, finishLines, localMerged, log);
+            CollectOneRoom(room, view, wallAxes, roomSegments, finishLines, localMerged, invisibleHints, log);
         }
 
         List<RoomLine> offsetLines = RoomOffsetLineBuilder.ApplyOffset(localMerged, log);
@@ -76,12 +77,13 @@ internal static class RoomBoundaryCollector
         List<RoomBoundarySegment> roomSegments,
         List<RoomLine> finishLines,
         List<RoomLine> localMerged,
+        Dictionary<ElementId, BoundaryWeightResolver.InvisibleHint> invisibleHints,
         DimLog log)
     {
         roomSegments.Clear();
         log.BeginRoom(room);
 
-        IfcKind ifc = ProcessRoom(room, view, wallAxes, roomSegments, log);
+        IfcKind ifc = ProcessRoom(room, view, wallAxes, roomSegments, invisibleHints, log);
 
         // Стадия 02 забирает полный контур комнаты, без отсева по видимости. Дотяг коллинеарных
         // разрывов и углов Г — до локального merge, чтобы 02 показывал уже замкнутый контур.
@@ -117,6 +119,7 @@ internal static class RoomBoundaryCollector
         View view,
         IReadOnlyList<AxisTarget> wallAxes,
         List<RoomBoundarySegment> segments,
+        Dictionary<ElementId, BoundaryWeightResolver.InvisibleHint> invisibleHints,
         DimLog log)
     {
         IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true) ?? Array.Empty<CurveLoop>();
@@ -231,7 +234,7 @@ internal static class RoomBoundaryCollector
                     log.NoId();
                 }
 
-                BoundaryWeight weight = ResolveWeight(resolvedId, view, isHole, curves[curveIndex].LengthMm, log);
+                BoundaryWeight weight = ResolveWeight(resolvedId, view, isHole, invisibleHints, log);
 
                 // Контур 02 DIM Finish показывает грань как есть — отсева по видимости на шаге 2 нет.
                 AddSegments(room, resolvedId, weight, points, segments);
@@ -350,51 +353,58 @@ internal static class RoomBoundaryCollector
 
 
     // Дыра: разделитель → Invisible (иначе стал бы RoomHole); видим → RoomHole, иначе Invisible.
-    // Причина Invisible (id вне документа / скрыт на виде / разделитель) — в лог вместе с id.
-    private static BoundaryWeight ResolveWeight(ElementId elementId, View view, bool isHole, double lengthMm, DimLog log)
+    // Причина Invisible копится в DimLog и пишется одной строкой на комнату.
+    private static BoundaryWeight ResolveWeight(
+        ElementId elementId,
+        View view,
+        bool isHole,
+        Dictionary<ElementId, BoundaryWeightResolver.InvisibleHint> hints,
+        DimLog log)
     {
         Element? element = view.Document.GetElement(elementId);
 
-        // Валидный id без элемента в хост-документе — аномалия (элемент связанного файла или
-        // удалён), не штатная «кривая не привязалась»: отдельно и громко.
-        if (element is null && elementId != ElementId.InvalidElementId)
+        if (element is null && elementId != ElementId.InvalidElementId && !hints.ContainsKey(elementId))
         {
             log.MissingBoundaryElement(elementId);
         }
 
+        BoundaryWeight weight;
         if (!isHole)
         {
-            BoundaryWeight weight = BoundaryWeightResolver.Resolve(element, view, log);
-
-            if (weight == BoundaryWeight.Invisible)
-            {
-                LogInvisibleWeight(element, elementId, lengthMm, log);
-            }
-
-            return weight;
+            weight = BoundaryWeightResolver.Resolve(element, view, log);
         }
         else if (BoundaryWeightResolver.IsRoomSeparation(element) || !BoundaryWeightResolver.IsVisible(element, view))
         {
-            LogInvisibleWeight(element, elementId, lengthMm, log);
-            return BoundaryWeight.Invisible;
+            weight = BoundaryWeight.Invisible;
+        }
+        else
+        {
+            return BoundaryWeight.RoomHole;
         }
 
-        return BoundaryWeight.RoomHole;
+        if (weight == BoundaryWeight.Invisible)
+        {
+            BoundaryWeightResolver.InvisibleHint hint = DescribeInvisibleCached(element, elementId, view, hints);
+            log.InvisibleWeight(elementId, hint.Reason, hint.WidthMm, hint.Group);
+        }
+
+        return weight;
     }
 
-    // Тот же порядок причин, что в Resolve: null раньше видимости, разделитель раньше вида;
-    // «нет id» (кривая не привязалась) отделён от «id не резолвится в элемент».
-    private static void LogInvisibleWeight(Element? element, ElementId elementId, double lengthMm, DimLog log)
+    private static BoundaryWeightResolver.InvisibleHint DescribeInvisibleCached(
+        Element? element,
+        ElementId elementId,
+        View view,
+        Dictionary<ElementId, BoundaryWeightResolver.InvisibleHint> hints)
     {
-        string reason = elementId == ElementId.InvalidElementId
-            ? "no element id"
-            : element is null
-                ? "element not in document"
-                : BoundaryWeightResolver.IsRoomSeparation(element)
-                    ? "room separation"
-                    : $"hidden on view ({element.Category?.Name})";
+        if (hints.TryGetValue(elementId, out BoundaryWeightResolver.InvisibleHint hint))
+        {
+            return hint;
+        }
 
-        log.InvisibleWeight(reason, elementId, lengthMm);
+        hint = BoundaryWeightResolver.DescribeInvisible(element, elementId, view);
+        hints[elementId] = hint;
+        return hint;
     }
 
 

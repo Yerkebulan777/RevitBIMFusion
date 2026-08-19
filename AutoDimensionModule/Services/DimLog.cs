@@ -39,15 +39,16 @@ internal sealed class DimLog(ILogger? logger)
 
     // Per-room блок: снимок счётчиков на BeginRoom → дельты на FinishRoom.
     private readonly StringBuilder _passes = new();
+    private readonly List<InvisibleBoundLog.Hit> _invisibleHits = [];
     private int _roomNoId, _roomCornerHits, _roomCornerStubs;
 
     public void NoId() => _noId++;
     public void ShortCulled() => _shortCulled++;
     public void InvisibleDropped() => _invisibleCulled++;
 
-    // Кривая привязана к ElementId, но вес Invisible — причина и id для трассировки в Revit.
-    public void InvisibleWeight(string reason, ElementId elementId, double lengthMm) =>
-        Dbg("invisible-bound {Room}: id={ElementId} {LengthMm} mm - {Reason}", RoomLabel, elementId, (int)lengthMm, reason);
+    // Кривые веса Invisible копятся до конца комнаты — одна DBG-строка, уникальные id.
+    public void InvisibleWeight(ElementId elementId, string reason, int widthMm, string? group) =>
+        _invisibleHits.Add(new InvisibleBoundLog.Hit(TopologyXyz.GetRawElementId(elementId), reason, widthMm, group));
 
     // Валидный ElementId не резолвится в элемент документа (связанный файл / удалён) — WRN.
     public void MissingBoundaryElement(ElementId elementId) =>
@@ -84,6 +85,7 @@ internal sealed class DimLog(ILogger? logger)
     public void BeginRoom(Room room)
     {
         RoomLabel = FormatRoomNumber(room);
+        _invisibleHits.Clear();
         _roomNoId = _noId;
         _roomCornerHits = _cornerHits;
         _roomCornerStubs = _cornerStubs;
@@ -103,6 +105,7 @@ internal sealed class DimLog(ILogger? logger)
 
         if (emptyIfc)
         {
+            FlushInvisibleBound();
             _ = _passes.AppendLine("    no IFC contour");
             return;
         }
@@ -131,6 +134,20 @@ internal sealed class DimLog(ILogger? logger)
         {
             _ = _passes.Append("    missing element id: ").Append(noId).AppendLine();
         }
+
+        FlushInvisibleBound();
+    }
+
+    private void FlushInvisibleBound()
+    {
+        if (_invisibleHits.Count == 0)
+        {
+            return;
+        }
+
+        string summary = InvisibleBoundLog.Summarize(_invisibleHits);
+        Dbg("invisible-bound {Room}: {Summary}", RoomLabel, summary);
+        _invisibleHits.Clear();
     }
 
     public void Flush(int finishCount, int localCount)

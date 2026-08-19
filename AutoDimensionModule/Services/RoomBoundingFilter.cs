@@ -4,112 +4,133 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>
-/// Шаг 4 периметра: включает Room Bounding у стен, которые должны формировать границы помещений.
-/// Пропускает витражи, стены в группах и стены без параметра; тонкие стены не трогает.
-/// </summary>
+// Стадия 02: одно решение RB на стену — on у утеплителя и видимых ≥ 100 мм, off у невидимых ≤ 100 мм.
+// Только из открытой транзакции: оркестратор коммитит её (авто-regen помещений), читает IFC, откатывает группу.
 internal static class RoomBoundingFilter
 {
-    private enum Decision
-    {
-        Enable,
-        Skip
-    }
-
-    public static void Apply(IList<Element> elements, DimLog log)
+    public static void Apply(IList<Element> elements, ViewPlan view, DimLog log)
     {
         if (elements.Count == 0)
         {
             return;
         }
 
-        Document doc = elements[0].Document;
+        Document doc = view.Document;
         var stats = new Stats();
 
-        _ = TransactionHelper.CreateTransaction(doc, "Apply room-bounding wall filter", () =>
+        foreach (Wall wall in EnumerateCandidates(elements, doc, view))
         {
-            foreach (Element element in elements)
-            {
-                if (element is Wall wall)
-                {
-                    if (Decide(wall, stats) == Decision.Enable)
-                    {
-                        stats._changed++;
-                    }
-                }
-            }
-
-            if (stats._changed > 0)
-            {
-                doc.Regenerate();
-            }
-
-        }, log.Logger);
+            ApplyTo(wall, view, stats);
+        }
 
         log.Dbg(
-            "RB enabled {Changed}: thick {Thick}, insulation {Insulation}, curtain {Curtain}, grouped {Grouped}",
-            stats._changed,
+            "RB enabled {Enabled}: thick {Thick}, insulation {Insulation}; disabled {Disabled} thin-hidden; curtain {Curtain}, grouped {Grouped}",
+            stats._enabled,
             stats._thick,
             stats._insulation,
+            stats._disabled,
             stats._curtain,
             stats._grouped);
     }
 
-    /// <summary>Одна стена → одно решение. Порядок проверок: витраж → группа → параметр → толщина/утеплитель.</summary>
-    private static Decision Decide(Wall wall, Stats stats)
+    // Витраж/группа → skip; утеплитель → on; видимая ≥ 100 мм → on; невидимая 1…100 мм → off.
+    private static void ApplyTo(Wall wall, View view, Stats stats)
     {
         string? modelGroup = BoundaryWeightResolver.GetModelGroup(wall);
 
-        if (BoundaryWeightResolver.MatchesModelGroup(modelGroup, BoundaryWeightResolver.CurtainGroup))
+        if (BoundaryWeightResolver.IsCurtain(wall, modelGroup))
         {
             stats._curtain++;
-            return Decision.Skip;
+            return;
         }
 
         // Изменение члена группы вне Edit Group → Revit предлагает Ungroup.
         if (wall.GroupId != ElementId.InvalidElementId)
         {
             stats._grouped++;
-            return Decision.Skip;
+            return;
         }
 
         Parameter? param = wall.get_Parameter(BuiltInParameter.WALL_ATTR_ROOM_BOUNDING);
         if (param is null)
         {
-            stats._noParam++;
-            return Decision.Skip;
+            return;
         }
 
-        // Утеплитель — всегда; иначе по толщине. Сравнение по целым мм,
-        // иначе стена «100 мм» в футах (99.99…) не пройдёт порог.
-        bool enable = BoundaryWeightResolver.MatchesModelGroup(modelGroup, BoundaryWeightResolver.InsulationGroup);
-        if (enable)
+        if (BoundaryWeightResolver.MatchesModelGroup(modelGroup, BoundaryWeightResolver.InsulationGroup))
         {
             stats._insulation++;
+            if (param.Set(1))
+            {
+                stats._enabled++;
+            }
+
+            return;
         }
-        else if (UnitManager.FootToWholeMm(wall.Width) >= DimensionThresholds.RoomBoundingWallOnMinWidthMm)
+
+        double widthMm = UnitManager.FootToWholeMm(wall.Width);
+        bool visible = BoundaryWeightResolver.IsVisible(wall, view);
+        double thresholdMm = DimensionThresholds.RoomBoundingWallOnMinWidthMm;
+
+        if (visible && widthMm >= thresholdMm)
         {
-            enable = true;
             stats._thick++;
+            if (param.Set(1))
+            {
+                stats._enabled++;
+            }
+
+            return;
         }
 
-        if (!enable)
+        if (!visible && widthMm > 0 && widthMm <= thresholdMm && param.AsInteger() != 0)
         {
-            stats._thin++;
-            return Decision.Skip;
+            if (param.Set(0))
+            {
+                stats._disabled++;
+            }
+
+            return;
+        }
+    }
+
+    // collected (шаблон снят) ∪ стены уровня.
+    private static IEnumerable<Wall> EnumerateCandidates(IList<Element> elements, Document doc, ViewPlan view)
+    {
+        var seen = new HashSet<ElementId>();
+
+        foreach (Element element in elements)
+        {
+            if (element is Wall wall && seen.Add(wall.Id))
+            {
+                yield return wall;
+            }
         }
 
-        return param.Set(1) ? Decision.Enable : Decision.Skip;
+        if (view.GenLevel is null)
+        {
+            yield break;
+        }
+
+        foreach (Element element in new FilteredElementCollector(doc)
+            .OfClass(typeof(Wall))
+            .WhereElementIsNotElementType()
+            .WherePasses(new ElementLevelFilter(view.GenLevel.Id)))
+        {
+            if (element is Wall wall && seen.Add(wall.Id))
+            {
+                yield return wall;
+            }
+        }
     }
 
     private sealed class Stats
     {
-        public int _changed;
+        public int _enabled;
+        public int _disabled;
         public int _thick;
         public int _insulation;
         public int _curtain;
         public int _grouped;
-        public int _thin;
-        public int _noParam;
     }
 }

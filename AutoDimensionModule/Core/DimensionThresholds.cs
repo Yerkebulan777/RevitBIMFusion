@@ -34,10 +34,11 @@ internal static class DimensionThresholds
 
     // ── Room Bounding по толщине стены ──────────────────────────────────────────────
 
-    // Минимальная толщина стены для Room Bounding.
+    // Стадия 02, TransactionGroup: RB on у видимых ≥ порога, off у невидимых ≤ порога.
+    // Оркестратор коммитит внутреннюю TX (авто-regen) и откатывает группу. Тот же порог — hole-пары (шаг 7).
     public const double RoomBoundingWallOnMinWidthMm = 100.0;
     // Fallback веса внешнего контура (2.5a), если «Группа модели» не опознана: ≤ Finish → Finish,
-    // ≤ Wall → Wall, иначе / нулевая толщина / витраж → Auxiliary.
+    // ≤ Wall → Wall, иначе / нулевая толщина / витраж → Auxiliary. Room Bounding этот порог не использует.
     public const double FinishWallMaxWidthMm = 50.0;
     public const double WallByWidthMaxMm = 150.0;
 

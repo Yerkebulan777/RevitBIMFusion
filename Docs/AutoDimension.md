@@ -15,11 +15,11 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 ## Карта стадий (полный конвейер)
 
 Один счётчик стадий 1–8: **номер стадии = номер стиля линии** (`01 DIM …`…`08 DIM Final`).
-Стадия 1 — периметр (свой конвейер, подшаги 1–4 в его документе), стадии 2–8 — помещения.
+Стадия 1 — периметр (свой конвейер, подшаги 1–3 в его документе), стадии 2–8 — помещения.
 
 | Стадия | Стиль | Цель | Документ |
 |---|---|---|---|
-| 1 | `01 DIM Perim` | Периметр: сбор элементов → flood-поиск наружного контура → debug-контур → Room Bounding | [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) |
+| 1 | `01 DIM Perim` | Периметр: сбор элементов → flood-поиск наружного контура → debug-контур | [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) |
 | 2 | `02 DIM Finish` | finish-контур помещения (IFC), привязка ElementId, вес грани, построение линий | [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) |
 | 3 | `03 DIM Merge` | Локальный жадный merge внутри комнаты + закрытие угла Г | `AutoDimension-Rooms.md` |
 | 4 | `04 DIM Offset` | Табличный offset внутрь помещения | `AutoDimension-Rooms.md` |
@@ -35,14 +35,15 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 
 | Документ | Содержание |
 |----------|-----------|
-| [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) | Стадия 1: сбор элементов, flood-fill периметр, debug-контур (чёрные/красные линии), Room Bounding |
-| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | Стадии 2–8: finish-контур + ElementId + вес, локальный merge, offset, отсев Invisible, общий merge, hole-пары и отсев дублей, отсев по длине/весу + дотягивание, отрисовка |
+| [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) | Стадия 1: сбор элементов, flood-fill периметр, debug-контур (чёрные/красные линии) |
+| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | Стадии 2–8: временный Room Bounding (`TransactionGroup` + Commit + откат группы), finish-контур + ElementId + вес, локальный merge, offset, отсев Invisible, общий merge, hole-пары и отсев дублей, отсев по длине/весу + дотягивание, отрисовка |
 
 ## Фазы транзакций
 
 `PlanDimensionCoordinator.Execute`:
 
-- Вне основной TX: `ClearRoomPolygonCache` → стадия 1 (1.1 сбор → 1.2 периметр) → 1.4 (Room Bounding, отдельная Commit-TX) → стадии помещений 2 → 3 → 4 → 5 → 6 → 7 → 8.
-- Одна основная TX: снятие debug-линий прошлого запуска → попытка удалить пользовательские стили линий → `Ensure` `01`…`08` → отладочный контур периметра (1.3) → отрисовка помещений (стадии 2–8).
-- После TX: итог `== Result: perimeter {Perimeter}, rooms {Room} ==` и DBG-сводка `RoomSide` — выделение в Revit не выполняется.
+- Стадия 1 вне TX отрисовки: `ClearRoomPolygonCache` → 1.1 сбор с откатом вида → 1.2 периметр в памяти.
+- Временный RB: `TransactionGroup` → TX `Temp room bounding` (`RoomBoundingFilter.Apply` + **Commit**, авто-regen помещений) → стадии 2–8 в памяти → **RollBack группы**. Явный `Document.Regenerate` не нужен.
+- TX отрисовки: снятие debug-линий → стили `01`…`08` → контур периметра (1.3) и стадии 2–8 → **Commit**. Один Undo.
+- После неё — итог `== Result: perimeter {Perimeter}, rooms {Room} ==` и DBG-сводка `RoomSide`.
 - Периметр пуст после стадии 1.2 → `Failure`, помещения не считаются.
