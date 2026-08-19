@@ -51,8 +51,6 @@ internal static class DimensionThresholds
     // ≈ sin допуска параллельности 3° — расхождение, объяснимое только наклоном внутри допуска,
     // merge блокировать не должно. До 6 м действует плоский порог FinishBoundaryMergeMm.
     public const double MergePerpGapLengthFactor = 0.05;
-    // Дотяг конца до пересечения при закрытии перпендикулярного угла Г (шаг 3, внутри комнаты).
-    public const double CornerJoinMaxMm = 500.0;
     // Допуск сопоставления элементов границы.
     public const double ElementMatchToleranceMm = 300.0;
     // Ray-fallback и prev-id привязки (шаг 2.5): луч и наследование предыдущего ElementId петли

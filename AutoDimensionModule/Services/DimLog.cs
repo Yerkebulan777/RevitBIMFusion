@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Core;
 using Microsoft.Extensions.Logging;
+using RevitUtils.Helpers;
 using System.Text;
 
 namespace AutoDimensionModule.Services;
@@ -27,22 +28,21 @@ internal sealed class DimLog(ILogger? logger)
     public void Dbg(string message) => logger?.LogDebug(message);
     public void Dbg(string message, params object?[] args) => logger?.LogDebug(message, args);
     public void Warn(string message, params object?[] args) => logger?.LogWarning(message, args);
+    public void Error(string message, params object?[] args) => logger?.LogError(message, args);
 
     private int _segments, _noId, _shortCulled, _invisibleCulled, _rayResolved, _rayInverted, _prevInherited;
     private int _contourGaps;
     private double _maxGapMm;
     private int _gapInserted, _gapCorners, _gapCollinear;
     private int _finishBridges;
-    private int _cornerHits;
     private int _ifcClosed, _ifcOpen, _ifcEmpty;
     private readonly HashSet<string> _unrecognizedGroups = new(StringComparer.Ordinal);
 
     // Per-room блок: снимок счётчиков на BeginRoom → дельты на FinishRoom.
     private readonly StringBuilder _passes = new();
     private readonly List<InvisibleBoundLog.Hit> _invisibleHits = [];
-    private int _roomNoId, _roomCornerHits;
+    private int _roomNoId;
 
-    public void NoId() => _noId++;
     public void ShortCulled() => _shortCulled++;
     public void InvisibleDropped() => _invisibleCulled++;
 
@@ -53,10 +53,22 @@ internal sealed class DimLog(ILogger? logger)
     // Валидный ElementId не резолвится в элемент документа (связанный файл / удалён) — WRN.
     public void MissingBoundaryElement(ElementId elementId) =>
         Warn("boundary-element {Room}: id={ElementId} not found in document", RoomLabel, elementId);
+
+    // Кривая контура без ElementId (сопоставление, луч и prev-id промахнулись) — ERR: линия
+    // уходит в Invisible без привязки к элементу, искать причину только по координатам.
+    public void NoId(double lengthMm, XYZ midpoint)
+    {
+        _noId++;
+        Error(
+            "boundary-id {Room}: curve {LengthMm} mm at ({Xm} mm; {Ym} mm) has no element id",
+            RoomLabel,
+            (int)lengthMm,
+            (int)UnitManager.FootToWholeMm(midpoint.X),
+            (int)UnitManager.FootToWholeMm(midpoint.Y));
+    }
     public void RayResolved() => _rayResolved++;
     public void RayInverted() => _rayInverted++;
     public void PrevInherited() => _prevInherited++;
-    public void CornerExtended() => _cornerHits++;
     public void IfcClosed() => _ifcClosed++;
     public void IfcOpen() => _ifcOpen++;
     public void IfcEmpty() => _ifcEmpty++;
@@ -82,7 +94,6 @@ internal sealed class DimLog(ILogger? logger)
         RoomLabel = FormatRoomNumber(room);
         _invisibleHits.Clear();
         _roomNoId = _noId;
-        _roomCornerHits = _cornerHits;
     }
 
     public void FinishRoom(int segments, int finish, int local, bool emptyIfc, bool openIfc)
@@ -113,13 +124,6 @@ internal sealed class DimLog(ILogger? logger)
             .Append(" segments → ").Append(finish)
             .Append(" finish lines (02) → ").Append(local)
             .AppendLine(" after local merge");
-
-        int cornerHits = _cornerHits - _roomCornerHits;
-        if (cornerHits > 0)
-        {
-            _ = _passes.Append("    corners: ").Append(cornerHits)
-                .AppendLine(" ends extended");
-        }
 
         int noId = _noId - _roomNoId;
         if (noId > 0)
@@ -163,11 +167,6 @@ internal sealed class DimLog(ILogger? logger)
         if (_passes.Length > 0)
         {
             Dbg("Per-room pipeline:{Passes}", _passes);
-        }
-
-        if (_cornerHits > 0)
-        {
-            Dbg("room-corners: {Hits} ends extended", _cornerHits);
         }
 
         if (_unrecognizedGroups.Count > 0)

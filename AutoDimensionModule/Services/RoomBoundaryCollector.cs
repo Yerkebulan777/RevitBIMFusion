@@ -92,8 +92,9 @@ internal static class RoomBoundaryCollector
         finishLines.AddRange(finishClosure.Lines);
         log.FinishClosure(finishClosure.GapBridges);
 
-        // Стадия 03: жадный merge внутри комнаты, затем единственное закрытие угла Г.
-        // Чисто Invisible остаются на снимках 03/04 без участия в merge малой комнаты
+        // Стадия 03: жадный merge внутри комнаты, только коллинеарная склейка
+        // (перпендикулярные углы не дотягиваются). Чисто Invisible остаются
+        // на снимках 03/04 без участия в merge малой комнаты
         // и снимаются оркестратором на шаге 05.
         List<RoomLine> roomLocal = RoomLineMerger.MergeInsideRoom(finishClosure.Lines, log);
         localMerged.AddRange(roomLocal);
@@ -227,12 +228,12 @@ internal static class RoomBoundaryCollector
 
             for (int curveIndex = 0; curveIndex < curves.Count; curveIndex++)
             {
-                IList<XYZ> points = curves[curveIndex].Points;
+                (ElementId _, IList<XYZ> points, XYZ midpoint, double lengthMm) = curves[curveIndex];
                 ElementId resolvedId = resolvedIds[curveIndex];
 
                 if (resolvedId == ElementId.InvalidElementId)
                 {
-                    log.NoId();
+                    log.NoId(lengthMm, midpoint);
                 }
 
                 BoundaryWeight weight = ResolveWeight(resolvedId, view, isHole, invisibleHints, log);

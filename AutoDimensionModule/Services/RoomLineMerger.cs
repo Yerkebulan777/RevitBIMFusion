@@ -11,7 +11,6 @@ internal static class RoomLineMerger
     private readonly record struct CandidateLines(int LeftId, RoomLine Left, int RightId, RoomLine Right);
 
     private static readonly double _parallelTolerance = Math.Sin(RoomLineMergeOrdering.BucketDegrees * Math.PI / 180.0);
-    private static readonly double _cornerJoinMaxFt = UnitManager.MmToFoot(DimensionThresholds.CornerJoinMaxMm);
     private static readonly double _collinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
     private static readonly double _roomHoleCollinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm * DimensionThresholds.RoomHoleMergeGapFactor);
     private static readonly double _invisibleMergePerpFt = UnitManager.MmToFoot(DimensionThresholds.InvisibleMergePerpMm);
@@ -27,98 +26,24 @@ internal static class RoomLineMerger
         UnitManager.MmToFoot(
             DimensionThresholds.ResolveMergePerpGapMm(UnitManager.FootToMm(Length(frame))));
 
+    // Только коллинеарная склейка: перпендикулярные концы (угол Г) не дотягиваются.
     public static List<RoomLine> MergeInsideRoom(IReadOnlyList<RoomLine> roomLines, DimLog log)
     {
         if (!IsSmallRoom(roomLines))
         {
-            return CloseVisibleAndAppendInvisible(MergeNearest(roomLines, preferShort: true, log), log);
+            return MergeNearest(roomLines, preferShort: true, log);
         }
 
         (List<RoomLine> visibleLines, List<RoomLine> invisibleLines) = SeparateInvisible(roomLines);
-        List<RoomLine> localMerged = ClosePerpendicularCorners(
-            MergeNearest(visibleLines, preferShort: true, log), log);
+        List<RoomLine> localMerged = MergeNearest(visibleLines, preferShort: true, log);
         localMerged.AddRange(invisibleLines);
         return localMerged;
     }
 
     // Общий greedy merge всех линий после отсева Invisible: те же пороги, что у шага 3.
-    // Room.Id не смотрим — пара из одной комнаты и из разных равноправны. Угол Г сюда не входит:
-    // он закрывается один раз на шаге 3, после локального merge, до offset.
+    // Room.Id не смотрим — пара из одной комнаты и из разных равноправны.
     public static List<RoomLine> MergeLines(IReadOnlyList<RoomLine> lines, DimLog log) =>
         MergeNearest(lines, preferShort: true, log);
-
-    // После коллинеарного merge внутри комнаты (шаг 3): перпендикулярные линии дотягиваются до
-    // пересечения (угол Г), если hit у конца или за концом (в пределах CornerJoinMaxMm) хотя бы
-    // одной из них. Т-стык — hit строго ВНУТРИ along-интервала обеих линий — не закрывается.
-    // Короткие линии участвуют наравне с длинными. Встречные параллельные не трогаем.
-    // Единственное место закрытия угла Г в room-flow.
-    private static List<RoomLine> ClosePerpendicularCorners(IReadOnlyList<RoomLine> lines, DimLog log)
-    {
-        if (lines.Count < 2)
-        {
-            return [.. lines];
-        }
-
-        double[] alongMin = new double[lines.Count];
-        double[] alongMax = new double[lines.Count];
-        for (int i = 0; i < lines.Count; i++)
-        {
-            alongMin[i] = lines[i].AlongMin;
-            alongMax[i] = lines[i].AlongMax;
-        }
-
-        for (int i = 0; i < lines.Count; i++)
-        {
-            for (int j = i + 1; j < lines.Count; j++)
-            {
-                var left = new RoomLineCornerJoin.AxisSpan(
-                    lines[i].Direction, lines[i].Perpendicular, alongMin[i], alongMax[i], lines[i].PerpOffset);
-                var right = new RoomLineCornerJoin.AxisSpan(
-                    lines[j].Direction, lines[j].Perpendicular, alongMin[j], alongMax[j], lines[j].PerpOffset);
-
-                if (!RoomLineCornerJoin.TryExtendToCorner(
-                        left, right, _cornerJoinMaxFt, _parallelTolerance,
-                        out RoomLineCornerJoin.AxisSpan joinedLeft,
-                        out RoomLineCornerJoin.AxisSpan joinedRight))
-                {
-                    continue;
-                }
-
-                CountCornerExtension(alongMin[i], alongMax[i], joinedLeft, log);
-                CountCornerExtension(alongMin[j], alongMax[j], joinedRight, log);
-                alongMin[i] = joinedLeft.AlongMin;
-                alongMax[i] = joinedLeft.AlongMax;
-                alongMin[j] = joinedRight.AlongMin;
-                alongMax[j] = joinedRight.AlongMax;
-            }
-        }
-
-        var result = new List<RoomLine>(lines.Count);
-        for (int i = 0; i < lines.Count; i++)
-        {
-            result.Add(lines[i] with { AlongMin = alongMin[i], AlongMax = alongMax[i] });
-        }
-
-        return result;
-    }
-
-    private static void CountCornerExtension(
-        double beforeMin,
-        double beforeMax,
-        RoomLineCornerJoin.AxisSpan after,
-        DimLog log)
-    {
-        const double alongEpsilon = 1e-9;
-        if (after.AlongMin < beforeMin - alongEpsilon)
-        {
-            log.CornerExtended();
-        }
-
-        if (after.AlongMax > beforeMax + alongEpsilon)
-        {
-            log.CornerExtended();
-        }
-    }
 
     private static List<RoomLine> MergeNearest(IReadOnlyList<RoomLine> rawLines, bool preferShort, DimLog log)
     {
@@ -211,14 +136,6 @@ internal static class RoomLineMerger
     private static bool IsSmallRoom(IReadOnlyList<RoomLine> lines) =>
         lines.Count > 0
             && UnitManager.FootSqToMeterSq(lines[0].Dominant.Room.Area) < DimensionThresholds.SmallRoomAreaM2;
-
-    private static List<RoomLine> CloseVisibleAndAppendInvisible(IReadOnlyList<RoomLine> lines, DimLog log)
-    {
-        (List<RoomLine> visibleLines, List<RoomLine> invisibleLines) = SeparateInvisible(lines);
-        List<RoomLine> closed = ClosePerpendicularCorners(visibleLines, log);
-        closed.AddRange(invisibleLines);
-        return closed;
-    }
 
     private static (List<RoomLine> Visible, List<RoomLine> Invisible) SeparateInvisible(IReadOnlyList<RoomLine> lines)
     {
