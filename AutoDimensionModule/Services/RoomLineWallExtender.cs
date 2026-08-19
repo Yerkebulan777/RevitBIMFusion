@@ -9,15 +9,17 @@ namespace AutoDimensionModule.Services;
 internal static class RoomLineWallExtender
 {
     private const double ParallelEpsilon = 1e-9;
-    private static readonly double RoomHoleReachMaxFt = UnitManager.MmToFoot(DimensionThresholds.RoomHoleWallReachMaxMm);
+    private static readonly double GridPriorityFt = UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
     private static readonly double WallReachMaxFt = UnitManager.MmToFoot(DimensionThresholds.WallReachMaxMm);
 
     // Стадия 07: единственный отсев по длине/весу (бывший 6.1, теперь последним из трёх мест отсева
     // конвейера) — сразу здесь, до попытки дотянуть, одним проходом с дотягиванием до стены.
     // Короткая линия отбрасывается сразу, без луча: дотягивать заведомо отбракованную не нужно.
+    // RoomHole дотягивается не до стены, а по правилам Grid-приоритета — как победитель hole-пары (шаг 7).
     public static List<RoomLine> Extend(IReadOnlyList<RoomLine> lines, View view, DimLog log)
     {
         List<AxisTarget> axes = CollectWallAxes(view);
+        RoomHoleGridReach.HoleTargets? holeTargets = null;
         var extended = new List<RoomLine>(lines.Count);
         int hits = 0;
         int filteredShort = 0;
@@ -30,8 +32,10 @@ internal static class RoomLineWallExtender
                 continue;
             }
 
-            double minReach = ResolveReach(line, line.AlongMin, line.Direction.Negate(), axes);
-            double maxReach = ResolveReach(line, line.AlongMax, line.Direction, axes);
+            bool hole = line.Weight == BoundaryWeight.RoomHole;
+            (double minReach, double maxReach) = hole
+                ? ResolveHoleReach(line, holeTargets ??= RoomHoleTargetCollector.Collect(view))
+                : ResolveWallReach(line, axes);
 
             if (minReach > 0)
             {
@@ -51,7 +55,7 @@ internal static class RoomLineWallExtender
         }
 
         log.Dbg(
-            "room-lines: {Short} too short by weight, {Hits} of {Total} ends extended to wall (rest unchanged)",
+            "room-lines: {Short} too short by weight, {Hits} of {Total} ends extended to wall/grid (rest unchanged)",
             filteredShort,
             hits,
             (lines.Count - filteredShort) * 2);
@@ -64,7 +68,27 @@ internal static class RoomLineWallExtender
     private static bool MeetsMinLength(RoomLine line) =>
         (int)UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin) >= line.Weight.MinLengthMmForWeight();
 
-    private static double ResolveReach(RoomLine line, double along, TopologyPoint rayDirection, List<AxisTarget> axes)
+    // RoomHole: строго перпендикулярная Grid уже пересекает линию → концы не трогаем; иначе цель
+    // выбирает RoomHoleGridReach — Grid первична (в пределах порога), стена ≥ 100 мм — fallback.
+    private static (double MinReach, double MaxReach) ResolveHoleReach(RoomLine line, RoomHoleGridReach.HoleTargets targets)
+    {
+        RoomLineCornerJoin.AxisSpan span = new(line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
+
+        if (RoomHoleGridReach.CrossesPerpendicularGrid(span, targets))
+        {
+            return (0, 0);
+        }
+
+        return (
+            RoomHoleGridReach.ResolveReach(span, span.AlongMin, line.Direction.Negate(), targets, GridPriorityFt).Distance,
+            RoomHoleGridReach.ResolveReach(span, span.AlongMax, line.Direction, targets, GridPriorityFt).Distance);
+    }
+
+    private static (double MinReach, double MaxReach) ResolveWallReach(RoomLine line, List<AxisTarget> axes) =>
+        (ResolveWallEnd(line, line.AlongMin, line.Direction.Negate(), axes),
+            ResolveWallEnd(line, line.AlongMax, line.Direction, axes));
+
+    private static double ResolveWallEnd(RoomLine line, double along, TopologyPoint rayDirection, List<AxisTarget> axes)
     {
         TopologyPoint rayOrigin = (line.Direction * along) + (line.Perpendicular * line.PerpOffset);
         // rayDirection не меняется по axes — ToXyz (аллокация XYZ) считаем один раз, а не на каждую ось.
@@ -96,9 +120,7 @@ internal static class RoomLineWallExtender
         }
 
         double? wallFaceDistance = nearest is null ? null : Math.Max(0, nearest.Value - halfWidth);
-        double maxReach = line.Weight == BoundaryWeight.RoomHole
-            ? RoomHoleReachMaxFt
-            : Math.Min(line.AlongMax - line.AlongMin, WallReachMaxFt);
+        double maxReach = Math.Min(line.AlongMax - line.AlongMin, WallReachMaxFt);
 
         // Целимся в ближнюю грань, а не в ось стены; конец уже за гранью → не двигаем.
         // reach > 0 — попадание, счётчик дотянутых концов ведёт вызывающий.

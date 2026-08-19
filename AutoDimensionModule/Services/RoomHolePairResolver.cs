@@ -10,13 +10,8 @@ internal static class RoomHolePairResolver
 {
     private static readonly double ParallelTolerance =
         Math.Sin(RoomLineMergeOrdering.BucketDegrees * Math.PI / 180.0);
-    private static readonly double ExtendMaxFt =
-        UnitManager.MmToFoot(DimensionThresholds.RoomHoleExtendMaxMm);
-    private static readonly double GridFlushFt =
-        UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridFlushMm);
-    private static readonly double MinWallWidthFt =
-        UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallOnMinWidthMm);
-    private const double ParallelEpsilon = 1e-9;
+    private static readonly double GridPriorityFt =
+        UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
 
     public static List<RoomLine> Apply(IReadOnlyList<RoomLine> lines, View view, DimLog log)
     {
@@ -29,24 +24,25 @@ internal static class RoomHolePairResolver
         var winnerByIndex = new Dictionary<int, RoomLine>(pairs.Count);
         var loserIndices = new HashSet<int>();
         int extendedEnds = 0;
+        int gridEnds = 0;
 
         if (pairs.Count > 0)
         {
-            List<AxisTarget> grids = CollectGrids(view);
-            List<AxisTarget> walls = CollectWalls(view);
+            RoomHoleGridReach.HoleTargets targets = RoomHoleTargetCollector.Collect(view);
 
             foreach ((int left, int right) in pairs)
             {
                 RoomLine leftLine = lines[left];
                 RoomLine rightLine = lines[right];
-                bool leftWins = CompareWinner(leftLine, rightLine, grids, walls) <= 0;
+                bool leftWins = CompareWinner(leftLine, rightLine, targets) <= 0;
                 int winnerIndex = leftWins ? left : right;
                 int loserIndex = leftWins ? right : left;
 
-                (RoomLine extended, int ends) = ExtendWinner(
-                    leftWins ? leftLine : rightLine, grids, walls);
+                (RoomLine extended, int ends, int grids) = ExtendWinner(
+                    leftWins ? leftLine : rightLine, targets);
                 winnerByIndex[winnerIndex] = extended;
                 extendedEnds += ends;
+                gridEnds += grids;
                 _ = loserIndices.Add(loserIndex);
             }
         }
@@ -64,9 +60,11 @@ internal static class RoomHolePairResolver
         }
 
         log.Dbg(
-            "room-hole: {Pairs} pairs, {Hits} ends extended, {Dropped} culled",
+            "room-hole: {Pairs} pairs, {Hits} ends extended (grid {GridEnds}, wall {WallEnds}), {Dropped} culled",
             pairs.Count,
             extendedEnds,
+            gridEnds,
+            extendedEnds - gridEnds,
             loserIndices.Count);
 
         return result;
@@ -213,12 +211,11 @@ internal static class RoomHolePairResolver
         return ids;
     }
 
-    // Короче побеждает; при равной длине — ближе к Grid|стене (без cap 3000); tie → UniqueId / ElementId.
+    // Короче побеждает; при равной длине — ближе к Grid|стене (без порога приоритета); tie → UniqueId / ElementId.
     private static int CompareWinner(
         RoomLine left,
         RoomLine right,
-        IReadOnlyList<AxisTarget> grids,
-        IReadOnlyList<AxisTarget> walls)
+        RoomHoleGridReach.HoleTargets targets)
     {
         double leftLengthMm = UnitManager.FootToWholeMm(left.AlongMax - left.AlongMin);
         double rightLengthMm = UnitManager.FootToWholeMm(right.AlongMax - right.AlongMin);
@@ -229,8 +226,8 @@ internal static class RoomHolePairResolver
             return lengthCompare;
         }
 
-        double leftDistance = NearestTargetDistanceFt(left, grids, walls) ?? double.PositiveInfinity;
-        double rightDistance = NearestTargetDistanceFt(right, grids, walls) ?? double.PositiveInfinity;
+        double leftDistance = NearestTargetDistance(left, targets);
+        double rightDistance = NearestTargetDistance(right, targets);
         int distanceCompare = leftDistance.CompareTo(rightDistance);
 
         if (distanceCompare != 0)
@@ -247,18 +244,16 @@ internal static class RoomHolePairResolver
                 right.Dominant.BoundaryElementId.ToString());
     }
 
-    private static double? NearestTargetDistanceFt(
-        RoomLine line,
-        IReadOnlyList<AxisTarget> grids,
-        IReadOnlyList<AxisTarget> walls)
+    private static double NearestTargetDistance(RoomLine line, RoomHoleGridReach.HoleTargets targets)
     {
+        RoomLineCornerJoin.AxisSpan span = SpanOf(line);
         double? minReach = null;
-        TakeCloser(NearestHit(line, line.AlongMin, line.Direction.Negate(), grids), ref minReach);
-        TakeCloser(NearestHit(line, line.AlongMin, line.Direction.Negate(), walls), ref minReach);
-        TakeCloser(NearestHit(line, line.AlongMax, line.Direction, grids), ref minReach);
-        TakeCloser(NearestHit(line, line.AlongMax, line.Direction, walls), ref minReach);
+        TakeCloser(RoomHoleGridReach.NearestHit(span, span.AlongMin, line.Direction.Negate(), targets.Grids), ref minReach);
+        TakeCloser(RoomHoleGridReach.NearestHit(span, span.AlongMin, line.Direction.Negate(), targets.Walls), ref minReach);
+        TakeCloser(RoomHoleGridReach.NearestHit(span, span.AlongMax, line.Direction, targets.Grids), ref minReach);
+        TakeCloser(RoomHoleGridReach.NearestHit(span, span.AlongMax, line.Direction, targets.Walls), ref minReach);
 
-        return minReach;
+        return minReach ?? double.PositiveInfinity;
     }
 
     private static void TakeCloser(double? candidate, ref double? minReach)
@@ -269,120 +264,35 @@ internal static class RoomHolePairResolver
         }
     }
 
-    private static (RoomLine Extended, int ExtendedEnds) ExtendWinner(
+    // Дотяг победителя — только AlongMin/AlongMax, концы независимо. Перпендикулярная Grid уже
+    // пересекает линию → концы не трогаем. Цель выбирает RoomHoleGridReach (Grid первична);
+    // grid-счётчик — для сводки лога.
+    private static (RoomLine Extended, int ExtendedEnds, int GridEnds) ExtendWinner(
         RoomLine winner,
-        IReadOnlyList<AxisTarget> grids,
-        IReadOnlyList<AxisTarget> walls)
+        RoomHoleGridReach.HoleTargets targets)
     {
-        double minReach = ResolveReach(winner, winner.AlongMin, winner.Direction.Negate(), grids, walls);
-        double maxReach = ResolveReach(winner, winner.AlongMax, winner.Direction, grids, walls);
+        RoomLineCornerJoin.AxisSpan span = SpanOf(winner);
+
+        if (RoomHoleGridReach.CrossesPerpendicularGrid(span, targets))
+        {
+            return (winner, 0, 0);
+        }
+
+        RoomHoleGridReach.Reach minReach = RoomHoleGridReach.ResolveReach(
+            span, span.AlongMin, winner.Direction.Negate(), targets, GridPriorityFt);
+        RoomHoleGridReach.Reach maxReach = RoomHoleGridReach.ResolveReach(
+            span, span.AlongMax, winner.Direction, targets, GridPriorityFt);
 
         return (winner with
         {
-            AlongMin = winner.AlongMin - minReach,
-            AlongMax = winner.AlongMax + maxReach,
+            AlongMin = winner.AlongMin - minReach.Distance,
+            AlongMax = winner.AlongMax + maxReach.Distance,
         },
-        (minReach > 0 ? 1 : 0) + (maxReach > 0 ? 1 : 0));
+        (minReach.Distance > 0 ? 1 : 0) + (maxReach.Distance > 0 ? 1 : 0),
+        (minReach.Target == RoomHoleGridReach.ReachTarget.Grid ? 1 : 0)
+            + (maxReach.Target == RoomHoleGridReach.ReachTarget.Grid ? 1 : 0));
     }
 
-    private static double ResolveReach(
-        RoomLine line,
-        double along,
-        TopologyPoint rayDirection,
-        IReadOnlyList<AxisTarget> grids,
-        IReadOnlyList<AxisTarget> walls)
-    {
-        double? nearestGrid = NearestHit(line, along, rayDirection, grids);
-        double? nearestWall = NearestHit(line, along, rayDirection, walls);
-
-        if (nearestGrid is not null && nearestGrid.Value <= GridFlushFt)
-        {
-            return nearestGrid.Value;
-        }
-
-        double? best = null;
-        TakeCloser(nearestGrid is not null && nearestGrid.Value <= ExtendMaxFt ? nearestGrid : null, ref best);
-        TakeCloser(nearestWall is not null && nearestWall.Value <= ExtendMaxFt ? nearestWall : null, ref best);
-
-        return best ?? 0;
-    }
-
-    private static double? NearestHit(
-        RoomLine line,
-        double along,
-        TopologyPoint rayDirection,
-        IReadOnlyList<AxisTarget> targets)
-    {
-        TopologyPoint rayOrigin = (line.Direction * along) + (line.Perpendicular * line.PerpOffset);
-        // rayDirection не меняется по targets — ToXyz (аллокация XYZ) считаем один раз, а не на каждую цель.
-        XYZ rayDirectionXyz = TopologyXyz.ToXyz(rayDirection);
-        double? nearest = null;
-
-        foreach (AxisTarget target in targets)
-        {
-            if (!VectorHelper.IsPerpendicular(rayDirectionXyz, target.Direction))
-            {
-                continue;
-            }
-
-            double? distance = PlanarMath.RayHitDistance(
-                rayOrigin,
-                rayDirection,
-                TopologyXyz.ToTopologyPoint(target.Start),
-                TopologyXyz.ToTopologyPoint(target.Direction),
-                target.Length,
-                ParallelEpsilon);
-
-            if (distance is null)
-            {
-                continue;
-            }
-
-            double faceDistance = Math.Max(0, distance.Value - target.HalfWidth);
-            TakeCloser(faceDistance, ref nearest);
-        }
-
-        return nearest;
-    }
-
-    private static List<AxisTarget> CollectGrids(View view)
-    {
-        var grids = new List<AxisTarget>();
-
-        foreach (Element element in new FilteredElementCollector(view.Document, view.Id)
-                     .OfCategory(BuiltInCategory.OST_Grids)
-                     .WhereElementIsNotElementType())
-        {
-            if (element is Grid { Curve: Line axis } && AxisTarget.TryCreate(axis, halfWidth: 0, element.Id, out AxisTarget target))
-            {
-                grids.Add(target);
-            }
-        }
-
-        return grids;
-    }
-
-    private static List<AxisTarget> CollectWalls(View view)
-    {
-        var walls = new List<AxisTarget>();
-
-        foreach (Element element in new FilteredElementCollector(view.Document, view.Id)
-                     .OfCategory(BuiltInCategory.OST_Walls)
-                     .WhereElementIsNotElementType())
-        {
-            if (element is not Wall wall
-                || BoundaryWeightResolver.IsCurtain(wall)
-                || wall.Location is not LocationCurve { Curve: Line axis }
-                || !BoundaryWeightResolver.IsVisible(wall, view)
-                || wall.Width < MinWallWidthFt
-                || !AxisTarget.TryCreate(axis, wall.Width / 2.0, wall.Id, out AxisTarget target))
-            {
-                continue;
-            }
-
-            walls.Add(target);
-        }
-
-        return walls;
-    }
+    private static RoomLineCornerJoin.AxisSpan SpanOf(RoomLine line) =>
+        new(line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
 }

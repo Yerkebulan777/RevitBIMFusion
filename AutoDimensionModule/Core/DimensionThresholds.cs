@@ -93,17 +93,15 @@ internal static class DimensionThresholds
     public const double RoomHoleMergeGapFactor = 3.0;
     // Max |Δperp| для hole-пары без общей комнаты (шаг 5).
     public const double RoomHolePairMaxPerpMm = 1500.0;
-    // Max досягаемость конца победителя hole-пары до Grid/стены (шаг 5).
-    public const double RoomHoleExtendMaxMm = 3000.0;
-    // Конец «вплотную» к Grid → удлинение только к оси (шаг 5).
-    public const double RoomHoleGridFlushMm = 500.0;
+    // Шаги 7/8, дотяг конца RoomHole: Grid в пределах порога — цель, даже если стена ближе;
+    // дальше порога — ближайшая из Grid и стены ≥ 100 мм (стена дальше Grid → Grid). Порога
+    // дальности нет: шахта/колонна привязывается к ближайшей перпендикулярной цели.
+    public const double RoomHoleGridPriorityMm = 3000.0;
 
-    // ── Дотягивание концов до стены (шаг 7) ────────────────────────────────────────
+    // ── Дотягивание концов до стены (шаг 8) ────────────────────────────────────────
 
-    // RoomHole (шахты/колонны): грань дыры коротка сама по себе, поэтому дальность луча
-    // не зависит от длины линии — фиксированный порог вместо lineLength.
-    public const double RoomHoleWallReachMaxMm = 3000.0;
-    // Остальные веса: дальность = длина линии, но не более этого потолка.
+    // Дальность луча до стены для весов кроме RoomHole: длина линии, но не более этого потолка.
+    // RoomHole — без потолка, цель выбирает RoomHoleGridReach (Grid первична, стена — fallback).
     public const double WallReachMaxMm = 3000.0;
 
     // ── Offset внутрь помещения ────────────────────────────────────────────────────
