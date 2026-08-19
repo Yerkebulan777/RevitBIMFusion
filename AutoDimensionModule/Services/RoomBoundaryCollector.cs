@@ -91,7 +91,7 @@ internal static class RoomBoundaryCollector
         log.FinishClosure(finishClosure.GapBridges, finishClosure.CornerExtensions);
 
         // Стадия 03: жадный merge внутри комнаты. Чисто Invisible остаются на снимках 03/04
-        // без участия в merge малой комнаты и снимаются оркестратором перед шагом 05.
+        // без участия в merge малой комнаты и снимаются оркестратором на шаге 05.
         List<RoomLine> roomLocal = RoomLineMerger.MergeInsideRoom(finishClosure.Lines, finishClosure.Corners, log);
         localMerged.AddRange(roomLocal);
 
@@ -109,7 +109,7 @@ internal static class RoomBoundaryCollector
     // после чего доступна сторона помещения. (2) неопознанные кривые длиннее BoundaryIdRayMinLengthMm —
     // луч наружу (из той же winding-нормали, что у finish-линий) до ближайшей стены; промах при длине
     // ≥ BoundaryIdRayMinLengthMm берёт предыдущий валидный ElementId той же петли (замкнуто на первую).
-    // Иначе без ElementId → вес Invisible → отсев на шаге 7.
+    // Иначе без ElementId → вес Invisible → отсев на шаге 5.
     private enum IfcKind { Closed, Open, Empty }
 
     private static IfcKind ProcessRoom(

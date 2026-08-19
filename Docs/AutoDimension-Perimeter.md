@@ -137,7 +137,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | `ColumnAxisMinAspectRatio` | 2 | min max/min XY FamilySymbol колонны для debug-оси (шаг 3); кэш на тип; не world-AABB |
 | `RoomBoundingWallOnMinWidthMm` | 100 мм | Room Bounding on (шаг 4); сравнение по целым мм |
 
-Runtime: pad колонн = `PerimeterGridCellMm`; вес линий периметра (чёрный контур и красная диагностика) = 10.
+Runtime: pad колонн = `PerimeterGridCellMm`; вес линий периметра (чёрный контур и красная диагностика) = `PlanDebugLineHelper.DefaultWeight` (5), как у стадий помещений.
 
 ---
 

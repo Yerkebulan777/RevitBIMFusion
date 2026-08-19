@@ -27,6 +27,8 @@ internal static class RoomDimensionService
             view, stages.LocalMerged, DebugWorksets.MergeColor, 4, styles.Merge, log);
         int offsetDrawn = DrawDebugLines(
             view, stages.Offset, DebugWorksets.OffsetColor, 4, styles.Offset, log);
+        int invisibleDrawn = DrawDebugLines(
+            view, stages.AfterInvisible, DebugWorksets.InvisibleColor, 5, styles.Invisible, log);
         int crossMergeDrawn = DrawDebugLines(
             view, stages.CrossMerged, DebugWorksets.CrossMergeColor, 5, styles.CrossMerge, log);
         int cullDrawn = DrawDebugLines(
@@ -35,10 +37,11 @@ internal static class RoomDimensionService
             view, finalLines, DebugWorksets.FinalColor, PlanDebugLineHelper.DefaultWeight, styles.Final, log);
 
         log.Dbg(
-            "room-stages: finish {Finish}, merge {Merge}, offset {Offset}, cross-merge {CrossMerge}, culled {Cull}, final {Final}",
+            "room-stages: finish {Finish}, merge {Merge}, offset {Offset}, invisible {Invisible}, cross-merge {CrossMerge}, culled {Cull}, final {Final}",
             finishDrawn,
             mergeDrawn,
             offsetDrawn,
+            invisibleDrawn,
             crossMergeDrawn,
             cullDrawn,
             finalDrawn);
@@ -99,8 +102,7 @@ internal static class RoomDimensionService
             return false;
         }
 
-        // Продольные пределы финальные: merge сначала выполняется внутри Room.Id,
-        // затем между помещениями без отсева между стадиями.
+        // Продольные пределы финальные: локальный merge (03), затем общий merge всех линий (06).
         dimLine = CanonicalLineBuilder.Build(
             TopologyXyz.ToXyz(line.Direction),
             TopologyXyz.ToXyz(line.Perpendicular),

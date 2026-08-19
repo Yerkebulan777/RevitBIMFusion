@@ -23,7 +23,7 @@ public class DocsLogConsistencyTests
         "периметр:", "flood:", "flood-подозрение:", "контур:",
         "room-boundaries:", "отсев линий:", "room-линии:", "debug-линии:", "debug-стили:",
         "IFC:", "IFC gaps:",
-        "RB включено", "merge:", "Per-room pipeline:", "room-group:", "room-corners:", "RoomSide",
+        "RB включено", "merge:", "Per-room pipeline:", "room-group:", "room-corners:", "room-stages:", "RoomSide",
         "== Итог:", "=== AutoDimension:", "знак нормали", "без id",
         "коротких по весу", "finish-closure (02):",
     ];

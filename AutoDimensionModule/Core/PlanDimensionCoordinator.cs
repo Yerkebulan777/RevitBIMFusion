@@ -65,16 +65,16 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         return DimensionResult.Success();
     }
 
-    // Стадия 5 — снимок офсетнутых линий без межкомнатного merge/дотяга (это только шаг 3,
-    // внутри помещения). Стадия 6 — hole-пары + shared/вложенные. Стадии 2-4 — в
-    // RoomBoundaryCollector.CollectBoundaryLines; стадия 7 — RoomLineWallExtender.Extend в Execute.
+    // Стадия 3 — локальный merge. Стадия 5 — отсев чисто Invisible. Стадия 6 — общий merge всех линий.
+    // Стадия 7 — hole-пары + shared/вложенные. Стадии 2-4 — в CollectBoundaryLines;
+    // стадия 8 — RoomLineWallExtender.Extend в Execute.
     private static RoomCollectResult CollectRoomBoundaries(ViewPlan view, IList<Element> collected, DimLog log)
     {
         RoomBoundingFilter.Apply(collected, log);
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
         RoomEarlyStages early = RoomBoundaryCollector.CollectBoundaryLines(rooms, view, log);
 
-        var crossMerged = new List<RoomLine>(early.Offset.Count);
+        var afterInvisible = new List<RoomLine>(early.Offset.Count);
         foreach (RoomLine line in early.Offset)
         {
             // 03/04 — полные снимки merge и offset; чисто Invisible не должны попасть в шаг 5.
@@ -84,14 +84,16 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 continue;
             }
 
-            crossMerged.Add(line);
+            afterInvisible.Add(line);
         }
 
         log.Flush(early.Finish.Count, early.LocalMerged.Count);
 
+        List<RoomLine> crossMerged = RoomLineMerger.MergeLines(afterInvisible, log);
         List<RoomLine> holeResolved = RoomHolePairResolver.Apply(crossMerged, view, log);
         List<RoomLine> culled = RoomBoundaryFilter.Apply(holeResolved, log);
 
-        return new RoomCollectResult(early.Finish, early.LocalMerged, early.Offset, crossMerged, culled);
+        return new RoomCollectResult(
+            early.Finish, early.LocalMerged, early.Offset, afterInvisible, crossMerged, culled);
     }
 }

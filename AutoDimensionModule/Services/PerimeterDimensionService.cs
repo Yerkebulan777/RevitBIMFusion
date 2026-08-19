@@ -5,8 +5,6 @@ namespace AutoDimensionModule.Services;
 
 internal static class PerimeterDimensionService
 {
-    private const int PerimeterWeight = 10;
-
     public static int DrawDebugLines(View view, PerimeterFindResult perimeter, ElementId lineStyleId)
     {
         PerimeterContour.BuildResult result = PerimeterContour.Build(
@@ -35,7 +33,7 @@ internal static class PerimeterDimensionService
                     view,
                     line,
                     color,
-                    PerimeterWeight,
+                    PlanDebugLineHelper.DefaultWeight,
                     null,
                     out _,
                     context,

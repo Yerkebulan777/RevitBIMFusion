@@ -36,11 +36,16 @@ internal static class RoomLineMerger
         return localMerged;
     }
 
-    // После коллинеарного merge внутри комнаты: перпендикулярные линии дотягиваются до пересечения
+    // Общий greedy merge всех линий после отсева Invisible: те же пороги, что у шага 3.
+    // Room.Id не смотрим — пара из одной комнаты и из разных равноправны. Угол Г — по всему набору.
+    public static List<RoomLine> MergeLines(IReadOnlyList<RoomLine> lines, DimLog log) =>
+        ClosePerpendicularCorners(MergeNearest(lines, preferShort: true, log), priorCorners: [], log);
+
+    // После коллинеарного merge: перпендикулярные линии дотягиваются до пересечения
     // (угол Г), если hit у конца или за концом (в пределах CornerJoinMaxMm) хотя бы одной из них.
     // Т-стык — hit строго ВНУТРИ along-интервала обеих линий — не закрывается. Короткие линии
     // участвуют наравне с длинными. Короткий торец у закрытого угла снимается. Встречные
-    // параллельные не трогаем. Между помещениями не вызывается.
+    // параллельные не трогаем. Шаг 3 — внутри комнаты; шаг 6 (`MergeLines`) — по всем линиям.
     private static List<RoomLine> ClosePerpendicularCorners(IReadOnlyList<RoomLine> lines, IReadOnlyList<TopologyPoint> priorCorners, DimLog log)
     {
         if (lines.Count < 2)

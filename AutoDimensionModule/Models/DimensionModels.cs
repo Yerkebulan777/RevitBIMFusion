@@ -34,13 +34,14 @@ internal sealed record RoomEarlyStages(
     List<RoomLine> LocalMerged,
     List<RoomLine> Offset);
 
-// Полный результат конвейера помещений (стадии 2 → 6), собирается оркестратором
-// (PlanDimensionCoordinator) из RoomEarlyStages + снимок offset (05) + hole-пары/shared/вложенные (06).
-// Стадия 7 (дотяг до стены + отсев по длине/весу) — отдельно, RoomLineWallExtender.Extend.
+// Полный результат конвейера помещений (стадии 2 → 7), собирается оркестратором
+// (PlanDimensionCoordinator) из RoomEarlyStages + Invisible (05) + CrossMerge (06) + Cull (07).
+// Стадия 8 (дотяг до стены + отсев по длине/весу) — отдельно, RoomLineWallExtender.Extend.
 internal sealed record RoomCollectResult(
     List<RoomLine> Finish,
     List<RoomLine> LocalMerged,
     List<RoomLine> Offset,
+    List<RoomLine> AfterInvisible,
     List<RoomLine> CrossMerged,
     List<RoomLine> Culled);
 
