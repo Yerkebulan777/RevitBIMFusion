@@ -5,21 +5,14 @@ namespace AutoDimensionModule.Tests;
 
 public class MergePerpGapTests
 {
-    [Fact]
-    public void ShortPairStaysOnFlatFloor() =>
-        Assert.Equal(
-            300.0,
-            DimensionThresholds.ResolveMergePerpGapMm(1000.0));
-
-    [Fact]
-    public void CrossoverAtSixMeters() =>
-        Assert.Equal(
-            300.0,
-            DimensionThresholds.ResolveMergePerpGapMm(6000.0));
-
-    [Fact]
-    public void LongPairScalesWithLongestLine() =>
-        Assert.Equal(
-            500.0,
-            DimensionThresholds.ResolveMergePerpGapMm(10_000.0));
+    [Theory]
+    [InlineData(0, 300.0)]
+    [InlineData(3000.0, 300.0)]
+    [InlineData(3000.1, 500.0)]
+    [InlineData(5000.0, 500.0)]
+    [InlineData(9999.9, 500.0)]
+    [InlineData(10_000.0, 1000.0)]
+    [InlineData(20_000.0, 1000.0)]
+    public void UsesLengthSteps(double averageLengthMm, double expected) =>
+        Assert.Equal(expected, DimensionThresholds.ResolveMergePerpGapMm(averageLengthMm));
 }

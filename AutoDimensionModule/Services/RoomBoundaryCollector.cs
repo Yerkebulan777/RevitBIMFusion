@@ -96,7 +96,7 @@ internal static class RoomBoundaryCollector
         // (перпендикулярные углы не дотягиваются). Чисто Invisible остаются
         // на снимках 03/04 без участия в merge малой комнаты
         // и снимаются оркестратором на шаге 05.
-        List<RoomLine> roomLocal = RoomLineMerger.MergeInsideRoom(finishClosure.Lines, log);
+        List<RoomLine> roomLocal = RoomLineMerger.MergeInsideRoom(finishClosure.Lines);
         localMerged.AddRange(roomLocal);
 
         log.FinishRoom(

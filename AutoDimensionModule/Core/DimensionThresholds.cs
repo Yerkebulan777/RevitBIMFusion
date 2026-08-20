@@ -45,12 +45,15 @@ internal static class DimensionThresholds
 
     // ── Finish-контур помещений + merge внутри комнаты ───────────────────────────────
 
-    // Допуск поперечного сближения границ при merge (Δperp) — пол порога любой пары.
+    // Допуск поперечного сближения границ при merge (Δperp) — ступень L ≤ 3 м и плоский
+    // Δperp дотяга коллинеарных разрывов (02). Дальше — ступени ResolveMergePerpGapMm.
     public const double FinishBoundaryMergeMm = 300.0;
-    // Доля длины самой длинной линии пары в Δperp-пороге merge (шаги 3 и 6): 50 мм на метр,
-    // ≈ sin допуска параллельности 3° — расхождение, объяснимое только наклоном внутри допуска,
-    // merge блокировать не должно. До 6 м действует плоский порог FinishBoundaryMergeMm.
-    public const double MergePerpGapLengthFactor = 0.05;
+    // Ступени Δperp merge (шаги 3 и 6) по средней длине двух линий пары.
+    // L ≤ 3 м → 300; 3 м < L < 10 м → 500; L ≥ 10 м → 1000 (потолок).
+    public const double MergePerpGapShortLengthMm = 3000.0;
+    public const double MergePerpGapLongLengthMm = 10000.0;
+    public const double MergePerpGapMediumMm = 500.0;
+    public const double MergePerpGapCeilingMm = 1000.0;
     // Допуск сопоставления элементов границы.
     public const double ElementMatchToleranceMm = 300.0;
     // Ray-fallback и prev-id привязки (шаг 2.5): луч и наследование предыдущего ElementId петли
@@ -68,7 +71,7 @@ internal static class DimensionThresholds
     // Шаг 3, помещение ≥ SmallRoomAreaM2: пара с линией веса Invisible — Δperp ≤ InvisibleMergePerpMm
     // и along-gap ≤ InvisibleMergeAlongGapFactor от CollinearGapMm; иначе остаток снимается.
     // Меньше 10 м² — все грани веса Invisible снимаются до merge. Длина не проверяется.
-    // 1 % → 10 мм при CollinearGapMm 1000; обычный merge — 300 мм.
+    // 1 % → 10 мм при CollinearGapMm 1000; обычный merge — ступени ResolveMergePerpGapMm.
     public const double InvisibleMergeAlongGapFactor = 0.01;
     public const double InvisibleMergePerpMm = 50.0;
     // Разрыв IFC-петли (стык конец→начало соседней кривой, включая последнюю с первой).
@@ -153,8 +156,12 @@ internal static class DimensionThresholds
         return baseOffsetMm + correctionMm;
     }
 
-    // Δperp-порог пары merge (шаги 3 и 6): пол FinishBoundaryMergeMm, дальше — доля длины самой
-    // длинной линии пары. Пары с Invisible — строгий плоский InvisibleMergePerpMm, без масштаба.
-    public static double ResolveMergePerpGapMm(double longestLineMm) =>
-        Math.Max(FinishBoundaryMergeMm, longestLineMm * MergePerpGapLengthFactor);
+    // Δperp-порог пары merge (шаги 3 и 6) по средней длине двух линий: ступени 300 / 500 / 1000 мм.
+    // Пары с Invisible — строгий плоский InvisibleMergePerpMm, без ступеней.
+    public static double ResolveMergePerpGapMm(double averageLengthMm) =>
+        averageLengthMm <= MergePerpGapShortLengthMm
+            ? FinishBoundaryMergeMm
+            : averageLengthMm < MergePerpGapLongLengthMm
+                ? MergePerpGapMediumMm
+                : MergePerpGapCeilingMm;
 }

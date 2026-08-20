@@ -2,6 +2,7 @@ using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
 using RevitUtils.Helpers;
+using System.Text;
 using CandidateSet = System.Collections.Generic.SortedSet<(double AlongGap, double PerpGap, double LengthKey, int LeftId, int RightId)>;
 
 namespace AutoDimensionModule.Services;
@@ -20,22 +21,23 @@ internal static class RoomLineMerger
             ? _roomHoleCollinearGapFt
             : _collinearGapFt;
 
-    // Δperp-порог пары — по самой длинной линии пары (frame длиннейшая): пол FinishBoundaryMergeMm,
-    // дальше доля длины (MergePerpGapLengthFactor). Пары с Invisible — плоский порог, без масштаба.
-    private static double ResolvePerpGapFt(RoomLine frame) =>
+    // Δperp-порог пары — по средней длине двух линий: ступени ResolveMergePerpGapMm
+    // (300 / 500 / 1000 мм). Пары с Invisible — плоский порог, без ступеней.
+    private static double ResolvePerpGapFt(RoomLine left, RoomLine right) =>
         UnitManager.MmToFoot(
-            DimensionThresholds.ResolveMergePerpGapMm(UnitManager.FootToMm(Length(frame))));
+            DimensionThresholds.ResolveMergePerpGapMm(
+                UnitManager.FootToMm((Length(left) + Length(right)) / 2.0)));
 
     // Только коллинеарная склейка: перпендикулярные концы (угол Г) не дотягиваются.
-    public static List<RoomLine> MergeInsideRoom(IReadOnlyList<RoomLine> roomLines, DimLog log)
+    public static List<RoomLine> MergeInsideRoom(IReadOnlyList<RoomLine> roomLines)
     {
         if (!IsSmallRoom(roomLines))
         {
-            return MergeNearest(roomLines, preferShort: true, log);
+            return MergeNearest(roomLines, preferShort: true);
         }
 
         (List<RoomLine> visibleLines, List<RoomLine> invisibleLines) = SeparateInvisible(roomLines);
-        List<RoomLine> localMerged = MergeNearest(visibleLines, preferShort: true, log);
+        List<RoomLine> localMerged = MergeNearest(visibleLines, preferShort: true);
         localMerged.AddRange(invisibleLines);
         return localMerged;
     }
@@ -45,10 +47,11 @@ internal static class RoomLineMerger
     public static List<RoomLine> MergeLines(IReadOnlyList<RoomLine> lines, DimLog log) =>
         MergeNearest(lines, preferShort: true, log);
 
-    private static List<RoomLine> MergeNearest(IReadOnlyList<RoomLine> rawLines, bool preferShort, DimLog log)
+    private static List<RoomLine> MergeNearest(IReadOnlyList<RoomLine> rawLines, bool preferShort, DimLog? log = null)
     {
         if (rawLines.Count == 0)
         {
+            log?.Dbg("merge (06): {Merges} pairs{Details}", 0, "");
             return [];
         }
 
@@ -98,6 +101,8 @@ internal static class RoomLineMerger
             SeedNeighborCandidates(leftId, onlyGreaterIds: true);
         }
 
+        var merges = log is null ? null : new StringBuilder();
+        int mergeCount = 0;
         int nextId = rawLines.Count;
 
         while (candidates.Count > 0)
@@ -109,6 +114,13 @@ internal static class RoomLineMerger
                 || !active.TryGetValue(candidate.RightId, out RoomLine? right))
             {
                 continue;
+            }
+
+            if (merges is not null)
+            {
+                _ = ClassifyPair(left, right, out double alongGap, out double perpGap, out double alongMax, out double perpMax);
+                AppendPairLine(merges, left, right, alongGap, perpGap, alongMax, perpMax, "merge");
+                mergeCount++;
             }
 
             _ = active.Remove(candidate.LeftId);
@@ -128,6 +140,17 @@ internal static class RoomLineMerger
             AddToBucket(idsByBucket, mergedBucket, mergedId);
 
             SeedNeighborCandidates(mergedId, onlyGreaterIds: false);
+        }
+
+        if (log is not null)
+        {
+            var skips = new StringBuilder();
+            int skipCount = CollectNearbySkips(active, bucketById, idsByBucket, skips);
+            log.Dbg("merge (06): {Merges} pairs{Details}", mergeCount, merges);
+            if (skipCount > 0)
+            {
+                log.Dbg("merge-skip (06): {Near} nearby{Details}", skipCount, skips);
+            }
         }
 
         return [.. active.Values];
@@ -164,7 +187,7 @@ internal static class RoomLineMerger
 
     private static void AddCandidate(CandidateSet candidates, CandidateLines pair, bool preferShort)
     {
-        if (!TryGetCandidateDistances(pair.Left, pair.Right, out double alongGap, out double perpGap))
+        if (ClassifyPair(pair.Left, pair.Right, out double alongGap, out double perpGap, out _, out _) != "merge")
         {
             return;
         }
@@ -195,24 +218,33 @@ internal static class RoomLineMerger
         }
     }
 
-    private static bool TryGetCandidateDistances(RoomLine left, RoomLine right, out double alongGap, out double perpGap)
+    // Допуск пары: параллельность (sin 3°), сонаправленные нормали, Δperp по средней длине,
+    // along-gap. Nearby (лог skip) — в пределах 2× геометрического порога средней длины пары.
+    // null — не пара; "merge" / "perp" / "along" / "opposite".
+    private static string? ClassifyPair(
+        RoomLine left,
+        RoomLine right,
+        out double alongGap,
+        out double perpGap,
+        out double alongMax,
+        out double perpMax)
     {
+        alongGap = 0;
+        perpGap = 0;
+        alongMax = 0;
+        perpMax = 0;
+
         RoomLine frame = left;
         RoomLine item = right;
-
         if (Length(right) > Length(left))
         {
             frame = right;
             item = left;
         }
 
-        alongGap = 0;
-        perpGap = 0;
-
-        if (!SegmentMergePredicate.AreParallel(frame.Direction, item.Direction, _parallelTolerance)
-            || frame.Perpendicular.Dot(item.Perpendicular) <= 0)
+        if (!SegmentMergePredicate.AreParallel(frame.Direction, item.Direction, _parallelTolerance))
         {
-            return false;
+            return null;
         }
 
         (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = SegmentMergePredicate.ProjectInto(
@@ -225,15 +257,122 @@ internal static class RoomLineMerger
             item.PerpOffset);
 
         perpGap = Math.Abs(frame.PerpOffset - itemPerpOffset);
-        alongGap = Math.Max(
-            0,
-            Math.Max(itemAlongMin - frame.AlongMax, frame.AlongMin - itemAlongMax));
+        alongGap = Math.Max(0, Math.Max(itemAlongMin - frame.AlongMax, frame.AlongMin - itemAlongMax));
 
-        return IsEntirelyInvisible(left) || IsEntirelyInvisible(right)
-            ? perpGap <= _invisibleMergePerpFt
-                && alongGap <= ResolveCollinearGapFt(left, right) * DimensionThresholds.InvisibleMergeAlongGapFactor
-            : perpGap <= ResolvePerpGapFt(frame) && alongGap <= ResolveCollinearGapFt(left, right);
+        bool opposite = frame.Perpendicular.Dot(item.Perpendicular) <= 0;
+        bool invisible = IsEntirelyInvisible(left) || IsEntirelyInvisible(right);
+        alongMax = ResolveCollinearGapFt(left, right)
+            * (invisible ? DimensionThresholds.InvisibleMergeAlongGapFactor : 1);
+        double geomPerpMax = ResolvePerpGapFt(left, right);
+        perpMax = invisible ? _invisibleMergePerpFt : geomPerpMax;
+
+        bool nearby = perpGap <= geomPerpMax * 2
+            && alongGap <= ResolveCollinearGapFt(left, right) * 2;
+        if (!opposite && perpGap <= perpMax && alongGap <= alongMax)
+        {
+            return "merge";
+        }
+
+        if (!nearby)
+        {
+            return null;
+        }
+
+        if (opposite)
+        {
+            return "opposite";
+        }
+
+        return perpGap > perpMax ? "perp" : "along";
     }
+
+    private static int CollectNearbySkips(
+        Dictionary<int, RoomLine> active,
+        Dictionary<int, int> bucketById,
+        Dictionary<int, HashSet<int>> idsByBucket,
+        StringBuilder skips)
+    {
+        int[] ids = [.. active.Keys];
+        Array.Sort(ids);
+        int count = 0;
+
+        foreach (int lineId in ids)
+        {
+            (int Prev, int Self, int Next) = RoomLineMergeOrdering.NeighborBuckets(bucketById[lineId]);
+            for (int neighborIndex = 0; neighborIndex < 3; neighborIndex++)
+            {
+                int bucket = neighborIndex switch
+                {
+                    0 => Prev,
+                    1 => Self,
+                    _ => Next,
+                };
+
+                if (!idsByBucket.TryGetValue(bucket, out HashSet<int>? bucketIds))
+                {
+                    continue;
+                }
+
+                foreach (int otherId in bucketIds)
+                {
+                    if (otherId <= lineId)
+                    {
+                        continue;
+                    }
+
+                    string? kind = ClassifyPair(
+                        active[lineId],
+                        active[otherId],
+                        out double alongGap,
+                        out double perpGap,
+                        out double alongMax,
+                        out double perpMax);
+                    if (kind is null or "merge")
+                    {
+                        continue;
+                    }
+
+                    AppendPairLine(skips, active[lineId], active[otherId], alongGap, perpGap, alongMax, perpMax, kind);
+                    count++;
+                }
+            }
+        }
+
+        return count;
+    }
+
+    private static void AppendPairLine(
+        StringBuilder builder,
+        RoomLine left,
+        RoomLine right,
+        double alongGap,
+        double perpGap,
+        double alongMax,
+        double perpMax,
+        string reason)
+    {
+        if (builder.Length == 0)
+        {
+            _ = builder.AppendLine();
+        }
+
+        _ = builder.Append("  ")
+            .Append(FormatLine(left))
+            .Append(" + ")
+            .Append(FormatLine(right))
+            .Append(" Δperp ").Append(Mm(perpGap)).Append('/').Append(Mm(perpMax))
+            .Append(" along ").Append(Mm(alongGap)).Append('/').Append(Mm(alongMax))
+            .Append(' ').Append(reason)
+            .AppendLine();
+    }
+
+    private static string FormatLine(RoomLine line) =>
+        TopologyXyz.GetRawElementId(line.Dominant.BoundaryElementId)
+        + " " + DimLog.FormatRoomNumber(line.Dominant.Room)
+        + " " + line.Weight
+        + " " + Mm(Length(line)) + "mm";
+
+    private static int Mm(double feet) => (int)UnitManager.FootToWholeMm(feet);
 
     private static RoomLine MergePair(RoomLine left, RoomLine right)
     {
@@ -275,4 +414,3 @@ internal static class RoomLineMerger
 
     private static double Length(RoomLine line) => line.AlongMax - line.AlongMin;
 }
-
