@@ -40,20 +40,20 @@ internal static class RoomLineMerger
     {
         if (!IsSmallRoom(roomLines))
         {
-            return MergeNearest(roomLines, preferShort: true);
+            return MergeNearest(roomLines);
         }
 
         (List<RoomLine> visibleLines, List<RoomLine> invisibleLines) = SeparateInvisible(roomLines);
-        List<RoomLine> localMerged = MergeNearest(visibleLines, preferShort: true);
+        List<RoomLine> localMerged = MergeNearest(visibleLines);
         localMerged.AddRange(invisibleLines);
         return localMerged;
     }
 
     // Общий greedy merge всех линий после offset: те же пороги, что у шага 3.
     // Room.Id не смотрим — пара из одной комнаты и из разных равноправны.
-    public static List<RoomLine> MergeLines(IReadOnlyList<RoomLine> lines, DimLog log) => MergeNearest(lines, preferShort: true, log);
+    public static List<RoomLine> MergeLines(IReadOnlyList<RoomLine> lines, DimLog log) => MergeNearest(lines, log);
 
-    private static List<RoomLine> MergeNearest(IReadOnlyList<RoomLine> rawLines, bool preferShort, DimLog? log = null)
+    private static List<RoomLine> MergeNearest(IReadOnlyList<RoomLine> rawLines, DimLog? log = null)
     {
         var active = new Dictionary<int, RoomLine>(rawLines.Count);
         var idsByBucket = new Dictionary<int, HashSet<int>>();
@@ -140,7 +140,7 @@ internal static class RoomLineMerger
                         continue;
                     }
 
-                    double lengthKey = RoomLineMergeOrdering.LengthKey(Math.Min(Length(line), Length(other)), preferShort);
+                    double lengthKey = Math.Min(Length(line), Length(other));
                     _ = candidates.Add((alongGap, perpGap, lengthKey, Math.Min(lineId, otherId), Math.Max(lineId, otherId)));
                 }
             }

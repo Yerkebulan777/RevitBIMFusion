@@ -36,7 +36,4 @@ internal static class RoomLineMergeOrdering
         int self = ((bucket % n) + n) % n;
         return ((self - 1 + n) % n, self, (self + 1) % n);
     }
-
-    internal static double LengthKey(double minLength, bool preferShort) =>
-        preferShort ? minLength : -minLength;
 }

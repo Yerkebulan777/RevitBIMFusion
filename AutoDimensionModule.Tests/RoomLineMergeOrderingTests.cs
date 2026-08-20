@@ -39,15 +39,6 @@ public class RoomLineMergeOrderingTests
         Assert.Contains(b, new[] { prev, self, next });
     }
 
-    [Fact]
-    public void LengthKeyPrefersShortWhenRequested()
-    {
-        Assert.True(RoomLineMergeOrdering.LengthKey(1.0, preferShort: true)
-            < RoomLineMergeOrdering.LengthKey(5.0, preferShort: true));
-        Assert.True(RoomLineMergeOrdering.LengthKey(5.0, preferShort: false)
-            < RoomLineMergeOrdering.LengthKey(1.0, preferShort: false));
-    }
-
     private static TopologyPoint AngleDirection(double degrees)
     {
         double radians = degrees * Math.PI / 180.0;
