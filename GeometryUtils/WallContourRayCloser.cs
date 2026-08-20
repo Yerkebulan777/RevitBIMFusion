@@ -291,12 +291,7 @@ public static class WallContourRayCloser
         TopologyPoint tip = isStart ? segment.Start : segment.End;
         (OrientedSegment? nearest, _) = FindNearestNonParallel(tip, segment, segments, index, minTurnSin);
 
-        if (nearest is null)
-        {
-            return true;
-        }
-
-        return !DiagnoseConjugacyReject(segment, nearest, maxExtension, hangingIsStart: isStart);
+        return nearest is null || !DiagnoseConjugacyReject(segment, nearest, maxExtension, hangingIsStart: isStart);
     }
 
     private static void AssignBridgeParam(

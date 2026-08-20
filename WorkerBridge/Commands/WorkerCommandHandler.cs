@@ -6,7 +6,6 @@ using ExportModule.Core;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 using System.Diagnostics;
-using System.IO;
 using WorkerBridge.Core;
 using WorkerBridge.Services;
 

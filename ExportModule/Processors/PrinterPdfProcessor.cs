@@ -27,12 +27,13 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         if (queue is not null)
         {
-            var errors = new StringBuilder();
             int errorCount = 0;
+            var errors = new StringBuilder();
 
             VirtualPrinterBase printer = queue.Printer;
 
-            string tempDir = CreateTempDirectory();
+            string tempDir = DirectoryLocator.CreateTempDirectory();
+
             SetupPrintManager(uidoc.Document, printer, tempDir);
 
             logger.LogInformation("PDF temp: {TempDir}", tempDir);

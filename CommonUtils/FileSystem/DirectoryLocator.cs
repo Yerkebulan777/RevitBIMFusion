@@ -88,5 +88,10 @@ public static class DirectoryLocator
 
     public static string EnsureCreated(string path) => !Directory.Exists(path) ? Directory.CreateDirectory(path).FullName : path;
 
+    /// <summary>Создаёт уникальную временную директорию для одного запуска экспорта.</summary>
+    public static string CreateTempDirectory() =>
+        // WHY: уникальный каталог на запуск — leftover от прошлого сбоя не пересекается с новым прогоном
+        // (PDF: Revit «The files already exist!», лог S9 ОРС04).
+        EnsureCreated(Path.Combine(Path.GetTempPath(), $"RBF-{Guid.NewGuid():N}"));
 
 }

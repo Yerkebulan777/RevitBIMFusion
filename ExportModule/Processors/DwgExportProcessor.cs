@@ -39,7 +39,7 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
         Document doc = uidoc.Document;
         logger.LogInformation("DWG start: {File}, {Count} sheets", request.RevitFileName, sheets.Count);
 
-        string tempDir = CreateTempDirectory();
+        string tempDir = DirectoryLocator.CreateTempDirectory();
 
         try
         {
