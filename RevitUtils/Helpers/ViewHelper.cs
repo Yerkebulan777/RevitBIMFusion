@@ -473,7 +473,7 @@ public static class ViewHelper
         }
     }
 
-    private const int SettleCycleDelayMs = 100;
+    private const int SettleCycleDelay = 100;
     private const uint RdwForcePaint = 0x0183; // INVALIDATE | INTERNALPAINT | ALLCHILDREN | UPDATENOW
 
     // WHY: canvas листа — Win32/DirectX. Dispatcher качает WPF, не WM_PAINT.
@@ -482,17 +482,13 @@ public static class ViewHelper
     {
         if (hwnd != IntPtr.Zero)
         {
-            int count = 0;
-
-            while (count < 10)
+            for (int idx = 0; idx < SettleCycleDelay; idx++)
             {
-                count++;
-
-                Thread.Sleep(SettleCycleDelayMs);
+                Thread.Sleep(SettleCycleDelay);
 
                 if (RedrawWindow(hwnd, IntPtr.Zero, IntPtr.Zero, RdwForcePaint) > 0)
                 {
-                    logger?.LogDebug("Native UI redraw completed after {Count} cycles", count);
+                    logger?.LogDebug("Native UI redraw completed after {Count} cycles", idx + 1);
                     return;
                 }
             }
