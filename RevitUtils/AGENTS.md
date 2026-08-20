@@ -62,7 +62,7 @@ Legacy `RevitCommand`/`CommandContext` removed.
 
 `SheetPrintHelper.TryPrintSheetToFile` → refresh viewport views → `ViewHelper.TryOpenZoomAndRefreshSheet` (`TryPrepareSheetLayout` + OpenView + `ZoomSheetSize` + `RefreshActiveView` + settle UI) → delete target if exists → `PrintRange.Current` + `Zoom 100%` → `SubmitPrint`.
 
-`ViewHelper.TryOpenZoomAndRefreshSheet` — hide за рамкой штампа (`TitleBlockHelper.TryPrepareSheetLayout`), затем один `GetOpenUIViews`: закрыть чужие вкладки, native `UIView.ZoomSheetSize`, `RefreshActiveView` и settle UI (5 × `Dispatcher.Invoke(ApplicationIdle)` + 50 мс): один пустой `Invoke` не ждёт follow-up отрисовки Revit, и `SubmitPrint` фиксирует недозревший вид (сдвиг контента в PDF). `ActivateAndRefresh` делает один `Invoke(ApplicationIdle)`, чтобы viewport успел отрисоваться, пока он активен.
+`ViewHelper.TryOpenZoomAndRefreshSheet` — hide за рамкой штампа (`TitleBlockHelper.TryPrepareSheetLayout`), затем один `GetOpenUIViews`: закрыть чужие вкладки, native `UIView.ZoomSheetSize`, `RefreshActiveView` и settle UI (5 × `Dispatcher.Invoke(ApplicationIdle)` + 50 мс). **Риск:** WPF Dispatcher может не прокачать native WM_PAINT Revit так, как `WinForms.DoEvents` — `SubmitPrint` тогда фиксирует недозревший вид (сдвиг контента в PDF). Проверка: INF `Sheet {номер}: UI settle {ElapsedMs} ms` в `Logs/PDF/…`; `ElapsedMs` ≪ 250 → Invoke не ждал; сдвиг при ~250 мс → вернуть DoEvents или качать HWND Revit. `ActivateAndRefresh` делает один `Invoke(ApplicationIdle)`, чтобы viewport успел отрисоваться, пока он активен.
 
 `ViewHelper.TryZoomToRectangle` — `ZoomAndCenterRectangle` по переданному bbox (печать листа больше не вызывает: fit даёт native `ZoomSheetSize`). `TryZoomSheetNative` — native `UIView.ZoomSheetSize` отдельно.
 
@@ -71,7 +71,7 @@ Legacy `RevitCommand`/`CommandContext` removed.
 `TitleBlockHelper.TryGetTitleBlockBoundingBox` — bbox title block на листе.
 
 `ViewHelper.LogSheetViewportDiagnostics` — Warning при пустом листе.
-Печать: Inf на границах операции; важные детали из цикла — через `StringBuilder`, один `Log*` (см. [`STYLEGUIDE.md` → Logging](../STYLEGUIDE.md#logging)). Per-sheet Warning/Error при сбое (`Sheet {номер}: {причина}`).
+Печать: Inf на границах операции и проверка settle (`Sheet {номер}: UI settle {ElapsedMs} ms`); важные детали из цикла — через `StringBuilder`, один `Log*` (см. [`STYLEGUIDE.md` → Logging](../STYLEGUIDE.md#logging)). Per-sheet Warning/Error при сбое (`Sheet {номер}: {причина}`).
 
 ### Dialogs
 

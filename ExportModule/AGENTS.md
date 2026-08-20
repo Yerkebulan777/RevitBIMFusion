@@ -69,6 +69,7 @@ ExportCommandHandler ──┴→ ExportCoordinator.Export → CanExport → IEx
 ## Логирование
 
 - Идентификация листа — только `SheetNumber`. Per-sheet Warning/Error при сбое (`Sheet {номер}: {причина}`).
+- Проверка settle UI перед PDF: INF `Sheet {номер}: UI settle {ElapsedMs} ms` (`ViewHelper.TryOpenZoomAndRefreshSheet`); см. [`Docs/TODO.md`](../Docs/TODO.md).
 - Детали цикла — через `StringBuilder`, один `Log*` (STYLEGUIDE).
 - `ViewHelper.LogSheetViewportDiagnostics` — только Warning при пустом листе (без перечисления имён видов).
 - Пути логов — `Logs/{КОМАНДА}/{RevitFileName} {Команда}.log` (см. `Docs/Export.md` → «Все пути»).

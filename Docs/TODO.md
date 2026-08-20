@@ -5,6 +5,7 @@ Only unresolved work belongs here. Completed implementation history is available
 ## Correctness
 
 - Align printed sheet bounds with the title block on representative Revit projects.
+- [PDF] `Dispatcher.Invoke(ApplicationIdle)` заменил `WinForms.DoEvents` для settle UI перед `SubmitPrint`. WPF-очередь может не прокачать native WM_PAINT Revit — сдвиг контента в PDF под нагрузкой. Проверить на типовых проектах (2019/2023/2026): в `Logs/PDF/{RevitFileName} PDF.log` строка `Sheet {номер}: UI settle {ElapsedMs} ms`. `ElapsedMs` ≪ 250 → Invoke вернулся сразу, очередь не ждали; сдвиг в PDF при ~250 мс → вернуть DoEvents или качать HWND главного окна Revit.
 - Validate NWC geometry, coordinates, links, and parameters against known-good Navisworks output.
 - [NWC] Add Navisworks exporter availability check in `NwcExportProcessor.CanExport` (avoids cryptic `InvalidOperationException`).
 - [NWC] Use `GetSafeFileName(asciiOnly: true)` for NWC output filename.

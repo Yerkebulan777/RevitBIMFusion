@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows.Threading;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
@@ -438,7 +439,19 @@ public static class ViewHelper
 
             sheetUiView.ZoomSheetSize();
             uidoc.RefreshActiveView();
+
+            Stopwatch settleWatch = Stopwatch.StartNew();
             SettleUiDispatcher();
+            settleWatch.Stop();
+
+            // Проверка: ElapsedMs ≪ 250 → Invoke не ждал очередь; сдвиг в PDF при ~250 мс → WPF не качает WM_PAINT Revit.
+            logger?.LogInformation(
+                "Sheet {SheetNumber}: UI settle {ElapsedMs} ms ({Cycles}x{DelayMs}ms ApplicationIdle), ActiveView={ActiveViewId}",
+                sheet.SheetNumber,
+                settleWatch.ElapsedMilliseconds,
+                SettleCycles,
+                SettleCycleDelayMs,
+                uidoc.ActiveView?.Id);
             return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
