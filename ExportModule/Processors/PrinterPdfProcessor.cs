@@ -128,8 +128,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             return false;
         }
 
-        sheet.ViewportCount = viewSheet.GetAllViewports().Count;
-
         sheet.ExportName = StringHelper.BuildSheetExportName(sheet.SheetNumber, sheet.SheetName);
 
         string tempFile = Path.Combine(tempDir, $"{sheet.ExportName}.pdf");
@@ -191,7 +189,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     private void LogMergeOrder(IReadOnlyList<SheetModel> ordered)
     {
         string detail = string.Join(Environment.NewLine, ordered.Select((sheet, i) =>
-            $"[{i + 1}/{ordered.Count}] Sheet {sheet.SheetNumber}, {sheet.ViewportCount} viewport(s)"));
+            $"[{i + 1}/{ordered.Count}] Sheet {sheet.SheetNumber}"));
 
         logger.LogInformation("PDF merge order ({Count} sheets, Project Browser): {Detail}", ordered.Count, detail);
     }
