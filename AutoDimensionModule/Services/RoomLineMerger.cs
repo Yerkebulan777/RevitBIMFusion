@@ -48,16 +48,16 @@ internal static class RoomLineMerger
         while (mergedAny)
         {
             mergedAny = false;
-            for (int i = 0; i < lines.Count; i++)
+            for (int idx = 0; idx < lines.Count; idx++)
             {
-                for (int j = i + 1; j < lines.Count; j++)
+                for (int jlx = idx + 1; jlx < lines.Count; jlx++)
                 {
-                    if (IsMergePair(lines[i], lines[j]))
+                    if (IsMergePair(lines[idx], lines[jlx]))
                     {
-                        lines[i] = MergePair(lines[i], lines[j]);
-                        lines.RemoveAt(j);
+                        lines[idx] = MergePair(lines[idx], lines[jlx]);
+                        lines.RemoveAt(jlx);
                         mergedAny = true;
-                        j--;
+                        jlx--;
                     }
                 }
             }
