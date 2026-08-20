@@ -487,7 +487,12 @@ public static class ViewHelper
 
         for (int i = 0; i < SettleCycles; i++)
         {
-            _ = RedrawWindow(hwnd, IntPtr.Zero, IntPtr.Zero, RdwForcePaint);
+            if (RedrawWindow(hwnd, IntPtr.Zero, IntPtr.Zero, RdwForcePaint) > 0)
+            {
+                Thread.Sleep(SettleCycleDelayMs);
+                return;
+            }
+
             Thread.Sleep(SettleCycleDelayMs);
         }
     }

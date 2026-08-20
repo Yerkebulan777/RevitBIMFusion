@@ -62,7 +62,7 @@ Legacy `RevitCommand`/`CommandContext` removed.
 
 `SheetPrintHelper.TryPrintSheetToFile` → refresh viewport views → `ViewHelper.TryOpenZoomAndRefreshSheet` (`TryPrepareSheetLayout` + OpenView + `ZoomSheetSize` + `RefreshActiveView` + settle UI) → delete target if exists → `PrintRange.Current` + `Zoom 100%` → `SubmitPrint`.
 
-`ViewHelper.TryOpenZoomAndRefreshSheet` — hide за рамкой штампа (`TitleBlockHelper.TryPrepareSheetLayout`), затем один `GetOpenUIViews`: закрыть чужие вкладки, native `UIView.ZoomSheetSize`, `RefreshActiveView` и settle UI: `PumpNativeUi` по `UIApplication.MainWindowHandle` (100 × (`RedrawWindow(RDW_UPDATENOW)` + 100 мс), ~10 с). Тот же метод — `ActivateAndRefresh` и `OpenView`. WPF `Dispatcher` не используется: canvas листа — Win32/DirectX.
+`ViewHelper.TryOpenZoomAndRefreshSheet` — hide за рамкой штампа (`TitleBlockHelper.TryPrepareSheetLayout`), затем один `GetOpenUIViews`: закрыть чужие вкладки, native `UIView.ZoomSheetSize`, `RefreshActiveView` и settle UI: `PumpNativeUi` по `UIApplication.MainWindowHandle` (`RedrawWindow(RDW_UPDATENOW)` + 100 мс; при неуспехе — до 100 циклов, ~10 с на вызов). Тот же метод — `ActivateAndRefresh` и `OpenView`. На живом HWND обычный путь — один цикл; длинный — только если прорисовка не принимается. WPF `Dispatcher` не используется: canvas листа — Win32/DirectX.
 
 `ViewHelper.TryZoomToRectangle` — `ZoomAndCenterRectangle` по переданному bbox (печать листа больше не вызывает: fit даёт native `ZoomSheetSize`). `TryZoomSheetNative` — native `UIView.ZoomSheetSize` отдельно.
 

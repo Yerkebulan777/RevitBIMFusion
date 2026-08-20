@@ -5,7 +5,7 @@ Only unresolved work belongs here. Completed implementation history is available
 ## Correctness
 
 - Align printed sheet bounds with the title block on representative Revit projects.
-- [PDF] Verify native HWND settle (`PumpNativeUi`: 100 × (`RedrawWindow(RDW_UPDATENOW)` + 100 ms)) on representative projects (2019/2023/2026): no content shift in PDF.
+- [PDF] Verify native HWND settle (`PumpNativeUi`: `RedrawWindow(RDW_UPDATENOW)` + 100 ms, up to 100 cycles on failure) on representative projects (2019/2023/2026): no content shift in PDF.
 - Validate NWC geometry, coordinates, links, and parameters against known-good Navisworks output.
 - [NWC] Add Navisworks exporter availability check in `NwcExportProcessor.CanExport` (avoids cryptic `InvalidOperationException`).
 - [NWC] Use `GetSafeFileName(asciiOnly: true)` for NWC output filename.
