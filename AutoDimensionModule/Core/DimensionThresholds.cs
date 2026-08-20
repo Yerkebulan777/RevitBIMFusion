@@ -45,13 +45,13 @@ internal static class DimensionThresholds
 
     // ── Finish-контур помещений + merge внутри комнаты ───────────────────────────────
 
-    // Допуск поперечного сближения границ при merge (Δperp) — ступень L ≤ 3 м и плоский
-    // Δperp дотяга коллинеарных разрывов (02). Дальше — ступени ResolveMergePerpGapMm.
+    // Допуск поперечного сближения границ при merge (Δperp) — пол (L ≤ 3 м, в т.ч. < 1 м)
+    // и плоский Δperp дотяга коллинеарных разрывов (02). Дальше — ступени ResolveMergePerpGapMm.
     public const double FinishBoundaryMergeMm = 300.0;
     // Ступени Δperp merge (шаги 3 и 6) по средней длине двух линий пары.
-    // L ≤ 3 м → 300; 3 м < L < 10 м → 500; L ≥ 10 м → 1000 (потолок).
+    // L ≤ 3 м → 300; 3 м < L ≤ 5 м → 500; L > 5 м → 1000 (потолок).
     public const double MergePerpGapShortLengthMm = 3000.0;
-    public const double MergePerpGapLongLengthMm = 10000.0;
+    public const double MergePerpGapLongLengthMm = 5000.0;
     public const double MergePerpGapMediumMm = 500.0;
     public const double MergePerpGapCeilingMm = 1000.0;
     // Допуск сопоставления элементов границы.
@@ -157,11 +157,12 @@ internal static class DimensionThresholds
     }
 
     // Δperp-порог пары merge (шаги 3 и 6) по средней длине двух линий: ступени 300 / 500 / 1000 мм.
-    // Пары с Invisible — строгий плоский InvisibleMergePerpMm, без ступеней.
+    // Пол 300 мм при L ≤ 3 м (включая пары короче 1 м). Пары с Invisible — плоский
+    // InvisibleMergePerpMm, без ступеней.
     public static double ResolveMergePerpGapMm(double averageLengthMm) =>
         averageLengthMm <= MergePerpGapShortLengthMm
             ? FinishBoundaryMergeMm
-            : averageLengthMm < MergePerpGapLongLengthMm
+            : averageLengthMm <= MergePerpGapLongLengthMm
                 ? MergePerpGapMediumMm
                 : MergePerpGapCeilingMm;
 }

@@ -236,7 +236,7 @@ Merge — **внутри помещения**, только коллинеарн
 
 1. Комната < `SmallRoomAreaM2` (10 м²): чисто `Invisible` остаются на снимке 03, но не участвуют в merge.
 2. `Merge` проходами до фикспоинта:
-   - допустимость пары: параллельность (sin 3°), сонаправленные нормали (`Perpendicular · Perpendicular > 0`), Δperp ≤ порога по средней длине двух линий пары (`ResolveMergePerpGapMm`: L ≤ 3 м → 300 мм, 3 м < L < 10 м → 500 мм, L ≥ 10 м → 1000 мм), along-gap ≤ `CollinearGapMm` (1000 мм) — либо × `RoomHoleMergeGapFactor` (3), если вес любой стороны — `RoomHole`;
+   - допустимость пары: параллельность (sin 3°), сонаправленные нормали (`Perpendicular · Perpendicular > 0`), Δperp ≤ порога по средней длине двух линий пары (`ResolveMergePerpGapMm`: L ≤ 3 м → 300 мм, 3 м < L ≤ 5 м → 500 мм, L > 5 м → 1000 мм), along-gap ≤ `CollinearGapMm` (1000 мм) — либо × `RoomHoleMergeGapFactor` (3), если вес любой стороны — `RoomHole`;
    - линия веса `Invisible`: склейка только с коллинеарной при Δperp ≤ `InvisibleMergePerpMm` (50 мм) и along-gap `InvisibleMergeAlongGapFactor` (1 %); одиночки остаются на снимке 03;
    - пары сканируются по индексам, первая допустимая склеивается сразу (порядок склейки не важен — важен только фикспоинт);
    - сравнение относительное: короткая линия пересчитывается в базис длинной (`ProjectInto`) — иначе у модели вдали от origin набегает фиктивный зазор;
@@ -283,7 +283,7 @@ Merge — **внутри помещения**, только коллинеарн
 `RoomLineMerger.Merge` — тот же жадный merge, что на шаге 3, но по
 **всем** линиям после шага 4, включая `Invisible`. `Room.Id` не участвует: пара из одной
 комнаты и из разных равноправна. Пороги те же (Δperp — по средней длине двух линий пары: L ≤ 3 м → 300 мм,
-3 м < L < 10 м → 500 мм, L ≥ 10 м → 1000 мм; along-gap ≤ 1000 мм, ×3 с `RoomHole`); пара с `Invisible` — Δperp ≤ 50 мм и along-gap 1 %.
+3 м < L ≤ 5 м → 500 мм, L > 5 м → 1000 мм; along-gap ≤ 1000 мм, ×3 с `RoomHole`); пара с `Invisible` — Δperp ≤ 50 мм и along-gap 1 %.
 Снимок `06 DIM CrossMerge` — оставшиеся после склейки. Одиночный `Invisible` доживает до шага 8.
 
 ---
@@ -393,10 +393,10 @@ Merge — **внутри помещения**, только коллинеарн
 |-----------|----------|------------|
 | `MinLengthMmForWeight(w)` | 50 / 100 / 150 / 300 / 1000 / всегда | min итоговая длина линии по `BoundaryWeight` `Insulation`…`Invisible` — второе место отсева, шаг 8, одним проходом с дотягиванием. `Invisible` отсекается всегда |
 | `FinishBoundaryMergeMm` | 300 мм | ступень Δperp merge при средней L пары ≤ 3 м (шаги 3 и 6); плоский Δperp дотяга коллинеарных разрывов (02) |
-| `MergePerpGapShortLengthMm` | 3000 мм | верх короткой ступени Δperp merge: средняя L ≤ 3 м → `FinishBoundaryMergeMm` |
-| `MergePerpGapLongLengthMm` | 10000 мм | начало потолка Δperp merge: средняя L ≥ 10 м → `MergePerpGapCeilingMm` |
-| `MergePerpGapMediumMm` | 500 мм | Δperp merge при 3 м < средняя L < 10 м (шаги 3 и 6) |
-| `MergePerpGapCeilingMm` | 1000 мм | Δperp merge при средней L ≥ 10 м |
+| `MergePerpGapShortLengthMm` | 3000 мм | верх короткой ступени Δperp merge: средняя L ≤ 3 м → `FinishBoundaryMergeMm` (пол 300 мм, в т.ч. L < 1 м) |
+| `MergePerpGapLongLengthMm` | 5000 мм | верх средней ступени Δperp merge: 3 м < средняя L ≤ 5 м → `MergePerpGapMediumMm`; выше — потолок |
+| `MergePerpGapMediumMm` | 500 мм | Δperp merge при 3 м < средняя L ≤ 5 м (шаги 3 и 6) |
+| `MergePerpGapCeilingMm` | 1000 мм | Δperp merge при средней L > 5 м |
 | `CollinearGapMm` | 1000 мм | along-gap при merge коллинеарных — периметр и finish-линии комнат (шаг 3). Для пар с участием `RoomHole` — × `RoomHoleMergeGapFactor` (3000 мм) |
 | `RoomHoleMergeGapFactor` | 3 | множитель `CollinearGapMm` для пар merge с `RoomHole` (шаг 3) |
 | `RoomHolePairMaxPerpMm` | 1500 мм | max \|Δperp\| для hole-пары без общей комнаты (шаг 6.1) |
@@ -468,8 +468,8 @@ Merge — **внутри помещения**, только коллинеарн
 | Проследить комнату по номеру | блок `Room …` в `Per-room pipeline`; инверсия winding-нормали — WRN `[DEBUG-ray] winding inverted {Room}` (id + дистанция). На плане — стили `01`…`07` (ВГ → Категории аннотаций → Линии) |
 | Нет / мало помещений | `room-boundaries: {Raw} segments` — мало `Room` с `Area > 0` на уровне |
 | Контур разомкнут на `02 DIM Finish` | `contour gaps {Gaps} (max {MaxGapMm} mm)` в `room-boundaries:`; до 25 мм — снятые ступени (`short <25`), закроет merge; крупнее — `IFC: … open …` / `IFC gaps:`. Разрыв ровно на весе `Invisible` — ожидаемое поведение шага 3, появляется только на `03`, не на `02` |
-| Ряд стен разваливается на куски | зазор > `CollinearGapMm` (1000 мм) или Δperp > порога по средней длине пары (`ResolveMergePerpGapMm`: L ≤ 3 м → 300 мм, 3 м < L < 10 м → 500 мм, L ≥ 10 м → 1000 мм); `Per-room pipeline` `Room …` / `after local merge` |
-| Две параллельные рядом не объединились | проверить пороги пары по геометрии: Δperp > ступени средней длины пары (`ResolveMergePerpGapMm`: L ≤ 3 м → 300 мм, 3 м < L < 10 м → 500 мм, L ≥ 10 м → 1000 мм), зазор вдоль > 1000 мм, или встречные нормали (типично после inward-offset). Параллельные дубли разбирает 07 (встречные нормали, короткая внутри длинной, или sharedSmall). Инверсию знака — штрихи `08 DIM Normal` и WRN `RoomSide fail` |
+| Ряд стен разваливается на куски | зазор > `CollinearGapMm` (1000 мм) или Δperp > порога по средней длине пары (`ResolveMergePerpGapMm`: L ≤ 3 м → 300 мм, 3 м < L ≤ 5 м → 500 мм, L > 5 м → 1000 мм); `Per-room pipeline` `Room …` / `after local merge` |
+| Две параллельные рядом не объединились | проверить пороги пары по геометрии: Δperp > ступени средней длины пары (`ResolveMergePerpGapMm`: L ≤ 3 м → 300 мм, 3 м < L ≤ 5 м → 500 мм, L > 5 м → 1000 мм), зазор вдоль > 1000 мм, или встречные нормали (типично после inward-offset). Параллельные дубли разбирает 07 (встречные нормали, короткая внутри длинной, или sharedSmall). Инверсию знака — штрихи `08 DIM Normal` и WRN `RoomSide fail` |
 | Угол контура разомкнут | ожидаемо: дотяг перпендикулярных углов (Г) удалён из шага 3, угол на `03 DIM Merge` / `08 DIM Final` остаётся как есть; закрываются только коллинеарные разрывы (02) |
 | Пропала стена между двумя малыми помещениями | `sharedSmall` (6.2): счётчик `shared duplicates {SharedSmall}` в `line cull:`; из пары остаётся линия большего помещения |
 | Пропала короткая линия у длинной параллельной | вложенные встречные (6.3): счётчик `nested opposite {Nested}` в `line cull:`; зазор смещённых линий ≤ 1500 мм, встречные нормали, along целиком внутри. В узком коридоре то же правило ложно режет (паттерн ЛК) |

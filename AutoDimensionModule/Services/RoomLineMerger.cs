@@ -18,7 +18,7 @@ internal static class RoomLineMerger
             : _collinearGapFt;
 
     // Δperp-порог пары — по средней длине двух линий: ступени ResolveMergePerpGapMm
-    // (300 / 500 / 1000 мм). Пары с Invisible — плоский порог, без ступеней.
+    // (L ≤ 3 м → 300, ≤ 5 м → 500, иначе 1000). Пары с Invisible — плоский порог, без ступеней.
     private static double ResolvePerpGapFt(RoomLine left, RoomLine right)
     {
         double averageLength = (Length(left) + Length(right)) / 2.0;
