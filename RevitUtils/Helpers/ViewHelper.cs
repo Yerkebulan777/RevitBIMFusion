@@ -374,6 +374,7 @@ public static class ViewHelper
             uidoc.ActiveView = sheet;
 
             IList<UIView> openViews = uidoc.GetOpenUIViews();
+
             UIView? sheetUiView = null;
 
             foreach (UIView uv in openViews)
@@ -401,20 +402,10 @@ public static class ViewHelper
             sheetUiView.ZoomSheetSize();
             uidoc.RefreshActiveView();
 
-            // WHY: 5 пауз — политика печати (дождаться отложенной инвалидации перед SubmitPrint).
+            // WHY: политика печати (дождаться отложенной инвалидации перед SubmitPrint).
             IntPtr hwnd = uidoc.Application.MainWindowHandle;
 
-            var settleWatch = Stopwatch.StartNew();
-
-            PumpNativeUi(hwnd);
-
-            settleWatch.Stop();
-
-            logger?.LogInformation(
-                "Sheet {SheetNumber}: UI settle {ElapsedMs} ms ActiveView={ActiveViewId}",
-                sheet.SheetNumber,
-                settleWatch.ElapsedMilliseconds,
-                uidoc.ActiveView?.Id);
+            PumpNativeUi(hwnd, logger);
 
             return true;
         }
@@ -456,7 +447,7 @@ public static class ViewHelper
                 }
                 finally
                 {
-                    PumpNativeUi(uidoc.Application.MainWindowHandle);
+                    PumpNativeUi(uidoc.Application.MainWindowHandle, logger);
                 }
             }
 
@@ -474,7 +465,7 @@ public static class ViewHelper
         {
             uidoc.ActiveView = view;
             uidoc.RefreshActiveView();
-            PumpNativeUi(uidoc.Application.MainWindowHandle);
+            PumpNativeUi(uidoc.Application.MainWindowHandle, logger);
             return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
@@ -489,15 +480,23 @@ public static class ViewHelper
 
     // WHY: canvas листа — Win32/DirectX. Dispatcher качает WPF, не WM_PAINT.
     // HWND как IntPtr: окно принадлежит Revit, SafeHandle закрыл бы чужой handle.
-    private static void PumpNativeUi(IntPtr hwnd)
+    private static void PumpNativeUi(IntPtr hwnd, ILogger? logger)
     {
         if (hwnd != IntPtr.Zero)
         {
-            var result = RedrawWindow(hwnd, IntPtr.Zero, IntPtr.Zero, RdwForcePaint);
+            int count = 0;
 
-            if (result > 0)
+            while (count < 10)
             {
+                count++;
+
                 Thread.Sleep(SettleCycleDelayMs);
+
+                if (RedrawWindow(hwnd, IntPtr.Zero, IntPtr.Zero, RdwForcePaint) > 0)
+                {
+                    logger?.LogDebug("Native UI redraw completed after {Count} cycles", count);
+                    return;
+                }
             }
         }
     }
