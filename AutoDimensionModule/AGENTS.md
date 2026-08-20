@@ -20,7 +20,7 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Core/PlanDimensionCoordinator.cs` | Pipeline: сбор вида (`ViewHelper.CollectVisibleElements`, шаг 1) → периметр → `TransactionGroup` (Commit RB + сбор комнат + откат) → TX отрисовки. Отрисовка инлайном здесь же: периметр (`DrawPerimeterLines`: `PerimeterContour` → `PerimeterContourOffset` → `DrawLines`) и комнаты (`DrawRoomLines` + `DrawNormalIndicators` + `TryBuildDimensionLine`; стили стадий — `DebugWorksets`) |
 
-| `Core/DimensionThresholds.cs` | Пороги мм (flood, perimeter offset, ступенчатый Δperp merge 300/500/1000 по средней длине пары, пол 300 мм при L ≤ 3 м, 1000 мм с L > 5 м — шаги 3 и 6, room offset — шаг 4, `PreMergeMinSegmentLengthMm` / `IfcLoopGapMm` — шаг 2; нумерация — «Карта шагов (помещения)» в `Docs/AutoDimension-Rooms.md`). Отсев по длине/весу шага 8 — `MinLengthMmForWeight` в `Models/DimensionModels.cs` |
+| `Core/DimensionThresholds.cs` | Пороги мм (flood, perimeter offset, ступенчатый Δperp merge 300/500/1000 по средней длине пары, 1000 мм с L > 5 м — шаги 3 и 6, room offset — шаг 4, `PreMergeMinSegmentLengthMm` / `IfcLoopGapMm` — шаг 2; нумерация — «Карта шагов (помещения)» в `Docs/AutoDimension-Rooms.md`). Отсев по длине/весу шага 8 — `MinLengthMmForWeight` в `Models/DimensionModels.cs` |
 
 | `Services/PerimeterElementFinder.cs` | Flood-only поиск периметра + подготовка сырых осевых участков найденных стен и осей вытянутых колонн (без merge) |
 
