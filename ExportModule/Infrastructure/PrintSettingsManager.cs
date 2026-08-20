@@ -115,13 +115,13 @@ public static class PrintSettingsManager
 
     public static void EnsureSelected(PrintManager printManager, string printerName)
     {
-        if (!printManager.PrinterName.Equals(printerName, StringComparison.OrdinalIgnoreCase))
-        {
-            _ = EnsureInSessionPrintSetting(printManager);
-            printManager.SelectNewPrintDriver(printerName);
+        // WHY: always rebind. If the acquired queue is already PrintManager's printer
+        // (Windows default), skipping SelectNewPrintDriver leaves a stale driver session:
+        // SubmitPrint returns true, PDF24 writes nothing, temp stays empty until timeout.
+        _ = EnsureInSessionPrintSetting(printManager);
+        printManager.SelectNewPrintDriver(printerName);
 
-            _logger.LogInformation("Printer switched: {Printer}", printerName);
-        }
+        _logger.LogInformation("Printer switched: {Printer}", printerName);
     }
 
     /// <summary>

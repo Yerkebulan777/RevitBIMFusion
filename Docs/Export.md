@@ -105,7 +105,7 @@ ExportCoordinator.Export(uidoc, request)
 ## PDF (`PrinterPdfProcessor`)
 
 1. `VirtualPrinterQueue.TryAcquire`: установленные принтеры `PDF24` (0), `PDF24-N`, опционально `PDFCreator`; мьютекс `Global\VirtualPrinter{Имя}`; случайный старт сканирования; ожидание ≤ 5 мин; `AbandonedMutexException` обрабатывается. Нет принтеров → `failure`.
-2. `SetupPrintManager`: `PrintSettingsManager.EnsureSelected` (принтер) → `PrintToFile = true` → `printer.Initialize(tempDir)` (настройка реестра драйвера).
+2. `SetupPrintManager`: `PrintSettingsManager.EnsureSelected` (всегда `SelectNewPrintDriver`, даже если принтер уже выбран — иначе stale-сессия драйвера, PDF24 не пишет файл) → `PrintToFile = true` → `printer.Initialize(tempDir)` (настройка реестра драйвера).
 3. `SheetFormatGrouper.Group`: ГОСТ/ISO A0–A4 + удлинённые (A1x3…A4x9), допуск 3 мм; неизвестный формат — `Custom {W} x {H}`; группы по (формат, ориентация). Размер бумаги — `PaperSizeManager.GetOrCreatePaperSize`; настройки печати — `PrintSettingsManager.SetupPrintSetting` (ориентация/размер/цвет).
 4. Группы по очереди; **первая ошибка группы — конец выполнения** (остальные не печатаются, merge не вызывается).
 5. Лист: `GetElement → ViewSheet` → `ViewportCount` → `ExportName` → печать `SheetPrintHelper.TryPrintSheetToFile` (refresh viewport views → `ViewHelper.TryOpenZoomAndRefreshSheet` (`TryPrepareSheetLayout` hide overlap < 50% → activate + native `ZoomSheetSize` + `RefreshActiveView` + `PumpNativeUi` (100 × (`RedrawWindow(RDW_UPDATENOW)` + 100 мс))) → `SubmitPrint`) → `FileValidator.VerifyFileWithRetry` (существует, не пуст, разблокирован; ≤ 4 мин 10 с, 500 × 500 мс) → `TempFilePath`. **Проверка сдвига PDF:** см. [`TODO.md`](TODO.md).
