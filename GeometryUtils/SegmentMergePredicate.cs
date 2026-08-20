@@ -11,8 +11,7 @@ public static class SegmentMergePredicate
 {
     /// <summary>
     /// Параллельность осей по угловому допуску: |sin угла между направлениями| &lt; parallelTolerance.
-    /// Направления должны быть нормализованы. Допуск передаёт вызывающий: контур ≈ exact (бакетирование),
-    /// merge линий помещений — sin 3° (как VectorHelper.IsParallel).
+    /// Направления должны быть нормализованы. Допуск передаёт вызывающий.
     /// </summary>
     public static bool AreParallel(TopologyPoint directionA, TopologyPoint directionB, double parallelTolerance) =>
         Math.Abs(directionA.Cross(directionB)) < parallelTolerance;

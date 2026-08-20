@@ -69,9 +69,10 @@ internal static class DimensionThresholds
     // ступени контура, мусор). На стадии 02 по видимости ничего не снимается.
     public const double PreMergeMinSegmentLengthMm = 25.0;
     // Шаг 3, помещение ≥ SmallRoomAreaM2: пара с линией веса Invisible — Δperp ≤ InvisibleMergePerpMm
-    // и along-gap ≤ InvisibleMergeAlongGapFactor от CollinearGapMm; иначе остаток снимается.
-    // Меньше 10 м² — все грани веса Invisible снимаются до merge. Длина не проверяется.
-    // 1 % → 10 мм при CollinearGapMm 1000; обычный merge — ступени ResolveMergePerpGapMm.
+    // и along-gap ≤ InvisibleMergeAlongGapFactor от CollinearGapMm; иначе остаток идёт дальше.
+    // Шаг 6 InvisibleMergePerpMm не применяет — ступени ResolveMergePerpGapMm.
+    // Меньше 10 м² — все грани веса Invisible не участвуют в локальном merge. Длина не проверяется.
+    // 1 % → 10 мм при CollinearGapMm 1000.
     public const double InvisibleMergeAlongGapFactor = 0.01;
     public const double InvisibleMergePerpMm = 50.0;
     // Разрыв IFC-петли (стык конец→начало соседней кривой, включая последнюю с первой).
@@ -157,7 +158,7 @@ internal static class DimensionThresholds
     }
 
     // Δperp-порог пары merge (шаги 3 и 6) по средней длине двух линий: ступени 300 / 500 / 1000 мм.
-    // Пары с Invisible — плоский InvisibleMergePerpMm, без ступеней.
+    // InvisibleMergePerpMm — только шаг 3.
     public static double ResolveMergePerpGapMm(double averageLengthMm) =>
         averageLengthMm <= MergePerpGapShortLengthMm
             ? FinishBoundaryMergeMm

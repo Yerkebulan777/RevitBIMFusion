@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomLineMerger
 {
-    private static readonly double _parallelTolerance = Math.Sin(RoomLineAngleTolerance.Degrees * Math.PI / 180.0);
+    private static readonly double _parallelTolerance = RoomLineAngleTolerance.MergePairParallelSin;
     private static readonly double _collinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
     private static readonly double _roomHoleCollinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm * DimensionThresholds.RoomHoleMergeGapFactor);
     private static readonly double _invisibleMergePerpFt = UnitManager.MmToFoot(DimensionThresholds.InvisibleMergePerpMm);
@@ -18,7 +18,7 @@ internal static class RoomLineMerger
             : _collinearGapFt;
 
     // Δperp-порог пары — по средней длине двух линий: ступени ResolveMergePerpGapMm
-    // (L ≤ 3 м → 300, ≤ 5 м → 500, иначе 1000). Пары с Invisible — плоский порог, без ступеней.
+    // (L ≤ 3 м → 300, ≤ 5 м → 500, иначе 1000). InvisibleMergePerpMm — только шаг 3.
     private static double ResolvePerpGapFt(RoomLine left, RoomLine right)
     {
         double averageLength = (Length(left) + Length(right)) / 2.0;
@@ -30,18 +30,19 @@ internal static class RoomLineMerger
     {
         if (!IsSmallRoom(roomLines))
         {
-            return Merge(roomLines);
+            return Merge(roomLines, applyInvisibleMergePerp: true);
         }
 
         (List<RoomLine> visibleLines, List<RoomLine> invisibleLines) = SeparateInvisible(roomLines);
-        List<RoomLine> localMerged = Merge(visibleLines);
+        List<RoomLine> localMerged = Merge(visibleLines, applyInvisibleMergePerp: true);
         localMerged.AddRange(invisibleLines);
         return localMerged;
     }
 
     // Сканирование пар по индексам до фикспоинта: первая допустимая пара склеивается сразу,
     // порядок склейки не важен — важны только пороги и жадность до конца (проход без склеек).
-    public static List<RoomLine> Merge(IReadOnlyList<RoomLine> rawLines)
+    // applyInvisibleMergePerp — шаг 3: InvisibleMergePerpMm; шаг 6 — обычные ступени Δperp.
+    public static List<RoomLine> Merge(IReadOnlyList<RoomLine> rawLines, bool applyInvisibleMergePerp = false)
     {
         var lines = new List<RoomLine>(rawLines);
         bool mergedAny = true;
@@ -52,7 +53,7 @@ internal static class RoomLineMerger
             {
                 for (int jlx = idx + 1; jlx < lines.Count; jlx++)
                 {
-                    if (IsMergePair(lines[idx], lines[jlx]))
+                    if (IsMergePair(lines[idx], lines[jlx], applyInvisibleMergePerp))
                     {
                         lines[idx] = MergePair(lines[idx], lines[jlx]);
                         lines.RemoveAt(jlx);
@@ -95,10 +96,10 @@ internal static class RoomLineMerger
     private static bool IsEntirelyInvisible(RoomLine line) =>
         line.Weight == BoundaryWeight.Invisible;
 
-    // Допуск пары: параллельность (sin 3°), сонаправленные нормали, Δperp по средней длине,
+    // Допуск пары: параллельность и сонаправленные нормали (≤ 0.5°), Δperp по средней длине,
     // along-gap. Пороги: ResolveCollinearGapFt (×3 с RoomHole) / ResolvePerpGapFt по средней
-    // длине; пара с Invisible — плоский InvisibleMergePerpMm и 1 % от along-gap.
-    private static bool IsMergePair(RoomLine left, RoomLine right)
+    // длине; шаг 3 — InvisibleMergePerpMm и 1 % от along-gap; шаг 6 — ступени Δperp, along 1 %.
+    private static bool IsMergePair(RoomLine left, RoomLine right, bool applyInvisibleMergePerp)
     {
         RoomLine frame = left;
         RoomLine item = right;
@@ -125,13 +126,16 @@ internal static class RoomLineMerger
         double perpGap = Math.Abs(frame.PerpOffset - itemPerpOffset);
         double alongGap = Math.Max(0, Math.Max(itemAlongMin - frame.AlongMax, frame.AlongMin - itemAlongMax));
 
-        bool opposite = frame.Perpendicular.Dot(item.Perpendicular) <= 0;
+        bool coDirectional = RoomLineAngleTolerance.AreCoDirectional(
+            frame.Perpendicular.Dot(item.Perpendicular));
         bool invisible = IsEntirelyInvisible(left) || IsEntirelyInvisible(right);
         double alongMax = ResolveCollinearGapFt(left, right)
             * (invisible ? DimensionThresholds.InvisibleMergeAlongGapFactor : 1);
-        double perpMax = invisible ? _invisibleMergePerpFt : ResolvePerpGapFt(left, right);
+        double perpMax = applyInvisibleMergePerp && invisible
+            ? _invisibleMergePerpFt
+            : ResolvePerpGapFt(left, right);
 
-        return !opposite && perpGap <= perpMax && alongGap <= alongMax;
+        return coDirectional && perpGap <= perpMax && alongGap <= alongMax;
     }
 
     private static RoomLine MergePair(RoomLine left, RoomLine right)

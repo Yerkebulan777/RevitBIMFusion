@@ -186,7 +186,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     // Штрих нормали у каждой финальной линии: от середины в сторону границы помещения, т.е. против
     // Perpendicular (нормаль — внутрь комнаты, offset шага 4 шёл вдоль неё). Правильный знак — штрих
     // от offset-линии к finish-границе; инвертированный hint (WRN RoomSide fail) сразу виден: штрих
-    // уходит вглубь комнаты, а сама линия выпадает из merge (06, сонаправленность) и nested-фильтра
+    // уходит вглубь комнаты, а сама линия выпадает из merge (06, оси/нормали ≤ 0.5°) и nested-фильтра
     // (07, встречность) — пара параллельных рядом остаётся несмерженной.
     private static int DrawNormalIndicators(View view, IReadOnlyList<RoomLine> lines, ElementId lineStyleId, DimLog log)
     {
@@ -276,8 +276,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         }
     }
 
-    // Стадия 3 — локальный merge (только коллинеарная склейка). Стадия 6 — общий merge всех линий
-    // (включая Invisible: склейка по 50 мм / 1 %, одиночки доживают до шага 8).
+    // Стадия 3 — локальный merge (только коллинеарная склейка, Invisible — 50 мм / 1 %).
+    // Стадия 6 — общий merge всех линий (Invisible: ступени Δperp, along 1 %; одиночки до шага 8).
     // Стадия 7 — hole-пары + shared/вложенные. Стадии 2-4 — в CollectBoundaryLines;
     // стадия 8 — RoomLineWallExtender.Extend в CollectRooms (после Commit RB, до отката группы).
     private static RoomCollectResult CollectRoomBoundaries(ViewPlan view, DimLog log)

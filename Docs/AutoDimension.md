@@ -9,7 +9,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | | |
 |---|---|
 | Лог | `%USERPROFILE%\Documents\RevitBIMFusion\Logs\DIM\{DocumentName} DIM.log` (полный путь; файл создаётся только при запуске команды на активном плане этажа) |
-| Пороги | [`DimensionThresholds.cs`](../AutoDimensionModule/Core/DimensionThresholds.cs) |
+| Пороги | [`DimensionThresholds.cs`](../AutoDimensionModule/Core/DimensionThresholds.cs) (мм), [`RoomLineAngleTolerance.cs`](../AutoDimensionModule/Services/RoomLineAngleTolerance.cs) (0.5° merge-пары) |
 | Модули | [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md) |
 
 ## Карта стадий (полный конвейер)
@@ -22,9 +22,9 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 |---|---|---|---|
 | 1 | `01 DIM Perim` | Периметр: сбор элементов → flood-поиск наружного контура → debug-контур | [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) |
 | 2 | `02 DIM Finish` | finish-контур помещения (IFC), привязка ElementId, вес грани, коллинеарные разрывы | [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) |
-| 3 | `03 DIM Merge` | Локальный жадный merge внутри комнаты (только коллинеарные) | `AutoDimension-Rooms.md` |
+| 3 | `03 DIM Merge` | Локальный жадный merge внутри комнаты (коллинеарные; угол пары 0.5°; Invisible Δperp 50 мм) | `AutoDimension-Rooms.md` |
 | 4 | `04 DIM Offset` | Табличный offset внутрь помещения | `AutoDimension-Rooms.md` |
-| 6 | `06 DIM CrossMerge` | Общий greedy merge всех линий (комната не важна) | `AutoDimension-Rooms.md` |
+| 6 | `06 DIM CrossMerge` | Общий greedy merge всех линий (комната не важна; угол пары 0.5°; Invisible — ступени Δperp) | `AutoDimension-Rooms.md` |
 | 7 | `07 DIM Cull` | Hole-пары → отсев дублей shared-стены и вложенных встречных | `AutoDimension-Rooms.md` |
 | 8 | `08 DIM Final` | Отсев по длине/весу + дотягивание до стены | `AutoDimension-Rooms.md` |
 
