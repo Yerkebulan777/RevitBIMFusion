@@ -2,7 +2,6 @@ using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
 using RevitUtils.Helpers;
-using System.Text;
 
 namespace AutoDimensionModule.Services;
 
@@ -31,26 +30,20 @@ internal static class RoomLineMerger
     {
         if (!IsSmallRoom(roomLines))
         {
-            return MergeNearest(roomLines);
+            return Merge(roomLines);
         }
 
         (List<RoomLine> visibleLines, List<RoomLine> invisibleLines) = SeparateInvisible(roomLines);
-        List<RoomLine> localMerged = MergeNearest(visibleLines);
+        List<RoomLine> localMerged = Merge(visibleLines);
         localMerged.AddRange(invisibleLines);
         return localMerged;
     }
 
-    // Общий merge всех линий после offset: те же пороги, что у шага 3.
-    // Room.Id не смотрим — пара из одной комнаты и из разных равноправны.
-    public static List<RoomLine> MergeLines(IReadOnlyList<RoomLine> lines, DimLog log) => MergeNearest(lines, log);
-
     // Сканирование пар по индексам до фикспоинта: первая допустимая пара склеивается сразу,
     // порядок склейки не важен — важны только пороги и жадность до конца (проход без склеек).
-    private static List<RoomLine> MergeNearest(IReadOnlyList<RoomLine> rawLines, DimLog? log = null)
+    public static List<RoomLine> Merge(IReadOnlyList<RoomLine> rawLines)
     {
         var lines = new List<RoomLine>(rawLines);
-        var merges = new StringBuilder();
-        int mergeCount = 0;
 
         bool mergedAny;
         do
@@ -60,15 +53,9 @@ internal static class RoomLineMerger
             {
                 for (int j = i + 1; j < lines.Count; j++)
                 {
-                    if (ClassifyPair(lines[i], lines[j], out double alongGap, out double perpGap, out double alongMax, out double perpMax) != "merge")
+                    if (!IsMergePair(lines[i], lines[j]))
                     {
                         continue;
-                    }
-
-                    if (merges is not null)
-                    {
-                        AppendPairLine(merges, lines[i], lines[j], alongGap, perpGap, alongMax, perpMax, "merge");
-                        mergeCount++;
                     }
 
                     lines[i] = MergePair(lines[i], lines[j]);
@@ -113,21 +100,10 @@ internal static class RoomLineMerger
         line.Weight == BoundaryWeight.Invisible;
 
     // Допуск пары: параллельность (sin 3°), сонаправленные нормали, Δperp по средней длине,
-    // along-gap. Nearby (лог skip) — в пределах 2× геометрического порога средней длины пары.
-    // null — не пара; "merge" / "perp" / "along" / "opposite".
-    private static string? ClassifyPair(
-        RoomLine left,
-        RoomLine right,
-        out double alongGap,
-        out double perpGap,
-        out double alongMax,
-        out double perpMax)
+    // along-gap. Пороги: ResolveCollinearGapFt (×3 с RoomHole) / ResolvePerpGapFt по средней
+    // длине; пара с Invisible — плоский InvisibleMergePerpMm и 1 % от along-gap.
+    private static bool IsMergePair(RoomLine left, RoomLine right)
     {
-        alongGap = 0;
-        perpGap = 0;
-        alongMax = 0;
-        perpMax = 0;
-
         RoomLine frame = left;
         RoomLine item = right;
         if (Length(right) > Length(left))
@@ -138,7 +114,7 @@ internal static class RoomLineMerger
 
         if (!SegmentMergePredicate.AreParallel(frame.Direction, item.Direction, _parallelTolerance))
         {
-            return null;
+            return false;
         }
 
         (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = SegmentMergePredicate.ProjectInto(
@@ -150,48 +126,17 @@ internal static class RoomLineMerger
             item.AlongMax,
             item.PerpOffset);
 
-        perpGap = Math.Abs(frame.PerpOffset - itemPerpOffset);
-        alongGap = Math.Max(0, Math.Max(itemAlongMin - frame.AlongMax, frame.AlongMin - itemAlongMax));
+        double perpGap = Math.Abs(frame.PerpOffset - itemPerpOffset);
+        double alongGap = Math.Max(0, Math.Max(itemAlongMin - frame.AlongMax, frame.AlongMin - itemAlongMax));
 
         bool opposite = frame.Perpendicular.Dot(item.Perpendicular) <= 0;
         bool invisible = IsEntirelyInvisible(left) || IsEntirelyInvisible(right);
-        alongMax = ResolveCollinearGapFt(left, right)
+        double alongMax = ResolveCollinearGapFt(left, right)
             * (invisible ? DimensionThresholds.InvisibleMergeAlongGapFactor : 1);
-        double geomPerpMax = ResolvePerpGapFt(left, right);
-        perpMax = invisible ? _invisibleMergePerpFt : geomPerpMax;
+        double perpMax = invisible ? _invisibleMergePerpFt : ResolvePerpGapFt(left, right);
 
-        bool nearby = perpGap <= geomPerpMax * 2
-            && alongGap <= ResolveCollinearGapFt(left, right) * 2;
-        return !opposite && perpGap <= perpMax && alongGap <= alongMax
-            ? "merge"
-            : !nearby ? null : opposite ? "opposite" : perpGap > perpMax ? "perp" : "along";
+        return !opposite && perpGap <= perpMax && alongGap <= alongMax;
     }
-
-
-    private static void AppendPairLine(StringBuilder builder, RoomLine left, RoomLine right, double alongGap, double perpGap, double alongMax, double perpMax, string reason)
-    {
-        if (builder.Length == 0)
-        {
-            _ = builder.AppendLine();
-        }
-
-        _ = builder.Append("  ")
-            .Append(FormatLine(left))
-            .Append(" + ")
-            .Append(FormatLine(right))
-            .Append(" Δperp ").Append(Mm(perpGap)).Append('/').Append(Mm(perpMax))
-            .Append(" along ").Append(Mm(alongGap)).Append('/').Append(Mm(alongMax))
-            .Append(' ').Append(reason)
-            .AppendLine();
-    }
-
-    private static string FormatLine(RoomLine line) =>
-        TopologyXyz.GetRawElementId(line.Dominant.BoundaryElementId)
-        + " " + DimLog.FormatRoomNumber(line.Dominant.Room)
-        + " " + line.Weight
-        + " " + Mm(Length(line)) + "mm";
-
-    private static int Mm(double feet) => (int)UnitManager.FootToWholeMm(feet);
 
     private static RoomLine MergePair(RoomLine left, RoomLine right)
     {
@@ -215,8 +160,7 @@ internal static class RoomLineMerger
 
         double frameWeight = Math.Max(frame.MaterialLength, 1e-9);
         double itemWeight = Math.Max(item.MaterialLength * Math.Abs(item.Direction.Dot(frame.Direction)), 1e-9);
-        double perpOffset = ((frame.PerpOffset * frameWeight) + (itemPerpOffset * itemWeight))
-            / (frameWeight + itemWeight);
+        double perpOffset = ((frame.PerpOffset * frameWeight) + (itemPerpOffset * itemWeight)) / (frameWeight + itemWeight);
 
         var segments = new List<RoomBoundarySegment>(frame.Segments.Count + item.Segments.Count);
         segments.AddRange(frame.Segments);

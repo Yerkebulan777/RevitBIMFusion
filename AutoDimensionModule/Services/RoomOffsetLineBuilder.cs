@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
+using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -28,7 +29,7 @@ internal static class RoomOffsetLineBuilder
 
         if (built.Count == 0 && boundaries.Count > 0)
         {
-            log.Warn(
+            log.Logger?.LogWarning(
                 "{Room}: no finish lines from {BoundaryCount} segments",
                 DimLog.FormatRoomNumber(boundaries[0].Room),
                 boundaries.Count);
@@ -63,7 +64,7 @@ internal static class RoomOffsetLineBuilder
 
         if (offset.Count > 0)
         {
-            log.Dbg(
+            log.Logger?.LogDebug(
                 "room-offset: {Count} lines, multi-room {Multi}, offset {Min}…{Max} mm",
                 offset.Count,
                 multiRoom,

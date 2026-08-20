@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
+using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -58,7 +59,7 @@ internal static class RoomBoundaryFilter
             final.Add(line);
         }
 
-        log.Dbg(
+        log.Logger?.LogDebug(
             "line cull: {HoleResolved}→{Final}; shared duplicates {SharedSmall}, nested opposite {Nested}",
             holeResolvedLines.Count,
             final.Count,

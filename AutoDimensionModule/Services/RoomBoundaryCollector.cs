@@ -4,6 +4,7 @@ using Autodesk.Revit.DB.IFC;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
+using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -19,6 +20,8 @@ internal static class RoomBoundaryCollector
     };
 
     private const double ParallelEpsilon = 1e-9;
+
+    private static readonly ElementId _roomSeparationCategoryId = new(BuiltInCategory.OST_RoomSeparationLines);
 
     public static List<Room> GetRoomsOnLevel(ViewPlan view)
     {
@@ -375,7 +378,9 @@ internal static class RoomBoundaryCollector
         {
             weight = BoundaryWeightResolver.Resolve(element, view, log);
         }
-        else if (BoundaryWeightResolver.IsRoomSeparation(element) || !BoundaryWeightResolver.IsVisible(element, view))
+        else if (element?.Category?.Id == _roomSeparationCategoryId
+                 || element is null
+                 || !view.IsElementVisibleInView(element))
         {
             weight = BoundaryWeight.Invisible;
         }
@@ -555,7 +560,7 @@ internal static class RoomBoundaryCollector
         {
             viaMirror = true;
 
-            log.Warn(
+            log.Logger?.LogWarning(
                 "[DEBUG-ray] winding inverted {Room}: id={ElementId} hit={HitMm} mm",
                 log.RoomLabel,
                 wallAxes[mirrorIndex].Id,

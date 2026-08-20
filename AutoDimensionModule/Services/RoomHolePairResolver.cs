@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
+using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -28,7 +29,9 @@ internal static class RoomHolePairResolver
 
         if (pairs.Count > 0)
         {
-            RoomHoleGridReach.HoleTargets targets = RoomHoleTargetCollector.Collect(view);
+            var targets = new RoomHoleGridReach.HoleTargets(
+                RoomHoleTargetCollector.CollectGridAxes(view),
+                RoomHoleTargetCollector.CollectThickWallAxes(view));
 
             foreach ((int left, int right) in pairs)
             {
@@ -59,7 +62,7 @@ internal static class RoomHolePairResolver
             result.Add(winnerByIndex.TryGetValue(index, out RoomLine? extended) ? extended : lines[index]);
         }
 
-        log.Dbg(
+        log.Logger?.LogDebug(
             "room-hole: {Pairs} pairs, {Hits} ends extended (grid {GridEnds}, wall {WallEnds}), {Dropped} culled",
             pairs.Count,
             extendedEnds,

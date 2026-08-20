@@ -23,13 +23,6 @@ internal sealed class DimLog(ILogger? logger)
     // Метка текущей комнаты — для WRN глубоко в ray-fallback.
     public string RoomLabel { get; private set; } = "";
 
-    public void Info(string message) => logger?.LogInformation(message);
-    public void Info(string message, params object?[] args) => logger?.LogInformation(message, args);
-    public void Dbg(string message) => logger?.LogDebug(message);
-    public void Dbg(string message, params object?[] args) => logger?.LogDebug(message, args);
-    public void Warn(string message, params object?[] args) => logger?.LogWarning(message, args);
-    public void Error(string message, params object?[] args) => logger?.LogError(message, args);
-
     private int _segments, _noId, _shortCulled, _rayResolved, _rayInverted, _prevInherited;
     private int _contourGaps;
     private double _maxGapMm;
@@ -51,14 +44,14 @@ internal sealed class DimLog(ILogger? logger)
 
     // Валидный ElementId не резолвится в элемент документа (связанный файл / удалён) — WRN.
     public void MissingBoundaryElement(ElementId elementId) =>
-        Warn("boundary-element {Room}: id={ElementId} not found in document", RoomLabel, elementId);
+        logger?.LogWarning("boundary-element {Room}: id={ElementId} not found in document", RoomLabel, elementId);
 
     // Кривая контура без ElementId (сопоставление, луч и prev-id промахнулись) — ERR: линия
     // уходит в Invisible без привязки к элементу, искать причину только по координатам.
     public void NoId(double lengthMm, XYZ midpoint)
     {
         _noId++;
-        Error(
+        logger?.LogError(
             "boundary-id {Room}: curve {LengthMm} mm at ({Xm} mm; {Ym} mm) has no element id",
             RoomLabel,
             (int)lengthMm,
@@ -141,7 +134,7 @@ internal sealed class DimLog(ILogger? logger)
         }
 
         string summary = InvisibleBoundLog.Summarize(_invisibleHits);
-        Dbg("invisible-bound {Room}: {Summary}", RoomLabel, summary);
+        logger?.LogDebug("invisible-bound {Room}: {Summary}", RoomLabel, summary);
         _invisibleHits.Clear();
     }
 
@@ -149,32 +142,32 @@ internal sealed class DimLog(ILogger? logger)
     {
         if (_ifcClosed + _ifcOpen + _ifcEmpty > 0)
         {
-            Dbg("IFC: closed {Closed}, open {Open}, no contour {Empty}", _ifcClosed, _ifcOpen, _ifcEmpty);
+            logger?.LogDebug("IFC: closed {Closed}, open {Open}, no contour {Empty}", _ifcClosed, _ifcOpen, _ifcEmpty);
         }
 
         if (_gapInserted > 0 || _gapCorners > 0 || _gapCollinear > 0)
         {
-            Dbg("IFC gaps: inserted {Inserted}, corners {Corners}, collinear {Collinear}",
+            logger?.LogDebug("IFC gaps: inserted {Inserted}, corners {Corners}, collinear {Collinear}",
                 _gapInserted, _gapCorners, _gapCollinear);
         }
 
         if (_finishBridges > 0)
         {
-            Dbg("finish-closure (02): {Bridges} gaps bridged", _finishBridges);
+            logger?.LogDebug("finish-closure (02): {Bridges} gaps bridged", _finishBridges);
         }
 
         if (_passes.Length > 0)
         {
-            Dbg("Per-room pipeline:{Passes}", _passes);
+            logger?.LogDebug("Per-room pipeline:{Passes}", _passes);
         }
 
         if (_unrecognizedGroups.Count > 0)
         {
             string groups = string.Join(", ", _unrecognizedGroups.OrderBy(static group => group));
-            Warn("Unrecognized model group ({Count}): {Groups}", _unrecognizedGroups.Count, groups);
+            logger?.LogWarning("Unrecognized model group ({Count}): {Groups}", _unrecognizedGroups.Count, groups);
         }
 
-        Dbg(
+        logger?.LogDebug(
             "room-boundaries: {Raw} segments → {Finish} finish (02) → {Local} local merge (03); no id {NoId}; ray {Ray} (inverted {Inverted}); prev {Prev}; short <{MinMm} mm {ShortCulled}; contour gaps {Gaps} (max {MaxGapMm} mm)",
             _segments,
             finishCount,

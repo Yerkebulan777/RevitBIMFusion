@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
+using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -23,7 +24,7 @@ internal static class RoomBoundingFilter
             ApplyTo(wall, view, stats);
         }
 
-        log.Dbg(
+        log.Logger?.LogDebug(
             "RB enabled {Enabled}: thick {Thick}, insulation {Insulation}; disabled {Disabled} thin-hidden; curtain {Curtain}, grouped {Grouped}",
             stats._enabled,
             stats._thick,
@@ -57,7 +58,7 @@ internal static class RoomBoundingFilter
             return;
         }
 
-        if (BoundaryWeightResolver.MatchesModelGroup(modelGroup, BoundaryWeightResolver.InsulationGroup))
+        if (modelGroup?.Contains(BoundaryWeightResolver.InsulationGroup) == true)
         {
             stats._insulation++;
             if (param.Set(1))
@@ -69,7 +70,7 @@ internal static class RoomBoundingFilter
         }
 
         double widthMm = UnitManager.FootToWholeMm(wall.Width);
-        bool visible = BoundaryWeightResolver.IsVisible(wall, view);
+        bool visible = view.IsElementVisibleInView(wall);
         double thresholdMm = DimensionThresholds.RoomBoundingWallOnMinWidthMm;
 
         if (visible && widthMm >= thresholdMm)

@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
+using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -26,13 +27,17 @@ internal static class RoomLineWallExtender
         {
             if (!MeetsMinLength(line))
             {
-                log.Dbg("room-drop short: {Reason}, ids {Ids}", FormatShortReason(line), FormatShortIds(line));
+                log.Logger?.LogDebug("room-drop short: {Reason}, ids {Ids}", FormatShortReason(line), FormatShortIds(line));
                 continue;
             }
 
             bool hole = line.Weight == BoundaryWeight.RoomHole;
             (double minReach, double maxReach) = hole
-                ? ResolveHoleReach(line, holeTargets ??= RoomHoleTargetCollector.Collect(view))
+                ? ResolveHoleReach(
+                    line,
+                    holeTargets ??= new RoomHoleGridReach.HoleTargets(
+                        RoomHoleTargetCollector.CollectGridAxes(view),
+                        RoomHoleTargetCollector.CollectThickWallAxes(view)))
                 : ResolveWallReach(line, axes);
 
             extended.Add(line with

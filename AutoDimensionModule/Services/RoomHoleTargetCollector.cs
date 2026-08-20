@@ -10,9 +10,7 @@ internal static class RoomHoleTargetCollector
 {
     private static readonly double MinWallWidthFt = UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallOnMinWidthMm);
 
-    public static RoomHoleGridReach.HoleTargets Collect(View view) => new(CollectGridAxes(view), CollectThickWallAxes(view));
-
-    private static List<RoomHoleGridReach.Axis> CollectGridAxes(View view)
+    public static List<RoomHoleGridReach.Axis> CollectGridAxes(View view)
     {
         var grids = new List<RoomHoleGridReach.Axis>();
 
@@ -29,7 +27,7 @@ internal static class RoomHoleTargetCollector
         return grids;
     }
 
-    private static List<RoomHoleGridReach.Axis> CollectThickWallAxes(View view)
+    public static List<RoomHoleGridReach.Axis> CollectThickWallAxes(View view)
     {
         var walls = new List<RoomHoleGridReach.Axis>();
 
@@ -40,7 +38,7 @@ internal static class RoomHoleTargetCollector
             if (element is not Wall wall
                 || BoundaryWeightResolver.IsCurtain(wall)
                 || wall.Location is not LocationCurve { Curve: Line axis }
-                || !BoundaryWeightResolver.IsVisible(wall, view)
+                || !view.IsElementVisibleInView(wall)
                 || wall.Width < MinWallWidthFt
                 || !AxisTarget.TryCreate(axis, wall.Width / 2.0, wall.Id, out AxisTarget target))
             {

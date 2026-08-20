@@ -26,7 +26,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 |---|---|---|---|
 | 1 | Собрать элементы с активного вида | `ViewHelper.CollectVisibleElements` | `ViewPlan` → `Element[]` |
 | 2 | Найти периметр: flood-fill по сетке «снаружи» | `PerimeterElementFinder.FindPerimeterElements` | `Element[]` → `PerimeterFindResult` (элементы + сырые оси + `FloodGrid`) |
-| 3 | Отладочный контур (offset наружу) | `PerimeterDimensionService` → `PerimeterContour` → `PerimeterContourOffset` | `PerimeterFindResult` → `DetailLine` (`01 DIM Perim`) |
+| 3 | Отладочный контур (offset наружу) | `PlanDimensionCoordinator` → `PerimeterContour` → `PerimeterContourOffset` | `PerimeterFindResult` → `DetailLine` (`01 DIM Perim`) |
 
 Фазы транзакций: шаги 1–2 вне TX отрисовки (шаг 1 — своя TX с откатом вида). Шаг 3 — в TX отрисовки
 вместе со стадиями помещений. Room Bounding — не шаг периметра: `TransactionGroup` + Commit + откат
@@ -74,7 +74,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 
 ## Шаг 3 — отладочный контур периметра
 
-`PerimeterDimensionService.DrawDebugLines` → `PerimeterContour` → `PerimeterContourOffset`.
+`PlanDimensionCoordinator.DrawPerimeterLines` → `PerimeterContour` → `PerimeterContourOffset`.
 
 1. Сырые осевые участки `RawWallSegments` + `ColumnAxisSegments` (merge — внутри `PerimeterContour`; геометрия Revit повторно не читается).
 2. Merge коллинеарных: Δperp ≤ `ContourCollinearPerpMm` (500 мм), зазор вдоль оси ≤ `CollinearGapMm` (1000 мм).
@@ -146,7 +146,7 @@ Runtime: pad колонн = `PerimeterGridCellMm`; вес линий перим�
 
 ## Диагностика периметра
 
-Периметр (шаги 2–3: `PerimeterElementFinder`, `PerimeterContour`, `PerimeterDimensionService`) в лог
+Периметр (шаги 2–3: `PerimeterElementFinder`, `PerimeterContour`, `PerimeterContourOffset`) в лог
 не пишет — единственный след — итоговая строка `== Result: perimeter {Perimeter}, rooms {Room} ==`.
 Диагностика — по отладочным линиям на виде (`01 DIM Perim`: чёрные — валидные стороны, красные —
 висящие оси фасада).

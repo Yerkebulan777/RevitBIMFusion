@@ -32,17 +32,17 @@ internal static class BoundaryWeightResolver
         ("Колонны монолитные", BoundaryWeight.Auxiliary),
     ];
 
-    // Видимость на виде сворачивается в вес Invisible (IsVisible → IsElementVisibleInView).
+    // Видимость на виде сворачивается в вес Invisible (view.IsElementVisibleInView).
     // Категория раньше группы: разделитель → Invisible; не OST_Walls → Auxiliary.
     // Стена: ALL_MODEL_MODEL («Группа модели»), иначе толщина. Нераспознанная группа → WRN в DimLog.
     public static BoundaryWeight Resolve(Element? element, View view, DimLog? log = null)
     {
-        if (element is null || !IsVisible(element, view))
+        if (element is null || !view.IsElementVisibleInView(element))
         {
             return BoundaryWeight.Invisible;
         }
 
-        if (IsRoomSeparation(element))
+        if (element.Category?.Id == _roomSeparationCategoryId)
         {
             return BoundaryWeight.Invisible;
         }
@@ -70,17 +70,9 @@ internal static class BoundaryWeightResolver
         return element is Wall wall ? WeightFromWallThickness(wall) : BoundaryWeight.Auxiliary;
     }
 
-    // Общая проверка реальной видимости — только отсюда IsElementVisibleInView:
-    // Resolve (внешний контур) и вес дыры в RoomBoundaryCollector.ResolveWeight.
-    public static bool IsVisible(Element? element, View view) =>
-        element is not null && view.IsElementVisibleInView(element);
-
-    public static bool IsRoomSeparation(Element? element) =>
-        element?.Category?.Id == _roomSeparationCategoryId;
-
     public static bool IsCurtain(Wall wall, string? modelGroup = null) =>
         wall.WallType?.Kind == WallKind.Curtain
-        || MatchesModelGroup(modelGroup ?? GetModelGroup(wall), CurtainGroup);
+        || (modelGroup ?? GetModelGroup(wall))?.Contains(CurtainGroup) == true;
 
     // Почему вес Invisible: no-id / missing / sep / hidden:{hide|cat|workset|view}.
     // Для стены — толщина и «Группа модели», чтобы скрытая отделка отличалась от несущей.
@@ -96,7 +88,7 @@ internal static class BoundaryWeightResolver
             return new InvisibleHint("missing", 0, null);
         }
 
-        if (IsRoomSeparation(element))
+        if (element.Category?.Id == _roomSeparationCategoryId)
         {
             return new InvisibleHint("sep", 0, null);
         }
@@ -138,8 +130,6 @@ internal static class BoundaryWeightResolver
 
     public static string? GetModelGroup(Element element) =>
         element.FindParameter(BuiltInParameter.ALL_MODEL_MODEL)?.AsString();
-
-    public static bool MatchesModelGroup(string? modelGroup, string marker) => modelGroup?.Contains(marker) == true;
 
     private static bool TryMatchWeight(string group, out BoundaryWeight weight)
     {

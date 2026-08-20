@@ -6,7 +6,7 @@ namespace RevitUtils.Helpers;
 /// Сборка Revit Line из канонических координат оси (direction + перпендикуляр + along-проекции).
 /// Единственное место формулы (direction × along) + (perpendicular × perpOffset) + (BasisZ × elevation)
 /// и защиты от нулевой длины. Ранее дублировалась в ParallelLineMerger.CreateSegment,
-/// RoomOffsetLineBuilder.BuildOffsetLine, RoomDimensionService.TryBuildDimensionLine.
+/// RoomOffsetLineBuilder.BuildOffsetLine, PlanDimensionCoordinator.TryBuildDimensionLine.
 /// </summary>
 public static class CanonicalLineBuilder
 {

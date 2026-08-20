@@ -15,7 +15,7 @@ internal sealed record RoomFinishClosure(List<RoomLine> Lines, int GapBridges);
 // ×3 с RoomHole). Линии не группируются и не снимаются: удлиняется только конец короткой линии
 // до конца длинной (точной проекцией точки), поэтому merge на 03 даёт тот же along-интервал.
 // Вес Invisible не дотягивается — его правила (мост 50 мм / 1 % или снятие) остаются в
-// MergeNearest на 03. Угол Г здесь не закрывается.
+// Merge на 03. Угол Г здесь не закрывается.
 internal static class RoomFinishGapCloser
 {
     private static readonly double _parallelTolerance = Math.Sin(RoomLineAngleTolerance.Degrees * Math.PI / 180.0);
