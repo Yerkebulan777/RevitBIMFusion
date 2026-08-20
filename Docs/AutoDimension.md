@@ -25,8 +25,8 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | 3 | `03 DIM Merge` | Локальный жадный merge внутри комнаты (коллинеарные; угол пары 0.5°; Invisible Δperp 50 мм) | `AutoDimension-Rooms.md` |
 | 4 | `04 DIM Offset` | Табличный offset внутрь помещения | `AutoDimension-Rooms.md` |
 | 6 | `06 DIM CrossMerge` | Общий greedy merge всех линий (комната не важна; угол пары 0.5°; Invisible — ступени Δperp) | `AutoDimension-Rooms.md` |
-| 7 | `07 DIM Cull` | Hole-пары → отсев дублей shared-стены и вложенных встречных | `AutoDimension-Rooms.md` |
-| 8 | `08 DIM Final` | Отсев по длине/весу + дотягивание до стены | `AutoDimension-Rooms.md` |
+| 7 | `07 DIM Cull` | Hole-пары → отсев дублей shared-стены и вложенных встречных (параллель 0.5°) | `AutoDimension-Rooms.md` |
+| 8 | `08 DIM Final` | Отсев по длине/весу + дотягивание до стены (перпендикуляр 0.5°) | `AutoDimension-Rooms.md` |
 
 Каждый стиль отвечает ровно за одну операцию конвейера — включив в ВГ (Категории аннотаций → Линии)
 только нужную подкатегорию, видно состояние ровно до/после этой стадии, без скрытого отсева с других стадий.

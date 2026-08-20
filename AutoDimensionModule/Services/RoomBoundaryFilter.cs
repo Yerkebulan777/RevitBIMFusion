@@ -174,7 +174,7 @@ internal static class RoomBoundaryFilter
     // по всем парам в переборе Apply, пересчитывать FootToWholeMm на каждую пару не нужно.
     private static bool LosesToNestedCover(RoomLine line, RoomLine cover, double lineLengthMm, double coverLengthMm, ref double? lineInwardOffsetMm)
     {
-        if (!SegmentMergePredicate.AreParallel(line.Direction, cover.Direction, Math.Sin(RoomLineAngleTolerance.Degrees * Math.PI / 180.0)))
+        if (!SegmentMergePredicate.AreParallel(line.Direction, cover.Direction, RoomLineAngleTolerance.MergePairParallelSin))
         {
             return false;
         }

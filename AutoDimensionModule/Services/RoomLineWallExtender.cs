@@ -110,7 +110,8 @@ internal static class RoomLineWallExtender
 
         foreach (AxisTarget axis in axes)
         {
-            if (axis.HalfWidth < MinHalfWidthFt || !VectorHelper.IsPerpendicular(rayDirectionXyz, axis.Direction))
+            if (axis.HalfWidth < MinHalfWidthFt
+                || Math.Abs(rayDirectionXyz.DotProduct(axis.Direction)) >= RoomLineAngleTolerance.MergePairParallelSin)
             {
                 continue;
             }

@@ -1,4 +1,5 @@
 ﻿using AutoDimensionModule.Core;
+using AutoDimensionModule.Services;
 using GeometryUtils;
 using Xunit;
 
@@ -13,7 +14,7 @@ public class RayFallbackTests
     private const double ParallelEpsilon = 1e-9;
 
     private static readonly double MaxFaceDistance = Ft(DimensionThresholds.BoundaryIdRayMaxMm);
-    private static readonly double PerpendicularSin = Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
+    private static readonly double PerpendicularSin = RoomLineAngleTolerance.MergePairParallelSin;
 
     private static double Ft(double mm) => mm * FtPerMm;
 

@@ -12,7 +12,7 @@ internal static class RoomIfcLoopCloser
     private static readonly double _connectedFt = UnitManager.MmToFoot(0.5);
     private static readonly double _gapLimitFt = UnitManager.MmToFoot(DimensionThresholds.IfcLoopGapMm);
     private static readonly double _collinearPerpFt = UnitManager.MmToFoot(DimensionThresholds.IfcLoopCollinearPerpMm);
-    private static readonly double _parallelSin = Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
+    private static readonly double _parallelSin = RoomLineAngleTolerance.MergePairParallelSin;
 
 
     internal static (List<Curve> Curves, int Inserted, int Corners, int Collinear) Close(CurveLoop loop)

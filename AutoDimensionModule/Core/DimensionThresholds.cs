@@ -25,7 +25,7 @@ internal static class DimensionThresholds
     public const double ContourFacadeExtendMaxMm = 5000.0;
     // Минимальный синус поворота контура.
     public const double ContourMinTurnSin = 0.5;
-    // Допуск параллельности участков контура.
+    // Допуск параллельности участков контура периметра (не room-конвейер).
     public const double ContourParallelToleranceDeg = 3.0;
     // Максимальный угол короткого параллельного участка.
     public const double ContourParallelStubMaxDeg = 10.0;

@@ -8,8 +8,8 @@ namespace AutoDimensionModule.Services;
 // Чистая геометрия без Revit API — файл линкуется в net8-тесты (AutoDimensionModule.Tests.csproj).
 internal static class RoomHoleGridReach
 {
-    // «Строго перпендикулярна» лучу: |cos угла| < sin 3° — как VectorHelper.IsPerpendicular.
-    private static readonly double PerpendicularTolerance = Math.Sin(3.0 * Math.PI / 180.0);
+    // «Строго перпендикулярна» лучу: |cos угла| < sin(MergePairDegrees).
+    private static readonly double PerpendicularTolerance = RoomLineAngleTolerance.MergePairParallelSin;
     private const double ParallelEpsilon = 1e-9;
 
     internal readonly record struct Axis(TopologyPoint Start, TopologyPoint Direction, double Length, double HalfWidth);

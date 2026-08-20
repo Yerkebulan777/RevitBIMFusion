@@ -530,7 +530,7 @@ internal static class RoomBoundaryCollector
             rayDirection,
             axes,
             maxFaceDistance,
-            Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0),
+            RoomLineAngleTolerance.MergePairParallelSin,
             ParallelEpsilon,
             out _,
             out double nearestFaceDistance);
@@ -550,7 +550,7 @@ internal static class RoomBoundaryCollector
             rayDirection.Negate(),
             axes,
             maxFaceDistance,
-            Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0),
+            RoomLineAngleTolerance.MergePairParallelSin,
             ParallelEpsilon,
             out double mirrorFaceDistance,
             out _);
