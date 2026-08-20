@@ -403,25 +403,19 @@ public static class ViewHelper
 
             // WHY: 5 пауз — политика печати (дождаться отложенной инвалидации перед SubmitPrint).
             IntPtr hwnd = uidoc.Application.MainWindowHandle;
+
             var settleWatch = Stopwatch.StartNew();
 
             PumpNativeUi(hwnd);
 
-            for (int i = 0; i < SettleCycles; i++)
-            {
-                Thread.Sleep(SettleCycleDelayMs);
-                PumpNativeUi(hwnd);
-            }
-
             settleWatch.Stop();
 
             logger?.LogInformation(
-                "Sheet {SheetNumber}: UI settle {ElapsedMs} ms ({Cycles}x{DelayMs}ms native HWND), ActiveView={ActiveViewId}",
+                "Sheet {SheetNumber}: UI settle {ElapsedMs} ms ActiveView={ActiveViewId}",
                 sheet.SheetNumber,
                 settleWatch.ElapsedMilliseconds,
-                SettleCycles,
-                SettleCycleDelayMs,
                 uidoc.ActiveView?.Id);
+
             return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
@@ -434,43 +428,42 @@ public static class ViewHelper
 
     public static bool OpenView(UIDocument uidoc, View view, ILogger? logger = null)
     {
-        if (!ActivateAndRefresh(uidoc, view, logger))
+        if (ActivateAndRefresh(uidoc, view, logger))
         {
-            return false;
-        }
+            IList<UIView> allviews = uidoc.GetOpenUIViews();
 
-        if (!view.IsValidObject)
-        {
-            return false;
-        }
-
-        IList<UIView> allviews = uidoc.GetOpenUIViews();
-
-        foreach (UIView uv in allviews)
-        {
-            try
+            foreach (UIView uv in allviews)
             {
-                if (view.Id == uv.ViewId)
+                try
                 {
-                    if (view is not ViewSheet)
+                    if (view.Id == uv.ViewId)
                     {
-                        uv.ZoomSheetSize();
+                        if (view is not ViewSheet)
+                        {
+                            uv.ZoomSheetSize();
+                        }
+                    }
+                    else if (allviews.Count > 1)
+                    {
+                        uv.Close();
+                        uv.Dispose();
                     }
                 }
-                else if (allviews.Count > 1)
+                catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
                 {
-                    uv.Close();
-                    uv.Dispose();
+                    logger?.LogError(ex, "Close view failed: {ClosedViewId} → {ViewId}", uv.ViewId, view.Id);
+                    return false;
+                }
+                finally
+                {
+                    PumpNativeUi(uidoc.Application.MainWindowHandle);
                 }
             }
-            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-            {
-                logger?.LogError(ex, "Close view failed: {ClosedViewId} → {ViewId}", uv.ViewId, view.Id);
-                return false;
-            }
+
+            return true;
         }
 
-        return true;
+        return false;
     }
 
 
@@ -491,7 +484,6 @@ public static class ViewHelper
         }
     }
 
-    private const int SettleCycles = 5;
     private const int SettleCycleDelayMs = 100;
     private const uint RdwForcePaint = 0x0183; // INVALIDATE | INTERNALPAINT | ALLCHILDREN | UPDATENOW
 
@@ -501,13 +493,18 @@ public static class ViewHelper
     {
         if (hwnd != IntPtr.Zero)
         {
-            _ = RedrawWindow(hwnd, IntPtr.Zero, IntPtr.Zero, RdwForcePaint);
+            var result = RedrawWindow(hwnd, IntPtr.Zero, IntPtr.Zero, RdwForcePaint);
+
+            if (result > 0)
+            {
+                Thread.Sleep(SettleCycleDelayMs);
+            }
         }
     }
 
+
     [DllImport("user32.dll")]
     private static extern int RedrawWindow(IntPtr hWnd, IntPtr updateRect, IntPtr updateRgn, uint flags);
-
 
 
     public static void CropAroundRoom(Room room, View view)
