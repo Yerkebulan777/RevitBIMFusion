@@ -402,10 +402,8 @@ public static class ViewHelper
             sheetUiView.ZoomSheetSize();
             uidoc.RefreshActiveView();
 
-            // WHY: политика печати (дождаться отложенной инвалидации перед SubmitPrint).
-            IntPtr hwnd = uidoc.Application.MainWindowHandle;
-
-            PumpNativeUi(hwnd, logger);
+            // политика печати (дождаться отложенной инвалидации перед SubmitPrint).
+            PumpNativeUi(uidoc.Application.MainWindowHandle, logger);
 
             return true;
         }
