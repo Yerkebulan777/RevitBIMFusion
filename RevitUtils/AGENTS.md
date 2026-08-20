@@ -60,15 +60,15 @@ Legacy `RevitCommand`/`CommandContext` removed.
 
 ### PDF print pipeline
 
-`SheetPrintHelper.TryPrintSheetToFile` → refresh viewport views → activate sheet → `TryPrepareSheetLayout` (hide) → один `Regenerate` → `TryZoomToRectangle` (bbox title block) или `TryZoomSheetNative` → delete target if exists → `PrintRange.Current` + `Zoom 100%` → `SubmitPrint`.
+`SheetPrintHelper.TryPrintSheetToFile` → refresh viewport views → `ViewHelper.TryOpenZoomAndRefreshSheet` (`TryPrepareSheetLayout` + OpenView + `ZoomSheetSize` + `RefreshActiveView` + settle UI) → delete target if exists → `PrintRange.Current` + `Zoom 100%` → `SubmitPrint`.
 
-`SheetPrintHelper.SettleUiBeforePrint` — пауза стабилизации UI (5 × `WinForms.Application.DoEvents` + 50 мс) после refresh каждого вида, activate sheet и zoom: `ActiveView`/`RefreshActiveView`/`Zoom` применяются асинхронно через очередь сообщений UI-потока, и без прокачки `SubmitPrint` фиксирует недозревшее состояние вида (сдвиг контента в PDF под нагрузкой).
+`ViewHelper.TryOpenZoomAndRefreshSheet` — hide за рамкой штампа (`TitleBlockHelper.TryPrepareSheetLayout`), затем один `GetOpenUIViews`: закрыть чужие вкладки, native `UIView.ZoomSheetSize`, `RefreshActiveView` и settle UI (5 × `Dispatcher.Invoke(ApplicationIdle)` + 50 мс): один пустой `Invoke` не ждёт follow-up отрисовки Revit, и `SubmitPrint` фиксирует недозревший вид (сдвиг контента в PDF). `ActivateAndRefresh` делает один `Invoke(ApplicationIdle)`, чтобы viewport успел отрисоваться, пока он активен.
 
-`ViewHelper.TryZoomToRectangle` — `ZoomAndCenterRectangle` по переданному bbox; `TryZoomSheetNative` — native `UIView.ZoomSheetSize`.
+`ViewHelper.TryZoomToRectangle` — `ZoomAndCenterRectangle` по переданному bbox (печать листа больше не вызывает: fit даёт native `ZoomSheetSize`). `TryZoomSheetNative` — native `UIView.ZoomSheetSize` отдельно.
 
-`TitleBlockHelper.TryPrepareSheetLayout` — одна транзакция на лист; hide элементов (в т.ч. viewport), у которых overlap AABB/`GetBoxOutline` с bbox title block < 50% площади (полностью вне или > половины вне). Без title block — успех без изменений.
+`TitleBlockHelper.TryPrepareSheetLayout` — одна транзакция на лист; hide элементов (в т.ч. viewport), у которых overlap AABB/`GetBoxOutline` с bbox title block < 50% площади (полностью вне или > половины вне). Без title block — успех без изменений. `Transaction.Commit` уже регенерирует документ — отдельный `Regenerate` перед печатью не нужен.
 
-`TitleBlockHelper.TryGetTitleBlockBoundingBox` — bbox title block на листе (zoom + hide).
+`TitleBlockHelper.TryGetTitleBlockBoundingBox` — bbox title block на листе.
 
 `ViewHelper.LogSheetViewportDiagnostics` — Warning при пустом листе.
 Печать: Inf на границах операции; важные детали из цикла — через `StringBuilder`, один `Log*` (см. [`STYLEGUIDE.md` → Logging](../STYLEGUIDE.md#logging)). Per-sheet Warning/Error при сбое (`Sheet {номер}: {причина}`).

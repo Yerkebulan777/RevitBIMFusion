@@ -15,4 +15,4 @@
 
 **Открытые кандидаты** (не входили в аудит): нарастающий backoff в `FileValidator.VerifyFileWithRetry`; см. [`Docs/TODO.md`](TODO.md).
 
-**Паттерны, не трогать:** `GetElementCount()` в `CanExport`; фильтры до LINQ; один `Regenerate` на лист в print pipeline; `VirtualPrinterQueue` через `WaitAny`.
+**Паттерны, не трогать:** `GetElementCount()` в `CanExport`; фильтры до LINQ; `VirtualPrinterQueue` через `WaitAny`.

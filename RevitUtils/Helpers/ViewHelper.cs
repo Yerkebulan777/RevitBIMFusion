@@ -1,3 +1,4 @@
+using System.Windows.Threading;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.UI;
@@ -393,6 +394,61 @@ public static class ViewHelper
         }
     }
 
+    /// <summary>
+    /// Hide за рамкой штампа, открытие листа, native ZoomSheetSize и синхронное обновление графики.
+    /// Один GetOpenUIViews на open/zoom: закрыть чужие вкладки и взять UIView листа.
+    /// </summary>
+    public static bool TryOpenZoomAndRefreshSheet(UIDocument uidoc, ViewSheet sheet, out string? failureReason, ILogger? logger = null)
+    {
+        failureReason = null;
+
+        if (!TitleBlockHelper.TryPrepareSheetLayout(uidoc.Document, sheet, logger, out failureReason))
+        {
+            return false;
+        }
+
+        try
+        {
+            uidoc.ActiveView = sheet;
+
+            IList<UIView> openViews = uidoc.GetOpenUIViews();
+            UIView? sheetUiView = null;
+
+            foreach (UIView uv in openViews)
+            {
+                if (uv.ViewId == sheet.Id)
+                {
+                    sheetUiView = uv;
+                    continue;
+                }
+
+                if (openViews.Count > 1)
+                {
+                    uv.Close();
+                    uv.Dispose();
+                }
+            }
+
+            if (sheetUiView is null)
+            {
+                failureReason = "sheet zoom failed";
+                logger?.LogWarning("Sheet {SheetNumber}: ZoomSheetSize failed — no UIView", sheet.SheetNumber);
+                return false;
+            }
+
+            sheetUiView.ZoomSheetSize();
+            uidoc.RefreshActiveView();
+            SettleUiDispatcher();
+            return true;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            failureReason = "sheet activate failed";
+            logger?.LogError(ex, "Open/zoom/refresh sheet failed: {ViewId}", sheet.Id);
+            return false;
+        }
+    }
+
     public static bool OpenView(UIDocument uidoc, View view, ILogger? logger = null)
     {
         if (!ActivateAndRefresh(uidoc, view, logger))
@@ -413,7 +469,6 @@ public static class ViewHelper
             {
                 if (view.Id == uv.ViewId)
                 {
-                    // Zoom листа — SheetPrintHelper.TryZoomToRectangle / TryZoomSheetNative до regenerate.
                     if (view is not ViewSheet)
                     {
                         uv.ZoomSheetSize();
@@ -425,7 +480,7 @@ public static class ViewHelper
                     uv.Dispose();
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
                 logger?.LogError(ex, "Close view failed: {ClosedViewId} → {ViewId}", uv.ViewId, view.Id);
                 return false;
@@ -443,12 +498,33 @@ public static class ViewHelper
         {
             uidoc.ActiveView = view;
             uidoc.RefreshActiveView();
+            FlushUiDispatcher();
             return true;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             logger?.LogError(ex, "Activate view failed: {ViewId}", view.Id);
             return false;
+        }
+    }
+
+    // WHY: ActiveView/ZoomSheetSize/RefreshActiveView ставят отрисовку в очередь UI-потока.
+    // Один Invoke(Background) не ждёт follow-up WM_PAINT Revit — SubmitPrint снимает
+    // недозревший вид. ApplicationIdle + несколько циклов с паузой даёт очереди дорисоваться.
+    private const int SettleCycles = 5;
+    private const int SettleCycleDelayMs = 50;
+
+    private static void FlushUiDispatcher()
+    {
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+    }
+
+    private static void SettleUiDispatcher()
+    {
+        for (int i = 0; i < SettleCycles; i++)
+        {
+            FlushUiDispatcher();
+            Thread.Sleep(SettleCycleDelayMs);
         }
     }
 

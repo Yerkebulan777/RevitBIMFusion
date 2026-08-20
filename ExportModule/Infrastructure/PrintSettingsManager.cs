@@ -156,7 +156,7 @@ public static class PrintSettingsManager
 #endif
         printParams.MarginType = MarginType.PrinterLimit;
 
-        // Revit API: ZoomType перед Zoom. Масштаб печати всегда 100%; fit — SheetPrintHelper + TryZoomToRectangle.
+        // Revit API: ZoomType перед Zoom. Масштаб печати всегда 100%; fit — ViewHelper.TryOpenZoomAndRefreshSheet.
         printParams.ZoomType = ZoomType.Zoom;
         printParams.Zoom = 100;
 
