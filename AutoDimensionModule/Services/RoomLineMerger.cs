@@ -45,8 +45,8 @@ internal static class RoomLineMerger
     {
         var lines = new List<RoomLine>(rawLines);
 
-        bool mergedAny;
-        do
+        bool mergedAny = true;
+        while (mergedAny)
         {
             mergedAny = false;
             for (int i = 0; i < lines.Count; i++)
@@ -65,14 +65,13 @@ internal static class RoomLineMerger
                 }
             }
         }
-        while (mergedAny);
 
         return lines;
     }
 
-    private static bool IsSmallRoom(IReadOnlyList<RoomLine> lines) =>
-        lines.Count > 0
-            && UnitManager.FootSqToMeterSq(lines[0].Dominant.Room.Area) < DimensionThresholds.SmallRoomAreaM2;
+
+    private static bool IsSmallRoom(IReadOnlyList<RoomLine> lines) => lines.Count > 0 && UnitManager.FootSqToMeterSq(lines[0].Dominant.Room.Area) < DimensionThresholds.SmallRoomAreaM2;
+
 
     private static (List<RoomLine> Visible, List<RoomLine> Invisible) SeparateInvisible(IReadOnlyList<RoomLine> lines)
     {
