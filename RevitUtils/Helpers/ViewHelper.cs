@@ -1,10 +1,10 @@
-using System.Diagnostics;
-using System.Runtime.InteropServices;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.UI;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Color = Autodesk.Revit.DB.Color;
 using Level = Autodesk.Revit.DB.Level;
 using View = Autodesk.Revit.DB.View;
@@ -19,8 +19,7 @@ public static class ViewHelper
         View3D? view3D = null;
 
         ViewFamilyType viewFamly = doc.CollectElements()
-            .OfClass<ViewFamilyType>()
-            .Cast<ViewFamilyType>()
+            .OfClass<ViewFamilyType>().Cast<ViewFamilyType>()
             .First(vft => vft.ViewFamily == ViewFamily.ThreeDimensional);
 
         using (Transaction trx = new(doc, "Create3DView"))
@@ -60,9 +59,9 @@ public static class ViewHelper
                 return view3D;
             }
         }
+
         return Create3DView(doc, viewName);
     }
-
 
 
     public static ViewPlan? GetPlanByLevel(UIDocument uidoc, Level level, string prefix = "Preview")
@@ -71,6 +70,7 @@ public static class ViewHelper
         {
             return null;
         }
+
         Document doc = uidoc.Document;
         string viewName = prefix + level.Name.Trim();
         foreach (ViewPlan plan in doc.CollectElements().OfClass<ViewPlan>())
@@ -137,25 +137,6 @@ public static class ViewHelper
     }
 
 
-
-    public static bool TryZoomToRectangle(UIDocument uidoc, View view, BoundingBoxXYZ box, ILogger? logger = null)
-    {
-        if (box is not { Enabled: true })
-        {
-            return false;
-        }
-
-        UIView? uiView = uidoc.GetOpenUIViews().FirstOrDefault(v => v.ViewId.Equals(view.Id));
-        if (uiView is null)
-        {
-            logger?.LogWarning("Zoom failed: no UIView {ViewId}", view.Id);
-            return false;
-        }
-
-        uiView.ZoomAndCenterRectangle(box.Min, box.Max);
-        return true;
-    }
-
     public static bool TryZoomSheetNative(UIDocument uidoc, ViewSheet sheet, ILogger? logger = null)
     {
         UIView? uiView = uidoc.GetOpenUIViews().FirstOrDefault(v => v.ViewId == sheet.Id);
@@ -168,6 +149,7 @@ public static class ViewHelper
         uiView.ZoomSheetSize();
         return true;
     }
+
 
     public static BoundingBoxXYZ CreateBoundingBox(XYZ centroid, double offset = 7)
     {
@@ -198,21 +180,19 @@ public static class ViewHelper
     }
 
 
-
-
-    public static void SetCategoriesToVisible(Document doc, View view, IList<BuiltInCategory>? toHide = default, ILogger? logger = null)
+    public static void SetCategoriesToVisible(Document doc, View view, IList<BuiltInCategory> toHide, ILogger? logger = null)
     {
+        ICollection<ElementId> categories = ParameterFilterUtilities.GetAllFilterableCategories();
+
+        HashSet<ElementId> toHideIds = [.. toHide.Select(bic => new ElementId(bic))];
+
         using Transaction trx = new(doc, "CategoriesVisible");
 
-        try
+        if (TransactionStatus.Started == trx.Start())
         {
-            HashSet<ElementId> toHideIds = toHide != null
-                ? [.. toHide.Select(bic => new ElementId(bic))]
-                : [];
-
-            if (TransactionStatus.Started == trx.Start())
+            try
             {
-                foreach (ElementId catId in ParameterFilterUtilities.GetAllFilterableCategories())
+                foreach (ElementId catId in categories)
                 {
                     var cat = Category.GetCategory(doc, catId);
 
@@ -231,17 +211,16 @@ public static class ViewHelper
 
                 _ = trx.Commit();
             }
-        }
-        catch (Exception ex)
-        {
-            if (!trx.HasEnded())
+            catch (Exception ex)
             {
-                _ = trx.RollBack();
+                if (!trx.HasEnded())
+                {
+                    _ = trx.RollBack();
+                }
+                logger?.LogError(ex, "SetCategoriesToVisible failed for view {ViewId}", view.Id);
+                throw;
             }
-            logger?.LogError(ex, "SetCategoriesToVisible failed for view {ViewId}", view.Id);
-            throw;
         }
-
     }
 
 
@@ -257,6 +236,7 @@ public static class ViewHelper
             _ = TransactionHelper.CreateTransaction(doc, "Override", () => view.SetCategoryOverrides(catId, graphics));
         }
     }
+
 
     public static bool SetCategoryVisibleSafe(View view, BuiltInCategory category, ILogger? logger = null)
     {
@@ -340,7 +320,6 @@ public static class ViewHelper
     }
 
 
-
     /// <summary>Уникальные печатаемые виды, размещённые на листе через viewport.</summary>
     public static IEnumerable<View> GetPrintableSheetViews(ViewSheet sheet)
     {
@@ -372,26 +351,6 @@ public static class ViewHelper
             {
                 yield return vp.GetBoxOutline();
             }
-        }
-    }
-
-    /// <summary>Диагностика листа перед PDF-печатью: только аномалии (пустой лист и т.п.).</summary>
-    public static void LogSheetViewportDiagnostics(ViewSheet sheet, ILogger? logger)
-    {
-        if (logger is null)
-        {
-            return;
-        }
-
-        Document doc = sheet.Document;
-        int viewportCount = sheet.GetAllViewports().Count;
-        int scheduleCount = new FilteredElementCollector(doc, sheet.Id)
-            .OfClass(typeof(ScheduleSheetInstance))
-            .GetElementCount();
-
-        if (viewportCount == 0 && scheduleCount == 0)
-        {
-            logger.LogWarning("Sheet {SheetNumber}: empty — PDF page may be blank", sheet.SheetNumber);
         }
     }
 
@@ -442,7 +401,7 @@ public static class ViewHelper
 
             // WHY: 5 пауз — политика печати (дождаться отложенной инвалидации перед SubmitPrint).
             IntPtr hwnd = uidoc.Application.MainWindowHandle;
-            Stopwatch settleWatch = Stopwatch.StartNew();
+            var settleWatch = Stopwatch.StartNew();
             PumpNativeUi(hwnd);
             for (int i = 0; i < SettleCycles; i++)
             {

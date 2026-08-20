@@ -38,8 +38,6 @@ public static class SheetPrintHelper
     {
         failureReason = null;
 
-        ViewHelper.LogSheetViewportDiagnostics(sheet, logger);
-
         foreach (View view in ViewHelper.GetPrintableSheetViews(sheet))
         {
             if (!ViewHelper.ActivateAndRefresh(uidoc, view, logger))
@@ -49,11 +47,9 @@ public static class SheetPrintHelper
             }
         }
 
-        if (!ViewHelper.TryOpenZoomAndRefreshSheet(uidoc, sheet, out failureReason, logger))
-        {
-            return false;
-        }
-
-        return true;
+        return ViewHelper.TryOpenZoomAndRefreshSheet(uidoc, sheet, out failureReason, logger);
     }
+
+
+
 }
