@@ -9,7 +9,6 @@ internal sealed record DebugWorksets(
     ElementId Finish,
     ElementId Merge,
     ElementId Offset,
-    ElementId Invisible,
     ElementId CrossMerge,
     ElementId Cull,
     ElementId Final,
@@ -20,7 +19,6 @@ internal sealed record DebugWorksets(
     public const string FinishName = "02 DIM Finish";
     public const string MergeName = "03 DIM Merge";
     public const string OffsetName = "04 DIM Offset";
-    public const string InvisibleName = "05 DIM Invisible";
     public const string CrossMergeName = "06 DIM CrossMerge";
     public const string CullName = "07 DIM Cull";
     public const string FinalName = "08 DIM Final";
@@ -34,7 +32,6 @@ internal sealed record DebugWorksets(
         FinishName,
         MergeName,
         OffsetName,
-        InvisibleName,
         CrossMergeName,
         CullName,
         FinalName,
@@ -43,7 +40,8 @@ internal sealed record DebugWorksets(
 
     // До ведущего нуля: иначе RemovePrevious не находит DetailLine прошлого плагина. Плюс имена
     // прежних версий стадий (BeforeCull/AfterCull, 05 CrossMerge до сдвига, 06 Cull / 07 Final
-    // до появления Invisible и переноса общего merge) — иначе их линии остаются на виде.
+    // до появления Invisible и переноса общего merge, 05 Invisible после снятия раннего отсева) —
+    // иначе их линии остаются на виде.
     public static readonly string[] PreviousStyleNames =
     [
         "1 DIM Perim",
@@ -53,6 +51,7 @@ internal sealed record DebugWorksets(
         "5 DIM BeforeCull",
         "6 DIM AfterCull",
         "7 DIM Final",
+        "05 DIM Invisible",
         "05 DIM BeforeCull",
         "05 DIM CrossMerge",
         "06 DIM AfterCull",
@@ -66,7 +65,6 @@ internal sealed record DebugWorksets(
     // 03→08: один синий тон, светлее → темнее. 02 остаётся серым по весу; 01 — чёрный/красный.
     public static readonly Color MergeColor = new(200, 228, 255);
     public static readonly Color OffsetColor = new(150, 198, 248);
-    public static readonly Color InvisibleColor = new(100, 160, 230);
     public static readonly Color CrossMergeColor = new(50, 115, 205);
     public static readonly Color CullColor = new(22, 68, 155);
     public static readonly Color FinalColor = new(8, 25, 80);
@@ -89,7 +87,6 @@ internal sealed record DebugWorksets(
             PlanDebugLineHelper.EnsureLineStyle(doc, FinishName, FinishColor),
             PlanDebugLineHelper.EnsureLineStyle(doc, MergeName, MergeColor),
             PlanDebugLineHelper.EnsureLineStyle(doc, OffsetName, OffsetColor),
-            PlanDebugLineHelper.EnsureLineStyle(doc, InvisibleName, InvisibleColor),
             PlanDebugLineHelper.EnsureLineStyle(doc, CrossMergeName, CrossMergeColor),
             PlanDebugLineHelper.EnsureLineStyle(doc, CullName, CullColor),
             PlanDebugLineHelper.EnsureLineStyle(doc, FinalName, FinalColor),

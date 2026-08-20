@@ -16,6 +16,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 
 Один счётчик стадий 1–8: **номер стадии = номер стиля линии** (`01 DIM …`…`08 DIM Final`).
 Стадия 1 — периметр (свой конвейер, подшаги 1–3 в его документе), стадии 2–8 — помещения.
+Стадия 05 снята (ранний отсев `Invisible`); номера `06`–`08` не сдвигались.
 
 | Стадия | Стиль | Цель | Документ |
 |---|---|---|---|
@@ -23,7 +24,6 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | 2 | `02 DIM Finish` | finish-контур помещения (IFC), привязка ElementId, вес грани, коллинеарные разрывы | [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) |
 | 3 | `03 DIM Merge` | Локальный жадный merge внутри комнаты (только коллинеарные) | `AutoDimension-Rooms.md` |
 | 4 | `04 DIM Offset` | Табличный offset внутрь помещения | `AutoDimension-Rooms.md` |
-| 5 | `05 DIM Invisible` | Отсев чисто `Invisible` (оставшиеся линии) | `AutoDimension-Rooms.md` |
 | 6 | `06 DIM CrossMerge` | Общий greedy merge всех линий (комната не важна) | `AutoDimension-Rooms.md` |
 | 7 | `07 DIM Cull` | Hole-пары → отсев дублей shared-стены и вложенных встречных | `AutoDimension-Rooms.md` |
 | 8 | `08 DIM Final` | Отсев по длине/весу + дотягивание до стены | `AutoDimension-Rooms.md` |
@@ -36,7 +36,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | Документ | Содержание |
 |----------|-----------|
 | [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) | Стадия 1: сбор элементов, flood-fill периметр, debug-контур (чёрные/красные линии) |
-| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | Стадии 2–8: временный Room Bounding (`TransactionGroup` + Commit + откат группы), finish-контур + ElementId + вес, локальный merge, offset, отсев Invisible, общий merge, hole-пары и отсев дублей, отсев по длине/весу + дотягивание, отрисовка |
+| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | Стадии 2–8: временный Room Bounding (`TransactionGroup` + Commit + откат группы), finish-контур + ElementId + вес, локальный merge, offset, общий merge, hole-пары и отсев дублей, отсев по длине/весу + дотягивание, отрисовка |
 
 ## Фазы транзакций
 

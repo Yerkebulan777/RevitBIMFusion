@@ -97,34 +97,21 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         }
     }
 
-    // Стадия 3 — локальный merge (только коллинеарная склейка). Стадия 5 — отсев чисто Invisible. Стадия 6 — общий merge всех линий.
+    // Стадия 3 — локальный merge (только коллинеарная склейка). Стадия 6 — общий merge всех линий
+    // (включая Invisible: склейка по 50 мм / 1 %, одиночки доживают до шага 8).
     // Стадия 7 — hole-пары + shared/вложенные. Стадии 2-4 — в CollectBoundaryLines;
     // стадия 8 — RoomLineWallExtender.Extend в CollectRooms (после Commit RB, до отката группы).
     private static RoomCollectResult CollectRoomBoundaries(ViewPlan view, DimLog log)
     {
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
         RoomEarlyStages early = RoomBoundaryCollector.CollectBoundaryLines(rooms, view, log);
-
-        var afterInvisible = new List<RoomLine>(early.Offset.Count);
-        foreach (RoomLine line in early.Offset)
-        {
-            // 03/04 — полные снимки merge и offset; чисто Invisible не должны попасть в шаг 5.
-            if (line.Weight == BoundaryWeight.Invisible)
-            {
-                log.InvisibleDropped();
-                continue;
-            }
-
-            afterInvisible.Add(line);
-        }
-
         log.Flush(early.Finish.Count, early.LocalMerged.Count);
 
-        List<RoomLine> crossMerged = RoomLineMerger.MergeLines(afterInvisible, log);
+        List<RoomLine> crossMerged = RoomLineMerger.MergeLines(early.Offset, log);
         List<RoomLine> holeResolved = RoomHolePairResolver.Apply(crossMerged, view, log);
         List<RoomLine> culled = RoomBoundaryFilter.Apply(holeResolved, log);
 
         return new RoomCollectResult(
-            early.Finish, early.LocalMerged, early.Offset, afterInvisible, crossMerged, culled);
+            early.Finish, early.LocalMerged, early.Offset, crossMerged, culled);
     }
 }

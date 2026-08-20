@@ -12,7 +12,7 @@ internal static class RoomLineWallExtender
     private static readonly double GridPriorityFt = UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
     private static readonly double MinHalfWidthFt = UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallOnMinWidthMm) / 2.0;
 
-    // Стадия 07: единственный отсев по длине/весу (бывший 6.1, теперь последним из трёх мест отсева
+    // Стадия 08: единственный отсев по длине/весу (бывший 6.1, теперь последним из двух мест отсева
     // конвейера) — сразу здесь, до попытки дотянуть, одним проходом с дотягиванием до стены.
     // Короткая линия отбрасывается сразу, без луча: дотягивать заведомо отбракованную не нужно.
     // RoomHole дотягивается не до стены, а по правилам Grid-приоритета — как победитель hole-пары (шаг 7).
@@ -21,14 +21,12 @@ internal static class RoomLineWallExtender
         List<AxisTarget> axes = CollectWallAxes(view);
         RoomHoleGridReach.HoleTargets? holeTargets = null;
         var extended = new List<RoomLine>(lines.Count);
-        int hits = 0;
-        int filteredShort = 0;
 
         foreach (RoomLine line in lines)
         {
             if (!MeetsMinLength(line))
             {
-                filteredShort++;
+                log.Dbg("room-drop short: {Reason}, ids {Ids}", FormatShortReason(line), FormatShortIds(line));
                 continue;
             }
 
@@ -37,28 +35,12 @@ internal static class RoomLineWallExtender
                 ? ResolveHoleReach(line, holeTargets ??= RoomHoleTargetCollector.Collect(view))
                 : ResolveWallReach(line, axes);
 
-            if (minReach > 0)
-            {
-                hits++;
-            }
-
-            if (maxReach > 0)
-            {
-                hits++;
-            }
-
             extended.Add(line with
             {
                 AlongMin = line.AlongMin - minReach,
                 AlongMax = line.AlongMax + maxReach,
             });
         }
-
-        log.Dbg(
-            "room-lines: {Short} too short by weight, {Hits} of {Total} ends extended to wall/grid (rest unchanged)",
-            filteredShort,
-            hits,
-            (lines.Count - filteredShort) * 2);
 
         return extended;
     }
@@ -67,6 +49,31 @@ internal static class RoomLineWallExtender
     // именованный метод, чтобы отсев не терялся инлайн-условием внутри цикла дотягивания.
     private static bool MeetsMinLength(RoomLine line) =>
         (int)UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin) >= line.Weight.MinLengthMmForWeight();
+
+    private static string FormatShortReason(RoomLine line)
+    {
+        int lengthMm = (int)UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
+        double minMm = line.Weight.MinLengthMmForWeight();
+        return double.IsPositiveInfinity(minMm)
+            ? $"{line.Weight} always"
+            : $"{line.Weight} {lengthMm} mm < {(int)minMm} mm";
+    }
+
+    private static string FormatShortIds(RoomLine line)
+    {
+        var ids = new SortedSet<long>();
+        foreach (RoomBoundarySegment segment in line.Segments)
+        {
+            if (segment.BoundaryElementId == ElementId.InvalidElementId)
+            {
+                continue;
+            }
+
+            _ = ids.Add(TopologyXyz.GetRawElementId(segment.BoundaryElementId));
+        }
+
+        return ids.Count == 0 ? "-" : string.Join("/", ids);
+    }
 
     // RoomHole: строго перпендикулярная Grid уже пересекает линию → концы не трогаем; иначе цель
     // выбирает RoomHoleGridReach — Grid первична (в пределах порога), стена ≥ 100 мм — fallback.

@@ -40,7 +40,7 @@ internal static class RoomLineMerger
         return localMerged;
     }
 
-    // Общий greedy merge всех линий после отсева Invisible: те же пороги, что у шага 3.
+    // Общий greedy merge всех линий после offset: те же пороги, что у шага 3.
     // Room.Id не смотрим — пара из одной комнаты и из разных равноправны.
     public static List<RoomLine> MergeLines(IReadOnlyList<RoomLine> lines, DimLog log) =>
         MergeNearest(lines, preferShort: true, log);

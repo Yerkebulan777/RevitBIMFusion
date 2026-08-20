@@ -19,8 +19,6 @@ internal static class RoomDimensionService
             view, stages.LocalMerged, DebugWorksets.MergeColor, 4, styles.Merge, log);
         int offsetDrawn = DrawDebugLines(
             view, stages.Offset, DebugWorksets.OffsetColor, 4, styles.Offset, log);
-        int invisibleDrawn = DrawDebugLines(
-            view, stages.AfterInvisible, DebugWorksets.InvisibleColor, 5, styles.Invisible, log);
         int crossMergeDrawn = DrawDebugLines(
             view, stages.CrossMerged, DebugWorksets.CrossMergeColor, 5, styles.CrossMerge, log);
         int cullDrawn = DrawDebugLines(
@@ -30,11 +28,10 @@ internal static class RoomDimensionService
         int normalDrawn = DrawNormalIndicators(view, finalLines, styles.Normal, log);
 
         log.Dbg(
-            "room-stages: finish {Finish}, merge {Merge}, offset {Offset}, invisible {Invisible}, cross-merge {CrossMerge}, culled {Cull}, final {Final}",
+            "room-stages: finish {Finish}, merge {Merge}, offset {Offset}, cross-merge {CrossMerge}, culled {Cull}, final {Final}",
             finishDrawn,
             mergeDrawn,
             offsetDrawn,
-            invisibleDrawn,
             crossMergeDrawn,
             cullDrawn,
             finalDrawn);

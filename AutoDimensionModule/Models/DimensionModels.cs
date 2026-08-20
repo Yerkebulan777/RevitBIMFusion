@@ -22,10 +22,12 @@ internal static class BoundaryWeightExtensions
     public static double MinLengthMmForWeight(this BoundaryWeight weight)
         => weight switch
         {
-            BoundaryWeight.RoomHole or BoundaryWeight.Insulation or BoundaryWeight.Wall => 100,
-            BoundaryWeight.Finish => 150.0,
-            BoundaryWeight.Auxiliary => 1500.0,
-            _ => 5000.0,
+            BoundaryWeight.Insulation => 50,
+            BoundaryWeight.Wall => 100,
+            BoundaryWeight.Finish => 150,
+            BoundaryWeight.RoomHole => 300,
+            BoundaryWeight.Auxiliary => 1000,
+            _ => double.PositiveInfinity, // Invisible — всегда
         };
 }
 
@@ -38,13 +40,12 @@ internal sealed record RoomEarlyStages(
     List<RoomLine> Offset);
 
 // Полный результат конвейера помещений (стадии 2 → 7), собирается оркестратором
-// (PlanDimensionCoordinator) из RoomEarlyStages + Invisible (05) + CrossMerge (06) + Cull (07).
+// (PlanDimensionCoordinator) из RoomEarlyStages + CrossMerge (06) + Cull (07).
 // Стадия 8 (дотяг до стены + отсев по длине/весу) — отдельно, RoomLineWallExtender.Extend.
 internal sealed record RoomCollectResult(
     List<RoomLine> Finish,
     List<RoomLine> LocalMerged,
     List<RoomLine> Offset,
-    List<RoomLine> AfterInvisible,
     List<RoomLine> CrossMerged,
     List<RoomLine> Culled);
 

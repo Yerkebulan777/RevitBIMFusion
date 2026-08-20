@@ -16,7 +16,6 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | 2 | `02 DIM Finish` | серый по весу (`RoomHole` тёмный → `Invisible` светлый) |
 | 3 | `03 DIM Merge` | светло-голубой `(200, 228, 255)` |
 | 4 | `04 DIM Offset` | голубой `(150, 198, 248)` |
-| 5 | `05 DIM Invisible` | синий `(100, 160, 230)` |
 | 6 | `06 DIM CrossMerge` | синий `(50, 115, 205)` |
 | 7 | `07 DIM Cull` | тёмно-синий `(22, 68, 155)` |
 | 8 | `08 DIM Final` | почти чёрно-синий `(8, 25, 80)` |
@@ -28,11 +27,10 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 Каждый стиль отвечает ровно за одну операцию конвейера — включив в ВГ только нужную подкатегорию,
 видно состояние ровно до/после этой стадии, без скрытого отсева с других стадий.
 
-Отсев во всём конвейере ровно в трёх местах (намеренно, для точной настройки алгоритма):
+Отсев во всём конвейере ровно в двух местах (намеренно, для точной настройки алгоритма):
 
 1. Шаг 2 — IFC-кривые короче `PreMergeMinSegmentLengthMm` (25 мм).
-2. Шаг 5 — чисто `Invisible`: на 03/04 они остаются для диагностики; на `05 DIM Invisible` и далее не попадают.
-3. Шаг 8 — длина/вес (`MinLengthMmForWeight`), одним проходом с дотягиванием до стены. Shared-дубли и вложенные встречные (шаг 7) — отдельные геометрические правила, идут до шага 8.
+2. Шаг 8 — длина/вес (`MinLengthMmForWeight`), одним проходом с дотягиванием до стены. Shared-дубли и вложенные встречные (шаг 7) — отдельные геометрические правила, идут до шага 8. `Invisible` отсекается здесь всегда (`room-drop short: {Reason}, ids {Ids}`).
 
 В коде и порогах историческая нумерация (`9.1`/`9.2` в именах и DBG-тегах) не отражает шаги ниже —
 соответствие исходным местам дано в скобках при первом упоминании.
@@ -52,8 +50,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | 2 | finish-контур (IFC) + привязка ElementId + вес + дотяг коллинеарных разрывов | `TransactionGroup`: `Apply` + Commit → `GetRoomsOnLevel` → `CollectBoundaryLines` (`Build` + `RoomFinishGapCloser.Close`) → откат группы | `ViewPlan` → finish-`RoomLine[]` (коллинеарные мосты видны) | `02` |
 | 3 | Локальный greedy merge внутри комнаты (только коллинеарные) | `RoomLineMerger.MergeInsideRoom` | finish → локально смерженные, включая `Invisible` | `03` |
 | 4 | Табличный inward-offset | `RoomOffsetLineBuilder.ApplyOffset` | смерженные → офсетнутые, включая `Invisible` | `04` |
-| 5 | Отсев чисто `Invisible` | оркестратор, `Weight == Invisible` | офсетнутые → без Invisible | `05` |
-| 6 | Общий greedy merge всех линий (комната не важна) | `RoomLineMerger.MergeLines` | без Invisible → смерженные по всему набору | `06` |
+| 6 | Общий greedy merge всех линий (комната не важна) | `RoomLineMerger.MergeLines` | офсетнутые → смерженные по всему набору | `06` |
 | 7 | Hole-пары → победитель → удлинение → drop loser; затем shared-дубли и вложенные встречные | `RoomHolePairResolver.Apply` → `RoomBoundaryFilter.Apply` | общие → отфильтрованные | `07` |
 | 8 | Отсев по длине/весу + дотягивание концов до стены | `RoomLineWallExtender.Extend` | `RoomLine[]` + view → отсеянные + раздвинутые | `08` |
 
@@ -131,7 +128,7 @@ interior всегда остаётся слева от обхода (polygon-wit
 Промах в обе стороны → предыдущий валидный `ElementId` той же IFC-петли (у первой кривой — последний
 валидный: обход замкнут); короче 100 мм не наследуют. Кривая без ElementId → ERR
 `boundary-id {Room}: curve {LengthMm} mm at ({Xm} mm; {Ym} mm) has no element id` (длина и середина
-кривой — искать на плане) и вес `Invisible` (срез по длине на шаге 7). Счётчики в сводке
+кривой — искать на плане) и вес `Invisible` (срез всегда на шаге 8). Счётчики в сводке
 `room-boundaries: …`: `ray`, `inverted`, `prev`, `no id`.
 
 ### 2.5a — вес грани
@@ -171,12 +168,12 @@ interior всегда остаётся слева от обхода (polygon-wit
 
 | Вес | `BoundaryWeight` | Что это | Отсев, если итоговая длина линии < |
 |-----|------------------|---------|------------------------------------|
-| 0 | `Insulation` | «Утеплители» | 100 мм |
+| 0 | `Insulation` | «Утеплители» | 50 мм |
 | 1 | `Wall` | «Стены наружные/внутренние», «Перегородки»; иначе стена 51…150 мм | 100 мм |
 | 2 | `Finish` | «Отделка»/«Фасады»; иначе стена 1…50 мм | 150 мм |
-| 3 | `RoomHole` | видимая грань внутренней дыры (геометрия петли) | 100 мм |
-| 4 | `Auxiliary` | не `OST_Walls` (кроме разделителя); «Витражи»/«Временные конструкции»/«Колонны монолитные»; стена 0 / витраж / > 150 мм | 1500 мм |
-| 5 | `Invisible` | невидимое на активном виде; `OST_RoomSeparationLines`; на дыре — невидимое / без элемента / разделитель | 5000 мм |
+| 3 | `RoomHole` | видимая грань внутренней дыры (геометрия петли) | 300 мм |
+| 4 | `Auxiliary` | не `OST_Walls` (кроме разделителя); «Витражи»/«Временные конструкции»/«Колонны монолитные»; стена 0 / витраж / > 150 мм | 1000 мм |
+| 5 | `Invisible` | невидимое на активном виде; `OST_RoomSeparationLines`; на дыре — невидимое / без элемента / разделитель | всегда |
 
 Порядок enum — это приоритет при мерже: вес смерженной группы — **минимум** по сегментам
 (`RoomLine.Weight`). `RoomHole` после `Finish`: один сегмент дыры не утаскивает группу реальных
@@ -281,30 +278,13 @@ Merge — **внутри помещения**, только коллинеарн
 
 ---
 
-## Шаг 5 — отсев Invisible
-
-В `PlanDimensionCoordinator.CollectRoomBoundaries` после снимка `04 DIM Offset` снимаются линии
-веса `Invisible` (скрытое на виде, разделители помещений, грани без элемента). Снимок `05 DIM Invisible`
-рисует **оставшееся**. Поэтому `05` меньше `04`. Общего merge здесь нет.
-
-Причина Invisible — одна DBG-строка на комнату (не на кривую), в конце сбора комнаты:
-`invisible-bound {Room}: {Summary}`. Summary группирует уникальные ElementId по причине:
-`no-id` (кривая не привязалась; счётчик — число кривых), `missing` (id нет в документе, дубль WRN
-`boundary-element {Room}: id={ElementId} not found in document`), `sep` (разделитель помещений),
-`hidden:hide` (Hide in View), `hidden:cat` (категория выключена в ВГ), `hidden:workset`,
-`hidden:view` (фильтр / фаза / диапазон / обрезка). У стен добавляются толщина и «Группа модели»:
-`hidden:view 34 20mm Отделка: 5219561, 5811318, …`.
-
----
-
 ## Шаг 6 — общий merge
 
 `RoomLineMerger.MergeLines` — тот же жадный `MergeNearest` (preferShort), что на шаге 3, но по
-**всем** линиям после шага 5. `Room.Id` не участвует: пара из одной
+**всем** линиям после шага 4, включая `Invisible`. `Room.Id` не участвует: пара из одной
 комнаты и из разных равноправна. Пороги те же (Δperp — по самой длинной линии пары: пол 300 мм,
-дальше 50 мм/м; along-gap ≤ 1000 мм, ×3 с `RoomHole`). Чисто `Invisible` сюда уже не входят.
-Снимок `06 DIM CrossMerge` — оставшиеся
-после склейки.
+дальше 50 мм/м; along-gap ≤ 1000 мм, ×3 с `RoomHole`); пара с `Invisible` — Δperp ≤ 50 мм и along-gap 1 %.
+Снимок `06 DIM CrossMerge` — оставшиеся после склейки. Одиночный `Invisible` доживает до шага 8.
 
 ---
 
@@ -381,7 +361,7 @@ Merge — **внутри помещения**, только коллинеарн
 2. Оси: для обычных весов — стены активного вида (кроме витражей), тесселлируются (`CollectWallAxes`): прямая даёт одну ось, дуговая несколько; цель — только оси стен толщиной ≥ `RoomBoundingWallOnMinWidthMm` (100 мм, фильтр на стороне дотяга — коллектор общий с ray-fallback 2.5, которому нужны все стены). Для `RoomHole` — Grid и прямые оси видимых стен ≥ 100 мм (`RoomHoleTargetCollector.Collect`), дуговые стены целью не бывают.
 3. Луч: из конца линии наружу по оси; только строго перпендикулярные цели; обычные веса — стоп по оси стены, `RoomHole` — по ближней грани (ось − полутолщина).
 4. Дальность: `RoomHole` — правила Grid-приоритета шага 7 (`RoomHoleGridReach`): пересечение перпендикулярной Grid → не дотягиваем, Grid в пределах `RoomHoleGridPriorityMm` (3000 мм) → Grid, иначе ближайшая из Grid и стены; остальные — до оси стены, порог `WallReachLengthFactor` от длины самой линии (L/2). Нет цели → конец не меняется.
-5. Лог: `room-lines: {Short} too short by weight, {Hits} of {Total} ends extended to wall/grid (rest unchanged)`.
+5. Лог: на каждую отсеянную — `room-drop short: {Reason}, ids {Ids}` (`{Weight} {LengthMm} mm < {MinMm} mm` или `Invisible always`).
 
 ---
 
@@ -392,9 +372,9 @@ Merge — **внутри помещения**, только коллинеарн
 
 0. Снятие прошлого запуска: удаляются `CurveElement` активного вида со стилем `RevitBIMFusion Debug`,
    текущими `01 DIM …`…`08 DIM …`, прежними `1 DIM …`…`7 DIM …` (без ведущего нуля) и старыми
-   `05 DIM BeforeCull` / `05 DIM CrossMerge` / `06 DIM AfterCull` / `06 DIM Cull` / `07 DIM Final`.
+   `05 DIM Invisible` / `05 DIM BeforeCull` / `05 DIM CrossMerge` / `06 DIM AfterCull` / `06 DIM Cull` / `07 DIM Final`.
    Затем попытка удалить все пользовательские стили линий
-   (занятые Revit не отдаёт — пропуск); `DebugWorksets.Ensure` создаёт `01`…`08` заново.
+   (занятые Revit не отдаёт — пропуск); `DebugWorksets.Ensure` создаёт актуальные стили заново.
 1. Построение `Line`: `CanonicalLineBuilder.Build` — along-пределы из merge (шаги 3 и 6) и дотягивания (шаг 8); вырожденный span ≈ 0 → пропуск.
 2. Цвет и стиль: каждая стадия — своя подкатегория и цвет; у `02 DIM Finish` тон серого по `BoundaryWeight` (`RoomHole` тёмный → `Invisible` светлый); стадии 03–08 — синий градиент светлый → тёмный.
 3. Отрисовка: каждая `DetailLine` — через `PlanDebugLineHelper.TryDraw` в TX отрисовки.
@@ -403,7 +383,7 @@ Merge — **внутри помещения**, только коллинеарн
    Правильный знак — штрих от offset-линии к finish-границе; если штрих ушёл вглубь комнаты, знак
    нормали инвертирован (WRN `RoomSide fail`) — такая линия выпадает из merge (сонаправленность,
    шаг 6) и из nested-фильтра (встречность, шаг 7). Лог: `room-normals: {Drawn}`.
-5. Лог: `debug-линии: удалено …`, `debug-стили: удалено …`, `room-stages: finish … invisible … cross-merge … culled … final {Final}`; `Final == 0` при ненулевом списке → WRN `room-lines: all rejected by DetailLine API`.
+5. Лог: `debug-линии: удалено …`, `debug-стили: удалено …`, `room-stages: finish … cross-merge … culled … final {Final}`; `Final == 0` при ненулевом списке → WRN `room-lines: all rejected by DetailLine API`.
 
 ---
 
@@ -411,7 +391,7 @@ Merge — **внутри помещения**, только коллинеарн
 
 | Константа | Значение | Назначение |
 |-----------|----------|------------|
-| `MinLengthMmForWeight(w)` | 100 / 100 / 150 / 100 / 1500 / 5000 мм | min итоговая длина линии по `BoundaryWeight` `Insulation`…`Invisible` — третье место отсева, шаг 8, одним проходом с дотягиванием. `RoomHole` / `Insulation` / `Wall` — `PostMergeMinLengthMm` (100 мм) |
+| `MinLengthMmForWeight(w)` | 50 / 100 / 150 / 300 / 1000 / всегда | min итоговая длина линии по `BoundaryWeight` `Insulation`…`Invisible` — второе место отсева, шаг 8, одним проходом с дотягиванием. `Invisible` отсекается всегда |
 | `FinishBoundaryMergeMm` | 300 мм | пол Δperp-порога merge finish-линий (шаги 3 и 6); плоский Δperp дотяга коллинеарных разрывов (02) |
 | `MergePerpGapLengthFactor` | 0.05 | Δperp-порог merge (шаги 3 и 6): 50 мм на метр длины самой длинной линии пары; до 6 м действует пол `FinishBoundaryMergeMm` |
 | `CollinearGapMm` | 1000 мм | along-gap при merge коллинеарных — периметр и finish-линии комнат (шаг 3). Для пар с участием `RoomHole` — × `RoomHoleMergeGapFactor` (3000 мм) |
@@ -427,7 +407,7 @@ Merge — **внутри помещения**, только коллинеарн
 | `InvisibleMergePerpMm` | 50 мм | max Δperp для пары с линией веса `Invisible` (шаг 3, только комната ≥ 10 м²); обычный merge — пол 300 мм + 50 мм/м |
 | `IfcLoopGapMm` | 500 мм | разрыв IFC-петли (2.3), если это не угол: больше — вставить ребро, меньше — середина коллинеарных; угол Г закрывается всегда; ElementId после этого |
 | `IfcLoopCollinearPerpMm` | 50 мм | max \|Δperp\| для «коллинеарны» при разрыве < `IfcLoopGapMm` |
-| `PostMergeMinLengthMm` | 100 мм | минимум длины итоговой линии на шаге 7 для `RoomHole` / `Insulation` / `Wall`; `Finish` / `Auxiliary` / `Invisible` выше |
+| `PostMergeMinLengthMm` | — | историческое имя порога 100 мм; актуальная таблица — `MinLengthMmForWeight` (шаг 8) |
 | `ElementMatchToleranceMm` | 300 мм | IFC ↔ `BoundarySegment`; при промахе — ray-fallback по наружной нормали, затем prev-id той же петли при длине ≥ 100 мм (2.5) |
 | `BoundaryIdRayMinLengthMm` | 100 мм | луч и prev-id только для кривых ≥ порога (2.5) |
 | `BoundaryIdRayMaxMm` | 300 мм | max дистанция луча до грани стены (2.5) |
@@ -454,8 +434,8 @@ Merge — **внутри помещения**, только коллинеарн
 
 - Помещения берутся по всему уровню документа, а не только видимые на текущем виде.
 - Отладочные линии строятся по finish-границам (IFC-контур по чистовой отделке), а не по осям стен.
-- Отсев ровно в трёх местах: шаг 2 (мусорные IFC-кривые < 25 мм), шаг 5 (чисто `Invisible` после снимков 03/04), шаг 8 (длина/вес по `MinLengthMmForWeight`, слито с дотягиванием). Shared-дубли и вложенные встречные (7.2/7.3, исторически 6.2/6.3) — отдельные геометрические правила, идут до шага 8.
-- Общий merge всех линий (комната не важна) — шаг 6 (`06 DIM CrossMerge`), после отсева Invisible.
+- Отсев ровно в двух местах: шаг 2 (мусорные IFC-кривые < 25 мм), шаг 8 (длина/вес по `MinLengthMmForWeight`, слито с дотягиванием; `Invisible` — всегда). Shared-дубли и вложенные встречные (7.2/7.3, исторически 6.2/6.3) — отдельные геометрические правила, идут до шага 8.
+- Общий merge всех линий (комната не важна) — шаг 6 (`06 DIM CrossMerge`), сразу после offset.
 
 ---
 
@@ -491,11 +471,11 @@ Merge — **внутри помещения**, только коллинеарн
 | Пропала стена между двумя малыми помещениями | `sharedSmall` (6.2): счётчик `shared duplicates {SharedSmall}` в `line cull:`; из пары остаётся линия большего помещения |
 | Пропала короткая линия у длинной параллельной | вложенные встречные (6.3): счётчик `nested opposite {Nested}` в `line cull:`; зазор смещённых линий ≤ 1500 мм, встречные нормали, along целиком внутри. В узком коридоре то же правило ложно режет (паттерн ЛК) |
 | Две стороны шахты/колонны вместо одной | hole-пара (6.1): `room-hole: пар {P}, удлинено концов {H}, отсеяно {Dropped}`; одиночный `RoomHole` без пары — только merge на шаге 3 |
-| Грань без элемента | кривая без ElementId после ray-fallback и без prev-id → ERR `boundary-id {Room}: …` на каждую такую кривую, вес 5 (`Invisible`), срез на шаге 7 (5000 мм); счётчик `no id {NoId}` в `room-boundaries: …`, строка `missing element id` в `Per-room pipeline` |
-| Комната целиком ушла в Invisible (снимок `05 DIM Invisible` пуст) | grep `invisible-bound {Room}: …` — одна строка на комнату (шаг 2.5): `no-id` / `missing` / `sep` / `hidden:hide` / `hidden:cat` / `hidden:workset` / `hidden:view` + толщина и «Группа модели» у стен; валидный id без элемента — WRN `boundary-element {Room}: id={ElementId} not found in document`; всего снятых линий — `invisible {InvisibleCulled}` в `room-boundaries: …`. `hidden:view … Отделка 20mm` при видимых стенах на плане — отделка с RB on: шаг 4 должен снять её (`disabled {N} thin-hidden` в `RB enabled …`) |
+| Грань без элемента | кривая без ElementId после ray-fallback и без prev-id → ERR `boundary-id {Room}: …` на каждую такую кривую, вес 5 (`Invisible`), срез всегда на шаге 8 (`room-drop short: {Reason}, ids {Ids}`); счётчик `no id {NoId}` в `room-boundaries: …`, строка `missing element id` в `Per-room pipeline` |
+| Комната целиком ушла в Invisible | grep `invisible-bound {Room}: …` — одна строка на комнату (шаг 2.5): `no-id` / `missing` / `sep` / `hidden:hide` / `hidden:cat` / `hidden:workset` / `hidden:view` + толщина и «Группа модели» у стен; валидный id без элемента — WRN `boundary-element {Room}: id={ElementId} not found in document`. На шаге 8 — `room-drop short: {Reason}, ids {Ids}`. `hidden:view … Отделка 20mm` при видимых стенах на плане — отделка с RB on: шаг 4 должен снять её (`disabled {N} thin-hidden` в `RB enabled …`) |
 | Стена привязалась не к той грани / офсет в другую сторону | подозрение на инверсию winding-нормали — grep `[DEBUG-ray] winding inverted` (WRN); принято через зеркальный луч (2.5), счётчик `inverted {N}` |
 | Линия съехала со стены / нарисована под углом | базис и смещение группы — у самой длинной грани, взвешены по длине (шаг 3); если косая — проверить ортонормированность `Perpendicular` (2.7) и WRN `RoomSide fail` |
-| Конец линии не дотянут до стены | шаг 7: стена невидима / дуга / витраж / не перпендикулярна / нет пересечения / дальше дальности (`RoomHole` — 3000 мм фикс, иначе min(длина линии, 3000 мм)); линия могла быть отсеяна раньше — `{Short} too short by weight` в `room-lines:` |
+| Конец линии не дотянут до стены | шаг 7: стена невидима / дуга / витраж / не перпендикулярна / нет пересечения / дальше дальности (`RoomHole` — 3000 мм фикс, иначе min(длина линии, 3000 мм)); линия могла быть отсеяна раньше — `room-drop short: {Reason}, ids {Ids}` |
 | IFC-контур помещения | `IFC: closed {Closed}, open {Open}, no contour {Empty}` (2.3, до любого отсева); закрытие разрывов — `IFC gaps: inserted {Inserted}, corners {Corners}, collinear {Collinear}`; в `Per-room pipeline` — `no IFC contour` / `open IFC loop` |
 | Линии помещений не нарисованы | `room-stages: … final {Final}`; `{Final} == 0` при ненулевом списке → WRN `room-lines: all rejected by DetailLine API` |
 | Линии прошлого запуска остались на виде | `debug-линии: удалено с прошлого запуска {Count}`; `Count = 0` при видимых старых линиях → они до появления подкатегории `RevitBIMFusion Debug` / до переименования `BeforeCull`/`AfterCull`, снимаются только вручную |
@@ -521,5 +501,5 @@ Merge — **внутри помещения**, только коллинеарн
 | `polygon-with-holes` | Полигон с «дырами»: внешний контур CCW, внутренние (колонны) CW — interior слева от обхода любого контура |
 | `RoomBoundarySegment` | Единый сегментный тип: одна тесселированная грань помещения — `Room`, `ElementId`, `BoundaryWeight`, Revit `Line` |
 | `RoomLine` | Единственная модель отладочной линии помещения: `Direction`, `Perpendicular` (`TopologyPoint`), `AlongMin`/`AlongMax`, `PerpOffset` и плоский список `Segments`; `Weight`/`Rooms`/`Dominant` вычисляются один раз при создании |
-| `Weight` (вес) | `BoundaryWeight` — приоритет грани, `Insulation`(0) … `Invisible`(5), `RoomHole`(3) после `Finish`(2) — сегмент дыры не побеждает реальную грань при мерже: дыра IFC (не max-площадь) + видимость → `RoomHole`; иначе видимость, затем категория (`OST_RoomSeparationLines` → `Invisible`, не стена → `Auxiliary`), затем `ALL_MODEL_MODEL` («Группа модели», `Contains`), иначе толщина стены (≤ 50 Finish / ≤ 150 Wall / 0 и > 150 Auxiliary); отсев по длине — на шаге 7, минимум 100 мм (`RoomHole` / `Insulation` / `Wall`), `Finish` 150 / `Auxiliary` 1500 / `Invisible` 5000 |
+| `Weight` (вес) | `BoundaryWeight` — приоритет грани, `Insulation`(0) … `Invisible`(5), `RoomHole`(3) после `Finish`(2) — сегмент дыры не побеждает реальную грань при мерже: дыра IFC (не max-площадь) + видимость → `RoomHole`; иначе видимость, затем категория (`OST_RoomSeparationLines` → `Invisible`, не стена → `Auxiliary`), затем `ALL_MODEL_MODEL` («Группа модели», `Contains`), иначе толщина стены (≤ 50 Finish / ≤ 150 Wall / 0 и > 150 Auxiliary); отсев по длине — шаг 8, `Insulation` 50 / `Wall` 100 / `Finish` 150 / `RoomHole` 300 / `Auxiliary` 1000 / `Invisible` всегда |
 | `Room Bounding` | Параметр стены Revit: учитывать ли её при вычислении границ и площади помещения |

@@ -30,7 +30,7 @@ internal sealed class DimLog(ILogger? logger)
     public void Warn(string message, params object?[] args) => logger?.LogWarning(message, args);
     public void Error(string message, params object?[] args) => logger?.LogError(message, args);
 
-    private int _segments, _noId, _shortCulled, _invisibleCulled, _rayResolved, _rayInverted, _prevInherited;
+    private int _segments, _noId, _shortCulled, _rayResolved, _rayInverted, _prevInherited;
     private int _contourGaps;
     private double _maxGapMm;
     private int _gapInserted, _gapCorners, _gapCollinear;
@@ -44,7 +44,6 @@ internal sealed class DimLog(ILogger? logger)
     private int _roomNoId;
 
     public void ShortCulled() => _shortCulled++;
-    public void InvisibleDropped() => _invisibleCulled++;
 
     // Кривые веса Invisible копятся до конца комнаты — одна DBG-строка, уникальные id.
     public void InvisibleWeight(ElementId elementId, string reason, int widthMm, string? group) =>
@@ -176,7 +175,7 @@ internal sealed class DimLog(ILogger? logger)
         }
 
         Dbg(
-            "room-boundaries: {Raw} segments → {Finish} finish (02) → {Local} local merge (03); no id {NoId}; ray {Ray} (inverted {Inverted}); prev {Prev}; short <{MinMm} mm {ShortCulled}; invisible {InvisibleCulled}; contour gaps {Gaps} (max {MaxGapMm} mm)",
+            "room-boundaries: {Raw} segments → {Finish} finish (02) → {Local} local merge (03); no id {NoId}; ray {Ray} (inverted {Inverted}); prev {Prev}; short <{MinMm} mm {ShortCulled}; contour gaps {Gaps} (max {MaxGapMm} mm)",
             _segments,
             finishCount,
             localCount,
@@ -186,7 +185,6 @@ internal sealed class DimLog(ILogger? logger)
             _prevInherited,
             (int)DimensionThresholds.PreMergeMinSegmentLengthMm,
             _shortCulled,
-            _invisibleCulled,
             _contourGaps,
             (int)Math.Round(_maxGapMm));
     }
