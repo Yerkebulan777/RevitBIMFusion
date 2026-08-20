@@ -9,8 +9,6 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomLineMerger
 {
-    private readonly record struct CandidateLines(int LeftId, RoomLine Left, int RightId, RoomLine Right);
-
     private static readonly double _parallelTolerance = Math.Sin(RoomLineMergeOrdering.BucketDegrees * Math.PI / 180.0);
     private static readonly double _collinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
     private static readonly double _roomHoleCollinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm * DimensionThresholds.RoomHoleMergeGapFactor);
@@ -28,6 +26,15 @@ internal static class RoomLineMerger
             DimensionThresholds.ResolveMergePerpGapMm(
                 UnitManager.FootToMm((Length(left) + Length(right)) / 2.0)));
 
+    private static int BucketOf(RoomLine line) =>
+        RoomLineMergeOrdering.DirectionBucketIndex(line.Direction);
+
+    private static int[] NeighborBucketsOf(RoomLine line)
+    {
+        (int prev, int self, int next) = RoomLineMergeOrdering.NeighborBuckets(BucketOf(line));
+        return [prev, self, next];
+    }
+
     // Только коллинеарная склейка: перпендикулярные концы (угол Г) не дотягиваются.
     public static List<RoomLine> MergeInsideRoom(IReadOnlyList<RoomLine> roomLines)
     {
@@ -44,61 +51,22 @@ internal static class RoomLineMerger
 
     // Общий greedy merge всех линий после offset: те же пороги, что у шага 3.
     // Room.Id не смотрим — пара из одной комнаты и из разных равноправны.
-    public static List<RoomLine> MergeLines(IReadOnlyList<RoomLine> lines, DimLog log) =>
-        MergeNearest(lines, preferShort: true, log);
+    public static List<RoomLine> MergeLines(IReadOnlyList<RoomLine> lines, DimLog log) => MergeNearest(lines, preferShort: true, log);
 
     private static List<RoomLine> MergeNearest(IReadOnlyList<RoomLine> rawLines, bool preferShort, DimLog? log = null)
     {
-        if (rawLines.Count == 0)
-        {
-            log?.Dbg("merge (06): {Merges} pairs{Details}", 0, "");
-            return [];
-        }
-
         var active = new Dictionary<int, RoomLine>(rawLines.Count);
-        var bucketById = new Dictionary<int, int>(rawLines.Count);
         var idsByBucket = new Dictionary<int, HashSet<int>>();
-        for (int index = 0; index < rawLines.Count; index++)
+        for (int id = 0; id < rawLines.Count; id++)
         {
-            RoomLine line = rawLines[index];
-            int bucket = RoomLineMergeOrdering.DirectionBucketIndex(line.Direction);
-            active[index] = line;
-            bucketById[index] = bucket;
-            AddToBucket(idsByBucket, bucket, index);
+            active[id] = rawLines[id];
+            AddToBucket(idsByBucket, BucketOf(rawLines[id]), id);
         }
 
         var candidates = new CandidateSet();
-        void SeedNeighborCandidates(int lineId, bool onlyGreaterIds)
-        {
-            (int Prev, int Self, int Next) = RoomLineMergeOrdering.NeighborBuckets(bucketById[lineId]);
-            for (int neighborIndex = 0; neighborIndex < 3; neighborIndex++)
-            {
-                int bucket = neighborIndex switch
-                {
-                    0 => Prev,
-                    1 => Self,
-                    _ => Next,
-                };
-
-                if (!idsByBucket.TryGetValue(bucket, out HashSet<int>? bucketIds))
-                {
-                    continue;
-                }
-
-                foreach (int otherId in bucketIds)
-                {
-                    if (otherId != lineId && (!onlyGreaterIds || otherId > lineId))
-                    {
-                        var pair = new CandidateLines(lineId, active[lineId], otherId, active[otherId]);
-                        AddCandidate(candidates, pair, preferShort);
-                    }
-                }
-            }
-        }
-
         for (int leftId = 0; leftId < rawLines.Count; leftId++)
         {
-            SeedNeighborCandidates(leftId, onlyGreaterIds: true);
+            SeedCandidates(leftId, onlyGreaterIds: true);
         }
 
         var merges = log is null ? null : new StringBuilder();
@@ -125,27 +93,21 @@ internal static class RoomLineMerger
 
             _ = active.Remove(candidate.LeftId);
             _ = active.Remove(candidate.RightId);
-            int leftBucket = bucketById[candidate.LeftId];
-            int rightBucket = bucketById[candidate.RightId];
-            _ = bucketById.Remove(candidate.LeftId);
-            _ = bucketById.Remove(candidate.RightId);
-            RemoveFromBucket(idsByBucket, leftBucket, candidate.LeftId);
-            RemoveFromBucket(idsByBucket, rightBucket, candidate.RightId);
+            RemoveFromBucket(idsByBucket, BucketOf(left), candidate.LeftId);
+            RemoveFromBucket(idsByBucket, BucketOf(right), candidate.RightId);
 
             RoomLine merged = MergePair(left, right);
             int mergedId = nextId++;
-            int mergedBucket = RoomLineMergeOrdering.DirectionBucketIndex(merged.Direction);
             active[mergedId] = merged;
-            bucketById[mergedId] = mergedBucket;
-            AddToBucket(idsByBucket, mergedBucket, mergedId);
+            AddToBucket(idsByBucket, BucketOf(merged), mergedId);
 
-            SeedNeighborCandidates(mergedId, onlyGreaterIds: false);
+            SeedCandidates(mergedId, onlyGreaterIds: false);
         }
 
         if (log is not null)
         {
             var skips = new StringBuilder();
-            int skipCount = CollectNearbySkips(active, bucketById, idsByBucket, skips);
+            int skipCount = CollectNearbySkips(active, idsByBucket, skips);
             log.Dbg("merge (06): {Merges} pairs{Details}", mergeCount, merges);
             if (skipCount > 0)
             {
@@ -154,11 +116,38 @@ internal static class RoomLineMerger
         }
 
         return [.. active.Values];
+
+        void SeedCandidates(int lineId, bool onlyGreaterIds)
+        {
+            RoomLine line = active[lineId];
+            foreach (int bucket in NeighborBucketsOf(line))
+            {
+                if (!idsByBucket.TryGetValue(bucket, out HashSet<int>? bucketIds))
+                {
+                    continue;
+                }
+
+                foreach (int otherId in bucketIds)
+                {
+                    if (otherId == lineId || (onlyGreaterIds && otherId < lineId))
+                    {
+                        continue;
+                    }
+
+                    RoomLine other = active[otherId];
+                    if (ClassifyPair(line, other, out double alongGap, out double perpGap, out _, out _) != "merge")
+                    {
+                        continue;
+                    }
+
+                    double lengthKey = RoomLineMergeOrdering.LengthKey(Math.Min(Length(line), Length(other)), preferShort);
+                    _ = candidates.Add((alongGap, perpGap, lengthKey, Math.Min(lineId, otherId), Math.Max(lineId, otherId)));
+                }
+            }
+        }
     }
 
-    private static bool IsSmallRoom(IReadOnlyList<RoomLine> lines) =>
-        lines.Count > 0
-            && UnitManager.FootSqToMeterSq(lines[0].Dominant.Room.Area) < DimensionThresholds.SmallRoomAreaM2;
+    private static bool IsSmallRoom(IReadOnlyList<RoomLine> lines) => lines.Count > 0 && UnitManager.FootSqToMeterSq(lines[0].Dominant.Room.Area) < DimensionThresholds.SmallRoomAreaM2;
 
     private static (List<RoomLine> Visible, List<RoomLine> Invisible) SeparateInvisible(IReadOnlyList<RoomLine> lines)
     {
@@ -184,18 +173,6 @@ internal static class RoomLineMerger
     // Видимость на виде уже свёрнута в вес на шаге 2.5a (Resolve), повторно не проверяется.
     private static bool IsEntirelyInvisible(RoomLine line) =>
         line.Weight == BoundaryWeight.Invisible;
-
-    private static void AddCandidate(CandidateSet candidates, CandidateLines pair, bool preferShort)
-    {
-        if (ClassifyPair(pair.Left, pair.Right, out double alongGap, out double perpGap, out _, out _) != "merge")
-        {
-            return;
-        }
-
-        double minLen = Math.Min(Length(pair.Left), Length(pair.Right));
-        double lengthKey = RoomLineMergeOrdering.LengthKey(minLen, preferShort);
-        _ = candidates.Add((alongGap, perpGap, lengthKey, Math.Min(pair.LeftId, pair.RightId), Math.Max(pair.LeftId, pair.RightId)));
-    }
 
     private static void AddToBucket(Dictionary<int, HashSet<int>> idsByBucket, int bucket, int id)
     {
@@ -288,7 +265,6 @@ internal static class RoomLineMerger
 
     private static int CollectNearbySkips(
         Dictionary<int, RoomLine> active,
-        Dictionary<int, int> bucketById,
         Dictionary<int, HashSet<int>> idsByBucket,
         StringBuilder skips)
     {
@@ -298,16 +274,8 @@ internal static class RoomLineMerger
 
         foreach (int lineId in ids)
         {
-            (int Prev, int Self, int Next) = RoomLineMergeOrdering.NeighborBuckets(bucketById[lineId]);
-            for (int neighborIndex = 0; neighborIndex < 3; neighborIndex++)
+            foreach (int bucket in NeighborBucketsOf(active[lineId]))
             {
-                int bucket = neighborIndex switch
-                {
-                    0 => Prev,
-                    1 => Self,
-                    _ => Next,
-                };
-
                 if (!idsByBucket.TryGetValue(bucket, out HashSet<int>? bucketIds))
                 {
                     continue;
