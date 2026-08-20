@@ -3,7 +3,6 @@ using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.UI;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Color = Autodesk.Revit.DB.Color;
 using Level = Autodesk.Revit.DB.Level;
@@ -403,7 +402,7 @@ public static class ViewHelper
             uidoc.RefreshActiveView();
 
             // политика печати (дождаться отложенной инвалидации перед SubmitPrint).
-            PumpNativeUi(uidoc.Application.MainWindowHandle, logger);
+            PumpNativeUi(uidoc.Application.MainWindowHandle);
 
             return true;
         }
@@ -445,7 +444,7 @@ public static class ViewHelper
                 }
                 finally
                 {
-                    PumpNativeUi(uidoc.Application.MainWindowHandle, logger);
+                    PumpNativeUi(uidoc.Application.MainWindowHandle);
                 }
             }
 
@@ -463,7 +462,7 @@ public static class ViewHelper
         {
             uidoc.ActiveView = view;
             uidoc.RefreshActiveView();
-            PumpNativeUi(uidoc.Application.MainWindowHandle, logger);
+            PumpNativeUi(uidoc.Application.MainWindowHandle);
             return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
@@ -473,25 +472,23 @@ public static class ViewHelper
         }
     }
 
-    private const int SettleCycleDelay = 100;
+    private const int SettleCycles = 100;
+    private const int SettleCycleDelayMs = 100;
     private const uint RdwForcePaint = 0x0183; // INVALIDATE | INTERNALPAINT | ALLCHILDREN | UPDATENOW
 
     // WHY: canvas листа — Win32/DirectX. Dispatcher качает WPF, не WM_PAINT.
     // HWND как IntPtr: окно принадлежит Revit, SafeHandle закрыл бы чужой handle.
-    private static void PumpNativeUi(IntPtr hwnd, ILogger? logger)
+    private static void PumpNativeUi(IntPtr hwnd)
     {
-        if (hwnd != IntPtr.Zero)
+        if (hwnd == IntPtr.Zero)
         {
-            for (int idx = 0; idx < SettleCycleDelay; idx++)
-            {
-                Thread.Sleep(SettleCycleDelay);
+            return;
+        }
 
-                if (RedrawWindow(hwnd, IntPtr.Zero, IntPtr.Zero, RdwForcePaint) > 0)
-                {
-                    logger?.LogDebug("Native UI redraw completed after {Count} cycles", idx + 1);
-                    return;
-                }
-            }
+        for (int i = 0; i < SettleCycles; i++)
+        {
+            _ = RedrawWindow(hwnd, IntPtr.Zero, IntPtr.Zero, RdwForcePaint);
+            Thread.Sleep(SettleCycleDelayMs);
         }
     }
 

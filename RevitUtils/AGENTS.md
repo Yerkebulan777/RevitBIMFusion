@@ -62,7 +62,7 @@ Legacy `RevitCommand`/`CommandContext` removed.
 
 `SheetPrintHelper.TryPrintSheetToFile` → refresh viewport views → `ViewHelper.TryOpenZoomAndRefreshSheet` (`TryPrepareSheetLayout` + OpenView + `ZoomSheetSize` + `RefreshActiveView` + settle UI) → delete target if exists → `PrintRange.Current` + `Zoom 100%` → `SubmitPrint`.
 
-`ViewHelper.TryOpenZoomAndRefreshSheet` — hide за рамкой штампа (`TitleBlockHelper.TryPrepareSheetLayout`), затем один `GetOpenUIViews`: закрыть чужие вкладки, native `UIView.ZoomSheetSize`, `RefreshActiveView` и settle UI: `RedrawWindow(RDW_UPDATENOW)` по `UIApplication.MainWindowHandle` + 5 × 100 мс. WPF `Dispatcher` не используется: canvas листа — Win32/DirectX. Проверка: INF `Sheet {номер}: UI settle {ElapsedMs} ms` в `Logs/PDF/…`. `ActivateAndRefresh` делает один `RedrawWindow`, чтобы viewport успел отрисоваться, пока он активен.
+`ViewHelper.TryOpenZoomAndRefreshSheet` — hide за рамкой штампа (`TitleBlockHelper.TryPrepareSheetLayout`), затем один `GetOpenUIViews`: закрыть чужие вкладки, native `UIView.ZoomSheetSize`, `RefreshActiveView` и settle UI: `PumpNativeUi` по `UIApplication.MainWindowHandle` (100 × (`RedrawWindow(RDW_UPDATENOW)` + 100 мс), ~10 с). Тот же метод — `ActivateAndRefresh` и `OpenView`. WPF `Dispatcher` не используется: canvas листа — Win32/DirectX.
 
 `ViewHelper.TryZoomToRectangle` — `ZoomAndCenterRectangle` по переданному bbox (печать листа больше не вызывает: fit даёт native `ZoomSheetSize`). `TryZoomSheetNative` — native `UIView.ZoomSheetSize` отдельно.
 
@@ -71,7 +71,7 @@ Legacy `RevitCommand`/`CommandContext` removed.
 `TitleBlockHelper.TryGetTitleBlockBoundingBox` — bbox title block на листе.
 
 `ViewHelper.LogSheetViewportDiagnostics` — Warning при пустом листе.
-Печать: Inf на границах операции и проверка settle (`Sheet {номер}: UI settle {ElapsedMs} ms`); важные детали из цикла — через `StringBuilder`, один `Log*` (см. [`STYLEGUIDE.md` → Logging](../STYLEGUIDE.md#logging)). Per-sheet Warning/Error при сбое (`Sheet {номер}: {причина}`).
+Печать: Inf на границах операции; важные детали из цикла — через `StringBuilder`, один `Log*` (см. [`STYLEGUIDE.md` → Logging](../STYLEGUIDE.md#logging)). Per-sheet Warning/Error при сбое (`Sheet {номер}: {причина}`).
 
 ### Dialogs
 
