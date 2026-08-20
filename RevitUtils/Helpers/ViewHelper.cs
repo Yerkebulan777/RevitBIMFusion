@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using System.Windows.Threading;
+using System.Runtime.InteropServices;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.UI;
@@ -440,13 +440,20 @@ public static class ViewHelper
             sheetUiView.ZoomSheetSize();
             uidoc.RefreshActiveView();
 
+            // WHY: 5 пауз — политика печати (дождаться отложенной инвалидации перед SubmitPrint).
+            IntPtr hwnd = uidoc.Application.MainWindowHandle;
             Stopwatch settleWatch = Stopwatch.StartNew();
-            SettleUiDispatcher();
+            PumpNativeUi(hwnd);
+            for (int i = 0; i < SettleCycles; i++)
+            {
+                Thread.Sleep(SettleCycleDelayMs);
+                PumpNativeUi(hwnd);
+            }
+
             settleWatch.Stop();
 
-            // Проверка: ElapsedMs ≪ 250 → Invoke не ждал очередь; сдвиг в PDF при ~250 мс → WPF не качает WM_PAINT Revit.
             logger?.LogInformation(
-                "Sheet {SheetNumber}: UI settle {ElapsedMs} ms ({Cycles}x{DelayMs}ms ApplicationIdle), ActiveView={ActiveViewId}",
+                "Sheet {SheetNumber}: UI settle {ElapsedMs} ms ({Cycles}x{DelayMs}ms native HWND), ActiveView={ActiveViewId}",
                 sheet.SheetNumber,
                 settleWatch.ElapsedMilliseconds,
                 SettleCycles,
@@ -511,7 +518,7 @@ public static class ViewHelper
         {
             uidoc.ActiveView = view;
             uidoc.RefreshActiveView();
-            FlushUiDispatcher();
+            PumpNativeUi(uidoc.Application.MainWindowHandle);
             return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
@@ -521,25 +528,22 @@ public static class ViewHelper
         }
     }
 
-    // WHY: ActiveView/ZoomSheetSize/RefreshActiveView ставят отрисовку в очередь UI-потока.
-    // Один Invoke(Background) не ждёт follow-up WM_PAINT Revit — SubmitPrint снимает
-    // недозревший вид. ApplicationIdle + несколько циклов с паузой даёт очереди дорисоваться.
     private const int SettleCycles = 5;
-    private const int SettleCycleDelayMs = 50;
+    private const int SettleCycleDelayMs = 100;
+    private const uint RdwForcePaint = 0x0183; // INVALIDATE | INTERNALPAINT | ALLCHILDREN | UPDATENOW
 
-    private static void FlushUiDispatcher()
+    // WHY: canvas листа — Win32/DirectX. Dispatcher качает WPF, не WM_PAINT.
+    // HWND как IntPtr: окно принадлежит Revit, SafeHandle закрыл бы чужой handle.
+    private static void PumpNativeUi(IntPtr hwnd)
     {
-        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-    }
-
-    private static void SettleUiDispatcher()
-    {
-        for (int i = 0; i < SettleCycles; i++)
+        if (hwnd != IntPtr.Zero)
         {
-            FlushUiDispatcher();
-            Thread.Sleep(SettleCycleDelayMs);
+            _ = RedrawWindow(hwnd, IntPtr.Zero, IntPtr.Zero, RdwForcePaint);
         }
     }
+
+    [DllImport("user32.dll")]
+    private static extern int RedrawWindow(IntPtr hWnd, IntPtr updateRect, IntPtr updateRgn, uint flags);
 
 
 
