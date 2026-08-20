@@ -80,17 +80,6 @@ internal static class RoomLineMerger
         }
         while (mergedAny);
 
-        if (log is not null)
-        {
-            var skips = new StringBuilder();
-            int skipCount = CollectNearbySkips(lines, skips);
-            log.Dbg("merge (06): {Merges} pairs{Details}", mergeCount, merges);
-            if (skipCount > 0)
-            {
-                log.Dbg("merge-skip (06): {Near} nearby{Details}", skipCount, skips);
-            }
-        }
-
         return lines;
     }
 
@@ -178,43 +167,8 @@ internal static class RoomLineMerger
             : !nearby ? null : opposite ? "opposite" : perpGap > perpMax ? "perp" : "along";
     }
 
-    private static int CollectNearbySkips(IReadOnlyList<RoomLine> lines, StringBuilder skips)
-    {
-        int count = 0;
 
-        for (int i = 0; i < lines.Count; i++)
-        {
-            for (int j = i + 1; j < lines.Count; j++)
-            {
-                string? kind = ClassifyPair(
-                    lines[i],
-                    lines[j],
-                    out double alongGap,
-                    out double perpGap,
-                    out double alongMax,
-                    out double perpMax);
-                if (kind is null or "merge")
-                {
-                    continue;
-                }
-
-                AppendPairLine(skips, lines[i], lines[j], alongGap, perpGap, alongMax, perpMax, kind);
-                count++;
-            }
-        }
-
-        return count;
-    }
-
-    private static void AppendPairLine(
-        StringBuilder builder,
-        RoomLine left,
-        RoomLine right,
-        double alongGap,
-        double perpGap,
-        double alongMax,
-        double perpMax,
-        string reason)
+    private static void AppendPairLine(StringBuilder builder, RoomLine left, RoomLine right, double alongGap, double perpGap, double alongMax, double perpMax, string reason)
     {
         if (builder.Length == 0)
         {
