@@ -340,6 +340,7 @@ public static class ViewHelper
         }
     }
 
+
     /// <summary>Контуры viewport'ов на листе.</summary>
     public static IEnumerable<Outline> GetViewportOutlines(ViewSheet sheet)
     {
@@ -353,6 +354,7 @@ public static class ViewHelper
             }
         }
     }
+
 
     /// <summary>
     /// Hide за рамкой штампа, открытие листа, native ZoomSheetSize и синхронное обновление графики.
@@ -402,7 +404,9 @@ public static class ViewHelper
             // WHY: 5 пауз — политика печати (дождаться отложенной инвалидации перед SubmitPrint).
             IntPtr hwnd = uidoc.Application.MainWindowHandle;
             var settleWatch = Stopwatch.StartNew();
+
             PumpNativeUi(hwnd);
+
             for (int i = 0; i < SettleCycles; i++)
             {
                 Thread.Sleep(SettleCycleDelayMs);
