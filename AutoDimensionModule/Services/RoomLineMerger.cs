@@ -44,7 +44,6 @@ internal static class RoomLineMerger
     public static List<RoomLine> Merge(IReadOnlyList<RoomLine> rawLines)
     {
         var lines = new List<RoomLine>(rawLines);
-
         bool mergedAny = true;
         while (mergedAny)
         {
@@ -53,15 +52,13 @@ internal static class RoomLineMerger
             {
                 for (int j = i + 1; j < lines.Count; j++)
                 {
-                    if (!IsMergePair(lines[i], lines[j]))
+                    if (IsMergePair(lines[i], lines[j]))
                     {
-                        continue;
+                        lines[i] = MergePair(lines[i], lines[j]);
+                        lines.RemoveAt(j);
+                        mergedAny = true;
+                        j--;
                     }
-
-                    lines[i] = MergePair(lines[i], lines[j]);
-                    lines.RemoveAt(j);
-                    mergedAny = true;
-                    j--;
                 }
             }
         }
