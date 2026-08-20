@@ -26,7 +26,7 @@ internal static class RoomLineMerger
         return UnitManager.MmToFoot(DimensionThresholds.ResolveMergePerpGapMm(UnitManager.FootToMm(averageLength)));
     }
 
-    // Только коллинеарная склейка: перпендикулярные концы (угол Г) не дотягиваются.
+
     public static List<RoomLine> MergeInsideRoom(IReadOnlyList<RoomLine> roomLines)
     {
         if (!IsSmallRoom(roomLines))
@@ -49,7 +49,7 @@ internal static class RoomLineMerger
     private static List<RoomLine> MergeNearest(IReadOnlyList<RoomLine> rawLines, DimLog? log = null)
     {
         var lines = new List<RoomLine>(rawLines);
-        var merges = log is null ? null : new StringBuilder();
+        var merges = new StringBuilder();
         int mergeCount = 0;
 
         bool mergedAny;
@@ -173,17 +173,9 @@ internal static class RoomLineMerger
 
         bool nearby = perpGap <= geomPerpMax * 2
             && alongGap <= ResolveCollinearGapFt(left, right) * 2;
-        if (!opposite && perpGap <= perpMax && alongGap <= alongMax)
-        {
-            return "merge";
-        }
-
-        if (!nearby)
-        {
-            return null;
-        }
-
-        return opposite ? "opposite" : perpGap > perpMax ? "perp" : "along";
+        return !opposite && perpGap <= perpMax && alongGap <= alongMax
+            ? "merge"
+            : !nearby ? null : opposite ? "opposite" : perpGap > perpMax ? "perp" : "along";
     }
 
     private static int CollectNearbySkips(IReadOnlyList<RoomLine> lines, StringBuilder skips)
