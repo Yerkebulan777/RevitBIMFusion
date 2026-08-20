@@ -9,7 +9,7 @@ namespace AutoDimensionModule.Services;
 internal static class RoomHolePairResolver
 {
     private static readonly double ParallelTolerance =
-        Math.Sin(RoomLineMergeOrdering.BucketDegrees * Math.PI / 180.0);
+        Math.Sin(RoomLineAngleTolerance.Degrees * Math.PI / 180.0);
     private static readonly double GridPriorityFt =
         UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
 

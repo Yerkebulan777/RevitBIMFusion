@@ -18,7 +18,7 @@ internal sealed record RoomFinishClosure(List<RoomLine> Lines, int GapBridges);
 // MergeNearest на 03. Угол Г здесь не закрывается.
 internal static class RoomFinishGapCloser
 {
-    private static readonly double _parallelTolerance = Math.Sin(RoomLineMergeOrdering.BucketDegrees * Math.PI / 180.0);
+    private static readonly double _parallelTolerance = Math.Sin(RoomLineAngleTolerance.Degrees * Math.PI / 180.0);
     private static readonly double _perpMaxFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeMm);
     private static readonly double _collinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
     private static readonly double _roomHoleCollinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm * DimensionThresholds.RoomHoleMergeGapFactor);
