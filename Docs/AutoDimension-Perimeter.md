@@ -155,7 +155,7 @@ Runtime: pad колонн = `PerimeterGridCellMm`; вес линий перим�
 |---------|--------------|
 | Пустой периметр | `perimeterFindResult.SelectedCount == 0` → `DimensionResult.Failure("Наружные элементы периметра не найдены.")` |
 | Стена не попала в периметр | стена не собрана `CollectVisibleElements` (невидима на виде); далее — `PerimeterElementFinder` (flood-классификация, порог `PerimeterMinFacadeLengthMm`) |
-| Стена без Room Bounding | счётчики `витражей` / `в группах` в DBG `RB enabled …`; `disabled {N} thin-hidden` — сколько отделочных стен снято с границ помещений |
+| Стена без Room Bounding | счётчики `curtain` / `grouped` в DBG `RB on {Enabled} off {Disabled}: …` — сколько витражей пропущено и стен в группах |
 | Красный контур не нарисован / частичный контур | на виде: 0 чёрных линий после `PerimeterContour.Build` → смотреть `WallContourRayCloser.Close` / `TryStitchFallback` |
 | Разрыв контура 500–ray мм | conjugacy endpoint band / spur L (не только flood), шаг 3 |
 | Tip-to-tip ≤ ray, line-hit не у tip | hang↔hang bridge закрывает пару (не красный Hang), шаг 3 |

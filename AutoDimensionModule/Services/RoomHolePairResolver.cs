@@ -62,11 +62,10 @@ internal static class RoomHolePairResolver
         }
 
         log.Logger?.LogDebug(
-            "room-hole: {Pairs} pairs, {Hits} ends extended (grid {GridEnds}, wall {WallEnds}), {Dropped} culled",
+            "room-hole: pairs {Pairs}, ends {Hits} ({GridEnds} grid), dropped {Dropped}",
             pairs.Count,
             extendedEnds,
             gridEnds,
-            extendedEnds - gridEnds,
             loserIndices.Count);
 
         return result;

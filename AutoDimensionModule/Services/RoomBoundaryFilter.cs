@@ -85,7 +85,7 @@ internal static class RoomBoundaryFilter
         }
 
         log.Logger?.LogDebug(
-            "line cull: {HoleResolved}→{Final}; shared duplicates {SharedSmall}, nested opposite {Nested}",
+            "line cull: {HoleResolved}→{Final}; shared {SharedSmall}, nested {Nested}",
             holeResolvedLines.Count,
             final.Count,
             filteredSharedSmall,

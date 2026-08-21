@@ -25,11 +25,11 @@ internal static class RoomBoundingFilter
         }
 
         log.Logger?.LogDebug(
-            "RB enabled {Enabled}: thick {Thick}, insulation {Insulation}; disabled {Disabled} thin-hidden; curtain {Curtain}, grouped {Grouped}",
+            "RB on {Enabled} off {Disabled}: thick {Thick}, insul {Insulation}, curtain {Curtain}, grouped {Grouped}",
             stats._enabled,
+            stats._disabled,
             stats._thick,
             stats._insulation,
-            stats._disabled,
             stats._curtain,
             stats._grouped);
     }

@@ -1,8 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
-using AutoDimensionModule.Core;
 using Microsoft.Extensions.Logging;
-using RevitUtils.Helpers;
 using System.Text;
 
 namespace AutoDimensionModule.Services;
@@ -35,7 +33,6 @@ internal sealed class DimLog(ILogger? logger)
     private readonly StringBuilder _passes = new();
     private readonly List<InvisibleBoundLog.Hit> _invisibleHits = [];
     private readonly List<string> _boundHits = [];
-    private int _roomNoId;
 
     public void ShortCulled() => _shortCulled++;
 
@@ -45,24 +42,20 @@ internal sealed class DimLog(ILogger? logger)
 
     // Валидный ElementId не резолвится в элемент документа (связанный файл / удалён) — WRN.
     public void MissingBoundaryElement(ElementId elementId) =>
-        logger?.LogWarning("boundary-element {Room}: id={ElementId} not found in document", RoomLabel, elementId);
+        logger?.LogWarning("boundary-element {Room}: id {ElementId} missing", RoomLabel, elementId);
 
     // Кривая контура длиннее BoundaryNoIdSkipMaxMm без ElementId (сопоставление и луч
     // промахнулись) — ERR: линия уходит в Invisible без привязки к элементу.
-    public void NoId(double lengthMm, XYZ midpoint)
+    public void NoId(double lengthMm)
     {
         _noId++;
-        logger?.LogError(
-            "boundary-id {Room}: curve {LengthMm} mm at ({Xm} mm; {Ym} mm) has no element id",
-            RoomLabel,
-            (int)lengthMm,
-            (int)UnitManager.FootToWholeMm(midpoint.X),
-            (int)UnitManager.FootToWholeMm(midpoint.Y));
+        logger?.LogError("boundary-id {Room}: {LengthMm} mm no element", RoomLabel, (int)lengthMm);
     }
 
-    // XY (только ≤ BoundaryNoIdSkipMaxMm) или луч нашли ElementId — INF, чтобы в логе
-    // было видно, что привязка сработала, а не тихо пропустила кривую.
-    public void BoundFound(ElementId elementId, double lengthMm, XYZ midpoint, string source)
+    // Привязка сработала (XY ≤ BoundaryNoIdSkipMaxMm или луч): счётчики сводки и строка `bound:`
+    // в Per-room pipeline (id, длина, источник). Per-curve INFO не пишем — самый объёмный лог
+    // модуля, а деталь уже есть в `bound:`, трассировка ElementId не теряется.
+    public void BoundFound(ElementId elementId, double lengthMm, string source)
     {
         if (source.StartsWith("ray", StringComparison.Ordinal))
         {
@@ -73,17 +66,7 @@ internal sealed class DimLog(ILogger? logger)
             }
         }
 
-        int length = (int)lengthMm;
-        logger?.LogInformation(
-            "boundary-id {Room}: curve {LengthMm} mm at ({Xm} mm; {Ym} mm) via {Source} id={ElementId}",
-            RoomLabel,
-            length,
-            (int)UnitManager.FootToWholeMm(midpoint.X),
-            (int)UnitManager.FootToWholeMm(midpoint.Y),
-            source,
-            elementId);
-
-        _boundHits.Add($"{TopologyXyz.GetRawElementId(elementId)} ({length} mm {source})");
+        _boundHits.Add($"{TopologyXyz.GetRawElementId(elementId)} ({(int)lengthMm} mm {source})");
     }
 
     public void IfcClosed() => _ifcClosed++;
@@ -111,7 +94,6 @@ internal sealed class DimLog(ILogger? logger)
         RoomLabel = FormatRoomNumber(room);
         _invisibleHits.Clear();
         _boundHits.Clear();
-        _roomNoId = _noId;
     }
 
     public void FinishRoom(int segments, int finish, int local, bool emptyIfc, bool openIfc)
@@ -139,15 +121,9 @@ internal sealed class DimLog(ILogger? logger)
         }
 
         _ = _passes.Append("    ").Append(segments)
-            .Append(" segments → ").Append(finish)
-            .Append(" finish lines (02) → ").Append(local)
-            .AppendLine(" after local merge");
-
-        int noId = _noId - _roomNoId;
-        if (noId > 0)
-        {
-            _ = _passes.Append("    missing element id: ").Append(noId).AppendLine();
-        }
+            .Append(" → ").Append(finish)
+            .Append(" finish → ").Append(local)
+            .AppendLine(" merged (02)");
 
         if (_boundHits.Count > 0)
         {
@@ -171,15 +147,17 @@ internal sealed class DimLog(ILogger? logger)
 
     public void Flush(int finishCount, int localCount)
     {
-        if (_ifcClosed + _ifcOpen + _ifcEmpty > 0)
+        // IFC-сводка объединяет счётчики замкнутости петель и закрытия разрывов — одна строка.
+        if (_ifcClosed + _ifcOpen + _ifcEmpty + _gapInserted + _gapCorners + _gapCollinear > 0)
         {
-            logger?.LogDebug("IFC: closed {Closed}, open {Open}, no contour {Empty}", _ifcClosed, _ifcOpen, _ifcEmpty);
-        }
-
-        if (_gapInserted > 0 || _gapCorners > 0 || _gapCollinear > 0)
-        {
-            logger?.LogDebug("IFC gaps: inserted {Inserted}, corners {Corners}, collinear {Collinear}",
-                _gapInserted, _gapCorners, _gapCollinear);
+            logger?.LogDebug(
+                "IFC: closed {Closed}, open {Open}, empty {Empty}; gaps {Inserted}/{Corners}/{Collinear}",
+                _ifcClosed,
+                _ifcOpen,
+                _ifcEmpty,
+                _gapInserted,
+                _gapCorners,
+                _gapCollinear);
         }
 
         if (_finishBridges > 0)
@@ -199,14 +177,13 @@ internal sealed class DimLog(ILogger? logger)
         }
 
         logger?.LogDebug(
-            "room-boundaries: {Raw} segments → {Finish} finish (02) → {Local} local merge (02); no id {NoId}; ray {Ray} (inverted {Inverted}); short <{MinMm} mm {ShortCulled}; contour gaps {Gaps} (max {MaxGapMm} mm)",
+            "room-boundaries: {Raw}→{Finish}→{Local}; no-id {NoId}, ray {Ray} ({Inverted} inv), short {ShortCulled}, gaps {Gaps} (max {MaxGap} mm)",
             _segments,
             finishCount,
             localCount,
             _noId,
             _rayResolved,
             _rayInverted,
-            (int)DimensionThresholds.PreMergeMinSegmentLengthMm,
             _shortCulled,
             _contourGaps,
             (int)Math.Round(_maxGapMm));

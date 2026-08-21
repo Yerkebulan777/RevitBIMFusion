@@ -121,16 +121,12 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         int normalDrawn = DrawNormalIndicators(view, finalLines, styles.Normal, log);
 
         log.Logger?.LogDebug(
-            "room-stages: finish {Finish}, offset {Offset}, cross-merge {CrossMerge}, final {Final}",
+            "room-stages: finish {Finish}, offset {Offset}, cross {CrossMerge}, final {Final}, normals {Normal}",
             finishDrawn,
             offsetDrawn,
             crossMergeDrawn,
-            finalDrawn);
-
-        if (normalDrawn > 0)
-        {
-            log.Logger?.LogDebug("room-normals: {Drawn}", normalDrawn);
-        }
+            finalDrawn,
+            normalDrawn);
 
         if (finalDrawn == 0 && finalLines.Count > 0)
         {
@@ -249,7 +245,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         bool grouped = group.Start() == TransactionStatus.Started;
         if (!grouped)
         {
-            log.Logger?.LogWarning("RB transaction group failed to start; collecting with current Room Bounding");
+            log.Logger?.LogWarning("RB TX group failed to start; using current Room Bounding");
         }
 
         try
@@ -272,7 +268,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     }
 
     // Один проход 2–7: 02 CollectBoundaryLines (finish + local merge) → 03 offset + дотяг/отсев →
-    // 06 merge → 07 hole-пары + shared/вложенные (финал).
+    // 06 merge → 07 hole-пары + shared/вложенные + уникальные Id (финал).
     private static RoomCollectResult CollectRoomBoundaries(ViewPlan view, DimLog log)
     {
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
@@ -285,7 +281,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         List<RoomLine> crossMerged = RoomLineMerger.Merge(extended);
         List<RoomLine> holeResolved = RoomHolePairResolver.Apply(crossMerged, view, log);
         List<RoomLine> culled = RoomBoundaryFilter.Apply(holeResolved, log);
+        List<RoomLine> withIds = RoomLineDimensionIdCollector.Attach(culled, view);
 
-        return new RoomCollectResult(localMerged, extended, crossMerged, culled);
+        return new RoomCollectResult(localMerged, extended, crossMerged, withIds);
     }
 }

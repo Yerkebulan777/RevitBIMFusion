@@ -133,7 +133,7 @@ internal static class RoomLineWallExtender
         return nearest is { } axisDistance && axisDistance <= maxReach ? axisDistance : 0;
     }
 
-    // Общая для шага 7 и ray-fallback привязки (шаг 2.5) коллекция осей стен активного вида.
+    // Общая для шага 7 (Id размеров) и ray-fallback привязки (шаг 2.5) коллекция осей стен активного вида.
     // Тесселяция вместо ветвления Line/Arc — единый путь без спецкейса для дуговых стен.
     // Толщину коллектор не фильтрует: дотяг шага 5 отбирает стены ≥ 100 мм сам (MinHalfWidthFt),
     // ray-fallback 2.5 ищет грань любой стены.

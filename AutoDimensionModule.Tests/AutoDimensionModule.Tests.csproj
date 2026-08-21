@@ -32,6 +32,7 @@
         <Compile Include="..\AutoDimensionModule\Services\RoomLineMinimumOffset.cs" Link="Services\RoomLineMinimumOffset.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomBoundaryCullPolicy.cs" Link="Services\RoomBoundaryCullPolicy.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomHoleGridReach.cs" Link="Services\RoomHoleGridReach.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\RoomLineDimensionIds.cs" Link="Services\RoomLineDimensionIds.cs" />
         <Compile Include="..\AutoDimensionModule\Services\InvisibleBoundLog.cs" Link="Services\InvisibleBoundLog.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionThresholds.cs" Link="Core\DimensionThresholds.cs" />
     </ItemGroup>

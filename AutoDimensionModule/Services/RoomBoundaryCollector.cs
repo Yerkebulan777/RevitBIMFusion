@@ -230,12 +230,12 @@ internal static class RoomBoundaryCollector
                         continue;
                     }
 
-                    log.NoId(lengthMm, midpoint);
+                    log.NoId(lengthMm);
                 }
                 else if (directId != ElementId.InvalidElementId
                     && lengthMm <= DimensionThresholds.BoundaryNoIdSkipMaxMm)
                 {
-                    log.BoundFound(resolvedId, lengthMm, midpoint, "xy");
+                    log.BoundFound(resolvedId, lengthMm, "xy");
                 }
 
                 BoundaryWeight weight = ResolveWeight(resolvedId, view, isHole, invisibleHints, log);
@@ -292,7 +292,7 @@ internal static class RoomBoundaryCollector
             return ElementId.InvalidElementId;
         }
 
-        log.BoundFound(rayId, lengthMm, midpoint, viaMirror ? "ray-inverted" : "ray");
+        log.BoundFound(rayId, lengthMm, viaMirror ? "ray-inverted" : "ray");
         return rayId;
     }
 
@@ -522,7 +522,7 @@ internal static class RoomBoundaryCollector
             viaMirror = true;
 
             log.Logger?.LogWarning(
-                "[DEBUG-ray] winding inverted {Room}: id={ElementId} hit={HitMm} mm",
+                "ray-inverted {Room}: {ElementId} ({HitMm} mm)",
                 log.RoomLabel,
                 wallAxes[mirrorIndex].Id,
                 UnitManager.FootToWholeMm(mirrorFaceDistance));

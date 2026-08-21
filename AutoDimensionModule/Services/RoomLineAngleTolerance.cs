@@ -4,7 +4,7 @@ namespace AutoDimensionModule.Services;
 internal static class RoomLineAngleTolerance
 {
     // Параллельность осей и сонаправленность inward-нормалей: merge (2.8 / 2 / 6),
-    // hole/nested (7), IFC-петля, ray-fallback, дотяг до стены/Grid (3 / 7).
+    // hole/nested (7), IFC-петля, ray-fallback, дотяг до стены/Grid (3 / 7), Id размеров (7).
     internal const double MergePairDegrees = 0.5;
 
     internal static readonly double MergePairParallelSin =

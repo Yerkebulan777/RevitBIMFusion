@@ -18,7 +18,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 нумерация = порядок выполнения. 04 и 05 сняты (offset + дотяг живут на 03).
 Стадия 1 — периметр (свой конвейер, подшаги 1–3 в его документе), стадии 2 / 3 / 6 / 7 — помещения.
 Шаг 3 — табличный offset + дотяг до стен + отсев; шаг 7 — финал
-(hole-пары + фильтр, `07 DIM Finish` + `07 DIM Normal`). Прежние имена
+(hole-пары + фильтр + уникальные Id, `07 DIM Finish` + `07 DIM Normal`). Прежние имена
 (`03 DIM Merge`, `04 DIM Offset`, `05 DIM Extend`, `07 DIM Final`, `07 DIM Cull`, `08 DIM Final`…) — легаси, снимаются при запуске.
 
 | Стадия | Стиль | Цель | Документ |
@@ -27,7 +27,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | 2 | `02 DIM Finish` | finish-контур помещения (IFC), привязка ElementId, вес грани, коллинеарные разрывы, локальный merge | [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) |
 | 3 | `03 DIM Offset` | Табличный offset внутрь + отсев по длине/весу + дотягивание до стены (перпендикуляр 0.5°; до общего merge) | `AutoDimension-Rooms.md` |
 | 6 | `06 DIM CrossMerge` | Общий greedy merge всех линий (комната не важна; угол пары 0.5°; после дотяга/отсева шага 3) | `AutoDimension-Rooms.md` |
-| 7 | `07 DIM Finish` | Hole-пары → отсев дублей shared-стены и вложенных встречных (параллель 0.5°) — финал | `AutoDimension-Rooms.md` |
+| 7 | `07 DIM Finish` | Hole-пары → отсев дублей shared-стены и вложенных встречных (параллель 0.5°) → уникальные Id — финал | `AutoDimension-Rooms.md` |
 
 Каждый стиль — снимок после своей стадии: включив в ВГ (Категории аннотаций → Линии)
 только нужную подкатегорию, видно состояние ровно после этой стадии, без скрытого отсева с других стадий.

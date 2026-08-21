@@ -30,7 +30,7 @@ internal static class RoomOffsetLineBuilder
         if (built.Count == 0 && boundaries.Count > 0)
         {
             log.Logger?.LogWarning(
-                "{Room}: no finish lines from {BoundaryCount} segments",
+                "{Room}: 0 finish of {BoundaryCount} segments",
                 DimLog.FormatRoomNumber(boundaries[0].Room),
                 boundaries.Count);
         }
@@ -65,7 +65,7 @@ internal static class RoomOffsetLineBuilder
         if (offset.Count > 0)
         {
             log.Logger?.LogDebug(
-                "room-offset: {Count} lines, multi-room {Multi}, offset {Min}…{Max} mm",
+                "room-offset: {Count} lines, multi {Multi}, {Min}…{Max} mm",
                 offset.Count,
                 multiRoom,
                 (int)Math.Round(minOffsetMm),
