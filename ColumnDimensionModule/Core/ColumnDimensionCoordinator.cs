@@ -124,13 +124,11 @@ public sealed class ColumnDimensionCoordinator(ILogger logger)
     }
 
     private static List<DimensionType> CollectLinearDimensionTypes(Document doc)
-        => new FilteredElementCollector(doc)
-            .OfClass(typeof(DimensionType))
-            .Cast<DimensionType>()
-            .Where(type => type.StyleType == DimensionStyleType.Linear)
+        => DimensionHelper.GetLinearDimensionTypes(doc)
             .Where(type => type.Name != "Стиль линейных размеров")
             .OrderBy(type => type.Name, new AlphanumComparatorFastString())
             .ToList();
+
 
     /// <summary>Создаёт (или находит ранее оставленный) временный тип текста под замер ширины, повторяя оформление размера.</summary>
     private ElementId CreateMeasureTextType(Document doc, DimensionType dimensionType)

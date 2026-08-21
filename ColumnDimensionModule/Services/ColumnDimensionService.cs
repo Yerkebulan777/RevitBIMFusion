@@ -55,19 +55,14 @@ internal static class ColumnDimensionService
         ColumnDimensionContext context,
         ILogger logger)
     {
-        Document doc = context.Doc;
         View view = context.View;
-
-        var references = new ReferenceArray();
-        foreach (Face face in ColumnGeometryService.GetFacesByDirection(context.GeometryOptions, column, faceDirection))
-        {
-            references.Append(face.Reference);
-        }
+        XYZ targetDirection = faceDirection == 0 ? column.HandOrientation : column.FacingOrientation;
+        ReferenceArray references = DimensionHelper.GetColumnFaceReferences(column, targetDirection, context.GeometryOptions);
 
         if (options.SecondRowEnabled)
         {
             XYZ offset = offsetDirection * (crossSize + options.SecondRowIndentFt);
-            Dimension? dimension = CreateDimensionWithOffset(doc, view, bound, references, options.DimensionType, offset, logger);
+            Dimension? dimension = DimensionHelper.CreateDimension(view, bound, references, options.DimensionType, offset, logger);
             if (dimension is null)
             {
                 logger.LogWarning("Колонна {ColumnId}, второй ряд: не удалось создать размер", column.Id);
@@ -79,20 +74,17 @@ internal static class ColumnDimensionService
 
         if (options.FirstRowEnabled)
         {
-            Grid? grid = TryFindGrid(context.Grids, gridDirection, bound);
+            Grid? grid = DimensionHelper.TryFindIntersectingGrid(context.Grids, bound, gridDirection);
             if (grid is not null)
             {
-                foreach (GeometryObject geometryObject in grid.get_Geometry(context.GeometryOptions))
+                Reference? gridRef = DimensionHelper.GetGridReference(grid, context.GeometryOptions);
+                if (gridRef is not null)
                 {
-                    if (geometryObject is Line line)
-                    {
-                        references.Append(line.Reference);
-                        break;
-                    }
+                    references.Append(gridRef);
                 }
 
                 XYZ offset = offsetDirection * (crossSize + options.FirstRowIndentFt);
-                Dimension? dimension = CreateDimensionWithOffset(doc, view, bound, references, options.DimensionType, offset, logger);
+                Dimension? dimension = DimensionHelper.CreateDimension(view, bound, references, options.DimensionType, offset, logger);
                 if (dimension is not null)
                 {
                     ShiftOverflowingEndTexts(dimension, bound, context, column.Id, "первый ряд", logger);
@@ -111,27 +103,6 @@ internal static class ColumnDimensionService
         return true;
     }
 
-    private static Dimension? CreateDimensionWithOffset(
-        Document doc, View view, Line bound, ReferenceArray references, DimensionType dimensionType, XYZ offset, ILogger logger)
-    {
-        try
-        {
-            using Transaction transaction = new(doc);
-            _ = transaction.Start("Создать размер колонны");
-
-            Dimension dimension = doc.Create.NewDimension(view, bound, references, dimensionType);
-            ElementTransformUtils.MoveElement(doc, dimension.Id, offset);
-
-            _ = transaction.Commit();
-            return dimension;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-        {
-            logger.LogWarning("Не удалось создать размер: {Message}", ex.Message);
-            return null;
-        }
-    }
-
     private static void ShiftOverflowingEndTexts(Dimension dimension, Line bound, ColumnDimensionContext context, ElementId columnId, string rowName, ILogger logger)
     {
         logger.LogDebug("Колонна {ColumnId}, {RowName}: проверка сдвига текста размера {DimensionId}", columnId, rowName, dimension.Id);
@@ -142,51 +113,5 @@ internal static class ColumnDimensionService
             bound.Direction,
             logger);
     }
-
-    /// <summary>Первая ось, пересекающая размерную линию и направленная параллельно gridDirection.</summary>
-    private static Grid? TryFindGrid(IList<Grid> grids, XYZ gridDirection, Line bound)
-    {
-        foreach (Grid grid in grids)
-        {
-            if (grid.Curve is not Line gridLine)
-            {
-                continue;
-            }
-
-            if (!gridLine.Direction.IsAlmostEqualTo(gridDirection)
-                && !gridLine.Direction.IsAlmostEqualTo(gridDirection.Negate()))
-            {
-                continue;
-            }
-
-            if (Intersects(grid.Curve, bound))
-            {
-                return grid;
-            }
-        }
-
-        return null;
-    }
-
-    // WHY: Curve.Intersect(Curve) устарел: в Revit 2025.4+ он помечен Obsolete, в 2026 удалён.
-    // 2026 — новый overload с CurveIntersectResultOption.Simple; 2025 — не-deprecated Intersect(Curve, out ...).
-    private static bool Intersects(Curve first, Curve second)
-    {
-#if REVIT2026
-        using CurveIntersectResult result = first.Intersect(second, CurveIntersectResultOption.Simple);
-        return result.Result == SetComparisonResult.Overlap;
-#elif REVIT2025
-        IntersectionResultArray? results = null;
-        try
-        {
-            return first.Intersect(second, out results) == SetComparisonResult.Overlap;
-        }
-        finally
-        {
-            results?.Dispose();
-        }
-#else
-        return first.Intersect(second) == SetComparisonResult.Overlap;
-#endif
-    }
 }
+

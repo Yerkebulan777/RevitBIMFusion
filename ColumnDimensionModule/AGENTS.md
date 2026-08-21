@@ -13,7 +13,7 @@
 | `Core/ColumnDimensionResult.cs` | `Success` / `Cancelled` / `Failure(message)` |
 | `Core/ColumnDimensionContext.cs` | Общие данные на запуск: `Grids`, `Options` (ComputeReferences), `MeasureTextTypeId`, `ViewScale` |
 | `Services/ColumnDimensionService.cs` | Per-column отрисовка: две оси (HandOrientation / FacingOrientation), второй и первый ряды; сдвиг текста — `RevitUtils.Helpers.DimensionTextShiftHelper` |
-| `Services/ColumnGeometryService.cs` | Грани колонны по нормали (`Hand`/`Facing`, symbol vs element geometry, дедуп по нормали) и габариты из `GetSweptProfile()` |
+| `Services/ColumnGeometryService.cs` | Габариты сечения из `GetSweptProfile()`; грани колонны по нормали — `RevitUtils.Helpers.DimensionHelper.GetColumnFaceReferences` |
 | `Services/TextMeasureService.cs` | Замер ширины текста размера временной `TextNote` с `doc.Regenerate()` и кэшированием (ширина возвращается в модельных футах для сравнения с длиной линии размера: бумажная ширина `TextNote.Width` × `ViewScale`) |
 | `Services/ColumnSelectionService.cs` | Видимые на виде / выбранные / `PickObjects` (отмена → null) |
 | `Services/ColumnSelectionFilter.cs` | `ISelectionFilter`: только категория «Несущие колонны» (`OST_StructuralColumns`) |
