@@ -23,7 +23,7 @@ internal sealed class DimLog(ILogger? logger)
     // Метка текущей комнаты — для WRN глубоко в ray-fallback.
     public string RoomLabel { get; private set; } = "";
 
-    private int _segments, _noId, _shortCulled, _rayResolved, _rayInverted, _prevInherited;
+    private int _segments, _noId, _shortCulled, _rayResolved, _rayInverted;
     private int _contourGaps;
     private double _maxGapMm;
     private int _gapInserted, _gapCorners, _gapCollinear;
@@ -34,6 +34,7 @@ internal sealed class DimLog(ILogger? logger)
     // Per-room блок: снимок счётчиков на BeginRoom → дельты на FinishRoom.
     private readonly StringBuilder _passes = new();
     private readonly List<InvisibleBoundLog.Hit> _invisibleHits = [];
+    private readonly List<string> _boundHits = [];
     private int _roomNoId;
 
     public void ShortCulled() => _shortCulled++;
@@ -46,8 +47,8 @@ internal sealed class DimLog(ILogger? logger)
     public void MissingBoundaryElement(ElementId elementId) =>
         logger?.LogWarning("boundary-element {Room}: id={ElementId} not found in document", RoomLabel, elementId);
 
-    // Кривая контура без ElementId (сопоставление, луч и prev-id промахнулись) — ERR: линия
-    // уходит в Invisible без привязки к элементу, искать причину только по координатам.
+    // Кривая контура длиннее BoundaryNoIdSkipMaxMm без ElementId (сопоставление и луч
+    // промахнулись) — ERR: линия уходит в Invisible без привязки к элементу.
     public void NoId(double lengthMm, XYZ midpoint)
     {
         _noId++;
@@ -58,9 +59,33 @@ internal sealed class DimLog(ILogger? logger)
             (int)UnitManager.FootToWholeMm(midpoint.X),
             (int)UnitManager.FootToWholeMm(midpoint.Y));
     }
-    public void RayResolved() => _rayResolved++;
-    public void RayInverted() => _rayInverted++;
-    public void PrevInherited() => _prevInherited++;
+
+    // XY (только ≤ BoundaryNoIdSkipMaxMm) или луч нашли ElementId — INF, чтобы в логе
+    // было видно, что привязка сработала, а не тихо пропустила кривую.
+    public void BoundFound(ElementId elementId, double lengthMm, XYZ midpoint, string source)
+    {
+        if (source.StartsWith("ray", StringComparison.Ordinal))
+        {
+            _rayResolved++;
+            if (source == "ray-inverted")
+            {
+                _rayInverted++;
+            }
+        }
+
+        int length = (int)lengthMm;
+        logger?.LogInformation(
+            "boundary-id {Room}: curve {LengthMm} mm at ({Xm} mm; {Ym} mm) via {Source} id={ElementId}",
+            RoomLabel,
+            length,
+            (int)UnitManager.FootToWholeMm(midpoint.X),
+            (int)UnitManager.FootToWholeMm(midpoint.Y),
+            source,
+            elementId);
+
+        _boundHits.Add($"{TopologyXyz.GetRawElementId(elementId)} ({length} mm {source})");
+    }
+
     public void IfcClosed() => _ifcClosed++;
     public void IfcOpen() => _ifcOpen++;
     public void IfcEmpty() => _ifcEmpty++;
@@ -85,6 +110,7 @@ internal sealed class DimLog(ILogger? logger)
     {
         RoomLabel = FormatRoomNumber(room);
         _invisibleHits.Clear();
+        _boundHits.Clear();
         _roomNoId = _noId;
     }
 
@@ -121,6 +147,11 @@ internal sealed class DimLog(ILogger? logger)
         if (noId > 0)
         {
             _ = _passes.Append("    missing element id: ").Append(noId).AppendLine();
+        }
+
+        if (_boundHits.Count > 0)
+        {
+            _ = _passes.Append("    bound: ").Append(string.Join(", ", _boundHits)).AppendLine();
         }
 
         FlushInvisibleBound();
@@ -168,14 +199,13 @@ internal sealed class DimLog(ILogger? logger)
         }
 
         logger?.LogDebug(
-            "room-boundaries: {Raw} segments → {Finish} finish (02) → {Local} local merge (02); no id {NoId}; ray {Ray} (inverted {Inverted}); prev {Prev}; short <{MinMm} mm {ShortCulled}; contour gaps {Gaps} (max {MaxGapMm} mm)",
+            "room-boundaries: {Raw} segments → {Finish} finish (02) → {Local} local merge (02); no id {NoId}; ray {Ray} (inverted {Inverted}); short <{MinMm} mm {ShortCulled}; contour gaps {Gaps} (max {MaxGapMm} mm)",
             _segments,
             finishCount,
             localCount,
             _noId,
             _rayResolved,
             _rayInverted,
-            _prevInherited,
             (int)DimensionThresholds.PreMergeMinSegmentLengthMm,
             _shortCulled,
             _contourGaps,

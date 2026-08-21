@@ -57,9 +57,6 @@ internal static class DimensionThresholds
     public const double MergePerpGapCeilingMm = 1000.0;
     // Допуск сопоставления элементов границы.
     public const double ElementMatchToleranceMm = 300.0;
-    // Ray-fallback и prev-id привязки (шаг 2.5): луч и наследование предыдущего ElementId петли
-    // только для кривых длиной ≥ порога — короче грань не несёт стену.
-    public const double BoundaryIdRayMinLengthMm = 100.0;
     // Max дистанция от середины кривой до грани стены вдоль луча ray-fallback.
     public const double BoundaryIdRayMaxMm = 300.0;
     // Двойной fallback (2.5): зеркальный луч принимается только когда прямое направление не нашло
@@ -69,6 +66,8 @@ internal static class DimensionThresholds
     // В сборе (шаг 2): IFC-кривая с ApproximateLength короче порога не становится сегментом (мелкие
     // ступени контура, мусор). На стадии 02 по видимости ничего не снимается.
     public const double PreMergeMinSegmentLengthMm = 25.0;
+    // Шаг 2.5: кривая без ElementId и длиной ≤ порога не становится сегментом и не логируется.
+    public const double BoundaryNoIdSkipMaxMm = 50.0;
     // Шаг 2, помещение ≥ SmallRoomAreaM2: пара с линией веса Invisible — Δperp ≤ InvisibleMergePerpMm
     // и along-gap ≤ InvisibleMergeAlongGapFactor от CollinearGapMm; иначе остаток идёт дальше.
     // На шаг 6 Invisible не доходит: дотяг/отсев шага 3 выполняется до merge.

@@ -108,13 +108,13 @@ internal static class RoomBoundaryCollector
             openIfc: ifc == IfcKind.Open);
     }
 
-    // Двухфазный обход IFC-петель: (0) закрытие разрывов (вставка / угол / середина) до ElementId;
-    // (1) тесселляция + полигон + прямое сопоставление ElementId по
-    // середине кривой; площадь → внешний = max |area|; полигон регистрируется (RegisterRoomPolygon),
-    // после чего доступна сторона помещения. (2) неопознанные кривые длиннее BoundaryIdRayMinLengthMm —
-    // луч наружу (из той же winding-нормали, что у finish-линий) до ближайшей стены; промах при длине
-    // ≥ BoundaryIdRayMinLengthMm берёт предыдущий валидный ElementId той же петли (замкнуто на первую).
-    // Иначе без ElementId → вес Invisible → отсев на шаге 5.
+    // Обход IFC-петель: (0) закрытие разрывов (вставка / угол / середина) до ElementId;
+    // (1) тесселляция + полигон + прямое сопоставление ElementId по середине кривой в XY
+    // со всеми BoundarySegment с валидным id; площадь → внешний = max |area|; полигон
+    // регистрируется (RegisterRoomPolygon), после чего доступна сторона помещения.
+    // (2) неопознанные кривые — луч наружу (та же winding-нормаль, что у finish-линий)
+    // до ближайшей стены среди всех на виде. Без ElementId и длина ≤ BoundaryNoIdSkipMaxMm —
+    // сегмент не создаётся и не логируется; длиннее → вес Invisible → отсев на шаге 3.
     private enum IfcKind { Closed, Open, Empty }
 
     private static IfcKind ProcessRoom(
@@ -218,23 +218,24 @@ internal static class RoomBoundaryCollector
 
             bool isHole = idx != outerIndex;
 
-            var resolvedIds = new ElementId[curves.Count];
             for (int curveIndex = 0; curveIndex < curves.Count; curveIndex++)
             {
                 (ElementId directId, IList<XYZ> points, XYZ midpoint, double lengthMm) = curves[curveIndex];
-                resolvedIds[curveIndex] = ResolveCurveElementId(directId, lengthMm, midpoint, points, room, wallAxes, log);
-            }
-
-            InheritPreviousElementIds(curves, resolvedIds, log);
-
-            for (int curveIndex = 0; curveIndex < curves.Count; curveIndex++)
-            {
-                (ElementId _, IList<XYZ> points, XYZ midpoint, double lengthMm) = curves[curveIndex];
-                ElementId resolvedId = resolvedIds[curveIndex];
+                ElementId resolvedId = ResolveCurveElementId(directId, lengthMm, midpoint, points, room, wallAxes, log);
 
                 if (resolvedId == ElementId.InvalidElementId)
                 {
+                    if (lengthMm <= DimensionThresholds.BoundaryNoIdSkipMaxMm)
+                    {
+                        continue;
+                    }
+
                     log.NoId(lengthMm, midpoint);
+                }
+                else if (directId != ElementId.InvalidElementId
+                    && lengthMm <= DimensionThresholds.BoundaryNoIdSkipMaxMm)
+                {
+                    log.BoundFound(resolvedId, lengthMm, midpoint, "xy");
                 }
 
                 BoundaryWeight weight = ResolveWeight(resolvedId, view, isHole, invisibleHints, log);
@@ -284,11 +285,6 @@ internal static class RoomBoundaryCollector
             return directId;
         }
 
-        if (lengthMm <= DimensionThresholds.BoundaryIdRayMinLengthMm)
-        {
-            return ElementId.InvalidElementId;
-        }
-
         ElementId rayId = ResolveByWallRay(midpoint, points, room, wallAxes, out bool viaMirror, log);
 
         if (rayId == ElementId.InvalidElementId)
@@ -296,48 +292,8 @@ internal static class RoomBoundaryCollector
             return ElementId.InvalidElementId;
         }
 
-        log.RayResolved();
-        if (viaMirror)
-        {
-            log.RayInverted();
-        }
-
+        log.BoundFound(rayId, lengthMm, midpoint, viaMirror ? "ray-inverted" : "ray");
         return rayId;
-    }
-
-
-    // Замкнутая петля: «предыдущий» у первой кривой — последний валидный id той же петли.
-    // Короче BoundaryIdRayMinLengthMm (100 мм) не наследуют — их всё равно снимет шаг 2 / 7.
-    private static void InheritPreviousElementIds(
-        List<(ElementId DirectId, IList<XYZ> Points, XYZ Midpoint, double LengthMm)> curves,
-        ElementId[] resolvedIds,
-        DimLog log)
-    {
-        ElementId previousId = ElementId.InvalidElementId;
-        for (int index = resolvedIds.Length - 1; index >= 0; index--)
-        {
-            if (resolvedIds[index] != ElementId.InvalidElementId)
-            {
-                previousId = resolvedIds[index];
-                break;
-            }
-        }
-
-        for (int index = 0; index < resolvedIds.Length; index++)
-        {
-            if (resolvedIds[index] == ElementId.InvalidElementId
-                && curves[index].LengthMm >= DimensionThresholds.BoundaryIdRayMinLengthMm
-                && previousId != ElementId.InvalidElementId)
-            {
-                resolvedIds[index] = previousId;
-                log.PrevInherited();
-            }
-
-            if (resolvedIds[index] != ElementId.InvalidElementId)
-            {
-                previousId = resolvedIds[index];
-            }
-        }
     }
 
 
@@ -445,18 +401,25 @@ internal static class RoomBoundaryCollector
     }
 
 
-    // Ближайшая грань к midpoint кривой (допуск ElementMatchToleranceMm). Project — вызов Revit API,
-    // поэтому кандидат сначала отсекается арифметикой: |p − center| − radius — точная нижняя оценка
-    // расстояния до кривой, ей же отсекаются заведомо худшие кандидаты и всё, что дальше допуска
-    // (bestDistance стартует с него — победитель тот же, что при прежнем «минимум, потом допуск»).
+    // Ближайшая грань к midpoint кривой в XY (допуск ElementMatchToleranceMm). Свободная грань
+    // без ElementId не участвует — иначе затеняет стену. Project — вызов Revit API, поэтому
+    // кандидат сначала отсекается арифметикой: |p − center| − radius в XY — нижняя оценка
+    // расстояния до кривой; ей же отсекаются заведомо худшие и всё, что дальше допуска.
     private static ElementId ResolveElementId(XYZ midpoint, List<MatchCandidate> candidates)
     {
         ElementId bestId = ElementId.InvalidElementId;
         double bestDistance = _elementMatchTolerance;
+        TopologyPoint mid = TopologyXyz.ToTopologyPoint(midpoint);
 
         foreach (MatchCandidate candidate in candidates)
         {
-            if (midpoint.DistanceTo(candidate.Center) - candidate.Radius >= bestDistance)
+            if (candidate.Id == ElementId.InvalidElementId)
+            {
+                continue;
+            }
+
+            TopologyPoint center = TopologyXyz.ToTopologyPoint(candidate.Center);
+            if (mid.DistanceTo(center) - candidate.Radius >= bestDistance)
             {
                 continue;
             }
@@ -465,7 +428,7 @@ internal static class RoomBoundaryCollector
 
             if (projection is not null)
             {
-                double distance = midpoint.DistanceTo(projection.XYZPoint);
+                double distance = mid.DistanceTo(TopologyXyz.ToTopologyPoint(projection.XYZPoint));
 
                 if (distance < bestDistance)
                 {

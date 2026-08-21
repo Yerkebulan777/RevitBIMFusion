@@ -144,20 +144,23 @@ interior всегда остаётся слева от обхода (polygon-wit
 ### 2.5 — привязка кривой к элементу (ElementId)
 
 `ResolveElementId(midpoint, candidates)`: midpoint кривой проецируется на кривую каждого кандидата
-(исходные `BoundarySegment` из 2.2) — берётся ближайший в пределах `ElementMatchToleranceMm`
-(300 мм) и его `ElementId`.
+(исходные `BoundarySegment` из 2.2, **все** петли комнаты) — в допуск идёт XY-расстояние
+(`TopologyPoint`, Z отбрасывается); свободная грань с `InvalidElementId` не участвует.
+Берётся ближайший в пределах `ElementMatchToleranceMm` (300 мм) и его `ElementId`.
 
-Промах и длина ≥ `BoundaryIdRayMinLengthMm` (100 мм) → ray-fallback по наружной нормали (winding
-сопоставление подхорды с ребром полигона 2.4): луч до ближайшей стены активного вида; грань ближе
+Промах → ray-fallback по наружной нормали (winding-сопоставление подхорды с ребром полигона 2.4)
+для кривой любой длины: луч до ближайшей стены активного вида; грань ближе
 `BoundaryIdRayMaxMm` (300 мм) → её `ElementId`. Двойной fallback: промах прямого луча → зеркальный;
 принимается только если прямое направление не нашло стены ближе `BoundaryIdRayMirrorMinRatio` (2×)
 раз — иначе это соседняя стена по другую сторону, а не инверсия знака (WRN `[DEBUG-ray] winding inverted`).
 
-Промах в обе стороны → предыдущий валидный `ElementId` той же IFC-петли (у первой кривой — последний
-валидный: обход замкнут); короче 100 мм не наследуют. Кривая без ElementId → ERR
+Кривая без ElementId и длиной ≤ `BoundaryNoIdSkipMaxMm` (50 мм) не становится сегментом
+и не пишется в лог. Длиннее → ERR
 `boundary-id {Room}: curve {LengthMm} mm at ({Xm} mm; {Ym} mm) has no element id` (длина и середина
-кривой — искать на плане) и вес `Invisible` (срез всегда на шаге 3). Счётчики в сводке
-`room-boundaries: …`: `ray`, `inverted`, `prev`, `no id`.
+кривой — искать на плане) и вес `Invisible` (срез всегда на шаге 3). Поиск сработал → INF
+`boundary-id {Room}: curve {LengthMm} mm at ({Xm} mm; {Ym} mm) via {Source} id={ElementId}`:
+`xy` (только ≤ 50 мм), `ray`, `ray-inverted`. В `Per-room pipeline` — `bound:`. Счётчики в сводке
+`room-boundaries: …`: `ray`, `inverted`, `no id`.
 
 ### 2.5a — вес грани
 
@@ -441,13 +444,13 @@ Merge — **внутри помещения**, только коллинеарн
 | `WallByWidthMaxMm` | 150 мм | тот же fallback: 51…150 мм → Wall; 0 / витраж / > 150 мм → Auxiliary |
 | `WallReachLengthFactor` | 0.5 | порог дотяга конца (шаг 3, веса кроме `RoomHole`) до оси стены — доля длины самой линии (L/2); `RoomHole` — без порога, цель по правилам Grid-приоритета |
 | `PreMergeMinSegmentLengthMm` | 25 мм | первое место отсева (шаг 2): IFC-кривая с `ApproximateLength` короче порога не становится сегментом; не хорды тесселляции; полигон комнаты не трогается |
+| `BoundaryNoIdSkipMaxMm` | 50 мм | шаг 2.5: кривая без ElementId и длиной ≤ порога не становится сегментом и не логируется |
 | `InvisibleMergeAlongGapFactor` | 1 % | шаг 2: доля обычного `CollinearGapMm` (и ×3 для `RoomHole`) для пары с линией веса `Invisible` → 10 мм при 1000 мм, вместе с `InvisibleMergePerpMm` |
 | `InvisibleMergePerpMm` | 50 мм | max Δperp для пары с линией веса `Invisible` **только шаг 2** (комната ≥ 10 м²); на шаг 6 `Invisible` не доходит — отсев шага 3 до merge |
 | `IfcLoopGapMm` | 500 мм | разрыв IFC-петли (2.3), если это не угол: больше — вставить ребро, меньше — середина коллинеарных; угол Г закрывается всегда; ElementId после этого |
 | `IfcLoopCollinearPerpMm` | 50 мм | max \|Δperp\| для «коллинеарны» при разрыве < `IfcLoopGapMm` |
 | `PostMergeMinLengthMm` | — | историческое имя порога 100 мм; актуальная таблица — `MinLengthMmForWeight` (шаг 3) |
-| `ElementMatchToleranceMm` | 300 мм | IFC ↔ `BoundarySegment`; при промахе — ray-fallback по наружной нормали, затем prev-id той же петли при длине ≥ 100 мм (2.5) |
-| `BoundaryIdRayMinLengthMm` | 100 мм | луч и prev-id только для кривых ≥ порога (2.5) |
+| `ElementMatchToleranceMm` | 300 мм | IFC ↔ `BoundarySegment` в XY; при промахе — ray-fallback по наружной нормали среди всех стен вида (2.5) |
 | `BoundaryIdRayMaxMm` | 300 мм | max дистанция луча до грани стены (2.5) |
 | `BoundaryIdRayMirrorMinRatio` | 2× | двойной fallback (2.5): зеркальное попадание принимается, только если прямое направление дальше зеркального минимум в это число раз |
 | `SmallRoomAreaM2` | 10 м² | шаг 2: ниже порога `Invisible` не участвует в локальном merge; шаг 6.2 `sharedSmall`. Совпадает с `RoomOffsetMediumAreaM2` случайно |
@@ -513,7 +516,7 @@ Merge — **внутри помещения**, только коллинеарн
 | Пропала стена между двумя малыми помещениями | `sharedSmall` (6.2): счётчик `shared duplicates {SharedSmall}` в `line cull:`; линия длиннее 5000 мм сохраняется, иначе из пары остаётся линия с большим `Rooms.Count`, при равенстве — длиннее, затем с большей суммой площадей `Rooms`; если и площади совпали — обе остаются |
 | Пропала короткая линия у длинной параллельной | вложенные встречные (6.3): `room-drop final: {Reason}, {LengthMm} mm, rooms {Rooms}, ids {Ids}; cover {CoverLengthMm} mm, rooms {CoverRooms}, ids {CoverIds}` — покрывающая в хвосте `cover`; счётчик `nested opposite {Nested}` в `line cull:`; зазор смещённых линий ≤ 500 мм, встречные нормали, along одной целиком внутри другой, меньше помещений (или при равенстве короче, затем меньшая сумма площадей). В очень узком коридоре (offset-зазор ≤ 500 мм) то же правило ложно режет (паттерн ЛК) |
 | Две стороны шахты/колонны вместо одной | hole-пара (6.1): `room-hole: пар {P}, удлинено концов {H}, отсеяно {Dropped}`; одиночный `RoomHole` без пары — только merge на шагах 2 и 6 |
-| Грань без элемента | кривая без ElementId после ray-fallback и без prev-id → ERR `boundary-id {Room}: …` на каждую такую кривую, вес 5 (`Invisible`), срез всегда на шаге 3 (`room-drop short: {Reason}, ids {Ids}`); счётчик `no id {NoId}` в `room-boundaries: …`, строка `missing element id` в `Per-room pipeline` |
+| Грань без элемента | кривая длиннее 50 мм без ElementId после XY-сопоставления и ray-fallback → ERR `boundary-id {Room}: …`, вес 5 (`Invisible`), срез на шаге 3; ≤ 50 мм без id — тихо не сегмент. Поиск сработал → INF `boundary-id {Room}: … via {Source} id={ElementId}` и `bound:` в `Per-room pipeline`. Счётчик `no id {NoId}` в `room-boundaries: …` (только > 50 мм), строка `missing element id` в `Per-room pipeline` |
 | Комната целиком ушла в Invisible | grep `invisible-bound {Room}: …` — одна строка на комнату (шаг 2.5): `no-id` / `missing` / `sep` / `hidden:hide` / `hidden:cat` / `hidden:workset` / `hidden:view` + толщина и «Группа модели» у стен; валидный id без элемента — WRN `boundary-element {Room}: id={ElementId} not found in document`. На шаге 3 — `room-drop short: {Reason}, ids {Ids}`. `hidden:view … Отделка 20mm` при видимых стенах на плане — отделка с RB on: стадия 02 должна снять её (`disabled {N} thin-hidden` в `RB enabled …`) |
 | Стена привязалась не к той грани / офсет в другую сторону | подозрение на инверсию winding-нормали — grep `[DEBUG-ray] winding inverted` (WRN); принято через зеркальный луч (2.5), счётчик `inverted {N}` |
 | Линия съехала со стены / нарисована под углом | базис и смещение группы — у самой длинной грани, взвешены по длине (шаг 2); если косая — проверить ортонормированность `Perpendicular` (2.7) и WRN `RoomSide fail` |
