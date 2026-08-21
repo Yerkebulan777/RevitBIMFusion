@@ -48,6 +48,7 @@ internal static class DimensionThresholds
     // Допуск поперечного сближения границ при merge (Δperp) — ступень L ≤ 3 м и плоский
     // Δperp дотяга коллинеарных разрывов (02). Дальше — ступени ResolveMergePerpGapMm.
     public const double FinishBoundaryMergeMm = 300.0;
+
     // Ступени Δperp merge (шаги 3 и 6) по средней длине двух линий пары.
     // L ≤ 3 м → 300; 3 м < L ≤ 5 м → 500; L > 5 м → 1000 (потолок).
     public const double MergePerpGapShortLengthMm = 3000.0;
@@ -128,6 +129,7 @@ internal static class DimensionThresholds
     public const double RoomInteriorStepMm = 50.0;
     // Смещение тестовой точки от границы помещения.
     public const double RoomPolygonProbeMm = 150.0;
+
 
     public static double ResolveRoomOffsetMm(double roomAreaM2, double faceLengthMm, double inwardNormalX, double inwardNormalY)
     {
