@@ -48,7 +48,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 var styles = DebugWorksets.Ensure(doc);
 
                 // 02/03/06 — отладочный шум: скрыты в ВГ, включаются вручную (шаблон вида — молча).
-                _ = PlanDebugLineHelper.TryHideLineStyles(doc, view, DebugWorksets.HiddenStageNames, log.Logger);
+                PlanDebugLineHelper.TryHideLineStyles(doc, view, DebugWorksets.HiddenStageNames, log.Logger);
 
                 perimeterDrawn = DrawPerimeterLines(view, perimeterFindResult, styles.Perimeter);
                 roomDrawn = DrawRoomLines(view, stages, styles, log);
