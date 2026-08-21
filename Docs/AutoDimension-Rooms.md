@@ -411,7 +411,7 @@ Merge — **внутри помещения**, только коллинеарн
 Оси — один `CollectWallAxes` на вид (тесселяция дуг, не витраж; толщина и видимость не фильтруются).
 Попадание — отрезок оси, не бесконечная прямая; дуговая стена с несколькими кусками даёт один Id.
 Параллельная Bound-стена в пересечения не попадает — она уже есть как BoundId.
-Чистая геометрия — `RoomLineDimensionIds.Collect` (net8-тесты). `NewDimension` — следующий шаг.
+Чистая геометрия — `RoomLineDimensionIds.Collect` (net8-тесты). После cull TX отрисовки вызывает `PlanLineDimensioner.TryCreate` по `RoomLine.DimensionElementIds`: стена вдоль → торцы (`GetWallCutEdgeReferences`), стена поперёк → грани с нормалью вдоль линии (`GetWallFaceReferences`), колонна → грани. < 2 ссылок → пропуск. Лог: `dimensions: created {Created}, skip {Skip}`.
 
 ---
 

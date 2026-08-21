@@ -4,7 +4,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 Только активный `ViewPlan` (Floor Plan, `Discipline` Architectural, ориентация Project North) + `GenLevel`.
 Оси Grid не участвуют, кроме дотяга `RoomHole` (шаги 3 и 7).
 
-Результат — отладочные `DetailLine` периметра и помещений (выделение периметральных элементов в Revit не выполняется).
+Результат — отладочные `DetailLine` периметра и помещений и линейные размеры типа `RevitBIMFusion DIM` по `DimensionElementIds` (выделение периметральных элементов в Revit не выполняется).
 
 | | |
 |---|---|
@@ -38,7 +38,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 
 | Документ | Содержание |
 |----------|-----------|
-| [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) | Стадия 1: сбор элементов, flood-fill периметр, debug-контур (чёрные/красные линии) |
+| [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) | Стадия 1: сбор элементов, flood-fill периметр, debug-контур (чёрные/красные линии) + Id элементов вдоль сторон |
 | [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | Стадии 2 / 3 / 6 / 7: временный Room Bounding (`TransactionGroup` + Commit + откат группы), finish-контур + ElementId + вес + локальный merge, offset + дотягивание + отсев по длине/весу, общий merge, hole-пары и отсев дублей (финал), отрисовка |
 
 ## Фазы транзакций

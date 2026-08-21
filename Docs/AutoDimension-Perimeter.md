@@ -26,7 +26,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 |---|---|---|---|
 | 1 | Собрать элементы с активного вида | `ViewHelper.CollectVisibleElements` | `ViewPlan` → `Element[]` |
 | 2 | Найти периметр: flood-fill по сетке «снаружи» | `PerimeterElementFinder.FindPerimeterElements` | `Element[]` → `PerimeterFindResult` (элементы + сырые оси + `FloodGrid`) |
-| 3 | Отладочный контур (offset наружу) | `PlanDimensionCoordinator` → `PerimeterContour` → `PerimeterContourOffset` | `PerimeterFindResult` → `DetailLine` (`01 DIM Perim`) |
+| 3 | Отладочный контур (offset наружу) + Id вдоль сторон | `PlanDimensionCoordinator` → `PerimeterContour` → `PerimeterLineDimensionIds` → `PerimeterContourOffset` | `PerimeterFindResult` → `DetailLine` (`01 DIM Perim`) с `DimensionElementIds` |
 
 Фазы транзакций: шаги 1–2 вне TX отрисовки (шаг 1 — своя TX с откатом вида). Шаг 3 — в TX отрисовки
 вместе со стадиями помещений. Room Bounding — не шаг периметра: `TransactionGroup` + Commit + откат
@@ -88,9 +88,9 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
    6. переклассификация hang→spur.
    Результат: рёбра с обоими углами; висящие концы идут отдельно, только для диагностики (красные).
 5. Fallback, если контур не замкнулся (`FailureReason != null`): (1) `TryStitch` по прямым чёрным осям (без Dropped / колонн / дуг, порог `ContourFacadeExtendMaxMm` 5000 мм); (2) иначе обычный tip-stitch с `ContourRayMaxExtensionMm`. Успех любого прохода подменяет рёбра.
-6. Рёбра → Revit `Line` (параллельность стене, пределы координат, `ShortCurveTolerance`); оси висящих участков — отдельно, без колонн и дуг.
-7. `PerimeterContourOffset.Apply`: каждая чёрная сторона — `CreateOffset` на `PerimeterOffsetMm` (1000 мм); знак «наружу» — по flood-grid из `FloodGrid` (пробы midpoint ± offset; fallback на центроид, если grid отсутствует или обе пробы одинаковы); линия без компонент, `CurveLoop` и стыковки; сбой `CreateOffset` → исходная линия + warning.
-8. Отрисовка: TX отрисовки (вместе со стадиями помещений).
+6. Рёбра → Revit `ContourLine` (параллельность стене, пределы координат, `ShortCurveTolerance`); оси висящих участков — отдельно, без колонн и дуг. На каждую сторону — `DimensionElementIds`: BoundId ребра ∪ сырые оси стен/колонн **вдоль** линии (`PerimeterLineDimensionIds.Collect`, до offset; параллель ≤ `MergePairDegrees` 0.5°, Δperp ≤ `ContourCollinearPerpMm` 500 мм, overlap along включая концы). Источник осей — boxed-стены + оси колонн **до** merge (merge оставляет один `SourceId` — самый длинный). Поперечные стены не собираются (это BoundId-аналог комнат, не ∪ перпендикуляров стадии 07).
+7. `PerimeterContourOffset.Apply`: каждая чёрная сторона — `CreateOffset` на `PerimeterOffsetMm` (1000 мм); Id копируются; знак «наружу» — по flood-grid из `FloodGrid` (пробы midpoint ± offset; fallback на центроид, если grid отсутствует или обе пробы одинаковы); линия без компонент, `CurveLoop` и стыковки; сбой `CreateOffset` → исходная линия + warning.
+8. Отрисовка: TX отрисовки (вместе со стадиями помещений). После отрисовки offset-сторон (не hang) — одна размерная цепочка на сторону по `ContourLine.DimensionElementIds` (`PlanLineDimensioner.TryCreate`). Висящие оси не образмериваются.
 
 Один и тот же набор осевых точек и направлений используется от finder до Revit-линий.
 

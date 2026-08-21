@@ -50,8 +50,48 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 // 02/03/06 — отладочный шум: скрыты в ВГ, включаются вручную (шаблон вида — молча).
                 PlanDebugLineHelper.TryHideLineStyles(doc, view, DebugWorksets.HiddenStageNames, log.Logger);
 
-                perimeterDrawn = DrawPerimeterLines(view, perimeterFindResult, styles.Perimeter);
+                DimensionType? dimensionType = PlanLineDimensioner.EnsureType(doc, log.Logger);
+                if (dimensionType is not null)
+                {
+                    PlanLineDimensioner.RemovePrevious(doc, view, dimensionType, log.Logger);
+                }
+
+                (int perimeterCount, IReadOnlyList<PerimeterContour.ContourLine> perimeterLines) =
+                    DrawPerimeterLines(view, perimeterFindResult, styles.Perimeter);
+                perimeterDrawn = perimeterCount;
                 roomDrawn = DrawRoomLines(view, stages, styles, log);
+
+                int created = 0;
+                int skip = 0;
+                if (dimensionType is not null)
+                {
+                    foreach (PerimeterContour.ContourLine contourLine in perimeterLines)
+                    {
+                        Tally(PlanLineDimensioner.TryCreate(
+                            view, contourLine.Geometry, contourLine.DimensionElementIds, dimensionType, log.Logger));
+                    }
+
+                    foreach (RoomLine roomLine in stages.Culled)
+                    {
+                        Tally(TryBuildDimensionLine(view, roomLine, out Line dimLine)
+                            && PlanLineDimensioner.TryCreate(
+                                view, dimLine, roomLine.DimensionElementIds, dimensionType, log.Logger));
+                    }
+                }
+
+                log.Logger?.LogInformation("dimensions: created {Created}, skip {Skip}", created, skip);
+
+                void Tally(bool ok)
+                {
+                    if (ok)
+                    {
+                        created++;
+                    }
+                    else
+                    {
+                        skip++;
+                    }
+                }
             },
             log.Logger))
         {
@@ -67,8 +107,9 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     }
 
     // Периметр: контур (шаг 3) → offset наружу → отрисовка валидных сторон (чёрный) и висящих
-    // осей (красный) стилем `01 DIM Perim`.
-    private static int DrawPerimeterLines(View view, PerimeterFindResult perimeter, ElementId lineStyleId)
+    // осей (красный) стилем `01 DIM Perim`. Offset-стороны возвращаются для размера; hang — нет.
+    private static (int Drawn, IReadOnlyList<PerimeterContour.ContourLine> OffsetLines) DrawPerimeterLines(
+        View view, PerimeterFindResult perimeter, ElementId lineStyleId)
     {
         PerimeterContour.BuildResult result = PerimeterContour.Build(
             perimeter.RawWallSegments,
@@ -79,22 +120,27 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         int drawnValid = DrawLines(view, offset.Lines, DebugWorksets.PerimeterColor, "perimeter contour", lineStyleId);
         int drawnHang = DrawLines(view, result.HangLines, DebugWorksets.PerimeterHangColor, "perimeter contour: hanging", lineStyleId);
 
-        return drawnValid + drawnHang;
+        return (drawnValid + drawnHang, offset.Lines);
     }
 
     // Тот же паттерн, что DrawRoomLines: PlanDebugLineHelper.TryDraw сам обрабатывает отказы API,
-    // отдельная SubTransaction на линию не нужна.
+    // отдельная SubTransaction на линию не нужна. DimensionElementIds на ContourLine — для
+    // последующего размера, на debug-отрисовку не влияют.
     private static int DrawLines(
-        View view, IReadOnlyList<Line> lines, Color color, string context, ElementId lineStyleId)
+        View view,
+        IReadOnlyList<PerimeterContour.ContourLine> lines,
+        Color color,
+        string context,
+        ElementId lineStyleId)
     {
         int drawn = 0;
 
-        foreach (Line line in lines)
+        foreach (PerimeterContour.ContourLine contourLine in lines)
         {
             if (PlanDebugLineHelper.TryDraw(
                     view.Document,
                     view,
-                    line,
+                    contourLine.Geometry,
                     color,
                     PlanDebugLineHelper.DefaultWeight,
                     null,
