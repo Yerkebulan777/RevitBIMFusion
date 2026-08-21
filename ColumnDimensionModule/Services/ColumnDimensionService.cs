@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using ColumnDimensionModule.Core;
 using Microsoft.Extensions.Logging;
+using RevitUtils.Helpers;
 
 namespace ColumnDimensionModule.Services;
 
@@ -30,7 +31,7 @@ internal static class ColumnDimensionService
 
         // Ось вдоль HandOrientation: размерная линия через центр, длина — габарит по X профиля.
         var boundHand = Line.CreateBound(point - (sizeX / 2 * hand), point + (sizeX / 2 * hand));
-        if (!DimensionAxis(column, boundHand, dimDirection: hand, offsetDirection: facing.Negate(),
+        if (!DimensionAxis(column, boundHand, offsetDirection: facing.Negate(),
                 crossSize: sizeY, gridDirection: facing, faceDirection: 0, options, context, logger))
         {
             return;
@@ -38,7 +39,7 @@ internal static class ColumnDimensionService
 
         // Ось вдоль FacingOrientation: размерная линия через центр, длина — габарит по X профиля.
         var boundFacing = Line.CreateBound(point - (sizeX / 2 * facing), point + (sizeX / 2 * facing));
-        _ = DimensionAxis(column, boundFacing, dimDirection: facing, offsetDirection: hand,
+        _ = DimensionAxis(column, boundFacing, offsetDirection: hand,
             crossSize: sizeX, gridDirection: hand, faceDirection: 1, options, context, logger);
     }
 
@@ -46,7 +47,6 @@ internal static class ColumnDimensionService
     private static bool DimensionAxis(
         FamilyInstance column,
         Line bound,
-        XYZ dimDirection,
         XYZ offsetDirection,
         double crossSize,
         XYZ gridDirection,
@@ -64,9 +64,6 @@ internal static class ColumnDimensionService
             references.Append(face.Reference);
         }
 
-        int scale = context.ViewScale;
-        double twoMmScaled = TwoMmFt * scale;
-
         if (options.SecondRowEnabled)
         {
             XYZ offset = offsetDirection * (crossSize + options.SecondRowIndentFt);
@@ -76,13 +73,7 @@ internal static class ColumnDimensionService
                 return false;
             }
 
-            double textWidth = TextMeasureService.MeasureTextWidth(doc, view, dimension.ValueString, context.MeasureTextTypeId, scale);
-            if (textWidth > bound.Length)
-            {
-                XYZ position = dimension.TextPosition
-                    + (dimDirection * ((bound.Length / 2) + (textWidth / 2) + twoMmScaled));
-                SetDimensionTextPosition(doc, dimension, position);
-            }
+            ShiftOverflowingEndTexts(dimension, bound, context);
         }
 
         if (options.FirstRowEnabled)
@@ -103,26 +94,7 @@ internal static class ColumnDimensionService
                 Dimension? dimension = CreateDimensionWithOffset(doc, view, bound, references, options.DimensionType, offset, logger);
                 if (dimension is not null)
                 {
-                    bool shiftLeft = true;
-                    foreach (DimensionSegment segment in dimension.Segments)
-                    {
-                        double? segmentLength = segment.Value;
-                        if (!segmentLength.HasValue)
-                        {
-                            continue;
-                        }
-
-                        double textWidth = TextMeasureService.MeasureTextWidth(doc, view, segment.ValueString, context.MeasureTextTypeId, scale);
-                        if (textWidth <= segmentLength.Value)
-                        {
-                            continue;
-                        }
-
-                        double amount = (segmentLength.Value / 2) + (textWidth / 2) + twoMmScaled;
-                        XYZ position = segment.TextPosition + ((shiftLeft ? -1 : 1) * dimDirection * amount);
-                        SetSegmentTextPosition(doc, segment, position);
-                        shiftLeft = !shiftLeft;
-                    }
+                    ShiftOverflowingEndTexts(dimension, bound, context);
                 }
             }
         }
@@ -151,20 +123,13 @@ internal static class ColumnDimensionService
         }
     }
 
-    private static void SetDimensionTextPosition(Document doc, Dimension dimension, XYZ position)
+    private static void ShiftOverflowingEndTexts(Dimension dimension, Line bound, ColumnDimensionContext context)
     {
-        using Transaction transaction = new(doc);
-        _ = transaction.Start("Переместить текст размера");
-        dimension.TextPosition = position;
-        _ = transaction.Commit();
-    }
-
-    private static void SetSegmentTextPosition(Document doc, DimensionSegment segment, XYZ position)
-    {
-        using Transaction transaction = new(doc);
-        _ = transaction.Start("Переместить текст сегмента размера");
-        segment.TextPosition = position;
-        _ = transaction.Commit();
+        DimensionTextShiftHelper.ShiftOverflowingEndTexts(
+            dimension,
+            text => TextMeasureService.MeasureTextWidth(context.Doc, context.View, text ?? string.Empty, context.MeasureTextTypeId, context.ViewScale),
+            TwoMmFt * context.ViewScale,
+            bound.Direction);
     }
 
     /// <summary>Первая ось, пересекающая размерную линию и направленная параллельно gridDirection.</summary>

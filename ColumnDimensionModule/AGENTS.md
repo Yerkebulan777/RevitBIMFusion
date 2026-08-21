@@ -12,7 +12,7 @@
 | `Core/ColumnDimensionOptions.cs` | Выбор пользователя из диалога (`DimensionVisibleInView`, ряды + отступы мм → футы через `UnitManager`) |
 | `Core/ColumnDimensionResult.cs` | `Success` / `Cancelled` / `Failure(message)` |
 | `Core/ColumnDimensionContext.cs` | Общие данные на запуск: `Grids`, `Options` (ComputeReferences), `MeasureTextTypeId`, `ViewScale` |
-| `Services/ColumnDimensionService.cs` | Per-column отрисовка: две оси (HandOrientation / FacingOrientation), второй и первый ряды; сдвиг текста при ширине > длины линии/сегмента |
+| `Services/ColumnDimensionService.cs` | Per-column отрисовка: две оси (HandOrientation / FacingOrientation), второй и первый ряды; сдвиг текста — `RevitUtils.Helpers.DimensionTextShiftHelper` |
 | `Services/ColumnGeometryService.cs` | Грани колонны по нормали (`Hand`/`Facing`, symbol vs element geometry, дедуп по нормали) и габариты из `GetSweptProfile()` |
 | `Services/TextMeasureService.cs` | Замер ширины текста размера временной `TextNote` в своей транзакции; ширина заметки переводится в модельные футы умножением на масштаб вида и затем сравнивается с длиной линии |
 | `Services/ColumnSelectionService.cs` | Видимые на виде / выбранные / `PickObjects` (отмена → null) |
@@ -40,7 +40,7 @@
 Исходник — дизассемблированный `ColumnDimensioner.dll` (Revit 2019). Перенесено поведение 1:1:
 - `num8`/`num9` из `GetSweptProfile()` — габариты сечения вдоль X/Y семейства (обе размерные линии строятся длиной `num8`).
 - Второй ряд: размер на гранях; первый ряд: размер + ссылка на первую пересекающую ось (перпендикулярная) из `grid[opt]`.
-- Сдвиг текста при ширине текста > длины линии — по `dimDirection`, сегменты первого ряда — поочерёдно в обе стороны.
+- Сдвиг текста при ширине > длины линии/сегмента: `DimensionTextShiftHelper` (концы вдоль `dimension.Curve` наружу; середина не трогается; размер без `Segments` — `Dimension.TextPosition`).
 - Начало каждой операции — отдельная транзакция (как в оригинале): создание+move, замер ширины, сдвиг текста.
 - Сбой создания размера второго ряда → колонна пропускается целиком (как `continue` оригинала).
 - Временный тип текста `tmpTT` создаётся под оформление выбранного типа размера, в конце удаляется (сбой удаления не роняет результат — предупреждение).
