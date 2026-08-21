@@ -9,5 +9,5 @@ public class RoomHoleMergeGapTests
     public void HoleMergeGapIsTripleCollinearGap() =>
         Assert.Equal(
             3000.0,
-            DimensionThresholds.CollinearGapMm * DimensionThresholds.RoomHoleMergeGapFactor);
+            DimensionThresholds.CollinearGapMm * DimensionThresholds.RoomHoleMergeGap);
 }

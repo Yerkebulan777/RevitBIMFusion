@@ -8,15 +8,17 @@ namespace AutoDimensionModule.Services;
 internal static class RoomLineMerger
 {
     private static readonly double _parallelTolerance = RoomLineAngleTolerance.MergePairParallelSin;
-    private static readonly double _collinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
-    private static readonly double _roomHoleCollinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm * DimensionThresholds.RoomHoleMergeGapFactor);
     private static readonly double _invisibleMergePerpFt = UnitManager.MmToFoot(DimensionThresholds.InvisibleMergePerpMm);
 
     private static double ResolveCollinearGapFt(RoomLine left, RoomLine right)
     {
-        return left.Weight == BoundaryWeight.RoomHole || right.Weight == BoundaryWeight.RoomHole
-            ? _roomHoleCollinearGapFt
-            : _collinearGapFt;
+        if (left.Weight != BoundaryWeight.RoomHole && right.Weight != BoundaryWeight.RoomHole)
+        {
+            return UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
+        }
+
+        // Δcollinear-порог пары с RoomHole = 3000 мм
+        return UnitManager.MmToFoot(DimensionThresholds.RoomHoleMergeGap);
     }
 
     // Δperp-порог пары — по средней длине двух линий: ступени ResolveMergePerpGapMm
