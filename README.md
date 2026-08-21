@@ -40,6 +40,7 @@ Build rules: [`CONTRIBUTING.md`](CONTRIBUTING.md), [`STYLEGUIDE.md`](STYLEGUIDE.
 | [`Docs/Architecture.md`](Docs/Architecture.md) | Structure, commands |
 | [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) | Worker XML contract |
 | [`Docs/AutoDimension.md`](Docs/AutoDimension.md) | Auto-dimension: overview + links to perimeter & rooms algorithms |
+| [`Docs/Master_Algorithm_Flow.md`](Docs/Master_Algorithm_Flow.md) | Auto-dimension: high-level pipeline navigation (stages 1–7) |
 | [`Docs/AutoDimension-Perimeter.md`](Docs/AutoDimension-Perimeter.md) | Perimeter: flood-fill, contour, Room Bounding |
 | [`Docs/AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md) | Rooms: IFC contour, offset, merge, filter, draw |
 | Module `AGENTS.md` | Per-module AI guides — see [`CLAUDE.md`](CLAUDE.md) |
