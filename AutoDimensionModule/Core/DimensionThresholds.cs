@@ -88,11 +88,13 @@ internal static class DimensionThresholds
     // Площадь, ниже которой помещение считается малым: шаг 3 снимает все грани веса Invisible
     // до merge; шаг 6.2 — sharedSmall.
     public const double SmallRoomAreaM2 = 10.0;
+    // Длинные shared-линии не считаются дублями: граница может быть реальной стороной помещения.
+    public const double SharedBoundaryKeepLengthMm = 5000.0;
     // Допуск длины общей границы помещений.
     public const double SharedBoundaryLengthToleranceMm = 300.0;
     // Max зазор смещённых параллельных линий со встречными нормалями: короткая, целиком вложенная
     // по длине, отсеивается (шаг 6.3).
-    public const double NestedOppositeMaxGapMm = 1500.0;
+    public const double NestedOppositeMaxGapMm = 1000.0;
 
     // Множитель CollinearGapMm для пар merge с участием RoomHole (шаг 3).
     public const double HoleCollinearMergeGap = 3000;
