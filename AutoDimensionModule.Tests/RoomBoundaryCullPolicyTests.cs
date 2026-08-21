@@ -12,8 +12,22 @@ public class RoomBoundaryCullPolicyTests
         Assert.Equal(expected, RoomBoundaryCullPolicy.ShouldCullSharedDuplicate(lengthMm));
 
     [Theory]
-    [InlineData(1000, true)]
-    [InlineData(1001, false)]
-    public void NestedOffsetGapStopsAboveOneMeter(double gapMm, bool expected) =>
+    [InlineData(500, true)]
+    [InlineData(501, false)]
+    public void NestedOffsetGapStopsAboveFiveHundredMm(double gapMm, bool expected) =>
         Assert.Equal(expected, RoomBoundaryCullPolicy.IsNestedOffsetGapAllowed(gapMm));
+
+    [Theory]
+    [InlineData(1, 4000, 3, 500, true)]
+    [InlineData(3, 500, 1, 4000, false)]
+    [InlineData(2, 1000, 2, 2000, true)]
+    [InlineData(2, 2000, 2, 1000, false)]
+    [InlineData(2, 1000, 2, 1000, false)]
+    public void DuplicateKeepsMoreRoomsThenLonger(
+        int roomCount,
+        double lengthMm,
+        int otherRoomCount,
+        double otherLengthMm,
+        bool expected) =>
+        Assert.Equal(expected, RoomBoundaryCullPolicy.LosesByRoomsThenLength(roomCount, lengthMm, otherRoomCount, otherLengthMm));
 }

@@ -16,9 +16,11 @@ internal static class RoomBoundaryFilter
     public static List<RoomLine> Apply(IReadOnlyList<RoomLine> holeResolvedLines, DimLog log)
     {
         var alongLengthMm = new List<double>(holeResolvedLines.Count);
+        var roomCounts = new List<int>(holeResolvedLines.Count);
         foreach (RoomLine line in holeResolvedLines)
         {
             alongLengthMm.Add(UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin));
+            roomCounts.Add(line.Rooms.Count);
         }
 
         Dictionary<ElementId, List<RoomLine>> byBoundaryElement = BuildBoundaryElementIndex(holeResolvedLines);
@@ -34,7 +36,7 @@ internal static class RoomBoundaryFilter
 
             if (RoomBoundaryCullPolicy.ShouldCullSharedDuplicate(lineLengthMm)
                 && UnitManager.FootSqToMeterSq(line.Dominant.Room.Area) < DimensionThresholds.SmallRoomAreaM2
-                && HasLosingOppositeSide(byBoundaryElement, line))
+                && HasLosingOppositeSide(byBoundaryElement, line, lineLengthMm, roomCounts[lineIndex]))
             {
                 LogDroppedLine(log, "shared", line, lineLengthMm);
                 filteredSharedSmall++;
@@ -42,20 +44,28 @@ internal static class RoomBoundaryFilter
             }
 
             double? lineInwardOffsetMm = null;
-            bool nested = false;
+            RoomLine? cover = null;
 
             for (int coverIndex = 0; coverIndex < holeResolvedLines.Count; coverIndex++)
             {
-                if (coverIndex != lineIndex && LosesToNestedCover(line, holeResolvedLines[coverIndex], lineLengthMm, alongLengthMm[coverIndex], ref lineInwardOffsetMm))
+                if (coverIndex != lineIndex
+                    && LosesToNestedCover(
+                        line,
+                        holeResolvedLines[coverIndex],
+                        lineLengthMm,
+                        alongLengthMm[coverIndex],
+                        roomCounts[lineIndex],
+                        roomCounts[coverIndex],
+                        ref lineInwardOffsetMm))
                 {
-                    nested = true;
+                    cover = holeResolvedLines[coverIndex];
                     break;
                 }
             }
 
-            if (nested)
+            if (cover is not null)
             {
-                LogDroppedLine(log, "nested", line, lineLengthMm);
+                LogDroppedLine(log, "nested", line, lineLengthMm, cover);
                 filteredNested++;
                 continue;
             }
@@ -109,7 +119,11 @@ internal static class RoomBoundaryFilter
     // длины — и только если текущая линия уступает ей по правилу «остаётся одна». Без правила уступки
     // обе стороны находили друг друга в неизменяемом индексе и обе удалялись: стена между двумя малыми
     // помещениями исчезала целиком.
-    private static bool HasLosingOppositeSide(Dictionary<ElementId, List<RoomLine>> byBoundaryElement, RoomLine line)
+    private static bool HasLosingOppositeSide(
+        Dictionary<ElementId, List<RoomLine>> byBoundaryElement,
+        RoomLine line,
+        double lineLengthMm,
+        int lineRoomCount)
     {
         double length = line.AlongMax - line.AlongMin;
         // RoomLine.Dominant — вычисляемое свойство (пробегает Segments заново на каждое обращение),
@@ -149,7 +163,13 @@ internal static class RoomBoundaryFilter
                     continue;
                 }
 
-                if (LosesTo(lineDominant, siblingDominant))
+                if (LosesTo(
+                    line,
+                    lineRoomCount,
+                    lineLengthMm,
+                    sibling,
+                    sibling.Rooms.Count,
+                    UnitManager.FootToWholeMm(sibling.AlongMax - sibling.AlongMin)))
                 {
                     return true;
                 }
@@ -159,24 +179,40 @@ internal static class RoomBoundaryFilter
         return false;
     }
 
-    // Из пары дублей остаётся ровно один: большее помещение, при равных площадях (типовые комнаты —
-    // обычное дело) — меньший UniqueId. Сравнение по UniqueId, а не по ElementId: числовой доступ к Id
-    // различается между Revit 2019/2024+, строка стабильна во всех версиях.
-    private static bool LosesTo(RoomBoundarySegment lineDominant, RoomBoundarySegment siblingDominant)
+    // Из пары дублей остаётся ровно один: больше помещений, при равенстве — длиннее, затем меньший
+    // UniqueId. UniqueId, не ElementId: числовой Id различается между Revit 2019/2024+.
+    private static bool LosesTo(
+        RoomLine line,
+        int lineRoomCount,
+        double lineLengthMm,
+        RoomLine sibling,
+        int siblingRoomCount,
+        double siblingLengthMm)
     {
-        double lineArea = lineDominant.Room.Area;
-        double siblingArea = siblingDominant.Room.Area;
+        if (RoomBoundaryCullPolicy.LosesByRoomsThenLength(lineRoomCount, lineLengthMm, siblingRoomCount, siblingLengthMm))
+        {
+            return true;
+        }
 
-        return Math.Abs(siblingArea - lineArea) > 1e-9
-            ? siblingArea > lineArea
-            : string.CompareOrdinal(siblingDominant.Room.UniqueId, lineDominant.Room.UniqueId) < 0;
+        if (lineRoomCount != siblingRoomCount || lineLengthMm != siblingLengthMm)
+        {
+            return false;
+        }
+
+        return string.CompareOrdinal(sibling.Dominant.Room.UniqueId, line.Dominant.Room.UniqueId) < 0;
     }
 
-    // Короткая (или равная с большим inward-offset) смещённая линия: параллель, встречные нормали,
-    // зазор <= 1000 мм, along целиком внутри покрывающей. Равные длина и offset — никто не выбывает.
-    // lineLengthMm/coverLengthMm/lineInwardOffsetMm приходят от вызывающего кода: обе линии не меняются
-    // по всем парам в переборе Apply, пересчитывать FootToWholeMm на каждую пару не нужно.
-    private static bool LosesToNestedCover(RoomLine line, RoomLine cover, double lineLengthMm, double coverLengthMm, ref double? lineInwardOffsetMm)
+    // Смещённая линия: параллель, встречные нормали, зазор <= 500 мм, along одной целиком внутри
+    // другой. Выбывает меньшее Rooms.Count, при равенстве — короче, затем больший inward-offset.
+    // Равные все три — никто не выбывает. Длины/счётчики комнат кэширует Apply.
+    private static bool LosesToNestedCover(
+        RoomLine line,
+        RoomLine cover,
+        double lineLengthMm,
+        double coverLengthMm,
+        int lineRoomCount,
+        int coverRoomCount,
+        ref double? lineInwardOffsetMm)
     {
         if (!SegmentMergePredicate.AreParallel(line.Direction, cover.Direction, RoomLineAngleTolerance.MergePairParallelSin))
         {
@@ -184,11 +220,6 @@ internal static class RoomBoundaryFilter
         }
 
         if (cover.Perpendicular.Dot(line.Perpendicular) >= 0)
-        {
-            return false;
-        }
-
-        if (lineLengthMm > coverLengthMm)
         {
             return false;
         }
@@ -202,11 +233,57 @@ internal static class RoomBoundaryFilter
             line.AlongMax,
             line.PerpOffset);
 
-        return RoomBoundaryCullPolicy.IsNestedOffsetGapAllowed(UnitManager.FootToWholeMm(Math.Abs(perpOffset - cover.PerpOffset))) && UnitManager.FootToWholeMm(cover.AlongMin - alongMin) <= 0
-            && UnitManager.FootToWholeMm(alongMax - cover.AlongMax) <= 0 && (lineLengthMm < coverLengthMm || (lineInwardOffsetMm ??= InwardOffsetMm(line)) > InwardOffsetMm(cover));
+        if (!RoomBoundaryCullPolicy.IsNestedOffsetGapAllowed(UnitManager.FootToWholeMm(Math.Abs(perpOffset - cover.PerpOffset))))
+        {
+            return false;
+        }
+
+        bool lineInsideCover = UnitManager.FootToWholeMm(cover.AlongMin - alongMin) <= 0
+            && UnitManager.FootToWholeMm(alongMax - cover.AlongMax) <= 0;
+        bool coverInsideLine = UnitManager.FootToWholeMm(alongMin - cover.AlongMin) <= 0
+            && UnitManager.FootToWholeMm(cover.AlongMax - alongMax) <= 0;
+        if (!lineInsideCover && !coverInsideLine)
+        {
+            return false;
+        }
+
+        if (RoomBoundaryCullPolicy.LosesByRoomsThenLength(lineRoomCount, lineLengthMm, coverRoomCount, coverLengthMm))
+        {
+            return true;
+        }
+
+        return lineRoomCount == coverRoomCount
+            && lineLengthMm == coverLengthMm
+            && (lineInwardOffsetMm ??= InwardOffsetMm(line)) > InwardOffsetMm(cover);
     }
 
-    private static void LogDroppedLine(DimLog log, string reason, RoomLine line, double lengthMm)
+    private static void LogDroppedLine(DimLog log, string reason, RoomLine line, double lengthMm, RoomLine? cover = null)
+    {
+        (string rooms, string ids) = FormatLineRefs(line);
+        if (cover is null)
+        {
+            log.Logger?.LogDebug(
+                "room-drop final: {Reason}, {LengthMm} mm, rooms {Rooms}, ids {Ids}",
+                reason,
+                lengthMm,
+                rooms,
+                ids);
+            return;
+        }
+
+        (string coverRooms, string coverIds) = FormatLineRefs(cover);
+        log.Logger?.LogDebug(
+            "room-drop final: {Reason}, {LengthMm} mm, rooms {Rooms}, ids {Ids}; cover {CoverLengthMm} mm, rooms {CoverRooms}, ids {CoverIds}",
+            reason,
+            lengthMm,
+            rooms,
+            ids,
+            UnitManager.FootToWholeMm(cover.AlongMax - cover.AlongMin),
+            coverRooms,
+            coverIds);
+    }
+
+    private static (string Rooms, string Ids) FormatLineRefs(RoomLine line)
     {
         var roomIds = new SortedSet<long>();
         var elementIds = new SortedSet<long>();
@@ -220,12 +297,7 @@ internal static class RoomBoundaryFilter
             }
         }
 
-        log.Logger?.LogDebug(
-            "room-drop final: {Reason}, {LengthMm} mm, rooms {Rooms}, ids {Ids}",
-            reason,
-            lengthMm,
-            string.Join(",", roomIds),
-            string.Join(",", elementIds));
+        return (string.Join(",", roomIds), string.Join(",", elementIds));
     }
 
     private static double InwardOffsetMm(RoomLine line)
