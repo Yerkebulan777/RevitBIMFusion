@@ -22,7 +22,7 @@ internal static class RoomFinishGapCloser
     private static readonly double _parallelTolerance = RoomLineAngleTolerance.MergePairParallelSin;
     private static readonly double _perpMaxFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeMm);
     private static readonly double _collinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
-    private static readonly double _roomHoleCollinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm * DimensionThresholds.RoomHoleMergeGap);
+    private static readonly double _roomHoleCollinearGapFt = UnitManager.MmToFoot(DimensionThresholds.HoleCollinearMergeGap);
     private const double AlongEpsilon = 1e-9;
 
     public static RoomFinishClosure Close(IReadOnlyList<RoomLine> roomLines)

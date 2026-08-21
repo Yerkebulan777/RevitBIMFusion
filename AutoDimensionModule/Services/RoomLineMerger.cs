@@ -18,7 +18,7 @@ internal static class RoomLineMerger
         }
 
         // Δcollinear-порог пары с RoomHole = 3000 мм
-        return UnitManager.MmToFoot(DimensionThresholds.RoomHoleMergeGap);
+        return UnitManager.MmToFoot(DimensionThresholds.HoleCollinearMergeGap);
     }
 
     // Δperp-порог пары — по средней длине двух линий: ступени ResolveMergePerpGapMm

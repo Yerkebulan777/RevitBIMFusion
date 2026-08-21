@@ -94,7 +94,7 @@ internal static class DimensionThresholds
     public const double NestedOppositeMaxGapMm = 1500.0;
 
     // Множитель CollinearGapMm для пар merge с участием RoomHole (шаг 3).
-    public const double RoomHoleMergeGap = 3000;
+    public const double HoleCollinearMergeGap = 3000;
     // Max |Δperp| для hole-пары без общей комнаты (шаг 7).
     public const double RoomHolePairMaxPerpMm = 1500.0;
     // Шаги 7/5, дотяг конца RoomHole: Grid в пределах порога — цель, даже если стена ближе;
