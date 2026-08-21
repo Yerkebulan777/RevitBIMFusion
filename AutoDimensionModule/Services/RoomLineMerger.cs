@@ -12,10 +12,12 @@ internal static class RoomLineMerger
     private static readonly double _roomHoleCollinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm * DimensionThresholds.RoomHoleMergeGapFactor);
     private static readonly double _invisibleMergePerpFt = UnitManager.MmToFoot(DimensionThresholds.InvisibleMergePerpMm);
 
-    private static double ResolveCollinearGapFt(RoomLine left, RoomLine right) =>
-        left.Weight == BoundaryWeight.RoomHole || right.Weight == BoundaryWeight.RoomHole
+    private static double ResolveCollinearGapFt(RoomLine left, RoomLine right)
+    {
+        return left.Weight == BoundaryWeight.RoomHole || right.Weight == BoundaryWeight.RoomHole
             ? _roomHoleCollinearGapFt
             : _collinearGapFt;
+    }
 
     // Δperp-порог пары — по средней длине двух линий: ступени ResolveMergePerpGapMm
     // (L ≤ 3 м → 300, ≤ 5 м → 500, иначе 1000). InvisibleMergePerpMm — только шаг 3.
@@ -93,8 +95,7 @@ internal static class RoomLineMerger
 
     // Вес линии — min по сегментам; Invisible самый низкий приоритет, значит все грани Invisible.
     // Видимость на виде уже свёрнута в вес на шаге 2.5a (Resolve), повторно не проверяется.
-    private static bool IsEntirelyInvisible(RoomLine line) =>
-        line.Weight == BoundaryWeight.Invisible;
+    private static bool IsEntirelyInvisible(RoomLine line) => line.Weight == BoundaryWeight.Invisible;
 
     // Допуск пары: параллельность и сонаправленные нормали (≤ 0.5°), Δperp по средней длине,
     // along-gap. Пороги: ResolveCollinearGapFt (×3 с RoomHole) / ResolvePerpGapFt по средней
@@ -104,6 +105,7 @@ internal static class RoomLineMerger
     {
         RoomLine frame = left;
         RoomLine item = right;
+
         if (Length(right) > Length(left))
         {
             frame = right;
@@ -127,11 +129,9 @@ internal static class RoomLineMerger
         double perpGap = Math.Abs(frame.PerpOffset - itemPerpOffset);
         double alongGap = Math.Max(0, Math.Max(itemAlongMin - frame.AlongMax, frame.AlongMin - itemAlongMax));
 
-        bool coDirectional = RoomLineAngleTolerance.AreCoDirectional(
-            frame.Perpendicular.Dot(item.Perpendicular));
+        bool coDirectional = RoomLineAngleTolerance.AreCoDirectional(frame.Perpendicular.Dot(item.Perpendicular));
         bool invisible = IsEntirelyInvisible(left) || IsEntirelyInvisible(right);
-        double alongMax = ResolveCollinearGapFt(left, right)
-            * (invisible ? DimensionThresholds.InvisibleMergeAlongGapFactor : 1);
+        double alongMax = ResolveCollinearGapFt(left, right) * (invisible ? DimensionThresholds.InvisibleMergeAlongGapFactor : 1);
         double perpMax = invisible ? _invisibleMergePerpFt : ResolvePerpGapFt(left, right);
 
         return coDirectional && perpGap <= perpMax && alongGap <= alongMax;
