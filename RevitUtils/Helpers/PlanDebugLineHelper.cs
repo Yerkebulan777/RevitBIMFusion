@@ -42,6 +42,43 @@ public static class PlanDebugLineHelper
         return category.GetGraphicsStyle(GraphicsStyleType.Projection).Id;
     }
 
+    /// <summary>Прячет подкатегории «Линии» в графике вида (вернуть — вручную в ВГ).
+    /// Настройки, заблокированные шаблоном вида, пропускаются молча — без ошибки пользователю.
+    /// Требует открытой транзакции.</summary>
+    public static void TryHideLineStyles(
+        Document doc, View view, IReadOnlyCollection<string> styleNames, ILogger? logger = null)
+    {
+        CategoryNameMap subCategories = doc.Settings.Categories.get_Item(BuiltInCategory.OST_Lines).SubCategories;
+        int hidden = 0;
+        int locked = 0;
+
+        foreach (string styleName in styleNames)
+        {
+            if (!subCategories.Contains(styleName))
+            {
+                continue;
+            }
+
+            try
+            {
+                Category category = subCategories.get_Item(styleName);
+
+                if (!view.GetCategoryHidden(category.Id))
+                {
+                    view.SetCategoryHidden(category.Id, true);
+                    hidden++;
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            {
+                // Видимость подкатегории контролирует шаблон вида — пропускаем, не роняя транзакцию.
+                locked++;
+            }
+        }
+
+        logger?.LogDebug("debug-стили: скрыто {Hidden}, заблокировано шаблоном {Locked}", hidden, locked);
+    }
+
 
     /// <summary>Пытается удалить все пользовательские подкатегории «Линии».
     /// Встроенные (отрицательный Id) не трогает; занятые Revit не отдаёт — пропускаем.

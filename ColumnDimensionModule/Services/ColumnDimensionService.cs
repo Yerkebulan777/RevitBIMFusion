@@ -73,7 +73,7 @@ internal static class ColumnDimensionService
                 return false;
             }
 
-            ShiftOverflowingEndTexts(dimension, bound, context);
+            ShiftOverflowingEndTexts(dimension, bound, context, column.Id, "второй ряд", logger);
         }
 
         if (options.FirstRowEnabled)
@@ -94,7 +94,7 @@ internal static class ColumnDimensionService
                 Dimension? dimension = CreateDimensionWithOffset(doc, view, bound, references, options.DimensionType, offset, logger);
                 if (dimension is not null)
                 {
-                    ShiftOverflowingEndTexts(dimension, bound, context);
+                    ShiftOverflowingEndTexts(dimension, bound, context, column.Id, "первый ряд", logger);
                 }
             }
         }
@@ -123,13 +123,15 @@ internal static class ColumnDimensionService
         }
     }
 
-    private static void ShiftOverflowingEndTexts(Dimension dimension, Line bound, ColumnDimensionContext context)
+    private static void ShiftOverflowingEndTexts(Dimension dimension, Line bound, ColumnDimensionContext context, ElementId columnId, string rowName, ILogger logger)
     {
+        logger.LogDebug("Колонна {ColumnId}, {RowName}: проверка сдвига текста размера {DimensionId}", columnId, rowName, dimension.Id);
         DimensionTextShiftHelper.ShiftOverflowingEndTexts(
             dimension,
             text => TextMeasureService.MeasureTextWidth(context.Doc, context.View, text ?? string.Empty, context.MeasureTextTypeId, context.ViewScale),
             TwoMmFt * context.ViewScale,
-            bound.Direction);
+            bound.Direction,
+            logger);
     }
 
     /// <summary>Первая ось, пересекающая размерную линию и направленная параллельно gridDirection.</summary>

@@ -90,6 +90,9 @@ public sealed class ColumnDimensionCoordinator(ILogger logger)
                 .ToList();
 
             var context = new ColumnDimensionContext(doc, view, grids, geometryOptions, measureTextTypeId, ResolveViewScale(view));
+            logger.LogInformation(
+                "Образмеривание: масштаб вида {ViewScale}, тип размера {DimensionTypeId}, тип текста для замера {MeasureTextTypeId}",
+                context.ViewScale, options.DimensionType.Id, context.MeasureTextTypeId);
 
             foreach (FamilyInstance column in columns)
             {
