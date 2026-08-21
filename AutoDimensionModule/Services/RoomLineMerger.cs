@@ -34,11 +34,11 @@ internal static class RoomLineMerger
     {
         if (!IsSmallRoom(roomLines))
         {
-            return Merge(roomLines);
+            return MergeCore(roomLines, applyMinimumOffset: false);
         }
 
         (List<RoomLine> visibleLines, List<RoomLine> invisibleLines) = SeparateInvisible(roomLines);
-        List<RoomLine> localMerged = Merge(visibleLines);
+        List<RoomLine> localMerged = MergeCore(visibleLines, applyMinimumOffset: false);
         localMerged.AddRange(invisibleLines);
         return localMerged;
     }
@@ -46,7 +46,9 @@ internal static class RoomLineMerger
     // Сканирование пар по индексам до фикспоинта: первая допустимая пара склеивается сразу,
     // порядок склейки не важен — важны только пороги и жадность до конца (проход без склеек).
     // Шаг 6 получает линии после дотяга/отсева шага 5 — Invisible там уже нет.
-    public static List<RoomLine> Merge(IReadOnlyList<RoomLine> rawLines)
+    public static List<RoomLine> Merge(IReadOnlyList<RoomLine> rawLines) => MergeCore(rawLines, applyMinimumOffset: true);
+
+    private static List<RoomLine> MergeCore(IReadOnlyList<RoomLine> rawLines, bool applyMinimumOffset)
     {
         var lines = new List<RoomLine>(rawLines);
         bool mergedAny = true;
@@ -59,7 +61,7 @@ internal static class RoomLineMerger
                 {
                     if (IsMergePair(lines[idx], lines[jlx]))
                     {
-                        lines[idx] = MergePair(lines[idx], lines[jlx]);
+                        lines[idx] = MergePair(lines[idx], lines[jlx], applyMinimumOffset);
                         lines.RemoveAt(jlx);
                         mergedAny = true;
                         jlx--;
@@ -139,7 +141,7 @@ internal static class RoomLineMerger
         return coDirectional && perpGap <= perpMax && alongGap <= alongMax;
     }
 
-    private static RoomLine MergePair(RoomLine left, RoomLine right)
+    private static RoomLine MergePair(RoomLine left, RoomLine right, bool applyMinimumOffset)
     {
         RoomLine frame = left;
         RoomLine item = right;
@@ -162,6 +164,10 @@ internal static class RoomLineMerger
         double frameWeight = Math.Max(frame.MaterialLength, 1e-9);
         double itemWeight = Math.Max(item.MaterialLength * Math.Abs(item.Direction.Dot(frame.Direction)), 1e-9);
         double perpOffset = ((frame.PerpOffset * frameWeight) + (itemPerpOffset * itemWeight)) / (frameWeight + itemWeight);
+        if (applyMinimumOffset)
+        {
+            perpOffset = ResolveMinimumOffset(perpOffset, frame, item);
+        }
 
         var segments = new List<RoomBoundarySegment>(frame.Segments.Count + item.Segments.Count);
         segments.AddRange(frame.Segments);
@@ -174,6 +180,37 @@ internal static class RoomLineMerger
             Math.Max(frame.AlongMax, itemAlongMax),
             perpOffset,
             segments);
+    }
+
+    private static double ResolveMinimumOffset(double averagedPerpOffset, RoomLine frame, RoomLine item)
+    {
+        var constraints = new List<RoomLineMinimumOffset.Constraint>(frame.Segments.Count + item.Segments.Count);
+        AddMinimumOffsetConstraints(frame, frame.Perpendicular, constraints);
+        AddMinimumOffsetConstraints(item, frame.Perpendicular, constraints);
+        return RoomLineMinimumOffset.Resolve(averagedPerpOffset, constraints);
+    }
+
+    private static void AddMinimumOffsetConstraints(
+        RoomLine line,
+        TopologyPoint framePerpendicular,
+        List<RoomLineMinimumOffset.Constraint> constraints)
+    {
+        foreach (RoomBoundarySegment segment in line.Segments)
+        {
+            TopologyPoint boundaryMidpoint = TopologyXyz.ToTopologyPoint(segment.Segment.Evaluate(0.5, true));
+            double boundaryPerpOffset = boundaryMidpoint.Dot(framePerpendicular);
+            double roomAreaM2 = UnitManager.FootSqToMeterSq(segment.Room.Area);
+            double boundaryLengthMm = UnitManager.FootToWholeMm(segment.Segment.ApproximateLength);
+            double standardOffsetMm = DimensionThresholds.ResolveRoomOffsetMm(
+                roomAreaM2,
+                boundaryLengthMm,
+                line.Perpendicular.X,
+                line.Perpendicular.Y);
+
+            constraints.Add(new RoomLineMinimumOffset.Constraint(
+                boundaryPerpOffset,
+                UnitManager.MmToFoot(standardOffsetMm)));
+        }
     }
 
     private static double Length(RoomLine line) => line.AlongMax - line.AlongMin;
