@@ -70,6 +70,7 @@ internal static class ColumnDimensionService
             Dimension? dimension = CreateDimensionWithOffset(doc, view, bound, references, options.DimensionType, offset, logger);
             if (dimension is null)
             {
+                logger.LogWarning("Колонна {ColumnId}, второй ряд: не удалось создать размер", column.Id);
                 return false;
             }
 
@@ -96,6 +97,14 @@ internal static class ColumnDimensionService
                 {
                     ShiftOverflowingEndTexts(dimension, bound, context, column.Id, "первый ряд", logger);
                 }
+                else
+                {
+                    logger.LogWarning("Колонна {ColumnId}, первый ряд: не удалось создать размер с сеткой {GridName}", column.Id, grid.Name);
+                }
+            }
+            else
+            {
+                logger.LogDebug("Колонна {ColumnId}, первый ряд: пересекающая сетка (Grid) не найдена в направлении {GridDirection}, первый ряд пропущен", column.Id, gridDirection);
             }
         }
 
@@ -128,7 +137,7 @@ internal static class ColumnDimensionService
         logger.LogDebug("Колонна {ColumnId}, {RowName}: проверка сдвига текста размера {DimensionId}", columnId, rowName, dimension.Id);
         DimensionTextShiftHelper.ShiftOverflowingEndTexts(
             dimension,
-            text => TextMeasureService.MeasureTextWidth(context.Doc, context.View, text ?? string.Empty, context.MeasureTextTypeId, context.ViewScale),
+            text => TextMeasureService.MeasureTextWidth(context.View, text ?? string.Empty, context.MeasureTextTypeId, context.ViewScale, logger),
             TwoMmFt * context.ViewScale,
             bound.Direction,
             logger);
