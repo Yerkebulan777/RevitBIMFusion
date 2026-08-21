@@ -2,7 +2,7 @@
 
 Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.Execute`.
 Только активный `ViewPlan` (Floor Plan, `Discipline` Architectural, ориентация Project North) + `GenLevel`.
-Оси Grid не участвуют, кроме шага 7.1 (удлинение победителя hole-пары).
+Оси Grid не участвуют, кроме дотяга `RoomHole` (шаги 5 и 7).
 
 Результат — отладочные `DetailLine` периметра и помещений (выделение периметральных элементов в Revit не выполняется).
 

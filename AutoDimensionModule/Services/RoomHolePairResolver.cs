@@ -266,24 +266,14 @@ internal static class RoomHolePairResolver
         }
     }
 
-    // Дотяг победителя — только AlongMin/AlongMax, концы независимо. Перпендикулярная Grid уже
-    // пересекает линию → концы не трогаем. Цель выбирает RoomHoleGridReach (Grid первична);
+    // Дотяг победителя — только AlongMin/AlongMax. Правило концов — RoomHoleGridReach.ResolveEnds;
     // grid-счётчик — для сводки лога.
     private static (RoomLine Extended, int ExtendedEnds, int GridEnds) ExtendWinner(
         RoomLine winner,
         RoomHoleGridReach.HoleTargets targets)
     {
-        RoomLineCornerJoin.AxisSpan span = SpanOf(winner);
-
-        if (RoomHoleGridReach.CrossesPerpendicularGrid(span, targets))
-        {
-            return (winner, 0, 0);
-        }
-
-        RoomHoleGridReach.Reach minReach = RoomHoleGridReach.ResolveReach(
-            span, span.AlongMin, winner.Direction.Negate(), targets, GridPriorityFt);
-        RoomHoleGridReach.Reach maxReach = RoomHoleGridReach.ResolveReach(
-            span, span.AlongMax, winner.Direction, targets, GridPriorityFt);
+        (RoomHoleGridReach.Reach minReach, RoomHoleGridReach.Reach maxReach) =
+            RoomHoleGridReach.ResolveEnds(SpanOf(winner), targets, GridPriorityFt);
 
         return (winner with
         {

@@ -284,7 +284,7 @@ Merge — **внутри помещения**, только коллинеарн
 
 ## Шаг 4 — табличный offset
 
-`RoomOffsetLineBuilder.ApplyOffset(localMerged)` — сразу после локального merge, внутри `Collect`.
+`RoomOffsetLineBuilder.ApplyOffset(localMerged)` — сразу после локального merge, в `CollectRoomBoundaries`.
 Длина линии для таблицы — длина **локально смерженной** группы.
 
 Величина сдвига внутрь — `ResolveRoomOffsetMm(площадь, длина, нормаль)`:

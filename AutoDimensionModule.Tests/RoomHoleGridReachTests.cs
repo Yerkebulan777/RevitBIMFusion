@@ -4,7 +4,7 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-// Правила дотяга конца линии RoomHole (шаги 7/8, RoomHoleGridReach). Линия дыры — вдоль X,
+// Правила дотяга конца линии RoomHole (шаги 5 и 7, RoomHoleGridReach). Линия дыры — вдоль X,
 // интервал [0, 10] на своей perp-строке; Max-конец — x = 10, луч наружу +X, Min-конец — −X.
 // Вертикальная ось — строго перпендикулярная цель, halfWidth — полутолщина стены.
 public class RoomHoleGridReachTests
@@ -128,6 +128,34 @@ public class RoomHoleGridReachTests
         RoomLineCornerJoin.AxisSpan line = Line();
 
         Assert.True(RoomHoleGridReach.CrossesPerpendicularGrid(line, new RoomHoleGridReach.HoleTargets([VerticalAxis(5)], [])));
+    }
+
+    [Fact]
+    public void ResolveEndsSkipsBothEndsWhenGridCrosses()
+    {
+        (RoomHoleGridReach.Reach min, RoomHoleGridReach.Reach max) = RoomHoleGridReach.ResolveEnds(
+            Line(),
+            new RoomHoleGridReach.HoleTargets([VerticalAxis(5), VerticalAxis(-2), VerticalAxis(12)], []),
+            GridPriority);
+
+        Assert.Equal(0.0, min.Distance, 6);
+        Assert.Equal(0.0, max.Distance, 6);
+        Assert.Equal(RoomHoleGridReach.ReachTarget.None, min.Target);
+        Assert.Equal(RoomHoleGridReach.ReachTarget.None, max.Target);
+    }
+
+    [Fact]
+    public void ResolveEndsFillsMinAndMaxIndependently()
+    {
+        (RoomHoleGridReach.Reach min, RoomHoleGridReach.Reach max) = RoomHoleGridReach.ResolveEnds(
+            Line(),
+            new RoomHoleGridReach.HoleTargets([VerticalAxis(-2), VerticalAxis(12)], []),
+            GridPriority);
+
+        Assert.Equal(2.0, min.Distance, 6);
+        Assert.Equal(2.0, max.Distance, 6);
+        Assert.Equal(RoomHoleGridReach.ReachTarget.Grid, min.Target);
+        Assert.Equal(RoomHoleGridReach.ReachTarget.Grid, max.Target);
     }
 
     [Theory]

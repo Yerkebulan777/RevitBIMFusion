@@ -275,21 +275,21 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         }
     }
 
-    // Стадии 2-4 — в CollectBoundaryLines. Далее по порядку: 5 (дотяг до стен + единственный
-    // отсев по длине/весу — Invisible отсеивается всегда, до merge) → 6 (общий merge) →
-    // 7 (hole-пары + shared/вложенные — финал).
+    // Один проход 2–7: 02–03 CollectBoundaryLines → 04 offset → 05 дотяг/отсев → 06 merge →
+    // 07 hole-пары + shared/вложенные (финал).
     private static RoomCollectResult CollectRoomBoundaries(ViewPlan view, DimLog log)
     {
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
-        RoomEarlyStages early = RoomBoundaryCollector.CollectBoundaryLines(rooms, view, log);
-        log.Flush(early.Finish.Count, early.LocalMerged.Count);
+        (List<RoomLine> finish, List<RoomLine> localMerged) =
+            RoomBoundaryCollector.CollectBoundaryLines(rooms, view, log);
+        log.Flush(finish.Count, localMerged.Count);
 
-        List<RoomLine> extended = RoomLineWallExtender.Extend(early.Offset, view, log);
+        List<RoomLine> offset = RoomOffsetLineBuilder.ApplyOffset(localMerged, log);
+        List<RoomLine> extended = RoomLineWallExtender.Extend(offset, view, log);
         List<RoomLine> crossMerged = RoomLineMerger.Merge(extended);
         List<RoomLine> holeResolved = RoomHolePairResolver.Apply(crossMerged, view, log);
         List<RoomLine> culled = RoomBoundaryFilter.Apply(holeResolved, log);
 
-        return new RoomCollectResult(
-            early.Finish, early.LocalMerged, early.Offset, extended, crossMerged, culled);
+        return new RoomCollectResult(finish, localMerged, offset, extended, crossMerged, culled);
     }
 }

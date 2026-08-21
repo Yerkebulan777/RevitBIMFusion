@@ -52,9 +52,9 @@ internal static class RoomBoundaryCollector
     }
 
 
-    // Стадии 2 → 4 (Finish → локальный merge (03) → Offset (04)). Снимок Offset (05), hole-пары +
-    // shared/вложенные (06) и финальный отсев+дотяг (07) — в оркестраторе (PlanDimensionCoordinator).
-    public static RoomEarlyStages CollectBoundaryLines(IEnumerable<Room> rooms, ViewPlan view, DimLog log)
+    // Стадии 2 → 3 (Finish → локальный merge). Offset (04) и шаги 5–7 — в CollectRoomBoundaries.
+    public static (List<RoomLine> Finish, List<RoomLine> LocalMerged) CollectBoundaryLines(
+        IEnumerable<Room> rooms, ViewPlan view, DimLog log)
     {
         List<AxisTarget> wallAxes = RoomLineWallExtender.CollectWallAxes(view);
 
@@ -68,9 +68,7 @@ internal static class RoomBoundaryCollector
             CollectOneRoom(room, view, wallAxes, roomSegments, finishLines, localMerged, invisibleHints, log);
         }
 
-        List<RoomLine> offsetLines = RoomOffsetLineBuilder.ApplyOffset(localMerged, log);
-
-        return new RoomEarlyStages(finishLines, localMerged, offsetLines);
+        return (finishLines, localMerged);
     }
 
     private static void CollectOneRoom(

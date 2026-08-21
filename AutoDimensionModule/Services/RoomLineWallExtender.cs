@@ -32,14 +32,24 @@ internal static class RoomLineWallExtender
                 continue;
             }
 
-            bool hole = line.Weight == BoundaryWeight.RoomHole;
-            (double minReach, double maxReach) = hole
-                ? ResolveHoleReach(
-                    line,
+            double minReach;
+            double maxReach;
+            if (line.Weight == BoundaryWeight.RoomHole)
+            {
+                (RoomHoleGridReach.Reach min, RoomHoleGridReach.Reach max) = RoomHoleGridReach.ResolveEnds(
+                    new RoomLineCornerJoin.AxisSpan(
+                        line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset),
                     holeTargets ??= new RoomHoleGridReach.HoleTargets(
                         RoomHoleTargetCollector.CollectGridAxes(view),
-                        RoomHoleTargetCollector.CollectThickWallAxes(view)))
-                : ResolveWallReach(line, axes);
+                        RoomHoleTargetCollector.CollectThickWallAxes(view)),
+                    GridPriorityFt);
+                minReach = min.Distance;
+                maxReach = max.Distance;
+            }
+            else
+            {
+                (minReach, maxReach) = ResolveWallReach(line, axes);
+            }
 
             extended.Add(line with
             {
@@ -79,22 +89,6 @@ internal static class RoomLineWallExtender
         }
 
         return ids.Count == 0 ? "-" : string.Join("/", ids);
-    }
-
-    // RoomHole: строго перпендикулярная Grid уже пересекает линию → концы не трогаем; иначе цель
-    // выбирает RoomHoleGridReach — Grid первична (в пределах порога), стена ≥ 100 мм — fallback.
-    private static (double MinReach, double MaxReach) ResolveHoleReach(RoomLine line, RoomHoleGridReach.HoleTargets targets)
-    {
-        RoomLineCornerJoin.AxisSpan span = new(line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
-
-        if (RoomHoleGridReach.CrossesPerpendicularGrid(span, targets))
-        {
-            return (0, 0);
-        }
-
-        return (
-            RoomHoleGridReach.ResolveReach(span, span.AlongMin, line.Direction.Negate(), targets, GridPriorityFt).Distance,
-            RoomHoleGridReach.ResolveReach(span, span.AlongMax, line.Direction, targets, GridPriorityFt).Distance);
     }
 
     private static (double MinReach, double MaxReach) ResolveWallReach(RoomLine line, List<AxisTarget> axes) =>

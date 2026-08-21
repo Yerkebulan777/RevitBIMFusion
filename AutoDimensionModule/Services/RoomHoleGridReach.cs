@@ -35,6 +35,13 @@ internal static class RoomHoleGridReach
         return hit is { } distance && distance > ParallelEpsilon && distance < length - ParallelEpsilon;
     }
 
+    internal static (Reach Min, Reach Max) ResolveEnds(
+        RoomLineCornerJoin.AxisSpan line, HoleTargets targets, double gridPriority) =>
+        CrossesPerpendicularGrid(line, targets)
+            ? default
+            : (ResolveReach(line, line.AlongMin, line.Direction.Negate(), targets, gridPriority),
+                ResolveReach(line, line.AlongMax, line.Direction, targets, gridPriority));
+
     internal static Reach ResolveReach(RoomLineCornerJoin.AxisSpan line, double along, TopologyPoint rayDirection, HoleTargets targets, double gridPriority)
     {
         double? nearestGrid = NearestHit(line, along, rayDirection, targets.Grids);
