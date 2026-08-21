@@ -100,9 +100,7 @@ internal static class RoomFinishGapCloser
             item.PerpOffset);
 
         double perpGap = Math.Abs(frame.PerpOffset - itemPerpOffset);
-        double alongGap = Math.Max(
-            0,
-            Math.Max(itemAlongMin - frame.AlongMax, frame.AlongMin - itemAlongMax));
+        double alongGap = Math.Max(0, Math.Max(itemAlongMin - frame.AlongMax, frame.AlongMin - itemAlongMax));
         double gapMax = frame.Weight == BoundaryWeight.RoomHole || item.Weight == BoundaryWeight.RoomHole
             ? _holeCollinearGapFt
             : _collinearGapFt;
@@ -144,4 +142,7 @@ internal static class RoomFinishGapCloser
     }
 
     private static double Length(RoomLine line) => line.AlongMax - line.AlongMin;
+
+
+
 }
