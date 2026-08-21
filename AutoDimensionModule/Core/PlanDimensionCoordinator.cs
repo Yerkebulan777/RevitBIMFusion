@@ -34,7 +34,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             return DimensionResult.Failure("No exterior perimeter elements found.");
         }
 
-        (RoomCollectResult stages, List<RoomLine> lines) = CollectRooms(view, collected, log);
+        RoomCollectResult stages = CollectRooms(view, collected, log);
 
         int perimeterDrawn = 0;
         int roomDrawn = 0;
@@ -48,7 +48,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 var styles = DebugWorksets.Ensure(doc);
 
                 perimeterDrawn = DrawPerimeterLines(view, perimeterFindResult, styles.Perimeter);
-                roomDrawn = DrawRoomLines(view, stages, lines, styles, log);
+                roomDrawn = DrawRoomLines(view, stages, styles, log);
             },
             log.Logger))
         {
@@ -109,25 +109,26 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     private static int DrawRoomLines(
         View view,
         RoomCollectResult stages,
-        IReadOnlyList<RoomLine> finalLines,
         DebugWorksets styles,
         DimLog log)
     {
+        // Финал — выход стадии 7 (`07 DIM Final`): после фильтра геометрия не меняется.
+        IReadOnlyList<RoomLine> finalLines = stages.Culled;
         int finishDrawn = DrawDebugLines(view, stages.Finish, color: null, 2, styles.Finish, log);
         int mergeDrawn = DrawDebugLines(view, stages.LocalMerged, DebugWorksets.MergeColor, 4, styles.Merge, log);
         int offsetDrawn = DrawDebugLines(view, stages.Offset, DebugWorksets.OffsetColor, 4, styles.Offset, log);
+        int extendDrawn = DrawDebugLines(view, stages.Extended, DebugWorksets.ExtendColor, 5, styles.Extend, log);
         int crossMergeDrawn = DrawDebugLines(view, stages.CrossMerged, DebugWorksets.CrossMergeColor, 5, styles.CrossMerge, log);
-        int cullDrawn = DrawDebugLines(view, stages.Culled, DebugWorksets.CullColor, 5, styles.Cull, log);
         int finalDrawn = DrawDebugLines(view, finalLines, DebugWorksets.FinalColor, PlanDebugLineHelper.DefaultWeight, styles.Final, log);
         int normalDrawn = DrawNormalIndicators(view, finalLines, styles.Normal, log);
 
         log.Logger?.LogDebug(
-            "room-stages: finish {Finish}, merge {Merge}, offset {Offset}, cross-merge {CrossMerge}, culled {Cull}, final {Final}",
+            "room-stages: finish {Finish}, merge {Merge}, offset {Offset}, extend {Extend}, cross-merge {CrossMerge}, final {Final}",
             finishDrawn,
             mergeDrawn,
             offsetDrawn,
+            extendDrawn,
             crossMergeDrawn,
-            cullDrawn,
             finalDrawn);
 
         if (normalDrawn > 0)
@@ -231,7 +232,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             return false;
         }
 
-        // Продольные пределы финальные: локальный merge (03), затем общий merge всех линий (06).
+        // Продольные пределы финальные: локальный merge (03), дотяг до стен (05), общий merge (06).
         dimLine = CanonicalLineBuilder.Build(
             TopologyXyz.ToXyz(line.Direction),
             TopologyXyz.ToXyz(line.Perpendicular),
@@ -244,7 +245,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
     // Группа: Commit RB (авто-regen помещений) → сбор IFC в памяти → RollBack группы.
     // Явный Document.Regenerate не нужен. Отрисовка — отдельная TX.
-    private static (RoomCollectResult Stages, List<RoomLine> Lines) CollectRooms(
+    private static RoomCollectResult CollectRooms(
         ViewPlan view, IList<Element> collected, DimLog log)
     {
         Document doc = view.Document;
@@ -263,9 +264,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                     doc, "Temp room bounding", () => RoomBoundingFilter.Apply(collected, view, log), log.Logger);
             }
 
-            RoomCollectResult stages = CollectRoomBoundaries(view, log);
-            List<RoomLine> lines = RoomLineWallExtender.Extend(stages.Culled, view, log);
-            return (stages, lines);
+            return CollectRoomBoundaries(view, log);
         }
         finally
         {
@@ -276,21 +275,21 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         }
     }
 
-    // Стадия 3 — локальный merge (только коллинеарная склейка, Invisible — 50 мм / 1 %).
-    // Стадия 6 — общий merge всех линий (Invisible: ступени Δperp, along 1 %; одиночки до шага 8).
-    // Стадия 7 — hole-пары + shared/вложенные. Стадии 2-4 — в CollectBoundaryLines;
-    // стадия 8 — RoomLineWallExtender.Extend в CollectRooms (после Commit RB, до отката группы).
+    // Стадии 2-4 — в CollectBoundaryLines. Далее по порядку: 5 (дотяг до стен + единственный
+    // отсев по длине/весу — Invisible отсеивается всегда, до merge) → 6 (общий merge) →
+    // 7 (hole-пары + shared/вложенные — финал).
     private static RoomCollectResult CollectRoomBoundaries(ViewPlan view, DimLog log)
     {
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
         RoomEarlyStages early = RoomBoundaryCollector.CollectBoundaryLines(rooms, view, log);
         log.Flush(early.Finish.Count, early.LocalMerged.Count);
 
-        List<RoomLine> crossMerged = RoomLineMerger.Merge(early.Offset);
+        List<RoomLine> extended = RoomLineWallExtender.Extend(early.Offset, view, log);
+        List<RoomLine> crossMerged = RoomLineMerger.Merge(extended);
         List<RoomLine> holeResolved = RoomHolePairResolver.Apply(crossMerged, view, log);
         List<RoomLine> culled = RoomBoundaryFilter.Apply(holeResolved, log);
 
         return new RoomCollectResult(
-            early.Finish, early.LocalMerged, early.Offset, crossMerged, culled);
+            early.Finish, early.LocalMerged, early.Offset, extended, crossMerged, culled);
     }
 }

@@ -13,8 +13,9 @@ internal static class RoomLineWallExtender
     private static readonly double GridPriorityFt = UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
     private static readonly double MinHalfWidthFt = UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallOnMinWidthMm) / 2.0;
 
-    // Стадия 08: единственный отсев по длине/весу (бывший 6.1, теперь последним из двух мест отсева
-    // конвейера) — сразу здесь, до попытки дотянуть, одним проходом с дотягиванием до стены.
+    // Стадия 05 — до общего merge (шаг 6): единственный отсев по длине/весу (бывший 6.1, второе
+    // место отсева конвейера после <25 мм на шаге 2) — сразу здесь, до попытки дотянуть, одним
+    // проходом с дотягиванием до стены. Invisible отсеивается всегда — в merge таких линий нет.
     // Короткая линия отбрасывается сразу, без луча: дотягивать заведомо отбракованную не нужно.
     // RoomHole дотягивается не до стены, а по правилам Grid-приоритета — как победитель hole-пары (шаг 7).
     public static List<RoomLine> Extend(IReadOnlyList<RoomLine> lines, View view, DimLog log)
@@ -140,7 +141,7 @@ internal static class RoomLineWallExtender
 
     // Общая для шага 7 и ray-fallback привязки (шаг 2.5) коллекция осей стен активного вида.
     // Тесселяция вместо ветвления Line/Arc — единый путь без спецкейса для дуговых стен.
-    // Толщину коллектор не фильтрует: дотяг шага 8 отбирает стены ≥ 100 мм сам (MinHalfWidthFt),
+    // Толщину коллектор не фильтрует: дотяг шага 5 отбирает стены ≥ 100 мм сам (MinHalfWidthFt),
     // ray-fallback 2.5 ищет грань любой стены.
     internal static List<AxisTarget> CollectWallAxes(View view)
     {

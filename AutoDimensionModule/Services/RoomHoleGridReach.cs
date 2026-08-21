@@ -2,7 +2,7 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
-// Дотяг конца линии RoomHole (шаги 7 и 8) к строго перпендикулярной цели. Grid первична:
+// Дотяг конца линии RoomHole (шаги 7 и 5) к строго перпендикулярной цели. Grid первична:
 // в пределах gridPriority побеждает любую стену; дальше — ближайшая из Grid и стены,
 // стена дальше Grid → Grid. Порога дальности нет — дыра привязывается к ближайшей цели.
 // Чистая геометрия без Revit API — файл линкуется в net8-тесты (AutoDimensionModule.Tests.csproj).

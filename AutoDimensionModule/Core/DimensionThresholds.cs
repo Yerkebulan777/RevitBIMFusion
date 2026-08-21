@@ -36,7 +36,7 @@ internal static class DimensionThresholds
 
     // Стадия 02, TransactionGroup: RB on у видимых ≥ порога, off у невидимых ≤ порога.
     // Оркестратор коммитит внутреннюю TX (авто-regen) и откатывает группу. Тот же порог —
-    // hole-пары (шаг 7) и min толщина стены-цели дотяга шага 8.
+    // hole-пары (шаг 7) и min толщина стены-цели дотяга шага 5.
     public const double RoomBoundingWallOnMinWidthMm = 100.0;
     // Fallback веса внешнего контура (2.5a), если «Группа модели» не опознана: ≤ Finish → Finish,
     // ≤ Wall → Wall, иначе / нулевая толщина / витраж → Auxiliary. Room Bounding этот порог не использует.
@@ -70,7 +70,7 @@ internal static class DimensionThresholds
     public const double PreMergeMinSegmentLengthMm = 25.0;
     // Шаг 3, помещение ≥ SmallRoomAreaM2: пара с линией веса Invisible — Δperp ≤ InvisibleMergePerpMm
     // и along-gap ≤ InvisibleMergeAlongGapFactor от CollinearGapMm; иначе остаток идёт дальше.
-    // Шаг 6 InvisibleMergePerpMm не применяет — ступени ResolveMergePerpGapMm.
+    // На шаг 6 Invisible не доходит: дотяг/отсев шага 5 выполняется до merge.
     // Меньше 10 м² — все грани веса Invisible не участвуют в локальном merge. Длина не проверяется.
     // 1 % → 10 мм при CollinearGapMm 1000.
     public const double InvisibleMergeAlongGapFactor = 0.01;
@@ -95,14 +95,14 @@ internal static class DimensionThresholds
 
     // Множитель CollinearGapMm для пар merge с участием RoomHole (шаг 3).
     public const double RoomHoleMergeGapFactor = 3.0;
-    // Max |Δperp| для hole-пары без общей комнаты (шаг 5).
+    // Max |Δperp| для hole-пары без общей комнаты (шаг 7).
     public const double RoomHolePairMaxPerpMm = 1500.0;
-    // Шаги 7/8, дотяг конца RoomHole: Grid в пределах порога — цель, даже если стена ближе;
+    // Шаги 7/5, дотяг конца RoomHole: Grid в пределах порога — цель, даже если стена ближе;
     // дальше порога — ближайшая из Grid и стены ≥ 100 мм (стена дальше Grid → Grid). Порога
     // дальности нет: шахта/колонна привязывается к ближайшей перпендикулярной цели.
     public const double RoomHoleGridPriorityMm = 3000.0;
 
-    // ── Дотягивание концов до стены (шаг 8) ────────────────────────────────────────
+    // ── Дотягивание концов до стены (шаг 5) ────────────────────────────────────────
 
     // Порог дотяга конца до оси стены для весов кроме RoomHole — доля длины самой линии (L/2).
     // RoomHole — без порога, цель выбирает RoomHoleGridReach (Grid первична, стена — fallback).
