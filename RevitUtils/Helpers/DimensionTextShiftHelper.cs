@@ -31,7 +31,7 @@ public static class DimensionTextShiftHelper
         Document doc = dimension.Document;
         if (doc.IsModifiable)
         {
-            Apply(writes);
+            Apply(writes, rule.Logger);
             return;
         }
 
@@ -42,7 +42,7 @@ public static class DimensionTextShiftHelper
             return;
         }
 
-        Apply(writes);
+        Apply(writes, rule.Logger);
         _ = transaction.Commit();
     }
 
@@ -161,11 +161,18 @@ public static class DimensionTextShiftHelper
                 .CompareTo((right.TextPosition - origin).DotProduct(along)));
     }
 
-    private static void Apply(List<Action> writes)
+    private static void Apply(List<Action> writes, ILogger? logger)
     {
         foreach (Action write in writes)
         {
-            write();
+            try
+            {
+                write();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            {
+                logger?.LogWarning("Не удалось сдвинуть текст размера: {Message}", ex.Message);
+            }
         }
     }
 }

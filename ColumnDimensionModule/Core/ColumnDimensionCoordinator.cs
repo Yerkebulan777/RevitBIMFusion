@@ -64,6 +64,7 @@ public sealed class ColumnDimensionCoordinator(ILogger logger)
 
     private int RunDimensioning(Document doc, View view, List<FamilyInstance> columns, ColumnDimensionOptions options)
     {
+        TextMeasureService.ClearCache();
         using TransactionGroup group = new(doc, "Образмерить колонны");
         if (group.Start() != TransactionStatus.Started)
         {
@@ -112,6 +113,7 @@ public sealed class ColumnDimensionCoordinator(ILogger logger)
         }
         finally
         {
+            TextMeasureService.ClearCache();
             if (!group.HasEnded())
             {
                 _ = group.RollBack();

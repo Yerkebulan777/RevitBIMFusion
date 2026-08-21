@@ -14,7 +14,7 @@
 | `Core/ColumnDimensionContext.cs` | Общие данные на запуск: `Grids`, `Options` (ComputeReferences), `MeasureTextTypeId`, `ViewScale` |
 | `Services/ColumnDimensionService.cs` | Per-column отрисовка: две оси (HandOrientation / FacingOrientation), второй и первый ряды; сдвиг текста — `RevitUtils.Helpers.DimensionTextShiftHelper` |
 | `Services/ColumnGeometryService.cs` | Грани колонны по нормали (`Hand`/`Facing`, symbol vs element geometry, дедуп по нормали) и габариты из `GetSweptProfile()` |
-| `Services/TextMeasureService.cs` | Замер ширины текста размера временной `TextNote` в своей транзакции; ширина заметки переводится в модельные футы умножением на масштаб вида и затем сравнивается с длиной линии |
+| `Services/TextMeasureService.cs` | Замер ширины текста размера временной `TextNote` с `doc.Regenerate()` и кэшированием (ширина возвращается в модельных футах для сравнения с длиной линии размера) |
 | `Services/ColumnSelectionService.cs` | Видимые на виде / выбранные / `PickObjects` (отмена → null) |
 | `Services/ColumnSelectionFilter.cs` | `ISelectionFilter`: только категория «Несущие колонны» (`OST_StructuralColumns`) |
 | `Services/AlphanumComparatorFastString.cs` | Естественная сортировка имён типов размеров («1, 2, 10») |
