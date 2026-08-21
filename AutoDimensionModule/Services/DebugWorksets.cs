@@ -9,8 +9,7 @@ internal sealed record DebugWorksets(
     ElementId Finish,
     ElementId Offset,
     ElementId CrossMerge,
-    ElementId Final,
-    ElementId Normal)
+    ElementId Final)
 {
     // 01–07: ведущий ноль — иначе Revit сортирует лексикографически, и «10 …» встал бы перед «2 …».
     // Нумерация = порядок выполнения. 04/05 сняты: offset+дотяг живут на 03, финал — 07 Finish.
@@ -20,8 +19,14 @@ internal sealed record DebugWorksets(
     public const string CrossMergeName = "06 DIM CrossMerge";
     public const string FinalName = "07 DIM Finish";
 
-    // Не стадия конвейера, а индикатор к 07: красный штрих нормали у финальных линий.
-    public const string NormalName = "07 DIM Normal";
+    // Промежуточные стадии после запуска скрыты в графике вида (вернуть — вручную в ВГ);
+    // вид с заблокированными шаблоном настройками пропускается молча.
+    public static readonly string[] HiddenStageNames =
+    [
+        FinishName,
+        OffsetName,
+        CrossMergeName,
+    ];
 
     public static readonly string[] StyleNames =
     [
@@ -30,14 +35,13 @@ internal sealed record DebugWorksets(
         OffsetName,
         CrossMergeName,
         FinalName,
-        NormalName,
     ];
 
     // До ведущего нуля: иначе RemovePrevious не находит DetailLine прошлого плагина. Плюс имена
     // прежних версий стадий (Merge/Extend до слияния, BeforeCull/AfterCull, 05 CrossMerge до сдвига,
     // 06 Cull / 07 Final до появления Invisible и переноса общего merge, 05 Invisible после снятия
-    // раннего отсева, 07 Cull / 08 Final / 08 Normal до перенумерации — дотяг стал 03, финал 07) —
-    // иначе их линии остаются на виде.
+    // раннего отсева, 07 Cull / 08 Final / 08 Normal до перенумерации — дотяг стал 03, финал 07,
+    // 07 Normal до слияния штрихов нормалей со стилем финала) — иначе их линии остаются на виде.
     public static readonly string[] PreviousStyleNames =
     [
         "1 DIM Perim",
@@ -57,6 +61,7 @@ internal sealed record DebugWorksets(
         "06 DIM Cull",
         "07 DIM Cull",
         "07 DIM Final",
+        "07 DIM Normal",
         "08 DIM Final",
         "08 DIM Normal",
     ];
@@ -68,6 +73,8 @@ internal sealed record DebugWorksets(
     public static readonly Color OffsetColor = new(150, 198, 248);
     public static readonly Color CrossMergeColor = new(50, 115, 205);
     public static readonly Color FinalColor = new(8, 25, 80);
+
+    // Красный штрих нормали — элемент-оверрайд к линиям стиля `07 DIM Finish`, отдельной подкатегории нет.
     public static readonly Color NormalColor = new(255, 0, 0);
 
     public static Color FinishColorForWeight(BoundaryWeight weight) => weight switch
@@ -87,7 +94,6 @@ internal sealed record DebugWorksets(
             PlanDebugLineHelper.EnsureLineStyle(doc, FinishName, FinishColor),
             PlanDebugLineHelper.EnsureLineStyle(doc, OffsetName, OffsetColor),
             PlanDebugLineHelper.EnsureLineStyle(doc, CrossMergeName, CrossMergeColor),
-            PlanDebugLineHelper.EnsureLineStyle(doc, FinalName, FinalColor),
-            PlanDebugLineHelper.EnsureLineStyle(doc, NormalName, NormalColor));
+            PlanDebugLineHelper.EnsureLineStyle(doc, FinalName, FinalColor));
     }
 }

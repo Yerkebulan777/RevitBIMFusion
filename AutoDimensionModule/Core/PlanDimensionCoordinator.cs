@@ -47,6 +47,9 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 PlanDebugLineHelper.TryDeleteNonBuiltInLineStyles(doc, log.Logger);
                 var styles = DebugWorksets.Ensure(doc);
 
+                // 02/03/06 — отладочный шум: скрыты в ВГ, включаются вручную (шаблон вида — молча).
+                _ = PlanDebugLineHelper.TryHideLineStyles(doc, view, DebugWorksets.HiddenStageNames, log.Logger);
+
                 perimeterDrawn = DrawPerimeterLines(view, perimeterFindResult, styles.Perimeter);
                 roomDrawn = DrawRoomLines(view, stages, styles, log);
             },
@@ -118,7 +121,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         int offsetDrawn = DrawDebugLines(view, stages.Extended, DebugWorksets.OffsetColor, 4, styles.Offset, log);
         int crossMergeDrawn = DrawDebugLines(view, stages.CrossMerged, DebugWorksets.CrossMergeColor, 5, styles.CrossMerge, log);
         int finalDrawn = DrawDebugLines(view, finalLines, DebugWorksets.FinalColor, PlanDebugLineHelper.DefaultWeight, styles.Final, log);
-        int normalDrawn = DrawNormalIndicators(view, finalLines, styles.Normal, log);
+        int normalDrawn = DrawNormalIndicators(view, finalLines, styles.Final, log);
 
         log.Logger?.LogDebug(
             "room-stages: finish {Finish}, offset {Offset}, cross {CrossMerge}, final {Final}, normals {Normal}",
