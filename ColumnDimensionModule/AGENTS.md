@@ -1,6 +1,6 @@
 # ColumnDimensionModule — AI Agent Guide
 
-> Style: [`STYLEGUIDE.md`](../STYLEGUIDE.md). Порт внешнего плагина «Образмерить колонны» (RibbonCITRUS, Revit 2019).
+> Style: [`STYLEGUIDE.md`](../STYLEGUIDE.md). Algorithm: [`Docs/ColumnDimension.md`](../Docs/ColumnDimension.md). Порт внешнего плагина «Образмерить колонны» (RibbonCITRUS, Revit 2019).
 
 Пользовательская команда: образмеривание несущих колонн на активном плане. Ribbon-кнопка, **не** в Worker.
 

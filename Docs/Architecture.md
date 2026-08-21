@@ -10,12 +10,13 @@ RevitBIMFusion.sln
 ├── ExportModule/                 Module — export processors
 ├── WorkerBridge/                 Bridge — TaskFile/ResultFile
 ├── AutoDimensionModule/          Module — auto-dimension (ribbon)
+├── ColumnDimensionModule/        Module — column dimensioning (ribbon)
 ```
 
 | Category | Project | Role |
 |----------|---------|------|
 | Host | `RevitBIMFusion` | `IExternalApplication`, composition root |
-| Module | `ExportModule`, `AutoDimensionModule` | Feature logic: `ExportModule` — интерактивная ribbon-команда + headless через Worker/TaskFile; `AutoDimensionModule` — интерактивная ribbon-команда |
+| Module | `ExportModule`, `AutoDimensionModule`, `ColumnDimensionModule` | Feature logic: `ExportModule` — интерактивная ribbon-команда + headless через Worker/TaskFile; `AutoDimensionModule`, `ColumnDimensionModule` — интерактивные ribbon-команды |
 | Bridge | `WorkerBridge` | XML contract adapter |
 | Infra | `CommonUtils`, `RevitUtils` | Stateless helpers |
 
@@ -60,6 +61,14 @@ PDF/DWG/NWC/IFC/DATA — интерактивно через ribbon-кнопку
 ## WorkerBridge
 
 `TaskFile`/`ResultFile` XML. `TaskExecutor` in WorkerBridge → `ExportCoordinator`. Contract: [`Docs/BimPluginContract.md`](BimPluginContract.md). Details: [`WorkerBridge/AGENTS.md`](../WorkerBridge/AGENTS.md).
+
+## AutoDimensionModule
+
+Авто-образмеривание помещений и контура периметра. Интерактивная ribbon-команда `AutoDimensionCommand`. Details: [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md); алгоритмы — [`Docs/AutoDimension.md`](AutoDimension.md), [`Docs/AutoDimension-Rooms.md`](AutoDimension-Rooms.md), [`Docs/AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md).
+
+## ColumnDimensionModule
+
+Образмеривание несущих колонн на активном плане. Интерактивная ribbon-команда `ColumnDimensionCommand`. Details: [`ColumnDimensionModule/AGENTS.md`](../ColumnDimensionModule/AGENTS.md); алгоритм — [`Docs/ColumnDimension.md`](ColumnDimension.md).
 
 ## Add a Module
 
