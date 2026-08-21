@@ -71,6 +71,7 @@ internal static class RoomFinishGapCloser
         int itemIndex;
         RoomLine frame;
         RoomLine item;
+
         if (Length(left) >= Length(right))
         {
             frame = left;
@@ -111,10 +112,7 @@ internal static class RoomFinishGapCloser
         }
 
         bool itemAfterFrame = itemAlongMin - frame.AlongMax >= frame.AlongMin - itemAlongMax;
-        TopologyPoint frameEnd = RoomLineCornerJoin.PointAt(
-            new RoomLineCornerJoin.AxisSpan(
-                frame.Direction, frame.Perpendicular, frame.AlongMin, frame.AlongMax, frame.PerpOffset),
-            itemAfterFrame ? frame.AlongMax : frame.AlongMin);
+        TopologyPoint frameEnd = RoomLineCornerJoin.PointAt(new RoomLineCornerJoin.AxisSpan(frame.Direction, frame.Perpendicular, frame.AlongMin, frame.AlongMax, frame.PerpOffset), itemAfterFrame ? frame.AlongMax : frame.AlongMin);
         double endAlongItem = frameEnd.Dot(item.Direction);
 
         RoomLine extended;
