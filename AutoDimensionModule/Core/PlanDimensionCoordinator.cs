@@ -112,22 +112,18 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         DebugWorksets styles,
         DimLog log)
     {
-        // Финал — выход стадии 7 (`07 DIM Final`): после фильтра геометрия не меняется.
+        // Финал — выход стадии 7 (`07 DIM Finish`): после фильтра геометрия не меняется.
         IReadOnlyList<RoomLine> finalLines = stages.Culled;
-        int finishDrawn = DrawDebugLines(view, stages.Finish, color: null, 2, styles.Finish, log);
-        int mergeDrawn = DrawDebugLines(view, stages.LocalMerged, DebugWorksets.MergeColor, 4, styles.Merge, log);
-        int offsetDrawn = DrawDebugLines(view, stages.Offset, DebugWorksets.OffsetColor, 4, styles.Offset, log);
-        int extendDrawn = DrawDebugLines(view, stages.Extended, DebugWorksets.ExtendColor, 5, styles.Extend, log);
+        int finishDrawn = DrawDebugLines(view, stages.LocalMerged, color: null, 2, styles.Finish, log);
+        int offsetDrawn = DrawDebugLines(view, stages.Extended, DebugWorksets.OffsetColor, 4, styles.Offset, log);
         int crossMergeDrawn = DrawDebugLines(view, stages.CrossMerged, DebugWorksets.CrossMergeColor, 5, styles.CrossMerge, log);
         int finalDrawn = DrawDebugLines(view, finalLines, DebugWorksets.FinalColor, PlanDebugLineHelper.DefaultWeight, styles.Final, log);
         int normalDrawn = DrawNormalIndicators(view, finalLines, styles.Normal, log);
 
         log.Logger?.LogDebug(
-            "room-stages: finish {Finish}, merge {Merge}, offset {Offset}, extend {Extend}, cross-merge {CrossMerge}, final {Final}",
+            "room-stages: finish {Finish}, offset {Offset}, cross-merge {CrossMerge}, final {Final}",
             finishDrawn,
-            mergeDrawn,
             offsetDrawn,
-            extendDrawn,
             crossMergeDrawn,
             finalDrawn);
 
@@ -232,7 +228,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             return false;
         }
 
-        // Продольные пределы финальные: локальный merge (03), дотяг до стен (05), общий merge (06).
+        // Продольные пределы финальные: локальный merge (02), дотяг до стен (03), общий merge (06).
         dimLine = CanonicalLineBuilder.Build(
             TopologyXyz.ToXyz(line.Direction),
             TopologyXyz.ToXyz(line.Perpendicular),
@@ -275,8 +271,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         }
     }
 
-    // Один проход 2–7: 02–03 CollectBoundaryLines → 04 offset → 05 дотяг/отсев → 06 merge →
-    // 07 hole-пары + shared/вложенные (финал).
+    // Один проход 2–7: 02 CollectBoundaryLines (finish + local merge) → 03 offset + дотяг/отсев →
+    // 06 merge → 07 hole-пары + shared/вложенные (финал).
     private static RoomCollectResult CollectRoomBoundaries(ViewPlan view, DimLog log)
     {
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
@@ -290,6 +286,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         List<RoomLine> holeResolved = RoomHolePairResolver.Apply(crossMerged, view, log);
         List<RoomLine> culled = RoomBoundaryFilter.Apply(holeResolved, log);
 
-        return new RoomCollectResult(finish, localMerged, offset, extended, crossMerged, culled);
+        return new RoomCollectResult(localMerged, extended, crossMerged, culled);
     }
 }

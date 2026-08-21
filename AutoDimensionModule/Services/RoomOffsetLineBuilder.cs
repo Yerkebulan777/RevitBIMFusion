@@ -12,7 +12,7 @@ internal static class RoomOffsetLineBuilder
     // Finish-линия на каждый сырой сегмент: inward-нормаль и оси без табличного сдвига.
     // Отсева здесь нет: любая дыра в ряду сегментов — разрыв контура на стадии 02, который merge
     // (along-gap 1000 мм) перекрывает не всегда. Невидимое на виде уже свёрнуто в вес Invisible
-    // (шаг 2.5a) и срезается по длине на шаге 5.
+    // (шаг 2.5a) и срезается по длине на шаге 3.
     public static List<RoomLine> Build(
         IReadOnlyList<RoomBoundarySegment> boundaries,
         DimLog log)

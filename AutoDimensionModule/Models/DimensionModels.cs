@@ -33,13 +33,11 @@ internal static class BoundaryWeightExtensions
 
 internal sealed record RoomBoundarySegment(Room Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment);
 
-// Полный результат конвейера помещений: Finish/LocalMerged (2–3) → Offset (04) → дотяг/отсев шага 5
-// (Extended) → CrossMerge (06) → Cull (07, финальные линии — после фильтра геометрия не меняется).
+// Полный результат конвейера помещений: LocalMerged (02) → Offset + дотяг/отсев (03, Extended)
+// → CrossMerge (06) → Cull (07, финальные линии — после фильтра геометрия не меняется).
 // Собирается целиком в PlanDimensionCoordinator.CollectRoomBoundaries.
 internal sealed record RoomCollectResult(
-    List<RoomLine> Finish,
     List<RoomLine> LocalMerged,
-    List<RoomLine> Offset,
     List<RoomLine> Extended,
     List<RoomLine> CrossMerged,
     List<RoomLine> Culled);

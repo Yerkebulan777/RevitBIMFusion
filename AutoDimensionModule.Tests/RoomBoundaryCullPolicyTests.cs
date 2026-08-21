@@ -18,16 +18,28 @@ public class RoomBoundaryCullPolicyTests
         Assert.Equal(expected, RoomBoundaryCullPolicy.IsNestedOffsetGapAllowed(gapMm));
 
     [Theory]
-    [InlineData(1, 4000, 3, 500, true)]
-    [InlineData(3, 500, 1, 4000, false)]
-    [InlineData(2, 1000, 2, 2000, true)]
-    [InlineData(2, 2000, 2, 1000, false)]
-    [InlineData(2, 1000, 2, 1000, false)]
-    public void DuplicateKeepsMoreRoomsThenLonger(
+    [InlineData(1, 4000, 1, 3, 500, 1, true)]
+    [InlineData(3, 500, 1, 1, 4000, 1, false)]
+    [InlineData(2, 1000, 1, 2, 2000, 1, true)]
+    [InlineData(2, 2000, 1, 2, 1000, 1, false)]
+    [InlineData(2, 1000, 10, 2, 1000, 20, true)]
+    [InlineData(2, 1000, 20, 2, 1000, 10, false)]
+    [InlineData(2, 1000, 10, 2, 1000, 10, false)]
+    public void DuplicateKeepsMoreRoomsThenLongerThenLargerArea(
         int roomCount,
         double lengthMm,
+        double roomAreaSum,
         int otherRoomCount,
         double otherLengthMm,
+        double otherRoomAreaSum,
         bool expected) =>
-        Assert.Equal(expected, RoomBoundaryCullPolicy.LosesByRoomsThenLength(roomCount, lengthMm, otherRoomCount, otherLengthMm));
+        Assert.Equal(
+            expected,
+            RoomBoundaryCullPolicy.LosesByRoomsThenLengthThenArea(
+                roomCount,
+                lengthMm,
+                roomAreaSum,
+                otherRoomCount,
+                otherLengthMm,
+                otherRoomAreaSum));
 }

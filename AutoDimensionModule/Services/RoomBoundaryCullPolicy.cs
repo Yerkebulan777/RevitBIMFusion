@@ -10,8 +10,16 @@ internal static class RoomBoundaryCullPolicy
     public static bool IsNestedOffsetGapAllowed(double gapMm) =>
         gapMm <= DimensionThresholds.NestedOppositeMaxGapMm;
 
-    public static bool LosesByRoomsThenLength(int roomCount, double lengthMm, int otherRoomCount, double otherLengthMm) =>
+    public static bool LosesByRoomsThenLengthThenArea(
+        int roomCount,
+        double lengthMm,
+        double roomAreaSum,
+        int otherRoomCount,
+        double otherLengthMm,
+        double otherRoomAreaSum) =>
         otherRoomCount != roomCount
             ? otherRoomCount > roomCount
-            : otherLengthMm > lengthMm;
+            : otherLengthMm != lengthMm
+                ? otherLengthMm > lengthMm
+                : otherRoomAreaSum - roomAreaSum > 1e-9;
 }

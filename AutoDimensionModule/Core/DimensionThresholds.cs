@@ -36,7 +36,7 @@ internal static class DimensionThresholds
 
     // Стадия 02, TransactionGroup: RB on у видимых ≥ порога, off у невидимых ≤ порога.
     // Оркестратор коммитит внутреннюю TX (авто-regen) и откатывает группу. Тот же порог —
-    // hole-пары (шаг 7) и min толщина стены-цели дотяга шага 5.
+    // hole-пары (шаг 7) и min толщина стены-цели дотяга шага 3.
     public const double RoomBoundingWallOnMinWidthMm = 100.0;
     // Fallback веса внешнего контура (2.5a), если «Группа модели» не опознана: ≤ Finish → Finish,
     // ≤ Wall → Wall, иначе / нулевая толщина / витраж → Auxiliary. Room Bounding этот порог не использует.
@@ -69,9 +69,9 @@ internal static class DimensionThresholds
     // В сборе (шаг 2): IFC-кривая с ApproximateLength короче порога не становится сегментом (мелкие
     // ступени контура, мусор). На стадии 02 по видимости ничего не снимается.
     public const double PreMergeMinSegmentLengthMm = 25.0;
-    // Шаг 3, помещение ≥ SmallRoomAreaM2: пара с линией веса Invisible — Δperp ≤ InvisibleMergePerpMm
+    // Шаг 2, помещение ≥ SmallRoomAreaM2: пара с линией веса Invisible — Δperp ≤ InvisibleMergePerpMm
     // и along-gap ≤ InvisibleMergeAlongGapFactor от CollinearGapMm; иначе остаток идёт дальше.
-    // На шаг 6 Invisible не доходит: дотяг/отсев шага 5 выполняется до merge.
+    // На шаг 6 Invisible не доходит: дотяг/отсев шага 3 выполняется до merge.
     // Меньше 10 м² — все грани веса Invisible не участвуют в локальном merge. Длина не проверяется.
     // 1 % → 10 мм при CollinearGapMm 1000.
     public const double InvisibleMergeAlongGapFactor = 0.01;
@@ -85,7 +85,7 @@ internal static class DimensionThresholds
 
     // ── Единый фильтр после merge (по весу / sharedSmall / вложенные встречные) ──────
 
-    // Площадь, ниже которой помещение считается малым: шаг 3 снимает все грани веса Invisible
+    // Площадь, ниже которой помещение считается малым: шаг 2 снимает все грани веса Invisible
     // до merge; шаг 6.2 — sharedSmall.
     public const double SmallRoomAreaM2 = 10.0;
     // Длинные shared-линии не считаются дублями: граница может быть реальной стороной помещения.
@@ -93,19 +93,20 @@ internal static class DimensionThresholds
     // Допуск длины общей границы помещений.
     public const double SharedBoundaryLengthToleranceMm = 300.0;
     // Max зазор смещённых параллельных линий со встречными нормалями: одна along-внутри другой
-    // (шаг 6.3); из пары остаётся линия с большим Rooms.Count, при равенстве — длиннее.
+    // (шаг 6.3); из пары остаётся линия с большим Rooms.Count, при равенстве — длиннее,
+    // затем с большей суммой площадей Rooms.
     public const double NestedOppositeMaxGapMm = 500.0;
 
-    // Множитель CollinearGapMm для пар merge с участием RoomHole (шаг 3).
+    // Множитель CollinearGapMm для пар merge с участием RoomHole (шаг 2).
     public const double HoleCollinearMergeGap = 3000;
     // Max |Δperp| для hole-пары без общей комнаты (шаг 7).
     public const double RoomHolePairMaxPerpMm = 1500.0;
-    // Шаги 7/5, дотяг конца RoomHole: Grid в пределах порога — цель, даже если стена ближе;
+    // Шаги 7/3, дотяг конца RoomHole: Grid в пределах порога — цель, даже если стена ближе;
     // дальше порога — ближайшая из Grid и стены ≥ 100 мм (стена дальше Grid → Grid). Порога
     // дальности нет: шахта/колонна привязывается к ближайшей перпендикулярной цели.
     public const double RoomHoleGridPriorityMm = 3000.0;
 
-    // ── Дотягивание концов до стены (шаг 5) ────────────────────────────────────────
+    // ── Дотягивание концов до стены (шаг 3) ────────────────────────────────────────
 
     // Порог дотяга конца до оси стены для весов кроме RoomHole — доля длины самой линии (L/2).
     // RoomHole — без порога, цель выбирает RoomHoleGridReach (Grid первична, стена — fallback).
@@ -161,8 +162,8 @@ internal static class DimensionThresholds
         return baseOffsetMm + correctionMm;
     }
 
-    // Δperp-порог пары merge (шаги 3 и 6) по средней длине двух линий: ступени 300 / 500 / 1000 мм.
-    // InvisibleMergePerpMm — только шаг 3.
+    // Δperp-порог пары merge (шаги 2 и 6) по средней длине двух линий: ступени 300 / 500 / 1000 мм.
+    // InvisibleMergePerpMm — только шаг 2.
     public static double ResolveMergePerpGapMm(double averageLengthMm) =>
         averageLengthMm <= MergePerpGapShortLengthMm
             ? FinishBoundaryMergeMm

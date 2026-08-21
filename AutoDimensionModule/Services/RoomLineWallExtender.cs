@@ -13,7 +13,7 @@ internal static class RoomLineWallExtender
     private static readonly double GridPriorityFt = UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
     private static readonly double MinHalfWidthFt = UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallOnMinWidthMm) / 2.0;
 
-    // Стадия 05 — до общего merge (шаг 6): единственный отсев по длине/весу (бывший 6.1, второе
+    // Стадия 03 — до общего merge (шаг 6): единственный отсев по длине/весу (бывший 6.1, второе
     // место отсева конвейера после <25 мм на шаге 2) — сразу здесь, до попытки дотянуть, одним
     // проходом с дотягиванием до стены. Invisible отсеивается всегда — в merge таких линий нет.
     // Короткая линия отбрасывается сразу, без луча: дотягивать заведомо отбракованную не нужно.

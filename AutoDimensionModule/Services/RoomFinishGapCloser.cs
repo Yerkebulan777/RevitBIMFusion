@@ -6,17 +6,16 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 // Результат закрытия коллинеарных разрывов finish-контура на стадии 02: линии с дотянутыми
-// концами и счётчик мостов для лога finish-closure. Угол Г закрывается один раз на 03,
-// после локального merge (`RoomLineMerger.MergeInsideRoom`).
+// концами и счётчик мостов для лога finish-closure. Угол Г не закрывается.
 internal sealed record RoomFinishClosure(List<RoomLine> Lines, int GapBridges);
 
-// Стадия 02, до локального merge (03): дотяг концов finish-линий — только коллинеарные разрывы
+// Стадия 02, до локального merge: дотяг концов finish-линий — только коллинеарные разрывы
 // по тем же допускам, что у merge (параллельность и сонаправленные нормали ≤ 0.5°,
 // Δperp ≤ FinishBoundaryMergeMm, along-gap ≤ CollinearGapMm, ×3 с RoomHole). Линии не
 // группируются и не снимаются: удлиняется только конец короткой линии
-// до конца длинной (точной проекцией точки), поэтому merge на 03 даёт тот же along-интервал.
+// до конца длинной (точной проекцией точки), поэтому merge на 02 даёт тот же along-интервал.
 // Вес Invisible не дотягивается — его правила (мост 50 мм / 1 % или снятие) остаются в
-// Merge на 03. Угол Г здесь не закрывается.
+// Merge на 02. Угол Г здесь не закрывается.
 internal static class RoomFinishGapCloser
 {
     private static readonly double _parallelTolerance = RoomLineAngleTolerance.MergePairParallelSin;

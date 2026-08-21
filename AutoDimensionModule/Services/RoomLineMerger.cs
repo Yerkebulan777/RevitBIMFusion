@@ -22,7 +22,7 @@ internal static class RoomLineMerger
     }
 
     // Δperp-порог пары — по средней длине двух линий: ступени ResolveMergePerpGapMm
-    // (L ≤ 3 м → 300, ≤ 5 м → 500, иначе 1000). InvisibleMergePerpMm — только шаг 3.
+    // (L ≤ 3 м → 300, ≤ 5 м → 500, иначе 1000). InvisibleMergePerpMm — только шаг 2.
     private static double ResolvePerpGapFt(RoomLine left, RoomLine right)
     {
         double averageLength = (Length(left) + Length(right)) / 2.0;
@@ -104,7 +104,7 @@ internal static class RoomLineMerger
     // Допуск пары: параллельность и сонаправленные нормали (≤ 0.5°), Δperp по средней длине,
     // along-gap. Пороги: ResolveCollinearGapFt (×3 с RoomHole) / ResolvePerpGapFt по средней
     // длине; пара с Invisible — InvisibleMergePerpMm и 1 % от along-gap (актуально только
-    // для шага 3: на шаг 6 Invisible не доходит — отсев шага 5 раньше merge).
+    // для шага 2: на шаг 6 Invisible не доходит — отсев шага 3 раньше merge).
     private static bool IsMergePair(RoomLine left, RoomLine right)
     {
         RoomLine frame = left;
@@ -197,7 +197,7 @@ internal static class RoomLineMerger
     {
         foreach (RoomBoundarySegment segment in line.Segments)
         {
-            TopologyPoint boundaryMidpoint = TopologyXyz.ToTopologyPoint(segment.Segment.Evaluate(0.5, true));
+            var boundaryMidpoint = TopologyXyz.ToTopologyPoint(segment.Segment.Evaluate(0.5, true));
             double boundaryPerpOffset = boundaryMidpoint.Dot(framePerpendicular);
             double roomAreaM2 = UnitManager.FootSqToMeterSq(segment.Room.Area);
             double boundaryLengthMm = UnitManager.FootToWholeMm(segment.Segment.ApproximateLength);

@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
@@ -11,16 +12,19 @@ internal static class RoomBoundaryFilter
 {
     private static readonly double _sharedLengthTolerance = UnitManager.MmToFoot(DimensionThresholds.SharedBoundaryLengthToleranceMm);
 
-    // Стадия 06: shared-дубли (6.2) + вложенные встречные (6.3), после hole-пар. Отсев по длине/весу
-    // (бывший 6.1) переехал в стадию 07 — там же, где дотяг до стены, одним проходом.
+    // Стадия 07: shared-дубли (6.2) + вложенные встречные (6.3), после hole-пар. Отсев по длине/весу
+    // (бывший 6.1) переехал в стадию 03 — там же, где дотяг до стены, одним проходом.
     public static List<RoomLine> Apply(IReadOnlyList<RoomLine> holeResolvedLines, DimLog log)
     {
         var alongLengthMm = new List<double>(holeResolvedLines.Count);
         var roomCounts = new List<int>(holeResolvedLines.Count);
+        var roomAreaSums = new List<double>(holeResolvedLines.Count);
         foreach (RoomLine line in holeResolvedLines)
         {
             alongLengthMm.Add(UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin));
-            roomCounts.Add(line.Rooms.Count);
+            (int roomCount, double areaSum) = RoomStats(line);
+            roomCounts.Add(roomCount);
+            roomAreaSums.Add(areaSum);
         }
 
         Dictionary<ElementId, List<RoomLine>> byBoundaryElement = BuildBoundaryElementIndex(holeResolvedLines);
@@ -36,7 +40,12 @@ internal static class RoomBoundaryFilter
 
             if (RoomBoundaryCullPolicy.ShouldCullSharedDuplicate(lineLengthMm)
                 && UnitManager.FootSqToMeterSq(line.Dominant.Room.Area) < DimensionThresholds.SmallRoomAreaM2
-                && HasLosingOppositeSide(byBoundaryElement, line, lineLengthMm, roomCounts[lineIndex]))
+                && HasLosingOppositeSide(
+                    byBoundaryElement,
+                    line,
+                    lineLengthMm,
+                    roomCounts[lineIndex],
+                    roomAreaSums[lineIndex]))
             {
                 LogDroppedLine(log, "shared", line, lineLengthMm);
                 filteredSharedSmall++;
@@ -56,6 +65,8 @@ internal static class RoomBoundaryFilter
                         alongLengthMm[coverIndex],
                         roomCounts[lineIndex],
                         roomCounts[coverIndex],
+                        roomAreaSums[lineIndex],
+                        roomAreaSums[coverIndex],
                         ref lineInwardOffsetMm))
                 {
                     cover = holeResolvedLines[coverIndex];
@@ -116,14 +127,15 @@ internal static class RoomBoundaryFilter
     }
 
     // Линия той же стены с противоположной стороны (встречные нормали), другого помещения, совпадающей
-    // длины — и только если текущая линия уступает ей по правилу «остаётся одна». Без правила уступки
-    // обе стороны находили друг друга в неизменяемом индексе и обе удалялись: стена между двумя малыми
-    // помещениями исчезала целиком.
+    // длины — и только если текущая линия уступает по числу помещений, длине, затем сумме площадей.
+    // Полное равенство — обе остаются. Без односторонней уступки обе стороны находили друг друга
+    // в неизменяемом индексе и обе удалялись, когда одна явно слабее.
     private static bool HasLosingOppositeSide(
         Dictionary<ElementId, List<RoomLine>> byBoundaryElement,
         RoomLine line,
         double lineLengthMm,
-        int lineRoomCount)
+        int lineRoomCount,
+        double lineAreaSum)
     {
         double length = line.AlongMax - line.AlongMin;
         // RoomLine.Dominant — вычисляемое свойство (пробегает Segments заново на каждое обращение),
@@ -163,13 +175,14 @@ internal static class RoomBoundaryFilter
                     continue;
                 }
 
-                if (LosesTo(
-                    line,
+                (int siblingRoomCount, double siblingAreaSum) = RoomStats(sibling);
+                if (RoomBoundaryCullPolicy.LosesByRoomsThenLengthThenArea(
                     lineRoomCount,
                     lineLengthMm,
-                    sibling,
-                    sibling.Rooms.Count,
-                    UnitManager.FootToWholeMm(sibling.AlongMax - sibling.AlongMin)))
+                    lineAreaSum,
+                    siblingRoomCount,
+                    UnitManager.FootToWholeMm(sibling.AlongMax - sibling.AlongMin),
+                    siblingAreaSum))
                 {
                     return true;
                 }
@@ -179,32 +192,10 @@ internal static class RoomBoundaryFilter
         return false;
     }
 
-    // Из пары дублей остаётся ровно один: больше помещений, при равенстве — длиннее, затем меньший
-    // UniqueId. UniqueId, не ElementId: числовой Id различается между Revit 2019/2024+.
-    private static bool LosesTo(
-        RoomLine line,
-        int lineRoomCount,
-        double lineLengthMm,
-        RoomLine sibling,
-        int siblingRoomCount,
-        double siblingLengthMm)
-    {
-        if (RoomBoundaryCullPolicy.LosesByRoomsThenLength(lineRoomCount, lineLengthMm, siblingRoomCount, siblingLengthMm))
-        {
-            return true;
-        }
-
-        if (lineRoomCount != siblingRoomCount || lineLengthMm != siblingLengthMm)
-        {
-            return false;
-        }
-
-        return string.CompareOrdinal(sibling.Dominant.Room.UniqueId, line.Dominant.Room.UniqueId) < 0;
-    }
-
-    // Смещённая линия: параллель, встречные нормали, зазор <= 500 мм, along одной целиком внутри
-    // другой. Выбывает меньшее Rooms.Count, при равенстве — короче, затем больший inward-offset.
-    // Равные все три — никто не выбывает. Длины/счётчики комнат кэширует Apply.
+    // Смещённая линия: параллель, встречные нормали, зазор <= NestedOppositeMaxGapMm, along одной
+    // целиком внутри другой. Выбывает меньшее Rooms.Count, при равенстве — короче, затем меньшая
+    // сумма площадей Rooms, затем больший inward-offset. Равные все — никто не выбывает.
+    // Длины/счётчики/площади кэширует Apply.
     private static bool LosesToNestedCover(
         RoomLine line,
         RoomLine cover,
@@ -212,6 +203,8 @@ internal static class RoomBoundaryFilter
         double coverLengthMm,
         int lineRoomCount,
         int coverRoomCount,
+        double lineAreaSum,
+        double coverAreaSum,
         ref double? lineInwardOffsetMm)
     {
         if (!SegmentMergePredicate.AreParallel(line.Direction, cover.Direction, RoomLineAngleTolerance.MergePairParallelSin))
@@ -242,19 +235,22 @@ internal static class RoomBoundaryFilter
             && UnitManager.FootToWholeMm(alongMax - cover.AlongMax) <= 0;
         bool coverInsideLine = UnitManager.FootToWholeMm(alongMin - cover.AlongMin) <= 0
             && UnitManager.FootToWholeMm(cover.AlongMax - alongMax) <= 0;
-        if (!lineInsideCover && !coverInsideLine)
-        {
-            return false;
-        }
-
-        if (RoomBoundaryCullPolicy.LosesByRoomsThenLength(lineRoomCount, lineLengthMm, coverRoomCount, coverLengthMm))
-        {
-            return true;
-        }
-
-        return lineRoomCount == coverRoomCount
+        return (lineInsideCover || coverInsideLine) && (RoomBoundaryCullPolicy.LosesByRoomsThenLengthThenArea(
+            lineRoomCount,
+            lineLengthMm,
+            lineAreaSum,
+            coverRoomCount,
+            coverLengthMm,
+            coverAreaSum) || (lineRoomCount == coverRoomCount
             && lineLengthMm == coverLengthMm
-            && (lineInwardOffsetMm ??= InwardOffsetMm(line)) > InwardOffsetMm(cover);
+            && Math.Abs(lineAreaSum - coverAreaSum) <= 1e-9
+            && (lineInwardOffsetMm ??= InwardOffsetMm(line)) > InwardOffsetMm(cover)));
+    }
+
+    private static (int RoomCount, double AreaSum) RoomStats(RoomLine line)
+    {
+        IReadOnlyList<Room> rooms = line.Rooms;
+        return (rooms.Count, rooms.Sum(static room => room.Area));
     }
 
     private static void LogDroppedLine(DimLog log, string reason, RoomLine line, double lengthMm, RoomLine? cover = null)

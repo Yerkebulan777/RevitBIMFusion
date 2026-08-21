@@ -9,7 +9,7 @@ namespace AutoDimensionModule.Services;
 
 // Единственный владелец лог-механики конвейера: сырой ILogger (для внешних helper'ов RevitUtils),
 // счётчики сводок и блок Per-room pipeline. Алгоритм дергает однострочные инкременты,
-// Flush пишет сводки стадий 02-03 разом в конце сбора границ.
+// Flush пишет сводки стадии 02 (finish + local merge) разом в конце сбора границ.
 internal sealed class DimLog(ILogger? logger)
 {
     public ILogger? Logger => logger;
@@ -168,7 +168,7 @@ internal sealed class DimLog(ILogger? logger)
         }
 
         logger?.LogDebug(
-            "room-boundaries: {Raw} segments → {Finish} finish (02) → {Local} local merge (03); no id {NoId}; ray {Ray} (inverted {Inverted}); prev {Prev}; short <{MinMm} mm {ShortCulled}; contour gaps {Gaps} (max {MaxGapMm} mm)",
+            "room-boundaries: {Raw} segments → {Finish} finish (02) → {Local} local merge (02); no id {NoId}; ray {Ray} (inverted {Inverted}); prev {Prev}; short <{MinMm} mm {ShortCulled}; contour gaps {Gaps} (max {MaxGapMm} mm)",
             _segments,
             finishCount,
             localCount,

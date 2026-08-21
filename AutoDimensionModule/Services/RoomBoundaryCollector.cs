@@ -52,7 +52,7 @@ internal static class RoomBoundaryCollector
     }
 
 
-    // Стадии 2 → 3 (Finish → локальный merge). Offset (04) и шаги 5–7 — в CollectRoomBoundaries.
+    // Стадия 02 (Finish → локальный merge). Offset + дотяг/отсев (03) и шаги 6–7 — в CollectRoomBoundaries.
     public static (List<RoomLine> Finish, List<RoomLine> LocalMerged) CollectBoundaryLines(
         IEnumerable<Room> rooms, ViewPlan view, DimLog log)
     {
@@ -87,16 +87,16 @@ internal static class RoomBoundaryCollector
         IfcKind ifc = ProcessRoom(room, view, wallAxes, roomSegments, invisibleHints, log);
 
         // Стадия 02 забирает полный контур комнаты, без отсева по видимости. Дотяг коллинеарных
-        // разрывов — до локального merge, чтобы мост был виден на 02. Угол Г — на 03, после merge.
+        // разрывов — до локального merge, чтобы мост вошёл в снимок 02. Угол Г не закрывается.
         List<RoomLine> roomFinish = RoomOffsetLineBuilder.Build(roomSegments, log);
         RoomFinishClosure finishClosure = RoomFinishGapCloser.Close(roomFinish);
         finishLines.AddRange(finishClosure.Lines);
         log.FinishClosure(finishClosure.GapBridges);
 
-        // Стадия 03: жадный merge внутри комнаты, только коллинеарная склейка
+        // Стадия 02: жадный merge внутри комнаты, только коллинеарная склейка
         // (перпендикулярные углы не дотягиваются). Чисто Invisible остаются
-        // на снимках 03/04 (в малой комнате — без участия в локальном merge)
-        // и снимаются на шаге 5 (`Invisible always`) — до общего merge.
+        // на снимке 02 (в малой комнате — без участия в локальном merge)
+        // и снимаются на шаге 3 (`Invisible always`) — до общего merge.
         List<RoomLine> roomLocal = RoomLineMerger.MergeInsideRoom(finishClosure.Lines);
         localMerged.AddRange(roomLocal);
 
