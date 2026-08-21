@@ -34,11 +34,10 @@ internal static class RoomFinishGapCloser
 
     private static int BridgeCollinearGaps(List<RoomLine> lines)
     {
-        int bridges = 0;
-
         // Повторный проход, пока хоть один зазор закрылся: рост интервалов уменьшает соседние
         // зазоры, одиночного прохода по парам не всегда достаточно.
         bool changed = true;
+        int bridges = 0;
         while (changed)
         {
             changed = false;
