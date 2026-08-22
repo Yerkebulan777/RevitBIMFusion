@@ -2,14 +2,20 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
 using CommonUtils.Helpers;
-using ExportModule.Core;
-using ExportModule.Services;
+using DrawingExpor
+if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
+tModule.Core;
+using DrawingExpor
+if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
+tModule.Services;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
 
 using Path = System.IO.Path;
 
-namespace ExportModule.Processors;
+namespace DrawingExpor
+if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
+tModule.Processors;
 
 /// <summary>DWG-экспорт.</summary>
 public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, SheetExportService sheetExportService) : SheetProcessorBase(logger)

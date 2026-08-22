@@ -16,7 +16,9 @@ Revit add-in (2019–2026): export, WorkerBridge, auto-dimension. Explicit compo
 RevitBIMFusion/           Host
 CommonUtils/              Logging, files
 RevitUtils/               Revit helpers
-ExportModule/             Export
+DrawingExpor
+if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
+tModule/             Export
 WorkerBridge/             XML contract
 AutoDimensionModule/      Auto-dimension
 ```

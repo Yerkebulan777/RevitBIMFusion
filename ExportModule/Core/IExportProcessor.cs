@@ -1,6 +1,8 @@
 using Autodesk.Revit.UI;
 
-namespace ExportModule.Core;
+namespace DrawingExpor
+if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
+tModule.Core;
 
 /// <summary>Контракт процессора экспорта.</summary>
 public interface IExportProcessor

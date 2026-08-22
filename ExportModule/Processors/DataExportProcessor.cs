@@ -1,10 +1,16 @@
 using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
-using ExportModule.Core;
-using ExportModule.Services;
+using DrawingExpor
+if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
+tModule.Core;
+using DrawingExpor
+if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
+tModule.Services;
 using Microsoft.Extensions.Logging;
 
-namespace ExportModule.Processors;
+namespace DrawingExpor
+if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
+tModule.Processors;
 
 /// <summary>Экспорт агрегированного снимка элементов в Markdown для анализа.</summary>
 public sealed class DataExportProcessor(ILogger<DataExportProcessor> logger, ElementDataExporter exporter) : IExportProcessor

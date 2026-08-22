@@ -1,7 +1,9 @@
 using System.Runtime.InteropServices;
 using System.Security;
 
-namespace ExportModule.Infrastructure.Native;
+namespace DrawingExpor
+if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
+tModule.Infrastructure.Native;
 
 /// <summary>P/Invoke-обёртки для Win32 Spool API (winspool.drv).</summary>
 internal static class PrinterApiWrapper

@@ -3,7 +3,9 @@ using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
 using System.Text;
 
-namespace ExportModule.Services;
+namespace DrawingExpor
+if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
+tModule.Services;
 
 /// <summary>Экспортирует агрегированный снимок модели Revit в Markdown для анализа.</summary>
 public sealed class ElementDataExporter(ILogger<ElementDataExporter> logger)

@@ -1,4 +1,6 @@
-namespace ExportModule.Core;
+namespace DrawingExpor
+if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
+tModule.Core;
 
 /// <summary>Результат экспорта: успех означает полное выполнение.</summary>
 public sealed record ExportResult(bool IsSuccess, string Message, string OutputPath)

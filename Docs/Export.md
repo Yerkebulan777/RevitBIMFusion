@@ -9,7 +9,11 @@ Ribbon «EXPORT» (PDF/DWG/NWC/IFC/DATA) или Worker TaskFile → `ExportCoord
 |---|---|
 | Лог | `%USERPROFILE%\Documents\RevitBIMFusion\Logs\{PDF\|DWG\|NWC\|IFC\|DATA}\{RevitFileName} {Команда}.log` (команда — из `ExportType`, регистр как в enum, напр. `Dwg`) |
 | Контракт | [`BimPluginContract.md`](BimPluginContract.md) |
-| Модуль | [`ExportModule/AGENTS.md`](../ExportModule/AGENTS.md) |
+| Модуль | [`DrawingExpor
+if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
+tModule/AGENTS.md`](../DrawingExpor
+if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
+tModule/AGENTS.md) |
 | Имя листа | `StringHelper.BuildSheetExportName` (`CommonUtils/Helpers/StringHelper.cs`) + тесты `AutoDimensionModule.Tests/StringHelperTests.cs` |
 
 ## Входные точки
@@ -146,4 +150,6 @@ ExportCoordinator.Export(uidoc, request)
 
 ## Форматы-потомки
 
-Добавление формата — см. `ExportModule/AGENTS.md` («Добавить формат»): `ExportType` + процессор → `AppServices` → `DirectoryLocator` (папка `NN_XXX`) → ribbon/контракт → этот документ.
+Добавление формата — см. `DrawingExpor
+if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
+tModule/AGENTS.md` («Добавить формат»): `ExportType` + процессор → `AppServices` → `DirectoryLocator` (папка `NN_XXX`) → ribbon/контракт → этот документ.

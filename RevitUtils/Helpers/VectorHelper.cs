@@ -36,8 +36,7 @@ public class VectorHelper
         Math.Abs(vectorA.Dot(vectorB)) < SegmentMergePredicate.AlmostEqualTolerance;
 
     // WHY: сонаправленность без встречных — IsAlmostEqualTo, не CrossProduct (тот принимает 180°).
-    public static bool AreCoDirectional(XYZ vectorA, XYZ vectorB) =>
-        vectorA.IsAlmostEqualTo(vectorB);
+    public static bool AreCoDirectional(XYZ vectorA, XYZ vectorB) => vectorA.IsAlmostEqualTo(vectorB);
 
     public static bool AreCoDirectional(TopologyPoint vectorA, TopologyPoint vectorB) =>
         vectorA.Dot(vectorB) >= 1.0 - SegmentMergePredicate.AlmostEqualTolerance;

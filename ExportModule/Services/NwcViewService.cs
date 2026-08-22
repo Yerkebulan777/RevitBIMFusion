@@ -3,7 +3,9 @@ using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 
-namespace ExportModule.Services;
+namespace DrawingExpor
+if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
+tModule.Services;
 
 /// <summary>3D-вид для NWC.</summary>
 public sealed class NwcViewService(ILogger Logger)

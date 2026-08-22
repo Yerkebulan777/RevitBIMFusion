@@ -3,7 +3,9 @@ using RevitUtils.Models;
 using System.Globalization;
 using System.Text;
 
-namespace ExportModule.Services;
+namespace DrawingExpor
+if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
+tModule.Services;
 
 /// <summary>Результат пакетного экспорта листов.</summary>
 public sealed record SheetExportBatchResult(int TotalCount, int SuccessCount, bool IsFailed, StringBuilder Errors, int ErrorCount);

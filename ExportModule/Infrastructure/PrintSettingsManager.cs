@@ -5,7 +5,9 @@ using RevitUtils.Helpers;
 
 using SysPaperSize = System.Drawing.Printing.PaperSize;
 
-namespace ExportModule.Infrastructure;
+namespace DrawingExpor
+if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
+tModule.Infrastructure;
 
 /// <summary>Настройки печати.</summary>
 public static class PrintSettingsManager
