@@ -32,6 +32,7 @@
         <!-- Аудит уязвимостей на каждом restore, включая локальный (был отдельным job в CI). -->
         <NuGetAudit>true</NuGetAudit>
         <NuGetAuditMode>all</NuGetAuditMode>
+        <NoWarn>$(NoWarn);CS0618</NoWarn>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(Configuration)' == 'Debug.R19' Or '$(Configuration)' == 'Release.R19'">

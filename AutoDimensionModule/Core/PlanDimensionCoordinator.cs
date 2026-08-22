@@ -145,7 +145,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     // Шаблон вида, который блокирует ВГ, пропускаем молча — как TryHideLineStyles.
     private static void TryHideDimensions(View view, ILogger? logger)
     {
-        Category? category = Category.GetCategory(view.Document, BuiltInCategory.OST_Dimensions);
+        var category = Category.GetCategory(view.Document, BuiltInCategory.OST_Dimensions);
         if (category is null || !view.CanCategoryBeHidden(category.Id) || view.GetCategoryHidden(category.Id))
         {
             return;

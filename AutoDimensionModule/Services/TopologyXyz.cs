@@ -24,4 +24,5 @@ internal static class TopologyXyz
 #else
         new((int)raw);
 #endif
+
 }
