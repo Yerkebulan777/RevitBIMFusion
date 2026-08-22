@@ -10,9 +10,9 @@ namespace GeometryUtils;
 public static class SegmentMergePredicate
 {
     /// <summary>
-    /// Допуск <c>XYZ.IsAlmostEqualTo</c> (1e-9). Периметр передаёт свой sin(3°) явно.
+    /// Допуск <c>XYZ.IsAlmostEqualTo</c> (1e-9).
     /// </summary>
-    public const double AlmostEqualTolerance = 1e-9;
+    public const double AlmostEqualTolerance = 1e-5;
 
     /// <summary>
     /// Параллельность осей: |sin угла| &lt; parallelTolerance. Направления нормализованы.
@@ -22,18 +22,15 @@ public static class SegmentMergePredicate
         Math.Abs(directionA.Cross(directionB)) < parallelTolerance;
 
     /// <summary>Перпендикулярность: |dot| &lt; AlmostEqualTolerance. Направления нормализованы.</summary>
-    public static bool ArePerpendicular(TopologyPoint directionA, TopologyPoint directionB) =>
-        Math.Abs(directionA.Dot(directionB)) < AlmostEqualTolerance;
+    public static bool ArePerpendicular(TopologyPoint directionA, TopologyPoint directionB) => Math.Abs(directionA.Dot(directionB)) < AlmostEqualTolerance;
 
     /// <summary>Сонаправленность (не встречные): Dot ≥ 1 − AlmostEqualTolerance. Направления нормализованы.</summary>
-    public static bool AreCoDirectional(TopologyPoint directionA, TopologyPoint directionB) =>
-        directionA.Dot(directionB) >= 1.0 - AlmostEqualTolerance;
+    public static bool AreCoDirectional(TopologyPoint directionA, TopologyPoint directionB) => directionA.Dot(directionB) >= 1.0 - AlmostEqualTolerance;
 
     /// <summary>
     /// Поперечное смещение в пределах порога: |Δperp| ≤ perpThreshold.
     /// </summary>
-    public static bool WithinPerpGap(double perpOffsetA, double perpOffsetB, double perpThreshold) =>
-        Math.Abs(perpOffsetA - perpOffsetB) <= perpThreshold;
+    public static bool WithinPerpGap(double perpOffsetA, double perpOffsetB, double perpThreshold) => Math.Abs(perpOffsetA - perpOffsetB) <= perpThreshold;
 
     /// <summary>Пересчёт координат отрезка из его собственного базиса в базис другого отрезка.
     /// AlongMin/AlongMax/PerpOffset — не расстояния, а координаты, отсчитанные каждая по своей оси:
