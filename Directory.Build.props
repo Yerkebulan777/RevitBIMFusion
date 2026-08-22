@@ -71,6 +71,13 @@
         <DefineConstants>$(DefineConstants);REVIT2025</DefineConstants>
     </PropertyGroup>
 
+    <!-- Для RestoreTargetFrameworks в default Debug/Release: если TFM уже задан,
+         но RevitVersion ещё пуст, задаём безопасный дефолт для CPM-версий. -->
+    <PropertyGroup Condition="'$(RevitVersion)' == ''">
+        <RevitVersion>2025</RevitVersion>
+        <DefineConstants>$(DefineConstants);REVIT2025</DefineConstants>
+    </PropertyGroup>
+
     <!--
         ВАЖНО: только после групп выше — TargetFramework задаётся там, а MSBuild
         вычисляет свойства сверху вниз. Условие на $(TargetFramework) раньше этой

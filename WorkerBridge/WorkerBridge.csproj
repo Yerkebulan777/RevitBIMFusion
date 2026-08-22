@@ -7,7 +7,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
-        <ProjectReference Include="..\ExportModule\DrawingExportModule.csproj" />
+        <ProjectReference Include="..\DrawingExportModule\DrawingExportModule.csproj" />
         <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
     </ItemGroup>
 
