@@ -6,7 +6,7 @@ using RevitUtils.Commands;
 
 namespace RevitBIMFusion.Commands;
 
-/// <summary>Рисует отладочные линии периметра и помещений и ставит размеры выбранными типами.</summary>
+/// <summary>Ставит размеры выбранными типами; для дебага выделяет элементы периметра и скрывает размеры на виде.</summary>
 public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger) : IApplicationCommandHandler
 {
     public Result Execute(ExternalCommandData commandData, out string message)
@@ -52,7 +52,7 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
             message = $"Floor Plan Discipline: Architectural, Orientation: Project North.";
 
             var coordinator = new PlanDimensionCoordinator(logger);
-            DimensionResult result = coordinator.Execute(viewPlan);
+            DimensionResult result = coordinator.Execute(uidoc, viewPlan);
 
             if (result.IsSuccess)
             {

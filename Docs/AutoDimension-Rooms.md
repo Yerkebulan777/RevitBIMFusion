@@ -1,16 +1,15 @@
 # Помещения — алгоритм (стадии 2 / 3 / 6 / 7)
 
-Сбор, жадный merge finish-линий, offset и отладочная отрисовка границ внутренних помещений.
+Сбор, жадный merge finish-линий, offset и размеры границ внутренних помещений.
 Периметр (стадия 1) — в [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md).
 
 Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.Execute`.
 Только активный `ViewPlan` (Floor Plan, `Discipline` Architectural, ориентация Project North) + `GenLevel`.
 Оси Grid не участвуют, кроме шага 7.1 (удлинение победителя hole-пары) и дотяга `RoomHole` на шаге 3.
 
-Результат: отладочные `DetailLine`. Переключение стадий — ВГ → Категории аннотаций → Линии;
-промежуточные 02 / 03 / 06 после запуска скрыты в ВГ (включаются вручную; вид, заблокированный
-шаблоном, пропускается молча — линии остаются видимыми).
-Номер шага = номер стиля (один счётчик, не два). 04 и 05 сняты.
+Результат: финальные `RoomLine` стадии 07 с `DimensionElementIds` (без `DetailLine` на виде).
+Имена стилей ниже — ярлыки стадий конвейера; прошлые debug-линии снимаются при запуске.
+Номер шага = исторический номер стиля (один счётчик, не два). 04 и 05 сняты.
 
 | Шаг | Стиль | Цвет |
 |---|---|---|
@@ -20,11 +19,9 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | 6 | `06 DIM CrossMerge` | синий `(50, 115, 205)` |
 | 7 | `07 DIM Finish` | почти чёрно-синий `(8, 25, 80)` + красные `(255, 0, 0)` 50-мм штрихи нормалей от середины каждой финальной линии в сторону границы помещения — элемент-оверрайд того же стиля, отдельной подкатегории нет |
 
-Стадии 03 / 06 / 07 — один синий тон, светлее → темнее. Каждая стадия рисует **оставшееся** после своей
-операции (отсеянное на ней на следующие снимки не попадает).
+Стадии 03 / 06 / 07 — один синий тон, светлее → темнее (цвета стилей, если линии когда-то рисовались).
+Каждая стадия оставляет **оставшееся** после своей операции (отсеянное на ней на следующие шаги не попадает).
 
-Каждый стиль — снимок после своей стадии: включив в ВГ только нужную подкатегорию,
-видно состояние ровно после этой стадии, без скрытого отсева с других стадий.
 02 = finish + локальный merge; 03 = offset + дотяг; 06 = общий merge; 07 = hole-пары + фильтр дублей + длина/вес + уникальные Id.
 
 Отсев во всём конвейере ровно в двух местах (намеренно, для точной настройки алгоритма):
@@ -417,31 +414,23 @@ Merge — **внутри помещения**, только коллинеарн
 Оси — один `CollectWallAxes` на вид (тесселяция дуг, не витраж; толщина и видимость не фильтруются).
 Попадание — отрезок оси, не бесконечная прямая; дуговая стена с несколькими кусками даёт один Id.
 Параллельная Bound-стена в пересечения не попадает — она уже есть как BoundId.
-Чистая геометрия — `RoomLineDimensionIds.Collect` (net8-тесты). После cull TX отрисовки вызывает `PlanLineDimensioner.TryCreate` по `RoomLine.DimensionElementIds`: стена вдоль → торцы по оси стены (`GetWallCutEdgeReferences`), стена поперёк → грани по нормали стены (`GetWallFaceReferences`), колонна → грани по `HandOrientation`/`FacingOrientation` вдоль линии. Along/Crossing — `LineDimensionWitness` (`VectorHelper` 1e-9); параллельность грани/ребра — `VectorHelper.IsParallel` (`CrossProduct.IsAlmostEqualTo(XYZ.Zero)`). < 2 ссылок → пропуск. Тип размера — выбранный в диалоге горизонтальный или вертикальный (`PlanDimensionOptions.ForDirection`). Лог: `dimensions: created {Created}, skip {Skip}`.
+Чистая геометрия — `RoomLineDimensionIds.Collect` (net8-тесты). После cull TX размеров вызывает `PlanLineDimensioner.TryCreate` по `RoomLine.DimensionElementIds`: перед `NewDimension` линия удлиняется на `DimensionLineOverhangMm` (50 мм) с каждого конца; стена вдоль → торцы по оси стены (`GetWallCutEdgeReferences`), стена поперёк → грани по нормали стены (`GetWallFaceReferences`), колонна → грани по `HandOrientation`/`FacingOrientation` вдоль линии. Along/Crossing — `LineDimensionWitness` (`VectorHelper` 1e-9); параллельность грани/ребра — `VectorHelper.IsParallel` (`CrossProduct.IsAlmostEqualTo(XYZ.Zero)`). < 2 ссылок → пропуск. Тип размера — выбранный в диалоге горизонтальный или вертикальный (`PlanDimensionOptions.ForDirection`). Лог: `dimensions: created {Created}, skip {Skip}`.
 
 ---
 
 ## Отрисовка
 
-Не шаг конвейера, а механика конца: после финальной стадии 7 TX отрисовки рисует периметр (шаг 1) и
-стадии 2 / 3 / 6 / 7 — `PlanDimensionCoordinator.DrawRoomLines(...)`. Сбор помещений к этому моменту уже откатил RB.
+Не шаг конвейера: после стадии 7 TX размеров **не** рисует `DetailLine` периметра и помещений.
+Сбор помещений к этому моменту уже откатил RB. Дебаг на виде — выделение элементов offset-сторон
+периметра и скрытая категория «Размеры».
 
 0. Снятие прошлого запуска: удаляются `CurveElement` активного вида со стилем `RevitBIMFusion Debug`,
    текущими `01 DIM …`…`07 DIM …`, прежними `1 DIM …`…`7 DIM …` (без ведущего нуля) и старыми
    `03 DIM Merge` / `04 DIM Offset` / `05 DIM Extend` / `05 DIM Invisible` / `05 DIM BeforeCull` / `05 DIM CrossMerge` / `06 DIM AfterCull` / `06 DIM Cull` / `07 DIM Cull` / `07 DIM Final` / `07 DIM Normal` / `08 DIM Final` / `08 DIM Normal`.
    Затем попытка удалить все пользовательские стили линий
-   (занятые Revit не отдаёт — пропуск); `DebugWorksets.Ensure` создаёт актуальные стили заново.
-   После этого подкатегории 02 / 03 / 06 скрываются в ВГ вида (`PlanDebugLineHelper.TryHideLineStyles`;
-   DBG `debug-стили: скрыто …`) — вид, чьи настройки заблокированы шаблоном, пропускается молча.
-1. Построение `Line`: `CanonicalLineBuilder.Build` — along-пределы из merge (шаги 2 и 6) и дотягивания (шаг 3); вырожденный span ≈ 0 → пропуск.
-2. Цвет и стиль: каждая стадия — своя подкатегория и цвет; у `02 DIM Finish` тон серого по `BoundaryWeight` (`RoomHole` тёмный → `Invisible` светлый); стадии 03 / 06 / 07 — синий градиент светлый → тёмный.
-3. Отрисовка: каждая `DetailLine` — через `PlanDebugLineHelper.TryDraw` в TX отрисовки.
-4. Индикаторы нормали (элемент-оверрайд к `07 DIM Finish`): после финала каждая линия получает красный штрих 50 мм от
-   середины **против** `Perpendicular` (нормаль — внутрь комнаты) — в сторону границы помещения.
-   Правильный знак — штрих от offset-линии к finish-границе; если штрих ушёл вглубь комнаты, знак
-   нормали инвертирован (WRN `RoomSide fail`) — такая линия выпадает из merge (оси/нормали `VectorHelper`,
-   шаг 6) и из nested-фильтра (встречность, шаг 7). Лог: `normals {Normal}` в `room-stages:`.
-5. Лог: `debug-линии: удалено …`, `debug-стили: удалено …`, `room-stages: finish {Finish}, offset {Offset}, cross {CrossMerge}, final {Final}, normals {Normal}`; `Final == 0` при ненулевом списке → WRN `room-lines: all rejected by DetailLine API`.
+   (занятые Revit не отдаёт — пропуск). Новые стили стадий не создаются.
+   Лог: `debug-линии: удалено …`, `debug-стили: удалено …`.
+1. Построение `Line` для размера: `CanonicalLineBuilder.Build` — along-пределы из merge (шаги 2 и 6) и дотягивания (шаг 3); вырожденный span ≈ 0 → пропуск. В `TryCreate` концы удлиняются на `DimensionLineOverhangMm` (50 мм).
 
 ---
 
@@ -453,6 +442,7 @@ Merge — **внутри помещения**, только коллинеарн
 | Константа | Значение | Назначение |
 |-----------|----------|------------|
 | `MinLengthMmForWeight(w)` | 50 / 150 / 300 / 500 / 5000 / всегда | min итоговая длина линии по `BoundaryWeight` `Insulation`…`Invisible` — второе место отсева, стадия 07 после геометрического фильтра. `Invisible` отсекается всегда |
+| `DimensionLineOverhangMm` | 50 мм | вынос каждого конца финальной линии в `TryCreate` перед `NewDimension`; Id не меняются |
 | `FinishBoundaryMergeMm` | 300 мм | ступень Δperp merge при средней L пары ≤ 3 м (шаги 2 и 6); плоский Δperp дотяга коллинеарных разрывов (02) |
 | `MergePerpGapShortLengthMm` | 3000 мм | верх короткой ступени Δperp merge: средняя L ≤ 3 м → `FinishBoundaryMergeMm` |
 | `MergePerpGapLongLengthMm` | 5000 мм | верх средней ступени Δperp merge: 3 м < средняя L ≤ 5 м → `MergePerpGapMediumMm`; выше — потолок |

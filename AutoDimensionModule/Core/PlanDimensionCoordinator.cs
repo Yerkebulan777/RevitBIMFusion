@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
+using Autodesk.Revit.UI;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Ui;
@@ -17,7 +18,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         BuiltInCategory.OST_RoomSeparationLines,
     ];
 
-    public DimensionResult Execute(ViewPlan view)
+    public DimensionResult Execute(UIDocument uidoc, ViewPlan view)
     {
         Document doc = view.Document;
 
@@ -56,29 +57,20 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             return DimensionResult.Failure("No exterior perimeter elements found.");
         }
 
-        RoomCollectResult stages = CollectRooms(view, collected, log);
+        IReadOnlyList<PerimeterContour.ContourLine> perimeterLines =
+            BuildPerimeterOffsetLines(view, perimeterFindResult);
+        List<RoomLine> roomLines = CollectRooms(view, collected, log);
+        List<ElementId> perimeterElementIds = CollectPerimeterElementIds(doc, perimeterLines);
 
-        int perimeterDrawn = 0;
-        int roomDrawn = 0;
-
-        if (TransactionHelper.CreateTransaction(doc, "Auto Dimension debug lines", () =>
+        if (TransactionHelper.CreateTransaction(doc, "Auto Dimension", () =>
             {
-                // До отрисовки: иначе линии прошлого запуска остаются под новыми (backlog P2).
                 _ = PlanDebugLineHelper.RemovePreviousDebugLines(
                     doc, view, log.Logger, [.. DebugWorksets.StyleNames, .. DebugWorksets.PreviousStyleNames]);
                 PlanDebugLineHelper.TryDeleteNonBuiltInLineStyles(doc, log.Logger);
-                var styles = DebugWorksets.Ensure(doc);
-
-                // 02/03/06 — отладочный шум: скрыты в ВГ, включаются вручную (шаблон вида — молча).
-                PlanDebugLineHelper.TryHideLineStyles(doc, view, DebugWorksets.HiddenStageNames, log.Logger);
+                TryHideDimensions(view, log.Logger);
 
                 PlanLineDimensioner.RemovePrevious(
                     doc, view, [options.HorizontalDimensionType, options.VerticalDimensionType], log.Logger);
-
-                (int perimeterCount, IReadOnlyList<PerimeterContour.ContourLine> perimeterLines) =
-                    DrawPerimeterLines(view, perimeterFindResult, styles.Perimeter);
-                perimeterDrawn = perimeterCount;
-                roomDrawn = DrawRoomLines(view, stages, styles, log);
 
                 int created = 0;
                 int skip = 0;
@@ -88,7 +80,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                         view, contourLine.Geometry, contourLine.DimensionElementIds, options.ForDirection(contourLine.Geometry.Direction), log.Logger));
                 }
 
-                foreach (RoomLine roomLine in stages.Culled)
+                foreach (RoomLine roomLine in roomLines)
                 {
                     Tally(TryBuildDimensionLine(view, roomLine, out Line dimLine)
                         && PlanLineDimensioner.TryCreate(
@@ -111,10 +103,11 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             },
             log.Logger))
         {
+            uidoc.Selection.SetElementIds(perimeterElementIds);
             log.Logger?.LogInformation(
                 "== Result: perimeter {Perimeter}, rooms {Room} ==",
-                perimeterDrawn,
-                roomDrawn);
+                perimeterLines.Count,
+                roomLines.Count);
         }
 
         GeometryHelper.LogRoomSideNormalSummary(log.Logger);
@@ -122,160 +115,62 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         return DimensionResult.Success();
     }
 
-    // Периметр: контур (шаг 3) → offset наружу → отрисовка валидных сторон (чёрный) и висящих
-    // осей (красный) стилем `01 DIM Perim`. Offset-стороны возвращаются для размера; hang — нет.
-    private static (int Drawn, IReadOnlyList<PerimeterContour.ContourLine> OffsetLines) DrawPerimeterLines(
-        View view, PerimeterFindResult perimeter, ElementId lineStyleId)
+    // Id вдоль offset-сторон контура: BoundId ∪ сырые оси стен/колонн. Нулевые и уже удалённые
+    // пропускаем — SetElementIds падает на невалидном Id.
+    private static List<ElementId> CollectPerimeterElementIds(
+        Document doc, IReadOnlyList<PerimeterContour.ContourLine> lines)
+    {
+        var ids = new HashSet<ElementId>();
+        foreach (PerimeterContour.ContourLine line in lines)
+        {
+            foreach (long rawId in line.DimensionElementIds)
+            {
+                if (rawId == 0)
+                {
+                    continue;
+                }
+
+                ElementId id = TopologyXyz.CreateElementId(rawId);
+                if (doc.GetElement(id) is not null)
+                {
+                    _ = ids.Add(id);
+                }
+            }
+        }
+
+        return [.. ids];
+    }
+
+    // Дебаг: размеры на виде мешают смотреть выделенные стены/колонны контура.
+    // Шаблон вида, который блокирует ВГ, пропускаем молча — как TryHideLineStyles.
+    private static void TryHideDimensions(View view, ILogger? logger)
+    {
+        Category? category = Category.GetCategory(view.Document, BuiltInCategory.OST_Dimensions);
+        if (category is null || !view.CanCategoryBeHidden(category.Id) || view.GetCategoryHidden(category.Id))
+        {
+            return;
+        }
+
+        try
+        {
+            view.SetCategoryHidden(category.Id, true);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger?.LogDebug(ex, "debug: cannot hide Dimensions on view {ViewId}", view.Id);
+        }
+    }
+
+    // Периметр: контур (шаг 3) → offset наружу. DetailLine не рисуем — дебаг по выделенным
+    // элементам offset-сторон. Hang не образмериваются и в набор Id не входят.
+    private static IReadOnlyList<PerimeterContour.ContourLine> BuildPerimeterOffsetLines(
+        View view, PerimeterFindResult perimeter)
     {
         PerimeterContour.BuildResult result = PerimeterContour.Build(
             perimeter.RawWallSegments,
             perimeter.ColumnAxisSegments,
             view);
-
-        PerimeterContourOffset.Result offset = PerimeterContourOffset.Apply(result.ContourLines, perimeter.FloodGrid);
-        int drawnValid = DrawLines(view, offset.Lines, DebugWorksets.PerimeterColor, "perimeter contour", lineStyleId);
-        int drawnHang = DrawLines(view, result.HangLines, DebugWorksets.PerimeterHangColor, "perimeter contour: hanging", lineStyleId);
-
-        return (drawnValid + drawnHang, offset.Lines);
-    }
-
-    // Тот же паттерн, что DrawRoomLines: PlanDebugLineHelper.TryDraw сам обрабатывает отказы API,
-    // отдельная SubTransaction на линию не нужна. DimensionElementIds на ContourLine — для
-    // последующего размера, на debug-отрисовку не влияют.
-    private static int DrawLines(
-        View view,
-        IReadOnlyList<PerimeterContour.ContourLine> lines,
-        Color color,
-        string context,
-        ElementId lineStyleId)
-    {
-        int drawn = 0;
-
-        foreach (PerimeterContour.ContourLine contourLine in lines)
-        {
-            if (PlanDebugLineHelper.TryDraw(
-                    view.Document,
-                    view,
-                    contourLine.Geometry,
-                    color,
-                    PlanDebugLineHelper.DefaultWeight,
-                    null,
-                    out _,
-                    context,
-                    lineStyleId: lineStyleId))
-            {
-                drawn++;
-            }
-        }
-
-        return drawn;
-    }
-
-    private static int DrawRoomLines(
-        View view,
-        RoomCollectResult stages,
-        DebugWorksets styles,
-        DimLog log)
-    {
-        // Финал — выход стадии 7 (`07 DIM Finish`): после фильтра геометрия не меняется.
-        IReadOnlyList<RoomLine> finalLines = stages.Culled;
-        int finishDrawn = DrawDebugLines(view, stages.LocalMerged, color: null, 2, styles.Finish, log);
-        int offsetDrawn = DrawDebugLines(view, stages.Extended, DebugWorksets.OffsetColor, 4, styles.Offset, log);
-        int crossMergeDrawn = DrawDebugLines(view, stages.CrossMerged, DebugWorksets.CrossMergeColor, 5, styles.CrossMerge, log);
-        int finalDrawn = DrawDebugLines(view, finalLines, DebugWorksets.FinalColor, PlanDebugLineHelper.DefaultWeight, styles.Final, log);
-        int normalDrawn = DrawNormalIndicators(view, finalLines, styles.Final, log);
-
-        log.Logger?.LogDebug(
-            "room-stages: finish {Finish}, offset {Offset}, cross {CrossMerge}, final {Final}, normals {Normal}",
-            finishDrawn,
-            offsetDrawn,
-            crossMergeDrawn,
-            finalDrawn,
-            normalDrawn);
-
-        if (finalDrawn == 0 && finalLines.Count > 0)
-        {
-            log.Logger?.LogWarning("room-lines: all rejected by DetailLine API");
-        }
-
-        return finalDrawn;
-    }
-
-    private static int DrawDebugLines(
-        View view,
-        IReadOnlyList<RoomLine> lines,
-        Color? color,
-        int weight,
-        ElementId lineStyleId,
-        DimLog log)
-    {
-        int drawn = 0;
-
-        foreach (RoomLine line in lines)
-        {
-            if (!TryBuildDimensionLine(view, line, out Line dimLine))
-            {
-                continue;
-            }
-
-            Color lineColor = color ?? DebugWorksets.FinishColorForWeight(line.Weight);
-
-            if (PlanDebugLineHelper.TryDraw(
-                    view.Document,
-                    view,
-                    dimLine,
-                    lineColor,
-                    weight,
-                    log.Logger,
-                    out _,
-                    "room-lines: room",
-                    lineStyleId: lineStyleId))
-            {
-                drawn++;
-            }
-        }
-
-        return drawn;
-    }
-
-    // Длина красного штриха нормали у середины финальной линии.
-    private const double NormalIndicatorLengthMm = 50.0;
-
-    // Штрих нормали у каждой финальной линии: от середины в сторону границы помещения, т.е. против
-    // Perpendicular (нормаль — внутрь комнаты, offset шага 4 шёл вдоль неё). Правильный знак — штрих
-    // от offset-линии к finish-границе; инвертированный hint (WRN RoomSide fail) сразу виден: штрих
-    // уходит вглубь комнаты, а сама линия выпадает из merge (06, оси/нормали VectorHelper 1e-9) и nested-фильтра
-    // (07, встречность) — пара параллельных рядом остаётся несмерженной.
-    private static int DrawNormalIndicators(View view, IReadOnlyList<RoomLine> lines, ElementId lineStyleId, DimLog log)
-    {
-        int drawn = 0;
-
-        foreach (RoomLine line in lines)
-        {
-            XYZ direction = TopologyXyz.ToXyz(line.Direction);
-            XYZ perpendicular = TopologyXyz.ToXyz(line.Perpendicular);
-            XYZ mid = (direction * ((line.AlongMin + line.AlongMax) / 2)) + (perpendicular * line.PerpOffset);
-            XYZ end = mid - (perpendicular * UnitManager.MmToFoot(NormalIndicatorLengthMm));
-            var indicator = Line.CreateBound(
-                new XYZ(mid.X, mid.Y, view.Origin.Z),
-                new XYZ(end.X, end.Y, view.Origin.Z));
-
-            if (PlanDebugLineHelper.TryDraw(
-                    view.Document,
-                    view,
-                    indicator,
-                    DebugWorksets.NormalColor,
-                    PlanDebugLineHelper.DefaultWeight,
-                    log.Logger,
-                    out _,
-                    "room-lines: normal",
-                    lineStyleId: lineStyleId))
-            {
-                drawn++;
-            }
-        }
-
-        return drawn;
+        return PerimeterContourOffset.Apply(result.ContourLines, perimeter.FloodGrid).Lines;
     }
 
     private static bool TryBuildDimensionLine(View view, RoomLine line, out Line dimLine)
@@ -301,8 +196,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     }
 
     // Группа: Commit RB (авто-regen помещений) → сбор IFC в памяти → RollBack группы.
-    // Явный Document.Regenerate не нужен. Отрисовка — отдельная TX.
-    private static RoomCollectResult CollectRooms(
+    // Явный Document.Regenerate не нужен. Размеры — отдельная TX.
+    private static List<RoomLine> CollectRooms(
         ViewPlan view, IList<Element> collected, DimLog log)
     {
         Document doc = view.Document;
@@ -334,7 +229,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
     // Один проход 2–7: 02 CollectBoundaryLines (finish + local merge) → 03 offset + дотяг →
     // 06 merge → 07 hole-пары + shared/вложенные + длина/вес + уникальные Id (финал).
-    private static RoomCollectResult CollectRoomBoundaries(ViewPlan view, DimLog log)
+    private static List<RoomLine> CollectRoomBoundaries(ViewPlan view, DimLog log)
     {
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
         (List<RoomLine> finish, List<RoomLine> localMerged) =
@@ -346,9 +241,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         List<RoomLine> crossMerged = RoomLineMerger.Merge(extended);
         List<RoomLine> holeResolved = RoomHolePairResolver.Apply(crossMerged, view, log);
         List<RoomLine> culled = RoomBoundaryFilter.Apply(holeResolved, log);
-        List<RoomLine> withIds = RoomLineDimensionIdCollector.Attach(culled, view);
-
-        return new RoomCollectResult(localMerged, extended, crossMerged, withIds);
+        return RoomLineDimensionIdCollector.Attach(culled, view);
     }
 
     private static List<DimensionType> CollectLinearDimensionTypes(Document doc)
