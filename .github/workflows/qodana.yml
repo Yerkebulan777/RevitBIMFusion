@@ -42,12 +42,11 @@ jobs:
         with:
           upload-result: true
           args: >-
-            --baseline qodana-baseline.json
+            --baseline qodana.sarif.json
             --no-build
             --configuration Debug.R26
 
-      # SARIF пишется до проверки failThreshold; забираем его и с упавшего прогона,
-      # чтобы заполнить baseline текущим долгом.
+      # SARIF пишется до failThreshold; нужен, чтобы обновить qodana.sarif.json.
       - name: Upload Qodana SARIF
         if: always()
         uses: actions/upload-artifact@v4
