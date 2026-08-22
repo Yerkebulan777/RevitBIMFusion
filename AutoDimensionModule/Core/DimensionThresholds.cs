@@ -10,11 +10,15 @@ internal static class DimensionThresholds
     public const double PerimeterGridCellMm = 100.0;
     // Минимальная длина фасадного участка.
     public const double PerimeterMinFacadeLengthMm = 300.0;
+    // Слоёв пакета фасада (обшивка/утеплитель + конструкция), включая наружную кожу flood.
+    public const int PerimeterFacadeMaxWythes = 5;
 
     // ── Размеры периметра / debug-контур ───────────────────────────────────────────
 
     // Смещение размерной линии от периметра.
     public const double PerimeterOffsetMm = 1000.0;
+    // Направление контура — по стене ≥ порога; тоньше (обшивка) направление не задаёт.
+    public const double PerimeterContourGuideMinWidthMm = 100.0;
     // Допуск поперечного смещения коллинеарных участков.
     public const double ContourCollinearPerpMm = 500.0;
     // Допустимый зазор вдоль оси при merge коллинеарных (along-gap) — периметр и комнаты.

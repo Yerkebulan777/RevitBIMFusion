@@ -22,11 +22,12 @@ Ribbon: размеры на активном Floor Plan; для дебага —
 
 | `Core/DimensionThresholds.cs` | Пороги мм (flood, perimeter offset, ступенчатый Δperp merge 300/500/1000 по средней длине пары — шаги 2 и 6; `InvisibleMergePerpMm` 50 мм — пара с Invisible на шагах 2 и 6; room offset — шаг 3, `PreMergeMinSegmentLengthMm` / `BoundaryNoIdSkipMaxMm` / `IfcLoopGapMm` — шаг 2; `DimensionLineOverhangMm` 50 мм — вынос концов размерной линии в `TryCreate`; нумерация — «Карта шагов (помещения)» в `Docs/AutoDimension-Rooms.md`). Отсев по длине/весу стадии 07 — `InsulationMinLengthMm`…`AuxiliaryMinLengthMm` здесь, `MinLengthMmForWeight` в `Models/DimensionModels.cs` |
 
-| `Services/PerimeterElementFinder.cs` | Flood-only поиск периметра + подготовка сырых осевых участков найденных стен и осей вытянутых колонн (без merge) |
+| `Services/PerimeterElementFinder.cs` | Flood-only поиск периметра + пакет фасада до 5 слоёв (`PerimeterFacadePack`) + сырые оси стен и вытянутых колонн (без merge) |
 
 | `Services/PerimeterFindResult.cs` | `ElementIds` flood-набора (для `SelectedCount`) + сырые оси стен (`RawWallSegments`) + оси колонн (до merge — merge в `PerimeterContour`) |
+| `Services/PerimeterFacadePack.cs` | После flood: BFS до 5 слоёв по касанию **стен** (колонны не seed); `CoveredAlong` — ось пакета при пустом flood; net8-тесты |
 
-| `Services/PerimeterContour.cs` | Контур периметра, одна точка входа: boxing дуг → merge коллинеарных → сопряжение углов → Revit `ContourLine` (шаг 3, `DimensionElementIds` = BoundId ребра ∪ оси вдоль, до offset). Пороги контура — приватные поля, единственное место перевода мм→фут |
+| `Services/PerimeterContour.cs` | Контур периметра: boxing дуг → выравнивание обшивки на стену ≥ 100 мм → merge (SourceId/ось толстой) → сопряжение углов → Revit `ContourLine` (`DimensionElementIds` = BoundId ∪ оси вдоль). Пороги — приватные поля, мм→фут |
 
 | `Services/PerimeterContourOffset.cs` | Простой offset каждой чёрной линии наружу на `PerimeterOffsetMm` (без удлинения концов); Id копируются; знак «наружу» — по flood-grid из шага 2, fallback — центроид |
 

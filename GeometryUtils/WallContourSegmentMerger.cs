@@ -7,12 +7,13 @@ namespace GeometryUtils;
 public static class WallContourSegmentMerger
 {
     /// maxPerpendicularGap — max |Δperp| от опорного сегмента слоя; maxAxialGap — max зазор проекций
-    /// вдоль оси (мост через колонну).
+    /// вдоль оси (мост через колонну); minGuideWidth — направление и SourceId слоя у стены ≥ порога.
     public static IReadOnlyList<WallContourSourceSegment> MergeCollinearOverlapping(
         IReadOnlyList<WallContourSourceSegment> segments,
         double maxPerpendicularGap,
         double maxAxialGap,
-        double tolerance)
+        double tolerance,
+        double minGuideWidth)
     {
         if (segments is null)
         {
@@ -41,7 +42,7 @@ public static class WallContourSegmentMerger
 
         foreach (List<WallContourSourceSegment> bucket in buckets.Values)
         {
-            MergeBucket(bucket, maxPerpendicularGap, maxAxialGap, result);
+            MergeBucket(bucket, maxPerpendicularGap, maxAxialGap, minGuideWidth, result);
         }
 
         return result;
@@ -51,26 +52,12 @@ public static class WallContourSegmentMerger
         IReadOnlyList<WallContourSourceSegment> bucket,
         double maxPerpendicularGap,
         double maxAxialGap,
+        double minGuideWidth,
         List<WallContourSourceSegment> result)
     {
-        // Каноническое направление группы: у самого длинного сегмента бакета (не у первого по
-        // порядку входа — короткий обрезок, случайно попавший в бакет первым, не должен задавать
-        // ось всей группы), повёрнутое так, чтобы первая ненулевая компонента была неотрицательной.
-        // Так (0,1) и (0,-1) приводятся к одному направлению.
-        WallContourSourceSegment longestInBucket = bucket[0];
-        double maxBucketLength = longestInBucket.Start.DistanceTo(longestInBucket.End);
-
-        for (int index = 1; index < bucket.Count; index++)
-        {
-            double length = bucket[index].Start.DistanceTo(bucket[index].End);
-            if (length > maxBucketLength)
-            {
-                maxBucketLength = length;
-                longestInBucket = bucket[index];
-            }
-        }
-
-        TopologyPoint canonical = CanonicalDirection(longestInBucket.WallDirection);
+        // Направление группы: стена ≥ minGuideWidth (толще обшивки); иначе самый длинный.
+        WallContourSourceSegment guide = PickGuide(bucket, minGuideWidth);
+        TopologyPoint canonical = CanonicalDirection(guide.WallDirection);
 
         var oriented = new List<LayeredSegment>(bucket.Count);
         for (int index = 0; index < bucket.Count; index++)
@@ -152,13 +139,14 @@ public static class WallContourSegmentMerger
             }
             while (added);
 
-            EmitLayer(layer, canonical, result);
+            EmitLayer(layer, canonical, minGuideWidth, result);
         }
     }
 
     private static void EmitLayer(
         IReadOnlyList<LayeredSegment> layer,
         TopologyPoint canonical,
+        double minGuideWidth,
         List<WallContourSourceSegment> result)
     {
         if (layer.Count == 1)
@@ -169,8 +157,7 @@ public static class WallContourSegmentMerger
 
         double tMin = double.MaxValue;
         double tMax = double.MinValue;
-        LayeredSegment longest = layer[0];
-        double maxLength = 0;
+        var sources = new List<WallContourSourceSegment>(layer.Count);
         var projected = new List<(double PerpOffset, double Length)>(layer.Count);
 
         for (int index = 0; index < layer.Count; index++)
@@ -178,30 +165,59 @@ public static class WallContourSegmentMerger
             LayeredSegment current = layer[index];
             tMin = Math.Min(tMin, current.TStart);
             tMax = Math.Max(tMax, current.TMax);
-
-            double length = current.TMax - current.TStart;
-            projected.Add((current.PerpOffset, length));
-
-            if (length > maxLength)
-            {
-                maxLength = length;
-                longest = current;
-            }
+            sources.Add(current.Source);
+            projected.Add((current.PerpOffset, current.TMax - current.TStart));
         }
 
-        // Perp-offset слоя — среднее по длине (SegmentMergePredicate.WeightedPerpOffset): короткий
-        // выброс на границе допуска не должен утаскивать итоговую линию к себе сильнее, чем стоит
-        // его материал. longest используется только для SourceId (идентификация результата).
+        WallContourSourceSegment guide = PickGuide(sources, minGuideWidth);
         double mergedPerpOffset = SegmentMergePredicate.WeightedPerpOffset(projected);
 
-        // Perpendicular к canonical (rot90): т.к. perpOffset = start.Cross(canonical), точка
-        // восстанавливается как canonical·t − perpendicular·perpOffset (обратное преобразование).
         var perpendicular = new TopologyPoint(-canonical.Y, canonical.X);
         TopologyPoint origin = perpendicular * -mergedPerpOffset;
         TopologyPoint mergedStart = origin + (canonical * tMin);
         TopologyPoint mergedEnd = origin + (canonical * tMax);
 
-        result.Add(new WallContourSourceSegment(longest.Source.SourceId, mergedStart, mergedEnd, canonical));
+        result.Add(new WallContourSourceSegment(
+            guide.SourceId,
+            mergedStart,
+            mergedEnd,
+            canonical,
+            guide.Width));
+    }
+
+    private static WallContourSourceSegment PickGuide(
+        IReadOnlyList<WallContourSourceSegment> segments,
+        double minGuideWidth)
+    {
+        WallContourSourceSegment longest = segments[0];
+        double maxLength = longest.Start.DistanceTo(longest.End);
+        WallContourSourceSegment? thickest = null;
+        double maxWidth = minGuideWidth;
+        double maxThickLength = -1;
+
+        foreach (WallContourSourceSegment segment in segments)
+        {
+            double length = segment.Start.DistanceTo(segment.End);
+            if (length > maxLength)
+            {
+                maxLength = length;
+                longest = segment;
+            }
+
+            if (segment.Width < minGuideWidth)
+            {
+                continue;
+            }
+
+            if (thickest is null || segment.Width > maxWidth || (segment.Width == maxWidth && length > maxThickLength))
+            {
+                thickest = segment;
+                maxWidth = segment.Width;
+                maxThickLength = length;
+            }
+        }
+
+        return thickest ?? longest;
     }
 
     private static int CompareByTStart(LayeredSegment left, LayeredSegment right) =>

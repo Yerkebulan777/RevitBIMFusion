@@ -91,6 +91,7 @@ public static class WallContourCurveBoxer
         double tolerance)
     {
         long sourceId = run[0].SourceId;
+        double width = run[0].Width;
         TopologyPoint chordStart = run[0].Start;
         TopologyPoint chordEnd = run[^1].End;
         TopologyPoint chord = chordEnd - chordStart;
@@ -115,10 +116,10 @@ public static class WallContourCurveBoxer
         return cornerShaped
             && TryTangentCorner(chordStart, startTangent, chordEnd, endTangent, tolerance, out TopologyPoint corner)
             ? [
-                new WallContourSourceSegment(sourceId, chordStart, corner, startTangent),
-                new WallContourSourceSegment(sourceId, corner, chordEnd, endTangent)
+                new WallContourSourceSegment(sourceId, chordStart, corner, startTangent, width),
+                new WallContourSourceSegment(sourceId, corner, chordEnd, endTangent, width)
             ]
-            : BoxShallowArc(sourceId, run, chordStart, chordEnd, chord / chordLength, maxBulge);
+            : BoxShallowArc(sourceId, width, run, chordStart, chordEnd, chord / chordLength, maxBulge);
     }
 
     private static bool TryDirection(WallContourSourceSegment segment, double tolerance, out TopologyPoint direction)
@@ -201,6 +202,7 @@ public static class WallContourCurveBoxer
 
     private static List<WallContourSourceSegment> BoxShallowArc(
         long sourceId,
+        double width,
         List<WallContourSourceSegment> run,
         TopologyPoint chordStart,
         TopologyPoint chordEnd,
@@ -223,7 +225,7 @@ public static class WallContourCurveBoxer
         if (Math.Abs(signedBulge) <= maxBulge)
         {
             // Выступ в пределах порога — дуга и есть своя хорда.
-            return [new WallContourSourceSegment(sourceId, chordStart, chordEnd, chordDirection)];
+            return [new WallContourSourceSegment(sourceId, chordStart, chordEnd, chordDirection, width)];
         }
 
         TopologyPoint offset = normal * signedBulge;
@@ -233,9 +235,9 @@ public static class WallContourCurveBoxer
 
         return
         [
-            new WallContourSourceSegment(sourceId, chordStart, riserStart, riserDirection),
-            new WallContourSourceSegment(sourceId, riserStart, riserEnd, chordDirection),
-            new WallContourSourceSegment(sourceId, riserEnd, chordEnd, riserDirection.Negate())
+            new WallContourSourceSegment(sourceId, chordStart, riserStart, riserDirection, width),
+            new WallContourSourceSegment(sourceId, riserStart, riserEnd, chordDirection, width),
+            new WallContourSourceSegment(sourceId, riserEnd, chordEnd, riserDirection.Negate(), width)
         ];
     }
 }

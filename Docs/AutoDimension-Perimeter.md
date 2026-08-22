@@ -65,7 +65,8 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | 2.3 | Штамп: стены — капсула (`StampHalfWidth ≥ CellSize`); колонны — filled rect с pad |
 | 2.4 | Flood: BFS от границы сетки → маска «снаружи» |
 | 2.5 | Пробы: `MeasureOutsideLength` по сторонам футпринта; `IsExposedEnough`: наружу ≥ `min(PerimeterMinFacadeLengthMm, длина оси)` с одной стороны. Долевого порога нет — Г-образная стена с внутренним плечом (оно раздувает ось, не давая наружной длины) садилась под него |
-| 2.6 | Входы в контур (сырые оси, **без** merge): прошедшие отбор `Wall` → центральная линия целиком, либо резаная по наружным интервалам (критерий `CollinearGapMm`, подсегменты короче `PerimeterMinFacadeLengthMm` отбрасываются); вытянутые колонны (`max(local) ≥ min(local) × ColumnAxisMinAspectRatio`, кэш на тип) → ось вдоль длинной стороны |
+| 2.5a | Пакет фасада до `PerimeterFacadeMaxWythes` (**5**) слоёв, включая кожу flood (`PerimeterFacadePack.CollectTouching`, BFS по **стенам**): параллель `AreParallel`, along-связь с зазором ≤ ячейки, Δperp ≤ hw₁+hw₂+ячейка. Колонны в flood-наборе остаются, но **не расширяют** пакет (иначе внутренняя стена, касающаяся грани колонны, уезжает в периметр). 6-й слой не берётся |
+| 2.6 | Входы в контур (сырые оси, **без** merge): прошедшие отбор `Wall` → центральная линия целиком, либо резаная по наружным интервалам (критерий `CollinearGapMm`, подсегменты короче `PerimeterMinFacadeLengthMm` отбрасываются). Пустой flood-интервал ≠ полная ось: берётся перекрытие со стенами пакета (`CoveredAlong`). Вытянутые колонны (`max(local) ≥ min(local) × ColumnAxisMinAspectRatio`, кэш на тип) → ось вдоль длинной стороны |
 
 Квадратные колонны и линии разделения помещений в debug-контур не входят (остаются в
 `PerimeterFindResult.ElementIds`). `WallType.Function` не используется. После отбора геометрия Revit
@@ -78,8 +79,8 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 `PlanDimensionCoordinator.BuildPerimeterOffsetLines` → `PerimeterContour` → `PerimeterContourOffset`.
 
 1. Сырые осевые участки `RawWallSegments` + `ColumnAxisSegments` (merge — внутри `PerimeterContour`; геометрия Revit повторно не читается).
-2. Merge коллинеарных: Δperp ≤ `ContourCollinearPerpMm` (500 мм), зазор вдоль оси ≤ `CollinearGapMm` (1000 мм).
-3. Дуги (`WallContourCurveBoxer.BoxCurvedRuns`): связная цепочка ≥2 участков одного SourceId → острый угол по касательным (поворот ≤ 90°), либо хорда (выступ ≤ `ContourCollinearPerpMm`), либо описанный полупрямоугольник.
+2. Дуги (`WallContourCurveBoxer.BoxCurvedRuns`): связная цепочка ≥2 участков одного SourceId → острый угол по касательным (поворот ≤ 90°), либо хорда (выступ ≤ `ContourCollinearPerpMm`), либо описанный полупрямоугольник.
+3. Направление тонких стен (< `PerimeterContourGuideMinWidthMm` 100 мм) приводится к ближайшей стене ≥ 100 мм (`WallContourThickGuide.AlignThinToThick`, параллель ≤ `ContourParallelToleranceDeg`). Merge коллинеарных: Δperp ≤ `ContourCollinearPerpMm` (500 мм), зазор вдоль оси ≤ `CollinearGapMm` (1000 мм); канон слоя и `SourceId` — у самой толстой стены ≥ 100 мм (иначе у самой длинной).
 4. `WallContourRayCloser.Close` — сопряжение осей (6 стадий):
    1. ориентация осей;
    2. отсев interior spur (торец у внутренности чужой оси без L-соседа) → `Dropped`;
@@ -89,7 +90,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
    6. переклассификация hang→spur.
    Результат: рёбра с обоими углами; висящие концы идут отдельно, только для диагностики (красные).
 5. Fallback, если контур не замкнулся (`FailureReason != null`): (1) `TryStitch` по прямым чёрным осям (без Dropped / колонн / дуг, порог `ContourFacadeExtendMaxMm` 5000 мм); (2) иначе обычный tip-stitch с `ContourRayMaxExtensionMm`. Успех любого прохода подменяет рёбра.
-6. Рёбра → Revit `ContourLine` (параллельность стене, пределы координат, `ShortCurveTolerance`); оси висящих участков — отдельно, без колонн и дуг. На каждую сторону — `DimensionElementIds`: BoundId ребра ∪ сырые оси стен/колонн **вдоль** линии (`PerimeterLineDimensionIds.Collect`, до offset; параллель `VectorHelper` / AlmostEqualTolerance, Δperp ≤ `ContourCollinearPerpMm` 500 мм, overlap along включая концы). Источник осей — boxed-стены + оси колонн **до** merge (merge оставляет один `SourceId` — самый длинный). Поперечные стены не собираются (это BoundId-аналог комнат, не ∪ перпендикуляров стадии 07). Разделители помещений в Id сторон не входят.
+6. Рёбра → Revit `ContourLine` (параллельность стене, пределы координат, `ShortCurveTolerance`); оси висящих участков — отдельно, без колонн и дуг. На каждую сторону — `DimensionElementIds`: BoundId ребра ∪ сырые оси стен/колонн **вдоль** линии (`PerimeterLineDimensionIds.Collect`, до offset; параллель `VectorHelper` / AlmostEqualTolerance, Δperp ≤ `ContourCollinearPerpMm` 500 мм, overlap along включая концы). Источник осей — boxed-стены после выравнивания обшивки на толстую + оси колонн **до** merge (merge оставляет `SourceId` самой толстой ≥ 100 мм). Поперечные стены не собираются (это BoundId-аналог комнат, не ∪ перпендикуляров стадии 07). Разделители помещений в Id сторон не входят.
 7. `PerimeterContourOffset.Apply`: каждая чёрная сторона — `CreateOffset` на `PerimeterOffsetMm` (1000 мм); Id копируются; знак «наружу» — по flood-grid из `FloodGrid` (пробы midpoint ± offset; fallback на центроид, если grid отсутствует или обе пробы одинаковы); линия без компонент, `CurveLoop` и стыковки; сбой `CreateOffset` → исходная линия + warning.
 8. Размеры: TX вместе со стадиями помещений; в той же TX вид скрывает `OST_Dimensions` (шаблон — молча). `DetailLine` не создаются (прошлые снимаются). На каждую offset-сторону (не hang) — одна размерная цепочка по `ContourLine.DimensionElementIds` (`PlanLineDimensioner.TryCreate`; линия удлиняется на `DimensionLineOverhangMm` 50 мм с каждого конца). Along/Crossing — `LineDimensionWitness` (`VectorHelper` / AlmostEqualTolerance); стена вдоль → торцы по оси стены, поперёк → грани по нормали стены, колонна → `HandOrientation`/`FacingOrientation` вдоль линии. Параллельность грани/ребра — `VectorHelper.IsParallel` (`CrossProduct.IsAlmostEqualTo(XYZ.Zero)`). Висящие оси не образмериваются. После Commit — выделение Id offset-сторон (`uidoc.Selection.SetElementIds`).
 
@@ -104,7 +105,9 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | `PerimeterGridMarginMm` | 1000 мм | запас flood-сетки за габаритом плана |
 | `PerimeterGridCellMm` | 100 мм | flood-сетка; задаёт минимальный различимый выступ (≈2 ячейки) |
 | `PerimeterMinFacadeLengthMm` | 300 мм | min наружная длина оси (ось короче — целиком) |
+| `PerimeterFacadeMaxWythes` | 5 | слоёв пакета фасада (обшивка/утеплитель + конструкция), включая кожу flood |
 | `PerimeterOffsetMm` | 1000 мм | простой offset каждой чёрной debug-линии наружу от оси (шаг 3) |
+| `PerimeterContourGuideMinWidthMm` | 100 мм | направление стороны контура — по стене ≥ порога; обшивка тоньше не задаёт ось |
 | `DimensionLineOverhangMm` | 50 мм | вынос каждого конца размерной линии за свидетели в `TryCreate` (периметр и комнаты; merge/cull/Id не меняются) |
 | `ContourCollinearPerpMm` | 500 мм | Δperp при слиянии коллинеарных осевых участков; natural-gap углов; tip interior / spur tip |
 | `CollinearGapMm` | 1000 мм | max зазор вдоль оси при слиянии коллинеарных (along-gap; периметр и room merge) |
@@ -155,7 +158,7 @@ Runtime: pad колонн = `PerimeterGridCellMm`; вес линий перим�
 | Симптом | Где смотреть |
 |---------|--------------|
 | Пустой периметр | `perimeterFindResult.ElementIds` пуст (`SelectedCount == 0`) → `DimensionResult.Failure("Наружные элементы периметра не найдены.")` |
-| Стена не попала в периметр | стена не собрана `CollectVisibleElements` (невидима на виде); далее — `PerimeterElementFinder` (flood-классификация, порог `PerimeterMinFacadeLengthMm`) |
+| Стена не попала в периметр | стена не собрана `CollectVisibleElements` (невидима на виде); далее — `PerimeterElementFinder` (flood-классификация, порог `PerimeterMinFacadeLengthMm`, пакет фасада до 5 слоёв `PerimeterFacadePack`) |
 | Стена без Room Bounding | счётчики `curtain` / `grouped` в DBG `RB on {Enabled} off {Disabled}: …` — сколько витражей пропущено и стен в группах |
 | Красный контур / частичный контур | `HangLines` после `PerimeterContour.Build` (на виде не рисуются) → смотреть `WallContourRayCloser.Close` / `TryStitchFallback` |
 | Разрыв контура 500–ray мм | conjugacy endpoint band / spur L (не только flood), шаг 3 |

@@ -32,6 +32,7 @@ internal static class PerimeterElementFinder
 
         GridFloodFill grid = BuildGrid(footprints, _gridCellSize);
         (HashSet<ElementId> candidates, Dictionary<ElementId, int> wallOutsideSides) = CollectFloodCandidates(footprints, grid);
+        ExpandFacadePack(footprints, candidates, wallOutsideSides);
         IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, candidates, wallOutsideSides, grid);
         IReadOnlyList<WallContourSourceSegment> columnAxisSegments = CollectColumnAxisSegments(elements, candidates);
 
@@ -158,6 +159,59 @@ internal static class PerimeterElementFinder
         return (candidates, wallOutsideSides);
     }
 
+    // Несущая и обшивка: flood видит только наружную кожу; до N слоёв по касанию капсул.
+    private static void ExpandFacadePack(
+        IReadOnlyList<Footprint> footprints,
+        HashSet<ElementId> candidates,
+        Dictionary<ElementId, int> wallOutsideSides)
+    {
+        var exposedRaw = new HashSet<long>(candidates.Count);
+        foreach (ElementId id in candidates)
+        {
+            _ = exposedRaw.Add(TopologyXyz.GetRawElementId(id));
+        }
+
+        foreach ((long id, long exposedId) in PerimeterFacadePack.CollectTouching(
+                     ToCapsules(footprints),
+                     exposedRaw,
+                     _gridCellSize))
+        {
+            ElementId elementId = TopologyXyz.CreateElementId(id);
+            if (!candidates.Add(elementId))
+            {
+                continue;
+            }
+
+            ElementId seedId = TopologyXyz.CreateElementId(exposedId);
+            wallOutsideSides[elementId] = wallOutsideSides.TryGetValue(seedId, out int side) ? side : 1;
+        }
+    }
+
+    private static IReadOnlyList<PerimeterFacadePack.Capsule> ToCapsules(IReadOnlyList<Footprint> footprints)
+    {
+        var capsules = new List<PerimeterFacadePack.Capsule>(footprints.Count);
+        foreach (Footprint footprint in footprints)
+        {
+            double dx = footprint.End.X - footprint.Start.X;
+            double dy = footprint.End.Y - footprint.Start.Y;
+            double length = Math.Sqrt((dx * dx) + (dy * dy));
+            if (length < 1e-9)
+            {
+                continue;
+            }
+
+            capsules.Add(new PerimeterFacadePack.Capsule(
+                TopologyXyz.GetRawElementId(footprint.Element.Id),
+                new TopologyPoint(footprint.Start.X, footprint.Start.Y),
+                new TopologyPoint(dx / length, dy / length),
+                length,
+                footprint.HalfWidth,
+                footprint.IsColumnBox));
+        }
+
+        return capsules;
+    }
+
     private static bool IsExposedEnough(double outside, double extent) => outside >= Math.Min(_minFacadeLength, extent);
 
     private static IReadOnlyList<WallContourSourceSegment> CollectWallContourSegments(
@@ -167,6 +221,12 @@ internal static class PerimeterElementFinder
         GridFloodFill grid)
     {
         var segments = new List<WallContourSourceSegment>();
+        IReadOnlyList<PerimeterFacadePack.Capsule> capsules = ToCapsules(footprints);
+        var packRaw = new HashSet<long>(perimeterIds.Count);
+        foreach (ElementId id in perimeterIds)
+        {
+            _ = packRaw.Add(TopologyXyz.GetRawElementId(id));
+        }
 
         foreach (Footprint footprint in footprints)
         {
@@ -191,12 +251,25 @@ internal static class PerimeterElementFinder
             var end = new TopologyPoint(footprint.End.X, footprint.End.Y);
 
             // union plus∪minus: наружная грань может быть с любой стороны.
-            IReadOnlyList<(double From, double To)> intervals = grid.OutsideIntervals(footprint.Start, footprint.End, footprint.HalfWidth, sideSign: 0);
+            IReadOnlyList<(double From, double To)> intervals =
+                grid.OutsideIntervals(footprint.Start, footprint.End, footprint.HalfWidth, sideSign: 0);
 
-            if (!HasLargeInteriorGap(intervals, length, _interiorGap))
+            if (intervals.Count == 0)
+            {
+                var self = new PerimeterFacadePack.Capsule(
+                    TopologyXyz.GetRawElementId(footprint.Element.Id),
+                    start,
+                    direction,
+                    length,
+                    footprint.HalfWidth);
+                intervals = PerimeterFacadePack.CoveredAlong(self, capsules, packRaw, _gridCellSize);
+            }
+
+            if (!OutsideIntervalMerge.HasLargeInteriorGap(intervals, length, _interiorGap))
             {
                 // Наружная полоса покрывает ось почти целиком (зазоры ≤ порога) — полная ось.
-                segments.Add(new WallContourSourceSegment(TopologyXyz.GetRawElementId(footprint.Element.Id), start, end, direction));
+                segments.Add(new WallContourSourceSegment(
+                    TopologyXyz.GetRawElementId(footprint.Element.Id), start, end, direction, footprint.HalfWidth * 2));
                 continue;
             }
 
@@ -209,33 +282,12 @@ internal static class PerimeterElementFinder
 
                 var segStart = new TopologyPoint(footprint.Start.X + (direction.X * from), footprint.Start.Y + (direction.Y * from));
                 var segEnd = new TopologyPoint(footprint.Start.X + (direction.X * to), footprint.Start.Y + (direction.Y * to));
-                segments.Add(new WallContourSourceSegment(TopologyXyz.GetRawElementId(footprint.Element.Id), segStart, segEnd, direction));
+                segments.Add(new WallContourSourceSegment(
+                    TopologyXyz.GetRawElementId(footprint.Element.Id), segStart, segEnd, direction, footprint.HalfWidth * 2));
             }
         }
 
         return segments;
-    }
-
-    private static bool HasLargeInteriorGap(IReadOnlyList<(double From, double To)> intervals, double length, double gapThreshold)
-    {
-        if (intervals.Count == 0)
-        {
-            return false;
-        }
-
-        double prevEnd = 0;
-
-        foreach ((double from, double to) in intervals)
-        {
-            if (from - prevEnd > gapThreshold)
-            {
-                return true;
-            }
-
-            prevEnd = to;
-        }
-
-        return length - prevEnd > gapThreshold;
     }
 
     private static IReadOnlyList<WallContourSourceSegment> CollectColumnAxisSegments(

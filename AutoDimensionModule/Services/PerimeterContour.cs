@@ -16,6 +16,7 @@ internal static class PerimeterContour
     private static readonly double _minTurnSin = DimensionThresholds.ContourMinTurnSin;
     private static readonly double _maxParallelStubSin = Math.Sin(DimensionThresholds.ContourParallelStubMaxDeg * Math.PI / 180.0);
     private static readonly double _parallelMaxSin = Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
+    private static readonly double _guideMinWidth = UnitManager.MmToFoot(DimensionThresholds.PerimeterContourGuideMinWidthMm);
 
     internal sealed record ContourLine(Line Geometry, IReadOnlyList<long> DimensionElementIds);
 
@@ -34,10 +35,16 @@ internal static class PerimeterContour
             _collinearPerp,
             _minTurnSin,
             GeometryTolerance);
+        IReadOnlyList<WallContourSourceSegment> guidedWallSegments = WallContourThickGuide.AlignThinToThick(
+            boxedWallSegments,
+            _guideMinWidth,
+            _collinearPerp,
+            _parallelMaxSin,
+            _collinearGap);
 
         // 2. Слияние коллинеарных осей стен и колонн.
-        IReadOnlyList<WallContourSourceSegment> sources = MergeContourSegments(boxedWallSegments, rawColumnAxisSegments);
-        IReadOnlyList<PerimeterLineDimensionIds.SourceAxis> sourceAxes = ToSourceAxes(boxedWallSegments, rawColumnAxisSegments);
+        IReadOnlyList<WallContourSourceSegment> sources = MergeContourSegments(guidedWallSegments, rawColumnAxisSegments);
+        IReadOnlyList<PerimeterLineDimensionIds.SourceAxis> sourceAxes = ToSourceAxes(guidedWallSegments, rawColumnAxisSegments);
 
         // 3. Сопряжение углов.
         WallContourBuildResult contour = WallContourRayCloser.Close(
@@ -139,7 +146,8 @@ internal static class PerimeterContour
             combined,
             _collinearPerp,
             _collinearGap,
-            GeometryTolerance);
+            GeometryTolerance,
+            _guideMinWidth);
     }
 
     private static List<ContourLine> ToRevitContourLines(

@@ -51,4 +51,33 @@ public static class OutsideIntervalMerge
 
         return intervals;
     }
+
+    /// <summary>
+    /// Пустой список — ось нигде не выходит наружу (вся длина — «зазор»).
+    /// Иначе true, если между интервалами или по торцам оси есть разрыв &gt; gapThreshold.
+    /// </summary>
+    public static bool HasLargeInteriorGap(
+        IReadOnlyList<(double From, double To)> intervals,
+        double length,
+        double gapThreshold)
+    {
+        if (intervals is null || intervals.Count == 0)
+        {
+            return true;
+        }
+
+        double prevEnd = 0;
+
+        foreach ((double from, double to) in intervals)
+        {
+            if (from - prevEnd > gapThreshold)
+            {
+                return true;
+            }
+
+            prevEnd = to;
+        }
+
+        return length - prevEnd > gapThreshold;
+    }
 }

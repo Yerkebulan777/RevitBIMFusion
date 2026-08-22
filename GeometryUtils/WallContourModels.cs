@@ -1,7 +1,12 @@
 namespace GeometryUtils;
 
-/// <summary>Осевой участок периметральной стены (центральная линия Location).</summary>
-public sealed record WallContourSourceSegment(long SourceId, TopologyPoint Start, TopologyPoint End, TopologyPoint WallDirection);
+/// <summary>Осевой участок периметральной стены (центральная линия Location). Width — толщина, 0 у колонн.</summary>
+public sealed record WallContourSourceSegment(
+    long SourceId,
+    TopologyPoint Start,
+    TopologyPoint End,
+    TopologyPoint WallDirection,
+    double Width = 0);
 
 /// <summary>Происхождение стороны итогового контура.</summary>
 public enum WallContourEdgeKind
