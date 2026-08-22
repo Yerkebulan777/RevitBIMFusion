@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -75,12 +74,7 @@ internal static class PlanLineDimensioner
             AppendWitnesses(element, view, lineDirection, options, references);
         }
 
-        if (references.Count < 2)
-        {
-            return false;
-        }
-
-        return DimensionHelper.CreateDimension(view, line, references, dimensionType, offset: null, logger) is not null;
+        return references.Count >= 2 && DimensionHelper.CreateDimension(view, line, references, dimensionType, offset: null, logger) is not null;
     }
 
     private static void AppendWitnesses(
@@ -134,7 +128,7 @@ internal static class PlanLineDimensioner
     // Угол линии vs оси колонны — VectorHelper 1e-9 (Classify). В GetColumnFaces уходит ось инстанса, не линия.
     private static XYZ? AxisAlongLine(FamilyInstance column, XYZ lineDirection)
     {
-        TopologyPoint line = TopologyXyz.ToTopologyPoint(lineDirection);
+        var line = TopologyXyz.ToTopologyPoint(lineDirection);
         XYZ hand = column.HandOrientation;
         if (LineDimensionWitness.Classify(line, TopologyXyz.ToTopologyPoint(hand)) == LineDimensionWitnessKind.Along)
         {

@@ -409,7 +409,7 @@ internal static class RoomBoundaryCollector
     {
         ElementId bestId = ElementId.InvalidElementId;
         double bestDistance = _elementMatchTolerance;
-        TopologyPoint mid = TopologyXyz.ToTopologyPoint(midpoint);
+        var mid = TopologyXyz.ToTopologyPoint(midpoint);
 
         foreach (MatchCandidate candidate in candidates)
         {
@@ -418,7 +418,7 @@ internal static class RoomBoundaryCollector
                 continue;
             }
 
-            TopologyPoint center = TopologyXyz.ToTopologyPoint(candidate.Center);
+            var center = TopologyXyz.ToTopologyPoint(candidate.Center);
             if (mid.DistanceTo(center) - candidate.Radius >= bestDistance)
             {
                 continue;

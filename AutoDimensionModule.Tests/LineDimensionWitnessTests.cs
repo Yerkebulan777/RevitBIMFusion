@@ -23,20 +23,11 @@ public class LineDimensionWitnessTests
     }
 
     [Fact]
-    public void OppositeDirectionIsAlong()
-    {
-        Assert.Equal(LineDimensionWitnessKind.Along, LineDimensionWitness.Classify(AlongX, new TopologyPoint(-1, 0)));
-    }
+    public void OppositeDirectionIsAlong() => Assert.Equal(LineDimensionWitnessKind.Along, LineDimensionWitness.Classify(AlongX, new TopologyPoint(-1, 0)));
 
     [Fact]
-    public void ZeroWallDirectionIsSkew()
-    {
-        Assert.Equal(LineDimensionWitnessKind.Skew, LineDimensionWitness.Classify(AlongX, new TopologyPoint(0, 0)));
-    }
+    public void ZeroWallDirectionIsSkew() => Assert.Equal(LineDimensionWitnessKind.Skew, LineDimensionWitness.Classify(AlongX, new TopologyPoint(0, 0)));
 
     [Fact]
-    public void ZeroLineDirectionIsSkew()
-    {
-        Assert.Equal(LineDimensionWitnessKind.Skew, LineDimensionWitness.Classify(new TopologyPoint(0, 0), AlongX));
-    }
+    public void ZeroLineDirectionIsSkew() => Assert.Equal(LineDimensionWitnessKind.Skew, LineDimensionWitness.Classify(new TopologyPoint(0, 0), AlongX));
 }

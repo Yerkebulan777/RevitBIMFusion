@@ -1,6 +1,6 @@
-using System.Collections.Concurrent;
 using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
+using System.Collections.Concurrent;
 
 namespace ColumnDimensionModule.Services;
 
@@ -22,7 +22,7 @@ internal static class TextMeasureService
             return 0.0;
         }
 
-        var key = (textTypeId, viewScale, text);
+        (ElementId textTypeId, int viewScale, string text) key = (textTypeId, viewScale, text);
         if (_cache.TryGetValue(key, out double cachedWidth))
         {
             return cachedWidth;
@@ -97,7 +97,7 @@ internal static class TextMeasureService
 
     private static double ReadNoteWidth(Document doc, View view, string text, ElementId textTypeId, ILogger? logger)
     {
-        TextNote note = TextNote.Create(doc, view.Id, XYZ.Zero, text, textTypeId);
+        var note = TextNote.Create(doc, view.Id, XYZ.Zero, text, textTypeId);
         doc.Regenerate();
 
         double width = note.Width;

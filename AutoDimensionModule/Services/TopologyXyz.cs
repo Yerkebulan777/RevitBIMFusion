@@ -22,6 +22,6 @@ internal static class TopologyXyz
 #if NET5_0_OR_GREATER || REVIT2024
         new ElementId(raw);
 #else
-        new ElementId((int)raw);
+        new((int)raw);
 #endif
 }

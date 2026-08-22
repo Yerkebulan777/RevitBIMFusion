@@ -22,16 +22,8 @@ internal static class LineDimensionWitness
         TopologyPoint line = lineDirection.Normalize();
         TopologyPoint wall = wallDirection.Normalize();
 
-        if (SegmentMergePredicate.AreParallel(line, wall))
-        {
-            return LineDimensionWitnessKind.Along;
-        }
-
-        if (SegmentMergePredicate.ArePerpendicular(line, wall))
-        {
-            return LineDimensionWitnessKind.Crossing;
-        }
-
-        return LineDimensionWitnessKind.Skew;
+        return SegmentMergePredicate.AreParallel(line, wall)
+            ? LineDimensionWitnessKind.Along
+            : SegmentMergePredicate.ArePerpendicular(line, wall) ? LineDimensionWitnessKind.Crossing : LineDimensionWitnessKind.Skew;
     }
 }
