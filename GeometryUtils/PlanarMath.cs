@@ -95,7 +95,8 @@ public static class PlanarMath
 
         double parameter = (point - segmentStart).Dot(segmentDirection);
 
-        return parameter >= -alongExtension && parameter <= length + alongExtension && DistanceToLine(point, segmentStart, segmentDirection) <= perpTolerance;
+        return IsWithinSegmentBand(parameter, length, alongExtension)
+            && DistanceToLine(point, segmentStart, segmentDirection) <= perpTolerance;
     }
 
     /// <summary>

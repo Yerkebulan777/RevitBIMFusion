@@ -58,11 +58,10 @@ internal static class PlanLineDimensioner
             return false;
         }
 
-        line = WithOverhang(line);
+        Line dimensionLine = WithOverhang(line);
 
         var references = new List<Reference>();
         using Options options = new() { ComputeReferences = true, DetailLevel = ViewDetailLevel.Fine };
-        XYZ lineDirection = line.Direction;
 
         foreach (long rawId in elementIds)
         {
@@ -77,19 +76,20 @@ internal static class PlanLineDimensioner
                 continue;
             }
 
-            AppendWitnesses(element, view, lineDirection, options, references);
+            AppendWitnesses(element, view, line, options, references);
         }
 
-        return references.Count >= 2 && DimensionHelper.CreateDimension(view, line, references, dimensionType, offset: null, logger) is not null;
+        return references.Count >= 2 && DimensionHelper.CreateDimension(view, dimensionLine, references, dimensionType, offset: null, logger) is not null;
     }
 
     private static void AppendWitnesses(
         Element element,
         View view,
-        XYZ lineDirection,
+        Line line,
         Options options,
         List<Reference> references)
     {
+        XYZ lineDirection = line.Direction;
         if (element is Wall wall)
         {
             if (BoundaryWeightResolver.IsCurtain(wall))
@@ -99,7 +99,7 @@ internal static class PlanLineDimensioner
 
             if (wall.Location is not LocationCurve { Curve: Line locationLine })
             {
-                AppendAll(DimensionHelper.GetWallFaceReferences(wall, lineDirection, options), references);
+                AppendAll(DimensionHelper.GetWallFaceReferences(wall, lineDirection, line, options), references);
                 return;
             }
 
@@ -108,14 +108,14 @@ internal static class PlanLineDimensioner
                 TopologyXyz.ToTopologyPoint(locationLine.Direction));
             if (kind == LineDimensionWitnessKind.Along)
             {
-                AppendAll(DimensionHelper.GetWallCutEdgeReferences(wall, view), references);
+                AppendAll(DimensionHelper.GetWallCutEdgeReferences(wall, view, line), references);
             }
             else if (kind == LineDimensionWitnessKind.Crossing)
             {
                 XYZ wallPerp = XYZ.BasisZ.CrossProduct(locationLine.Direction);
                 if (!wallPerp.IsZeroLength())
                 {
-                    AppendAll(DimensionHelper.GetWallFaceReferences(wall, wallPerp, options), references);
+                    AppendAll(DimensionHelper.GetWallFaceReferences(wall, wallPerp, line, options), references);
                 }
             }
 

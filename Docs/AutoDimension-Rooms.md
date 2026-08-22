@@ -414,7 +414,7 @@ Merge — **внутри помещения**, только коллинеарн
 Оси — один `CollectWallAxes` на вид (тесселяция дуг, не витраж; толщина и видимость не фильтруются).
 Попадание — отрезок оси, не бесконечная прямая; дуговая стена с несколькими кусками даёт один Id.
 Параллельная Bound-стена в пересечения не попадает — она уже есть как BoundId.
-Чистая геометрия — `RoomLineDimensionIds.Collect` (net8-тесты). После cull TX размеров вызывает `PlanLineDimensioner.TryCreate` по `RoomLine.DimensionElementIds`: перед `NewDimension` линия удлиняется на `DimensionLineOverhangMm` (50 мм) с каждого конца; стена вдоль → торцы по оси стены (`GetWallCutEdgeReferences`), стена поперёк → грани по нормали стены (`GetWallFaceReferences`), колонна → грани по `HandOrientation`/`FacingOrientation` вдоль линии. Along/Crossing — `LineDimensionWitness` (`VectorHelper` 1e-9); параллельность грани/ребра — `VectorHelper.IsParallel` (`CrossProduct.IsAlmostEqualTo(XYZ.Zero)`). < 2 ссылок → пропуск. Тип размера — выбранный в диалоге горизонтальный или вертикальный (`PlanDimensionOptions.ForDirection`). Лог: `dimensions: created {Created}, skip {Skip}`.
+Чистая геометрия — `RoomLineDimensionIds.Collect` (net8-тесты). После cull TX размеров вызывает `PlanLineDimensioner.TryCreate` по `RoomLine.DimensionElementIds`: перед `NewDimension` линия удлиняется на `DimensionLineOverhangMm` (50 мм) с каждого конца; стена вдоль → торцы по оси стены (`GetWallCutEdgeReferences`), стена поперёк → грани по нормали стены (`GetWallFaceReferences`), колонна → грани по `HandOrientation`/`FacingOrientation` вдоль линии. Торцы и грани за пределами заданной линии отсекаются (проекция на ось, до overhang). Along/Crossing — `LineDimensionWitness` (`VectorHelper` 1e-9); параллельность грани/ребра — `VectorHelper.IsParallel` (`CrossProduct.IsAlmostEqualTo(XYZ.Zero)`). < 2 ссылок → пропуск. Тип размера — выбранный в диалоге горизонтальный или вертикальный (`PlanDimensionOptions.ForDirection`). Лог: `dimensions: created {Created}, skip {Skip}`.
 
 ---
 
@@ -442,7 +442,7 @@ Merge — **внутри помещения**, только коллинеарн
 | Константа | Значение | Назначение |
 |-----------|----------|------------|
 | `MinLengthMmForWeight(w)` | 50 / 150 / 300 / 500 / 5000 / всегда | min итоговая длина линии по `BoundaryWeight` `Insulation`…`Invisible` — второе место отсева, стадия 07 после геометрического фильтра. `Invisible` отсекается всегда |
-| `DimensionLineOverhangMm` | 50 мм | вынос каждого конца финальной линии в `TryCreate` перед `NewDimension`; Id не меняются |
+| `DimensionLineOverhangMm` | 50 мм | вынос каждого конца финальной линии в `TryCreate` перед `NewDimension`; Id не меняются; отсев ссылок — по линии до выноса |
 | `FinishBoundaryMergeMm` | 300 мм | ступень Δperp merge при средней L пары ≤ 3 м (шаги 2 и 6); плоский Δperp дотяга коллинеарных разрывов (02) |
 | `MergePerpGapShortLengthMm` | 3000 мм | верх короткой ступени Δperp merge: средняя L ≤ 3 м → `FinishBoundaryMergeMm` |
 | `MergePerpGapLongLengthMm` | 5000 мм | верх средней ступени Δperp merge: 3 м < средняя L ≤ 5 м → `MergePerpGapMediumMm`; выше — потолок |

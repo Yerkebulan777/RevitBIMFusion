@@ -35,7 +35,7 @@ Ribbon: размеры на активном Floor Plan; для дебага —
 
 | `Services/DimensionLineOverhang.cs` | Чистая геометрия выноса концов размерной линии на `DimensionLineOverhangMm` с двух сторон (без Revit API — линкуется в net8-тесты). Вызов — `PlanLineDimensioner.TryCreate` перед `NewDimension` |
 
-| `Services/PlanLineDimensioner.cs` | Revit-обёртка размера: типы из диалога (горизонталь/вертикаль), снятие прошлого запуска на виде (выбранные типы + остатки `RevitBIMFusion DIM`), `TryCreate(view, Line, DimensionElementIds, DimensionType)` — линия удлиняется на `DimensionLineOverhangMm` (50 мм) с каждого конца. Along/Crossing — `VectorHelper` 1e-9; стена вдоль → торцы по оси стены, поперёк → грани по нормали стены, колонна → `Hand`/`Facing` вдоль линии. Без общего DTO линии. Тип не создаётся. |
+| `Services/PlanLineDimensioner.cs` | Revit-обёртка размера: типы из диалога (горизонталь/вертикаль), снятие прошлого запуска на виде (выбранные типы + остатки `RevitBIMFusion DIM`), `TryCreate(view, Line, DimensionElementIds, DimensionType)` — линия удлиняется на `DimensionLineOverhangMm` (50 мм) с каждого конца. Along/Crossing — `VectorHelper` 1e-9; стена вдоль → торцы по оси стены, поперёк → грани по нормали стены, колонна → `Hand`/`Facing` вдоль линии. Свидетели (торцы/грани) за пределами заданной линии (проекция на ось, до overhang) отсекаются. Без общего DTO линии. Тип не создаётся. |
 
 | `Ui/PlanDimensionDialog.xaml(.cs)` | WPF-диалог: два комбобокса линейных типов документа (горизонтальные / вертикальные) |
 

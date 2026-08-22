@@ -162,7 +162,7 @@ public static class DimensionHelper
     }
 
     /// <summary>Возвращает массив ссылок на плоские грани стены, нормаль которых параллельна targetNormal.</summary>
-    public static ReferenceArray GetWallFaceReferences(Wall wall, XYZ targetNormal, Options? geometryOptions = null)
+    public static ReferenceArray GetWallFaceReferences(Wall wall, XYZ targetNormal, Line clipTo, Options? geometryOptions = null)
     {
         var references = new ReferenceArray();
         if (wall is null || targetNormal.IsZeroLength())
@@ -194,6 +194,11 @@ public static class DimensionHelper
                 foreach (Face face in solid.Faces)
                 {
                     if (face is not PlanarFace planarFace || !VectorHelper.IsParallel(planarFace.FaceNormal, normal) || planarFace.Reference is null)
+                    {
+                        continue;
+                    }
+
+                    if (!IsOnClipLine(clipTo, planarFace.Origin))
                     {
                         continue;
                     }
@@ -311,7 +316,7 @@ public static class DimensionHelper
     }
 
     /// <summary>Возвращает упорядоченный массив ссылок на секущие рёбра стены (торцы и проёмы) вдоль линии стены на виде.</summary>
-    public static ReferenceArray GetWallCutEdgeReferences(Wall wall, View view, XYZ? alongDirection = null)
+    public static ReferenceArray GetWallCutEdgeReferences(Wall wall, View view, Line clipTo, XYZ? alongDirection = null)
     {
         var references = new ReferenceArray();
         if (wall is null || view is null)
@@ -364,6 +369,11 @@ public static class DimensionHelper
                 }
 
                 XYZ mid = curve.Evaluate(0.5, true);
+                if (!IsOnClipLine(clipTo, mid))
+                {
+                    continue;
+                }
+
                 double along = (mid - origin).DotProduct(wallAlong);
                 candidates.Add((along, edge.Reference));
             }
@@ -514,6 +524,18 @@ public static class DimensionHelper
         direction = locationLine.Direction.Normalize();
         origin = locationLine.GetEndPoint(0);
         return true;
+    }
+
+    // Along-проекция на clipTo (XY плана: Direction.Z ≈ 0). Unbound — без отсева.
+    private static bool IsOnClipLine(Line clipTo, XYZ point)
+    {
+        if (!clipTo.IsBound)
+        {
+            return true;
+        }
+
+        double along = (point - clipTo.GetEndPoint(0)).DotProduct(clipTo.Direction);
+        return along >= -Epsilon && along <= clipTo.Length + Epsilon;
     }
 
     // WHY: frozen zone (RevitUtils/AGENTS.md) — метод сохранён, сбор граней переехал в CollectOutermostFaces.
