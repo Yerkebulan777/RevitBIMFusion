@@ -19,8 +19,8 @@ Ribbon Auto Dimension → диалог типов размеров → `AutoDime
 Один счётчик стадий **1 / 2 / 3 / 6 / 7**: **номер стадии = номер стиля линии** (`01 DIM Perim` … `07 DIM Finish`),
 нумерация = порядок выполнения. 04 и 05 сняты (offset + дотяг живут на 03).
 Стадия 1 — периметр (свой конвейер, подшаги 1–3 в его документе), стадии 2 / 3 / 6 / 7 — помещения.
-Шаг 3 — табличный offset + дотяг до стен + отсев; шаг 7 — финал
-(hole-пары + фильтр + уникальные Id, `07 DIM Finish`; красные штрихи нормалей — элемент-оверрайд
+Шаг 3 — табличный offset + дотяг до стен; шаг 7 — финал
+(hole-пары + фильтр дублей + длина/вес + уникальные Id, `07 DIM Finish`; красные штрихи нормалей — элемент-оверрайд
 того же стиля). Промежуточные 02 / 03 / 06 скрыты в ВГ вида по умолчанию (включаются вручную).
 Прежние имена
 (`03 DIM Merge`, `04 DIM Offset`, `05 DIM Extend`, `07 DIM Final`, `07 DIM Cull`, `07 DIM Normal`, `08 DIM Final`…) — легаси, снимаются при запуске.
@@ -29,9 +29,9 @@ Ribbon Auto Dimension → диалог типов размеров → `AutoDime
 |---|---|---|---|
 | 1 | `01 DIM Perim` | Периметр: сбор элементов → flood-поиск наружного контура → debug-контур | [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) |
 | 2 | `02 DIM Finish` | finish-контур помещения (IFC), привязка ElementId, вес грани, коллинеарные разрывы, локальный merge | [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) |
-| 3 | `03 DIM Offset` | Табличный offset внутрь + отсев по длине/весу + дотягивание до стены (перпендикуляр 0.5°; до общего merge) | `AutoDimension-Rooms.md` |
-| 6 | `06 DIM CrossMerge` | Общий greedy merge всех линий (комната не важна; угол пары 0.5°; после дотяга/отсева шага 3) | `AutoDimension-Rooms.md` |
-| 7 | `07 DIM Finish` | Hole-пары → отсев дублей shared-стены и вложенных встречных (параллель 0.5°) → уникальные Id — финал | `AutoDimension-Rooms.md` |
+| 3 | `03 DIM Offset` | Табличный offset внутрь + дотягивание до стены (перпендикуляр 0.5°; до общего merge) | `AutoDimension-Rooms.md` |
+| 6 | `06 DIM CrossMerge` | Общий greedy merge всех линий (комната не важна; угол пары 0.5°; после дотяга шага 3) | `AutoDimension-Rooms.md` |
+| 7 | `07 DIM Finish` | Hole-пары → отсев дублей shared-стены и вложенных встречных (параллель 0.5°) → длина/вес → уникальные Id — финал | `AutoDimension-Rooms.md` |
 
 Каждый стиль — снимок после своей стадии: включив в ВГ (Категории аннотаций → Линии)
 только нужную подкатегорию, видно состояние ровно после этой стадии, без скрытого отсева с других стадий.
@@ -41,7 +41,7 @@ Ribbon Auto Dimension → диалог типов размеров → `AutoDime
 | Документ | Содержание |
 |----------|-----------|
 | [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) | Стадия 1: сбор элементов, flood-fill периметр, debug-контур (чёрные/красные линии) + Id элементов вдоль сторон |
-| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | Стадии 2 / 3 / 6 / 7: временный Room Bounding (`TransactionGroup` + Commit + откат группы), finish-контур + ElementId + вес + локальный merge, offset + дотягивание + отсев по длине/весу, общий merge, hole-пары и отсев дублей (финал), отрисовка |
+| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | Стадии 2 / 3 / 6 / 7: временный Room Bounding (`TransactionGroup` + Commit + откат группы), finish-контур + ElementId + вес + локальный merge, offset + дотягивание, общий merge, hole-пары, отсев дублей и длины/веса (финал), отрисовка |
 
 ## Фазы транзакций
 

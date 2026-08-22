@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
-using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -13,12 +12,10 @@ internal static class RoomLineWallExtender
     private static readonly double GridPriorityFt = UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
     private static readonly double MinHalfWidthFt = UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallOnMinWidthMm) / 2.0;
 
-    // Стадия 03 — до общего merge (шаг 6): единственный отсев по длине/весу (бывший 6.1, второе
-    // место отсева конвейера после <25 мм на шаге 2) — сразу здесь, до попытки дотянуть, одним
-    // проходом с дотягиванием до стены. Invisible отсеивается всегда — в merge таких линий нет.
-    // Короткая линия отбрасывается сразу, без луча: дотягивать заведомо отбракованную не нужно.
-    // RoomHole дотягивается не до стены, а по правилам Grid-приоритета — как победитель hole-пары (шаг 7).
-    public static List<RoomLine> Extend(IReadOnlyList<RoomLine> lines, View view, DimLog log)
+    // Стадия 03 — до общего merge (шаг 6): дотягивание концов до стены/Grid. Отсев по длине/весу —
+    // стадия 07, после геометрического фильтра. Короткие и Invisible дотягиваются: судят уже
+    // итоговую длину после merge и дублей. RoomHole — по правилам Grid-приоритета шага 7.
+    public static List<RoomLine> Extend(IReadOnlyList<RoomLine> lines, View view)
     {
         List<AxisTarget> axes = CollectWallAxes(view);
         RoomHoleGridReach.HoleTargets? holeTargets = null;
@@ -26,12 +23,6 @@ internal static class RoomLineWallExtender
 
         foreach (RoomLine line in lines)
         {
-            if (!MeetsMinLength(line))
-            {
-                log.Logger?.LogDebug("room-drop short: {Reason}, ids {Ids}", FormatShortReason(line), FormatShortIds(line));
-                continue;
-            }
-
             double minReach;
             double maxReach;
             if (line.Weight == BoundaryWeight.RoomHole)
@@ -59,36 +50,6 @@ internal static class RoomLineWallExtender
         }
 
         return extended;
-    }
-
-    // Отсев по длине/весу (бывший 6.1): длина линии против порога её веса. Отдельный
-    // именованный метод, чтобы отсев не терялся инлайн-условием внутри цикла дотягивания.
-    private static bool MeetsMinLength(RoomLine line) =>
-        (int)UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin) >= line.Weight.MinLengthMmForWeight();
-
-    private static string FormatShortReason(RoomLine line)
-    {
-        int lengthMm = (int)UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
-        double minMm = line.Weight.MinLengthMmForWeight();
-        return double.IsPositiveInfinity(minMm)
-            ? $"{line.Weight} always"
-            : $"{line.Weight} {lengthMm} mm < {(int)minMm} mm";
-    }
-
-    private static string FormatShortIds(RoomLine line)
-    {
-        var ids = new SortedSet<long>();
-        foreach (RoomBoundarySegment segment in line.Segments)
-        {
-            if (segment.BoundaryElementId == ElementId.InvalidElementId)
-            {
-                continue;
-            }
-
-            _ = ids.Add(TopologyXyz.GetRawElementId(segment.BoundaryElementId));
-        }
-
-        return ids.Count == 0 ? "-" : string.Join("/", ids);
     }
 
     private static (double MinReach, double MaxReach) ResolveWallReach(RoomLine line, List<AxisTarget> axes) =>

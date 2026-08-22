@@ -1,3 +1,4 @@
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Services;
 using Xunit;
 
@@ -42,4 +43,27 @@ public class RoomBoundaryCullPolicyTests
                 otherRoomCount,
                 otherLengthMm,
                 otherRoomAreaSum));
+
+    [Fact]
+    public void WeightMinLengthsMatchStage07Table()
+    {
+        Assert.Equal(50, DimensionThresholds.InsulationMinLengthMm);
+        Assert.Equal(150, DimensionThresholds.WallMinLengthMm);
+        Assert.Equal(300, DimensionThresholds.FinishMinLengthMm);
+        Assert.Equal(500, DimensionThresholds.RoomHoleMinLengthMm);
+        Assert.Equal(5000, DimensionThresholds.AuxiliaryMinLengthMm);
+    }
+
+    [Theory]
+    [InlineData(149, 150, true)]
+    [InlineData(150, 150, false)]
+    [InlineData(299, 300, true)]
+    [InlineData(300, 300, false)]
+    [InlineData(499, 500, true)]
+    [InlineData(500, 500, false)]
+    [InlineData(4999, 5000, true)]
+    [InlineData(5000, 5000, false)]
+    [InlineData(1, double.PositiveInfinity, true)]
+    public void WeightCullDropsBelowMinLength(double lengthMm, double minLengthMm, bool expected) =>
+        Assert.Equal(expected, RoomBoundaryCullPolicy.ShouldCullByWeight(lengthMm, minLengthMm));
 }

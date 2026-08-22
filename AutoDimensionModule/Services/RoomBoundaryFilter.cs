@@ -12,8 +12,7 @@ internal static class RoomBoundaryFilter
 {
     private static readonly double _sharedLengthTolerance = UnitManager.MmToFoot(DimensionThresholds.SharedBoundaryLengthToleranceMm);
 
-    // Стадия 07: shared-дубли (6.2) + вложенные встречные (6.3), после hole-пар. Отсев по длине/весу
-    // (бывший 6.1) переехал в стадию 03 — там же, где дотяг до стены, одним проходом.
+    // Стадия 07: shared-дубли (6.2) + вложенные встречные (6.3), затем отсев по длине/весу.
     public static List<RoomLine> Apply(IReadOnlyList<RoomLine> holeResolvedLines, DimLog log)
     {
         var alongLengthMm = new List<double>(holeResolvedLines.Count);
@@ -32,6 +31,7 @@ internal static class RoomBoundaryFilter
         var final = new List<RoomLine>(holeResolvedLines.Count);
         int filteredSharedSmall = 0;
         int filteredNested = 0;
+        int filteredWeight = 0;
 
         for (int lineIndex = 0; lineIndex < holeResolvedLines.Count; lineIndex++)
         {
@@ -81,15 +81,26 @@ internal static class RoomBoundaryFilter
                 continue;
             }
 
+            if (RoomBoundaryCullPolicy.ShouldCullByWeight(lineLengthMm, line.Weight.MinLengthMmForWeight()))
+            {
+                log.Logger?.LogDebug(
+                    "room-drop short: {Reason}, ids {Ids}",
+                    FormatShortReason(line, (int)lineLengthMm),
+                    FormatShortIds(line));
+                filteredWeight++;
+                continue;
+            }
+
             final.Add(line);
         }
 
         log.Logger?.LogDebug(
-            "line cull: {HoleResolved}→{Final}; shared {SharedSmall}, nested {Nested}",
+            "line cull: {HoleResolved}→{Final}; shared {SharedSmall}, nested {Nested}, weight {Weight}",
             holeResolvedLines.Count,
             final.Count,
             filteredSharedSmall,
-            filteredNested);
+            filteredNested,
+            filteredWeight);
 
         return final;
     }
@@ -294,6 +305,20 @@ internal static class RoomBoundaryFilter
         }
 
         return (string.Join(",", roomIds), string.Join(",", elementIds));
+    }
+
+    private static string FormatShortReason(RoomLine line, int lengthMm)
+    {
+        double minMm = line.Weight.MinLengthMmForWeight();
+        return double.IsPositiveInfinity(minMm)
+            ? $"{line.Weight} always"
+            : $"{line.Weight} {lengthMm} mm < {(int)minMm} mm";
+    }
+
+    private static string FormatShortIds(RoomLine line)
+    {
+        string ids = FormatLineRefs(line).Ids;
+        return ids.Length == 0 ? "-" : ids.Replace(',', '/');
     }
 
     private static double InwardOffsetMm(RoomLine line)

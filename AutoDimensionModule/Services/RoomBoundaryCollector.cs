@@ -96,7 +96,7 @@ internal static class RoomBoundaryCollector
         // Стадия 02: жадный merge внутри комнаты, только коллинеарная склейка
         // (перпендикулярные углы не дотягиваются). Чисто Invisible остаются
         // на снимке 02 (в малой комнате — без участия в локальном merge)
-        // и снимаются на шаге 3 (`Invisible always`) — до общего merge.
+        // и снимаются на стадии 07 (`Invisible always`) — после геометрического фильтра.
         List<RoomLine> roomLocal = RoomLineMerger.MergeInsideRoom(finishClosure.Lines);
         localMerged.AddRange(roomLocal);
 
@@ -114,7 +114,7 @@ internal static class RoomBoundaryCollector
     // регистрируется (RegisterRoomPolygon), после чего доступна сторона помещения.
     // (2) неопознанные кривые — луч наружу (та же winding-нормаль, что у finish-линий)
     // до ближайшей стены среди всех на виде. Без ElementId и длина ≤ BoundaryNoIdSkipMaxMm —
-    // сегмент не создаётся и не логируется; длиннее → вес Invisible → отсев на шаге 3.
+    // сегмент не создаётся и не логируется; длиннее → вес Invisible → отсев на стадии 07.
     private enum IfcKind { Closed, Open, Empty }
 
     private static IfcKind ProcessRoom(

@@ -70,7 +70,7 @@ internal static class DimensionThresholds
     public const double BoundaryNoIdSkipMaxMm = 50.0;
     // Шаг 2, помещение ≥ SmallRoomAreaM2: пара с линией веса Invisible — Δperp ≤ InvisibleMergePerpMm
     // и along-gap ≤ InvisibleMergeAlongGapFactor от CollinearGapMm; иначе остаток идёт дальше.
-    // На шаг 6 Invisible не доходит: дотяг/отсев шага 3 выполняется до merge.
+    // На шаг 6 те же пороги Invisible, если линия дожила (отсев по весу — стадия 07).
     // Меньше 10 м² — все грани веса Invisible не участвуют в локальном merge. Длина не проверяется.
     // 1 % → 10 мм при CollinearGapMm 1000.
     public const double InvisibleMergeAlongGapFactor = 0.01;
@@ -82,7 +82,15 @@ internal static class DimensionThresholds
     // Max |Δperp| чтобы два соседних ребра IFC считать коллинеарными при зазоре < IfcLoopGapMm.
     public const double IfcLoopCollinearPerpMm = 50.0;
 
-    // ── Единый фильтр после merge (по весу / sharedSmall / вложенные встречные) ──────
+    // ── Единый фильтр после merge (sharedSmall / вложенные встречные / длина-вес) ──
+
+    // Min длина линии по весу — стадия 07, после геометрического фильтра дублей.
+    // Invisible — PositiveInfinity в MinLengthMmForWeight, отсекается всегда.
+    public const double InsulationMinLengthMm = 50.0;
+    public const double WallMinLengthMm = 150.0;
+    public const double FinishMinLengthMm = 300.0;
+    public const double RoomHoleMinLengthMm = 500.0;
+    public const double AuxiliaryMinLengthMm = 5000.0;
 
     // Площадь, ниже которой помещение считается малым: шаг 2 снимает все грани веса Invisible
     // до merge; шаг 6.2 — sharedSmall.
@@ -162,7 +170,7 @@ internal static class DimensionThresholds
     }
 
     // Δperp-порог пары merge (шаги 2 и 6) по средней длине двух линий: ступени 300 / 500 / 1000 мм.
-    // InvisibleMergePerpMm — только шаг 2.
+    // InvisibleMergePerpMm — пара с Invisible на шагах 2 и 6.
     public static double ResolveMergePerpGapMm(double averageLengthMm) =>
         averageLengthMm <= MergePerpGapShortLengthMm
             ? FinishBoundaryMergeMm

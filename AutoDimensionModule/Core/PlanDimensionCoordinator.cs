@@ -332,8 +332,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         }
     }
 
-    // Один проход 2–7: 02 CollectBoundaryLines (finish + local merge) → 03 offset + дотяг/отсев →
-    // 06 merge → 07 hole-пары + shared/вложенные + уникальные Id (финал).
+    // Один проход 2–7: 02 CollectBoundaryLines (finish + local merge) → 03 offset + дотяг →
+    // 06 merge → 07 hole-пары + shared/вложенные + длина/вес + уникальные Id (финал).
     private static RoomCollectResult CollectRoomBoundaries(ViewPlan view, DimLog log)
     {
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
@@ -342,7 +342,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         log.Flush(finish.Count, localMerged.Count);
 
         List<RoomLine> offset = RoomOffsetLineBuilder.ApplyOffset(localMerged, log);
-        List<RoomLine> extended = RoomLineWallExtender.Extend(offset, view, log);
+        List<RoomLine> extended = RoomLineWallExtender.Extend(offset, view);
         List<RoomLine> crossMerged = RoomLineMerger.Merge(extended);
         List<RoomLine> holeResolved = RoomHolePairResolver.Apply(crossMerged, view, log);
         List<RoomLine> culled = RoomBoundaryFilter.Apply(holeResolved, log);

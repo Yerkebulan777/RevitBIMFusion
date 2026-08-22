@@ -7,6 +7,9 @@ internal static class RoomBoundaryCullPolicy
     public static bool ShouldCullSharedDuplicate(double lengthMm) =>
         lengthMm <= DimensionThresholds.SharedBoundaryKeepLengthMm;
 
+    public static bool ShouldCullByWeight(double lengthMm, double minLengthMm) =>
+        lengthMm < minLengthMm;
+
     public static bool IsNestedOffsetGapAllowed(double gapMm) =>
         gapMm <= DimensionThresholds.NestedOppositeMaxGapMm;
 

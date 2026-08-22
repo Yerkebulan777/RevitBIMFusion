@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
+using AutoDimensionModule.Core;
 using GeometryUtils;
 
 namespace AutoDimensionModule.Models;
@@ -22,19 +23,19 @@ internal static class BoundaryWeightExtensions
     public static double MinLengthMmForWeight(this BoundaryWeight weight)
         => weight switch
         {
-            BoundaryWeight.Insulation => 50,
-            BoundaryWeight.Wall => 100,
-            BoundaryWeight.Finish => 150,
-            BoundaryWeight.RoomHole => 300,
-            BoundaryWeight.Auxiliary => 1000,
+            BoundaryWeight.Insulation => DimensionThresholds.InsulationMinLengthMm,
+            BoundaryWeight.Wall => DimensionThresholds.WallMinLengthMm,
+            BoundaryWeight.Finish => DimensionThresholds.FinishMinLengthMm,
+            BoundaryWeight.RoomHole => DimensionThresholds.RoomHoleMinLengthMm,
+            BoundaryWeight.Auxiliary => DimensionThresholds.AuxiliaryMinLengthMm,
             _ => double.PositiveInfinity, // Invisible — всегда
         };
 }
 
 internal sealed record RoomBoundarySegment(Room Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment);
 
-// Полный результат конвейера помещений: LocalMerged (02) → Offset + дотяг/отсев (03, Extended)
-// → CrossMerge (06) → Cull (07) → уникальные DimensionElementIds на финальных линиях.
+// Полный результат конвейера помещений: LocalMerged (02) → Offset + дотяг (03, Extended)
+// → CrossMerge (06) → Cull (07: дубли, затем длина/вес) → уникальные DimensionElementIds на финальных линиях.
 // Собирается целиком в PlanDimensionCoordinator.CollectRoomBoundaries.
 internal sealed record RoomCollectResult(
     List<RoomLine> LocalMerged,
