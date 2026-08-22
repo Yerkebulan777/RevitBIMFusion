@@ -43,5 +43,7 @@ bootstrap: |
 dotnet:
   solution: RevitBIMFusion.sln
 
-# Текущий долг Qodana; снижать порог по мере устранения замечаний.
-failThreshold: 360
+# Порог — NEW+ABSENT относительно qodana.sarif.json; UNCHANGED не считаются.
+# 10 — допуск на дрейф отпечатков, не на новый долг. При погашении замечаний
+# обновите qodana.sarif.json (артефакт qodana-sarif в Actions).
+failThreshold: 10

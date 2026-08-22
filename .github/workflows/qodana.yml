@@ -8,6 +8,8 @@ on:
 
 permissions:
   contents: read
+  checks: write
+  pull-requests: write
 
 concurrency:
   group: qodana-${{ github.ref }}
@@ -21,7 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 1
+          # Полная история нужна, чтобы PR-mode сравнил ветку с базой.
+          fetch-depth: 0
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -37,7 +40,17 @@ jobs:
       - name: Qodana Scan
         uses: JetBrains/qodana-action@v2026.2
         with:
+          upload-result: true
           args: >-
-            --baseline qodana-baseline.json
+            --baseline qodana.sarif.json
             --no-build
             --configuration Debug.R26
+
+      # SARIF пишется до failThreshold; нужен, чтобы обновить qodana.sarif.json.
+      - name: Upload Qodana SARIF
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qodana-sarif
+          path: ${{ runner.temp }}/qodana/results/qodana.sarif.json
+          if-no-files-found: warn
