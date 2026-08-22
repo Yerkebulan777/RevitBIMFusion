@@ -1,4 +1,6 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
+using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -9,6 +11,8 @@ internal static class PlanLineDimensioner
 {
     // Прежний автосозданный тип: размеры с него снимаем при повторном запуске, сам тип не создаём.
     internal const string LegacyDimensionTypeName = "RevitBIMFusion DIM";
+
+    private static readonly double _lineOverhangFt = UnitManager.MmToFoot(DimensionThresholds.DimensionLineOverhangMm);
 
     internal static void RemovePrevious(Document doc, View view, IReadOnlyList<DimensionType> types, ILogger? logger)
     {
@@ -53,6 +57,8 @@ internal static class PlanLineDimensioner
         {
             return false;
         }
+
+        line = WithOverhang(line);
 
         var references = new List<Reference>();
         using Options options = new() { ComputeReferences = true, DetailLevel = ViewDetailLevel.Fine };
@@ -139,6 +145,19 @@ internal static class PlanLineDimensioner
         return LineDimensionWitness.Classify(line, TopologyXyz.ToTopologyPoint(facing)) == LineDimensionWitnessKind.Along
             ? facing
             : null;
+    }
+
+    private static Line WithOverhang(Line line)
+    {
+        if (!line.IsBound)
+        {
+            return line;
+        }
+
+        XYZ startPoint = line.GetEndPoint(0);
+        XYZ endPoint = line.GetEndPoint(1);
+        (TopologyPoint start, TopologyPoint end) = DimensionLineOverhang.Extend(TopologyXyz.ToTopologyPoint(startPoint), TopologyXyz.ToTopologyPoint(endPoint), _lineOverhangFt);
+        return Line.CreateBound(TopologyXyz.ToXyz(start, startPoint.Z), TopologyXyz.ToXyz(end, endPoint.Z));
     }
 
     private static void AppendAll(ReferenceArray source, List<Reference> target) =>

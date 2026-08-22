@@ -34,6 +34,7 @@
         <Compile Include="..\AutoDimensionModule\Services\RoomLineDimensionIds.cs" Link="Services\RoomLineDimensionIds.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PerimeterLineDimensionIds.cs" Link="Services\PerimeterLineDimensionIds.cs" />
         <Compile Include="..\AutoDimensionModule\Services\LineDimensionWitness.cs" Link="Services\LineDimensionWitness.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\DimensionLineOverhang.cs" Link="Services\DimensionLineOverhang.cs" />
         <Compile Include="..\AutoDimensionModule\Services\InvisibleBoundLog.cs" Link="Services\InvisibleBoundLog.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionThresholds.cs" Link="Core\DimensionThresholds.cs" />
     </ItemGroup>

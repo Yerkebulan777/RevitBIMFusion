@@ -32,6 +32,12 @@ internal static class DimensionThresholds
     // Минимальное отношение сторон для оси колонны.
     public const double ColumnAxisMinAspectRatio = 2.0;
 
+    // ── Вынос размерной линии ─────────────────────────────────────────────────────
+
+    // Каждый конец финальной линии (периметр offset + комнаты 07) удлиняется на порог
+    // перед NewDimension. Геометрия merge/cull/Id не меняется.
+    public const double DimensionLineOverhangMm = 50.0;
+
     // ── Room Bounding по толщине стены ──────────────────────────────────────────────
 
     // Стадия 02, TransactionGroup: RB on у видимых ≥ порога, off у невидимых ≤ порога.
