@@ -5,7 +5,7 @@ using Xunit;
 namespace AutoDimensionModule.Tests;
 
 // Уникальные Id периметральной линии: BoundId ∪ исходные оси вдоль фасада
-// (параллель VectorHelper 1e-9, Δperp в тесте 0.5, overlap along включая концы).
+// (параллель VectorHelper / AlmostEqualTolerance, Δperp в тесте 0.5, overlap along включая концы).
 // Линия — вдоль X, интервал [0, 10], perp-строка y = 0.
 public class PerimeterLineDimensionIdsTests
 {

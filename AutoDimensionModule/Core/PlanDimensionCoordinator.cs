@@ -115,8 +115,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         return DimensionResult.Success();
     }
 
-    // Id вдоль offset-сторон контура: BoundId ∪ сырые оси стен/колонн. Нулевые и уже удалённые
-    // пропускаем — SetElementIds падает на невалидном Id.
+    // Id вдоль offset-сторон контура: BoundId ∪ сырые оси стен/колонн. Разделители
+    // помещений сюда не входят. Нулевые и уже удалённые пропускаем — SetElementIds падает.
     private static List<ElementId> CollectPerimeterElementIds(
         Document doc, IReadOnlyList<PerimeterContour.ContourLine> lines)
     {
@@ -141,7 +141,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         return [.. ids];
     }
 
-    // Дебаг: размеры на виде мешают смотреть выделенные стены/колонны контура.
+    // Дебаг: размеры на виде мешают смотреть выделенные стены/колонны offset-сторон.
     // Шаблон вида, который блокирует ВГ, пропускаем молча — как TryHideLineStyles.
     private static void TryHideDimensions(View view, ILogger? logger)
     {
@@ -162,7 +162,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     }
 
     // Периметр: контур (шаг 3) → offset наружу. DetailLine не рисуем — дебаг по выделенным
-    // элементам offset-сторон. Hang не образмериваются и в набор Id не входят.
+    // элементам offset-сторон. Hang не образмериваются.
     private static IReadOnlyList<PerimeterContour.ContourLine> BuildPerimeterOffsetLines(
         View view, PerimeterFindResult perimeter)
     {

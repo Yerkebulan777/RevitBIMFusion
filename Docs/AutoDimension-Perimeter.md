@@ -8,8 +8,9 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 Оси Grid не участвуют.
 
 Результат: offset-контур периметра в памяти (без `DetailLine`). После Commit на виде выделяются элементы offset-сторон
-(`DimensionElementIds`: BoundId ∪ оси стен/колонн вдоль линии); категория «Размеры»
-скрыта (шаблон вида — молча). Прошлые debug-линии снимаются.
+(`DimensionElementIds`: BoundId ∪ оси стен/колонн вдоль линии);
+категория «Размеры» скрыта (шаблон вида — молча). Прошлые debug-линии снимаются. Разделители помещений
+в Id сторон не входят (отсев Invisible на стадии 07).
 
 | | |
 |---|---|
@@ -51,7 +52,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 ## Шаг 2 — наружный периметр (flood)
 
 `PerimeterElementFinder.FindPerimeterElements` → `PerimeterFindResult`
-(элементы + сырые осевые участки стен + оси вытянутых колонн; merge — на шаге 3).
+(элементы + сырые оси стен + оси вытянутых колонн; merge — на шаге 3).
 
 Идея: flood «снаружи» по сетке — пространство за наружной гранью достижимо от края сетки,
 внутри здания — нет. Состав периметра определяет только этот признак. `FloodGrid` сохраняется
@@ -67,7 +68,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | 2.6 | Входы в контур (сырые оси, **без** merge): прошедшие отбор `Wall` → центральная линия целиком, либо резаная по наружным интервалам (критерий `CollinearGapMm`, подсегменты короче `PerimeterMinFacadeLengthMm` отбрасываются); вытянутые колонны (`max(local) ≥ min(local) × ColumnAxisMinAspectRatio`, кэш на тип) → ось вдоль длинной стороны |
 
 Квадратные колонны и линии разделения помещений в debug-контур не входят (остаются в
-`PerimeterFindResult.Elements`). `WallType.Function` не используется. После отбора геометрия Revit
+`PerimeterFindResult.ElementIds`). `WallType.Function` не используется. После отбора геометрия Revit
 повторно не читается — оси и направления берутся один раз из `Footprint`.
 
 ---
@@ -88,9 +89,9 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
    6. переклассификация hang→spur.
    Результат: рёбра с обоими углами; висящие концы идут отдельно, только для диагностики (красные).
 5. Fallback, если контур не замкнулся (`FailureReason != null`): (1) `TryStitch` по прямым чёрным осям (без Dropped / колонн / дуг, порог `ContourFacadeExtendMaxMm` 5000 мм); (2) иначе обычный tip-stitch с `ContourRayMaxExtensionMm`. Успех любого прохода подменяет рёбра.
-6. Рёбра → Revit `ContourLine` (параллельность стене, пределы координат, `ShortCurveTolerance`); оси висящих участков — отдельно, без колонн и дуг. На каждую сторону — `DimensionElementIds`: BoundId ребра ∪ сырые оси стен/колонн **вдоль** линии (`PerimeterLineDimensionIds.Collect`, до offset; параллель `VectorHelper` 1e-9, Δperp ≤ `ContourCollinearPerpMm` 500 мм, overlap along включая концы). Источник осей — boxed-стены + оси колонн **до** merge (merge оставляет один `SourceId` — самый длинный). Поперечные стены не собираются (это BoundId-аналог комнат, не ∪ перпендикуляров стадии 07).
+6. Рёбра → Revit `ContourLine` (параллельность стене, пределы координат, `ShortCurveTolerance`); оси висящих участков — отдельно, без колонн и дуг. На каждую сторону — `DimensionElementIds`: BoundId ребра ∪ сырые оси стен/колонн **вдоль** линии (`PerimeterLineDimensionIds.Collect`, до offset; параллель `VectorHelper` / AlmostEqualTolerance, Δperp ≤ `ContourCollinearPerpMm` 500 мм, overlap along включая концы). Источник осей — boxed-стены + оси колонн **до** merge (merge оставляет один `SourceId` — самый длинный). Поперечные стены не собираются (это BoundId-аналог комнат, не ∪ перпендикуляров стадии 07). Разделители помещений в Id сторон не входят.
 7. `PerimeterContourOffset.Apply`: каждая чёрная сторона — `CreateOffset` на `PerimeterOffsetMm` (1000 мм); Id копируются; знак «наружу» — по flood-grid из `FloodGrid` (пробы midpoint ± offset; fallback на центроид, если grid отсутствует или обе пробы одинаковы); линия без компонент, `CurveLoop` и стыковки; сбой `CreateOffset` → исходная линия + warning.
-8. Размеры: TX вместе со стадиями помещений; в той же TX вид скрывает `OST_Dimensions` (шаблон — молча). `DetailLine` не создаются (прошлые снимаются). На каждую offset-сторону (не hang) — одна размерная цепочка по `ContourLine.DimensionElementIds` (`PlanLineDimensioner.TryCreate`; линия удлиняется на `DimensionLineOverhangMm` 50 мм с каждого конца). Along/Crossing — `LineDimensionWitness` (`VectorHelper` 1e-9); стена вдоль → торцы по оси стены, поперёк → грани по нормали стены, колонна → `HandOrientation`/`FacingOrientation` вдоль линии. Параллельность грани/ребра — `VectorHelper.IsParallel` (`CrossProduct.IsAlmostEqualTo(XYZ.Zero)`). Висящие оси не образмериваются. После Commit — выделение Id offset-сторон (`uidoc.Selection.SetElementIds`).
+8. Размеры: TX вместе со стадиями помещений; в той же TX вид скрывает `OST_Dimensions` (шаблон — молча). `DetailLine` не создаются (прошлые снимаются). На каждую offset-сторону (не hang) — одна размерная цепочка по `ContourLine.DimensionElementIds` (`PlanLineDimensioner.TryCreate`; линия удлиняется на `DimensionLineOverhangMm` 50 мм с каждого конца). Along/Crossing — `LineDimensionWitness` (`VectorHelper` / AlmostEqualTolerance); стена вдоль → торцы по оси стены, поперёк → грани по нормали стены, колонна → `HandOrientation`/`FacingOrientation` вдоль линии. Параллельность грани/ребра — `VectorHelper.IsParallel` (`CrossProduct.IsAlmostEqualTo(XYZ.Zero)`). Висящие оси не образмериваются. После Commit — выделение Id offset-сторон (`uidoc.Selection.SetElementIds`).
 
 Один и тот же набор осевых точек и направлений используется от finder до Revit-линий.
 
@@ -153,7 +154,7 @@ Runtime: pad колонн = `PerimeterGridCellMm`; вес линий перим�
 
 | Симптом | Где смотреть |
 |---------|--------------|
-| Пустой периметр | `perimeterFindResult.SelectedCount == 0` → `DimensionResult.Failure("Наружные элементы периметра не найдены.")` |
+| Пустой периметр | `perimeterFindResult.ElementIds` пуст (`SelectedCount == 0`) → `DimensionResult.Failure("Наружные элементы периметра не найдены.")` |
 | Стена не попала в периметр | стена не собрана `CollectVisibleElements` (невидима на виде); далее — `PerimeterElementFinder` (flood-классификация, порог `PerimeterMinFacadeLengthMm`) |
 | Стена без Room Bounding | счётчики `curtain` / `grouped` в DBG `RB on {Enabled} off {Disabled}: …` — сколько витражей пропущено и стен в группах |
 | Красный контур / частичный контур | `HangLines` после `PerimeterContour.Build` (на виде не рисуются) → смотреть `WallContourRayCloser.Close` / `TryStitchFallback` |

@@ -9,7 +9,7 @@ internal enum LineDimensionWitnessKind
     Skew,
 }
 
-// Ось элемента относительно размерной линии: тот же допуск 1e-9, что у сбора Id.
+// Ось элемента относительно размерной линии: тот же AlmostEqualTolerance, что у сбора Id.
 internal static class LineDimensionWitness
 {
     internal static LineDimensionWitnessKind Classify(TopologyPoint lineDirection, TopologyPoint wallDirection)

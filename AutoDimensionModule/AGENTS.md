@@ -24,13 +24,13 @@ Ribbon: размеры на активном Floor Plan; для дебага —
 
 | `Services/PerimeterElementFinder.cs` | Flood-only поиск периметра + подготовка сырых осевых участков найденных стен и осей вытянутых колонн (без merge) |
 
-| `Services/PerimeterFindResult.cs` | Elements + сырые оси стен (`RawWallSegments`) + оси колонн (до merge — merge в `PerimeterContour`) |
+| `Services/PerimeterFindResult.cs` | `ElementIds` flood-набора (для `SelectedCount`) + сырые оси стен (`RawWallSegments`) + оси колонн (до merge — merge в `PerimeterContour`) |
 
 | `Services/PerimeterContour.cs` | Контур периметра, одна точка входа: boxing дуг → merge коллинеарных → сопряжение углов → Revit `ContourLine` (шаг 3, `DimensionElementIds` = BoundId ребра ∪ оси вдоль, до offset). Пороги контура — приватные поля, единственное место перевода мм→фут |
 
 | `Services/PerimeterContourOffset.cs` | Простой offset каждой чёрной линии наружу на `PerimeterOffsetMm` (без удлинения концов); Id копируются; знак «наружу» — по flood-grid из шага 2, fallback — центроид |
 
-| `Services/PerimeterLineDimensionIds.cs` | Шаг 3, после сопряжения: уникальные Id периметральной линии — BoundId ребра ∪ сырые оси стен/колонн вдоль (параллель `VectorHelper.IsParallel` 1e-9, Δperp `ContourCollinearPerpMm`, overlap along включая концы). Чистая геометрия без Revit API — линкуется в net8-тесты |
+| `Services/PerimeterLineDimensionIds.cs` | Шаг 3, после сопряжения: уникальные Id периметральной линии — BoundId ребра ∪ сырые оси стен/колонн вдоль (параллель `VectorHelper.IsParallel` / AlmostEqualTolerance, Δperp `ContourCollinearPerpMm`, overlap along включая концы). Чистая геометрия без Revit API — линкуется в net8-тесты |
 
 | `Services/DimensionLineOverhang.cs` | Чистая геометрия выноса концов размерной линии на `DimensionLineOverhangMm` с двух сторон (без Revit API — линкуется в net8-тесты). Вызов — `PlanLineDimensioner.TryCreate` перед `NewDimension` |
 

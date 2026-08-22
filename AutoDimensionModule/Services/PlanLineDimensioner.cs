@@ -131,7 +131,7 @@ internal static class PlanLineDimensioner
         }
     }
 
-    // Угол линии vs оси колонны — VectorHelper 1e-9 (Classify). В GetColumnFaces уходит ось инстанса, не линия.
+    // Угол линии vs оси колонны — VectorHelper / AlmostEqualTolerance (Classify). В GetColumnFaces уходит ось инстанса, не линия.
     private static XYZ? AxisAlongLine(FamilyInstance column, XYZ lineDirection)
     {
         var line = TopologyXyz.ToTopologyPoint(lineDirection);

@@ -27,18 +27,18 @@ internal static class PerimeterElementFinder
     {
         if (!TryCollectGeometry(elements, out List<Footprint> footprints))
         {
-            return new PerimeterFindResult(0, [], [], null);
+            return new PerimeterFindResult([], [], [], null);
         }
 
         GridFloodFill grid = BuildGrid(footprints, _gridCellSize);
         (HashSet<ElementId> candidates, Dictionary<ElementId, int> wallOutsideSides) = CollectFloodCandidates(footprints, grid);
-        int selectedCount = candidates.Count;
         IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, candidates, wallOutsideSides, grid);
         IReadOnlyList<WallContourSourceSegment> columnAxisSegments = CollectColumnAxisSegments(elements, candidates);
 
         // Merge коллинеарных участков перенесён в PerimeterContour — здесь только сырые оси.
+        // ElementIds — полный flood-набор (стены, колонны, разделители), не только оси контура.
 
-        return new PerimeterFindResult(selectedCount, wallSegments, columnAxisSegments, grid);
+        return new PerimeterFindResult([.. candidates], wallSegments, columnAxisSegments, grid);
     }
 
     private static GridFloodFill BuildGrid(List<Footprint> footprints, double cellSize)
