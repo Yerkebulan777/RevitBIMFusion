@@ -45,11 +45,7 @@
     <ItemGroup>
         <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
         <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
-        <ProjectReference Include="..\DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule\DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.csproj" />
+        <ProjectReference Include="..\ExportModule\DrawingExportModule.csproj" />
         <ProjectReference Include="..\WorkerBridge\WorkerBridge.csproj" />
         <ProjectReference Include="..\AutoDimensionModule\AutoDimensionModule.csproj" />
         <ProjectReference Include="..\ColumnDimensionModule\ColumnDimensionModule.csproj" />

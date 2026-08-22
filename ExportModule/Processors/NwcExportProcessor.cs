@@ -1,17 +1,11 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
-using DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.Core;
-using DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.Services;
+using DrawingExportModule.Core;
+using DrawingExportModule.Services;
 using Microsoft.Extensions.Logging;
 
-namespace DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.Processors;
+namespace DrawingExportModule.Processors;
 
 public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger, NwcViewService viewService) : IExportProcessor
 {

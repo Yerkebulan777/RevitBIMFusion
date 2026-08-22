@@ -17,7 +17,8 @@ public static class AssemblyResolver
     private const string MemoryAssemblyName = "System.Memory";
     private const string BuffersAssemblyName = "System.Buffers";
 
-    private static readonly string[] KnownProblemAssemblies =
+
+    private static readonly string[] _knownProblemAssemblies =
     [
         DiagnosticSourceAssemblyName,
         BclAsyncInterfacesAssemblyName,
@@ -52,7 +53,7 @@ public static class AssemblyResolver
         }
 
         // Ранняя загрузка повышает шанс привязки CLR к нашей версии сборки.
-        foreach (string name in KnownProblemAssemblies)
+        foreach (string name in _knownProblemAssemblies)
         {
             try
             {
@@ -163,10 +164,8 @@ public static class AssemblyResolver
 
         // WHY: Revit загружает add-in через LoadFrom — зависимости (itextsharp, BouncyCastle, …)
         // не резолвятся из папки add-in без AssemblyResolve. Без этого PDF merge падает
-        // FileNotFoundException на itextsharp при живом DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.dll рядом.
-        bool preferNewest = Array.IndexOf(KnownProblemAssemblies, requested.Name) >= 0;
+        // FileNotFoundException на itextsharp при живом DrawingExportModule.dll рядом.
+        bool preferNewest = Array.IndexOf(_knownProblemAssemblies, requested.Name) >= 0;
         return TryLoadFromAddinDirectory(addinDir, requested.Name, preferNewest);
     }
 

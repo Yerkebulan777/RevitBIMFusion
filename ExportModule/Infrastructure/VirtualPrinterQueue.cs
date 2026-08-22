@@ -1,15 +1,11 @@
-using DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.Infrastructure.Printers;
+using DrawingExportModule.Infrastructure.Printers;
 using Microsoft.Extensions.Logging;
 using System.ComponentModel;
 using System.Globalization;
 
 using SysPrinterSettings = System.Drawing.Printing.PrinterSettings;
 
-namespace DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.Infrastructure;
+namespace DrawingExportModule.Infrastructure;
 
 /// <summary>Очередь PDF-принтеров.</summary>
 internal sealed class VirtualPrinterQueue : IDisposable

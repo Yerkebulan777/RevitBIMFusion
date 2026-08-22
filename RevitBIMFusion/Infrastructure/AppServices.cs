@@ -1,17 +1,9 @@
 using CommonUtils.Commands;
 using CommonUtils.Logging;
-using DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.Core;
-using DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.Infrastructure;
-using DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.Processors;
-using DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.Services;
+using DrawingExportModule.Core;
+using DrawingExportModule.Infrastructure;
+using DrawingExportModule.Processors;
+using DrawingExportModule.Services;
 using RevitBIMFusion.Commands;
 using WorkerBridge.Commands;
 using WorkerBridge.Services;

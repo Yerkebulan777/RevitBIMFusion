@@ -1,14 +1,10 @@
-using DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.Infrastructure.Native;
+using DrawingExportModule.Infrastructure.Native;
 using Microsoft.Extensions.Logging;
 using System.Runtime.InteropServices;
 using SysPaperSize = System.Drawing.Printing.PaperSize;
 using SysPrinterSettings = System.Drawing.Printing.PrinterSettings;
 
-namespace DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.Infrastructure;
+namespace DrawingExportModule.Infrastructure;
 
 /// <summary>Форматы бумаги WinSpool.</summary>
 public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)

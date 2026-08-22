@@ -3,9 +3,7 @@ using CommonUtils.FileSystem;
 using CommonUtils.Helpers;
 using RevitUtils.Helpers;
 
-namespace DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.Core;
+namespace DrawingExportModule.Core;
 
 /// <summary>
 /// Запрос на экспорт

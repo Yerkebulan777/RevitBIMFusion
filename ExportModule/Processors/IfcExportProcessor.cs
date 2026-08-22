@@ -1,14 +1,10 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
-using DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.Core;
+using DrawingExportModule.Core;
 using Microsoft.Extensions.Logging;
 
-namespace DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.Processors;
+namespace DrawingExportModule.Processors;
 
 /// <summary>Экспорт модели в Industry Foundation Classes (IFC).</summary>
 public sealed class IfcExportProcessor(ILogger<IfcExportProcessor> logger) : IExportProcessor

@@ -7,11 +7,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
-        <ProjectReference Include="..\DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule\DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.csproj" />
+        <ProjectReference Include="..\ExportModule\DrawingExportModule.csproj" />
         <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
     </ItemGroup>
 

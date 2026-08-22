@@ -2,9 +2,7 @@ using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 
-namespace DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.Infrastructure.Printers;
+namespace DrawingExportModule.Infrastructure.Printers;
 
 internal abstract class VirtualPrinterBase
 {

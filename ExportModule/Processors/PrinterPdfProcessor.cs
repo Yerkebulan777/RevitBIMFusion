@@ -2,18 +2,10 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
 using CommonUtils.Helpers;
-using DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.Core;
-using DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.Infrastructure;
-using DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.Infrastructure.Printers;
-using DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.Services;
+using DrawingExportModule.Core;
+using DrawingExportModule.Infrastructure;
+using DrawingExportModule.Infrastructure.Printers;
+using DrawingExportModule.Services;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 using RevitUtils.Models;
@@ -21,9 +13,7 @@ using System.Text;
 
 using SysPaperSize = System.Drawing.Printing.PaperSize;
 
-namespace DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.Processors;
+namespace DrawingExportModule.Processors;
 
 /// <summary>PDF-экспорт через виртуальный принтер.</summary>
 public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, SheetExportService service, PaperSizeManager manager) : SheetProcessorBase(logger)

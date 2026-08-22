@@ -5,9 +5,7 @@ using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
 using Exception = System.Exception;
 
-namespace DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.Services;
+namespace DrawingExportModule.Services;
 
 /// <summary>Слияние PDF с закладками.</summary>
 public static class PdfFilesMerger
