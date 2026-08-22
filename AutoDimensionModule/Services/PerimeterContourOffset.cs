@@ -7,9 +7,9 @@ namespace AutoDimensionModule.Services;
 
 internal static class PerimeterContourOffset
 {
-    internal readonly record struct Result(IReadOnlyList<Line> Lines, int OffsetCount, int FallbackCount);
+    internal readonly record struct Result(IReadOnlyList<PerimeterContour.ContourLine> Lines, int OffsetCount, int FallbackCount);
 
-    internal static Result Apply(IReadOnlyList<Line> contourLines, GridFloodFill? floodGrid)
+    internal static Result Apply(IReadOnlyList<PerimeterContour.ContourLine> contourLines, GridFloodFill? floodGrid)
     {
         if (contourLines is null || contourLines.Count == 0)
         {
@@ -20,16 +20,16 @@ internal static class PerimeterContourOffset
         XYZ normal = XYZ.BasisZ;
         TopologyPoint centroid = ComputeCentroid(contourLines);
 
-        var result = new List<Line>(contourLines.Count);
+        var result = new List<PerimeterContour.ContourLine>(contourLines.Count);
         int offsetCount = 0;
         int fallbackCount = 0;
 
-        foreach (Line source in contourLines)
+        foreach (PerimeterContour.ContourLine source in contourLines)
         {
-            double signedDistance = ResolveOutwardSign(source, offsetDistance, centroid, floodGrid);
+            double signedDistance = ResolveOutwardSign(source.Geometry, offsetDistance, centroid, floodGrid);
 
-            Line working = source;
-            if (TryOffsetLine(source, signedDistance, normal, out Line? offsetLine) && offsetLine is not null)
+            Line working = source.Geometry;
+            if (TryOffsetLine(source.Geometry, signedDistance, normal, out Line? offsetLine) && offsetLine is not null)
             {
                 working = offsetLine;
                 offsetCount++;
@@ -39,7 +39,7 @@ internal static class PerimeterContourOffset
                 fallbackCount++;
             }
 
-            result.Add(working);
+            result.Add(source with { Geometry = working });
         }
 
         return new Result(result, offsetCount, fallbackCount);
@@ -120,16 +120,16 @@ internal static class PerimeterContourOffset
         return false;
     }
 
-    private static TopologyPoint ComputeCentroid(IReadOnlyList<Line> lines)
+    private static TopologyPoint ComputeCentroid(IReadOnlyList<PerimeterContour.ContourLine> lines)
     {
         double sumX = 0;
         double sumY = 0;
         int count = 0;
 
-        foreach (Line line in lines)
+        foreach (PerimeterContour.ContourLine contourLine in lines)
         {
-            XYZ start = line.GetEndPoint(0);
-            XYZ end = line.GetEndPoint(1);
+            XYZ start = contourLine.Geometry.GetEndPoint(0);
+            XYZ end = contourLine.Geometry.GetEndPoint(1);
             sumX += start.X + end.X;
             sumY += start.Y + end.Y;
             count += 2;

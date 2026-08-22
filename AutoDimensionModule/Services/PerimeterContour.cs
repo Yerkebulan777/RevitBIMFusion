@@ -17,9 +17,11 @@ internal static class PerimeterContour
     private static readonly double _maxParallelStubSin = Math.Sin(DimensionThresholds.ContourParallelStubMaxDeg * Math.PI / 180.0);
     private static readonly double _parallelMaxSin = Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
 
+    internal sealed record ContourLine(Line Geometry, IReadOnlyList<long> DimensionElementIds);
+
     internal sealed record BuildResult(
-        List<Line> ContourLines,
-        List<Line> HangLines);
+        List<ContourLine> ContourLines,
+        List<ContourLine> HangLines);
 
     internal static BuildResult Build(
         IReadOnlyList<WallContourSourceSegment> rawWallSegments,
@@ -35,6 +37,7 @@ internal static class PerimeterContour
 
         // 2. Слияние коллинеарных осей стен и колонн.
         IReadOnlyList<WallContourSourceSegment> sources = MergeContourSegments(boxedWallSegments, rawColumnAxisSegments);
+        IReadOnlyList<PerimeterLineDimensionIds.SourceAxis> sourceAxes = ToSourceAxes(boxedWallSegments, rawColumnAxisSegments);
 
         // 3. Сопряжение углов.
         WallContourBuildResult contour = WallContourRayCloser.Close(
@@ -81,11 +84,11 @@ internal static class PerimeterContour
         double elevation = view.Origin.Z;
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
 
-        List<Line> contourLines = ToRevitContourLines(contour.Edges, elevation, shortCurveTolerance);
+        List<ContourLine> contourLines = ToRevitContourLines(contour.Edges, sourceAxes, elevation, shortCurveTolerance);
         IReadOnlyList<WallContourHangInfo> drawableHangs = contour.Hangs
             .Where(hang => !columnIds.Contains(hang.SourceId) && !arcIds.Contains(hang.SourceId))
             .ToList();
-        List<Line> hangLines = ToRevitHangLines(sources, drawableHangs, elevation, shortCurveTolerance);
+        List<ContourLine> hangLines = ToRevitHangLines(sources, drawableHangs, sourceAxes, elevation, shortCurveTolerance);
 
         return new BuildResult(contourLines, hangLines);
     }
@@ -139,12 +142,13 @@ internal static class PerimeterContour
             GeometryTolerance);
     }
 
-    private static List<Line> ToRevitContourLines(
+    private static List<ContourLine> ToRevitContourLines(
         IReadOnlyList<WallContourEdge> edges,
+        IReadOnlyList<PerimeterLineDimensionIds.SourceAxis> sources,
         double elevation,
         double shortCurveTolerance)
     {
-        var lines = new List<Line>(edges.Count);
+        var lines = new List<ContourLine>(edges.Count);
 
         foreach (WallContourEdge edge in edges)
         {
@@ -155,7 +159,7 @@ internal static class PerimeterContour
 
             if (TryCreateLine(edge.Start, edge.End, elevation, shortCurveTolerance, out Line? line))
             {
-                lines.Add(line!);
+                lines.Add(new ContourLine(line!, CollectIds(edge.Start, edge.End, edge.SourceId, sources)));
             }
         }
 
@@ -175,9 +179,10 @@ internal static class PerimeterContour
         return length > GeometryTolerance && Math.Abs(edge.WallDirection.Cross(delta)) <= _parallelMaxSin * length;
     }
 
-    private static List<Line> ToRevitHangLines(
-        IReadOnlyList<WallContourSourceSegment> sources,
+    private static List<ContourLine> ToRevitHangLines(
+        IReadOnlyList<WallContourSourceSegment> mergedSources,
         IReadOnlyList<WallContourHangInfo> hangs,
+        IReadOnlyList<PerimeterLineDimensionIds.SourceAxis> sourceAxes,
         double elevation,
         double shortCurveTolerance)
     {
@@ -192,9 +197,9 @@ internal static class PerimeterContour
             _ = hangIds.Add(hang.SourceId);
         }
 
-        var hangLines = new List<Line>(hangIds.Count);
+        var hangLines = new List<ContourLine>(hangIds.Count);
 
-        foreach (WallContourSourceSegment source in sources)
+        foreach (WallContourSourceSegment source in mergedSources)
         {
             if (!hangIds.Contains(source.SourceId))
             {
@@ -203,11 +208,61 @@ internal static class PerimeterContour
 
             if (TryCreateLine(source.Start, source.End, elevation, shortCurveTolerance, out Line? line))
             {
-                hangLines.Add(line!);
+                hangLines.Add(new ContourLine(line!, CollectIds(source.Start, source.End, source.SourceId, sourceAxes)));
             }
         }
 
         return hangLines;
+    }
+
+    private static IReadOnlyList<PerimeterLineDimensionIds.SourceAxis> ToSourceAxes(
+        IReadOnlyList<WallContourSourceSegment> wallSegments,
+        IReadOnlyList<WallContourSourceSegment> columnAxisSegments)
+    {
+        var axes = new List<PerimeterLineDimensionIds.SourceAxis>(wallSegments.Count + columnAxisSegments.Count);
+        AddSourceAxes(axes, wallSegments);
+        AddSourceAxes(axes, columnAxisSegments);
+        return axes;
+    }
+
+    private static void AddSourceAxes(
+        List<PerimeterLineDimensionIds.SourceAxis> axes,
+        IReadOnlyList<WallContourSourceSegment> segments)
+    {
+        foreach (WallContourSourceSegment segment in segments)
+        {
+            TopologyPoint delta = segment.End - segment.Start;
+            double length = delta.Length;
+            if (length <= GeometryTolerance)
+            {
+                continue;
+            }
+
+            axes.Add(new PerimeterLineDimensionIds.SourceAxis(segment.Start, delta / length, length, segment.SourceId));
+        }
+    }
+
+    private static IReadOnlyList<long> CollectIds(
+        TopologyPoint start,
+        TopologyPoint end,
+        long boundId,
+        IReadOnlyList<PerimeterLineDimensionIds.SourceAxis> sources)
+    {
+        long[] boundIds = boundId == 0 ? [] : [boundId];
+        return PerimeterLineDimensionIds.Collect(SpanOf(start, end), boundIds, sources, _collinearPerp);
+    }
+
+    private static RoomLineCornerJoin.AxisSpan SpanOf(TopologyPoint start, TopologyPoint end)
+    {
+        TopologyPoint delta = end - start;
+        TopologyPoint direction = delta.Normalize();
+        var perpendicular = new TopologyPoint(-direction.Y, direction.X);
+        return new RoomLineCornerJoin.AxisSpan(
+            direction,
+            perpendicular,
+            start.Dot(direction),
+            end.Dot(direction),
+            start.Dot(perpendicular));
     }
 
     private static bool TryCreateLine(

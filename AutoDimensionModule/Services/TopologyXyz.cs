@@ -17,4 +17,11 @@ internal static class TopologyXyz
 #else
         id.IntegerValue;
 #endif
+
+    public static ElementId CreateElementId(long raw) =>
+#if NET5_0_OR_GREATER || REVIT2024
+        new ElementId(raw);
+#else
+        new ElementId((int)raw);
+#endif
 }
