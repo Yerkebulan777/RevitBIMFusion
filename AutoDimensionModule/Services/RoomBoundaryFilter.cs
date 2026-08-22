@@ -218,7 +218,7 @@ internal static class RoomBoundaryFilter
         double coverAreaSum,
         ref double? lineInwardOffsetMm)
     {
-        if (!SegmentMergePredicate.AreParallel(line.Direction, cover.Direction, RoomLineAngleTolerance.MergePairParallelSin))
+        if (!VectorHelper.IsParallel(line.Direction, cover.Direction))
         {
             return false;
         }

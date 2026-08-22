@@ -34,10 +34,10 @@ internal static class RoomLineDimensionIds
     }
 
     // Inclusive [0, length]: концевые стены — тоже Id для размера. «Строго перпендикулярна» — тот же
-    // sin 0.5°, что у дотяга/hole. Попадание — отрезок оси, не бесконечная прямая.
+    // VectorHelper.IsPerpendicular (1e-9), что у дотяга/hole. Попадание — отрезок оси, не бесконечная прямая.
     private static bool Crosses(TopologyPoint lineDirection, TopologyPoint origin, double length, WallAxis wall)
     {
-        if (Math.Abs(lineDirection.Dot(wall.Direction)) >= RoomLineAngleTolerance.MergePairParallelSin)
+        if (!SegmentMergePredicate.ArePerpendicular(lineDirection, wall.Direction))
         {
             return false;
         }

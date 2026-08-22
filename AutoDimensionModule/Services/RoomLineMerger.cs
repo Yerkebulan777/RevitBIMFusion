@@ -7,7 +7,6 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomLineMerger
 {
-    private static readonly double _parallelTolerance = RoomLineAngleTolerance.MergePairParallelSin;
     private static readonly double _invisibleMergePerpFt = UnitManager.MmToFoot(DimensionThresholds.InvisibleMergePerpMm);
 
     private static double ResolveCollinearGapFt(RoomLine left, RoomLine right)
@@ -101,7 +100,7 @@ internal static class RoomLineMerger
     // Видимость на виде уже свёрнута в вес на шаге 2.5a (Resolve), повторно не проверяется.
     private static bool IsEntirelyInvisible(RoomLine line) => line.Weight == BoundaryWeight.Invisible;
 
-    // Допуск пары: параллельность и сонаправленные нормали (≤ 0.5°), Δperp по средней длине,
+    // Допуск пары: параллельность и сонаправленные нормали (IsAlmostEqualTo 1e-9), Δperp по средней длине,
     // along-gap. Пороги: ResolveCollinearGapFt (×3 с RoomHole) / ResolvePerpGapFt по средней
     // длине; пара с Invisible — InvisibleMergePerpMm и 1 % от along-gap (шаги 2 и 6;
     // отсев Invisible always — стадия 07, после геометрического фильтра).
@@ -116,7 +115,7 @@ internal static class RoomLineMerger
             item = left;
         }
 
-        if (!SegmentMergePredicate.AreParallel(frame.Direction, item.Direction, _parallelTolerance))
+        if (!VectorHelper.IsParallel(frame.Direction, item.Direction))
         {
             return false;
         }
@@ -133,7 +132,7 @@ internal static class RoomLineMerger
         double perpGap = Math.Abs(frame.PerpOffset - itemPerpOffset);
         double alongGap = Math.Max(0, Math.Max(itemAlongMin - frame.AlongMax, frame.AlongMin - itemAlongMax));
 
-        bool coDirectional = RoomLineAngleTolerance.AreCoDirectional(frame.Perpendicular.Dot(item.Perpendicular));
+        bool coDirectional = VectorHelper.AreCoDirectional(frame.Perpendicular, item.Perpendicular);
         bool invisible = IsEntirelyInvisible(left) || IsEntirelyInvisible(right);
         double alongMax = ResolveCollinearGapFt(left, right) * (invisible ? DimensionThresholds.InvisibleMergeAlongGapFactor : 1);
         double perpMax = invisible ? _invisibleMergePerpFt : ResolvePerpGapFt(left, right);

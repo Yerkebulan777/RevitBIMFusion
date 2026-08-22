@@ -10,7 +10,7 @@ namespace AutoDimensionModule.Services;
 internal sealed record RoomFinishClosure(List<RoomLine> Lines, int GapBridges);
 
 // Стадия 02, до локального merge: дотяг концов finish-линий — только коллинеарные разрывы
-// по тем же допускам, что у merge (параллельность и сонаправленные нормали ≤ 0.5°,
+// по тем же допускам, что у merge (параллельность и сонаправленные нормали VectorHelper 1e-9,
 // Δperp ≤ FinishBoundaryMergeMm, along-gap ≤ CollinearGapMm, ×3 с RoomHole). Линии не
 // группируются и не снимаются: удлиняется только конец короткой линии
 // до конца длинной (точной проекцией точки), поэтому merge на 02 даёт тот же along-интервал.
@@ -18,7 +18,6 @@ internal sealed record RoomFinishClosure(List<RoomLine> Lines, int GapBridges);
 // Merge на 02. Угол Г здесь не закрывается.
 internal static class RoomFinishGapCloser
 {
-    private static readonly double _parallelTolerance = RoomLineAngleTolerance.MergePairParallelSin;
     private static readonly double _perpMaxFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeMm);
     private static readonly double _collinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
     private static readonly double _holeCollinearGapFt = UnitManager.MmToFoot(DimensionThresholds.HoleCollinearMergeGap);
@@ -83,8 +82,8 @@ internal static class RoomFinishGapCloser
             itemIndex = leftIndex;
         }
 
-        if (!SegmentMergePredicate.AreParallel(frame.Direction, item.Direction, _parallelTolerance)
-            || !RoomLineAngleTolerance.AreCoDirectional(frame.Perpendicular.Dot(item.Perpendicular)))
+        if (!VectorHelper.IsParallel(frame.Direction, item.Direction)
+            || !VectorHelper.AreCoDirectional(frame.Perpendicular, item.Perpendicular))
         {
             return false;
         }

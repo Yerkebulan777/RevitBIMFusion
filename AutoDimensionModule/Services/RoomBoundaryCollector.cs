@@ -491,7 +491,7 @@ internal static class RoomBoundaryCollector
             rayDirection,
             axes,
             maxFaceDistance,
-            RoomLineAngleTolerance.MergePairParallelSin,
+            SegmentMergePredicate.AlmostEqualTolerance,
             ParallelEpsilon,
             out _,
             out double nearestFaceDistance);
@@ -511,7 +511,7 @@ internal static class RoomBoundaryCollector
             rayDirection.Negate(),
             axes,
             maxFaceDistance,
-            RoomLineAngleTolerance.MergePairParallelSin,
+            SegmentMergePredicate.AlmostEqualTolerance,
             ParallelEpsilon,
             out double mirrorFaceDistance,
             out _);

@@ -244,7 +244,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     // Штрих нормали у каждой финальной линии: от середины в сторону границы помещения, т.е. против
     // Perpendicular (нормаль — внутрь комнаты, offset шага 4 шёл вдоль неё). Правильный знак — штрих
     // от offset-линии к finish-границе; инвертированный hint (WRN RoomSide fail) сразу виден: штрих
-    // уходит вглубь комнаты, а сама линия выпадает из merge (06, оси/нормали ≤ 0.5°) и nested-фильтра
+    // уходит вглубь комнаты, а сама линия выпадает из merge (06, оси/нормали VectorHelper 1e-9) и nested-фильтра
     // (07, встречность) — пара параллельных рядом остаётся несмерженной.
     private static int DrawNormalIndicators(View view, IReadOnlyList<RoomLine> lines, ElementId lineStyleId, DimLog log)
     {

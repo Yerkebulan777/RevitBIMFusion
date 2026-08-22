@@ -612,7 +612,7 @@ public static class DimensionHelper
         return false;
     }
 
-    // WHY: frozen zone — метод нельзя удалить; параллельность — VectorHelper.IsParallel (IsAlmostEqualTo).
+    // WHY: frozen zone — метод нельзя удалить; параллельность — VectorHelper.IsParallel (CrossProduct.IsAlmostEqualTo).
     private static bool IsMatchingNormal(XYZ normal, XYZ direction)
         => VectorHelper.IsParallel(normal, direction);
 }

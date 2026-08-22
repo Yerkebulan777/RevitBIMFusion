@@ -9,7 +9,6 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomHolePairResolver
 {
-    private static readonly double ParallelTolerance = RoomLineAngleTolerance.MergePairParallelSin;
     private static readonly double GridPriorityFt =
         UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
 
@@ -173,7 +172,7 @@ internal static class RoomHolePairResolver
 
         if (!leftInfo.ElementIds.Overlaps(rightInfo.ElementIds)
             || left.Perpendicular.Dot(right.Perpendicular) >= 0
-            || !SegmentMergePredicate.AreParallel(left.Direction, right.Direction, ParallelTolerance))
+            || !VectorHelper.IsParallel(left.Direction, right.Direction))
         {
             return false;
         }

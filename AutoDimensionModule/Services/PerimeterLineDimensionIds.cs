@@ -3,7 +3,7 @@ using GeometryUtils;
 namespace AutoDimensionModule.Services;
 
 // Уникальные Id периметральной линии: BoundId ребра ∪ исходные оси стен и колонн,
-// лежащие вдоль линии (параллель ≤ MergePairDegrees 0.5°, Δperp ≤ ContourCollinearPerpMm,
+// лежащие вдоль линии (параллель VectorHelper 1e-9, Δperp ≤ ContourCollinearPerpMm,
 // overlap along включая концы). Чистая геометрия без Revit API — линкуется в net8-тесты.
 internal static class PerimeterLineDimensionIds
 {
@@ -43,7 +43,7 @@ internal static class PerimeterLineDimensionIds
     }
 
     // Inclusive [0, length]: кусок на конце фасада тоже Id. Параллельность — |sin| угла осей,
-    // тот же 0.5°, что у room-линий. Δperp — max |d| обоих концов до прямой линии.
+    // тот же 1e-9, что у VectorHelper.IsParallel. Δperp — max |d| обоих концов до прямой линии.
     private static bool LiesAlong(
         TopologyPoint lineDirection,
         TopologyPoint origin,
@@ -56,7 +56,7 @@ internal static class PerimeterLineDimensionIds
             return false;
         }
 
-        if (Math.Abs(lineDirection.Cross(source.Direction)) > RoomLineAngleTolerance.MergePairParallelSin)
+        if (!SegmentMergePredicate.AreParallel(lineDirection, source.Direction))
         {
             return false;
         }

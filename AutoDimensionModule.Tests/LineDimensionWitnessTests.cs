@@ -10,9 +10,9 @@ public class LineDimensionWitnessTests
 
     [Theory]
     [InlineData(0.0, 0)]
-    [InlineData(0.49, 0)]
+    [InlineData(0.49, 2)]
     [InlineData(90.0, 1)]
-    [InlineData(89.51, 1)]
+    [InlineData(89.51, 2)]
     [InlineData(45.0, 2)]
     [InlineData(3.0, 2)]
     public void ClassifyByAngleFromLineAxis(double angleDeg, int expectedKind)

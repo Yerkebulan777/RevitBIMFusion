@@ -9,7 +9,7 @@ internal enum LineDimensionWitnessKind
     Skew,
 }
 
-// Ось элемента относительно размерной линии: тот же sin 0.5°, что у сбора Id.
+// Ось элемента относительно размерной линии: тот же допуск 1e-9, что у сбора Id.
 internal static class LineDimensionWitness
 {
     internal static LineDimensionWitnessKind Classify(TopologyPoint lineDirection, TopologyPoint wallDirection)
@@ -22,12 +22,12 @@ internal static class LineDimensionWitness
         TopologyPoint line = lineDirection.Normalize();
         TopologyPoint wall = wallDirection.Normalize();
 
-        if (SegmentMergePredicate.AreParallel(line, wall, RoomLineAngleTolerance.MergePairParallelSin))
+        if (SegmentMergePredicate.AreParallel(line, wall))
         {
             return LineDimensionWitnessKind.Along;
         }
 
-        if (Math.Abs(line.Dot(wall)) < RoomLineAngleTolerance.MergePairParallelSin)
+        if (SegmentMergePredicate.ArePerpendicular(line, wall))
         {
             return LineDimensionWitnessKind.Crossing;
         }

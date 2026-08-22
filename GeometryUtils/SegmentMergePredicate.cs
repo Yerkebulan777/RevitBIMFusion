@@ -10,11 +10,24 @@ namespace GeometryUtils;
 public static class SegmentMergePredicate
 {
     /// <summary>
-    /// Параллельность осей по угловому допуску: |sin угла между направлениями| &lt; parallelTolerance.
-    /// Направления должны быть нормализованы. Допуск передаёт вызывающий.
+    /// Допуск <c>XYZ.IsAlmostEqualTo</c> (1e-9). Периметр передаёт свой sin(3°) явно.
     /// </summary>
-    public static bool AreParallel(TopologyPoint directionA, TopologyPoint directionB, double parallelTolerance) =>
+    public const double AlmostEqualTolerance = 1e-9;
+
+    /// <summary>
+    /// Параллельность осей: |sin угла| &lt; parallelTolerance. Направления нормализованы.
+    /// По умолчанию — AlmostEqualTolerance (как Revit). Контур периметра передаёт sin(3°).
+    /// </summary>
+    public static bool AreParallel(TopologyPoint directionA, TopologyPoint directionB, double parallelTolerance = AlmostEqualTolerance) =>
         Math.Abs(directionA.Cross(directionB)) < parallelTolerance;
+
+    /// <summary>Перпендикулярность: |dot| &lt; AlmostEqualTolerance. Направления нормализованы.</summary>
+    public static bool ArePerpendicular(TopologyPoint directionA, TopologyPoint directionB) =>
+        Math.Abs(directionA.Dot(directionB)) < AlmostEqualTolerance;
+
+    /// <summary>Сонаправленность (не встречные): Dot ≥ 1 − AlmostEqualTolerance. Направления нормализованы.</summary>
+    public static bool AreCoDirectional(TopologyPoint directionA, TopologyPoint directionB) =>
+        directionA.Dot(directionB) >= 1.0 - AlmostEqualTolerance;
 
     /// <summary>
     /// Поперечное смещение в пределах порога: |Δperp| ≤ perpThreshold.

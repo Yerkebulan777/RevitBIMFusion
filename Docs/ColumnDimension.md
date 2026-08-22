@@ -51,7 +51,7 @@ ColumnDimensionCommand (Ribbon)
 
 ### 4. Геометрия сечения колонны
 * Габариты сечения колонны (`sizeX`, `sizeY`) извлекаются через [`ColumnGeometryService.GetProfileSize`](../ColumnDimensionModule/Services/ColumnGeometryService.cs) по контуру `GetSweptProfile()` семейства.
-* Грани колонны извлекаются по нормалям к локальным направлениям `HandOrientation` и `FacingOrientation`.
+* Грани колонны извлекаются по нормалям к локальным направлениям `HandOrientation` и `FacingOrientation` (`VectorHelper.IsParallel` — `CrossProduct.IsAlmostEqualTo(XYZ.Zero)`).
 
 ### 5. Построение размерных линий
 Для каждого из двух взаимно перпендикулярных направлений (`HandOrientation` и `FacingOrientation`):

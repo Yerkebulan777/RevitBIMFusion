@@ -17,7 +17,7 @@
 | `PlanarMath.cs` | Общая 2D-математика: пересечение, расстояние до прямой, shoelace, полоса вдоль оси, near-endpoint, interior/near-interior on-segment, упорядочивание цепочки/`OrderContiguousComponents` по ближайшим торцам |
 | `LoopGapCloser.cs` | Разрывы ломаной петли: угол Г — всегда дотяг до пересечения; иначе > порога — вставка ребра, < порога — середина коллинеарных |
 | `OutsideIntervalMerge.cs` | Дискретные наружные интервалы оси: cell-пробы flood → непрерывные [From, To] — режут ось стены на наружные участки (шаг 1) |
-| `SegmentMergePredicate.cs` | Общие предикаты merge коллинеарных/почти параллельных: `AreParallel`, `WithinPerpGap`, `AlongConnected`, `WeightedPerpOffset` (`Σ perp·len / Σ len` — итоговый perp-offset слитой группы). Допуск `AreParallel` передаёт вызывающий: room-конвейер 0.5° (`MergePairDegrees`), периметр — `ContourParallelToleranceDeg` 3° |
+| `SegmentMergePredicate.cs` | Общие предикаты merge коллинеарных / почти параллельных: `AreParallel` (default `AlmostEqualTolerance` 1e-9), `ArePerpendicular`, `AreCoDirectional`, `WithinPerpGap`, `AlongConnected`, `WeightedPerpOffset`. Контур периметра передаёт sin(3°) явно. Модуль с Revit зовёт `VectorHelper`; tes-linked (без Revit API) — эти методы |
 
 ## Dependents
 

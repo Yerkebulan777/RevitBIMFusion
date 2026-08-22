@@ -40,7 +40,7 @@ Legacy `RevitCommand`/`CommandContext` removed.
 
 | Area | Classes |
 |------|---------|
-| Geometry | `GeometryHelper`, `SolidHelper`, `VectorHelper`, `WallFaceReferenceHelper` |
+| Geometry | `GeometryHelper`, `SolidHelper`, `VectorHelper` (`IsParallel` / `IsPerpendicular` / `AreCoDirectional` — XYZ и `TopologyPoint`, допуск `IsAlmostEqualTo` 1e-9; `IsParallel` принимает встречные; вызывающий передаёт ось элемента, не размерную линию), `WallFaceReferenceHelper` |
 | Params | `ParameterHelper` |
 | Views/Sheets | `ViewHelper`, `SheetPrintHelper`, `SheetModelHelper`, `ScheduleHelper`, `TitleBlockHelper` |
 | Families | `FamilyHelper`, `FamilyLoadOptions`, `ElementTypeHelper` |

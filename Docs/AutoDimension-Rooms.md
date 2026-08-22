@@ -38,7 +38,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | | |
 |---|---|
 | Лог | `%USERPROFILE%\Documents\RevitBIMFusion\Logs\DIM\{DocumentName} DIM.log` (полный путь; файл создаётся только при запуске команды на активном плане этажа) |
-| Пороги | [`DimensionThresholds.cs`](../AutoDimensionModule/Core/DimensionThresholds.cs) (мм), [`RoomLineAngleTolerance.cs`](../AutoDimensionModule/Services/RoomLineAngleTolerance.cs) (градусы merge-пары) |
+| Пороги | [`DimensionThresholds.cs`](../AutoDimensionModule/Core/DimensionThresholds.cs) (мм), [`VectorHelper`](../RevitUtils/Helpers/VectorHelper.cs) (`IsParallel` / `IsPerpendicular` / `AreCoDirectional`, 1e-9) |
 | Модули | [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md) |
 
 ---
@@ -47,9 +47,9 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 
 | Шаг | Цель | Исполнитель | Вход → выход | Стиль |
 |---|---|---|---|---|
-| 2 | finish-контур (IFC) + привязка ElementId + вес + дотяг коллинеарных разрывов + локальный greedy merge | `TransactionGroup`: `Apply` + Commit → `GetRoomsOnLevel` → `CollectBoundaryLines` (`Build` + `RoomFinishGapCloser.Close` + `MergeInsideRoom`) → откат группы | `ViewPlan` → локально смерженные `RoomLine[]` (коллинеарные мосты склеены); угол пары 0.5°; Invisible Δperp 50 мм | `02` |
+| 2 | finish-контур (IFC) + привязка ElementId + вес + дотяг коллинеарных разрывов + локальный greedy merge | `TransactionGroup`: `Apply` + Commit → `GetRoomsOnLevel` → `CollectBoundaryLines` (`Build` + `RoomFinishGapCloser.Close` + `MergeInsideRoom`) → откат группы | `ViewPlan` → локально смерженные `RoomLine[]` (коллинеарные мосты склеены); угол пары — `VectorHelper` 1e-9; Invisible Δperp 50 мм | `02` |
 | 3 | Табличный inward-offset + дотягивание концов до стены/Grid — до общего merge | `RoomOffsetLineBuilder.ApplyOffset` → `RoomLineWallExtender.Extend` | смерженные → офсетнутые + раздвинутые | `03` |
-| 6 | Общий greedy merge всех линий (комната не важна) | `RoomLineMerger.Merge` | после дотяга (шаг 3) → смерженные; угол пары 0.5°; середина не ближе половины штатного offset к каждой исходной границе; пара с `Invisible` — Δperp 50 мм | `06` |
+| 6 | Общий greedy merge всех линий (комната не важна) | `RoomLineMerger.Merge` | после дотяга (шаг 3) → смерженные; угол пары — `VectorHelper` 1e-9; середина не ближе половины штатного offset к каждой исходной границе; пара с `Invisible` — Δperp 50 мм | `06` |
 | 7 | Hole-пары → победитель → удлинение → drop loser; затем shared-дубли и вложенные встречные; затем длина/вес; затем уникальные Id (BoundId ∪ поперечные стены) — финал | `RoomHolePairResolver.Apply` → `RoomBoundaryFilter.Apply` → `RoomLineDimensionIdCollector.Attach` | общие → отфильтрованные (финальные линии с `DimensionElementIds`) | `07` |
 
 Нумерация = порядок выполнения. Финальные линии — выход шага 7: снимок `07 DIM Finish`;
@@ -61,21 +61,23 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 
 ---
 
-## Допуски угла (0.5°)
+## Допуски угла (IsAlmostEqualTo)
 
-Один порог `RoomLineAngleTolerance.MergePairDegrees` (**0.5°**) на всех room-проверках
-параллельности / сонаправленности / «строго перпендикулярна»:
+Один API [`VectorHelper`](../RevitUtils/Helpers/VectorHelper.cs) (`IsParallel` / `IsPerpendicular` / `AreCoDirectional`, допуск **1e-9** как `XYZ.IsAlmostEqualTo`) на всех room-проверках
+параллельности / сонаправленности / «строго перпендикулярна». На `XYZ` — `CrossProduct.IsAlmostEqualTo(XYZ.Zero)` /
+`|dot| < 1e-9` / `IsAlmostEqualTo`; на `TopologyPoint` (без Revit API) — `|sin| < 1e-9`, `|dot| < 1e-9`, `Dot ≥ 1 − 1e-9`
+(`SegmentMergePredicate` — tes-linked файлы без Revit).
 
 | Где | Критерий |
 |-----|----------|
-| Merge и дотяг разрывов (2.8 / 2 / 6) | оси: \|sin\| **<** sin 0.5°; нормали: `Dot ≥ cos 0.5°` |
-| Hole-пары и nested (шаг 7) | те же оси: \|sin\| < sin 0.5° |
-| IFC-петля (2.3), ray-fallback (2.5) | \|sin\| < sin 0.5° |
-| Дотяг до стены/Grid (3 / 7); Id размеров (7) | «строго перпендикулярна»: \|cos\| < sin 0.5° |
+| Merge и дотяг разрывов (2.8 / 2 / 6) | оси: \|sin\| **<** 1e-9; нормали: `Dot ≥ 1 − 1e-9` |
+| Hole-пары и nested (шаг 7) | те же оси: \|sin\| < 1e-9 |
+| IFC-петля (2.3), ray-fallback (2.5) | \|sin\| < 1e-9 |
+| Дотяг до стены/Grid (3 / 7); Id размеров (7) | «строго перпендикулярна»: \|dot\| < 1e-9 (`VectorHelper.IsPerpendicular` на XYZ) |
 
 Периметр (`ContourParallelToleranceDeg` 3°) не входит — свой конвейер.
-`VectorHelper.IsParallel` — `CrossProduct.IsAlmostEqualTo(XYZ.Zero)` (допуск Revit 1e-9), не угол; вызывающий передаёт ось элемента.
-Ровно 0.5° для `AreParallel` — нет (строго `<`).
+`VectorHelper.IsParallel` — `CrossProduct.IsAlmostEqualTo(XYZ.Zero)` (допуск Revit 1e-9), не градус; вызывающий передаёт ось элемента.
+Ровно на границе 1e-9 для `AreParallel` — нет (строго `<`).
 
 Δperp для пары, где хотя бы одна линия — `Invisible`:
 
@@ -90,7 +92,7 @@ Along-gap для `Invisible` на шагах 2 и 6 — `InvisibleMergeAlongGapF
 
 ---
 
-## Шаг 2 — finish-контур, ElementId, вес, build
+## 2 — finish-контур, ElementId, вес, build
 
 `RoomBoundaryCollector.Collect(rooms, view, logger)` — оркестратор шага 02 (сбор → Build → локальный merge). После подшага 2.1
 цикл по комнатам делает 2.2–3 целиком на одну комнату (сбор → Build → локальный merge). Кэши
@@ -133,7 +135,7 @@ Along-gap для `Invisible` на шагах 2 и 6 — `InvisibleMergeAlongGapF
 Нет петель (помещение не замкнуто) → комната пропускается.
 
 1. `CurveLoop.IsOpen()` — **до** любого отсева (сырое состояние «как отдал Revit»): счётчики в логе `IFC: closed {Closed}, open {Open}, empty {Empty}; gaps {Inserted}/{Corners}/{Collinear}` по `Room.Number`.
-2. Закрытие разрывов петли (`RoomIfcLoopCloser` / `LoopGapCloser`), каждый стык конец→начало (включая последняя↔первая): угол Г (оба конца не доходят до пересечения) — дотяг **всегда**; иначе разрыв > `IfcLoopGapMm` (500 мм) → вставить прямое ребро; разрыв ≤ 500 мм и коллинеарные (|Δperp| ≤ `IfcLoopCollinearPerpMm` 50 мм, параллельность 0.5°) → оба конца на середину зазора. Счётчики вставок — `gaps`-часть той же строки `IFC: …`.
+2. Закрытие разрывов петли (`RoomIfcLoopCloser` / `LoopGapCloser`), каждый стык конец→начало (включая последняя↔первая): угол Г (оба конца не доходят до пересечения) — дотяг **всегда**; иначе разрыв > `IfcLoopGapMm` (500 мм) → вставить прямое ребро; разрыв ≤ 500 мм и коллинеарные (|Δperp| ≤ `IfcLoopCollinearPerpMm` 50 мм, параллельность 1e-9 (`VectorHelper`)) → оба конца на середину зазора. Счётчики вставок — `gaps`-часть той же строки `IFC: …`.
 3. Тесселляция кривых → только потом привязка ElementId (2.5).
 
 ### 2.4 — полигон комнаты
@@ -247,7 +249,7 @@ offset и без отсева. Нормаль + оси + along-интервал 
 углы (Г) не дотягиваются нигде в room-flow.
 
 Коллинеарные разрывы — допуски merge (шаг 2): параллельность и сонаправленные нормали
-(≤ `MergePairDegrees` 0.5°, `|sin| < sin 0.5°`, `Dot ≥ cos 0.5°`),
+(`VectorHelper` 1e-9, `|sin| < 1e-9`, `Dot ≥ 1 − 1e-9`),
 along-gap ≤ `CollinearGapMm` (1000 мм, ×3 с `RoomHole`); Δperp — плоский `FinishBoundaryMergeMm`
 (300 мм) без масштаба по длине (масштабированный порог — только у merge, шаги 2/6). Удлиняется
 только конец **короткой** линии до конца длинной
@@ -270,7 +272,7 @@ Merge — **внутри помещения**, только коллинеарн
 
 1. Комната < `SmallRoomAreaM2` (10 м²): чисто `Invisible` остаются на снимке 02, но не участвуют в merge.
 2. `Merge` проходами до фикспоинта:
-   - допустимость пары: параллельность и сонаправленные нормали (`RoomLineAngleTolerance.MergePairDegrees` 0.5°: `|sin| < sin 0.5°`, `Perpendicular · Perpendicular ≥ cos 0.5°`), Δperp ≤ порога по средней длине двух линий пары (`ResolveMergePerpGapMm`: L ≤ 3 м → 300 мм, 3 м < L ≤ 5 м → 500 мм, L > 5 м → 1000 мм), along-gap ≤ `CollinearGapMm` (1000 мм) — либо × `RoomHoleMergeGapFactor` (3), если вес любой стороны — `RoomHole`;
+   - допустимость пары: параллельность и сонаправленные нормали (`VectorHelper.IsParallel` / `AreCoDirectional` 1e-9: `|sin| < 1e-9`, `Perpendicular · Perpendicular ≥ 1 − 1e-9`), Δperp ≤ порога по средней длине двух линий пары (`ResolveMergePerpGapMm`: L ≤ 3 м → 300 мм, 3 м < L ≤ 5 м → 500 мм, L > 5 м → 1000 мм), along-gap ≤ `CollinearGapMm` (1000 мм) — либо × `RoomHoleMergeGapFactor` (3), если вес любой стороны — `RoomHole`;
    - линия веса `Invisible`: склейка только с коллинеарной при Δperp ≤ `InvisibleMergePerpMm` (50 мм) и along-gap `InvisibleMergeAlongGapFactor` (1 %); одиночки остаются на снимке 02;
    - пары сканируются по индексам, первая допустимая склеивается сразу (порядок склейки не важен — важен только фикспоинт);
    - сравнение относительное: короткая линия пересчитывается в базис длинной (`ProjectInto`) — иначе у модели вдали от origin набегает фиктивный зазор;
@@ -284,7 +286,7 @@ Merge — **внутри помещения**, только коллинеарн
 
 ---
 
-## Шаг 3 — Offset
+## 3 — Offset
 
 `RoomOffsetLineBuilder.ApplyOffset(localMerged)` — сразу после локального merge, в `CollectRoomBoundaries`.
 Длина линии для таблицы — длина **локально смерженной** группы.
@@ -322,11 +324,11 @@ Merge — **внутри помещения**, только коллинеарн
 
 ---
 
-## Шаг 6 — общий merge
+## 6 — общий merge
 
 `RoomLineMerger.Merge` — тот же жадный merge, что на шаге 2, но по
 **всем** линиям после дотяга шага 3. `Room.Id` не участвует: пара из одной
-комнаты и из разных равноправна. Пороги те же (параллельность и сонаправленность ≤ 0.5°; Δperp — по средней длине двух линий пары: L ≤ 3 м → 300 мм,
+комнаты и из разных равноправна. Пороги те же (параллельность и сонаправленность — `VectorHelper` 1e-9; Δperp — по средней длине двух линий пары: L ≤ 3 м → 300 мм,
 3 м < L ≤ 5 м → 500 мм, L > 5 м → 1000 мм; along-gap ≤ 1000 мм, ×3 с `RoomHole`).
 Пара с `Invisible` — Δperp ≤ `InvisibleMergePerpMm` (50 мм) и along-gap 1 %, как на шаге 2.
 Итоговая линия сначала строится по взвешенной середине. Если она оказывается ближе к любой исходной границе, чем половина её штатного inward-offset (по размещению, площади комнаты и длине границы), она сдвигается внутрь до наибольшего требуемого минимума.
@@ -334,7 +336,7 @@ Merge — **внутри помещения**, только коллинеарн
 
 ---
 
-## Шаг 7 — hole-пары, дубли, вложенные встречные, длина/вес, уникальные Id
+## 7 — hole-пары, дубли, вложенные встречные, длина/вес, уникальные Id
 
 `RoomHolePairResolver.Apply` → `RoomBoundaryFilter.Apply` → `RoomLineDimensionIdCollector.Attach` — финальная стадия, после общего merge (шаг 6), в
 `PlanDimensionCoordinator.CollectRoomBoundaries`. Объединённая стадия — бывшие `05 DIM BeforeCull`
@@ -351,7 +353,7 @@ Merge — **внутри помещения**, только коллинеарн
 
 1. общий `BoundaryElementId` (не `InvalidElementId`);
 2. встречные inward-нормали (`Perpendicular · Perpendicular < 0`);
-3. параллельны — sin 0.5° (`MergePairDegrees`);
+3. параллельны — `|sin| < 1e-9` (`VectorHelper`);
 4. общая комната (`Dominant.Room.Id` совпадает) **или** `|Δperp| ≤ RoomHolePairMaxPerpMm` (1500 мм) в базисе более длинной.
 
 Жадность: пока есть непокрытые кандидаты — пара с мин. `|Δperp|`, затем мин. разницей длин, затем
@@ -387,7 +389,7 @@ Merge — **внутри помещения**, только коллинеарн
 Тем же проходом, независимо от 6.2: линия выбывает, если есть соперник, для
 которого все условия истинны (комната пары не важна):
 
-1. параллельны — sin 0.5° (`MergePairDegrees`);
+1. параллельны — `|sin| < 1e-9` (`VectorHelper`);
 2. встречные нормали;
 3. кандидат проецируется в базис соперника (`ProjectInto`) — сырые along сравнивать нельзя;
 4. зазор `|Δperp|` (целые мм) ≤ `NestedOppositeMaxGapMm` (500 мм) — расстояние между **смещёнными** линиями на плане;
@@ -409,13 +411,13 @@ Merge — **внутри помещения**, только коллинеарн
 финальную `RoomLine` пишется `DimensionElementIds`: уникальные (sorted) raw-Id
 
 1. все валидные `BoundaryElementId` из `Segments` (BoundId — стены **вдоль** линии);
-2. плюс стены вида, чья **ось** строго перпендикулярна линии (`|Direction · axis| < sin 0.5°`) и
+2. плюс стены вида, чья **ось** строго перпендикулярна линии (`|Direction · axis| < 1e-9`) и
    пересекает её отрезок, **включая концы** (концевые стены тоже в набор).
 
 Оси — один `CollectWallAxes` на вид (тесселяция дуг, не витраж; толщина и видимость не фильтруются).
 Попадание — отрезок оси, не бесконечная прямая; дуговая стена с несколькими кусками даёт один Id.
 Параллельная Bound-стена в пересечения не попадает — она уже есть как BoundId.
-Чистая геометрия — `RoomLineDimensionIds.Collect` (net8-тесты). После cull TX отрисовки вызывает `PlanLineDimensioner.TryCreate` по `RoomLine.DimensionElementIds`: стена вдоль → торцы по оси стены (`GetWallCutEdgeReferences`), стена поперёк → грани по нормали стены (`GetWallFaceReferences`), колонна → грани по `HandOrientation`/`FacingOrientation` вдоль линии. Along/Crossing — `LineDimensionWitness` (0.5°); параллельность грани/ребра — `VectorHelper.IsParallel` (`CrossProduct.IsAlmostEqualTo(XYZ.Zero)`). < 2 ссылок → пропуск. Тип размера — выбранный в диалоге горизонтальный или вертикальный (`PlanDimensionOptions.ForDirection`). Лог: `dimensions: created {Created}, skip {Skip}`.
+Чистая геометрия — `RoomLineDimensionIds.Collect` (net8-тесты). После cull TX отрисовки вызывает `PlanLineDimensioner.TryCreate` по `RoomLine.DimensionElementIds`: стена вдоль → торцы по оси стены (`GetWallCutEdgeReferences`), стена поперёк → грани по нормали стены (`GetWallFaceReferences`), колонна → грани по `HandOrientation`/`FacingOrientation` вдоль линии. Along/Crossing — `LineDimensionWitness` (`VectorHelper` 1e-9); параллельность грани/ребра — `VectorHelper.IsParallel` (`CrossProduct.IsAlmostEqualTo(XYZ.Zero)`). < 2 ссылок → пропуск. Тип размера — выбранный в диалоге горизонтальный или вертикальный (`PlanDimensionOptions.ForDirection`). Лог: `dimensions: created {Created}, skip {Skip}`.
 
 ---
 
@@ -437,7 +439,7 @@ Merge — **внутри помещения**, только коллинеарн
 4. Индикаторы нормали (элемент-оверрайд к `07 DIM Finish`): после финала каждая линия получает красный штрих 50 мм от
    середины **против** `Perpendicular` (нормаль — внутрь комнаты) — в сторону границы помещения.
    Правильный знак — штрих от offset-линии к finish-границе; если штрих ушёл вглубь комнаты, знак
-   нормали инвертирован (WRN `RoomSide fail`) — такая линия выпадает из merge (оси/нормали ≤ 0.5°,
+   нормали инвертирован (WRN `RoomSide fail`) — такая линия выпадает из merge (оси/нормали `VectorHelper`,
    шаг 6) и из nested-фильтра (встречность, шаг 7). Лог: `normals {Normal}` в `room-stages:`.
 5. Лог: `debug-линии: удалено …`, `debug-стили: удалено …`, `room-stages: finish {Finish}, offset {Offset}, cross {CrossMerge}, final {Final}, normals {Normal}`; `Final == 0` при ненулевом списке → WRN `room-lines: all rejected by DetailLine API`.
 
@@ -446,7 +448,7 @@ Merge — **внутри помещения**, только коллинеарн
 ## Константы помещений
 
 Пороги мм — [`DimensionThresholds.cs`](../AutoDimensionModule/Core/DimensionThresholds.cs).
-Углы merge-пары — [`RoomLineAngleTolerance.cs`](../AutoDimensionModule/Services/RoomLineAngleTolerance.cs).
+Углы merge-пары — [`VectorHelper`](../RevitUtils/Helpers/VectorHelper.cs).
 
 | Константа | Значение | Назначение |
 |-----------|----------|------------|
@@ -457,7 +459,7 @@ Merge — **внутри помещения**, только коллинеарн
 | `MergePerpGapMediumMm` | 500 мм | Δperp merge при 3 м < средняя L ≤ 5 м (шаги 2 и 6) |
 | `MergePerpGapCeilingMm` | 1000 мм | Δperp merge при средней L > 5 м |
 | `CollinearGapMm` | 1000 мм | along-gap при merge коллинеарных — периметр и finish-линии комнат (шаг 2). Для пар с участием `RoomHole` — × `RoomHoleMergeGapFactor` (3000 мм) |
-| `RoomLineAngleTolerance.MergePairDegrees` | 0.5° | параллельность / сонаправленность / «строго перпендикулярна» во всём room-конвейере (2.3, 2.5, 2.8, 2, 3, 6, 7): `|sin| < sin 0.5°`, нормали merge `Dot ≥ cos 0.5°`. Периметр — отдельно `ContourParallelToleranceDeg` 3° |
+| `VectorHelper.IsParallel` / `IsPerpendicular` / `AreCoDirectional` | 1e-9 | параллельность / сонаправленность / «строго перпендикулярна» во всём room-конвейере (2.3, 2.5, 2.8, 2, 3, 6, 7): `|sin| < 1e-9`, нормали merge `Dot ≥ 1 − 1e-9` (как `XYZ.IsAlmostEqualTo`). Периметр — отдельно `ContourParallelToleranceDeg` 3°. Tes-linked без Revit — `SegmentMergePredicate` |
 | `RoomHoleMergeGapFactor` | 3 | множитель `CollinearGapMm` для пар merge с `RoomHole` (шаг 2) |
 | `RoomHolePairMaxPerpMm` | 1500 мм | max \|Δperp\| для hole-пары без общей комнаты (шаг 6.1) |
 | `RoomHoleGridPriorityMm` | 3000 мм | Grid в пределах порога — цель конца `RoomHole` независимо от стен; дальше — ближайшая из Grid и стены ≥ 100 мм, стена дальше Grid → Grid (шаги 6.1 и 3) |
@@ -500,7 +502,7 @@ Merge — **внутри помещения**, только коллинеарн
 - Отладочные линии строятся по finish-границам (IFC-контур по чистовой отделке), а не по осям стен.
 - Отсев ровно в двух местах: шаг 2 (мусорные IFC-кривые < 25 мм), шаг 7 (длина/вес по `MinLengthMmForWeight` после геометрического фильтра; `Invisible` — всегда). Shared-дубли и вложенные встречные (7.2/7.3, исторически 6.2/6.3) — отдельные геометрические правила той же стадии, до отсева по весу.
 - Общий merge всех линий (комната не важна) — шаг 6 (`06 DIM CrossMerge`), после дотяга шага 3; финал — стадия 7 (`07 DIM Finish`).
-- Угол room-линий — 0.5° (`MergePairDegrees`) на шагах 2.3 / 2.5 / 2.8 / 3 / 5 / 6 / 7. Периметр — 3°.
+- Угол room-линий — `VectorHelper` 1e-9 (`XYZ.IsAlmostEqualTo`) на шагах 2.3 / 2.5 / 2.8 / 3 / 5 / 6 / 7. Периметр — 3°. Грани/рёбра размера — `VectorHelper.IsParallel` (`CrossProduct.IsAlmostEqualTo(XYZ.Zero)`), по оси элемента.
 - `InvisibleMergePerpMm` (50 мм) — пара с `Invisible` на шагах 2 (комната ≥ 10 м²) и 6; срез `Invisible always` — стадия 07, после геометрического фильтра.
 
 ---
@@ -518,7 +520,7 @@ Merge — **внутри помещения**, только коллинеарн
 | `CCW` / `CW` | Против / по часовой стрелке — направление обхода контура полигона помещения |
 | `HSV` | Цветовая модель (оттенок/насыщенность/яркость) — генерация разных цветов комнат в debug-режиме |
 | `Perpendicular` | Внутренняя нормаль к грани помещения (`TopologyPoint`, `GeometryUtils`) — направлена внутрь комнаты, ортонормирована с `Direction` (шаги 3 / 4 / 6) |
-| `MergePairDegrees` | Угол 0.5° (`RoomLineAngleTolerance`) для параллельности / сонаправленности / «строго перпендикулярна» во всём room-конвейере. Периметр — `ContourParallelToleranceDeg` 3° |
+| `VectorHelper` | Общий API угла (`IsParallel` / `IsPerpendicular` / `AreCoDirectional`, допуск `XYZ.IsAlmostEqualTo` 1e-9) для параллельности / сонаправленности / «строго перпендикулярна» во всём room-конвейере. Периметр — `ContourParallelToleranceDeg` 3°. Tes-linked без Revit — `SegmentMergePredicate` |
 | `along` / `alongMin` / `alongMax` | Координата точки вдоль оси линии (`DotProduct`/`Dot` с направлением) — пределы отрезка в канонической системе |
 | `PerpOffset` | Перпендикулярное смещение линии от начала координат (фут): до offset — finish-позиция (взвешенный центроид при merge); после `ApplyOffset` — позиция отрисовки |
 | `polygon-with-holes` | Полигон с «дырами»: внешний контур CCW, внутренние (колонны) CW — interior слева от обхода любого контура |
