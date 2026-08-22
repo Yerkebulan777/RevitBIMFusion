@@ -33,7 +33,7 @@ OnStartup → AssemblyResolver.Install() → AbortOnIncompleteDeploy() → AppSe
 ## Ribbon
 
 - **Export** — pulldown button «EXPORT» (лицо стабильно, формат — пункты списка PDF/DWG/NWC/IFC/DATA); активный документ → `ExportCommandHandler` → `ExportCoordinator` напрямую (без Worker). Ручной запуск Revit **не убивает** — kill только headless (см. [`BimPluginContract.md` §Kill-семантика](../Docs/BimPluginContract.md))
-- **Auto Dimension** — active view, `AutoDimensionModule`
+- **Auto Dimension** — active Floor Plan (Architectural, Project North), диалог типов H/V размеров, `AutoDimensionModule`
 - **Column Dimension** — active Floor/Engineering plan, `ColumnDimensionModule` (dialog, visible/selected columns, two dimension rows)
 
 ## TaskExecutor (headless)

@@ -18,7 +18,7 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 |------|------|
 
-| `Core/PlanDimensionCoordinator.cs` | Pipeline: сбор вида (`ViewHelper.CollectVisibleElements`, шаг 1) → периметр → `TransactionGroup` (Commit RB + сбор комнат — порядок 2–7: 02 CollectBoundaryLines (finish + local merge) → 03 offset + дотяг/отсев → merge 6 → hole-пары/фильтр 7 + уникальные Id (финал = выход 7) — и откат) → TX отрисовки (+ размеры). Отрисовка инлайном здесь же: периметр (`DrawPerimeterLines`: `PerimeterContour` → Id вдоль → `PerimeterContourOffset` → `DrawLines`) и комнаты (`DrawRoomLines` + `DrawNormalIndicators` + `TryBuildDimensionLine`; стили стадий — `DebugWorksets`); затем `PlanLineDimensioner.TryCreate` по offset-сторонам и `stages.Culled` |
+| `Core/PlanDimensionCoordinator.cs` | Pipeline: диалог типов H/V → сбор вида (`ViewHelper.CollectVisibleElements`, шаг 1) → периметр → `TransactionGroup` (Commit RB + сбор комнат — порядок 2–7: 02 CollectBoundaryLines (finish + local merge) → 03 offset + дотяг/отсев → merge 6 → hole-пары/фильтр 7 + уникальные Id (финал = выход 7) — и откат) → TX отрисовки (+ размеры). Отрисовка инлайном здесь же: периметр (`DrawPerimeterLines`: `PerimeterContour` → Id вдоль → `PerimeterContourOffset` → `DrawLines`) и комнаты (`DrawRoomLines` + `DrawNormalIndicators` + `TryBuildDimensionLine`; стили стадий — `DebugWorksets`); затем `PlanLineDimensioner.TryCreate` по offset-сторонам и `stages.Culled` с типом из `PlanDimensionOptions.ForDirection` |
 
 | `Core/DimensionThresholds.cs` | Пороги мм (flood, perimeter offset, ступенчатый Δperp merge 300/500/1000 по средней длине пары — шаги 2 и 6 (`Invisible` на шаг 6 не доходит — отсев шага 3); `InvisibleMergePerpMm` 50 мм — только шаг 2; room offset — шаг 3, `PreMergeMinSegmentLengthMm` / `BoundaryNoIdSkipMaxMm` / `IfcLoopGapMm` — шаг 2; нумерация — «Карта шагов (помещения)» в `Docs/AutoDimension-Rooms.md`). Отсев по длине/весу шага 3 — `MinLengthMmForWeight` в `Models/DimensionModels.cs` |
 
@@ -32,7 +32,13 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Services/PerimeterLineDimensionIds.cs` | Шаг 3, после сопряжения: уникальные Id периметральной линии — BoundId ребра ∪ сырые оси стен/колонн вдоль (параллель 0.5°, Δperp `ContourCollinearPerpMm`, overlap along включая концы). Чистая геометрия без Revit API — линкуется в net8-тесты |
 
-| `Services/PlanLineDimensioner.cs` | Revit-обёртка размера: тип `RevitBIMFusion DIM`, снятие прошлого запуска на виде, `TryCreate(view, Line, DimensionElementIds)`. Стена вдоль → торцы, поперёк → грани. Без общего DTO линии. |
+| `Services/PlanLineDimensioner.cs` | Revit-обёртка размера: типы из диалога (горизонталь/вертикаль), снятие прошлого запуска на виде (выбранные типы + остатки `RevitBIMFusion DIM`), `TryCreate(view, Line, DimensionElementIds, DimensionType)`. Стена вдоль → торцы, поперёк → грани. Без общего DTO линии. Тип не создаётся. |
+
+| `Ui/PlanDimensionDialog.xaml(.cs)` | WPF-диалог: два комбобокса линейных типов документа (горизонтальные / вертикальные) |
+
+| `Core/PlanDimensionOptions.cs` | Выбор пользователя: `HorizontalDimensionType` / `VerticalDimensionType`, `ForDirection` |
+
+| `Models/PlanDimensionSettings.cs` / `Services/PlanDimensionSettingsStore.cs` | XML настроек в `~/Documents/RevitBIMFusion/AutoDimension/` (общий для всех версий Revit) |
 
 | `Services/DebugWorksets.cs` | Find-or-create подкатегорий линий стадий `01`/`02`/`03`/`06`/`07` и их цветов (актуальная карта — в `Docs/AutoDimension-Rooms.md`); `02 DIM Finish` — серый тон по `BoundaryWeight` (снимок после локального merge), `03`/`06`/`07` — синий градиент светлый→тёмный, `07 DIM Finish` — финал + красный штрих нормали (`NormalColor`, элемент-оверрайд, отдельной подкатегории нет). Промежуточные 02/03/06 после запуска скрываются в ВГ вида (`HiddenStageNames` → `PlanDebugLineHelper.TryHideLineStyles`, заблокированный шаблоном вид — молча). Снятие прошлого запуска — ещё `PreviousStyleNames` для legacy-имён стадий |
 
@@ -91,7 +97,7 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 
 
-- Ribbon `AutoDimensionCommand` → active view only; **not in Worker**
+- Ribbon `AutoDimensionCommand` → active view only; **not in Worker**. Перед конвейером — диалог типов размеров; отмена — без выполнения.
 
 - Log: `%USERPROFILE%\Documents\RevitBIMFusion\Logs\DIM\{DocumentName} DIM.log` (полный путь; сокращённо — `Logs/DIM/...` относительно `%USERPROFILE%\Documents\RevitBIMFusion`)
 - Trace ElementId: grep id in `Per-room pipeline` (block `Room …`: `short` / `invisible` / `contour gaps` / `bound:`) and in `{reason} N: id, id,…` — `вид: не собрано`, `RB-skip`, `room-miss`, `room-drop short` / `room-drop final` (`shared` / `nested`; у `nested` хвост `cover {CoverLengthMm} mm, rooms {CoverRooms}, ids {CoverIds}`) / `hole`. Summaries: `room-boundaries` (`no-id`, `ray`, `inverted`, `short`, `gaps`), `room-hole` (pairs / grids), `line cull`, `room-stages`, `dimensions` (`created` / `skip`), `debug-стили`, `IFC` closed / open / empty / gaps. Ray-fallback (2.5, one curve per line): привязка видна в `bound:` (`xy` ≤50 мм / `ray` / `ray-inverted`), mirror fallback accepted — WRN `ray-inverted {Room} …` (id + distance). Weight Invisible at binding (2.5): DBG `invisible-bound {Room}: {Summary}` — одна строка на комнату (`no-id` / `missing` / `sep` / `hidden:hide` / `hidden:cat` / `hidden:workset` / `hidden:view` + мм и группа модели, уникальные id); valid id not resolving to an element — WRN `boundary-element {Room}: id {ElementId} missing`; curve left without id longer than `BoundaryNoIdSkipMaxMm` (50 mm) — ERR `boundary-id {Room}: {LengthMm} mm no element`. Perimeter (`PerimeterElementFinder` / `PerimeterContour` / `PerimeterContourOffset`) does not log — only the final `== Итог: периметр N, комнаты N ==`

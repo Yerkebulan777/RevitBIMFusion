@@ -6,9 +6,7 @@ using RevitUtils.Commands;
 
 namespace RevitBIMFusion.Commands;
 
-/// <summary>
-/// Выделяет наружные периметральные элементы и рисует отладочные линии периметра и помещений.
-/// </summary>
+/// <summary>Рисует отладочные линии периметра и помещений и ставит размеры выбранными типами.</summary>
 public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger) : IApplicationCommandHandler
 {
     public Result Execute(ExternalCommandData commandData, out string message)
@@ -59,6 +57,12 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
             if (result.IsSuccess)
             {
                 return Result.Succeeded;
+            }
+
+            if (result.IsCancelled)
+            {
+                message = "Отменено пользователем.";
+                return Result.Cancelled;
             }
 
             message = result.Message;

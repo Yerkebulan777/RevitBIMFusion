@@ -1,10 +1,12 @@
 # Авторазмеры — алгоритм
 
-Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.Execute`.
+Ribbon Auto Dimension → диалог типов размеров → `AutoDimensionCommand` → `PlanDimensionCoordinator.Execute`.
 Только активный `ViewPlan` (Floor Plan, `Discipline` Architectural, ориентация Project North) + `GenLevel`.
 Оси Grid не участвуют, кроме дотяга `RoomHole` (шаги 3 и 7).
 
-Результат — отладочные `DetailLine` периметра и помещений и линейные размеры типа `RevitBIMFusion DIM` по `DimensionElementIds` (выделение периметральных элементов в Revit не выполняется).
+Перед конвейером — WPF-диалог (как у ColumnDimension): пользователь выбирает существующие линейные типы документа отдельно для горизонтальных и вертикальных размеров. Тип `RevitBIMFusion DIM` больше не создаётся. Настройки пишутся в `%USERPROFILE%\Documents\RevitBIMFusion\AutoDimension\PlanDimensionSettings.xml`. Отмена диалога — `Result.Cancelled`, конвейер не запускается.
+
+Результат — отладочные `DetailLine` периметра и помещений и линейные размеры выбранных типов по `DimensionElementIds` (выделение периметральных элементов в Revit не выполняется). Горизонтальный тип — если `|Direction.X| ≥ |Direction.Y|` (ось X плана при Project North), иначе вертикальный. Повторный запуск снимает на виде размеры выбранных типов и остатки `RevitBIMFusion DIM`.
 
 | | |
 |---|---|
@@ -45,8 +47,9 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 
 `PlanDimensionCoordinator.Execute`:
 
+- Диалог типов размеров (вне TX): существующие линейные типы документа, отдельно горизонталь и вертикаль; отмена — без конвейера.
 - Стадия 1 вне TX отрисовки: `ClearRoomPolygonCache` → 1.1 сбор с откатом вида → 1.2 периметр в памяти.
 - Временный RB: `TransactionGroup` → TX `Temp room bounding` (`RoomBoundingFilter.Apply` + **Commit**, авто-regen помещений) → стадии 2 / 3 / 6 / 7 в памяти → **RollBack группы**. Явный `Document.Regenerate` не нужен.
-- TX отрисовки: снятие debug-линий → стили `01`/`02`/`03`/`06`/`07` → контур периметра (1.3) и стадии помещений → **Commit**. Один Undo.
+- TX отрисовки: снятие debug-линий и размеров выбранных типов (и остатков `RevitBIMFusion DIM`) → стили `01`/`02`/`03`/`06`/`07` → контур периметра (1.3) и стадии помещений → размеры `PlanLineDimensioner.TryCreate` → **Commit**. Один Undo.
 - После неё — итог `== Result: perimeter {Perimeter}, rooms {Room} ==` и DBG-сводка `RoomSide`.
 - Периметр пуст после стадии 1.2 → `Failure`, помещения не считаются.

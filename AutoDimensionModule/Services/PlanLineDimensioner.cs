@@ -7,35 +7,30 @@ namespace AutoDimensionModule.Services;
 // Размерная цепочка по уже собранным DimensionElementIds. Общего DTO линии нет.
 internal static class PlanLineDimensioner
 {
-    internal const string DimensionTypeName = "RevitBIMFusion DIM";
+    // Прежний автосозданный тип: размеры с него снимаем при повторном запуске, сам тип не создаём.
+    internal const string LegacyDimensionTypeName = "RevitBIMFusion DIM";
 
-    internal static DimensionType? EnsureType(Document doc, ILogger? logger)
+    internal static void RemovePrevious(Document doc, View view, IReadOnlyList<DimensionType> types, ILogger? logger)
     {
-        DimensionType? existing = DimensionHelper.GetLinearDimensionTypes(doc)
-            .FirstOrDefault(type => type.Name == DimensionTypeName);
-        if (existing is not null)
+        HashSet<ElementId> typeIds = [.. types.Select(type => type.Id)];
+        DimensionType? legacy = DimensionHelper.GetLinearDimensionTypes(doc)
+            .FirstOrDefault(type => type.Name == LegacyDimensionTypeName);
+        if (legacy is not null)
         {
-            return existing;
+            _ = typeIds.Add(legacy.Id);
         }
 
-        DimensionType? source = DimensionHelper.GetDefaultLinearDimensionType(doc);
-        if (source is null)
+        if (typeIds.Count == 0)
         {
-            logger?.LogWarning("dimensions: no linear DimensionType in document");
-            return null;
+            return;
         }
 
-        return source.Duplicate(DimensionTypeName) as DimensionType;
-    }
-
-    internal static void RemovePrevious(Document doc, View view, DimensionType dimensionType, ILogger? logger)
-    {
         List<ElementId> ids =
         [
             .. new FilteredElementCollector(doc, view.Id)
                 .OfClass(typeof(Dimension))
                 .WhereElementIsNotElementType()
-                .Where(element => element.GetTypeId() == dimensionType.Id)
+                .Where(element => typeIds.Contains(element.GetTypeId()))
                 .Select(element => element.Id),
         ];
         if (ids.Count == 0)

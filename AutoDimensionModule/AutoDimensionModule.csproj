@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup>
+        <!-- WPF-диалог выбора типов размеров. ColumnDimensionModule задаёт UseWPF так же. -->
+        <UseWPF>true</UseWPF>
+    </PropertyGroup>
+
     <ItemGroup>
         <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All"/>
         <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" PrivateAssets="All"/>

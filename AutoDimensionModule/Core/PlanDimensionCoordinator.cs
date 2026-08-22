@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
+using AutoDimensionModule.Ui;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -19,9 +20,30 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     public DimensionResult Execute(ViewPlan view)
     {
         Document doc = view.Document;
+
+        List<DimensionType> dimensionTypes = CollectLinearDimensionTypes(doc);
+        if (dimensionTypes.Count == 0)
+        {
+            return DimensionResult.Failure("Не удалось найти ни одного типа для линейных размеров.");
+        }
+
+        PlanDimensionSettings settings = PlanDimensionSettingsStore.Load(logger);
+        var dialog = new PlanDimensionDialog(dimensionTypes, settings, logger);
+        if (dialog.ShowDialog() != true || dialog.Options is null)
+        {
+            return DimensionResult.Cancelled();
+        }
+
+        PlanDimensionOptions options = dialog.Options;
+        PlanDimensionSettingsStore.Save(PlanDimensionSettings.FromOptions(options), logger);
+
         var log = new DimLog(logger);
 
         log.Logger?.LogInformation("=== AutoDimension: view {ViewId} ({Level}) ===", view.Id, view.GenLevel?.Name);
+        log.Logger?.LogInformation(
+            "dimensions: horizontal {Horizontal}, vertical {Vertical}",
+            options.HorizontalDimensionType.Name,
+            options.VerticalDimensionType.Name);
 
         GeometryHelper.ClearRoomPolygonCache();
 
@@ -50,11 +72,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 // 02/03/06 — отладочный шум: скрыты в ВГ, включаются вручную (шаблон вида — молча).
                 PlanDebugLineHelper.TryHideLineStyles(doc, view, DebugWorksets.HiddenStageNames, log.Logger);
 
-                DimensionType? dimensionType = PlanLineDimensioner.EnsureType(doc, log.Logger);
-                if (dimensionType is not null)
-                {
-                    PlanLineDimensioner.RemovePrevious(doc, view, dimensionType, log.Logger);
-                }
+                PlanLineDimensioner.RemovePrevious(
+                    doc, view, [options.HorizontalDimensionType, options.VerticalDimensionType], log.Logger);
 
                 (int perimeterCount, IReadOnlyList<PerimeterContour.ContourLine> perimeterLines) =
                     DrawPerimeterLines(view, perimeterFindResult, styles.Perimeter);
@@ -63,20 +82,17 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
                 int created = 0;
                 int skip = 0;
-                if (dimensionType is not null)
+                foreach (PerimeterContour.ContourLine contourLine in perimeterLines)
                 {
-                    foreach (PerimeterContour.ContourLine contourLine in perimeterLines)
-                    {
-                        Tally(PlanLineDimensioner.TryCreate(
-                            view, contourLine.Geometry, contourLine.DimensionElementIds, dimensionType, log.Logger));
-                    }
+                    Tally(PlanLineDimensioner.TryCreate(
+                        view, contourLine.Geometry, contourLine.DimensionElementIds, options.ForDirection(contourLine.Geometry.Direction), log.Logger));
+                }
 
-                    foreach (RoomLine roomLine in stages.Culled)
-                    {
-                        Tally(TryBuildDimensionLine(view, roomLine, out Line dimLine)
-                            && PlanLineDimensioner.TryCreate(
-                                view, dimLine, roomLine.DimensionElementIds, dimensionType, log.Logger));
-                    }
+                foreach (RoomLine roomLine in stages.Culled)
+                {
+                    Tally(TryBuildDimensionLine(view, roomLine, out Line dimLine)
+                        && PlanLineDimensioner.TryCreate(
+                            view, dimLine, roomLine.DimensionElementIds, options.ForDirection(dimLine.Direction), log.Logger));
                 }
 
                 log.Logger?.LogInformation("dimensions: created {Created}, skip {Skip}", created, skip);
@@ -334,4 +350,10 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         return new RoomCollectResult(localMerged, extended, crossMerged, withIds);
     }
+
+    private static List<DimensionType> CollectLinearDimensionTypes(Document doc)
+        => DimensionHelper.GetLinearDimensionTypes(doc)
+            .Where(type => type.Name != "Стиль линейных размеров")
+            .OrderBy(type => type.Name, new AlphanumComparatorFastString())
+            .ToList();
 }
