@@ -73,7 +73,8 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | IFC-петля (2.3), ray-fallback (2.5) | \|sin\| < sin 0.5° |
 | Дотяг до стены/Grid (3 / 7); Id размеров (7) | «строго перпендикулярна»: \|cos\| < sin 0.5° |
 
-Периметр (`ContourParallelToleranceDeg` 3°) и `VectorHelper` (3°) не входят — свой конвейер.
+Периметр (`ContourParallelToleranceDeg` 3°) не входит — свой конвейер.
+`VectorHelper.IsParallel` — `CrossProduct.IsAlmostEqualTo(XYZ.Zero)` (допуск Revit 1e-9), не угол; вызывающий передаёт ось элемента.
 Ровно 0.5° для `AreParallel` — нет (строго `<`).
 
 Δperp для пары, где хотя бы одна линия — `Invisible`:
@@ -414,7 +415,7 @@ Merge — **внутри помещения**, только коллинеарн
 Оси — один `CollectWallAxes` на вид (тесселяция дуг, не витраж; толщина и видимость не фильтруются).
 Попадание — отрезок оси, не бесконечная прямая; дуговая стена с несколькими кусками даёт один Id.
 Параллельная Bound-стена в пересечения не попадает — она уже есть как BoundId.
-Чистая геометрия — `RoomLineDimensionIds.Collect` (net8-тесты). После cull TX отрисовки вызывает `PlanLineDimensioner.TryCreate` по `RoomLine.DimensionElementIds`: стена вдоль → торцы (`GetWallCutEdgeReferences`), стена поперёк → грани с нормалью вдоль линии (`GetWallFaceReferences`), колонна → грани. < 2 ссылок → пропуск. Тип размера — выбранный в диалоге горизонтальный или вертикальный (`PlanDimensionOptions.ForDirection`). Лог: `dimensions: created {Created}, skip {Skip}`.
+Чистая геометрия — `RoomLineDimensionIds.Collect` (net8-тесты). После cull TX отрисовки вызывает `PlanLineDimensioner.TryCreate` по `RoomLine.DimensionElementIds`: стена вдоль → торцы по оси стены (`GetWallCutEdgeReferences`), стена поперёк → грани по нормали стены (`GetWallFaceReferences`), колонна → грани по `HandOrientation`/`FacingOrientation` вдоль линии. Along/Crossing — `LineDimensionWitness` (0.5°); параллельность грани/ребра — `VectorHelper.IsParallel` (`CrossProduct.IsAlmostEqualTo(XYZ.Zero)`). < 2 ссылок → пропуск. Тип размера — выбранный в диалоге горизонтальный или вертикальный (`PlanDimensionOptions.ForDirection`). Лог: `dimensions: created {Created}, skip {Skip}`.
 
 ---
 

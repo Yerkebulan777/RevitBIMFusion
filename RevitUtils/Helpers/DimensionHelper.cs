@@ -81,11 +81,11 @@ public static class DimensionHelper
                 continue;
             }
 
-            if (line.Direction.IsAlmostEqualTo(XYZ.BasisX))
+            if (VectorHelper.IsParallel(line.Direction, XYZ.BasisX))
             {
                 sizeX = line.Length;
             }
-            else if (line.Direction.IsAlmostEqualTo(XYZ.BasisY))
+            else if (VectorHelper.IsParallel(line.Direction, XYZ.BasisY))
             {
                 sizeY = line.Length;
             }
@@ -431,7 +431,7 @@ public static class DimensionHelper
             if (parallelDirection is not null)
             {
                 XYZ target = parallelDirection.Normalize();
-                if (!gridLine.Direction.IsAlmostEqualTo(target) && !gridLine.Direction.IsAlmostEqualTo(target.Negate()))
+                if (!VectorHelper.IsParallel(gridLine.Direction, target))
                 {
                     continue;
                 }
@@ -612,8 +612,7 @@ public static class DimensionHelper
         return false;
     }
 
-    // WHY: угловой допуск 3° вместо точного IsAlmostEqualTo — грани колонн повёрнуты на произвольные углы,
-    // точное сравнение отбрасывает валидные грани.
+    // WHY: frozen zone — метод нельзя удалить; параллельность — VectorHelper.IsParallel (IsAlmostEqualTo).
     private static bool IsMatchingNormal(XYZ normal, XYZ direction)
         => VectorHelper.IsParallel(normal, direction);
 }

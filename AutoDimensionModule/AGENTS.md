@@ -32,7 +32,7 @@ Ribbon: debug lines for perimeter and rooms on active Floor Plan (перимет
 
 | `Services/PerimeterLineDimensionIds.cs` | Шаг 3, после сопряжения: уникальные Id периметральной линии — BoundId ребра ∪ сырые оси стен/колонн вдоль (параллель 0.5°, Δperp `ContourCollinearPerpMm`, overlap along включая концы). Чистая геометрия без Revit API — линкуется в net8-тесты |
 
-| `Services/PlanLineDimensioner.cs` | Revit-обёртка размера: типы из диалога (горизонталь/вертикаль), снятие прошлого запуска на виде (выбранные типы + остатки `RevitBIMFusion DIM`), `TryCreate(view, Line, DimensionElementIds, DimensionType)`. Стена вдоль → торцы, поперёк → грани. Без общего DTO линии. Тип не создаётся. |
+| `Services/PlanLineDimensioner.cs` | Revit-обёртка размера: типы из диалога (горизонталь/вертикаль), снятие прошлого запуска на виде (выбранные типы + остатки `RevitBIMFusion DIM`), `TryCreate(view, Line, DimensionElementIds, DimensionType)`. Along/Crossing — 0.5°; стена вдоль → торцы по оси стены, поперёк → грани по нормали стены, колонна → `Hand`/`Facing` вдоль линии. Без общего DTO линии. Тип не создаётся. |
 
 | `Ui/PlanDimensionDialog.xaml(.cs)` | WPF-диалог: два комбобокса линейных типов документа (горизонтальные / вертикальные) |
 

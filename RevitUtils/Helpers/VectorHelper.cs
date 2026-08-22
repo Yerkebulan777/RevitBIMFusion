@@ -20,17 +20,13 @@ public class VectorHelper
         return count > 0 ? new XYZ(sumX / count, sumY / count, sumZ / count) : XYZ.Zero;
     }
 
-    private const double ParallelToleranceRad = 3.0 * Math.PI / 180.0;
-
-    // Векторы нормализованы у всех вызывающих, поэтому |a×b| = sin(угол между ними);
-    // сравнение с sin(3°) заменяет прежний точный (IsZeroLength) допуск на угловой,
-    // как сделано для кластеризации стен по направлению в WallCollinearClusterer.
+    // WHY: a×b ≈ 0 ⇔ параллельны, в том числе встречные; допуск IsAlmostEqualTo (1e-9). Ось элемента, не линия размера.
     public static bool IsParallel(XYZ vectorA, XYZ vectorB) =>
-        vectorA.CrossProduct(vectorB).GetLength() < Math.Sin(ParallelToleranceRad);
+        vectorA.CrossProduct(vectorB).IsAlmostEqualTo(XYZ.Zero);
 
-    /// <summary>Угловой допуск 3° — симметрично с IsParallel — для нормализованных векторов.</summary>
+    /// <summary>Перпендикулярность с допуском IsAlmostEqualTo (1e-9) — для нормализованных векторов.</summary>
     public static bool IsPerpendicular(XYZ vectorA, XYZ vectorB) =>
-        Math.Abs(vectorA.DotProduct(vectorB)) < Math.Sin(ParallelToleranceRad);
+        Math.Abs(vectorA.DotProduct(vectorB)) < 1e-9;
 
     /// <summary>Каноническая форма направления оси в XY: (x,y,0) с x≥0; при x≈0 — y≥0. Оси двунаправленные.</summary>
     public static XYZ CanonicalGridDirection(XYZ dir)

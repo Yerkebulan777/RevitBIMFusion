@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -107,11 +108,15 @@ internal static class PlanLineDimensioner
                 TopologyXyz.ToTopologyPoint(locationLine.Direction));
             if (kind == LineDimensionWitnessKind.Along)
             {
-                AppendAll(DimensionHelper.GetWallCutEdgeReferences(wall, view, lineDirection), references);
+                AppendAll(DimensionHelper.GetWallCutEdgeReferences(wall, view), references);
             }
             else if (kind == LineDimensionWitnessKind.Crossing)
             {
-                AppendAll(DimensionHelper.GetWallFaceReferences(wall, lineDirection, options), references);
+                XYZ wallPerp = XYZ.BasisZ.CrossProduct(locationLine.Direction);
+                if (!wallPerp.IsZeroLength())
+                {
+                    AppendAll(DimensionHelper.GetWallFaceReferences(wall, wallPerp, options), references);
+                }
             }
 
             return;
@@ -119,10 +124,27 @@ internal static class PlanLineDimensioner
 
         if (element is FamilyInstance instance
             && instance.Category is not null
-            && instance.Category.Id == new ElementId(BuiltInCategory.OST_StructuralColumns))
+            && instance.Category.Id == new ElementId(BuiltInCategory.OST_StructuralColumns)
+            && AxisAlongLine(instance, lineDirection) is { } columnAxis)
         {
-            AppendAll(DimensionHelper.GetColumnFaceReferences(instance, lineDirection, options), references);
+            AppendAll(DimensionHelper.GetColumnFaceReferences(instance, columnAxis, options), references);
         }
+    }
+
+    // Угол линии vs оси колонны — 0.5° (Classify). В GetColumnFaces уходит ось инстанса, не линия.
+    private static XYZ? AxisAlongLine(FamilyInstance column, XYZ lineDirection)
+    {
+        TopologyPoint line = TopologyXyz.ToTopologyPoint(lineDirection);
+        XYZ hand = column.HandOrientation;
+        if (LineDimensionWitness.Classify(line, TopologyXyz.ToTopologyPoint(hand)) == LineDimensionWitnessKind.Along)
+        {
+            return hand;
+        }
+
+        XYZ facing = column.FacingOrientation;
+        return LineDimensionWitness.Classify(line, TopologyXyz.ToTopologyPoint(facing)) == LineDimensionWitnessKind.Along
+            ? facing
+            : null;
     }
 
     private static void AppendAll(ReferenceArray source, List<Reference> target) =>
