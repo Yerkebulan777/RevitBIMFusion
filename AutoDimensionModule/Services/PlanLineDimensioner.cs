@@ -64,7 +64,6 @@ internal static class PlanLineDimensioner
         Line dimensionLine = WithOverhang(line);
 
         var faces = new List<(Reference Reference, DimensionFacePick Pick)>();
-        var edges = new List<Reference>();
         List<long> miss = [];
         using Options options = new() { ComputeReferences = true, DetailLevel = ViewDetailLevel.Fine };
 
@@ -82,9 +81,9 @@ internal static class PlanLineDimensioner
                 continue;
             }
 
-            int before = faces.Count + edges.Count;
-            AppendWitnesses(element, view, line, options, faces, edges);
-            if (faces.Count + edges.Count == before)
+            int before = faces.Count;
+            AppendWitnesses(element, line, options, faces);
+            if (faces.Count == before)
             {
                 miss.Add(rawId);
             }
@@ -97,10 +96,9 @@ internal static class PlanLineDimensioner
             references.Add(faces[index].Reference);
         }
 
-        references.AddRange(edges);
         if (references.Count < 2)
         {
-            LogSkip(logger, "refs", references.Count, faces.Count, edges.Count, elementIds, miss);
+            LogSkip(logger, "refs", references.Count, faces.Count, edges: 0, elementIds, miss);
             return false;
         }
 
@@ -109,17 +107,15 @@ internal static class PlanLineDimensioner
             return true;
         }
 
-        LogSkip(logger, "create", references.Count, faces.Count, edges.Count, elementIds, miss);
+        LogSkip(logger, "create", references.Count, faces.Count, edges: 0, elementIds, miss);
         return false;
     }
 
     private static void AppendWitnesses(
         Element element,
-        View view,
         Line line,
         Options options,
-        List<(Reference Reference, DimensionFacePick Pick)> faces,
-        List<Reference> edges)
+        List<(Reference Reference, DimensionFacePick Pick)> faces)
     {
         XYZ lineDirection = line.Direction;
         if (element is Wall wall)
@@ -138,22 +134,9 @@ internal static class PlanLineDimensioner
             LineDimensionWitnessKind kind = LineDimensionWitness.Classify(
                 TopologyXyz.ToTopologyPoint(lineDirection),
                 TopologyXyz.ToTopologyPoint(locationLine.Direction));
-            if (kind == LineDimensionWitnessKind.Along)
+            if (kind == LineDimensionWitnessKind.Along || kind == LineDimensionWitnessKind.Crossing)
             {
-                int before = edges.Count;
-                AppendAll(DimensionHelper.GetWallCutEdgeReferences(wall, view, line), edges);
-                if (edges.Count == before)
-                {
-                    AppendWallFaces(wall, locationLine.Direction, line, options, faces);
-                }
-            }
-            else if (kind == LineDimensionWitnessKind.Crossing)
-            {
-                XYZ wallPerp = XYZ.BasisZ.CrossProduct(locationLine.Direction);
-                if (!wallPerp.IsZeroLength())
-                {
-                    AppendWallFaces(wall, wallPerp, line, options, faces);
-                }
+                AppendWallFaces(wall, lineDirection, line, options, faces);
             }
 
             return;
@@ -403,7 +386,4 @@ internal static class PlanLineDimensioner
         (TopologyPoint start, TopologyPoint end) = DimensionLineOverhang.Extend(TopologyXyz.ToTopologyPoint(startPoint), TopologyXyz.ToTopologyPoint(endPoint), _lineOverhangFt);
         return Line.CreateBound(TopologyXyz.ToXyz(start, startPoint.Z), TopologyXyz.ToXyz(end, endPoint.Z));
     }
-
-    private static void AppendAll(ReferenceArray source, List<Reference> target) =>
-        target.AddRange(source.OfType<Reference>());
 }

@@ -316,25 +316,37 @@ public static class DimensionHelper
     }
 
     /// <summary>Возвращает упорядоченный массив ссылок на секущие рёбра стены (торцы и проёмы) вдоль линии стены на виде.</summary>
+    // WHY: публичный контракт RevitUtils (ReferenceArray) — frozen zone; логика сбора в GetWallCutEdgeWitnesses.
     public static ReferenceArray GetWallCutEdgeReferences(Wall wall, View view, Line clipTo, XYZ? alongDirection = null)
     {
         var references = new ReferenceArray();
+        foreach ((Reference reference, XYZ _) in GetWallCutEdgeWitnesses(wall, view, clipTo, alongDirection))
+        {
+            references.Append(reference);
+        }
+
+        return references;
+    }
+
+    /// <summary>Секущие рёбра стены с серединой ребра — для проекции along размерной линии.</summary>
+    public static IReadOnlyList<(Reference Reference, XYZ Midpoint)> GetWallCutEdgeWitnesses(Wall wall, View view, Line clipTo, XYZ? alongDirection = null)
+    {
         if (wall is null || view is null)
         {
-            return references;
+            return [];
         }
 
         // WHY: дуговые стены (не Line) не имеют единой оси — пустой результат вместо мусорного fallback BasisX.
         if (!TryResolveWallLine(wall, alongDirection, out XYZ wallAlong, out XYZ origin))
         {
-            return references;
+            return [];
         }
 
         // WHY: у вертикальной оси CrossProduct даёт нулевой вектор, а Normalize на нём бросает исключение.
         XYZ cross = XYZ.BasisZ.CrossProduct(wallAlong);
         if (cross.IsZeroLength())
         {
-            return references;
+            return [];
         }
 
         XYZ wallPerp = cross.Normalize();
@@ -343,10 +355,10 @@ public static class DimensionHelper
         GeometryElement? geometry = wall.get_Geometry(options);
         if (geometry is null)
         {
-            return references;
+            return [];
         }
 
-        var candidates = new List<(double Along, Reference Reference)>();
+        var candidates = new List<(double Along, Reference Reference, XYZ Mid)>();
 
         foreach (GeometryObject geometryObject in geometry)
         {
@@ -375,24 +387,25 @@ public static class DimensionHelper
                 }
 
                 double along = (mid - origin).DotProduct(wallAlong);
-                candidates.Add((along, edge.Reference));
+                candidates.Add((along, edge.Reference, mid));
             }
         }
 
         candidates.Sort((left, right) => left.Along.CompareTo(right.Along));
         double minDistanceFt = UnitManager.MmToFoot(1.0);
         double lastAlong = double.MinValue;
+        var witnesses = new List<(Reference Reference, XYZ Midpoint)>();
 
-        foreach ((double along, Reference reference) in candidates)
+        foreach ((double along, Reference reference, XYZ mid) in candidates)
         {
             if (along - lastAlong > minDistanceFt)
             {
-                references.Append(reference);
+                witnesses.Add((reference, mid));
                 lastAlong = along;
             }
         }
 
-        return references;
+        return witnesses;
     }
 
     /// <summary>Возвращает геометрическую ссылку на линию координационной оси (Grid).</summary>

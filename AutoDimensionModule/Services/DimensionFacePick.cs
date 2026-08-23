@@ -1,6 +1,6 @@
 namespace AutoDimensionModule.Services;
 
-// Выбор одной из близких параллельных граней (стена vs колонна, толщина, длина).
+// Выбор одной из близких параллельных ссылок (стена vs колонна, толщина, длина).
 // Чистая геометрия без Revit API — линкуется в net8-тесты.
 internal readonly record struct DimensionFacePick(
     long ElementId,
@@ -28,8 +28,7 @@ internal readonly record struct DimensionFacePick(
         {
             DimensionFacePick first = faces[order[i]];
             DimensionFacePick second = faces[order[i + 1]];
-            if (first.ElementId != second.ElementId
-                && second.Along - first.Along <= maxGap)
+            if (second.Along - first.Along <= maxGap)
             {
                 int drop = Beats(first, second) ? i + 1 : i;
                 order.RemoveAt(drop);
