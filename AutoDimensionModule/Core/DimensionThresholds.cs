@@ -41,6 +41,9 @@ internal static class DimensionThresholds
     // Каждый конец финальной линии (периметр offset + комнаты 07) удлиняется на порог
     // перед NewDimension. Геометрия merge/cull/Id не меняется.
     public const double DimensionLineOverhangMm = 50.0;
+    // Параллельные reference-грани разных элементов ближе порога: одна по приоритету
+    // (стена > колонна; из стен — тоньше; при равной толщине — длиннее грань).
+    public const double NearbyParallelFaceMm = 25.0;
 
     // ── Room Bounding по толщине стены ──────────────────────────────────────────────
 
