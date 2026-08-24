@@ -48,7 +48,7 @@ internal static class PlanLineDimensioner
         logger?.LogDebug("dimensions: removed previous {Count}", ids.Count);
     }
 
-    internal static bool TryCreate(
+    internal static Dimension? TryCreate(
         View view,
         Line line,
         IReadOnlyList<long> elementIds,
@@ -58,7 +58,7 @@ internal static class PlanLineDimensioner
         if (elementIds is null || elementIds.Count == 0)
         {
             LogSkip(logger, "no-ids", refs: 0, faces: 0, edges: 0, elementIds, miss: []);
-            return false;
+            return null;
         }
 
         Line dimensionLine = WithOverhang(line);
@@ -111,16 +111,17 @@ internal static class PlanLineDimensioner
         if (references.Count < 2)
         {
             LogSkip(logger, "refs", references.Count, faces.Count, edges: 0, elementIds, miss);
-            return false;
+            return null;
         }
 
-        if (DimensionHelper.CreateDimension(view, dimensionLine, references, dimensionType, offset: null, logger) is not null)
+        Dimension? dimension = DimensionHelper.CreateDimension(view, dimensionLine, references, dimensionType, offset: null, logger);
+        if (dimension is not null)
         {
-            return true;
+            return dimension;
         }
 
         LogSkip(logger, "create", references.Count, faces.Count, edges: 0, elementIds, miss);
-        return false;
+        return null;
     }
 
     private static void AppendWitnesses(

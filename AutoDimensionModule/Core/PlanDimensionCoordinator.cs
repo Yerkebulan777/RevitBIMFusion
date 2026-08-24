@@ -11,6 +11,8 @@ namespace AutoDimensionModule.Core;
 
 public sealed class PlanDimensionCoordinator(ILogger logger)
 {
+    private const double DefaultDimensionTextClearanceFt = 0.005;
+
     private static readonly BuiltInCategory[] _collectCategories =
     [
         BuiltInCategory.OST_Walls,
@@ -37,6 +39,9 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         PlanDimensionOptions options = dialog.Options;
         PlanDimensionSettingsStore.Save(PlanDimensionSettings.FromOptions(options), logger);
+        Dictionary<ElementId, DimensionTextShiftSizing> textShiftSizings = CreateTextShiftSizings(
+            options.HorizontalDimensionType,
+            options.VerticalDimensionType);
 
         var log = new DimLog(logger);
 
@@ -77,23 +82,42 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 int skip = 0;
                 foreach (PerimeterContour.ContourLine contourLine in perimeterLines)
                 {
-                    Tally(PlanLineDimensioner.TryCreate(
-                        view, contourLine.Geometry, contourLine.DimensionElementIds, options.ForDirection(contourLine.Geometry.Direction), log.Logger));
+                    DimensionType dimensionType = options.ForDirection(contourLine.Geometry.Direction);
+                    Tally(
+                        PlanLineDimensioner.TryCreate(
+                            view, contourLine.Geometry, contourLine.DimensionElementIds, dimensionType, log.Logger),
+                        contourLine.Geometry.Direction,
+                        textShiftSizings[dimensionType.Id]);
                 }
 
                 foreach (RoomLine roomLine in roomLines)
                 {
-                    Tally(TryBuildDimensionLine(view, roomLine, out Line dimLine)
-                        && PlanLineDimensioner.TryCreate(
-                            view, dimLine, roomLine.DimensionElementIds, options.ForDirection(dimLine.Direction), log.Logger));
+                    if (!TryBuildDimensionLine(view, roomLine, out Line dimLine))
+                    {
+                        skip++;
+                        continue;
+                    }
+
+                    DimensionType dimensionType = options.ForDirection(dimLine.Direction);
+                    Tally(
+                        PlanLineDimensioner.TryCreate(
+                            view, dimLine, roomLine.DimensionElementIds, dimensionType, log.Logger),
+                        dimLine.Direction,
+                        textShiftSizings[dimensionType.Id]);
                 }
 
                 log.Logger?.LogInformation("dimensions: created {Created}, skip {Skip}", created, skip);
 
-                void Tally(bool ok)
+                void Tally(Dimension? dimension, XYZ direction, DimensionTextShiftSizing textShiftSizing)
                 {
-                    if (ok)
+                    if (dimension is not null)
                     {
+                        DimensionTextShiftHelper.ShiftOverflowingEndTexts(
+                            dimension,
+                            textShiftSizing.MeasureWidth,
+                            extraGapModelFt: 0,
+                            preferredAlong: direction,
+                            logger: log.Logger);
                         created++;
                     }
                     else
@@ -325,4 +349,24 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             .Where(type => type.Name != "Стиль линейных размеров")
             .OrderBy(type => type.Name, new AlphanumComparatorFastString())
             .ToList();
+
+    private static Dictionary<ElementId, DimensionTextShiftSizing> CreateTextShiftSizings(DimensionType horizontalDimensionType, DimensionType verticalDimensionType)
+    {
+        var result = new Dictionary<ElementId, DimensionTextShiftSizing>();
+        foreach (DimensionType dimensionType in new[] { horizontalDimensionType, verticalDimensionType })
+        {
+            if (!result.ContainsKey(dimensionType.Id))
+            {
+                Parameter? textSize = dimensionType.get_Parameter(BuiltInParameter.TEXT_SIZE);
+                Parameter? clearance = dimensionType.get_Parameter(BuiltInParameter.TEXT_DIST_TO_LINE);
+                result.Add(
+                    dimensionType.Id,
+                    DimensionTextShiftSizing.FromTextProperties(
+                        textSize?.AsDouble() ?? 0,
+                        clearance?.AsDouble() ?? DefaultDimensionTextClearanceFt));
+            }
+        }
+
+        return result;
+    }
 }

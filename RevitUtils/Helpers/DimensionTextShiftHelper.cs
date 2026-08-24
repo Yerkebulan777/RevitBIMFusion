@@ -12,7 +12,9 @@ public static class DimensionTextShiftHelper
 
     private readonly record struct ShiftCandidate(string? ValueString, double Length, XYZ TextPosition, XYZ ShiftDirection, Action<XYZ> Assign);
 
-    /// <summary>Сдвигает переполняющие концевые подписи вдоль dimension.Curve; при необходимости открывает транзакцию.</summary>
+    /// <summary>
+    /// Сдвигает переполняющие концевые подписи вдоль dimension.Curve; при необходимости открывает транзакцию.
+    /// </summary>
     public static void ShiftOverflowingEndTexts(Dimension dimension, Func<string?, double> measureModelWidthFt, double extraGapModelFt, XYZ? preferredAlong = null, ILogger? logger = null)
     {
         if (dimension is null)
