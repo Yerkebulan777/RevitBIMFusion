@@ -8,6 +8,7 @@ using RevitBIMFusion.Infrastructure;
 using RevitBIMFusion.Infrastructure.Ui;
 using RevitUtils.Helpers;
 using RevitUtils.Hosting;
+using System.IO;
 using WorkerBridge.Commands;
 using WorkerBridge.Core;
 using WorkerBridge.Services;

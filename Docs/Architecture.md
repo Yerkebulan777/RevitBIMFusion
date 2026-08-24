@@ -13,6 +13,7 @@ tModule/                 Module — export processors
 ├── WorkerBridge/                 Bridge — TaskFile/ResultFile
 ├── AutoDimensionModule/          Module — auto-dimension (ribbon)
 ├── ColumnDimensionModule/        Module — column dimensioning (ribbon)
+├── ProjectParametersExportModule/ Module — shared-parameter FOP export (ribbon)
 ```
 
 | Category | Project | Role |
@@ -20,9 +21,9 @@ tModule/                 Module — export processors
 | Host | `RevitBIMFusion` | `IExternalApplication`, composition root |
 | Module | `DrawingExpor
 if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule`, `AutoDimensionModule`, `ColumnDimensionModule` | Feature logic: `DrawingExpor
+tModule`, `AutoDimensionModule`, `ColumnDimensionModule`, `ProjectParametersExportModule` | Feature logic: `DrawingExpor
 if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule` — интерактивная ribbon-команда + headless через Worker/TaskFile; `AutoDimensionModule`, `ColumnDimensionModule` — интерактивные ribbon-команды |
+ tModule` — интерактивная ribbon-команда + headless через Worker/TaskFile; `AutoDimensionModule`, `ColumnDimensionModule`, `ProjectParametersExportModule` — интерактивные ribbon-команды |
 | Bridge | `WorkerBridge` | XML contract adapter |
 | Infra | `CommonUtils`, `RevitUtils` | Stateless helpers |
 
@@ -81,6 +82,10 @@ tModule/AGENTS.md); алгоритм (контракт: пути, именова
 ## ColumnDimensionModule
 
 Образмеривание несущих колонн на активном плане. Интерактивная ribbon-команда `ColumnDimensionCommand`. Details: [`ColumnDimensionModule/AGENTS.md`](../ColumnDimensionModule/AGENTS.md); алгоритм — [`Docs/ColumnDimension.md`](ColumnDimension.md).
+
+## ProjectParametersExportModule
+
+Экспортирует только общие параметры активного проекта в стандартный ФОП Revit через ribbon-команду `ExportProjectParametersCommand`. Перед заменой выбранного файла временный ФОП открывается API активного Revit; нераспознанный файл не сохраняется. В Revit 2019 параметр `FAMILYTYPE` экспортируется только если его обязательный `DATACATEGORY` найден в подключённом исходном ФОП по GUID.
 
 ## Add a Module
 

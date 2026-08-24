@@ -1,0 +1,51 @@
+using Autodesk.Revit.UI;
+using CommonUtils.Logging;
+using Microsoft.Extensions.Logging;
+using ProjectParametersExportModule.Models;
+using ProjectParametersExportModule.Services;
+using RevitUtils.Commands;
+using Microsoft.Win32;
+
+namespace RevitBIMFusion.Commands;
+
+/// <summary>Экспортирует общие параметры активного проекта в ФОП Revit.</summary>
+public sealed class ProjectParametersExportHandler(
+    ProjectParameterFopExporter exporter,
+    ILogger<ProjectParametersExportHandler> logger) : IApplicationCommandHandler
+{
+    public Result Execute(ExternalCommandData commandData, out string message)
+    {
+        UIDocument? uiDocument = commandData.Application.ActiveUIDocument;
+
+        if (uiDocument is null)
+        {
+            message = "Нет активного UI-документа.";
+            logger.LogWarning(message);
+            return Result.Failed;
+        }
+
+        LogManager.Initialize(uiDocument.Document.Title, "FOP");
+
+        var dialog = new SaveFileDialog
+        {
+            Filter = "ФОП Revit (*.txt)|*.txt",
+            FileName = "Project_Shared_Parameters.txt",
+            Title = "Экспорт общих параметров проекта",
+        };
+
+        if (dialog.ShowDialog() != true)
+        {
+            message = "Отменено пользователем.";
+            return Result.Cancelled;
+        }
+
+        ProjectParameterExportResult result = exporter.Export(
+            uiDocument.Document,
+            commandData.Application.Application,
+            dialog.FileName);
+
+        TaskDialog.Show("Экспорт ФОП", $"Экспорт завершён. Параметров: {result.ExportedCount}\nФайл: {result.FilePath}");
+        message = string.Empty;
+        return Result.Succeeded;
+    }
+}

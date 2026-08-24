@@ -4,6 +4,7 @@ using DrawingExportModule.Core;
 using DrawingExportModule.Infrastructure;
 using DrawingExportModule.Processors;
 using DrawingExportModule.Services;
+using ProjectParametersExportModule.Services;
 using RevitBIMFusion.Commands;
 using WorkerBridge.Commands;
 using WorkerBridge.Services;
@@ -17,6 +18,7 @@ public static class AppServices
 {
     private static TaskExecutor? _executor;
     private static ExportCoordinator? _exportCoordinator;
+    private static ProjectParameterFopExporter? _projectParameterFopExporter;
     private static bool _initialized;
 
     // ── Инициализация ───────────────────────────────────────────────────
@@ -45,6 +47,9 @@ public static class AppServices
         var paperSizeManager = new PaperSizeManager(LoggerFactory.CreateLogger<PaperSizeManager>());
 
         var sheetExportService = new SheetExportService(LoggerFactory.CreateLogger<SheetExportService>());
+
+        var projectParameterFopExporter = new ProjectParameterFopExporter(LoggerFactory.CreateLogger<ProjectParameterFopExporter>());
+        _projectParameterFopExporter = projectParameterFopExporter;
 
         // ── 2. Процессоры ──────────────────────────────────────
 
@@ -84,6 +89,8 @@ public static class AppServices
             ? new AutoDimensiondHandler(LoggerFactory.CreateLogger<AutoDimensiondHandler>())
             : type == typeof(ColumnDimensionHandler)
             ? new ColumnDimensionHandler(LoggerFactory.CreateLogger<ColumnDimensionHandler>())
+            : type == typeof(ProjectParametersExportHandler)
+            ? new ProjectParametersExportHandler(_projectParameterFopExporter!, LoggerFactory.CreateLogger<ProjectParametersExportHandler>())
             : ResolveExportHandler(type);
     }
 
