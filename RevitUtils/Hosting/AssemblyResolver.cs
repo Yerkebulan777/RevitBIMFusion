@@ -100,7 +100,7 @@ public static class AssemblyResolver
         }
 
         string[] files = Directory.GetFiles(addinDir, "*.dll", SearchOption.TopDirectoryOnly);
-        HashSet<string> present = new(files.Length, StringComparer.OrdinalIgnoreCase);
+        HashSet<string> present = new(StringComparer.OrdinalIgnoreCase);
         foreach (string file in files)
         {
             _ = present.Add(Path.GetFileNameWithoutExtension(file));

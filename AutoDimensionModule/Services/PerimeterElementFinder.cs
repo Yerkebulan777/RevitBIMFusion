@@ -165,7 +165,7 @@ internal static class PerimeterElementFinder
         HashSet<ElementId> candidates,
         Dictionary<ElementId, int> wallOutsideSides)
     {
-        var exposedRaw = new HashSet<long>(candidates.Count);
+        var exposedRaw = new HashSet<long>();
         foreach (ElementId id in candidates)
         {
             _ = exposedRaw.Add(TopologyXyz.GetRawElementId(id));
@@ -214,15 +214,12 @@ internal static class PerimeterElementFinder
 
     private static bool IsExposedEnough(double outside, double extent) => outside >= Math.Min(_minFacadeLength, extent);
 
-    private static IReadOnlyList<WallContourSourceSegment> CollectWallContourSegments(
-        IReadOnlyList<Footprint> footprints,
-        HashSet<ElementId> perimeterIds,
-        IReadOnlyDictionary<ElementId, int> wallOutsideSides,
-        GridFloodFill grid)
+    private static IReadOnlyList<WallContourSourceSegment> CollectWallContourSegments(IReadOnlyList<Footprint> footprints, HashSet<ElementId> perimeterIds, IReadOnlyDictionary<ElementId, int> wallOutsideSides, GridFloodFill grid)
     {
         var segments = new List<WallContourSourceSegment>();
         IReadOnlyList<PerimeterFacadePack.Capsule> capsules = ToCapsules(footprints);
-        var packRaw = new HashSet<long>(perimeterIds.Count);
+
+        var packRaw = new HashSet<long>();
         foreach (ElementId id in perimeterIds)
         {
             _ = packRaw.Add(TopologyXyz.GetRawElementId(id));
