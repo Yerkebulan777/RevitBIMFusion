@@ -5,6 +5,8 @@ namespace ProjectParametersExportModule.Services;
 
 internal static class FopSerializer
 {
+    internal static readonly Encoding FileEncoding = Encoding.Unicode;
+
     public static string Serialize(IReadOnlyCollection<SharedParameterDefinition> definitions)
     {
         if (definitions is null)

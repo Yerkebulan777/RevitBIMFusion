@@ -36,7 +36,7 @@ public sealed class ProjectParameterFopExporter(ILogger<ProjectParameterFopExpor
 
         try
         {
-            File.WriteAllText(temporaryPath, FopSerializer.Serialize(definitions), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.WriteAllText(temporaryPath, FopSerializer.Serialize(definitions), FopSerializer.FileEncoding);
             FopFileValidator.EnsureReadable(application, temporaryPath);
             File.Copy(temporaryPath, filePath, overwrite: true);
         }

@@ -11,7 +11,7 @@
 ## Global Constraints
 
 - Поддерживаются `Debug.R19`, `Debug.R23` и `Debug.R26`.
-- ФОП содержит `META 2 1`, `GROUP`, `PARAM`; поля разделяет табуляция; кодировка — UTF-8 без BOM; `PARAM` включает `HIDEWHENNOVALUE`.
+- ФОП содержит `META 2 1`, `GROUP`, `PARAM`; поля разделяет табуляция; кодировка — Unicode UTF-16 LE с BOM; `PARAM` включает `HIDEWHENNOVALUE`.
 - Сохраняются GUID и исходные `ExternalDefinition.OwnerGroup`; привязки и режим экземпляр/тип не входят в ФОП.
 - В Revit 2019 `FAMILYTYPE` экспортируется лишь при нахождении его `DATACATEGORY` в подключённом исходном ФОП по GUID; иначе экспорт отменяется до записи.
 - Комментарии и XML-документация пишутся на русском, логи используют структурированные шаблоны.
@@ -136,7 +136,7 @@ finally
 }
 ```
 
-Use `File.WriteAllText(temporaryPath, fop, new UTF8Encoding(false))`; replace the destination only after the validator succeeds; delete the temporary file in `finally`.
+Use `File.WriteAllText(temporaryPath, fop, Encoding.Unicode)`; replace the destination only after the validator succeeds; delete the temporary file in `finally`.
 
 - [ ] **Step 3: Build each API target**
 
