@@ -7,7 +7,10 @@ internal static class FopSerializer
 {
     public static string Serialize(IReadOnlyCollection<SharedParameterDefinition> definitions)
     {
-        ArgumentNullException.ThrowIfNull(definitions);
+        if (definitions is null)
+        {
+            throw new ArgumentNullException(nameof(definitions));
+        }
 
         IReadOnlyDictionary<string, int> groupIds = definitions
             .Select(definition => definition.GroupName)
@@ -23,9 +26,9 @@ internal static class FopSerializer
         _ = content.AppendLine("META\t2\t1");
         _ = content.AppendLine("*GROUP\tID\tNAME");
 
-        foreach ((string groupName, int groupId) in groupIds.OrderBy(pair => pair.Value))
+        foreach (KeyValuePair<string, int> group in groupIds.OrderBy(pair => pair.Value))
         {
-            _ = content.Append("GROUP\t").Append(groupId).Append('\t').Append(Escape(groupName)).AppendLine();
+            _ = content.Append("GROUP\t").Append(group.Value).Append('\t').Append(Escape(group.Key)).AppendLine();
         }
 
         _ = content.AppendLine("*PARAM\tGUID\tNAME\tDATATYPE\tDATACATEGORY\tGROUP\tVISIBLE\tDESCRIPTION\tUSERMODIFIABLE");
@@ -51,7 +54,7 @@ internal static class FopSerializer
     }
 
     private static string Escape(string value) => value
-        .Replace("\r\n", " ", StringComparison.Ordinal)
+        .Replace("\r\n", " ")
         .Replace('\r', ' ')
         .Replace('\n', ' ')
         .Replace('\t', ' ');

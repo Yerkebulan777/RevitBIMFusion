@@ -41,6 +41,7 @@
         <Compile Include="..\AutoDimensionModule\Core\DimensionThresholds.cs" Link="Core\DimensionThresholds.cs" />
         <Compile Include="..\ProjectParametersExportModule\Models\SharedParameterDefinition.cs" Link="ProjectParametersExportModule\SharedParameterDefinition.cs" />
         <Compile Include="..\ProjectParametersExportModule\Services\FopSerializer.cs" Link="ProjectParametersExportModule\FopSerializer.cs" />
+        <Compile Include="..\ProjectParametersExportModule\Services\FamilyTypeDataCategoryReader.cs" Link="ProjectParametersExportModule\FamilyTypeDataCategoryReader.cs" />
     </ItemGroup>
 
 </Project>
