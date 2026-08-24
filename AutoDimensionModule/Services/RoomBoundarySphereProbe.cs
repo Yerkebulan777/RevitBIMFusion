@@ -7,8 +7,8 @@ namespace AutoDimensionModule.Services;
 
 // Шаг 2.5: шар Ø BoundaryIdSphereDiameterMm. Z = секущая Cut Plane диапазона вида.
 // Кэш на прогон: один view-scoped сбор стен/колонн вместо FilteredElementCollector на каждую
-// IFC-кривую. На кривую: AABB-префильр в системе координат вида (get_BoundingBox(view) — бокс
-// геометрии, отображённой в этом плане; null → модельный бокс в той же системе), затем
+// IFC-кривую. На кривую: AABB-префильр в мировой системе модели (get_BoundingBox(view) — бокс
+// геометрии, отображённой в этом плане; null → модельный бокс), затем
 // id-scoped ElementIntersectsSolidFilter — тот же точный clash-тест, что и раньше.
 // Скрытая отделка не попадает. Разделители шаром не ищем.
 internal static class RoomBoundarySphereProbe
@@ -28,15 +28,14 @@ internal static class RoomBoundarySphereProbe
     // потерянный менял бы привязку.
     private const double BoxEpsilonFt = 1e-6;
 
-    // Кандидат прогона: ElementId, бокс в системе вида, ось/точка — для тай-брейка по XY.
-    private sealed record Candidate(ElementId Id, BoundingBoxXYZ ViewBox, Curve? LocationCurve, XYZ? LocationPoint);
+    // Кандидат прогона: ElementId, бокс в мировой системе модели, ось/точка — для тай-брейка по XY.
+    private sealed record Candidate(ElementId Id, BoundingBoxXYZ ModelBox, Curve? LocationCurve, XYZ? LocationPoint);
 
     internal sealed class Probe
     {
         private readonly Document _doc;
         private readonly Solid? _template;
         private readonly double _cutPlaneZ;
-        private readonly Transform _worldToView;
         private readonly List<Candidate> _candidates;
 
         public Probe(ViewPlan view)
@@ -44,8 +43,7 @@ internal static class RoomBoundarySphereProbe
             _doc = view.Document;
             _template = TryCreateSphere();
             _cutPlaneZ = CutPlaneElevation(view);
-            _worldToView = CreateWorldToView(view);
-            _candidates = CollectCandidates(view, _worldToView);
+            _candidates = CollectCandidates(view);
         }
 
         public ElementId Resolve(Room room, XYZ midpoint, IList<XYZ> points)
@@ -56,11 +54,10 @@ internal static class RoomBoundarySphereProbe
             }
 
             var near = new List<Candidate>();
-            XYZ viewCenter = _worldToView.OfPoint(center);
 
             foreach (Candidate candidate in _candidates)
             {
-                if (OverlapsBox(candidate.ViewBox, viewCenter))
+                if (OverlapsBox(candidate.ModelBox, center))
                 {
                     near.Add(candidate);
                 }
@@ -95,16 +92,16 @@ internal static class RoomBoundarySphereProbe
 
         // Пересечение бокса с AABB сферы по каждой оси — именно overlap, не containment:
         // верх сферы выходит над плоскостью среза, containment отсекал бы любого кандидата.
-        private static bool OverlapsBox(BoundingBoxXYZ box, XYZ viewCenter)
+        private static bool OverlapsBox(BoundingBoxXYZ box, XYZ center)
         {
             XYZ min = box.Min;
             XYZ max = box.Max;
-            return viewCenter.X - _radiusFt <= max.X + BoxEpsilonFt && min.X - BoxEpsilonFt <= viewCenter.X + _radiusFt
-                && viewCenter.Y - _radiusFt <= max.Y + BoxEpsilonFt && min.Y - BoxEpsilonFt <= viewCenter.Y + _radiusFt
-                && viewCenter.Z - _radiusFt <= max.Z + BoxEpsilonFt && min.Z - BoxEpsilonFt <= viewCenter.Z + _radiusFt;
+            return center.X - _radiusFt <= max.X + BoxEpsilonFt && min.X - BoxEpsilonFt <= center.X + _radiusFt
+                && center.Y - _radiusFt <= max.Y + BoxEpsilonFt && min.Y - BoxEpsilonFt <= center.Y + _radiusFt
+                && center.Z - _radiusFt <= max.Z + BoxEpsilonFt && min.Z - BoxEpsilonFt <= center.Z + _radiusFt;
         }
 
-        private static List<Candidate> CollectCandidates(ViewPlan view, Transform worldToView)
+        private static List<Candidate> CollectCandidates(ViewPlan view)
         {
             var candidates = new List<Candidate>();
 
@@ -113,56 +110,22 @@ internal static class RoomBoundarySphereProbe
                          .WhereElementIsNotElementType())
             {
                 // Бокс геометрии, отображённой в виде; не отображается (null) — модельный бокс
-                // в той же системе координат вида. Оба пустые — элемент вне поиска, как и для
-                // прежнего BoundingBoxIntersectsFilter (боксы у него нет — тест не проходит).
-                BoundingBoxXYZ? viewBox = element.get_BoundingBox(view) ?? ToViewBox(element.get_BoundingBox(null), worldToView);
-                if (viewBox is null)
+                // в мировой системе. Оба пустые — элемент вне поиска, как и для прежнего
+                // BoundingBoxIntersectsFilter (бокса у него нет — тест не проходит).
+                BoundingBoxXYZ? modelBox = element.get_BoundingBox(view) ?? element.get_BoundingBox(null);
+                if (modelBox is null)
                 {
                     continue;
                 }
 
                 candidates.Add(new Candidate(
                     element.Id,
-                    viewBox,
+                    modelBox,
                     (element.Location as LocationCurve)?.Curve,
                     (element.Location as LocationPoint)?.Point));
             }
 
             return candidates;
-        }
-
-        // Модельный (мировой) бокс → AABB в системе координат вида (8 углов прямым transform).
-        private static BoundingBoxXYZ? ToViewBox(BoundingBoxXYZ? worldBox, Transform worldToView)
-        {
-            if (worldBox is null)
-            {
-                return null;
-            }
-
-            XYZ min = worldBox.Min;
-            XYZ max = worldBox.Max;
-            double minX = double.MaxValue;
-            double minY = double.MaxValue;
-            double minZ = double.MaxValue;
-            double maxX = double.MinValue;
-            double maxY = double.MinValue;
-            double maxZ = double.MinValue;
-
-            for (int mask = 0; mask < 8; mask++)
-            {
-                XYZ corner = worldToView.OfPoint(new XYZ(
-                    (mask & 1) == 0 ? min.X : max.X,
-                    (mask & 2) == 0 ? min.Y : max.Y,
-                    (mask & 4) == 0 ? min.Z : max.Z));
-                minX = Math.Min(minX, corner.X);
-                minY = Math.Min(minY, corner.Y);
-                minZ = Math.Min(minZ, corner.Z);
-                maxX = Math.Max(maxX, corner.X);
-                maxY = Math.Max(maxY, corner.Y);
-                maxZ = Math.Max(maxZ, corner.Z);
-            }
-
-            return new BoundingBoxXYZ { Min = new XYZ(minX, minY, minZ), Max = new XYZ(maxX, maxY, maxZ) };
         }
 
         // Победитель — минимальная XY-дистанция до оси/точки из кэша; при равенстве — первый
@@ -220,18 +183,6 @@ internal static class RoomBoundarySphereProbe
         }
 
         return (view.GenLevel?.ProjectElevation ?? view.Origin.Z) + offset;
-    }
-
-    // Система координат вида: get_BoundingBox(view) возвращает бокс именно в ней, сюда же
-    // переводится и центр шара — префильр самосогласован в одном пространстве.
-    private static Transform CreateWorldToView(View view)
-    {
-        Transform frame = Transform.Identity;
-        frame.BasisX = view.RightDirection;
-        frame.BasisY = view.UpDirection;
-        frame.BasisZ = view.ViewDirection;
-        frame.Origin = view.Origin;
-        return frame.Inverse;
     }
 
     private static bool TryCenter(Room room, XYZ midpoint, IList<XYZ> points, double cutPlaneZ, out XYZ center)
