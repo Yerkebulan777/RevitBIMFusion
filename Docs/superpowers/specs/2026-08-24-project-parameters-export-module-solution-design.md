@@ -2,16 +2,17 @@
 
 ## Цель
 
-Собирать `ProjectParametersExportModule` с той же конфигурацией и целевой платформой, что и основной проект RevitBIMFusion.
+Собирать `ProjectParametersExportModule` с той же версионной конфигурацией и целевой платформой, что и основной проект RevitBIMFusion.
 
 ## Причина
 
-Модуль используется главным проектом, но отсутствует в `RevitBIMFusion.sln`. Остальные модули добавлены в решение и имеют сопоставления всех конфигураций `Debug/Release.R19…R26`. Отсутствие этих сопоставлений позволяет Visual Studio выбрать fallback-конфигурацию `Debug`, который задаёт `net8.0-windows7.0`, даже когда хост собирается для .NET Framework 4.7.
+Модуль используется главным проектом, но отсутствует в `RevitBIMFusion.sln`. Версионные конфигурации `Debug/Release.R19…R26` выбирают совместимый TFM через `Directory.Build.props`. Обычные `Debug` и `Release` не относятся к конкретной версии Revit и не поддерживаются для этого модуля.
 
 ## Решение
 
 - Добавить `ProjectParametersExportModule/ProjectParametersExportModule.csproj` в папку решения `Modules`.
-- Создать для модуля те же сопоставления конфигураций, что у `VerticalReinforcementModule`.
+- Создать для модуля сопоставления только `Debug/Release.R19…R26` для платформ решения `Any CPU`, `x64` и `x86`; все они собирают модуль как `Any CPU`.
+- Не создавать сопоставления обычных `Debug` и `Release`.
 - Не менять `Directory.Build.props`, ссылки проектов, исходный код или состав ribbon-команд.
 
 ## Проверка
