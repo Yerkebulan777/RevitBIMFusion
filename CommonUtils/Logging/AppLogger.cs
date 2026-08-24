@@ -16,15 +16,10 @@ public sealed class AppLogger : IDisposable
     private StreamWriter? _writer;
     private bool _disposed;
 
-    public AppLogger(string directory, bool overwriteOnInit = true)
+    public AppLogger(string directory)
     {
         _filePath = directory ?? throw new ArgumentNullException(nameof(directory));
-
-        if (overwriteOnInit)
-        {
-            FileCleaner.DeleteExistsFile(directory);
-        }
-
+        FileCleaner.DeleteExistsFile(directory);
         _ = DirectoryLocator.EnsureCreated(Path.GetDirectoryName(directory) ?? string.Empty);
     }
 

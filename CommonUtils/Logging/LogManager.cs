@@ -24,7 +24,7 @@ public static class LogManager
         string logPath = Path.Combine(logFolder, safeName + ".log");
 
         _ = DirectoryLocator.EnsureCreated(logFolder);
-        AppLogger? previous = Interlocked.Exchange(ref _logger, new AppLogger(logPath, overwriteOnInit: true));
+        AppLogger? previous = Interlocked.Exchange(ref _logger, new AppLogger(logPath));
         previous?.Dispose();
     }
 
