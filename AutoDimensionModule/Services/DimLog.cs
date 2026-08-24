@@ -18,10 +18,10 @@ internal sealed class DimLog(ILogger? logger)
         return "Room " + (string.IsNullOrWhiteSpace(number) ? room.Id.ToString() : number);
     }
 
-    // Метка текущей комнаты — для WRN глубоко в ray-fallback.
+    // Метка текущей комнаты — для ERR/WRN привязки.
     public string RoomLabel { get; private set; } = "";
 
-    private int _segments, _noId, _shortCulled, _rayResolved, _rayInverted;
+    private int _segments, _noId, _shortCulled, _sphereResolved;
     private int _contourGaps;
     private double _maxGapMm;
     private int _gapInserted, _gapCorners, _gapCollinear;
@@ -44,26 +44,20 @@ internal sealed class DimLog(ILogger? logger)
     public void MissingBoundaryElement(ElementId elementId) =>
         logger?.LogWarning("boundary-element {Room}: id {ElementId} missing", RoomLabel, elementId);
 
-    // Кривая контура длиннее BoundaryNoIdSkipMaxMm без ElementId (сопоставление и луч
-    // промахнулись) — ERR: линия уходит в Invisible без привязки к элементу.
+    // Кривая контура длиннее BoundaryNoIdSkipMaxMm без ElementId (шар не пересёк видимый
+    // элемент периметральных категорий) — ERR: линия уходит в Invisible без привязки.
     public void NoId(double lengthMm)
     {
         _noId++;
         logger?.LogError("boundary-id {Room}: {LengthMm} mm no element", RoomLabel, (int)lengthMm);
     }
 
-    // Привязка сработала (XY ≤ BoundaryNoIdSkipMaxMm или луч): счётчики сводки и строка `bound:`
-    // в Per-room pipeline (id, длина, источник). Per-curve INFO не пишем — самый объёмный лог
-    // модуля, а деталь уже есть в `bound:`, трассировка ElementId не теряется.
+    // Привязка сработала (шар 2.5): счётчики сводки и строка `bound:` в Per-room pipeline.
     public void BoundFound(ElementId elementId, double lengthMm, string source)
     {
-        if (source.StartsWith("ray", StringComparison.Ordinal))
+        if (source == "sphere")
         {
-            _rayResolved++;
-            if (source == "ray-inverted")
-            {
-                _rayInverted++;
-            }
+            _sphereResolved++;
         }
 
         _boundHits.Add($"{TopologyXyz.GetRawElementId(elementId)} ({(int)lengthMm} mm {source})");
@@ -177,13 +171,12 @@ internal sealed class DimLog(ILogger? logger)
         }
 
         logger?.LogDebug(
-            "room-boundaries: {Raw}→{Finish}→{Local}; no-id {NoId}, ray {Ray} ({Inverted} inv), short {ShortCulled}, gaps {Gaps} (max {MaxGap} mm)",
+            "room-boundaries: {Raw}→{Finish}→{Local}; no-id {NoId}, sphere {Sphere}, short {ShortCulled}, gaps {Gaps} (max {MaxGap} mm)",
             _segments,
             finishCount,
             localCount,
             _noId,
-            _rayResolved,
-            _rayInverted,
+            _sphereResolved,
             _shortCulled,
             _contourGaps,
             (int)Math.Round(_maxGapMm));

@@ -47,7 +47,7 @@ Legacy `RevitCommand`/`CommandContext` removed.
 | Other | `CategoryHelper`, `LevelHelper`, `GroupHelper`, `LinkHelper`, `RevitWorksetHelper`, `TransactionHelper`, `CommandExecutionHelper`, `RevitFileHelper`, `FilePathHelper`, `UnitManager` |
 | Dimensions | `DimensionHelper` — создание размеров и размерных цепочек по геометрии (колонны, стены, сетки) + кросс-версионное пересечение кривых; `GetWallFaceReferences` / `GetWallCutEdgeReferences` / `GetWallCutEdgeWitnesses` принимают `clipTo` (отсев ссылок за пределами отрезка, проекция на ось); `DimensionTextShiftHelper` — концы цепочки вдоль `dimension.Curve` (середина не трогается); замер ширины — `Func` снаружи; транзакцию открывает сам, если документ ещё не в tx; полное диагностическое логирование условий сдвига и пропуска |
 | Failures/Dialogs | `FailureService`, `RevitDialogMonitor`, `RevitDialogHandler` (legacy) |
-| Debug | `PlanDebugLineHelper` — DetailLine (`TryDraw` помечает подкатегорией линии) + снятие линий прошлого запуска (`RemovePreviousDebugLines`) + попытка удалить пользовательские стили линий (`TryDeleteNonBuiltInLineStyles`, открытая транзакция) |
+| Debug | `PlanDebugLineHelper` — DetailLine (`TryDraw` помечает подкатегорией линии) + снятие линий прошлого запуска (`RemovePreviousDebugLines`) |
 | Grid/Flood-fill | `GridFloodFill` — occupancy grid + BFS flood-fill, DDA-трассировка, голосование стороны стены (`VoteOutsideSide`) |
 | Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()`; резолвит DLL из папки add-in (itextsharp и пр.). `FindMissingDependencies()` — проверка целостности деплоя на старте; LoadFrom неподписанных, которых ещё нет в домене (наши + Nice3point); уже загруженные и подписанные пакеты не трогает |
 

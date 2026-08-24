@@ -71,7 +71,7 @@ public class RayFallbackTests
     [Fact]
     public void NearestFaceAxisMirrorHitsWhenPrimaryMisses()
     {
-        // Двойной fallback (RoomBoundaryCollector.ResolveByWallRay): стена южнее начала луча — прямое
+        // GeometryUtils.RayCast: стена южнее начала луча — прямое
         // направление «на север» промахивается (стена позади, distance < 0 отсекается RayHitDistance),
         // а зеркальное «на юг» попадает в допуск. Это и есть сигнал инверсии winding-нормали.
         RayAxis wall = WallAlongX(axisYmm: -400, widthMm: 400);

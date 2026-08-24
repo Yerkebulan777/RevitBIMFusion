@@ -71,7 +71,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             {
                 _ = PlanDebugLineHelper.RemovePreviousDebugLines(
                     doc, view, log.Logger, [.. DebugWorksets.StyleNames, .. DebugWorksets.PreviousStyleNames]);
-                PlanDebugLineHelper.TryDeleteNonBuiltInLineStyles(doc, log.Logger);
+                // Стили 01/07 не удаляем: Revit не переживает Delete+NewSubcategory того же имени
+                // в одной TX — подкатегории пропадают, хотя DetailLine уже нарисованы.
                 DrawFinalDebugLines(view, perimeterLines, roomLines, log.Logger);
                 TryHideDimensions(view, log.Logger);
 

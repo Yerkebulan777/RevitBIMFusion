@@ -68,14 +68,12 @@ internal static class DimensionThresholds
     public const double MergePerpGapLongLengthMm = 5000.0;
     public const double MergePerpGapMediumMm = 500.0;
     public const double MergePerpGapCeilingMm = 1000.0;
-    // Допуск сопоставления элементов границы.
-    public const double ElementMatchToleranceMm = 300.0;
-    // Max дистанция от середины кривой до грани стены вдоль луча ray-fallback.
+    // Max дистанция от середины кривой до грани стены вдоль луча (тесты RayCast / GeometryUtils).
     public const double BoundaryIdRayMaxMm = 300.0;
-    // Двойной fallback (2.5): зеркальный луч принимается только когда прямое направление не нашло
-    // ничего похожего рядом — nearestFaceDistance (без учёта допуска) минимум во столько раз дальше
-    // зеркального попадания. Иначе это не инверсия знака, а случайная стена с другой стороны.
-    public const double BoundaryIdRayMirrorMinRatio = 2.0;
+    // Шаг 2.5: шар привязки ElementId — диаметр, сдвиг наружу от середины IFC-сегмента.
+    // Z центра = секущая Cut Plane диапазона вида. Хосты — Walls / Columns на виде (view.Id).
+    public const double BoundaryIdSphereDiameterMm = 50.0;
+    public const double BoundaryIdSphereOutwardMm = 50.0;
     // В сборе (шаг 2): IFC-кривая с ApproximateLength короче порога не становится сегментом (мелкие
     // ступени контура, мусор). На стадии 02 по видимости ничего не снимается.
     public const double PreMergeMinSegmentLengthMm = 25.0;

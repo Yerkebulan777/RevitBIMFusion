@@ -94,10 +94,11 @@ internal static class RoomLineWallExtender
         return nearest is { } axisDistance && axisDistance <= maxReach ? axisDistance : 0;
     }
 
-    // Общая для шага 7 (Id размеров) и ray-fallback привязки (шаг 2.5) коллекция осей стен активного вида.
+    // Общая для шага 3 (дотяг) и шага 7 (Id размеров) коллекция осей стен активного вида.
     // Тесселяция вместо ветвления Line/Arc — единый путь без спецкейса для дуговых стен.
     // Толщину коллектор не фильтрует: дотяг шага 5 отбирает стены ≥ 100 мм сам (MinHalfWidthFt),
-    // ray-fallback 2.5 ищет грань любой стены.
+    // CollectWallAxes тесселирует любую LocationCurve: прямая — одна ось, дуговая — несколько.
+    // Фильтр толщины — на стороне дотяга; коллектор общий с Id размеров шага 7.
     internal static List<AxisTarget> CollectWallAxes(View view)
     {
         var axes = new List<AxisTarget>();

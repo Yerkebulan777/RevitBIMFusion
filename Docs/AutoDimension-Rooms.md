@@ -69,7 +69,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 |-----|----------|
 | Merge и дотяг разрывов (2.8 / 2 / 6) | оси: \|sin\| **<** 1e-9; нормали: `Dot ≥ 1 − 1e-9` |
 | Hole-пары и nested (шаг 7) | те же оси: \|sin\| < 1e-9 |
-| IFC-петля (2.3), ray-fallback (2.5) | \|sin\| < 1e-9 |
+| IFC-петля (2.3), шар привязки (2.5) | \|sin\| < 1e-9 |
 | Дотяг до стены/Grid (3 / 7); Id размеров (7) | «строго перпендикулярна»: \|dot\| < 1e-9 (`VectorHelper.IsPerpendicular` на XYZ) |
 
 Периметр (`ContourParallelToleranceDeg` 3°) не входит — свой конвейер.
@@ -120,10 +120,9 @@ Along-gap для `Invisible` на шагах 2 и 6 — `InvisibleMergeAlongGapF
 2. Кандидаты: `SpatialElement` + `RoomFilter` + `ElementLevelFilter(GenLevel)` — по всему документу на уровне, не только видимые на текущем виде.
 3. Валидность: `Location is LocationPoint` и `Area > 0`. Not Placed / Not Enclosed / Redundant не идут; из модели ничего не удаляется.
 
-### 2.2 — исходные границы (источник ElementId)
+### 2.2 — (снято) BoundarySegment как источник ElementId
 
-`GetBoundarySegments(Finish, StoreFreeBoundaryFaces = true)` → `BoundarySegment[]` — какой элемент
-образует каждую грань (стена, линия разделения и т.д.). Геометрию комнатных линий не строит.
+`GetBoundarySegments` больше не источник Id. Геометрия грани — IFC (2.3); Id — шар 2.5.
 
 ### 2.3 — IFC finish-контур
 
@@ -144,24 +143,26 @@ interior всегда остаётся слева от обхода (polygon-wit
 
 ### 2.5 — привязка кривой к элементу (ElementId)
 
-`ResolveElementId(midpoint, candidates)`: midpoint кривой проецируется на кривую каждого кандидата
-(исходные `BoundarySegment` из 2.2, **все** петли комнаты) — в допуск идёт XY-расстояние
-(`TopologyPoint`, Z отбрасывается); свободная грань с `InvalidElementId` не участвует.
-Берётся ближайший в пределах `ElementMatchToleranceMm` (300 мм) и его `ElementId`.
+После `RegisterRoomPolygon` (2.4) для каждой оставленной IFC-кривой: наружная нормаль по winding
+(та же, что у finish-линий). Центр шара — середина кривой, сдвинутая на `BoundaryIdSphereOutwardMm`
+(50 мм) **наружу** помещения, Z = секущая плана (`ViewPlan.GetViewRange`, `PlanViewPlane.CutPlane`:
+отметка уровня + offset). Диаметр `BoundaryIdSphereDiameterMm` (50 мм). Solid в памяти (оборот
+полукруга) создаётся один раз, на документ не пишется; на сегмент —
+`SolidUtils.CreateTransformed` к центру шара.
 
-Промах → ray-fallback по наружной нормали (winding-сопоставление подхорды с ребром полигона 2.4)
-для кривой любой длины: луч до ближайшей стены активного вида; грань ближе
-`BoundaryIdRayMaxMm` (300 мм) → её `ElementId`. Двойной fallback: промах прямого луча → зеркальный;
-принимается только если прямое направление не нашло стены ближе `BoundaryIdRayMirrorMinRatio` (2×)
-раз — иначе это соседняя стена по другую сторону, а не инверсия знака (WRN `ray-inverted {Room} …`).
+Поиск на каждом сегменте: `FilteredElementCollector(document, view.Id)` ∩
+`ElementMulticategoryFilter` (`OST_Walls` / `OST_StructuralColumns`) ∩
+`LogicalAndFilter(BoundingBoxIntersectsFilter` AABB шара: центр ± радиус 25 мм,
+`ElementIntersectsSolidFilter)`. Скрытая отделка на вид не попадает. Разделители помещений шаром
+не ищем — вес `Invisible`, отсев на стадии 07. Из пересечений берётся элемент с минимальным
+XY-расстоянием центра шара до оси/`Location`.
 
 Кривая без ElementId и длиной ≤ `BoundaryNoIdSkipMaxMm` (50 мм) не становится сегментом
 и не пишется в лог. Длиннее → ERR
-`boundary-id {Room}: {LengthMm} mm no element` (длина кривой — искать на плане) и вес `Invisible`
-(срез всегда на стадии 07, после геометрического фильтра). Per-curve INFO о сработавшей привязке не пишется (это самый объёмный лог
-модуля) — привязка видна одной строкой на комнату: `bound:` в `Per-room pipeline` (id, длина, источник
-`xy` (только ≤ 50 мм), `ray`, `ray-inverted`). Счётчики в сводке `room-boundaries: …`:
-`no-id`, `ray`, `inverted`, `short`, `gaps`.
+`boundary-id {Room}: {LengthMm} mm no element` и вес `Invisible`
+(срез всегда на стадии 07, после геометрического фильтра). Привязка — `bound:` в `Per-room pipeline`
+(id, длина, `sphere`). Счётчики в сводке `room-boundaries: …`:
+`no-id`, `sphere`, `short`, `gaps`.
 
 ### 2.5a — вес грани
 
@@ -313,7 +314,7 @@ Merge — **внутри помещения**, только коллинеарн
 (шаг 6), вне TX; один проход: только дотягивание (отсев по длине/весу — стадия 07,
 после геометрического фильтра; судят уже итоговую длину после merge и дублей):
 
-1. Оси: для обычных весов — стены активного вида (кроме витражей), тесселлируются (`CollectWallAxes`): прямая даёт одну ось, дуговая несколько; цель — только оси стен толщиной ≥ `RoomBoundingWallOnMinWidthMm` (100 мм, фильтр на стороне дотяга — коллектор общий с ray-fallback 2.5, которому нужны все стены). Для `RoomHole` — Grid и прямые оси видимых стен ≥ 100 мм (`RoomHoleTargetCollector.Collect`), дуговые стены целью не бывают.
+1. Оси: для обычных весов — стены активного вида (кроме витражей), тесселлируются (`CollectWallAxes`): прямая даёт одну ось, дуговая несколько; цель — только оси стен толщиной ≥ `RoomBoundingWallOnMinWidthMm` (100 мм, фильтр на стороне дотяга). Для `RoomHole` — Grid и прямые оси видимых стен ≥ 100 мм (`RoomHoleTargetCollector.Collect`), дуговые стены целью не бывают.
 2. Луч: из конца линии наружу по оси; только строго перпендикулярные цели; обычные веса — стоп по оси стены, `RoomHole` — по ближней грани (ось − полутолщина).
 3. Дальность: `RoomHole` — правила Grid-приоритета шага 7 (`RoomHoleGridReach`): пересечение перпендикулярной Grid → не дотягиваем, Grid в пределах `RoomHoleGridPriorityMm` (3000 мм) → Grid, иначе ближайшая из Grid и стены; остальные — до оси стены, порог `WallReachLengthFactor` от длины самой линии (L/2). Нет цели → конец не меняется.
 
@@ -432,9 +433,9 @@ Merge — **внутри помещения**, только коллинеарн
 0. Снятие прошлого запуска: удаляются `CurveElement` активного вида со стилем `RevitBIMFusion Debug`,
    текущими `01 DIM …`…`07 DIM …`, прежними `1 DIM …`…`7 DIM …` (без ведущего нуля) и старыми
    `03 DIM Merge` / `04 DIM Offset` / `05 DIM Extend` / `05 DIM Invisible` / `05 DIM BeforeCull` / `05 DIM CrossMerge` / `06 DIM AfterCull` / `06 DIM Cull` / `07 DIM Cull` / `07 DIM Final` / `07 DIM Normal` / `08 DIM Final` / `08 DIM Normal`.
-   Затем попытка удалить все пользовательские стили линий
-   (занятые Revit не отдаёт — пропуск). Создаются стили `01 DIM Perim` и `07 DIM Finish`.
-   Лог: `debug-линии: удалено …`, `debug-стили: удалено …`, `debug-линии: perimeter {Perimeter}, rooms {Room}`.
+   Создаются (если ещё нет) стили `01 DIM Perim` и `07 DIM Finish`. Пользовательские подкатегории
+   линий не удаляются: Revit не сохраняет Delete+NewSubcategory того же имени в одной TX.
+   Лог: `debug-линии: удалено …`, `debug-линии: perimeter {Perimeter}, rooms {Room}`.
 1. Построение `Line` для размера: `CanonicalLineBuilder.Build` — along-пределы из merge (шаги 2 и 6) и дотягивания (шаг 3); вырожденный span ≈ 0 → пропуск. В `TryCreate` концы удлиняются на `DimensionLineOverhangMm` (50 мм).
 
 ---
@@ -470,9 +471,9 @@ Merge — **внутри помещения**, только коллинеарн
 | `IfcLoopGapMm` | 500 мм | разрыв IFC-петли (2.3), если это не угол: больше — вставить ребро, меньше — середина коллинеарных; угол Г закрывается всегда; ElementId после этого |
 | `IfcLoopCollinearPerpMm` | 50 мм | max \|Δperp\| для «коллинеарны» при разрыве < `IfcLoopGapMm` |
 | `PostMergeMinLengthMm` | — | историческое имя порога 100 мм; актуальная таблица — `MinLengthMmForWeight` (стадия 07) |
-| `ElementMatchToleranceMm` | 300 мм | IFC ↔ `BoundarySegment` в XY; при промахе — ray-fallback по наружной нормали среди всех стен вида (2.5) |
-| `BoundaryIdRayMaxMm` | 300 мм | max дистанция луча до грани стены (2.5) |
-| `BoundaryIdRayMirrorMinRatio` | 2× | двойной fallback (2.5): зеркальное попадание принимается, только если прямое направление дальше зеркального минимум в это число раз |
+| `BoundaryIdSphereDiameterMm` | 50 мм | диаметр шара привязки ElementId (2.5) |
+| `BoundaryIdSphereOutwardMm` | 50 мм | сдвиг центра шара от середины IFC-сегмента наружу помещения (2.5) |
+| `BoundaryIdRayMaxMm` | 300 мм | max дистанция `RayCast.NearestFaceAxis` (GeometryUtils; не шаг 2.5) |
 | `SmallRoomAreaM2` | 10 м² | шаг 2: ниже порога `Invisible` не участвует в локальном merge; шаг 6.2 `sharedSmall`. Совпадает с `RoomOffsetMediumAreaM2` случайно |
 | `SharedBoundaryKeepLengthMm` | 5000 мм | shared-дубликат длиннее порога сохраняется |
 | `SharedBoundaryLengthToleranceMm` | 300 мм | допуск длин shared-стены, отсев дублей (шаг 6.2) |
@@ -482,7 +483,7 @@ Merge — **внутри помещения**, только коллинеарн
 | `RoomOffsetLongLineLengthMm` / `ShortLineLengthMm` | 3000 / 1000 мм | пороги длины линии для поправки (шаг 3) |
 | `RoomOffsetLongLineDeltaMm` / `ShortLineDeltaMm` | +50 / −50 мм | поправка по длине линии (шаг 3, независимый if — складывается с поправкой площади) |
 | `RoomOffsetSmallAreaM2` / `MediumAreaM2` | 5 / 10 м² | границы ступеней offset (шаг 3) — `MediumAreaM2` совпадает с `SmallRoomAreaM2` случайно |
-| `RoomInteriorStepMm` / `RoomPolygonProbeMm` | 50 / 150 мм | inward-нормаль; `RoomPolygonProbeMm` — также допуск сопоставления ребра полигона в ray-fallback (2.5). У finish-нормали свой, более узкий допуск — `GeometryHelper._finishEdgeMatchToleranceMm` (100 мм, не вынесен в `DimensionThresholds` — `RevitUtils` не ссылается на `AutoDimensionModule`) |
+| `RoomInteriorStepMm` / `RoomPolygonProbeMm` | 50 / 150 мм | inward-нормаль; `RoomPolygonProbeMm` — также допуск сопоставления ребра полигона для наружной нормали шара 2.5. У finish-нормали свой, более узкий допуск — `GeometryHelper._finishEdgeMatchToleranceMm` (100 мм, не вынесен в `DimensionThresholds` — `RevitUtils` не ссылается на `AutoDimensionModule`) |
 
 Единицы сравнений: длины с порогами (шаги 2, 4, 8) сравниваются в целых мм через
 `UnitManager.FootToWholeMm` — Revit хранит размеры в футах, и «3000 мм» в футах равно 2999.99… мм,

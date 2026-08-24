@@ -4,22 +4,17 @@ using Autodesk.Revit.DB.IFC;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
-using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryCollector
 {
-    private static readonly double _elementMatchTolerance = UnitManager.MmToFoot(DimensionThresholds.ElementMatchToleranceMm);
-
     private static readonly SpatialElementBoundaryOptions _boundaryOptions = new()
     {
         SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish,
         StoreFreeBoundaryFaces = true,
     };
-
-    private const double ParallelEpsilon = 1e-9;
 
     private static readonly ElementId _roomSeparationCategoryId = new(BuiltInCategory.OST_RoomSeparationLines);
 
@@ -56,7 +51,8 @@ internal static class RoomBoundaryCollector
     public static (List<RoomLine> Finish, List<RoomLine> LocalMerged) CollectBoundaryLines(
         IEnumerable<Room> rooms, ViewPlan view, DimLog log)
     {
-        List<AxisTarget> wallAxes = RoomLineWallExtender.CollectWallAxes(view);
+        Solid? probeSphere = RoomBoundarySphereProbe.TryCreateSphere();
+        double cutPlaneZ = RoomBoundarySphereProbe.CutPlaneElevation(view);
 
         var roomSegments = new List<RoomBoundarySegment>(100);
         var finishLines = new List<RoomLine>(100);
@@ -65,7 +61,7 @@ internal static class RoomBoundaryCollector
 
         foreach (Room room in rooms)
         {
-            CollectOneRoom(room, view, wallAxes, roomSegments, finishLines, localMerged, invisibleHints, log);
+            CollectOneRoom(room, view, probeSphere, cutPlaneZ, roomSegments, finishLines, localMerged, invisibleHints, log);
         }
 
         return (finishLines, localMerged);
@@ -74,7 +70,8 @@ internal static class RoomBoundaryCollector
     private static void CollectOneRoom(
         Room room,
         ViewPlan view,
-        IReadOnlyList<AxisTarget> wallAxes,
+        Solid? probeSphere,
+        double cutPlaneZ,
         List<RoomBoundarySegment> roomSegments,
         List<RoomLine> finishLines,
         List<RoomLine> localMerged,
@@ -84,7 +81,7 @@ internal static class RoomBoundaryCollector
         roomSegments.Clear();
         log.BeginRoom(room);
 
-        IfcKind ifc = ProcessRoom(room, view, wallAxes, roomSegments, invisibleHints, log);
+        IfcKind ifc = ProcessRoom(room, view, probeSphere, cutPlaneZ, roomSegments, invisibleHints, log);
 
         // Стадия 02 забирает полный контур комнаты, без отсева по видимости. Дотяг коллинеарных
         // разрывов — до локального merge, чтобы мост вошёл в снимок 02. Угол Г не закрывается.
@@ -109,18 +106,18 @@ internal static class RoomBoundaryCollector
     }
 
     // Обход IFC-петель: (0) закрытие разрывов (вставка / угол / середина) до ElementId;
-    // (1) тесселляция + полигон + прямое сопоставление ElementId по середине кривой в XY
-    // со всеми BoundarySegment с валидным id; площадь → внешний = max |area|; полигон
-    // регистрируется (RegisterRoomPolygon), после чего доступна сторона помещения.
-    // (2) неопознанные кривые — луч наружу (та же winding-нормаль, что у finish-линий)
-    // до ближайшей стены среди всех на виде. Без ElementId и длина ≤ BoundaryNoIdSkipMaxMm —
-    // сегмент не создаётся и не логируется; длиннее → вес Invisible → отсев на стадии 07.
+    // (1) тесселляция + полигон (площадь → внешний = max |area|); RegisterRoomPolygon;
+    // (2) шар Ø50 мм на секущей плана (View Range Cut Plane), центр = середина + 50 мм наружу
+    // → видимый элемент OST_Walls / OST_StructuralColumns (collector по view.Id). Без ElementId и длина
+    // ≤ BoundaryNoIdSkipMaxMm — сегмент не создаётся и не логируется; длиннее → вес
+    // Invisible → отсев на стадии 07.
     private enum IfcKind { Closed, Open, Empty }
 
     private static IfcKind ProcessRoom(
         Room room,
-        View view,
-        IReadOnlyList<AxisTarget> wallAxes,
+        ViewPlan view,
+        Solid? probeSphere,
+        double cutPlaneZ,
         List<RoomBoundarySegment> segments,
         Dictionary<ElementId, BoundaryWeightResolver.InvisibleHint> invisibleHints,
         DimLog log)
@@ -129,15 +126,13 @@ internal static class RoomBoundaryCollector
 
         IfcKind ifc = ClassifyIfc(curveLoops, log);
 
-        List<MatchCandidate> candidates = BuildMatchCandidates(room);
-
-        var loopBuffers = new List<(List<(ElementId DirectId, IList<XYZ> Points, XYZ Midpoint, double LengthMm)> Curves, List<XYZ> Polygon, double AbsArea)>(curveLoops.Count);
+        var loopBuffers = new List<(List<(IList<XYZ> Points, XYZ Midpoint, double LengthMm)> Curves, List<XYZ> Polygon, double AbsArea)>(curveLoops.Count);
 
         foreach (CurveLoop curveLoop in curveLoops)
         {
             var polygon = new List<XYZ>();
 
-            var curves = new List<(ElementId DirectId, IList<XYZ> Points, XYZ Midpoint, double LengthMm)>();
+            var curves = new List<(IList<XYZ> Points, XYZ Midpoint, double LengthMm)>();
 
             // Стадия 02 рисует ровно эти кривые: всё, что не попало в curves, оставляет в контуре
             // разрыв. Меряем его по цепочке оставленных кривых (последняя замыкается на первую).
@@ -154,7 +149,6 @@ internal static class RoomBoundaryCollector
 
                 double lengthMm = UnitManager.FootToWholeMm(curve.ApproximateLength);
                 XYZ midpoint = curve.Evaluate(0.5, true);
-                ElementId directId = ResolveElementId(midpoint, candidates);
 
                 if (lengthMm < DimensionThresholds.PreMergeMinSegmentLengthMm)
                 {
@@ -170,7 +164,7 @@ internal static class RoomBoundaryCollector
                 firstKeptStart ??= curve.GetEndPoint(0);
                 lastKeptEnd = curve.GetEndPoint(1);
 
-                curves.Add((directId, points, midpoint, lengthMm));
+                curves.Add((points, midpoint, lengthMm));
             }
 
             if (firstKeptStart is not null && lastKeptEnd is not null)
@@ -193,8 +187,8 @@ internal static class RoomBoundaryCollector
             }
         }
 
-        // Полигон регистрируется до разрешения ElementId лучом: направление «наружу» берётся из того же
-        // winding-механизма (внешний CCW, дыры CW ⇒ interior слева), что и внутренняя нормаль finish-линий.
+        // Полигон до шара 2.5: направление «наружу» — тот же winding (внешний CCW, дыры CW ⇒ interior
+        // слева), что и внутренняя нормаль finish-линий.
         var polygonLoops = new List<List<XYZ>>(loopBuffers.Count);
 
         for (int idx = 0; idx < loopBuffers.Count; idx++)
@@ -214,14 +208,15 @@ internal static class RoomBoundaryCollector
 
         for (int idx = 0; idx < loopBuffers.Count; idx++)
         {
-            (List<(ElementId DirectId, IList<XYZ> Points, XYZ Midpoint, double LengthMm)> curves, _, _) = loopBuffers[idx];
+            (List<(IList<XYZ> Points, XYZ Midpoint, double LengthMm)> curves, _, _) = loopBuffers[idx];
 
             bool isHole = idx != outerIndex;
 
             for (int curveIndex = 0; curveIndex < curves.Count; curveIndex++)
             {
-                (ElementId directId, IList<XYZ> points, XYZ midpoint, double lengthMm) = curves[curveIndex];
-                ElementId resolvedId = ResolveCurveElementId(directId, lengthMm, midpoint, points, room, wallAxes, log);
+                (IList<XYZ> points, XYZ midpoint, double lengthMm) = curves[curveIndex];
+                ElementId resolvedId = RoomBoundarySphereProbe.Resolve(
+                    view, room, midpoint, points, probeSphere, cutPlaneZ);
 
                 if (resolvedId == ElementId.InvalidElementId)
                 {
@@ -232,10 +227,9 @@ internal static class RoomBoundaryCollector
 
                     log.NoId(lengthMm);
                 }
-                else if (directId != ElementId.InvalidElementId
-                    && lengthMm <= DimensionThresholds.BoundaryNoIdSkipMaxMm)
+                else
                 {
-                    log.BoundFound(resolvedId, lengthMm, "xy");
+                    log.BoundFound(resolvedId, lengthMm, "sphere");
                 }
 
                 BoundaryWeight weight = ResolveWeight(resolvedId, view, isHole, invisibleHints, log);
@@ -268,32 +262,6 @@ internal static class RoomBoundaryCollector
 
         log.IfcClosed();
         return IfcKind.Closed;
-    }
-
-
-    private static ElementId ResolveCurveElementId(
-        ElementId directId,
-        double lengthMm,
-        XYZ midpoint,
-        IList<XYZ> points,
-        Room room,
-        IReadOnlyList<AxisTarget> wallAxes,
-        DimLog log)
-    {
-        if (directId != ElementId.InvalidElementId)
-        {
-            return directId;
-        }
-
-        ElementId rayId = ResolveByWallRay(midpoint, points, room, wallAxes, out bool viaMirror, log);
-
-        if (rayId == ElementId.InvalidElementId)
-        {
-            return ElementId.InvalidElementId;
-        }
-
-        log.BoundFound(rayId, lengthMm, viaMirror ? "ray-inverted" : "ray");
-        return rayId;
     }
 
 
@@ -374,164 +342,6 @@ internal static class RoomBoundaryCollector
             ? 0
             : Math.Abs(PlanarMath.SignedArea(polygon.ConvertAll(static p => TopologyXyz.ToTopologyPoint(p))));
 
-
-    private readonly record struct MatchCandidate(Curve Curve, ElementId Id, XYZ Center, double Radius);
-
-
-    // Кривые граней комнаты — по одному GetCurve/Tessellate на грань. Раньше GetCurve() вызывался
-    // внутри сопоставления, то есть для КАЖДОЙ пары «кривая контура × грань» — O(n²) вызовов API.
-    private static List<MatchCandidate> BuildMatchCandidates(Room room)
-    {
-        var candidates = new List<MatchCandidate>();
-
-        foreach (IList<BoundarySegment> loop in room.GetBoundarySegments(_boundaryOptions))
-        {
-            foreach (BoundarySegment segment in loop)
-            {
-                Curve curve = segment.GetCurve();
-                XYZ center = curve.Evaluate(0.5, true);
-
-                // Верхняя оценка расстояния от середины до любой точки кривой (полудлина) — для
-                // арифметического отсева кандидатов в ResolveElementId, без тесселляции здесь.
-                candidates.Add(new MatchCandidate(curve, segment.ElementId, center, curve.ApproximateLength * 0.5));
-            }
-        }
-
-        return candidates;
-    }
-
-
-    // Ближайшая грань к midpoint кривой в XY (допуск ElementMatchToleranceMm). Свободная грань
-    // без ElementId не участвует — иначе затеняет стену. Project — вызов Revit API, поэтому
-    // кандидат сначала отсекается арифметикой: |p − center| − radius в XY — нижняя оценка
-    // расстояния до кривой; ей же отсекаются заведомо худшие и всё, что дальше допуска.
-    private static ElementId ResolveElementId(XYZ midpoint, List<MatchCandidate> candidates)
-    {
-        ElementId bestId = ElementId.InvalidElementId;
-        double bestDistance = _elementMatchTolerance;
-        var mid = TopologyXyz.ToTopologyPoint(midpoint);
-
-        foreach (MatchCandidate candidate in candidates)
-        {
-            if (candidate.Id == ElementId.InvalidElementId)
-            {
-                continue;
-            }
-
-            var center = TopologyXyz.ToTopologyPoint(candidate.Center);
-            if (mid.DistanceTo(center) - candidate.Radius >= bestDistance)
-            {
-                continue;
-            }
-
-            IntersectionResult? projection = candidate.Curve.Project(midpoint);
-
-            if (projection is not null)
-            {
-                double distance = mid.DistanceTo(TopologyXyz.ToTopologyPoint(projection.XYZPoint));
-
-                if (distance < bestDistance)
-                {
-                    bestDistance = distance;
-                    bestId = candidate.Id;
-                }
-            }
-        }
-
-        return bestId;
-    }
-
-
-    // Ray-fallback (2.5): кривая не сопоставилась с гранями комнаты → луч от середины кривой по
-    // наружной нормали (из winding-механизма GeometryHelper: та же сторона, что у finish-линий, но
-    // наружу) до ближайшей стены активного вида; грань ближе BoundaryIdRayMaxMm → её ElementId.
-    // Двойной fallback: если прямой луч промахнулся, а зеркальный (в противоположную сторону) попал
-    // в допуск — это инверсия знака winding-нормали, а не отсутствие стены; принимаем зеркальное
-    // попадание и громко логируем (LogWarning), чтобы инверсия оставалась на виду, а не тихо лечилась.
-    private static ElementId ResolveByWallRay(
-        XYZ midpoint, IList<XYZ> points, Room room, IReadOnlyList<AxisTarget> wallAxes,
-        out bool viaMirror, DimLog log)
-    {
-        viaMirror = false;
-
-        // Winding-сопоставление по подхорде тесселляции вокруг середины: для дуг полная хорда
-        // не совпадает ни с одним ребром полигона (полигон — ломаная по точкам тесселляции).
-        int middle = (points.Count - 1) / 2;
-
-        if (points[0].IsAlmostEqualTo(points[^1]) || points[middle].IsAlmostEqualTo(points[middle + 1]))
-        {
-            return ElementId.InvalidElementId;
-        }
-
-        if (!GeometryHelper.TryResolveOutwardNormalByWinding(
-                Line.CreateBound(points[middle], points[middle + 1]),
-                room,
-                DimensionThresholds.RoomPolygonProbeMm,
-                out XYZ outward))
-        {
-            return ElementId.InvalidElementId;
-        }
-
-        var axes = new List<RayAxis>(wallAxes.Count);
-
-        foreach (AxisTarget wall in wallAxes)
-        {
-            axes.Add(new RayAxis(
-                TopologyXyz.ToTopologyPoint(wall.Start),
-                TopologyXyz.ToTopologyPoint(wall.Direction),
-                wall.Length,
-                wall.HalfWidth));
-        }
-
-        double maxFaceDistance = UnitManager.MmToFoot(DimensionThresholds.BoundaryIdRayMaxMm);
-        var rayOrigin = TopologyXyz.ToTopologyPoint(midpoint);
-        var rayDirection = TopologyXyz.ToTopologyPoint(outward);
-        int index = RayCast.NearestFaceAxis(
-            rayOrigin,
-            rayDirection,
-            axes,
-            maxFaceDistance,
-            SegmentMergePredicate.AlmostEqualTolerance,
-            ParallelEpsilon,
-            out _,
-            out double nearestFaceDistance);
-
-        if (index >= 0)
-        {
-            return wallAxes[index].Id;
-        }
-
-        // Двойной fallback: зеркальный луч в противоположную сторону. outwardMm ≈ 0 при верном
-        // направлении (своя стена); oppositeMm ≈ 0 при инверсии знака winding. Принимаем зеркальное
-        // попадание, только если прямое направление не нашло рядом ничего похожего на стену —
-        // nearestFaceDistance (без допуска) минимум в BoundaryIdRayMirrorMinRatio раз дальше зеркального
-        // попадания. Иначе это могла быть просто соседняя стена по другую сторону, а не инверсия знака.
-        int mirrorIndex = RayCast.NearestFaceAxis(
-            rayOrigin,
-            rayDirection.Negate(),
-            axes,
-            maxFaceDistance,
-            SegmentMergePredicate.AlmostEqualTolerance,
-            ParallelEpsilon,
-            out double mirrorFaceDistance,
-            out _);
-
-        if (mirrorIndex >= 0
-            && nearestFaceDistance >= mirrorFaceDistance * DimensionThresholds.BoundaryIdRayMirrorMinRatio)
-        {
-            viaMirror = true;
-
-            log.Logger?.LogWarning(
-                "ray-inverted {Room}: {ElementId} ({HitMm} mm)",
-                log.RoomLabel,
-                wallAxes[mirrorIndex].Id,
-                UnitManager.FootToWholeMm(mirrorFaceDistance));
-
-            return wallAxes[mirrorIndex].Id;
-        }
-
-        return ElementId.InvalidElementId;
-    }
 
     // Точки петли для полигона комнаты: последняя точка кривой — первая точка следующей, дубли стыка
     // схлопываются (та же нормализация, что в GeometryHelper.TessellateBoundaryLoop).
