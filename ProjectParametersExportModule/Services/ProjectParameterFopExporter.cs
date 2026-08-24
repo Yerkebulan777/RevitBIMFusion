@@ -174,6 +174,11 @@ public sealed class ProjectParameterFopExporter(ILogger<ProjectParameterFopExpor
             return "LOADCLASSIFICATION";
         }
 
+        if (dataType == SpecTypeId.Reference.FillPattern)
+        {
+            return "FILLPATTERN";
+        }
+
         if (dataType == SpecTypeId.Int.NumberOfPoles)
         {
             return "NUMBEROFPOLES";
@@ -191,7 +196,8 @@ public sealed class ProjectParameterFopExporter(ILogger<ProjectParameterFopExpor
         definition.OwnerGroup.Name,
         definition.Visible,
         definition.Description,
-        definition.UserModifiable);
+        definition.UserModifiable,
+        definition.HideWhenNoValue);
 
 #if REVIT2019
     private static string ToFopToken(string parameterType)

@@ -8,4 +8,5 @@ internal sealed record SharedParameterDefinition(
     string GroupName,
     bool Visible,
     string Description,
-    bool UserModifiable);
+    bool UserModifiable,
+    bool HideWhenNoValue);

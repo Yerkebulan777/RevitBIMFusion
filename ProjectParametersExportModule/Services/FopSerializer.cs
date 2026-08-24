@@ -31,7 +31,7 @@ internal static class FopSerializer
             _ = content.Append("GROUP\t").Append(group.Value).Append('\t').Append(Escape(group.Key)).AppendLine();
         }
 
-        _ = content.AppendLine("*PARAM\tGUID\tNAME\tDATATYPE\tDATACATEGORY\tGROUP\tVISIBLE\tDESCRIPTION\tUSERMODIFIABLE");
+        _ = content.AppendLine("*PARAM\tGUID\tNAME\tDATATYPE\tDATACATEGORY\tGROUP\tVISIBLE\tDESCRIPTION\tUSERMODIFIABLE\tHIDEWHENNOVALUE");
 
         foreach (SharedParameterDefinition definition in definitions
             .OrderBy(definition => definition.GroupName, StringComparer.Ordinal)
@@ -47,6 +47,7 @@ internal static class FopSerializer
                 .Append('\t').Append(definition.Visible ? 1 : 0)
                 .Append('\t').Append(Escape(definition.Description))
                 .Append('\t').Append(definition.UserModifiable ? 1 : 0)
+                .Append('\t').Append(definition.HideWhenNoValue ? 1 : 0)
                 .AppendLine();
         }
 
