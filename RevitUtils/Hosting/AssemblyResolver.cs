@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 
 namespace RevitUtils.Hosting;
@@ -64,12 +65,12 @@ public static class AssemblyResolver
 
                 if (TryLoadFromAddinDirectory(addinDir, name, preferNewest: true) is null)
                 {
-                    Console.WriteLine($"[RevitBIMFusion] {name} not found next to add-in, skip preload");
+                    WriteDiagnostic($"{name} not found next to add-in, skip preload");
                 }
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[RevitBIMFusion] Failed to preload {name}: {ex.Message}");
+                WriteDiagnostic($"Failed to preload {name}: {ex.Message}");
             }
         }
     }
@@ -86,6 +87,9 @@ public static class AssemblyResolver
     /// Внутрь сторонних подписанных пакетов не заходим намеренно: itextsharp (net40) ссылается
     /// на itext.commons и System.Drawing, которых в деплое нет никогда, а merge работает —
     /// это неиспользуемые кодовые пути, а не дефект установки.
+    /// Неподписанные DLL, которых ещё нет в домене, грузим через LoadFrom: иначе CLR отложит
+    /// их до первой команды, и дыра в деплое всплывёт слишком поздно. Уже загруженные
+    /// (хост, preload Microsoft.Extensions.*) повторно не трогаем.
     /// </remarks>
     public static IReadOnlyList<string> FindMissingDependencies()
     {
@@ -95,21 +99,38 @@ public static class AssemblyResolver
             return [];
         }
 
+        string[] files = Directory.GetFiles(addinDir, "*.dll", SearchOption.TopDirectoryOnly);
+        HashSet<string> present = new(files.Length, StringComparer.OrdinalIgnoreCase);
+        foreach (string file in files)
+        {
+            _ = present.Add(Path.GetFileNameWithoutExtension(file));
+        }
+
+        Dictionary<string, Assembly> loaded = SnapshotLoadedAssemblies();
         SortedSet<string> missing = new(StringComparer.OrdinalIgnoreCase);
 
-        foreach (string path in Directory.GetFiles(addinDir, "*.dll", SearchOption.TopDirectoryOnly))
+        foreach (string path in files)
         {
+            string fileStem = Path.GetFileNameWithoutExtension(path);
+            Assembly? assembly = loaded.TryGetValue(fileStem, out Assembly? cached) ? cached : null;
             AssemblyName name;
-            try
+            if (assembly is not null)
             {
-                name = AssemblyName.GetAssemblyName(path);
+                name = assembly.GetName();
             }
-            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            else
             {
-                // Нечитаемый манифест = обрезанный при копировании файл. Нативных DLL в деплое
-                // нет ни на одной версии Revit — если появятся, отсеивать их здесь по имени.
-                _ = missing.Add(Path.GetFileNameWithoutExtension(path));
-                continue;
+                try
+                {
+                    name = AssemblyName.GetAssemblyName(path);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+                {
+                    // Нечитаемый манифест = обрезанный при копировании файл. Нативных DLL в деплое
+                    // нет ни на одной версии Revit — если появятся, отсеивать их здесь по имени.
+                    _ = missing.Add(fileStem);
+                    continue;
+                }
             }
 
             if (name.GetPublicKeyToken() is not { Length: 0 })
@@ -117,14 +138,22 @@ public static class AssemblyResolver
                 continue; // Сторонний подписанный пакет — его внутренние ссылки не наша забота.
             }
 
-            // ponytail: LoadFrom необратимо тянет в процесс все наши сборки (иначе часть грузилась
-            // бы лениво). ReflectionOnlyLoadFrom дал бы то же без побочных эффектов, но его нет на
-            // net8 — вернуться к нему через #if, если старт Revit заметно просядет.
-            foreach (AssemblyName reference in Assembly.LoadFrom(path).GetReferencedAssemblies())
+            if (name.Name is null)
+            {
+                continue;
+            }
+
+            if (assembly is null)
+            {
+                assembly = Assembly.LoadFrom(path);
+                loaded[name.Name] = assembly;
+            }
+
+            foreach (AssemblyName reference in assembly.GetReferencedAssemblies())
             {
                 if (reference.Name is not null
                     && !IsHostProvided(reference.Name)
-                    && !File.Exists(Path.Combine(addinDir, $"{reference.Name}.dll")))
+                    && !present.Contains(reference.Name))
                 {
                     _ = missing.Add(reference.Name);
                 }
@@ -183,12 +212,12 @@ public static class AssemblyResolver
         try
         {
             var assembly = Assembly.LoadFrom(bestPath);
-            Console.WriteLine($"[RevitBIMFusion] Resolved {assemblyName} to {bestPath} (Version: {assembly.GetName().Version})");
+            WriteDiagnostic($"Resolved {assemblyName} to {bestPath} (Version: {assembly.GetName().Version})");
             return assembly;
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[RevitBIMFusion] Failed to load {assemblyName} from {bestPath}: {ex.Message}");
+            WriteDiagnostic($"Failed to load {assemblyName} from {bestPath}: {ex.Message}");
             return null;
         }
     }
@@ -196,6 +225,11 @@ public static class AssemblyResolver
     private static string? FindNewestAssemblyPath(string addinDir, string assemblyName)
     {
         string[] candidates = Directory.GetFiles(addinDir, $"{assemblyName}.dll", SearchOption.TopDirectoryOnly);
+        if (candidates.Length <= 1)
+        {
+            return candidates.Length == 0 ? null : candidates[0];
+        }
+
         string? bestPath = null;
         Version? bestVersion = null;
 
@@ -217,6 +251,36 @@ public static class AssemblyResolver
         }
 
         return bestPath;
+    }
+
+    private static Dictionary<string, Assembly> SnapshotLoadedAssemblies()
+    {
+        Dictionary<string, Assembly> loaded = new(StringComparer.OrdinalIgnoreCase);
+        foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            try
+            {
+                string? name = assembly.GetName().Name;
+                if (name is not null)
+                {
+                    loaded[name] = assembly;
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            {
+                // Повреждённую сборку пропускаем.
+            }
+        }
+
+        return loaded;
+    }
+
+    [Conditional("DEBUG")]
+    private static void WriteDiagnostic(string message)
+    {
+        // WHY: трассировка резолва до инициализации логгера; в Release вызов (и интерполяция)
+        // вырезается компилятором — иначе WriteLine на каждый AssemblyResolve тормозит старт.
+        Console.WriteLine("[RevitBIMFusion] " + message);
     }
 
     private static Assembly? FindLoadedAssembly(string name)
