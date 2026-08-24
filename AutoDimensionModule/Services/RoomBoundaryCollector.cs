@@ -12,10 +12,10 @@ namespace AutoDimensionModule.Services;
 internal static class RoomBoundaryCollector
 {
     // Буферы, кэш и контекст одного прогона CollectBoundaryLines — общие для всех комнат уровня.
-    private sealed class CollectState(ViewPlan view, RoomBoundarySphereProbe.Probe probe, DimLog log)
+    private sealed class CollectState(ViewPlan view, RoomBoundaryElementProbe.Probe probe, DimLog log)
     {
         public readonly ViewPlan View = view;
-        public readonly RoomBoundarySphereProbe.Probe Probe = probe;
+        public readonly RoomBoundaryElementProbe.Probe Probe = probe;
         public readonly DimLog Log = log;
 
         public readonly List<RoomBoundarySegment> Segments = new(100);
@@ -64,7 +64,7 @@ internal static class RoomBoundaryCollector
     // finish-снимок отдельно не нужен. Offset + дотяг/отсев (03) и шаги 6–7 — в CollectRoomBoundaries.
     public static List<RoomLine> CollectBoundaryLines(IEnumerable<Room> rooms, ViewPlan view, DimLog log)
     {
-        var state = new CollectState(view, new RoomBoundarySphereProbe.Probe(view), log);
+        var state = new CollectState(view, new RoomBoundaryElementProbe.Probe(view), log);
 
         foreach (Room room in rooms)
         {
@@ -93,7 +93,7 @@ internal static class RoomBoundaryCollector
 
     // Обход IFC-петель: (0) закрытие разрывов (вставка / угол / середина) до ElementId;
     // (1) тесселляция + полигон (площадь → внешний = max |area|); RegisterRoomPolygon;
-    // (2) шар Ø50 мм на секущей плана (View Range Cut Plane), центр = середина + 50 мм наружу
+    // (2) квадрат 150×150 мм на секущей плана (View Range Cut Plane), центр = середина
     // → видимый элемент OST_Walls / OST_StructuralColumns (кэш прогона, шаг 2.5). Без ElementId
     // и длина ≤ BoundaryNoIdSkipMaxMm — сегмент не создаётся и не логируется; длиннее → вес
     // Invisible → отсев на стадии 07.
@@ -137,8 +137,7 @@ internal static class RoomBoundaryCollector
             }
         }
 
-        // Полигон до шара 2.5: направление «наружу» — тот же winding (внешний CCW, дыры CW ⇒ interior
-        // слева), что и внутренняя нормаль finish-линий.
+        // Полигон регистрируется до привязки 2.5: winding задаёт внутреннюю нормаль finish-линий.
         var polygonLoops = new List<List<XYZ>>(loopBuffers.Count);
 
         for (int idx = 0; idx < loopBuffers.Count; idx++)
@@ -165,7 +164,9 @@ internal static class RoomBoundaryCollector
             for (int curveIndex = 0; curveIndex < curves.Count; curveIndex++)
             {
                 (IList<XYZ> points, XYZ midpoint, double lengthMm) = curves[curveIndex];
-                ElementId resolvedId = state.Probe.Resolve(room, midpoint, points);
+                ElementId resolvedId = lengthMm >= DimensionThresholds.BoundaryIdPlanProbeMinSegmentLengthMm
+                    ? state.Probe.Resolve(midpoint, points)
+                    : ElementId.InvalidElementId;
 
                 if (resolvedId == ElementId.InvalidElementId)
                 {

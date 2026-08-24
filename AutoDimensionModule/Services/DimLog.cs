@@ -43,17 +43,17 @@ internal sealed class DimLog(ILogger? logger)
         }
     }
 
-    // Кривая контура длиннее BoundaryNoIdSkipMaxMm без ElementId (шар не нашёл видимый
+    // Кривая контура длиннее BoundaryNoIdSkipMaxMm без ElementId (плановый пробник не нашёл видимый
     // элемент периметральных категорий) — ERR: линия уходит в Invisible без привязки.
     public void NoId(double lengthMm) =>
         logger?.LogError("boundary-id {Room}: {LengthMm} mm no element", RoomLabel, (int)lengthMm);
 
-    // Привязка сработала (шар 2.5): строка `bound …` на комнату — только под Debug.
+    // Привязка сработала (плановый пробник 2.5): строка `bound …` на комнату — только под Debug.
     public void BoundFound(ElementId elementId, double lengthMm)
     {
         if (DebugEnabled)
         {
-            _boundHits.Add($"{TopologyXyz.GetRawElementId(elementId)} ({(int)lengthMm} mm sphere)");
+            _boundHits.Add($"{TopologyXyz.GetRawElementId(elementId)} ({(int)lengthMm} mm plan)");
         }
     }
 

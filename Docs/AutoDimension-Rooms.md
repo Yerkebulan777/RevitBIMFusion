@@ -69,7 +69,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 |-----|----------|
 | Merge и дотяг разрывов (2.8 / 2 / 6) | оси: \|sin\| **<** 1e-9; нормали: `Dot ≥ 1 − 1e-9` |
 | Hole-пары и nested (шаг 7) | те же оси: \|sin\| < 1e-9 |
-| IFC-петля (2.3), шар привязки (2.5) | \|sin\| < 1e-9 |
+| IFC-петля (2.3), стены плановой привязки (2.5) | параллельно: \|sin\| < 1e-9; перпендикулярно: \|dot\| < 1e-9 |
 | Дотяг до стены/Grid (3 / 7); Id размеров (7) | «строго перпендикулярна»: \|dot\| < 1e-9 (`VectorHelper.IsPerpendicular` на XYZ) |
 
 Периметр (`ContourParallelToleranceDeg` 3°) не входит — свой конвейер.
@@ -122,7 +122,7 @@ Along-gap для `Invisible` на шагах 2 и 6 — `InvisibleMergeAlongGapF
 
 ### 2.2 — (снято) BoundarySegment как источник ElementId
 
-`GetBoundarySegments` больше не источник Id. Геометрия грани — IFC (2.3); Id — шар 2.5.
+`GetBoundarySegments` больше не источник Id. Геометрия грани — IFC (2.3); Id — плановый пробник 2.5.
 
 ### 2.3 — IFC finish-контур
 
@@ -143,28 +143,25 @@ interior всегда остаётся слева от обхода (polygon-wit
 
 ### 2.5 — привязка кривой к элементу (ElementId)
 
-После `RegisterRoomPolygon` (2.4) для каждой оставленной IFC-кривой: наружная нормаль по winding
-(та же, что у finish-линий). Центр шара — середина кривой, сдвинутая на `BoundaryIdSphereOutwardMm`
-(50 мм) **наружу** помещения, Z = секущая плана (`ViewPlan.GetViewRange`, `PlanViewPlane.CutPlane`:
-отметка уровня + offset). Диаметр `BoundaryIdSphereDiameterMm` (50 мм). Solid в памяти (оборот
-полукруга) создаётся один раз, на документ не пишется; на сегмент —
-`SolidUtils.CreateTransformed` к центру шара.
+После `RegisterRoomPolygon` (2.4) для каждой оставленной IFC-кривой длиной не менее
+`BoundaryIdPlanProbeMinSegmentLengthMm` (50 мм) строится axis-aligned в мировых XY квадрат
+`BoundaryIdPlanProbeSizeMm` (150×150 мм) с центром в середине кривой. Z = секущая плана
+(`ViewPlan.GetViewRange`, `PlanViewPlane.CutPlane`: отметка уровня + offset).
 
-Поиск: кэш кандидатов собирается **один раз на прогон** (`RoomBoundarySphereProbe.Probe`:
+Поиск: кэш кандидатов собирается **один раз на прогон** (`RoomBoundaryElementProbe.Probe`:
 `FilteredElementCollector(document, view.Id)` ∩ `ElementMulticategoryFilter` (`OST_Walls` /
 `OST_StructuralColumns`), для каждого кандидата — бокс `get_BoundingBox(view)` (нет в виде —
-модельный бокс) и `Location` для тай-брейка). На кривую — AABB-префильтр в памяти в мировой
-системе модели (бокс кандидата ∩ AABB шара), затем по
-выжившим id-scoped `ElementIntersectsSolidFilter` — тот же точный clash-тест, что и раньше,
-без обхода вида на каждую кривую. Скрытая отделка в кандидаты не попадает. Разделители помещений шаром
-не ищем — вес `Invisible`, отсев на стадии 07. Из пересечений берётся элемент с минимальным
-XY-расстоянием центра шара до оси/`Location` (тай-брейк — порядок кэша).
+модельный бокс), `Location` и тесселированные конечные оси стены. Стена проходит, только если её
+осевая полоса с учётом `Wall.Width` пересекает квадрат и ось строго параллельна **или** строго
+перпендикулярна IFC-сегменту. Колонна проходит по пересечению Outline с квадратом на Cut Plane.
+Из кандидатов берётся элемент с минимальной XY-дистанцией; при равенстве — меньший `ElementId`.
+Разделители помещений пробником не ищем — вес `Invisible`, отсев на стадии 07.
 
 Кривая без ElementId и длиной ≤ `BoundaryNoIdSkipMaxMm` (50 мм) не становится сегментом
 и не пишется в лог. Длиннее → ERR
 `boundary-id {Room}: {LengthMm} mm no element` и вес `Invisible`
 (срез всегда на стадии 07, после геометрического фильтра). Привязка — DBG
-`bound {Room}: …` на комнату (id, длина, `sphere`).
+`bound {Room}: …` на комнату (id, длина, `plan`).
 
 ### 2.5a — вес грани
 
@@ -466,8 +463,8 @@ Merge — **внутри помещения**, только коллинеарн
 | `IfcLoopGapMm` | 500 мм | разрыв IFC-петли (2.3), если это не угол: больше — вставить ребро, меньше — середина коллинеарных; угол Г закрывается всегда; ElementId после этого |
 | `IfcLoopCollinearPerpMm` | 50 мм | max \|Δperp\| для «коллинеарны» при разрыве < `IfcLoopGapMm` |
 | `PostMergeMinLengthMm` | — | историческое имя порога 100 мм; актуальная таблица — `MinLengthMmForWeight` (стадия 07) |
-| `BoundaryIdSphereDiameterMm` | 50 мм | диаметр шара привязки ElementId (2.5) |
-| `BoundaryIdSphereOutwardMm` | 50 мм | сдвиг центра шара от середины IFC-сегмента наружу помещения (2.5) |
+| `BoundaryIdPlanProbeSizeMm` | 150 мм | сторона квадратного пробника ElementId в середине IFC-сегмента (2.5) |
+| `BoundaryIdPlanProbeMinSegmentLengthMm` | 50 мм | min длина IFC-сегмента для запуска планового пробника (2.5) |
 | `BoundaryIdRayMaxMm` | 300 мм | max дистанция `RayCast.NearestFaceAxis` (GeometryUtils; не шаг 2.5) |
 | `SmallRoomAreaM2` | 10 м² | шаг 2: ниже порога `Invisible` не участвует в локальном merge; шаг 6.2 `sharedSmall`. Совпадает с `RoomOffsetMediumAreaM2` случайно |
 | `SharedBoundaryKeepLengthMm` | 5000 мм | shared-дубликат длиннее порога сохраняется |
@@ -478,7 +475,7 @@ Merge — **внутри помещения**, только коллинеарн
 | `RoomOffsetLongLineLengthMm` / `ShortLineLengthMm` | 3000 / 1000 мм | пороги длины линии для поправки (шаг 3) |
 | `RoomOffsetLongLineDeltaMm` / `ShortLineDeltaMm` | +50 / −50 мм | поправка по длине линии (шаг 3, независимый if — складывается с поправкой площади) |
 | `RoomOffsetSmallAreaM2` / `MediumAreaM2` | 5 / 10 м² | границы ступеней offset (шаг 3) — `MediumAreaM2` совпадает с `SmallRoomAreaM2` случайно |
-| `RoomInteriorStepMm` / `RoomPolygonProbeMm` | 50 / 150 мм | inward-нормаль; `RoomPolygonProbeMm` — также допуск сопоставления ребра полигона для наружной нормали шара 2.5. У finish-нормали свой, более узкий допуск — `GeometryHelper._finishEdgeMatchToleranceMm` (100 мм, не вынесен в `DimensionThresholds` — `RevitUtils` не ссылается на `AutoDimensionModule`) |
+| `RoomInteriorStepMm` / `RoomPolygonProbeMm` | 50 / 150 мм | inward-нормаль finish-линий. У finish-нормали свой допуск сопоставления ребра — `GeometryHelper._finishEdgeMatchToleranceMm` (100 мм, не вынесен в `DimensionThresholds` — `RevitUtils` не ссылается на `AutoDimensionModule`) |
 
 Единицы сравнений: длины с порогами (шаги 2, 4, 8) сравниваются в целых мм через
 `UnitManager.FootToWholeMm` — Revit хранит размеры в футах, и «3000 мм» в футах равно 2999.99… мм,

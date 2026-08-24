@@ -70,10 +70,10 @@ internal static class DimensionThresholds
     public const double MergePerpGapCeilingMm = 1000.0;
     // Max дистанция от середины кривой до грани стены вдоль луча (тесты RayCast / GeometryUtils).
     public const double BoundaryIdRayMaxMm = 300.0;
-    // Шаг 2.5: шар привязки ElementId — диаметр, сдвиг наружу от середины IFC-сегмента.
-    // Z центра = секущая Cut Plane диапазона вида. Хосты — Walls / Columns на виде (view.Id).
-    public const double BoundaryIdSphereDiameterMm = 50.0;
-    public const double BoundaryIdSphereOutwardMm = 50.0;
+    // Шаг 2.5: сторона квадратного пробника ElementId в плане. Центр = середина IFC-сегмента,
+    // Z = секущая Cut Plane. Хосты — Walls / Columns активного вида.
+    public const double BoundaryIdPlanProbeSizeMm = 150.0;
+    public const double BoundaryIdPlanProbeMinSegmentLengthMm = 50.0;
     // В сборе (шаг 2): IFC-кривая с ApproximateLength короче порога не становится сегментом (мелкие
     // ступени контура, мусор). На стадии 02 по видимости ничего не снимается.
     public const double PreMergeMinSegmentLengthMm = 25.0;
