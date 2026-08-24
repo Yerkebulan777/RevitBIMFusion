@@ -5,10 +5,6 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Результат закрытия коллинеарных разрывов finish-контура на стадии 02: линии с дотянутыми
-// концами и счётчик мостов для лога finish-closure. Угол Г не закрывается.
-internal sealed record RoomFinishClosure(List<RoomLine> Lines, int GapBridges);
-
 // Стадия 02, до локального merge: дотяг концов finish-линий — только коллинеарные разрывы
 // по тем же допускам, что у merge (параллельность и сонаправленные нормали VectorHelper 1e-9,
 // Δperp ≤ FinishBoundaryMergeMm, along-gap ≤ CollinearGapMm, ×3 с RoomHole). Линии не
@@ -23,19 +19,18 @@ internal static class RoomFinishGapCloser
     private static readonly double _holeCollinearGapFt = UnitManager.MmToFoot(DimensionThresholds.HoleCollinearMergeGap);
     private const double AlongEpsilon = 1e-9;
 
-    public static RoomFinishClosure Close(IReadOnlyList<RoomLine> roomLines)
+    public static List<RoomLine> Close(IReadOnlyList<RoomLine> roomLines)
     {
         var lines = new List<RoomLine>(roomLines);
-        int gapBridges = BridgeCollinearGaps(lines);
-        return new RoomFinishClosure(lines, gapBridges);
+        BridgeCollinearGaps(lines);
+        return lines;
     }
 
-    private static int BridgeCollinearGaps(List<RoomLine> lines)
+    private static void BridgeCollinearGaps(List<RoomLine> lines)
     {
         // Повторный проход, пока хоть один зазор закрылся: рост интервалов уменьшает соседние
         // зазоры, одиночного прохода по парам не всегда достаточно.
         bool changed = true;
-        int bridges = 0;
         while (changed)
         {
             changed = false;
@@ -45,14 +40,11 @@ internal static class RoomFinishGapCloser
                 {
                     if (BridgePair(lines, i, j))
                     {
-                        bridges++;
                         changed = true;
                     }
                 }
             }
         }
-
-        return bridges;
     }
 
     private static bool BridgePair(List<RoomLine> lines, int leftIndex, int rightIndex)

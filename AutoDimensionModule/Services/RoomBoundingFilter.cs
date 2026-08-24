@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
-using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -9,7 +8,7 @@ namespace AutoDimensionModule.Services;
 // Только из открытой транзакции: оркестратор коммитит её (авто-regen помещений), читает IFC, откатывает группу.
 internal static class RoomBoundingFilter
 {
-    public static void Apply(IList<Element> elements, ViewPlan view, DimLog log)
+    public static void Apply(IList<Element> elements, ViewPlan view)
     {
         if (elements.Count == 0)
         {
@@ -17,38 +16,26 @@ internal static class RoomBoundingFilter
         }
 
         Document doc = view.Document;
-        var stats = new Stats();
 
         foreach (Wall wall in EnumerateCandidates(elements, doc, view))
         {
-            ApplyTo(wall, view, stats);
+            ApplyTo(wall, view);
         }
-
-        log.Logger?.LogDebug(
-            "RB on {Enabled} off {Disabled}: thick {Thick}, insul {Insulation}, curtain {Curtain}, grouped {Grouped}",
-            stats._enabled,
-            stats._disabled,
-            stats._thick,
-            stats._insulation,
-            stats._curtain,
-            stats._grouped);
     }
 
     // Витраж/группа → skip; утеплитель → on; видимая ≥ 100 мм → on; невидимая 1…100 мм → off.
-    private static void ApplyTo(Wall wall, View view, Stats stats)
+    private static void ApplyTo(Wall wall, View view)
     {
         string? modelGroup = BoundaryWeightResolver.GetModelGroup(wall);
 
         if (BoundaryWeightResolver.IsCurtain(wall, modelGroup))
         {
-            stats._curtain++;
             return;
         }
 
         // Изменение члена группы вне Edit Group → Revit предлагает Ungroup.
         if (wall.GroupId != ElementId.InvalidElementId)
         {
-            stats._grouped++;
             return;
         }
 
@@ -60,12 +47,7 @@ internal static class RoomBoundingFilter
 
         if (modelGroup?.Contains(BoundaryWeightResolver.InsulationGroup) == true)
         {
-            stats._insulation++;
-            if (param.Set(1))
-            {
-                stats._enabled++;
-            }
-
+            _ = param.Set(1);
             return;
         }
 
@@ -75,23 +57,13 @@ internal static class RoomBoundingFilter
 
         if (visible && widthMm >= thresholdMm)
         {
-            stats._thick++;
-            if (param.Set(1))
-            {
-                stats._enabled++;
-            }
-
+            _ = param.Set(1);
             return;
         }
 
         if (!visible && widthMm > 0 && widthMm <= thresholdMm && param.AsInteger() != 0)
         {
-            if (param.Set(0))
-            {
-                stats._disabled++;
-            }
-
-            return;
+            _ = param.Set(0);
         }
     }
 
@@ -123,15 +95,5 @@ internal static class RoomBoundingFilter
                 yield return wall;
             }
         }
-    }
-
-    private sealed class Stats
-    {
-        public int _enabled;
-        public int _disabled;
-        public int _thick;
-        public int _insulation;
-        public int _curtain;
-        public int _grouped;
     }
 }

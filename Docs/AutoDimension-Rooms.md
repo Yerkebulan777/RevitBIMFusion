@@ -130,8 +130,8 @@ Along-gap для `Invisible` на шагах 2 и 6 — `InvisibleMergeAlongGapF
 `CurveLoop[]` по чистовой отделке (внутренняя поверхность стен с учётом штукатурки/облицовки).
 Нет петель (помещение не замкнуто) → комната пропускается.
 
-1. `CurveLoop.IsOpen()` — **до** любого отсева (сырое состояние «как отдал Revit»): счётчики в логе `IFC: closed {Closed}, open {Open}, empty {Empty}; gaps {Inserted}/{Corners}/{Collinear}` по `Room.Number`.
-2. Закрытие разрывов петли (`RoomIfcLoopCloser` / `LoopGapCloser`), каждый стык конец→начало (включая последняя↔первая): угол Г (оба конца не доходят до пересечения) — дотяг **всегда**; иначе разрыв > `IfcLoopGapMm` (500 мм) → вставить прямое ребро; разрыв ≤ 500 мм и коллинеарные (|Δperp| ≤ `IfcLoopCollinearPerpMm` 50 мм, параллельность 1e-9 (`VectorHelper`)) → оба конца на середину зазора. Счётчики вставок — `gaps`-часть той же строки `IFC: …`.
+1. `CurveLoop.IsOpen()` — **до** любого отсева (сырое состояние «как отдал Revit»): DBG `IFC open loop {Room}` / пустой контур — `IFC empty contour {Room}`.
+2. Закрытие разрывов петли (`RoomIfcLoopCloser` / `LoopGapCloser`), каждый стык конец→начало (включая последняя↔первая): угол Г (оба конца не доходят до пересечения) — дотяг **всегда**; иначе разрыв > `IfcLoopGapMm` (500 мм) → вставить прямое ребро; разрыв ≤ 500 мм и коллинеарные (|Δperp| ≤ `IfcLoopCollinearPerpMm` 50 мм, параллельность 1e-9 (`VectorHelper`)) → оба конца на середину зазора.
 3. Тесселляция кривых → только потом привязка ElementId (2.5).
 
 ### 2.4 — полигон комнаты
@@ -150,19 +150,21 @@ interior всегда остаётся слева от обхода (polygon-wit
 полукруга) создаётся один раз, на документ не пишется; на сегмент —
 `SolidUtils.CreateTransformed` к центру шара.
 
-Поиск на каждом сегменте: `FilteredElementCollector(document, view.Id)` ∩
-`ElementMulticategoryFilter` (`OST_Walls` / `OST_StructuralColumns`) ∩
-`LogicalAndFilter(BoundingBoxIntersectsFilter` AABB шара: центр ± радиус 25 мм,
-`ElementIntersectsSolidFilter)`. Скрытая отделка на вид не попадает. Разделители помещений шаром
+Поиск: кэш кандидатов собирается **один раз на прогон** (`RoomBoundarySphereProbe.Probe`:
+`FilteredElementCollector(document, view.Id)` ∩ `ElementMulticategoryFilter` (`OST_Walls` /
+`OST_StructuralColumns`), для каждого кандидата — бокс `get_BoundingBox(view)` (нет в виде —
+модельный бокс, переведённый в систему координат вида) и `Location` для тай-брейка). На кривую —
+AABB-префильтр в памяти (бокс кандидата ∩ AABB шара, центр шара в системе вида), затем по
+выжившим id-scoped `ElementIntersectsSolidFilter` — тот же точный clash-тест, что и раньше,
+без обхода вида на каждую кривую. Скрытая отделка в кандидаты не попадает. Разделители помещений шаром
 не ищем — вес `Invisible`, отсев на стадии 07. Из пересечений берётся элемент с минимальным
-XY-расстоянием центра шара до оси/`Location`.
+XY-расстоянием центра шара до оси/`Location` (тай-брейк — порядок кэша).
 
 Кривая без ElementId и длиной ≤ `BoundaryNoIdSkipMaxMm` (50 мм) не становится сегментом
 и не пишется в лог. Длиннее → ERR
 `boundary-id {Room}: {LengthMm} mm no element` и вес `Invisible`
-(срез всегда на стадии 07, после геометрического фильтра). Привязка — `bound:` в `Per-room pipeline`
-(id, длина, `sphere`). Счётчики в сводке `room-boundaries: …`:
-`no-id`, `sphere`, `short`, `gaps`.
+(срез всегда на стадии 07, после геометрического фильтра). Привязка — DBG
+`bound {Room}: …` на комнату (id, длина, `sphere`).
 
 ### 2.5a — вес грани
 
@@ -217,8 +219,8 @@ XY-расстоянием центра шара до оси/`Location`.
 
 Каждая кривая контура `Tessellate()` (совпавшие точки схлопываются) → линейные
 `RoomBoundarySegment(Room, ElementId, Weight, Line)`, по одному элементу на сегмент; дуги становятся
-ломаной. IFC-кривая короче `PreMergeMinSegmentLengthMm` (25 мм) в сегменты не идёт (лог `short {ShortCulled}` в `room-boundaries:`;
-это мелкие ступени контура — порог по `ApproximateLength` кривой, не по хорде тесселляции, иначе дуга
+ломаной. IFC-кривая короче `PreMergeMinSegmentLengthMm` (25 мм) в сегменты не идёт
+(это мелкие ступени контура — порог по `ApproximateLength` кривой, не по хорде тесселляции, иначе дуга
 развалилась бы). Точки кривой в полигон (2.4) всё равно попадают. Отсева по видимости здесь нет —
 вес `Invisible` разбирает шаг 2, уже по построенным `RoomLine`.
 
@@ -256,8 +258,7 @@ along-интервал. Повторный проход до пустого
 изменения (рост интервалов закрывает соседние зазоры).
 
 Линии веса `Invisible` в дотяге не участвуют — их правила (мост 50 мм / 1 % или снятие, малые
-комнаты < 10 м² — снятие до merge) остаются в `Merge` на 02. Лог: DBG
-`finish-closure (02): {Bridges} gaps bridged`.
+комнаты < 10 м² — снятие до merge) остаются в `Merge` на 02.
 
 ---
 
@@ -278,9 +279,6 @@ Merge — **внутри помещения**, только коллинеарн
 
 Правила группы: базис — самая длинная грань (остальные перепроецируются); вес — минимальный (самый
 приоритетный) из членов; `PerpOffset` — взвешенный по длине (`Σ perp·len / Σ len`).
-
-Сводки: `Per-room pipeline` (блок `Room …`, затем `N → M finish → K merged (02)`),
-`room-boundaries: {Raw}→{Finish}→{Local}; …`.
 
 ---
 
@@ -366,8 +364,7 @@ Merge — **внутри помещения**, только коллинеарн
 (1) строго перпендикулярная Grid пересекает вдоль-интервал линии → концы не двигаем — линия уже
 привязана к оси; (2) Grid в пределах `RoomHoleGridPriorityMm` (3000 мм) → тянем к Grid, даже если стена
 ближе; (3) Grid нет или дальше порога → ближайшая из Grid и стены: стена ближе Grid → стена, иначе Grid.
-Порога дальности нет — дыра привязывается к ближайшей перпендикулярной цели. Лог:
-`room-hole: pairs {Pairs}, ends {Hits} ({GridEnds} grid), dropped {Dropped}`.
+Порога дальности нет — дыра привязывается к ближайшей перпендикулярной цели.
 
 ### 6.2 — дубли shared-стены
 
@@ -395,8 +392,7 @@ Merge — **внутри помещения**, только коллинеарн
 6. кто выбывает: меньше `Rooms.Count` → она; равное число помещений → короче; равные длина и число помещений → меньшая сумма площадей `Rooms`; равны все три → больший табличный inward-offset (`ResolveRoomOffsetMm`, те же входы, что в шаге 3); равны все → обе остаются.
 
 Один проход: цепочка вложенности отсекает проигравших (меньше помещений, затем короче). Затем —
-отсев по длине/весу на выживших. Лог всей стадии:
-`line cull: {HoleResolved}→{Final}; shared {SharedSmall}, nested {Nested}, weight {Weight}`.
+отсев по длине/весу на выживших.
 Каждая удалённая дублем линия пишет DBG `room-drop final: {Reason}, {LengthMm} mm, rooms {Rooms}, ids {Ids}` (`shared` / `nested`). У `nested` хвост `; cover {CoverLengthMm} mm, rooms {CoverRooms}, ids {CoverIds}` — первая покрывающая в порядке списка (длина, комнаты, id границ).
 
 ### 6.4 — длина/вес
@@ -421,7 +417,7 @@ Merge — **внутри помещения**, только коллинеарн
 Оси — один `CollectWallAxes` на вид (тесселяция дуг, не витраж; толщина и видимость не фильтруются).
 Попадание — отрезок оси, не бесконечная прямая; дуговая стена с несколькими кусками даёт один Id.
 Параллельная Bound-стена в пересечения не попадает — она уже есть как BoundId.
-Чистая геометрия — `RoomLineDimensionIds.Collect` (net8-тесты). После cull TX размеров вызывает `PlanLineDimensioner.TryCreate` по `RoomLine.DimensionElementIds`: перед `NewDimension` линия удлиняется на `DimensionLineOverhangMm` (50 мм) с каждого конца; несущие колонны из Id пропускаются; стена вдоль или поперёк → только грани с нормалью вдоль размерной линии (`HostObjectUtils.GetSideFaces`, иначе solid). Грани за пределами заданной линии отсекаются (центр грани, проекция на ось, до overhang). Параллельные грани стен с Δalong ≤ `NearbyParallelFaceMm` (25 мм) — одна ссылка (`DimensionFacePick`: тоньше; при равной толщине — длиннее). Along/Crossing — `LineDimensionWitness` (`VectorHelper` 1e-9); параллельность грани — `VectorHelper.IsParallel` (`CrossProduct.IsAlmostEqualTo(XYZ.Zero)`). Cut-edge торцов не берутся. < 2 ссылок → пропуск. Тип размера — выбранный в диалоге горизонтальный или вертикальный (`PlanDimensionOptions.ForDirection`). Лог: `dimensions: created {Created}, skip {Skip}`; на каждый пропуск DBG `dimensions skip: {Reason}, refs {Refs}, faces {Faces}, edges {Edges}, ids {Ids}, miss {Miss}` (`no-ids` / `refs` / `create`); колонны — DBG `dimensions column-skip: {Ids}`.
+Чистая геометрия — `RoomLineDimensionIds.Collect` (net8-тесты). После cull TX размеров вызывает `PlanLineDimensioner.TryCreate` по `RoomLine.DimensionElementIds`: перед `NewDimension` линия удлиняется на `DimensionLineOverhangMm` (50 мм) с каждого конца; несущие колонны из Id пропускаются; стена вдоль или поперёк → только грани с нормалью вдоль размерной линии (`HostObjectUtils.GetSideFaces`, иначе solid). Грани за пределами заданной линии отсекаются (центр грани, проекция на ось, до overhang). Параллельные грани стен с Δalong ≤ `NearbyParallelFaceMm` (25 мм) — одна ссылка (`DimensionFacePick`: тоньше; при равной толщине — длиннее). Along/Crossing — `LineDimensionWitness` (`VectorHelper` 1e-9); параллельность грани — `VectorHelper.IsParallel` (`CrossProduct.IsAlmostEqualTo(XYZ.Zero)`). Cut-edge торцов не берутся. < 2 ссылок → пропуск. Тип размера — выбранный в диалоге горизонтальный или вертикальный (`PlanDimensionOptions.ForDirection`). На каждый пропуск DBG `dimensions skip: {Reason}, refs {Refs}, faces {Faces}, edges {Edges}, ids {Ids}, miss {Miss}` (`no-ids` / `refs` / `create`); колонны — DBG `dimensions column-skip: {Ids}`.
 
 ---
 
@@ -435,7 +431,6 @@ Merge — **внутри помещения**, только коллинеарн
    `03 DIM Merge` / `04 DIM Offset` / `05 DIM Extend` / `05 DIM Invisible` / `05 DIM BeforeCull` / `05 DIM CrossMerge` / `06 DIM AfterCull` / `06 DIM Cull` / `07 DIM Cull` / `07 DIM Final` / `07 DIM Normal` / `08 DIM Final` / `08 DIM Normal`.
    Создаются (если ещё нет) стили `01 DIM Perim` и `07 DIM Finish`. Пользовательские подкатегории
    линий не удаляются: Revit не сохраняет Delete+NewSubcategory того же имени в одной TX.
-   Лог: `debug-линии: удалено …`, `debug-линии: perimeter {Perimeter}, rooms {Room}`.
 1. Построение `Line` для размера: `CanonicalLineBuilder.Build` — along-пределы из merge (шаги 2 и 6) и дотягивания (шаг 3); вырожденный span ≈ 0 → пропуск. В `TryCreate` концы удлиняются на `DimensionLineOverhangMm` (50 мм).
 
 ---

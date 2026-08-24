@@ -79,37 +79,34 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 PlanLineDimensioner.RemovePrevious(
                     doc, view, [options.HorizontalDimensionType, options.VerticalDimensionType], log.Logger);
 
-                int created = 0;
-                int skip = 0;
                 foreach (PerimeterContour.ContourLine contourLine in perimeterLines)
                 {
                     DimensionType dimensionType = options.ForDirection(contourLine.Geometry.Direction);
-                    Tally(
+                    ApplyTextShift(
                         PlanLineDimensioner.TryCreate(
                             view, contourLine.Geometry, contourLine.DimensionElementIds, dimensionType, log.Logger),
                         contourLine.Geometry.Direction,
-                        textShiftSizings[dimensionType.Id]);
+                        textShiftSizings[dimensionType.Id],
+                        log.Logger);
                 }
 
                 foreach (RoomLine roomLine in roomLines)
                 {
                     if (!TryBuildDimensionLine(view, roomLine, out Line dimLine))
                     {
-                        skip++;
                         continue;
                     }
 
                     DimensionType dimensionType = options.ForDirection(dimLine.Direction);
-                    Tally(
+                    ApplyTextShift(
                         PlanLineDimensioner.TryCreate(
                             view, dimLine, roomLine.DimensionElementIds, dimensionType, log.Logger),
                         dimLine.Direction,
-                        textShiftSizings[dimensionType.Id]);
+                        textShiftSizings[dimensionType.Id],
+                        log.Logger);
                 }
 
-                log.Logger?.LogInformation("dimensions: created {Created}, skip {Skip}", created, skip);
-
-                void Tally(Dimension? dimension, XYZ direction, DimensionTextShiftSizing textShiftSizing)
+                void ApplyTextShift(Dimension? dimension, XYZ direction, DimensionTextShiftSizing textShiftSizing, ILogger? shiftLogger)
                 {
                     if (dimension is not null)
                     {
@@ -118,12 +115,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                             textShiftSizing.MeasureWidth,
                             extraGapModelFt: 0,
                             preferredAlong: direction,
-                            logger: log.Logger);
-                        created++;
-                    }
-                    else
-                    {
-                        skip++;
+                            logger: shiftLogger);
                     }
                 }
             },
@@ -136,7 +128,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 roomLines.Count);
         }
 
-        GeometryHelper.LogRoomSideNormalSummary(log.Logger);
+        GeometryHelper.ClearRoomPolygonCache();
 
         return DimensionResult.Success();
     }
@@ -200,44 +192,35 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         ElementId finalStyle = PlanDebugLineHelper.EnsureLineStyle(
             doc, DebugWorksets.FinalName, DebugWorksets.FinalColor);
 
-        int perimeterDrawn = DrawContourDebugLines(
-            view, perimeterLines, DebugWorksets.PerimeterColor, perimeterStyle, logger);
-        int roomDrawn = DrawRoomDebugLines(view, roomLines, finalStyle, logger);
-        logger?.LogDebug("debug-линии: perimeter {Perimeter}, rooms {Room}", perimeterDrawn, roomDrawn);
+        DrawContourDebugLines(view, perimeterLines, DebugWorksets.PerimeterColor, perimeterStyle, logger);
+        DrawRoomDebugLines(view, roomLines, finalStyle, logger);
     }
 
-    private static int DrawContourDebugLines(
+    private static void DrawContourDebugLines(
         View view,
         IReadOnlyList<PerimeterContour.ContourLine> lines,
         Color color,
         ElementId lineStyleId,
         ILogger? logger)
     {
-        int drawn = 0;
         foreach (PerimeterContour.ContourLine contourLine in lines)
         {
-            if (PlanDebugLineHelper.TryDraw(
-                    view.Document,
-                    view,
-                    contourLine.Geometry,
-                    color,
-                    PlanDebugLineHelper.ThinWeight,
-                    logger,
-                    out _,
-                    "perimeter contour",
-                    lineStyleId: lineStyleId))
-            {
-                drawn++;
-            }
+            _ = PlanDebugLineHelper.TryDraw(
+                view.Document,
+                view,
+                contourLine.Geometry,
+                color,
+                PlanDebugLineHelper.ThinWeight,
+                logger,
+                out _,
+                "perimeter contour",
+                lineStyleId: lineStyleId);
         }
-
-        return drawn;
     }
 
-    private static int DrawRoomDebugLines(
+    private static void DrawRoomDebugLines(
         View view, List<RoomLine> lines, ElementId lineStyleId, ILogger? logger)
     {
-        int drawn = 0;
         foreach (RoomLine roomLine in lines)
         {
             if (!TryBuildDimensionLine(view, roomLine, out Line dimLine))
@@ -245,22 +228,17 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 continue;
             }
 
-            if (PlanDebugLineHelper.TryDraw(
-                    view.Document,
-                    view,
-                    dimLine,
-                    DebugWorksets.FinalColor,
-                    PlanDebugLineHelper.ThinWeight,
-                    logger,
-                    out _,
-                    "room-lines: room",
-                    lineStyleId: lineStyleId))
-            {
-                drawn++;
-            }
+            _ = PlanDebugLineHelper.TryDraw(
+                view.Document,
+                view,
+                dimLine,
+                DebugWorksets.FinalColor,
+                PlanDebugLineHelper.ThinWeight,
+                logger,
+                out _,
+                "room-lines: room",
+                lineStyleId: lineStyleId);
         }
-
-        return drawn;
     }
 
     // Периметр: контур (шаг 3) → offset наружу. Hang не образмериваются и не рисуются.
@@ -314,7 +292,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             if (grouped)
             {
                 _ = TransactionHelper.CreateTransaction(
-                    doc, "Temp room bounding", () => RoomBoundingFilter.Apply(collected, view, log), log.Logger);
+                    doc, "Temp room bounding", () => RoomBoundingFilter.Apply(collected, view), log.Logger);
             }
 
             return CollectRoomBoundaries(view, log);
@@ -336,10 +314,10 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         List<RoomLine> localMerged = RoomBoundaryCollector.CollectBoundaryLines(rooms, view, log);
         log.Flush();
 
-        List<RoomLine> offset = RoomOffsetLineBuilder.ApplyOffset(localMerged, log);
+        List<RoomLine> offset = RoomOffsetLineBuilder.ApplyOffset(localMerged);
         List<RoomLine> extended = RoomLineWallExtender.Extend(offset, view);
         List<RoomLine> crossMerged = RoomLineMerger.Merge(extended);
-        List<RoomLine> holeResolved = RoomHolePairResolver.Apply(crossMerged, view, log);
+        List<RoomLine> holeResolved = RoomHolePairResolver.Apply(crossMerged, view);
         List<RoomLine> culled = RoomBoundaryFilter.Apply(holeResolved, log);
         return RoomLineDimensionIdCollector.Attach(culled, view);
     }

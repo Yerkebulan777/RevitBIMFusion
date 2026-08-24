@@ -29,9 +29,6 @@ internal static class RoomBoundaryFilter
         Dictionary<ElementId, List<RoomLine>> byBoundaryElement = BuildBoundaryElementIndex(holeResolvedLines);
 
         var final = new List<RoomLine>(holeResolvedLines.Count);
-        int filteredSharedSmall = 0;
-        int filteredNested = 0;
-        int filteredWeight = 0;
 
         for (int lineIndex = 0; lineIndex < holeResolvedLines.Count; lineIndex++)
         {
@@ -48,7 +45,6 @@ internal static class RoomBoundaryFilter
                     roomAreaSums[lineIndex]))
             {
                 LogDroppedLine(log, "shared", line, lineLengthMm);
-                filteredSharedSmall++;
                 continue;
             }
 
@@ -77,7 +73,6 @@ internal static class RoomBoundaryFilter
             if (cover is not null)
             {
                 LogDroppedLine(log, "nested", line, lineLengthMm, cover);
-                filteredNested++;
                 continue;
             }
 
@@ -91,20 +86,11 @@ internal static class RoomBoundaryFilter
                         FormatShortIds(line));
                 }
 
-                filteredWeight++;
                 continue;
             }
 
             final.Add(line);
         }
-
-        log.Logger?.LogDebug(
-            "line cull: {HoleResolved}→{Final}; shared {SharedSmall}, nested {Nested}, weight {Weight}",
-            holeResolvedLines.Count,
-            final.Count,
-            filteredSharedSmall,
-            filteredNested,
-            filteredWeight);
 
         return final;
     }

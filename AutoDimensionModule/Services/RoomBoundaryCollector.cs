@@ -4,6 +4,7 @@ using Autodesk.Revit.DB.IFC;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
+using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -11,11 +12,10 @@ namespace AutoDimensionModule.Services;
 internal static class RoomBoundaryCollector
 {
     // Буферы, кэш и контекст одного прогона CollectBoundaryLines — общие для всех комнат уровня.
-    private sealed class CollectState(ViewPlan view, Solid? probeSphere, double cutPlaneZ, DimLog log)
+    private sealed class CollectState(ViewPlan view, RoomBoundarySphereProbe.Probe probe, DimLog log)
     {
         public readonly ViewPlan View = view;
-        public readonly Solid? ProbeSphere = probeSphere;
-        public readonly double CutPlaneZ = cutPlaneZ;
+        public readonly RoomBoundarySphereProbe.Probe Probe = probe;
         public readonly DimLog Log = log;
 
         public readonly List<RoomBoundarySegment> Segments = new(100);
@@ -61,11 +61,10 @@ internal static class RoomBoundaryCollector
 
 
     // Стадия 02 (Finish → локальный merge). Выход — только локально смерженные линии:
-    // finish-снимок отдельно не нужен, счётчики finish/local копятся в DimLog.FinishRoom.
-    // Offset + дотяг/отсев (03) и шаги 6–7 — в CollectRoomBoundaries.
+    // finish-снимок отдельно не нужен. Offset + дотяг/отсев (03) и шаги 6–7 — в CollectRoomBoundaries.
     public static List<RoomLine> CollectBoundaryLines(IEnumerable<Room> rooms, ViewPlan view, DimLog log)
     {
-        var state = new CollectState(view, RoomBoundarySphereProbe.TryCreateSphere(), RoomBoundarySphereProbe.CutPlaneElevation(view), log);
+        var state = new CollectState(view, new RoomBoundarySphereProbe.Probe(view), log);
 
         foreach (Room room in rooms)
         {
@@ -79,88 +78,48 @@ internal static class RoomBoundaryCollector
     {
         state.Segments.Clear();
         state.Log.BeginRoom(room);
+        ProcessRoom(state, room);
 
-        IfcKind ifc = ProcessRoom(state, room);
-
-        // Стадия 02 забирает полный контур комнаты, без отсева по видимости. Дотяг коллинеарных
-        // разрывов — до локального merge, чтобы мост вошёл в снимок 02. Угол Г не закрывается.
+        // Дотяг коллинеарных разрывов — до локального merge, чтобы мост вошёл в снимок 02.
+        // Угол Г не закрывается.
         List<RoomLine> roomFinish = RoomOffsetLineBuilder.Build(state.Segments, state.Log);
-        RoomFinishClosure finishClosure = RoomFinishGapCloser.Close(roomFinish);
-        state.Log.FinishClosure(finishClosure.GapBridges);
+        List<RoomLine> bridged = RoomFinishGapCloser.Close(roomFinish);
 
-        // Стадия 02: жадный merge внутри комнаты, только коллинеарная склейка
-        // (перпендикулярные углы не дотягиваются). Чисто Invisible остаются
-        // на снимке 02 (в малой комнате — без участия в локальном merge)
-        // и снимаются на стадии 07 (`Invisible always`) — после геометрического фильтра.
-        List<RoomLine> roomLocal = RoomLineMerger.MergeInsideRoom(finishClosure.Lines);
-        state.LocalMerged.AddRange(roomLocal);
-
-        state.Log.FinishRoom(
-            state.Segments.Count,
-            roomFinish.Count,
-            roomLocal.Count,
-            emptyIfc: ifc == IfcKind.Empty,
-            openIfc: ifc == IfcKind.Open);
+        // Жадный merge внутри комнаты, только коллинеарная склейка (перпендикулярные углы
+        // не дотягиваются). Чисто Invisible остаются и снимаются на стадии 07 (`Invisible always`)
+        // — после геометрического фильтра.
+        state.LocalMerged.AddRange(RoomLineMerger.MergeInsideRoom(bridged));
     }
 
     // Обход IFC-петель: (0) закрытие разрывов (вставка / угол / середина) до ElementId;
     // (1) тесселляция + полигон (площадь → внешний = max |area|); RegisterRoomPolygon;
     // (2) шар Ø50 мм на секущей плана (View Range Cut Plane), центр = середина + 50 мм наружу
-    // → видимый элемент OST_Walls / OST_StructuralColumns (collector по view.Id). Без ElementId и длина
-    // ≤ BoundaryNoIdSkipMaxMm — сегмент не создаётся и не логируется; длиннее → вес
+    // → видимый элемент OST_Walls / OST_StructuralColumns (кэш прогона, шаг 2.5). Без ElementId
+    // и длина ≤ BoundaryNoIdSkipMaxMm — сегмент не создаётся и не логируется; длиннее → вес
     // Invisible → отсев на стадии 07.
-    private enum IfcKind { Closed, Open, Empty }
-
-    private static IfcKind ProcessRoom(CollectState state, Room room)
+    private static void ProcessRoom(CollectState state, Room room)
     {
         IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true) ?? Array.Empty<CurveLoop>();
 
-        IfcKind ifc = ClassifyIfc(curveLoops, state.Log);
+        LogIfcContour(curveLoops, state.Log);
 
         var loopBuffers = new List<(List<(IList<XYZ> Points, XYZ Midpoint, double LengthMm)> Curves, List<XYZ> Polygon, double AbsArea)>(curveLoops.Count);
 
         foreach (CurveLoop curveLoop in curveLoops)
         {
             var polygon = new List<XYZ>();
-
             var curves = new List<(IList<XYZ> Points, XYZ Midpoint, double LengthMm)>();
 
-            // Стадия 02 рисует ровно эти кривые: всё, что не попало в curves, оставляет в контуре
-            // разрыв. Меряем его по цепочке оставленных кривых (последняя замыкается на первую).
-            XYZ? firstKeptStart = null;
-            XYZ? lastKeptEnd = null;
-
-            (List<Curve> Curves, int Inserted, int Corners, int Collinear) = RoomIfcLoopCloser.Close(curveLoop);
-            state.Log.IfcGaps(Inserted, Corners, Collinear);
-
-            foreach (Curve curve in Curves)
+            foreach (Curve curve in RoomIfcLoopCloser.Close(curveLoop))
             {
                 IList<XYZ> points = curve.Tessellate();
                 AppendPolygonPoints(points, polygon);
 
                 double lengthMm = UnitManager.FootToWholeMm(curve.ApproximateLength);
-                XYZ midpoint = curve.Evaluate(0.5, true);
-
-                if (lengthMm < DimensionThresholds.PreMergeMinSegmentLengthMm)
+                if (lengthMm >= DimensionThresholds.PreMergeMinSegmentLengthMm)
                 {
-                    state.Log.ShortCulled();
-                    continue;
+                    curves.Add((points, curve.Evaluate(0.5, true), lengthMm));
                 }
-
-                if (lastKeptEnd is not null)
-                {
-                    MeasureGap(lastKeptEnd, curve.GetEndPoint(0), state.Log);
-                }
-
-                firstKeptStart ??= curve.GetEndPoint(0);
-                lastKeptEnd = curve.GetEndPoint(1);
-
-                curves.Add((points, midpoint, lengthMm));
-            }
-
-            if (firstKeptStart is not null && lastKeptEnd is not null)
-            {
-                MeasureGap(lastKeptEnd, firstKeptStart, state.Log);
             }
 
             loopBuffers.Add((curves, polygon, AbsPolygonArea(polygon)));
@@ -206,8 +165,7 @@ internal static class RoomBoundaryCollector
             for (int curveIndex = 0; curveIndex < curves.Count; curveIndex++)
             {
                 (IList<XYZ> points, XYZ midpoint, double lengthMm) = curves[curveIndex];
-                ElementId resolvedId = RoomBoundarySphereProbe.Resolve(
-                    state.View, room, midpoint, points, state.ProbeSphere, state.CutPlaneZ);
+                ElementId resolvedId = state.Probe.Resolve(room, midpoint, points);
 
                 if (resolvedId == ElementId.InvalidElementId)
                 {
@@ -225,48 +183,30 @@ internal static class RoomBoundaryCollector
 
                 BoundaryWeight weight = ResolveWeight(state, resolvedId, isHole);
 
-                // Контур 02 DIM Finish показывает грань как есть — отсева по видимости на шаге 2 нет.
-                AddSegments(room, resolvedId, weight, points, state.Segments);
-            }
-        }
-
-        return ifc;
+                 // Контур 02 DIM Finish показывает грань как есть — отсева по видимости на шаге 2 нет.
+                 AddSegments(room, resolvedId, weight, points, state.Segments);
+             }
+         }
     }
 
-    // Сводка IsOpen() по IFC-петлям комнаты: любая открытая петля (внешняя или дыра) → разомкнут.
-    private static IfcKind ClassifyIfc(IList<CurveLoop> loops, DimLog log)
+    // Замкнутость IFC-петель комнаты (DBG, сразу): пустой контур или любая открытая петля
+    // (внешняя или дыра) — контур разомкнут.
+    private static void LogIfcContour(IList<CurveLoop> loops, DimLog log)
     {
         if (loops.Count == 0)
         {
-            log.IfcEmpty();
-            return IfcKind.Empty;
+            log.Logger?.LogDebug("IFC empty contour {Room}", log.RoomLabel);
+            return;
         }
 
         foreach (CurveLoop loop in loops)
         {
             if (loop.IsOpen())
             {
-                log.IfcOpen();
-                return IfcKind.Open;
+                log.Logger?.LogDebug("IFC open loop {Room}", log.RoomLabel);
+                return;
             }
         }
-
-        log.IfcClosed();
-        return IfcKind.Closed;
-    }
-
-
-    // Разрыв цепочки finish-кривых (стадия 02): всё, что дальше 1 мм, — дыра в контуре помещения.
-    private static void MeasureGap(XYZ from, XYZ to, DimLog log)
-    {
-        double gapMm = UnitManager.FootToWholeMm(from.DistanceTo(to));
-
-        if (gapMm <= 1.0)
-        {
-            return;
-        }
-
-        log.ContourGap(gapMm);
     }
 
 

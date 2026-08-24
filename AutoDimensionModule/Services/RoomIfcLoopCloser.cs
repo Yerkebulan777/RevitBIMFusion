@@ -15,7 +15,7 @@ internal static class RoomIfcLoopCloser
     private static readonly double _parallelSin = SegmentMergePredicate.AlmostEqualTolerance;
 
 
-    internal static (List<Curve> Curves, int Inserted, int Corners, int Collinear) Close(CurveLoop loop)
+    internal static List<Curve> Close(CurveLoop loop)
     {
         var source = new List<Curve>();
         foreach (Curve curve in loop)
@@ -25,7 +25,7 @@ internal static class RoomIfcLoopCloser
 
         if (source.Count == 0)
         {
-            return (source, 0, 0, 0);
+            return source;
         }
 
         var segments = new List<PlanarSegment>(source.Count);
@@ -41,7 +41,7 @@ internal static class RoomIfcLoopCloser
 
         if (closed.Inserted == 0 && closed.Corners == 0 && closed.Collinear == 0)
         {
-            return (source, closed.Inserted, closed.Corners, closed.Collinear);
+            return source;
         }
 
         double z = source[0].GetEndPoint(0).Z;
@@ -52,6 +52,6 @@ internal static class RoomIfcLoopCloser
             result.Add(Line.CreateBound(TopologyXyz.ToXyz(segment.Start, z), TopologyXyz.ToXyz(segment.End, z)));
         }
 
-        return (result, closed.Inserted, closed.Corners, closed.Collinear);
+        return result;
     }
 }

@@ -12,7 +12,7 @@ internal static class RoomHolePairResolver
     private static readonly double GridPriorityFt =
         UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
 
-    public static List<RoomLine> Apply(IReadOnlyList<RoomLine> lines, View view, DimLog log)
+    public static List<RoomLine> Apply(IReadOnlyList<RoomLine> lines, View view)
     {
         if (lines.Count == 0)
         {
@@ -22,8 +22,6 @@ internal static class RoomHolePairResolver
         List<(int Left, int Right)> pairs = CollectGreedyPairs(lines);
         var winnerByIndex = new Dictionary<int, RoomLine>(pairs.Count);
         var loserIndices = new HashSet<int>();
-        int extendedEnds = 0;
-        int gridEnds = 0;
 
         if (pairs.Count > 0)
         {
@@ -33,18 +31,9 @@ internal static class RoomHolePairResolver
 
             foreach ((int left, int right) in pairs)
             {
-                RoomLine leftLine = lines[left];
-                RoomLine rightLine = lines[right];
-                bool leftWins = CompareWinner(leftLine, rightLine, targets) <= 0;
-                int winnerIndex = leftWins ? left : right;
-                int loserIndex = leftWins ? right : left;
-
-                (RoomLine extended, int ends, int grids) = ExtendWinner(
-                    leftWins ? leftLine : rightLine, targets);
-                winnerByIndex[winnerIndex] = extended;
-                extendedEnds += ends;
-                gridEnds += grids;
-                _ = loserIndices.Add(loserIndex);
+                bool leftWins = CompareWinner(lines[left], lines[right], targets) <= 0;
+                winnerByIndex[leftWins ? left : right] = ExtendWinner(leftWins ? lines[left] : lines[right], targets);
+                _ = loserIndices.Add(leftWins ? right : left);
             }
         }
 
@@ -59,13 +48,6 @@ internal static class RoomHolePairResolver
 
             result.Add(winnerByIndex.TryGetValue(index, out RoomLine? extended) ? extended : lines[index]);
         }
-
-        log.Logger?.LogDebug(
-            "room-hole: pairs {Pairs}, ends {Hits} ({GridEnds} grid), dropped {Dropped}",
-            pairs.Count,
-            extendedEnds,
-            gridEnds,
-            loserIndices.Count);
 
         return result;
     }
@@ -264,23 +246,17 @@ internal static class RoomHolePairResolver
         }
     }
 
-    // Дотяг победителя — только AlongMin/AlongMax. Правило концов — RoomHoleGridReach.ResolveEnds;
-    // grid-счётчик — для сводки лога.
-    private static (RoomLine Extended, int ExtendedEnds, int GridEnds) ExtendWinner(
-        RoomLine winner,
-        RoomHoleGridReach.HoleTargets targets)
+    // Дотяг победителя — только AlongMin/AlongMax. Правило концов — RoomHoleGridReach.ResolveEnds.
+    private static RoomLine ExtendWinner(RoomLine winner, RoomHoleGridReach.HoleTargets targets)
     {
         (RoomHoleGridReach.Reach minReach, RoomHoleGridReach.Reach maxReach) =
             RoomHoleGridReach.ResolveEnds(SpanOf(winner), targets, GridPriorityFt);
 
-        return (winner with
+        return winner with
         {
             AlongMin = winner.AlongMin - minReach.Distance,
             AlongMax = winner.AlongMax + maxReach.Distance,
-        },
-        (minReach.Distance > 0 ? 1 : 0) + (maxReach.Distance > 0 ? 1 : 0),
-        (minReach.Target == RoomHoleGridReach.ReachTarget.Grid ? 1 : 0)
-            + (maxReach.Target == RoomHoleGridReach.ReachTarget.Grid ? 1 : 0));
+        };
     }
 
     private static RoomLineCornerJoin.AxisSpan SpanOf(RoomLine line) =>

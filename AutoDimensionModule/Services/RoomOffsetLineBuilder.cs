@@ -39,37 +39,17 @@ internal static class RoomOffsetLineBuilder
     }
 
     // Табличный inward-offset после merge: площадь — max среди Rooms, длина — всей линии.
-    public static List<RoomLine> ApplyOffset(IReadOnlyList<RoomLine> lines, DimLog log)
+    public static List<RoomLine> ApplyOffset(IReadOnlyList<RoomLine> lines)
     {
         var offset = new List<RoomLine>(lines.Count);
-        int multiRoom = 0;
-        double minOffsetMm = double.PositiveInfinity;
-        double maxOffsetMm = double.NegativeInfinity;
 
         foreach (RoomLine line in lines)
         {
-            if (line.Rooms.Count > 1)
-            {
-                multiRoom++;
-            }
-
             double roomAreaM2 = UnitManager.FootSqToMeterSq(line.Rooms.Max(static room => room.Area));
             double lengthMm = UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
             XYZ normal = TopologyXyz.ToXyz(line.Perpendicular);
             double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, lengthMm, normal.X, normal.Y);
-            minOffsetMm = Math.Min(minOffsetMm, offsetMm);
-            maxOffsetMm = Math.Max(maxOffsetMm, offsetMm);
             offset.Add(line with { PerpOffset = line.PerpOffset + UnitManager.MmToFoot(offsetMm) });
-        }
-
-        if (offset.Count > 0)
-        {
-            log.Logger?.LogDebug(
-                "room-offset: {Count} lines, multi {Multi}, {Min}…{Max} mm",
-                offset.Count,
-                multiRoom,
-                (int)Math.Round(minOffsetMm),
-                (int)Math.Round(maxOffsetMm));
         }
 
         return offset;
