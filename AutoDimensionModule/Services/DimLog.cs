@@ -12,6 +12,10 @@ internal sealed class DimLog(ILogger? logger)
 {
     public ILogger? Logger => logger;
 
+    // Пер-кривые накопления (bound:/invisible-bound/Per-room блок) нужны только под Debug:
+    // с выключенным Debug горячий цикл сбора границ не платит за строки, которые не будут написаны.
+    public bool DebugEnabled { get; } = logger?.IsEnabled(LogLevel.Debug) ?? false;
+
     public static string FormatRoomNumber(Room room)
     {
         string number = room.Number;
@@ -27,7 +31,9 @@ internal sealed class DimLog(ILogger? logger)
     private int _gapInserted, _gapCorners, _gapCollinear;
     private int _finishBridges;
     private int _ifcClosed, _ifcOpen, _ifcEmpty;
+    private int _finishTotal, _localTotal;
     private readonly HashSet<string> _unrecognizedGroups = new(StringComparer.Ordinal);
+    private readonly HashSet<ElementId> _missingBoundaryReported = [];
 
     // Per-room блок: снимок счётчиков на BeginRoom → дельты на FinishRoom.
     private readonly StringBuilder _passes = new();
@@ -37,12 +43,19 @@ internal sealed class DimLog(ILogger? logger)
     public void ShortCulled() => _shortCulled++;
 
     // Кривые веса Invisible копятся до конца комнаты — одна DBG-строка, уникальные id.
+    // Вызов — только под DebugEnabled (guard в RoomBoundaryCollector.ResolveWeight).
     public void InvisibleWeight(ElementId elementId, string reason, int widthMm, string? group) =>
         _invisibleHits.Add(new InvisibleBoundLog.Hit(TopologyXyz.GetRawElementId(elementId), reason, widthMm, group));
 
-    // Валидный ElementId не резолвится в элемент документа (связанный файл / удалён) — WRN.
-    public void MissingBoundaryElement(ElementId elementId) =>
-        logger?.LogWarning("boundary-element {Room}: id {ElementId} missing", RoomLabel, elementId);
+    // Валидный ElementId не резолвится в элемент документа (связанный файл / удалён) — WRN
+    // один раз на элемент прогона (дедуп здесь, а не в hint-кэше — кэш ленивый под Debug).
+    public void MissingBoundaryElement(ElementId elementId)
+    {
+        if (_missingBoundaryReported.Add(elementId))
+        {
+            logger?.LogWarning("boundary-element {Room}: id {ElementId} missing", RoomLabel, elementId);
+        }
+    }
 
     // Кривая контура длиннее BoundaryNoIdSkipMaxMm без ElementId (шар не пересёк видимый
     // элемент периметральных категорий) — ERR: линия уходит в Invisible без привязки.
@@ -52,15 +65,15 @@ internal sealed class DimLog(ILogger? logger)
         logger?.LogError("boundary-id {Room}: {LengthMm} mm no element", RoomLabel, (int)lengthMm);
     }
 
-    // Привязка сработала (шар 2.5): счётчики сводки и строка `bound:` в Per-room pipeline.
-    public void BoundFound(ElementId elementId, double lengthMm, string source)
+    // Привязка сработала (шар 2.5): счётчик сводки и строка `bound:` в Per-room pipeline.
+    public void BoundFound(ElementId elementId, double lengthMm)
     {
-        if (source == "sphere")
-        {
-            _sphereResolved++;
-        }
+        _sphereResolved++;
 
-        _boundHits.Add($"{TopologyXyz.GetRawElementId(elementId)} ({(int)lengthMm} mm {source})");
+        if (DebugEnabled)
+        {
+            _boundHits.Add($"{TopologyXyz.GetRawElementId(elementId)} ({(int)lengthMm} mm sphere)");
+        }
     }
 
     public void IfcClosed() => _ifcClosed++;
@@ -93,6 +106,13 @@ internal sealed class DimLog(ILogger? logger)
     public void FinishRoom(int segments, int finish, int local, bool emptyIfc, bool openIfc)
     {
         _segments += segments;
+        _finishTotal += finish;
+        _localTotal += local;
+
+        if (!DebugEnabled)
+        {
+            return;
+        }
 
         if (_passes.Length > 0)
         {
@@ -139,7 +159,8 @@ internal sealed class DimLog(ILogger? logger)
         _invisibleHits.Clear();
     }
 
-    public void Flush(int finishCount, int localCount)
+    // finish/local копятся в FinishRoom — параметров нет, список finish-линий не нужен.
+    public void Flush()
     {
         // IFC-сводка объединяет счётчики замкнутости петель и закрытия разрывов — одна строка.
         if (_ifcClosed + _ifcOpen + _ifcEmpty + _gapInserted + _gapCorners + _gapCollinear > 0)
@@ -173,8 +194,8 @@ internal sealed class DimLog(ILogger? logger)
         logger?.LogDebug(
             "room-boundaries: {Raw}→{Finish}→{Local}; no-id {NoId}, sphere {Sphere}, short {ShortCulled}, gaps {Gaps} (max {MaxGap} mm)",
             _segments,
-            finishCount,
-            localCount,
+            _finishTotal,
+            _localTotal,
             _noId,
             _sphereResolved,
             _shortCulled,

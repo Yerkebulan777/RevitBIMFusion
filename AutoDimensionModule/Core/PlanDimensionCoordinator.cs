@@ -333,9 +333,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     private static List<RoomLine> CollectRoomBoundaries(ViewPlan view, DimLog log)
     {
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
-        (List<RoomLine> finish, List<RoomLine> localMerged) =
-            RoomBoundaryCollector.CollectBoundaryLines(rooms, view, log);
-        log.Flush(finish.Count, localMerged.Count);
+        List<RoomLine> localMerged = RoomBoundaryCollector.CollectBoundaryLines(rooms, view, log);
+        log.Flush();
 
         List<RoomLine> offset = RoomOffsetLineBuilder.ApplyOffset(localMerged, log);
         List<RoomLine> extended = RoomLineWallExtender.Extend(offset, view);

@@ -10,6 +10,19 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryCollector
 {
+    // Буферы, кэш и контекст одного прогона CollectBoundaryLines — общие для всех комнат уровня.
+    private sealed class CollectState(ViewPlan view, Solid? probeSphere, double cutPlaneZ, DimLog log)
+    {
+        public readonly ViewPlan View = view;
+        public readonly Solid? ProbeSphere = probeSphere;
+        public readonly double CutPlaneZ = cutPlaneZ;
+        public readonly DimLog Log = log;
+
+        public readonly List<RoomBoundarySegment> Segments = new(100);
+        public readonly List<RoomLine> LocalMerged = new(100);
+        public readonly Dictionary<ElementId, BoundaryWeightResolver.InvisibleHint> InvisibleHints = new();
+    }
+
     private static readonly SpatialElementBoundaryOptions _boundaryOptions = new()
     {
         SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish,
@@ -47,58 +60,43 @@ internal static class RoomBoundaryCollector
     }
 
 
-    // Стадия 02 (Finish → локальный merge). Offset + дотяг/отсев (03) и шаги 6–7 — в CollectRoomBoundaries.
-    public static (List<RoomLine> Finish, List<RoomLine> LocalMerged) CollectBoundaryLines(
-        IEnumerable<Room> rooms, ViewPlan view, DimLog log)
+    // Стадия 02 (Finish → локальный merge). Выход — только локально смерженные линии:
+    // finish-снимок отдельно не нужен, счётчики finish/local копятся в DimLog.FinishRoom.
+    // Offset + дотяг/отсев (03) и шаги 6–7 — в CollectRoomBoundaries.
+    public static List<RoomLine> CollectBoundaryLines(IEnumerable<Room> rooms, ViewPlan view, DimLog log)
     {
-        Solid? probeSphere = RoomBoundarySphereProbe.TryCreateSphere();
-        double cutPlaneZ = RoomBoundarySphereProbe.CutPlaneElevation(view);
-
-        var roomSegments = new List<RoomBoundarySegment>(100);
-        var finishLines = new List<RoomLine>(100);
-        var localMerged = new List<RoomLine>(100);
-        var invisibleHints = new Dictionary<ElementId, BoundaryWeightResolver.InvisibleHint>();
+        var state = new CollectState(view, RoomBoundarySphereProbe.TryCreateSphere(), RoomBoundarySphereProbe.CutPlaneElevation(view), log);
 
         foreach (Room room in rooms)
         {
-            CollectOneRoom(room, view, probeSphere, cutPlaneZ, roomSegments, finishLines, localMerged, invisibleHints, log);
+            CollectOneRoom(state, room);
         }
 
-        return (finishLines, localMerged);
+        return state.LocalMerged;
     }
 
-    private static void CollectOneRoom(
-        Room room,
-        ViewPlan view,
-        Solid? probeSphere,
-        double cutPlaneZ,
-        List<RoomBoundarySegment> roomSegments,
-        List<RoomLine> finishLines,
-        List<RoomLine> localMerged,
-        Dictionary<ElementId, BoundaryWeightResolver.InvisibleHint> invisibleHints,
-        DimLog log)
+    private static void CollectOneRoom(CollectState state, Room room)
     {
-        roomSegments.Clear();
-        log.BeginRoom(room);
+        state.Segments.Clear();
+        state.Log.BeginRoom(room);
 
-        IfcKind ifc = ProcessRoom(room, view, probeSphere, cutPlaneZ, roomSegments, invisibleHints, log);
+        IfcKind ifc = ProcessRoom(state, room);
 
         // Стадия 02 забирает полный контур комнаты, без отсева по видимости. Дотяг коллинеарных
         // разрывов — до локального merge, чтобы мост вошёл в снимок 02. Угол Г не закрывается.
-        List<RoomLine> roomFinish = RoomOffsetLineBuilder.Build(roomSegments, log);
+        List<RoomLine> roomFinish = RoomOffsetLineBuilder.Build(state.Segments, state.Log);
         RoomFinishClosure finishClosure = RoomFinishGapCloser.Close(roomFinish);
-        finishLines.AddRange(finishClosure.Lines);
-        log.FinishClosure(finishClosure.GapBridges);
+        state.Log.FinishClosure(finishClosure.GapBridges);
 
         // Стадия 02: жадный merge внутри комнаты, только коллинеарная склейка
         // (перпендикулярные углы не дотягиваются). Чисто Invisible остаются
         // на снимке 02 (в малой комнате — без участия в локальном merge)
         // и снимаются на стадии 07 (`Invisible always`) — после геометрического фильтра.
         List<RoomLine> roomLocal = RoomLineMerger.MergeInsideRoom(finishClosure.Lines);
-        localMerged.AddRange(roomLocal);
+        state.LocalMerged.AddRange(roomLocal);
 
-        log.FinishRoom(
-            roomSegments.Count,
+        state.Log.FinishRoom(
+            state.Segments.Count,
             roomFinish.Count,
             roomLocal.Count,
             emptyIfc: ifc == IfcKind.Empty,
@@ -113,18 +111,11 @@ internal static class RoomBoundaryCollector
     // Invisible → отсев на стадии 07.
     private enum IfcKind { Closed, Open, Empty }
 
-    private static IfcKind ProcessRoom(
-        Room room,
-        ViewPlan view,
-        Solid? probeSphere,
-        double cutPlaneZ,
-        List<RoomBoundarySegment> segments,
-        Dictionary<ElementId, BoundaryWeightResolver.InvisibleHint> invisibleHints,
-        DimLog log)
+    private static IfcKind ProcessRoom(CollectState state, Room room)
     {
         IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true) ?? Array.Empty<CurveLoop>();
 
-        IfcKind ifc = ClassifyIfc(curveLoops, log);
+        IfcKind ifc = ClassifyIfc(curveLoops, state.Log);
 
         var loopBuffers = new List<(List<(IList<XYZ> Points, XYZ Midpoint, double LengthMm)> Curves, List<XYZ> Polygon, double AbsArea)>(curveLoops.Count);
 
@@ -140,7 +131,7 @@ internal static class RoomBoundaryCollector
             XYZ? lastKeptEnd = null;
 
             (List<Curve> Curves, int Inserted, int Corners, int Collinear) = RoomIfcLoopCloser.Close(curveLoop);
-            log.IfcGaps(Inserted, Corners, Collinear);
+            state.Log.IfcGaps(Inserted, Corners, Collinear);
 
             foreach (Curve curve in Curves)
             {
@@ -152,13 +143,13 @@ internal static class RoomBoundaryCollector
 
                 if (lengthMm < DimensionThresholds.PreMergeMinSegmentLengthMm)
                 {
-                    log.ShortCulled();
+                    state.Log.ShortCulled();
                     continue;
                 }
 
                 if (lastKeptEnd is not null)
                 {
-                    MeasureGap(lastKeptEnd, curve.GetEndPoint(0), log);
+                    MeasureGap(lastKeptEnd, curve.GetEndPoint(0), state.Log);
                 }
 
                 firstKeptStart ??= curve.GetEndPoint(0);
@@ -169,7 +160,7 @@ internal static class RoomBoundaryCollector
 
             if (firstKeptStart is not null && lastKeptEnd is not null)
             {
-                MeasureGap(lastKeptEnd, firstKeptStart, log);
+                MeasureGap(lastKeptEnd, firstKeptStart, state.Log);
             }
 
             loopBuffers.Add((curves, polygon, AbsPolygonArea(polygon)));
@@ -216,7 +207,7 @@ internal static class RoomBoundaryCollector
             {
                 (IList<XYZ> points, XYZ midpoint, double lengthMm) = curves[curveIndex];
                 ElementId resolvedId = RoomBoundarySphereProbe.Resolve(
-                    view, room, midpoint, points, probeSphere, cutPlaneZ);
+                    state.View, room, midpoint, points, state.ProbeSphere, state.CutPlaneZ);
 
                 if (resolvedId == ElementId.InvalidElementId)
                 {
@@ -225,17 +216,17 @@ internal static class RoomBoundaryCollector
                         continue;
                     }
 
-                    log.NoId(lengthMm);
+                    state.Log.NoId(lengthMm);
                 }
                 else
                 {
-                    log.BoundFound(resolvedId, lengthMm, "sphere");
+                    state.Log.BoundFound(resolvedId, lengthMm);
                 }
 
-                BoundaryWeight weight = ResolveWeight(resolvedId, view, isHole, invisibleHints, log);
+                BoundaryWeight weight = ResolveWeight(state, resolvedId, isHole);
 
                 // Контур 02 DIM Finish показывает грань как есть — отсева по видимости на шаге 2 нет.
-                AddSegments(room, resolvedId, weight, points, segments);
+                AddSegments(room, resolvedId, weight, points, state.Segments);
             }
         }
 
@@ -281,28 +272,23 @@ internal static class RoomBoundaryCollector
 
     // Дыра: разделитель → Invisible (иначе стал бы RoomHole); видим → RoomHole, иначе Invisible.
     // Причина Invisible копится в DimLog и пишется одной строкой на комнату.
-    private static BoundaryWeight ResolveWeight(
-        ElementId elementId,
-        View view,
-        bool isHole,
-        Dictionary<ElementId, BoundaryWeightResolver.InvisibleHint> hints,
-        DimLog log)
+    private static BoundaryWeight ResolveWeight(CollectState state, ElementId elementId, bool isHole)
     {
-        Element? element = view.Document.GetElement(elementId);
+        Element? element = state.View.Document.GetElement(elementId);
 
-        if (element is null && elementId != ElementId.InvalidElementId && !hints.ContainsKey(elementId))
+        if (element is null && elementId != ElementId.InvalidElementId)
         {
-            log.MissingBoundaryElement(elementId);
+            state.Log.MissingBoundaryElement(elementId);
         }
 
         BoundaryWeight weight;
         if (!isHole)
         {
-            weight = BoundaryWeightResolver.Resolve(element, view, log);
+            weight = BoundaryWeightResolver.Resolve(element, state.View, state.Log);
         }
         else if (element?.Category?.Id == _roomSeparationCategoryId
                  || element is null
-                 || !view.IsElementVisibleInView(element))
+                 || !state.View.IsElementVisibleInView(element))
         {
             weight = BoundaryWeight.Invisible;
         }
@@ -311,28 +297,26 @@ internal static class RoomBoundaryCollector
             return BoundaryWeight.RoomHole;
         }
 
-        if (weight == BoundaryWeight.Invisible)
+        // Hint-описание (Revit-запросы) и строка invisible-bound — только под Debug:
+        // с выключенным Debug горячий цикл не платит за диагностику, которая не будет написана.
+        if (weight == BoundaryWeight.Invisible && state.Log.DebugEnabled)
         {
-            BoundaryWeightResolver.InvisibleHint hint = DescribeInvisibleCached(element, elementId, view, hints);
-            log.InvisibleWeight(elementId, hint.Reason, hint.WidthMm, hint.Group);
+            BoundaryWeightResolver.InvisibleHint hint = DescribeInvisibleCached(state, element, elementId);
+            state.Log.InvisibleWeight(elementId, hint.Reason, hint.WidthMm, hint.Group);
         }
 
         return weight;
     }
 
-    private static BoundaryWeightResolver.InvisibleHint DescribeInvisibleCached(
-        Element? element,
-        ElementId elementId,
-        View view,
-        Dictionary<ElementId, BoundaryWeightResolver.InvisibleHint> hints)
+    private static BoundaryWeightResolver.InvisibleHint DescribeInvisibleCached(CollectState state, Element? element, ElementId elementId)
     {
-        if (hints.TryGetValue(elementId, out BoundaryWeightResolver.InvisibleHint hint))
+        if (state.InvisibleHints.TryGetValue(elementId, out BoundaryWeightResolver.InvisibleHint hint))
         {
             return hint;
         }
 
-        hint = BoundaryWeightResolver.DescribeInvisible(element, elementId, view);
-        hints[elementId] = hint;
+        hint = BoundaryWeightResolver.DescribeInvisible(element, elementId, state.View);
+        state.InvisibleHints[elementId] = hint;
         return hint;
     }
 

@@ -83,10 +83,14 @@ internal static class RoomBoundaryFilter
 
             if (RoomBoundaryCullPolicy.ShouldCullByWeight(lineLengthMm, line.Weight.MinLengthMmForWeight()))
             {
-                log.Logger?.LogDebug(
-                    "room-drop short: {Reason}, ids {Ids}",
-                    FormatShortReason(line, (int)lineLengthMm),
-                    FormatShortIds(line));
+                if (log.DebugEnabled)
+                {
+                    log.Logger?.LogDebug(
+                        "room-drop short: {Reason}, ids {Ids}",
+                        FormatShortReason(line, (int)lineLengthMm),
+                        FormatShortIds(line));
+                }
+
                 filteredWeight++;
                 continue;
             }
@@ -264,8 +268,14 @@ internal static class RoomBoundaryFilter
         return (rooms.Count, rooms.Sum(static room => room.Area));
     }
 
+    // Строки дропа — только под Debug: FormatLineRefs (SortedSet + Join) не нужен без записи.
     private static void LogDroppedLine(DimLog log, string reason, RoomLine line, double lengthMm, RoomLine? cover = null)
     {
+        if (!log.DebugEnabled)
+        {
+            return;
+        }
+
         (string rooms, string ids) = FormatLineRefs(line);
         if (cover is null)
         {
