@@ -8,7 +8,7 @@ Entry point, composition root, ribbon, command dispatch.
 
 ```
 Application.cs              — startup, headless ExternalEvent, crash handlers
-Commands/                   — ExportCommandHandler (PDF/DWG/NWC/IFC/DATA), AutoDimensiondHandler
+Commands/                   — ExportCommandHandler (PDF/DWG/NWC/IFC/DATA), AutoDimensiondHandler, WallReinforcementHandler, ProjectParametersExportHandler
 Infrastructure/AppServices.cs — composition root
 Infrastructure/Ui/          — RibbonPanelBuilder, ExportAvailability
 ```
@@ -34,6 +34,8 @@ OnStartup → AssemblyResolver.Install() → AbortOnIncompleteDeploy() → AppSe
 
 - **Export** — pulldown button «EXPORT» (лицо стабильно, формат — пункты списка PDF/DWG/NWC/IFC/DATA); активный документ → `ExportCommandHandler` → `ExportCoordinator` напрямую (без Worker). Ручной запуск Revit **не убивает** — kill только headless (см. [`BimPluginContract.md` §Kill-семантика](../Docs/BimPluginContract.md))
 - **Auto Dimension** — active Floor Plan (Architectural, Project North), диалог типов H/V размеров, `AutoDimensionModule`
+- **Export Project Parameters** — активный документ, экспорт общих параметров в ФОП, `ProjectParametersExportModule`
+- **Wall Reinforcement** — ровно одна выбранная несущая стена (не витраж), `VerticalReinforcementModule`
 
 ## TaskExecutor (headless)
 
@@ -50,3 +52,4 @@ Contract/orchestrator: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.m
 2. Dispatched command + ribbon button if interactive
 
 Auto-dimension: [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md).
+Wall reinforcement: [`VerticalReinforcementModule/AGENTS.md`](../VerticalReinforcementModule/AGENTS.md).

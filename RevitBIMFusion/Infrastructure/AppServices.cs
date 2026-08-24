@@ -87,6 +87,8 @@ public static class AppServices
             ? new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>())
             : type == typeof(AutoDimensiondHandler)
             ? new AutoDimensiondHandler(LoggerFactory.CreateLogger<AutoDimensiondHandler>())
+            : type == typeof(WallReinforcementHandler)
+            ? new WallReinforcementHandler(LoggerFactory.CreateLogger<WallReinforcementHandler>())
             : type == typeof(ProjectParametersExportHandler)
             ? new ProjectParametersExportHandler(_projectParameterFopExporter!, LoggerFactory.CreateLogger<ProjectParametersExportHandler>())
             : ResolveExportHandler(type);
