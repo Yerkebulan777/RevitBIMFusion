@@ -62,4 +62,3 @@ Expected: изменён только `RevitBIMFusion.sln`, помимо уже 
 Run: `git add RevitBIMFusion.sln docs/superpowers/plans/2026-08-24-project-parameters-export-module-solution.md; git commit -m "fix: добавить модуль экспорта параметров в решение"`
 
 Expected: коммит содержит только регистрацию модуля, её конфигурации и план.
-
