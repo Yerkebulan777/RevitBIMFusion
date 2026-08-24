@@ -7,6 +7,7 @@ namespace RevitUtils.Helpers;
 public static class PlanDebugLineHelper
 {
     public const int DefaultWeight = 5;
+    public const int ThinWeight = 1;
 
     /// <summary>Имя подкатегории «Линии», которой помечается каждая отладочная линия плагина.
     /// Без метки повторный запуск не отличал свои линии от пользовательских и наслаивал дубликаты.</summary>

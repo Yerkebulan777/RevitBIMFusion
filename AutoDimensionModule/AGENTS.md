@@ -6,7 +6,7 @@
 
 
 
-Ribbon: размеры на активном Floor Plan; для дебага — выделение элементов offset-сторон периметра, категория «Размеры» скрыта, `DetailLine` стадий не рисуются (прошлые снимаются).
+Ribbon: размеры на активном Floor Plan; для дебага — тонкие `DetailLine` итога (offset-периметр `01 DIM Perim` и финал помещений `07 DIM Finish`, вес `PlanDebugLineHelper.ThinWeight` = 1), выделение элементов offset-сторон периметра, категория «Размеры» скрыта. Промежуточные стадии не рисуются (прошлые debug-линии снимаются).
 
 
 
@@ -18,7 +18,7 @@ Ribbon: размеры на активном Floor Plan; для дебага —
 
 |------|------|
 
-| `Core/PlanDimensionCoordinator.cs` | Pipeline: диалог типов H/V → сбор вида (`ViewHelper.CollectVisibleElements`, шаг 1) → периметр (`BuildPerimeterOffsetLines`: `PerimeterContour` → Id вдоль → `PerimeterContourOffset`) → `TransactionGroup` (Commit RB + сбор комнат — порядок 2–7: 02 CollectBoundaryLines (finish + local merge) → 03 offset + дотяг → merge 6 → hole-пары/фильтр 7 (shared/nested, затем длина/вес) + уникальные Id (финал = выход 7) — и откат) → TX: снятие прошлых debug-линий + размеры (`PlanLineDimensioner.TryCreate` по offset-сторонам и финальным `RoomLine` с типом из `PlanDimensionOptions.ForDirection`; `OST_Dimensions` скрыта на виде) → после Commit выделение `DimensionElementIds` offset-сторон периметра. `DetailLine` стадий не рисуются |
+| `Core/PlanDimensionCoordinator.cs` | Pipeline: диалог типов H/V → сбор вида (`ViewHelper.CollectVisibleElements`, шаг 1) → периметр (`BuildPerimeterOffsetLines`: `PerimeterContour` → Id вдоль → `PerimeterContourOffset`) → `TransactionGroup` (Commit RB + сбор комнат — порядок 2–7: 02 CollectBoundaryLines (finish + local merge) → 03 offset + дотяг → merge 6 → hole-пары/фильтр 7 (shared/nested, затем длина/вес) + уникальные Id (финал = выход 7) — и откат) → TX: снятие прошлых debug-линий → тонкие `DetailLine` итога (`DrawFinalDebugLines`: 01 периметр + 07 комнаты, вес 1) → размеры (`PlanLineDimensioner.TryCreate` по offset-сторонам и финальным `RoomLine` с типом из `PlanDimensionOptions.ForDirection`; `OST_Dimensions` скрыта на виде) → после Commit выделение `DimensionElementIds` offset-сторон периметра. Стадии 02/03/06 и hang не рисуются |
 
 | `Core/DimensionThresholds.cs` | Пороги мм (flood, perimeter offset, ступенчатый Δperp merge 300/500/1000 по средней длине пары — шаги 2 и 6; `InvisibleMergePerpMm` 50 мм — пара с Invisible на шагах 2 и 6; room offset — шаг 3, `PreMergeMinSegmentLengthMm` / `BoundaryNoIdSkipMaxMm` / `IfcLoopGapMm` — шаг 2; `DimensionLineOverhangMm` 50 мм — вынос концов размерной линии в `TryCreate`; `NearbyParallelFaceMm` 10 мм — схлопывание близких параллельных граней с нормалью вдоль размерной линии (`DimensionFacePick`); нумерация — «Карта шагов (помещения)» в `Docs/AutoDimension-Rooms.md`). Отсев по длине/весу стадии 07 — `InsulationMinLengthMm`…`AuxiliaryMinLengthMm` здесь, `MinLengthMmForWeight` в `Models/DimensionModels.cs` |
 
@@ -44,7 +44,7 @@ Ribbon: размеры на активном Floor Plan; для дебага —
 
 | `Models/PlanDimensionSettings.cs` / `Services/PlanDimensionSettingsStore.cs` | XML настроек в `~/Documents/RevitBIMFusion/AutoDimension/` (общий для всех версий Revit) |
 
-| `Services/DebugWorksets.cs` | Имена подкатегорий линий стадий `01`/`02`/`03`/`06`/`07` и legacy `PreviousStyleNames` — снятие прошлых debug-линий при запуске. Новые `DetailLine` не создаются |
+| `Services/DebugWorksets.cs` | Имена подкатегорий линий стадий `01`/`02`/`03`/`06`/`07` и legacy `PreviousStyleNames` — снятие прошлых debug-линий при запуске. Новые `DetailLine` — только итог `01` и `07` (вес 1) |
 
 | `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish (закрытие разрывов IFC-петли до привязки ElementId; прямое сопоставление середины кривой в XY со всеми BoundarySegment; промах — луч по наружной нормали из winding-механизма после `RegisterRoomPolygon` до ближайшей стены вида) + **вес** грани, одним проходом (дыра = не max-площадь → `RoomHole`/`Invisible` по видимости; внешний → `BoundaryWeightResolver.Resolve`) + отсев IFC-кривых с `ApproximateLength` < `PreMergeMinSegmentLengthMm` (25 мм, до Build, полигон не трогается) и без ElementId длиной ≤ `BoundaryNoIdSkipMaxMm` (50 мм, без лога) + orchestration **по комнате**: finish-`RoomLine` (Build, стадия 02 — без отсева по видимости) → дотяг коллинеарных разрывов (`RoomFinishGapCloser.Close`, стадия 02) → локальный merge (`MergeInsideRoom`: `Invisible` участвует только в строгой коллинеарной склейке 50 мм / 1 %; в комнате < 10 м² остаётся на снимке 02, не участвуя в merge). Offset + дотяг (03), общий merge и hole-пары + фильтр (shared/nested, затем длина/вес) + уникальные Id — вне этого файла, в `PlanDimensionCoordinator.CollectRoomBoundaries`. Разрывы цепочки оставленных IFC-кривых меряются на месте (`contour gaps`) |
 

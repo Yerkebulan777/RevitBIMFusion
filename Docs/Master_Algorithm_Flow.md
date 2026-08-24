@@ -56,9 +56,9 @@
 
 Для обеспечения целостности данных используется строгий порядок TX (один Undo):
 
-1. **Стадия 1 вне TX отрисовки:** `ClearRoomPolygonCache` → сбор с откатом вида → периметр в памяти (без отрисовки).
+1. **Стадия 1 вне TX отрисовки:** `ClearRoomPolygonCache` → сбор с откатом вида → периметр в памяти (отрисовка — в TX размеров).
 2. **Временный Room Bounding:** `TransactionGroup` → TX `Temp room bounding` (`RoomBoundingFilter.Apply` + **Commit**, авто-regen помещений) → стадии 2 / 3 / 6 / 7 в памяти → **RollBack** группы. Явный `Document.Regenerate` не нужен.
-3. **TX отрисовки:** снятие debug-линий → стили `01`/`02`/`03`/`06`/`07` → контур периметра (1.3) и стадии помещений → **Commit**; после неё — итог `== Result: perimeter {Perimeter}, rooms {Room} ==` и DBG-сводка `RoomSide`.
+3. **TX отрисовки:** снятие debug-линий → тонкие `DetailLine` итога (`01` периметр + `07` помещения, вес 1) → размеры → **Commit**; после неё — итог `== Result: perimeter {Perimeter}, rooms {Room} ==` и DBG-сводка `RoomSide`.
 
 ---
 

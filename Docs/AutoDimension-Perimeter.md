@@ -7,7 +7,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 Только активный `ViewPlan` (Floor Plan, `Discipline` Architectural, ориентация Project North) + `GenLevel`.
 Оси Grid не участвуют.
 
-Результат: offset-контур периметра в памяти (без `DetailLine`). После Commit на виде выделяются элементы offset-сторон
+Результат: offset-контур периметра в памяти и тонкие `DetailLine` стиля `01 DIM Perim` (вес `PlanDebugLineHelper.ThinWeight` = 1). После Commit на виде выделяются элементы offset-сторон
 (`DimensionElementIds`: BoundId ∪ оси стен/колонн вдоль линии);
 категория «Размеры» скрыта (шаблон вида — молча). Прошлые debug-линии снимаются. Разделители помещений
 в Id сторон не входят (отсев Invisible на стадии 07).
@@ -28,7 +28,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 |---|---|---|---|
 | 1 | Собрать элементы с активного вида | `ViewHelper.CollectVisibleElements` | `ViewPlan` → `Element[]` |
 | 2 | Найти периметр: flood-fill по сетке «снаружи» | `PerimeterElementFinder.FindPerimeterElements` | `Element[]` → `PerimeterFindResult` (элементы + сырые оси + `FloodGrid`) |
-| 3 | Offset-контур + Id вдоль сторон (без `DetailLine`) | `PlanDimensionCoordinator.BuildPerimeterOffsetLines` → `PerimeterContour` → `PerimeterLineDimensionIds` → `PerimeterContourOffset` | `PerimeterFindResult` → offset-`ContourLine` с `DimensionElementIds` |
+| 3 | Offset-контур + Id вдоль сторон | `PlanDimensionCoordinator.BuildPerimeterOffsetLines` → `PerimeterContour` → `PerimeterLineDimensionIds` → `PerimeterContourOffset` | `PerimeterFindResult` → offset-`ContourLine` с `DimensionElementIds` (тонкие `DetailLine` — в TX размеров) |
 
 Фазы транзакций: шаги 1–3 вне TX размеров (шаг 1 — своя TX с откатом вида). Room Bounding — не шаг периметра: `TransactionGroup` + Commit + откат
 (см. [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) шаг 2).
@@ -92,7 +92,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 5. Fallback, если контур не замкнулся (`FailureReason != null`): (1) `TryStitch` по прямым чёрным осям (без Dropped / колонн / дуг, порог `ContourFacadeExtendMaxMm` 5000 мм); (2) иначе обычный tip-stitch с `ContourRayMaxExtensionMm`. Успех любого прохода подменяет рёбра.
 6. Рёбра → Revit `ContourLine` (параллельность стене, пределы координат, `ShortCurveTolerance`); оси висящих участков — отдельно, без колонн и дуг. На каждую сторону — `DimensionElementIds`: BoundId ребра ∪ сырые оси стен/колонн **вдоль** линии (`PerimeterLineDimensionIds.Collect`, до offset; параллель `VectorHelper` / AlmostEqualTolerance, Δperp ≤ `ContourCollinearPerpMm` 500 мм, overlap along включая концы). Источник осей — boxed-стены после выравнивания обшивки на толстую + оси колонн **до** merge (merge оставляет `SourceId` самой толстой ≥ 100 мм). Поперечные стены не собираются (это BoundId-аналог комнат, не ∪ перпендикуляров стадии 07). Разделители помещений в Id сторон не входят.
 7. `PerimeterContourOffset.Apply`: каждая чёрная сторона — `CreateOffset` на `PerimeterOffsetMm` (1000 мм); Id копируются; знак «наружу» — по flood-grid из `FloodGrid` (пробы midpoint ± offset; fallback на центроид, если grid отсутствует или обе пробы одинаковы); линия без компонент, `CurveLoop` и стыковки; сбой `CreateOffset` → исходная линия + warning.
-8. Размеры: TX вместе со стадиями помещений; в той же TX вид скрывает `OST_Dimensions` (шаблон — молча). `DetailLine` не создаются (прошлые снимаются). На каждую offset-сторону (не hang) — одна размерная цепочка по `ContourLine.DimensionElementIds` (`PlanLineDimensioner.TryCreate`; линия удлиняется на `DimensionLineOverhangMm` 50 мм с каждого конца). Along/Crossing — `LineDimensionWitness` (`VectorHelper` / AlmostEqualTolerance); стена вдоль или поперёк → только грани с нормалью вдоль размерной линии (`HostObjectUtils.GetSideFaces`, иначе solid), колонна → `HandOrientation`/`FacingOrientation` вдоль линии. Свидетели за пределами заданной линии отсекаются (центр грани, проекция на ось, до overhang). Параллельные грани с Δalong ≤ `NearbyParallelFaceMm` (10 мм) — одна ссылка (`DimensionFacePick`: стена > колонна; из стен — тоньше; при равной толщине — длиннее). Параллельность грани — `VectorHelper.IsParallel` (`CrossProduct.IsAlmostEqualTo(XYZ.Zero)`). Cut-edge торцов не берутся. Висящие оси не образмериваются. Пропуск — DBG `dimensions skip: {Reason}, refs {Refs}, faces {Faces}, edges {Edges}, ids {Ids}, miss {Miss}`. После Commit — выделение Id offset-сторон (`uidoc.Selection.SetElementIds`).
+8. Размеры: TX вместе со стадиями помещений; в той же TX рисуются тонкие `DetailLine` offset-сторон (`01 DIM Perim`, вес 1), вид скрывает `OST_Dimensions` (шаблон — молча). На каждую offset-сторону (не hang) — одна размерная цепочка по `ContourLine.DimensionElementIds` (`PlanLineDimensioner.TryCreate`; линия удлиняется на `DimensionLineOverhangMm` 50 мм с каждого конца). Along/Crossing — `LineDimensionWitness` (`VectorHelper` / AlmostEqualTolerance); стена вдоль или поперёк → только грани с нормалью вдоль размерной линии (`HostObjectUtils.GetSideFaces`, иначе solid), колонна → `HandOrientation`/`FacingOrientation` вдоль линии. Свидетели за пределами заданной линии отсекаются (центр грани, проекция на ось, до overhang). Параллельные грани с Δalong ≤ `NearbyParallelFaceMm` (10 мм) — одна ссылка (`DimensionFacePick`: стена > колонна; из стен — тоньше; при равной толщине — длиннее). Параллельность грани — `VectorHelper.IsParallel` (`CrossProduct.IsAlmostEqualTo(XYZ.Zero)`). Cut-edge торцов не берутся. Висящие оси не образмериваются. Пропуск — DBG `dimensions skip: {Reason}, refs {Refs}, faces {Faces}, edges {Edges}, ids {Ids}, miss {Miss}`. После Commit — выделение Id offset-сторон (`uidoc.Selection.SetElementIds`).
 
 Один и тот же набор осевых точек и направлений используется от finder до Revit-линий.
 
@@ -121,7 +121,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | `RoomBoundingWallOnMinWidthMm` | 100 мм | стадия 02 помещений: RB on у видимых ≥ 100 мм, off у невидимых ≤ 100 мм; мин. толщина стены-цели hole-пары (шаг 7) |
 | `FinishWallMaxWidthMm` | 50 мм | fallback веса Finish в 2.5a (1…50 мм); Room Bounding не использует |
 
-Runtime: pad колонн = `PerimeterGridCellMm`; вес линий периметра (чёрный контур и красная диагностика) = `PlanDebugLineHelper.DefaultWeight` (5), как у стадий помещений.
+Runtime: pad колонн = `PerimeterGridCellMm`; вес итоговых линий периметра = `PlanDebugLineHelper.ThinWeight` (1).
 
 ---
 

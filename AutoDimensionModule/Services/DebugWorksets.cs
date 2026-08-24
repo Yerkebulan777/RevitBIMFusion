@@ -19,8 +19,8 @@ internal sealed record DebugWorksets(
     public const string CrossMergeName = "06 DIM CrossMerge";
     public const string FinalName = "07 DIM Finish";
 
-    // Промежуточные стадии после запуска скрыты в графике вида (вернуть — вручную в ВГ);
-    // вид с заблокированными шаблоном настройками пропускается молча.
+    // Промежуточные стадии 02/03/06 не рисуются. Итоговые 01/07 — тонкие DetailLine
+    // (`PlanDebugLineHelper.ThinWeight`). Вид с шаблоном, блокирующим ВГ, пропускается молча.
     public static readonly string[] HiddenStageNames =
     [
         FinishName,

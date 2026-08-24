@@ -7,8 +7,8 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 Только активный `ViewPlan` (Floor Plan, `Discipline` Architectural, ориентация Project North) + `GenLevel`.
 Оси Grid не участвуют, кроме шага 7.1 (удлинение победителя hole-пары) и дотяга `RoomHole` на шаге 3.
 
-Результат: финальные `RoomLine` стадии 07 с `DimensionElementIds` (без `DetailLine` на виде).
-Имена стилей ниже — ярлыки стадий конвейера; прошлые debug-линии снимаются при запуске.
+Результат: финальные `RoomLine` стадии 07 с `DimensionElementIds` и тонкие `DetailLine` стиля `07 DIM Finish` (вес `PlanDebugLineHelper.ThinWeight` = 1).
+Имена стилей ниже — ярлыки стадий конвейера; промежуточные `02`/`03`/`06` на виде не рисуются; прошлые debug-линии снимаются при запуске.
 Номер шага = исторический номер стиля (один счётчик, не два). 04 и 05 сняты.
 
 | Шаг | Стиль | Цвет |
@@ -420,16 +420,15 @@ Merge — **внутри помещения**, только коллинеарн
 
 ## Отрисовка
 
-Не шаг конвейера: после стадии 7 TX размеров **не** рисует `DetailLine` периметра и помещений.
-Сбор помещений к этому моменту уже откатил RB. Дебаг на виде — выделение элементов offset-сторон
-периметра и скрытая категория «Размеры».
+Не шаг конвейера: после стадии 7 TX размеров рисует тонкие `DetailLine` итога — offset-периметр (`01 DIM Perim`) и финал помещений (`07 DIM Finish`), вес `PlanDebugLineHelper.ThinWeight` (1). Стадии 02/03/06 и hang не рисуются.
+Сбор помещений к этому моменту уже откатил RB. Категория «Размеры» скрыта. После Commit выделяются элементы offset-сторон периметра.
 
 0. Снятие прошлого запуска: удаляются `CurveElement` активного вида со стилем `RevitBIMFusion Debug`,
    текущими `01 DIM …`…`07 DIM …`, прежними `1 DIM …`…`7 DIM …` (без ведущего нуля) и старыми
    `03 DIM Merge` / `04 DIM Offset` / `05 DIM Extend` / `05 DIM Invisible` / `05 DIM BeforeCull` / `05 DIM CrossMerge` / `06 DIM AfterCull` / `06 DIM Cull` / `07 DIM Cull` / `07 DIM Final` / `07 DIM Normal` / `08 DIM Final` / `08 DIM Normal`.
    Затем попытка удалить все пользовательские стили линий
-   (занятые Revit не отдаёт — пропуск). Новые стили стадий не создаются.
-   Лог: `debug-линии: удалено …`, `debug-стили: удалено …`.
+   (занятые Revit не отдаёт — пропуск). Создаются стили `01 DIM Perim` и `07 DIM Finish`.
+   Лог: `debug-линии: удалено …`, `debug-стили: удалено …`, `debug-линии: perimeter {Perimeter}, rooms {Room}`.
 1. Построение `Line` для размера: `CanonicalLineBuilder.Build` — along-пределы из merge (шаги 2 и 6) и дотягивания (шаг 3); вырожденный span ≈ 0 → пропуск. В `TryCreate` концы удлиняются на `DimensionLineOverhangMm` (50 мм).
 
 ---

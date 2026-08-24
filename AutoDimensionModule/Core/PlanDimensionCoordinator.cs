@@ -67,6 +67,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 _ = PlanDebugLineHelper.RemovePreviousDebugLines(
                     doc, view, log.Logger, [.. DebugWorksets.StyleNames, .. DebugWorksets.PreviousStyleNames]);
                 PlanDebugLineHelper.TryDeleteNonBuiltInLineStyles(doc, log.Logger);
+                DrawFinalDebugLines(view, perimeterLines, roomLines, log.Logger);
                 TryHideDimensions(view, log.Logger);
 
                 PlanLineDimensioner.RemovePrevious(
@@ -161,8 +162,83 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         }
     }
 
-    // Периметр: контур (шаг 3) → offset наружу. DetailLine не рисуем — дебаг по выделенным
-    // элементам offset-сторон. Hang не образмериваются.
+    // Итог на виде: offset-периметр (01) и финал помещений (07), вес 1. Стадии 02/03/06 и hang не рисуем.
+    private static void DrawFinalDebugLines(
+        View view,
+        IReadOnlyList<PerimeterContour.ContourLine> perimeterLines,
+        List<RoomLine> roomLines,
+        ILogger? logger)
+    {
+        Document doc = view.Document;
+        ElementId perimeterStyle = PlanDebugLineHelper.EnsureLineStyle(
+            doc, DebugWorksets.PerimeterName, DebugWorksets.PerimeterColor);
+        ElementId finalStyle = PlanDebugLineHelper.EnsureLineStyle(
+            doc, DebugWorksets.FinalName, DebugWorksets.FinalColor);
+
+        int perimeterDrawn = DrawContourDebugLines(
+            view, perimeterLines, DebugWorksets.PerimeterColor, perimeterStyle, logger);
+        int roomDrawn = DrawRoomDebugLines(view, roomLines, finalStyle, logger);
+        logger?.LogDebug("debug-линии: perimeter {Perimeter}, rooms {Room}", perimeterDrawn, roomDrawn);
+    }
+
+    private static int DrawContourDebugLines(
+        View view,
+        IReadOnlyList<PerimeterContour.ContourLine> lines,
+        Color color,
+        ElementId lineStyleId,
+        ILogger? logger)
+    {
+        int drawn = 0;
+        foreach (PerimeterContour.ContourLine contourLine in lines)
+        {
+            if (PlanDebugLineHelper.TryDraw(
+                    view.Document,
+                    view,
+                    contourLine.Geometry,
+                    color,
+                    PlanDebugLineHelper.ThinWeight,
+                    logger,
+                    out _,
+                    "perimeter contour",
+                    lineStyleId: lineStyleId))
+            {
+                drawn++;
+            }
+        }
+
+        return drawn;
+    }
+
+    private static int DrawRoomDebugLines(
+        View view, List<RoomLine> lines, ElementId lineStyleId, ILogger? logger)
+    {
+        int drawn = 0;
+        foreach (RoomLine roomLine in lines)
+        {
+            if (!TryBuildDimensionLine(view, roomLine, out Line dimLine))
+            {
+                continue;
+            }
+
+            if (PlanDebugLineHelper.TryDraw(
+                    view.Document,
+                    view,
+                    dimLine,
+                    DebugWorksets.FinalColor,
+                    PlanDebugLineHelper.ThinWeight,
+                    logger,
+                    out _,
+                    "room-lines: room",
+                    lineStyleId: lineStyleId))
+            {
+                drawn++;
+            }
+        }
+
+        return drawn;
+    }
+
+    // Периметр: контур (шаг 3) → offset наружу. Hang не образмериваются и не рисуются.
     private static IReadOnlyList<PerimeterContour.ContourLine> BuildPerimeterOffsetLines(
         View view, PerimeterFindResult perimeter)
     {

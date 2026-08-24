@@ -6,7 +6,7 @@ Ribbon Auto Dimension → диалог типов размеров → `AutoDime
 
 Перед конвейером — WPF-диалог (как у ColumnDimension): пользователь выбирает существующие линейные типы документа отдельно для горизонтальных и вертикальных размеров. Тип `RevitBIMFusion DIM` больше не создаётся. Настройки пишутся в `%USERPROFILE%\Documents\RevitBIMFusion\AutoDimension\PlanDimensionSettings.xml`. Отмена диалога — `Result.Cancelled`, конвейер не запускается.
 
-Результат — линейные размеры выбранных типов по `DimensionElementIds`. `DetailLine` стадий не рисуются (прошлые снимаются). После Commit на виде выделяются элементы offset-сторон периметра (`DimensionElementIds`), категория `OST_Dimensions` скрыта (шаблон вида — молча). Горизонтальный тип — если `|Direction.X| ≥ |Direction.Y|` (ось X плана при Project North), иначе вертикальный. Повторный запуск снимает на виде размеры выбранных типов и остатки `RevitBIMFusion DIM`.
+Результат — линейные размеры выбранных типов по `DimensionElementIds` и тонкие debug-`DetailLine` итога (offset-периметр `01 DIM Perim` и финал помещений `07 DIM Finish`, вес `PlanDebugLineHelper.ThinWeight` = 1). Промежуточные стадии не рисуются (прошлые debug-линии снимаются). После Commit на виде выделяются элементы offset-сторон периметра (`DimensionElementIds`), категория `OST_Dimensions` скрыта (шаблон вида — молча). Горизонтальный тип — если `|Direction.X| ≥ |Direction.Y|` (ось X плана при Project North), иначе вертикальный. Повторный запуск снимает на виде размеры выбранных типов и остатки `RevitBIMFusion DIM`.
 
 | | |
 |---|---|
@@ -20,7 +20,7 @@ Ribbon Auto Dimension → диалог типов размеров → `AutoDime
 Стадия 1 — периметр (свой конвейер, подшаги 1–3 в его документе), стадии 2 / 3 / 6 / 7 — помещения.
 Шаг 3 — табличный offset + дотяг до стен; шаг 7 — финал
 (hole-пары + фильтр дублей + длина/вес + уникальные Id). Имена стилей `01 DIM Perim` … `07 DIM Finish` —
-исторические ярлыки стадий; `DetailLine` по ним не создаются, прошлые линии снимаются при запуске.
+ярлыки стадий; на виде рисуются только итоговые `01` и `07` (вес 1), прошлые линии снимаются при запуске.
 
 | Стадия | Стиль | Цель | Документ |
 |---|---|---|---|
@@ -30,7 +30,7 @@ Ribbon Auto Dimension → диалог типов размеров → `AutoDime
 | 6 | `06 DIM CrossMerge` | Общий greedy merge всех линий (комната не важна; угол пары `VectorHelper` 1e-9; после дотяга шага 3) | `AutoDimension-Rooms.md` |
 | 7 | `07 DIM Finish` | Hole-пары → отсев дублей shared-стены и вложенных встречных (параллель `VectorHelper` 1e-9) → длина/вес → уникальные Id — финал | `AutoDimension-Rooms.md` |
 
-Каждый номер — стадия конвейера (не снимок `DetailLine` на виде).
+Каждый номер — стадия конвейера. На виде — тонкий снимок только итога (`01` + `07`).
 
 ## Документы по алгоритмам
 
@@ -46,6 +46,6 @@ Ribbon Auto Dimension → диалог типов размеров → `AutoDime
 - Диалог типов размеров (вне TX): существующие линейные типы документа, отдельно горизонталь и вертикаль; отмена — без конвейера.
 - Стадия 1 вне TX размеров: `ClearRoomPolygonCache` → 1.1 сбор с откатом вида → 1.2 периметр в памяти → 1.3 offset-контур (`BuildPerimeterOffsetLines`).
 - Временный RB: `TransactionGroup` → TX `Temp room bounding` (`RoomBoundingFilter.Apply` + **Commit**, авто-regen помещений) → стадии 2 / 3 / 6 / 7 в памяти → **RollBack группы**. Явный `Document.Regenerate` не нужен.
-- TX размеров: снятие прошлых debug-линий и размеров выбранных типов (и остатков `RevitBIMFusion DIM`) → скрыть `OST_Dimensions` на виде (шаблон — молча) → размеры `PlanLineDimensioner.TryCreate` (линия +`DimensionLineOverhangMm` 50 мм с каждого конца; Along/Crossing `VectorHelper` 1e-9; поперечные и продольные стены — грани с нормалью вдоль размерной линии (`HostObjectUtils.GetSideFaces`, иначе solid); грани за пределами заданной линии отсекаются по центру грани, overhang на набор ссылок не влияет; параллельные грани с Δalong ≤ `NearbyParallelFaceMm` (10 мм) схлопываются (`DimensionFacePick`: стена > колонна, из стен — тоньше, при равной толщине — длиннее); пропуск — `dimensions skip:`) → **Commit**. Один Undo. `DetailLine` стадий не создаются.
+- TX размеров: снятие прошлых debug-линий и размеров выбранных типов (и остатков `RevitBIMFusion DIM`) → тонкие `DetailLine` итога (`DrawFinalDebugLines`, вес 1; лог `debug-линии: perimeter {Perimeter}, rooms {Room}`) → скрыть `OST_Dimensions` на виде (шаблон — молча) → размеры `PlanLineDimensioner.TryCreate` (линия +`DimensionLineOverhangMm` 50 мм с каждого конца; Along/Crossing `VectorHelper` 1e-9; поперечные и продольные стены — грани с нормалью вдоль размерной линии (`HostObjectUtils.GetSideFaces`, иначе solid); грани за пределами заданной линии отсекаются по центру грани, overhang на набор ссылок не влияет; параллельные грани с Δalong ≤ `NearbyParallelFaceMm` (10 мм) схлопываются (`DimensionFacePick`: стена > колонна, из стен — тоньше, при равной толщине — длиннее); пропуск — `dimensions skip:`) → **Commit**. Один Undo. Стадии 02/03/06 и hang не рисуются.
 - После Commit — `Selection.SetElementIds` по `DimensionElementIds` offset-сторон периметра; итог `== Result: perimeter {Perimeter}, rooms {Room} ==` и DBG-сводка `RoomSide`.
 - Периметр пуст после стадии 1.2 → `Failure`, помещения не считаются.
