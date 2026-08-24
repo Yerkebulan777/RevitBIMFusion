@@ -1,10 +1,9 @@
 namespace AutoDimensionModule.Services;
 
-// Выбор одной из близких параллельных ссылок (стена vs колонна, толщина, длина).
+// Из близких параллельных граней стен остаётся одна: тоньше; при равной толщине — длиннее.
 // Чистая геометрия без Revit API — линкуется в net8-тесты.
 internal readonly record struct DimensionFacePick(
     long ElementId,
-    bool IsWall,
     double Thickness,
     double FaceLength,
     double Along)
@@ -47,15 +46,9 @@ internal readonly record struct DimensionFacePick(
         return order;
     }
 
-    // Стена бьёт колонну; из стен — тоньше; при равной толщине — длиннее грань.
     private static bool Beats(DimensionFacePick left, DimensionFacePick right)
     {
-        if (left.IsWall != right.IsWall)
-        {
-            return left.IsWall;
-        }
-
-        if (left.IsWall && left.Thickness != right.Thickness)
+        if (left.Thickness != right.Thickness)
         {
             return left.Thickness < right.Thickness;
         }

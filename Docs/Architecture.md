@@ -12,7 +12,6 @@ if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join
 tModule/                 Module — export processors
 ├── WorkerBridge/                 Bridge — TaskFile/ResultFile
 ├── AutoDimensionModule/          Module — auto-dimension (ribbon)
-├── ColumnDimensionModule/        Module — column dimensioning (ribbon)
 ├── ProjectParametersExportModule/ Module — shared-parameter FOP export (ribbon)
 ```
 
@@ -21,9 +20,9 @@ tModule/                 Module — export processors
 | Host | `RevitBIMFusion` | `IExternalApplication`, composition root |
 | Module | `DrawingExpor
 if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule`, `AutoDimensionModule`, `ColumnDimensionModule`, `ProjectParametersExportModule` | Feature logic: `DrawingExpor
+tModule`, `AutoDimensionModule`, `ProjectParametersExportModule` | Feature logic: `DrawingExpor
 if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
- tModule` — интерактивная ribbon-команда + headless через Worker/TaskFile; `AutoDimensionModule`, `ColumnDimensionModule`, `ProjectParametersExportModule` — интерактивные ribbon-команды |
+ tModule` — интерактивная ribbon-команда + headless через Worker/TaskFile; `AutoDimensionModule`, `ProjectParametersExportModule` — интерактивные ribbon-команды |
 | Bridge | `WorkerBridge` | XML contract adapter |
 | Infra | `CommonUtils`, `RevitUtils` | Stateless helpers |
 
@@ -78,10 +77,6 @@ tModule/AGENTS.md); алгоритм (контракт: пути, именова
 ## AutoDimensionModule
 
 Авто-образмеривание помещений и контура периметра. Интерактивная ribbon-команда `AutoDimensionCommand`. Details: [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md); алгоритмы — [`Docs/AutoDimension.md`](AutoDimension.md), [`Docs/AutoDimension-Rooms.md`](AutoDimension-Rooms.md), [`Docs/AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md).
-
-## ColumnDimensionModule
-
-Образмеривание несущих колонн на активном плане. Интерактивная ribbon-команда `ColumnDimensionCommand`. Details: [`ColumnDimensionModule/AGENTS.md`](../ColumnDimensionModule/AGENTS.md); алгоритм — [`Docs/ColumnDimension.md`](ColumnDimension.md).
 
 ## ProjectParametersExportModule
 

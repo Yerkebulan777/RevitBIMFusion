@@ -65,6 +65,7 @@ internal static class PlanLineDimensioner
 
         var faces = new List<(Reference Reference, DimensionFacePick Pick)>();
         List<long> miss = [];
+        List<long> columns = [];
         using Options options = new() { ComputeReferences = true, DetailLevel = ViewDetailLevel.Fine };
 
         foreach (long rawId in elementIds)
@@ -81,12 +82,23 @@ internal static class PlanLineDimensioner
                 continue;
             }
 
+            if (IsStructuralColumn(element))
+            {
+                columns.Add(rawId);
+                continue;
+            }
+
             int before = faces.Count;
             AppendWitnesses(element, line, options, faces);
             if (faces.Count == before)
             {
                 miss.Add(rawId);
             }
+        }
+
+        if (columns.Count > 0)
+        {
+            logger?.LogDebug("dimensions column-skip: {Ids}", FormatIds(columns));
         }
 
         var references = new List<Reference>();
@@ -140,14 +152,6 @@ internal static class PlanLineDimensioner
             }
 
             return;
-        }
-
-        if (element is FamilyInstance instance
-            && instance.Category is not null
-            && instance.Category.Id == new ElementId(BuiltInCategory.OST_StructuralColumns)
-            && AxisAlongLine(instance, lineDirection) is { } columnAxis)
-        {
-            AppendColumnFaces(instance, columnAxis, line, options, faces);
         }
     }
 
@@ -223,7 +227,6 @@ internal static class PlanLineDimensioner
             reference,
             new DimensionFacePick(
                 TopologyXyz.GetRawElementId(wall.Id),
-                IsWall: true,
                 UnitManager.FootToWholeMm(wall.Width),
                 FaceLengthMm(planar),
                 AlongMm(clipTo, point))));
@@ -253,36 +256,6 @@ internal static class PlanLineDimensioner
             }
 
             result.AddRange(layerFaces.OfType<Reference>());
-        }
-    }
-
-    private static void AppendColumnFaces(
-        FamilyInstance column,
-        XYZ columnAxis,
-        Line clipTo,
-        Options options,
-        List<(Reference Reference, DimensionFacePick Pick)> faces)
-    {
-        long elementId = TopologyXyz.GetRawElementId(column.Id);
-        foreach (Face face in DimensionHelper.GetColumnFaces(column, columnAxis, options))
-        {
-            if (face is not PlanarFace planar || planar.Reference is null)
-            {
-                continue;
-            }
-
-            XYZ point = FaceCenter(planar);
-            if (!IsOnClipLine(clipTo, point))
-            {
-                continue;
-            }
-
-            faces.Add((planar.Reference, new DimensionFacePick(
-                elementId,
-                IsWall: false,
-                Thickness: 0,
-                FaceLengthMm(planar),
-                AlongMm(clipTo, point))));
         }
     }
 
@@ -358,21 +331,9 @@ internal static class PlanLineDimensioner
         return text.Length == 0 ? "-" : text;
     }
 
-    // Угол линии vs оси колонны — VectorHelper / AlmostEqualTolerance (Classify). В GetColumnFaces уходит ось инстанса, не линия.
-    private static XYZ? AxisAlongLine(FamilyInstance column, XYZ lineDirection)
-    {
-        var line = TopologyXyz.ToTopologyPoint(lineDirection);
-        XYZ hand = column.HandOrientation;
-        if (LineDimensionWitness.Classify(line, TopologyXyz.ToTopologyPoint(hand)) == LineDimensionWitnessKind.Along)
-        {
-            return hand;
-        }
-
-        XYZ facing = column.FacingOrientation;
-        return LineDimensionWitness.Classify(line, TopologyXyz.ToTopologyPoint(facing)) == LineDimensionWitnessKind.Along
-            ? facing
-            : null;
-    }
+    private static bool IsStructuralColumn(Element element) =>
+        element.Category is not null
+        && element.Category.Id == new ElementId(BuiltInCategory.OST_StructuralColumns);
 
     private static Line WithOverhang(Line line)
     {

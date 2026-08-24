@@ -78,7 +78,6 @@ if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join
 tModule/AGENTS.md) — processors · [алгоритм/пути](Docs/Export.md) |
 | `WorkerBridge` | TaskFile/ResultFile XML | [AGENTS.md](WorkerBridge/AGENTS.md) — contract flow |
 | `AutoDimensionModule` | Auto-dimension (ribbon only) | [AGENTS.md](AutoDimensionModule/AGENTS.md) — алгоритм |
-| `ColumnDimensionModule` | Column dimensioning (ribbon only) | [AGENTS.md](ColumnDimensionModule/AGENTS.md) — порт ColumnDimensioner · [алгоритм](Docs/ColumnDimension.md) |
 | `AutoDimensionModule.Tests` | xunit-тесты чистой логики (только net8.0) | [Tests](#tests) |
 
 ## Development

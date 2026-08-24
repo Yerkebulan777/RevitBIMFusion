@@ -3,7 +3,9 @@ using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers;
 
-/// <summary>Утилиты для создания линейных размеров и размерных цепочек на основе геометрии элементов.</summary>
+/// <summary>
+/// Утилиты для создания линейных размеров и размерных цепочек на основе геометрии элементов.
+/// </summary>
 public static class DimensionHelper
 {
     private const double Epsilon = 1e-9;
@@ -177,6 +179,7 @@ public static class DimensionHelper
         try
         {
             GeometryElement? geometry = wall.get_Geometry(options);
+
             if (geometry is null)
             {
                 return references;
@@ -184,6 +187,7 @@ public static class DimensionHelper
 
             // WHY: дедуп компланарных граней — split-грани стены дают несколько ссылок на одну плоскость.
             var planes = new List<(XYZ Origin, XYZ Normal)>();
+
             foreach (GeometryObject geometryObject in geometry)
             {
                 if (geometryObject is not Solid solid || solid.Volume <= 0)
@@ -629,8 +633,7 @@ public static class DimensionHelper
         }
 
         double delta = candidateAlong - currentAlong;
-        return delta > Epsilon
-            || (Math.Abs(delta) <= Epsilon && candidate.Reference is not null && current.Reference is null);
+        return delta > Epsilon || (Math.Abs(delta) <= Epsilon && candidate.Reference is not null && current.Reference is null);
     }
 
     // WHY: split-грани стены лежат на одной плоскости — расстояние проекции origin на нормаль плоскости меньше Epsilon.

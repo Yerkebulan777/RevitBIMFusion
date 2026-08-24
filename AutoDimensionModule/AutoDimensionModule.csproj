@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <!-- WPF-диалог выбора типов размеров. ColumnDimensionModule задаёт UseWPF так же. -->
+        <!-- WPF-диалог выбора типов размеров. -->
         <UseWPF>true</UseWPF>
     </PropertyGroup>
 
