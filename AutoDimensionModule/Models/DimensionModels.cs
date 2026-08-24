@@ -36,7 +36,7 @@ internal sealed record RoomBoundarySegment(Room Room, ElementId BoundaryElementI
 
 internal sealed record RoomLine(TopologyPoint Direction, TopologyPoint Perpendicular, double AlongMin, double AlongMax, double PerpOffset, IReadOnlyList<RoomBoundarySegment> Segments)
 {
-    // Стадия 07, после cull: BoundId ∪ поперечные стены. Пусто на шагах 2–6.
+    // Стадия 07, после cull: BoundId ∪ поперечные стены ∪ BoundId перпендикулярных сегментов на концах. Пусто на шагах 2–6.
     public IReadOnlyList<long> DimensionElementIds { get; init; } = Array.Empty<long>();
 
     public BoundaryWeight Weight => ResolveWeight(Segments);

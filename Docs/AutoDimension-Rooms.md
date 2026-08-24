@@ -47,7 +47,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | 2 | finish-контур (IFC) + привязка ElementId + вес + дотяг коллинеарных разрывов + локальный greedy merge | `TransactionGroup`: `Apply` + Commit → `GetRoomsOnLevel` → `CollectBoundaryLines` (`Build` + `RoomFinishGapCloser.Close` + `MergeInsideRoom`) → откат группы | `ViewPlan` → локально смерженные `RoomLine[]` (коллинеарные мосты склеены); угол пары — `VectorHelper` 1e-9; Invisible Δperp 50 мм | `02` |
 | 3 | Табличный inward-offset + дотягивание концов до стены/Grid — до общего merge | `RoomOffsetLineBuilder.ApplyOffset` → `RoomLineWallExtender.Extend` | смерженные → офсетнутые + раздвинутые | `03` |
 | 6 | Общий greedy merge всех линий (комната не важна) | `RoomLineMerger.Merge` | после дотяга (шаг 3) → смерженные; угол пары — `VectorHelper` 1e-9; середина не ближе половины штатного offset к каждой исходной границе; пара с `Invisible` — Δperp 50 мм | `06` |
-| 7 | Hole-пары → победитель → удлинение → drop loser; затем shared-дубли и вложенные встречные; затем длина/вес; затем уникальные Id (BoundId ∪ поперечные стены) — финал | `RoomHolePairResolver.Apply` → `RoomBoundaryFilter.Apply` → `RoomLineDimensionIdCollector.Attach` | общие → отфильтрованные (финальные линии с `DimensionElementIds`) | `07` |
+| 7 | Hole-пары → победитель → удлинение → drop loser; затем shared-дубли и вложенные встречные; затем длина/вес; затем уникальные Id (BoundId ∪ поперечные стены ∪ перпендикулярные сегменты на концах) — финал | `RoomHolePairResolver.Apply` → `RoomBoundaryFilter.Apply` → `RoomLineDimensionIdCollector.Attach` | общие → отфильтрованные (финальные линии с `DimensionElementIds`) | `07` |
 
 Нумерация = порядок выполнения. Финальные линии — выход шага 7: снимок `07 DIM Finish`;
 красные штрихи нормалей — элемент-оверрайд того же стиля (не стадия).
@@ -409,7 +409,13 @@ Merge — **внутри помещения**, только коллинеарн
 
 1. все валидные `BoundaryElementId` из `Segments` (BoundId — стены **вдоль** линии);
 2. плюс стены вида, чья **ось** строго перпендикулярна линии (`|Direction · axis| < 1e-9`) и
-   пересекает её отрезок, **включая концы** (концевые стены тоже в набор).
+   пересекает её отрезок, **включая концы** (концевые стены тоже в набор);
+3. плюс валидные BoundId **исходных** finish-сегментов (до offset) других линий: конец текущего
+   сегмента лежит на соседе (общая вершина Г, T в тело сквозной стены, зазор ≤ 0.5 мм — тот же
+   connected, что у IFC-петли) и сосед строго перпендикулярен **текущему сегменту**
+   (`ArePerpendicular`). Нужно, когда ось поперечной стены после inward-offset лежит за
+   `AlongMin`/`AlongMax` и не проходит пункт 2 — угловой BoundId всё равно в наборе.
+   Внутренний стык исходных сегментов смерженной линии (T) тоже даёт Id.
 
 Оси — один `CollectWallAxes` на вид (тесселяция дуг, не витраж; толщина и видимость не фильтруются).
 Попадание — отрезок оси, не бесконечная прямая; дуговая стена с несколькими кусками даёт один Id.
@@ -515,6 +521,6 @@ Merge — **внутри помещения**, только коллинеарн
 | `PerpOffset` | Перпендикулярное смещение линии от начала координат (фут): до offset — finish-позиция (взвешенный центроид при merge); после `ApplyOffset` — позиция отрисовки |
 | `polygon-with-holes` | Полигон с «дырами»: внешний контур CCW, внутренние (колонны) CW — interior слева от обхода любого контура |
 | `RoomBoundarySegment` | Единый сегментный тип: одна тесселированная грань помещения — `Room`, `ElementId`, `BoundaryWeight`, Revit `Line` |
-| `RoomLine` | Единственная модель отладочной линии помещения: `Direction`, `Perpendicular` (`TopologyPoint`), `AlongMin`/`AlongMax`, `PerpOffset` и плоский список `Segments`; `Weight`/`Rooms`/`Dominant` вычисляются один раз при создании; на финале 07 — `DimensionElementIds` (BoundId ∪ поперечные стены) |
+| `RoomLine` | Единственная модель отладочной линии помещения: `Direction`, `Perpendicular` (`TopologyPoint`), `AlongMin`/`AlongMax`, `PerpOffset` и плоский список `Segments`; `Weight`/`Rooms`/`Dominant` вычисляются один раз при создании; на финале 07 — `DimensionElementIds` (BoundId ∪ поперечные стены ∪ перпендикулярные сегменты на концах) |
 | `Weight` (вес) | `BoundaryWeight` — приоритет грани, `Insulation`(0) … `Invisible`(5), `RoomHole`(3) после `Finish`(2) — сегмент дыры не побеждает реальную грань при мерже: дыра IFC (не max-площадь) + видимость → `RoomHole`; иначе видимость, затем категория (`OST_RoomSeparationLines` → `Invisible`, не стена → `Auxiliary`), затем `ALL_MODEL_MODEL` («Группа модели», `Contains`), иначе толщина стены (≤ 50 Finish / ≤ 150 Wall / 0 и > 150 Auxiliary); отсев по длине — стадия 07, `Insulation` 50 / `Wall` 150 / `Finish` 300 / `RoomHole` 500 / `Auxiliary` 5000 / `Invisible` всегда |
 | `Room Bounding` | Параметр стены Revit: учитывать ли её при вычислении границ и площади помещения |

@@ -3,7 +3,8 @@ using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Services;
 
-// Revit-обёртка стадии 07: оси стен вида → чистый Collect → DimensionElementIds на финальной линии.
+// Revit-обёртка стадии 07: оси стен вида + исходные finish-сегменты → чистый Collect →
+// DimensionElementIds на финальной линии.
 internal static class RoomLineDimensionIdCollector
 {
     public static List<RoomLine> Attach(IReadOnlyList<RoomLine> lines, View view)
@@ -19,10 +20,23 @@ internal static class RoomLineDimensionIdCollector
                 TopologyXyz.GetRawElementId(axis.Id)));
         }
 
-        var result = new List<RoomLine>(lines.Count);
+        var ownSegments = new List<List<RoomLineDimensionIds.BoundSegment>>(lines.Count);
+        var neighbors = new List<RoomLineDimensionIds.BoundSegment>();
         foreach (RoomLine line in lines)
         {
-            result.Add(line with { DimensionElementIds = RoomLineDimensionIds.Collect(SpanOf(line), BoundIds(line), walls) });
+            List<RoomLineDimensionIds.BoundSegment> own = BoundSegments(line);
+            ownSegments.Add(own);
+            neighbors.AddRange(own);
+        }
+
+        var result = new List<RoomLine>(lines.Count);
+        for (int index = 0; index < lines.Count; index++)
+        {
+            RoomLine line = lines[index];
+            result.Add(line with
+            {
+                DimensionElementIds = RoomLineDimensionIds.Collect(SpanOf(line), walls, ownSegments[index], neighbors),
+            });
         }
 
         return result;
@@ -31,19 +45,21 @@ internal static class RoomLineDimensionIdCollector
     private static RoomLineCornerJoin.AxisSpan SpanOf(RoomLine line) =>
         new(line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
 
-    private static List<long> BoundIds(RoomLine line)
+    private static List<RoomLineDimensionIds.BoundSegment> BoundSegments(RoomLine line)
     {
-        var ids = new List<long>(line.Segments.Count);
+        var segments = new List<RoomLineDimensionIds.BoundSegment>(line.Segments.Count);
         foreach (RoomBoundarySegment segment in line.Segments)
         {
-            if (segment.BoundaryElementId == ElementId.InvalidElementId)
-            {
-                continue;
-            }
-
-            ids.Add(TopologyXyz.GetRawElementId(segment.BoundaryElementId));
+            Line curve = segment.Segment;
+            long id = segment.BoundaryElementId == ElementId.InvalidElementId
+                ? 0
+                : TopologyXyz.GetRawElementId(segment.BoundaryElementId);
+            segments.Add(new RoomLineDimensionIds.BoundSegment(
+                TopologyXyz.ToTopologyPoint(curve.GetEndPoint(0)),
+                TopologyXyz.ToTopologyPoint(curve.GetEndPoint(1)),
+                id));
         }
 
-        return ids;
+        return segments;
     }
 }
