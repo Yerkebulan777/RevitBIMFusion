@@ -39,6 +39,8 @@
         <Compile Include="..\AutoDimensionModule\Services\DimensionFacePick.cs" Link="Services\DimensionFacePick.cs" />
         <Compile Include="..\AutoDimensionModule\Services\InvisibleBoundLog.cs" Link="Services\InvisibleBoundLog.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionThresholds.cs" Link="Core\DimensionThresholds.cs" />
+        <Compile Include="..\ProjectParametersExportModule\Models\SharedParameterDefinition.cs" Link="ProjectParametersExportModule\SharedParameterDefinition.cs" />
+        <Compile Include="..\ProjectParametersExportModule\Services\FopSerializer.cs" Link="ProjectParametersExportModule\FopSerializer.cs" />
     </ItemGroup>
 
 </Project>
