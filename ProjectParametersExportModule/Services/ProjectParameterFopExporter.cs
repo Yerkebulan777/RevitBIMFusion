@@ -52,9 +52,7 @@ public sealed class ProjectParameterFopExporter(ILogger<ProjectParameterFopExpor
         return new ProjectParameterExportResult(definitions.Count, filePath);
     }
 
-    private static IReadOnlyList<SharedParameterDefinition> CollectDefinitions(
-        Document document,
-        IReadOnlyDictionary<Guid, string> sourceDataCategories)
+    private static IReadOnlyList<SharedParameterDefinition> CollectDefinitions(Document document, IReadOnlyDictionary<Guid, string> sourceDataCategories)
     {
         var definitions = new List<SharedParameterDefinition>();
         DefinitionBindingMapIterator iterator = document.ParameterBindings.ForwardIterator();
@@ -62,44 +60,56 @@ public sealed class ProjectParameterFopExporter(ILogger<ProjectParameterFopExpor
 
         while (iterator.MoveNext())
         {
-            if (iterator.Key is ExternalDefinition definition)
+            if (iterator.Key is InternalDefinition internalDefinition
+                && document.GetElement(internalDefinition.Id) is SharedParameterElement sharedParameter)
             {
-                definitions.Add(CreateDefinition(definition, sourceDataCategories));
+                definitions.Add(CreateDefinition(internalDefinition, sharedParameter, sourceDataCategories));
             }
         }
 
         return definitions;
     }
 
-    private static SharedParameterDefinition CreateDefinition(
-        ExternalDefinition definition,
-        IReadOnlyDictionary<Guid, string> sourceDataCategories)
+    private static SharedParameterDefinition CreateDefinition(InternalDefinition definition, SharedParameterElement sharedParameter, IReadOnlyDictionary<Guid, string> sourceDataCategories)
     {
 #if REVIT2019
-        return CreateLegacyDefinition(definition, sourceDataCategories);
-#else
-        return CreateModernDefinition(definition);
-#endif
-    }
-
-#if REVIT2019
-    private static SharedParameterDefinition CreateLegacyDefinition(
-        ExternalDefinition definition,
-        IReadOnlyDictionary<Guid, string> sourceDataCategories)
-    {
+        string dataType;
+        string dataCategory = string.Empty;
         if (definition.ParameterType == ParameterType.FamilyType)
         {
-            if (!sourceDataCategories.TryGetValue(definition.GUID, out string? dataCategory))
+            if (!sourceDataCategories.TryGetValue(sharedParameter.GuidValue, out string? familyTypeCategory))
             {
                 throw new InvalidOperationException($"Параметр \"{definition.Name}\" типа Family Type не содержит DATACATEGORY в подключённом ФОП.");
             }
 
-            return CreateDefinition(definition, "FAMILYTYPE", dataCategory);
+            dataType = "FAMILYTYPE";
+            dataCategory = familyTypeCategory;
+        }
+        else
+        {
+            dataType = GetLegacyDataType(definition.ParameterType);
         }
 
-        return CreateDefinition(definition, GetLegacyDataType(definition.ParameterType), string.Empty);
+        return new SharedParameterDefinition(sharedParameter.GuidValue, definition.Name, dataType, dataCategory, LabelUtils.GetLabelFor(definition.ParameterGroup), true, string.Empty, true, false);
+#else
+        ForgeTypeId spec = definition.GetDataType();
+        string dataType;
+        string dataCategory = string.Empty;
+        if (Category.IsBuiltInCategory(spec))
+        {
+            dataType = "FAMILYTYPE";
+            dataCategory = ((int)Category.GetBuiltInCategory(spec)).ToString(CultureInfo.InvariantCulture);
+        }
+        else
+        {
+            dataType = GetModernDataType(spec);
+        }
+
+        return new SharedParameterDefinition(sharedParameter.GuidValue, definition.Name, dataType, dataCategory, LabelUtils.GetLabelForGroup(definition.GetGroupTypeId()), true, string.Empty, true, false);
+#endif
     }
 
+#if REVIT2019
     private static string GetLegacyDataType(ParameterType parameterType) => parameterType switch
     {
         ParameterType.Text => "TEXT",
@@ -118,20 +128,32 @@ public sealed class ProjectParameterFopExporter(ILogger<ProjectParameterFopExpor
         ParameterType.NumberOfPoles => "NUMBEROFPOLES",
         _ => ToFopToken(parameterType.ToString()),
     };
-#else
-    private static SharedParameterDefinition CreateModernDefinition(ExternalDefinition definition)
-    {
-        ForgeTypeId dataType = definition.GetDataType();
 
-        if (Category.IsBuiltInCategory(dataType))
+    private static string ToFopToken(string parameterType)
+    {
+        var token = new StringBuilder(parameterType.Length + 8);
+
+        for (int index = 0; index < parameterType.Length; index++)
         {
-            int categoryId = (int)Category.GetBuiltInCategory(dataType);
-            return CreateDefinition(definition, "FAMILYTYPE", categoryId.ToString(CultureInfo.InvariantCulture));
+            char current = parameterType[index];
+            bool isWordBoundary = index > 0
+                && char.IsUpper(current)
+                && (char.IsLower(parameterType[index - 1])
+                    || (char.IsUpper(parameterType[index - 1])
+                        && index < parameterType.Length - 1
+                        && char.IsLower(parameterType[index + 1])));
+
+            if (isWordBoundary)
+            {
+                _ = token.Append('_');
+            }
+
+            _ = token.Append(char.ToUpperInvariant(current));
         }
 
-        return CreateDefinition(definition, GetModernDataType(dataType), string.Empty);
+        return token.ToString();
     }
-
+#else
     private static string GetModernDataType(ForgeTypeId dataType)
     {
         if (dataType == SpecTypeId.String.Text)
@@ -185,44 +207,6 @@ public sealed class ProjectParameterFopExporter(ILogger<ProjectParameterFopExpor
         }
 
         return UnitUtils.GetTypeCatalogStringForSpec(dataType);
-    }
-#endif
-
-    private static SharedParameterDefinition CreateDefinition(ExternalDefinition definition, string dataType, string dataCategory) => new(
-        definition.GUID,
-        definition.Name,
-        dataType,
-        dataCategory,
-        definition.OwnerGroup.Name,
-        definition.Visible,
-        definition.Description,
-        definition.UserModifiable,
-        definition.HideWhenNoValue);
-
-#if REVIT2019
-    private static string ToFopToken(string parameterType)
-    {
-        var token = new StringBuilder(parameterType.Length + 8);
-
-        for (int index = 0; index < parameterType.Length; index++)
-        {
-            char current = parameterType[index];
-            bool isWordBoundary = index > 0
-                && char.IsUpper(current)
-                && (char.IsLower(parameterType[index - 1])
-                    || (char.IsUpper(parameterType[index - 1])
-                        && index < parameterType.Length - 1
-                        && char.IsLower(parameterType[index + 1])));
-
-            if (isWordBoundary)
-            {
-                _ = token.Append('_');
-            }
-
-            _ = token.Append(char.ToUpperInvariant(current));
-        }
-
-        return token.ToString();
     }
 #endif
 }
