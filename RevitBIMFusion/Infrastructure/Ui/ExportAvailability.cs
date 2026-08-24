@@ -1,4 +1,5 @@
 using Autodesk.Revit.UI;
+using RevitUtils.Helpers;
 
 namespace RevitBIMFusion.Infrastructure.Ui;
 
@@ -7,7 +8,6 @@ public sealed class ExportAvailability : IExternalCommandAvailability
 {
     public bool IsCommandAvailable(UIApplication applicationData, CategorySet selectedCategories)
     {
-        Document? doc = applicationData.ActiveUIDocument?.Document;
-        return doc is { IsValidObject: true } && !string.IsNullOrWhiteSpace(doc.PathName);
+        return ActiveDocumentHelper.TryGetSavedActiveDocument(applicationData, out _, out _);
     }
 }

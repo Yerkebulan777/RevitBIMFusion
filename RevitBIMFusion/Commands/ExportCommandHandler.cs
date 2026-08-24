@@ -16,20 +16,10 @@ public abstract class ExportCommandHandler(
 {
     public Result Execute(ExternalCommandData commandData, out string message)
     {
-        UIDocument? uidoc = commandData.Application.ActiveUIDocument;
-
-        if (uidoc is null)
+        if (!ActiveDocumentHelper.TryGetSavedActiveDocument(
+                commandData.Application, out UIDocument uidoc, out string failureReason))
         {
-            message = $"{exportType} export skipped: no active document.";
-            logger.LogWarning(message);
-            return Result.Failed;
-        }
-
-        string pathName = uidoc.Document.PathName;
-
-        if (string.IsNullOrWhiteSpace(pathName))
-        {
-            message = $"{exportType} export skipped: document is not saved to disk.";
+            message = $"{exportType} export skipped: {failureReason}.";
             logger.LogWarning(message);
             return Result.Failed;
         }

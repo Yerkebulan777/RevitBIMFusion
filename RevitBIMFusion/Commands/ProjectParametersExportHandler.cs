@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using ProjectParametersExportModule.Models;
 using ProjectParametersExportModule.Services;
 using RevitUtils.Commands;
+using RevitUtils.Helpers;
 using Microsoft.Win32;
 
 namespace RevitBIMFusion.Commands;
@@ -15,7 +16,7 @@ public sealed class ProjectParametersExportHandler(
 {
     public Result Execute(ExternalCommandData commandData, out string message)
     {
-        UIDocument? uiDocument = commandData.Application.ActiveUIDocument;
+        UIDocument? uiDocument = ActiveDocumentHelper.GetActiveDocumentOrNull(commandData.Application);
 
         if (uiDocument is null)
         {

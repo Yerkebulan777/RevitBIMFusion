@@ -3,6 +3,7 @@ using AutoDimensionModule.Core;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Commands;
+using RevitUtils.Helpers;
 
 namespace RevitBIMFusion.Commands;
 
@@ -11,7 +12,14 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
 {
     public Result Execute(ExternalCommandData commandData, out string message)
     {
-        UIDocument uidoc = commandData.Application.ActiveUIDocument;
+        UIDocument? uidoc = ActiveDocumentHelper.GetActiveDocumentOrNull(commandData.Application);
+
+        if (uidoc is null)
+        {
+            message = "ActiveUIDocument: null.";
+            logger.LogWarning(message);
+            return Result.Failed;
+        }
 
         View? view = uidoc.ActiveView;
 
