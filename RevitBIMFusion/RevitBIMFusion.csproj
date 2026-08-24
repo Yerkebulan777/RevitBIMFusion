@@ -1,8 +1,9 @@
 <Project Sdk="Nice3point.Revit.Sdk/6.0.2">
 
 		<!-- Main properties -->
-		<PropertyGroup>
+	<PropertyGroup>
 		<RootElementName>Project</RootElementName>
+		<UseWPF>true</UseWPF>
 				<EnableDynamicLoading>true</EnableDynamicLoading>
 				<!-- Подавляем NU1701 для legacy .NET Framework пакетов (iTextSharp) -->
 				<NoWarn>$(NoWarn);NU1701</NoWarn>
@@ -50,6 +51,7 @@
         <ProjectReference Include="..\AutoDimensionModule\AutoDimensionModule.csproj" />
         <ProjectReference Include="..\ColumnDimensionModule\ColumnDimensionModule.csproj" />
         <ProjectReference Include="..\VerticalReinforcementModule\VerticalReinforcementModule.csproj" />
+        <ProjectReference Include="..\ProjectParametersExportModule\ProjectParametersExportModule.csproj" />
     </ItemGroup>
 
 </Project>

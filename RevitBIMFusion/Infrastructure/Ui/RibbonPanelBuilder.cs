@@ -41,5 +41,8 @@ internal static class RibbonPanelBuilder
 
         _ = panel.AddPushButton<ColumnDimensionCommand>("Column Dimension")
             .SetToolTip("Образмеривает несущие колонны на активном плане: видимые на виде или выбранные, два ряда размеров.");
+
+        _ = panel.AddPushButton<ExportProjectParametersCommand>("Export Project Parameters")
+            .SetToolTip("Экспортирует общие параметры текущего проекта в ФОП Revit.");
     }
 }
