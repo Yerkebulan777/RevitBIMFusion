@@ -41,7 +41,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         PlanDimensionSettingsStore.Save(PlanDimensionSettings.FromOptions(options), logger);
         Dictionary<ElementId, DimensionTextShiftSizing> textShiftSizings = CreateTextShiftSizings(
             options.HorizontalDimensionType,
-            options.VerticalDimensionType);
+            options.VerticalDimensionType,
+            view.Scale);
 
         var log = new DimLog(logger);
 
@@ -328,7 +329,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             .OrderBy(type => type.Name, new AlphanumComparatorFastString())
             .ToList();
 
-    private static Dictionary<ElementId, DimensionTextShiftSizing> CreateTextShiftSizings(DimensionType horizontalDimensionType, DimensionType verticalDimensionType)
+    private static Dictionary<ElementId, DimensionTextShiftSizing> CreateTextShiftSizings(DimensionType horizontalDimensionType, DimensionType verticalDimensionType, int viewScale)
     {
         var result = new Dictionary<ElementId, DimensionTextShiftSizing>();
         foreach (DimensionType dimensionType in new[] { horizontalDimensionType, verticalDimensionType })
@@ -341,7 +342,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                     dimensionType.Id,
                     DimensionTextShiftSizing.FromTextProperties(
                         textSize?.AsDouble() ?? 0,
-                        clearance?.AsDouble() ?? DefaultDimensionTextClearanceFt));
+                        clearance?.AsDouble() ?? DefaultDimensionTextClearanceFt,
+                        viewScale));
             }
         }
 

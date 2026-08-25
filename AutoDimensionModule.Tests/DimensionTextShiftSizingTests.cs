@@ -6,6 +6,17 @@ namespace AutoDimensionModule.Tests;
 public class DimensionTextShiftSizingTests
 {
     [Fact]
+    public void ConvertsPaperTextPropertiesToModelSpace()
+    {
+        DimensionTextShiftSizing sizing = DimensionTextShiftSizing.FromTextProperties(
+            textSizeFt: 0.01,
+            clearanceFt: 0.002,
+            viewScale: 100);
+
+        Assert.Equal(3.0, sizing.MeasureWidth("1234"), precision: 9);
+    }
+
+    [Fact]
     public void MeasuresActualValueStringWidthIncludingClearance()
     {
         var sizing = new DimensionTextShiftSizing(CharacterWidthFt: 0.1, ClearanceFt: 0.02);

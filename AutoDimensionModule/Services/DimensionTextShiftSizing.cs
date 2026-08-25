@@ -4,8 +4,8 @@ internal readonly record struct DimensionTextShiftSizing(double CharacterWidthFt
 {
     private const double FontAspectRatio = 0.65;
 
-    internal static DimensionTextShiftSizing FromTextProperties(double textSizeFt, double clearanceFt) =>
-        new(textSizeFt * FontAspectRatio, clearanceFt);
+    internal static DimensionTextShiftSizing FromTextProperties(double textSizeFt, double clearanceFt, int viewScale) =>
+        new(textSizeFt * FontAspectRatio * viewScale, clearanceFt * viewScale);
 
     internal double MeasureWidth(string? valueString)
     {
