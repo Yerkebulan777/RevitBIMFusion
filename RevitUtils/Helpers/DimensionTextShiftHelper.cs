@@ -77,16 +77,20 @@ public static class DimensionTextShiftHelper
             return writes;
         }
 
-        if (segments.Count > 2)
+        SortByAlong(segments, origin, along);
+        int precedingShiftCount = 0;
+        for (int index = 0; index < segments.Count; index++)
         {
-            rule.Logger?.LogDebug(
-                "Размер {DimensionId}: средних сегментов {MiddleCount} — по дизайну не сдвигаются, только крайние",
-                dimension.Id, segments.Count - 2);
+            DimensionTextShiftSide side = DimensionTextShiftSideResolver.Resolve(index, segments.Count, precedingShiftCount);
+            XYZ shiftDirection = side == DimensionTextShiftSide.Start ? along.Negate() : along;
+            int plannedCount = writes.Count;
+            TryPlanSegment(segments[index], shiftDirection, rule, writes, index);
+            if (writes.Count > plannedCount)
+            {
+                precedingShiftCount++;
+            }
         }
 
-        SortByAlong(segments, origin, along);
-        TryPlanSegment(segments[0], along.Negate(), rule, writes, 0);
-        TryPlanSegment(segments[^1], along, rule, writes, segments.Count - 1);
         return writes;
     }
 

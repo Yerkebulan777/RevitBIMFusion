@@ -43,6 +43,18 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             options.HorizontalDimensionType,
             options.VerticalDimensionType,
             view.Scale);
+        var textWidthMeasurer = new DimensionTextWidthMeasurer(
+            doc,
+            view,
+            [
+                new DimensionTextWidthStyle(
+                    options.HorizontalDimensionType,
+                    textShiftSizings[options.HorizontalDimensionType.Id]),
+                new DimensionTextWidthStyle(
+                    options.VerticalDimensionType,
+                    textShiftSizings[options.VerticalDimensionType.Id]),
+            ],
+            logger);
 
         var log = new DimLog(logger);
 
@@ -113,7 +125,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                     {
                         DimensionTextShiftHelper.ShiftOverflowingEndTexts(
                             dimension,
-                            textShiftSizing.MeasureWidth,
+                            valueString => textWidthMeasurer.MeasureWidth(valueString, textShiftSizing),
                             extraGapModelFt: 0,
                             preferredAlong: direction,
                             logger: shiftLogger);

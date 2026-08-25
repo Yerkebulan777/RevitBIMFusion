@@ -26,6 +26,7 @@
 
     <ItemGroup>
         <Compile Include="..\CommonUtils\Helpers\StringHelper.cs" Link="CommonUtils\StringHelper.cs" />
+        <Compile Include="..\RevitUtils\Helpers\DimensionTextShiftSide.cs" Link="RevitUtils\DimensionTextShiftSide.cs" />
         <Compile Include="..\RevitUtils\Helpers\LinkCleanupPolicy.cs" Link="RevitUtils\LinkCleanupPolicy.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomLineCornerJoin.cs" Link="Services\RoomLineCornerJoin.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomLineMinimumOffset.cs" Link="Services\RoomLineMinimumOffset.cs" />
@@ -39,6 +40,7 @@
         <Compile Include="..\AutoDimensionModule\Services\DimensionLineOverhang.cs" Link="Services\DimensionLineOverhang.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionFacePick.cs" Link="Services\DimensionFacePick.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextShiftSizing.cs" Link="Services\DimensionTextShiftSizing.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\DimensionTextWidthPolicy.cs" Link="Services\DimensionTextWidthPolicy.cs" />
         <Compile Include="..\AutoDimensionModule\Services\InvisibleBoundLog.cs" Link="Services\InvisibleBoundLog.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionThresholds.cs" Link="Core\DimensionThresholds.cs" />
         <Compile Include="..\ProjectParametersExportModule\Models\SharedParameterDefinition.cs" Link="ProjectParametersExportModule\SharedParameterDefinition.cs" />
