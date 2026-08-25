@@ -7,7 +7,7 @@ using RevitUtils.Helpers;
 
 namespace RevitBIMFusion.Commands;
 
-/// <summary>Ставит размеры выбранными типами; для дебага выделяет элементы периметра и скрывает размеры на виде.</summary>
+/// <summary>Ставит размеры выбранными типами; для дебага выделяет элементы периметра.</summary>
 public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger) : IApplicationCommandHandler
 {
     public Result Execute(ExternalCommandData commandData, out string message)

@@ -87,52 +87,51 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 // Стили 01/07 не удаляем: Revit не переживает Delete+NewSubcategory того же имени
                 // в одной TX — подкатегории пропадают, хотя DetailLine уже нарисованы.
                 DrawFinalDebugLines(view, perimeterLines, roomLines, log.Logger);
-                TryHideDimensions(view, log.Logger);
 
-                PlanLineDimensioner.RemovePrevious(
-                    doc, view, [options.HorizontalDimensionType, options.VerticalDimensionType], log.Logger);
+                // Размещение цепочек: периметр → внутренние горизонтальные → внутренние вертикальные;
+                // внутри группы — по длине (длинные первыми). Порядок считается чистым планировщиком
+                // DimensionPlacer.Plan; создание + сдвиг текста — через DimensionCreator.
+                var creator = new DimensionCreator(view, textWidthMeasurer, log.Logger);
+                var perimeterPlacements = new List<DimensionPlacementLine>(perimeterLines.Count);
+                var roomPlacements = new List<DimensionPlacementLine>(roomLines.Count);
+                var payloads = new List<(Line Line, XYZ Direction, IReadOnlyList<long> Ids, DimensionType Type)>(perimeterLines.Count + roomLines.Count);
 
-                // Размещение цепочек по приоритету: периметр → внутренние горизонтальные → внутренние
-                // вертикальные; внутри группы — по длине (длинные первыми).
-                foreach (PerimeterContour.ContourLine contourLine in
-                         perimeterLines.OrderByDescending(static line => line.Geometry.Length))
+                int index = 0;
+                foreach (PerimeterContour.ContourLine contourLine in perimeterLines)
                 {
-                    DimensionType dimensionType = options.ForDirection(contourLine.Geometry.Direction);
-                    ApplyTextShift(
-                        PlanLineDimensioner.TryCreate(
-                            view, contourLine.Geometry, contourLine.DimensionElementIds, dimensionType, log.Logger),
-                        contourLine.Geometry.Direction,
+                    XYZ direction = contourLine.Geometry.Direction;
+                    DimensionType dimensionType = options.ForDirection(direction);
+                    perimeterPlacements.Add(new DimensionPlacementLine(
+                        TopologyXyz.ToTopologyPoint(direction),
+                        contourLine.Geometry.Length,
                         textShiftSizings[dimensionType.Id],
-                        log.Logger);
+                        index));
+                    payloads.Add((contourLine.Geometry, direction, contourLine.DimensionElementIds, dimensionType));
+                    index++;
                 }
 
-                foreach (RoomLine roomLine in OrderRoomLines(roomLines))
+                foreach (RoomLine roomLine in roomLines)
                 {
                     if (!TryBuildDimensionLine(view, roomLine, out Line dimLine))
                     {
                         continue;
                     }
 
-                    DimensionType dimensionType = options.ForDirection(dimLine.Direction);
-                    ApplyTextShift(
-                        PlanLineDimensioner.TryCreate(
-                            view, dimLine, roomLine.DimensionElementIds, dimensionType, log.Logger),
-                        dimLine.Direction,
+                    XYZ direction = dimLine.Direction;
+                    DimensionType dimensionType = options.ForDirection(direction);
+                    roomPlacements.Add(new DimensionPlacementLine(
+                        TopologyXyz.ToTopologyPoint(direction),
+                        roomLine.AlongMax - roomLine.AlongMin,
                         textShiftSizings[dimensionType.Id],
-                        log.Logger);
+                        index));
+                    payloads.Add((dimLine, direction, roomLine.DimensionElementIds, dimensionType));
+                    index++;
                 }
 
-                void ApplyTextShift(Dimension? dimension, XYZ direction, DimensionTextShiftSizing textShiftSizing, ILogger? shiftLogger)
+                foreach (DimensionPlacementLine placement in DimensionPlacer.Plan(perimeterPlacements, roomPlacements))
                 {
-                    if (dimension is not null)
-                    {
-                        DimensionTextShiftHelper.ShiftOverflowingEndTexts(
-                            dimension,
-                            valueString => textWidthMeasurer.MeasureWidth(valueString, textShiftSizing),
-                            extraGapModelFt: 0,
-                            preferredAlong: direction,
-                            logger: shiftLogger);
-                    }
+                    (Line line, XYZ direction, IReadOnlyList<long> ids, DimensionType type) = payloads[placement.SourceIndex];
+                    creator.Place(line, ids, type, direction, placement.Sizing);
                 }
             },
             log.Logger))
@@ -173,26 +172,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         }
 
         return [.. ids];
-    }
-
-    // Дебаг: размеры на виде мешают смотреть выделенные стены/колонны offset-сторон.
-    // Шаблон вида, который блокирует ВГ, пропускаем молча — как TryHideLineStyles.
-    private static void TryHideDimensions(View view, ILogger? logger)
-    {
-        var category = Category.GetCategory(view.Document, BuiltInCategory.OST_Dimensions);
-        if (category is null || !view.CanCategoryBeHidden(category.Id) || view.GetCategoryHidden(category.Id))
-        {
-            return;
-        }
-
-        try
-        {
-            view.SetCategoryHidden(category.Id, true);
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-        {
-            logger?.LogDebug(ex, "debug: cannot hide Dimensions on view {ViewId}", view.Id);
-        }
     }
 
     // Итог на виде: offset-периметр (01) и финал помещений (07), вес 1. Стадии 02/03/06 и hang не рисуем.
@@ -268,33 +247,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         return PerimeterContourOffset.Apply(result.ContourLines, perimeter.FloodGrid).Lines;
     }
 
-    // Группы размещения внутренних цепочек: горизонтальные (нормаль к оси Y плана) первыми,
-    // затем вертикальные; внутри группы — по длине (длинные первыми).
-    private static List<RoomLine> OrderRoomLines(IReadOnlyList<RoomLine> lines)
-    {
-        var horizontal = new List<RoomLine>();
-        var vertical = new List<RoomLine>();
-
-        foreach (RoomLine line in lines)
-        {
-            if (Math.Abs(line.Direction.X) >= Math.Abs(line.Direction.Y))
-            {
-                horizontal.Add(line);
-            }
-            else
-            {
-                vertical.Add(line);
-            }
-        }
-
-        horizontal.Sort(CompareLengthDescending);
-        vertical.Sort(CompareLengthDescending);
-        return [.. horizontal, .. vertical];
-    }
-
-    private static int CompareLengthDescending(RoomLine first, RoomLine second)
-        => (second.AlongMax - second.AlongMin).CompareTo(first.AlongMax - first.AlongMin);
-
+    // Построение размерной линии комнаты: продольные пределы (локальный merge 02, дотяг 03, общий merge 06).
     private static bool TryBuildDimensionLine(View view, RoomLine line, out Line dimLine)
     {
         dimLine = null!;

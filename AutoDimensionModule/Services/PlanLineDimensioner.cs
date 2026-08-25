@@ -11,46 +11,11 @@ namespace AutoDimensionModule.Services;
 // Reference грани — только если её Z пересекает view range (Top … View Depth).
 internal static class PlanLineDimensioner
 {
-    // Прежний автосозданный тип: размеры с него снимаем при повторном запуске, сам тип не создаём.
-    internal const string LegacyDimensionTypeName = "RevitBIMFusion DIM";
-
     private const double Epsilon = 1e-9;
 
     private static readonly ElementId _wallCategoryId = new(BuiltInCategory.OST_Walls);
 
     private static readonly double _lineOverhangFt = UnitManager.MmToFoot(DimensionThresholds.DimensionLineOverhangMm);
-
-    internal static void RemovePrevious(Document doc, View view, IReadOnlyList<DimensionType> types, ILogger? logger)
-    {
-        HashSet<ElementId> typeIds = [.. types.Select(type => type.Id)];
-        DimensionType? legacy = DimensionHelper.GetLinearDimensionTypes(doc)
-            .FirstOrDefault(type => type.Name == LegacyDimensionTypeName);
-        if (legacy is not null)
-        {
-            _ = typeIds.Add(legacy.Id);
-        }
-
-        if (typeIds.Count == 0)
-        {
-            return;
-        }
-
-        List<ElementId> ids =
-        [
-            .. new FilteredElementCollector(doc, view.Id)
-                .OfClass(typeof(Dimension))
-                .WhereElementIsNotElementType()
-                .Where(element => typeIds.Contains(element.GetTypeId()))
-                .Select(element => element.Id),
-        ];
-        if (ids.Count == 0)
-        {
-            return;
-        }
-
-        _ = doc.Delete(ids);
-        logger?.LogDebug("dimensions: removed previous {Count}", ids.Count);
-    }
 
     internal static Dimension? TryCreate(
         View view,
