@@ -364,8 +364,7 @@ internal static class PlanLineDimensioner
         element.Category is not null && element.Category.Id == _wallCategoryId;
 
     // Базовый этаж стены = GenLevel активного Floor Plan (как ElementLevelFilter).
-    private static bool IsOnPlanLevel(Wall wall, View view) =>
-        view.GenLevel is not null && wall.LevelId == view.GenLevel.Id;
+    private static bool IsOnPlanLevel(Wall wall, View view) => view.GenLevel is not null && wall.LevelId == view.GenLevel.Id;
 
     // Z view range: TopClipPlane … ViewDepthPlane. Empty — нет пересечения ни с одной гранью.
     private readonly record struct PlanZRange(double Min, double Max)
@@ -396,12 +395,12 @@ internal static class PlanLineDimensioner
         {
             ElementId levelId = range.GetLevelId(plane);
             double offset = range.GetOffset(plane);
-            if (levelId == ElementId.InvalidElementId || offset == PlanViewRange.Unlimited)
+
+            if (levelId == ElementId.InvalidElementId || levelId == PlanViewRange.Unlimited)
             {
                 return unboundedHigh ? double.PositiveInfinity : double.NegativeInfinity;
             }
-
-            if (plan.Document.GetElement(levelId) is Level level)
+            else if (plan.Document.GetElement(levelId) is Level level)
             {
                 return level.ProjectElevation + offset;
             }
