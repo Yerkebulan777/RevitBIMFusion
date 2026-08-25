@@ -3,17 +3,28 @@ using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers;
 
-/// <summary>Сдвиг подписей линейного размера вдоль его кривой: концы цепочки наружу, середина без изменений.</summary>
+/// <summary>
+/// Сдвиг переполненных подписей: от референсов; у концевых сегментов ещё и вдоль dimension.Curve.
+/// </summary>
 public static class DimensionTextShiftHelper
 {
     private const double MmPerFt = 304.8;
+    private const double SideEpsilon = 1e-9;
 
     private readonly record struct WidthRule(Func<string?, double> Measure, double ExtraGap, ILogger? Logger, ElementId DimensionId);
 
-    private readonly record struct ShiftCandidate(string? ValueString, double Length, XYZ TextPosition, XYZ ShiftDirection, Action<XYZ> Assign);
+    private readonly record struct ShiftCandidate(
+        string? ValueString,
+        double Length,
+        XYZ TextPosition,
+        bool IncludeAlong,
+        XYZ AlongOutward,
+        XYZ AwayFromReferences,
+        Action<XYZ> Assign);
 
     /// <summary>
-    /// Сдвигает переполняющие концевые подписи вдоль dimension.Curve; при необходимости открывает транзакцию.
+    /// Сдвигает переполняющие подписи от референсов; концевые — ещё и вдоль dimension.Curve.
+    /// При необходимости открывает транзакцию.
     /// </summary>
     public static void ShiftOverflowingEndTexts(Dimension dimension, Func<string?, double> measureModelWidthFt, double extraGapModelFt, XYZ? preferredAlong = null, ILogger? logger = null)
     {
@@ -30,7 +41,9 @@ public static class DimensionTextShiftHelper
         }
 
         var rule = new WidthRule(measureModelWidthFt, extraGapModelFt, logger, dimension.Id);
-        List<Action> writes = PlanWrites(dimension, rule, preferredAlong);
+        (XYZ origin, XYZ along) = ResolveCurveAxis(dimension, preferredAlong, rule.Logger);
+        XYZ away = ResolveAwayFromReferences(dimension, along, rule.Logger) ?? XYZ.Zero;
+        List<Action> writes = PlanWrites(dimension, rule, preferredAlong, origin, along, away);
         if (writes.Count == 0)
         {
             rule.Logger?.LogDebug("Размер {DimensionId}: сдвигов текста не запланировано", dimension.Id);
@@ -40,7 +53,7 @@ public static class DimensionTextShiftHelper
         Document doc = dimension.Document;
         if (doc.IsModifiable)
         {
-            Apply(writes, dimension.Id, rule.Logger);
+            Apply(dimension, writes, rule.Logger);
             return;
         }
 
@@ -51,29 +64,35 @@ public static class DimensionTextShiftHelper
             return;
         }
 
-        Apply(writes, dimension.Id, rule.Logger);
+        Apply(dimension, writes, rule.Logger);
         _ = transaction.Commit();
     }
 
-    private static List<Action> PlanWrites(Dimension dimension, WidthRule rule, XYZ? preferredAlong)
+    private static List<Action> PlanWrites(
+        Dimension dimension,
+        WidthRule rule,
+        XYZ? preferredAlong,
+        XYZ origin,
+        XYZ along,
+        XYZ away)
     {
-        (XYZ origin, XYZ along) = ResolveCurveAxis(dimension, preferredAlong, rule.Logger);
         List<DimensionSegment> segments = CollectValuedSegments(dimension, rule.Logger);
         var writes = new List<Action>();
+        bool hasAway = !away.IsZeroLength();
 
         rule.Logger?.LogDebug(
-            "Размер {DimensionId}: сегментов со значением {SegmentCount}, ось {Origin} + t*{Direction}, отступ {ExtraGap:F3} ft",
-            dimension.Id, segments.Count, origin, along, rule.ExtraGap);
+            "Размер {DimensionId}: сегментов со значением {SegmentCount}, ось {Origin} + t*{Direction}, от референсов {Away}, отступ {ExtraGap:F3} ft",
+            dimension.Id, segments.Count, origin, along, away, rule.ExtraGap);
 
         if (segments.Count == 0)
         {
-            TryPlanWhole(dimension, AlignAlong(along, preferredAlong), rule, writes);
+            TryPlanWhole(dimension, AlignAlong(along, preferredAlong), away, rule, writes);
             return writes;
         }
 
         if (segments.Count == 1)
         {
-            TryPlanSegment(segments[0], AlignAlong(along, preferredAlong), rule, writes, 0);
+            TryPlanSegment(segments[0], AlignAlong(along, preferredAlong), away, includeAlong: true, dimension, rule, writes, 0);
             return writes;
         }
 
@@ -81,10 +100,14 @@ public static class DimensionTextShiftHelper
         int precedingShiftCount = 0;
         for (int index = 0; index < segments.Count; index++)
         {
+            bool includeAlong = DimensionTextShiftDelta.IncludeAlong(index, segments.Count, hasAway);
             DimensionTextShiftSide side = DimensionTextShiftSideResolver.Resolve(index, segments.Count, precedingShiftCount);
-            XYZ shiftDirection = side == DimensionTextShiftSide.Start ? along.Negate() : along;
+            XYZ alongOutward = includeAlong
+                ? (side == DimensionTextShiftSide.Start ? along.Negate() : along)
+                : XYZ.Zero;
+
             int plannedCount = writes.Count;
-            TryPlanSegment(segments[index], shiftDirection, rule, writes, index);
+            TryPlanSegment(segments[index], alongOutward, away, includeAlong, dimension, rule, writes, index);
             if (writes.Count > plannedCount)
             {
                 precedingShiftCount++;
@@ -94,7 +117,12 @@ public static class DimensionTextShiftHelper
         return writes;
     }
 
-    private static void TryPlanWhole(Dimension dimension, XYZ shiftDirection, WidthRule rule, List<Action> writes)
+    private static void TryPlanWhole(
+        Dimension dimension,
+        XYZ alongOutward,
+        XYZ away,
+        WidthRule rule,
+        List<Action> writes)
     {
         if (!dimension.Value.HasValue)
         {
@@ -103,13 +131,29 @@ public static class DimensionTextShiftHelper
         }
 
         TryEnqueue(
-            new ShiftCandidate(dimension.ValueString, dimension.Value.Value, dimension.TextPosition, shiftDirection, position => dimension.TextPosition = position),
+            dimension,
+            new ShiftCandidate(
+                dimension.ValueString,
+                dimension.Value.Value,
+                dimension.TextPosition,
+                IncludeAlong: true,
+                alongOutward,
+                away,
+                position => dimension.TextPosition = position),
             rule,
             writes,
             "Одиночный размер");
     }
 
-    private static void TryPlanSegment(DimensionSegment segment, XYZ shiftDirection, WidthRule rule, List<Action> writes, int segmentIndex)
+    private static void TryPlanSegment(
+        DimensionSegment segment,
+        XYZ alongOutward,
+        XYZ away,
+        bool includeAlong,
+        Dimension dimension,
+        WidthRule rule,
+        List<Action> writes,
+        int segmentIndex)
     {
         if (!segment.Value.HasValue)
         {
@@ -118,13 +162,21 @@ public static class DimensionTextShiftHelper
         }
 
         TryEnqueue(
-            new ShiftCandidate(segment.ValueString, segment.Value.Value, segment.TextPosition, shiftDirection, position => segment.TextPosition = position),
+            dimension,
+            new ShiftCandidate(
+                segment.ValueString,
+                segment.Value.Value,
+                segment.TextPosition,
+                includeAlong,
+                alongOutward,
+                away,
+                position => segment.TextPosition = position),
             rule,
             writes,
             $"Сегмент #{segmentIndex}");
     }
 
-    private static void TryEnqueue(ShiftCandidate candidate, WidthRule rule, List<Action> writes, string targetDescription)
+    private static void TryEnqueue(Dimension dimension, ShiftCandidate candidate, WidthRule rule, List<Action> writes, string targetDescription)
     {
         double textWidth = rule.Measure(candidate.ValueString);
         if (textWidth <= 0.0)
@@ -144,12 +196,81 @@ public static class DimensionTextShiftHelper
         }
 
         double shift = (candidate.Length / 2) + (textWidth / 2) + rule.ExtraGap;
-        XYZ position = candidate.TextPosition + (candidate.ShiftDirection * shift);
+        XYZ position = candidate.TextPosition + (candidate.AwayFromReferences * shift);
+        if (candidate.IncludeAlong)
+        {
+            position += candidate.AlongOutward * shift;
+        }
         rule.Logger?.LogDebug(
-            "Размер {DimensionId}, {Target}, подпись «{Value}»: ширина текста {TextWidth:F3} ft ({TextWidthMm:F0} мм) > длина сегмента {Length:F3} ft ({LengthMm:F0} мм) — сдвиг {Shift:F3} ft ({ShiftMm:F0} мм): {OldPosition} -> {NewPosition}",
+            "Размер {DimensionId}, {Target}, подпись «{Value}»: ширина текста {TextWidth:F3} ft ({TextWidthMm:F0} мм) > длина сегмента {Length:F3} ft ({LengthMm:F0} мм) — сдвиг {Shift:F3} ft ({ShiftMm:F0} мм), вдоль {IncludeAlong}: {OldPosition} -> {NewPosition}",
             rule.DimensionId, targetDescription, candidate.ValueString, textWidth, textWidth * MmPerFt, candidate.Length, candidate.Length * MmPerFt, shift, shift * MmPerFt,
-            candidate.TextPosition, position);
-        writes.Add(() => candidate.Assign(position));
+            candidate.IncludeAlong, candidate.TextPosition, position);
+        writes.Add(() =>
+        {
+            if (!candidate.AwayFromReferences.IsZeroLength())
+            {
+                EnableOffLineText(dimension, rule.Logger);
+            }
+
+            candidate.Assign(position);
+        });
+    }
+
+    private static XYZ? ResolveAwayFromReferences(Dimension dimension, XYZ along, ILogger? logger)
+    {
+        if (dimension.Curve is not Line { IsBound: true } curve)
+        {
+            return null;
+        }
+
+        XYZ perp = along.CrossProduct(XYZ.BasisZ);
+        if (perp.IsZeroLength())
+        {
+            logger?.LogDebug("Размер {DimensionId}: не удалось построить перпендикуляр к оси, сдвиг от референсов отключён", dimension.Id);
+            return null;
+        }
+
+        perp = perp.Normalize();
+        XYZ mid = (curve.GetEndPoint(0) + curve.GetEndPoint(1)) * 0.5;
+        double toward = 0;
+        int hits = 0;
+        foreach (Reference reference in dimension.References)
+        {
+            XYZ? point = TryReferencePoint(dimension.Document, reference);
+            if (point is null)
+            {
+                continue;
+            }
+
+            toward += (point - mid).DotProduct(perp);
+            hits++;
+        }
+
+        if (hits == 0 || Math.Abs(toward) < SideEpsilon)
+        {
+            logger?.LogDebug(
+                "Размер {DimensionId}: сторона референсов не определена (hits {Hits}, toward {Toward:F4}), сдвиг от референсов отключён",
+                dimension.Id, hits, toward);
+            return null;
+        }
+
+        XYZ away = toward > 0 ? perp.Negate() : perp;
+        logger?.LogDebug("Размер {DimensionId}: сдвиг от референсов {Away}", dimension.Id, away);
+        return away;
+    }
+
+    // Сторона «от референсов»: только PlanarFace.Origin (боковые грани стен на плане).
+    // Не-PlanarFace → null, перпендикуляр выключается. Спека сдвига текста.
+    private static XYZ? TryReferencePoint(Document doc, Reference reference)
+    {
+        try
+        {
+            return (doc.GetElement(reference)?.GetGeometryObjectFromReference(reference) as PlanarFace)?.Origin;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            return null;
+        }
     }
 
     private static (XYZ Origin, XYZ Along) ResolveCurveAxis(Dimension dimension, XYZ? preferredAlong, ILogger? logger)
@@ -191,7 +312,7 @@ public static class DimensionTextShiftHelper
                 .CompareTo((right.TextPosition - origin).DotProduct(along)));
     }
 
-    private static void Apply(List<Action> writes, ElementId dimensionId, ILogger? logger)
+    private static void Apply(Dimension dimension, List<Action> writes, ILogger? logger)
     {
         foreach (Action write in writes)
         {
@@ -201,8 +322,36 @@ public static class DimensionTextShiftHelper
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
-                logger?.LogWarning("Размер {DimensionId}: не удалось применить сдвиг текста: {Message}", dimensionId, ex.Message);
+                logger?.LogWarning("Размер {DimensionId}: не удалось применить сдвиг текста: {Message}", dimension.Id, ex.Message);
             }
+        }
+    }
+
+    // Критично: DIM_LEADER + HasLeader до TextPosition. Без выноски Revit проецирует
+    // текст обратно на dimension.Curve — сдвиг от референсов пропадает.
+    private static void EnableOffLineText(Dimension dimension, ILogger? logger)
+    {
+        try
+        {
+            Parameter? leader = dimension.DimensionType.get_Parameter(BuiltInParameter.DIM_LEADER)
+                ?? dimension.get_Parameter(BuiltInParameter.DIM_LEADER);
+            if (leader is { StorageType: StorageType.Integer, IsReadOnly: false })
+            {
+                _ = leader.Set(1);
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger?.LogDebug("Размер {DimensionId}: DIM_LEADER не включён: {Message}", dimension.Id, ex.Message);
+        }
+
+        try
+        {
+            dimension.HasLeader = true;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger?.LogDebug("Размер {DimensionId}: HasLeader недоступен: {Message}", dimension.Id, ex.Message);
         }
     }
 }

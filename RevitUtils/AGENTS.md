@@ -45,11 +45,15 @@ Legacy `RevitCommand`/`CommandContext` removed.
 | Views/Sheets | `ViewHelper`, `SheetPrintHelper`, `SheetModelHelper`, `ScheduleHelper`, `TitleBlockHelper` |
 | Families | `FamilyHelper`, `FamilyLoadOptions`, `ElementTypeHelper` |
 | Other | `CategoryHelper`, `LevelHelper`, `GroupHelper`, `LinkHelper`, `RevitWorksetHelper`, `TransactionHelper`, `CommandExecutionHelper`, `RevitFileHelper`, `FilePathHelper`, `UnitManager` |
-| Dimensions | `DimensionHelper` — создание размеров и размерных цепочек по геометрии (колонны, стены, сетки) + кросс-версионное пересечение кривых; `GetWallFaceReferences` / `GetWallCutEdgeReferences` / `GetWallCutEdgeWitnesses` принимают `clipTo` (отсев ссылок за пределами отрезка, проекция на ось); `DimensionTextShiftHelper` — все переполненные сегменты цепочки вдоль `dimension.Curve`: концы наружу, середина чередуется; замер ширины — `Func` снаружи; транзакцию открывает сам, если документ ещё не в tx; полное диагностическое логирование условий сдвига и пропуска |
+| Dimensions | `DimensionHelper` — создание размеров и размерных цепочек по геометрии (колонны, стены, сетки) + кросс-версионное пересечение кривых; `GetWallFaceReferences` / `GetWallCutEdgeReferences` / `GetWallCutEdgeWitnesses` принимают `clipTo` (отсев ссылок за пределами отрезка, проекция на ось); `DimensionTextShiftHelper` — переполненные подписи от референсов; концевые сегменты ещё и вдоль `dimension.Curve` наружу; без стороны референсов — только вдоль, середина чередуется; замер ширины — `Func` снаружи; транзакцию открывает сам, если документ ещё не в tx; полное диагностическое логирование условий сдвига и пропуска |
 | Failures/Dialogs | `FailureService`, `RevitDialogMonitor`, `RevitDialogHandler` (legacy) |
 | Debug | `PlanDebugLineHelper` — DetailLine (`TryDraw` помечает подкатегорией линии) + снятие линий прошлого запуска (`RemovePreviousDebugLines`) |
 | Grid/Flood-fill | `GridFloodFill` — occupancy grid + BFS flood-fill, DDA-трассировка, голосование стороны стены (`VoteOutsideSide`) |
 | Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()`; резолвит DLL из папки add-in (itextsharp и пр.). `FindMissingDependencies()` — проверка целостности деплоя на старте; LoadFrom неподписанных, которых ещё нет в домене (наши + Nice3point); уже загруженные и подписанные пакеты не трогает |
+
+**Критично (`DimensionTextShiftHelper`):** перед записью `TextPosition` вне кривой включить `DIM_LEADER = 1` и `HasLeader = true`. Иначе Revit вернёт текст на `dimension.Curve`, перпендикуляр от референсов пропадёт. Не пропускать, не переставлять после позиции.
+
+Сторона «от референсов» — `TryReferencePoint`: только `PlanarFace.Origin`. Хватает боковых граней стен на плане; не-`PlanarFace` → сторона неизвестна, только сдвиг вдоль. Спека: [`Docs/superpowers/specs/2026-08-25-dimension-text-shift-design.md`](../Docs/superpowers/specs/2026-08-25-dimension-text-shift-design.md).
 
 > Merge параллельных линий — `GeometryUtils.ParallelLineMerger` + `CanonicalLine<T>` (не в RevitUtils).
 > `CreateSegment` требует **ортонормированную** пару `(Direction, Perpendicular)`; callers не строят пару
