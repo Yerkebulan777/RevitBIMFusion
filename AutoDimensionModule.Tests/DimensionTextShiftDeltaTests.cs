@@ -9,6 +9,21 @@ public class DimensionTextShiftDeltaTests
     [InlineData(0, 4)]
     [InlineData(3, 4)]
     [InlineData(0, 1)]
+    public void EndSegmentsDropAwayFromReferencesShift(int segmentIndex, int segmentCount)
+    {
+        Assert.False(DimensionTextShiftDelta.IncludeAwayFromReferences(segmentIndex, segmentCount));
+    }
+
+    [Fact]
+    public void InnerSegmentKeepsAwayFromReferencesShift()
+    {
+        Assert.True(DimensionTextShiftDelta.IncludeAwayFromReferences(segmentIndex: 1, segmentCount: 4));
+    }
+
+    [Theory]
+    [InlineData(0, 4)]
+    [InlineData(3, 4)]
+    [InlineData(0, 1)]
     public void EndSegmentsKeepAlongShiftWhenMovingAwayFromReferences(int segmentIndex, int segmentCount)
     {
         Assert.True(DimensionTextShiftDelta.IncludeAlong(segmentIndex, segmentCount, hasAwayFromReferences: true));

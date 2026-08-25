@@ -3,9 +3,7 @@ using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers;
 
-/// <summary>
-/// Сдвиг переполненных подписей: от референсов; у концевых сегментов ещё и вдоль dimension.Curve.
-/// </summary>
+/// <summary>Сдвиг переполненных подписей: концевые — вдоль линии наружу, внутренние — от референсов.</summary>
 public static class DimensionTextShiftHelper
 {
     private const double MmPerFt = 304.8;
@@ -22,10 +20,7 @@ public static class DimensionTextShiftHelper
         XYZ AwayFromReferences,
         Action<XYZ> Assign);
 
-    /// <summary>
-    /// Сдвигает переполняющие подписи от референсов; концевые — ещё и вдоль dimension.Curve.
-    /// При необходимости открывает транзакцию.
-    /// </summary>
+    /// <summary>Сдвигает переполняющие подписи и при необходимости открывает транзакцию.</summary>
     public static void ShiftOverflowingEndTexts(Dimension dimension, Func<string?, double> measureModelWidthFt, double extraGapModelFt, XYZ? preferredAlong = null, ILogger? logger = null)
     {
         if (dimension is null)
@@ -86,13 +81,13 @@ public static class DimensionTextShiftHelper
 
         if (segments.Count == 0)
         {
-            TryPlanWhole(dimension, AlignAlong(along, preferredAlong), away, rule, writes);
+            TryPlanWhole(dimension, AlignAlong(along, preferredAlong), XYZ.Zero, rule, writes);
             return writes;
         }
 
         if (segments.Count == 1)
         {
-            TryPlanSegment(segments[0], AlignAlong(along, preferredAlong), away, includeAlong: true, dimension, rule, writes, 0);
+            TryPlanSegment(segments[0], AlignAlong(along, preferredAlong), XYZ.Zero, includeAlong: true, dimension, rule, writes, 0);
             return writes;
         }
 
@@ -101,13 +96,16 @@ public static class DimensionTextShiftHelper
         for (int index = 0; index < segments.Count; index++)
         {
             bool includeAlong = DimensionTextShiftDelta.IncludeAlong(index, segments.Count, hasAway);
+            XYZ awayFromReferences = DimensionTextShiftDelta.IncludeAwayFromReferences(index, segments.Count)
+                ? away
+                : XYZ.Zero;
             DimensionTextShiftSide side = DimensionTextShiftSideResolver.Resolve(index, segments.Count, precedingShiftCount);
             XYZ alongOutward = includeAlong
                 ? (side == DimensionTextShiftSide.Start ? along.Negate() : along)
                 : XYZ.Zero;
 
             int plannedCount = writes.Count;
-            TryPlanSegment(segments[index], alongOutward, away, includeAlong, dimension, rule, writes, index);
+            TryPlanSegment(segments[index], alongOutward, awayFromReferences, includeAlong, dimension, rule, writes, index);
             if (writes.Count > plannedCount)
             {
                 precedingShiftCount++;
