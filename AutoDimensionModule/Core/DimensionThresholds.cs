@@ -42,7 +42,8 @@ internal static class DimensionThresholds
     // перед NewDimension. Геометрия merge/cull/Id не меняется.
     public const double DimensionLineOverhangMm = 50.0;
     // Параллельные грани стен с нормалью вдоль размерной линии ближе порога: одна по приоритету
-    // (тоньше; при равной толщине — длиннее грань). Несущие колонны в TryCreate не свидетели.
+    // (тоньше; при равной толщине — длиннее грань). В TryCreate свидетели — только стены GenLevel плана,
+    // чья грань пересекает view range (Top … View Depth).
     public const double NearbyParallelFaceMm = 25.0;
 
     // ── Room Bounding по толщине стены ──────────────────────────────────────────────
