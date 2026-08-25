@@ -92,7 +92,10 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 PlanLineDimensioner.RemovePrevious(
                     doc, view, [options.HorizontalDimensionType, options.VerticalDimensionType], log.Logger);
 
-                foreach (PerimeterContour.ContourLine contourLine in perimeterLines)
+                // Размещение цепочек по приоритету: периметр → внутренние горизонтальные → внутренние
+                // вертикальные; внутри группы — по длине (длинные первыми).
+                foreach (PerimeterContour.ContourLine contourLine in
+                         perimeterLines.OrderByDescending(static line => line.Geometry.Length))
                 {
                     DimensionType dimensionType = options.ForDirection(contourLine.Geometry.Direction);
                     ApplyTextShift(
@@ -103,7 +106,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                         log.Logger);
                 }
 
-                foreach (RoomLine roomLine in roomLines)
+                foreach (RoomLine roomLine in OrderRoomLines(roomLines))
                 {
                     if (!TryBuildDimensionLine(view, roomLine, out Line dimLine))
                     {
@@ -264,6 +267,33 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             view);
         return PerimeterContourOffset.Apply(result.ContourLines, perimeter.FloodGrid).Lines;
     }
+
+    // Группы размещения внутренних цепочек: горизонтальные (нормаль к оси Y плана) первыми,
+    // затем вертикальные; внутри группы — по длине (длинные первыми).
+    private static List<RoomLine> OrderRoomLines(IReadOnlyList<RoomLine> lines)
+    {
+        var horizontal = new List<RoomLine>();
+        var vertical = new List<RoomLine>();
+
+        foreach (RoomLine line in lines)
+        {
+            if (Math.Abs(line.Direction.X) >= Math.Abs(line.Direction.Y))
+            {
+                horizontal.Add(line);
+            }
+            else
+            {
+                vertical.Add(line);
+            }
+        }
+
+        horizontal.Sort(CompareLengthDescending);
+        vertical.Sort(CompareLengthDescending);
+        return [.. horizontal, .. vertical];
+    }
+
+    private static int CompareLengthDescending(RoomLine first, RoomLine second)
+        => (second.AlongMax - second.AlongMin).CompareTo(first.AlongMax - first.AlongMin);
 
     private static bool TryBuildDimensionLine(View view, RoomLine line, out Line dimLine)
     {
