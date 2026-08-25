@@ -44,7 +44,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 
 | Шаг | Цель | Исполнитель | Вход → выход | Стиль |
 |---|---|---|---|---|
-| 2 | finish-контур (IFC) + привязка ElementId + вес + дотяг коллинеарных разрывов + локальный greedy merge | `TransactionGroup`: `Apply` + Commit → `GetRoomsOnLevel` → `CollectBoundaryLines` (`Build` + `RoomFinishGapCloser.Close` + `MergeInsideRoom`) → откат группы | `ViewPlan` → локально смерженные `RoomLine[]` (коллинеарные мосты склеены); угол пары — `VectorHelper` 1e-9; Invisible Δperp 50 мм | `02` |
+| 2 | finish-контур (IFC) + привязка ElementId + вес + дотяг коллинеарных разрывов + локальный greedy merge | TX `Room Bounding`: `Apply` + Commit → `GetRoomsOnLevel` → `CollectBoundaryLines` (`Build` + `RoomFinishGapCloser.Close` + `MergeInsideRoom`) | `ViewPlan` → локально смерженные `RoomLine[]` (коллинеарные мосты склеены); угол пары — `VectorHelper` 1e-9; Invisible Δperp 50 мм | `02` |
 | 3 | Табличный inward-offset + дотягивание концов до стены/Grid — до общего merge | `RoomOffsetLineBuilder.ApplyOffset` → `RoomLineWallExtender.Extend` | смерженные → офсетнутые + раздвинутые | `03` |
 | 6 | Общий greedy merge всех линий (комната не важна) | `RoomLineMerger.Merge` | после дотяга (шаг 3) → смерженные; угол пары — `VectorHelper` 1e-9; середина не ближе половины штатного offset к каждой исходной границе; пара с `Invisible` — Δperp 50 мм | `06` |
 | 7 | Hole-пары → победитель → удлинение → drop loser; затем shared-дубли и вложенные встречные; затем длина/вес; затем уникальные Id (BoundId ∪ поперечные стены ∪ перпендикулярные сегменты на концах) — финал | `RoomHolePairResolver.Apply` → `RoomBoundaryFilter.Apply` → `RoomLineDimensionIdCollector.Attach` | общие → отфильтрованные (финальные линии с `DimensionElementIds`) | `07` |
@@ -52,8 +52,8 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 Нумерация = порядок выполнения. Финальные линии — выход шага 7: снимок `07 DIM Finish`;
 красные штрихи нормалей — элемент-оверрайд того же стиля (не стадия).
 
-Фазы транзакций: `TransactionGroup` — TX RB (**Commit**, авто-regen помещений) → шаги 2 / 3 / 6 / 7 в памяти →
-**RollBack группы**. Отдельная TX отрисовки — периметр + стадии 2 / 3 / 6 / 7 (**Commit**). После неё —
+Фазы транзакций: TX `Room Bounding` (`Apply` + **Commit**, авто-regen помещений; on остаётся) → шаги 2 / 3 / 6 / 7 в памяти →
+отдельная TX отрисовки — периметр + стадии 2 / 3 / 6 / 7 (**Commit**). После неё —
 итог `== Result: … ==` и DBG-сводка `RoomSide`.
 
 ---
@@ -98,9 +98,9 @@ Along-gap для `Invisible` на шагах 2 и 6 — `InvisibleMergeAlongGapF
 ### 2.1 — помещения на уровне
 
 `GetRoomsOnLevel(view)` → `List<Room>`, сортировка по `Area` по убыванию (большие первыми — их
-границы опорные для `sharedSmall` на шаге 6). Сбор помещений: `TransactionGroup` → TX
-`RoomBoundingFilter.Apply` + **Commit** (авто-regen контура) → чтение комнат и IFC →
-**RollBack группы**, Room Bounding как был. Контур и веса уже в `RoomLine`.
+границы опорные для `sharedSmall` на шаге 6). Сбор помещений: TX `Room Bounding` →
+`RoomBoundingFilter.Apply` + **Commit** (авто-regen контура; on остаётся в модели) → чтение комнат и IFC.
+Контур и веса уже в `RoomLine`.
 
 `Apply` — одно решение на стену (`collected` ∪ стены уровня по `GenLevel`):
 
@@ -110,11 +110,11 @@ Along-gap для `Invisible` на шагах 2 и 6 — `InvisibleMergeAlongGapF
 | 2 | стена в Model Group (`GroupId` ≠ Invalid) | не трогать |
 | 3 | «Группа модели» = Утеплители | on |
 | 4 | видима на виде, `Width` (целые мм) ≥ `RoomBoundingWallOnMinWidthMm` (100 мм) | on |
-| 5 | невидима на виде, `Width` 1…100 мм, RB сейчас on | off |
-| 6 | иначе | не трогать |
+| 5 | иначе | не трогать |
 
 Витраж, видимость и группа — `BoundaryWeightResolver` (тот же, что вес грани в 2.5a).
-Один порог on/off — без полосы 51–99 мм. Модель после команды не меняется.
+RB off не ставится: off тонких невидимых стен сливает соседние помещения в одну область
+(Revit: «Избыточная Помещение»). Порог только для on. On у видимых ≥ 100 мм и утеплителя остаётся в модели.
 
 1. Уровень — `view.GenLevel`; нет уровня → пустой список.
 2. Кандидаты: `SpatialElement` + `RoomFilter` + `ElementLevelFilter(GenLevel)` — по всему документу на уровне, не только видимые на текущем виде.
@@ -421,7 +421,7 @@ Merge — **внутри помещения**, только коллинеарн
 ## Отрисовка
 
 Не шаг конвейера: после стадии 7 TX размеров рисует тонкие `DetailLine` итога — offset-периметр (`01 DIM Perim`) и финал помещений (`07 DIM Finish`), вес `PlanDebugLineHelper.ThinWeight` (1). Стадии 02/03/06 и hang не рисуются.
-Сбор помещений к этому моменту уже откатил RB. Категория «Размеры» скрыта. После Commit выделяются элементы offset-сторон периметра.
+Сбор помещений к этому моменту уже закоммитил RB on. Категория «Размеры» скрыта. После Commit выделяются элементы offset-сторон периметра.
 
 0. Снятие прошлого запуска: удаляются `CurveElement` активного вида со стилем `RevitBIMFusion Debug`,
    текущими `01 DIM …`…`07 DIM …`, прежними `1 DIM …`…`7 DIM …` (без ведущего нуля) и старыми
@@ -452,7 +452,7 @@ Merge — **внутри помещения**, только коллинеарн
 | `RoomHoleMergeGapFactor` | 3 | множитель `CollinearGapMm` для пар merge с `RoomHole` (шаг 2) |
 | `RoomHolePairMaxPerpMm` | 1500 мм | max \|Δperp\| для hole-пары без общей комнаты (шаг 6.1) |
 | `RoomHoleGridPriorityMm` | 3000 мм | Grid в пределах порога — цель конца `RoomHole` независимо от стен; дальше — ближайшая из Grid и стены ≥ 100 мм, стена дальше Grid → Grid (шаги 6.1 и 3) |
-| `RoomBoundingWallOnMinWidthMm` | 100 мм | стадия 02: временный RB on у видимых ≥ 100 мм, off у невидимых ≤ 100 мм (`TransactionGroup` с откатом); мин. толщина стены-цели дотяга — RoomHole (шаги 6.1 и 3) и обычные веса (шаг 3) |
+| `RoomBoundingWallOnMinWidthMm` | 100 мм | стадия 02: RB on у утеплителя и видимых ≥ 100 мм, остаётся в модели, off не ставится; мин. толщина стены-цели дотяга — RoomHole (шаги 6.1 и 3) и обычные веса (шаг 3) |
 | `FinishWallMaxWidthMm` | 50 мм | fallback веса стены без опознанной «Группы модели» (2.5a): толщина 1…50 мм → Finish |
 | `WallByWidthMaxMm` | 150 мм | тот же fallback: 51…150 мм → Wall; 0 / витраж / > 150 мм → Auxiliary |
 | `WallReachLengthFactor` | 0.5 | порог дотяга конца (шаг 3, веса кроме `RoomHole`) до оси стены — доля длины самой линии (L/2); `RoomHole` — без порога, цель по правилам Grid-приоритета |

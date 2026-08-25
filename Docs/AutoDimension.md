@@ -37,7 +37,7 @@ Ribbon Auto Dimension → диалог типов размеров → `AutoDime
 | Документ | Содержание |
 |----------|-----------|
 | [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) | Стадия 1: сбор элементов, flood-fill периметр, offset-контур + Id элементов вдоль сторон |
-| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | Стадии 2 / 3 / 6 / 7: временный Room Bounding (`TransactionGroup` + Commit + откат группы), finish-контур + ElementId + вес + локальный merge, offset + дотягивание, общий merge, hole-пары, отсев дублей и длины/веса (финал) |
+| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | Стадии 2 / 3 / 6 / 7: Room Bounding on (`Apply` + Commit, без отката), finish-контур + ElementId + вес + локальный merge, offset + дотягивание, общий merge, hole-пары, отсев дублей и длины/веса (финал) |
 
 ## Фазы транзакций
 
@@ -45,7 +45,7 @@ Ribbon Auto Dimension → диалог типов размеров → `AutoDime
 
 - Диалог типов размеров (вне TX): существующие линейные типы документа, отдельно горизонталь и вертикаль; отмена — без конвейера.
 - Стадия 1 вне TX размеров: `ClearRoomPolygonCache` → 1.1 сбор с откатом вида → 1.2 периметр в памяти → 1.3 offset-контур (`BuildPerimeterOffsetLines`).
-- Временный RB: `TransactionGroup` → TX `Temp room bounding` (`RoomBoundingFilter.Apply` + **Commit**, авто-regen помещений) → стадии 2 / 3 / 6 / 7 в памяти → **RollBack группы**. Явный `Document.Regenerate` не нужен.
-- TX размеров: снятие прошлых debug-линий и размеров выбранных типов (и остатков `RevitBIMFusion DIM`) → тонкие `DetailLine` итога (`DrawFinalDebugLines`, вес 1) → скрыть `OST_Dimensions` на виде (шаблон — молча) → размеры `PlanLineDimensioner.TryCreate` (линия +`DimensionLineOverhangMm` 50 мм с каждого конца; несущие колонны из Id пропускаются; Along/Crossing `VectorHelper` 1e-9; поперечные и продольные стены — грани с нормалью вдоль размерной линии (`HostObjectUtils.GetSideFaces`, иначе solid); грани за пределами заданной линии отсекаются по центру грани, overhang на набор ссылок не влияет; параллельные грани стен с Δalong ≤ `NearbyParallelFaceMm` (25 мм) схлопываются (`DimensionFacePick`: тоньше, при равной толщине — длиннее); пропуск — `dimensions skip:`; колонны — `dimensions column-skip:`) → **Commit**. Один Undo. Стадии 02/03/06 и hang не рисуются.
+- TX `Room Bounding`: `RoomBoundingFilter.Apply` + **Commit** (авто-regen помещений; on у видимых ≥ 100 мм и утеплителя остаётся). Стадии 2 / 3 / 6 / 7 в памяти. Явный `Document.Regenerate` не нужен.
+- TX размеров: снятие прошлых debug-линий и размеров выбранных типов (и остатков `RevitBIMFusion DIM`) → тонкие `DetailLine` итога (`DrawFinalDebugLines`, вес 1) → скрыть `OST_Dimensions` на виде (шаблон — молча) → размеры `PlanLineDimensioner.TryCreate` (линия +`DimensionLineOverhangMm` 50 мм с каждого конца; несущие колонны из Id пропускаются; Along/Crossing `VectorHelper` 1e-9; поперечные и продольные стены — грани с нормалью вдоль размерной линии (`HostObjectUtils.GetSideFaces`, иначе solid); грани за пределами заданной линии отсекаются по центру грани, overhang на набор ссылок не влияет; параллельные грани стен с Δalong ≤ `NearbyParallelFaceMm` (25 мм) схлопываются (`DimensionFacePick`: тоньше, при равной толщине — длиннее); пропуск — `dimensions skip:`; колонны — `dimensions column-skip:`) → **Commit**. Undo размеров не снимает RB on. Стадии 02/03/06 и hang не рисуются.
 - После Commit — `Selection.SetElementIds` по `DimensionElementIds` offset-сторон периметра; итог `== Result: perimeter {Perimeter}, rooms {Room} ==` и DBG-сводка `RoomSide`.
 - Периметр пуст после стадии 1.2 → `Failure`, помещения не считаются.

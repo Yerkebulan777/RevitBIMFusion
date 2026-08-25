@@ -30,7 +30,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | 2 | Найти периметр: flood-fill по сетке «снаружи» | `PerimeterElementFinder.FindPerimeterElements` | `Element[]` → `PerimeterFindResult` (элементы + сырые оси + `FloodGrid`) |
 | 3 | Offset-контур + Id вдоль сторон | `PlanDimensionCoordinator.BuildPerimeterOffsetLines` → `PerimeterContour` → `PerimeterLineDimensionIds` → `PerimeterContourOffset` | `PerimeterFindResult` → offset-`ContourLine` с `DimensionElementIds` (тонкие `DetailLine` — в TX размеров) |
 
-Фазы транзакций: шаги 1–3 вне TX размеров (шаг 1 — своя TX с откатом вида). Room Bounding — не шаг периметра: `TransactionGroup` + Commit + откат
+Фазы транзакций: шаги 1–3 вне TX размеров (шаг 1 — своя TX с откатом вида). Room Bounding — не шаг периметра: TX `Room Bounding` + Commit, on остаётся
 (см. [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) шаг 2).
 Периметр пуст после шага 2 → `Failure`, помещения не считаются.
 
@@ -118,7 +118,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | `ContourParallelToleranceDeg` | 3° | max отклонение стороны контура от направления оси стены |
 | `ContourParallelStubMaxDeg` | 10° | max угол для отсечения короткой хорды дуги, параллельной более длинному участку |
 | `ColumnAxisMinAspectRatio` | 2 | min max/min XY FamilySymbol колонны для debug-оси (шаг 3); кэш на тип; не world-AABB |
-| `RoomBoundingWallOnMinWidthMm` | 100 мм | стадия 02 помещений: RB on у видимых ≥ 100 мм, off у невидимых ≤ 100 мм; мин. толщина стены-цели hole-пары (шаг 7) |
+| `RoomBoundingWallOnMinWidthMm` | 100 мм | стадия 02 помещений: RB on у утеплителя и видимых ≥ 100 мм, остаётся в модели, off не ставится; мин. толщина стены-цели hole-пары (шаг 7) |
 | `FinishWallMaxWidthMm` | 50 мм | fallback веса Finish в 2.5a (1…50 мм); Room Bounding не использует |
 
 Runtime: pad колонн = `PerimeterGridCellMm`; вес итоговых линий периметра = `PlanDebugLineHelper.ThinWeight` (1).
@@ -160,7 +160,7 @@ Runtime: pad колонн = `PerimeterGridCellMm`; вес итоговых ли�
 |---------|--------------|
 | Пустой периметр | `perimeterFindResult.ElementIds` пуст (`SelectedCount == 0`) → `DimensionResult.Failure("Наружные элементы периметра не найдены.")` |
 | Стена не попала в периметр | стена не собрана `CollectVisibleElements` (невидима на виде); далее — `PerimeterElementFinder` (flood-классификация, порог `PerimeterMinFacadeLengthMm`, пакет фасада до 5 слоёв `PerimeterFacadePack`) |
-| Стена без Room Bounding | счётчики `curtain` / `grouped` в DBG `RB on {Enabled} off {Disabled}: …` — сколько витражей пропущено и стен в группах |
+| Стена без Room Bounding | витраж и член группы не трогаются (`IsCurtain` / `GroupId`); RB off не ставится |
 | Красный контур / частичный контур | `HangLines` после `PerimeterContour.Build` (на виде не рисуются) → смотреть `WallContourRayCloser.Close` / `TryStitchFallback` |
 | Разрыв контура 500–ray мм | conjugacy endpoint band / spur L (не только flood), шаг 3 |
 | Tip-to-tip ≤ ray, line-hit не у tip | hang↔hang bridge закрывает пару (не красный Hang), шаг 3 |

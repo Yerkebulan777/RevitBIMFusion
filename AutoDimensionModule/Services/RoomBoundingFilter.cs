@@ -4,8 +4,8 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Стадия 02: одно решение RB на стену — on у утеплителя и видимых ≥ 100 мм, off у невидимых ≤ 100 мм.
-// Только из открытой транзакции: оркестратор коммитит её (авто-regen помещений), читает IFC, откатывает группу.
+// Стадия 02: RB on у утеплителя и видимых ≥ 100 мм. Off не ставится — иначе regen сливает комнаты.
+// Оркестратор коммитит TX (авто-regen помещений); on остаётся в модели.
 internal static class RoomBoundingFilter
 {
     public static void Apply(IList<Element> elements, ViewPlan view)
@@ -23,7 +23,7 @@ internal static class RoomBoundingFilter
         }
     }
 
-    // Витраж/группа → skip; утеплитель → on; видимая ≥ 100 мм → on; невидимая 1…100 мм → off.
+    // Витраж/группа → skip; утеплитель → on; видимая ≥ 100 мм → on; иначе не трогать.
     private static void ApplyTo(Wall wall, View view)
     {
         string? modelGroup = BoundaryWeightResolver.GetModelGroup(wall);
@@ -58,12 +58,6 @@ internal static class RoomBoundingFilter
         if (visible && widthMm >= thresholdMm)
         {
             _ = param.Set(1);
-            return;
-        }
-
-        if (!visible && widthMm > 0 && widthMm <= thresholdMm && param.AsInteger() != 0)
-        {
-            _ = param.Set(0);
         }
     }
 

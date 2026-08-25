@@ -287,36 +287,17 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         return true;
     }
 
-    // Группа: Commit RB (авто-regen помещений) → сбор IFC в памяти → RollBack группы.
-    // Явный Document.Regenerate не нужен. Размеры — отдельная TX.
+    // TX: RB on у видимых ≥ 100 мм (и утеплителя) остаётся в модели. Commit даёт авто-regen
+    // помещений. Явный Document.Regenerate не нужен. Размеры — отдельная TX.
     private static List<RoomLine> CollectRooms(
         ViewPlan view, IList<Element> collected, DimLog log)
     {
-        Document doc = view.Document;
-        using TransactionGroup group = new(doc, "Temp room bounding");
-        bool grouped = group.Start() == TransactionStatus.Started;
-        if (!grouped)
-        {
-            log.Logger?.LogWarning("RB TX group failed to start; using current Room Bounding");
-        }
-
-        try
-        {
-            if (grouped)
-            {
-                _ = TransactionHelper.CreateTransaction(
-                    doc, "Temp room bounding", () => RoomBoundingFilter.Apply(collected, view), log.Logger);
-            }
-
-            return CollectRoomBoundaries(view, log);
-        }
-        finally
-        {
-            if (grouped && !group.HasEnded())
-            {
-                _ = group.RollBack();
-            }
-        }
+        _ = TransactionHelper.CreateTransaction(
+            view.Document,
+            "Room Bounding",
+            () => RoomBoundingFilter.Apply(collected, view),
+            log.Logger);
+        return CollectRoomBoundaries(view, log);
     }
 
     // Один проход 2–7: 02 CollectBoundaryLines (finish + local merge) → 03 offset + дотяг →

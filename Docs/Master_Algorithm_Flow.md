@@ -54,10 +54,10 @@
 
 ## 🔄 3. Управление Транзакциями (Transaction Flow)
 
-Для обеспечения целостности данных используется строгий порядок TX (один Undo):
+Для обеспечения целостности данных используется строгий порядок TX:
 
 1. **Стадия 1 вне TX отрисовки:** `ClearRoomPolygonCache` → сбор с откатом вида → периметр в памяти (отрисовка — в TX размеров).
-2. **Временный Room Bounding:** `TransactionGroup` → TX `Temp room bounding` (`RoomBoundingFilter.Apply` + **Commit**, авто-regen помещений) → стадии 2 / 3 / 6 / 7 в памяти → **RollBack** группы. Явный `Document.Regenerate` не нужен.
+2. **Room Bounding:** TX `Room Bounding` (`RoomBoundingFilter.Apply` + **Commit**, авто-regen помещений; on остаётся в модели) → стадии 2 / 3 / 6 / 7 в памяти. Явный `Document.Regenerate` не нужен.
 3. **TX отрисовки:** снятие debug-линий → тонкие `DetailLine` итога (`01` периметр + `07` помещения, вес 1) → размеры → **Commit**; после неё — итог `== Result: perimeter {Perimeter}, rooms {Room} ==` и DBG-сводка `RoomSide`.
 
 ---
