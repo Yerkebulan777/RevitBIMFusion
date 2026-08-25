@@ -218,7 +218,7 @@ public static class DimensionTextShiftHelper
 
     private static XYZ? ResolveAwayFromReferences(Dimension dimension, XYZ along, ILogger? logger)
     {
-        if (dimension.Curve is not Line { IsBound: true } curve)
+        if (dimension.Curve is not Line curve)
         {
             return null;
         }
@@ -231,7 +231,9 @@ public static class DimensionTextShiftHelper
         }
 
         perp = perp.Normalize();
-        XYZ mid = (curve.GetEndPoint(0) + curve.GetEndPoint(1)) * 0.5;
+        XYZ linePoint = curve.IsBound
+            ? (curve.GetEndPoint(0) + curve.GetEndPoint(1)) * 0.5
+            : curve.Origin;
         double toward = 0;
         int hits = 0;
         foreach (Reference reference in dimension.References)
@@ -242,7 +244,7 @@ public static class DimensionTextShiftHelper
                 continue;
             }
 
-            toward += (point - mid).DotProduct(perp);
+            toward += (point - linePoint).DotProduct(perp);
             hits++;
         }
 
@@ -275,12 +277,13 @@ public static class DimensionTextShiftHelper
 
     private static (XYZ Origin, XYZ Along) ResolveCurveAxis(Dimension dimension, XYZ? preferredAlong, ILogger? logger)
     {
-        if (dimension.Curve is Line { IsBound: true } curve)
+        if (dimension.Curve is Line curve)
         {
-            return (curve.GetEndPoint(0), curve.Direction);
+            XYZ origin = curve.IsBound ? curve.GetEndPoint(0) : curve.Origin;
+            return (origin, curve.Direction);
         }
 
-        logger?.LogDebug("Размер {DimensionId}: Curve не является ограниченным отрезком (Line.IsBound), используется базовая ось", dimension.Id);
+        logger?.LogDebug("Размер {DimensionId}: Curve не является Line, используется базовая ось", dimension.Id);
         return (XYZ.Zero, preferredAlong ?? XYZ.BasisX);
     }
 
