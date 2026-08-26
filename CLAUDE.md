@@ -71,11 +71,7 @@ dotnet build RevitBIMFusion/RevitBIMFusion.csproj -c "Debug.R23"   # депло�
 | `CommonUtils` | Logging, filesystem, Revit-free утилиты | [AGENTS.md](CommonUtils/AGENTS.md) |
 | `GeometryUtils` | Чистая 2D-математика/топология (без Revit API) | [AGENTS.md](GeometryUtils/AGENTS.md) — planar graph, contour |
 | `RevitUtils` | Revit API helpers | [AGENTS.md](RevitUtils/AGENTS.md) — helpers, constraints |
-| `DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule` | PDF/DWG/NWC/IFC/DATA | [AGENTS.md](DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule/AGENTS.md) — processors · [алгоритм/пути](Docs/Export.md) |
+| `DrawingExportModule` | PDF/DWG/NWC/IFC/DATA | [AGENTS.md](DrawingExportModule/AGENTS.md) — processors · [алгоритм/пути](Docs/Export.md) |
 | `WorkerBridge` | TaskFile/ResultFile XML | [AGENTS.md](WorkerBridge/AGENTS.md) — contract flow |
 | `AutoDimensionModule` | Auto-dimension (ribbon only) | [AGENTS.md](AutoDimensionModule/AGENTS.md) — алгоритм |
 | `VerticalReinforcementModule` | Wall reinforcement (ribbon only) | [AGENTS.md](VerticalReinforcementModule/AGENTS.md) |

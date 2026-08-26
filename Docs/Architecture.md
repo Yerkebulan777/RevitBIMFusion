@@ -7,9 +7,7 @@ RevitBIMFusion.sln
 ├── RevitBIMFusion/               Host — entry, AppServices, ribbon
 ├── CommonUtils/                  Infra — logging, files
 ├── RevitUtils/                   Infra — Revit API helpers
-├── DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule/                 Module — export processors
+├── DrawingExportModule/                 Module — export processors
 ├── WorkerBridge/                 Bridge — TaskFile/ResultFile
 ├── AutoDimensionModule/          Module — auto-dimension (ribbon)
 ├── ProjectParametersExportModule/ Module — shared-parameter FOP export (ribbon)
@@ -19,11 +17,7 @@ tModule/                 Module — export processors
 | Category | Project | Role |
 |----------|---------|------|
 | Host | `RevitBIMFusion` | `IExternalApplication`, composition root |
-| Module | `DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule`, `AutoDimensionModule`, `ProjectParametersExportModule`, `VerticalReinforcementModule` | Feature logic: `DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
- tModule` — интерактивная ribbon-команда + headless через Worker/TaskFile; `AutoDimensionModule`, `ProjectParametersExportModule`, `VerticalReinforcementModule` — интерактивные ribbon-команды |
+| Module | `DrawingExportModule`, `AutoDimensionModule`, `ProjectParametersExportModule`, `VerticalReinforcementModule` | Feature logic: `DrawingExportModule` — интерактивная ribbon-команда + headless через Worker/TaskFile; `AutoDimensionModule`, `ProjectParametersExportModule`, `VerticalReinforcementModule` — интерактивные ribbon-команды |
 | Bridge | `WorkerBridge` | XML contract adapter |
 | Infra | `CommonUtils`, `RevitUtils` | Stateless helpers |
 
@@ -61,15 +55,9 @@ Handler implements `IApplicationCommandHandler.Execute(ExternalCommandData, out 
 
 `~/Documents/RevitBIMFusion/` — startup `RevitBIMFusion.log`; task `Logs/{CommandText}/{RevitFileName} {CommandText}.log`. Conventions: [`STYLEGUIDE.md` → Logging](../STYLEGUIDE.md#logging).
 
-## DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule
+## DrawingExportModule
 
-PDF/DWG/NWC/IFC/DATA — интерактивно через ribbon-кнопку Export (pulldown «EXPORT») или headless через Worker/TaskFile. `ExportCoordinator` + `IExportProcessor`. Add format: processor → `ExportType` → `AppServices` → `DirectoryLocator` + контракт. Details: [`DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule/AGENTS.md`](../DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule/AGENTS.md); алгоритм (контракт: пути, именование листов, инварианты) — [`Docs/Export.md`](Export.md).
+PDF/DWG/NWC/IFC/DATA — интерактивно через ribbon-кнопку Export (pulldown «EXPORT») или headless через Worker/TaskFile. `ExportCoordinator` + `IExportProcessor`. Add format: processor → `ExportType` → `AppServices` → `DirectoryLocator` + контракт. Details: [`DrawingExportModule/AGENTS.md`](../DrawingExportModule/AGENTS.md); алгоритм (контракт: пути, именование листов, инварианты) — [`Docs/Export.md`](Export.md).
 
 ## WorkerBridge
 

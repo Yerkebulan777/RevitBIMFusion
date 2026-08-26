@@ -40,7 +40,7 @@ Before every release or major refactor, review checklist below. Goal: find weak 
 
 ## Verification Commands
 
-Build commands and platform targets: see [`CLAUDE.md → Build Commands`](CLAUDE.md).
+Build commands and platform targets: see [`CLAUDE.md → Build`](CLAUDE.md#build).
 
 ```powershell
 # Search for dangerous patterns.
@@ -166,4 +166,4 @@ Don't keep unused classes, methods, parameters, DI registrations, or NuGet packa
 
 ## Cross-Target Compatibility
 
-See [`CLAUDE.md → ⚠️ CRITICAL: Cross-Platform Compatibility`](CLAUDE.md) for platform targets, framework mapping, coding rules.
+See [`CLAUDE.md → Cross-Platform Compatibility`](CLAUDE.md#cross-platform-compatibility) for platform targets, framework mapping, coding rules.

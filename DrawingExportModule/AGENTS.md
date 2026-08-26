@@ -1,6 +1,4 @@
-# DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule — AI Agent Guide
+# DrawingExportModule — AI Agent Guide
 
 > Style: [`STYLEGUIDE.md`](../STYLEGUIDE.md) · Algorithm: [`Docs/Export.md`](../Docs/Export.md) — эталон алгоритма (конвейер, все пути, именование листов, инварианты) · Contract: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md) · Механика печати: [`RevitUtils/AGENTS.md`](../RevitUtils/AGENTS.md)
 
