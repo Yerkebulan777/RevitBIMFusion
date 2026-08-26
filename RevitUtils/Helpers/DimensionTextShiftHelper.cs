@@ -20,6 +20,8 @@ public static class DimensionTextShiftHelper
         XYZ AwayFromReferences,
         Action<XYZ> Assign);
 
+    private readonly record struct ShiftPlacement(ShiftCandidate Candidate, double TextWidth, double Shift, XYZ Position);
+
     /// <summary>Сдвигает переполняющие подписи и при необходимости открывает транзакцию.</summary>
     public static void ShiftOverflowingEndTexts(Dimension dimension, Func<string?, double> measureModelWidthFt, double extraGapModelFt, XYZ? preferredAlong = null, ILogger? logger = null)
     {
@@ -128,7 +130,7 @@ public static class DimensionTextShiftHelper
             return;
         }
 
-        TryEnqueue(
+        Enqueue(
             dimension,
             new ShiftCandidate(
                 dimension.ValueString,
@@ -159,7 +161,7 @@ public static class DimensionTextShiftHelper
             return;
         }
 
-        TryEnqueue(
+        Enqueue(
             dimension,
             new ShiftCandidate(
                 segment.ValueString,
@@ -174,7 +176,18 @@ public static class DimensionTextShiftHelper
             $"Сегмент #{segmentIndex}");
     }
 
-    private static void TryEnqueue(Dimension dimension, ShiftCandidate candidate, WidthRule rule, List<Action> writes, string targetDescription)
+    private static void Enqueue(Dimension dimension, ShiftCandidate candidate, WidthRule rule, List<Action> writes, string targetDescription)
+    {
+        ShiftPlacement? placement = TryCalculatePlacement(candidate, rule, targetDescription);
+        if (placement is null)
+        {
+            return;
+        }
+
+        EnqueuePlacement(dimension, placement.Value, rule, writes, targetDescription);
+    }
+
+    private static ShiftPlacement? TryCalculatePlacement(ShiftCandidate candidate, WidthRule rule, string targetDescription)
     {
         double textWidth = rule.Measure(candidate.ValueString);
         if (textWidth <= 0.0)
@@ -182,7 +195,7 @@ public static class DimensionTextShiftHelper
             rule.Logger?.LogDebug(
                 "Размер {DimensionId}, {Target}, подпись «{Value}»: измеренная ширина текста <= 0 ({TextWidth:F3} ft), сдвиг не запланирован",
                 rule.DimensionId, targetDescription, candidate.ValueString, textWidth);
-            return;
+            return null;
         }
 
         if (textWidth <= candidate.Length)
@@ -190,7 +203,7 @@ public static class DimensionTextShiftHelper
             rule.Logger?.LogDebug(
                 "Размер {DimensionId}, {Target}, подпись «{Value}»: ширина текста {TextWidth:F3} ft ({TextWidthMm:F0} мм) <= длина сегмента {Length:F3} ft ({LengthMm:F0} мм) — не переполняет, текст остаётся на месте",
                 rule.DimensionId, targetDescription, candidate.ValueString, textWidth, textWidth * MmPerFt, candidate.Length, candidate.Length * MmPerFt);
-            return;
+            return null;
         }
 
         double shift = (candidate.Length / 2) + (textWidth / 2) + rule.ExtraGap;
@@ -199,19 +212,27 @@ public static class DimensionTextShiftHelper
         {
             position += candidate.AlongOutward * shift;
         }
+        return new ShiftPlacement(candidate, textWidth, shift, position);
+    }
+
+    private static void EnqueuePlacement(Dimension dimension, ShiftPlacement placement, WidthRule rule, List<Action> writes, string targetDescription)
+    {
+        ShiftCandidate candidate = placement.Candidate;
         rule.Logger?.LogDebug(
             "Размер {DimensionId}, {Target}, подпись «{Value}»: ширина текста {TextWidth:F3} ft ({TextWidthMm:F0} мм) > длина сегмента {Length:F3} ft ({LengthMm:F0} мм) — сдвиг {Shift:F3} ft ({ShiftMm:F0} мм), вдоль {IncludeAlong}: {OldPosition} -> {NewPosition}",
-            rule.DimensionId, targetDescription, candidate.ValueString, textWidth, textWidth * MmPerFt, candidate.Length, candidate.Length * MmPerFt, shift, shift * MmPerFt,
-            candidate.IncludeAlong, candidate.TextPosition, position);
-        writes.Add(() =>
-        {
-            if (!candidate.AwayFromReferences.IsZeroLength())
-            {
-                EnableOffLineText(dimension, rule.Logger);
-            }
+            rule.DimensionId, targetDescription, candidate.ValueString, placement.TextWidth, placement.TextWidth * MmPerFt, candidate.Length, candidate.Length * MmPerFt, placement.Shift, placement.Shift * MmPerFt,
+            candidate.IncludeAlong, candidate.TextPosition, placement.Position);
+        writes.Add(() => ApplyPlacement(dimension, placement, rule.Logger));
+    }
 
-            candidate.Assign(position);
-        });
+    private static void ApplyPlacement(Dimension dimension, ShiftPlacement placement, ILogger? logger)
+    {
+        if (!placement.Candidate.AwayFromReferences.IsZeroLength())
+        {
+            EnableOffLineText(dimension, logger);
+        }
+
+        placement.Candidate.Assign(placement.Position);
     }
 
     private static XYZ? ResolveAwayFromReferences(Dimension dimension, XYZ along, ILogger? logger)
