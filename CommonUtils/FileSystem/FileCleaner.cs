@@ -12,16 +12,14 @@ public static class FileCleaner
     /// </summary>
     public static void DeleteExistsFile(string filePath, ILogger? logger = null, LogLevel failureLevel = LogLevel.Error)
     {
-        if (File.Exists(filePath))
+        // File.Delete молча пропускает отсутствующий файл (no exception) — guard File.Exists избыточен и даёт TOCTOU.
+        try
         {
-            try
-            {
-                File.Delete(filePath);
-            }
-            catch (Exception ex)
-            {
-                logger?.Log(failureLevel, ex, "Error deleting file '{Path}'", filePath);
-            }
+            File.Delete(filePath);
+        }
+        catch (Exception ex)
+        {
+            logger?.Log(failureLevel, ex, "Error deleting file '{Path}'", filePath);
         }
     }
 

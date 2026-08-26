@@ -4,6 +4,7 @@ using Autodesk.Revit.UI;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Ui;
+using CommonUtils.Helpers;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -302,7 +303,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     private static List<DimensionType> CollectLinearDimensionTypes(Document doc)
         => DimensionHelper.GetLinearDimensionTypes(doc)
             .Where(type => type.Name != "Стиль линейных размеров")
-            .OrderBy(type => type.Name, new AlphanumComparatorFastString())
+            .OrderBy(type => type.Name, NaturalStringComparer.Instance)
             .ToList();
 
     private static Dictionary<ElementId, DimensionTextShiftSizing> CreateTextShiftSizings(DimensionType horizontalDimensionType, DimensionType verticalDimensionType, int viewScale)

@@ -51,7 +51,7 @@ Legacy `RevitCommand`/`CommandContext` removed.
 | Grid/Flood-fill | `GridFloodFill` — occupancy grid + BFS flood-fill, DDA-трассировка, голосование стороны стены (`VoteOutsideSide`) |
 | Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()`; резолвит DLL из папки add-in (itextsharp и пр.). `FindMissingDependencies()` — проверка целостности деплоя на старте; LoadFrom неподписанных, которых ещё нет в домене (наши + Nice3point); уже загруженные и подписанные пакеты не трогает |
 
-**Критично (`DimensionTextShiftHelper`):** линейный `dimension.Curve` обычно unbound — использовать `Line.Origin`/`Direction`, не отключать перпендикуляр по `IsBound == false`. Перед записью `TextPosition` вне кривой включить `DIM_LEADER = 1` и `HasLeader = true`. Иначе Revit вернёт текст на `dimension.Curve`, перпендикуляр от референсов пропадёт. Не пропускать, не переставлять после позиции.
+**Критично (`DimensionTextShiftHelper`):** линейный `dimension.Curve` обычно unbound — использовать `Line.Origin`/`Direction`, не отключать перпендикуляр по `IsBound == false`. Перед записью `TextPosition` вне кривой включить `DIM_LEADER = 1` и `HasLeader = true` (в API 2019 свойства `HasLeader` нет — только `DIM_LEADER`; если и он не выставился, ERR в лог). Иначе Revit вернёт текст на `dimension.Curve`, перпендикуляр от референсов пропадёт. Не пропускать, не переставлять после позиции.
 
 Сторона «от референсов» — `TryReferencePoint`: только `PlanarFace.Origin`. Хватает боковых граней стен на плане; не-`PlanarFace` → сторона неизвестна, только сдвиг вдоль. Спека: [`Docs/superpowers/specs/2026-08-25-dimension-text-shift-design.md`](../Docs/superpowers/specs/2026-08-25-dimension-text-shift-design.md).
 

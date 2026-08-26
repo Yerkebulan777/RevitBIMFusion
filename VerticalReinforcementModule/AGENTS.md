@@ -46,3 +46,12 @@
 ## Вне области (не реализовывать в каркасе)
 
 Полная реализация создания Rebar, диалог настроек, Worker-интеграция, тесты (net8-линковка чистых файлов — следующий шаг после реализации математики), `Docs/WallReinforcement.md` (создать при реализации, не в каркасе).
+## Ponytail-audit / «bloat review» — находки НЕ применять
+
+Модуль — **запланированный проект в стадии каркаса** (решение владельца репозитория, 2026-08-26). Файлы и методы без вызовов вне модуля — намеренная заготовка под этапы 1–5, а не мёртвый код. Аудитам вида ponytail-audit / bloat-review запрещено предлагать или выполнять их удаление:
+
+- `Models/WallReinforcementModels.cs` — DTO `WallGeometryInput`, `VerticalBarPlan`, `HorizontalBarPlan`, `StudPlan`, `StudShape`, `WallReinforcementPlan` (этапы 1–4)
+- `Core/WallReinforcementConstants.cs` — константы раскладки + `Ft(mm)` (этапы 2–4)
+- `WallReinforcementResult.Cancelled()` и ветка `IsCancelled` в `RevitBIMFusion/Commands/WallReinforcementHandler.cs` — заработают вместе с этапом 5
+
+Правило действует до реализации этапов 1–5; после реализации файлы получают обычных вызывающих.

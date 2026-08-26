@@ -328,31 +328,50 @@ public static class DimensionTextShiftHelper
         }
     }
 
-    // Критично: DIM_LEADER + HasLeader до TextPosition. Без выноски Revit проецирует
-    // текст обратно на dimension.Curve — сдвиг от референсов пропадает.
+    // Критично: DIM_LEADER (+ HasLeader, где свойство есть в API) до TextPosition. Без выноски
+    // Revit проецирует текст обратно на dimension.Curve — сдвиг от референсов пропадает.
     private static void EnableOffLineText(Dimension dimension, ILogger? logger)
     {
-        try
-        {
-            Parameter? leader = dimension.DimensionType.get_Parameter(BuiltInParameter.DIM_LEADER)
-                ?? dimension.get_Parameter(BuiltInParameter.DIM_LEADER);
-            if (leader is { StorageType: StorageType.Integer, IsReadOnly: false })
-            {
-                _ = leader.Set(1);
-            }
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-        {
-            logger?.LogDebug("Размер {DimensionId}: DIM_LEADER не включён: {Message}", dimension.Id, ex.Message);
-        }
+        bool leaderEnabled = TryEnableDimLeader(dimension, logger);
 
+#if !REVIT2019
         try
         {
             dimension.HasLeader = true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
+            // У цепочки HasLeader может бросить исключение — DIM_LEADER на типе уже выставлен (спека сдвига текста).
             logger?.LogDebug("Размер {DimensionId}: HasLeader недоступен: {Message}", dimension.Id, ex.Message);
+        }
+#else
+        // В API Revit 2019 свойства Dimension.HasLeader нет — выноску включает только параметр
+        // DIM_LEADER выше. Без него Revit вернёт подпись обратно на линию размера.
+        if (leaderEnabled)
+        {
+            logger?.LogDebug("Размер {DimensionId}: Revit 2019 — Dimension.HasLeader в API отсутствует, выноска включена через DIM_LEADER", dimension.Id);
+        }
+        else
+        {
+            logger?.LogError(
+                "Размер {DimensionId}: Revit 2019 — Dimension.HasLeader в API отсутствует, параметр DIM_LEADER не выставлен: подпись будет спроецирована обратно на линию размера",
+                dimension.Id);
+        }
+#endif
+    }
+
+    private static bool TryEnableDimLeader(Dimension dimension, ILogger? logger)
+    {
+        try
+        {
+            Parameter? leader = dimension.DimensionType.get_Parameter(BuiltInParameter.DIM_LEADER)
+                ?? dimension.get_Parameter(BuiltInParameter.DIM_LEADER);
+            return leader is { StorageType: StorageType.Integer, IsReadOnly: false } && leader.Set(1);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger?.LogDebug("Размер {DimensionId}: DIM_LEADER не включён: {Message}", dimension.Id, ex.Message);
+            return false;
         }
     }
 }

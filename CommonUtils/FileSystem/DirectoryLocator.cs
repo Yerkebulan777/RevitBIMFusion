@@ -86,7 +86,8 @@ public static class DirectoryLocator
     }
 
 
-    public static string EnsureCreated(string path) => !Directory.Exists(path) ? Directory.CreateDirectory(path).FullName : path;
+    // Directory.CreateDirectory идемпотентна: существующая папка не ошибка, возвращает её DirectoryInfo.
+    public static string EnsureCreated(string path) => Directory.CreateDirectory(path).FullName;
 
 
     /// <summary>
