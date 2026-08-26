@@ -5,7 +5,6 @@ namespace RevitUtils.Helpers;
 
 public sealed class GridFloodFill
 {
-    private const double TraversalEpsilon = 1e-9;
     private const byte Free = 0;
     private const byte Occupied = 1;
     private const byte Outside = 2;
@@ -299,31 +298,6 @@ public sealed class GridFloodFill
         }
     }
 
-    /// <summary>Счётчики ячеек после flood: Outside / Free (незалитое «внутри») / Occupied / всего.</summary>
-    public (int Outside, int Free, int Occupied, int Total) CountCellStates()
-    {
-        int outside = 0;
-        int free = 0;
-        int occupied = 0;
-
-        for (int index = 0; index < _cells.Length; index++)
-        {
-            switch (_cells[index])
-            {
-                case Outside:
-                    outside++;
-                    break;
-                case Free:
-                    free++;
-                    break;
-                default:
-                    occupied++;
-                    break;
-            }
-        }
-
-        return (outside, free, occupied, _cells.Length);
-    }
 
     private void EnqueueIfFree(Queue<int> queue, int i, int j, int cols)
     {
@@ -345,25 +319,6 @@ public sealed class GridFloodFill
     /// <summary>Отступ пробы от оси: раздутый штамп + ячейка, чтобы центр пробной ячейки вышел из собственного штампа.</summary>
     public double ProbeOffset(double halfWidthFt) => StampHalfWidth(halfWidthFt) + CellSize;
 
-    /// <summary>Проверяет, связана ли хотя бы одна сторона сегмента с наружной областью.</summary>
-    public bool IsSegmentOutside(XYZ start, XYZ end, double halfWidthFt)
-    {
-        double dx = end.X - start.X;
-        double dy = end.Y - start.Y;
-        double lengthSq = (dx * dx) + (dy * dy);
-
-        if (lengthSq < 1e-18)
-        {
-            double offset = ProbeOffset(halfWidthFt);
-            return IsOutside(start.X + offset, start.Y)
-                || IsOutside(start.X - offset, start.Y)
-                || IsOutside(start.X, start.Y + offset)
-                || IsOutside(start.X, start.Y - offset);
-        }
-
-        (double plus, double minus) = MeasureOutsideLength(start, end, halfWidthFt);
-        return plus > 0 || minus > 0;
-    }
 
     /// <summary>Длина сегмента, смотрящая наружу, отдельно по левой и правой стороне.</summary>
     public (double Plus, double Minus) MeasureOutsideLength(XYZ start, XYZ end, double halfWidthFt)
@@ -468,86 +423,4 @@ public sealed class GridFloodFill
         return i >= 0 && j >= 0 && i < Cols && j < Rows && _cells[i + (j * Cols)] == Outside;
     }
 
-    /// <summary>Проверяет все ячейки, пересечённые отрезком; область за границей сетки считается наружной.</summary>
-    public bool IsOutsideSegment(XYZ start, XYZ end)
-    {
-        double startX = (start.X - _originX) * _invCell;
-        double startY = (start.Y - _originY) * _invCell;
-        double endX = (end.X - _originX) * _invCell;
-        double endY = (end.Y - _originY) * _invCell;
-        int i = (int)Math.Floor(startX);
-        int j = (int)Math.Floor(startY);
-        int endI = (int)Math.Floor(endX);
-        int endJ = (int)Math.Floor(endY);
-        double deltaX = endX - startX;
-        double deltaY = endY - startY;
-        bool verticalBoundary = Math.Abs(deltaX) <= TraversalEpsilon
-            && Math.Abs(startX - Math.Round(startX)) <= TraversalEpsilon;
-        bool horizontalBoundary = Math.Abs(deltaY) <= TraversalEpsilon
-            && Math.Abs(startY - Math.Round(startY)) <= TraversalEpsilon;
-
-        if (!IsOutsideTraversalCell(i, j, verticalBoundary, horizontalBoundary))
-        {
-            return false;
-        }
-
-        int stepX = Math.Sign(deltaX);
-        int stepY = Math.Sign(deltaY);
-        double tDeltaX = stepX == 0 ? double.PositiveInfinity : 1.0 / Math.Abs(deltaX);
-        double tDeltaY = stepY == 0 ? double.PositiveInfinity : 1.0 / Math.Abs(deltaY);
-        double tMaxX = stepX == 0
-            ? double.PositiveInfinity
-            : stepX > 0 ? (i + 1 - startX) * tDeltaX : (startX - i) * tDeltaX;
-        double tMaxY = stepY == 0
-            ? double.PositiveInfinity
-            : stepY > 0 ? (j + 1 - startY) * tDeltaY : (startY - j) * tDeltaY;
-
-        while (i != endI || j != endJ)
-        {
-            if (j == endJ || (i != endI && tMaxX < tMaxY - TraversalEpsilon))
-            {
-                i += stepX;
-                tMaxX += tDeltaX;
-            }
-            else if (i == endI || tMaxY < tMaxX - TraversalEpsilon)
-            {
-                j += stepY;
-                tMaxY += tDeltaY;
-            }
-            else
-            {
-                if (!IsOutsideTraversalCell(i + stepX, j, verticalBoundary, horizontalBoundary)
-                    || !IsOutsideTraversalCell(i, j + stepY, verticalBoundary, horizontalBoundary))
-                {
-                    return false;
-                }
-
-                i += stepX;
-                j += stepY;
-                tMaxX += tDeltaX;
-                tMaxY += tDeltaY;
-            }
-
-            if (!IsOutsideTraversalCell(i, j, verticalBoundary, horizontalBoundary))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-
-    private bool IsOutsideCell(int i, int j) =>
-        i < 0 || j < 0 || i >= Cols || j >= Rows || _cells[i + (j * Cols)] == Outside;
-
-
-    private bool IsOutsideTraversalCell(int i, int j, bool verticalBoundary, bool horizontalBoundary)
-    {
-        return IsOutsideCell(i, j)
-            && (!verticalBoundary || IsOutsideCell(i - 1, j))
-            && (!horizontalBoundary || IsOutsideCell(i, j - 1)) && (!verticalBoundary
-            || !horizontalBoundary
-            || IsOutsideCell(i - 1, j - 1));
-    }
 }

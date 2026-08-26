@@ -337,7 +337,7 @@ Only `<summary>` form, only on public APIs:
 
 ```csharp
 /// <summary>Сохраняет документ по указанному пути с указанными опциями.</summary>
-public static void SaveAs(Document doc, string filePath, WorksharingSaveAsOptions? options = null, int maxBackups = 25)
+public static bool CreateTransaction(Document doc, string name, Action action, ILogger? logger = null)
 ```
 
 - Single line, in Russian. Forbidden: `<remarks>`, `<param>`, `<returns>`, `<exception>`, `<example>`, `<typeparam>`, `<value>`, and nested tags (`<see cref>`, `<paramref>`, `<c>`, `<typeparamref>`) — plain text only.

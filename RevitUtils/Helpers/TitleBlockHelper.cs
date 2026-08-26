@@ -61,45 +61,6 @@ public static class TitleBlockHelper
         }
     }
 
-    /// <summary>Bbox title block на листе; без title block — false.</summary>
-    public static bool TryGetTitleBlockBoundingBox(ViewSheet sheet, out BoundingBoxXYZ? boundingBox)
-    {
-        boundingBox = null;
-        Document doc = sheet.Document;
-
-        if (FindTitleBlock(doc, sheet)?.get_BoundingBox(sheet) is not { Enabled: true } box)
-        {
-            return false;
-        }
-
-        boundingBox = box;
-        return true;
-    }
-
-    /// <summary>Физический размер листа по параметрам title block (мм).</summary>
-    public static bool TryGetSheetSizeMm(ViewSheet sheet, out double widthMm, out double heightMm)
-    {
-        widthMm = 0;
-        heightMm = 0;
-        Document doc = sheet.Document;
-
-        if (FindTitleBlock(doc, sheet) is not FamilyInstance titleBlock)
-        {
-            return false;
-        }
-
-        Parameter? widthParam = titleBlock.get_Parameter(BuiltInParameter.SHEET_WIDTH);
-        Parameter? heightParam = titleBlock.get_Parameter(BuiltInParameter.SHEET_HEIGHT);
-
-        if (widthParam is null || heightParam is null)
-        {
-            return false;
-        }
-
-        widthMm = UnitManager.FootToMm(widthParam.AsDouble());
-        heightMm = UnitManager.FootToMm(heightParam.AsDouble());
-        return widthMm > 0 && heightMm > 0;
-    }
 
     private static bool TryHideElementsOutsideTitleblock(
         Document doc,

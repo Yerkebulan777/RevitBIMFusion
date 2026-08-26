@@ -9,35 +9,11 @@ public static class GeometryHelper
 {
     private static readonly Dictionary<ElementId, List<List<XYZ>>> _roomPolygonCache = [];
 
-    private static int _roomSideWindingCount;
-    private static int _roomSidePolygonCount;
-    private static int _roomSidePolygonMissCount;
-    private static int _roomSideGetRoomAtPointCount;
-    private static int _roomSideFailedCount;
 
-
-    /// <summary>Сброс кэша полигонов и счётчиков RoomSide (вызывать в начале команды).</summary>
+    /// <summary>Сброс кэша полигонов помещения (вызывать в начале команды).</summary>
     public static void ClearRoomPolygonCache()
     {
         _roomPolygonCache.Clear();
-        _roomSideWindingCount = 0;
-        _roomSidePolygonCount = 0;
-        _roomSidePolygonMissCount = 0;
-        _roomSideGetRoomAtPointCount = 0;
-        _roomSideFailedCount = 0;
-    }
-
-
-    /// <summary>Итог выбора внутренней нормали (см. ResolveRoomSideNormal).</summary>
-    public static void LogRoomSideNormalSummary(ILogger? logger)
-    {
-        logger?.LogDebug(
-            "RoomSide: winding={Winding}, polygon={Polygon}, polygonMiss={Miss}, GetRoomAtPoint={Room}, fail={Fail}",
-            _roomSideWindingCount,
-            _roomSidePolygonCount,
-            _roomSidePolygonMissCount,
-            _roomSideGetRoomAtPointCount,
-            _roomSideFailedCount);
     }
 
 
@@ -146,7 +122,6 @@ public static class GeometryHelper
         {
             if (TryResolveInwardNormalByWinding(segment, loops, polygonProbeMm, _finishEdgeMatchToleranceMm, out XYZ windingNormal))
             {
-                _roomSideWindingCount++;
                 return windingNormal;
             }
 
@@ -157,11 +132,9 @@ public static class GeometryHelper
                     interiorStepMm,
                     out XYZ polygonNormal))
             {
-                _roomSidePolygonCount++;
                 return polygonNormal;
             }
 
-            _roomSidePolygonMissCount++;
         }
 
         if (TryResolveInwardNormalByRoomProbes(
@@ -171,11 +144,9 @@ public static class GeometryHelper
                 interiorStepMm,
                 out XYZ roomNormal))
         {
-            _roomSideGetRoomAtPointCount++;
             return roomNormal;
         }
 
-        _roomSideFailedCount++;
 
         // Все пробы отказали. Знак нормали нельзя оставлять «как получилось»: грань с вывернутым знаком
         // вылетает из merge по сонаправленности перпендикуляров, а её offset уходит наружу помещения.
@@ -206,8 +177,7 @@ public static class GeometryHelper
 
 
     // Допуск сопоставления ребра для внутренней/finish-нормали (ResolveRoomSideNormal) — узкий,
-    // проверенный на реальных проектах. Ray-fallback (TryResolveOutwardNormalByWinding) сознательно
-    // берёт более широкий polygonProbeMm — грани border-кривых там дальше от расчётного ребра.
+    // проверенный на реальных проектах.
     private const double _finishEdgeMatchToleranceMm = 100.0;
 
     // Уровень 1: нормаль по обходу полигона (winding).
@@ -313,32 +283,6 @@ public static class GeometryHelper
         }
 
         return true;
-    }
-
-
-    /// <summary>
-    /// Наружная нормаль к грани по нормализованному полигону помещения (внешний CCW, «дыры» CW ⇒
-    /// interior слева от обхода, см. RegisterRoomPolygon): наружу — противоположно внутренней нормали
-    /// TryResolveInwardNormalByWinding (тот же winding + проба знака). Без fallback'ов
-    /// ResolveRoomSideNormal. false — грань не совпала ни с одним ребром полигона (свободная граница).
-    /// </summary>
-    public static bool TryResolveOutwardNormalByWinding(
-        Line segment,
-        Room room,
-        double polygonProbeMm,
-        out XYZ outwardNormal)
-    {
-        // Допуск сопоставления ребра здесь — сам polygonProbeMm (шире, чем у finish-нормали): border-кривые
-        // ray-fallback дальше от расчётного ребра полигона, чем finish-грани.
-        if (TryGetRoomPolygon(room, out List<List<XYZ>> loops)
-            && TryResolveInwardNormalByWinding(segment, loops, polygonProbeMm, polygonProbeMm, out XYZ inwardNormal))
-        {
-            outwardNormal = inwardNormal.Negate();
-            return true;
-        }
-
-        outwardNormal = null!;
-        return false;
     }
 
 

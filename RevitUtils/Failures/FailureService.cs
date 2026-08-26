@@ -1,6 +1,4 @@
 using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.Events;
-using Microsoft.Extensions.Logging;
 using System.Text;
 
 namespace RevitUtils.Failures;
@@ -19,7 +17,6 @@ public sealed class FailurePreprocessor : IFailuresPreprocessor
 
 public static class FailureService
 {
-
     public static string ElementIdsToSemicolonDelimitedText(IEnumerable<ElementId> elementIds) => string.Join("; ", elementIds.Select(elementId => elementId.ToString()));
 
     public static string ReportFailureWarning(FailureMessageAccessor failure, FailureDefinitionRegistry failureRegistry)
@@ -136,63 +133,5 @@ public static class FailureService
         failureOptions = failureOptions.SetClearAfterRollback(true);
         transaction.SetFailureHandlingOptions(failureOptions);
         return preprocessor;
-    }
-
-    public static void SetFailuresAccessorFailureOptions(FailuresAccessor failuresAccessor)
-    {
-        FailureHandlingOptions failureOptions = failuresAccessor.GetFailureHandlingOptions();
-        failureOptions = failureOptions.SetForcedModalHandling(true);
-        failureOptions = failureOptions.SetClearAfterRollback(true);
-        failuresAccessor.SetFailureHandlingOptions(failureOptions);
-    }
-
-    public static string WithFailuresProcessingHandler(Autodesk.Revit.ApplicationServices.Application app, Func<string> action, ILogger? logger = null)
-    {
-        string result = string.Empty;
-        string latestOutput = string.Empty;
-
-        void HandleFailures(object? sender, FailuresProcessingEventArgs args)
-        {
-            FailuresAccessor failuresAccessor = args.GetFailuresAccessor();
-            FailureProcessingResult processingResult = ProcessFailures(failuresAccessor, out latestOutput);
-            SetFailuresAccessorFailureOptions(failuresAccessor);
-            args.SetProcessingResult(processingResult);
-
-            // Журнал сохраняет ошибки, даже если вызывающий код отбросит результат.
-            if (logger is not null && !string.IsNullOrWhiteSpace(latestOutput))
-            {
-                try
-                {
-                    logger.LogWarning("Revit failures processed:\n{FailureOutput}", latestOutput);
-                }
-                catch
-                {
-                    // Обработчик события не должен выбрасывать ошибку журнала.
-                }
-            }
-        }
-
-        app.FailuresProcessing += HandleFailures;
-
-        try
-        {
-            result = action();
-
-            if (!string.IsNullOrWhiteSpace(latestOutput))
-            {
-                result += $"\n FailuresProcessingHandler: {latestOutput}";
-            }
-        }
-        catch (Exception ex)
-        {
-            result = ex.Message;
-            logger?.LogError(ex, "FailuresProcessingHandler failed");
-        }
-        finally
-        {
-            app.FailuresProcessing -= HandleFailures;
-        }
-
-        return result;
     }
 }

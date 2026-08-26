@@ -6,22 +6,24 @@ Stateless Revit API helpers — **стабилизационный слой дл
 
 ## Do Not Delete — Files or Methods
 
-**RevitUtils — frozen zone.** Даже если grep не находит вызовов, код здесь остаётся на месте: он может понадобиться другим проектам, старым веткам или будущим фичам.
+**Политика очистки (решение владельца 2026-08-26):** неиспользуемые методы можно удалять в КЛАССАХ, которые используются (после проверки вызовов по всему решению — raw-name scan + qualified-call scan). КЛАССЫ без единого использования вне себя целиком не трогать — прибережём на будущее.
 
 | Запрещено | Разрешено |
 |-----------|-----------|
 | Удалять файлы в `Commands/`, `Helpers/`, `Failures/`, `Models/`, `Hosting/` | Редактировать тела методов (fix, refactor, null-checks, logging) |
-| Удалять методы (public, internal, private) — «мёртвые» тоже | **Удалять только методы-дубликаты** — чистые делегаты, переэкспонирующие уже существующее API (Revit API или Nice3point), без вызовов вне RevitUtils |
+| Трогать классы без единого использования вне себя (frozen) | Удалять неиспользуемые методы используемых классов и методы-дубликаты (чистые делегаты поверх Revit API/Nice3point) |
 | Переименовывать классы/методы без `[Obsolete]` + forwarding shim | Добавлять новые методы и `#if REVIT20xx`-ветки; помечать `[Obsolete]` + shim при необходимости обратной совместимости (`#if LEGACY_REVIT_UTILS_API`) |
 
-> Ponytail-audit / «bloat review»: находки в `RevitUtils/` **не применять** (не удалять файлы и методы), **кроме** удаления методов-дубликатов по правилу выше. Чистить можно другие модули; здесь — только правки существующего кода.
+> Ponytail-audit / «bloat review»: находки в полностью неиспользуемых классах (`CategoryHelper`, `ClashHelper`, `ElementTypeHelper`, `FamilyHelper`, `FamilyLoadOptions`, `GroupHelper`, `LevelHelper`, `ParameterHelper`, `RevitWorksetHelper`, `ScheduleHelper`, `SolidHelper`, `WallFaceReferenceHelper`) **не применять**. В используемых классах мёртвые методы удаляются по политике выше.
 
 **Методы-дубликаты (удалены 2026-08-20):**
 - `FamilyHelper.GetHost` / `GetParentFamily` — один в один `FamilyInstance.Host` / `SuperComponent`.
 - `ParameterHelper.GetParameterByName` — один в один `Element.FindParameter` (Nice3point).
 - `SheetModel.SheetId` — дубль-алиас `SheetModel.ElementId` (вызов `DwgExportProcessor` переведён на `ElementId`).
 
-Мёртвый, но **не** дублирующий код (`SolidHelper`, `ScheduleHelper`, …) остаётся на месте — frozen zone.
+Мёртвый, но **не** дублирующий код остаётся на месте только внутри неиспользуемых классов.
+
+
 
 **Before new code:** check [Nice3point.RevitExtensions](https://github.com/Nice3point/RevitExtensions) (`FindParameter`, `CollectElements`, `ToMillimeters`, …). Modules call RevitUtils, not raw Revit patterns.
 
@@ -45,10 +47,10 @@ Legacy `RevitCommand`/`CommandContext` removed.
 | Views/Sheets | `ViewHelper`, `SheetPrintHelper`, `SheetModelHelper`, `ScheduleHelper`, `TitleBlockHelper` |
 | Families | `FamilyHelper`, `FamilyLoadOptions`, `ElementTypeHelper` |
 | Other | `CategoryHelper`, `LevelHelper`, `GroupHelper`, `LinkHelper`, `RevitWorksetHelper`, `TransactionHelper`, `CommandExecutionHelper`, `RevitFileHelper`, `FilePathHelper`, `UnitManager` |
-| Dimensions | `DimensionHelper` — создание размеров и размерных цепочек по геометрии (колонны, стены, сетки) + кросс-версионное пересечение кривых; `GetWallFaceReferences` / `GetWallCutEdgeReferences` / `GetWallCutEdgeWitnesses` принимают `clipTo` (отсев ссылок за пределами отрезка, проекция на ось); `DimensionTextShiftHelper` — концевые переполненные подписи только вдоль `dimension.Curve` наружу, внутренние — от референсов; без стороны референсов середина сдвигается вдоль с чередованием; замер ширины — `Func` снаружи; транзакцию открывает сам, если документ ещё не в tx; полное диагностическое логирование условий сдвига и пропуска |
+| Dimensions | `DimensionHelper` — создание размеров (`CreateDimension`) и список линейных типов (`GetLinearDimensionTypes`); сбор ссылок по геометрии стен/колонн переехал в `AutoDimensionModule`; `DimensionTextShiftHelper` — концевые переполненные подписи только вдоль `dimension.Curve` наружу, внутренние — от референсов; без стороны референсов середина сдвигается вдоль с чередованием; замер ширины — `Func` снаружи; транзакцию открывает сам, если документ ещё не в tx; полное диагностическое логирование условий сдвига и пропуска |
 | Failures/Dialogs | `FailureService`, `RevitDialogMonitor`, `RevitDialogHandler` (legacy) |
 | Debug | `PlanDebugLineHelper` — DetailLine (`TryDraw` помечает подкатегорией линии) + снятие линий прошлого запуска (`RemovePreviousDebugLines`) |
-| Grid/Flood-fill | `GridFloodFill` — occupancy grid + BFS flood-fill, DDA-трассировка, голосование стороны стены (`VoteOutsideSide`) |
+| Grid/Flood-fill | `GridFloodFill` — occupancy grid + BFS flood-fill (`Build`/`MarkRectOccupied`/`MarkFilledRect`/`RunFloodFill`), пробы наружной стороны (`MeasureOutsideLength`, `OutsideIntervals`) |
 | Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()`; резолвит DLL из папки add-in (itextsharp и пр.). `FindMissingDependencies()` — проверка целостности деплоя на старте; LoadFrom неподписанных, которых ещё нет в домене (наши + Nice3point); уже загруженные и подписанные пакеты не трогает |
 
 **Критично (`DimensionTextShiftHelper`):** линейный `dimension.Curve` обычно unbound — использовать `Line.Origin`/`Direction`, не отключать перпендикуляр по `IsBound == false`. Перед записью `TextPosition` вне кривой включить `DIM_LEADER = 1` и `HasLeader = true` (в API 2019 свойства `HasLeader` нет — только `DIM_LEADER`; если и он не выставился, ERR в лог). Иначе Revit вернёт текст на `dimension.Curve`, перпендикуляр от референсов пропадёт. Не пропускать, не переставлять после позиции.
@@ -65,15 +67,12 @@ Legacy `RevitCommand`/`CommandContext` removed.
 
 ### PDF print pipeline
 
-`SheetPrintHelper.TryPrintSheetToFile` → refresh viewport views → `ViewHelper.TryOpenZoomAndRefreshSheet` (`TryPrepareSheetLayout` + OpenView + `ZoomSheetSize` + `RefreshActiveView` + settle UI) → delete target if exists → `PrintRange.Current` + `Zoom 100%` → `SubmitPrint`.
+`SheetPrintHelper.TryPrintSheetToFile` → refresh viewport views → `ViewHelper.TryOpenZoomAndRefreshSheet` (`TryPrepareSheetLayout` + активация вида + `ZoomSheetSize` + `RefreshActiveView` + settle UI) → delete target if exists → `PrintRange.Current` + `Zoom 100%` → `SubmitPrint`.
 
-`ViewHelper.TryOpenZoomAndRefreshSheet` — hide за рамкой штампа (`TitleBlockHelper.TryPrepareSheetLayout`), затем один `GetOpenUIViews`: закрыть чужие вкладки, native `UIView.ZoomSheetSize`, `RefreshActiveView` и settle UI: `PumpNativeUi` по `UIApplication.MainWindowHandle` (`RedrawWindow(RDW_UPDATENOW)` + 100 мс; при неуспехе — до 100 циклов, ~10 с на вызов). Тот же метод — `ActivateAndRefresh` и `OpenView`. На живом HWND обычный путь — один цикл; длинный — только если прорисовка не принимается. WPF `Dispatcher` не используется: canvas листа — Win32/DirectX.
-
-`ViewHelper.TryZoomToRectangle` — `ZoomAndCenterRectangle` по переданному bbox (печать листа больше не вызывает: fit даёт native `ZoomSheetSize`). `TryZoomSheetNative` — native `UIView.ZoomSheetSize` отдельно.
+`ViewHelper.TryOpenZoomAndRefreshSheet` — hide за рамкой штампа (`TitleBlockHelper.TryPrepareSheetLayout`), затем один `GetOpenUIViews`: закрыть чужие вкладки, native `UIView.ZoomSheetSize`, `RefreshActiveView` и settle UI: `PumpNativeUi` по `UIApplication.MainWindowHandle` (`RedrawWindow(RDW_UPDATENOW)` + 100 мс; при неуспехе — до 100 циклов, ~10 с на вызов). `ActivateAndRefresh` использует тот же механизм. На живом HWND обычный путь — один цикл; длинный — только если прорисовка не принимается. WPF `Dispatcher` не используется: canvas листа — Win32/DirectX.
 
 `TitleBlockHelper.TryPrepareSheetLayout` — одна транзакция на лист; hide элементов (в т.ч. viewport), у которых overlap AABB/`GetBoxOutline` с bbox title block < 50% площади (полностью вне или > половины вне). Без title block — успех без изменений. `Transaction.Commit` уже регенерирует документ — отдельный `Regenerate` перед печатью не нужен.
 
-`TitleBlockHelper.TryGetTitleBlockBoundingBox` — bbox title block на листе.
 
 `ViewHelper.LogSheetViewportDiagnostics` — Warning при пустом листе.
 Печать: Inf на границах операции; важные детали из цикла — через `StringBuilder`, один `Log*` (см. [`STYLEGUIDE.md` → Logging](../STYLEGUIDE.md#logging)). Per-sheet Warning/Error при сбое (`Sheet {номер}: {причина}`).
