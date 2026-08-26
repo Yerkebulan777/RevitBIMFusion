@@ -16,4 +16,6 @@ internal readonly record struct DimensionTextShiftSizing(double CharacterWidthFt
 
         return (valueString.Length * CharacterWidthFt) + (ClearanceFt * 2);
     }
+
+    internal double TextHeightFt => (CharacterWidthFt / FontAspectRatio) + (ClearanceFt * 2);
 }

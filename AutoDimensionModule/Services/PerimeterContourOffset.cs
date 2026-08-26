@@ -39,7 +39,7 @@ internal static class PerimeterContourOffset
                 fallbackCount++;
             }
 
-            result.Add(source with { Geometry = working });
+            result.Add(source with { Geometry = working, OutwardNormal = OutwardNormal(source.Geometry, working, signedDistance) });
         }
 
         return new Result(result, offsetCount, fallbackCount);
@@ -74,6 +74,25 @@ internal static class PerimeterContourOffset
         }
 
         return SignedDistanceByCentroid(sample, distance, centroid);
+    }
+
+    private static XYZ OutwardNormal(Line original, Line working, double signedDistance)
+    {
+        XYZ moved = Midpoint(working) - Midpoint(original);
+        var planar = new XYZ(moved.X, moved.Y, 0);
+        if (!planar.IsZeroLength())
+        {
+            return planar.Normalize();
+        }
+
+        XYZ perpendicular = XYZ.BasisZ.CrossProduct(original.Direction);
+        if (perpendicular.IsZeroLength())
+        {
+            return XYZ.BasisY;
+        }
+
+        XYZ unit = perpendicular.Normalize();
+        return signedDistance < 0 ? unit : unit.Negate();
     }
 
     // Арифметически: середина офсетнутой линии = mid ± perp*d; наружу — та, что дальше от центроида.

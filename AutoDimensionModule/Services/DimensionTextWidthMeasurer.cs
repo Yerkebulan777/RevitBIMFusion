@@ -18,8 +18,10 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
     ];
 
     private const string ThreeDigitSample = "000";
+    internal const string FiveDigitSample = "00000";
 
     private double? _threeDigitWidth;
+    private TextOutlineSizing? _referenceOutline;
 
     internal double MeasureWidth(string? valueString, DimensionTextShiftSizing sizing)
     {
@@ -35,6 +37,35 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
             _threeDigitWidth ??= MeasureThreeDigitWidth());
     }
 
+    internal TextOutlineSizing MeasureReferenceOutline()
+    {
+        if (_referenceOutline is { } cached)
+        {
+            return cached;
+        }
+
+        double maxWidth = 0;
+        double maxHeight = 0;
+        var measuredTypeIds = new HashSet<ElementId>();
+        foreach (DimensionTextWidthStyle style in styles)
+        {
+            if (!measuredTypeIds.Add(style.DimensionType.Id))
+            {
+                continue;
+            }
+
+            double width = TryMeasureTextNoteWidth(style, FiveDigitSample, out double measured)
+                ? measured + (style.Sizing.ClearanceFt * 2)
+                : style.Sizing.MeasureWidth(FiveDigitSample);
+            maxWidth = Math.Max(maxWidth, width);
+            maxHeight = Math.Max(maxHeight, style.Sizing.TextHeightFt);
+        }
+
+        var outline = new TextOutlineSizing(maxWidth, maxHeight);
+        _referenceOutline = outline;
+        return outline;
+    }
+
     private double MeasureThreeDigitWidth()
     {
         double totalWidth = 0;
@@ -48,21 +79,23 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
                 continue;
             }
 
-            totalWidth += MeasureTextNoteWidth(style);
+            totalWidth += TryMeasureTextNoteWidth(style, ThreeDigitSample, out double measured)
+                ? measured
+                : style.Sizing.MeasureWidth(ThreeDigitSample);
             count++;
         }
 
         return count == 0 ? 0 : totalWidth / count;
     }
 
-    private double MeasureTextNoteWidth(DimensionTextWidthStyle style)
+    private bool TryMeasureTextNoteWidth(DimensionTextWidthStyle style, string sample, out double width)
     {
-        double fallbackWidth = style.Sizing.MeasureWidth(ThreeDigitSample);
+        width = 0;
         using var transaction = new SubTransaction(doc);
         if (transaction.Start() != TransactionStatus.Started)
         {
             logger?.LogWarning("Не удалось начать под-транзакцию для замера текста типа размера {DimensionTypeId}", style.DimensionType.Id);
-            return fallbackWidth;
+            return false;
         }
 
         try
@@ -75,32 +108,33 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
             if (baseType is null)
             {
                 logger?.LogWarning("Не найден тип текста для замера текста типа размера {DimensionTypeId}", style.DimensionType.Id);
-                return fallbackWidth;
+                return false;
             }
 
             var textType = (TextNoteType)baseType.Duplicate($"RevitBIMFusion DIM measure {Guid.NewGuid():N}");
             CopyTextAppearance(textType, style.DimensionType);
 
-            TextNote note = TextNote.Create(doc, view.Id, XYZ.Zero, ThreeDigitSample, textType.Id);
+            TextNote note = TextNote.Create(doc, view.Id, XYZ.Zero, sample, textType.Id);
             doc.Regenerate();
 
-            double width = note.Width * view.Scale;
+            width = note.Width * view.Scale;
             if (width > 0)
             {
                 logger?.LogDebug(
-                    "dimensions text width: type {DimensionTypeId}, three digits {Width:F3} ft",
+                    "dimensions text width: type {DimensionTypeId}, sample {Sample}, width {Width:F3} ft",
                     style.DimensionType.Id,
+                    sample,
                     width);
-                return width;
+                return true;
             }
 
             logger?.LogWarning("Замер текста типа размера {DimensionTypeId} вернул ширину <= 0", style.DimensionType.Id);
-            return fallbackWidth;
+            return false;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             logger?.LogWarning(ex, "Не удалось измерить текст типа размера {DimensionTypeId}", style.DimensionType.Id);
-            return fallbackWidth;
+            return false;
         }
         finally
         {

@@ -1,25 +1,19 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Revit-обёртка стадии 07: оси стен вида + исходные finish-сегменты → чистый Collect →
-// DimensionElementIds на финальной линии.
+// Revit-обёртка стадии 07: снимок стен/колонн + исходные finish-сегменты → чистый Collect
+// (BoundId ∪ стыки на концах ∪ Outline перпендикулярных стен и колонн).
 internal static class RoomLineDimensionIdCollector
 {
-    public static List<RoomLine> Attach(IReadOnlyList<RoomLine> lines, View view)
-    {
-        List<AxisTarget> axes = RoomLineWallExtender.CollectWallAxes(view);
-        var walls = new List<RoomLineDimensionIds.WallAxis>(axes.Count);
-        foreach (AxisTarget axis in axes)
-        {
-            walls.Add(new RoomLineDimensionIds.WallAxis(
-                TopologyXyz.ToTopologyPoint(axis.Start),
-                TopologyXyz.ToTopologyPoint(axis.Direction),
-                axis.Length,
-                TopologyXyz.GetRawElementId(axis.Id)));
-        }
+    private static readonly double PadFt = UnitManager.MmToFoot(DimensionThresholds.RoomDimensionIdOutlineMm);
 
+    public static List<RoomLine> Attach(IReadOnlyList<RoomLine> lines, PlanHostSnapshot hosts)
+    {
+        IReadOnlyList<DimensionIdSearchHost> searchHosts = hosts.ToSearchHosts();
         var ownSegments = new List<List<RoomLineDimensionIds.BoundSegment>>(lines.Count);
         var neighbors = new List<RoomLineDimensionIds.BoundSegment>();
         foreach (RoomLine line in lines)
@@ -35,15 +29,17 @@ internal static class RoomLineDimensionIdCollector
             RoomLine line = lines[index];
             result.Add(line with
             {
-                DimensionElementIds = RoomLineDimensionIds.Collect(SpanOf(line), walls, ownSegments[index], neighbors),
+                DimensionElementIds = RoomLineDimensionIds.Collect(
+                    new(line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset),
+                    searchHosts,
+                    ownSegments[index],
+                    neighbors,
+                    PadFt),
             });
         }
 
         return result;
     }
-
-    private static RoomLineCornerJoin.AxisSpan SpanOf(RoomLine line) =>
-        new(line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
 
     private static List<RoomLineDimensionIds.BoundSegment> BoundSegments(RoomLine line)
     {

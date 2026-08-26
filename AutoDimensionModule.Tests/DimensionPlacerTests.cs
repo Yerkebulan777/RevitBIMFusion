@@ -11,11 +11,7 @@ namespace AutoDimensionModule.Tests;
 public class DimensionPlacerTests
 {
     private static DimensionPlacementLine Line(int sourceIndex, double dx, double dy, double length) =>
-        new(
-            new TopologyPoint(dx, dy),
-            length,
-            new DimensionTextShiftSizing(1, 0),
-            sourceIndex);
+        new(new TopologyPoint(dx, dy), length, sourceIndex);
 
     [Fact]
     public void PerimeterOrderedByLengthDescending()

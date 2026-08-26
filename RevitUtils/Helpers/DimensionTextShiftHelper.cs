@@ -65,6 +65,55 @@ public static class DimensionTextShiftHelper
         _ = transaction.Commit();
     }
 
+    public static bool TrySetTextPosition(Dimension dimension, DimensionSegment? segment, XYZ position, bool requiresLeader, ILogger? logger)
+    {
+        try
+        {
+            if (requiresLeader)
+            {
+                EnableOffLineText(dimension, logger);
+            }
+
+            if (segment is not null)
+            {
+                segment.TextPosition = position;
+            }
+            else
+            {
+                dimension.TextPosition = position;
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger?.LogWarning("Размер {DimensionId}: не удалось установить позицию текста: {Message}", dimension.Id, ex.Message);
+            return false;
+        }
+    }
+
+    public static bool TryResetTextPosition(Dimension dimension, DimensionSegment? segment, ILogger? logger)
+    {
+        try
+        {
+            if (segment is not null)
+            {
+                segment.ResetTextPosition();
+            }
+            else
+            {
+                dimension.ResetTextPosition();
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger?.LogWarning("Размер {DimensionId}: не удалось сбросить позицию текста: {Message}", dimension.Id, ex.Message);
+            return false;
+        }
+    }
+
     private static List<Action> PlanWrites(
         Dimension dimension,
         WidthRule rule,

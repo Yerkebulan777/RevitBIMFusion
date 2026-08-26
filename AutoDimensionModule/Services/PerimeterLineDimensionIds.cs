@@ -2,9 +2,9 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
-// Уникальные Id периметральной линии: BoundId ребра ∪ исходные оси стен и колонн,
-// лежащие вдоль линии (параллель VectorHelper / AlmostEqualTolerance, Δperp ≤ ContourCollinearPerpMm,
-// overlap along включая концы). Чистая геометрия без Revit API — линкуется в net8-тесты.
+// Уникальные Id периметральной линии: старый сбор BoundId ∪ оси вдоль (Collect) остаётся;
+// угловой Outline 100 мм на торцах (CollectCorners) дополняет перпендикулярные стены и колонны,
+// не заменяет вдоль-набор. Чистая геометрия без Revit API — линкуется в net8-тесты.
 internal static class PerimeterLineDimensionIds
 {
     private const double ParallelEpsilon = 1e-9;
@@ -77,5 +77,43 @@ internal static class PerimeterLineDimensionIds
         double alongMax = Math.Max(alongStart, alongEnd);
 
         return alongMax >= -ParallelEpsilon && alongMin <= length + ParallelEpsilon;
+    }
+
+    // Квадрат PerimeterCornerOutlineMm на каждом торце, наружу от линии. Стена — только
+    // строго перпендикулярная; колонна — любое пересечение bbox.
+    internal static IReadOnlyList<long> CollectCorners(
+        RoomLineCornerJoin.AxisSpan line,
+        IReadOnlyList<DimensionIdSearchHost> hosts,
+        double extension)
+    {
+        if (extension <= ParallelEpsilon || hosts.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = new SortedSet<long>();
+        TopologyPoint start = RoomLineCornerJoin.PointAt(line, line.AlongMin);
+        TopologyPoint end = RoomLineCornerJoin.PointAt(line, line.AlongMax);
+        foreach ((TopologyPoint origin, TopologyPoint outward) in (ReadOnlySpan<(TopologyPoint, TopologyPoint)>)
+            [(start, line.Direction.Negate()), (end, line.Direction)])
+        {
+            if (outward.IsZeroLength())
+            {
+                continue;
+            }
+
+            TopologyPoint far = origin + (outward.Normalize() * extension);
+            DimensionTextSearchArea area = DimensionTextSearchArea.FromLine(
+                origin, far, alongMargin: 0, perpendicularMargin: extension * 0.5);
+            foreach (DimensionIdSearchHost host in hosts)
+            {
+                if (host.Hits(area, line.Direction))
+                {
+                    _ = ids.Add(host.Id);
+                }
+            }
+        }
+
+        return [.. ids];
     }
 }

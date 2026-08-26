@@ -10,11 +10,7 @@ namespace AutoDimensionModule.Services;
 /// <see cref="DimensionCreator"/> создаёт размеры. Интерфейс модуля — поверхность для тестов:
 /// порядок (периметр → горизонтальные → вертикальные, внутри группы по длине убыванию).
 /// </summary>
-internal readonly record struct DimensionPlacementLine(
-    TopologyPoint Direction,
-    double Length,
-    DimensionTextShiftSizing Sizing,
-    int SourceIndex);
+internal readonly record struct DimensionPlacementLine(TopologyPoint Direction, double Length, int SourceIndex);
 
 internal static class DimensionPlacer
 {

@@ -1,0 +1,64 @@
+using AutoDimensionModule.Services;
+using GeometryUtils;
+using Xunit;
+
+namespace AutoDimensionModule.Tests;
+
+public class DimensionTextOutlineTests
+{
+    [Fact]
+    public void TouchingTextOutlinesCollide()
+    {
+        var left = new TextOutline(new TopologyPoint(0, 0), new TopologyPoint(1, 0), 10, 4);
+        var right = new TextOutline(new TopologyPoint(10, 0), new TopologyPoint(1, 0), 10, 4);
+
+        Assert.True(left.Intersects(right));
+    }
+
+    [Fact]
+    public void SeparateTextOutlinesDoNotCollide()
+    {
+        var first = new TextOutline(new TopologyPoint(0, 0), new TopologyPoint(1, 0), 10, 4);
+        var second = new TextOutline(new TopologyPoint(10.001, 0), new TopologyPoint(1, 0), 10, 4);
+
+        Assert.False(first.Intersects(second));
+    }
+
+    [Fact]
+    public void RotatedTextOutlineCollidesWithAxisAlignedColumnOutline()
+    {
+        var text = new TextOutline(new TopologyPoint(0, 0), new TopologyPoint(1, 1), 8, 4);
+        var column = new PlanElementOutline(new TopologyPoint(2, -1), new TopologyPoint(4, 1));
+
+        Assert.True(text.Intersects(column));
+    }
+
+    [Fact]
+    public void SearchAreaExtendsLineByOneAndHalfMetersAlongAndThreeMetersAcross()
+    {
+        var area = DimensionTextSearchArea.FromLine(
+            new TopologyPoint(0, 0), new TopologyPoint(10, 0),
+            alongMargin: 1.5, perpendicularMargin: 3);
+
+        Assert.True(area.Intersects(new PlanElementOutline(new TopologyPoint(-1.6, 0), new TopologyPoint(-1.5, 0.1))));
+        Assert.True(area.Intersects(new PlanElementOutline(new TopologyPoint(5, 2.9), new TopologyPoint(5.1, 3))));
+        Assert.False(area.Intersects(new PlanElementOutline(new TopologyPoint(5, 3.001), new TopologyPoint(5.1, 3.1))));
+    }
+
+    [Fact]
+    public void SameChainTextOutsideSearchAreaStillCountsAsObstacle()
+    {
+        var area = DimensionTextSearchArea.FromLine(
+            new TopologyPoint(0, 0), new TopologyPoint(10, 0),
+            alongMargin: 1.5, perpendicularMargin: 3);
+        var outsideExisting = new TextOutline(new TopologyPoint(100, 0), new TopologyPoint(1, 0), 10, 4);
+        var insideExisting = new TextOutline(new TopologyPoint(5, 0), new TopologyPoint(1, 0), 2, 2);
+        var outsideSameChain = new TextOutline(new TopologyPoint(-20, 0), new TopologyPoint(1, 0), 10, 4);
+
+        IReadOnlyList<TextOutline> nearby = area.SelectTextObstacles(
+            [outsideExisting, insideExisting, outsideSameChain],
+            chainStartIndex: 2);
+
+        Assert.Equal([insideExisting, outsideSameChain], nearby);
+    }
+}

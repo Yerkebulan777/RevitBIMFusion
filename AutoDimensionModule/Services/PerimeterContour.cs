@@ -17,8 +17,12 @@ internal static class PerimeterContour
     private static readonly double _maxParallelStubSin = Math.Sin(DimensionThresholds.ContourParallelStubMaxDeg * Math.PI / 180.0);
     private static readonly double _parallelMaxSin = Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
     private static readonly double _guideMinWidth = UnitManager.MmToFoot(DimensionThresholds.PerimeterContourGuideMinWidthMm);
+    private static readonly double _cornerOutline = UnitManager.MmToFoot(DimensionThresholds.PerimeterCornerOutlineMm);
 
-    internal sealed record ContourLine(Line Geometry, IReadOnlyList<long> DimensionElementIds);
+    internal sealed record ContourLine(Line Geometry, IReadOnlyList<long> DimensionElementIds)
+    {
+        internal XYZ OutwardNormal { get; init; } = XYZ.Zero;
+    }
 
     internal sealed record BuildResult(
         List<ContourLine> ContourLines,
@@ -27,7 +31,8 @@ internal static class PerimeterContour
     internal static BuildResult Build(
         IReadOnlyList<WallContourSourceSegment> rawWallSegments,
         IReadOnlyList<WallContourSourceSegment> rawColumnAxisSegments,
-        View view)
+        View view,
+        PlanHostSnapshot hosts)
     {
         // 1. Дуговые стены → описанные прямые стороны (чтобы слиться с примыкающими стенами).
         IReadOnlyList<WallContourSourceSegment> boxedWallSegments = WallContourCurveBoxer.BoxCurvedRuns(
@@ -90,8 +95,10 @@ internal static class PerimeterContour
         // 4. Revit-линии (валидные стороны + оси висящих участков).
         double elevation = view.Origin.Z;
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
+        IReadOnlyList<DimensionIdSearchHost> searchHosts = hosts.ToSearchHosts();
 
-        List<ContourLine> contourLines = ToRevitContourLines(contour.Edges, sourceAxes, elevation, shortCurveTolerance);
+        List<ContourLine> contourLines = ToRevitContourLines(
+            contour.Edges, sourceAxes, searchHosts, elevation, shortCurveTolerance);
         IReadOnlyList<WallContourHangInfo> drawableHangs = contour.Hangs
             .Where(hang => !columnIds.Contains(hang.SourceId) && !arcIds.Contains(hang.SourceId))
             .ToList();
@@ -153,6 +160,7 @@ internal static class PerimeterContour
     private static List<ContourLine> ToRevitContourLines(
         IReadOnlyList<WallContourEdge> edges,
         IReadOnlyList<PerimeterLineDimensionIds.SourceAxis> sources,
+        IReadOnlyList<DimensionIdSearchHost> hosts,
         double elevation,
         double shortCurveTolerance)
     {
@@ -167,7 +175,7 @@ internal static class PerimeterContour
 
             if (TryCreateLine(edge.Start, edge.End, elevation, shortCurveTolerance, out Line? line))
             {
-                lines.Add(new ContourLine(line!, CollectIds(edge.Start, edge.End, edge.SourceId, sources)));
+                lines.Add(new ContourLine(line!, CollectIds(edge.Start, edge.End, edge.SourceId, sources, hosts)));
             }
         }
 
@@ -216,7 +224,7 @@ internal static class PerimeterContour
 
             if (TryCreateLine(source.Start, source.End, elevation, shortCurveTolerance, out Line? line))
             {
-                hangLines.Add(new ContourLine(line!, CollectIds(source.Start, source.End, source.SourceId, sourceAxes)));
+                hangLines.Add(new ContourLine(line!, CollectIds(source.Start, source.End, source.SourceId, sourceAxes, [])));
             }
         }
 
@@ -254,10 +262,20 @@ internal static class PerimeterContour
         TopologyPoint start,
         TopologyPoint end,
         long boundId,
-        IReadOnlyList<PerimeterLineDimensionIds.SourceAxis> sources)
+        IReadOnlyList<PerimeterLineDimensionIds.SourceAxis> sources,
+        IReadOnlyList<DimensionIdSearchHost> hosts)
     {
         long[] boundIds = boundId == 0 ? [] : [boundId];
-        return PerimeterLineDimensionIds.Collect(SpanOf(start, end), boundIds, sources, _collinearPerp);
+        RoomLineCornerJoin.AxisSpan span = SpanOf(start, end);
+        // WHY: угловой Outline дополняет вдоль-набор, иначе Id фасада пропадут.
+        IReadOnlyList<long> along = PerimeterLineDimensionIds.Collect(span, boundIds, sources, _collinearPerp);
+        var ids = new SortedSet<long>(along);
+        foreach (long id in PerimeterLineDimensionIds.CollectCorners(span, hosts, _cornerOutline))
+        {
+            _ = ids.Add(id);
+        }
+
+        return [.. ids];
     }
 
     private static RoomLineCornerJoin.AxisSpan SpanOf(TopologyPoint start, TopologyPoint end)

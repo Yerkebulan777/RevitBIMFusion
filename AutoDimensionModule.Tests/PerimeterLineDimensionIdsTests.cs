@@ -1,11 +1,12 @@
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Services;
 using GeometryUtils;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-// Уникальные Id периметральной линии: BoundId ∪ исходные оси вдоль фасада
-// (параллель VectorHelper / AlmostEqualTolerance, Δperp в тесте 0.5, overlap along включая концы).
+// Уникальные Id периметральной линии: старый сбор BoundId ∪ оси вдоль остаётся;
+// угловой Outline дополняет перпендикулярные стены и колонны на торцах, не заменяет вдоль.
 // Линия — вдоль X, интервал [0, 10], perp-строка y = 0.
 public class PerimeterLineDimensionIdsTests
 {
@@ -173,5 +174,113 @@ public class PerimeterLineDimensionIdsTests
             Horizontal(15, xStart: 2, y: 2, length: 4));
 
         Assert.Equal([15L], ids);
+    }
+
+    [Fact]
+    public void CornerOutlineMmIsOneHundred() =>
+        Assert.Equal(100, DimensionThresholds.PerimeterCornerOutlineMm);
+
+    [Fact]
+    public void PerpendicularWallAtEndIsAddedByCornerOutline()
+    {
+        var wall = new DimensionIdSearchHost(
+            20,
+            new PlanElementOutline(new TopologyPoint(10.2, -2), new TopologyPoint(10.4, 2)),
+            [new TopologyPoint(0, 1)],
+            IsWall: true);
+
+        IReadOnlyList<long> ids = PerimeterLineDimensionIds.CollectCorners(Line(), [wall], extension: 1);
+
+        Assert.Equal([20L], ids);
+    }
+
+    [Fact]
+    public void PerpendicularWallAtStartIsAddedByCornerOutline()
+    {
+        var wall = new DimensionIdSearchHost(
+            21,
+            new PlanElementOutline(new TopologyPoint(-0.4, -2), new TopologyPoint(-0.2, 2)),
+            [new TopologyPoint(0, 1)],
+            IsWall: true);
+
+        IReadOnlyList<long> ids = PerimeterLineDimensionIds.CollectCorners(Line(), [wall], extension: 1);
+
+        Assert.Equal([21L], ids);
+    }
+
+    [Fact]
+    public void PerpendicularWallInTheMiddleIsNotACorner()
+    {
+        var wall = new DimensionIdSearchHost(
+            22,
+            new PlanElementOutline(new TopologyPoint(4.9, -2), new TopologyPoint(5.1, 2)),
+            [new TopologyPoint(0, 1)],
+            IsWall: true);
+
+        IReadOnlyList<long> ids = PerimeterLineDimensionIds.CollectCorners(Line(), [wall], extension: 1);
+
+        Assert.Empty(ids);
+    }
+
+    [Fact]
+    public void ColumnAtCornerIsAdded()
+    {
+        var column = new DimensionIdSearchHost(
+            23,
+            new PlanElementOutline(new TopologyPoint(10.2, -0.2), new TopologyPoint(10.6, 0.2)),
+            [],
+            IsWall: false);
+
+        IReadOnlyList<long> ids = PerimeterLineDimensionIds.CollectCorners(Line(), [column], extension: 1);
+
+        Assert.Equal([23L], ids);
+    }
+
+    [Fact]
+    public void ParallelWallAtCornerIsNotAdded()
+    {
+        var wall = new DimensionIdSearchHost(
+            24,
+            new PlanElementOutline(new TopologyPoint(10, -0.1), new TopologyPoint(11, 0.1)),
+            [new TopologyPoint(1, 0)],
+            IsWall: true);
+
+        IReadOnlyList<long> ids = PerimeterLineDimensionIds.CollectCorners(Line(), [wall], extension: 1);
+
+        Assert.Empty(ids);
+    }
+
+    [Fact]
+    public void AlongIdsRemainWhenCornerOutlineAddsPerpendicularWall()
+    {
+        var cornerWall = new DimensionIdSearchHost(
+            20,
+            new PlanElementOutline(new TopologyPoint(10.2, -2), new TopologyPoint(10.4, 2)),
+            [new TopologyPoint(0, 1)],
+            IsWall: true);
+
+        IReadOnlyList<long> along = Collect(Line(), [1], Horizontal(2, xStart: 3, length: 4));
+        IReadOnlyList<long> corners = PerimeterLineDimensionIds.CollectCorners(Line(), [cornerWall], extension: 1);
+        var ids = new SortedSet<long>(along);
+        foreach (long id in corners)
+        {
+            _ = ids.Add(id);
+        }
+
+        Assert.Equal([1L, 2L, 20L], [.. ids]);
+    }
+
+    [Fact]
+    public void ZeroExtensionYieldsNoCorners()
+    {
+        var wall = new DimensionIdSearchHost(
+            25,
+            new PlanElementOutline(new TopologyPoint(10.2, -2), new TopologyPoint(10.4, 2)),
+            [new TopologyPoint(0, 1)],
+            IsWall: true);
+
+        IReadOnlyList<long> ids = PerimeterLineDimensionIds.CollectCorners(Line(), [wall], extension: 0);
+
+        Assert.Empty(ids);
     }
 }

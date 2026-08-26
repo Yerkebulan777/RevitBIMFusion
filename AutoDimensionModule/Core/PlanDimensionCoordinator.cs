@@ -76,9 +76,11 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             return DimensionResult.Failure("No exterior perimeter elements found.");
         }
 
+        PlanHostSnapshot hosts = PlanHostSnapshot.Collect(view);
         IReadOnlyList<PerimeterContour.ContourLine> perimeterLines =
-            BuildPerimeterOffsetLines(view, perimeterFindResult);
-        List<RoomLine> roomLines = CollectRooms(view, collected, log);
+            BuildPerimeterOffsetLines(view, perimeterFindResult, hosts);
+        RoomCollection roomCollection = CollectRooms(view, collected, log, hosts);
+        List<RoomLine> roomLines = roomCollection.Lines;
         List<ElementId> perimeterElementIds = CollectPerimeterElementIds(doc, perimeterLines);
 
         if (TransactionHelper.CreateTransaction(doc, "Auto Dimension", () =>
@@ -91,11 +93,13 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
                 // Размещение цепочек: периметр → внутренние горизонтальные → внутренние вертикальные;
                 // внутри группы — по длине (длинные первыми). Порядок считается чистым планировщиком
-                // DimensionPlacer.Plan; создание + сдвиг текста — через DimensionCreator.
-                var creator = new DimensionCreator(view, textWidthMeasurer, log.Logger);
+                // DimensionPlacer.Plan; создание размеров — через DimensionCreator, раскладка текста — DimensionTextLayoutSession.
+                TextOutlineSizing outlineSizing = textWidthMeasurer.MeasureReferenceOutline();
+                var layout = new DimensionTextLayoutSession(view, outlineSizing, roomCollection.HostSnapshot, log.Logger);
+                var creator = new DimensionCreator(view, layout, log.Logger);
                 var perimeterPlacements = new List<DimensionPlacementLine>(perimeterLines.Count);
                 var roomPlacements = new List<DimensionPlacementLine>(roomLines.Count);
-                var payloads = new List<(Line Line, XYZ Direction, IReadOnlyList<long> Ids, DimensionType Type)>(perimeterLines.Count + roomLines.Count);
+                var requests = new List<DimensionPlacementRequest>(perimeterLines.Count + roomLines.Count);
 
                 int index = 0;
                 foreach (PerimeterContour.ContourLine contourLine in perimeterLines)
@@ -105,9 +109,15 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                     perimeterPlacements.Add(new DimensionPlacementLine(
                         TopologyXyz.ToTopologyPoint(direction),
                         contourLine.Geometry.Length,
-                        textShiftSizings[dimensionType.Id],
                         index));
-                    payloads.Add((contourLine.Geometry, direction, contourLine.DimensionElementIds, dimensionType));
+                    requests.Add(new DimensionPlacementRequest(
+                        contourLine.Geometry,
+                        contourLine.DimensionElementIds,
+                        dimensionType,
+                        new DimensionTextLayoutContext(
+                            contourLine.Geometry.Direction,
+                            contourLine.OutwardNormal,
+                            DimensionTextChainKind.Perimeter)));
                     index++;
                 }
 
@@ -123,16 +133,22 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                     roomPlacements.Add(new DimensionPlacementLine(
                         TopologyXyz.ToTopologyPoint(direction),
                         roomLine.AlongMax - roomLine.AlongMin,
-                        textShiftSizings[dimensionType.Id],
                         index));
-                    payloads.Add((dimLine, direction, roomLine.DimensionElementIds, dimensionType));
+                    requests.Add(new DimensionPlacementRequest(
+                        dimLine,
+                        roomLine.DimensionElementIds,
+                        dimensionType,
+                        new DimensionTextLayoutContext(
+                            dimLine.Direction,
+                            TopologyXyz.ToXyz(roomLine.Perpendicular),
+                            DimensionTextChainKind.Room)));
                     index++;
                 }
 
                 foreach (DimensionPlacementLine placement in DimensionPlacer.Plan(perimeterPlacements, roomPlacements))
                 {
-                    (Line line, XYZ direction, IReadOnlyList<long> ids, DimensionType type) = payloads[placement.SourceIndex];
-                    creator.Place(line, ids, type, direction, placement.Sizing);
+                    DimensionPlacementRequest request = requests[placement.SourceIndex];
+                    creator.Place(request.Line, request.Ids, request.Type, request.Layout);
                 }
             },
             log.Logger))
@@ -239,12 +255,13 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
     // Периметр: контур (шаг 3) → offset наружу. Hang не образмериваются и не рисуются.
     private static IReadOnlyList<PerimeterContour.ContourLine> BuildPerimeterOffsetLines(
-        View view, PerimeterFindResult perimeter)
+        View view, PerimeterFindResult perimeter, PlanHostSnapshot hosts)
     {
         PerimeterContour.BuildResult result = PerimeterContour.Build(
             perimeter.RawWallSegments,
             perimeter.ColumnAxisSegments,
-            view);
+            view,
+            hosts);
         return PerimeterContourOffset.Apply(result.ContourLines, perimeter.FloodGrid).Lines;
     }
 
@@ -271,25 +288,27 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         return true;
     }
 
+    private sealed record RoomCollection(List<RoomLine> Lines, PlanHostSnapshot HostSnapshot);
+
     // TX: RB on у видимых ≥ 100 мм (и утеплителя) остаётся в модели. Commit даёт авто-regen
     // помещений. Явный Document.Regenerate не нужен. Размеры — отдельная TX.
-    private static List<RoomLine> CollectRooms(
-        ViewPlan view, IList<Element> collected, DimLog log)
+    private static RoomCollection CollectRooms(
+        ViewPlan view, IList<Element> collected, DimLog log, PlanHostSnapshot hosts)
     {
         _ = TransactionHelper.CreateTransaction(
             view.Document,
             "Room Bounding",
             () => RoomBoundingFilter.Apply(collected, view),
             log.Logger);
-        return CollectRoomBoundaries(view, log);
+        return new RoomCollection(CollectRoomBoundaries(view, log, hosts), hosts);
     }
 
     // Один проход 2–7: 02 CollectBoundaryLines (finish + local merge) → 03 offset + дотяг →
     // 06 merge → 07 hole-пары + shared/вложенные + длина/вес + уникальные Id (финал).
-    private static List<RoomLine> CollectRoomBoundaries(ViewPlan view, DimLog log)
+    private static List<RoomLine> CollectRoomBoundaries(ViewPlan view, DimLog log, PlanHostSnapshot hosts)
     {
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
-        List<RoomLine> localMerged = RoomBoundaryCollector.CollectBoundaryLines(rooms, view, log);
+        List<RoomLine> localMerged = RoomBoundaryCollector.CollectBoundaryLines(rooms, view, hosts, log);
         log.Flush();
 
         List<RoomLine> offset = RoomOffsetLineBuilder.ApplyOffset(localMerged);
@@ -297,7 +316,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         List<RoomLine> crossMerged = RoomLineMerger.Merge(extended);
         List<RoomLine> holeResolved = RoomHolePairResolver.Apply(crossMerged, view);
         List<RoomLine> culled = RoomBoundaryFilter.Apply(holeResolved, log);
-        return RoomLineDimensionIdCollector.Attach(culled, view);
+        return RoomLineDimensionIdCollector.Attach(culled, hosts);
     }
 
     private static List<DimensionType> CollectLinearDimensionTypes(Document doc)

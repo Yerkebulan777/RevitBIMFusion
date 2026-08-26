@@ -12,6 +12,10 @@ public class DimensionLineOverhangTests
         Assert.Equal(50, DimensionThresholds.DimensionLineOverhangMm);
 
     [Fact]
+    public void RoomIdOutlineIsFiftyMillimetres() =>
+        Assert.Equal(50, DimensionThresholds.RoomDimensionIdOutlineMm);
+
+    [Fact]
     public void ExtendsBothEndsAlongAxis()
     {
         var start = new TopologyPoint(0, 0);

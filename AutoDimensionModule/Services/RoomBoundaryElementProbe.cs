@@ -12,30 +12,20 @@ namespace AutoDimensionModule.Services;
 // IFC-сегменту. Колонна проверяется по Outline сечения на Cut Plane.
 internal static class RoomBoundaryElementProbe
 {
-    private static readonly BuiltInCategory[] _hostCategories =
-    [
-        BuiltInCategory.OST_Walls,
-        BuiltInCategory.OST_StructuralColumns,
-    ];
-
     private static readonly double _halfSizeFt =
         UnitManager.MmToFoot(DimensionThresholds.BoundaryIdPlanProbeSizeMm) * 0.5;
 
     private const double BoxEpsilonFt = 1e-6;
 
-    private sealed record WallData(IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> Axes);
-
-    private sealed record Candidate(ElementId Id, BoundingBoxXYZ ModelBox, WallData? Wall, Curve? LocationCurve, XYZ? LocationPoint);
-
     internal sealed class Probe
     {
         private readonly double _cutPlaneZ;
-        private readonly List<Candidate> _candidates;
+        private readonly IReadOnlyList<PlanHostSnapshot.Host> _hosts;
 
-        public Probe(ViewPlan view)
+        public Probe(PlanHostSnapshot snapshot, ViewPlan view)
         {
             _cutPlaneZ = CutPlaneElevation(view);
-            _candidates = CollectCandidates(view, view.Document.Application.ShortCurveTolerance);
+            _hosts = snapshot.Hosts;
         }
 
         public ElementId Resolve(XYZ midpoint, IList<XYZ> points)
@@ -48,26 +38,26 @@ internal static class RoomBoundaryElementProbe
             ElementId best = ElementId.InvalidElementId;
             double bestDistance = double.PositiveInfinity;
 
-            foreach (Candidate candidate in _candidates)
+            foreach (PlanHostSnapshot.Host host in _hosts)
             {
-                if (!OverlapsBox(candidate.ModelBox, midpoint))
+                if (!OverlapsBox(host.ModelBox, midpoint))
                 {
                     continue;
                 }
 
-                double distance = candidate.Wall is { } wall
-                    ? WallDistance(square, wall.Axes)
-                    : DistanceXy(midpoint, candidate.LocationCurve, candidate.LocationPoint, candidate.ModelBox);
+                double distance = host.IsWall
+                    ? WallDistance(square, host.WallAxes)
+                    : DistanceXy(midpoint, host.LocationCurve, host.LocationPoint, host.ModelBox);
                 if (double.IsPositiveInfinity(distance))
                 {
                     continue;
                 }
 
                 if (distance < bestDistance - BoxEpsilonFt
-                    || (Math.Abs(distance - bestDistance) <= BoxEpsilonFt && IsLowerId(candidate.Id, best)))
+                    || (Math.Abs(distance - bestDistance) <= BoxEpsilonFt && IsLowerId(host.Id, best)))
                 {
                     bestDistance = distance;
-                    best = candidate.Id;
+                    best = host.Id;
                 }
             }
 
@@ -81,35 +71,6 @@ internal static class RoomBoundaryElementProbe
             return center.X - _halfSizeFt <= max.X + BoxEpsilonFt && min.X - BoxEpsilonFt <= center.X + _halfSizeFt
                 && center.Y - _halfSizeFt <= max.Y + BoxEpsilonFt && min.Y - BoxEpsilonFt <= center.Y + _halfSizeFt
                 && min.Z - BoxEpsilonFt <= _cutPlaneZ && _cutPlaneZ <= max.Z + BoxEpsilonFt;
-        }
-
-        private static List<Candidate> CollectCandidates(ViewPlan view, double shortCurveTolerance)
-        {
-            var candidates = new List<Candidate>();
-
-            foreach (Element element in new FilteredElementCollector(view.Document, view.Id)
-                         .WherePasses(new ElementMulticategoryFilter(_hostCategories))
-                         .WhereElementIsNotElementType())
-            {
-                BoundingBoxXYZ? modelBox = element.get_BoundingBox(view) ?? element.get_BoundingBox(null);
-                if (modelBox is null)
-                {
-                    continue;
-                }
-
-                Curve? locationCurve = (element.Location as LocationCurve)?.Curve;
-                WallData? wall = element is Wall wallElement
-                    ? new WallData(CollectWallAxes(wallElement, locationCurve, shortCurveTolerance))
-                    : null;
-                candidates.Add(new Candidate(
-                    element.Id,
-                    modelBox,
-                    wall,
-                    locationCurve,
-                    (element.Location as LocationPoint)?.Point));
-            }
-
-            return candidates;
         }
     }
 
@@ -147,26 +108,6 @@ internal static class RoomBoundaryElementProbe
             direction,
             _halfSizeFt);
         return true;
-    }
-
-    private static IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> CollectWallAxes(Wall wall, Curve? locationCurve, double shortCurveTolerance)
-    {
-        if (locationCurve is null)
-        {
-            return [];
-        }
-
-        double halfWidth = BoundaryWeightResolver.IsCurtain(wall) ? 0 : wall.Width / 2.0;
-        var axes = new List<RoomBoundaryPlanProbe.WallAxis>();
-        foreach ((XYZ start, XYZ end) in CurveHelper.TessellateSegments(locationCurve, shortCurveTolerance))
-        {
-            axes.Add(new RoomBoundaryPlanProbe.WallAxis(
-                TopologyXyz.ToTopologyPoint(start),
-                TopologyXyz.ToTopologyPoint(end),
-                halfWidth));
-        }
-
-        return axes;
     }
 
     private static double WallDistance(RoomBoundaryPlanProbe.ProbeSquare square, IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> axes)

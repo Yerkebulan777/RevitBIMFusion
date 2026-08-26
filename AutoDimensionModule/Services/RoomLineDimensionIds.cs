@@ -2,26 +2,23 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
-// Стадия 07, после cull: уникальные Id для последующего размера — BoundId ∪ стены,
-// чья ось строго перпендикулярно пересекает финальную линию (включая концы), ∪ BoundId
-// исходных finish-сегментов, стыкующихся с концом текущего и перпендикулярных ему.
+// Стадия 07, после cull: уникальные Id — BoundId ∪ перпендикулярные finish-стыки на концах
+// (старый сбор границ) ∪ строго перпендикулярные стены и колонны, чей bbox пересекает
+// временный Outline вокруг линии (замена поиска пересечения оси стены с отрезком).
 // Чистая геометрия без Revit API — файл линкуется в net8-тесты.
 internal static class RoomLineDimensionIds
 {
-    private const double ParallelEpsilon = 1e-9;
-
     // 0.5 мм: IFC-петля считает такой зазор уже соединённым и не схлопывает концы в одну точку.
     private const double EndpointJoin = 0.5 / 304.8;
-
-    internal readonly record struct WallAxis(TopologyPoint Start, TopologyPoint Direction, double Length, long Id);
 
     internal readonly record struct BoundSegment(TopologyPoint Start, TopologyPoint End, long Id);
 
     internal static IReadOnlyList<long> Collect(
         RoomLineCornerJoin.AxisSpan line,
-        IReadOnlyList<WallAxis> walls,
+        IReadOnlyList<DimensionIdSearchHost> hosts,
         IReadOnlyList<BoundSegment> ownSegments,
-        IReadOnlyList<BoundSegment> neighbors)
+        IReadOnlyList<BoundSegment> neighbors,
+        double pad)
     {
         var ids = new SortedSet<long>();
         foreach (BoundSegment own in ownSegments)
@@ -32,14 +29,16 @@ internal static class RoomLineDimensionIds
             }
         }
 
-        TopologyPoint origin = RoomLineCornerJoin.PointAt(line, line.AlongMin);
-        double length = line.AlongMax - line.AlongMin;
-
-        foreach (WallAxis wall in walls)
+        DimensionTextSearchArea area = DimensionTextSearchArea.FromLine(
+            RoomLineCornerJoin.PointAt(line, line.AlongMin),
+            RoomLineCornerJoin.PointAt(line, line.AlongMax),
+            pad,
+            pad);
+        foreach (DimensionIdSearchHost host in hosts)
         {
-            if (Crosses(line.Direction, origin, length, wall))
+            if (host.Hits(area, line.Direction))
             {
-                _ = ids.Add(wall.Id);
+                _ = ids.Add(host.Id);
             }
         }
 
@@ -47,33 +46,8 @@ internal static class RoomLineDimensionIds
         return [.. ids];
     }
 
-    // Inclusive [0, length]: концевые стены — тоже Id для размера. «Строго перпендикулярна» — тот же
-    // VectorHelper.IsPerpendicular (1e-9), что у дотяга/hole. Попадание — отрезок оси, не бесконечная прямая.
-    private static bool Crosses(TopologyPoint lineDirection, TopologyPoint origin, double length, WallAxis wall)
-    {
-        if (!SegmentMergePredicate.ArePerpendicular(lineDirection, wall.Direction))
-        {
-            return false;
-        }
-
-        double denominator = lineDirection.Cross(wall.Direction);
-        if (Math.Abs(denominator) <= ParallelEpsilon)
-        {
-            return false;
-        }
-
-        TopologyPoint delta = wall.Start - origin;
-        double distance = delta.Cross(wall.Direction) / denominator;
-        double alongWall = delta.Cross(lineDirection) / denominator;
-
-        return distance >= -ParallelEpsilon
-            && distance <= length + ParallelEpsilon
-            && alongWall >= -ParallelEpsilon
-            && alongWall <= wall.Length + ParallelEpsilon;
-    }
-
     // Стык исходных finish (до offset): ось поперечной стены после inward-сдвига часто лежит
-    // за AlongMin/AlongMax и не проходит Crosses — BoundId угла всё равно нужен для размера.
+    // за AlongMin/AlongMax и не проходит Outline — BoundId угла всё равно нужен для размера.
     // Конец своего сегмента: общая вершина (Г) или точка на теле соседа (T в сквозную стену).
     private static void AddPerpendicularEndIds(
         IReadOnlyList<BoundSegment> ownSegments,

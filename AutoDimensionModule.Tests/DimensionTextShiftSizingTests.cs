@@ -34,4 +34,12 @@ public class DimensionTextShiftSizingTests
         Assert.Equal(0, sizing.MeasureWidth(null));
         Assert.Equal(0, sizing.MeasureWidth(string.Empty));
     }
+
+    [Fact]
+    public void TextHeightUsesTextSizeAndBothMargins()
+    {
+        var sizing = new DimensionTextShiftSizing(CharacterWidthFt: 0.065, ClearanceFt: 0.02);
+
+        Assert.Equal(0.14, sizing.TextHeightFt, precision: 9);
+    }
 }

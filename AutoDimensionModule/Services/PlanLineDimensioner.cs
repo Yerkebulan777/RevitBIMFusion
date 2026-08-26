@@ -7,13 +7,14 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 // Размерная цепочка по уже собранным DimensionElementIds. Общего DTO линии нет.
-// До граней: только OST_Walls на GenLevel активного плана.
+// До граней: OST_Walls и OST_StructuralColumns на GenLevel активного плана.
 // Reference грани — только если её Z пересекает view range (Top … View Depth).
 internal static class PlanLineDimensioner
 {
     private const double Epsilon = 1e-9;
 
     private static readonly ElementId _wallCategoryId = new(BuiltInCategory.OST_Walls);
+    private static readonly ElementId _columnCategoryId = new(BuiltInCategory.OST_StructuralColumns);
 
     private static readonly double _lineOverhangFt = UnitManager.MmToFoot(DimensionThresholds.DimensionLineOverhangMm);
 
@@ -53,24 +54,43 @@ internal static class PlanLineDimensioner
                 continue;
             }
 
-            if (element is not Wall wall || !IsWallCategory(wall))
+            if (element is Wall wall && IsWallCategory(wall))
             {
-                categorySkip.Add(rawId);
+                if (!IsOnPlanLevel(wall, view))
+                {
+                    levelSkip.Add(rawId);
+                    continue;
+                }
+
+                int before = faces.Count;
+                AppendWitnesses(wall, line, options, visibleZ, faces);
+                if (faces.Count == before)
+                {
+                    miss.Add(rawId);
+                }
+
                 continue;
             }
 
-            if (!IsOnPlanLevel(wall, view))
+            if (element is FamilyInstance column && IsColumnCategory(column))
             {
-                levelSkip.Add(rawId);
+                if (!IsOnPlanLevel(column, view))
+                {
+                    levelSkip.Add(rawId);
+                    continue;
+                }
+
+                int before = faces.Count;
+                AppendColumnFaces(column, line, options, visibleZ, faces);
+                if (faces.Count == before)
+                {
+                    miss.Add(rawId);
+                }
+
                 continue;
             }
 
-            int before = faces.Count;
-            AppendWitnesses(wall, line, options, visibleZ, faces);
-            if (faces.Count == before)
-            {
-                miss.Add(rawId);
-            }
+            categorySkip.Add(rawId);
         }
 
         if (categorySkip.Count > 0)
@@ -151,8 +171,9 @@ internal static class PlanLineDimensioner
         var planes = new List<(XYZ Origin, XYZ Normal)>();
         foreach (Reference reference in CollectSideFaceReferences(wall))
         {
-            TryAddWallFace(
-                wall,
+            TryAddFace(
+                TopologyXyz.GetRawElementId(wall.Id),
+                UnitManager.FootToWholeMm(wall.Width),
                 reference,
                 wall.GetGeometryObjectFromReference(reference) as PlanarFace,
                 normal,
@@ -173,8 +194,74 @@ internal static class PlanLineDimensioner
             return;
         }
 
+        AppendSolidFaces(
+            geometry,
+            TopologyXyz.GetRawElementId(wall.Id),
+            UnitManager.FootToWholeMm(wall.Width),
+            normal,
+            clipTo,
+            visibleZ,
+            planes,
+            faces);
+    }
+
+    private static void AppendColumnFaces(
+        FamilyInstance column,
+        Line line,
+        Options options,
+        PlanZRange visibleZ,
+        List<(Reference Reference, DimensionFacePick Pick)> faces)
+    {
+        XYZ lineDirection = line.Direction;
+        if (lineDirection.IsZeroLength())
+        {
+            return;
+        }
+
+        GeometryElement? geometry = column.get_Geometry(options);
+        if (geometry is null)
+        {
+            return;
+        }
+
+        BoundingBoxXYZ? box = column.get_BoundingBox(null);
+        double thicknessMm = box is null
+            ? 0
+            : UnitManager.FootToWholeMm(Math.Min(box.Max.X - box.Min.X, box.Max.Y - box.Min.Y));
+        AppendSolidFaces(
+            geometry,
+            TopologyXyz.GetRawElementId(column.Id),
+            thicknessMm,
+            lineDirection.Normalize(),
+            line,
+            visibleZ,
+            new List<(XYZ Origin, XYZ Normal)>(),
+            faces);
+    }
+
+    private static void AppendSolidFaces(
+        GeometryElement geometry,
+        long elementId,
+        double thicknessMm,
+        XYZ normal,
+        Line clipTo,
+        PlanZRange visibleZ,
+        List<(XYZ Origin, XYZ Normal)> planes,
+        List<(Reference Reference, DimensionFacePick Pick)> faces)
+    {
         foreach (GeometryObject geometryObject in geometry)
         {
+            if (geometryObject is GeometryInstance instance)
+            {
+                GeometryElement? instanceGeometry = instance.GetInstanceGeometry();
+                if (instanceGeometry is not null)
+                {
+                    AppendSolidFaces(instanceGeometry, elementId, thicknessMm, normal, clipTo, visibleZ, planes, faces);
+                }
+
+                continue;
+            }
+
             if (geometryObject is not Solid solid || solid.Faces.Size == 0)
             {
                 continue;
@@ -184,14 +271,15 @@ internal static class PlanLineDimensioner
             {
                 if (face is PlanarFace planar)
                 {
-                    TryAddWallFace(wall, planar.Reference, planar, normal, clipTo, visibleZ, planes, faces);
+                    TryAddFace(elementId, thicknessMm, planar.Reference, planar, normal, clipTo, visibleZ, planes, faces);
                 }
             }
         }
     }
 
-    private static void TryAddWallFace(
-        Wall wall,
+    private static void TryAddFace(
+        long elementId,
+        double thicknessMm,
         Reference? reference,
         PlanarFace? planar,
         XYZ normal,
@@ -220,8 +308,8 @@ internal static class PlanLineDimensioner
         faces.Add((
             reference,
             new DimensionFacePick(
-                TopologyXyz.GetRawElementId(wall.Id),
-                UnitManager.FootToWholeMm(wall.Width),
+                elementId,
+                thicknessMm,
                 FaceLengthMm(planar),
                 AlongMm(clipTo, point))));
     }
@@ -328,8 +416,12 @@ internal static class PlanLineDimensioner
     private static bool IsWallCategory(Element element) =>
         element.Category is not null && element.Category.Id == _wallCategoryId;
 
-    // Базовый этаж стены = GenLevel активного Floor Plan (как ElementLevelFilter).
-    private static bool IsOnPlanLevel(Wall wall, View view) => view.GenLevel is not null && wall.LevelId == view.GenLevel.Id;
+    private static bool IsColumnCategory(Element element) =>
+        element.Category is not null && element.Category.Id == _columnCategoryId;
+
+    // Базовый этаж = GenLevel активного Floor Plan (как ElementLevelFilter).
+    private static bool IsOnPlanLevel(Element element, View view) =>
+        view.GenLevel is not null && element.LevelId == view.GenLevel.Id;
 
     // Z view range: TopClipPlane … ViewDepthPlane. Empty — нет пересечения ни с одной гранью.
     private readonly record struct PlanZRange(double Min, double Max)

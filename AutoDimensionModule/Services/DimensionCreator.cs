@@ -1,38 +1,16 @@
 using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
-using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>
-/// Адаптер создания размера: <see cref="PlanLineDimensioner.TryCreate"/> + сдвиг переполненного
-/// текста через замороженный <see cref="DimensionTextShiftHelper"/> (измеритель ширины текста —
-/// <see cref="DimensionTextWidthMeasurer"/>).
-/// </summary>
-internal sealed class DimensionCreator
+internal sealed class DimensionCreator(View view, DimensionTextLayoutSession layout, ILogger? logger)
 {
-    private readonly View _view;
-    private readonly DimensionTextWidthMeasurer _measurer;
-    private readonly ILogger? _logger;
-
-    internal DimensionCreator(View view, DimensionTextWidthMeasurer measurer, ILogger? logger)
+    public Dimension? Place(Line line, IReadOnlyList<long> ids, DimensionType type, DimensionTextLayoutContext context)
     {
-        _view = view;
-        _measurer = measurer;
-        _logger = logger;
-    }
-
-    public Dimension? Place(Line line, IReadOnlyList<long> ids, DimensionType type, XYZ direction, DimensionTextShiftSizing sizing)
-    {
-        Dimension? dimension = PlanLineDimensioner.TryCreate(_view, line, ids, type, _logger);
+        Dimension? dimension = PlanLineDimensioner.TryCreate(view, line, ids, type, logger);
         if (dimension is not null)
         {
-            DimensionTextShiftHelper.ShiftOverflowingEndTexts(
-                dimension,
-                valueString => _measurer.MeasureWidth(valueString, sizing),
-                extraGapModelFt: 0,
-                preferredAlong: direction,
-                logger: _logger);
+            layout.Place(dimension, context);
         }
 
         return dimension;
