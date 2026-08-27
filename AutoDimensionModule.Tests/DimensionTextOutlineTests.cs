@@ -53,7 +53,7 @@ public class DimensionTextOutlineTests
     }
 
     [Fact]
-    public void GlyphOutlineCopiesOnlyTemplateAlongOffsetIntoTheDimensionFrame()
+    public void GlyphOutlineCopiesTemplateAnchorOffsetIntoTheDimensionFrame()
     {
         var planned = new TextOutline(new TopologyPoint(0, 0), new TopologyPoint(1, 0), 12, 8);
         var metrics = new DimensionTextGlyphMetrics(
@@ -64,8 +64,8 @@ public class DimensionTextOutlineTests
         TextOutline onCurve = metrics.CreateOutline(
             planned, new TopologyPoint(10, 20), onCurve: true);
 
-        Assert.Equal(new TopologyPoint(11, 20), offCurve.Center);
-        Assert.Equal(new TopologyPoint(11, 24), onCurve.Center);
+        Assert.Equal(new TopologyPoint(11, 19.5), offCurve.Center);
+        Assert.Equal(new TopologyPoint(11, 23.5), onCurve.Center);
         Assert.Equal(new TopologyPoint(1, 0), offCurve.Along);
     }
 
