@@ -5,7 +5,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal sealed class DimensionTextLayoutSession(TextOutlineSizing sizing, PlanHostSnapshot hosts, List<TextOutline> _placedTextOutlines, int viewScale, ILogger? logger)
+internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer textWidthMeasurer, PlanHostSnapshot hosts, List<TextOutline> _placedTextOutlines, ILogger? logger)
 {
     private static readonly double AlongMarginFt = UnitManager.MmToFoot(1500);
     private static readonly double PerpendicularMarginFt = UnitManager.MmToFoot(3000);
@@ -20,6 +20,7 @@ internal sealed class DimensionTextLayoutSession(TextOutlineSizing sizing, PlanH
         List<DimensionTextLayoutSegment> layoutSegments,
         List<DimensionSegment?> handles)
     {
+        TextOutlineSizing sizing = textWidthMeasurer.MeasureReferenceOutline();
         var line = new DimensionTextLayoutLine(
             TopologyXyz.ToTopologyPoint(context.Along),
             TopologyXyz.ToTopologyPoint(context.Perpendicular),
@@ -102,17 +103,24 @@ internal sealed class DimensionTextLayoutSession(TextOutlineSizing sizing, PlanH
             return;
         }
 
-        DimensionType dimensionType = dimension.DimensionType;
-        double textHeight = dimensionType.get_Parameter(BuiltInParameter.TEXT_SIZE)?.AsDouble() * viewScale
-            ?? sizing.Height - (sizing.Clearance * 2);
-        double textOffset = dimensionType.get_Parameter(BuiltInParameter.TEXT_DIST_TO_LINE)?.AsDouble() * viewScale
-            ?? sizing.Clearance;
-        double glyphCenterOffset = (textHeight / 2) + textOffset;
         foreach (PlacedTextOutline outline in placed)
         {
             if (DimensionTextPositions.TryRead(dimension, outline.Segment, out XYZ position))
             {
-                PlacedOutlines.Add(ConfirmedOutline(dimension, position, outline.Outline, glyphCenterOffset));
+                if (!textWidthMeasurer.TryMeasureGlyphMetrics(dimension, outline.Segment, out DimensionTextGlyphMetrics metrics))
+                {
+                    logger?.LogWarning(
+                        "dimensions text outline skip: dimension {DimensionId}, segment {SegmentIndex}, glyph metrics unavailable",
+                        dimension.Id,
+                        outline.SegmentIndex);
+                    continue;
+                }
+
+                TopologyPoint normal = CurveNormal(dimension.Curve, position, outline.Outline);
+                PlacedOutlines.Add(metrics.CreateOutline(
+                    outline.Outline,
+                    TopologyXyz.ToTopologyPoint(position),
+                    normal));
             }
             else
             {
@@ -122,16 +130,6 @@ internal sealed class DimensionTextLayoutSession(TextOutlineSizing sizing, PlanH
                     outline.SegmentIndex);
             }
         }
-    }
-
-    private static TextOutline ConfirmedOutline(Dimension dimension, XYZ dragPoint, TextOutline planned, double glyphCenterOffset)
-    {
-        TopologyPoint normal = CurveNormal(dimension.Curve, dragPoint, planned);
-        // TextPosition Revit задаёт точку перетаскивания, а не центр глифа.
-        return planned.WithGlyphCenter(
-            TopologyXyz.ToTopologyPoint(dragPoint),
-            normal,
-            glyphCenterOffset);
     }
 
     private static TopologyPoint CurveNormal(Curve curve, XYZ dragPoint, TextOutline planned)

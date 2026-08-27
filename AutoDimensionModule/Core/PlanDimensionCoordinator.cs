@@ -98,10 +98,9 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 var debug = new DimensionLayoutDebug(view, log.Logger);
                 debug.DrawOutlines(lockedOutlines, placed: false);
                 var layout = new DimensionTextLayoutSession(
-                    outlineSizing,
+                    textWidthMeasurer,
                     roomCollection.HostSnapshot,
                     lockedOutlines,
-                    view.Scale,
                     log.Logger);
                 var creator = new DimensionCreator(view, layout, debug, outlineSizing.Width, log.Logger);
                 var perimeterPlacements = new List<DimensionPlacementLine>(perimeterLines.Count);
