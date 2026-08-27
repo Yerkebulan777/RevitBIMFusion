@@ -60,7 +60,7 @@ internal static class PerimeterContour
             _maxParallelStubSin,
             _collinearPerp);
 
-        var columnIds = new HashSet<long>(rawColumnAxisSegments.Count);
+        var columnIds = new HashSet<long>();
         foreach (var segment in rawColumnAxisSegments)
             columnIds.Add(segment.SourceId);
         
@@ -79,7 +79,7 @@ internal static class PerimeterContour
                 arcIds.Add(kvp.Key);
         }
         
-        var droppedIds = new HashSet<long>(contour.Dropped.Count);
+        var droppedIds = new HashSet<long>();
         foreach (var info in contour.Dropped)
             droppedIds.Add(info.SourceId);
         
@@ -91,7 +91,7 @@ internal static class PerimeterContour
         }
 
         // 3a–3b. Fallback-сопряжение при незамкнутом контуре.
-        var excludedIds = new HashSet<long>(droppedIds.Count + columnIds.Count + arcIds.Count);
+        var excludedIds = new HashSet<long>();
         foreach (var id in droppedIds)
             excludedIds.Add(id);
         foreach (var id in columnIds)

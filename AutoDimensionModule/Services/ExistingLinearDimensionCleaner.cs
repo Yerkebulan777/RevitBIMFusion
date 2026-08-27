@@ -95,13 +95,33 @@ internal static class ExistingLinearDimensionCleaner
             anySegment = true;
             if (DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
             {
-                outlines.Add(new TextOutline(TopologyXyz.ToTopologyPoint(position), along, sizing.Width, sizing.Height));
+                outlines.Add(CreateLockedOutline(dimension.Curve, position, along, sizing));
             }
         }
 
         if (!anySegment && DimensionTextPositions.TryRead(dimension, segment: null, out XYZ whole))
         {
-            outlines.Add(new TextOutline(TopologyXyz.ToTopologyPoint(whole), along, sizing.Width, sizing.Height));
+            outlines.Add(CreateLockedOutline(dimension.Curve, whole, along, sizing));
         }
+    }
+
+    private static TextOutline CreateLockedOutline(Curve curve, XYZ position, TopologyPoint along, TextOutlineSizing sizing)
+    {
+        TopologyPoint canonicalAlong = Canonical(along);
+        TopologyPoint point = TopologyXyz.ToTopologyPoint(position);
+        if (DimensionTextPositions.IsPointOnCurve(curve, position))
+        {
+            TopologyPoint up = new(-canonicalAlong.Y, canonicalAlong.X);
+            TopologyPoint center = point + (up * ((sizing.Height / 2) + sizing.Clearance));
+            return new TextOutline(center, canonicalAlong, sizing.Width, sizing.Height);
+        }
+
+        return new TextOutline(point, canonicalAlong, sizing.Width, sizing.Height);
+    }
+
+    private static TopologyPoint Canonical(TopologyPoint along)
+    {
+        TopologyPoint unit = along.IsZeroLength() ? new TopologyPoint(1, 0) : along.Normalize();
+        return unit.X < 0 || (Math.Abs(unit.X) < 1e-9 && unit.Y < 0) ? unit.Negate() : unit;
     }
 }

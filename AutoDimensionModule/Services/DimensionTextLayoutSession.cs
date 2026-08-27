@@ -114,9 +114,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
                     continue;
                 }
 
-                IntersectionResult? hit = dimension.Curve.Project(position);
-                bool onCurve = hit is not null
-                    && TopologyXyz.ToTopologyPoint(position - hit.XYZPoint).Length <= 1e-9;
+                bool onCurve = DimensionTextPositions.IsPointOnCurve(dimension.Curve, position);
                 PlacedOutlines.Add(metrics.CreateOutline(
                     outline.Outline,
                     TopologyXyz.ToTopologyPoint(position),

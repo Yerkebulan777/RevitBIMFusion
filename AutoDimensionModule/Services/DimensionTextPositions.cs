@@ -1,9 +1,39 @@
 using Autodesk.Revit.DB;
+using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
 internal static class DimensionTextPositions
 {
+    internal static bool IsPointOnCurve(Curve curve, XYZ position)
+    {
+        if (curve is Line line)
+        {
+            TopologyPoint origin = TopologyXyz.ToTopologyPoint(line.IsBound ? line.GetEndPoint(0) : line.Origin);
+            TopologyPoint dir = TopologyXyz.ToTopologyPoint(line.Direction);
+            if (dir.IsZeroLength())
+            {
+                return false;
+            }
+
+            double distance = PlanarMath.DistanceToLine(
+                TopologyXyz.ToTopologyPoint(position),
+                origin,
+                dir.Normalize());
+            return distance <= 1e-4;
+        }
+
+        try
+        {
+            IntersectionResult? hit = curve.Project(position);
+            return hit is not null && TopologyXyz.ToTopologyPoint(position - hit.XYZPoint).Length <= 1e-4;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            return false;
+        }
+    }
+
     // WHY: у цепочки / equality / ordinate / spot slope getter бросает InvalidOperationException.
     internal static bool TryRead(Dimension dimension, DimensionSegment? segment, out XYZ position)
     {
