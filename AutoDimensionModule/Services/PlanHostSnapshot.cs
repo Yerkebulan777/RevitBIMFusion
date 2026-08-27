@@ -5,7 +5,7 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 // Один снимок видимых стен и колонн активного вида: привязка границ (шаг 2.5),
-// Id размеров (углы периметра и Outline помещений) и раскладка размерного текста.
+// Id размеров (Outline-полоса периметра и помещений) и раскладка размерного текста.
 // Пересечение хостов — нативный Outline на Cut Plane; параллель/перпендикуляр — отдельно.
 internal sealed class PlanHostSnapshot
 {
@@ -70,7 +70,7 @@ internal sealed class PlanHostSnapshot
         return new PlanHostSnapshot(hosts, cutElevation);
     }
 
-    // Id: пересечение Outline ∪ стена строго перпендикулярна линии (колонна — без фильтра).
+    // Id: пересечение Outline-полосы ∪ стена строго перпендикулярна линии (колонна — без фильтра).
     internal IReadOnlyList<long> CollectPerpendicularIds(
         TopologyPoint start,
         TopologyPoint end,
@@ -93,22 +93,6 @@ internal sealed class PlanHostSnapshot
         return [.. ids];
     }
 
-    // Квадрат на каждом торце, наружу от линии — как PerimeterLineDimensionIds.CollectCorners.
-    internal IReadOnlyList<long> CollectCornerIds(RoomLineCornerJoin.AxisSpan line, double extension)
-    {
-        if (extension <= 1e-9)
-        {
-            return [];
-        }
-
-        TopologyPoint start = RoomLineCornerJoin.PointAt(line, line.AlongMin);
-        TopologyPoint end = RoomLineCornerJoin.PointAt(line, line.AlongMax);
-        var ids = new SortedSet<long>();
-        AddCornerIds(ids, start, line.Direction.Negate(), line.Direction, extension);
-        AddCornerIds(ids, end, line.Direction, line.Direction, extension);
-        return [.. ids];
-    }
-
     internal IReadOnlyList<PlanElementOutline> CollectObstacles(TopologyPoint dimensionDirection, DimensionTextSearchArea searchArea)
     {
         PlanSectionOutline area = PlanSectionOutline.FromWorldBox(searchArea.ToWorldBox(), _cutElevation);
@@ -127,25 +111,6 @@ internal sealed class PlanHostSnapshot
         }
 
         return outlines;
-    }
-
-    private void AddCornerIds(
-        SortedSet<long> ids,
-        TopologyPoint origin,
-        TopologyPoint outward,
-        TopologyPoint lineDirection,
-        double extension)
-    {
-        if (outward.IsZeroLength())
-        {
-            return;
-        }
-
-        TopologyPoint far = origin + (outward.Normalize() * extension);
-        foreach (long id in CollectPerpendicularIds(origin, far, alongMargin: 0, perpendicularMargin: extension * 0.5, lineDirection))
-        {
-            _ = ids.Add(id);
-        }
     }
 
     private static bool Hits(Host host, PlanSectionOutline area, TopologyPoint lineDirection)

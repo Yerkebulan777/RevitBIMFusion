@@ -41,11 +41,9 @@ internal static class DimensionThresholds
     // Каждый конец финальной линии (периметр offset + комнаты 07) удлиняется на порог
     // перед NewDimension. Геометрия merge/cull/Id не меняется.
     public const double DimensionLineOverhangMm = 50.0;
-    // Временный Outline вокруг размерной линии помещения: 50 мм во все стороны.
-    // Id: BoundId ∪ строго перпендикулярные стены ∪ колонны, чьи bbox пересекают Outline.
-    public const double RoomDimensionIdOutlineMm = 50.0;
-    // Концы чёрной линии периметра: квадратный Outline 150×150 мм наружу от торца.
-    public const double PerimeterCornerOutlineMm = 150.0;
+    // Временный Outline вокруг размерной линии (периметр и помещения): 150 мм во все стороны.
+    // Id: строго перпендикулярные стены и колонны, чьи bbox пересекают прямоугольник.
+    public const double DimensionIdOutlineMm = 150.0;
     // Параллельные грани стен с нормалью вдоль размерной линии ближе порога: одна по приоритету
     // (тоньше; при равной толщине — длиннее грань). В TryCreate свидетели — только стены GenLevel плана,
     // чья грань пересекает view range (Top … View Depth).

@@ -10,7 +10,7 @@ namespace AutoDimensionModule.Services;
 // плюс фильтр перпендикуляра (`PlanHostSnapshot.CollectPerpendicularIds`).
 internal static class RoomLineDimensionIdCollector
 {
-    private static readonly double PadFt = UnitManager.MmToFoot(DimensionThresholds.RoomDimensionIdOutlineMm);
+    private static readonly double PadFt = UnitManager.MmToFoot(DimensionThresholds.DimensionIdOutlineMm);
 
     public static List<RoomLine> Attach(IReadOnlyList<RoomLine> lines, PlanHostSnapshot hosts)
     {
