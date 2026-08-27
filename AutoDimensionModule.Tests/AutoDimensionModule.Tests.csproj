@@ -41,6 +41,7 @@
         <Compile Include="..\AutoDimensionModule\Services\DimensionFacePick.cs" Link="Services\DimensionFacePick.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextOutline.cs" Link="Services\DimensionTextOutline.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextLayoutPlanner.cs" Link="Services\DimensionTextLayoutPlanner.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\DimensionClassSpans.cs" Link="Services\DimensionClassSpans.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PlanHostObstaclePolicy.cs" Link="Services\PlanHostObstaclePolicy.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextShiftSizing.cs" Link="Services\DimensionTextShiftSizing.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionPlacer.cs" Link="Services\DimensionPlacer.cs" />

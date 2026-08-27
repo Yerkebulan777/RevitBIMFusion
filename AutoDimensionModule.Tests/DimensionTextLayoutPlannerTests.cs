@@ -279,6 +279,23 @@ public class DimensionTextLayoutPlannerTests
         Assert.Equal(new TopologyPoint(35, 0), second.Position);
     }
 
+    [Fact]
+    public void TryPlaceAtAppendsBoxesWithoutRebuildingTextObstacles()
+    {
+        DimensionTextLayoutLine line = HorizontalLine(DimensionTextChainKind.Room, Up, Long(0, 0), Long(1, 20), Long(2, 40));
+        DimensionTextLayoutTarget middle = DimensionTextLayoutPlanner.CreateTargets(line, Sizing)
+            .Single(static target => target.SegmentIndex == 1);
+        double alongStep = DimensionTextLayoutPlanner.AlongShiftModule(Sizing.Width, line.Segments);
+        var boxes = new List<PlanElementOutline>();
+
+        DimensionTextLayoutDecision first = DimensionTextLayoutPlanner.TryPlaceAt(line, middle, Sizing, [], boxes, alongStep);
+        boxes.Add(first.Outline.ToWorldBox());
+        DimensionTextLayoutDecision second = DimensionTextLayoutPlanner.TryPlaceAt(line, middle, Sizing, [], boxes, alongStep);
+
+        Assert.Equal(new TopologyPoint(20, 0), first.Position);
+        Assert.Equal(new TopologyPoint(35, 0), second.Position);
+    }
+
     private static DimensionTextLayoutTarget MiddleOfThreeShorts()
     {
         DimensionTextLayoutLine line = HorizontalLine(

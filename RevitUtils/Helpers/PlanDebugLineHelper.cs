@@ -90,12 +90,11 @@ public static class PlanDebugLineHelper
         Document doc,
         View view,
         Line line,
-        Color color,
-        int weight,
+        OverrideGraphicSettings overrides,
+        Element lineStyle,
         ILogger? logger,
         out ElementId detailLineId,
-        string? context = null,
-        ElementId? lineStyleId = null)
+        string? context = null)
     {
         detailLineId = ElementId.InvalidElementId;
         Line viewLine = ProjectToViewPlane(line, view);
@@ -108,14 +107,7 @@ public static class PlanDebugLineHelper
         try
         {
             DetailCurve detailCurve = doc.Create.NewDetailCurve(view, viewLine);
-
-            // Метка «своя линия» — по ней следующий запуск удалит эту линию (RemovePreviousDebugLines).
-            detailCurve.LineStyle = doc.GetElement(lineStyleId ?? EnsureDebugLineStyle(doc));
-
-            OverrideGraphicSettings overrides = new OverrideGraphicSettings()
-                .SetProjectionLineColor(color)
-                .SetProjectionLineWeight(weight);
-
+            detailCurve.LineStyle = lineStyle;
             view.SetElementOverrides(detailCurve.Id, overrides);
             detailLineId = detailCurve.Id;
             return true;
@@ -125,6 +117,24 @@ public static class PlanDebugLineHelper
             logger?.LogWarning(ex, "{Context}: DetailLine failed", context ?? "Debug line");
             return false;
         }
+    }
+
+    public static bool TryDraw(
+        Document doc,
+        View view,
+        Line line,
+        Color color,
+        int weight,
+        ILogger? logger,
+        out ElementId detailLineId,
+        string? context = null,
+        ElementId? lineStyleId = null)
+    {
+        Element style = doc.GetElement(lineStyleId ?? EnsureDebugLineStyle(doc));
+        OverrideGraphicSettings overrides = new OverrideGraphicSettings()
+            .SetProjectionLineColor(color)
+            .SetProjectionLineWeight(weight);
+        return TryDraw(doc, view, line, overrides, style, logger, out detailLineId, context);
     }
 
 

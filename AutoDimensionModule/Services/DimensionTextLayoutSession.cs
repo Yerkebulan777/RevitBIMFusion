@@ -10,41 +10,47 @@ internal sealed class DimensionTextLayoutSession(TextOutlineSizing sizing, PlanH
     private static readonly double AlongMarginFt = UnitManager.MmToFoot(1500);
     private static readonly double PerpendicularMarginFt = UnitManager.MmToFoot(3000);
 
-    internal void Place(Dimension dimension, DimensionTextLayoutContext context)
+    internal void Place(
+        Dimension dimension,
+        DimensionTextLayoutContext context,
+        List<DimensionTextLayoutSegment> layoutSegments,
+        List<DimensionSegment?> handles)
     {
-        if (!TryBuildLine(dimension, context, out DimensionTextLayoutLine line, out IReadOnlyList<DimensionSegment?> segments, out DimensionTextSearchArea searchArea))
-        {
-            return;
-        }
-
+        var line = new DimensionTextLayoutLine(
+            TopologyXyz.ToTopologyPoint(context.Along),
+            TopologyXyz.ToTopologyPoint(context.Perpendicular),
+            context.Kind,
+            layoutSegments);
+        DimensionTextSearchArea searchArea = SearchArea(dimension, layoutSegments);
         TopologyPoint along = TopologyXyz.ToTopologyPoint(context.Along);
         IReadOnlyList<PlanElementOutline> nearbyElements = hosts.CollectObstacles(along, searchArea);
         int chainStartIndex = _placedTextOutlines.Count;
         IReadOnlyList<TextOutline> foreignTexts = searchArea.CollectForeignTextObstacles(_placedTextOutlines, chainStartIndex);
-        var nearbyTexts = new List<TextOutline>(foreignTexts.Count + line.Segments.Count);
+        var textBoxes = new List<PlanElementOutline>(foreignTexts.Count + line.Segments.Count);
+        foreach (TextOutline text in foreignTexts)
+        {
+            textBoxes.Add(text.ToWorldBox());
+        }
 
+        double alongStep = DimensionTextLayoutPlanner.AlongShiftModule(sizing.Width, line.Segments);
         foreach (DimensionTextLayoutTarget target in DimensionTextLayoutPlanner.CreateTargets(line, sizing))
         {
-            nearbyTexts.Clear();
-            nearbyTexts.AddRange(foreignTexts);
-            for (int i = chainStartIndex; i < _placedTextOutlines.Count; i++)
+            DimensionTextLayoutDecision decision = DimensionTextLayoutPlanner.TryPlaceAt(
+                line, target, sizing, nearbyElements, textBoxes, alongStep);
+            if (Write(dimension, handles[target.SegmentIndex], decision))
             {
-                nearbyTexts.Add(_placedTextOutlines[i]);
+                textBoxes.Add(decision.Outline.ToWorldBox());
             }
-
-            DimensionTextLayoutDecision decision = DimensionTextLayoutPlanner.TryPlace(
-                line, target, sizing, nearbyElements, nearbyTexts);
-            Write(dimension, segments[target.SegmentIndex], decision);
         }
     }
 
-    private void Write(Dimension dimension, DimensionSegment? segment, DimensionTextLayoutDecision decision)
+    private bool Write(Dimension dimension, DimensionSegment? segment, DimensionTextLayoutDecision decision)
     {
         if (decision.IsPlaced
             && DimensionTextShiftHelper.TrySetTextPosition(dimension, segment, ToXyz(decision.Position, dimension), decision.RequiresLeader))
         {
             _placedTextOutlines.Add(decision.Outline);
-            return;
+            return true;
         }
 
         _ = DimensionTextShiftHelper.TryResetTextPosition(dimension, segment);
@@ -54,52 +60,7 @@ internal sealed class DimensionTextLayoutSession(TextOutlineSizing sizing, PlanH
             decision.SegmentIndex,
             decision.ParallelAttempts,
             decision.PerpendicularAttempts);
-    }
-
-    private static bool TryBuildLine(Dimension dimension, DimensionTextLayoutContext context, out DimensionTextLayoutLine line, out IReadOnlyList<DimensionSegment?> segments, out DimensionTextSearchArea searchArea)
-    {
-        var layoutSegments = new List<DimensionTextLayoutSegment>();
-        var handles = new List<DimensionSegment?>();
-        int index = 0;
-        bool anySegment = false;
-        foreach (DimensionSegment segment in dimension.Segments)
-        {
-            anySegment = true;
-            if (!DimensionTextPositions.TryRead(dimension, segment, out XYZ position) || !segment.Value.HasValue)
-            {
-                continue;
-            }
-
-            layoutSegments.Add(new DimensionTextLayoutSegment(index, segment.Value.Value, TopologyXyz.ToTopologyPoint(position)));
-            handles.Add(segment);
-            index++;
-        }
-
-        if (layoutSegments.Count == 0)
-        {
-            // WHY: у цепочки Dimension.Value бросает тот же InvalidOperationException, что и IsLocked / TextPosition.
-            if (anySegment
-                || !dimension.Value.HasValue
-                || !DimensionTextPositions.TryRead(dimension, segment: null, out XYZ position))
-            {
-                line = default;
-                segments = [];
-                searchArea = default;
-                return false;
-            }
-
-            layoutSegments.Add(new DimensionTextLayoutSegment(0, dimension.Value.Value, TopologyXyz.ToTopologyPoint(position)));
-            handles.Add(null);
-        }
-
-        line = new DimensionTextLayoutLine(
-            TopologyXyz.ToTopologyPoint(context.Along),
-            TopologyXyz.ToTopologyPoint(context.Perpendicular),
-            context.Kind,
-            layoutSegments);
-        segments = handles;
-        searchArea = SearchArea(dimension, layoutSegments);
-        return true;
+        return false;
     }
 
     private static DimensionTextSearchArea SearchArea(Dimension dimension, IReadOnlyList<DimensionTextLayoutSegment> layoutSegments)

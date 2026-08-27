@@ -5,7 +5,6 @@ using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Ui;
 using CommonUtils.Helpers;
-using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -88,18 +87,19 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             {
                 _ = PlanDebugLineHelper.RemovePreviousDebugLines(
                     doc, view, log.Logger, [.. DebugWorksets.StyleNames, .. DebugWorksets.PreviousStyleNames]);
-                // Стили 01/07 не удаляем: Revit не переживает Delete+NewSubcategory того же имени
+                // Стили не удаляем: Revit не переживает Delete+NewSubcategory того же имени
                 // в одной TX — подкатегории пропадают, хотя DetailLine уже нарисованы.
-                DrawFinalDebugLines(view, perimeterLines, roomLines, log.Logger);
 
                 // Размещение цепочек: периметр → внутренние горизонтальные → внутренние вертикальные;
                 // внутри группы — по длине (длинные первыми). Порядок считается чистым планировщиком
                 // DimensionPlacer.Plan; создание размеров — через DimensionCreator, раскладка текста — DimensionTextLayoutSession.
                 TextOutlineSizing outlineSizing = textWidthMeasurer.MeasureReferenceOutline();
                 List<TextOutline> lockedOutlines = ExistingLinearDimensionCleaner.Apply(view, outlineSizing);
-                DrawTextOutlineDebugLines(view, lockedOutlines, log.Logger);
+                int lockedCount = lockedOutlines.Count;
+                var debug = new DimensionLayoutDebug(view, log.Logger);
+                debug.DrawOutlines(lockedOutlines, placed: false);
                 var layout = new DimensionTextLayoutSession(outlineSizing, roomCollection.HostSnapshot, lockedOutlines, log.Logger);
-                var creator = new DimensionCreator(view, layout, log.Logger);
+                var creator = new DimensionCreator(view, layout, debug, outlineSizing.Width, log.Logger);
                 var perimeterPlacements = new List<DimensionPlacementLine>(perimeterLines.Count);
                 var roomPlacements = new List<DimensionPlacementLine>(roomLines.Count);
                 var requests = new List<DimensionPlacementRequest>(perimeterLines.Count + roomLines.Count);
@@ -153,6 +153,13 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                     DimensionPlacementRequest request = requests[placement.SourceIndex];
                     creator.Place(request.Line, request.Ids, request.Type, request.Layout);
                 }
+
+                if (lockedOutlines.Count > lockedCount)
+                {
+                    debug.DrawOutlines(
+                        lockedOutlines.GetRange(lockedCount, lockedOutlines.Count - lockedCount),
+                        placed: true);
+                }
             },
             log.Logger))
         {
@@ -192,100 +199,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         }
 
         return [.. ids];
-    }
-
-    // Итог на виде: offset-периметр (01) и финал помещений (07), вес 1. Стадии 02/03/06 и hang не рисуем.
-    private static void DrawFinalDebugLines(
-        View view,
-        IReadOnlyList<PerimeterContour.ContourLine> perimeterLines,
-        List<RoomLine> roomLines,
-        ILogger? logger)
-    {
-        Document doc = view.Document;
-        ElementId perimeterStyle = PlanDebugLineHelper.EnsureLineStyle(
-            doc, DebugWorksets.PerimeterName, DebugWorksets.PerimeterColor);
-        ElementId finalStyle = PlanDebugLineHelper.EnsureLineStyle(
-            doc, DebugWorksets.FinalName, DebugWorksets.FinalColor);
-
-        DrawContourDebugLines(view, perimeterLines, DebugWorksets.PerimeterColor, perimeterStyle, logger);
-        DrawRoomDebugLines(view, roomLines, finalStyle, logger);
-    }
-
-    private static void DrawContourDebugLines(
-        View view,
-        IReadOnlyList<PerimeterContour.ContourLine> lines,
-        Color color,
-        ElementId lineStyleId,
-        ILogger? logger)
-    {
-        foreach (PerimeterContour.ContourLine contourLine in lines)
-        {
-            _ = PlanDebugLineHelper.TryDraw(
-                view.Document,
-                view,
-                contourLine.Geometry,
-                color,
-                PlanDebugLineHelper.ThinWeight,
-                logger,
-                out _,
-                "perimeter contour",
-                lineStyleId: lineStyleId);
-        }
-    }
-
-    private static void DrawTextOutlineDebugLines(View view, IReadOnlyList<TextOutline> outlines, ILogger? logger)
-    {
-        Document doc = view.Document;
-        ElementId styleId = PlanDebugLineHelper.EnsureLineStyle(
-            doc, DebugWorksets.TextOutlineName, DebugWorksets.TextOutlineColor);
-        double minLength = doc.Application.ShortCurveTolerance;
-        foreach (TextOutline outline in outlines)
-        {
-            IReadOnlyList<TopologyPoint> corners = outline.Corners();
-            for (int i = 0; i < corners.Count; i++)
-            {
-                XYZ a = TopologyXyz.ToXyz(corners[i]);
-                XYZ b = TopologyXyz.ToXyz(corners[(i + 1) % corners.Count]);
-                if (a.DistanceTo(b) < minLength)
-                {
-                    continue;
-                }
-
-                _ = PlanDebugLineHelper.TryDraw(
-                    doc,
-                    view,
-                    Line.CreateBound(a, b),
-                    DebugWorksets.TextOutlineColor,
-                    PlanDebugLineHelper.ThinWeight,
-                    logger,
-                    out _,
-                    "text outline",
-                    lineStyleId: styleId);
-            }
-        }
-    }
-
-    private static void DrawRoomDebugLines(
-        View view, List<RoomLine> lines, ElementId lineStyleId, ILogger? logger)
-    {
-        foreach (RoomLine roomLine in lines)
-        {
-            if (!TryBuildDimensionLine(view, roomLine, out Line dimLine))
-            {
-                continue;
-            }
-
-            _ = PlanDebugLineHelper.TryDraw(
-                view.Document,
-                view,
-                dimLine,
-                DebugWorksets.FinalColor,
-                PlanDebugLineHelper.ThinWeight,
-                logger,
-                out _,
-                "room-lines: room",
-                lineStyleId: lineStyleId);
-        }
     }
 
     // Периметр: контур (шаг 3) → offset наружу. Hang не образмериваются и не рисуются.

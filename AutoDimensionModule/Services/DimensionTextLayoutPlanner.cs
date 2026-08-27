@@ -161,15 +161,22 @@ internal static class DimensionTextLayoutPlanner
         return targets;
     }
 
-    internal static DimensionTextLayoutDecision TryPlace(DimensionTextLayoutLine line, DimensionTextLayoutTarget target, TextOutlineSizing sizing, IReadOnlyList<PlanElementOutline> elementObstacles, IReadOnlyList<TextOutline> textObstacles)
+    internal static DimensionTextLayoutDecision TryPlace(DimensionTextLayoutLine line, DimensionTextLayoutTarget target, TextOutlineSizing sizing, IReadOnlyList<PlanElementOutline> elementObstacles, IReadOnlyList<TextOutline> textObstacles) =>
+        TryPlaceAt(line, target, sizing, elementObstacles, WorldBoxes(textObstacles), AlongShiftModule(sizing.Width, line.Segments));
+
+    internal static DimensionTextLayoutDecision TryPlaceAt(
+        DimensionTextLayoutLine line,
+        DimensionTextLayoutTarget target,
+        TextOutlineSizing sizing,
+        IReadOnlyList<PlanElementOutline> elementObstacles,
+        IReadOnlyList<PlanElementOutline> textBoxes,
+        double alongStep)
     {
         DimensionTextLayoutSegment segment = line.Segments[target.SegmentIndex];
         ChainFrame frame = ChainFrame.From(line);
-        double alongStep = AlongShiftModule(sizing.Width, line.Segments);
         double baseAlong = target.IsShort ? (target.GroupSize - target.RankFromEdge) * alongStep : 0;
         double basePerp = target.IsShort && !target.IsTerminal ? target.RankFromEdge * sizing.Height : 0;
         TopologyPoint origin = segment.Center + (frame.Along * (target.AlongSign * baseAlong)) + (frame.Perpendicular * basePerp);
-        PlanElementOutline[] textBoxes = WorldBoxes(textObstacles);
 
         if (TryRows(AlongCandidates, out DimensionTextLayoutDecision decision))
         {
