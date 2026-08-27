@@ -41,7 +41,7 @@ internal readonly record struct DimensionTextGlyphMetrics(
             ? dragPoint + (up * ((Height / 2) + TextOffset))
             : dragPoint;
         return new TextOutline(
-            anchor + (along * CenterFromAnchor.X) + (up * CenterFromAnchor.Y),
+            anchor + (along * CenterFromAnchor.X),
             planned.Along,
             Width,
             Height);
