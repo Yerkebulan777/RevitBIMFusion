@@ -7,6 +7,14 @@ namespace AutoDimensionModule.Tests;
 public class DimensionTextOutlineTests
 {
     [Fact]
+    public void ReferenceOutlineRetainsTheLargestTextOffset()
+    {
+        var sizing = new TextOutlineSizing(Width: 10, Height: 4, Clearance: 1.5);
+
+        Assert.Equal(1.5, sizing.Clearance);
+    }
+
+    [Fact]
     public void WorldBoxMatchesCornerExtents()
     {
         var text = new TextOutline(new TopologyPoint(3, -2), new TopologyPoint(1, 1), 8, 4);

@@ -48,7 +48,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
             maxClearance = Math.Max(maxClearance, style.Sizing.ClearanceFt);
         }
 
-        var outline = new TextOutlineSizing(maxWidth, maxHeight);
+        var outline = new TextOutlineSizing(maxWidth, maxHeight, maxClearance);
         _referenceOutline = outline;
         logger?.LogDebug(
             "dimensions text outline: sample {Sample}, width {WidthMm} mm, height {HeightMm} mm, clearance {ClearanceMm} mm",

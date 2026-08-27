@@ -5,7 +5,12 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal sealed class DimensionTextLayoutSession(TextOutlineSizing sizing, PlanHostSnapshot hosts, List<TextOutline> _placedTextOutlines, ILogger? logger)
+internal sealed class DimensionTextLayoutSession(
+    TextOutlineSizing sizing,
+    PlanHostSnapshot hosts,
+    List<TextOutline> _placedTextOutlines,
+    int viewScale,
+    ILogger? logger)
 {
     private static readonly double AlongMarginFt = UnitManager.MmToFoot(1500);
     private static readonly double PerpendicularMarginFt = UnitManager.MmToFoot(3000);
@@ -106,7 +111,7 @@ internal sealed class DimensionTextLayoutSession(TextOutlineSizing sizing, PlanH
         {
             if (DimensionTextPositions.TryRead(dimension, outline.Segment, out XYZ position))
             {
-                PlacedOutlines.Add(outline.Outline.WithCenter(TopologyXyz.ToTopologyPoint(position)));
+                PlacedOutlines.Add(ConfirmedOutline(dimension, position, outline.Outline));
             }
             else
             {
@@ -116,6 +121,32 @@ internal sealed class DimensionTextLayoutSession(TextOutlineSizing sizing, PlanH
                     outline.SegmentIndex);
             }
         }
+    }
+
+    private TextOutline ConfirmedOutline(Dimension dimension, XYZ dragPoint, TextOutline planned)
+    {
+        TopologyPoint normal = CurveNormal(dimension.Curve, dragPoint, planned);
+        // TextPosition Revit задаёт точку перетаскивания, а не центр глифа.
+        double textHeight = dimension.DimensionType.get_Parameter(BuiltInParameter.TEXT_SIZE)?.AsDouble() * viewScale
+            ?? sizing.Height - (sizing.Clearance * 2);
+        double textOffset = dimension.DimensionType.get_Parameter(BuiltInParameter.TEXT_DIST_TO_LINE)?.AsDouble() * viewScale
+            ?? sizing.Clearance;
+        return planned.WithGlyphCenter(
+            TopologyXyz.ToTopologyPoint(dragPoint),
+            normal,
+            (textHeight / 2) + textOffset);
+    }
+
+    private static TopologyPoint CurveNormal(Curve curve, XYZ dragPoint, TextOutline planned)
+    {
+        IntersectionResult? result = curve.Project(dragPoint);
+        if (result is null)
+        {
+            return planned.Perpendicular;
+        }
+
+        TopologyPoint normal = TopologyXyz.ToTopologyPoint(dragPoint - result.XYZPoint);
+        return normal.IsZeroLength() ? planned.Perpendicular : normal.Normalize();
     }
 
     private readonly record struct PlacedTextOutline(int SegmentIndex, DimensionSegment? Segment, TextOutline Outline);

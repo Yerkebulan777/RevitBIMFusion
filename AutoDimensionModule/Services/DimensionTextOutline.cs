@@ -2,7 +2,7 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
-internal readonly record struct TextOutlineSizing(double Width, double Height);
+internal readonly record struct TextOutlineSizing(double Width, double Height, double Clearance = 0);
 
 internal readonly record struct PlanElementOutline(TopologyPoint Min, TopologyPoint Max)
 {
