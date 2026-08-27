@@ -103,16 +103,14 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
             return;
         }
 
+        var metricsUnavailableSegments = new List<int>();
         foreach (PlacedTextOutline outline in placed)
         {
             if (DimensionTextPositions.TryRead(dimension, outline.Segment, out XYZ position))
             {
                 if (!textWidthMeasurer.TryMeasureGlyphMetrics(dimension, outline.Segment, out DimensionTextGlyphMetrics metrics))
                 {
-                    logger?.LogWarning(
-                        "dimensions text outline skip: dimension {DimensionId}, segment {SegmentIndex}, glyph metrics unavailable",
-                        dimension.Id,
-                        outline.SegmentIndex);
+                    metricsUnavailableSegments.Add(outline.SegmentIndex);
                     continue;
                 }
 
@@ -129,6 +127,14 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
                     dimension.Id,
                     outline.SegmentIndex);
             }
+        }
+
+        if (metricsUnavailableSegments.Count > 0)
+        {
+            logger?.LogWarning(
+                "dimensions text outline skip: dimension {DimensionId}, segments {SegmentIndices}, glyph metrics unavailable",
+                dimension.Id,
+                metricsUnavailableSegments);
         }
     }
 

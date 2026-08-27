@@ -7,6 +7,22 @@ namespace AutoDimensionModule.Tests;
 public class DimensionTextOutlineTests
 {
     [Fact]
+    public void DisplayedTextJoinsNonEmptyDimensionLines()
+    {
+        string text = DimensionTextDisplayText.Format("верх", "префикс ", "125", " мм", "низ");
+
+        Assert.Equal($"верх{Environment.NewLine}префикс 125 мм{Environment.NewLine}низ", text);
+    }
+
+    [Fact]
+    public void DisplayedTextReturnsEmptyWhenEveryLineIsEmpty()
+    {
+        string text = DimensionTextDisplayText.Format(string.Empty, string.Empty, string.Empty, string.Empty, string.Empty);
+
+        Assert.Equal(string.Empty, text);
+    }
+
+    [Fact]
     public void ExactGlyphOutlineUsesMeasuredSizeAndTextOffset()
     {
         var planned = new TextOutline(new TopologyPoint(0, 0), new TopologyPoint(1, 0), 12, 8);
