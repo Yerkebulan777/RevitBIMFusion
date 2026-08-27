@@ -7,6 +7,20 @@ namespace AutoDimensionModule.Tests;
 public class DimensionTextOutlineTests
 {
     [Fact]
+    public void ExactGlyphOutlineUsesMeasuredSizeAndTextOffset()
+    {
+        var planned = new TextOutline(new TopologyPoint(0, 0), new TopologyPoint(1, 0), 12, 8);
+        var metrics = new DimensionTextGlyphMetrics(Width: 7, Height: 4, TextOffset: 2);
+
+        TextOutline actual = metrics.CreateOutline(
+            planned, new TopologyPoint(10, 20), new TopologyPoint(0, -1));
+
+        Assert.Equal(new TopologyPoint(10, 16), actual.Center);
+        Assert.Equal(7, actual.Width);
+        Assert.Equal(4, actual.Height);
+    }
+
+    [Fact]
     public void ReferenceOutlineRetainsTheLargestTextOffset()
     {
         var sizing = new TextOutlineSizing(Width: 10, Height: 4, Clearance: 1.5);

@@ -4,6 +4,13 @@ namespace AutoDimensionModule.Services;
 
 internal readonly record struct TextOutlineSizing(double Width, double Height, double Clearance = 0);
 
+internal readonly record struct DimensionTextGlyphMetrics(double Width, double Height, double TextOffset)
+{
+    internal TextOutline CreateOutline(TextOutline planned, TopologyPoint dragPoint, TopologyPoint normal) =>
+        new TextOutline(dragPoint, planned.Along, Width, Height)
+            .WithGlyphCenter(dragPoint, normal, (Height / 2) + TextOffset);
+}
+
 internal readonly record struct PlanElementOutline(TopologyPoint Min, TopologyPoint Max)
 {
     internal static PlanElementOutline FromCorners(IReadOnlyList<TopologyPoint> corners)
