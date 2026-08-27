@@ -304,12 +304,7 @@ internal static class PerimeterContour
 
         var ids = new SortedSet<long>(along);
         double pad = UnitManager.MmToFoot(DimensionThresholds.DimensionIdOutlineMm);
-        foreach (long id in hosts.CollectPerpendicularIds(
-            RoomLineCornerJoin.PointAt(span, span.AlongMin),
-            RoomLineCornerJoin.PointAt(span, span.AlongMax),
-            pad,
-            pad,
-            span.Direction))
+        foreach (long id in hosts.CollectOutlineIds(span, pad))
         {
             _ = ids.Add(id);
         }

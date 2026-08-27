@@ -6,7 +6,7 @@ namespace AutoDimensionModule.Services;
 
 // Один снимок видимых стен и колонн активного вида: привязка границ (шаг 2.5),
 // Id размеров (Outline-полоса периметра и помещений) и раскладка размерного текста.
-// Пересечение хостов — нативный Outline на Cut Plane; параллель/перпендикуляр — отдельно.
+// Id — нативный Outline на Cut Plane, без фильтра ориентации; текст — параллель или перпендикуляр.
 internal sealed class PlanHostSnapshot
 {
     private static readonly BuiltInCategory[] HostCategories =
@@ -70,19 +70,25 @@ internal sealed class PlanHostSnapshot
         return new PlanHostSnapshot(hosts, cutElevation);
     }
 
-    // Id: пересечение Outline-полосы ∪ стена строго перпендикулярна линии (колонна — без фильтра).
-    internal IReadOnlyList<long> CollectPerpendicularIds(
-        TopologyPoint start,
-        TopologyPoint end,
-        double alongMargin,
-        double perpendicularMargin,
-        TopologyPoint lineDirection)
+    // Id: пересечение Outline-полосы 150 мм во все стороны — любой хост (стена любой ориентации, колонна).
+    // Уникальные Id — SortedSet. Периметр (до offset) и помещения (шаг 7) зовут этот метод.
+    internal IReadOnlyList<long> CollectOutlineIds(RoomLineCornerJoin.AxisSpan line, double pad)
     {
-        PlanSectionOutline area = PlanSectionOutline.FromLine(start, end, alongMargin, perpendicularMargin, _cutElevation);
+        if (pad <= 1e-9)
+        {
+            return [];
+        }
+
+        PlanSectionOutline area = PlanSectionOutline.FromLine(
+            RoomLineCornerJoin.PointAt(line, line.AlongMin),
+            RoomLineCornerJoin.PointAt(line, line.AlongMax),
+            pad,
+            pad,
+            _cutElevation);
         var ids = new SortedSet<long>();
         foreach (Host host in _hosts)
         {
-            if (!Hits(host, area, lineDirection))
+            if (host.Id == ElementId.InvalidElementId || !host.Section.Intersects(area))
             {
                 continue;
             }
@@ -113,16 +119,6 @@ internal sealed class PlanHostSnapshot
         return outlines;
     }
 
-    private static bool Hits(Host host, PlanSectionOutline area, TopologyPoint lineDirection)
-    {
-        if (host.Id == ElementId.InvalidElementId || !host.Section.Intersects(area))
-        {
-            return false;
-        }
-
-        return !host.IsWall || IsPerpendicularWall(host, lineDirection);
-    }
-
     private static bool Participates(Host host, TopologyPoint dimensionDirection)
     {
         if (!host.IsWall)
@@ -133,21 +129,6 @@ internal sealed class PlanHostSnapshot
         foreach (RoomBoundaryPlanProbe.WallAxis axis in host.WallAxes)
         {
             if (PlanHostObstaclePolicy.IncludesWall(dimensionDirection, axis.End - axis.Start))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool IsPerpendicularWall(Host host, TopologyPoint lineDirection)
-    {
-        TopologyPoint line = lineDirection.Normalize();
-        foreach (RoomBoundaryPlanProbe.WallAxis axis in host.WallAxes)
-        {
-            TopologyPoint wall = (axis.End - axis.Start).Normalize();
-            if (!wall.IsZeroLength() && SegmentMergePredicate.ArePerpendicular(line, wall))
             {
                 return true;
             }

@@ -3,8 +3,8 @@ using GeometryUtils;
 namespace AutoDimensionModule.Services;
 
 // Уникальные Id периметральной линии: старый сбор BoundId ∪ оси вдоль (Collect) остаётся;
-// Outline-полоса 150 мм во все стороны (CollectPerpendicular) дополняет перпендикулярные
-// стены и колонны, не заменяет вдоль-набор. Чистая геометрия без Revit API — линкуется в net8-тесты.
+// Outline-полоса дополняет любое пересечение bbox (DimensionIdSearchHost.CollectOutlineIds),
+// не заменяет вдоль-набор. SortedSet — без дублей. Чистая геометрия без Revit API.
 internal static class PerimeterLineDimensionIds
 {
     private const double ParallelEpsilon = 1e-9;
@@ -77,34 +77,5 @@ internal static class PerimeterLineDimensionIds
         double alongMax = Math.Max(alongStart, alongEnd);
 
         return alongMax >= -ParallelEpsilon && alongMin <= length + ParallelEpsilon;
-    }
-
-    // Прямоугольник DimensionIdOutlineMm во все стороны от линии. Стена — только
-    // строго перпендикулярная; колонна — любое пересечение bbox.
-    internal static IReadOnlyList<long> CollectPerpendicular(
-        RoomLineCornerJoin.AxisSpan line,
-        IReadOnlyList<DimensionIdSearchHost> hosts,
-        double pad)
-    {
-        if (pad <= ParallelEpsilon || hosts.Count == 0)
-        {
-            return [];
-        }
-
-        DimensionTextSearchArea area = DimensionTextSearchArea.FromLine(
-            RoomLineCornerJoin.PointAt(line, line.AlongMin),
-            RoomLineCornerJoin.PointAt(line, line.AlongMax),
-            pad,
-            pad);
-        var ids = new SortedSet<long>();
-        foreach (DimensionIdSearchHost host in hosts)
-        {
-            if (host.Hits(area, line.Direction))
-            {
-                _ = ids.Add(host.Id);
-            }
-        }
-
-        return [.. ids];
     }
 }

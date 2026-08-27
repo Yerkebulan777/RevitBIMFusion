@@ -2,37 +2,45 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
-// Кандидат Id размера: bbox элемента и оси стен. Колонна — IsWall = false.
-// Hits — AABB tes-linked. На виде пересечение — PlanSectionOutline (нативный Outline на Cut Plane)
-// плюс фильтр перпендикуляра. Чистая геометрия без Revit API — линкуется в net8-тесты.
+// Кандидат Id размера: bbox элемента. Колонна — IsWall = false (ориентация для Outline не важна).
+// Hits — AABB tes-linked. На виде пересечение — PlanSectionOutline (нативный Outline на Cut Plane).
+// Чистая геометрия без Revit API — линкуется в net8-тесты.
 internal readonly record struct DimensionIdSearchHost(
     long Id,
     PlanElementOutline Box,
     IReadOnlyList<TopologyPoint> WallDirections,
     bool IsWall)
 {
-    internal bool Hits(DimensionTextSearchArea area, TopologyPoint lineDirection)
+    private const double PadEpsilon = 1e-9;
+
+    internal bool Hits(DimensionTextSearchArea area) => Id != 0 && area.Intersects(Box);
+
+    // Прямоугольник pad во все стороны от линии. Любой хост, чей bbox пересекает полосу.
+    // Уникальные Id — SortedSet.
+    internal static IReadOnlyList<long> CollectOutlineIds(
+        RoomLineCornerJoin.AxisSpan line,
+        IReadOnlyList<DimensionIdSearchHost> hosts,
+        double pad)
     {
-        if (Id == 0 || !area.Intersects(Box))
+        if (pad <= PadEpsilon || hosts.Count == 0)
         {
-            return false;
+            return [];
         }
 
-        if (!IsWall)
+        DimensionTextSearchArea area = DimensionTextSearchArea.FromLine(
+            RoomLineCornerJoin.PointAt(line, line.AlongMin),
+            RoomLineCornerJoin.PointAt(line, line.AlongMax),
+            pad,
+            pad);
+        var ids = new SortedSet<long>();
+        foreach (DimensionIdSearchHost host in hosts)
         {
-            return true;
-        }
-
-        TopologyPoint line = lineDirection.Normalize();
-        foreach (TopologyPoint wallDirection in WallDirections)
-        {
-            TopologyPoint wall = wallDirection.Normalize();
-            if (!wall.IsZeroLength() && SegmentMergePredicate.ArePerpendicular(line, wall))
+            if (host.Hits(area))
             {
-                return true;
+                _ = ids.Add(host.Id);
             }
         }
 
-        return false;
+        return [.. ids];
     }
 }

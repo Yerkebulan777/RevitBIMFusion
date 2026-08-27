@@ -6,8 +6,8 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Revit-обёртка стадии 07: BoundId ∪ стыки (Collect без хостов) ∪ нативный Outline на Cut Plane
-// плюс фильтр перпендикуляра (`PlanHostSnapshot.CollectPerpendicularIds`).
+// Revit-обёртка стадии 07: BoundId ∪ стыки (Collect без хостов) ∪ Outline-полоса
+// (`PlanHostSnapshot.CollectOutlineIds` — любое пересечение bbox, уникальные Id).
 internal static class RoomLineDimensionIdCollector
 {
     private static readonly double PadFt = UnitManager.MmToFoot(DimensionThresholds.DimensionIdOutlineMm);
@@ -30,12 +30,7 @@ internal static class RoomLineDimensionIdCollector
             RoomLineCornerJoin.AxisSpan span = new(
                 line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
             var ids = new SortedSet<long>(RoomLineDimensionIds.Collect(span, [], ownSegments[index], neighbors, PadFt));
-            foreach (long id in hosts.CollectPerpendicularIds(
-                RoomLineCornerJoin.PointAt(span, span.AlongMin),
-                RoomLineCornerJoin.PointAt(span, span.AlongMax),
-                PadFt,
-                PadFt,
-                line.Direction))
+            foreach (long id in hosts.CollectOutlineIds(span, PadFt))
             {
                 _ = ids.Add(id);
             }

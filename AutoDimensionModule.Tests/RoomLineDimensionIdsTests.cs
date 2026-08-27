@@ -5,8 +5,8 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-// Уникальные Id на стадии 07: BoundId ∪ перпендикулярные finish-стыки на концах ∪
-// строго перпендикулярные стены и колонны, чей bbox пересекает временный Outline.
+// уникальные Id на стадии 07: BoundId ∪ перпендикулярные finish-стыки на концах ∪
+// любое пересечение bbox с временным Outline. SortedSet — без дублей.
 // Линия — вдоль X, [0, 10], y = 0.
 public class RoomLineDimensionIdsTests
 {
@@ -100,7 +100,7 @@ public class RoomLineDimensionIdsTests
     }
 
     [Fact]
-    public void SkewWallIsNotAdded()
+    public void SkewWallIntersectingOutlineIsAdded()
     {
         var skew = new DimensionIdSearchHost(
             9,
@@ -110,11 +110,11 @@ public class RoomLineDimensionIdsTests
 
         IReadOnlyList<long> ids = Collect(Line(), [1], skew);
 
-        Assert.Equal([1L], ids);
+        Assert.Equal([1L, 9L], ids);
     }
 
     [Fact]
-    public void ParallelWallIsNotAddedAsCrossing()
+    public void ParallelWallIntersectingOutlineIsAdded()
     {
         var parallel = new DimensionIdSearchHost(
             11,
@@ -124,7 +124,7 @@ public class RoomLineDimensionIdsTests
 
         IReadOnlyList<long> ids = Collect(Line(), [1], parallel);
 
-        Assert.Equal([1L], ids);
+        Assert.Equal([1L, 11L], ids);
     }
 
     [Fact]

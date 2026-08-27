@@ -3,9 +3,7 @@ using GeometryUtils;
 namespace AutoDimensionModule.Services;
 
 // Стадия 07, после cull: уникальные Id — BoundId ∪ перпендикулярные finish-стыки на концах
-// (старый сбор границ) ∪ строго перпендикулярные стены и колонны, чей bbox пересекает
-// временный Outline-прямоугольник вокруг линии (замена поиска пересечения оси стены с отрезком).
-// Чистая геометрия без Revit API — файл линкуется в net8-тесты.
+// ∪ любое пересечение Outline-полосы (DimensionIdSearchHost.CollectOutlineIds). SortedSet.
 internal static class RoomLineDimensionIds
 {
     // 0.5 мм: IFC-петля считает такой зазор уже соединённым и не схлопывает концы в одну точку.
@@ -29,20 +27,9 @@ internal static class RoomLineDimensionIds
             }
         }
 
-        if (hosts.Count > 0)
+        foreach (long id in DimensionIdSearchHost.CollectOutlineIds(line, hosts, pad))
         {
-            DimensionTextSearchArea area = DimensionTextSearchArea.FromLine(
-                RoomLineCornerJoin.PointAt(line, line.AlongMin),
-                RoomLineCornerJoin.PointAt(line, line.AlongMax),
-                pad,
-                pad);
-            foreach (DimensionIdSearchHost host in hosts)
-            {
-                if (host.Hits(area, line.Direction))
-                {
-                    _ = ids.Add(host.Id);
-                }
-            }
+            _ = ids.Add(id);
         }
 
         AddPerpendicularEndIds(ownSegments, neighbors, ids);

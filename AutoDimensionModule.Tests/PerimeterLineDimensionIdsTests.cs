@@ -6,7 +6,7 @@ using Xunit;
 namespace AutoDimensionModule.Tests;
 
 // Уникальные Id периметральной линии: старый сбор BoundId ∪ оси вдоль остаётся;
-// Outline-полоса дополняет перпендикулярные стены и колонны вокруг всей линии, не заменяет вдоль.
+// Outline-полоса дополняет любое пересечение bbox вокруг всей линии. SortedSet — без дублей.
 // Линия — вдоль X, интервал [0, 10], perp-строка y = 0.
 public class PerimeterLineDimensionIdsTests
 {
@@ -189,7 +189,7 @@ public class PerimeterLineDimensionIdsTests
             [new TopologyPoint(0, 1)],
             IsWall: true);
 
-        IReadOnlyList<long> ids = PerimeterLineDimensionIds.CollectPerpendicular(Line(), [wall], pad: 1);
+        IReadOnlyList<long> ids = DimensionIdSearchHost.CollectOutlineIds(Line(), [wall], pad: 1);
 
         Assert.Equal([20L], ids);
     }
@@ -203,7 +203,7 @@ public class PerimeterLineDimensionIdsTests
             [new TopologyPoint(0, 1)],
             IsWall: true);
 
-        IReadOnlyList<long> ids = PerimeterLineDimensionIds.CollectPerpendicular(Line(), [wall], pad: 1);
+        IReadOnlyList<long> ids = DimensionIdSearchHost.CollectOutlineIds(Line(), [wall], pad: 1);
 
         Assert.Equal([21L], ids);
     }
@@ -217,7 +217,7 @@ public class PerimeterLineDimensionIdsTests
             [new TopologyPoint(0, 1)],
             IsWall: true);
 
-        IReadOnlyList<long> ids = PerimeterLineDimensionIds.CollectPerpendicular(Line(), [wall], pad: 1);
+        IReadOnlyList<long> ids = DimensionIdSearchHost.CollectOutlineIds(Line(), [wall], pad: 1);
 
         Assert.Equal([22L], ids);
     }
@@ -231,13 +231,13 @@ public class PerimeterLineDimensionIdsTests
             [],
             IsWall: false);
 
-        IReadOnlyList<long> ids = PerimeterLineDimensionIds.CollectPerpendicular(Line(), [column], pad: 1);
+        IReadOnlyList<long> ids = DimensionIdSearchHost.CollectOutlineIds(Line(), [column], pad: 1);
 
         Assert.Equal([23L], ids);
     }
 
     [Fact]
-    public void ParallelWallAtEndIsNotAdded()
+    public void ParallelWallAtEndIsAdded()
     {
         var wall = new DimensionIdSearchHost(
             24,
@@ -245,9 +245,38 @@ public class PerimeterLineDimensionIdsTests
             [new TopologyPoint(1, 0)],
             IsWall: true);
 
-        IReadOnlyList<long> ids = PerimeterLineDimensionIds.CollectPerpendicular(Line(), [wall], pad: 1);
+        IReadOnlyList<long> ids = DimensionIdSearchHost.CollectOutlineIds(Line(), [wall], pad: 1);
 
-        Assert.Empty(ids);
+        Assert.Equal([24L], ids);
+    }
+
+    [Fact]
+    public void SkewWallIntersectingOutlineIsAdded()
+    {
+        var wall = new DimensionIdSearchHost(
+            26,
+            new PlanElementOutline(new TopologyPoint(4, -1), new TopologyPoint(6, 1)),
+            [new TopologyPoint(0.7071067811865476, 0.7071067811865476)],
+            IsWall: true);
+
+        IReadOnlyList<long> ids = DimensionIdSearchHost.CollectOutlineIds(Line(), [wall], pad: 1);
+
+        Assert.Equal([26L], ids);
+    }
+
+    [Fact]
+    public void DuplicateOutlineHostIdStaysOnce()
+    {
+        var first = new DimensionIdSearchHost(
+            27,
+            new PlanElementOutline(new TopologyPoint(4.9, -2), new TopologyPoint(5.1, 2)),
+            [new TopologyPoint(0, 1)],
+            IsWall: true);
+        var second = first with { WallDirections = [new TopologyPoint(1, 0)] };
+
+        IReadOnlyList<long> ids = DimensionIdSearchHost.CollectOutlineIds(Line(), [first, second], pad: 1);
+
+        Assert.Equal([27L], ids);
     }
 
     [Fact]
@@ -260,7 +289,7 @@ public class PerimeterLineDimensionIdsTests
             IsWall: true);
 
         IReadOnlyList<long> along = Collect(Line(), [1], Horizontal(2, xStart: 3, length: 4));
-        IReadOnlyList<long> crossing = PerimeterLineDimensionIds.CollectPerpendicular(Line(), [crossingWall], pad: 1);
+        IReadOnlyList<long> crossing = DimensionIdSearchHost.CollectOutlineIds(Line(), [crossingWall], pad: 1);
         var ids = new SortedSet<long>(along);
         foreach (long id in crossing)
         {
@@ -271,7 +300,7 @@ public class PerimeterLineDimensionIdsTests
     }
 
     [Fact]
-    public void ZeroPadYieldsNoPerpendicularIds()
+    public void ZeroPadYieldsNoOutlineIds()
     {
         var wall = new DimensionIdSearchHost(
             25,
@@ -279,7 +308,7 @@ public class PerimeterLineDimensionIdsTests
             [new TopologyPoint(0, 1)],
             IsWall: true);
 
-        IReadOnlyList<long> ids = PerimeterLineDimensionIds.CollectPerpendicular(Line(), [wall], pad: 0);
+        IReadOnlyList<long> ids = DimensionIdSearchHost.CollectOutlineIds(Line(), [wall], pad: 0);
 
         Assert.Empty(ids);
     }
