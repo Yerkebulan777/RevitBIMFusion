@@ -17,7 +17,7 @@ internal sealed class PlanHostSnapshot
 
     internal readonly record struct Host(
         ElementId Id,
-        BoundingBoxXYZ ModelBox,
+        BoundingBoxXYZ ViewBox,
         PlanSectionOutline Section,
         IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> WallAxes,
         Curve? LocationCurve,
@@ -46,8 +46,8 @@ internal sealed class PlanHostSnapshot
                      .WherePasses(new ElementMulticategoryFilter(HostCategories))
                      .WhereElementIsNotElementType())
         {
-            BoundingBoxXYZ? modelBox = element.get_BoundingBox(view) ?? element.get_BoundingBox(null);
-            if (modelBox is null)
+            BoundingBoxXYZ? viewBox = element.get_BoundingBox(view);
+            if (viewBox is null)
             {
                 continue;
             }
@@ -59,8 +59,8 @@ internal sealed class PlanHostSnapshot
                 : [];
             hosts.Add(new Host(
                 element.Id,
-                modelBox,
-                PlanSectionOutline.FromBoundingBox(modelBox, cutElevation),
+                viewBox,
+                PlanSectionOutline.FromBoundingBox(viewBox, cutElevation),
                 axes,
                 locationCurve,
                 (element.Location as LocationPoint)?.Point,
@@ -116,8 +116,8 @@ internal sealed class PlanHostSnapshot
         foreach (Host host in _hosts)
         {
             var outline = new PlanElementOutline(
-                new TopologyPoint(host.ModelBox.Min.X, host.ModelBox.Min.Y),
-                new TopologyPoint(host.ModelBox.Max.X, host.ModelBox.Max.Y));
+                new TopologyPoint(host.ViewBox.Min.X, host.ViewBox.Min.Y),
+                new TopologyPoint(host.ViewBox.Max.X, host.ViewBox.Max.Y));
             if (!host.Section.Intersects(area) || !Participates(host, dimensionDirection))
             {
                 continue;

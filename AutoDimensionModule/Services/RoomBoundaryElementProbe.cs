@@ -54,7 +54,7 @@ internal static class RoomBoundaryElementProbe
 
                 double distance = host.IsWall
                     ? WallDistance(square, host.WallAxes)
-                    : DistanceXy(midpoint, host.LocationCurve, host.LocationPoint, host.ModelBox);
+                    : DistanceXy(midpoint, host.LocationCurve, host.LocationPoint, host.ViewBox);
                 if (double.IsPositiveInfinity(distance))
                 {
                     continue;

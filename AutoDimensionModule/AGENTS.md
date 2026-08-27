@@ -41,13 +41,13 @@ Ribbon: размеры на активном Floor Plan; для дебага —
 
 | `Services/DimensionPlacementRequest.cs` / `DimensionTextLayoutContext.cs` | Revit-вход размещения: линия, Id, тип и контекст раскладки (`Along` / `Perpendicular` / `Perimeter`\|`Room`) |
 
-| `Services/DimensionTextOutline.cs` | Чистый `TextOutline` / `PlanElementOutline` / `DimensionTextSearchArea` / `TextOutlineSizing`; SAT, касание = коллизия; линкуется в net8-тесты |
+| `Services/DimensionTextOutline.cs` | Чистый `TextOutline` / `PlanElementOutline` / `DimensionTextSearchArea` / `TextOutlineSizing`; коллизия — AABB как у `Outline.Intersects` (XY), касание = коллизия; линкуется в net8-тесты |
 
 | `Services/DimensionTextLayoutPlanner.cs` | Чистый планировщик: группы коротких, порядок краёв→центр, кандидаты «ёлочки», `TryPlace` одного текста без мутации препятствий; линкуется в net8-тесты |
 
-| `Services/PlanSectionOutline.cs` | Обёртка `Autodesk.Revit.DB.Outline`: AABB на Cut Plane (`Max.Z` = cut + 1 мм). `Intersects` — нативный; параллель/перпендикуляр стен — отдельно |
+| `Services/PlanSectionOutline.cs` | Обёртка `Autodesk.Revit.DB.Outline`: XY из `get_BoundingBox(view)` без правки bbox; Z Min/Max = cut ± 5 фут. Параллель/перпендикуляр стен — отдельно |
 
-| `Services/PlanHostSnapshot.cs` / `PlanHostObstaclePolicy.cs` | Один снимок видимых `OST_Walls` / `OST_StructuralColumns` (до RB): хост несёт `PlanSectionOutline` на секущей. Id — `CollectPerpendicularIds` / `CollectCornerIds` (`Outline.Intersects` + перпендикуляр); текст — `CollectObstacles` (`Intersects` + параллель или перпендикуляр). Колонна-препятствие текста — всегда |
+| `Services/PlanHostSnapshot.cs` / `PlanHostObstaclePolicy.cs` | Один снимок видимых `OST_Walls` / `OST_StructuralColumns` (до RB): bbox — `get_BoundingBox(view)` активного плана, из него `PlanSectionOutline` на секущей. Id — `CollectPerpendicularIds` / `CollectCornerIds` (`Outline.Intersects` + перпендикуляр); текст — `CollectObstacles` (`Intersects` + параллель или перпендикуляр). Колонна-препятствие текста — всегда |
 
 | `Services/DimensionTextLayoutSession.cs` | Сеанс раскладки в TX Auto Dimension: эталон `00000`, существующие тексты вида, затем для каждого нового текста поиск → запись в Revit → немедленный Outline. Тексты текущей цепочки всегда в коллизиях (даже вне 1500/3000 мм); чужие тексты и стены/колонны — через область поиска. `no-space` и неудачная запись `TextPosition` — `ResetTextPosition()`, WRN, Outline не добавляется |
 

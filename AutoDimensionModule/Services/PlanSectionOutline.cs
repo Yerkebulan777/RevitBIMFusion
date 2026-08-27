@@ -1,15 +1,15 @@
 using Autodesk.Revit.DB;
 using GeometryUtils;
-using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Нативный AABB на секущей плана. Z у всех ящиков — Cut Plane (Max.Z = cut + 1 мм:
-// Outline требует Max > Min по всем осям; пересечение тем самым сводится к XY).
+// Нативный AABB: XY из bbox/линии без изменения исходного бокса; Z Min/Max = cut ± 5 фут
+// (Outline требует Max > Min по всем осям; общий слой — пересечение по Z всегда есть).
+// Bbox вида не проверяем по Z — collector уже оставил только видимые на плане.
 internal readonly struct PlanSectionOutline
 {
-    private const double MinXySize = 1e-6;
-    private static readonly double ZThickness = UnitManager.MmToFoot(1.0);
+    private const double Epsilon = 1e-6;
+    private const double ZHalfExtent = 5.0;
 
     private readonly Outline _outline;
 
@@ -83,7 +83,7 @@ internal readonly struct PlanSectionOutline
 
         EnsureSize(ref minX, ref maxX);
         EnsureSize(ref minY, ref maxY);
-        return new PlanSectionOutline(new Outline(new XYZ(minX, minY, cutZ), new XYZ(maxX, maxY, cutZ + ZThickness)));
+        return new PlanSectionOutline(new Outline(new XYZ(minX, minY, cutZ - ZHalfExtent), new XYZ(maxX, maxY, cutZ + ZHalfExtent)));
     }
 
     internal bool Intersects(PlanSectionOutline other) =>
@@ -91,13 +91,13 @@ internal readonly struct PlanSectionOutline
 
     private static void EnsureSize(ref double min, ref double max)
     {
-        if (max - min >= MinXySize)
+        if (max - min >= Epsilon)
         {
             return;
         }
 
         double mid = (min + max) * 0.5;
-        min = mid - MinXySize;
-        max = mid + MinXySize;
+        min = mid - Epsilon;
+        max = mid + Epsilon;
     }
 }
