@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
+using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
@@ -18,7 +19,6 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
     ];
 
     private const string ThreeDigitSample = "000";
-    internal const string FiveDigitSample = "00000";
 
     private double? _threeDigitWidth;
     private TextOutlineSizing? _referenceOutline;
@@ -46,6 +46,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
 
         double maxWidth = 0;
         double maxHeight = 0;
+        double maxClearance = 0;
         var measuredTypeIds = new HashSet<ElementId>();
         foreach (DimensionTextWidthStyle style in styles)
         {
@@ -54,15 +55,22 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
                 continue;
             }
 
-            double width = TryMeasureTextNoteWidth(style, FiveDigitSample, out double measured)
+            double width = TryMeasureTextNoteWidth(style, ThreeDigitSample, out double measured)
                 ? measured + (style.Sizing.ClearanceFt * 2)
-                : style.Sizing.MeasureWidth(FiveDigitSample);
+                : style.Sizing.MeasureWidth(ThreeDigitSample);
             maxWidth = Math.Max(maxWidth, width);
             maxHeight = Math.Max(maxHeight, style.Sizing.TextHeightFt);
+            maxClearance = Math.Max(maxClearance, style.Sizing.ClearanceFt);
         }
 
         var outline = new TextOutlineSizing(maxWidth, maxHeight);
         _referenceOutline = outline;
+        logger?.LogDebug(
+            "dimensions text outline: sample {Sample}, width {WidthMm} mm, height {HeightMm} mm, clearance {ClearanceMm} mm",
+            ThreeDigitSample,
+            UnitManager.FootToMm(outline.Width),
+            UnitManager.FootToMm(outline.Height),
+            UnitManager.FootToMm(maxClearance));
         return outline;
     }
 
