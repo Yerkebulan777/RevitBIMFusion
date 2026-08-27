@@ -80,8 +80,6 @@ internal static class RoomBoundaryCollector
         state.Log.BeginRoom(room);
         ProcessRoom(state, room);
 
-        // Дотяг коллинеарных разрывов — до локального merge, чтобы мост вошёл в снимок 02.
-        // Угол Г не закрывается.
         List<RoomLine> roomFinish = RoomOffsetLineBuilder.Build(state.Segments, state.Log);
         List<RoomLine> bridged = RoomFinishGapCloser.Close(roomFinish);
 

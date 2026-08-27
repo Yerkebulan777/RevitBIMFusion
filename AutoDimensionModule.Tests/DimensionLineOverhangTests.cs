@@ -12,8 +12,8 @@ public class DimensionLineOverhangTests
         Assert.Equal(50, DimensionThresholds.DimensionLineOverhangMm);
 
     [Fact]
-    public void RoomIdOutlineIsFiftyMillimetres() =>
-        Assert.Equal(50, DimensionThresholds.RoomDimensionIdOutlineMm);
+    public void CornerCloseThresholdIsFiveHundredMillimetres() =>
+        Assert.Equal(500, DimensionThresholds.CornerGapCloseMm);
 
     [Fact]
     public void ExtendsBothEndsAlongAxis()

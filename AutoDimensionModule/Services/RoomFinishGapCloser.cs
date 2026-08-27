@@ -1,4 +1,3 @@
-using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
 using RevitUtils.Helpers;
@@ -6,130 +5,12 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 // Стадия 02, до локального merge: дотяг концов finish-линий — только коллинеарные разрывы
-// по тем же допускам, что у merge (параллельность и сонаправленные нормали VectorHelper 1e-9,
-// Δperp ≤ FinishBoundaryMergeMm, along-gap ≤ CollinearGapMm, ×3 с RoomHole). Линии не
-// группируются и не снимаются: удлиняется только конец короткой линии
-// до конца длинной (точной проекцией точки), поэтому merge на 02 даёт тот же along-интервал.
-// Вес Invisible не дотягивается — его правила (мост 50 мм / 1 % или снятие) остаются в
-// Merge на 02. Угол Г здесь не закрывается.
+// по тем же допускам, что у merge. Угол Г здесь не закрывается.
 internal static class RoomFinishGapCloser
 {
-    private static readonly double _perpMaxFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeMm);
-    private static readonly double _collinearGapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
-    private static readonly double _holeCollinearGapFt = UnitManager.MmToFoot(DimensionThresholds.HoleCollinearMergeGap);
-    private const double AlongEpsilon = 1e-9;
-
     public static List<RoomLine> Close(IReadOnlyList<RoomLine> roomLines)
     {
         var lines = new List<RoomLine>(roomLines);
-        BridgeCollinearGaps(lines);
         return lines;
     }
-
-    private static void BridgeCollinearGaps(List<RoomLine> lines)
-    {
-        // Повторный проход, пока хоть один зазор закрылся: рост интервалов уменьшает соседние
-        // зазоры, одиночного прохода по парам не всегда достаточно.
-        bool changed = true;
-        while (changed)
-        {
-            changed = false;
-            for (int i = 0; i < lines.Count; i++)
-            {
-                for (int j = i + 1; j < lines.Count; j++)
-                {
-                    if (BridgePair(lines, i, j))
-                    {
-                        changed = true;
-                    }
-                }
-            }
-        }
-    }
-
-    private static bool BridgePair(List<RoomLine> lines, int leftIndex, int rightIndex)
-    {
-        RoomLine left = lines[leftIndex];
-        RoomLine right = lines[rightIndex];
-
-        if (left.Weight == BoundaryWeight.Invisible || right.Weight == BoundaryWeight.Invisible)
-        {
-            return false;
-        }
-
-        int itemIndex;
-        RoomLine frame;
-        RoomLine item;
-
-        if (Length(left) >= Length(right))
-        {
-            frame = left;
-            item = right;
-            itemIndex = rightIndex;
-        }
-        else
-        {
-            frame = right;
-            item = left;
-            itemIndex = leftIndex;
-        }
-
-        if (!VectorHelper.IsParallel(frame.Direction, item.Direction)
-            || !VectorHelper.AreCoDirectional(frame.Perpendicular, item.Perpendicular))
-        {
-            return false;
-        }
-
-        (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = SegmentMergePredicate.ProjectInto(
-            frame.Direction,
-            frame.Perpendicular,
-            item.Direction,
-            item.Perpendicular,
-            item.AlongMin,
-            item.AlongMax,
-            item.PerpOffset);
-
-        double perpGap = Math.Abs(frame.PerpOffset - itemPerpOffset);
-        double alongGap = Math.Max(0, Math.Max(itemAlongMin - frame.AlongMax, frame.AlongMin - itemAlongMax));
-        double gapMax = frame.Weight == BoundaryWeight.RoomHole || item.Weight == BoundaryWeight.RoomHole
-            ? _holeCollinearGapFt
-            : _collinearGapFt;
-
-        if (perpGap > _perpMaxFt || alongGap <= AlongEpsilon || alongGap > gapMax)
-        {
-            return false;
-        }
-
-        bool itemAfterFrame = itemAlongMin - frame.AlongMax >= frame.AlongMin - itemAlongMax;
-        TopologyPoint frameEnd = RoomLineCornerJoin.PointAt(new RoomLineCornerJoin.AxisSpan(frame.Direction, frame.Perpendicular, frame.AlongMin, frame.AlongMax, frame.PerpOffset), itemAfterFrame ? frame.AlongMax : frame.AlongMin);
-        double endAlongItem = frameEnd.Dot(item.Direction);
-
-        RoomLine extended;
-        if (itemAfterFrame)
-        {
-            if (endAlongItem >= item.AlongMin - AlongEpsilon)
-            {
-                return false;
-            }
-
-            extended = item with { AlongMin = endAlongItem };
-        }
-        else
-        {
-            if (endAlongItem <= item.AlongMax + AlongEpsilon)
-            {
-                return false;
-            }
-
-            extended = item with { AlongMax = endAlongItem };
-        }
-
-        lines[itemIndex] = extended;
-        return true;
-    }
-
-    private static double Length(RoomLine line) => line.AlongMax - line.AlongMin;
-
-
-
 }
