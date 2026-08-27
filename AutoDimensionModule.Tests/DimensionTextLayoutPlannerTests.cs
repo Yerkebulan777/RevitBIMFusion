@@ -20,11 +20,44 @@ public class DimensionTextLayoutPlannerTests
     }
 
     [Fact]
-    public void GroupOfFiveUsesFiveFourAndThreeParallelSteps()
+    public void GroupOfFiveUsesFourThreeAndTwoParallelSteps()
     {
-        Assert.Equal(5, DimensionTextLayoutPlanner.ParallelStepCount(groupSize: 5, rankFromEdge: 1));
-        Assert.Equal(4, DimensionTextLayoutPlanner.ParallelStepCount(groupSize: 5, rankFromEdge: 2));
-        Assert.Equal(3, DimensionTextLayoutPlanner.ParallelStepCount(groupSize: 5, rankFromEdge: 3));
+        Assert.Equal(4, DimensionTextLayoutPlanner.ParallelStepCount(groupSize: 5, rankFromEdge: 1));
+        Assert.Equal(3, DimensionTextLayoutPlanner.ParallelStepCount(groupSize: 5, rankFromEdge: 2));
+        Assert.Equal(2, DimensionTextLayoutPlanner.ParallelStepCount(groupSize: 5, rankFromEdge: 3));
+    }
+
+    [Fact]
+    public void AlongShiftModuleIsHalfAverageOfReferenceAndAllSegmentLengths()
+    {
+        Assert.Equal(3.75, AlongModule(5));
+        Assert.Equal(5, AlongModule(3, 20, 7));
+    }
+
+    [Fact]
+    public void AlongShiftModuleDoesNotExceedReferenceWidth()
+    {
+        Assert.Equal(10, AlongModule(100));
+    }
+
+    [Fact]
+    public void TotalAlongShiftIsNotCappedByReferenceWidth()
+    {
+        DimensionTextLayoutLine line = HorizontalLine(
+            DimensionTextChainKind.Room,
+            Up,
+            Short(0, 0),
+            Short(1, 10),
+            Short(2, 20),
+            Short(3, 30),
+            Short(4, 40));
+        DimensionTextLayoutTarget edge = DimensionTextLayoutPlanner.CreateTargets(line, Sizing)[0];
+
+        DimensionTextLayoutDecision decision = DimensionTextLayoutPlanner.TryPlace(line, edge, Sizing, [], []);
+
+        Assert.Equal(4, DimensionTextLayoutPlanner.ParallelStepCount(edge.GroupSize, edge.RankFromEdge));
+        Assert.Equal(3.75, AlongModule(5, 5, 5, 5, 5));
+        Assert.Equal(new TopologyPoint(-15, 0), decision.Position);
     }
 
     [Fact]
@@ -76,8 +109,8 @@ public class DimensionTextLayoutPlannerTests
             emptyElements,
             emptyTexts);
 
-        Assert.Equal(new TopologyPoint(30, -8), room.Position);
-        Assert.Equal(new TopologyPoint(30, 8), perimeter.Position);
+        Assert.Equal(new TopologyPoint(13.75, -8), room.Position);
+        Assert.Equal(new TopologyPoint(13.75, 8), perimeter.Position);
     }
 
     [Fact]
@@ -90,9 +123,36 @@ public class DimensionTextLayoutPlannerTests
             line, terminal, Sizing, [], []);
 
         Assert.True(terminal.IsTerminal);
-        Assert.Equal(0, decision.Position.Y);
+        Assert.Equal(new TopologyPoint(-7.5, 0), decision.Position);
         Assert.False(decision.RequiresLeader);
         Assert.Equal(0, decision.PerpendicularAttempts);
+    }
+
+    [Fact]
+    public void LastTerminalShortUsesTheSameAlongShiftModule()
+    {
+        DimensionTextLayoutLine line = HorizontalLine(DimensionTextChainKind.Room, Up, Short(0, 0), Short(1, 10), Short(2, 20));
+        DimensionTextLayoutTarget terminal = DimensionTextLayoutPlanner.CreateTargets(line, Sizing)
+            .Single(static target => target.SegmentIndex == 2);
+
+        DimensionTextLayoutDecision decision = DimensionTextLayoutPlanner.TryPlace(line, terminal, Sizing, [], []);
+
+        Assert.True(terminal.IsTerminal);
+        Assert.Equal(new TopologyPoint(27.5, 0), decision.Position);
+        Assert.False(decision.RequiresLeader);
+    }
+
+    [Fact]
+    public void LoneShortKeepsCenterAlongTheLine()
+    {
+        DimensionTextLayoutLine line = HorizontalLine(DimensionTextChainKind.Room, Up, Short(0, 10));
+        DimensionTextLayoutTarget target = DimensionTextLayoutPlanner.CreateTargets(line, Sizing)[0];
+
+        DimensionTextLayoutDecision decision = DimensionTextLayoutPlanner.TryPlace(line, target, Sizing, [], []);
+
+        Assert.True(target.IsShort);
+        Assert.True(target.IsTerminal);
+        Assert.Equal(new TopologyPoint(10, 0), decision.Position);
     }
 
     [Fact]
@@ -119,14 +179,14 @@ public class DimensionTextLayoutPlannerTests
             .Single(static target => target.SegmentIndex == 1);
         PlanElementOutline[] alongBlockers =
         [
-            Box(15.1, -1.5, 24.9, 1.5),
-            Box(25.1, -1.5, 34.9, 1.5),
-            Box(35.1, -1.5, 44.9, 1.5),
+            Box(15.1, -1.5, 22.4, 1.5),
+            Box(22.6, -1.5, 29.9, 1.5),
+            Box(30.1, -1.5, 37.4, 1.5),
         ];
 
         DimensionTextLayoutDecision alongOnly = DimensionTextLayoutPlanner.TryPlace(line, middle, Sizing, alongBlockers, []);
 
-        Assert.Equal(new TopologyPoint(50, 0), alongOnly.Position);
+        Assert.Equal(new TopologyPoint(42.5, 0), alongOnly.Position);
         Assert.Equal(3, alongOnly.ParallelAttempts);
         Assert.Equal(0, alongOnly.PerpendicularAttempts);
         Assert.False(alongOnly.RequiresLeader);
@@ -134,12 +194,12 @@ public class DimensionTextLayoutPlannerTests
         PlanElementOutline[] allAlongBlockers =
         [
             .. alongBlockers,
-            Box(45.1, -1.5, 54.9, 1.5),
+            Box(37.6, -1.5, 47.4, 1.5),
         ];
         DimensionTextLayoutDecision perpendicular = DimensionTextLayoutPlanner.TryPlace(
             line, middle, Sizing, allAlongBlockers, []);
 
-        Assert.Equal(new TopologyPoint(50, 4), perpendicular.Position);
+        Assert.Equal(new TopologyPoint(42.5, 4), perpendicular.Position);
         Assert.Equal(3, perpendicular.ParallelAttempts);
         Assert.Equal(1, perpendicular.PerpendicularAttempts);
         Assert.True(perpendicular.RequiresLeader);
@@ -176,7 +236,7 @@ public class DimensionTextLayoutPlannerTests
         Assert.True(first.IsPlaced);
         Assert.Equal(new TopologyPoint(20, 0), first.Position);
         Assert.True(second.IsPlaced);
-        Assert.Equal(new TopologyPoint(40, 0), second.Position);
+        Assert.Equal(new TopologyPoint(35, 0), second.Position);
     }
 
     private static DimensionTextLayoutTarget MiddleOfThreeShorts()
@@ -192,6 +252,17 @@ public class DimensionTextLayoutPlannerTests
 
     private static DimensionTextLayoutLine HorizontalLine(DimensionTextChainKind kind, TopologyPoint perpendicular, params DimensionTextLayoutSegment[] segments) =>
         new(Right, perpendicular, kind, segments);
+
+    private static double AlongModule(params double[] lengths)
+    {
+        var segments = new DimensionTextLayoutSegment[lengths.Length];
+        for (int i = 0; i < lengths.Length; i++)
+        {
+            segments[i] = new DimensionTextLayoutSegment(i, lengths[i], default);
+        }
+
+        return DimensionTextLayoutPlanner.AlongShiftModule(Sizing.Width, segments);
+    }
 
     private static DimensionTextLayoutSegment Short(int index, double x) => new(index, 5, new TopologyPoint(x, 0));
 

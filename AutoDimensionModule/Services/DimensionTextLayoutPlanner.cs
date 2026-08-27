@@ -38,7 +38,25 @@ internal static class DimensionTextLayoutPlanner
         return order;
     }
 
-    internal static int ParallelStepCount(int groupSize, int rankFromEdge) => groupSize - rankFromEdge + 1;
+    internal static int ParallelStepCount(int groupSize, int rankFromEdge) => groupSize - rankFromEdge;
+
+    internal static double AlongShiftModule(double referenceWidth, IReadOnlyList<DimensionTextLayoutSegment> segments)
+    {
+        int count = segments.Count;
+        if (count == 0)
+        {
+            return 0;
+        }
+
+        double totalLength = 0;
+        foreach (DimensionTextLayoutSegment segment in segments)
+        {
+            totalLength += segment.Length;
+        }
+
+        double module = (referenceWidth + (totalLength / count)) / 4;
+        return Math.Min(module, referenceWidth);
+    }
 
     internal static IReadOnlyList<int> PerpendicularRetryMultipliers() => PerpendicularMultipliers;
 
@@ -52,7 +70,6 @@ internal static class DimensionTextLayoutPlanner
         TopologyPoint along = CanonicalAlong(line.Along);
         List<DimensionTextLayoutSegment> ordered = new(line.Segments);
         ordered.Sort((a, b) => a.Center.Dot(along).CompareTo(b.Center.Dot(along)));
-        
         double chainCentre = (ordered[0].Center.Dot(along) + ordered[^1].Center.Dot(along)) / 2;
         var targets = new List<DimensionTextLayoutTarget>(ordered.Count);
         int i = 0;
@@ -71,10 +88,24 @@ internal static class DimensionTextLayoutPlanner
                 i++;
             }
 
-            AppendGroup(targets, ordered, start, i - start, chainCentre, along);
+            AppendGroup(start, i - start);
         }
 
         return targets;
+
+        void AppendGroup(int start, int groupSize)
+        {
+            foreach (int local in GroupOrder(groupSize))
+            {
+                int sortedIndex = start + local;
+                DimensionTextLayoutSegment segment = ordered[sortedIndex];
+                bool isFirst = sortedIndex == 0;
+                bool isLast = sortedIndex == ordered.Count - 1;
+                int rankFromEdge = Math.Min(local + 1, groupSize - local);
+                int alongSign = AlongSign(isFirst, isLast, groupSize, local, segment.Center.Dot(along), chainCentre);
+                targets.Add(new DimensionTextLayoutTarget(segment.Index, isFirst || isLast, true, groupSize, rankFromEdge, alongSign));
+            }
+        }
     }
 
     internal static DimensionTextLayoutDecision TryPlace(DimensionTextLayoutLine line, DimensionTextLayoutTarget target, TextOutlineSizing sizing, IReadOnlyList<PlanElementOutline> elementObstacles, IReadOnlyList<TextOutline> textObstacles)
@@ -84,7 +115,8 @@ internal static class DimensionTextLayoutPlanner
         TopologyPoint perpendicular = line.Perpendicular.IsZeroLength()
             ? new TopologyPoint(-along.Y, along.X)
             : line.Perpendicular.Normalize();
-        double parallel = target.IsShort ? ParallelStepCount(target.GroupSize, target.RankFromEdge) * sizing.Width : 0;
+        double alongStep = AlongShiftModule(sizing.Width, line.Segments);
+        double parallel = target.IsShort ? ParallelStepCount(target.GroupSize, target.RankFromEdge) * alongStep : 0;
         double basePerp = target.IsShort && !target.IsTerminal ? target.RankFromEdge * sizing.Height : 0;
         TopologyPoint origin = segment.Center + (along * (target.AlongSign * parallel)) + (perpendicular * basePerp);
 
@@ -95,7 +127,7 @@ internal static class DimensionTextLayoutPlanner
 
         for (int step = 1; step <= 3; step++)
         {
-            TopologyPoint shifted = origin + (along * (target.AlongSign * step * sizing.Width));
+            TopologyPoint shifted = origin + (along * (target.AlongSign * step * alongStep));
             if (TryCandidate(shifted, along, sizing, elementObstacles, textObstacles, out outline))
             {
                 return Placed(target.SegmentIndex, shifted, outline, basePerp != 0, step, perpendicularAttempts: 0);
@@ -107,7 +139,7 @@ internal static class DimensionTextLayoutPlanner
             return Missed(target.SegmentIndex, parallelAttempts: 3, perpendicularAttempts: 0);
         }
 
-        TopologyPoint alongLimit = origin + (along * (target.AlongSign * 3 * sizing.Width));
+        TopologyPoint alongLimit = origin + (along * (target.AlongSign * 3 * alongStep));
         for (int i = 0; i < PerpendicularMultipliers.Length; i++)
         {
             int multiplier = PerpendicularMultipliers[i];
@@ -119,20 +151,6 @@ internal static class DimensionTextLayoutPlanner
         }
 
         return Missed(target.SegmentIndex, parallelAttempts: 3, perpendicularAttempts: 5);
-    }
-
-    private static void AppendGroup(List<DimensionTextLayoutTarget> targets, IReadOnlyList<DimensionTextLayoutSegment> ordered, int start, int groupSize, double chainCentre, TopologyPoint along)
-    {
-        foreach (int local in GroupOrder(groupSize))
-        {
-            int sortedIndex = start + local;
-            DimensionTextLayoutSegment segment = ordered[sortedIndex];
-            bool isFirst = sortedIndex == 0;
-            bool isLast = sortedIndex == ordered.Count - 1;
-            int rankFromEdge = Math.Min(local + 1, groupSize - local);
-            int alongSign = AlongSign(isFirst, isLast, groupSize, local, segment.Center.Dot(along), chainCentre);
-            targets.Add(new DimensionTextLayoutTarget(segment.Index, isFirst || isLast, true, groupSize, rankFromEdge, alongSign));
-        }
     }
 
     private static DimensionTextLayoutTarget LongTarget(IReadOnlyList<DimensionTextLayoutSegment> ordered, int sortedIndex)
