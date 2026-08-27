@@ -177,8 +177,8 @@ public class PerimeterLineDimensionIdsTests
     }
 
     [Fact]
-    public void CornerOutlineMmIsOneHundred() =>
-        Assert.Equal(100, DimensionThresholds.PerimeterCornerOutlineMm);
+    public void CornerOutlineMmIsOneHundredFiftyMm() =>
+        Assert.Equal(150, DimensionThresholds.PerimeterCornerOutlineMm);
 
     [Fact]
     public void PerpendicularWallAtEndIsAddedByCornerOutline()

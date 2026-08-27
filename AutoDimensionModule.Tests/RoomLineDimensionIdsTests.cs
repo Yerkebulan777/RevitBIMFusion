@@ -1,3 +1,4 @@
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Services;
 using GeometryUtils;
 using Xunit;
@@ -63,6 +64,10 @@ public class RoomLineDimensionIdsTests
 
         Assert.Equal([1L, 2L], ids);
     }
+
+    [Fact]
+    public void OutlinePaddingIsFiftyMm() =>
+        Assert.Equal(50, DimensionThresholds.RoomDimensionIdOutlineMm);
 
     [Theory]
     [InlineData(0)]

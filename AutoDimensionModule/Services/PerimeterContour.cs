@@ -17,7 +17,6 @@ internal static class PerimeterContour
     private static readonly double _maxParallelStubSin = Math.Sin(DimensionThresholds.ContourParallelStubMaxDeg * Math.PI / 180.0);
     private static readonly double _parallelMaxSin = Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
     private static readonly double _guideMinWidth = UnitManager.MmToFoot(DimensionThresholds.PerimeterContourGuideMinWidthMm);
-    private static readonly double _cornerOutline = UnitManager.MmToFoot(DimensionThresholds.PerimeterCornerOutlineMm);
 
     internal sealed record ContourLine(Line Geometry, IReadOnlyList<long> DimensionElementIds)
     {
@@ -267,12 +266,41 @@ internal static class PerimeterContour
     {
         long[] boundIds = boundId == 0 ? [] : [boundId];
         RoomLineCornerJoin.AxisSpan span = SpanOf(start, end);
-        // WHY: угловой Outline дополняет вдоль-набор, иначе Id фасада пропадут.
         IReadOnlyList<long> along = PerimeterLineDimensionIds.Collect(span, boundIds, sources, _collinearPerp);
         var ids = new SortedSet<long>(along);
-        foreach (long id in PerimeterLineDimensionIds.CollectCorners(span, hosts, _cornerOutline))
+        foreach (long id in CollectOutlineIds(start, end, hosts))
         {
             _ = ids.Add(id);
+        }
+
+        return [.. ids];
+    }
+
+    private static IReadOnlyList<long> CollectOutlineIds(
+        TopologyPoint start,
+        TopologyPoint end,
+        IReadOnlyList<DimensionIdSearchHost> hosts)
+    {
+        if (hosts.Count == 0)
+        {
+            return [];
+        }
+
+        double pad = UnitManager.MmToFoot(DimensionThresholds.PerimeterCornerOutlineMm);
+        RoomLineCornerJoin.AxisSpan span = SpanOf(start, end);
+        DimensionTextSearchArea area = DimensionTextSearchArea.FromLine(
+            RoomLineCornerJoin.PointAt(span, span.AlongMin),
+            RoomLineCornerJoin.PointAt(span, span.AlongMin),
+            pad,
+            pad);
+
+        var ids = new SortedSet<long>();
+        foreach (DimensionIdSearchHost host in hosts)
+        {
+            if (host.Hits(area, span.Direction))
+            {
+                _ = ids.Add(host.Id);
+            }
         }
 
         return [.. ids];
