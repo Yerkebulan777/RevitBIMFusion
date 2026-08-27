@@ -50,7 +50,9 @@ internal static class DimensionTextLayoutPlanner
         }
 
         TopologyPoint along = CanonicalAlong(line.Along);
-        List<DimensionTextLayoutSegment> ordered = [.. line.Segments.OrderBy(segment => segment.Center.Dot(along))];
+        List<DimensionTextLayoutSegment> ordered = new(line.Segments);
+        ordered.Sort((a, b) => a.Center.Dot(along).CompareTo(b.Center.Dot(along)));
+        
         double chainCentre = (ordered[0].Center.Dot(along) + ordered[^1].Center.Dot(along)) / 2;
         var targets = new List<DimensionTextLayoutTarget>(ordered.Count);
         int i = 0;

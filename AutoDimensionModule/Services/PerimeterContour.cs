@@ -60,36 +60,62 @@ internal static class PerimeterContour
             _maxParallelStubSin,
             _collinearPerp);
 
-        var columnIds = new HashSet<long>(rawColumnAxisSegments.Select(segment => segment.SourceId));
-        var arcIds = new HashSet<long>(
-            sources
-                .GroupBy(segment => segment.SourceId)
-                .Where(group => group.Count() >= 2)
-                .Select(group => group.Key));
-        var droppedIds = new HashSet<long>(contour.Dropped.Select(info => info.SourceId));
-        var blackStartIds = new HashSet<long>(
-            contour.Edges
-                .Where(edge => edge.Kind == WallContourEdgeKind.Wall)
-                .Select(edge => edge.SourceId));
+        var columnIds = new HashSet<long>(rawColumnAxisSegments.Count);
+        foreach (var segment in rawColumnAxisSegments)
+            columnIds.Add(segment.SourceId);
+        
+        var arcIds = new HashSet<long>();
+        var segmentCounts = new Dictionary<long, int>();
+        foreach (var segment in sources)
+        {
+            if (segmentCounts.TryGetValue(segment.SourceId, out int count))
+                segmentCounts[segment.SourceId] = count + 1;
+            else
+                segmentCounts[segment.SourceId] = 1;
+        }
+        foreach (var kvp in segmentCounts)
+        {
+            if (kvp.Value >= 2)
+                arcIds.Add(kvp.Key);
+        }
+        
+        var droppedIds = new HashSet<long>(contour.Dropped.Count);
+        foreach (var info in contour.Dropped)
+            droppedIds.Add(info.SourceId);
+        
+        var blackStartIds = new HashSet<long>();
+        foreach (var edge in contour.Edges)
+        {
+            if (edge.Kind == WallContourEdgeKind.Wall)
+                blackStartIds.Add(edge.SourceId);
+        }
 
         // 3a–3b. Fallback-сопряжение при незамкнутом контуре.
-        contour = TryStitchFallback(
-                   contour,
-                   sources
-                       .Where(source =>
-                           blackStartIds.Contains(source.SourceId)
-                           && !droppedIds.Contains(source.SourceId)
-                           && !columnIds.Contains(source.SourceId)
-                           && !arcIds.Contains(source.SourceId))
-                       .ToList(),
-                   _facadeExtendMax)
-               ?? contour;
+        var excludedIds = new HashSet<long>(droppedIds.Count + columnIds.Count + arcIds.Count);
+        foreach (var id in droppedIds)
+            excludedIds.Add(id);
+        foreach (var id in columnIds)
+            excludedIds.Add(id);
+        foreach (var id in arcIds)
+            excludedIds.Add(id);
+        
+        var filteredSources1 = new List<WallContourSourceSegment>();
+        foreach (var source in sources)
+        {
+            if (blackStartIds.Contains(source.SourceId) && !excludedIds.Contains(source.SourceId))
+                filteredSources1.Add(source);
+        }
+        
+        contour = TryStitchFallback(contour, filteredSources1, _facadeExtendMax) ?? contour;
 
-        contour = TryStitchFallback(
-                   contour,
-                   sources.Where(source => !droppedIds.Contains(source.SourceId)).ToList(),
-                   _maxExtension)
-               ?? contour;
+        var filteredSources2 = new List<WallContourSourceSegment>();
+        foreach (var source in sources)
+        {
+            if (!droppedIds.Contains(source.SourceId))
+                filteredSources2.Add(source);
+        }
+        
+        contour = TryStitchFallback(contour, filteredSources2, _maxExtension) ?? contour;
 
         // 4. Revit-линии (валидные стороны + оси висящих участков).
         double elevation = view.Origin.Z;
@@ -98,10 +124,15 @@ internal static class PerimeterContour
 
         List<ContourLine> contourLines = ToRevitContourLines(
             contour.Edges, sourceAxes, searchHosts, elevation, shortCurveTolerance);
-        IReadOnlyList<WallContourHangInfo> drawableHangs = contour.Hangs
-            .Where(hang => !columnIds.Contains(hang.SourceId) && !arcIds.Contains(hang.SourceId))
-            .ToList();
-        List<ContourLine> hangLines = ToRevitHangLines(sources, drawableHangs, sourceAxes, elevation, shortCurveTolerance);
+        
+        var drawableHangsList = new List<WallContourHangInfo>();
+        foreach (var hang in contour.Hangs)
+        {
+            if (!columnIds.Contains(hang.SourceId) && !arcIds.Contains(hang.SourceId))
+                drawableHangsList.Add(hang);
+        }
+        
+        List<ContourLine> hangLines = ToRevitHangLines(sources, drawableHangsList, sourceAxes, elevation, shortCurveTolerance);
 
         return new BuildResult(contourLines, hangLines);
     }
