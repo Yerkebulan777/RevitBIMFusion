@@ -10,7 +10,7 @@ internal sealed class DimensionTextLayoutSession(View view, TextOutlineSizing si
     private static readonly double AlongMarginFt = UnitManager.MmToFoot(1500);
     private static readonly double PerpendicularMarginFt = UnitManager.MmToFoot(3000);
 
-    private readonly List<TextOutline> _placedTextOutlines = CollectExistingOutlines(view, sizing, logger);
+    private readonly List<TextOutline> _placedTextOutlines = CollectExistingOutlines(view, sizing);
 
     internal void Place(Dimension dimension, DimensionTextLayoutContext context)
     {
@@ -28,23 +28,26 @@ internal sealed class DimensionTextLayoutSession(View view, TextOutlineSizing si
             IReadOnlyList<TextOutline> nearbyTexts = searchArea.SelectTextObstacles(_placedTextOutlines, chainStartIndex);
             DimensionTextLayoutDecision decision = DimensionTextLayoutPlanner.TryPlace(
                 line, target, sizing, nearbyElements, nearbyTexts);
-            DimensionSegment? segment = segments[target.SegmentIndex];
-
-            if (decision.IsPlaced
-                && DimensionTextShiftHelper.TrySetTextPosition(dimension, segment, ToXyz(decision.Position, dimension), decision.RequiresLeader, logger))
-            {
-                _placedTextOutlines.Add(decision.Outline);
-                continue;
-            }
-
-            _ = DimensionTextShiftHelper.TryResetTextPosition(dimension, segment, logger);
-            logger?.LogWarning(
-                "dimensions text no-space: dimension {DimensionId}, segment {SegmentIndex}, parallel {ParallelAttempts}, perpendicular {PerpendicularAttempts}",
-                dimension.Id,
-                decision.SegmentIndex,
-                decision.ParallelAttempts,
-                decision.PerpendicularAttempts);
+            Write(dimension, segments[target.SegmentIndex], decision);
         }
+    }
+
+    private void Write(Dimension dimension, DimensionSegment? segment, DimensionTextLayoutDecision decision)
+    {
+        if (decision.IsPlaced
+            && DimensionTextShiftHelper.TrySetTextPosition(dimension, segment, ToXyz(decision.Position, dimension), decision.RequiresLeader))
+        {
+            _placedTextOutlines.Add(decision.Outline);
+            return;
+        }
+
+        _ = DimensionTextShiftHelper.TryResetTextPosition(dimension, segment);
+        logger?.LogWarning(
+            "dimensions text no-space: dimension {DimensionId}, segment {SegmentIndex}, parallel {ParallelAttempts}, perpendicular {PerpendicularAttempts}",
+            dimension.Id,
+            decision.SegmentIndex,
+            decision.ParallelAttempts,
+            decision.PerpendicularAttempts);
     }
 
     private static List<TextOutline> CollectExistingOutlines(View hostView, TextOutlineSizing outlineSizing, ILogger? hostLogger)

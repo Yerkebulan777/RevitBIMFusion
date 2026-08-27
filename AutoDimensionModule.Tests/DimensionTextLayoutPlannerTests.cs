@@ -14,17 +14,45 @@ public class DimensionTextLayoutPlannerTests
     [Fact]
     public void FiveShortSegmentsAreAppliedFromBothGroupEdgesTowardCenter()
     {
-        IReadOnlyList<int> order = DimensionTextLayoutPlanner.GroupOrder(5);
+        DimensionTextLayoutLine line = HorizontalLine(
+            DimensionTextChainKind.Room,
+            Short(0, 0),
+            Short(1, 10),
+            Short(2, 20),
+            Short(3, 30),
+            Short(4, 40));
 
-        Assert.Equal(new[] { 0, 4, 1, 3, 2 }, order);
+        Assert.Equal(
+            new[] { 0, 4, 1, 3, 2 },
+            DimensionTextLayoutPlanner.CreateTargets(line, Sizing).Select(static target => target.SegmentIndex));
     }
 
     [Fact]
-    public void GroupOfFiveUsesFourThreeAndTwoParallelSteps()
+    public void CandidateTableIsOriginThenThreeAlongThenHerringbone()
     {
-        Assert.Equal(4, DimensionTextLayoutPlanner.ParallelStepCount(groupSize: 5, rankFromEdge: 1));
-        Assert.Equal(3, DimensionTextLayoutPlanner.ParallelStepCount(groupSize: 5, rankFromEdge: 2));
-        Assert.Equal(2, DimensionTextLayoutPlanner.ParallelStepCount(groupSize: 5, rankFromEdge: 3));
+        Assert.Equal(
+            new OffsetCandidate[]
+            {
+                new(0, 0, 0),
+                new(1, 0, 0),
+                new(2, 0, 0),
+                new(3, 0, 0),
+                new(3, 1, 1),
+                new(3, -2, 2),
+                new(3, 3, 3),
+                new(3, -4, 4),
+                new(3, 5, 5),
+            },
+            DimensionTextLayoutPlanner.Candidates(isTerminal: false));
+        Assert.Equal(
+            new OffsetCandidate[]
+            {
+                new(0, 0, 0),
+                new(1, 0, 0),
+                new(2, 0, 0),
+                new(3, 0, 0),
+            },
+            DimensionTextLayoutPlanner.Candidates(isTerminal: true));
     }
 
     [Fact]
@@ -55,15 +83,9 @@ public class DimensionTextLayoutPlannerTests
 
         DimensionTextLayoutDecision decision = DimensionTextLayoutPlanner.TryPlace(line, edge, Sizing, [], []);
 
-        Assert.Equal(4, DimensionTextLayoutPlanner.ParallelStepCount(edge.GroupSize, edge.RankFromEdge));
+        Assert.Equal(4, edge.GroupSize - edge.RankFromEdge);
         Assert.Equal(3.75, AlongModule(5, 5, 5, 5, 5));
         Assert.Equal(new TopologyPoint(-15, 0), decision.Position);
-    }
-
-    [Fact]
-    public void PerpendicularRetriesAlternateAndGrow()
-    {
-        Assert.Equal(new[] { 1, -2, 3, -4, 5 }, DimensionTextLayoutPlanner.PerpendicularRetryMultipliers());
     }
 
     [Fact]

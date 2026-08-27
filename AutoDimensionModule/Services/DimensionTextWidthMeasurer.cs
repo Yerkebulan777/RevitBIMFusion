@@ -20,22 +20,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
 
     private const string ThreeDigitSample = "000";
 
-    private double? _threeDigitWidth;
     private TextOutlineSizing? _referenceOutline;
-
-    internal double MeasureWidth(string? valueString, DimensionTextShiftSizing sizing)
-    {
-        double estimatedWidth = sizing.MeasureWidth(valueString);
-        if (!DimensionTextWidthPolicy.IsThreeDigitNumber(valueString))
-        {
-            return estimatedWidth;
-        }
-
-        return DimensionTextWidthPolicy.Resolve(
-            valueString,
-            estimatedWidth,
-            _threeDigitWidth ??= MeasureThreeDigitWidth());
-    }
 
     internal TextOutlineSizing MeasureReferenceOutline()
     {
@@ -72,28 +57,6 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
             UnitManager.FootToMm(outline.Height),
             UnitManager.FootToMm(maxClearance));
         return outline;
-    }
-
-    private double MeasureThreeDigitWidth()
-    {
-        double totalWidth = 0;
-        int count = 0;
-        var measuredTypeIds = new HashSet<ElementId>();
-
-        foreach (DimensionTextWidthStyle style in styles)
-        {
-            if (!measuredTypeIds.Add(style.DimensionType.Id))
-            {
-                continue;
-            }
-
-            totalWidth += TryMeasureTextNoteWidth(style, ThreeDigitSample, out double measured)
-                ? measured
-                : style.Sizing.MeasureWidth(ThreeDigitSample);
-            count++;
-        }
-
-        return count == 0 ? 0 : totalWidth / count;
     }
 
     private bool TryMeasureTextNoteWidth(DimensionTextWidthStyle style, string sample, out double width)
