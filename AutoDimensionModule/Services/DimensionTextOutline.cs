@@ -35,6 +35,8 @@ internal readonly record struct TextOutline(TopologyPoint Center, TopologyPoint 
 
     internal TopologyPoint Perpendicular => new(-Axis.Y, Axis.X);
 
+    internal TextOutline WithCenter(TopologyPoint center) => this with { Center = center };
+
     internal bool Intersects(TextOutline other) => ToWorldBox().Intersects(other.ToWorldBox());
 
     internal bool Intersects(PlanElementOutline element) => ToWorldBox().Intersects(element);

@@ -10,6 +10,10 @@ internal sealed class DimensionTextLayoutSession(TextOutlineSizing sizing, PlanH
     private static readonly double AlongMarginFt = UnitManager.MmToFoot(1500);
     private static readonly double PerpendicularMarginFt = UnitManager.MmToFoot(3000);
 
+    // Плановые контуры остаются препятствиями для следующих цепочек. Здесь храним
+    // только подтверждённые Revit позиции для зелёного debug-контура.
+    internal List<TextOutline> PlacedOutlines { get; } = [];
+
     internal void Place(
         Dimension dimension,
         DimensionTextLayoutContext context,
@@ -33,15 +37,19 @@ internal sealed class DimensionTextLayoutSession(TextOutlineSizing sizing, PlanH
         }
 
         double alongStep = DimensionTextLayoutPlanner.AlongShiftModule(sizing.Width, line.Segments);
+        var placed = new List<PlacedTextOutline>();
         foreach (DimensionTextLayoutTarget target in DimensionTextLayoutPlanner.CreateTargets(line, sizing))
         {
             DimensionTextLayoutDecision decision = DimensionTextLayoutPlanner.TryPlaceAt(
                 line, target, sizing, nearbyElements, textBoxes, alongStep);
             if (Write(dimension, handles[target.SegmentIndex], decision))
             {
+                placed.Add(new PlacedTextOutline(target.SegmentIndex, handles[target.SegmentIndex], decision.Outline));
                 textBoxes.Add(decision.Outline.ToWorldBox());
             }
         }
+
+        RefreshPlacedOutlines(dimension, placed);
     }
 
     private bool Write(Dimension dimension, DimensionSegment? segment, DimensionTextLayoutDecision decision)
@@ -86,4 +94,29 @@ internal sealed class DimensionTextLayoutSession(TextOutlineSizing sizing, PlanH
             : 0;
         return TopologyXyz.ToXyz(point, z);
     }
+
+    private void RefreshPlacedOutlines(Dimension dimension, IReadOnlyList<PlacedTextOutline> placed)
+    {
+        if (placed.Count == 0)
+        {
+            return;
+        }
+
+        foreach (PlacedTextOutline outline in placed)
+        {
+            if (DimensionTextPositions.TryRead(dimension, outline.Segment, out XYZ position))
+            {
+                PlacedOutlines.Add(outline.Outline.WithCenter(TopologyXyz.ToTopologyPoint(position)));
+            }
+            else
+            {
+                logger?.LogWarning(
+                    "dimensions text outline skip: dimension {DimensionId}, segment {SegmentIndex}, confirmed text position unavailable",
+                    dimension.Id,
+                    outline.SegmentIndex);
+            }
+        }
+    }
+
+    private readonly record struct PlacedTextOutline(int SegmentIndex, DimensionSegment? Segment, TextOutline Outline);
 }

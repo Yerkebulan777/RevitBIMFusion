@@ -20,6 +20,20 @@ public class DimensionTextOutlineTests
     }
 
     [Fact]
+    public void RecenterUsesThePositionConfirmedByRevitWithoutChangingTheGlyphEnvelope()
+    {
+        var planned = new TextOutline(new TopologyPoint(3, -2), new TopologyPoint(1, 1), 8, 4);
+        var actualTextPosition = new TopologyPoint(10, 5);
+
+        TextOutline actual = planned.WithCenter(actualTextPosition);
+
+        Assert.Equal(actualTextPosition, actual.Center);
+        Assert.Equal(new TopologyPoint(1, 1), actual.Along);
+        Assert.Equal(8, actual.Width);
+        Assert.Equal(4, actual.Height);
+    }
+
+    [Fact]
     public void TouchingTextOutlinesCollide()
     {
         var left = new TextOutline(new TopologyPoint(0, 0), new TopologyPoint(1, 0), 10, 4);
