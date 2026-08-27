@@ -20,11 +20,7 @@ exclude:
       - "**/AdWindows.dll"
       - "**/UIFramework*.dll"
       - "**/CommonUtils/CommonUtils.csproj"
-      - "**/DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule/DrawingExpor
-if (Test-Path (Join-Path $root $old)) { Rename-Item (Join-Path $root $old) (Join-Path $root $new) }
-tModule.csproj"
+      - "**/DrawingExportModule/DrawingExportModule.csproj"
       - "**/WorkerBridge/WorkerBridge.csproj"
       - "**/RevitUtils/RevitUtils.csproj"
       - "**/RevitBIMFusion/RevitBIMFusion.csproj"
