@@ -103,22 +103,30 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
             return;
         }
 
+        TextOutlineSizing sizing = textWidthMeasurer.MeasureReferenceOutline();
         var metricsUnavailableSegments = new List<int>();
         foreach (PlacedTextOutline outline in placed)
         {
             if (DimensionTextPositions.TryRead(dimension, outline.Segment, out XYZ position))
             {
-                if (!textWidthMeasurer.TryMeasureGlyphMetrics(dimension, outline.Segment, out DimensionTextGlyphMetrics metrics))
+                bool onCurve = DimensionTextPositions.IsPointOnCurve(dimension.Curve, position);
+                if (textWidthMeasurer.TryMeasureGlyphMetrics(dimension, outline.Segment, out DimensionTextGlyphMetrics metrics))
+                {
+                    PlacedOutlines.Add(metrics.CreateOutline(
+                        outline.Outline,
+                        TopologyXyz.ToTopologyPoint(position),
+                        onCurve));
+                }
+                else
                 {
                     metricsUnavailableSegments.Add(outline.SegmentIndex);
-                    continue;
+                    TopologyPoint point = TopologyXyz.ToTopologyPoint(position);
+                    TopologyPoint up = outline.Outline.Perpendicular;
+                    TopologyPoint center = onCurve
+                        ? point + (up * ((sizing.Height / 2) + sizing.Clearance))
+                        : point;
+                    PlacedOutlines.Add(new TextOutline(center, outline.Outline.Along, sizing.Width, sizing.Height));
                 }
-
-                bool onCurve = DimensionTextPositions.IsPointOnCurve(dimension.Curve, position);
-                PlacedOutlines.Add(metrics.CreateOutline(
-                    outline.Outline,
-                    TopologyXyz.ToTopologyPoint(position),
-                    onCurve));
             }
             else
             {
@@ -132,7 +140,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         if (metricsUnavailableSegments.Count > 0)
         {
             logger?.LogWarning(
-                "dimensions text outline skip: dimension {DimensionId}, segments {SegmentIndices}, glyph metrics unavailable",
+                "dimensions text outline fallback: dimension {DimensionId}, segments {SegmentIndices}, glyph metrics unavailable",
                 dimension.Id,
                 metricsUnavailableSegments);
         }

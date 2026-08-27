@@ -76,20 +76,14 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
                 segment.Above, segment.Prefix, segment.ValueString, segment.Suffix, segment.Below);
         if (string.IsNullOrEmpty(text))
         {
-            metrics = default;
-            return false;
+            double? val = segment?.Value ?? (dimension.Segments.IsEmpty ? dimension.Value : null);
+            text = val.HasValue ? Math.Round(UnitManager.FootToMm(val.Value)).ToString() : ThreeDigitSample;
         }
 
         (long TypeId, string Text) key = (TopologyXyz.GetRawElementId(dimension.DimensionType.Id), text);
         if (_glyphs.TryGetValue(key, out metrics))
         {
             return true;
-        }
-
-        if (!TryMeasureTextNote(dimension.DimensionType, text, out TextNoteSize size))
-        {
-            metrics = default;
-            return false;
         }
 
         Parameter? offset = dimension.DimensionType.get_Parameter(BuiltInParameter.TEXT_DIST_TO_LINE);
@@ -108,8 +102,28 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
             return false;
         }
 
-        metrics = new DimensionTextGlyphMetrics(
-            size.Width, height, offset.AsDouble() * view.Scale, size.CenterFromAnchor);
+        double textOffset = offset.AsDouble() * view.Scale;
+        if (TryMeasureTextNote(dimension.DimensionType, text, out TextNoteSize size))
+        {
+            metrics = new DimensionTextGlyphMetrics(
+                size.Width, height, textOffset, size.CenterFromAnchor);
+        }
+        else
+        {
+            DimensionTextShiftSizing? matchingSizing = null;
+            foreach (DimensionTextWidthStyle style in styles)
+            {
+                if (style.DimensionType.Id == dimension.DimensionType.Id)
+                {
+                    matchingSizing = style.Sizing;
+                    break;
+                }
+            }
+
+            double width = matchingSizing?.MeasureWidth(text) ?? (height * 3);
+            metrics = new DimensionTextGlyphMetrics(width, height, textOffset, default);
+        }
+
         _glyphs[key] = metrics;
         return true;
     }
@@ -251,6 +265,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
 
     private static bool CopyTextAppearance(TextNoteType target, DimensionType source)
     {
+        bool anyCopied = false;
         foreach (BuiltInParameter parameterId in _textParameters)
         {
             Parameter? sourceParameter = source.get_Parameter(parameterId);
@@ -260,40 +275,42 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
                 || targetParameter.IsReadOnly
                 || targetParameter.StorageType != sourceParameter.StorageType)
             {
-                return false;
+                continue;
             }
 
             switch (sourceParameter.StorageType)
             {
                 case StorageType.String:
                     string? value = sourceParameter.AsString();
-                    if (value is null || !targetParameter.Set(value))
+                    if (value is not null && targetParameter.Set(value))
                     {
-                        return false;
+                        anyCopied = true;
                     }
 
-                    continue;
+                    break;
                 case StorageType.Double:
-                    if (!targetParameter.Set(sourceParameter.AsDouble()))
+                    if (targetParameter.Set(sourceParameter.AsDouble()))
                     {
-                        return false;
+                        anyCopied = true;
                     }
 
-                    continue;
+                    break;
                 case StorageType.Integer:
-                    if (!targetParameter.Set(sourceParameter.AsInteger()))
+                    if (targetParameter.Set(sourceParameter.AsInteger()))
                     {
-                        return false;
+                        anyCopied = true;
                     }
 
-                    continue;
-                default:
-                    return false;
+                    break;
             }
         }
 
         Parameter? textBoxVisibility = target.get_Parameter(BuiltInParameter.TEXT_BOX_VISIBILITY);
-        return textBoxVisibility is { IsReadOnly: false, StorageType: StorageType.Integer }
-            && textBoxVisibility.Set(0);
+        if (textBoxVisibility is { IsReadOnly: false, StorageType: StorageType.Integer })
+        {
+            textBoxVisibility.Set(0);
+        }
+
+        return anyCopied;
     }
 }
