@@ -105,10 +105,28 @@ public class DimensionTextLayoutPlannerTests
             .ToArray();
 
         Assert.Equal(
-            new[] { 0, 1, 2, 3 },
+            new[] { 2, 3, 0, 1 },
             DimensionTextLayoutPlanner.CreateTargets(line, Sizing).Select(static t => t.SegmentIndex));
-        Assert.Equal([0, 1], groups[0]);
-        Assert.Equal([3], groups[1]);
+        Assert.Equal([3], groups[0]);
+        Assert.Equal([0, 1], groups[1]);
+    }
+
+    [Fact]
+    public void LongSegmentsThenShortGroupsByGroupLengthAscending()
+    {
+        DimensionTextLayoutLine line = HorizontalLine(
+            DimensionTextChainKind.Room,
+            Short(0, 0),
+            Short(1, 10),
+            Long(2, 25),
+            Short(3, 45),
+            Short(4, 55),
+            Short(5, 65),
+            new DimensionTextLayoutSegment(6, 30, new TopologyPoint(90, 0)));
+
+        Assert.Equal(
+            new[] { 6, 2, 0, 1, 3, 5, 4 },
+            DimensionTextLayoutPlanner.CreateTargets(line, Sizing).Select(static target => target.SegmentIndex));
     }
 
     [Fact]

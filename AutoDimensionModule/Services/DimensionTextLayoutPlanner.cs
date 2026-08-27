@@ -71,6 +71,8 @@ internal static class DimensionTextLayoutPlanner
         return Math.Min(module, referenceWidth);
     }
 
+    // Порядок TryPlace: длинные сегменты по длине убыванию, затем короткие группы по сумме длин
+    // возрастанию; внутри группы — от краёв к центру. Геометрия группы (ранг, знак вдоль) от оси цепочки.
     internal static IReadOnlyList<DimensionTextLayoutTarget> CreateTargets(DimensionTextLayoutLine line, TextOutlineSizing sizing)
     {
         if (line.Segments.Count == 0)
@@ -81,52 +83,93 @@ internal static class DimensionTextLayoutPlanner
         ChainFrame frame = ChainFrame.From(line);
         List<DimensionTextLayoutSegment> ordered = new(line.Segments);
         ordered.Sort((left, right) => frame.Project(left.Center).CompareTo(frame.Project(right.Center)));
-        double chainCentre = (frame.Project(ordered[0].Center) + frame.Project(ordered[^1].Center)) / 2;
-        var targets = new List<DimensionTextLayoutTarget>(ordered.Count);
+        PlacementRuns runs = CollectRuns(ordered, sizing.Width);
+        runs.LongIndices.Sort((left, right) =>
+        {
+            int byLength = ordered[right].Length.CompareTo(ordered[left].Length);
+            return byLength != 0 ? byLength : left.CompareTo(right);
+        });
+        runs.ShortGroups.Sort(static (left, right) =>
+        {
+            int byLength = left.Length.CompareTo(right.Length);
+            return byLength != 0 ? byLength : left.Start.CompareTo(right.Start);
+        });
+
+        return EmitTargets(
+            ordered,
+            runs.LongIndices,
+            runs.ShortGroups,
+            frame,
+            (frame.Project(ordered[0].Center) + frame.Project(ordered[^1].Center)) / 2);
+    }
+
+    private static PlacementRuns CollectRuns(IReadOnlyList<DimensionTextLayoutSegment> ordered, double width)
+    {
+        var longIndices = new List<int>();
+        var shortGroups = new List<ShortGroup>();
         int i = 0;
         while (i < ordered.Count)
         {
-            if (ordered[i].Length >= sizing.Width)
+            if (ordered[i].Length >= width)
             {
-                targets.Add(LongTarget(ordered, i));
+                longIndices.Add(i);
                 i++;
                 continue;
             }
 
             int start = i;
-            while (i < ordered.Count && ordered[i].Length < sizing.Width)
+            double length = 0;
+            while (i < ordered.Count && ordered[i].Length < width)
             {
+                length += ordered[i].Length;
                 i++;
             }
 
-            AppendGroup(start, i - start);
+            shortGroups.Add(new ShortGroup(start, i - start, length));
         }
 
-        return targets;
+        return new PlacementRuns(longIndices, shortGroups);
+    }
 
-        void AppendGroup(int start, int groupSize)
+    private static IReadOnlyList<DimensionTextLayoutTarget> EmitTargets(
+        IReadOnlyList<DimensionTextLayoutSegment> ordered,
+        IReadOnlyList<int> longIndices,
+        IReadOnlyList<ShortGroup> shortGroups,
+        ChainFrame frame,
+        double chainCentre)
+    {
+        var targets = new List<DimensionTextLayoutTarget>(ordered.Count);
+        foreach (int sortedIndex in longIndices)
         {
-            foreach (int local in GroupOrder(groupSize))
+            targets.Add(LongTarget(ordered, sortedIndex));
+        }
+
+        foreach (ShortGroup group in shortGroups)
+        {
+            foreach (int local in GroupOrder(group.Size))
             {
-                int sortedIndex = start + local;
+                int sortedIndex = group.Start + local;
                 DimensionTextLayoutSegment segment = ordered[sortedIndex];
                 bool isFirst = sortedIndex == 0;
                 bool isLast = sortedIndex == ordered.Count - 1;
-                int rankFromEdge = Math.Min(local + 1, groupSize - local);
-                int alongSign = AlongSign(isFirst, isLast, groupSize, local, frame.Project(segment.Center), chainCentre);
-                targets.Add(new DimensionTextLayoutTarget(segment.Index, isFirst || isLast, true, groupSize, rankFromEdge, alongSign));
+                int rankFromEdge = Math.Min(local + 1, group.Size - local);
+                int alongSign = AlongSign(isFirst, isLast, group.Size, local, frame.Project(segment.Center), chainCentre);
+                targets.Add(new DimensionTextLayoutTarget(segment.Index, isFirst || isLast, true, group.Size, rankFromEdge, alongSign));
             }
         }
+
+        return targets;
     }
 
     internal static DimensionTextLayoutDecision TryPlace(DimensionTextLayoutLine line, DimensionTextLayoutTarget target, TextOutlineSizing sizing, IReadOnlyList<PlanElementOutline> elementObstacles, IReadOnlyList<TextOutline> textObstacles)
     {
-        DimensionTextLayoutSegment segment = line.Segments.First(item => item.Index == target.SegmentIndex);
+        DimensionTextLayoutSegment segment = line.Segments[target.SegmentIndex];
         ChainFrame frame = ChainFrame.From(line);
         double alongStep = AlongShiftModule(sizing.Width, line.Segments);
         double baseAlong = target.IsShort ? (target.GroupSize - target.RankFromEdge) * alongStep : 0;
         double basePerp = target.IsShort && !target.IsTerminal ? target.RankFromEdge * sizing.Height : 0;
         TopologyPoint origin = segment.Center + (frame.Along * (target.AlongSign * baseAlong)) + (frame.Perpendicular * basePerp);
+        PlanElementOutline[] textBoxes = WorldBoxes(textObstacles);
 
         if (TryRows(AlongCandidates, out DimensionTextLayoutDecision decision))
         {
@@ -147,7 +190,7 @@ internal static class DimensionTextLayoutPlanner
                 TopologyPoint position = origin
                     + (frame.Along * (target.AlongSign * candidate.AlongSteps * alongStep))
                     + (frame.Perpendicular * (candidate.PerpMultiplier * sizing.Height));
-                if (TryCandidate(position, frame.Along, sizing, elementObstacles, textObstacles, out TextOutline outline))
+                if (TryCandidate(position, frame.Along, sizing, elementObstacles, textBoxes, out TextOutline outline))
                 {
                     placed = Placed(
                         target.SegmentIndex,
@@ -206,20 +249,32 @@ internal static class DimensionTextLayoutPlanner
         return local < groupSize / 2 ? -1 : 1;
     }
 
-    private static bool TryCandidate(TopologyPoint position, TopologyPoint along, TextOutlineSizing sizing, IReadOnlyList<PlanElementOutline> elementObstacles, IReadOnlyList<TextOutline> textObstacles, out TextOutline outline)
+    private static PlanElementOutline[] WorldBoxes(IReadOnlyList<TextOutline> texts)
+    {
+        var boxes = new PlanElementOutline[texts.Count];
+        for (int i = 0; i < texts.Count; i++)
+        {
+            boxes[i] = texts[i].ToWorldBox();
+        }
+
+        return boxes;
+    }
+
+    private static bool TryCandidate(TopologyPoint position, TopologyPoint along, TextOutlineSizing sizing, IReadOnlyList<PlanElementOutline> elementObstacles, IReadOnlyList<PlanElementOutline> textBoxes, out TextOutline outline)
     {
         outline = new TextOutline(position, along, sizing.Width, sizing.Height);
+        PlanElementOutline box = outline.ToWorldBox();
         foreach (PlanElementOutline element in elementObstacles)
         {
-            if (outline.Intersects(element))
+            if (box.Intersects(element))
             {
                 return false;
             }
         }
 
-        foreach (TextOutline text in textObstacles)
+        foreach (PlanElementOutline text in textBoxes)
         {
-            if (outline.Intersects(text))
+            if (box.Intersects(text))
             {
                 return false;
             }
@@ -233,6 +288,10 @@ internal static class DimensionTextLayoutPlanner
 
     private static DimensionTextLayoutDecision Missed(int segmentIndex, int parallelAttempts, int perpendicularAttempts) =>
         new(segmentIndex, false, default, default, false, parallelAttempts, perpendicularAttempts);
+
+    private readonly record struct ShortGroup(int Start, int Size, double Length);
+
+    private readonly record struct PlacementRuns(List<int> LongIndices, List<ShortGroup> ShortGroups);
 
     private readonly record struct ChainFrame(TopologyPoint Along, TopologyPoint Perpendicular)
     {
