@@ -55,6 +55,17 @@ public class DimensionTextOutlineTests
     }
 
     [Fact]
+    public void GlyphCenterMovesFromDragPointAlongThePositiveConfirmedNormal()
+    {
+        var outline = new TextOutline(new TopologyPoint(0, 0), new TopologyPoint(1, 0), 8, 4);
+
+        TextOutline actual = outline.WithGlyphCenter(
+            new TopologyPoint(10, 20), new TopologyPoint(0, 2), 7);
+
+        Assert.Equal(new TopologyPoint(10, 27), actual.Center);
+    }
+
+    [Fact]
     public void GlyphCenterUsesOutlinePerpendicularWhenCurveNormalIsZero()
     {
         var outline = new TextOutline(new TopologyPoint(0, 0), new TopologyPoint(1, 0), 8, 4);

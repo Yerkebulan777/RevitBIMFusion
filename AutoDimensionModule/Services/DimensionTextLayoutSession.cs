@@ -5,12 +5,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal sealed class DimensionTextLayoutSession(
-    TextOutlineSizing sizing,
-    PlanHostSnapshot hosts,
-    List<TextOutline> _placedTextOutlines,
-    int viewScale,
-    ILogger? logger)
+internal sealed class DimensionTextLayoutSession(TextOutlineSizing sizing, PlanHostSnapshot hosts, List<TextOutline> _placedTextOutlines, int viewScale, ILogger? logger)
 {
     private static readonly double AlongMarginFt = UnitManager.MmToFoot(1500);
     private static readonly double PerpendicularMarginFt = UnitManager.MmToFoot(3000);
@@ -107,11 +102,17 @@ internal sealed class DimensionTextLayoutSession(
             return;
         }
 
+        DimensionType dimensionType = dimension.DimensionType;
+        double textHeight = dimensionType.get_Parameter(BuiltInParameter.TEXT_SIZE)?.AsDouble() * viewScale
+            ?? sizing.Height - (sizing.Clearance * 2);
+        double textOffset = dimensionType.get_Parameter(BuiltInParameter.TEXT_DIST_TO_LINE)?.AsDouble() * viewScale
+            ?? sizing.Clearance;
+        double glyphCenterOffset = (textHeight / 2) + textOffset;
         foreach (PlacedTextOutline outline in placed)
         {
             if (DimensionTextPositions.TryRead(dimension, outline.Segment, out XYZ position))
             {
-                PlacedOutlines.Add(ConfirmedOutline(dimension, position, outline.Outline));
+                PlacedOutlines.Add(ConfirmedOutline(dimension, position, outline.Outline, glyphCenterOffset));
             }
             else
             {
@@ -123,18 +124,14 @@ internal sealed class DimensionTextLayoutSession(
         }
     }
 
-    private TextOutline ConfirmedOutline(Dimension dimension, XYZ dragPoint, TextOutline planned)
+    private static TextOutline ConfirmedOutline(Dimension dimension, XYZ dragPoint, TextOutline planned, double glyphCenterOffset)
     {
         TopologyPoint normal = CurveNormal(dimension.Curve, dragPoint, planned);
         // TextPosition Revit задаёт точку перетаскивания, а не центр глифа.
-        double textHeight = dimension.DimensionType.get_Parameter(BuiltInParameter.TEXT_SIZE)?.AsDouble() * viewScale
-            ?? sizing.Height - (sizing.Clearance * 2);
-        double textOffset = dimension.DimensionType.get_Parameter(BuiltInParameter.TEXT_DIST_TO_LINE)?.AsDouble() * viewScale
-            ?? sizing.Clearance;
         return planned.WithGlyphCenter(
             TopologyXyz.ToTopologyPoint(dragPoint),
             normal,
-            (textHeight / 2) + textOffset);
+            glyphCenterOffset);
     }
 
     private static TopologyPoint CurveNormal(Curve curve, XYZ dragPoint, TextOutline planned)
