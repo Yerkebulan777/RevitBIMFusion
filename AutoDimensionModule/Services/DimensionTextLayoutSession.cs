@@ -114,11 +114,13 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
                     continue;
                 }
 
-                TopologyPoint normal = CurveNormal(dimension.Curve, position, outline.Outline);
+                IntersectionResult? hit = dimension.Curve.Project(position);
+                bool onCurve = hit is not null
+                    && TopologyXyz.ToTopologyPoint(position - hit.XYZPoint).Length <= 1e-9;
                 PlacedOutlines.Add(metrics.CreateOutline(
                     outline.Outline,
                     TopologyXyz.ToTopologyPoint(position),
-                    normal));
+                    onCurve));
             }
             else
             {
@@ -136,18 +138,6 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
                 dimension.Id,
                 metricsUnavailableSegments);
         }
-    }
-
-    private static TopologyPoint CurveNormal(Curve curve, XYZ dragPoint, TextOutline planned)
-    {
-        IntersectionResult? result = curve.Project(dragPoint);
-        if (result is null)
-        {
-            return planned.Perpendicular;
-        }
-
-        TopologyPoint normal = TopologyXyz.ToTopologyPoint(dragPoint - result.XYZPoint);
-        return normal.IsZeroLength() ? planned.Perpendicular : normal.Normalize();
     }
 
     private readonly record struct PlacedTextOutline(int SegmentIndex, DimensionSegment? Segment, TextOutline Outline);

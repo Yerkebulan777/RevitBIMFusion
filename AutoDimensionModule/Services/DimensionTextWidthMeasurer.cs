@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -8,7 +9,7 @@ internal readonly record struct DimensionTextWidthStyle(DimensionType DimensionT
 
 internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadOnlyList<DimensionTextWidthStyle> styles, ILogger? logger)
 {
-    private readonly record struct TextNoteSize(double Width, double Height);
+    private readonly record struct TextNoteSize(double Width, double Height, TopologyPoint CenterFromAnchor);
 
     private const string TemporaryTextTypePrefix = "RevitBIMFusion DIM measure ";
 
@@ -27,6 +28,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
     private TextNoteType? _baseTextNoteType;
     private bool _baseTextNoteTypeResolved;
     private TextOutlineSizing? _referenceOutline;
+    private readonly Dictionary<(long TypeId, string Text), DimensionTextGlyphMetrics> _glyphs = [];
 
     internal TextOutlineSizing MeasureReferenceOutline()
     {
@@ -72,21 +74,43 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
                 dimension.Above, dimension.Prefix, dimension.ValueString, dimension.Suffix, dimension.Below)
             : DimensionTextDisplayText.Format(
                 segment.Above, segment.Prefix, segment.ValueString, segment.Suffix, segment.Below);
-        if (string.IsNullOrEmpty(text)
-            || !TryMeasureTextNote(dimension.DimensionType, text, out TextNoteSize size))
+        if (string.IsNullOrEmpty(text))
+        {
+            metrics = default;
+            return false;
+        }
+
+        (long TypeId, string Text) key = (TopologyXyz.GetRawElementId(dimension.DimensionType.Id), text);
+        if (_glyphs.TryGetValue(key, out metrics))
+        {
+            return true;
+        }
+
+        if (!TryMeasureTextNote(dimension.DimensionType, text, out TextNoteSize size))
         {
             metrics = default;
             return false;
         }
 
         Parameter? offset = dimension.DimensionType.get_Parameter(BuiltInParameter.TEXT_DIST_TO_LINE);
-        if (offset is null)
+        Parameter? textSize = dimension.DimensionType.get_Parameter(BuiltInParameter.TEXT_SIZE);
+        if (offset is null || textSize is null)
         {
             metrics = default;
             return false;
         }
 
-        metrics = new DimensionTextGlyphMetrics(size.Width, size.Height, offset.AsDouble() * view.Scale);
+        // Высота глифа — TEXT_SIZE на виде; bbox TextNote выше из‑за interline и даёт сдвиг контура вверх.
+        double height = textSize.AsDouble() * view.Scale;
+        if (height <= 0)
+        {
+            metrics = default;
+            return false;
+        }
+
+        metrics = new DimensionTextGlyphMetrics(
+            size.Width, height, offset.AsDouble() * view.Scale, size.CenterFromAnchor);
+        _glyphs[key] = metrics;
         return true;
     }
 
@@ -114,6 +138,8 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
             }
 
             TextNote note = TextNote.Create(doc, view.Id, XYZ.Zero, text, textType.Id);
+            note.HorizontalAlignment = HorizontalTextAlignment.Center;
+            note.VerticalAlignment = VerticalTextAlignment.Middle;
             doc.Regenerate();
             if (!TryAlignBaseDirection(note))
             {
@@ -133,7 +159,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
                 return false;
             }
 
-            size = new TextNoteSize(width, height);
+            size = new TextNoteSize(width, height, CenterFromAnchor(note, box));
             return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
@@ -186,6 +212,41 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
         }
 
         return note.BaseDirection.Normalize().DotProduct(XYZ.BasisX) >= 1 - 1e-9;
+    }
+
+    private static TopologyPoint CenterFromAnchor(TextNote note, BoundingBoxXYZ box)
+    {
+        XYZ along = note.BaseDirection;
+        XYZ up = note.UpDirection;
+        if (along.GetLength() <= 1e-9 || up.GetLength() <= 1e-9)
+        {
+            return default;
+        }
+
+        XYZ coord = note.Coord;
+        XYZ alongUnit = along.Normalize();
+        XYZ upUnit = up.Normalize();
+        Transform transform = box.Transform;
+        XYZ min = box.Min;
+        XYZ max = box.Max;
+        double sumX = 0;
+        double sumY = 0;
+        XYZ[] locals =
+        [
+            new(min.X, min.Y, min.Z),
+            new(max.X, min.Y, min.Z),
+            new(min.X, max.Y, min.Z),
+            new(max.X, max.Y, min.Z),
+        ];
+        foreach (XYZ local in locals)
+        {
+            XYZ world = transform.OfPoint(local);
+            sumX += world.X;
+            sumY += world.Y;
+        }
+
+        XYZ delta = new XYZ(sumX / locals.Length, sumY / locals.Length, coord.Z) - coord;
+        return new TopologyPoint(delta.DotProduct(alongUnit), delta.DotProduct(upUnit));
     }
 
     private static bool CopyTextAppearance(TextNoteType target, DimensionType source)

@@ -29,11 +29,23 @@ internal static class DimensionTextDisplayText
     }
 }
 
-internal readonly record struct DimensionTextGlyphMetrics(double Width, double Height, double TextOffset)
+internal readonly record struct DimensionTextGlyphMetrics(
+    double Width, double Height, double TextOffset, TopologyPoint CenterFromAnchor = default)
 {
-    internal TextOutline CreateOutline(TextOutline planned, TopologyPoint dragPoint, TopologyPoint normal) =>
-        new TextOutline(dragPoint, planned.Along, Width, Height)
-            .WithGlyphCenter(dragPoint, normal, (Height / 2) + TextOffset);
+    // Эталон в рамке якоря TextPosition: с выноски якорь уже у глифа, на кривой — плюс отступ типа.
+    internal TextOutline CreateOutline(TextOutline planned, TopologyPoint dragPoint, bool onCurve)
+    {
+        TopologyPoint along = planned.Axis;
+        TopologyPoint up = planned.Perpendicular;
+        TopologyPoint anchor = onCurve
+            ? dragPoint + (up * ((Height / 2) + TextOffset))
+            : dragPoint;
+        return new TextOutline(
+            anchor + (along * CenterFromAnchor.X) + (up * CenterFromAnchor.Y),
+            planned.Along,
+            Width,
+            Height);
+    }
 }
 
 internal readonly record struct PlanElementOutline(TopologyPoint Min, TopologyPoint Max)
