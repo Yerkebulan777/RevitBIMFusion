@@ -61,8 +61,10 @@ internal sealed class DimensionTextLayoutSession(TextOutlineSizing sizing, PlanH
         var layoutSegments = new List<DimensionTextLayoutSegment>();
         var handles = new List<DimensionSegment?>();
         int index = 0;
+        bool anySegment = false;
         foreach (DimensionSegment segment in dimension.Segments)
         {
+            anySegment = true;
             if (!DimensionTextPositions.TryRead(dimension, segment, out XYZ position) || !segment.Value.HasValue)
             {
                 continue;
@@ -75,7 +77,10 @@ internal sealed class DimensionTextLayoutSession(TextOutlineSizing sizing, PlanH
 
         if (layoutSegments.Count == 0)
         {
-            if (!dimension.Value.HasValue || !DimensionTextPositions.TryRead(dimension, segment: null, out XYZ position))
+            // WHY: у цепочки Dimension.Value бросает тот же InvalidOperationException, что и IsLocked / TextPosition.
+            if (anySegment
+                || !dimension.Value.HasValue
+                || !DimensionTextPositions.TryRead(dimension, segment: null, out XYZ position))
             {
                 line = default;
                 segments = [];

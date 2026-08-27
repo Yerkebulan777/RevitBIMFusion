@@ -27,7 +27,7 @@ internal static class ExistingLinearDimensionCleaner
     private static void ApplyTo(Dimension dimension, TextOutlineSizing sizing, List<TextOutline> lockedOutlines, List<ElementId> deleteIds)
     {
         bool linear = dimension.DimensionType.StyleType == DimensionStyleType.Linear;
-        bool locked = linear && dimension.IsLocked;
+        bool locked = linear && TryReadLocked(dimension);
         (int gridReferences, int otherReferences) = linear && !locked
             ? CountReferences(dimension)
             : (0, 0);
@@ -69,6 +69,19 @@ internal static class ExistingLinearDimensionCleaner
         }
 
         return (grid, other);
+    }
+
+    // WHY: у цепочки getter IsLocked бросает InvalidOperationException — API не отдаёт lock; false, чтобы повторный запуск удалил прошлые цепочки.
+    private static bool TryReadLocked(Dimension dimension)
+    {
+        try
+        {
+            return dimension.IsLocked;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Autodesk.Revit.Exceptions.InvalidOperationException)
+        {
+            return false;
+        }
     }
 
     private static void AddLockedOutlines(Dimension dimension, TextOutlineSizing sizing, List<TextOutline> outlines)
