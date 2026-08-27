@@ -29,16 +29,19 @@ internal static class RoomLineDimensionIds
             }
         }
 
-        DimensionTextSearchArea area = DimensionTextSearchArea.FromLine(
-            RoomLineCornerJoin.PointAt(line, line.AlongMin),
-            RoomLineCornerJoin.PointAt(line, line.AlongMax),
-            pad,
-            pad);
-        foreach (DimensionIdSearchHost host in hosts)
+        if (hosts.Count > 0)
         {
-            if (host.Hits(area, line.Direction))
+            DimensionTextSearchArea area = DimensionTextSearchArea.FromLine(
+                RoomLineCornerJoin.PointAt(line, line.AlongMin),
+                RoomLineCornerJoin.PointAt(line, line.AlongMax),
+                pad,
+                pad);
+            foreach (DimensionIdSearchHost host in hosts)
             {
-                _ = ids.Add(host.Id);
+                if (host.Hits(area, line.Direction))
+                {
+                    _ = ids.Add(host.Id);
+                }
             }
         }
 

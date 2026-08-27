@@ -120,18 +120,17 @@ internal static class PerimeterContour
         // 4. Revit-линии (валидные стороны + оси висящих участков).
         double elevation = view.Origin.Z;
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
-        IReadOnlyList<DimensionIdSearchHost> searchHosts = hosts.ToSearchHosts();
 
         List<ContourLine> contourLines = ToRevitContourLines(
-            contour.Edges, sourceAxes, searchHosts, elevation, shortCurveTolerance);
-        
+            contour.Edges, sourceAxes, hosts, elevation, shortCurveTolerance);
+
         var drawableHangsList = new List<WallContourHangInfo>();
         foreach (var hang in contour.Hangs)
         {
             if (!columnIds.Contains(hang.SourceId) && !arcIds.Contains(hang.SourceId))
                 drawableHangsList.Add(hang);
         }
-        
+
         List<ContourLine> hangLines = ToRevitHangLines(sources, drawableHangsList, sourceAxes, elevation, shortCurveTolerance);
 
         return new BuildResult(contourLines, hangLines);
@@ -190,7 +189,7 @@ internal static class PerimeterContour
     private static List<ContourLine> ToRevitContourLines(
         IReadOnlyList<WallContourEdge> edges,
         IReadOnlyList<PerimeterLineDimensionIds.SourceAxis> sources,
-        IReadOnlyList<DimensionIdSearchHost> hosts,
+        PlanHostSnapshot hosts,
         double elevation,
         double shortCurveTolerance)
     {
@@ -254,7 +253,7 @@ internal static class PerimeterContour
 
             if (TryCreateLine(source.Start, source.End, elevation, shortCurveTolerance, out Line? line))
             {
-                hangLines.Add(new ContourLine(line!, CollectIds(source.Start, source.End, source.SourceId, sourceAxes, [])));
+                hangLines.Add(new ContourLine(line!, CollectIds(source.Start, source.End, source.SourceId, sourceAxes, hosts: null)));
             }
         }
 
@@ -293,45 +292,21 @@ internal static class PerimeterContour
         TopologyPoint end,
         long boundId,
         IReadOnlyList<PerimeterLineDimensionIds.SourceAxis> sources,
-        IReadOnlyList<DimensionIdSearchHost> hosts)
+        PlanHostSnapshot? hosts)
     {
         long[] boundIds = boundId == 0 ? [] : [boundId];
         RoomLineCornerJoin.AxisSpan span = SpanOf(start, end);
         IReadOnlyList<long> along = PerimeterLineDimensionIds.Collect(span, boundIds, sources, _collinearPerp);
+        if (hosts is null)
+        {
+            return along;
+        }
+
         var ids = new SortedSet<long>(along);
-        foreach (long id in CollectOutlineIds(start, end, hosts))
+        double pad = UnitManager.MmToFoot(DimensionThresholds.PerimeterCornerOutlineMm);
+        foreach (long id in hosts.CollectCornerIds(span, pad))
         {
             _ = ids.Add(id);
-        }
-
-        return [.. ids];
-    }
-
-    private static IReadOnlyList<long> CollectOutlineIds(
-        TopologyPoint start,
-        TopologyPoint end,
-        IReadOnlyList<DimensionIdSearchHost> hosts)
-    {
-        if (hosts.Count == 0)
-        {
-            return [];
-        }
-
-        double pad = UnitManager.MmToFoot(DimensionThresholds.PerimeterCornerOutlineMm);
-        RoomLineCornerJoin.AxisSpan span = SpanOf(start, end);
-        DimensionTextSearchArea area = DimensionTextSearchArea.FromLine(
-            RoomLineCornerJoin.PointAt(span, span.AlongMin),
-            RoomLineCornerJoin.PointAt(span, span.AlongMin),
-            pad,
-            pad);
-
-        var ids = new SortedSet<long>();
-        foreach (DimensionIdSearchHost host in hosts)
-        {
-            if (host.Hits(area, span.Direction))
-            {
-                _ = ids.Add(host.Id);
-            }
         }
 
         return [.. ids];

@@ -27,12 +27,12 @@ Ribbon: размеры на активном Floor Plan; для дебага —
 | `Services/PerimeterFindResult.cs` | `ElementIds` flood-набора (для `SelectedCount`) + сырые оси стен (`RawWallSegments`) + оси колонн (до merge — merge в `PerimeterContour`) |
 | `Services/PerimeterFacadePack.cs` | После flood: BFS до 5 слоёв по касанию **стен** (колонны не seed); `CoveredAlong` — ось пакета при пустом flood; net8-тесты |
 
-| `Services/PerimeterContour.cs` | Контур периметра: boxing дуг → выравнивание обшивки на стену ≥ 100 мм → merge (SourceId/ось толстой) → сопряжение углов → Revit `ContourLine` (`DimensionElementIds` = BoundId ∪ оси вдоль ∪ угловой Outline 100 мм). Пороги — приватные поля, мм→фут |
+| `Services/PerimeterContour.cs` | Контур периметра: boxing дуг → выравнивание обшивки на стену ≥ 100 мм → merge (SourceId/ось толстой) → сопряжение углов → Revit `ContourLine` (`DimensionElementIds` = BoundId ∪ оси вдоль ∪ угловой Outline на Cut Plane). Пороги — приватные поля, мм→фут |
 
 | `Services/PerimeterContourOffset.cs` | Простой offset каждой чёрной линии наружу на `PerimeterOffsetMm` (без удлинения концов); Id копируются; знак «наружу» — по flood-grid из шага 2, fallback — центроид; тот же знак пишется в `ContourLine.OutwardNormal` |
 
 | `Services/PerimeterLineDimensionIds.cs` | Шаг 3, после сопряжения: уникальные Id периметральной линии — старый сбор BoundId ∪ сырые оси стен/колонн вдоль (параллель `VectorHelper.IsParallel` / AlmostEqualTolerance, Δperp `ContourCollinearPerpMm`, overlap along включая концы) остаётся; угловой Outline `PerimeterCornerOutlineMm` (100×100 мм наружу от каждого торца: строго перпендикулярные стены и колонны по bbox) дополняет, не заменяет вдоль. Чистая геометрия без Revit API — линкуется в net8-тесты |
-| `Services/DimensionIdSearchHost.cs` | Кандидат Id: bbox + оси стен; колонна без фильтра ориентации. `Hits` по временному Outline. Чистая геометрия — net8-тесты |
+| `Services/DimensionIdSearchHost.cs` | Кандидат Id (tes-linked): bbox + оси стен; колонна без фильтра ориентации. `Hits` — AABB. На виде — `PlanSectionOutline.Intersects` + перпендикуляр |
 
 | `Services/DimensionLineOverhang.cs` | Чистая геометрия выноса концов размерной линии на `DimensionLineOverhangMm` с двух сторон (без Revit API — линкуется в net8-тесты). Вызов — `PlanLineDimensioner.TryCreate` перед `NewDimension` |
 | `Services/DimensionFacePick.cs` | Чистая геометрия: из параллельных граней стен с Δalong ≤ `NearbyParallelFaceMm` остаётся одна (тоньше; при равной толщине — длиннее). Один ElementId не исключение. Линкуется в net8-тесты |
@@ -45,7 +45,9 @@ Ribbon: размеры на активном Floor Plan; для дебага —
 
 | `Services/DimensionTextLayoutPlanner.cs` | Чистый планировщик: группы коротких, порядок краёв→центр, кандидаты «ёлочки», `TryPlace` одного текста без мутации препятствий; линкуется в net8-тесты |
 
-| `Services/PlanHostSnapshot.cs` / `PlanHostObstaclePolicy.cs` | Один снимок видимых `OST_Walls` / `OST_StructuralColumns` (до RB, bbox не меняется): привязка границ (шаг 2.5), Id размеров (углы периметра и Outline помещений) и раскладка текста. `ToSearchHosts` — чистые bbox/оси. Колонна-препятствие текста — всегда; стена — только при строгой параллели или перпендикуляре оси (`1e-9`) |
+| `Services/PlanSectionOutline.cs` | Обёртка `Autodesk.Revit.DB.Outline`: AABB на Cut Plane (`Max.Z` = cut + 1 мм). `Intersects` — нативный; параллель/перпендикуляр стен — отдельно |
+
+| `Services/PlanHostSnapshot.cs` / `PlanHostObstaclePolicy.cs` | Один снимок видимых `OST_Walls` / `OST_StructuralColumns` (до RB): хост несёт `PlanSectionOutline` на секущей. Id — `CollectPerpendicularIds` / `CollectCornerIds` (`Outline.Intersects` + перпендикуляр); текст — `CollectObstacles` (`Intersects` + параллель или перпендикуляр). Колонна-препятствие текста — всегда |
 
 | `Services/DimensionTextLayoutSession.cs` | Сеанс раскладки в TX Auto Dimension: эталон `00000`, существующие тексты вида, затем для каждого нового текста поиск → запись в Revit → немедленный Outline. Тексты текущей цепочки всегда в коллизиях (даже вне 1500/3000 мм); чужие тексты и стены/колонны — через область поиска. `no-space` и неудачная запись `TextPosition` — `ResetTextPosition()`, WRN, Outline не добавляется |
 
@@ -63,13 +65,13 @@ Ribbon: размеры на активном Floor Plan; для дебага —
 
 | `Services/RoomBoundaryCollector.cs` | Rooms + IFC finish (закрытие разрывов IFC-петли до привязки ElementId; квадрат 150×150 мм на секущей плана в середине сегмента, поиск видимых `OST_Walls` / `OST_StructuralColumns` по `view.Id`) + **вес** грани, одним проходом (дыра = не max-площадь → `RoomHole`/`Invisible` по видимости; внешний → `BoundaryWeightResolver.Resolve`) + отсев IFC-кривых с `ApproximateLength` < `PreMergeMinSegmentLengthMm` (25 мм, до Build, полигон не трогается) и без ElementId длиной ≤ `BoundaryNoIdSkipMaxMm` (50 мм, без лога) + orchestration **по комнате**: finish-`RoomLine` (Build, стадия 02 — без отсева по видимости) → дотяг коллинеарных разрывов (`RoomFinishGapCloser.Close`, стадия 02) → локальный merge (`MergeInsideRoom`: `Invisible` участвует только в строгой коллинеарной склейке 50 мм / 1 %; в комнате < 10 м² остаётся на снимке 02, не участвуя в merge). Offset + дотяг (03), общий merge и hole-пары + фильтр (shared/nested, затем длина/вес) + уникальные Id — вне этого файла, в `PlanDimensionCoordinator.CollectRoomBoundaries` |
 
-| `Services/RoomBoundaryElementProbe.cs` / `RoomBoundaryPlanProbe.cs` | Шаг 2.5: для IFC-сегмента ≥ 50 мм axis-aligned квадрат 150×150 мм в середине на Cut Plane. `Probe(PlanHostSnapshot, ViewPlan)` использует общий снимок стен/колонн (без второго collector). Стена проходит при пересечении квадратом и строгой параллельности либо перпендикулярности сегменту; колонна — по Outline. Победитель — ближайший по XY, равенство → меньший ElementId. `RoomBoundaryPlanProbe` — чистая 2D-геометрия (net8-тесты) |
+| `Services/RoomBoundaryElementProbe.cs` / `RoomBoundaryPlanProbe.cs` | Шаг 2.5: для IFC-сегмента ≥ 50 мм axis-aligned квадрат 150×150 мм в середине на Cut Plane. `Probe(PlanHostSnapshot)` — пересечение `PlanSectionOutline`; стена ещё параллельна либо перпендикулярна сегменту; колонна — по Outline. Победитель — ближайший по XY, равенство → меньший ElementId. `RoomBoundaryPlanProbe` — чистая 2D-геометрия (net8-тесты) |
 
 | `Services/RoomBoundaryFilter.cs` | `Apply` — стадия 07, **после** hole-пар (06→07 в оркестраторе): shared-дубли (sharedSmall) → вложенные встречные (параллель `VectorHelper.IsParallel` 1e-9, зазор <= 500 мм, along одной целиком внутри другой) → отсев по длине/весу (`MinLengthMmForWeight`). Из геометрической пары остаётся линия с большим `Rooms.Count`, при равенстве — длиннее, затем с большей суммой площадей `Rooms`; если и площади совпали — обе shared-линии остаются. Индекс shared-стен по **всем** граням, обязательны встречные нормали. Категориальных правил нет — категория свёрнута в вес при сборе. После `Apply` — `RoomLineDimensionIdCollector.Attach` (уникальные Id) |
 
 | `Services/RoomLineDimensionIds.cs` | Стадия **07**, после cull: уникальные Id — BoundId ∪ перпендикулярные finish-стыки на концах (Г / T, зазор ≤ 0.5 мм) ∪ строго перпендикулярные стены и колонны, чей bbox пересекает временный Outline (`RoomDimensionIdOutlineMm` 50 мм во все стороны; замена поиска пересечения оси стены с отрезком). Чистая геометрия без Revit API — линкуется в net8-тесты |
 
-| `Services/RoomLineDimensionIdCollector.cs` | Revit-обёртка стадии 07: `PlanHostSnapshot.ToSearchHosts` + исходные finish-сегменты всех линий → `RoomLineDimensionIds.Collect` → `RoomLine.DimensionElementIds` |
+| `Services/RoomLineDimensionIdCollector.cs` | Revit-обёртка стадии 07: BoundId ∪ стыки (`RoomLineDimensionIds.Collect`) ∪ `PlanHostSnapshot.CollectPerpendicularIds` (нативный Outline на Cut Plane + перпендикуляр) |
 
 | `Services/RoomBoundingFilter.cs` | Стадия 02: одно решение RB на стену (`ApplyTo`) — on утеплитель и видимые ≥ `RoomBoundingWallOnMinWidthMm` (100 мм); off не ставится; оркестратор коммитит TX (авто-regen), on остаётся в модели; витраж/группа — `BoundaryWeightResolver.IsCurtain` |
 

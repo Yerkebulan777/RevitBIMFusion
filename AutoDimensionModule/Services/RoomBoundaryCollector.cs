@@ -64,7 +64,7 @@ internal static class RoomBoundaryCollector
     // finish-снимок отдельно не нужен. Offset + дотяг/отсев (03) и шаги 6–7 — в CollectRoomBoundaries.
     public static List<RoomLine> CollectBoundaryLines(IEnumerable<Room> rooms, ViewPlan view, PlanHostSnapshot hosts, DimLog log)
     {
-        var state = new CollectState(view, new RoomBoundaryElementProbe.Probe(hosts, view), log);
+        var state = new CollectState(view, new RoomBoundaryElementProbe.Probe(hosts), log);
 
         foreach (Room room in rooms)
         {

@@ -3,7 +3,8 @@ using GeometryUtils;
 namespace AutoDimensionModule.Services;
 
 // Кандидат Id размера: bbox элемента и оси стен. Колонна — IsWall = false.
-// Чистая геометрия без Revit API — линкуется в net8-тесты.
+// Hits — AABB tes-linked. На виде пересечение — PlanSectionOutline (нативный Outline на Cut Plane)
+// плюс фильтр перпендикуляра. Чистая геометрия без Revit API — линкуется в net8-тесты.
 internal readonly record struct DimensionIdSearchHost(
     long Id,
     PlanElementOutline Box,

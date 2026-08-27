@@ -19,12 +19,12 @@ internal static class RoomBoundaryElementProbe
 
     internal sealed class Probe
     {
-        private readonly double _cutPlaneZ;
+        private readonly double _cutElevation;
         private readonly IReadOnlyList<PlanHostSnapshot.Host> _hosts;
 
-        public Probe(PlanHostSnapshot snapshot, ViewPlan view)
+        public Probe(PlanHostSnapshot snapshot)
         {
-            _cutPlaneZ = CutPlaneElevation(view);
+            _cutElevation = snapshot.CutElevation;
             _hosts = snapshot.Hosts;
         }
 
@@ -35,12 +35,19 @@ internal static class RoomBoundaryElementProbe
                 return ElementId.InvalidElementId;
             }
 
+            PlanSectionOutline probeBox = PlanSectionOutline.FromXy(
+                midpoint.X - _halfSizeFt,
+                midpoint.Y - _halfSizeFt,
+                midpoint.X + _halfSizeFt,
+                midpoint.Y + _halfSizeFt,
+                _cutElevation);
+
             ElementId best = ElementId.InvalidElementId;
             double bestDistance = double.PositiveInfinity;
 
             foreach (PlanHostSnapshot.Host host in _hosts)
             {
-                if (!OverlapsBox(host.ModelBox, midpoint))
+                if (!host.Section.Intersects(probeBox))
                 {
                     continue;
                 }
@@ -63,27 +70,6 @@ internal static class RoomBoundaryElementProbe
 
             return best;
         }
-
-        private bool OverlapsBox(BoundingBoxXYZ box, XYZ center)
-        {
-            XYZ min = box.Min;
-            XYZ max = box.Max;
-            return center.X - _halfSizeFt <= max.X + BoxEpsilonFt && min.X - BoxEpsilonFt <= center.X + _halfSizeFt
-                && center.Y - _halfSizeFt <= max.Y + BoxEpsilonFt && min.Y - BoxEpsilonFt <= center.Y + _halfSizeFt
-                && min.Z - BoxEpsilonFt <= _cutPlaneZ && _cutPlaneZ <= max.Z + BoxEpsilonFt;
-        }
-    }
-
-    private static double CutPlaneElevation(ViewPlan view)
-    {
-        PlanViewRange range = view.GetViewRange();
-        double offset = range.GetOffset(PlanViewPlane.CutPlane);
-        if (view.Document.GetElement(range.GetLevelId(PlanViewPlane.CutPlane)) is Level level)
-        {
-            return level.ProjectElevation + offset;
-        }
-
-        return (view.GenLevel?.ProjectElevation ?? view.Origin.Z) + offset;
     }
 
     private static bool TryCreateSquare(XYZ midpoint, IList<XYZ> points, out RoomBoundaryPlanProbe.ProbeSquare square)

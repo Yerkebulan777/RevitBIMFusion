@@ -13,6 +13,10 @@ internal readonly record struct PlanElementOutline(TopologyPoint Min, TopologyPo
         Max,
         new TopologyPoint(Min.X, Max.Y),
     ];
+
+    internal bool Intersects(PlanElementOutline other) =>
+        Max.X >= other.Min.X && Min.X <= other.Max.X
+        && Max.Y >= other.Min.Y && Min.Y <= other.Max.Y;
 }
 
 internal readonly record struct TextOutline(TopologyPoint Center, TopologyPoint Along, double Width, double Height)
@@ -90,7 +94,26 @@ internal readonly record struct DimensionTextSearchArea(TopologyPoint Center, To
 
     internal bool Intersects(TextOutline other) => ToOutline().Intersects(other);
 
-    internal bool Intersects(PlanElementOutline element) => ToOutline().Intersects(element);
+    // AABB обёрнутой полосы — тот же XY, что у нативного Outline на Cut Plane.
+    internal bool Intersects(PlanElementOutline element) => ToWorldBox().Intersects(element);
+
+    internal PlanElementOutline ToWorldBox()
+    {
+        IReadOnlyList<TopologyPoint> corners = ToOutline().Corners();
+        double minX = corners[0].X;
+        double maxX = corners[0].X;
+        double minY = corners[0].Y;
+        double maxY = corners[0].Y;
+        for (int i = 1; i < corners.Count; i++)
+        {
+            minX = Math.Min(minX, corners[i].X);
+            maxX = Math.Max(maxX, corners[i].X);
+            minY = Math.Min(minY, corners[i].Y);
+            maxY = Math.Max(maxY, corners[i].Y);
+        }
+
+        return new PlanElementOutline(new TopologyPoint(minX, minY), new TopologyPoint(maxX, maxY));
+    }
 
     internal IReadOnlyList<TextOutline> SelectTextObstacles(IReadOnlyList<TextOutline> placed, int chainStartIndex)
     {

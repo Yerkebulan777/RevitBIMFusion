@@ -1,19 +1,19 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Revit-обёртка стадии 07: снимок стен/колонн + исходные finish-сегменты → чистый Collect
-// (BoundId ∪ стыки на концах ∪ Outline перпендикулярных стен и колонн).
+// Revit-обёртка стадии 07: BoundId ∪ стыки (Collect без хостов) ∪ нативный Outline на Cut Plane
+// плюс фильтр перпендикуляра (`PlanHostSnapshot.CollectPerpendicularIds`).
 internal static class RoomLineDimensionIdCollector
 {
     private static readonly double PadFt = UnitManager.MmToFoot(DimensionThresholds.RoomDimensionIdOutlineMm);
 
     public static List<RoomLine> Attach(IReadOnlyList<RoomLine> lines, PlanHostSnapshot hosts)
     {
-        IReadOnlyList<DimensionIdSearchHost> searchHosts = hosts.ToSearchHosts();
         var ownSegments = new List<List<RoomLineDimensionIds.BoundSegment>>(lines.Count);
         var neighbors = new List<RoomLineDimensionIds.BoundSegment>();
         foreach (RoomLine line in lines)
@@ -27,15 +27,20 @@ internal static class RoomLineDimensionIdCollector
         for (int index = 0; index < lines.Count; index++)
         {
             RoomLine line = lines[index];
-            result.Add(line with
+            RoomLineCornerJoin.AxisSpan span = new(
+                line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
+            var ids = new SortedSet<long>(RoomLineDimensionIds.Collect(span, [], ownSegments[index], neighbors, PadFt));
+            foreach (long id in hosts.CollectPerpendicularIds(
+                RoomLineCornerJoin.PointAt(span, span.AlongMin),
+                RoomLineCornerJoin.PointAt(span, span.AlongMax),
+                PadFt,
+                PadFt,
+                line.Direction))
             {
-                DimensionElementIds = RoomLineDimensionIds.Collect(
-                    new(line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset),
-                    searchHosts,
-                    ownSegments[index],
-                    neighbors,
-                    PadFt),
-            });
+                _ = ids.Add(id);
+            }
+
+            result.Add(line with { DimensionElementIds = [.. ids] });
         }
 
         return result;
