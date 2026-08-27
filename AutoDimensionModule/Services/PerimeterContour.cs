@@ -286,11 +286,11 @@ internal static class PerimeterContour
             return [];
         }
 
-        double pad = UnitManager.MmToFoot(DimensionThresholds.RoomDimensionIdOutlineMm);
+        double pad = UnitManager.MmToFoot(DimensionThresholds.PerimeterCornerOutlineMm);
         RoomLineCornerJoin.AxisSpan span = SpanOf(start, end);
         DimensionTextSearchArea area = DimensionTextSearchArea.FromLine(
             RoomLineCornerJoin.PointAt(span, span.AlongMin),
-            RoomLineCornerJoin.PointAt(span, span.AlongMax),
+            RoomLineCornerJoin.PointAt(span, span.AlongMin),
             pad,
             pad);
 

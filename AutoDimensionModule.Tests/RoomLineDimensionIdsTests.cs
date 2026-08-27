@@ -66,8 +66,8 @@ public class RoomLineDimensionIdsTests
     }
 
     [Fact]
-    public void OutlinePaddingIsOneHundredFiftyMm() =>
-        Assert.Equal(150, DimensionThresholds.RoomDimensionIdOutlineMm);
+    public void OutlinePaddingIsFiftyMm() =>
+        Assert.Equal(50, DimensionThresholds.RoomDimensionIdOutlineMm);
 
     [Theory]
     [InlineData(0)]
