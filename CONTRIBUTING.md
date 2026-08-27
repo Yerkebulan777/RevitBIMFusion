@@ -59,7 +59,7 @@ See [`STYLEGUIDE.md`](STYLEGUIDE.md) for coding conventions.
 ## PR Rules
 
 1. Branch from `master`.
-2. Build `Debug.R23`; run `/build-all-revit` manually before releases or cross-target changes.
+2. Build `Debug.R23`; before releases or cross-target changes run the full matrix manually: `Debug.R19`, `Debug.R23`, `Debug.R26`.
 3. New modules require module-level `AGENTS.md`.
 4. WorkerBridge production changes must be checked against `Docs/BimPluginContract.md` and XML Schema.
 5. User-facing changes must be documented in the PR description (there is no `CHANGELOG.md` yet; add one when releasing).
@@ -68,8 +68,8 @@ See [`STYLEGUIDE.md`](STYLEGUIDE.md) for coding conventions.
 
 ### 1. Build and CI
 
-- [ ] Automatic `Debug.R23` build passes with 0 errors.
-- [ ] Qodana analysis on `Debug.R26` introduces no new problems beyond `qodana.sarif.json` (`failThreshold` 10). Update the baseline when existing findings are fixed.
+- [ ] CI build (`Debug.R25`, `-warnaserror`) passes with 0 errors.
+- [ ] Qodana analysis on `Debug.R26` introduces no new problems beyond `qodana.sarif.json`. Update the baseline when existing findings are fixed.
 - [ ] Full `Debug.R19`/`Debug.R23`/`Debug.R26` matrix was run manually when the change affects target-specific code or a release.
 - [ ] `dotnet format --verify-no-changes` passes if CI didn't already check.
 

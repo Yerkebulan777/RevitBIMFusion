@@ -1,18 +1,10 @@
 # AGENTS.md
 
-Extends [`CLAUDE.md`](CLAUDE.md). **MUST follow** [`STYLEGUIDE.md`](STYLEGUIDE.md) for all code changes.
-
-Per-module guides: [`CLAUDE.md` → Module-Specific Documentation](CLAUDE.md#module-specific-documentation).
+Extends [`CLAUDE.md`](CLAUDE.md#projects). **MUST follow** [`STYLEGUIDE.md`](STYLEGUIDE.md) for all code changes.
 
 ## Запрет отката реализованного
 
 Не откатывай реализованное без подтверждения пользователя. Исключение — критическая ошибка; сначала объясни причину.
-
-## Slash Commands
-
-| Command | Description |
-|---------|-------------|
-| [`/build-revit-r23`](.opencode/command/build-revit-r23.md) | `dotnet format` + build `Debug.R23` |
 
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence

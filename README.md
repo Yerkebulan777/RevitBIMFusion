@@ -15,10 +15,13 @@ Revit add-in (2019–2026): export, WorkerBridge, auto-dimension. Explicit compo
 ```
 RevitBIMFusion/           Host
 CommonUtils/              Logging, files
+GeometryUtils/            Pure 2D geometry
 RevitUtils/               Revit helpers
-DrawingExportModule/             Export
+DrawingExportModule/      Export (PDF, DWG, NWC, IFC, DATA)
 WorkerBridge/             XML contract
 AutoDimensionModule/      Auto-dimension
+ProjectParametersExportModule/  Shared-parameters FOP export
+VerticalReinforcementModule/    Wall reinforcement
 ```
 
 Details: [`Docs/Architecture.md`](Docs/Architecture.md)
@@ -40,7 +43,6 @@ Build rules: [`CONTRIBUTING.md`](CONTRIBUTING.md), [`STYLEGUIDE.md`](STYLEGUIDE.
 | [`Docs/Architecture.md`](Docs/Architecture.md) | Structure, commands |
 | [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) | Worker XML contract |
 | [`Docs/AutoDimension.md`](Docs/AutoDimension.md) | Auto-dimension: overview + links to perimeter & rooms algorithms |
-| [`Docs/Master_Algorithm_Flow.md`](Docs/Master_Algorithm_Flow.md) | Auto-dimension: high-level pipeline navigation (stages 1–7) |
 | [`Docs/AutoDimension-Perimeter.md`](Docs/AutoDimension-Perimeter.md) | Perimeter: flood-fill, contour, Room Bounding |
 | [`Docs/AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md) | Rooms: IFC contour, offset, merge, filter, draw |
 | Module `AGENTS.md` | Per-module AI guides — see [`CLAUDE.md`](CLAUDE.md) |
