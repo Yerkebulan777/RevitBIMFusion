@@ -5,12 +5,10 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal sealed class DimensionTextLayoutSession(View view, TextOutlineSizing sizing, PlanHostSnapshot hosts, ILogger? logger)
+internal sealed class DimensionTextLayoutSession(TextOutlineSizing sizing, PlanHostSnapshot hosts, List<TextOutline> _placedTextOutlines, ILogger? logger)
 {
     private static readonly double AlongMarginFt = UnitManager.MmToFoot(1500);
     private static readonly double PerpendicularMarginFt = UnitManager.MmToFoot(3000);
-
-    private readonly List<TextOutline> _placedTextOutlines = CollectExistingOutlines(view, sizing);
 
     internal void Place(Dimension dimension, DimensionTextLayoutContext context)
     {
@@ -22,10 +20,18 @@ internal sealed class DimensionTextLayoutSession(View view, TextOutlineSizing si
         TopologyPoint along = TopologyXyz.ToTopologyPoint(context.Along);
         IReadOnlyList<PlanElementOutline> nearbyElements = hosts.CollectObstacles(along, searchArea);
         int chainStartIndex = _placedTextOutlines.Count;
+        IReadOnlyList<TextOutline> foreignTexts = searchArea.CollectForeignTextObstacles(_placedTextOutlines, chainStartIndex);
+        var nearbyTexts = new List<TextOutline>(foreignTexts.Count + line.Segments.Count);
 
         foreach (DimensionTextLayoutTarget target in DimensionTextLayoutPlanner.CreateTargets(line, sizing))
         {
-            IReadOnlyList<TextOutline> nearbyTexts = searchArea.SelectTextObstacles(_placedTextOutlines, chainStartIndex);
+            nearbyTexts.Clear();
+            nearbyTexts.AddRange(foreignTexts);
+            for (int i = chainStartIndex; i < _placedTextOutlines.Count; i++)
+            {
+                nearbyTexts.Add(_placedTextOutlines[i]);
+            }
+
             DimensionTextLayoutDecision decision = DimensionTextLayoutPlanner.TryPlace(
                 line, target, sizing, nearbyElements, nearbyTexts);
             Write(dimension, segments[target.SegmentIndex], decision);
@@ -50,43 +56,6 @@ internal sealed class DimensionTextLayoutSession(View view, TextOutlineSizing si
             decision.PerpendicularAttempts);
     }
 
-    private static List<TextOutline> CollectExistingOutlines(View hostView, TextOutlineSizing outlineSizing)
-    {
-        var outlines = new List<TextOutline>();
-        foreach (Dimension dimension in new FilteredElementCollector(hostView.Document, hostView.Id)
-                     .OfClass(typeof(Dimension))
-                     .Cast<Dimension>())
-        {
-            TopologyPoint along = dimension.Curve is Line curve
-                ? TopologyXyz.ToTopologyPoint(curve.Direction)
-                : new TopologyPoint(1, 0);
-            foreach (XYZ position in ReadTextPositions(dimension))
-            {
-                outlines.Add(new TextOutline(TopologyXyz.ToTopologyPoint(position), along, outlineSizing.Width, outlineSizing.Height));
-            }
-        }
-
-        return outlines;
-    }
-
-    private static IEnumerable<XYZ> ReadTextPositions(Dimension dimension)
-    {
-        bool anySegment = false;
-        foreach (DimensionSegment segment in dimension.Segments)
-        {
-            anySegment = true;
-            if (TryReadTextPosition(dimension, segment, out XYZ position))
-            {
-                yield return position;
-            }
-        }
-
-        if (!anySegment && TryReadTextPosition(dimension, segment: null, out XYZ whole))
-        {
-            yield return whole;
-        }
-    }
-
     private static bool TryBuildLine(Dimension dimension, DimensionTextLayoutContext context, out DimensionTextLayoutLine line, out IReadOnlyList<DimensionSegment?> segments, out DimensionTextSearchArea searchArea)
     {
         var layoutSegments = new List<DimensionTextLayoutSegment>();
@@ -94,7 +63,7 @@ internal sealed class DimensionTextLayoutSession(View view, TextOutlineSizing si
         int index = 0;
         foreach (DimensionSegment segment in dimension.Segments)
         {
-            if (!TryReadTextPosition(dimension, segment, out XYZ position) || !segment.Value.HasValue)
+            if (!DimensionTextPositions.TryRead(dimension, segment, out XYZ position) || !segment.Value.HasValue)
             {
                 continue;
             }
@@ -106,7 +75,7 @@ internal sealed class DimensionTextLayoutSession(View view, TextOutlineSizing si
 
         if (layoutSegments.Count == 0)
         {
-            if (!dimension.Value.HasValue || !TryReadTextPosition(dimension, segment: null, out XYZ position))
+            if (!dimension.Value.HasValue || !DimensionTextPositions.TryRead(dimension, segment: null, out XYZ position))
             {
                 line = default;
                 segments = [];
@@ -142,20 +111,6 @@ internal sealed class DimensionTextLayoutSession(View view, TextOutlineSizing si
         TopologyPoint first = layoutSegments[0].Center;
         TopologyPoint last = layoutSegments[^1].Center;
         return DimensionTextSearchArea.FromLine(first, last, AlongMarginFt, PerpendicularMarginFt);
-    }
-
-    private static bool TryReadTextPosition(Dimension dimension, DimensionSegment? segment, out XYZ position)
-    {
-        try
-        {
-            position = segment is not null ? segment.TextPosition : dimension.TextPosition;
-            return true;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-        {
-            position = XYZ.Zero;
-            return false;
-        }
     }
 
     private static XYZ ToXyz(TopologyPoint point, Dimension dimension)

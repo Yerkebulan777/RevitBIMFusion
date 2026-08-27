@@ -7,6 +7,19 @@ namespace AutoDimensionModule.Tests;
 public class DimensionTextOutlineTests
 {
     [Fact]
+    public void WorldBoxMatchesCornerExtents()
+    {
+        var text = new TextOutline(new TopologyPoint(3, -2), new TopologyPoint(1, 1), 8, 4);
+        PlanElementOutline fromCorners = PlanElementOutline.FromCorners(text.Corners());
+        PlanElementOutline fromBox = text.ToWorldBox();
+
+        Assert.Equal(fromCorners.Min.X, fromBox.Min.X, precision: 9);
+        Assert.Equal(fromCorners.Min.Y, fromBox.Min.Y, precision: 9);
+        Assert.Equal(fromCorners.Max.X, fromBox.Max.X, precision: 9);
+        Assert.Equal(fromCorners.Max.Y, fromBox.Max.Y, precision: 9);
+    }
+
+    [Fact]
     public void TouchingTextOutlinesCollide()
     {
         var left = new TextOutline(new TopologyPoint(0, 0), new TopologyPoint(1, 0), 10, 4);

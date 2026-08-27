@@ -52,8 +52,8 @@ public static class DimensionTextShiftHelper
         }
     }
 
-    // Критично: DIM_LEADER (+ HasLeader, где свойство есть в API) до TextPosition. Без выноски
-    // Revit проецирует текст обратно на dimension.Curve — сдвиг вне линии пропадает.
+    // Критично (Revit API, Docs/AutoDimension.md): DIM_LEADER, затем HasLeader (нет в R19), затем TextPosition.
+    // На каждый off-line сегмент: у цепочки HasLeader бросает; не кешировать DIM_LEADER по типу.
     private static void EnableOffLineText(Dimension dimension)
     {
         TryEnableDimLeader(dimension);

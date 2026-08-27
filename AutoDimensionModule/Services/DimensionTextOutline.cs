@@ -39,7 +39,20 @@ internal readonly record struct TextOutline(TopologyPoint Center, TopologyPoint 
 
     internal bool Intersects(PlanElementOutline element) => ToWorldBox().Intersects(element);
 
-    internal PlanElementOutline ToWorldBox() => PlanElementOutline.FromCorners(Corners());
+    // AABB повёрнутого прямоугольника: |axis| и |perp| = (|x|,|y|) / (|y|,|x|).
+    internal PlanElementOutline ToWorldBox()
+    {
+        TopologyPoint axis = Axis;
+        double halfWidth = Width / 2;
+        double halfHeight = Height / 2;
+        double absX = Math.Abs(axis.X);
+        double absY = Math.Abs(axis.Y);
+        double extentX = (absX * halfWidth) + (absY * halfHeight);
+        double extentY = (absY * halfWidth) + (absX * halfHeight);
+        return new PlanElementOutline(
+            new TopologyPoint(Center.X - extentX, Center.Y - extentY),
+            new TopologyPoint(Center.X + extentX, Center.Y + extentY));
+    }
 
     internal IReadOnlyList<TopologyPoint> Corners()
     {
@@ -49,8 +62,8 @@ internal readonly record struct TextOutline(TopologyPoint Center, TopologyPoint 
         [
             Center + along + across,
             Center + along - across,
-            Center - along + across,
             Center - along - across,
+            Center - along + across,
         ];
     }
 }
@@ -72,11 +85,23 @@ internal readonly record struct DimensionTextSearchArea(TopologyPoint Center, To
 
     internal IReadOnlyList<TextOutline> SelectTextObstacles(IReadOnlyList<TextOutline> placed, int chainStartIndex)
     {
+        List<TextOutline> nearby = CollectForeignTextObstacles(placed, chainStartIndex);
+        for (int i = chainStartIndex; i < placed.Count; i++)
+        {
+            nearby.Add(placed[i]);
+        }
+
+        return nearby;
+    }
+
+    internal List<TextOutline> CollectForeignTextObstacles(IReadOnlyList<TextOutline> placed, int chainStartIndex)
+    {
         var nearby = new List<TextOutline>();
-        for (int i = 0; i < placed.Count; i++)
+        int limit = Math.Min(chainStartIndex, placed.Count);
+        for (int i = 0; i < limit; i++)
         {
             TextOutline outline = placed[i];
-            if (i >= chainStartIndex || Intersects(outline))
+            if (Intersects(outline))
             {
                 nearby.Add(outline);
             }

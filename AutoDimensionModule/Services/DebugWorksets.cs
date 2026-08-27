@@ -11,13 +11,14 @@ internal sealed record DebugWorksets(
     ElementId CrossMerge,
     ElementId Final)
 {
-    // 01–07: ведущий ноль — иначе Revit сортирует лексикографически, и «10 …» встал бы перед «2 …».
+    // 01–08: ведущий ноль — иначе Revit сортирует лексикографически, и «10 …» встал бы перед «2 …».
     // Нумерация = порядок выполнения. 04/05 сняты: offset+дотяг живут на 03, финал — 07 Finish.
     public const string PerimeterName = "01 DIM Perim";
     public const string FinishName = "02 DIM Finish";
     public const string OffsetName = "03 DIM Offset";
     public const string CrossMergeName = "06 DIM CrossMerge";
     public const string FinalName = "07 DIM Finish";
+    public const string TextOutlineName = "08 DIM Text";
 
     // Промежуточные стадии 02/03/06 не рисуются. Итоговые 01/07 — тонкие DetailLine
     // (`PlanDebugLineHelper.ThinWeight`). Вид с шаблоном, блокирующим ВГ, пропускается молча.
@@ -35,6 +36,7 @@ internal sealed record DebugWorksets(
         OffsetName,
         CrossMergeName,
         FinalName,
+        TextOutlineName,
     ];
 
     // До ведущего нуля: иначе RemovePrevious не находит DetailLine прошлого плагина. Плюс имена
@@ -73,6 +75,7 @@ internal sealed record DebugWorksets(
     public static readonly Color OffsetColor = new(150, 198, 248);
     public static readonly Color CrossMergeColor = new(50, 115, 205);
     public static readonly Color FinalColor = new(8, 25, 80);
+    public static readonly Color TextOutlineColor = new(0, 0, 255);
 
     // Красный штрих нормали — элемент-оверрайд к линиям стиля `07 DIM Finish`, отдельной подкатегории нет.
     public static readonly Color NormalColor = new(255, 0, 0);

@@ -419,13 +419,13 @@ Merge — **внутри помещения**, только коллинеарн
 
 ## Отрисовка
 
-Не шаг конвейера: после стадии 7 TX размеров рисует тонкие `DetailLine` итога — offset-периметр (`01 DIM Perim`) и финал помещений (`07 DIM Finish`), вес `PlanDebugLineHelper.ThinWeight` (1). Стадии 02/03/06 и hang не рисуются.
+Не шаг конвейера: после стадии 7 TX размеров рисует тонкие `DetailLine` итога — offset-периметр (`01 DIM Perim`), финал помещений (`07 DIM Finish`) и синий контур глифа locked (`08 DIM Text`), вес `PlanDebugLineHelper.ThinWeight` (1). Стадии 02/03/06 и hang не рисуются.
 Сбор помещений к этому моменту уже закоммитил RB on. После Commit выделяются элементы offset-сторон периметра.
 
 0. Снятие прошлого запуска: удаляются `CurveElement` активного вида со стилем `RevitBIMFusion Debug`,
-   текущими `01 DIM …`…`07 DIM …`, прежними `1 DIM …`…`7 DIM …` (без ведущего нуля) и старыми
+   текущими `01 DIM …`…`08 DIM …`, прежними `1 DIM …`…`7 DIM …` (без ведущего нуля) и старыми
    `03 DIM Merge` / `04 DIM Offset` / `05 DIM Extend` / `05 DIM Invisible` / `05 DIM BeforeCull` / `05 DIM CrossMerge` / `06 DIM AfterCull` / `06 DIM Cull` / `07 DIM Cull` / `07 DIM Final` / `07 DIM Normal` / `08 DIM Final` / `08 DIM Normal`.
-   Создаются (если ещё нет) стили `01 DIM Perim` и `07 DIM Finish`. Пользовательские подкатегории
+   Создаются (если ещё нет) стили `01 DIM Perim`, `07 DIM Finish` и `08 DIM Text`. Пользовательские подкатегории
    линий не удаляются: Revit не сохраняет Delete+NewSubcategory того же имени в одной TX.
 1. Построение `Line` для размера: `CanonicalLineBuilder.Build` — along-пределы из merge (шаги 2 и 6) и дотягивания (шаг 3); вырожденный span ≈ 0 → пропуск. В `TryCreate` концы удлиняются на `DimensionLineOverhangMm` (50 мм).
 

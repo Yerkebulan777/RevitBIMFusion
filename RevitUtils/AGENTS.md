@@ -53,7 +53,7 @@ Legacy `RevitCommand`/`CommandContext` removed.
 | Grid/Flood-fill | `GridFloodFill` — occupancy grid + BFS flood-fill (`Build`/`MarkRectOccupied`/`MarkFilledRect`/`RunFloodFill`), пробы наружной стороны (`MeasureOutsideLength`, `OutsideIntervals`) |
 | Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()`; резолвит DLL из папки add-in (itextsharp и пр.). `FindMissingDependencies()` — проверка целостности деплоя на старте; LoadFrom неподписанных, которых ещё нет в домене (наши + Nice3point); уже загруженные и подписанные пакеты не трогает |
 
-**Критично (`DimensionTextShiftHelper`):** Перед записью `TextPosition` вне кривой включить `DIM_LEADER = 1` и `HasLeader = true` (в API 2019 свойства `HasLeader` нет — только `DIM_LEADER`). Иначе Revit вернёт текст на `dimension.Curve`. Не пропускать, не переставлять после позиции.
+**Критично (`DimensionTextShiftHelper`, Revit API):** до каждого off-line `TextPosition` — `DIM_LEADER = 1` на типе (иначе экземпляре), затем `HasLeader = true` (в API 2019 свойства нет). Иначе Revit вернёт текст на `dimension.Curve`. Не переставлять после позиции. Не кешировать `DIM_LEADER` по `DimensionType.Id`: у цепочки `HasLeader` часто бросает, выноска должна быть включена в момент каждой записи. Повторный `Set(1)` идемпотентен. Подробности — [`Docs/AutoDimension.md`](../Docs/AutoDimension.md) § «Критично: Revit API раскладки текста».
 
 > Merge параллельных линий — `GeometryUtils.ParallelLineMerger` + `CanonicalLine<T>` (не в RevitUtils).
 > `CreateSegment` требует **ортонормированную** пару `(Direction, Perpendicular)`; callers не строят пару

@@ -5,6 +5,7 @@ using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Ui;
 using CommonUtils.Helpers;
+using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -95,7 +96,9 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 // внутри группы — по длине (длинные первыми). Порядок считается чистым планировщиком
                 // DimensionPlacer.Plan; создание размеров — через DimensionCreator, раскладка текста — DimensionTextLayoutSession.
                 TextOutlineSizing outlineSizing = textWidthMeasurer.MeasureReferenceOutline();
-                var layout = new DimensionTextLayoutSession(view, outlineSizing, roomCollection.HostSnapshot, log.Logger);
+                List<TextOutline> lockedOutlines = ExistingLinearDimensionCleaner.Apply(view, outlineSizing);
+                DrawTextOutlineDebugLines(view, lockedOutlines, log.Logger);
+                var layout = new DimensionTextLayoutSession(outlineSizing, roomCollection.HostSnapshot, lockedOutlines, log.Logger);
                 var creator = new DimensionCreator(view, layout, log.Logger);
                 var perimeterPlacements = new List<DimensionPlacementLine>(perimeterLines.Count);
                 var roomPlacements = new List<DimensionPlacementLine>(roomLines.Count);
@@ -227,6 +230,38 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 out _,
                 "perimeter contour",
                 lineStyleId: lineStyleId);
+        }
+    }
+
+    private static void DrawTextOutlineDebugLines(View view, IReadOnlyList<TextOutline> outlines, ILogger? logger)
+    {
+        Document doc = view.Document;
+        ElementId styleId = PlanDebugLineHelper.EnsureLineStyle(
+            doc, DebugWorksets.TextOutlineName, DebugWorksets.TextOutlineColor);
+        double minLength = doc.Application.ShortCurveTolerance;
+        foreach (TextOutline outline in outlines)
+        {
+            IReadOnlyList<TopologyPoint> corners = outline.Corners();
+            for (int i = 0; i < corners.Count; i++)
+            {
+                XYZ a = TopologyXyz.ToXyz(corners[i]);
+                XYZ b = TopologyXyz.ToXyz(corners[(i + 1) % corners.Count]);
+                if (a.DistanceTo(b) < minLength)
+                {
+                    continue;
+                }
+
+                _ = PlanDebugLineHelper.TryDraw(
+                    doc,
+                    view,
+                    Line.CreateBound(a, b),
+                    DebugWorksets.TextOutlineColor,
+                    PlanDebugLineHelper.ThinWeight,
+                    logger,
+                    out _,
+                    "text outline",
+                    lineStyleId: styleId);
+            }
         }
     }
 
