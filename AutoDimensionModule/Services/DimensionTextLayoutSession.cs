@@ -50,7 +50,7 @@ internal sealed class DimensionTextLayoutSession(View view, TextOutlineSizing si
             decision.PerpendicularAttempts);
     }
 
-    private static List<TextOutline> CollectExistingOutlines(View hostView, TextOutlineSizing outlineSizing, ILogger? hostLogger)
+    private static List<TextOutline> CollectExistingOutlines(View hostView, TextOutlineSizing outlineSizing)
     {
         var outlines = new List<TextOutline>();
         foreach (Dimension dimension in new FilteredElementCollector(hostView.Document, hostView.Id)
@@ -60,7 +60,7 @@ internal sealed class DimensionTextLayoutSession(View view, TextOutlineSizing si
             TopologyPoint along = dimension.Curve is Line curve
                 ? TopologyXyz.ToTopologyPoint(curve.Direction)
                 : new TopologyPoint(1, 0);
-            foreach (XYZ position in ReadTextPositions(dimension, hostLogger))
+            foreach (XYZ position in ReadTextPositions(dimension))
             {
                 outlines.Add(new TextOutline(TopologyXyz.ToTopologyPoint(position), along, outlineSizing.Width, outlineSizing.Height));
             }
@@ -69,19 +69,19 @@ internal sealed class DimensionTextLayoutSession(View view, TextOutlineSizing si
         return outlines;
     }
 
-    private static IEnumerable<XYZ> ReadTextPositions(Dimension dimension, ILogger? hostLogger)
+    private static IEnumerable<XYZ> ReadTextPositions(Dimension dimension)
     {
         bool anySegment = false;
         foreach (DimensionSegment segment in dimension.Segments)
         {
             anySegment = true;
-            if (TryReadTextPosition(dimension, segment, hostLogger, out XYZ position))
+            if (TryReadTextPosition(dimension, segment, out XYZ position))
             {
                 yield return position;
             }
         }
 
-        if (!anySegment && TryReadTextPosition(dimension, segment: null, hostLogger, out XYZ whole))
+        if (!anySegment && TryReadTextPosition(dimension, segment: null, out XYZ whole))
         {
             yield return whole;
         }
@@ -94,7 +94,7 @@ internal sealed class DimensionTextLayoutSession(View view, TextOutlineSizing si
         int index = 0;
         foreach (DimensionSegment segment in dimension.Segments)
         {
-            if (!TryReadTextPosition(dimension, segment, hostLogger: null, out XYZ position) || !segment.Value.HasValue)
+            if (!TryReadTextPosition(dimension, segment, out XYZ position) || !segment.Value.HasValue)
             {
                 continue;
             }
@@ -106,7 +106,7 @@ internal sealed class DimensionTextLayoutSession(View view, TextOutlineSizing si
 
         if (layoutSegments.Count == 0)
         {
-            if (!dimension.Value.HasValue || !TryReadTextPosition(dimension, segment: null, hostLogger: null, out XYZ position))
+            if (!dimension.Value.HasValue || !TryReadTextPosition(dimension, segment: null, out XYZ position))
             {
                 line = default;
                 segments = [];
@@ -144,7 +144,7 @@ internal sealed class DimensionTextLayoutSession(View view, TextOutlineSizing si
         return DimensionTextSearchArea.FromLine(first, last, AlongMarginFt, PerpendicularMarginFt);
     }
 
-    private static bool TryReadTextPosition(Dimension dimension, DimensionSegment? segment, ILogger? hostLogger, out XYZ position)
+    private static bool TryReadTextPosition(Dimension dimension, DimensionSegment? segment, out XYZ position)
     {
         try
         {
@@ -153,7 +153,6 @@ internal sealed class DimensionTextLayoutSession(View view, TextOutlineSizing si
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            hostLogger?.LogDebug("dimensions text skip: dimension {DimensionId}", dimension.Id);
             position = XYZ.Zero;
             return false;
         }

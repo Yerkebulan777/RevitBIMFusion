@@ -85,6 +85,7 @@ public static class DimensionTextShiftHelper
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
+            // DIM_LEADER на типе/экземпляре может быть недоступен — запись позиции всё равно пробуем.
         }
     }
 }
