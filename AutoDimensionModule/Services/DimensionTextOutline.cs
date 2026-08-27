@@ -37,6 +37,12 @@ internal readonly record struct TextOutline(TopologyPoint Center, TopologyPoint 
 
     internal TextOutline WithCenter(TopologyPoint center) => this with { Center = center };
 
+    internal TextOutline WithGlyphCenter(TopologyPoint dragPoint, TopologyPoint normal, double offset)
+    {
+        TopologyPoint direction = normal.IsZeroLength() ? Perpendicular : normal.Normalize();
+        return WithCenter(dragPoint + (direction * offset));
+    }
+
     internal bool Intersects(TextOutline other) => ToWorldBox().Intersects(other.ToWorldBox());
 
     internal bool Intersects(PlanElementOutline element) => ToWorldBox().Intersects(element);
