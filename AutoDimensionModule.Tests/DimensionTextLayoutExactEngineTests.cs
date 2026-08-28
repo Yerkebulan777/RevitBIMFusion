@@ -234,6 +234,7 @@ public class DimensionTextLayoutExactEngineTests
         Assert.All(decisions, decision => Assert.True(decision.IsPlaced));
         Assert.True(decisions[0].Position.X < 0);
         Assert.True(decisions[2].Position.X > 10);
+        Assert.InRange(decisions[1].Position.X, decisions[0].Position.X, decisions[2].Position.X);
         Assert.Equal(0, decisions[0].Position.Y);
         Assert.False(decisions[0].RequiresLeader);
     }
