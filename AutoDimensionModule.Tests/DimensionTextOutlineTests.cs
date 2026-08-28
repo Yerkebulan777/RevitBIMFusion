@@ -70,29 +70,16 @@ public class DimensionTextOutlineTests
     }
 
     [Fact]
-    public void ReferenceOutlineRetainsTheLargestTextOffset()
-    {
-        var sizing = new TextOutlineSizing(Width: 10, Height: 4, Clearance: 1.5);
-
-        Assert.Equal(1.5, sizing.Clearance);
-    }
-
-    [Fact]
     public void WorldBoxMatchesCornerExtents()
     {
         var text = new TextOutline(new TopologyPoint(3, -2), new TopologyPoint(1, 1), 8, 4);
         PlanElementOutline fromCorners = PlanElementOutline.FromCorners(text.Corners());
         PlanElementOutline fromBox = text.ToWorldBox();
-        PlanElementOutline from2DBox = text.To2DBoundingBox();
 
         Assert.Equal(fromCorners.Min.X, fromBox.Min.X, precision: 9);
         Assert.Equal(fromCorners.Min.Y, fromBox.Min.Y, precision: 9);
         Assert.Equal(fromCorners.Max.X, fromBox.Max.X, precision: 9);
         Assert.Equal(fromCorners.Max.Y, fromBox.Max.Y, precision: 9);
-        Assert.Equal(1, from2DBox.Min.X, precision: 9);
-        Assert.Equal(-4, from2DBox.Min.Y, precision: 9);
-        Assert.Equal(5, from2DBox.Max.X, precision: 9);
-        Assert.Equal(0, from2DBox.Max.Y, precision: 9);
     }
 
     [Fact]

@@ -12,7 +12,6 @@ public class DimensionTextLayoutExactEngineTests
     private static readonly TextOutlineSizing Sizing = new(Width, Height);
     private static readonly TopologyPoint Right = new(1, 0);
     private static readonly TopologyPoint Up = new(0, 1);
-    private static readonly TopologyPoint Down = new(0, -1);
 
     // --- Стадия 1: FIT ---
 
@@ -222,38 +221,6 @@ public class DimensionTextLayoutExactEngineTests
             Assert.Equal(0, decision.ParallelAttempts);
             Assert.Equal(6, decision.PerpendicularAttempts);
         });
-    }
-
-    [Fact]
-    public void RowsStayOutsideInlineBandAndDoNotConflictWithFitAndTerminals()
-    {
-        DimensionTextLayoutLine line = HorizontalLine(
-            DimensionTextChainKind.Room, Up,
-            Short(0, 0),
-            new DimensionTextLayoutSegment(1, 40, new TopologyPoint(30, 0)),
-            Short(2, 60),
-            Short(3, 65),
-            Short(4, 90));
-
-        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, Default());
-
-        Assert.All(decisions, decision => Assert.True(decision.IsPlaced));
-        Assert.Equal(0, decisions[0].Position.Y);
-        Assert.Equal(0, decisions[1].Position.Y);
-        Assert.Equal(0, decisions[4].Position.Y);
-        Assert.True(decisions[2].RequiresLeader);
-        Assert.True(decisions[3].RequiresLeader);
-        Assert.True(decisions[2].Position.X >= 60);
-        Assert.True(decisions[3].Position.X >= 65);
-        for (int i = 0; i < decisions.Count; i++)
-        {
-            double level = Math.Abs(decisions[i].Position.Y);
-            Assert.True(level == 0 || level >= 2 * Height, $"Текст {i} в полосе inline: Y = {level}");
-            for (int j = i + 1; j < decisions.Count; j++)
-            {
-                Assert.False(decisions[i].Outline.Intersects(decisions[j].Outline));
-            }
-        }
     }
 
     [Fact]

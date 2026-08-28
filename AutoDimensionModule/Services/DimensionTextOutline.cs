@@ -91,10 +91,6 @@ internal readonly record struct TextOutline(TopologyPoint Center, TopologyPoint 
 
     internal bool Intersects(PlanElementOutline element) => ToWorldBox().Intersects(element);
 
-    internal PlanElementOutline To2DBoundingBox() => new(
-        new TopologyPoint(Center.X - (Width / 2), Center.Y - (Height / 2)),
-        new TopologyPoint(Center.X + (Width / 2), Center.Y + (Height / 2)));
-
     // AABB повёрнутого прямоугольника: |axis| и |perp| = (|x|,|y|) / (|y|,|x|).
     internal PlanElementOutline ToWorldBox()
     {
