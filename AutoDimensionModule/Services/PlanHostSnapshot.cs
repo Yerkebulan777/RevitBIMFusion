@@ -6,7 +6,8 @@ namespace AutoDimensionModule.Services;
 
 // Один снимок видимых стен и колонн активного вида: привязка границ (шаг 2.5),
 // Id размеров (Outline-полоса периметра и помещений) и раскладка размерного текста.
-// Id — нативный Outline на Cut Plane, без фильтра ориентации; текст — параллель или перпендикуляр.
+// Id — нативный Outline на Cut Plane, без фильтра ориентации.
+// Текст — Outline.Intersects и ось хоста строго параллельна или перпендикулярна размерной линии.
 internal sealed class PlanHostSnapshot
 {
     private static readonly BuiltInCategory[] HostCategories =
@@ -53,9 +54,12 @@ internal sealed class PlanHostSnapshot
 
             Curve? locationCurve = (element.Location as LocationCurve)?.Curve;
             bool isWall = element is Wall;
-            IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> axes = isWall
-                ? CollectWallAxes((Wall)element, locationCurve, shortCurveTolerance)
-                : [];
+            IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> axes = element switch
+            {
+                Wall => CollectCurveAxes(locationCurve, shortCurveTolerance),
+                FamilyInstance column => CollectColumnAxes(column, locationCurve, shortCurveTolerance),
+                _ => [],
+            };
             hosts.Add(new Host(
                 element.Id,
                 viewBox,
@@ -120,11 +124,6 @@ internal sealed class PlanHostSnapshot
 
     private static bool Participates(Host host, TopologyPoint dimensionDirection)
     {
-        if (!host.IsWall)
-        {
-            return true;
-        }
-
         foreach (RoomBoundaryPlanProbe.WallAxis axis in host.WallAxes)
         {
             if (PlanHostObstaclePolicy.IncludesWall(dimensionDirection, axis.End - axis.Start))
@@ -136,23 +135,56 @@ internal sealed class PlanHostSnapshot
         return false;
     }
 
-    private static IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> CollectWallAxes(Wall wall, Curve? locationCurve, double shortCurveTolerance)
+    private static IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> CollectColumnAxes(
+        FamilyInstance column,
+        Curve? locationCurve,
+        double shortCurveTolerance)
+    {
+        IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> fromCurve = CollectCurveAxes(locationCurve, shortCurveTolerance);
+        if (fromCurve.Count > 0)
+        {
+            return fromCurve;
+        }
+
+        Transform transform = column.GetTransform();
+        TopologyPoint origin = TopologyXyz.ToTopologyPoint(transform.Origin);
+        var axes = new List<RoomBoundaryPlanProbe.WallAxis>(2);
+        AddPlanAxis(axes, origin, transform.BasisX);
+        AddPlanAxis(axes, origin, transform.BasisY);
+        return axes;
+    }
+
+    private static IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> CollectCurveAxes(
+        Curve? locationCurve,
+        double shortCurveTolerance)
     {
         if (locationCurve is null)
         {
             return [];
         }
 
-        double halfWidth = BoundaryWeightResolver.IsCurtain(wall) ? 0 : wall.Width / 2.0;
         var axes = new List<RoomBoundaryPlanProbe.WallAxis>();
         foreach ((XYZ start, XYZ end) in CurveHelper.TessellateSegments(locationCurve, shortCurveTolerance))
         {
             axes.Add(new RoomBoundaryPlanProbe.WallAxis(
                 TopologyXyz.ToTopologyPoint(start),
-                TopologyXyz.ToTopologyPoint(end),
-                halfWidth));
+                TopologyXyz.ToTopologyPoint(end)));
         }
 
         return axes;
+    }
+
+    private static void AddPlanAxis(
+        List<RoomBoundaryPlanProbe.WallAxis> axes,
+        TopologyPoint origin,
+        XYZ basis)
+    {
+        TopologyPoint direction = TopologyXyz.ToTopologyPoint(basis);
+        if (direction.Length <= 1e-9)
+        {
+            return;
+        }
+
+        axes.Add(new RoomBoundaryPlanProbe.WallAxis(origin, origin + direction.Normalize()));
     }
 }

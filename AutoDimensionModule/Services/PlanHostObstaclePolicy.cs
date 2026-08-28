@@ -8,6 +8,11 @@ internal static class PlanHostObstaclePolicy
 
     internal static bool IncludesWall(TopologyPoint dimensionDirection, TopologyPoint wallDirection)
     {
+        if (dimensionDirection.IsZeroLength() || wallDirection.IsZeroLength())
+        {
+            return false;
+        }
+
         TopologyPoint dimension = dimensionDirection.Normalize();
         TopologyPoint wall = wallDirection.Normalize();
         return Math.Abs(dimension.Cross(wall)) < OrientationTolerance

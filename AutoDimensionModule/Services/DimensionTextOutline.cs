@@ -67,7 +67,7 @@ internal readonly record struct PlanElementOutline(TopologyPoint Min, TopologyPo
         return new PlanElementOutline(new TopologyPoint(minX, minY), new TopologyPoint(maxX, maxY));
     }
 
-    // AABB как у Autodesk.Revit.DB.Outline.Intersects по XY: касание = коллизия.
+    // Tes-linked XY нативного Autodesk.Revit.DB.Outline.Intersects: касание = коллизия.
     internal bool Intersects(PlanElementOutline other) =>
         Max.X >= other.Min.X && Min.X <= other.Max.X
         && Max.Y >= other.Min.Y && Min.Y <= other.Max.Y;

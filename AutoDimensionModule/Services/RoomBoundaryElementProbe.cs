@@ -8,8 +8,8 @@ namespace AutoDimensionModule.Services;
 // Шаг 2.5: axis-aligned квадрат BoundaryIdPlanProbeSizeMm в мировых XY на секущей Cut Plane,
 // центр = середина IFC-кривой.
 // Кандидаты стен/колонн активного вида и их плановая геометрия кэшируются один раз на прогон.
-// Стена должна пересечь квадрат конечной осевой полосой и быть параллельной либо перпендикулярной
-// IFC-сегменту. Колонна проверяется по Outline сечения на Cut Plane.
+// Пересечение — только нативный Outline на Cut Plane. Стена ещё параллельна либо перпендикулярна
+// IFC-сегменту.
 internal static class RoomBoundaryElementProbe
 {
     private static readonly double _halfSizeFt =
@@ -91,8 +91,7 @@ internal static class RoomBoundaryElementProbe
 
         square = new RoomBoundaryPlanProbe.ProbeSquare(
             TopologyXyz.ToTopologyPoint(midpoint),
-            direction,
-            _halfSizeFt);
+            direction);
         return true;
     }
 

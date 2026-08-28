@@ -4,42 +4,29 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryPlanProbe
 {
-    private const double OrientationTolerance = 1e-9;
+    internal readonly record struct ProbeSquare(TopologyPoint Center, TopologyPoint SegmentDirection);
 
-    // Квадрат axis-aligned в мировых XY; SegmentDirection задаёт только допустимую ориентацию стены.
-    internal readonly record struct ProbeSquare(TopologyPoint Center, TopologyPoint SegmentDirection, double HalfSize);
+    internal readonly record struct WallAxis(TopologyPoint Start, TopologyPoint End);
 
-    internal readonly record struct WallAxis(TopologyPoint Start, TopologyPoint End, double HalfWidth);
-
+    // Ориентация и дистанция до оси. Пересечение квадрата с хостом — PlanSectionOutline на виде.
     internal static bool TryWallDistance(ProbeSquare probe, WallAxis wall, out double distance)
     {
         distance = double.PositiveInfinity;
-        TopologyPoint segmentDirection = probe.SegmentDirection.Normalize();
         TopologyPoint wallDelta = wall.End - wall.Start;
         double wallLength = wallDelta.Length;
-        if (segmentDirection.Length <= 1e-9 || wallLength <= 1e-9)
+        if (wallLength <= 1e-9)
         {
             return false;
         }
 
         TopologyPoint wallDirection = wallDelta * (1.0 / wallLength);
-        if (!SegmentMergePredicate.AreParallel(segmentDirection, wallDirection, OrientationTolerance)
-            && Math.Abs(segmentDirection.Dot(wallDirection)) >= OrientationTolerance)
+        if (!PlanHostObstaclePolicy.IncludesWall(probe.SegmentDirection, wallDirection))
         {
             return false;
         }
 
-        TopologyPoint fromStart = probe.Center - wall.Start;
-        double along = fromStart.Dot(wallDirection);
-        double squareAlongReach = probe.HalfSize * (Math.Abs(wallDirection.X) + Math.Abs(wallDirection.Y));
-        if (!PlanarMath.IsWithinSegmentBand(along, wallLength, squareAlongReach))
-        {
-            return false;
-        }
-
-        var wallNormal = new TopologyPoint(-wallDirection.Y, wallDirection.X);
-        distance = Math.Abs(fromStart.Dot(wallNormal));
-        double squarePerpendicularReach = probe.HalfSize * (Math.Abs(wallNormal.X) + Math.Abs(wallNormal.Y));
-        return distance <= wall.HalfWidth + squarePerpendicularReach;
+        double along = Math.Max(0, Math.Min((probe.Center - wall.Start).Dot(wallDirection), wallLength));
+        distance = (probe.Center - (wall.Start + (wallDirection * along))).Length;
+        return true;
     }
 }
