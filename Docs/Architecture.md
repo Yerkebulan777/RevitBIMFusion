@@ -49,7 +49,7 @@ Commands run in `ToolkitResolveScope` (R23+ assembly resolve).
 public sealed class ExportPdfCommand : RevitApplicationCommand<ExportPdfHandler>;
 ```
 
-Handler implements `IApplicationCommandHandler.Execute(ExternalCommandData, out message)`. No `async/await`. Legacy `RevitCommand`/`CommandContext` removed.
+Handler implements `IApplicationCommandHandler.Execute(ExternalCommandData, out message)`. No `async/await`.
 
 ## Logging
 

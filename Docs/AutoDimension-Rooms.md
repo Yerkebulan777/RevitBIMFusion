@@ -413,7 +413,7 @@ Merge — **внутри помещения**, только коллинеарн
 
 Кандидаты стен/колонн — один `PlanHostSnapshot` на прогон (хост уже несёт Outline на секущей).
 Стыки finish на концах остаются; Outline набирает хосты по пересечению bbox.
-Чистая геометрия стыков — `RoomLineDimensionIds.Collect` (net8-тесты, без хостов на виде). После cull TX размеров вызывает `PlanLineDimensioner.TryCreate` по `RoomLine.DimensionElementIds`: цепочки помещений размещаются после периметра — сначала горизонтальные, затем вертикальные, внутри группы по длине (длинные первыми). Перед `NewDimension` линия удлиняется на `DimensionLineOverhangMm` (50 мм) с каждого конца; до сбора граней из Id остаются стены (`OST_Walls`) и колонны (`OST_StructuralColumns`) с `LevelId` = `view.GenLevel`; грань → reference, только если её Z пересекает view range (`TopClipPlane`…`ViewDepthPlane`); стена вдоль или поперёк → только грани с нормалью вдоль размерной линии (`HostObjectUtils.GetSideFaces`, иначе solid). Грани за пределами заданной линии отсекаются (центр грани, проекция на ось, до overhang). Параллельные грани стен с Δalong ≤ `NearbyParallelFaceMm` (25 мм) — одна ссылка (`DimensionFacePick`: тоньше; при равной толщине — длиннее). Along/Crossing — `LineDimensionWitness` (`VectorHelper` 1e-9); параллельность грани — `VectorHelper.IsParallel` (`CrossProduct.IsAlmostEqualTo(XYZ.Zero)`). Cut-edge торцов не берутся. < 2 ссылок → пропуск. Тип размера — выбранный в диалоге горизонтальный или вертикальный (`PlanDimensionOptions.ForDirection`). На каждый пропуск DBG `dimensions skip: {Reason}, refs {Refs}, faces {Faces}, edges {Edges}, ids {Ids}, miss {Miss}` (`no-ids` / `refs` / `create`); не стены/колонны — DBG `dimensions category-skip: {Ids}`; не этажа плана — DBG `dimensions level-skip: {Ids}`.
+Чистая геометрия стыков — `RoomLineDimensionIds.Collect` (net8-тесты, без хостов на виде). После cull TX размеров вызывает `PlanLineDimensioner.TryCreate` по `RoomLine.DimensionElementIds` — цепочки помещений размещаются после периметра: сначала горизонтальные, затем вертикальные, внутри группы по длине (длинные первыми). Полная механика создания (вынос концов, отбор граней, выбор типа, DBG-пропуски `dimensions skip` / `category-skip` / `level-skip`) — общая для периметра и помещений, эталон — [`AutoDimension.md` → «Создание размера»](AutoDimension.md#создание-размера-planlinedimensionertrycreate).
 
 ---
 
@@ -448,7 +448,7 @@ Merge — **внутри помещения**, только коллинеарн
 | `MergePerpGapMediumMm` | 500 мм | Δperp merge при 3 м < средняя L ≤ 5 м (шаги 2 и 6) |
 | `MergePerpGapCeilingMm` | 1000 мм | Δperp merge при средней L > 5 м |
 | `CollinearGapMm` | 1000 мм | along-gap при merge коллинеарных — периметр и finish-линии комнат (шаг 2). Для пар с участием `RoomHole` — × `RoomHoleMergeGapFactor` (3000 мм) |
-| `VectorHelper.IsParallel` / `IsPerpendicular` / `AreCoDirectional` | 1e-9 | параллельность / сонаправленность / «строго перпендикулярна» во всём room-конвейере (2.3, 2.5, 2.8, 2, 3, 6, 7): `|sin| < 1e-9`, нормали merge `Dot ≥ 1 − 1e-9` (как `XYZ.IsAlmostEqualTo`). Периметр — отдельно `ContourParallelToleranceDeg` 3°. Tes-linked без Revit — `SegmentMergePredicate` |
+| `VectorHelper.IsParallel` / `IsPerpendicular` / `AreCoDirectional` | 1e-9 | единый допуск угла room-конвейера — см. «Допуски угла» выше; периметр — отдельно `ContourParallelToleranceDeg` 3° |
 | `RoomHoleMergeGapFactor` | 3 | множитель `CollinearGapMm` для пар merge с `RoomHole` (шаг 2) |
 | `RoomHolePairMaxPerpMm` | 1500 мм | max \|Δperp\| для hole-пары без общей комнаты (шаг 6.1) |
 | `RoomHoleGridPriorityMm` | 3000 мм | Grid в пределах порога — цель конца `RoomHole` независимо от стен; дальше — ближайшая из Grid и стены ≥ 100 мм, стена дальше Grid → Grid (шаги 6.1 и 3) |
@@ -489,10 +489,7 @@ Merge — **внутри помещения**, только коллинеарн
 
 - Помещения берутся по всему уровню документа, а не только видимые на текущем виде.
 - Отладочные линии строятся по finish-границам (IFC-контур по чистовой отделке), а не по осям стен.
-- Отсев ровно в двух местах: шаг 2 (мусорные IFC-кривые < 25 мм), шаг 7 (длина/вес по `MinLengthMmForWeight` после геометрического фильтра; `Invisible` — всегда). Shared-дубли и вложенные встречные (7.2/7.3, исторически 6.2/6.3) — отдельные геометрические правила той же стадии, до отсева по весу.
-- Общий merge всех линий (комната не важна) — шаг 6 (`06 DIM CrossMerge`), после дотяга шага 3; финал — стадия 7 (`07 DIM Finish`).
-- Угол room-линий — `VectorHelper` 1e-9 (`XYZ.IsAlmostEqualTo`) на шагах 2.3 / 2.5 / 2.8 / 3 / 5 / 6 / 7. Периметр — 3°. Грани/рёбра размера — `VectorHelper.IsParallel` (`CrossProduct.IsAlmostEqualTo(XYZ.Zero)`), по оси элемента.
-- `InvisibleMergePerpMm` (50 мм) — пара с `Invisible` на шагах 2 (комната ≥ 10 м²) и 6; срез `Invisible always` — стадия 07, после геометрического фильтра.
+- Отсев ровно в двух местах и допуски угла — см. интро и «Допуски угла» выше; у периметра свои допуски (3°) — [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md).
 
 ---
 
@@ -509,11 +506,11 @@ Merge — **внутри помещения**, только коллинеарн
 | `CCW` / `CW` | Против / по часовой стрелке — направление обхода контура полигона помещения |
 | `HSV` | Цветовая модель (оттенок/насыщенность/яркость) — генерация разных цветов комнат в debug-режиме |
 | `Perpendicular` | Внутренняя нормаль к грани помещения (`TopologyPoint`, `GeometryUtils`) — направлена внутрь комнаты, ортонормирована с `Direction` (шаги 3 / 4 / 6) |
-| `VectorHelper` | Общий API угла (`IsParallel` / `IsPerpendicular` / `AreCoDirectional`, допуск `XYZ.IsAlmostEqualTo` 1e-9) для параллельности / сонаправленности / «строго перпендикулярна» во всём room-конвейере. Периметр — `ContourParallelToleranceDeg` 3°. Tes-linked без Revit — `SegmentMergePredicate` |
+| `VectorHelper` | Общий API угла room-конвейера (`IsParallel` / `IsPerpendicular` / `AreCoDirectional`) — см. «Допуски угла»; tes-linked без Revit — `SegmentMergePredicate` |
 | `along` / `alongMin` / `alongMax` | Координата точки вдоль оси линии (`DotProduct`/`Dot` с направлением) — пределы отрезка в канонической системе |
 | `PerpOffset` | Перпендикулярное смещение линии от начала координат (фут): до offset — finish-позиция (взвешенный центроид при merge); после `ApplyOffset` — позиция отрисовки |
 | `polygon-with-holes` | Полигон с «дырами»: внешний контур CCW, внутренние (колонны) CW — interior слева от обхода любого контура |
 | `RoomBoundarySegment` | Единый сегментный тип: одна тесселированная грань помещения — `Room`, `ElementId`, `BoundaryWeight`, Revit `Line` |
-| `RoomLine` | Единственная модель отладочной линии помещения: `Direction`, `Perpendicular` (`TopologyPoint`), `AlongMin`/`AlongMax`, `PerpOffset` и плоский список `Segments`; `Weight`/`Rooms`/`Dominant` вычисляются один раз при создании; на финале 07 — `DimensionElementIds` (BoundId ∪ перпендикулярные finish-стыки на концах ∪ любое пересечение Outline 150 мм, без дублей) |
-| `Weight` (вес) | `BoundaryWeight` — приоритет грани, `Insulation`(0) … `Invisible`(5), `RoomHole`(3) после `Finish`(2) — сегмент дыры не побеждает реальную грань при мерже: дыра IFC (не max-площадь) + видимость → `RoomHole`; иначе видимость, затем категория (`OST_RoomSeparationLines` → `Invisible`, не стена → `Auxiliary`), затем `ALL_MODEL_MODEL` («Группа модели», `Contains`), иначе толщина стены (≤ 50 Finish / ≤ 150 Wall / 0 и > 150 Auxiliary); отсев по длине — стадия 07, `Insulation` 50 / `Wall` 150 / `Finish` 300 / `RoomHole` 500 / `Auxiliary` 5000 / `Invisible` всегда |
+| `RoomLine` | Единственная модель отладочной линии помещения: `Direction`, `Perpendicular` (`TopologyPoint`), `AlongMin`/`AlongMax`, `PerpOffset` и плоский список `Segments`; `Weight`/`Rooms`/`Dominant` кэшируются при создании; на финале 07 — `DimensionElementIds` (состав — шаг 6.5) |
+| `Weight` (вес) | `BoundaryWeight` — приоритет грани `Insulation`(0) … `Invisible`(5); `RoomHole`(3) идёт после `Finish`(2), чтобы сегмент дыры не побеждал реальную грань при мерже. Присвоение — 2.5a, отсев по длине — стадия 07 (таблица `MinLengthMmForWeight` выше) |
 | `Room Bounding` | Параметр стены Revit: учитывать ли её при вычислении границ и площади помещения |

@@ -42,9 +42,12 @@ Build rules: [`CONTRIBUTING.md`](CONTRIBUTING.md), [`STYLEGUIDE.md`](STYLEGUIDE.
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Dev rules, PR |
 | [`Docs/Architecture.md`](Docs/Architecture.md) | Structure, commands |
 | [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) | Worker XML contract |
-| [`Docs/AutoDimension.md`](Docs/AutoDimension.md) | Auto-dimension: overview + links to perimeter & rooms algorithms |
+| [`Docs/Export.md`](Docs/Export.md) | Export algorithm — контракт: конвейер, пути, именование листов, инварианты |
+| [`Docs/AutoDimension.md`](Docs/AutoDimension.md) | Auto-dimension: overview + создание размера + links to perimeter & rooms algorithms |
 | [`Docs/AutoDimension-Perimeter.md`](Docs/AutoDimension-Perimeter.md) | Perimeter: flood-fill, contour, Room Bounding |
 | [`Docs/AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md) | Rooms: IFC contour, offset, merge, filter, draw |
+| [`Docs/AutoDimension-TextLayout.md`](Docs/AutoDimension-TextLayout.md) | Text layout: движок `Exact` (леммы, стадии, конфигурация) |
+| [`CONTEXT.md`](CONTEXT.md) | Domain vocabulary |
 | Module `AGENTS.md` | Per-module AI guides — see [`CLAUDE.md`](CLAUDE.md) |
 
 ## Versions

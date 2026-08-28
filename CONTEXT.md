@@ -2,25 +2,27 @@
 
 Shared language for architecture reviews and seam naming in RevitBIMFusion.
 Terms below are the concepts worth treating as first-class module boundaries.
+Full algorithms live in [`Docs/`](Docs) — here only the term, one-line meaning, and canonical doc.
 
 ## Auto-dimension pipeline (hottest subsystem)
 
-| Term | Meaning | Where it lives today |
-|------|---------|----------------------|
-| **Perimeter** | Flood-fill exterior envelope → contour → offset-side lines. | `AutoDimensionModule/Services/Perimeter*`; `GeometryUtils/WallContour*` (pure) |
-| **Room boundary** | Per-room IFC contour → finish lines → offset → merge → hole-pairs → cull → dimension ids. | `AutoDimensionModule/Services/RoomBoundaryCollector`, `RoomLine*`, `RoomHole*` |
-| **Dimension placement** | Ordering + creation of dimension chains (perimeter → horizontal → vertical, length-first) and overhang extension. | `PlanDimensionCoordinator` (transaction lambda) → deep module **DimensionPlacer** |
-| **DimensionPlacer** (agreed scope) | Pure (Revit-free) planner: `Plan(perimeter, rooms)` returns the placement order — perimeter by length desc, then horizontal rooms, then vertical rooms, each by length desc. The interface (`Plan`) is the test surface. The Revit binding (line build via `TryBuildDimensionLine`, type selection via `options.ForDirection`, creation + text shift) stays a thin step in `PlanDimensionCoordinator` behind `DimensionCreator`. Before `NewDimension`, `ExistingLinearDimensionCleaner` deletes unlocked linear dimensions that are not Grid-majority; locked text outlines seed layout collisions. | `AutoDimensionModule/Services/DimensionPlacer.cs` |
-| **DimensionCreator** (adapter) | `Dimension? Place(Line line, IReadOnlyList<long> ids, DimensionType type, DimensionTextLayoutContext context)` wraps `PlanLineDimensioner.TryCreate` + `DimensionTextLayoutSession.Place`. Placement order is asserted on the pure `DimensionPlacer.Plan` — a fake over Revit-typed `Place` cannot link into the net8 tests. | `AutoDimensionModule/Services/DimensionCreator.cs` |
-| **Label overflow / text shift** | Раскладка подписей: решётка origin / вдоль / ёлочка, first-fit AABB. Seed коллизий — Outline locked (`TextPosition`). **Критично (Revit API):** `DIM_LEADER`+`HasLeader` на каждый off-line сегмент до `TextPosition`. | `DimensionTextLayoutPlanner` + `DimensionTextLayoutSession` + `DimensionTextShiftHelper`; [`Docs/AutoDimension.md`](Docs/AutoDimension.md) § «Критично: Revit API раскладки текста» |
-| **LabelWidth** | Один снимок эталона `000` (max ширины/высоты двух выбранных типов). | `DimensionTextWidthMeasurer.MeasureReferenceOutline`, `DimensionTextShiftSizing` |
+| Term | Meaning | Canonical doc |
+|------|---------|---------------|
+| **Perimeter** | Flood-fill наружного контура → offset-контур → offset-стороны с `DimensionElementIds`. | [`Docs/AutoDimension-Perimeter.md`](Docs/AutoDimension-Perimeter.md) |
+| **Room boundary** | Per-room IFC finish-контур → вес → локальный merge → offset → общий merge → hole-пары/дубли → размерные Id. | [`Docs/AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md) |
+| **Dimension placement** | Порядок цепочек: периметр → горизонтальные комнаты → вертикальные, внутри группы по длине (длинные первыми). | [`Docs/AutoDimension.md`](Docs/AutoDimension.md) |
+| **DimensionPlacer** (seam) | Чистый (Revit-free) планировщик порядка — `Plan(perimeter, rooms)`. `Plan` — тестовая поверхность. | `AutoDimensionModule/Services/DimensionPlacer.cs` |
+| **DimensionCreator** (adapter) | `Place(line, ids, type, context)` = `PlanLineDimensioner.TryCreate` + раскладка текста; Revit-байндинг за адаптером. | `AutoDimensionModule/Services/DimensionCreator.cs` |
+| **Text layout** | Раскладка подписей: движки `Exact` (стадийный точный) и `FirstFit` (легаси); эталон `000`, seed коллизий — locked `TextPosition`. | [`Docs/AutoDimension-TextLayout.md`](Docs/AutoDimension-TextLayout.md) |
+| **Создание размера (TryCreate)** | Общий контракт периметра и помещений: вынос концов, отбор граней, Outline-полоса Id. | [`Docs/AutoDimension.md` → «Создание размера»](Docs/AutoDimension.md) |
 
 ## Foundation
 
 | Term | Meaning |
 |------|---------|
-| **Topology point** | Pure 2D point used by `GeometryUtils`; `TopologyXyz` is the single adapter converting Revit `XYZ` ↔ `TopologyPoint`. |
+| **Topology point** | Pure 2D point used by `GeometryUtils`; `TopologyXyz` — единственный адаптер `XYZ` ↔ `TopologyPoint`. |
 | **Adapter** | Thin Revit-coupled wrapper over pure logic (e.g. `PlanLineDimensioner`, `TopologyXyz`). The real decision lives behind it. |
+| **Frozen zone** | `RevitUtils`: полностью неиспользуемые классы не удалять; в используемых классах мёртвые методы и дубликаты можно. — [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) |
 
 ## Design vocabulary (from /codebase-design)
 

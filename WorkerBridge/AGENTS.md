@@ -17,32 +17,28 @@ Core/Contracts.cs, XmlIo.cs
 
 **Headless:** `REVITBIMFUSION_TASK_FILE` → `OnStartup` → one-shot `Idling` → `ExternalEvent` → `WorkerEventHandler` → `WorkerCommandHandler.Execute(..., isHeadless: true)`.
 
-Ribbon-кнопка Worker заменена на интерактивный Export (`RevitBIMFusion`): pulldown «EXPORT» с пунктами PDF/DWG/NWC/IFC/DATA → `ExportCommandHandler` → `ExportCoordinator` напрямую, без TaskFile/ResultFile. WorkerBridge остаётся headless-only.
+Интерактивный экспорт — ribbon pulldown «EXPORT» в `RevitBIMFusion` (`ExportCommandHandler` → `ExportCoordinator` напрямую, без TaskFile/ResultFile). WorkerBridge остаётся headless-only.
 
 **Core:** parse TaskFile → `CheckFreshResult` → `TaskExecutor` → write ResultFile to `task.ResultFilePath` → headless: delete task file + close Revit.
 
-**Kill-семантика:** `CloseRevitApplication` — только headless (`isHeadless`, env-var). Ручной запуск (file picker → `isHeadless: false`, ribbon Export) процесс не убивает. Подробно: [`BimPluginContract.md` §Kill-семантика](../Docs/BimPluginContract.md).
+**Kill-семантика, Startup Handoff, режимы запуска, коды команд** — эталон в [`BimPluginContract.md`](../Docs/BimPluginContract.md) (§Kill-семантика, §Revit Startup Handoff, §Команды); здесь не дублируется.
 
 Why `ExternalEvent`: Revit blocks `ActiveView` inside `Idling`; PDF activates views per sheet. See [`RevitBIMFusion/AGENTS.md`](../RevitBIMFusion/AGENTS.md).
 
 ## Critical Rules
 
+Operational invariants; поля XML и коды команд — только в контракте.
+
 - **No** `Revit.exe /command "WORKER"` — Revit opens `"WORKER"` as file name
-- Worker launches `Revit.exe /language RUS` (Russian locale) — see [`BimPluginContract.md` §Revit Startup Handoff](../Docs/BimPluginContract.md)
+- Worker launches `Revit.exe /language RUS` (Russian locale) — см. контракт §Revit Startup Handoff
 - Task path **only** via `REVITBIMFUSION_TASK_FILE` (per-process env, not machine-wide)
 - Env validation: absolute, `.xml`, exists, `Path.GetFullPath` == input
-- `resultFilePath` from TaskFile — never compute locally
-- Atomic write: `tmp` → delete + move (all TFM, no `overwrite: true`)
-- **No partial success** — incomplete export = `failed`
-- `OutputFiles` — single string (file or DWG folder)
-- Supported: `PDF`, `DWG`, `NWC`, `IFC`, `DATA` — mirror [`BimPluginContract.md`](../Docs/BimPluginContract.md)
-- `DIMENSION` — interactive only, not in Worker
-- RVT open: `TaskExecutor` with `Audit=true`, detach; never pass `.rvt` as Revit CLI arg
-- `options` — reserved, must be empty
+- Worker-режим определяется только наличием env (`TaskFilePathResolver.TryResolve`); ribbon-команды процесс не убивают
+- Auto-dimension (`DIM` в логах) — interactive only, **not** in Worker / TaskFile
 - `CheckFreshResult` — `Enum.TryParse<ExportType>` + `ExportRequest.FromRevitPath` (с `revitUsername` — имя без суффикса `_{пользователь}`) + `IsFreshOutputAvailable`; reuse request downstream (в т.ч. `LogManager.Initialize(request.RevitFileName, …)`)
 
 ## Pre-commit (Worker changes)
 
 1. `dotnet format --verify-no-changes`
 2. Build `Debug.R19`, `Debug.R23`, `Debug.R26`
-3. If `Contracts.cs`/`XmlIo.cs` touched — sync XSD schemas
+3. If `Contracts.cs`/`XmlIo.cs` touched — sync XSD schemas ([`Docs/TaskFile.schema.xsd`](../Docs/TaskFile.schema.xsd), [`Docs/ResultFile.schema.xsd`](../Docs/ResultFile.schema.xsd))

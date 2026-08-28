@@ -16,11 +16,6 @@ Stateless Revit API helpers — **стабилизационный слой дл
 
 > Ponytail-audit / «bloat review»: находки в полностью неиспользуемых классах (`CategoryHelper`, `ClashHelper`, `ElementTypeHelper`, `FamilyHelper`, `FamilyLoadOptions`, `GroupHelper`, `LevelHelper`, `ParameterHelper`, `RevitWorksetHelper`, `ScheduleHelper`, `SolidHelper`, `WallFaceReferenceHelper`) **не применять**. В используемых классах мёртвые методы удаляются по политике выше.
 
-**Методы-дубликаты (удалены 2026-08-20):**
-- `FamilyHelper.GetHost` / `GetParentFamily` — один в один `FamilyInstance.Host` / `SuperComponent`.
-- `ParameterHelper.GetParameterByName` — один в один `Element.FindParameter` (Nice3point).
-- `SheetModel.SheetId` — дубль-алиас `SheetModel.ElementId` (вызов `DwgExportProcessor` переведён на `ElementId`).
-
 Мёртвый, но **не** дублирующий код остаётся на месте только внутри неиспользуемых классов.
 
 
@@ -35,8 +30,6 @@ Wrapper methods: only per [`STYLEGUIDE.md → Wrapper methods`](../STYLEGUIDE.md
 |------|---------|
 | `RevitApplicationCommand<THandler>` | Dispatched command base (no active doc required) |
 | `IApplicationCommandHandler` | `Execute(ExternalCommandData, out message)` |
-
-Legacy `RevitCommand`/`CommandContext` removed.
 
 ## Helpers (by area)
 
@@ -53,7 +46,7 @@ Legacy `RevitCommand`/`CommandContext` removed.
 | Grid/Flood-fill | `GridFloodFill` — occupancy grid + BFS flood-fill (`Build`/`MarkRectOccupied`/`MarkFilledRect`/`RunFloodFill`), пробы наружной стороны (`MeasureOutsideLength`, `OutsideIntervals`) |
 | Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()`; резолвит DLL из папки add-in (itextsharp и пр.). `FindMissingDependencies()` — проверка целостности деплоя на старте; LoadFrom неподписанных, которых ещё нет в домене (наши + Nice3point); уже загруженные и подписанные пакеты не трогает |
 
-**Критично (`DimensionTextShiftHelper`, Revit API):** до каждого off-line `TextPosition` — `DIM_LEADER = 1` на типе (иначе экземпляре), затем `HasLeader = true` (в API 2019 свойства нет). Иначе Revit вернёт текст на `dimension.Curve`. Не переставлять после позиции. Не кешировать `DIM_LEADER` по `DimensionType.Id`: у цепочки `HasLeader` часто бросает, выноска должна быть включена в момент каждой записи. Повторный `Set(1)` идемпотентен. Подробности — [`Docs/AutoDimension.md`](../Docs/AutoDimension.md) § «Критично: Revit API раскладки текста».
+**Критично (`DimensionTextShiftHelper`, Revit API):** до каждого off-line `TextPosition` — `DIM_LEADER = 1` (тип), затем `HasLeader = true`; не кешировать и не переставлять после позиции — иначе Revit вернёт текст на `dimension.Curve`. Полный контракт — [`Docs/AutoDimension.md` → «Критично: Revit API раскладки текста»](../Docs/AutoDimension.md#критично-revit-api-раскладки-текста).
 
 > Merge параллельных линий — `GeometryUtils.ParallelLineMerger` + `CanonicalLine<T>` (не в RevitUtils).
 > `CreateSegment` требует **ортонормированную** пару `(Direction, Perpendicular)`; callers не строят пару

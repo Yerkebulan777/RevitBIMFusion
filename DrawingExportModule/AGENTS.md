@@ -22,16 +22,14 @@ TaskExecutor (Worker) ─┐
 ExportCommandHandler ──┴→ ExportCoordinator.Export → CanExport → IExportProcessor.Execute
 ```
 
-- **Worker (headless):** `WorkerBridge/TaskExecutor` — `OpenAndActivateDocument` + `LinkHelper.ManageDocumentLinks` (секция + невыгруженные связи) → `ExportRequest.FromRevitPath` → `ExportCoordinator.Export`. `IsFreshOutputAvailable` — пропуск повторного экспорта, если output новее RVT и ≤30 дней.
-- **Интерактив:** ribbon-кнопки PDF/DWG/NWC/IFC/DATA → `ExportCommandHandler` напрямую (без Worker).
-- **Preflight (`CanExport`):** валидный документ, есть элементы; для PDF/DWG — есть листы. Ошибка до процессора → `ExportResult.Failure` с текстом причины.
+Входные точки (интерактив / headless / fresh skip), preflight и конвейер — эталон в [`Docs/Export.md` → «Входные точки», «Preflight», «Конвейер»](../Docs/Export.md); здесь не дублируются.
 
 ## Структура
 
 | Файл | Роль |
 |------|------|
 | `Core/ExportCoordinator.cs` | Preflight (`CanExport`) → выбор процессора по `ExportType` → единый try/catch |
-| `Core/ExportRequest.cs` | `FromRevitPath` (Worker): `BaseDirectory`/`SectionName` (`DirectoryLocator.GetBaseDirectory`), `ExportDirectory`/`OutputFilePath` (DWG — подпапка `{RevitFileName}`), `IsColorEnabled = SectionName != "STR"`, `IsFreshOutputAvailable` (≤ 30 дней). `FromDocument` (интерактив): база/секция и имя файла — от пути центральной модели; недоступен — от локального пути |
+| `Core/ExportRequest.cs` | `FromRevitPath` (Worker) и `FromDocument` (интерактив): `BaseDirectory`/`SectionName` (`DirectoryLocator.GetBaseDirectory`), `ExportDirectory`/`OutputFilePath`, `IsColorEnabled = SectionName != "STR"`, `IsFreshOutputAvailable` (≤ 30 дней) |
 | `Core/ExportResult.cs` | `Success(path)` = полное выполнение; `Failure(message)` — частичного успеха не существует |
 | `Core/IExportProcessor.cs` | Контракт процессора + `ExportType` (Pdf/Dwg/Nwc/Ifc/Data) |
 | `Processors/SheetProcessorBase.cs` | Общий `Execute` листовых форматов: EnsureCreated выходной папки → `GetSheetModels` → `ExportCore`; `CreateTempDirectory` (`%TEMP%/RBF-{GUID}`) |
@@ -50,26 +48,14 @@ ExportCommandHandler ──┴→ ExportCoordinator.Export → CanExport → IEx
 | `Infrastructure/Printers/` | `VirtualPrinterBase` (реестр: `Initialize`/`ResetToDefaults`), PDF24, PDFCreator |
 | `Infrastructure/Native/PrinterApiWrapper.cs` | WinSpool P/Invoke |
 
-## Документы
-
-| Документ | Содержание |
-|----------|-----------|
-| [`Docs/Export.md`](../Docs/Export.md) | Алгоритм-контракт: входные точки, preflight, конвейер, стандарт имени листа, **все пути** (секции, папки, temp, логи, TaskFile/ResultFile), инварианты, essentials PDF/DWG/NWC/IFC/DATA |
-| [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md) | TaskFile/ResultFile XML, fresh skip, headless startup, `/language RUS` |
-| [`RevitUtils/AGENTS.md`](../RevitUtils/AGENTS.md) | Механика печати (`SheetPrintHelper`), frozen zone |
+Механика печати (`SheetPrintHelper`, settle UI) — [`RevitUtils/AGENTS.md`](../RevitUtils/AGENTS.md); все пути и инварианты — [`Docs/Export.md`](../Docs/Export.md).
 
 ## Добавить формат
 
-1. `ExportType` + `IExportProcessor` в `Processors/`.
-2. `AppServices.Initialize()` (хост) + `DirectoryLocator.TryGetExportFolderName` (папка `NN_XXX`).
-3. Ribbon-кнопка в `RevitBIMFusion/Infrastructure/Ui/RibbonPanelBuilder.cs` + dispatched command, если нужен интерактив.
-4. Обновить [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md), [`Docs/Export.md`](../Docs/Export.md) и этот документ.
-5. Сборка `Debug.R19`, `Debug.R23`, `Debug.R26`.
+`ExportType` + процессор → `AppServices` → `DirectoryLocator` → ribbon/контракт → обновить документ. Полная процедура и ссылки — [`Docs/Export.md` → «Форматы-потомки»](../Docs/Export.md); общий чеклист модулей — [`Docs/Architecture.md` → Add a Module](../Docs/Architecture.md#add-a-module). Сборка — `Debug.R19`/`Debug.R23`/`Debug.R26` (см. [`CLAUDE.md` → Build](../CLAUDE.md#build)).
 
 ## Логирование
 
-- Идентификация листа — только `SheetNumber`. Per-sheet Warning/Error при сбое (`Sheet {номер}: {причина}`).
+- Идентификация листа в логах/ошибках/ResultFile — только `SheetNumber` (`Sheet {номер}: {причина}`); контракт — [`Docs/Export.md` → «Стандарт имени листа»](../Docs/Export.md).
 - Проверка settle UI перед PDF: `PumpNativeUi` (100 мс, до 100 циклов при неуспехе) в `ViewHelper`.
-- Детали цикла — через `StringBuilder`, один `Log*` (STYLEGUIDE).
-- `ViewHelper.LogSheetViewportDiagnostics` — только Warning при пустом листе (без перечисления имён видов).
-- Пути логов — `Logs/{КОМАНДА}/{RevitFileName} {Команда}.log` (см. `Docs/Export.md` → «Все пути»).
+- Важные детали цикла — через `StringBuilder`, один `Log*` (STYLEGUIDE → Logging).
