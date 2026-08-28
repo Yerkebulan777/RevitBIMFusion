@@ -22,10 +22,6 @@ public class DimensionTextLayoutOptionsTests
         Assert.Equal(1.0, options.LeaderColumnGap);
         Assert.Equal(0.5, options.CellGap);
         Assert.Equal(6, options.LeaderMaxCells);
-        Assert.Equal(40, options.MaxRunSize);
-        Assert.Equal(1, options.PerpWeight);
-        Assert.Equal(1, options.AlongWeight);
-        Assert.Equal(2, options.LeaderWeight);
     }
 
     [Theory]
@@ -75,18 +71,6 @@ public class DimensionTextLayoutOptionsTests
         Assert.Equal(0.5, options.CellGap);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(-3)]
-    public void RunSizesBelowOneAreRejectedByI3(int maxRunSize)
-    {
-        var settings = new PlanDimensionSettings.TextLayoutSettings { MaxRunSize = maxRunSize };
-
-        DimensionTextLayoutOptions options = DimensionTextLayoutOptions.Create(settings, logger: null);
-
-        Assert.Equal(40, options.MaxRunSize);
-    }
-
     [Fact]
     public void ZeroLeaderCellsAreRejectedByI3()
     {
@@ -95,16 +79,6 @@ public class DimensionTextLayoutOptionsTests
         DimensionTextLayoutOptions options = DimensionTextLayoutOptions.Create(settings, logger: null);
 
         Assert.Equal(6, options.LeaderMaxCells);
-    }
-
-    [Fact]
-    public void NegativeWeightIsRejectedByI3()
-    {
-        var settings = new PlanDimensionSettings.TextLayoutSettings { AlongWeight = -1 };
-
-        DimensionTextLayoutOptions options = DimensionTextLayoutOptions.Create(settings, logger: null);
-
-        Assert.Equal(Default().AlongWeight, options.AlongWeight);
     }
 
     [Fact]
@@ -121,10 +95,6 @@ public class DimensionTextLayoutOptionsTests
             LeaderColumnGap = 2,
             CellGap = 0.25,
             LeaderMaxCells = 3,
-            MaxRunSize = 10,
-            PerpWeight = 3,
-            AlongWeight = 0,
-            LeaderWeight = 7,
         };
 
         DimensionTextLayoutOptions options = DimensionTextLayoutOptions.Create(settings, logger: null);
@@ -138,10 +108,6 @@ public class DimensionTextLayoutOptionsTests
         Assert.Equal(2.0, options.LeaderColumnGap);
         Assert.Equal(0.25, options.CellGap);
         Assert.Equal(3, options.LeaderMaxCells);
-        Assert.Equal(10, options.MaxRunSize);
-        Assert.Equal(3, options.PerpWeight);
-        Assert.Equal(0, options.AlongWeight);
-        Assert.Equal(7, options.LeaderWeight);
     }
 
     [Fact]
