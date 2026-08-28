@@ -12,13 +12,6 @@ public static class PlanDebugLineHelper
     /// Без метки повторный запуск не отличал свои линии от пользовательских и наслаивал дубликаты.</summary>
     private const string DebugLineStyleName = "RevitBIMFusion Debug";
 
-    private static readonly string[] LegacyDebugStyleNames =
-    [
-        "RevitBIMFusion 1 finish",
-        "RevitBIMFusion 2 merge",
-        "RevitBIMFusion 3 до отсева",
-    ];
-
     /// <summary>Стиль-метка отладочных линий (подкатегория создаётся при первом запуске).
     /// Требует открытой транзакции.</summary>
     public static ElementId EnsureDebugLineStyle(Document doc) =>
@@ -52,11 +45,6 @@ public static class PlanDebugLineHelper
         var styleIds = new HashSet<ElementId>();
         Category lines = doc.Settings.Categories.get_Item(BuiltInCategory.OST_Lines);
         CategoryNameMap subCategories = lines.SubCategories;
-        AddStyleIdIfExists(subCategories, styleIds, DebugLineStyleName);
-        foreach (string styleName in LegacyDebugStyleNames)
-        {
-            AddStyleIdIfExists(subCategories, styleIds, styleName);
-        }
 
         if (extraStyleNames is not null)
         {

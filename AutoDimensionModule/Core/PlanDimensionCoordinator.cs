@@ -92,7 +92,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         if (TransactionHelper.CreateTransaction(doc, "Auto Dimension", () =>
             {
                 _ = PlanDebugLineHelper.RemovePreviousDebugLines(
-                    doc, view, log.Logger, [.. DebugWorksets.StyleNames, .. DebugWorksets.PreviousStyleNames]);
+                    doc, view, log.Logger, DebugWorksets.DebugStyleNames);
                 // Стили не удаляем: Revit не переживает Delete+NewSubcategory того же имени
                 // в одной TX — подкатегории пропадают, хотя DetailLine уже нарисованы.
 

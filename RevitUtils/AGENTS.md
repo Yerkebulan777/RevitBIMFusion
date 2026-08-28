@@ -42,7 +42,7 @@ Wrapper methods: only per [`STYLEGUIDE.md → Wrapper methods`](../STYLEGUIDE.md
 | Other | `CategoryHelper`, `LevelHelper`, `GroupHelper`, `LinkHelper`, `RevitWorksetHelper`, `TransactionHelper`, `CommandExecutionHelper`, `RevitFileHelper`, `FilePathHelper`, `UnitManager` |
 | Dimensions | `DimensionHelper` — создание размеров (`CreateDimension`) и список линейных типов (`GetLinearDimensionTypes`); сбор ссылок по геометрии стен/колонн переехал в `AutoDimensionModule`; `DimensionTextShiftHelper` — запись/сброс `TextPosition` (`TrySetTextPosition` / `TryResetTextPosition`); раскладку считает `AutoDimensionModule` |
 | Failures/Dialogs | `FailureService`, `RevitDialogMonitor`, `RevitDialogHandler` (legacy) |
-| Debug | `PlanDebugLineHelper` — DetailLine (`TryDraw`: стиль + `OverrideGraphicSettings`, без `GetElement` на каждую линию; старый Color/weight/`ElementId` остаётся) + снятие линий прошлого запуска (`RemovePreviousDebugLines`) |
+| Debug | `PlanDebugLineHelper` — DetailLine (`TryDraw`: стиль + `OverrideGraphicSettings`, без `GetElement` на каждую линию) + снятие линий прошлого запуска по переданным именам стилей (`RemovePreviousDebugLines`) |
 | Grid/Flood-fill | `GridFloodFill` — occupancy grid + BFS flood-fill (`Build`/`MarkRectOccupied`/`MarkFilledRect`/`RunFloodFill`), пробы наружной стороны (`MeasureOutsideLength`, `OutsideIntervals`) |
 | Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()`; резолвит DLL из папки add-in (itextsharp и пр.). `FindMissingDependencies()` — проверка целостности деплоя на старте; LoadFrom неподписанных, которых ещё нет в домене (наши + Nice3point); уже загруженные и подписанные пакеты не трогает |
 

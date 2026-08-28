@@ -7,7 +7,7 @@ Ribbon Auto Dimension → диалог типов размеров → `AutoDime
 
 Перед конвейером — WPF-диалог: пользователь выбирает существующие линейные типы документа отдельно для горизонтальных и вертикальных размеров. Тип `RevitBIMFusion DIM` не создаётся. Настройки пишутся в `%USERPROFILE%\Documents\RevitBIMFusion\AutoDimension\PlanDimensionSettings.xml`. Отмена диалога — `Result.Cancelled`, конвейер не запускается.
 
-Результат — линейные размеры выбранных типов по `DimensionElementIds` и тонкие debug-`DetailLine`: синий контур глифа locked (`08 DIM Text`), группы коротких (`09 DIM Short`, красный) и длинных (`10 DIM Long`, синий) вдоль `dimension.Curve`, зелёный прямоугольник Outline новых текстов (`11 DIM Place`), вес `PlanDebugLineHelper.ThinWeight` = 1. Промежуточные стадии и offset-линии 01/07 не рисуются (прошлые debug-линии снимаются). После Commit на виде выделяются элементы offset-сторон периметра (`DimensionElementIds`).
+Результат — линейные размеры выбранных типов по `DimensionElementIds` и тонкие debug-`DetailLine`: зелёный прямоугольник Outline новых текстов (`11 DIM Place`), вес `PlanDebugLineHelper.ThinWeight` = 1. Прошлые debug-линии этого стиля снимаются при запуске. После Commit на виде выделяются элементы offset-сторон периметра (`DimensionElementIds`).
 
 Раскладку текста новых цепочек делает `DimensionTextLayoutSession` через `DimensionTextLayoutExactEngine`: [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md). Эталон `000` (максимум чистой ширины/высоты двух выбранных типов, без отступов) задаёт порог короткий/длинный и поперечный шаг; размер принятого Outline — DBG `dimensions text outline: sample {Sample}, width {WidthMm} mm, height {HeightMm} mm, clearance {ClearanceMm} mm`; препятствия — видимые стены и колонны, если `Outline.Intersects` **и** ось строго параллельна или перпендикулярна размерной линии (`PlanHostObstaclePolicy.IncludesWall`; ось колонны — `LocationCurve` или `BasisX`/`BasisY`), Outline заблокированных линейных и успешно установленные новые Outline (тексты текущей цепочки — всегда в коллизиях), выноски цепочки и прошлых цепочек не пересекаются; грубый отбор — 1500 мм вдоль линии и 3000 мм поперёк; цифра с цифрой — только Outline. Периметр наружу / комнаты внутрь. Нет места или запись `TextPosition` не удалась — `ResetTextPosition()`, WRN `dimensions text no-space: dimension {DimensionId}, segment {SegmentIndex}, parallel {ParallelAttempts}, perpendicular {PerpendicularAttempts}`, Outline не резервируется.
 
@@ -31,8 +31,7 @@ Ribbon Auto Dimension → диалог типов размеров → `AutoDime
 Стадия 1 — периметр (свой конвейер, подшаги 1–3 в его документе), стадии 2 / 3 / 6 / 7 — помещения.
 Шаг 3 — табличный offset + дотяг до стен; шаг 7 — финал
 (hole-пары + фильтр дублей + длина/вес + уникальные Id). Имена стилей `01 DIM Perim` … `07 DIM Finish` —
-ярлыки стадий; на виде стадии 01–07 не рисуются, прошлые линии снимаются при запуске. После размеров:
-`08 DIM Text` (locked), `09 DIM Short`, `10 DIM Long`, `11 DIM Place`.
+ярлыки стадий в документации; на виде не рисуются. Debug после размеров — только `11 DIM Place`.
 
 | Стадия | Стиль | Цель | Документ |
 |---|---|---|---|
@@ -42,7 +41,7 @@ Ribbon Auto Dimension → диалог типов размеров → `AutoDime
 | 6 | `06 DIM CrossMerge` | Общий greedy merge всех линий (комната не важна; угол пары `VectorHelper` 1e-9; после дотяга шага 3) | `AutoDimension-Rooms.md` |
 | 7 | `07 DIM Finish` | Hole-пары → отсев дублей shared-стены и вложенных встречных (параллель `VectorHelper` 1e-9) → длина/вес → уникальные Id — финал | `AutoDimension-Rooms.md` |
 
-Каждый номер — стадия конвейера. На виде — тонкий снимок только итога (`01` + `07`).
+Каждый номер — стадия конвейера. Debug на виде — только зелёный Outline `11 DIM Place`.
 
 ## Документы по алгоритмам
 
@@ -60,7 +59,7 @@ Ribbon Auto Dimension → диалог типов размеров → `AutoDime
 - Диалог типов размеров (вне TX): существующие линейные типы документа, отдельно горизонталь и вертикаль; отмена — без конвейера.
 - Стадия 1 вне TX размеров: `ClearRoomPolygonCache` → 1.1 сбор с откатом вида → 1.2 периметр в памяти → 1.3 offset-контур (`BuildPerimeterOffsetLines`). Детали — [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md).
 - TX `Room Bounding`: `RoomBoundingFilter.Apply` + **Commit** (авто-regen помещений; on у видимых ≥ 100 мм и утеплителя остаётся). Стадии 2 / 3 / 6 / 7 — в памяти. Явный `Document.Regenerate` не нужен. Детали — [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md).
-- TX размеров: снятие прошлых debug-линий → `ExistingLinearDimensionCleaner.Apply` (линейные: Grid≥прочих или `IsLocked` оставить, иначе удалить; у цепочки `IsLocked` бросает — как unlocked; Outline locked в сеанс + синий контур `08 DIM Text`) → размеры в порядке чистого `DimensionPlacer.Plan` (периметр → внутренние горизонтальные → внутренние вертикальные, внутри группы больше уникальных BoundElementId на длину линии первыми; создание + раскладка текста — `DimensionCreator` → «Создание размера» ниже) → **Commit**. Undo размеров не снимает RB on. Повторный запуск удаляет незаблокированные линейные без большинства Grid; осевые, угловые, радиальные, спот и заблокированные не трогает.
+- TX размеров: снятие прошлых debug-линий `11 DIM Place` → `ExistingLinearDimensionCleaner.Apply` (линейные: Grid≥прочих или `IsLocked` оставить, иначе удалить; у цепочки `IsLocked` бросает — как unlocked; Outline locked в сеанс коллизий) → размеры в порядке чистого `DimensionPlacer.Plan` (периметр → внутренние горизонтальные → внутренние вертикальные, внутри группы больше уникальных BoundElementId на длину линии первыми; создание + раскладка текста — `DimensionCreator` → «Создание размера» ниже) → **Commit**. Undo размеров не снимает RB on. Повторный запуск удаляет незаблокированные линейные без большинства Grid; осевые, угловые, радиальные, спот и заблокированные не трогает.
 - После Commit — `Selection.SetElementIds` по `DimensionElementIds` offset-сторон периметра; итог `== Result: perimeter {Perimeter}, rooms {Room} ==` и DBG-сводка `RoomSide`.
 - Периметр пуст после стадии 1.2 → `Failure`, помещения не считаются.
 
@@ -75,4 +74,4 @@ Ribbon Auto Dimension → диалог типов размеров → `AutoDime
 - Стена вдоль или поперёк → только грани с нормалью вдоль размерной линии (`HostObjectUtils.GetSideFaces`, иначе solid). Along/Crossing — `LineDimensionWitness` (`VectorHelper` 1e-9). Cut-edge торцов не берутся.
 - Параллельные грани стен с Δalong ≤ `NearbyParallelFaceMm` (25 мм) схлопываются в одну ссылку (`DimensionFacePick`: тоньше, при равной толщине — длиннее).
 - Ссылок < 2 → пропуск: DBG `dimensions skip: {Reason}, refs {Refs}, faces {Faces}, edges {Edges}, ids {Ids}, miss {Miss}` (`no-ids` / `refs` / `create`); не стены/колонны — DBG `dimensions category-skip: {Ids}`; не этажа плана — DBG `dimensions level-skip: {Ids}`. Тип размера не создаётся.
-- Сразу после `TryCreate` — debug-группы `09 DIM Short` / `10 DIM Long` вдоль `dimension.Curve`; после раскладки — зелёный `11 DIM Place`. Порядок записи текста и выноски — раздел «Критично» выше.
+- После раскладки — зелёный `11 DIM Place`. Порядок записи текста и выноски — раздел «Критично» выше.
