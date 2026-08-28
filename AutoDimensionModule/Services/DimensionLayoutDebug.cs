@@ -21,14 +21,14 @@ internal static class DimensionLayoutDebug
 
         foreach (TextOutline outline in outlines)
         {
-            PlanElementOutline box = outline.ToWorldBox();
-            double z = TopologyXyz.ToXyz(box.Min).Z;
+            PlanElementOutline box = outline.To2DBoundingBox();
+            Transform translation = Transform.CreateTranslation(new XYZ(0, 0, view.Origin.Z));
             XYZ[] corners =
             [
-                new(box.Min.X, box.Min.Y, z),
-                new(box.Max.X, box.Min.Y, z),
-                new(box.Max.X, box.Max.Y, z),
-                new(box.Min.X, box.Max.Y, z),
+                translation.OfPoint(TopologyXyz.ToXyz(box.Min)),
+                translation.OfPoint(new XYZ(box.Max.X, box.Min.Y, box.Min.Z)),
+                translation.OfPoint(TopologyXyz.ToXyz(box.Max)),
+                translation.OfPoint(new XYZ(box.Min.X, box.Max.Y, box.Min.Z)),
             ];
             for (int i = 0; i < corners.Length; i++)
             {
