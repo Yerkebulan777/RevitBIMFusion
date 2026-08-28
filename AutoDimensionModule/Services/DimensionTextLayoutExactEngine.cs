@@ -464,8 +464,6 @@ internal sealed class DimensionTextLayoutExactEngine
             }
 
             double module = AlongModule(_sizing.Width, groupLength / size);
-            bool touchesStart = start == 0;
-            bool touchesEnd = start + size == count;
             for (int local = 0; local < size; local++)
             {
                 int index = start + local;
@@ -476,11 +474,8 @@ internal sealed class DimensionTextLayoutExactEngine
                     bool edgeRanks = _options.RowAlongRule == RowAlongRule.EdgeRanks;
                     int rankFromEdge = Math.Min(local + 1, size - local);
                     int sign = AlongSign(
-                        touchesStart,
-                        touchesEnd,
-                        size,
-                        local,
                         _frame.Project(_line.Segments[index].Center),
+                        runMid,
                         edgeRanks ? chainCentre : runMid);
                     double origin = edgeRanks ? plan.AlongCenter : runMid;
                     alongU = origin + (sign * ((size - rankFromEdge) * module));
@@ -500,25 +495,19 @@ internal sealed class DimensionTextLayoutExactEngine
     private bool LengthIsFit(DimensionTextLayoutSegment segment, double width) =>
         segment.Length >= width + (2 * _epsilon);
 
-    private static int AlongSign(
-        bool groupTouchesStart,
-        bool groupTouchesEnd,
-        int groupSize,
-        int local,
-        double projection,
-        double chainCentre)
+    private static int AlongSign(double projection, double groupCentre, double chainCentre)
     {
-        if (groupTouchesStart != groupTouchesEnd)
+        if (projection < groupCentre)
         {
-            return groupTouchesStart ? -1 : 1;
+            return -1;
         }
 
-        if (groupSize % 2 == 1 && local == groupSize / 2)
+        if (projection > groupCentre)
         {
-            return projection < chainCentre ? -1 : 1;
+            return 1;
         }
 
-        return local < groupSize / 2 ? -1 : 1;
+        return projection < chainCentre ? -1 : 1;
     }
 
     private double Width(int index)

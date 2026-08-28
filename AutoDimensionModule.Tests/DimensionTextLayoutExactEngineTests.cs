@@ -224,7 +224,7 @@ public class DimensionTextLayoutExactEngineTests
     }
 
     [Fact]
-    public void LeftEndShortGroupShiftsOnlyTowardStart()
+    public void LeftEndShortGroupEdgesShiftAwayFromGroupCenter()
     {
         DimensionTextLayoutLine line = HorizontalLine(
             DimensionTextChainKind.Room, Up, Short(0, 0), Short(1, 5), Short(2, 10), Long(3, 50));
@@ -232,15 +232,14 @@ public class DimensionTextLayoutExactEngineTests
         IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, Default());
 
         Assert.All(decisions, decision => Assert.True(decision.IsPlaced));
-        Assert.True(decisions[0].Position.X <= 0);
-        Assert.True(decisions[1].Position.X <= 5);
-        Assert.True(decisions[2].Position.X <= 10);
+        Assert.True(decisions[0].Position.X < 0);
+        Assert.True(decisions[2].Position.X > 10);
         Assert.Equal(0, decisions[0].Position.Y);
         Assert.False(decisions[0].RequiresLeader);
     }
 
     [Fact]
-    public void RightEndShortGroupShiftsOnlyTowardEnd()
+    public void RightEndShortGroupEdgesShiftAwayFromGroupCenter()
     {
         DimensionTextLayoutLine line = HorizontalLine(
             DimensionTextChainKind.Room, Up, Long(0, 0), Short(1, 40), Short(2, 45), Short(3, 50));
@@ -248,9 +247,8 @@ public class DimensionTextLayoutExactEngineTests
         IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, Default());
 
         Assert.All(decisions, decision => Assert.True(decision.IsPlaced));
-        Assert.True(decisions[1].Position.X >= 40);
-        Assert.True(decisions[2].Position.X >= 45);
-        Assert.True(decisions[3].Position.X >= 50);
+        Assert.True(decisions[1].Position.X < 40);
+        Assert.True(decisions[3].Position.X > 50);
         Assert.Equal(0, decisions[3].Position.Y);
         Assert.False(decisions[3].RequiresLeader);
     }
@@ -280,6 +278,20 @@ public class DimensionTextLayoutExactEngineTests
         Assert.Equal(2 * Height, decisions[1].Position.Y);
         Assert.True(decisions[1].RequiresLeader);
         Assert.Equal(5, decisions[1].PerpendicularAttempts);
+    }
+
+    [Fact]
+    public void TerminalShortsUseSpatialLineSidesWhenSegmentsAreReversed()
+    {
+        DimensionTextLayoutLine line = HorizontalLine(
+            DimensionTextChainKind.Room, Up, Short(0, 20), Short(1, 10), Short(2, 0));
+
+        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, Default());
+
+        Assert.Equal(new TopologyPoint(30, 0), decisions[0].Position);
+        Assert.Equal(new TopologyPoint(-10, 0), decisions[2].Position);
+        Assert.False(decisions[0].RequiresLeader);
+        Assert.False(decisions[2].RequiresLeader);
     }
 
     [Fact]
