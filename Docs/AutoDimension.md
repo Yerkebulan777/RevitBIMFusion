@@ -2,6 +2,7 @@
 
 Ribbon Auto Dimension → диалог типов размеров → `AutoDimensionCommand` → `PlanDimensionCoordinator.Execute`.
 Только активный `ViewPlan` (Floor Plan, `Discipline` Architectural, ориентация Project North) + `GenLevel`.
+Сразу после этой проверки `Execute` один раз считает `cutZ = PlanSectionOutline.Elevation(view)` (секущая Cut Plane) и передаёт её в `PlanHostSnapshot.Collect` и debug Outline; повторно секущую не читают.
 Оси Grid не участвуют, кроме дотяга `RoomHole` (шаги 3 и 7).
 
 Перед конвейером — WPF-диалог: пользователь выбирает существующие линейные типы документа отдельно для горизонтальных и вертикальных размеров. Тип `RevitBIMFusion DIM` не создаётся. Настройки пишутся в `%USERPROFILE%\Documents\RevitBIMFusion\AutoDimension\PlanDimensionSettings.xml`. Отмена диалога — `Result.Cancelled`, конвейер не запускается.
@@ -60,6 +61,7 @@ Ribbon Auto Dimension → диалог типов размеров → `AutoDime
 
 `PlanDimensionCoordinator.Execute`:
 
+- `cutZ = PlanSectionOutline.Elevation(view)` (секущая Cut Plane), сразу после того как handler подтвердил Floor Plan.
 - Диалог типов размеров (вне TX): существующие линейные типы документа, отдельно горизонталь и вертикаль; отмена — без конвейера.
 - Стадия 1 вне TX размеров: `ClearRoomPolygonCache` → 1.1 сбор с откатом вида → 1.2 периметр в памяти → 1.3 offset-контур (`BuildPerimeterOffsetLines`). Детали — [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md).
 - TX `Room Bounding`: `RoomBoundingFilter.Apply` + **Commit** (авто-regen помещений; on у видимых ≥ 100 мм и утеплителя остаётся). Стадии 2 / 3 / 6 / 7 — в памяти. Явный `Document.Regenerate` не нужен. Детали — [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md).

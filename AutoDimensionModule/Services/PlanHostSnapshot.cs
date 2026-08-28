@@ -37,9 +37,8 @@ internal sealed class PlanHostSnapshot
 
     internal double CutElevation => _cutElevation;
 
-    internal static PlanHostSnapshot Collect(ViewPlan view)
+    internal static PlanHostSnapshot Collect(ViewPlan view, double cutElevation)
     {
-        double cutElevation = PlanSectionOutline.Elevation(view);
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
         var hosts = new List<Host>();
         foreach (Element element in new FilteredElementCollector(view.Document, view.Id)

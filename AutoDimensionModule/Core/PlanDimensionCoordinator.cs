@@ -24,6 +24,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     public DimensionResult Execute(UIDocument uidoc, ViewPlan view)
     {
         Document doc = view.Document;
+        double cutZ = PlanSectionOutline.Elevation(view);
 
         List<DimensionType> dimensionTypes = CollectLinearDimensionTypes(doc);
         if (dimensionTypes.Count == 0)
@@ -81,7 +82,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             return DimensionResult.Failure("No exterior perimeter elements found.");
         }
 
-        PlanHostSnapshot hosts = PlanHostSnapshot.Collect(view);
+        PlanHostSnapshot hosts = PlanHostSnapshot.Collect(view, cutZ);
         IReadOnlyList<PerimeterContour.ContourLine> perimeterLines =
             BuildPerimeterOffsetLines(view, perimeterFindResult, hosts);
         RoomCollection roomCollection = CollectRooms(view, collected, log, hosts);
@@ -161,7 +162,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                     creator.Place(request.Line, request.Ids, request.Type, request.Layout);
                 }
 
-                DimensionLayoutDebug.DrawPlacedOutlines(view, log.Logger, layout.PlacedOutlines);
+                DimensionLayoutDebug.DrawPlacedOutlines(view, log.Logger, layout.PlacedOutlines, cutZ);
             },
             log.Logger))
         {

@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -7,7 +6,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class DimensionLayoutDebug
 {
-    internal static void DrawPlacedOutlines(View view, ILogger? logger, IReadOnlyList<TextOutline> outlines)
+    internal static void DrawPlacedOutlines(ViewPlan view, ILogger? logger, IReadOnlyList<TextOutline> outlines, double cutZ)
     {
         Document doc = view.Document;
         double minLength = doc.Application.ShortCurveTolerance;
@@ -21,15 +20,7 @@ internal static class DimensionLayoutDebug
 
         foreach (TextOutline outline in outlines)
         {
-            PlanElementOutline box = outline.To2DBoundingBox();
-            Transform translation = Transform.CreateTranslation(new XYZ(0, 0, view.Origin.Z));
-            XYZ[] corners =
-            [
-                translation.OfPoint(TopologyXyz.ToXyz(box.Min)),
-                translation.OfPoint(new XYZ(box.Max.X, box.Min.Y, box.Min.Z)),
-                translation.OfPoint(TopologyXyz.ToXyz(box.Max)),
-                translation.OfPoint(new XYZ(box.Min.X, box.Max.Y, box.Min.Z)),
-            ];
+            XYZ[] corners = PlanSectionOutline.Corners(outline.ToWorldBox(), cutZ);
             for (int i = 0; i < corners.Length; i++)
             {
                 XYZ start = corners[i];

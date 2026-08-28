@@ -3,7 +3,7 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
-// Нативный AABB: XY из bbox/линии без изменения исходного бокса; Z Min/Max = cut ± 5 фут
+// Нативный AABB: XY из bbox/линии без изменения исходного бокса; Z всегда Cut Plane (Min/Max = cut ± 5 фут)
 // (Outline требует Max > Min по всем осям; общий слой — пересечение по Z всегда есть).
 // Bbox вида не проверяем по Z — collector уже оставил только видимые на плане.
 internal readonly struct PlanSectionOutline
@@ -32,6 +32,15 @@ internal readonly struct PlanSectionOutline
 
     internal static PlanSectionOutline FromWorldBox(PlanElementOutline box, double cutZ) =>
         FromXy(box.Min.X, box.Min.Y, box.Max.X, box.Max.Y, cutZ);
+
+    // AABB в мире: XY из 2D-бокса, Z у всех углов — секущая Cut Plane (не TopologyPoint).
+    internal static XYZ[] Corners(PlanElementOutline box, double cutZ) =>
+    [
+        TopologyXyz.ToXyz(box.Min, cutZ),
+        TopologyXyz.ToXyz(new TopologyPoint(box.Max.X, box.Min.Y), cutZ),
+        TopologyXyz.ToXyz(box.Max, cutZ),
+        TopologyXyz.ToXyz(new TopologyPoint(box.Min.X, box.Max.Y), cutZ),
+    ];
 
     internal static PlanSectionOutline FromLine(
         TopologyPoint start,
