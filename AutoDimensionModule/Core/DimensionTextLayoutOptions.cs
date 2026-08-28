@@ -40,7 +40,7 @@ public enum LeaderSide
 }
 
 /// <summary>
-/// Конфигурация точного конвейера раскладки размерного текста (§7 AutoDimension-TextLayout.md).
+/// Конфигурация точного конвейера раскладки размерного текста (Docs/AutoDimension-TextLayout.md).
 /// Все размеры — футы; веса и множители (ряды, слоты, зазоры колонки) — безразмерные.
 /// </summary>
 internal sealed record DimensionTextLayoutOptions(
@@ -81,7 +81,7 @@ internal sealed record DimensionTextLayoutOptions(
         AlongWeight: 1,
         LeaderWeight: 2);
 
-    // Секция XML хранит мм (§7), граница движка — футы. Нарушение инвариантов I1–I3 —
+    // Секция XML хранит мм, граница движка — футы. Нарушение инвариантов I1–I3 —
     // LogError и значения по умолчанию (ошибка в лог, без падения команды).
     internal static DimensionTextLayoutOptions Create(PlanDimensionSettings.TextLayoutSettings? settings, ILogger? logger)
     {

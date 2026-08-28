@@ -9,10 +9,10 @@ public sealed class PlanDimensionSettings
 
     public string VerticalDimensionTypeName { get; set; } = string.Empty;
 
-    /// <summary>Секция раскладки размерного текста (§7 AutoDimension-TextLayout.md); размеры — мм.</summary>
+    /// <summary>Секция раскладки размерного текста (AutoDimension-TextLayout.md); размеры — мм.</summary>
     public TextLayoutSettings TextLayout { get; set; } = new();
 
-    /// <summary>XML-секция раскладки текста. Значения по умолчанию = дефолты §7;
+    /// <summary>XML-секция раскладки текста. Дефолты — Docs/AutoDimension-TextLayout.md;
     /// отсутствующая секция в старом файле даёт те же дефолты.</summary>
     public sealed class TextLayoutSettings
     {

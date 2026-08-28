@@ -55,7 +55,7 @@ Ribbon Auto Dimension → диалог типов размеров → `AutoDime
 |----------|-----------|
 | [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) | Стадия 1: сбор элементов, flood-fill периметр, offset-контур + Id элементов вдоль сторон |
 | [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | Стадии 2 / 3 / 6 / 7: Room Bounding on (`Apply` + Commit, без отката), finish-контур + ElementId + вес + локальный merge, offset + дотягивание, общий merge, hole-пары, отсев дублей и длины/веса (финал) |
-| [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md) | Раскладка размерного текста: точный стадийный конвейер (FIT-фиксация → интервальная раскраска пролётов min-cost flow → колонка лидеров), леммы, конфигурация, миграция |
+| [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md) | Раскладка размерного текста: Exact (FIT на линии → ряды коротких → колонка выносок) и легаси FirstFit; конфигурация XML |
 
 ## Фазы транзакций
 
