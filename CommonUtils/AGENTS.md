@@ -35,11 +35,6 @@ Revit-free infra: logging, filesystem, diagnostics. `HandlerRegistry` here (no R
 |------|---------|
 | `LogManager` | `Initialize(revitFileName, commandText)` → `Logs/{CommandText}/{RevitFileName} {CommandText}.log`; `Shutdown()` |
 | `AppLogger` | Sync append-per-record file writer |
-| `AppLoggerAdapter` | `ILogger` → `AppLogger` |
-| `LoggerFactory` | `CreateLogger<T>()` cached per type |
+| `LoggerFactory` | `CreateLogger<T>()` and category loggers without DI |
 
 Wired in `AppServices`. Startup log: `RevitBIMFusion.log`.
-
-## Wrapper exception
-
-`LoggerFactory.LoggerAdapter<T>` — обязательный MEL-адаптер `ILogger<T>`. `// WHY:` required. See [`STYLEGUIDE.md`](../STYLEGUIDE.md).

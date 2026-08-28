@@ -7,29 +7,70 @@ namespace CommonUtils.Logging;
 /// </summary>
 public static class LoggerFactory
 {
-    public static ILogger<T> CreateLogger<T>() where T : class => LoggerAdapter<T>._logger;
+    public static ILogger<T> CreateLogger<T>() where T : class => LoggerAdapter<T>.Instance;
 
     public static ILogger CreateLogger(string categoryName)
     {
         return string.IsNullOrWhiteSpace(categoryName)
             ? throw new ArgumentException("Logger category name is required.", nameof(categoryName))
-            : (ILogger)new AppLoggerAdapter(categoryName, LogManager.ResolveLogger);
+            : new CategoryLogger(categoryName);
     }
 
-    private sealed class LoggerAdapter<T>(ILogger log) : ILogger<T> where T : class
+    private sealed class LoggerAdapter<T> : ILogger<T> where T : class
     {
-        internal static readonly ILogger<T> _logger = new LoggerAdapter<T>(new AppLoggerAdapter(typeof(T).FullName ?? typeof(T).Name, LogManager.ResolveLogger));
+        internal static readonly ILogger<T> Instance = new LoggerAdapter<T>();
+        private static readonly string _categoryName = typeof(T).FullName ?? typeof(T).Name;
 
-        // обязательный MEL-адаптер ILogger<T> поверх ILogger
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => log.Log(logLevel, eventId, state, exception, formatter);
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
-        // обязательный MEL-адаптер ILogger<T> поверх ILogger
-        public bool IsEnabled(LogLevel logLevel) => log.IsEnabled(logLevel);
+        public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None;
 
-        // обязательный MEL-адаптер ILogger<T> поверх ILogger
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => log.BeginScope(state);
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            LogCore(logLevel, _categoryName, state, exception, formatter);
+        }
     }
 
+    private sealed class CategoryLogger : ILogger
+    {
+        private readonly string _categoryName;
 
+        internal CategoryLogger(string categoryName)
+        {
+            _categoryName = categoryName;
+        }
 
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            LogCore(logLevel, _categoryName, state, exception, formatter);
+        }
+    }
+
+    private static void LogCore<TState>(LogLevel logLevel, string categoryName, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+    {
+        if (logLevel == LogLevel.None || formatter is null)
+        {
+            return;
+        }
+
+        string message = formatter(state, exception);
+        if (string.IsNullOrEmpty(message) && exception is null)
+        {
+            return;
+        }
+
+        try
+        {
+            AppLogger target = LogManager.ResolveLogger();
+            target.Write(DateTime.Now, logLevel, categoryName, message, exception);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            // Логгер не должен прерывать вызывающую операцию.
+        }
+    }
 }
