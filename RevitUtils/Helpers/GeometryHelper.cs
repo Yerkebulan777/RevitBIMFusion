@@ -272,7 +272,7 @@ public static class GeometryHelper
         {
             // Проба неоднозначна (обе стороны внутри или обе снаружи) — знак недостоверен. Отдаём
             // «не сматчилось», чтобы вызывающий код упал на следующий уровень (ResolveRoomSideNormal —
-            // polygon-probe/GetRoomAtPoint; ray-fallback — без нормали), а не тихо взял возможный неверный знак.
+            // polygon-probe/GetRoomAtPoint), а не тихо взял возможный неверный знак.
             inwardNormal = null!;
             return false;
         }

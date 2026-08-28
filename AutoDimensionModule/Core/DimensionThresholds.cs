@@ -72,8 +72,6 @@ internal static class DimensionThresholds
     public const double MergePerpGapLongLengthMm = 5000.0;
     public const double MergePerpGapMediumMm = 500.0;
     public const double MergePerpGapCeilingMm = 1000.0;
-    // Max дистанция от середины кривой до грани стены вдоль луча (тесты RayCast / GeometryUtils).
-    public const double BoundaryIdRayMaxMm = 300.0;
     // Шаг 2.5: сторона квадратного пробника ElementId в плане. Центр = середина IFC-сегмента,
     // Z = секущая Cut Plane. Хосты — Walls / Columns активного вида.
     public const double BoundaryIdPlanProbeSizeMm = 150.0;
@@ -94,8 +92,6 @@ internal static class DimensionThresholds
     // Угол Г закрывается всегда (дотяг до пересечения). Иначе: больше порога — вставить ребро;
     // меньше — коллинеарные на середину зазора.
     public const double IfcLoopGapMm = 500.0;
-    // Порог дотягивания ближайших углов для периметра и границ комнат.
-    public const double CornerGapCloseMm = 500.0;
     // Max |Δperp| чтобы два соседних ребра IFC считать коллинеарными при зазоре < IfcLoopGapMm.
     public const double IfcLoopCollinearPerpMm = 50.0;
 

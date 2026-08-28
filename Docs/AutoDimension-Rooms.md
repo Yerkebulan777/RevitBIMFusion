@@ -465,7 +465,6 @@ Merge — **внутри помещения**, только коллинеарн
 | `PostMergeMinLengthMm` | — | историческое имя порога 100 мм; актуальная таблица — `MinLengthMmForWeight` (стадия 07) |
 | `BoundaryIdPlanProbeSizeMm` | 150 мм | сторона квадратного пробника ElementId в середине IFC-сегмента (2.5) |
 | `BoundaryIdPlanProbeMinSegmentLengthMm` | 50 мм | min длина IFC-сегмента для запуска планового пробника (2.5) |
-| `BoundaryIdRayMaxMm` | 300 мм | max дистанция `RayCast.NearestFaceAxis` (GeometryUtils; не шаг 2.5) |
 | `SmallRoomAreaM2` | 10 м² | шаг 2: ниже порога `Invisible` не участвует в локальном merge; шаг 6.2 `sharedSmall`. Совпадает с `RoomOffsetMediumAreaM2` случайно |
 | `SharedBoundaryKeepLengthMm` | 5000 мм | shared-дубликат длиннее порога сохраняется |
 | `SharedBoundaryLengthToleranceMm` | 300 мм | допуск длин shared-стены, отсев дублей (шаг 6.2) |
