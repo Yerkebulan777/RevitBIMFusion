@@ -18,6 +18,8 @@
         <PackageReference Include="Microsoft.NET.Test.Sdk" />
         <PackageReference Include="xunit" />
         <PackageReference Include="xunit.runner.visualstudio" />
+        <!-- ILogger? в фабрике опций DimensionTextLayoutOptions.Create. -->
+        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     </ItemGroup>
 
     <ItemGroup>
@@ -41,6 +43,10 @@
         <Compile Include="..\AutoDimensionModule\Services\DimensionFacePick.cs" Link="Services\DimensionFacePick.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextOutline.cs" Link="Services\DimensionTextOutline.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextLayoutPlanner.cs" Link="Services\DimensionTextLayoutPlanner.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\DimensionTextLayoutExactEngine.cs" Link="Services\DimensionTextLayoutExactEngine.cs" />
+        <Compile Include="..\AutoDimensionModule\Core\DimensionTextLayoutOptions.cs" Link="Core\DimensionTextLayoutOptions.cs" />
+        <Compile Include="..\AutoDimensionModule\Models\PlanDimensionSettings.cs" Link="Models\PlanDimensionSettings.cs" />
+        <Compile Include="..\RevitUtils\Helpers\UnitManager.cs" Link="RevitUtils\UnitManager.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionClassSpans.cs" Link="Services\DimensionClassSpans.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PlanHostObstaclePolicy.cs" Link="Services\PlanHostObstaclePolicy.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextShiftSizing.cs" Link="Services\DimensionTextShiftSizing.cs" />

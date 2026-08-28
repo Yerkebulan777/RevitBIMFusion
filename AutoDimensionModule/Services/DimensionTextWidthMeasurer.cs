@@ -67,6 +67,18 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
         return outline;
     }
 
+    internal bool TryMeasureTextWidth(Dimension dimension, DimensionSegment? segment, out double width)
+    {
+        if (TryMeasureGlyphMetrics(dimension, segment, out DimensionTextGlyphMetrics metrics))
+        {
+            width = metrics.Width;
+            return true;
+        }
+
+        width = 0;
+        return false;
+    }
+
     internal bool TryMeasureGlyphMetrics(Dimension dimension, DimensionSegment? segment, out DimensionTextGlyphMetrics metrics)
     {
         string text = segment is null

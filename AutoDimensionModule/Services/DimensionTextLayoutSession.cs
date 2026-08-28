@@ -1,11 +1,17 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
 using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer textWidthMeasurer, PlanHostSnapshot hosts, List<TextOutline> _placedTextOutlines, ILogger? logger)
+internal sealed class DimensionTextLayoutSession(
+    DimensionTextWidthMeasurer textWidthMeasurer,
+    PlanHostSnapshot hosts,
+    List<TextOutline> _placedTextOutlines,
+    ILogger? logger,
+    DimensionTextLayoutOptions _textLayoutOptions)
 {
     private static readonly double AlongMarginFt = UnitManager.MmToFoot(1500);
     private static readonly double PerpendicularMarginFt = UnitManager.MmToFoot(3000);
@@ -37,6 +43,62 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
             textBoxes.Add(text.ToWorldBox());
         }
 
+        if (_textLayoutOptions.Engine == DimensionTextLayoutEngine.Exact)
+        {
+            PlaceExact(dimension, line, sizing, nearbyElements, textBoxes, handles);
+        }
+        else
+        {
+            PlaceFirstFit(dimension, line, sizing, nearbyElements, textBoxes, handles);
+        }
+    }
+
+    private void PlaceExact(
+        Dimension dimension,
+        DimensionTextLayoutLine line,
+        TextOutlineSizing sizing,
+        IReadOnlyList<PlanElementOutline> nearbyElements,
+        List<PlanElementOutline> textBoxes,
+        List<DimensionSegment?> handles)
+    {
+        // w_i — ширина по замерам глифа (кэш DimensionTextWidthMeasurer), fallback — эталон.
+        var widths = new double[line.Segments.Count];
+        for (int i = 0; i < line.Segments.Count; i++)
+        {
+            widths[i] = textWidthMeasurer.TryMeasureTextWidth(dimension, handles[i], out double width)
+                ? width
+                : sizing.Width;
+        }
+
+        var input = new DimensionTextLayoutExactInput(
+            line,
+            sizing,
+            _textLayoutOptions,
+            widths,
+            nearbyElements,
+            textBoxes);
+        IReadOnlyList<DimensionTextLayoutDecision> decisions = DimensionTextLayoutExactEngine.Plan(input);
+        var placed = new List<PlacedTextOutline>();
+        foreach (DimensionTextLayoutDecision decision in decisions)
+        {
+            if (Write(dimension, handles[decision.SegmentIndex], decision))
+            {
+                placed.Add(new PlacedTextOutline(decision.SegmentIndex, handles[decision.SegmentIndex], decision.Outline));
+                textBoxes.Add(decision.Outline.ToWorldBox());
+            }
+        }
+
+        RefreshPlacedOutlines(dimension, placed);
+    }
+
+    private void PlaceFirstFit(
+        Dimension dimension,
+        DimensionTextLayoutLine line,
+        TextOutlineSizing sizing,
+        IReadOnlyList<PlanElementOutline> nearbyElements,
+        List<PlanElementOutline> textBoxes,
+        List<DimensionSegment?> handles)
+    {
         double alongStep = DimensionTextLayoutPlanner.AlongShiftModule(sizing.Width, line.Segments);
         var placed = new List<PlacedTextOutline>();
         foreach (DimensionTextLayoutTarget target in DimensionTextLayoutPlanner.CreateTargets(line, sizing))
