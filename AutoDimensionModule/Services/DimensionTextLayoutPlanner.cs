@@ -40,18 +40,9 @@ internal static class DimensionTextLayoutPlanner
         new(3, 5, 5),
     ];
 
-    internal static IReadOnlyList<OffsetCandidate> Candidates(bool isTerminal)
-    {
-        if (isTerminal)
-        {
-            return AlongCandidates;
-        }
+    private static readonly OffsetCandidate[] NonTerminalCandidates = [.. AlongCandidates, .. PerpendicularCandidates];
 
-        var rows = new OffsetCandidate[AlongCandidates.Length + PerpendicularCandidates.Length];
-        AlongCandidates.CopyTo(rows, 0);
-        PerpendicularCandidates.CopyTo(rows, AlongCandidates.Length);
-        return rows;
-    }
+    internal static IReadOnlyList<OffsetCandidate> Candidates(bool isTerminal) => isTerminal ? AlongCandidates : NonTerminalCandidates;
 
     internal static double AlongShiftModule(double referenceWidth, IReadOnlyList<DimensionTextLayoutSegment> segments)
     {
@@ -178,41 +169,24 @@ internal static class DimensionTextLayoutPlanner
         double basePerp = target.IsShort && !target.IsTerminal ? target.RankFromEdge * sizing.Height : 0;
         TopologyPoint origin = segment.Center + (frame.Along * (target.AlongSign * baseAlong)) + (frame.Perpendicular * basePerp);
 
-        if (TryRows(AlongCandidates, out DimensionTextLayoutDecision decision))
+        foreach (OffsetCandidate candidate in Candidates(target.IsTerminal))
         {
-            return decision;
-        }
-
-        if (!target.IsTerminal && TryRows(PerpendicularCandidates, out decision))
-        {
-            return decision;
+            TopologyPoint position = origin
+                + (frame.Along * (target.AlongSign * candidate.AlongSteps * alongStep))
+                + (frame.Perpendicular * (candidate.PerpMultiplier * sizing.Height));
+            if (TryCandidate(position, frame.Along, sizing, elementObstacles, textBoxes, out TextOutline outline))
+            {
+                return Placed(
+                    target.SegmentIndex,
+                    position,
+                    outline,
+                    position.Y != segment.Center.Y,
+                    candidate.ParallelAttempts,
+                    candidate.PerpendicularAttempts);
+            }
         }
 
         return Missed(target.SegmentIndex, parallelAttempts: 3, perpendicularAttempts: target.IsTerminal ? 0 : 5);
-
-        bool TryRows(OffsetCandidate[] rows, out DimensionTextLayoutDecision placed)
-        {
-            foreach (OffsetCandidate candidate in rows)
-            {
-                TopologyPoint position = origin
-                    + (frame.Along * (target.AlongSign * candidate.AlongSteps * alongStep))
-                    + (frame.Perpendicular * (candidate.PerpMultiplier * sizing.Height));
-                if (TryCandidate(position, frame.Along, sizing, elementObstacles, textBoxes, out TextOutline outline))
-                {
-                    placed = Placed(
-                        target.SegmentIndex,
-                        position,
-                        outline,
-                        (basePerp + (candidate.PerpMultiplier * sizing.Height)) != 0,
-                        candidate.ParallelAttempts,
-                        candidate.PerpendicularAttempts);
-                    return true;
-                }
-            }
-
-            placed = default;
-            return false;
-        }
     }
 
     private static IReadOnlyList<int> GroupOrder(int groupSize)

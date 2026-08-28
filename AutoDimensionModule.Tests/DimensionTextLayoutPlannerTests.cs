@@ -30,19 +30,18 @@ public class DimensionTextLayoutPlannerTests
     [Fact]
     public void CandidateTableIsOriginThenThreeAlongThenHerringbone()
     {
+        OffsetCandidate[] nonTerminal =
+        [
+            .. DimensionTextLayoutPlanner.Candidates(isTerminal: true),
+            new(3, 1, 1),
+            new(3, -2, 2),
+            new(3, 3, 3),
+            new(3, -4, 4),
+            new(3, 5, 5),
+        ];
+
         Assert.Equal(
-            new OffsetCandidate[]
-            {
-                new(0, 0, 0),
-                new(1, 0, 0),
-                new(2, 0, 0),
-                new(3, 0, 0),
-                new(3, 1, 1),
-                new(3, -2, 2),
-                new(3, 3, 3),
-                new(3, -4, 4),
-                new(3, 5, 5),
-            },
+            nonTerminal,
             DimensionTextLayoutPlanner.Candidates(isTerminal: false));
         Assert.Equal(
             new OffsetCandidate[]
