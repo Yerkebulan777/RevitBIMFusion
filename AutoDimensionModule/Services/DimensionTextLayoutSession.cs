@@ -16,8 +16,6 @@ internal sealed class DimensionTextLayoutSession(
     private static readonly double AlongMarginFt = UnitManager.MmToFoot(1500);
     private static readonly double PerpendicularMarginFt = UnitManager.MmToFoot(3000);
 
-    // Плановые контуры остаются препятствиями для следующих цепочек. Здесь храним
-    // только подтверждённые Revit позиции для зелёного debug-контура.
     internal List<TextOutline> PlacedOutlines { get; } = [];
 
     internal void Place(
@@ -61,13 +59,12 @@ internal sealed class DimensionTextLayoutSession(
         List<PlanElementOutline> textBoxes,
         List<DimensionSegment?> handles)
     {
-        // w_i — ширина по замерам глифа (кэш DimensionTextWidthMeasurer), fallback — эталон.
+        var glyphMetrics = new DimensionTextGlyphMetrics[line.Segments.Count];
         var widths = new double[line.Segments.Count];
         for (int i = 0; i < line.Segments.Count; i++)
         {
-            widths[i] = textWidthMeasurer.TryMeasureTextWidth(dimension, handles[i], out double width)
-                ? width
-                : sizing.Width;
+            glyphMetrics[i] = GlyphMetrics(dimension, handles[i], sizing);
+            widths[i] = glyphMetrics[i].Width;
         }
 
         var input = new DimensionTextLayoutExactInput(
@@ -77,18 +74,13 @@ internal sealed class DimensionTextLayoutSession(
             widths,
             nearbyElements,
             textBoxes);
-        IReadOnlyList<DimensionTextLayoutDecision> decisions = DimensionTextLayoutExactEngine.Plan(input);
-        var placed = new List<PlacedTextOutline>();
-        foreach (DimensionTextLayoutDecision decision in decisions)
+        foreach (DimensionTextLayoutDecision decision in DimensionTextLayoutExactEngine.Plan(input))
         {
-            if (Write(dimension, handles[decision.SegmentIndex], decision))
+            if (Write(dimension, handles[decision.SegmentIndex], decision, glyphMetrics[decision.SegmentIndex]))
             {
-                placed.Add(new PlacedTextOutline(decision.SegmentIndex, handles[decision.SegmentIndex], decision.Outline));
                 textBoxes.Add(decision.Outline.ToWorldBox());
             }
         }
-
-        RefreshPlacedOutlines(dimension, placed);
     }
 
     private void PlaceFirstFit(
@@ -100,38 +92,65 @@ internal sealed class DimensionTextLayoutSession(
         List<DimensionSegment?> handles)
     {
         double alongStep = DimensionTextLayoutPlanner.AlongShiftModule(sizing.Width, line.Segments);
-        var placed = new List<PlacedTextOutline>();
         foreach (DimensionTextLayoutTarget target in DimensionTextLayoutPlanner.CreateTargets(line, sizing))
         {
             DimensionTextLayoutDecision decision = DimensionTextLayoutPlanner.TryPlaceAt(
                 line, target, sizing, nearbyElements, textBoxes, alongStep);
-            if (Write(dimension, handles[target.SegmentIndex], decision))
+            if (Write(
+                    dimension,
+                    handles[target.SegmentIndex],
+                    decision,
+                    GlyphMetrics(dimension, handles[target.SegmentIndex], sizing)))
             {
-                placed.Add(new PlacedTextOutline(target.SegmentIndex, handles[target.SegmentIndex], decision.Outline));
                 textBoxes.Add(decision.Outline.ToWorldBox());
             }
         }
-
-        RefreshPlacedOutlines(dimension, placed);
     }
 
-    private bool Write(Dimension dimension, DimensionSegment? segment, DimensionTextLayoutDecision decision)
+    private DimensionTextGlyphMetrics GlyphMetrics(
+        Dimension dimension,
+        DimensionSegment? segment,
+        TextOutlineSizing sizing) =>
+        textWidthMeasurer.TryMeasureGlyphMetrics(dimension, segment, out DimensionTextGlyphMetrics metrics)
+            ? metrics
+            : new DimensionTextGlyphMetrics(sizing.Width, sizing.Height, sizing.Clearance, default);
+
+    private bool Write(
+        Dimension dimension,
+        DimensionSegment? segment,
+        DimensionTextLayoutDecision decision,
+        DimensionTextGlyphMetrics glyphMetrics)
     {
-        if (decision.IsPlaced
-            && DimensionTextShiftHelper.TrySetTextPosition(dimension, segment, ToXyz(decision.Position, dimension), decision.RequiresLeader))
+        if (!decision.IsPlaced
+            || !DimensionTextShiftHelper.TrySetTextPosition(
+                dimension, segment, ToXyz(decision.Position, dimension), decision.RequiresLeader))
         {
-            _placedTextOutlines.Add(decision.Outline);
-            return true;
+            _ = DimensionTextShiftHelper.TryResetTextPosition(dimension, segment);
+            logger?.LogWarning(
+                "dimensions text no-space: dimension {DimensionId}, segment {SegmentIndex}, parallel {ParallelAttempts}, perpendicular {PerpendicularAttempts}",
+                dimension.Id,
+                decision.SegmentIndex,
+                decision.ParallelAttempts,
+                decision.PerpendicularAttempts);
+            return false;
         }
 
-        _ = DimensionTextShiftHelper.TryResetTextPosition(dimension, segment);
-        logger?.LogWarning(
-            "dimensions text no-space: dimension {DimensionId}, segment {SegmentIndex}, parallel {ParallelAttempts}, perpendicular {PerpendicularAttempts}",
-            dimension.Id,
-            decision.SegmentIndex,
-            decision.ParallelAttempts,
-            decision.PerpendicularAttempts);
-        return false;
+        _placedTextOutlines.Add(decision.Outline);
+        if (DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
+        {
+            PlacedOutlines.Add(glyphMetrics.CreateOutline(
+                decision.Outline,
+                TopologyXyz.ToTopologyPoint(position),
+                DimensionTextPositions.IsPointOnCurve(dimension.Curve, position)));
+        }
+        else
+        {
+            logger?.LogWarning(
+                "dimensions text outline skip: dimension {DimensionId}, confirmed text position unavailable",
+                dimension.Id);
+        }
+
+        return true;
     }
 
     private static DimensionTextSearchArea SearchArea(Dimension dimension, IReadOnlyList<DimensionTextLayoutSegment> layoutSegments)
@@ -157,56 +176,4 @@ internal sealed class DimensionTextLayoutSession(
             : 0;
         return TopologyXyz.ToXyz(point, z);
     }
-
-    private void RefreshPlacedOutlines(Dimension dimension, IReadOnlyList<PlacedTextOutline> placed)
-    {
-        if (placed.Count == 0)
-        {
-            return;
-        }
-
-        TextOutlineSizing sizing = textWidthMeasurer.MeasureReferenceOutline();
-        var metricsUnavailableSegments = new List<int>();
-        foreach (PlacedTextOutline outline in placed)
-        {
-            if (DimensionTextPositions.TryRead(dimension, outline.Segment, out XYZ position))
-            {
-                bool onCurve = DimensionTextPositions.IsPointOnCurve(dimension.Curve, position);
-                if (textWidthMeasurer.TryMeasureGlyphMetrics(dimension, outline.Segment, out DimensionTextGlyphMetrics metrics))
-                {
-                    PlacedOutlines.Add(metrics.CreateOutline(
-                        outline.Outline,
-                        TopologyXyz.ToTopologyPoint(position),
-                        onCurve));
-                }
-                else
-                {
-                    metricsUnavailableSegments.Add(outline.SegmentIndex);
-                    TopologyPoint point = TopologyXyz.ToTopologyPoint(position);
-                    TopologyPoint up = outline.Outline.Perpendicular;
-                    TopologyPoint center = onCurve
-                        ? point + (up * ((sizing.Height / 2) + sizing.Clearance))
-                        : point;
-                    PlacedOutlines.Add(new TextOutline(center, outline.Outline.Along, sizing.Width, sizing.Height));
-                }
-            }
-            else
-            {
-                logger?.LogWarning(
-                    "dimensions text outline skip: dimension {DimensionId}, segment {SegmentIndex}, confirmed text position unavailable",
-                    dimension.Id,
-                    outline.SegmentIndex);
-            }
-        }
-
-        if (metricsUnavailableSegments.Count > 0)
-        {
-            logger?.LogWarning(
-                "dimensions text outline fallback: dimension {DimensionId}, segments {SegmentIndices}, glyph metrics unavailable",
-                dimension.Id,
-                metricsUnavailableSegments);
-        }
-    }
-
-    private readonly record struct PlacedTextOutline(int SegmentIndex, DimensionSegment? Segment, TextOutline Outline);
 }

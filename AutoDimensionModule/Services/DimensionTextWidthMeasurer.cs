@@ -9,8 +9,6 @@ internal readonly record struct DimensionTextWidthStyle(DimensionType DimensionT
 
 internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadOnlyList<DimensionTextWidthStyle> styles, ILogger? logger)
 {
-    private readonly record struct TextNoteSize(double Width, double Height, TopologyPoint CenterFromAnchor);
-
     private const string TemporaryTextTypePrefix = "RevitBIMFusion DIM measure ";
 
     private static readonly BuiltInParameter[] _textParameters =
@@ -28,7 +26,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
     private TextNoteType? _baseTextNoteType;
     private bool _baseTextNoteTypeResolved;
     private TextOutlineSizing? _referenceOutline;
-    private readonly Dictionary<(long TypeId, string Text), DimensionTextGlyphMetrics> _glyphs = [];
+    private readonly Dictionary<long, DimensionTextGlyphMetrics> _referenceGlyphs = [];
 
     internal TextOutlineSizing MeasureReferenceOutline()
     {
@@ -37,19 +35,16 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
             return cached;
         }
 
+        EnsureReferenceGlyphs(styles.Select(static style => style.DimensionType));
+
         double maxWidth = 0;
         double maxHeight = 0;
         double maxClearance = 0;
-        var measuredTypeIds = new HashSet<ElementId>();
         foreach (DimensionTextWidthStyle style in styles)
         {
-            if (!measuredTypeIds.Add(style.DimensionType.Id))
-            {
-                continue;
-            }
-
-            double width = TryMeasureTextNote(style.DimensionType, ThreeDigitSample, out TextNoteSize measured)
-                ? measured.Width + (style.Sizing.ClearanceFt * 2)
+            long typeId = TopologyXyz.GetRawElementId(style.DimensionType.Id);
+            double width = _referenceGlyphs.TryGetValue(typeId, out DimensionTextGlyphMetrics metrics)
+                ? metrics.Width + (style.Sizing.ClearanceFt * 2)
                 : style.Sizing.MeasureWidth(ThreeDigitSample);
             maxWidth = Math.Max(maxWidth, width);
             maxHeight = Math.Max(maxHeight, style.Sizing.TextHeightFt);
@@ -67,138 +62,214 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
         return outline;
     }
 
-    internal bool TryMeasureTextWidth(Dimension dimension, DimensionSegment? segment, out double width)
+    internal bool TryMeasureGlyphMetrics(Dimension dimension, DimensionSegment? segment, out DimensionTextGlyphMetrics metrics)
     {
-        if (TryMeasureGlyphMetrics(dimension, segment, out DimensionTextGlyphMetrics metrics))
+        long typeId = TopologyXyz.GetRawElementId(dimension.DimensionType.Id);
+        if (!_referenceGlyphs.TryGetValue(typeId, out DimensionTextGlyphMetrics reference))
         {
-            width = metrics.Width;
-            return true;
+            EnsureReferenceGlyphs([dimension.DimensionType]);
+            if (!_referenceGlyphs.TryGetValue(typeId, out reference))
+            {
+                metrics = default;
+                return false;
+            }
         }
 
-        width = 0;
-        return false;
+        string text = ResolveDisplayText(dimension, segment);
+        metrics = reference with { Width = ScaleWidthFromReference(dimension.DimensionType, text, reference.Width) };
+        return true;
     }
 
-    internal bool TryMeasureGlyphMetrics(Dimension dimension, DimensionSegment? segment, out DimensionTextGlyphMetrics metrics)
+    private void EnsureReferenceGlyphs(IEnumerable<DimensionType> dimensionTypes)
+    {
+        using var transaction = new SubTransaction(doc);
+        bool transactionStarted = transaction.Start() == TransactionStatus.Started;
+        try
+        {
+            foreach (DimensionType dimensionType in dimensionTypes)
+            {
+                long typeId = TopologyXyz.GetRawElementId(dimensionType.Id);
+                if (_referenceGlyphs.ContainsKey(typeId))
+                {
+                    continue;
+                }
+
+                if (transactionStarted)
+                {
+                    MeasureReferenceGlyphInTransaction(dimensionType);
+                }
+                else
+                {
+                    StoreFallbackReferenceGlyph(dimensionType);
+                }
+            }
+        }
+        finally
+        {
+            if (transactionStarted && transaction.GetStatus() == TransactionStatus.Started)
+            {
+                _ = transaction.RollBack();
+            }
+        }
+    }
+
+    private void MeasureReferenceGlyphInTransaction(DimensionType dimensionType)
+    {
+        if (!TryReadTypeAppearance(dimensionType, out double height, out double textOffset))
+        {
+            return;
+        }
+
+        if (TryCreateReferenceNote(dimensionType, out TextNote note, out BoundingBoxXYZ box))
+        {
+            double width = note.Width * view.Scale;
+            if (width > 0)
+            {
+                StoreReferenceGlyph(
+                    dimensionType,
+                    new DimensionTextGlyphMetrics(width, height, textOffset, CenterFromAnchor(note, box)));
+                return;
+            }
+        }
+
+        StoreFallbackReferenceGlyph(dimensionType, height, textOffset);
+    }
+
+    private void StoreFallbackReferenceGlyph(DimensionType dimensionType)
+    {
+        if (!TryReadTypeAppearance(dimensionType, out double height, out double textOffset))
+        {
+            return;
+        }
+
+        StoreFallbackReferenceGlyph(dimensionType, height, textOffset);
+    }
+
+    private void StoreFallbackReferenceGlyph(DimensionType dimensionType, double height, double textOffset)
+    {
+        DimensionTextShiftSizing? sizing = FindSizing(dimensionType);
+        double width = sizing?.MeasureWidth(ThreeDigitSample) ?? (height * 3);
+        StoreReferenceGlyph(
+            dimensionType,
+            new DimensionTextGlyphMetrics(width, height, textOffset, default));
+    }
+
+    private void StoreReferenceGlyph(DimensionType dimensionType, DimensionTextGlyphMetrics metrics)
+    {
+        long typeId = TopologyXyz.GetRawElementId(dimensionType.Id);
+        if (!_referenceGlyphs.ContainsKey(typeId))
+        {
+            _referenceGlyphs[typeId] = metrics;
+        }
+    }
+
+    private bool TryCreateReferenceNote(DimensionType dimensionType, out TextNote note, out BoundingBoxXYZ box)
+    {
+        note = null!;
+        box = null!;
+        TextNoteType? baseType = GetBaseTextNoteType();
+        if (baseType is null)
+        {
+            return false;
+        }
+
+        var textType = (TextNoteType)baseType.Duplicate($"{TemporaryTextTypePrefix}{Guid.NewGuid():N}");
+        if (!CopyTextAppearance(textType, dimensionType))
+        {
+            return false;
+        }
+
+        TextNote created = TextNote.Create(doc, view.Id, XYZ.Zero, ThreeDigitSample, textType.Id);
+        created.HorizontalAlignment = HorizontalTextAlignment.Center;
+        created.VerticalAlignment = VerticalTextAlignment.Middle;
+        doc.Regenerate();
+        if (!TryAlignBaseDirection(created))
+        {
+            return false;
+        }
+
+        BoundingBoxXYZ? measuredBox = created.get_BoundingBox(view);
+        if (measuredBox is null)
+        {
+            return false;
+        }
+
+        note = created;
+        box = measuredBox;
+        return true;
+    }
+
+    private double ScaleWidthFromReference(DimensionType dimensionType, string text, double referenceWidth)
+    {
+        if (string.Equals(text, ThreeDigitSample, StringComparison.Ordinal))
+        {
+            return referenceWidth;
+        }
+
+        DimensionTextShiftSizing? sizing = FindSizing(dimensionType);
+        if (sizing is null)
+        {
+            return referenceWidth;
+        }
+
+        double referenceFormula = sizing.Value.MeasureWidth(ThreeDigitSample);
+        double textFormula = sizing.Value.MeasureWidth(text);
+        if (referenceFormula <= 0 || textFormula <= 0)
+        {
+            return referenceWidth;
+        }
+
+        return referenceWidth * (textFormula / referenceFormula);
+    }
+
+    private DimensionTextShiftSizing? FindSizing(DimensionType dimensionType)
+    {
+        foreach (DimensionTextWidthStyle style in styles)
+        {
+            if (style.DimensionType.Id == dimensionType.Id)
+            {
+                return style.Sizing;
+            }
+        }
+
+        return null;
+    }
+
+    private bool TryReadTypeAppearance(DimensionType dimensionType, out double height, out double textOffset)
+    {
+        height = 0;
+        textOffset = 0;
+        Parameter? offset = dimensionType.get_Parameter(BuiltInParameter.TEXT_DIST_TO_LINE);
+        Parameter? textSize = dimensionType.get_Parameter(BuiltInParameter.TEXT_SIZE);
+        if (offset is null || textSize is null)
+        {
+            return false;
+        }
+
+        height = textSize.AsDouble() * view.Scale;
+        if (height <= 0)
+        {
+            return false;
+        }
+
+        textOffset = offset.AsDouble() * view.Scale;
+        return true;
+    }
+
+    private static string ResolveDisplayText(Dimension dimension, DimensionSegment? segment)
     {
         string text = segment is null
             ? DimensionTextDisplayText.Format(
                 dimension.Above, dimension.Prefix, dimension.ValueString, dimension.Suffix, dimension.Below)
             : DimensionTextDisplayText.Format(
                 segment.Above, segment.Prefix, segment.ValueString, segment.Suffix, segment.Below);
-        if (string.IsNullOrEmpty(text))
+        if (!string.IsNullOrEmpty(text))
         {
-            double? val = segment?.Value ?? (dimension.Segments.IsEmpty ? dimension.Value : null);
-            text = val.HasValue ? Math.Round(UnitManager.FootToMm(val.Value)).ToString() : ThreeDigitSample;
+            return text;
         }
 
-        (long TypeId, string Text) key = (TopologyXyz.GetRawElementId(dimension.DimensionType.Id), text);
-        if (_glyphs.TryGetValue(key, out metrics))
-        {
-            return true;
-        }
-
-        Parameter? offset = dimension.DimensionType.get_Parameter(BuiltInParameter.TEXT_DIST_TO_LINE);
-        Parameter? textSize = dimension.DimensionType.get_Parameter(BuiltInParameter.TEXT_SIZE);
-        if (offset is null || textSize is null)
-        {
-            metrics = default;
-            return false;
-        }
-
-        // Высота глифа — TEXT_SIZE на виде; bbox TextNote выше из‑за interline и даёт сдвиг контура вверх.
-        double height = textSize.AsDouble() * view.Scale;
-        if (height <= 0)
-        {
-            metrics = default;
-            return false;
-        }
-
-        double textOffset = offset.AsDouble() * view.Scale;
-        if (TryMeasureTextNote(dimension.DimensionType, text, out TextNoteSize size))
-        {
-            metrics = new DimensionTextGlyphMetrics(
-                size.Width, height, textOffset, size.CenterFromAnchor);
-        }
-        else
-        {
-            DimensionTextShiftSizing? matchingSizing = null;
-            foreach (DimensionTextWidthStyle style in styles)
-            {
-                if (style.DimensionType.Id == dimension.DimensionType.Id)
-                {
-                    matchingSizing = style.Sizing;
-                    break;
-                }
-            }
-
-            double width = matchingSizing?.MeasureWidth(text) ?? (height * 3);
-            metrics = new DimensionTextGlyphMetrics(width, height, textOffset, default);
-        }
-
-        _glyphs[key] = metrics;
-        return true;
-    }
-
-    private bool TryMeasureTextNote(DimensionType dimensionType, string text, out TextNoteSize size)
-    {
-        size = default;
-        using var transaction = new SubTransaction(doc);
-        if (transaction.Start() != TransactionStatus.Started)
-        {
-            return false;
-        }
-
-        try
-        {
-            TextNoteType? baseType = GetBaseTextNoteType();
-            if (baseType is null)
-            {
-                return false;
-            }
-
-            var textType = (TextNoteType)baseType.Duplicate($"{TemporaryTextTypePrefix}{Guid.NewGuid():N}");
-            if (!CopyTextAppearance(textType, dimensionType))
-            {
-                return false;
-            }
-
-            TextNote note = TextNote.Create(doc, view.Id, XYZ.Zero, text, textType.Id);
-            note.HorizontalAlignment = HorizontalTextAlignment.Center;
-            note.VerticalAlignment = VerticalTextAlignment.Middle;
-            doc.Regenerate();
-            if (!TryAlignBaseDirection(note))
-            {
-                return false;
-            }
-
-            using BoundingBoxXYZ? box = note.get_BoundingBox(view);
-            if (box is null)
-            {
-                return false;
-            }
-
-            double width = note.Width * view.Scale;
-            double height = box.Max.Y - box.Min.Y;
-            if (width <= 0 || height <= 0)
-            {
-                return false;
-            }
-
-            size = new TextNoteSize(width, height, CenterFromAnchor(note, box));
-            return true;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-        {
-            return false;
-        }
-        finally
-        {
-            if (transaction.GetStatus() == TransactionStatus.Started)
-            {
-                _ = transaction.RollBack();
-            }
-        }
+        double? val = segment?.Value ?? (dimension.Segments.IsEmpty ? dimension.Value : null);
+        return val.HasValue ? Math.Round(UnitManager.FootToMm(val.Value)).ToString() : ThreeDigitSample;
     }
 
     private TextNoteType? GetBaseTextNoteType()

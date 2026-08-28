@@ -100,15 +100,13 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 // DimensionPlacer.Plan; создание размеров — через DimensionCreator, раскладка текста — DimensionTextLayoutSession.
                 TextOutlineSizing outlineSizing = textWidthMeasurer.MeasureReferenceOutline();
                 List<TextOutline> lockedOutlines = ExistingLinearDimensionCleaner.Apply(view, outlineSizing);
-                var debug = new DimensionLayoutDebug(view, log.Logger);
-                debug.DrawOutlines(lockedOutlines, placed: false);
                 var layout = new DimensionTextLayoutSession(
                     textWidthMeasurer,
                     roomCollection.HostSnapshot,
                     lockedOutlines,
                     log.Logger,
                     textLayoutOptions);
-                var creator = new DimensionCreator(view, layout, debug, outlineSizing.Width, log.Logger);
+                var creator = new DimensionCreator(view, layout, log.Logger);
                 var perimeterPlacements = new List<DimensionPlacementLine>(perimeterLines.Count);
                 var roomPlacements = new List<DimensionPlacementLine>(roomLines.Count);
                 var requests = new List<DimensionPlacementRequest>(perimeterLines.Count + roomLines.Count);
@@ -163,10 +161,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                     creator.Place(request.Line, request.Ids, request.Type, request.Layout);
                 }
 
-                if (layout.PlacedOutlines.Count > 0)
-                {
-                    debug.DrawOutlines(layout.PlacedOutlines, placed: true);
-                }
+                DimensionLayoutDebug.DrawPlacedOutlines(view, log.Logger, layout.PlacedOutlines);
             },
             log.Logger))
         {

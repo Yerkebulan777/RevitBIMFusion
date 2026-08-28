@@ -10,13 +10,10 @@ internal static class DebugWorksets
     public const string OffsetName = "03 DIM Offset";
     public const string CrossMergeName = "06 DIM CrossMerge";
     public const string FinalName = "07 DIM Finish";
-    public const string TextOutlineName = "08 DIM Text";
-    public const string ShortName = "09 DIM Short";
-    public const string LongName = "10 DIM Long";
     public const string PlacedOutlineName = "11 DIM Place";
 
-    // Стадии 01/02/03/06/07 на виде не рисуются. Итоговые debug — 08 locked, 09 short,
-    // 10 long, 11 place (`PlanDebugLineHelper.ThinWeight`). Вид с шаблоном, блокирующим ВГ, пропускается молча.
+    // Стадии 01/02/03/06/07 на виде не рисуются. Итоговый debug — только 11 place
+    // (`PlanDebugLineHelper.ThinWeight`). 08–10 остаются в StyleNames для снятия прошлых линий.
     public static readonly string[] StyleNames =
     [
         PerimeterName,
@@ -24,9 +21,9 @@ internal static class DebugWorksets
         OffsetName,
         CrossMergeName,
         FinalName,
-        TextOutlineName,
-        ShortName,
-        LongName,
+        "08 DIM Text",
+        "09 DIM Short",
+        "10 DIM Long",
         PlacedOutlineName,
     ];
 
@@ -59,8 +56,5 @@ internal static class DebugWorksets
         "08 DIM Normal",
     ];
 
-    public static readonly Color TextOutlineColor = new(0, 0, 255);
-    public static readonly Color ShortColor = new(255, 0, 0);
-    public static readonly Color LongColor = new(0, 0, 255);
     public static readonly Color PlacedOutlineColor = new(0, 200, 0);
 }
