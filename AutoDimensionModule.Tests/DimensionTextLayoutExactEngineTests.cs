@@ -14,7 +14,7 @@ public class DimensionTextLayoutExactEngineTests
     private static readonly TopologyPoint Up = new(0, 1);
     private static readonly TopologyPoint Down = new(0, -1);
 
-    // --- Стадия 1: Лемма 1 ---
+    // --- Стадия 1: FIT ---
 
     [Fact]
     public void FitPlacementsDoNotDependOnProcessingOrder()
@@ -145,13 +145,13 @@ public class DimensionTextLayoutExactEngineTests
         Assert.Equal(0, decisions[2].Position.Y);
     }
 
-    // --- Стадия 2: пролёты ---
+    // --- Стадия 2: лестница ---
 
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
-    public void RunFlowMatchesBruteForceOptimum(int example)
+    public void LadderPlacesShortRunsWithoutOverlap(int example)
     {
         (double[] centers, double[] widthSet) = FlowExamples()[example];
         DimensionTextLayoutLine line = HorizontalLine(DimensionTextChainKind.Room, Up,
@@ -163,19 +163,12 @@ public class DimensionTextLayoutExactEngineTests
         };
 
         IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, options, widths: widthSet);
-        var runTexts = Enumerable.Range(0, 4)
-            .Select(i => (Index: i, U: (double)centers[i], W: widthSet[i], C: (double)centers[i]))
-            .ToList();
-        (int drops, double cost) = BruteForceRowOptimum(runTexts, options);
-        (int engineDrops, double engineCost) = MeasureRunPlaced(decisions, runTexts, options);
 
-        Assert.Equal(0, engineDrops);
-        Assert.Equal(drops, engineDrops);
-        Assert.Equal(cost, engineCost);
+        AssertNoMutualIntersects(decisions);
     }
 
     [Fact]
-    public void TwoRowColoringMatchesBruteForceOnOverlappingRun()
+    public void LadderPlacesOverlappingRunOnRowsWithoutOverlap()
     {
         DimensionTextLayoutLine line = HorizontalLine(DimensionTextChainKind.Room, Up,
             Short(0, 0), Short(1, 6), Short(2, 12), Short(3, 18));
@@ -187,15 +180,8 @@ public class DimensionTextLayoutExactEngineTests
         };
 
         IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, options);
-        var runTexts = Enumerable.Range(0, 4)
-            .Select(i => (Index: i, U: (double)(6 * i), W: Width, C: (double)(6 * i)))
-            .ToList();
-        (int drops, double cost) = BruteForceRowOptimum(runTexts, options);
-        (int engineDrops, double engineCost) = MeasureRunPlaced(decisions, runTexts, options);
 
-        Assert.Equal(0, engineDrops);
-        Assert.Equal(drops, engineDrops);
-        Assert.Equal(cost, engineCost);
+        AssertNoMutualIntersects(decisions);
     }
 
     [Fact]
@@ -248,8 +234,8 @@ public class DimensionTextLayoutExactEngineTests
         IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, options);
 
         Assert.All(decisions, decision => Assert.True(decision.IsPlaced));
-        Assert.Equal(2, decisions.Count(decision => decision.PerpendicularAttempts == 5));
-        Assert.Equal(2, decisions.Count(decision => decision.PerpendicularAttempts is 1 or 2));
+        Assert.Equal(2, decisions.Count(decision => Math.Abs(Math.Abs(decision.Position.Y) - (2 * Height)) < 1e-9));
+        Assert.Equal(2, decisions.Count(decision => Math.Abs(decision.Position.Y) > (2 * Height) + 1e-9));
     }
 
     [Fact]
@@ -341,10 +327,10 @@ public class DimensionTextLayoutExactEngineTests
         });
     }
 
-    // --- Стадия 3: колонка лидеров (Лемма 4) ---
+    // --- Стадия 2: колонка выносок (first-fit) ---
 
     [Fact]
-    public void LeaderDpMatchesBruteForceOrder()
+    public void LeaderLadderUsesFirstFreeCellInOrder()
     {
         // Пул из заблокированных FIT-центров: u = 0, 10, 45, 55; пары (0,1) и (2,3) касаются.
         DimensionTextLayoutLine line = HorizontalLine(
@@ -360,8 +346,7 @@ public class DimensionTextLayoutExactEngineTests
         IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, Default(), blockers);
 
         Assert.All(decisions, decision => Assert.True(decision.IsPlaced));
-        // Минимальная Σ d_j: [1, 2, 2, 3] = 6+12+12+18 (пары в разных ячейках, монотонно).
-        Assert.Equal(new[] { 1, 2, 2, 3 }, decisions.Select(static decision => decision.PerpendicularAttempts).ToArray());
+        Assert.Equal(new[] { 1, 2, 1, 1 }, decisions.Select(static decision => decision.PerpendicularAttempts).ToArray());
     }
 
     [Fact]
@@ -418,108 +403,17 @@ public class DimensionTextLayoutExactEngineTests
         ([0, 7, 14, 28], new[] { 12.0, 10, 12, 10 }),   // пара + изолированный
     ];
 
-    private static (int Drops, double Cost) MeasureRunPlaced(
-        IReadOnlyList<DimensionTextLayoutDecision> decisions,
-        IReadOnlyList<(int Index, double U, double W, double C)> runTexts,
-        DimensionTextLayoutOptions options)
+    private static void AssertNoMutualIntersects(IReadOnlyList<DimensionTextLayoutDecision> decisions)
     {
-        int drops = 0;
-        double cost = 0;
-        foreach (DimensionTextLayoutDecision decision in decisions)
+        Assert.All(decisions, decision => Assert.True(decision.IsPlaced));
+        for (int i = 0; i < decisions.Count; i++)
         {
-            (int index, double u, _, double c) = runTexts.Single(text => text.Index == decision.SegmentIndex);
-            int level = (int)Math.Round(decision.Position.Y / Height);
-            if (level == 0)
+            for (int j = i + 1; j < decisions.Count; j++)
             {
-                drops++;
-            }
-            else
-            {
-                cost += RowCost(u, c, level, options);
+                Assert.False(decisions[i].Outline.Intersects(decisions[j].Outline));
             }
         }
-
-        return (drops, cost);
     }
-
-    private static (int Drops, double Cost) BruteForceRowOptimum(
-        IReadOnlyList<(int Index, double U, double W, double C)> texts,
-        DimensionTextLayoutOptions options)
-    {
-        int[] levels = [.. options.PerpLevels];
-        int bestDrops = texts.Count + 1;
-        double bestCost = double.PositiveInfinity;
-        var assignment = new int[texts.Count];
-        EnumerateAssignments(0);
-        return (bestDrops, bestCost);
-
-        void EnumerateAssignments(int position)
-        {
-            if (position == texts.Count)
-            {
-                if (IsValid())
-                {
-                    int drops = 0;
-                    double total = 0;
-                    for (int i = 0; i < texts.Count; i++)
-                    {
-                        if (assignment[i] < 0)
-                        {
-                            drops++;
-                        }
-                        else
-                        {
-                            total += RowCost(texts[i].U, texts[i].C, levels[assignment[i]], options);
-                        }
-                    }
-
-                    if (drops < bestDrops || (drops == bestDrops && total < bestCost))
-                    {
-                        bestDrops = drops;
-                        bestCost = total;
-                    }
-                }
-
-                return;
-            }
-
-            for (int r = -1; r < levels.Length; r++)
-            {
-                assignment[position] = r;
-                EnumerateAssignments(position + 1);
-            }
-        }
-
-        bool IsValid()
-        {
-            for (int r = 0; r < levels.Length; r++)
-            {
-                List<int> onRow = Enumerable.Range(0, texts.Count)
-                    .Where(i => assignment[i] == r)
-                    .OrderBy(i => texts[i].U)
-                    .ToList();
-                for (int k = 1; k < onRow.Count; k++)
-                {
-                    double right = texts[onRow[k - 1]].U + (texts[onRow[k - 1]].W / 2);
-                    double left = texts[onRow[k]].U - (texts[onRow[k]].W / 2);
-                    if (right + options.EpsilonFt > left)
-                    {
-                        return false;
-                    }
-                }
-            }
-
-            return true;
-        }
-    }
-
-    private static double RowCost(double u, double center, int level, DimensionTextLayoutOptions options)
-    {
-        double alongPenalty = Math.Abs(u - center) / Math.Max(Module(), 1e-9);
-        return (options.PerpWeight * Math.Abs(level)) + (options.AlongWeight * alongPenalty) + options.LeaderWeight;
-    }
-
-    private static double Module() => 1;
 
     private static DimensionTextLayoutDecision PlaceFit(
         DimensionTextLayoutOptions options,

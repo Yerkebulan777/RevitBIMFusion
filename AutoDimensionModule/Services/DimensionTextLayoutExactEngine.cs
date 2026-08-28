@@ -15,7 +15,7 @@ internal readonly record struct DimensionTextLayoutLine(TopologyPoint Along, Top
 
 internal readonly record struct DimensionTextLayoutDecision(int SegmentIndex, bool IsPlaced, TopologyPoint Position, TextOutline Outline, bool RequiresLeader, int ParallelAttempts, int PerpendicularAttempts);
 
-/// <summary>Вход точного конвейера раскладки текста (стадии 0–3, Docs/AutoDimension-TextLayout.md).</summary>
+/// <summary>Вход конвейера раскладки текста (стадии 0–2, Docs/AutoDimension-TextLayout.md).</summary>
 internal sealed record DimensionTextLayoutExactInput(
     DimensionTextLayoutLine Line,
     TextOutlineSizing Sizing,
@@ -24,12 +24,7 @@ internal sealed record DimensionTextLayoutExactInput(
     IReadOnlyList<PlanElementOutline> ElementObstacles,
     IReadOnlyList<PlanElementOutline> TextBoxes);
 
-/// <summary>
-/// Стадийный точный конвейер раскладки размерного текста (без Revit API, линкуется в net8-тесты):
-/// 0 — классификация FIT/SHORT + пролёты; 1 — FIT-фиксация в слотах сегмента (Лемма 1);
-/// 2 — ряды ёлочки пролётов (2-раскраска при |R| = 2, иначе min-cost покрытие путями, Леммы 2–3);
-/// 3 — колонка лидеров (монотонная DP с минимумом-префиксом, Лемма 4). BigM за неразмещение — D8.
-/// </summary>
+/// <summary>Раскладка размерного текста без Revit API (net8-тесты). См. Docs/AutoDimension-TextLayout.md.</summary>
 internal sealed class DimensionTextLayoutExactEngine
 {
     private readonly DimensionTextLayoutLine _line;
@@ -39,16 +34,13 @@ internal sealed class DimensionTextLayoutExactEngine
     private readonly double _epsilon;
     private readonly IReadOnlyList<double> _widths;
     private readonly ExactFrame _frame;
-    private readonly PlanElementOutline[] _elementObstacles;
-    private readonly PlanElementOutline[] _foreignTextBoxes;
-    private readonly List<PlanElementOutline> _chainBoxes = [];
+    private readonly AlongIntervalIndex _collisionIndex;
     private readonly List<SegmentPlan> _segments = [];
     private readonly List<List<SegmentPlan>> _runs = [];
-    private readonly List<PoolItem> _pool = [];
     private readonly DimensionTextLayoutDecision?[] _decisions;
     private readonly int[] _rowLevels;
+    private readonly int[] _rowOrderByPerp;
     private int _maxOccupiedLevel;
-internal int[]? LastRunRow;
 
     internal DimensionTextLayoutExactEngine(DimensionTextLayoutExactInput input)
     {
@@ -59,10 +51,15 @@ internal int[]? LastRunRow;
         _epsilon = input.Options.EpsilonFt;
         _widths = input.TextWidths;
         _frame = ExactFrame.From(input.Line);
-        _elementObstacles = [.. input.ElementObstacles];
-        _foreignTextBoxes = [.. input.TextBoxes];
+        var obstacles = new List<PlanElementOutline>(input.ElementObstacles.Count + input.TextBoxes.Count);
+        obstacles.AddRange(input.ElementObstacles);
+        obstacles.AddRange(input.TextBoxes);
+        _collisionIndex = new AlongIntervalIndex(_frame.Along, obstacles);
         _decisions = new DimensionTextLayoutDecision?[input.Line.Segments.Count];
         _rowLevels = [.. input.Options.PerpLevels];
+        _rowOrderByPerp = [.. Enumerable.Range(0, _rowLevels.Length)
+            .OrderBy(i => Math.Abs(_rowLevels[i]))
+            .ThenBy(i => i)];
         PrepareSegments();
     }
 
@@ -76,14 +73,18 @@ internal int[]? LastRunRow;
             return [];
         }
 
-        _ = FixFit(Enumerable.Range(0, _segments.Count).ToList());
+        FixFitAll();
         PlaceTerminalInlines();
-        SolveRuns();
-        PlaceLeaders();
-        return [.. Enumerable.Range(0, _decisions.Length).Select(index => _decisions[index]!.Value)];
+        PlaceViaLadder();
+        var results = new DimensionTextLayoutDecision[_decisions.Length];
+        for (int i = 0; i < _decisions.Length; i++)
+        {
+            results[i] = _decisions[i]!.Value;
+        }
+
+        return results;
     }
 
-    /// <summary>Стадия 1: FIT-фиксация в порядке segmentOrder — результат не зависит от порядка (Лемма 1).</summary>
     internal IReadOnlyList<DimensionTextLayoutDecision> FixFit(IReadOnlyList<int> segmentOrder)
     {
         var placed = new List<DimensionTextLayoutDecision>();
@@ -104,13 +105,30 @@ internal int[]? LastRunRow;
             {
                 _decisions[index] = decision;
             }
-            else
-            {
-                _pool.Add(new PoolItem(index, segment.AlongCenter));
-            }
         }
 
         return placed;
+    }
+
+    private void FixFitAll()
+    {
+        for (int i = 0; i < _segments.Count; i++)
+        {
+            SegmentPlan segment = _segments[i];
+            if (!segment.IsFit)
+            {
+                continue;
+            }
+
+            if (TryFitSlot(i, out DimensionTextLayoutDecision decision))
+            {
+                _decisions[i] = decision;
+            }
+            else if (_options.FitObstaclePolicy == FitObstaclePolicy.Reset)
+            {
+                _decisions[i] = decision;
+            }
+        }
     }
 
     private void PlaceTerminalInlines()
@@ -120,8 +138,6 @@ internal int[]? LastRunRow;
             return;
         }
 
-        // D2: концевые SHORT получают один inline-слот v = 0 на EdgeRanks-позиции в рамках
-        // своего пролёта; занят → пул лидеров.
         foreach (SegmentPlan segment in _segments)
         {
             if (!segment.IsTerminal || segment.IsFit)
@@ -129,541 +145,124 @@ internal int[]? LastRunRow;
                 continue;
             }
 
-            int rankFromEdge = Math.Min(segment.Local + 1, segment.GroupSize - segment.Local);
-            int sign = AlongSign(
-                segment.SegmentIndex == 0,
-                segment.SegmentIndex == _segments.Count - 1,
-                segment.GroupSize,
-                segment.Local,
-                segment.AlongCenter,
-                ChainCentre());
-            double edgeRanksU = segment.AlongCenter + (sign * ((segment.GroupSize - rankFromEdge) * segment.Module));
+            double edgeRanksU = EdgeRanksAlongU(segment);
             TopologyPoint position = SegmentWorld(segment.SegmentIndex, segment.AlongCenter, edgeRanksU, 0);
-            if (TryCandidate(position, _frame.Along, segment.Width, _height, out TextOutline outline))
+            if (TryCandidate(position, segment.Width, out TextOutline outline))
             {
                 _decisions[segment.SegmentIndex] = Placed(segment.SegmentIndex, position, outline, false, 1, 0);
-                _chainBoxes.Add(outline.ToWorldBox());
-            }
-            else
-            {
-                _pool.Add(new PoolItem(segment.SegmentIndex, edgeRanksU));
+                TrackChainBox(outline.ToWorldBox());
             }
         }
     }
 
-    private void SolveRuns()
+    private void PlaceViaLadder()
     {
-        foreach (List<SegmentPlan> run in _runs)
-        {
-            List<RunText> members = run
-                .Where(segment => _options.TerminalAllowPerp || !segment.IsTerminal)
-                .Select(segment => new RunText(
-                    segment.SegmentIndex,
-                    segment.AlongU,
-                    segment.Width,
-                    segment.AlongCenter,
-                    segment.Module))
-                .OrderBy(static text => text.AlongU)
-                .ThenBy(static text => text.SegmentIndex)
-                .ToList();
-            if (members.Count == 0)
-            {
-                continue;
-            }
-
-            if (members.Count > _options.MaxRunSize)
-            {
-                // Хвост (по u) — сразу в пул лидеров: поток на пролёте ограничен MaxRunSize.
-                for (int i = _options.MaxRunSize; i < members.Count; i++)
-                {
-                    _pool.Add(new PoolItem(members[i].SegmentIndex, members[i].AlongU));
-                }
-
-                members = members.GetRange(0, _options.MaxRunSize);
-            }
-
-            SolveRun(members);
-        }
-    }
-
-    private void SolveRun(List<RunText> members)
-    {
-        var allowedRows = new bool[members.Count][];
-        for (int i = 0; i < members.Count; i++)
-        {
-            allowedRows[i] = new bool[_rowLevels.Length];
-            for (int r = 0; r < _rowLevels.Length; r++)
-            {
-                allowedRows[i][r] = RowAllowed(members[i], _rowLevels[r]);
-            }
-        }
-
-var solved = new RunSolution { Row = new int[members.Count] };
-        for (int i = 0; i < members.Count; i++)
-        {
-            solved.Row[i] = -1;
-        }
-
-if (_rowLevels.Length == 2)
-        {
-            SolveTwoRowColoring(members, allowedRows, solved);
-        }
-        else
-        {
-            SolveRunBySearch(members, allowedRows, solved);
-        }
-
-        LastRunRow = solved.Row;
-        var dbg = new System.Text.StringBuilder();
-        for (int d = 0; d < members.Count; d++)
-        {
-            dbg.Append(d).Append(':').Append(string.Concat(allowedRows[d].Select(static a => a ? '1' : '0'))).Append(' ');
-        }
-
-LastAllowedRows = dbg.ToString();
-        for (int i = 0; i < members.Count; i++)
-        {
-            if (solved.Row[i] < 0)
-            {
-                _pool.Add(new PoolItem(members[i].SegmentIndex, members[i].AlongU));
-                continue;
-            }
-
-            int row = solved.Row[i];
-            int level = _rowLevels[row];
-            TopologyPoint position = SegmentWorld(members[i].SegmentIndex, members[i].AlongCenter, members[i].AlongU, level * _height);
-            var outline = new TextOutline(position, _frame.Along, members[i].Width, _height);
-            int allowedCount = allowedRows[i].Count(static allowed => allowed);
-            _decisions[members[i].SegmentIndex] = Placed(
-                members[i].SegmentIndex, position, outline, true, 0, allowedCount);
-            _chainBoxes.Add(outline.ToWorldBox());
-            _maxOccupiedLevel = Math.Max(_maxOccupiedLevel, Math.Abs(level));
-        }
-    }
-
-    private void SolveTwoRowColoring(
-        IReadOnlyList<RunText> members,
-        IReadOnlyList<bool[]> allowedRows,
-        RunSolution solved)
-    {
-        var active = new List<int>();
-        var dropped = new bool[members.Count];
-        for (int i = 0; i < members.Count; i++)
-        {
-            if (allowedRows[i][0] || allowedRows[i][1])
-            {
-                active.Add(i);
-            }
-            else
-            {
-                dropped[i] = true;
-            }
-        }
-
-        if (active.All(i => allowedRows[i].Count(static allowed => allowed) == 1))
-        {
-            AssignFixedRows(members, allowedRows, solved.Row, active);
-            return;
-        }
-
-        var removed = new bool[members.Count];
-        bool[][] adjacency = IntervalGraph(members, active);
-        while (TryFindTriangle(adjacency, active, removed, out int a, out int b, out int c))
-        {
-            removed[MostExpensiveTriangle(members, allowedRows, a, b, c)] = true;
-        }
-
-        var color = new int[members.Count];
-        foreach (int start in active)
-        {
-            if (removed[start] || color[start] != 0)
-            {
-                continue;
-            }
-
-            AddComponent(members, adjacency, removed, color, start);
-        }
-
-        for (int i = 0; i < members.Count; i++)
-        {
-            if (!dropped[i] && !removed[i])
-            {
-                solved.Row[i] = color[i] - 1;
-            }
-        }
-    }
-
-    private static bool[][] IntervalGraph(IReadOnlyList<RunText> members, IReadOnlyList<int> active)
-    {
-        var adjacency = new bool[members.Count][];
-        foreach (int i in active)
-        {
-            adjacency[i] = new bool[members.Count];
-        }
-
-        for (int x = 0; x < active.Count; x++)
-        {
-            for (int y = x + 1; y < active.Count; y++)
-            {
-                int i = active[x];
-                int j = active[y];
-                if (AlongIntervalsOverlap(members[i], members[j]))
-                {
-                    adjacency[i][j] = true;
-                    adjacency[j][i] = true;
-                }
-            }
-        }
-
-        return adjacency;
-    }
-
-    private static bool AlongIntervalsOverlap(RunText left, RunText right)
-    {
-        double leftMin = left.AlongU - (left.Width / 2);
-        double leftMax = left.AlongU + (left.Width / 2);
-        double rightMin = right.AlongU - (right.Width / 2);
-        double rightMax = right.AlongU + (right.Width / 2);
-        return leftMax >= rightMin && rightMax >= leftMin;
-    }
-
-    private void AssignFixedRows(
-        IReadOnlyList<RunText> members,
-        IReadOnlyList<bool[]> allowedRows,
-        int[] solvedRow,
-        IReadOnlyList<int> active)
-    {
-        // Каждому тексту доступен ровно один ряд: конфликт в ряду вытесняет более дорогой текст.
-        var perRow = new List<int>[] { [], [] };
-        foreach (int i in active)
-        {
-            perRow[allowedRows[i][0] ? 0 : 1].Add(i);
-        }
-
-        foreach (int row in new[] { 0, 1 })
-        {
-            List<int> texts = perRow[row];
-            texts.Sort(static (left, right) => left.CompareTo(right));
-            var kept = new List<int>();
-            foreach (int i in texts)
-            {
-                if (kept.Count > 0 && AlongIntervalsOverlap(members[i], members[kept[^1]]))
-                {
-                    int previous = kept[^1];
-                    double leftCost = RowCost(members[previous], _rowLevels[row]);
-                    double rightCost = RowCost(members[i], _rowLevels[row]);
-                    int victim = rightCost > leftCost || (rightCost == leftCost && members[i].SegmentIndex > members[previous].SegmentIndex)
-                        ? i
-                        : previous;
-                    kept.Remove(victim);
-                    if (victim == i)
-                    {
-                        kept.Add(i);
-                    }
-                }
-                else
-                {
-                    kept.Add(i);
-                }
-            }
-
-            foreach (int i in texts)
-            {
-                if (kept.Contains(i))
-                {
-                    solvedRow[i] = row;
-                }
-            }
-        }
-    }
-
-    private static bool TryFindTriangle(
-        bool[][] adjacency,
-        IReadOnlyList<int> active,
-        IReadOnlyList<bool> removed,
-        out int a,
-        out int b,
-        out int c)
-    {
-        a = -1;
-        b = -1;
-        c = -1;
-        foreach (int i in active)
-        {
-            if (removed[i])
-            {
-                continue;
-            }
-
-            for (int j = 0; j < adjacency[i].Length; j++)
-            {
-                if (j == i || !adjacency[i][j] || removed[j])
-                {
-                    continue;
-                }
-
-                for (int k = j + 1; k < adjacency[i].Length; k++)
-                {
-                    if (k == i || !adjacency[i][k] || !adjacency[j][k] || removed[k])
-                    {
-                        continue;
-                    }
-
-                    a = i;
-                    b = j;
-                    c = k;
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    private int MostExpensiveTriangle(
-        IReadOnlyList<RunText> members,
-        IReadOnlyList<bool[]> allowedRows,
-        int a,
-        int b,
-        int c)
-    {
-        int victim = a;
-        double bestCost = BestRowCost(members, allowedRows, a);
-        foreach (int candidate in new[] { b, c })
-        {
-            double cost = BestRowCost(members, allowedRows, candidate);
-            if (cost > bestCost)
-            {
-                victim = candidate;
-                bestCost = cost;
-            }
-        }
-
-        return victim;
-    }
-
-    private double BestRowCost(IReadOnlyList<RunText> members, IReadOnlyList<bool[]> allowedRows, int i)
-    {
-        bool first = true;
-        double best = 0;
-        for (int r = 0; r < allowedRows[i].Length; r++)
-        {
-            if (!allowedRows[i][r])
-            {
-                continue;
-            }
-
-            double cost = RowCost(members[i], _rowLevels[r]);
-            if (first || cost < best)
-            {
-                best = cost;
-                first = false;
-            }
-        }
-
-        return first ? double.PositiveInfinity : best;
-    }
-
-    private void AddComponent(
-        IReadOnlyList<RunText> members,
-        bool[][] adjacency,
-        IReadOnlyList<bool> removed,
-        int[] color,
-        int start)
-    {
-        var component = new List<int>();
-        var queue = new Queue<int>();
-        color[start] = 1;
-        queue.Enqueue(start);
-        component.Add(start);
-        while (queue.Count > 0)
-        {
-            int u = queue.Dequeue();
-            for (int v = 0; v < adjacency[u].Length; v++)
-            {
-                if (!adjacency[u][v] || removed[v] || color[v] != 0)
-                {
-                    continue;
-                }
-
-                color[v] = 3 - color[u];
-                queue.Enqueue(v);
-                component.Add(v);
-            }
-        }
-
-        // Два переворота компоненты — выбираем дешевле по Σ cost.
-        double firstCost = component.Sum(i => RowCost(members[i], _rowLevels[color[i] - 1]));
-        double secondCost = component.Sum(i => RowCost(members[i], _rowLevels[2 - color[i]]));
-        if (secondCost < firstCost)
-        {
-            foreach (int i in component)
-            {
-                color[i] = 3 - color[i];
-            }
-        }
-    }
-
-    /// <summary>
-    /// Точное решение пролёта с |R| ≥ 3: ветвления и границы по текстам в порядке u.
-    /// Ряд = упорядоченная подпоследовательность (интервальная структура: достаточно
-    /// проверять совместимость с последним текстом ряда). Число размещённых максимизируется
-    /// первым, затем Σ cost (§3.4). Лемма 3 реализуется точным поиском вместо min-cost flow
-    /// (потоковая формулировка с единицами-цепями не задаёт число цепей заранее,
-    /// а max-flow проталкивает лишние пути).
-    /// </summary>
-    private void SolveRunBySearch(IReadOnlyList<RunText> members, bool[][] allowedRows, RunSolution solved)
-    {
-        const long nodeLimit = 5_000_000;
-        int rows = _rowLevels.Length;
-        var current = new int[members.Count];
-        var bestRow = new int[members.Count];
-        var lastOnRow = new int[rows];
-        double[] suffixMin = new double[members.Count + 1];
-        var rowOrder = new int[members.Count][];
-        int bestDrops = int.MaxValue;
-        double bestCost = double.PositiveInfinity;
-        for (int i = 0; i < members.Count; i++)
-        {
-            bestRow[i] = -1;
-            current[i] = -1;
-            var order = new List<int>();
-            for (int r = 0; r < rows; r++)
-            {
-                if (allowedRows[i][r])
-                {
-                    order.Add(r);
-                }
-            }
-
-            order.Sort((a, b) =>
-                RowCost(members[i], _rowLevels[a]).CompareTo(RowCost(members[i], _rowLevels[b])));
-            rowOrder[i] = [.. order];
-        }
-
-        for (int k = members.Count - 1; k >= 0; k--)
-        {
-            double min = double.PositiveInfinity;
-            foreach (int r in rowOrder[k])
-            {
-                min = Math.Min(min, RowCost(members[k], _rowLevels[r]));
-            }
-
-            suffixMin[k] = suffixMin[k + 1] + (min < double.PositiveInfinity ? min : 0);
-        }
-
-        for (int r = 0; r < rows; r++)
-        {
-            lastOnRow[r] = -1;
-        }
-
-long nodes = 0;
-        RecursiveSearch(0, 0, 0, 0);
-        for (int i = 0; i < members.Count; i++)
-        {
-            solved.Row[i] = bestRow[i];
-        }
-
-        void RecursiveSearch(int i, int placed, int drops, double cost)
-        {
-            if (++nodes > nodeLimit)
-            {
-                // Защита от патологического взрыва: остаток пролёта — в пул лидеров.
-                for (int k = i; k < members.Count; k++)
-                {
-                    current[k] = -1;
-                }
-
-                CommitBetter();
-                return;
-            }
-
-            if (i == members.Count)
-            {
-                CommitBetter();
-                return;
-            }
-
-            if (drops > bestDrops || (drops == bestDrops && cost + suffixMin[i] >= bestCost))
-            {
-                return;
-            }
-
-            foreach (int r in rowOrder[i])
-            {
-                int previous = lastOnRow[r];
-                if (previous >= 0 && !Chainable(members[previous], members[i], _epsilon))
-                {
-                    continue;
-                }
-
-                current[i] = r;
-                lastOnRow[r] = i;
-                RecursiveSearch(i + 1, placed + 1, drops, cost + RowCost(members[i], _rowLevels[r]));
-                lastOnRow[r] = previous;
-            }
-
-            current[i] = -1;
-            RecursiveSearch(i + 1, placed, drops + 1, cost);
-        }
-
-        void CommitBetter()
-        {
-            int drops = 0;
-            double total = 0;
-            for (int k = 0; k < members.Count; k++)
-            {
-                if (current[k] < 0)
-                {
-                    drops++;
-                }
-                else
-                {
-                    total += RowCost(members[k], _rowLevels[current[k]]);
-                }
-            }
-
-            if (drops < bestDrops || (drops == bestDrops && total < bestCost))
-            {
-                for (int k = 0; k < members.Count; k++)
-                {
-                    bestRow[k] = current[k];
-                }
-
-                bestDrops = drops;
-                bestCost = total;
-            }
-        }
-    }
-
-    private double RowCost(RunText text, int level)
-    {
-        double alongPenalty = text.Module > 0 ? Math.Abs(text.AlongU - text.AlongCenter) / text.Module : 0;
-        return (_options.PerpWeight * Math.Abs(level))
-            + (_options.AlongWeight * alongPenalty)
-            + _options.LeaderWeight;
-    }
-
-    private static bool Chainable(RunText left, RunText right, double epsilon) =>
-        (left.AlongU + (left.Width / 2)) + epsilon <= right.AlongU - (right.Width / 2);
-
-    private void PlaceLeaders()
-    {
-        List<PoolItem> pool = _pool
-            .OrderBy(static item => item.AlongU)
-            .ThenBy(static item => item.SegmentIndex)
+        List<SegmentPlan> pending = _segments
+            .Where(segment => _decisions[segment.SegmentIndex] is null)
+            .OrderBy(static segment => segment.AlongU)
+            .ThenBy(static segment => segment.SegmentIndex)
             .ToList();
-        if (pool.Count == 0)
+        if (pending.Count == 0)
         {
             return;
         }
 
-        double cellWidth = _sizing.Width;
+        var lastOnRow = new int[_rowLevels.Length];
+        for (int i = 0; i < lastOnRow.Length; i++)
+        {
+            lastOnRow[i] = -1;
+        }
+
+        var lastOnCell = new int[_options.LeaderMaxCells];
+        for (int i = 0; i < lastOnCell.Length; i++)
+        {
+            lastOnCell[i] = -1;
+        }
+
+        int cachedLeaderEdgeLevel = -1;
+        double[] leaderCellOffsets = BuildLeaderCellOffsets(_options.LeaderMaxCells);
+
+        foreach (SegmentPlan segment in pending)
+        {
+            if (_maxOccupiedLevel != cachedLeaderEdgeLevel)
+            {
+                leaderCellOffsets = BuildLeaderCellOffsets(_options.LeaderMaxCells);
+                cachedLeaderEdgeLevel = _maxOccupiedLevel;
+            }
+
+            PlaceSegmentViaLadder(segment, lastOnRow, lastOnCell, leaderCellOffsets);
+        }
+    }
+
+    private void PlaceSegmentViaLadder(
+        SegmentPlan segment,
+        int[] lastOnRow,
+        int[] lastOnCell,
+        double[] leaderCellOffsets)
+    {
+        if (segment.IsFit)
+        {
+            PlaceLeaderViaLadder(segment, lastOnCell, leaderCellOffsets, _sizing.Width, segment.AlongCenter);
+            return;
+        }
+
+        if (RunRowsAllowed(segment) && (!segment.IsTerminal || _options.TerminalAllowPerp))
+        {
+            int allowedRows = CountFreeRows(segment);
+            foreach (int rowIndex in _rowOrderByPerp)
+            {
+                int level = _rowLevels[rowIndex];
+                if (!TryRowPlacement(segment, rowIndex, lastOnRow, out TextOutline rowOutline))
+                {
+                    continue;
+                }
+
+                lastOnRow[rowIndex] = segment.SegmentIndex;
+                _maxOccupiedLevel = Math.Max(_maxOccupiedLevel, Math.Abs(level));
+                _decisions[segment.SegmentIndex] = Placed(
+                    segment.SegmentIndex,
+                    rowOutline.Center,
+                    rowOutline,
+                    true,
+                    0,
+                    allowedRows);
+                TrackChainBox(rowOutline.ToWorldBox());
+                return;
+            }
+        }
+
+        PlaceLeaderViaLadder(segment, lastOnCell, leaderCellOffsets, segment.Width, segment.AlongU);
+    }
+
+    private void PlaceLeaderViaLadder(
+        SegmentPlan segment,
+        int[] lastOnCell,
+        double[] cellOffsets,
+        double cellWidth,
+        double alongU)
+    {
+        int side = SideSign();
+        for (int j = 0; j < cellOffsets.Length; j++)
+        {
+            if (!TryLeaderCell(segment, alongU, cellWidth, cellOffsets[j], side, j, lastOnCell, out TopologyPoint position, out TextOutline outline))
+            {
+                continue;
+            }
+
+            lastOnCell[j] = segment.SegmentIndex;
+            _decisions[segment.SegmentIndex] = Placed(
+                segment.SegmentIndex, position, outline, true, 0, j + 1);
+            return;
+        }
+
+        _decisions[segment.SegmentIndex] = Missed(segment.SegmentIndex, 0, cellOffsets.Length);
+    }
+
+    private double[] BuildLeaderCellOffsets(int cells)
+    {
         double edge = _maxOccupiedLevel > 0
             ? (_maxOccupiedLevel * _height) + (_height / 2)
             : _height / 2;
-        int side = SideSign();
-        int cells = _options.LeaderMaxCells;
         var cellOffsets = new double[cells];
         for (int j = 0; j < cells; j++)
         {
@@ -671,159 +270,85 @@ long nodes = 0;
                 + (j * (_height + (_options.CellGap * _height)));
         }
 
-        PlacedCell?[]? best = LeaderDp(pool, cellWidth, cellOffsets, side, cells);
-        if (best is null)
-        {
-            return;
-        }
-
-        for (int i = 0; i < pool.Count; i++)
-        {
-            PoolItem item = pool[i];
-            PlacedCell? cell = best[i];
-            if (cell is null)
-            {
-                _decisions[item.SegmentIndex] = Missed(item.SegmentIndex, 0, _options.LeaderMaxCells);
-                continue;
-            }
-
-            double v = side * (cellOffsets[cell.Value.Index] + (_height / 2));
-            TopologyPoint position = SegmentWorld(item.SegmentIndex, _segments[item.SegmentIndex].AlongCenter, item.AlongU, v);
-            var outline = new TextOutline(position, _frame.Along, cellWidth, _height);
-            _decisions[item.SegmentIndex] = Placed(
-                item.SegmentIndex, position, outline, true, 0, cell.Value.Index + 1);
-        }
+        return cellOffsets;
     }
 
-    /// <summary>
-    /// Лемма 4: монотонная DP с минимумом-префиксом O(m'·C). Текст без доступной ячейки
-    /// (в т.ч. «нехватка ячеек у хвоста») — drop строкой; в конце — no-space-решения.
-    /// </summary>
-    private PlacedCell?[]? LeaderDp(
-        IReadOnlyList<PoolItem> pool,
+    private int CountFreeRows(SegmentPlan segment)
+    {
+        int count = 0;
+        foreach (int rowIndex in _rowOrderByPerp)
+        {
+            if (RowIsFree(segment, rowIndex))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private bool RunRowsAllowed(SegmentPlan segment) =>
+        !segment.InRun || segment.RunRowRank < _options.MaxRunSize;
+
+    private bool RowIsFree(SegmentPlan segment, int rowIndex)
+    {
+        int level = _rowLevels[rowIndex];
+        TopologyPoint position = SegmentWorld(segment.SegmentIndex, segment.AlongCenter, segment.AlongU, level * _height);
+        return IsFree(new TextOutline(position, _frame.Along, segment.Width, _height).ToWorldBox());
+    }
+
+    private bool TryRowPlacement(SegmentPlan segment, int rowIndex, int[] lastOnRow, out TextOutline outline)
+    {
+        outline = default;
+        int previousIndex = lastOnRow[rowIndex];
+        if (previousIndex >= 0)
+        {
+            SegmentPlan previous = _segments[previousIndex];
+            if (!Chainable(previous.AlongU, previous.Width, segment.AlongU, segment.Width))
+            {
+                return false;
+            }
+        }
+
+        int level = _rowLevels[rowIndex];
+        TopologyPoint position = SegmentWorld(segment.SegmentIndex, segment.AlongCenter, segment.AlongU, level * _height);
+        return TryCandidate(position, segment.Width, out outline);
+    }
+
+    private bool TryLeaderCell(
+        SegmentPlan segment,
+        double alongU,
         double cellWidth,
-        IReadOnlyList<double> cellOffsets,
+        double cellOffset,
         int side,
-        int cells)
+        int cellIndex,
+        int[] lastOnCell,
+        out TopologyPoint position,
+        out TextOutline outline)
     {
-        const double infinity = double.PositiveInfinity;
-        // Столбцы 1..C; lastPlaced[i][j] — текст (1-based), занимающий ячейку j в состоянии строки i.
-        var choice = new int[pool.Count + 1][];
-        var dropped = new bool[pool.Count + 1];
-        var lastPlaced = new int[pool.Count + 1][];
-        lastPlaced[0] = new int[cells + 1];
-        double[] previous = new double[cells + 1];
-        for (int i = 1; i <= pool.Count; i++)
+        position = default;
+        outline = default;
+        int previousIndex = lastOnCell[cellIndex];
+        if (previousIndex >= 0)
         {
-            var row = new double[cells + 1];
-            choice[i] = new int[cells + 1];
-            lastPlaced[i] = new int[cells + 1];
-            bool any = false;
-            for (int j = 1; j <= cells; j++)
+            SegmentPlan previous = _segments[previousIndex];
+            if (AlongIntervalIndex.CenterIntervalsOverlap(previous.AlongU, cellWidth, alongU, cellWidth))
             {
-                row[j] = infinity;
-                if (!CellAllowed(pool[i - 1], cellWidth, cellOffsets[j - 1], side))
-                {
-                    continue;
-                }
-
-                (double best, int bestColumn) = PrefixMinimum(previous, j);
-                if (bestColumn == j && lastPlaced[i - 1][j] > 0
-                    && SameCellConflicts(pool, lastPlaced[i - 1][j] - 1, i - 1, cellWidth))
-                {
-                    (best, bestColumn) = PrefixMinimum(previous, j - 1);
-                    if (bestColumn == j)
-                    {
-                        best = infinity;
-                    }
-                }
-
-                if (best < infinity)
-                {
-                    row[j] = cellOffsets[j - 1] + best;
-                    choice[i][j] = bestColumn;
-                    lastPlaced[i][j] = i;
-                    any = true;
-                }
-            }
-
-            if (!any)
-            {
-                // Drop: состояние предыдущей строки сохраняется, монотонность по последнему
-                // размещённому не нарушается.
-                dropped[i] = true;
-                lastPlaced[i] = lastPlaced[i - 1];
-            }
-            else
-            {
-                previous = row;
+                return false;
             }
         }
 
-        int argmin = 1;
-        for (int j = 2; j <= cells; j++)
-        {
-            if (previous[j] < previous[argmin])
-            {
-                argmin = j;
-            }
-        }
-
-        if (previous[argmin] >= infinity)
-        {
-            return null;
-        }
-
-        var result = new PlacedCell?[pool.Count];
-        int column = argmin;
-        for (int i = pool.Count; i >= 1; i--)
-        {
-            if (dropped[i])
-            {
-                continue;
-            }
-
-            result[i - 1] = new PlacedCell(column - 1);
-            column = choice[i][column];
-        }
-
-        return result;
-    }
-
-    private static (double Value, int Column) PrefixMinimum(IReadOnlyList<double> row, int upto)
-    {
-        double best = double.PositiveInfinity;
-        int column = -1;
-        for (int j = 1; j <= upto; j++)
-        {
-            if (row[j] < best)
-            {
-                best = row[j];
-                column = j;
-            }
-        }
-
-        return (best, column);
-    }
-
-    private static bool SameCellConflicts(
-        IReadOnlyList<PoolItem> pool,
-        int leftIndex,
-        int rightIndex,
-        double cellWidth)
-    {
-        double leftMin = pool[leftIndex].AlongU - (cellWidth / 2);
-        double leftMax = pool[leftIndex].AlongU + (cellWidth / 2);
-        double rightMin = pool[rightIndex].AlongU - (cellWidth / 2);
-        double rightMax = pool[rightIndex].AlongU + (cellWidth / 2);
-        return leftMax >= rightMin && rightMax >= leftMin;
-    }
-
-    private bool CellAllowed(PoolItem item, double cellWidth, double cellOffset, int side)
-    {
         double v = side * (cellOffset + (_height / 2));
-        TopologyPoint position = SegmentWorld(item.SegmentIndex, _segments[item.SegmentIndex].AlongCenter, item.AlongU, v);
-        return IsFree(new TextOutline(position, _frame.Along, cellWidth, _height).ToWorldBox());
+        position = SegmentWorld(segment.SegmentIndex, segment.AlongCenter, alongU, v);
+        outline = new TextOutline(position, _frame.Along, cellWidth, _height);
+        return IsFree(outline.ToWorldBox());
+    }
+
+    private bool Chainable(double leftU, double leftWidth, double rightU, double rightWidth)
+    {
+        double halfLeft = leftWidth / 2;
+        double halfRight = rightWidth / 2;
+        return (leftU + halfLeft) + _epsilon <= rightU - halfRight;
     }
 
     private int SideSign()
@@ -834,12 +359,6 @@ long nodes = 0;
             LeaderSide.Inward => _line.Kind == DimensionTextChainKind.Perimeter ? -1 : 1,
             _ => 1,
         };
-    }
-
-    private bool RowAllowed(RunText text, int level)
-    {
-        TopologyPoint position = SegmentWorld(text.SegmentIndex, text.AlongCenter, text.AlongU, level * _height);
-        return IsFree(new TextOutline(position, _frame.Along, text.Width, _height).ToWorldBox());
     }
 
     private bool TryFitSlot(int index, out DimensionTextLayoutDecision decision)
@@ -870,10 +389,10 @@ long nodes = 0;
         {
             attempts++;
             TopologyPoint position = SegmentWorld(segment.SegmentIndex, segment.AlongCenter, slot.U, 0);
-            if (TryCandidate(position, _frame.Along, segment.Width, _height, out TextOutline outline))
+            if (TryCandidate(position, segment.Width, out TextOutline outline))
             {
                 decision = Placed(segment.SegmentIndex, position, outline, false, attempts, 0);
-                _chainBoxes.Add(outline.ToWorldBox());
+                TrackChainBox(outline.ToWorldBox());
                 return true;
             }
         }
@@ -882,39 +401,27 @@ long nodes = 0;
         return false;
     }
 
-    private bool TryCandidate(TopologyPoint position, TopologyPoint along, double width, double height, out TextOutline outline)
+    private bool TryCandidate(TopologyPoint position, double width, out TextOutline outline)
     {
-        outline = new TextOutline(position, along, width, height);
+        outline = new TextOutline(position, _frame.Along, width, _height);
         return IsFree(outline.ToWorldBox());
     }
 
-    private bool IsFree(PlanElementOutline box)
+    private bool IsFree(PlanElementOutline box) => !_collisionIndex.AnyIntersects(box);
+
+    private void TrackChainBox(PlanElementOutline box) => _collisionIndex.Add(box);
+
+    private double EdgeRanksAlongU(SegmentPlan segment)
     {
-        foreach (PlanElementOutline element in _elementObstacles)
-        {
-            if (box.Intersects(element))
-            {
-                return false;
-            }
-        }
-
-        foreach (PlanElementOutline text in _foreignTextBoxes)
-        {
-            if (box.Intersects(text))
-            {
-                return false;
-            }
-        }
-
-        foreach (PlanElementOutline chain in _chainBoxes)
-        {
-            if (box.Intersects(chain))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        int rankFromEdge = Math.Min(segment.Local + 1, segment.GroupSize - segment.Local);
+        int sign = AlongSign(
+            segment.SegmentIndex == 0,
+            segment.SegmentIndex == _segments.Count - 1,
+            segment.GroupSize,
+            segment.Local,
+            segment.AlongCenter,
+            ChainCentre());
+        return segment.AlongCenter + (sign * ((segment.GroupSize - rankFromEdge) * segment.Module));
     }
 
     private TopologyPoint SegmentWorld(int index, double alongCenter, double u, double v)
@@ -949,7 +456,7 @@ long nodes = 0;
                 0,
                 0,
                 AlongModule(_sizing.Width, segment.Length),
-                segment.Center);
+                -1);
         }
 
         int runId = 0;
@@ -1037,6 +544,25 @@ long nodes = 0;
                 _runs[plans[i].RunId].Add(plans[i]);
             }
         }
+
+        AssignRunRowRanks();
+    }
+
+    private void AssignRunRowRanks()
+    {
+        foreach (List<SegmentPlan> run in _runs)
+        {
+            List<SegmentPlan> members = run
+                .Where(member => _options.TerminalAllowPerp || !member.IsTerminal)
+                .OrderBy(static member => member.AlongU)
+                .ThenBy(static member => member.SegmentIndex)
+                .ToList();
+            for (int rank = 0; rank < members.Count; rank++)
+            {
+                int index = members[rank].SegmentIndex;
+                _segments[index] = _segments[index] with { RunRowRank = rank };
+            }
+        }
     }
 
     private bool LengthIsFit(DimensionTextLayoutSegment segment, double width) =>
@@ -1087,26 +613,8 @@ long nodes = 0;
         int perpendicularAttempts) =>
         new(segmentIndex, true, position, outline, requiresLeader, parallelAttempts, perpendicularAttempts);
 
-private static DimensionTextLayoutDecision Missed(int segmentIndex, int parallelAttempts, int perpendicularAttempts) =>
+    private static DimensionTextLayoutDecision Missed(int segmentIndex, int parallelAttempts, int perpendicularAttempts) =>
         new(segmentIndex, false, default, default, false, parallelAttempts, perpendicularAttempts);
-
-    internal string? LastAllowedRows;
-
-    internal string[] DebugStates()
-    {
-        var lines = new List<string>();
-        foreach (PlanElementOutline b in _chainBoxes)
-        {
-            lines.Add($"chainbox [{b.Min.X:F2},{b.Max.X:F2}]x[{b.Min.Y:F2},{b.Max.Y:F2}]");
-        }
-
-        foreach (PoolItem p in _pool)
-        {
-            lines.Add($"pool seg{p.SegmentIndex} u={p.AlongU:F2}");
-        }
-
-        return [.. lines];
-    }
 
     private readonly record struct FitSlot(double U, int Order);
 
@@ -1123,13 +631,7 @@ private static DimensionTextLayoutDecision Missed(int segmentIndex, int parallel
         int GroupSize,
         double AlongU,
         double Module,
-        TopologyPoint Center);
-
-    private readonly record struct RunText(int SegmentIndex, double AlongU, double Width, double AlongCenter, double Module);
-
-    private readonly record struct PoolItem(int SegmentIndex, double AlongU);
-
-    private readonly record struct PlacedCell(int Index);
+        int RunRowRank);
 
     private readonly record struct ExactFrame(TopologyPoint Along, TopologyPoint Perpendicular)
     {
@@ -1149,10 +651,5 @@ private static DimensionTextLayoutDecision Missed(int segmentIndex, int parallel
             TopologyPoint unit = along.IsZeroLength() ? new TopologyPoint(1, 0) : along.Normalize();
             return unit.X < 0 || (Math.Abs(unit.X) < 1e-9 && unit.Y < 0) ? unit.Negate() : unit;
         }
-    }
-
-    private sealed class RunSolution
-    {
-        internal int[] Row = [];
     }
 }
