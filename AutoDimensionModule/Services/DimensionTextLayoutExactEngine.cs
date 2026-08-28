@@ -3,6 +3,18 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
+internal enum DimensionTextChainKind
+{
+    Perimeter,
+    Room,
+}
+
+internal readonly record struct DimensionTextLayoutSegment(int Index, double Length, TopologyPoint Center);
+
+internal readonly record struct DimensionTextLayoutLine(TopologyPoint Along, TopologyPoint Perpendicular, DimensionTextChainKind Kind, IReadOnlyList<DimensionTextLayoutSegment> Segments);
+
+internal readonly record struct DimensionTextLayoutDecision(int SegmentIndex, bool IsPlaced, TopologyPoint Position, TextOutline Outline, bool RequiresLeader, int ParallelAttempts, int PerpendicularAttempts);
+
 /// <summary>Вход точного конвейера раскладки текста (стадии 0–3, Docs/AutoDimension-TextLayout.md).</summary>
 internal sealed record DimensionTextLayoutExactInput(
     DimensionTextLayoutLine Line,

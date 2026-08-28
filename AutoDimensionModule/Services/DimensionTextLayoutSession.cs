@@ -41,24 +41,6 @@ internal sealed class DimensionTextLayoutSession(
             textBoxes.Add(text.ToWorldBox());
         }
 
-        if (_textLayoutOptions.Engine == DimensionTextLayoutEngine.Exact)
-        {
-            PlaceExact(dimension, line, sizing, nearbyElements, textBoxes, handles);
-        }
-        else
-        {
-            PlaceFirstFit(dimension, line, sizing, nearbyElements, textBoxes, handles);
-        }
-    }
-
-    private void PlaceExact(
-        Dimension dimension,
-        DimensionTextLayoutLine line,
-        TextOutlineSizing sizing,
-        IReadOnlyList<PlanElementOutline> nearbyElements,
-        List<PlanElementOutline> textBoxes,
-        List<DimensionSegment?> handles)
-    {
         var glyphMetrics = new DimensionTextGlyphMetrics[line.Segments.Count];
         var widths = new double[line.Segments.Count];
         for (int i = 0; i < line.Segments.Count; i++)
@@ -77,30 +59,6 @@ internal sealed class DimensionTextLayoutSession(
         foreach (DimensionTextLayoutDecision decision in DimensionTextLayoutExactEngine.Plan(input))
         {
             if (Write(dimension, handles[decision.SegmentIndex], decision, glyphMetrics[decision.SegmentIndex]))
-            {
-                textBoxes.Add(decision.Outline.ToWorldBox());
-            }
-        }
-    }
-
-    private void PlaceFirstFit(
-        Dimension dimension,
-        DimensionTextLayoutLine line,
-        TextOutlineSizing sizing,
-        IReadOnlyList<PlanElementOutline> nearbyElements,
-        List<PlanElementOutline> textBoxes,
-        List<DimensionSegment?> handles)
-    {
-        double alongStep = DimensionTextLayoutPlanner.AlongShiftModule(sizing.Width, line.Segments);
-        foreach (DimensionTextLayoutTarget target in DimensionTextLayoutPlanner.CreateTargets(line, sizing))
-        {
-            DimensionTextLayoutDecision decision = DimensionTextLayoutPlanner.TryPlaceAt(
-                line, target, sizing, nearbyElements, textBoxes, alongStep);
-            if (Write(
-                    dimension,
-                    handles[target.SegmentIndex],
-                    decision,
-                    GlyphMetrics(dimension, handles[target.SegmentIndex], sizing)))
             {
                 textBoxes.Add(decision.Outline.ToWorldBox());
             }

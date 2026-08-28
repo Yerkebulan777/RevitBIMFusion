@@ -7,12 +7,6 @@ namespace AutoDimensionModule.Core;
 // Порядок членов = дефолт XmlSerializer для отсутствующего элемента секции (первый член = 0).
 // Публичные: значения сериализуются в публичную XML-секцию PlanDimensionSettings.TextLayout.
 
-public enum DimensionTextLayoutEngine
-{
-    Exact,
-    FirstFit,
-}
-
 public enum FitObstaclePolicy
 {
     Leader,
@@ -44,7 +38,6 @@ public enum LeaderSide
 /// Все размеры — футы; веса и множители (ряды, слоты, зазоры колонки) — безразмерные.
 /// </summary>
 internal sealed record DimensionTextLayoutOptions(
-    DimensionTextLayoutEngine Engine,
     double EpsilonFt,
     IReadOnlyList<int> FitSlots,
     FitObstaclePolicy FitObstaclePolicy,
@@ -63,7 +56,6 @@ internal sealed record DimensionTextLayoutOptions(
     double LeaderWeight)
 {
     internal static DimensionTextLayoutOptions Default { get; } = new(
-        Engine: DimensionTextLayoutEngine.Exact,
         EpsilonFt: UnitManager.MmToFoot(1),
         FitSlots: [0],
         FitObstaclePolicy: FitObstaclePolicy.Leader,
@@ -100,7 +92,6 @@ internal sealed record DimensionTextLayoutOptions(
         }
 
         return new DimensionTextLayoutOptions(
-            settings.Engine,
             UnitManager.MmToFoot(settings.Epsilon),
             settings.FitSlots ?? [],
             settings.FitObstaclePolicy,

@@ -42,7 +42,6 @@
         <Compile Include="..\AutoDimensionModule\Services\DimensionLineOverhang.cs" Link="Services\DimensionLineOverhang.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionFacePick.cs" Link="Services\DimensionFacePick.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextOutline.cs" Link="Services\DimensionTextOutline.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\DimensionTextLayoutPlanner.cs" Link="Services\DimensionTextLayoutPlanner.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextLayoutExactEngine.cs" Link="Services\DimensionTextLayoutExactEngine.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionTextLayoutOptions.cs" Link="Core\DimensionTextLayoutOptions.cs" />
         <Compile Include="..\AutoDimensionModule\Models\PlanDimensionSettings.cs" Link="Models\PlanDimensionSettings.cs" />

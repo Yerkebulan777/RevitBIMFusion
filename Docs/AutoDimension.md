@@ -9,12 +9,7 @@ Ribbon Auto Dimension → диалог типов размеров → `AutoDime
 
 Результат — линейные размеры выбранных типов по `DimensionElementIds` и тонкие debug-`DetailLine`: синий контур глифа locked (`08 DIM Text`), группы коротких (`09 DIM Short`, красный) и длинных (`10 DIM Long`, синий) вдоль `dimension.Curve`, зелёный прямоугольник Outline новых текстов (`11 DIM Place`), вес `PlanDebugLineHelper.ThinWeight` = 1. Промежуточные стадии и offset-линии 01/07 не рисуются (прошлые debug-линии снимаются). После Commit на виде выделяются элементы offset-сторон периметра (`DimensionElementIds`).
 
-Раскладку текста новых цепочек делает `DimensionTextLayoutSession`, движок — по `TextLayout.Engine`:
-
-- `Exact` (дефолт) — стадийный точный конвейер: [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md).
-- `FirstFit` (легаси, A/B и откат) — first-fit по таблице кандидатов (origin + 3 вдоль + ёлочка `[1,-2,3,-4,5]`, концевые без поперечных); порядок — длинные сегменты по убыванию, короткие группы по возрастанию, внутри группы от краёв к центру; отступ `(группа − ранг) × модуль`, модуль `AlongShiftModule` = `min((ширина эталона + средняя длина сегментов) / 4, ширина эталона)`. Детали — [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md) (`DimensionTextLayoutPlanner`).
-
-Общее для обоих движков: эталон `000` (максимум ширины/высоты/отступов двух выбранных типов) задаёт порог короткий/длинный и поперечный шаг; размер принятого Outline — DBG `dimensions text outline: sample {Sample}, width {WidthMm} mm, height {HeightMm} mm, clearance {ClearanceMm} mm`; препятствия — видимые стены и колонны, если `Outline.Intersects` **и** ось строго параллельна или перпендикулярна размерной линии (`PlanHostObstaclePolicy.IncludesWall`; ось колонны — `LocationCurve` или `BasisX`/`BasisY`), Outline заблокированных линейных и успешно установленные новые Outline (тексты текущей цепочки — всегда в коллизиях); грубый отбор — 1500 мм вдоль линии и 3000 мм поперёк; цифра с цифрой — только Outline. Периметр наружу / комнаты внутрь. Нет места или запись `TextPosition` не удалась — `ResetTextPosition()`, WRN `dimensions text no-space: dimension {DimensionId}, segment {SegmentIndex}, parallel {ParallelAttempts}, perpendicular {PerpendicularAttempts}`, Outline не резервируется.
+Раскладку текста новых цепочек делает `DimensionTextLayoutSession` через `DimensionTextLayoutExactEngine`: [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md). Эталон `000` (максимум ширины/высоты/отступов двух выбранных типов) задаёт порог короткий/длинный и поперечный шаг; размер принятого Outline — DBG `dimensions text outline: sample {Sample}, width {WidthMm} mm, height {HeightMm} mm, clearance {ClearanceMm} mm`; препятствия — видимые стены и колонны, если `Outline.Intersects` **и** ось строго параллельна или перпендикулярна размерной линии (`PlanHostObstaclePolicy.IncludesWall`; ось колонны — `LocationCurve` или `BasisX`/`BasisY`), Outline заблокированных линейных и успешно установленные новые Outline (тексты текущей цепочки — всегда в коллизиях); грубый отбор — 1500 мм вдоль линии и 3000 мм поперёк; цифра с цифрой — только Outline. Периметр наружу / комнаты внутрь. Нет места или запись `TextPosition` не удалась — `ResetTextPosition()`, WRN `dimensions text no-space: dimension {DimensionId}, segment {SegmentIndex}, parallel {ParallelAttempts}, perpendicular {PerpendicularAttempts}`, Outline не резервируется.
 
 | | |
 |---|---|
@@ -55,7 +50,7 @@ Ribbon Auto Dimension → диалог типов размеров → `AutoDime
 |----------|-----------|
 | [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) | Стадия 1: сбор элементов, flood-fill периметр, offset-контур + Id элементов вдоль сторон |
 | [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | Стадии 2 / 3 / 6 / 7: Room Bounding on (`Apply` + Commit, без отката), finish-контур + ElementId + вес + локальный merge, offset + дотягивание, общий merge, hole-пары, отсев дублей и длины/веса (финал) |
-| [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md) | Раскладка размерного текста: Exact (FIT на линии → ряды коротких → колонка выносок) и легаси FirstFit; конфигурация XML |
+| [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md) | Раскладка размерного текста: Exact (FIT на линии → ряды коротких → колонка выносок); конфигурация XML |
 
 ## Фазы транзакций
 

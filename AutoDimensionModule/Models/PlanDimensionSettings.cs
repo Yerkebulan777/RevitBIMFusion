@@ -16,8 +16,6 @@ public sealed class PlanDimensionSettings
     /// отсутствующая секция в старом файле даёт те же дефолты.</summary>
     public sealed class TextLayoutSettings
     {
-        public DimensionTextLayoutEngine Engine { get; set; } = DimensionTextLayoutEngine.Exact;
-
         public int Epsilon { get; set; } = 1;
 
         public List<int> FitSlots { get; set; } = [0];

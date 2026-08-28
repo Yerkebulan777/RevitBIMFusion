@@ -12,7 +12,6 @@ public class DimensionTextLayoutOptionsTests
     {
         DimensionTextLayoutOptions options = DimensionTextLayoutOptions.Create(new PlanDimensionSettings.TextLayoutSettings(), logger: null);
 
-        Assert.Equal(DimensionTextLayoutEngine.Exact, options.Engine);
         Assert.Equal(UnitManager.MmToFoot(1), options.EpsilonFt);
         Assert.Equal([0], options.FitSlots);
         Assert.Equal(FitObstaclePolicy.Leader, options.FitObstaclePolicy);
@@ -129,7 +128,6 @@ public class DimensionTextLayoutOptionsTests
     {
         var settings = new PlanDimensionSettings.TextLayoutSettings
         {
-            Engine = DimensionTextLayoutEngine.FirstFit,
             Epsilon = 5,
             FitSlots = [1, -1, 3],
             PerpLevels = [2, -2, 4],
@@ -149,7 +147,6 @@ public class DimensionTextLayoutOptionsTests
 
         DimensionTextLayoutOptions options = DimensionTextLayoutOptions.Create(settings, logger: null);
 
-        Assert.Equal(DimensionTextLayoutEngine.FirstFit, options.Engine);
         Assert.Equal(UnitManager.MmToFoot(5), options.EpsilonFt);
         Assert.Equal([1, -1, 3], options.FitSlots);
         Assert.Equal([2, -2, 4], options.PerpLevels);
