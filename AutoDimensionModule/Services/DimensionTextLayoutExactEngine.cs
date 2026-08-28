@@ -37,7 +37,6 @@ internal sealed class DimensionTextLayoutExactEngine
     private readonly DimensionTextLayoutOptions _options;
     private readonly double _height;
     private readonly double _epsilon;
-    private readonly double _module;
     private readonly IReadOnlyList<double> _widths;
     private readonly ExactFrame _frame;
     private readonly PlanElementOutline[] _elementObstacles;
@@ -58,9 +57,6 @@ internal int[]? LastRunRow;
         _options = input.Options;
         _height = input.Sizing.Height;
         _epsilon = input.Options.EpsilonFt;
-        _module = input.Options.AlongShiftModuleMode == AlongShiftModuleMode.Fixed
-            ? input.Options.AlongShiftModuleFixedFt
-            : AlongModule(input.Sizing.Width, input.Line.Segments);
         _widths = input.TextWidths;
         _frame = ExactFrame.From(input.Line);
         _elementObstacles = [.. input.ElementObstacles];
@@ -141,7 +137,7 @@ internal int[]? LastRunRow;
                 segment.Local,
                 segment.AlongCenter,
                 ChainCentre());
-            double edgeRanksU = segment.AlongCenter + (sign * ((segment.GroupSize - rankFromEdge) * _module));
+            double edgeRanksU = segment.AlongCenter + (sign * ((segment.GroupSize - rankFromEdge) * segment.Module));
             TopologyPoint position = SegmentWorld(segment.SegmentIndex, segment.AlongCenter, edgeRanksU, 0);
             if (TryCandidate(position, _frame.Along, segment.Width, _height, out TextOutline outline))
             {
@@ -165,7 +161,8 @@ internal int[]? LastRunRow;
                     segment.SegmentIndex,
                     segment.AlongU,
                     segment.Width,
-                    segment.AlongCenter))
+                    segment.AlongCenter,
+                    segment.Module))
                 .OrderBy(static text => text.AlongU)
                 .ThenBy(static text => text.SegmentIndex)
                 .ToList();
@@ -641,7 +638,7 @@ long nodes = 0;
 
     private double RowCost(RunText text, int level)
     {
-        double alongPenalty = _module > 0 ? Math.Abs(text.AlongU - text.AlongCenter) / _module : 0;
+        double alongPenalty = text.Module > 0 ? Math.Abs(text.AlongU - text.AlongCenter) / text.Module : 0;
         return (_options.PerpWeight * Math.Abs(level))
             + (_options.AlongWeight * alongPenalty)
             + _options.LeaderWeight;
@@ -854,7 +851,7 @@ long nodes = 0;
         var slots = new List<FitSlot>();
         for (int k = 0; k < _options.FitSlots.Count; k++)
         {
-            double u = segment.AlongCenter + (_options.FitSlots[k] * _module);
+            double u = segment.AlongCenter + (_options.FitSlots[k] * segment.Module);
             if (u >= left && u <= right)
             {
                 slots.Add(new FitSlot(u, k));
@@ -951,6 +948,7 @@ long nodes = 0;
                 0,
                 0,
                 0,
+                AlongModule(_sizing.Width, segment.Length),
                 segment.Center);
         }
 
@@ -973,6 +971,13 @@ long nodes = 0;
 
             double runMid = (_frame.Project(_line.Segments[start].Center)
                 + _frame.Project(_line.Segments[start + size - 1].Center)) / 2;
+            double groupLength = 0;
+            for (int local = 0; local < size; local++)
+            {
+                groupLength += plans[start + local].Length;
+            }
+
+            double module = AlongModule(_sizing.Width, groupLength / size);
             for (int local = 0; local < size; local++)
             {
                 int index = start + local;
@@ -990,7 +995,7 @@ long nodes = 0;
                             local,
                             _frame.Project(_line.Segments[index].Center),
                             chainCentre);
-                        alongU = plan.AlongCenter + (sign * ((size - rankFromEdge) * _module));
+                        alongU = plan.AlongCenter + (sign * ((size - rankFromEdge) * module));
                     }
                     else
                     {
@@ -1001,7 +1006,7 @@ long nodes = 0;
                             local,
                             _frame.Project(_line.Segments[index].Center),
                             runMid);
-                        alongU = runMid + (sign * ((size - rankFromEdge) * _module));
+                        alongU = runMid + (sign * ((size - rankFromEdge) * module));
                     }
                 }
 
@@ -1012,6 +1017,7 @@ long nodes = 0;
                     Local = local,
                     GroupSize = size,
                     AlongU = alongU,
+                    Module = module,
                 };
             }
 
@@ -1066,21 +1072,9 @@ long nodes = 0;
     private double ChainCentre() =>
         (_frame.Project(_line.Segments[0].Center) + _frame.Project(_line.Segments[^1].Center)) / 2;
 
-    private static double AlongModule(double referenceWidth, IReadOnlyList<DimensionTextLayoutSegment> segments)
+    private static double AlongModule(double referenceWidth, double averageLength)
     {
-        int count = segments.Count;
-        if (count == 0)
-        {
-            return 0;
-        }
-
-        double totalLength = 0;
-        foreach (DimensionTextLayoutSegment segment in segments)
-        {
-            totalLength += segment.Length;
-        }
-
-        double module = (referenceWidth + (totalLength / count)) / 4;
+        double module = (referenceWidth + averageLength) / 3;
         return Math.Min(module, referenceWidth);
     }
 
@@ -1128,9 +1122,10 @@ private static DimensionTextLayoutDecision Missed(int segmentIndex, int parallel
         int Local,
         int GroupSize,
         double AlongU,
+        double Module,
         TopologyPoint Center);
 
-    private readonly record struct RunText(int SegmentIndex, double AlongU, double Width, double AlongCenter);
+    private readonly record struct RunText(int SegmentIndex, double AlongU, double Width, double AlongCenter, double Module);
 
     private readonly record struct PoolItem(int SegmentIndex, double AlongU);
 

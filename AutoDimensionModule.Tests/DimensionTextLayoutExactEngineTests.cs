@@ -292,20 +292,37 @@ public class DimensionTextLayoutExactEngineTests
 
         IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, Default());
 
+        // 3 SHORT длиной 5, эталон 10: m = min((10+5)/3, 10) = 5; концевые EdgeRanks сдвигаются на 2m.
         Assert.True(decisions[0].IsPlaced);
-        Assert.Equal(new TopologyPoint(-7.5, 0), decisions[0].Position);
+        Assert.Equal(new TopologyPoint(-10, 0), decisions[0].Position);
         Assert.False(decisions[0].RequiresLeader);
         Assert.Equal(1, decisions[0].ParallelAttempts);
         Assert.Equal(0, decisions[0].PerpendicularAttempts);
 
         Assert.True(decisions[2].IsPlaced);
-        Assert.Equal(new TopologyPoint(27.5, 0), decisions[2].Position);
+        Assert.Equal(new TopologyPoint(30, 0), decisions[2].Position);
         Assert.False(decisions[2].RequiresLeader);
 
         Assert.True(decisions[1].IsPlaced);
         Assert.Equal(2 * Height, decisions[1].Position.Y);
         Assert.True(decisions[1].RequiresLeader);
         Assert.Equal(5, decisions[1].PerpendicularAttempts);
+    }
+
+    [Fact]
+    public void ShortGroupModuleIgnoresNeighboringFitLengths()
+    {
+        // Цепочка: FIT 40 + два SHORT 5. Группа коротких даёт m = min((10+5)/3, 10) = 5,
+        // а не среднее по всей цепочке (22.5) → m = 10. EdgeRanks: сдвиг ±1·m.
+        DimensionTextLayoutLine line = HorizontalLine(
+            DimensionTextChainKind.Room, Up, Long(0, 0), Short(1, 40), Short(2, 50), Long(3, 90));
+
+        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, Default());
+
+        Assert.True(decisions[1].IsPlaced);
+        Assert.True(decisions[2].IsPlaced);
+        Assert.Equal(35, decisions[1].Position.X);
+        Assert.Equal(55, decisions[2].Position.X);
     }
 
     [Fact]

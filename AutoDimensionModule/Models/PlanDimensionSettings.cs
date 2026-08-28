@@ -28,10 +28,6 @@ public sealed class PlanDimensionSettings
 
         public RowAlongRule RowAlongRule { get; set; } = RowAlongRule.EdgeRanks;
 
-        public AlongShiftModuleMode AlongShiftModuleMode { get; set; } = AlongShiftModuleMode.Formula;
-
-        public int AlongShiftModuleFixed { get; set; } = 600;
-
         public LeaderSide LeaderSide { get; set; } = LeaderSide.Auto;
 
         public double LeaderColumnGap { get; set; } = 1.0;

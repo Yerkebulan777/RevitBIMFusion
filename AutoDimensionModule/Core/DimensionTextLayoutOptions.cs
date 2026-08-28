@@ -20,12 +20,6 @@ public enum RowAlongRule
     RunCenter,
 }
 
-public enum AlongShiftModuleMode
-{
-    Formula,
-    Fixed,
-}
-
 public enum LeaderSide
 {
     Auto,
@@ -44,8 +38,6 @@ internal sealed record DimensionTextLayoutOptions(
     IReadOnlyList<int> PerpLevels,
     bool TerminalAllowPerp,
     RowAlongRule RowAlongRule,
-    AlongShiftModuleMode AlongShiftModuleMode,
-    double AlongShiftModuleFixedFt,
     LeaderSide LeaderSide,
     double LeaderColumnGap,
     double CellGap,
@@ -62,8 +54,6 @@ internal sealed record DimensionTextLayoutOptions(
         PerpLevels: [2, -2, 4, -4, 6],
         TerminalAllowPerp: false,
         RowAlongRule: RowAlongRule.EdgeRanks,
-        AlongShiftModuleMode: AlongShiftModuleMode.Formula,
-        AlongShiftModuleFixedFt: UnitManager.MmToFoot(600),
         LeaderSide: LeaderSide.Auto,
         LeaderColumnGap: 1.0,
         CellGap: 0.5,
@@ -98,8 +88,6 @@ internal sealed record DimensionTextLayoutOptions(
             settings.PerpLevels ?? [],
             settings.TerminalAllowPerp,
             settings.RowAlongRule,
-            settings.AlongShiftModuleMode,
-            UnitManager.MmToFoot(settings.AlongShiftModuleFixed),
             settings.LeaderSide,
             settings.LeaderColumnGap,
             settings.CellGap,
@@ -160,11 +148,6 @@ internal sealed record DimensionTextLayoutOptions(
         if (settings.PerpWeight < 0 || settings.AlongWeight < 0 || settings.LeaderWeight < 0)
         {
             return "weights must be non-negative (I3)";
-        }
-
-        if (settings.AlongShiftModuleMode == AlongShiftModuleMode.Fixed && settings.AlongShiftModuleFixed <= 0)
-        {
-            return "AlongShiftModuleFixed must be positive when the module mode is Fixed";
         }
 
         return null;

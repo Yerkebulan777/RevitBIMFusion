@@ -18,8 +18,6 @@ public class DimensionTextLayoutOptionsTests
         Assert.Equal([2, -2, 4, -4, 6], options.PerpLevels);
         Assert.False(options.TerminalAllowPerp);
         Assert.Equal(RowAlongRule.EdgeRanks, options.RowAlongRule);
-        Assert.Equal(AlongShiftModuleMode.Formula, options.AlongShiftModuleMode);
-        Assert.Equal(UnitManager.MmToFoot(600), options.AlongShiftModuleFixedFt);
         Assert.Equal(LeaderSide.Auto, options.LeaderSide);
         Assert.Equal(1.0, options.LeaderColumnGap);
         Assert.Equal(0.5, options.CellGap);
@@ -110,20 +108,6 @@ public class DimensionTextLayoutOptionsTests
     }
 
     [Fact]
-    public void FixedModuleRequiresPositiveValue()
-    {
-        var settings = new PlanDimensionSettings.TextLayoutSettings
-        {
-            AlongShiftModuleMode = AlongShiftModuleMode.Fixed,
-            AlongShiftModuleFixed = 0,
-        };
-
-        DimensionTextLayoutOptions options = DimensionTextLayoutOptions.Create(settings, logger: null);
-
-        Assert.Equal(AlongShiftModuleMode.Formula, options.AlongShiftModuleMode);
-    }
-
-    [Fact]
     public void ValidConfigurationIsConvertedMmToFeet()
     {
         var settings = new PlanDimensionSettings.TextLayoutSettings
@@ -133,8 +117,6 @@ public class DimensionTextLayoutOptionsTests
             PerpLevels = [2, -2, 4],
             TerminalAllowPerp = true,
             RowAlongRule = RowAlongRule.RunCenter,
-            AlongShiftModuleMode = AlongShiftModuleMode.Fixed,
-            AlongShiftModuleFixed = 300,
             LeaderSide = LeaderSide.Outward,
             LeaderColumnGap = 2,
             CellGap = 0.25,
@@ -152,7 +134,6 @@ public class DimensionTextLayoutOptionsTests
         Assert.Equal([2, -2, 4], options.PerpLevels);
         Assert.True(options.TerminalAllowPerp);
         Assert.Equal(RowAlongRule.RunCenter, options.RowAlongRule);
-        Assert.Equal(UnitManager.MmToFoot(300), options.AlongShiftModuleFixedFt);
         Assert.Equal(LeaderSide.Outward, options.LeaderSide);
         Assert.Equal(2.0, options.LeaderColumnGap);
         Assert.Equal(0.25, options.CellGap);
