@@ -13,17 +13,17 @@ public class DimensionTextShiftSizingTests
             clearanceFt: 0.002,
             viewScale: 100);
 
-        Assert.Equal(3.0, sizing.MeasureWidth("1234"), precision: 9);
+        Assert.Equal(2.6, sizing.MeasureWidth("1234"), precision: 9);
     }
 
     [Fact]
-    public void MeasuresActualValueStringWidthIncludingClearance()
+    public void MeasuresActualValueStringWidthWithoutClearance()
     {
         var sizing = new DimensionTextShiftSizing(CharacterWidthFt: 0.1, ClearanceFt: 0.02);
 
         double width = sizing.MeasureWidth("1234");
 
-        Assert.Equal(0.44, width, precision: 9);
+        Assert.Equal(0.4, width, precision: 9);
     }
 
     [Fact]
@@ -36,10 +36,10 @@ public class DimensionTextShiftSizingTests
     }
 
     [Fact]
-    public void TextHeightUsesTextSizeAndBothMargins()
+    public void TextHeightUsesTextSizeWithoutClearance()
     {
         var sizing = new DimensionTextShiftSizing(CharacterWidthFt: 0.065, ClearanceFt: 0.02);
 
-        Assert.Equal(0.14, sizing.TextHeightFt, precision: 9);
+        Assert.Equal(0.1, sizing.TextHeightFt, precision: 9);
     }
 }

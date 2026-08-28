@@ -10,7 +10,7 @@ Full algorithms live in [`Docs/`](Docs) — here only the term, one-line meaning
 |------|---------|---------------|
 | **Perimeter** | Flood-fill наружного контура → offset-контур → offset-стороны с `DimensionElementIds`. | [`Docs/AutoDimension-Perimeter.md`](Docs/AutoDimension-Perimeter.md) |
 | **Room boundary** | Per-room IFC finish-контур → вес → локальный merge → offset → общий merge → hole-пары/дубли → размерные Id. | [`Docs/AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md) |
-| **Dimension placement** | Порядок цепочек: периметр → горизонтальные комнаты → вертикальные, внутри группы по длине (длинные первыми). | [`Docs/AutoDimension.md`](Docs/AutoDimension.md) |
+| **Dimension placement** | Порядок цепочек: периметр → горизонтальные комнаты → вертикальные, внутри группы больше уникальных BoundElementId на длину линии первыми. | [`Docs/AutoDimension.md`](Docs/AutoDimension.md) |
 | **DimensionPlacer** (seam) | Чистый (Revit-free) планировщик порядка — `Plan(perimeter, rooms)`. `Plan` — тестовая поверхность. | `AutoDimensionModule/Services/DimensionPlacer.cs` |
 | **DimensionCreator** (adapter) | `Place(line, ids, type, context)` = `PlanLineDimensioner.TryCreate` + раскладка текста; Revit-байндинг за адаптером. | `AutoDimensionModule/Services/DimensionCreator.cs` |
 | **Text layout** | Раскладка подписей: движок `Exact` (стадийный точный); эталон `000`, seed коллизий — locked `TextPosition`. | [`Docs/AutoDimension-TextLayout.md`](Docs/AutoDimension-TextLayout.md) |

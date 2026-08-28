@@ -15,6 +15,7 @@ internal sealed class DimensionTextLayoutSession(
 {
     private static readonly double AlongMarginFt = UnitManager.MmToFoot(1500);
     private static readonly double PerpendicularMarginFt = UnitManager.MmToFoot(3000);
+    private readonly List<PlanarSegment> _placedLeaders = [];
 
     internal List<TextOutline> PlacedOutlines { get; } = [];
 
@@ -55,12 +56,19 @@ internal sealed class DimensionTextLayoutSession(
             _textLayoutOptions,
             widths,
             nearbyElements,
-            textBoxes);
+            textBoxes,
+            _placedLeaders);
         foreach (DimensionTextLayoutDecision decision in DimensionTextLayoutExactEngine.Plan(input))
         {
             if (Write(dimension, handles[decision.SegmentIndex], decision, glyphMetrics[decision.SegmentIndex]))
             {
                 textBoxes.Add(decision.Outline.ToWorldBox());
+                if (decision.RequiresLeader)
+                {
+                    _placedLeaders.Add(new PlanarSegment(
+                        line.Segments[decision.SegmentIndex].Center,
+                        decision.Position));
+                }
             }
         }
     }

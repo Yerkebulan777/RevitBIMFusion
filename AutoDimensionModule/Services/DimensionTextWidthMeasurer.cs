@@ -43,11 +43,21 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
         foreach (DimensionTextWidthStyle style in styles)
         {
             long typeId = TopologyXyz.GetRawElementId(style.DimensionType.Id);
-            double width = _referenceGlyphs.TryGetValue(typeId, out DimensionTextGlyphMetrics metrics)
-                ? metrics.Width + (style.Sizing.ClearanceFt * 2)
-                : style.Sizing.MeasureWidth(ThreeDigitSample);
+            double width;
+            double height;
+            if (_referenceGlyphs.TryGetValue(typeId, out DimensionTextGlyphMetrics metrics))
+            {
+                width = metrics.Width;
+                height = metrics.Height;
+            }
+            else
+            {
+                width = style.Sizing.MeasureWidth(ThreeDigitSample);
+                height = style.Sizing.TextHeightFt;
+            }
+
             maxWidth = Math.Max(maxWidth, width);
-            maxHeight = Math.Max(maxHeight, style.Sizing.TextHeightFt);
+            maxHeight = Math.Max(maxHeight, height);
             maxClearance = Math.Max(maxClearance, style.Sizing.ClearanceFt);
         }
 

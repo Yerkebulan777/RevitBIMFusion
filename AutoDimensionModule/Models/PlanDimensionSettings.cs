@@ -35,13 +35,5 @@ public sealed class PlanDimensionSettings
         public double CellGap { get; set; } = 0.5;
 
         public int LeaderMaxCells { get; set; } = 6;
-
-        public int MaxRunSize { get; set; } = 40;
-
-        public double PerpWeight { get; set; } = 1;
-
-        public double AlongWeight { get; set; } = 1;
-
-        public double LeaderWeight { get; set; } = 2;
     }
 }

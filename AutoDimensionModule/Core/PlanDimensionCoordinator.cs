@@ -96,9 +96,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 // Стили не удаляем: Revit не переживает Delete+NewSubcategory того же имени
                 // в одной TX — подкатегории пропадают, хотя DetailLine уже нарисованы.
 
-                // Размещение цепочек: периметр → внутренние горизонтальные → внутренние вертикальные;
-                // внутри группы — по длине (длинные первыми). Порядок считается чистым планировщиком
-                // DimensionPlacer.Plan; создание размеров — через DimensionCreator, раскладка текста — DimensionTextLayoutSession.
                 TextOutlineSizing outlineSizing = textWidthMeasurer.MeasureReferenceOutline();
                 List<TextOutline> lockedOutlines = ExistingLinearDimensionCleaner.Apply(view, outlineSizing);
                 var layout = new DimensionTextLayoutSession(
@@ -120,6 +117,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                     perimeterPlacements.Add(new DimensionPlacementLine(
                         TopologyXyz.ToTopologyPoint(direction),
                         contourLine.Geometry.Length,
+                        contourLine.BoundElementIds,
                         index));
                     requests.Add(new DimensionPlacementRequest(
                         contourLine.Geometry,
@@ -144,6 +142,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                     roomPlacements.Add(new DimensionPlacementLine(
                         TopologyXyz.ToTopologyPoint(direction),
                         roomLine.AlongMax - roomLine.AlongMin,
+                        CollectBoundElementIds(roomLine),
                         index));
                     requests.Add(new DimensionPlacementRequest(
                         dimLine,
@@ -214,6 +213,22 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             view,
             hosts);
         return PerimeterContourOffset.Apply(result.ContourLines, perimeter.FloodGrid).Lines;
+    }
+
+    private static IReadOnlyList<long> CollectBoundElementIds(RoomLine line)
+    {
+        var ids = new SortedSet<long>();
+        foreach (RoomBoundarySegment segment in line.Segments)
+        {
+            if (segment.BoundaryElementId == ElementId.InvalidElementId)
+            {
+                continue;
+            }
+
+            _ = ids.Add(TopologyXyz.GetRawElementId(segment.BoundaryElementId));
+        }
+
+        return [.. ids];
     }
 
     // Построение размерной линии комнаты: продольные пределы (локальный merge 02, дотяг 03, общий merge 06).

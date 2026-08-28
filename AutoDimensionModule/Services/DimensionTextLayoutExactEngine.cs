@@ -22,7 +22,8 @@ internal sealed record DimensionTextLayoutExactInput(
     DimensionTextLayoutOptions Options,
     IReadOnlyList<double> TextWidths,
     IReadOnlyList<PlanElementOutline> ElementObstacles,
-    IReadOnlyList<PlanElementOutline> TextBoxes);
+    IReadOnlyList<PlanElementOutline> TextBoxes,
+    IReadOnlyList<PlanarSegment> LeaderObstacles);
 
 /// <summary>Раскладка размерного текста без Revit API (net8-тесты). См. Docs/AutoDimension-TextLayout.md.</summary>
 internal sealed class DimensionTextLayoutExactEngine
@@ -35,8 +36,8 @@ internal sealed class DimensionTextLayoutExactEngine
     private readonly IReadOnlyList<double> _widths;
     private readonly ExactFrame _frame;
     private readonly AlongIntervalIndex _collisionIndex;
+    private readonly List<PlanarSegment> _leaders = [];
     private readonly List<SegmentPlan> _segments = [];
-    private readonly List<List<SegmentPlan>> _runs = [];
     private readonly DimensionTextLayoutDecision?[] _decisions;
     private readonly int[] _rowLevels;
     private readonly int[] _rowOrderByPerp;
@@ -55,6 +56,7 @@ internal sealed class DimensionTextLayoutExactEngine
         obstacles.AddRange(input.ElementObstacles);
         obstacles.AddRange(input.TextBoxes);
         _collisionIndex = new AlongIntervalIndex(_frame.Along, obstacles);
+        _leaders.AddRange(input.LeaderObstacles);
         _decisions = new DimensionTextLayoutDecision?[input.Line.Segments.Count];
         _rowLevels = [.. input.Options.PerpLevels];
         _rowOrderByPerp = [.. Enumerable.Range(0, _rowLevels.Length)
@@ -145,8 +147,7 @@ internal sealed class DimensionTextLayoutExactEngine
                 continue;
             }
 
-            double edgeRanksU = EdgeRanksAlongU(segment);
-            TopologyPoint position = SegmentWorld(segment.SegmentIndex, segment.AlongCenter, edgeRanksU, 0);
+            TopologyPoint position = SegmentWorld(segment.SegmentIndex, segment.AlongCenter, segment.AlongU, 0);
             if (TryCandidate(position, segment.Width, out TextOutline outline))
             {
                 _decisions[segment.SegmentIndex] = Placed(segment.SegmentIndex, position, outline, false, 1, 0);
@@ -206,7 +207,7 @@ internal sealed class DimensionTextLayoutExactEngine
             return;
         }
 
-        if (RunRowsAllowed(segment) && (!segment.IsTerminal || _options.TerminalAllowPerp))
+        if (!segment.IsTerminal || _options.TerminalAllowPerp)
         {
             int allowedRows = CountFreeRows(segment);
             foreach (int rowIndex in _rowOrderByPerp)
@@ -219,6 +220,7 @@ internal sealed class DimensionTextLayoutExactEngine
 
                 lastOnRow[rowIndex] = segment.SegmentIndex;
                 _maxOccupiedLevel = Math.Max(_maxOccupiedLevel, Math.Abs(level));
+                TrackLeader(segment.SegmentIndex, rowOutline.Center);
                 _decisions[segment.SegmentIndex] = Placed(
                     segment.SegmentIndex,
                     rowOutline.Center,
@@ -250,6 +252,7 @@ internal sealed class DimensionTextLayoutExactEngine
             }
 
             lastOnCell[j] = segment.SegmentIndex;
+            TrackLeader(segment.SegmentIndex, position);
             _decisions[segment.SegmentIndex] = Placed(
                 segment.SegmentIndex, position, outline, true, 0, j + 1);
             return;
@@ -287,14 +290,12 @@ internal sealed class DimensionTextLayoutExactEngine
         return count;
     }
 
-    private bool RunRowsAllowed(SegmentPlan segment) =>
-        !segment.InRun || segment.RunRowRank < _options.MaxRunSize;
-
     private bool RowIsFree(SegmentPlan segment, int rowIndex)
     {
         int level = _rowLevels[rowIndex];
         TopologyPoint position = SegmentWorld(segment.SegmentIndex, segment.AlongCenter, segment.AlongU, level * _height);
-        return IsFree(new TextOutline(position, _frame.Along, segment.Width, _height).ToWorldBox());
+        var outline = new TextOutline(position, _frame.Along, segment.Width, _height);
+        return IsFree(outline.ToWorldBox()) && LeaderIsFree(segment.SegmentIndex, position);
     }
 
     private bool TryRowPlacement(SegmentPlan segment, int rowIndex, int[] lastOnRow, out TextOutline outline)
@@ -312,7 +313,7 @@ internal sealed class DimensionTextLayoutExactEngine
 
         int level = _rowLevels[rowIndex];
         TopologyPoint position = SegmentWorld(segment.SegmentIndex, segment.AlongCenter, segment.AlongU, level * _height);
-        return TryCandidate(position, segment.Width, out outline);
+        return TryCandidate(position, segment.Width, out outline) && LeaderIsFree(segment.SegmentIndex, position);
     }
 
     private bool TryLeaderCell(
@@ -341,7 +342,7 @@ internal sealed class DimensionTextLayoutExactEngine
         double v = side * (cellOffset + (_height / 2));
         position = SegmentWorld(segment.SegmentIndex, segment.AlongCenter, alongU, v);
         outline = new TextOutline(position, _frame.Along, cellWidth, _height);
-        return IsFree(outline.ToWorldBox());
+        return IsFree(outline.ToWorldBox()) && LeaderIsFree(segment.SegmentIndex, position);
     }
 
     private bool Chainable(double leftU, double leftWidth, double rightU, double rightWidth)
@@ -411,17 +412,36 @@ internal sealed class DimensionTextLayoutExactEngine
 
     private void TrackChainBox(PlanElementOutline box) => _collisionIndex.Add(box);
 
-    private double EdgeRanksAlongU(SegmentPlan segment)
+    private bool LeaderIsFree(int segmentIndex, TopologyPoint textPosition)
     {
-        int rankFromEdge = Math.Min(segment.Local + 1, segment.GroupSize - segment.Local);
-        int sign = AlongSign(
-            segment.SegmentIndex == 0,
-            segment.SegmentIndex == _segments.Count - 1,
-            segment.GroupSize,
-            segment.Local,
-            segment.AlongCenter,
-            ChainCentre());
-        return segment.AlongCenter + (sign * ((segment.GroupSize - rankFromEdge) * segment.Module));
+        if (!TryLeaderOrigin(segmentIndex, textPosition, out TopologyPoint origin))
+        {
+            return true;
+        }
+
+        foreach (PlanarSegment existing in _leaders)
+        {
+            if (PlanarMath.SegmentsProperlyIntersect(origin, textPosition, existing.Start, existing.End, 1e-9))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void TrackLeader(int segmentIndex, TopologyPoint textPosition)
+    {
+        if (TryLeaderOrigin(segmentIndex, textPosition, out TopologyPoint origin))
+        {
+            _leaders.Add(new PlanarSegment(origin, textPosition));
+        }
+    }
+
+    private bool TryLeaderOrigin(int segmentIndex, TopologyPoint textPosition, out TopologyPoint origin)
+    {
+        origin = _line.Segments[segmentIndex].Center;
+        return origin.DistanceTo(textPosition) > 1e-9;
     }
 
     private TopologyPoint SegmentWorld(int index, double alongCenter, double u, double v)
@@ -450,16 +470,10 @@ internal sealed class DimensionTextLayoutExactEngine
                 segment.Length,
                 _frame.Project(segment.Center),
                 i == 0 || i == count - 1,
-                false,
-                -1,
                 0,
-                0,
-                0,
-                AlongModule(_sizing.Width, segment.Length),
-                -1);
+                AlongModule(_sizing.Width, segment.Length));
         }
 
-        int runId = 0;
         for (int i = 0; i < count;)
         {
             if (plans[i].IsFit)
@@ -485,6 +499,8 @@ internal sealed class DimensionTextLayoutExactEngine
             }
 
             double module = AlongModule(_sizing.Width, groupLength / size);
+            bool touchesStart = start == 0;
+            bool touchesEnd = start + size == count;
             for (int local = 0; local < size; local++)
             {
                 int index = start + local;
@@ -492,76 +508,30 @@ internal sealed class DimensionTextLayoutExactEngine
                 double alongU = plan.AlongCenter;
                 if (_options.RowAlongRule != RowAlongRule.SegmentCenter)
                 {
+                    bool edgeRanks = _options.RowAlongRule == RowAlongRule.EdgeRanks;
                     int rankFromEdge = Math.Min(local + 1, size - local);
-                    if (_options.RowAlongRule == RowAlongRule.EdgeRanks)
-                    {
-                        int sign = AlongSign(
-                            index == 0,
-                            index == count - 1,
-                            size,
-                            local,
-                            _frame.Project(_line.Segments[index].Center),
-                            chainCentre);
-                        alongU = plan.AlongCenter + (sign * ((size - rankFromEdge) * module));
-                    }
-                    else
-                    {
-                        int sign = AlongSign(
-                            index == 0,
-                            index == count - 1,
-                            size,
-                            local,
-                            _frame.Project(_line.Segments[index].Center),
-                            runMid);
-                        alongU = runMid + (sign * ((size - rankFromEdge) * module));
-                    }
+                    int sign = AlongSign(
+                        touchesStart,
+                        touchesEnd,
+                        size,
+                        local,
+                        _frame.Project(_line.Segments[index].Center),
+                        edgeRanks ? chainCentre : runMid);
+                    double origin = edgeRanks ? plan.AlongCenter : runMid;
+                    alongU = origin + (sign * ((size - rankFromEdge) * module));
                 }
 
                 plans[index] = plan with
                 {
-                    InRun = true,
-                    RunId = runId,
-                    Local = local,
-                    GroupSize = size,
                     AlongU = alongU,
                     Module = module,
                 };
             }
-
-            runId++;
         }
 
         for (int i = 0; i < count; i++)
         {
             _segments.Add(plans[i]);
-            if (plans[i].InRun)
-            {
-                while (_runs.Count <= plans[i].RunId)
-                {
-                    _runs.Add([]);
-                }
-
-                _runs[plans[i].RunId].Add(plans[i]);
-            }
-        }
-
-        AssignRunRowRanks();
-    }
-
-    private void AssignRunRowRanks()
-    {
-        foreach (List<SegmentPlan> run in _runs)
-        {
-            List<SegmentPlan> members = run
-                .Where(member => _options.TerminalAllowPerp || !member.IsTerminal)
-                .OrderBy(static member => member.AlongU)
-                .ThenBy(static member => member.SegmentIndex)
-                .ToList();
-            for (int rank = 0; rank < members.Count; rank++)
-            {
-                int index = members[rank].SegmentIndex;
-                _segments[index] = _segments[index] with { RunRowRank = rank };
-            }
         }
     }
 
@@ -569,16 +539,16 @@ internal sealed class DimensionTextLayoutExactEngine
         segment.Length >= width + (2 * _epsilon);
 
     private static int AlongSign(
-        bool isChainFirst,
-        bool isChainLast,
+        bool groupTouchesStart,
+        bool groupTouchesEnd,
         int groupSize,
         int local,
         double projection,
         double chainCentre)
     {
-        if (isChainFirst || isChainLast)
+        if (groupTouchesStart != groupTouchesEnd)
         {
-            return isChainFirst && !isChainLast ? -1 : 1;
+            return groupTouchesStart ? -1 : 1;
         }
 
         if (groupSize % 2 == 1 && local == groupSize / 2)
@@ -625,13 +595,8 @@ internal sealed class DimensionTextLayoutExactEngine
         double Length,
         double AlongCenter,
         bool IsTerminal,
-        bool InRun,
-        int RunId,
-        int Local,
-        int GroupSize,
         double AlongU,
-        double Module,
-        int RunRowRank);
+        double Module);
 
     private readonly record struct ExactFrame(TopologyPoint Along, TopologyPoint Perpendicular)
     {

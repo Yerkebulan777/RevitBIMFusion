@@ -9,6 +9,31 @@ public static class PlanarMath
     /// <summary>Расстояние от точки до бесконечной прямой (направление должно быть нормализовано).</summary>
     public static double DistanceToLine(TopologyPoint point, TopologyPoint origin, TopologyPoint direction) => Math.Abs((point - origin).Cross(direction));
 
+    /// <summary>Строгое пересечение внутренностей отрезков. Параллель, коллинеарность и общий торец — не пересечение.</summary>
+    public static bool SegmentsProperlyIntersect(
+        TopologyPoint leftStart,
+        TopologyPoint leftEnd,
+        TopologyPoint rightStart,
+        TopologyPoint rightEnd,
+        double parallelEpsilon)
+    {
+        TopologyPoint left = leftEnd - leftStart;
+        TopologyPoint right = rightEnd - rightStart;
+        double denominator = left.Cross(right);
+        if (Math.Abs(denominator) <= parallelEpsilon)
+        {
+            return false;
+        }
+
+        TopologyPoint delta = rightStart - leftStart;
+        double leftParameter = delta.Cross(right) / denominator;
+        double rightParameter = delta.Cross(left) / denominator;
+        return leftParameter > parallelEpsilon
+            && leftParameter < 1 - parallelEpsilon
+            && rightParameter > parallelEpsilon
+            && rightParameter < 1 - parallelEpsilon;
+    }
+
     /// <summary>Точка пересечения двух бесконечных прямых или null, если они параллельны.</summary>
     public static TopologyPoint? LineIntersection(TopologyPoint leftStart, TopologyPoint leftDirection, TopologyPoint rightStart, TopologyPoint rightDirection, double parallelEpsilon)
     {

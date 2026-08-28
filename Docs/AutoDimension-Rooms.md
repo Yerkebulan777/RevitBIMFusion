@@ -415,7 +415,7 @@ Merge — **внутри помещения**, только коллинеарн
 
 Кандидаты стен/колонн — один `PlanHostSnapshot` на прогон (хост уже несёт Outline на секущей).
 Стыки finish на концах остаются; Outline набирает хосты по пересечению bbox.
-Чистая геометрия стыков — `RoomLineDimensionIds.Collect` (net8-тесты, без хостов на виде). После cull TX размеров вызывает `PlanLineDimensioner.TryCreate` по `RoomLine.DimensionElementIds` — цепочки помещений размещаются после периметра: сначала горизонтальные, затем вертикальные, внутри группы по длине (длинные первыми). Полная механика создания (вынос концов, отбор граней, выбор типа, DBG-пропуски `dimensions skip` / `category-skip` / `level-skip`) — общая для периметра и помещений, эталон — [`AutoDimension.md` → «Создание размера»](AutoDimension.md#создание-размера-planlinedimensionertrycreate).
+Чистая геометрия стыков — `RoomLineDimensionIds.Collect` (net8-тесты, без хостов на виде). После cull TX размеров вызывает `PlanLineDimensioner.TryCreate` по `RoomLine.DimensionElementIds` — цепочки помещений размещаются после периметра: сначала горизонтальные, затем вертикальные, внутри группы больше уникальных BoundElementId сегментов на длину линии первыми. Полная механика создания (вынос концов, отбор граней, выбор типа, DBG-пропуски `dimensions skip` / `category-skip` / `level-skip`) — общая для периметра и помещений, эталон — [`AutoDimension.md` → «Создание размера»](AutoDimension.md#создание-размера-planlinedimensionertrycreate).
 
 ---
 

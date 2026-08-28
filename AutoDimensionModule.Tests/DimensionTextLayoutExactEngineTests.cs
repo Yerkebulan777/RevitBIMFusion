@@ -225,20 +225,6 @@ public class DimensionTextLayoutExactEngineTests
     }
 
     [Fact]
-    public void MaxRunSizeSendsTailToLeaderColumn()
-    {
-        DimensionTextLayoutLine line = HorizontalLine(DimensionTextChainKind.Room, Up,
-            Short(0, 0), Short(1, 5), Short(2, 10), Short(3, 15));
-        DimensionTextLayoutOptions options = Default() with { MaxRunSize = 2, TerminalAllowPerp = true };
-
-        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, options);
-
-        Assert.All(decisions, decision => Assert.True(decision.IsPlaced));
-        Assert.Equal(2, decisions.Count(decision => Math.Abs(Math.Abs(decision.Position.Y) - (2 * Height)) < 1e-9));
-        Assert.Equal(2, decisions.Count(decision => Math.Abs(decision.Position.Y) > (2 * Height) + 1e-9));
-    }
-
-    [Fact]
     public void RowsStayOutsideInlineBandAndDoNotConflictWithFitAndTerminals()
     {
         DimensionTextLayoutLine line = HorizontalLine(
@@ -255,8 +241,10 @@ public class DimensionTextLayoutExactEngineTests
         Assert.Equal(0, decisions[0].Position.Y);
         Assert.Equal(0, decisions[1].Position.Y);
         Assert.Equal(0, decisions[4].Position.Y);
-        Assert.Equal(2 * Height, decisions[2].Position.Y);
-        Assert.Equal(2 * Height, decisions[3].Position.Y);
+        Assert.True(decisions[2].RequiresLeader);
+        Assert.True(decisions[3].RequiresLeader);
+        Assert.True(decisions[2].Position.X >= 60);
+        Assert.True(decisions[3].Position.X >= 65);
         for (int i = 0; i < decisions.Count; i++)
         {
             double level = Math.Abs(decisions[i].Position.Y);
@@ -266,6 +254,38 @@ public class DimensionTextLayoutExactEngineTests
                 Assert.False(decisions[i].Outline.Intersects(decisions[j].Outline));
             }
         }
+    }
+
+    [Fact]
+    public void LeftEndShortGroupShiftsOnlyTowardStart()
+    {
+        DimensionTextLayoutLine line = HorizontalLine(
+            DimensionTextChainKind.Room, Up, Short(0, 0), Short(1, 5), Short(2, 10), Long(3, 50));
+
+        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, Default());
+
+        Assert.All(decisions, decision => Assert.True(decision.IsPlaced));
+        Assert.True(decisions[0].Position.X <= 0);
+        Assert.True(decisions[1].Position.X <= 5);
+        Assert.True(decisions[2].Position.X <= 10);
+        Assert.Equal(0, decisions[0].Position.Y);
+        Assert.False(decisions[0].RequiresLeader);
+    }
+
+    [Fact]
+    public void RightEndShortGroupShiftsOnlyTowardEnd()
+    {
+        DimensionTextLayoutLine line = HorizontalLine(
+            DimensionTextChainKind.Room, Up, Long(0, 0), Short(1, 40), Short(2, 45), Short(3, 50));
+
+        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, Default());
+
+        Assert.All(decisions, decision => Assert.True(decision.IsPlaced));
+        Assert.True(decisions[1].Position.X >= 40);
+        Assert.True(decisions[2].Position.X >= 45);
+        Assert.True(decisions[3].Position.X >= 50);
+        Assert.Equal(0, decisions[3].Position.Y);
+        Assert.False(decisions[3].RequiresLeader);
     }
 
     // --- Концевые сегменты (D2 / T1) ---
@@ -328,6 +348,38 @@ public class DimensionTextLayoutExactEngineTests
     }
 
     // --- Стадия 2: колонка выносок (first-fit) ---
+
+    [Fact]
+    public void PlacedLeadersDoNotProperlyIntersect()
+    {
+        DimensionTextLayoutLine line = HorizontalLine(
+            DimensionTextChainKind.Room, Up, Short(0, 0), Short(1, 5), Short(2, 10), Short(3, 15));
+        DimensionTextLayoutOptions options = Default() with { TerminalAllowPerp = true };
+
+        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, options);
+
+        AssertNoLeaderCrossings(line, decisions);
+    }
+
+    [Fact]
+    public void BlockedFitLeaderDoesNotCrossExistingLeader()
+    {
+        DimensionTextLayoutLine line = HorizontalLine(
+            DimensionTextChainKind.Room, Up, Long(0, 0), Long(1, 40), Long(2, 80));
+        var blockers = new[] { Box(38.5, -2.1, 41.5, 2.1) };
+        var existingLeaders = new[] { new PlanarSegment(new TopologyPoint(0, 0), new TopologyPoint(80, 8)) };
+
+        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, Default(), blockers, leaderObstacles: existingLeaders);
+
+        // Вертикаль ячейки 1 (x=40, y=0…8) пересекает заданную выноску; first-fit без проверки
+        // ставил бы туда. После проверки эта ячейка запрещена.
+        Assert.False(decisions[1].IsPlaced && Math.Abs(decisions[1].Position.Y - 8) < 1e-9);
+        if (decisions[1].IsPlaced)
+        {
+            Assert.True(decisions[1].RequiresLeader);
+            AssertNoLeaderCrossings(line, decisions, existingLeaders);
+        }
+    }
 
     [Fact]
     public void LeaderLadderUsesFirstFreeCellInOrder()
@@ -415,6 +467,31 @@ public class DimensionTextLayoutExactEngineTests
         }
     }
 
+    private static void AssertNoLeaderCrossings(
+        DimensionTextLayoutLine line,
+        IReadOnlyList<DimensionTextLayoutDecision> decisions,
+        IReadOnlyList<PlanarSegment>? existing = null)
+    {
+        var leaders = new List<PlanarSegment>(existing ?? []);
+        foreach (DimensionTextLayoutDecision decision in decisions)
+        {
+            if (!decision.IsPlaced || !decision.RequiresLeader)
+            {
+                continue;
+            }
+
+            var leader = new PlanarSegment(line.Segments[decision.SegmentIndex].Center, decision.Position);
+            foreach (PlanarSegment other in leaders)
+            {
+                Assert.False(
+                    PlanarMath.SegmentsProperlyIntersect(leader.Start, leader.End, other.Start, other.End, 1e-9),
+                    $"Выноски пересекаются: {leader} и {other}");
+            }
+
+            leaders.Add(leader);
+        }
+    }
+
     private static DimensionTextLayoutDecision PlaceFit(
         DimensionTextLayoutOptions options,
         DimensionTextLayoutLine line,
@@ -428,14 +505,16 @@ public class DimensionTextLayoutExactEngineTests
         DimensionTextLayoutLine line,
         DimensionTextLayoutOptions options,
         IReadOnlyList<PlanElementOutline>? blockers = null,
-        IReadOnlyList<double>? widths = null) =>
-        DimensionTextLayoutExactEngine.Plan(MakeInput(line, options, blockers, widths));
+        IReadOnlyList<double>? widths = null,
+        IReadOnlyList<PlanarSegment>? leaderObstacles = null) =>
+        DimensionTextLayoutExactEngine.Plan(MakeInput(line, options, blockers, widths, leaderObstacles));
 
     private static DimensionTextLayoutExactInput MakeInput(
         DimensionTextLayoutLine line,
         DimensionTextLayoutOptions? options = null,
         IReadOnlyList<PlanElementOutline>? blockers = null,
-        IReadOnlyList<double>? widths = null)
+        IReadOnlyList<double>? widths = null,
+        IReadOnlyList<PlanarSegment>? leaderObstacles = null)
     {
         double[] resolvedWidths = new double[line.Segments.Count];
         for (int i = 0; i < line.Segments.Count; i++)
@@ -449,7 +528,8 @@ public class DimensionTextLayoutExactEngineTests
             options ?? Default(),
             resolvedWidths,
             blockers ?? [],
-            []);
+            [],
+            leaderObstacles ?? []);
     }
 
     private static DimensionTextLayoutLine HorizontalLine(

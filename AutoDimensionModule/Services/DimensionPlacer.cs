@@ -1,24 +1,18 @@
 using System.Collections.Generic;
-using System.Linq;
 using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>
-/// Чистый (без Revit API) планировщик порядка расстановки размеров.
-/// Координатор строит входы из собранных линий, получает упорядоченный список и через
-/// <see cref="DimensionCreator"/> создаёт размеры. Интерфейс модуля — поверхность для тестов:
-/// порядок (периметр → горизонтальные → вертикальные, внутри группы по длине убыванию).
-/// </summary>
-internal readonly record struct DimensionPlacementLine(TopologyPoint Direction, double Length, int SourceIndex);
+// Чистый (без Revit API) порядок цепочек: периметр → горизонтальные комнаты → вертикальные;
+// внутри группы — больше уникальных BoundElementId на длину линии первыми.
+internal sealed record DimensionPlacementLine(TopologyPoint Direction, double Length, IReadOnlyList<long> BoundElementIds, int SourceIndex);
 
 internal static class DimensionPlacer
 {
-    internal static IReadOnlyList<DimensionPlacementLine> Plan(
-        IReadOnlyList<DimensionPlacementLine> perimeter,
-        IReadOnlyList<DimensionPlacementLine> rooms)
+    internal static IReadOnlyList<DimensionPlacementLine> Plan(IReadOnlyList<DimensionPlacementLine> perimeter, IReadOnlyList<DimensionPlacementLine> rooms)
     {
-        List<DimensionPlacementLine> perimeterOrdered = perimeter.OrderByDescending(static p => p.Length).ToList();
+        List<DimensionPlacementLine> perimeterOrdered = [.. perimeter];
+        SortByBoundDensity(perimeterOrdered);
 
         var horizontal = new List<DimensionPlacementLine>();
         var vertical = new List<DimensionPlacementLine>();
@@ -35,9 +29,21 @@ internal static class DimensionPlacer
             }
         }
 
-        horizontal.Sort(static (first, second) => second.Length.CompareTo(first.Length));
-        vertical.Sort(static (first, second) => second.Length.CompareTo(first.Length));
+        SortByBoundDensity(horizontal);
+        SortByBoundDensity(vertical);
 
         return [.. perimeterOrdered, .. horizontal, .. vertical];
+    }
+
+    private static void SortByBoundDensity(List<DimensionPlacementLine> lines)
+    {
+        lines.Sort(static (first, second) =>
+        {
+            int compared = Density(second).CompareTo(Density(first));
+            return compared != 0 ? compared : first.SourceIndex.CompareTo(second.SourceIndex);
+        });
+
+        static double Density(DimensionPlacementLine line) =>
+            line.Length <= 0 ? 0 : line.BoundElementIds.Count / line.Length;
     }
 }

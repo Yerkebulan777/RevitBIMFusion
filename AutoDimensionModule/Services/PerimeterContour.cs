@@ -21,6 +21,9 @@ internal static class PerimeterContour
     internal sealed record ContourLine(Line Geometry, IReadOnlyList<long> DimensionElementIds)
     {
         internal XYZ OutwardNormal { get; init; } = XYZ.Zero;
+
+        // BoundId ∪ оси вдоль (до Outline-полосы) — вход сортировки DimensionPlacer.
+        internal IReadOnlyList<long> BoundElementIds { get; init; } = [];
     }
 
     internal sealed record BuildResult(
@@ -204,7 +207,7 @@ internal static class PerimeterContour
 
             if (TryCreateLine(edge.Start, edge.End, elevation, shortCurveTolerance, out Line? line))
             {
-                lines.Add(new ContourLine(line!, CollectIds(edge.Start, edge.End, edge.SourceId, sources, hosts)));
+                lines.Add(ToContourLine(line!, SpanOf(edge.Start, edge.End), edge.SourceId, sources, hosts));
             }
         }
 
@@ -253,7 +256,7 @@ internal static class PerimeterContour
 
             if (TryCreateLine(source.Start, source.End, elevation, shortCurveTolerance, out Line? line))
             {
-                hangLines.Add(new ContourLine(line!, CollectIds(source.Start, source.End, source.SourceId, sourceAxes, hosts: null)));
+                hangLines.Add(ToContourLine(line!, SpanOf(source.Start, source.End), source.SourceId, sourceAxes, hosts: null));
             }
         }
 
@@ -287,19 +290,13 @@ internal static class PerimeterContour
         }
     }
 
-    private static IReadOnlyList<long> CollectIds(
-        TopologyPoint start,
-        TopologyPoint end,
-        long boundId,
-        IReadOnlyList<PerimeterLineDimensionIds.SourceAxis> sources,
-        PlanHostSnapshot? hosts)
+    private static ContourLine ToContourLine(Line line, RoomLineCornerJoin.AxisSpan span, long boundId, IReadOnlyList<PerimeterLineDimensionIds.SourceAxis> sources, PlanHostSnapshot? hosts)
     {
         long[] boundIds = boundId == 0 ? [] : [boundId];
-        RoomLineCornerJoin.AxisSpan span = SpanOf(start, end);
         IReadOnlyList<long> along = PerimeterLineDimensionIds.Collect(span, boundIds, sources, _collinearPerp);
         if (hosts is null)
         {
-            return along;
+            return new ContourLine(line, along) { BoundElementIds = along };
         }
 
         var ids = new SortedSet<long>(along);
@@ -309,7 +306,7 @@ internal static class PerimeterContour
             _ = ids.Add(id);
         }
 
-        return [.. ids];
+        return new ContourLine(line, [.. ids]) { BoundElementIds = along };
     }
 
     private static RoomLineCornerJoin.AxisSpan SpanOf(TopologyPoint start, TopologyPoint end)

@@ -29,7 +29,7 @@ public enum LeaderSide
 
 /// <summary>
 /// Конфигурация точного конвейера раскладки размерного текста (Docs/AutoDimension-TextLayout.md).
-/// Все размеры — футы; веса и множители (ряды, слоты, зазоры колонки) — безразмерные.
+/// Все размеры — футы; множители (ряды, слоты, зазоры колонки) — безразмерные.
 /// </summary>
 internal sealed record DimensionTextLayoutOptions(
     double EpsilonFt,
@@ -41,11 +41,7 @@ internal sealed record DimensionTextLayoutOptions(
     LeaderSide LeaderSide,
     double LeaderColumnGap,
     double CellGap,
-    int LeaderMaxCells,
-    int MaxRunSize,
-    double PerpWeight,
-    double AlongWeight,
-    double LeaderWeight)
+    int LeaderMaxCells)
 {
     internal static DimensionTextLayoutOptions Default { get; } = new(
         EpsilonFt: UnitManager.MmToFoot(1),
@@ -57,11 +53,7 @@ internal sealed record DimensionTextLayoutOptions(
         LeaderSide: LeaderSide.Auto,
         LeaderColumnGap: 1.0,
         CellGap: 0.5,
-        LeaderMaxCells: 6,
-        MaxRunSize: 40,
-        PerpWeight: 1,
-        AlongWeight: 1,
-        LeaderWeight: 2);
+        LeaderMaxCells: 6);
 
     // Секция XML хранит мм, граница движка — футы. Нарушение инвариантов I1–I3 —
     // LogError и значения по умолчанию (ошибка в лог, без падения команды).
@@ -91,11 +83,7 @@ internal sealed record DimensionTextLayoutOptions(
             settings.LeaderSide,
             settings.LeaderColumnGap,
             settings.CellGap,
-            settings.LeaderMaxCells,
-            settings.MaxRunSize,
-            settings.PerpWeight,
-            settings.AlongWeight,
-            settings.LeaderWeight);
+            settings.LeaderMaxCells);
     }
 
     private static string? FindViolation(PlanDimensionSettings.TextLayoutSettings settings)
@@ -135,19 +123,9 @@ internal sealed record DimensionTextLayoutOptions(
             return "CellGap must be non-negative (I2)";
         }
 
-        if (settings.MaxRunSize < 1)
-        {
-            return "MaxRunSize must be at least 1 (I3)";
-        }
-
         if (settings.LeaderMaxCells < 1)
         {
             return "LeaderMaxCells must be at least 1 (I3)";
-        }
-
-        if (settings.PerpWeight < 0 || settings.AlongWeight < 0 || settings.LeaderWeight < 0)
-        {
-            return "weights must be non-negative (I3)";
         }
 
         return null;
