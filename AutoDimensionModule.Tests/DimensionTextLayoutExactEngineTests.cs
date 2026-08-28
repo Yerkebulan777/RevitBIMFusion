@@ -291,6 +291,7 @@ public class DimensionTextLayoutExactEngineTests
         IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, Default());
 
         Assert.Equal(new TopologyPoint(30, 0), decisions[0].Position);
+        Assert.Equal(15, decisions[1].Position.X);
         Assert.Equal(new TopologyPoint(-10, 0), decisions[2].Position);
         Assert.False(decisions[0].RequiresLeader);
         Assert.False(decisions[2].RequiresLeader);
