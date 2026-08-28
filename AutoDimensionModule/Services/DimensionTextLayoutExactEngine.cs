@@ -52,9 +52,7 @@ internal sealed class DimensionTextLayoutExactEngine
         _epsilon = input.Options.EpsilonFt;
         _widths = input.TextWidths;
         _frame = ExactFrame.From(input.Line);
-        var obstacles = new List<PlanElementOutline>(input.ElementObstacles.Count + input.TextBoxes.Count);
-        obstacles.AddRange(input.ElementObstacles);
-        obstacles.AddRange(input.TextBoxes);
+        List<PlanElementOutline> obstacles = [.. input.ElementObstacles, .. input.TextBoxes];
         _collisionIndex = new AlongIntervalIndex(_frame.Along, obstacles);
         _leaders.AddRange(input.LeaderObstacles);
         _decisions = new DimensionTextLayoutDecision?[input.Line.Segments.Count];
@@ -78,13 +76,7 @@ internal sealed class DimensionTextLayoutExactEngine
         FixFitAll();
         PlaceTerminalInlines();
         PlaceViaLadder();
-        var results = new DimensionTextLayoutDecision[_decisions.Length];
-        for (int i = 0; i < _decisions.Length; i++)
-        {
-            results[i] = _decisions[i]!.Value;
-        }
-
-        return results;
+        return Array.ConvertAll(_decisions, static d => d!.Value);
     }
 
     internal IReadOnlyList<DimensionTextLayoutDecision> FixFit(IReadOnlyList<int> segmentOrder)
@@ -92,20 +84,9 @@ internal sealed class DimensionTextLayoutExactEngine
         var placed = new List<DimensionTextLayoutDecision>();
         foreach (int index in segmentOrder)
         {
-            SegmentPlan segment = _segments[index];
-            if (!segment.IsFit)
+            if (ApplyFitSlot(index) is { IsPlaced: true } decision)
             {
-                continue;
-            }
-
-            if (TryFitSlot(index, out DimensionTextLayoutDecision decision))
-            {
-                _decisions[index] = decision;
                 placed.Add(decision);
-            }
-            else if (_options.FitObstaclePolicy == FitObstaclePolicy.Reset)
-            {
-                _decisions[index] = decision;
             }
         }
 
@@ -116,21 +97,29 @@ internal sealed class DimensionTextLayoutExactEngine
     {
         for (int i = 0; i < _segments.Count; i++)
         {
-            SegmentPlan segment = _segments[i];
-            if (!segment.IsFit)
-            {
-                continue;
-            }
-
-            if (TryFitSlot(i, out DimensionTextLayoutDecision decision))
-            {
-                _decisions[i] = decision;
-            }
-            else if (_options.FitObstaclePolicy == FitObstaclePolicy.Reset)
-            {
-                _decisions[i] = decision;
-            }
+            ApplyFitSlot(i);
         }
+    }
+
+    private DimensionTextLayoutDecision? ApplyFitSlot(int index)
+    {
+        if (!_segments[index].IsFit)
+        {
+            return null;
+        }
+
+        if (TryFitSlot(index, out DimensionTextLayoutDecision decision))
+        {
+            _decisions[index] = decision;
+            return decision;
+        }
+
+        if (_options.FitObstaclePolicy == FitObstaclePolicy.Reset)
+        {
+            _decisions[index] = decision;
+        }
+
+        return null;
     }
 
     private void PlaceTerminalInlines()
@@ -168,17 +157,8 @@ internal sealed class DimensionTextLayoutExactEngine
             return;
         }
 
-        var lastOnRow = new int[_rowLevels.Length];
-        for (int i = 0; i < lastOnRow.Length; i++)
-        {
-            lastOnRow[i] = -1;
-        }
-
-        var lastOnCell = new int[_options.LeaderMaxCells];
-        for (int i = 0; i < lastOnCell.Length; i++)
-        {
-            lastOnCell[i] = -1;
-        }
+        int[] lastOnRow = CreateInitializedArray(_rowLevels.Length, -1);
+        int[] lastOnCell = CreateInitializedArray(_options.LeaderMaxCells, -1);
 
         int cachedLeaderEdgeLevel = -1;
         double[] leaderCellOffsets = BuildLeaderCellOffsets(_options.LeaderMaxCells);
@@ -276,19 +256,8 @@ internal sealed class DimensionTextLayoutExactEngine
         return cellOffsets;
     }
 
-    private int CountFreeRows(SegmentPlan segment)
-    {
-        int count = 0;
-        foreach (int rowIndex in _rowOrderByPerp)
-        {
-            if (RowIsFree(segment, rowIndex))
-            {
-                count++;
-            }
-        }
-
-        return count;
-    }
+    private int CountFreeRows(SegmentPlan segment) =>
+        _rowOrderByPerp.Count(rowIndex => RowIsFree(segment, rowIndex));
 
     private bool RowIsFree(SegmentPlan segment, int rowIndex)
     {
@@ -345,12 +314,8 @@ internal sealed class DimensionTextLayoutExactEngine
         return IsFree(outline.ToWorldBox()) && LeaderIsFree(segment.SegmentIndex, position);
     }
 
-    private bool Chainable(double leftU, double leftWidth, double rightU, double rightWidth)
-    {
-        double halfLeft = leftWidth / 2;
-        double halfRight = rightWidth / 2;
-        return (leftU + halfLeft) + _epsilon <= rightU - halfRight;
-    }
+    private bool Chainable(double leftU, double leftWidth, double rightU, double rightWidth) =>
+        (leftU + (leftWidth / 2)) + _epsilon <= rightU - (rightWidth / 2);
 
     private int SideSign()
     {
@@ -529,10 +494,7 @@ internal sealed class DimensionTextLayoutExactEngine
             }
         }
 
-        for (int i = 0; i < count; i++)
-        {
-            _segments.Add(plans[i]);
-        }
+        _segments.AddRange(plans);
     }
 
     private bool LengthIsFit(DimensionTextLayoutSegment segment, double width) =>
@@ -572,6 +534,17 @@ internal sealed class DimensionTextLayoutExactEngine
     {
         double module = (referenceWidth + averageLength) / 3;
         return Math.Min(module, referenceWidth);
+    }
+
+    private static int[] CreateInitializedArray(int length, int initialValue)
+    {
+        var array = new int[length];
+        for (int i = 0; i < length; i++)
+        {
+            array[i] = initialValue;
+        }
+
+        return array;
     }
 
     private static DimensionTextLayoutDecision Placed(
