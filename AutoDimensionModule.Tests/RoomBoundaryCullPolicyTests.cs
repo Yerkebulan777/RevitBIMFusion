@@ -10,13 +10,13 @@ public class RoomBoundaryCullPolicyTests
     [InlineData(5000, true)]
     [InlineData(5001, false)]
     public void SharedDuplicateCullStopsAboveFiveMeters(double lengthMm, bool expected) =>
-        Assert.Equal(expected, RoomBoundaryCullPolicy.ShouldCullSharedDuplicate(lengthMm));
+        Assert.Equal(expected, RoomBoundaryFilter.ShouldCullSharedDuplicate(lengthMm));
 
     [Theory]
     [InlineData(500, true)]
     [InlineData(501, false)]
     public void NestedOffsetGapStopsAboveFiveHundredMm(double gapMm, bool expected) =>
-        Assert.Equal(expected, RoomBoundaryCullPolicy.IsNestedOffsetGapAllowed(gapMm));
+        Assert.Equal(expected, RoomBoundaryFilter.IsNestedOffsetGapAllowed(gapMm));
 
     [Theory]
     [InlineData(1, 4000, 1, 3, 500, 1, true)]
@@ -36,7 +36,7 @@ public class RoomBoundaryCullPolicyTests
         bool expected) =>
         Assert.Equal(
             expected,
-            RoomBoundaryCullPolicy.LosesByRoomsThenLengthThenArea(
+            RoomBoundaryFilter.LosesByRoomsThenLengthThenArea(
                 roomCount,
                 lengthMm,
                 roomAreaSum,
@@ -65,5 +65,5 @@ public class RoomBoundaryCullPolicyTests
     [InlineData(5000, 5000, false)]
     [InlineData(1, double.PositiveInfinity, true)]
     public void WeightCullDropsBelowMinLength(double lengthMm, double minLengthMm, bool expected) =>
-        Assert.Equal(expected, RoomBoundaryCullPolicy.ShouldCullByWeight(lengthMm, minLengthMm));
+        Assert.Equal(expected, RoomBoundaryFilter.ShouldCullByWeight(lengthMm, minLengthMm));
 }

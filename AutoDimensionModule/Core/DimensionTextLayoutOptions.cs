@@ -43,17 +43,8 @@ internal sealed record DimensionTextLayoutOptions(
     double CellGap,
     int LeaderMaxCells)
 {
-    internal static DimensionTextLayoutOptions Default { get; } = new(
-        EpsilonFt: UnitManager.MmToFoot(1),
-        FitSlots: [0],
-        FitObstaclePolicy: FitObstaclePolicy.Leader,
-        PerpLevels: [2, -2, 4, -4, 6],
-        TerminalAllowPerp: false,
-        RowAlongRule: RowAlongRule.EdgeRanks,
-        LeaderSide: LeaderSide.Auto,
-        LeaderColumnGap: 1.0,
-        CellGap: 0.5,
-        LeaderMaxCells: 6);
+    // Дефолты — только в PlanDimensionSettings.TextLayoutSettings (мм); здесь — производная в футах.
+    internal static DimensionTextLayoutOptions Default { get; } = FromSettings(new PlanDimensionSettings.TextLayoutSettings());
 
     // Секция XML хранит мм, граница движка — футы. Нарушение инвариантов I1–I3 —
     // LogError и значения по умолчанию (ошибка в лог, без падения команды).
@@ -73,7 +64,11 @@ internal sealed record DimensionTextLayoutOptions(
             return Default;
         }
 
-        return new DimensionTextLayoutOptions(
+        return FromSettings(settings);
+    }
+
+    private static DimensionTextLayoutOptions FromSettings(PlanDimensionSettings.TextLayoutSettings settings) =>
+        new(
             UnitManager.MmToFoot(settings.Epsilon),
             settings.FitSlots ?? [],
             settings.FitObstaclePolicy,
@@ -84,7 +79,6 @@ internal sealed record DimensionTextLayoutOptions(
             settings.LeaderColumnGap,
             settings.CellGap,
             settings.LeaderMaxCells);
-    }
 
     private static string? FindViolation(PlanDimensionSettings.TextLayoutSettings settings)
     {

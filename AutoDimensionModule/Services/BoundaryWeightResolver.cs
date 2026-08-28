@@ -1,7 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
-using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -129,7 +128,7 @@ internal static class BoundaryWeightResolver
     }
 
     public static string? GetModelGroup(Element element) =>
-        element.FindParameter(BuiltInParameter.ALL_MODEL_MODEL)?.AsString();
+        element.get_Parameter(BuiltInParameter.ALL_MODEL_MODEL)?.AsString();
 
     private static bool TryMatchWeight(string group, out BoundaryWeight weight)
     {

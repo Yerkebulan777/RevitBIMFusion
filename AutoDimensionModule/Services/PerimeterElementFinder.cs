@@ -23,11 +23,11 @@ internal static class PerimeterElementFinder
 
     private readonly record struct SymbolPlanExtents(double MinX, double MaxX, double MinY, double MaxY);
 
-    public static PerimeterFindResult FindPerimeterElements(IList<Element> elements)
+    public static (IReadOnlyList<ElementId> ElementIds, IReadOnlyList<WallContourSourceSegment> RawWallSegments, IReadOnlyList<WallContourSourceSegment> ColumnAxisSegments, GridFloodFill? FloodGrid) FindPerimeterElements(IList<Element> elements)
     {
         if (!TryCollectGeometry(elements, out List<Footprint> footprints))
         {
-            return new PerimeterFindResult([], [], [], null);
+            return ([], [], [], null);
         }
 
         GridFloodFill grid = BuildGrid(footprints, _gridCellSize);
@@ -39,7 +39,7 @@ internal static class PerimeterElementFinder
         // Merge коллинеарных участков перенесён в PerimeterContour — здесь только сырые оси.
         // ElementIds — полный flood-набор (стены, колонны, разделители), не только оси контура.
 
-        return new PerimeterFindResult([.. candidates], wallSegments, columnAxisSegments, grid);
+        return ([.. candidates], wallSegments, columnAxisSegments, grid);
     }
 
     private static GridFloodFill BuildGrid(List<Footprint> footprints, double cellSize)

@@ -20,7 +20,7 @@ internal static class RoomBoundaryPlanProbe
         }
 
         TopologyPoint wallDirection = wallDelta * (1.0 / wallLength);
-        if (!PlanHostObstaclePolicy.IncludesWall(probe.SegmentDirection, wallDirection))
+        if (!LineDimensionWitness.IncludesHost(probe.SegmentDirection, wallDirection))
         {
             return false;
         }

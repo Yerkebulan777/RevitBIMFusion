@@ -5,6 +5,7 @@ using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Ui;
 using CommonUtils.Helpers;
+using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -75,16 +76,17 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         IList<Element> collected = ViewHelper.CollectVisibleElements(doc, view, _collectCategories);
 
-        PerimeterFindResult perimeterFindResult = PerimeterElementFinder.FindPerimeterElements(collected);
+        (IReadOnlyList<ElementId> perimeterElementIdList, IReadOnlyList<WallContourSourceSegment> rawWallSegments, IReadOnlyList<WallContourSourceSegment> columnAxisSegments, GridFloodFill? floodGrid) =
+            PerimeterElementFinder.FindPerimeterElements(collected);
 
-        if (perimeterFindResult.SelectedCount == 0)
+        if (perimeterElementIdList.Count == 0)
         {
             return DimensionResult.Failure("No exterior perimeter elements found.");
         }
 
         PlanHostSnapshot hosts = PlanHostSnapshot.Collect(view, cutZ);
         IReadOnlyList<PerimeterContour.ContourLine> perimeterLines =
-            BuildPerimeterOffsetLines(view, perimeterFindResult, hosts);
+            BuildPerimeterOffsetLines(view, rawWallSegments, columnAxisSegments, floodGrid, hosts);
         RoomCollection roomCollection = CollectRooms(view, collected, log, hosts);
         List<RoomLine> roomLines = roomCollection.Lines;
         List<ElementId> perimeterElementIds = CollectPerimeterElementIds(doc, perimeterLines);
@@ -92,7 +94,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         if (TransactionHelper.CreateTransaction(doc, "Auto Dimension", () =>
             {
                 _ = PlanDebugLineHelper.RemovePreviousDebugLines(
-                    doc, view, log.Logger, DebugWorksets.DebugStyleNames);
+                    doc, view, log.Logger, DimensionLayoutDebug.DebugStyleNames);
                 // Стили не удаляем: Revit не переживает Delete+NewSubcategory того же имени
                 // в одной TX — подкатегории пропадают, хотя DetailLine уже нарисованы.
 
@@ -104,7 +106,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                     lockedOutlines,
                     log.Logger,
                     textLayoutOptions);
-                var creator = new DimensionCreator(view, layout, log.Logger);
                 var perimeterPlacements = new List<DimensionPlacementLine>(perimeterLines.Count);
                 var roomPlacements = new List<DimensionPlacementLine>(roomLines.Count);
                 var requests = new List<DimensionPlacementRequest>(perimeterLines.Count + roomLines.Count);
@@ -158,7 +159,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 foreach (DimensionPlacementLine placement in DimensionPlacer.Plan(perimeterPlacements, roomPlacements))
                 {
                     DimensionPlacementRequest request = requests[placement.SourceIndex];
-                    creator.Place(request.Line, request.Ids, request.Type, request.Layout);
+                    PlaceDimension(view, layout, log.Logger, request.Line, request.Ids, request.Type, request.Layout);
                 }
 
                 DimensionLayoutDebug.DrawPlacedOutlines(view, log.Logger, layout.PlacedOutlines, cutZ);
@@ -175,6 +176,31 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         GeometryHelper.ClearRoomPolygonCache();
 
         return DimensionResult.Success();
+    }
+
+    private static void PlaceDimension(
+        View view,
+        DimensionTextLayoutSession layout,
+        ILogger? logger,
+        Line line,
+        IReadOnlyList<long> ids,
+        DimensionType type,
+        DimensionTextLayoutContext context)
+    {
+        Dimension? dimension = PlanLineDimensioner.TryCreate(view, line, ids, type, logger);
+        if (dimension is null)
+        {
+            return;
+        }
+
+        var layoutSegments = new List<DimensionTextLayoutSegment>();
+        var handles = new List<DimensionSegment?>();
+        if (!DimensionTextPositions.TryReadLayoutSegments(dimension, layoutSegments, handles))
+        {
+            return;
+        }
+
+        layout.Place(dimension, context, layoutSegments, handles);
     }
 
     // Id вдоль offset-сторон контура: BoundId ∪ сырые оси стен/колонн. Разделители
@@ -205,14 +231,18 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
     // Периметр: контур (шаг 3) → offset наружу. Hang не образмериваются и не рисуются.
     private static IReadOnlyList<PerimeterContour.ContourLine> BuildPerimeterOffsetLines(
-        View view, PerimeterFindResult perimeter, PlanHostSnapshot hosts)
+        View view,
+        IReadOnlyList<WallContourSourceSegment> rawWallSegments,
+        IReadOnlyList<WallContourSourceSegment> columnAxisSegments,
+        GridFloodFill? floodGrid,
+        PlanHostSnapshot hosts)
     {
         PerimeterContour.BuildResult result = PerimeterContour.Build(
-            perimeter.RawWallSegments,
-            perimeter.ColumnAxisSegments,
+            rawWallSegments,
+            columnAxisSegments,
             view,
             hosts);
-        return PerimeterContourOffset.Apply(result.ContourLines, perimeter.FloodGrid).Lines;
+        return PerimeterContourOffset.Apply(result.ContourLines, floodGrid).Lines;
     }
 
     private static IReadOnlyList<long> CollectBoundElementIds(RoomLine line)

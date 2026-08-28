@@ -108,7 +108,7 @@ internal static class RoomBoundaryCollector
             var polygon = new List<XYZ>();
             var curves = new List<(IList<XYZ> Points, XYZ Midpoint, double LengthMm)>();
 
-            foreach (Curve curve in RoomIfcLoopCloser.Close(curveLoop))
+            foreach (Curve curve in CloseIfcLoop(curveLoop))
             {
                 IList<XYZ> points = curve.Tessellate();
                 AppendPolygonPoints(points, polygon);
@@ -295,5 +295,51 @@ internal static class RoomBoundaryCollector
 
             segments.Add(new RoomBoundarySegment(room, elementId, weight, Line.CreateBound(start, end)));
         }
+    }
+
+    private const double IfcLoopIntersectionEpsilon = 1e-7;
+    private static readonly double _ifcConnectedFt = UnitManager.MmToFoot(0.5);
+    private static readonly double _ifcGapLimitFt = UnitManager.MmToFoot(DimensionThresholds.IfcLoopGapMm);
+    private static readonly double _ifcCollinearPerpFt = UnitManager.MmToFoot(DimensionThresholds.IfcLoopCollinearPerpMm);
+    private static readonly double _ifcParallelSin = SegmentMergePredicate.AlmostEqualTolerance;
+
+    private static List<Curve> CloseIfcLoop(CurveLoop loop)
+    {
+        var source = new List<Curve>();
+        foreach (Curve curve in loop)
+        {
+            source.Add(curve);
+        }
+
+        if (source.Count == 0)
+        {
+            return source;
+        }
+
+        var segments = new List<PlanarSegment>(source.Count);
+
+        foreach (Curve curve in source)
+        {
+            segments.Add(new PlanarSegment(
+                TopologyXyz.ToTopologyPoint(curve.GetEndPoint(0)),
+                TopologyXyz.ToTopologyPoint(curve.GetEndPoint(1))));
+        }
+
+        LoopGapCloseResult closed = LoopGapCloser.Close(segments, _ifcGapLimitFt, _ifcConnectedFt, _ifcParallelSin, _ifcCollinearPerpFt, IfcLoopIntersectionEpsilon);
+
+        if (closed.Inserted == 0 && closed.Corners == 0 && closed.Collinear == 0)
+        {
+            return source;
+        }
+
+        double z = source[0].GetEndPoint(0).Z;
+        var result = new List<Curve>(closed.Segments.Count);
+
+        foreach (PlanarSegment segment in closed.Segments)
+        {
+            result.Add(Line.CreateBound(TopologyXyz.ToXyz(segment.Start, z), TopologyXyz.ToXyz(segment.End, z)));
+        }
+
+        return result;
     }
 }

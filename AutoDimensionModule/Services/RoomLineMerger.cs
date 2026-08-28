@@ -5,7 +5,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal static class RoomLineMerger
+internal static partial class RoomLineMerger
 {
     private static readonly double _invisibleMergePerpFt = UnitManager.MmToFoot(DimensionThresholds.InvisibleMergePerpMm);
 
@@ -183,16 +183,16 @@ internal static class RoomLineMerger
 
     private static double ResolveMinimumOffset(double averagedPerpOffset, RoomLine frame, RoomLine item)
     {
-        var constraints = new List<RoomLineMinimumOffset.Constraint>(frame.Segments.Count + item.Segments.Count);
+        var constraints = new List<MinimumOffsetConstraint>(frame.Segments.Count + item.Segments.Count);
         AddMinimumOffsetConstraints(frame, frame.Perpendicular, constraints);
         AddMinimumOffsetConstraints(item, frame.Perpendicular, constraints);
-        return RoomLineMinimumOffset.Resolve(averagedPerpOffset, constraints);
+        return ResolveMinimumOffset(averagedPerpOffset, constraints);
     }
 
     private static void AddMinimumOffsetConstraints(
         RoomLine line,
         TopologyPoint framePerpendicular,
-        List<RoomLineMinimumOffset.Constraint> constraints)
+        List<MinimumOffsetConstraint> constraints)
     {
         foreach (RoomBoundarySegment segment in line.Segments)
         {
@@ -206,7 +206,7 @@ internal static class RoomLineMerger
                 line.Perpendicular.X,
                 line.Perpendicular.Y);
 
-            constraints.Add(new RoomLineMinimumOffset.Constraint(
+            constraints.Add(new MinimumOffsetConstraint(
                 boundaryPerpOffset,
                 UnitManager.MmToFoot(standardOffsetMm)));
         }

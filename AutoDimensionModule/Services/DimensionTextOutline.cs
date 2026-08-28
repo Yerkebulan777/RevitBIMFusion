@@ -2,11 +2,9 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
-internal readonly record struct TextOutlineSizing(double Width, double Height, double Clearance = 0);
-
-internal static class DimensionTextDisplayText
+internal readonly record struct TextOutlineSizing(double Width, double Height, double Clearance = 0)
 {
-    internal static string Format(string above, string prefix, string value, string suffix, string below)
+    internal static string FormatDisplayText(string above, string prefix, string value, string suffix, string below)
     {
         var lines = new List<string>(3);
         if (!string.IsNullOrEmpty(above))

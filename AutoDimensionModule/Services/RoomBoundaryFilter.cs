@@ -8,7 +8,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal static class RoomBoundaryFilter
+internal static partial class RoomBoundaryFilter
 {
     private static readonly double _sharedLengthTolerance = UnitManager.MmToFoot(DimensionThresholds.SharedBoundaryLengthToleranceMm);
 
@@ -35,7 +35,7 @@ internal static class RoomBoundaryFilter
             RoomLine line = holeResolvedLines[lineIndex];
             double lineLengthMm = alongLengthMm[lineIndex];
 
-            if (RoomBoundaryCullPolicy.ShouldCullSharedDuplicate(lineLengthMm)
+            if (ShouldCullSharedDuplicate(lineLengthMm)
                 && UnitManager.FootSqToMeterSq(line.Dominant.Room.Area) < DimensionThresholds.SmallRoomAreaM2
                 && HasLosingOppositeSide(
                     byBoundaryElement,
@@ -76,7 +76,7 @@ internal static class RoomBoundaryFilter
                 continue;
             }
 
-            if (RoomBoundaryCullPolicy.ShouldCullByWeight(lineLengthMm, line.Weight.MinLengthMmForWeight()))
+            if (ShouldCullByWeight(lineLengthMm, line.Weight.MinLengthMmForWeight()))
             {
                 if (log.DebugEnabled)
                 {
@@ -177,7 +177,7 @@ internal static class RoomBoundaryFilter
                 }
 
                 (int siblingRoomCount, double siblingAreaSum) = RoomStats(sibling);
-                if (RoomBoundaryCullPolicy.LosesByRoomsThenLengthThenArea(
+                if (LosesByRoomsThenLengthThenArea(
                     lineRoomCount,
                     lineLengthMm,
                     lineAreaSum,
@@ -227,7 +227,7 @@ internal static class RoomBoundaryFilter
             line.AlongMax,
             line.PerpOffset);
 
-        if (!RoomBoundaryCullPolicy.IsNestedOffsetGapAllowed(UnitManager.FootToWholeMm(Math.Abs(perpOffset - cover.PerpOffset))))
+        if (!IsNestedOffsetGapAllowed(UnitManager.FootToWholeMm(Math.Abs(perpOffset - cover.PerpOffset))))
         {
             return false;
         }
@@ -236,7 +236,7 @@ internal static class RoomBoundaryFilter
             && UnitManager.FootToWholeMm(alongMax - cover.AlongMax) <= 0;
         bool coverInsideLine = UnitManager.FootToWholeMm(alongMin - cover.AlongMin) <= 0
             && UnitManager.FootToWholeMm(cover.AlongMax - alongMax) <= 0;
-        return (lineInsideCover || coverInsideLine) && (RoomBoundaryCullPolicy.LosesByRoomsThenLengthThenArea(
+        return (lineInsideCover || coverInsideLine) && (LosesByRoomsThenLengthThenArea(
             lineRoomCount,
             lineLengthMm,
             lineAreaSum,

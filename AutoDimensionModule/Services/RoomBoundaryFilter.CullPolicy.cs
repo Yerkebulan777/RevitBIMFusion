@@ -2,18 +2,18 @@ using AutoDimensionModule.Core;
 
 namespace AutoDimensionModule.Services;
 
-internal static class RoomBoundaryCullPolicy
+internal static partial class RoomBoundaryFilter
 {
-    public static bool ShouldCullSharedDuplicate(double lengthMm) =>
+    internal static bool ShouldCullSharedDuplicate(double lengthMm) =>
         lengthMm <= DimensionThresholds.SharedBoundaryKeepLengthMm;
 
-    public static bool ShouldCullByWeight(double lengthMm, double minLengthMm) =>
+    internal static bool ShouldCullByWeight(double lengthMm, double minLengthMm) =>
         lengthMm < minLengthMm;
 
-    public static bool IsNestedOffsetGapAllowed(double gapMm) =>
+    internal static bool IsNestedOffsetGapAllowed(double gapMm) =>
         gapMm <= DimensionThresholds.NestedOppositeMaxGapMm;
 
-    public static bool LosesByRoomsThenLengthThenArea(
+    internal static bool LosesByRoomsThenLengthThenArea(
         int roomCount,
         double lengthMm,
         double roomAreaSum,

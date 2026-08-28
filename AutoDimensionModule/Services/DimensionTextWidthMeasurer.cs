@@ -269,9 +269,9 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
     private static string ResolveDisplayText(Dimension dimension, DimensionSegment? segment)
     {
         string text = segment is null
-            ? DimensionTextDisplayText.Format(
+            ? TextOutlineSizing.FormatDisplayText(
                 dimension.Above, dimension.Prefix, dimension.ValueString, dimension.Suffix, dimension.Below)
-            : DimensionTextDisplayText.Format(
+            : TextOutlineSizing.FormatDisplayText(
                 segment.Above, segment.Prefix, segment.ValueString, segment.Suffix, segment.Below);
         if (!string.IsNullOrEmpty(text))
         {

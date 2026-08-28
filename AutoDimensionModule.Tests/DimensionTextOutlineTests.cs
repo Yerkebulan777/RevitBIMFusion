@@ -9,7 +9,7 @@ public class DimensionTextOutlineTests
     [Fact]
     public void DisplayedTextJoinsNonEmptyDimensionLines()
     {
-        string text = DimensionTextDisplayText.Format("верх", "префикс ", "125", " мм", "низ");
+        string text = TextOutlineSizing.FormatDisplayText("верх", "префикс ", "125", " мм", "низ");
 
         Assert.Equal($"верх{Environment.NewLine}префикс 125 мм{Environment.NewLine}низ", text);
     }
@@ -17,7 +17,7 @@ public class DimensionTextOutlineTests
     [Fact]
     public void DisplayedTextReturnsEmptyWhenEveryLineIsEmpty()
     {
-        string text = DimensionTextDisplayText.Format(string.Empty, string.Empty, string.Empty, string.Empty, string.Empty);
+        string text = TextOutlineSizing.FormatDisplayText(string.Empty, string.Empty, string.Empty, string.Empty, string.Empty);
 
         Assert.Equal(string.Empty, text);
     }

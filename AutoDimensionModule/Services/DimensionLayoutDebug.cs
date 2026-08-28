@@ -6,16 +6,22 @@ namespace AutoDimensionModule.Services;
 
 internal static class DimensionLayoutDebug
 {
+    internal const string PlacedOutlineName = "11 DIM Place";
+
+    internal static readonly Color PlacedOutlineColor = new(0, 200, 0);
+
+    internal static readonly string[] DebugStyleNames = [PlacedOutlineName];
+
     internal static void DrawPlacedOutlines(ViewPlan view, ILogger? logger, IReadOnlyList<TextOutline> outlines, double cutZ)
     {
         Document doc = view.Document;
         double minLength = doc.Application.ShortCurveTolerance;
         Element style = doc.GetElement(PlanDebugLineHelper.EnsureLineStyle(
             doc,
-            DebugWorksets.PlacedOutlineName,
-            DebugWorksets.PlacedOutlineColor));
+            PlacedOutlineName,
+            PlacedOutlineColor));
         var overrides = new OverrideGraphicSettings()
-            .SetProjectionLineColor(DebugWorksets.PlacedOutlineColor)
+            .SetProjectionLineColor(PlacedOutlineColor)
             .SetProjectionLineWeight(PlanDebugLineHelper.ThinWeight);
 
         foreach (TextOutline outline in outlines)

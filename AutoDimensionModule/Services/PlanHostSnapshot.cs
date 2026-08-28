@@ -126,7 +126,7 @@ internal sealed class PlanHostSnapshot
     {
         foreach (RoomBoundaryPlanProbe.WallAxis axis in host.WallAxes)
         {
-            if (PlanHostObstaclePolicy.IncludesWall(dimensionDirection, axis.End - axis.Start))
+            if (LineDimensionWitness.IncludesHost(dimensionDirection, axis.End - axis.Start))
             {
                 return true;
             }

@@ -14,7 +14,7 @@ public class PlanHostObstaclePolicyTests
     public void HostParticipatesOnlyWhenParallelOrPerpendicular(
         double dimensionX, double dimensionY, double wallX, double wallY, bool expected)
     {
-        bool included = PlanHostObstaclePolicy.IncludesWall(
+        bool included = LineDimensionWitness.IncludesHost(
             new TopologyPoint(dimensionX, dimensionY),
             new TopologyPoint(wallX, wallY));
 
@@ -27,8 +27,8 @@ public class PlanHostObstaclePolicyTests
         var dimension = new TopologyPoint(1, 0);
         double s = Math.Sqrt(0.5);
 
-        bool included = PlanHostObstaclePolicy.IncludesWall(dimension, new TopologyPoint(s, s))
-            || PlanHostObstaclePolicy.IncludesWall(dimension, new TopologyPoint(-s, s));
+        bool included = LineDimensionWitness.IncludesHost(dimension, new TopologyPoint(s, s))
+            || LineDimensionWitness.IncludesHost(dimension, new TopologyPoint(-s, s));
 
         Assert.False(included);
     }

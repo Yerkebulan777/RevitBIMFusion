@@ -26,4 +26,18 @@ internal static class LineDimensionWitness
             ? LineDimensionWitnessKind.Along
             : SegmentMergePredicate.ArePerpendicular(line, wall) ? LineDimensionWitnessKind.Crossing : LineDimensionWitnessKind.Skew;
     }
+
+    internal static bool IncludesHost(TopologyPoint lineDirection, TopologyPoint hostDirection)
+    {
+        if (lineDirection.IsZeroLength() || hostDirection.IsZeroLength())
+        {
+            return false;
+        }
+
+        TopologyPoint line = lineDirection.Normalize();
+        TopologyPoint host = hostDirection.Normalize();
+        const double orientationTolerance = 1e-9;
+        return Math.Abs(line.Cross(host)) < orientationTolerance
+            || Math.Abs(line.Dot(host)) < orientationTolerance;
+    }
 }
