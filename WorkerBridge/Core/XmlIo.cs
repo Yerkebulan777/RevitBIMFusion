@@ -119,7 +119,7 @@ public static class ResultFileWriter
     /// <summary>Записывает ResultFile по заданному пути без выброса исключений.</summary>
     public static bool WriteSafe(string? resultFilePath, ResultFile result, ILogger logger)
     {
-        if (resultFilePath is null || string.IsNullOrWhiteSpace(resultFilePath))
+        if (string.IsNullOrWhiteSpace(resultFilePath))
         {
             return false;
         }
@@ -164,6 +164,4 @@ public static class ResultFileWriter
             root.Add(new XElement(name, value));
         }
     }
-
-
 }
