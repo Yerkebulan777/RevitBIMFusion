@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
+using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -10,15 +11,46 @@ internal readonly record struct DimensionTextLayoutContext(XYZ Along, XYZ Perpen
 
 internal readonly record struct DimensionPlacementRequest(Line Line, IReadOnlyList<long> Ids, DimensionType Type, DimensionTextLayoutContext Layout);
 
-// Сборка placements + requests из ContourLine/RoomLine (без Place и без TX).
+// Dimension placement: внешний seam Place (порядок + TryCreate + Text layout).
+// TX, Cleaner, Session seed, debug — у координатора. Plan — внутренний tes-linked seam.
 internal static class DimensionPlacement
 {
-    internal sealed record Batch(
+    private sealed record Batch(
         IReadOnlyList<DimensionPlacementLine> Perimeter,
         IReadOnlyList<DimensionPlacementLine> Rooms,
         IReadOnlyList<DimensionPlacementRequest> Requests);
 
-    internal static Batch Build(
+    internal static void Place(
+        View view,
+        DimensionTextLayoutSession layout,
+        ILogger? logger,
+        IReadOnlyList<PerimeterContour.ContourLine> perimeterLines,
+        IReadOnlyList<RoomLine> roomLines,
+        PlanDimensionOptions options)
+    {
+        Batch batch = Build(perimeterLines, roomLines, options, view);
+        foreach (DimensionPlacementLine placement in DimensionPlacer.Plan(batch.Perimeter, batch.Rooms))
+        {
+            DimensionPlacementRequest request = batch.Requests[placement.SourceIndex];
+            Dimension? dimension = PlanLineDimensioner.TryCreate(
+                view, request.Line, request.Ids, request.Type, logger);
+            if (dimension is null)
+            {
+                continue;
+            }
+
+            var layoutSegments = new List<DimensionTextLayoutSegment>();
+            var handles = new List<DimensionSegment?>();
+            if (!DimensionTextPositions.TryReadLayoutSegments(dimension, layoutSegments, handles))
+            {
+                continue;
+            }
+
+            layout.Place(dimension, request.Layout, layoutSegments, handles);
+        }
+    }
+
+    private static Batch Build(
         IReadOnlyList<PerimeterContour.ContourLine> perimeterLines,
         IReadOnlyList<RoomLine> roomLines,
         PlanDimensionOptions options,

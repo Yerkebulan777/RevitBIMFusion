@@ -103,14 +103,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                     lockedOutlines,
                     log.Logger,
                     textLayoutOptions);
-                DimensionPlacement.Batch batch = DimensionPlacement.Build(
-                    perimeterLines, roomLines, options, view);
-                foreach (DimensionPlacementLine placement in DimensionPlacer.Plan(batch.Perimeter, batch.Rooms))
-                {
-                    DimensionPlacementRequest request = batch.Requests[placement.SourceIndex];
-                    DimensionCreator.Place(
-                        view, layout, log.Logger, request.Line, request.Ids, request.Type, request.Layout);
-                }
+                DimensionPlacement.Place(
+                    view, layout, log.Logger, perimeterLines, roomLines, options);
 
                 DimensionLayoutDebug.DrawPlacedOutlines(view, log.Logger, layout.PlacedOutlines, cutZ);
             },
