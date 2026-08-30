@@ -53,9 +53,14 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 Нумерация = порядок выполнения. Финальные линии — выход шага 7: снимок `07 DIM Finish`;
 красные штрихи нормалей — элемент-оверрайд того же стиля (не стадия).
 
-Фазы транзакций: TX `Room Bounding` (`Apply` + **Commit**, авто-regen помещений; on остаётся) → шаги 2 / 3 / 6 / 7 в памяти →
+Фазы транзакций: TX `Room Bounding` (`Apply` + **Commit**, авто-regen помещений; on остаётся) →
+`RoomBoundaryPipeline.Build` (шаги 2 / 3 / 6 / 7 в памяти; RB TX снаружи) →
 отдельная TX отрисовки — периметр + стадии 2 / 3 / 6 / 7 (**Commit**). После неё —
 итог `== Result: … ==` и DBG-сводка `RoomSide`.
+
+Оркестрация границ: `RoomBoundaryPipeline.Build` = стадия 02 (`CollectBoundaryLines`) →
+сбор `wallAxes` + `HoleTargets` один раз → `Refine` (03→cull) → `Attach` (Ids).
+`Refine` — внутренний seam без View и без `DimensionElementIds`.
 
 ---
 
@@ -284,7 +289,7 @@ Merge — **внутри помещения**, только коллинеарн
 
 ## 3 — Offset
 
-`RoomOffsetLineBuilder.ApplyOffset(localMerged)` — сразу после локального merge, в `CollectRoomBoundaries`.
+`RoomOffsetLineBuilder.ApplyOffset(localMerged)` — сразу после локального merge, в `RoomBoundaryPipeline.Refine`.
 Длина линии для таблицы — длина **локально смерженной** группы.
 
 Величина сдвига внутрь — `ResolveRoomOffsetMm(площадь, длина, нормаль)`:
@@ -335,10 +340,11 @@ Merge — **внутри помещения**, только коллинеарн
 ## 7 — hole-пары, дубли, вложенные встречные, длина/вес, уникальные Id
 
 `RoomHolePairResolver.Apply` → `RoomBoundaryFilter.Apply` → `RoomLineDimensionIdCollector.Attach` — финальная стадия, после общего merge (шаг 6), в
-`PlanDimensionCoordinator.CollectRoomBoundaries`. Объединённая стадия — бывшие `05 DIM BeforeCull`
+`RoomBoundaryPipeline` (`Refine` до cull, `Attach` в `Build`). Объединённая стадия — бывшие `05 DIM BeforeCull`
 (hole-пары) и `06 DIM AfterCull` (отсев), стиль `07 DIM Finish`. В `Apply`: геометрический
 фильтр дублей, затем отсев по длине/весу (длина уже после merge, hole-пар и дублей).
 Геометрия после фильтра не меняется; `Attach` только заполняет `DimensionElementIds`.
+`HoleTargets` / оси стен для дотяга собирает `Build` один раз на прогон (шаги 3 и 7).
 
 ### 6.1 — hole-пары
 

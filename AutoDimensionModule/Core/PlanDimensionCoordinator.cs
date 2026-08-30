@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.UI;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -296,23 +295,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             "Room Bounding",
             () => RoomBoundingFilter.Apply(collected, view),
             log.Logger);
-        return new RoomCollection(CollectRoomBoundaries(view, log, hosts), hosts);
-    }
-
-    // Один проход 2–7: 02 CollectBoundaryLines (finish + local merge) → 03 offset + дотяг →
-    // 06 merge → 07 hole-пары + shared/вложенные + длина/вес + уникальные Id (финал).
-    private static List<RoomLine> CollectRoomBoundaries(ViewPlan view, DimLog log, PlanHostSnapshot hosts)
-    {
-        List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
-        List<RoomLine> localMerged = RoomBoundaryCollector.CollectBoundaryLines(rooms, view, hosts, log);
-        log.Flush();
-
-        List<RoomLine> offset = RoomOffsetLineBuilder.ApplyOffset(localMerged);
-        List<RoomLine> extended = RoomLineWallExtender.Extend(offset, view);
-        List<RoomLine> crossMerged = RoomLineMerger.Merge(extended);
-        List<RoomLine> holeResolved = RoomHolePairResolver.Apply(crossMerged, view);
-        List<RoomLine> culled = RoomBoundaryFilter.Apply(holeResolved, log);
-        return RoomLineDimensionIdCollector.Attach(culled, hosts);
+        // RB TX снаружи; геометрия границ — RoomBoundaryPipeline.Build (02→07 + Attach).
+        return new RoomCollection(RoomBoundaryPipeline.Build(view, hosts, log), hosts);
     }
 
     private static List<DimensionType> CollectLinearDimensionTypes(Document doc)

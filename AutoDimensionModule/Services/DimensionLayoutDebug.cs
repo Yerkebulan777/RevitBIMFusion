@@ -10,7 +10,7 @@ internal static class DimensionLayoutDebug
 
     internal static readonly Color _placedOutlineColor = new(0, 200, 0);
 
-    internal static readonly string[] _debugStyleNames = [PlacedOutlineName];
+    internal static readonly string[] DebugStyleNames = [PlacedOutlineName];
 
     internal static void DrawPlacedOutlines(ViewPlan view, ILogger? logger, IReadOnlyList<TextOutline> outlines, double cutZ)
     {

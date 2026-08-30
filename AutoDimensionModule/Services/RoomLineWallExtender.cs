@@ -15,10 +15,12 @@ internal static class RoomLineWallExtender
     // Стадия 03 — до общего merge (шаг 6): дотягивание концов до стены/Grid. Отсев по длине/весу —
     // стадия 07, после геометрического фильтра. Короткие и Invisible дотягиваются: судят уже
     // итоговую длину после merge и дублей. RoomHole — по правилам Grid-приоритета шага 7.
-    public static List<RoomLine> Extend(IReadOnlyList<RoomLine> lines, View view)
+    // Targets собирает RoomBoundaryPipeline.Build один раз на прогон (с HolePairResolver).
+    public static List<RoomLine> Extend(
+        IReadOnlyList<RoomLine> lines,
+        IReadOnlyList<AxisTarget> wallAxes,
+        RoomHoleGridReach.HoleTargets holeTargets)
     {
-        List<AxisTarget> axes = CollectWallAxes(view);
-        RoomHoleGridReach.HoleTargets? holeTargets = null;
         var extended = new List<RoomLine>(lines.Count);
 
         foreach (RoomLine line in lines)
@@ -30,16 +32,14 @@ internal static class RoomLineWallExtender
                 (RoomHoleGridReach.Reach min, RoomHoleGridReach.Reach max) = RoomHoleGridReach.ResolveEnds(
                     new RoomLineCornerJoin.AxisSpan(
                         line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset),
-                    holeTargets ??= new RoomHoleGridReach.HoleTargets(
-                        RoomHoleTargetCollector.CollectGridAxes(view),
-                        RoomHoleTargetCollector.CollectThickWallAxes(view)),
+                    holeTargets,
                     GridPriorityFt);
                 minReach = min.Distance;
                 maxReach = max.Distance;
             }
             else
             {
-                (minReach, maxReach) = ResolveWallReach(line, axes);
+                (minReach, maxReach) = ResolveWallReach(line, wallAxes);
             }
 
             extended.Add(line with
@@ -52,11 +52,13 @@ internal static class RoomLineWallExtender
         return extended;
     }
 
-    private static (double MinReach, double MaxReach) ResolveWallReach(RoomLine line, List<AxisTarget> axes) =>
+    private static (double MinReach, double MaxReach) ResolveWallReach(
+        RoomLine line, IReadOnlyList<AxisTarget> axes) =>
         (ResolveWallEnd(line, line.AlongMin, line.Direction.Negate(), axes),
             ResolveWallEnd(line, line.AlongMax, line.Direction, axes));
 
-    private static double ResolveWallEnd(RoomLine line, double along, TopologyPoint rayDirection, List<AxisTarget> axes)
+    private static double ResolveWallEnd(
+        RoomLine line, double along, TopologyPoint rayDirection, IReadOnlyList<AxisTarget> axes)
     {
         TopologyPoint rayOrigin = (line.Direction * along) + (line.Perpendicular * line.PerpOffset);
         // rayDirection не меняется по axes — ToXyz (аллокация XYZ) считаем один раз, а не на каждую ось.

@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
-using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -12,7 +11,8 @@ internal static class RoomHolePairResolver
     private static readonly double GridPriorityFt =
         UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
 
-    public static List<RoomLine> Apply(IReadOnlyList<RoomLine> lines, View view)
+    // Targets собирает RoomBoundaryPipeline.Build один раз на прогон (с WallExtender).
+    public static List<RoomLine> Apply(IReadOnlyList<RoomLine> lines, RoomHoleGridReach.HoleTargets targets)
     {
         if (lines.Count == 0)
         {
@@ -25,10 +25,6 @@ internal static class RoomHolePairResolver
 
         if (pairs.Count > 0)
         {
-            var targets = new RoomHoleGridReach.HoleTargets(
-                RoomHoleTargetCollector.CollectGridAxes(view),
-                RoomHoleTargetCollector.CollectThickWallAxes(view));
-
             foreach ((int left, int right) in pairs)
             {
                 bool leftWins = CompareWinner(lines[left], lines[right], targets) <= 0;
