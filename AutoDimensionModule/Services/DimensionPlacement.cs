@@ -29,6 +29,8 @@ internal static class DimensionPlacement
         PlanDimensionOptions options)
     {
         Batch batch = Build(perimeterLines, roomLines, options, view);
+        var layoutSegments = new List<DimensionTextLayoutSegment>();
+        var handles = new List<DimensionSegment?>();
         foreach (DimensionPlacementLine placement in DimensionPlacer.Plan(batch.Perimeter, batch.Rooms))
         {
             DimensionPlacementRequest request = batch.Requests[placement.SourceIndex];
@@ -39,8 +41,8 @@ internal static class DimensionPlacement
                 continue;
             }
 
-            var layoutSegments = new List<DimensionTextLayoutSegment>();
-            var handles = new List<DimensionSegment?>();
+            layoutSegments.Clear();
+            handles.Clear();
             if (!DimensionTextPositions.TryReadLayoutSegments(dimension, layoutSegments, handles))
             {
                 continue;
@@ -56,29 +58,26 @@ internal static class DimensionPlacement
         PlanDimensionOptions options,
         View view)
     {
-        var roomPlacements = new List<DimensionPlacementLine>(roomLines.Count);
         var perimeterPlacements = new List<DimensionPlacementLine>(perimeterLines.Count);
+        var roomPlacements = new List<DimensionPlacementLine>(roomLines.Count);
         var requests = new List<DimensionPlacementRequest>(perimeterLines.Count + roomLines.Count);
 
         int index = 0;
-
         foreach (PerimeterContour.ContourLine contourLine in perimeterLines)
         {
             XYZ direction = contourLine.Geometry.Direction;
             DimensionType dimensionType = options.ForDirection(direction);
-
             perimeterPlacements.Add(new DimensionPlacementLine(
                 TopologyXyz.ToTopologyPoint(direction),
                 contourLine.Geometry.Length,
                 contourLine.BoundElementIds,
                 index));
-
             requests.Add(new DimensionPlacementRequest(
                 contourLine.Geometry,
                 contourLine.DimensionElementIds,
                 dimensionType,
                 new DimensionTextLayoutContext(
-                    contourLine.Geometry.Direction,
+                    direction,
                     contourLine.OutwardNormal,
                     DimensionTextChainKind.Perimeter)));
             index++;
@@ -86,7 +85,7 @@ internal static class DimensionPlacement
 
         foreach (RoomLine roomLine in roomLines)
         {
-            if (!TryBuildDimensionLine(view, roomLine, out Line dimLine))
+            if (!TryBuildDimensionLine(view, roomLine, out Line? dimLine) || dimLine is null)
             {
                 continue;
             }
@@ -96,14 +95,14 @@ internal static class DimensionPlacement
             roomPlacements.Add(new DimensionPlacementLine(
                 TopologyXyz.ToTopologyPoint(direction),
                 roomLine.AlongMax - roomLine.AlongMin,
-                CollectBoundElementIds(roomLine),
+                RoomLineDimensionIdCollector.CollectBoundElementIds(roomLine),
                 index));
             requests.Add(new DimensionPlacementRequest(
                 dimLine,
                 roomLine.DimensionElementIds,
                 dimensionType,
                 new DimensionTextLayoutContext(
-                    dimLine.Direction,
+                    direction,
                     TopologyXyz.ToXyz(roomLine.Perpendicular),
                     DimensionTextChainKind.Room)));
             index++;
@@ -112,26 +111,10 @@ internal static class DimensionPlacement
         return new Batch(perimeterPlacements, roomPlacements, requests);
     }
 
-    private static IReadOnlyList<long> CollectBoundElementIds(RoomLine line)
-    {
-        var ids = new SortedSet<long>();
-        foreach (RoomBoundarySegment segment in line.Segments)
-        {
-            if (segment.BoundaryElementId == ElementId.InvalidElementId)
-            {
-                continue;
-            }
-
-            _ = ids.Add(TopologyXyz.GetRawElementId(segment.BoundaryElementId));
-        }
-
-        return [.. ids];
-    }
-
     // Продольные пределы финальные: локальный merge (02), дотяг до стен (03), общий merge (06).
-    private static bool TryBuildDimensionLine(View view, RoomLine line, out Line dimLine)
+    private static bool TryBuildDimensionLine(View view, RoomLine line, out Line? dimLine)
     {
-        dimLine = null!;
+        dimLine = null;
 
         double span = line.AlongMax - line.AlongMin;
         if (span < 1e-9)

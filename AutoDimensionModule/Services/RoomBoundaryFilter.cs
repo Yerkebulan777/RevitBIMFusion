@@ -288,18 +288,14 @@ internal static partial class RoomBoundaryFilter
     private static (string Rooms, string Ids) FormatLineRefs(RoomLine line)
     {
         var roomIds = new SortedSet<long>();
-        var elementIds = new SortedSet<long>();
-
         foreach (RoomBoundarySegment segment in line.Segments)
         {
             _ = roomIds.Add(TopologyXyz.GetRawElementId(segment.Room.Id));
-            if (segment.BoundaryElementId != ElementId.InvalidElementId)
-            {
-                _ = elementIds.Add(TopologyXyz.GetRawElementId(segment.BoundaryElementId));
-            }
         }
 
-        return (string.Join(",", roomIds), string.Join(",", elementIds));
+        return (
+            string.Join(",", roomIds),
+            string.Join(",", RoomLineDimensionIdCollector.CollectBoundElementIds(line)));
     }
 
     private static string FormatShortReason(RoomLine line, int lengthMm)

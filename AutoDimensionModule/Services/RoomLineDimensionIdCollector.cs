@@ -41,6 +41,23 @@ internal static class RoomLineDimensionIdCollector
         return result;
     }
 
+    // Уникальные BoundId сегментов (без стыков и Outline) — density Placer / DBG room-drop.
+    internal static IReadOnlyList<long> CollectBoundElementIds(RoomLine line)
+    {
+        var ids = new SortedSet<long>();
+        foreach (RoomBoundarySegment segment in line.Segments)
+        {
+            if (segment.BoundaryElementId == ElementId.InvalidElementId)
+            {
+                continue;
+            }
+
+            _ = ids.Add(TopologyXyz.GetRawElementId(segment.BoundaryElementId));
+        }
+
+        return [.. ids];
+    }
+
     private static List<DimensionLineIds.BoundSegment> BoundSegments(RoomLine line)
     {
         var segments = new List<DimensionLineIds.BoundSegment>(line.Segments.Count);
