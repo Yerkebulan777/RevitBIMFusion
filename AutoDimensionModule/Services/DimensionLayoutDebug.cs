@@ -8,9 +8,9 @@ internal static class DimensionLayoutDebug
 {
     internal const string PlacedOutlineName = "11 DIM Place";
 
-    internal static readonly Color PlacedOutlineColor = new(0, 200, 0);
+    internal static readonly Color _placedOutlineColor = new(0, 200, 0);
 
-    internal static readonly string[] DebugStyleNames = [PlacedOutlineName];
+    internal static readonly string[] _debugStyleNames = [PlacedOutlineName];
 
     internal static void DrawPlacedOutlines(ViewPlan view, ILogger? logger, IReadOnlyList<TextOutline> outlines, double cutZ)
     {
@@ -19,9 +19,9 @@ internal static class DimensionLayoutDebug
         Element style = doc.GetElement(PlanDebugLineHelper.EnsureLineStyle(
             doc,
             PlacedOutlineName,
-            PlacedOutlineColor));
+            _placedOutlineColor));
         var overrides = new OverrideGraphicSettings()
-            .SetProjectionLineColor(PlacedOutlineColor)
+            .SetProjectionLineColor(_placedOutlineColor)
             .SetProjectionLineWeight(PlanDebugLineHelper.ThinWeight);
 
         foreach (TextOutline outline in outlines)
