@@ -56,20 +56,23 @@ internal static class DimensionPlacement
         PlanDimensionOptions options,
         View view)
     {
-        var perimeterPlacements = new List<DimensionPlacementLine>(perimeterLines.Count);
         var roomPlacements = new List<DimensionPlacementLine>(roomLines.Count);
+        var perimeterPlacements = new List<DimensionPlacementLine>(perimeterLines.Count);
         var requests = new List<DimensionPlacementRequest>(perimeterLines.Count + roomLines.Count);
 
         int index = 0;
+
         foreach (PerimeterContour.ContourLine contourLine in perimeterLines)
         {
             XYZ direction = contourLine.Geometry.Direction;
             DimensionType dimensionType = options.ForDirection(direction);
+
             perimeterPlacements.Add(new DimensionPlacementLine(
                 TopologyXyz.ToTopologyPoint(direction),
                 contourLine.Geometry.Length,
                 contourLine.BoundElementIds,
                 index));
+
             requests.Add(new DimensionPlacementRequest(
                 contourLine.Geometry,
                 contourLine.DimensionElementIds,

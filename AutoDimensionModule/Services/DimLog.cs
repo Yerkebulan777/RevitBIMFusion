@@ -1,7 +1,7 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
-using Microsoft.Extensions.Logging;
 using AutoDimensionModule.Models;
+using Microsoft.Extensions.Logging;
 
 namespace AutoDimensionModule.Services;
 
@@ -49,8 +49,7 @@ internal sealed class DimLog(ILogger? logger)
 
     // Кривая контура длиннее BoundaryNoIdSkipMaxMm без ElementId (плановый пробник не нашёл видимый
     // элемент периметральных категорий) — ERR: линия уходит в Invisible без привязки.
-    public void NoId(double lengthMm) =>
-        logger?.LogError("boundary-id {Room}: {LengthMm} mm no element", RoomLabel, (int)lengthMm);
+    public void NoId(double lengthMm) => logger?.LogError("boundary-id {Room}: {LengthMm} mm no element", RoomLabel, (int)lengthMm);
 
     // Привязка сработала (плановый пробник 2.5): строка `bound …` на комнату — только под Debug.
     public void BoundFound(ElementId elementId, double lengthMm)
