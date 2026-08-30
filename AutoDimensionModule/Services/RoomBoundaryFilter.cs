@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
@@ -36,7 +35,7 @@ internal static partial class RoomBoundaryFilter
             double lineLengthMm = alongLengthMm[lineIndex];
 
             if (ShouldCullSharedDuplicate(lineLengthMm)
-                && UnitManager.FootSqToMeterSq(line.Dominant.Room.Area) < DimensionThresholds.SmallRoomAreaM2
+                && UnitManager.FootSqToMeterSq(line.Dominant.Room.AreaFtSq) < DimensionThresholds.SmallRoomAreaM2
                 && HasLosingOppositeSide(
                     byBoundaryElement,
                     line,
@@ -250,8 +249,8 @@ internal static partial class RoomBoundaryFilter
 
     private static (int RoomCount, double AreaSum) RoomStats(RoomLine line)
     {
-        IReadOnlyList<Room> rooms = line.Rooms;
-        return (rooms.Count, rooms.Sum(static room => room.Area));
+        IReadOnlyList<RoomRef> rooms = line.Rooms;
+        return (rooms.Count, rooms.Sum(static room => room.AreaFtSq));
     }
 
     // Строки дропа — только под Debug: FormatLineRefs (SortedSet + Join) не нужен без записи.
@@ -320,6 +319,6 @@ internal static partial class RoomBoundaryFilter
     private static double InwardOffsetMm(RoomLine line)
     {
         XYZ normal = TopologyXyz.ToXyz(line.Perpendicular);
-        return DimensionThresholds.ResolveRoomOffsetMm(UnitManager.FootSqToMeterSq(line.Rooms.Max(static room => room.Area)), UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin), normal.X, normal.Y);
+        return DimensionThresholds.ResolveRoomOffsetMm(UnitManager.FootSqToMeterSq(line.Rooms.Max(static room => room.AreaFtSq)), UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin), normal.X, normal.Y);
     }
 }

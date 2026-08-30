@@ -28,12 +28,12 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | Шаг | Цель | Исполнитель | Вход → выход |
 |---|---|---|---|
 | 1 | Собрать элементы с активного вида | `ViewHelper.CollectVisibleElements` | `ViewPlan` → `Element[]` |
-| 2 | Найти периметр: flood-fill по сетке «снаружи» | `PerimeterElementFinder.FindPerimeterElements` | `Element[]` → `PerimeterFindResult` (элементы + сырые оси + `FloodGrid`) |
-| 3 | Offset-контур + Id вдоль сторон и Outline-полоса 150 мм | `PlanDimensionCoordinator.BuildPerimeterOffsetLines` → `PerimeterContour` → `PerimeterLineDimensionIds` → `PerimeterContourOffset` | `PerimeterFindResult` + `PlanHostSnapshot` → offset-`ContourLine` с `DimensionElementIds` (тонкие `DetailLine` — в TX размеров) |
+| 2 | Найти периметр: flood-fill по сетке «снаружи» | `PerimeterElementFinder.FindPerimeterElements` (внутри `PerimeterPipeline`) | `Element[]` → элементы + сырые оси + `FloodGrid` |
+| 3 | Offset-контур + Id вдоль сторон и Outline-полоса 150 мм | `PerimeterPipeline.Build` → `PerimeterContour` → `DimensionLineIds` → `PerimeterContourOffset` | collected + `PlanHostSnapshot` → offset-`ContourLine` с `DimensionElementIds` (тонкие `DetailLine` — в TX размеров) |
 
 Фазы транзакций: шаги 1–3 вне TX размеров (шаг 1 — своя TX с откатом вида). Room Bounding — не шаг периметра: TX `Room Bounding` + Commit, on остаётся
 (см. [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) шаг 2).
-Периметр пуст после шага 2 → `Failure`, помещения не считаются.
+Периметр пуст после `PerimeterPipeline.Build` (пустой Finder или пустой offset-контур) → `Failure`, помещения не считаются.
 
 ---
 
@@ -77,7 +77,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 
 ## Шаг 3 — отладочный контур периметра
 
-`PlanDimensionCoordinator.BuildPerimeterOffsetLines` → `PerimeterContour` → `PerimeterContourOffset`.
+`PerimeterPipeline.Build` → `PerimeterContour` → `PerimeterContourOffset` (`FloodGrid` из шага 2 не выходит наружу pipeline).
 
 1. Сырые осевые участки `RawWallSegments` + `ColumnAxisSegments` (merge — внутри `PerimeterContour`; геометрия Revit повторно не читается).
 2. Дуги (`WallContourCurveBoxer.BoxCurvedRuns`): связная цепочка ≥2 участков одного SourceId → острый угол по касательным (поворот ≤ 90°), либо хорда (выступ ≤ `ContourCollinearPerpMm`), либо описанный полупрямоугольник.
@@ -91,7 +91,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
    6. переклассификация hang→spur.
    Результат: рёбра с обоими углами; висящие концы идут отдельно, только для диагностики (красные).
 5. Fallback, если контур не замкнулся (`FailureReason != null`): (1) `TryStitch` по прямым чёрным осям (без Dropped / колонн / дуг, порог `ContourFacadeExtendMaxMm` 5000 мм); (2) иначе обычный tip-stitch с `ContourRayMaxExtensionMm`. Успех любого прохода подменяет рёбра.
-6. Рёбра → Revit `ContourLine` (параллельность стене, пределы координат, `ShortCurveTolerance`); оси висящих участков — отдельно, без колонн и дуг. На каждую сторону — `DimensionElementIds`: старый сбор BoundId ребра ∪ сырые оси стен/колонн **вдоль** линии (`PerimeterLineDimensionIds.Collect`, до offset; параллель `VectorHelper` / AlmostEqualTolerance, Δperp ≤ `ContourCollinearPerpMm` 500 мм, overlap along включая концы) **остаётся**; Outline-полоса вокруг всей линии (`PlanHostSnapshot.CollectOutlineIds`, tes-linked зеркало — `DimensionIdSearchHost.CollectOutlineIds`) **дополняет**, не заменяет вдоль: прямоугольник с отступом `DimensionIdOutlineMm` (**150 мм**) во все стороны (линию не удлиняют); пересечение — нативный `Outline.Intersects` на Cut Plane, любой хост (стена любой ориентации, колонна), Id уникальны (`SortedSet`). Источник осей вдоль — boxed-стены после выравнивания обшивки на толстую + оси колонн **до** merge (merge оставляет `SourceId` самой толстой ≥ 100 мм). Разделители помещений в Id сторон не входят.
+6. Рёбра → Revit `ContourLine` (параллельность стене, пределы координат, `ShortCurveTolerance`); оси висящих участков — отдельно, без колонн и дуг. На каждую сторону — `DimensionElementIds`: старый сбор BoundId ребра ∪ сырые оси стен/колонн **вдоль** линии (`DimensionLineIds.CollectAlong`, до offset; параллель `VectorHelper` / AlmostEqualTolerance, Δperp ≤ `ContourCollinearPerpMm` 500 мм, overlap along включая концы) **остаётся**; Outline-полоса вокруг всей линии (`PlanHostSnapshot.CollectOutlineIds`, tes-linked зеркало — `DimensionIdSearchHost.CollectOutlineIds`) **дополняет**, не заменяет вдоль: прямоугольник с отступом `DimensionIdOutlineMm` (**150 мм**) во все стороны (линию не удлиняют); пересечение — нативный `Outline.Intersects` на Cut Plane, любой хост (стена любой ориентации, колонна), Id уникальны (`SortedSet`). Источник осей вдоль — boxed-стены после выравнивания обшивки на толстую + оси колонн **до** merge (merge оставляет `SourceId` самой толстой ≥ 100 мм). Разделители помещений в Id сторон не входят.
 7. `PerimeterContourOffset.Apply`: каждая чёрная сторона — `CreateOffset` на `PerimeterOffsetMm` (1000 мм); Id копируются; знак «наружу» — по flood-grid из `FloodGrid` (пробы midpoint ± offset; fallback на центроид, если grid отсутствует или обе пробы одинаковы); линия без компонент, `CurveLoop` и стыковки; сбой `CreateOffset` → исходная линия + warning.
 8. Размеры: TX вместе со стадиями помещений. На каждую offset-сторону (не hang) — одна размерная цепочка по `ContourLine.DimensionElementIds`; порядок цепочек — чистый `DimensionPlacer.Plan` (периметр → горизонтальные комнаты → вертикальные, внутри группы больше уникальных BoundElementId на длину линии первыми; для периметра BoundId ∪ оси вдоль, без Outline). Механика `PlanLineDimensioner.TryCreate` (вынос концов на 50 мм, отбор граней по view range, схлопывание близких параллельных граней, DBG-пропуски) — общая для периметра и помещений, эталон — [`AutoDimension.md` → «Создание размера»](AutoDimension.md#создание-размера-planlinedimensionertrycreate). Висящие оси не образмериваются. После Commit — выделение Id offset-сторон (`uidoc.Selection.SetElementIds`).
 

@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Core;
 using GeometryUtils;
 
@@ -32,7 +31,10 @@ internal static class BoundaryWeightExtensions
         };
 }
 
-internal sealed record RoomBoundarySegment(Room Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment);
+// Scalar снимок комнаты на грани: Revit Room не течёт в Refine/Merge/Filter.
+internal readonly record struct RoomRef(ElementId Id, double AreaFtSq, string UniqueId, string Number);
+
+internal sealed record RoomBoundarySegment(RoomRef Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment);
 
 internal sealed record RoomLine(TopologyPoint Direction, TopologyPoint Perpendicular, double AlongMin, double AlongMax, double PerpOffset, IReadOnlyList<RoomBoundarySegment> Segments)
 {
@@ -42,7 +44,7 @@ internal sealed record RoomLine(TopologyPoint Direction, TopologyPoint Perpendic
 
     public BoundaryWeight Weight => ResolveWeight(Segments);
     public RoomBoundarySegment Dominant => ResolveDominant(Segments);
-    public IReadOnlyList<Room> Rooms => ResolveRooms(Segments, Dominant);
+    public IReadOnlyList<RoomRef> Rooms => ResolveRooms(Segments, Dominant);
     internal double MaterialLength => ResolveMaterialLength(Segments);
 
     private static BoundaryWeight ResolveWeight(IReadOnlyList<RoomBoundarySegment> segments)
@@ -75,9 +77,9 @@ internal sealed record RoomLine(TopologyPoint Direction, TopologyPoint Perpendic
         return dominant;
     }
 
-    private static IReadOnlyList<Room> ResolveRooms(IReadOnlyList<RoomBoundarySegment> segments, RoomBoundarySegment dominant)
+    private static IReadOnlyList<RoomRef> ResolveRooms(IReadOnlyList<RoomBoundarySegment> segments, RoomBoundarySegment dominant)
     {
-        var rooms = new List<Room>(segments.Count) { dominant.Room };
+        var rooms = new List<RoomRef>(segments.Count) { dominant.Room };
         var knownRoomIds = new HashSet<ElementId> { dominant.Room.Id };
 
         foreach (RoomBoundarySegment segment in segments)

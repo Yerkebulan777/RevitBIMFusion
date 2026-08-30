@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
@@ -10,18 +11,20 @@ namespace AutoDimensionModule.Services;
 internal static class RoomOffsetLineBuilder
 {
     // Finish-линия на каждый сырой сегмент: inward-нормаль и оси без табличного сдвига.
+    // Room — только для ResolveRoomSideNormal (полигон); на сегменте уже RoomRef.
     // Отсева здесь нет: любая дыра в ряду сегментов — разрыв контура на стадии 02, который merge
     // (along-gap 1000 мм) перекрывает не всегда. Невидимое на виде уже свёрнуто в вес Invisible
     // (шаг 2.5a) и срезается по длине на стадии 07.
     public static List<RoomLine> Build(
         IReadOnlyList<RoomBoundarySegment> boundaries,
+        Room room,
         DimLog log)
     {
         var built = new List<RoomLine>(boundaries.Count);
 
         foreach (RoomBoundarySegment boundary in boundaries)
         {
-            if (TryBuildFinishLine(boundary, log, out RoomLine? line))
+            if (TryBuildFinishLine(boundary, room, log, out RoomLine? line))
             {
                 built.Add(line);
             }
@@ -45,7 +48,7 @@ internal static class RoomOffsetLineBuilder
 
         foreach (RoomLine line in lines)
         {
-            double roomAreaM2 = UnitManager.FootSqToMeterSq(line.Rooms.Max(static room => room.Area));
+            double roomAreaM2 = UnitManager.FootSqToMeterSq(line.Rooms.Max(static room => room.AreaFtSq));
             double lengthMm = UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
             XYZ normal = TopologyXyz.ToXyz(line.Perpendicular);
             double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, lengthMm, normal.X, normal.Y);
@@ -55,7 +58,11 @@ internal static class RoomOffsetLineBuilder
         return offset;
     }
 
-    private static bool TryBuildFinishLine(RoomBoundarySegment boundary, DimLog log, out RoomLine line)
+    private static bool TryBuildFinishLine(
+        RoomBoundarySegment boundary,
+        Room room,
+        DimLog log,
+        out RoomLine line)
     {
         line = null!;
 
@@ -67,7 +74,7 @@ internal static class RoomOffsetLineBuilder
         }
 
         XYZ roomSideNormal = GeometryHelper.ResolveRoomSideNormal(
-            finish, boundary.Room, log.Logger,
+            finish, room, log.Logger,
             DimensionThresholds.RoomInteriorStepMm,
             DimensionThresholds.RoomPolygonProbeMm);
 

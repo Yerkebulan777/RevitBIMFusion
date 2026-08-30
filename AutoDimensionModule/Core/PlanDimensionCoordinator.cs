@@ -75,17 +75,15 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         IList<Element> collected = ViewHelper.CollectVisibleElements(doc, view, _collectCategories);
 
-        (IReadOnlyList<ElementId> perimeterElementIdList, IReadOnlyList<WallContourSourceSegment> rawWallSegments, IReadOnlyList<WallContourSourceSegment> columnAxisSegments, GridFloodFill? floodGrid) =
-            PerimeterElementFinder.FindPerimeterElements(collected);
+        PlanHostSnapshot hosts = PlanHostSnapshot.Collect(view, cutZ);
+        IReadOnlyList<PerimeterContour.ContourLine> perimeterLines =
+            PerimeterPipeline.Build(view, collected, hosts);
 
-        if (perimeterElementIdList.Count == 0)
+        if (perimeterLines.Count == 0)
         {
             return DimensionResult.Failure("No exterior perimeter elements found.");
         }
 
-        PlanHostSnapshot hosts = PlanHostSnapshot.Collect(view, cutZ);
-        IReadOnlyList<PerimeterContour.ContourLine> perimeterLines =
-            BuildPerimeterOffsetLines(view, rawWallSegments, columnAxisSegments, floodGrid, hosts);
         RoomCollection roomCollection = CollectRooms(view, collected, log, hosts);
         List<RoomLine> roomLines = roomCollection.Lines;
         List<ElementId> perimeterElementIds = CollectPerimeterElementIds(doc, perimeterLines);
@@ -105,60 +103,13 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                     lockedOutlines,
                     log.Logger,
                     textLayoutOptions);
-                var perimeterPlacements = new List<DimensionPlacementLine>(perimeterLines.Count);
-                var roomPlacements = new List<DimensionPlacementLine>(roomLines.Count);
-                var requests = new List<DimensionPlacementRequest>(perimeterLines.Count + roomLines.Count);
-
-                int index = 0;
-                foreach (PerimeterContour.ContourLine contourLine in perimeterLines)
+                DimensionPlacement.Batch batch = DimensionPlacement.Build(
+                    perimeterLines, roomLines, options, view);
+                foreach (DimensionPlacementLine placement in DimensionPlacer.Plan(batch.Perimeter, batch.Rooms))
                 {
-                    XYZ direction = contourLine.Geometry.Direction;
-                    DimensionType dimensionType = options.ForDirection(direction);
-                    perimeterPlacements.Add(new DimensionPlacementLine(
-                        TopologyXyz.ToTopologyPoint(direction),
-                        contourLine.Geometry.Length,
-                        contourLine.BoundElementIds,
-                        index));
-                    requests.Add(new DimensionPlacementRequest(
-                        contourLine.Geometry,
-                        contourLine.DimensionElementIds,
-                        dimensionType,
-                        new DimensionTextLayoutContext(
-                            contourLine.Geometry.Direction,
-                            contourLine.OutwardNormal,
-                            DimensionTextChainKind.Perimeter)));
-                    index++;
-                }
-
-                foreach (RoomLine roomLine in roomLines)
-                {
-                    if (!TryBuildDimensionLine(view, roomLine, out Line dimLine))
-                    {
-                        continue;
-                    }
-
-                    XYZ direction = dimLine.Direction;
-                    DimensionType dimensionType = options.ForDirection(direction);
-                    roomPlacements.Add(new DimensionPlacementLine(
-                        TopologyXyz.ToTopologyPoint(direction),
-                        roomLine.AlongMax - roomLine.AlongMin,
-                        CollectBoundElementIds(roomLine),
-                        index));
-                    requests.Add(new DimensionPlacementRequest(
-                        dimLine,
-                        roomLine.DimensionElementIds,
-                        dimensionType,
-                        new DimensionTextLayoutContext(
-                            dimLine.Direction,
-                            TopologyXyz.ToXyz(roomLine.Perpendicular),
-                            DimensionTextChainKind.Room)));
-                    index++;
-                }
-
-                foreach (DimensionPlacementLine placement in DimensionPlacer.Plan(perimeterPlacements, roomPlacements))
-                {
-                    DimensionPlacementRequest request = requests[placement.SourceIndex];
-                    PlaceDimension(view, layout, log.Logger, request.Line, request.Ids, request.Type, request.Layout);
+                    DimensionPlacementRequest request = batch.Requests[placement.SourceIndex];
+                    DimensionCreator.Place(
+                        view, layout, log.Logger, request.Line, request.Ids, request.Type, request.Layout);
                 }
 
                 DimensionLayoutDebug.DrawPlacedOutlines(view, log.Logger, layout.PlacedOutlines, cutZ);
@@ -175,31 +126,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         GeometryHelper.ClearRoomPolygonCache();
 
         return DimensionResult.Success();
-    }
-
-    private static void PlaceDimension(
-        View view,
-        DimensionTextLayoutSession layout,
-        ILogger? logger,
-        Line line,
-        IReadOnlyList<long> ids,
-        DimensionType type,
-        DimensionTextLayoutContext context)
-    {
-        Dimension? dimension = PlanLineDimensioner.TryCreate(view, line, ids, type, logger);
-        if (dimension is null)
-        {
-            return;
-        }
-
-        var layoutSegments = new List<DimensionTextLayoutSegment>();
-        var handles = new List<DimensionSegment?>();
-        if (!DimensionTextPositions.TryReadLayoutSegments(dimension, layoutSegments, handles))
-        {
-            return;
-        }
-
-        layout.Place(dimension, context, layoutSegments, handles);
     }
 
     // Id вдоль offset-сторон контура: BoundId ∪ сырые оси стен/колонн. Разделители
@@ -226,61 +152,6 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         }
 
         return [.. ids];
-    }
-
-    // Периметр: контур (шаг 3) → offset наружу. Hang не образмериваются и не рисуются.
-    private static IReadOnlyList<PerimeterContour.ContourLine> BuildPerimeterOffsetLines(
-        View view,
-        IReadOnlyList<WallContourSourceSegment> rawWallSegments,
-        IReadOnlyList<WallContourSourceSegment> columnAxisSegments,
-        GridFloodFill? floodGrid,
-        PlanHostSnapshot hosts)
-    {
-        PerimeterContour.BuildResult result = PerimeterContour.Build(
-            rawWallSegments,
-            columnAxisSegments,
-            view,
-            hosts);
-        return PerimeterContourOffset.Apply(result.ContourLines, floodGrid).Lines;
-    }
-
-    private static IReadOnlyList<long> CollectBoundElementIds(RoomLine line)
-    {
-        var ids = new SortedSet<long>();
-        foreach (RoomBoundarySegment segment in line.Segments)
-        {
-            if (segment.BoundaryElementId == ElementId.InvalidElementId)
-            {
-                continue;
-            }
-
-            _ = ids.Add(TopologyXyz.GetRawElementId(segment.BoundaryElementId));
-        }
-
-        return [.. ids];
-    }
-
-    // Построение размерной линии комнаты: продольные пределы (локальный merge 02, дотяг 03, общий merge 06).
-    private static bool TryBuildDimensionLine(View view, RoomLine line, out Line dimLine)
-    {
-        dimLine = null!;
-
-        double span = line.AlongMax - line.AlongMin;
-
-        if (span < 1e-9)
-        {
-            return false;
-        }
-
-        // Продольные пределы финальные: локальный merge (02), дотяг до стен (03), общий merge (06).
-        dimLine = CanonicalLineBuilder.Build(
-            TopologyXyz.ToXyz(line.Direction),
-            TopologyXyz.ToXyz(line.Perpendicular),
-            line.AlongMin,
-            line.AlongMax,
-            line.PerpOffset,
-            view.Origin.Z);
-        return true;
     }
 
     private sealed record RoomCollection(List<RoomLine> Lines, PlanHostSnapshot HostSnapshot);

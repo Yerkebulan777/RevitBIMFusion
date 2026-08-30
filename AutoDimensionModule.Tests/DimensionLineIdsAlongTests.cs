@@ -8,14 +8,14 @@ namespace AutoDimensionModule.Tests;
 // Уникальные Id периметральной линии: старый сбор BoundId ∪ оси вдоль остаётся;
 // Outline-полоса дополняет любое пересечение bbox вокруг всей линии. SortedSet — без дублей.
 // Линия — вдоль X, интервал [0, 10], perp-строка y = 0.
-public class PerimeterLineDimensionIdsTests
+public class DimensionLineIdsAlongTests
 {
     private const double MaxPerp = 0.5;
 
     private static RoomLineCornerJoin.AxisSpan Line(double alongMin = 0, double alongMax = 10, double perpOffset = 0) =>
         new(new TopologyPoint(1, 0), new TopologyPoint(0, 1), alongMin, alongMax, perpOffset);
 
-    private static PerimeterLineDimensionIds.SourceAxis Horizontal(
+    private static DimensionLineIds.SourceAxis Horizontal(
         long id,
         double xStart = 0,
         double y = 0,
@@ -30,8 +30,8 @@ public class PerimeterLineDimensionIdsTests
     private static IReadOnlyList<long> Collect(
         RoomLineCornerJoin.AxisSpan line,
         IReadOnlyList<long> boundIds,
-        params PerimeterLineDimensionIds.SourceAxis[] sources) =>
-        PerimeterLineDimensionIds.Collect(line, boundIds, sources, MaxPerp);
+        params DimensionLineIds.SourceAxis[] sources) =>
+        DimensionLineIds.CollectAlong(line, boundIds, sources, MaxPerp);
 
     [Fact]
     public void BoundIdsAreKeptWithoutSources()
@@ -130,7 +130,7 @@ public class PerimeterLineDimensionIdsTests
     [Fact]
     public void SkewWallIsNotAdded()
     {
-        var skew = new PerimeterLineDimensionIds.SourceAxis(
+        var skew = new DimensionLineIds.SourceAxis(
             new TopologyPoint(2, 0),
             new TopologyPoint(0.7071067811865476, 0.7071067811865476),
             8,
@@ -144,7 +144,7 @@ public class PerimeterLineDimensionIdsTests
     [Fact]
     public void PerpendicularWallIsNotAdded()
     {
-        var vertical = new PerimeterLineDimensionIds.SourceAxis(
+        var vertical = new DimensionLineIds.SourceAxis(
             new TopologyPoint(5, -2),
             new TopologyPoint(0, 1),
             4,

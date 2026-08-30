@@ -8,9 +8,15 @@ internal enum ExistingLinearDimensionDisposition
     Delete,
 }
 
-internal readonly record struct ExistingLinearDimensionFacts(bool Linear, bool Locked, int GridReferences, int OtherReferences, bool Grouped);
+internal readonly record struct ExistingLinearDimensionFacts(
+    bool Linear,
+    bool Locked,
+    int GridReferences,
+    int OtherReferences,
+    bool Grouped);
 
-internal static class ExistingLinearDimensionPolicy
+// Disposition: Decide (чистый) + ReadFacts/outlines в Policy.Revit. Cleaner — только Delete.
+internal static partial class ExistingLinearDimensionPolicy
 {
     internal static ExistingLinearDimensionDisposition Decide(ExistingLinearDimensionFacts facts)
     {

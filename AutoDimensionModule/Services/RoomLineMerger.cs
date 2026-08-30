@@ -73,7 +73,9 @@ internal static partial class RoomLineMerger
     }
 
 
-    private static bool IsSmallRoom(IReadOnlyList<RoomLine> lines) => lines.Count > 0 && UnitManager.FootSqToMeterSq(lines[0].Dominant.Room.Area) < DimensionThresholds.SmallRoomAreaM2;
+    private static bool IsSmallRoom(IReadOnlyList<RoomLine> lines) =>
+        lines.Count > 0
+        && UnitManager.FootSqToMeterSq(lines[0].Dominant.Room.AreaFtSq) < DimensionThresholds.SmallRoomAreaM2;
 
 
     private static (List<RoomLine> Visible, List<RoomLine> Invisible) SeparateInvisible(IReadOnlyList<RoomLine> lines)
@@ -198,7 +200,7 @@ internal static partial class RoomLineMerger
         {
             var boundaryMidpoint = TopologyXyz.ToTopologyPoint(segment.Segment.Evaluate(0.5, true));
             double boundaryPerpOffset = boundaryMidpoint.Dot(framePerpendicular);
-            double roomAreaM2 = UnitManager.FootSqToMeterSq(segment.Room.Area);
+            double roomAreaM2 = UnitManager.FootSqToMeterSq(segment.Room.AreaFtSq);
             double boundaryLengthMm = UnitManager.FootToWholeMm(segment.Segment.ApproximateLength);
             double standardOffsetMm = DimensionThresholds.ResolveRoomOffsetMm(
                 roomAreaM2,

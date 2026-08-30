@@ -34,9 +34,8 @@
         <Compile Include="..\AutoDimensionModule\Services\RoomBoundaryFilter.CullPolicy.cs" Link="Services\RoomBoundaryFilter.CullPolicy.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomBoundaryPlanProbe.cs" Link="Services\RoomBoundaryPlanProbe.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomHoleGridReach.cs" Link="Services\RoomHoleGridReach.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\RoomLineDimensionIds.cs" Link="Services\RoomLineDimensionIds.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\DimensionLineIds.cs" Link="Services\DimensionLineIds.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionIdSearchHost.cs" Link="Services\DimensionIdSearchHost.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\PerimeterLineDimensionIds.cs" Link="Services\PerimeterLineDimensionIds.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PerimeterFacadePack.cs" Link="Services\PerimeterFacadePack.cs" />
         <Compile Include="..\AutoDimensionModule\Services\LineDimensionWitness.cs" Link="Services\LineDimensionWitness.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionLineOverhang.cs" Link="Services\DimensionLineOverhang.cs" />
@@ -47,7 +46,6 @@
         <Compile Include="..\AutoDimensionModule\Core\DimensionTextLayoutOptions.cs" Link="Core\DimensionTextLayoutOptions.cs" />
         <Compile Include="..\AutoDimensionModule\Models\PlanDimensionSettings.cs" Link="Models\PlanDimensionSettings.cs" />
         <Compile Include="..\RevitUtils\Helpers\UnitManager.cs" Link="RevitUtils\UnitManager.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\DimensionClassSpans.cs" Link="Services\DimensionClassSpans.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextShiftSizing.cs" Link="Services\DimensionTextShiftSizing.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionPlacer.cs" Link="Services\DimensionPlacer.cs" />
         <Compile Include="..\AutoDimensionModule\Services\ExistingLinearDimensionPolicy.cs" Link="Services\ExistingLinearDimensionPolicy.cs" />

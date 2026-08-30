@@ -51,7 +51,7 @@ internal static class PerimeterContour
 
         // 2. Слияние коллинеарных осей стен и колонн.
         IReadOnlyList<WallContourSourceSegment> sources = MergeContourSegments(guidedWallSegments, rawColumnAxisSegments);
-        IReadOnlyList<PerimeterLineDimensionIds.SourceAxis> sourceAxes = ToSourceAxes(guidedWallSegments, rawColumnAxisSegments);
+        IReadOnlyList<DimensionLineIds.SourceAxis> sourceAxes = ToSourceAxes(guidedWallSegments, rawColumnAxisSegments);
 
         // 3. Сопряжение углов.
         WallContourBuildResult contour = WallContourRayCloser.Close(
@@ -215,7 +215,7 @@ internal static class PerimeterContour
 
     private static List<ContourLine> ToRevitContourLines(
         IReadOnlyList<WallContourEdge> edges,
-        IReadOnlyList<PerimeterLineDimensionIds.SourceAxis> sources,
+        IReadOnlyList<DimensionLineIds.SourceAxis> sources,
         PlanHostSnapshot hosts,
         double elevation,
         double shortCurveTolerance)
@@ -254,7 +254,7 @@ internal static class PerimeterContour
     private static List<ContourLine> ToRevitHangLines(
         IReadOnlyList<WallContourSourceSegment> mergedSources,
         IReadOnlyList<WallContourHangInfo> hangs,
-        IReadOnlyList<PerimeterLineDimensionIds.SourceAxis> sourceAxes,
+        IReadOnlyList<DimensionLineIds.SourceAxis> sourceAxes,
         double elevation,
         double shortCurveTolerance)
     {
@@ -287,18 +287,18 @@ internal static class PerimeterContour
         return hangLines;
     }
 
-    private static IReadOnlyList<PerimeterLineDimensionIds.SourceAxis> ToSourceAxes(
+    private static IReadOnlyList<DimensionLineIds.SourceAxis> ToSourceAxes(
         IReadOnlyList<WallContourSourceSegment> wallSegments,
         IReadOnlyList<WallContourSourceSegment> columnAxisSegments)
     {
-        var axes = new List<PerimeterLineDimensionIds.SourceAxis>(wallSegments.Count + columnAxisSegments.Count);
+        var axes = new List<DimensionLineIds.SourceAxis>(wallSegments.Count + columnAxisSegments.Count);
         AddSourceAxes(axes, wallSegments);
         AddSourceAxes(axes, columnAxisSegments);
         return axes;
     }
 
     private static void AddSourceAxes(
-        List<PerimeterLineDimensionIds.SourceAxis> axes,
+        List<DimensionLineIds.SourceAxis> axes,
         IReadOnlyList<WallContourSourceSegment> segments)
     {
         foreach (WallContourSourceSegment segment in segments)
@@ -310,27 +310,22 @@ internal static class PerimeterContour
                 continue;
             }
 
-            axes.Add(new PerimeterLineDimensionIds.SourceAxis(segment.Start, delta / length, length, segment.SourceId));
+            axes.Add(new DimensionLineIds.SourceAxis(segment.Start, delta / length, length, segment.SourceId));
         }
     }
 
-    private static ContourLine ToContourLine(Line line, RoomLineCornerJoin.AxisSpan span, long boundId, IReadOnlyList<PerimeterLineDimensionIds.SourceAxis> sources, PlanHostSnapshot? hosts)
+    private static ContourLine ToContourLine(Line line, RoomLineCornerJoin.AxisSpan span, long boundId, IReadOnlyList<DimensionLineIds.SourceAxis> sources, PlanHostSnapshot? hosts)
     {
         long[] boundIds = boundId == 0 ? [] : [boundId];
-        IReadOnlyList<long> along = PerimeterLineDimensionIds.Collect(span, boundIds, sources, _collinearPerp);
+        IReadOnlyList<long> along = DimensionLineIds.CollectAlong(span, boundIds, sources, _collinearPerp);
         if (hosts is null)
         {
             return new ContourLine(line, along) { BoundElementIds = along };
         }
 
-        var ids = new SortedSet<long>(along);
         double pad = UnitManager.MmToFoot(DimensionThresholds.DimensionIdOutlineMm);
-        foreach (long id in hosts.CollectOutlineIds(span, pad))
-        {
-            _ = ids.Add(id);
-        }
-
-        return new ContourLine(line, [.. ids]) { BoundElementIds = along };
+        IReadOnlyList<long> ids = DimensionLineIds.WithOutline(along, span, pad, hosts.CollectOutlineIds);
+        return new ContourLine(line, ids) { BoundElementIds = along };
     }
 
     private static RoomLineCornerJoin.AxisSpan SpanOf(TopologyPoint start, TopologyPoint end)

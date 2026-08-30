@@ -80,7 +80,7 @@ internal static class RoomBoundaryCollector
         state.Log.BeginRoom(room);
         ProcessRoom(state, room);
 
-        List<RoomLine> roomFinish = RoomOffsetLineBuilder.Build(state.Segments, state.Log);
+        List<RoomLine> roomFinish = RoomOffsetLineBuilder.Build(state.Segments, room, state.Log);
         List<RoomLine> bridged = RoomFinishGapCloser.Close(roomFinish);
 
         // Жадный merge внутри комнаты, только коллинеарная склейка (перпендикулярные углы
@@ -293,7 +293,11 @@ internal static class RoomBoundaryCollector
                 continue;
             }
 
-            segments.Add(new RoomBoundarySegment(room, elementId, weight, Line.CreateBound(start, end)));
+            segments.Add(new RoomBoundarySegment(
+                new RoomRef(room.Id, room.Area, room.UniqueId, room.Number ?? ""),
+                elementId,
+                weight,
+                Line.CreateBound(start, end)));
         }
     }
 

@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using Microsoft.Extensions.Logging;
+using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Services;
 
@@ -19,6 +20,9 @@ internal sealed class DimLog(ILogger? logger)
         string number = room.Number;
         return "Room " + (string.IsNullOrWhiteSpace(number) ? room.Id.ToString() : number);
     }
+
+    public static string FormatRoomNumber(RoomRef room) =>
+        "Room " + (string.IsNullOrWhiteSpace(room.Number) ? room.Id.ToString() : room.Number);
 
     // Метка текущей комнаты — для ERR/WRN привязки.
     public string RoomLabel { get; private set; } = "";
