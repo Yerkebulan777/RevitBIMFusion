@@ -26,14 +26,6 @@ public sealed class SheetBrowserComparer : IComparer<ViewSheet>
         }
     }
 
-    /// <summary>Возвращает raw-значение ElementId на всех версиях API (int в net4x до 2023, long с 2024).</summary>
-    private static long GetRawValue(ElementId id) =>
-#if NET5_0_OR_GREATER || REVIT2024
-        id?.Value ?? -1;
-#else
-        id?.IntegerValue ?? -1;
-#endif
-
     /// <summary>Возвращает Id параметра сортировки для всех версий Revit.</summary>
     private static ElementId GetSortingParamId(BrowserOrganization org)
     {
@@ -103,7 +95,7 @@ public sealed class SheetBrowserComparer : IComparer<ViewSheet>
             return string.Empty;
         }
 
-        long rawId = GetRawValue(paramId);
+        long rawId = ElementIdHelper.GetRaw(paramId);
 
         // BuiltInParameter кодируется отрицательным raw-значением; у shared/project-параметров — положительный ElementId.
         // get_Parameter(ElementId) отсутствует в нативном API — shared-параметры ищем перебором по Id.

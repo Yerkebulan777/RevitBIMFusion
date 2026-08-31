@@ -11,6 +11,6 @@ internal static class RoomLineCornerJoin
         double AlongMax,
         double PerpOffset);
 
-    internal static XYZ PointAt(AxisSpan span, double along) =>
-        (span.Direction * along) + (span.Perpendicular * span.PerpOffset);
+    internal static XYZ PointAt(AxisSpan span, double along, double cutZ = 0) =>
+        (span.Direction * along) + (span.Perpendicular * span.PerpOffset) + (XYZ.BasisZ * cutZ);
 }

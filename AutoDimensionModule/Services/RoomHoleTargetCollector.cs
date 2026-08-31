@@ -10,7 +10,7 @@ internal static class RoomHoleTargetCollector
 {
     private static readonly double MinWallWidthFt = UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallOnMinWidthMm);
 
-    public static List<RoomHoleGridReach.Axis> CollectGridAxes(View view)
+    public static List<RoomHoleGridReach.Axis> CollectGridAxes(View view, double cutZ)
     {
         var grids = new List<RoomHoleGridReach.Axis>();
 
@@ -18,7 +18,7 @@ internal static class RoomHoleTargetCollector
                      .OfCategory(BuiltInCategory.OST_Grids)
                      .WhereElementIsNotElementType())
         {
-            if (element is Grid { Curve: Line axis } && AxisTarget.TryCreate(axis, halfWidth: 0, element.Id, out AxisTarget target))
+            if (element is Grid { Curve: Line axis } && AxisTarget.TryCreate(axis, halfWidth: 0, element.Id, cutZ, out AxisTarget target))
             {
                 grids.Add(ToReachAxis(target));
             }
@@ -27,7 +27,7 @@ internal static class RoomHoleTargetCollector
         return grids;
     }
 
-    public static List<RoomHoleGridReach.Axis> CollectThickWallAxes(View view)
+    public static List<RoomHoleGridReach.Axis> CollectThickWallAxes(View view, double cutZ)
     {
         var walls = new List<RoomHoleGridReach.Axis>();
 
@@ -40,7 +40,7 @@ internal static class RoomHoleTargetCollector
                 || wall.Location is not LocationCurve { Curve: Line axis }
                 || !view.IsElementVisibleInView(wall)
                 || wall.Width < MinWallWidthFt
-                || !AxisTarget.TryCreate(axis, wall.Width / 2.0, wall.Id, out AxisTarget target))
+                || !AxisTarget.TryCreate(axis, wall.Width / 2.0, wall.Id, cutZ, out AxisTarget target))
             {
                 continue;
             }
@@ -52,5 +52,5 @@ internal static class RoomHoleTargetCollector
     }
 
     private static RoomHoleGridReach.Axis ToReachAxis(AxisTarget target) =>
-        new(TopologyXyz.ToPlanar(target.Start), target.Direction, target.Length, target.HalfWidth);
+        new(target.Start, target.Direction, target.Length, target.HalfWidth);
 }

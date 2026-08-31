@@ -18,8 +18,8 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
     {
         TextOutlineSizing sizing = textWidthMeasurer.MeasureReferenceOutline();
 
-        XYZ along = TopologyXyz.ToPlanar(context.Along);
-        var line = new DimensionTextLayoutLine(along, TopologyXyz.ToPlanar(context.Perpendicular), context.Kind, layoutSegments);
+        XYZ along = new(context.Along.X, context.Along.Y, 0);
+        var line = new DimensionTextLayoutLine(along, new XYZ(context.Perpendicular.X, context.Perpendicular.Y, 0), context.Kind, layoutSegments);
         DimensionTextSearchArea searchArea = SearchArea(dimension, layoutSegments);
 
         IReadOnlyList<PlanElementOutline> nearbyElements = hosts.CollectObstacles(along, searchArea);
@@ -81,7 +81,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
     {
         if (!decision.IsPlaced
             || !DimensionTextShiftHelper.TrySetTextPosition(
-                dimension, segment, WithCurveZ(decision.Position, dimension), decision.RequiresLeader))
+                dimension, segment, new XYZ(decision.Position.X, decision.Position.Y, hosts.CutElevation), decision.RequiresLeader))
         {
             _ = DimensionTextShiftHelper.TryResetTextPosition(dimension, segment);
             logger?.LogWarning(
@@ -98,7 +98,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         {
             PlacedOutlines.Add(glyphMetrics.CreateOutline(
                 decision.Outline,
-                TopologyXyz.ToPlanar(position),
+                new XYZ(position.X, position.Y, hosts.CutElevation),
                 DimensionTextPositions.IsPointOnCurve(dimension.Curve, position)));
         }
         else
@@ -111,13 +111,16 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         return true;
     }
 
-    private static DimensionTextSearchArea SearchArea(Dimension dimension, IReadOnlyList<DimensionTextLayoutSegment> layoutSegments)
+    private DimensionTextSearchArea SearchArea(Dimension dimension, IReadOnlyList<DimensionTextLayoutSegment> layoutSegments)
     {
+        double cutZ = hosts.CutElevation;
         if (dimension.Curve is Line { IsBound: true } curve)
         {
+            XYZ start = curve.GetEndPoint(0);
+            XYZ end = curve.GetEndPoint(1);
             return DimensionTextSearchArea.FromLine(
-                TopologyXyz.ToPlanar(curve.GetEndPoint(0)),
-                TopologyXyz.ToPlanar(curve.GetEndPoint(1)),
+                new XYZ(start.X, start.Y, cutZ),
+                new XYZ(end.X, end.Y, cutZ),
                 _alongMarginFt,
                 _perpendicularMarginFt);
         }
@@ -125,13 +128,5 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         XYZ first = layoutSegments[0].Center;
         XYZ last = layoutSegments[^1].Center;
         return DimensionTextSearchArea.FromLine(first, last, _alongMarginFt, _perpendicularMarginFt);
-    }
-
-    private static XYZ WithCurveZ(XYZ point, Dimension dimension)
-    {
-        double z = dimension.Curve is Line curve
-            ? (curve.IsBound ? curve.GetEndPoint(0).Z : curve.Origin.Z)
-            : 0;
-        return new XYZ(point.X, point.Y, z);
     }
 }

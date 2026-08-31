@@ -19,6 +19,18 @@ public class RoomBoundaryPlanProbeTests
     }
 
     [Fact]
+    public void DistanceIgnoresZDifferenceBetweenProbeAndWall()
+    {
+        var probe = new RoomBoundaryPlanProbe.ProbeSquare(new XYZ(0, 0, 12), new XYZ(1, 0, 0));
+        var wall = new RoomBoundaryPlanProbe.WallAxis(new XYZ(-1, 0.3, 40), new XYZ(1, 0.3, 40));
+
+        bool matches = RoomBoundaryPlanProbe.TryWallDistance(probe, wall, out double distance);
+
+        Assert.True(matches);
+        Assert.Equal(0.3, distance, 6);
+    }
+
+    [Fact]
     public void PerpendicularWallMatches()
     {
         RoomBoundaryPlanProbe.ProbeSquare probe = Probe(new XYZ(1, 0, 0));

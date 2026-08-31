@@ -16,7 +16,7 @@ internal static class RoomLineDimensionIdCollector
         var neighbors = new List<DimensionLineIds.BoundSegment>();
         foreach (RoomLine line in lines)
         {
-            List<DimensionLineIds.BoundSegment> own = BoundSegments(line);
+            List<DimensionLineIds.BoundSegment> own = BoundSegments(line, hosts.CutElevation);
             ownSegments.Add(own);
             neighbors.AddRange(own);
         }
@@ -51,13 +51,13 @@ internal static class RoomLineDimensionIdCollector
                 continue;
             }
 
-            _ = ids.Add(TopologyXyz.GetRawElementId(segment.BoundaryElementId));
+            _ = ids.Add(ElementIdHelper.GetRaw(segment.BoundaryElementId));
         }
 
         return [.. ids];
     }
 
-    private static List<DimensionLineIds.BoundSegment> BoundSegments(RoomLine line)
+    private static List<DimensionLineIds.BoundSegment> BoundSegments(RoomLine line, double cutZ)
     {
         var segments = new List<DimensionLineIds.BoundSegment>(line.Segments.Count);
         foreach (RoomBoundarySegment segment in line.Segments)
@@ -65,10 +65,12 @@ internal static class RoomLineDimensionIdCollector
             Line curve = segment.Segment;
             long id = segment.BoundaryElementId == ElementId.InvalidElementId
                 ? 0
-                : TopologyXyz.GetRawElementId(segment.BoundaryElementId);
+                : ElementIdHelper.GetRaw(segment.BoundaryElementId);
+            XYZ start = curve.GetEndPoint(0);
+            XYZ end = curve.GetEndPoint(1);
             segments.Add(new DimensionLineIds.BoundSegment(
-                TopologyXyz.ToPlanar(curve.GetEndPoint(0)),
-                TopologyXyz.ToPlanar(curve.GetEndPoint(1)),
+                new XYZ(start.X, start.Y, cutZ),
+                new XYZ(end.X, end.Y, cutZ),
                 id));
         }
 

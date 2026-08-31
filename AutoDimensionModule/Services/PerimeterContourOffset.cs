@@ -55,8 +55,8 @@ internal static class PerimeterContourOffset
             XYZ mid = Midpoint(sample);
             XYZ perp = XYZ.BasisZ.CrossProduct(sample.Direction);
 
-            var plusProbe = new XYZ(mid.X + (perp.X * distance), mid.Y + (perp.Y * distance), 0);
-            var minusProbe = new XYZ(mid.X - (perp.X * distance), mid.Y - (perp.Y * distance), 0);
+            var plusProbe = new XYZ(mid.X + (perp.X * distance), mid.Y + (perp.Y * distance), mid.Z);
+            var minusProbe = new XYZ(mid.X - (perp.X * distance), mid.Y - (perp.Y * distance), mid.Z);
 
             bool plusOutside = floodGrid.IsOutside(plusProbe.X, plusProbe.Y);
             bool minusOutside = floodGrid.IsOutside(minusProbe.X, minusProbe.Y);
@@ -78,7 +78,7 @@ internal static class PerimeterContourOffset
     private static XYZ OutwardNormal(Line original, Line working, double signedDistance)
     {
         XYZ moved = Midpoint(working) - Midpoint(original);
-        XYZ planar = TopologyXyz.ToPlanar(moved);
+        XYZ planar = new XYZ(moved.X, moved.Y, 0);
         if (!planar.IsZeroLength())
         {
             return planar.Normalize();
@@ -99,11 +99,11 @@ internal static class PerimeterContourOffset
     private static double SignedDistanceByCentroid(Line sample, double distance, XYZ centroid)
     {
         XYZ mid = Midpoint(sample);
-        XYZ midPlanar = TopologyXyz.ToPlanar(mid);
+        XYZ midPlanar = new XYZ(mid.X, mid.Y, centroid.Z);
         XYZ perp = XYZ.BasisZ.CrossProduct(sample.Direction);
 
-        XYZ plusPlanar = new XYZ(mid.X + (perp.X * distance), mid.Y + (perp.Y * distance), 0);
-        XYZ minusPlanar = new XYZ(mid.X - (perp.X * distance), mid.Y - (perp.Y * distance), 0);
+        XYZ plusPlanar = new XYZ(mid.X + (perp.X * distance), mid.Y + (perp.Y * distance), centroid.Z);
+        XYZ minusPlanar = new XYZ(mid.X - (perp.X * distance), mid.Y - (perp.Y * distance), centroid.Z);
         double baseDist = midPlanar.DistanceTo(centroid);
 
         return plusPlanar.DistanceTo(centroid) > baseDist
@@ -153,7 +153,7 @@ internal static class PerimeterContourOffset
             count += 2;
         }
 
-        return count == 0 ? XYZ.Zero : new XYZ(sumX / count, sumY / count, 0);
+        return count == 0 ? XYZ.Zero : new XYZ(sumX / count, sumY / count, lines[0].Geometry.GetEndPoint(0).Z);
     }
 
     private static XYZ Midpoint(Line line) => (line.GetEndPoint(0) + line.GetEndPoint(1)) * 0.5;

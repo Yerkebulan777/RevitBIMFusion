@@ -17,13 +17,14 @@ internal static class RoomOffsetLineBuilder
     public static List<RoomLine> Build(
         IReadOnlyList<RoomBoundarySegment> boundaries,
         Room room,
-        DimLog log)
+        DimLog log,
+        double cutZ)
     {
         var built = new List<RoomLine>(boundaries.Count);
 
         foreach (RoomBoundarySegment boundary in boundaries)
         {
-            if (TryBuildFinishLine(boundary, room, log, out RoomLine? line))
+            if (TryBuildFinishLine(boundary, room, log, cutZ, out RoomLine? line))
             {
                 built.Add(line);
             }
@@ -61,6 +62,7 @@ internal static class RoomOffsetLineBuilder
         RoomBoundarySegment boundary,
         Room room,
         DimLog log,
+        double cutZ,
         out RoomLine line)
     {
         line = null!;
@@ -77,9 +79,11 @@ internal static class RoomOffsetLineBuilder
             DimensionThresholds.RoomInteriorStepMm,
             DimensionThresholds.RoomPolygonProbeMm);
 
-        XYZ start = TopologyXyz.ToPlanar(finish.GetEndPoint(0));
-        XYZ end = TopologyXyz.ToPlanar(finish.GetEndPoint(1));
-        XYZ hint = TopologyXyz.ToPlanar(roomSideNormal);
+        XYZ startPoint = finish.GetEndPoint(0);
+        XYZ endPoint = finish.GetEndPoint(1);
+        XYZ start = new(startPoint.X, startPoint.Y, cutZ);
+        XYZ end = new(endPoint.X, endPoint.Y, cutZ);
+        XYZ hint = new(roomSideNormal.X, roomSideNormal.Y, 0);
 
         XYZ direction = (end - start).Normalize();
         if (direction.X < -1e-9 || (Math.Abs(direction.X) < 1e-9 && direction.Y < 0))
@@ -95,7 +99,8 @@ internal static class RoomOffsetLineBuilder
 
         double alongStart = start.DotProduct(direction);
         double alongEnd = end.DotProduct(direction);
-        XYZ mid = TopologyXyz.ToPlanar(finish.Evaluate(0.5, true));
+        XYZ midPoint = finish.Evaluate(0.5, true);
+        XYZ mid = new(midPoint.X, midPoint.Y, cutZ);
         double perpOffset = mid.DotProduct(perpendicular);
 
         line = new RoomLine(

@@ -290,7 +290,7 @@ internal static partial class RoomBoundaryFilter
         var roomIds = new SortedSet<long>();
         foreach (RoomBoundarySegment segment in line.Segments)
         {
-            _ = roomIds.Add(TopologyXyz.GetRawElementId(segment.Room.Id));
+            _ = roomIds.Add(ElementIdHelper.GetRaw(segment.Room.Id));
         }
 
         return (

@@ -23,18 +23,18 @@ internal static class PerimeterElementFinder
 
     private readonly record struct SymbolPlanExtents(double MinX, double MaxX, double MinY, double MaxY);
 
-    public static (IReadOnlyList<ElementId> ElementIds, IReadOnlyList<WallContourSourceSegment> RawWallSegments, IReadOnlyList<WallContourSourceSegment> ColumnAxisSegments, GridFloodFill? FloodGrid) FindPerimeterElements(IList<Element> elements)
+    public static (IReadOnlyList<ElementId> ElementIds, IReadOnlyList<WallContourSourceSegment> RawWallSegments, IReadOnlyList<WallContourSourceSegment> ColumnAxisSegments, GridFloodFill? FloodGrid) FindPerimeterElements(IList<Element> elements, double cutZ)
     {
-        if (!TryCollectGeometry(elements, out List<Footprint> footprints))
+        if (!TryCollectGeometry(elements, cutZ, out List<Footprint> footprints))
         {
             return ([], [], [], null);
         }
 
-        GridFloodFill grid = BuildGrid(footprints, _gridCellSize);
+        GridFloodFill grid = BuildGrid(footprints, _gridCellSize, cutZ);
         (HashSet<ElementId> candidates, Dictionary<ElementId, int> wallOutsideSides) = CollectFloodCandidates(footprints, grid);
-        ExpandFacadePack(footprints, candidates, wallOutsideSides);
-        IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, candidates, wallOutsideSides, grid);
-        IReadOnlyList<WallContourSourceSegment> columnAxisSegments = CollectColumnAxisSegments(elements, candidates);
+        ExpandFacadePack(footprints, candidates, wallOutsideSides, cutZ);
+        IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, candidates, wallOutsideSides, grid, cutZ);
+        IReadOnlyList<WallContourSourceSegment> columnAxisSegments = CollectColumnAxisSegments(elements, candidates, cutZ);
 
         // Merge коллинеарных участков перенесён в PerimeterContour — здесь только сырые оси.
         // ElementIds — полный flood-набор (стены, колонны, разделители), не только оси контура.
@@ -42,7 +42,7 @@ internal static class PerimeterElementFinder
         return ([.. candidates], wallSegments, columnAxisSegments, grid);
     }
 
-    private static GridFloodFill BuildGrid(List<Footprint> footprints, double cellSize)
+    private static GridFloodFill BuildGrid(List<Footprint> footprints, double cellSize, double cutZ)
     {
         double minX = double.MaxValue;
         double minY = double.MaxValue;
@@ -70,7 +70,7 @@ internal static class PerimeterElementFinder
             }
         }
 
-        var grid = GridFloodFill.Build(new XYZ(minX, minY, 0), new XYZ(maxX, maxY, 0), cellSize, _margin);
+        var grid = GridFloodFill.Build(new XYZ(minX, minY, cutZ), new XYZ(maxX, maxY, cutZ), cellSize, _margin);
         var stampedColumns = new HashSet<ElementId>();
 
         foreach (Footprint fp in footprints)
@@ -83,8 +83,8 @@ internal static class PerimeterElementFinder
                 }
 
                 grid.MarkFilledRect(
-                    new XYZ(fp.BoxMin.X - columnStampPad, fp.BoxMin.Y - columnStampPad, 0),
-                    new XYZ(fp.BoxMax.X + columnStampPad, fp.BoxMax.Y + columnStampPad, 0));
+                    new XYZ(fp.BoxMin.X - columnStampPad, fp.BoxMin.Y - columnStampPad, cutZ),
+                    new XYZ(fp.BoxMax.X + columnStampPad, fp.BoxMax.Y + columnStampPad, cutZ));
             }
             else
             {
@@ -163,42 +163,43 @@ internal static class PerimeterElementFinder
     private static void ExpandFacadePack(
         IReadOnlyList<Footprint> footprints,
         HashSet<ElementId> candidates,
-        Dictionary<ElementId, int> wallOutsideSides)
+        Dictionary<ElementId, int> wallOutsideSides,
+        double cutZ)
     {
         var exposedRaw = new HashSet<long>();
         foreach (ElementId id in candidates)
         {
-            _ = exposedRaw.Add(TopologyXyz.GetRawElementId(id));
+            _ = exposedRaw.Add(ElementIdHelper.GetRaw(id));
         }
 
         foreach ((long id, long exposedId) in PerimeterFacadePack.CollectTouching(
-                     ToCapsules(footprints),
+                     ToCapsules(footprints, cutZ),
                      exposedRaw,
                      _gridCellSize))
         {
-            ElementId elementId = TopologyXyz.CreateElementId(id);
+            ElementId elementId = ElementIdHelper.Create(id);
             if (!candidates.Add(elementId))
             {
                 continue;
             }
 
-            ElementId seedId = TopologyXyz.CreateElementId(exposedId);
+            ElementId seedId = ElementIdHelper.Create(exposedId);
             wallOutsideSides[elementId] = wallOutsideSides.TryGetValue(seedId, out int side) ? side : 1;
         }
     }
 
-    private static IReadOnlyList<PerimeterFacadePack.Capsule> ToCapsules(IReadOnlyList<Footprint> footprints)
+    private static IReadOnlyList<PerimeterFacadePack.Capsule> ToCapsules(IReadOnlyList<Footprint> footprints, double cutZ)
     {
         var capsules = new List<PerimeterFacadePack.Capsule>(footprints.Count);
         foreach (Footprint footprint in footprints)
         {
-            if (!TryPlanarAxis(footprint.Start, footprint.End, out XYZ start, out _, out XYZ direction, out double length))
+            if (!TryPlanarAxis(footprint.Start, footprint.End, cutZ, out XYZ start, out _, out XYZ direction, out double length))
             {
                 continue;
             }
 
             capsules.Add(new PerimeterFacadePack.Capsule(
-                TopologyXyz.GetRawElementId(footprint.Element.Id),
+                ElementIdHelper.GetRaw(footprint.Element.Id),
                 start,
                 direction,
                 length,
@@ -209,10 +210,10 @@ internal static class PerimeterElementFinder
         return capsules;
     }
 
-    private static bool TryPlanarAxis(XYZ from, XYZ to, out XYZ start, out XYZ end, out XYZ direction, out double length)
+    private static bool TryPlanarAxis(XYZ from, XYZ to, double cutZ, out XYZ start, out XYZ end, out XYZ direction, out double length)
     {
-        start = TopologyXyz.ToPlanar(from);
-        end = TopologyXyz.ToPlanar(to);
+        start = new XYZ(from.X, from.Y, cutZ);
+        end = new XYZ(to.X, to.Y, cutZ);
         XYZ delta = end - start;
         length = delta.GetLength();
         if (length < 1e-9)
@@ -227,15 +228,15 @@ internal static class PerimeterElementFinder
 
     private static bool IsExposedEnough(double outside, double extent) => outside >= Math.Min(_minFacadeLength, extent);
 
-    private static IReadOnlyList<WallContourSourceSegment> CollectWallContourSegments(IReadOnlyList<Footprint> footprints, HashSet<ElementId> perimeterIds, IReadOnlyDictionary<ElementId, int> wallOutsideSides, GridFloodFill grid)
+    private static IReadOnlyList<WallContourSourceSegment> CollectWallContourSegments(IReadOnlyList<Footprint> footprints, HashSet<ElementId> perimeterIds, IReadOnlyDictionary<ElementId, int> wallOutsideSides, GridFloodFill grid, double cutZ)
     {
         var segments = new List<WallContourSourceSegment>();
-        IReadOnlyList<PerimeterFacadePack.Capsule> capsules = ToCapsules(footprints);
+        IReadOnlyList<PerimeterFacadePack.Capsule> capsules = ToCapsules(footprints, cutZ);
 
         var packRaw = new HashSet<long>();
         foreach (ElementId id in perimeterIds)
         {
-            _ = packRaw.Add(TopologyXyz.GetRawElementId(id));
+            _ = packRaw.Add(ElementIdHelper.GetRaw(id));
         }
 
         foreach (Footprint footprint in footprints)
@@ -247,7 +248,7 @@ internal static class PerimeterElementFinder
                 continue;
             }
 
-            if (!TryPlanarAxis(footprint.Start, footprint.End, out XYZ start, out XYZ end, out XYZ direction, out double length))
+            if (!TryPlanarAxis(footprint.Start, footprint.End, cutZ, out XYZ start, out XYZ end, out XYZ direction, out double length))
             {
                 continue;
             }
@@ -259,7 +260,7 @@ internal static class PerimeterElementFinder
             if (intervals.Count == 0)
             {
                 var self = new PerimeterFacadePack.Capsule(
-                    TopologyXyz.GetRawElementId(footprint.Element.Id),
+                    ElementIdHelper.GetRaw(footprint.Element.Id),
                     start,
                     direction,
                     length,
@@ -271,7 +272,7 @@ internal static class PerimeterElementFinder
             {
                 // Наружная полоса покрывает ось почти целиком (зазоры ≤ порога) — полная ось.
                 segments.Add(new WallContourSourceSegment(
-                    TopologyXyz.GetRawElementId(footprint.Element.Id), start, end, direction, footprint.HalfWidth * 2));
+                    ElementIdHelper.GetRaw(footprint.Element.Id), start, end, direction, footprint.HalfWidth * 2));
                 continue;
             }
 
@@ -285,7 +286,7 @@ internal static class PerimeterElementFinder
                 XYZ segStart = start + (direction * from);
                 XYZ segEnd = start + (direction * to);
                 segments.Add(new WallContourSourceSegment(
-                    TopologyXyz.GetRawElementId(footprint.Element.Id), segStart, segEnd, direction, footprint.HalfWidth * 2));
+                    ElementIdHelper.GetRaw(footprint.Element.Id), segStart, segEnd, direction, footprint.HalfWidth * 2));
             }
         }
 
@@ -294,7 +295,8 @@ internal static class PerimeterElementFinder
 
     private static IReadOnlyList<WallContourSourceSegment> CollectColumnAxisSegments(
         IList<Element> elements,
-        HashSet<ElementId> perimeterIds)
+        HashSet<ElementId> perimeterIds,
+        double cutZ)
     {
         var segments = new List<WallContourSourceSegment>();
         var extentsBySymbolId = new Dictionary<ElementId, SymbolPlanExtents?>();
@@ -313,7 +315,7 @@ internal static class PerimeterElementFinder
                 continue;
             }
 
-            if (!TryBuildColumnOrientedPlanAxis(column, extentsBySymbolId, out XYZ start, out XYZ end))
+            if (!TryBuildColumnOrientedPlanAxis(column, extentsBySymbolId, cutZ, out XYZ start, out XYZ end))
             {
                 continue;
             }
@@ -325,7 +327,7 @@ internal static class PerimeterElementFinder
                 continue;
             }
 
-            segments.Add(new WallContourSourceSegment(TopologyXyz.GetRawElementId(column.Id), start, end, delta / length));
+            segments.Add(new WallContourSourceSegment(ElementIdHelper.GetRaw(column.Id), start, end, delta / length));
         }
 
         return segments;
@@ -334,6 +336,7 @@ internal static class PerimeterElementFinder
     private static bool TryBuildColumnOrientedPlanAxis(
         FamilyInstance column,
         Dictionary<ElementId, SymbolPlanExtents?> extentsBySymbolId,
+        double cutZ,
         out XYZ start,
         out XYZ end)
     {
@@ -341,8 +344,8 @@ internal static class PerimeterElementFinder
         end = XYZ.Zero;
 
         Transform transform = column.GetTransform();
-        if (TopologyXyz.ToPlanar(transform.BasisX).GetLength() <= 1e-9
-            || TopologyXyz.ToPlanar(transform.BasisY).GetLength() <= 1e-9)
+        if (new XYZ(transform.BasisX.X, transform.BasisX.Y, 0).GetLength() <= 1e-9
+            || new XYZ(transform.BasisY.X, transform.BasisY.Y, 0).GetLength() <= 1e-9)
         {
             return false;
         }
@@ -377,8 +380,8 @@ internal static class PerimeterElementFinder
             : new XYZ(midX, extents.MaxY, 0);
         XYZ startWorld = transform.OfPoint(startLocal);
         XYZ endWorld = transform.OfPoint(endLocal);
-        start = TopologyXyz.ToPlanar(startWorld);
-        end = TopologyXyz.ToPlanar(endWorld);
+        start = new XYZ(startWorld.X, startWorld.Y, cutZ);
+        end = new XYZ(endWorld.X, endWorld.Y, cutZ);
         return true;
     }
 
@@ -493,7 +496,7 @@ internal static class PerimeterElementFinder
         }
     }
 
-    private static bool TryCollectGeometry(IList<Element> elements, out List<Footprint> footprints)
+    private static bool TryCollectGeometry(IList<Element> elements, double cutZ, out List<Footprint> footprints)
     {
         footprints = [];
 
@@ -502,15 +505,15 @@ internal static class PerimeterElementFinder
             switch (element)
             {
                 case Wall wall:
-                    AddWallFootprints(wall, footprints);
+                    AddWallFootprints(wall, cutZ, footprints);
                     break;
 
                 case Element { Location: LocationCurve { Curve: Curve curve } } curveElement:
-                    AddTessellated(curveElement, curve, halfWidth: 0, footprints);
+                    AddTessellated(curveElement, curve, halfWidth: 0, cutZ, footprints);
                     break;
 
                 case FamilyInstance { SuperComponent: null, Location: LocationPoint } familyInstance:
-                    AddFamilyInstanceBoxFootprint(familyInstance, footprints);
+                    AddFamilyInstanceBoxFootprint(familyInstance, cutZ, footprints);
                     break;
             }
         }
@@ -518,23 +521,27 @@ internal static class PerimeterElementFinder
         return footprints.Count > 0;
     }
 
-    private static void AddWallFootprints(Wall wall, List<Footprint> footprints)
+    private static void AddWallFootprints(Wall wall, double cutZ, List<Footprint> footprints)
     {
         if (wall.Location is LocationCurve { Curve: Curve curve })
         {
-            AddTessellated(wall, curve, wall.Width * 0.5, footprints);
+            AddTessellated(wall, curve, wall.Width * 0.5, cutZ, footprints);
         }
     }
 
-    private static void AddTessellated(Element element, Curve curve, double halfWidth, List<Footprint> footprints)
+    private static void AddTessellated(Element element, Curve curve, double halfWidth, double cutZ, List<Footprint> footprints)
     {
         foreach ((XYZ start, XYZ end) in CurveHelper.TessellateSegments(curve, minSegmentLength: 0))
         {
-            footprints.Add(new Footprint(element, start, end, halfWidth));
+            footprints.Add(new Footprint(
+                element,
+                new XYZ(start.X, start.Y, cutZ),
+                new XYZ(end.X, end.Y, cutZ),
+                halfWidth));
         }
     }
 
-    private static void AddFamilyInstanceBoxFootprint(FamilyInstance familyInstance, List<Footprint> footprints)
+    private static void AddFamilyInstanceBoxFootprint(FamilyInstance familyInstance, double cutZ, List<Footprint> footprints)
     {
         BoundingBoxXYZ? bbox = familyInstance.get_BoundingBox(null);
         if (bbox is null)
@@ -544,10 +551,10 @@ internal static class PerimeterElementFinder
 
         XYZ min = bbox.Min;
         XYZ max = bbox.Max;
-        XYZ a = new(min.X, min.Y, min.Z);
-        XYZ b = new(max.X, min.Y, min.Z);
-        XYZ c = new(max.X, max.Y, min.Z);
-        XYZ d = new(min.X, max.Y, min.Z);
+        XYZ a = new(min.X, min.Y, cutZ);
+        XYZ b = new(max.X, min.Y, cutZ);
+        XYZ c = new(max.X, max.Y, cutZ);
+        XYZ d = new(min.X, max.Y, cutZ);
         double halfY = (max.Y - min.Y) * 0.5;
         double halfX = (max.X - min.X) * 0.5;
 

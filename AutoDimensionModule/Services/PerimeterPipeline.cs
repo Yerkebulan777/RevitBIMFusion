@@ -14,7 +14,7 @@ internal static class PerimeterPipeline
         (IReadOnlyList<ElementId> elementIds,
             var rawWallSegments,
             var columnAxisSegments,
-            GridFloodFill? floodGrid) = PerimeterElementFinder.FindPerimeterElements(collected);
+            GridFloodFill? floodGrid) = PerimeterElementFinder.FindPerimeterElements(collected, hosts.CutElevation);
 
         if (elementIds.Count == 0)
         {

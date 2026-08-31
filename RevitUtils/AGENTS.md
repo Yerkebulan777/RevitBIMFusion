@@ -39,7 +39,7 @@ Wrapper methods: only per [`STYLEGUIDE.md → Wrapper methods`](../STYLEGUIDE.md
 | Params | `ParameterHelper` |
 | Views/Sheets | `ViewHelper`, `SheetPrintHelper`, `SheetModelHelper`, `ScheduleHelper`, `TitleBlockHelper` |
 | Families | `FamilyHelper`, `FamilyLoadOptions`, `ElementTypeHelper` |
-| Other | `CategoryHelper`, `LevelHelper`, `GroupHelper`, `LinkHelper`, `RevitWorksetHelper`, `TransactionHelper`, `CommandExecutionHelper`, `RevitFileHelper`, `FilePathHelper`, `UnitManager` |
+| Other | `CategoryHelper`, `LevelHelper`, `GroupHelper`, `LinkHelper`, `RevitWorksetHelper`, `TransactionHelper`, `CommandExecutionHelper`, `RevitFileHelper`, `FilePathHelper`, `UnitManager`, `ElementIdHelper` (`GetRaw` / `Create` — R19 `int` / R24+ `long`) |
 | Dimensions | `DimensionHelper` — создание размеров (`CreateDimension`) и список линейных типов (`GetLinearDimensionTypes`); сбор ссылок по геометрии стен/колонн переехал в `AutoDimensionModule`; `DimensionTextShiftHelper` — запись/сброс `TextPosition` (`TrySetTextPosition` / `TryResetTextPosition`); раскладку считает `AutoDimensionModule` |
 | Failures/Dialogs | `FailureService`, `RevitDialogMonitor`, `RevitDialogHandler` (legacy) |
 | Debug | `PlanDebugLineHelper` — DetailLine (`TryDraw`: стиль + `OverrideGraphicSettings`, без `GetElement` на каждую линию) + снятие линий прошлого запуска по переданным именам стилей (`RemovePreviousDebugLines`) |

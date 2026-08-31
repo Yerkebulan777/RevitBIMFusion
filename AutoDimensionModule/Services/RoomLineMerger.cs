@@ -199,7 +199,7 @@ internal static partial class RoomLineMerger
     {
         foreach (RoomBoundarySegment segment in line.Segments)
         {
-            XYZ boundaryMidpoint = TopologyXyz.ToPlanar(segment.Segment.Evaluate(0.5, true));
+            XYZ boundaryMidpoint = segment.Segment.Evaluate(0.5, true);
             double boundaryPerpOffset = boundaryMidpoint.DotProduct(framePerpendicular);
             double roomAreaM2 = UnitManager.FootSqToMeterSq(segment.Room.AreaFtSq);
             double boundaryLengthMm = UnitManager.FootToWholeMm(segment.Segment.ApproximateLength);

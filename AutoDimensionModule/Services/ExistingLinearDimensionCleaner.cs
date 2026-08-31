@@ -6,7 +6,7 @@ namespace AutoDimensionModule.Services;
 // Правила и Facts — ExistingLinearDimensionPolicy (Resolve / CollectLockedOutlines).
 internal static class ExistingLinearDimensionCleaner
 {
-    internal static List<TextOutline> Apply(View view, TextOutlineSizing sizing)
+    internal static List<TextOutline> Apply(View view, TextOutlineSizing sizing, double cutZ)
     {
         var lockedOutlines = new List<TextOutline>();
         var deleteIds = new List<ElementId>();
@@ -17,7 +17,7 @@ internal static class ExistingLinearDimensionCleaner
             ExistingLinearDimensionDisposition disposition = ExistingLinearDimensionPolicy.Resolve(dimension);
             if (disposition == ExistingLinearDimensionDisposition.CollectOutlines)
             {
-                ExistingLinearDimensionPolicy.CollectLockedOutlines(dimension, sizing, lockedOutlines);
+                ExistingLinearDimensionPolicy.CollectLockedOutlines(dimension, sizing, lockedOutlines, cutZ);
                 continue;
             }
 

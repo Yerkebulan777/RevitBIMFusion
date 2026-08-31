@@ -26,10 +26,11 @@ internal static partial class ExistingLinearDimensionPolicy
     internal static void CollectLockedOutlines(
         Dimension dimension,
         TextOutlineSizing sizing,
-        List<TextOutline> outlines)
+        List<TextOutline> outlines,
+        double cutZ)
     {
         XYZ along = dimension.Curve is Line curve
-            ? TopologyXyz.ToPlanar(curve.Direction)
+            ? new XYZ(curve.Direction.X, curve.Direction.Y, 0)
             : XYZ.BasisX;
         bool anySegment = false;
         foreach (DimensionSegment segment in dimension.Segments)
@@ -37,13 +38,13 @@ internal static partial class ExistingLinearDimensionPolicy
             anySegment = true;
             if (DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
             {
-                outlines.Add(CreateLockedOutline(dimension.Curve, position, along, sizing));
+                outlines.Add(CreateLockedOutline(dimension.Curve, position, along, sizing, cutZ));
             }
         }
 
         if (!anySegment && DimensionTextPositions.TryRead(dimension, segment: null, out XYZ whole))
         {
-            outlines.Add(CreateLockedOutline(dimension.Curve, whole, along, sizing));
+            outlines.Add(CreateLockedOutline(dimension.Curve, whole, along, sizing, cutZ));
         }
     }
 
@@ -86,10 +87,10 @@ internal static partial class ExistingLinearDimensionPolicy
         }
     }
 
-    private static TextOutline CreateLockedOutline(Curve curve, XYZ position, XYZ along, TextOutlineSizing sizing)
+    private static TextOutline CreateLockedOutline(Curve curve, XYZ position, XYZ along, TextOutlineSizing sizing, double cutZ)
     {
         XYZ canonicalAlong = Canonical(along);
-        XYZ point = TopologyXyz.ToPlanar(position);
+        XYZ point = new(position.X, position.Y, cutZ);
         if (DimensionTextPositions.IsPointOnCurve(curve, position))
         {
             XYZ up = XYZ.BasisZ.CrossProduct(canonicalAlong);

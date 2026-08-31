@@ -55,8 +55,8 @@ internal sealed class PlanHostSnapshot
             bool isWall = element is Wall;
             IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> axes = element switch
             {
-                Wall => CollectCurveAxes(locationCurve, shortCurveTolerance),
-                FamilyInstance column => CollectColumnAxes(column, locationCurve, shortCurveTolerance),
+                Wall => CollectCurveAxes(locationCurve, shortCurveTolerance, cutElevation),
+                FamilyInstance column => CollectColumnAxes(column, locationCurve, shortCurveTolerance, cutElevation),
                 _ => [],
             };
             hosts.Add(new Host(
@@ -82,8 +82,8 @@ internal sealed class PlanHostSnapshot
         }
 
         PlanSectionOutline area = PlanSectionOutline.FromLine(
-            RoomLineCornerJoin.PointAt(line, line.AlongMin),
-            RoomLineCornerJoin.PointAt(line, line.AlongMax),
+            RoomLineCornerJoin.PointAt(line, line.AlongMin, _cutElevation),
+            RoomLineCornerJoin.PointAt(line, line.AlongMax, _cutElevation),
             pad,
             pad,
             _cutElevation);
@@ -95,7 +95,7 @@ internal sealed class PlanHostSnapshot
                 continue;
             }
 
-            _ = ids.Add(TopologyXyz.GetRawElementId(host.Id));
+            _ = ids.Add(ElementIdHelper.GetRaw(host.Id));
         }
 
         return [.. ids];
@@ -113,8 +113,8 @@ internal sealed class PlanHostSnapshot
             }
 
             outlines.Add(new PlanElementOutline(
-                new XYZ(host.ViewBox.Min.X, host.ViewBox.Min.Y, 0),
-                new XYZ(host.ViewBox.Max.X, host.ViewBox.Max.Y, 0)));
+                new XYZ(host.ViewBox.Min.X, host.ViewBox.Min.Y, _cutElevation),
+                new XYZ(host.ViewBox.Max.X, host.ViewBox.Max.Y, _cutElevation)));
         }
 
         return outlines;
@@ -136,16 +136,17 @@ internal sealed class PlanHostSnapshot
     private static IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> CollectColumnAxes(
         FamilyInstance column,
         Curve? locationCurve,
-        double shortCurveTolerance)
+        double shortCurveTolerance,
+        double cutElevation)
     {
-        IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> fromCurve = CollectCurveAxes(locationCurve, shortCurveTolerance);
+        IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> fromCurve = CollectCurveAxes(locationCurve, shortCurveTolerance, cutElevation);
         if (fromCurve.Count > 0)
         {
             return fromCurve;
         }
 
         Transform transform = column.GetTransform();
-        XYZ origin = TopologyXyz.ToPlanar(transform.Origin);
+        XYZ origin = new(transform.Origin.X, transform.Origin.Y, cutElevation);
         var axes = new List<RoomBoundaryPlanProbe.WallAxis>(2);
         AddPlanAxis(axes, origin, transform.BasisX);
         AddPlanAxis(axes, origin, transform.BasisY);
@@ -154,7 +155,8 @@ internal sealed class PlanHostSnapshot
 
     private static IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> CollectCurveAxes(
         Curve? locationCurve,
-        double shortCurveTolerance)
+        double shortCurveTolerance,
+        double cutElevation)
     {
         if (locationCurve is null)
         {
@@ -165,8 +167,8 @@ internal sealed class PlanHostSnapshot
         foreach ((XYZ start, XYZ end) in CurveHelper.TessellateSegments(locationCurve, shortCurveTolerance))
         {
             axes.Add(new RoomBoundaryPlanProbe.WallAxis(
-                TopologyXyz.ToPlanar(start),
-                TopologyXyz.ToPlanar(end)));
+                new XYZ(start.X, start.Y, cutElevation),
+                new XYZ(end.X, end.Y, cutElevation)));
         }
 
         return axes;
@@ -177,7 +179,7 @@ internal sealed class PlanHostSnapshot
         XYZ origin,
         XYZ basis)
     {
-        XYZ direction = TopologyXyz.ToPlanar(basis);
+        XYZ direction = new(basis.X, basis.Y, 0);
         if (direction.GetLength() <= 1e-9)
         {
             return;

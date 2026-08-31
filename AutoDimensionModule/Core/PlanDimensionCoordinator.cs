@@ -96,7 +96,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 // в одной TX — подкатегории пропадают, хотя DetailLine уже нарисованы.
 
                 TextOutlineSizing outlineSizing = textWidthMeasurer.MeasureReferenceOutline();
-                List<TextOutline> lockedOutlines = ExistingLinearDimensionCleaner.Apply(view, outlineSizing);
+                List<TextOutline> lockedOutlines = ExistingLinearDimensionCleaner.Apply(view, outlineSizing, cutZ);
                 var layout = new DimensionTextLayoutSession(
                     textWidthMeasurer,
                     roomCollection.HostSnapshot,
@@ -104,7 +104,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                     log.Logger,
                     textLayoutOptions);
                 DimensionPlacement.Place(
-                    view, layout, log.Logger, perimeterLines, roomLines, options);
+                    view, layout, log.Logger, perimeterLines, roomLines, options, cutZ);
 
                 DimensionLayoutDebug.DrawPlacedOutlines(view, log.Logger, layout.PlacedOutlines, cutZ);
             },
@@ -137,7 +137,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                     continue;
                 }
 
-                ElementId id = TopologyXyz.CreateElementId(rawId);
+                ElementId id = ElementIdHelper.Create(rawId);
                 if (doc.GetElement(id) is not null)
                 {
                     _ = ids.Add(id);

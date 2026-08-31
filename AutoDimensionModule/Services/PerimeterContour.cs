@@ -143,7 +143,7 @@ internal static class PerimeterContour
         contour = TryStitchFallback(contour, filteredSources2, _maxExtension) ?? contour;
 
         // 4. Revit-линии (валидные стороны + оси висящих участков).
-        double elevation = view.Origin.Z;
+        double elevation = hosts.CutElevation;
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
 
         List<ContourLine> contourLines = ToRevitContourLines(
@@ -358,8 +358,8 @@ internal static class PerimeterContour
         out Line? line)
     {
         line = null;
-        XYZ start = TopologyXyz.WithZ(startPoint, elevation);
-        XYZ end = TopologyXyz.WithZ(endPoint, elevation);
+        XYZ start = new(startPoint.X, startPoint.Y, elevation);
+        XYZ end = new(endPoint.X, endPoint.Y, elevation);
 
         if (!XYZ.IsWithinLengthLimits(start) || !XYZ.IsWithinLengthLimits(end))
         {

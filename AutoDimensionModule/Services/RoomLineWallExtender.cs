@@ -74,7 +74,7 @@ internal static class RoomLineWallExtender
             double? distance = PlanarMath.RayHitDistance(
                 rayOrigin,
                 rayDirection,
-                TopologyXyz.ToPlanar(axis.Start),
+                axis.Start,
                 axis.Direction,
                 axis.Length,
                 ParallelEpsilon);
@@ -98,7 +98,7 @@ internal static class RoomLineWallExtender
     // Толщину коллектор не фильтрует: дотяг шага 3 отбирает стены ≥ 100 мм сам (MinHalfWidthFt).
     // CollectWallAxes тесселирует любую LocationCurve: прямая — одна ось, дуговая — несколько.
     // Id размеров шага 7 больше не используют эту коллекцию — временный Outline по снимку вида.
-    internal static List<AxisTarget> CollectWallAxes(View view)
+    internal static List<AxisTarget> CollectWallAxes(View view, double cutZ)
     {
         var axes = new List<AxisTarget>();
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
@@ -119,7 +119,7 @@ internal static class RoomLineWallExtender
 
             foreach ((XYZ start, XYZ end) in CurveHelper.TessellateSegments(curve, shortCurveTolerance))
             {
-                if (AxisTarget.TryCreate(Line.CreateBound(start, end), halfWidth, wall.Id, out AxisTarget target))
+                if (AxisTarget.TryCreate(Line.CreateBound(start, end), halfWidth, wall.Id, cutZ, out AxisTarget target))
                 {
                     axes.Add(target);
                 }

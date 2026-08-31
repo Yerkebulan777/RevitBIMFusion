@@ -8,21 +8,28 @@ internal static class DimensionTextPositions
     {
         if (curve is Line line)
         {
-            XYZ origin = TopologyXyz.ToPlanar(line.IsBound ? line.GetEndPoint(0) : line.Origin);
-            XYZ dir = TopologyXyz.ToPlanar(line.Direction);
+            XYZ origin = line.IsBound ? line.GetEndPoint(0) : line.Origin;
+            XYZ dir = new XYZ(line.Direction.X, line.Direction.Y, 0);
             if (dir.IsZeroLength())
             {
                 return false;
             }
 
-            double distance = Math.Abs((TopologyXyz.ToPlanar(position) - origin).CrossProduct(dir.Normalize()).Z);
+            XYZ planar = new(position.X - origin.X, position.Y - origin.Y, 0);
+            double distance = Math.Abs(planar.CrossProduct(dir.Normalize()).Z);
             return distance <= 1e-4;
         }
 
         try
         {
             IntersectionResult? hit = curve.Project(position);
-            return hit is not null && TopologyXyz.ToPlanar(position - hit.XYZPoint).GetLength() <= 1e-4;
+            if (hit is null)
+            {
+                return false;
+            }
+
+            XYZ delta = position - hit.XYZPoint;
+            return new XYZ(delta.X, delta.Y, 0).GetLength() <= 1e-4;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
@@ -48,7 +55,8 @@ internal static class DimensionTextPositions
     internal static bool TryReadLayoutSegments(
         Dimension dimension,
         List<DimensionTextLayoutSegment> segments,
-        List<DimensionSegment?>? handles)
+        List<DimensionSegment?>? handles,
+        double cutZ)
     {
         int index = 0;
         bool anySegment = false;
@@ -60,7 +68,7 @@ internal static class DimensionTextPositions
                 continue;
             }
 
-            segments.Add(new DimensionTextLayoutSegment(index, segment.Value.Value, TopologyXyz.ToPlanar(position)));
+            segments.Add(new DimensionTextLayoutSegment(index, segment.Value.Value, new XYZ(position.X, position.Y, cutZ)));
             handles?.Add(segment);
             index++;
         }
@@ -78,7 +86,7 @@ internal static class DimensionTextPositions
             return false;
         }
 
-        segments.Add(new DimensionTextLayoutSegment(0, dimension.Value.Value, TopologyXyz.ToPlanar(whole)));
+        segments.Add(new DimensionTextLayoutSegment(0, dimension.Value.Value, new XYZ(whole.X, whole.Y, cutZ)));
         handles?.Add(null);
         return true;
     }

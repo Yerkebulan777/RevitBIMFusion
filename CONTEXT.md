@@ -27,8 +27,8 @@ _Avoid (removed / not a seam):_ `DimensionClassSpans` — FIT/SHORT живут �
 
 | Term | Meaning |
 |------|---------|
-| **Plan XYZ** | Планарный `XYZ` (Z = 0) в `GeometryUtils` и AutoDimension; `TopologyXyz.ToPlanar` сбрасывает Z на границе 3D→план. |
-| **Adapter** | Thin Revit-coupled wrapper over pure logic (e.g. `PlanLineDimensioner`, `TopologyXyz`). The real decision lives behind it. |
+| **Plan XYZ** | Точки на Cut Plane (`cutZ = PlanSectionOutline.Elevation`); направления XY (`Z = 0`). 3D→план: `new XYZ(p.X, p.Y, cutZ)`. |
+| **Adapter** | Thin Revit-coupled wrapper over pure logic (e.g. `PlanLineDimensioner`). The real decision lives behind it. |
 | **Frozen zone** | `RevitUtils`: полностью неиспользуемые классы не удалять; в используемых классах мёртвые методы и дубликаты можно. — [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) |
 
 ## Design vocabulary (from /codebase-design)

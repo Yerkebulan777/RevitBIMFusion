@@ -47,7 +47,7 @@ internal static class PlanLineDimensioner
                 continue;
             }
 
-            Element? element = view.Document.GetElement(TopologyXyz.CreateElementId(rawId));
+            Element? element = view.Document.GetElement(ElementIdHelper.Create(rawId));
             if (element is null)
             {
                 miss.Add(rawId);
@@ -172,7 +172,7 @@ internal static class PlanLineDimensioner
         foreach (Reference reference in CollectSideFaceReferences(wall))
         {
             TryAddFace(
-                TopologyXyz.GetRawElementId(wall.Id),
+                ElementIdHelper.GetRaw(wall.Id),
                 UnitManager.FootToWholeMm(wall.Width),
                 reference,
                 wall.GetGeometryObjectFromReference(reference) as PlanarFace,
@@ -196,7 +196,7 @@ internal static class PlanLineDimensioner
 
         AppendSolidFaces(
             geometry,
-            TopologyXyz.GetRawElementId(wall.Id),
+            ElementIdHelper.GetRaw(wall.Id),
             UnitManager.FootToWholeMm(wall.Width),
             normal,
             clipTo,
@@ -230,7 +230,7 @@ internal static class PlanLineDimensioner
             : UnitManager.FootToWholeMm(Math.Min(box.Max.X - box.Min.X, box.Max.Y - box.Min.Y));
         AppendSolidFaces(
             geometry,
-            TopologyXyz.GetRawElementId(column.Id),
+            ElementIdHelper.GetRaw(column.Id),
             thicknessMm,
             lineDirection.Normalize(),
             line,

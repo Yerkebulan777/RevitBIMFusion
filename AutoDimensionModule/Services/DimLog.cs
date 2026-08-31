@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
+using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
@@ -35,7 +36,7 @@ internal sealed class DimLog(ILogger? logger)
     // Кривые веса Invisible копятся до конца комнаты — одна DBG-строка, уникальные id.
     // Вызов — только под DebugEnabled (guard в RoomBoundaryCollector.ResolveWeight).
     public void InvisibleWeight(ElementId elementId, string reason, int widthMm, string? group) =>
-        _invisibleHits.Add(new InvisibleBoundLog.Hit(TopologyXyz.GetRawElementId(elementId), reason, widthMm, group));
+        _invisibleHits.Add(new InvisibleBoundLog.Hit(ElementIdHelper.GetRaw(elementId), reason, widthMm, group));
 
     // Валидный ElementId не резолвится в элемент документа (связанный файл / удалён) — WRN
     // один раз на элемент прогона.
@@ -56,7 +57,7 @@ internal sealed class DimLog(ILogger? logger)
     {
         if (DebugEnabled)
         {
-            _boundHits.Add($"{TopologyXyz.GetRawElementId(elementId)} ({(int)lengthMm} mm plan)");
+            _boundHits.Add($"{ElementIdHelper.GetRaw(elementId)} ({(int)lengthMm} mm plan)");
         }
     }
 

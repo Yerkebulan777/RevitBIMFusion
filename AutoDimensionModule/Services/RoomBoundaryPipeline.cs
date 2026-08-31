@@ -14,10 +14,10 @@ internal static class RoomBoundaryPipeline
         List<RoomLine> stage02 = RoomBoundaryCollector.CollectBoundaryLines(rooms, view, hosts, log);
         log.Flush();
 
-        List<AxisTarget> wallAxes = RoomLineWallExtender.CollectWallAxes(view);
+        List<AxisTarget> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);
         var holeTargets = new RoomHoleGridReach.HoleTargets(
-            RoomHoleTargetCollector.CollectGridAxes(view),
-            RoomHoleTargetCollector.CollectThickWallAxes(view));
+            RoomHoleTargetCollector.CollectGridAxes(view, hosts.CutElevation),
+            RoomHoleTargetCollector.CollectThickWallAxes(view, hosts.CutElevation));
 
         List<RoomLine> culled = Refine(stage02, wallAxes, holeTargets, log);
         return RoomLineDimensionIdCollector.Attach(culled, hosts);

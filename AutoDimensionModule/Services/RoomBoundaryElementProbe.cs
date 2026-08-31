@@ -82,15 +82,14 @@ internal static class RoomBoundaryElementProbe
             return false;
         }
 
-        XYZ direction = TopologyXyz.ToPlanar(points[middle + 1] - points[middle]);
+        XYZ delta = points[middle + 1] - points[middle];
+        XYZ direction = new(delta.X, delta.Y, 0);
         if (direction.GetLength() <= 1e-9)
         {
             return false;
         }
 
-        square = new RoomBoundaryPlanProbe.ProbeSquare(
-            TopologyXyz.ToPlanar(midpoint),
-            direction);
+        square = new RoomBoundaryPlanProbe.ProbeSquare(midpoint, direction);
         return true;
     }
 
@@ -133,7 +132,7 @@ internal static class RoomBoundaryElementProbe
     }
 
     private static bool IsLowerId(ElementId candidate, ElementId current) =>
-        current == ElementId.InvalidElementId || TopologyXyz.GetRawElementId(candidate) < TopologyXyz.GetRawElementId(current);
+        current == ElementId.InvalidElementId || ElementIdHelper.GetRaw(candidate) < ElementIdHelper.GetRaw(current);
 
     private static double Hypot(double dx, double dy) => Math.Sqrt((dx * dx) + (dy * dy));
 }

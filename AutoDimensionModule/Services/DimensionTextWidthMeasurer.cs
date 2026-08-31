@@ -41,7 +41,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
         double maxClearance = 0;
         foreach (DimensionTextWidthStyle style in styles)
         {
-            long typeId = TopologyXyz.GetRawElementId(style.DimensionType.Id);
+            long typeId = ElementIdHelper.GetRaw(style.DimensionType.Id);
             double width;
             double height;
             if (_referenceGlyphs.TryGetValue(typeId, out DimensionTextGlyphMetrics metrics))
@@ -73,7 +73,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
 
     internal bool TryMeasureGlyphMetrics(Dimension dimension, DimensionSegment? segment, out DimensionTextGlyphMetrics metrics)
     {
-        long typeId = TopologyXyz.GetRawElementId(dimension.DimensionType.Id);
+        long typeId = ElementIdHelper.GetRaw(dimension.DimensionType.Id);
         if (!_referenceGlyphs.TryGetValue(typeId, out DimensionTextGlyphMetrics reference))
         {
             EnsureReferenceGlyphs([dimension.DimensionType]);
@@ -97,7 +97,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
         {
             foreach (DimensionType dimensionType in dimensionTypes)
             {
-                long typeId = TopologyXyz.GetRawElementId(dimensionType.Id);
+                long typeId = ElementIdHelper.GetRaw(dimensionType.Id);
                 if (_referenceGlyphs.ContainsKey(typeId))
                 {
                     continue;
@@ -165,7 +165,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
 
     private void StoreReferenceGlyph(DimensionType dimensionType, DimensionTextGlyphMetrics metrics)
     {
-        long typeId = TopologyXyz.GetRawElementId(dimensionType.Id);
+        long typeId = ElementIdHelper.GetRaw(dimensionType.Id);
         if (!_referenceGlyphs.ContainsKey(typeId))
         {
             _referenceGlyphs[typeId] = metrics;

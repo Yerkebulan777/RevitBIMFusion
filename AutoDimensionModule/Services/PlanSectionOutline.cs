@@ -48,10 +48,10 @@ internal readonly struct PlanSectionOutline
         double perpendicularMargin,
         double cutZ)
     {
-        XYZ delta = TopologyXyz.ToPlanar(end - start);
+        XYZ delta = new(end.X - start.X, end.Y - start.Y, 0);
         XYZ along = delta.IsZeroLength() ? XYZ.BasisX : delta.Normalize();
         XYZ across = XYZ.BasisZ.CrossProduct(along);
-        XYZ center = (TopologyXyz.ToPlanar(start) + TopologyXyz.ToPlanar(end)) * 0.5;
+        XYZ center = new((start.X + end.X) * 0.5, (start.Y + end.Y) * 0.5, cutZ);
         XYZ halfAlong = along * ((delta.GetLength() + (alongMargin * 2)) * 0.5);
         XYZ halfAcross = across * perpendicularMargin;
         XYZ[] corners =

@@ -12,11 +12,12 @@ namespace AutoDimensionModule.Services;
 internal static class RoomBoundaryCollector
 {
     // Буферы, кэш и контекст одного прогона CollectBoundaryLines — общие для всех комнат уровня.
-    private sealed class CollectState(ViewPlan view, RoomBoundaryElementProbe.Probe probe, DimLog log)
+    private sealed class CollectState(ViewPlan view, RoomBoundaryElementProbe.Probe probe, DimLog log, double cutElevation)
     {
         public readonly ViewPlan View = view;
         public readonly RoomBoundaryElementProbe.Probe Probe = probe;
         public readonly DimLog Log = log;
+        public readonly double CutElevation = cutElevation;
 
         public readonly List<RoomBoundarySegment> Segments = new(100);
         public readonly List<RoomLine> LocalMerged = new(100);
@@ -64,7 +65,7 @@ internal static class RoomBoundaryCollector
     // finish-снимок отдельно не нужен. Offset + дотяг/отсев (03) и шаги 6–7 — в RoomBoundaryPipeline.
     public static List<RoomLine> CollectBoundaryLines(IEnumerable<Room> rooms, ViewPlan view, PlanHostSnapshot hosts, DimLog log)
     {
-        var state = new CollectState(view, new RoomBoundaryElementProbe.Probe(hosts), log);
+        var state = new CollectState(view, new RoomBoundaryElementProbe.Probe(hosts), log, hosts.CutElevation);
 
         foreach (Room room in rooms)
         {
@@ -80,7 +81,7 @@ internal static class RoomBoundaryCollector
         state.Log.BeginRoom(room);
         ProcessRoom(state, room);
 
-        List<RoomLine> roomFinish = RoomOffsetLineBuilder.Build(state.Segments, room, state.Log);
+        List<RoomLine> roomFinish = RoomOffsetLineBuilder.Build(state.Segments, room, state.Log, state.CutElevation);
         List<RoomLine> bridged = RoomFinishGapCloser.Close(roomFinish);
 
         // Жадный merge внутри комнаты, только коллинеарная склейка (перпендикулярные углы
@@ -108,7 +109,7 @@ internal static class RoomBoundaryCollector
             var polygon = new List<XYZ>();
             var curves = new List<(IList<XYZ> Points, XYZ Midpoint, double LengthMm)>();
 
-            foreach (Curve curve in CloseIfcLoop(curveLoop))
+            foreach (Curve curve in CloseIfcLoop(curveLoop, state.CutElevation))
             {
                 IList<XYZ> points = curve.Tessellate();
                 AppendPolygonPoints(points, polygon);
@@ -307,7 +308,7 @@ internal static class RoomBoundaryCollector
     private static readonly double _ifcCollinearPerpFt = UnitManager.MmToFoot(DimensionThresholds.IfcLoopCollinearPerpMm);
     private static readonly double _ifcParallelSin = SegmentMergePredicate.AlmostEqualTolerance;
 
-    private static List<Curve> CloseIfcLoop(CurveLoop loop)
+    private static List<Curve> CloseIfcLoop(CurveLoop loop, double cutZ)
     {
         var source = new List<Curve>();
         foreach (Curve curve in loop)
@@ -324,9 +325,11 @@ internal static class RoomBoundaryCollector
 
         foreach (Curve curve in source)
         {
+            XYZ start = curve.GetEndPoint(0);
+            XYZ end = curve.GetEndPoint(1);
             segments.Add(new PlanarSegment(
-                TopologyXyz.ToPlanar(curve.GetEndPoint(0)),
-                TopologyXyz.ToPlanar(curve.GetEndPoint(1))));
+                new XYZ(start.X, start.Y, cutZ),
+                new XYZ(end.X, end.Y, cutZ)));
         }
 
         LoopGapCloseResult closed = LoopGapCloser.Close(segments, _ifcGapLimitFt, _ifcConnectedFt, _ifcParallelSin, _ifcCollinearPerpFt, IfcLoopIntersectionEpsilon);
@@ -336,14 +339,11 @@ internal static class RoomBoundaryCollector
             return source;
         }
 
-        double z = source[0].GetEndPoint(0).Z;
         var result = new List<Curve>(closed.Segments.Count);
 
         foreach (PlanarSegment segment in closed.Segments)
         {
-            result.Add(Line.CreateBound(
-                TopologyXyz.WithZ(segment.Start, z),
-                TopologyXyz.WithZ(segment.End, z)));
+            result.Add(Line.CreateBound(segment.Start, segment.End));
         }
 
         return result;
