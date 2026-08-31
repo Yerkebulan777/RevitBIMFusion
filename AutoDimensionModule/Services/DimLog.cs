@@ -85,14 +85,16 @@ internal sealed class DimLog(ILogger? logger)
     {
         if (DebugEnabled && _boundHits.Count > 0)
         {
-            logger?.LogDebug("bound {Room}: {Hits}", RoomLabel, string.Join(", ", _boundHits));
+            string hits = string.Join(", ", _boundHits);
+            logger?.LogDebug("bound {Room}: {Hits}", RoomLabel, hits);
         }
 
         _boundHits.Clear();
 
         if (_invisibleHits.Count > 0)
         {
-            logger?.LogDebug("invisible-bound {Room}: {Summary}", RoomLabel, InvisibleBoundLog.Summarize(_invisibleHits));
+            string summary = InvisibleBoundLog.Summarize(_invisibleHits);
+            logger?.LogDebug("invisible-bound {Room}: {Summary}", RoomLabel, summary);
             _invisibleHits.Clear();
         }
     }

@@ -48,11 +48,13 @@ internal static class RoomOffsetLineBuilder
 
         foreach (RoomLine line in lines)
         {
-            double roomAreaM2 = UnitManager.FootSqToMeterSq(line.Rooms.Max(static room => room.AreaFtSq));
+            double maxAreaFtSq = line.Rooms.Max(static room => room.AreaFtSq);
+            double roomAreaM2 = UnitManager.FootSqToMeterSq(maxAreaFtSq);
             double lengthMm = UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
             XYZ normal = line.Perpendicular;
             double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, lengthMm, normal.X, normal.Y);
-            offset.Add(line with { PerpOffset = line.PerpOffset + UnitManager.MmToFoot(offsetMm) });
+            double offsetFt = UnitManager.MmToFoot(offsetMm);
+            offset.Add(line with { PerpOffset = line.PerpOffset + offsetFt });
         }
 
         return offset;

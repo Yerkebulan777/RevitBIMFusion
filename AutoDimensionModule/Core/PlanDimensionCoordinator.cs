@@ -161,7 +161,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             () => RoomBoundingFilter.Apply(collected, view),
             log.Logger);
         // RB TX снаружи; геометрия границ — RoomBoundaryPipeline.Build (02→07 + Attach).
-        return new RoomCollection(RoomBoundaryPipeline.Build(view, hosts, log), hosts);
+        List<RoomLine> rooms = RoomBoundaryPipeline.Build(view, hosts, log);
+        return new RoomCollection(rooms, hosts);
     }
 
     private static List<DimensionType> CollectLinearDimensionTypes(Document doc)

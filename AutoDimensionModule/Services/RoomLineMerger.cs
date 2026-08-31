@@ -26,7 +26,9 @@ internal static partial class RoomLineMerger
     private static double ResolvePerpGapFt(RoomLine left, RoomLine right)
     {
         double averageLength = (Length(left) + Length(right)) / 2.0;
-        return UnitManager.MmToFoot(DimensionThresholds.ResolveMergePerpGapMm(UnitManager.FootToMm(averageLength)));
+        double averageLengthMm = UnitManager.FootToMm(averageLength);
+        double perpGapMm = DimensionThresholds.ResolveMergePerpGapMm(averageLengthMm);
+        return UnitManager.MmToFoot(perpGapMm);
     }
 
 

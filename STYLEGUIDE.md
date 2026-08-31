@@ -15,7 +15,7 @@ Tie-breaker only — not license to neglect any.
 - Code as simple as possible while working correctly.
 - Prefer simplest solution stable across all targets: `net47`, `net48`, `net8.0-windows`.
 - No clever abstractions, unnecessary indirection, framework-specific APIs unless task requires.
-- **Prefer inline code over indirection.** Options/config `record` used from exactly one call site with values that never vary → inline as `private static readonly` (or `private const` for primitives with no branch depending on them) fields at point of use instead. Extract to a type only when a value is actually configured externally (DI, UI, caller) or varies across call sites.
+- **Prefer inline code over indirection.** Options/config `record` used from exactly one call site with values that never vary → inline as `private static readonly` (or `private const` for primitives with no branch depending on them) fields at point of use instead. Extract to a type only when a value is actually configured externally (DI, UI, caller) or varies across call sites. Named locals that unpack a nested call are not indirection — see [Explaining variables](#explaining-variables).
 - Modern C# or .NET API not available on every target → use compatible alternative or guard with conditional compilation.
 
 ## Naming
@@ -204,7 +204,7 @@ When an argument's value isn't self-evident at the call site, apply one of:
 
 - Literal reused identically across multiple call sites → extract a named constant.
 - Consider replacing `bool` arguments with an `enum` — clarifies what the values mean.
-- Replace large, complex nested expressions with named variables.
+- Nested calls or a non-trivial expression as an argument → a named local ([Explaining variables](#explaining-variables)).
 - Several configuration parameters → group into a class/struct and pass one instance. Benefits: named at the call site, fewer arguments, new parameters don't touch every call site.
 
 ```csharp
@@ -215,6 +215,24 @@ DecimalNumber product = CalculateProduct(values, 7, false, null);
 var options = new ProductOptions { PrecisionDecimals = 7, UseCache = CacheUsage.DontUseCache };
 DecimalNumber product = CalculateProduct(values, options, completionDelegate: null);
 ```
+
+### Explaining variables
+
+Nested calls ("matryoshka") are hard to read left-to-right: it is unclear where one call's arguments end and the next begin. Assign each nested result to a named local before passing it on. The name states *what* the value is; the next line states *what happens to it*.
+
+This is a local at the call site — not a wrapper method (see [Wrapper methods](#wrapper-methods)).
+
+```csharp
+// ✗ — nested calls; inner and outer arguments blend together
+var result = Process(Normalize(Load(path, encoding), options), filter);
+
+// ✓ — each step named; readable left to right
+var raw = Load(path, encoding);
+var normalized = Normalize(raw, options);
+var result = Process(normalized, filter);
+```
+
+Keep a call nested only when the inner expression is a trivial accessor or constructor (`list.Count`, `item.Id`, `new XYZ(x, y, z)`) and the outer call stays obvious in one glance.
 
 ## Iterators, Lambdas & Tuples
 

@@ -34,7 +34,8 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
             return cached;
         }
 
-        EnsureReferenceGlyphs(styles.Select(static style => style.DimensionType));
+        IEnumerable<DimensionType> dimensionTypes = styles.Select(static style => style.DimensionType);
+        EnsureReferenceGlyphs(dimensionTypes);
 
         double maxWidth = 0;
         double maxHeight = 0;
@@ -134,9 +135,10 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
             double width = note.Width * view.Scale;
             if (width > 0)
             {
+                XYZ centerFromAnchor = CenterFromAnchor(note, box);
                 StoreReferenceGlyph(
                     dimensionType,
-                    new DimensionTextGlyphMetrics(width, height, textOffset, CenterFromAnchor(note, box)));
+                    new DimensionTextGlyphMetrics(width, height, textOffset, centerFromAnchor));
                 return;
             }
         }
@@ -278,7 +280,13 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
         }
 
         double? val = segment?.Value ?? (dimension.Segments.IsEmpty ? dimension.Value : null);
-        return val.HasValue ? Math.Round(UnitManager.FootToMm(val.Value)).ToString() : ThreeDigitSample;
+        if (!val.HasValue)
+        {
+            return ThreeDigitSample;
+        }
+
+        double mm = UnitManager.FootToMm(val.Value);
+        return Math.Round(mm).ToString();
     }
 
     private TextNoteType? GetBaseTextNoteType()

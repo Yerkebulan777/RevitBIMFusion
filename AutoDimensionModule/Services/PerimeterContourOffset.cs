@@ -38,7 +38,8 @@ internal static class PerimeterContourOffset
                 fallbackCount++;
             }
 
-            result.Add(source with { Geometry = working, OutwardNormal = OutwardNormal(source.Geometry, working, signedDistance) });
+            XYZ outward = OutwardNormal(source.Geometry, working, signedDistance);
+            result.Add(source with { Geometry = working, OutwardNormal = outward });
         }
 
         return new Result(result, offsetCount, fallbackCount);

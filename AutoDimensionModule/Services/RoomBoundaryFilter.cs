@@ -250,7 +250,8 @@ internal static partial class RoomBoundaryFilter
     private static (int RoomCount, double AreaSum) RoomStats(RoomLine line)
     {
         IReadOnlyList<RoomRef> rooms = line.Rooms;
-        return (rooms.Count, rooms.Sum(static room => room.AreaFtSq));
+        double areaSum = rooms.Sum(static room => room.AreaFtSq);
+        return (rooms.Count, areaSum);
     }
 
     // Строки дропа — только под Debug: FormatLineRefs (SortedSet + Join) не нужен без записи.
@@ -293,9 +294,10 @@ internal static partial class RoomBoundaryFilter
             _ = roomIds.Add(ElementIdHelper.GetRaw(segment.Room.Id));
         }
 
+        IReadOnlyList<long> boundIds = RoomLineDimensionIdCollector.CollectBoundElementIds(line);
         return (
             string.Join(",", roomIds),
-            string.Join(",", RoomLineDimensionIdCollector.CollectBoundElementIds(line)));
+            string.Join(",", boundIds));
     }
 
     private static string FormatShortReason(RoomLine line, int lengthMm)
@@ -315,6 +317,9 @@ internal static partial class RoomBoundaryFilter
     private static double InwardOffsetMm(RoomLine line)
     {
         XYZ normal = line.Perpendicular;
-        return DimensionThresholds.ResolveRoomOffsetMm(UnitManager.FootSqToMeterSq(line.Rooms.Max(static room => room.AreaFtSq)), UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin), normal.X, normal.Y);
+        double maxAreaFtSq = line.Rooms.Max(static room => room.AreaFtSq);
+        double roomAreaM2 = UnitManager.FootSqToMeterSq(maxAreaFtSq);
+        double lengthMm = UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
+        return DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, lengthMm, normal.X, normal.Y);
     }
 }

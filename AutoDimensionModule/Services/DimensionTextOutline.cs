@@ -86,9 +86,18 @@ internal readonly record struct TextOutline(XYZ Center, XYZ Along, double Width,
         return WithCenter(dragPoint + (direction * offset));
     }
 
-    internal bool Intersects(TextOutline other) => ToWorldBox().Intersects(other.ToWorldBox());
+    internal bool Intersects(TextOutline other)
+    {
+        PlanElementOutline self = ToWorldBox();
+        PlanElementOutline peer = other.ToWorldBox();
+        return self.Intersects(peer);
+    }
 
-    internal bool Intersects(PlanElementOutline element) => ToWorldBox().Intersects(element);
+    internal bool Intersects(PlanElementOutline element)
+    {
+        PlanElementOutline self = ToWorldBox();
+        return self.Intersects(element);
+    }
 
     // AABB повёрнутого прямоугольника: |axis| и |perp| = (|x|,|y|) / (|y|,|x|).
     internal PlanElementOutline ToWorldBox()
@@ -125,14 +134,29 @@ internal readonly record struct DimensionTextSearchArea(XYZ Center, XYZ Along, d
     {
         XYZ delta = end - start;
         XYZ along = delta.IsZeroLength() ? XYZ.BasisX : delta.Normalize();
-        return new DimensionTextSearchArea((start + end) * 0.5, along, delta.GetLength() + (alongMargin * 2), perpendicularMargin * 2);
+        XYZ center = (start + end) * 0.5;
+        double alongLength = delta.GetLength() + (alongMargin * 2);
+        return new DimensionTextSearchArea(center, along, alongLength, perpendicularMargin * 2);
     }
 
-    internal bool Intersects(TextOutline other) => ToWorldBox().Intersects(other.ToWorldBox());
+    internal bool Intersects(TextOutline other)
+    {
+        PlanElementOutline self = ToWorldBox();
+        PlanElementOutline peer = other.ToWorldBox();
+        return self.Intersects(peer);
+    }
 
-    internal bool Intersects(PlanElementOutline element) => ToWorldBox().Intersects(element);
+    internal bool Intersects(PlanElementOutline element)
+    {
+        PlanElementOutline self = ToWorldBox();
+        return self.Intersects(element);
+    }
 
-    internal PlanElementOutline ToWorldBox() => ToOutline().ToWorldBox();
+    internal PlanElementOutline ToWorldBox()
+    {
+        TextOutline outline = ToOutline();
+        return outline.ToWorldBox();
+    }
 
     internal IReadOnlyList<TextOutline> SelectTextObstacles(IReadOnlyList<TextOutline> placed, int chainStartIndex)
     {

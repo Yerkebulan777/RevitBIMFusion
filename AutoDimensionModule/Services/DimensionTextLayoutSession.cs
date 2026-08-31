@@ -92,10 +92,10 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         placedTextOutlines.Add(decision.Outline);
         if (DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
         {
-            PlacedOutlines.Add(glyphMetrics.CreateOutline(
-                decision.Outline,
-                new XYZ(position.X, position.Y, hosts.CutElevation),
-                DimensionTextPositions.IsPointOnCurve(dimension.Curve, position)));
+            var textPosition = new XYZ(position.X, position.Y, hosts.CutElevation);
+            bool onCurve = DimensionTextPositions.IsPointOnCurve(dimension.Curve, position);
+            TextOutline placed = glyphMetrics.CreateOutline(decision.Outline, textPosition, onCurve);
+            PlacedOutlines.Add(placed);
         }
         else
         {

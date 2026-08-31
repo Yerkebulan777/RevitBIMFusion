@@ -103,7 +103,8 @@ internal sealed class PlanHostSnapshot
 
     internal IReadOnlyList<PlanElementOutline> CollectObstacles(XYZ dimensionDirection, DimensionTextSearchArea searchArea)
     {
-        PlanSectionOutline area = PlanSectionOutline.FromWorldBox(searchArea.ToWorldBox(), _cutElevation);
+        PlanElementOutline worldBox = searchArea.ToWorldBox();
+        PlanSectionOutline area = PlanSectionOutline.FromWorldBox(worldBox, _cutElevation);
         var outlines = new List<PlanElementOutline>();
         foreach (Host host in _hosts)
         {

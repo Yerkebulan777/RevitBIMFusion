@@ -231,7 +231,8 @@ internal static class PerimeterContour
 
             if (TryCreateLine(edge.Start, edge.End, elevation, shortCurveTolerance, out Line? line))
             {
-                lines.Add(ToContourLine(line!, SpanOf(edge.Start, edge.End), edge.SourceId, sources, hosts));
+                RoomLineCornerJoin.AxisSpan span = SpanOf(edge.Start, edge.End);
+                lines.Add(ToContourLine(line!, span, edge.SourceId, sources, hosts));
             }
         }
 
@@ -280,7 +281,8 @@ internal static class PerimeterContour
 
             if (TryCreateLine(source.Start, source.End, elevation, shortCurveTolerance, out Line? line))
             {
-                hangLines.Add(ToContourLine(line!, SpanOf(source.Start, source.End), source.SourceId, sourceAxes, hosts: null));
+                RoomLineCornerJoin.AxisSpan span = SpanOf(source.Start, source.End);
+                hangLines.Add(ToContourLine(line!, span, source.SourceId, sourceAxes, hosts: null));
             }
         }
 

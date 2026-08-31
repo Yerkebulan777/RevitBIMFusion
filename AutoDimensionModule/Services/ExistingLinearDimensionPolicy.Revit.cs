@@ -5,8 +5,11 @@ namespace AutoDimensionModule.Services;
 // Revit-часть disposition: Facts (в т.ч. IsLocked у цепочек) + outlines; Decide — в Policy.cs.
 internal static partial class ExistingLinearDimensionPolicy
 {
-    internal static ExistingLinearDimensionDisposition Resolve(Dimension dimension) =>
-        Decide(ReadFacts(dimension));
+    internal static ExistingLinearDimensionDisposition Resolve(Dimension dimension)
+    {
+        ExistingLinearDimensionFacts facts = ReadFacts(dimension);
+        return Decide(facts);
+    }
 
     internal static ExistingLinearDimensionFacts ReadFacts(Dimension dimension)
     {
@@ -38,13 +41,15 @@ internal static partial class ExistingLinearDimensionPolicy
             anySegment = true;
             if (DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
             {
-                outlines.Add(CreateLockedOutline(dimension.Curve, position, along, sizing, cutZ));
+                TextOutline outline = CreateLockedOutline(dimension.Curve, position, along, sizing, cutZ);
+                outlines.Add(outline);
             }
         }
 
         if (!anySegment && DimensionTextPositions.TryRead(dimension, segment: null, out XYZ whole))
         {
-            outlines.Add(CreateLockedOutline(dimension.Curve, whole, along, sizing, cutZ));
+            TextOutline outline = CreateLockedOutline(dimension.Curve, whole, along, sizing, cutZ);
+            outlines.Add(outline);
         }
     }
 

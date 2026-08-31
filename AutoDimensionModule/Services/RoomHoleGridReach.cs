@@ -36,11 +36,17 @@ internal static class RoomHoleGridReach
     }
 
     internal static (Reach Min, Reach Max) ResolveEnds(
-        RoomLineCornerJoin.AxisSpan line, HoleTargets targets, double gridPriority) =>
-        CrossesPerpendicularGrid(line, targets)
-            ? default
-            : (ResolveReach(line, line.AlongMin, line.Direction.Negate(), targets, gridPriority),
-                ResolveReach(line, line.AlongMax, line.Direction, targets, gridPriority));
+        RoomLineCornerJoin.AxisSpan line, HoleTargets targets, double gridPriority)
+    {
+        if (CrossesPerpendicularGrid(line, targets))
+        {
+            return default;
+        }
+
+        Reach min = ResolveReach(line, line.AlongMin, line.Direction.Negate(), targets, gridPriority);
+        Reach max = ResolveReach(line, line.AlongMax, line.Direction, targets, gridPriority);
+        return (min, max);
+    }
 
     internal static Reach ResolveReach(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, HoleTargets targets, double gridPriority)
     {

@@ -47,7 +47,8 @@ internal static class PlanLineDimensioner
                 continue;
             }
 
-            Element? element = view.Document.GetElement(ElementIdHelper.Create(rawId));
+            ElementId elementId = ElementIdHelper.Create(rawId);
+            Element? element = view.Document.GetElement(elementId);
             if (element is null)
             {
                 miss.Add(rawId);
@@ -95,12 +96,14 @@ internal static class PlanLineDimensioner
 
         if (categorySkip.Count > 0)
         {
-            logger?.LogDebug("dimensions category-skip: {Ids}", FormatIds(categorySkip));
+            string categorySkipIds = FormatIds(categorySkip);
+            logger?.LogDebug("dimensions category-skip: {Ids}", categorySkipIds);
         }
 
         if (levelSkip.Count > 0)
         {
-            logger?.LogDebug("dimensions level-skip: {Ids}", FormatIds(levelSkip));
+            string levelSkipIds = FormatIds(levelSkip);
+            logger?.LogDebug("dimensions level-skip: {Ids}", levelSkipIds);
         }
 
         var references = new List<Reference>();
@@ -225,9 +228,13 @@ internal static class PlanLineDimensioner
         }
 
         BoundingBoxXYZ? box = column.get_BoundingBox(null);
-        double thicknessMm = box is null
-            ? 0
-            : UnitManager.FootToWholeMm(Math.Min(box.Max.X - box.Min.X, box.Max.Y - box.Min.Y));
+        double thicknessMm = 0;
+        if (box is not null)
+        {
+            double minExtent = Math.Min(box.Max.X - box.Min.X, box.Max.Y - box.Min.Y);
+            thicknessMm = UnitManager.FootToWholeMm(minExtent);
+        }
+
         AppendSolidFaces(
             geometry,
             ElementIdHelper.GetRaw(column.Id),
@@ -348,15 +355,20 @@ internal static class PlanLineDimensioner
         return face.Evaluate(mid);
     }
 
-    private static double AlongMm(Line clipTo, XYZ point) =>
-        UnitManager.FootToWholeMm((point - clipTo.GetEndPoint(0)).DotProduct(clipTo.Direction));
+    private static double AlongMm(Line clipTo, XYZ point)
+    {
+        XYZ origin = clipTo.GetEndPoint(0);
+        double alongFt = (point - origin).DotProduct(clipTo.Direction);
+        return UnitManager.FootToWholeMm(alongFt);
+    }
 
     private static double FaceLengthMm(PlanarFace face)
     {
         BoundingBoxUV box = face.GetBoundingBox();
         double alongU = face.XVector.GetLength() * (box.Max.U - box.Min.U);
         double alongV = face.YVector.GetLength() * (box.Max.V - box.Min.V);
-        return UnitManager.FootToWholeMm(Math.Max(alongU, alongV));
+        double maxAlong = Math.Max(alongU, alongV);
+        return UnitManager.FootToWholeMm(maxAlong);
     }
 
     private static bool IsOnClipLine(Line clipTo, XYZ point)
@@ -392,14 +404,16 @@ internal static class PlanLineDimensioner
         IReadOnlyList<long>? elementIds,
         IReadOnlyList<long> miss)
     {
+        string formattedIds = FormatIds(elementIds);
+        string formattedMiss = FormatIds(miss);
         logger?.LogDebug(
             "dimensions skip: {Reason}, refs {Refs}, faces {Faces}, edges {Edges}, ids {Ids}, miss {Miss}",
             reason,
             refs,
             faces,
             edges,
-            FormatIds(elementIds),
-            FormatIds(miss));
+            formattedIds,
+            formattedMiss);
     }
 
     private static string FormatIds(IReadOnlyList<long>? ids)
@@ -409,7 +423,8 @@ internal static class PlanLineDimensioner
             return "-";
         }
 
-        string text = string.Join(", ", ids.Where(static id => id != 0));
+        IEnumerable<long> nonZero = ids.Where(static id => id != 0);
+        string text = string.Join(", ", nonZero);
         return text.Length == 0 ? "-" : text;
     }
 

@@ -432,10 +432,11 @@ internal sealed class DimensionTextLayoutExactEngine
         for (int i = 0; i < count; i++)
         {
             DimensionTextLayoutSegment segment = _line.Segments[i];
+            double width = Width(i);
             plans[i] = new SegmentPlan(
                 i,
-                LengthIsFit(segment, Width(i)),
-                Width(i),
+                LengthIsFit(segment, width),
+                width,
                 segment.Length,
                 _frame.Project(segment.Center),
                 i == 0 || i == count - 1,

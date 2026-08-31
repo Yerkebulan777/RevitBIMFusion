@@ -87,7 +87,8 @@ internal static class RoomBoundaryCollector
         // Жадный merge внутри комнаты, только коллинеарная склейка (перпендикулярные углы
         // не дотягиваются). Чисто Invisible остаются и снимаются на стадии 07 (`Invisible always`)
         // — после геометрического фильтра.
-        state.LocalMerged.AddRange(RoomLineMerger.MergeInsideRoom(bridged));
+        List<RoomLine> merged = RoomLineMerger.MergeInsideRoom(bridged);
+        state.LocalMerged.AddRange(merged);
     }
 
     // Обход IFC-петель: (0) закрытие разрывов (вставка / угол / середина) до ElementId;
@@ -117,11 +118,13 @@ internal static class RoomBoundaryCollector
                 double lengthMm = UnitManager.FootToWholeMm(curve.ApproximateLength);
                 if (lengthMm >= DimensionThresholds.PreMergeMinSegmentLengthMm)
                 {
-                    curves.Add((points, curve.Evaluate(0.5, true), lengthMm));
+                    XYZ midpoint = curve.Evaluate(0.5, true);
+                    curves.Add((points, midpoint, lengthMm));
                 }
             }
 
-            loopBuffers.Add((curves, polygon, AbsPolygonArea(polygon)));
+            double absArea = AbsPolygonArea(polygon);
+            loopBuffers.Add((curves, polygon, absArea));
         }
 
         int outerIndex = 0;
@@ -343,7 +346,8 @@ internal static class RoomBoundaryCollector
 
         foreach (PlanarSegment segment in closed.Segments)
         {
-            result.Add(Line.CreateBound(segment.Start, segment.End));
+            Line bound = Line.CreateBound(segment.Start, segment.End);
+            result.Add(bound);
         }
 
         return result;

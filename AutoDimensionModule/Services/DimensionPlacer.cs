@@ -39,7 +39,9 @@ internal static class DimensionPlacer
     {
         lines.Sort(static (first, second) =>
         {
-            int compared = Density(second).CompareTo(Density(first));
+            double secondDensity = Density(second);
+            double firstDensity = Density(first);
+            int compared = secondDensity.CompareTo(firstDensity);
             return compared != 0 ? compared : first.SourceIndex.CompareTo(second.SourceIndex);
         });
 

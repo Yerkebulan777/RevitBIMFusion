@@ -104,7 +104,8 @@ internal static class BoundaryWeightResolver
             }
         }
 
-        return new InvisibleHint("hidden:" + HiddenHow(element, view), widthMm, group);
+        string how = HiddenHow(element, view);
+        return new InvisibleHint("hidden:" + how, widthMm, group);
     }
 
     private static string HiddenHow(Element element, View view)

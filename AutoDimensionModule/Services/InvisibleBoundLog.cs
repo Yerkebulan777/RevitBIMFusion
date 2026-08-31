@@ -29,7 +29,8 @@ internal static class InvisibleBoundLog
         var parts = new List<string>(byReason.Count);
         foreach (string reason in byReason.Keys.OrderBy(ReasonRank).ThenBy(static reason => reason, StringComparer.Ordinal))
         {
-            parts.Add(FormatGroup(reason, byReason[reason]));
+            string group = FormatGroup(reason, byReason[reason]);
+            parts.Add(group);
         }
 
         return string.Join("; ", parts);
@@ -76,12 +77,14 @@ internal static class InvisibleBoundLog
 
         if (groups.Count > 0)
         {
-            _ = builder.Append(' ').Append(string.Join("/", groups));
+            string groupList = string.Join("/", groups);
+            _ = builder.Append(' ').Append(groupList);
         }
 
         if (ids.Count > 0)
         {
-            _ = builder.Append(": ").Append(string.Join(", ", ids));
+            string idList = string.Join(", ", ids);
+            _ = builder.Append(": ").Append(idList);
         }
 
         return builder.ToString();

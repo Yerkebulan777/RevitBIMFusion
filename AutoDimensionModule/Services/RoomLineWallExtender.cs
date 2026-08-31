@@ -52,14 +52,18 @@ internal static class RoomLineWallExtender
     }
 
     private static (double MinReach, double MaxReach) ResolveWallReach(
-        RoomLine line, IReadOnlyList<AxisTarget> axes) =>
-        (ResolveWallEnd(line, line.AlongMin, line.Direction.Negate(), axes),
-            ResolveWallEnd(line, line.AlongMax, line.Direction, axes));
+        RoomLine line, IReadOnlyList<AxisTarget> axes)
+    {
+        double minReach = ResolveWallEnd(line, line.AlongMin, line.Direction.Negate(), axes);
+        double maxReach = ResolveWallEnd(line, line.AlongMax, line.Direction, axes);
+        return (minReach, maxReach);
+    }
 
     private static double ResolveWallEnd(
         RoomLine line, double along, XYZ rayDirection, IReadOnlyList<AxisTarget> axes)
     {
-        XYZ rayOrigin = RoomLineCornerJoin.PointAt(SpanOf(line), along);
+        RoomLineCornerJoin.AxisSpan span = SpanOf(line);
+        XYZ rayOrigin = RoomLineCornerJoin.PointAt(span, along);
 
         double? nearest = null;
 

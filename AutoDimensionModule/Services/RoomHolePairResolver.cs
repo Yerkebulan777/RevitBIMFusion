@@ -167,7 +167,8 @@ internal static class RoomHolePairResolver
             other.AlongMax,
             other.PerpOffset);
 
-        perpGapMm = UnitManager.FootToWholeMm(Math.Abs(projectedPerp - longer.PerpOffset));
+        double perpGapFt = Math.Abs(projectedPerp - longer.PerpOffset);
+        perpGapMm = UnitManager.FootToWholeMm(perpGapFt);
         lenDiffMm = Math.Abs(leftInfo.LengthMm - rightInfo.LengthMm);
 
         return leftInfo.Dominant.Room.Id == rightInfo.Dominant.Room.Id
@@ -226,10 +227,15 @@ internal static class RoomHolePairResolver
     {
         RoomLineCornerJoin.AxisSpan span = SpanOf(line);
         double? minReach = null;
-        TakeCloser(RoomHoleGridReach.NearestHit(span, span.AlongMin, line.Direction.Negate(), targets.Grids), ref minReach);
-        TakeCloser(RoomHoleGridReach.NearestHit(span, span.AlongMin, line.Direction.Negate(), targets.Walls), ref minReach);
-        TakeCloser(RoomHoleGridReach.NearestHit(span, span.AlongMax, line.Direction, targets.Grids), ref minReach);
-        TakeCloser(RoomHoleGridReach.NearestHit(span, span.AlongMax, line.Direction, targets.Walls), ref minReach);
+        XYZ back = line.Direction.Negate();
+        double? gridMin = RoomHoleGridReach.NearestHit(span, span.AlongMin, back, targets.Grids);
+        double? wallMin = RoomHoleGridReach.NearestHit(span, span.AlongMin, back, targets.Walls);
+        double? gridMax = RoomHoleGridReach.NearestHit(span, span.AlongMax, line.Direction, targets.Grids);
+        double? wallMax = RoomHoleGridReach.NearestHit(span, span.AlongMax, line.Direction, targets.Walls);
+        TakeCloser(gridMin, ref minReach);
+        TakeCloser(wallMin, ref minReach);
+        TakeCloser(gridMax, ref minReach);
+        TakeCloser(wallMax, ref minReach);
 
         return minReach ?? double.PositiveInfinity;
     }
@@ -245,8 +251,9 @@ internal static class RoomHolePairResolver
     // Дотяг победителя — только AlongMin/AlongMax. Правило концов — RoomHoleGridReach.ResolveEnds.
     private static RoomLine ExtendWinner(RoomLine winner, RoomHoleGridReach.HoleTargets targets)
     {
+        RoomLineCornerJoin.AxisSpan winnerSpan = SpanOf(winner);
         (RoomHoleGridReach.Reach minReach, RoomHoleGridReach.Reach maxReach) =
-            RoomHoleGridReach.ResolveEnds(SpanOf(winner), targets, GridPriorityFt);
+            RoomHoleGridReach.ResolveEnds(winnerSpan, targets, GridPriorityFt);
 
         return winner with
         {

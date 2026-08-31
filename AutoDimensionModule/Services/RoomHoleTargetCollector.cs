@@ -20,7 +20,8 @@ internal static class RoomHoleTargetCollector
         {
             if (element is Grid { Curve: Line axis } && AxisTarget.TryCreate(axis, halfWidth: 0, element.Id, cutZ, out AxisTarget target))
             {
-                grids.Add(ToReachAxis(target));
+                RoomHoleGridReach.Axis reachAxis = ToReachAxis(target);
+                grids.Add(reachAxis);
             }
         }
 
@@ -45,7 +46,8 @@ internal static class RoomHoleTargetCollector
                 continue;
             }
 
-            walls.Add(ToReachAxis(target));
+            RoomHoleGridReach.Axis reachAxis = ToReachAxis(target);
+            walls.Add(reachAxis);
         }
 
         return walls;

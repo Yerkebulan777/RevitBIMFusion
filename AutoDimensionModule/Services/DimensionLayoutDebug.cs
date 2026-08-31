@@ -16,17 +16,16 @@ internal static class DimensionLayoutDebug
     {
         Document doc = view.Document;
         double minLength = doc.Application.ShortCurveTolerance;
-        Element style = doc.GetElement(PlanDebugLineHelper.EnsureLineStyle(
-            doc,
-            PlacedOutlineName,
-            _placedOutlineColor));
+        ElementId styleId = PlanDebugLineHelper.EnsureLineStyle(doc, PlacedOutlineName, _placedOutlineColor);
+        Element style = doc.GetElement(styleId);
         var overrides = new OverrideGraphicSettings()
             .SetProjectionLineColor(_placedOutlineColor)
             .SetProjectionLineWeight(PlanDebugLineHelper.ThinWeight);
 
         foreach (TextOutline outline in outlines)
         {
-            XYZ[] corners = PlanSectionOutline.Corners(outline.ToWorldBox(), cutZ);
+            PlanElementOutline worldBox = outline.ToWorldBox();
+            XYZ[] corners = PlanSectionOutline.Corners(worldBox, cutZ);
             for (int i = 0; i < corners.Length; i++)
             {
                 XYZ start = corners[i];
