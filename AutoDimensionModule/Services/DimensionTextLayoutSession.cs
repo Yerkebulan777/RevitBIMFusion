@@ -13,15 +13,14 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
     private readonly List<PlanarSegment> _placedLeaders = [];
     internal List<TextOutline> PlacedOutlines { get; } = [];
 
-
-    internal void Place(Dimension dimension, DimensionTextLayoutContext context, List<DimensionTextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
+    internal void Place(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
     {
         XYZ along = new(context.Along.X, context.Along.Y, 0);
         XYZ perpendicular = new(context.Perpendicular.X, context.Perpendicular.Y, 0);
 
         TextOutlineSizing sizing = textWidthMeasurer.MeasureReferenceOutline();
 
-        var line = new DimensionTextLayoutLine(along, perpendicular, context.Kind, layoutSegments);
+        var line = new TextLayoutLine(along, perpendicular, context.Kind, layoutSegments);
 
         DimensionTextSearchArea searchArea = SearchArea(dimension, layoutSegments);
 
@@ -31,8 +30,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
 
         IReadOnlyList<TextOutline> foreignTexts = searchArea.CollectForeignTextObstacles(placedTextOutlines, chainStartIndex);
 
-        var textBoxes = new List<PlanElementOutline>(foreignTexts.Count + line.Segments.Count);
-
+        var textBoxes = new List<PlanElementOutline>(foreignTexts.Count);
         foreach (TextOutline text in foreignTexts)
         {
             textBoxes.Add(text.ToWorldBox());
@@ -46,19 +44,14 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
             widths[i] = glyphMetrics[i].Width;
         }
 
-        var input = new DimensionTextLayoutExactInput(line, sizing, _textLayoutOptions, widths, nearbyElements, textBoxes, _placedLeaders);
+        var input = new TextLayoutInput(line, sizing, _textLayoutOptions, widths, nearbyElements, textBoxes, _placedLeaders);
 
-        foreach (DimensionTextLayoutDecision decision in DimensionTextLayoutExactEngine.Plan(input))
+        foreach (TextLayoutDecision decision in TextLayoutEngine.Run(input))
         {
-            if (Write(dimension, handles[decision.SegmentIndex], decision, glyphMetrics[decision.SegmentIndex]))
+            if (Write(dimension, handles[decision.SegmentIndex], decision, glyphMetrics[decision.SegmentIndex])
+                && decision.RequiresLeader)
             {
-                textBoxes.Add(decision.Outline.ToWorldBox());
-                if (decision.RequiresLeader)
-                {
-                    _placedLeaders.Add(new PlanarSegment(
-                        line.Segments[decision.SegmentIndex].Center,
-                        decision.Position));
-                }
+                _placedLeaders.Add(new PlanarSegment(line.Segments[decision.SegmentIndex].Center, decision.Position));
             }
         }
     }
@@ -70,12 +63,12 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
             : new DimensionTextGlyphMetrics(sizing.Width, sizing.Height, sizing.Clearance, default);
     }
 
-    private bool Write(Dimension dimension, DimensionSegment? segment, DimensionTextLayoutDecision decision, DimensionTextGlyphMetrics glyphMetrics)
+    private bool Write(Dimension dimension, DimensionSegment? segment, TextLayoutDecision decision, DimensionTextGlyphMetrics glyphMetrics)
     {
         XYZ textPosition = new(decision.Position.X, decision.Position.Y, hosts.CutElevation);
         if (!decision.IsPlaced || !DimensionTextShiftHelper.TrySetTextPosition(dimension, segment, textPosition, decision.RequiresLeader))
         {
-            _ = DimensionTextShiftHelper.TryResetTextPosition(dimension, segment);
+            DimensionTextShiftHelper.TryResetTextPosition(dimension, segment);
             logger?.LogWarning(
                 "dimensions text no-space: dimension {DimensionId}, segment {SegmentIndex}, parallel {ParallelAttempts}, perpendicular {PerpendicularAttempts}",
                 dimension.Id,
@@ -103,7 +96,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         return true;
     }
 
-    private DimensionTextSearchArea SearchArea(Dimension dimension, IReadOnlyList<DimensionTextLayoutSegment> layoutSegments)
+    private DimensionTextSearchArea SearchArea(Dimension dimension, IReadOnlyList<TextLayoutSegment> layoutSegments)
     {
         double cutZ = hosts.CutElevation;
 

@@ -21,7 +21,7 @@ Full algorithms live in [`Docs/`](Docs) — here only the term, one-line meaning
 | **Text layout** | Раскладка подписей: движок `Exact` (стадийный точный); эталон `000`, seed коллизий — locked `TextPosition`. Session — единственный Revit adapter. | [`Docs/AutoDimension-TextLayout.md`](Docs/AutoDimension-TextLayout.md) |
 | **Создание размера (TryCreate)** | Общий контракт периметра и помещений: вынос концов, отбор граней, Outline-полоса Id. | [`Docs/AutoDimension.md` → «Создание размера»](Docs/AutoDimension.md) |
 
-_Avoid (removed / not a seam):_ `DimensionClassSpans` — FIT/SHORT живут в ExactEngine; `DimensionCreator` — pass-through Place, глубина в TryCreate и Text layout Session.
+_Avoid (removed / not a seam):_ `DimensionClassSpans` — FIT/SHORT живут в TextLayoutEngine; `DimensionCreator` — pass-through Place, глубина в TryCreate и Text layout Session.
 
 ## Foundation
 

@@ -129,7 +129,7 @@ Revit уже нарисовал размер. Цифры стоят там, ку
 
 ## Движок
 
-Раскладка — `DimensionTextLayoutExactEngine`: FIT на линии, затем лестница **ряд → выноска** для остальных по порядку `u`. Детерминизм: порядок кандидатов фиксирован, без ветвлений и DP.
+Раскладка — `TextLayoutEngine`: FIT на линии, затем лестница **ряд → выноска** для остальных по порядку `u`. Детерминизм: порядок кандидатов фиксирован, без ветвлений и DP.
 
 ---
 
@@ -321,7 +321,7 @@ Revit уже нарисовал размер. Цифры стоят там, ку
 Файл: `%USERPROFILE%\Documents\RevitBIMFusion\AutoDimension\PlanDimensionSettings.xml`, секция `TextLayout`.
 
 В XML размеры в **миллиметрах**.
-В движке — футы (`DimensionTextLayoutOptions.Create`).
+В движке — футы (`TextLayoutOptions.Create`).
 
 Если правило ниже нарушено — в лог `LogError`, подставляются дефолты, команда не падает.
 
@@ -351,8 +351,8 @@ Revit уже нарисовал размер. Цифры стоят там, ку
 | Файл | Роль |
 |---|---|
 | `Services/DimensionTextLayoutSession.cs` | измерение глифа, запись `TextPosition`, debug Outline |
-| `Services/DimensionTextLayoutExactEngine.cs` | шаги 0–1b–2 (без Revit API, net8-тесты) |
-| `Core/DimensionTextLayoutOptions.cs` | мм → футы, проверка I1–I3 |
+| `Services/TextLayout/` | шаги 0–1b–2 (`TextLayoutEngine` + стадии; без Revit API, net8-тесты) |
+| `Core/TextLayoutOptions.cs` | мм → футы, проверка I1–I3 |
 | `Models/PlanDimensionSettings.cs` | XML-секция `TextLayout` |
 | `Services/DimensionTextOutline.cs` | прямоугольник текста, область поиска |
 | `Services/PlanHostSnapshot.cs` / `PlanHostObstaclePolicy.cs` | препятствия-хосты: `Outline.Intersects` + параллель или перпендикуляр оси |

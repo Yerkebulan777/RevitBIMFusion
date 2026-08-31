@@ -6,7 +6,7 @@ using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Tests;
 
-public class DimensionTextLayoutExactEngineTests
+public class TextLayoutEngineTests
 {
     private const double Width = 10;
     private const double Height = 4;
@@ -19,8 +19,8 @@ public class DimensionTextLayoutExactEngineTests
     [Fact]
     public void FitPlacementsDoNotDependOnProcessingOrder()
     {
-        DimensionTextLayoutLine line = HorizontalLine(
-            DimensionTextChainKind.Room, Up, Long(0, 0), Long(1, 40), Long(2, 80), Long(3, 120));
+        TextLayoutLine line = HorizontalLine(
+            TextLayoutChainKind.Room, Up, Long(0, 0), Long(1, 40), Long(2, 80), Long(3, 120));
         int[][] orders =
         [
             [0, 1, 2, 3],
@@ -32,10 +32,10 @@ public class DimensionTextLayoutExactEngineTests
         var expected = new Dictionary<int, XYZ>();
         foreach (int[] order in orders)
         {
-            var engine = new DimensionTextLayoutExactEngine(MakeInput(line));
-            IReadOnlyList<DimensionTextLayoutDecision> decisions = engine.FixFit(order);
+            var engine = new TextLayoutEngine(MakeInput(line));
+            IReadOnlyList<TextLayoutDecision> decisions = engine.FitOnLine(order);
             Assert.Equal(4, decisions.Count);
-            foreach (DimensionTextLayoutDecision decision in decisions)
+            foreach (TextLayoutDecision decision in decisions)
             {
                 if (expected.TryGetValue(decision.SegmentIndex, out XYZ? known))
                 {
@@ -52,11 +52,11 @@ public class DimensionTextLayoutExactEngineTests
     [Fact]
     public void FitTextsNeverIntersectEachOther()
     {
-        DimensionTextLayoutLine line = HorizontalLine(
-            DimensionTextChainKind.Room, Up, Long(0, 0), Long(1, 40), Long(2, 80), Long(3, 120));
-        var engine = new DimensionTextLayoutExactEngine(MakeInput(line));
+        TextLayoutLine line = HorizontalLine(
+            TextLayoutChainKind.Room, Up, Long(0, 0), Long(1, 40), Long(2, 80), Long(3, 120));
+        var engine = new TextLayoutEngine(MakeInput(line));
 
-        IReadOnlyList<DimensionTextLayoutDecision> decisions = engine.FixFit([3, 1, 0, 2]);
+        IReadOnlyList<TextLayoutDecision> decisions = engine.FitOnLine([3, 1, 0, 2]);
 
         Assert.All(decisions, decision => Assert.True(decision.IsPlaced));
         for (int i = 0; i < decisions.Count; i++)
@@ -72,14 +72,14 @@ public class DimensionTextLayoutExactEngineTests
     public void FitPrefersCenterThenNearestFreeSlot()
     {
         TextLayoutOptions options = Default() with { FitSlots = new List<int> { 0, 1, 2, -1 } };
-        DimensionTextLayoutLine line = HorizontalLine(
-            DimensionTextChainKind.Room, Up, Long(0, 0), Long(1, 40), Long(2, 80));
+        TextLayoutLine line = HorizontalLine(
+            TextLayoutChainKind.Room, Up, Long(0, 0), Long(1, 40), Long(2, 80));
 
-        DimensionTextLayoutDecision free = PlaceFit(options, line, []);
+        TextLayoutDecision free = PlaceFit(options, line, []);
         Assert.Equal(new XYZ(40, 0, 0), free.Position);
         Assert.Equal(1, free.ParallelAttempts);
 
-        DimensionTextLayoutDecision nearest = PlaceFit(options, line, [Box(38.5, -1.2, 41.5, 1.2)]);
+        TextLayoutDecision nearest = PlaceFit(options, line, [Box(38.5, -1.2, 41.5, 1.2)]);
         Assert.Equal(new XYZ(50, 0, 0), nearest.Position);
         Assert.Equal(2, nearest.ParallelAttempts);
     }
@@ -88,15 +88,15 @@ public class DimensionTextLayoutExactEngineTests
     public void BlockedCenterFallsBackToClosestAvailableSlot()
     {
         TextLayoutOptions options = Default() with { FitSlots = new List<int> { 0, 1, 2, -1 } };
-        DimensionTextLayoutLine line = HorizontalLine(
-            DimensionTextChainKind.Room, Up, Long(0, 0), Long(1, 40), Long(2, 80));
+        TextLayoutLine line = HorizontalLine(
+            TextLayoutChainKind.Room, Up, Long(0, 0), Long(1, 40), Long(2, 80));
         var blockers = new[]
         {
             Box(38.5, -1.2, 41.5, 1.2),
             Box(48.1, -1.2, 52.0, 1.2),
         };
 
-        DimensionTextLayoutDecision decision = PlaceFit(options, line, blockers);
+        TextLayoutDecision decision = PlaceFit(options, line, blockers);
 
         Assert.True(decision.IsPlaced);
         Assert.Equal(new XYZ(30, 0, 0), decision.Position);
@@ -106,19 +106,19 @@ public class DimensionTextLayoutExactEngineTests
     [Fact]
     public void BlockedFitUsesPolicyLeaderOrReset()
     {
-        DimensionTextLayoutLine line = HorizontalLine(
-            DimensionTextChainKind.Room, Up, Long(0, 0), Long(1, 40), Long(2, 80));
+        TextLayoutLine line = HorizontalLine(
+            TextLayoutChainKind.Room, Up, Long(0, 0), Long(1, 40), Long(2, 80));
         var blockers = new[] { Box(38.5, -2.1, 41.5, 2.1) };
 
         TextLayoutOptions leader = Default() with { FitObstaclePolicy = FitObstaclePolicy.Leader };
-        DimensionTextLayoutDecision ontoLeader = Plan(line, leader, blockers)[1];
+        TextLayoutDecision ontoLeader = Plan(line, leader, blockers)[1];
         Assert.True(ontoLeader.IsPlaced);
         Assert.True(ontoLeader.RequiresLeader);
         Assert.Equal(0, ontoLeader.ParallelAttempts);
         Assert.Equal(1, ontoLeader.PerpendicularAttempts);
 
         TextLayoutOptions reset = Default() with { FitObstaclePolicy = FitObstaclePolicy.Reset };
-        DimensionTextLayoutDecision ontoReset = Plan(line, reset, blockers)[1];
+        TextLayoutDecision ontoReset = Plan(line, reset, blockers)[1];
         Assert.False(ontoReset.IsPlaced);
         Assert.Equal(1, ontoReset.ParallelAttempts);
         Assert.Equal(0, ontoReset.PerpendicularAttempts);
@@ -130,14 +130,14 @@ public class DimensionTextLayoutExactEngineTests
     public void ClassificationUsesPerSegmentWidth()
     {
         // Длина 8: сегмент шириной 6 — FIT, шириной 10 — SHORT.
-        DimensionTextLayoutLine line = HorizontalLine(
-            DimensionTextChainKind.Room, Up,
-            new DimensionTextLayoutSegment(0, 8, new XYZ(0, 0, 0)),
-            new DimensionTextLayoutSegment(1, 8, new XYZ(30, 0, 0)),
-            new DimensionTextLayoutSegment(2, 8, new XYZ(60, 0, 0)));
+        TextLayoutLine line = HorizontalLine(
+            TextLayoutChainKind.Room, Up,
+            new TextLayoutSegment(0, 8, new XYZ(0, 0, 0)),
+            new TextLayoutSegment(1, 8, new XYZ(30, 0, 0)),
+            new TextLayoutSegment(2, 8, new XYZ(60, 0, 0)));
         double[] widths = [6, 10, 6];
 
-        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, Default(), widths: widths);
+        IReadOnlyList<TextLayoutDecision> decisions = Plan(line, Default(), widths: widths);
 
         Assert.All(decisions, decision => Assert.True(decision.IsPlaced));
         Assert.Equal(0, decisions[0].Position.Y);
@@ -154,7 +154,7 @@ public class DimensionTextLayoutExactEngineTests
     public void LadderPlacesShortRunsWithoutOverlap(int example)
     {
         (double[] centers, double[] widthSet) = FlowExamples()[example];
-        DimensionTextLayoutLine line = HorizontalLine(DimensionTextChainKind.Room, Up,
+        TextLayoutLine line = HorizontalLine(TextLayoutChainKind.Room, Up,
             Short(0, centers[0]), Short(1, centers[1]), Short(2, centers[2]), Short(3, centers[3]));
         TextLayoutOptions options = Default() with
         {
@@ -162,7 +162,7 @@ public class DimensionTextLayoutExactEngineTests
             RowAlongRule = RowAlongRule.SegmentCenter,
         };
 
-        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, options, widths: widthSet);
+        IReadOnlyList<TextLayoutDecision> decisions = Plan(line, options, widths: widthSet);
 
         AssertNoMutualIntersects(decisions);
     }
@@ -170,7 +170,7 @@ public class DimensionTextLayoutExactEngineTests
     [Fact]
     public void LadderPlacesOverlappingRunOnRowsWithoutOverlap()
     {
-        DimensionTextLayoutLine line = HorizontalLine(DimensionTextChainKind.Room, Up,
+        TextLayoutLine line = HorizontalLine(TextLayoutChainKind.Room, Up,
             Short(0, 0), Short(1, 6), Short(2, 12), Short(3, 18));
         TextLayoutOptions options = Default() with
         {
@@ -179,7 +179,7 @@ public class DimensionTextLayoutExactEngineTests
             PerpLevels = new List<int> { 2, -2 },
         };
 
-        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, options);
+        IReadOnlyList<TextLayoutDecision> decisions = Plan(line, options);
 
         AssertNoMutualIntersects(decisions);
     }
@@ -187,7 +187,7 @@ public class DimensionTextLayoutExactEngineTests
     [Fact]
     public void NonBipartiteRunEvictsOneTextToLeaderColumn()
     {
-        DimensionTextLayoutLine line = HorizontalLine(DimensionTextChainKind.Room, Up,
+        TextLayoutLine line = HorizontalLine(TextLayoutChainKind.Room, Up,
             Short(0, 0), Short(1, 3), Short(2, 6));
         TextLayoutOptions options = Default() with
         {
@@ -196,7 +196,7 @@ public class DimensionTextLayoutExactEngineTests
             PerpLevels = new List<int> { 2, -2 },
         };
 
-        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, options);
+        IReadOnlyList<TextLayoutDecision> decisions = Plan(line, options);
 
         Assert.All(decisions, decision => Assert.True(decision.IsPlaced));
         int rows = decisions.Count(decision => Math.Abs(decision.Position.Y) - (2 * Height) < 1e-9);
@@ -208,13 +208,13 @@ public class DimensionTextLayoutExactEngineTests
     [Fact]
     public void BlockedRowsAndColumnEndWithoutSpace()
     {
-        DimensionTextLayoutLine line = HorizontalLine(DimensionTextChainKind.Room, Up,
+        TextLayoutLine line = HorizontalLine(TextLayoutChainKind.Room, Up,
             Short(0, 0), Short(1, 5));
         // Запрет всех рядов и обеих колонок лидеров.
         var blockers = new[] { Box(-1000, -100, 1000, -5.9), Box(-1000, 5.9, 1000, 100) };
         TextLayoutOptions options = Default() with { TerminalAllowPerp = true };
 
-        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, options, blockers);
+        IReadOnlyList<TextLayoutDecision> decisions = Plan(line, options, blockers);
 
         Assert.All(decisions, decision =>
         {
@@ -227,10 +227,10 @@ public class DimensionTextLayoutExactEngineTests
     [Fact]
     public void LeftEndShortGroupEdgesShiftAwayFromGroupCenter()
     {
-        DimensionTextLayoutLine line = HorizontalLine(
-            DimensionTextChainKind.Room, Up, Short(0, 0), Short(1, 5), Short(2, 10), Long(3, 50));
+        TextLayoutLine line = HorizontalLine(
+            TextLayoutChainKind.Room, Up, Short(0, 0), Short(1, 5), Short(2, 10), Long(3, 50));
 
-        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, Default());
+        IReadOnlyList<TextLayoutDecision> decisions = Plan(line, Default());
 
         Assert.All(decisions, decision => Assert.True(decision.IsPlaced));
         Assert.True(decisions[0].Position.X < 0);
@@ -243,10 +243,10 @@ public class DimensionTextLayoutExactEngineTests
     [Fact]
     public void RightEndShortGroupEdgesShiftAwayFromGroupCenter()
     {
-        DimensionTextLayoutLine line = HorizontalLine(
-            DimensionTextChainKind.Room, Up, Long(0, 0), Short(1, 40), Short(2, 45), Short(3, 50));
+        TextLayoutLine line = HorizontalLine(
+            TextLayoutChainKind.Room, Up, Long(0, 0), Short(1, 40), Short(2, 45), Short(3, 50));
 
-        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, Default());
+        IReadOnlyList<TextLayoutDecision> decisions = Plan(line, Default());
 
         Assert.All(decisions, decision => Assert.True(decision.IsPlaced));
         Assert.True(decisions[1].Position.X < 40);
@@ -261,10 +261,10 @@ public class DimensionTextLayoutExactEngineTests
     [Fact]
     public void TerminalShortsStayInlineWithoutLeaders()
     {
-        DimensionTextLayoutLine line = HorizontalLine(
-            DimensionTextChainKind.Room, Up, Short(0, 0), Short(1, 10), Short(2, 20));
+        TextLayoutLine line = HorizontalLine(
+            TextLayoutChainKind.Room, Up, Short(0, 0), Short(1, 10), Short(2, 20));
 
-        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, Default());
+        IReadOnlyList<TextLayoutDecision> decisions = Plan(line, Default());
 
         // 3 SHORT длиной 5, эталон 10: m = min((10+5)/3, 10) = 5; концевые EdgeRanks сдвигаются на 2m.
         Assert.True(decisions[0].IsPlaced);
@@ -286,10 +286,10 @@ public class DimensionTextLayoutExactEngineTests
     [Fact]
     public void TerminalShortsUseSpatialLineSidesWhenSegmentsAreReversed()
     {
-        DimensionTextLayoutLine line = HorizontalLine(
-            DimensionTextChainKind.Room, Up, Short(0, 20), Short(1, 10), Short(2, 0));
+        TextLayoutLine line = HorizontalLine(
+            TextLayoutChainKind.Room, Up, Short(0, 20), Short(1, 10), Short(2, 0));
 
-        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, Default());
+        IReadOnlyList<TextLayoutDecision> decisions = Plan(line, Default());
 
         Assert.True(decisions[0].Position.X > 20);
         Assert.True(decisions[2].Position.X < 0);
@@ -303,10 +303,10 @@ public class DimensionTextLayoutExactEngineTests
     {
         // Цепочка: FIT 40 + два SHORT 5. Группа коротких даёт m = min((10+5)/3, 10) = 5,
         // а не среднее по всей цепочке (22.5) → m = 10. EdgeRanks: сдвиг ±1·m.
-        DimensionTextLayoutLine line = HorizontalLine(
-            DimensionTextChainKind.Room, Up, Long(0, 0), Short(1, 40), Short(2, 50), Long(3, 90));
+        TextLayoutLine line = HorizontalLine(
+            TextLayoutChainKind.Room, Up, Long(0, 0), Short(1, 40), Short(2, 50), Long(3, 90));
 
-        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, Default());
+        IReadOnlyList<TextLayoutDecision> decisions = Plan(line, Default());
 
         Assert.True(decisions[1].IsPlaced);
         Assert.True(decisions[2].IsPlaced);
@@ -317,11 +317,11 @@ public class DimensionTextLayoutExactEngineTests
     [Fact]
     public void TerminalAllowPerpJoinsTerminalsToTheRunFlow()
     {
-        DimensionTextLayoutLine line = HorizontalLine(
-            DimensionTextChainKind.Room, Up, Short(0, 0), Short(1, 10), Short(2, 20));
+        TextLayoutLine line = HorizontalLine(
+            TextLayoutChainKind.Room, Up, Short(0, 0), Short(1, 10), Short(2, 20));
         TextLayoutOptions options = Default() with { TerminalAllowPerp = true };
 
-        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, options);
+        IReadOnlyList<TextLayoutDecision> decisions = Plan(line, options);
 
         Assert.All(decisions, decision =>
         {
@@ -335,11 +335,11 @@ public class DimensionTextLayoutExactEngineTests
     [Fact]
     public void PlacedLeadersDoNotProperlyIntersect()
     {
-        DimensionTextLayoutLine line = HorizontalLine(
-            DimensionTextChainKind.Room, Up, Short(0, 0), Short(1, 5), Short(2, 10), Short(3, 15));
+        TextLayoutLine line = HorizontalLine(
+            TextLayoutChainKind.Room, Up, Short(0, 0), Short(1, 5), Short(2, 10), Short(3, 15));
         TextLayoutOptions options = Default() with { TerminalAllowPerp = true };
 
-        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, options);
+        IReadOnlyList<TextLayoutDecision> decisions = Plan(line, options);
 
         AssertNoLeaderCrossings(line, decisions);
     }
@@ -347,12 +347,12 @@ public class DimensionTextLayoutExactEngineTests
     [Fact]
     public void BlockedFitLeaderDoesNotCrossExistingLeader()
     {
-        DimensionTextLayoutLine line = HorizontalLine(
-            DimensionTextChainKind.Room, Up, Long(0, 0), Long(1, 40), Long(2, 80));
+        TextLayoutLine line = HorizontalLine(
+            TextLayoutChainKind.Room, Up, Long(0, 0), Long(1, 40), Long(2, 80));
         var blockers = new[] { Box(38.5, -2.1, 41.5, 2.1) };
         var existingLeaders = new[] { new PlanarSegment(new XYZ(0, 0, 0), new XYZ(80, 8, 0)) };
 
-        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, Default(), blockers, leaderObstacles: existingLeaders);
+        IReadOnlyList<TextLayoutDecision> decisions = Plan(line, Default(), blockers, leaderObstacles: existingLeaders);
 
         // Вертикаль ячейки 1 (x=40, y=0…8) пересекает заданную выноску; first-fit без проверки
         // ставил бы туда. После проверки эта ячейка запрещена.
@@ -368,8 +368,8 @@ public class DimensionTextLayoutExactEngineTests
     public void LeaderLadderUsesFirstFreeCellInOrder()
     {
         // Пул из заблокированных FIT-центров: u = 0, 10, 45, 55; пары (0,1) и (2,3) касаются.
-        DimensionTextLayoutLine line = HorizontalLine(
-            DimensionTextChainKind.Room, Up, Long(0, 0), Long(1, 10), Long(2, 45), Long(3, 55));
+        TextLayoutLine line = HorizontalLine(
+            TextLayoutChainKind.Room, Up, Long(0, 0), Long(1, 10), Long(2, 45), Long(3, 55));
         var blockers = new[]
         {
             Box(-2.1, -2.1, 2.1, 2.1),
@@ -378,7 +378,7 @@ public class DimensionTextLayoutExactEngineTests
             Box(52.9, -2.1, 57.1, 2.1),
         };
 
-        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, Default(), blockers);
+        IReadOnlyList<TextLayoutDecision> decisions = Plan(line, Default(), blockers);
 
         Assert.All(decisions, decision => Assert.True(decision.IsPlaced));
         Assert.Equal(new[] { 1, 2, 1, 1 }, decisions.Select(static decision => decision.PerpendicularAttempts).ToArray());
@@ -387,8 +387,8 @@ public class DimensionTextLayoutExactEngineTests
     [Fact]
     public void LeaderCellsAreExhaustedAtTheTailWithNoSpace()
     {
-        DimensionTextLayoutLine line = HorizontalLine(
-            DimensionTextChainKind.Room, Up, Long(0, 0), Long(1, 5), Long(2, 10));
+        TextLayoutLine line = HorizontalLine(
+            TextLayoutChainKind.Room, Up, Long(0, 0), Long(1, 5), Long(2, 10));
         var blockers = new[]
         {
             Box(-2.1, -2.1, 2.1, 2.1),
@@ -397,7 +397,7 @@ public class DimensionTextLayoutExactEngineTests
         };
         TextLayoutOptions options = Default() with { LeaderMaxCells = 2 };
 
-        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, options, blockers);
+        IReadOnlyList<TextLayoutDecision> decisions = Plan(line, options, blockers);
 
         Assert.Equal(new[] { 0, 1, 2 }, decisions.Select(static decision => decision.SegmentIndex).ToArray());
         Assert.Equal(new[] { 1, 2 }, decisions.Take(2).Select(static decision => decision.PerpendicularAttempts).ToArray());
@@ -418,12 +418,12 @@ public class DimensionTextLayoutExactEngineTests
         LeaderSide side,
         int expectedSign)
     {
-        var kind = (DimensionTextChainKind)chainKind;
-        DimensionTextLayoutLine line = HorizontalLine(kind, Up, Long(0, 0), Long(1, 40), Long(2, 80));
+        var kind = (TextLayoutChainKind)chainKind;
+        TextLayoutLine line = HorizontalLine(kind, Up, Long(0, 0), Long(1, 40), Long(2, 80));
         var blockers = new[] { Box(38.5, -2.1, 41.5, 2.1) };
         TextLayoutOptions options = Default() with { LeaderSide = side };
 
-        IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, options, blockers);
+        IReadOnlyList<TextLayoutDecision> decisions = Plan(line, options, blockers);
 
         double y = decisions[1].Position.Y;
         Assert.True(Math.Sign(y) == expectedSign, $"Y = {y}, ожидаемый знак {expectedSign}");
@@ -438,7 +438,7 @@ public class DimensionTextLayoutExactEngineTests
         ([0, 7, 14, 28], new[] { 12.0, 10, 12, 10 }),   // пара + изолированный
     ];
 
-    private static void AssertNoMutualIntersects(IReadOnlyList<DimensionTextLayoutDecision> decisions)
+    private static void AssertNoMutualIntersects(IReadOnlyList<TextLayoutDecision> decisions)
     {
         Assert.All(decisions, decision => Assert.True(decision.IsPlaced));
         for (int i = 0; i < decisions.Count; i++)
@@ -451,12 +451,12 @@ public class DimensionTextLayoutExactEngineTests
     }
 
     private static void AssertNoLeaderCrossings(
-        DimensionTextLayoutLine line,
-        IReadOnlyList<DimensionTextLayoutDecision> decisions,
+        TextLayoutLine line,
+        IReadOnlyList<TextLayoutDecision> decisions,
         IReadOnlyList<PlanarSegment>? existing = null)
     {
         var leaders = new List<PlanarSegment>(existing ?? []);
-        foreach (DimensionTextLayoutDecision decision in decisions)
+        foreach (TextLayoutDecision decision in decisions)
         {
             if (!decision.IsPlaced || !decision.RequiresLeader)
             {
@@ -477,25 +477,25 @@ public class DimensionTextLayoutExactEngineTests
         }
     }
 
-    private static DimensionTextLayoutDecision PlaceFit(
+    private static TextLayoutDecision PlaceFit(
         TextLayoutOptions options,
-        DimensionTextLayoutLine line,
+        TextLayoutLine line,
         IReadOnlyList<PlanElementOutline> blockers)
     {
-        var engine = new DimensionTextLayoutExactEngine(MakeInput(line, options, blockers));
-        return engine.FixFit([1]).Single(static decision => decision.SegmentIndex == 1);
+        var engine = new TextLayoutEngine(MakeInput(line, options, blockers));
+        return engine.FitOnLine([1]).Single(static decision => decision.SegmentIndex == 1);
     }
 
-    private static IReadOnlyList<DimensionTextLayoutDecision> Plan(
-        DimensionTextLayoutLine line,
+    private static IReadOnlyList<TextLayoutDecision> Plan(
+        TextLayoutLine line,
         TextLayoutOptions options,
         IReadOnlyList<PlanElementOutline>? blockers = null,
         IReadOnlyList<double>? widths = null,
         IReadOnlyList<PlanarSegment>? leaderObstacles = null) =>
-        DimensionTextLayoutExactEngine.Plan(MakeInput(line, options, blockers, widths, leaderObstacles));
+        TextLayoutEngine.Run(MakeInput(line, options, blockers, widths, leaderObstacles));
 
-    private static DimensionTextLayoutExactInput MakeInput(
-        DimensionTextLayoutLine line,
+    private static TextLayoutInput MakeInput(
+        TextLayoutLine line,
         TextLayoutOptions? options = null,
         IReadOnlyList<PlanElementOutline>? blockers = null,
         IReadOnlyList<double>? widths = null,
@@ -507,7 +507,7 @@ public class DimensionTextLayoutExactEngineTests
             resolvedWidths[i] = widths is { Count: > 0 } ? widths[i] : Width;
         }
 
-        return new DimensionTextLayoutExactInput(
+        return new TextLayoutInput(
             line,
             Sizing,
             options ?? Default(),
@@ -517,13 +517,13 @@ public class DimensionTextLayoutExactEngineTests
             leaderObstacles ?? []);
     }
 
-    private static DimensionTextLayoutLine HorizontalLine(
-        DimensionTextChainKind kind, XYZ perpendicular, params DimensionTextLayoutSegment[] segments) =>
+    private static TextLayoutLine HorizontalLine(
+        TextLayoutChainKind kind, XYZ perpendicular, params TextLayoutSegment[] segments) =>
         new(Right, perpendicular, kind, segments);
 
-    private static DimensionTextLayoutSegment Short(int index, double x) => new(index, 5, new XYZ(x, 0, 0));
+    private static TextLayoutSegment Short(int index, double x) => new(index, 5, new XYZ(x, 0, 0));
 
-    private static DimensionTextLayoutSegment Long(int index, double x) => new(index, 40, new XYZ(x, 0, 0));
+    private static TextLayoutSegment Long(int index, double x) => new(index, 40, new XYZ(x, 0, 0));
 
     private static TextLayoutOptions Default() => TextLayoutOptions.Default;
 

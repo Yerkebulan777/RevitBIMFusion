@@ -6,9 +6,9 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal readonly record struct DimensionTextLayoutContext(XYZ Along, XYZ Perpendicular, DimensionTextChainKind Kind);
+internal readonly record struct TextLayoutChainAxes(XYZ Along, XYZ Perpendicular, TextLayoutChainKind Kind);
 
-internal readonly record struct DimensionPlacementRequest(Line Line, IReadOnlyList<long> Ids, DimensionType Type, DimensionTextLayoutContext Layout);
+internal readonly record struct DimensionPlacementRequest(Line Line, IReadOnlyList<long> Ids, DimensionType Type, TextLayoutChainAxes Layout);
 
 // Dimension placement: внешний seam Place (порядок + TryCreate + Text layout).
 // TX, Cleaner, Session seed, debug — у координатора. Plan — внутренний tes-linked seam.
@@ -29,7 +29,7 @@ internal static class DimensionPlacement
         double cutZ)
     {
         Batch batch = Build(perimeterLines, roomLines, options, cutZ);
-        var layoutSegments = new List<DimensionTextLayoutSegment>();
+        var layoutSegments = new List<TextLayoutSegment>();
         var handles = new List<DimensionSegment?>();
         foreach (DimensionPlacementLine placement in DimensionPlacer.Plan(batch.Perimeter, batch.Rooms))
         {
@@ -77,10 +77,10 @@ internal static class DimensionPlacement
                 contourLine.Geometry,
                 contourLine.DimensionElementIds,
                 dimensionType,
-                new DimensionTextLayoutContext(
+                new TextLayoutChainAxes(
                     direction,
                     contourLine.OutwardNormal,
-                    DimensionTextChainKind.Perimeter)));
+                    TextLayoutChainKind.Perimeter)));
             index++;
         }
 
@@ -103,10 +103,10 @@ internal static class DimensionPlacement
                 dimLine,
                 roomLine.DimensionElementIds,
                 dimensionType,
-                new DimensionTextLayoutContext(
+                new TextLayoutChainAxes(
                     direction,
                     roomLine.Perpendicular,
-                    DimensionTextChainKind.Room)));
+                    TextLayoutChainKind.Room)));
             index++;
         }
 
