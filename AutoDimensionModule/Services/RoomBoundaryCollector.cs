@@ -263,7 +263,7 @@ internal static class RoomBoundaryCollector
     private static double AbsPolygonArea(List<XYZ> polygon) =>
         polygon.Count < 3
             ? 0
-            : Math.Abs(PlanarMath.SignedArea(polygon.ConvertAll(static p => TopologyXyz.ToTopologyPoint(p))));
+            : Math.Abs(PlanarMath.SignedArea(polygon));
 
 
     // Точки петли для полигона комнаты: последняя точка кривой — первая точка следующей, дубли стыка
@@ -325,8 +325,8 @@ internal static class RoomBoundaryCollector
         foreach (Curve curve in source)
         {
             segments.Add(new PlanarSegment(
-                TopologyXyz.ToTopologyPoint(curve.GetEndPoint(0)),
-                TopologyXyz.ToTopologyPoint(curve.GetEndPoint(1))));
+                TopologyXyz.ToPlanar(curve.GetEndPoint(0)),
+                TopologyXyz.ToPlanar(curve.GetEndPoint(1))));
         }
 
         LoopGapCloseResult closed = LoopGapCloser.Close(segments, _ifcGapLimitFt, _ifcConnectedFt, _ifcParallelSin, _ifcCollinearPerpFt, IfcLoopIntersectionEpsilon);
@@ -341,7 +341,9 @@ internal static class RoomBoundaryCollector
 
         foreach (PlanarSegment segment in closed.Segments)
         {
-            result.Add(Line.CreateBound(TopologyXyz.ToXyz(segment.Start, z), TopologyXyz.ToXyz(segment.End, z)));
+            result.Add(Line.CreateBound(
+                TopologyXyz.WithZ(segment.Start, z),
+                TopologyXyz.WithZ(segment.End, z)));
         }
 
         return result;

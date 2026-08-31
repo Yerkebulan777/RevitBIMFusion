@@ -1,9 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-    <PropertyGroup>
-        <TargetFramework>netstandard2.0</TargetFramework>
-        <AssemblyName>GeometryUtils</AssemblyName>
-        <RootNamespace>GeometryUtils</RootNamespace>
-    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All"/>
+    </ItemGroup>
 
 </Project>

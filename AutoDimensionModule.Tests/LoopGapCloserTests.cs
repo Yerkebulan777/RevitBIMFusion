@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using GeometryUtils;
 using Xunit;
 
@@ -16,9 +17,9 @@ public class LoopGapCloserTests
     {
         PlanarSegment[] open =
         [
-            new(new TopologyPoint(0, 0), new TopologyPoint(10, 0)),
-            new(new TopologyPoint(10, 0), new TopologyPoint(10, 10)),
-            new(new TopologyPoint(10, 10), new TopologyPoint(0, 10)),
+            new(new XYZ(0, 0, 0), new XYZ(10, 0, 0)),
+            new(new XYZ(10, 0, 0), new XYZ(10, 10, 0)),
+            new(new XYZ(10, 10, 0), new XYZ(0, 10, 0)),
         ];
 
         LoopGapCloseResult result = Close(open);
@@ -38,11 +39,11 @@ public class LoopGapCloserTests
     {
         PlanarSegment[] split =
         [
-            new(new TopologyPoint(0, 0), new TopologyPoint(5, 0)),
-            new(new TopologyPoint(5.3, 0), new TopologyPoint(10, 0)),
-            new(new TopologyPoint(10, 0), new TopologyPoint(10, 1)),
-            new(new TopologyPoint(10, 1), new TopologyPoint(0, 1)),
-            new(new TopologyPoint(0, 1), new TopologyPoint(0, 0)),
+            new(new XYZ(0, 0, 0), new XYZ(5, 0, 0)),
+            new(new XYZ(5.3, 0, 0), new XYZ(10, 0, 0)),
+            new(new XYZ(10, 0, 0), new XYZ(10, 1, 0)),
+            new(new XYZ(10, 1, 0), new XYZ(0, 1, 0)),
+            new(new XYZ(0, 1, 0), new XYZ(0, 0, 0)),
         ];
 
         LoopGapCloseResult result = Close(split);
@@ -58,10 +59,10 @@ public class LoopGapCloserTests
     {
         PlanarSegment[] gappedL =
         [
-            new(new TopologyPoint(0, 0), new TopologyPoint(5, 0)),
-            new(new TopologyPoint(5.2, 0.2), new TopologyPoint(5.2, 10)),
-            new(new TopologyPoint(5.2, 10), new TopologyPoint(0, 10)),
-            new(new TopologyPoint(0, 10), new TopologyPoint(0, 0)),
+            new(new XYZ(0, 0, 0), new XYZ(5, 0, 0)),
+            new(new XYZ(5.2, 0.2, 0), new XYZ(5.2, 10, 0)),
+            new(new XYZ(5.2, 10, 0), new XYZ(0, 10, 0)),
+            new(new XYZ(0, 10, 0), new XYZ(0, 0, 0)),
         ];
 
         LoopGapCloseResult result = Close(gappedL);
@@ -79,10 +80,10 @@ public class LoopGapCloserTests
     {
         PlanarSegment[] wideL =
         [
-            new(new TopologyPoint(0, 0), new TopologyPoint(10, 0)),
-            new(new TopologyPoint(12, 2), new TopologyPoint(12, 10)),
-            new(new TopologyPoint(12, 10), new TopologyPoint(0, 10)),
-            new(new TopologyPoint(0, 10), new TopologyPoint(0, 0)),
+            new(new XYZ(0, 0, 0), new XYZ(10, 0, 0)),
+            new(new XYZ(12, 2, 0), new XYZ(12, 10, 0)),
+            new(new XYZ(12, 10, 0), new XYZ(0, 10, 0)),
+            new(new XYZ(0, 10, 0), new XYZ(0, 0, 0)),
         ];
 
         LoopGapCloseResult result = Close(wideL);
@@ -100,10 +101,10 @@ public class LoopGapCloserTests
     {
         PlanarSegment[] square =
         [
-            new(new TopologyPoint(0, 0), new TopologyPoint(1, 0)),
-            new(new TopologyPoint(1, 0), new TopologyPoint(1, 1)),
-            new(new TopologyPoint(1, 1), new TopologyPoint(0, 1)),
-            new(new TopologyPoint(0, 1), new TopologyPoint(0, 0)),
+            new(new XYZ(0, 0, 0), new XYZ(1, 0, 0)),
+            new(new XYZ(1, 0, 0), new XYZ(1, 1, 0)),
+            new(new XYZ(1, 1, 0), new XYZ(0, 1, 0)),
+            new(new XYZ(0, 1, 0), new XYZ(0, 0, 0)),
         ];
 
         LoopGapCloseResult result = Close(square);

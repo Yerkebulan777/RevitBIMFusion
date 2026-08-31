@@ -1,3 +1,5 @@
+using Autodesk.Revit.DB;
+
 namespace GeometryUtils;
 
 /// <summary>
@@ -40,13 +42,13 @@ public static class WallContourThickGuide
                     maxPerpendicularGap,
                     maxParallelSin,
                     maxAxialGap,
-                    out TopologyPoint guideDirection))
+                    out XYZ guideDirection))
             {
                 aligned.Add(segment);
                 continue;
             }
 
-            TopologyPoint direction = segment.WallDirection.Dot(guideDirection) < 0
+            XYZ direction = segment.WallDirection.DotProduct(guideDirection) < 0
                 ? guideDirection.Negate()
                 : guideDirection;
             aligned.Add(segment with { WallDirection = direction });
@@ -62,9 +64,9 @@ public static class WallContourThickGuide
         double maxPerpendicularGap,
         double maxParallelSin,
         double maxAxialGap,
-        out TopologyPoint guideDirection)
+        out XYZ guideDirection)
     {
-        guideDirection = default;
+        guideDirection = XYZ.Zero;
         double bestWidth = minGuideWidth;
         double bestLength = -1;
         bool found = false;
@@ -78,14 +80,14 @@ public static class WallContourThickGuide
                 continue;
             }
 
-            TopologyPoint thickDelta = thick.End - thick.Start;
-            double thickLength = thickDelta.Length;
+            XYZ thickDelta = thick.End - thick.Start;
+            double thickLength = thickDelta.GetLength();
             if (thickLength <= 1e-9)
             {
                 continue;
             }
 
-            TopologyPoint thickDir = thickDelta / thickLength;
+            XYZ thickDir = thickDelta / thickLength;
             if (!LiesAlong(thin, thick.Start, thickDir, thickLength, maxPerpendicularGap, maxAxialGap))
             {
                 continue;
@@ -96,7 +98,7 @@ public static class WallContourThickGuide
                 found = true;
                 bestWidth = thick.Width;
                 bestLength = thickLength;
-                guideDirection = thick.WallDirection.Length <= 1e-9 ? thickDir : thick.WallDirection.Normalize();
+                guideDirection = thick.WallDirection.GetLength() <= 1e-9 ? thickDir : thick.WallDirection.Normalize();
             }
         }
 
@@ -105,22 +107,22 @@ public static class WallContourThickGuide
 
     private static bool LiesAlong(
         WallContourSourceSegment thin,
-        TopologyPoint origin,
-        TopologyPoint direction,
+        XYZ origin,
+        XYZ direction,
         double length,
         double maxPerpendicularGap,
         double maxAxialGap)
     {
-        TopologyPoint deltaStart = thin.Start - origin;
-        TopologyPoint deltaEnd = thin.End - origin;
-        if (Math.Max(Math.Abs(deltaStart.Cross(direction)), Math.Abs(deltaEnd.Cross(direction)))
+        XYZ deltaStart = thin.Start - origin;
+        XYZ deltaEnd = thin.End - origin;
+        if (Math.Max(Math.Abs(PlanarMath.CrossZ(deltaStart, direction)), Math.Abs(PlanarMath.CrossZ(deltaEnd, direction)))
             > maxPerpendicularGap)
         {
             return false;
         }
 
-        double alongStart = deltaStart.Dot(direction);
-        double alongEnd = deltaEnd.Dot(direction);
+        double alongStart = deltaStart.DotProduct(direction);
+        double alongEnd = deltaEnd.DotProduct(direction);
         return SegmentMergePredicate.AlongConnected(
             0,
             length,

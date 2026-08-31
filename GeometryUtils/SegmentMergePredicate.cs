@@ -1,3 +1,5 @@
+using Autodesk.Revit.DB;
+
 namespace GeometryUtils;
 
 /// <summary>
@@ -18,14 +20,14 @@ public static class SegmentMergePredicate
     /// Параллельность осей: |sin угла| &lt; parallelTolerance. Направления нормализованы.
     /// По умолчанию — AlmostEqualTolerance (как Revit). Контур периметра передаёт sin(3°).
     /// </summary>
-    public static bool AreParallel(TopologyPoint directionA, TopologyPoint directionB, double parallelTolerance = AlmostEqualTolerance) =>
-        Math.Abs(directionA.Cross(directionB)) < parallelTolerance;
+    public static bool AreParallel(XYZ directionA, XYZ directionB, double parallelTolerance = AlmostEqualTolerance) =>
+        Math.Abs(PlanarMath.CrossZ(directionA, directionB)) < parallelTolerance;
 
     /// <summary>Перпендикулярность: |dot| &lt; AlmostEqualTolerance. Направления нормализованы.</summary>
-    public static bool ArePerpendicular(TopologyPoint directionA, TopologyPoint directionB) => Math.Abs(directionA.Dot(directionB)) < AlmostEqualTolerance;
+    public static bool ArePerpendicular(XYZ directionA, XYZ directionB) => Math.Abs(directionA.DotProduct(directionB)) < AlmostEqualTolerance;
 
     /// <summary>Сонаправленность (не встречные): Dot ≥ 1 − AlmostEqualTolerance. Направления нормализованы.</summary>
-    public static bool AreCoDirectional(TopologyPoint directionA, TopologyPoint directionB) => directionA.Dot(directionB) >= 1.0 - AlmostEqualTolerance;
+    public static bool AreCoDirectional(XYZ directionA, XYZ directionB) => directionA.DotProduct(directionB) >= 1.0 - AlmostEqualTolerance;
 
     /// <summary>
     /// Поперечное смещение в пределах порога: |Δperp| ≤ perpThreshold.
@@ -41,21 +43,21 @@ public static class SegmentMergePredicate
     /// direction × along + perpendicular × perpOffset; сам perpOffset берётся по середине отрезка, у
     /// почти параллельных осей концы дают разное смещение.</summary>
     public static (double AlongMin, double AlongMax, double PerpOffset) ProjectInto(
-        TopologyPoint frameDirection,
-        TopologyPoint framePerpendicular,
-        TopologyPoint itemDirection,
-        TopologyPoint itemPerpendicular,
+        XYZ frameDirection,
+        XYZ framePerpendicular,
+        XYZ itemDirection,
+        XYZ itemPerpendicular,
         double itemAlongMin,
         double itemAlongMax,
         double itemPerpOffset)
     {
-        TopologyPoint offset = itemPerpendicular * itemPerpOffset;
-        TopologyPoint start = (itemDirection * itemAlongMin) + offset;
-        TopologyPoint end = (itemDirection * itemAlongMax) + offset;
+        XYZ offset = itemPerpendicular * itemPerpOffset;
+        XYZ start = (itemDirection * itemAlongMin) + offset;
+        XYZ end = (itemDirection * itemAlongMax) + offset;
 
-        double alongStart = start.Dot(frameDirection);
-        double alongEnd = end.Dot(frameDirection);
-        double perpOffset = (start + end).Dot(framePerpendicular) / 2.0;
+        double alongStart = start.DotProduct(frameDirection);
+        double alongEnd = end.DotProduct(frameDirection);
+        double perpOffset = (start + end).DotProduct(framePerpendicular) / 2.0;
 
         return alongStart <= alongEnd
             ? (alongStart, alongEnd, perpOffset)

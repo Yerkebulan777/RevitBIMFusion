@@ -245,10 +245,10 @@ internal static class PerimeterContour
             return true;
         }
 
-        TopologyPoint delta = edge.End - edge.Start;
-        double length = delta.Length;
+        XYZ delta = edge.End - edge.Start;
+        double length = delta.GetLength();
 
-        return length > GeometryTolerance && Math.Abs(edge.WallDirection.Cross(delta)) <= _parallelMaxSin * length;
+        return length > GeometryTolerance && Math.Abs(PlanarMath.CrossZ(edge.WallDirection, delta)) <= _parallelMaxSin * length;
     }
 
     private static List<ContourLine> ToRevitHangLines(
@@ -303,16 +303,16 @@ internal static class PerimeterContour
     {
         foreach (WallContourSourceSegment segment in segments)
         {
-            TopologyPoint delta = segment.End - segment.Start;
-            double length = delta.Length;
+            XYZ delta = segment.End - segment.Start;
+            double length = delta.GetLength();
             if (length <= GeometryTolerance)
             {
                 continue;
             }
 
             axes.Add(new DimensionLineIds.SourceAxis(
-                TopologyXyz.ToXyz(segment.Start),
-                TopologyXyz.ToXyz(delta / length),
+                segment.Start,
+                delta / length,
                 length,
                 segment.SourceId));
         }
@@ -332,11 +332,9 @@ internal static class PerimeterContour
         return new ContourLine(line, ids) { BoundElementIds = along };
     }
 
-    private static RoomLineCornerJoin.AxisSpan SpanOf(TopologyPoint start, TopologyPoint end)
+    private static RoomLineCornerJoin.AxisSpan SpanOf(XYZ start, XYZ end)
     {
-        XYZ startXyz = TopologyXyz.ToXyz(start);
-        XYZ endXyz = TopologyXyz.ToXyz(end);
-        XYZ delta = endXyz - startXyz;
+        XYZ delta = end - start;
         if (delta.IsZeroLength())
         {
             return new RoomLineCornerJoin.AxisSpan(XYZ.BasisX, XYZ.BasisY, 0, 0, 0);
@@ -347,21 +345,21 @@ internal static class PerimeterContour
         return new RoomLineCornerJoin.AxisSpan(
             direction,
             perpendicular,
-            startXyz.DotProduct(direction),
-            endXyz.DotProduct(direction),
-            startXyz.DotProduct(perpendicular));
+            start.DotProduct(direction),
+            end.DotProduct(direction),
+            start.DotProduct(perpendicular));
     }
 
     private static bool TryCreateLine(
-        TopologyPoint startPoint,
-        TopologyPoint endPoint,
+        XYZ startPoint,
+        XYZ endPoint,
         double elevation,
         double shortCurveTolerance,
         out Line? line)
     {
         line = null;
-        XYZ start = TopologyXyz.ToXyz(startPoint, elevation);
-        XYZ end = TopologyXyz.ToXyz(endPoint, elevation);
+        XYZ start = TopologyXyz.WithZ(startPoint, elevation);
+        XYZ end = TopologyXyz.WithZ(endPoint, elevation);
 
         if (!XYZ.IsWithinLengthLimits(start) || !XYZ.IsWithinLengthLimits(end))
         {

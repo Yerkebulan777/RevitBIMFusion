@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using GeometryUtils;
 using Xunit;
 
@@ -10,15 +11,15 @@ public class WallContourSegmentMergerTests
     {
         var cladding = new WallContourSourceSegment(
             1,
-            new TopologyPoint(0, 0),
-            new TopologyPoint(10, 0),
-            new TopologyPoint(1, 0),
+            new XYZ(0, 0, 0),
+            new XYZ(10, 0, 0),
+            new XYZ(1, 0, 0),
             0.05);
         var core = new WallContourSourceSegment(
             2,
-            new TopologyPoint(1, 0.1),
-            new TopologyPoint(4, 0.1),
-            new TopologyPoint(1, 0),
+            new XYZ(1, 0.1, 0),
+            new XYZ(4, 0.1, 0),
+            new XYZ(1, 0, 0),
             0.4);
 
         IReadOnlyList<WallContourSourceSegment> merged = WallContourSegmentMerger.MergeCollinearOverlapping(
@@ -30,7 +31,7 @@ public class WallContourSegmentMergerTests
 
         WallContourSourceSegment layer = Assert.Single(merged);
         Assert.Equal(2, layer.SourceId);
-        Assert.True(SegmentMergePredicate.AreParallel(layer.WallDirection, new TopologyPoint(1, 0)));
+        Assert.True(SegmentMergePredicate.AreParallel(layer.WallDirection, new XYZ(1, 0, 0)));
         Assert.Equal(0.4, layer.Width);
     }
 }

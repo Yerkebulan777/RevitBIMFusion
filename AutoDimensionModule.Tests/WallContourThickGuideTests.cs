@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using GeometryUtils;
 using Xunit;
 
@@ -17,18 +18,18 @@ public class WallContourThickGuideTests
         double x1,
         double y,
         double width,
-        TopologyPoint? direction = null) =>
-        new(id, new TopologyPoint(x0, y), new TopologyPoint(x1, y), direction ?? new TopologyPoint(1, 0), width);
+        XYZ? direction = null) =>
+        new(id, new XYZ(x0, y, 0), new XYZ(x1, y, 0), direction ?? new XYZ(1, 0, 0), width);
 
     [Fact]
     public void ThinCladdingDirectionSnapsToThickWall()
     {
         WallContourSourceSegment thick = Horizontal(1, 0, 10, 0, width: 0.4);
-        var thinDir = new TopologyPoint(1, 0.04).Normalize();
+        var thinDir = new XYZ(1, 0.04, 0).Normalize();
         var thin = new WallContourSourceSegment(
             2,
-            new TopologyPoint(0, 0.2),
-            new TopologyPoint(0, 0.2) + (thinDir * 10),
+            new XYZ(0, 0.2, 0),
+            new XYZ(0, 0.2, 0) + (thinDir * 10),
             thinDir,
             0.05);
 
@@ -41,17 +42,17 @@ public class WallContourThickGuideTests
 
         WallContourSourceSegment snapped = Assert.Single(aligned, s => s.SourceId == 2);
         Assert.True(SegmentMergePredicate.AreParallel(snapped.WallDirection, thick.WallDirection));
-        Assert.True(snapped.WallDirection.Dot(thinDir) > 0);
+        Assert.True(snapped.WallDirection.DotProduct(thinDir) > 0);
     }
 
     [Fact]
     public void ThinWithoutThickNeighborKeepsDirection()
     {
-        var thinDir = new TopologyPoint(1, 0.04).Normalize();
+        var thinDir = new XYZ(1, 0.04, 0).Normalize();
         var thin = new WallContourSourceSegment(
             2,
-            new TopologyPoint(0, 0),
-            new TopologyPoint(0, 0) + (thinDir * 10),
+            new XYZ(0, 0, 0),
+            new XYZ(0, 0, 0) + (thinDir * 10),
             thinDir,
             0.05);
 
@@ -69,11 +70,11 @@ public class WallContourThickGuideTests
     public void ColumnWidthZeroIsNotSnapped()
     {
         WallContourSourceSegment thick = Horizontal(1, 0, 10, 0, width: 0.4);
-        var columnDir = new TopologyPoint(1, 0.04).Normalize();
+        var columnDir = new XYZ(1, 0.04, 0).Normalize();
         var column = new WallContourSourceSegment(
             8,
-            new TopologyPoint(4, 0.2),
-            new TopologyPoint(4, 0.2) + (columnDir * 1),
+            new XYZ(4, 0.2, 0),
+            new XYZ(4, 0.2, 0) + (columnDir * 1),
             columnDir,
             0);
 

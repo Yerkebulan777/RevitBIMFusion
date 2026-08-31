@@ -72,10 +72,10 @@ internal static class RoomLineWallExtender
             }
 
             double? distance = PlanarMath.RayHitDistance(
-                TopologyXyz.ToTopologyPoint(rayOrigin),
-                TopologyXyz.ToTopologyPoint(rayDirection),
-                TopologyXyz.ToTopologyPoint(axis.Start),
-                TopologyXyz.ToTopologyPoint(axis.Direction),
+                rayOrigin,
+                rayDirection,
+                TopologyXyz.ToPlanar(axis.Start),
+                axis.Direction,
                 axis.Length,
                 ParallelEpsilon);
 

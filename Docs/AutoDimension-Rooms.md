@@ -68,7 +68,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 
 Один API [`VectorHelper`](../RevitUtils/Helpers/VectorHelper.cs) (`IsParallel` / `IsPerpendicular` / `AreCoDirectional`, допуск **1e-9** как `XYZ.IsAlmostEqualTo`) на всех room-проверках
 параллельности / сонаправленности / «строго перпендикулярна». На `XYZ` — `CrossProduct.IsAlmostEqualTo(XYZ.Zero)` /
-`|dot| < 1e-9` / `IsAlmostEqualTo`; merge комнат на `XYZ` зовёт `VectorHelper` (нативный `CrossProduct` / `DotProduct` / `IsAlmostEqualTo`); на границе `GeometryUtils` (`TopologyPoint`) — `|sin| < 1e-9`, `|dot| < 1e-9`, `Dot ≥ 1 − 1e-9`
+`|dot| < 1e-9` / `IsAlmostEqualTo`; merge комнат на `XYZ` зовёт `VectorHelper` (нативный `CrossProduct` / `DotProduct` / `IsAlmostEqualTo`); `GeometryUtils.SegmentMergePredicate` на планарном `XYZ` — `|sin| < 1e-9`, `|dot| < 1e-9`, `Dot ≥ 1 − 1e-9`
 (`SegmentMergePredicate` — tes-linked файлы без Revit).
 
 | Где | Критерий |

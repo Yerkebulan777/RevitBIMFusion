@@ -27,7 +27,7 @@ _Avoid (removed / not a seam):_ `DimensionClassSpans` — FIT/SHORT живут �
 
 | Term | Meaning |
 |------|---------|
-| **Topology point** | Pure 2D point in `GeometryUtils`; AutoDimension plan geometry uses native `XYZ` (`ToPlanar` / `ToTopologyPoint` at the GeometryUtils boundary). |
+| **Plan XYZ** | Планарный `XYZ` (Z = 0) в `GeometryUtils` и AutoDimension; `TopologyXyz.ToPlanar` сбрасывает Z на границе 3D→план. |
 | **Adapter** | Thin Revit-coupled wrapper over pure logic (e.g. `PlanLineDimensioner`, `TopologyXyz`). The real decision lives behind it. |
 | **Frozen zone** | `RevitUtils`: полностью неиспользуемые классы не удалять; в используемых классах мёртвые методы и дубликаты можно. — [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md) |
 

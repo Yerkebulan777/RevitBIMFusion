@@ -68,7 +68,7 @@ public static class GeometryHelper
         {
             double signedArea = loops[idx].Count < 3
                 ? 0
-                : PlanarMath.SignedArea(loops[idx].Select(static p => new TopologyPoint(p.X, p.Y)).ToList());
+                : PlanarMath.SignedArea(loops[idx]);
             signedAreas[idx] = signedArea;
             double area = Math.Abs(signedArea);
 

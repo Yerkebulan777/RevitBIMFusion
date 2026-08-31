@@ -218,10 +218,10 @@ internal static partial class RoomBoundaryFilter
         }
 
         (double alongMin, double alongMax, double perpOffset) = SegmentMergePredicate.ProjectInto(
-            TopologyXyz.ToTopologyPoint(cover.Direction),
-            TopologyXyz.ToTopologyPoint(cover.Perpendicular),
-            TopologyXyz.ToTopologyPoint(line.Direction),
-            TopologyXyz.ToTopologyPoint(line.Perpendicular),
+            cover.Direction,
+            cover.Perpendicular,
+            line.Direction,
+            line.Perpendicular,
             line.AlongMin,
             line.AlongMax,
             line.PerpOffset);

@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using GeometryUtils;
 using Xunit;
 
@@ -9,8 +10,8 @@ public class PlanarMathTests
     public void ProperlyIntersectingSegmentsCross()
     {
         Assert.True(PlanarMath.SegmentsProperlyIntersect(
-            new TopologyPoint(0, 0), new TopologyPoint(10, 10),
-            new TopologyPoint(0, 10), new TopologyPoint(10, 0),
+            new XYZ(0, 0, 0), new XYZ(10, 10, 0),
+            new XYZ(0, 10, 0), new XYZ(10, 0, 0),
             1e-9));
     }
 
@@ -18,8 +19,8 @@ public class PlanarMathTests
     public void ParallelSegmentsDoNotProperlyIntersect()
     {
         Assert.False(PlanarMath.SegmentsProperlyIntersect(
-            new TopologyPoint(0, 0), new TopologyPoint(0, 10),
-            new TopologyPoint(4, 0), new TopologyPoint(4, 12),
+            new XYZ(0, 0, 0), new XYZ(0, 10, 0),
+            new XYZ(4, 0, 0), new XYZ(4, 12, 0),
             1e-9));
     }
 
@@ -27,8 +28,8 @@ public class PlanarMathTests
     public void CollinearStackedSegmentsDoNotProperlyIntersect()
     {
         Assert.False(PlanarMath.SegmentsProperlyIntersect(
-            new TopologyPoint(0, 0), new TopologyPoint(0, 8),
-            new TopologyPoint(0, 0), new TopologyPoint(0, 14),
+            new XYZ(0, 0, 0), new XYZ(0, 8, 0),
+            new XYZ(0, 0, 0), new XYZ(0, 14, 0),
             1e-9));
     }
 
@@ -36,8 +37,8 @@ public class PlanarMathTests
     public void SharingAnEndpointIsNotAProperIntersection()
     {
         Assert.False(PlanarMath.SegmentsProperlyIntersect(
-            new TopologyPoint(0, 0), new TopologyPoint(0, 8),
-            new TopologyPoint(0, 0), new TopologyPoint(10, 8),
+            new XYZ(0, 0, 0), new XYZ(0, 8, 0),
+            new XYZ(0, 0, 0), new XYZ(10, 8, 0),
             1e-9));
     }
 }

@@ -58,8 +58,8 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
                 if (decision.RequiresLeader)
                 {
                     _placedLeaders.Add(new PlanarSegment(
-                        TopologyXyz.ToTopologyPoint(line.Segments[decision.SegmentIndex].Center),
-                        TopologyXyz.ToTopologyPoint(decision.Position)));
+                        line.Segments[decision.SegmentIndex].Center,
+                        decision.Position));
                 }
             }
         }

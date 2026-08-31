@@ -1,11 +1,13 @@
+using Autodesk.Revit.DB;
+
 namespace GeometryUtils;
 
 /// <summary>Осевой участок периметральной стены (центральная линия Location). Width — толщина, 0 у колонн.</summary>
 public sealed record WallContourSourceSegment(
     long SourceId,
-    TopologyPoint Start,
-    TopologyPoint End,
-    TopologyPoint WallDirection,
+    XYZ Start,
+    XYZ End,
+    XYZ WallDirection,
     double Width = 0);
 
 /// <summary>Происхождение стороны итогового контура.</summary>
@@ -16,13 +18,13 @@ public enum WallContourEdgeKind
 }
 
 /// <summary>Сторона контура после сопряжения углов.</summary>
-public sealed record WallContourEdge(TopologyPoint Start, TopologyPoint End, WallContourEdgeKind Kind, long SourceId, TopologyPoint WallDirection);
+public sealed record WallContourEdge(XYZ Start, XYZ End, WallContourEdgeKind Kind, long SourceId, XYZ WallDirection);
 
 /// <summary>Конец участка без найденного угла сопряжения (для отрисовки Hang).
 /// NearestNonParallelDistance — дистанция до ближайшей непараллельной оси (+∞ если нет).</summary>
 public sealed record WallContourHangInfo(
     long SourceId,
-    TopologyPoint EndPoint,
+    XYZ EndPoint,
     bool IsStartEnd,
     double NearestNonParallelDistance);
 

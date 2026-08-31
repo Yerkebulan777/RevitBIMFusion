@@ -6,6 +6,7 @@
 RevitBIMFusion.sln
 ├── RevitBIMFusion/               Host — entry, AppServices, ribbon
 ├── CommonUtils/                  Infra — logging, files
+├── GeometryUtils/                Infra — planar 2D on XYZ (Revit API)
 ├── RevitUtils/                   Infra — Revit API helpers
 ├── DrawingExportModule/                 Module — export processors
 ├── WorkerBridge/                 Bridge — TaskFile/ResultFile
@@ -19,7 +20,7 @@ RevitBIMFusion.sln
 | Host | `RevitBIMFusion` | `IExternalApplication`, composition root |
 | Module | `DrawingExportModule`, `AutoDimensionModule`, `ProjectParametersExportModule`, `VerticalReinforcementModule` | Feature logic: `DrawingExportModule` — интерактивная ribbon-команда + headless через Worker/TaskFile; `AutoDimensionModule`, `ProjectParametersExportModule`, `VerticalReinforcementModule` — интерактивные ribbon-команды |
 | Bridge | `WorkerBridge` | XML contract adapter |
-| Infra | `CommonUtils`, `RevitUtils` | Stateless helpers |
+| Infra | `CommonUtils`, `GeometryUtils`, `RevitUtils` | Stateless helpers |
 
 ## Composition
 

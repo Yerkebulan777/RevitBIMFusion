@@ -23,7 +23,7 @@
             .NET SDK ships Microsoft.CodeAnalysis.NetAnalyzers for TFMs >= net5.0.
             Выключены только на net47/net48 — там устаревшая analyzer surface
             и PolySharp-полифилы дают ложные срабатывания. Всё остальное
-            (net8.0-windows7.0, netstandard2.0 GeometryUtils, net8.0 тесты) — под анализом.
+            (net8.0-windows7.0, net8.0 тесты) — под анализом.
             Per-rule severity is set in /editorconfig.
         -->
         <!-- Severity из .editorconfig применяется на сборке (не только в IDE). CI добавляет -warnaserror. -->

@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using GeometryUtils;
 using Xunit;
 
@@ -9,10 +10,10 @@ public class SegmentMergePredicateTests
     public void ProjectIntoKeepsCoordinatesInSameBasis()
     {
         (double alongMin, double alongMax, double perpOffset) = SegmentMergePredicate.ProjectInto(
-            new TopologyPoint(1, 0),
-            new TopologyPoint(0, 1),
-            new TopologyPoint(1, 0),
-            new TopologyPoint(0, 1),
+            new XYZ(1, 0, 0),
+            new XYZ(0, 1, 0),
+            new XYZ(1, 0, 0),
+            new XYZ(0, 1, 0),
             100,
             200,
             20);
@@ -61,9 +62,9 @@ public class SegmentMergePredicateTests
         Assert.Equal(100.0 / 11.0, offset, precision: 10);
     }
 
-    private static TopologyPoint AngleDirection(double degrees)
+    private static XYZ AngleDirection(double degrees)
     {
         double radians = degrees * Math.PI / 180.0;
-        return new TopologyPoint(Math.Cos(radians), Math.Sin(radians));
+        return new XYZ(Math.Cos(radians), Math.Sin(radians), 0);
     }
 }

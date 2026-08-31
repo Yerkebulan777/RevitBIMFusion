@@ -192,24 +192,37 @@ internal static class PerimeterElementFinder
         var capsules = new List<PerimeterFacadePack.Capsule>(footprints.Count);
         foreach (Footprint footprint in footprints)
         {
-            double dx = footprint.End.X - footprint.Start.X;
-            double dy = footprint.End.Y - footprint.Start.Y;
-            double length = Math.Sqrt((dx * dx) + (dy * dy));
-            if (length < 1e-9)
+            if (!TryPlanarAxis(footprint.Start, footprint.End, out XYZ start, out _, out XYZ direction, out double length))
             {
                 continue;
             }
 
             capsules.Add(new PerimeterFacadePack.Capsule(
                 TopologyXyz.GetRawElementId(footprint.Element.Id),
-                new XYZ(footprint.Start.X, footprint.Start.Y, 0),
-                new XYZ(dx / length, dy / length, 0),
+                start,
+                direction,
                 length,
                 footprint.HalfWidth,
                 footprint.IsColumnBox));
         }
 
         return capsules;
+    }
+
+    private static bool TryPlanarAxis(XYZ from, XYZ to, out XYZ start, out XYZ end, out XYZ direction, out double length)
+    {
+        start = TopologyXyz.ToPlanar(from);
+        end = TopologyXyz.ToPlanar(to);
+        XYZ delta = end - start;
+        length = delta.GetLength();
+        if (length < 1e-9)
+        {
+            direction = XYZ.Zero;
+            return false;
+        }
+
+        direction = delta / length;
+        return true;
     }
 
     private static bool IsExposedEnough(double outside, double extent) => outside >= Math.Min(_minFacadeLength, extent);
@@ -234,18 +247,10 @@ internal static class PerimeterElementFinder
                 continue;
             }
 
-            double dx = footprint.End.X - footprint.Start.X;
-            double dy = footprint.End.Y - footprint.Start.Y;
-            double length = Math.Sqrt((dx * dx) + (dy * dy));
-
-            if (length < 1e-9)
+            if (!TryPlanarAxis(footprint.Start, footprint.End, out XYZ start, out XYZ end, out XYZ direction, out double length))
             {
                 continue;
             }
-
-            var direction = new TopologyPoint(dx / length, dy / length);
-            var start = new TopologyPoint(footprint.Start.X, footprint.Start.Y);
-            var end = new TopologyPoint(footprint.End.X, footprint.End.Y);
 
             // union plus∪minus: наружная грань может быть с любой стороны.
             IReadOnlyList<(double From, double To)> intervals =
@@ -255,8 +260,8 @@ internal static class PerimeterElementFinder
             {
                 var self = new PerimeterFacadePack.Capsule(
                     TopologyXyz.GetRawElementId(footprint.Element.Id),
-                    TopologyXyz.ToXyz(start),
-                    TopologyXyz.ToXyz(direction),
+                    start,
+                    direction,
                     length,
                     footprint.HalfWidth);
                 intervals = PerimeterFacadePack.CoveredAlong(self, capsules, packRaw, _gridCellSize);
@@ -277,8 +282,8 @@ internal static class PerimeterElementFinder
                     continue;
                 }
 
-                var segStart = new TopologyPoint(footprint.Start.X + (direction.X * from), footprint.Start.Y + (direction.Y * from));
-                var segEnd = new TopologyPoint(footprint.Start.X + (direction.X * to), footprint.Start.Y + (direction.Y * to));
+                XYZ segStart = start + (direction * from);
+                XYZ segEnd = start + (direction * to);
                 segments.Add(new WallContourSourceSegment(
                     TopologyXyz.GetRawElementId(footprint.Element.Id), segStart, segEnd, direction, footprint.HalfWidth * 2));
             }
@@ -308,16 +313,19 @@ internal static class PerimeterElementFinder
                 continue;
             }
 
-            if (!TryBuildColumnOrientedPlanAxis(column, extentsBySymbolId, out TopologyPoint start, out TopologyPoint end))
+            if (!TryBuildColumnOrientedPlanAxis(column, extentsBySymbolId, out XYZ start, out XYZ end))
             {
                 continue;
             }
 
-            double dx = end.X - start.X;
-            double dy = end.Y - start.Y;
-            double length = Math.Sqrt((dx * dx) + (dy * dy));
-            var direction = new TopologyPoint(dx / length, dy / length);
-            segments.Add(new WallContourSourceSegment(TopologyXyz.GetRawElementId(column.Id), start, end, direction));
+            XYZ delta = end - start;
+            double length = delta.GetLength();
+            if (length < 1e-9)
+            {
+                continue;
+            }
+
+            segments.Add(new WallContourSourceSegment(TopologyXyz.GetRawElementId(column.Id), start, end, delta / length));
         }
 
         return segments;
@@ -326,11 +334,11 @@ internal static class PerimeterElementFinder
     private static bool TryBuildColumnOrientedPlanAxis(
         FamilyInstance column,
         Dictionary<ElementId, SymbolPlanExtents?> extentsBySymbolId,
-        out TopologyPoint start,
-        out TopologyPoint end)
+        out XYZ start,
+        out XYZ end)
     {
-        start = default;
-        end = default;
+        start = XYZ.Zero;
+        end = XYZ.Zero;
 
         Transform transform = column.GetTransform();
         if (TopologyXyz.ToPlanar(transform.BasisX).GetLength() <= 1e-9
@@ -369,8 +377,8 @@ internal static class PerimeterElementFinder
             : new XYZ(midX, extents.MaxY, 0);
         XYZ startWorld = transform.OfPoint(startLocal);
         XYZ endWorld = transform.OfPoint(endLocal);
-        start = new TopologyPoint(startWorld.X, startWorld.Y);
-        end = new TopologyPoint(endWorld.X, endWorld.Y);
+        start = TopologyXyz.ToPlanar(startWorld);
+        end = TopologyXyz.ToPlanar(endWorld);
         return true;
     }
 

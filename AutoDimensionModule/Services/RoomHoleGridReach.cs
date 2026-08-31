@@ -73,10 +73,10 @@ internal static class RoomHoleGridReach
             }
 
             double? distance = PlanarMath.RayHitDistance(
-                TopologyXyz.ToTopologyPoint(rayOrigin),
-                TopologyXyz.ToTopologyPoint(rayDirection),
-                TopologyXyz.ToTopologyPoint(target.Start),
-                TopologyXyz.ToTopologyPoint(target.Direction),
+                rayOrigin,
+                rayDirection,
+                target.Start,
+                target.Direction,
                 target.Length,
                 ParallelEpsilon);
 

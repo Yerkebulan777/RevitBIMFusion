@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using GeometryUtils;
 using Xunit;
 
@@ -14,9 +15,9 @@ public class MergePairAngleTests
     [InlineData(180.0, false)]
     public void CoDirectionalAcceptsOnlyRevitTolerance(double angleDeg, bool expected)
     {
-        var alongX = new TopologyPoint(1, 0);
+        var alongX = new XYZ(1, 0, 0);
         double radians = angleDeg * Math.PI / 180.0;
-        var tilted = new TopologyPoint(Math.Cos(radians), Math.Sin(radians));
+        var tilted = new XYZ(Math.Cos(radians), Math.Sin(radians), 0);
         Assert.Equal(expected, SegmentMergePredicate.AreCoDirectional(alongX, tilted));
     }
 
@@ -29,9 +30,9 @@ public class MergePairAngleTests
     [InlineData(3.0, false)]
     public void ParallelAcceptsOnlyRevitTolerance(double angleDeg, bool expected)
     {
-        var alongX = new TopologyPoint(1, 0);
+        var alongX = new XYZ(1, 0, 0);
         double radians = angleDeg * Math.PI / 180.0;
-        var tilted = new TopologyPoint(Math.Cos(radians), Math.Sin(radians));
+        var tilted = new XYZ(Math.Cos(radians), Math.Sin(radians), 0);
         Assert.Equal(expected, SegmentMergePredicate.AreParallel(alongX, tilted));
     }
 }

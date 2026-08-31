@@ -1,33 +1,38 @@
+using Autodesk.Revit.DB;
+
 namespace GeometryUtils;
 
 /// <summary>Ориентированный отрезок на плоскости.</summary>
-public readonly record struct PlanarSegment(TopologyPoint Start, TopologyPoint End);
+public readonly record struct PlanarSegment(XYZ Start, XYZ End);
 
-/// <summary>Общая 2D-математика на TopologyPoint: пересечение отрезков, расстояние до прямой, площадь по shoelace-формуле.</summary>
+/// <summary>Общая 2D-математика на XYZ: пересечение отрезков, расстояние до прямой, площадь по shoelace-формуле.</summary>
 public static class PlanarMath
 {
+    /// <summary>2D-cross XY (без аллокации <c>CrossProduct</c>).</summary>
+    public static double CrossZ(XYZ left, XYZ right) => (left.X * right.Y) - (left.Y * right.X);
+
     /// <summary>Расстояние от точки до бесконечной прямой (направление должно быть нормализовано).</summary>
-    public static double DistanceToLine(TopologyPoint point, TopologyPoint origin, TopologyPoint direction) => Math.Abs((point - origin).Cross(direction));
+    public static double DistanceToLine(XYZ point, XYZ origin, XYZ direction) => Math.Abs(CrossZ(point - origin, direction));
 
     /// <summary>Строгое пересечение внутренностей отрезков. Параллель, коллинеарность и общий торец — не пересечение.</summary>
     public static bool SegmentsProperlyIntersect(
-        TopologyPoint leftStart,
-        TopologyPoint leftEnd,
-        TopologyPoint rightStart,
-        TopologyPoint rightEnd,
+        XYZ leftStart,
+        XYZ leftEnd,
+        XYZ rightStart,
+        XYZ rightEnd,
         double parallelEpsilon)
     {
-        TopologyPoint left = leftEnd - leftStart;
-        TopologyPoint right = rightEnd - rightStart;
-        double denominator = left.Cross(right);
+        XYZ left = leftEnd - leftStart;
+        XYZ right = rightEnd - rightStart;
+        double denominator = CrossZ(left, right);
         if (Math.Abs(denominator) <= parallelEpsilon)
         {
             return false;
         }
 
-        TopologyPoint delta = rightStart - leftStart;
-        double leftParameter = delta.Cross(right) / denominator;
-        double rightParameter = delta.Cross(left) / denominator;
+        XYZ delta = rightStart - leftStart;
+        double leftParameter = CrossZ(delta, right) / denominator;
+        double rightParameter = CrossZ(delta, left) / denominator;
         return leftParameter > parallelEpsilon
             && leftParameter < 1 - parallelEpsilon
             && rightParameter > parallelEpsilon
@@ -35,17 +40,17 @@ public static class PlanarMath
     }
 
     /// <summary>Точка пересечения двух бесконечных прямых или null, если они параллельны.</summary>
-    public static TopologyPoint? LineIntersection(TopologyPoint leftStart, TopologyPoint leftDirection, TopologyPoint rightStart, TopologyPoint rightDirection, double parallelEpsilon)
+    public static XYZ? LineIntersection(XYZ leftStart, XYZ leftDirection, XYZ rightStart, XYZ rightDirection, double parallelEpsilon)
     {
-        double denominator = leftDirection.Cross(rightDirection);
+        double denominator = CrossZ(leftDirection, rightDirection);
 
         if (Math.Abs(denominator) <= parallelEpsilon)
         {
             return null;
         }
 
-        TopologyPoint delta = rightStart - leftStart;
-        double parameter = delta.Cross(rightDirection) / denominator;
+        XYZ delta = rightStart - leftStart;
+        double parameter = CrossZ(delta, rightDirection) / denominator;
         return leftStart + (leftDirection * parameter);
     }
 
@@ -55,23 +60,23 @@ public static class PlanarMath
     /// Оба направления должны быть нормализованы; результат в единицах координат.
     /// </summary>
     public static double? RayHitDistance(
-        TopologyPoint rayOrigin,
-        TopologyPoint rayDirection,
-        TopologyPoint segmentStart,
-        TopologyPoint segmentDirection,
+        XYZ rayOrigin,
+        XYZ rayDirection,
+        XYZ segmentStart,
+        XYZ segmentDirection,
         double segmentLength,
         double parallelEpsilon)
     {
-        double denominator = rayDirection.Cross(segmentDirection);
+        double denominator = CrossZ(rayDirection, segmentDirection);
 
         if (Math.Abs(denominator) <= parallelEpsilon)
         {
             return null;
         }
 
-        TopologyPoint delta = segmentStart - rayOrigin;
-        double distance = delta.Cross(segmentDirection) / denominator;
-        double alongSegment = delta.Cross(rayDirection) / denominator;
+        XYZ delta = segmentStart - rayOrigin;
+        double distance = CrossZ(delta, segmentDirection) / denominator;
+        double alongSegment = CrossZ(delta, rayDirection) / denominator;
 
         return distance > 0 && alongSegment >= 0 && alongSegment <= segmentLength
             ? distance
@@ -79,14 +84,14 @@ public static class PlanarMath
     }
 
     /// <summary>Площадь замкнутого контура по формуле Shoelace (знак = ориентация обхода).</summary>
-    public static double SignedArea(IReadOnlyList<TopologyPoint> polygon)
+    public static double SignedArea(IReadOnlyList<XYZ> polygon)
     {
         double twiceArea = 0;
 
         for (int index = 0; index < polygon.Count; index++)
         {
-            TopologyPoint current = polygon[index];
-            TopologyPoint next = polygon[(index + 1) % polygon.Count];
+            XYZ current = polygon[index];
+            XYZ next = polygon[(index + 1) % polygon.Count];
             twiceArea += (current.X * next.Y) - (next.X * current.Y);
         }
 
@@ -106,9 +111,9 @@ public static class PlanarMath
     /// (включая торцы и небольшой вылет вдоль оси).
     /// </summary>
     public static bool IsNearSegmentBand(
-        TopologyPoint point,
-        TopologyPoint segmentStart,
-        TopologyPoint segmentDirection,
+        XYZ point,
+        XYZ segmentStart,
+        XYZ segmentDirection,
         double length,
         double perpTolerance,
         double alongExtension)
@@ -118,7 +123,7 @@ public static class PlanarMath
             return false;
         }
 
-        double parameter = (point - segmentStart).Dot(segmentDirection);
+        double parameter = (point - segmentStart).DotProduct(segmentDirection);
 
         return IsWithinSegmentBand(parameter, length, alongExtension)
             && DistanceToLine(point, segmentStart, segmentDirection) <= perpTolerance;
@@ -129,9 +134,9 @@ public static class PlanarMath
     /// Устойчивее при зазоре между осями Revit.
     /// </summary>
     public static bool IsNearSegmentInterior(
-        TopologyPoint point,
-        TopologyPoint segmentStart,
-        TopologyPoint segmentDirection,
+        XYZ point,
+        XYZ segmentStart,
+        XYZ segmentDirection,
         double length,
         double tolerance)
     {
@@ -140,7 +145,7 @@ public static class PlanarMath
             return false;
         }
 
-        double parameter = (point - segmentStart).Dot(segmentDirection);
+        double parameter = (point - segmentStart).DotProduct(segmentDirection);
         double clamped = Math.Max(0, Math.Min(length, parameter));
 
         if (clamped <= tolerance || clamped >= length - tolerance)
@@ -148,27 +153,27 @@ public static class PlanarMath
             return false;
         }
 
-        TopologyPoint closest = segmentStart + (segmentDirection * clamped);
-        return (point - closest).Length <= tolerance;
+        XYZ closest = segmentStart + (segmentDirection * clamped);
+        return (point - closest).GetLength() <= tolerance;
     }
 
     /// <summary>Перекрытие проекций короткого отрезка на ось более длинного (почти параллельные оси).</summary>
     public static bool SegmentsHaveAlongOverlap(
-        TopologyPoint shortStart,
-        TopologyPoint shortEnd,
-        TopologyPoint longStart,
-        TopologyPoint longEnd,
-        TopologyPoint longDirection,
+        XYZ shortStart,
+        XYZ shortEnd,
+        XYZ longStart,
+        XYZ longEnd,
+        XYZ longDirection,
         double tolerance)
     {
-        double longLength = (longEnd - longStart).Dot(longDirection);
+        double longLength = (longEnd - longStart).DotProduct(longDirection);
         if (longLength <= tolerance)
         {
             return false;
         }
 
-        double shortA = (shortStart - longStart).Dot(longDirection);
-        double shortB = (shortEnd - longStart).Dot(longDirection);
+        double shortA = (shortStart - longStart).DotProduct(longDirection);
+        double shortB = (shortEnd - longStart).DotProduct(longDirection);
         double shortMin = Math.Min(shortA, shortB);
         double shortMax = Math.Max(shortA, shortB);
         double overlap = Math.Min(longLength, shortMax) - Math.Max(0, shortMin);

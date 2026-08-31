@@ -1,3 +1,5 @@
+using Autodesk.Revit.DB;
+
 namespace GeometryUtils;
 
 /// <summary>Закрытие разрывов ломаной петли: угол — всегда дотяг, иначе вставка ребра или середина коллинеарных.</summary>
@@ -25,8 +27,8 @@ public static class LoopGapCloser
         }
 
         int count = segments.Count;
-        var starts = new TopologyPoint[count];
-        var ends = new TopologyPoint[count];
+        var starts = new XYZ[count];
+        var ends = new XYZ[count];
 
         for (int idx = 0; idx < count; idx++)
         {
@@ -62,7 +64,7 @@ public static class LoopGapCloser
                     ends[next],
                     parallelTolerance,
                     collinearPerp,
-                    out TopologyPoint mid))
+                    out XYZ mid))
             {
                 ends[idx] = mid;
                 starts[next] = mid;
@@ -76,7 +78,7 @@ public static class LoopGapCloser
                     starts[next],
                     ends[next],
                     intersectionEpsilon,
-                    out TopologyPoint hit))
+                    out XYZ hit))
             {
                 ends[idx] = hit;
                 starts[next] = hit;
@@ -111,19 +113,16 @@ public static class LoopGapCloser
     }
 
     private static bool TryCollinearMid(
-        TopologyPoint startA,
-        TopologyPoint endA,
-        TopologyPoint startB,
-        TopologyPoint endB,
+        XYZ startA,
+        XYZ endA,
+        XYZ startB,
+        XYZ endB,
         double parallelTolerance,
         double collinearPerp,
-        out TopologyPoint mid)
+        out XYZ mid)
     {
-        mid = default;
-        TopologyPoint directionA = (endA - startA).Normalize();
-        TopologyPoint directionB = (endB - startB).Normalize();
-
-        if (directionA.IsZeroLength() || directionB.IsZeroLength())
+        mid = XYZ.Zero;
+        if (!TryUnit(startA, endA, out XYZ directionA) || !TryUnit(startB, endB, out XYZ directionB))
         {
             return false;
         }
@@ -143,23 +142,20 @@ public static class LoopGapCloser
     }
 
     private static bool TryCornerHit(
-        TopologyPoint startA,
-        TopologyPoint endA,
-        TopologyPoint startB,
-        TopologyPoint endB,
+        XYZ startA,
+        XYZ endA,
+        XYZ startB,
+        XYZ endB,
         double intersectionEpsilon,
-        out TopologyPoint hit)
+        out XYZ hit)
     {
-        hit = default;
-        TopologyPoint directionA = (endA - startA).Normalize();
-        TopologyPoint directionB = (endB - startB).Normalize();
-
-        if (directionA.IsZeroLength() || directionB.IsZeroLength())
+        hit = XYZ.Zero;
+        if (!TryUnit(startA, endA, out XYZ directionA) || !TryUnit(startB, endB, out XYZ directionB))
         {
             return false;
         }
 
-        TopologyPoint? intersection = PlanarMath.LineIntersection(
+        XYZ? intersection = PlanarMath.LineIntersection(
             startA, directionA, startB, directionB, intersectionEpsilon);
 
         if (intersection is null)
@@ -167,7 +163,7 @@ public static class LoopGapCloser
             return false;
         }
 
-        hit = intersection.Value;
+        hit = intersection;
         double gapA = GapToSpan(startA, endA, directionA, hit);
         double gapB = GapToSpan(startB, endB, directionB, hit);
 
@@ -175,14 +171,27 @@ public static class LoopGapCloser
     }
 
     private static double GapToSpan(
-        TopologyPoint start, TopologyPoint end, TopologyPoint direction, TopologyPoint hit)
+        XYZ start, XYZ end, XYZ direction, XYZ hit)
     {
-        double alongStart = start.Dot(direction);
-        double alongEnd = end.Dot(direction);
-        double alongHit = hit.Dot(direction);
+        double alongStart = start.DotProduct(direction);
+        double alongEnd = end.DotProduct(direction);
+        double alongHit = hit.DotProduct(direction);
         double alongMin = Math.Min(alongStart, alongEnd);
         double alongMax = Math.Max(alongStart, alongEnd);
 
         return alongHit < alongMin ? alongMin - alongHit : alongHit > alongMax ? alongHit - alongMax : 0;
+    }
+
+    private static bool TryUnit(XYZ start, XYZ end, out XYZ direction)
+    {
+        XYZ delta = end - start;
+        if (delta.IsZeroLength())
+        {
+            direction = XYZ.Zero;
+            return false;
+        }
+
+        direction = delta.Normalize();
+        return true;
     }
 }

@@ -124,10 +124,10 @@ internal static partial class RoomLineMerger
         }
 
         (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = SegmentMergePredicate.ProjectInto(
-            TopologyXyz.ToTopologyPoint(frame.Direction),
-            TopologyXyz.ToTopologyPoint(frame.Perpendicular),
-            TopologyXyz.ToTopologyPoint(item.Direction),
-            TopologyXyz.ToTopologyPoint(item.Perpendicular),
+            frame.Direction,
+            frame.Perpendicular,
+            item.Direction,
+            item.Perpendicular,
             item.AlongMin,
             item.AlongMax,
             item.PerpOffset);
@@ -155,10 +155,10 @@ internal static partial class RoomLineMerger
         }
 
         (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = SegmentMergePredicate.ProjectInto(
-            TopologyXyz.ToTopologyPoint(frame.Direction),
-            TopologyXyz.ToTopologyPoint(frame.Perpendicular),
-            TopologyXyz.ToTopologyPoint(item.Direction),
-            TopologyXyz.ToTopologyPoint(item.Perpendicular),
+            frame.Direction,
+            frame.Perpendicular,
+            item.Direction,
+            item.Perpendicular,
             item.AlongMin,
             item.AlongMax,
             item.PerpOffset);

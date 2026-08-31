@@ -1,3 +1,5 @@
+using Autodesk.Revit.DB;
+
 namespace GeometryUtils;
 
 /// <summary>
@@ -95,8 +97,8 @@ public static class WallContourRayCloser
 
         foreach (WallContourSourceSegment source in segments)
         {
-            TopologyPoint delta = source.End - source.Start;
-            double length = delta.Length;
+            XYZ delta = source.End - source.Start;
+            double length = delta.GetLength();
 
             if (length <= tolerance)
             {
@@ -138,12 +140,12 @@ public static class WallContourRayCloser
             {
                 OrientedSegment right = segments[rightIndex];
 
-                if (Math.Abs(left.Direction.Cross(right.Direction)) < minTurnSin)
+                if (Math.Abs(PlanarMath.CrossZ(left.Direction, right.Direction)) < minTurnSin)
                 {
                     continue;
                 }
 
-                TopologyPoint? hit = PlanarMath.LineIntersection(
+                XYZ? hit = PlanarMath.LineIntersection(
                     left.Start,
                     left.Vector,
                     right.Start,
@@ -155,8 +157,8 @@ public static class WallContourRayCloser
                     continue;
                 }
 
-                double onLeft = (hit.Value - left.Start).Dot(left.Direction);
-                double onRight = (hit.Value - right.Start).Dot(right.Direction);
+                double onLeft = (hit - left.Start).DotProduct(left.Direction);
+                double onRight = (hit - right.Start).DotProduct(right.Direction);
 
                 if (!PlanarMath.IsWithinSegmentBand(onLeft, left.Length, maxExtension)
                     || !PlanarMath.IsWithinSegmentBand(onRight, right.Length, maxExtension))
@@ -198,7 +200,7 @@ public static class WallContourRayCloser
         double?[] startParam = (double?[])corners.StartParam.Clone();
         double?[] endParam = (double?[])corners.EndParam.Clone();
 
-        var tips = new List<(int SegIndex, bool IsStart, TopologyPoint Tip)>();
+        var tips = new List<(int SegIndex, bool IsStart, XYZ Tip)>();
 
         for (int index = 0; index < count; index++)
         {
@@ -210,11 +212,11 @@ public static class WallContourRayCloser
 
         for (int tipA = 0; tipA < tips.Count; tipA++)
         {
-            (int segA, bool isStartA, TopologyPoint pointA) = tips[tipA];
+            (int segA, bool isStartA, XYZ pointA) = tips[tipA];
 
             for (int tipB = tipA + 1; tipB < tips.Count; tipB++)
             {
-                (int segB, bool isStartB, TopologyPoint pointB) = tips[tipB];
+                (int segB, bool isStartB, XYZ pointB) = tips[tipB];
 
                 if (segA == segB)
                 {
@@ -229,7 +231,7 @@ public static class WallContourRayCloser
 
                 OrientedSegment left = segments[segA];
                 OrientedSegment right = segments[segB];
-                double distance = (pointA - pointB).Length;
+                double distance = (pointA - pointB).GetLength();
 
                 if (distance > maxExtension)
                 {
@@ -238,7 +240,7 @@ public static class WallContourRayCloser
 
                 // Почти параллельные оси мостятся только по совпавшим торцам: разрыв фасада между
                 // ними — не угол, а вершина пологого излома существует только там, где торцы сошлись.
-                if (Math.Abs(left.Direction.Cross(right.Direction)) < minTurnSin && distance > coincidentTip)
+                if (Math.Abs(PlanarMath.CrossZ(left.Direction, right.Direction)) < minTurnSin && distance > coincidentTip)
                 {
                     continue;
                 }
@@ -261,9 +263,9 @@ public static class WallContourRayCloser
             _ = matched.Add(tipA);
             _ = matched.Add(tipB);
 
-            (int segA, bool isStartA, TopologyPoint pointA) = tips[tipA];
-            (int segB, bool isStartB, TopologyPoint pointB) = tips[tipB];
-            TopologyPoint midpoint = (pointA + pointB) * 0.5;
+            (int segA, bool isStartA, XYZ pointA) = tips[tipA];
+            (int segB, bool isStartB, XYZ pointB) = tips[tipB];
+            XYZ midpoint = (pointA + pointB) * 0.5;
 
             AssignBridgeParam(segments[segA], segA, isStartA, midpoint, startParam, endParam);
             AssignBridgeParam(segments[segB], segB, isStartB, midpoint, startParam, endParam);
@@ -288,7 +290,7 @@ public static class WallContourRayCloser
         }
 
         OrientedSegment segment = segments[index];
-        TopologyPoint tip = isStart ? segment.Start : segment.End;
+        XYZ tip = isStart ? segment.Start : segment.End;
         (OrientedSegment? nearest, _) = FindNearestNonParallel(tip, segment, segments, index, minTurnSin);
 
         return nearest is null || !DiagnoseConjugacyReject(segment, nearest, maxExtension, hangingIsStart: isStart);
@@ -298,11 +300,11 @@ public static class WallContourRayCloser
         OrientedSegment segment,
         int index,
         bool isStart,
-        TopologyPoint midpoint,
+        XYZ midpoint,
         double?[] startParam,
         double?[] endParam)
     {
-        double param = (midpoint - segment.Start).Dot(segment.Direction);
+        double param = (midpoint - segment.Start).DotProduct(segment.Direction);
 
         if (isStart)
         {
@@ -429,8 +431,8 @@ public static class WallContourRayCloser
                 continue;
             }
 
-            TopologyPoint edgeStart = segment.Start + (segment.Direction * start.Value);
-            TopologyPoint edgeEnd = segment.Start + (segment.Direction * end.Value);
+            XYZ edgeStart = segment.Start + (segment.Direction * start.Value);
+            XYZ edgeEnd = segment.Start + (segment.Direction * end.Value);
             edges.Add(new WallContourEdge(
                 edgeStart,
                 edgeEnd,
@@ -450,7 +452,7 @@ public static class WallContourRayCloser
     /// Исключает «мимо торца хоста» и ложный L «рядом со Start, но проекция в середине».
     /// </summary>
     private static bool IsNearOtherEndpoint(
-        TopologyPoint tip,
+        XYZ tip,
         IReadOnlyList<OrientedSegment> segments,
         int selfIndex,
         double tolerance,
@@ -466,20 +468,20 @@ public static class WallContourRayCloser
 
             OrientedSegment other = segments[index];
 
-            if (Math.Abs(segments[selfIndex].Direction.Cross(other.Direction)) < minTurnSin)
+            if (Math.Abs(PlanarMath.CrossZ(segments[selfIndex].Direction, other.Direction)) < minTurnSin)
             {
                 continue;
             }
 
-            double param = (tip - other.Start).Dot(other.Direction);
+            double param = (tip - other.Start).DotProduct(other.Direction);
 
-            if ((tip - other.Start).Length <= tolerance
+            if ((tip - other.Start).GetLength() <= tolerance
                 && (alongEndpointTolerance <= 0 || Math.Abs(param) <= alongEndpointTolerance))
             {
                 return true;
             }
 
-            if ((tip - other.End).Length <= tolerance
+            if ((tip - other.End).GetLength() <= tolerance
                 && (alongEndpointTolerance <= 0
                     || Math.Abs(param - other.Length) <= alongEndpointTolerance))
             {
@@ -515,11 +517,11 @@ public static class WallContourRayCloser
             }
 
             bool bothT = tStub.AtStart && tStub.AtEnd;
-            TopologyPoint freeTip = tStub.AtStart && !tStub.AtEnd
+            XYZ freeTip = tStub.AtStart && !tStub.AtEnd
                 ? segment.End
                 : tStub.AtEnd && !tStub.AtStart
                     ? segment.Start
-                    : default;
+                    : XYZ.Zero;
 
             // maxExtension — евклид до торца L; tipTolerance — вдоль оси у matched endpoint (column past host).
             bool freeHasLNeighbor = !bothT
@@ -582,7 +584,7 @@ public static class WallContourRayCloser
                 continue;
             }
 
-            TopologyPoint otherTip = hang.IsStartEnd ? self.End : self.Start;
+            XYZ otherTip = hang.IsStartEnd ? self.End : self.Start;
 
             // Как DropInteriorSpurs free tip: евклид ≤ ray, вдоль ≤ tipTolerance.
             if (IsNearOtherEndpoint(
@@ -608,7 +610,7 @@ public static class WallContourRayCloser
 
                 OrientedSegment other = segments[index];
 
-                if (Math.Abs(self.Direction.Cross(other.Direction)) < minTurnSin)
+                if (Math.Abs(PlanarMath.CrossZ(self.Direction, other.Direction)) < minTurnSin)
                 {
                     continue;
                 }
@@ -673,7 +675,7 @@ public static class WallContourRayCloser
 
             OrientedSegment other = segments[index];
 
-            if (Math.Abs(segment.Direction.Cross(other.Direction)) < minTurnSin)
+            if (Math.Abs(PlanarMath.CrossZ(segment.Direction, other.Direction)) < minTurnSin)
             {
                 continue;
             }
@@ -723,7 +725,7 @@ public static class WallContourRayCloser
                 continue;
             }
 
-            if (Math.Abs(segment.Direction.Cross(other.Direction)) > maxParallelStubSin)
+            if (Math.Abs(PlanarMath.CrossZ(segment.Direction, other.Direction)) > maxParallelStubSin)
             {
                 continue;
             }
@@ -755,7 +757,7 @@ public static class WallContourRayCloser
         int index,
         double minTurnSin)
     {
-        TopologyPoint tip = isStart ? segment.Start : segment.End;
+        XYZ tip = isStart ? segment.Start : segment.End;
         (_, double distance) = FindNearestNonParallel(tip, segment, segments, index, minTurnSin);
 
         return new WallContourHangInfo(segment.Source.SourceId, tip, isStart, distance);
@@ -772,7 +774,7 @@ public static class WallContourRayCloser
         double maxExtension,
         bool hangingIsStart)
     {
-        TopologyPoint? hit = PlanarMath.LineIntersection(
+        XYZ? hit = PlanarMath.LineIntersection(
             self.Start,
             self.Vector,
             other.Start,
@@ -784,8 +786,8 @@ public static class WallContourRayCloser
             return false;
         }
 
-        double onSelf = (hit.Value - self.Start).Dot(self.Direction);
-        double onOther = (hit.Value - other.Start).Dot(other.Direction);
+        double onSelf = (hit - self.Start).DotProduct(self.Direction);
+        double onOther = (hit - other.Start).DotProduct(other.Direction);
 
         if (!PlanarMath.IsWithinSegmentBand(onSelf, self.Length, maxExtension)
             || !PlanarMath.IsWithinSegmentBand(onOther, other.Length, maxExtension)
@@ -803,7 +805,7 @@ public static class WallContourRayCloser
     }
 
     private static (OrientedSegment? Nearest, double Distance) FindNearestNonParallel(
-        TopologyPoint point,
+        XYZ point,
         OrientedSegment self,
         IReadOnlyList<OrientedSegment> segments,
         int selfIndex,
@@ -821,7 +823,7 @@ public static class WallContourRayCloser
 
             OrientedSegment other = segments[index];
 
-            if (Math.Abs(self.Direction.Cross(other.Direction)) < minTurnSin)
+            if (Math.Abs(PlanarMath.CrossZ(self.Direction, other.Direction)) < minTurnSin)
             {
                 continue;
             }
@@ -855,11 +857,11 @@ public static class WallContourRayCloser
 
     private sealed record OrientedSegment(
         WallContourSourceSegment Source,
-        TopologyPoint Start,
-        TopologyPoint End,
-        TopologyPoint Direction,
+        XYZ Start,
+        XYZ End,
+        XYZ Direction,
         double Length)
     {
-        public TopologyPoint Vector => End - Start;
+        public XYZ Vector => End - Start;
     }
 }

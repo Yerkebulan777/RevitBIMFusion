@@ -159,10 +159,10 @@ internal static class RoomHolePairResolver
         RoomLine other = ReferenceEquals(longer, left) ? right : left;
 
         (_, _, double projectedPerp) = SegmentMergePredicate.ProjectInto(
-            TopologyXyz.ToTopologyPoint(longer.Direction),
-            TopologyXyz.ToTopologyPoint(longer.Perpendicular),
-            TopologyXyz.ToTopologyPoint(other.Direction),
-            TopologyXyz.ToTopologyPoint(other.Perpendicular),
+            longer.Direction,
+            longer.Perpendicular,
+            other.Direction,
+            other.Perpendicular,
             other.AlongMin,
             other.AlongMax,
             other.PerpOffset);

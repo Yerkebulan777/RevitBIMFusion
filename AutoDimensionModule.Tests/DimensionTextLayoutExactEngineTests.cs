@@ -350,7 +350,7 @@ public class DimensionTextLayoutExactEngineTests
         DimensionTextLayoutLine line = HorizontalLine(
             DimensionTextChainKind.Room, Up, Long(0, 0), Long(1, 40), Long(2, 80));
         var blockers = new[] { Box(38.5, -2.1, 41.5, 2.1) };
-        var existingLeaders = new[] { new PlanarSegment(new TopologyPoint(0, 0), new TopologyPoint(80, 8)) };
+        var existingLeaders = new[] { new PlanarSegment(new XYZ(0, 0, 0), new XYZ(80, 8, 0)) };
 
         IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, Default(), blockers, leaderObstacles: existingLeaders);
 
@@ -464,8 +464,8 @@ public class DimensionTextLayoutExactEngineTests
             }
 
             var leader = new PlanarSegment(
-                TopologyXyz.ToTopologyPoint(line.Segments[decision.SegmentIndex].Center),
-                TopologyXyz.ToTopologyPoint(decision.Position));
+                line.Segments[decision.SegmentIndex].Center,
+                decision.Position);
             foreach (PlanarSegment other in leaders)
             {
                 Assert.False(

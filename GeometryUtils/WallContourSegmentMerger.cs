@@ -1,3 +1,5 @@
+using Autodesk.Revit.DB;
+
 namespace GeometryUtils;
 
 /// <summary>
@@ -57,24 +59,24 @@ public static class WallContourSegmentMerger
     {
         // Направление группы: стена ≥ minGuideWidth (толще обшивки); иначе самый длинный.
         WallContourSourceSegment guide = PickGuide(bucket, minGuideWidth);
-        TopologyPoint canonical = CanonicalDirection(guide.WallDirection);
+        XYZ canonical = CanonicalDirection(guide.WallDirection);
 
         var oriented = new List<LayeredSegment>(bucket.Count);
         for (int index = 0; index < bucket.Count; index++)
         {
             WallContourSourceSegment segment = bucket[index];
-            TopologyPoint start = segment.Start;
-            TopologyPoint end = segment.End;
+            XYZ start = segment.Start;
+            XYZ end = segment.End;
 
             // Если направление сегмента антипараллельно каноническому — меняем концы местами,
             // чтобы параметр вдоль оси рос от start к end.
-            if (segment.WallDirection.Dot(canonical) < 0)
+            if (segment.WallDirection.DotProduct(canonical) < 0)
             {
                 (start, end) = (end, start);
             }
 
-            double tStart = start.Dot(canonical);
-            double tEnd = end.Dot(canonical);
+            double tStart = start.DotProduct(canonical);
+            double tEnd = end.DotProduct(canonical);
 
             if (tEnd < tStart)
             {
@@ -82,7 +84,7 @@ public static class WallContourSegmentMerger
             }
 
             // Перпендикулярный сдвиг: 2D cross-произведение даёт signed offset прямой от начала координат.
-            double perpOffset = start.Cross(canonical);
+            double perpOffset = PlanarMath.CrossZ(start, canonical);
 
             oriented.Add(new LayeredSegment(segment, tStart, tEnd, perpOffset));
         }
@@ -145,7 +147,7 @@ public static class WallContourSegmentMerger
 
     private static void EmitLayer(
         IReadOnlyList<LayeredSegment> layer,
-        TopologyPoint canonical,
+        XYZ canonical,
         double minGuideWidth,
         List<WallContourSourceSegment> result)
     {
@@ -172,10 +174,10 @@ public static class WallContourSegmentMerger
         WallContourSourceSegment guide = PickGuide(sources, minGuideWidth);
         double mergedPerpOffset = SegmentMergePredicate.WeightedPerpOffset(projected);
 
-        var perpendicular = new TopologyPoint(-canonical.Y, canonical.X);
-        TopologyPoint origin = perpendicular * -mergedPerpOffset;
-        TopologyPoint mergedStart = origin + (canonical * tMin);
-        TopologyPoint mergedEnd = origin + (canonical * tMax);
+        var perpendicular = new XYZ(-canonical.Y, canonical.X, 0);
+        XYZ origin = perpendicular * -mergedPerpOffset;
+        XYZ mergedStart = origin + (canonical * tMin);
+        XYZ mergedEnd = origin + (canonical * tMax);
 
         result.Add(new WallContourSourceSegment(
             guide.SourceId,
@@ -225,18 +227,23 @@ public static class WallContourSegmentMerger
 
     // Ключ направления: округлённые компоненты канонического направления. Канонизация приводит
     // (0,1) и (0,-1) к одному ключу; округление ×1000 подавляет шум нормализации (0.9998 и т.п.).
-    private static long GetDirectionKey(TopologyPoint direction)
+    private static long GetDirectionKey(XYZ direction)
     {
-        TopologyPoint canonical = CanonicalDirection(direction);
+        XYZ canonical = CanonicalDirection(direction);
         long dx = (long)Math.Round(canonical.X * 1000, MidpointRounding.AwayFromZero);
         long dy = (long)Math.Round(canonical.Y * 1000, MidpointRounding.AwayFromZero);
         return (dy << 32) ^ (uint)dx;
     }
 
-    private static TopologyPoint CanonicalDirection(TopologyPoint direction)
+    private static XYZ CanonicalDirection(XYZ direction)
     {
         // Нормализуем и поворачиваем так, чтобы первая ненулевая компонента была ≥ 0.
-        TopologyPoint normalized = direction.Normalize();
+        if (direction.IsZeroLength())
+        {
+            return XYZ.Zero;
+        }
+
+        XYZ normalized = direction.Normalize();
 
         return Math.Abs(normalized.X) > 1e-9
             ? normalized.X < 0 ? normalized.Negate() : normalized

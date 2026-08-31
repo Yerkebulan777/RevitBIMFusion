@@ -15,7 +15,7 @@ Revit add-in (2019–2026): export, WorkerBridge, auto-dimension. Explicit compo
 ```
 RevitBIMFusion/           Host
 CommonUtils/              Logging, files
-GeometryUtils/            Pure 2D geometry
+GeometryUtils/            Planar 2D geometry (XYZ / Revit API)
 RevitUtils/               Revit helpers
 DrawingExportModule/      Export (PDF, DWG, NWC, IFC, DATA)
 WorkerBridge/             XML contract

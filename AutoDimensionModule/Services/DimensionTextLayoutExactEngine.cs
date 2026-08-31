@@ -388,8 +388,8 @@ internal sealed class DimensionTextLayoutExactEngine
         foreach (PlanarSegment existing in _leaders)
         {
             if (PlanarMath.SegmentsProperlyIntersect(
-                TopologyXyz.ToTopologyPoint(origin),
-                TopologyXyz.ToTopologyPoint(textPosition),
+                origin,
+                textPosition,
                 existing.Start,
                 existing.End,
                 1e-9))
@@ -405,7 +405,7 @@ internal sealed class DimensionTextLayoutExactEngine
     {
         if (TryLeaderOrigin(segmentIndex, textPosition, out XYZ origin))
         {
-            _leaders.Add(new PlanarSegment(TopologyXyz.ToTopologyPoint(origin), TopologyXyz.ToTopologyPoint(textPosition)));
+            _leaders.Add(new PlanarSegment(origin, textPosition));
         }
     }
 
