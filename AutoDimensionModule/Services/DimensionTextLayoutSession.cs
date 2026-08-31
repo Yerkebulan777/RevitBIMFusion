@@ -117,6 +117,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         foreach (TextOutline outline in _placedOutlines)
         {
             XYZ[] corners = outline.ToSection(cutZ).Corners(cutZ);
+
             for (int i = 0; i < corners.Length; i++)
             {
                 XYZ start = corners[i];

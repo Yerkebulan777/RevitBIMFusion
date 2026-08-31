@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Services;
 // Bbox вида не проверяем по Z — collector уже оставил только видимые на плане.
 internal readonly struct PlanSectionOutline(Outline outline)
 {
-    private const double Epsilon = 1e-6;
+    private const double Epsilon = 1e-7;
     private const double ZHalfExtent = 5.0;
 
     private readonly Outline _outline = outline;
@@ -29,12 +29,7 @@ internal readonly struct PlanSectionOutline(Outline outline)
         ];
     }
 
-    internal static PlanSectionOutline FromLine(
-        XYZ start,
-        XYZ end,
-        double alongMargin,
-        double perpendicularMargin,
-        double cutZ)
+    internal static PlanSectionOutline FromLine(XYZ start, XYZ end, double alongMargin, double perpendicularMargin, double cutZ)
     {
         XYZ delta = new(end.X - start.X, end.Y - start.Y, 0);
         XYZ along = delta.IsZeroLength() ? XYZ.BasisX : delta.Normalize();
@@ -85,8 +80,7 @@ internal readonly struct PlanSectionOutline(Outline outline)
         return new PlanSectionOutline(outline);
     }
 
-    internal bool Intersects(PlanSectionOutline other) =>
-        _outline is not null && other._outline is not null && _outline.Intersects(other._outline, 0);
+    internal bool Intersects(PlanSectionOutline other) => _outline is not null && other._outline is not null && _outline.Intersects(other._outline, 0);
 
     private static void EnsureSize(ref double min, ref double max)
     {

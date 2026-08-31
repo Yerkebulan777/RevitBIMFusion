@@ -18,6 +18,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
     private readonly List<PlanarSegment> _leaders = [.. _input.LeaderObstacles];
     private readonly TextLayoutDecision[] _decisions = new TextLayoutDecision[_input.Line.Segments.Count];
 
+
     // First-fit: каждую цифру слева направо вдоль цепочки.
     internal IReadOnlyList<TextLayoutDecision> Run()
     {
@@ -68,6 +69,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         for (int cell = 0; cell < LeaderCells; cell++)
         {
             double v = (LeaderStartHeights + (cell * LeaderStepHeights)) * height;
+
             if (Try(index, v, width, height, leader: true))
             {
                 return true;
