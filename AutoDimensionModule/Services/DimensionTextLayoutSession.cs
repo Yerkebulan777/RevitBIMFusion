@@ -34,6 +34,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         foreach (TextOutline text in placedTextOutlines)
         {
             PlanSectionOutline box = text.ToSection(hosts.CutElevation);
+
             if (searchArea.Intersects(box))
             {
                 obstacles.Add(box);
@@ -48,6 +49,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         {
             if (!textWidthMeasurer.TryMeasureGlyphMetrics(dimension, handles[idx], out DimensionTextGlyphMetrics metrics))
             {
+                // Если не удалось измерить метрики, используем размеры по умолчанию из sizing
                 glyphMetrics[idx] = new DimensionTextGlyphMetrics(sizing.Width, sizing.Height, sizing.Clearance, default);
             }
             else
@@ -59,6 +61,8 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         }
 
         var input = new TextLayoutInput(line, sizing, widths, obstacles, _placedLeaders, hosts.CutElevation);
+
+        // Запустите движок макета, чтобы определить расположение каждого сегмента текста
 
         foreach (TextLayoutDecision decision in TextLayoutEngine.Run(input))
         {
@@ -84,6 +88,8 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         }
 
         placedTextOutlines.Add(decision.Outline);
+
+        // Подтвердите положение текста, считав его обратно из размерного элемента
         if (DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
         {
             XYZ confirmedPosition = new(position.X, position.Y, hosts.CutElevation);
@@ -93,9 +99,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         }
         else
         {
-            logger?.LogWarning(
-                "dimensions text outline skip: dimension {DimensionId}, confirmed text position unavailable",
-                dimension.Id);
+            logger?.LogWarning("dimensions text outline skip: dimension {DimensionId}, confirmed text position unavailable", dimension.Id);
         }
 
         return true;
