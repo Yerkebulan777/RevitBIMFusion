@@ -40,21 +40,25 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         var glyphMetrics = new DimensionTextGlyphMetrics[line.Segments.Count];
         double[] widths = new double[line.Segments.Count];
 
-        for (int i = 0; i < line.Segments.Count; i++)
+        for (int idx = 0; idx < line.Segments.Count; idx++)
         {
-            glyphMetrics[i] = !textWidthMeasurer.TryMeasureGlyphMetrics(dimension, handles[i], out DimensionTextGlyphMetrics metrics)
-                ? new DimensionTextGlyphMetrics(sizing.Width, sizing.Height, sizing.Clearance, default)
-                : metrics;
+            if (!textWidthMeasurer.TryMeasureGlyphMetrics(dimension, handles[idx], out DimensionTextGlyphMetrics metrics))
+            {
+                glyphMetrics[idx] = new DimensionTextGlyphMetrics(sizing.Width, sizing.Height, sizing.Clearance, default);
+            }
+            else
+            {
+                glyphMetrics[idx] = metrics;
+            }
 
-            widths[i] = glyphMetrics[i].Width;
+            widths[idx] = glyphMetrics[idx].Width;
         }
 
         var input = new TextLayoutInput(line, sizing, widths, obstacles, _placedLeaders);
 
         foreach (TextLayoutDecision decision in TextLayoutEngine.Run(input))
         {
-            if (Write(dimension, handles[decision.SegmentIndex], decision, glyphMetrics[decision.SegmentIndex])
-                && decision.RequiresLeader)
+            if (Write(dimension, handles[decision.SegmentIndex], decision, glyphMetrics[decision.SegmentIndex]) && decision.RequiresLeader)
             {
                 _placedLeaders.Add(new PlanarSegment(line.Segments[decision.SegmentIndex].Center, decision.Position));
             }
