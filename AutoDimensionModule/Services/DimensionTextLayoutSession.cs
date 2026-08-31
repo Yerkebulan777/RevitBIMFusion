@@ -6,37 +6,29 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal sealed class DimensionTextLayoutSession(
-    DimensionTextWidthMeasurer textWidthMeasurer,
-    PlanHostSnapshot hosts,
-    List<TextOutline> _placedTextOutlines,
-    ILogger? logger,
-    DimensionTextLayoutOptions _textLayoutOptions)
+internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer textWidthMeasurer, PlanHostSnapshot hosts, List<TextOutline> _placedTextOutlines, ILogger? logger, DimensionTextLayoutOptions _textLayoutOptions)
 {
-    private static readonly double AlongMarginFt = UnitManager.MmToFoot(1500);
-    private static readonly double PerpendicularMarginFt = UnitManager.MmToFoot(3000);
+    private static readonly double _alongMarginFt = UnitManager.MmToFoot(1500);
+    private static readonly double _perpendicularMarginFt = UnitManager.MmToFoot(3000);
     private readonly List<PlanarSegment> _placedLeaders = [];
 
     internal List<TextOutline> PlacedOutlines { get; } = [];
 
-    internal void Place(
-        Dimension dimension,
-        DimensionTextLayoutContext context,
-        List<DimensionTextLayoutSegment> layoutSegments,
-        List<DimensionSegment?> handles)
+    internal void Place(Dimension dimension, DimensionTextLayoutContext context, List<DimensionTextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
     {
         TextOutlineSizing sizing = textWidthMeasurer.MeasureReferenceOutline();
-        var line = new DimensionTextLayoutLine(
-            TopologyXyz.ToTopologyPoint(context.Along),
-            TopologyXyz.ToTopologyPoint(context.Perpendicular),
-            context.Kind,
-            layoutSegments);
+
+        var line = new DimensionTextLayoutLine(TopologyXyz.ToTopologyPoint(context.Along), TopologyXyz.ToTopologyPoint(context.Perpendicular), context.Kind, layoutSegments);
         DimensionTextSearchArea searchArea = SearchArea(dimension, layoutSegments);
         TopologyPoint along = TopologyXyz.ToTopologyPoint(context.Along);
+
         IReadOnlyList<PlanElementOutline> nearbyElements = hosts.CollectObstacles(along, searchArea);
+
         int chainStartIndex = _placedTextOutlines.Count;
         IReadOnlyList<TextOutline> foreignTexts = searchArea.CollectForeignTextObstacles(_placedTextOutlines, chainStartIndex);
+
         var textBoxes = new List<PlanElementOutline>(foreignTexts.Count + line.Segments.Count);
+
         foreach (TextOutline text in foreignTexts)
         {
             textBoxes.Add(text.ToWorldBox());
@@ -126,13 +118,13 @@ internal sealed class DimensionTextLayoutSession(
             return DimensionTextSearchArea.FromLine(
                 TopologyXyz.ToTopologyPoint(curve.GetEndPoint(0)),
                 TopologyXyz.ToTopologyPoint(curve.GetEndPoint(1)),
-                AlongMarginFt,
-                PerpendicularMarginFt);
+                _alongMarginFt,
+                _perpendicularMarginFt);
         }
 
         TopologyPoint first = layoutSegments[0].Center;
         TopologyPoint last = layoutSegments[^1].Center;
-        return DimensionTextSearchArea.FromLine(first, last, AlongMarginFt, PerpendicularMarginFt);
+        return DimensionTextSearchArea.FromLine(first, last, _alongMarginFt, _perpendicularMarginFt);
     }
 
     private static XYZ ToXyz(TopologyPoint point, Dimension dimension)
