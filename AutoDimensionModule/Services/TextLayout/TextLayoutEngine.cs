@@ -18,6 +18,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
     private readonly List<PlanarSegment> _leaders = [.. _input.LeaderObstacles];
     private readonly TextLayoutDecision[] _decisions = new TextLayoutDecision[_input.Line.Segments.Count];
 
+    // First-fit: каждую цифру слева направо вдоль цепочки.
     internal IReadOnlyList<TextLayoutDecision> Run()
     {
         foreach (int index in SortedByAlong(_input.Line.Segments))
@@ -33,6 +34,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         return _decisions;
     }
 
+    // На линии без выноски, если пролёт достаточно широкий и центр свободен.
     private bool TryOnLine(int index)
     {
         TextLayoutSegment segment = _input.Line.Segments[index];
@@ -42,6 +44,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         return segment.Length >= width + (2 * _epsilonFt) && Try(index, 0, width, height, leader: false);
     }
 
+    // Ряды ±2h, ±4h, ±6h с выноской; первый свободный.
     private bool TryOnRows(int index)
     {
         double width = _input.TextWidths[index];
@@ -57,6 +60,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         return false;
     }
 
+    // Шесть ячеек на +v с выноской: 8h, шаг 1.5h.
     private bool TryOnLeader(int index)
     {
         double width = _input.TextWidths[index];
@@ -73,6 +77,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         return false;
     }
 
+    // Принять offset v, если бокс глифа и выноска свободны; затем занять слот.
     private bool Try(int index, double v, double width, double height, bool leader)
     {
         XYZ origin = _input.Line.Segments[index].Center;
@@ -96,8 +101,10 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         return true;
     }
 
+    // Кандидат пересекает занятый Outline (касание = коллизия).
     private bool Hits(PlanSectionOutline candidate) => _boxes.Exists(candidate.Intersects);
 
+    // Новая выноска пересекает уже стоящую внутренностями.
     private bool LeaderCrosses(XYZ origin, XYZ position)
     {
         foreach (PlanarSegment existing in _leaders)
@@ -111,6 +118,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         return false;
     }
 
+    // Индексы пролётов по координате вдоль линии, затем по исходному индексу.
     private int[] SortedByAlong(IReadOnlyList<TextLayoutSegment> segments)
     {
         int[] order = new int[segments.Count];
@@ -128,13 +136,16 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         return order;
     }
 
+    // Решение «нет места» для пролёта без свободного слота.
     private static TextLayoutDecision Missed(int index) => new(index, false, XYZ.Zero, new TextOutline(XYZ.Zero, XYZ.BasisX, 0, 0), false);
 
+    // Каноническое направление вдоль линии; BasisX при нулевой длине.
     private static XYZ Along(TextLayoutLine line) =>
         line.Along.IsZeroLength()
             ? XYZ.BasisX
             : VectorHelper.CanonicalGridDirection(line.Along);
 
+    // Единичный перпендикуляр; запасной вариант — Z × along.
     private static XYZ Perpendicular(TextLayoutLine line)
     {
         XYZ along = Along(line);
