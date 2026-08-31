@@ -20,7 +20,7 @@ internal readonly record struct DimensionTextLayoutDecision(int SegmentIndex, bo
 internal sealed record DimensionTextLayoutExactInput(
     DimensionTextLayoutLine Line,
     TextOutlineSizing Sizing,
-    DimensionTextLayoutOptions Options,
+    TextLayoutOptions Options,
     IReadOnlyList<double> TextWidths,
     IReadOnlyList<PlanElementOutline> ElementObstacles,
     IReadOnlyList<PlanElementOutline> TextBoxes,
@@ -31,7 +31,7 @@ internal sealed class DimensionTextLayoutExactEngine
 {
     private readonly DimensionTextLayoutLine _line;
     private readonly TextOutlineSizing _sizing;
-    private readonly DimensionTextLayoutOptions _options;
+    private readonly TextLayoutOptions _options;
     private readonly double _height;
     private readonly double _epsilon;
     private readonly IReadOnlyList<double> _widths;

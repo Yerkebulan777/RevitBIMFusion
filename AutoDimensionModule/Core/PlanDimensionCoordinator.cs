@@ -45,7 +45,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         settings.HorizontalDimensionTypeName = options.HorizontalDimensionType.Name;
         settings.VerticalDimensionTypeName = options.VerticalDimensionType.Name;
         PlanDimensionSettingsStore.Save(settings, logger);
-        DimensionTextLayoutOptions textLayoutOptions = DimensionTextLayoutOptions.Create(settings.TextLayout, logger);
+        TextLayoutOptions textLayoutOptions = TextLayoutOptions.Create(settings.TextLayout, logger);
         Dictionary<ElementId, DimensionTextShiftSizing> textShiftSizings = CreateTextShiftSizings(
             options.HorizontalDimensionType,
             options.VerticalDimensionType,

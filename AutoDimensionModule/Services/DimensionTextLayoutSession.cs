@@ -6,13 +6,13 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer textWidthMeasurer, PlanHostSnapshot hosts, List<TextOutline> placedTextOutlines, ILogger? logger, DimensionTextLayoutOptions _textLayoutOptions)
+internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer textWidthMeasurer, PlanHostSnapshot hosts, List<TextOutline> placedTextOutlines, ILogger? logger, TextLayoutOptions _textLayoutOptions)
 {
     private static readonly double _alongMarginFt = UnitManager.MmToFoot(1500);
     private static readonly double _perpendicularMarginFt = UnitManager.MmToFoot(3000);
     private readonly List<PlanarSegment> _placedLeaders = [];
-
     internal List<TextOutline> PlacedOutlines { get; } = [];
+
 
     internal void Place(Dimension dimension, DimensionTextLayoutContext context, List<DimensionTextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
     {
@@ -110,19 +110,18 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
     private DimensionTextSearchArea SearchArea(Dimension dimension, IReadOnlyList<DimensionTextLayoutSegment> layoutSegments)
     {
         double cutZ = hosts.CutElevation;
+
         if (dimension.Curve is Line { IsBound: true } curve)
         {
             XYZ start = curve.GetEndPoint(0);
             XYZ end = curve.GetEndPoint(1);
-            return DimensionTextSearchArea.FromLine(
-                new XYZ(start.X, start.Y, cutZ),
-                new XYZ(end.X, end.Y, cutZ),
-                _alongMarginFt,
-                _perpendicularMarginFt);
+
+            return DimensionTextSearchArea.FromLine(new XYZ(start.X, start.Y, cutZ), new XYZ(end.X, end.Y, cutZ), _alongMarginFt, _perpendicularMarginFt);
         }
 
         XYZ first = layoutSegments[0].Center;
         XYZ last = layoutSegments[^1].Center;
+
         return DimensionTextSearchArea.FromLine(first, last, _alongMarginFt, _perpendicularMarginFt);
     }
 }

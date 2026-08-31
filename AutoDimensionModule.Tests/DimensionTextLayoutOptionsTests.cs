@@ -10,7 +10,7 @@ public class DimensionTextLayoutOptionsTests
     [Fact]
     public void DefaultsMatchSectionDefaultsAndConvertToFeet()
     {
-        DimensionTextLayoutOptions options = DimensionTextLayoutOptions.Create(new PlanDimensionSettings.TextLayoutSettings(), logger: null);
+        TextLayoutOptions options = TextLayoutOptions.Create(new PlanDimensionSettings.TextLayoutSettings(), logger: null);
 
         Assert.Equal(UnitManager.MmToFoot(1), options.EpsilonFt);
         Assert.Equal([0], options.FitSlots);
@@ -34,7 +34,7 @@ public class DimensionTextLayoutOptionsTests
     {
         var settings = new PlanDimensionSettings.TextLayoutSettings { PerpLevels = [.. levels] };
 
-        DimensionTextLayoutOptions options = DimensionTextLayoutOptions.Create(settings, logger: null);
+        TextLayoutOptions options = TextLayoutOptions.Create(settings, logger: null);
 
         Assert.Equal(Default().PerpLevels, options.PerpLevels);
     }
@@ -44,7 +44,7 @@ public class DimensionTextLayoutOptionsTests
     {
         var settings = new PlanDimensionSettings.TextLayoutSettings { PerpLevels = [] };
 
-        DimensionTextLayoutOptions options = DimensionTextLayoutOptions.Create(settings, logger: null);
+        TextLayoutOptions options = TextLayoutOptions.Create(settings, logger: null);
 
         Assert.Equal(Default().PerpLevels, options.PerpLevels);
     }
@@ -56,7 +56,7 @@ public class DimensionTextLayoutOptionsTests
     {
         var settings = new PlanDimensionSettings.TextLayoutSettings { LeaderColumnGap = gap };
 
-        DimensionTextLayoutOptions options = DimensionTextLayoutOptions.Create(settings, logger: null);
+        TextLayoutOptions options = TextLayoutOptions.Create(settings, logger: null);
 
         Assert.Equal(1.0, options.LeaderColumnGap);
     }
@@ -66,7 +66,7 @@ public class DimensionTextLayoutOptionsTests
     {
         var settings = new PlanDimensionSettings.TextLayoutSettings { CellGap = -0.1 };
 
-        DimensionTextLayoutOptions options = DimensionTextLayoutOptions.Create(settings, logger: null);
+        TextLayoutOptions options = TextLayoutOptions.Create(settings, logger: null);
 
         Assert.Equal(0.5, options.CellGap);
     }
@@ -76,7 +76,7 @@ public class DimensionTextLayoutOptionsTests
     {
         var settings = new PlanDimensionSettings.TextLayoutSettings { LeaderMaxCells = 0 };
 
-        DimensionTextLayoutOptions options = DimensionTextLayoutOptions.Create(settings, logger: null);
+        TextLayoutOptions options = TextLayoutOptions.Create(settings, logger: null);
 
         Assert.Equal(6, options.LeaderMaxCells);
     }
@@ -97,7 +97,7 @@ public class DimensionTextLayoutOptionsTests
             LeaderMaxCells = 3,
         };
 
-        DimensionTextLayoutOptions options = DimensionTextLayoutOptions.Create(settings, logger: null);
+        TextLayoutOptions options = TextLayoutOptions.Create(settings, logger: null);
 
         Assert.Equal(UnitManager.MmToFoot(5), options.EpsilonFt);
         Assert.Equal([1, -1, 3], options.FitSlots);
@@ -113,10 +113,10 @@ public class DimensionTextLayoutOptionsTests
     [Fact]
     public void MissingSectionFallsBackToDefaults()
     {
-        DimensionTextLayoutOptions options = DimensionTextLayoutOptions.Create(null, logger: null);
+        TextLayoutOptions options = TextLayoutOptions.Create(null, logger: null);
 
         Assert.Equal(Default(), options);
     }
 
-    private static DimensionTextLayoutOptions Default() => DimensionTextLayoutOptions.Default;
+    private static TextLayoutOptions Default() => TextLayoutOptions.Default;
 }

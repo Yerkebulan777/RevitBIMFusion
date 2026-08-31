@@ -31,7 +31,7 @@ public enum LeaderSide
 /// Конфигурация точного конвейера раскладки размерного текста (Docs/AutoDimension-TextLayout.md).
 /// Все размеры — футы; множители (ряды, слоты, зазоры колонки) — безразмерные.
 /// </summary>
-internal sealed record DimensionTextLayoutOptions(
+internal sealed record TextLayoutOptions(
     double EpsilonFt,
     IReadOnlyList<int> FitSlots,
     FitObstaclePolicy FitObstaclePolicy,
@@ -44,11 +44,11 @@ internal sealed record DimensionTextLayoutOptions(
     int LeaderMaxCells)
 {
     // Дефолты — только в PlanDimensionSettings.TextLayoutSettings (мм); здесь — производная в футах.
-    internal static DimensionTextLayoutOptions Default { get; } = FromSettings(new PlanDimensionSettings.TextLayoutSettings());
+    internal static TextLayoutOptions Default { get; } = FromSettings(new PlanDimensionSettings.TextLayoutSettings());
 
     // Секция XML хранит мм, граница движка — футы. Нарушение инвариантов I1–I3 —
     // LogError и значения по умолчанию (ошибка в лог, без падения команды).
-    internal static DimensionTextLayoutOptions Create(PlanDimensionSettings.TextLayoutSettings? settings, ILogger? logger)
+    internal static TextLayoutOptions Create(PlanDimensionSettings.TextLayoutSettings? settings, ILogger? logger)
     {
         if (settings is null)
         {
@@ -67,7 +67,7 @@ internal sealed record DimensionTextLayoutOptions(
         return FromSettings(settings);
     }
 
-    private static DimensionTextLayoutOptions FromSettings(PlanDimensionSettings.TextLayoutSettings settings) =>
+    private static TextLayoutOptions FromSettings(PlanDimensionSettings.TextLayoutSettings settings) =>
         new(
             UnitManager.MmToFoot(settings.Epsilon),
             settings.FitSlots ?? [],
