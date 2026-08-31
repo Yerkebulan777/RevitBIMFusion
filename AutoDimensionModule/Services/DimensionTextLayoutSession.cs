@@ -6,7 +6,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer textWidthMeasurer, PlanHostSnapshot hosts, List<TextOutline> _placedTextOutlines, ILogger? logger, DimensionTextLayoutOptions _textLayoutOptions)
+internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer textWidthMeasurer, PlanHostSnapshot hosts, List<TextOutline> placedTextOutlines, ILogger? logger, DimensionTextLayoutOptions _textLayoutOptions)
 {
     private static readonly double _alongMarginFt = UnitManager.MmToFoot(1500);
     private static readonly double _perpendicularMarginFt = UnitManager.MmToFoot(3000);
@@ -16,17 +16,19 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
 
     internal void Place(Dimension dimension, DimensionTextLayoutContext context, List<DimensionTextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
     {
-        TextOutlineSizing sizing = textWidthMeasurer.MeasureReferenceOutline();
-
         XYZ along = new(context.Along.X, context.Along.Y, 0);
 
+        TextOutlineSizing sizing = textWidthMeasurer.MeasureReferenceOutline();
+
         var line = new DimensionTextLayoutLine(along, new XYZ(context.Perpendicular.X, context.Perpendicular.Y, 0), context.Kind, layoutSegments);
+
         DimensionTextSearchArea searchArea = SearchArea(dimension, layoutSegments);
 
         IReadOnlyList<PlanElementOutline> nearbyElements = hosts.CollectObstacles(along, searchArea);
 
-        int chainStartIndex = _placedTextOutlines.Count;
-        IReadOnlyList<TextOutline> foreignTexts = searchArea.CollectForeignTextObstacles(_placedTextOutlines, chainStartIndex);
+        int chainStartIndex = placedTextOutlines.Count;
+
+        IReadOnlyList<TextOutline> foreignTexts = searchArea.CollectForeignTextObstacles(placedTextOutlines, chainStartIndex);
 
         var textBoxes = new List<PlanElementOutline>(foreignTexts.Count + line.Segments.Count);
 
@@ -36,21 +38,15 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         }
 
         var glyphMetrics = new DimensionTextGlyphMetrics[line.Segments.Count];
-        var widths = new double[line.Segments.Count];
+        double[] widths = new double[line.Segments.Count];
         for (int i = 0; i < line.Segments.Count; i++)
         {
             glyphMetrics[i] = GlyphMetrics(dimension, handles[i], sizing);
             widths[i] = glyphMetrics[i].Width;
         }
 
-        var input = new DimensionTextLayoutExactInput(
-            line,
-            sizing,
-            _textLayoutOptions,
-            widths,
-            nearbyElements,
-            textBoxes,
-            _placedLeaders);
+        var input = new DimensionTextLayoutExactInput(line, sizing, _textLayoutOptions, widths, nearbyElements, textBoxes, _placedLeaders);
+
         foreach (DimensionTextLayoutDecision decision in DimensionTextLayoutExactEngine.Plan(input))
         {
             if (Write(dimension, handles[decision.SegmentIndex], decision, glyphMetrics[decision.SegmentIndex]))
@@ -66,13 +62,12 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         }
     }
 
-    private DimensionTextGlyphMetrics GlyphMetrics(
-        Dimension dimension,
-        DimensionSegment? segment,
-        TextOutlineSizing sizing) =>
-        textWidthMeasurer.TryMeasureGlyphMetrics(dimension, segment, out DimensionTextGlyphMetrics metrics)
+    private DimensionTextGlyphMetrics GlyphMetrics(Dimension dimension, DimensionSegment? segment, TextOutlineSizing sizing)
+    {
+        return textWidthMeasurer.TryMeasureGlyphMetrics(dimension, segment, out DimensionTextGlyphMetrics metrics)
             ? metrics
             : new DimensionTextGlyphMetrics(sizing.Width, sizing.Height, sizing.Clearance, default);
+    }
 
     private bool Write(
         Dimension dimension,
@@ -94,7 +89,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
             return false;
         }
 
-        _placedTextOutlines.Add(decision.Outline);
+        placedTextOutlines.Add(decision.Outline);
         if (DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
         {
             PlacedOutlines.Add(glyphMetrics.CreateOutline(
