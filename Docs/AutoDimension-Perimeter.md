@@ -5,7 +5,7 @@
 
 Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.Execute`.
 Только активный `ViewPlan` (Floor Plan, `Discipline` Architectural, ориентация Project North) + `GenLevel`.
-`cutZ` секущей — один раз в начале `Execute` (`PlanSectionOutline.Elevation`).
+`cutZ` секущей — один раз в начале `Execute` (`LevelHelper.GetCutPlaneElevation`).
 Оси Grid не участвуют.
 
 Результат: offset-контур периметра в памяти. После Commit на виде выделяются элементы offset-сторон

@@ -23,7 +23,8 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
     public DimensionResult Execute(UIDocument uidoc, ViewPlan view)
     {
         Document doc = view.Document;
-        double cutZ = PlanSectionOutline.Elevation(view);
+
+        double cutZ = LevelHelper.GetCutPlaneElevation(view);
 
         List<DimensionType> dimensionTypes = CollectLinearDimensionTypes(doc);
         if (dimensionTypes.Count == 0)

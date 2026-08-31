@@ -14,7 +14,7 @@ Stateless Revit API helpers — **стабилизационный слой дл
 | Трогать классы без единого использования вне себя (frozen) | Удалять неиспользуемые методы используемых классов и методы-дубликаты (чистые делегаты поверх Revit API/Nice3point) |
 | Переименовывать классы/методы без `[Obsolete]` + forwarding shim | Добавлять новые методы и `#if REVIT20xx`-ветки; помечать `[Obsolete]` + shim при необходимости обратной совместимости (`#if LEGACY_REVIT_UTILS_API`) |
 
-> Ponytail-audit / «bloat review»: находки в полностью неиспользуемых классах (`CategoryHelper`, `ClashHelper`, `ElementTypeHelper`, `FamilyHelper`, `FamilyLoadOptions`, `GroupHelper`, `LevelHelper`, `ParameterHelper`, `RevitWorksetHelper`, `ScheduleHelper`, `SolidHelper`, `WallFaceReferenceHelper`) **не применять**. В используемых классах мёртвые методы удаляются по политике выше.
+> Ponytail-audit / «bloat review»: находки в полностью неиспользуемых классах (`CategoryHelper`, `ClashHelper`, `ElementTypeHelper`, `FamilyHelper`, `FamilyLoadOptions`, `GroupHelper`, `ParameterHelper`, `RevitWorksetHelper`, `ScheduleHelper`, `SolidHelper`, `WallFaceReferenceHelper`) **не применять**. В используемых классах мёртвые методы удаляются по политике выше.
 
 Мёртвый, но **не** дублирующий код остаётся на месте только внутри неиспользуемых классов.
 
@@ -39,7 +39,7 @@ Wrapper methods: only per [`STYLEGUIDE.md → Wrapper methods`](../STYLEGUIDE.md
 | Params | `ParameterHelper` |
 | Views/Sheets | `ViewHelper`, `SheetPrintHelper`, `SheetModelHelper`, `ScheduleHelper`, `TitleBlockHelper` |
 | Families | `FamilyHelper`, `FamilyLoadOptions`, `ElementTypeHelper` |
-| Other | `CategoryHelper`, `LevelHelper`, `GroupHelper`, `LinkHelper`, `RevitWorksetHelper`, `TransactionHelper`, `CommandExecutionHelper`, `RevitFileHelper`, `FilePathHelper`, `UnitManager`, `ElementIdHelper` (`GetRaw` / `Create` — R19 `int` / R24+ `long`) |
+| Other | `CategoryHelper`, `LevelHelper` (`GetCutPlaneElevation` — отметка секущей Cut Plane плана), `GroupHelper`, `LinkHelper`, `RevitWorksetHelper`, `TransactionHelper`, `CommandExecutionHelper`, `RevitFileHelper`, `FilePathHelper`, `UnitManager`, `ElementIdHelper` (`GetRaw` / `Create` — R19 `int` / R24+ `long`) |
 | Dimensions | `DimensionHelper` — создание размеров (`CreateDimension`) и список линейных типов (`GetLinearDimensionTypes`); сбор ссылок по геометрии стен/колонн переехал в `AutoDimensionModule`; `DimensionTextShiftHelper` — запись/сброс `TextPosition` (`TrySetTextPosition` / `TryResetTextPosition`); раскладку считает `AutoDimensionModule` |
 | Failures/Dialogs | `FailureService`, `RevitDialogMonitor`, `RevitDialogHandler` (legacy) |
 | Debug | `PlanDebugLineHelper` — DetailLine (`TryDraw`: стиль + `OverrideGraphicSettings`, без `GetElement` на каждую линию) + снятие линий прошлого запуска по переданным именам стилей (`RemovePreviousDebugLines`) |

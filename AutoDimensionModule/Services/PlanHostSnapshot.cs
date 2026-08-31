@@ -6,7 +6,7 @@ namespace AutoDimensionModule.Services;
 // Один снимок видимых стен и колонн активного вида: привязка границ (шаг 2.5),
 // Id размеров (Outline-полоса периметра и помещений) и раскладка размерного текста.
 // Id и текст — нативный Outline на Cut Plane. Стена ещё параллельна или перпендикулярна линии.
-internal sealed class PlanHostSnapshot
+internal sealed class PlanHostSnapshot(IReadOnlyList<PlanHostSnapshot.Host> hosts, double cutElevation)
 {
     private static readonly BuiltInCategory[] HostCategories =
     [
@@ -23,15 +23,9 @@ internal sealed class PlanHostSnapshot
         XYZ? LocationPoint,
         bool IsWall);
 
-    private PlanHostSnapshot(IReadOnlyList<Host> hosts, double cutElevation)
-    {
-        Hosts = hosts;
-        CutElevation = cutElevation;
-    }
+    internal IReadOnlyList<Host> Hosts { get; } = hosts;
 
-    internal IReadOnlyList<Host> Hosts { get; }
-
-    internal double CutElevation { get; }
+    internal double CutElevation { get; } = cutElevation;
 
     internal static PlanHostSnapshot Collect(ViewPlan view, double cutElevation)
     {

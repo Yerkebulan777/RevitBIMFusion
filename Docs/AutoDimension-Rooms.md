@@ -5,7 +5,7 @@
 
 Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.Execute`.
 Только активный `ViewPlan` (Floor Plan, `Discipline` Architectural, ориентация Project North) + `GenLevel`.
-`cutZ` секущей — один раз в начале `Execute` (`PlanSectionOutline.Elevation`).
+`cutZ` секущей — один раз в начале `Execute` (`LevelHelper.GetCutPlaneElevation`).
 Оси Grid не участвуют, кроме шага 7.1 (удлинение победителя hole-пары) и дотяга `RoomHole` на шаге 3.
 
 Результат: финальные `RoomLine` стадии 07 с `DimensionElementIds`.
@@ -152,7 +152,7 @@ interior всегда остаётся слева от обхода (polygon-wit
 После `RegisterRoomPolygon` (2.4) для каждой оставленной IFC-кривой длиной не менее
 `BoundaryIdPlanProbeMinSegmentLengthMm` (50 мм) строится axis-aligned в мировых XY квадрат
 `BoundaryIdPlanProbeSizeMm` (150×150 мм) с центром в середине кривой. Z = `cutZ` прогона
-(`PlanSectionOutline.Elevation` в начале `Execute`: `ViewPlan.GetViewRange`, `PlanViewPlane.CutPlane`).
+(`LevelHelper.GetCutPlaneElevation` в начале `Execute`: `ViewPlan.GetViewRange`, `PlanViewPlane.CutPlane`).
 
 Поиск: кэш кандидатов собирается **один раз на прогон** (`RoomBoundaryElementProbe.Probe`:
 `FilteredElementCollector(document, view.Id)` ∩ `ElementMulticategoryFilter` (`OST_Walls` /

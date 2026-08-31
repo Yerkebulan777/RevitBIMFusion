@@ -16,16 +16,10 @@ internal static class RoomBoundaryElementProbe
 
     private const double BoxEpsilonFt = 1e-6;
 
-    internal sealed class Probe
+    internal sealed class Probe(PlanHostSnapshot snapshot)
     {
-        private readonly double _cutElevation;
-        private readonly IReadOnlyList<PlanHostSnapshot.Host> _hosts;
-
-        public Probe(PlanHostSnapshot snapshot)
-        {
-            _cutElevation = snapshot.CutElevation;
-            _hosts = snapshot.Hosts;
-        }
+        private readonly double _cutElevation = snapshot.CutElevation;
+        private readonly IReadOnlyList<PlanHostSnapshot.Host> _hosts = snapshot.Hosts;
 
         public ElementId Resolve(XYZ midpoint, IList<XYZ> points)
         {

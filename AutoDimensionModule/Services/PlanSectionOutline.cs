@@ -5,26 +5,12 @@ namespace AutoDimensionModule.Services;
 // Нативный AABB: XY из bbox/линии без изменения исходного бокса; Z всегда Cut Plane (Min/Max = cut ± 5 фут)
 // (Outline требует Max > Min по всем осям; общий слой — пересечение по Z всегда есть).
 // Bbox вида не проверяем по Z — collector уже оставил только видимые на плане.
-internal readonly struct PlanSectionOutline
+internal readonly struct PlanSectionOutline(Outline outline)
 {
     private const double Epsilon = 1e-6;
     private const double ZHalfExtent = 5.0;
 
-    private readonly Outline _outline;
-
-    private PlanSectionOutline(Outline outline)
-    {
-        _outline = outline;
-    }
-
-    internal static double Elevation(ViewPlan view)
-    {
-        PlanViewRange range = view.GetViewRange();
-        double offset = range.GetOffset(PlanViewPlane.CutPlane);
-        return view.Document.GetElement(range.GetLevelId(PlanViewPlane.CutPlane)) is Level level
-            ? level.ProjectElevation + offset
-            : (view.GenLevel?.ProjectElevation ?? view.Origin.Z) + offset;
-    }
+    private readonly Outline _outline = outline;
 
     internal static PlanSectionOutline FromBoundingBox(BoundingBoxXYZ box, double cutZ) =>
         FromXy(box.Min.X, box.Min.Y, box.Max.X, box.Max.Y, cutZ);
