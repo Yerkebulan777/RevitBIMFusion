@@ -19,6 +19,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         TextOutlineSizing sizing = textWidthMeasurer.MeasureReferenceOutline();
 
         XYZ along = new(context.Along.X, context.Along.Y, 0);
+
         var line = new DimensionTextLayoutLine(along, new XYZ(context.Perpendicular.X, context.Perpendicular.Y, 0), context.Kind, layoutSegments);
         DimensionTextSearchArea searchArea = SearchArea(dimension, layoutSegments);
 

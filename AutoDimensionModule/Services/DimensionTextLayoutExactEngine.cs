@@ -58,9 +58,7 @@ internal sealed class DimensionTextLayoutExactEngine
         _leaders.AddRange(input.LeaderObstacles);
         _decisions = new DimensionTextLayoutDecision?[input.Line.Segments.Count];
         _rowLevels = [.. input.Options.PerpLevels];
-        _rowOrderByPerp = [.. Enumerable.Range(0, _rowLevels.Length)
-            .OrderBy(i => Math.Abs(_rowLevels[i]))
-            .ThenBy(i => i)];
+        _rowOrderByPerp = [.. Enumerable.Range(0, _rowLevels.Length).OrderBy(i => Math.Abs(_rowLevels[i])).ThenBy(i => i)];
         PrepareSegments();
     }
 
