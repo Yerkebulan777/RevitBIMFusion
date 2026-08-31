@@ -54,7 +54,6 @@ public static class DimensionTextShiftHelper
 
     // Критично (Revit API, Docs/AutoDimension.md): DIM_LEADER, затем HasLeader (нет в R19), затем TextPosition.
     // На каждый off-line сегмент: у цепочки HasLeader бросает; не кешировать DIM_LEADER по типу.
- 
     private static void TryEnableDimLeader(Dimension dimension)
     {
         try
@@ -63,7 +62,10 @@ public static class DimensionTextShiftHelper
 
             if (leader is { StorageType: StorageType.Integer, IsReadOnly: false })
             {
-                dimension.HasLeader = leader.Set(1);
+                bool enabled = leader.Set(1);
+#if !REVIT2019
+                dimension.HasLeader = enabled;
+#endif
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)

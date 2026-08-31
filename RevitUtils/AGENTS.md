@@ -46,7 +46,7 @@ Wrapper methods: only per [`STYLEGUIDE.md → Wrapper methods`](../STYLEGUIDE.md
 | Grid/Flood-fill | `GridFloodFill` — occupancy grid + BFS flood-fill (`Build`/`MarkRectOccupied`/`MarkFilledRect`/`RunFloodFill`), пробы наружной стороны (`MeasureOutsideLength`, `OutsideIntervals`) |
 | Hosting | `AssemblyResolver` — **before** `AppServices.Initialize()`; резолвит DLL из папки add-in (itextsharp и пр.). `FindMissingDependencies()` — проверка целостности деплоя на старте; LoadFrom неподписанных, которых ещё нет в домене (наши + Nice3point); уже загруженные и подписанные пакеты не трогает |
 
-**Критично (`DimensionTextShiftHelper`, Revit API):** до каждого off-line `TextPosition` — `DIM_LEADER = 1` (тип), затем `HasLeader = true`; не кешировать и не переставлять после позиции — иначе Revit вернёт текст на `dimension.Curve`. Полный контракт — [`Docs/AutoDimension.md` → «Критично: Revit API раскладки текста»](../Docs/AutoDimension.md#критично-revit-api-раскладки-текста).
+**Критично (`DimensionTextShiftHelper`, Revit API):** до каждого off-line `TextPosition` — `DIM_LEADER = 1` (тип), затем `HasLeader = true` (`#if !REVIT2019`; свойства нет в API 2019 — на R19 только `DIM_LEADER`); не кешировать и не переставлять после позиции — иначе Revit вернёт текст на `dimension.Curve`. Полный контракт — [`Docs/AutoDimension.md` → «Критично: Revit API раскладки текста»](../Docs/AutoDimension.md#критично-revit-api-раскладки-текста).
 
 > Merge параллельных линий — `GeometryUtils.ParallelLineMerger` + `CanonicalLine<T>` (не в RevitUtils).
 > `CreateSegment` требует **ортонормированную** пару `(Direction, Perpendicular)`; callers не строят пару
