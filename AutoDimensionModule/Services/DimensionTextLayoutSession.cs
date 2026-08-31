@@ -42,14 +42,9 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
 
         for (int i = 0; i < line.Segments.Count; i++)
         {
-            if (!textWidthMeasurer.TryMeasureGlyphMetrics(dimension, handles[i], out DimensionTextGlyphMetrics metrics))
-            {
-                glyphMetrics[i] = new DimensionTextGlyphMetrics(sizing.Width, sizing.Height, sizing.Clearance, default);
-            }
-            else
-            {
-                glyphMetrics[i] = metrics;
-            }
+            glyphMetrics[i] = !textWidthMeasurer.TryMeasureGlyphMetrics(dimension, handles[i], out DimensionTextGlyphMetrics metrics)
+                ? new DimensionTextGlyphMetrics(sizing.Width, sizing.Height, sizing.Clearance, default)
+                : metrics;
 
             widths[i] = glyphMetrics[i].Width;
         }
@@ -71,7 +66,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         XYZ textPosition = new(decision.Position.X, decision.Position.Y, hosts.CutElevation);
         if (!decision.IsPlaced || !DimensionTextShiftHelper.TrySetTextPosition(dimension, segment, textPosition, decision.RequiresLeader))
         {
-            DimensionTextShiftHelper.TryResetTextPosition(dimension, segment);
+            _ = DimensionTextShiftHelper.TryResetTextPosition(dimension, segment);
             logger?.LogWarning(
                 "dimensions text no-space: dimension {DimensionId}, segment {SegmentIndex}",
                 dimension.Id,

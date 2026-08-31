@@ -24,18 +24,15 @@ internal sealed class PlanHostSnapshot
         XYZ? LocationPoint,
         bool IsWall);
 
-    private readonly IReadOnlyList<Host> _hosts;
-    private readonly double _cutElevation;
-
     private PlanHostSnapshot(IReadOnlyList<Host> hosts, double cutElevation)
     {
-        _hosts = hosts;
-        _cutElevation = cutElevation;
+        Hosts = hosts;
+        CutElevation = cutElevation;
     }
 
-    internal IReadOnlyList<Host> Hosts => _hosts;
+    internal IReadOnlyList<Host> Hosts { get; }
 
-    internal double CutElevation => _cutElevation;
+    internal double CutElevation { get; }
 
     internal static PlanHostSnapshot Collect(ViewPlan view, double cutElevation)
     {
@@ -81,14 +78,14 @@ internal sealed class PlanHostSnapshot
             return [];
         }
 
-        PlanSectionOutline area = PlanSectionOutline.FromLine(
-            RoomLineCornerJoin.PointAt(line, line.AlongMin, _cutElevation),
-            RoomLineCornerJoin.PointAt(line, line.AlongMax, _cutElevation),
+        var area = PlanSectionOutline.FromLine(
+            RoomLineCornerJoin.PointAt(line, line.AlongMin, CutElevation),
+            RoomLineCornerJoin.PointAt(line, line.AlongMax, CutElevation),
             pad,
             pad,
-            _cutElevation);
+            CutElevation);
         var ids = new SortedSet<long>();
-        foreach (Host host in _hosts)
+        foreach (Host host in Hosts)
         {
             if (host.Id == ElementId.InvalidElementId || !host.Section.Intersects(area))
             {
@@ -104,17 +101,17 @@ internal sealed class PlanHostSnapshot
     internal IReadOnlyList<PlanElementOutline> CollectObstacles(XYZ dimensionDirection, DimensionTextSearchArea searchArea)
     {
         PlanElementOutline worldBox = searchArea.ToWorldBox();
-        PlanSectionOutline area = PlanSectionOutline.FromWorldBox(worldBox, _cutElevation);
+        var area = PlanSectionOutline.FromWorldBox(worldBox, CutElevation);
         var outlines = new List<PlanElementOutline>();
-        foreach (Host host in _hosts)
+        foreach (Host host in Hosts)
         {
             if (!host.Section.Intersects(area) || !Participates(host, dimensionDirection))
             {
                 continue;
             }
 
-            XYZ min = new(host.ViewBox.Min.X, host.ViewBox.Min.Y, _cutElevation);
-            XYZ max = new(host.ViewBox.Max.X, host.ViewBox.Max.Y, _cutElevation);
+            XYZ min = new(host.ViewBox.Min.X, host.ViewBox.Min.Y, CutElevation);
+            XYZ max = new(host.ViewBox.Max.X, host.ViewBox.Max.Y, CutElevation);
             outlines.Add(new PlanElementOutline(min, max));
         }
 

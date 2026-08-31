@@ -12,18 +12,18 @@ internal readonly struct PlanSectionOutline
 
     private readonly Outline _outline;
 
-    private PlanSectionOutline(Outline outline) => _outline = outline;
+    private PlanSectionOutline(Outline outline)
+    {
+        _outline = outline;
+    }
 
     internal static double Elevation(ViewPlan view)
     {
         PlanViewRange range = view.GetViewRange();
         double offset = range.GetOffset(PlanViewPlane.CutPlane);
-        if (view.Document.GetElement(range.GetLevelId(PlanViewPlane.CutPlane)) is Level level)
-        {
-            return level.ProjectElevation + offset;
-        }
-
-        return (view.GenLevel?.ProjectElevation ?? view.Origin.Z) + offset;
+        return view.Document.GetElement(range.GetLevelId(PlanViewPlane.CutPlane)) is Level level
+            ? level.ProjectElevation + offset
+            : (view.GenLevel?.ProjectElevation ?? view.Origin.Z) + offset;
     }
 
     internal static PlanSectionOutline FromBoundingBox(BoundingBoxXYZ box, double cutZ) =>

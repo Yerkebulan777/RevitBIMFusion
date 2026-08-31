@@ -10,17 +10,16 @@ internal static class DimensionLayoutDebug
 
     internal static readonly Color _placedOutlineColor = new(0, 200, 0);
 
-    internal static readonly string[] DebugStyleNames = [PlacedOutlineName];
+    internal static readonly string[] _debugStyleNames = new[] { PlacedOutlineName };
 
     internal static void DrawPlacedOutlines(ViewPlan view, ILogger? logger, IReadOnlyList<TextOutline> outlines, double cutZ)
     {
         Document doc = view.Document;
         double minLength = doc.Application.ShortCurveTolerance;
-        ElementId styleId = PlanDebugLineHelper.EnsureLineStyle(doc, PlacedOutlineName, _placedOutlineColor);
-        Element style = doc.GetElement(styleId);
-        var overrides = new OverrideGraphicSettings()
-            .SetProjectionLineColor(_placedOutlineColor)
-            .SetProjectionLineWeight(PlanDebugLineHelper.ThinWeight);
+
+        Element style = doc.GetElement(PlanDebugLineHelper.EnsureLineStyle(doc, PlacedOutlineName, _placedOutlineColor));
+
+        OverrideGraphicSettings overrides = new OverrideGraphicSettings().SetProjectionLineColor(_placedOutlineColor).SetProjectionLineWeight(PlanDebugLineHelper.ThinWeight);
 
         foreach (TextOutline outline in outlines)
         {
@@ -35,15 +34,7 @@ internal static class DimensionLayoutDebug
                     continue;
                 }
 
-                _ = PlanDebugLineHelper.TryDraw(
-                    doc,
-                    view,
-                    Line.CreateBound(start, end),
-                    overrides,
-                    style,
-                    logger,
-                    out _,
-                    "text outline");
+                PlanDebugLineHelper.TryDraw(doc, view, Line.CreateBound(start, end), overrides, style);
             }
         }
     }

@@ -12,21 +12,9 @@ public sealed class NaturalStringComparer : IComparer<string>
     {
     }
 
-    public int Compare(string? x, string? y)
-    {
+    public int Compare(string? x, string? y) =>
         // Null-семантика Comparer<T>.Default: null меньше любого значения.
-        if (x is null)
-        {
-            return y is null ? 0 : -1;
-        }
-
-        if (y is null)
-        {
-            return 1;
-        }
-
-        return StrCmpLogicalW(x, y);
-    }
+        x is null ? y is null ? 0 : -1 : y is null ? 1 : StrCmpLogicalW(x, y);
 
     // Только Windows: shlwapi.dll есть в любой поддерживаемой ОС (Revit работает только на Windows).
     // В net8-тесты файл не линковать — на Linux-раннере вызов упадёт DllNotFoundException.

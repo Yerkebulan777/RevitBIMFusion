@@ -11,10 +11,7 @@ public static class GeometryHelper
 
 
     /// <summary>Сброс кэша полигонов помещения (вызывать в начале команды).</summary>
-    public static void ClearRoomPolygonCache()
-    {
-        _roomPolygonCache.Clear();
-    }
+    public static void ClearRoomPolygonCache() => _roomPolygonCache.Clear();
 
 
     /// <summary>

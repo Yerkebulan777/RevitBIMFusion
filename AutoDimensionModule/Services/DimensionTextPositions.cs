@@ -9,7 +9,7 @@ internal static class DimensionTextPositions
         if (curve is Line line)
         {
             XYZ origin = line.IsBound ? line.GetEndPoint(0) : line.Origin;
-            XYZ dir = new XYZ(line.Direction.X, line.Direction.Y, 0);
+            var dir = new XYZ(line.Direction.X, line.Direction.Y, 0);
             if (dir.IsZeroLength())
             {
                 return false;

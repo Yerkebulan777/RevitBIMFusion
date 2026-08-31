@@ -10,7 +10,7 @@ public sealed class FopSerializerTests
     [Fact]
     public void SerializeWritesRevitFopWithStableGroupsAndParameters()
     {
-        var definitions = new[]
+        SharedParameterDefinition[] definitions = new[]
         {
             new SharedParameterDefinition(Guid.Parse("5dd0664d-7671-4885-a1db-98d29bf7e1df"), "Марка", "TEXT", string.Empty, "АР", true, "Идентификатор", true, false),
             new SharedParameterDefinition(Guid.Parse("0cc01196-d93b-4b2e-b0d0-1274773f1143"), "Длина", "LENGTH", string.Empty, "ОВ", false, string.Empty, false, true),

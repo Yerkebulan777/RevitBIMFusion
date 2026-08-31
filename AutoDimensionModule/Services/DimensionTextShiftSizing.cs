@@ -6,15 +6,7 @@ internal readonly record struct DimensionTextShiftSizing(double CharacterWidthFt
 
     internal static DimensionTextShiftSizing FromTextProperties(double textSizeFt, double clearanceFt, int viewScale) => new(textSizeFt * FontAspectRatio * viewScale, clearanceFt * viewScale);
 
-    internal double MeasureWidth(string? valueString)
-    {
-        if (valueString is null || valueString.Length == 0)
-        {
-            return 0;
-        }
-
-        return valueString.Length * CharacterWidthFt;
-    }
+    internal double MeasureWidth(string? valueString) => valueString is null || valueString.Length == 0 ? 0 : valueString.Length * CharacterWidthFt;
 
     internal double TextHeightFt => CharacterWidthFt / FontAspectRatio;
 }

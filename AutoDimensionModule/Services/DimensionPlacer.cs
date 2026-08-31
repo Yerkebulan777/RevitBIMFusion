@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Services;
@@ -45,7 +44,9 @@ internal static class DimensionPlacer
             return compared != 0 ? compared : first.SourceIndex.CompareTo(second.SourceIndex);
         });
 
-        static double Density(DimensionLine line) =>
-            line.Length <= 0 ? 0 : line.BoundElementIds.Count / line.Length;
+        static double Density(DimensionLine line)
+        {
+            return line.Length <= 0 ? 0 : line.BoundElementIds.Count / line.Length;
+        }
     }
 }

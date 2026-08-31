@@ -276,12 +276,10 @@ public static class AssemblyResolver
     }
 
     [Conditional("DEBUG")]
-    private static void WriteDiagnostic(string message)
-    {
+    private static void WriteDiagnostic(string message) =>
         // WHY: трассировка резолва до инициализации логгера; в Release вызов (и интерполяция)
         // вырезается компилятором — иначе WriteLine на каждый AssemblyResolve тормозит старт.
         Console.WriteLine("[RevitBIMFusion] " + message);
-    }
 
     private static Assembly? FindLoadedAssembly(string name)
     {

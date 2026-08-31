@@ -102,7 +102,7 @@ internal sealed class TextLayoutEngine
     }
 
     private bool Hits(PlanElementOutline candidate) =>
-        _boxes.Exists(box => candidate.Intersects(box));
+        _boxes.Exists(candidate.Intersects);
 
     private bool LeaderCrosses(XYZ origin, XYZ position)
     {
@@ -120,7 +120,7 @@ internal sealed class TextLayoutEngine
 
     private int[] SortedByAlong(IReadOnlyList<TextLayoutSegment> segments)
     {
-        var order = new int[segments.Count];
+        int[] order = new int[segments.Count];
         for (int i = 0; i < order.Length; i++)
         {
             order[i] = i;

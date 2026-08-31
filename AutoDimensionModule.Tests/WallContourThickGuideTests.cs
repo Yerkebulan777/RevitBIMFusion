@@ -1,4 +1,3 @@
-using Autodesk.Revit.DB;
 using GeometryUtils;
 using Xunit;
 
@@ -25,7 +24,7 @@ public class WallContourThickGuideTests
     public void ThinCladdingDirectionSnapsToThickWall()
     {
         WallContourSourceSegment thick = Horizontal(1, 0, 10, 0, width: 0.4);
-        var thinDir = new XYZ(1, 0.04, 0).Normalize();
+        XYZ thinDir = new XYZ(1, 0.04, 0).Normalize();
         var thin = new WallContourSourceSegment(
             2,
             new XYZ(0, 0.2, 0),
@@ -48,7 +47,7 @@ public class WallContourThickGuideTests
     [Fact]
     public void ThinWithoutThickNeighborKeepsDirection()
     {
-        var thinDir = new XYZ(1, 0.04, 0).Normalize();
+        XYZ thinDir = new XYZ(1, 0.04, 0).Normalize();
         var thin = new WallContourSourceSegment(
             2,
             new XYZ(0, 0, 0),
@@ -70,7 +69,7 @@ public class WallContourThickGuideTests
     public void ColumnWidthZeroIsNotSnapped()
     {
         WallContourSourceSegment thick = Horizontal(1, 0, 10, 0, width: 0.4);
-        var columnDir = new XYZ(1, 0.04, 0).Normalize();
+        XYZ columnDir = new XYZ(1, 0.04, 0).Normalize();
         var column = new WallContourSourceSegment(
             8,
             new XYZ(4, 0.2, 0),

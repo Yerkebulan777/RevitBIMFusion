@@ -8,7 +8,7 @@ internal static class PerimeterContourOffset
 {
     internal readonly record struct Result(IReadOnlyList<ContourLine> Lines, int OffsetCount, int FallbackCount);
 
-    internal static Result Apply(IReadOnlyList< ContourLine> contourLines, GridFloodFill? floodGrid)
+    internal static Result Apply(IReadOnlyList<ContourLine> contourLines, GridFloodFill? floodGrid)
     {
         if (contourLines is null || contourLines.Count == 0)
         {
@@ -79,7 +79,7 @@ internal static class PerimeterContourOffset
     private static XYZ OutwardNormal(Line original, Line working, double signedDistance)
     {
         XYZ moved = Midpoint(working) - Midpoint(original);
-        XYZ planar = new XYZ(moved.X, moved.Y, 0);
+        var planar = new XYZ(moved.X, moved.Y, 0);
         if (!planar.IsZeroLength())
         {
             return planar.Normalize();
@@ -100,11 +100,11 @@ internal static class PerimeterContourOffset
     private static double SignedDistanceByCentroid(Line sample, double distance, XYZ centroid)
     {
         XYZ mid = Midpoint(sample);
-        XYZ midPlanar = new XYZ(mid.X, mid.Y, centroid.Z);
+        var midPlanar = new XYZ(mid.X, mid.Y, centroid.Z);
         XYZ perp = XYZ.BasisZ.CrossProduct(sample.Direction);
 
-        XYZ plusPlanar = new XYZ(mid.X + (perp.X * distance), mid.Y + (perp.Y * distance), centroid.Z);
-        XYZ minusPlanar = new XYZ(mid.X - (perp.X * distance), mid.Y - (perp.Y * distance), centroid.Z);
+        var plusPlanar = new XYZ(mid.X + (perp.X * distance), mid.Y + (perp.Y * distance), centroid.Z);
+        var minusPlanar = new XYZ(mid.X - (perp.X * distance), mid.Y - (perp.Y * distance), centroid.Z);
         double baseDist = midPlanar.DistanceTo(centroid);
 
         return plusPlanar.DistanceTo(centroid) > baseDist

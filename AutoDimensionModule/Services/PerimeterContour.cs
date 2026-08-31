@@ -62,82 +62,75 @@ internal static class PerimeterContour
             _collinearPerp);
 
         var columnIds = new HashSet<long>();
-        foreach (var segment in rawColumnAxisSegments)
+        foreach (WallContourSourceSegment segment in rawColumnAxisSegments)
         {
-            columnIds.Add(segment.SourceId);
+            _ = columnIds.Add(segment.SourceId);
         }
-        
+
         var arcIds = new HashSet<long>();
         var segmentCounts = new Dictionary<long, int>();
-        foreach (var segment in sources)
+        foreach (WallContourSourceSegment segment in sources)
         {
-            if (segmentCounts.TryGetValue(segment.SourceId, out int count))
-            {
-                segmentCounts[segment.SourceId] = count + 1;
-            }
-            else
-            {
-                segmentCounts[segment.SourceId] = 1;
-            }
+            segmentCounts[segment.SourceId] = segmentCounts.TryGetValue(segment.SourceId, out int count) ? count + 1 : 1;
         }
-        foreach (var kvp in segmentCounts)
+        foreach (KeyValuePair<long, int> kvp in segmentCounts)
         {
             if (kvp.Value >= 2)
             {
-                arcIds.Add(kvp.Key);
+                _ = arcIds.Add(kvp.Key);
             }
         }
-        
+
         var droppedIds = new HashSet<long>();
-        foreach (var info in contour.Dropped)
+        foreach (WallContourDroppedInfo info in contour.Dropped)
         {
-            droppedIds.Add(info.SourceId);
+            _ = droppedIds.Add(info.SourceId);
         }
-        
+
         var blackStartIds = new HashSet<long>();
-        foreach (var edge in contour.Edges)
+        foreach (WallContourEdge edge in contour.Edges)
         {
             if (edge.Kind == WallContourEdgeKind.Wall)
             {
-                blackStartIds.Add(edge.SourceId);
+                _ = blackStartIds.Add(edge.SourceId);
             }
         }
 
         // 3a–3b. Fallback-сопряжение при незамкнутом контуре.
         var excludedIds = new HashSet<long>();
-        foreach (var id in droppedIds)
+        foreach (long id in droppedIds)
         {
-            excludedIds.Add(id);
+            _ = excludedIds.Add(id);
         }
-        foreach (var id in columnIds)
+        foreach (long id in columnIds)
         {
-            excludedIds.Add(id);
+            _ = excludedIds.Add(id);
         }
-        foreach (var id in arcIds)
+        foreach (long id in arcIds)
         {
-            excludedIds.Add(id);
+            _ = excludedIds.Add(id);
         }
-        
+
         var filteredSources1 = new List<WallContourSourceSegment>();
-        foreach (var source in sources)
+        foreach (WallContourSourceSegment source in sources)
         {
             if (blackStartIds.Contains(source.SourceId) && !excludedIds.Contains(source.SourceId))
             {
                 filteredSources1.Add(source);
             }
         }
-        
+
         contour = TryStitchFallback(contour, filteredSources1, _facadeExtendMax) ?? contour;
 
         var filteredSources2 = new List<WallContourSourceSegment>();
-        foreach (var source in sources)
+        foreach (WallContourSourceSegment source in sources)
         {
             if (!droppedIds.Contains(source.SourceId))
             {
                 filteredSources2.Add(source);
             }
         }
-        
+
         contour = TryStitchFallback(contour, filteredSources2, _maxExtension) ?? contour;
 
         // 4. Revit-линии (валидные стороны + оси висящих участков).
@@ -148,7 +141,7 @@ internal static class PerimeterContour
             contour.Edges, sourceAxes, hosts, elevation, shortCurveTolerance);
 
         var drawableHangsList = new List<WallContourHangInfo>();
-        foreach (var hang in contour.Hangs)
+        foreach (WallContourHangInfo hang in contour.Hangs)
         {
             if (!columnIds.Contains(hang.SourceId) && !arcIds.Contains(hang.SourceId))
             {

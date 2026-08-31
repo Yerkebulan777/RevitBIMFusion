@@ -76,7 +76,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         if (TransactionHelper.CreateTransaction(doc, "Auto Dimension", () =>
             {
-                _ = PlanDebugLineHelper.RemovePreviousDebugLines(doc, view, log.Logger, DimensionLayoutDebug.DebugStyleNames);
+                PlanDebugLineHelper.RemovePreviousDebugLines(doc, view, log.Logger, DimensionLayoutDebug._debugStyleNames);
                 // Стили не удаляем: Revit не переживает Delete+NewSubcategory того же имени
                 // в одной TX — подкатегории пропадают, хотя DetailLine уже нарисованы.
 
@@ -129,14 +129,9 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
     // TX: RB on у видимых ≥ 100 мм (и утеплителя) остаётся в модели. Commit даёт авто-regen
     // помещений. Явный Document.Regenerate не нужен. Размеры — отдельная TX.
-    private static RoomCollection CollectRooms(
-        ViewPlan view, IList<Element> collected, DimLog log, PlanHostSnapshot hosts)
+    private static RoomCollection CollectRooms(ViewPlan view, IList<Element> collected, DimLog log, PlanHostSnapshot hosts)
     {
-        _ = TransactionHelper.CreateTransaction(
-            view.Document,
-            "Room Bounding",
-            () => RoomBoundingFilter.Apply(collected, view),
-            log.Logger);
+        _ = TransactionHelper.CreateTransaction(view.Document, "Room Bounding", () => RoomBoundingFilter.Apply(collected, view), log.Logger);
         // RB TX снаружи; геометрия границ — RoomBoundaryPipeline.Build (02→07 + Attach).
         List<RoomLine> rooms = RoomBoundaryPipeline.Build(view, hosts, log);
         return new RoomCollection(rooms, hosts);

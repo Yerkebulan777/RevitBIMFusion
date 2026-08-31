@@ -1,11 +1,11 @@
 using Autodesk.Revit.UI;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
+using Microsoft.Win32;
 using ProjectParametersExportModule.Models;
 using ProjectParametersExportModule.Services;
 using RevitUtils.Commands;
 using RevitUtils.Helpers;
-using Microsoft.Win32;
 
 namespace RevitBIMFusion.Commands;
 
@@ -45,7 +45,7 @@ public sealed class ProjectParametersExportHandler(
             commandData.Application.Application,
             dialog.FileName);
 
-        TaskDialog.Show("Экспорт ФОП", $"Экспорт завершён. Параметров: {result.ExportedCount}\nФайл: {result.FilePath}");
+        _ = TaskDialog.Show("Экспорт ФОП", $"Экспорт завершён. Параметров: {result.ExportedCount}\nФайл: {result.FilePath}");
         message = string.Empty;
         return Result.Succeeded;
     }

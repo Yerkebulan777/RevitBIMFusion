@@ -48,16 +48,8 @@ internal readonly record struct DimensionFacePick(
 
     private static bool Beats(DimensionFacePick left, DimensionFacePick right)
     {
-        if (left.Thickness != right.Thickness)
-        {
-            return left.Thickness < right.Thickness;
-        }
-
-        if (left.FaceLength != right.FaceLength)
-        {
-            return left.FaceLength > right.FaceLength;
-        }
-
-        return true;
+        return left.Thickness != right.Thickness
+            ? left.Thickness < right.Thickness
+            : left.FaceLength == right.FaceLength || left.FaceLength > right.FaceLength;
     }
 }

@@ -151,7 +151,7 @@ internal static class PlanLineDimensioner
         LineDimensionWitnessKind kind = LineDimensionWitness.Classify(
             lineDirection,
             locationLine.Direction);
-        if (kind == LineDimensionWitnessKind.Along || kind == LineDimensionWitnessKind.Crossing)
+        if (kind is LineDimensionWitnessKind.Along or LineDimensionWitnessKind.Crossing)
         {
             AppendWallFaces(wall, lineDirection, line, options, visibleZ, faces);
         }
@@ -242,7 +242,7 @@ internal static class PlanLineDimensioner
             lineDirection.Normalize(),
             line,
             visibleZ,
-            new List<(XYZ Origin, XYZ Normal)>(),
+            [],
             faces);
     }
 

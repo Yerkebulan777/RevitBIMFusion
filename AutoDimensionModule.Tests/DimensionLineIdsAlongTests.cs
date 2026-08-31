@@ -1,7 +1,6 @@
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Services;
 using Xunit;
-using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Tests;
 
@@ -272,7 +271,7 @@ public class DimensionLineIdsAlongTests
             new PlanElementOutline(new XYZ(4.9, -2, 0), new XYZ(5.1, 2, 0)),
             [new XYZ(0, 1, 0)],
             IsWall: true);
-        var second = first with { WallDirections = [new XYZ(1, 0, 0)] };
+        DimensionIdSearchHost second = first with { WallDirections = [new XYZ(1, 0, 0)] };
 
         IReadOnlyList<long> ids = DimensionIdSearchHost.CollectOutlineIds(Line(), [first, second], pad: 1);
 

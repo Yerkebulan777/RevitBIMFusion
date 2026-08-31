@@ -1,7 +1,5 @@
-using System.Linq;
 using AutoDimensionModule.Services;
 using Xunit;
-using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Tests;
 
@@ -18,7 +16,7 @@ public class DimensionPlacerTests
     public void PerimeterOrderedByBoundDensityDescending()
     {
         // 4 id / 100 = 0.04 vs 1 id / 50 = 0.02 → индекс 1 первым.
-        var perimeter = new[] { Line(0, 1, 0, 50, 1), Line(1, 1, 0, 100, 1, 2, 3, 4) };
+        DimensionLine[] perimeter = new[] { Line(0, 1, 0, 50, 1), Line(1, 1, 0, 100, 1, 2, 3, 4) };
 
         IReadOnlyList<DimensionLine> ordered = DimensionPlacer.Plan(perimeter, []);
 
@@ -29,7 +27,7 @@ public class DimensionPlacerTests
     public void SameBoundCountShorterLineFirst()
     {
         // Одинаково 2 id: 50 → 0.04, 100 → 0.02.
-        var perimeter = new[] { Line(0, 1, 0, 100, 1, 2), Line(1, 1, 0, 50, 3, 4) };
+        DimensionLine[] perimeter = new[] { Line(0, 1, 0, 100, 1, 2), Line(1, 1, 0, 50, 3, 4) };
 
         IReadOnlyList<DimensionLine> ordered = DimensionPlacer.Plan(perimeter, []);
 
@@ -39,7 +37,7 @@ public class DimensionPlacerTests
     [Fact]
     public void RoomsHorizontalBeforeVerticalThenBoundDensity()
     {
-        var rooms = new[]
+        DimensionLine[] rooms = new[]
         {
             Line(0, 0, 1, 20, 1, 2, 3, 4), // вертикальная, 4/20 = 0.20
             Line(1, 1, 0, 30, 1),          // горизонтальная, 1/30 ≈ 0.033
@@ -54,8 +52,8 @@ public class DimensionPlacerTests
     [Fact]
     public void FullOrderPerimeterThenRooms()
     {
-        var perimeter = new[] { Line(0, 1, 0, 10, 1), Line(1, 1, 0, 40, 1, 2, 3, 4, 5, 6, 7, 8) };
-        var rooms = new[]
+        DimensionLine[] perimeter = new[] { Line(0, 1, 0, 10, 1), Line(1, 1, 0, 40, 1, 2, 3, 4, 5, 6, 7, 8) };
+        DimensionLine[] rooms = new[]
         {
             Line(2, 0, 1, 5, 1),   // вертикальная
             Line(3, 1, 0, 100, 1), // горизонтальная
@@ -69,7 +67,7 @@ public class DimensionPlacerTests
     [Fact]
     public void ZeroLengthGoesLast()
     {
-        var perimeter = new[] { Line(0, 1, 0, 0, 1, 2, 3, 4, 5), Line(1, 1, 0, 10, 1) };
+        DimensionLine[] perimeter = new[] { Line(0, 1, 0, 0, 1, 2, 3, 4, 5), Line(1, 1, 0, 10, 1) };
 
         IReadOnlyList<DimensionLine> ordered = DimensionPlacer.Plan(perimeter, []);
 
@@ -79,7 +77,7 @@ public class DimensionPlacerTests
     [Fact]
     public void EqualDensityKeepsSourceIndexOrder()
     {
-        var perimeter = new[] { Line(0, 1, 0, 10, 1), Line(1, 1, 0, 10, 2) };
+        DimensionLine[] perimeter = new[] { Line(0, 1, 0, 10, 1), Line(1, 1, 0, 10, 2) };
 
         IReadOnlyList<DimensionLine> ordered = DimensionPlacer.Plan(perimeter, []);
 

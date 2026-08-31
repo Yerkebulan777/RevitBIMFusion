@@ -14,9 +14,7 @@ public static class PlanDebugLineHelper
 
     /// <summary>Стиль-метка отладочных линий (подкатегория создаётся при первом запуске).
     /// Требует открытой транзакции.</summary>
-    public static ElementId EnsureDebugLineStyle(Document doc) =>
-        // WHY: публичный контракт RevitUtils — вызывающий код не тащит имя метки.
-        EnsureLineStyle(doc, DebugLineStyleName);
+    public static ElementId EnsureDebugLineStyle(Document doc) => EnsureLineStyle(doc, DebugLineStyleName);
 
     /// <summary>Подкатегория «Линии» по имени (создаётся при первом вызове). Требует открытой транзакции.</summary>
     public static ElementId EnsureLineStyle(Document doc, string styleName, Color? color = null)
@@ -35,12 +33,10 @@ public static class PlanDebugLineHelper
         return category.GetGraphicsStyle(GraphicsStyleType.Projection).Id;
     }
 
-
     /// <summary>Удаляет отладочные линии прежнего запуска на этом виде — только помеченные
     /// своими подкатегориями, пользовательские detail-линии не трогает.
     /// Требует открытой транзакции.</summary>
-    public static int RemovePreviousDebugLines(
-        Document doc, View view, ILogger? logger = null, IReadOnlyCollection<string>? extraStyleNames = null)
+    public static void RemovePreviousDebugLines(Document doc, View view, ILogger? logger = null, IReadOnlyCollection<string>? extraStyleNames = null)
     {
         var styleIds = new HashSet<ElementId>();
         Category lines = doc.Settings.Categories.get_Item(BuiltInCategory.OST_Lines);
@@ -69,62 +65,29 @@ public static class PlanDebugLineHelper
         }
 
         logger?.LogDebug("debug-линии: удалено с прошлого запуска {Count}", stale.Count);
-
-        return stale.Count;
     }
 
 
-    public static bool TryDraw(
-        Document doc,
-        View view,
-        Line line,
-        OverrideGraphicSettings overrides,
-        Element lineStyle,
-        ILogger? logger,
-        out ElementId detailLineId,
-        string? context = null)
+    public static void TryDraw(Document doc, View view, Line line, OverrideGraphicSettings overrides, Element lineStyle)
     {
-        detailLineId = ElementId.InvalidElementId;
         Line viewLine = ProjectToViewPlane(line, view);
 
-        if (viewLine.Length < 1e-9)
+        if (viewLine.Length > 1e-9)
         {
-            return false;
-        }
+            try
+            {
+                DetailCurve detailCurve = doc.Create.NewDetailCurve(view, viewLine);
 
-        try
-        {
-            DetailCurve detailCurve = doc.Create.NewDetailCurve(view, viewLine);
-            detailCurve.LineStyle = lineStyle;
-            view.SetElementOverrides(detailCurve.Id, overrides);
-            detailLineId = detailCurve.Id;
-            return true;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-        {
-            logger?.LogWarning(ex, "{Context}: DetailLine failed", context ?? "Debug line");
-            return false;
+                detailCurve.LineStyle = lineStyle;
+
+                view.SetElementOverrides(detailCurve.Id, overrides);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            {
+
+            }
         }
     }
-
-    public static bool TryDraw(
-        Document doc,
-        View view,
-        Line line,
-        Color color,
-        int weight,
-        ILogger? logger,
-        out ElementId detailLineId,
-        string? context = null,
-        ElementId? lineStyleId = null)
-    {
-        Element style = doc.GetElement(lineStyleId ?? EnsureDebugLineStyle(doc));
-        OverrideGraphicSettings overrides = new OverrideGraphicSettings()
-            .SetProjectionLineColor(color)
-            .SetProjectionLineWeight(weight);
-        return TryDraw(doc, view, line, overrides, style, logger, out detailLineId, context);
-    }
-
 
     private static void AddStyleIdIfExists(CategoryNameMap subCategories, HashSet<ElementId> styleIds, string styleName)
     {
@@ -135,7 +98,6 @@ public static class PlanDebugLineHelper
 
         _ = styleIds.Add(subCategories.get_Item(styleName).GetGraphicsStyle(GraphicsStyleType.Projection).Id);
     }
-
 
     private static Line ProjectToViewPlane(Line line, View view)
     {

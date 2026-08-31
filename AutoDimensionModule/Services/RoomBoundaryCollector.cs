@@ -21,7 +21,7 @@ internal static class RoomBoundaryCollector
 
         public readonly List<RoomBoundarySegment> Segments = new(100);
         public readonly List<RoomLine> LocalMerged = new(100);
-        public readonly Dictionary<ElementId, BoundaryWeightResolver.InvisibleHint> InvisibleHints = new();
+        public readonly Dictionary<ElementId, BoundaryWeightResolver.InvisibleHint> InvisibleHints = [];
     }
 
     private static readonly SpatialElementBoundaryOptions _boundaryOptions = new()
@@ -186,10 +186,10 @@ internal static class RoomBoundaryCollector
 
                 BoundaryWeight weight = ResolveWeight(state, resolvedId, isHole);
 
-                 // Контур 02 DIM Finish показывает грань как есть — отсева по видимости на шаге 2 нет.
-                 AddSegments(room, resolvedId, weight, points, state.Segments);
-             }
-         }
+                // Контур 02 DIM Finish показывает грань как есть — отсева по видимости на шаге 2 нет.
+                AddSegments(room, resolvedId, weight, points, state.Segments);
+            }
+        }
     }
 
     // Замкнутость IFC-петель комнаты (DBG, сразу): пустой контур или любая открытая петля
@@ -346,7 +346,7 @@ internal static class RoomBoundaryCollector
 
         foreach (PlanarSegment segment in closed.Segments)
         {
-            Line bound = Line.CreateBound(segment.Start, segment.End);
+            var bound = Line.CreateBound(segment.Start, segment.End);
             result.Add(bound);
         }
 

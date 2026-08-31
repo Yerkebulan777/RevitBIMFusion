@@ -1,6 +1,5 @@
 using AutoDimensionModule.Services;
 using Xunit;
-using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Tests;
 
@@ -73,7 +72,7 @@ public class DimensionTextOutlineTests
     public void WorldBoxMatchesCornerExtents()
     {
         var text = new TextOutline(new XYZ(3, -2, 0), new XYZ(1, 1, 0), 8, 4);
-        PlanElementOutline fromCorners = PlanElementOutline.FromCorners(text.Corners());
+        var fromCorners = PlanElementOutline.FromCorners(text.Corners());
         PlanElementOutline fromBox = text.ToWorldBox();
 
         Assert.Equal(fromCorners.Min.X, fromBox.Min.X, precision: 9);

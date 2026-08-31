@@ -27,7 +27,7 @@ internal readonly record struct DimensionIdSearchHost(
             return [];
         }
 
-        DimensionTextSearchArea area = DimensionTextSearchArea.FromLine(
+        var area = DimensionTextSearchArea.FromLine(
             RoomLineCornerJoin.PointAt(line, line.AlongMin),
             RoomLineCornerJoin.PointAt(line, line.AlongMax),
             pad,

@@ -190,7 +190,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
             return false;
         }
 
-        TextNote created = TextNote.Create(doc, view.Id, XYZ.Zero, ThreeDigitSample, textType.Id);
+        var created = TextNote.Create(doc, view.Id, XYZ.Zero, ThreeDigitSample, textType.Id);
         created.HorizontalAlignment = HorizontalTextAlignment.Center;
         created.VerticalAlignment = VerticalTextAlignment.Middle;
         doc.Regenerate();
@@ -225,12 +225,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
 
         double referenceFormula = sizing.Value.MeasureWidth(ThreeDigitSample);
         double textFormula = sizing.Value.MeasureWidth(text);
-        if (referenceFormula <= 0 || textFormula <= 0)
-        {
-            return referenceWidth;
-        }
-
-        return referenceWidth * (textFormula / referenceFormula);
+        return referenceFormula <= 0 || textFormula <= 0 ? referenceWidth : referenceWidth * (textFormula / referenceFormula);
     }
 
     private DimensionTextShiftSizing? FindSizing(DimensionType dimensionType)
@@ -320,7 +315,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
             normalizedBaseDirection.DotProduct(XYZ.BasisX));
         if (Math.Abs(angle) > 1e-9)
         {
-            Line axis = Line.CreateBound(note.Coord, note.Coord + XYZ.BasisZ);
+            var axis = Line.CreateBound(note.Coord, note.Coord + XYZ.BasisZ);
             ElementTransformUtils.RotateElement(doc, note.Id, axis, angle);
             doc.Regenerate();
         }
@@ -411,7 +406,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
         Parameter? textBoxVisibility = target.get_Parameter(BuiltInParameter.TEXT_BOX_VISIBILITY);
         if (textBoxVisibility is { IsReadOnly: false, StorageType: StorageType.Integer })
         {
-            textBoxVisibility.Set(0);
+            _ = textBoxVisibility.Set(0);
         }
 
         return anyCopied;

@@ -1,4 +1,3 @@
-using Autodesk.Revit.DB;
 using GeometryUtils;
 using Xunit;
 
@@ -21,34 +20,19 @@ public class VectorHelperTests
     }
 
     [Fact]
-    public void CalculateCentroidOfEmptySequenceIsZero()
-    {
-        Assert.Equal(XYZ.Zero, VectorHelper.CalculateCentroid([]));
-    }
+    public void CalculateCentroidOfEmptySequenceIsZero() => Assert.Equal(XYZ.Zero, VectorHelper.CalculateCentroid([]));
 
     [Fact]
-    public void IsParallelAcceptsOppositeDirections()
-    {
-        Assert.True(VectorHelper.IsParallel(new XYZ(1, 0, 0), new XYZ(-1, 0, 0)));
-    }
+    public void IsParallelAcceptsOppositeDirections() => Assert.True(VectorHelper.IsParallel(new XYZ(1, 0, 0), new XYZ(-1, 0, 0)));
 
     [Fact]
-    public void IsParallelRejectsPerpendicular()
-    {
-        Assert.False(VectorHelper.IsParallel(new XYZ(1, 0, 0), new XYZ(0, 1, 0)));
-    }
+    public void IsParallelRejectsPerpendicular() => Assert.False(VectorHelper.IsParallel(new XYZ(1, 0, 0), new XYZ(0, 1, 0)));
 
     [Fact]
-    public void AreCoDirectionalRejectsOpposite()
-    {
-        Assert.False(VectorHelper.AreCoDirectional(new XYZ(1, 0, 0), new XYZ(-1, 0, 0)));
-    }
+    public void AreCoDirectionalRejectsOpposite() => Assert.False(VectorHelper.AreCoDirectional(new XYZ(1, 0, 0), new XYZ(-1, 0, 0)));
 
     [Fact]
-    public void IsPerpendicularAcceptsOrthogonalAxes()
-    {
-        Assert.True(VectorHelper.IsPerpendicular(new XYZ(1, 0, 0), new XYZ(0, 1, 0)));
-    }
+    public void IsPerpendicularAcceptsOrthogonalAxes() => Assert.True(VectorHelper.IsPerpendicular(new XYZ(1, 0, 0), new XYZ(0, 1, 0)));
 
     [Fact]
     public void CanonicalGridDirectionFlipsNegativeX()

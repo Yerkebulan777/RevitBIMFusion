@@ -3,7 +3,6 @@ using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
 using ProjectParametersExportModule.Models;
 using System.Globalization;
-using System.Text;
 
 namespace ProjectParametersExportModule.Services;
 
@@ -186,27 +185,13 @@ public sealed class ProjectParameterFopExporter(ILogger<ProjectParameterFopExpor
             return "MATERIAL";
         }
 
-        if (dataType == SpecTypeId.Reference.Image)
-        {
-            return "IMAGE";
-        }
-
-        if (dataType == SpecTypeId.Reference.LoadClassification)
-        {
-            return "LOADCLASSIFICATION";
-        }
-
-        if (dataType == SpecTypeId.Reference.FillPattern)
-        {
-            return "FILLPATTERN";
-        }
-
-        if (dataType == SpecTypeId.Int.NumberOfPoles)
-        {
-            return "NUMBEROFPOLES";
-        }
-
-        return UnitUtils.GetTypeCatalogStringForSpec(dataType);
+        return dataType == SpecTypeId.Reference.Image
+            ? "IMAGE"
+            : dataType == SpecTypeId.Reference.LoadClassification
+            ? "LOADCLASSIFICATION"
+            : dataType == SpecTypeId.Reference.FillPattern
+            ? "FILLPATTERN"
+            : dataType == SpecTypeId.Int.NumberOfPoles ? "NUMBEROFPOLES" : UnitUtils.GetTypeCatalogStringForSpec(dataType);
     }
 #endif
 }

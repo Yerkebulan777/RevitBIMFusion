@@ -8,7 +8,7 @@ public class DimensionTextShiftSizingTests
     [Fact]
     public void ConvertsPaperTextPropertiesToModelSpace()
     {
-        DimensionTextShiftSizing sizing = DimensionTextShiftSizing.FromTextProperties(
+        var sizing = DimensionTextShiftSizing.FromTextProperties(
             textSizeFt: 0.01,
             clearanceFt: 0.002,
             viewScale: 100);
