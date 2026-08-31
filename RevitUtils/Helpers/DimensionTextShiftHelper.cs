@@ -11,7 +11,7 @@ public static class DimensionTextShiftHelper
         {
             if (requiresLeader)
             {
-                EnableOffLineText(dimension);
+                TryEnableDimLeader(dimension);
             }
 
             if (segment is not null)
@@ -54,33 +54,16 @@ public static class DimensionTextShiftHelper
 
     // Критично (Revit API, Docs/AutoDimension.md): DIM_LEADER, затем HasLeader (нет в R19), затем TextPosition.
     // На каждый off-line сегмент: у цепочки HasLeader бросает; не кешировать DIM_LEADER по типу.
-    private static void EnableOffLineText(Dimension dimension)
-    {
-        TryEnableDimLeader(dimension);
-
-#if !REVIT2019
-        try
-        {
-            dimension.HasLeader = true;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-        {
-            // У цепочки HasLeader может бросить исключение — DIM_LEADER на типе уже выставлен (спека сдвига текста).
-        }
-#else
-        // В API Revit 2019 свойства Dimension.HasLeader нет — выноску включает только параметр DIM_LEADER.
-#endif
-    }
-
+ 
     private static void TryEnableDimLeader(Dimension dimension)
     {
         try
         {
-            Parameter? leader = dimension.DimensionType.get_Parameter(BuiltInParameter.DIM_LEADER)
-                ?? dimension.get_Parameter(BuiltInParameter.DIM_LEADER);
+            Parameter? leader = dimension.get_Parameter(BuiltInParameter.DIM_LEADER);
+
             if (leader is { StorageType: StorageType.Integer, IsReadOnly: false })
             {
-                _ = leader.Set(1);
+                dimension.HasLeader = leader.Set(1);
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)

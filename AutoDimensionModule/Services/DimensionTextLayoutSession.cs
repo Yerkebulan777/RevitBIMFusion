@@ -73,8 +73,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
     private bool Write(Dimension dimension, DimensionSegment? segment, DimensionTextLayoutDecision decision, DimensionTextGlyphMetrics glyphMetrics)
     {
         XYZ textPosition = new(decision.Position.X, decision.Position.Y, hosts.CutElevation);
-        if (!decision.IsPlaced
-            || !DimensionTextShiftHelper.TrySetTextPosition(dimension, segment, textPosition, decision.RequiresLeader))
+        if (!decision.IsPlaced || !DimensionTextShiftHelper.TrySetTextPosition(dimension, segment, textPosition, decision.RequiresLeader))
         {
             _ = DimensionTextShiftHelper.TryResetTextPosition(dimension, segment);
             logger?.LogWarning(
