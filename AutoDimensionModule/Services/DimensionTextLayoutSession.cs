@@ -63,9 +63,8 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
 
         var input = new TextLayoutInput(line, sizing, widths, obstacles, _placedLeaders, hosts.CutElevation);
 
-        // Запустите движок макета, чтобы определить расположение каждого сегмента текста
-
-        foreach (TextLayoutDecision decision in TextLayoutEngine.Run(input))
+        var engine = new TextLayoutEngine(input);
+        foreach (TextLayoutDecision decision in engine.Run())
         {
             if (Write(dimension, handles[decision.SegmentIndex], decision, glyphMetrics[decision.SegmentIndex]) && decision.RequiresLeader)
             {

@@ -4,7 +4,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services.TextLayout;
 
-internal sealed class TextLayoutEngine
+internal sealed class TextLayoutEngine(TextLayoutInput _input)
 {
     private static readonly double _epsilonFt = UnitManager.MmToFoot(1);
     private static readonly int[] _rows = [2, -2, 4, -4, 6];
@@ -12,72 +12,65 @@ internal sealed class TextLayoutEngine
     private const double LeaderStartHeights = 8;
     private const double LeaderStepHeights = 1.5;
 
-    private readonly TextLayoutInput _input;
-    private readonly XYZ _along;
-    private readonly XYZ _perpendicular;
-    private readonly List<PlanSectionOutline> _boxes;
-    private readonly List<PlanarSegment> _leaders;
-    private readonly TextLayoutDecision[] _decisions;
+    private readonly XYZ _along = Along(_input.Line);
+    private readonly XYZ _perpendicular = Perpendicular(_input.Line);
+    private readonly List<PlanSectionOutline> _boxes = [.. _input.Obstacles];
+    private readonly List<PlanarSegment> _leaders = [.. _input.LeaderObstacles];
+    private readonly TextLayoutDecision[] _decisions = new TextLayoutDecision[_input.Line.Segments.Count];
 
-    private TextLayoutEngine(TextLayoutInput input)
+    internal IReadOnlyList<TextLayoutDecision> Run()
     {
-        _input = input;
-        _along = input.Line.Along.IsZeroLength()
-            ? XYZ.BasisX
-            : VectorHelper.CanonicalGridDirection(input.Line.Along);
-        _perpendicular = input.Line.Perpendicular.IsZeroLength()
-            ? XYZ.BasisZ.CrossProduct(_along)
-            : input.Line.Perpendicular.Normalize();
-        _boxes = [.. input.Obstacles];
-        _leaders = [.. input.LeaderObstacles];
-        _decisions = new TextLayoutDecision[input.Line.Segments.Count];
-    }
-
-    internal static IReadOnlyList<TextLayoutDecision> Run(TextLayoutInput input) =>
-        new TextLayoutEngine(input).Run();
-
-    private IReadOnlyList<TextLayoutDecision> Run()
-    {
-        IReadOnlyList<TextLayoutSegment> segments = _input.Line.Segments;
-        int[] order = SortedByAlong(segments);
-        for (int i = 0; i < order.Length; i++)
+        foreach (int index in SortedByAlong(_input.Line.Segments))
         {
-            Place(order[i]);
+            if (TryOnLine(index) || TryOnRows(index) || TryOnLeader(index))
+            {
+                continue;
+            }
+
+            _decisions[index] = Missed(index);
         }
 
         return _decisions;
     }
 
-    private void Place(int index)
+    private bool TryOnLine(int index)
     {
         TextLayoutSegment segment = _input.Line.Segments[index];
         double width = _input.TextWidths[index];
         double height = _input.Sizing.Height;
+        return segment.Length >= width + (2 * _epsilonFt)
+            && Try(index, 0, width, height, leader: false);
+    }
 
-        if (segment.Length >= width + (2 * _epsilonFt) && Try(index, 0, width, height, leader: false))
-        {
-            return;
-        }
-
+    private bool TryOnRows(int index)
+    {
+        double width = _input.TextWidths[index];
+        double height = _input.Sizing.Height;
         foreach (int row in _rows)
         {
             if (Try(index, row * height, width, height, leader: true))
             {
-                return;
+                return true;
             }
         }
 
+        return false;
+    }
+
+    private bool TryOnLeader(int index)
+    {
+        double width = _input.TextWidths[index];
+        double height = _input.Sizing.Height;
         for (int cell = 0; cell < LeaderCells; cell++)
         {
             double v = (LeaderStartHeights + (cell * LeaderStepHeights)) * height;
             if (Try(index, v, width, height, leader: true))
             {
-                return;
+                return true;
             }
         }
 
-        _decisions[index] = new TextLayoutDecision(
-            index, false, XYZ.Zero, new TextOutline(XYZ.Zero, XYZ.BasisX, 0, 0), false);
+        return false;
     }
 
     private bool Try(int index, double v, double width, double height, bool leader)
@@ -132,5 +125,21 @@ internal sealed class TextLayoutEngine
             return byU != 0 ? byU : left.CompareTo(right);
         });
         return order;
+    }
+
+    private static TextLayoutDecision Missed(int index) =>
+        new(index, false, XYZ.Zero, new TextOutline(XYZ.Zero, XYZ.BasisX, 0, 0), false);
+
+    private static XYZ Along(TextLayoutLine line) =>
+        line.Along.IsZeroLength()
+            ? XYZ.BasisX
+            : VectorHelper.CanonicalGridDirection(line.Along);
+
+    private static XYZ Perpendicular(TextLayoutLine line)
+    {
+        XYZ along = Along(line);
+        return line.Perpendicular.IsZeroLength()
+            ? XYZ.BasisZ.CrossProduct(along)
+            : line.Perpendicular.Normalize();
     }
 }
