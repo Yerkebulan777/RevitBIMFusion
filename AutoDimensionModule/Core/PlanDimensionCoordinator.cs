@@ -81,12 +81,10 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                 // в одной TX — подкатегории пропадают, хотя DetailLine уже нарисованы.
 
                 TextOutlineSizing outlineSizing = textWidthMeasurer.MeasureReferenceOutline();
+
                 List<TextOutline> lockedOutlines = ExistingLinearDimensionCleaner.Apply(view, outlineSizing, cutZ);
-                var layout = new DimensionTextLayoutSession(
-                    textWidthMeasurer,
-                    roomCollection.HostSnapshot,
-                    lockedOutlines,
-                    log.Logger);
+
+                var layout = new DimensionTextLayoutSession(textWidthMeasurer, roomCollection.HostSnapshot, lockedOutlines, log.Logger);
 
                 DimensionPlacement.Place(view, layout, log.Logger, perimeterLines, roomCollection.Lines, options, cutZ);
 
