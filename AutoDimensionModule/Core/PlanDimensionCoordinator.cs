@@ -40,12 +40,9 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         }
 
         PlanDimensionOptions options = dialog.Options;
-        // Round-trip: мутируем загруженную секцию TextLayout именами типов из диалога,
-        // иначе новый объект затирает XML-секцию дефолтами (D6).
         settings.HorizontalDimensionTypeName = options.HorizontalDimensionType.Name;
         settings.VerticalDimensionTypeName = options.VerticalDimensionType.Name;
         PlanDimensionSettingsStore.Save(settings, logger);
-        TextLayoutOptions textLayoutOptions = TextLayoutOptions.Create(settings.TextLayout, logger);
         Dictionary<ElementId, DimensionTextShiftSizing> textShiftSizings = CreateTextShiftSizings(
             options.HorizontalDimensionType,
             options.VerticalDimensionType,
@@ -101,8 +98,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                     textWidthMeasurer,
                     roomCollection.HostSnapshot,
                     lockedOutlines,
-                    log.Logger,
-                    textLayoutOptions);
+                    log.Logger);
                 DimensionPlacement.Place(
                     view, layout, log.Logger, perimeterLines, roomLines, options, cutZ);
 

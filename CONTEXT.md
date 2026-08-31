@@ -18,7 +18,7 @@ Full algorithms live in [`Docs/`](Docs) — here only the term, one-line meaning
 | **DimensionPlacement** | Module Dimension placement. Внешний вход — `Place` (void): порядок + TryCreate + Text layout. TX, Cleaner, Session seed, debug — у координатора. | `AutoDimensionModule/Services/DimensionPlacement.cs` |
 | **DimensionPlacer** | Внутренний seam порядка внутри Dimension placement: `Plan` tes-linked, снаружи не торчит. | `AutoDimensionModule/Services/DimensionPlacer.cs` |
 | **Existing dimension disposition** | Правила Ignore/Keep/CollectOutlines/Delete для линейных на виде: извлечение Facts (в т.ч. API-ловушка `IsLocked` у цепочек) + Decide в одном модуле; Cleaner — только Delete. | `ExistingLinearDimensionPolicy` (+ `.Revit`) / Cleaner |
-| **Text layout** | Раскладка подписей: движок `Exact` (стадийный точный); эталон `000`, seed коллизий — locked `TextPosition`. Session — единственный Revit adapter. | [`Docs/AutoDimension-TextLayout.md`](Docs/AutoDimension-TextLayout.md) |
+| **Text layout** | First-fit раскладка подписей: линия → ряды → выноска; эталон `000`, seed — locked `TextPosition`. Session — Revit adapter. | [`Docs/AutoDimension-TextLayout.md`](Docs/AutoDimension-TextLayout.md) |
 | **Создание размера (TryCreate)** | Общий контракт периметра и помещений: вынос концов, отбор граней, Outline-полоса Id. | [`Docs/AutoDimension.md` → «Создание размера»](Docs/AutoDimension.md) |
 
 _Avoid (removed / not a seam):_ `DimensionClassSpans` — FIT/SHORT живут в TextLayoutEngine; `DimensionCreator` — pass-through Place, глубина в TryCreate и Text layout Session.

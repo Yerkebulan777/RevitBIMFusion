@@ -6,7 +6,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal readonly record struct TextLayoutChainAxes(XYZ Along, XYZ Perpendicular, TextLayoutChainKind Kind);
+internal readonly record struct TextLayoutChainAxes(XYZ Along, XYZ Perpendicular);
 
 internal readonly record struct DimensionPlacementRequest(Line Line, IReadOnlyList<long> Ids, DimensionType Type, TextLayoutChainAxes Layout);
 
@@ -77,10 +77,7 @@ internal static class DimensionPlacement
                 contourLine.Geometry,
                 contourLine.DimensionElementIds,
                 dimensionType,
-                new TextLayoutChainAxes(
-                    direction,
-                    contourLine.OutwardNormal,
-                    TextLayoutChainKind.Perimeter)));
+                new TextLayoutChainAxes(direction, contourLine.OutwardNormal)));
             index++;
         }
 
@@ -103,10 +100,7 @@ internal static class DimensionPlacement
                 dimLine,
                 roomLine.DimensionElementIds,
                 dimensionType,
-                new TextLayoutChainAxes(
-                    direction,
-                    roomLine.Perpendicular,
-                    TextLayoutChainKind.Room)));
+                new TextLayoutChainAxes(direction, roomLine.Perpendicular)));
             index++;
         }
 

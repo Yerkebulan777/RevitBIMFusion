@@ -46,7 +46,7 @@ Build rules: [`CONTRIBUTING.md`](CONTRIBUTING.md), [`STYLEGUIDE.md`](STYLEGUIDE.
 | [`Docs/AutoDimension.md`](Docs/AutoDimension.md) | Auto-dimension: overview + создание размера + links to perimeter & rooms algorithms |
 | [`Docs/AutoDimension-Perimeter.md`](Docs/AutoDimension-Perimeter.md) | Perimeter: flood-fill, contour, Room Bounding |
 | [`Docs/AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md) | Rooms: IFC contour, offset, merge, filter, draw |
-| [`Docs/AutoDimension-TextLayout.md`](Docs/AutoDimension-TextLayout.md) | Раскладка текста: зачем, стадии Exact, XML |
+| [`Docs/AutoDimension-TextLayout.md`](Docs/AutoDimension-TextLayout.md) | Раскладка текста: линия → ряды → выноска |
 | [`CONTEXT.md`](CONTEXT.md) | Domain vocabulary |
 | Module `AGENTS.md` | Per-module AI guides — see [`CLAUDE.md`](CLAUDE.md) |
 

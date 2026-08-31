@@ -160,24 +160,11 @@ internal readonly record struct DimensionTextSearchArea(XYZ Center, XYZ Along, d
         return outline.ToWorldBox();
     }
 
-    internal IReadOnlyList<TextOutline> SelectTextObstacles(IReadOnlyList<TextOutline> placed, int chainStartIndex)
-    {
-        List<TextOutline> nearby = CollectForeignTextObstacles(placed, chainStartIndex);
-        for (int i = chainStartIndex; i < placed.Count; i++)
-        {
-            nearby.Add(placed[i]);
-        }
-
-        return nearby;
-    }
-
-    internal List<TextOutline> CollectForeignTextObstacles(IReadOnlyList<TextOutline> placed, int chainStartIndex)
+    internal List<TextOutline> CollectForeignTextObstacles(IReadOnlyList<TextOutline> placed)
     {
         var nearby = new List<TextOutline>();
-        int limit = Math.Min(chainStartIndex, placed.Count);
-        for (int i = 0; i < limit; i++)
+        foreach (TextOutline outline in placed)
         {
-            TextOutline outline = placed[i];
             if (Intersects(outline))
             {
                 nearby.Add(outline);

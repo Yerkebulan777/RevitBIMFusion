@@ -59,7 +59,6 @@ internal static class DimensionTextPositions
         List<DimensionSegment?>? handles,
         double cutZ)
     {
-        int index = 0;
         bool anySegment = false;
         foreach (DimensionSegment segment in dimension.Segments)
         {
@@ -70,9 +69,8 @@ internal static class DimensionTextPositions
             }
 
             XYZ segmentCenter = new(position.X, position.Y, cutZ);
-            segments.Add(new TextLayoutSegment(index, segment.Value.Value, segmentCenter));
+            segments.Add(new TextLayoutSegment(segment.Value.Value, segmentCenter));
             handles?.Add(segment);
-            index++;
         }
 
         if (segments.Count > 0)
@@ -89,7 +87,7 @@ internal static class DimensionTextPositions
         }
 
         XYZ wholeCenter = new(whole.X, whole.Y, cutZ);
-        segments.Add(new TextLayoutSegment(0, dimension.Value.Value, wholeCenter));
+        segments.Add(new TextLayoutSegment(dimension.Value.Value, wholeCenter));
         handles?.Add(null);
         return true;
     }

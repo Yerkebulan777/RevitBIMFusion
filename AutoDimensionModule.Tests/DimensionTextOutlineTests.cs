@@ -171,19 +171,17 @@ public class DimensionTextOutlineTests
     }
 
     [Fact]
-    public void SameChainTextOutsideSearchAreaStillCountsAsObstacle()
+    public void ForeignTextOutsideSearchAreaIsNotAnObstacle()
     {
         var area = DimensionTextSearchArea.FromLine(
             new XYZ(0, 0, 0), new XYZ(10, 0, 0),
             alongMargin: 1.5, perpendicularMargin: 3);
         var outsideExisting = new TextOutline(new XYZ(100, 0, 0), new XYZ(1, 0, 0), 10, 4);
         var insideExisting = new TextOutline(new XYZ(5, 0, 0), new XYZ(1, 0, 0), 2, 2);
-        var outsideSameChain = new TextOutline(new XYZ(-20, 0, 0), new XYZ(1, 0, 0), 10, 4);
 
-        IReadOnlyList<TextOutline> nearby = area.SelectTextObstacles(
-            [outsideExisting, insideExisting, outsideSameChain],
-            chainStartIndex: 2);
+        IReadOnlyList<TextOutline> nearby = area.CollectForeignTextObstacles(
+            [outsideExisting, insideExisting]);
 
-        Assert.Equal([insideExisting, outsideSameChain], nearby);
+        Assert.Equal([insideExisting], nearby);
     }
 }

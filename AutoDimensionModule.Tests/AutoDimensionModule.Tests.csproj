@@ -18,8 +18,6 @@
         <PackageReference Include="Microsoft.NET.Test.Sdk" />
         <PackageReference Include="xunit" />
         <PackageReference Include="xunit.runner.visualstudio" />
-        <!-- ILogger? в фабрике опций TextLayoutOptions.Create. -->
-        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     </ItemGroup>
 
     <ItemGroup>
@@ -38,17 +36,8 @@
         <Compile Include="..\AutoDimensionModule\Services\DimensionLineOverhang.cs" Link="Services\DimensionLineOverhang.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionFacePick.cs" Link="Services\DimensionFacePick.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextOutline.cs" Link="Services\DimensionTextOutline.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\AlongIntervalIndex.cs" Link="Services\AlongIntervalIndex.cs" />
         <Compile Include="..\AutoDimensionModule\Services\TextLayout\TextLayoutModels.cs" Link="Services\TextLayout\TextLayoutModels.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\TextLayout\TextLayoutContext.cs" Link="Services\TextLayout\TextLayoutContext.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\TextLayout\TextLayoutCollisions.cs" Link="Services\TextLayout\TextLayoutCollisions.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\TextLayout\TextLayoutClassify.cs" Link="Services\TextLayout\TextLayoutClassify.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\TextLayout\TextLayoutFit.cs" Link="Services\TextLayout\TextLayoutFit.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\TextLayout\TextLayoutTerminals.cs" Link="Services\TextLayout\TextLayoutTerminals.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\TextLayout\TextLayoutLadder.cs" Link="Services\TextLayout\TextLayoutLadder.cs" />
         <Compile Include="..\AutoDimensionModule\Services\TextLayout\TextLayoutEngine.cs" Link="Services\TextLayout\TextLayoutEngine.cs" />
-        <Compile Include="..\AutoDimensionModule\Core\TextLayoutOptions.cs" Link="Core\TextLayoutOptions.cs" />
-        <Compile Include="..\AutoDimensionModule\Models\PlanDimensionSettings.cs" Link="Models\PlanDimensionSettings.cs" />
         <Compile Include="..\RevitUtils\Helpers\UnitManager.cs" Link="RevitUtils\UnitManager.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextShiftSizing.cs" Link="Services\DimensionTextShiftSizing.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionPlacer.cs" Link="Services\DimensionPlacer.cs" />

@@ -1,12 +1,11 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Core;
 using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer textWidthMeasurer, PlanHostSnapshot hosts, List<TextOutline> placedTextOutlines, ILogger? logger, TextLayoutOptions _textLayoutOptions)
+internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer textWidthMeasurer, PlanHostSnapshot hosts, List<TextOutline> placedTextOutlines, ILogger? logger)
 {
     private static readonly double _alongMarginFt = UnitManager.MmToFoot(1500);
     private static readonly double _perpendicularMarginFt = UnitManager.MmToFoot(3000);
@@ -16,35 +15,37 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
     internal void Place(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
     {
         XYZ along = new(context.Along.X, context.Along.Y, 0);
+
         XYZ perpendicular = new(context.Perpendicular.X, context.Perpendicular.Y, 0);
 
         TextOutlineSizing sizing = textWidthMeasurer.MeasureReferenceOutline();
 
-        var line = new TextLayoutLine(along, perpendicular, context.Kind, layoutSegments);
+        var line = new TextLayoutLine(along, perpendicular, layoutSegments);
 
         DimensionTextSearchArea searchArea = SearchArea(dimension, layoutSegments);
 
         IReadOnlyList<PlanElementOutline> nearbyElements = hosts.CollectObstacles(along, searchArea);
 
-        int chainStartIndex = placedTextOutlines.Count;
+        IReadOnlyList<TextOutline> foreignTexts = searchArea.CollectForeignTextObstacles(placedTextOutlines);
 
-        IReadOnlyList<TextOutline> foreignTexts = searchArea.CollectForeignTextObstacles(placedTextOutlines, chainStartIndex);
-
-        var textBoxes = new List<PlanElementOutline>(foreignTexts.Count);
+        var obstacles = new List<PlanElementOutline>(nearbyElements.Count + foreignTexts.Count);
+        obstacles.AddRange(nearbyElements);
         foreach (TextOutline text in foreignTexts)
         {
-            textBoxes.Add(text.ToWorldBox());
+            obstacles.Add(text.ToWorldBox());
         }
 
         var glyphMetrics = new DimensionTextGlyphMetrics[line.Segments.Count];
         double[] widths = new double[line.Segments.Count];
         for (int i = 0; i < line.Segments.Count; i++)
         {
-            glyphMetrics[i] = GlyphMetrics(dimension, handles[i], sizing);
+            glyphMetrics[i] = textWidthMeasurer.TryMeasureGlyphMetrics(dimension, handles[i], out DimensionTextGlyphMetrics metrics)
+                ? metrics
+                : new DimensionTextGlyphMetrics(sizing.Width, sizing.Height, sizing.Clearance, default);
             widths[i] = glyphMetrics[i].Width;
         }
 
-        var input = new TextLayoutInput(line, sizing, _textLayoutOptions, widths, nearbyElements, textBoxes, _placedLeaders);
+        var input = new TextLayoutInput(line, sizing, widths, obstacles, _placedLeaders);
 
         foreach (TextLayoutDecision decision in TextLayoutEngine.Run(input))
         {
@@ -56,13 +57,6 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         }
     }
 
-    private DimensionTextGlyphMetrics GlyphMetrics(Dimension dimension, DimensionSegment? segment, TextOutlineSizing sizing)
-    {
-        return textWidthMeasurer.TryMeasureGlyphMetrics(dimension, segment, out DimensionTextGlyphMetrics metrics)
-            ? metrics
-            : new DimensionTextGlyphMetrics(sizing.Width, sizing.Height, sizing.Clearance, default);
-    }
-
     private bool Write(Dimension dimension, DimensionSegment? segment, TextLayoutDecision decision, DimensionTextGlyphMetrics glyphMetrics)
     {
         XYZ textPosition = new(decision.Position.X, decision.Position.Y, hosts.CutElevation);
@@ -70,11 +64,9 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         {
             DimensionTextShiftHelper.TryResetTextPosition(dimension, segment);
             logger?.LogWarning(
-                "dimensions text no-space: dimension {DimensionId}, segment {SegmentIndex}, parallel {ParallelAttempts}, perpendicular {PerpendicularAttempts}",
+                "dimensions text no-space: dimension {DimensionId}, segment {SegmentIndex}",
                 dimension.Id,
-                decision.SegmentIndex,
-                decision.ParallelAttempts,
-                decision.PerpendicularAttempts);
+                decision.SegmentIndex);
             return false;
         }
 

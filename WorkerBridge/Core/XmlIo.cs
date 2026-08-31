@@ -126,7 +126,7 @@ public static class ResultFileWriter
 
         try
         {
-            Write(resultFilePath, result);
+            Write(resultFilePath!, result);
             return true;
         }
         catch (Exception primaryEx) when (primaryEx is not OutOfMemoryException and not StackOverflowException)
