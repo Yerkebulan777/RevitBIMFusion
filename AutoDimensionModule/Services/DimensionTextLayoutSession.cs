@@ -40,6 +40,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         }
 
         var glyphMetrics = new DimensionTextGlyphMetrics[line.Segments.Count];
+
         double[] widths = new double[line.Segments.Count];
 
         for (int idx = 0; idx < line.Segments.Count; idx++)
@@ -70,6 +71,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
     private bool Write(Dimension dimension, DimensionSegment? segment, TextLayoutDecision decision, DimensionTextGlyphMetrics glyphMetrics)
     {
         XYZ textPosition = new(decision.Position.X, decision.Position.Y, hosts.CutElevation);
+
         if (!decision.IsPlaced || !DimensionTextShiftHelper.TrySetTextPosition(dimension, segment, textPosition, decision.RequiresLeader))
         {
             _ = DimensionTextShiftHelper.TryResetTextPosition(dimension, segment);
