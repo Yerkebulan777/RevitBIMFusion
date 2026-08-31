@@ -7,10 +7,10 @@ namespace AutoDimensionModule.Services.TextLayout;
 internal sealed class TextLayoutEngine(TextLayoutInput _input)
 {
     private static readonly double _epsilonFt = UnitManager.MmToFoot(1);
-    private static readonly int[] _rows = [2, -2, 4, -4, 6];
-    private const int LeaderCells = 6;
+    private static readonly int[] _rows = [2, 4, -2, -4, 6];
     private const double LeaderStartHeights = 8;
     private const double LeaderStepHeights = 1.5;
+    private const int LeaderCells = 6;
 
     private readonly XYZ _along = Along(_input.Line);
     private readonly XYZ _perpendicular = Perpendicular(_input.Line);
@@ -61,16 +61,17 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         return false;
     }
 
-    // Шесть ячеек на +v с выноской: 8h, шаг 1.5h.
+    // Шесть ячеек на +offset с выноской: 8h, шаг 1.5h.
     private bool TryOnLeader(int index)
     {
         double width = _input.TextWidths[index];
         double height = _input.Sizing.Height;
+
         for (int cell = 0; cell < LeaderCells; cell++)
         {
-            double v = (LeaderStartHeights + (cell * LeaderStepHeights)) * height;
+            double offset = (LeaderStartHeights + (cell * LeaderStepHeights)) * height;
 
-            if (Try(index, v, width, height, leader: true))
+            if (Try(index, offset, width, height, leader: true))
             {
                 return true;
             }
@@ -79,14 +80,15 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         return false;
     }
 
-    // Принять offset v, если бокс глифа и выноска свободны; затем занять слот.
-    private bool Try(int index, double v, double width, double height, bool leader)
+    // Принять offset offset, если бокс глифа и выноска свободны; затем занять слот.
+    private bool Try(int index, double offset, double width, double height, bool leader)
     {
         XYZ origin = _input.Line.Segments[index].Center;
-        XYZ position = origin + (_perpendicular * v);
+        XYZ position = origin + (_perpendicular * offset);
         var outline = new TextOutline(position, _along, width, height);
         PlanSectionOutline box = outline.ToSection(_input.CutElevation);
-        if (Hits(box) || (leader && LeaderCrosses(origin, position)))
+
+        if (HasIntersection(box) || (leader && LeaderCrosses(origin, position)))
         {
             return false;
         }
@@ -104,7 +106,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
     }
 
     // Кандидат пересекает занятый Outline (касание = коллизия).
-    private bool Hits(PlanSectionOutline candidate) => _boxes.Exists(candidate.Intersects);
+    private bool HasIntersection(PlanSectionOutline candidate) => _boxes.Exists(candidate.Intersects);
 
     // Новая выноска пересекает уже стоящую внутренностями.
     private bool LeaderCrosses(XYZ origin, XYZ position)

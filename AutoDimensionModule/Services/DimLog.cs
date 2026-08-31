@@ -86,7 +86,7 @@ internal sealed class DimLog(ILogger? logger)
         if (DebugEnabled && _boundHits.Count > 0)
         {
             string hits = string.Join(", ", _boundHits);
-            logger?.LogDebug("bound {Room}: {Hits}", RoomLabel, hits);
+            logger?.LogDebug("bound {Room}: {HasIntersection}", RoomLabel, hits);
         }
 
         _boundHits.Clear();
