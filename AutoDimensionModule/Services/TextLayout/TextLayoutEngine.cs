@@ -38,8 +38,8 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         TextLayoutSegment segment = _input.Line.Segments[index];
         double width = _input.TextWidths[index];
         double height = _input.Sizing.Height;
-        return segment.Length >= width + (2 * _epsilonFt)
-            && Try(index, 0, width, height, leader: false);
+
+        return segment.Length >= width + (2 * _epsilonFt) && Try(index, 0, width, height, leader: false);
     }
 
     private bool TryOnRows(int index)
@@ -85,12 +85,14 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         }
 
         _boxes.Add(box);
+
         if (leader)
         {
             _leaders.Add(new PlanarSegment(origin, position));
         }
 
         _decisions[index] = new TextLayoutDecision(index, true, position, outline, leader);
+
         return true;
     }
 
@@ -100,8 +102,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
     {
         foreach (PlanarSegment existing in _leaders)
         {
-            if (PlanarMath.SegmentsProperlyIntersect(
-                origin, position, existing.Start, existing.End, 1e-9))
+            if (PlanarMath.SegmentsProperlyIntersect(origin, position, existing.Start, existing.End, 1e-9))
             {
                 return true;
             }
@@ -120,15 +121,14 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
 
         Array.Sort(order, (left, right) =>
         {
-            int byU = segments[left].Center.DotProduct(_along)
-                .CompareTo(segments[right].Center.DotProduct(_along));
+            int byU = segments[left].Center.DotProduct(_along).CompareTo(segments[right].Center.DotProduct(_along));
             return byU != 0 ? byU : left.CompareTo(right);
         });
+
         return order;
     }
 
-    private static TextLayoutDecision Missed(int index) =>
-        new(index, false, XYZ.Zero, new TextOutline(XYZ.Zero, XYZ.BasisX, 0, 0), false);
+    private static TextLayoutDecision Missed(int index) => new(index, false, XYZ.Zero, new TextOutline(XYZ.Zero, XYZ.BasisX, 0, 0), false);
 
     private static XYZ Along(TextLayoutLine line) =>
         line.Along.IsZeroLength()

@@ -1,14 +1,11 @@
 using Autodesk.Revit.DB;
 using GeometryUtils;
 
-namespace AutoDimensionModule.Services;
+namespace AutoDimensionModule.Services.TextLayout;
 
 internal readonly record struct TextLayoutSegment(double Length, XYZ Center);
 
-internal readonly record struct TextLayoutLine(
-    XYZ Along,
-    XYZ Perpendicular,
-    IReadOnlyList<TextLayoutSegment> Segments);
+internal readonly record struct TextLayoutLine(XYZ Along, XYZ Perpendicular, IReadOnlyList<TextLayoutSegment> Segments);
 
 internal readonly record struct TextLayoutDecision(
     int SegmentIndex,
