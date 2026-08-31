@@ -28,6 +28,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         PlanSectionOutline searchArea = SearchArea(dimension, layoutSegments);
         IReadOnlyList<PlanSectionOutline> nearbyElements = hosts.CollectObstacles(along, searchArea);
         var obstacles = new List<PlanSectionOutline>(nearbyElements.Count + placedTextOutlines.Count);
+
         obstacles.AddRange(nearbyElements);
 
         foreach (TextOutline text in placedTextOutlines)
