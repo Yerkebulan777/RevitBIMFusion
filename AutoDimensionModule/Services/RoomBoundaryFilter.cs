@@ -158,7 +158,7 @@ internal static partial class RoomBoundaryFilter
 
                 // Встречные нормали — обязательное условие: две линии на ОДНОЙ стороне длинной стены
                 // в разных помещениях со случайно совпавшими длинами дублем друг друга не являются.
-                if (sibling.Perpendicular.Dot(line.Perpendicular) >= 0)
+                if (sibling.Perpendicular.DotProduct(line.Perpendicular) >= 0)
                 {
                     continue;
                 }
@@ -212,16 +212,16 @@ internal static partial class RoomBoundaryFilter
             return false;
         }
 
-        if (cover.Perpendicular.Dot(line.Perpendicular) >= 0)
+        if (cover.Perpendicular.DotProduct(line.Perpendicular) >= 0)
         {
             return false;
         }
 
         (double alongMin, double alongMax, double perpOffset) = SegmentMergePredicate.ProjectInto(
-            cover.Direction,
-            cover.Perpendicular,
-            line.Direction,
-            line.Perpendicular,
+            TopologyXyz.ToTopologyPoint(cover.Direction),
+            TopologyXyz.ToTopologyPoint(cover.Perpendicular),
+            TopologyXyz.ToTopologyPoint(line.Direction),
+            TopologyXyz.ToTopologyPoint(line.Perpendicular),
             line.AlongMin,
             line.AlongMax,
             line.PerpOffset);
@@ -314,7 +314,7 @@ internal static partial class RoomBoundaryFilter
 
     private static double InwardOffsetMm(RoomLine line)
     {
-        XYZ normal = TopologyXyz.ToXyz(line.Perpendicular);
+        XYZ normal = line.Perpendicular;
         return DimensionThresholds.ResolveRoomOffsetMm(UnitManager.FootSqToMeterSq(line.Rooms.Max(static room => room.AreaFtSq)), UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin), normal.X, normal.Y);
     }
 }

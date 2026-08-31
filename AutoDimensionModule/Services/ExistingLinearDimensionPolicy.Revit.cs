@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
@@ -29,9 +28,9 @@ internal static partial class ExistingLinearDimensionPolicy
         TextOutlineSizing sizing,
         List<TextOutline> outlines)
     {
-        TopologyPoint along = dimension.Curve is Line curve
-            ? TopologyXyz.ToTopologyPoint(curve.Direction)
-            : new TopologyPoint(1, 0);
+        XYZ along = dimension.Curve is Line curve
+            ? TopologyXyz.ToPlanar(curve.Direction)
+            : XYZ.BasisX;
         bool anySegment = false;
         foreach (DimensionSegment segment in dimension.Segments)
         {
@@ -87,23 +86,23 @@ internal static partial class ExistingLinearDimensionPolicy
         }
     }
 
-    private static TextOutline CreateLockedOutline(Curve curve, XYZ position, TopologyPoint along, TextOutlineSizing sizing)
+    private static TextOutline CreateLockedOutline(Curve curve, XYZ position, XYZ along, TextOutlineSizing sizing)
     {
-        TopologyPoint canonicalAlong = Canonical(along);
-        TopologyPoint point = TopologyXyz.ToTopologyPoint(position);
+        XYZ canonicalAlong = Canonical(along);
+        XYZ point = TopologyXyz.ToPlanar(position);
         if (DimensionTextPositions.IsPointOnCurve(curve, position))
         {
-            TopologyPoint up = new(-canonicalAlong.Y, canonicalAlong.X);
-            TopologyPoint center = point + (up * ((sizing.Height / 2) + sizing.Clearance));
+            XYZ up = XYZ.BasisZ.CrossProduct(canonicalAlong);
+            XYZ center = point + (up * ((sizing.Height / 2) + sizing.Clearance));
             return new TextOutline(center, canonicalAlong, sizing.Width, sizing.Height);
         }
 
         return new TextOutline(point, canonicalAlong, sizing.Width, sizing.Height);
     }
 
-    private static TopologyPoint Canonical(TopologyPoint along)
+    private static XYZ Canonical(XYZ along)
     {
-        TopologyPoint unit = along.IsZeroLength() ? new TopologyPoint(1, 0) : along.Normalize();
+        XYZ unit = along.IsZeroLength() ? XYZ.BasisX : along.Normalize();
         return unit.X < 0 || (Math.Abs(unit.X) < 1e-9 && unit.Y < 0) ? unit.Negate() : unit;
     }
 }

@@ -1,4 +1,4 @@
-using GeometryUtils;
+using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Services;
 
@@ -28,27 +28,28 @@ internal readonly record struct TextOutlineSizing(double Width, double Height, d
 }
 
 internal readonly record struct DimensionTextGlyphMetrics(
-    double Width, double Height, double TextOffset, TopologyPoint CenterFromAnchor = default)
+    double Width, double Height, double TextOffset, XYZ? CenterFromAnchor = null)
 {
     // Эталон в рамке якоря TextPosition: с выноски якорь уже у глифа, на кривой — плюс отступ типа.
-    internal TextOutline CreateOutline(TextOutline planned, TopologyPoint dragPoint, bool onCurve)
+    internal TextOutline CreateOutline(TextOutline planned, XYZ dragPoint, bool onCurve)
     {
-        TopologyPoint along = planned.Axis;
-        TopologyPoint up = planned.Perpendicular;
-        TopologyPoint anchor = onCurve
+        XYZ along = planned.Axis;
+        XYZ up = planned.Perpendicular;
+        XYZ anchor = onCurve
             ? dragPoint + (up * ((Height / 2) + TextOffset))
             : dragPoint;
+        XYZ fromAnchor = CenterFromAnchor ?? XYZ.Zero;
         return new TextOutline(
-            anchor + (along * CenterFromAnchor.X) + (up * CenterFromAnchor.Y),
+            anchor + (along * fromAnchor.X) + (up * fromAnchor.Y),
             planned.Along,
             Width,
             Height);
     }
 }
 
-internal readonly record struct PlanElementOutline(TopologyPoint Min, TopologyPoint Max)
+internal readonly record struct PlanElementOutline(XYZ Min, XYZ Max)
 {
-    internal static PlanElementOutline FromCorners(IReadOnlyList<TopologyPoint> corners)
+    internal static PlanElementOutline FromCorners(IReadOnlyList<XYZ> corners)
     {
         double minX = corners[0].X;
         double maxX = corners[0].X;
@@ -62,7 +63,7 @@ internal readonly record struct PlanElementOutline(TopologyPoint Min, TopologyPo
             maxY = Math.Max(maxY, corners[i].Y);
         }
 
-        return new PlanElementOutline(new TopologyPoint(minX, minY), new TopologyPoint(maxX, maxY));
+        return new PlanElementOutline(new XYZ(minX, minY, 0), new XYZ(maxX, maxY, 0));
     }
 
     // Tes-linked XY нативного Autodesk.Revit.DB.Outline.Intersects: касание = коллизия.
@@ -71,17 +72,17 @@ internal readonly record struct PlanElementOutline(TopologyPoint Min, TopologyPo
         && Max.Y >= other.Min.Y && Min.Y <= other.Max.Y;
 }
 
-internal readonly record struct TextOutline(TopologyPoint Center, TopologyPoint Along, double Width, double Height)
+internal readonly record struct TextOutline(XYZ Center, XYZ Along, double Width, double Height)
 {
-    internal TopologyPoint Axis => Along.IsZeroLength() ? new TopologyPoint(1, 0) : Along.Normalize();
+    internal XYZ Axis => Along.IsZeroLength() ? XYZ.BasisX : Along.Normalize();
 
-    internal TopologyPoint Perpendicular => new(-Axis.Y, Axis.X);
+    internal XYZ Perpendicular => XYZ.BasisZ.CrossProduct(Axis);
 
-    internal TextOutline WithCenter(TopologyPoint center) => this with { Center = center };
+    internal TextOutline WithCenter(XYZ center) => this with { Center = center };
 
-    internal TextOutline WithGlyphCenter(TopologyPoint dragPoint, TopologyPoint normal, double offset)
+    internal TextOutline WithGlyphCenter(XYZ dragPoint, XYZ normal, double offset)
     {
-        TopologyPoint direction = normal.IsZeroLength() ? Perpendicular : normal.Normalize();
+        XYZ direction = normal.IsZeroLength() ? Perpendicular : normal.Normalize();
         return WithCenter(dragPoint + (direction * offset));
     }
 
@@ -92,7 +93,7 @@ internal readonly record struct TextOutline(TopologyPoint Center, TopologyPoint 
     // AABB повёрнутого прямоугольника: |axis| и |perp| = (|x|,|y|) / (|y|,|x|).
     internal PlanElementOutline ToWorldBox()
     {
-        TopologyPoint axis = Axis;
+        XYZ axis = Axis;
         double halfWidth = Width / 2;
         double halfHeight = Height / 2;
         double absX = Math.Abs(axis.X);
@@ -100,14 +101,14 @@ internal readonly record struct TextOutline(TopologyPoint Center, TopologyPoint 
         double extentX = (absX * halfWidth) + (absY * halfHeight);
         double extentY = (absY * halfWidth) + (absX * halfHeight);
         return new PlanElementOutline(
-            new TopologyPoint(Center.X - extentX, Center.Y - extentY),
-            new TopologyPoint(Center.X + extentX, Center.Y + extentY));
+            new XYZ(Center.X - extentX, Center.Y - extentY, 0),
+            new XYZ(Center.X + extentX, Center.Y + extentY, 0));
     }
 
-    internal IReadOnlyList<TopologyPoint> Corners()
+    internal IReadOnlyList<XYZ> Corners()
     {
-        TopologyPoint along = Axis * (Width / 2);
-        TopologyPoint across = Perpendicular * (Height / 2);
+        XYZ along = Axis * (Width / 2);
+        XYZ across = Perpendicular * (Height / 2);
         return
         [
             Center + along + across,
@@ -118,13 +119,13 @@ internal readonly record struct TextOutline(TopologyPoint Center, TopologyPoint 
     }
 }
 
-internal readonly record struct DimensionTextSearchArea(TopologyPoint Center, TopologyPoint Along, double AlongLength, double PerpendicularLength)
+internal readonly record struct DimensionTextSearchArea(XYZ Center, XYZ Along, double AlongLength, double PerpendicularLength)
 {
-    internal static DimensionTextSearchArea FromLine(TopologyPoint start, TopologyPoint end, double alongMargin, double perpendicularMargin)
+    internal static DimensionTextSearchArea FromLine(XYZ start, XYZ end, double alongMargin, double perpendicularMargin)
     {
-        TopologyPoint delta = end - start;
-        TopologyPoint along = delta.IsZeroLength() ? new TopologyPoint(1, 0) : delta.Normalize();
-        return new DimensionTextSearchArea((start + end) * 0.5, along, delta.Length + (alongMargin * 2), perpendicularMargin * 2);
+        XYZ delta = end - start;
+        XYZ along = delta.IsZeroLength() ? XYZ.BasisX : delta.Normalize();
+        return new DimensionTextSearchArea((start + end) * 0.5, along, delta.GetLength() + (alongMargin * 2), perpendicularMargin * 2);
     }
 
     internal bool Intersects(TextOutline other) => ToWorldBox().Intersects(other.ToWorldBox());

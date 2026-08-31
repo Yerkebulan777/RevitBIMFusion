@@ -202,8 +202,8 @@ internal static class PerimeterElementFinder
 
             capsules.Add(new PerimeterFacadePack.Capsule(
                 TopologyXyz.GetRawElementId(footprint.Element.Id),
-                new TopologyPoint(footprint.Start.X, footprint.Start.Y),
-                new TopologyPoint(dx / length, dy / length),
+                new XYZ(footprint.Start.X, footprint.Start.Y, 0),
+                new XYZ(dx / length, dy / length, 0),
                 length,
                 footprint.HalfWidth,
                 footprint.IsColumnBox));
@@ -255,8 +255,8 @@ internal static class PerimeterElementFinder
             {
                 var self = new PerimeterFacadePack.Capsule(
                     TopologyXyz.GetRawElementId(footprint.Element.Id),
-                    start,
-                    direction,
+                    TopologyXyz.ToXyz(start),
+                    TopologyXyz.ToXyz(direction),
                     length,
                     footprint.HalfWidth);
                 intervals = PerimeterFacadePack.CoveredAlong(self, capsules, packRaw, _gridCellSize);
@@ -333,8 +333,8 @@ internal static class PerimeterElementFinder
         end = default;
 
         Transform transform = column.GetTransform();
-        if (new XYZ(transform.BasisX.X, transform.BasisX.Y, 0).GetLength() <= 1e-9
-            || new XYZ(transform.BasisY.X, transform.BasisY.Y, 0).GetLength() <= 1e-9)
+        if (TopologyXyz.ToPlanar(transform.BasisX).GetLength() <= 1e-9
+            || TopologyXyz.ToPlanar(transform.BasisY).GetLength() <= 1e-9)
         {
             return false;
         }

@@ -1,13 +1,13 @@
 using AutoDimensionModule.Services;
-using GeometryUtils;
 using Xunit;
+using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Tests;
 
 public class AlongIntervalIndexTests
 {
-    private static readonly TopologyPoint Along = new(1, 0);
-    private static readonly TopologyPoint Diagonal = new TopologyPoint(1, 1).Normalize();
+    private static readonly XYZ Along = new(1, 0, 0);
+    private static readonly XYZ Diagonal = new XYZ(1, 1, 0).Normalize();
 
     [Fact]
     public void AnyIntersectsMatchesBruteForceOnHorizontalAxis()
@@ -91,5 +91,5 @@ public class AlongIntervalIndexTests
     }
 
     private static PlanElementOutline Box(double minX, double minY, double maxX, double maxY) =>
-        new(new TopologyPoint(minX, minY), new TopologyPoint(maxX, maxY));
+        new(new XYZ(minX, minY, 0), new XYZ(maxX, maxY, 0));
 }

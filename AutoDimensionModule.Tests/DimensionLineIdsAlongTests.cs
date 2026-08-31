@@ -1,7 +1,7 @@
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Services;
-using GeometryUtils;
 using Xunit;
+using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Tests;
 
@@ -13,7 +13,7 @@ public class DimensionLineIdsAlongTests
     private const double MaxPerp = 0.5;
 
     private static RoomLineCornerJoin.AxisSpan Line(double alongMin = 0, double alongMax = 10, double perpOffset = 0) =>
-        new(new TopologyPoint(1, 0), new TopologyPoint(0, 1), alongMin, alongMax, perpOffset);
+        new(new XYZ(1, 0, 0), new XYZ(0, 1, 0), alongMin, alongMax, perpOffset);
 
     private static DimensionLineIds.SourceAxis Horizontal(
         long id,
@@ -22,8 +22,8 @@ public class DimensionLineIdsAlongTests
         double length = 4,
         bool reverse = false)
     {
-        TopologyPoint start = reverse ? new TopologyPoint(xStart + length, y) : new TopologyPoint(xStart, y);
-        TopologyPoint direction = reverse ? new TopologyPoint(-1, 0) : new TopologyPoint(1, 0);
+        XYZ start = reverse ? new XYZ(xStart + length, y, 0) : new XYZ(xStart, y, 0);
+        XYZ direction = reverse ? new XYZ(-1, 0, 0) : new XYZ(1, 0, 0);
         return new(start, direction, length, id);
     }
 
@@ -131,8 +131,8 @@ public class DimensionLineIdsAlongTests
     public void SkewWallIsNotAdded()
     {
         var skew = new DimensionLineIds.SourceAxis(
-            new TopologyPoint(2, 0),
-            new TopologyPoint(0.7071067811865476, 0.7071067811865476),
+            new XYZ(2, 0, 0),
+            new XYZ(0.7071067811865476, 0.7071067811865476, 0),
             8,
             9);
 
@@ -145,8 +145,8 @@ public class DimensionLineIdsAlongTests
     public void PerpendicularWallIsNotAdded()
     {
         var vertical = new DimensionLineIds.SourceAxis(
-            new TopologyPoint(5, -2),
-            new TopologyPoint(0, 1),
+            new XYZ(5, -2, 0),
+            new XYZ(0, 1, 0),
             4,
             13);
 
@@ -185,8 +185,8 @@ public class DimensionLineIdsAlongTests
     {
         var wall = new DimensionIdSearchHost(
             20,
-            new PlanElementOutline(new TopologyPoint(10.2, -2), new TopologyPoint(10.4, 2)),
-            [new TopologyPoint(0, 1)],
+            new PlanElementOutline(new XYZ(10.2, -2, 0), new XYZ(10.4, 2, 0)),
+            [new XYZ(0, 1, 0)],
             IsWall: true);
 
         IReadOnlyList<long> ids = DimensionIdSearchHost.CollectOutlineIds(Line(), [wall], pad: 1);
@@ -199,8 +199,8 @@ public class DimensionLineIdsAlongTests
     {
         var wall = new DimensionIdSearchHost(
             21,
-            new PlanElementOutline(new TopologyPoint(-0.4, -2), new TopologyPoint(-0.2, 2)),
-            [new TopologyPoint(0, 1)],
+            new PlanElementOutline(new XYZ(-0.4, -2, 0), new XYZ(-0.2, 2, 0)),
+            [new XYZ(0, 1, 0)],
             IsWall: true);
 
         IReadOnlyList<long> ids = DimensionIdSearchHost.CollectOutlineIds(Line(), [wall], pad: 1);
@@ -213,8 +213,8 @@ public class DimensionLineIdsAlongTests
     {
         var wall = new DimensionIdSearchHost(
             22,
-            new PlanElementOutline(new TopologyPoint(4.9, -2), new TopologyPoint(5.1, 2)),
-            [new TopologyPoint(0, 1)],
+            new PlanElementOutline(new XYZ(4.9, -2, 0), new XYZ(5.1, 2, 0)),
+            [new XYZ(0, 1, 0)],
             IsWall: true);
 
         IReadOnlyList<long> ids = DimensionIdSearchHost.CollectOutlineIds(Line(), [wall], pad: 1);
@@ -227,7 +227,7 @@ public class DimensionLineIdsAlongTests
     {
         var column = new DimensionIdSearchHost(
             23,
-            new PlanElementOutline(new TopologyPoint(10.2, -0.2), new TopologyPoint(10.6, 0.2)),
+            new PlanElementOutline(new XYZ(10.2, -0.2, 0), new XYZ(10.6, 0.2, 0)),
             [],
             IsWall: false);
 
@@ -241,8 +241,8 @@ public class DimensionLineIdsAlongTests
     {
         var wall = new DimensionIdSearchHost(
             24,
-            new PlanElementOutline(new TopologyPoint(10, -0.1), new TopologyPoint(11, 0.1)),
-            [new TopologyPoint(1, 0)],
+            new PlanElementOutline(new XYZ(10, -0.1, 0), new XYZ(11, 0.1, 0)),
+            [new XYZ(1, 0, 0)],
             IsWall: true);
 
         IReadOnlyList<long> ids = DimensionIdSearchHost.CollectOutlineIds(Line(), [wall], pad: 1);
@@ -255,8 +255,8 @@ public class DimensionLineIdsAlongTests
     {
         var wall = new DimensionIdSearchHost(
             26,
-            new PlanElementOutline(new TopologyPoint(4, -1), new TopologyPoint(6, 1)),
-            [new TopologyPoint(0.7071067811865476, 0.7071067811865476)],
+            new PlanElementOutline(new XYZ(4, -1, 0), new XYZ(6, 1, 0)),
+            [new XYZ(0.7071067811865476, 0.7071067811865476, 0)],
             IsWall: true);
 
         IReadOnlyList<long> ids = DimensionIdSearchHost.CollectOutlineIds(Line(), [wall], pad: 1);
@@ -269,10 +269,10 @@ public class DimensionLineIdsAlongTests
     {
         var first = new DimensionIdSearchHost(
             27,
-            new PlanElementOutline(new TopologyPoint(4.9, -2), new TopologyPoint(5.1, 2)),
-            [new TopologyPoint(0, 1)],
+            new PlanElementOutline(new XYZ(4.9, -2, 0), new XYZ(5.1, 2, 0)),
+            [new XYZ(0, 1, 0)],
             IsWall: true);
-        var second = first with { WallDirections = [new TopologyPoint(1, 0)] };
+        var second = first with { WallDirections = [new XYZ(1, 0, 0)] };
 
         IReadOnlyList<long> ids = DimensionIdSearchHost.CollectOutlineIds(Line(), [first, second], pad: 1);
 
@@ -284,8 +284,8 @@ public class DimensionLineIdsAlongTests
     {
         var crossingWall = new DimensionIdSearchHost(
             20,
-            new PlanElementOutline(new TopologyPoint(10.2, -2), new TopologyPoint(10.4, 2)),
-            [new TopologyPoint(0, 1)],
+            new PlanElementOutline(new XYZ(10.2, -2, 0), new XYZ(10.4, 2, 0)),
+            [new XYZ(0, 1, 0)],
             IsWall: true);
 
         IReadOnlyList<long> along = Collect(Line(), [1], Horizontal(2, xStart: 3, length: 4));
@@ -304,8 +304,8 @@ public class DimensionLineIdsAlongTests
     {
         var wall = new DimensionIdSearchHost(
             25,
-            new PlanElementOutline(new TopologyPoint(10.2, -2), new TopologyPoint(10.4, 2)),
-            [new TopologyPoint(0, 1)],
+            new PlanElementOutline(new XYZ(10.2, -2, 0), new XYZ(10.4, 2, 0)),
+            [new XYZ(0, 1, 0)],
             IsWall: true);
 
         IReadOnlyList<long> ids = DimensionIdSearchHost.CollectOutlineIds(Line(), [wall], pad: 0);

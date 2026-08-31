@@ -18,7 +18,7 @@
 | `PlanarMath.cs` | Общая 2D-математика: пересечение отрезков (`SegmentsProperlyIntersect` — строго внутренности; параллель/торец не пересечение), расстояние до прямой, shoelace, полоса вдоль оси, near-endpoint, interior/near-interior on-segment, упорядочивание цепочки/`OrderContiguousComponents` по ближайшим торцам |
 | `LoopGapCloser.cs` | Разрывы ломаной петли: угол Г — всегда дотяг до пересечения; иначе > порога — вставка ребра, < порога — середина коллинеарных |
 | `OutsideIntervalMerge.cs` | Дискретные наружные интервалы оси: cell-пробы flood → непрерывные [From, To]; пустой список = ось не выходит наружу (`HasLargeInteriorGap`) |
-| `SegmentMergePredicate.cs` | Общие предикаты merge коллинеарных / почти параллельных: `AreParallel` (default `AlmostEqualTolerance` 1e-9), `ArePerpendicular`, `AreCoDirectional`, `WithinPerpGap`, `AlongConnected`, `WeightedPerpOffset`. Контур периметра передаёт sin(3°) явно. Модуль с Revit зовёт `VectorHelper`; tes-linked (без Revit API) — эти методы |
+| `SegmentMergePredicate.cs` | Общие предикаты merge коллинеарных / почти параллельных: `AreParallel` (default `AlmostEqualTolerance` 1e-9), `ArePerpendicular`, `AreCoDirectional`, `WithinPerpGap`, `AlongConnected`, `WeightedPerpOffset`. Контур периметра передаёт sin(3°) явно. Модуль с Revit зовёт `VectorHelper` (`XYZ`); tes-linked AutoDimension конвертирует через `TopologyXyz.ToTopologyPoint` |
 
 ## Dependents
 
@@ -26,7 +26,7 @@
   диагностика): `WallContourCurveBoxer` → `WallContourSegmentMerger` → `WallContourRayCloser` →
   `WallContourTipStitcher`; `OutsideIntervalMerge` — наружные участки осей (шаг 1)
 - `AutoDimensionModule` — merge room-линий: `RoomLineMerger` использует `SegmentMergePredicate`,
-  конвертация `XYZ ↔ TopologyPoint` — `AutoDimensionModule.Services.TopologyXyz`
+  конвертация `XYZ ↔ TopologyPoint` на границе — `AutoDimensionModule.Services.TopologyXyz` (`ToPlanar` / `ToTopologyPoint`). Plan-геометрия AutoDimension — нативный `XYZ`.
 - `RevitUtils.Helpers.GeometryHelper` — `PlanarMath.SignedArea` для площади полигона
 
 ## Add algorithm

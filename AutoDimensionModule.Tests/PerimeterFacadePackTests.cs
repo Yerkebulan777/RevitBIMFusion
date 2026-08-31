@@ -1,7 +1,7 @@
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Services;
-using GeometryUtils;
 using Xunit;
+using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Tests;
 
@@ -19,7 +19,7 @@ public class PerimeterFacadePackTests
         double x1,
         double y,
         double halfWidth) =>
-        new(id, new TopologyPoint(x0, y), new TopologyPoint(1, 0), x1 - x0, halfWidth);
+        new(id, new XYZ(x0, y, 0), new XYZ(1, 0, 0), x1 - x0, halfWidth);
 
     private static PerimeterFacadePack.Capsule Vertical(
         long id,
@@ -27,7 +27,7 @@ public class PerimeterFacadePackTests
         double y1,
         double x,
         double halfWidth) =>
-        new(id, new TopologyPoint(x, y0), new TopologyPoint(0, 1), y1 - y0, halfWidth);
+        new(id, new XYZ(x, y0, 0), new XYZ(0, 1, 0), y1 - y0, halfWidth);
 
     private static PerimeterFacadePack.Capsule Layer(long id, int index) =>
         Vertical(id, 0, 10, x: index * LayerSpacing, halfWidth: LayerHalfWidth);

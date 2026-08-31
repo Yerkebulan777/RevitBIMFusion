@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
@@ -11,9 +12,9 @@ internal static class DimensionLineIds
 
     private const double ParallelEpsilon = 1e-9;
 
-    internal readonly record struct BoundSegment(TopologyPoint Start, TopologyPoint End, long Id);
+    internal readonly record struct BoundSegment(XYZ Start, XYZ End, long Id);
 
-    internal readonly record struct SourceAxis(TopologyPoint Start, TopologyPoint Direction, double Length, long Id);
+    internal readonly record struct SourceAxis(XYZ Start, XYZ Direction, double Length, long Id);
 
     // Стадия 07: BoundId ∪ перпендикулярные finish-стыки ∪ outline-port.
     internal static IReadOnlyList<long> CollectRoom(
@@ -55,7 +56,7 @@ internal static class DimensionLineIds
             _ = ids.Add(boundId);
         }
 
-        TopologyPoint origin = RoomLineCornerJoin.PointAt(line, line.AlongMin);
+        XYZ origin = RoomLineCornerJoin.PointAt(line, line.AlongMin);
         double length = line.AlongMax - line.AlongMin;
 
         foreach (SourceAxis source in sources)
@@ -121,38 +122,38 @@ internal static class DimensionLineIds
 
     private static bool IsPerpendicularNeighbor(BoundSegment own, BoundSegment neighbor)
     {
-        TopologyPoint ownDelta = own.End - own.Start;
-        TopologyPoint neighborDelta = neighbor.End - neighbor.Start;
+        XYZ ownDelta = own.End - own.Start;
+        XYZ neighborDelta = neighbor.End - neighbor.Start;
         return !ownDelta.IsZeroLength()
             && !neighborDelta.IsZeroLength()
-            && SegmentMergePredicate.ArePerpendicular(ownDelta.Normalize(), neighborDelta.Normalize())
+            && Math.Abs(ownDelta.Normalize().DotProduct(neighborDelta.Normalize())) < SegmentMergePredicate.AlmostEqualTolerance
             && EndTouches(own, neighbor);
     }
 
     private static bool EndTouches(BoundSegment own, BoundSegment neighbor) =>
         PointOnSegment(own.Start, neighbor) || PointOnSegment(own.End, neighbor);
 
-    private static bool PointOnSegment(TopologyPoint point, BoundSegment segment)
+    private static bool PointOnSegment(XYZ point, BoundSegment segment)
     {
-        TopologyPoint delta = segment.End - segment.Start;
-        double length = delta.Length;
+        XYZ delta = segment.End - segment.Start;
+        double length = delta.GetLength();
         if (length <= EndpointJoin)
         {
             return false;
         }
 
-        TopologyPoint direction = delta / length;
-        TopologyPoint offset = point - segment.Start;
-        double along = offset.Dot(direction);
-        return Math.Abs(offset.Cross(direction)) <= EndpointJoin
+        XYZ direction = delta / length;
+        XYZ offset = point - segment.Start;
+        double along = offset.DotProduct(direction);
+        return Math.Abs(offset.CrossProduct(direction).Z) <= EndpointJoin
             && along >= -EndpointJoin
             && along <= length + EndpointJoin;
     }
 
     // Inclusive [0, length]: кусок на конце фасада тоже Id. Параллельность — |sin| угла осей.
     private static bool LiesAlong(
-        TopologyPoint lineDirection,
-        TopologyPoint origin,
+        XYZ lineDirection,
+        XYZ origin,
         double length,
         SourceAxis source,
         double maxPerpendicularGap)
@@ -162,23 +163,23 @@ internal static class DimensionLineIds
             return false;
         }
 
-        if (!SegmentMergePredicate.AreParallel(lineDirection, source.Direction))
+        if (Math.Abs(lineDirection.CrossProduct(source.Direction).Z) >= SegmentMergePredicate.AlmostEqualTolerance)
         {
             return false;
         }
 
-        TopologyPoint sourceEnd = source.Start + (source.Direction * source.Length);
-        TopologyPoint deltaStart = source.Start - origin;
-        TopologyPoint deltaEnd = sourceEnd - origin;
+        XYZ sourceEnd = source.Start + (source.Direction * source.Length);
+        XYZ deltaStart = source.Start - origin;
+        XYZ deltaEnd = sourceEnd - origin;
 
-        if (Math.Max(Math.Abs(deltaStart.Cross(lineDirection)), Math.Abs(deltaEnd.Cross(lineDirection)))
+        if (Math.Max(Math.Abs(deltaStart.CrossProduct(lineDirection).Z), Math.Abs(deltaEnd.CrossProduct(lineDirection).Z))
             > maxPerpendicularGap + ParallelEpsilon)
         {
             return false;
         }
 
-        double alongStart = deltaStart.Dot(lineDirection);
-        double alongEnd = deltaEnd.Dot(lineDirection);
+        double alongStart = deltaStart.DotProduct(lineDirection);
+        double alongEnd = deltaEnd.DotProduct(lineDirection);
         double alongMin = Math.Min(alongStart, alongEnd);
         double alongMax = Math.Max(alongStart, alongEnd);
 

@@ -310,7 +310,11 @@ internal static class PerimeterContour
                 continue;
             }
 
-            axes.Add(new DimensionLineIds.SourceAxis(segment.Start, delta / length, length, segment.SourceId));
+            axes.Add(new DimensionLineIds.SourceAxis(
+                TopologyXyz.ToXyz(segment.Start),
+                TopologyXyz.ToXyz(delta / length),
+                length,
+                segment.SourceId));
         }
     }
 
@@ -330,15 +334,22 @@ internal static class PerimeterContour
 
     private static RoomLineCornerJoin.AxisSpan SpanOf(TopologyPoint start, TopologyPoint end)
     {
-        TopologyPoint delta = end - start;
-        TopologyPoint direction = delta.Normalize();
-        var perpendicular = new TopologyPoint(-direction.Y, direction.X);
+        XYZ startXyz = TopologyXyz.ToXyz(start);
+        XYZ endXyz = TopologyXyz.ToXyz(end);
+        XYZ delta = endXyz - startXyz;
+        if (delta.IsZeroLength())
+        {
+            return new RoomLineCornerJoin.AxisSpan(XYZ.BasisX, XYZ.BasisY, 0, 0, 0);
+        }
+
+        XYZ direction = delta.Normalize();
+        XYZ perpendicular = XYZ.BasisZ.CrossProduct(direction);
         return new RoomLineCornerJoin.AxisSpan(
             direction,
             perpendicular,
-            start.Dot(direction),
-            end.Dot(direction),
-            start.Dot(perpendicular));
+            startXyz.DotProduct(direction),
+            endXyz.DotProduct(direction),
+            startXyz.DotProduct(perpendicular));
     }
 
     private static bool TryCreateLine(
@@ -349,8 +360,8 @@ internal static class PerimeterContour
         out Line? line)
     {
         line = null;
-        var start = new XYZ(startPoint.X, startPoint.Y, elevation);
-        var end = new XYZ(endPoint.X, endPoint.Y, elevation);
+        XYZ start = TopologyXyz.ToXyz(startPoint, elevation);
+        XYZ end = TopologyXyz.ToXyz(endPoint, elevation);
 
         if (!XYZ.IsWithinLengthLimits(start) || !XYZ.IsWithinLengthLimits(end))
         {

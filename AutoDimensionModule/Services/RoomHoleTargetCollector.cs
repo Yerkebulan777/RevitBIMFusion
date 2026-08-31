@@ -52,5 +52,5 @@ internal static class RoomHoleTargetCollector
     }
 
     private static RoomHoleGridReach.Axis ToReachAxis(AxisTarget target) =>
-        new(TopologyXyz.ToTopologyPoint(target.Start), TopologyXyz.ToTopologyPoint(target.Direction), target.Length, target.HalfWidth);
+        new(TopologyXyz.ToPlanar(target.Start), target.Direction, target.Length, target.HalfWidth);
 }

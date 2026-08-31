@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using GeometryUtils;
 
@@ -11,8 +12,8 @@ internal static class PerimeterFacadePack
 
     internal readonly record struct Capsule(
         long Id,
-        TopologyPoint Start,
-        TopologyPoint Direction,
+        XYZ Start,
+        XYZ Direction,
         double Length,
         double HalfWidth,
         bool IsColumn = false);
@@ -99,9 +100,9 @@ internal static class PerimeterFacadePack
                 continue;
             }
 
-            TopologyPoint seedEnd = seed.Start + (seed.Direction * seed.Length);
-            double alongStart = (seed.Start - candidate.Start).Dot(candidate.Direction);
-            double alongEnd = (seedEnd - candidate.Start).Dot(candidate.Direction);
+            XYZ seedEnd = seed.Start + (seed.Direction * seed.Length);
+            double alongStart = (seed.Start - candidate.Start).DotProduct(candidate.Direction);
+            double alongEnd = (seedEnd - candidate.Start).DotProduct(candidate.Direction);
             double from = Math.Max(0, Math.Min(alongStart, alongEnd));
             double to = Math.Min(candidate.Length, Math.Max(alongStart, alongEnd));
             if (to - from > ParallelEpsilon)
@@ -183,17 +184,17 @@ internal static class PerimeterFacadePack
     private static bool Touches(Capsule candidate, Capsule seed, double cellSize)
     {
         if (seed.Length <= ParallelEpsilon
-            || !SegmentMergePredicate.AreParallel(candidate.Direction, seed.Direction))
+            || Math.Abs(candidate.Direction.CrossProduct(seed.Direction).Z) >= SegmentMergePredicate.AlmostEqualTolerance)
         {
             return false;
         }
 
-        TopologyPoint candidateEnd = candidate.Start + (candidate.Direction * candidate.Length);
-        TopologyPoint deltaStart = candidate.Start - seed.Start;
-        TopologyPoint deltaEnd = candidateEnd - seed.Start;
+        XYZ candidateEnd = candidate.Start + (candidate.Direction * candidate.Length);
+        XYZ deltaStart = candidate.Start - seed.Start;
+        XYZ deltaEnd = candidateEnd - seed.Start;
         double perp = Math.Max(
-            Math.Abs(deltaStart.Cross(seed.Direction)),
-            Math.Abs(deltaEnd.Cross(seed.Direction)));
+            Math.Abs(deltaStart.CrossProduct(seed.Direction).Z),
+            Math.Abs(deltaEnd.CrossProduct(seed.Direction).Z));
         double candidateHalf = Math.Max(candidate.HalfWidth, cellSize);
         double seedHalf = Math.Max(seed.HalfWidth, cellSize);
 
@@ -202,8 +203,8 @@ internal static class PerimeterFacadePack
             return false;
         }
 
-        double alongStart = deltaStart.Dot(seed.Direction);
-        double alongEnd = deltaEnd.Dot(seed.Direction);
+        double alongStart = deltaStart.DotProduct(seed.Direction);
+        double alongEnd = deltaEnd.DotProduct(seed.Direction);
         return SegmentMergePredicate.AlongConnected(
             0,
             seed.Length,

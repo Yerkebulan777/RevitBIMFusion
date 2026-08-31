@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
@@ -123,10 +124,10 @@ internal static partial class RoomLineMerger
         }
 
         (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = SegmentMergePredicate.ProjectInto(
-            frame.Direction,
-            frame.Perpendicular,
-            item.Direction,
-            item.Perpendicular,
+            TopologyXyz.ToTopologyPoint(frame.Direction),
+            TopologyXyz.ToTopologyPoint(frame.Perpendicular),
+            TopologyXyz.ToTopologyPoint(item.Direction),
+            TopologyXyz.ToTopologyPoint(item.Perpendicular),
             item.AlongMin,
             item.AlongMax,
             item.PerpOffset);
@@ -154,16 +155,16 @@ internal static partial class RoomLineMerger
         }
 
         (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = SegmentMergePredicate.ProjectInto(
-            frame.Direction,
-            frame.Perpendicular,
-            item.Direction,
-            item.Perpendicular,
+            TopologyXyz.ToTopologyPoint(frame.Direction),
+            TopologyXyz.ToTopologyPoint(frame.Perpendicular),
+            TopologyXyz.ToTopologyPoint(item.Direction),
+            TopologyXyz.ToTopologyPoint(item.Perpendicular),
             item.AlongMin,
             item.AlongMax,
             item.PerpOffset);
 
         double frameWeight = Math.Max(frame.MaterialLength, 1e-9);
-        double itemWeight = Math.Max(item.MaterialLength * Math.Abs(item.Direction.Dot(frame.Direction)), 1e-9);
+        double itemWeight = Math.Max(item.MaterialLength * Math.Abs(item.Direction.DotProduct(frame.Direction)), 1e-9);
         double perpOffset = ((frame.PerpOffset * frameWeight) + (itemPerpOffset * itemWeight)) / (frameWeight + itemWeight);
         if (applyMinimumOffset)
         {
@@ -193,13 +194,13 @@ internal static partial class RoomLineMerger
 
     private static void AddMinimumOffsetConstraints(
         RoomLine line,
-        TopologyPoint framePerpendicular,
+        XYZ framePerpendicular,
         List<MinimumOffsetConstraint> constraints)
     {
         foreach (RoomBoundarySegment segment in line.Segments)
         {
-            var boundaryMidpoint = TopologyXyz.ToTopologyPoint(segment.Segment.Evaluate(0.5, true));
-            double boundaryPerpOffset = boundaryMidpoint.Dot(framePerpendicular);
+            XYZ boundaryMidpoint = TopologyXyz.ToPlanar(segment.Segment.Evaluate(0.5, true));
+            double boundaryPerpOffset = boundaryMidpoint.DotProduct(framePerpendicular);
             double roomAreaM2 = UnitManager.FootSqToMeterSq(segment.Room.AreaFtSq);
             double boundaryLengthMm = UnitManager.FootToWholeMm(segment.Segment.ApproximateLength);
             double standardOffsetMm = DimensionThresholds.ResolveRoomOffsetMm(

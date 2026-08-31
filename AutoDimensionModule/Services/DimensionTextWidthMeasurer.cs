@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -321,13 +320,13 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
         return note.BaseDirection.Normalize().DotProduct(XYZ.BasisX) >= 1 - 1e-9;
     }
 
-    private static TopologyPoint CenterFromAnchor(TextNote note, BoundingBoxXYZ box)
+    private static XYZ CenterFromAnchor(TextNote note, BoundingBoxXYZ box)
     {
         XYZ along = note.BaseDirection;
         XYZ up = note.UpDirection;
         if (along.GetLength() <= 1e-9 || up.GetLength() <= 1e-9)
         {
-            return default;
+            return XYZ.Zero;
         }
 
         XYZ coord = note.Coord;
@@ -353,7 +352,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
         }
 
         XYZ delta = new XYZ(sumX / locals.Length, sumY / locals.Length, coord.Z) - coord;
-        return new TopologyPoint(delta.DotProduct(alongUnit), delta.DotProduct(upUnit));
+        return new XYZ(delta.DotProduct(alongUnit), delta.DotProduct(upUnit), 0);
     }
 
     private static bool CopyTextAppearance(TextNoteType target, DimensionType source)

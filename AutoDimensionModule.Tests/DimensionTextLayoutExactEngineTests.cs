@@ -2,6 +2,7 @@ using AutoDimensionModule.Core;
 using AutoDimensionModule.Services;
 using GeometryUtils;
 using Xunit;
+using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Tests;
 
@@ -10,8 +11,8 @@ public class DimensionTextLayoutExactEngineTests
     private const double Width = 10;
     private const double Height = 4;
     private static readonly TextOutlineSizing Sizing = new(Width, Height);
-    private static readonly TopologyPoint Right = new(1, 0);
-    private static readonly TopologyPoint Up = new(0, 1);
+    private static readonly XYZ Right = new(1, 0, 0);
+    private static readonly XYZ Up = new(0, 1, 0);
 
     // --- Стадия 1: FIT ---
 
@@ -28,7 +29,7 @@ public class DimensionTextLayoutExactEngineTests
             [1, 3, 0, 2],
         ];
 
-        var expected = new Dictionary<int, TopologyPoint>();
+        var expected = new Dictionary<int, XYZ>();
         foreach (int[] order in orders)
         {
             var engine = new DimensionTextLayoutExactEngine(MakeInput(line));
@@ -36,7 +37,7 @@ public class DimensionTextLayoutExactEngineTests
             Assert.Equal(4, decisions.Count);
             foreach (DimensionTextLayoutDecision decision in decisions)
             {
-                if (expected.TryGetValue(decision.SegmentIndex, out TopologyPoint known))
+                if (expected.TryGetValue(decision.SegmentIndex, out XYZ? known))
                 {
                     Assert.Equal(known, decision.Position);
                 }
@@ -75,11 +76,11 @@ public class DimensionTextLayoutExactEngineTests
             DimensionTextChainKind.Room, Up, Long(0, 0), Long(1, 40), Long(2, 80));
 
         DimensionTextLayoutDecision free = PlaceFit(options, line, []);
-        Assert.Equal(new TopologyPoint(40, 0), free.Position);
+        Assert.Equal(new XYZ(40, 0, 0), free.Position);
         Assert.Equal(1, free.ParallelAttempts);
 
         DimensionTextLayoutDecision nearest = PlaceFit(options, line, [Box(38.5, -1.2, 41.5, 1.2)]);
-        Assert.Equal(new TopologyPoint(50, 0), nearest.Position);
+        Assert.Equal(new XYZ(50, 0, 0), nearest.Position);
         Assert.Equal(2, nearest.ParallelAttempts);
     }
 
@@ -98,7 +99,7 @@ public class DimensionTextLayoutExactEngineTests
         DimensionTextLayoutDecision decision = PlaceFit(options, line, blockers);
 
         Assert.True(decision.IsPlaced);
-        Assert.Equal(new TopologyPoint(30, 0), decision.Position);
+        Assert.Equal(new XYZ(30, 0, 0), decision.Position);
         Assert.Equal(3, decision.ParallelAttempts);
     }
 
@@ -131,9 +132,9 @@ public class DimensionTextLayoutExactEngineTests
         // Длина 8: сегмент шириной 6 — FIT, шириной 10 — SHORT.
         DimensionTextLayoutLine line = HorizontalLine(
             DimensionTextChainKind.Room, Up,
-            new DimensionTextLayoutSegment(0, 8, new TopologyPoint(0, 0)),
-            new DimensionTextLayoutSegment(1, 8, new TopologyPoint(30, 0)),
-            new DimensionTextLayoutSegment(2, 8, new TopologyPoint(60, 0)));
+            new DimensionTextLayoutSegment(0, 8, new XYZ(0, 0, 0)),
+            new DimensionTextLayoutSegment(1, 8, new XYZ(30, 0, 0)),
+            new DimensionTextLayoutSegment(2, 8, new XYZ(60, 0, 0)));
         double[] widths = [6, 10, 6];
 
         IReadOnlyList<DimensionTextLayoutDecision> decisions = Plan(line, Default(), widths: widths);
@@ -267,13 +268,13 @@ public class DimensionTextLayoutExactEngineTests
 
         // 3 SHORT длиной 5, эталон 10: m = min((10+5)/3, 10) = 5; концевые EdgeRanks сдвигаются на 2m.
         Assert.True(decisions[0].IsPlaced);
-        Assert.Equal(new TopologyPoint(-10, 0), decisions[0].Position);
+        Assert.Equal(new XYZ(-10, 0, 0), decisions[0].Position);
         Assert.False(decisions[0].RequiresLeader);
         Assert.Equal(1, decisions[0].ParallelAttempts);
         Assert.Equal(0, decisions[0].PerpendicularAttempts);
 
         Assert.True(decisions[2].IsPlaced);
-        Assert.Equal(new TopologyPoint(30, 0), decisions[2].Position);
+        Assert.Equal(new XYZ(30, 0, 0), decisions[2].Position);
         Assert.False(decisions[2].RequiresLeader);
 
         Assert.True(decisions[1].IsPlaced);
@@ -462,7 +463,9 @@ public class DimensionTextLayoutExactEngineTests
                 continue;
             }
 
-            var leader = new PlanarSegment(line.Segments[decision.SegmentIndex].Center, decision.Position);
+            var leader = new PlanarSegment(
+                TopologyXyz.ToTopologyPoint(line.Segments[decision.SegmentIndex].Center),
+                TopologyXyz.ToTopologyPoint(decision.Position));
             foreach (PlanarSegment other in leaders)
             {
                 Assert.False(
@@ -515,15 +518,15 @@ public class DimensionTextLayoutExactEngineTests
     }
 
     private static DimensionTextLayoutLine HorizontalLine(
-        DimensionTextChainKind kind, TopologyPoint perpendicular, params DimensionTextLayoutSegment[] segments) =>
+        DimensionTextChainKind kind, XYZ perpendicular, params DimensionTextLayoutSegment[] segments) =>
         new(Right, perpendicular, kind, segments);
 
-    private static DimensionTextLayoutSegment Short(int index, double x) => new(index, 5, new TopologyPoint(x, 0));
+    private static DimensionTextLayoutSegment Short(int index, double x) => new(index, 5, new XYZ(x, 0, 0));
 
-    private static DimensionTextLayoutSegment Long(int index, double x) => new(index, 40, new TopologyPoint(x, 0));
+    private static DimensionTextLayoutSegment Long(int index, double x) => new(index, 40, new XYZ(x, 0, 0));
 
     private static DimensionTextLayoutOptions Default() => DimensionTextLayoutOptions.Default;
 
     private static PlanElementOutline Box(double minX, double minY, double maxX, double maxY) =>
-        new(new TopologyPoint(minX, minY), new TopologyPoint(maxX, maxY));
+        new(new XYZ(minX, minY, 0), new XYZ(maxX, maxY, 0));
 }

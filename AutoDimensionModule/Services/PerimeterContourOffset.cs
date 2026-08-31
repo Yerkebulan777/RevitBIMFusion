@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
-using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -18,7 +17,7 @@ internal static class PerimeterContourOffset
 
         double offsetDistance = UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetMm);
         XYZ normal = XYZ.BasisZ;
-        TopologyPoint centroid = ComputeCentroid(contourLines);
+        XYZ centroid = ComputeCentroid(contourLines);
 
         var result = new List<PerimeterContour.ContourLine>(contourLines.Count);
         int offsetCount = 0;
@@ -48,7 +47,7 @@ internal static class PerimeterContourOffset
     private static double ResolveOutwardSign(
         Line sample,
         double distance,
-        TopologyPoint centroid,
+        XYZ centroid,
         GridFloodFill? floodGrid)
     {
         if (floodGrid is not null)
@@ -79,7 +78,7 @@ internal static class PerimeterContourOffset
     private static XYZ OutwardNormal(Line original, Line working, double signedDistance)
     {
         XYZ moved = Midpoint(working) - Midpoint(original);
-        var planar = new XYZ(moved.X, moved.Y, 0);
+        XYZ planar = TopologyXyz.ToPlanar(moved);
         if (!planar.IsZeroLength())
         {
             return planar.Normalize();
@@ -97,14 +96,14 @@ internal static class PerimeterContourOffset
 
     // Арифметически: середина офсетнутой линии = mid ± perp*d; наружу — та, что дальше от центроида.
     // Раньше здесь создавались две Revit-кривые через TryOffsetLine только ради выбора знака.
-    private static double SignedDistanceByCentroid(Line sample, double distance, TopologyPoint centroid)
+    private static double SignedDistanceByCentroid(Line sample, double distance, XYZ centroid)
     {
         XYZ mid = Midpoint(sample);
-        var midPlanar = new TopologyPoint(mid.X, mid.Y);
+        XYZ midPlanar = TopologyXyz.ToPlanar(mid);
         XYZ perp = XYZ.BasisZ.CrossProduct(sample.Direction);
 
-        var plusPlanar = new TopologyPoint(mid.X + (perp.X * distance), mid.Y + (perp.Y * distance));
-        var minusPlanar = new TopologyPoint(mid.X - (perp.X * distance), mid.Y - (perp.Y * distance));
+        XYZ plusPlanar = new XYZ(mid.X + (perp.X * distance), mid.Y + (perp.Y * distance), 0);
+        XYZ minusPlanar = new XYZ(mid.X - (perp.X * distance), mid.Y - (perp.Y * distance), 0);
         double baseDist = midPlanar.DistanceTo(centroid);
 
         return plusPlanar.DistanceTo(centroid) > baseDist
@@ -139,7 +138,7 @@ internal static class PerimeterContourOffset
         return false;
     }
 
-    private static TopologyPoint ComputeCentroid(IReadOnlyList<PerimeterContour.ContourLine> lines)
+    private static XYZ ComputeCentroid(IReadOnlyList<PerimeterContour.ContourLine> lines)
     {
         double sumX = 0;
         double sumY = 0;
@@ -154,7 +153,7 @@ internal static class PerimeterContourOffset
             count += 2;
         }
 
-        return count == 0 ? new TopologyPoint(0, 0) : new TopologyPoint(sumX / count, sumY / count);
+        return count == 0 ? XYZ.Zero : new XYZ(sumX / count, sumY / count, 0);
     }
 
     private static XYZ Midpoint(Line line) => (line.GetEndPoint(0) + line.GetEndPoint(1)) * 0.5;

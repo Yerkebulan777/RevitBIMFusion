@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
-using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -146,8 +145,8 @@ internal static class PlanLineDimensioner
         }
 
         LineDimensionWitnessKind kind = LineDimensionWitness.Classify(
-            TopologyXyz.ToTopologyPoint(lineDirection),
-            TopologyXyz.ToTopologyPoint(locationLine.Direction));
+            lineDirection,
+            locationLine.Direction);
         if (kind == LineDimensionWitnessKind.Along || kind == LineDimensionWitnessKind.Crossing)
         {
             AppendWallFaces(wall, lineDirection, line, options, visibleZ, faces);
@@ -475,7 +474,9 @@ internal static class PlanLineDimensioner
 
         XYZ startPoint = line.GetEndPoint(0);
         XYZ endPoint = line.GetEndPoint(1);
-        (TopologyPoint start, TopologyPoint end) = DimensionLineOverhang.Extend(TopologyXyz.ToTopologyPoint(startPoint), TopologyXyz.ToTopologyPoint(endPoint), _lineOverhangFt);
-        return Line.CreateBound(TopologyXyz.ToXyz(start, startPoint.Z), TopologyXyz.ToXyz(end, endPoint.Z));
+        (XYZ start, XYZ end) = DimensionLineOverhang.Extend(startPoint, endPoint, _lineOverhangFt);
+        return Line.CreateBound(
+            new XYZ(start.X, start.Y, startPoint.Z),
+            new XYZ(end.X, end.Y, endPoint.Z));
     }
 }

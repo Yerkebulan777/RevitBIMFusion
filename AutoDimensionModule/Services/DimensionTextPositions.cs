@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
@@ -9,24 +8,21 @@ internal static class DimensionTextPositions
     {
         if (curve is Line line)
         {
-            TopologyPoint origin = TopologyXyz.ToTopologyPoint(line.IsBound ? line.GetEndPoint(0) : line.Origin);
-            TopologyPoint dir = TopologyXyz.ToTopologyPoint(line.Direction);
+            XYZ origin = TopologyXyz.ToPlanar(line.IsBound ? line.GetEndPoint(0) : line.Origin);
+            XYZ dir = TopologyXyz.ToPlanar(line.Direction);
             if (dir.IsZeroLength())
             {
                 return false;
             }
 
-            double distance = PlanarMath.DistanceToLine(
-                TopologyXyz.ToTopologyPoint(position),
-                origin,
-                dir.Normalize());
+            double distance = Math.Abs((TopologyXyz.ToPlanar(position) - origin).CrossProduct(dir.Normalize()).Z);
             return distance <= 1e-4;
         }
 
         try
         {
             IntersectionResult? hit = curve.Project(position);
-            return hit is not null && TopologyXyz.ToTopologyPoint(position - hit.XYZPoint).Length <= 1e-4;
+            return hit is not null && TopologyXyz.ToPlanar(position - hit.XYZPoint).GetLength() <= 1e-4;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
@@ -64,7 +60,7 @@ internal static class DimensionTextPositions
                 continue;
             }
 
-            segments.Add(new DimensionTextLayoutSegment(index, segment.Value.Value, TopologyXyz.ToTopologyPoint(position)));
+            segments.Add(new DimensionTextLayoutSegment(index, segment.Value.Value, TopologyXyz.ToPlanar(position)));
             handles?.Add(segment);
             index++;
         }
@@ -82,7 +78,7 @@ internal static class DimensionTextPositions
             return false;
         }
 
-        segments.Add(new DimensionTextLayoutSegment(0, dimension.Value.Value, TopologyXyz.ToTopologyPoint(whole)));
+        segments.Add(new DimensionTextLayoutSegment(0, dimension.Value.Value, TopologyXyz.ToPlanar(whole)));
         handles?.Add(null);
         return true;
     }

@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
@@ -5,13 +6,13 @@ namespace AutoDimensionModule.Services;
 // Дотяг конца линии RoomHole (шаги 7 и 3) к строго перпендикулярной цели. Grid первична:
 // в пределах gridPriority побеждает любую стену; дальше — ближайшая из Grid и стены,
 // стена дальше Grid → Grid. Порога дальности нет — дыра привязывается к ближайшей цели.
-// Чистая геометрия без Revit API — файл линкуется в net8-тесты (AutoDimensionModule.Tests.csproj).
+// Чистая геометрия — файл линкуется в net8-тесты (AutoDimensionModule.Tests.csproj).
 internal static class RoomHoleGridReach
 {
-    // «Строго перпендикулярна» лучу: VectorHelper.IsPerpendicular / SegmentMergePredicate.ArePerpendicular (1e-9).
+    // «Строго перпендикулярна» лучу: |DotProduct| < SegmentMergePredicate.AlmostEqualTolerance.
     private const double ParallelEpsilon = 1e-9;
 
-    internal readonly record struct Axis(TopologyPoint Start, TopologyPoint Direction, double Length, double HalfWidth);
+    internal readonly record struct Axis(XYZ Start, XYZ Direction, double Length, double HalfWidth);
 
     internal readonly record struct HoleTargets(IReadOnlyList<Axis> Grids, IReadOnlyList<Axis> Walls);
 
@@ -41,7 +42,7 @@ internal static class RoomHoleGridReach
             : (ResolveReach(line, line.AlongMin, line.Direction.Negate(), targets, gridPriority),
                 ResolveReach(line, line.AlongMax, line.Direction, targets, gridPriority));
 
-    internal static Reach ResolveReach(RoomLineCornerJoin.AxisSpan line, double along, TopologyPoint rayDirection, HoleTargets targets, double gridPriority)
+    internal static Reach ResolveReach(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, HoleTargets targets, double gridPriority)
     {
         double? nearestGrid = NearestHit(line, along, rayDirection, targets.Grids);
 
@@ -59,19 +60,25 @@ internal static class RoomHoleGridReach
 
     // Ближайшая строго перпендикулярная цель по лучу из точки конца; для стены — ближняя грань
     // (ось − полутолщина). null — перпендикулярных целей по лучу нет.
-    internal static double? NearestHit(RoomLineCornerJoin.AxisSpan line, double along, TopologyPoint rayDirection, IReadOnlyList<Axis> targets)
+    internal static double? NearestHit(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, IReadOnlyList<Axis> targets)
     {
-        TopologyPoint rayOrigin = (line.Direction * along) + (line.Perpendicular * line.PerpOffset);
+        XYZ rayOrigin = RoomLineCornerJoin.PointAt(line, along);
         double? nearest = null;
 
         foreach (Axis target in targets)
         {
-            if (!SegmentMergePredicate.ArePerpendicular(rayDirection, target.Direction))
+            if (Math.Abs(rayDirection.DotProduct(target.Direction)) >= SegmentMergePredicate.AlmostEqualTolerance)
             {
                 continue;
             }
 
-            double? distance = PlanarMath.RayHitDistance(rayOrigin, rayDirection, target.Start, target.Direction, target.Length, ParallelEpsilon);
+            double? distance = PlanarMath.RayHitDistance(
+                TopologyXyz.ToTopologyPoint(rayOrigin),
+                TopologyXyz.ToTopologyPoint(rayDirection),
+                TopologyXyz.ToTopologyPoint(target.Start),
+                TopologyXyz.ToTopologyPoint(target.Direction),
+                target.Length,
+                ParallelEpsilon);
 
             if (distance is null)
             {

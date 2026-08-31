@@ -1,7 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
-using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -68,8 +67,8 @@ internal static class RoomLineDimensionIdCollector
                 ? 0
                 : TopologyXyz.GetRawElementId(segment.BoundaryElementId);
             segments.Add(new DimensionLineIds.BoundSegment(
-                TopologyXyz.ToTopologyPoint(curve.GetEndPoint(0)),
-                TopologyXyz.ToTopologyPoint(curve.GetEndPoint(1)),
+                TopologyXyz.ToPlanar(curve.GetEndPoint(0)),
+                TopologyXyz.ToPlanar(curve.GetEndPoint(1)),
                 id));
         }
 

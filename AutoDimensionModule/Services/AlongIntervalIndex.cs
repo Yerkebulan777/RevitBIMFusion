@@ -1,15 +1,15 @@
-using GeometryUtils;
+using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Services;
 
 internal sealed class AlongIntervalIndex
 {
-    private readonly TopologyPoint _along;
+    private readonly XYZ _along;
     private readonly List<Entry> _entries = [];
 
     private readonly record struct Entry(double Min, double Max, PlanElementOutline Box);
 
-    internal AlongIntervalIndex(TopologyPoint along, IEnumerable<PlanElementOutline> obstacles)
+    internal AlongIntervalIndex(XYZ along, IEnumerable<PlanElementOutline> obstacles)
     {
         _along = along;
         foreach (PlanElementOutline box in obstacles)
@@ -53,12 +53,12 @@ internal sealed class AlongIntervalIndex
         return IntervalsOverlap(leftU - halfLeft, leftU + halfLeft, rightU - halfRight, rightU + halfRight);
     }
 
-    internal static (double Min, double Max) ProjectInterval(PlanElementOutline box, TopologyPoint along)
+    internal static (double Min, double Max) ProjectInterval(PlanElementOutline box, XYZ along)
     {
-        double p0 = box.Min.Dot(along);
-        double p1 = box.Max.Dot(along);
-        double p2 = new TopologyPoint(box.Min.X, box.Max.Y).Dot(along);
-        double p3 = new TopologyPoint(box.Max.X, box.Min.Y).Dot(along);
+        double p0 = box.Min.DotProduct(along);
+        double p1 = box.Max.DotProduct(along);
+        double p2 = (box.Min.X * along.X) + (box.Max.Y * along.Y);
+        double p3 = (box.Max.X * along.X) + (box.Min.Y * along.Y);
         return (
             Math.Min(Math.Min(p0, p1), Math.Min(p2, p3)),
             Math.Max(Math.Max(p0, p1), Math.Max(p2, p3)));

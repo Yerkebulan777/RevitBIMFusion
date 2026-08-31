@@ -1,6 +1,6 @@
 using AutoDimensionModule.Services;
-using GeometryUtils;
 using Xunit;
+using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Tests;
 
@@ -15,8 +15,8 @@ public class PlanHostObstaclePolicyTests
         double dimensionX, double dimensionY, double wallX, double wallY, bool expected)
     {
         bool included = LineDimensionWitness.IncludesHost(
-            new TopologyPoint(dimensionX, dimensionY),
-            new TopologyPoint(wallX, wallY));
+            new XYZ(dimensionX, dimensionY, 0),
+            new XYZ(wallX, wallY, 0));
 
         Assert.Equal(expected, included);
     }
@@ -24,11 +24,11 @@ public class PlanHostObstaclePolicyTests
     [Fact]
     public void DiagonalColumnDoesNotMatchHorizontalDimension()
     {
-        var dimension = new TopologyPoint(1, 0);
+        var dimension = new XYZ(1, 0, 0);
         double s = Math.Sqrt(0.5);
 
-        bool included = LineDimensionWitness.IncludesHost(dimension, new TopologyPoint(s, s))
-            || LineDimensionWitness.IncludesHost(dimension, new TopologyPoint(-s, s));
+        bool included = LineDimensionWitness.IncludesHost(dimension, new XYZ(s, s, 0))
+            || LineDimensionWitness.IncludesHost(dimension, new XYZ(-s, s, 0));
 
         Assert.False(included);
     }

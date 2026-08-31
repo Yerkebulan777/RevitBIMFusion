@@ -29,6 +29,7 @@
     <ItemGroup>
         <Compile Include="..\CommonUtils\Helpers\StringHelper.cs" Link="CommonUtils\StringHelper.cs" />
         <Compile Include="..\RevitUtils\Helpers\LinkCleanupPolicy.cs" Link="RevitUtils\LinkCleanupPolicy.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\TopologyXyz.cs" Link="Services\TopologyXyz.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomLineCornerJoin.cs" Link="Services\RoomLineCornerJoin.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomLineMerger.MinimumOffset.cs" Link="Services\RoomLineMerger.MinimumOffset.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomBoundaryFilter.CullPolicy.cs" Link="Services\RoomBoundaryFilter.CullPolicy.cs" />

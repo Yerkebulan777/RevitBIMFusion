@@ -1,6 +1,6 @@
 using AutoDimensionModule.Services;
-using GeometryUtils;
 using Xunit;
+using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Tests;
 
@@ -9,10 +9,10 @@ public class DimensionLineOverhangTests
     [Fact]
     public void ExtendsBothEndsAlongAxis()
     {
-        var start = new TopologyPoint(0, 0);
-        var end = new TopologyPoint(10, 0);
+        var start = new XYZ(0, 0, 0);
+        var end = new XYZ(10, 0, 0);
 
-        (TopologyPoint extendedStart, TopologyPoint extendedEnd) =
+        (XYZ extendedStart, XYZ extendedEnd) =
             DimensionLineOverhang.Extend(start, end, overhang: 0.5);
 
         Assert.Equal(-0.5, extendedStart.X, precision: 9);
@@ -24,10 +24,10 @@ public class DimensionLineOverhangTests
     [Fact]
     public void ExtendsDiagonalByLengthOnEachEnd()
     {
-        var start = new TopologyPoint(0, 0);
-        var end = new TopologyPoint(3, 4);
+        var start = new XYZ(0, 0, 0);
+        var end = new XYZ(3, 4, 0);
 
-        (TopologyPoint extendedStart, TopologyPoint extendedEnd) =
+        (XYZ extendedStart, XYZ extendedEnd) =
             DimensionLineOverhang.Extend(start, end, overhang: 1);
 
         Assert.Equal(-0.6, extendedStart.X, precision: 9);
@@ -40,8 +40,8 @@ public class DimensionLineOverhangTests
     [Fact]
     public void DegenerateSegmentStaysUnchanged()
     {
-        var point = new TopologyPoint(1, 2);
-        (TopologyPoint start, TopologyPoint end) = DimensionLineOverhang.Extend(point, point, overhang: 50);
+        var point = new XYZ(1, 2, 0);
+        (XYZ start, XYZ end) = DimensionLineOverhang.Extend(point, point, overhang: 50);
         Assert.Equal(point, start);
         Assert.Equal(point, end);
     }

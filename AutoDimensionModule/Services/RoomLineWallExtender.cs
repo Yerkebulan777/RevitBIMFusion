@@ -30,8 +30,7 @@ internal static class RoomLineWallExtender
             if (line.Weight == BoundaryWeight.RoomHole)
             {
                 (RoomHoleGridReach.Reach min, RoomHoleGridReach.Reach max) = RoomHoleGridReach.ResolveEnds(
-                    new RoomLineCornerJoin.AxisSpan(
-                        line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset),
+                    SpanOf(line),
                     holeTargets,
                     GridPriorityFt);
                 minReach = min.Distance;
@@ -58,25 +57,23 @@ internal static class RoomLineWallExtender
             ResolveWallEnd(line, line.AlongMax, line.Direction, axes));
 
     private static double ResolveWallEnd(
-        RoomLine line, double along, TopologyPoint rayDirection, IReadOnlyList<AxisTarget> axes)
+        RoomLine line, double along, XYZ rayDirection, IReadOnlyList<AxisTarget> axes)
     {
-        TopologyPoint rayOrigin = (line.Direction * along) + (line.Perpendicular * line.PerpOffset);
-        // rayDirection не меняется по axes — ToXyz (аллокация XYZ) считаем один раз, а не на каждую ось.
-        XYZ rayDirectionXyz = TopologyXyz.ToXyz(rayDirection);
+        XYZ rayOrigin = RoomLineCornerJoin.PointAt(SpanOf(line), along);
 
         double? nearest = null;
 
         foreach (AxisTarget axis in axes)
         {
             if (axis.HalfWidth < MinHalfWidthFt
-                || !VectorHelper.IsPerpendicular(rayDirectionXyz, axis.Direction))
+                || !VectorHelper.IsPerpendicular(rayDirection, axis.Direction))
             {
                 continue;
             }
 
             double? distance = PlanarMath.RayHitDistance(
-                rayOrigin,
-                rayDirection,
+                TopologyXyz.ToTopologyPoint(rayOrigin),
+                TopologyXyz.ToTopologyPoint(rayDirection),
                 TopologyXyz.ToTopologyPoint(axis.Start),
                 TopologyXyz.ToTopologyPoint(axis.Direction),
                 axis.Length,
@@ -131,5 +128,8 @@ internal static class RoomLineWallExtender
 
         return axes;
     }
+
+    private static RoomLineCornerJoin.AxisSpan SpanOf(RoomLine line) =>
+        new(line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
 }
 

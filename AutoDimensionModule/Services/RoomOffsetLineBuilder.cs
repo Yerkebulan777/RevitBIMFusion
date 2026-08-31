@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
-using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -50,7 +49,7 @@ internal static class RoomOffsetLineBuilder
         {
             double roomAreaM2 = UnitManager.FootSqToMeterSq(line.Rooms.Max(static room => room.AreaFtSq));
             double lengthMm = UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
-            XYZ normal = TopologyXyz.ToXyz(line.Perpendicular);
+            XYZ normal = line.Perpendicular;
             double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, lengthMm, normal.X, normal.Y);
             offset.Add(line with { PerpOffset = line.PerpOffset + UnitManager.MmToFoot(offsetMm) });
         }
@@ -78,26 +77,26 @@ internal static class RoomOffsetLineBuilder
             DimensionThresholds.RoomInteriorStepMm,
             DimensionThresholds.RoomPolygonProbeMm);
 
-        var start = TopologyXyz.ToTopologyPoint(finish.GetEndPoint(0));
-        var end = TopologyXyz.ToTopologyPoint(finish.GetEndPoint(1));
-        var hint = TopologyXyz.ToTopologyPoint(roomSideNormal);
+        XYZ start = TopologyXyz.ToPlanar(finish.GetEndPoint(0));
+        XYZ end = TopologyXyz.ToPlanar(finish.GetEndPoint(1));
+        XYZ hint = TopologyXyz.ToPlanar(roomSideNormal);
 
-        TopologyPoint direction = (end - start).Normalize();
+        XYZ direction = (end - start).Normalize();
         if (direction.X < -1e-9 || (Math.Abs(direction.X) < 1e-9 && direction.Y < 0))
         {
             direction = direction.Negate();
         }
 
-        var perpendicular = new TopologyPoint(-direction.Y, direction.X);
-        if (hint.Dot(perpendicular) < 0)
+        XYZ perpendicular = XYZ.BasisZ.CrossProduct(direction);
+        if (hint.DotProduct(perpendicular) < 0)
         {
             perpendicular = perpendicular.Negate();
         }
 
-        double alongStart = start.Dot(direction);
-        double alongEnd = end.Dot(direction);
-        XYZ mid = finish.Evaluate(0.5, true);
-        double perpOffset = mid.DotProduct(TopologyXyz.ToXyz(perpendicular));
+        double alongStart = start.DotProduct(direction);
+        double alongEnd = end.DotProduct(direction);
+        XYZ mid = TopologyXyz.ToPlanar(finish.Evaluate(0.5, true));
+        double perpOffset = mid.DotProduct(perpendicular);
 
         line = new RoomLine(
             direction,

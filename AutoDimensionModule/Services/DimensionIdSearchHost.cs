@@ -1,14 +1,14 @@
-using GeometryUtils;
+using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Services;
 
 // Кандидат Id размера: bbox элемента. Колонна — IsWall = false (ориентация для Outline не важна).
 // Hits — AABB tes-linked. На виде пересечение — PlanSectionOutline (нативный Outline на Cut Plane).
-// Чистая геометрия без Revit API — линкуется в net8-тесты.
+// Чистая геометрия — линкуется в net8-тесты.
 internal readonly record struct DimensionIdSearchHost(
     long Id,
     PlanElementOutline Box,
-    IReadOnlyList<TopologyPoint> WallDirections,
+    IReadOnlyList<XYZ> WallDirections,
     bool IsWall)
 {
     private const double PadEpsilon = 1e-9;

@@ -1,7 +1,7 @@
 using System.Linq;
 using AutoDimensionModule.Services;
-using GeometryUtils;
 using Xunit;
+using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Tests;
 
@@ -12,7 +12,7 @@ public class DimensionPlacerTests
 {
     private static DimensionPlacementLine Line(
         int sourceIndex, double dx, double dy, double length, params long[] boundElementIds) =>
-        new(new TopologyPoint(dx, dy), length, boundElementIds, sourceIndex);
+        new(new XYZ(dx, dy, 0), length, boundElementIds, sourceIndex);
 
     [Fact]
     public void PerimeterOrderedByBoundDensityDescending()

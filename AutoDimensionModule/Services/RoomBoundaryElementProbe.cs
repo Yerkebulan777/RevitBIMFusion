@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
-using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -74,7 +73,7 @@ internal static class RoomBoundaryElementProbe
 
     private static bool TryCreateSquare(XYZ midpoint, IList<XYZ> points, out RoomBoundaryPlanProbe.ProbeSquare square)
     {
-        square = default;
+        square = new RoomBoundaryPlanProbe.ProbeSquare(XYZ.Zero, XYZ.BasisX);
         int middle = (points.Count - 1) / 2;
         if (points.Count < 2
             || points[0].IsAlmostEqualTo(points[^1])
@@ -83,14 +82,14 @@ internal static class RoomBoundaryElementProbe
             return false;
         }
 
-        TopologyPoint direction = TopologyXyz.ToTopologyPoint(points[middle + 1] - points[middle]);
-        if (direction.Length <= 1e-9)
+        XYZ direction = TopologyXyz.ToPlanar(points[middle + 1] - points[middle]);
+        if (direction.GetLength() <= 1e-9)
         {
             return false;
         }
 
         square = new RoomBoundaryPlanProbe.ProbeSquare(
-            TopologyXyz.ToTopologyPoint(midpoint),
+            TopologyXyz.ToPlanar(midpoint),
             direction);
         return true;
     }

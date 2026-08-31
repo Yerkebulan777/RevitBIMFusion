@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
@@ -33,29 +32,29 @@ internal readonly struct PlanSectionOutline
     internal static PlanSectionOutline FromWorldBox(PlanElementOutline box, double cutZ) =>
         FromXy(box.Min.X, box.Min.Y, box.Max.X, box.Max.Y, cutZ);
 
-    // AABB в мире: XY из 2D-бокса, Z у всех углов — секущая Cut Plane (не TopologyPoint).
+    // AABB в мире: XY из 2D-бокса, Z у всех углов — секущая Cut Plane.
     internal static XYZ[] Corners(PlanElementOutline box, double cutZ) =>
     [
-        TopologyXyz.ToXyz(box.Min, cutZ),
-        TopologyXyz.ToXyz(new TopologyPoint(box.Max.X, box.Min.Y), cutZ),
-        TopologyXyz.ToXyz(box.Max, cutZ),
-        TopologyXyz.ToXyz(new TopologyPoint(box.Min.X, box.Max.Y), cutZ),
+        new XYZ(box.Min.X, box.Min.Y, cutZ),
+        new XYZ(box.Max.X, box.Min.Y, cutZ),
+        new XYZ(box.Max.X, box.Max.Y, cutZ),
+        new XYZ(box.Min.X, box.Max.Y, cutZ),
     ];
 
     internal static PlanSectionOutline FromLine(
-        TopologyPoint start,
-        TopologyPoint end,
+        XYZ start,
+        XYZ end,
         double alongMargin,
         double perpendicularMargin,
         double cutZ)
     {
-        TopologyPoint delta = end - start;
-        TopologyPoint along = delta.IsZeroLength() ? new TopologyPoint(1, 0) : delta.Normalize();
-        TopologyPoint across = new(-along.Y, along.X);
-        TopologyPoint center = (start + end) * 0.5;
-        TopologyPoint halfAlong = along * ((delta.Length + (alongMargin * 2)) * 0.5);
-        TopologyPoint halfAcross = across * perpendicularMargin;
-        TopologyPoint[] corners =
+        XYZ delta = TopologyXyz.ToPlanar(end - start);
+        XYZ along = delta.IsZeroLength() ? XYZ.BasisX : delta.Normalize();
+        XYZ across = XYZ.BasisZ.CrossProduct(along);
+        XYZ center = (TopologyXyz.ToPlanar(start) + TopologyXyz.ToPlanar(end)) * 0.5;
+        XYZ halfAlong = along * ((delta.GetLength() + (alongMargin * 2)) * 0.5);
+        XYZ halfAcross = across * perpendicularMargin;
+        XYZ[] corners =
         [
             center + halfAlong + halfAcross,
             center + halfAlong - halfAcross,

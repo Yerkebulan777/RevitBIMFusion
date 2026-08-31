@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -102,27 +101,26 @@ internal sealed class PlanHostSnapshot
         return [.. ids];
     }
 
-    internal IReadOnlyList<PlanElementOutline> CollectObstacles(TopologyPoint dimensionDirection, DimensionTextSearchArea searchArea)
+    internal IReadOnlyList<PlanElementOutline> CollectObstacles(XYZ dimensionDirection, DimensionTextSearchArea searchArea)
     {
         PlanSectionOutline area = PlanSectionOutline.FromWorldBox(searchArea.ToWorldBox(), _cutElevation);
         var outlines = new List<PlanElementOutline>();
         foreach (Host host in _hosts)
         {
-            var outline = new PlanElementOutline(
-                new TopologyPoint(host.ViewBox.Min.X, host.ViewBox.Min.Y),
-                new TopologyPoint(host.ViewBox.Max.X, host.ViewBox.Max.Y));
             if (!host.Section.Intersects(area) || !Participates(host, dimensionDirection))
             {
                 continue;
             }
 
-            outlines.Add(outline);
+            outlines.Add(new PlanElementOutline(
+                new XYZ(host.ViewBox.Min.X, host.ViewBox.Min.Y, 0),
+                new XYZ(host.ViewBox.Max.X, host.ViewBox.Max.Y, 0)));
         }
 
         return outlines;
     }
 
-    private static bool Participates(Host host, TopologyPoint dimensionDirection)
+    private static bool Participates(Host host, XYZ dimensionDirection)
     {
         foreach (RoomBoundaryPlanProbe.WallAxis axis in host.WallAxes)
         {
@@ -147,7 +145,7 @@ internal sealed class PlanHostSnapshot
         }
 
         Transform transform = column.GetTransform();
-        TopologyPoint origin = TopologyXyz.ToTopologyPoint(transform.Origin);
+        XYZ origin = TopologyXyz.ToPlanar(transform.Origin);
         var axes = new List<RoomBoundaryPlanProbe.WallAxis>(2);
         AddPlanAxis(axes, origin, transform.BasisX);
         AddPlanAxis(axes, origin, transform.BasisY);
@@ -167,8 +165,8 @@ internal sealed class PlanHostSnapshot
         foreach ((XYZ start, XYZ end) in CurveHelper.TessellateSegments(locationCurve, shortCurveTolerance))
         {
             axes.Add(new RoomBoundaryPlanProbe.WallAxis(
-                TopologyXyz.ToTopologyPoint(start),
-                TopologyXyz.ToTopologyPoint(end)));
+                TopologyXyz.ToPlanar(start),
+                TopologyXyz.ToPlanar(end)));
         }
 
         return axes;
@@ -176,11 +174,11 @@ internal sealed class PlanHostSnapshot
 
     private static void AddPlanAxis(
         List<RoomBoundaryPlanProbe.WallAxis> axes,
-        TopologyPoint origin,
+        XYZ origin,
         XYZ basis)
     {
-        TopologyPoint direction = TopologyXyz.ToTopologyPoint(basis);
-        if (direction.Length <= 1e-9)
+        XYZ direction = TopologyXyz.ToPlanar(basis);
+        if (direction.GetLength() <= 1e-9)
         {
             return;
         }

@@ -1,11 +1,11 @@
 using System.Collections.Generic;
-using GeometryUtils;
+using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Services;
 
-// Чистый (без Revit API) порядок цепочек: периметр → горизонтальные комнаты → вертикальные;
+// Чистый порядок цепочек: периметр → горизонтальные комнаты → вертикальные;
 // внутри группы — больше уникальных BoundElementId на длину линии первыми.
-internal sealed record DimensionPlacementLine(TopologyPoint Direction, double Length, IReadOnlyList<long> BoundElementIds, int SourceIndex);
+internal sealed record DimensionPlacementLine(XYZ Direction, double Length, IReadOnlyList<long> BoundElementIds, int SourceIndex);
 
 internal static class DimensionPlacer
 {

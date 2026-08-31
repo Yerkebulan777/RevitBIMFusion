@@ -149,7 +149,7 @@ internal static class RoomHolePairResolver
         lenDiffMm = 0;
 
         if (!leftInfo.ElementIds.Overlaps(rightInfo.ElementIds)
-            || left.Perpendicular.Dot(right.Perpendicular) >= 0
+            || left.Perpendicular.DotProduct(right.Perpendicular) >= 0
             || !VectorHelper.IsParallel(left.Direction, right.Direction))
         {
             return false;
@@ -159,10 +159,10 @@ internal static class RoomHolePairResolver
         RoomLine other = ReferenceEquals(longer, left) ? right : left;
 
         (_, _, double projectedPerp) = SegmentMergePredicate.ProjectInto(
-            longer.Direction,
-            longer.Perpendicular,
-            other.Direction,
-            other.Perpendicular,
+            TopologyXyz.ToTopologyPoint(longer.Direction),
+            TopologyXyz.ToTopologyPoint(longer.Perpendicular),
+            TopologyXyz.ToTopologyPoint(other.Direction),
+            TopologyXyz.ToTopologyPoint(other.Perpendicular),
             other.AlongMin,
             other.AlongMax,
             other.PerpOffset);

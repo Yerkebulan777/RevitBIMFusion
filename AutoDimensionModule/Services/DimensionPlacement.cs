@@ -1,7 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
-using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -68,7 +67,7 @@ internal static class DimensionPlacement
             XYZ direction = contourLine.Geometry.Direction;
             DimensionType dimensionType = options.ForDirection(direction);
             perimeterPlacements.Add(new DimensionPlacementLine(
-                TopologyXyz.ToTopologyPoint(direction),
+                TopologyXyz.ToPlanar(direction),
                 contourLine.Geometry.Length,
                 contourLine.BoundElementIds,
                 index));
@@ -93,7 +92,7 @@ internal static class DimensionPlacement
             XYZ direction = dimLine.Direction;
             DimensionType dimensionType = options.ForDirection(direction);
             roomPlacements.Add(new DimensionPlacementLine(
-                TopologyXyz.ToTopologyPoint(direction),
+                TopologyXyz.ToPlanar(direction),
                 roomLine.AlongMax - roomLine.AlongMin,
                 RoomLineDimensionIdCollector.CollectBoundElementIds(roomLine),
                 index));
@@ -103,7 +102,7 @@ internal static class DimensionPlacement
                 dimensionType,
                 new DimensionTextLayoutContext(
                     direction,
-                    TopologyXyz.ToXyz(roomLine.Perpendicular),
+                    roomLine.Perpendicular,
                     DimensionTextChainKind.Room)));
             index++;
         }
@@ -123,8 +122,8 @@ internal static class DimensionPlacement
         }
 
         dimLine = CanonicalLineBuilder.Build(
-            TopologyXyz.ToXyz(line.Direction),
-            TopologyXyz.ToXyz(line.Perpendicular),
+            line.Direction,
+            line.Perpendicular,
             line.AlongMin,
             line.AlongMax,
             line.PerpOffset,

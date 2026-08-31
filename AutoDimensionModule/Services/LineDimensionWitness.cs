@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
@@ -12,32 +13,34 @@ internal enum LineDimensionWitnessKind
 // Ось элемента относительно размерной линии: тот же AlmostEqualTolerance, что у сбора Id.
 internal static class LineDimensionWitness
 {
-    internal static LineDimensionWitnessKind Classify(TopologyPoint lineDirection, TopologyPoint wallDirection)
+    internal static LineDimensionWitnessKind Classify(XYZ lineDirection, XYZ wallDirection)
     {
         if (lineDirection.IsZeroLength() || wallDirection.IsZeroLength())
         {
             return LineDimensionWitnessKind.Skew;
         }
 
-        TopologyPoint line = lineDirection.Normalize();
-        TopologyPoint wall = wallDirection.Normalize();
-
-        return SegmentMergePredicate.AreParallel(line, wall)
+        XYZ line = lineDirection.Normalize();
+        XYZ wall = wallDirection.Normalize();
+        double sin = Math.Abs(line.CrossProduct(wall).Z);
+        return sin < SegmentMergePredicate.AlmostEqualTolerance
             ? LineDimensionWitnessKind.Along
-            : SegmentMergePredicate.ArePerpendicular(line, wall) ? LineDimensionWitnessKind.Crossing : LineDimensionWitnessKind.Skew;
+            : Math.Abs(line.DotProduct(wall)) < SegmentMergePredicate.AlmostEqualTolerance
+                ? LineDimensionWitnessKind.Crossing
+                : LineDimensionWitnessKind.Skew;
     }
 
-    internal static bool IncludesHost(TopologyPoint lineDirection, TopologyPoint hostDirection)
+    internal static bool IncludesHost(XYZ lineDirection, XYZ hostDirection)
     {
         if (lineDirection.IsZeroLength() || hostDirection.IsZeroLength())
         {
             return false;
         }
 
-        TopologyPoint line = lineDirection.Normalize();
-        TopologyPoint host = hostDirection.Normalize();
+        XYZ line = lineDirection.Normalize();
+        XYZ host = hostDirection.Normalize();
         const double orientationTolerance = 1e-9;
-        return Math.Abs(line.Cross(host)) < orientationTolerance
-            || Math.Abs(line.Dot(host)) < orientationTolerance;
+        return Math.Abs(line.CrossProduct(host).Z) < orientationTolerance
+            || Math.Abs(line.DotProduct(host)) < orientationTolerance;
     }
 }

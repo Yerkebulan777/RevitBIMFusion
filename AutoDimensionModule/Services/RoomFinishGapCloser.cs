@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
@@ -69,10 +70,10 @@ internal static class RoomFinishGapCloser
         }
 
         (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = SegmentMergePredicate.ProjectInto(
-            frame.Direction,
-            frame.Perpendicular,
-            item.Direction,
-            item.Perpendicular,
+            TopologyXyz.ToTopologyPoint(frame.Direction),
+            TopologyXyz.ToTopologyPoint(frame.Perpendicular),
+            TopologyXyz.ToTopologyPoint(item.Direction),
+            TopologyXyz.ToTopologyPoint(item.Perpendicular),
             item.AlongMin,
             item.AlongMax,
             item.PerpOffset);
@@ -89,10 +90,10 @@ internal static class RoomFinishGapCloser
         }
 
         bool itemAfterFrame = itemAlongMin - frame.AlongMax >= frame.AlongMin - itemAlongMax;
-        TopologyPoint frameEnd = RoomLineCornerJoin.PointAt(
+        XYZ frameEnd = RoomLineCornerJoin.PointAt(
             new RoomLineCornerJoin.AxisSpan(frame.Direction, frame.Perpendicular, frame.AlongMin, frame.AlongMax, frame.PerpOffset),
             itemAfterFrame ? frame.AlongMax : frame.AlongMin);
-        double endAlongItem = frameEnd.Dot(item.Direction);
+        double endAlongItem = frameEnd.DotProduct(item.Direction);
 
         if (itemAfterFrame)
         {

@@ -1,15 +1,19 @@
-using GeometryUtils;
+using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Services;
 
-// Вынос концов размерной линии за свидетели. Чистая геометрия без Revit API — линкуется в net8-тесты.
+// Вынос концов размерной линии за свидетели. Чистая геометрия — линкуется в net8-тесты (stub XYZ).
 internal static class DimensionLineOverhang
 {
-    internal static (TopologyPoint Start, TopologyPoint End) Extend(TopologyPoint start, TopologyPoint end, double overhang)
+    internal static (XYZ Start, XYZ End) Extend(XYZ start, XYZ end, double overhang)
     {
-        TopologyPoint direction = (end - start).Normalize();
-        return direction.IsZeroLength()
-            ? (start, end)
-            : (start - (direction * overhang), end + (direction * overhang));
+        XYZ delta = end - start;
+        if (delta.IsZeroLength())
+        {
+            return (start, end);
+        }
+
+        XYZ direction = delta.Normalize();
+        return (start - (direction * overhang), end + (direction * overhang));
     }
 }

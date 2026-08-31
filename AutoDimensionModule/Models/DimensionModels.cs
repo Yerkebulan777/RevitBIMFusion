@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
-using GeometryUtils;
 
 namespace AutoDimensionModule.Models;
 
@@ -36,7 +35,7 @@ internal readonly record struct RoomRef(ElementId Id, double AreaFtSq, string Un
 
 internal sealed record RoomBoundarySegment(RoomRef Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment);
 
-internal sealed record RoomLine(TopologyPoint Direction, TopologyPoint Perpendicular, double AlongMin, double AlongMax, double PerpOffset, IReadOnlyList<RoomBoundarySegment> Segments)
+internal sealed record RoomLine(XYZ Direction, XYZ Perpendicular, double AlongMin, double AlongMax, double PerpOffset, IReadOnlyList<RoomBoundarySegment> Segments)
 {
     // Стадия 07, после cull: BoundId ∪ перпендикулярные finish-стыки на концах ∪
     // любое пересечение Outline-полосы. SortedSet — без дублей. Пусто на шагах 2–6.

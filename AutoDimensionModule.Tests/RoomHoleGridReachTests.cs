@@ -1,6 +1,6 @@
 using AutoDimensionModule.Services;
-using GeometryUtils;
 using Xunit;
+using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Tests;
 
@@ -12,10 +12,10 @@ public class RoomHoleGridReachTests
     private const double GridPriority = 3.0;
 
     private static RoomLineCornerJoin.AxisSpan Line(double alongMin = 0, double alongMax = 10, double perpOffset = 0) =>
-        new(new TopologyPoint(1, 0), new TopologyPoint(0, 1), alongMin, alongMax, perpOffset);
+        new(new XYZ(1, 0, 0), new XYZ(0, 1, 0), alongMin, alongMax, perpOffset);
 
     private static RoomHoleGridReach.Axis VerticalAxis(double x, double halfWidth = 0) =>
-        new(new TopologyPoint(x, -20), new TopologyPoint(0, 1), 40, halfWidth);
+        new(new XYZ(x, -20, 0), new XYZ(0, 1, 0), 40, halfWidth);
 
     private static RoomHoleGridReach.Reach MaxEndReach(RoomHoleGridReach.HoleTargets targets) =>
         RoomHoleGridReach.ResolveReach(Line(), Line().AlongMax, Line().Direction, targets, GridPriority);
@@ -174,7 +174,7 @@ public class RoomHoleGridReachTests
     public void SkewAxisIsNotPerpendicularTarget()
     {
         // Ось под 45° не строго перпендикулярна лучу — не цель и не пересечение.
-        var skew = new RoomHoleGridReach.Axis(new TopologyPoint(5, -20), new TopologyPoint(0.7071067811865476, 0.7071067811865476), 40, 0);
+        var skew = new RoomHoleGridReach.Axis(new XYZ(5, -20, 0), new XYZ(0.7071067811865476, 0.7071067811865476, 0), 40, 0);
         RoomHoleGridReach.HoleTargets targets = new([skew], [skew]);
         RoomLineCornerJoin.AxisSpan line = Line();
 
@@ -188,7 +188,7 @@ public class RoomHoleGridReachTests
     public void ShortAxisMissingRayIsNotHit()
     {
         // Вертикальная ось x = 12 покрывает только y ∈ [5, 8] — луч с y = 0 проходит мимо.
-        var shortAxis = new RoomHoleGridReach.Axis(new TopologyPoint(12, 5), new TopologyPoint(0, 1), 3, 0);
+        var shortAxis = new RoomHoleGridReach.Axis(new XYZ(12, 5, 0), new XYZ(0, 1, 0), 3, 0);
 
         RoomHoleGridReach.Reach reach = MaxEndReach(new RoomHoleGridReach.HoleTargets([shortAxis], []));
 

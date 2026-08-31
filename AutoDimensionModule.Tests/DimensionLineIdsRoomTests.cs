@@ -1,7 +1,7 @@
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Services;
-using GeometryUtils;
 using Xunit;
+using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Tests;
 
@@ -13,27 +13,27 @@ public class DimensionLineIdsRoomTests
     private const double Pad = 0.5;
 
     private static RoomLineCornerJoin.AxisSpan Line(double alongMin = 0, double alongMax = 10, double perpOffset = 0) =>
-        new(new TopologyPoint(1, 0), new TopologyPoint(0, 1), alongMin, alongMax, perpOffset);
+        new(new XYZ(1, 0, 0), new XYZ(0, 1, 0), alongMin, alongMax, perpOffset);
 
     private static DimensionIdSearchHost VerticalWall(long id, double x, double yMin, double yMax, double halfWidth = 0.1) =>
         new(
             id,
-            new PlanElementOutline(new TopologyPoint(x - halfWidth, yMin), new TopologyPoint(x + halfWidth, yMax)),
-            [new TopologyPoint(0, 1)],
+            new PlanElementOutline(new XYZ(x - halfWidth, yMin, 0), new XYZ(x + halfWidth, yMax, 0)),
+            [new XYZ(0, 1, 0)],
             IsWall: true);
 
     private static DimensionIdSearchHost Column(long id, double x, double y, double half = 0.2) =>
         new(
             id,
-            new PlanElementOutline(new TopologyPoint(x - half, y - half), new TopologyPoint(x + half, y + half)),
+            new PlanElementOutline(new XYZ(x - half, y - half, 0), new XYZ(x + half, y + half, 0)),
             [],
             IsWall: false);
 
     private static DimensionLineIds.BoundSegment Horz(long id, double x0 = 0, double x1 = 10, double y = 0) =>
-        new(new TopologyPoint(x0, y), new TopologyPoint(x1, y), id);
+        new(new XYZ(x0, y, 0), new XYZ(x1, y, 0), id);
 
     private static DimensionLineIds.BoundSegment Vert(long id, double x, double y0, double y1) =>
-        new(new TopologyPoint(x, y0), new TopologyPoint(x, y1), id);
+        new(new XYZ(x, y0, 0), new XYZ(x, y1, 0), id);
 
     private static IReadOnlyList<long> Collect(
         RoomLineCornerJoin.AxisSpan line,
@@ -104,8 +104,8 @@ public class DimensionLineIdsRoomTests
     {
         var skew = new DimensionIdSearchHost(
             9,
-            new PlanElementOutline(new TopologyPoint(4, -1), new TopologyPoint(6, 1)),
-            [new TopologyPoint(0.7071067811865476, 0.7071067811865476)],
+            new PlanElementOutline(new XYZ(4, -1, 0), new XYZ(6, 1, 0)),
+            [new XYZ(0.7071067811865476, 0.7071067811865476, 0)],
             IsWall: true);
 
         IReadOnlyList<long> ids = Collect(Line(), [1], skew);
@@ -118,8 +118,8 @@ public class DimensionLineIdsRoomTests
     {
         var parallel = new DimensionIdSearchHost(
             11,
-            new PlanElementOutline(new TopologyPoint(0, -0.2), new TopologyPoint(10, 0.2)),
-            [new TopologyPoint(1, 0)],
+            new PlanElementOutline(new XYZ(0, -0.2, 0), new XYZ(10, 0.2, 0)),
+            [new XYZ(1, 0, 0)],
             IsWall: true);
 
         IReadOnlyList<long> ids = Collect(Line(), [1], parallel);
@@ -285,7 +285,7 @@ public class DimensionLineIdsRoomTests
     public void ZeroLengthNeighborIsSkipped()
     {
         DimensionLineIds.BoundSegment own = Horz(1);
-        var neighbor = new DimensionLineIds.BoundSegment(new TopologyPoint(0, 0), new TopologyPoint(0, 0), 11);
+        var neighbor = new DimensionLineIds.BoundSegment(new XYZ(0, 0, 0), new XYZ(0, 0, 0), 11);
 
         IReadOnlyList<long> ids = DimensionLineIds.CollectRoom(Line(), [own], [neighbor], Pad);
 

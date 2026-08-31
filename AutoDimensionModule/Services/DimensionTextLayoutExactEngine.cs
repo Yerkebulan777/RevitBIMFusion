@@ -1,4 +1,5 @@
 using AutoDimensionModule.Core;
+using Autodesk.Revit.DB;
 using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
@@ -9,11 +10,11 @@ internal enum DimensionTextChainKind
     Room,
 }
 
-internal readonly record struct DimensionTextLayoutSegment(int Index, double Length, TopologyPoint Center);
+internal readonly record struct DimensionTextLayoutSegment(int Index, double Length, XYZ Center);
 
-internal readonly record struct DimensionTextLayoutLine(TopologyPoint Along, TopologyPoint Perpendicular, DimensionTextChainKind Kind, IReadOnlyList<DimensionTextLayoutSegment> Segments);
+internal readonly record struct DimensionTextLayoutLine(XYZ Along, XYZ Perpendicular, DimensionTextChainKind Kind, IReadOnlyList<DimensionTextLayoutSegment> Segments);
 
-internal readonly record struct DimensionTextLayoutDecision(int SegmentIndex, bool IsPlaced, TopologyPoint Position, TextOutline Outline, bool RequiresLeader, int ParallelAttempts, int PerpendicularAttempts);
+internal readonly record struct DimensionTextLayoutDecision(int SegmentIndex, bool IsPlaced, XYZ Position, TextOutline Outline, bool RequiresLeader, int ParallelAttempts, int PerpendicularAttempts);
 
 /// <summary>Вход конвейера раскладки текста (стадии 0–2, Docs/AutoDimension-TextLayout.md).</summary>
 internal sealed record DimensionTextLayoutExactInput(
@@ -25,7 +26,7 @@ internal sealed record DimensionTextLayoutExactInput(
     IReadOnlyList<PlanElementOutline> TextBoxes,
     IReadOnlyList<PlanarSegment> LeaderObstacles);
 
-/// <summary>Раскладка размерного текста без Revit API (net8-тесты). См. Docs/AutoDimension-TextLayout.md.</summary>
+/// <summary>Раскладка размерного текста на XYZ (tes-linked net8). См. Docs/AutoDimension-TextLayout.md.</summary>
 internal sealed class DimensionTextLayoutExactEngine
 {
     private readonly DimensionTextLayoutLine _line;
@@ -136,7 +137,7 @@ internal sealed class DimensionTextLayoutExactEngine
                 continue;
             }
 
-            TopologyPoint position = SegmentWorld(segment.SegmentIndex, segment.AlongCenter, segment.AlongU, 0);
+            XYZ position = SegmentWorld(segment.SegmentIndex, segment.AlongCenter, segment.AlongU, 0);
             if (TryCandidate(position, segment.Width, out TextOutline outline))
             {
                 _decisions[segment.SegmentIndex] = Placed(segment.SegmentIndex, position, outline, false, 1, 0);
@@ -226,7 +227,7 @@ internal sealed class DimensionTextLayoutExactEngine
         int side = SideSign();
         for (int j = 0; j < cellOffsets.Length; j++)
         {
-            if (!TryLeaderCell(segment, alongU, cellWidth, cellOffsets[j], side, j, lastOnCell, out TopologyPoint position, out TextOutline outline))
+            if (!TryLeaderCell(segment, alongU, cellWidth, cellOffsets[j], side, j, lastOnCell, out XYZ position, out TextOutline outline))
             {
                 continue;
             }
@@ -262,14 +263,14 @@ internal sealed class DimensionTextLayoutExactEngine
     private bool RowIsFree(SegmentPlan segment, int rowIndex)
     {
         int level = _rowLevels[rowIndex];
-        TopologyPoint position = SegmentWorld(segment.SegmentIndex, segment.AlongCenter, segment.AlongU, level * _height);
+        XYZ position = SegmentWorld(segment.SegmentIndex, segment.AlongCenter, segment.AlongU, level * _height);
         var outline = new TextOutline(position, _frame.Along, segment.Width, _height);
         return IsFree(outline.ToWorldBox()) && LeaderIsFree(segment.SegmentIndex, position);
     }
 
     private bool TryRowPlacement(SegmentPlan segment, int rowIndex, int[] lastOnRow, out TextOutline outline)
     {
-        outline = default;
+        outline = new TextOutline(XYZ.Zero, XYZ.BasisX, 0, 0);
         int previousIndex = lastOnRow[rowIndex];
         if (previousIndex >= 0)
         {
@@ -281,7 +282,7 @@ internal sealed class DimensionTextLayoutExactEngine
         }
 
         int level = _rowLevels[rowIndex];
-        TopologyPoint position = SegmentWorld(segment.SegmentIndex, segment.AlongCenter, segment.AlongU, level * _height);
+        XYZ position = SegmentWorld(segment.SegmentIndex, segment.AlongCenter, segment.AlongU, level * _height);
         return TryCandidate(position, segment.Width, out outline) && LeaderIsFree(segment.SegmentIndex, position);
     }
 
@@ -293,11 +294,11 @@ internal sealed class DimensionTextLayoutExactEngine
         int side,
         int cellIndex,
         int[] lastOnCell,
-        out TopologyPoint position,
+        out XYZ position,
         out TextOutline outline)
     {
-        position = default;
-        outline = default;
+        position = XYZ.Zero;
+        outline = new TextOutline(XYZ.Zero, XYZ.BasisX, 0, 0);
         int previousIndex = lastOnCell[cellIndex];
         if (previousIndex >= 0)
         {
@@ -354,7 +355,7 @@ internal sealed class DimensionTextLayoutExactEngine
         foreach (FitSlot slot in slots)
         {
             attempts++;
-            TopologyPoint position = SegmentWorld(segment.SegmentIndex, segment.AlongCenter, slot.U, 0);
+            XYZ position = SegmentWorld(segment.SegmentIndex, segment.AlongCenter, slot.U, 0);
             if (TryCandidate(position, segment.Width, out TextOutline outline))
             {
                 decision = Placed(segment.SegmentIndex, position, outline, false, attempts, 0);
@@ -367,7 +368,7 @@ internal sealed class DimensionTextLayoutExactEngine
         return false;
     }
 
-    private bool TryCandidate(TopologyPoint position, double width, out TextOutline outline)
+    private bool TryCandidate(XYZ position, double width, out TextOutline outline)
     {
         outline = new TextOutline(position, _frame.Along, width, _height);
         return IsFree(outline.ToWorldBox());
@@ -377,16 +378,21 @@ internal sealed class DimensionTextLayoutExactEngine
 
     private void TrackChainBox(PlanElementOutline box) => _collisionIndex.Add(box);
 
-    private bool LeaderIsFree(int segmentIndex, TopologyPoint textPosition)
+    private bool LeaderIsFree(int segmentIndex, XYZ textPosition)
     {
-        if (!TryLeaderOrigin(segmentIndex, textPosition, out TopologyPoint origin))
+        if (!TryLeaderOrigin(segmentIndex, textPosition, out XYZ origin))
         {
             return true;
         }
 
         foreach (PlanarSegment existing in _leaders)
         {
-            if (PlanarMath.SegmentsProperlyIntersect(origin, textPosition, existing.Start, existing.End, 1e-9))
+            if (PlanarMath.SegmentsProperlyIntersect(
+                TopologyXyz.ToTopologyPoint(origin),
+                TopologyXyz.ToTopologyPoint(textPosition),
+                existing.Start,
+                existing.End,
+                1e-9))
             {
                 return false;
             }
@@ -395,23 +401,23 @@ internal sealed class DimensionTextLayoutExactEngine
         return true;
     }
 
-    private void TrackLeader(int segmentIndex, TopologyPoint textPosition)
+    private void TrackLeader(int segmentIndex, XYZ textPosition)
     {
-        if (TryLeaderOrigin(segmentIndex, textPosition, out TopologyPoint origin))
+        if (TryLeaderOrigin(segmentIndex, textPosition, out XYZ origin))
         {
-            _leaders.Add(new PlanarSegment(origin, textPosition));
+            _leaders.Add(new PlanarSegment(TopologyXyz.ToTopologyPoint(origin), TopologyXyz.ToTopologyPoint(textPosition)));
         }
     }
 
-    private bool TryLeaderOrigin(int segmentIndex, TopologyPoint textPosition, out TopologyPoint origin)
+    private bool TryLeaderOrigin(int segmentIndex, XYZ textPosition, out XYZ origin)
     {
         origin = _line.Segments[segmentIndex].Center;
         return origin.DistanceTo(textPosition) > 1e-9;
     }
 
-    private TopologyPoint SegmentWorld(int index, double alongCenter, double u, double v)
+    private XYZ SegmentWorld(int index, double alongCenter, double u, double v)
     {
-        TopologyPoint center = _line.Segments[index].Center;
+        XYZ center = _line.Segments[index].Center;
         return center + (_frame.Along * (u - alongCenter)) + (_frame.Perpendicular * v);
     }
 
@@ -538,7 +544,7 @@ internal sealed class DimensionTextLayoutExactEngine
 
     private static DimensionTextLayoutDecision Placed(
         int segmentIndex,
-        TopologyPoint position,
+        XYZ position,
         TextOutline outline,
         bool requiresLeader,
         int parallelAttempts,
@@ -546,7 +552,7 @@ internal sealed class DimensionTextLayoutExactEngine
         new(segmentIndex, true, position, outline, requiresLeader, parallelAttempts, perpendicularAttempts);
 
     private static DimensionTextLayoutDecision Missed(int segmentIndex, int parallelAttempts, int perpendicularAttempts) =>
-        new(segmentIndex, false, default, default, false, parallelAttempts, perpendicularAttempts);
+        new(segmentIndex, false, XYZ.Zero, new TextOutline(XYZ.Zero, XYZ.BasisX, 0, 0), false, parallelAttempts, perpendicularAttempts);
 
     private readonly record struct FitSlot(double U, int Order);
 
@@ -560,22 +566,22 @@ internal sealed class DimensionTextLayoutExactEngine
         double AlongU,
         double Module);
 
-    private readonly record struct ExactFrame(TopologyPoint Along, TopologyPoint Perpendicular)
+    private readonly record struct ExactFrame(XYZ Along, XYZ Perpendicular)
     {
         internal static ExactFrame From(DimensionTextLayoutLine line)
         {
-            TopologyPoint along = Canonical(line.Along);
-            TopologyPoint perpendicular = line.Perpendicular.IsZeroLength()
-                ? new TopologyPoint(-along.Y, along.X)
+            XYZ along = Canonical(line.Along);
+            XYZ perpendicular = line.Perpendicular.IsZeroLength()
+                ? XYZ.BasisZ.CrossProduct(along)
                 : line.Perpendicular.Normalize();
             return new ExactFrame(along, perpendicular);
         }
 
-        internal double Project(TopologyPoint point) => point.Dot(Along);
+        internal double Project(XYZ point) => point.DotProduct(Along);
 
-        private static TopologyPoint Canonical(TopologyPoint along)
+        private static XYZ Canonical(XYZ along)
         {
-            TopologyPoint unit = along.IsZeroLength() ? new TopologyPoint(1, 0) : along.Normalize();
+            XYZ unit = along.IsZeroLength() ? XYZ.BasisX : along.Normalize();
             return unit.X < 0 || (Math.Abs(unit.X) < 1e-9 && unit.Y < 0) ? unit.Negate() : unit;
         }
     }

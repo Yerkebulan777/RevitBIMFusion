@@ -68,7 +68,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 
 Один API [`VectorHelper`](../RevitUtils/Helpers/VectorHelper.cs) (`IsParallel` / `IsPerpendicular` / `AreCoDirectional`, допуск **1e-9** как `XYZ.IsAlmostEqualTo`) на всех room-проверках
 параллельности / сонаправленности / «строго перпендикулярна». На `XYZ` — `CrossProduct.IsAlmostEqualTo(XYZ.Zero)` /
-`|dot| < 1e-9` / `IsAlmostEqualTo`; на `TopologyPoint` (без Revit API) — `|sin| < 1e-9`, `|dot| < 1e-9`, `Dot ≥ 1 − 1e-9`
+`|dot| < 1e-9` / `IsAlmostEqualTo`; merge комнат на `XYZ` зовёт `VectorHelper` (нативный `CrossProduct` / `DotProduct` / `IsAlmostEqualTo`); на границе `GeometryUtils` (`TopologyPoint`) — `|sin| < 1e-9`, `|dot| < 1e-9`, `Dot ≥ 1 − 1e-9`
 (`SegmentMergePredicate` — tes-linked файлы без Revit).
 
 | Где | Критерий |
@@ -510,12 +510,12 @@ Merge — **внутри помещения**, только коллинеарн
 | `gap` | Разрыв вдоль оси между соседними отрезками одной линии |
 | `CCW` / `CW` | Против / по часовой стрелке — направление обхода контура полигона помещения |
 | `HSV` | Цветовая модель (оттенок/насыщенность/яркость) — генерация разных цветов комнат в debug-режиме |
-| `Perpendicular` | Внутренняя нормаль к грани помещения (`TopologyPoint`, `GeometryUtils`) — направлена внутрь комнаты, ортонормирована с `Direction` (шаги 3 / 4 / 6) |
+| `Perpendicular` | Внутренняя нормаль к грани помещения (`XYZ`, план Z = 0) — направлена внутрь комнаты, ортонормирована с `Direction` (шаги 3 / 4 / 6) |
 | `VectorHelper` | Общий API угла room-конвейера (`IsParallel` / `IsPerpendicular` / `AreCoDirectional`) — см. «Допуски угла»; tes-linked без Revit — `SegmentMergePredicate` |
 | `along` / `alongMin` / `alongMax` | Координата точки вдоль оси линии (`DotProduct`/`Dot` с направлением) — пределы отрезка в канонической системе |
 | `PerpOffset` | Перпендикулярное смещение линии от начала координат (фут): до offset — finish-позиция (взвешенный центроид при merge); после `ApplyOffset` — позиция отрисовки |
 | `polygon-with-holes` | Полигон с «дырами»: внешний контур CCW, внутренние (колонны) CW — interior слева от обхода любого контура |
 | `RoomBoundarySegment` | Единый сегментный тип: одна тесселированная грань помещения — `Room`, `ElementId`, `BoundaryWeight`, Revit `Line` |
-| `RoomLine` | Единственная модель отладочной линии помещения: `Direction`, `Perpendicular` (`TopologyPoint`), `AlongMin`/`AlongMax`, `PerpOffset` и плоский список `Segments`; `Weight`/`Rooms`/`Dominant` кэшируются при создании; на финале 07 — `DimensionElementIds` (состав — шаг 6.5) |
+| `RoomLine` | Единственная модель отладочной линии помещения: `Direction`, `Perpendicular` (`XYZ`), `AlongMin`/`AlongMax`, `PerpOffset` и плоский список `Segments`; `Weight`/`Rooms`/`Dominant` кэшируются при создании; на финале 07 — `DimensionElementIds` (состав — шаг 6.5) |
 | `Weight` (вес) | `BoundaryWeight` — приоритет грани `Insulation`(0) … `Invisible`(5); `RoomHole`(3) идёт после `Finish`(2), чтобы сегмент дыры не побеждал реальную грань при мерже. Присвоение — 2.5a, отсев по длине — стадия 07 (таблица `MinLengthMmForWeight` выше) |
 | `Room Bounding` | Параметр стены Revit: учитывать ли её при вычислении границ и площади помещения |

@@ -1,12 +1,12 @@
 using AutoDimensionModule.Services;
-using GeometryUtils;
 using Xunit;
+using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Tests;
 
 public class LineDimensionWitnessTests
 {
-    private static readonly TopologyPoint AlongX = new(1, 0);
+    private static readonly XYZ AlongX = new(1, 0, 0);
 
     [Theory]
     [InlineData(0.0, 0)]
@@ -18,16 +18,16 @@ public class LineDimensionWitnessTests
     public void ClassifyByAngleFromLineAxis(double angleDeg, int expectedKind)
     {
         double radians = angleDeg * Math.PI / 180.0;
-        var wall = new TopologyPoint(Math.Cos(radians), Math.Sin(radians));
+        var wall = new XYZ(Math.Cos(radians), Math.Sin(radians), 0);
         Assert.Equal((LineDimensionWitnessKind)expectedKind, LineDimensionWitness.Classify(AlongX, wall));
     }
 
     [Fact]
-    public void OppositeDirectionIsAlong() => Assert.Equal(LineDimensionWitnessKind.Along, LineDimensionWitness.Classify(AlongX, new TopologyPoint(-1, 0)));
+    public void OppositeDirectionIsAlong() => Assert.Equal(LineDimensionWitnessKind.Along, LineDimensionWitness.Classify(AlongX, new XYZ(-1, 0, 0)));
 
     [Fact]
-    public void ZeroWallDirectionIsSkew() => Assert.Equal(LineDimensionWitnessKind.Skew, LineDimensionWitness.Classify(AlongX, new TopologyPoint(0, 0)));
+    public void ZeroWallDirectionIsSkew() => Assert.Equal(LineDimensionWitnessKind.Skew, LineDimensionWitness.Classify(AlongX, new XYZ(0, 0, 0)));
 
     [Fact]
-    public void ZeroLineDirectionIsSkew() => Assert.Equal(LineDimensionWitnessKind.Skew, LineDimensionWitness.Classify(new TopologyPoint(0, 0), AlongX));
+    public void ZeroLineDirectionIsSkew() => Assert.Equal(LineDimensionWitnessKind.Skew, LineDimensionWitness.Classify(new XYZ(0, 0, 0), AlongX));
 }
