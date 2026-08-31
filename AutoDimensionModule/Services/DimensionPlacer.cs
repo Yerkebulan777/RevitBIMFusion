@@ -17,8 +17,7 @@ internal static class DimensionPlacer
         var vertical = new List<DimensionLine>();
         foreach (DimensionLine room in rooms)
         {
-            // Правило H/V — то же, что в DimensionPlacement.ForDirection (тип размера).
-            if (Math.Abs(room.Direction.X) >= Math.Abs(room.Direction.Y))
+            if (IsHorizontal(room.Direction))
             {
                 horizontal.Add(room);
             }
@@ -33,6 +32,10 @@ internal static class DimensionPlacer
 
         return [.. perimeterOrdered, .. horizontal, .. vertical];
     }
+
+    // При Project North ось X плана — горизонталь чертежа; диагональ 45° относится к горизонтали.
+    internal static bool IsHorizontal(XYZ direction)
+        => Math.Abs(direction.X) >= Math.Abs(direction.Y);
 
     private static void SortByBoundDensity(List<DimensionLine> lines)
     {

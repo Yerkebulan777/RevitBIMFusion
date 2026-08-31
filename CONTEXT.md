@@ -8,8 +8,7 @@ Full algorithms live in [`Docs/`](Docs) — here only the term, one-line meaning
 
 | Term | Meaning | Canonical doc |
 |------|---------|---------------|
-| **Perimeter** | Flood-fill наружного контура → offset-контур → offset-стороны с `DimensionElementIds`. | [`Docs/AutoDimension-Perimeter.md`](Docs/AutoDimension-Perimeter.md) |
-| **Perimeter** (координатор) | `BuildPerimeter(view, collected, hosts) → ContourLine[]` — Finder + Contour + Offset; `floodGrid` не наружу. | `PlanDimensionCoordinator.BuildPerimeter` |
+| **Perimeter** | Flood-fill наружного контура → offset-контур → offset-стороны с `DimensionElementIds`. Вход координатора — `BuildPerimeter` (Finder → Contour → Offset; `floodGrid` не наружу). | [`Docs/AutoDimension-Perimeter.md`](Docs/AutoDimension-Perimeter.md) |
 | **Room boundary** | Per-room IFC finish-контур → вес → локальный merge → offset → общий merge → hole-пары/дубли → размерные Id. | [`Docs/AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md) |
 | **RoomBoundaryPipeline** (seam) | `Build(view, hosts, log) → RoomLine[]` с Ids (02→07). RB TX снаружи. Внутренний seam `Refine` — offset→extend→merge→hole→cull без Ids; targets собирает Build. | `AutoDimensionModule/Services/RoomBoundaryPipeline.cs` |
 | **RoomLine** | Каноническая линия комнаты для Refine/размеров: axis span, weight, `RoomRef` (id/area/uniqueId); Revit `Room` — только в Collector при сборке сегментов; `Line` на сегменте пока остаётся. | `AutoDimensionModule/Models/DimensionModels.cs` |

@@ -80,7 +80,7 @@ internal static class DimensionPlacement
 
         foreach (RoomLine roomLine in roomLines)
         {
-            if (!TryBuildDimensionLine(roomLine, cutZ, out Line? dimLine) || dimLine is null)
+            if (TryBuildDimensionLine(roomLine, cutZ) is not Line dimLine)
             {
                 continue;
             }
@@ -104,29 +104,24 @@ internal static class DimensionPlacement
         return new Batch(perimeterPlacements, roomPlacements, requests);
     }
 
-    // При Project North ось X плана — горизонталь чертежа; диагональ 45° относится к горизонтали.
-    // Правило H/V — то же, что в DimensionPlacer.Plan (группа размещения).
     private static DimensionType ForDirection(XYZ direction, DimensionType horizontalType, DimensionType verticalType)
-        => Math.Abs(direction.X) >= Math.Abs(direction.Y) ? horizontalType : verticalType;
+        => DimensionPlacer.IsHorizontal(direction) ? horizontalType : verticalType;
 
     // Продольные пределы финальные: локальный merge (02), дотяг до стен (03), общий merge (06).
-    private static bool TryBuildDimensionLine(RoomLine line, double cutZ, out Line? dimLine)
+    private static Line? TryBuildDimensionLine(RoomLine line, double cutZ)
     {
-        dimLine = null;
-
         double span = line.AlongMax - line.AlongMin;
         if (span < 1e-9)
         {
-            return false;
+            return null;
         }
 
-        dimLine = CanonicalLineBuilder.Build(
+        return CanonicalLineBuilder.Build(
             line.Direction,
             line.Perpendicular,
             line.AlongMin,
             line.AlongMax,
             line.PerpOffset,
             cutZ);
-        return true;
     }
 }
