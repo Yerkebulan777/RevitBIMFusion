@@ -2,7 +2,7 @@ using Autodesk.Revit.DB;
 using GeometryUtils;
 using RevitUtils.Helpers;
 
-namespace AutoDimensionModule.Services;
+namespace AutoDimensionModule.Services.TextLayout;
 
 internal sealed class TextLayoutEngine
 {
