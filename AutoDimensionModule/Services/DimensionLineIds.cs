@@ -124,9 +124,13 @@ internal static class DimensionLineIds
     {
         XYZ ownDelta = own.End - own.Start;
         XYZ neighborDelta = neighbor.End - neighbor.Start;
-        return !ownDelta.IsZeroLength()
-            && !neighborDelta.IsZeroLength()
-            && Math.Abs(ownDelta.Normalize().DotProduct(neighborDelta.Normalize())) < SegmentMergePredicate.AlmostEqualTolerance
+        if (ownDelta.IsZeroLength() || neighborDelta.IsZeroLength())
+        {
+            return false;
+        }
+
+        double alignment = Math.Abs(ownDelta.Normalize().DotProduct(neighborDelta.Normalize()));
+        return alignment < SegmentMergePredicate.AlmostEqualTolerance
             && EndTouches(own, neighbor);
     }
 
@@ -145,7 +149,8 @@ internal static class DimensionLineIds
         XYZ direction = delta / length;
         XYZ offset = point - segment.Start;
         double along = offset.DotProduct(direction);
-        return Math.Abs(offset.CrossProduct(direction).Z) <= EndpointJoin
+        double perpGap = Math.Abs(offset.CrossProduct(direction).Z);
+        return perpGap <= EndpointJoin
             && along >= -EndpointJoin
             && along <= length + EndpointJoin;
     }
@@ -163,7 +168,8 @@ internal static class DimensionLineIds
             return false;
         }
 
-        if (Math.Abs(lineDirection.CrossProduct(source.Direction).Z) >= SegmentMergePredicate.AlmostEqualTolerance)
+        double sinZ = Math.Abs(lineDirection.CrossProduct(source.Direction).Z);
+        if (sinZ >= SegmentMergePredicate.AlmostEqualTolerance)
         {
             return false;
         }
@@ -172,8 +178,9 @@ internal static class DimensionLineIds
         XYZ deltaStart = source.Start - origin;
         XYZ deltaEnd = sourceEnd - origin;
 
-        if (Math.Max(Math.Abs(deltaStart.CrossProduct(lineDirection).Z), Math.Abs(deltaEnd.CrossProduct(lineDirection).Z))
-            > maxPerpendicularGap + ParallelEpsilon)
+        double startGap = Math.Abs(deltaStart.CrossProduct(lineDirection).Z);
+        double endGap = Math.Abs(deltaEnd.CrossProduct(lineDirection).Z);
+        if (Math.Max(startGap, endGap) > maxPerpendicularGap + ParallelEpsilon)
         {
             return false;
         }

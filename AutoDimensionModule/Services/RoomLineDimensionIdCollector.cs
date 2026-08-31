@@ -68,10 +68,9 @@ internal static class RoomLineDimensionIdCollector
                 : ElementIdHelper.GetRaw(segment.BoundaryElementId);
             XYZ start = curve.GetEndPoint(0);
             XYZ end = curve.GetEndPoint(1);
-            segments.Add(new DimensionLineIds.BoundSegment(
-                new XYZ(start.X, start.Y, cutZ),
-                new XYZ(end.X, end.Y, cutZ),
-                id));
+            XYZ cutStart = new(start.X, start.Y, cutZ);
+            XYZ cutEnd = new(end.X, end.Y, cutZ);
+            segments.Add(new DimensionLineIds.BoundSegment(cutStart, cutEnd, id));
         }
 
         return segments;

@@ -113,9 +113,9 @@ internal sealed class PlanHostSnapshot
                 continue;
             }
 
-            outlines.Add(new PlanElementOutline(
-                new XYZ(host.ViewBox.Min.X, host.ViewBox.Min.Y, _cutElevation),
-                new XYZ(host.ViewBox.Max.X, host.ViewBox.Max.Y, _cutElevation)));
+            XYZ min = new(host.ViewBox.Min.X, host.ViewBox.Min.Y, _cutElevation);
+            XYZ max = new(host.ViewBox.Max.X, host.ViewBox.Max.Y, _cutElevation);
+            outlines.Add(new PlanElementOutline(min, max));
         }
 
         return outlines;
@@ -125,7 +125,8 @@ internal sealed class PlanHostSnapshot
     {
         foreach (RoomBoundaryPlanProbe.WallAxis axis in host.WallAxes)
         {
-            if (LineDimensionWitness.IncludesHost(dimensionDirection, axis.End - axis.Start))
+            XYZ hostDirection = axis.End - axis.Start;
+            if (LineDimensionWitness.IncludesHost(dimensionDirection, hostDirection))
             {
                 return true;
             }
@@ -167,9 +168,9 @@ internal sealed class PlanHostSnapshot
         var axes = new List<RoomBoundaryPlanProbe.WallAxis>();
         foreach ((XYZ start, XYZ end) in CurveHelper.TessellateSegments(locationCurve, shortCurveTolerance))
         {
-            axes.Add(new RoomBoundaryPlanProbe.WallAxis(
-                new XYZ(start.X, start.Y, cutElevation),
-                new XYZ(end.X, end.Y, cutElevation)));
+            XYZ cutStart = new(start.X, start.Y, cutElevation);
+            XYZ cutEnd = new(end.X, end.Y, cutElevation);
+            axes.Add(new RoomBoundaryPlanProbe.WallAxis(cutStart, cutEnd));
         }
 
         return axes;

@@ -91,7 +91,10 @@ internal readonly struct PlanSectionOutline
 
         EnsureSize(ref minX, ref maxX);
         EnsureSize(ref minY, ref maxY);
-        return new PlanSectionOutline(new Outline(new XYZ(minX, minY, cutZ - ZHalfExtent), new XYZ(maxX, maxY, cutZ + ZHalfExtent)));
+        XYZ min = new(minX, minY, cutZ - ZHalfExtent);
+        XYZ max = new(maxX, maxY, cutZ + ZHalfExtent);
+        var outline = new Outline(min, max);
+        return new PlanSectionOutline(outline);
     }
 
     internal bool Intersects(PlanSectionOutline other) =>

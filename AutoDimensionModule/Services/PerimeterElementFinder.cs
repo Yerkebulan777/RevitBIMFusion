@@ -70,7 +70,9 @@ internal static class PerimeterElementFinder
             }
         }
 
-        var grid = GridFloodFill.Build(new XYZ(minX, minY, cutZ), new XYZ(maxX, maxY, cutZ), cellSize, _margin);
+        XYZ gridMin = new(minX, minY, cutZ);
+        XYZ gridMax = new(maxX, maxY, cutZ);
+        var grid = GridFloodFill.Build(gridMin, gridMax, cellSize, _margin);
         var stampedColumns = new HashSet<ElementId>();
 
         foreach (Footprint fp in footprints)
@@ -82,9 +84,9 @@ internal static class PerimeterElementFinder
                     continue;
                 }
 
-                grid.MarkFilledRect(
-                    new XYZ(fp.BoxMin.X - columnStampPad, fp.BoxMin.Y - columnStampPad, cutZ),
-                    new XYZ(fp.BoxMax.X + columnStampPad, fp.BoxMax.Y + columnStampPad, cutZ));
+                XYZ stampMin = new(fp.BoxMin.X - columnStampPad, fp.BoxMin.Y - columnStampPad, cutZ);
+                XYZ stampMax = new(fp.BoxMax.X + columnStampPad, fp.BoxMax.Y + columnStampPad, cutZ);
+                grid.MarkFilledRect(stampMin, stampMax);
             }
             else
             {
@@ -344,8 +346,9 @@ internal static class PerimeterElementFinder
         end = XYZ.Zero;
 
         Transform transform = column.GetTransform();
-        if (new XYZ(transform.BasisX.X, transform.BasisX.Y, 0).GetLength() <= 1e-9
-            || new XYZ(transform.BasisY.X, transform.BasisY.Y, 0).GetLength() <= 1e-9)
+        XYZ basisX = new(transform.BasisX.X, transform.BasisX.Y, 0);
+        XYZ basisY = new(transform.BasisY.X, transform.BasisY.Y, 0);
+        if (basisX.GetLength() <= 1e-9 || basisY.GetLength() <= 1e-9)
         {
             return false;
         }
@@ -372,12 +375,18 @@ internal static class PerimeterElementFinder
 
         double midX = (extents.MinX + extents.MaxX) * 0.5;
         double midY = (extents.MinY + extents.MaxY) * 0.5;
-        XYZ startLocal = extentX >= extentY
-            ? new XYZ(extents.MinX, midY, 0)
-            : new XYZ(midX, extents.MinY, 0);
-        XYZ endLocal = extentX >= extentY
-            ? new XYZ(extents.MaxX, midY, 0)
-            : new XYZ(midX, extents.MaxY, 0);
+        XYZ startLocal;
+        XYZ endLocal;
+        if (extentX >= extentY)
+        {
+            startLocal = new XYZ(extents.MinX, midY, 0);
+            endLocal = new XYZ(extents.MaxX, midY, 0);
+        }
+        else
+        {
+            startLocal = new XYZ(midX, extents.MinY, 0);
+            endLocal = new XYZ(midX, extents.MaxY, 0);
+        }
         XYZ startWorld = transform.OfPoint(startLocal);
         XYZ endWorld = transform.OfPoint(endLocal);
         start = new XYZ(startWorld.X, startWorld.Y, cutZ);
@@ -533,11 +542,9 @@ internal static class PerimeterElementFinder
     {
         foreach ((XYZ start, XYZ end) in CurveHelper.TessellateSegments(curve, minSegmentLength: 0))
         {
-            footprints.Add(new Footprint(
-                element,
-                new XYZ(start.X, start.Y, cutZ),
-                new XYZ(end.X, end.Y, cutZ),
-                halfWidth));
+            XYZ cutStart = new(start.X, start.Y, cutZ);
+            XYZ cutEnd = new(end.X, end.Y, cutZ);
+            footprints.Add(new Footprint(element, cutStart, cutEnd, halfWidth));
         }
     }
 

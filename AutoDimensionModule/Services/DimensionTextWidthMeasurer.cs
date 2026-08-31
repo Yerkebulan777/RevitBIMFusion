@@ -325,7 +325,8 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
             doc.Regenerate();
         }
 
-        return note.BaseDirection.Normalize().DotProduct(XYZ.BasisX) >= 1 - 1e-9;
+        double alignment = note.BaseDirection.Normalize().DotProduct(XYZ.BasisX);
+        return alignment >= 1 - 1e-9;
     }
 
     private static XYZ CenterFromAnchor(TextNote note, BoundingBoxXYZ box)
@@ -359,8 +360,10 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
             sumY += world.Y;
         }
 
-        XYZ delta = new XYZ(sumX / locals.Length, sumY / locals.Length, coord.Z) - coord;
-        return new XYZ(delta.DotProduct(alongUnit), delta.DotProduct(upUnit), 0);
+        XYZ midpoint = new(sumX / locals.Length, sumY / locals.Length, coord.Z);
+        XYZ delta = midpoint - coord;
+        XYZ localOffset = new(delta.DotProduct(alongUnit), delta.DotProduct(upUnit), 0);
+        return localOffset;
     }
 
     private static bool CopyTextAppearance(TextNoteType target, DimensionType source)

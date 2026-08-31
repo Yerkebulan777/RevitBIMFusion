@@ -154,7 +154,13 @@ internal static class PerimeterContourOffset
             count += 2;
         }
 
-        return count == 0 ? XYZ.Zero : new XYZ(sumX / count, sumY / count, lines[0].Geometry.GetEndPoint(0).Z);
+        if (count == 0)
+        {
+            return XYZ.Zero;
+        }
+
+        double cutZ = lines[0].Geometry.GetEndPoint(0).Z;
+        return new XYZ(sumX / count, sumY / count, cutZ);
     }
 
     private static XYZ Midpoint(Line line) => (line.GetEndPoint(0) + line.GetEndPoint(1)) * 0.5;

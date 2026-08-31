@@ -16,7 +16,8 @@ internal readonly record struct AxisTarget(XYZ Start, XYZ Direction, double Leng
             return false;
         }
 
-        target = new AxisTarget(new XYZ(start.X, start.Y, cutZ), planarDelta.Normalize(), axis.ApproximateLength, halfWidth, id);
+        XYZ cutStart = new(start.X, start.Y, cutZ);
+        target = new AxisTarget(cutStart, planarDelta.Normalize(), axis.ApproximateLength, halfWidth, id);
         return true;
     }
 }

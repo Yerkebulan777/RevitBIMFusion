@@ -29,7 +29,8 @@ internal static class DimensionTextPositions
             }
 
             XYZ delta = position - hit.XYZPoint;
-            return new XYZ(delta.X, delta.Y, 0).GetLength() <= 1e-4;
+            XYZ planar = new(delta.X, delta.Y, 0);
+            return planar.GetLength() <= 1e-4;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
@@ -68,7 +69,8 @@ internal static class DimensionTextPositions
                 continue;
             }
 
-            segments.Add(new DimensionTextLayoutSegment(index, segment.Value.Value, new XYZ(position.X, position.Y, cutZ)));
+            XYZ segmentCenter = new(position.X, position.Y, cutZ);
+            segments.Add(new DimensionTextLayoutSegment(index, segment.Value.Value, segmentCenter));
             handles?.Add(segment);
             index++;
         }
@@ -86,7 +88,8 @@ internal static class DimensionTextPositions
             return false;
         }
 
-        segments.Add(new DimensionTextLayoutSegment(0, dimension.Value.Value, new XYZ(whole.X, whole.Y, cutZ)));
+        XYZ wholeCenter = new(whole.X, whole.Y, cutZ);
+        segments.Add(new DimensionTextLayoutSegment(0, dimension.Value.Value, wholeCenter));
         handles?.Add(null);
         return true;
     }

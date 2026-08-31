@@ -67,8 +67,9 @@ internal static class DimensionPlacement
         {
             XYZ direction = contourLine.Geometry.Direction;
             DimensionType dimensionType = options.ForDirection(direction);
+            XYZ planarDirection = new(direction.X, direction.Y, 0);
             perimeterPlacements.Add(new DimensionPlacementLine(
-                new XYZ(direction.X, direction.Y, 0),
+                planarDirection,
                 contourLine.Geometry.Length,
                 contourLine.BoundElementIds,
                 index));
@@ -92,8 +93,9 @@ internal static class DimensionPlacement
 
             XYZ direction = dimLine.Direction;
             DimensionType dimensionType = options.ForDirection(direction);
+            XYZ planarDirection = new(direction.X, direction.Y, 0);
             roomPlacements.Add(new DimensionPlacementLine(
-                new XYZ(direction.X, direction.Y, 0),
+                planarDirection,
                 roomLine.AlongMax - roomLine.AlongMin,
                 RoomLineDimensionIdCollector.CollectBoundElementIds(roomLine),
                 index));

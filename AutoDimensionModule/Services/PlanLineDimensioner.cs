@@ -378,7 +378,8 @@ internal static class PlanLineDimensioner
             return true;
         }
 
-        double along = (point - clipTo.GetEndPoint(0)).DotProduct(clipTo.Direction);
+        XYZ offset = point - clipTo.GetEndPoint(0);
+        double along = offset.DotProduct(clipTo.Direction);
         return along >= -Epsilon && along <= clipTo.Length + Epsilon;
     }
 
@@ -386,7 +387,8 @@ internal static class PlanLineDimensioner
     {
         foreach ((XYZ addedOrigin, XYZ addedNormal) in planes)
         {
-            if (Math.Abs((origin - addedOrigin).DotProduct(addedNormal)) < Epsilon)
+            XYZ offset = origin - addedOrigin;
+            if (Math.Abs(offset.DotProduct(addedNormal)) < Epsilon)
             {
                 return true;
             }
@@ -491,8 +493,8 @@ internal static class PlanLineDimensioner
         XYZ startPoint = line.GetEndPoint(0);
         XYZ endPoint = line.GetEndPoint(1);
         (XYZ start, XYZ end) = DimensionLineOverhang.Extend(startPoint, endPoint, _lineOverhangFt);
-        return Line.CreateBound(
-            new XYZ(start.X, start.Y, startPoint.Z),
-            new XYZ(end.X, end.Y, endPoint.Z));
+        XYZ overhangStart = new(start.X, start.Y, startPoint.Z);
+        XYZ overhangEnd = new(end.X, end.Y, endPoint.Z);
+        return Line.CreateBound(overhangStart, overhangEnd);
     }
 }

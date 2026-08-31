@@ -17,10 +17,11 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
     internal void Place(Dimension dimension, DimensionTextLayoutContext context, List<DimensionTextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
     {
         XYZ along = new(context.Along.X, context.Along.Y, 0);
+        XYZ perpendicular = new(context.Perpendicular.X, context.Perpendicular.Y, 0);
 
         TextOutlineSizing sizing = textWidthMeasurer.MeasureReferenceOutline();
 
-        var line = new DimensionTextLayoutLine(along, new XYZ(context.Perpendicular.X, context.Perpendicular.Y, 0), context.Kind, layoutSegments);
+        var line = new DimensionTextLayoutLine(along, perpendicular, context.Kind, layoutSegments);
 
         DimensionTextSearchArea searchArea = SearchArea(dimension, layoutSegments);
 
@@ -69,15 +70,11 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
             : new DimensionTextGlyphMetrics(sizing.Width, sizing.Height, sizing.Clearance, default);
     }
 
-    private bool Write(
-        Dimension dimension,
-        DimensionSegment? segment,
-        DimensionTextLayoutDecision decision,
-        DimensionTextGlyphMetrics glyphMetrics)
+    private bool Write(Dimension dimension, DimensionSegment? segment, DimensionTextLayoutDecision decision, DimensionTextGlyphMetrics glyphMetrics)
     {
+        XYZ textPosition = new(decision.Position.X, decision.Position.Y, hosts.CutElevation);
         if (!decision.IsPlaced
-            || !DimensionTextShiftHelper.TrySetTextPosition(
-                dimension, segment, new XYZ(decision.Position.X, decision.Position.Y, hosts.CutElevation), decision.RequiresLeader))
+            || !DimensionTextShiftHelper.TrySetTextPosition(dimension, segment, textPosition, decision.RequiresLeader))
         {
             _ = DimensionTextShiftHelper.TryResetTextPosition(dimension, segment);
             logger?.LogWarning(
@@ -92,9 +89,9 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         placedTextOutlines.Add(decision.Outline);
         if (DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
         {
-            var textPosition = new XYZ(position.X, position.Y, hosts.CutElevation);
+            XYZ confirmedPosition = new(position.X, position.Y, hosts.CutElevation);
             bool onCurve = DimensionTextPositions.IsPointOnCurve(dimension.Curve, position);
-            TextOutline placed = glyphMetrics.CreateOutline(decision.Outline, textPosition, onCurve);
+            TextOutline placed = glyphMetrics.CreateOutline(decision.Outline, confirmedPosition, onCurve);
             PlacedOutlines.Add(placed);
         }
         else
@@ -113,10 +110,12 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
 
         if (dimension.Curve is Line { IsBound: true } curve)
         {
-            XYZ start = curve.GetEndPoint(0);
-            XYZ end = curve.GetEndPoint(1);
+            XYZ startPoint = curve.GetEndPoint(0);
+            XYZ endPoint = curve.GetEndPoint(1);
+            XYZ start = new(startPoint.X, startPoint.Y, cutZ);
+            XYZ end = new(endPoint.X, endPoint.Y, cutZ);
 
-            return DimensionTextSearchArea.FromLine(new XYZ(start.X, start.Y, cutZ), new XYZ(end.X, end.Y, cutZ), _alongMarginFt, _perpendicularMarginFt);
+            return DimensionTextSearchArea.FromLine(start, end, _alongMarginFt, _perpendicularMarginFt);
         }
 
         XYZ first = layoutSegments[0].Center;

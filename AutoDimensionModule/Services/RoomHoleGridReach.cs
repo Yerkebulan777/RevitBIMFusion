@@ -73,7 +73,8 @@ internal static class RoomHoleGridReach
 
         foreach (Axis target in targets)
         {
-            if (Math.Abs(rayDirection.DotProduct(target.Direction)) >= SegmentMergePredicate.AlmostEqualTolerance)
+            double alignment = Math.Abs(rayDirection.DotProduct(target.Direction));
+            if (alignment >= SegmentMergePredicate.AlmostEqualTolerance)
             {
                 continue;
             }

@@ -32,9 +32,15 @@ internal static partial class ExistingLinearDimensionPolicy
         List<TextOutline> outlines,
         double cutZ)
     {
-        XYZ along = dimension.Curve is Line curve
-            ? new XYZ(curve.Direction.X, curve.Direction.Y, 0)
-            : XYZ.BasisX;
+        XYZ along;
+        if (dimension.Curve is Line curve)
+        {
+            along = new XYZ(curve.Direction.X, curve.Direction.Y, 0);
+        }
+        else
+        {
+            along = XYZ.BasisX;
+        }
         bool anySegment = false;
         foreach (DimensionSegment segment in dimension.Segments)
         {

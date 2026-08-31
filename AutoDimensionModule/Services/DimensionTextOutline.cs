@@ -63,7 +63,9 @@ internal readonly record struct PlanElementOutline(XYZ Min, XYZ Max)
             maxY = Math.Max(maxY, corners[i].Y);
         }
 
-        return new PlanElementOutline(new XYZ(minX, minY, 0), new XYZ(maxX, maxY, 0));
+        XYZ min = new(minX, minY, 0);
+        XYZ max = new(maxX, maxY, 0);
+        return new PlanElementOutline(min, max);
     }
 
     // Tes-linked XY нативного Autodesk.Revit.DB.Outline.Intersects: касание = коллизия.
@@ -109,9 +111,9 @@ internal readonly record struct TextOutline(XYZ Center, XYZ Along, double Width,
         double absY = Math.Abs(axis.Y);
         double extentX = (absX * halfWidth) + (absY * halfHeight);
         double extentY = (absY * halfWidth) + (absX * halfHeight);
-        return new PlanElementOutline(
-            new XYZ(Center.X - extentX, Center.Y - extentY, 0),
-            new XYZ(Center.X + extentX, Center.Y + extentY, 0));
+        XYZ min = new(Center.X - extentX, Center.Y - extentY, 0);
+        XYZ max = new(Center.X + extentX, Center.Y + extentY, 0);
+        return new PlanElementOutline(min, max);
     }
 
     internal IReadOnlyList<XYZ> Corners()

@@ -158,7 +158,8 @@ internal static partial class RoomBoundaryFilter
 
                 // Встречные нормали — обязательное условие: две линии на ОДНОЙ стороне длинной стены
                 // в разных помещениях со случайно совпавшими длинами дублем друг друга не являются.
-                if (sibling.Perpendicular.DotProduct(line.Perpendicular) >= 0)
+                double facing = sibling.Perpendicular.DotProduct(line.Perpendicular);
+                if (facing >= 0)
                 {
                     continue;
                 }
@@ -212,7 +213,8 @@ internal static partial class RoomBoundaryFilter
             return false;
         }
 
-        if (cover.Perpendicular.DotProduct(line.Perpendicular) >= 0)
+        double facing = cover.Perpendicular.DotProduct(line.Perpendicular);
+        if (facing >= 0)
         {
             return false;
         }

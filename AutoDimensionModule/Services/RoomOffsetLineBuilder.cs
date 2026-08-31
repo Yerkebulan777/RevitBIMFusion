@@ -71,7 +71,10 @@ internal static class RoomOffsetLineBuilder
 
         Line finish = boundary.Segment;
 
-        if ((finish.GetEndPoint(1) - finish.GetEndPoint(0)).IsZeroLength())
+        XYZ startPoint = finish.GetEndPoint(0);
+        XYZ endPoint = finish.GetEndPoint(1);
+        XYZ span = endPoint - startPoint;
+        if (span.IsZeroLength())
         {
             return false;
         }
@@ -81,20 +84,20 @@ internal static class RoomOffsetLineBuilder
             DimensionThresholds.RoomInteriorStepMm,
             DimensionThresholds.RoomPolygonProbeMm);
 
-        XYZ startPoint = finish.GetEndPoint(0);
-        XYZ endPoint = finish.GetEndPoint(1);
         XYZ start = new(startPoint.X, startPoint.Y, cutZ);
         XYZ end = new(endPoint.X, endPoint.Y, cutZ);
         XYZ hint = new(roomSideNormal.X, roomSideNormal.Y, 0);
 
         XYZ direction = (end - start).Normalize();
-        if (direction.X < -1e-9 || (Math.Abs(direction.X) < 1e-9 && direction.Y < 0))
+        bool flipCanonical = direction.X < -1e-9 || (Math.Abs(direction.X) < 1e-9 && direction.Y < 0);
+        if (flipCanonical)
         {
             direction = direction.Negate();
         }
 
         XYZ perpendicular = XYZ.BasisZ.CrossProduct(direction);
-        if (hint.DotProduct(perpendicular) < 0)
+        double hintAlongPerp = hint.DotProduct(perpendicular);
+        if (hintAlongPerp < 0)
         {
             perpendicular = perpendicular.Negate();
         }

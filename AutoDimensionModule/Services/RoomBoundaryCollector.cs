@@ -330,9 +330,9 @@ internal static class RoomBoundaryCollector
         {
             XYZ start = curve.GetEndPoint(0);
             XYZ end = curve.GetEndPoint(1);
-            segments.Add(new PlanarSegment(
-                new XYZ(start.X, start.Y, cutZ),
-                new XYZ(end.X, end.Y, cutZ)));
+            XYZ cutStart = new(start.X, start.Y, cutZ);
+            XYZ cutEnd = new(end.X, end.Y, cutZ);
+            segments.Add(new PlanarSegment(cutStart, cutEnd));
         }
 
         LoopGapCloseResult closed = LoopGapCloser.Close(segments, _ifcGapLimitFt, _ifcConnectedFt, _ifcParallelSin, _ifcCollinearPerpFt, IfcLoopIntersectionEpsilon);

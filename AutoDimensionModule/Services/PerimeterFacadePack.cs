@@ -183,8 +183,8 @@ internal static class PerimeterFacadePack
 
     private static bool Touches(Capsule candidate, Capsule seed, double cellSize)
     {
-        if (seed.Length <= ParallelEpsilon
-            || Math.Abs(candidate.Direction.CrossProduct(seed.Direction).Z) >= SegmentMergePredicate.AlmostEqualTolerance)
+        double sinZ = Math.Abs(candidate.Direction.CrossProduct(seed.Direction).Z);
+        if (seed.Length <= ParallelEpsilon || sinZ >= SegmentMergePredicate.AlmostEqualTolerance)
         {
             return false;
         }
@@ -192,9 +192,9 @@ internal static class PerimeterFacadePack
         XYZ candidateEnd = candidate.Start + (candidate.Direction * candidate.Length);
         XYZ deltaStart = candidate.Start - seed.Start;
         XYZ deltaEnd = candidateEnd - seed.Start;
-        double perp = Math.Max(
-            Math.Abs(deltaStart.CrossProduct(seed.Direction).Z),
-            Math.Abs(deltaEnd.CrossProduct(seed.Direction).Z));
+        double startGap = Math.Abs(deltaStart.CrossProduct(seed.Direction).Z);
+        double endGap = Math.Abs(deltaEnd.CrossProduct(seed.Direction).Z);
+        double perp = Math.Max(startGap, endGap);
         double candidateHalf = Math.Max(candidate.HalfWidth, cellSize);
         double seedHalf = Math.Max(seed.HalfWidth, cellSize);
 
