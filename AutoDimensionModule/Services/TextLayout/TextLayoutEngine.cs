@@ -15,7 +15,7 @@ internal sealed class TextLayoutEngine
     private readonly TextLayoutInput _input;
     private readonly XYZ _along;
     private readonly XYZ _perpendicular;
-    private readonly List<PlanElementOutline> _boxes;
+    private readonly List<PlanSectionOutline> _boxes;
     private readonly List<PlanarSegment> _leaders;
     private readonly TextLayoutDecision[] _decisions;
 
@@ -85,7 +85,7 @@ internal sealed class TextLayoutEngine
         XYZ origin = _input.Line.Segments[index].Center;
         XYZ position = origin + (_perpendicular * v);
         var outline = new TextOutline(position, _along, width, height);
-        PlanElementOutline box = outline.ToWorldBox();
+        PlanSectionOutline box = outline.ToSection(_input.CutElevation);
         if (Hits(box) || (leader && LeaderCrosses(origin, position)))
         {
             return false;
@@ -101,8 +101,7 @@ internal sealed class TextLayoutEngine
         return true;
     }
 
-    private bool Hits(PlanElementOutline candidate) =>
-        _boxes.Exists(candidate.Intersects);
+    private bool Hits(PlanSectionOutline candidate) => _boxes.Exists(candidate.Intersects);
 
     private bool LeaderCrosses(XYZ origin, XYZ position)
     {

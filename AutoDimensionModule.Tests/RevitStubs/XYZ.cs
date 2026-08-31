@@ -1,4 +1,4 @@
-namespace AutoDimensionModule.Tests.RevitStubs;
+namespace Autodesk.Revit.DB;
 
 // Tes-linked stand-in Autodesk.Revit.DB.XYZ: тот же контракт, что у Revit API.
 // Add-in собирается с настоящим XYZ; этот тип виден только AutoDimensionModule.Tests.

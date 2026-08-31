@@ -22,8 +22,7 @@ internal static class DimensionLayoutDebug
 
         foreach (TextOutline outline in outlines)
         {
-            PlanElementOutline worldBox = outline.ToWorldBox();
-            XYZ[] corners = PlanSectionOutline.Corners(worldBox, cutZ);
+            XYZ[] corners = outline.ToSection(cutZ).Corners(cutZ);
             for (int i = 0; i < corners.Length; i++)
             {
                 XYZ start = corners[i];

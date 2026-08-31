@@ -38,7 +38,7 @@ Revit уже поставил цифры. Часто они наезжают д�
 
 Кандидат свободен, если:
 
-1. прямоугольник не пересекается с препятствиями и уже поставленными цифрами;
+1. `Outline.Intersects(..., 0)` с препятствиями и уже поставленными цифрами (касание = коллизия);
 2. выноска (отрезок от центра пролёта до центра цифры) не пересекает уже стоящие выноски внутренностями.
 
 Нет места — `ResetTextPosition()`, WRN `dimensions text no-space`. Остальные цифры цепочки всё равно пробуются.
@@ -47,11 +47,12 @@ Revit уже поставил цифры. Часто они наезжают д�
 
 ## Куда нельзя ставить
 
-- стены и колонны: Outline пересёкся **и** ось параллельна или перпендикулярна размерной линии (`PlanHostSnapshot.CollectObstacles`, `LineDimensionWitness.IncludesHost`);
+- стены: Outline пересёкся **и** ось параллельна или перпендикулярна размерной линии (`PlanHostSnapshot.CollectObstacles`, `LineDimensionWitness.IncludesHost`);
+- колонны: только Outline;
 - locked-цифры, цифры прошлых цепочек, уже поставленные цифры этой цепочки;
 - выноски не пересекаются внутренностями.
 
-Цифра с цифрой — только Outline.
+Цифра с цифрой — только нативный `Autodesk.Revit.DB.Outline`.
 
 Перед точной проверкой Session режет снимок полосой вокруг линии: **1500 мм** за каждым концом вдоль, **3000 мм** с каждой стороны поперёк. Тексты текущей цепочки — всегда препятствия, даже вне полосы.
 
@@ -63,7 +64,7 @@ Revit уже поставил цифры. Часто они наезжают д�
 
 | Файл | Роль |
 |---|---|
-| `Services/DimensionTextLayoutSession.cs` | глиф, полоса поиска, запись `TextPosition`, debug Outline |
-| `Services/TextLayout/TextLayoutEngine.cs` | first-fit |
-| `Services/DimensionTextOutline.cs` | прямоугольник, область поиска |
-| `Services/PlanHostSnapshot.cs` / `LineDimensionWitness.cs` | хосты: `Outline.Intersects` + ориентация оси |
+| `Services/DimensionTextLayoutSession.cs` | глиф, полоса поиска (`PlanSectionOutline`), запись `TextPosition`, debug Outline |
+| `Services/TextLayout/TextLayoutEngine.cs` | first-fit; коллизии `Outline.Intersects` |
+| `Services/DimensionTextOutline.cs` | прямоугольник глифа → нативный Outline |
+| `Services/PlanHostSnapshot.cs` / `LineDimensionWitness.cs` | хосты: `Outline.Intersects`; стена ещё ориентация оси |

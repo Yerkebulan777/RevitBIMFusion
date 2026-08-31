@@ -5,8 +5,7 @@ namespace AutoDimensionModule.Services;
 
 // Один снимок видимых стен и колонн активного вида: привязка границ (шаг 2.5),
 // Id размеров (Outline-полоса периметра и помещений) и раскладка размерного текста.
-// Id — нативный Outline на Cut Plane, без фильтра ориентации.
-// Текст — Outline.Intersects и ось хоста строго параллельна или перпендикулярна размерной линии.
+// Id и текст — нативный Outline на Cut Plane. Стена ещё параллельна или перпендикулярна линии.
 internal sealed class PlanHostSnapshot
 {
     private static readonly BuiltInCategory[] HostCategories =
@@ -69,8 +68,8 @@ internal sealed class PlanHostSnapshot
         return new PlanHostSnapshot(hosts, cutElevation);
     }
 
-    // Id: пересечение Outline-полосы 150 мм во все стороны — любой хост (стена любой ориентации, колонна).
-    // Уникальные Id — SortedSet. Периметр (до offset) и помещения (шаг 7) зовут этот метод.
+    // Id: пересечение Outline-полосы 150 мм во все стороны. Колонна — только Outline;
+    // стена ещё параллельна или перпендикулярна линии. SortedSet. Периметр (до offset) и шаг 7.
     internal IReadOnlyList<long> CollectOutlineIds(RoomLineCornerJoin.AxisSpan line, double pad)
     {
         if (pad <= 1e-9)
@@ -87,7 +86,7 @@ internal sealed class PlanHostSnapshot
         var ids = new SortedSet<long>();
         foreach (Host host in Hosts)
         {
-            if (host.Id == ElementId.InvalidElementId || !host.Section.Intersects(area))
+            if (host.Id == ElementId.InvalidElementId || !Hits(host, area, line.Direction))
             {
                 continue;
             }
@@ -98,25 +97,24 @@ internal sealed class PlanHostSnapshot
         return [.. ids];
     }
 
-    internal IReadOnlyList<PlanElementOutline> CollectObstacles(XYZ dimensionDirection, DimensionTextSearchArea searchArea)
+    internal IReadOnlyList<PlanSectionOutline> CollectObstacles(XYZ dimensionDirection, PlanSectionOutline area)
     {
-        PlanElementOutline worldBox = searchArea.ToWorldBox();
-        var area = PlanSectionOutline.FromWorldBox(worldBox, CutElevation);
-        var outlines = new List<PlanElementOutline>();
+        var outlines = new List<PlanSectionOutline>();
         foreach (Host host in Hosts)
         {
-            if (!host.Section.Intersects(area) || !Participates(host, dimensionDirection))
+            if (!Hits(host, area, dimensionDirection))
             {
                 continue;
             }
 
-            XYZ min = new(host.ViewBox.Min.X, host.ViewBox.Min.Y, CutElevation);
-            XYZ max = new(host.ViewBox.Max.X, host.ViewBox.Max.Y, CutElevation);
-            outlines.Add(new PlanElementOutline(min, max));
+            outlines.Add(host.Section);
         }
 
         return outlines;
     }
+
+    private static bool Hits(Host host, PlanSectionOutline area, XYZ lineDirection) =>
+        host.Section.Intersects(area) && (!host.IsWall || Participates(host, lineDirection));
 
     private static bool Participates(Host host, XYZ dimensionDirection)
     {

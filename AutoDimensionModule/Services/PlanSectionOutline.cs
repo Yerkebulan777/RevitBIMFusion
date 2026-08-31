@@ -29,17 +29,19 @@ internal readonly struct PlanSectionOutline
     internal static PlanSectionOutline FromBoundingBox(BoundingBoxXYZ box, double cutZ) =>
         FromXy(box.Min.X, box.Min.Y, box.Max.X, box.Max.Y, cutZ);
 
-    internal static PlanSectionOutline FromWorldBox(PlanElementOutline box, double cutZ) =>
-        FromXy(box.Min.X, box.Min.Y, box.Max.X, box.Max.Y, cutZ);
-
-    // AABB в мире: XY из 2D-бокса, Z у всех углов — секущая Cut Plane.
-    internal static XYZ[] Corners(PlanElementOutline box, double cutZ) =>
-    [
-        new XYZ(box.Min.X, box.Min.Y, cutZ),
-        new XYZ(box.Max.X, box.Min.Y, cutZ),
-        new XYZ(box.Max.X, box.Max.Y, cutZ),
-        new XYZ(box.Min.X, box.Max.Y, cutZ),
-    ];
+    // AABB в мире: XY из нативного Outline, Z у всех углов — секущая Cut Plane.
+    internal XYZ[] Corners(double cutZ)
+    {
+        XYZ min = _outline.MinimumPoint;
+        XYZ max = _outline.MaximumPoint;
+        return
+        [
+            new XYZ(min.X, min.Y, cutZ),
+            new XYZ(max.X, min.Y, cutZ),
+            new XYZ(max.X, max.Y, cutZ),
+            new XYZ(min.X, max.Y, cutZ),
+        ];
+    }
 
     internal static PlanSectionOutline FromLine(
         XYZ start,

@@ -1,11 +1,10 @@
-using AutoDimensionModule.Core;
 using AutoDimensionModule.Services;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-// уникальные Id на стадии 07: BoundId ∪ перпендикулярные finish-стыки на концах ∪
-// любое пересечение bbox с временным Outline. SortedSet — без дублей.
+// уникальные Id на стадии 07: BoundId ∪ перпендикулярные finish-стыки на концах.
+// Outline-полоса — PlanHostSnapshot (нативный Outline), здесь не линкуется.
 // Линия — вдоль X, [0, 10], y = 0.
 public class DimensionLineIdsRoomTests
 {
@@ -13,20 +12,6 @@ public class DimensionLineIdsRoomTests
 
     private static RoomLineCornerJoin.AxisSpan Line(double alongMin = 0, double alongMax = 10, double perpOffset = 0) =>
         new(new XYZ(1, 0, 0), new XYZ(0, 1, 0), alongMin, alongMax, perpOffset);
-
-    private static DimensionIdSearchHost VerticalWall(long id, double x, double yMin, double yMax, double halfWidth = 0.1) =>
-        new(
-            id,
-            new PlanElementOutline(new XYZ(x - halfWidth, yMin, 0), new XYZ(x + halfWidth, yMax, 0)),
-            [new XYZ(0, 1, 0)],
-            IsWall: true);
-
-    private static DimensionIdSearchHost Column(long id, double x, double y, double half = 0.2) =>
-        new(
-            id,
-            new PlanElementOutline(new XYZ(x - half, y - half, 0), new XYZ(x + half, y + half, 0)),
-            [],
-            IsWall: false);
 
     private static DimensionLineIds.BoundSegment Horz(long id, double x0 = 0, double x1 = 10, double y = 0) =>
         new(new XYZ(x0, y, 0), new XYZ(x1, y, 0), id);
@@ -36,8 +21,7 @@ public class DimensionLineIdsRoomTests
 
     private static IReadOnlyList<long> Collect(
         RoomLineCornerJoin.AxisSpan line,
-        IReadOnlyList<long> boundIds,
-        params DimensionIdSearchHost[] hosts)
+        IReadOnlyList<long> boundIds)
     {
         var own = new DimensionLineIds.BoundSegment[boundIds.Count];
         for (int index = 0; index < boundIds.Count; index++)
@@ -45,7 +29,7 @@ public class DimensionLineIdsRoomTests
             own[index] = Horz(boundIds[index]);
         }
 
-        return DimensionLineIds.CollectRoom(line, own, [], Pad, hosts.Length == 0 ? null : (span, p) => DimensionIdSearchHost.CollectOutlineIds(span, hosts, p));
+        return DimensionLineIds.CollectRoom(line, own, [], Pad);
     }
 
     [Fact]
@@ -54,145 +38,6 @@ public class DimensionLineIdsRoomTests
         IReadOnlyList<long> ids = Collect(Line(), [10, 3, 10]);
 
         Assert.Equal([3L, 10L], ids);
-    }
-
-    [Fact]
-    public void CrossingPerpendicularWallIsAdded()
-    {
-        IReadOnlyList<long> ids = Collect(Line(), [1], VerticalWall(2, x: 5, yMin: -20, yMax: 20));
-
-        Assert.Equal([1L, 2L], ids);
-    }
-
-    [Fact]
-    public void OutlinePaddingIsOneHundredFiftyMm() =>
-        Assert.Equal(150, DimensionThresholds.DimensionIdOutlineMm);
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(10)]
-    public void EndpointWallIsIncluded(double x)
-    {
-        IReadOnlyList<long> ids = Collect(Line(), [], VerticalWall(4, x, yMin: -20, yMax: 20));
-
-        Assert.Equal([4L], ids);
-    }
-
-    [Fact]
-    public void SameIdFromBoundAndCrossingStaysOnce()
-    {
-        IReadOnlyList<long> ids = Collect(Line(), [7], VerticalWall(7, x: 5, yMin: -20, yMax: 20));
-
-        Assert.Equal([7L], ids);
-    }
-
-    [Fact]
-    public void TessellatedPiecesOfSameWallDedup()
-    {
-        IReadOnlyList<long> ids = Collect(
-            Line(),
-            [],
-            VerticalWall(8, x: 3, yMin: -20, yMax: 0),
-            VerticalWall(8, x: 3, yMin: 0, yMax: 20));
-
-        Assert.Equal([8L], ids);
-    }
-
-    [Fact]
-    public void SkewWallIntersectingOutlineIsAdded()
-    {
-        var skew = new DimensionIdSearchHost(
-            9,
-            new PlanElementOutline(new XYZ(4, -1, 0), new XYZ(6, 1, 0)),
-            [new XYZ(0.7071067811865476, 0.7071067811865476, 0)],
-            IsWall: true);
-
-        IReadOnlyList<long> ids = Collect(Line(), [1], skew);
-
-        Assert.Equal([1L, 9L], ids);
-    }
-
-    [Fact]
-    public void ParallelWallIntersectingOutlineIsAdded()
-    {
-        var parallel = new DimensionIdSearchHost(
-            11,
-            new PlanElementOutline(new XYZ(0, -0.2, 0), new XYZ(10, 0.2, 0)),
-            [new XYZ(1, 0, 0)],
-            IsWall: true);
-
-        IReadOnlyList<long> ids = Collect(Line(), [1], parallel);
-
-        Assert.Equal([1L, 11L], ids);
-    }
-
-    [Fact]
-    public void WallBoxMissingTheOutlineIsNotAdded()
-    {
-        IReadOnlyList<long> ids = Collect(Line(), [], VerticalWall(12, x: 5, yMin: 5, yMax: 8));
-
-        Assert.Empty(ids);
-    }
-
-    [Theory]
-    [InlineData(12)]
-    [InlineData(-2)]
-    public void WallBeyondPadIsNotAdded(double x)
-    {
-        IReadOnlyList<long> ids = Collect(Line(), [], VerticalWall(13, x, yMin: -20, yMax: 20));
-
-        Assert.Empty(ids);
-    }
-
-    [Fact]
-    public void WallWithinEndPadIsAdded()
-    {
-        IReadOnlyList<long> ids = Collect(Line(), [], VerticalWall(14, x: 10.4, yMin: -1, yMax: 1));
-
-        Assert.Equal([14L], ids);
-    }
-
-    [Fact]
-    public void OffsetLineHitsWallOnItsOwnRow()
-    {
-        IReadOnlyList<long> ids = Collect(
-            Line(perpOffset: 2),
-            [],
-            VerticalWall(15, x: 5, yMin: 1.6, yMax: 2.4));
-
-        Assert.Equal([15L], ids);
-    }
-
-    [Fact]
-    public void IntersectingColumnIsAdded()
-    {
-        IReadOnlyList<long> ids = Collect(Line(), [1], Column(20, x: 5, y: 0));
-
-        Assert.Equal([1L, 20L], ids);
-    }
-
-    [Fact]
-    public void ColumnOutsidePadIsNotAdded()
-    {
-        IReadOnlyList<long> ids = Collect(Line(), [1], Column(21, x: 5, y: 2));
-
-        Assert.Equal([1L], ids);
-    }
-
-    [Fact]
-    public void ColumnAtEndPadIsAdded()
-    {
-        IReadOnlyList<long> ids = Collect(Line(), [], Column(22, x: 10.3, y: 0, half: 0.2));
-
-        Assert.Equal([22L], ids);
-    }
-
-    [Fact]
-    public void ZeroIdHostIsSkipped()
-    {
-        IReadOnlyList<long> ids = Collect(Line(), [1], VerticalWall(0, x: 5, yMin: -20, yMax: 20));
-
-        Assert.Equal([1L], ids);
     }
 
     [Fact]
@@ -223,13 +68,7 @@ public class DimensionLineIdsRoomTests
         DimensionLineIds.BoundSegment own = Horz(1);
         DimensionLineIds.BoundSegment neighbor = Vert(15, x: 0, y0: 0, y1: 8);
 
-        IReadOnlyList<long> ids = DimensionLineIds.CollectRoom(
-            Line(),
-            [own],
-            [neighbor],
-            Pad,
-            (span, p) => DimensionIdSearchHost.CollectOutlineIds(
-                span, [VerticalWall(15, x: -2, yMin: -20, yMax: 20)], p));
+        IReadOnlyList<long> ids = DimensionLineIds.CollectRoom(Line(), [own], [neighbor], Pad);
 
         Assert.Equal([1L, 15L], ids);
     }

@@ -4,7 +4,7 @@ using GeometryUtils;
 namespace AutoDimensionModule.Services;
 
 // Один контракт Id размерной линии: Bound ∪ along / end-joins ∪ outline.
-// Outline — port (prod PlanHostSnapshot.CollectOutlineIds, tes DimensionIdSearchHost).
+// Outline — PlanHostSnapshot.CollectOutlineIds.
 internal static class DimensionLineIds
 {
     // 0.5 мм: IFC-петля считает такой зазор уже соединённым и не схлопывает концы в одну точку.

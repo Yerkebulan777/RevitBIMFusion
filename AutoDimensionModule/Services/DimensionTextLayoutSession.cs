@@ -22,19 +22,17 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
 
         var line = new TextLayoutLine(along, perpendicular, layoutSegments);
 
-        DimensionTextSearchArea searchArea = SearchArea(dimension, layoutSegments);
-
-        IReadOnlyList<PlanElementOutline> nearbyElements = hosts.CollectObstacles(along, searchArea);
-
-        IReadOnlyList<TextOutline> foreignTexts = searchArea.CollectForeignTextObstacles(placedTextOutlines);
-
-        var obstacles = new List<PlanElementOutline>(nearbyElements.Count + foreignTexts.Count);
-
+        PlanSectionOutline searchArea = SearchArea(dimension, layoutSegments);
+        IReadOnlyList<PlanSectionOutline> nearbyElements = hosts.CollectObstacles(along, searchArea);
+        var obstacles = new List<PlanSectionOutline>(nearbyElements.Count + placedTextOutlines.Count);
         obstacles.AddRange(nearbyElements);
-
-        foreach (TextOutline text in foreignTexts)
+        foreach (TextOutline text in placedTextOutlines)
         {
-            obstacles.Add(text.ToWorldBox());
+            PlanSectionOutline box = text.ToSection(hosts.CutElevation);
+            if (searchArea.Intersects(box))
+            {
+                obstacles.Add(box);
+            }
         }
 
         var glyphMetrics = new DimensionTextGlyphMetrics[line.Segments.Count];
@@ -54,7 +52,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
             widths[idx] = glyphMetrics[idx].Width;
         }
 
-        var input = new TextLayoutInput(line, sizing, widths, obstacles, _placedLeaders);
+        var input = new TextLayoutInput(line, sizing, widths, obstacles, _placedLeaders, hosts.CutElevation);
 
         foreach (TextLayoutDecision decision in TextLayoutEngine.Run(input))
         {
@@ -96,23 +94,23 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         return true;
     }
 
-    private DimensionTextSearchArea SearchArea(Dimension dimension, IReadOnlyList<TextLayoutSegment> layoutSegments)
+    private PlanSectionOutline SearchArea(Dimension dimension, IReadOnlyList<TextLayoutSegment> layoutSegments)
     {
         double cutZ = hosts.CutElevation;
-
         if (dimension.Curve is Line { IsBound: true } curve)
         {
             XYZ startPoint = curve.GetEndPoint(0);
             XYZ endPoint = curve.GetEndPoint(1);
-            XYZ start = new(startPoint.X, startPoint.Y, cutZ);
-            XYZ end = new(endPoint.X, endPoint.Y, cutZ);
-
-            return DimensionTextSearchArea.FromLine(start, end, _alongMarginFt, _perpendicularMarginFt);
+            return PlanSectionOutline.FromLine(
+                new XYZ(startPoint.X, startPoint.Y, cutZ),
+                new XYZ(endPoint.X, endPoint.Y, cutZ),
+                _alongMarginFt,
+                _perpendicularMarginFt,
+                cutZ);
         }
 
         XYZ first = layoutSegments[0].Center;
         XYZ last = layoutSegments[^1].Center;
-
-        return DimensionTextSearchArea.FromLine(first, last, _alongMarginFt, _perpendicularMarginFt);
+        return PlanSectionOutline.FromLine(first, last, _alongMarginFt, _perpendicularMarginFt, cutZ);
     }
 }

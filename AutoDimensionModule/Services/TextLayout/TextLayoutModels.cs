@@ -21,5 +21,6 @@ internal sealed record TextLayoutInput(
     TextLayoutLine Line,
     TextOutlineSizing Sizing,
     IReadOnlyList<double> TextWidths,
-    IReadOnlyList<PlanElementOutline> Obstacles,
-    IReadOnlyList<PlanarSegment> LeaderObstacles);
+    IReadOnlyList<PlanSectionOutline> Obstacles,
+    IReadOnlyList<PlanarSegment> LeaderObstacles,
+    double CutElevation);
