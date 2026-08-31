@@ -4,7 +4,6 @@ using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Ui;
 using CommonUtils.Helpers;
-using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -40,41 +39,31 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         }
 
         PlanDimensionOptions options = dialog.Options;
+
         settings.HorizontalDimensionTypeName = options.HorizontalDimensionType.Name;
         settings.VerticalDimensionTypeName = options.VerticalDimensionType.Name;
+
         PlanDimensionSettingsStore.Save(settings, logger);
-        Dictionary<ElementId, DimensionTextShiftSizing> textShiftSizings = CreateTextShiftSizings(
-            options.HorizontalDimensionType,
-            options.VerticalDimensionType,
-            view.Scale);
-        var textWidthMeasurer = new DimensionTextWidthMeasurer(
-            doc,
-            view,
-            [
-                new DimensionTextWidthStyle(
-                    options.HorizontalDimensionType,
-                    textShiftSizings[options.HorizontalDimensionType.Id]),
-                new DimensionTextWidthStyle(
-                    options.VerticalDimensionType,
-                    textShiftSizings[options.VerticalDimensionType.Id]),
-            ],
-            logger);
+
+        Dictionary<ElementId, DimensionTextShiftSizing> textShiftSizings = CreateTextShiftSizings(options.HorizontalDimensionType, options.VerticalDimensionType, view.Scale);
+
+        var horizontalStyle = new DimensionTextWidthStyle(options.HorizontalDimensionType, textShiftSizings[options.HorizontalDimensionType.Id]);
+        var verticalStyle = new DimensionTextWidthStyle(options.VerticalDimensionType, textShiftSizings[options.VerticalDimensionType.Id]);
+
+        var textWidthMeasurer = new DimensionTextWidthMeasurer(doc, view, [horizontalStyle, verticalStyle,], logger);
 
         var log = new DimLog(logger);
 
         log.Logger?.LogInformation("=== AutoDimension: view {ViewId} ({Level}) ===", view.Id, view.GenLevel?.Name);
-        log.Logger?.LogInformation(
-            "dimensions: horizontal {Horizontal}, vertical {Vertical}",
-            options.HorizontalDimensionType.Name,
-            options.VerticalDimensionType.Name);
+        log.Logger?.LogInformation("dimensions: horizontal {Horizontal}, vertical {Vertical}", options.HorizontalDimensionType.Name, options.VerticalDimensionType.Name);
 
         GeometryHelper.ClearRoomPolygonCache();
 
         IList<Element> collected = ViewHelper.CollectVisibleElements(doc, view, _collectCategories);
 
-        PlanHostSnapshot hosts = PlanHostSnapshot.Collect(view, cutZ);
-        IReadOnlyList<PerimeterContour.ContourLine> perimeterLines =
-            PerimeterPipeline.Build(view, collected, hosts);
+        var hosts = PlanHostSnapshot.Collect(view, cutZ);
+
+        IReadOnlyList<ContourLine> perimeterLines = PerimeterPipeline.Build(view, collected, hosts);
 
         if (perimeterLines.Count == 0)
         {
@@ -120,11 +109,10 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
     // Id вдоль offset-сторон контура: BoundId ∪ сырые оси стен/колонн. Разделители
     // помещений сюда не входят. Нулевые и уже удалённые пропускаем — SetElementIds падает.
-    private static List<ElementId> CollectPerimeterElementIds(
-        Document doc, IReadOnlyList<PerimeterContour.ContourLine> lines)
+    private static List<ElementId> CollectPerimeterElementIds(Document doc, IReadOnlyList<ContourLine> lines)
     {
         var ids = new HashSet<ElementId>();
-        foreach (PerimeterContour.ContourLine line in lines)
+        foreach (ContourLine line in lines)
         {
             foreach (long rawId in line.DimensionElementIds)
             {

@@ -14,16 +14,13 @@ internal readonly record struct DimensionPlacementRequest(Line Line, IReadOnlyLi
 // TX, Cleaner, Session seed, debug — у координатора. Plan — внутренний tes-linked seam.
 internal static class DimensionPlacement
 {
-    private sealed record Batch(
-        IReadOnlyList<DimensionPlacementLine> Perimeter,
-        IReadOnlyList<DimensionPlacementLine> Rooms,
-        IReadOnlyList<DimensionPlacementRequest> Requests);
+    private sealed record Batch(IReadOnlyList<DimensionLine> Perimeter, IReadOnlyList<DimensionLine> Rooms, IReadOnlyList<DimensionPlacementRequest> Requests);
 
     internal static void Place(
         View view,
         DimensionTextLayoutSession layout,
         ILogger? logger,
-        IReadOnlyList<PerimeterContour.ContourLine> perimeterLines,
+        IReadOnlyList<ContourLine> perimeterLines,
         IReadOnlyList<RoomLine> roomLines,
         PlanDimensionOptions options,
         double cutZ)
@@ -31,44 +28,38 @@ internal static class DimensionPlacement
         Batch batch = Build(perimeterLines, roomLines, options, cutZ);
         var layoutSegments = new List<TextLayoutSegment>();
         var handles = new List<DimensionSegment?>();
-        foreach (DimensionPlacementLine placement in DimensionPlacer.Plan(batch.Perimeter, batch.Rooms))
+        foreach (DimensionLine placement in DimensionPlacer.Plan(batch.Perimeter, batch.Rooms))
         {
             DimensionPlacementRequest request = batch.Requests[placement.SourceIndex];
-            Dimension? dimension = PlanLineDimensioner.TryCreate(
-                view, request.Line, request.Ids, request.Type, logger);
-            if (dimension is null)
-            {
-                continue;
-            }
 
-            layoutSegments.Clear();
-            handles.Clear();
-            if (!DimensionTextPositions.TryReadLayoutSegments(dimension, layoutSegments, handles, cutZ))
-            {
-                continue;
-            }
+            Dimension? dimension = PlanLineDimensioner.TryCreate(view, request.Line, request.Ids, request.Type, logger);
 
-            layout.Place(dimension, request.Layout, layoutSegments, handles);
+            if (dimension is not null)
+            {
+                layoutSegments.Clear();
+                handles.Clear();
+
+                if (DimensionTextPositions.TryReadLayoutSegments(dimension, layoutSegments, handles, cutZ))
+                {
+                    layout.Place(dimension, request.Layout, layoutSegments, handles);
+                }
+            }
         }
     }
 
-    private static Batch Build(
-        IReadOnlyList<PerimeterContour.ContourLine> perimeterLines,
-        IReadOnlyList<RoomLine> roomLines,
-        PlanDimensionOptions options,
-        double cutZ)
+    private static Batch Build(IReadOnlyList<ContourLine> perimeterLines, IReadOnlyList<RoomLine> roomLines, PlanDimensionOptions options, double cutZ)
     {
-        var perimeterPlacements = new List<DimensionPlacementLine>(perimeterLines.Count);
-        var roomPlacements = new List<DimensionPlacementLine>(roomLines.Count);
+        var perimeterPlacements = new List<DimensionLine>(perimeterLines.Count);
+        var roomPlacements = new List<DimensionLine>(roomLines.Count);
         var requests = new List<DimensionPlacementRequest>(perimeterLines.Count + roomLines.Count);
 
         int index = 0;
-        foreach (PerimeterContour.ContourLine contourLine in perimeterLines)
+        foreach (ContourLine contourLine in perimeterLines)
         {
             XYZ direction = contourLine.Geometry.Direction;
             DimensionType dimensionType = options.ForDirection(direction);
             XYZ planarDirection = new(direction.X, direction.Y, 0);
-            perimeterPlacements.Add(new DimensionPlacementLine(
+            perimeterPlacements.Add(new DimensionLine(
                 planarDirection,
                 contourLine.Geometry.Length,
                 contourLine.BoundElementIds,
@@ -91,7 +82,7 @@ internal static class DimensionPlacement
             XYZ direction = dimLine.Direction;
             DimensionType dimensionType = options.ForDirection(direction);
             XYZ planarDirection = new(direction.X, direction.Y, 0);
-            roomPlacements.Add(new DimensionPlacementLine(
+            roomPlacements.Add(new DimensionLine(
                 planarDirection,
                 roomLine.AlongMax - roomLine.AlongMin,
                 RoomLineDimensionIdCollector.CollectBoundElementIds(roomLine),

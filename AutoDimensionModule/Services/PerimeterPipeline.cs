@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -6,14 +7,11 @@ namespace AutoDimensionModule.Services;
 // Perimeter: внешний seam Build (Finder → Contour → Offset). floodGrid не наружу.
 internal static class PerimeterPipeline
 {
-    public static IReadOnlyList<PerimeterContour.ContourLine> Build(
-        View view,
-        IList<Element> collected,
-        PlanHostSnapshot hosts)
+    public static IReadOnlyList<ContourLine> Build(View view, IList<Element> collected, PlanHostSnapshot hosts)
     {
         (IReadOnlyList<ElementId> elementIds,
-            var rawWallSegments,
-            var columnAxisSegments,
+            IReadOnlyList<WallContourSourceSegment>? rawWallSegments,
+            IReadOnlyList<WallContourSourceSegment>? columnAxisSegments,
             GridFloodFill? floodGrid) = PerimeterElementFinder.FindPerimeterElements(collected, hosts.CutElevation);
 
         if (elementIds.Count == 0)
@@ -21,11 +19,8 @@ internal static class PerimeterPipeline
             return [];
         }
 
-        PerimeterContour.BuildResult result = PerimeterContour.Build(
-            rawWallSegments,
-            columnAxisSegments,
-            view,
-            hosts);
+        PerimeterContour.BuildResult result = PerimeterContour.Build(rawWallSegments, columnAxisSegments, view, hosts);
+
         return PerimeterContourOffset.Apply(result.ContourLines, floodGrid).Lines;
     }
 }

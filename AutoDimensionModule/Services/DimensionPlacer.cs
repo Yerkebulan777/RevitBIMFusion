@@ -5,18 +5,18 @@ namespace AutoDimensionModule.Services;
 
 // Чистый порядок цепочек: периметр → горизонтальные комнаты → вертикальные;
 // внутри группы — больше уникальных BoundElementId на длину линии первыми.
-internal sealed record DimensionPlacementLine(XYZ Direction, double Length, IReadOnlyList<long> BoundElementIds, int SourceIndex);
+internal sealed record DimensionLine(XYZ Direction, double Length, IReadOnlyList<long> BoundElementIds, int SourceIndex);
 
 internal static class DimensionPlacer
 {
-    internal static IReadOnlyList<DimensionPlacementLine> Plan(IReadOnlyList<DimensionPlacementLine> perimeter, IReadOnlyList<DimensionPlacementLine> rooms)
+    internal static IReadOnlyList<DimensionLine> Plan(IReadOnlyList<DimensionLine> perimeter, IReadOnlyList<DimensionLine> rooms)
     {
-        List<DimensionPlacementLine> perimeterOrdered = [.. perimeter];
+        List<DimensionLine> perimeterOrdered = [.. perimeter];
         SortByBoundDensity(perimeterOrdered);
 
-        var horizontal = new List<DimensionPlacementLine>();
-        var vertical = new List<DimensionPlacementLine>();
-        foreach (DimensionPlacementLine room in rooms)
+        var horizontal = new List<DimensionLine>();
+        var vertical = new List<DimensionLine>();
+        foreach (DimensionLine room in rooms)
         {
             // Правило H/V — то же, что в PlanDimensionOptions.ForDirection (тип размера).
             if (Math.Abs(room.Direction.X) >= Math.Abs(room.Direction.Y))
@@ -35,7 +35,7 @@ internal static class DimensionPlacer
         return [.. perimeterOrdered, .. horizontal, .. vertical];
     }
 
-    private static void SortByBoundDensity(List<DimensionPlacementLine> lines)
+    private static void SortByBoundDensity(List<DimensionLine> lines)
     {
         lines.Sort(static (first, second) =>
         {
@@ -45,7 +45,7 @@ internal static class DimensionPlacer
             return compared != 0 ? compared : first.SourceIndex.CompareTo(second.SourceIndex);
         });
 
-        static double Density(DimensionPlacementLine line) =>
+        static double Density(DimensionLine line) =>
             line.Length <= 0 ? 0 : line.BoundElementIds.Count / line.Length;
     }
 }

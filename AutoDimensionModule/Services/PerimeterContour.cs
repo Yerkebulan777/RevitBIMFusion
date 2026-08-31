@@ -5,30 +5,28 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
+internal sealed record ContourLine(Line Geometry, IReadOnlyList<long> DimensionElementIds)
+{
+    internal XYZ OutwardNormal { get; init; } = XYZ.Zero;
+
+    // BoundId ∪ оси вдоль (до Outline-полосы) — вход сортировки DimensionPlacer.
+    internal IReadOnlyList<long> BoundElementIds { get; init; } = [];
+}
+
 internal static class PerimeterContour
 {
     private const double GeometryTolerance = 1e-9;
 
-    private static readonly double _collinearPerp = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm);
+    private static readonly double _minTurnSin = DimensionThresholds.ContourMinTurnSin;
     private static readonly double _collinearGap = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
+    private static readonly double _collinearPerp = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm);
     private static readonly double _maxExtension = UnitManager.MmToFoot(DimensionThresholds.ContourRayMaxExtensionMm);
     private static readonly double _facadeExtendMax = UnitManager.MmToFoot(DimensionThresholds.ContourFacadeExtendMaxMm);
-    private static readonly double _minTurnSin = DimensionThresholds.ContourMinTurnSin;
     private static readonly double _maxParallelStubSin = Math.Sin(DimensionThresholds.ContourParallelStubMaxDeg * Math.PI / 180.0);
     private static readonly double _parallelMaxSin = Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
     private static readonly double _guideMinWidth = UnitManager.MmToFoot(DimensionThresholds.PerimeterContourGuideMinWidthMm);
 
-    internal sealed record ContourLine(Line Geometry, IReadOnlyList<long> DimensionElementIds)
-    {
-        internal XYZ OutwardNormal { get; init; } = XYZ.Zero;
-
-        // BoundId ∪ оси вдоль (до Outline-полосы) — вход сортировки DimensionPlacer.
-        internal IReadOnlyList<long> BoundElementIds { get; init; } = [];
-    }
-
-    internal sealed record BuildResult(
-        List<ContourLine> ContourLines,
-        List<ContourLine> HangLines);
+    internal sealed record BuildResult(List<ContourLine> ContourLines, List<ContourLine> HangLines);
 
     internal static BuildResult Build(
         IReadOnlyList<WallContourSourceSegment> rawWallSegments,

@@ -29,7 +29,9 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         IReadOnlyList<TextOutline> foreignTexts = searchArea.CollectForeignTextObstacles(placedTextOutlines);
 
         var obstacles = new List<PlanElementOutline>(nearbyElements.Count + foreignTexts.Count);
+
         obstacles.AddRange(nearbyElements);
+
         foreach (TextOutline text in foreignTexts)
         {
             obstacles.Add(text.ToWorldBox());
@@ -37,11 +39,18 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
 
         var glyphMetrics = new DimensionTextGlyphMetrics[line.Segments.Count];
         double[] widths = new double[line.Segments.Count];
+
         for (int i = 0; i < line.Segments.Count; i++)
         {
-            glyphMetrics[i] = textWidthMeasurer.TryMeasureGlyphMetrics(dimension, handles[i], out DimensionTextGlyphMetrics metrics)
-                ? metrics
-                : new DimensionTextGlyphMetrics(sizing.Width, sizing.Height, sizing.Clearance, default);
+            if (!textWidthMeasurer.TryMeasureGlyphMetrics(dimension, handles[i], out DimensionTextGlyphMetrics metrics))
+            {
+                glyphMetrics[i] = new DimensionTextGlyphMetrics(sizing.Width, sizing.Height, sizing.Clearance, default);
+            }
+            else
+            {
+                glyphMetrics[i] = metrics;
+            }
+
             widths[i] = glyphMetrics[i].Width;
         }
 

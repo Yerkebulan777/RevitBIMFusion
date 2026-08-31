@@ -6,9 +6,9 @@ namespace AutoDimensionModule.Services;
 
 internal static class PerimeterContourOffset
 {
-    internal readonly record struct Result(IReadOnlyList<PerimeterContour.ContourLine> Lines, int OffsetCount, int FallbackCount);
+    internal readonly record struct Result(IReadOnlyList<ContourLine> Lines, int OffsetCount, int FallbackCount);
 
-    internal static Result Apply(IReadOnlyList<PerimeterContour.ContourLine> contourLines, GridFloodFill? floodGrid)
+    internal static Result Apply(IReadOnlyList< ContourLine> contourLines, GridFloodFill? floodGrid)
     {
         if (contourLines is null || contourLines.Count == 0)
         {
@@ -19,11 +19,11 @@ internal static class PerimeterContourOffset
         XYZ normal = XYZ.BasisZ;
         XYZ centroid = ComputeCentroid(contourLines);
 
-        var result = new List<PerimeterContour.ContourLine>(contourLines.Count);
+        var result = new List<ContourLine>(contourLines.Count);
         int offsetCount = 0;
         int fallbackCount = 0;
 
-        foreach (PerimeterContour.ContourLine source in contourLines)
+        foreach (ContourLine source in contourLines)
         {
             double signedDistance = ResolveOutwardSign(source.Geometry, offsetDistance, centroid, floodGrid);
 
@@ -139,13 +139,13 @@ internal static class PerimeterContourOffset
         return false;
     }
 
-    private static XYZ ComputeCentroid(IReadOnlyList<PerimeterContour.ContourLine> lines)
+    private static XYZ ComputeCentroid(IReadOnlyList<ContourLine> lines)
     {
         double sumX = 0;
         double sumY = 0;
         int count = 0;
 
-        foreach (PerimeterContour.ContourLine contourLine in lines)
+        foreach (ContourLine contourLine in lines)
         {
             XYZ start = contourLine.Geometry.GetEndPoint(0);
             XYZ end = contourLine.Geometry.GetEndPoint(1);
