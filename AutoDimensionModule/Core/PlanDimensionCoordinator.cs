@@ -71,13 +71,12 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         }
 
         RoomCollection roomCollection = CollectRooms(view, collected, log, hosts);
-        List<RoomLine> roomLines = roomCollection.Lines;
+
         List<ElementId> perimeterElementIds = CollectPerimeterElementIds(doc, perimeterLines);
 
         if (TransactionHelper.CreateTransaction(doc, "Auto Dimension", () =>
             {
-                _ = PlanDebugLineHelper.RemovePreviousDebugLines(
-                    doc, view, log.Logger, DimensionLayoutDebug.DebugStyleNames);
+                _ = PlanDebugLineHelper.RemovePreviousDebugLines(doc, view, log.Logger, DimensionLayoutDebug.DebugStyleNames);
                 // Стили не удаляем: Revit не переживает Delete+NewSubcategory того же имени
                 // в одной TX — подкатегории пропадают, хотя DetailLine уже нарисованы.
 
@@ -88,18 +87,14 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
                     roomCollection.HostSnapshot,
                     lockedOutlines,
                     log.Logger);
-                DimensionPlacement.Place(
-                    view, layout, log.Logger, perimeterLines, roomLines, options, cutZ);
+
+                DimensionPlacement.Place(view, layout, log.Logger, perimeterLines, roomCollection.Lines, options, cutZ);
 
                 DimensionLayoutDebug.DrawPlacedOutlines(view, log.Logger, layout.PlacedOutlines, cutZ);
             },
             log.Logger))
         {
             uidoc.Selection.SetElementIds(perimeterElementIds);
-            log.Logger?.LogInformation(
-                "== Result: perimeter {Perimeter}, rooms {Room} ==",
-                perimeterLines.Count,
-                roomLines.Count);
         }
 
         GeometryHelper.ClearRoomPolygonCache();
