@@ -33,29 +33,29 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         PlanDimensionSettings settings = PlanDimensionSettingsStore.Load(logger);
         var dialog = new PlanDimensionDialog(dimensionTypes, settings, logger);
-        if (dialog.ShowDialog() != true || dialog.Options is null)
+        if (dialog.ShowDialog() != true
+            || dialog.HorizontalDimensionType is not DimensionType horizontalType
+            || dialog.VerticalDimensionType is not DimensionType verticalType)
         {
             return DimensionResult.Cancelled();
         }
 
-        PlanDimensionOptions options = dialog.Options;
-
-        settings.HorizontalDimensionTypeName = options.HorizontalDimensionType.Name;
-        settings.VerticalDimensionTypeName = options.VerticalDimensionType.Name;
+        settings.HorizontalDimensionTypeName = horizontalType.Name;
+        settings.VerticalDimensionTypeName = verticalType.Name;
 
         PlanDimensionSettingsStore.Save(settings, logger);
 
-        Dictionary<ElementId, DimensionTextShiftSizing> textShiftSizings = CreateTextShiftSizings(options.HorizontalDimensionType, options.VerticalDimensionType, view.Scale);
+        Dictionary<ElementId, DimensionTextShiftSizing> textShiftSizings = CreateTextShiftSizings(horizontalType, verticalType, view.Scale);
 
-        var horizontalStyle = new DimensionTextWidthStyle(options.HorizontalDimensionType, textShiftSizings[options.HorizontalDimensionType.Id]);
-        var verticalStyle = new DimensionTextWidthStyle(options.VerticalDimensionType, textShiftSizings[options.VerticalDimensionType.Id]);
+        var horizontalStyle = new DimensionTextWidthStyle(horizontalType, textShiftSizings[horizontalType.Id]);
+        var verticalStyle = new DimensionTextWidthStyle(verticalType, textShiftSizings[verticalType.Id]);
 
         var textWidthMeasurer = new DimensionTextWidthMeasurer(doc, view, [horizontalStyle, verticalStyle,], logger);
 
         var log = new DimLog(logger);
 
         log.Logger?.LogInformation("=== AutoDimension: view {ViewId} ({Level}) ===", view.Id, view.GenLevel?.Name);
-        log.Logger?.LogInformation("dimensions: horizontal {Horizontal}, vertical {Vertical}", options.HorizontalDimensionType.Name, options.VerticalDimensionType.Name);
+        log.Logger?.LogInformation("dimensions: horizontal {Horizontal}, vertical {Vertical}", horizontalType.Name, verticalType.Name);
 
         GeometryHelper.ClearRoomPolygonCache();
 
@@ -63,7 +63,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         var hosts = PlanHostSnapshot.Collect(view, cutZ);
 
-        IReadOnlyList<ContourLine> perimeterLines = PerimeterPipeline.Build(view, collected, hosts);
+        IReadOnlyList<ContourLine> perimeterLines = BuildPerimeter(view, collected, hosts);
 
         if (perimeterLines.Count == 0)
         {
@@ -76,19 +76,19 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
         if (TransactionHelper.CreateTransaction(doc, "Auto Dimension", () =>
             {
-                PlanDebugLineHelper.RemovePreviousDebugLines(doc, view, log.Logger, DimensionLayoutDebug._debugStyleNames);
+                PlanDebugLineHelper.RemovePreviousDebugLines(doc, view, log.Logger, DimensionTextLayoutSession._debugStyleNames);
                 // Стили не удаляем: Revit не переживает Delete+NewSubcategory того же имени
                 // в одной TX — подкатегории пропадают, хотя DetailLine уже нарисованы.
 
                 TextOutlineSizing outlineSizing = textWidthMeasurer.MeasureReferenceOutline();
 
-                List<TextOutline> lockedOutlines = ExistingLinearDimensionCleaner.Apply(view, outlineSizing, cutZ);
+                List<TextOutline> lockedOutlines = ExistingLinearDimensionPolicy.Apply(view, outlineSizing, cutZ);
 
                 var layout = new DimensionTextLayoutSession(textWidthMeasurer, hosts, lockedOutlines, log.Logger);
 
-                DimensionPlacement.Place(view, layout, log.Logger, perimeterLines, roomLines, options, cutZ);
+                DimensionPlacement.Place(view, layout, log.Logger, perimeterLines, roomLines, horizontalType, verticalType, cutZ);
 
-                DimensionLayoutDebug.DrawPlacedOutlines(view, layout.PlacedOutlines, cutZ);
+                layout.DrawPlacedOutlines(view, cutZ);
             },
             log.Logger))
         {
@@ -123,6 +123,19 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         }
 
         return [.. ids];
+    }
+
+    // Finder → Contour → Offset; floodGrid не выходит наружу.
+    private static IReadOnlyList<ContourLine> BuildPerimeter(View view, IList<Element> collected, PlanHostSnapshot hosts)
+    {
+        var (elementIds, rawWallSegments, columnAxisSegments, floodGrid) =
+            PerimeterElementFinder.FindPerimeterElements(collected, hosts.CutElevation);
+
+        return elementIds.Count == 0
+            ? []
+            : PerimeterContourOffset.Apply(
+                PerimeterContour.Build(rawWallSegments, columnAxisSegments, view, hosts),
+                floodGrid);
     }
 
     // TX: RB on у видимых ≥ 100 мм (и утеплителя) остаётся в модели. Commit даёт авто-regen

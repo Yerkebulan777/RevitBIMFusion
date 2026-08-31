@@ -28,12 +28,12 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | Шаг | Цель | Исполнитель | Вход → выход |
 |---|---|---|---|
 | 1 | Собрать элементы с активного вида | `ViewHelper.CollectVisibleElements` | `ViewPlan` → `Element[]` |
-| 2 | Найти периметр: flood-fill по сетке «снаружи» | `PerimeterElementFinder.FindPerimeterElements` (внутри `PerimeterPipeline`) | `Element[]` → элементы + сырые оси + `FloodGrid` |
-| 3 | Offset-контур + Id вдоль сторон и Outline-полоса 150 мм | `PerimeterPipeline.Build` → `PerimeterContour` → `DimensionLineIds` → `PerimeterContourOffset` | collected + `PlanHostSnapshot` → offset-`ContourLine` с `DimensionElementIds` (тонкие `DetailLine` — в TX размеров) |
+| 2 | Найти периметр: flood-fill по сетке «снаружи» | `PerimeterElementFinder.FindPerimeterElements` (внутри `BuildPerimeter`) | `Element[]` → элементы + сырые оси + `FloodGrid` |
+| 3 | Offset-контур + Id вдоль сторон и Outline-полоса 150 мм | `BuildPerimeter` → `PerimeterContour` → `DimensionLineIds` → `PerimeterContourOffset` | collected + `PlanHostSnapshot` → offset-`ContourLine` с `DimensionElementIds` (тонкие `DetailLine` — в TX размеров) |
 
 Фазы транзакций: шаги 1–3 вне TX размеров (шаг 1 — своя TX с откатом вида). Room Bounding — не шаг периметра: TX `Room Bounding` + Commit, on остаётся
 (см. [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) шаг 2).
-Периметр пуст после `PerimeterPipeline.Build` (пустой Finder или пустой offset-контур) → `Failure`, помещения не считаются.
+Периметр пуст после `BuildPerimeter` (пустой Finder или пустой offset-контур) → `Failure`, помещения не считаются.
 
 ---
 
@@ -77,7 +77,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 
 ## Шаг 3 — отладочный контур периметра
 
-`PerimeterPipeline.Build` → `PerimeterContour` → `PerimeterContourOffset` (`FloodGrid` из шага 2 не выходит наружу pipeline).
+`BuildPerimeter` → `PerimeterContour` → `PerimeterContourOffset` (`FloodGrid` из шага 2 не выходит наружу).
 
 1. Сырые осевые участки `RawWallSegments` + `ColumnAxisSegments` (merge — внутри `PerimeterContour`; геометрия Revit повторно не читается).
 2. Дуги (`WallContourCurveBoxer.BoxCurvedRuns`): связная цепочка ≥2 участков одного SourceId → острый угол по касательным (поворот ≤ 90°), либо хорда (выступ ≤ `ContourCollinearPerpMm`), либо описанный полупрямоугольник.

@@ -17,7 +17,7 @@ internal static class DimensionPlacer
         var vertical = new List<DimensionLine>();
         foreach (DimensionLine room in rooms)
         {
-            // Правило H/V — то же, что в PlanDimensionOptions.ForDirection (тип размера).
+            // Правило H/V — то же, что в DimensionPlacement.ForDirection (тип размера).
             if (Math.Abs(room.Direction.X) >= Math.Abs(room.Direction.Y))
             {
                 horizontal.Add(room);

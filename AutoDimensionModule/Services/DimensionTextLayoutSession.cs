@@ -7,6 +7,11 @@ namespace AutoDimensionModule.Services;
 
 internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer textWidthMeasurer, PlanHostSnapshot hosts, List<TextOutline> placedTextOutlines, ILogger? logger)
 {
+    internal const string PlacedOutlineName = "11 DIM Place";
+
+    internal static readonly string[] _debugStyleNames = [PlacedOutlineName];
+
+    private static readonly Color _placedOutlineColor = new(0, 200, 0);
     private static readonly double _alongMarginFt = UnitManager.MmToFoot(1500);
     private static readonly double _perpendicularMarginFt = UnitManager.MmToFoot(3000);
     private readonly List<PlanarSegment> _placedLeaders = [];
@@ -26,6 +31,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         IReadOnlyList<PlanSectionOutline> nearbyElements = hosts.CollectObstacles(along, searchArea);
         var obstacles = new List<PlanSectionOutline>(nearbyElements.Count + placedTextOutlines.Count);
         obstacles.AddRange(nearbyElements);
+
         foreach (TextOutline text in placedTextOutlines)
         {
             PlanSectionOutline box = text.ToSection(hosts.CutElevation);
@@ -92,6 +98,32 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         }
 
         return true;
+    }
+
+    internal void DrawPlacedOutlines(ViewPlan view, double cutZ)
+    {
+        Document doc = view.Document;
+        double minLength = doc.Application.ShortCurveTolerance;
+
+        Element style = doc.GetElement(PlanDebugLineHelper.EnsureLineStyle(doc, PlacedOutlineName, _placedOutlineColor));
+
+        OverrideGraphicSettings overrides = new OverrideGraphicSettings().SetProjectionLineColor(_placedOutlineColor).SetProjectionLineWeight(PlanDebugLineHelper.ThinWeight);
+
+        foreach (TextOutline outline in PlacedOutlines)
+        {
+            XYZ[] corners = outline.ToSection(cutZ).Corners(cutZ);
+            for (int i = 0; i < corners.Length; i++)
+            {
+                XYZ start = corners[i];
+                XYZ end = corners[(i + 1) % corners.Length];
+                if (start.DistanceTo(end) < minLength)
+                {
+                    continue;
+                }
+
+                PlanDebugLineHelper.TryDraw(doc, view, Line.CreateBound(start, end), overrides, style);
+            }
+        }
     }
 
     private PlanSectionOutline SearchArea(Dimension dimension, IReadOnlyList<TextLayoutSegment> layoutSegments)

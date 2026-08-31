@@ -2,9 +2,38 @@ using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Services;
 
-// Revit-часть disposition: Facts (в т.ч. IsLocked у цепочек) + outlines; Decide — в Policy.cs.
+// Revit-часть disposition: Facts (в т.ч. IsLocked у цепочек) + outlines + Apply на виде; Decide — в Policy.cs.
 internal static partial class ExistingLinearDimensionPolicy
 {
+    internal static List<TextOutline> Apply(View view, TextOutlineSizing sizing, double cutZ)
+    {
+        var lockedOutlines = new List<TextOutline>();
+        var deleteIds = new List<ElementId>();
+        foreach (Dimension dimension in new FilteredElementCollector(view.Document, view.Id)
+                     .OfClass(typeof(Dimension))
+                     .Cast<Dimension>())
+        {
+            ExistingLinearDimensionDisposition disposition = Decide(ReadFacts(dimension));
+            if (disposition == ExistingLinearDimensionDisposition.CollectOutlines)
+            {
+                CollectLockedOutlines(dimension, sizing, lockedOutlines, cutZ);
+                continue;
+            }
+
+            if (disposition == ExistingLinearDimensionDisposition.Delete)
+            {
+                deleteIds.Add(dimension.Id);
+            }
+        }
+
+        if (deleteIds.Count > 0)
+        {
+            _ = view.Document.Delete(deleteIds);
+        }
+
+        return lockedOutlines;
+    }
+
     internal static ExistingLinearDimensionFacts ReadFacts(Dimension dimension)
     {
         bool linear = dimension.DimensionType.StyleType == DimensionStyleType.Linear;

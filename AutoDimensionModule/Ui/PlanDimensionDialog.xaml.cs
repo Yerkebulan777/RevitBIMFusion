@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using Microsoft.Extensions.Logging;
 using System.Windows;
@@ -14,7 +13,9 @@ public partial class PlanDimensionDialog : Window
     private readonly ILogger _logger;
 
     /// <summary>Выбранные пользователем типы; null, пока диалог не подтверждён.</summary>
-    public PlanDimensionOptions? Options { get; private set; }
+    public DimensionType? HorizontalDimensionType { get; private set; }
+
+    public DimensionType? VerticalDimensionType { get; private set; }
 
     public PlanDimensionDialog(IReadOnlyList<DimensionType> dimensionTypes, PlanDimensionSettings settings, ILogger logger)
     {
@@ -50,7 +51,8 @@ public partial class PlanDimensionDialog : Window
             return;
         }
 
-        Options = new PlanDimensionOptions(horizontalType, verticalType);
+        HorizontalDimensionType = horizontalType;
+        VerticalDimensionType = verticalType;
         DialogResult = true;
         Close();
     }

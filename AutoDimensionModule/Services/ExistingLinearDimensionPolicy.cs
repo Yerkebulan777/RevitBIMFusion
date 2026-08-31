@@ -15,7 +15,7 @@ internal readonly record struct ExistingLinearDimensionFacts(
     int OtherReferences,
     bool Grouped);
 
-// Disposition: Decide (чистый) + ReadFacts/outlines в Policy.Revit. Cleaner — только Delete.
+// Disposition: Decide (чистый) + ReadFacts/outlines/Apply в Policy.Revit.
 internal static partial class ExistingLinearDimensionPolicy
 {
     internal static ExistingLinearDimensionDisposition Decide(ExistingLinearDimensionFacts facts)

@@ -9,15 +9,15 @@ Full algorithms live in [`Docs/`](Docs) — here only the term, one-line meaning
 | Term | Meaning | Canonical doc |
 |------|---------|---------------|
 | **Perimeter** | Flood-fill наружного контура → offset-контур → offset-стороны с `DimensionElementIds`. | [`Docs/AutoDimension-Perimeter.md`](Docs/AutoDimension-Perimeter.md) |
-| **PerimeterPipeline** (seam) | `Build(view, collected, hosts) → ContourLine[]` — Finder + Contour + Offset внутри; `floodGrid` не наружу. | `AutoDimensionModule/Services/PerimeterPipeline.cs` |
+| **Perimeter** (координатор) | `BuildPerimeter(view, collected, hosts) → ContourLine[]` — Finder + Contour + Offset; `floodGrid` не наружу. | `PlanDimensionCoordinator.BuildPerimeter` |
 | **Room boundary** | Per-room IFC finish-контур → вес → локальный merge → offset → общий merge → hole-пары/дубли → размерные Id. | [`Docs/AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md) |
 | **RoomBoundaryPipeline** (seam) | `Build(view, hosts, log) → RoomLine[]` с Ids (02→07). RB TX снаружи. Внутренний seam `Refine` — offset→extend→merge→hole→cull без Ids; targets собирает Build. | `AutoDimensionModule/Services/RoomBoundaryPipeline.cs` |
 | **RoomLine** | Каноническая линия комнаты для Refine/размеров: axis span, weight, `RoomRef` (id/area/uniqueId); Revit `Room` — только в Collector при сборке сегментов; `Line` на сегменте пока остаётся. | `AutoDimensionModule/Models/DimensionModels.cs` |
 | **DimensionLineIds** (seam) | Один контракт Id размерной линии: Bound ∪ along / end-joins ∪ outline (`PlanHostSnapshot.CollectOutlineIds`). | `AutoDimensionModule/Services/DimensionLineIds.cs` |
 | **Dimension placement** | Упорядоченная постановка цепочек на плане: периметр → горизонтальные комнаты → вертикальные (внутри группы — больше уникальных BoundElementId на длину первыми); включает TryCreate и Text layout. Existing dimension disposition, seed Session и debug — снаружи. | [`Docs/AutoDimension.md`](Docs/AutoDimension.md) |
-| **DimensionPlacement** | Module Dimension placement. Внешний вход — `Place` (void): порядок + TryCreate + Text layout. TX, Cleaner, Session seed, debug — у координатора. | `AutoDimensionModule/Services/DimensionPlacement.cs` |
+| **DimensionPlacement** | Module Dimension placement. Внешний вход — `Place` (void): порядок + TryCreate + Text layout. TX, Policy.Apply, Session seed, debug — у координатора. | `AutoDimensionModule/Services/DimensionPlacement.cs` |
 | **DimensionPlacer** | Внутренний seam порядка внутри Dimension placement: `Plan` tes-linked, снаружи не торчит. | `AutoDimensionModule/Services/DimensionPlacer.cs` |
-| **Existing dimension disposition** | Правила Ignore/Keep/CollectOutlines/Delete для линейных на виде: извлечение Facts (в т.ч. API-ловушка `IsLocked` у цепочек) + Decide в одном модуле; Cleaner — только Delete. | `ExistingLinearDimensionPolicy` (+ `.Revit`) / Cleaner |
+| **Existing dimension disposition** | Правила Ignore/Keep/CollectOutlines/Delete для линейных на виде: Facts + Decide + Apply (Delete / locked Outline) в одном модуле. | `ExistingLinearDimensionPolicy` (+ `.Revit`) |
 | **Text layout** | First-fit раскладка подписей: линия → ряды → выноска; эталон `000`, seed — locked `TextPosition`. Session — Revit adapter. | [`Docs/AutoDimension-TextLayout.md`](Docs/AutoDimension-TextLayout.md) |
 | **Создание размера (TryCreate)** | Общий контракт периметра и помещений: вынос концов, отбор граней, Outline-полоса Id. | [`Docs/AutoDimension.md` → «Создание размера»](Docs/AutoDimension.md) |
 
