@@ -165,27 +165,15 @@ public sealed class ProjectParameterFopExporter(ILogger<ProjectParameterFopExpor
             return "INTEGER";
         }
 
-        if (dataType == SpecTypeId.Boolean.YesNo)
-        {
-            return "YESNO";
-        }
-
-        if (dataType == SpecTypeId.String.Url)
-        {
-            return "URL";
-        }
-
-        if (dataType == SpecTypeId.String.MultilineText)
-        {
-            return "MULTILINETEXT";
-        }
-
-        if (dataType == SpecTypeId.Reference.Material)
-        {
-            return "MATERIAL";
-        }
-
-        return dataType == SpecTypeId.Reference.Image
+        return dataType == SpecTypeId.Boolean.YesNo
+            ? "YESNO"
+            : dataType == SpecTypeId.String.Url
+            ? "URL"
+            : dataType == SpecTypeId.String.MultilineText
+            ? "MULTILINETEXT"
+            : dataType == SpecTypeId.Reference.Material
+            ? "MATERIAL"
+            : dataType == SpecTypeId.Reference.Image
             ? "IMAGE"
             : dataType == SpecTypeId.Reference.LoadClassification
             ? "LOADCLASSIFICATION"

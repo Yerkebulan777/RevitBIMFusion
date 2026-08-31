@@ -28,6 +28,7 @@ internal static class DimensionPlacement
         Batch batch = Build(perimeterLines, roomLines, options, cutZ);
         var layoutSegments = new List<TextLayoutSegment>();
         var handles = new List<DimensionSegment?>();
+
         foreach (DimensionLine placement in DimensionPlacer.Plan(batch.Perimeter, batch.Rooms))
         {
             DimensionPlacementRequest request = batch.Requests[placement.SourceIndex];

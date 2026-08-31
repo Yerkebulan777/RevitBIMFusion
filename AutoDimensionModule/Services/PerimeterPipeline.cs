@@ -14,12 +14,9 @@ internal static class PerimeterPipeline
             IReadOnlyList<WallContourSourceSegment>? columnAxisSegments,
             GridFloodFill? floodGrid) = PerimeterElementFinder.FindPerimeterElements(collected, hosts.CutElevation);
 
-        if (elementIds.Count == 0)
-        {
-            return [];
-        }
-
-        return PerimeterContourOffset.Apply(
+        return elementIds.Count == 0
+            ? []
+            : PerimeterContourOffset.Apply(
             PerimeterContour.Build(rawWallSegments, columnAxisSegments, view, hosts),
             floodGrid);
     }
