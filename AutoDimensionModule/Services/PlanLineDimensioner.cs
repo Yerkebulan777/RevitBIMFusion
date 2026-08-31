@@ -27,7 +27,7 @@ internal static class PlanLineDimensioner
     {
         if (elementIds is null || elementIds.Count == 0)
         {
-            LogSkip(logger, "no-ids", refs: 0, faces: 0, edges: 0, elementIds, miss: []);
+            LogSkip(logger, "no-ids", refs: 0, faces: 0, elementIds, miss: []);
             return null;
         }
 
@@ -115,7 +115,7 @@ internal static class PlanLineDimensioner
 
         if (references.Count < 2)
         {
-            LogSkip(logger, "refs", references.Count, faces.Count, edges: 0, elementIds, miss);
+            LogSkip(logger, "refs", references.Count, faces.Count, elementIds, miss);
             return null;
         }
 
@@ -125,7 +125,7 @@ internal static class PlanLineDimensioner
             return dimension;
         }
 
-        LogSkip(logger, "create", references.Count, faces.Count, edges: 0, elementIds, miss);
+        LogSkip(logger, "create", references.Count, faces.Count, elementIds, miss);
         return null;
     }
 
@@ -175,7 +175,6 @@ internal static class PlanLineDimensioner
         foreach (Reference reference in CollectSideFaceReferences(wall))
         {
             TryAddFace(
-                ElementIdHelper.GetRaw(wall.Id),
                 UnitManager.FootToWholeMm(wall.Width),
                 reference,
                 wall.GetGeometryObjectFromReference(reference) as PlanarFace,
@@ -199,7 +198,6 @@ internal static class PlanLineDimensioner
 
         AppendSolidFaces(
             geometry,
-            ElementIdHelper.GetRaw(wall.Id),
             UnitManager.FootToWholeMm(wall.Width),
             normal,
             clipTo,
@@ -237,7 +235,6 @@ internal static class PlanLineDimensioner
 
         AppendSolidFaces(
             geometry,
-            ElementIdHelper.GetRaw(column.Id),
             thicknessMm,
             lineDirection.Normalize(),
             line,
@@ -248,7 +245,6 @@ internal static class PlanLineDimensioner
 
     private static void AppendSolidFaces(
         GeometryElement geometry,
-        long elementId,
         double thicknessMm,
         XYZ normal,
         Line clipTo,
@@ -263,7 +259,7 @@ internal static class PlanLineDimensioner
                 GeometryElement? instanceGeometry = instance.GetInstanceGeometry();
                 if (instanceGeometry is not null)
                 {
-                    AppendSolidFaces(instanceGeometry, elementId, thicknessMm, normal, clipTo, visibleZ, planes, faces);
+                    AppendSolidFaces(instanceGeometry, thicknessMm, normal, clipTo, visibleZ, planes, faces);
                 }
 
                 continue;
@@ -278,14 +274,13 @@ internal static class PlanLineDimensioner
             {
                 if (face is PlanarFace planar)
                 {
-                    TryAddFace(elementId, thicknessMm, planar.Reference, planar, normal, clipTo, visibleZ, planes, faces);
+                    TryAddFace(thicknessMm, planar.Reference, planar, normal, clipTo, visibleZ, planes, faces);
                 }
             }
         }
     }
 
     private static void TryAddFace(
-        long elementId,
         double thicknessMm,
         Reference? reference,
         PlanarFace? planar,
@@ -315,7 +310,6 @@ internal static class PlanLineDimensioner
         faces.Add((
             reference,
             new DimensionFacePick(
-                elementId,
                 thicknessMm,
                 FaceLengthMm(planar),
                 AlongMm(clipTo, point))));
@@ -402,18 +396,16 @@ internal static class PlanLineDimensioner
         string reason,
         int refs,
         int faces,
-        int edges,
         IReadOnlyList<long>? elementIds,
         IReadOnlyList<long> miss)
     {
         string formattedIds = FormatIds(elementIds);
         string formattedMiss = FormatIds(miss);
         logger?.LogDebug(
-            "dimensions skip: {Reason}, refs {Refs}, faces {Faces}, edges {Edges}, ids {Ids}, miss {Miss}",
+            "dimensions skip: {Reason}, refs {Refs}, faces {Faces}, ids {Ids}, miss {Miss}",
             reason,
             refs,
             faces,
-            edges,
             formattedIds,
             formattedMiss);
     }

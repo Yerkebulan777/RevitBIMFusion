@@ -5,12 +5,6 @@ namespace AutoDimensionModule.Services;
 // Revit-часть disposition: Facts (в т.ч. IsLocked у цепочек) + outlines; Decide — в Policy.cs.
 internal static partial class ExistingLinearDimensionPolicy
 {
-    internal static ExistingLinearDimensionDisposition Resolve(Dimension dimension)
-    {
-        ExistingLinearDimensionFacts facts = ReadFacts(dimension);
-        return Decide(facts);
-    }
-
     internal static ExistingLinearDimensionFacts ReadFacts(Dimension dimension)
     {
         bool linear = dimension.DimensionType.StyleType == DimensionStyleType.Linear;

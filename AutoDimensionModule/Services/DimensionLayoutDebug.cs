@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -12,7 +11,7 @@ internal static class DimensionLayoutDebug
 
     internal static readonly string[] _debugStyleNames = new[] { PlacedOutlineName };
 
-    internal static void DrawPlacedOutlines(ViewPlan view, ILogger? logger, IReadOnlyList<TextOutline> outlines, double cutZ)
+    internal static void DrawPlacedOutlines(ViewPlan view, IReadOnlyList<TextOutline> outlines, double cutZ)
     {
         Document doc = view.Document;
         double minLength = doc.Application.ShortCurveTolerance;

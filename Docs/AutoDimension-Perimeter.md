@@ -152,15 +152,14 @@ Runtime: pad колонн = `PerimeterGridCellMm`; вес итоговых ли�
 ## Диагностика периметра
 
 Периметр (шаги 2–3: `PerimeterElementFinder`, `PerimeterContour`, `PerimeterContourOffset`) в лог
-не пишет — единственный след — итоговая строка `== Result: perimeter {Perimeter}, rooms {Room} ==`.
-Диагностика — по выделенным на виде элементам offset-сторон.
+не пишет. Диагностика — по выделенным на виде элементам offset-сторон.
 
 | Симптом | Где смотреть |
 |---------|--------------|
 | Пустой периметр | `perimeterFindResult.ElementIds` пуст (`SelectedCount == 0`) → `DimensionResult.Failure("Наружные элементы периметра не найдены.")` |
 | Стена не попала в периметр | стена не собрана `CollectVisibleElements` (невидима на виде); далее — `PerimeterElementFinder` (flood-классификация, порог `PerimeterMinFacadeLengthMm`, пакет фасада до 5 слоёв `PerimeterFacadePack`) |
 | Стена без Room Bounding | витраж и член группы не трогаются (`IsCurtain` / `GroupId`); RB off не ставится |
-| Красный контур / частичный контур | `HangLines` после `PerimeterContour.Build` (на виде не рисуются) → смотреть `WallContourRayCloser.Close` / `TryStitchFallback` |
+| Красный контур / частичный контур | `WallContourRayCloser.Close` / `TryStitchFallback` (hangs на виде не рисуются) |
 | Разрыв контура 500–ray мм | conjugacy endpoint band / spur L (не только flood), шаг 3 |
 | Tip-to-tip ≤ ray, line-hit не у tip | hang↔hang bridge закрывает пару (не красный Hang), шаг 3 |
 | Пологий излом (< 30°) на стыке дуги и стены | bridge по совпавшим торцам (≤ `ContourCollinearPerpMm`), шаг 3 |

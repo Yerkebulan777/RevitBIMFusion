@@ -123,7 +123,7 @@ internal static class RoomLineWallExtender
 
             foreach ((XYZ start, XYZ end) in CurveHelper.TessellateSegments(curve, shortCurveTolerance))
             {
-                if (AxisTarget.TryCreate(Line.CreateBound(start, end), halfWidth, wall.Id, cutZ, out AxisTarget target))
+                if (AxisTarget.TryCreate(Line.CreateBound(start, end), halfWidth, cutZ, out AxisTarget target))
                 {
                     axes.Add(target);
                 }

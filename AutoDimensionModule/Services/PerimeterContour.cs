@@ -26,9 +26,7 @@ internal static class PerimeterContour
     private static readonly double _parallelMaxSin = Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
     private static readonly double _guideMinWidth = UnitManager.MmToFoot(DimensionThresholds.PerimeterContourGuideMinWidthMm);
 
-    internal sealed record BuildResult(List<ContourLine> ContourLines, List<ContourLine> HangLines);
-
-    internal static BuildResult Build(
+    internal static List<ContourLine> Build(
         IReadOnlyList<WallContourSourceSegment> rawWallSegments,
         IReadOnlyList<WallContourSourceSegment> rawColumnAxisSegments,
         View view,
@@ -133,25 +131,12 @@ internal static class PerimeterContour
 
         contour = TryStitchFallback(contour, filteredSources2, _maxExtension) ?? contour;
 
-        // 4. Revit-линии (валидные стороны + оси висящих участков).
+        // 4. Revit-линии валидных сторон контура.
         double elevation = hosts.CutElevation;
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
 
-        List<ContourLine> contourLines = ToRevitContourLines(
+        return ToRevitContourLines(
             contour.Edges, sourceAxes, hosts, elevation, shortCurveTolerance);
-
-        var drawableHangsList = new List<WallContourHangInfo>();
-        foreach (WallContourHangInfo hang in contour.Hangs)
-        {
-            if (!columnIds.Contains(hang.SourceId) && !arcIds.Contains(hang.SourceId))
-            {
-                drawableHangsList.Add(hang);
-            }
-        }
-
-        List<ContourLine> hangLines = ToRevitHangLines(sources, drawableHangsList, sourceAxes, elevation, shortCurveTolerance);
-
-        return new BuildResult(contourLines, hangLines);
     }
 
     private static WallContourBuildResult? TryStitchFallback(
@@ -243,43 +228,6 @@ internal static class PerimeterContour
         return length > GeometryTolerance && Math.Abs(PlanarMath.CrossZ(edge.WallDirection, delta)) <= _parallelMaxSin * length;
     }
 
-    private static List<ContourLine> ToRevitHangLines(
-        IReadOnlyList<WallContourSourceSegment> mergedSources,
-        IReadOnlyList<WallContourHangInfo> hangs,
-        IReadOnlyList<DimensionLineIds.SourceAxis> sourceAxes,
-        double elevation,
-        double shortCurveTolerance)
-    {
-        if (hangs.Count == 0)
-        {
-            return [];
-        }
-
-        var hangIds = new HashSet<long>();
-        foreach (WallContourHangInfo hang in hangs)
-        {
-            _ = hangIds.Add(hang.SourceId);
-        }
-
-        var hangLines = new List<ContourLine>(hangIds.Count);
-
-        foreach (WallContourSourceSegment source in mergedSources)
-        {
-            if (!hangIds.Contains(source.SourceId))
-            {
-                continue;
-            }
-
-            if (TryCreateLine(source.Start, source.End, elevation, shortCurveTolerance, out Line? line))
-            {
-                RoomLineCornerJoin.AxisSpan span = SpanOf(source.Start, source.End);
-                hangLines.Add(ToContourLine(line!, span, source.SourceId, sourceAxes, hosts: null));
-            }
-        }
-
-        return hangLines;
-    }
-
     private static IReadOnlyList<DimensionLineIds.SourceAxis> ToSourceAxes(
         IReadOnlyList<WallContourSourceSegment> wallSegments,
         IReadOnlyList<WallContourSourceSegment> columnAxisSegments)
@@ -311,15 +259,10 @@ internal static class PerimeterContour
         }
     }
 
-    private static ContourLine ToContourLine(Line line, RoomLineCornerJoin.AxisSpan span, long boundId, IReadOnlyList<DimensionLineIds.SourceAxis> sources, PlanHostSnapshot? hosts)
+    private static ContourLine ToContourLine(Line line, RoomLineCornerJoin.AxisSpan span, long boundId, IReadOnlyList<DimensionLineIds.SourceAxis> sources, PlanHostSnapshot hosts)
     {
         long[] boundIds = boundId == 0 ? [] : [boundId];
         IReadOnlyList<long> along = DimensionLineIds.CollectAlong(span, boundIds, sources, _collinearPerp);
-        if (hosts is null)
-        {
-            return new ContourLine(line, along) { BoundElementIds = along };
-        }
-
         double pad = UnitManager.MmToFoot(DimensionThresholds.DimensionIdOutlineMm);
         IReadOnlyList<long> ids = DimensionLineIds.WithOutline(along, span, pad, hosts.CollectOutlineIds);
         return new ContourLine(line, ids) { BoundElementIds = along };

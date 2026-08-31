@@ -2,9 +2,9 @@ using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Services;
 
-internal readonly record struct AxisTarget(XYZ Start, XYZ Direction, double Length, double HalfWidth, ElementId Id)
+internal readonly record struct AxisTarget(XYZ Start, XYZ Direction, double Length, double HalfWidth)
 {
-    public static bool TryCreate(Line axis, double halfWidth, ElementId id, double cutZ, out AxisTarget target)
+    public static bool TryCreate(Line axis, double halfWidth, double cutZ, out AxisTarget target)
     {
         XYZ start = axis.GetEndPoint(0);
         XYZ delta = axis.GetEndPoint(1) - start;
@@ -17,7 +17,7 @@ internal readonly record struct AxisTarget(XYZ Start, XYZ Direction, double Leng
         }
 
         XYZ cutStart = new(start.X, start.Y, cutZ);
-        target = new AxisTarget(cutStart, planarDelta.Normalize(), axis.ApproximateLength, halfWidth, id);
+        target = new AxisTarget(cutStart, planarDelta.Normalize(), axis.ApproximateLength, halfWidth);
         return true;
     }
 }

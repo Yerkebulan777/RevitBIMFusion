@@ -3,7 +3,7 @@ using Autodesk.Revit.DB;
 namespace AutoDimensionModule.Services;
 
 // Механика вида: коллектор линейных Dimension → disposition → Delete batch.
-// Правила и Facts — ExistingLinearDimensionPolicy (Resolve / CollectLockedOutlines).
+// Правила и Facts — ExistingLinearDimensionPolicy (Decide / CollectLockedOutlines).
 internal static class ExistingLinearDimensionCleaner
 {
     internal static List<TextOutline> Apply(View view, TextOutlineSizing sizing, double cutZ)
@@ -14,7 +14,8 @@ internal static class ExistingLinearDimensionCleaner
                      .OfClass(typeof(Dimension))
                      .Cast<Dimension>())
         {
-            ExistingLinearDimensionDisposition disposition = ExistingLinearDimensionPolicy.Resolve(dimension);
+            ExistingLinearDimensionDisposition disposition = ExistingLinearDimensionPolicy.Decide(
+                ExistingLinearDimensionPolicy.ReadFacts(dimension));
             if (disposition == ExistingLinearDimensionDisposition.CollectOutlines)
             {
                 ExistingLinearDimensionPolicy.CollectLockedOutlines(dimension, sizing, lockedOutlines, cutZ);

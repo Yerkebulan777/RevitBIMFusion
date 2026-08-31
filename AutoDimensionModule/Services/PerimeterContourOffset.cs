@@ -6,13 +6,11 @@ namespace AutoDimensionModule.Services;
 
 internal static class PerimeterContourOffset
 {
-    internal readonly record struct Result(IReadOnlyList<ContourLine> Lines, int OffsetCount, int FallbackCount);
-
-    internal static Result Apply(IReadOnlyList<ContourLine> contourLines, GridFloodFill? floodGrid)
+    internal static IReadOnlyList<ContourLine> Apply(IReadOnlyList<ContourLine> contourLines, GridFloodFill? floodGrid)
     {
         if (contourLines is null || contourLines.Count == 0)
         {
-            return new Result([], 0, 0);
+            return [];
         }
 
         double offsetDistance = UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetMm);
@@ -20,8 +18,6 @@ internal static class PerimeterContourOffset
         XYZ centroid = ComputeCentroid(contourLines);
 
         var result = new List<ContourLine>(contourLines.Count);
-        int offsetCount = 0;
-        int fallbackCount = 0;
 
         foreach (ContourLine source in contourLines)
         {
@@ -31,18 +27,13 @@ internal static class PerimeterContourOffset
             if (TryOffsetLine(source.Geometry, signedDistance, normal, out Line? offsetLine) && offsetLine is not null)
             {
                 working = offsetLine;
-                offsetCount++;
-            }
-            else
-            {
-                fallbackCount++;
             }
 
             XYZ outward = OutwardNormal(source.Geometry, working, signedDistance);
             result.Add(source with { Geometry = working, OutwardNormal = outward });
         }
 
-        return new Result(result, offsetCount, fallbackCount);
+        return result;
     }
 
     private static double ResolveOutwardSign(

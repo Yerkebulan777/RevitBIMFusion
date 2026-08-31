@@ -18,10 +18,9 @@ internal static class RoomHoleTargetCollector
                      .OfCategory(BuiltInCategory.OST_Grids)
                      .WhereElementIsNotElementType())
         {
-            if (element is Grid { Curve: Line axis } && AxisTarget.TryCreate(axis, halfWidth: 0, element.Id, cutZ, out AxisTarget target))
+            if (element is Grid { Curve: Line axis } && AxisTarget.TryCreate(axis, halfWidth: 0, cutZ, out AxisTarget target))
             {
-                RoomHoleGridReach.Axis reachAxis = ToReachAxis(target);
-                grids.Add(reachAxis);
+                grids.Add(ToReachAxis(target));
             }
         }
 
@@ -41,13 +40,12 @@ internal static class RoomHoleTargetCollector
                 || wall.Location is not LocationCurve { Curve: Line axis }
                 || !view.IsElementVisibleInView(wall)
                 || wall.Width < MinWallWidthFt
-                || !AxisTarget.TryCreate(axis, wall.Width / 2.0, wall.Id, cutZ, out AxisTarget target))
+                || !AxisTarget.TryCreate(axis, wall.Width / 2.0, cutZ, out AxisTarget target))
             {
                 continue;
             }
 
-            RoomHoleGridReach.Axis reachAxis = ToReachAxis(target);
-            walls.Add(reachAxis);
+            walls.Add(ToReachAxis(target));
         }
 
         return walls;

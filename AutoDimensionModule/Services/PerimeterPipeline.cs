@@ -19,8 +19,8 @@ internal static class PerimeterPipeline
             return [];
         }
 
-        PerimeterContour.BuildResult result = PerimeterContour.Build(rawWallSegments, columnAxisSegments, view, hosts);
-
-        return PerimeterContourOffset.Apply(result.ContourLines, floodGrid).Lines;
+        return PerimeterContourOffset.Apply(
+            PerimeterContour.Build(rawWallSegments, columnAxisSegments, view, hosts),
+            floodGrid);
     }
 }

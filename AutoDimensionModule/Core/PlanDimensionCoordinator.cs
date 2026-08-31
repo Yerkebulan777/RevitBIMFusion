@@ -70,7 +70,7 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
             return DimensionResult.Failure("No exterior perimeter elements found.");
         }
 
-        RoomCollection roomCollection = CollectRooms(view, collected, log, hosts);
+        List<RoomLine> roomLines = CollectRooms(view, collected, log, hosts);
 
         List<ElementId> perimeterElementIds = CollectPerimeterElementIds(doc, perimeterLines);
 
@@ -84,11 +84,11 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
 
                 List<TextOutline> lockedOutlines = ExistingLinearDimensionCleaner.Apply(view, outlineSizing, cutZ);
 
-                var layout = new DimensionTextLayoutSession(textWidthMeasurer, roomCollection.HostSnapshot, lockedOutlines, log.Logger);
+                var layout = new DimensionTextLayoutSession(textWidthMeasurer, hosts, lockedOutlines, log.Logger);
 
-                DimensionPlacement.Place(view, layout, log.Logger, perimeterLines, roomCollection.Lines, options, cutZ);
+                DimensionPlacement.Place(view, layout, log.Logger, perimeterLines, roomLines, options, cutZ);
 
-                DimensionLayoutDebug.DrawPlacedOutlines(view, log.Logger, layout.PlacedOutlines, cutZ);
+                DimensionLayoutDebug.DrawPlacedOutlines(view, layout.PlacedOutlines, cutZ);
             },
             log.Logger))
         {
@@ -125,16 +125,13 @@ public sealed class PlanDimensionCoordinator(ILogger logger)
         return [.. ids];
     }
 
-    private sealed record RoomCollection(List<RoomLine> Lines, PlanHostSnapshot HostSnapshot);
-
     // TX: RB on у видимых ≥ 100 мм (и утеплителя) остаётся в модели. Commit даёт авто-regen
     // помещений. Явный Document.Regenerate не нужен. Размеры — отдельная TX.
-    private static RoomCollection CollectRooms(ViewPlan view, IList<Element> collected, DimLog log, PlanHostSnapshot hosts)
+    private static List<RoomLine> CollectRooms(ViewPlan view, IList<Element> collected, DimLog log, PlanHostSnapshot hosts)
     {
         _ = TransactionHelper.CreateTransaction(view.Document, "Room Bounding", () => RoomBoundingFilter.Apply(collected, view), log.Logger);
         // RB TX снаружи; геометрия границ — RoomBoundaryPipeline.Build (02→07 + Attach).
-        List<RoomLine> rooms = RoomBoundaryPipeline.Build(view, hosts, log);
-        return new RoomCollection(rooms, hosts);
+        return RoomBoundaryPipeline.Build(view, hosts, log);
     }
 
     private static List<DimensionType> CollectLinearDimensionTypes(Document doc)

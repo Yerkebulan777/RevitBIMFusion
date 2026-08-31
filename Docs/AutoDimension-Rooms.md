@@ -55,8 +55,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 
 Фазы транзакций: TX `Room Bounding` (`Apply` + **Commit**, авто-regen помещений; on остаётся) →
 `RoomBoundaryPipeline.Build` (шаги 2 / 3 / 6 / 7 в памяти; RB TX снаружи) →
-отдельная TX отрисовки — периметр + стадии 2 / 3 / 6 / 7 (**Commit**). После неё —
-итог `== Result: … ==` и DBG-сводка `RoomSide`.
+отдельная TX отрисовки — периметр + стадии 2 / 3 / 6 / 7 (**Commit**).
 
 Оркестрация границ: `RoomBoundaryPipeline.Build` = стадия 02 (`CollectBoundaryLines`) →
 сбор `wallAxes` + `HoleTargets` один раз → `Refine` (03→cull) → `Attach` (Ids).
