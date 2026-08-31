@@ -2,7 +2,7 @@
 
 > [`STYLEGUIDE.md`](../STYLEGUIDE.md)
 
-Stateless Revit API helpers — **стабилизационный слой для Revit 2019–2026**. Зависит от `CommonUtils` и `GeometryUtils` (планарная 2D-математика на `XYZ` — `GeometryHelper.ComputePolygonSignedArea`/`CalculatePolygonArea` делегируют в `GeometryUtils.PlanarMath.SignedArea`).
+Stateless Revit API helpers — **стабилизационный слой для Revit 2019–2026**. Зависит от `CommonUtils` и `GeometryUtils` (планарная 2D-математика и векторные предикаты на `XYZ` — `PlanarMath`, `VectorHelper`; `GeometryHelper` делегирует площадь и ray-casting в `PlanarMath`).
 
 ## Do Not Delete — Files or Methods
 
@@ -35,7 +35,7 @@ Wrapper methods: only per [`STYLEGUIDE.md → Wrapper methods`](../STYLEGUIDE.md
 
 | Area | Classes |
 |------|---------|
-| Geometry | `GeometryHelper`, `SolidHelper`, `VectorHelper` (`IsParallel` / `IsPerpendicular` / `AreCoDirectional` — `XYZ`, допуск `IsAlmostEqualTo` 1e-9; `IsParallel` принимает встречные; вызывающий передаёт ось элемента, не размерную линию), `WallFaceReferenceHelper` |
+| Geometry | `GeometryHelper` (Revit-адаптер: кэш полигона комнаты, `ResolveRoomSideNormal`, тесселяция `Curve`), `SolidHelper`, `WallFaceReferenceHelper`. Векторные предикаты и точка-в-полигоне — [`GeometryUtils`](../GeometryUtils/AGENTS.md) (`VectorHelper`, `PlanarMath`) |
 | Params | `ParameterHelper` |
 | Views/Sheets | `ViewHelper`, `SheetPrintHelper`, `SheetModelHelper`, `ScheduleHelper`, `TitleBlockHelper` |
 | Families | `FamilyHelper`, `FamilyLoadOptions`, `ElementTypeHelper` |

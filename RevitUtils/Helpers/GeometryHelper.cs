@@ -232,7 +232,7 @@ public static class GeometryHelper
                     continue;
                 }
 
-                double perpDistance = DistancePointToLine2D(mid, edgeStart, edgeDir);
+                double perpDistance = PlanarMath.DistanceToLine(mid, edgeStart, edgeDir);
 
                 if (perpDistance > maxPerpDistance)
                 {
@@ -371,73 +371,6 @@ public static class GeometryHelper
     }
 
 
-    private static double DistancePointToLine2D(XYZ point, XYZ lineOrigin, XYZ lineDirection)
-    {
-        XYZ delta = point - lineOrigin;
-        var planarDelta = new XYZ(delta.X, delta.Y, 0);
-        var planarDirection = new XYZ(lineDirection.X, lineDirection.Y, 0);
-
-        if (planarDirection.IsZeroLength())
-        {
-            return planarDelta.GetLength();
-        }
-
-        XYZ unitDirection = planarDirection.Normalize();
-        double projection = planarDelta.DotProduct(unitDirection);
-        XYZ closest = lineOrigin + (unitDirection * projection);
-
-        return new XYZ(point.X - closest.X, point.Y - closest.Y, 0).GetLength();
-    }
-    /// <summary>Ray casting (XY): точка внутри замкнутого полигона.</summary>
-    public static bool IsPointInsidePolygon(XYZ point, IReadOnlyList<XYZ> polygon)
-    {
-        if (polygon.Count < 3)
-        {
-            return false;
-        }
-
-        double x = point.X;
-        double y = point.Y;
-        bool inside = false;
-
-        for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
-        {
-            double xi = polygon[i].X;
-            double yi = polygon[i].Y;
-            double xj = polygon[j].X;
-            double yj = polygon[j].Y;
-
-            if ((yi > y) != (yj > y) && x < ((xj - xi) * (y - yi) / (yj - yi)) + xi)
-            {
-                inside = !inside;
-            }
-        }
-
-        return inside;
-    }
-
-
-    /// <summary>
-    /// Ray casting для полигона с «дырами» (внешний контур + внутренние): чётность суммы
-    /// пересечений по всем контурам эквивалентна XOR результатов на каждом контуре отдельно —
-    /// ориентация контуров тут роли не играет, только для TryResolveInwardNormalByWinding.
-    /// </summary>
-    public static bool IsPointInsidePolygon(XYZ point, IReadOnlyList<List<XYZ>> loops)
-    {
-        bool inside = false;
-
-        foreach (List<XYZ> loop in loops)
-        {
-            if (IsPointInsidePolygon(point, loop))
-            {
-                inside = !inside;
-            }
-        }
-
-        return inside;
-    }
-
-
     /// <summary>
     /// Пара точечных проб ±probeMm вдоль candidateNormal через ray-casting по полигону комнаты.
     /// Возвращает (plusInside, minusInside); расхождение задаёт знак внутренней нормали.
@@ -447,8 +380,8 @@ public static class GeometryHelper
     {
         double step = UnitManager.MmToFoot(probeMm);
         return (
-            IsPointInsidePolygon(mid + (candidateNormal * step), loops),
-            IsPointInsidePolygon(mid - (candidateNormal * step), loops));
+            PlanarMath.IsPointInsidePolygon(mid + (candidateNormal * step), loops),
+            PlanarMath.IsPointInsidePolygon(mid - (candidateNormal * step), loops));
     }
 
 

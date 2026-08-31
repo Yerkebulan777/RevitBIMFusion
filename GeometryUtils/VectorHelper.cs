@@ -1,9 +1,8 @@
 using Autodesk.Revit.DB;
-using GeometryUtils;
 
-namespace RevitUtils.Helpers;
+namespace GeometryUtils;
 
-public class VectorHelper
+public static class VectorHelper
 {
     public static XYZ CalculateCentroid(IEnumerable<XYZ> points)
     {
@@ -21,14 +20,15 @@ public class VectorHelper
         return count > 0 ? new XYZ(sumX / count, sumY / count, sumZ / count) : XYZ.Zero;
     }
 
-    // WHY: a×b ≈ 0 ⇔ параллельны, в том числе встречные; допуск IsAlmostEqualTo (1e-9). Ось элемента, не линия размера.
+    // a×b ≈ 0 ⇔ параллельны, в том числе встречные; допуск IsAlmostEqualTo (1e-9). Ось элемента, не линия размера.
     public static bool IsParallel(XYZ vectorA, XYZ vectorB) =>
         vectorA.CrossProduct(vectorB).IsAlmostEqualTo(XYZ.Zero);
 
+    // |dot| — AlmostEqualTolerance (1e-5), как у SegmentMergePredicate; IsParallel / AreCoDirectional — 1e-9.
     public static bool IsPerpendicular(XYZ vectorA, XYZ vectorB) =>
         Math.Abs(vectorA.DotProduct(vectorB)) < SegmentMergePredicate.AlmostEqualTolerance;
 
-    // WHY: сонаправленность без встречных — IsAlmostEqualTo, не CrossProduct (тот принимает 180°).
+    // Сонаправленность без встречных — IsAlmostEqualTo, не CrossProduct (тот принимает 180°).
     public static bool AreCoDirectional(XYZ vectorA, XYZ vectorB) => vectorA.IsAlmostEqualTo(vectorB);
 
     /// <summary>Каноническая форма направления оси в XY: (x,y,0) с x≥0; при x≈0 — y≥0. Оси двунаправленные.</summary>

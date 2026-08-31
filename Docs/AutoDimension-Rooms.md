@@ -36,7 +36,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 | | |
 |---|---|
 | Лог | `%USERPROFILE%\Documents\RevitBIMFusion\Logs\DIM\{DocumentName} DIM.log` (полный путь; файл создаётся только при запуске команды на активном плане этажа) |
-| Пороги | [`DimensionThresholds.cs`](../AutoDimensionModule/Core/DimensionThresholds.cs) (мм), [`VectorHelper`](../RevitUtils/Helpers/VectorHelper.cs) (`IsParallel` / `IsPerpendicular` / `AreCoDirectional`, 1e-9) |
+| Пороги | [`DimensionThresholds.cs`](../AutoDimensionModule/Core/DimensionThresholds.cs) (мм), [`VectorHelper`](../GeometryUtils/VectorHelper.cs) (`IsParallel` / `IsPerpendicular` / `AreCoDirectional`, 1e-9) |
 | Модули | [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md) |
 
 ---
@@ -66,10 +66,10 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 
 ## Допуски угла (IsAlmostEqualTo)
 
-Один API [`VectorHelper`](../RevitUtils/Helpers/VectorHelper.cs) (`IsParallel` / `IsPerpendicular` / `AreCoDirectional`, допуск **1e-9** как `XYZ.IsAlmostEqualTo`) на всех room-проверках
+Один API [`VectorHelper`](../GeometryUtils/VectorHelper.cs) (`IsParallel` / `IsPerpendicular` / `AreCoDirectional`, допуск **1e-9** как `XYZ.IsAlmostEqualTo`) на всех room-проверках
 параллельности / сонаправленности / «строго перпендикулярна». На `XYZ` — `CrossProduct.IsAlmostEqualTo(XYZ.Zero)` /
 `|dot| < 1e-9` / `IsAlmostEqualTo`; merge комнат на `XYZ` зовёт `VectorHelper` (нативный `CrossProduct` / `DotProduct` / `IsAlmostEqualTo`); `GeometryUtils.SegmentMergePredicate` на планарном `XYZ` — `|sin| < 1e-9`, `|dot| < 1e-9`, `Dot ≥ 1 − 1e-9`
-(`SegmentMergePredicate` — tes-linked файлы без Revit).
+(`VectorHelper` и `SegmentMergePredicate` — tes-linked в `GeometryUtils` со stub `XYZ`).
 
 | Где | Критерий |
 |-----|----------|
@@ -440,7 +440,7 @@ Merge — **внутри помещения**, только коллинеарн
 ## Константы помещений
 
 Пороги мм — [`DimensionThresholds.cs`](../AutoDimensionModule/Core/DimensionThresholds.cs).
-Углы merge-пары — [`VectorHelper`](../RevitUtils/Helpers/VectorHelper.cs).
+Углы merge-пары — [`VectorHelper`](../GeometryUtils/VectorHelper.cs).
 
 | Константа | Значение | Назначение |
 |-----------|----------|------------|
@@ -511,7 +511,7 @@ Merge — **внутри помещения**, только коллинеарн
 | `CCW` / `CW` | Против / по часовой стрелке — направление обхода контура полигона помещения |
 | `HSV` | Цветовая модель (оттенок/насыщенность/яркость) — генерация разных цветов комнат в debug-режиме |
 | `Perpendicular` | Внутренняя нормаль к грани помещения (`XYZ`, план Z = 0) — направлена внутрь комнаты, ортонормирована с `Direction` (шаги 3 / 4 / 6) |
-| `VectorHelper` | Общий API угла room-конвейера (`IsParallel` / `IsPerpendicular` / `AreCoDirectional`) — см. «Допуски угла»; tes-linked без Revit — `SegmentMergePredicate` |
+| `VectorHelper` | Общий API угла room-конвейера (`IsParallel` / `IsPerpendicular` / `AreCoDirectional`) — см. «Допуски угла»; tes-linked в `GeometryUtils` со stub `XYZ` |
 | `along` / `alongMin` / `alongMax` | Координата точки вдоль оси линии (`DotProduct`/`Dot` с направлением) — пределы отрезка в канонической системе |
 | `PerpOffset` | Перпендикулярное смещение линии от начала координат (фут): до offset — finish-позиция (взвешенный центроид при merge); после `ApplyOffset` — позиция отрисовки |
 | `polygon-with-holes` | Полигон с «дырами»: внешний контур CCW, внутренние (колонны) CW — interior слева от обхода любого контура |

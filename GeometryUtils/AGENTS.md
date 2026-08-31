@@ -14,19 +14,23 @@
 | `WallContourThickGuide.cs` | Тонкая обшивка: направление оси к ближайшей стене ≥ minGuideWidth (sin параллели как у контура) |
 | `WallContourRayCloser.cs` | Пайплайн: ориентация → отсев interior spur → сопряжение углов (все непараллельные пары, ближайшее пересечение к торцам, поворот [30°, 150°]) → hang↔hang bridge по торцам → рёбра (T-стыки и parallel-stub дуги отбрасываются) → переклассификация hang→spur |
 | `WallContourTipStitcher.cs` | Fallback: facade-extend (чёрные прямые) + tip↔tip / пересечение в ±ray → кольцо |
-| `PlanarMath.cs` | Общая 2D-математика: пересечение отрезков (`SegmentsProperlyIntersect` — строго внутренности; параллель/торец не пересечение), расстояние до прямой, shoelace, полоса вдоль оси, near-endpoint, interior/near-interior on-segment; 2D-cross — `CrossZ` |
+| `PlanarMath.cs` | Общая 2D-математика: пересечение отрезков (`SegmentsProperlyIntersect` — строго внутренности; параллель/торец не пересечение), расстояние до прямой, shoelace, точка в полигоне (`IsPointInsidePolygon`, в т.ч. polygon-with-holes), полоса вдоль оси, near-endpoint, interior/near-interior on-segment; 2D-cross — `CrossZ` |
+| `VectorHelper.cs` | Векторные предикаты на нативном `XYZ`: `IsParallel` (`CrossProduct.IsAlmostEqualTo`, в т.ч. встречные), `IsPerpendicular`, `AreCoDirectional` (`IsAlmostEqualTo`, без 180°), `CalculateCentroid`, `CanonicalGridDirection`. Room-конвейер и грани стен/колонн. Merge коллинеарных — `SegmentMergePredicate` |
 | `LoopGapCloser.cs` | Разрывы ломаной петли: угол Г — всегда дотяг до пересечения; иначе > порога — вставка ребра, < порога — середина коллинеарных |
 | `OutsideIntervalMerge.cs` | Дискретные наружные интервалы оси: cell-пробы flood → непрерывные [From, To]; пустой список = ось не выходит наружу (`HasLargeInteriorGap`) |
-| `SegmentMergePredicate.cs` | Общие предикаты merge коллинеарных / почти параллельных: `AreParallel` (default `AlmostEqualTolerance` 1e-9), `ArePerpendicular`, `AreCoDirectional`, `WithinPerpGap`, `AlongConnected`, `WeightedPerpOffset`. Контур периметра передаёт sin(3°) явно. Revit-модуль для осей элементов зовёт `VectorHelper` (`XYZ`); tes-linked AutoDimension передаёт планарный `XYZ` (`TopologyXyz.ToPlanar`) |
+| `SegmentMergePredicate.cs` | Общие предикаты merge коллинеарных / почти параллельных: `AreParallel` (default `AlmostEqualTolerance`), `ArePerpendicular`, `AreCoDirectional`, `WithinPerpGap`, `AlongConnected`, `WeightedPerpOffset`. Контур периметра передаёт sin(3°) явно. Room-конвейер для осей элементов зовёт `VectorHelper`; tes-linked AutoDimension передаёт планарный `XYZ` (`TopologyXyz.ToPlanar`) |
 
 ## Dependents
 
 - `AutoDimensionModule` — контур периметра (валидные стороны — чёрный, висящие оси — красная
   диагностика): `WallContourCurveBoxer` → `WallContourSegmentMerger` → `WallContourRayCloser` →
   `WallContourTipStitcher`; `OutsideIntervalMerge` — наружные участки осей (шаг 1)
-- `AutoDimensionModule` — merge room-линий: `RoomLineMerger` использует `SegmentMergePredicate` на
-  планарном `XYZ` (`TopologyXyz.ToPlanar`). Plan-геометрия AutoDimension — нативный `XYZ`.
-- `RevitUtils.Helpers.GeometryHelper` — `PlanarMath.SignedArea` для площади полигона
+- `AutoDimensionModule` — merge room-линий: `RoomLineMerger` использует `VectorHelper` (угол пары) и
+  `SegmentMergePredicate` (`ProjectInto` / along-gap) на планарном `XYZ` (`TopologyXyz.ToPlanar`);
+  грани размера — `PlanLineDimensioner` + `VectorHelper.IsParallel`
+- `RevitUtils.Helpers.GeometryHelper` — `PlanarMath.SignedArea` / `IsPointInsidePolygon`; inward-нормаль
+  finish — Revit-адаптер (`Room`, `GetRoomAtPoint`), знак оси — `VectorHelper.CanonicalGridDirection`
+- `RevitUtils.Helpers.WallFaceReferenceHelper` / `SolidHelper` — `VectorHelper`
 
 ## Add algorithm
 

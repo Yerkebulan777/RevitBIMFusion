@@ -5,7 +5,7 @@ namespace GeometryUtils;
 /// <summary>Ориентированный отрезок на плоскости.</summary>
 public readonly record struct PlanarSegment(XYZ Start, XYZ End);
 
-/// <summary>Общая 2D-математика на XYZ: пересечение отрезков, расстояние до прямой, площадь по shoelace-формуле.</summary>
+/// <summary>Общая 2D-математика на XYZ: пересечение отрезков, расстояние до прямой, площадь, точка в полигоне.</summary>
 public static class PlanarMath
 {
     /// <summary>2D-cross XY (без аллокации <c>CrossProduct</c>).</summary>
@@ -96,6 +96,47 @@ public static class PlanarMath
         }
 
         return twiceArea * 0.5;
+    }
+
+    /// <summary>Точка внутри замкнутого полигона (луч в XY, правило чётности).</summary>
+    public static bool IsPointInsidePolygon(XYZ point, IReadOnlyList<XYZ> polygon)
+    {
+        if (polygon.Count < 3)
+        {
+            return false;
+        }
+
+        double x = point.X;
+        double y = point.Y;
+        bool inside = false;
+
+        for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
+        {
+            double xi = polygon[i].X;
+            double yi = polygon[i].Y;
+            double xj = polygon[j].X;
+            double yj = polygon[j].Y;
+
+            if ((yi > y) != (yj > y) && x < ((xj - xi) * (y - yi) / (yj - yi)) + xi)
+            {
+                inside = !inside;
+            }
+        }
+
+        return inside;
+    }
+
+    /// <summary>Точка внутри полигона с дырами: XOR правила чётности по контурам, ориентация не важна.</summary>
+    public static bool IsPointInsidePolygon(XYZ point, IReadOnlyList<IReadOnlyList<XYZ>> loops)
+    {
+        bool inside = false;
+
+        foreach (IReadOnlyList<XYZ> loop in loops)
+        {
+            inside ^= IsPointInsidePolygon(point, loop);
+        }
+
+        return inside;
     }
 
     /// <summary>Параметр вдоль оси в полосе [−maxExtension, length + maxExtension].</summary>
