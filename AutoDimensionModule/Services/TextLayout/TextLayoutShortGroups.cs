@@ -63,13 +63,20 @@ internal static class TextLayoutShortGroups
                 : (int)TextLayoutPlacementTier.Row;
             double runMid = (alongU[start] + alongU[end]) / 2;
             double module = Math.Min((width + (lengthSum / size)) / 3, width);
+            int terminalSign = alongU[start == 0 ? start : end].CompareTo(chainMid) is int byEnd and not 0
+                ? byEnd
+                : start == 0 ? -1 : 1;
 
             for (int local = 0; local < size; local++)
             {
                 int index = start + local;
                 tiers[index] = tier;
                 int rankFromEdge = Math.Min(local + 1, size - local);
-                int sign = alongU[index].CompareTo(runMid) is int byRun and not 0 ? byRun : alongU[index].CompareTo(chainMid);
+                int sign = tier == (int)TextLayoutPlacementTier.Terminal
+                    ? terminalSign
+                    : alongU[index].CompareTo(runMid) is int byRun and not 0
+                        ? byRun
+                        : alongU[index].CompareTo(chainMid);
                 shifts[index] = sign * (size - rankFromEdge) * module;
             }
         }

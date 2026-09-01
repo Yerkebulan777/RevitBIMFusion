@@ -5,11 +5,7 @@ namespace AutoDimensionModule.Services.TextLayout;
 
 internal sealed class TextLayoutEngine(TextLayoutInput _input)
 {
-    private static readonly int[] _rows = [2, 4, -2, -4, 6];
-    private const double LeaderStartHeights = 8;
-    private const double LeaderStepHeights = 1.5;
-    private const int LeaderCells = 6;
-
+    private static readonly int[] _rows = [2, -2, 3, -3, 5, 6, 7];
     private readonly IReadOnlyList<TextLayoutSegment> _segments = _input.Line.Segments;
     private readonly (XYZ Along, XYZ Perpendicular, double[] AlongU, double[] AlongShifts, int[] PlacementTiers) _g = Prep(_input);
     private readonly List<Outline> _boxes = [.. _input.Obstacles];
@@ -34,29 +30,16 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
             return decision;
         }
 
-        foreach (double offset in LeaderOffsets())
+        double height = _input.GlyphMetrics.Height;
+        foreach (int row in _rows)
         {
-            if (TryPlaceLeader(index, offset, out decision))
+            if (TryPlaceLeader(index, row * height, out decision))
             {
                 return decision;
             }
         }
 
         return Missed(index);
-    }
-
-    private IEnumerable<double> LeaderOffsets()
-    {
-        double height = _input.GlyphMetrics.Height;
-        foreach (int row in _rows)
-        {
-            yield return row * height;
-        }
-
-        for (int cell = 0; cell < LeaderCells; cell++)
-        {
-            yield return (LeaderStartHeights + (cell * LeaderStepHeights)) * height;
-        }
     }
 
     private bool TryLeaveDefault(int index, out TextLayoutDecision decision)
