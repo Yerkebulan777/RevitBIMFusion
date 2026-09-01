@@ -1,43 +1,93 @@
+using Autodesk.Revit.DB;
+using AutoDimensionModule.Models;
+using GeometryUtils;
+
 namespace AutoDimensionModule.Services;
 
-internal enum ExistingLinearDimensionDisposition
+internal static class ExistingLinearDimensionPolicy
 {
-    Ignore,
-    Keep,
-    CollectOutlines,
-    Delete,
-}
-
-internal readonly record struct ExistingLinearDimensionFacts(
-    bool Linear,
-    bool Locked,
-    int GridReferences,
-    int OtherReferences,
-    bool Grouped);
-
-// Disposition: Decide (чистый) + ReadFacts/outlines/Apply в Policy.Revit.
-internal static partial class ExistingLinearDimensionPolicy
-{
-    internal static ExistingLinearDimensionDisposition Decide(ExistingLinearDimensionFacts facts)
+    internal static List<TextOutline> Apply(View view, TextOutlineSizing sizing)
     {
-        if (!facts.Linear)
+        var keptOutlines = new List<TextOutline>();
+        var deleteIds = new List<ElementId>();
+        foreach (Dimension dimension in new FilteredElementCollector(view.Document, view.Id)
+                     .OfClass(typeof(Dimension))
+                     .Cast<Dimension>())
         {
-            return ExistingLinearDimensionDisposition.Ignore;
+            if (dimension.DimensionType.StyleType != DimensionStyleType.Linear)
+            {
+                continue;
+            }
+
+            if (TryReadLocked(dimension) || HasMoreGridReferences(dimension))
+            {
+                CollectOutlines(dimension, sizing, keptOutlines);
+                continue;
+            }
+
+            deleteIds.Add(dimension.Id);
         }
 
-        if (facts.Locked)
+        _ = view.Document.Delete(deleteIds);
+        return keptOutlines;
+    }
+
+    private static void CollectOutlines(
+        Dimension dimension,
+        TextOutlineSizing sizing,
+        List<TextOutline> outlines)
+    {
+        XYZ along = dimension.Curve is Line curve ? new XYZ(curve.Direction.X, curve.Direction.Y, 0) : XYZ.BasisX;
+        XYZ outlineAlong = along.IsZeroLength() ? XYZ.BasisX : VectorHelper.CanonicalGridDirection(along);
+        bool anySegment = false;
+        foreach (DimensionSegment segment in dimension.Segments)
         {
-            return ExistingLinearDimensionDisposition.CollectOutlines;
+            anySegment = true;
+            if (DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
+            {
+                XYZ point = new(position.X, position.Y, PlanDimensionSettings.CutZ);
+                outlines.Add(TextOutline.FromBottomCenter(point, outlineAlong, sizing.Width, sizing.Height));
+            }
         }
 
-        if (facts.GridReferences > 0 && facts.GridReferences >= facts.OtherReferences)
+        if (!anySegment && DimensionTextPositions.TryRead(dimension, segment: null, out XYZ whole))
         {
-            return ExistingLinearDimensionDisposition.Keep;
+            XYZ point = new(whole.X, whole.Y, PlanDimensionSettings.CutZ);
+            outlines.Add(TextOutline.FromBottomCenter(point, outlineAlong, sizing.Width, sizing.Height));
+        }
+    }
+
+    private static bool HasMoreGridReferences(Dimension dimension)
+    {
+        int grid = 0;
+        int other = 0;
+        Document doc = dimension.Document;
+        foreach (Reference reference in dimension.References)
+        {
+            if (doc.GetElement(reference.ElementId) is Grid)
+            {
+                grid++;
+            }
+            else
+            {
+                other++;
+            }
         }
 
-        // WHY: Delete члена группы рвёт TX — оставляем, Outline не собираем.
-        return facts.Grouped
-            ? ExistingLinearDimensionDisposition.Keep
-            : ExistingLinearDimensionDisposition.Delete;
+        return grid > other;
+    }
+
+    // WHY: у цепочки getter IsLocked бросает InvalidOperationException — API не отдаёт lock;
+    // false, чтобы повторный запуск удалил прошлые цепочки.
+    private static bool TryReadLocked(Dimension dimension)
+    {
+        try
+        {
+            return dimension.IsLocked;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Autodesk.Revit.Exceptions.InvalidOperationException)
+        {
+            return false;
+        }
     }
 }

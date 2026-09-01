@@ -24,8 +24,8 @@
         <Compile Include="..\CommonUtils\Helpers\StringHelper.cs" Link="CommonUtils\StringHelper.cs" />
         <Compile Include="..\RevitUtils\Helpers\LinkCleanupPolicy.cs" Link="RevitUtils\LinkCleanupPolicy.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomLineCornerJoin.cs" Link="Services\RoomLineCornerJoin.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\RoomLineMerger.MinimumOffset.cs" Link="Services\RoomLineMerger.MinimumOffset.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\RoomBoundaryFilter.CullPolicy.cs" Link="Services\RoomBoundaryFilter.CullPolicy.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\RoomLineMinimumOffset.cs" Link="Services\RoomLineMinimumOffset.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\RoomBoundaryCullPolicy.cs" Link="Services\RoomBoundaryCullPolicy.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomBoundaryPlanProbe.cs" Link="Services\RoomBoundaryPlanProbe.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomHoleGridReach.cs" Link="Services\RoomHoleGridReach.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionLineIds.cs" Link="Services\DimensionLineIds.cs" />
@@ -35,7 +35,6 @@
         <Compile Include="..\AutoDimensionModule\Services\DimensionFacePick.cs" Link="Services\DimensionFacePick.cs" />
         <Compile Include="..\RevitUtils\Helpers\UnitManager.cs" Link="RevitUtils\UnitManager.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionPlacer.cs" Link="Services\DimensionPlacer.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\ExistingLinearDimensionPolicy.cs" Link="Services\ExistingLinearDimensionPolicy.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionThresholds.cs" Link="Core\DimensionThresholds.cs" />
         <Compile Include="..\ProjectParametersExportModule\Models\SharedParameterDefinition.cs" Link="ProjectParametersExportModule\SharedParameterDefinition.cs" />
         <Compile Include="..\ProjectParametersExportModule\Services\FopSerializer.cs" Link="ProjectParametersExportModule\FopSerializer.cs" />
