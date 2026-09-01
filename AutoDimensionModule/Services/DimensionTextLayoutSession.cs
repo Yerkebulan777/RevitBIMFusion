@@ -67,9 +67,8 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         double minLength = doc.Application.ShortCurveTolerance;
         double cutZ = hosts.CutElevation;
 
-        Element style = doc.GetElement(PlanDebugLineHelper.EnsureLineStyle(doc, PlacedOutlineName, _placedOutlineColor));
-
-        OverrideGraphicSettings overrides = new OverrideGraphicSettings().SetProjectionLineColor(_placedOutlineColor).SetProjectionLineWeight(PlanDebugLineHelper.ThinWeight);
+        PlanDebugLineHelper.PlanDebugLineAppearance appearance =
+            PlanDebugLineHelper.CreateAppearance(doc, PlacedOutlineName, _placedOutlineColor);
 
         foreach (TextOutline outline in _placedOutlines)
         {
@@ -85,7 +84,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
                     continue;
                 }
 
-                PlanDebugLineHelper.TryDraw(doc, view, Line.CreateBound(start, end), overrides, style);
+                PlanDebugLineHelper.TryDraw(doc, view, Line.CreateBound(start, end), appearance);
             }
         }
     }

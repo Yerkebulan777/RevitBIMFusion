@@ -12,21 +12,16 @@ internal readonly record struct DimensionTextGlyphMetrics(double Width, double H
 
 internal readonly record struct TextOutline(XYZ Center, XYZ Along, double Width, double Height)
 {
-    internal XYZ Axis => Along.IsZeroLength() ? XYZ.BasisX : Along.Normalize();
+    internal XYZ Axis => Along.Normalize();
 
     internal XYZ Perpendicular => XYZ.BasisZ.CrossProduct(Axis);
 
-    internal static TextOutline FromBottomCenter(
-        XYZ anchor,
-        XYZ along,
-        double width,
-        double height,
-        XYZ? up = null,
-        XYZ? offsetFromAnchor = null)
+    internal static TextOutline FromBottomCenter(XYZ anchor, XYZ along, double width, double height, XYZ? up = null, XYZ? offsetFromAnchor = null)
     {
         XYZ axis = along.IsZeroLength() ? XYZ.BasisX : along.Normalize();
         XYZ perpendicular = up is not null && !up.IsZeroLength() ? up.Normalize() : XYZ.BasisZ.CrossProduct(axis);
         XYZ offset = offsetFromAnchor ?? new XYZ(0, height / 2, 0);
+
         return new TextOutline(
             anchor + (axis * offset.X) + (perpendicular * offset.Y),
             along,

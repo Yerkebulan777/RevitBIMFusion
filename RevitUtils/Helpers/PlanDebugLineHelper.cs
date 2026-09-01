@@ -68,6 +68,36 @@ public static class PlanDebugLineHelper
     }
 
 
+    /// <summary>Стиль и переопределения графики для серии отладочных линий (создаётся один раз на прогон).</summary>
+    public readonly struct PlanDebugLineAppearance
+    {
+        internal PlanDebugLineAppearance(Element lineStyle, OverrideGraphicSettings overrides)
+        {
+            LineStyle = lineStyle;
+            Overrides = overrides;
+        }
+
+        public Element LineStyle { get; }
+
+        public OverrideGraphicSettings Overrides { get; }
+    }
+
+    /// <summary>Подкатегория «Линии», цвет и толщина для <see cref="TryDraw(Document, View, Line, PlanDebugLineAppearance)"/>.
+    /// Требует открытой транзакции.</summary>
+    public static PlanDebugLineAppearance CreateAppearance(Document doc, string styleName, Color color, int lineWeight = ThinWeight)
+    {
+        ElementId styleId = EnsureLineStyle(doc, styleName, color);
+        Element lineStyle = doc.GetElement(styleId);
+        OverrideGraphicSettings overrides = new OverrideGraphicSettings()
+            .SetProjectionLineColor(color)
+            .SetProjectionLineWeight(lineWeight);
+
+        return new PlanDebugLineAppearance(lineStyle, overrides);
+    }
+
+    public static void TryDraw(Document doc, View view, Line line, PlanDebugLineAppearance appearance) =>
+        TryDraw(doc, view, line, appearance.Overrides, appearance.LineStyle);
+
     public static void TryDraw(Document doc, View view, Line line, OverrideGraphicSettings overrides, Element lineStyle)
     {
         Line viewLine = ProjectToViewPlane(line, view);
