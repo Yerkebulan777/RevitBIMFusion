@@ -46,8 +46,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
 
         if (!decision.IsPlaced || !DimensionTextShiftHelper.TrySetTextPosition(dimension, segment, textPosition, decision.RequiresLeader))
         {
-            _ = DimensionTextShiftHelper.TryResetTextPosition(dimension, segment);
-            return false;
+            return !DimensionTextShiftHelper.TryResetTextPosition(dimension, segment);
         }
 
         if (DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
