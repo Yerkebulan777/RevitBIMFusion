@@ -62,6 +62,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
         }
 
         string text = ResolveDisplayText(dimension, segment);
+
         return reference with { Width = text.Length == 0 ? 0 : reference.Width * text.Length / ThreeDigitSample.Length };
     }
 
@@ -181,23 +182,23 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
     private static string ResolveDisplayText(Dimension dimension, DimensionSegment? segment)
     {
         string text = segment is null
-            ? TextOutlineSizing.FormatDisplayText(
-                dimension.Above, dimension.Prefix, dimension.ValueString, dimension.Suffix, dimension.Below)
-            : TextOutlineSizing.FormatDisplayText(
-                segment.Above, segment.Prefix, segment.ValueString, segment.Suffix, segment.Below);
-        if (!string.IsNullOrEmpty(text))
+            ? TextOutlineSizing.FormatDisplayText(dimension.Above, dimension.Prefix, dimension.ValueString, dimension.Suffix, dimension.Below)
+            : TextOutlineSizing.FormatDisplayText(segment.Above, segment.Prefix, segment.ValueString, segment.Suffix, segment.Below);
+
+        if (string.IsNullOrEmpty(text))
         {
-            return text;
+            double? val = segment?.Value ?? (dimension.Segments.IsEmpty ? dimension.Value : null);
+
+            if (!val.HasValue)
+            {
+                return ThreeDigitSample;
+            }
+
+            double mm = UnitManager.FootToMm(val.Value);
+            return Math.Round(mm).ToString();
         }
 
-        double? val = segment?.Value ?? (dimension.Segments.IsEmpty ? dimension.Value : null);
-        if (!val.HasValue)
-        {
-            return ThreeDigitSample;
-        }
-
-        double mm = UnitManager.FootToMm(val.Value);
-        return Math.Round(mm).ToString();
+        return text;
     }
 
     private TextNoteType? GetBaseTextNoteType()
