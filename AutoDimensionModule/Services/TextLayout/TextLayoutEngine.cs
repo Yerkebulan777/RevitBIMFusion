@@ -10,13 +10,12 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
     private const double LeaderStepHeights = 1.5;
     private const int LeaderCells = 6;
 
-    private readonly XYZ _along = Along(_input.Line);
-    private readonly XYZ _perpendicular = Perpendicular(_input.Line);
+    private readonly IReadOnlyList<TextLayoutSegment> _segments = _input.Line.Segments;
+    private readonly (XYZ Along, XYZ Perpendicular, double[] AlongU, double[] AlongShifts, int[] PlacementTiers) _g = Prep(_input);
     private readonly List<Outline> _boxes = [.. _input.Obstacles];
     private readonly List<PlanarSegment> _leaders = [.. _input.LeaderObstacles];
     private readonly TextLayoutDecision[] _decisions = new TextLayoutDecision[_input.Line.Segments.Count];
 
-    // First-fit: каждую цифру слева направо вдоль цепочки в первый свободный слот.
     internal IReadOnlyList<TextLayoutDecision> Run()
     {
         foreach (int index in SortedSegmentIndices())
@@ -29,11 +28,15 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
 
     private TextLayoutDecision PlaceSegment(int index)
     {
-        double segmentLength = _input.Line.Segments[index].Length;
-
-        foreach ((double offset, bool requiresLeader) in GetCandidates(segmentLength))
+        if (_segments[index].Length > _input.GlyphMetrics.Width
+            && TryLeaveDefault(index, out TextLayoutDecision decision))
         {
-            if (TryPlaceCandidate(index, offset, requiresLeader, out TextLayoutDecision decision))
+            return decision;
+        }
+
+        foreach (double offset in LeaderOffsets())
+        {
+            if (TryPlaceLeader(index, offset, out decision))
             {
                 return decision;
             }
@@ -42,57 +45,62 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         return Missed(index);
     }
 
-    private IEnumerable<(double Offset, bool RequiresLeader)> GetCandidates(double segmentLength)
+    private IEnumerable<double> LeaderOffsets()
     {
-        double width = _input.GlyphMetrics.Width;
         double height = _input.GlyphMetrics.Height;
-
-        // 1. На линии без выноски (если пролёт > ширины эталонного bbox)
-        if (segmentLength > width)
-        {
-            yield return (0, false);
-        }
-
-        // 2. Ряды ±2h, ±4h, ±6h с выноской
         foreach (int row in _rows)
         {
-            yield return (row * height, true);
+            yield return row * height;
         }
 
-        // 3. Выносные ячейки 8h..15.5h (только +v, шаг 1.5h)
         for (int cell = 0; cell < LeaderCells; cell++)
         {
-            yield return ((LeaderStartHeights + (cell * LeaderStepHeights)) * height, true);
+            yield return (LeaderStartHeights + (cell * LeaderStepHeights)) * height;
         }
     }
 
-    private bool TryPlaceCandidate(int index, double offset, bool requiresLeader, out TextLayoutDecision decision)
+    private bool TryLeaveDefault(int index, out TextLayoutDecision decision)
     {
-        XYZ origin = _input.Line.Segments[index].Center;
-        XYZ anchor = origin + (_perpendicular * offset);
-        TextOutline outline = _input.GlyphMetrics.CreateProxyOutline(anchor, _along);
-        var box = outline.ToOutline(_input.CutElevation);
-
-        if (HasCollision(box) || (requiresLeader && LeaderCrosses(origin, anchor)))
+        (XYZ segmentCenter, _, TextOutline outline, Outline box) = BuildCandidate(index, offset: 0);
+        if (HasCollision(box))
         {
             decision = default;
             return false;
         }
 
         _boxes.Add(box);
-        if (requiresLeader)
-        {
-            _leaders.Add(new PlanarSegment(origin, anchor));
-        }
-
-        decision = new TextLayoutDecision(index, true, anchor, outline, requiresLeader);
+        decision = new TextLayoutDecision(index, TextLayoutOutcome.LeaveDefault, segmentCenter, outline, false);
         return true;
     }
 
-    // Кандидат пересекает занятый Outline (касание = коллизия).
+    private bool TryPlaceLeader(int index, double offset, out TextLayoutDecision decision)
+    {
+        (XYZ segmentCenter, XYZ anchor, TextOutline outline, Outline box) = BuildCandidate(index, offset);
+        if (HasCollision(box) || LeaderCrosses(segmentCenter, anchor))
+        {
+            decision = default;
+            return false;
+        }
+
+        _boxes.Add(box);
+        _leaders.Add(new PlanarSegment(segmentCenter, anchor));
+        decision = new TextLayoutDecision(index, TextLayoutOutcome.Placed, anchor, outline, true);
+        return true;
+    }
+
+    private (XYZ SegmentCenter, XYZ Anchor, TextOutline Outline, Outline Box) BuildCandidate(int index, double offset)
+    {
+        XYZ segmentCenter = _segments[index].Center;
+        XYZ anchor = segmentCenter
+            + (_g.Along * _g.AlongShifts[index])
+            + (_g.Perpendicular * offset);
+        TextOutline outline = _input.GlyphMetrics.CreateProxyOutline(anchor, _g.Along);
+        Outline box = outline.ToOutline(_input.CutElevation);
+        return (segmentCenter, anchor, outline, box);
+    }
+
     private bool HasCollision(Outline candidate) => _boxes.Exists(box => box.Intersects(candidate, 0));
 
-    // Новая выноска пересекает уже стоящую выноску внутренностями.
     private bool LeaderCrosses(XYZ origin, XYZ anchor)
     {
         foreach (PlanarSegment existing in _leaders)
@@ -106,11 +114,9 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         return false;
     }
 
-    // Индексы пролётов слева направо вдоль линии, tie-breaker — исходный индекс.
     private int[] SortedSegmentIndices()
     {
-        var segments = _input.Line.Segments;
-        int[] order = new int[segments.Count];
+        int[] order = new int[_g.AlongU.Length];
         for (int i = 0; i < order.Length; i++)
         {
             order[i] = i;
@@ -118,29 +124,36 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
 
         Array.Sort(order, (left, right) =>
         {
-            double leftU = segments[left].Center.DotProduct(_along);
-            double rightU = segments[right].Center.DotProduct(_along);
-            int byU = leftU.CompareTo(rightU);
+            int byTier = _g.PlacementTiers[left].CompareTo(_g.PlacementTiers[right]);
+            if (byTier != 0)
+            {
+                return byTier;
+            }
+
+            int byU = _g.AlongU[left].CompareTo(_g.AlongU[right]);
             return byU != 0 ? byU : left.CompareTo(right);
         });
 
         return order;
     }
 
-    // Решение «нет места» для пролёта без свободного слота.
     private static TextLayoutDecision Missed(int index) =>
-        new(index, false, XYZ.Zero, new TextOutline(XYZ.Zero, XYZ.BasisX, 0, 0), false);
+        new(index, TextLayoutOutcome.Missed, XYZ.Zero, new TextOutline(XYZ.Zero, XYZ.BasisX, 0, 0), false);
 
-    // Каноническое направление вдоль линии; BasisX при нулевой длине.
-    private static XYZ Along(TextLayoutLine line) =>
+    private static (XYZ Along, XYZ Perpendicular, double[] AlongU, double[] AlongShifts, int[] PlacementTiers) Prep(TextLayoutInput input)
+    {
+        XYZ along = AlongAxis(input.Line);
+        XYZ perpendicular = PerpendicularAxis(input.Line, along);
+        (double[] alongU, double[] alongShifts, int[] placementTiers) =
+            TextLayoutShortGroups.Plan(input.Line.Segments, along, input.GlyphMetrics.Width);
+        return (along, perpendicular, alongU, alongShifts, placementTiers);
+    }
+
+    private static XYZ AlongAxis(TextLayoutLine line) =>
         line.Along.IsZeroLength() ? XYZ.BasisX : VectorHelper.CanonicalGridDirection(line.Along);
 
-    // Единичный перпендикуляр; запасной вариант — Z × along.
-    private static XYZ Perpendicular(TextLayoutLine line)
-    {
-        XYZ along = Along(line);
-        return line.Perpendicular.IsZeroLength()
+    private static XYZ PerpendicularAxis(TextLayoutLine line, XYZ along) =>
+        line.Perpendicular.IsZeroLength()
             ? XYZ.BasisZ.CrossProduct(along)
             : line.Perpendicular.Normalize();
-    }
 }

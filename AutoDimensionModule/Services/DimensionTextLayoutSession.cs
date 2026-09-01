@@ -32,11 +32,27 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
 
         foreach (TextLayoutDecision decision in engine.Run())
         {
-            if (Write(dimension, handles[decision.SegmentIndex], decision, glyphMetrics) && decision.RequiresLeader)
-            {
-                XYZ segmentCenter = line.Segments[decision.SegmentIndex].Center;
-                _placedLeaders.Add(new PlanarSegment(segmentCenter, decision.Position));
-            }
+            ApplyDecision(dimension, line, handles, glyphMetrics, decision);
+        }
+    }
+
+    private void ApplyDecision(
+        Dimension dimension,
+        TextLayoutLine line,
+        List<DimensionSegment?> handles,
+        DimensionTextGlyphMetrics glyphMetrics,
+        TextLayoutDecision decision)
+    {
+        if (decision.Outcome == TextLayoutOutcome.LeaveDefault)
+        {
+            RegisterPlacedOutline(decision.Outline);
+            return;
+        }
+
+        if (Write(dimension, handles[decision.SegmentIndex], decision, glyphMetrics) && decision.RequiresLeader)
+        {
+            XYZ segmentCenter = line.Segments[decision.SegmentIndex].Center;
+            _placedLeaders.Add(new PlanarSegment(segmentCenter, decision.Position));
         }
     }
 
@@ -44,7 +60,8 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
     {
         XYZ textPosition = new(decision.Position.X, decision.Position.Y, hosts.CutElevation);
 
-        if (!decision.IsPlaced || !DimensionTextShiftHelper.TrySetTextPosition(dimension, segment, textPosition, decision.RequiresLeader))
+        if (decision.Outcome != TextLayoutOutcome.Placed
+            || !DimensionTextShiftHelper.TrySetTextPosition(dimension, segment, textPosition, decision.RequiresLeader))
         {
             return !DimensionTextShiftHelper.TryResetTextPosition(dimension, segment);
         }
@@ -53,16 +70,20 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         {
             XYZ confirmedPosition = new(position.X, position.Y, hosts.CutElevation);
             TextOutline placed = glyphMetrics.CreateProxyOutline(confirmedPosition, decision.Outline.Along);
-            var placedOutline = placed.ToOutline(hosts.CutElevation);
-            placedTextOutlines.Add(placed);
-            _placedOutlines.Add(placedOutline);
+            RegisterPlacedOutline(placed);
         }
         else
         {
-            placedTextOutlines.Add(decision.Outline);
+            RegisterPlacedOutline(decision.Outline);
         }
 
         return true;
+    }
+
+    private void RegisterPlacedOutline(TextOutline outline)
+    {
+        placedTextOutlines.Add(outline);
+        _placedOutlines.Add(outline.ToOutline(hosts.CutElevation));
     }
 
     internal void DrawPlacedOutlines(ViewPlan view)

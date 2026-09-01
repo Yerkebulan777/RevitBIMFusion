@@ -17,10 +17,10 @@ Full algorithms live in [`Docs/`](Docs) — here only the term, one-line meaning
 | **DimensionPlacement** | Module Dimension placement. Внешний вход — `Place` (void): порядок + TryCreate + Text layout. TX, Policy.Apply, Session seed, debug — у координатора. | `AutoDimensionModule/Services/DimensionPlacement.cs` |
 | **DimensionPlacer** | Внутренний seam порядка внутри Dimension placement: `Plan` tes-linked, снаружи не торчит. | `AutoDimensionModule/Services/DimensionPlacer.cs` |
 | **ExistingLinearDimensionPolicy** | Linear dims on the view in `Apply`: locked or Grid>others → keep + text Outline into collisions; else Delete. **Do not add new tests.** | `AutoDimensionModule/Services/ExistingLinearDimensionPolicy.cs` |
-| **Text layout** | First-fit раскладка подписей: линия → ряды → выноска; эталон `000`, seed — locked `TextPosition`. Session — Revit adapter. | [`Docs/AutoDimension-TextLayout.md`](Docs/AutoDimension-TextLayout.md) |
+| **Text layout** | First-fit: `TextLayoutShortGroups.Plan` (сдвиг `u`, tiers) → `TextLayoutEngine` (ряды, выноски). Session — Revit adapter. | [`Docs/AutoDimension-TextLayout.md`](Docs/AutoDimension-TextLayout.md) |
 | **Создание размера (TryCreate)** | Общий контракт периметра и помещений: вынос концов, отбор граней, Outline-полоса Id. | [`Docs/AutoDimension.md` → «Создание размера»](Docs/AutoDimension.md) |
 
-_Avoid (removed / not a seam):_ `DimensionClassSpans` — FIT/SHORT живут в TextLayoutEngine; `DimensionCreator` — pass-through Place, глубина в TryCreate и Text layout Session.
+_Avoid (removed / not a seam):_ `DimensionClassSpans` — заменён `TextLayoutShortGroups`; `DimensionCreator` — pass-through Place, глубина в TryCreate и Text layout Session.
 
 ## Foundation
 
