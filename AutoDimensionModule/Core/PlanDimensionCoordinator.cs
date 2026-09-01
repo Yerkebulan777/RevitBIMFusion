@@ -65,8 +65,6 @@ public static class PlanDimensionCoordinator
             if (TransactionHelper.CreateTransaction(doc, "Auto Dimension", () =>
                 {
                     PlanDebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: [DimensionTextLayoutSession.PlacedOutlineName]);
-                    // Стили не удаляем: Revit не переживает Delete+NewSubcategory того же имени
-                    // в одной TX — подкатегории пропадают, хотя DetailLine уже нарисованы.
 
                     TextOutlineSizing outlineSizing = textWidthMeasurer.MeasureReferenceOutline();
 
