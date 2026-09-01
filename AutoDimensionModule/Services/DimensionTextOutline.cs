@@ -10,7 +10,8 @@ internal readonly record struct DimensionTextGlyphMetrics(double Width, double H
         XYZ axis = along.IsZeroLength() ? XYZ.BasisX : VectorHelper.CanonicalGridDirection(along);
         XYZ up = XYZ.BasisZ.CrossProduct(axis);
         XYZ alongOffset = axis * ReferenceCenterFromCoord.X;
-        XYZ upOffset = up * ReferenceCenterFromCoord.Y;
+        // У Dimension.TextPosition поперечная сторона якоря обратна TextNote.Coord.
+        XYZ upOffset = up * -ReferenceCenterFromCoord.Y;
         XYZ center = dragPoint + alongOffset + upOffset;
         return new TextOutline(center, axis, Width, Height);
     }

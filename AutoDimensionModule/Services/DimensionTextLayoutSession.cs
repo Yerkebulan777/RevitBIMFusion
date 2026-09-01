@@ -10,7 +10,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
     internal const string PlacedOutlineName = "11 DIM Place";
     private static readonly Color _placedOutlineColor = new(0, 200, 0);
     private readonly List<PlanarSegment> _placedLeaders = [];
-    private readonly List<TextOutline> _placedOutlines = [];
+    private readonly List<Outline> _placedOutlines = [];
 
     internal void Place(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
     {
@@ -53,8 +53,9 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         {
             XYZ confirmedPosition = new(position.X, position.Y, hosts.CutElevation);
             TextOutline placed = glyphMetrics.CreateProxyOutline(confirmedPosition, decision.Outline.Along);
+            Outline placedOutline = placed.ToOutline(hosts.CutElevation);
             placedTextOutlines.Add(placed);
-            _placedOutlines.Add(placed);
+            _placedOutlines.Add(placedOutline);
         }
         else
         {
@@ -72,11 +73,9 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
 
         DebugLineHelper.PlanDebugLineAppearance appearance = DebugLineHelper.CreateAppearance(doc, PlacedOutlineName, _placedOutlineColor);
 
-        foreach (TextOutline outline in _placedOutlines)
+        foreach (Outline outline in _placedOutlines)
         {
-            var box = outline.ToOutline(cutZ);
-
-            XYZ[] corners = PlanOutline.Corners(box, cutZ);
+            XYZ[] corners = PlanOutline.Corners(outline, cutZ);
 
             for (int idx = 0; idx < corners.Length; idx++)
             {
