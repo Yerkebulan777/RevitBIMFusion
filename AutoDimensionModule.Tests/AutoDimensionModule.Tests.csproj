@@ -24,8 +24,6 @@
         <Compile Include="..\CommonUtils\Helpers\StringHelper.cs" Link="CommonUtils\StringHelper.cs" />
         <Compile Include="..\RevitUtils\Helpers\LinkCleanupPolicy.cs" Link="RevitUtils\LinkCleanupPolicy.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomLineCornerJoin.cs" Link="Services\RoomLineCornerJoin.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\RoomLineMinimumOffset.cs" Link="Services\RoomLineMinimumOffset.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\RoomBoundaryCullPolicy.cs" Link="Services\RoomBoundaryCullPolicy.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomBoundaryPlanProbe.cs" Link="Services\RoomBoundaryPlanProbe.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomHoleGridReach.cs" Link="Services\RoomHoleGridReach.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionLineIds.cs" Link="Services\DimensionLineIds.cs" />

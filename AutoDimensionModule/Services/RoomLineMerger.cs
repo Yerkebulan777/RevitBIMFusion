@@ -6,7 +6,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal static partial class RoomLineMerger
+internal static class RoomLineMerger
 {
     private static readonly double _invisibleMergePerpFt = UnitManager.MmToFoot(DimensionThresholds.InvisibleMergePerpMm);
 
@@ -170,7 +170,8 @@ internal static partial class RoomLineMerger
         double perpOffset = ((frame.PerpOffset * frameWeight) + (itemPerpOffset * itemWeight)) / (frameWeight + itemWeight);
         if (applyMinimumOffset)
         {
-            perpOffset = ResolveMinimumOffset(perpOffset, frame, item);
+            perpOffset = RaiseToMinimumOffset(perpOffset, frame, frame.Perpendicular);
+            perpOffset = RaiseToMinimumOffset(perpOffset, item, frame.Perpendicular);
         }
 
         var segments = new List<RoomBoundarySegment>(frame.Segments.Count + item.Segments.Count);
@@ -186,19 +187,10 @@ internal static partial class RoomLineMerger
             segments);
     }
 
-    private static double ResolveMinimumOffset(double averagedPerpOffset, RoomLine frame, RoomLine item)
+    private static double RaiseToMinimumOffset(double averagedPerpOffset, RoomLine line, XYZ framePerpendicular)
     {
-        var constraints = new List<MinimumOffsetConstraint>(frame.Segments.Count + item.Segments.Count);
-        AddMinimumOffsetConstraints(frame, frame.Perpendicular, constraints);
-        AddMinimumOffsetConstraints(item, frame.Perpendicular, constraints);
-        return ResolveMinimumOffset(averagedPerpOffset, constraints);
-    }
+        double resolved = averagedPerpOffset;
 
-    private static void AddMinimumOffsetConstraints(
-        RoomLine line,
-        XYZ framePerpendicular,
-        List<MinimumOffsetConstraint> constraints)
-    {
         foreach (RoomBoundarySegment segment in line.Segments)
         {
             XYZ boundaryMidpoint = segment.Segment.Evaluate(0.5, true);
@@ -211,10 +203,10 @@ internal static partial class RoomLineMerger
                 line.Perpendicular.X,
                 line.Perpendicular.Y);
 
-            constraints.Add(new MinimumOffsetConstraint(
-                boundaryPerpOffset,
-                UnitManager.MmToFoot(standardOffsetMm)));
+            resolved = Math.Max(resolved, boundaryPerpOffset + (UnitManager.MmToFoot(standardOffsetMm) / 2.0));
         }
+
+        return resolved;
     }
 
     private static double Length(RoomLine line) => line.AlongMax - line.AlongMin;

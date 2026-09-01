@@ -6,7 +6,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal static partial class RoomBoundaryFilter
+internal static class RoomBoundaryFilter
 {
     private static readonly double _sharedLengthTolerance = UnitManager.MmToFoot(DimensionThresholds.SharedBoundaryLengthToleranceMm);
 
@@ -33,7 +33,7 @@ internal static partial class RoomBoundaryFilter
             RoomLine line = holeResolvedLines[lineIndex];
             double lineLengthMm = alongLengthMm[lineIndex];
 
-            if (ShouldCullSharedDuplicate(lineLengthMm)
+            if (lineLengthMm <= DimensionThresholds.SharedBoundaryKeepLengthMm
                 && UnitManager.FootSqToMeterSq(line.Dominant.Room.AreaFtSq) < DimensionThresholds.SmallRoomAreaM2
                 && HasLosingOppositeSide(
                     byBoundaryElement,
@@ -72,7 +72,7 @@ internal static partial class RoomBoundaryFilter
                 continue;
             }
 
-            if (ShouldCullByWeight(lineLengthMm, line.Weight.MinLengthMmForWeight()))
+            if (lineLengthMm < line.Weight.MinLengthMmForWeight())
             {
                 continue;
             }
@@ -217,7 +217,7 @@ internal static partial class RoomBoundaryFilter
             line.AlongMax,
             line.PerpOffset);
 
-        if (!IsNestedOffsetGapAllowed(UnitManager.FootToWholeMm(Math.Abs(perpOffset - cover.PerpOffset))))
+        if (UnitManager.FootToWholeMm(Math.Abs(perpOffset - cover.PerpOffset)) > DimensionThresholds.NestedOppositeMaxGapMm)
         {
             return false;
         }
@@ -253,4 +253,17 @@ internal static partial class RoomBoundaryFilter
         double lengthMm = UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
         return DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, lengthMm, normal.X, normal.Y);
     }
+
+    private static bool LosesByRoomsThenLengthThenArea(
+        int roomCount,
+        double lengthMm,
+        double roomAreaSum,
+        int otherRoomCount,
+        double otherLengthMm,
+        double otherRoomAreaSum) =>
+        otherRoomCount != roomCount
+            ? otherRoomCount > roomCount
+            : otherLengthMm != lengthMm
+                ? otherLengthMm > lengthMm
+                : otherRoomAreaSum - roomAreaSum > 1e-9;
 }
