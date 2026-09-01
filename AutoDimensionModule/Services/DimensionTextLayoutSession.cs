@@ -29,6 +29,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         var input = new TextLayoutInput(line, sizing, obstacles, _placedLeaders, hosts.CutElevation);
 
         var engine = new TextLayoutEngine(input);
+
         foreach (TextLayoutDecision decision in engine.Run())
         {
             if (Write(dimension, handles[decision.SegmentIndex], decision, glyphMetrics) && decision.RequiresLeader)
