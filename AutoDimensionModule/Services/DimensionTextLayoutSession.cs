@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
 using GeometryUtils;
 using RevitUtils.Helpers;
@@ -20,29 +19,19 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         XYZ perpendicular = new(context.Perpendicular.X, context.Perpendicular.Y, 0);
 
         TextOutlineSizing sizing = textWidthMeasurer.MeasureReferenceOutline();
+        DimensionTextGlyphMetrics glyphMetrics = textWidthMeasurer.ResolveGlyphMetrics(dimension);
 
         var line = new TextLayoutLine(along, perpendicular, layoutSegments);
 
         List<Outline> obstacles = hosts.CollectObstacles(along);
         obstacles.AddRange(placedTextOutlines.ConvertAll(text => text.ToOutline(hosts.CutElevation)));
 
-        var glyphMetrics = new DimensionTextGlyphMetrics[line.Segments.Count];
-
-        double[] widths = new double[line.Segments.Count];
-
-        for (int idx = 0; idx < line.Segments.Count; idx++)
-        {
-            DimensionTextGlyphMetrics metrics = textWidthMeasurer.MeasureGlyphMetrics(dimension, handles[idx]);
-            glyphMetrics[idx] = metrics;
-            widths[idx] = metrics.Width;
-        }
-
-        var input = new TextLayoutInput(line, sizing, widths, obstacles, _placedLeaders, hosts.CutElevation);
+        var input = new TextLayoutInput(line, sizing, obstacles, _placedLeaders, hosts.CutElevation);
 
         var engine = new TextLayoutEngine(input);
         foreach (TextLayoutDecision decision in engine.Run())
         {
-            if (Write(dimension, handles[decision.SegmentIndex], decision, glyphMetrics[decision.SegmentIndex]) && decision.RequiresLeader)
+            if (Write(dimension, handles[decision.SegmentIndex], decision, glyphMetrics) && decision.RequiresLeader)
             {
                 _placedLeaders.Add(new PlanarSegment(line.Segments[decision.SegmentIndex].Center, decision.Position));
             }
@@ -76,7 +65,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
     {
         Document doc = view.Document;
         double minLength = doc.Application.ShortCurveTolerance;
-        double cutZ = PlanDimensionSettings.CutZ;
+        double cutZ = hosts.CutElevation;
 
         Element style = doc.GetElement(PlanDebugLineHelper.EnsureLineStyle(doc, PlacedOutlineName, _placedOutlineColor));
 

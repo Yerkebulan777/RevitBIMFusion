@@ -2,30 +2,7 @@ using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Services;
 
-internal readonly record struct TextOutlineSizing(double Width, double Height, double Clearance = 0)
-{
-    internal static string FormatDisplayText(string above, string prefix, string value, string suffix, string below)
-    {
-        var lines = new List<string>(3);
-        if (!string.IsNullOrEmpty(above))
-        {
-            lines.Add(above);
-        }
-
-        string valueLine = string.Concat(prefix, value, suffix);
-        if (!string.IsNullOrEmpty(valueLine))
-        {
-            lines.Add(valueLine);
-        }
-
-        if (!string.IsNullOrEmpty(below))
-        {
-            lines.Add(below);
-        }
-
-        return string.Join(Environment.NewLine, lines);
-    }
-}
+internal readonly record struct TextOutlineSizing(double Width, double Height, double Clearance = 0);
 
 internal readonly record struct DimensionTextGlyphMetrics(double Width, double Height, double TextOffset, XYZ? CenterFromBottomAnchor = null)
 {

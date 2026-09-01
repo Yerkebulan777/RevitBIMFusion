@@ -39,7 +39,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
     private bool TryOnLine(int index)
     {
         TextLayoutSegment segment = _input.Line.Segments[index];
-        double width = _input.TextWidths[index];
+        double width = _input.Sizing.Width;
         double height = _input.Sizing.Height;
 
         return segment.Length >= width + (2 * _epsilonFt)
@@ -49,7 +49,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
     // Ряды ±2h, ±4h, ±6h с выноской; первый свободный.
     private bool TryOnRows(int index)
     {
-        double width = _input.TextWidths[index];
+        double width = _input.Sizing.Width;
         double height = _input.Sizing.Height;
         foreach (int row in _rows)
         {
@@ -65,7 +65,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
     // Шесть ячеек на +offset с выноской: 8h, шаг 1.5h.
     private bool TryOnLeader(int index)
     {
-        double width = _input.TextWidths[index];
+        double width = _input.Sizing.Width;
         double height = _input.Sizing.Height;
 
         for (int cell = 0; cell < LeaderCells; cell++)

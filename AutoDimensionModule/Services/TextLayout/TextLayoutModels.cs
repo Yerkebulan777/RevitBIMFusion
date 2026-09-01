@@ -17,7 +17,6 @@ internal readonly record struct TextLayoutDecision(
 internal sealed record TextLayoutInput(
     TextLayoutLine Line,
     TextOutlineSizing Sizing,
-    IReadOnlyList<double> TextWidths,
     IReadOnlyList<Outline> Obstacles,
     IReadOnlyList<PlanarSegment> LeaderObstacles,
     double CutElevation);

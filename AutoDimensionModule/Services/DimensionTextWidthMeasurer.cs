@@ -19,6 +19,9 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
 
     private const string ThreeDigitSample = "000";
 
+    // Единая ширина глифа на прогон: эталон «000» плюс половина цифры на запас.
+    private const double SampleDigits = 3.5;
+
     private TextNoteType? _baseTextNoteType;
     private bool _baseTextNoteTypeResolved;
     private TextOutlineSizing? _referenceOutline;
@@ -53,17 +56,14 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
         return outline;
     }
 
-    internal DimensionTextGlyphMetrics MeasureGlyphMetrics(Dimension dimension, DimensionSegment? segment)
+    internal DimensionTextGlyphMetrics ResolveGlyphMetrics(Dimension dimension)
     {
-        long typeId = ElementIdHelper.GetRaw(dimension.DimensionType.Id);
-        if (!_referenceGlyphs.TryGetValue(typeId, out DimensionTextGlyphMetrics reference))
-        {
-            throw new InvalidOperationException($"Не удалось замерить эталон «000» для типа «{dimension.DimensionType.Name}».");
-        }
+        DimensionType dimensionType = dimension.DimensionType;
 
-        string text = ResolveDisplayText(dimension, segment);
+        // Кэш наполняется идемпотентно: порядок вызовов с MeasureReferenceOutline не важен.
+        EnsureReferenceGlyphs([dimensionType,]);
 
-        return reference with { Width = text.Length == 0 ? 0 : reference.Width * text.Length / ThreeDigitSample.Length };
+        return _referenceGlyphs[ElementIdHelper.GetRaw(dimensionType.Id)];
     }
 
     private void EnsureReferenceGlyphs(IEnumerable<DimensionType> types)
@@ -110,21 +110,22 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
     private void StoreReferenceGlyph(DimensionType dimensionType)
     {
         string typeName = dimensionType.Name;
-        long typeId = ElementIdHelper.GetRaw(dimensionType.Id);
 
-        if (TryReadTypeAppearance(dimensionType, out double height, out double textOffset))
+        if (!TryReadTypeAppearance(dimensionType, out double height, out double textOffset))
         {
-            (TextNote note, BoundingBoxXYZ box) = CreateReferenceNote(dimensionType);
-
-            double width = note.Width * view.Scale;
-
-            if (width > 0)
-            {
-                _referenceGlyphs[typeId] = new DimensionTextGlyphMetrics(width, height, textOffset, CenterFromBottomAnchor(note, box));
-            }
+            throw new InvalidOperationException($"Не читаются TEXT_SIZE / TEXT_DIST_TO_LINE у типа «{typeName}».");
         }
 
-        throw new InvalidOperationException($"TextNote.Width ≤ 0 для типа «{typeName}» (эталон «{ThreeDigitSample}»).");
+        (TextNote note, BoundingBoxXYZ box) = CreateReferenceNote(dimensionType);
+
+        double width = note.Width * view.Scale * SampleDigits / ThreeDigitSample.Length;
+
+        if (width <= 0)
+        {
+            throw new InvalidOperationException($"TextNote.Width ≤ 0 для типа «{typeName}» (эталон «{ThreeDigitSample}»).");
+        }
+
+        _referenceGlyphs[ElementIdHelper.GetRaw(dimensionType.Id)] = new DimensionTextGlyphMetrics(width, height, textOffset, CenterFromBottomAnchor(note, box));
     }
 
     private (TextNote Note, BoundingBoxXYZ Box) CreateReferenceNote(DimensionType dimensionType)
@@ -177,28 +178,6 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
         }
 
         return false;
-    }
-
-    private static string ResolveDisplayText(Dimension dimension, DimensionSegment? segment)
-    {
-        string text = segment is null
-            ? TextOutlineSizing.FormatDisplayText(dimension.Above, dimension.Prefix, dimension.ValueString, dimension.Suffix, dimension.Below)
-            : TextOutlineSizing.FormatDisplayText(segment.Above, segment.Prefix, segment.ValueString, segment.Suffix, segment.Below);
-
-        if (string.IsNullOrEmpty(text))
-        {
-            double? val = segment?.Value ?? (dimension.Segments.IsEmpty ? dimension.Value : null);
-
-            if (!val.HasValue)
-            {
-                return ThreeDigitSample;
-            }
-
-            double mm = UnitManager.FootToMm(val.Value);
-            return Math.Round(mm).ToString();
-        }
-
-        return text;
     }
 
     private TextNoteType? GetBaseTextNoteType()
