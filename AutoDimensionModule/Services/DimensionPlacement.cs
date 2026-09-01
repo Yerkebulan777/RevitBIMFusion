@@ -47,15 +47,10 @@ internal static class DimensionPlacement
         }
     }
 
-    private static Batch Build(
-        IReadOnlyList<ContourLine> perimeterLines,
-        IReadOnlyList<RoomLine> roomLines,
-        DimensionType horizontalType,
-        DimensionType verticalType,
-        double cutZ)
+    private static Batch Build(IReadOnlyList<ContourLine> perimeterLines, IReadOnlyList<RoomLine> roomLines, DimensionType horizontalType, DimensionType verticalType, double cutZ)
     {
-        var perimeterPlacements = new List<DimensionLine>(perimeterLines.Count);
         var roomPlacements = new List<DimensionLine>(roomLines.Count);
+        var perimeterPlacements = new List<DimensionLine>(perimeterLines.Count);
         var requests = new List<DimensionPlacementRequest>(perimeterLines.Count + roomLines.Count);
 
         int index = 0;
