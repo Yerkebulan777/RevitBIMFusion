@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
 using GeometryUtils;
 using RevitUtils.Helpers;
@@ -71,10 +72,11 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         return true;
     }
 
-    internal void DrawPlacedOutlines(ViewPlan view, double cutZ)
+    internal void DrawPlacedOutlines(ViewPlan view)
     {
         Document doc = view.Document;
         double minLength = doc.Application.ShortCurveTolerance;
+        double cutZ = PlanDimensionSettings.CutZ;
 
         Element style = doc.GetElement(PlanDebugLineHelper.EnsureLineStyle(doc, PlacedOutlineName, _placedOutlineColor));
 

@@ -2,10 +2,10 @@
 
 Ribbon Auto Dimension → диалог типов размеров → `AutoDimensionCommand` → `PlanDimensionCoordinator.Execute`.
 Только активный `ViewPlan` (Floor Plan, `Discipline` Architectural, ориентация Project North) + `GenLevel`.
-Сразу после этой проверки `Execute` один раз считает `cutZ = LevelHelper.GetCutPlaneElevation(view)` (секущая Cut Plane) и передаёт её в `PlanHostSnapshot.Collect` и debug Outline; повторно секущую не читают.
+После диалога типов `Execute` один раз заполняет `PlanDimensionSettings` (`CutZ` = `LevelHelper.GetCutPlaneElevation(view)`, типы H/V); сервисы читают оттуда, повторно секущую не считают.
 Оси Grid не участвуют, кроме дотяга `RoomHole` (шаги 3 и 7).
 
-Перед конвейером — WPF-диалог: пользователь выбирает существующие линейные типы документа отдельно для горизонтальных и вертикальных размеров. Тип `RevitBIMFusion DIM` не создаётся. Настройки пишутся в `%USERPROFILE%\Documents\RevitBIMFusion\AutoDimension\PlanDimensionSettings.xml`. Отмена диалога — `Result.Cancelled`, конвейер не запускается.
+Перед конвейером — WPF-диалог: пользователь выбирает существующие линейные типы документа отдельно для горизонтальных и вертикальных размеров. Тип `RevitBIMFusion DIM` не создаётся. Отмена диалога — `Result.Cancelled`, конвейер не запускается.
 
 Результат — линейные размеры выбранных типов по `DimensionElementIds` и тонкие debug-`DetailLine`: зелёный прямоугольник Outline новых текстов (`11 DIM Place`), вес `PlanDebugLineHelper.ThinWeight` = 1. Прошлые debug-линии этого стиля снимаются при запуске. После Commit на виде выделяются элементы offset-сторон периметра (`DimensionElementIds`).
 
@@ -54,8 +54,8 @@ Ribbon Auto Dimension → диалог типов размеров → `AutoDime
 
 `PlanDimensionCoordinator.Execute`:
 
-- `cutZ = LevelHelper.GetCutPlaneElevation(view)` (секущая Cut Plane), сразу после того как handler подтвердил Floor Plan.
 - Диалог типов размеров (вне TX): существующие линейные типы документа, отдельно горизонталь и вертикаль; отмена — без конвейера.
+- `PlanDimensionSettings` (`CutZ`, типы H/V) — секущая Cut Plane и типы на весь прогон.
 - Стадия 1 вне TX размеров: `ClearRoomPolygonCache` → 1.1 сбор с откатом вида → `BuildPerimeter` (Finder → Contour → Offset). Детали — [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md).
 - TX `Room Bounding`: `RoomBoundingFilter.Apply` + **Commit** (авто-regen помещений; on у видимых ≥ 100 мм и утеплителя остаётся). Стадии 2 / 3 / 6 / 7 — в памяти. Явный `Document.Regenerate` не нужен. Детали — [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md).
 - TX размеров: снятие прошлых debug-линий `11 DIM Place` → `ExistingLinearDimensionPolicy.Apply` (линейные: Grid≥прочих или `IsLocked` оставить, иначе удалить; у цепочки `IsLocked` бросает — как unlocked; Outline locked в сеанс коллизий) → `DimensionPlacement.Place` (порядок `DimensionPlacer.Plan`: периметр → внутренние горизонтальные → внутренние вертикальные, внутри группы больше уникальных BoundElementId на длину линии первыми; TryCreate + Text layout → «Создание размера» ниже) → **Commit**. Undo размеров не снимает RB on. Повторный запуск удаляет незаблокированные линейные без большинства Grid; осевые, угловые, радиальные, спот и заблокированные не трогает.
@@ -66,7 +66,7 @@ Ribbon Auto Dimension → диалог типов размеров → `AutoDime
 
 Единый контракт для периметра и помещений; точки вызова — шаг 8 [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) и шаг 7 [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md).
 
-- Вход: линия (offset-сторона периметра или финальная `RoomLine`), `DimensionElementIds`, тип размера из `DimensionPlacement.ForDirection`. Горизонтальный — если `|Direction.X| ≥ |Direction.Y|` (ось X плана при Project North), иначе вертикальный.
+- Вход: линия (offset-сторона периметра или финальная `RoomLine`), `DimensionElementIds`, тип размера из `PlanDimensionSettings` (`ForDirection`). Горизонтальный — если `|Direction.X| ≥ |Direction.Y|` (ось X плана при Project North), иначе вертикальный.
 - До `NewDimension` линия удлиняется на `DimensionLineOverhangMm` (50 мм) с каждого конца; отсев ссылок — по линии **до** выноса (overhang на набор ссылок не влияет).
 - До сбора граней из Id остаются стены (`OST_Walls`) и колонны (`OST_StructuralColumns`) с `LevelId` = `view.GenLevel`; прочие категории и элементы других этажей пропускаются.
 - Грань → reference, только если её Z пересекает view range (`TopClipPlane`…`ViewDepthPlane`); грани за пределами заданной линии отсекаются (центр грани, не `PlanarFace.Origin`, проекция на ось, до overhang).

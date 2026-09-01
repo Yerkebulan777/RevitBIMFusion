@@ -1,9 +1,13 @@
+using Autodesk.Revit.DB;
+
 namespace AutoDimensionModule.Models;
 
-/// <summary>Настройки команды, сохраняемые между запусками в XML-файле.</summary>
-public sealed class PlanDimensionSettings
+/// <summary>Контекст прогона Auto Dimension: секущая и типы H/V. Заполняется в Execute после диалога.</summary>
+internal static class PlanDimensionSettings
 {
-    public string HorizontalDimensionTypeName { get; set; } = string.Empty;
+    public static double CutZ;
 
-    public string VerticalDimensionTypeName { get; set; } = string.Empty;
+    public static DimensionType HorizontalType = null!;
+
+    public static DimensionType VerticalType = null!;
 }

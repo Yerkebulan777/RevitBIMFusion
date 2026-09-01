@@ -1,11 +1,12 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Services;
 
 // Revit-часть disposition: Facts (в т.ч. IsLocked у цепочек) + outlines + Apply на виде; Decide — в Policy.cs.
 internal static partial class ExistingLinearDimensionPolicy
 {
-    internal static List<TextOutline> Apply(View view, TextOutlineSizing sizing, double cutZ)
+    internal static List<TextOutline> Apply(View view, TextOutlineSizing sizing)
     {
         var lockedOutlines = new List<TextOutline>();
         var deleteIds = new List<ElementId>();
@@ -16,7 +17,7 @@ internal static partial class ExistingLinearDimensionPolicy
             ExistingLinearDimensionDisposition disposition = Decide(ReadFacts(dimension));
             if (disposition == ExistingLinearDimensionDisposition.CollectOutlines)
             {
-                CollectLockedOutlines(dimension, sizing, lockedOutlines, cutZ);
+                CollectLockedOutlines(dimension, sizing, lockedOutlines);
                 continue;
             }
 
@@ -52,8 +53,7 @@ internal static partial class ExistingLinearDimensionPolicy
     internal static void CollectLockedOutlines(
         Dimension dimension,
         TextOutlineSizing sizing,
-        List<TextOutline> outlines,
-        double cutZ)
+        List<TextOutline> outlines)
     {
         XYZ along = dimension.Curve is Line curve ? new XYZ(curve.Direction.X, curve.Direction.Y, 0) : XYZ.BasisX;
         bool anySegment = false;
@@ -62,14 +62,14 @@ internal static partial class ExistingLinearDimensionPolicy
             anySegment = true;
             if (DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
             {
-                TextOutline outline = CreateLockedOutline(position, along, sizing, cutZ);
+                TextOutline outline = CreateLockedOutline(position, along, sizing);
                 outlines.Add(outline);
             }
         }
 
         if (!anySegment && DimensionTextPositions.TryRead(dimension, segment: null, out XYZ whole))
         {
-            TextOutline outline = CreateLockedOutline(whole, along, sizing, cutZ);
+            TextOutline outline = CreateLockedOutline(whole, along, sizing);
             outlines.Add(outline);
         }
     }
@@ -113,9 +113,9 @@ internal static partial class ExistingLinearDimensionPolicy
         }
     }
 
-    private static TextOutline CreateLockedOutline(XYZ position, XYZ along, TextOutlineSizing sizing, double cutZ)
+    private static TextOutline CreateLockedOutline(XYZ position, XYZ along, TextOutlineSizing sizing)
     {
-        XYZ point = new(position.X, position.Y, cutZ);
+        XYZ point = new(position.X, position.Y, PlanDimensionSettings.CutZ);
         return TextOutline.FromBottomCenter(point, Canonical(along), sizing.Width, sizing.Height);
     }
 

@@ -21,8 +21,6 @@ public static class PlanDimensionCoordinator
     {
         Document doc = view.Document;
 
-        double cutZ = LevelHelper.GetCutPlaneElevation(view);
-
         List<DimensionType> dimensionTypes = CollectLinearDimensionTypes(doc);
 
         if (dimensionTypes.Count == 0)
@@ -30,8 +28,7 @@ public static class PlanDimensionCoordinator
             return DimensionResult.Failure("Не удалось найти ни одного типа для линейных размеров.");
         }
 
-        PlanDimensionSettings settings = PlanDimensionSettingsStore.Load();
-        var dialog = new PlanDimensionDialog(dimensionTypes, settings);
+        var dialog = new PlanDimensionDialog(dimensionTypes);
 
         if (dialog.ShowDialog() != true
             || dialog.HorizontalDimensionType is not DimensionType horizontalType
@@ -40,32 +37,31 @@ public static class PlanDimensionCoordinator
             return DimensionResult.Cancelled();
         }
 
-        settings.HorizontalDimensionTypeName = horizontalType.Name;
-        settings.VerticalDimensionTypeName = verticalType.Name;
-
-        PlanDimensionSettingsStore.Save(settings);
-
-        var textWidthMeasurer = new DimensionTextWidthMeasurer(doc, view, [horizontalType, verticalType,]);
-
-        GeometryHelper.ClearRoomPolygonCache();
-
-        IList<Element> collected = ViewHelper.CollectVisibleElements(doc, view, _collectCategories);
-
-        var hosts = PlanHostSnapshot.Collect(view, cutZ);
-
-        IReadOnlyList<ContourLine> perimeterLines = BuildPerimeter(view, collected, hosts);
-
-        if (perimeterLines.Count == 0)
-        {
-            return DimensionResult.Failure("No exterior perimeter elements found.");
-        }
-
-        List<RoomLine> roomLines = CollectRooms(view, collected, hosts);
-
-        List<ElementId> perimeterElementIds = CollectPerimeterElementIds(doc, perimeterLines);
+        PlanDimensionSettings.CutZ = LevelHelper.GetCutPlaneElevation(view);
+        PlanDimensionSettings.HorizontalType = horizontalType;
+        PlanDimensionSettings.VerticalType = verticalType;
 
         try
         {
+            var textWidthMeasurer = new DimensionTextWidthMeasurer(doc, view, [horizontalType, verticalType,]);
+
+            GeometryHelper.ClearRoomPolygonCache();
+
+            IList<Element> collected = ViewHelper.CollectVisibleElements(doc, view, _collectCategories);
+
+            var hosts = PlanHostSnapshot.Collect(view, PlanDimensionSettings.CutZ);
+
+            IReadOnlyList<ContourLine> perimeterLines = BuildPerimeter(view, collected, hosts);
+
+            if (perimeterLines.Count == 0)
+            {
+                return DimensionResult.Failure("No exterior perimeter elements found.");
+            }
+
+            List<RoomLine> roomLines = CollectRooms(view, collected, hosts);
+
+            List<ElementId> perimeterElementIds = CollectPerimeterElementIds(doc, perimeterLines);
+
             if (TransactionHelper.CreateTransaction(doc, "Auto Dimension", () =>
                 {
                     PlanDebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: [DimensionTextLayoutSession.PlacedOutlineName]);
@@ -74,13 +70,13 @@ public static class PlanDimensionCoordinator
 
                     TextOutlineSizing outlineSizing = textWidthMeasurer.MeasureReferenceOutline();
 
-                    List<TextOutline> lockedOutlines = ExistingLinearDimensionPolicy.Apply(view, outlineSizing, cutZ);
+                    List<TextOutline> lockedOutlines = ExistingLinearDimensionPolicy.Apply(view, outlineSizing);
 
                     var layout = new DimensionTextLayoutSession(textWidthMeasurer, hosts, lockedOutlines);
 
-                    DimensionPlacement.Place(view, layout, perimeterLines, roomLines, horizontalType, verticalType, cutZ);
+                    DimensionPlacement.Place(view, layout, perimeterLines, roomLines);
 
-                    layout.DrawPlacedOutlines(view, cutZ);
+                    layout.DrawPlacedOutlines(view);
                 }))
             {
                 uidoc.Selection.SetElementIds(perimeterElementIds);

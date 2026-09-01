@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
 
 namespace AutoDimensionModule.Services;
@@ -57,9 +58,9 @@ internal static class DimensionTextPositions
     internal static bool TryReadLayoutSegments(
         Dimension dimension,
         List<TextLayoutSegment> segments,
-        List<DimensionSegment?>? handles,
-        double cutZ)
+        List<DimensionSegment?>? handles)
     {
+        double cutZ = PlanDimensionSettings.CutZ;
         bool anySegment = false;
         foreach (DimensionSegment segment in dimension.Segments)
         {

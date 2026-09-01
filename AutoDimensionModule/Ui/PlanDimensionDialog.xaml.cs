@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Models;
 using System.Windows;
 using System.Windows.Input;
 
@@ -8,17 +7,13 @@ namespace AutoDimensionModule.Ui;
 /// <summary>Диалог выбора типов линейных размеров для горизонтальных и вертикальных цепочек.</summary>
 public partial class PlanDimensionDialog : Window
 {
-    private readonly IReadOnlyList<DimensionType> _dimensionTypes;
-
     /// <summary>Выбранные пользователем типы; null, пока диалог не подтверждён.</summary>
     public DimensionType? HorizontalDimensionType { get; private set; }
 
     public DimensionType? VerticalDimensionType { get; private set; }
 
-    public PlanDimensionDialog(IReadOnlyList<DimensionType> dimensionTypes, PlanDimensionSettings settings)
+    public PlanDimensionDialog(IReadOnlyList<DimensionType> dimensionTypes)
     {
-        _dimensionTypes = dimensionTypes;
-
         InitializeComponent();
 
         ComboBoxHorizontalDimensionType.ItemsSource = dimensionTypes;
@@ -26,17 +21,9 @@ public partial class PlanDimensionDialog : Window
         ComboBoxVerticalDimensionType.ItemsSource = dimensionTypes;
         ComboBoxVerticalDimensionType.DisplayMemberPath = nameof(Element.Name);
 
-        ApplySettings(settings);
+        ComboBoxHorizontalDimensionType.SelectedIndex = 0;
+        ComboBoxVerticalDimensionType.SelectedIndex = 0;
     }
-
-    private void ApplySettings(PlanDimensionSettings settings)
-    {
-        ComboBoxHorizontalDimensionType.SelectedItem = FindType(settings.HorizontalDimensionTypeName);
-        ComboBoxVerticalDimensionType.SelectedItem = FindType(settings.VerticalDimensionTypeName);
-    }
-
-    private DimensionType FindType(string name)
-        => _dimensionTypes.FirstOrDefault(type => type.Name == name) ?? _dimensionTypes[0];
 
     private void Ok_Click(object sender, RoutedEventArgs e)
     {

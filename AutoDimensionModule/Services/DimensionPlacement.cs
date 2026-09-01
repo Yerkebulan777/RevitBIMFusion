@@ -19,12 +19,9 @@ internal static class DimensionPlacement
         View view,
         DimensionTextLayoutSession layout,
         IReadOnlyList<ContourLine> perimeterLines,
-        IReadOnlyList<RoomLine> roomLines,
-        DimensionType horizontalType,
-        DimensionType verticalType,
-        double cutZ)
+        IReadOnlyList<RoomLine> roomLines)
     {
-        Batch batch = Build(perimeterLines, roomLines, horizontalType, verticalType, cutZ);
+        Batch batch = Build(perimeterLines, roomLines);
         var layoutSegments = new List<TextLayoutSegment>();
         var handles = new List<DimensionSegment?>();
 
@@ -39,7 +36,7 @@ internal static class DimensionPlacement
                 layoutSegments.Clear();
                 handles.Clear();
 
-                if (DimensionTextPositions.TryReadLayoutSegments(dimension, layoutSegments, handles, cutZ))
+                if (DimensionTextPositions.TryReadLayoutSegments(dimension, layoutSegments, handles))
                 {
                     layout.Place(dimension, request.Layout, layoutSegments, handles);
                 }
@@ -47,7 +44,7 @@ internal static class DimensionPlacement
         }
     }
 
-    private static Batch Build(IReadOnlyList<ContourLine> perimeterLines, IReadOnlyList<RoomLine> roomLines, DimensionType horizontalType, DimensionType verticalType, double cutZ)
+    private static Batch Build(IReadOnlyList<ContourLine> perimeterLines, IReadOnlyList<RoomLine> roomLines)
     {
         var roomPlacements = new List<DimensionLine>(roomLines.Count);
         var perimeterPlacements = new List<DimensionLine>(perimeterLines.Count);
@@ -57,7 +54,7 @@ internal static class DimensionPlacement
         foreach (ContourLine contourLine in perimeterLines)
         {
             XYZ direction = contourLine.Geometry.Direction;
-            DimensionType dimensionType = ForDirection(direction, horizontalType, verticalType);
+            DimensionType dimensionType = ForDirection(direction);
             XYZ planarDirection = new(direction.X, direction.Y, 0);
             perimeterPlacements.Add(new DimensionLine(
                 planarDirection,
@@ -74,13 +71,13 @@ internal static class DimensionPlacement
 
         foreach (RoomLine roomLine in roomLines)
         {
-            if (TryBuildDimensionLine(roomLine, cutZ) is not Line dimLine)
+            if (TryBuildDimensionLine(roomLine) is not Line dimLine)
             {
                 continue;
             }
 
             XYZ direction = dimLine.Direction;
-            DimensionType dimensionType = ForDirection(direction, horizontalType, verticalType);
+            DimensionType dimensionType = ForDirection(direction);
             XYZ planarDirection = new(direction.X, direction.Y, 0);
             roomPlacements.Add(new DimensionLine(
                 planarDirection,
@@ -98,11 +95,13 @@ internal static class DimensionPlacement
         return new Batch(perimeterPlacements, roomPlacements, requests);
     }
 
-    private static DimensionType ForDirection(XYZ direction, DimensionType horizontalType, DimensionType verticalType)
-        => DimensionPlacer.IsHorizontal(direction) ? horizontalType : verticalType;
+    private static DimensionType ForDirection(XYZ direction)
+        => DimensionPlacer.IsHorizontal(direction)
+            ? PlanDimensionSettings.HorizontalType
+            : PlanDimensionSettings.VerticalType;
 
     // Продольные пределы финальные: локальный merge (02), дотяг до стен (03), общий merge (06).
-    private static Line? TryBuildDimensionLine(RoomLine line, double cutZ)
+    private static Line? TryBuildDimensionLine(RoomLine line)
     {
         double span = line.AlongMax - line.AlongMin;
         if (span < 1e-9)
@@ -116,6 +115,6 @@ internal static class DimensionPlacement
             line.AlongMin,
             line.AlongMax,
             line.PerpOffset,
-            cutZ);
+            PlanDimensionSettings.CutZ);
     }
 }
