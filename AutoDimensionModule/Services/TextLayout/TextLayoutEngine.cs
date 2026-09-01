@@ -52,7 +52,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         // 1. На линии без выноски (если пролёт достаточно широкий)
         if (segmentLength >= width + (2 * _epsilonFt))
         {
-            yield return (_input.GlyphMetrics.TextOffset, false);
+            yield return (0, false);
         }
 
         // 2. Ряды ±2h, ±4h, ±6h с выноской
