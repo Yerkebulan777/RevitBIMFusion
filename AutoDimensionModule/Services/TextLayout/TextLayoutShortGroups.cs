@@ -11,21 +11,16 @@ internal enum TextLayoutPlacementTier
 
 internal static class TextLayoutShortGroups
 {
-    internal static (double[] AlongU, double[] AlongShifts, TextLayoutPlacementTier[] PlacementTiers) Plan(IReadOnlyList<TextLayoutSegment> segments, XYZ along, double width)
+    internal static (double[] AlongU, double[] AlongShifts, TextLayoutPlacementTier[] PlacementTiers) BuildPlacementPlan(IReadOnlyList<TextLayoutSegment> segments, XYZ along, double width)
     {
-        double[] alongU = new double[segments.Count];
+        int count = segments.Count;
+        var alongU = new double[count];
 
-        for (int i = 0; i < segments.Count; i++)
+        for (int i = 0; i < count; i++)
         {
             alongU[i] = segments[i].Center.DotProduct(along);
         }
 
-        return Plan(segments, alongU, width);
-    }
-
-    internal static (double[] AlongU, double[] AlongShifts, TextLayoutPlacementTier[] PlacementTiers) Plan(IReadOnlyList<TextLayoutSegment> segments, double[] alongU, double width)
-    {
-        int count = segments.Count;
         var tiers = new TextLayoutPlacementTier[count];
         double[] shifts = new double[count];
         
