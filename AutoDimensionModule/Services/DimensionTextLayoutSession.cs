@@ -8,7 +8,6 @@ namespace AutoDimensionModule.Services;
 internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer textWidthMeasurer, PlanHostSnapshot hosts, List<TextOutline> placedTextOutlines)
 {
     internal const string PlacedOutlineName = "11 DIM Place";
-
     private static readonly Color _placedOutlineColor = new(0, 200, 0);
     private readonly List<PlanarSegment> _placedLeaders = [];
     private readonly List<TextOutline> _placedOutlines = [];
