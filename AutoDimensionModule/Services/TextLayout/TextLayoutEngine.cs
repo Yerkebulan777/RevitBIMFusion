@@ -10,6 +10,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
     private static readonly int[] _rows = [2, 4, -2, -4, 6];
     private const double LeaderStartHeights = 8;
     private const double LeaderStepHeights = 1.5;
+    private const int LeaderCells = 6;
     
     private readonly XYZ _along = Along(_input.Line);
     private readonly XYZ _perpendicular = Perpendicular(_input.Line);

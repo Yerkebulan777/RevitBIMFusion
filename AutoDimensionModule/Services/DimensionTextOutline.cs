@@ -49,7 +49,7 @@ internal readonly record struct TextOutline(XYZ Center, XYZ Along, double Width,
         XYZ? offsetFromAnchor = null)
     {
         XYZ axis = along.IsZeroLength() ? XYZ.BasisX : along.Normalize();
-        XYZ perpendicular = up is { IsZeroLength: false } ? up.Normalize() : XYZ.BasisZ.CrossProduct(axis);
+        XYZ perpendicular = up is not null && !up.IsZeroLength() ? up.Normalize() : XYZ.BasisZ.CrossProduct(axis);
         XYZ offset = offsetFromAnchor ?? new XYZ(0, height / 2, 0);
         return new TextOutline(
             anchor + (axis * offset.X) + (perpendicular * offset.Y),

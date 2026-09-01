@@ -51,8 +51,7 @@ public sealed class AutoDimensiondHandler : IApplicationCommandHandler
 
             message = $"Floor Plan Discipline: Architectural, Orientation: Project North.";
 
-            var coordinator = new PlanDimensionCoordinator();
-            DimensionResult result = coordinator.Execute(uidoc, viewPlan);
+            DimensionResult result = PlanDimensionCoordinator.Execute(uidoc, viewPlan);
 
             if (result.IsSuccess)
             {

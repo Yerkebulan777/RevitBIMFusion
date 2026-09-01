@@ -8,7 +8,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-public sealed class PlanDimensionCoordinator
+public static class PlanDimensionCoordinator
 {
     private static readonly BuiltInCategory[] _collectCategories =
     [
@@ -17,7 +17,7 @@ public sealed class PlanDimensionCoordinator
         BuiltInCategory.OST_RoomSeparationLines,
     ];
 
-    public DimensionResult Execute(UIDocument uidoc, ViewPlan view)
+    public static DimensionResult Execute(UIDocument uidoc, ViewPlan view)
     {
         Document doc = view.Document;
 

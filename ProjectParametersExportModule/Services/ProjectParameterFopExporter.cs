@@ -3,6 +3,7 @@ using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
 using ProjectParametersExportModule.Models;
 using System.Globalization;
+using System.Text;
 
 namespace ProjectParametersExportModule.Services;
 
