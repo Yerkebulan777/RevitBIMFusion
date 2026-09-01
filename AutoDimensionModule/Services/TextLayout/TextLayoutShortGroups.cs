@@ -11,7 +11,7 @@ internal enum TextLayoutPlacementTier
 
 internal static class TextLayoutShortGroups
 {
-    internal static (double[] AlongU, double[] AlongShifts, int[] PlacementTiers) Plan(IReadOnlyList<TextLayoutSegment> segments, XYZ along, double width)
+    internal static (double[] AlongU, double[] AlongShifts, TextLayoutPlacementTier[] PlacementTiers) Plan(IReadOnlyList<TextLayoutSegment> segments, XYZ along, double width)
     {
         double[] alongU = new double[segments.Count];
 
@@ -23,10 +23,10 @@ internal static class TextLayoutShortGroups
         return Plan(segments, alongU, width);
     }
 
-    internal static (double[] AlongU, double[] AlongShifts, int[] PlacementTiers) Plan(IReadOnlyList<TextLayoutSegment> segments, double[] alongU, double width)
+    internal static (double[] AlongU, double[] AlongShifts, TextLayoutPlacementTier[] PlacementTiers) Plan(IReadOnlyList<TextLayoutSegment> segments, double[] alongU, double width)
     {
         int count = segments.Count;
-        int[] tiers = new int[count];
+        var tiers = new TextLayoutPlacementTier[count];
         double[] shifts = new double[count];
         
         if (count == 0)
@@ -39,7 +39,7 @@ internal static class TextLayoutShortGroups
         {
             if (segments[i].Length > width)
             {
-                tiers[i] = (int)TextLayoutPlacementTier.Long;
+                tiers[i] = TextLayoutPlacementTier.Long;
                 i++;
                 continue;
             }
@@ -54,9 +54,9 @@ internal static class TextLayoutShortGroups
 
             int size = i - start;
             int end = start + size - 1;
-            int tier = start == 0 ^ end == count - 1
-                ? (int)TextLayoutPlacementTier.Terminal
-                : (int)TextLayoutPlacementTier.Row;
+            TextLayoutPlacementTier tier = start == 0 ^ end == count - 1
+                ? TextLayoutPlacementTier.Terminal
+                : TextLayoutPlacementTier.Row;
             double runMid = (alongU[start] + alongU[end]) / 2;
             double module = Math.Min((width + (lengthSum / size)) / 3, width);
             int terminalSign = alongU[start == 0 ? start : end].CompareTo(chainMid) is int byEnd and not 0
@@ -68,7 +68,7 @@ internal static class TextLayoutShortGroups
                 int index = start + local;
                 tiers[index] = tier;
                 int rankFromEdge = Math.Min(local + 1, size - local);
-                int sign = tier == (int)TextLayoutPlacementTier.Terminal
+                int sign = tier == TextLayoutPlacementTier.Terminal
                     ? terminalSign
                     : alongU[index].CompareTo(runMid) is int byRun and not 0
                         ? byRun

@@ -8,7 +8,7 @@ public class TextLayoutShortGroupsTests
 {
     private static readonly XYZ Right = new(1, 0, 0);
 
-    private static (double[] AlongU, double[] AlongShifts, int[] PlacementTiers) Plan(
+    private static (double[] AlongU, double[] AlongShifts, TextLayoutPlacementTier[] PlacementTiers) Plan(
         IReadOnlyList<TextLayoutSegment> segments,
         double width) =>
         TextLayoutShortGroups.Plan(segments, Right, width);
@@ -26,14 +26,14 @@ public class TextLayoutShortGroupsTests
             new TextLayoutSegment(5, new XYZ(100, 0, 0)),
         };
 
-        (_, _, int[] tiers) = Plan(segments, width: 10);
+        (_, _, TextLayoutPlacementTier[] tiers) = Plan(segments, width: 10);
 
-        Assert.Equal((int)TextLayoutPlacementTier.Terminal, tiers[0]);
-        Assert.Equal((int)TextLayoutPlacementTier.Long, tiers[1]);
-        Assert.Equal((int)TextLayoutPlacementTier.Row, tiers[2]);
-        Assert.Equal((int)TextLayoutPlacementTier.Row, tiers[3]);
-        Assert.Equal((int)TextLayoutPlacementTier.Long, tiers[4]);
-        Assert.Equal((int)TextLayoutPlacementTier.Terminal, tiers[5]);
+        Assert.Equal(TextLayoutPlacementTier.Terminal, tiers[0]);
+        Assert.Equal(TextLayoutPlacementTier.Long, tiers[1]);
+        Assert.Equal(TextLayoutPlacementTier.Row, tiers[2]);
+        Assert.Equal(TextLayoutPlacementTier.Row, tiers[3]);
+        Assert.Equal(TextLayoutPlacementTier.Long, tiers[4]);
+        Assert.Equal(TextLayoutPlacementTier.Terminal, tiers[5]);
     }
 
     [Fact]

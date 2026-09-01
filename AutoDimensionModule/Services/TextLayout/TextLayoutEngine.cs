@@ -7,7 +7,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
 {
     private static readonly int[] _rows = [2, -2, 3, -3, 5, 6, 7];
     private readonly IReadOnlyList<TextLayoutSegment> _segments = _input.Line.Segments;
-    private readonly (XYZ Along, XYZ Perpendicular, double[] AlongU, double[] AlongShifts, int[] PlacementTiers) _g = Prep(_input);
+    private readonly (XYZ Along, XYZ Perpendicular, double[] AlongU, double[] AlongShifts, TextLayoutPlacementTier[] PlacementTiers) _g = Prep(_input);
     private readonly List<Outline> _boxes = [.. _input.Obstacles];
     private readonly List<PlanarSegment> _leaders = [.. _input.LeaderObstacles];
     private readonly TextLayoutDecision[] _decisions = new TextLayoutDecision[_input.Line.Segments.Count];
@@ -122,11 +122,11 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
     private static TextLayoutDecision Missed(int index) =>
         new(index, TextLayoutOutcome.Missed, XYZ.Zero, new TextOutline(XYZ.Zero, XYZ.BasisX, 0, 0), false);
 
-    private static (XYZ Along, XYZ Perpendicular, double[] AlongU, double[] AlongShifts, int[] PlacementTiers) Prep(TextLayoutInput input)
+    private static (XYZ Along, XYZ Perpendicular, double[] AlongU, double[] AlongShifts, TextLayoutPlacementTier[] PlacementTiers) Prep(TextLayoutInput input)
     {
         XYZ along = AlongAxis(input.Line);
         XYZ perpendicular = PerpendicularAxis(input.Line, along);
-        (double[] alongU, double[] alongShifts, int[] placementTiers) =
+        (double[] alongU, double[] alongShifts, TextLayoutPlacementTier[] placementTiers) =
             TextLayoutShortGroups.Plan(input.Line.Segments, along, input.GlyphMetrics.Width);
         return (along, perpendicular, alongU, alongShifts, placementTiers);
     }
