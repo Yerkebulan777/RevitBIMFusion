@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
-using Microsoft.Extensions.Logging;
 using System.Windows;
 using System.Windows.Input;
 
@@ -10,17 +9,15 @@ namespace AutoDimensionModule.Ui;
 public partial class PlanDimensionDialog : Window
 {
     private readonly IReadOnlyList<DimensionType> _dimensionTypes;
-    private readonly ILogger _logger;
 
     /// <summary>Выбранные пользователем типы; null, пока диалог не подтверждён.</summary>
     public DimensionType? HorizontalDimensionType { get; private set; }
 
     public DimensionType? VerticalDimensionType { get; private set; }
 
-    public PlanDimensionDialog(IReadOnlyList<DimensionType> dimensionTypes, PlanDimensionSettings settings, ILogger logger)
+    public PlanDimensionDialog(IReadOnlyList<DimensionType> dimensionTypes, PlanDimensionSettings settings)
     {
         _dimensionTypes = dimensionTypes;
-        _logger = logger;
 
         InitializeComponent();
 
@@ -46,7 +43,6 @@ public partial class PlanDimensionDialog : Window
         if (ComboBoxHorizontalDimensionType.SelectedItem is not DimensionType horizontalType
             || ComboBoxVerticalDimensionType.SelectedItem is not DimensionType verticalType)
         {
-            _logger.LogWarning("Не выбран тип размера — диалог закрыт без выполнения.");
             DialogResult = false;
             return;
         }

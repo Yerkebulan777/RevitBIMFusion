@@ -9,11 +9,10 @@ Ribbon Auto Dimension → диалог типов размеров → `AutoDime
 
 Результат — линейные размеры выбранных типов по `DimensionElementIds` и тонкие debug-`DetailLine`: зелёный прямоугольник Outline новых текстов (`11 DIM Place`), вес `PlanDebugLineHelper.ThinWeight` = 1. Прошлые debug-линии этого стиля снимаются при запуске. После Commit на виде выделяются элементы offset-сторон периметра (`DimensionElementIds`).
 
-Раскладку текста новых цепочек делает `DimensionTextLayoutSession` через `TextLayoutEngine`: [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md). Эталон `000` (чистая ширина/высота без отступов) задаёт высоту и запасную ширину; DBG `dimensions text outline: sample {Sample}, width {WidthMm} mm, height {HeightMm} mm, clearance {ClearanceMm} mm`. First-fit слева направо: на линию, если пролёт ≥ `w + 2ε`; иначе ряды `±2h…±6h`; иначе 6 ячеек на `+v`. Препятствия — колонны (`Outline.Intersects`), стены (`Outline.Intersects` **и** `LineDimensionWitness.IncludesHost`), locked и уже поставленные Outline, выноски без внутреннего пересечения; полоса поиска 1500 мм вдоль / 3000 мм поперёк. Периметр наружу / комнаты внутрь. Нет места или запись `TextPosition` не удалась — `ResetTextPosition()`, WRN `dimensions text no-space: dimension {DimensionId}, segment {SegmentIndex}`, Outline не резервируется.
+Раскладку текста новых цепочек делает `DimensionTextLayoutSession` через `TextLayoutEngine`: [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md). Эталон `000` (чистая ширина/высота без отступов) задаёт высоту и запасную ширину. First-fit слева направо: на линию, если пролёт ≥ `w + 2ε`; иначе ряды `±2h…±6h`; иначе 6 ячеек на `+v`. Препятствия — колонны (`Outline.Intersects`), стены (`Outline.Intersects` **и** `LineDimensionWitness.IncludesHost`), locked и уже поставленные Outline, выноски без внутреннего пересечения; полоса поиска 1500 мм вдоль / 3000 мм поперёк. Периметр наружу / комнаты внутрь. Нет места или запись `TextPosition` не удалась — `ResetTextPosition()`, Outline не резервируется.
 
 | | |
 |---|---|
-| Лог | `%USERPROFILE%\Documents\RevitBIMFusion\Logs\DIM\{DocumentName} DIM.log` (полный путь; файл создаётся только при запуске команды на активном плане этажа) |
 | Пороги | [`DimensionThresholds.cs`](../AutoDimensionModule/Core/DimensionThresholds.cs) (мм), [`VectorHelper`](../GeometryUtils/VectorHelper.cs) (`IsParallel` / `IsPerpendicular` / `AreCoDirectional`, 1e-9 как `XYZ.IsAlmostEqualTo`) |
 | Модули | [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md) |
 
@@ -73,5 +72,5 @@ Ribbon Auto Dimension → диалог типов размеров → `AutoDime
 - Грань → reference, только если её Z пересекает view range (`TopClipPlane`…`ViewDepthPlane`); грани за пределами заданной линии отсекаются (центр грани, не `PlanarFace.Origin`, проекция на ось, до overhang).
 - Стена вдоль или поперёк → только грани с нормалью вдоль размерной линии (`HostObjectUtils.GetSideFaces`, иначе solid). Along/Crossing — `LineDimensionWitness` (`VectorHelper` 1e-9). Cut-edge торцов не берутся.
 - Параллельные грани стен с Δalong ≤ `NearbyParallelFaceMm` (25 мм) схлопываются в одну ссылку (`DimensionFacePick`: тоньше, при равной толщине — длиннее).
-- Ссылок < 2 → пропуск: DBG `dimensions skip: {Reason}, refs {Refs}, faces {Faces}, ids {Ids}, miss {Miss}` (`no-ids` / `refs` / `create`); не стены/колонны — DBG `dimensions category-skip: {Ids}`; не этажа плана — DBG `dimensions level-skip: {Ids}`. Тип размера не создаётся.
+- Ссылок < 2 → пропуск (`no-ids` / мало ссылок / `CreateDimension` вернул null); не стены/колонны и элементы других этажей пропускаются. Тип размера не создаётся.
 - После раскладки — зелёный `11 DIM Place`. Порядок записи текста и выноски — раздел «Критично» выше.

@@ -1,12 +1,11 @@
 using Autodesk.Revit.DB;
-using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
 internal readonly record struct DimensionTextWidthStyle(DimensionType DimensionType, DimensionTextShiftSizing Sizing);
 
-internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadOnlyList<DimensionTextWidthStyle> styles, ILogger? logger)
+internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadOnlyList<DimensionTextWidthStyle> styles)
 {
     private const string TemporaryTextTypePrefix = "RevitBIMFusion DIM measure ";
 
@@ -63,12 +62,6 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
 
         var outline = new TextOutlineSizing(maxWidth, maxHeight, maxClearance);
         _referenceOutline = outline;
-        logger?.LogDebug(
-            "dimensions text outline: sample {Sample}, width {WidthMm} mm, height {HeightMm} mm, clearance {ClearanceMm} mm",
-            ThreeDigitSample,
-            UnitManager.FootToMm(outline.Width),
-            UnitManager.FootToMm(outline.Height),
-            UnitManager.FootToMm(maxClearance));
         return outline;
     }
 

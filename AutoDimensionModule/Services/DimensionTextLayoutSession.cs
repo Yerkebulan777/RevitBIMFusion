@@ -1,12 +1,11 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Services.TextLayout;
 using GeometryUtils;
-using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer textWidthMeasurer, PlanHostSnapshot hosts, List<TextOutline> placedTextOutlines, ILogger? logger)
+internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer textWidthMeasurer, PlanHostSnapshot hosts, List<TextOutline> placedTextOutlines)
 {
     internal const string PlacedOutlineName = "11 DIM Place";
 
@@ -80,10 +79,6 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         if (!decision.IsPlaced || !DimensionTextShiftHelper.TrySetTextPosition(dimension, segment, textPosition, decision.RequiresLeader))
         {
             _ = DimensionTextShiftHelper.TryResetTextPosition(dimension, segment);
-            logger?.LogWarning(
-                "dimensions text no-space: dimension {DimensionId}, segment {SegmentIndex}",
-                dimension.Id,
-                decision.SegmentIndex);
             return false;
         }
 
@@ -96,10 +91,6 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
             bool onCurve = DimensionTextPositions.IsPointOnCurve(dimension.Curve, position);
             TextOutline placed = glyphMetrics.CreateOutline(decision.Outline, confirmedPosition, onCurve);
             _placedOutlines.Add(placed);
-        }
-        else
-        {
-            logger?.LogWarning("dimensions text outline skip: dimension {DimensionId}, confirmed text position unavailable", dimension.Id);
         }
 
         return true;

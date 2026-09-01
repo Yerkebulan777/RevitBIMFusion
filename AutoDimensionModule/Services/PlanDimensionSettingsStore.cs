@@ -1,5 +1,4 @@
 using AutoDimensionModule.Models;
-using Microsoft.Extensions.Logging;
 using System.IO;
 using System.Xml.Serialization;
 
@@ -14,7 +13,7 @@ internal static class PlanDimensionSettingsStore
             "AutoDimension",
             "PlanDimensionSettings.xml");
 
-    public static PlanDimensionSettings Load(ILogger logger)
+    public static PlanDimensionSettings Load()
     {
         try
         {
@@ -29,13 +28,12 @@ internal static class PlanDimensionSettingsStore
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException)
         {
-            logger.LogWarning("Не удалось прочитать настройки {Path}: {Message}", SettingsPath, ex.Message);
         }
 
         return new PlanDimensionSettings();
     }
 
-    public static void Save(PlanDimensionSettings settings, ILogger logger)
+    public static void Save(PlanDimensionSettings settings)
     {
         try
         {
@@ -50,7 +48,6 @@ internal static class PlanDimensionSettingsStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.LogWarning("Не удалось сохранить настройки {Path}: {Message}", SettingsPath, ex.Message);
         }
     }
 }

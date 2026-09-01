@@ -86,7 +86,7 @@ public static class AppServices
         return type == typeof(WorkerCommandHandler)
             ? new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>())
             : type == typeof(AutoDimensiondHandler)
-            ? new AutoDimensiondHandler(LoggerFactory.CreateLogger<AutoDimensiondHandler>())
+            ? new AutoDimensiondHandler()
             : type == typeof(WallReinforcementHandler)
             ? new WallReinforcementHandler(LoggerFactory.CreateLogger<WallReinforcementHandler>())
             : type == typeof(ProjectParametersExportHandler)

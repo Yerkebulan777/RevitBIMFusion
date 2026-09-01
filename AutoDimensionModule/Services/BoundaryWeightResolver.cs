@@ -10,11 +10,8 @@ internal static class BoundaryWeightResolver
     public const string InsulationGroup = "Утеплители";
     public const string CurtainGroup = "Витражи";
 
-    private const string MissingGroupLabel = "(none)";
     private static readonly ElementId _roomSeparationCategoryId = new(BuiltInCategory.OST_RoomSeparationLines);
     private static readonly ElementId _wallCategoryId = new(BuiltInCategory.OST_Walls);
-
-    internal readonly record struct InvisibleHint(string Reason, int WidthMm, string? Group);
 
     // Маркеры «Стены наружные» / «Стены внутренние» уже содержат «Стены» — Contains допускает
     // хвост вроде «Стены наружные несущие», когда пользователь не прописал имя группы дословно.
@@ -33,8 +30,8 @@ internal static class BoundaryWeightResolver
 
     // Видимость на виде сворачивается в вес Invisible (view.IsElementVisibleInView).
     // Категория раньше группы: разделитель → Invisible; не OST_Walls → Auxiliary.
-    // Стена: ALL_MODEL_MODEL («Группа модели»), иначе толщина. Нераспознанная группа → WRN в DimLog.
-    public static BoundaryWeight Resolve(Element? element, View view, DimLog? log = null)
+    // Стена: ALL_MODEL_MODEL («Группа модели»), иначе толщина.
+    public static BoundaryWeight Resolve(Element? element, View view)
     {
         if (element is null || !view.IsElementVisibleInView(element))
         {
@@ -52,81 +49,14 @@ internal static class BoundaryWeightResolver
         }
 
         string group = GetModelGroup(element) ?? string.Empty;
-
-        if (string.IsNullOrWhiteSpace(group))
-        {
-            log?.UnrecognizedGroup(MissingGroupLabel);
-        }
-        else if (TryMatchWeight(group, out BoundaryWeight weight))
-        {
-            return weight;
-        }
-        else
-        {
-            log?.UnrecognizedGroup(group);
-        }
-
-        return element is Wall wall ? WeightFromWallThickness(wall) : BoundaryWeight.Auxiliary;
+        return !string.IsNullOrWhiteSpace(group) && TryMatchWeight(group, out BoundaryWeight weight)
+            ? weight
+            : element is Wall wall ? WeightFromWallThickness(wall) : BoundaryWeight.Auxiliary;
     }
 
     public static bool IsCurtain(Wall wall, string? modelGroup = null) =>
         wall.WallType?.Kind == WallKind.Curtain
         || (modelGroup ?? GetModelGroup(wall))?.Contains(CurtainGroup) == true;
-
-    // Почему вес Invisible: no-id / missing / sep / hidden:{hide|cat|workset|view}.
-    // Для стены — толщина и «Группа модели», чтобы скрытая отделка отличалась от несущей.
-    public static InvisibleHint DescribeInvisible(Element? element, ElementId elementId, View view)
-    {
-        if (elementId == ElementId.InvalidElementId)
-        {
-            return new InvisibleHint("no-id", 0, null);
-        }
-
-        if (element is null)
-        {
-            return new InvisibleHint("missing", 0, null);
-        }
-
-        if (element.Category?.Id == _roomSeparationCategoryId)
-        {
-            return new InvisibleHint("sep", 0, null);
-        }
-
-        int widthMm = 0;
-        string? group = null;
-        if (element is Wall wall && !IsCurtain(wall))
-        {
-            widthMm = (int)UnitManager.FootToWholeMm(wall.Width);
-            group = GetModelGroup(wall);
-            if (string.IsNullOrWhiteSpace(group))
-            {
-                group = null;
-            }
-        }
-
-        string how = HiddenHow(element, view);
-        return new InvisibleHint("hidden:" + how, widthMm, group);
-    }
-
-    private static string HiddenHow(Element element, View view)
-    {
-        if (element.IsHidden(view))
-        {
-            return "hide";
-        }
-
-        Category? category = element.Category;
-        if (category is not null && view.CanCategoryBeHidden(category.Id) && view.GetCategoryHidden(category.Id))
-        {
-            return "cat";
-        }
-
-        WorksetId worksetId = element.WorksetId;
-        return worksetId != WorksetId.InvalidWorksetId
-            && view.GetWorksetVisibility(worksetId) == WorksetVisibility.Hidden
-            ? "workset"
-            : "view";
-    }
 
     public static string? GetModelGroup(Element element) =>
         element.get_Parameter(BuiltInParameter.ALL_MODEL_MODEL)?.AsString();

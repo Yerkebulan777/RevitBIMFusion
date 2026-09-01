@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
-using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -17,25 +16,16 @@ internal static class RoomOffsetLineBuilder
     public static List<RoomLine> Build(
         IReadOnlyList<RoomBoundarySegment> boundaries,
         Room room,
-        DimLog log,
         double cutZ)
     {
         var built = new List<RoomLine>(boundaries.Count);
 
         foreach (RoomBoundarySegment boundary in boundaries)
         {
-            if (TryBuildFinishLine(boundary, room, log, cutZ, out RoomLine? line))
+            if (TryBuildFinishLine(boundary, room, cutZ, out RoomLine? line))
             {
                 built.Add(line);
             }
-        }
-
-        if (built.Count == 0 && boundaries.Count > 0)
-        {
-            log.Logger?.LogWarning(
-                "{Room}: 0 finish of {BoundaryCount} segments",
-                DimLog.FormatRoomNumber(boundaries[0].Room),
-                boundaries.Count);
         }
 
         return built;
@@ -63,7 +53,6 @@ internal static class RoomOffsetLineBuilder
     private static bool TryBuildFinishLine(
         RoomBoundarySegment boundary,
         Room room,
-        DimLog log,
         double cutZ,
         out RoomLine line)
     {
@@ -80,7 +69,9 @@ internal static class RoomOffsetLineBuilder
         }
 
         XYZ roomSideNormal = GeometryHelper.ResolveRoomSideNormal(
-            finish, room, log.Logger,
+            finish,
+            room,
+            null,
             DimensionThresholds.RoomInteriorStepMm,
             DimensionThresholds.RoomPolygonProbeMm);
 

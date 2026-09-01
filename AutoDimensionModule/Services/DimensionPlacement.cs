@@ -1,7 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
-using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -19,7 +18,6 @@ internal static class DimensionPlacement
     internal static void Place(
         View view,
         DimensionTextLayoutSession layout,
-        ILogger? logger,
         IReadOnlyList<ContourLine> perimeterLines,
         IReadOnlyList<RoomLine> roomLines,
         DimensionType horizontalType,
@@ -34,7 +32,7 @@ internal static class DimensionPlacement
         {
             DimensionPlacementRequest request = batch.Requests[placement.SourceIndex];
 
-            Dimension? dimension = PlanLineDimensioner.TryCreate(view, request.Line, request.Ids, request.Type, logger);
+            Dimension? dimension = PlanLineDimensioner.TryCreate(view, request.Line, request.Ids, request.Type);
 
             if (dimension is not null)
             {

@@ -1,7 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using GeometryUtils;
-using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -22,12 +21,10 @@ internal static class PlanLineDimensioner
         View view,
         Line line,
         IReadOnlyList<long> elementIds,
-        DimensionType dimensionType,
-        ILogger? logger)
+        DimensionType dimensionType)
     {
         if (elementIds is null || elementIds.Count == 0)
         {
-            LogSkip(logger, "no-ids", refs: 0, faces: 0, elementIds, miss: []);
             return null;
         }
 
@@ -35,9 +32,6 @@ internal static class PlanLineDimensioner
         PlanZRange visibleZ = view is ViewPlan plan ? PlanZRange.From(plan) : PlanZRange.Empty;
 
         var faces = new List<(Reference Reference, DimensionFacePick Pick)>();
-        List<long> miss = [];
-        List<long> categorySkip = [];
-        List<long> levelSkip = [];
         using Options options = new() { ComputeReferences = true, DetailLevel = ViewDetailLevel.Fine };
 
         foreach (long rawId in elementIds)
@@ -51,7 +45,6 @@ internal static class PlanLineDimensioner
             Element? element = view.Document.GetElement(elementId);
             if (element is null)
             {
-                miss.Add(rawId);
                 continue;
             }
 
@@ -59,17 +52,10 @@ internal static class PlanLineDimensioner
             {
                 if (!IsOnPlanLevel(wall, view))
                 {
-                    levelSkip.Add(rawId);
                     continue;
                 }
 
-                int before = faces.Count;
                 AppendWitnesses(wall, line, options, visibleZ, faces);
-                if (faces.Count == before)
-                {
-                    miss.Add(rawId);
-                }
-
                 continue;
             }
 
@@ -77,33 +63,11 @@ internal static class PlanLineDimensioner
             {
                 if (!IsOnPlanLevel(column, view))
                 {
-                    levelSkip.Add(rawId);
                     continue;
                 }
 
-                int before = faces.Count;
                 AppendColumnFaces(column, line, options, visibleZ, faces);
-                if (faces.Count == before)
-                {
-                    miss.Add(rawId);
-                }
-
-                continue;
             }
-
-            categorySkip.Add(rawId);
-        }
-
-        if (categorySkip.Count > 0)
-        {
-            string categorySkipIds = FormatIds(categorySkip);
-            logger?.LogDebug("dimensions category-skip: {Ids}", categorySkipIds);
-        }
-
-        if (levelSkip.Count > 0)
-        {
-            string levelSkipIds = FormatIds(levelSkip);
-            logger?.LogDebug("dimensions level-skip: {Ids}", levelSkipIds);
         }
 
         var references = new List<Reference>();
@@ -115,18 +79,10 @@ internal static class PlanLineDimensioner
 
         if (references.Count < 2)
         {
-            LogSkip(logger, "refs", references.Count, faces.Count, elementIds, miss);
             return null;
         }
 
-        Dimension? dimension = DimensionHelper.CreateDimension(view, dimensionLine, references, dimensionType, offset: null, logger);
-        if (dimension is not null)
-        {
-            return dimension;
-        }
-
-        LogSkip(logger, "create", references.Count, faces.Count, elementIds, miss);
-        return null;
+        return DimensionHelper.CreateDimension(view, dimensionLine, references, dimensionType);
     }
 
     private static void AppendWitnesses(
@@ -389,37 +345,6 @@ internal static class PlanLineDimensioner
         }
 
         return false;
-    }
-
-    private static void LogSkip(
-        ILogger? logger,
-        string reason,
-        int refs,
-        int faces,
-        IReadOnlyList<long>? elementIds,
-        IReadOnlyList<long> miss)
-    {
-        string formattedIds = FormatIds(elementIds);
-        string formattedMiss = FormatIds(miss);
-        logger?.LogDebug(
-            "dimensions skip: {Reason}, refs {Refs}, faces {Faces}, ids {Ids}, miss {Miss}",
-            reason,
-            refs,
-            faces,
-            formattedIds,
-            formattedMiss);
-    }
-
-    private static string FormatIds(IReadOnlyList<long>? ids)
-    {
-        if (ids is null || ids.Count == 0)
-        {
-            return "-";
-        }
-
-        IEnumerable<long> nonZero = ids.Where(static id => id != 0);
-        string text = string.Join(", ", nonZero);
-        return text.Length == 0 ? "-" : text;
     }
 
     private static bool IsWallCategory(Element element) =>

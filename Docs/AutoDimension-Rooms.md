@@ -28,14 +28,13 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 Отсев во всём конвейере ровно в двух местах (намеренно, для точной настройки алгоритма):
 
 1. Шаг 2 — IFC-кривые короче `PreMergeMinSegmentLengthMm` (25 мм).
-2. Шаг 7 — длина/вес (`MinLengthMmForWeight`), после геометрического фильтра дублей (shared/nested). `Invisible` отсекается здесь всегда (`room-drop short: {Reason}, ids {Ids}`). Shared-дубли и вложенные встречные — отдельные геометрические правила той же стадии, **до** отсева по весу.
+2. Шаг 7 — длина/вес (`MinLengthMmForWeight`), после геометрического фильтра дублей (shared/nested). `Invisible` отсекается здесь всегда. Shared-дубли и вложенные встречные — отдельные геометрические правила той же стадии, **до** отсева по весу.
 
-В коде и порогах историческая нумерация (`9.1`/`9.2` в именах и DBG-тегах) не отражает шаги ниже —
+В коде и порогах историческая нумерация (`9.1`/`9.2` в именах) не отражает шаги ниже —
 соответствие исходным местам дано в скобках при первом упоминании.
 
 | | |
 |---|---|
-| Лог | `%USERPROFILE%\Documents\RevitBIMFusion\Logs\DIM\{DocumentName} DIM.log` (полный путь; файл создаётся только при запуске команды на активном плане этажа) |
 | Пороги | [`DimensionThresholds.cs`](../AutoDimensionModule/Core/DimensionThresholds.cs) (мм), [`VectorHelper`](../GeometryUtils/VectorHelper.cs) (`IsParallel` / `IsPerpendicular` / `AreCoDirectional`, 1e-9) |
 | Модули | [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md) |
 
@@ -97,7 +96,7 @@ Along-gap для `Invisible` на шагах 2 и 6 — `InvisibleMergeAlongGapF
 
 ## 2 — finish-контур, ElementId, вес, build
 
-`RoomBoundaryCollector.Collect(rooms, view, logger)` — оркестратор шага 02 (сбор → Build → локальный merge). После подшага 2.1
+`RoomBoundaryCollector.CollectBoundaryLines(rooms, view, hosts)` — оркестратор шага 02 (сбор → Build → локальный merge). После подшага 2.1
 цикл по комнатам делает 2.2–3 целиком на одну комнату (сбор → Build → локальный merge). Кэши
 веса+видимости и оси стен — общие на цикл (без повторных `GetElement` / `IsElementVisibleInView`).
 
@@ -136,7 +135,7 @@ RB off не ставится: off тонких невидимых стен сл�
 `CurveLoop[]` по чистовой отделке (внутренняя поверхность стен с учётом штукатурки/облицовки).
 Нет петель (помещение не замкнуто) → комната пропускается.
 
-1. `CurveLoop.IsOpen()` — **до** любого отсева (сырое состояние «как отдал Revit»): DBG `IFC open loop {Room}` / пустой контур — `IFC empty contour {Room}`.
+1. `CurveLoop.IsOpen()` — **до** любого отсева (сырое состояние «как отдал Revit»).
 2. Закрытие разрывов петли (`RoomIfcLoopCloser` / `LoopGapCloser`), каждый стык конец→начало (включая последняя↔первая): угол Г (оба конца не доходят до пересечения) — дотяг **всегда**; иначе разрыв > `IfcLoopGapMm` (500 мм) → вставить прямое ребро; разрыв ≤ 500 мм и коллинеарные (|Δperp| ≤ `IfcLoopCollinearPerpMm` 50 мм, параллельность 1e-9 (`VectorHelper`)) → оба конца на середину зазора.
 3. Тесселляция кривых → только потом привязка ElementId (2.5).
 
@@ -164,11 +163,8 @@ interior всегда остаётся слева от обхода (polygon-wit
 Из кандидатов берётся элемент с минимальной дистанцией; при равенстве — меньший `ElementId`.
 Разделители помещений пробником не ищем — вес `Invisible`, отсев на стадии 07.
 
-Кривая без ElementId и длиной ≤ `BoundaryNoIdSkipMaxMm` (50 мм) не становится сегментом
-и не пишется в лог. Длиннее → ERR
-`boundary-id {Room}: {LengthMm} mm no element` и вес `Invisible`
-(срез всегда на стадии 07, после геометрического фильтра). Привязка — DBG
-`bound {Room}: …` на комнату (id, длина, `plan`).
+Кривая без ElementId и длиной ≤ `BoundaryNoIdSkipMaxMm` (50 мм) не становится сегментом.
+Длиннее → вес `Invisible` (срез всегда на стадии 07, после геометрического фильтра).
 
 ### 2.5a — вес грани
 
@@ -200,8 +196,7 @@ interior всегда остаётся слева от обхода (polygon-wit
 ```
 
 Маркеры «Стены наружные» / «Стены внутренние» уже содержат «Стены»; `Contains` допускает хвост в
-имени группы. Неопознанные значения (и отсутствие параметра) — один `LogWarning` после обхода комнат;
-вес при этом всё равно по толщине.
+имени группы. Неопознанные значения (и отсутствие параметра) — вес по толщине.
 
 Порог отсева по длине — стадия 07 после геометрического фильтра (`MinLengthMmForWeight`):
 
@@ -235,15 +230,15 @@ offset и без отсева. Нормаль + оси + along-интервал 
 `PerpOffset = mid · perpendicular` (без табличного сдвига); `Segments` — одна исходная
 `RoomBoundarySegment`; `Weight` / `Rooms` / `Dominant` кэшируются.
 
-Внутренняя нормаль к грани — `GeometryHelper.ResolveRoomSideNormal` (счётчики в DBG `RoomSide`),
+Внутренняя нормаль к грани — `GeometryHelper.ResolveRoomSideNormal`,
 три уровня по убыванию приоритета:
 
 1. Winding — ребро полигона (2.4), почти параллельное сегменту (`|cos| ≥ 0.985`) и в пределах 100 мм от midpoint; interior слева от обхода → нормаль `(−dir.Y, dir.X, 0)`; защитная проба ±150 мм (неоднозначный знак → уровень не срабатывает).
 2. Polygon probe — лесенка проб `[0.25, 0.5, 0.75]` × 50…250 мм по кэшированному полигону (`IsPointInsidePolygon`).
 3. GetRoomAtPoint — те же пробы через `GetRoomAtPoint` (`IsPointInRoom`).
 
-Ни один уровень не сработал → знак по точке размещения помещения (`Room.Location`), WRN
-`RoomSide fail`. Builder использует нормаль только как hint: сам нормализует `Direction` грани,
+Ни один уровень не сработал → знак по точке размещения помещения (`Room.Location`).
+Builder использует нормаль только как hint: сам нормализует `Direction` грани,
 строит `Perpendicular = rot90(Direction)` и при необходимости разворачивает — пара ортонормирована.
 
 ### 2.8 — дотяг коллинеарных разрывов (стадия 02, до локального merge)
@@ -398,11 +393,10 @@ Merge — **внутри помещения**, только коллинеарн
 
 Один проход: цепочка вложенности отсекает проигравших (меньше помещений, затем короче). Затем —
 отсев по длине/весу на выживших.
-Каждая удалённая дублем линия пишет DBG `room-drop final: {Reason}, {LengthMm} mm, rooms {Rooms}, ids {Ids}` (`shared` / `nested`). У `nested` хвост `; cover {CoverLengthMm} mm, rooms {CoverRooms}, ids {CoverIds}` — первая покрывающая в порядке списка (длина, комнаты, id границ).
 
 ### 6.4 — длина/вес
 
-После shared/nested: `AlongMax − AlongMin` (целые мм) < порога своего веса (`MinLengthMmForWeight`, таблица в 2.5a) → отбросить. Грани из линии не удаляются, интервал не пересчитывается — слабая грань законная часть ряда. `Invisible` — всегда. Лог: `room-drop short: {Reason}, ids {Ids}` (`{Weight} {LengthMm} mm < {MinMm} mm` или `Invisible always`).
+После shared/nested: `AlongMax − AlongMin` (целые мм) < порога своего веса (`MinLengthMmForWeight`, таблица в 2.5a) → отбросить. Грани из линии не удаляются, интервал не пересчитывается — слабая грань законная часть ряда. `Invisible` — всегда.
 
 ### 6.5 — уникальные Id для размера
 
@@ -421,7 +415,7 @@ Merge — **внутри помещения**, только коллинеарн
 
 Кандидаты стен/колонн — один `PlanHostSnapshot` на прогон (хост уже несёт Outline на секущей).
 Стыки finish на концах остаются; Outline набирает хосты по пересечению bbox (стены — ещё по оси).
-Чистая геометрия стыков — `DimensionLineIds.CollectRoom` (net8-тесты; outline — `PlanHostSnapshot`). После cull TX размеров вызывает `PlanLineDimensioner.TryCreate` по `RoomLine.DimensionElementIds` — цепочки помещений размещаются после периметра: сначала горизонтальные, затем вертикальные, внутри группы больше уникальных BoundElementId сегментов на длину линии первыми. Полная механика создания (вынос концов, отбор граней, выбор типа, DBG-пропуски `dimensions skip` / `category-skip` / `level-skip`) — общая для периметра и помещений, эталон — [`AutoDimension.md` → «Создание размера»](AutoDimension.md#создание-размера-planlinedimensionertrycreate).
+Чистая геометрия стыков — `DimensionLineIds.CollectRoom` (net8-тесты; outline — `PlanHostSnapshot`). После cull TX размеров вызывает `PlanLineDimensioner.TryCreate` по `RoomLine.DimensionElementIds` — цепочки помещений размещаются после периметра: сначала горизонтальные, затем вертикальные, внутри группы больше уникальных BoundElementId сегментов на длину линии первыми. Полная механика создания (вынос концов, отбор граней, выбор типа) — общая для периметра и помещений, эталон — [`AutoDimension.md` → «Создание размера»](AutoDimension.md#создание-размера-planlinedimensionertrycreate).
 
 ---
 
@@ -463,7 +457,7 @@ Merge — **внутри помещения**, только коллинеарн
 | `WallByWidthMaxMm` | 150 мм | тот же fallback: 51…150 мм → Wall; 0 / витраж / > 150 мм → Auxiliary |
 | `WallReachLengthFactor` | 0.5 | порог дотяга конца (шаг 3, веса кроме `RoomHole`) до оси стены — доля длины самой линии (L/2); `RoomHole` — без порога, цель по правилам Grid-приоритета |
 | `PreMergeMinSegmentLengthMm` | 25 мм | первое место отсева (шаг 2): IFC-кривая с `ApproximateLength` короче порога не становится сегментом; не хорды тесселляции; полигон комнаты не трогается |
-| `BoundaryNoIdSkipMaxMm` | 50 мм | шаг 2.5: кривая без ElementId и длиной ≤ порога не становится сегментом и не логируется |
+| `BoundaryNoIdSkipMaxMm` | 50 мм | шаг 2.5: кривая без ElementId и длиной ≤ порога не становится сегментом |
 | `InvisibleMergeAlongGapFactor` | 1 % | шаги 2 и 6: доля обычного `CollinearGapMm` (и ×3 для `RoomHole`) для пары с линией веса `Invisible` → 10 мм при 1000 мм, вместе с `InvisibleMergePerpMm` |
 | `InvisibleMergePerpMm` | 50 мм | max Δperp для пары с линией веса `Invisible` (шаги 2 и 6; на шаге 2 комната ≥ 10 м²). Срез `Invisible always` — стадия 07 |
 | `IfcLoopGapMm` | 500 мм | разрыв IFC-петли (2.3), если это не угол: больше — вставить ребро, меньше — середина коллинеарных; угол Г закрывается всегда; ElementId после этого |
@@ -484,8 +478,8 @@ Merge — **внутри помещения**, только коллинеарн
 
 Единицы сравнений: длины с порогами (шаги 2, 4, 8) сравниваются в целых мм через
 `UnitManager.FootToWholeMm` — Revit хранит размеры в футах, и «3000 мм» в футах равно 2999.99… мм,
-поэтому строгое сравнение без округления дало бы неверный порог. `FootToMm` (3 знака) — только для
-лога. Длина Revit-кривой — через `ApproximateLength`; длины векторов и канонических интервалов —
+поэтому строгое сравнение без округления дало бы неверный порог. `FootToMm` (3 знака) — для отображения.
+Длина Revit-кривой — через `ApproximateLength`; длины векторов и канонических интервалов —
 свои геометрические операции. Runtime: вес линий помещений = 5.
 
 ---

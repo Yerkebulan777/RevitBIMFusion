@@ -4,8 +4,7 @@
         <!--
             Тесты — всегда один TFM net8.0: без мульти-таргета, без конфигураций по
             Revit-версиям и без #if REVIT20xx (правило — CLAUDE.md → Tests).
-            Тесты без Revit/Windows: чистая логика линкуется Compile Include,
-            сверка строк логов в доках читает текстовые файлы.
+            Тесты без Revit/Windows: чистая логика линкуется Compile Include.
         -->
         <TargetFramework>net8.0</TargetFramework>
         <AssemblyName>AutoDimensionModule.Tests</AssemblyName>
@@ -38,7 +37,6 @@
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextShiftSizing.cs" Link="Services\DimensionTextShiftSizing.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionPlacer.cs" Link="Services\DimensionPlacer.cs" />
         <Compile Include="..\AutoDimensionModule\Services\ExistingLinearDimensionPolicy.cs" Link="Services\ExistingLinearDimensionPolicy.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\InvisibleBoundLog.cs" Link="Services\InvisibleBoundLog.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionThresholds.cs" Link="Core\DimensionThresholds.cs" />
         <Compile Include="..\ProjectParametersExportModule\Models\SharedParameterDefinition.cs" Link="ProjectParametersExportModule\SharedParameterDefinition.cs" />
         <Compile Include="..\ProjectParametersExportModule\Services\FopSerializer.cs" Link="ProjectParametersExportModule\FopSerializer.cs" />

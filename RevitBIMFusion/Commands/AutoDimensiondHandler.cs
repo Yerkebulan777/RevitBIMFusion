@@ -1,14 +1,13 @@
+using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using AutoDimensionModule.Core;
-using CommonUtils.Logging;
-using Microsoft.Extensions.Logging;
 using RevitUtils.Commands;
 using RevitUtils.Helpers;
 
 namespace RevitBIMFusion.Commands;
 
 /// <summary>Ставит размеры выбранными типами; для дебага выделяет элементы периметра.</summary>
-public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger) : IApplicationCommandHandler
+public sealed class AutoDimensiondHandler : IApplicationCommandHandler
 {
     public Result Execute(ExternalCommandData commandData, out string message)
     {
@@ -17,7 +16,6 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
         if (uidoc is null)
         {
             message = "ActiveUIDocument: null.";
-            logger.LogWarning(message);
             return Result.Failed;
         }
 
@@ -28,21 +26,18 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
             if (viewPlan.GenLevel == null)
             {
                 message = $"Level: null.";
-                logger.LogWarning(message);
                 return Result.Failed;
             }
 
             if (viewPlan.ViewType != ViewType.FloorPlan)
             {
                 message = $"ActiveView: {viewPlan.ViewType}.";
-                logger.LogWarning(message);
                 return Result.Failed;
             }
 
             if (viewPlan.Discipline != ViewDiscipline.Architectural)
             {
                 message = $"Discipline: {viewPlan.Discipline}.";
-                logger.LogWarning(message);
                 return Result.Failed;
             }
 
@@ -51,15 +46,12 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
             if (!orientationParam.HasValue || orientationParam.AsInteger() != 0)
             {
                 message = $"Orientation: Требуется Project North.";
-                logger.LogWarning(message);
                 return Result.Failed;
             }
 
-            LogManager.Initialize(uidoc.Document.Title, "DIM");
-
             message = $"Floor Plan Discipline: Architectural, Orientation: Project North.";
 
-            var coordinator = new PlanDimensionCoordinator(logger);
+            var coordinator = new PlanDimensionCoordinator();
             DimensionResult result = coordinator.Execute(uidoc, viewPlan);
 
             if (result.IsSuccess)
@@ -74,15 +66,10 @@ public sealed class AutoDimensiondHandler(ILogger<AutoDimensiondHandler> logger)
             }
 
             message = result.Message;
-            logger.LogWarning(message);
             return Result.Failed;
         }
 
         message = $"ActiveView: {view?.ViewType}";
-        logger.LogWarning(message);
         return Result.Failed;
     }
-
-
-
 }

@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
-using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -12,7 +11,7 @@ internal static partial class RoomBoundaryFilter
     private static readonly double _sharedLengthTolerance = UnitManager.MmToFoot(DimensionThresholds.SharedBoundaryLengthToleranceMm);
 
     // Стадия 07: shared-дубли (6.2) + вложенные встречные (6.3), затем отсев по длине/весу.
-    public static List<RoomLine> Apply(IReadOnlyList<RoomLine> holeResolvedLines, DimLog log)
+    public static List<RoomLine> Apply(IReadOnlyList<RoomLine> holeResolvedLines)
     {
         var alongLengthMm = new List<double>(holeResolvedLines.Count);
         var roomCounts = new List<int>(holeResolvedLines.Count);
@@ -43,7 +42,6 @@ internal static partial class RoomBoundaryFilter
                     roomCounts[lineIndex],
                     roomAreaSums[lineIndex]))
             {
-                LogDroppedLine(log, "shared", line, lineLengthMm);
                 continue;
             }
 
@@ -71,20 +69,11 @@ internal static partial class RoomBoundaryFilter
 
             if (cover is not null)
             {
-                LogDroppedLine(log, "nested", line, lineLengthMm, cover);
                 continue;
             }
 
             if (ShouldCullByWeight(lineLengthMm, line.Weight.MinLengthMmForWeight()))
             {
-                if (log.DebugEnabled)
-                {
-                    log.Logger?.LogDebug(
-                        "room-drop short: {Reason}, ids {Ids}",
-                        FormatShortReason(line, (int)lineLengthMm),
-                        FormatShortIds(line));
-                }
-
                 continue;
             }
 
@@ -254,66 +243,6 @@ internal static partial class RoomBoundaryFilter
         IReadOnlyList<RoomRef> rooms = line.Rooms;
         double areaSum = rooms.Sum(static room => room.AreaFtSq);
         return (rooms.Count, areaSum);
-    }
-
-    // Строки дропа — только под Debug: FormatLineRefs (SortedSet + Join) не нужен без записи.
-    private static void LogDroppedLine(DimLog log, string reason, RoomLine line, double lengthMm, RoomLine? cover = null)
-    {
-        if (!log.DebugEnabled)
-        {
-            return;
-        }
-
-        (string rooms, string ids) = FormatLineRefs(line);
-        if (cover is null)
-        {
-            log.Logger?.LogDebug(
-                "room-drop final: {Reason}, {LengthMm} mm, rooms {Rooms}, ids {Ids}",
-                reason,
-                lengthMm,
-                rooms,
-                ids);
-            return;
-        }
-
-        (string coverRooms, string coverIds) = FormatLineRefs(cover);
-        log.Logger?.LogDebug(
-            "room-drop final: {Reason}, {LengthMm} mm, rooms {Rooms}, ids {Ids}; cover {CoverLengthMm} mm, rooms {CoverRooms}, ids {CoverIds}",
-            reason,
-            lengthMm,
-            rooms,
-            ids,
-            UnitManager.FootToWholeMm(cover.AlongMax - cover.AlongMin),
-            coverRooms,
-            coverIds);
-    }
-
-    private static (string Rooms, string Ids) FormatLineRefs(RoomLine line)
-    {
-        var roomIds = new SortedSet<long>();
-        foreach (RoomBoundarySegment segment in line.Segments)
-        {
-            _ = roomIds.Add(ElementIdHelper.GetRaw(segment.Room.Id));
-        }
-
-        IReadOnlyList<long> boundIds = RoomLineDimensionIdCollector.CollectBoundElementIds(line);
-        return (
-            string.Join(",", roomIds),
-            string.Join(",", boundIds));
-    }
-
-    private static string FormatShortReason(RoomLine line, int lengthMm)
-    {
-        double minMm = line.Weight.MinLengthMmForWeight();
-        return double.IsPositiveInfinity(minMm)
-            ? $"{line.Weight} always"
-            : $"{line.Weight} {lengthMm} mm < {(int)minMm} mm";
-    }
-
-    private static string FormatShortIds(RoomLine line)
-    {
-        string ids = FormatLineRefs(line).Ids;
-        return ids.Length == 0 ? "-" : ids.Replace(',', '/');
     }
 
     private static double InwardOffsetMm(RoomLine line)

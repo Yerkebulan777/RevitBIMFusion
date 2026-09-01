@@ -129,4 +129,4 @@ Revit завершается **только в headless** (процесс зап
 
 Разбор: `Enum.TryParse<ExportType>(commandText, ignoreCase: true)` в `WorkerCommandHandler.CheckFreshResult`. Неизвестный код → `Unsupported command.`, permanent failure.
 
-Auto-dimension — только ribbon (`DIM` в логах), **не** в Worker / TaskFile.
+Auto-dimension — только ribbon, **не** в Worker / TaskFile.
