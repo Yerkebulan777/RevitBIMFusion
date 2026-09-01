@@ -30,8 +30,7 @@ internal readonly record struct TextOutlineSizing(double Width, double Height, d
 internal readonly record struct DimensionTextGlyphMetrics(double Width, double Height, double TextOffset, XYZ? CenterFromBottomAnchor = null)
 {
     // TextPosition — низ по центру; CenterFromBottomAnchor — смещение к геометрическому центру рамки h.
-    internal TextOutline CreateOutline(TextOutline planned, XYZ textPosition)
-        => TextOutline.FromBottomCenter(textPosition, planned.Along, Width, Height, planned.Perpendicular, CenterFromBottomAnchor);
+    internal TextOutline CreateOutline(TextOutline planned, XYZ textPosition) => TextOutline.FromBottomCenter(textPosition, planned.Along, Width, Height, planned.Perpendicular, CenterFromBottomAnchor);
 }
 
 internal readonly record struct TextOutline(XYZ Center, XYZ Along, double Width, double Height)

@@ -108,28 +108,22 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
 
     private void StoreReferenceGlyph(DimensionType dimensionType)
     {
-        long typeId = ElementIdHelper.GetRaw(dimensionType.Id);
         string typeName = dimensionType.Name;
-        if (!TryReadTypeAppearance(dimensionType, out double height, out double textOffset))
+        long typeId = ElementIdHelper.GetRaw(dimensionType.Id);
+        
+        if (TryReadTypeAppearance(dimensionType, out double height, out double textOffset))
         {
-            throw new InvalidOperationException(
-                $"Не удалось прочитать TEXT_SIZE и TEXT_DIST_TO_LINE типа «{typeName}».");
+            (TextNote note, BoundingBoxXYZ box) = CreateReferenceNote(dimensionType);
+
+            double width = note.Width * view.Scale;
+
+            if (width > 0)
+            {
+                _referenceGlyphs[typeId] = new DimensionTextGlyphMetrics(width, height, textOffset, CenterFromBottomAnchor(note, box));
+            }
         }
 
-        (TextNote note, BoundingBoxXYZ box) = CreateReferenceNote(dimensionType);
-
-        double width = note.Width * view.Scale;
-        if (width <= 0)
-        {
-            throw new InvalidOperationException(
-                $"TextNote.Width ≤ 0 для типа «{typeName}» (эталон «{ThreeDigitSample}»).");
-        }
-
-        _referenceGlyphs[typeId] = new DimensionTextGlyphMetrics(
-            width,
-            height,
-            textOffset,
-            CenterFromBottomAnchor(note, box));
+        throw new InvalidOperationException($"TextNote.Width ≤ 0 для типа «{typeName}» (эталон «{ThreeDigitSample}»).");
     }
 
     private (TextNote Note, BoundingBoxXYZ Box) CreateReferenceNote(DimensionType dimensionType)
