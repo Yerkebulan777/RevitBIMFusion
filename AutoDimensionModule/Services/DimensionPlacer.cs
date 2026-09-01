@@ -35,7 +35,11 @@ internal static class DimensionPlacer
 
     // При Project North ось X плана — горизонталь чертежа; диагональ 45° относится к горизонтали.
     internal static bool IsHorizontal(XYZ direction)
-        => Math.Abs(direction.X) >= Math.Abs(direction.Y);
+    {
+        double absX = Math.Abs(direction.X);
+        double absY = Math.Abs(direction.Y);
+        return absX >= absY;
+    }
 
     private static void SortByBoundDensity(List<DimensionLine> lines)
     {
@@ -44,12 +48,23 @@ internal static class DimensionPlacer
             double secondDensity = Density(second);
             double firstDensity = Density(first);
             int compared = secondDensity.CompareTo(firstDensity);
-            return compared != 0 ? compared : first.SourceIndex.CompareTo(second.SourceIndex);
+            if (compared != 0)
+            {
+                return compared;
+            }
+
+            return first.SourceIndex.CompareTo(second.SourceIndex);
         });
 
         static double Density(DimensionLine line)
         {
-            return line.Length <= 0 ? 0 : line.BoundElementIds.Count / line.Length;
+            if (line.Length <= 0)
+            {
+                return 0;
+            }
+
+            double density = line.BoundElementIds.Count / line.Length;
+            return density;
         }
     }
 }

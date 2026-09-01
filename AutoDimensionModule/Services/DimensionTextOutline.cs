@@ -13,8 +13,10 @@ internal readonly record struct TextOutline(XYZ Center, XYZ Along, double Width,
     internal static TextOutline FromBottomCenter(XYZ anchor, XYZ along, double width, double height, XYZ? up = null)
     {
         XYZ axis = along.IsZeroLength() ? XYZ.BasisX : along.Normalize();
-        XYZ perpendicular = up is not null && !up.IsZeroLength() ? up.Normalize() : XYZ.BasisZ.CrossProduct(axis);
-        XYZ center = anchor + (perpendicular * (height / 2));
+        XYZ fallbackPerpendicular = XYZ.BasisZ.CrossProduct(axis);
+        XYZ perpendicular = up is not null && !up.IsZeroLength() ? up.Normalize() : fallbackPerpendicular;
+        double halfHeight = height / 2;
+        XYZ center = anchor + (perpendicular * halfHeight);
         return new TextOutline(center, along, width, height);
     }
 
@@ -28,11 +30,10 @@ internal readonly record struct TextOutline(XYZ Center, XYZ Along, double Width,
         double absY = Math.Abs(axis.Y);
         double extentX = (absX * halfWidth) + (absY * halfHeight);
         double extentY = (absY * halfWidth) + (absX * halfHeight);
-        return PlanOutline.FromXy(
-            Center.X - extentX,
-            Center.Y - extentY,
-            Center.X + extentX,
-            Center.Y + extentY,
-            cutZ);
+        double minX = Center.X - extentX;
+        double minY = Center.Y - extentY;
+        double maxX = Center.X + extentX;
+        double maxY = Center.Y + extentY;
+        return PlanOutline.FromXy(minX, minY, maxX, maxY, cutZ);
     }
 }

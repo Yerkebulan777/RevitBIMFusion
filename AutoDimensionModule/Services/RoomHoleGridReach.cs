@@ -31,8 +31,8 @@ internal static class RoomHoleGridReach
     {
         double? hit = NearestHit(line, line.AlongMin, line.Direction, targets.Grids);
         double length = line.AlongMax - line.AlongMin;
-
-        return hit is { } distance && distance > ParallelEpsilon && distance < length - ParallelEpsilon;
+        bool crosses = hit is { } distance && distance > ParallelEpsilon && distance < length - ParallelEpsilon;
+        return crosses;
     }
 
     internal static (Reach Min, Reach Max) ResolveEnds(
@@ -43,7 +43,8 @@ internal static class RoomHoleGridReach
             return default;
         }
 
-        Reach min = ResolveReach(line, line.AlongMin, line.Direction.Negate(), targets, gridPriority);
+        XYZ minDirection = line.Direction.Negate();
+        Reach min = ResolveReach(line, line.AlongMin, minDirection, targets, gridPriority);
         Reach max = ResolveReach(line, line.AlongMax, line.Direction, targets, gridPriority);
         return (min, max);
     }
@@ -59,9 +60,17 @@ internal static class RoomHoleGridReach
 
         double? nearestWall = NearestHit(line, along, rayDirection, targets.Walls);
 
-        return nearestWall is { } wallDistance && (nearestGrid is null || wallDistance < nearestGrid)
-            ? new Reach(wallDistance, ReachTarget.Wall)
-            : nearestGrid is { } farGrid ? new Reach(farGrid, ReachTarget.Grid) : default;
+        if (nearestWall is { } wallDistance && (nearestGrid is null || wallDistance < nearestGrid))
+        {
+            return new Reach(wallDistance, ReachTarget.Wall);
+        }
+
+        if (nearestGrid is { } farGrid)
+        {
+            return new Reach(farGrid, ReachTarget.Grid);
+        }
+
+        return default;
     }
 
     // Ближайшая строго перпендикулярная цель по лучу из точки конца; для стены — ближняя грань

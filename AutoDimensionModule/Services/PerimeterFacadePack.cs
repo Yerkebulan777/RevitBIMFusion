@@ -101,8 +101,10 @@ internal static class PerimeterFacadePack
             }
 
             XYZ seedEnd = seed.Start + (seed.Direction * seed.Length);
-            double alongStart = (seed.Start - candidate.Start).DotProduct(candidate.Direction);
-            double alongEnd = (seedEnd - candidate.Start).DotProduct(candidate.Direction);
+            XYZ fromCandidate = seed.Start - candidate.Start;
+            XYZ fromCandidateEnd = seedEnd - candidate.Start;
+            double alongStart = fromCandidate.DotProduct(candidate.Direction);
+            double alongEnd = fromCandidateEnd.DotProduct(candidate.Direction);
             double from = Math.Max(0, Math.Min(alongStart, alongEnd));
             double to = Math.Min(candidate.Length, Math.Max(alongStart, alongEnd));
             if (to - from > ParallelEpsilon)

@@ -54,7 +54,8 @@ internal static class RoomLineWallExtender
     private static (double MinReach, double MaxReach) ResolveWallReach(
         RoomLine line, IReadOnlyList<AxisTarget> axes)
     {
-        double minReach = ResolveWallEnd(line, line.AlongMin, line.Direction.Negate(), axes);
+        XYZ minDirection = line.Direction.Negate();
+        double minReach = ResolveWallEnd(line, line.AlongMin, minDirection, axes);
         double maxReach = ResolveWallEnd(line, line.AlongMax, line.Direction, axes);
         return (minReach, maxReach);
     }
@@ -94,7 +95,12 @@ internal static class RoomLineWallExtender
 
         // Цель — ось стены, а не грань; конец уже за осью — луч мимо, конец не двигаем.
         // reach > 0 — попадание, счётчик дотянутых концов ведёт вызывающий.
-        return nearest is { } axisDistance && axisDistance <= maxReach ? axisDistance : 0;
+        if (nearest is not { } axisDistance || axisDistance > maxReach)
+        {
+            return 0;
+        }
+
+        return axisDistance;
     }
 
     // Общая для шага 3 (дотяг) коллекция осей стен активного вида.
@@ -123,7 +129,8 @@ internal static class RoomLineWallExtender
 
             foreach ((XYZ start, XYZ end) in CurveHelper.TessellateSegments(curve, shortCurveTolerance))
             {
-                if (AxisTarget.TryCreate(Line.CreateBound(start, end), halfWidth, cutZ, out AxisTarget target))
+                Line segment = Line.CreateBound(start, end);
+                if (AxisTarget.TryCreate(segment, halfWidth, cutZ, out AxisTarget target))
                 {
                     axes.Add(target);
                 }

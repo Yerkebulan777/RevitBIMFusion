@@ -12,11 +12,16 @@ internal static class PlanOutline
 
     internal static Outline FromLine(XYZ start, XYZ end, double alongMargin, double perpendicularMargin, double cutZ)
     {
-        XYZ delta = new(end.X - start.X, end.Y - start.Y, 0);
+        double deltaX = end.X - start.X;
+        double deltaY = end.Y - start.Y;
+        XYZ delta = new(deltaX, deltaY, 0);
         XYZ along = delta.IsZeroLength() ? XYZ.BasisX : delta.Normalize();
         XYZ across = XYZ.BasisZ.CrossProduct(along);
-        XYZ center = new((start.X + end.X) * 0.5, (start.Y + end.Y) * 0.5, cutZ);
-        XYZ halfAlong = along * ((delta.GetLength() + (alongMargin * 2)) * 0.5);
+        double centerX = (start.X + end.X) * 0.5;
+        double centerY = (start.Y + end.Y) * 0.5;
+        XYZ center = new(centerX, centerY, cutZ);
+        double halfAlongLength = (delta.GetLength() + (alongMargin * 2)) * 0.5;
+        XYZ halfAlong = along * halfAlongLength;
         XYZ halfAcross = across * perpendicularMargin;
         XYZ[] corners =
         [
@@ -55,7 +60,11 @@ internal static class PlanOutline
 
         EnsureSize(ref minX, ref maxX);
         EnsureSize(ref minY, ref maxY);
-        return new Outline(new XYZ(minX, minY, cutZ - ZHalfExtent), new XYZ(maxX, maxY, cutZ + ZHalfExtent));
+        double minZ = cutZ - ZHalfExtent;
+        double maxZ = cutZ + ZHalfExtent;
+        XYZ minimum = new(minX, minY, minZ);
+        XYZ maximum = new(maxX, maxY, maxZ);
+        return new Outline(minimum, maximum);
     }
 
     internal static XYZ[] Corners(Outline outline, double cutZ)

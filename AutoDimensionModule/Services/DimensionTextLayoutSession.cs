@@ -24,7 +24,8 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         var line = new TextLayoutLine(along, perpendicular, layoutSegments);
 
         List<Outline> obstacles = hosts.CollectObstacles(along);
-        obstacles.AddRange(placedTextOutlines.ConvertAll(text => text.ToOutline(hosts.CutElevation)));
+        List<Outline> placedOutlines = placedTextOutlines.ConvertAll(text => text.ToOutline(hosts.CutElevation));
+        obstacles.AddRange(placedOutlines);
 
         var input = new TextLayoutInput(line, sizing, obstacles, _placedLeaders, hosts.CutElevation);
 
@@ -34,7 +35,8 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         {
             if (Write(dimension, handles[decision.SegmentIndex], decision, glyphMetrics) && decision.RequiresLeader)
             {
-                _placedLeaders.Add(new PlanarSegment(line.Segments[decision.SegmentIndex].Center, decision.Position));
+                XYZ segmentCenter = line.Segments[decision.SegmentIndex].Center;
+                _placedLeaders.Add(new PlanarSegment(segmentCenter, decision.Position));
             }
         }
     }
@@ -55,8 +57,10 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         {
             XYZ confirmedPosition = new(position.X, position.Y, hosts.CutElevation);
             TextOutline outline = decision.Outline;
+            XYZ centerShift = confirmedPosition - textPosition;
+            XYZ confirmedCenter = outline.Center + centerShift;
             _placedOutlines.Add(new TextOutline(
-                outline.Center + (confirmedPosition - textPosition),
+                confirmedCenter,
                 outline.Along,
                 glyphMetrics.Width,
                 glyphMetrics.Height));
@@ -68,27 +72,28 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
     internal void DrawPlacedOutlines(ViewPlan view)
     {
         Document doc = view.Document;
-        double minLength = doc.Application.ShortCurveTolerance;
         double cutZ = hosts.CutElevation;
+        double minLength = doc.Application.ShortCurveTolerance;
 
-        PlanDebugLineHelper.PlanDebugLineAppearance appearance =
-            PlanDebugLineHelper.CreateAppearance(doc, PlacedOutlineName, _placedOutlineColor);
+        DebugLineHelper.PlanDebugLineAppearance appearance = DebugLineHelper.CreateAppearance(doc, PlacedOutlineName, _placedOutlineColor);
 
         foreach (TextOutline outline in _placedOutlines)
         {
             var box = outline.ToOutline(cutZ);
+
             XYZ[] corners = PlanOutline.Corners(box, cutZ);
 
-            for (int i = 0; i < corners.Length; i++)
+            for (int idx = 0; idx < corners.Length; idx++)
             {
-                XYZ start = corners[i];
-                XYZ end = corners[(i + 1) % corners.Length];
+                XYZ start = corners[idx];
+                XYZ end = corners[(idx + 1) % corners.Length];
                 if (start.DistanceTo(end) < minLength)
                 {
                     continue;
                 }
 
-                PlanDebugLineHelper.TryDraw(doc, view, Line.CreateBound(start, end), appearance);
+                Line edge = Line.CreateBound(start, end);
+                DebugLineHelper.TryDraw(doc, view, edge, appearance);
             }
         }
     }

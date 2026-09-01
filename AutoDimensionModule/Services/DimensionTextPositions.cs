@@ -18,7 +18,8 @@ internal static class DimensionTextPositions
             }
 
             XYZ planar = new(position.X - origin.X, position.Y - origin.Y, 0);
-            double distance = Math.Abs(planar.CrossProduct(dir.Normalize()).Z);
+            XYZ direction = dir.Normalize();
+            double distance = Math.Abs(planar.CrossProduct(direction).Z);
             return distance <= 1e-4;
         }
 

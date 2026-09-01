@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 namespace RevitUtils.Helpers;
 
 /// <summary>Отладочные DetailLine на плане (общий helper — без дублирования в сервисах).</summary>
-public static class PlanDebugLineHelper
+public static class DebugLineHelper
 {
     public const int ThinWeight = 1;
 

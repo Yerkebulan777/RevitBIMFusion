@@ -165,7 +165,12 @@ internal static class PerimeterContour
             preferredStartIds,
             _minTurnSin);
 
-        return stitched is null ? null : (stitched with { Dropped = contour.Dropped });
+        if (stitched is null)
+        {
+            return null;
+        }
+
+        return stitched with { Dropped = contour.Dropped };
     }
 
     private static IReadOnlyList<WallContourSourceSegment> MergeContourSegments(
@@ -224,8 +229,9 @@ internal static class PerimeterContour
 
         XYZ delta = edge.End - edge.Start;
         double length = delta.GetLength();
-
-        return length > GeometryTolerance && Math.Abs(PlanarMath.CrossZ(edge.WallDirection, delta)) <= _parallelMaxSin * length;
+        double maxDeviation = _parallelMaxSin * length;
+        double crossAbs = Math.Abs(PlanarMath.CrossZ(edge.WallDirection, delta));
+        return length > GeometryTolerance && crossAbs <= maxDeviation;
     }
 
     private static IReadOnlyList<DimensionLineIds.SourceAxis> ToSourceAxes(

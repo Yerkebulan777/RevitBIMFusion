@@ -135,11 +135,14 @@ internal static class RoomLineMerger
             item.PerpOffset);
 
         double perpGap = Math.Abs(frame.PerpOffset - itemPerpOffset);
-        double alongGap = Math.Max(0, Math.Max(itemAlongMin - frame.AlongMax, frame.AlongMin - itemAlongMax));
+        double itemOvershoot = itemAlongMin - frame.AlongMax;
+        double frameOvershoot = frame.AlongMin - itemAlongMax;
+        double alongGap = Math.Max(0, Math.Max(itemOvershoot, frameOvershoot));
 
         bool coDirectional = VectorHelper.AreCoDirectional(frame.Perpendicular, item.Perpendicular);
         bool invisible = IsEntirelyInvisible(left) || IsEntirelyInvisible(right);
-        double alongMax = ResolveCollinearGapFt(left, right) * (invisible ? DimensionThresholds.InvisibleMergeAlongGapFactor : 1);
+        double alongGapFactor = invisible ? DimensionThresholds.InvisibleMergeAlongGapFactor : 1;
+        double alongMax = ResolveCollinearGapFt(left, right) * alongGapFactor;
         double perpMax = invisible ? _invisibleMergePerpFt : ResolvePerpGapFt(left, right);
 
         return coDirectional && perpGap <= perpMax && alongGap <= alongMax;
@@ -166,8 +169,10 @@ internal static class RoomLineMerger
             item.PerpOffset);
 
         double frameWeight = Math.Max(frame.MaterialLength, 1e-9);
-        double itemWeight = Math.Max(item.MaterialLength * Math.Abs(item.Direction.DotProduct(frame.Direction)), 1e-9);
-        double perpOffset = ((frame.PerpOffset * frameWeight) + (itemPerpOffset * itemWeight)) / (frameWeight + itemWeight);
+        double alignedLength = item.MaterialLength * Math.Abs(item.Direction.DotProduct(frame.Direction));
+        double itemWeight = Math.Max(alignedLength, 1e-9);
+        double weightedPerp = (frame.PerpOffset * frameWeight) + (itemPerpOffset * itemWeight);
+        double perpOffset = weightedPerp / (frameWeight + itemWeight);
         if (applyMinimumOffset)
         {
             perpOffset = RaiseToMinimumOffset(perpOffset, frame, frame.Perpendicular);
@@ -202,12 +207,16 @@ internal static class RoomLineMerger
                 boundaryLengthMm,
                 line.Perpendicular.X,
                 line.Perpendicular.Y);
-
-            resolved = Math.Max(resolved, boundaryPerpOffset + (UnitManager.MmToFoot(standardOffsetMm) / 2.0));
+            double halfOffsetFt = UnitManager.MmToFoot(standardOffsetMm) / 2.0;
+            double raised = boundaryPerpOffset + halfOffsetFt;
+            resolved = Math.Max(resolved, raised);
         }
 
         return resolved;
     }
 
-    private static double Length(RoomLine line) => line.AlongMax - line.AlongMin;
+    private static double Length(RoomLine line)
+    {
+        return line.AlongMax - line.AlongMin;
+    }
 }

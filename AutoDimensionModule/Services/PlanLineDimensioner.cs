@@ -307,8 +307,9 @@ internal static class PlanLineDimensioner
 
     private static double AlongMm(Line clipTo, XYZ point)
     {
-        XYZ origin = clipTo.GetEndPoint(0);
-        double alongFt = (point - origin).DotProduct(clipTo.Direction);
+            XYZ origin = clipTo.GetEndPoint(0);
+            XYZ offset = point - origin;
+            double alongFt = offset.DotProduct(clipTo.Direction);
         return UnitManager.FootToWholeMm(alongFt);
     }
 
@@ -330,7 +331,8 @@ internal static class PlanLineDimensioner
 
         XYZ offset = point - clipTo.GetEndPoint(0);
         double along = offset.DotProduct(clipTo.Direction);
-        return along >= -Epsilon && along <= clipTo.Length + Epsilon;
+        double maxAlong = clipTo.Length + Epsilon;
+        return along >= -Epsilon && along <= maxAlong;
     }
 
     private static bool IsCoplanarAdded(List<(XYZ Origin, XYZ Normal)> planes, XYZ origin)
@@ -338,7 +340,8 @@ internal static class PlanLineDimensioner
         foreach ((XYZ addedOrigin, XYZ addedNormal) in planes)
         {
             XYZ offset = origin - addedOrigin;
-            if (Math.Abs(offset.DotProduct(addedNormal)) < Epsilon)
+            double distanceToPlane = Math.Abs(offset.DotProduct(addedNormal));
+            if (distanceToPlane < Epsilon)
             {
                 return true;
             }
@@ -367,19 +370,24 @@ internal static class PlanLineDimensioner
             PlanViewRange range = plan.GetViewRange();
             double top = PlaneZ(plan, range, PlanViewPlane.TopClipPlane, unboundedHigh: true);
             double depth = PlaneZ(plan, range, PlanViewPlane.ViewDepthPlane, unboundedHigh: false);
-            return depth <= top ? new PlanZRange(depth, top) : new PlanZRange(top, depth);
+            PlanZRange ordered = depth <= top ? new PlanZRange(depth, top) : new PlanZRange(top, depth);
+            return ordered;
         }
 
         public bool Overlaps(PlanarFace face)
         {
             BoundingBoxUV box = face.GetBoundingBox();
+            UV minUMaxV = new(box.Min.U, box.Max.V);
+            UV maxUMinV = new(box.Max.U, box.Min.V);
             double z00 = face.Evaluate(box.Min).Z;
             double z11 = face.Evaluate(box.Max).Z;
-            double z01 = face.Evaluate(new UV(box.Min.U, box.Max.V)).Z;
-            double z10 = face.Evaluate(new UV(box.Max.U, box.Min.V)).Z;
+            double z01 = face.Evaluate(minUMaxV).Z;
+            double z10 = face.Evaluate(maxUMinV).Z;
             double faceMin = Math.Min(Math.Min(z00, z11), Math.Min(z01, z10));
             double faceMax = Math.Max(Math.Max(z00, z11), Math.Max(z01, z10));
-            return faceMax >= Min - Epsilon && faceMin <= Max + Epsilon;
+            double overlapMin = Min - Epsilon;
+            double overlapMax = Max + Epsilon;
+            return faceMax >= overlapMin && faceMin <= overlapMax;
         }
 
         private static double PlaneZ(ViewPlan plan, PlanViewRange range, PlanViewPlane plane, bool unboundedHigh)
@@ -389,14 +397,17 @@ internal static class PlanLineDimensioner
 
             if (levelId == ElementId.InvalidElementId || levelId == PlanViewRange.Unlimited)
             {
-                return unboundedHigh ? double.PositiveInfinity : double.NegativeInfinity;
+                double unbounded = unboundedHigh ? double.PositiveInfinity : double.NegativeInfinity;
+                return unbounded;
             }
             else if (plan.Document.GetElement(levelId) is Level level)
             {
-                return level.ProjectElevation + offset;
+                double elevation = level.ProjectElevation + offset;
+                return elevation;
             }
 
-            return (plan.GenLevel?.ProjectElevation ?? plan.Origin.Z) + offset;
+            double fallbackElevation = plan.GenLevel?.ProjectElevation ?? plan.Origin.Z;
+            return fallbackElevation + offset;
         }
     }
 

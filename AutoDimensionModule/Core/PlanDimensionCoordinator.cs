@@ -64,7 +64,7 @@ public static class PlanDimensionCoordinator
 
             if (TransactionHelper.CreateTransaction(doc, "Auto Dimension", () =>
                 {
-                    PlanDebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: [DimensionTextLayoutSession.PlacedOutlineName]);
+                    DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: [DimensionTextLayoutSession.PlacedOutlineName]);
 
                     TextOutlineSizing outlineSizing = textWidthMeasurer.MeasureReferenceOutline();
 

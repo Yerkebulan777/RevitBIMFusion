@@ -176,6 +176,7 @@ internal sealed class PlanHostSnapshot(IReadOnlyList<PlanHostSnapshot.Host> host
             return;
         }
 
-        axes.Add(new RoomBoundaryPlanProbe.WallAxis(origin, origin + direction.Normalize()));
+        XYZ end = origin + direction.Normalize();
+        axes.Add(new RoomBoundaryPlanProbe.WallAxis(origin, end));
     }
 }

@@ -218,9 +218,30 @@ DecimalNumber product = CalculateProduct(values, options, completionDelegate: nu
 
 ### Explaining variables
 
-Nested calls ("matryoshka") are hard to read left-to-right: it is unclear where one call's arguments end and the next begin. Assign each nested result to a named local before passing it on. The name states *what* the value is; the next line states *what happens to it*.
+Do not pass a complex expression as a method argument, constructor argument, or `return` value. Name it first, then use the name. The name states *what* the value is; the next line states *what happens to it*.
 
-This is a local at the call site — not a wrapper method (see [Wrapper methods](#wrapper-methods)).
+Extract to a local:
+- any calculation — vectors, offsets, coordinates, arithmetic
+- a ternary
+- a long method chain
+
+Structure every call site: prepare data in named locals, then call (or return).
+
+```csharp
+// ✗ — calculation inlined into the call / return
+func(a + b);
+return start - (direction * overhang);
+
+// ✓ — named local, then use
+XYZ targetPosition = a + b;
+func(targetPosition);
+
+XYZ extendedStart = start - (direction * overhang);
+XYZ extendedEnd = end + (direction * overhang);
+return (extendedStart, extendedEnd);
+```
+
+Nested calls ("matryoshka") have the same problem: it is unclear where one call's arguments end and the next begin.
 
 ```csharp
 // ✗ — nested calls; inner and outer arguments blend together
@@ -232,7 +253,9 @@ var normalized = Normalize(raw, options);
 var result = Process(normalized, filter);
 ```
 
-Keep a call nested only when the inner expression is a trivial accessor or constructor (`list.Count`, `item.Id`, `new XYZ(x, y, z)`) and the outer call stays obvious in one glance.
+Keep nested only a trivial accessor (`list.Count`, `item.Id`) when the outer call stays obvious in one glance. A constructor is fine when every argument is already a named local or a trivial accessor — not when an argument is itself a calculation.
+
+This is a local at the call site — not a wrapper method (see [Wrapper methods](#wrapper-methods)).
 
 ## Iterators, Lambdas & Tuples
 
@@ -247,7 +270,7 @@ Keep a call nested only when the inner expression is a trivial accessor or const
 - `ArgumentNullException.ThrowIfNull(param)` at public API boundaries instead of manual `if` checks.
 - Null checks ONLY at system boundaries: user input, deserialized JSON, external API responses.
 - `out` parameters allowed only on `TryGet`-style methods (`bool success = int.TryParse(value, out var number)`).
-- Prefer the ternary operator when it improves readability.
+- Ternary is fine when assigned to a named local. Do not nest a ternary in an argument, constructor, or `return` — see [Explaining variables](#explaining-variables).
 - Nullable types: null-conditional operator (`width = element?.Width;`), null-coalescing operators (`name = text ?? "UserName";`, `name ??= "UserName";`).
 
 ## Logging

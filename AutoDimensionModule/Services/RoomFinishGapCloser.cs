@@ -79,12 +79,16 @@ internal static class RoomFinishGapCloser
             item.PerpOffset);
 
         double perpGap = Math.Abs(frame.PerpOffset - itemPerpOffset);
-        double alongGap = Math.Max(0, Math.Max(itemAlongMin - frame.AlongMax, frame.AlongMin - itemAlongMax));
-        double gapMax = frame.Weight == BoundaryWeight.RoomHole || item.Weight == BoundaryWeight.RoomHole
-            ? UnitManager.MmToFoot(DimensionThresholds.HoleCollinearMergeGap)
-            : UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
+        double itemOvershoot = itemAlongMin - frame.AlongMax;
+        double frameOvershoot = frame.AlongMin - itemAlongMax;
+        double alongGap = Math.Max(0, Math.Max(itemOvershoot, frameOvershoot));
+        bool holePair = frame.Weight == BoundaryWeight.RoomHole || item.Weight == BoundaryWeight.RoomHole;
+        double holeGap = UnitManager.MmToFoot(DimensionThresholds.HoleCollinearMergeGap);
+        double collinearGap = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
+        double gapMax = holePair ? holeGap : collinearGap;
+        double finishMergeFt = UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeMm);
 
-        if (perpGap > UnitManager.MmToFoot(DimensionThresholds.FinishBoundaryMergeMm) || alongGap <= 1e-9 || alongGap > gapMax)
+        if (perpGap > finishMergeFt || alongGap <= 1e-9 || alongGap > gapMax)
         {
             return false;
         }
@@ -117,5 +121,8 @@ internal static class RoomFinishGapCloser
         return true;
     }
 
-    private static double Length(RoomLine line) => line.AlongMax - line.AlongMin;
+    private static double Length(RoomLine line)
+    {
+        return line.AlongMax - line.AlongMin;
+    }
 }

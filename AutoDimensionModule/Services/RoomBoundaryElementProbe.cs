@@ -108,8 +108,11 @@ internal static class RoomBoundaryElementProbe
             return DistanceToCurveXy(probe, curve);
         }
 
-        XYZ target = point ?? ((box.Min + box.Max) * 0.5);
-        return Hypot(target.X - probe.X, target.Y - probe.Y);
+        XYZ boxCenter = (box.Min + box.Max) * 0.5;
+        XYZ target = point ?? boxCenter;
+        double dx = target.X - probe.X;
+        double dy = target.Y - probe.Y;
+        return Hypot(dx, dy);
     }
 
     private static double DistanceToCurveXy(XYZ probe, Curve curve)
@@ -122,11 +125,17 @@ internal static class RoomBoundaryElementProbe
         }
 
         XYZ point = projection.XYZPoint;
-        return Hypot(point.X - probe.X, point.Y - probe.Y);
+        double dx = point.X - probe.X;
+        double dy = point.Y - probe.Y;
+        return Hypot(dx, dy);
     }
 
     private static bool IsLowerId(ElementId candidate, ElementId current) =>
         current == ElementId.InvalidElementId || ElementIdHelper.GetRaw(candidate) < ElementIdHelper.GetRaw(current);
 
-    private static double Hypot(double dx, double dy) => Math.Sqrt((dx * dx) + (dy * dy));
+    private static double Hypot(double dx, double dy)
+    {
+        double sumOfSquares = (dx * dx) + (dy * dy);
+        return Math.Sqrt(sumOfSquares);
+    }
 }

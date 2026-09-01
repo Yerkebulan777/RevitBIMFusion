@@ -41,8 +41,9 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         TextLayoutSegment segment = _input.Line.Segments[index];
         double width = _input.Sizing.Width;
         double height = _input.Sizing.Height;
+        double minLength = width + (2 * _epsilonFt);
 
-        return segment.Length >= width + (2 * _epsilonFt)
+        return segment.Length >= minLength
             && Try(index, _input.Sizing.Clearance, width, height, leader: false);
     }
 
@@ -53,7 +54,8 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         double height = _input.Sizing.Height;
         foreach (int row in _rows)
         {
-            if (Try(index, row * height, width, height, leader: true))
+            double offset = row * height;
+            if (Try(index, offset, width, height, leader: true))
             {
                 return true;
             }
@@ -84,7 +86,8 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
     private bool Try(int index, double offset, double width, double height, bool leader)
     {
         XYZ origin = _input.Line.Segments[index].Center;
-        XYZ anchor = origin + (_perpendicular * offset);
+        XYZ offsetVector = _perpendicular * offset;
+        XYZ anchor = origin + offsetVector;
         var outline = TextOutline.FromBottomCenter(anchor, _along, width, height, _perpendicular);
         var box = outline.ToOutline(_input.CutElevation);
 
@@ -133,28 +136,43 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
 
         Array.Sort(order, (left, right) =>
         {
-            int byU = segments[left].Center.DotProduct(_along).CompareTo(segments[right].Center.DotProduct(_along));
-            return byU != 0 ? byU : left.CompareTo(right);
+            double leftAlong = segments[left].Center.DotProduct(_along);
+            double rightAlong = segments[right].Center.DotProduct(_along);
+            int byU = leftAlong.CompareTo(rightAlong);
+            if (byU != 0)
+            {
+                return byU;
+            }
+
+            return left.CompareTo(right);
         });
 
         return order;
     }
 
     // Решение «нет места» для пролёта без свободного слота.
-    private static TextLayoutDecision Missed(int index) => new(index, false, XYZ.Zero, new TextOutline(XYZ.Zero, XYZ.BasisX, 0, 0), false);
+    private static TextLayoutDecision Missed(int index)
+    {
+        var emptyOutline = new TextOutline(XYZ.Zero, XYZ.BasisX, 0, 0);
+        return new TextLayoutDecision(index, false, XYZ.Zero, emptyOutline, false);
+    }
 
     // Каноническое направление вдоль линии; BasisX при нулевой длине.
-    private static XYZ Along(TextLayoutLine line) =>
-        line.Along.IsZeroLength()
+    private static XYZ Along(TextLayoutLine line)
+    {
+        XYZ along = line.Along.IsZeroLength()
             ? XYZ.BasisX
             : VectorHelper.CanonicalGridDirection(line.Along);
+        return along;
+    }
 
     // Единичный перпендикуляр; запасной вариант — Z × along.
     private static XYZ Perpendicular(TextLayoutLine line)
     {
         XYZ along = Along(line);
-        return line.Perpendicular.IsZeroLength()
+        XYZ perpendicular = line.Perpendicular.IsZeroLength()
             ? XYZ.BasisZ.CrossProduct(along)
             : line.Perpendicular.Normalize();
+        return perpendicular;
     }
 }

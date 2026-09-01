@@ -156,7 +156,8 @@ internal static class DimensionThresholds
 
     public static double ResolveRoomOffsetMm(double roomAreaM2, double faceLengthMm, double inwardNormalX, double inwardNormalY)
     {
-        double baseOffsetMm = inwardNormalX > 0 || inwardNormalY < 0 ? RoomOffsetBaseRightOrBelowMm : RoomOffsetBaseLeftOrAboveMm;
+        bool rightOrBelow = inwardNormalX > 0 || inwardNormalY < 0;
+        double baseOffsetMm = rightOrBelow ? RoomOffsetBaseRightOrBelowMm : RoomOffsetBaseLeftOrAboveMm;
         double correctionMm = 0;
 
         if (roomAreaM2 < RoomOffsetSmallAreaM2)
@@ -179,15 +180,24 @@ internal static class DimensionThresholds
             correctionMm -= RoomOffsetDeltaMm;
         }
 
-        return baseOffsetMm + correctionMm;
+        double offsetMm = baseOffsetMm + correctionMm;
+        return offsetMm;
     }
 
     // Δperp-порог пары merge (шаги 2 и 6) по средней длине двух линий: ступени 300 / 500 / 1000 мм.
     // InvisibleMergePerpMm — пара с Invisible на шагах 2 и 6.
-    public static double ResolveMergePerpGapMm(double averageLengthMm) =>
-        averageLengthMm <= MergePerpGapShortLengthMm
-            ? FinishBoundaryMergeMm
-            : averageLengthMm <= MergePerpGapLongLengthMm
-                ? MergePerpGapMediumMm
-                : MergePerpGapCeilingMm;
+    public static double ResolveMergePerpGapMm(double averageLengthMm)
+    {
+        if (averageLengthMm <= MergePerpGapShortLengthMm)
+        {
+            return FinishBoundaryMergeMm;
+        }
+
+        if (averageLengthMm <= MergePerpGapLongLengthMm)
+        {
+            return MergePerpGapMediumMm;
+        }
+
+        return MergePerpGapCeilingMm;
+    }
 }

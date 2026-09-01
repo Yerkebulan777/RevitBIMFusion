@@ -189,7 +189,7 @@ internal static class DimensionLineIds
         double alongEnd = deltaEnd.DotProduct(lineDirection);
         double alongMin = Math.Min(alongStart, alongEnd);
         double alongMax = Math.Max(alongStart, alongEnd);
-
-        return alongMax >= -ParallelEpsilon && alongMin <= length + ParallelEpsilon;
+        double maxAlong = length + ParallelEpsilon;
+        return alongMax >= -ParallelEpsilon && alongMin <= maxAlong;
     }
 }

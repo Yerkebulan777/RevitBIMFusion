@@ -28,8 +28,11 @@ internal static class RoomHolePairResolver
             foreach ((int left, int right) in pairs)
             {
                 bool leftWins = CompareWinner(lines[left], lines[right], targets) <= 0;
-                winnerByIndex[leftWins ? left : right] = ExtendWinner(leftWins ? lines[left] : lines[right], targets);
-                _ = loserIndices.Add(leftWins ? right : left);
+                int winnerIndex = leftWins ? left : right;
+                int loserIndex = leftWins ? right : left;
+                RoomLine winner = lines[winnerIndex];
+                winnerByIndex[winnerIndex] = ExtendWinner(winner, targets);
+                _ = loserIndices.Add(loserIndex);
             }
         }
 
@@ -42,7 +45,8 @@ internal static class RoomHolePairResolver
                 continue;
             }
 
-            result.Add(winnerByIndex.TryGetValue(index, out RoomLine? extended) ? extended : lines[index]);
+            RoomLine kept = winnerByIndex.TryGetValue(index, out RoomLine? extended) ? extended : lines[index];
+            result.Add(kept);
         }
 
         return result;
@@ -68,9 +72,11 @@ internal static class RoomHolePairResolver
         foreach (int index in holeIndices)
         {
             RoomLine line = lines[index];
+            double lengthFt = line.AlongMax - line.AlongMin;
+            double lengthMm = UnitManager.FootToWholeMm(lengthFt);
             infoByIndex[index] = new HoleLineInfo(
                 CollectElementIds(line),
-                UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin),
+                lengthMm,
                 line.Dominant);
         }
 
@@ -95,7 +101,9 @@ internal static class RoomHolePairResolver
                     continue;
                 }
 
-                _ = candidates.Add((perpGapMm, lenDiffMm, Math.Min(leftIndex, rightIndex), Math.Max(leftIndex, rightIndex)));
+                int orderedLeft = Math.Min(leftIndex, rightIndex);
+                int orderedRight = Math.Max(leftIndex, rightIndex);
+                _ = candidates.Add((perpGapMm, lenDiffMm, orderedLeft, orderedRight));
             }
         }
 

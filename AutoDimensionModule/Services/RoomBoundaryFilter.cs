@@ -18,7 +18,8 @@ internal static class RoomBoundaryFilter
         var roomAreaSums = new List<double>(holeResolvedLines.Count);
         foreach (RoomLine line in holeResolvedLines)
         {
-            alongLengthMm.Add(UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin));
+            double lengthFt = line.AlongMax - line.AlongMin;
+            alongLengthMm.Add(UnitManager.FootToWholeMm(lengthFt));
             (int roomCount, double areaSum) = RoomStats(line);
             roomCounts.Add(roomCount);
             roomAreaSums.Add(areaSum);
@@ -160,18 +161,20 @@ internal static class RoomBoundaryFilter
                     continue;
                 }
 
-                if (Math.Abs(sibling.AlongMax - sibling.AlongMin - length) > _sharedLengthTolerance)
+                double siblingLengthFt = sibling.AlongMax - sibling.AlongMin;
+                if (Math.Abs(siblingLengthFt - length) > _sharedLengthTolerance)
                 {
                     continue;
                 }
 
                 (int siblingRoomCount, double siblingAreaSum) = RoomStats(sibling);
+                double siblingLengthMm = UnitManager.FootToWholeMm(siblingLengthFt);
                 if (LosesByRoomsThenLengthThenArea(
                     lineRoomCount,
                     lineLengthMm,
                     lineAreaSum,
                     siblingRoomCount,
-                    UnitManager.FootToWholeMm(sibling.AlongMax - sibling.AlongMin),
+                    siblingLengthMm,
                     siblingAreaSum))
                 {
                     return true;
@@ -217,25 +220,47 @@ internal static class RoomBoundaryFilter
             line.AlongMax,
             line.PerpOffset);
 
-        if (UnitManager.FootToWholeMm(Math.Abs(perpOffset - cover.PerpOffset)) > DimensionThresholds.NestedOppositeMaxGapMm)
+        double perpGapFt = Math.Abs(perpOffset - cover.PerpOffset);
+        double perpGapMm = UnitManager.FootToWholeMm(perpGapFt);
+        if (perpGapMm > DimensionThresholds.NestedOppositeMaxGapMm)
         {
             return false;
         }
 
-        bool lineInsideCover = UnitManager.FootToWholeMm(cover.AlongMin - alongMin) <= 0
-            && UnitManager.FootToWholeMm(alongMax - cover.AlongMax) <= 0;
-        bool coverInsideLine = UnitManager.FootToWholeMm(alongMin - cover.AlongMin) <= 0
-            && UnitManager.FootToWholeMm(cover.AlongMax - alongMax) <= 0;
-        return (lineInsideCover || coverInsideLine) && (LosesByRoomsThenLengthThenArea(
+        double lineStartGapMm = UnitManager.FootToWholeMm(cover.AlongMin - alongMin);
+        double lineEndGapMm = UnitManager.FootToWholeMm(alongMax - cover.AlongMax);
+        bool lineInsideCover = lineStartGapMm <= 0 && lineEndGapMm <= 0;
+        double coverStartGapMm = UnitManager.FootToWholeMm(alongMin - cover.AlongMin);
+        double coverEndGapMm = UnitManager.FootToWholeMm(cover.AlongMax - alongMax);
+        bool coverInsideLine = coverStartGapMm <= 0 && coverEndGapMm <= 0;
+        if (!lineInsideCover && !coverInsideLine)
+        {
+            return false;
+        }
+
+        if (LosesByRoomsThenLengthThenArea(
             lineRoomCount,
             lineLengthMm,
             lineAreaSum,
             coverRoomCount,
             coverLengthMm,
-            coverAreaSum) || (lineRoomCount == coverRoomCount
+            coverAreaSum))
+        {
+            return true;
+        }
+
+        double areaDelta = Math.Abs(lineAreaSum - coverAreaSum);
+        bool sameStats = lineRoomCount == coverRoomCount
             && lineLengthMm == coverLengthMm
-            && Math.Abs(lineAreaSum - coverAreaSum) <= 1e-9
-            && (lineInwardOffsetMm ??= InwardOffsetMm(line)) > InwardOffsetMm(cover)));
+            && areaDelta <= 1e-9;
+        if (!sameStats)
+        {
+            return false;
+        }
+
+        lineInwardOffsetMm ??= InwardOffsetMm(line);
+        double coverInwardOffsetMm = InwardOffsetMm(cover);
+        return lineInwardOffsetMm > coverInwardOffsetMm;
     }
 
     private static (int RoomCount, double AreaSum) RoomStats(RoomLine line)
@@ -250,7 +275,8 @@ internal static class RoomBoundaryFilter
         XYZ normal = line.Perpendicular;
         double maxAreaFtSq = line.Rooms.Max(static room => room.AreaFtSq);
         double roomAreaM2 = UnitManager.FootSqToMeterSq(maxAreaFtSq);
-        double lengthMm = UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
+        double lengthFt = line.AlongMax - line.AlongMin;
+        double lengthMm = UnitManager.FootToWholeMm(lengthFt);
         return DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, lengthMm, normal.X, normal.Y);
     }
 
@@ -260,10 +286,19 @@ internal static class RoomBoundaryFilter
         double roomAreaSum,
         int otherRoomCount,
         double otherLengthMm,
-        double otherRoomAreaSum) =>
-        otherRoomCount != roomCount
-            ? otherRoomCount > roomCount
-            : otherLengthMm != lengthMm
-                ? otherLengthMm > lengthMm
-                : otherRoomAreaSum - roomAreaSum > 1e-9;
+        double otherRoomAreaSum)
+    {
+        if (otherRoomCount != roomCount)
+        {
+            return otherRoomCount > roomCount;
+        }
+
+        if (otherLengthMm != lengthMm)
+        {
+            return otherLengthMm > lengthMm;
+        }
+
+        double areaDelta = otherRoomAreaSum - roomAreaSum;
+        return areaDelta > 1e-9;
+    }
 }

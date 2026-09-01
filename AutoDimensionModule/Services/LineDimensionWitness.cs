@@ -23,11 +23,18 @@ internal static class LineDimensionWitness
         XYZ line = lineDirection.Normalize();
         XYZ wall = wallDirection.Normalize();
         double sin = Math.Abs(line.CrossProduct(wall).Z);
-        return sin < SegmentMergePredicate.AlmostEqualTolerance
-            ? LineDimensionWitnessKind.Along
-            : Math.Abs(line.DotProduct(wall)) < SegmentMergePredicate.AlmostEqualTolerance
-                ? LineDimensionWitnessKind.Crossing
-                : LineDimensionWitnessKind.Skew;
+        double cos = Math.Abs(line.DotProduct(wall));
+        if (sin < SegmentMergePredicate.AlmostEqualTolerance)
+        {
+            return LineDimensionWitnessKind.Along;
+        }
+
+        if (cos < SegmentMergePredicate.AlmostEqualTolerance)
+        {
+            return LineDimensionWitnessKind.Crossing;
+        }
+
+        return LineDimensionWitnessKind.Skew;
     }
 
     internal static bool IncludesHost(XYZ lineDirection, XYZ hostDirection)
@@ -40,7 +47,8 @@ internal static class LineDimensionWitness
         XYZ line = lineDirection.Normalize();
         XYZ host = hostDirection.Normalize();
         const double orientationTolerance = 1e-9;
-        return Math.Abs(line.CrossProduct(host).Z) < orientationTolerance
-            || Math.Abs(line.DotProduct(host)) < orientationTolerance;
+        double crossAbs = Math.Abs(line.CrossProduct(host).Z);
+        double dotAbs = Math.Abs(line.DotProduct(host));
+        return crossAbs < orientationTolerance || dotAbs < orientationTolerance;
     }
 }
