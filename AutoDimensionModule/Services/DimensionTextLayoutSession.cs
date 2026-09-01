@@ -33,7 +33,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
 
         foreach (TextOutline text in placedTextOutlines)
         {
-            Outline box = text.ToOutline(hosts.CutElevation);
+            var box = text.ToOutline(hosts.CutElevation);
 
             if (searchArea.Intersects(box, 0))
             {
@@ -98,7 +98,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
 
         foreach (TextOutline outline in _placedOutlines)
         {
-            Outline box = outline.ToOutline(cutZ);
+            var box = outline.ToOutline(cutZ);
             XYZ[] corners = PlanOutline.Corners(box, cutZ);
 
             for (int i = 0; i < corners.Length; i++)
