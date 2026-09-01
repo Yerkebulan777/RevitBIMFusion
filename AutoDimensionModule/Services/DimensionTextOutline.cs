@@ -21,12 +21,8 @@ internal readonly record struct TextOutline(XYZ Center, XYZ Along, double Width,
         XYZ axis = along.IsZeroLength() ? XYZ.BasisX : along.Normalize();
         XYZ perpendicular = up is not null && !up.IsZeroLength() ? up.Normalize() : XYZ.BasisZ.CrossProduct(axis);
         XYZ offset = offsetFromAnchor ?? new XYZ(0, height / 2, 0);
-
-        return new TextOutline(
-            anchor + (axis * offset.X) + (perpendicular * offset.Y),
-            along,
-            width,
-            height);
+        XYZ сenter = anchor + (axis * offset.X) + (perpendicular * offset.Y);
+        return new TextOutline(сenter, along, width, height);
     }
 
     // AABB повёрнутого прямоугольника на Cut Plane: |axis| и |perp| = (|x|,|y|) / (|y|,|x|).
