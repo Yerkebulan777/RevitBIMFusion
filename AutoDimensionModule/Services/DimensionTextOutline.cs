@@ -10,8 +10,6 @@ internal readonly record struct TextOutline(XYZ Center, XYZ Along, double Width,
 {
     internal XYZ Axis => Along.Normalize();
 
-    internal XYZ Perpendicular => XYZ.BasisZ.CrossProduct(Axis);
-
     internal static TextOutline FromBottomCenter(XYZ anchor, XYZ along, double width, double height, XYZ? up = null)
     {
         XYZ axis = along.IsZeroLength() ? XYZ.BasisX : along.Normalize();
