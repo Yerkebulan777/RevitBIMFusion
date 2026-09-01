@@ -58,8 +58,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
         long typeId = ElementIdHelper.GetRaw(dimension.DimensionType.Id);
         if (!_referenceGlyphs.TryGetValue(typeId, out DimensionTextGlyphMetrics reference))
         {
-            throw new InvalidOperationException(
-                $"Не удалось замерить эталон текста «000» для типа «{dimension.DimensionType.Name}».");
+            throw new InvalidOperationException($"Не удалось замерить эталон «000» для типа «{dimension.DimensionType.Name}».");
         }
 
         string text = ResolveDisplayText(dimension, segment);
@@ -135,35 +134,32 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
 
     private (TextNote Note, BoundingBoxXYZ Box) CreateReferenceNote(DimensionType dimensionType)
     {
-        string typeName = dimensionType.Name;
         TextNoteType? baseType = GetBaseTextNoteType();
-        if (baseType is null)
+
+        if (baseType is not null)
         {
-            throw new InvalidOperationException("В документе нет типа TextNote для замера эталона текста «000».");
+            var textType = (TextNoteType)baseType.Duplicate($"{TemporaryTextTypePrefix}{Guid.NewGuid():N}");
+
+            if (CopyTextAppearance(textType, dimensionType))
+            {
+                var created = TextNote.Create(doc, view.Id, XYZ.Zero, ThreeDigitSample, textType.Id);
+                created.HorizontalAlignment = HorizontalTextAlignment.Center;
+                created.VerticalAlignment = VerticalTextAlignment.Bottom;
+                doc.Regenerate();
+
+                if (TryAlignBaseDirection(created))
+                {
+                    BoundingBoxXYZ? measuredBox = created.get_BoundingBox(view);
+
+                    if (measuredBox is not null)
+                    {
+                        return (created, measuredBox);
+                    }
+                }
+            }
         }
 
-        var textType = (TextNoteType)baseType.Duplicate($"{TemporaryTextTypePrefix}{Guid.NewGuid():N}");
-        if (!CopyTextAppearance(textType, dimensionType))
-        {
-            throw new InvalidOperationException($"Не удалось скопировать оформление текста типа «{typeName}».");
-        }
-
-        var created = TextNote.Create(doc, view.Id, XYZ.Zero, ThreeDigitSample, textType.Id);
-        created.HorizontalAlignment = HorizontalTextAlignment.Center;
-        created.VerticalAlignment = VerticalTextAlignment.Bottom;
-        doc.Regenerate();
-        if (!TryAlignBaseDirection(created))
-        {
-            throw new InvalidOperationException($"Не удалось выровнять TextNote эталона «000» для типа «{typeName}».");
-        }
-
-        BoundingBoxXYZ? measuredBox = created.get_BoundingBox(view);
-        if (measuredBox is null)
-        {
-            throw new InvalidOperationException($"Не удалось измерить bbox TextNote для типа «{typeName}».");
-        }
-
-        return (created, measuredBox);
+        throw new InvalidOperationException("В документе нет типа TextNote для замера эталона текста «000».");
     }
 
     private bool TryReadTypeAppearance(DimensionType dimensionType, out double height, out double textOffset)
