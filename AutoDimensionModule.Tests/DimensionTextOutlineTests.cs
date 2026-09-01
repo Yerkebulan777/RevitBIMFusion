@@ -32,4 +32,16 @@ public sealed class DimensionTextOutlineTests
         Assert.Equal(new XYZ(12, 21, 0), outline.Center);
         Assert.Equal(XYZ.BasisY, outline.Along);
     }
+
+    [Fact]
+    public void ProxyOutlinePreservesMeasuredUpDirection()
+    {
+        XYZ dragPoint = new(10, 20, 0);
+        XYZ referenceCenterFromCoord = new(0, -3, 0);
+        var metrics = new DimensionTextGlyphMetrics(7, 4, 2, referenceCenterFromCoord, -1);
+
+        TextOutline outline = metrics.CreateProxyOutline(dragPoint, XYZ.BasisX);
+
+        Assert.Equal(new XYZ(10, 23, 0), outline.Center);
+    }
 }

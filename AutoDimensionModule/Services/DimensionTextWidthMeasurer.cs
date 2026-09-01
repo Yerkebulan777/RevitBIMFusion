@@ -5,7 +5,7 @@ namespace AutoDimensionModule.Services;
 
 internal sealed class DimensionTextWidthMeasurer(Document doc, View view)
 {
-    private readonly record struct ReferenceTextBox(double Width, double Height, XYZ CenterFromCoord);
+    private readonly record struct ReferenceTextBox(double Width, double Height, XYZ CenterFromCoord, double UpSign);
 
     private const string TemporaryTextTypePrefix = "RevitBIMFusion DIM measure ";
 
@@ -102,7 +102,8 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view)
             width,
             referenceBox.Height,
             textOffset,
-            referenceBox.CenterFromCoord);
+            referenceBox.CenterFromCoord,
+            referenceBox.UpSign);
     }
 
     private (TextNote Note, BoundingBoxXYZ Box) CreateReferenceNote(DimensionType dimensionType)
@@ -239,9 +240,10 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view)
         double centerAlong = centerDelta.DotProduct(along);
         double centerUp = centerDelta.DotProduct(up);
         XYZ centerFromCoord = new XYZ(centerAlong, centerUp, 0);
+        double upSign = up.DotProduct(XYZ.BasisZ.CrossProduct(along));
         double width = maxAlong - minAlong;
         double height = maxUp - minUp;
-        return new ReferenceTextBox(width, height, centerFromCoord);
+        return new ReferenceTextBox(width, height, centerFromCoord, upSign);
     }
 
     private static bool CopyTextAppearance(TextNoteType target, DimensionType source)
