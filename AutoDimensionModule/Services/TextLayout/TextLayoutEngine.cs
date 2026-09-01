@@ -1,12 +1,10 @@
 using Autodesk.Revit.DB;
 using GeometryUtils;
-using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services.TextLayout;
 
 internal sealed class TextLayoutEngine(TextLayoutInput _input)
 {
-    private static readonly double _epsilonFt = UnitManager.MmToFoot(1);
     private static readonly int[] _rows = [2, 4, -2, -4, 6];
     private const double LeaderStartHeights = 8;
     private const double LeaderStepHeights = 1.5;
@@ -49,8 +47,8 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         double width = _input.GlyphMetrics.Width;
         double height = _input.GlyphMetrics.Height;
 
-        // 1. На линии без выноски (если пролёт достаточно широкий)
-        if (segmentLength >= width + (2 * _epsilonFt))
+        // 1. На линии без выноски (если пролёт > ширины эталонного bbox)
+        if (segmentLength > width)
         {
             yield return (0, false);
         }
