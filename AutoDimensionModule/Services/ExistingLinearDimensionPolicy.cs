@@ -6,7 +6,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class ExistingLinearDimensionPolicy
 {
-    internal static List<TextOutline> Apply(View view, TextOutlineSizing sizing)
+    internal static List<TextOutline> Apply(View view, DimensionTextWidthMeasurer textWidthMeasurer)
     {
         var keptOutlines = new List<TextOutline>();
         var deleteIds = new List<ElementId>();
@@ -21,7 +21,7 @@ internal static class ExistingLinearDimensionPolicy
 
             if (TryReadLocked(dimension) || HasMoreGridReferences(dimension))
             {
-                CollectOutlines(dimension, sizing, keptOutlines);
+                CollectOutlines(dimension, textWidthMeasurer, keptOutlines);
                 continue;
             }
 
@@ -34,11 +34,12 @@ internal static class ExistingLinearDimensionPolicy
 
     private static void CollectOutlines(
         Dimension dimension,
-        TextOutlineSizing sizing,
+        DimensionTextWidthMeasurer textWidthMeasurer,
         List<TextOutline> outlines)
     {
         XYZ along = dimension.Curve is Line curve ? new XYZ(curve.Direction.X, curve.Direction.Y, 0) : XYZ.BasisX;
         XYZ outlineAlong = along.IsZeroLength() ? XYZ.BasisX : VectorHelper.CanonicalGridDirection(along);
+        DimensionTextGlyphMetrics glyphMetrics = textWidthMeasurer.ResolveGlyphMetrics(dimension);
         bool anySegment = false;
         foreach (DimensionSegment segment in dimension.Segments)
         {
@@ -46,14 +47,14 @@ internal static class ExistingLinearDimensionPolicy
             if (DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
             {
                 XYZ point = new(position.X, position.Y, PlanDimensionSettings.CutZ);
-                outlines.Add(TextOutline.FromBottomCenter(point, outlineAlong, sizing.Width, sizing.Height));
+                outlines.Add(glyphMetrics.CreateProxyOutline(point, outlineAlong));
             }
         }
 
         if (!anySegment && DimensionTextPositions.TryRead(dimension, segment: null, out XYZ whole))
         {
             XYZ point = new(whole.X, whole.Y, PlanDimensionSettings.CutZ);
-            outlines.Add(TextOutline.FromBottomCenter(point, outlineAlong, sizing.Width, sizing.Height));
+            outlines.Add(glyphMetrics.CreateProxyOutline(point, outlineAlong));
         }
     }
 

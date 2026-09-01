@@ -33,6 +33,8 @@
         <Compile Include="..\AutoDimensionModule\Services\DimensionFacePick.cs" Link="Services\DimensionFacePick.cs" />
         <Compile Include="..\RevitUtils\Helpers\UnitManager.cs" Link="RevitUtils\UnitManager.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionPlacer.cs" Link="Services\DimensionPlacer.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\DimensionTextOutline.cs" Link="Services\DimensionTextOutline.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\PlanOutline.cs" Link="Services\PlanOutline.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionThresholds.cs" Link="Core\DimensionThresholds.cs" />
         <Compile Include="..\ProjectParametersExportModule\Models\SharedParameterDefinition.cs" Link="ProjectParametersExportModule\SharedParameterDefinition.cs" />
         <Compile Include="..\ProjectParametersExportModule\Services\FopSerializer.cs" Link="ProjectParametersExportModule\FopSerializer.cs" />

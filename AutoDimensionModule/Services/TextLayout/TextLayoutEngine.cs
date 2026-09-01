@@ -46,13 +46,13 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
 
     private IEnumerable<(double Offset, bool RequiresLeader)> GetCandidates(double segmentLength)
     {
-        double width = _input.Sizing.Width;
-        double height = _input.Sizing.Height;
+        double width = _input.GlyphMetrics.Width;
+        double height = _input.GlyphMetrics.Height;
 
         // 1. На линии без выноски (если пролёт достаточно широкий)
         if (segmentLength >= width + (2 * _epsilonFt))
         {
-            yield return (_input.Sizing.Clearance, false);
+            yield return (_input.GlyphMetrics.TextOffset, false);
         }
 
         // 2. Ряды ±2h, ±4h, ±6h с выноской
@@ -72,7 +72,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
     {
         XYZ origin = _input.Line.Segments[index].Center;
         XYZ anchor = origin + (_perpendicular * offset);
-        var outline = TextOutline.FromBottomCenter(anchor, _along, _input.Sizing.Width, _input.Sizing.Height, _perpendicular);
+        TextOutline outline = _input.GlyphMetrics.CreateProxyOutline(anchor, _along);
         var box = outline.ToOutline(_input.CutElevation);
 
         if (HasCollision(box) || (requiresLeader && LeaderCrosses(origin, anchor)))

@@ -1,24 +1,24 @@
 using Autodesk.Revit.DB;
+using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
-internal readonly record struct TextOutlineSizing(double Width, double Height, double Clearance = 0);
-
-internal readonly record struct DimensionTextGlyphMetrics(double Width, double Height, double TextOffset);
+internal readonly record struct DimensionTextGlyphMetrics(double Width, double Height, double TextOffset, XYZ ReferenceCenterFromCoord)
+{
+    internal TextOutline CreateProxyOutline(XYZ dragPoint, XYZ along)
+    {
+        XYZ axis = along.IsZeroLength() ? XYZ.BasisX : VectorHelper.CanonicalGridDirection(along);
+        XYZ up = XYZ.BasisZ.CrossProduct(axis);
+        XYZ alongOffset = axis * ReferenceCenterFromCoord.X;
+        XYZ upOffset = up * ReferenceCenterFromCoord.Y;
+        XYZ center = dragPoint + alongOffset + upOffset;
+        return new TextOutline(center, axis, Width, Height);
+    }
+}
 
 internal readonly record struct TextOutline(XYZ Center, XYZ Along, double Width, double Height)
 {
     internal XYZ Axis => Along.Normalize();
-
-    internal static TextOutline FromBottomCenter(XYZ anchor, XYZ along, double width, double height, XYZ? up = null)
-    {
-        XYZ axis = along.IsZeroLength() ? XYZ.BasisX : along.Normalize();
-        XYZ fallbackPerpendicular = XYZ.BasisZ.CrossProduct(axis);
-        XYZ perpendicular = up is not null && !up.IsZeroLength() ? up.Normalize() : fallbackPerpendicular;
-        double halfHeight = height / 2;
-        XYZ center = anchor + (perpendicular * halfHeight);
-        return new TextOutline(center, along, width, height);
-    }
 
     // AABB повёрнутого прямоугольника на Cut Plane: |axis| и |perp| = (|x|,|y|) / (|y|,|x|).
     internal Outline ToOutline(double cutZ)

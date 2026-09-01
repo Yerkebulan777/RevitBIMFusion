@@ -3,8 +3,10 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadOnlyList<DimensionType> dimensionTypes)
+internal sealed class DimensionTextWidthMeasurer(Document doc, View view)
 {
+    private readonly record struct ReferenceTextBox(double Width, double Height, XYZ CenterFromCoord);
+
     private const string TemporaryTextTypePrefix = "RevitBIMFusion DIM measure ";
 
     private static readonly BuiltInParameter[] _textParameters =
@@ -24,44 +26,13 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
 
     private TextNoteType? _baseTextNoteType;
     private bool _baseTextNoteTypeResolved;
-    private TextOutlineSizing? _referenceOutline;
     private readonly Dictionary<long, DimensionTextGlyphMetrics> _referenceGlyphs = [];
-
-    internal TextOutlineSizing MeasureReferenceOutline()
-    {
-        if (_referenceOutline is { } cached)
-        {
-            return cached;
-        }
-
-        EnsureReferenceGlyphs(dimensionTypes);
-
-        double maxWidth = 0;
-        double maxHeight = 0;
-        double maxClearance = 0;
-
-        foreach (DimensionTextGlyphMetrics metrics in _referenceGlyphs.Values)
-        {
-            maxWidth = Math.Max(maxWidth, metrics.Width);
-            maxHeight = Math.Max(maxHeight, metrics.Height);
-            maxClearance = Math.Max(maxClearance, metrics.TextOffset);
-        }
-
-        if (maxWidth <= 0 || maxHeight <= 0)
-        {
-            throw new InvalidOperationException("Не удалось замерить эталон текста «000»: нулевая ширина или высота.");
-        }
-
-        var outline = new TextOutlineSizing(maxWidth, maxHeight, maxClearance);
-        _referenceOutline = outline;
-        return outline;
-    }
 
     internal DimensionTextGlyphMetrics ResolveGlyphMetrics(Dimension dimension)
     {
         DimensionType dimensionType = dimension.DimensionType;
 
-        // Кэш наполняется идемпотентно: порядок вызовов с MeasureReferenceOutline не важен.
+        // Кэш пополняется лениво; порядок вызовов не влияет на результат.
         EnsureReferenceGlyphs([dimensionType,]);
 
         return _referenceGlyphs[ElementIdHelper.GetRaw(dimensionType.Id)];
@@ -112,24 +83,29 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
     {
         string typeName = dimensionType.Name;
 
-        if (!TryReadTypeAppearance(dimensionType, out double height, out double textOffset))
+        if (!TryReadTypeAppearance(dimensionType, out _, out double textOffset))
         {
             throw new InvalidOperationException($"Не читаются TEXT_SIZE / TEXT_DIST_TO_LINE у типа «{typeName}».");
         }
 
-        TextNote note = CreateReferenceNote(dimensionType);
+        (TextNote note, BoundingBoxXYZ box) = CreateReferenceNote(dimensionType);
 
-        double width = note.Width * view.Scale * SampleDigits / ThreeDigitSample.Length;
+        ReferenceTextBox referenceBox = MeasureReferenceBox(note, box);
+        double width = referenceBox.Width * SampleDigits / ThreeDigitSample.Length;
 
-        if (width <= 0)
+        if (width <= 0 || referenceBox.Height <= 0)
         {
-            throw new InvalidOperationException($"TextNote.Width ≤ 0 для типа «{typeName}» (эталон «{ThreeDigitSample}»).");
+            throw new InvalidOperationException($"TextNote bbox ≤ 0 для типа «{typeName}» (эталон «{ThreeDigitSample}»).");
         }
 
-        _referenceGlyphs[ElementIdHelper.GetRaw(dimensionType.Id)] = new DimensionTextGlyphMetrics(width, height, textOffset);
+        _referenceGlyphs[ElementIdHelper.GetRaw(dimensionType.Id)] = new DimensionTextGlyphMetrics(
+            width,
+            referenceBox.Height,
+            textOffset,
+            referenceBox.CenterFromCoord);
     }
 
-    private TextNote CreateReferenceNote(DimensionType dimensionType)
+    private (TextNote Note, BoundingBoxXYZ Box) CreateReferenceNote(DimensionType dimensionType)
     {
         TextNoteType? baseType = GetBaseTextNoteType();
 
@@ -141,12 +117,19 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
             {
                 var created = TextNote.Create(doc, view.Id, XYZ.Zero, ThreeDigitSample, textType.Id);
                 created.HorizontalAlignment = HorizontalTextAlignment.Center;
-                created.VerticalAlignment = VerticalTextAlignment.Bottom;
+                created.VerticalAlignment = VerticalTextAlignment.Top;
+                created.Coord = XYZ.Zero;
                 doc.Regenerate();
 
                 if (TryAlignBaseDirection(created))
                 {
-                    return created;
+                    created.Coord = XYZ.Zero;
+                    doc.Regenerate();
+                    BoundingBoxXYZ? box = created.get_BoundingBox(view);
+                    if (box is not null)
+                    {
+                        return (created, box);
+                    }
                 }
             }
         }
@@ -214,6 +197,51 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
 
         double alignment = note.BaseDirection.Normalize().DotProduct(XYZ.BasisX);
         return alignment >= 1 - 1e-9;
+    }
+
+    private static ReferenceTextBox MeasureReferenceBox(TextNote note, BoundingBoxXYZ box)
+    {
+        XYZ along = note.BaseDirection.Normalize();
+        XYZ up = note.UpDirection.Normalize();
+        XYZ min = box.Min;
+        XYZ max = box.Max;
+        XYZ[] localCorners =
+        [
+            new XYZ(min.X, min.Y, min.Z),
+            new XYZ(max.X, min.Y, min.Z),
+            new XYZ(min.X, max.Y, min.Z),
+            new XYZ(max.X, max.Y, min.Z),
+        ];
+
+        double minAlong = double.PositiveInfinity;
+        double maxAlong = double.NegativeInfinity;
+        double minUp = double.PositiveInfinity;
+        double maxUp = double.NegativeInfinity;
+        double sumX = 0;
+        double sumY = 0;
+        foreach (XYZ localCorner in localCorners)
+        {
+            XYZ corner = box.Transform.OfPoint(localCorner);
+            double alongProjection = corner.DotProduct(along);
+            double upProjection = corner.DotProduct(up);
+            minAlong = Math.Min(minAlong, alongProjection);
+            maxAlong = Math.Max(maxAlong, alongProjection);
+            minUp = Math.Min(minUp, upProjection);
+            maxUp = Math.Max(maxUp, upProjection);
+            sumX += corner.X;
+            sumY += corner.Y;
+        }
+
+        double centerX = sumX / localCorners.Length;
+        double centerY = sumY / localCorners.Length;
+        XYZ center = new XYZ(centerX, centerY, note.Coord.Z);
+        XYZ centerDelta = center - note.Coord;
+        double centerAlong = centerDelta.DotProduct(along);
+        double centerUp = centerDelta.DotProduct(up);
+        XYZ centerFromCoord = new XYZ(centerAlong, centerUp, 0);
+        double width = maxAlong - minAlong;
+        double height = maxUp - minUp;
+        return new ReferenceTextBox(width, height, centerFromCoord);
     }
 
     private static bool CopyTextAppearance(TextNoteType target, DimensionType source)

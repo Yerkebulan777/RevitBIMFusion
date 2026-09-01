@@ -18,7 +18,6 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
 
         XYZ perpendicular = new(context.Perpendicular.X, context.Perpendicular.Y, 0);
 
-        TextOutlineSizing sizing = textWidthMeasurer.MeasureReferenceOutline();
         DimensionTextGlyphMetrics glyphMetrics = textWidthMeasurer.ResolveGlyphMetrics(dimension);
 
         var line = new TextLayoutLine(along, perpendicular, layoutSegments);
@@ -27,7 +26,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         List<Outline> placedOutlines = placedTextOutlines.ConvertAll(text => text.ToOutline(hosts.CutElevation));
         obstacles.AddRange(placedOutlines);
 
-        var input = new TextLayoutInput(line, sizing, obstacles, _placedLeaders, hosts.CutElevation);
+        var input = new TextLayoutInput(line, glyphMetrics, obstacles, _placedLeaders, hosts.CutElevation);
 
         var engine = new TextLayoutEngine(input);
 
@@ -51,19 +50,16 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
             return false;
         }
 
-        placedTextOutlines.Add(decision.Outline);
-
         if (DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
         {
             XYZ confirmedPosition = new(position.X, position.Y, hosts.CutElevation);
-            TextOutline outline = decision.Outline;
-            XYZ centerShift = confirmedPosition - textPosition;
-            XYZ confirmedCenter = outline.Center + centerShift;
-            _placedOutlines.Add(new TextOutline(
-                confirmedCenter,
-                outline.Along,
-                glyphMetrics.Width,
-                glyphMetrics.Height));
+            TextOutline placed = glyphMetrics.CreateProxyOutline(confirmedPosition, decision.Outline.Along);
+            placedTextOutlines.Add(placed);
+            _placedOutlines.Add(placed);
+        }
+        else
+        {
+            placedTextOutlines.Add(decision.Outline);
         }
 
         return true;
