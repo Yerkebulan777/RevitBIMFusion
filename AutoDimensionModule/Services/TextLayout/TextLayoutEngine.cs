@@ -14,7 +14,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
     
     private readonly XYZ _along = Along(_input.Line);
     private readonly XYZ _perpendicular = Perpendicular(_input.Line);
-    private readonly List<PlanSectionOutline> _boxes = [.. _input.Obstacles];
+    private readonly List<Outline> _boxes = [.. _input.Obstacles];
     private readonly List<PlanarSegment> _leaders = [.. _input.LeaderObstacles];
     private readonly TextLayoutDecision[] _decisions = new TextLayoutDecision[_input.Line.Segments.Count];
 
@@ -86,7 +86,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         XYZ origin = _input.Line.Segments[index].Center;
         XYZ anchor = origin + (_perpendicular * offset);
         var outline = TextOutline.FromBottomCenter(anchor, _along, width, height, _perpendicular);
-        PlanSectionOutline box = outline.ToSection(_input.CutElevation);
+        Outline box = outline.ToOutline(_input.CutElevation);
 
         if (HasIntersection(box) || (leader && LeaderCrosses(origin, anchor)))
         {
@@ -106,7 +106,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
     }
 
     // Кандидат пересекает занятый Outline (касание = коллизия).
-    private bool HasIntersection(PlanSectionOutline candidate) => _boxes.Exists(candidate.Intersects);
+    private bool HasIntersection(Outline candidate) => _boxes.Exists(box => box.Intersects(candidate, 0));
 
     // Новая выноска пересекает уже стоящую внутренностями.
     private bool LeaderCrosses(XYZ origin, XYZ position)

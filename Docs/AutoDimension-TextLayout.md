@@ -65,7 +65,7 @@ Revit уже поставил цифры. Часто они наезжают д�
 
 | Файл | Роль |
 |---|---|
-| `Services/DimensionTextLayoutSession.cs` | глиф, полоса поиска (`PlanSectionOutline`), запись `TextPosition`, debug Outline |
+| `Services/DimensionTextLayoutSession.cs` | глиф, полоса поиска (`Outline`), запись `TextPosition`, debug Outline |
 | `Services/TextLayout/TextLayoutEngine.cs` | first-fit; коллизии `Outline.Intersects` |
 | `Services/DimensionTextOutline.cs` | прямоугольник глифа → нативный Outline |
 | `Services/PlanHostSnapshot.cs` / `LineDimensionWitness.cs` | хосты: `Outline.Intersects`; стена ещё ориентация оси |

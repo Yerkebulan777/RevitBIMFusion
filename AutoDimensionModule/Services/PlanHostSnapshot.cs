@@ -5,7 +5,7 @@ namespace AutoDimensionModule.Services;
 
 // Один снимок видимых стен и колонн активного вида: привязка границ (шаг 2.5),
 // Id размеров (Outline-полоса периметра и помещений) и раскладка размерного текста.
-// Id и текст — нативный Outline на Cut Plane. Стена ещё параллельна или перпендикулярна линии.
+// Id и текст — нативный Outline.Intersects на общем слое cut ± 5 фут. Стена ещё параллельна или перпендикулярна линии.
 internal sealed class PlanHostSnapshot(IReadOnlyList<PlanHostSnapshot.Host> hosts, double cutElevation)
 {
     private static readonly BuiltInCategory[] HostCategories =
@@ -17,7 +17,7 @@ internal sealed class PlanHostSnapshot(IReadOnlyList<PlanHostSnapshot.Host> host
     internal readonly record struct Host(
         ElementId Id,
         BoundingBoxXYZ ViewBox,
-        PlanSectionOutline Section,
+        Outline Section,
         IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> WallAxes,
         Curve? LocationCurve,
         XYZ? LocationPoint,
@@ -52,7 +52,7 @@ internal sealed class PlanHostSnapshot(IReadOnlyList<PlanHostSnapshot.Host> host
             hosts.Add(new Host(
                 element.Id,
                 viewBox,
-                PlanSectionOutline.FromBoundingBox(viewBox, cutElevation),
+                PlanOutline.FromXy(viewBox.Min.X, viewBox.Min.Y, viewBox.Max.X, viewBox.Max.Y, cutElevation),
                 axes,
                 locationCurve,
                 (element.Location as LocationPoint)?.Point,
@@ -71,7 +71,7 @@ internal sealed class PlanHostSnapshot(IReadOnlyList<PlanHostSnapshot.Host> host
             return [];
         }
 
-        var area = PlanSectionOutline.FromLine(
+        var area = PlanOutline.FromLine(
             RoomLineCornerJoin.PointAt(line, line.AlongMin, CutElevation),
             RoomLineCornerJoin.PointAt(line, line.AlongMax, CutElevation),
             pad,
@@ -91,9 +91,9 @@ internal sealed class PlanHostSnapshot(IReadOnlyList<PlanHostSnapshot.Host> host
         return [.. ids];
     }
 
-    internal IReadOnlyList<PlanSectionOutline> CollectObstacles(XYZ dimensionDirection, PlanSectionOutline area)
+    internal IReadOnlyList<Outline> CollectObstacles(XYZ dimensionDirection, Outline area)
     {
-        var outlines = new List<PlanSectionOutline>();
+        var outlines = new List<Outline>();
         foreach (Host host in Hosts)
         {
             if (!Hits(host, area, dimensionDirection))
@@ -107,8 +107,8 @@ internal sealed class PlanHostSnapshot(IReadOnlyList<PlanHostSnapshot.Host> host
         return outlines;
     }
 
-    private static bool Hits(Host host, PlanSectionOutline area, XYZ lineDirection) =>
-        host.Section.Intersects(area) && (!host.IsWall || Participates(host, lineDirection));
+    private static bool Hits(Host host, Outline area, XYZ lineDirection) =>
+        host.Section.Intersects(area, 0) && (!host.IsWall || Participates(host, lineDirection));
 
     private static bool Participates(Host host, XYZ dimensionDirection)
     {

@@ -59,7 +59,7 @@ internal readonly record struct TextOutline(XYZ Center, XYZ Along, double Width,
     }
 
     // AABB повёрнутого прямоугольника на Cut Plane: |axis| и |perp| = (|x|,|y|) / (|y|,|x|).
-    internal PlanSectionOutline ToSection(double cutZ)
+    internal Outline ToOutline(double cutZ)
     {
         XYZ axis = Axis;
         double halfWidth = Width / 2;
@@ -68,7 +68,7 @@ internal readonly record struct TextOutline(XYZ Center, XYZ Along, double Width,
         double absY = Math.Abs(axis.Y);
         double extentX = (absX * halfWidth) + (absY * halfHeight);
         double extentY = (absY * halfWidth) + (absX * halfHeight);
-        return PlanSectionOutline.FromXy(
+        return PlanOutline.FromXy(
             Center.X - extentX,
             Center.Y - extentY,
             Center.X + extentX,

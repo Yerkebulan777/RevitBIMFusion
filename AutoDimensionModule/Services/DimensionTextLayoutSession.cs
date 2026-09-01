@@ -25,17 +25,17 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
 
         var line = new TextLayoutLine(along, perpendicular, layoutSegments);
 
-        PlanSectionOutline searchArea = SearchArea(dimension, layoutSegments);
-        IReadOnlyList<PlanSectionOutline> nearbyElements = hosts.CollectObstacles(along, searchArea);
-        var obstacles = new List<PlanSectionOutline>(nearbyElements.Count + placedTextOutlines.Count);
+        Outline searchArea = SearchArea(dimension, layoutSegments);
+        IReadOnlyList<Outline> nearbyElements = hosts.CollectObstacles(along, searchArea);
+        var obstacles = new List<Outline>(nearbyElements.Count + placedTextOutlines.Count);
 
         obstacles.AddRange(nearbyElements);
 
         foreach (TextOutline text in placedTextOutlines)
         {
-            PlanSectionOutline box = text.ToSection(hosts.CutElevation);
+            Outline box = text.ToOutline(hosts.CutElevation);
 
-            if (searchArea.Intersects(box))
+            if (searchArea.Intersects(box, 0))
             {
                 obstacles.Add(box);
             }
@@ -98,7 +98,8 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
 
         foreach (TextOutline outline in _placedOutlines)
         {
-            XYZ[] corners = outline.ToSection(cutZ).Corners(cutZ);
+            Outline box = outline.ToOutline(cutZ);
+            XYZ[] corners = PlanOutline.Corners(box, cutZ);
 
             for (int i = 0; i < corners.Length; i++)
             {
@@ -114,16 +115,14 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         }
     }
 
-    private PlanSectionOutline SearchArea(Dimension dimension, IReadOnlyList<TextLayoutSegment> layoutSegments)
+    private Outline SearchArea(Dimension dimension, IReadOnlyList<TextLayoutSegment> layoutSegments)
     {
         double cutZ = hosts.CutElevation;
         if (dimension.Curve is Line { IsBound: true } curve)
         {
-            XYZ startPoint = curve.GetEndPoint(0);
-            XYZ endPoint = curve.GetEndPoint(1);
-            return PlanSectionOutline.FromLine(
-                new XYZ(startPoint.X, startPoint.Y, cutZ),
-                new XYZ(endPoint.X, endPoint.Y, cutZ),
+            return PlanOutline.FromLine(
+                curve.GetEndPoint(0),
+                curve.GetEndPoint(1),
                 _alongMarginFt,
                 _perpendicularMarginFt,
                 cutZ);
@@ -131,6 +130,6 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
 
         XYZ first = layoutSegments[0].Center;
         XYZ last = layoutSegments[^1].Center;
-        return PlanSectionOutline.FromLine(first, last, _alongMarginFt, _perpendicularMarginFt, cutZ);
+        return PlanOutline.FromLine(first, last, _alongMarginFt, _perpendicularMarginFt, cutZ);
     }
 }

@@ -2,34 +2,15 @@ using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Services;
 
-// Нативный AABB: XY из bbox/линии без изменения исходного бокса; Z всегда Cut Plane (Min/Max = cut ± 5 фут)
+// Нативный AABB: XY из bbox/линии без правки; Z всегда Cut Plane (Min/Max = cut ± 5 фут)
 // (Outline требует Max > Min по всем осям; общий слой — пересечение по Z всегда есть).
 // Bbox вида не проверяем по Z — collector уже оставил только видимые на плане.
-internal readonly struct PlanSectionOutline(Outline outline)
+internal static class PlanOutline
 {
     private const double Epsilon = 1e-7;
     private const double ZHalfExtent = 5.0;
 
-    private readonly Outline _outline = outline;
-
-    internal static PlanSectionOutline FromBoundingBox(BoundingBoxXYZ box, double cutZ) =>
-        FromXy(box.Min.X, box.Min.Y, box.Max.X, box.Max.Y, cutZ);
-
-    // AABB в мире: XY из нативного Outline, Z у всех углов — секущая Cut Plane.
-    internal XYZ[] Corners(double cutZ)
-    {
-        XYZ min = _outline.MinimumPoint;
-        XYZ max = _outline.MaximumPoint;
-        return
-        [
-            new XYZ(min.X, min.Y, cutZ),
-            new XYZ(max.X, min.Y, cutZ),
-            new XYZ(max.X, max.Y, cutZ),
-            new XYZ(min.X, max.Y, cutZ),
-        ];
-    }
-
-    internal static PlanSectionOutline FromLine(XYZ start, XYZ end, double alongMargin, double perpendicularMargin, double cutZ)
+    internal static Outline FromLine(XYZ start, XYZ end, double alongMargin, double perpendicularMargin, double cutZ)
     {
         XYZ delta = new(end.X - start.X, end.Y - start.Y, 0);
         XYZ along = delta.IsZeroLength() ? XYZ.BasisX : delta.Normalize();
@@ -60,7 +41,7 @@ internal readonly struct PlanSectionOutline(Outline outline)
         return FromXy(minX, minY, maxX, maxY, cutZ);
     }
 
-    internal static PlanSectionOutline FromXy(double minX, double minY, double maxX, double maxY, double cutZ)
+    internal static Outline FromXy(double minX, double minY, double maxX, double maxY, double cutZ)
     {
         if (minX > maxX)
         {
@@ -74,13 +55,21 @@ internal readonly struct PlanSectionOutline(Outline outline)
 
         EnsureSize(ref minX, ref maxX);
         EnsureSize(ref minY, ref maxY);
-        XYZ min = new(minX, minY, cutZ - ZHalfExtent);
-        XYZ max = new(maxX, maxY, cutZ + ZHalfExtent);
-        var outline = new Outline(min, max);
-        return new PlanSectionOutline(outline);
+        return new Outline(new XYZ(minX, minY, cutZ - ZHalfExtent), new XYZ(maxX, maxY, cutZ + ZHalfExtent));
     }
 
-    internal bool Intersects(PlanSectionOutline other) => _outline is not null && other._outline is not null && _outline.Intersects(other._outline, 0);
+    internal static XYZ[] Corners(Outline outline, double cutZ)
+    {
+        XYZ min = outline.MinimumPoint;
+        XYZ max = outline.MaximumPoint;
+        return
+        [
+            new XYZ(min.X, min.Y, cutZ),
+            new XYZ(max.X, min.Y, cutZ),
+            new XYZ(max.X, max.Y, cutZ),
+            new XYZ(min.X, max.Y, cutZ),
+        ];
+    }
 
     private static void EnsureSize(ref double min, ref double max)
     {

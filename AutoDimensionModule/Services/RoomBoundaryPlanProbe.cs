@@ -8,7 +8,7 @@ internal static class RoomBoundaryPlanProbe
 
     internal readonly record struct WallAxis(XYZ Start, XYZ End);
 
-    // Ориентация и дистанция до оси. Пересечение квадрата с хостом — PlanSectionOutline на виде.
+    // Ориентация и дистанция до оси. Пересечение квадрата с хостом — Outline.Intersects на виде.
     internal static bool TryWallDistance(ProbeSquare probe, WallAxis wall, out double distance)
     {
         distance = double.PositiveInfinity;

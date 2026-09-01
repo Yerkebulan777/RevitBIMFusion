@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Services;
 // Шаг 2.5: axis-aligned квадрат BoundaryIdPlanProbeSizeMm в мировых XY на секущей Cut Plane,
 // центр = середина IFC-кривой.
 // Кандидаты стен/колонн активного вида и их плановая геометрия кэшируются один раз на прогон.
-// Пересечение — только нативный Outline на Cut Plane. Стена ещё параллельна либо перпендикулярна
+// Пересечение — нативный Outline.Intersects на общем слое cut ± 5 фут. Стена ещё параллельна либо перпендикулярна
 // IFC-сегменту.
 internal static class RoomBoundaryElementProbe
 {
@@ -28,7 +28,7 @@ internal static class RoomBoundaryElementProbe
                 return ElementId.InvalidElementId;
             }
 
-            var probeBox = PlanSectionOutline.FromXy(
+            var probeBox = PlanOutline.FromXy(
                 midpoint.X - _halfSizeFt,
                 midpoint.Y - _halfSizeFt,
                 midpoint.X + _halfSizeFt,
@@ -40,7 +40,7 @@ internal static class RoomBoundaryElementProbe
 
             foreach (PlanHostSnapshot.Host host in _hosts)
             {
-                if (!host.Section.Intersects(probeBox))
+                if (!host.Section.Intersects(probeBox, 0))
                 {
                     continue;
                 }

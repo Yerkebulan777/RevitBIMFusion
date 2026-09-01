@@ -18,6 +18,6 @@ internal sealed record TextLayoutInput(
     TextLayoutLine Line,
     TextOutlineSizing Sizing,
     IReadOnlyList<double> TextWidths,
-    IReadOnlyList<PlanSectionOutline> Obstacles,
+    IReadOnlyList<Outline> Obstacles,
     IReadOnlyList<PlanarSegment> LeaderObstacles,
     double CutElevation);
