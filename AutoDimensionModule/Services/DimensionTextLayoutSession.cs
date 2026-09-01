@@ -10,8 +10,6 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
     internal const string PlacedOutlineName = "11 DIM Place";
 
     private static readonly Color _placedOutlineColor = new(0, 200, 0);
-    private static readonly double _alongMarginFt = UnitManager.MmToFoot(1500);
-    private static readonly double _perpendicularMarginFt = UnitManager.MmToFoot(3000);
     private readonly List<PlanarSegment> _placedLeaders = [];
     private readonly List<TextOutline> _placedOutlines = [];
 
@@ -25,21 +23,8 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
 
         var line = new TextLayoutLine(along, perpendicular, layoutSegments);
 
-        Outline searchArea = SearchArea(dimension, layoutSegments);
-        IReadOnlyList<Outline> nearbyElements = hosts.CollectObstacles(along, searchArea);
-        var obstacles = new List<Outline>(nearbyElements.Count + placedTextOutlines.Count);
-
-        obstacles.AddRange(nearbyElements);
-
-        foreach (TextOutline text in placedTextOutlines)
-        {
-            var box = text.ToOutline(hosts.CutElevation);
-
-            if (searchArea.Intersects(box, 0))
-            {
-                obstacles.Add(box);
-            }
-        }
+        List<Outline> obstacles = hosts.CollectObstacles(along);
+        obstacles.AddRange(placedTextOutlines.ConvertAll(text => text.ToOutline(hosts.CutElevation)));
 
         var glyphMetrics = new DimensionTextGlyphMetrics[line.Segments.Count];
 
@@ -113,23 +98,5 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
                 PlanDebugLineHelper.TryDraw(doc, view, Line.CreateBound(start, end), overrides, style);
             }
         }
-    }
-
-    private Outline SearchArea(Dimension dimension, IReadOnlyList<TextLayoutSegment> layoutSegments)
-    {
-        double cutZ = hosts.CutElevation;
-        if (dimension.Curve is Line { IsBound: true } curve)
-        {
-            return PlanOutline.FromLine(
-                curve.GetEndPoint(0),
-                curve.GetEndPoint(1),
-                _alongMarginFt,
-                _perpendicularMarginFt,
-                cutZ);
-        }
-
-        XYZ first = layoutSegments[0].Center;
-        XYZ last = layoutSegments[^1].Center;
-        return PlanOutline.FromLine(first, last, _alongMarginFt, _perpendicularMarginFt, cutZ);
     }
 }

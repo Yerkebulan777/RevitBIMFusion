@@ -91,12 +91,12 @@ internal sealed class PlanHostSnapshot(IReadOnlyList<PlanHostSnapshot.Host> host
         return [.. ids];
     }
 
-    internal IReadOnlyList<Outline> CollectObstacles(XYZ dimensionDirection, Outline area)
+    internal List<Outline> CollectObstacles(XYZ dimensionDirection)
     {
         var outlines = new List<Outline>();
         foreach (Host host in Hosts)
         {
-            if (!Hits(host, area, dimensionDirection))
+            if (host.IsWall && !Participates(host, dimensionDirection))
             {
                 continue;
             }

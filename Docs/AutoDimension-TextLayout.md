@@ -55,9 +55,7 @@ Revit уже поставил цифры. Часто они наезжают д�
 
 Цифра с цифрой — только нативный `Autodesk.Revit.DB.Outline`.
 
-Перед точной проверкой Session режет снимок полосой вокруг линии: **1500 мм** за каждым концом вдоль, **3000 мм** с каждой стороны поперёк. Тексты текущей цепочки — всегда препятствия, даже вне полосы.
-
-Цепочки идут по одной (`DimensionPlacement.Place`). Поставленные цифры мешают следующим.
+Session отдаёт в коллизии весь снимок хостов вида и все уже поставленные цифры. Цепочки идут по одной (`DimensionPlacement.Place`). Поставленные цифры мешают следующим.
 
 ---
 
@@ -65,7 +63,7 @@ Revit уже поставил цифры. Часто они наезжают д�
 
 | Файл | Роль |
 |---|---|
-| `Services/DimensionTextLayoutSession.cs` | глиф, полоса поиска (`Outline`), запись `TextPosition`, debug Outline |
+| `Services/DimensionTextLayoutSession.cs` | глиф, препятствия, запись `TextPosition`, debug Outline |
 | `Services/TextLayout/TextLayoutEngine.cs` | first-fit; коллизии `Outline.Intersects` |
 | `Services/DimensionTextOutline.cs` | прямоугольник глифа → нативный Outline |
 | `Services/PlanHostSnapshot.cs` / `LineDimensionWitness.cs` | хосты: `Outline.Intersects`; стена ещё ориентация оси |
