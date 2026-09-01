@@ -140,14 +140,6 @@ Runtime: pad колонн = `PerimeterGridCellMm`; вес итоговых ли�
 
 ---
 
-## Backlog периметра
-
-| Pri | Задача |
-|-----|--------|
-| — | — |
-
----
-
 ## Диагностика периметра
 
 Периметр (шаги 2–3: `PerimeterElementFinder`, `PerimeterContour`, `PerimeterContourOffset`)

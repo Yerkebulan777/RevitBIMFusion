@@ -48,10 +48,10 @@ Wrapper methods: only per [`STYLEGUIDE.md → Wrapper methods`](../STYLEGUIDE.md
 
 **Критично (`DimensionTextShiftHelper`, Revit API):** до каждого off-line `TextPosition` — `DIM_LEADER = 1` (тип), затем `HasLeader = true` (`#if !REVIT2019`; свойства нет в API 2019 — на R19 только `DIM_LEADER`); не кешировать и не переставлять после позиции — иначе Revit вернёт текст на `dimension.Curve`. Полный контракт — [`Docs/AutoDimension.md` → «Критично: Revit API раскладки текста»](../Docs/AutoDimension.md#критично-revit-api-раскладки-текста).
 
-> Merge параллельных линий — `GeometryUtils.ParallelLineMerger` + `CanonicalLine<T>` (не в RevitUtils).
-> `CreateSegment` требует **ортонормированную** пару `(Direction, Perpendicular)`; callers не строят пару
-> вручную (см. `AutoDimensionModule.RoomOffsetLineBuilder` + `ResolveRoomSideNormal`).
-> Пороги — [`Docs/AutoDimension-Rooms.md`](../Docs/AutoDimension-Rooms.md), шаг 9.1.
+> Каноническая линия размера — `CanonicalLineBuilder` (RevitUtils/Helpers; `Build` — along-пределы,
+> длина, защита от нулевой длины). `Build` требует единичные `direction`/`perpendicular` (ортонормированная
+> пара); callers не строят пару вручную (см. `AutoDimensionModule.RoomOffsetLineBuilder` + `ResolveRoomSideNormal`).
+> Пороги — таблицы констант в [`Docs/AutoDimension-Rooms.md`](../Docs/AutoDimension-Rooms.md) и [`Docs/AutoDimension-Perimeter.md`](../Docs/AutoDimension-Perimeter.md).
 >
 > `GeometryHelper.ResolveRoomSideNormal` при отказе всех проб берёт знак по точке размещения помещения
 > (WRN) и логирует ERR, только если помещение вообще без `LocationPoint`.

@@ -34,7 +34,7 @@ Operational invariants; поля XML и коды команд — только �
 - Task path **only** via `REVITBIMFUSION_TASK_FILE` (per-process env, not machine-wide)
 - Env validation: absolute, `.xml`, exists, `Path.GetFullPath` == input
 - Worker-режим определяется только наличием env (`TaskFilePathResolver.TryResolve`); ribbon-команды процесс не убивают
-- Auto-dimension (`DIM` в логах) — interactive only, **not** in Worker / TaskFile
+- Auto-dimension — interactive only, **not** in Worker / TaskFile
 - `CheckFreshResult` — `Enum.TryParse<ExportType>` + `ExportRequest.FromRevitPath` (с `revitUsername` — имя без суффикса `_{пользователь}`) + `IsFreshOutputAvailable`; reuse request downstream (в т.ч. `LogManager.Initialize(request.RevitFileName, …)`)
 
 ## Pre-commit (Worker changes)

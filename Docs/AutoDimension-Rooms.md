@@ -30,9 +30,6 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 1. Шаг 2 — IFC-кривые короче `PreMergeMinSegmentLengthMm` (25 мм).
 2. Шаг 7 — длина/вес (`MinLengthMmForWeight`), после геометрического фильтра дублей (shared/nested). `Invisible` отсекается здесь всегда. Shared-дубли и вложенные встречные — отдельные геометрические правила той же стадии, **до** отсева по весу.
 
-В коде и порогах историческая нумерация (`9.1`/`9.2` в именах) не отражает шаги ниже —
-соответствие исходным местам дано в скобках при первом упоминании.
-
 | | |
 |---|---|
 | Пороги | [`DimensionThresholds.cs`](../AutoDimensionModule/Core/DimensionThresholds.cs) (мм), [`VectorHelper`](../GeometryUtils/VectorHelper.cs) (`IsParallel` / `IsPerpendicular` / `AreCoDirectional`, 1e-9) |
@@ -462,7 +459,6 @@ Merge — **внутри помещения**, только коллинеарн
 | `InvisibleMergePerpMm` | 50 мм | max Δperp для пары с линией веса `Invisible` (шаги 2 и 6; на шаге 2 комната ≥ 10 м²). Срез `Invisible always` — стадия 07 |
 | `IfcLoopGapMm` | 500 мм | разрыв IFC-петли (2.3), если это не угол: больше — вставить ребро, меньше — середина коллинеарных; угол Г закрывается всегда; ElementId после этого |
 | `IfcLoopCollinearPerpMm` | 50 мм | max \|Δperp\| для «коллинеарны» при разрыве < `IfcLoopGapMm` |
-| `PostMergeMinLengthMm` | — | историческое имя порога 100 мм; актуальная таблица — `MinLengthMmForWeight` (стадия 07) |
 | `BoundaryIdPlanProbeSizeMm` | 150 мм | сторона квадратного пробника ElementId в середине IFC-сегмента (2.5) |
 | `BoundaryIdPlanProbeMinSegmentLengthMm` | 50 мм | min длина IFC-сегмента для запуска планового пробника (2.5) |
 | `SmallRoomAreaM2` | 10 м² | шаг 2: ниже порога `Invisible` не участвует в локальном merge; шаг 6.2 `sharedSmall`. Совпадает с `RoomOffsetMediumAreaM2` случайно |
