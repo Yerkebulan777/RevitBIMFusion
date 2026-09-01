@@ -110,7 +110,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
     {
         string typeName = dimensionType.Name;
         long typeId = ElementIdHelper.GetRaw(dimensionType.Id);
-        
+
         if (TryReadTypeAppearance(dimensionType, out double height, out double textOffset))
         {
             (TextNote note, BoundingBoxXYZ box) = CreateReferenceNote(dimensionType);
@@ -160,21 +160,22 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
     {
         height = 0;
         textOffset = 0;
-        Parameter? offset = dimensionType.get_Parameter(BuiltInParameter.TEXT_DIST_TO_LINE);
+
         Parameter? textSize = dimensionType.get_Parameter(BuiltInParameter.TEXT_SIZE);
-        if (offset is null || textSize is null)
+        Parameter? offset = dimensionType.get_Parameter(BuiltInParameter.TEXT_DIST_TO_LINE);
+        
+        if (offset is not null && textSize is not null)
         {
-            return false;
+            height = textSize.AsDouble() * view.Scale;
+            textOffset = offset.AsDouble() * view.Scale;
+
+            if (height > 0)
+            {
+                return true;
+            }
         }
 
-        height = (textSize.AsDouble() * view.Scale) + (offset.AsDouble() * view.Scale);
-        if (height <= 0)
-        {
-            return false;
-        }
-
-        textOffset = offset.AsDouble() * view.Scale;
-        return true;
+        return false;
     }
 
     private static string ResolveDisplayText(Dimension dimension, DimensionSegment? segment)
