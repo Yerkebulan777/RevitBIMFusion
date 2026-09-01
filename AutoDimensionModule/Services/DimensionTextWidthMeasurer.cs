@@ -23,7 +23,6 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
     private bool _baseTextNoteTypeResolved;
     private TextOutlineSizing? _referenceOutline;
     private readonly Dictionary<long, DimensionTextGlyphMetrics> _referenceGlyphs = [];
-    private readonly HashSet<long> _attemptedTypeIds = [];
 
     internal TextOutlineSizing MeasureReferenceOutline()
     {
@@ -44,27 +43,27 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
             maxClearance = Math.Max(maxClearance, metrics.TextOffset);
         }
 
+        if (maxWidth <= 0 || maxHeight <= 0)
+        {
+            throw new InvalidOperationException("Не удалось замерить эталон текста «000»: нулевая ширина или высота.");
+        }
+
         var outline = new TextOutlineSizing(maxWidth, maxHeight, maxClearance);
         _referenceOutline = outline;
         return outline;
     }
 
-    internal bool TryMeasureGlyphMetrics(Dimension dimension, DimensionSegment? segment, out DimensionTextGlyphMetrics metrics)
+    internal DimensionTextGlyphMetrics MeasureGlyphMetrics(Dimension dimension, DimensionSegment? segment)
     {
         long typeId = ElementIdHelper.GetRaw(dimension.DimensionType.Id);
         if (!_referenceGlyphs.TryGetValue(typeId, out DimensionTextGlyphMetrics reference))
         {
-            EnsureReferenceGlyphs([dimension.DimensionType]);
-            if (!_referenceGlyphs.TryGetValue(typeId, out reference))
-            {
-                metrics = default;
-                return false;
-            }
+            throw new InvalidOperationException(
+                $"Не удалось замерить эталон текста «000» для типа «{dimension.DimensionType.Name}».");
         }
 
         string text = ResolveDisplayText(dimension, segment);
-        metrics = reference with { Width = text.Length == 0 ? 0 : reference.Width * text.Length / ThreeDigitSample.Length };
-        return true;
+        return reference with { Width = text.Length == 0 ? 0 : reference.Width * text.Length / ThreeDigitSample.Length };
     }
 
     private void EnsureReferenceGlyphs(IEnumerable<DimensionType> types)
@@ -73,7 +72,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
         foreach (DimensionType dimensionType in types)
         {
             long typeId = ElementIdHelper.GetRaw(dimensionType.Id);
-            if (_attemptedTypeIds.Contains(typeId))
+            if (_referenceGlyphs.ContainsKey(typeId))
             {
                 continue;
             }
@@ -89,36 +88,14 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
         using var transaction = new SubTransaction(doc);
         if (transaction.Start() != TransactionStatus.Started)
         {
-            return;
+            throw new InvalidOperationException("Не удалось замерить эталон текста «000»: SubTransaction не стартовала.");
         }
 
         try
         {
             foreach (DimensionType dimensionType in pending)
             {
-                long typeId = ElementIdHelper.GetRaw(dimensionType.Id);
-                if (!_attemptedTypeIds.Add(typeId))
-                {
-                    continue;
-                }
-
-                if (!TryReadTypeAppearance(dimensionType, out double height, out double textOffset)
-                    || !TryCreateReferenceNote(dimensionType, out TextNote note, out BoundingBoxXYZ box))
-                {
-                    continue;
-                }
-
-                double width = note.Width * view.Scale;
-                if (width <= 0)
-                {
-                    continue;
-                }
-
-                _referenceGlyphs[typeId] = new DimensionTextGlyphMetrics(
-                    width,
-                    height,
-                    textOffset,
-                    CenterFromAnchor(note, box));
+                StoreReferenceGlyph(dimensionType);
             }
         }
         finally
@@ -130,40 +107,63 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
         }
     }
 
-    private bool TryCreateReferenceNote(DimensionType dimensionType, out TextNote note, out BoundingBoxXYZ box)
+    private void StoreReferenceGlyph(DimensionType dimensionType)
     {
-        note = null!;
-        box = null!;
+        long typeId = ElementIdHelper.GetRaw(dimensionType.Id);
+        string typeName = dimensionType.Name;
+        if (!TryReadTypeAppearance(dimensionType, out double height, out double textOffset))
+        {
+            throw new InvalidOperationException(
+                $"Не удалось прочитать TEXT_SIZE и TEXT_DIST_TO_LINE типа «{typeName}».");
+        }
+
+        (TextNote note, BoundingBoxXYZ box) = CreateReferenceNote(dimensionType);
+
+        double width = note.Width * view.Scale;
+        if (width <= 0)
+        {
+            throw new InvalidOperationException(
+                $"TextNote.Width ≤ 0 для типа «{typeName}» (эталон «{ThreeDigitSample}»).");
+        }
+
+        _referenceGlyphs[typeId] = new DimensionTextGlyphMetrics(
+            width,
+            height,
+            textOffset,
+            CenterFromBottomAnchor(note, box));
+    }
+
+    private (TextNote Note, BoundingBoxXYZ Box) CreateReferenceNote(DimensionType dimensionType)
+    {
+        string typeName = dimensionType.Name;
         TextNoteType? baseType = GetBaseTextNoteType();
         if (baseType is null)
         {
-            return false;
+            throw new InvalidOperationException("В документе нет типа TextNote для замера эталона текста «000».");
         }
 
         var textType = (TextNoteType)baseType.Duplicate($"{TemporaryTextTypePrefix}{Guid.NewGuid():N}");
         if (!CopyTextAppearance(textType, dimensionType))
         {
-            return false;
+            throw new InvalidOperationException($"Не удалось скопировать оформление текста типа «{typeName}».");
         }
 
         var created = TextNote.Create(doc, view.Id, XYZ.Zero, ThreeDigitSample, textType.Id);
         created.HorizontalAlignment = HorizontalTextAlignment.Center;
-        created.VerticalAlignment = VerticalTextAlignment.Middle;
+        created.VerticalAlignment = VerticalTextAlignment.Bottom;
         doc.Regenerate();
         if (!TryAlignBaseDirection(created))
         {
-            return false;
+            throw new InvalidOperationException($"Не удалось выровнять TextNote эталона «000» для типа «{typeName}».");
         }
 
         BoundingBoxXYZ? measuredBox = created.get_BoundingBox(view);
         if (measuredBox is null)
         {
-            return false;
+            throw new InvalidOperationException($"Не удалось измерить bbox TextNote для типа «{typeName}».");
         }
 
-        note = created;
-        box = measuredBox;
-        return true;
+        return (created, measuredBox);
     }
 
     private bool TryReadTypeAppearance(DimensionType dimensionType, out double height, out double textOffset)
@@ -177,7 +177,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
             return false;
         }
 
-        height = textSize.AsDouble() * view.Scale;
+        height = (textSize.AsDouble() * view.Scale) + (offset.AsDouble() * view.Scale);
         if (height <= 0)
         {
             return false;
@@ -249,7 +249,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
         return alignment >= 1 - 1e-9;
     }
 
-    private static XYZ CenterFromAnchor(TextNote note, BoundingBoxXYZ box)
+    private static XYZ CenterFromBottomAnchor(TextNote note, BoundingBoxXYZ box)
     {
         XYZ along = note.BaseDirection;
         XYZ up = note.UpDirection;

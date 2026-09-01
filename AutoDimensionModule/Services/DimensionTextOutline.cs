@@ -27,23 +27,11 @@ internal readonly record struct TextOutlineSizing(double Width, double Height, d
     }
 }
 
-internal readonly record struct DimensionTextGlyphMetrics(double Width, double Height, double TextOffset, XYZ? CenterFromAnchor = null)
+internal readonly record struct DimensionTextGlyphMetrics(double Width, double Height, double TextOffset, XYZ? CenterFromBottomAnchor = null)
 {
-    // Эталон в рамке якоря TextPosition: с выноски якорь уже у глифа, на кривой — плюс отступ типа.
-    internal TextOutline CreateOutline(TextOutline planned, XYZ dragPoint, bool onCurve)
-    {
-        XYZ along = planned.Axis;
-        XYZ up = planned.Perpendicular;
-        XYZ anchor = onCurve
-            ? dragPoint + (up * ((Height / 2) + TextOffset))
-            : dragPoint;
-        XYZ fromAnchor = CenterFromAnchor ?? XYZ.Zero;
-        return new TextOutline(
-            anchor + (along * fromAnchor.X) + (up * fromAnchor.Y),
-            planned.Along,
-            Width,
-            Height);
-    }
+    // TextPosition — низ по центру; CenterFromBottomAnchor — смещение к геометрическому центру рамки h.
+    internal TextOutline CreateOutline(TextOutline planned, XYZ textPosition)
+        => TextOutline.FromBottomCenter(textPosition, planned.Along, Width, Height, planned.Perpendicular, CenterFromBottomAnchor);
 }
 
 internal readonly record struct TextOutline(XYZ Center, XYZ Along, double Width, double Height)
@@ -51,6 +39,24 @@ internal readonly record struct TextOutline(XYZ Center, XYZ Along, double Width,
     internal XYZ Axis => Along.IsZeroLength() ? XYZ.BasisX : Along.Normalize();
 
     internal XYZ Perpendicular => XYZ.BasisZ.CrossProduct(Axis);
+
+    internal static TextOutline FromBottomCenter(
+        XYZ anchor,
+        XYZ along,
+        double width,
+        double height,
+        XYZ? up = null,
+        XYZ? offsetFromAnchor = null)
+    {
+        XYZ axis = along.IsZeroLength() ? XYZ.BasisX : along.Normalize();
+        XYZ perpendicular = up is { IsZeroLength: false } ? up.Normalize() : XYZ.BasisZ.CrossProduct(axis);
+        XYZ offset = offsetFromAnchor ?? new XYZ(0, height / 2, 0);
+        return new TextOutline(
+            anchor + (axis * offset.X) + (perpendicular * offset.Y),
+            along,
+            width,
+            height);
+    }
 
     // AABB повёрнутого прямоугольника на Cut Plane: |axis| и |perp| = (|x|,|y|) / (|y|,|x|).
     internal PlanSectionOutline ToSection(double cutZ)

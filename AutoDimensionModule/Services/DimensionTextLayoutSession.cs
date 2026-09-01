@@ -47,17 +47,9 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
 
         for (int idx = 0; idx < line.Segments.Count; idx++)
         {
-            if (!textWidthMeasurer.TryMeasureGlyphMetrics(dimension, handles[idx], out DimensionTextGlyphMetrics metrics))
-            {
-                // Если не удалось измерить метрики, используем размеры по умолчанию из sizing
-                glyphMetrics[idx] = new DimensionTextGlyphMetrics(sizing.Width, sizing.Height, sizing.Clearance, default);
-            }
-            else
-            {
-                glyphMetrics[idx] = metrics;
-            }
-
-            widths[idx] = glyphMetrics[idx].Width;
+            DimensionTextGlyphMetrics metrics = textWidthMeasurer.MeasureGlyphMetrics(dimension, handles[idx]);
+            glyphMetrics[idx] = metrics;
+            widths[idx] = metrics.Width;
         }
 
         var input = new TextLayoutInput(line, sizing, widths, obstacles, _placedLeaders, hosts.CutElevation);
@@ -88,8 +80,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         if (DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
         {
             XYZ confirmedPosition = new(position.X, position.Y, hosts.CutElevation);
-            bool onCurve = DimensionTextPositions.IsPointOnCurve(dimension.Curve, position);
-            TextOutline placed = glyphMetrics.CreateOutline(decision.Outline, confirmedPosition, onCurve);
+            TextOutline placed = glyphMetrics.CreateOutline(decision.Outline, confirmedPosition);
             _placedOutlines.Add(placed);
         }
 

@@ -64,29 +64,38 @@ public sealed class PlanDimensionCoordinator
 
         List<ElementId> perimeterElementIds = CollectPerimeterElementIds(doc, perimeterLines);
 
-        if (TransactionHelper.CreateTransaction(doc, "Auto Dimension", () =>
-            {
-                PlanDebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: [DimensionTextLayoutSession.PlacedOutlineName]);
-                // Стили не удаляем: Revit не переживает Delete+NewSubcategory того же имени
-                // в одной TX — подкатегории пропадают, хотя DetailLine уже нарисованы.
-
-                TextOutlineSizing outlineSizing = textWidthMeasurer.MeasureReferenceOutline();
-
-                List<TextOutline> lockedOutlines = ExistingLinearDimensionPolicy.Apply(view, outlineSizing, cutZ);
-
-                var layout = new DimensionTextLayoutSession(textWidthMeasurer, hosts, lockedOutlines);
-
-                DimensionPlacement.Place(view, layout, perimeterLines, roomLines, horizontalType, verticalType, cutZ);
-
-                layout.DrawPlacedOutlines(view, cutZ);
-            }))
+        try
         {
-            uidoc.Selection.SetElementIds(perimeterElementIds);
+            if (TransactionHelper.CreateTransaction(doc, "Auto Dimension", () =>
+                {
+                    PlanDebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: [DimensionTextLayoutSession.PlacedOutlineName]);
+                    // Стили не удаляем: Revit не переживает Delete+NewSubcategory того же имени
+                    // в одной TX — подкатегории пропадают, хотя DetailLine уже нарисованы.
+
+                    TextOutlineSizing outlineSizing = textWidthMeasurer.MeasureReferenceOutline();
+
+                    List<TextOutline> lockedOutlines = ExistingLinearDimensionPolicy.Apply(view, outlineSizing, cutZ);
+
+                    var layout = new DimensionTextLayoutSession(textWidthMeasurer, hosts, lockedOutlines);
+
+                    DimensionPlacement.Place(view, layout, perimeterLines, roomLines, horizontalType, verticalType, cutZ);
+
+                    layout.DrawPlacedOutlines(view, cutZ);
+                }))
+            {
+                uidoc.Selection.SetElementIds(perimeterElementIds);
+            }
+
+            return DimensionResult.Success();
         }
-
-        GeometryHelper.ClearRoomPolygonCache();
-
-        return DimensionResult.Success();
+        catch (InvalidOperationException ex)
+        {
+            return DimensionResult.Failure(ex.Message);
+        }
+        finally
+        {
+            GeometryHelper.ClearRoomPolygonCache();
+        }
     }
 
     // Id вдоль offset-сторон контура: BoundId ∪ сырые оси стен/колонн. Разделители

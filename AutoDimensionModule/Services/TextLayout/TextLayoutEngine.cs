@@ -41,7 +41,8 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         double width = _input.TextWidths[index];
         double height = _input.Sizing.Height;
 
-        return segment.Length >= width + (2 * _epsilonFt) && Try(index, 0, width, height, leader: false);
+        return segment.Length >= width + (2 * _epsilonFt)
+            && Try(index, _input.Sizing.Clearance, width, height, leader: false);
     }
 
     // Ряды ±2h, ±4h, ±6h с выноской; первый свободный.
@@ -79,15 +80,14 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         return false;
     }
 
-    // Принять offset offset, если бокс глифа и выноска свободны; затем занять слот.
     private bool Try(int index, double offset, double width, double height, bool leader)
     {
         XYZ origin = _input.Line.Segments[index].Center;
-        XYZ position = origin + (_perpendicular * offset);
-        var outline = new TextOutline(position, _along, width, height);
+        XYZ anchor = origin + (_perpendicular * offset);
+        var outline = TextOutline.FromBottomCenter(anchor, _along, width, height, _perpendicular);
         PlanSectionOutline box = outline.ToSection(_input.CutElevation);
 
-        if (HasIntersection(box) || (leader && LeaderCrosses(origin, position)))
+        if (HasIntersection(box) || (leader && LeaderCrosses(origin, anchor)))
         {
             return false;
         }
@@ -96,10 +96,10 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
 
         if (leader)
         {
-            _leaders.Add(new PlanarSegment(origin, position));
+            _leaders.Add(new PlanarSegment(origin, anchor));
         }
 
-        _decisions[index] = new TextLayoutDecision(index, true, position, outline, leader);
+        _decisions[index] = new TextLayoutDecision(index, true, anchor, outline, leader);
 
         return true;
     }

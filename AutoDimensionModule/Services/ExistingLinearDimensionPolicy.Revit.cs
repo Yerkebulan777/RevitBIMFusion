@@ -62,14 +62,14 @@ internal static partial class ExistingLinearDimensionPolicy
             anySegment = true;
             if (DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
             {
-                TextOutline outline = CreateLockedOutline(dimension.Curve, position, along, sizing, cutZ);
+                TextOutline outline = CreateLockedOutline(position, along, sizing, cutZ);
                 outlines.Add(outline);
             }
         }
 
         if (!anySegment && DimensionTextPositions.TryRead(dimension, segment: null, out XYZ whole))
         {
-            TextOutline outline = CreateLockedOutline(dimension.Curve, whole, along, sizing, cutZ);
+            TextOutline outline = CreateLockedOutline(whole, along, sizing, cutZ);
             outlines.Add(outline);
         }
     }
@@ -113,18 +113,10 @@ internal static partial class ExistingLinearDimensionPolicy
         }
     }
 
-    private static TextOutline CreateLockedOutline(Curve curve, XYZ position, XYZ along, TextOutlineSizing sizing, double cutZ)
+    private static TextOutline CreateLockedOutline(XYZ position, XYZ along, TextOutlineSizing sizing, double cutZ)
     {
-        XYZ canonicalAlong = Canonical(along);
         XYZ point = new(position.X, position.Y, cutZ);
-        if (DimensionTextPositions.IsPointOnCurve(curve, position))
-        {
-            XYZ up = XYZ.BasisZ.CrossProduct(canonicalAlong);
-            XYZ center = point + (up * ((sizing.Height / 2) + sizing.Clearance));
-            return new TextOutline(center, canonicalAlong, sizing.Width, sizing.Height);
-        }
-
-        return new TextOutline(point, canonicalAlong, sizing.Width, sizing.Height);
+        return TextOutline.FromBottomCenter(point, Canonical(along), sizing.Width, sizing.Height);
     }
 
     private static XYZ Canonical(XYZ along)
