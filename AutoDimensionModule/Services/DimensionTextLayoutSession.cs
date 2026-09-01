@@ -53,7 +53,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         {
             XYZ confirmedPosition = new(position.X, position.Y, hosts.CutElevation);
             TextOutline placed = glyphMetrics.CreateProxyOutline(confirmedPosition, decision.Outline.Along);
-            Outline placedOutline = placed.ToOutline(hosts.CutElevation);
+            var placedOutline = placed.ToOutline(hosts.CutElevation);
             placedTextOutlines.Add(placed);
             _placedOutlines.Add(placedOutline);
         }
@@ -86,7 +86,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
                     continue;
                 }
 
-                Line edge = Line.CreateBound(start, end);
+                var edge = Line.CreateBound(start, end);
                 DebugLineHelper.TryDraw(doc, view, edge, appearance);
             }
         }
