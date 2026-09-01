@@ -24,8 +24,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
 
     private TextLayoutDecision PlaceSegment(int index)
     {
-        if (_segments[index].Length > _input.GlyphMetrics.Width
-            && TryLeaveDefault(index, out TextLayoutDecision decision))
+        if (_segments[index].Length > _input.GlyphMetrics.Width && TryLeaveDefault(index, out TextLayoutDecision decision))
         {
             return decision;
         }
