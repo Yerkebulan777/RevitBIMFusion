@@ -6,41 +6,6 @@ namespace AutoDimensionModule.Services;
 
 internal static class DimensionTextPositions
 {
-    internal static bool IsPointOnCurve(Curve curve, XYZ position)
-    {
-        if (curve is Line line)
-        {
-            XYZ origin = line.IsBound ? line.GetEndPoint(0) : line.Origin;
-            var dir = new XYZ(line.Direction.X, line.Direction.Y, 0);
-            if (dir.IsZeroLength())
-            {
-                return false;
-            }
-
-            XYZ planar = new(position.X - origin.X, position.Y - origin.Y, 0);
-            XYZ direction = dir.Normalize();
-            double distance = Math.Abs(planar.CrossProduct(direction).Z);
-            return distance <= 1e-4;
-        }
-
-        try
-        {
-            IntersectionResult? hit = curve.Project(position);
-            if (hit is null)
-            {
-                return false;
-            }
-
-            XYZ delta = position - hit.XYZPoint;
-            XYZ planar = new(delta.X, delta.Y, 0);
-            return planar.GetLength() <= 1e-4;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-        {
-            return false;
-        }
-    }
-
     // WHY: у цепочки / equality / ordinate / spot slope getter бросает InvalidOperationException.
     internal static bool TryRead(Dimension dimension, DimensionSegment? segment, out XYZ position)
     {

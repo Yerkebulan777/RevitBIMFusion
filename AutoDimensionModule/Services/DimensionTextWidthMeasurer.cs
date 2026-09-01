@@ -231,30 +231,17 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
                 continue;
             }
 
-            switch (sourceParameter.StorageType)
+            bool set = sourceParameter.StorageType switch
             {
-                case StorageType.String:
-                    string? value = sourceParameter.AsString();
-                    if (value is not null && targetParameter.Set(value))
-                    {
-                        anyCopied = true;
-                    }
+                StorageType.String when sourceParameter.AsString() is { } text => targetParameter.Set(text),
+                StorageType.Double => targetParameter.Set(sourceParameter.AsDouble()),
+                StorageType.Integer => targetParameter.Set(sourceParameter.AsInteger()),
+                _ => false,
+            };
 
-                    break;
-                case StorageType.Double:
-                    if (targetParameter.Set(sourceParameter.AsDouble()))
-                    {
-                        anyCopied = true;
-                    }
-
-                    break;
-                case StorageType.Integer:
-                    if (targetParameter.Set(sourceParameter.AsInteger()))
-                    {
-                        anyCopied = true;
-                    }
-
-                    break;
+            if (set)
+            {
+                anyCopied = true;
             }
         }
 
