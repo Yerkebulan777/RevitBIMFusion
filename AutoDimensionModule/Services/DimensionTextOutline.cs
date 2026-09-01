@@ -3,12 +3,12 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
-internal readonly record struct DimensionTextGlyphMetrics(double Width, double Height, double TextOffset, XYZ ReferenceCenterFromCoord, double ReferenceUpSign = 1)
+internal readonly record struct DimensionTextGlyphMetrics(double Width, double Height, double TextOffset, XYZ ReferenceCenterFromCoord)
 {
     internal TextOutline CreateProxyOutline(XYZ dragPoint, XYZ along)
     {
         XYZ axis = along.IsZeroLength() ? XYZ.BasisX : VectorHelper.CanonicalGridDirection(along);
-        XYZ up = XYZ.BasisZ.CrossProduct(axis) * ReferenceUpSign;
+        XYZ up = XYZ.BasisZ.CrossProduct(axis);
         XYZ alongOffset = axis * ReferenceCenterFromCoord.X;
         XYZ upOffset = up * ReferenceCenterFromCoord.Y;
         XYZ center = dragPoint + alongOffset + upOffset;
