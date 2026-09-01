@@ -3,9 +3,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal readonly record struct DimensionTextWidthStyle(DimensionType DimensionType, DimensionTextShiftSizing Sizing);
-
-internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadOnlyList<DimensionTextWidthStyle> styles)
+internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadOnlyList<DimensionType> dimensionTypes)
 {
     private const string TemporaryTextTypePrefix = "RevitBIMFusion DIM measure ";
 
@@ -25,6 +23,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
     private bool _baseTextNoteTypeResolved;
     private TextOutlineSizing? _referenceOutline;
     private readonly Dictionary<long, DimensionTextGlyphMetrics> _referenceGlyphs = [];
+    private readonly HashSet<long> _attemptedTypeIds = [];
 
     internal TextOutlineSizing MeasureReferenceOutline()
     {
@@ -33,31 +32,16 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
             return cached;
         }
 
-        IEnumerable<DimensionType> dimensionTypes = styles.Select(static style => style.DimensionType);
         EnsureReferenceGlyphs(dimensionTypes);
 
         double maxWidth = 0;
         double maxHeight = 0;
         double maxClearance = 0;
-        foreach (DimensionTextWidthStyle style in styles)
+        foreach (DimensionTextGlyphMetrics metrics in _referenceGlyphs.Values)
         {
-            long typeId = ElementIdHelper.GetRaw(style.DimensionType.Id);
-            double width;
-            double height;
-            if (_referenceGlyphs.TryGetValue(typeId, out DimensionTextGlyphMetrics metrics))
-            {
-                width = metrics.Width;
-                height = metrics.Height;
-            }
-            else
-            {
-                width = style.Sizing.MeasureWidth(ThreeDigitSample);
-                height = style.Sizing.TextHeightFt;
-            }
-
-            maxWidth = Math.Max(maxWidth, width);
-            maxHeight = Math.Max(maxHeight, height);
-            maxClearance = Math.Max(maxClearance, style.Sizing.ClearanceFt);
+            maxWidth = Math.Max(maxWidth, metrics.Width);
+            maxHeight = Math.Max(maxHeight, metrics.Height);
+            maxClearance = Math.Max(maxClearance, metrics.TextOffset);
         }
 
         var outline = new TextOutlineSizing(maxWidth, maxHeight, maxClearance);
@@ -79,91 +63,70 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
         }
 
         string text = ResolveDisplayText(dimension, segment);
-        metrics = reference with { Width = ScaleWidthFromReference(dimension.DimensionType, text, reference.Width) };
+        metrics = reference with { Width = text.Length == 0 ? 0 : reference.Width * text.Length / ThreeDigitSample.Length };
         return true;
     }
 
-    private void EnsureReferenceGlyphs(IEnumerable<DimensionType> dimensionTypes)
+    private void EnsureReferenceGlyphs(IEnumerable<DimensionType> types)
     {
+        var pending = new List<DimensionType>();
+        foreach (DimensionType dimensionType in types)
+        {
+            long typeId = ElementIdHelper.GetRaw(dimensionType.Id);
+            if (_attemptedTypeIds.Contains(typeId))
+            {
+                continue;
+            }
+
+            pending.Add(dimensionType);
+        }
+
+        if (pending.Count == 0)
+        {
+            return;
+        }
+
         using var transaction = new SubTransaction(doc);
-        bool transactionStarted = transaction.Start() == TransactionStatus.Started;
+        if (transaction.Start() != TransactionStatus.Started)
+        {
+            return;
+        }
+
         try
         {
-            foreach (DimensionType dimensionType in dimensionTypes)
+            foreach (DimensionType dimensionType in pending)
             {
                 long typeId = ElementIdHelper.GetRaw(dimensionType.Id);
-                if (_referenceGlyphs.ContainsKey(typeId))
+                if (!_attemptedTypeIds.Add(typeId))
                 {
                     continue;
                 }
 
-                if (transactionStarted)
+                if (!TryReadTypeAppearance(dimensionType, out double height, out double textOffset)
+                    || !TryCreateReferenceNote(dimensionType, out TextNote note, out BoundingBoxXYZ box))
                 {
-                    MeasureReferenceGlyphInTransaction(dimensionType);
+                    continue;
                 }
-                else
+
+                double width = note.Width * view.Scale;
+                if (width <= 0)
                 {
-                    StoreFallbackReferenceGlyph(dimensionType);
+                    continue;
                 }
+
+                _referenceGlyphs[typeId] = new DimensionTextGlyphMetrics(
+                    width,
+                    height,
+                    textOffset,
+                    CenterFromAnchor(note, box));
             }
         }
         finally
         {
-            if (transactionStarted && transaction.GetStatus() == TransactionStatus.Started)
+            if (transaction.GetStatus() == TransactionStatus.Started)
             {
                 _ = transaction.RollBack();
             }
-        }
-    }
-
-    private void MeasureReferenceGlyphInTransaction(DimensionType dimensionType)
-    {
-        if (!TryReadTypeAppearance(dimensionType, out double height, out double textOffset))
-        {
-            return;
-        }
-
-        if (TryCreateReferenceNote(dimensionType, out TextNote note, out BoundingBoxXYZ box))
-        {
-            double width = note.Width * view.Scale;
-            if (width > 0)
-            {
-                XYZ centerFromAnchor = CenterFromAnchor(note, box);
-                StoreReferenceGlyph(
-                    dimensionType,
-                    new DimensionTextGlyphMetrics(width, height, textOffset, centerFromAnchor));
-                return;
-            }
-        }
-
-        StoreFallbackReferenceGlyph(dimensionType, height, textOffset);
-    }
-
-    private void StoreFallbackReferenceGlyph(DimensionType dimensionType)
-    {
-        if (!TryReadTypeAppearance(dimensionType, out double height, out double textOffset))
-        {
-            return;
-        }
-
-        StoreFallbackReferenceGlyph(dimensionType, height, textOffset);
-    }
-
-    private void StoreFallbackReferenceGlyph(DimensionType dimensionType, double height, double textOffset)
-    {
-        DimensionTextShiftSizing? sizing = FindSizing(dimensionType);
-        double width = sizing?.MeasureWidth(ThreeDigitSample) ?? (height * 3);
-        StoreReferenceGlyph(
-            dimensionType,
-            new DimensionTextGlyphMetrics(width, height, textOffset, default));
-    }
-
-    private void StoreReferenceGlyph(DimensionType dimensionType, DimensionTextGlyphMetrics metrics)
-    {
-        long typeId = ElementIdHelper.GetRaw(dimensionType.Id);
-        if (!_referenceGlyphs.ContainsKey(typeId))
-        {
-            _referenceGlyphs[typeId] = metrics;
         }
     }
 
@@ -201,37 +164,6 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
         note = created;
         box = measuredBox;
         return true;
-    }
-
-    private double ScaleWidthFromReference(DimensionType dimensionType, string text, double referenceWidth)
-    {
-        if (string.Equals(text, ThreeDigitSample, StringComparison.Ordinal))
-        {
-            return referenceWidth;
-        }
-
-        DimensionTextShiftSizing? sizing = FindSizing(dimensionType);
-        if (sizing is null)
-        {
-            return referenceWidth;
-        }
-
-        double referenceFormula = sizing.Value.MeasureWidth(ThreeDigitSample);
-        double textFormula = sizing.Value.MeasureWidth(text);
-        return referenceFormula <= 0 || textFormula <= 0 ? referenceWidth : referenceWidth * (textFormula / referenceFormula);
-    }
-
-    private DimensionTextShiftSizing? FindSizing(DimensionType dimensionType)
-    {
-        foreach (DimensionTextWidthStyle style in styles)
-        {
-            if (style.DimensionType.Id == dimensionType.Id)
-            {
-                return style.Sizing;
-            }
-        }
-
-        return null;
     }
 
     private bool TryReadTypeAppearance(DimensionType dimensionType, out double height, out double textOffset)

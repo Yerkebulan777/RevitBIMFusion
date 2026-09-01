@@ -10,8 +10,6 @@ namespace AutoDimensionModule.Core;
 
 public sealed class PlanDimensionCoordinator
 {
-    private const double DefaultDimensionTextClearanceFt = 0.005;
-
     private static readonly BuiltInCategory[] _collectCategories =
     [
         BuiltInCategory.OST_Walls,
@@ -47,12 +45,7 @@ public sealed class PlanDimensionCoordinator
 
         PlanDimensionSettingsStore.Save(settings);
 
-        Dictionary<ElementId, DimensionTextShiftSizing> textShiftSizings = CreateTextShiftSizings(horizontalType, verticalType, view.Scale);
-
-        var horizontalStyle = new DimensionTextWidthStyle(horizontalType, textShiftSizings[horizontalType.Id]);
-        var verticalStyle = new DimensionTextWidthStyle(verticalType, textShiftSizings[verticalType.Id]);
-
-        var textWidthMeasurer = new DimensionTextWidthMeasurer(doc, view, [horizontalStyle, verticalStyle,]);
+        var textWidthMeasurer = new DimensionTextWidthMeasurer(doc, view, [horizontalType, verticalType,]);
 
         GeometryHelper.ClearRoomPolygonCache();
 
@@ -149,24 +142,4 @@ public sealed class PlanDimensionCoordinator
             .OrderBy(type => type.Name, NaturalStringComparer.Instance)
             .ToList();
 
-    private static Dictionary<ElementId, DimensionTextShiftSizing> CreateTextShiftSizings(DimensionType horizontalDimensionType, DimensionType verticalDimensionType, int viewScale)
-    {
-        var result = new Dictionary<ElementId, DimensionTextShiftSizing>();
-        foreach (DimensionType dimensionType in new[] { horizontalDimensionType, verticalDimensionType })
-        {
-            if (!result.ContainsKey(dimensionType.Id))
-            {
-                Parameter? textSize = dimensionType.get_Parameter(BuiltInParameter.TEXT_SIZE);
-                Parameter? clearance = dimensionType.get_Parameter(BuiltInParameter.TEXT_DIST_TO_LINE);
-                result.Add(
-                    dimensionType.Id,
-                    DimensionTextShiftSizing.FromTextProperties(
-                        textSize?.AsDouble() ?? 0,
-                        clearance?.AsDouble() ?? DefaultDimensionTextClearanceFt,
-                        viewScale));
-            }
-        }
-
-        return result;
-    }
 }
