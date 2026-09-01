@@ -39,6 +39,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
         double maxWidth = 0;
         double maxHeight = 0;
         double maxClearance = 0;
+
         foreach (DimensionTextGlyphMetrics metrics in _referenceGlyphs.Values)
         {
             maxWidth = Math.Max(maxWidth, metrics.Width);
