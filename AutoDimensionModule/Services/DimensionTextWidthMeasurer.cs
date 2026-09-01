@@ -116,7 +116,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
             throw new InvalidOperationException($"Не читаются TEXT_SIZE / TEXT_DIST_TO_LINE у типа «{typeName}».");
         }
 
-        (TextNote note, BoundingBoxXYZ box) = CreateReferenceNote(dimensionType);
+        TextNote note = CreateReferenceNote(dimensionType);
 
         double width = note.Width * view.Scale * SampleDigits / ThreeDigitSample.Length;
 
@@ -125,10 +125,10 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
             throw new InvalidOperationException($"TextNote.Width ≤ 0 для типа «{typeName}» (эталон «{ThreeDigitSample}»).");
         }
 
-        _referenceGlyphs[ElementIdHelper.GetRaw(dimensionType.Id)] = new DimensionTextGlyphMetrics(width, height, textOffset, CenterFromBottomAnchor(note, box));
+        _referenceGlyphs[ElementIdHelper.GetRaw(dimensionType.Id)] = new DimensionTextGlyphMetrics(width, height, textOffset);
     }
 
-    private (TextNote Note, BoundingBoxXYZ Box) CreateReferenceNote(DimensionType dimensionType)
+    private TextNote CreateReferenceNote(DimensionType dimensionType)
     {
         TextNoteType? baseType = GetBaseTextNoteType();
 
@@ -145,12 +145,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
 
                 if (TryAlignBaseDirection(created))
                 {
-                    BoundingBoxXYZ? measuredBox = created.get_BoundingBox(view);
-
-                    if (measuredBox is not null)
-                    {
-                        return (created, measuredBox);
-                    }
+                    return created;
                 }
             }
         }
@@ -218,43 +213,6 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
 
         double alignment = note.BaseDirection.Normalize().DotProduct(XYZ.BasisX);
         return alignment >= 1 - 1e-9;
-    }
-
-    private static XYZ CenterFromBottomAnchor(TextNote note, BoundingBoxXYZ box)
-    {
-        XYZ along = note.BaseDirection;
-        XYZ up = note.UpDirection;
-        if (along.GetLength() <= 1e-9 || up.GetLength() <= 1e-9)
-        {
-            return XYZ.Zero;
-        }
-
-        XYZ coord = note.Coord;
-        XYZ alongUnit = along.Normalize();
-        XYZ upUnit = up.Normalize();
-        Transform transform = box.Transform;
-        XYZ min = box.Min;
-        XYZ max = box.Max;
-        double sumX = 0;
-        double sumY = 0;
-        XYZ[] locals =
-        [
-            new(min.X, min.Y, min.Z),
-            new(max.X, min.Y, min.Z),
-            new(min.X, max.Y, min.Z),
-            new(max.X, max.Y, min.Z),
-        ];
-        foreach (XYZ local in locals)
-        {
-            XYZ world = transform.OfPoint(local);
-            sumX += world.X;
-            sumY += world.Y;
-        }
-
-        XYZ midpoint = new(sumX / locals.Length, sumY / locals.Length, coord.Z);
-        XYZ delta = midpoint - coord;
-        XYZ localOffset = new(delta.DotProduct(alongUnit), delta.DotProduct(upUnit), 0);
-        return localOffset;
     }
 
     private static bool CopyTextAppearance(TextNoteType target, DimensionType source)

@@ -4,11 +4,7 @@ namespace AutoDimensionModule.Services;
 
 internal readonly record struct TextOutlineSizing(double Width, double Height, double Clearance = 0);
 
-internal readonly record struct DimensionTextGlyphMetrics(double Width, double Height, double TextOffset, XYZ? CenterFromBottomAnchor = null)
-{
-    // TextPosition — низ по центру; CenterFromBottomAnchor — смещение к геометрическому центру рамки h.
-    internal TextOutline CreateOutline(TextOutline planned, XYZ textPosition) => TextOutline.FromBottomCenter(textPosition, planned.Along, Width, Height, planned.Perpendicular, CenterFromBottomAnchor);
-}
+internal readonly record struct DimensionTextGlyphMetrics(double Width, double Height, double TextOffset);
 
 internal readonly record struct TextOutline(XYZ Center, XYZ Along, double Width, double Height)
 {
@@ -16,13 +12,12 @@ internal readonly record struct TextOutline(XYZ Center, XYZ Along, double Width,
 
     internal XYZ Perpendicular => XYZ.BasisZ.CrossProduct(Axis);
 
-    internal static TextOutline FromBottomCenter(XYZ anchor, XYZ along, double width, double height, XYZ? up = null, XYZ? offsetFromAnchor = null)
+    internal static TextOutline FromBottomCenter(XYZ anchor, XYZ along, double width, double height, XYZ? up = null)
     {
         XYZ axis = along.IsZeroLength() ? XYZ.BasisX : along.Normalize();
         XYZ perpendicular = up is not null && !up.IsZeroLength() ? up.Normalize() : XYZ.BasisZ.CrossProduct(axis);
-        XYZ offset = offsetFromAnchor ?? new XYZ(0, height / 2, 0);
-        XYZ сenter = anchor + (axis * offset.X) + (perpendicular * offset.Y);
-        return new TextOutline(сenter, along, width, height);
+        XYZ center = anchor + (perpendicular * (height / 2));
+        return new TextOutline(center, along, width, height);
     }
 
     // AABB повёрнутого прямоугольника на Cut Plane: |axis| и |perp| = (|x|,|y|) / (|y|,|x|).

@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
+using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
@@ -116,12 +117,10 @@ internal static partial class ExistingLinearDimensionPolicy
     private static TextOutline CreateLockedOutline(XYZ position, XYZ along, TextOutlineSizing sizing)
     {
         XYZ point = new(position.X, position.Y, PlanDimensionSettings.CutZ);
-        return TextOutline.FromBottomCenter(point, Canonical(along), sizing.Width, sizing.Height);
-    }
-
-    private static XYZ Canonical(XYZ along)
-    {
-        XYZ unit = along.IsZeroLength() ? XYZ.BasisX : along.Normalize();
-        return unit.X < 0 || (Math.Abs(unit.X) < 1e-9 && unit.Y < 0) ? unit.Negate() : unit;
+        return TextOutline.FromBottomCenter(
+            point,
+            along.IsZeroLength() ? XYZ.BasisX : VectorHelper.CanonicalGridDirection(along),
+            sizing.Width,
+            sizing.Height);
     }
 }

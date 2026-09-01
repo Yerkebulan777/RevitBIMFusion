@@ -50,12 +50,15 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
 
         placedTextOutlines.Add(decision.Outline);
 
-        // Подтвердите положение текста, считав его обратно из размерного элемента
         if (DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
         {
             XYZ confirmedPosition = new(position.X, position.Y, hosts.CutElevation);
-            TextOutline placed = glyphMetrics.CreateOutline(decision.Outline, confirmedPosition);
-            _placedOutlines.Add(placed);
+            TextOutline outline = decision.Outline;
+            _placedOutlines.Add(new TextOutline(
+                outline.Center + (confirmedPosition - textPosition),
+                outline.Along,
+                glyphMetrics.Width,
+                glyphMetrics.Height));
         }
 
         return true;
