@@ -9,7 +9,7 @@ internal sealed record ContourLine(Line Geometry, IReadOnlyList<long> DimensionE
 {
     internal XYZ OutwardNormal { get; init; } = XYZ.Zero;
 
-    // BoundId ∪ оси вдоль (до Outline-полосы) — вход сортировки DimensionPlacer.
+    // BoundId ∪ оси вдоль (до Outline-полосы) — для приоритета создания размеров.
     internal IReadOnlyList<long> BoundElementIds { get; init; } = [];
 }
 

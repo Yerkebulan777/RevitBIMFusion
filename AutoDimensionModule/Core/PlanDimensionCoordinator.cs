@@ -70,7 +70,7 @@ public static class PlanDimensionCoordinator
 
                     var layout = new DimensionTextLayoutSession(textWidthMeasurer, hosts, lockedOutlines);
 
-                    DimensionPlacement.Place(view, layout, perimeterLines, roomLines);
+                    DimensionPlacement.CreateDimensionsInOrder(view, layout, perimeterLines, roomLines);
 
                     layout.DrawPlacedOutlines(view);
                 }))

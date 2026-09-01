@@ -9,13 +9,14 @@ internal readonly record struct TextLayoutChainAxes(XYZ Along, XYZ Perpendicular
 
 internal readonly record struct DimensionPlacementRequest(Line Line, IReadOnlyList<long> Ids, DimensionType Type, TextLayoutChainAxes Layout);
 
-// Dimension placement: внешний seam Place (порядок + TryCreate + Text layout).
-// TX, Policy.Apply, Session seed, debug — у координатора. Plan — внутренний tes-linked seam.
+// TX, Policy.Apply, Session seed, debug — у координатора.
 internal static class DimensionPlacement
 {
-    private sealed record Batch(IReadOnlyList<DimensionLine> Perimeter, IReadOnlyList<DimensionLine> Rooms, IReadOnlyList<DimensionPlacementRequest> Requests);
+    private sealed record PlacementCandidate(XYZ Direction, double Length, IReadOnlyList<long> BoundElementIds, int RequestIndex);
 
-    internal static void Place(
+    private sealed record Batch(IReadOnlyList<PlacementCandidate> Perimeter, IReadOnlyList<PlacementCandidate> Rooms, IReadOnlyList<DimensionPlacementRequest> Requests);
+
+    internal static void CreateDimensionsInOrder(
         View view,
         DimensionTextLayoutSession layout,
         IReadOnlyList<ContourLine> perimeterLines,
@@ -24,10 +25,29 @@ internal static class DimensionPlacement
         Batch batch = Build(perimeterLines, roomLines);
         var layoutSegments = new List<TextLayoutSegment>();
         var handles = new List<DimensionSegment?>();
+        var perimeter = new List<PlacementCandidate>(batch.Perimeter);
+        var horizontal = new List<PlacementCandidate>();
+        var vertical = new List<PlacementCandidate>();
 
-        foreach (DimensionLine placement in DimensionPlacer.Plan(batch.Perimeter, batch.Rooms))
+        SortByBoundDensity(perimeter);
+        foreach (PlacementCandidate room in batch.Rooms)
         {
-            DimensionPlacementRequest request = batch.Requests[placement.SourceIndex];
+            if (IsHorizontal(room.Direction))
+            {
+                horizontal.Add(room);
+            }
+            else
+            {
+                vertical.Add(room);
+            }
+        }
+
+        SortByBoundDensity(horizontal);
+        SortByBoundDensity(vertical);
+
+        foreach (PlacementCandidate placement in perimeter.Concat(horizontal).Concat(vertical))
+        {
+            DimensionPlacementRequest request = batch.Requests[placement.RequestIndex];
 
             Dimension? dimension = PlanLineDimensioner.TryCreate(view, request.Line, request.Ids, request.Type);
 
@@ -46,8 +66,8 @@ internal static class DimensionPlacement
 
     private static Batch Build(IReadOnlyList<ContourLine> perimeterLines, IReadOnlyList<RoomLine> roomLines)
     {
-        var roomPlacements = new List<DimensionLine>(roomLines.Count);
-        var perimeterPlacements = new List<DimensionLine>(perimeterLines.Count);
+        var roomPlacements = new List<PlacementCandidate>(roomLines.Count);
+        var perimeterPlacements = new List<PlacementCandidate>(perimeterLines.Count);
         var requests = new List<DimensionPlacementRequest>(perimeterLines.Count + roomLines.Count);
 
         int index = 0;
@@ -56,7 +76,7 @@ internal static class DimensionPlacement
             XYZ direction = contourLine.Geometry.Direction;
             DimensionType dimensionType = ForDirection(direction);
             XYZ planarDirection = new(direction.X, direction.Y, 0);
-            perimeterPlacements.Add(new DimensionLine(
+            perimeterPlacements.Add(new PlacementCandidate(
                 planarDirection,
                 contourLine.Geometry.Length,
                 contourLine.BoundElementIds,
@@ -79,7 +99,7 @@ internal static class DimensionPlacement
             XYZ direction = dimLine.Direction;
             DimensionType dimensionType = ForDirection(direction);
             XYZ planarDirection = new(direction.X, direction.Y, 0);
-            roomPlacements.Add(new DimensionLine(
+            roomPlacements.Add(new PlacementCandidate(
                 planarDirection,
                 roomLine.AlongMax - roomLine.AlongMin,
                 RoomLineDimensionIdCollector.CollectBoundElementIds(roomLine),
@@ -96,9 +116,43 @@ internal static class DimensionPlacement
     }
 
     private static DimensionType ForDirection(XYZ direction)
-        => DimensionPlacer.IsHorizontal(direction)
+        => IsHorizontal(direction)
             ? PlanDimensionSettings.HorizontalType
             : PlanDimensionSettings.VerticalType;
+
+    private static bool IsHorizontal(XYZ direction)
+    {
+        double absX = Math.Abs(direction.X);
+        double absY = Math.Abs(direction.Y);
+        return absX >= absY;
+    }
+
+    private static void SortByBoundDensity(List<PlacementCandidate> placements)
+    {
+        placements.Sort(static (first, second) =>
+        {
+            double secondDensity = Density(second);
+            double firstDensity = Density(first);
+            int compared = secondDensity.CompareTo(firstDensity);
+            if (compared != 0)
+            {
+                return compared;
+            }
+
+            return first.RequestIndex.CompareTo(second.RequestIndex);
+        });
+
+        static double Density(PlacementCandidate placement)
+        {
+            if (placement.Length <= 0)
+            {
+                return 0;
+            }
+
+            double density = placement.BoundElementIds.Count / placement.Length;
+            return density;
+        }
+    }
 
     // Продольные пределы финальные: локальный merge (02), дотяг до стен (03), общий merge (06).
     private static Line? TryBuildDimensionLine(RoomLine line)
