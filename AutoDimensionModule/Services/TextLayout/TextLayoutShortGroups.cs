@@ -14,7 +14,7 @@ internal static class TextLayoutShortGroups
     internal static (double[] AlongU, double[] AlongShifts, TextLayoutPlacementTier[] PlacementTiers) BuildPlacementPlan(IReadOnlyList<TextLayoutSegment> segments, XYZ along, double width)
     {
         int count = segments.Count;
-        var alongU = new double[count];
+        double[] alongU = new double[count];
 
         for (int i = 0; i < count; i++)
         {
@@ -23,13 +23,14 @@ internal static class TextLayoutShortGroups
 
         var tiers = new TextLayoutPlacementTier[count];
         double[] shifts = new double[count];
-        
+
         if (count == 0)
         {
             return (alongU, shifts, tiers);
         }
 
         double chainMid = (alongU[0] + alongU[^1]) / 2;
+
         for (int i = 0; i < count;)
         {
             if (segments[i].Length > width)
