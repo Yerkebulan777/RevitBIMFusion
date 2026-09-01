@@ -156,18 +156,18 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view, IReadO
         throw new InvalidOperationException("В документе нет типа TextNote для замера эталона текста «000».");
     }
 
-    private bool TryReadTypeAppearance(DimensionType dimensionType, out double height, out double textOffset)
+    private bool TryReadTypeAppearance(DimensionType dimensionType, out double height, out double offset)
     {
         height = 0;
-        textOffset = 0;
+        offset = 0;
 
         Parameter? textSize = dimensionType.get_Parameter(BuiltInParameter.TEXT_SIZE);
-        Parameter? offset = dimensionType.get_Parameter(BuiltInParameter.TEXT_DIST_TO_LINE);
+        Parameter? textDistance = dimensionType.get_Parameter(BuiltInParameter.TEXT_DIST_TO_LINE);
         
-        if (offset is not null && textSize is not null)
+        if (textDistance is not null && textSize is not null)
         {
             height = textSize.AsDouble() * view.Scale;
-            textOffset = offset.AsDouble() * view.Scale;
+            offset = textDistance.AsDouble() * view.Scale;
 
             if (height > 0)
             {
