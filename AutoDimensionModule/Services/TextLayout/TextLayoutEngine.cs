@@ -11,7 +11,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
     private const double LeaderStartHeights = 8;
     private const double LeaderStepHeights = 1.5;
     private const int LeaderCells = 6;
-    
+
     private readonly XYZ _along = Along(_input.Line);
     private readonly XYZ _perpendicular = Perpendicular(_input.Line);
     private readonly List<Outline> _boxes = [.. _input.Obstacles];
@@ -86,7 +86,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         XYZ origin = _input.Line.Segments[index].Center;
         XYZ anchor = origin + (_perpendicular * offset);
         var outline = TextOutline.FromBottomCenter(anchor, _along, width, height, _perpendicular);
-        Outline box = outline.ToOutline(_input.CutElevation);
+        var box = outline.ToOutline(_input.CutElevation);
 
         if (HasIntersection(box) || (leader && LeaderCrosses(origin, anchor)))
         {
@@ -113,7 +113,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
     {
         foreach (PlanarSegment existing in _leaders)
         {
-            if (PlanarMath.SegmentsProperlyIntersect(origin, position, existing.Start, existing.End, 1e-9))
+            if (PlanarMath.SegmentsProperlyIntersect(origin, position, existing.Start, existing.End, 1e-5))
             {
                 return true;
             }
