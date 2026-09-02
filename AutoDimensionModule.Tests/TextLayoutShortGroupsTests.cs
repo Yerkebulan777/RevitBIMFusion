@@ -99,4 +99,15 @@ public class TextLayoutShortGroupsTests
         Assert.Equal(5, shifts[2], precision: 9);
         Assert.Equal(10, shifts[3], precision: 9);
     }
+
+    [Fact]
+    public void SingleShortSegmentIsTerminal()
+    {
+        var segments = new[] { new TextLayoutSegment(5, new XYZ(0, 0, 0)) };
+
+        (double[] shifts, int[] order) = TextLayoutShortGroups.BuildPlacementPlan(segments, Right, width: 10);
+
+        Assert.Equal([0], order);
+        Assert.Equal(0, shifts[0], precision: 9);
+    }
 }

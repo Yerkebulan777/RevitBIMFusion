@@ -32,17 +32,22 @@ internal static class TextLayoutShortGroups
         {
             if (segments[idx].Length > width)
             {
-                // Cегмент длиннее доступной ширины
+                // LONG сегмент
                 kinds[idx] = SegmentPlacementKind.Long;
             }
-            else if (idx == 0 && segments[idx + 1].Length > width)
+            else if (idx == 0 && idx == end || count == 1)
             {
-                // Первый сегмент и следующий длиннее доступной ширины
+                // SHORT единственный сегмент
+                kinds[idx] = SegmentPlacementKind.Terminal;
+            }
+            else if (idx == 0 &&  segments[idx + 1].Length > width)
+            {
+                // SHORT перед длинным
                 kinds[idx] = SegmentPlacementKind.Terminal;
             }
             else if (idx == end && segments[idx - 1].Length > width)
             {
-                // Последний сегмент и предыдущий длиннее доступной ширины
+                // SHORT после длинного
                 kinds[idx] = SegmentPlacementKind.Terminal;
             }
             else
