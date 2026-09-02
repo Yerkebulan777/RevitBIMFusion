@@ -63,39 +63,42 @@ internal static class TextLayoutShortGroups
             polarity = 1;
         }
 
-        for (int idx = 0; idx < count; idx++)
+        for (int idx = 0; idx < count; )
         {
-            if (kinds[idx] != SegmentPlacementKind.Long)
+            if (kinds[idx] == SegmentPlacementKind.Long)
             {
-                int start = idx;
-                double lengthSum = 0;
-                SegmentPlacementKind kind = kinds[idx];
+                idx++;
+                continue;
+            }
 
-                while (idx < count && kinds[idx] == kind)
+            int start = idx;
+            double lengthSum = 0;
+            SegmentPlacementKind kind = kinds[idx];
+
+            while (idx < count && kinds[idx] == kind)
+            {
+                lengthSum += segments[idx].Length;
+                idx++;
+            }
+
+            int size = idx - start;
+            double module = (lengthSum / size) * 0.5;
+            int terminalSign = start == 0 ? -polarity : polarity;
+
+            for (int local = 0; local < size; local++)
+            {
+                int index = start + local;
+                int spread = Math.Max(local, size - 1 - local);
+                int sign = terminalSign;
+                if (kind == SegmentPlacementKind.Row)
                 {
-                    lengthSum += segments[idx].Length;
-                    idx++;
+                    int fromRun = ((2 * local) - (size - 1)).CompareTo(0);
+                    int fromChain = ((2 * index) - (count - 1)).CompareTo(0);
+                    int alongRun = fromRun != 0 ? fromRun : fromChain;
+                    sign = polarity * alongRun;
                 }
 
-                int size = idx - start;
-                double module = (lengthSum / size) * 0.5;
-                int terminalSign = start == 0 ? -polarity : polarity;
-
-                for (int local = 0; local < size; local++)
-                {
-                    int index = start + local;
-                    int spread = Math.Max(local, size - 1 - local);
-                    int sign = terminalSign;
-                    if (kind == SegmentPlacementKind.Row)
-                    {
-                        int fromRun = ((2 * local) - (size - 1)).CompareTo(0);
-                        int fromChain = ((2 * index) - (count - 1)).CompareTo(0);
-                        int alongRun = fromRun != 0 ? fromRun : fromChain;
-                        sign = polarity * alongRun;
-                    }
-
-                    shifts[index] = sign * spread * module;
-                }
+                shifts[index] = sign * spread * module;
             }
         }
 
