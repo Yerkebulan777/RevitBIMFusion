@@ -6,11 +6,12 @@ namespace AutoDimensionModule.Services.TextLayout;
 internal sealed class TextLayoutEngine(TextLayoutInput _input)
 {
     private static readonly int[] _rows = [2, -2, 3, -3, 5, 6, 7];
-    private readonly IReadOnlyList<TextLayoutSegment> _segments = _input.Line.Segments;
-    private readonly (XYZ Along, XYZ Perpendicular, double[] AlongShifts, int[] Order) _placementPlan = Prep(_input);
+    
     private readonly List<Outline> _boxes = [.. _input.Obstacles];
     private readonly List<PlanarSegment> _leaders = [.. _input.LeaderObstacles];
     private readonly TextLayoutDecision[] _decisions = new TextLayoutDecision[_input.Line.Segments.Count];
+    private readonly (XYZ Along, XYZ Perpendicular, double[] AlongShifts, int[] Order) _placementPlan = Prep(_input);
+    private readonly IReadOnlyList<TextLayoutSegment> _segments = _input.Line.Segments;
 
     internal IReadOnlyList<TextLayoutDecision> Run()
     {
