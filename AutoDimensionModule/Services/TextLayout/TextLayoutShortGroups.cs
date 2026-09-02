@@ -60,11 +60,7 @@ internal static class TextLayoutShortGroups
         int count = segments.Count;
         double[] shifts = new double[count];
         double chainSpan = (segments[^1].Center - segments[0].Center).DotProduct(along);
-        int polarity = chainSpan.CompareTo(0) == 0 ? 0 : chainSpan.CompareTo(0);
-        if (polarity == 0)
-        {
-            polarity = 1;
-        }
+        int polarity = chainSpan.CompareTo(0) == 0 ? 1 : chainSpan.CompareTo(0);
 
         for (int idx = 0; idx < count;)
         {
