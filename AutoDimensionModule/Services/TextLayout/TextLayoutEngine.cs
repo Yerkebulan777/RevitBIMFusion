@@ -7,14 +7,14 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
 {
     private static readonly int[] _rows = [2, -2, 3, -3, 5, 6, 7];
     private readonly IReadOnlyList<TextLayoutSegment> _segments = _input.Line.Segments;
-    private readonly (XYZ Along, XYZ Perpendicular, double[] AlongShifts, int[] Order) _g = Prep(_input);
+    private readonly (XYZ Along, XYZ Perpendicular, double[] AlongShifts, int[] Order) _placementPlan = Prep(_input);
     private readonly List<Outline> _boxes = [.. _input.Obstacles];
     private readonly List<PlanarSegment> _leaders = [.. _input.LeaderObstacles];
     private readonly TextLayoutDecision[] _decisions = new TextLayoutDecision[_input.Line.Segments.Count];
 
     internal IReadOnlyList<TextLayoutDecision> Run()
     {
-        foreach (int index in _g.Order)
+        foreach (int index in _placementPlan.Order)
         {
             _decisions[index] = PlaceSegment(index);
         }
@@ -74,8 +74,8 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
     private (XYZ SegmentCenter, XYZ Anchor, TextOutline Outline, Outline Box) BuildCandidate(int index, double offset)
     {
         XYZ segmentCenter = _segments[index].Center;
-        XYZ anchor = segmentCenter + (_g.Along * _g.AlongShifts[index]) + (_g.Perpendicular * offset);
-        TextOutline outline = _input.GlyphMetrics.CreateProxyOutline(anchor, _g.Along);
+        XYZ anchor = segmentCenter + (_placementPlan.Along * _placementPlan.AlongShifts[index]) + (_placementPlan.Perpendicular * offset);
+        TextOutline outline = _input.GlyphMetrics.CreateProxyOutline(anchor, _placementPlan.Along);
         var box = outline.ToOutline(_input.CutElevation);
         return (segmentCenter, anchor, outline, box);
     }
