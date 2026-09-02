@@ -11,6 +11,7 @@ internal static class TextLayoutShortGroups
         Row,
     }
 
+
     internal static (double[] AlongShifts, int[] Order) BuildPlacementPlan(IReadOnlyList<TextLayoutSegment> segments, XYZ along, double width)
     {
         SegmentPlacementKind[] kinds = AssignKinds(segments, width);
