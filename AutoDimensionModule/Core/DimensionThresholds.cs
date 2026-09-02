@@ -116,6 +116,9 @@ internal static class DimensionThresholds
     // (шаг 6.3); из пары остаётся линия с большим Rooms.Count, при равенстве — длиннее,
     // затем с большей суммой площадей Rooms.
     public const double NestedOppositeMaxGapMm = 500.0;
+    // Max зазор параллельных линий с подмножеством Id элементов: вложенная линия уступает
+    // покрывающей независимо от направления нормалей.
+    public const double NestedSameElementsMaxGapMm = 3000.0;
 
     // Множитель CollinearGapMm для пар merge с участием RoomHole (шаг 2).
     public const double HoleCollinearMergeGap = 3000;
