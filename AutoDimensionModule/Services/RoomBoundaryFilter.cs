@@ -242,6 +242,10 @@ internal static class RoomBoundaryFilter
             && perpGapMm < DimensionThresholds.NestedSameElementsMaxGapMm
             && lineElementIds.IsSubsetOf(coverElementIds);
 
+        bool isSupersetCover = coverInsideLine
+            && perpGapMm < DimensionThresholds.NestedSameElementsMaxGapMm
+            && coverElementIds.IsSubsetOf(lineElementIds);
+
         bool isOppositeCover = facing < 0
             && perpGapMm <= DimensionThresholds.NestedOppositeMaxGapMm;
 
@@ -253,6 +257,11 @@ internal static class RoomBoundaryFilter
         if (isSubsetCover && coverLengthMm > lineLengthMm)
         {
             return true;
+        }
+
+        if (isSupersetCover && lineLengthMm > coverLengthMm)
+        {
+            return false;
         }
 
         if (LosesByRoomsThenLengthThenArea(
