@@ -31,17 +31,17 @@ internal static class TextLayoutShortGroups
         {
             if (segments[idx].Length > width)
             {
-                // Если сегмент длиннее доступной ширины
+                // Cегмент длиннее доступной ширины
                 kinds[idx] = SegmentPlacementKind.Long;
             }
             else if (idx == 0 && segments[idx + 1].Length > width)
             {
-                // Если первый сегмент и следующий длиннее доступной ширины
+                // Первый сегмент и следующий длиннее доступной ширины
                 kinds[idx] = SegmentPlacementKind.Terminal;
             }
             else if (idx == end && segments[idx - 1].Length > width)
             {
-                // Если последний сегмент и предыдущий длиннее доступной ширины
+                // Последний сегмент и предыдущий длиннее доступной ширины
                 kinds[idx] = SegmentPlacementKind.Terminal;
             }
             else
