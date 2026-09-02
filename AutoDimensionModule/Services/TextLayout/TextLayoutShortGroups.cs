@@ -2,40 +2,39 @@ using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Services.TextLayout;
 
-internal enum TextLayoutPlacementTier
-{
-    Long = 0,
-    Terminal = 1,
-    Row = 2,
-}
-
 internal static class TextLayoutShortGroups
 {
-    internal static (double[] AlongShifts, TextLayoutPlacementTier[] PlacementTiers) BuildPlacementPlan(IReadOnlyList<TextLayoutSegment> segments, XYZ along, double width)
+    private enum PlacementTier
+    {
+        Long,
+        Terminal,
+        Row,
+    }
+
+    internal static (double[] AlongShifts, int[] Order) BuildPlacementPlan(IReadOnlyList<TextLayoutSegment> segments, XYZ along, double width)
     {
         int count = segments.Count;
-        double[] alongU = new double[count];
-
-        for (int i = 0; i < count; i++)
-        {
-            alongU[i] = segments[i].Center.DotProduct(along);
-        }
-
-        var tiers = new TextLayoutPlacementTier[count];
+        var tiers = new PlacementTier[count];
         double[] shifts = new double[count];
+        int[] order = new int[count];
 
         if (count == 0)
         {
-            return (shifts, tiers);
+            return (shifts, order);
         }
 
-        double chainMid = (alongU[0] + alongU[^1]) / 2;
+        double chainSpan = (segments[^1].Center - segments[0].Center).DotProduct(along);
+        int polarity = chainSpan.CompareTo(0);
+        if (polarity == 0)
+        {
+            polarity = 1;
+        }
 
         for (int i = 0; i < count;)
         {
             if (segments[i].Length > width)
             {
-                tiers[i] = TextLayoutPlacementTier.Long;
+                tiers[i] = PlacementTier.Long;
                 i++;
                 continue;
             }
@@ -49,30 +48,43 @@ internal static class TextLayoutShortGroups
             }
 
             int size = i - start;
-            int end = start + size - 1;
-            TextLayoutPlacementTier tier = start == 0 ^ end == count - 1
-                ? TextLayoutPlacementTier.Terminal
-                : TextLayoutPlacementTier.Row;
-            double runMid = (alongU[start] + alongU[end]) / 2;
-            double module = Math.Min((width + (lengthSum / size)) / 3, width);
-            int terminalSign = alongU[start == 0 ? start : end].CompareTo(chainMid) is int byEnd and not 0
-                ? byEnd
-                : start == 0 ? -1 : 1;
+            bool atStart = start == 0;
+            bool atEnd = i == count;
+            PlacementTier tier = atStart != atEnd ? PlacementTier.Terminal : PlacementTier.Row;
+            double averageLength = lengthSum / size;
+            double module = Math.Min((width + averageLength) / 3, width);
+            int terminalSign = atStart ? -polarity : polarity;
 
             for (int local = 0; local < size; local++)
             {
                 int index = start + local;
+                int spread = Math.Max(local, size - 1 - local);
+                int sign = terminalSign;
+                if (tier == PlacementTier.Row)
+                {
+                    int fromRun = (2 * local - (size - 1)).CompareTo(0);
+                    int fromChain = (2 * index - (count - 1)).CompareTo(0);
+                    int alongRun = fromRun != 0 ? fromRun : fromChain;
+                    sign = polarity * alongRun;
+                }
+
                 tiers[index] = tier;
-                int rankFromEdge = Math.Min(local + 1, size - local);
-                int sign = tier == TextLayoutPlacementTier.Terminal
-                    ? terminalSign
-                    : alongU[index].CompareTo(runMid) is int byRun and not 0
-                        ? byRun
-                        : alongU[index].CompareTo(chainMid);
-                shifts[index] = sign * (size - rankFromEdge) * module;
+                shifts[index] = sign * spread * module;
             }
         }
 
-        return (shifts, tiers);
+        int written = 0;
+        for (PlacementTier wanted = PlacementTier.Long; wanted <= PlacementTier.Row; wanted++)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                if (tiers[i] == wanted)
+                {
+                    order[written++] = i;
+                }
+            }
+        }
+
+        return (shifts, order);
     }
 }

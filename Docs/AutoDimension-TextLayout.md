@@ -19,7 +19,7 @@ Revit уже поставил цифры. Часто они наезжают д�
 
 Координаты: `u` вдоль линии, `v` поперёк. `v = 0` — на линии.
 Знак `+v` задаёт координатор: периметр **наружу**, комнаты **внутрь**.
-Короткий пролёт (`длина ≤ w`) входит в группу подряд идущих SHORT; tier — `Row` или `Terminal` (конец/начало цепочки). Сдвиг `u` — `(size − rank) × module`: концевая группа целиком к началу или концу цепочки, рядовая — от своего центра.
+Короткий пролёт (`длина ≤ w`) входит в группу подряд идущих SHORT; tier — `Row` или `Terminal` (ровно один конец цепочки). Сдвиг вдоль линии: шаг `module`, величина — расстояние до ближайшего края группы; концевая группа целиком к началу или концу цепочки (знак — полярность `along` от первого к последнему центру), рядовая — в стороны от середины группы по индексу.
 
 ---
 
@@ -67,6 +67,6 @@ Session отдаёт в коллизии весь снимок хостов ви
 |---|---|
 | `Services/DimensionTextLayoutSession.cs` | глиф, препятствия, запись `TextPosition`, debug Outline |
 | `Services/TextLayout/TextLayoutEngine.cs` | first-fit; коллизии `Outline.Intersects` |
-| `Services/TextLayout/TextLayoutShortGroups.cs` | SHORT-группы; `BuildPlacementPlan` → `(AlongShifts, PlacementTiers)`; концевая группа — знак к началу/концу цепочки |
+| `Services/TextLayout/TextLayoutShortGroups.cs` | SHORT-группы; `BuildPlacementPlan` → `(AlongShifts, Order)`; концевая группа — знак к началу/концу цепочки |
 | `Services/DimensionTextOutline.cs` | прямоугольник глифа → нативный Outline |
 | `Services/PlanHostSnapshot.cs` / `LineDimensionWitness.cs` | хосты: `Outline.Intersects`; стена ещё ориентация оси |
