@@ -82,7 +82,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         return (segmentCenter, anchor, outline, box);
     }
 
-    private bool HasCollision(Outline candidate) => _boxes.Exists(box => box.Intersects(candidate, 0.1));
+    private bool HasCollision(Outline candidate) => _boxes.Exists(box => box.Intersects(candidate, 0));
 
     private bool LeaderCrosses(XYZ origin, XYZ anchor)
     {
