@@ -23,28 +23,30 @@ internal static class TextLayoutShortGroups
     private static SegmentPlacementKind[] AssignKinds(IReadOnlyList<TextLayoutSegment> segments, double width)
     {
         int count = segments.Count;
+        int end = segments.Count - 1;
+
         var kinds = new SegmentPlacementKind[count];
-        for (int idx = 0; idx < count;)
+
+        for (int idx = 0; idx < count; idx++)
         {
             if (segments[idx].Length > width)
             {
+                // Если сегмент длиннее доступной ширины
                 kinds[idx] = SegmentPlacementKind.Long;
-                idx++;
-                continue;
             }
-
-            int start = idx;
-            while (idx < count && segments[idx].Length <= width)
+            else if (idx == 0 && segments[idx + 1].Length > width)
             {
-                idx++;
+                // Если первый сегмент и следующий длиннее доступной ширины
+                kinds[idx] = SegmentPlacementKind.Terminal;
             }
-
-            bool atStart = start == 0;
-            bool atEnd = idx == count;
-            SegmentPlacementKind kind = atStart != atEnd ? SegmentPlacementKind.Terminal : SegmentPlacementKind.Row;
-            for (int index = start; index < idx; index++)
+            else if (idx == end && segments[idx - 1].Length > width)
             {
-                kinds[index] = kind;
+                // Если последний сегмент и предыдущий длиннее доступной ширины
+                kinds[idx] = SegmentPlacementKind.Terminal;
+            }
+            else
+            {
+                kinds[idx] = SegmentPlacementKind.Row;
             }
         }
 

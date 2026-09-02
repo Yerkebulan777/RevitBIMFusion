@@ -44,7 +44,7 @@ public class TextLayoutShortGroupsTests
     }
 
     [Fact]
-    public void LeftEndShortGroupShiftsOnlyTowardStart()
+    public void LeftEndShortGroupSpreadsFromCenter()
     {
         var segments = new[]
         {
@@ -58,7 +58,7 @@ public class TextLayoutShortGroupsTests
 
         Assert.Equal(-10, shifts[0], precision: 9);
         Assert.Equal(-5, shifts[1], precision: 9);
-        Assert.Equal(-10, shifts[2], precision: 9);
+        Assert.Equal(10, shifts[2], precision: 9);
         Assert.Equal(0, shifts[3], precision: 9);
     }
 
@@ -77,12 +77,12 @@ public class TextLayoutShortGroupsTests
 
         Assert.Equal(10, shifts[0], precision: 9);
         Assert.Equal(5, shifts[1], precision: 9);
-        Assert.Equal(10, shifts[2], precision: 9);
+        Assert.Equal(-10, shifts[2], precision: 9);
         Assert.Equal(0, shifts[3], precision: 9);
     }
 
     [Fact]
-    public void RightEndShortGroupShiftsOnlyTowardEnd()
+    public void RightEndShortGroupSpreadsFromCenter()
     {
         var segments = new[]
         {
@@ -95,7 +95,7 @@ public class TextLayoutShortGroupsTests
         (double[] shifts, _) = TextLayoutShortGroups.BuildPlacementPlan(segments, Right, width: 10);
 
         Assert.Equal(0, shifts[0], precision: 9);
-        Assert.Equal(10, shifts[1], precision: 9);
+        Assert.Equal(-10, shifts[1], precision: 9);
         Assert.Equal(5, shifts[2], precision: 9);
         Assert.Equal(10, shifts[3], precision: 9);
     }
