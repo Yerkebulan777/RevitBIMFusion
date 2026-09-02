@@ -7,7 +7,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
 {
     private static readonly int[] _rows = [2, -2, 3, -3, 5, 6, 7];
     private readonly IReadOnlyList<TextLayoutSegment> _segments = _input.Line.Segments;
-    private readonly (XYZ Along, XYZ Perpendicular, double[] AlongU, double[] AlongShifts, TextLayoutPlacementTier[] PlacementTiers) _g = Prep(_input);
+    private readonly (XYZ Along, XYZ Perpendicular, double[] AlongShifts, TextLayoutPlacementTier[] PlacementTiers) _g = Prep(_input);
     private readonly List<Outline> _boxes = [.. _input.Obstacles];
     private readonly List<PlanarSegment> _leaders = [.. _input.LeaderObstacles];
     private readonly TextLayoutDecision[] _decisions = new TextLayoutDecision[_input.Line.Segments.Count];
@@ -98,7 +98,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
 
     private int[] SortedSegmentIndices()
     {
-        int[] order = new int[_g.AlongU.Length];
+        int[] order = new int[_g.PlacementTiers.Length];
         for (int i = 0; i < order.Length; i++)
         {
             order[i] = i;
@@ -107,13 +107,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         Array.Sort(order, (left, right) =>
         {
             int byTier = _g.PlacementTiers[left].CompareTo(_g.PlacementTiers[right]);
-            if (byTier != 0)
-            {
-                return byTier;
-            }
-
-            int byU = _g.AlongU[left].CompareTo(_g.AlongU[right]);
-            return byU != 0 ? byU : left.CompareTo(right);
+            return byTier != 0 ? byTier : left.CompareTo(right);
         });
 
         return order;
@@ -122,13 +116,13 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
     private static TextLayoutDecision Missed(int index) =>
         new(index, TextLayoutOutcome.Missed, XYZ.Zero, new TextOutline(XYZ.Zero, XYZ.BasisX, 0, 0), false);
 
-    private static (XYZ Along, XYZ Perpendicular, double[] AlongU, double[] AlongShifts, TextLayoutPlacementTier[] PlacementTiers) Prep(TextLayoutInput input)
+    private static (XYZ Along, XYZ Perpendicular, double[] AlongShifts, TextLayoutPlacementTier[] PlacementTiers) Prep(TextLayoutInput input)
     {
         XYZ along = AlongAxis(input.Line);
         XYZ perpendicular = PerpendicularAxis(input.Line, along);
-        (double[] alongU, double[] alongShifts, TextLayoutPlacementTier[] placementTiers) =
+        (double[] alongShifts, TextLayoutPlacementTier[] placementTiers) =
             TextLayoutShortGroups.BuildPlacementPlan(input.Line.Segments, along, input.GlyphMetrics.Width);
-        return (along, perpendicular, alongU, alongShifts, placementTiers);
+        return (along, perpendicular, alongShifts, placementTiers);
     }
 
     private static XYZ AlongAxis(TextLayoutLine line) =>

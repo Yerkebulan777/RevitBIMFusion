@@ -25,7 +25,7 @@ Revit уже поставил цифры. Часто они наезжают д�
 
 ## Алгоритм
 
-Цифры идут **не слева направо**, а по tier: **длинные (FIT)** → **конечные SHORT** (`Terminal`) → **рядовые SHORT** (`Row`); внутри tier — слева направо по `u`. Для каждой — первый свободный кандидат:
+Цифры идут **не слева направо**, а по tier: **длинные (FIT)** → **конечные SHORT** (`Terminal`) → **рядовые SHORT** (`Row`); внутри tier — по порядку сегментов в цепочке. Для каждой — первый свободный кандидат:
 
 ```
 если пролёт > w и на линии нет коллизии
@@ -67,6 +67,6 @@ Session отдаёт в коллизии весь снимок хостов ви
 |---|---|
 | `Services/DimensionTextLayoutSession.cs` | глиф, препятствия, запись `TextPosition`, debug Outline |
 | `Services/TextLayout/TextLayoutEngine.cs` | first-fit; коллизии `Outline.Intersects` |
-| `Services/TextLayout/TextLayoutShortGroups.cs` | SHORT-группы; `Plan` → `(AlongU, AlongShifts, PlacementTiers)`; концевая группа — знак к началу/концу цепочки |
+| `Services/TextLayout/TextLayoutShortGroups.cs` | SHORT-группы; `BuildPlacementPlan` → `(AlongShifts, PlacementTiers)`; концевая группа — знак к началу/концу цепочки |
 | `Services/DimensionTextOutline.cs` | прямоугольник глифа → нативный Outline |
 | `Services/PlanHostSnapshot.cs` / `LineDimensionWitness.cs` | хосты: `Outline.Intersects`; стена ещё ориентация оси |

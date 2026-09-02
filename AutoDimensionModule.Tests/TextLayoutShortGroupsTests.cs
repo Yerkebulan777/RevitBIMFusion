@@ -21,7 +21,7 @@ public class TextLayoutShortGroupsTests
             new TextLayoutSegment(5, new XYZ(100, 0, 0)),
         };
 
-        (_, _, TextLayoutPlacementTier[] tiers) = TextLayoutShortGroups.BuildPlacementPlan(segments, Right, width: 10);
+        (_, TextLayoutPlacementTier[] tiers) = TextLayoutShortGroups.BuildPlacementPlan(segments, Right, width: 10);
 
         Assert.Equal(TextLayoutPlacementTier.Terminal, tiers[0]);
         Assert.Equal(TextLayoutPlacementTier.Long, tiers[1]);
@@ -42,7 +42,7 @@ public class TextLayoutShortGroupsTests
             new TextLayoutSegment(50, new XYZ(90, 0, 0)),
         };
 
-        (_, double[] shifts, _) = TextLayoutShortGroups.BuildPlacementPlan(segments, Right, width: 10);
+        (double[] shifts, _) = TextLayoutShortGroups.BuildPlacementPlan(segments, Right, width: 10);
 
         Assert.Equal(-5, shifts[1], precision: 9);
         Assert.Equal(5, shifts[2], precision: 9);
@@ -59,7 +59,7 @@ public class TextLayoutShortGroupsTests
             new TextLayoutSegment(50, new XYZ(50, 0, 0)),
         };
 
-        (_, double[] shifts, _) = TextLayoutShortGroups.BuildPlacementPlan(segments, Right, width: 10);
+        (double[] shifts, _) = TextLayoutShortGroups.BuildPlacementPlan(segments, Right, width: 10);
 
         Assert.Equal(-10, shifts[0], precision: 9);
         Assert.Equal(-5, shifts[1], precision: 9);
@@ -78,7 +78,7 @@ public class TextLayoutShortGroupsTests
             new TextLayoutSegment(5, new XYZ(50, 0, 0)),
         };
 
-        (_, double[] shifts, _) = TextLayoutShortGroups.BuildPlacementPlan(segments, Right, width: 10);
+        (double[] shifts, _) = TextLayoutShortGroups.BuildPlacementPlan(segments, Right, width: 10);
 
         Assert.Equal(0, shifts[0], precision: 9);
         Assert.Equal(10, shifts[1], precision: 9);

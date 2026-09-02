@@ -11,7 +11,7 @@ internal enum TextLayoutPlacementTier
 
 internal static class TextLayoutShortGroups
 {
-    internal static (double[] AlongU, double[] AlongShifts, TextLayoutPlacementTier[] PlacementTiers) BuildPlacementPlan(IReadOnlyList<TextLayoutSegment> segments, XYZ along, double width)
+    internal static (double[] AlongShifts, TextLayoutPlacementTier[] PlacementTiers) BuildPlacementPlan(IReadOnlyList<TextLayoutSegment> segments, XYZ along, double width)
     {
         int count = segments.Count;
         double[] alongU = new double[count];
@@ -26,7 +26,7 @@ internal static class TextLayoutShortGroups
 
         if (count == 0)
         {
-            return (alongU, shifts, tiers);
+            return (shifts, tiers);
         }
 
         double chainMid = (alongU[0] + alongU[^1]) / 2;
@@ -73,6 +73,6 @@ internal static class TextLayoutShortGroups
             }
         }
 
-        return (alongU, shifts, tiers);
+        return (shifts, tiers);
     }
 }
