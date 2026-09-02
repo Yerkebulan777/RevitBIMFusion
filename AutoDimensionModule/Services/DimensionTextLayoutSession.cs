@@ -14,6 +14,11 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
 
     internal void Place(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
     {
+        if (layoutSegments.Count == 0)
+        {
+            return;
+        }
+
         XYZ along = new(context.Along.X, context.Along.Y, 0);
 
         XYZ perpendicular = new(context.Perpendicular.X, context.Perpendicular.Y, 0);
