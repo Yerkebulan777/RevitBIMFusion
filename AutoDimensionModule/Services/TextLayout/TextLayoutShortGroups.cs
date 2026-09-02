@@ -63,9 +63,11 @@ internal static class TextLayoutShortGroups
             polarity = 1;
         }
 
-        for (int idx = 0; idx < count; )
+        for (int idx = 0; idx < count;)
         {
-            if (kinds[idx] == SegmentPlacementKind.Long)
+            SegmentPlacementKind kind = kinds[idx];
+
+            if (kind == SegmentPlacementKind.Long)
             {
                 idx++;
                 continue;
@@ -73,8 +75,7 @@ internal static class TextLayoutShortGroups
 
             int start = idx;
             double lengthSum = 0;
-            SegmentPlacementKind kind = kinds[idx];
-
+            
             while (idx < count && kinds[idx] == kind)
             {
                 lengthSum += segments[idx].Length;
