@@ -7,6 +7,7 @@
 1. **Clear** — the solution is obvious at a glance; names and conditions speak for themselves.
 2. **Simple** — few branches, helpers, and abstractions.
 3. **Efficient** — prefer one pass and local decisions (index / neighbors); do not micro-optimize away clarity.
+4. **Best practice** — prefer established programming practices and recommended optimal algorithms when implementing mechanics (stdlib, proven patterns, domain APIs); invent a custom scheme only when those do not fit.
 
 ### One pass with conditions beats several passes
 

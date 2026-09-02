@@ -1,5 +1,5 @@
 ---
-description: "PRIMARY coding rule: Clear → simple → efficient; one pass with conditions over multi-pass"
+description: "PRIMARY coding rule: Clear → simple → efficient; one pass; proven algorithms"
 alwaysApply: true
 ---
 
@@ -12,13 +12,14 @@ Highest style priority. See `STYLEGUIDE.md` → **Primary coding rule**.
 1. **Clear** — obvious at a glance.
 2. **Simple** — few branches, helpers, and abstractions.
 3. **Efficient** — one pass; decide locally from index/neighbors; never trade clarity for micro-opts.
+4. **Best practice** — prefer established practices and recommended optimal algorithms for the mechanics (stdlib, proven patterns, domain APIs); invent custom schemes only when those do not fit.
 
 ## One pass with conditions beats several passes
 
 If the same result can be reached with **several scans** (“find range → classify → fill”) or with **one loop and conditions**, use the single pass.
 
 - Prefer local predicates on the current item and neighbors (`idx`, `count`, prev/next).
-- Prefer deciding the result as you go — not collect in pass 1 and apply in pass 2/3.
+- Prefer deciding as you go — not collect in pass 1 and apply in pass 2/3.
 - Extra passes only when a single pass would be harder to read, wrong, or clearly worse — not by default.
 
 Split methods only when steps are truly distinct. Comments: non-obvious WHY only.
