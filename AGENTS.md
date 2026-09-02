@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Extends [`CLAUDE.md`](CLAUDE.md#projects). **MUST follow** [`STYLEGUIDE.md`](STYLEGUIDE.md) for all code changes.
+Extends [`CLAUDE.md`](CLAUDE.md#projects). **MUST follow** [`STYLEGUIDE.md`](STYLEGUIDE.md) for all code changes. Highest style priority: **Clear → simple → efficient** ([Primary coding rule](STYLEGUIDE.md#primary-coding-rule)).
 
 ## Запрет отката реализованного
 

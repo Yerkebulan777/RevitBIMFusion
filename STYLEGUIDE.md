@@ -1,17 +1,46 @@
 # Style Guide
 
+## Primary coding rule
+
+**Clear → simple → efficient.** This outranks other style choices when deciding *how* to write code. Do not sacrifice correctness.
+
+1. **Clear** — the solution is obvious at a glance; names and conditions speak for themselves.
+2. **Simple** — few branches, helpers, and abstractions.
+3. **Efficient** — prefer one pass and local decisions (index / neighbors); do not micro-optimize away clarity.
+
+### One pass with conditions beats several passes
+
+When the same outcome can be expressed either as several scans (“find a range → classify → fill”) or as **one loop with `if` / `else if` / `else`**, choose the single pass.
+
+- Prefer **local predicates** on the current item and its neighbors (`idx`, `count`, prev/next) over building an intermediate group, then walking it again.
+- Prefer **deciding the result as you go** over collecting indices/flags in pass 1 and applying them in pass 2 or 3.
+- Extra passes are justified only when a single pass would be harder to read, wrong, or clearly more expensive — not by default.
+
+A clear single pass beats a clever multi-pass “group then paint” design. Split methods only when the steps are truly distinct. Comments only for non-obvious WHY — never restate an `if`.
+
+```csharp
+// ✓ — one pass, decide from idx and neighbors
+if (length > width) kind = Long;
+else if (idx == 0 && (count == 1 || next.Length > width)) kind = Terminal;
+else if (idx == end && prev.Length > width) kind = Terminal;
+else kind = Row;
+
+// ✗ — find group end, XOR chain edges, third loop to fill kinds
+```
+
 ## Programming Priorities
 
 Apply in order; higher wins on conflict:
 
-1. **Stability** — correctness + predictable behavior on all supported frameworks (`net47`, `net48`, `net8.0-windows`) and Revit versions. Working on all targets beats elegant on one. Test projects are the exception — single `net8.0` TFM, never multi-targeted (see `CLAUDE.md` → Tests).
-2. **Simplicity** — minimum code for maximum functionality. No speculative abstractions, no boilerplate for hypothetical needs. Simpler cross-framework solution beats clever modern API.
+1. **Clarity & simplicity** — [Primary coding rule](#primary-coding-rule): clear, simple, efficient structure.
+2. **Stability** — correctness + predictable behavior on all supported frameworks (`net47`, `net48`, `net8.0-windows`) and Revit versions. Working on all targets beats elegant on one. Test projects are the exception — single `net8.0` TFM, never multi-targeted (see `CLAUDE.md` → Tests).
 3. **Performance** — efficient algorithms, no unnecessary allocations — only after 1 and 2 satisfied. Optimize proven hot paths only.
 
-Tie-breaker only — not license to neglect any.
+Tie-breaker only — not license to neglect any. Never trade correctness for a shorter algorithm.
 
 ## Core Rule
 
+- Follow the [Primary coding rule](#primary-coding-rule) first: readable one-pass logic over clever multi-pass helpers.
 - Code as simple as possible while working correctly.
 - Prefer simplest solution stable across all targets: `net47`, `net48`, `net8.0-windows`.
 - No clever abstractions, unnecessary indirection, framework-specific APIs unless task requires.

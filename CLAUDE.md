@@ -80,7 +80,7 @@ dotnet build RevitBIMFusion/RevitBIMFusion.csproj -c "Debug.R23"   # депло�
 
 ## Development
 
-- Style: **MUST follow** [`STYLEGUIDE.md`](STYLEGUIDE.md)
+- Style: **MUST follow** [`STYLEGUIDE.md`](STYLEGUIDE.md). Primary coding rule: **Clear → simple → efficient** (see STYLEGUIDE, top section).
 - **Update docs in the same commit** when changing public API, contract, or architecture. Stale docs = bug
 - Build config: `Directory.Build.props`, `Directory.Packages.props`, `Directory.Build.targets`, `RevitBIMFusion.addin`
 - [`Docs/Architecture.md`](Docs/Architecture.md) — structure, commands, modules
