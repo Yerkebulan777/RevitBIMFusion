@@ -19,6 +19,7 @@ internal static class TextLayoutShortGroups
         return (shifts, order);
     }
 
+
     private static SegmentPlacementKind[] AssignKinds(IReadOnlyList<TextLayoutSegment> segments, double width)
     {
         int count = segments.Count;
@@ -51,6 +52,7 @@ internal static class TextLayoutShortGroups
 
         return kinds;
     }
+
 
     private static double[] AssignAlongShifts(IReadOnlyList<TextLayoutSegment> segments, SegmentPlacementKind[] kinds, XYZ along, double width)
     {
