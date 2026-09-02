@@ -100,10 +100,10 @@ internal static class TextLayoutShortGroups
 
         for (int local = 0; local < size; local++)
         {
+            int sign = terminalSign;
             int index = start + local;
             int spread = Math.Max(local, size - 1 - local);
-            int sign = terminalSign;
-
+            
             if (kind == SegmentPlacementKind.Row)
             {
                 int fromRun = ((2 * local) - (size - 1)).CompareTo(0);
