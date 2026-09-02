@@ -60,7 +60,7 @@ internal static class TextLayoutShortGroups
         int count = segments.Count;
         double[] shifts = new double[count];
         double chainSpan = (segments[^1].Center - segments[0].Center).DotProduct(along);
-        int polarity = chainSpan.CompareTo(0);
+        int polarity = chainSpan.CompareTo(0) == 0 ? 0 : chainSpan.CompareTo(0);
         if (polarity == 0)
         {
             polarity = 1;
@@ -78,21 +78,21 @@ internal static class TextLayoutShortGroups
 
             int start = idx;
             double lengthSum = 0;
-            
+
             while (idx < count && kinds[idx] == kind)
             {
                 lengthSum += segments[idx].Length;
                 idx++;
             }
 
-            AssignRunAlongShifts(shifts, kind, start, idx, lengthSum, count, polarity);
+            AssignRunAlongShifts(shifts, start, idx, lengthSum, count, polarity, kind);
         }
 
         return shifts;
     }
 
 
-    private static void AssignRunAlongShifts(double[] shifts, SegmentPlacementKind kind, int start, int idx, double lengthSum, int count, int polarity)
+    private static void AssignRunAlongShifts(double[] shifts, int start, int idx, double lengthSum, int count, int polarity, SegmentPlacementKind kind)
     {
         int size = idx - start;
         double module = (lengthSum / size) * 0.5;
@@ -103,6 +103,7 @@ internal static class TextLayoutShortGroups
             int index = start + local;
             int spread = Math.Max(local, size - 1 - local);
             int sign = terminalSign;
+
             if (kind == SegmentPlacementKind.Row)
             {
                 int fromRun = ((2 * local) - (size - 1)).CompareTo(0);
@@ -114,6 +115,7 @@ internal static class TextLayoutShortGroups
             shifts[index] = sign * spread * module;
         }
     }
+
 
 
 }
