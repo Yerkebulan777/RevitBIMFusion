@@ -1,4 +1,3 @@
-using System.Linq;
 using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Services.TextLayout;
@@ -64,43 +63,39 @@ internal static class TextLayoutShortGroups
             polarity = 1;
         }
 
-        for (int i = 0; i < count;)
+        for (int idx = 0; idx < count; idx++)
         {
-            if (kinds[i] == SegmentPlacementKind.Long)
+            if (kinds[idx] != SegmentPlacementKind.Long)
             {
-                i++;
-                continue;
-            }
+                int start = idx;
+                double lengthSum = 0;
+                SegmentPlacementKind kind = kinds[idx];
 
-            int start = i;
-            SegmentPlacementKind kind = kinds[i];
-            double lengthSum = 0;
-            while (i < count && kinds[i] == kind)
-            {
-                lengthSum += segments[i].Length;
-                i++;
-            }
-
-            int size = i - start;
-            double averageLength = lengthSum / size;
-            double module = Math.Min((width + averageLength) / 3, width);
-            bool atStart = start == 0;
-            int terminalSign = atStart ? -polarity : polarity;
-
-            for (int local = 0; local < size; local++)
-            {
-                int index = start + local;
-                int spread = Math.Max(local, size - 1 - local);
-                int sign = terminalSign;
-                if (kind == SegmentPlacementKind.Row)
+                while (idx < count && kinds[idx] == kind)
                 {
-                    int fromRun = (2 * local - (size - 1)).CompareTo(0);
-                    int fromChain = (2 * index - (count - 1)).CompareTo(0);
-                    int alongRun = fromRun != 0 ? fromRun : fromChain;
-                    sign = polarity * alongRun;
+                    lengthSum += segments[idx].Length;
+                    idx++;
                 }
 
-                shifts[index] = sign * spread * module;
+                int size = idx - start;
+                double module = lengthSum / size * 0.5;
+                int terminalSign = start == 0 ? -polarity : polarity;
+
+                for (int local = 0; local < size; local++)
+                {
+                    int index = start + local;
+                    int spread = Math.Max(local, size - 1 - local);
+                    int sign = terminalSign;
+                    if (kind == SegmentPlacementKind.Row)
+                    {
+                        int fromRun = ((2 * local) - (size - 1)).CompareTo(0);
+                        int fromChain = ((2 * index) - (count - 1)).CompareTo(0);
+                        int alongRun = fromRun != 0 ? fromRun : fromChain;
+                        sign = polarity * alongRun;
+                    }
+
+                    shifts[index] = sign * spread * module;
+                }
             }
         }
 
