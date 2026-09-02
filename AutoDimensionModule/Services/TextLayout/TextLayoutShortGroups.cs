@@ -78,7 +78,7 @@ internal static class TextLayoutShortGroups
                 }
 
                 int size = idx - start;
-                double module = lengthSum / size * 0.5;
+                double module = (lengthSum / size) * 0.5;
                 int terminalSign = start == 0 ? -polarity : polarity;
 
                 for (int local = 0; local < size; local++)
