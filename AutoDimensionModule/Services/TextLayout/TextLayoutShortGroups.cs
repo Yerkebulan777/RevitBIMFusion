@@ -14,9 +14,47 @@ internal static class TextLayoutShortGroups
 
     internal static (double[] AlongShifts, int[] Order) BuildPlacementPlan(IReadOnlyList<TextLayoutSegment> segments, XYZ along, double width)
     {
+        SegmentPlacementKind[] kinds = AssignKinds(segments, width);
+        double[] shifts = AssignAlongShifts(segments, kinds, along, width);
+        int[] order = [.. Enumerable.Range(0, segments.Count).OrderBy(i => kinds[i]).ThenBy(i => i)];
+        return (shifts, order);
+    }
+
+    private static SegmentPlacementKind[] AssignKinds(IReadOnlyList<TextLayoutSegment> segments, double width)
+    {
+        int count = segments.Count;
+        var kinds = new SegmentPlacementKind[count];
+        for (int idx = 0; idx < count;)
+        {
+            if (segments[idx].Length > width)
+            {
+                kinds[idx] = SegmentPlacementKind.Long;
+                idx++;
+                continue;
+            }
+
+            int start = idx;
+            while (idx < count && segments[idx].Length <= width)
+            {
+                idx++;
+            }
+
+            bool atStart = start == 0;
+            bool atEnd = idx == count;
+            SegmentPlacementKind kind = atStart != atEnd ? SegmentPlacementKind.Terminal : SegmentPlacementKind.Row;
+            for (int index = start; index < idx; index++)
+            {
+                kinds[index] = kind;
+            }
+        }
+
+        return kinds;
+    }
+
+    private static double[] AssignAlongShifts(IReadOnlyList<TextLayoutSegment> segments, SegmentPlacementKind[] kinds, XYZ along, double width)
+    {
         int count = segments.Count;
         double[] shifts = new double[count];
-        var tiers = new SegmentPlacementKind[count];
         double chainSpan = (segments[^1].Center - segments[0].Center).DotProduct(along);
         int polarity = chainSpan.CompareTo(0);
         if (polarity == 0)
@@ -26,29 +64,25 @@ internal static class TextLayoutShortGroups
 
         for (int i = 0; i < count;)
         {
-            if (segments[i].Length > width)
+            if (kinds[i] == SegmentPlacementKind.Long)
             {
-                tiers[i] = SegmentPlacementKind.Long;
                 i++;
                 continue;
             }
 
             int start = i;
+            SegmentPlacementKind kind = kinds[i];
             double lengthSum = 0;
-            while (i < count && segments[i].Length <= width)
+            while (i < count && kinds[i] == kind)
             {
                 lengthSum += segments[i].Length;
                 i++;
             }
 
             int size = i - start;
-            bool atStart = start == 0;
-            bool atEnd = i == count;
-
-            SegmentPlacementKind tier = atStart != atEnd ? SegmentPlacementKind.Terminal : SegmentPlacementKind.Row;
-
             double averageLength = lengthSum / size;
             double module = Math.Min((width + averageLength) / 3, width);
+            bool atStart = start == 0;
             int terminalSign = atStart ? -polarity : polarity;
 
             for (int local = 0; local < size; local++)
@@ -56,7 +90,7 @@ internal static class TextLayoutShortGroups
                 int index = start + local;
                 int spread = Math.Max(local, size - 1 - local);
                 int sign = terminalSign;
-                if (tier == SegmentPlacementKind.Row)
+                if (kind == SegmentPlacementKind.Row)
                 {
                     int fromRun = (2 * local - (size - 1)).CompareTo(0);
                     int fromChain = (2 * index - (count - 1)).CompareTo(0);
@@ -64,13 +98,10 @@ internal static class TextLayoutShortGroups
                     sign = polarity * alongRun;
                 }
 
-                tiers[index] = tier;
                 shifts[index] = sign * spread * module;
             }
         }
 
-        int[] order = [.. Enumerable.Range(0, count).OrderBy(i => tiers[i]).ThenBy(i => i)];
-
-        return (shifts, order);
+        return shifts;
     }
 }
