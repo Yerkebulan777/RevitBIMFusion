@@ -35,12 +35,12 @@ internal static class TextLayoutShortGroups
                 // LONG сегмент
                 kinds[idx] = SegmentPlacementKind.Long;
             }
-            else if (idx == 0 && idx == end || count == 1)
+            else if (count == 1 || (idx == 0 && idx == end))
             {
                 // SHORT единственный сегмент
                 kinds[idx] = SegmentPlacementKind.Terminal;
             }
-            else if (idx == 0 &&  segments[idx + 1].Length > width)
+            else if (idx == 0 && segments[idx + 1].Length > width)
             {
                 // SHORT перед длинным
                 kinds[idx] = SegmentPlacementKind.Terminal;
@@ -96,7 +96,7 @@ internal static class TextLayoutShortGroups
     private static void AssignRunAlongShifts(double[] shifts, int start, int idx, double lengthSum, int count, int polarity, SegmentPlacementKind kind)
     {
         int size = idx - start;
-        double module = (lengthSum / size) * 0.5;
+        double module = lengthSum / size * 0.5;
         int terminalSign = start == 0 ? -polarity : polarity;
 
         for (int local = 0; local < size; local++)
@@ -104,7 +104,7 @@ internal static class TextLayoutShortGroups
             int sign = terminalSign;
             int index = start + local;
             int spread = Math.Max(local, size - 1 - local);
-            
+
             if (kind == SegmentPlacementKind.Row)
             {
                 int fromRun = ((2 * local) - (size - 1)).CompareTo(0);
