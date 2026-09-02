@@ -2,7 +2,7 @@ using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Services.TextLayout;
 
-internal static class TextLayoutShortGroups
+internal static class LayoutShortGroups
 {
     private enum SegmentPlacementKind
     {

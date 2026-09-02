@@ -23,7 +23,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
 
         XYZ perpendicular = new(context.Perpendicular.X, context.Perpendicular.Y, 0);
 
-        DimensionTextGlyphMetrics glyphMetrics = textWidthMeasurer.ResolveGlyphMetrics(dimension);
+        TextGlyphMetrics glyphMetrics = textWidthMeasurer.ResolveGlyphMetrics(dimension);
 
         var line = new TextLayoutLine(along, perpendicular, layoutSegments);
 
@@ -41,11 +41,14 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         }
     }
 
+    /// <summary>
+    /// Применяет решение о макете к измерению, обновляя положение текста.
+    /// </summary>
     private void ApplyDecision(
         Dimension dimension,
         TextLayoutLine line,
         List<DimensionSegment?> handles,
-        DimensionTextGlyphMetrics glyphMetrics,
+        TextGlyphMetrics glyphMetrics,
         TextLayoutDecision decision)
     {
         if (decision.Outcome == TextLayoutOutcome.LeaveDefault)
@@ -61,14 +64,13 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
         }
     }
 
-    private bool Write(Dimension dimension, DimensionSegment? segment, TextLayoutDecision decision, DimensionTextGlyphMetrics glyphMetrics)
+    private bool Write(Dimension dimension, DimensionSegment? segment, TextLayoutDecision decision, TextGlyphMetrics glyphMetrics)
     {
         XYZ textPosition = new(decision.Position.X, decision.Position.Y, hosts.CutElevation);
 
-        if (decision.Outcome != TextLayoutOutcome.Placed
-            || !DimensionTextShiftHelper.TrySetTextPosition(dimension, segment, textPosition, decision.RequiresLeader))
+        if (decision.Outcome != TextLayoutOutcome.Placed || !TextShiftHelper.TrySetTextPosition(dimension, segment, textPosition, decision.RequiresLeader))
         {
-            return !DimensionTextShiftHelper.TryResetTextPosition(dimension, segment);
+            return !TextShiftHelper.TryResetTextPosition(dimension, segment);
         }
 
         if (DimensionTextPositions.TryRead(dimension, segment, out XYZ position))

@@ -39,7 +39,7 @@ internal static class ExistingLinearDimensionPolicy
     {
         XYZ along = dimension.Curve is Line curve ? new XYZ(curve.Direction.X, curve.Direction.Y, 0) : XYZ.BasisX;
         XYZ outlineAlong = along.IsZeroLength() ? XYZ.BasisX : VectorHelper.CanonicalGridDirection(along);
-        DimensionTextGlyphMetrics glyphMetrics = textWidthMeasurer.ResolveGlyphMetrics(dimension);
+        TextGlyphMetrics glyphMetrics = textWidthMeasurer.ResolveGlyphMetrics(dimension);
         bool anySegment = false;
         foreach (DimensionSegment segment in dimension.Segments)
         {

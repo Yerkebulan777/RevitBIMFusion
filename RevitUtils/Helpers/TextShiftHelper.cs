@@ -3,7 +3,7 @@ using Autodesk.Revit.DB;
 namespace RevitUtils.Helpers;
 
 /// <summary>Запись и сброс позиции текста размера. Раскладку считает AutoDimensionModule.</summary>
-public static class DimensionTextShiftHelper
+public static class TextShiftHelper
 {
     public static bool TrySetTextPosition(Dimension dimension, DimensionSegment? segment, XYZ position, bool requiresLeader)
     {

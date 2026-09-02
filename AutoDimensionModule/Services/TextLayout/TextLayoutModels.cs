@@ -9,21 +9,17 @@ internal readonly record struct TextLayoutLine(XYZ Along, XYZ Perpendicular, IRe
 
 internal enum TextLayoutOutcome
 {
-    Missed = 0,
-    LeaveDefault = 1,
-    Placed = 2,
+    Missed = 0, // Не удалось разместить текст
+    LeaveDefault = 1, // Оставить текст в его исходной позиции
+    Placed = 2, // Текст успешно размещен с лидером
 }
 
-internal readonly record struct TextLayoutDecision(
-    int SegmentIndex,
-    TextLayoutOutcome Outcome,
-    XYZ Position,
-    TextOutline Outline,
-    bool RequiresLeader);
+/// <summary>
+/// Представляет решение о макете текста для сегмента измерения.
+/// </summary>
+internal readonly record struct TextLayoutDecision(int SegmentIndex, TextLayoutOutcome Outcome, XYZ Position, TextOutline Outline, bool RequiresLeader);
 
-internal sealed record TextLayoutInput(
-    TextLayoutLine Line,
-    DimensionTextGlyphMetrics GlyphMetrics,
-    IReadOnlyList<Outline> Obstacles,
-    IReadOnlyList<PlanarSegment> LeaderObstacles,
-    double CutElevation);
+/// <summary>
+/// Входные данные для процесса макета текста.
+/// </summary>
+internal sealed record TextLayoutInput(TextLayoutLine Line, TextGlyphMetrics GlyphMetrics, IReadOnlyList<Outline> Obstacles, IReadOnlyList<PlanarSegment> LeaderObstacles, double CutElevation);

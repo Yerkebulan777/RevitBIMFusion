@@ -21,7 +21,7 @@ public class TextLayoutShortGroupsTests
             new TextLayoutSegment(5, new XYZ(100, 0, 0)),
         };
 
-        (_, int[] order) = TextLayoutShortGroups.BuildPlacementPlan(segments, Right, width: 10);
+        (_, int[] order) = LayoutShortGroups.BuildPlacementPlan(segments, Right, width: 10);
 
         Assert.Equal([1, 4, 0, 5, 2, 3], order);
     }
@@ -37,7 +37,7 @@ public class TextLayoutShortGroupsTests
             new TextLayoutSegment(50, new XYZ(90, 0, 0)),
         };
 
-        (double[] shifts, _) = TextLayoutShortGroups.BuildPlacementPlan(segments, Right, width: 10);
+        (double[] shifts, _) = LayoutShortGroups.BuildPlacementPlan(segments, Right, width: 10);
 
         Assert.Equal(-5, shifts[1], precision: 9);
         Assert.Equal(5, shifts[2], precision: 9);
@@ -54,7 +54,7 @@ public class TextLayoutShortGroupsTests
             new TextLayoutSegment(50, new XYZ(50, 0, 0)),
         };
 
-        (double[] shifts, _) = TextLayoutShortGroups.BuildPlacementPlan(segments, Right, width: 10);
+        (double[] shifts, _) = LayoutShortGroups.BuildPlacementPlan(segments, Right, width: 10);
 
         Assert.Equal(-10, shifts[0], precision: 9);
         Assert.Equal(-5, shifts[1], precision: 9);
@@ -73,7 +73,7 @@ public class TextLayoutShortGroupsTests
             new TextLayoutSegment(50, new XYZ(50, 0, 0)),
         };
 
-        (double[] shifts, _) = TextLayoutShortGroups.BuildPlacementPlan(segments, new XYZ(-1, 0, 0), width: 10);
+        (double[] shifts, _) = LayoutShortGroups.BuildPlacementPlan(segments, new XYZ(-1, 0, 0), width: 10);
 
         Assert.Equal(10, shifts[0], precision: 9);
         Assert.Equal(5, shifts[1], precision: 9);
@@ -92,7 +92,7 @@ public class TextLayoutShortGroupsTests
             new TextLayoutSegment(5, new XYZ(50, 0, 0)),
         };
 
-        (double[] shifts, _) = TextLayoutShortGroups.BuildPlacementPlan(segments, Right, width: 10);
+        (double[] shifts, _) = LayoutShortGroups.BuildPlacementPlan(segments, Right, width: 10);
 
         Assert.Equal(0, shifts[0], precision: 9);
         Assert.Equal(-10, shifts[1], precision: 9);
@@ -105,7 +105,7 @@ public class TextLayoutShortGroupsTests
     {
         var segments = new[] { new TextLayoutSegment(5, new XYZ(0, 0, 0)) };
 
-        (double[] shifts, int[] order) = TextLayoutShortGroups.BuildPlacementPlan(segments, Right, width: 10);
+        (double[] shifts, int[] order) = LayoutShortGroups.BuildPlacementPlan(segments, Right, width: 10);
 
         Assert.Equal([0], order);
         Assert.Equal(0, shifts[0], precision: 9);

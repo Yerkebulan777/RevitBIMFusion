@@ -26,9 +26,9 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view)
 
     private TextNoteType? _baseTextNoteType;
     private bool _baseTextNoteTypeResolved;
-    private readonly Dictionary<long, DimensionTextGlyphMetrics> _referenceGlyphs = [];
+    private readonly Dictionary<long, TextGlyphMetrics> _referenceGlyphs = [];
 
-    internal DimensionTextGlyphMetrics ResolveGlyphMetrics(Dimension dimension)
+    internal TextGlyphMetrics ResolveGlyphMetrics(Dimension dimension)
     {
         DimensionType dimensionType = dimension.DimensionType;
 
@@ -98,7 +98,7 @@ internal sealed class DimensionTextWidthMeasurer(Document doc, View view)
             throw new InvalidOperationException($"TextNote bbox ≤ 0 для типа «{typeName}» (эталон «{ThreeDigitSample}»).");
         }
 
-        _referenceGlyphs[ElementIdHelper.GetRaw(dimensionType.Id)] = new DimensionTextGlyphMetrics(
+        _referenceGlyphs[ElementIdHelper.GetRaw(dimensionType.Id)] = new TextGlyphMetrics(
             width,
             referenceBox.Height,
             textOffset,

@@ -3,7 +3,7 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
-internal readonly record struct DimensionTextGlyphMetrics(double Width, double Height, double TextOffset, XYZ ReferenceCenterFromCoord)
+internal readonly record struct TextGlyphMetrics(double Width, double Height, double TextOffset, XYZ ReferenceCenterFromCoord)
 {
     internal TextOutline CreateProxyOutline(XYZ dragPoint, XYZ along)
     {
@@ -35,6 +35,7 @@ internal readonly record struct TextOutline(XYZ Center, XYZ Along, double Width,
         double minY = Center.Y - extentY;
         double maxX = Center.X + extentX;
         double maxY = Center.Y + extentY;
+
         return PlanOutline.FromXy(minX, minY, maxX, maxY, cutZ);
     }
 }

@@ -103,8 +103,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
     {
         XYZ along = AlongAxis(input.Line);
         XYZ perpendicular = PerpendicularAxis(input.Line, along);
-        (double[] alongShifts, int[] order) =
-            TextLayoutShortGroups.BuildPlacementPlan(input.Line.Segments, along, input.GlyphMetrics.Width);
+        (double[] alongShifts, int[] order) = LayoutShortGroups.BuildPlacementPlan(input.Line.Segments, along, input.GlyphMetrics.Width);
         return (along, perpendicular, alongShifts, order);
     }
 
