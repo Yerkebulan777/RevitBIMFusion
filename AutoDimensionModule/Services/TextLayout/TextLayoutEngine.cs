@@ -44,6 +44,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
     private bool TryLeaveDefault(int index, out TextLayoutDecision decision)
     {
         (XYZ segmentCenter, _, TextOutline outline, Outline box) = BuildCandidate(index, offset: 0);
+
         if (HasCollision(box))
         {
             decision = default;
@@ -81,7 +82,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         return (segmentCenter, anchor, outline, box);
     }
 
-    private bool HasCollision(Outline candidate) => _boxes.Exists(box => box.Intersects(candidate, 0));
+    private bool HasCollision(Outline candidate) => _boxes.Exists(box => box.Intersects(candidate, 0.1));
 
     private bool LeaderCrosses(XYZ origin, XYZ anchor)
     {
