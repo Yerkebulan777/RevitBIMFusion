@@ -74,11 +74,9 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
     private (XYZ SegmentCenter, XYZ Anchor, TextOutline Outline, Outline Box) BuildCandidate(int index, double offset)
     {
         XYZ segmentCenter = _segments[index].Center;
-        XYZ anchor = segmentCenter
-            + (_g.Along * _g.AlongShifts[index])
-            + (_g.Perpendicular * offset);
+        XYZ anchor = segmentCenter + (_g.Along * _g.AlongShifts[index]) + (_g.Perpendicular * offset);
         TextOutline outline = _input.GlyphMetrics.CreateProxyOutline(anchor, _g.Along);
-        Outline box = outline.ToOutline(_input.CutElevation);
+        var box = outline.ToOutline(_input.CutElevation);
         return (segmentCenter, anchor, outline, box);
     }
 
