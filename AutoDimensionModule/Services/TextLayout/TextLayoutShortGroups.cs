@@ -85,27 +85,35 @@ internal static class TextLayoutShortGroups
                 idx++;
             }
 
-            int size = idx - start;
-            double module = (lengthSum / size) * 0.5;
-            int terminalSign = start == 0 ? -polarity : polarity;
-
-            for (int local = 0; local < size; local++)
-            {
-                int index = start + local;
-                int spread = Math.Max(local, size - 1 - local);
-                int sign = terminalSign;
-                if (kind == SegmentPlacementKind.Row)
-                {
-                    int fromRun = ((2 * local) - (size - 1)).CompareTo(0);
-                    int fromChain = ((2 * index) - (count - 1)).CompareTo(0);
-                    int alongRun = fromRun != 0 ? fromRun : fromChain;
-                    sign = polarity * alongRun;
-                }
-
-                shifts[index] = sign * spread * module;
-            }
+            AssignRunAlongShifts(shifts, kind, start, idx, lengthSum, count, polarity);
         }
 
         return shifts;
     }
+
+
+    private static void AssignRunAlongShifts(double[] shifts, SegmentPlacementKind kind, int start, int idx, double lengthSum, int count, int polarity)
+    {
+        int size = idx - start;
+        double module = (lengthSum / size) * 0.5;
+        int terminalSign = start == 0 ? -polarity : polarity;
+
+        for (int local = 0; local < size; local++)
+        {
+            int index = start + local;
+            int spread = Math.Max(local, size - 1 - local);
+            int sign = terminalSign;
+            if (kind == SegmentPlacementKind.Row)
+            {
+                int fromRun = ((2 * local) - (size - 1)).CompareTo(0);
+                int fromChain = ((2 * index) - (count - 1)).CompareTo(0);
+                int alongRun = fromRun != 0 ? fromRun : fromChain;
+                sign = polarity * alongRun;
+            }
+
+            shifts[index] = sign * spread * module;
+        }
+    }
+
+
 }
