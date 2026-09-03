@@ -16,7 +16,7 @@ Ribbon «EXPORT» (PDF/DWG/NWC/IFC/DATA) или Worker TaskFile → `ExportCoord
 
 | Точка | Путь |
 |---|---|
-| Интерактив | Ribbon pulldown «EXPORT» → `ExportCommandHandler` (без Worker): `LogManager.Initialize` → `ExportRequest.FromDocument` → `LinkHelper.ManageDocumentLinks` (секция + невыгруженные связи) → `ExportCoordinator.Export` |
+| Интерактив | Ribbon pulldown «EXPORT» → `ExportCommandHandler` (без записи ResultFile): `LogManager.Initialize` → `ExportRequest.FromDocument` → `LinkHelper.ManageDocumentLinks` (секция + невыгруженные связи) → `ExportCoordinator.Export` → `ResultFileMapper.FromExport`. Итог пользователю для активного файла: успех — `TaskDialog` с `outputFiles` и при наличии `warningMessage`; сбой — `errorMessage` (`{путь к .rvt}: {причина}`) |
 | Headless | Worker → `TaskFile` (`commandText` = `PDF`/`DWG`/`NWC`/`IFC`/`DATA`) → `WorkerCommandHandler` → `TaskExecutor`: `OpenAndActivateDocument` (Audit, DetachAndPreserveWorksets, все worksets) → `ManageDocumentLinks` → `ExportCoordinator.Export` |
 | Fresh skip (только Worker) | `IsFreshOutputAvailable`: output новее RVT и ≤ 30 дней → `done` без повторного экспорта |
 

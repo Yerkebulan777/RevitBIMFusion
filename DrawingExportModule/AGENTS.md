@@ -20,6 +20,7 @@
 ```
 TaskExecutor (Worker) ─┐
 ExportCommandHandler ──┴→ ExportCoordinator.Export → CanExport → IExportProcessor.Execute
+                              └→ ResultFileMapper.FromExport → XML (Worker) / TaskDialog (ribbon)
 ```
 
 Входные точки (интерактив / headless / fresh skip), preflight и конвейер — эталон в [`Docs/Export.md` → «Входные точки», «Preflight», «Конвейер»](../Docs/Export.md); здесь не дублируются.

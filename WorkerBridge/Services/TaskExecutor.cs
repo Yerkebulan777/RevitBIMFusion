@@ -49,15 +49,14 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
         if (result.IsSuccess)
         {
             logger.LogInformation("Export successful: {OutputPath}", result.OutputPath);
-            return ResultFile.Done(result.OutputPath, FormatLinkWarning(revitFilePath, linkWarnings));
+        }
+        else
+        {
+            logger.LogError("Export failed: {Message}", result.Message);
         }
 
-        logger.LogError("Export failed: {Message}", result.Message);
-        return ResultFile.Failed(ErrorFormatter.WithFilePath(revitFilePath, result.Message));
+        return ResultFileMapper.FromExport(result, revitFilePath, linkWarnings);
     }
-
-
-    private static string? FormatLinkWarning(string revitFilePath, IReadOnlyList<string> linkWarnings) => linkWarnings.Count == 0 ? null : ErrorFormatter.WithFilePath(revitFilePath, string.Join("; ", linkWarnings));
 
 
     private static OpenOptions CreateWorkerOpenOptions()

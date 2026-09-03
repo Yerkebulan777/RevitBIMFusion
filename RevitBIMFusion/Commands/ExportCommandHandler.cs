@@ -5,10 +5,12 @@ using Microsoft.Extensions.Logging;
 using RevitUtils.Commands;
 using RevitUtils.Failures;
 using RevitUtils.Helpers;
+using WorkerBridge.Core;
+using WorkerBridge.Services;
 
 namespace RevitBIMFusion.Commands;
 
-/// <summary>Экспорт активного документа в один формат напрямую, без Worker-контракта (TaskFile/ResultFile).</summary>
+/// <summary>Экспорт активного документа в один формат. XML не пишется; пользователю — те же поля ResultFile, что у Worker.</summary>
 public abstract class ExportCommandHandler(
     ExportCoordinator exportCoordinator,
     ExportType exportType,
@@ -16,8 +18,7 @@ public abstract class ExportCommandHandler(
 {
     public Result Execute(ExternalCommandData commandData, out string message)
     {
-        if (!ActiveDocumentHelper.TryGetSavedActiveDocument(
-                commandData.Application, out UIDocument uidoc, out string failureReason))
+        if (!ActiveDocumentHelper.TryGetSavedActiveDocument(commandData.Application, out UIDocument uidoc, out string failureReason))
         {
             message = $"{exportType} export skipped: {failureReason}.";
             logger.LogWarning(message);
@@ -31,22 +32,35 @@ public abstract class ExportCommandHandler(
         IReadOnlyList<string> linkWarnings;
         ExportResult result;
 
+        // WHY: монитор должен сняться до диалога с итогом — иначе автоклик через 5 с.
         using (var dialogMonitor = new RevitDialogMonitor(commandData.Application, logger))
         {
             linkWarnings = LinkHelper.ManageDocumentLinks(uidoc.Document, request.SectionName, logger);
             result = exportCoordinator.Export(uidoc, request);
         }
 
-        if (result.IsSuccess)
+        ResultFile outcome = ResultFileMapper.FromExport(
+            result,
+            FilePathHelper.TryGetWorksharingCentralPath(uidoc.Document),
+            linkWarnings);
+        (Result revitResult, message) = Present(outcome);
+        return revitResult;
+    }
+
+    private (Result Result, string Message) Present(ResultFile outcome)
+    {
+        if (outcome.Status == ResultStatus.Done)
         {
-            logger.LogInformation("{ExportType} export done: {OutputPath}", exportType, result.OutputPath);
-            message = $"{exportType} export done: {result.OutputPath}";
-            return Result.Succeeded;
+            logger.LogInformation("{ExportType} export done: {OutputPath}", exportType, outcome.OutputFiles);
+            string dialogBody = outcome.WarningMessage is null
+                ? outcome.OutputFiles ?? string.Empty
+                : $"{outcome.OutputFiles}\n\n{outcome.WarningMessage}";
+            _ = TaskDialog.Show($"Экспорт {exportType.ToString().ToUpperInvariant()}", dialogBody);
+            return (Result.Succeeded, string.Empty);
         }
 
-        logger.LogWarning("{ExportType} export failed: {Message}", exportType, result.Message);
-        message = linkWarnings.Count == 0 ? result.Message : $"{result.Message}\nLinks: {string.Join("; ", linkWarnings)}";
-        return Result.Failed;
+        logger.LogWarning("{ExportType} export failed: {Message}", exportType, outcome.ErrorMessage);
+        return (Result.Failed, outcome.ErrorMessage ?? string.Empty);
     }
 }
 

@@ -29,7 +29,7 @@ WorkerBridge: `Services/TaskExecutor.cs` — open RVT + export.
 
 ## Ribbon
 
-- **Export** — pulldown «EXPORT» (лицо стабильно, формат — пункты списка PDF/DWG/NWC/IFC/DATA); активный документ → `ExportCommandHandler` → `ExportCoordinator` напрямую (без Worker)
+- **Export** — pulldown «EXPORT» (лицо стабильно, формат — пункты списка PDF/DWG/NWC/IFC/DATA); активный документ → `ExportCommandHandler` → `ExportCoordinator` напрямую (без записи ResultFile). Пользователю — `ResultFileMapper`: успех — `TaskDialog` (`outputFiles` + `warningMessage`), сбой — `errorMessage` с префиксом пути к `.rvt`
 - **Auto Dimension** — active Floor Plan (Architectural, Project North), диалог типов H/V размеров, `AutoDimensionModule`
 - **Export Project Parameters** — активный документ, экспорт общих параметров в ФОП, `ProjectParametersExportModule`
 - **Wall Reinforcement** — ровно одна выбранная несущая стена (не витраж), `VerticalReinforcementModule`

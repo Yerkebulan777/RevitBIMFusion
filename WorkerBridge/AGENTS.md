@@ -9,6 +9,7 @@ XML task adapter (`TaskFile`/`ResultFile`). Revit API export logic — в `Servi
 ```
 Commands/WorkerCommandHandler.cs — orchestration (headless, contract)
 Services/TaskExecutor.cs         — open RVT, LinkHelper, ExportCoordinator
+Services/ResultFileMapper.cs     — ExportResult → ResultFile (Worker и ribbon)
 Services/TaskFilePathResolver.cs — REVITBIMFUSION_TASK_FILE + file picker
 Core/Contracts.cs, XmlIo.cs
 ```
@@ -17,7 +18,7 @@ Core/Contracts.cs, XmlIo.cs
 
 **Headless:** `REVITBIMFUSION_TASK_FILE` → `OnStartup` → one-shot `Idling` → `ExternalEvent` → `WorkerEventHandler` → `WorkerCommandHandler.Execute(..., isHeadless: true)`.
 
-Интерактивный экспорт — ribbon pulldown «EXPORT» в `RevitBIMFusion` (`ExportCommandHandler` → `ExportCoordinator` напрямую, без TaskFile/ResultFile). WorkerBridge остаётся headless-only.
+Интерактивный экспорт — ribbon pulldown «EXPORT» в `RevitBIMFusion` (`ExportCommandHandler` → `ExportCoordinator` напрямую, без записи TaskFile/ResultFile). Итог пользователю — `ResultFileMapper` (те же поля ResultFile), только для активного файла. WorkerBridge остаётся headless-only для XML.
 
 **Core:** parse TaskFile → `CheckFreshResult` → `TaskExecutor` → write ResultFile to `task.ResultFilePath` → headless: delete task file + close Revit.
 
