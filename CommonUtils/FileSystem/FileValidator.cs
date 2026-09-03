@@ -30,18 +30,18 @@ public static class FileValidator
 
         for (int attempt = 1; attempt <= maxAttempts; attempt++)
         {
+            // Перед проверкой ждем.
+
+            Thread.Sleep(delayMs);
+
             if (IsFileReady(filePath, logger))
             {
                 return true;
             }
-
-            if (attempt < maxAttempts)
-            {
-                Thread.Sleep(delayMs);
-            }
         }
 
         logger.LogWarning("Recent files in temp dir: {Recent}", ListRecentFiles(filePath));
+
         return false;
     }
 
