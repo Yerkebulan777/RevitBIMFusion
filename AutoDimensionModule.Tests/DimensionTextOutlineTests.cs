@@ -10,7 +10,7 @@ public sealed class DimensionTextOutlineTests
     {
         XYZ dragPoint = new(10, 20, 0);
         XYZ referenceCenterFromCoord = new(0, -3, 0);
-        var metrics = new DimensionTextGlyphMetrics(7, 4, 2, referenceCenterFromCoord);
+        var metrics = new TextGlyphMetrics(7, 4, 2, referenceCenterFromCoord);
 
         TextOutline outline = metrics.CreateProxyOutline(dragPoint, XYZ.BasisX);
 
@@ -25,7 +25,7 @@ public sealed class DimensionTextOutlineTests
     {
         XYZ dragPoint = new(10, 20, 0);
         XYZ referenceCenterFromCoord = new(1, -2, 0);
-        var metrics = new DimensionTextGlyphMetrics(7, 4, 2, referenceCenterFromCoord);
+        var metrics = new TextGlyphMetrics(7, 4, 2, referenceCenterFromCoord);
 
         TextOutline outline = metrics.CreateProxyOutline(dragPoint, XYZ.BasisY);
 
