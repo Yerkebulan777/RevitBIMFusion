@@ -16,6 +16,7 @@ Replace the direct cleanup call with a bounded, best-effort cleanup operation.
 - If deletion succeeds, preserve the existing behavior.
 - If every attempt fails because the directory or one of its files remains locked, write a technical warning containing the retained directory and the final exception.
 - Do not rethrow the cleanup exception. It must not alter the export result, its user-facing message, or the Worker ResultFile status.
+- After cleanup completes or is abandoned, return the pre-existing `ExportResult.Failure` unchanged. For this incident the Worker must report the DWG batch failure and `Sheet '9': export failed`, not the locked JPG cleanup failure.
 - Leave the retained unique temporary directory for later inspection. It cannot collide with later exports because the existing GUID naming is per run.
 
 ## Explicit non-goals
