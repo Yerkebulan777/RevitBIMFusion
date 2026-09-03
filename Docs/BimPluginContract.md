@@ -1,6 +1,6 @@
 # Контракт BIM-плагинов
 
-Эталон для `TelegramBot.Worker` ↔ Revit AddIn. **Версия:** 2026-08-10.
+Эталон для `TelegramBot.Worker` ↔ Revit AddIn. **Версия:** 2026-09-03.
 
 TaskFile передаётся через env `REVITBIMFUSION_TASK_FILE` (не через `/command` CLI).
 
@@ -31,7 +31,7 @@ Worker создаёт файл в `TaskDirectory` до запуска Revit. С�
 | Поле | Тип | Обяз. | Описание |
 |------|-----|:-----:|----------|
 | `commandId` | int | нет | correlationId для Worker |
-| `commandText` | string | да | Канонически: `PDF`, `DWG`, `NWC`, `IFC`, `DATA` (регистр не важен) |
+| `commandText` | string | да | Канонически: `PDF`, `DWG`, `NWC`, `IFC`, `DATA`, `RESAVE` (регистр не важен) |
 | `filePath` | string | да | Абс. путь к `.rvt`. AddIn открывает сам: Audit, detach |
 | `resultFilePath` | string | да | Куда записать ResultFile. AddIn не вычисляет путь |
 | `options` | element | нет | Зарезервировано, сейчас пусто |
@@ -56,10 +56,10 @@ Worker создаёт файл в `TaskDirectory` до запуска Revit. С�
 | `errorMessage` | Короткое для пользователя: `{полный путь к .rvt}: {категория} — {причина}` |
 | `warningMessage` | При `done`: предупреждение (напр. удалены недействительные связи); формат как у `errorMessage` |
 | `errorDetails` | Stack trace |
-| `outputFiles` | **Одна строка** — файл (PDF/NWC/IFC/DATA) или папка (DWG) |
+| `outputFiles` | **Одна строка** — файл (PDF/NWC/IFC/DATA), папка (DWG) или исходный `.rvt` (RESAVE) |
 | `executionTimeMilliseconds` | Все статусы |
 
-Fresh skip: выход новее RVT и ≤30 дней → `done` без повторного экспорта.
+Fresh skip: выход новее RVT и ≤30 дней → `done` без повторного экспорта. Не применяется к `RESAVE`.
 
 ## Revit Startup Handoff
 
@@ -125,8 +125,17 @@ Revit завершается **только в headless** (процесс зап
 | `NWC` | supported |
 | `IFC` | supported |
 | `DATA` | supported |
+| `RESAVE` | supported |
 | `BIMDOC`, `CLASHREP`, `AUTORES` | planned |
 
-Разбор: `Enum.TryParse<ExportType>(commandText, ignoreCase: true)` в `WorkerCommandHandler.CheckFreshResult`. Неизвестный код → `Unsupported command.`, permanent failure.
+Разбор: `WorkerCommandHandler.ResolveCommand` ищет `IWorkerCommand` с совпадающим `CommandText` (`StringComparison.OrdinalIgnoreCase`). Неизвестный код → `Unsupported command.`, permanent failure.
+
+### RESAVE
+
+Приводит `.rvt` в порядок: открывает с аудитом и отсоединением от центральной, затем пересохраняет как **новую центральную модель** со сжатием (`SaveAsOptions.Compact`, `WorksharingSaveAsOptions.SaveAsCentral`) по тому же `filePath` — суффикс `_отсоединено` в имя файла не попадает. Для файла без общего доступа сжатие выполняется без `SaveAsCentral`.
+
+- Fresh skip **не применяется**: команда выполняется всегда, отдельного выходного артефакта для сравнения дат нет.
+- `outputFiles` = `taskFile/filePath` (тот же `.rvt`).
+- `options` не используются.
 
 Auto-dimension — только ribbon, **не** в Worker / TaskFile.

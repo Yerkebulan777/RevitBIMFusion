@@ -2,19 +2,17 @@ using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
 using CommonUtils.Helpers;
 using CommonUtils.Logging;
-using DrawingExportModule.Core;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 using System.Diagnostics;
 using WorkerBridge.Core;
-using WorkerBridge.Services;
 
 namespace WorkerBridge.Commands;
 
 /// <summary>
 /// Выполняет задачу BIM Worker и атомарно записывает результат.
 /// </summary>
-public sealed class WorkerCommandHandler(TaskExecutor executor, ILogger<WorkerCommandHandler> logger)
+public sealed class WorkerCommandHandler(IReadOnlyList<IWorkerCommand> commands, ILogger<WorkerCommandHandler> logger)
 {
     public Result Execute(UIApplication application, string taskFilePath, out string message)
     {
@@ -30,13 +28,19 @@ public sealed class WorkerCommandHandler(TaskExecutor executor, ILogger<WorkerCo
             resultFilePath = task.ResultFilePath;
             revitFilePath = task.FilePath;
 
-            (ResultFile? freshResult, ExportRequest? request) = CheckFreshResult(task, application);
+            IWorkerCommand? command = ResolveCommand(task.CommandText);
 
-            LogManager.Initialize(request?.RevitFileName ?? Path.GetFileNameWithoutExtension(task.FilePath), task.CommandText);
+            PreparedWorkerCommand? prepared = command?.Prepare(application, task);
+
+            // Имя папки логов берётся у найденной команды: неизвестный commandText приходит из XML
+            // без валидации и как сегмент пути увёл бы очистку логов за пределы Logs.
+            LogManager.Initialize(
+                prepared?.ModelName ?? Path.GetFileNameWithoutExtension(task.FilePath),
+                command?.CommandText ?? "UNSUPPORTED");
 
             logger.LogInformation("Running cmd {CommandText} ", task.CommandText);
 
-            resultFile = freshResult ?? executor.Execute(application, task, request!);
+            resultFile = prepared is null ? ResultFile.Failed("Unsupported command.") : prepared.Run();
 
         }
         catch (Exception ex) when (IsRecoverable(ex))
@@ -58,22 +62,18 @@ public sealed class WorkerCommandHandler(TaskExecutor executor, ILogger<WorkerCo
     }
 
 
-    private (ResultFile? Result, ExportRequest? Request) CheckFreshResult(TaskFile task, UIApplication application)
+    private IWorkerCommand? ResolveCommand(string commandText)
     {
-        if (Enum.TryParse(task.CommandText, ignoreCase: true, out ExportType exportType))
+        foreach (IWorkerCommand command in commands)
         {
-            var request = ExportRequest.FromRevitPath(task.FilePath, exportType, revitUsername: application.Application.Username);
-
-            if (request.IsFreshOutputAvailable(task.FilePath, out string outputPath))
+            if (string.Equals(command.CommandText, commandText, StringComparison.OrdinalIgnoreCase))
             {
-                logger.LogInformation("Output already up-to-date: {Path}", outputPath);
-                return (ResultFile.Done(outputPath), request);
+                return command;
             }
-
-            return (null, request);
         }
 
-        return (ResultFile.Failed("Unsupported command."), null);
+        logger.LogError("Unsupported command: {CommandText}", commandText);
+        return null;
     }
 
 

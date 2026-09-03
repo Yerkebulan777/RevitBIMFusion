@@ -7,6 +7,7 @@ using DrawingExportModule.Services;
 using ProjectParametersExportModule.Services;
 using RevitBIMFusion.Commands;
 using WorkerBridge.Commands;
+using WorkerBridge.Core;
 using WorkerBridge.Services;
 
 namespace RevitBIMFusion.Infrastructure;
@@ -16,7 +17,7 @@ namespace RevitBIMFusion.Infrastructure;
 /// </summary>
 public static class AppServices
 {
-    private static TaskExecutor? _executor;
+    private static IWorkerCommand[]? _workerCommands;
     private static ExportCoordinator? _exportCoordinator;
     private static ProjectParameterFopExporter? _projectParameterFopExporter;
     private static bool _initialized;
@@ -68,8 +69,20 @@ public static class AppServices
         var exportCoordinator = new ExportCoordinator(processors, LoggerFactory.CreateLogger<ExportCoordinator>());
         _exportCoordinator = exportCoordinator;
 
-        // ── 4. Исполнитель WorkerBridge ────────────────────────
-        _executor = new TaskExecutor(exportCoordinator, LoggerFactory.CreateLogger<TaskExecutor>());
+        // ── 4. Команды WorkerBridge ────────────────────────────
+        var taskExecutor = new TaskExecutor(exportCoordinator, LoggerFactory.CreateLogger<TaskExecutor>());
+
+        var documentResaver = new DocumentResaver(LoggerFactory.CreateLogger<DocumentResaver>());
+
+        _workerCommands =
+        [
+            new ExportWorkerCommand(ExportType.Pdf, taskExecutor, LoggerFactory.CreateLogger<ExportWorkerCommand>()),
+            new ExportWorkerCommand(ExportType.Dwg, taskExecutor, LoggerFactory.CreateLogger<ExportWorkerCommand>()),
+            new ExportWorkerCommand(ExportType.Nwc, taskExecutor, LoggerFactory.CreateLogger<ExportWorkerCommand>()),
+            new ExportWorkerCommand(ExportType.Ifc, taskExecutor, LoggerFactory.CreateLogger<ExportWorkerCommand>()),
+            new ExportWorkerCommand(ExportType.Data, taskExecutor, LoggerFactory.CreateLogger<ExportWorkerCommand>()),
+            new ResaveWorkerCommand(documentResaver),
+        ];
 
         // ── 5. Публикация готового резолвера ───────────────────
         HandlerRegistry.SetResolver(ResolveHandlerType);
@@ -84,7 +97,7 @@ public static class AppServices
     private static object ResolveHandlerType(Type type)
     {
         return type == typeof(WorkerCommandHandler)
-            ? new WorkerCommandHandler(_executor!, LoggerFactory.CreateLogger<WorkerCommandHandler>())
+            ? new WorkerCommandHandler(_workerCommands!, LoggerFactory.CreateLogger<WorkerCommandHandler>())
             : type == typeof(AutoDimensiondHandler)
             ? new AutoDimensiondHandler()
             : type == typeof(WallReinforcementHandler)

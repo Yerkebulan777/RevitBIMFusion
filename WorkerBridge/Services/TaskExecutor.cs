@@ -14,7 +14,7 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
 {
     public ResultFile Execute(UIApplication application, TaskFile task, ExportRequest request)
     {
-        OpenOptions openOptions = CreateWorkerOpenOptions();
+        OpenOptions openOptions = RevitFileHelper.CreateAuditDetachOptions();
 
         ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
         using var dialogMonitor = new RevitDialogMonitor(application, logger);
@@ -56,19 +56,5 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
         }
 
         return ResultFileMapper.FromExport(result, revitFilePath, linkWarnings);
-    }
-
-
-    private static OpenOptions CreateWorkerOpenOptions()
-    {
-        var options = new OpenOptions
-        {
-            Audit = true,
-            DetachFromCentralOption = DetachFromCentralOption.DetachAndPreserveWorksets,
-        };
-
-        options.SetOpenWorksetsConfiguration(new WorksetConfiguration(WorksetConfigurationOption.OpenAllWorksets));
-
-        return options;
     }
 }

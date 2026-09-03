@@ -62,7 +62,7 @@ PDF/DWG/NWC/IFC/DATA — интерактивно через ribbon-кнопку
 
 ## WorkerBridge
 
-`TaskFile`/`ResultFile` XML. `TaskExecutor` in WorkerBridge → `ExportCoordinator`. Contract: [`Docs/BimPluginContract.md`](BimPluginContract.md). Details: [`WorkerBridge/AGENTS.md`](../WorkerBridge/AGENTS.md).
+`TaskFile`/`ResultFile` XML. `WorkerCommandHandler` резолвит `IWorkerCommand` по `commandText`: `ExportWorkerCommand` (PDF/DWG/NWC/IFC/DATA) → `TaskExecutor` → `ExportCoordinator`, `ResaveWorkerCommand` (RESAVE) → `DocumentResaver`. Contract: [`Docs/BimPluginContract.md`](BimPluginContract.md). Details: [`WorkerBridge/AGENTS.md`](../WorkerBridge/AGENTS.md).
 
 ## AutoDimensionModule
 

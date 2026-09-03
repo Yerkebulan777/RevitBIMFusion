@@ -2,16 +2,19 @@
 
 > [`STYLEGUIDE.md`](../STYLEGUIDE.md). Contract: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md).
 
-XML task adapter (`TaskFile`/`ResultFile`). Revit API export logic — в `Services/TaskExecutor` → `ExportCoordinator`.
+XML task adapter (`TaskFile`/`ResultFile`) + диспатч headless-команд. Команда резолвится по `commandText` через `IWorkerCommand`; логика экспорта — в `ExportCoordinator` (`DrawingExportModule`).
 
 ## Structure
 
 ```
-Commands/WorkerCommandHandler.cs — orchestration (headless, contract)
+Commands/WorkerCommandHandler.cs — orchestration (headless, contract), резолв IWorkerCommand
+Commands/ExportWorkerCommand.cs  — PDF/DWG/NWC/IFC/DATA: fresh-skip + TaskExecutor
+Commands/ResaveWorkerCommand.cs  — RESAVE: без fresh-skip
 Services/TaskExecutor.cs         — open RVT, LinkHelper, ExportCoordinator
+Services/DocumentResaver.cs      — open detached + SaveAs central compact
 Services/ResultFileMapper.cs     — ExportResult → ResultFile (Worker и ribbon)
 Services/TaskFilePathResolver.cs — REVITBIMFUSION_TASK_FILE + file picker
-Core/Contracts.cs, XmlIo.cs
+Core/Contracts.cs, IWorkerCommand.cs, XmlIo.cs
 ```
 
 ## Flow
@@ -20,7 +23,9 @@ Core/Contracts.cs, XmlIo.cs
 
 Интерактивный экспорт — ribbon pulldown «EXPORT» в `RevitBIMFusion` (`ExportCommandHandler` → `ExportCoordinator` напрямую, без записи TaskFile/ResultFile). Итог пользователю — `ResultFileMapper` (те же поля ResultFile), только для активного файла. WorkerBridge остаётся headless-only для XML.
 
-**Core:** parse TaskFile → `CheckFreshResult` → `TaskExecutor` → write ResultFile to `task.ResultFilePath` → headless: delete task file + close Revit.
+**Core:** parse TaskFile → резолв `IWorkerCommand` по `commandText` → `Prepare` (имя модели для лога + отложенный запуск) → `Run` → write ResultFile to `task.ResultFilePath` → headless: delete task file + close Revit.
+
+Папка лога — `CommandText` найденной команды (для неизвестного кода — `UNSUPPORTED`), не сырой `commandText` из XML: он не валидируется и как сегмент пути увёл бы очистку логов за пределы `Logs`.
 
 **Kill-семантика, Startup Handoff, режимы запуска, коды команд** — эталон в [`BimPluginContract.md`](../Docs/BimPluginContract.md) (§Kill-семантика, §Revit Startup Handoff, §Команды); здесь не дублируется.
 
@@ -36,7 +41,9 @@ Operational invariants; поля XML и коды команд — только �
 - Env validation: absolute, `.xml`, exists, `Path.GetFullPath` == input
 - Worker-режим определяется только наличием env (`TaskFilePathResolver.TryResolve`); ribbon-команды процесс не убивают
 - Auto-dimension — interactive only, **not** in Worker / TaskFile
-- `CheckFreshResult` — `Enum.TryParse<ExportType>` + `ExportRequest.FromRevitPath` (с `revitUsername` — имя без суффикса `_{пользователь}`) + `IsFreshOutputAvailable`; reuse request downstream (в т.ч. `LogManager.Initialize(request.RevitFileName, …)`)
+- Новая headless-команда: реализовать `IWorkerCommand` и зарегистрировать в `AppServices.Initialize()` — `WorkerCommandHandler` не правится. Команда может жить в отдельном модуле: WorkerBridge её не знает
+- `ExportWorkerCommand.Prepare` — `ExportRequest.FromRevitPath` (с `revitUsername` — имя без суффикса `_{пользователь}`) + `IsFreshOutputAvailable`; тот же request переиспользуется в `TaskExecutor` и в имени лога (`ModelName`)
+- `ResaveWorkerCommand` — без fresh-skip, `outputFiles` = исходный `.rvt`; `SaveAsCentral` только при `document.IsWorkshared`
 
 ## Pre-commit (Worker changes)
 

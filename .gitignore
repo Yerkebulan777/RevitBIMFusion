@@ -18,6 +18,7 @@ obj/
 .vs/
 
 # Tool and agent directories
+.scratch/
 .gitnexus/
 .claude/
 .omo/
