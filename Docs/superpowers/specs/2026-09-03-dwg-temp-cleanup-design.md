@@ -19,11 +19,18 @@ Replace the direct cleanup call with a bounded, best-effort cleanup operation.
 - After cleanup completes or is abandoned, return the pre-existing `ExportResult.Failure` unchanged. For this incident the Worker must report the DWG batch failure and `Sheet '9': export failed`, not the locked JPG cleanup failure.
 - Leave the retained unique temporary directory for later inspection. It cannot collide with later exports because the existing GUID naming is per run.
 
+Adjust the shared file-readiness check without changing its retry bounds:
+
+- Read file metadata first on each attempt.
+- If the file is missing or its length is zero, wait for the next attempt without opening it.
+- Only when its length is nonzero, perform the existing read-access check before accepting the file as ready.
+- Treat metadata races and access failures as retryable; do not show either as a user-facing error during the retry period.
+
 ## Explicit non-goals
 
 - Do not modify or remove the raster image from the Revit model.
 - Do not automatically rerun `Document.Export`; repeating a failed export can create extra artifacts and does not identify the locking process.
-- Do not change the bounded DWG file validation behavior in this change.
+- Do not change the number of attempts or the retry interval for DWG file validation.
 
 ## Verification
 
