@@ -75,11 +75,10 @@ public sealed record ExportRequest
     /// <summary>База и имя файла от центральной модели, иначе от PathName.</summary>
     public static ExportRequest FromDocument(Document doc, ExportType exportType)
     {
-        string? centralModelPath = FilePathHelper.TryGetWorksharingCentralPath(doc);
-        string sourcePath = centralModelPath ?? doc.PathName;
+        string centralModelPath = FilePathHelper.TryGetWorksharingCentralPath(doc);
         string exportFileName = StringHelper.BuildExportFileName(doc.PathName, centralModelPath, doc.Application.Username);
 
-        return FromRevitPath(sourcePath, exportType, exportFileName);
+        return FromRevitPath(centralModelPath, exportType, exportFileName);
     }
 
     public bool IsFreshOutputAvailable(string revitFilePath, out string outputPath)
