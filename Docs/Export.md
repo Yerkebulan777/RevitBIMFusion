@@ -63,7 +63,7 @@ ExportCoordinator.Export(uidoc, request)
 
 `GetBaseDirectory(revitFilePath)` — поиск ключа секции **вверх по родителям** пути RVT (первое совпадение по `Contains`, без учёта регистра); не найдено → папка самого RVT. `IsColorEnabled = SectionName != "STR"`.
 
-Источник пути для базы: интерактив — путь **центральной модели** (`ExportRequest.FromDocument`, workshared); недоступен (не общая модель, сервер вне сети) — локальный путь (`doc.PathName`). Headless — `filePath` TaskFile.
+Источник пути для базы: интерактив — путь **центральной модели** (`FilePathHelper.TryGetWorksharingCentralPath`, в том числе после Detach); недоступен — `doc.PathName`. Headless — `filePath` TaskFile. После Detach `PathName` часто пуст до Save: EXPORT опирается на центральный путь.
 
 | Ключи секции (порядок поиска) | ISO-код |
 |---|---|

@@ -72,29 +72,14 @@ public sealed record ExportRequest
         };
     }
 
-    /// <summary>Собирает запрос из открытого документа: имя файла, база и секция — от пути к центральной
-    /// модели (общая модель); путь недоступен (не общая модель, сервер вне сети) — от локального файла.</summary>
+    /// <summary>База и имя файла от центральной модели, иначе от PathName.</summary>
     public static ExportRequest FromDocument(Document doc, ExportType exportType)
     {
-        string? centralModelPath = TryGetCentralModelPath(doc);
+        string? centralModelPath = FilePathHelper.TryGetWorksharingCentralPath(doc);
+        string sourcePath = centralModelPath ?? doc.PathName;
+        string exportFileName = StringHelper.BuildExportFileName(doc.PathName, centralModelPath, doc.Application.Username);
 
-        return FromRevitPath(
-            centralModelPath ?? doc.PathName,
-            exportType,
-            StringHelper.BuildExportFileName(doc.PathName, centralModelPath, doc.Application.Username));
-    }
-
-    private static string? TryGetCentralModelPath(Document doc)
-    {
-        try
-        {
-            return FilePathHelper.GetRevitFilePath(doc);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
-        {
-            // Путь центральной модели недоступен (не общая модель, сервер вне сети) — база из локального пути.
-            return null;
-        }
+        return FromRevitPath(sourcePath, exportType, exportFileName);
     }
 
     public bool IsFreshOutputAvailable(string revitFilePath, out string outputPath)

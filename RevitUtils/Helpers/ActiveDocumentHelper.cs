@@ -12,7 +12,7 @@ public static class ActiveDocumentHelper
     /// <summary>Активный UIDocument или null. Без требования сохранённого пути.</summary>
     public static UIDocument? GetActiveDocumentOrNull(UIApplication application) => application.ActiveUIDocument;
 
-    /// <summary>Активный документ пригоден и сохранён на диск (нужен путь для DirectoryLocator).</summary>
+    /// <summary>Активный документ с путём для DirectoryLocator.</summary>
     public static bool TryGetSavedActiveDocument(
         UIApplication application, out UIDocument uiDocument, out string failureReason)
     {
@@ -32,7 +32,13 @@ public static class ActiveDocumentHelper
             return false;
         }
 
-        if (string.IsNullOrWhiteSpace(uiDoc.Document.PathName))
+        string? path = uiDoc.Document.PathName;
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            path = FilePathHelper.TryGetWorksharingCentralPath(uiDoc.Document);
+        }
+
+        if (string.IsNullOrWhiteSpace(path))
         {
             uiDocument = null!;
             failureReason = "document is not saved to disk";

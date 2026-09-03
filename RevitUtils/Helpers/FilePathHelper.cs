@@ -4,14 +4,27 @@ namespace RevitUtils.Helpers;
 
 public static class FilePathHelper
 {
-    public static string GetRevitFilePath(Document document)
+    /// <summary>Путь центральной модели; иначе null.</summary>
+    public static string? TryGetWorksharingCentralPath(Document document)
     {
-        if (document.IsWorkshared && !document.IsDetached)
+        if (!document.IsWorkshared)
+        {
+            return null;
+        }
+
+        try
         {
             ModelPath modelPath = document.GetWorksharingCentralModelPath();
-            return ModelPathUtils.ConvertModelPathToUserVisiblePath(modelPath);
+            string path = ModelPathUtils.ConvertModelPathToUserVisiblePath(modelPath);
+            return string.IsNullOrWhiteSpace(path) ? null : path;
         }
-        return document.PathName;
+        catch (ArgumentException)
+        {
+            return null;
+        }
+        catch (Autodesk.Revit.Exceptions.ApplicationException)
+        {
+            return null;
+        }
     }
-
 }
