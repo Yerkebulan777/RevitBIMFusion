@@ -9,7 +9,7 @@ internal sealed record ContourLine(Line Geometry, IReadOnlyList<long> DimensionE
 {
     internal XYZ OutwardNormal { get; init; } = XYZ.Zero;
 
-    // BoundId ∪ оси вдоль (до Outline-полосы) — для приоритета создания размеров.
+    // Outline-набор стороны (тот же, что DimensionElementIds) — для приоритета создания размеров.
     internal IReadOnlyList<long> BoundElementIds { get; init; } = [];
 }
 
@@ -30,7 +30,8 @@ internal static class PerimeterContour
         IReadOnlyList<WallContourSourceSegment> rawWallSegments,
         IReadOnlyList<WallContourSourceSegment> rawColumnAxisSegments,
         View view,
-        PlanHostSnapshot hosts)
+        PlanHostSnapshot hosts,
+        GridFloodFill? floodGrid)
     {
         // 1. Дуговые стены → описанные прямые стороны (чтобы слиться с примыкающими стенами).
         IReadOnlyList<WallContourSourceSegment> boxedWallSegments = WallContourCurveBoxer.BoxCurvedRuns(
@@ -47,7 +48,6 @@ internal static class PerimeterContour
 
         // 2. Слияние коллинеарных осей стен и колонн.
         IReadOnlyList<WallContourSourceSegment> sources = MergeContourSegments(guidedWallSegments, rawColumnAxisSegments);
-        IReadOnlyList<DimensionLineIds.SourceAxis> sourceAxes = ToSourceAxes(guidedWallSegments, rawColumnAxisSegments);
 
         // 3. Сопряжение углов.
         WallContourBuildResult contour = WallContourRayCloser.Close(
@@ -131,12 +131,19 @@ internal static class PerimeterContour
 
         contour = TryStitchFallback(contour, filteredSources2, _maxExtension) ?? contour;
 
+        // 3c. Наружная грань + замыкание углов — ДО сбора Id (Outline снимается с итоговой линии).
+        IReadOnlyList<WallContourEdge> outerEdges = PerimeterEdgeOuterFace.Apply(
+            contour.Edges,
+            guidedWallSegments,
+            floodGrid,
+            _collinearPerp,
+            _minTurnSin);
+
         // 4. Revit-линии валидных сторон контура.
         double elevation = hosts.CutElevation;
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
 
-        return ToRevitContourLines(
-            contour.Edges, sourceAxes, hosts, elevation, shortCurveTolerance);
+        return ToRevitContourLines(outerEdges, hosts, elevation, shortCurveTolerance);
     }
 
     private static WallContourBuildResult? TryStitchFallback(
@@ -196,7 +203,6 @@ internal static class PerimeterContour
 
     private static List<ContourLine> ToRevitContourLines(
         IReadOnlyList<WallContourEdge> edges,
-        IReadOnlyList<DimensionLineIds.SourceAxis> sources,
         PlanHostSnapshot hosts,
         double elevation,
         double shortCurveTolerance)
@@ -213,7 +219,7 @@ internal static class PerimeterContour
             if (TryCreateLine(edge.Start, edge.End, elevation, shortCurveTolerance, out Line? line))
             {
                 RoomLineCornerJoin.AxisSpan span = SpanOf(edge.Start, edge.End);
-                lines.Add(ToContourLine(line!, span, edge.SourceId, sources, hosts));
+                lines.Add(ToContourLine(line!, span, hosts));
             }
         }
 
@@ -234,44 +240,12 @@ internal static class PerimeterContour
         return length > GeometryTolerance && crossAbs <= maxDeviation;
     }
 
-    private static IReadOnlyList<DimensionLineIds.SourceAxis> ToSourceAxes(
-        IReadOnlyList<WallContourSourceSegment> wallSegments,
-        IReadOnlyList<WallContourSourceSegment> columnAxisSegments)
+    // Id стороны — только коллизия с Outline-полосой линии. В углах Id соседей совпадают (дубли).
+    private static ContourLine ToContourLine(Line line, RoomLineCornerJoin.AxisSpan span, PlanHostSnapshot hosts)
     {
-        var axes = new List<DimensionLineIds.SourceAxis>(wallSegments.Count + columnAxisSegments.Count);
-        AddSourceAxes(axes, wallSegments);
-        AddSourceAxes(axes, columnAxisSegments);
-        return axes;
-    }
-
-    private static void AddSourceAxes(
-        List<DimensionLineIds.SourceAxis> axes,
-        IReadOnlyList<WallContourSourceSegment> segments)
-    {
-        foreach (WallContourSourceSegment segment in segments)
-        {
-            XYZ delta = segment.End - segment.Start;
-            double length = delta.GetLength();
-            if (length <= GeometryTolerance)
-            {
-                continue;
-            }
-
-            axes.Add(new DimensionLineIds.SourceAxis(
-                segment.Start,
-                delta / length,
-                length,
-                segment.SourceId));
-        }
-    }
-
-    private static ContourLine ToContourLine(Line line, RoomLineCornerJoin.AxisSpan span, long boundId, IReadOnlyList<DimensionLineIds.SourceAxis> sources, PlanHostSnapshot hosts)
-    {
-        long[] boundIds = boundId == 0 ? [] : [boundId];
-        IReadOnlyList<long> along = DimensionLineIds.CollectAlong(span, boundIds, sources, _collinearPerp);
         double pad = UnitManager.MmToFoot(DimensionThresholds.DimensionIdOutlineMm);
-        IReadOnlyList<long> ids = DimensionLineIds.WithOutline(along, span, pad, hosts.CollectOutlineIds);
-        return new ContourLine(line, ids) { BoundElementIds = along };
+        IReadOnlyList<long> ids = hosts.CollectOutlineIds(span, pad);
+        return new ContourLine(line, ids) { BoundElementIds = ids };
     }
 
     private static RoomLineCornerJoin.AxisSpan SpanOf(XYZ start, XYZ end)

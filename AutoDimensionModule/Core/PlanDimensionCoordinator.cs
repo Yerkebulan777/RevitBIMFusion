@@ -90,8 +90,9 @@ public static class PlanDimensionCoordinator
         }
     }
 
-    // Id вдоль offset-сторон контура: BoundId ∪ сырые оси стен/колонн. Разделители
-    // помещений сюда не входят. Нулевые и уже удалённые пропускаем — SetElementIds падает.
+    // Id offset-сторон контура: только коллизия с Outline-полосой линии (в углах Id соседних
+    // сторон дублируются). Разделители помещений сюда не входят. Нулевые и уже удалённые
+    // пропускаем — SetElementIds падает.
     private static List<ElementId> CollectPerimeterElementIds(Document doc, IReadOnlyList<ContourLine> lines)
     {
         var ids = new HashSet<ElementId>();
@@ -115,7 +116,8 @@ public static class PlanDimensionCoordinator
         return [.. ids];
     }
 
-    // Finder → Contour → Offset; floodGrid не выходит наружу.
+    // Finder → Contour (сдвиг на наружную грань + замыкание углов + Id по Outline) → Offset;
+    // floodGrid не выходит наружу, но нужен обоим шагам для знака «наружу».
     private static IReadOnlyList<ContourLine> BuildPerimeter(View view, IList<Element> collected, PlanHostSnapshot hosts)
     {
         var (elementIds, rawWallSegments, columnAxisSegments, floodGrid) =
@@ -124,7 +126,7 @@ public static class PlanDimensionCoordinator
         return elementIds.Count == 0
             ? []
             : PerimeterContourOffset.Apply(
-                PerimeterContour.Build(rawWallSegments, columnAxisSegments, view, hosts),
+                PerimeterContour.Build(rawWallSegments, columnAxisSegments, view, hosts, floodGrid),
                 floodGrid);
     }
 
