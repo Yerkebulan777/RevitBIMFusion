@@ -17,11 +17,14 @@
         <PackageReference Include="Microsoft.NET.Test.Sdk" />
         <PackageReference Include="xunit" />
         <PackageReference Include="xunit.runner.visualstudio" />
+        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     </ItemGroup>
 
     <ItemGroup>
         <Compile Include="..\GeometryUtils\*.cs" Link="GeometryUtils\%(Filename)%(Extension)" />
         <Compile Include="..\CommonUtils\Helpers\StringHelper.cs" Link="CommonUtils\StringHelper.cs" />
+        <Compile Include="..\CommonUtils\FileSystem\FileCleaner.cs" Link="CommonUtils\FileCleaner.cs" />
+        <Compile Include="..\CommonUtils\FileSystem\FileValidator.cs" Link="CommonUtils\FileValidator.cs" />
         <Compile Include="..\RevitUtils\Helpers\LinkCleanupPolicy.cs" Link="RevitUtils\LinkCleanupPolicy.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomLineCornerJoin.cs" Link="Services\RoomLineCornerJoin.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomBoundaryPlanProbe.cs" Link="Services\RoomBoundaryPlanProbe.cs" />

@@ -62,7 +62,7 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
         }
         finally
         {
-            Directory.Delete(tempDir, recursive: true);
+            _ = FileCleaner.TryDeleteDirectory(tempDir, logger);
         }
     }
 

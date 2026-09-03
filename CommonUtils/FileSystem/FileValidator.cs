@@ -30,21 +30,9 @@ public static class FileValidator
 
         for (int attempt = 1; attempt <= maxAttempts; attempt++)
         {
-            try
+            if (IsFileReady(filePath, logger))
             {
-                if (File.Exists(filePath))
-                {
-                    using FileStream fs = new(filePath, FileMode.Open, FileAccess.Read, FileShare.None);
-
-                    if (fs.Length > 0)
-                    {
-                        return true;
-                    }
-                }
-            }
-            catch (IOException ex)
-            {
-                logger.LogDebug(ex, "File is locked during: {Message}", ex.Message);
+                return true;
             }
 
             if (attempt < maxAttempts)
@@ -55,6 +43,26 @@ public static class FileValidator
 
         logger.LogWarning("Recent files in temp dir: {Recent}", ListRecentFiles(filePath));
         return false;
+    }
+
+    internal static bool IsFileReady(string filePath, ILogger logger)
+    {
+        try
+        {
+            var file = new FileInfo(filePath);
+            if (!file.Exists || file.Length == 0)
+            {
+                return false;
+            }
+
+            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.None);
+            return stream.Length > 0;
+        }
+        catch (IOException ex)
+        {
+            logger.LogDebug(ex, "File is locked during: {Message}", ex.Message);
+            return false;
+        }
     }
 
     /// <summary>

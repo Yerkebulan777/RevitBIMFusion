@@ -40,6 +40,39 @@ public static class FileCleaner
         }
     }
 
+    /// <summary>Пытается удалить временную директорию без срыва основной операции.</summary>
+    public static bool TryDeleteDirectory(string directory, ILogger logger)
+    {
+        const int delayMs = 1000;
+        const int maxAttempts = 3;
+
+        Thread.Sleep(delayMs);
+
+        for (int attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+                return true;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return true;
+            }
+            catch (IOException) when (attempt < maxAttempts)
+            {
+                Thread.Sleep(delayMs);
+            }
+            catch (IOException ex)
+            {
+                logger.LogWarning(ex, "Temporary directory cleanup failed: {Directory}", directory);
+                return false;
+            }
+        }
+
+        return false;
+    }
+
 
 
 }
