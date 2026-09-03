@@ -20,6 +20,7 @@ public sealed class DocumentResaver(ILogger<DocumentResaver> logger)
         ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(revitFilePath);
 
         Document document = OpenDetached(application, modelPath, revitFilePath);
+
         SaveCentral(document, modelPath);
 
         logger.LogInformation("Resaved: {Path}", PathNormalizer.SanitizeForLog(revitFilePath));
@@ -38,9 +39,8 @@ public sealed class DocumentResaver(ILogger<DocumentResaver> logger)
             // поэтому ожидание перед SaveAs не нужно.
             Document document = application.Application.OpenDocumentFile(modelPath, RevitFileHelper.CreateAuditDetachOptions());
 
-            logger.LogInformation("Opened detached (workshared={Workshared}): {Path}",
-                document.IsWorkshared,
-                PathNormalizer.SanitizeForLog(revitFilePath));
+            string filePath = PathNormalizer.SanitizeForLog(revitFilePath);
+            logger.LogInformation("Opened detached (workshared={Workshared}): {Path}", document.IsWorkshared, filePath);
 
             return document;
         }
