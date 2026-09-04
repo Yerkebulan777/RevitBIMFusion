@@ -6,7 +6,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class ExistingLinearDimensionPolicy
 {
-    internal static List<TextOutline> Apply(View view, DimensionTextWidthMeasurer textWidthMeasurer)
+    internal static List<TextOutline> Apply(View view)
     {
         var keptOutlines = new List<TextOutline>();
         var deleteIds = new List<ElementId>();
@@ -21,7 +21,7 @@ internal static class ExistingLinearDimensionPolicy
 
             if (TryReadLocked(dimension) || HasMoreGridReferences(dimension))
             {
-                CollectOutlines(dimension, textWidthMeasurer, keptOutlines);
+                CollectOutlines(dimension, view.Scale, keptOutlines);
                 continue;
             }
 
@@ -32,14 +32,11 @@ internal static class ExistingLinearDimensionPolicy
         return keptOutlines;
     }
 
-    private static void CollectOutlines(
-        Dimension dimension,
-        DimensionTextWidthMeasurer textWidthMeasurer,
-        List<TextOutline> outlines)
+    private static void CollectOutlines(Dimension dimension, int viewScale, List<TextOutline> outlines)
     {
         XYZ along = dimension.Curve is Line curve ? new XYZ(curve.Direction.X, curve.Direction.Y, 0) : XYZ.BasisX;
-        XYZ outlineAlong = along.IsZeroLength() ? XYZ.BasisX : VectorHelper.CanonicalGridDirection(along);
-        TextGlyphMetrics glyphMetrics = textWidthMeasurer.ResolveGlyphMetrics(dimension);
+        XYZ outlineAlong = VectorHelper.CanonicalPlanAxis(along);
+        TextGlyphMetrics glyphMetrics = DimensionTextGlyphs.Resolve(dimension.DimensionType, viewScale);
         bool anySegment = false;
         foreach (DimensionSegment segment in dimension.Segments)
         {

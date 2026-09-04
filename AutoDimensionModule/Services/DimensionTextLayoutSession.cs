@@ -5,7 +5,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer textWidthMeasurer, PlanHostSnapshot hosts, List<TextOutline> placedTextOutlines)
+internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot hosts, List<TextOutline> placedTextOutlines)
 {
     internal const string PlacedOutlineName = "11 DIM Place";
     private static readonly Color _placedOutlineColor = new(0, 200, 0);
@@ -23,7 +23,7 @@ internal sealed class DimensionTextLayoutSession(DimensionTextWidthMeasurer text
 
         XYZ perpendicular = new(context.Perpendicular.X, context.Perpendicular.Y, 0);
 
-        TextGlyphMetrics glyphMetrics = textWidthMeasurer.ResolveGlyphMetrics(dimension);
+        TextGlyphMetrics glyphMetrics = DimensionTextGlyphs.Resolve(dimension.DimensionType, viewScale);
 
         var line = new TextLayoutLine(along, perpendicular, layoutSegments);
 

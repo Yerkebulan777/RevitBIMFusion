@@ -107,8 +107,7 @@ internal sealed class TextLayoutEngine(TextLayoutInput _input)
         return (along, perpendicular, alongShifts, order);
     }
 
-    private static XYZ AlongAxis(TextLayoutLine line) =>
-        line.Along.IsZeroLength() ? XYZ.BasisX : VectorHelper.CanonicalGridDirection(line.Along);
+    private static XYZ AlongAxis(TextLayoutLine line) => VectorHelper.CanonicalPlanAxis(line.Along);
 
     private static XYZ PerpendicularAxis(TextLayoutLine line, XYZ along) =>
         line.Perpendicular.IsZeroLength()

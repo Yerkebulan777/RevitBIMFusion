@@ -43,4 +43,7 @@ public static class VectorHelper
 
         return xy;
     }
+
+    /// <summary>Ось плана для построения рамок и раскладки: канонический XY-вектор, при вырожденном входе — <see cref="XYZ.BasisX"/>.</summary>
+    public static XYZ CanonicalPlanAxis(XYZ dir) => dir.IsZeroLength() ? XYZ.BasisX : CanonicalGridDirection(dir);
 }

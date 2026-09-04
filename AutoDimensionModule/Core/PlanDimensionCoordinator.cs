@@ -43,8 +43,6 @@ public static class PlanDimensionCoordinator
 
         try
         {
-            var textWidthMeasurer = new DimensionTextWidthMeasurer(doc, view);
-
             GeometryHelper.ClearRoomPolygonCache();
 
             IList<Element> collected = ViewHelper.CollectVisibleElements(doc, view, _collectCategories);
@@ -66,9 +64,9 @@ public static class PlanDimensionCoordinator
                 {
                     DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: [DimensionTextLayoutSession.PlacedOutlineName]);
 
-                    List<TextOutline> lockedOutlines = ExistingLinearDimensionPolicy.Apply(view, textWidthMeasurer);
+                    List<TextOutline> lockedOutlines = ExistingLinearDimensionPolicy.Apply(view);
 
-                    var layout = new DimensionTextLayoutSession(textWidthMeasurer, hosts, lockedOutlines);
+                    var layout = new DimensionTextLayoutSession(view.Scale, hosts, lockedOutlines);
 
                     DimensionPlacement.CreateDimensionsInOrder(view, layout, perimeterLines, roomLines);
 
