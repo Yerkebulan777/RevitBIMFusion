@@ -23,6 +23,7 @@
     <ItemGroup>
         <Compile Include="..\GeometryUtils\*.cs" Link="GeometryUtils\%(Filename)%(Extension)" />
         <Compile Include="..\CommonUtils\Helpers\StringHelper.cs" Link="CommonUtils\StringHelper.cs" />
+        <Compile Include="..\CommonUtils\FileSystem\DirectoryLocator.cs" Link="CommonUtils\DirectoryLocator.cs" />
         <Compile Include="..\CommonUtils\FileSystem\FileCleaner.cs" Link="CommonUtils\FileCleaner.cs" />
         <Compile Include="..\CommonUtils\FileSystem\FileValidator.cs" Link="CommonUtils\FileValidator.cs" />
         <Compile Include="..\RevitUtils\Helpers\LinkCleanupPolicy.cs" Link="RevitUtils\LinkCleanupPolicy.cs" />

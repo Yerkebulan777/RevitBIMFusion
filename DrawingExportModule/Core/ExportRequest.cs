@@ -13,6 +13,7 @@ public sealed record ExportRequest
     public required ExportType ExportType { get; init; }
     public required string RevitFileName { get; init; }
     public required string BaseDirectory { get; init; }
+    public required string RelativeSubfolder { get; init; }
     public required string SectionName { get; init; }
     public bool IsColorEnabled { get; init; }
 
@@ -24,8 +25,8 @@ public sealed record ExportRequest
             {
                 string exportPath = ExportType switch
                 {
-                    ExportType.Dwg => Path.Combine(BaseDirectory, folderName, RevitFileName),
-                    _ => Path.Combine(BaseDirectory, folderName),
+                    ExportType.Dwg => Path.Combine(BaseDirectory, folderName, RelativeSubfolder, RevitFileName),
+                    _ => Path.Combine(BaseDirectory, folderName, RelativeSubfolder),
                 };
 
                 return DirectoryLocator.EnsureCreated(exportPath);
@@ -67,6 +68,7 @@ public sealed record ExportRequest
             RevitFileName = revitFileName,
             IsColorEnabled = isColorEnabled,
             BaseDirectory = baseDirectory,
+            RelativeSubfolder = DirectoryLocator.GetRelativeSubfolder(revitFilePath, baseDirectory),
             SectionName = sectionName,
             ExportType = exportType,
         };

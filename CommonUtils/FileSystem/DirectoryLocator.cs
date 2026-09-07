@@ -55,6 +55,21 @@ public static class DirectoryLocator
         throw new ArgumentException("Revit file path wrong.", nameof(revitFilePath));
     }
 
+    public static string GetRelativeSubfolder(string revitFilePath, string baseDirectory)
+    {
+        if (Path.GetDirectoryName(revitFilePath) is not string directoryPath)
+        {
+            return string.Empty;
+        }
+
+        string prefix = Path.GetFullPath(baseDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        string fileDir = Path.GetFullPath(directoryPath);
+        return fileDir.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? fileDir[prefix.Length..]
+            : string.Empty;
+    }
+
     /// <summary>
     /// Международный код раздела (ISO 19650-style):
     /// </summary>

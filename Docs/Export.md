@@ -76,15 +76,15 @@ ExportCoordinator.Export(uidoc, request)
 
 ### Папки экспорта (`TryGetExportFolderName`) и итоговые файлы
 
-`ExportDirectory`: DWG — `{Base}/02_DWG/{RevitFileName}` (подпапка проекта), остальные — `{Base}/{папка}`. `OutputFilePath = {ExportDirectory}/{RevitFileName}.{ext}` (создаёт папку).
+`ExportDirectory`: DWG — `{Base}/02_DWG/{relative}/{RevitFileName}` (подпапка проекта), остальные — `{Base}/{папка}/{relative}`. `{relative}` — подпапки RVT относительно раздела (`GetRelativeSubfolder`); пусто, если файл в корне раздела. `OutputFilePath = {ExportDirectory}/{RevitFileName}.{ext}` (создаёт папку).
 
 | Формат | Папка | Итог |
 |---|---|---|
-| PDF | `03_PDF` | `{Base}/03_PDF/{RevitFileName}.pdf` — merge всех листов |
-| DWG | `02_DWG` | `{Base}/02_DWG/{RevitFileName}/` — по одному `*.dwg` на лист |
-| NWC | `05_NWC` | `{Base}/05_NWC/{RevitFileName}.nwc` |
-| IFC | `07_IFC` | `{Base}/07_IFC/{RevitFileName}.ifc` |
-| DATA | `08_DATA` | `{Base}/08_DATA/{RevitFileName}.md` |
+| PDF | `03_PDF` | `{Base}/03_PDF/{relative}/{RevitFileName}.pdf` — merge всех листов |
+| DWG | `02_DWG` | `{Base}/02_DWG/{relative}/{RevitFileName}/` — по одному `*.dwg` на лист |
+| NWC | `05_NWC` | `{Base}/05_NWC/{relative}/{RevitFileName}.nwc` |
+| IFC | `07_IFC` | `{Base}/07_IFC/{relative}/{RevitFileName}.ifc` |
+| DATA | `08_DATA` | `{Base}/08_DATA/{relative}/{RevitFileName}.md` |
 
 ### Temp-каталоги (листовые форматы)
 
