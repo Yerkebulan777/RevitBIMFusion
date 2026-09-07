@@ -32,7 +32,7 @@ public sealed class SheetBrowserComparer(BrowserOrganization org)
     private static ElementId GetSortingParamId(BrowserOrganization org)
     {
 #if REVIT2026
-        // WHY: SortingParameterId устарел в R2026 — leaf из GetSortingParameterIdPath.
+        // SortingParameterId устарел в R2026 — leaf из GetSortingParameterIdPath.
         IList<ElementId> path = org.GetSortingParameterIdPath();
         return path.Count > 0 ? path[path.Count - 1] : ElementId.InvalidElementId;
 #else
