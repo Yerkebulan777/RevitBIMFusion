@@ -56,7 +56,7 @@ public static class GroupHelper
                         _ = doc.Delete(grt.Id);
                     }
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
                 {
                     logger?.LogWarning(ex, "Failed to delete group type {GroupTypeName}", grt.Name);
                 }
@@ -93,7 +93,7 @@ public static class GroupHelper
                     Group newGroup = doc.Create.NewGroup(memberIds);
                     newGroup.GroupType.Name = kvp.Key;
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
                 {
                     logger?.LogError(ex, "Failed to restore group '{GroupName}'", kvp.Key);
                 }

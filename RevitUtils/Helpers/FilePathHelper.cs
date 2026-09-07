@@ -21,9 +21,10 @@ public static class FilePathHelper
                 ModelPath modelPath = document.GetWorksharingCentralModelPath();
                 path = ModelPathUtils.ConvertModelPathToUserVisiblePath(modelPath);
             }
-            catch (Exception)
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
-                throw new Exception($"Не удалось получить центральный путь модели для документа: {document.PathName}");
+                throw new InvalidOperationException(
+                    $"Не удалось получить центральный путь модели для документа: {document.PathName}", ex);
             }
         }
 

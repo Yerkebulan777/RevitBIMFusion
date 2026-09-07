@@ -114,7 +114,8 @@ public static class DebugLineHelper
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
-
+                CommonUtils.Logging.LoggerFactory.CreateLogger(nameof(DebugLineHelper))
+                    .LogWarning(ex, "Debug DetailLine draw failed on view {ViewId}", view.Id);
             }
         }
     }

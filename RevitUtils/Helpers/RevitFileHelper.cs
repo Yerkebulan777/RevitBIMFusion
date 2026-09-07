@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 
 namespace RevitUtils.Helpers;
@@ -40,10 +41,11 @@ public static class RevitFileHelper
                 }
             }
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            // Активный документ нельзя закрыть из Revit API.
-            // ниже все равно завершаем процесс Revit.
+            // Активный документ нельзя закрыть из Revit API — ниже всё равно Kill.
+            CommonUtils.Logging.LoggerFactory.CreateLogger(nameof(RevitFileHelper))
+                .LogWarning(ex, "Close before Kill failed; proceeding with process kill");
         }
         finally
         {

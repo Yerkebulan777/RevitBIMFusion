@@ -24,7 +24,7 @@ public static class FamilyHelper
                 }
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             logger?.LogWarning(ex, "Error getting nested families for parent {ParentId}", parent.Id);
         }

@@ -17,7 +17,11 @@ public static class FileCleaner
         {
             File.Delete(filePath);
         }
-        catch (Exception ex)
+        catch (IOException ex)
+        {
+            logger?.Log(failureLevel, ex, "Error deleting file '{Path}'", filePath);
+        }
+        catch (UnauthorizedAccessException ex)
         {
             logger?.Log(failureLevel, ex, "Error deleting file '{Path}'", filePath);
         }

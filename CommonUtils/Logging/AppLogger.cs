@@ -41,9 +41,13 @@ public sealed class AppLogger : IDisposable
         {
             WriteLine(line);
         }
-        catch
+        catch (IOException)
         {
-            // Сбой журналирования не должен прерывать операцию.
+            // Сбой журналирования не должен прерывать операцию; сюда логировать нельзя.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Сбой журналирования не должен прерывать операцию; сюда логировать нельзя.
         }
     }
 
@@ -110,9 +114,13 @@ public sealed class AppLogger : IDisposable
                 _writer ??= new StreamWriter(_filePath, append: true, _utf8NoBom) { AutoFlush = true };
                 _writer.WriteLine(line);
             }
-            catch
+            catch (IOException)
             {
-                // Ошибка диска не должна прерывать журналирование.
+                // Ошибка диска не должна прерывать операцию; сюда логировать нельзя.
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Ошибка диска не должна прерывать операцию; сюда логировать нельзя.
             }
         }
     }

@@ -30,7 +30,7 @@ public static class ViewHelper
                     view3D.Name = viewName;
                     status = trx.Commit();
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
                 {
                     logger?.LogError(ex, "Failed to create 3D view {ViewId} in document", view3D?.Id);
 

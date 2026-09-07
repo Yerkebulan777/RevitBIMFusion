@@ -29,7 +29,7 @@ public static class ScheduleHelper
 
                 _ = t.Commit();
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
                 logger?.LogError(ex, "Failed to create schedule '{ScheduleName}'", name);
                 _ = t.RollBack();

@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using Microsoft.Extensions.Logging;
 using System.Text;
 
 namespace RevitUtils.Failures;
@@ -113,8 +114,10 @@ public static class FailureService
 
                 output = outputBuilder.ToString();
             }
-            catch (Exception)
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
+                CommonUtils.Logging.LoggerFactory.CreateLogger(nameof(FailureService))
+                    .LogWarning(ex, "Failure preprocessor aborted; continuing transaction");
                 result = FailureProcessingResult.Continue;
             }
         }
