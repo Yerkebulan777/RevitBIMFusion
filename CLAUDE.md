@@ -17,7 +17,7 @@ RevitBIMFusion — Revit add-in (2019–2026): BIM automation, export, WorkerBri
 | 2025–2026 | net8.0-windows |
 
 - `#if NET5_0_OR_GREATER` — только для различий framework API, не для синтаксиса C#
-- Локальная и pre-commit проверка — `Debug.R23`. CI (`build.yml`) собирает решение и гоняет тесты на `Debug.R25` (`-warnaserror`). Полная матрица R19/R23/R26 — вручную перед релизами и изменениями кросс-версионного кода.
+- Локальная и pre-commit проверка — `Debug.R23`. CI (`build.yml`) собирает решение и гоняет тесты на матрице `Debug.R19` / `Debug.R23` / `Debug.R26` (`-warnaserror`).
 
 ### PolySharp — Single C# Syntax for All TFM
 
@@ -45,7 +45,7 @@ dotnet build RevitBIMFusion/RevitBIMFusion.csproj -c "Debug.R23"   # депло�
 
 ## Tests
 
-Единственный тест-проект — `AutoDimensionModule.Tests` (xunit). Тесты всегда **один TFM — `net8.0`**: без мульти-таргета, без конфигураций по Revit-версиям и без `#if REVIT20xx`. Тестируется только чистая логика без Revit API — исходники модулей линкуются `<Compile Include>`; новый тест добавляется в этот же проект, отдельные NET-версии для тестов не заводятся. Запуск: локально `dotnet test AutoDimensionModule.Tests`, в CI — одна конфигурация `Debug.R25` (build.yml).
+Единственный тест-проект — `AutoDimensionModule.Tests` (xunit). Тесты всегда **один TFM — `net8.0`**: без мульти-таргета, без конфигураций по Revit-версиям и без `#if REVIT20xx`. Тестируется только чистая логика без Revit API — исходники модулей линкуются `<Compile Include>`; новый тест добавляется в этот же проект, отдельные NET-версии для тестов не заводятся. Запуск: локально `dotnet test AutoDimensionModule.Tests`, в CI — на каждой конфигурации матрицы `Debug.R19` / `Debug.R23` / `Debug.R26` (build.yml).
 
 ## Architecture
 

@@ -87,9 +87,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # R25 = net8.0-windows7.0 — единственный TFM, где EnableNETAnalyzers=true,
-        # т.е. где CA-правила из .editorconfig реально работают.
-        configuration: [Debug.R25]
+        # R19/R23 — кросс-версионная компиляция (net47/net48, без NET analyzers).
+        # R26 = net8.0-windows7.0 — CA-правила из .editorconfig (EnableNETAnalyzers=true).
+        configuration: [Debug.R19, Debug.R23, Debug.R26]
 
     steps:
       - uses: actions/checkout@v7
