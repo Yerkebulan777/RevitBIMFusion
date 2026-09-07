@@ -89,7 +89,7 @@ ExportCoordinator.Export(uidoc, request)
 
 ### Temp-каталоги (листовые форматы)
 
-`SheetProcessorBase.CreateTempDirectory` → `%TEMP%/RBF-{GUID}` — **уникален на запуск** (GUID), создаётся `EnsureCreated`, удаляется в `finally` (DWG — `Directory.Delete(recursive)`, PDF — тоже + `printer.ResetToDefaults`). Короткое имя ограничивает длину пути для Windows-принтеров; GUID исключает leftover от прошлого сбоя (PDF: Revit «The files already exist!», лог S9 ОРС04). Внутри файлы уникальны по номеру листа: `{ExportName}.pdf` / `{ExportName}.dwg`.
+`SheetProcessorBase.CreateTempDirectory` → `%TEMP%/RBF-{GUID}` — **уникален на запуск** (GUID), создаётся `EnsureCreated`, удаляется в `finally` через `FileCleaner.TryDeleteDirectory` (best-effort: retry при lock, Warning при сбое — не срывает уже успешный экспорт). PDF дополнительно: `printer.ResetToDefaults` в том же `finally` (ошибка реестра — Warning, не Failure). Короткое имя ограничивает длину пути для Windows-принтеров; GUID исключает leftover от прошлого сбоя (PDF: Revit «The files already exist!», лог S9 ОРС04). Внутри файлы уникальны по номеру листа: `{ExportName}.pdf` / `{ExportName}.dwg`.
 
 ### Логи (`CommonUtils.Logging.LogManager`)
 
@@ -112,14 +112,14 @@ ExportCoordinator.Export(uidoc, request)
 5. Лист: `GetElement → ViewSheet` → `ViewportCount` → `ExportName` → печать `SheetPrintHelper.TryPrintSheetToFile` (refresh viewport views → `ViewHelper.TryOpenZoomAndRefreshSheet` (`TryPrepareSheetLayout` hide overlap < 50% → activate + native `ZoomSheetSize` + `RefreshActiveView` + `PumpNativeUi` (`RedrawWindow(RDW_UPDATENOW)` + 100 мс, до 100 циклов при неуспехе)) → `SubmitPrint`) → `FileValidator.VerifyFileWithRetry` (существует, не пуст, разблокирован; ≤ 4 мин 10 с, 500 × 500 мс) → `TempFilePath`.
 6. Инвариант: `printed.Count != sheets.Count` → `Failure` («Сбой печати PDF — напечатано X из Y валидных листов (merge не выполняется)» + «Не напечатаны: …» до 30 + «и ещё N» + причины).
 7. Merge `PdfFilesMerger.TryCombine` (iTextSharp): порядок — Project Browser (`OrderByBrowser`); закладка — `ExportName` на первой странице листа; raster `Medium`; перед merge один лог `PDF merge order…` (`[i/n] Sheet {номер}`); удаление существующего output до записи; неполный/упавший merge → удалить output + `Failure` (про `itextsharp` — отдельный текст про `AssemblyResolver`).
-8. Успех → `Success(finalPath)`; `finally`: `ResetToDefaults` + удаление temp.
+8. Успех → `Success(finalPath)`; `finally` (best-effort): `ResetToDefaults` (ошибка → Warning) + `FileCleaner.TryDeleteDirectory` (не пробрасывает).
 
 ## DWG (`DwgExportProcessor`)
 
 1. Опции фиксированы (`_defaultDwgOptions`): R2007, `TargetUnit` mm, ACIS, `TrueColorPerView`, `MergedViews`, `HideReferencePlane`, `SharedCoords` и др.
 2. Лист: `doc.Export(tempDir, sheetExportName, [SheetId], options)` → `FileValidator.Verify` (файл создан) → нет → Warning `Sheet {№}: DWG file not created: {File}` → false.
 3. `SheetExportService.ExportSheets`: **стоп на первой ошибке листа**; `SuccessCount != TotalCount` → `Failure` («Сбой экспорта DWG — экспортировано X из Y валидных листов (перенос файлов не выполняется)» + причины).
-4. Полный набор → `FileHelper.MoveFiles(tempDir, ExportDirectory, "*.dwg")` (перезапись существующих) → `Success(ExportDirectory)`; `finally` — удаление temp.
+4. Полный набор → `FileHelper.MoveFiles(tempDir, ExportDirectory, "*.dwg")` (перезапись существующих) → `Success(ExportDirectory)`; `finally` — `FileCleaner.TryDeleteDirectory`.
 
 ## NWC (`NwcExportProcessor` + `NwcViewService`)
 
@@ -142,8 +142,8 @@ ExportCoordinator.Export(uidoc, request)
 1. **Нет частичного успеха:** `printed/exported != valid` → `failed` **до** merge/переноса. Текст «X из Y валидных» + причины — `SheetExportService.BuildIncompleteBatchMessage` (общий для PDF/DWG; PDF добавляет список ненапечатанных листов).
 2. `SheetExportService.ExportSheets` — стоп на первой ошибке листа; ошибка листа (false) и исключение фиксируются в `Errors` + лог.
 3. `TempFilePath` выставляется только после успешного `FileValidator.VerifyFileWithRetry`.
-4. Temp-каталог уникален на запуск (GUID в имени) и удаляется в `finally`.
-5. PDF: `ResetToDefaults` в `finally`; первая ошибка группы форматов — конец.
+4. Temp-каталог уникален на запуск (GUID в имени); очистка в `finally` — `FileCleaner.TryDeleteDirectory` (best-effort, не срывает результат).
+5. PDF: `ResetToDefaults` в `finally` best-effort (ошибка → Warning); первая ошибка группы форматов — конец.
 
 ## Форматы-потомки
 

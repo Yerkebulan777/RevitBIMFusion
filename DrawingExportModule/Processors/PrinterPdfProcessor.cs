@@ -74,8 +74,16 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             }
             finally
             {
-                printer.ResetToDefaults();
-                Directory.Delete(tempDir, recursive: true);
+                try
+                {
+                    printer.ResetToDefaults();
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "PDF printer reset to defaults failed: {Printer}", printer.VirtualPrinterName);
+                }
+
+                _ = FileCleaner.TryDeleteDirectory(tempDir, logger);
             }
         }
 
