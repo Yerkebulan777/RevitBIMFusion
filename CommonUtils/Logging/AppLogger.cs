@@ -16,6 +16,10 @@ public sealed class AppLogger : IDisposable
     private StreamWriter? _writer;
     private bool _disposed;
 
+    public string FilePath => _filePath;
+
+    public bool HadWarningOrError { get; private set; }
+
     public AppLogger(string directory)
     {
         _filePath = directory ?? throw new ArgumentNullException(nameof(directory));
@@ -26,6 +30,11 @@ public sealed class AppLogger : IDisposable
     /// <summary>Потокобезопасно записывает сообщение на диск.</summary>
     public void Write(DateTime timestamp, LogLevel level, string logger, string message, Exception? exception)
     {
+        if (level is LogLevel.Warning or LogLevel.Error or LogLevel.Critical)
+        {
+            HadWarningOrError = true;
+        }
+
         string line = FormatLine(timestamp, level, logger, message, exception);
 
         try

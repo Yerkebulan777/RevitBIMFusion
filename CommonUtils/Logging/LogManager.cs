@@ -36,4 +36,35 @@ public static class LogManager
     }
 
 
+    public static void ShutdownAndDiscardIfClean()
+    {
+        AppLogger? previous = Interlocked.Exchange(ref _logger, null);
+        if (previous is null)
+        {
+            return;
+        }
+
+        string path = previous.FilePath;
+        bool clean = !previous.HadWarningOrError;
+
+        try
+        {
+            previous.Dispose();
+            string root = Path.GetFullPath(LogsDirectory)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (clean
+                && Path.GetFullPath(path).StartsWith(
+                    root + Path.DirectorySeparatorChar,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                FileCleaner.DeleteExistsFile(path);
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            // Очистка лога не должна мешать записи результата и завершению процесса.
+        }
+    }
+
+
 }

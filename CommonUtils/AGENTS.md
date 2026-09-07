@@ -33,7 +33,7 @@ Revit-free infra: logging, filesystem, diagnostics. `HandlerRegistry` here (no R
 
 | Type | Purpose |
 |------|---------|
-| `LogManager` | `Initialize(revitFileName, commandText)` → `Logs/{CommandText}/{RevitFileName} {CommandText}.log`; `Shutdown()` |
+| `LogManager` | `Initialize(revitFileName, commandText)` → `Logs/{CommandText}/{RevitFileName} {CommandText}.log`; `Shutdown()`; `ShutdownAndDiscardIfClean()` — Worker: удаляет текущий per-task лог, если не было WRN/ERR/FTL |
 | `AppLogger` | Sync append-per-record file writer |
 | `LoggerFactory` | `CreateLogger<T>()` and category loggers without DI |
 

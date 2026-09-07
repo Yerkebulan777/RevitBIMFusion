@@ -56,6 +56,8 @@ public sealed class WorkerCommandHandler(IReadOnlyList<IWorkerCommand> commands,
 
         (revitResult, message) = WriteResultAndGetOutcome(resultFile, resultFilePath, taskFilePath);
 
+        LogManager.ShutdownAndDiscardIfClean();
+
         RevitFileHelper.CloseRevitApplication(application);
 
         return revitResult;
