@@ -96,31 +96,27 @@ public static class AppServices
     /// <summary>Резолвит хендлер по типу. Вызывается из HandlerRegistry.</summary>
     private static object ResolveHandlerType(Type type)
     {
-        return type == typeof(WorkerCommandHandler)
-            ? new WorkerCommandHandler(_workerCommands!, LoggerFactory.CreateLogger<WorkerCommandHandler>())
-            : type == typeof(AutoDimensionHandler)
-            ? new AutoDimensionHandler()
-            : type == typeof(WallReinforcementHandler)
-            ? new WallReinforcementHandler(LoggerFactory.CreateLogger<WallReinforcementHandler>())
-            : type == typeof(ProjectParametersExportHandler)
-            ? new ProjectParametersExportHandler(_projectParameterFopExporter!, LoggerFactory.CreateLogger<ProjectParametersExportHandler>())
-            : ResolveExportHandler(type);
-    }
-
-    private static object ResolveExportHandler(Type type)
-    {
-        ExportCoordinator coordinator = _exportCoordinator ?? throw new InvalidOperationException($"{nameof(ExportCoordinator)} is not initialized.");
-
-        return type == typeof(ExportPdfHandler)
-            ? new ExportPdfHandler(coordinator, LoggerFactory.CreateLogger<ExportPdfHandler>())
-            : type == typeof(ExportDwgHandler)
-            ? new ExportDwgHandler(coordinator, LoggerFactory.CreateLogger<ExportDwgHandler>())
-            : type == typeof(ExportNwcHandler)
-            ? new ExportNwcHandler(coordinator, LoggerFactory.CreateLogger<ExportNwcHandler>())
-            : type == typeof(ExportIfcHandler)
-            ? new ExportIfcHandler(coordinator, LoggerFactory.CreateLogger<ExportIfcHandler>())
-            : type == typeof(ExportDataHandler)
-            ? new ExportDataHandler(coordinator, LoggerFactory.CreateLogger<ExportDataHandler>())
-            : throw new InvalidOperationException($"Unknown handler type: {type}");
+        return type switch
+        {
+            _ when type == typeof(WorkerCommandHandler)
+                => new WorkerCommandHandler(_workerCommands!, LoggerFactory.CreateLogger<WorkerCommandHandler>()),
+            _ when type == typeof(AutoDimensionHandler)
+                => new AutoDimensionHandler(),
+            _ when type == typeof(WallReinforcementHandler)
+                => new WallReinforcementHandler(LoggerFactory.CreateLogger<WallReinforcementHandler>()),
+            _ when type == typeof(ProjectParametersExportHandler)
+                => new ProjectParametersExportHandler(_projectParameterFopExporter!, LoggerFactory.CreateLogger<ProjectParametersExportHandler>()),
+            _ when type == typeof(ExportPdfHandler)
+                => new ExportPdfHandler(_exportCoordinator!, LoggerFactory.CreateLogger<ExportPdfHandler>()),
+            _ when type == typeof(ExportDwgHandler)
+                => new ExportDwgHandler(_exportCoordinator!, LoggerFactory.CreateLogger<ExportDwgHandler>()),
+            _ when type == typeof(ExportNwcHandler)
+                => new ExportNwcHandler(_exportCoordinator!, LoggerFactory.CreateLogger<ExportNwcHandler>()),
+            _ when type == typeof(ExportIfcHandler)
+                => new ExportIfcHandler(_exportCoordinator!, LoggerFactory.CreateLogger<ExportIfcHandler>()),
+            _ when type == typeof(ExportDataHandler)
+                => new ExportDataHandler(_exportCoordinator!, LoggerFactory.CreateLogger<ExportDataHandler>()),
+            _ => throw new InvalidOperationException($"Unknown handler type: {type}"),
+        };
     }
 }
