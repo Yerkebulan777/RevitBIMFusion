@@ -44,6 +44,7 @@ public static class DirectoryLocator
         }
 
         DirectoryInfo? folderBelowSection = null;
+        DirectoryInfo? folderBelowRvt = null;
         var fileDirectory = new DirectoryInfo(directoryPath);
 
         for (DirectoryInfo? directory = fileDirectory; directory is not null; directory = directory.Parent)
@@ -51,10 +52,13 @@ public static class DirectoryLocator
             if (FindSectionKey(directory.Name) is not null)
             {
                 sectionName = GetProjectSection(directory.Name);
-                subfolder = folderBelowSection?.Name;
+                subfolder = folderBelowSection?.Name.EndsWith("_RVT", StringComparison.OrdinalIgnoreCase) == true
+                    ? folderBelowRvt?.Name
+                    : folderBelowSection?.Name;
                 return directory.FullName;
             }
 
+            folderBelowRvt = folderBelowSection;
             folderBelowSection = directory;
         }
 

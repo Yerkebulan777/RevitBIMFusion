@@ -62,7 +62,7 @@ ExportCoordinator.Export(uidoc, request)
 
 ### База и секции (`DirectoryLocator`, CommonUtils)
 
-`GetBaseDirectory(revitFilePath)` — поиск ключа секции **вверх по родителям** пути RVT (первое совпадение по `EndsWith`, без учёта регистра); не найдено → папка самого RVT. `out subfolder` — одна папка сразу под разделом (`null`, если файл в корне раздела или ключ не найден). `IsColorEnabled = SectionName != "STR"`.
+`GetBaseDirectory(revitFilePath)` — поиск ключа секции **вверх по родителям** пути RVT (первое совпадение по `EndsWith`, без учёта регистра); не найдено → папка самого RVT. `out subfolder` — одна папка сразу под разделом (`null`, если файл в корне раздела или ключ не найден). Если эта папка оканчивается на `_RVT` (`01_RVT` и т.п.) — контейнер моделей: `{relative}` = следующая папка (`…/01_RVT/Пятно_1/file.rvt` → `Пятно_1`); файла прямо в `*_RVT` → `null` (экспорт в корень папки формата). `IsColorEnabled = SectionName != "STR"`.
 
 Источник пути для базы и имени: интерактив — путь **центральной модели** (`FilePathHelper.TryGetWorksharingCentralPath`, в том числе после Detach); недоступен — `doc.PathName`. Headless — `filePath` TaskFile. `RevitFileName` — стем того же пути без `_{пользователь}`. После Detach `PathName` часто пуст до Save: EXPORT опирается на центральный путь.
 
@@ -77,7 +77,7 @@ ExportCoordinator.Export(uidoc, request)
 
 ### Папки экспорта (`TryGetExportFolderName`) и итоговые файлы
 
-`ExportDirectory`: DWG — `{Base}/02_DWG/{relative}/{RevitFileName}` (подпапка проекта), остальные — `{Base}/{папка}/{relative}`. `{relative}` — одна папка сразу под разделом (`out subfolder`); сегмент опускается, если `null`. `OutputFilePath = {ExportDirectory}/{RevitFileName}.{ext}` (создаёт папку).
+`ExportDirectory`: DWG — `{Base}/02_DWG/{relative}/{RevitFileName}` (подпапка проекта), остальные — `{Base}/{папка}/{relative}`. `{relative}` — `out subfolder`; сегмент опускается, если `null`. `OutputFilePath = {ExportDirectory}/{RevitFileName}.{ext}` (создаёт папку).
 
 | Формат | Папка | Итог |
 |---|---|---|
