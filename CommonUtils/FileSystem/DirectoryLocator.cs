@@ -33,10 +33,10 @@ public static class DirectoryLocator
         return false;
     }
 
-    public static string GetBaseDirectory(string revitFilePath, out string sectionName, out string relativeSubfolder)
+    public static string GetBaseDirectory(string revitFilePath, out string sectionName, out string? subfolder)
     {
         sectionName = string.Empty;
-        relativeSubfolder = string.Empty;
+        subfolder = null;
 
         if (Path.GetDirectoryName(revitFilePath) is not string directoryPath)
         {
@@ -51,7 +51,7 @@ public static class DirectoryLocator
             if (FindSectionKey(directory.Name) is not null)
             {
                 sectionName = GetProjectSection(directory.Name);
-                relativeSubfolder = folderBelowSection?.Name ?? string.Empty;
+                subfolder = folderBelowSection?.Name;
                 return directory.FullName;
             }
 

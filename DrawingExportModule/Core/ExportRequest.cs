@@ -13,7 +13,7 @@ public sealed record ExportRequest
     public required ExportType ExportType { get; init; }
     public required string RevitFileName { get; init; }
     public required string BaseDirectory { get; init; }
-    public required string RelativeSubfolder { get; init; }
+    public required string? RelativeSubfolder { get; init; }
     public required string SectionName { get; init; }
     public bool IsColorEnabled { get; init; }
 
@@ -23,11 +23,14 @@ public sealed record ExportRequest
         {
             if (DirectoryLocator.TryGetExportFolderName(ExportType.ToString(), out string folderName))
             {
-                string exportPath = ExportType switch
+                string exportPath = RelativeSubfolder is string subfolder
+                    ? Path.Combine(BaseDirectory, folderName, subfolder)
+                    : Path.Combine(BaseDirectory, folderName);
+
+                if (ExportType == ExportType.Dwg)
                 {
-                    ExportType.Dwg => Path.Combine(BaseDirectory, folderName, RelativeSubfolder, RevitFileName),
-                    _ => Path.Combine(BaseDirectory, folderName, RelativeSubfolder),
-                };
+                    exportPath = Path.Combine(exportPath, RevitFileName);
+                }
 
                 return DirectoryLocator.EnsureCreated(exportPath);
             }
@@ -59,7 +62,7 @@ public sealed record ExportRequest
     /// из пути (с удалением суффикса "_{имя пользователя}", если передан) либо из параметра.</summary>
     public static ExportRequest FromRevitPath(string revitFilePath, ExportType exportType, string? revitFileName = null, string? revitUsername = null)
     {
-        string baseDirectory = DirectoryLocator.GetBaseDirectory(revitFilePath, out string sectionName, out string relativeSubfolder);
+        string baseDirectory = DirectoryLocator.GetBaseDirectory(revitFilePath, out string sectionName, out string? relativeSubfolder);
         revitFileName ??= Path.GetFileNameWithoutExtension(revitFilePath).TrimUserNameSuffix(revitUsername);
         bool isColorEnabled = sectionName is not "STR";
 
