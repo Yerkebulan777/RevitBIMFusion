@@ -81,7 +81,7 @@ Ribbon Auto Dimension → `AutoDimensionCommand` → `PlanDimensionCoordinator.E
 1. Сырые осевые участки `RawWallSegments` + `ColumnAxisSegments` (merge — внутри `PerimeterContour`; геометрия Revit повторно не читается).
 2. Дуги (`WallContourCurveBoxer.BoxCurvedRuns`): связная цепочка ≥2 участков одного SourceId → острый угол по касательным (поворот ≤ 90°), либо хорда (выступ ≤ `ContourCollinearPerpMm`), либо описанный полупрямоугольник.
 3. Направление тонких стен (< `PerimeterContourGuideMinWidthMm` 100 мм) приводится к ближайшей стене ≥ 100 мм (`WallContourThickGuide.AlignThinToThick`, параллель ≤ `ContourParallelToleranceDeg`). Merge коллинеарных: Δperp ≤ `ContourCollinearPerpMm` (500 мм), зазор вдоль оси ≤ `CollinearGapMm` (1000 мм); канон слоя и `SourceId` — у самой толстой стены ≥ 100 мм (иначе у самой длинной).
-4. `WallContourRayCloser.Close` — сопряжение осей (6 стадий):
+4. `WallContourRayCloser.Close` — сопряжение осей (6 стадий; SpurFilter / CornerConjugator / EdgeBuilder):
    1. ориентация осей;
    2. отсев interior spur (торец у внутренности чужой оси без L-соседа) → `Dropped`;
    3. попарное сопряжение углов: все непараллельные пары, ближайшее пересечение к концу при повороте [30°, 150°] (`|sin| ≥ ContourMinTurnSin`) и ±`ContourRayMaxExtensionMm` (1500 мм);

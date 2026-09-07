@@ -12,7 +12,11 @@
 | `WallContourCurveBoxer.cs` | Дуга → описанные прямые: острый угол по касательным (поворот ≤ 90°), полупрямоугольник (апсида/эркер) либо хорда (выступ ≤ порога); до merge |
 | `WallContourSegmentMerger.cs` | Слияние коллинеарных осей (Δperp + зазор проекций вдоль оси); направление/SourceId слоя — стена ≥ minGuideWidth |
 | `WallContourThickGuide.cs` | Тонкая обшивка: направление оси к ближайшей стене ≥ minGuideWidth (sin параллели как у контура) |
-| `WallContourRayCloser.cs` | Пайплайн: ориентация → отсев interior spur → сопряжение углов (все непараллельные пары, ближайшее пересечение к торцам, поворот [30°, 150°]) → hang↔hang bridge по торцам → рёбра (T-стыки и parallel-stub дуги отбрасываются) → переклассификация hang→spur |
+| `WallContourRayCloser.cs` | Оркестратор `Close`: ориентация → SpurFilter → CornerConjugator → EdgeBuilder → SpurFilter (hang→spur) |
+| `WallContourRayCloserTypes.cs` | Внутренние типы пайплайна: `OrientedSegment`, `CornerParams`, `EdgeBuildResult`, `InteriorTStub` |
+| `WallContourSpurFilter.cs` | Cleanup шпор: `DropInteriorSpurs` до conjugacy + `ReclassifyInteriorHangSpurs` после рёбер; T-стык / L-сосед |
+| `WallContourCornerConjugator.cs` | Сопряжение углов: все непараллельные пары (ближайшее пересечение к торцам, поворот [30°, 150°]) + hang↔hang bridge |
+| `WallContourEdgeBuilder.cs` | Рёбра из параметров углов: T-стыки и parallel-stub дуги → Dropped; иначе сторона / hang |
 | `WallContourTipStitcher.cs` | Fallback: facade-extend (чёрные прямые) + tip↔tip / пересечение в ±ray → кольцо |
 | `PlanarMath.cs` | Общая 2D-математика: пересечение отрезков (`SegmentsProperlyIntersect` — строго внутренности; параллель/торец не пересечение), расстояние до прямой, shoelace, точка в полигоне (`IsPointInsidePolygon`, в т.ч. polygon-with-holes), полоса вдоль оси, near-endpoint, interior/near-interior on-segment; 2D-cross — `CrossZ` |
 | `VectorHelper.cs` | Векторные предикаты на нативном `XYZ`: `IsParallel` (`CrossProduct.IsAlmostEqualTo`, в т.ч. встречные), `IsPerpendicular`, `AreCoDirectional` (`IsAlmostEqualTo`, без 180°), `CalculateCentroid`, `CanonicalGridDirection`. Room-конвейер и грани стен/колонн. Merge коллинеарных — `SegmentMergePredicate` |
