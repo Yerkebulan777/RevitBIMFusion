@@ -59,7 +59,7 @@ public sealed record ExportRequest
     /// из пути (с удалением суффикса "_{имя пользователя}", если передан) либо из параметра.</summary>
     public static ExportRequest FromRevitPath(string revitFilePath, ExportType exportType, string? revitFileName = null, string? revitUsername = null)
     {
-        string baseDirectory = DirectoryLocator.GetBaseDirectory(revitFilePath, out string sectionName);
+        string baseDirectory = DirectoryLocator.GetBaseDirectory(revitFilePath, out string sectionName, out string relativeSubfolder);
         revitFileName ??= Path.GetFileNameWithoutExtension(revitFilePath).TrimUserNameSuffix(revitUsername);
         bool isColorEnabled = sectionName is not "STR";
 
@@ -68,7 +68,7 @@ public sealed record ExportRequest
             RevitFileName = revitFileName,
             IsColorEnabled = isColorEnabled,
             BaseDirectory = baseDirectory,
-            RelativeSubfolder = DirectoryLocator.GetRelativeSubfolder(revitFilePath, baseDirectory),
+            RelativeSubfolder = relativeSubfolder,
             SectionName = sectionName,
             ExportType = exportType,
         };

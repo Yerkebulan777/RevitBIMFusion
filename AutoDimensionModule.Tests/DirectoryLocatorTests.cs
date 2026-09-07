@@ -7,54 +7,37 @@ public class DirectoryLocatorTests
 {
     private const string SectionRoot = @"C:\proj\Bldg_AR";
 
-    [Fact]
-    public void GetRelativeSubfolderIsEmptyWhenRvtIsInSectionRoot()
+    [Theory]
+    [InlineData("file.rvt", "")]
+    [InlineData("TowerA/file.rvt", "TowerA")]
+    [InlineData("TowerA/Phase1/file.rvt", "TowerA")]
+    public void GetBaseDirectoryReturnsRelativeSubfolderUnderSection(string rvtUnderSection, string expectedRelative)
     {
-        string relative = DirectoryLocator.GetRelativeSubfolder(
-            Path.Combine(SectionRoot, "file.rvt"),
-            SectionRoot);
-
-        Assert.Equal(string.Empty, relative);
-    }
-
-    [Fact]
-    public void GetRelativeSubfolderMirrorsOneLevelUnderSection()
-    {
-        string relative = DirectoryLocator.GetRelativeSubfolder(
-            Path.Combine(SectionRoot, "TowerA", "file.rvt"),
-            SectionRoot);
-
-        Assert.Equal("TowerA", relative);
-    }
-
-    [Fact]
-    public void GetRelativeSubfolderMirrorsNestedFoldersUnderSection()
-    {
-        string relative = DirectoryLocator.GetRelativeSubfolder(
-            Path.Combine(SectionRoot, "TowerA", "Phase1", "file.rvt"),
-            SectionRoot);
-
-        Assert.Equal(Path.Combine("TowerA", "Phase1"), relative);
-    }
-
-    [Fact]
-    public void GetRelativeSubfolderIsEmptyWhenPathIsOutsideBase()
-    {
-        string relative = DirectoryLocator.GetRelativeSubfolder(
-            @"C:\other\file.rvt",
-            SectionRoot);
-
-        Assert.Equal(string.Empty, relative);
-    }
-
-    [Fact]
-    public void GetBaseDirectoryKeepsSectionRootWhenRvtIsInSubfolder()
-    {
+        string rvtPath = Path.Combine(SectionRoot, rvtUnderSection.Replace('/', Path.DirectorySeparatorChar));
         string baseDirectory = DirectoryLocator.GetBaseDirectory(
-            Path.Combine(SectionRoot, "TowerA", "file.rvt"),
-            out string sectionName);
+            rvtPath,
+            out string sectionName,
+            out string relativeSubfolder);
 
         Assert.Equal(SectionRoot, baseDirectory);
         Assert.Equal("ARC", sectionName);
+        Assert.Equal(expectedRelative.Replace('/', Path.DirectorySeparatorChar), relativeSubfolder);
+    }
+
+    [Theory]
+    [InlineData(@"C:\proj\NoSection\TowerA\file.rvt")]
+    [InlineData(@"C:\work\My_AR_Archive\TowerA\file.rvt")]
+    public void GetBaseDirectoryUsesFileFolderWhenNoSectionKey(string rvtPath)
+    {
+        string fileFolder = Path.GetDirectoryName(rvtPath)!;
+
+        string baseDirectory = DirectoryLocator.GetBaseDirectory(
+            rvtPath,
+            out string sectionName,
+            out string relativeSubfolder);
+
+        Assert.Equal(fileFolder, baseDirectory);
+        Assert.Equal("BIM", sectionName);
+        Assert.Equal(string.Empty, relativeSubfolder);
     }
 }

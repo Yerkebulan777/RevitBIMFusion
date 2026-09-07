@@ -33,41 +33,33 @@ public static class DirectoryLocator
         return false;
     }
 
-    public static string GetBaseDirectory(string revitFilePath, out string sectionName)
+    public static string GetBaseDirectory(string revitFilePath, out string sectionName, out string relativeSubfolder)
     {
-        if (Path.GetDirectoryName(revitFilePath) is string directoryPath)
-        {
-            var fileDirectory = new DirectoryInfo(directoryPath);
+        sectionName = string.Empty;
+        relativeSubfolder = string.Empty;
 
-            for (DirectoryInfo? directory = fileDirectory; directory is not null; directory = directory.Parent)
-            {
-                if (FindSectionKey(directory.Name) is not null)
-                {
-                    sectionName = GetProjectSection(directory.Name);
-                    return directory.FullName;
-                }
-            }
-
-            sectionName = GetProjectSection(fileDirectory.Name);
-            return fileDirectory.FullName;
-        }
-
-        throw new ArgumentException("Revit file path wrong.", nameof(revitFilePath));
-    }
-
-    public static string GetRelativeSubfolder(string revitFilePath, string baseDirectory)
-    {
         if (Path.GetDirectoryName(revitFilePath) is not string directoryPath)
         {
-            return string.Empty;
+            throw new ArgumentException("Revit file path wrong.", nameof(revitFilePath));
         }
 
-        string prefix = Path.GetFullPath(baseDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-            + Path.DirectorySeparatorChar;
-        string fileDir = Path.GetFullPath(directoryPath);
-        return fileDir.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-            ? fileDir[prefix.Length..]
-            : string.Empty;
+        DirectoryInfo? folderBelowSection = null;
+        var fileDirectory = new DirectoryInfo(directoryPath);
+
+        for (DirectoryInfo? directory = fileDirectory; directory is not null; directory = directory.Parent)
+        {
+            if (FindSectionKey(directory.Name) is not null)
+            {
+                sectionName = GetProjectSection(directory.Name);
+                relativeSubfolder = folderBelowSection?.Name ?? string.Empty;
+                return directory.FullName;
+            }
+
+            folderBelowSection = directory;
+        }
+
+        sectionName = GetProjectSection(fileDirectory.Name);
+        return fileDirectory.FullName;
     }
 
     /// <summary>
@@ -92,11 +84,12 @@ public static class DirectoryLocator
         {
             string sectionKey = _sectionSearchKeys[idx];
 
-            if (sectionName.Contains(sectionKey, StringComparison.OrdinalIgnoreCase))
+            if (sectionName.EndsWith(sectionKey, StringComparison.OrdinalIgnoreCase))
             {
                 return sectionKey;
             }
         }
+
         return null;
     }
 

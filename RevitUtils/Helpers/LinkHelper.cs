@@ -57,7 +57,7 @@ public static class LinkHelper
 
         ModelPath modelPath = externalFileReference.GetAbsolutePath();
         string linkPath = ModelPathUtils.ConvertModelPathToUserVisiblePath(modelPath);
-        string path = DirectoryLocator.GetBaseDirectory(linkPath, out string sectionName);
+        string path = DirectoryLocator.GetBaseDirectory(linkPath, out string sectionName, out _);
         logger?.LogDebug("Get link section by path: {Path} -> {SectionName} ", path, sectionName);
 
         // Для секции КЖ удаляем все связи кроме раздела электрики (если она загружена)

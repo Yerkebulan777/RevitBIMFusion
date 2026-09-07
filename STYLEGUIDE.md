@@ -376,13 +376,13 @@ catch { }
 
 ```csharp
 // ✗ — GetBaseDirectory(path) walks the directory tree twice
-string baseDirectory = DirectoryLocator.GetBaseDirectory(path, out string _);
-_ = DirectoryLocator.GetBaseDirectory(path, out string sectionName);
+string baseDirectory = DirectoryLocator.GetBaseDirectory(path, out string _, out _);
+_ = DirectoryLocator.GetBaseDirectory(path, out string sectionName, out _);
 BaseDirectory = baseDirectory,
 IsColorEnabled = DirectoryLocator.IsColorSection(sectionName),
 
 // ✓ — sectionName computed once, reused
-string baseDirectory = DirectoryLocator.GetBaseDirectory(path, out string sectionName);
+string baseDirectory = DirectoryLocator.GetBaseDirectory(path, out string sectionName, out _);
 BaseDirectory = baseDirectory,
 IsColorEnabled = DirectoryLocator.IsColorSection(sectionName),
 ```

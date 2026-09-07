@@ -11,10 +11,7 @@ using WorkerBridge.Services;
 namespace RevitBIMFusion.Commands;
 
 /// <summary>Экспорт активного документа в один формат. XML не пишется; пользователю — те же поля ResultFile, что у Worker.</summary>
-public abstract class ExportCommandHandler(
-    ExportCoordinator exportCoordinator,
-    ExportType exportType,
-    ILogger logger) : IApplicationCommandHandler
+public abstract class ExportCommandHandler(ExportCoordinator exportCoordinator, ExportType exportType, ILogger logger) : IApplicationCommandHandler
 {
     public Result Execute(ExternalCommandData commandData, out string message)
     {
@@ -39,10 +36,7 @@ public abstract class ExportCommandHandler(
             result = exportCoordinator.Export(uidoc, request);
         }
 
-        ResultFile outcome = ResultFileMapper.FromExport(
-            result,
-            FilePathHelper.TryGetWorksharingCentralPath(uidoc.Document),
-            linkWarnings);
+        ResultFile outcome = ResultFileMapper.FromExport(result, FilePathHelper.TryGetWorksharingCentralPath(uidoc.Document), linkWarnings);
         (Result revitResult, message) = Present(outcome);
         return revitResult;
     }

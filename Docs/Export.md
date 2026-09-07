@@ -61,7 +61,7 @@ ExportCoordinator.Export(uidoc, request)
 
 ### База и секции (`DirectoryLocator`, CommonUtils)
 
-`GetBaseDirectory(revitFilePath)` — поиск ключа секции **вверх по родителям** пути RVT (первое совпадение по `Contains`, без учёта регистра); не найдено → папка самого RVT. `IsColorEnabled = SectionName != "STR"`.
+`GetBaseDirectory(revitFilePath)` — поиск ключа секции **вверх по родителям** пути RVT (первое совпадение по `EndsWith`, без учёта регистра); не найдено → папка самого RVT. `out relativeSubfolder` — одна папка сразу под разделом (пусто, если файл в корне раздела). `IsColorEnabled = SectionName != "STR"`.
 
 Источник пути для базы: интерактив — путь **центральной модели** (`FilePathHelper.TryGetWorksharingCentralPath`, в том числе после Detach); недоступен — `doc.PathName`. Headless — `filePath` TaskFile. После Detach `PathName` часто пуст до Save: EXPORT опирается на центральный путь.
 
@@ -76,7 +76,7 @@ ExportCoordinator.Export(uidoc, request)
 
 ### Папки экспорта (`TryGetExportFolderName`) и итоговые файлы
 
-`ExportDirectory`: DWG — `{Base}/02_DWG/{relative}/{RevitFileName}` (подпапка проекта), остальные — `{Base}/{папка}/{relative}`. `{relative}` — подпапки RVT относительно раздела (`GetRelativeSubfolder`); пусто, если файл в корне раздела. `OutputFilePath = {ExportDirectory}/{RevitFileName}.{ext}` (создаёт папку).
+`ExportDirectory`: DWG — `{Base}/02_DWG/{relative}/{RevitFileName}` (подпапка проекта), остальные — `{Base}/{папка}/{relative}`. `{relative}` — одна папка сразу под разделом (`out relativeSubfolder`); пусто, если файл в корне раздела. `OutputFilePath = {ExportDirectory}/{RevitFileName}.{ext}` (создаёт папку).
 
 | Формат | Папка | Итог |
 |---|---|---|
