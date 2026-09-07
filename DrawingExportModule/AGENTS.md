@@ -38,11 +38,11 @@ ExportCommandHandler ──┴→ ExportCoordinator.Export → CanExport → IEx
 | `Processors/DwgExportProcessor.cs` | DWG: экспорт в temp → `FileHelper.MoveFiles` в `{Base}/02_DWG/{RevitFileName}/` при полном наборе |
 | `Processors/NwcExportProcessor.cs` | NWC через `NwcViewService` (3D-вид) → `{Base}/05_NWC/{RevitFileName}.nwc` |
 | `Processors/IfcExportProcessor.cs` | IFC2x3 в транзакции → `{Base}/07_IFC/{RevitFileName}.ifc` |
-| `Processors/DataExportProcessor.cs` | Markdown-снимок элементов → `{Base}/08_DATA/{RevitFileName}.md` |
+| `Processors/DataExportProcessor.cs` | Markdown: листы `GetSheetModels` (Project Browser) + снимок элементов → `{Base}/08_DATA/{RevitFileName}.md` |
 | `Services/SheetExportService.cs` | `ExportSheets` — пакетный цикл листов (стоп на первой ошибке, ошибки в `Errors` + лог), `BuildIncompleteBatchMessage` |
-| `Services/PdfFilesMerger.cs` | Merge PDF по порядку Project Browser, закладки `ExportName` |
+| `Services/PdfFilesMerger.cs` | Merge PDF в порядке `GetSheetModels` (Project Browser / `SheetBrowserSorter`), закладки `ExportName` |
 | `Services/NwcViewService.cs` | 3D-вид для NWC (reuse при точном совпадении имени, cleanup при неудаче) |
-| `Services/ElementDataExporter.cs`, `ElementDataAggregator.cs` | DATA: категории → (категория, тип) → параметры, Markdown |
+| `Services/ElementDataExporter.cs` | DATA: таблица листов `GetSheetModels` + категории → (категория, тип) → параметры, Markdown |
 | `Infrastructure/VirtualPrinterQueue.cs` | Мьютексы `Global\VirtualPrinter{Имя}`, случайный старт сканирования, ожидание 5 мин |
 | `Infrastructure/SheetFormatGrouper.cs` | ГОСТ/ISO A0–A4 + удлинённые, допуск 3 мм, группы (формат, ориентация) |
 | `Infrastructure/PrintSettingsManager.cs`, `PaperSizeManager.cs` | Настройка печати и размера бумаги принтера |

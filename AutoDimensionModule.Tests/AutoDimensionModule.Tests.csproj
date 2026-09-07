@@ -23,12 +23,14 @@
     <ItemGroup>
         <Compile Include="..\GeometryUtils\*.cs" Link="GeometryUtils\%(Filename)%(Extension)" />
         <Compile Include="..\CommonUtils\Helpers\StringHelper.cs" Link="CommonUtils\StringHelper.cs" />
+        <Compile Include="..\CommonUtils\Helpers\NaturalStringComparer.cs" Link="CommonUtils\NaturalStringComparer.cs" />
         <Compile Include="..\CommonUtils\FileSystem\DirectoryLocator.cs" Link="CommonUtils\DirectoryLocator.cs" />
         <Compile Include="..\CommonUtils\FileSystem\FileCleaner.cs" Link="CommonUtils\FileCleaner.cs" />
         <Compile Include="..\CommonUtils\Logging\AppLogger.cs" Link="CommonUtils\AppLogger.cs" />
         <Compile Include="..\CommonUtils\Logging\LogManager.cs" Link="CommonUtils\LogManager.cs" />
         <Compile Include="..\CommonUtils\FileSystem\FileValidator.cs" Link="CommonUtils\FileValidator.cs" />
         <Compile Include="..\RevitUtils\Helpers\LinkCleanupPolicy.cs" Link="RevitUtils\LinkCleanupPolicy.cs" />
+        <Compile Include="..\RevitUtils\Models\SheetBrowserSorter.cs" Link="RevitUtils\SheetBrowserSorter.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomLineCornerJoin.cs" Link="Services\RoomLineCornerJoin.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomBoundaryPlanProbe.cs" Link="Services\RoomBoundaryPlanProbe.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomHoleGridReach.cs" Link="Services\RoomHoleGridReach.cs" />

@@ -41,11 +41,11 @@ ExportCoordinator.Export(uidoc, request)
 **Листовые (PDF/DWG)** — `SheetProcessorBase.Execute`:
 
 1. `DirectoryLocator.EnsureCreated(request.ExportDirectory)` — выходная папка создаётся до экспорта.
-2. `SheetModelHelper.GetSheetModels` — валидные листы: видимы в текущей Browser Organization, `CanBePrinted`, не placeholder, есть title block, номер < 1000 (цифры/`.`/`,`), группа Browser Organization без `#`. Имя листа нормализуется (`GetSafeFileName` + `NormalizeLength`). Порядок — Project Browser (`OrderByBrowser`), fallback — `SheetNumber`+`Name`.
+2. `SheetModelHelper.GetSheetModels` — валидные листы: видимы в текущей Browser Organization, `CanBePrinted`, не placeholder, есть title block. Отсев **до сортировки**, в одном проходе: номер < 1000 (цифры/`.`/`,`) сразу; имя любой папки `GetFolderItems` с `#` — лист выбрасывается в том же обходе (штамп и ключ сортировки не считаются); затем штамп. Имя листа нормализуется (`GetSafeFileName` + `NormalizeLength`). Порядок — Project Browser (tes-linked `SheetBrowserSorter`): **имена папок** `GetFolderItems` (как в браузере, любая схема группировки) → значение параметра сортировки (`AsValueString`) → `SortingOrder`. Сравнение строк — `NaturalStringComparer` (`StrCmpLogicalW`, как Проводник / браузер Revit: `АР-2` перед `АР-10`). Fallback без организации — `SheetNumber` тем же comparer. Регрессия — `AutoDimensionModule.Tests/SheetBrowserSorterTests.cs`.
 3. Нет валидных листов → `Failure("No valid sheets found")`.
 4. `ExportCore` (шаги формата ниже).
 
-**Не-листовые (NWC/IFC/DATA)** — `Execute` переопределён полностью, листы не участвуют.
+**Не-листовые (NWC/IFC)** — `Execute` переопределён полностью, листы не участвуют. DATA — снимок элементов **плюс** таблица валидных листов из того же `GetSheetModels` (отсев и порядок как у PDF/DWG).
 
 ## Стандарт имени листа (`BuildSheetExportName`)
 
@@ -113,7 +113,7 @@ ExportCoordinator.Export(uidoc, request)
 4. Группы по очереди; **первая ошибка группы — конец выполнения** (остальные не печатаются, merge не вызывается).
 5. Лист: `GetElement → ViewSheet` → `ViewportCount` → `ExportName` → печать `SheetPrintHelper.TryPrintSheetToFile` (refresh viewport views → `ViewHelper.TryOpenZoomAndRefreshSheet` (`TryPrepareSheetLayout` hide overlap < 50% → activate + native `ZoomSheetSize` + `RefreshActiveView` + `PumpNativeUi` (`RedrawWindow(RDW_UPDATENOW)` + 100 мс, до 100 циклов при неуспехе)) → `SubmitPrint`) → `FileValidator.VerifyFileWithRetry` (существует, не пуст, разблокирован; ≤ 4 мин 10 с, 500 × 500 мс) → `TempFilePath`.
 6. Инвариант: `printed.Count != sheets.Count` → `Failure` («Сбой печати PDF — напечатано X из Y валидных листов (merge не выполняется)» + «Не напечатаны: …» до 30 + «и ещё N» + причины).
-7. Merge `PdfFilesMerger.TryCombine` (iTextSharp): порядок — Project Browser (`OrderByBrowser`); закладка — `ExportName` на первой странице листа; raster `Medium`; перед merge один лог `PDF merge order…` (`[i/n] Sheet {номер}`); удаление существующего output до записи; неполный/упавший merge → удалить output + `Failure` (про `itextsharp` — отдельный текст про `AssemblyResolver`).
+7. Merge `PdfFilesMerger.TryCombine` (iTextSharp): порядок — тот же список, что `GetSheetModels` (`SheetBrowserSorter` / Project Browser); печать группами формата его не переставляет (`printed` = фильтр `sheets`); закладка — `ExportName` на первой странице листа; raster `Medium`; перед merge один лог `PDF merge order…` (`[i/n] Sheet {номер}`); удаление существующего output до записи; неполный/упавший merge → удалить output + `Failure` (про `itextsharp` — отдельный текст про `AssemblyResolver`).
 8. Успех → `Success(finalPath)`; `finally` (best-effort): `ResetToDefaults` (ошибка → Warning) + `FileCleaner.TryDeleteDirectory` (не пробрасывает).
 
 ## DWG (`DwgExportProcessor`)
@@ -135,9 +135,11 @@ ExportCoordinator.Export(uidoc, request)
 - **Требует открытой транзакции** — иначе `ModificationOutsideTransactionException` (в отличие от DWG/NWC/PDF): `Transaction Start → Export → Commit`.
 - `FileValidator.Verify` → `Success` / `Failure`.
 
-## DATA (`DataExportProcessor` + `ElementDataExporter`/`ElementDataAggregator`)
+## DATA (`DataExportProcessor` + `ElementDataExporter`)
 
-- Категории → фильтр, группировка по (категория, тип), имена параметров; Markdown `# Element Data Export` + `export_time` (UTC); размер файла — в лог.
+1. `GetSheetModels` — тот же отсев и порядок Project Browser, что PDF/DWG (`#` в папке, номер < 1000). Пустой список листов не срывает DATA (остаётся снимок элементов).
+2. Markdown: `# Element Data Export` + `export_time` (UTC) + `sheets: N`; секция `## Sheets (Project Browser)` — таблица `# | number | name | group` в порядке `GetSheetModels`; затем снимок элементов (категория → тип → параметры). `ViewSheet` в агрегат не входят — только таблица листов (отсеянные `#` / ≥ 1000 в файл не попадают).
+3. `File.WriteAllText` → размер файла и число листов — в лог.
 
 ## Инварианты (листовые форматы)
 

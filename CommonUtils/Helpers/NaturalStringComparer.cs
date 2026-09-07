@@ -17,7 +17,7 @@ public sealed class NaturalStringComparer : IComparer<string>
         x is null ? y is null ? 0 : -1 : y is null ? 1 : StrCmpLogicalW(x, y);
 
     // Только Windows: shlwapi.dll есть в любой поддерживаемой ОС (Revit работает только на Windows).
-    // В net8-тесты файл не линковать — на Linux-раннере вызов упадёт DllNotFoundException.
+    // tes-link: CI и локальные тесты — Windows (shlwapi). Linux-раннер — не линковать.
     [DllImport("shlwapi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern int StrCmpLogicalW(string psz1, string psz2);
 }

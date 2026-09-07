@@ -16,7 +16,6 @@ public sealed class DataExportProcessor(ILogger<DataExportProcessor> logger, Ele
         logger.LogInformation("Starting element data export for {FileName}", request.RevitFileName);
 
         string outputPath = request.OutputFilePath!;
-
         exporter.Export(uidoc.Document, outputPath);
 
         long sizeBytes = new FileInfo(outputPath).Length;

@@ -1,6 +1,8 @@
 using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
+using RevitUtils.Helpers;
+using RevitUtils.Models;
 using System.Text;
 
 namespace DrawingExportModule.Services;
@@ -10,6 +12,8 @@ public sealed class ElementDataExporter(ILogger<ElementDataExporter> logger)
 {
     public void Export(Document doc, string outputPath)
     {
+        IReadOnlyList<SheetModel> sheets = [.. SheetModelHelper.GetSheetModels(doc)];
+
         string? directory = Path.GetDirectoryName(outputPath);
         if (!string.IsNullOrEmpty(directory))
         {
@@ -24,6 +28,7 @@ public sealed class ElementDataExporter(ILogger<ElementDataExporter> logger)
         IEnumerable<ElementSummary> summaries = doc.CollectElements()
             .WherePasses(categoryFilter)
             .WhereElementIsNotElementType()
+            .Where(element => element is not ViewSheet)
             .Select(element => ToSummary(element, typeNameCache));
 
         List<CategoryTypeGroup> groups = GroupByCategoryAndType(summaries);
@@ -32,13 +37,14 @@ public sealed class ElementDataExporter(ILogger<ElementDataExporter> logger)
         string markdown = BuildMarkdown(
             Path.GetFileName(doc.PathName),
             DateTime.UtcNow,
+            sheets,
             groups,
             totalElements);
 
         File.WriteAllText(outputPath, markdown);
 
-        logger.LogInformation("Element data exported: {Path} ({Groups} groups, {Count} elements)",
-            outputPath, groups.Count, totalElements);
+        logger.LogInformation("Element data exported: {Path} ({Groups} groups, {Count} elements, {Sheets} sheets)",
+            outputPath, groups.Count, totalElements, sheets.Count);
     }
 
     private static ElementSummary ToSummary(Element element, Dictionary<ElementId, string?> typeNameCache)
@@ -105,7 +111,12 @@ public sealed class ElementDataExporter(ILogger<ElementDataExporter> logger)
         return [.. groups.Values.OrderByDescending(g => g.Count)];
     }
 
-    private static string BuildMarkdown(string revitFileName, DateTime exportTimeUtc, IReadOnlyList<CategoryTypeGroup> groups, int totalElements)
+    private static string BuildMarkdown(
+        string revitFileName,
+        DateTime exportTimeUtc,
+        IReadOnlyList<SheetModel> sheets,
+        IReadOnlyList<CategoryTypeGroup> groups,
+        int totalElements)
     {
         var sb = new StringBuilder();
         _ = sb.AppendLine("# Element Data Export");
@@ -113,6 +124,19 @@ public sealed class ElementDataExporter(ILogger<ElementDataExporter> logger)
         _ = sb.AppendLine($"- export_time: {exportTimeUtc:O}");
         _ = sb.AppendLine($"- revit_file: {revitFileName}");
         _ = sb.AppendLine($"- total_elements: {totalElements}");
+        _ = sb.AppendLine($"- sheets: {sheets.Count}");
+        _ = sb.AppendLine();
+        _ = sb.AppendLine("## Sheets (Project Browser)");
+        _ = sb.AppendLine();
+        _ = sb.AppendLine("| # | number | name | group |");
+        _ = sb.AppendLine("|---|---|---|---|");
+
+        for (int i = 0; i < sheets.Count; i++)
+        {
+            SheetModel sheet = sheets[i];
+            _ = sb.AppendLine($"| {i + 1} | {sheet.SheetNumber} | {sheet.SheetName} | {sheet.OrganizationGroupName} |");
+        }
+
         _ = sb.AppendLine();
         _ = sb.AppendLine("| category | type | count | parameters |");
         _ = sb.AppendLine("|---|---|---|---|");
