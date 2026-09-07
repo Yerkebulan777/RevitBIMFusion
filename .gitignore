@@ -25,9 +25,8 @@ obj/
 .superpowers/
 .worktrees/
 
-# Qodana scan output (regenerable CI artifact); baseline qodana.sarif.json остаётся в репозитории — на него ссылается .github/workflows/qodana.yml
+# SARIF and scan outputs
 *.sarif.json
-!qodana.sarif.json
 
 # Tool/agent runtime state (SQLite cache, per-session plans)
 .freebuff/

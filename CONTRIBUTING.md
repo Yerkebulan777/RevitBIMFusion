@@ -69,7 +69,6 @@ See [`STYLEGUIDE.md`](STYLEGUIDE.md) for coding conventions.
 ### 1. Build and CI
 
 - [ ] CI build (`Debug.R25`, `-warnaserror`) passes with 0 errors.
-- [ ] Qodana analysis on `Debug.R26` introduces no new problems beyond `qodana.sarif.json`. Update the baseline when existing findings are fixed.
 - [ ] Full `Debug.R19`/`Debug.R23`/`Debug.R26` matrix was run manually when the change affects target-specific code or a release.
 - [ ] `dotnet format --verify-no-changes` passes if CI didn't already check.
 
