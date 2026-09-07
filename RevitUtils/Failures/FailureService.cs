@@ -116,9 +116,12 @@ public static class FailureService
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
+                // WHY: обработчик сам сломался — модель могла быть частично изменена;
+                // Continue отдал бы решение Revit, rollback безопаснее.
                 CommonUtils.Logging.LoggerFactory.CreateLogger(nameof(FailureService))
-                    .LogWarning(ex, "Failure preprocessor aborted; continuing transaction");
-                result = FailureProcessingResult.Continue;
+                    .LogError(ex, "Failure preprocessor aborted; rolling back transaction");
+                output = outputBuilder.ToString();
+                result = FailureProcessingResult.ProceedWithRollBack;
             }
         }
 
