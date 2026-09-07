@@ -70,6 +70,6 @@ Wrapper methods: only per [`STYLEGUIDE.md → Wrapper methods`](../STYLEGUIDE.md
 
 ### Dialogs
 
-`RevitDialogMonitor`: 3 s visible, then safe auto-click. Caption, класс окна, тело и все кнопки в лог (`Class={WindowClass}`, `Revit dialog text` / `Revit dialog buttons`: HWND и MSAA DirectUI). Reference: [RevitBatchProcessor scripts](https://github.com/bvn-architecture/RevitBatchProcessor/tree/master/BatchRvtUtil/Scripts). Ambiguous → leave open.
+`RevitDialogMonitor`: 3 s visible, then safe auto-click. Caption, класс окна, тело и все кнопки в лог (`Class={WindowClass}`, `Revit dialog text` / `Revit dialog buttons`). Тело: Win32 (`GetWindowText` / `WM_GETTEXT`) + MSAA по диалогу и `DirectUIHWND`; `DISP_E_MEMBERNOTFOUND` на корневом `accName` не обрывает обход детей. Reference: [RevitBatchProcessor scripts](https://github.com/bvn-architecture/RevitBatchProcessor/tree/master/BatchRvtUtil/Scripts). Ambiguous → leave open.
 
 `LinkHelper.ManageDocumentLinks` — called by `TaskExecutor` after doc open (секция + невыгруженные связи). Дедуп связей: сначала снимок `ElementId` через `ToElementIds()`, потом `Delete` (нельзя удалять во время `FilteredElementIterator`). Невалидный `GetExternalFileReference` → удаление связи + warning в `ResultFile.warningMessage` (экспорт не падает).

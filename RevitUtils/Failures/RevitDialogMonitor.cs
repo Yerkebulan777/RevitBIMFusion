@@ -18,12 +18,16 @@ public sealed class RevitDialogMonitor : IDisposable
     private const int BmClick = 0x00F5;
     private const int DcHasDefId = 0x534B;
     private const int DmGetDefId = 0x0400;
+    private const int ChildIdSelf = 0;
     private const int MaxAccessibleChildren = 40;
-    private const int MaxAccessibleDepth = 3;
+    private const int MaxAccessibleDepth = 5;
     private const int PollIntervalMilliseconds = 250;
     private const int RoleSystemPushButton = 0x2B;
     private const int TextBufferSize = 8193;
+    private const int WmGetText = 0x000D;
+    private const int WmGetTextLength = 0x000E;
     private const uint ObjIdClient = 0xFFFFFFFC;
+    private const uint ObjIdWindow = 0;
 
     // "Обновление модели" (сообщение о версии центральной модели): единственная кнопка
     // "Отменить обновление" всегда задизейблена, кликать нечего — оставляем диалог как есть.
@@ -282,7 +286,7 @@ public sealed class RevitDialogMonitor : IDisposable
             }
 
             string normalized = NormalizeButtonText(trimmed);
-            if (isPushButton || KnownButtonTexts.Contains(normalized, StringComparer.OrdinalIgnoreCase))
+            if (isPushButton || IsChoiceButtonLabel(normalized) || KnownButtonTexts.Contains(normalized, StringComparer.OrdinalIgnoreCase))
             {
                 if (buttonSeen.Add(normalized))
                 {
@@ -295,36 +299,6 @@ public sealed class RevitDialogMonitor : IDisposable
             if (textSeen.Add(trimmed))
             {
                 texts.Add(trimmed);
-            }
-        }
-
-        static bool IsPushButton(object? role) => role switch
-        {
-            int value => value == RoleSystemPushButton,
-            short value => value == RoleSystemPushButton,
-            long value => value == RoleSystemPushButton,
-            _ => false,
-        };
-
-        void WalkAccessible(IAccessible acc, int depth)
-        {
-            if (depth > MaxAccessibleDepth)
-            {
-                return;
-            }
-
-            Add(acc.accName(0), IsPushButton(acc.accRole(0)));
-
-            int count = acc.accChildCount;
-            int n = count < MaxAccessibleChildren ? count : MaxAccessibleChildren;
-            for (int i = 1; i <= n; i++)
-            {
-                Add(acc.accName(i), IsPushButton(acc.accRole(i)));
-                object child = acc.accChild(i);
-                if (child is IAccessible nested)
-                {
-                    WalkAccessible(nested, depth + 1);
-                }
             }
         }
 
@@ -351,10 +325,18 @@ public sealed class RevitDialogMonitor : IDisposable
             buttonNames.Add(label);
         }
 
+        var accessibleHosts = new List<IntPtr> { window };
         EnumChildProc callback = (hWnd, _) =>
         {
-            bool isButton = string.Equals(GetWindowClassName(hWnd), ButtonClassName, StringComparison.Ordinal);
+            string className = GetWindowClassName(hWnd);
+            bool isButton = string.Equals(className, ButtonClassName, StringComparison.Ordinal);
             Add(GetWindowText(hWnd), isButton);
+            Add(GetMessageText(hWnd), isButton);
+            if (string.Equals(className, DirectUiClassName, StringComparison.Ordinal))
+            {
+                accessibleHosts.Add(hWnd);
+            }
+
             return true;
         };
         _ = EnumChildWindows(window, callback, IntPtr.Zero);
@@ -362,20 +344,12 @@ public sealed class RevitDialogMonitor : IDisposable
 
         if (texts.Count == 0)
         {
-            try
-            {
-                Guid iid = typeof(IAccessible).GUID;
-                int hr = AccessibleObjectFromWindow(window, ObjIdClient, ref iid, out object? obj);
-                if (hr == 0 && obj is not null)
-                {
-                    WalkAccessible((IAccessible)obj, depth: 0);
-                }
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-            {
-                // WHY: MSAA/COM на DirectUI часто срывается; монитор диалогов не должен из-за этого останавливаться.
-                _logger.LogWarning(ex, "Could not read Revit dialog accessibility text, Hwnd={DialogHwnd}", FormatHandle(window));
-            }
+            CollectAccessibleTexts(accessibleHosts, ObjIdClient, Add);
+        }
+
+        if (texts.Count == 0)
+        {
+            CollectAccessibleTexts(accessibleHosts, ObjIdWindow, Add);
         }
 
         string windowClass = GetWindowClassName(window);
@@ -407,6 +381,253 @@ public sealed class RevitDialogMonitor : IDisposable
 
         state.BodyLogged = true;
     }
+
+    private static void CollectAccessibleTexts(IReadOnlyList<IntPtr> hosts, uint objId, Action<string?, bool> add)
+    {
+        for (int i = 0; i < hosts.Count; i++)
+        {
+            if (TryGetAccessible(hosts[i], objId, out IAccessible? acc) && acc is not null)
+            {
+                WalkAccessible(acc, depth: 0, add);
+            }
+        }
+    }
+
+    private static void WalkAccessible(IAccessible acc, int depth, Action<string?, bool> add)
+    {
+        if (depth > MaxAccessibleDepth)
+        {
+            return;
+        }
+
+        AppendAccessibleStrings(acc, ChildIdSelf, add);
+
+        object[] children = GetAccessibleChildren(acc);
+        int n = children.Length < MaxAccessibleChildren ? children.Length : MaxAccessibleChildren;
+        for (int i = 0; i < n; i++)
+        {
+            object child = children[i];
+            if (TryAsChildId(child, out object childId))
+            {
+                AppendAccessibleStrings(acc, childId, add);
+                continue;
+            }
+
+            if (child is string text)
+            {
+                add(text, false);
+                continue;
+            }
+
+            IAccessible? nested = TryAsAccessible(child);
+            if (nested is not null)
+            {
+                WalkAccessible(nested, depth + 1, add);
+            }
+        }
+    }
+
+    private static void AppendAccessibleStrings(IAccessible acc, object childId, Action<string?, bool> add)
+    {
+        add(TryAccName(acc, childId), IsPushButton(TryAccRole(acc, childId)));
+        add(TryAccValue(acc, childId), false);
+        add(TryAccDescription(acc, childId), false);
+    }
+
+    private static object[] GetAccessibleChildren(IAccessible acc)
+    {
+        int count = TryAccChildCount(acc);
+        if (count <= 0)
+        {
+            return [];
+        }
+
+        int n = count < MaxAccessibleChildren ? count : MaxAccessibleChildren;
+        if (TryAccessibleChildren(acc, n, out object[] fromApi) && fromApi.Length > 0)
+        {
+            return fromApi;
+        }
+
+        var children = new object[n];
+        for (int i = 0; i < n; i++)
+        {
+            children[i] = TryAccChild(acc, i + 1) ?? (i + 1);
+        }
+
+        return children;
+    }
+
+    private static bool TryGetAccessible(IntPtr hwnd, uint objId, out IAccessible? acc)
+    {
+        acc = null;
+        try
+        {
+            Guid iid = typeof(IAccessible).GUID;
+            int hr = AccessibleObjectFromWindow(hwnd, objId, ref iid, out object? obj);
+            if (hr != 0 || obj is null)
+            {
+                return false;
+            }
+
+            acc = (IAccessible)obj;
+            return true;
+        }
+        catch (Exception ex) when (IsAccessibilityFailure(ex))
+        {
+            return false;
+        }
+    }
+
+    private static bool TryAccessibleChildren(IAccessible acc, int count, out object[] children)
+    {
+        children = [];
+        var buffer = new object[count];
+        try
+        {
+            int hr = AccessibleChildren(acc, 0, count, buffer, out int obtained);
+            if ((hr is 0 or 1) && obtained > 0)
+            {
+                if (obtained < buffer.Length)
+                {
+                    Array.Resize(ref buffer, obtained);
+                }
+
+                children = buffer;
+                return true;
+            }
+        }
+        catch (Exception ex) when (IsAccessibilityFailure(ex))
+        {
+        }
+
+        return false;
+    }
+
+    private static int TryAccChildCount(IAccessible acc)
+    {
+        try
+        {
+            return acc.accChildCount;
+        }
+        catch (Exception ex) when (IsAccessibilityFailure(ex))
+        {
+            return 0;
+        }
+    }
+
+    private static object? TryAccChild(IAccessible acc, int childId)
+    {
+        try
+        {
+            return acc.accChild(childId);
+        }
+        catch (Exception ex) when (IsAccessibilityFailure(ex))
+        {
+            return null;
+        }
+    }
+
+    private static string? TryAccName(IAccessible acc, object childId)
+    {
+        try
+        {
+            return acc.accName(childId);
+        }
+        catch (Exception ex) when (IsAccessibilityFailure(ex))
+        {
+            return null;
+        }
+    }
+
+    private static string? TryAccValue(IAccessible acc, object childId)
+    {
+        try
+        {
+            return acc.accValue(childId);
+        }
+        catch (Exception ex) when (IsAccessibilityFailure(ex))
+        {
+            return null;
+        }
+    }
+
+    private static string? TryAccDescription(IAccessible acc, object childId)
+    {
+        try
+        {
+            return acc.accDescription(childId);
+        }
+        catch (Exception ex) when (IsAccessibilityFailure(ex))
+        {
+            return null;
+        }
+    }
+
+    private static object? TryAccRole(IAccessible acc, object childId)
+    {
+        try
+        {
+            return acc.accRole(childId);
+        }
+        catch (Exception ex) when (IsAccessibilityFailure(ex))
+        {
+            return null;
+        }
+    }
+
+    private static IAccessible? TryAsAccessible(object child)
+    {
+        if (child is IAccessible acc)
+        {
+            return acc;
+        }
+
+        try
+        {
+            return (IAccessible)child;
+        }
+        catch (Exception ex) when (IsAccessibilityFailure(ex))
+        {
+            return null;
+        }
+    }
+
+    private static bool TryAsChildId(object child, out object childId)
+    {
+        switch (child)
+        {
+            case int value:
+                childId = value;
+                return true;
+            case short value:
+                childId = (int)value;
+                return true;
+            case long value when value is >= int.MinValue and <= int.MaxValue:
+                childId = (int)value;
+                return true;
+            default:
+                childId = ChildIdSelf;
+                return false;
+        }
+    }
+
+    private static bool IsPushButton(object? role) => role switch
+    {
+        int value => value == RoleSystemPushButton,
+        short value => value == RoleSystemPushButton,
+        long value => value == RoleSystemPushButton,
+        _ => false,
+    };
+
+    // WHY: «Да»/Yes нельзя класть в KnownButtonTexts — SelectButton тогда предпочтёт Да вместо Нет.
+    private static bool IsChoiceButtonLabel(string normalized) =>
+        string.Equals(normalized, "Да", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(normalized, "Yes", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(normalized, "No", StringComparison.OrdinalIgnoreCase);
+
+    // WHY: DirectUI часто возвращает DISP_E_MEMBERNOTFOUND на корневом accName — это «свойства нет», не сбой обхода.
+    private static bool IsAccessibilityFailure(Exception ex) =>
+        ex is COMException or InvalidCastException or NotImplementedException or UnauthorizedAccessException or ArgumentException;
 
     private static IEnumerable<IntPtr> FindDialogWindows(int processId)
     {
@@ -477,6 +698,20 @@ public sealed class RevitDialogMonitor : IDisposable
         return text.ToString();
     }
 
+    private static string GetMessageText(IntPtr window)
+    {
+        int length = SendMessage(window, WmGetTextLength, IntPtr.Zero, IntPtr.Zero).ToInt32();
+        if (length <= 0)
+        {
+            return string.Empty;
+        }
+
+        int capacity = length + 1 < TextBufferSize ? length + 1 : TextBufferSize;
+        var text = new StringBuilder(capacity);
+        _ = SendMessage(window, WmGetText, (IntPtr)capacity, text);
+        return text.ToString();
+    }
+
     private static string GetWindowClassName(IntPtr window)
     {
         var text = new StringBuilder(256);
@@ -518,12 +753,23 @@ public sealed class RevitDialogMonitor : IDisposable
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, StringBuilder lParam);
+
     [DllImport("oleacc.dll")]
     private static extern int AccessibleObjectFromWindow(
         IntPtr hwnd,
         uint dwId,
         ref Guid riid,
         [MarshalAs(UnmanagedType.IUnknown)] out object? ppvObject);
+
+    [DllImport("oleacc.dll")]
+    private static extern int AccessibleChildren(
+        IAccessible paccContainer,
+        int iChildStart,
+        int cChildren,
+        [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 2)] object[] rgvarChildren,
+        out int pcObtained);
 
     [ComImport]
     [Guid("618736e0-3c3d-11cf-810c-00aa00389b71")]
@@ -538,6 +784,12 @@ public sealed class RevitDialogMonitor : IDisposable
 
         [DispId(-5003)]
         public string? accName([In] object varChild);
+
+        [DispId(-5004)]
+        public string? accValue([In] object varChild);
+
+        [DispId(-5005)]
+        public string? accDescription([In] object varChild);
 
         [DispId(-5006)]
         public object? accRole([In] object varChild);
