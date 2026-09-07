@@ -10,15 +10,15 @@ public class LogManagerDiscardTests
 {
     [Fact]
     public void ShutdownAndDiscardIfCleanDeletesFileWhenOnlyInformation() =>
-        WithTaskLog(LogLevel.Information, LogManager.ShutdownAndDiscardIfClean, exists => Assert.False(exists));
+        WithTaskLog(LogLevel.Information, LogManager.ShutdownAndDiscardIfClean, Assert.False);
 
     [Fact]
     public void ShutdownAndDiscardIfCleanKeepsFileWhenWarningLogged() =>
-        WithTaskLog(LogLevel.Warning, LogManager.ShutdownAndDiscardIfClean, exists => Assert.True(exists));
+        WithTaskLog(LogLevel.Warning, LogManager.ShutdownAndDiscardIfClean, Assert.True);
 
     [Fact]
     public void ShutdownDoesNotDeleteEvenWhenClean() =>
-        WithTaskLog(LogLevel.Information, LogManager.Shutdown, exists => Assert.True(exists));
+        WithTaskLog(LogLevel.Information, LogManager.Shutdown, Assert.True);
 
     private static void WithTaskLog(LogLevel level, Action afterWrite, Action<bool> assertExists)
     {
@@ -52,6 +52,4 @@ public class LogManagerDiscardTests
 }
 
 [CollectionDefinition("LogManager", DisableParallelization = true)]
-public class LogManagerCollection
-{
-}
+public class LogManagerCollection;
