@@ -6,4 +6,4 @@ namespace RevitBIMFusion.Commands.Dispatched;
 /// <summary>Точка входа ribbon-кнопки: выделяет наружные стены на активном виде плана.</summary>
 [Transaction(TransactionMode.Manual)]
 [Regeneration(RegenerationOption.Manual)]
-public sealed class AutoDimensionCommand : RevitApplicationCommand<AutoDimensiondHandler>;
+public sealed class AutoDimensionCommand : RevitApplicationCommand<AutoDimensionHandler>;
