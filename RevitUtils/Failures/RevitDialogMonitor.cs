@@ -27,7 +27,6 @@ public sealed class RevitDialogMonitor : IDisposable
     private const int WmGetText = 0x000D;
     private const int WmGetTextLength = 0x000E;
     private const uint ObjIdClient = 0xFFFFFFFC;
-    private const uint ObjIdWindow = 0;
 
     // "Обновление модели" (сообщение о версии центральной модели): единственная кнопка
     // "Отменить обновление" всегда задизейблена, кликать нечего — оставляем диалог как есть.
@@ -329,9 +328,13 @@ public sealed class RevitDialogMonitor : IDisposable
         EnumChildProc callback = (hWnd, _) =>
         {
             string className = GetWindowClassName(hWnd);
-            bool isButton = string.Equals(className, ButtonClassName, StringComparison.Ordinal);
-            Add(GetWindowText(hWnd), isButton);
-            Add(GetMessageText(hWnd), isButton);
+            if (string.Equals(className, ButtonClassName, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            string caption = GetWindowText(hWnd);
+            Add(caption.Length > 0 ? caption : GetMessageText(hWnd), false);
             if (string.Equals(className, DirectUiClassName, StringComparison.Ordinal))
             {
                 accessibleHosts.Add(hWnd);
@@ -344,12 +347,19 @@ public sealed class RevitDialogMonitor : IDisposable
 
         if (texts.Count == 0)
         {
-            CollectAccessibleTexts(accessibleHosts, ObjIdClient, Add);
+            Add(state.DialogEvent?.Message, false);
         }
 
         if (texts.Count == 0)
         {
-            CollectAccessibleTexts(accessibleHosts, ObjIdWindow, Add);
+            for (int i = 0; i < accessibleHosts.Count; i++)
+            {
+                IAccessible? acc = TryGetAccessible(accessibleHosts[i]);
+                if (acc is not null)
+                {
+                    WalkAccessible(acc, depth: 0, Add);
+                }
+            }
         }
 
         string windowClass = GetWindowClassName(window);
@@ -382,17 +392,6 @@ public sealed class RevitDialogMonitor : IDisposable
         state.BodyLogged = true;
     }
 
-    private static void CollectAccessibleTexts(IReadOnlyList<IntPtr> hosts, uint objId, Action<string?, bool> add)
-    {
-        for (int i = 0; i < hosts.Count; i++)
-        {
-            if (TryGetAccessible(hosts[i], objId, out IAccessible? acc) && acc is not null)
-            {
-                WalkAccessible(acc, depth: 0, add);
-            }
-        }
-    }
-
     private static void WalkAccessible(IAccessible acc, int depth, Action<string?, bool> add)
     {
         if (depth > MaxAccessibleDepth)
@@ -403,24 +402,16 @@ public sealed class RevitDialogMonitor : IDisposable
         AppendAccessibleStrings(acc, ChildIdSelf, add);
 
         object[] children = GetAccessibleChildren(acc);
-        int n = children.Length < MaxAccessibleChildren ? children.Length : MaxAccessibleChildren;
-        for (int i = 0; i < n; i++)
+        for (int i = 0; i < children.Length; i++)
         {
             object child = children[i];
-            if (TryAsChildId(child, out object childId))
+            if (child is int childId)
             {
                 AppendAccessibleStrings(acc, childId, add);
                 continue;
             }
 
-            if (child is string text)
-            {
-                add(text, false);
-                continue;
-            }
-
-            IAccessible? nested = TryAsAccessible(child);
-            if (nested is not null)
+            if (child is IAccessible nested)
             {
                 WalkAccessible(nested, depth + 1, add);
             }
@@ -429,97 +420,70 @@ public sealed class RevitDialogMonitor : IDisposable
 
     private static void AppendAccessibleStrings(IAccessible acc, object childId, Action<string?, bool> add)
     {
-        add(TryAccName(acc, childId), IsPushButton(TryAccRole(acc, childId)));
-        add(TryAccValue(acc, childId), false);
-        add(TryAccDescription(acc, childId), false);
+        string? name = TryAcc(() => acc.accName(childId));
+        add(name, IsPushButton(TryAcc(() => acc.accRole(childId))));
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        add(TryAcc(() => acc.accValue(childId)), false);
+        add(TryAcc(() => acc.accDescription(childId)), false);
     }
 
     private static object[] GetAccessibleChildren(IAccessible acc)
     {
-        int count = TryAccChildCount(acc);
-        if (count <= 0)
+        int n = 0;
+        try
         {
-            return [];
+            int count = acc.accChildCount;
+            if (count <= 0)
+            {
+                return [];
+            }
+
+            n = count < MaxAccessibleChildren ? count : MaxAccessibleChildren;
+            var buffer = new object[n];
+            int hr = AccessibleChildren(acc, 0, n, buffer, out int obtained);
+            if ((hr is 0 or 1) && obtained > 0)
+            {
+                if (obtained < n)
+                {
+                    Array.Resize(ref buffer, obtained);
+                }
+
+                return buffer;
+            }
+        }
+        catch (Exception ex) when (IsAccessibilityFailure(ex))
+        {
+            if (n <= 0)
+            {
+                return [];
+            }
         }
 
-        int n = count < MaxAccessibleChildren ? count : MaxAccessibleChildren;
-        if (TryAccessibleChildren(acc, n, out object[] fromApi) && fromApi.Length > 0)
+        if (n <= 0)
         {
-            return fromApi;
+            return [];
         }
 
         var children = new object[n];
         for (int i = 0; i < n; i++)
         {
-            children[i] = TryAccChild(acc, i + 1) ?? (i + 1);
+            children[i] = TryAcc(() => acc.accChild(i + 1)) ?? (i + 1);
         }
 
         return children;
     }
 
-    private static bool TryGetAccessible(IntPtr hwnd, uint objId, out IAccessible? acc)
+    private static IAccessible? TryGetAccessible(IntPtr hwnd)
     {
-        acc = null;
         try
         {
             Guid iid = typeof(IAccessible).GUID;
-            int hr = AccessibleObjectFromWindow(hwnd, objId, ref iid, out object? obj);
-            if (hr != 0 || obj is null)
-            {
-                return false;
-            }
-
-            acc = (IAccessible)obj;
-            return true;
-        }
-        catch (Exception ex) when (IsAccessibilityFailure(ex))
-        {
-            return false;
-        }
-    }
-
-    private static bool TryAccessibleChildren(IAccessible acc, int count, out object[] children)
-    {
-        children = [];
-        var buffer = new object[count];
-        try
-        {
-            int hr = AccessibleChildren(acc, 0, count, buffer, out int obtained);
-            if ((hr is 0 or 1) && obtained > 0)
-            {
-                if (obtained < buffer.Length)
-                {
-                    Array.Resize(ref buffer, obtained);
-                }
-
-                children = buffer;
-                return true;
-            }
-        }
-        catch (Exception ex) when (IsAccessibilityFailure(ex))
-        {
-        }
-
-        return false;
-    }
-
-    private static int TryAccChildCount(IAccessible acc)
-    {
-        try
-        {
-            return acc.accChildCount;
-        }
-        catch (Exception ex) when (IsAccessibilityFailure(ex))
-        {
-            return 0;
-        }
-    }
-
-    private static object? TryAccChild(IAccessible acc, int childId)
-    {
-        try
-        {
-            return acc.accChild(childId);
+            int hr = AccessibleObjectFromWindow(hwnd, ObjIdClient, ref iid, out object? obj);
+            return hr == 0 ? obj as IAccessible : null;
         }
         catch (Exception ex) when (IsAccessibilityFailure(ex))
         {
@@ -527,87 +491,15 @@ public sealed class RevitDialogMonitor : IDisposable
         }
     }
 
-    private static string? TryAccName(IAccessible acc, object childId)
+    private static T? TryAcc<T>(Func<T> read)
     {
         try
         {
-            return acc.accName(childId);
+            return read();
         }
         catch (Exception ex) when (IsAccessibilityFailure(ex))
         {
-            return null;
-        }
-    }
-
-    private static string? TryAccValue(IAccessible acc, object childId)
-    {
-        try
-        {
-            return acc.accValue(childId);
-        }
-        catch (Exception ex) when (IsAccessibilityFailure(ex))
-        {
-            return null;
-        }
-    }
-
-    private static string? TryAccDescription(IAccessible acc, object childId)
-    {
-        try
-        {
-            return acc.accDescription(childId);
-        }
-        catch (Exception ex) when (IsAccessibilityFailure(ex))
-        {
-            return null;
-        }
-    }
-
-    private static object? TryAccRole(IAccessible acc, object childId)
-    {
-        try
-        {
-            return acc.accRole(childId);
-        }
-        catch (Exception ex) when (IsAccessibilityFailure(ex))
-        {
-            return null;
-        }
-    }
-
-    private static IAccessible? TryAsAccessible(object child)
-    {
-        if (child is IAccessible acc)
-        {
-            return acc;
-        }
-
-        try
-        {
-            return (IAccessible)child;
-        }
-        catch (Exception ex) when (IsAccessibilityFailure(ex))
-        {
-            return null;
-        }
-    }
-
-    private static bool TryAsChildId(object child, out object childId)
-    {
-        switch (child)
-        {
-            case int value:
-                childId = value;
-                return true;
-            case short value:
-                childId = (int)value;
-                return true;
-            case long value when value is >= int.MinValue and <= int.MaxValue:
-                childId = (int)value;
-                return true;
-            default:
-                childId = ChildIdSelf;
-                return false;
+            return default;
         }
     }
 
@@ -625,9 +517,8 @@ public sealed class RevitDialogMonitor : IDisposable
         || string.Equals(normalized, "Yes", StringComparison.OrdinalIgnoreCase)
         || string.Equals(normalized, "No", StringComparison.OrdinalIgnoreCase);
 
-    // WHY: DirectUI часто возвращает DISP_E_MEMBERNOTFOUND на корневом accName — это «свойства нет», не сбой обхода.
-    private static bool IsAccessibilityFailure(Exception ex) =>
-        ex is COMException or InvalidCastException or NotImplementedException or UnauthorizedAccessException or ArgumentException;
+    // WHY: DirectUI на корневом accName часто даёт DISP_E_MEMBERNOTFOUND — свойства нет, обход детей продолжается.
+    private static bool IsAccessibilityFailure(Exception ex) => ex is COMException or InvalidCastException;
 
     private static IEnumerable<IntPtr> FindDialogWindows(int processId)
     {
