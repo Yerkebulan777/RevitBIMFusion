@@ -9,8 +9,8 @@ public class DirectoryLocatorTests
 
     [Theory]
     [InlineData("file.rvt", null)]
-    [InlineData("TowerA/file.rvt", "TowerA")]
-    [InlineData("TowerA/Phase1/file.rvt", "TowerA")]
+    [InlineData("TowerA/file.rvt", null)]
+    [InlineData("TowerA/Phase1/file.rvt", null)]
     [InlineData("01_RVT/file.rvt", null)]
     [InlineData("01_RVT/Пятно_1/file.rvt", "Пятно_1")]
     [InlineData("01_RVT/Пятно_1/Phase1/file.rvt", "Пятно_1")]

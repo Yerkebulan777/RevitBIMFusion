@@ -43,9 +43,9 @@ public static class DirectoryLocator
             throw new ArgumentException("Revit file path wrong.", nameof(revitFilePath));
         }
 
-        DirectoryInfo? folderBelowSection = null;
-
         var fileDirectory = new DirectoryInfo(directoryPath);
+        DirectoryInfo? folderBelowSection = null;
+        DirectoryInfo? folderBelowRvt = null;
 
         for (DirectoryInfo? directory = fileDirectory; directory is not null; directory = directory.Parent)
         {
@@ -53,14 +53,15 @@ public static class DirectoryLocator
             {
                 sectionName = GetProjectSection(directory.Name);
 
-                if (folderBelowSection?.Name.EndsWith("RVT", StringComparison.OrdinalIgnoreCase) == true)
+                if (folderBelowSection?.Name.EndsWith("_RVT", StringComparison.OrdinalIgnoreCase) == true)
                 {
-                    subfolder = (folderBelowSection?.Name);
+                    subfolder = folderBelowRvt?.Name;
                 }
 
                 return directory.FullName;
             }
 
+            folderBelowRvt = folderBelowSection;
             folderBelowSection = directory;
         }
 
