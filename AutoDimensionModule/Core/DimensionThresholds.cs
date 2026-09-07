@@ -191,16 +191,8 @@ internal static class DimensionThresholds
     // InvisibleMergePerpMm — пара с Invisible на шагах 2 и 6.
     public static double ResolveMergePerpGapMm(double averageLengthMm)
     {
-        if (averageLengthMm <= MergePerpGapShortLengthMm)
-        {
-            return FinishBoundaryMergeMm;
-        }
-
-        if (averageLengthMm <= MergePerpGapLongLengthMm)
-        {
-            return MergePerpGapMediumMm;
-        }
-
-        return MergePerpGapCeilingMm;
+        return averageLengthMm <= MergePerpGapShortLengthMm
+            ? FinishBoundaryMergeMm
+            : averageLengthMm <= MergePerpGapLongLengthMm ? MergePerpGapMediumMm : MergePerpGapCeilingMm;
     }
 }

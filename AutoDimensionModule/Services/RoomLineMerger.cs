@@ -215,8 +215,5 @@ internal static class RoomLineMerger
         return resolved;
     }
 
-    private static double Length(RoomLine line)
-    {
-        return line.AlongMax - line.AlongMin;
-    }
+    private static double Length(RoomLine line) => line.AlongMax - line.AlongMin;
 }

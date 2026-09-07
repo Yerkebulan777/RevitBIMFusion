@@ -24,17 +24,9 @@ internal static class LineDimensionWitness
         XYZ wall = wallDirection.Normalize();
         double sin = Math.Abs(line.CrossProduct(wall).Z);
         double cos = Math.Abs(line.DotProduct(wall));
-        if (sin < SegmentMergePredicate.AlmostEqualTolerance)
-        {
-            return LineDimensionWitnessKind.Along;
-        }
-
-        if (cos < SegmentMergePredicate.AlmostEqualTolerance)
-        {
-            return LineDimensionWitnessKind.Crossing;
-        }
-
-        return LineDimensionWitnessKind.Skew;
+        return sin < SegmentMergePredicate.AlmostEqualTolerance
+            ? LineDimensionWitnessKind.Along
+            : cos < SegmentMergePredicate.AlmostEqualTolerance ? LineDimensionWitnessKind.Crossing : LineDimensionWitnessKind.Skew;
     }
 
     internal static bool IncludesHost(XYZ lineDirection, XYZ hostDirection)

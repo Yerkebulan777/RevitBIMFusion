@@ -182,12 +182,9 @@ internal static class RoomBoundaryCollector
     {
         Element? element = state.View.Document.GetElement(elementId);
 
-        if (!isHole)
-        {
-            return BoundaryWeightResolver.Resolve(element, state.View);
-        }
-
-        return element?.Category?.Id == _roomSeparationCategoryId
+        return !isHole
+            ? BoundaryWeightResolver.Resolve(element, state.View)
+            : element?.Category?.Id == _roomSeparationCategoryId
             || element is null
             || !state.View.IsElementVisibleInView(element)
             ? BoundaryWeight.Invisible

@@ -18,12 +18,7 @@ internal readonly record struct DimensionFacePick(
         order.Sort((left, right) =>
         {
             int along = faces[left].Along.CompareTo(faces[right].Along);
-            if (along != 0)
-            {
-                return along;
-            }
-
-            return left.CompareTo(right);
+            return along != 0 ? along : left.CompareTo(right);
         });
 
         int i = 0;

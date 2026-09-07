@@ -1,4 +1,3 @@
-using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using AutoDimensionModule.Core;
 using RevitUtils.Commands;

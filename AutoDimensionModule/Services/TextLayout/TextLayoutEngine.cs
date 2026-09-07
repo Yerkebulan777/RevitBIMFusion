@@ -6,7 +6,7 @@ namespace AutoDimensionModule.Services.TextLayout;
 internal sealed class TextLayoutEngine(TextLayoutInput _input)
 {
     private static readonly int[] _rows = [2, -2, 3, -3, 5, 6, 7];
-    
+
     private readonly List<Outline> _boxes = [.. _input.Obstacles];
     private readonly List<PlanarSegment> _leaders = [.. _input.LeaderObstacles];
     private readonly TextLayoutDecision[] _decisions = new TextLayoutDecision[_input.Line.Segments.Count];

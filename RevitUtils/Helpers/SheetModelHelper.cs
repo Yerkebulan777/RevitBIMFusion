@@ -123,7 +123,8 @@ public static class SheetModelHelper
                 }
 
                 folderName = folderName.Trim();
-                if (SheetOrganizationFolder.RejectsExport(folderName))
+
+                if (SheetBrowserSorter.RejectsExport(folderName))
                 {
                     // WHY: служебная (#) или без букв (???) папка браузера — лист не экспортируется.
                     return null;
@@ -165,7 +166,7 @@ public static class SheetModelHelper
             }
         }
 
-        return hasDigit && decimal.TryParse(normalized.ToString(), SheetNumberStyles, CultureInfo.InvariantCulture, out decimal number) && number < MaxValidSheetNumber;
+        return hasDigit && decimal.TryParse(normalized.ToString(), SheetNumberStyles, CultureInfo.InvariantCulture, out decimal number) && number <= MaxValidSheetNumber;
     }
 
     public static bool HasSheets(Document doc) => doc.CollectElements().OfClass<ViewSheet>().Any();

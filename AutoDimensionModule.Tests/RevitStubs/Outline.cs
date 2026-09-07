@@ -1,4 +1,4 @@
-namespace Autodesk.Revit.DB;
+namespace AutoDimensionModule.Tests.RevitStubs;
 
 public sealed class Outline(XYZ minimumPoint, XYZ maximumPoint)
 {

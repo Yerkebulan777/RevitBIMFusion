@@ -9,12 +9,9 @@ public static class ResultFileMapper
 {
     public static ResultFile FromExport(ExportResult result, string revitFilePath, IReadOnlyList<string> linkWarnings)
     {
-        if (result.IsSuccess)
-        {
-            return ResultFile.Done(result.OutputPath, FormatLinkWarning(revitFilePath, linkWarnings));
-        }
-
-        return ResultFile.Failed(ErrorFormatter.WithFilePath(revitFilePath, result.Message));
+        return result.IsSuccess
+            ? ResultFile.Done(result.OutputPath, FormatLinkWarning(revitFilePath, linkWarnings))
+            : ResultFile.Failed(ErrorFormatter.WithFilePath(revitFilePath, result.Message));
     }
 
     private static string? FormatLinkWarning(string revitFilePath, IReadOnlyList<string> linkWarnings) =>

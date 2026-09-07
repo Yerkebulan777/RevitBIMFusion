@@ -60,17 +60,9 @@ internal static class RoomHoleGridReach
 
         double? nearestWall = NearestHit(line, along, rayDirection, targets.Walls);
 
-        if (nearestWall is { } wallDistance && (nearestGrid is null || wallDistance < nearestGrid))
-        {
-            return new Reach(wallDistance, ReachTarget.Wall);
-        }
-
-        if (nearestGrid is { } farGrid)
-        {
-            return new Reach(farGrid, ReachTarget.Grid);
-        }
-
-        return default;
+        return nearestWall is { } wallDistance && (nearestGrid is null || wallDistance < nearestGrid)
+            ? new Reach(wallDistance, ReachTarget.Wall)
+            : nearestGrid is { } farGrid ? new Reach(farGrid, ReachTarget.Grid) : default;
     }
 
     // Ближайшая строго перпендикулярная цель по лучу из точки конца; для стены — ближняя грань

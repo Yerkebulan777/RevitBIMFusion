@@ -95,12 +95,7 @@ internal static class RoomLineWallExtender
 
         // Цель — ось стены, а не грань; конец уже за осью — луч мимо, конец не двигаем.
         // reach > 0 — попадание, счётчик дотянутых концов ведёт вызывающий.
-        if (nearest is not { } axisDistance || axisDistance > maxReach)
-        {
-            return 0;
-        }
-
-        return axisDistance;
+        return nearest is not { } axisDistance || axisDistance > maxReach ? 0 : axisDistance;
     }
 
     // Общая для шага 3 (дотяг) коллекция осей стен активного вида.
@@ -127,7 +122,7 @@ internal static class RoomLineWallExtender
 
             foreach ((XYZ start, XYZ end) in CurveHelper.TessellateSegments(curve, shortCurveTolerance))
             {
-                Line segment = Line.CreateBound(start, end);
+                var segment = Line.CreateBound(start, end);
                 if (AxisTarget.TryCreate(segment, halfWidth, cutZ, out AxisTarget target))
                 {
                     axes.Add(target);

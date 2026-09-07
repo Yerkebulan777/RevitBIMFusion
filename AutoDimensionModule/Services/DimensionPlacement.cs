@@ -134,12 +134,7 @@ internal static class DimensionPlacement
             double secondDensity = Density(second);
             double firstDensity = Density(first);
             int compared = secondDensity.CompareTo(firstDensity);
-            if (compared != 0)
-            {
-                return compared;
-            }
-
-            return first.RequestIndex.CompareTo(second.RequestIndex);
+            return compared != 0 ? compared : first.RequestIndex.CompareTo(second.RequestIndex);
         });
 
         static double Density(PlacementCandidate placement)
@@ -158,12 +153,9 @@ internal static class DimensionPlacement
     private static Line? TryBuildDimensionLine(RoomLine line)
     {
         double span = line.AlongMax - line.AlongMin;
-        if (span < 1e-9)
-        {
-            return null;
-        }
-
-        return CanonicalLineBuilder.Build(
+        return span < 1e-9
+            ? null
+            : CanonicalLineBuilder.Build(
             line.Direction,
             line.Perpendicular,
             line.AlongMin,

@@ -443,7 +443,7 @@ public sealed class RevitDialogMonitor : IDisposable
             }
 
             n = count < MaxAccessibleChildren ? count : MaxAccessibleChildren;
-            var buffer = new object[n];
+            object[] buffer = new object[n];
             int hr = AccessibleChildren(acc, 0, n, buffer, out int obtained);
             if ((hr is 0 or 1) && obtained > 0)
             {
@@ -468,7 +468,7 @@ public sealed class RevitDialogMonitor : IDisposable
             return [];
         }
 
-        var children = new object[n];
+        object[] children = new object[n];
         for (int i = 0; i < n; i++)
         {
             children[i] = TryAcc(() => acc.accChild(i + 1)) ?? (i + 1);

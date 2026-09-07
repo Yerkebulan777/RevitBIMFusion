@@ -16,18 +16,37 @@ public sealed class SheetBrowserSortKey
     public static SheetBrowserSortKey FromText(IEnumerable<string> folderPath, string? sortText) =>
         new(NormalizeFolderPath(folderPath), sortText);
 
-    private static IReadOnlyList<string> NormalizeFolderPath(IEnumerable<string> folderPath)
-    {
-        return [.. folderPath.Where(folder => !string.IsNullOrWhiteSpace(folder)).Select(folder => folder.Trim())];
-    }
+    private static IReadOnlyList<string> NormalizeFolderPath(IEnumerable<string> folderPath) => [.. folderPath.Where(folder => !string.IsNullOrWhiteSpace(folder)).Select(folder => folder.Trim())];
 }
 
 public static class SheetBrowserSorter
 {
-    public static List<T> Sort<T>(IEnumerable<T> items, Func<T, SheetBrowserSortKey> keySelector, bool descending = false)
+    public static bool RejectsExport(string folderName)
     {
-        return [.. items.OrderBy(keySelector, Comparer<SheetBrowserSortKey>.Create((left, right) => Compare(left, right, descending)))];
+        bool hasLetter = false;
+
+        foreach (char ch in folderName)
+        {
+            if (char.IsWhiteSpace(ch))
+            {
+                continue;
+            }
+
+            if (ch == '#')
+            {
+                return true;
+            }
+
+            if (char.IsLetter(ch))
+            {
+                hasLetter = true;
+            }
+        }
+
+        return !hasLetter;
     }
+
+    public static List<T> Sort<T>(IEnumerable<T> items, Func<T, SheetBrowserSortKey> keySelector, bool descending = false) => [.. items.OrderBy(keySelector, Comparer<SheetBrowserSortKey>.Create((left, right) => Compare(left, right, descending)))];
 
     private static int Compare(SheetBrowserSortKey left, SheetBrowserSortKey right, bool descending = false)
     {

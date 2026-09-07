@@ -26,7 +26,7 @@ public sealed class DimensionTextOutlineTests
     {
         var metrics = new TextGlyphMetrics(8, 2);
 
-        Outline box = metrics.CreateProxyOutline(new XYZ(10, 20, 0), XYZ.BasisY).ToOutline(5);
+        var box = metrics.CreateProxyOutline(new XYZ(10, 20, 0), XYZ.BasisY).ToOutline(5);
 
         Assert.Equal(8, box.MinimumPoint.X, 9);
         Assert.Equal(16, box.MinimumPoint.Y, 9);

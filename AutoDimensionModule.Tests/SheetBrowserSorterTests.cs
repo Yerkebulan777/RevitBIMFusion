@@ -88,6 +88,27 @@ public class SheetBrowserSorterTests
         Assert.Equal(["АР", "АР/План"], [.. ordered.Select(path => string.Join("/", path))]);
     }
 
+    [Theory]
+    [InlineData("АР")]
+    [InlineData("КЖ")]
+    [InlineData("OV")]
+    [InlineData("АР???")]
+    [InlineData("АР КЖ")]
+    [InlineData(" Рабочие чертежи ")]
+    public void FoldersWithLettersAreExportable(string folderName) =>
+        Assert.False(SheetBrowserSorter.RejectsExport(folderName));
+
+    [Theory]
+    [InlineData("???")]
+    [InlineData("?")]
+    [InlineData("\uFFFD\uFFFD\uFFFD")]
+    [InlineData("01")]
+    [InlineData("??? ???")]
+    [InlineData("#Not Placed")]
+    [InlineData("АР#")]
+    public void FoldersWithoutLettersOrWithHashRejectExport(string folderName) =>
+        Assert.True(SheetBrowserSorter.RejectsExport(folderName));
+
     private static List<string> Labels(IEnumerable<(string Folder, string Number)> sheets) =>
         [.. sheets.Select(sheet => $"{sheet.Folder}-{sheet.Number}")];
 }

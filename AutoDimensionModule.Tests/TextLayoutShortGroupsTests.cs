@@ -1,5 +1,4 @@
 using AutoDimensionModule.Services.TextLayout;
-using Autodesk.Revit.DB;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -11,7 +10,7 @@ public class TextLayoutShortGroupsTests
     [Fact]
     public void PlacementOrderLongThenTerminalThenRow()
     {
-        var segments = new[]
+        TextLayoutSegment[] segments = new[]
         {
             new TextLayoutSegment(5, new XYZ(0, 0, 0)),
             new TextLayoutSegment(50, new XYZ(40, 0, 0)),
@@ -29,7 +28,7 @@ public class TextLayoutShortGroupsTests
     [Fact]
     public void ShortRunSpreadsFromGroupCenter()
     {
-        var segments = new[]
+        TextLayoutSegment[] segments = new[]
         {
             new TextLayoutSegment(50, new XYZ(0, 0, 0)),
             new TextLayoutSegment(5, new XYZ(40, 0, 0)),
@@ -46,7 +45,7 @@ public class TextLayoutShortGroupsTests
     [Fact]
     public void LeftEndShortGroupSpreadsFromCenter()
     {
-        var segments = new[]
+        TextLayoutSegment[] segments = new[]
         {
             new TextLayoutSegment(5, new XYZ(0, 0, 0)),
             new TextLayoutSegment(5, new XYZ(5, 0, 0)),
@@ -65,7 +64,7 @@ public class TextLayoutShortGroupsTests
     [Fact]
     public void LeftEndShortGroupFollowsAlongPolarity()
     {
-        var segments = new[]
+        TextLayoutSegment[] segments = new[]
         {
             new TextLayoutSegment(5, new XYZ(0, 0, 0)),
             new TextLayoutSegment(5, new XYZ(5, 0, 0)),
@@ -84,7 +83,7 @@ public class TextLayoutShortGroupsTests
     [Fact]
     public void RightEndShortGroupSpreadsFromCenter()
     {
-        var segments = new[]
+        TextLayoutSegment[] segments = new[]
         {
             new TextLayoutSegment(50, new XYZ(0, 0, 0)),
             new TextLayoutSegment(5, new XYZ(40, 0, 0)),
@@ -103,7 +102,7 @@ public class TextLayoutShortGroupsTests
     [Fact]
     public void SingleShortSegmentIsTerminal()
     {
-        var segments = new[] { new TextLayoutSegment(5, new XYZ(0, 0, 0)) };
+        TextLayoutSegment[] segments = new[] { new TextLayoutSegment(5, new XYZ(0, 0, 0)) };
 
         (double[] shifts, int[] order) = LayoutShortGroups.BuildPlacementPlan(segments, Right, width: 10);
 

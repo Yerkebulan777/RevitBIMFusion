@@ -9,20 +9,19 @@ namespace CommonUtils.Logging;
 /// Держит файл открытым на время жизни логгера — Dispose обязателен для освобождения дескриптора.</summary>
 public sealed class AppLogger : IDisposable
 {
-    private readonly string _filePath;
     private readonly object _lock = new();
     private const string DateFormat = "yyyy-MM-dd HH:mm:ss";
     private static readonly Encoding _utf8NoBom = new UTF8Encoding(false);
     private StreamWriter? _writer;
     private bool _disposed;
 
-    public string FilePath => _filePath;
+    public string FilePath { get; }
 
     public bool HadWarningOrError { get; private set; }
 
     public AppLogger(string directory)
     {
-        _filePath = directory ?? throw new ArgumentNullException(nameof(directory));
+        FilePath = directory ?? throw new ArgumentNullException(nameof(directory));
         FileCleaner.DeleteExistsFile(directory);
         _ = DirectoryLocator.EnsureCreated(Path.GetDirectoryName(directory) ?? string.Empty);
     }
@@ -111,7 +110,7 @@ public sealed class AppLogger : IDisposable
 
             try
             {
-                _writer ??= new StreamWriter(_filePath, append: true, _utf8NoBom) { AutoFlush = true };
+                _writer ??= new StreamWriter(FilePath, append: true, _utf8NoBom) { AutoFlush = true };
                 _writer.WriteLine(line);
             }
             catch (IOException)

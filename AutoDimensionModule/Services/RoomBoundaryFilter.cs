@@ -296,7 +296,7 @@ internal static class RoomBoundaryFilter
         {
             if (segment.BoundaryElementId != ElementId.InvalidElementId)
             {
-                ids.Add(segment.BoundaryElementId);
+                _ = ids.Add(segment.BoundaryElementId);
             }
         }
 

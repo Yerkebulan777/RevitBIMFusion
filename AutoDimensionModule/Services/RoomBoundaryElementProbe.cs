@@ -28,7 +28,7 @@ internal static class RoomBoundaryElementProbe
                 return ElementId.InvalidElementId;
             }
 
-            var probeBox = PlanOutline.FromXy(
+            Outline probeBox = PlanOutline.FromXy(
                 midpoint.X - _halfSizeFt,
                 midpoint.Y - _halfSizeFt,
                 midpoint.X + _halfSizeFt,

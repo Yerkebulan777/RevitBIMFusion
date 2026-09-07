@@ -69,7 +69,7 @@ internal sealed class PlanHostSnapshot(IReadOnlyList<PlanHostSnapshot.Host> host
             return [];
         }
 
-        var area = PlanOutline.FromLine(
+        Outline area = PlanOutline.FromLine(
             RoomLineCornerJoin.PointAt(line, line.AlongMin, CutElevation),
             RoomLineCornerJoin.PointAt(line, line.AlongMax, CutElevation),
             pad,

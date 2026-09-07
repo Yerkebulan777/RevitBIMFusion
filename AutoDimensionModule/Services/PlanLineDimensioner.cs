@@ -77,12 +77,7 @@ internal static class PlanLineDimensioner
             references.Add(faces[index].Reference);
         }
 
-        if (references.Count < 2)
-        {
-            return null;
-        }
-
-        return DimensionHelper.CreateDimension(view, dimensionLine, references, dimensionType);
+        return references.Count < 2 ? null : DimensionHelper.CreateDimension(view, dimensionLine, references, dimensionType);
     }
 
     private static void AppendWitnesses(
@@ -307,9 +302,9 @@ internal static class PlanLineDimensioner
 
     private static double AlongMm(Line clipTo, XYZ point)
     {
-            XYZ origin = clipTo.GetEndPoint(0);
-            XYZ offset = point - origin;
-            double alongFt = offset.DotProduct(clipTo.Direction);
+        XYZ origin = clipTo.GetEndPoint(0);
+        XYZ offset = point - origin;
+        double alongFt = offset.DotProduct(clipTo.Direction);
         return UnitManager.FootToWholeMm(alongFt);
     }
 
