@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
+using Nice3point.Revit.Extensions;
 
 namespace RevitUtils.Helpers;
 
@@ -63,11 +64,10 @@ public static class DimensionHelper
 
     /// <summary>Возвращает все типы линейных размеров документа.</summary>
     public static List<DimensionType> GetLinearDimensionTypes(Document doc)
-        => new FilteredElementCollector(doc)
+        => [.. doc.CollectElements()
             .OfClass(typeof(DimensionType))
             .Cast<DimensionType>()
-            .Where(type => type.StyleType == DimensionStyleType.Linear)
-            .ToList();
+            .Where(type => type.StyleType == DimensionStyleType.Linear)];
 
 
     private static Dimension CreateAndMoveDimension(Document doc, View view, Line line, ReferenceArray references, DimensionType? dimensionType, XYZ? offset)

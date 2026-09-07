@@ -14,9 +14,7 @@ internal static class RoomHoleTargetCollector
     {
         var grids = new List<RoomHoleGridReach.Axis>();
 
-        foreach (Element element in new FilteredElementCollector(view.Document, view.Id)
-                     .OfCategory(BuiltInCategory.OST_Grids)
-                     .WhereElementIsNotElementType())
+        foreach (Element element in ViewHelper.CollectInView(view, [BuiltInCategory.OST_Grids]))
         {
             if (element is Grid { Curve: Line axis } && AxisTarget.TryCreate(axis, halfWidth: 0, cutZ, out AxisTarget target))
             {
@@ -31,9 +29,7 @@ internal static class RoomHoleTargetCollector
     {
         var walls = new List<RoomHoleGridReach.Axis>();
 
-        foreach (Element element in new FilteredElementCollector(view.Document, view.Id)
-                     .OfCategory(BuiltInCategory.OST_Walls)
-                     .WhereElementIsNotElementType())
+        foreach (Element element in ViewHelper.CollectInView(view, [BuiltInCategory.OST_Walls]))
         {
             if (element is not Wall wall
                 || BoundaryWeightResolver.IsCurtain(wall)

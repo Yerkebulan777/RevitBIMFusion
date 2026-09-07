@@ -31,9 +31,7 @@ internal sealed class PlanHostSnapshot(IReadOnlyList<PlanHostSnapshot.Host> host
     {
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
         var hosts = new List<Host>();
-        foreach (Element element in new FilteredElementCollector(view.Document, view.Id)
-                     .WherePasses(new ElementMulticategoryFilter(HostCategories))
-                     .WhereElementIsNotElementType())
+        foreach (Element element in ViewHelper.CollectInView(view, HostCategories))
         {
             BoundingBoxXYZ? viewBox = element.get_BoundingBox(view);
             if (viewBox is null)

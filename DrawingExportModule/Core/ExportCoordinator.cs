@@ -47,8 +47,7 @@ public sealed class ExportCoordinator(IEnumerable<IExportProcessor> processors, 
             return false;
         }
 
-        using FilteredElementCollector collector = doc.CollectElements();
-        if (collector.WhereElementIsNotElementType().GetElementCount() == 0)
+        if (doc.CollectElements().WhereElementIsNotElementType().GetElementCount() == 0)
         {
             failureReason = "document contains no elements";
             return false;

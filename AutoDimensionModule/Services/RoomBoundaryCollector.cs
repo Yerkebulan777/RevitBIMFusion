@@ -4,6 +4,7 @@ using Autodesk.Revit.DB.IFC;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
+using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -31,29 +32,26 @@ internal static class RoomBoundaryCollector
 
     public static List<Room> GetRoomsOnLevel(ViewPlan view)
     {
-        Document doc = view.Document;
-        var rooms = new List<Room>();
-
-        if (view.GenLevel is not null)
+        if (view.GenLevel is null)
         {
-            FilteredElementCollector collector = new FilteredElementCollector(doc)
-                .OfClass(typeof(SpatialElement)).WherePasses(new RoomFilter())
-                .WherePasses(new ElementLevelFilter(view.GenLevel.Id));
-
-            foreach (SpatialElement spatialElement in collector.Cast<SpatialElement>())
-            {
-                if (spatialElement is Room { Location: LocationPoint, Perimeter: > 5 } room)
-                {
-                    rooms.Add(room);
-                }
-            }
-
-            // Большие первыми: их границы — опорные до фильтра малых.
-            rooms.Sort(static (left, right) => right.Area.CompareTo(left.Area));
-
-            return rooms;
+            return [];
         }
 
+        var rooms = new List<Room>();
+        foreach (Room room in view.Document.CollectElements()
+            .OfClass(typeof(SpatialElement))
+            .WherePasses(new RoomFilter())
+            .WherePasses(new ElementLevelFilter(view.GenLevel.Id))
+            .OfType<Room>())
+        {
+            if (room is { Location: LocationPoint, Perimeter: > 5 })
+            {
+                rooms.Add(room);
+            }
+        }
+
+        // Большие первыми: их границы — опорные до фильтра малых.
+        rooms.Sort(static (left, right) => right.Area.CompareTo(left.Area));
         return rooms;
     }
 

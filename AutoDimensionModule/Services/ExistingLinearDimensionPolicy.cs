@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
 using GeometryUtils;
+using Nice3point.Revit.Extensions;
 
 namespace AutoDimensionModule.Services;
 
@@ -10,15 +11,11 @@ internal static class ExistingLinearDimensionPolicy
     {
         var keptOutlines = new List<TextOutline>();
         var deleteIds = new List<ElementId>();
-        foreach (Dimension dimension in new FilteredElementCollector(view.Document, view.Id)
+        foreach (Dimension dimension in view.Document.CollectElements(view.Id)
                      .OfClass(typeof(Dimension))
-                     .Cast<Dimension>())
+                     .Cast<Dimension>()
+                     .Where(dimension => dimension.DimensionType.StyleType == DimensionStyleType.Linear))
         {
-            if (dimension.DimensionType.StyleType != DimensionStyleType.Linear)
-            {
-                continue;
-            }
-
             if (TryReadLocked(dimension) || HasMoreGridReferences(dimension))
             {
                 CollectOutlines(dimension, view.Scale, keptOutlines);

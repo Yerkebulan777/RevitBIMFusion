@@ -223,12 +223,17 @@ public static class ViewHelper
 
         doc.Regenerate();
 
-        IList<Element> collected = doc.CollectElements(view.Id)
-            .WherePasses(new ElementMulticategoryFilter(categories))
-            .ToElements();
+        IList<Element> collected = CollectInView(view, categories);
 
         _ = trx.RollBack();
         return collected;
     }
+
+    /// <summary>Элементы вида по категориям (не типы). Без изменения crop/template.</summary>
+    public static IList<Element> CollectInView(View view, ICollection<BuiltInCategory> categories)
+        => view.Document.CollectElements(view.Id)
+            .WherePasses(new ElementMulticategoryFilter(categories))
+            .WhereElementIsNotElementType()
+            .ToElements();
 
 }

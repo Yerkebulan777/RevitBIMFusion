@@ -17,8 +17,6 @@ public sealed class NwcViewService(ILogger Logger)
 
     private const string ViewName = "3DNavisView";
 
-    private static bool MatchesViewName(string? name) => string.Equals(name, ViewName, StringComparison.Ordinal);
-
     /// <summary>Готовит 3D-вид.</summary>
     public (View3D? View, bool WasCreated) PrepareForExport(Document doc)
     {
@@ -55,9 +53,10 @@ public sealed class NwcViewService(ILogger Logger)
 
     private (View3D? view, bool wasCreated) FindOrCreateView(Document doc)
     {
-        using FilteredElementCollector allViews = doc.CollectElements();
-        View3D? existing = allViews.OfClass<View3D>().Cast<View3D>()
-            .LastOrDefault(v => !v.IsTemplate && MatchesViewName(v.Name));
+        View3D? existing = doc.CollectElements()
+            .OfClass<View3D>()
+            .Cast<View3D>()
+            .LastOrDefault(v => !v.IsTemplate && string.Equals(v.Name, ViewName, StringComparison.Ordinal));
 
         if (existing != null)
         {

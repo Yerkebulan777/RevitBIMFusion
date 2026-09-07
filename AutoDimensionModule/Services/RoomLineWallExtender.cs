@@ -113,9 +113,7 @@ internal static class RoomLineWallExtender
         var axes = new List<AxisTarget>();
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
 
-        foreach (Element element in new FilteredElementCollector(view.Document, view.Id)
-                     .OfCategory(BuiltInCategory.OST_Walls)
-                     .WhereElementIsNotElementType())
+        foreach (Element element in ViewHelper.CollectInView(view, [BuiltInCategory.OST_Walls]))
         {
             // Curtain wall не отдаёт Wall.Width (см. BoundaryWeightResolver.IsCurtain).
             if (element is not Wall wall

@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using Nice3point.Revit.Extensions;
 
 namespace RevitUtils.Helpers;
 
@@ -12,7 +13,7 @@ public static class LevelHelper
         double maximum = UnitManager.MmToFoot(elevationLimitMeters * 1000);
         FilterDoubleRule rule = new(provider, evaluator, maximum, 5E-3);
 
-        return [.. new FilteredElementCollector(doc).OfClass(typeof(Level))
+        return [.. doc.CollectElements().OfClass(typeof(Level))
             .WherePasses(new ElementParameterFilter(rule)).Cast<Level>()
             .OrderBy(x => x.ProjectElevation)];
     }
@@ -34,7 +35,7 @@ public static class LevelHelper
 
         LogicalAndFilter rangeFilter = new(lowerFilter, upperFilter);
 
-        List<Level> levels = [.. new FilteredElementCollector(doc).OfClass(typeof(Level)).WherePasses(rangeFilter).Cast<Level>()];
+        List<Level> levels = [.. doc.CollectElements().OfClass(typeof(Level)).WherePasses(rangeFilter).Cast<Level>()];
 
         return levels.Count > 0
             ? levels.OrderBy(l => Math.Abs(l.ProjectElevation)).First()

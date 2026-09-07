@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
+using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -79,12 +80,13 @@ internal static class RoomBoundingFilter
             yield break;
         }
 
-        foreach (Element element in new FilteredElementCollector(doc)
+        foreach (Wall wall in doc.CollectElements()
             .OfClass(typeof(Wall))
             .WhereElementIsNotElementType()
-            .WherePasses(new ElementLevelFilter(view.GenLevel.Id)))
+            .WherePasses(new ElementLevelFilter(view.GenLevel.Id))
+            .Cast<Wall>())
         {
-            if (element is Wall wall && seen.Add(wall.Id))
+            if (seen.Add(wall.Id))
             {
                 yield return wall;
             }
