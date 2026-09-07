@@ -86,17 +86,18 @@ internal static class LayoutShortGroups
                 idx++;
             }
 
-            AssignRunAlongShifts(shifts, start, idx, lengthSum, count, polarity, kind);
+            AssignRunAlongShifts(shifts, start, idx, lengthSum, count, polarity, kind, width);
         }
 
         return shifts;
     }
 
 
-    private static void AssignRunAlongShifts(double[] shifts, int start, int idx, double lengthSum, int count, int polarity, SegmentPlacementKind kind)
+    private static void AssignRunAlongShifts(double[] shifts, int start, int idx, double lengthSum, int count, int polarity, SegmentPlacementKind kind, double width)
     {
         int size = idx - start;
-        double module = lengthSum / size * 0.5;
+        double averageLength = lengthSum / size;
+        double module = Math.Min((width + averageLength) / 3, width);
         int terminalSign = start == 0 ? -polarity : polarity;
 
         for (int local = 0; local < size; local++)
