@@ -26,7 +26,7 @@ RevitBIMFusion.sln
 
 Explicit wiring in `AppServices.Initialize()` — no Scrutor/DI container. Handler per execution; coordinator/executor reused.
 
-TFM/build: [`CLAUDE.md` → Cross-Platform](../CLAUDE.md#cross-platform-compatibility). CI собирает решение и гоняет тесты на `Debug.R25` (`build.yml`, `-warnaserror`), Qodana анализирует `Debug.R26`; полная матрица R19/R23/R26 — вручную перед релизами.
+TFM/build: [`CLAUDE.md` → Cross-Platform](../CLAUDE.md#cross-platform-compatibility). CI собирает решение и гоняет тесты на `Debug.R25` (`build.yml`, `-warnaserror`); полная матрица R19/R23/R26 — вручную перед релизами.
 
 ## Startup
 

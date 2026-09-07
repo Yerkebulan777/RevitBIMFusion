@@ -17,7 +17,7 @@ RevitBIMFusion — Revit add-in (2019–2026): BIM automation, export, WorkerBri
 | 2025–2026 | net8.0-windows |
 
 - `#if NET5_0_OR_GREATER` — только для различий framework API, не для синтаксиса C#
-- Локальная и pre-commit проверка — `Debug.R23`. CI (`build.yml`) собирает решение и гоняет тесты на `Debug.R25` (`-warnaserror`); Qodana анализирует `Debug.R26`. Полная матрица R19/R23/R26 — вручную перед релизами и изменениями кросс-версионного кода.
+- Локальная и pre-commit проверка — `Debug.R23`. CI (`build.yml`) собирает решение и гоняет тесты на `Debug.R25` (`-warnaserror`). Полная матрица R19/R23/R26 — вручную перед релизами и изменениями кросс-версионного кода.
 
 ### PolySharp — Single C# Syntax for All TFM
 

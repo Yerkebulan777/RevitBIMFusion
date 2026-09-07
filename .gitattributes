@@ -62,5 +62,3 @@
 #*.rtf   diff=astextplain
 #*.RTF   diff=astextplain
 
-# Qodana baseline is a generated SARIF snapshot; hide from GitHub language stats/diffs.
-qodana.sarif.json linguist-generated=true
