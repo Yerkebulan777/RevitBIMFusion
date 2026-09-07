@@ -9,10 +9,10 @@ namespace WorkerBridge.Core;
 public interface IWorkerCommand
 {
     /// <summary>Код команды в TaskFile.</summary>
-    string CommandText { get; }
+    public string CommandText { get; }
 
     /// <summary>Разбирает TaskFile до открытия документа: имя модели для лога и отложенный запуск.</summary>
-    PreparedWorkerCommand Prepare(UIApplication application, TaskFile task);
+    public PreparedWorkerCommand Prepare(UIApplication application, TaskFile task);
 }
 
 /// <summary>Разобранная команда: имя модели известно до выполнения, само выполнение отложено.</summary>
