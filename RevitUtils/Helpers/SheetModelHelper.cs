@@ -123,9 +123,9 @@ public static class SheetModelHelper
                 }
 
                 folderName = folderName.Trim();
-                if (folderName.Contains('#'))
+                if (SheetOrganizationFolder.RejectsExport(folderName))
                 {
-                    // WHY: служебная папка браузера — лист не экспортируется, дальше GetFolderItems не ходим.
+                    // WHY: служебная (#) или без букв (???) папка браузера — лист не экспортируется.
                     return null;
                 }
 
