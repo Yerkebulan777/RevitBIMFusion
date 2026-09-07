@@ -42,6 +42,30 @@ public class FileCleanerTests
         }
     }
 
+    [Fact]
+    public void TryDeleteDirectoryDoesNotThrowWhenChildIsReadOnly()
+    {
+        string directory = CreateTemporaryDirectory();
+        string filePath = Path.Combine(directory, "readonly.tmp");
+        File.WriteAllText(filePath, "x");
+        File.SetAttributes(filePath, FileAttributes.ReadOnly);
+        var logger = new TestLogger();
+
+        try
+        {
+            bool deleted = FileCleaner.TryDeleteDirectory(directory, logger);
+
+            Assert.False(deleted);
+            Assert.True(Directory.Exists(directory));
+            Assert.Contains(LogLevel.Warning, logger.Levels);
+        }
+        finally
+        {
+            File.SetAttributes(filePath, FileAttributes.Normal);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static string CreateTemporaryDirectory()
     {
         string directory = Path.Combine(Path.GetTempPath(), $"RevitBIMFusion.Tests-{Guid.NewGuid():N}");

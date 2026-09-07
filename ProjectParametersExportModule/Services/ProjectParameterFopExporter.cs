@@ -1,5 +1,6 @@
 using Autodesk.Revit.ApplicationServices;
 using Autodesk.Revit.DB;
+using CommonUtils.FileSystem;
 using Microsoft.Extensions.Logging;
 using ProjectParametersExportModule.Models;
 using System.Globalization;
@@ -42,10 +43,7 @@ public sealed class ProjectParameterFopExporter(ILogger<ProjectParameterFopExpor
         }
         finally
         {
-            if (File.Exists(temporaryPath))
-            {
-                File.Delete(temporaryPath);
-            }
+            FileCleaner.DeleteExistsFile(temporaryPath, logger, LogLevel.Warning);
         }
 
         logger.LogInformation("Экспортирован ФОП с {ParameterCount} параметрами в {FilePath}", definitions.Count, filePath);

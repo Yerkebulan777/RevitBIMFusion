@@ -59,7 +59,7 @@ public static class FileCleaner
                 Directory.Delete(directory, recursive: true);
                 return true;
             }
-            catch (IOException ex)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 logger.LogWarning(ex, "Temporary directory cleanup failed: {Directory}", directory);
                 Thread.Sleep(delayMs);

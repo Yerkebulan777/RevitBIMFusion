@@ -89,6 +89,8 @@ ExportCoordinator.Export(uidoc, request)
 
 ### Temp-каталоги (листовые форматы)
 
+Инвариант: ошибка удаления временных файлов/каталогов никогда не превращает успешный экспорт в Failure и не подменяет исходный Failure (cleanup — best-effort через `FileCleaner`, лог Warning).
+
 `SheetProcessorBase.CreateTempDirectory` → `%TEMP%/RBF-{GUID}` — **уникален на запуск** (GUID), создаётся `EnsureCreated`, удаляется в `finally` через `FileCleaner.TryDeleteDirectory` (best-effort: retry при lock, Warning при сбое — не срывает уже успешный экспорт). PDF дополнительно: `printer.ResetToDefaults` в том же `finally` (ошибка реестра — Warning, не Failure). Короткое имя ограничивает длину пути для Windows-принтеров; GUID исключает leftover от прошлого сбоя (PDF: Revit «The files already exist!», лог S9 ОРС04). Внутри файлы уникальны по номеру листа: `{ExportName}.pdf` / `{ExportName}.dwg`.
 
 ### Логи (`CommonUtils.Logging.LogManager`)
