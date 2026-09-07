@@ -35,7 +35,7 @@ public static class ActiveDocumentHelper
         string? path = uiDoc.Document.PathName;
         if (string.IsNullOrWhiteSpace(path))
         {
-            path = FilePathHelper.TryGetWorksharingCentralPath(uiDoc.Document);
+            path = FilePathHelper.GetCentralModelPath(uiDoc.Document);
         }
 
         if (string.IsNullOrWhiteSpace(path))

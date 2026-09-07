@@ -5,7 +5,7 @@ namespace RevitUtils.Helpers;
 public static class FilePathHelper
 {
     /// <summary>Путь центральной модели; иначе null.</summary>
-    public static string TryGetWorksharingCentralPath(Document document)
+    public static string GetCentralModelPath(Document document)
     {
         string path = document.PathName;
         if (document.IsWorkshared)

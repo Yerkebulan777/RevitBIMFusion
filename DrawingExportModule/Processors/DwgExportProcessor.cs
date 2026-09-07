@@ -43,7 +43,7 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
 
         try
         {
-            SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, tempDir));
+            SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, tempDir, request.SectionName));
 
             // Инвариант: нет частичного успеха — перенос в выходную папку только при полном наборе.
             if (batch.SuccessCount != batch.TotalCount)
@@ -68,11 +68,11 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
 
 
     /// <summary>Экспортирует лист в DWG.</summary>
-    private bool TryExportSingleSheet(Document doc, SheetModel sheet, string exportDir)
+    private bool TryExportSingleSheet(Document doc, SheetModel sheet, string exportDir, string sectionName)
     {
         List<ElementId> sheetIds = [sheet.ElementId];
 
-        string sheetExportName = StringHelper.BuildSheetExportName(sheet.SheetNumber, sheet.SheetName);
+        string sheetExportName = StringHelper.BuildSheetExportName(sectionName, sheet.SheetNumber, sheet.SheetName);
 
         string expectedFile = Path.Combine(exportDir, $"{sheetExportName}.dwg");
 

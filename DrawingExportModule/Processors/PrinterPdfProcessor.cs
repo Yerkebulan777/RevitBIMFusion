@@ -45,7 +45,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
                 foreach (SheetFormatGroup group in groups)
                 {
                     // Первая ошибка группы — конец выполнения: остальные группы не печатаем, merge не вызываем.
-                    if (!TryPrintFormatGroup(uidoc, printer.VirtualPrinterName, group, tempDir, errors, ref errorCount, request.IsColorEnabled))
+                    if (!TryPrintFormatGroup(uidoc, printer.VirtualPrinterName, group, tempDir, errors, ref errorCount, request))
                     {
                         break;
                     }
@@ -95,7 +95,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private bool TryPrintFormatGroup(UIDocument uidoc, string printerName, SheetFormatGroup group, string tempPath, StringBuilder errors, ref int errorCount, bool isColorEnabled)
+    private bool TryPrintFormatGroup(UIDocument uidoc, string printerName, SheetFormatGroup group, string tempPath, StringBuilder errors, ref int errorCount, ExportRequest request)
     {
         if (!manager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
         {
@@ -104,9 +104,9 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             return false;
         }
 
-        PrintSettingsManager.SetupPrintSetting(uidoc.Document, group.Orientation, paperSize!, printerName, isColorEnabled);
+        PrintSettingsManager.SetupPrintSetting(uidoc.Document, group.Orientation, paperSize!, printerName, request.IsColorEnabled);
 
-        SheetExportBatchResult result = service.ExportSheets(group.Sheets, sheet => TryPrintSingleSheet(sheet, uidoc, tempPath));
+        SheetExportBatchResult result = service.ExportSheets(group.Sheets, sheet => TryPrintSingleSheet(sheet, uidoc, tempPath, request.SectionName));
 
         if (!result.IsFailed)
         {
@@ -118,7 +118,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private bool TryPrintSingleSheet(SheetModel sheet, UIDocument uidoc, string tempDir)
+    private bool TryPrintSingleSheet(SheetModel sheet, UIDocument uidoc, string tempDir, string sectionName)
     {
         Document doc = uidoc.Document;
 
@@ -128,7 +128,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             return false;
         }
 
-        sheet.ExportName = StringHelper.BuildSheetExportName(sheet.SheetNumber, sheet.SheetName);
+        sheet.ExportName = StringHelper.BuildSheetExportName(sectionName, sheet.SheetNumber, sheet.SheetName);
 
         string tempFile = Path.Combine(tempDir, $"{sheet.ExportName}.pdf");
 

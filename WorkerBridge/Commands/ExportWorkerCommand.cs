@@ -13,7 +13,7 @@ public sealed class ExportWorkerCommand(ExportType exportType, TaskExecutor exec
 
     public PreparedWorkerCommand Prepare(UIApplication application, TaskFile task)
     {
-        var request = ExportRequest.FromRevitPath(task.FilePath, exportType, revitUsername: application.Application.Username);
+        var request = ExportRequest.FromRevitPath(task.FilePath, exportType, application.Application.Username);
 
         if (request.IsFreshOutputAvailable(task.FilePath, out string outputPath))
         {

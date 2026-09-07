@@ -49,13 +49,14 @@ ExportCoordinator.Export(uidoc, request)
 
 ## Стандарт имени листа (`BuildSheetExportName`)
 
-Формат: `Лист-{№} - {Имя}` → через `GetSafeFileName(100)`:
+Формат: `Лист-{секция}-{№} - {Имя}` → через `GetSafeFileName(100)`:
 
+- Секция — ISO-код раздела из пути RVT (`ExportRequest.SectionName`: ARC/MEP/STR/ELE/ELV/BIM).
 - Имя Revit-файла не входит в имя экспортируемого листа.
 - Потолок **100 символов**: обрезка по последнему пробелу + `...`; нет пробела — жёстко 97 символов + `...`.
 - Санитайзер (`GetSafeFileName`): Windows-недопустимые символы, Autodesk-DWG-недопустимые (`,`, `;`, `=`), управляющие, Unicode `Format`/`Surrogate` (рассинхрон с драйвером принтера); trim и удаление завершающих точек. Пустой результат — `ArgumentException`.
 - Идентификация листа в логах/ошибках/ResultFile — **только `SheetNumber`** (`Sheet {номер}: {причина}`). `ExportName` — только имя файла и закладка PDF.
-- Примеры и крайние случаи — `AutoDimensionModule.Tests/StringHelperTests.cs` (`BuildSheetExportNameUsesSheetNumberAndNameOnly`, `…LimitsResultTo100Characters`, `…PreservesCyrillicAndRemovesUnsafeCharacters`).
+- Примеры и крайние случаи — `AutoDimensionModule.Tests/StringHelperTests.cs` (`BuildSheetExportNameIncludesSectionNumberAndName`, `…LimitsResultTo100Characters`, `…PreservesCyrillicAndRemovesUnsafeCharacters`).
 
 ## Все пути
 
@@ -63,7 +64,7 @@ ExportCoordinator.Export(uidoc, request)
 
 `GetBaseDirectory(revitFilePath)` — поиск ключа секции **вверх по родителям** пути RVT (первое совпадение по `EndsWith`, без учёта регистра); не найдено → папка самого RVT. `out subfolder` — одна папка сразу под разделом (`null`, если файл в корне раздела или ключ не найден). `IsColorEnabled = SectionName != "STR"`.
 
-Источник пути для базы: интерактив — путь **центральной модели** (`FilePathHelper.TryGetWorksharingCentralPath`, в том числе после Detach); недоступен — `doc.PathName`. Headless — `filePath` TaskFile. После Detach `PathName` часто пуст до Save: EXPORT опирается на центральный путь.
+Источник пути для базы и имени: интерактив — путь **центральной модели** (`FilePathHelper.TryGetWorksharingCentralPath`, в том числе после Detach); недоступен — `doc.PathName`. Headless — `filePath` TaskFile. `RevitFileName` — стем того же пути без `_{пользователь}`. После Detach `PathName` часто пуст до Save: EXPORT опирается на центральный путь.
 
 | Ключи секции (порядок поиска) | ISO-код |
 |---|---|

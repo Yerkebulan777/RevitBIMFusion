@@ -42,7 +42,7 @@ Operational invariants; поля XML и коды команд — только �
 - Worker-режим определяется только наличием env (`TaskFilePathResolver.TryResolve`); ribbon-команды процесс не убивают
 - Auto-dimension — interactive only, **not** in Worker / TaskFile
 - Новая headless-команда: реализовать `IWorkerCommand` и зарегистрировать в `AppServices.Initialize()` — `WorkerCommandHandler` не правится. Команда может жить в отдельном модуле: WorkerBridge её не знает
-- `ExportWorkerCommand.Prepare` — `ExportRequest.FromRevitPath` (с `revitUsername` — имя без суффикса `_{пользователь}`) + `IsFreshOutputAvailable`; тот же request переиспользуется в `TaskExecutor` и в имени лога (`ModelName`)
+- `ExportWorkerCommand.Prepare` — `ExportRequest.FromRevitPath` (имя = стем `filePath` без `_{пользователь}`) + `IsFreshOutputAvailable`; тот же request переиспользуется в `TaskExecutor` и в имени лога (`ModelName`)
 - `ResaveWorkerCommand` — без fresh-skip, `outputFiles` = исходный `.rvt`; `SaveAsCentral` только при `document.IsWorkshared`
 
 ## Pre-commit (Worker changes)

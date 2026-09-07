@@ -26,7 +26,7 @@ Revit-free infra: logging, filesystem, diagnostics. `HandlerRegistry` here (no R
 | Class | Purpose |
 |-------|---------|
 | `ErrorCollector` | StringBuilder error accumulator |
-| `StringHelper` | `GetSafeFileName`, `NormalizeLength` |
+| `StringHelper` | `BuildSheetExportName` (`Лист-{секция}-{№} - {Имя}`), `GetSafeFileName`, `NormalizeLength` |
 | `ErrorFormatter` | `FormatUserError` — exception → `{полный путь}: {категория} — {причина}`; `WithFilePath` — префикс пути к `.rvt` |
 
 ## Logging

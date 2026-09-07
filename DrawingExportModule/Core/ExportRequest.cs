@@ -58,32 +58,28 @@ public sealed record ExportRequest
         }
     }
 
-    /// <summary>Собирает запрос из пути к RVT-файлу: база и секция — из пути; имя файла —
-    /// из пути (с удалением суффикса "_{имя пользователя}", если передан) либо из параметра.</summary>
-    public static ExportRequest FromRevitPath(string revitFilePath, ExportType exportType, string? revitFileName = null, string? revitUsername = null)
+    /// <summary>База, секция и имя файла — из одного пути RVT (стем без суффикса "_{пользователь}").</summary>
+    public static ExportRequest FromRevitPath(string revitFilePath, ExportType exportType, string? revitUsername)
     {
-        string baseDirectory = DirectoryLocator.GetBaseDirectory(revitFilePath, out string sectionName, out string? relativeSubfolder);
-        revitFileName ??= Path.GetFileNameWithoutExtension(revitFilePath).TrimUserNameSuffix(revitUsername);
-        bool isColorEnabled = sectionName is not "STR";
+        string baseDirectory = DirectoryLocator.GetBaseDirectory(revitFilePath, out string sectionName, out string? subfolder);
+        string revitFileName = Path.GetFileNameWithoutExtension(revitFilePath).TrimUserNameSuffix(revitUsername);
 
         return new ExportRequest
         {
+            IsColorEnabled = sectionName is not "STR",
             RevitFileName = revitFileName,
-            IsColorEnabled = isColorEnabled,
             BaseDirectory = baseDirectory,
-            RelativeSubfolder = relativeSubfolder,
+            RelativeSubfolder = subfolder,
             SectionName = sectionName,
             ExportType = exportType,
         };
     }
 
-    /// <summary>База и имя файла от центральной модели, иначе от PathName.</summary>
+    /// <summary>Путь — центральная модель, иначе PathName; имя — стем того же пути.</summary>
     public static ExportRequest FromDocument(Document doc, ExportType exportType)
     {
-        string centralModelPath = FilePathHelper.TryGetWorksharingCentralPath(doc);
-        string exportFileName = StringHelper.BuildExportFileName(doc.PathName, centralModelPath, doc.Application.Username);
-
-        return FromRevitPath(centralModelPath, exportType, exportFileName);
+        string path = FilePathHelper.GetCentralModelPath(doc);
+        return FromRevitPath(path, exportType, doc.Application.Username);
     }
 
     public bool IsFreshOutputAvailable(string revitFilePath, out string outputPath)

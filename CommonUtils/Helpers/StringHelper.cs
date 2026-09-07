@@ -9,34 +9,23 @@ public static class StringHelper
 
 
     /// <summary>Формирует безопасное имя листа для экспорта PDF/DWG.</summary>
-    public static string BuildSheetExportName(string sheetNumber, string sheetName) =>
-        $"Лист-{sheetNumber} - {sheetName}".GetSafeFileName();
+    public static string BuildSheetExportName(string sectionName, string sheetNumber, string sheetName) =>
+        $"Лист-{sectionName}-{sheetNumber} - {sheetName}".GetSafeFileName();
 
 
     /// <summary>Вырезает из имени файла суффикс "_{имя пользователя}" — так Revit называет локальный файл
     /// общей модели. Сравнение без учёта регистра.</summary>
     public static string TrimUserNameSuffix(this string fileName, string? userName)
     {
-        if (string.IsNullOrEmpty(fileName) || string.IsNullOrWhiteSpace(userName))
+        if (string.IsNullOrWhiteSpace(userName))
         {
             return fileName;
         }
 
         string suffix = $"_{userName}";
-
-        return fileName.Length > suffix.Length && fileName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
+        return fileName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
             ? fileName[..^suffix.Length]
             : fileName;
-    }
-
-
-    /// <summary>Имя файла экспорта: имя центральной модели (общая модель); недоступна —
-    /// имя локального файла без суффикса "_{имя пользователя}".</summary>
-    public static string BuildExportFileName(string localFilePath, string? centralModelPath, string? revitUsername)
-    {
-        return !string.IsNullOrWhiteSpace(centralModelPath)
-            ? Path.GetFileNameWithoutExtension(centralModelPath)
-            : Path.GetFileNameWithoutExtension(localFilePath).TrimUserNameSuffix(revitUsername);
     }
 
 

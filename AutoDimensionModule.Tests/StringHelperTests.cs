@@ -7,17 +7,17 @@ namespace AutoDimensionModule.Tests;
 public class StringHelperTests
 {
     [Fact]
-    public void BuildSheetExportNameUsesSheetNumberAndNameOnly()
+    public void BuildSheetExportNameIncludesSectionNumberAndName()
     {
-        string name = StringHelper.BuildSheetExportName("АР-01", "План 1 этажа");
+        string name = StringHelper.BuildSheetExportName("ARC", "АР-01", "План 1 этажа");
 
-        Assert.Equal("Лист-АР-01 - План 1 этажа", name);
+        Assert.Equal("Лист-ARC-АР-01 - План 1 этажа", name);
     }
 
     [Fact]
     public void BuildSheetExportNameLimitsResultTo100Characters()
     {
-        string name = StringHelper.BuildSheetExportName("АР-01", $"{new string('ы', 200)} Конец");
+        string name = StringHelper.BuildSheetExportName("ARC", "АР-01", $"{new string('ы', 200)} Конец");
 
         Assert.True(name.Length <= 100, $"length={name.Length}");
         Assert.EndsWith("...", name);
@@ -26,12 +26,12 @@ public class StringHelperTests
     [Fact]
     public void BuildSheetExportNamePreservesCyrillicAndRemovesUnsafeCharacters()
     {
-        string name = StringHelper.BuildSheetExportName("АР,0=1", "Пла\"н\u200Bтест");
+        string name = StringHelper.BuildSheetExportName("ARC", "АР,0=1", "Пла\"н\u200Bтест");
 
         byte[] utf8 = Encoding.UTF8.GetBytes(name);
         string roundTripped = Encoding.UTF8.GetString(utf8);
 
-        Assert.Equal("Лист-АР01 - Плантест", name);
+        Assert.Equal("Лист-ARC-АР01 - Плантест", name);
         Assert.Equal(name, roundTripped); // UTF-8 roundtrip без потерь — нет lone-суррогатов
         Assert.DoesNotContain(',', name);
         Assert.DoesNotContain('=', name);
@@ -62,32 +62,6 @@ public class StringHelperTests
     {
         Assert.Equal("Общая модель_Иванов", StringHelper.TrimUserNameSuffix("Общая модель_Иванов", null));
         Assert.Equal("Общая модель_Иванов", StringHelper.TrimUserNameSuffix("Общая модель_Иванов", "  "));
-    }
-
-    [Fact]
-    public void BuildExportFileNamePrefersCentralModelPath()
-    {
-        string name = StringHelper.BuildExportFileName(
-            @"C:\Local\Общая модель_Иванов.rvt",
-            @"\\Server\Проект\Общая модель.rvt",
-            "Иванов");
-
-        Assert.Equal("Общая модель", name);
-    }
-
-    [Fact]
-    public void BuildExportFileNameFallsBackToLocalNameWithoutUserName()
-    {
-        Assert.Equal("Общая модель", StringHelper.BuildExportFileName(@"C:\Local\Общая модель_Иванов.rvt", null, "Иванов"));
-        Assert.Equal("Общая модель", StringHelper.BuildExportFileName(@"C:\Local\Общая модель_Иванов.rvt", "", "Иванов"));
-    }
-
-    [Fact]
-    public void BuildExportFileNameKeepsNonSharedModelNameUntrimmed()
-    {
-        string name = StringHelper.BuildExportFileName(@"C:\Local\Проект_Иванов.rvt", @"C:\Local\Проект_Иванов.rvt", "Иванов");
-
-        Assert.Equal("Проект_Иванов", name);
     }
 
     [Fact]
