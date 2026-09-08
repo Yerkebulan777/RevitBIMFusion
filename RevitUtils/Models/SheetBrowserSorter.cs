@@ -5,7 +5,9 @@ namespace RevitUtils.Models;
 
 public sealed class SheetBrowserSortKey
 {
+    public string? SortText { get; }
     private readonly List<string> _folderPath;
+    public IReadOnlyList<string> FolderPath => _folderPath;
 
     private SheetBrowserSortKey(List<string> folderPath, string? sortText)
     {
@@ -13,14 +15,14 @@ public sealed class SheetBrowserSortKey
         SortText = sortText;
     }
 
-    public IReadOnlyList<string> FolderPath => _folderPath;
-    public string? SortText { get; }
 
     public static SheetBrowserSortKey FromText(IEnumerable<string> folderPath, string? sortText) => new(NormalizeFolderPath(folderPath), sortText);
 
+
     private static List<string> NormalizeFolderPath(IEnumerable<string> folderPath)
     {
-        List<string> result = [];
+        List<string> result = new(10);
+
         foreach (string folder in folderPath)
         {
             if (string.IsNullOrWhiteSpace(folder))
@@ -33,6 +35,7 @@ public sealed class SheetBrowserSortKey
 
         return result;
     }
+
 
     internal static int CompareFolderPath(SheetBrowserSortKey left, SheetBrowserSortKey right)
     {
