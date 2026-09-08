@@ -43,7 +43,7 @@ Core/Contracts.cs, IWorkerCommand.cs, XmlIo.cs
 - Авторазмеры — только интерактивно через ленту, **не** через Worker / TaskFile
 - После ResultFile: `LogManager.ShutdownAndDiscardIfClean` — удаляет текущий per-task лог, если в прогоне не было ERR/FTL (решение по уровням лога, не по `ResultStatus`)
 - Новая headless-команда: реализовать `IWorkerCommand` и зарегистрировать в `AppServices.Initialize()` — `WorkerCommandHandler` не правится. Команда может жить в отдельном модуле: WorkerBridge её не знает
-- `ExportWorkerCommand.Prepare` — `ExportRequest.FromRevitPath` (имя = стем `filePath` без `_{пользователь}`) + `IsFreshOutputAvailable`; тот же request переиспользуется в `TaskExecutor` и в имени лога (`ModelName`)
+- `ExportWorkerCommand.Prepare` — `ExportRequest.FromRevitPath` (имя = стем `filePath` без `_{пользователь}`) + `IsFreshOutputAvailable` (PDF/NWC/IFC/DATA — один файл; DWG — все `*.dwg` в `{Base}/02_DWG/{relative}/{RevitFileName}/`); тот же request переиспользуется в `TaskExecutor` и в имени лога (`ModelName`)
 - `ResaveWorkerCommand` — без fresh-skip, `outputFiles` = исходный `.rvt`; `SaveAsCentral` только при `document.IsWorkshared`
 
 ## Проверки перед коммитом (Worker)

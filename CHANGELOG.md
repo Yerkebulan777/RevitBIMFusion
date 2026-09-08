@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Streamlined project documentation across all modules with strict language separation (English root, Russian module guides).
 
+### Fixed
+- Worker DWG fresh-skip now checks every `*.dwg` in `{Base}/02_DWG/{relative}/{RevitFileName}/` instead of a non-existent `{RevitFileName}.dwg`.
+
 ---
 
 ## [0.4.0-beta] - 2026-09-08

@@ -17,46 +17,40 @@ public sealed record ExportRequest
     public required string SectionName { get; init; }
     public bool IsColorEnabled { get; init; }
 
-    public string ExportDirectory
+    public string ExportDirectory => DirectoryLocator.EnsureCreated(ExportDirectoryPath);
+
+    /// <summary>Путь единственного выходного файла (PDF/NWC/IFC/DATA). Также создаёт ExportDirectory.</summary>
+    public string? OutputFilePath => OutputFileExtension is string extension
+        ? Path.Combine(ExportDirectory, $"{RevitFileName}{extension}")
+        : null;
+
+    string ExportDirectoryPath
     {
         get
         {
-            if (DirectoryLocator.TryGetExportFolderName(ExportType.ToString(), out string folderName))
+            if (!DirectoryLocator.TryGetExportFolderName(ExportType.ToString(), out string folderName))
             {
-                string exportPath = RelativeSubfolder is string subfolder
-                    ? Path.Combine(BaseDirectory, folderName, subfolder)
-                    : Path.Combine(BaseDirectory, folderName);
-
-                if (ExportType == ExportType.Dwg)
-                {
-                    exportPath = Path.Combine(exportPath, RevitFileName);
-                }
-
-                return DirectoryLocator.EnsureCreated(exportPath);
+                throw new InvalidOperationException($"Unsupported export exportType: {ExportType}");
             }
 
-            throw new InvalidOperationException($"Unsupported export exportType: {ExportType}");
+            string exportPath = RelativeSubfolder is string subfolder
+                ? Path.Combine(BaseDirectory, folderName, subfolder)
+                : Path.Combine(BaseDirectory, folderName);
+
+            return ExportType == ExportType.Dwg
+                ? Path.Combine(exportPath, RevitFileName)
+                : exportPath;
         }
     }
 
-    /// <summary>Путь единственного выходного файла (для форматов, не разбитых по листам). Также создаёт ExportDirectory.</summary>
-    public string? OutputFilePath
+    string? OutputFileExtension => ExportType switch
     {
-        get
-        {
-            string? extension = ExportType switch
-            {
-                ExportType.Pdf => ".pdf",
-                ExportType.Dwg => ".dwg",
-                ExportType.Nwc => ".nwc",
-                ExportType.Ifc => ".ifc",
-                ExportType.Data => ".md",
-                _ => null,
-            };
-
-            return extension is null ? null : Path.Combine(ExportDirectory, $"{RevitFileName}{extension}");
-        }
-    }
+        ExportType.Pdf => ".pdf",
+        ExportType.Nwc => ".nwc",
+        ExportType.Ifc => ".ifc",
+        ExportType.Data => ".md",
+        _ => null,
+    };
 
     /// <summary>База, секция и имя файла — из одного пути RVT (стем без суффикса "_{пользователь}").</summary>
     public static ExportRequest FromRevitPath(string revitFilePath, ExportType exportType, string? revitUsername)
@@ -85,23 +79,33 @@ public sealed record ExportRequest
     public bool IsFreshOutputAvailable(string revitFilePath, out string outputPath)
     {
         outputPath = string.Empty;
+        TimeSpan maxAge = TimeSpan.FromDays(30);
 
-        if (OutputFilePath is string outputFilePath)
+        // WHY: DWG пишет листы в папку {RevitFileName}/, а не один файл {RevitFileName}.dwg.
+        if (ExportType == ExportType.Dwg)
         {
-            var sourceFile = new FileInfo(revitFilePath);
-            var outputFile = new FileInfo(outputFilePath);
-
-            if (sourceFile.Exists && outputFile.Exists)
+            string directory = ExportDirectoryPath;
+            if (!OutputFreshness.AreAllFresh(revitFilePath, directory, "*.dwg", maxAge))
             {
-                bool isFresh = outputFile.LastWriteTimeUtc > sourceFile.LastWriteTimeUtc;
-                if (isFresh && DateTime.UtcNow - outputFile.LastWriteTimeUtc < TimeSpan.FromDays(30))
-                {
-                    outputPath = outputFile.FullName;
-                    return true;
-                }
+                return false;
             }
+
+            outputPath = directory;
+            return true;
         }
 
-        return false;
+        if (OutputFileExtension is not string extension)
+        {
+            return false;
+        }
+
+        string outputFilePath = Path.Combine(ExportDirectoryPath, $"{RevitFileName}{extension}");
+        if (!OutputFreshness.IsFresh(revitFilePath, outputFilePath, maxAge))
+        {
+            return false;
+        }
+
+        outputPath = outputFilePath;
+        return true;
     }
 };

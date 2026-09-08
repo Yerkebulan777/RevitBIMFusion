@@ -29,6 +29,7 @@
         <Compile Include="..\CommonUtils\Logging\AppLogger.cs" Link="CommonUtils\AppLogger.cs" />
         <Compile Include="..\CommonUtils\Logging\LogManager.cs" Link="CommonUtils\LogManager.cs" />
         <Compile Include="..\CommonUtils\FileSystem\FileValidator.cs" Link="CommonUtils\FileValidator.cs" />
+        <Compile Include="..\CommonUtils\FileSystem\OutputFreshness.cs" Link="CommonUtils\OutputFreshness.cs" />
         <Compile Include="..\RevitUtils\Helpers\LinkCleanupPolicy.cs" Link="RevitUtils\LinkCleanupPolicy.cs" />
         <Compile Include="..\RevitUtils\Models\SheetBrowserSorter.cs" Link="RevitUtils\SheetBrowserSorter.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomLineCornerJoin.cs" Link="Services\RoomLineCornerJoin.cs" />

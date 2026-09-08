@@ -14,7 +14,7 @@ Ribbon «EXPORT» (PDF, DWG, NWC, IFC, DATA) или Worker TaskFile → `ExportC
 |---|---|
 | **Интерактивный экспорт** | Ribbon pulldown «EXPORT» → `ExportCommandHandler` (без записи ResultFile). Успех — `TaskDialog` с перечнем файлов; сбой — сообщение об ошибке `{путь к .rvt}: {причина}`. |
 | **Headless (Worker)** | Запуск через `REVITBIMFUSION_TASK_FILE` → `WorkerCommandHandler` → `TaskExecutor`: открытие RVT (Audit, Detach, все рабочие наборы) → экспорт → запись `ResultFile` → удаление `TaskFile` → закрытие Revit. |
-| **Fresh skip (только Worker)** | Если выходной файл существует, новее исходного RVT и создан не более 30 дней назад — повторный экспорт пропускается (`status=done`). Не применяется к `RESAVE`. |
+| **Fresh skip (только Worker)** | Повторный экспорт пропускается (`status=done`), если выход новее исходного RVT и создан не более 30 дней назад. PDF/NWC/IFC/DATA — единственный файл `{RevitFileName}.{ext}`; DWG — все `*.dwg` в `{Base}/02_DWG/{relative}/{RevitFileName}/` (`outputFiles` = этот каталог). Не применяется к `RESAVE`. |
 
 ---
 

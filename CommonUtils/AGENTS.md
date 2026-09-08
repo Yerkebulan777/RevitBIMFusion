@@ -19,6 +19,7 @@ Revit-free infra: logging, filesystem, diagnostics. `HandlerRegistry` here (no R
 | `DirectoryLocator` | Export section paths (`PDF`/`DWG`/`NWC`/`IFC`/`DATA`), `GetBaseDirectory` (+ `subfolder`), dir creation |
 | `FileCleaner` | Delete + age-based cleanup; temp cleanup best-effort (`DeleteExistsFile`/`TryDeleteDirectory`, Warning) — never fails the command |
 | `FileValidator` | `VerifyFileWithRetry` — exists, non-empty, unlocked |
+| `OutputFreshness` | Output newer than source and within max age; directory skip — all files matching a pattern |
 | `FileHelper` | Move temp file → destination dir (overwrite) |
 
 ## Diagnostics / Helpers
