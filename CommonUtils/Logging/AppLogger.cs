@@ -17,7 +17,7 @@ public sealed class AppLogger : IDisposable
 
     public string FilePath { get; }
 
-    public bool HadWarningOrError { get; private set; }
+    public bool HadError { get; private set; }
 
     public AppLogger(string directory)
     {
@@ -29,9 +29,9 @@ public sealed class AppLogger : IDisposable
     /// <summary>Потокобезопасно записывает сообщение на диск.</summary>
     public void Write(DateTime timestamp, LogLevel level, string logger, string message, Exception? exception)
     {
-        if (level is LogLevel.Warning or LogLevel.Error or LogLevel.Critical)
+        if (level is LogLevel.Error or LogLevel.Critical)
         {
-            HadWarningOrError = true;
+            HadError = true;
         }
 
         string line = FormatLine(timestamp, level, logger, message, exception);

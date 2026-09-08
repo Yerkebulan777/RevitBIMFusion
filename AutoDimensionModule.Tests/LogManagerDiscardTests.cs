@@ -13,8 +13,8 @@ public class LogManagerDiscardTests
         WithTaskLog(LogLevel.Information, LogManager.ShutdownAndDiscardIfClean, Assert.False);
 
     [Fact]
-    public void ShutdownAndDiscardIfCleanKeepsFileWhenWarningLogged() =>
-        WithTaskLog(LogLevel.Warning, LogManager.ShutdownAndDiscardIfClean, Assert.True);
+    public void ShutdownAndDiscardIfCleanDeletesFileWhenWarningLogged() =>
+        WithTaskLog(LogLevel.Warning, LogManager.ShutdownAndDiscardIfClean, Assert.False);
 
     [Fact]
     public void ShutdownDoesNotDeleteEvenWhenClean() =>

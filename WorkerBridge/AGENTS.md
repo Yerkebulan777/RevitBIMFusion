@@ -23,7 +23,7 @@ Core/Contracts.cs, IWorkerCommand.cs, XmlIo.cs
 
 Интерактивный экспорт — ribbon pulldown «EXPORT» в `RevitBIMFusion` (`ExportCommandHandler` → `ExportCoordinator` напрямую, без записи TaskFile/ResultFile). Итог пользователю — `ResultFileMapper` (те же поля ResultFile), только для активного файла. WorkerBridge остаётся headless-only для XML.
 
-**Core:** parse TaskFile → резолв `IWorkerCommand` по `commandText` → `Prepare` (имя модели для лога + отложенный запуск) → `Run` → write ResultFile to `task.ResultFilePath` → headless: delete task file → `LogManager.ShutdownAndDiscardIfClean` (delete current per-task log if no WRN/ERR/FTL) → close Revit.
+**Core:** parse TaskFile → резолв `IWorkerCommand` по `commandText` → `Prepare` (имя модели для лога + отложенный запуск) → `Run` → write ResultFile to `task.ResultFilePath` → headless: delete task file → `LogManager.ShutdownAndDiscardIfClean` (delete current per-task log if no ERR/FTL) → close Revit.
 
 Папка лога — `CommandText` найденной команды (для неизвестного кода — `UNSUPPORTED`), не сырой `commandText` из XML: он не валидируется и как сегмент пути увёл бы очистку логов за пределы `Logs`.
 
@@ -41,7 +41,7 @@ Operational invariants; поля XML и коды команд — только �
 - Env validation: absolute, `.xml`, exists, `Path.GetFullPath` == input
 - Worker-режим определяется только наличием env (`TaskFilePathResolver.TryResolve`); ribbon-команды процесс не убивают
 - Auto-dimension — interactive only, **not** in Worker / TaskFile
-- После ResultFile: `LogManager.ShutdownAndDiscardIfClean` — удаляет текущий per-task лог, если в прогоне не было WRN/ERR/FTL (решение по уровням лога, не по `ResultStatus`)
+- После ResultFile: `LogManager.ShutdownAndDiscardIfClean` — удаляет текущий per-task лог, если в прогоне не было ERR/FTL (решение по уровням лога, не по `ResultStatus`)
 - Новая headless-команда: реализовать `IWorkerCommand` и зарегистрировать в `AppServices.Initialize()` — `WorkerCommandHandler` не правится. Команда может жить в отдельном модуле: WorkerBridge её не знает
 - `ExportWorkerCommand.Prepare` — `ExportRequest.FromRevitPath` (имя = стем `filePath` без `_{пользователь}`) + `IsFreshOutputAvailable`; тот же request переиспользуется в `TaskExecutor` и в имени лога (`ModelName`)
 - `ResaveWorkerCommand` — без fresh-skip, `outputFiles` = исходный `.rvt`; `SaveAsCentral` только при `document.IsWorkshared`

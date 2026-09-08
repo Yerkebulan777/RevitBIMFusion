@@ -98,7 +98,7 @@ ExportCoordinator.Export(uidoc, request)
 | Файл | Путь |
 |---|---|
 | Стартовый | `%USERPROFILE%\Documents\RevitBIMFusion\RevitBIMFusion.log` |
-| Per-task | `%USERPROFILE%\Documents\RevitBIMFusion\Logs\{КОМАНДА}\{RevitFileName} {Команда}.log` — папка `commandText.ToUpperInvariant()`, имя — `"{имя RVT} {commandText}" через `GetSafeFileName`; автоочистка по возрасту (3 дня, `FileCleaner`). `RevitFileName` — имя файла экспорта (без суффикса `_{имя пользователя}`), как в выходных файлах. Worker после ResultFile, а Ribbon после показа итога вызывают `ShutdownAndDiscardIfClean`: весь текущий файл удаляется, если в прогоне не было WRN/ERR/FTL; иначе файл остаётся. |
+| Per-task | `%USERPROFILE%\Documents\RevitBIMFusion\Logs\{КОМАНДА}\{RevitFileName} {Команда}.log` — папка `commandText.ToUpperInvariant()`, имя — `"{имя RVT} {commandText}" через `GetSafeFileName`; автоочистка по возрасту (3 дня, `FileCleaner`). `RevitFileName` — имя файла экспорта (без суффикса `_{имя пользователя}`), как в выходных файлах. Worker после ResultFile, а Ribbon после показа итога вызывают `ShutdownAndDiscardIfClean`: весь текущий файл удаляется, если в прогоне не было ERR/FTL; иначе файл остаётся. |
 
 ### TaskFile / ResultFile (Worker)
 

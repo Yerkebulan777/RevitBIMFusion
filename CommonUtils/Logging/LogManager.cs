@@ -45,7 +45,7 @@ public static class LogManager
         }
 
         string path = previous.FilePath;
-        bool clean = !previous.HadWarningOrError;
+        bool clean = !previous.HadError;
 
         try
         {
