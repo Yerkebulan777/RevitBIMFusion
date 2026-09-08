@@ -7,12 +7,11 @@ public sealed class SheetBrowserSortKey
 {
     public string? SortText { get; }
     private readonly List<string> _folderPath;
-    public IReadOnlyList<string> FolderPath => _folderPath;
 
     private SheetBrowserSortKey(List<string> folderPath, string? sortText)
     {
-        _folderPath = folderPath;
         SortText = sortText;
+        _folderPath = folderPath;
     }
 
 

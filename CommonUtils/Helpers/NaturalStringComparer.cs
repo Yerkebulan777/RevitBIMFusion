@@ -6,10 +6,12 @@ namespace CommonUtils.Helpers;
 /// («АР-2» < «АР-10»), буквы — по локали пользователя без учёта регистра.</summary>
 public sealed class NaturalStringComparer : IComparer<string>
 {
-    public static readonly NaturalStringComparer Instance = new();
+    private static readonly NaturalStringComparer _instance = new();
+    public static NaturalStringComparer Instance => _instance;
 
     private NaturalStringComparer()
     {
+        // Приватный конструктор, чтобы нельзя было создать экземпляр извне.
     }
 
     public int Compare(string? x, string? y) =>
