@@ -1,4 +1,5 @@
 using CommonUtils.Helpers;
+using System.Text.RegularExpressions;
 
 namespace RevitUtils.Models;
 
@@ -21,30 +22,9 @@ public sealed class SheetBrowserSortKey
 
 public static class SheetBrowserSorter
 {
-    public static bool RejectsExport(string folderName)
-    {
-        bool hasLetter = false;
+    private static readonly Regex _exportableFolderName = new(@"^[\s\p{Nd}]*\p{L}[\p{L}\p{Nd}\s]*$", RegexOptions.CultureInvariant);
 
-        foreach (char ch in folderName)
-        {
-            if (char.IsWhiteSpace(ch))
-            {
-                continue;
-            }
-
-            if (ch == '#')
-            {
-                return true;
-            }
-
-            if (char.IsLetter(ch))
-            {
-                hasLetter = true;
-            }
-        }
-
-        return !hasLetter;
-    }
+    public static bool RejectsExport(string folderName) => !_exportableFolderName.IsMatch(folderName);
 
     public static List<T> Sort<T>(IEnumerable<T> items, Func<T, SheetBrowserSortKey> keySelector, bool descending = false) => [.. items.OrderBy(keySelector, Comparer<SheetBrowserSortKey>.Create((left, right) => Compare(left, right, descending)))];
 

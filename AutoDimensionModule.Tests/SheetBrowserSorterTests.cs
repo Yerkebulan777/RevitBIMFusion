@@ -92,9 +92,10 @@ public class SheetBrowserSorterTests
     [InlineData("АР")]
     [InlineData("КЖ")]
     [InlineData("OV")]
-    [InlineData("АР???")]
     [InlineData("АР КЖ")]
     [InlineData(" Рабочие чертежи ")]
+    [InlineData("АР1")]
+    [InlineData("КЖ 01")]
     public void FoldersWithLettersAreExportable(string folderName) =>
         Assert.False(SheetBrowserSorter.RejectsExport(folderName));
 
@@ -106,7 +107,10 @@ public class SheetBrowserSorterTests
     [InlineData("??? ???")]
     [InlineData("#Not Placed")]
     [InlineData("АР#")]
-    public void FoldersWithoutLettersOrWithHashRejectExport(string folderName) =>
+    [InlineData("АР???")]
+    [InlineData("АР?")]
+    [InlineData("АР.")]
+    public void FoldersWithoutLettersOrWithPunctuationRejectExport(string folderName) =>
         Assert.True(SheetBrowserSorter.RejectsExport(folderName));
 
     private static List<string> Labels(IEnumerable<(string Folder, string Number)> sheets) =>

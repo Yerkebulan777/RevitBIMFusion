@@ -126,7 +126,7 @@ public static class SheetModelHelper
 
                 if (SheetBrowserSorter.RejectsExport(folderName))
                 {
-                    // WHY: служебная (#) или без букв (???) папка браузера — лист не экспортируется.
+                    // WHY: в имени папки есть #/?/прочая пунктуация или нет букв — лист не экспортируется.
                     return null;
                 }
 

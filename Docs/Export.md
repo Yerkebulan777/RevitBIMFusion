@@ -41,7 +41,7 @@ ExportCoordinator.Export(uidoc, request)
 **Листовые (PDF/DWG)** — `SheetProcessorBase.Execute`:
 
 1. `DirectoryLocator.EnsureCreated(request.ExportDirectory)` — выходная папка создаётся до экспорта.
-2. `SheetModelHelper.GetSheetModels` — валидные листы: видимы в текущей Browser Organization, `CanBePrinted`, не placeholder, есть title block. Отсев **до сортировки**, в одном проходе: номер < 1000 (цифры/`.`/`,`) сразу; имя любой папки `GetFolderItems` с `#` **или** без букв (`???`, `01`) — лист выбрасывается в том же обходе (штамп и ключ сортировки не считаются); `char.IsLetter` (в т.ч. кириллица `АР`) — папка валидна, пробелы в имени не мешают. Затем штамп. Имя листа нормализуется (`GetSafeFileName` + `NormalizeLength`). Порядок — Project Browser (tes-linked `SheetBrowserSorter`): **имена папок** `GetFolderItems` (как в браузере, любая схема группировки) → значение параметра сортировки (`AsValueString`) → `SortingOrder`. Сравнение строк — `NaturalStringComparer` (`StrCmpLogicalW`, как Проводник / браузер Revit: `АР-2` перед `АР-10`). Fallback без организации — `SheetNumber` тем же comparer. Регрессия — `AutoDimensionModule.Tests/SheetBrowserSorterTests.cs`.
+2. `SheetModelHelper.GetSheetModels` — валидные листы: видимы в текущей Browser Organization, `CanBePrinted`, не placeholder, есть title block. Отсев **до сортировки**, в одном проходе: номер < 1000 (цифры/`.`/`,`) сразу; имя любой папки `GetFolderItems` с символами кроме букв/цифр/пробелов (`#`, `?`, `.`) **или** без букв (`01`) — лист выбрасывается в том же обходе (штамп и ключ сортировки не считаются); `\p{L}` (в т.ч. кириллица `АР`) — папка валидна, цифры и пробелы в имени не мешают. Затем штамп. Имя листа нормализуется (`GetSafeFileName` + `NormalizeLength`). Порядок — Project Browser (tes-linked `SheetBrowserSorter`): **имена папок** `GetFolderItems` (как в браузере, любая схема группировки) → значение параметра сортировки (`AsValueString`) → `SortingOrder`. Сравнение строк — `NaturalStringComparer` (`StrCmpLogicalW`, как Проводник / браузер Revit: `АР-2` перед `АР-10`). Fallback без организации — `SheetNumber` тем же comparer. Регрессия — `AutoDimensionModule.Tests/SheetBrowserSorterTests.cs`.
 3. Нет валидных листов → `Failure("No valid sheets found")`.
 4. `ExportCore` (шаги формата ниже).
 
@@ -137,8 +137,8 @@ ExportCoordinator.Export(uidoc, request)
 
 ## DATA (`DataExportProcessor` + `ElementDataExporter`)
 
-1. `GetSheetModels` — тот же отсев и порядок Project Browser, что PDF/DWG (`#` / нечитаемые `???` в папке, номер < 1000). Пустой список листов не срывает DATA (остаётся снимок элементов).
-2. Markdown: `# Element Data Export` + `export_time` (UTC) + `sheets: N`; секция `## Sheets (Project Browser)` — таблица `# | number | name | group` в порядке `GetSheetModels`; затем снимок элементов (категория → тип → параметры). `ViewSheet` в агрегат не входят — только таблица листов (отсеянные `#` / `???` / ≥ 1000 в файл не попадают).
+1. `GetSheetModels` — тот же отсев и порядок Project Browser, что PDF/DWG (`#`/`?`/прочая пунктуация в папке, номер < 1000). Пустой список листов не срывает DATA (остаётся снимок элементов).
+2. Markdown: `# Element Data Export` + `export_time` (UTC) + `sheets: N`; секция `## Sheets (Project Browser)` — таблица `# | number | name | group` в порядке `GetSheetModels`; затем снимок элементов (категория → тип → параметры). `ViewSheet` в агрегат не входят — только таблица листов (отсеянные `#`/`?` / ≥ 1000 в файл не попадают).
 3. `File.WriteAllText` → размер файла и число листов — в лог.
 
 ## Инварианты (листовые форматы)
