@@ -17,15 +17,18 @@ public static class StringHelper
     /// общей модели. Сравнение без учёта регистра.</summary>
     public static string TrimUserNameSuffix(this string fileName, string? userName)
     {
-        if (string.IsNullOrWhiteSpace(userName))
+        if (!string.IsNullOrWhiteSpace(userName))
         {
-            return fileName;
+            string suffix = $"_{userName}";
+
+            if (fileName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                // Remove the suffix
+                return fileName[..^suffix.Length];
+            }
         }
 
-        string suffix = $"_{userName}";
-        return fileName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
-            ? fileName[..^suffix.Length]
-            : fileName;
+        return fileName;
     }
 
 
