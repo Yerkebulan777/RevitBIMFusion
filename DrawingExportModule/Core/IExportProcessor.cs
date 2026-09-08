@@ -15,8 +15,6 @@ public enum ExportType
     Pdf,
     Dwg,
     Nwc,
-    /// <summary>Агрегированный Markdown-снимок элементов (категория/тип/параметры).</summary>
     Data,
-    /// <summary>Industry Foundation Classes — открытый формат BIM-обмена.</summary>
     Ifc
 }
