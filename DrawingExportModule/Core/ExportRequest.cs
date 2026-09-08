@@ -19,12 +19,14 @@ public sealed record ExportRequest
 
     public string ExportDirectory => DirectoryLocator.EnsureCreated(ExportDirectoryPath);
 
+    internal string DwgCompleteMarkerPath => Path.Combine(ExportDirectoryPath, ".rbf-dwg-export-complete");
+
     /// <summary>Путь единственного выходного файла (PDF/NWC/IFC/DATA). Также создаёт ExportDirectory.</summary>
     public string? OutputFilePath => OutputFileExtension is string extension
         ? Path.Combine(ExportDirectory, $"{RevitFileName}{extension}")
         : null;
 
-    string ExportDirectoryPath
+    private string ExportDirectoryPath
     {
         get
         {
@@ -43,7 +45,7 @@ public sealed record ExportRequest
         }
     }
 
-    string? OutputFileExtension => ExportType switch
+    private string? OutputFileExtension => ExportType switch
     {
         ExportType.Pdf => ".pdf",
         ExportType.Nwc => ".nwc",
@@ -85,7 +87,8 @@ public sealed record ExportRequest
         if (ExportType == ExportType.Dwg)
         {
             string directory = ExportDirectoryPath;
-            if (!OutputFreshness.AreAllFresh(revitFilePath, directory, "*.dwg", maxAge))
+            if (!OutputFreshness.IsFresh(revitFilePath, DwgCompleteMarkerPath, maxAge)
+                || !OutputFreshness.AreAllFresh(revitFilePath, directory, "*.dwg", maxAge))
             {
                 return false;
             }

@@ -35,7 +35,7 @@ ExportCommandHandler ──┴→ ExportCoordinator.Export → CannotExport → 
 | `Core/IExportProcessor.cs` | Контракт процессора + `ExportType` (Pdf/Dwg/Nwc/Ifc/Data) |
 | `Processors/SheetProcessorBase.cs` | Общий `Execute` листовых форматов: EnsureCreated выходной папки → `GetSheetModels` → `ExportCore`; `CreateTempDirectory` (`%TEMP%/RBF-{GUID}`) |
 | `Processors/PrinterPdfProcessor.cs` | PDF: очередь виртуальных принтеров → группы форматов → печать листов → merge (iTextSharp) → `{Base}/03_PDF/{RevitFileName}.pdf` |
-| `Processors/DwgExportProcessor.cs` | DWG: экспорт в temp → `FileHelper.MoveFiles` в `{Base}/02_DWG/{RevitFileName}/` при полном наборе |
+| `Processors/DwgExportProcessor.cs` | DWG: прямой экспорт сохраняет абсолютные ссылки на картинки; первая ошибка → остановка → `FileCleaner.TryDeleteDirectory` для всей итоговой папки; fresh skip требует `.rbf-dwg-export-complete`; причины и ограничения — `Docs/Export.md` |
 | `Processors/NwcExportProcessor.cs` | NWC через `NwcViewService` (3D-вид) → `{Base}/05_NWC/{RevitFileName}.nwc` |
 | `Processors/IfcExportProcessor.cs` | IFC2x3 в транзакции → `{Base}/07_IFC/{RevitFileName}.ifc` |
 | `Processors/DataExportProcessor.cs` | Markdown: листы `GetSheetModels` (Project Browser) + снимок элементов → `{Base}/08_DATA/{RevitFileName}.md` |

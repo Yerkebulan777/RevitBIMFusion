@@ -39,31 +39,37 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
         Document doc = uidoc.Document;
         logger.LogInformation("DWG start: {File}, {Count} sheets", request.RevitFileName, sheets.Count);
 
-        string tempDir = DirectoryLocator.CreateTempDirectory();
-
+        string exportDir = request.ExportDirectory;
+        string failureMessage;
         try
         {
-            SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, tempDir, request.SectionName));
+            // Revit сохраняет абсолютные ссылки на картинки: DWG должен оставаться в месте экспорта.
+            File.Delete(request.DwgCompleteMarkerPath);
+            SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, exportDir, request.SectionName));
 
-            // Инвариант: нет частичного успеха — перенос в выходную папку только при полном наборе.
-            if (batch.SuccessCount != batch.TotalCount)
+            if (batch.SuccessCount == batch.TotalCount)
             {
-                return ExportResult.Failure(SheetExportService.BuildIncompleteBatchMessage(
-                        new BatchFailureSpec("Сбой экспорта DWG", "экспортировано", "перенос файлов не выполняется"),
-                        batch.SuccessCount,
-                        batch.TotalCount,
-                        errors: batch.Errors));
+                File.WriteAllText(request.DwgCompleteMarkerPath, string.Empty);
+                logger.LogInformation("DWG done: {Total}, {Output}", batch.TotalCount, PathNormalizer.SanitizeForLog(exportDir));
+                return ExportResult.Success(exportDir);
             }
 
-            FileHelper.MoveFiles(tempDir, request.ExportDirectory, "*.dwg");
-
-            logger.LogInformation("DWG done: {Total}, {Output}", batch.TotalCount, PathNormalizer.SanitizeForLog(request.ExportDirectory));
-            return ExportResult.Success(request.ExportDirectory);
+            failureMessage = SheetExportService.BuildIncompleteBatchMessage(
+                    new BatchFailureSpec("Сбой экспорта DWG", "экспортировано", "экспорт остановлен"),
+                    batch.SuccessCount,
+                    batch.TotalCount,
+                    errors: batch.Errors);
         }
-        finally
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            _ = FileCleaner.TryDeleteDirectory(tempDir, logger);
+            logger.LogError(ex, "DWG export failed: {Output}", PathNormalizer.SanitizeForLog(exportDir));
+            failureMessage = $"Сбой экспорта DWG: {ex.Message}";
         }
+
+        bool cleaned = FileCleaner.TryDeleteDirectory(exportDir, logger);
+        return ExportResult.Failure(failureMessage + Environment.NewLine + (cleaned
+            ? "Итоговая папка DWG удалена."
+            : "Не удалось полностью удалить итоговую папку DWG. Подробности в журнале."));
     }
 
 
@@ -75,8 +81,10 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
         string sheetExportName = StringHelper.BuildSheetExportName(sectionName, sheet.SheetNumber, sheet.SheetName);
 
         string expectedFile = Path.Combine(exportDir, $"{sheetExportName}.dwg");
+        File.Delete(expectedFile);
 
-        if (!FileValidator.Verify(() => doc.Export(exportDir, sheetExportName, sheetIds, _defaultDwgOptions), expectedFile, logger))
+        if (!doc.Export(exportDir, sheetExportName, sheetIds, _defaultDwgOptions)
+            || !FileValidator.VerifyFileWithRetry(expectedFile, logger))
         {
             logger.LogWarning("Sheet {SheetNumber}: DWG file not created: {File}", sheet.SheetNumber, PathNormalizer.SanitizeForLog(expectedFile));
             return false;
