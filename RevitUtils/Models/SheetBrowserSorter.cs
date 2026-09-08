@@ -77,7 +77,9 @@ public static class SheetBrowserSorter
         return !hasLetter;
     }
 
+
     private static bool IsDecimalDigit(char c) => char.GetUnicodeCategory(c) == UnicodeCategory.DecimalDigitNumber;
+
 
     public static List<T> Sort<T>(IEnumerable<T> items, Func<T, SheetBrowserSortKey> keySelector, bool descending = false)
     {
@@ -105,7 +107,6 @@ public static class SheetBrowserSorter
 
         return descending ? -leafComparison : leafComparison;
     }
-
 
 
 }
