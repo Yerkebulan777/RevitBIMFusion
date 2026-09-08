@@ -20,11 +20,11 @@ Ribbon «EXPORT» (PDF/DWG/NWC/IFC/DATA) или Worker TaskFile → `ExportCoord
 | Headless | Worker → `TaskFile` (`commandText` = `PDF`/`DWG`/`NWC`/`IFC`/`DATA`) → `WorkerCommandHandler` → `TaskExecutor`: `OpenAndActivateDocument` (Audit, DetachAndPreserveWorksets, все worksets) → `ManageDocumentLinks` → `ExportCoordinator.Export` |
 | Fresh skip (только Worker) | `IsFreshOutputAvailable`: output новее RVT и ≤ 30 дней → `done` без повторного экспорта |
 
-## Preflight (`CanExport`)
+## Preflight (`CannotExport`)
 
 1. Активный документ: `uidoc` не null, `IsValidObject`.
 2. В документе есть элементы (`WhereElementIsNotElementType().GetElementCount() > 0`).
-3. PDF/DWG — есть листы (`SheetModelHelper.HasSheets`).
+3. PDF/DWG — есть листы (`SheetModelHelper.GetBrowserVisibleSheets`).
 
 Ошибка до процессора → `ExportResult.Failure` с текстом причины.
 
@@ -33,7 +33,7 @@ Ribbon «EXPORT» (PDF/DWG/NWC/IFC/DATA) или Worker TaskFile → `ExportCoord
 ```
 ExportCoordinator.Export(uidoc, request)
   ├─ выбор процессора по ExportType (нет → Failure "Processor not found")
-  ├─ CanExport (нет → Failure, экспорт пропущен)
+  ├─ CannotExport (да → Failure, экспорт пропущен)
   ├─ processor.Execute(uidoc, request)
   └─ catch (кроме OOM/StackOverflow) → Failure "{Type} export failed: {Message}"
 ```

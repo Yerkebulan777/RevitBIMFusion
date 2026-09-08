@@ -12,9 +12,6 @@ public static class SheetModelHelper
     private const decimal MaxValidSheetNumber = 1000m;
     private const NumberStyles SheetNumberStyles = NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowDecimalPoint;
 
-    public static bool HasSheets(Document doc) => doc.CollectElements().OfClass<ViewSheet>().Any();
-
-
     /// <summary>Получает модели листов для последующей печати.</summary>
     public static IEnumerable<SheetModel> GetSheetModels(Document doc)
     {
@@ -75,7 +72,8 @@ public static class SheetModelHelper
 
     private static string NormalizeSheetName(string rawName) => rawName.GetSafeFileName().NormalizeLength();
 
-    private static IEnumerable<ViewSheet> GetBrowserVisibleSheets(Document doc, BrowserOrganization organization)
+    /// <summary>Печатаемые листы, видимые в текущей Browser Organization (не placeholder).</summary>
+    public static IEnumerable<ViewSheet> GetBrowserVisibleSheets(Document doc, BrowserOrganization organization)
     {
         IEnumerable<ViewSheet> sheets = doc.CollectElements().OfClass<ViewSheet>().Cast<ViewSheet>()
             .Where(sheet => sheet.IsValidObject && sheet.CanBePrinted && !sheet.IsPlaceholder);

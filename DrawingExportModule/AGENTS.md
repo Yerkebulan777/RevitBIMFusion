@@ -19,7 +19,7 @@
 
 ```
 TaskExecutor (Worker) ─┐
-ExportCommandHandler ──┴→ ExportCoordinator.Export → CanExport → IExportProcessor.Execute
+ExportCommandHandler ──┴→ ExportCoordinator.Export → CannotExport → IExportProcessor.Execute
                               └→ ResultFileMapper.FromExport → XML (Worker) / TaskDialog (ribbon)
 ```
 
@@ -29,7 +29,7 @@ ExportCommandHandler ──┴→ ExportCoordinator.Export → CanExport → IEx
 
 | Файл | Роль |
 |------|------|
-| `Core/ExportCoordinator.cs` | Preflight (`CanExport`) → выбор процессора по `ExportType` → единый try/catch |
+| `Core/ExportCoordinator.cs` | Preflight (`CannotExport`) → выбор процессора по `ExportType` → единый try/catch |
 | `Core/ExportRequest.cs` | `FromRevitPath` (Worker) и `FromDocument` (интерактив): база/секция/имя — один путь (`FromDocument` берёт central или `PathName`); имя = стем без `_{пользователь}`; `{relative}` после папки формата, см. [`Docs/Export.md`](../Docs/Export.md); `ExportDirectory`/`OutputFilePath`, `IsColorEnabled = SectionName != "STR"`, `IsFreshOutputAvailable` (≤ 30 дней) |
 | `Core/ExportResult.cs` | `Success(path)` = полное выполнение; `Failure(message)` — частичного успеха не существует |
 | `Core/IExportProcessor.cs` | Контракт процессора + `ExportType` (Pdf/Dwg/Nwc/Ifc/Data) |

@@ -30,7 +30,7 @@ Before every release or major refactor, review checklist below. Goal: find weak 
 
 - [ ] No empty `catch` blocks. Always log with context or rethrow with context.
 - [ ] WorkerBridge must write `ResultFile` on expected errors so TelegramBot gets structured failure, not timeout.
-- [ ] `CanExport` failures must be diagnosable from logs.
+- [ ] `CannotExport` failures must be diagnosable from logs.
 
 #### 5. Dead Code
 
