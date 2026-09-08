@@ -22,7 +22,10 @@ public sealed class SheetBrowserSortKey
 
 public static class SheetBrowserSorter
 {
-    private static readonly Regex _exportableFolderName = new(@"^[\s\p{Nd}]*\p{L}[\p{L}\p{Nd}\s]*$", RegexOptions.CultureInvariant);
+    // WHY: [GeneratedRegex] только net7+ и partial; net47/net48 → CS0246/CS8795.
+    private static readonly Regex _exportableFolderName = new(
+        @"^[\s\p{Nd}]*\p{L}[\p{L}\p{Nd}\s]*$",
+        RegexOptions.CultureInvariant);
 
     public static bool RejectsExport(string folderName) => !_exportableFolderName.IsMatch(folderName);
 
