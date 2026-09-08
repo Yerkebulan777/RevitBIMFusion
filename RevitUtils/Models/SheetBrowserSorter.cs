@@ -16,8 +16,7 @@ public sealed class SheetBrowserSortKey
     public IReadOnlyList<string> FolderPath => _folderPath;
     public string? SortText { get; }
 
-    public static SheetBrowserSortKey FromText(IEnumerable<string> folderPath, string? sortText) =>
-        new(NormalizeFolderPath(folderPath), sortText);
+    public static SheetBrowserSortKey FromText(IEnumerable<string> folderPath, string? sortText) => new(NormalizeFolderPath(folderPath), sortText);
 
     private static List<string> NormalizeFolderPath(IEnumerable<string> folderPath)
     {
@@ -56,35 +55,34 @@ public sealed class SheetBrowserSortKey
 
 public static class SheetBrowserSorter
 {
-    // Эквивалент ^[\s\p{Nd}]*\p{L}[\p{L}\p{Nd}\s]*$ без Regex (tes-link net8).
     public static bool RejectsExport(string folderName)
     {
-        if (string.IsNullOrEmpty(folderName))
-        {
-            return true;
-        }
-
         bool hasLetter = false;
-        foreach (char c in folderName)
-        {
-            if (char.IsLetter(c))
-            {
-                hasLetter = true;
-                continue;
-            }
 
-            if (!char.IsWhiteSpace(c) && !IsDecimalDigit(c))
+        if (!string.IsNullOrEmpty(folderName))
+        {
+            foreach (char c in folderName)
             {
-                return true;
+                if (char.IsLetter(c))
+                {
+                    hasLetter = true;
+                }
+                else if (!char.IsWhiteSpace(c) && !IsDecimalDigit(c))
+                {
+                    return true;
+                }
             }
         }
 
         return !hasLetter;
     }
 
+    private static bool IsDecimalDigit(char c) => char.GetUnicodeCategory(c) == UnicodeCategory.DecimalDigitNumber;
+
     public static List<T> Sort<T>(IEnumerable<T> items, Func<T, SheetBrowserSortKey> keySelector, bool descending = false)
     {
         var list = new List<T>(items);
+
         if (list.Count > 1)
         {
             list.Sort((left, right) => Compare(keySelector(left), keySelector(right), descending));
@@ -93,18 +91,21 @@ public static class SheetBrowserSorter
         return list;
     }
 
+
     private static int Compare(SheetBrowserSortKey left, SheetBrowserSortKey right, bool descending = false)
     {
         int folderComparison = SheetBrowserSortKey.CompareFolderPath(left, right);
+
         if (folderComparison != 0)
         {
             return folderComparison;
         }
 
         int leafComparison = NaturalStringComparer.Instance.Compare(left.SortText, right.SortText);
+
         return descending ? -leafComparison : leafComparison;
     }
 
-    private static bool IsDecimalDigit(char c) =>
-        char.GetUnicodeCategory(c) == UnicodeCategory.DecimalDigitNumber;
+
+
 }
