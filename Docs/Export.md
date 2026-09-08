@@ -16,7 +16,7 @@ Ribbon «EXPORT» (PDF/DWG/NWC/IFC/DATA) или Worker TaskFile → `ExportCoord
 
 | Точка | Путь |
 |---|---|
-| Интерактив | Ribbon pulldown «EXPORT» → `ExportCommandHandler` (без записи ResultFile): `LogManager.Initialize` → `ExportRequest.FromDocument` → `LinkHelper.ManageDocumentLinks` (секция + невыгруженные связи) → `ExportCoordinator.Export` → `ResultFileMapper.FromExport`. Итог пользователю для активного файла: успех — `TaskDialog` с `outputFiles` и при наличии `warningMessage`; сбой — `errorMessage` (`{путь к .rvt}: {причина}`) |
+| Интерактив | Ribbon pulldown «EXPORT» → `ExportCommandHandler` (без записи ResultFile): `LogManager.Initialize` → `ExportRequest.FromDocument` → `LinkHelper.ManageDocumentLinks` (секция + невыгруженные связи) → `ExportCoordinator.Export` → `ResultFileMapper.FromExport` → `ShutdownAndDiscardIfClean`. Итог пользователю для активного файла: успех — `TaskDialog` с `outputFiles` и при наличии `warningMessage`; сбой — `errorMessage` (`{путь к .rvt}: {причина}`) |
 | Headless | Worker → `TaskFile` (`commandText` = `PDF`/`DWG`/`NWC`/`IFC`/`DATA`) → `WorkerCommandHandler` → `TaskExecutor`: `OpenAndActivateDocument` (Audit, DetachAndPreserveWorksets, все worksets) → `ManageDocumentLinks` → `ExportCoordinator.Export` |
 | Fresh skip (только Worker) | `IsFreshOutputAvailable`: output новее RVT и ≤ 30 дней → `done` без повторного экспорта |
 
@@ -98,7 +98,7 @@ ExportCoordinator.Export(uidoc, request)
 | Файл | Путь |
 |---|---|
 | Стартовый | `%USERPROFILE%\Documents\RevitBIMFusion\RevitBIMFusion.log` |
-| Per-task | `%USERPROFILE%\Documents\RevitBIMFusion\Logs\{КОМАНДА}\{RevitFileName} {Команда}.log` — папка `commandText.ToUpperInvariant()`, имя — `"{имя RVT} {commandText}"` через `GetSafeFileName`; автоочистка по возрасту (3 дня, `FileCleaner`). `RevitFileName` — имя файла экспорта (без суффикса `_{имя пользователя}`), как в выходных файлах. Worker после ResultFile вызывает `ShutdownAndDiscardIfClean`: весь текущий файл удаляется, если в прогоне не было WRN/ERR/FTL; иначе файл остаётся. Ribbon не применяет |
+| Per-task | `%USERPROFILE%\Documents\RevitBIMFusion\Logs\{КОМАНДА}\{RevitFileName} {Команда}.log` — папка `commandText.ToUpperInvariant()`, имя — `"{имя RVT} {commandText}" через `GetSafeFileName`; автоочистка по возрасту (3 дня, `FileCleaner`). `RevitFileName` — имя файла экспорта (без суффикса `_{имя пользователя}`), как в выходных файлах. Worker после ResultFile, а Ribbon после показа итога вызывают `ShutdownAndDiscardIfClean`: весь текущий файл удаляется, если в прогоне не было WRN/ERR/FTL; иначе файл остаётся. |
 
 ### TaskFile / ResultFile (Worker)
 
