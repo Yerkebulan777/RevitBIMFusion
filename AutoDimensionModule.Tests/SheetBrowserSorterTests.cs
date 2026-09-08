@@ -65,9 +65,7 @@ public class SheetBrowserSorterTests
     {
         string[] input = ["first", "second"];
 
-        List<string> ordered = SheetBrowserSorter.Sort(
-            input,
-            _ => SheetBrowserSortKey.FromText(["АР"], "1"));
+        List<string> ordered = SheetBrowserSorter.Sort(input, _ => SheetBrowserSortKey.FromText(["АР"], "1"));
 
         Assert.Equal(["first", "second"], ordered);
     }
