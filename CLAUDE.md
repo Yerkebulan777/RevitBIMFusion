@@ -11,19 +11,19 @@ RevitBIMFusion — Revit add-in (2019–2026): BIM automation, export, WorkerBri
 **All code MUST build on all target platforms.**
 
 | Revit | TFM |
-|-------|-----|
+|---|---|
 | 2019 | net47 |
 | 2023–2024 | net48 |
 | 2025–2026 | net8.0-windows |
 
-- `#if NET5_0_OR_GREATER` — только для различий framework API, не для синтаксиса C#
-- Локальная и pre-commit проверка — `Debug.R23`. CI (`build.yml`) собирает решение и гоняет тесты на матрице `Debug.R19` / `Debug.R23` / `Debug.R26` (`-warnaserror`).
+- `#if NET5_0_OR_GREATER` — only for framework API differences, not for C# syntax.
+- Local and pre-commit check — `Debug.R23`. CI (`build.yml`) builds the solution and runs tests on the matrix `Debug.R19` / `Debug.R23` / `Debug.R26` (`-warnaserror`).
 
 ### PolySharp — Single C# Syntax for All TFM
 
-PolySharp 1.16.0 polyfills на net4x. Современный синтаксис (`arr[^1]`, `s[a..]`, records, `init`) — везде.
+PolySharp 1.16.0 polyfills on net4x. Modern syntax (`arr[^1]`, `s[a..]`, records, `init`) is available everywhere.
 
-**CS0518/CS0656:** не переписывай синтаксис — проверь `PolySharpExcludeGeneratedTypes` в `Directory.Build.targets` (не должны быть `System.Index`/`System.Range`).
+**CS0518/CS0656:** do not rewrite syntax — verify `PolySharpExcludeGeneratedTypes` in `Directory.Build.targets` (must not exclude `System.Index`/`System.Range`).
 
 ## Build
 
@@ -33,32 +33,38 @@ dotnet build -c "Debug.R23"   # net48
 dotnet build -c "Debug.R26"   # net8.0-windows
 ```
 
-Конфигурации: `Debug.R19`…`Release.R26` → Revit 2019–2026, символы `REVIT2019`…`REVIT2026`. F5 в VS запускает Revit, add-in деплоится в AddIns.
+Configurations: `Debug.R19`…`Release.R26` → Revit 2019–2026, defines `REVIT2019`…`REVIT2026`. F5 in Visual Studio launches Revit, add-in is deployed to AddIns.
 
-**Рабочая версия — Revit 2023 (`Debug.R23`, net48).** Ручная проверка изменений и отладка ведутся в 2023; прочие версии (2019/2025/2026) — по необходимости. Деплой в AddIns управляется только главным проектом (`RevitBIMFusion.csproj`, `<DeployAddin>true</DeployAddin>`) — он собирает весь bundle и копирует его в `%APPDATA%\Autodesk\Revit\Addins\<версия>\`. Сборка отдельного модуля (напр. `AutoDimensionModule`) кладёт DLL только в `bin\` и **не деплоит** в AddIns. Поэтому для проверки в Revit собирай главный проект:
+**Working version — Revit 2023 (`Debug.R23`, net48).** Manual verification and debugging are conducted in 2023; other versions (2019/2025/2026) as needed. Deployment to AddIns is managed solely by the main project (`RevitBIMFusion.csproj`, `<DeployAddin>true</DeployAddin>`) — it packages the entire bundle and copies it to `%APPDATA%\Autodesk\Revit\Addins\<version>\`. Building an individual module (e.g. `AutoDimensionModule`) only places DLLs in `bin\` and **does not deploy** to AddIns. To test in Revit, build the main project:
 
 ```powershell
-dotnet build RevitBIMFusion/RevitBIMFusion.csproj -c "Debug.R23"   # деплой в Addins\2023\
+dotnet build RevitBIMFusion/RevitBIMFusion.csproj -c "Debug.R23"   # deploys to Addins\2023\
 ```
 
-Если Revit открыт во время деплоя — перезапустите его, иначе старая DLL остаётся в памяти.
+If Revit is running during deployment, restart it so the updated DLL is loaded into memory.
 
 ## Tests
 
-Единственный тест-проект — `AutoDimensionModule.Tests` (xunit). Тесты всегда **один TFM — `net8.0`**: без мульти-таргета, без конфигураций по Revit-версиям и без `#if REVIT20xx`. Тестируется только чистая логика без Revit API — исходники модулей линкуются `<Compile Include>`; новый тест добавляется в этот же проект, отдельные NET-версии для тестов не заводятся. Запуск: локально `dotnet test AutoDimensionModule.Tests`, в CI — на каждой конфигурации матрицы `Debug.R19` / `Debug.R23` / `Debug.R26` (build.yml).
+The only test project is `AutoDimensionModule.Tests` (xUnit). Tests always target a single TFM — **`net8.0`**: no multi-targeting, no Revit-version configurations, and no `#if REVIT20xx`. Only pure logic without Revit API dependencies is tested — module source files are linked via `<Compile Include>`. New tests must be added to this project; separate .NET test projects are not created. Run locally with `dotnet test AutoDimensionModule.Tests`, in CI on every matrix configuration `Debug.R19` / `Debug.R23` / `Debug.R26` (`build.yml`).
+
+## Release Versioning & Changelog
+
+- Versions follow SemVer 2.0.0 (`MAJOR.MINOR.PATCH[-SUFFIX]`) and are defined centrally in `Directory.Build.props`.
+- Release notes and user-facing history are maintained in [`CHANGELOG.md`](CHANGELOG.md).
+- Detailed release checklist: [`CONTRIBUTING.md → Release Versioning & Process`](CONTRIBUTING.md#release-versioning--process).
 
 ## Architecture
 
-1. **Composition root:** `AppServices.Initialize()` — сервисы, процессоры, `HandlerRegistry`.
-2. **Commands:** `RevitApplicationCommand<THandler>` + `IApplicationCommandHandler` — единственный паттерн. Детали: [`Docs/Architecture.md`](Docs/Architecture.md).
-3. **Composition:** без DI-контейнера; handler — per execution, сервисы — reused.
-4. **MVVM:** не используется.
+1. **Composition root:** `AppServices.Initialize()` — services, processors, `HandlerRegistry`.
+2. **Commands:** `RevitApplicationCommand<THandler>` + `IApplicationCommandHandler` — single pattern. Details: [`Docs/Architecture.md`](Docs/Architecture.md).
+3. **Composition:** without DI container; handler per execution, services reused.
+4. **MVVM:** not used.
 
 ### Logging
 
-- Каталог: `~/Documents/RevitBIMFusion/`
-- Старт: `RevitBIMFusion.log`
-- Задача: `Logs/{CommandText}/{RevitFileName} {CommandText}.log`
+- Directory: `~/Documents/RevitBIMFusion/`
+- Startup: `RevitBIMFusion.log`
+- Task: `Logs/{CommandText}/{RevitFileName} {CommandText}.log`
 - Backend: `CommonUtils.Logging` (`AppLogger`), structured `ILogger<T>`
 
 ## Projects
@@ -66,27 +72,27 @@ dotnet build RevitBIMFusion/RevitBIMFusion.csproj -c "Debug.R23"   # депло�
 **Read module `AGENTS.md` before editing a module.**
 
 | Project | Role | Guide |
-|---------|------|-------|
+|---|---|---|
 | `RevitBIMFusion` | Host: entry, ribbon, `AppServices` | [AGENTS.md](RevitBIMFusion/AGENTS.md) — startup, ribbon |
-| `CommonUtils` | Logging, filesystem, Revit-free утилиты | [AGENTS.md](CommonUtils/AGENTS.md) |
-| `GeometryUtils` | Планарная 2D-геометрия на `XYZ` (Revit API, как RevitUtils) | [AGENTS.md](GeometryUtils/AGENTS.md) — planar graph, contour |
+| `CommonUtils` | Logging, filesystem, Revit-free utilities | [AGENTS.md](CommonUtils/AGENTS.md) |
+| `GeometryUtils` | Planar 2D geometry on `XYZ` (Revit API, like RevitUtils) | [AGENTS.md](GeometryUtils/AGENTS.md) — planar graph, contour |
 | `RevitUtils` | Revit API helpers | [AGENTS.md](RevitUtils/AGENTS.md) — helpers, constraints |
-| `DrawingExportModule` | PDF/DWG/NWC/IFC/DATA | [AGENTS.md](DrawingExportModule/AGENTS.md) — processors · [алгоритм/пути](Docs/Export.md) |
+| `DrawingExportModule` | PDF/DWG/NWC/IFC/DATA | [AGENTS.md](DrawingExportModule/AGENTS.md) — processors · [algorithm/paths](Docs/Export.md) |
 | `WorkerBridge` | TaskFile/ResultFile XML | [AGENTS.md](WorkerBridge/AGENTS.md) — contract flow |
-| `AutoDimensionModule` | Auto-dimension (ribbon only) | [AGENTS.md](AutoDimensionModule/AGENTS.md) — алгоритм |
-| `ProjectParametersExportModule` | Экспорт общих параметров в ФOP (ribbon only) | [Architecture](Docs/Architecture.md#projectparametersexportmodule) |
+| `AutoDimensionModule` | Auto-dimension (ribbon only) | [AGENTS.md](AutoDimensionModule/AGENTS.md) — algorithm |
+| `ProjectParametersExportModule` | Shared parameters export to FOP (ribbon only) | [Architecture](Docs/Architecture.md#projectparametersexportmodule) |
 | `VerticalReinforcementModule` | Wall reinforcement (ribbon only) | [AGENTS.md](VerticalReinforcementModule/AGENTS.md) |
-| `AutoDimensionModule.Tests` | xunit-тесты чистой логики (только net8.0) | [Tests](#tests) |
+| `AutoDimensionModule.Tests` | xUnit pure logic tests (net8.0 only) | [Tests](#tests) |
 
 ## Development
 
 - Style: **MUST follow** [`STYLEGUIDE.md`](STYLEGUIDE.md). Primary coding rule: **Clear → simple → efficient** (see STYLEGUIDE, top section).
-- **Update docs in the same commit** when changing public API, contract, or architecture. Stale docs = bug
-- Build config: `Directory.Build.props`, `Directory.Packages.props`, `Directory.Build.targets`, `RevitBIMFusion.addin`
-- [`Docs/Architecture.md`](Docs/Architecture.md) — structure, commands, modules
-- [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) — TaskFile/ResultFile XML
-- [`Docs/Export.md`](Docs/Export.md) — export algorithm (contract: paths, sheet naming, invariants)
-- GitNexus code intelligence: [`AGENTS.md`](AGENTS.md)
+- **Update docs in the same commit** when changing public API, contract, or architecture. Stale docs = bug.
+- Build config: `Directory.Build.props`, `Directory.Packages.props`, `Directory.Build.targets`, `RevitBIMFusion.addin`.
+- [`Docs/Architecture.md`](Docs/Architecture.md) — structure, commands, modules.
+- [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) — TaskFile/ResultFile XML contract.
+- [`Docs/Export.md`](Docs/Export.md) — export algorithm (contract: paths, sheet naming, invariants).
+- GitNexus code intelligence: [`AGENTS.md`](AGENTS.md).
 
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
@@ -114,7 +120,7 @@ This project is indexed by GitNexus as **RevitBIMFusion** (2545 symbols, 6692 re
 ## Resources
 
 | Resource | Use for |
-|----------|---------|
+|---|---|
 | `gitnexus://repo/RevitBIMFusion/context` | Codebase overview, check index freshness |
 | `gitnexus://repo/RevitBIMFusion/clusters` | All functional areas |
 | `gitnexus://repo/RevitBIMFusion/processes` | All execution flows |
@@ -123,7 +129,7 @@ This project is indexed by GitNexus as **RevitBIMFusion** (2545 symbols, 6692 re
 ## CLI
 
 | Task | Read this skill file |
-|------|---------------------|
+|---|---|
 | Understand architecture / "How does X work?" | `.claude/skills/gitnexus/gitnexus-exploring/SKILL.md` |
 | Blast radius / "What breaks if I change X?" | `.claude/skills/gitnexus/gitnexus-impact-analysis/SKILL.md` |
 | Trace bugs / "Why is X failing?" | `.claude/skills/gitnexus/gitnexus-debugging/SKILL.md` |

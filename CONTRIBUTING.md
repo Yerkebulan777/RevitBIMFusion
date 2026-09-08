@@ -62,7 +62,51 @@ See [`STYLEGUIDE.md`](STYLEGUIDE.md) for coding conventions.
 2. Build `Debug.R23` locally; CI covers `Debug.R19` / `Debug.R23` / `Debug.R26`.
 3. New modules require module-level `AGENTS.md`.
 4. WorkerBridge production changes must be checked against `Docs/BimPluginContract.md` and XML Schema.
-5. User-facing changes must be documented in the PR description (there is no `CHANGELOG.md` yet; add one when releasing).
+5. User-facing changes must update [`CHANGELOG.md`](CHANGELOG.md) under the `[Unreleased]` section.
+
+## Release Versioning & Process
+
+RevitBIMFusion follows [Semantic Versioning (SemVer 2.0.0)](https://semver.org/):
+`MAJOR.MINOR.PATCH[-SUFFIX]` (e.g. `0.4.0-beta`, `1.0.0`).
+
+### 1. Centralized Version Definition
+
+Version numbers are defined centrally in [`Directory.Build.props`](Directory.Build.props) and propagated to all projects:
+
+```xml
+<PropertyGroup>
+    <VersionPrefix>0.4.0</VersionPrefix>
+    <VersionSuffix>beta</VersionSuffix>
+    <AssemblyVersion>0.4.0.0</AssemblyVersion>
+    <FileVersion>0.4.0.0</FileVersion>
+</PropertyGroup>
+```
+
+- **`VersionPrefix`**: `X.Y.Z` SemVer release number.
+- **`VersionSuffix`**: pre-release tag (e.g., `beta`, `rc1`) or empty for stable releases.
+- **`AssemblyVersion` / `FileVersion`**: `X.Y.Z.0` standard assembly versioning.
+
+### 2. Release Checklist
+
+When cutting a new release:
+1. **Update `Directory.Build.props`**: set the new `VersionPrefix`, `VersionSuffix` (or clear it for stable), `AssemblyVersion`, and `FileVersion`.
+2. **Update `CHANGELOG.md`**: move completed items from `## [Unreleased]` to a new version header `## [X.Y.Z] - YYYY-MM-DD`.
+3. **Verify Build and Tests**:
+   ```powershell
+   dotnet test RevitBIMFusion.sln -c "Debug.R23"
+   dotnet build RevitBIMFusion.sln -c "Debug.R19"
+   dotnet build RevitBIMFusion.sln -c "Debug.R23"
+   dotnet build RevitBIMFusion.sln -c "Debug.R26"
+   ```
+4. **Commit & Tag**:
+   ```powershell
+   git commit -am "chore(release): vX.Y.Z"
+   git tag -a vX.Y.Z -m "Release vX.Y.Z"
+   ```
+5. **Push to Remote**:
+   ```powershell
+   git push origin master --tags
+   ```
 
 ## PR Review Checklist
 

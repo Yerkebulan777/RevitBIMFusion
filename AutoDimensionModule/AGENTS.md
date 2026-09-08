@@ -1,12 +1,12 @@
-# AutoDimensionModule — AI Agent Guide
+# AutoDimensionModule — Руководство по AI-агенту
 
-> Style: [`STYLEGUIDE.md`](../STYLEGUIDE.md). Algorithm: [`Docs/AutoDimension.md`](../Docs/AutoDimension.md) (overview), [`AutoDimension-Perimeter.md`](../Docs/AutoDimension-Perimeter.md) (perimeter), [`AutoDimension-Rooms.md`](../Docs/AutoDimension-Rooms.md) (rooms), [`AutoDimension-TextLayout.md`](../Docs/AutoDimension-TextLayout.md) (раскладка текста).
+> Стиль: [`STYLEGUIDE.md`](../STYLEGUIDE.md). Алгоритм: [`Docs/AutoDimension.md`](../Docs/AutoDimension.md) (обзор), [`AutoDimension-Perimeter.md`](../Docs/AutoDimension-Perimeter.md) (периметр), [`AutoDimension-Rooms.md`](../Docs/AutoDimension-Rooms.md) (помещения), [`AutoDimension-TextLayout.md`](../Docs/AutoDimension-TextLayout.md) (раскладка текста).
 
-Ribbon: размеры на активном Floor Plan; для дебага — тонкие `DetailLine` (стиль `11 DIM Place`; вес `PlanDebugLineHelper.ThinWeight` = 1) и выделение элементов offset-сторон периметра. Промежуточные стадии и offset-линии 01/07 не рисуются (прошлые debug-линии снимаются). Состав debug-линий, порядок цепочек и критичный контракт Revit API — `Docs/AutoDimension.md`.
+Ribbon: размеры на активном Floor Plan; для дебага — тонкие `DetailLine` (стиль `11 DIM Place`; вес `PlanDebugLineHelper.ThinWeight` = 1) и выделение элементов offset-сторон периметра (прошлые debug-линии снимаются). Состав debug-линий, порядок цепочек и критичный контракт Revit API — `Docs/AutoDimension.md`.
 
-## Structure
+## Структура
 
-| Path | Role |
+| Путь | Назначение |
 |------|------|
 | `Core/PlanDimensionCoordinator.cs` | Оркестратор: диалог типов H/V → заполнение `PlanDimensionSettings` (`CutZ`, H/V) → сбор вида (`ViewHelper.CollectVisibleElements`) → снимок хостов (`PlanHostSnapshot.Collect(view, CutZ)`) → `BuildPerimeter` (Finder → Contour → Offset; floodGrid внутри) → TX `Room Bounding` (`RoomBoundingFilter.Apply` + Commit, авто-regen; on остаётся) → `RoomBoundaryPipeline.Build` (02→07 + Attach) → TX размеров: снятие прошлых debug-линий → `ExistingLinearDimensionPolicy.Apply` → Session → `DimensionPlacement.Place` (порядок + TryCreate + Text layout; debug — `DrawPlacedOutlines`) → Commit → выделение `DimensionElementIds` offset-сторон. Фазы и детали стадий — [`Docs/AutoDimension.md`](../Docs/AutoDimension.md), [`AutoDimension-Perimeter.md`](../Docs/AutoDimension-Perimeter.md), [`AutoDimension-Rooms.md`](../Docs/AutoDimension-Rooms.md) |
 | `Core/DimensionThresholds.cs` | Все мм-пороги модуля (flood/contour периметра, merge/offset/hole комнат, вынос концов, Outline-полоса, схлопывание граней). Значения и смысл — таблицы констант в [`AutoDimension-Perimeter.md`](../Docs/AutoDimension-Perimeter.md) и [`AutoDimension-Rooms.md`](../Docs/AutoDimension-Rooms.md); нумерация шагов — «Карта шагов (помещения)». Отсев по длине/весу стадии 07 — `InsulationMinLengthMm`…`AuxiliaryMinLengthMm` здесь, `MinLengthMmForWeight` в `Models/DimensionModels.cs` |
@@ -14,7 +14,7 @@ Ribbon: размеры на активном Floor Plan; для дебага —
 | `Services/PerimeterElementFinder.cs` | Flood-only поиск периметра + пакет фасада до 5 слоёв (`PerimeterFacadePack`) + сырые оси стен и вытянутых колонн (без merge); возвращает кортеж `(ElementIds, RawWallSegments, ColumnAxisSegments, FloodGrid)`. Вызов — из `PlanDimensionCoordinator.BuildPerimeter` |
 | `Services/PerimeterFacadePack.cs` | После flood: BFS до 5 слоёв по касанию **стен** (колонны не seed); `CoveredAlong` — ось пакета при пустом flood; net8-тесты |
 | `Services/PerimeterContour.cs` | Контур периметра: boxing дуг → выравнивание обшивки на стену ≥ 100 мм → merge (SourceId/ось толстой) → сопряжение углов → сдвиг сторон на наружную грань и замыкание углов (`PerimeterEdgeOuterFace`, нужен `GridFloodFill?` из шага 2) → Revit `ContourLine` (`DimensionElementIds` = Outline-полоса 150 мм по итоговой линии; `BoundElementIds` — тот же набор, вход `DimensionPlacer`). Пороги — приватные поля, мм→фут |
-| `Services/PerimeterContourOffset.cs` | Простой offset каждой чёрной линии наружу на `PerimeterOffsetMm` (без удлинения концов); Id копируются; знак «наружу» — по flood-grid из шага 2, fallback — центроид; тот же знак пишется в `ContourLine.OutwardNormal` |
+| `Services/PerimeterContourOffset.cs` | Простой offset каждой стороны наружу на `PerimeterOffsetMm` (без удлинения концов); Id копируются; знак «наружу» — по flood-grid из шага 2, fallback — центроид; тот же знак пишется в `ContourLine.OutwardNormal` |
 | `Services/PerimeterEdgeOuterFace.cs` | Наружная грань периметра **до** сбора Id: сдвиг стороны на половину толщины самой длинной параллельной стены (знак — `GridFloodFill`, fallback — центроид) + дотягивание бывших общих концов до точки пересечения (замкнутый контур). Чистая геометрия, без Revit-транзакций |
 | `Services/DimensionLineIds.cs` | Один контракт Id комнат: Bound ∪ end-joins ∪ outline-port (`PlanHostSnapshot.CollectOutlineIds`) — `CollectRoom` / `WithOutline`. `CollectAlong` и `SourceAxis` удалены: периметр берёт Id только по Outline. Tes-linked (кроме Outline-полосы) |
 | `Services/DimensionLineOverhang.cs` | Вынос концов размерной линии на `DimensionLineOverhangMm` с двух сторон (`XYZ.Normalize` / операторы). Tes-linked в net8 (stub `XYZ`). Вызов — `PlanLineDimensioner.TryCreate` перед `NewDimension` |
@@ -44,21 +44,21 @@ Ribbon: размеры на активном Floor Plan; для дебага —
 | `Services/RoomHolePairResolver.cs` | Шаг **7** (первая половина), в `RoomBoundaryPipeline.Refine` после общего merge (06): жадные пары только **pure** `RoomHole` (вес линии и каждый `Segments[i]` — `RoomHole`) со встречными нормалями, параллель `VectorHelper.IsParallel` 1e-9 и общим ElementId; пара — та же комната **или** `|Δperp| ≤ RoomHolePairMaxPerpMm` (**1500**); победитель (короче) → удлинение только победителя по правилам Grid-приоритета (`RoomHoleGridReach`) → немедленный drop loser. `Apply(lines, holeTargets)` — targets с `Build`; Grid участвует только в дотяге RoomHole (шаги 3 и 7) |
 | `Services/RoomHoleGridReach.cs` | Дотяг концов `RoomHole` (шаги 3 и 7, `XYZ`, tes-linked): `ResolveEnds` — пересекающая Grid → без дотяга, иначе оба конца через `ResolveReach`. Grid в пределах `RoomHoleGridPriorityMm` (**3000**) → Grid даже при более близкой стене; дальше — ближайшая из Grid и стены (стена дальше оси → ось), потолка дальности нет |
 | `Services/RoomHoleTargetCollector.cs` | Сбор целей дотяга `RoomHole` с активного вида (`CollectGridAxes` / `CollectThickWallAxes`): прямые оси Grid + прямые оси видимых стен ≥ `RoomBoundingWallOnMinWidthMm` (**100 мм**, не витражи) → чистые оси `RoomHoleGridReach` (единственное место конверсии); вызовы оркестратора собирают `HoleTargets` из двух коллекций на месте |
-| `Services/RoomOffsetLineBuilder.cs` | `Build(segments, …)` — finish-`RoomLine` на каждый сырой сегмент **одной комнаты** (нормаль + оси, **без** табличного сдвига), без отсева: дыра здесь = разрыв контура на `02 DIM Finish`. `ApplyOffset` — шаг **3**, в `RoomBoundaryPipeline.Refine` сразу после стадии 02: один inward-offset по таблице (база 500/250 + поправки площади/длины); площадь = max среди `Rooms`, длина = локально смерженной группы. Builder нормализует `Direction`, `Perpendicular = rot90(Direction)` со знаком от hint |
+| `Services/RoomOffsetLineBuilder.cs` | `Build(segments, …)` — finish-`RoomLine` на каждый сырой сегмент **одной комнаты** (нормаль + оси, **без** табличного сдвига), без отсева: дыра здесь = внутренний контур. `ApplyOffset` — шаг **3**, в `RoomBoundaryPipeline.Refine` сразу после стадии 02: один inward-offset по таблице (база 500/250 + поправки площади/длины); площадь = max среди `Rooms`, длина = локально смерженной группы. Builder нормализует `Direction`, `Perpendicular = rot90(Direction)` со знаком от hint |
 | `Services/RoomLineWallExtender.cs` | Шаг 3 (до общего merge 6): только дотягивание, без отсева по длине/весу. `Extend(lines, wallAxes, holeTargets)` — targets с `RoomBoundaryPipeline.Build`. `RoomHole` — по правилам Grid-приоритета шага 7 (`RoomHoleGridReach`); остальные — луч до **оси** стены ≥ `RoomBoundingWallOnMinWidthMm` (**100 мм**), строго перпендикулярной (`VectorHelper.IsPerpendicular`); `CollectWallAxes` тесселирует любую `LocationCurve` (фильтр толщины — на стороне дотяга); дальность — порог `WallReachLengthFactor` (**L/2**); иначе без продления |
 | `Models/DimensionModels.cs` | `RoomRef` — scalar снимок комнаты (Id, AreaFtSq, UniqueId). `RoomBoundarySegment` — грань с `RoomRef` + `Line` (видимость свёрнута в `Invisible` в 2.5a). `RoomLine` — каноническая геометрия, `Segments`, кэшированные `Weight`/`Rooms`(`RoomRef`)/`Dominant`, на финале 07 — `DimensionElementIds`. Вес группы — минимум по enum. Merge смотрит на `Weight == Invisible`; отсев `Invisible always` — стадия 07. Offset (03) и финал 07 — `RoomBoundaryPipeline` |
 | `GeometryUtils/*` | Планарная 2D-геометрия на `XYZ` (Revit API): `VectorHelper` (угол room-конвейера, tes-linked), `SegmentMergePredicate` (`AreParallel` / `ArePerpendicular` / `AreCoDirectional`; периметр передаёт sin(3°) явно — [`GeometryUtils/AGENTS.md`](../GeometryUtils/AGENTS.md)), `PlanarMath`. Точки конвейера — на Cut Plane (`cutZ`); направления — XY (`Z = 0`) |
 
 Дефекты и backlog: [`Docs/AutoDimension-Perimeter.md`](../Docs/AutoDimension-Perimeter.md), [`Docs/AutoDimension-Rooms.md`](../Docs/AutoDimension-Rooms.md).
 
-## Dependencies
+## Зависимости
 
 - `Nice3point.Revit.Api.RevitAPIIFC` — `ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray`
 
-## Entry
+## Точка входа
 
-- Ribbon `AutoDimensionCommand` → active view only; **not in Worker**. Перед конвейером — диалог типов размеров; отмена — без выполнения.
+- Ribbon `AutoDimensionCommand` → активный вид; **не** в Worker. Перед конвейером — диалог типов размеров; отмена — без выполнения.
 
-## Add Parameter
+## Добавление параметра
 
-Extend `PlanDimensionCoordinator.Execute` → pass through finder / room services.
+Расширить `PlanDimensionCoordinator.Execute` → передать через finder / сервисы помещений.

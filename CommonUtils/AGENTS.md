@@ -27,13 +27,13 @@ Revit-free infra: logging, filesystem, diagnostics. `HandlerRegistry` here (no R
 |-------|---------|
 | `ErrorCollector` | StringBuilder error accumulator |
 | `StringHelper` | `BuildSheetExportName` (`Лист-{секция}-{№} - {Имя}`), `GetSafeFileName`, `NormalizeLength` |
-| `ErrorFormatter` | `FormatUserError` — exception → `{полный путь}: {категория} — {причина}`; `WithFilePath` — префикс пути к `.rvt` |
+| `ErrorFormatter` | `FormatUserError` — exception → `{full path}: {category} — {reason}`; `WithFilePath` — `.rvt` path prefix |
 
 ## Logging
 
 | Type | Purpose |
 |------|---------|
-| `LogManager` | `Initialize(revitFileName, commandText)` → `Logs/{CommandText}/{RevitFileName} {CommandText}.log`; `Shutdown()`; `ShutdownAndDiscardIfClean()` — Worker: удаляет текущий per-task лог, если не было ERR/FTL |
+| `LogManager` | `Initialize(revitFileName, commandText)` → `Logs/{CommandText}/{RevitFileName} {CommandText}.log`; `Shutdown()`; `ShutdownAndDiscardIfClean()` — Worker: deletes current per-task log if there were no ERR/FTL |
 | `AppLogger` | Sync append-per-record file writer |
 | `LoggerFactory` | `CreateLogger<T>()` and category loggers without DI |
 

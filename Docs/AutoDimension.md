@@ -1,76 +1,88 @@
-# Авторазмеры — алгоритм
+# Авторазмеры — алгоритм и оркестрация
 
-Ribbon Auto Dimension → диалог типов размеров → `AutoDimensionCommand` → `PlanDimensionCoordinator.Execute`.
-Только активный `ViewPlan` (Floor Plan, `Discipline` Architectural, ориентация Project North) + `GenLevel`.
-После диалога типов `Execute` один раз заполняет `PlanDimensionSettings` (`CutZ` = `LevelHelper.GetCutPlaneElevation(view)`, типы H/V); сервисы читают оттуда, повторно секущую не считают.
-Оси Grid не участвуют, кроме дотяга `RoomHole` (шаги 3 и 7).
+Ribbon **Auto Dimension** → диалог выбора типов размеров → `AutoDimensionCommand` → `PlanDimensionCoordinator.Execute`.
+Конвейер работает только на активном плане этажа (`ViewPlan`: Floor Plan, `Discipline` Architectural, ориентация Project North) с заданным `GenLevel`.
 
-Перед конвейером — WPF-диалог: пользователь выбирает существующие линейные типы документа отдельно для горизонтальных и вертикальных размеров. Тип `RevitBIMFusion DIM` не создаётся. Отмена диалога — `Result.Cancelled`, конвейер не запускается.
+Перед запуском конвейера открывается WPF-диалог: пользователь выбирает существующие линейные типы документа отдельно для горизонтальных и вертикальных цепочек. При отмене диалога команда завершается (`Result.Cancelled`), изменения в модель не вносятся.
 
-Результат — линейные размеры выбранных типов по `DimensionElementIds` и тонкие debug-`DetailLine`: зелёный прямоугольник Outline новых текстов (`11 DIM Place`), вес `PlanDebugLineHelper.ThinWeight` = 1. Прошлые debug-линии этого стиля снимаются при запуске. После Commit на виде выделяются элементы offset-сторон периметра (`DimensionElementIds`).
+После диалога `Execute` сохраняет параметры прогона в `PlanDimensionSettings` (`CutZ` = отметка секущей Cut Plane, типы H/V).
 
-Раскладку текста новых цепочек делает `DimensionTextLayoutSession` через `TextLayoutEngine`: [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md). Эталон `000` (чистая ширина/высота без отступов) задаёт высоту и запасную ширину. First-fit слева направо: на линию, если пролёт ≥ `w`; иначе ряды `2h, −2h, 4h, −4h, 6h, 8h…13h`. `w` и `h` — эталонный bbox `"000"` (те же, что для proxy-Outline). Препятствия — колонны (`Outline.Intersects`), стены (`Outline.Intersects` **и** `LineDimensionWitness.IncludesHost`), locked и уже поставленные Outline, выноски без внутреннего пересечения. Периметр наружу / комнаты внутрь. Нет места или запись `TextPosition` не удалась — `ResetTextPosition()`, Outline не резервируется.
+Результат выполнения:
+- Размеры выбранных типов по найденным элементам помещений и периметра.
+- Прямоугольники габаритов размещённого текста (`DetailLine` стиля `11 DIM Place`, вес 1). Прошлые debug-линии этого стиля удаляются при новом запуске.
+- Выделение элементов наружного периметра на виде (`Selection.SetElementIds`).
 
-| | |
-|---|---|
-| Пороги | [`DimensionThresholds.cs`](../AutoDimensionModule/Core/DimensionThresholds.cs) (мм), [`VectorHelper`](../GeometryUtils/VectorHelper.cs) (`IsParallel` / `IsPerpendicular` / `AreCoDirectional`, 1e-9 как `XYZ.IsAlmostEqualTo`) |
-| Модули | [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md) |
+---
 
-## Критично: Revit API раскладки текста
+## Фазы конвейера и транзакции
 
-Код не кеширует и не сужает эти вызовы: оба — контракт API, не деталь реализации.
+Выполнение `PlanDimensionCoordinator.Execute` разбито на 4 фазы:
 
-**Существующие линейные (`ExistingLinearDimensionPolicy.Apply`).** До `NewDimension` коллектор вида собирает `Dimension`; в `Apply` — не линейные пропускаем; `IsLocked` или референсов Grid **строго больше** прочих — оставить и собрать Outline текста в коллизии; остальные линейные — `Delete`. API не отдаёт drag-point иначе как `Dimension.TextPosition` / `DimensionSegment.TextPosition` (bbox кривой ≠ глиф). У цепочки `Dimension.TextPosition` и `Dimension.IsLocked` недоступны (`InvalidOperationException`, в т.ч. equality / ordinate / spot slope) — тексты читаются с сегментов, lock считается `false` (иначе повторный запуск не удалит прошлые цепочки; Grid>прочих по-прежнему оставляются с Outline). `IsTextPositionAdjustable()` (с 2015) есть только у `Dimension`, не у `DimensionSegment`; на части линейных размеров всё равно бросает — `try/catch` вокруг getter остаётся. Фильтр глифов по bbox кривой на этапе сбора нельзя: текст могли утащить.
+```
+1. Диалог и параметры (вне TX)
+   └── Выбор типов H/V, вычисление CutZ секущей плана
 
-**Выноска до `TextPosition` (`EnableOffLineText` на каждый off-line сегмент).** Пока выноска выключена, Revit проецирует `TextPosition` обратно на `dimension.Curve`. Порядок фиксирован: сначала `DIM_LEADER = 1` (тип, иначе экземпляр), затем `HasLeader = true` (свойства нет в API 2019 — только `DIM_LEADER`, `#if !REVIT2019`), затем позиция; не наоборот и не после. `HasLeader` — экземпляр; у многосегментной цепочки сеттер часто бросает — тогда держит только `DIM_LEADER` на типе. Повторять `Set(1)` на каждый off-line сегмент: вызов идемпотентен, а выноска должна быть включена **в момент** каждой записи. Не кешировать по `DimensionType.Id` и не оставлять одну `HasLeader` на цепочку. Не полагаться только на `HasLeader` (2020+): при `DIM_LEADER = 0` на типе выноска может остаться выключенной; R19 без `HasLeader` тогда не сдвинется.
+2. Контур периметра (своя временная TX с откатным RollBack)
+   └── ViewHelper: сбор элементов (RollBack) → Finder (flood-fill) → OuterFace → Offset 1000 мм
 
-## Карта стадий (полный конвейер)
+3. Подготовка помещений (TX Room Bounding + Commit)
+   └── RoomBoundingFilter.Apply: включение Room Bounding у видимых стен ≥ 100 мм и утеплителей
+   └── Авто-регенерация помещений Revit (явный Document.Regenerate не требуется)
 
-Один счётчик стадий **1 / 2 / 3 / 6 / 7** (нумерация = порядок выполнения; 04 и 05 сняты, offset + дотяг живут на 03).
-Стадия 1 — периметр (свой конвейер, подшаги 1–3 в его документе), стадии 2 / 3 / 6 / 7 — помещения.
-Шаг 3 — табличный offset + дотяг до стен; шаг 7 — финал
-(hole-пары + фильтр дублей + длина/вес + уникальные Id). Имена стилей `01 DIM Perim` … `07 DIM Finish` —
-ярлыки стадий в документации; на виде не рисуются. Debug после размеров — только `11 DIM Place`.
+4. Построение и размещение размеров (TX Размеров + Commit)
+   └── Снятие прошлых debug-линий 11 DIM Place
+   └── ExistingLinearDimensionPolicy: удаление незаблокированных размеров вида, сохранение заблокированных в коллизии
+   └── RoomBoundaryPipeline: сбор границ помещений (IFC), веса, merge, offset, дотягивание, фильтрация
+   └── DimensionPlacement.Place: порядок цепочек → TryCreate → раскладка текста → запись TextPosition
+   └── Выделение элементов периметра на виде
+```
 
-| Стадия | Стиль | Цель | Документ |
-|---|---|---|---|
-| 1 | `01 DIM Perim` | Периметр: сбор элементов → flood-поиск наружного контура → offset-контур | [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) |
-| 2 | `02 DIM Finish` | finish-контур помещения (IFC), привязка ElementId, вес грани, коллинеарные разрывы, локальный merge | [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) |
-| 3 | `03 DIM Offset` | Табличный offset внутрь + дотягивание до стены (перпендикуляр `VectorHelper` 1e-9; до общего merge) | `AutoDimension-Rooms.md` |
-| 6 | `06 DIM CrossMerge` | Общий greedy merge всех линий (комната не важна; угол пары `VectorHelper` 1e-9; после дотяга шага 3) | `AutoDimension-Rooms.md` |
-| 7 | `07 DIM Finish` | Hole-пары → отсев дублей shared-стены и вложенных встречных (параллель `VectorHelper` 1e-9) → длина/вес → уникальные Id — финал | `AutoDimension-Rooms.md` |
+---
 
-Каждый номер — стадия конвейера. Debug на виде — только зелёный Outline `11 DIM Place`.
+## Порядок размещения цепочек (`DimensionPlacer`)
 
-## Документы по алгоритмам
+Цепочки размеров размещаются последовательно, чтобы последующие учитывали занятое пространство предыдущих:
+1. **Периметр** — наружные цепочки здания.
+2. **Горизонтальные цепочки помещений** — ось X плана (`|Direction.X| ≥ |Direction.Y|`).
+3. **Вертикальные цепочки помещений** — ось Y плана.
 
-| Документ | Содержание |
-|----------|-----------|
-| [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) | Стадия 1: сбор элементов, flood-fill периметр, offset-контур + Id элементов вдоль сторон |
-| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | Стадии 2 / 3 / 6 / 7: Room Bounding on (`Apply` + Commit, без отката), finish-контур + ElementId + вес + локальный merge, offset + дотягивание, общий merge, hole-пары, отсев дублей и длины/веса (финал) |
-| [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md) | Раскладка размерного текста: линия → ряды → выноска |
+Внутри групп горизонтальных и вертикальных цепочек первыми идут линии с наибольшей плотностью уникальных привязанных элементов на единицу длины (`BoundElementIds.Count / Length`).
 
-## Фазы транзакций
-
-`PlanDimensionCoordinator.Execute`:
-
-- Диалог типов размеров (вне TX): существующие линейные типы документа, отдельно горизонталь и вертикаль; отмена — без конвейера.
-- `PlanDimensionSettings` (`CutZ`, типы H/V) — секущая Cut Plane и типы на весь прогон.
-- Стадия 1 вне TX размеров: `ClearRoomPolygonCache` → 1.1 сбор с откатом вида → `BuildPerimeter` (Finder → Contour → Offset). Детали — [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md).
-- TX `Room Bounding`: `RoomBoundingFilter.Apply` + **Commit** (авто-regen помещений; on у видимых ≥ 100 мм и утеплителя остаётся). Стадии 2 / 3 / 6 / 7 — в памяти. Явный `Document.Regenerate` не нужен. Детали — [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md).
-- TX размеров: снятие прошлых debug-линий `11 DIM Place` → `ExistingLinearDimensionPolicy.Apply` (линейные: `IsLocked` или Grid>прочих — оставить и Outline в коллизии, иначе удалить; у цепочки `IsLocked` бросает — как unlocked) → `DimensionPlacement.Place` (порядок `DimensionPlacer.Plan`: периметр → внутренние горизонтальные → внутренние вертикальные, внутри группы больше уникальных BoundElementId на длину линии первыми; TryCreate + Text layout → «Создание размера» ниже) → **Commit**. Undo размеров не снимает RB on. Повторный запуск удаляет незаблокированные линейные без Grid>прочих; угловые, радиальные, спот не трогает.
-- После Commit — `Selection.SetElementIds` по `DimensionElementIds` offset-сторон периметра.
-- Периметр пуст после стадии 1.2 → `Failure`, помещения не считаются.
+---
 
 ## Создание размера (`PlanLineDimensioner.TryCreate`)
 
-Единый контракт для периметра и помещений; точки вызова — шаг 8 [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) и шаг 7 [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md).
+Единый контракт создания размерной линии для периметра и помещений:
 
-- Вход: линия (offset-сторона периметра или финальная `RoomLine`), `DimensionElementIds`, тип размера из `PlanDimensionSettings` (`ForDirection`). Горизонтальный — если `|Direction.X| ≥ |Direction.Y|` (ось X плана при Project North), иначе вертикальный.
-- До `NewDimension` линия удлиняется на `DimensionLineOverhangMm` (50 мм) с каждого конца; отсев ссылок — по линии **до** выноса (overhang на набор ссылок не влияет).
-- До сбора граней из Id остаются стены (`OST_Walls`) и колонны (`OST_StructuralColumns`) с `LevelId` = `view.GenLevel`; прочие категории и элементы других этажей пропускаются.
-- Грань → reference, только если её Z пересекает view range (`TopClipPlane`…`ViewDepthPlane`); грани за пределами заданной линии отсекаются (центр грани, не `PlanarFace.Origin`, проекция на ось, до overhang).
-- Стена вдоль или поперёк → только грани с нормалью вдоль размерной линии (`HostObjectUtils.GetSideFaces`, иначе solid). Along/Crossing — `LineDimensionWitness` (`VectorHelper` 1e-9). Cut-edge торцов не берутся.
-- Параллельные грани стен с Δalong ≤ `NearbyParallelFaceMm` (25 мм) схлопываются в одну ссылку (`DimensionFacePick`: тоньше, при равной толщине — длиннее).
-- Ссылок < 2 → пропуск (`no-ids` / мало ссылок / `CreateDimension` вернул null); не стены/колонны и элементы других этажей пропускаются. Тип размера не создаётся.
-- После раскладки — зелёный `11 DIM Place`. Порядок записи текста и выноски — раздел «Критично» выше.
+1. **Тип размера:** горизонтальный, если `|Direction.X| ≥ |Direction.Y|`, иначе вертикальный.
+2. **Вынос концов (`DimensionLineOverhangMm` = 50 мм):** линия удлиняется с обоих концов перед созданием размера. Отбор ссылок элементов выполняется по исходной длине (до выноса).
+3. **Фильтрация элементов:** обрабатываются только видимые стены (`OST_Walls`) и несущие колонны (`OST_StructuralColumns`) уровня `view.GenLevel`.
+4. **Фильтрация граней по View Range:** берутся только грани, пересекающие диапазон вида (`TopClipPlane`…`ViewDepthPlane`), с проекцией центра на отрезок линии.
+5. **Ориентация граней:** для стен отбираются только грани с нормалью вдоль размерной линии. Схлопывание параллельных граней с расстоянием вдоль оси ≤ `NearbyParallelFaceMm` (25 мм) оставляет одну грань (`DimensionFacePick`: более тонкую, при равенстве — более длинную).
+6. **Создание:** если найдено менее 2 ссылок — цепочка пропускается.
+
+---
+
+## Критичные требования Revit API
+
+### Существующие размеры (`ExistingLinearDimensionPolicy.Apply`)
+- До создания новых размеров существующие линейные размеры анализируются: заблокированные (`IsLocked`) или содержащие больше осей Grid, чем других ссылок, сохраняются, а их текст добавляется в карту препятствий раскладки. Остальные незаблокированные размеры удаляются.
+- У многосегментных цепочек обращение к свойствам `Dimension.TextPosition` и `Dimension.IsLocked` вызывает `InvalidOperationException` — текст и признак блокировки читаются через `DimensionSegment`.
+
+### Выноска текста (`EnableOffLineText`)
+- Пока у размера отключена выноска, Revit принудительно проецирует `TextPosition` обратно на линию размера.
+- Порядок вызовов строго фиксирован:
+  1. Параметр типа `DIM_LEADER = 1` (включает выноску на уровне типа размера).
+  2. Свойство экземпляра `HasLeader = true` (начиная с Revit 2020; в Revit 2019 отсутствует).
+  3. Запись `TextPosition`.
+- Вызов `DIM_LEADER = 1` идемпотентивен и повторяется перед смещением каждого сегмента, чтобы предотвратить сброс позиции ядром Revit.
+
+---
+
+## Документы подсистем
+
+| Документ | Содержание |
+|---|---|
+| [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) | Алгоритм периметра: flood-fill поиск, фасадный пакет, наружная грань, отступ 1000 мм |
+| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | Алгоритм помещений: границы чистовой отделки IFC, веса, слияние, отступы, фильтрация |
+| [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md) | Аналитическая раскладка текста: first-fit, смещение рядов, предотвращение наложений |

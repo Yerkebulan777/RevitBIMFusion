@@ -1,10 +1,10 @@
-# WorkerBridge — AI Agent Guide
+# WorkerBridge — Руководство по AI-агенту
 
-> [`STYLEGUIDE.md`](../STYLEGUIDE.md). Contract: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md).
+> [`STYLEGUIDE.md`](../STYLEGUIDE.md). Контракт: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md).
 
 XML task adapter (`TaskFile`/`ResultFile`) + диспатч headless-команд. Команда резолвится по `commandText` через `IWorkerCommand`; логика экспорта — в `ExportCoordinator` (`DrawingExportModule`).
 
-## Structure
+## Структура
 
 ```
 Commands/WorkerCommandHandler.cs — orchestration (headless, contract), резолв IWorkerCommand
@@ -17,7 +17,7 @@ Services/TaskFilePathResolver.cs — REVITBIMFUSION_TASK_FILE + file picker
 Core/Contracts.cs, IWorkerCommand.cs, XmlIo.cs
 ```
 
-## Flow
+## Поток выполнения
 
 **Headless:** `REVITBIMFUSION_TASK_FILE` → `OnStartup` → one-shot `Idling` → `ExternalEvent` → `WorkerEventHandler` → `WorkerCommandHandler.Execute(..., isHeadless: true)`.
 
@@ -29,25 +29,25 @@ Core/Contracts.cs, IWorkerCommand.cs, XmlIo.cs
 
 **Kill-семантика, Startup Handoff, режимы запуска, коды команд** — эталон в [`BimPluginContract.md`](../Docs/BimPluginContract.md) (§Kill-семантика, §Revit Startup Handoff, §Команды); здесь не дублируется.
 
-Why `ExternalEvent`: Revit blocks `ActiveView` inside `Idling`; PDF activates views per sheet. See [`RevitBIMFusion/AGENTS.md`](../RevitBIMFusion/AGENTS.md).
+Зачем нужен `ExternalEvent`: Revit блокирует смену `ActiveView` внутри `Idling`, а для экспорта листов PDF требуется активация вида каждого листа. См. [`RevitBIMFusion/AGENTS.md`](../RevitBIMFusion/AGENTS.md).
 
-## Critical Rules
+## Критичные правила
 
-Operational invariants; поля XML и коды команд — только в контракте.
+Операционные инварианты; поля XML и коды команд — только в контракте.
 
-- **No** `Revit.exe /command "WORKER"` — Revit opens `"WORKER"` as file name
-- Worker launches `Revit.exe /language RUS` (Russian locale) — см. контракт §Revit Startup Handoff
-- Task path **only** via `REVITBIMFUSION_TASK_FILE` (per-process env, not machine-wide)
-- Env validation: absolute, `.xml`, exists, `Path.GetFullPath` == input
-- Worker-режим определяется только наличием env (`TaskFilePathResolver.TryResolve`); ribbon-команды процесс не убивают
-- Auto-dimension — interactive only, **not** in Worker / TaskFile
+- **No** `Revit.exe /command "WORKER"` — Revit открывает `"WORKER"` как имя файла
+- Worker запускает `Revit.exe /language RUS` (русская локаль) — см. контракт §Revit Startup Handoff
+- Путь к задаче передаётся **только** через `REVITBIMFUSION_TASK_FILE` (переменная среды процесса, не всей системы)
+- Валидация переменной среды: абсолютный путь, расширение `.xml`, файл существует, `Path.GetFullPath` равен входу
+- Worker-режим определяется только наличием переменной среды (`TaskFilePathResolver.TryResolve`); ribbon-команды процесс не закрывают
+- Авторазмеры — только интерактивно через ленту, **не** через Worker / TaskFile
 - После ResultFile: `LogManager.ShutdownAndDiscardIfClean` — удаляет текущий per-task лог, если в прогоне не было ERR/FTL (решение по уровням лога, не по `ResultStatus`)
 - Новая headless-команда: реализовать `IWorkerCommand` и зарегистрировать в `AppServices.Initialize()` — `WorkerCommandHandler` не правится. Команда может жить в отдельном модуле: WorkerBridge её не знает
 - `ExportWorkerCommand.Prepare` — `ExportRequest.FromRevitPath` (имя = стем `filePath` без `_{пользователь}`) + `IsFreshOutputAvailable`; тот же request переиспользуется в `TaskExecutor` и в имени лога (`ModelName`)
 - `ResaveWorkerCommand` — без fresh-skip, `outputFiles` = исходный `.rvt`; `SaveAsCentral` только при `document.IsWorkshared`
 
-## Pre-commit (Worker changes)
+## Проверки перед коммитом (Worker)
 
 1. `dotnet format --verify-no-changes`
-2. Build `Debug.R19`, `Debug.R23`, `Debug.R26`
-3. If `Contracts.cs`/`XmlIo.cs` touched — sync XSD schemas ([`Docs/TaskFile.schema.xsd`](../Docs/TaskFile.schema.xsd), [`Docs/ResultFile.schema.xsd`](../Docs/ResultFile.schema.xsd))
+2. Сборка `Debug.R19`, `Debug.R23`, `Debug.R26`
+3. При изменении `Contracts.cs` или `XmlIo.cs` — синхронизировать XSD-схемы ([`Docs/TaskFile.schema.xsd`](../Docs/TaskFile.schema.xsd), [`Docs/ResultFile.schema.xsd`](../Docs/ResultFile.schema.xsd))

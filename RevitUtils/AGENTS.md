@@ -1,10 +1,10 @@
-# RevitUtils — AI Agent Guide
+# RevitUtils — Руководство по AI-агенту
 
 > [`STYLEGUIDE.md`](../STYLEGUIDE.md)
 
 Stateless Revit API helpers — **стабилизационный слой для Revit 2019–2026**. Зависит от `CommonUtils` и `GeometryUtils` (планарная 2D-математика и векторные предикаты на `XYZ` — `PlanarMath`, `VectorHelper`; `GeometryHelper` делегирует площадь и ray-casting в `PlanarMath`).
 
-## Do Not Delete — Files or Methods
+## Запрет удаления файлов и методов
 
 **Политика очистки (решение владельца 2026-08-26):** неиспользуемые методы можно удалять в КЛАССАХ, которые используются (после проверки вызовов по всему решению — raw-name scan + qualified-call scan). КЛАССЫ без единого использования вне себя целиком не трогать — прибережём на будущее.
 
@@ -18,22 +18,20 @@ Stateless Revit API helpers — **стабилизационный слой дл
 
 Мёртвый, но **не** дублирующий код остаётся на месте только внутри неиспользуемых классов.
 
+**Перед написанием нового кода:** проверь [Nice3point.RevitExtensions](https://github.com/Nice3point/RevitExtensions) (`FindParameter`, `CollectElements`, `ToMillimeters`, …). Модули вызывают RevitUtils, а не сырые паттерны Revit API.
 
+Методы-обёртки: только согласно [`STYLEGUIDE.md → Wrapper methods`](../STYLEGUIDE.md#wrapper-methods), с пометкой `// WHY:`.
 
-**Before new code:** check [Nice3point.RevitExtensions](https://github.com/Nice3point/RevitExtensions) (`FindParameter`, `CollectElements`, `ToMillimeters`, …). Modules call RevitUtils, not raw Revit patterns.
+## Команды
 
-Wrapper methods: only per [`STYLEGUIDE.md → Wrapper methods`](../STYLEGUIDE.md#wrapper-methods), mark `// WHY:`.
-
-## Commands
-
-| File | Purpose |
-|------|---------|
-| `RevitApplicationCommand<THandler>` | Dispatched command base (no active doc required) |
+| Файл | Назначение |
+|------|------------|
+| `RevitApplicationCommand<THandler>` | Базовый класс команды диспетчеризации (активный документ не требуется) |
 | `IApplicationCommandHandler` | `Execute(ExternalCommandData, out message)` |
 
-## Helpers (by area)
+## Хелперы по областям
 
-| Area | Classes |
+| Область | Классы |
 |------|---------|
 | Geometry | `GeometryHelper` (Revit-адаптер: кэш полигона комнаты, `ResolveRoomSideNormal`, тесселяция `Curve`), `SolidHelper`, `WallFaceReferenceHelper`. Векторные предикаты и точка-в-полигоне — [`GeometryUtils`](../GeometryUtils/AGENTS.md) (`VectorHelper`, `PlanarMath`) |
 | Params | `ParameterHelper` |
@@ -56,7 +54,7 @@ Wrapper methods: only per [`STYLEGUIDE.md → Wrapper methods`](../STYLEGUIDE.md
 > `GeometryHelper.ResolveRoomSideNormal` при отказе всех проб берёт знак по точке размещения помещения
 > (WRN) и логирует ERR, только если помещение вообще без `LocationPoint`.
 
-### PDF print pipeline
+### Конвейер печати PDF
 
 `SheetPrintHelper.TryPrintSheetToFile` → refresh viewport views → `ViewHelper.TryOpenZoomAndRefreshSheet` (`TryPrepareSheetLayout` + активация вида + `ZoomSheetSize` + `RefreshActiveView` + settle UI) → delete target if exists → `PrintRange.Current` + `Zoom 100%` → `SubmitPrint`.
 
@@ -68,8 +66,8 @@ Wrapper methods: only per [`STYLEGUIDE.md → Wrapper methods`](../STYLEGUIDE.md
 `ViewHelper.LogSheetViewportDiagnostics` — Warning при пустом листе.
 Печать: Inf на границах операции; важные детали из цикла — через `StringBuilder`, один `Log*` (см. [`STYLEGUIDE.md` → Logging](../STYLEGUIDE.md#logging)). Per-sheet Warning/Error при сбое (`Sheet {номер}: {причина}`).
 
-### Dialogs
+### Диалоговые окна
 
 `RevitDialogMonitor`: 3 s visible, then safe auto-click. Caption, класс окна, тело и все кнопки в лог (`Class={WindowClass}`, `Revit dialog text` / `Revit dialog buttons`). Тело: Win32, затем `DialogBoxShowing.Message`, затем MSAA по диалогу и `DirectUIHWND` (`DISP_E_MEMBERNOTFOUND` на корне не обрывает обход). Reference: [RevitBatchProcessor scripts](https://github.com/bvn-architecture/RevitBatchProcessor/tree/master/BatchRvtUtil/Scripts). Ambiguous → leave open.
 
-`LinkHelper.ManageDocumentLinks` — called by `TaskExecutor` after doc open (секция + невыгруженные связи). Дедуп связей: сначала снимок `ElementId` через `ToElementIds()`, потом `Delete` (нельзя удалять во время `FilteredElementIterator`). Невалидный `GetExternalFileReference` → удаление связи + warning в `ResultFile.warningMessage` (экспорт не падает).
+`LinkHelper.ManageDocumentLinks` — вызывается из `TaskExecutor` после открытия модели (секция + невыгруженные связи). Дедуп связей: сначала снимок `ElementId` через `ToElementIds()`, потом `Delete` (нельзя удалять во время `FilteredElementIterator`). Невалидный `GetExternalFileReference` → удаление связи + warning в `ResultFile.warningMessage` (экспорт не падает).

@@ -1,6 +1,6 @@
-# DrawingExportModule — AI Agent Guide
+# DrawingExportModule — Руководство по AI-агенту
 
-> Style: [`STYLEGUIDE.md`](../STYLEGUIDE.md) · Algorithm: [`Docs/Export.md`](../Docs/Export.md) — эталон алгоритма (конвейер, все пути, именование листов, инварианты) · Contract: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md) · Механика печати: [`RevitUtils/AGENTS.md`](../RevitUtils/AGENTS.md)
+> Стиль: [`STYLEGUIDE.md`](../STYLEGUIDE.md) · Алгоритм: [`Docs/Export.md`](../Docs/Export.md) (конвейер, пути, именование листов, инварианты) · Контракт: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md) · Механика печати: [`RevitUtils/AGENTS.md`](../RevitUtils/AGENTS.md)
 
 Экспорт активного документа в PDF/DWG/NWC/IFC/DATA. Revit-механика — только через `RevitUtils.Helpers` (frozen zone: править тела можно, удалять нельзя).
 
@@ -51,9 +51,9 @@ ExportCommandHandler ──┴→ ExportCoordinator.Export → CannotExport → 
 
 Механика печати (`SheetPrintHelper`, settle UI) — [`RevitUtils/AGENTS.md`](../RevitUtils/AGENTS.md); все пути и инварианты — [`Docs/Export.md`](../Docs/Export.md).
 
-## Добавить формат
+## Добавление формата
 
-`ExportType` + процессор → `AppServices` → `DirectoryLocator` → ribbon/контракт → обновить документ. Полная процедура и ссылки — [`Docs/Export.md` → «Форматы-потомки»](../Docs/Export.md); общий чеклист модулей — [`Docs/Architecture.md` → Add a Module](../Docs/Architecture.md#add-a-module). Сборка — `Debug.R19`/`Debug.R23`/`Debug.R26` (см. [`CLAUDE.md` → Build](../CLAUDE.md#build)).
+`ExportType` + процессор → `AppServices` → `DirectoryLocator` → ribbon/контракт → обновить документ. Полная процедура — [`Docs/Export.md` → «Форматы-потомки»](../Docs/Export.md); общий чеклист модулей — [`Docs/Architecture.md` → «Добавление нового модуля»](../Docs/Architecture.md#добавление-нового-модуля). Сборка — `Debug.R19`/`Debug.R23`/`Debug.R26` (см. [`CLAUDE.md` → Build](../CLAUDE.md#build)).
 
 ## Логирование
 

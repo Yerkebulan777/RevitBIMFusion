@@ -1,0 +1,77 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- Comprehensive test coverage for pure planar geometry and vector predicates.
+
+### Changed
+- Streamlined project documentation across all modules with strict language separation (English root, Russian module guides).
+
+---
+
+## [0.4.0-beta] - 2026-09-08
+
+### Added
+- **AutoDimensionModule:**
+  - Automated exterior building perimeter dimensioning via flood-fill occupancy grid (`GridFloodFill`), 5-layer facade pack traversal, and outer face offset.
+  - Automated interior room boundary dimensioning with IFC finish contours, weight resolution (`BoundaryWeight`), collinear gap closing, inward offset, and duplicate culling.
+  - Analytical text layout engine (`TextLayoutEngine`, `TextLayoutShortGroups`) using font metrics and multi-tiered first-fit placement without `TextNote` overhead.
+  - Native Revit API `Outline` collision detection and safe leader configuration (`DIM_LEADER = 1` + `HasLeader`).
+  - Unit tests suite in `AutoDimensionModule.Tests` targeting `net8.0` with 190+ test cases.
+- **ProjectParametersExportModule:**
+  - Dedicated module for exporting project shared parameters to Revit standard Shared Parameters (FOP) text file.
+- **VerticalReinforcementModule (Scaffolding):**
+  - Structural foundation and domain models (`WallReinforcementPlan`, rebar schedules) for wall vertical reinforcement.
+
+### Changed
+- **DrawingExportModule:**
+  - Enforced strict "no partial success" invariant across all formats (PDF, DWG, NWC, IFC, DATA).
+  - Isolated temp directories using `%TEMP%/RBF-{GUID}` per export batch.
+  - Sheet ordering synchronized with Revit Project Browser using natural alphanumeric sort (`SheetBrowserSorter`).
+- **WorkerBridge:**
+  - Refined clean log discarding policy (`LogManager.ShutdownAndDiscardIfClean`): per-task logs are pruned if no warnings or errors were logged.
+  - Hardened kill semantics and fail-fast checks (`AbortOnIncompleteDeploy`) during startup.
+
+---
+
+## [0.3.0] - 2026-08-15
+
+### Added
+- **Parallel PDF Printing:**
+  - Virtual printer pool management with system-wide mutexes (`Global\VirtualPrinter{Name}`).
+  - Automated cloning and port binding scripts for `PDF24` in `Docs/PDF24-Scripts/`.
+  - Multiple format grouping (A0–A4 GOST/ISO + extended formats) and paper size management.
+- **Multi-Format Export:**
+  - DWG export with sheet-batch file management.
+  - NWC export with dedicated 3D view lifecycle management.
+  - IFC2x3 export in background transaction.
+  - DATA export generating structured Markdown summaries of sheets and model categories.
+
+---
+
+## [0.2.0] - 2026-07-20
+
+### Added
+- **WorkerBridge Subsystem:**
+  - Headless execution engine invoked via `REVITBIMFUSION_TASK_FILE` environment variable.
+  - One-shot `Idling` to `ExternalEvent` transition for UI-thread view activation during batch exports.
+  - XML task contract (`TaskFile.schema.xsd` / `ResultFile.schema.xsd`) for orchestrator integration.
+  - Automatic error formatting and structured error mapping (`ResultFileMapper`).
+
+---
+
+## [0.1.0] - 2026-06-01
+
+### Added
+- **Core Add-In Infrastructure:**
+  - Initial solution scaffolding targeting Revit 2019 (`net47`), Revit 2023–2024 (`net48`), and Revit 2025–2026 (`net8.0-windows`).
+  - PolySharp integration for unified C# 12+ syntax across all target frameworks.
+  - Custom `AssemblyResolver` ensuring dependency loading prior to logging and UI startup.
+  - Revit ribbon panel builder (`RibbonPanelBuilder`) with dynamic command resolution.
+  - Synchronous structured file logger (`AppLogger`, `LogManager`).

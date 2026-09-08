@@ -39,16 +39,17 @@ Build rules: [`CONTRIBUTING.md`](CONTRIBUTING.md), [`STYLEGUIDE.md`](STYLEGUIDE.
 | Doc | Contents |
 |-----|----------|
 | [`STYLEGUIDE.md`](STYLEGUIDE.md) | C# coding conventions (mandatory for AI and contributors) |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Dev rules, PR |
-| [`Docs/Architecture.md`](Docs/Architecture.md) | Structure, commands |
-| [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) | Worker XML contract |
-| [`Docs/Export.md`](Docs/Export.md) | Export algorithm — контракт: конвейер, пути, именование листов, инварианты |
-| [`Docs/AutoDimension.md`](Docs/AutoDimension.md) | Auto-dimension: overview + создание размера + links to perimeter & rooms algorithms |
-| [`Docs/AutoDimension-Perimeter.md`](Docs/AutoDimension-Perimeter.md) | Perimeter: flood-fill, contour, Room Bounding |
-| [`Docs/AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md) | Rooms: IFC contour, offset, merge, filter, draw |
-| [`Docs/AutoDimension-TextLayout.md`](Docs/AutoDimension-TextLayout.md) | Раскладка текста: линия → ряды → выноска |
-| [`CONTEXT.md`](CONTEXT.md) | Domain vocabulary |
-| Module `AGENTS.md` | Per-module AI guides — see [`CLAUDE.md`](CLAUDE.md) |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Development rules, release process, pull requests |
+| [`CHANGELOG.md`](CHANGELOG.md) | Release history and version changes (SemVer) |
+| [`Docs/Architecture.md`](Docs/Architecture.md) | System structure, command dispatch, module architecture |
+| [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) | Headless Worker XML task contract |
+| [`Docs/Export.md`](Docs/Export.md) | Export algorithm — pipeline, directory structure, sheet naming, invariants |
+| [`Docs/AutoDimension.md`](Docs/AutoDimension.md) | Auto-dimension overview — pipeline phases, dimension creation, Revit API contracts |
+| [`Docs/AutoDimension-Perimeter.md`](Docs/AutoDimension-Perimeter.md) | Perimeter algorithm — exterior envelope flood-fill, facade pack, outer face, offset |
+| [`Docs/AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md) | Rooms algorithm — IFC finish contour, boundary weighting, offset, merge, filtering |
+| [`Docs/AutoDimension-TextLayout.md`](Docs/AutoDimension-TextLayout.md) | Text layout algorithm — analytical glyph metrics, tiered placement, collision avoidance |
+| [`CONTEXT.md`](CONTEXT.md) | Domain vocabulary and architectural seams |
+| Module `AGENTS.md` | Per-module AI agent guides — see [`CLAUDE.md`](CLAUDE.md) |
 
 ## Versions
 

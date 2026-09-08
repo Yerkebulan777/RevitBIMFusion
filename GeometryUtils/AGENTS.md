@@ -1,12 +1,12 @@
-# GeometryUtils — AI Agent Guide
+# GeometryUtils — Руководство по AI-агенту
 
 > [`STYLEGUIDE.md`](../STYLEGUIDE.md)
 
 Планарная 2D-геометрия контуров и полигонов на `Autodesk.Revit.DB.XYZ`. Та же Revit API-библиотека, что и [`RevitUtils`](../RevitUtils/AGENTS.md): мульти-TFM 2019–2026, пакет `Nice3point.Revit.Api.RevitAPI`. На документ/вид/элемент не завязана — только `XYZ`: точки сохраняют Z операндов (в AutoDimension это Cut Plane), направления — XY (`Z = 0`). Тесты net8 линкуют исходники со stub `XYZ` (`Compile Include`), без ProjectReference на DLL; плоскость тестов — `Z = 0`.
 
-## Structure
+## Структура
 
-| File | Purpose |
+| Файл | Назначение |
 |------|---------|
 | `WallContourModels.cs` | Контурные модели: `WallContourSourceSegment`, `WallContourEdge` (+ `WallContourEdgeKind`: Wall / GapConnector), `WallContourStats`, `WallContourHangInfo` (+ `WallContourHangRejectKind`), `WallContourDroppedInfo`, `WallContourBuildResult` |
 | `WallContourCurveBoxer.cs` | Дуга → описанные прямые: острый угол по касательным (поворот ≤ 90°), полупрямоугольник (апсида/эркер) либо хорда (выступ ≤ порога); до merge |
@@ -24,10 +24,9 @@
 | `OutsideIntervalMerge.cs` | Дискретные наружные интервалы оси: cell-пробы flood → непрерывные [From, To]; пустой список = ось не выходит наружу (`HasLargeInteriorGap`) |
 | `SegmentMergePredicate.cs` | Общие предикаты merge коллинеарных / почти параллельных: `AreParallel` (default `AlmostEqualTolerance`), `ArePerpendicular`, `AreCoDirectional`, `WithinPerpGap`, `AlongConnected`, `WeightedPerpOffset`. Контур периметра передаёт sin(3°) явно. Room-конвейер для осей элементов зовёт `VectorHelper`; tes-linked AutoDimension передаёт планарный `XYZ` |
 
-## Dependents
+## Зависимости
 
-- `AutoDimensionModule` — контур периметра (валидные стороны — чёрный, висящие оси — красная
-  диагностика): `WallContourCurveBoxer` → `WallContourSegmentMerger` → `WallContourRayCloser` →
+- `AutoDimensionModule` — контур периметра: `WallContourCurveBoxer` → `WallContourSegmentMerger` → `WallContourRayCloser` →
   `WallContourTipStitcher`; `OutsideIntervalMerge` — наружные участки осей (шаг 1)
 - `AutoDimensionModule` — merge room-линий: `RoomLineMerger` использует `VectorHelper` (угол пары) и
   `SegmentMergePredicate` (`ProjectInto` / along-gap) на планарном `XYZ`;
@@ -36,6 +35,6 @@
   finish — Revit-адаптер (`Room`, `GetRoomAtPoint`), знак оси — `VectorHelper.CanonicalGridDirection`
 - `RevitUtils.Helpers.WallFaceReferenceHelper` / `SolidHelper` — `VectorHelper`
 
-## Add algorithm
+## Добавление алгоритмов
 
 Планарная математика на `XYZ` (без Document/View/Element) → сюда. Revit-адаптеры документа — в `RevitUtils/Helpers`.

@@ -1,85 +1,81 @@
-# Architecture
+# Архитектура решения
 
-## Solution
+## Структура решения
 
 ```
 RevitBIMFusion.sln
-├── RevitBIMFusion/               Host — entry, AppServices, ribbon
-├── CommonUtils/                  Infra — logging, files
-├── GeometryUtils/                Infra — planar 2D on XYZ (Revit API)
-├── RevitUtils/                   Infra — Revit API helpers
-├── DrawingExportModule/                 Module — export processors
-├── WorkerBridge/                 Bridge — TaskFile/ResultFile
-├── AutoDimensionModule/          Module — auto-dimension (ribbon)
-├── ProjectParametersExportModule/ Module — shared-parameter FOP export (ribbon)
-├── VerticalReinforcementModule/  Module — wall reinforcement (ribbon)
+├── RevitBIMFusion/                 Host: точка входа, AppServices, лента UI
+├── CommonUtils/                    Инфраструктура: логирование, файловая система
+├── GeometryUtils/                  Инфраструктура: 2D-геометрия на нативном XYZ (Revit API)
+├── RevitUtils/                     Инфраструктура: стабилизационные хелперы Revit API
+├── DrawingExportModule/            Модуль: экспорт (PDF, DWG, NWC, IFC, DATA)
+├── WorkerBridge/                   Модуль: интеграция с оркестратором (TaskFile / ResultFile XML)
+├── AutoDimensionModule/            Модуль: авторазмеры на планах этажей
+├── ProjectParametersExportModule/  Модуль: экспорт общих параметров в ФОП
+└── VerticalReinforcementModule/    Модуль: армирование стен (каркас)
 ```
 
-| Category | Project | Role |
-|----------|---------|------|
-| Host | `RevitBIMFusion` | `IExternalApplication`, composition root |
-| Module | `DrawingExportModule`, `AutoDimensionModule`, `ProjectParametersExportModule`, `VerticalReinforcementModule` | Feature logic: `DrawingExportModule` — интерактивная ribbon-команда + headless через Worker/TaskFile; `AutoDimensionModule`, `ProjectParametersExportModule`, `VerticalReinforcementModule` — интерактивные ribbon-команды |
-| Bridge | `WorkerBridge` | XML contract adapter |
-| Infra | `CommonUtils`, `GeometryUtils`, `RevitUtils` | Stateless helpers |
+| Категория | Проект | Назначение |
+|---|---|---|
+| **Host** | `RevitBIMFusion` | `IExternalApplication`, лента, Composition Root |
+| **Modules** | `DrawingExportModule`, `WorkerBridge`, `AutoDimensionModule`, `ProjectParametersExportModule`, `VerticalReinforcementModule` | Прикладная функциональность плагина |
+| **Infra** | `CommonUtils`, `GeometryUtils`, `RevitUtils` | Стабилизационные и вспомогательные библиотеки без бизнес-логики |
 
-## Composition
+---
 
-Explicit wiring in `AppServices.Initialize()` — no Scrutor/DI container. Handler per execution; coordinator/executor reused.
+## Инициализация и композиция (`Composition Root`)
 
-TFM/build: [`CLAUDE.md` → Cross-Platform](../CLAUDE.md#cross-platform-compatibility). CI собирает решение и гоняет тесты на матрице `Debug.R19` / `Debug.R23` / `Debug.R26` (`build.yml`, `-warnaserror`).
-
-## Startup
+Все зависимости регистрируются явно в методе `AppServices.Initialize()` без использования DI-контейнеров:
+- Обработчики команд (`Handler`) создаются на каждый вызов команды.
+- Координаторы и процессоры используются повторно (reused).
+- Команды выполняются внутри `ToolkitResolveScope` для корректного разрешения сборок зависимостей (включая Revit 2023+).
 
 ```
 Application.OnStartup()
-  ├── AssemblyResolver.Install()      # before logging
-  ├── AppServices.Initialize()
-  ├── RibbonPanelBuilder.Create()
-  └── env REVITBIMFUSION_TASK_FILE? → ExternalEvent headless run
+  ├── AssemblyResolver.Install()        # Резолвер зависимостей до инициализации логов
+  ├── AbortOnIncompleteDeploy()         # Fail-fast при отсутствии критичных DLL
+  ├── AppServices.Initialize()          # Регистрация сервисов и обработчиков
+  ├── RibbonPanelBuilder.Create()       # Создание кнопок ленты
+  └── REVITBIMFUSION_TASK_FILE?         # Headless-запуск через ExternalEvent
 ```
 
-Headless handoff через `ExternalEvent` (не из `Idling` — Revit блокирует `ActiveView`). Детали: [`WorkerBridge/AGENTS.md`](../WorkerBridge/AGENTS.md), [`RevitBIMFusion/AGENTS.md`](../RevitBIMFusion/AGENTS.md).
+---
 
-Commands run in `ToolkitResolveScope` (R23+ assembly resolve).
+## Паттерн команд
 
-## Command Pattern
-
-Единственный паттерн — handler открывает документ сам:
+Все команды приложения строятся по единому строгому шаблону:
 
 ```csharp
 public sealed class ExportPdfCommand : RevitApplicationCommand<ExportPdfHandler>;
 ```
 
-Handler implements `IApplicationCommandHandler.Execute(ExternalCommandData, out message)`. No `async/await`.
+Обработчик реализует интерфейс `IApplicationCommandHandler.Execute(ExternalCommandData, out string message)` и сам управляет открытием и активацией документов. Асинхронные методы (`async/await`) внутри команд Revit API не используются.
 
-## Logging
+---
 
-`~/Documents/RevitBIMFusion/` — startup `RevitBIMFusion.log`; task `Logs/{CommandText}/{RevitFileName} {CommandText}.log`. Conventions: [`STYLEGUIDE.md` → Logging](../STYLEGUIDE.md#logging).
+## Модули системы
 
-## DrawingExportModule
+- **`DrawingExportModule`:** экспорт видов и листов в форматы PDF, DWG, NWC, IFC, DATA. Доступен интерактивно через ленту (выпадающее меню «EXPORT») и в фоновом режиме через WorkerBridge. Алгоритмы и пути: [`Docs/Export.md`](Export.md).
+- **`WorkerBridge`:** адаптер фонового выполнения задач по XML-контракту (`TaskFile` / `ResultFile`). Контракт: [`Docs/BimPluginContract.md`](BimPluginContract.md).
+- **`AutoDimensionModule`:** автоматическая расстановка цепочек размеров наружного периметра и внутренних помещений на планах этажей. Алгоритмы: [`Docs/AutoDimension.md`](AutoDimension.md).
+- **`ProjectParametersExportModule`:** выгрузка параметров активного проекта в стандартный текстовый файл ФОП Revit.
+- **`VerticalReinforcementModule`:** построение армирования несущих стен (в стадии разработки).
 
-PDF/DWG/NWC/IFC/DATA — интерактивно через ribbon-кнопку Export (pulldown «EXPORT») или headless через Worker/TaskFile. `ExportCoordinator` + `IExportProcessor`. Add format: processor → `ExportType` → `AppServices` → `DirectoryLocator` + контракт. Details: [`DrawingExportModule/AGENTS.md`](../DrawingExportModule/AGENTS.md); алгоритм (контракт: пути, именование листов, инварианты) — [`Docs/Export.md`](Export.md).
+---
 
-## WorkerBridge
+## Добавление нового модуля
 
-`TaskFile`/`ResultFile` XML. `WorkerCommandHandler` резолвит `IWorkerCommand` по `commandText`: `ExportWorkerCommand` (PDF/DWG/NWC/IFC/DATA) → `TaskExecutor` → `ExportCoordinator`, `ResaveWorkerCommand` (RESAVE) → `DocumentResaver`. Contract: [`Docs/BimPluginContract.md`](BimPluginContract.md). Details: [`WorkerBridge/AGENTS.md`](../WorkerBridge/AGENTS.md).
+1. Создать проект библиотеки классов и добавить ссылку на него в `RevitBIMFusion.csproj`.
+2. Зарегистрировать сервисы и обработчик в `AppServices.Initialize()` и `ResolveHandlerType`.
+3. Добавить кнопку на ленту в `RibbonPanelBuilder` (если команда интерактивная) или команду Worker в `WorkerCommandHandler` (если headless).
 
-## AutoDimensionModule
+---
 
-Авто-образмеривание помещений и контура периметра. Интерактивная ribbon-команда `AutoDimensionCommand`. Details: [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md); алгоритмы — [`Docs/AutoDimension.md`](AutoDimension.md), [`Docs/AutoDimension-Rooms.md`](AutoDimension-Rooms.md), [`Docs/AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md).
+## Версионирование релизов
 
-## ProjectParametersExportModule
+Версии решения централизованно задаются по схеме SemVer 2.0.0 в файле `Directory.Build.props`:
+- `VersionPrefix`: основной номер версии (`X.Y.Z`).
+- `VersionSuffix`: суффикс пре-релиза (`beta`, `rc`) или пустая строка для стабильного релиза.
+- `AssemblyVersion` и `FileVersion`: четырёхзначные версии сборки (`X.Y.Z.0`).
 
-Экспортирует только общие параметры активного проекта в стандартный ФОП Revit через ribbon-команду `ExportProjectParametersCommand`. Перед заменой выбранного файла временный ФОП открывается API активного Revit; нераспознанный файл не сохраняется. В Revit 2019 параметр `FAMILYTYPE` экспортируется только если его обязательный `DATACATEGORY` найден в подключённом исходном ФОП по GUID. Временный `.tmp` рядом с целевым ФОП удаляется через `FileCleaner.DeleteExistsFile` (Warning); сбой очистки не отменяет уже записанный файл.
-
-## VerticalReinforcementModule
-
-Армирование выбранной несущей стены. Интерактивная ribbon-команда `WallReinforcementCommand`. Details: [`VerticalReinforcementModule/AGENTS.md`](../VerticalReinforcementModule/AGENTS.md).
-
-## Add a Module
-
-1. Project + reference in `RevitBIMFusion.csproj`
-2. Wire in `AppServices.Initialize()` + `ResolveHandlerType`
-3. Ribbon command only if interactive (export formats — пункты pulldown «EXPORT» + через TaskFile `commandText` в headless)
-
-Host wiring: [`RevitBIMFusion/AGENTS.md`](../RevitBIMFusion/AGENTS.md).
+История изменений каждого релиза ведётся в корневом файле [`CHANGELOG.md`](../CHANGELOG.md) в соответствии со стандартом Keep a Changelog. Процедура выпуска релиза описана в [`CONTRIBUTING.md → Release Versioning & Process`](../CONTRIBUTING.md#release-versioning--process).

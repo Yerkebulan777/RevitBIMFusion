@@ -2,9 +2,9 @@
 
 Extends [`CLAUDE.md`](CLAUDE.md#projects). **MUST follow** [`STYLEGUIDE.md`](STYLEGUIDE.md) for all code changes. Highest style priority: **Clear → simple → efficient** ([Primary coding rule](STYLEGUIDE.md#primary-coding-rule)).
 
-## Запрет отката реализованного
+## No Rollback of Implemented Work
 
-Не откатывай реализованное без подтверждения пользователя. Исключение — критическая ошибка; сначала объясни причину.
+Do not roll back implemented work without explicit user confirmation. Exception: critical errors; explain the reason first.
 
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
