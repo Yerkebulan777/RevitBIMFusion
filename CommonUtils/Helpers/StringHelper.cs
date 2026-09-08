@@ -81,4 +81,6 @@ public static class StringHelper
         return $"{textLine[..cutIndex]}...";
     }
 
+
+
 }

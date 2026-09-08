@@ -12,24 +12,31 @@ public static class SheetModelHelper
     private const decimal MaxValidSheetNumber = 1000m;
     private const NumberStyles SheetNumberStyles = NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowDecimalPoint;
 
+    public static bool HasSheets(Document doc) => doc.CollectElements().OfClass<ViewSheet>().Any();
+
+
     /// <summary>Получает модели листов для последующей печати.</summary>
     public static IEnumerable<SheetModel> GetSheetModels(Document doc)
     {
         var organization = BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc);
 
         Dictionary<ElementId, FamilyInstance> titleBlocksBySheetId = GetTitleBlocksBySheetId(doc);
-        var keys = new SheetBrowserComparer(organization);
+        
         List<(SheetModel Model, SheetBrowserSortKey Key)> collected = [];
+
+        var keys = new SheetBrowserComparer(organization);
 
         foreach (ViewSheet viewSheet in GetBrowserVisibleSheets(doc, organization))
         {
             string sheetNumber = viewSheet.SheetNumber;
+
             if (string.IsNullOrWhiteSpace(sheetNumber) || !IsValidSheetNumber(sheetNumber))
             {
                 continue;
             }
 
             IReadOnlyList<string>? folderPath = GetOrganizationFolderPath(organization, viewSheet);
+
             if (folderPath is null)
             {
                 continue;
@@ -41,6 +48,7 @@ public static class SheetModelHelper
             }
 
             string sheetName = NormalizeSheetName(viewSheet.Name);
+
             if (string.IsNullOrWhiteSpace(sheetName))
             {
                 continue;
@@ -169,5 +177,5 @@ public static class SheetModelHelper
         return hasDigit && decimal.TryParse(normalized.ToString(), SheetNumberStyles, CultureInfo.InvariantCulture, out decimal number) && number <= MaxValidSheetNumber;
     }
 
-    public static bool HasSheets(Document doc) => doc.CollectElements().OfClass<ViewSheet>().Any();
+
 }

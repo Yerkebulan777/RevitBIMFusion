@@ -1,15 +1,15 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Microsoft.Extensions.Logging;
-using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 
 namespace DrawingExportModule.Core;
 
 public sealed class ExportCoordinator(IEnumerable<IExportProcessor> processors, ILogger<ExportCoordinator> logger)
 {
-    private readonly ILogger<ExportCoordinator> _logger = logger;
     private readonly Dictionary<ExportType, IExportProcessor> _processors = processors.ToDictionary(p => p.Type);
+    private readonly ILogger<ExportCoordinator> _logger = logger;
+
 
     public ExportResult Export(UIDocument uidoc, ExportRequest request)
     {
@@ -20,7 +20,7 @@ public sealed class ExportCoordinator(IEnumerable<IExportProcessor> processors, 
             return ExportResult.Failure($"Processor for {request.ExportType} not found");
         }
 
-        if (!CanExport(uidoc, request.ExportType, out string failureReason))
+        if (CanExport(uidoc, out string failureReason))
         {
             _logger.LogWarning("{ExportType} export skipped: {Reason}", request.ExportType, failureReason);
             return ExportResult.Failure($"{request.ExportType} export skipped: {failureReason}");
@@ -37,7 +37,8 @@ public sealed class ExportCoordinator(IEnumerable<IExportProcessor> processors, 
         }
     }
 
-    private static bool CanExport(UIDocument? uidoc, ExportType exportType, out string failureReason)
+
+    private static bool CanExport(UIDocument? uidoc, out string failureReason)
     {
         Document? doc = uidoc?.Document;
 
@@ -47,13 +48,7 @@ public sealed class ExportCoordinator(IEnumerable<IExportProcessor> processors, 
             return false;
         }
 
-        if (doc.CollectElements().WhereElementIsNotElementType().GetElementCount() == 0)
-        {
-            failureReason = "document contains no elements";
-            return false;
-        }
-
-        if (exportType is ExportType.Pdf or ExportType.Dwg && !SheetModelHelper.HasSheets(doc))
+        if (!SheetModelHelper.HasSheets(doc))
         {
             failureReason = "document contains no sheets";
             return false;
