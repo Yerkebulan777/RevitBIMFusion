@@ -22,6 +22,37 @@ public static class RevitFileHelper
     }
 
 
+    /// <summary>Сохраняет документ со сжатием и создаёт центральную модель при совместной работе.</summary>
+    public static void SaveAs(Document document, ModelPath modelPath)
+    {
+        bool isWorkshared = document.IsWorkshared;
+
+        try
+        {
+            using var options = new SaveAsOptions
+            {
+                OverwriteExistingFile = true,
+                Compact = true,
+                MaximumBackups = 25,
+            };
+            using WorksharingSaveAsOptions? worksharingOptions = isWorkshared
+                ? new WorksharingSaveAsOptions { SaveAsCentral = true }
+                : null;
+
+            if (worksharingOptions is not null)
+            {
+                options.SetWorksharingOptions(worksharingOptions);
+            }
+
+            document.SaveAs(modelPath, options);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            throw new IOException($"Не удалось сохранить модель (workshared={isWorkshared})", ex);
+        }
+    }
+
+
     public static void CloseRevitApplication(UIApplication? uiapp, Process? proc = null)
     {
         Process process = proc ?? Process.GetCurrentProcess();

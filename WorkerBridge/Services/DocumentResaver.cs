@@ -21,7 +21,7 @@ public sealed class DocumentResaver(ILogger<DocumentResaver> logger)
 
         Document document = OpenDetached(application, modelPath, revitFilePath);
 
-        SaveCentral(document, modelPath);
+        RevitFileHelper.SaveAs(document, modelPath);
 
         logger.LogInformation("Resaved: {Path}", PathNormalizer.SanitizeForLog(revitFilePath));
 
@@ -52,32 +52,4 @@ public sealed class DocumentResaver(ILogger<DocumentResaver> logger)
         }
     }
 
-    private static void SaveCentral(Document document, ModelPath modelPath)
-    {
-        bool isWorkshared = document.IsWorkshared;
-
-        try
-        {
-            // Документ отсоединён и центральной моделью ещё не является: SaveAsCentral создаёт её заново
-            // по исходному пути, поэтому суффикс "_отсоединено" в имя файла не попадает.
-            document.SaveAs(modelPath, CreateCentralSaveOptions(isWorkshared));
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-        {
-            throw new IOException($"Не удалось сохранить центральную модель (workshared={isWorkshared})", ex);
-        }
-    }
-
-    private static SaveAsOptions CreateCentralSaveOptions(bool isWorkshared)
-    {
-        var options = new SaveAsOptions { OverwriteExistingFile = true, Compact = true };
-
-        // SaveAsCentral допустим только для модели с общим доступом; для single-user файла он бросает исключение.
-        if (isWorkshared)
-        {
-            options.SetWorksharingOptions(new WorksharingSaveAsOptions { SaveAsCentral = true });
-        }
-
-        return options;
-    }
 }
