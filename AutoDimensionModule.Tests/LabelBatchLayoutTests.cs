@@ -3,7 +3,6 @@ using AutoDimensionModule.Services.TextLayout;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
-
 public class LabelBatchLayoutTests
 {
     [Fact]
@@ -27,7 +26,10 @@ public class LabelBatchLayoutTests
     [Fact]
     public void BottomOffsetExtendsBoxBelowTextPosition()
     {
-        var label = Label(1, 0, 0, 10) with { BottomOffset = 0.4 };
+        var label = Label(1, 0, 0, 10) with
+        {
+            BottomOffset = 0.4
+        };
         var candidate = LabelCandidates.Default(label);
         Assert.Equal(-0.55, candidate.Box.MinY, 8);
         Assert.Equal(0.75, candidate.Box.MaxY, 8);
@@ -60,13 +62,21 @@ public class LabelBatchLayoutTests
     [Fact]
     public void PerpendicularCornerIsSolvedTogether()
     {
-        LayoutLabel[] labels =
-        [
-            Label(0, 0, 0, 0.7),
-            Label(1, 0.7, 0, 0.7) with { ChainId = 0, Sequence = 1 },
-            Label(2, -1, -0.7, 0.7) with { Along = new LabelPoint(0, 1), Normal = new LabelPoint(-1, 0) },
-            Label(3, -1, -1.4, 0.7) with { Along = new LabelPoint(0, 1), Normal = new LabelPoint(-1, 0), ChainId = 2, Sequence = 1 },
-        ];
+        LayoutLabel[] labels = [Label(0, 0, 0, 0.7), Label(1, 0.7, 0, 0.7) with
+        {
+            ChainId = 0,
+            Sequence = 1
+        }, Label(2, -1, -0.7, 0.7) with
+        {
+            Along = new LabelPoint(0, 1),
+            Normal = new LabelPoint(-1, 0)
+        }, Label(3, -1, -1.4, 0.7) with
+        {
+            Along = new LabelPoint(0, 1),
+            Normal = new LabelPoint(-1, 0),
+            ChainId = 2,
+            Sequence = 1
+        }, ];
         var result = Run(labels);
         Assert.Equal(0, result.UnresolvedCount);
         AssertClear(result);
@@ -77,17 +87,29 @@ public class LabelBatchLayoutTests
     {
         var labels = Enumerable.Range(0, 30).Select(i => Label(i, i * 100, 0, 10)).ToArray();
         var forward = Run(labels);
-        var reverse = Run(labels.Reverse().ToArray());
+        var reverse = Run(labels.AsEnumerable().Reverse().ToArray());
         for (var i = 0; i < labels.Length; i++)
-            Assert.Equal(forward.Placements[i], reverse.Placements[labels.Length - i - 1]);
+        {
+            LabelCandidate? expected = forward.Placements[i];
+            LabelCandidate? actual = reverse.Placements[labels.Length - i - 1];
+            Assert.Equal(expected, actual);
+        }
     }
 
     [Fact]
     public void BlockedGroupRetainsDefaultsAsUnresolved()
     {
         LayoutLabel[] labels = [Label(0, 0, 0, 0.7), Label(1, 0.7, 0, 0.7), Label(2, 100, 0, 10)];
-        IReadOnlyList<LabelBox> blocked = new[] { new LabelBox(-20, -20, 20, 20) };
-        IReadOnlyList<IReadOnlyList<LabelBox>> obstacles = new[] { blocked, blocked, blocked };
+        IReadOnlyList<LabelBox> blocked = new[]
+        {
+            new LabelBox(-20, -20, 20, 20)
+        };
+        IReadOnlyList<IReadOnlyList<LabelBox>> obstacles = new[]
+        {
+            blocked,
+            blocked,
+            blocked
+        };
         var result = LabelBatchLayout.Run(labels, obstacles, TimeSpan.FromMilliseconds(500));
         Assert.Equal(2, result.UnresolvedCount);
         Assert.Null(result.Placements[0]);
@@ -102,10 +124,18 @@ public class LabelBatchLayoutTests
         index.Add(0, new LabelBox(-1000, -1000, 1000, 1000));
         index.Add(1, new LabelBox(0, 0, 2, 2));
         var hits = new List<int>();
-        index.Visit(new LabelBox(0, 0, 3, 3), id => { hits.Add(id); return true; });
+        index.Visit(new LabelBox(0, 0, 3, 3), id =>
+        {
+            hits.Add(id);
+            return true;
+        });
         Assert.Equal(new[] { 0, 1 }, hits.OrderBy(id => id));
         hits.Clear();
-        index.Visit(new LabelBox(-2000, -2000, 2000, 2000), id => { hits.Add(id); return true; });
+        index.Visit(new LabelBox(-2000, -2000, 2000, 2000), id =>
+        {
+            hits.Add(id);
+            return true;
+        });
         Assert.Equal(new[] { 0, 1 }, hits.OrderBy(id => id));
     }
 
@@ -125,7 +155,11 @@ public class LabelBatchLayoutTests
     private static void AssertClear(LabelLayoutResult result)
     {
         for (var i = 0; i < result.Placements.Length; i++)
-        for (var j = 0; j < i; j++)
-            Assert.False(LabelGeometry.Conflicts(result.Placements[i]!, result.Placements[j]!));
+        {
+            for (var j = 0; j < i; j++)
+            {
+                Assert.False(LabelGeometry.Conflicts(result.Placements[i]!, result.Placements[j]!));
+            }
+        }
     }
 }

@@ -1,5 +1,4 @@
 namespace AutoDimensionModule.Services.TextLayout;
-
 internal sealed class LabelSpatialIndex(double cellSize)
 {
     private const int MaxCells = 256;
@@ -8,7 +7,6 @@ internal sealed class LabelSpatialIndex(double cellSize)
     private readonly Dictionary<int, LabelBox> _boxes = [];
     private readonly List<int> _oversized = [];
     private readonly HashSet<int> _seen = [];
-
     internal void Add(int id, LabelBox box)
     {
         _boxes.Add(id, box);
@@ -20,11 +18,17 @@ internal sealed class LabelSpatialIndex(double cellSize)
         }
 
         for (var x = bounds.MinX; x <= bounds.MaxX; x++)
-        for (var y = bounds.MinY; y <= bounds.MaxY; y++)
         {
-            var key = (x, y);
-            if (!_cells.TryGetValue(key, out var items)) _cells.Add(key, items = []);
-            items.Add(id);
+            for (var y = bounds.MinY; y <= bounds.MaxY; y++)
+            {
+                var key = (x, y);
+                if (!_cells.TryGetValue(key, out var items))
+                {
+                    _cells.Add(key, items = []);
+                }
+
+                items.Add(id);
+            }
         }
     }
 
@@ -34,21 +38,44 @@ internal sealed class LabelSpatialIndex(double cellSize)
         if (IsOversized(bounds))
         {
             foreach (var item in _boxes)
-                if (item.Value.Intersects(box) && !visitor(item.Key)) return false;
+            {
+                if (item.Value.Intersects(box) && !visitor(item.Key))
+                {
+                    return false;
+                }
+            }
+
             return true;
         }
 
         _seen.Clear();
         for (var x = bounds.MinX; x <= bounds.MaxX; x++)
-        for (var y = bounds.MinY; y <= bounds.MaxY; y++)
         {
-            if (!_cells.TryGetValue((x, y), out var items)) continue;
-            foreach (var id in items)
-                if (_seen.Add(id) && _boxes[id].Intersects(box) && !visitor(id)) return false;
+            for (var y = bounds.MinY; y <= bounds.MaxY; y++)
+            {
+                if (!_cells.TryGetValue((x, y), out var items))
+                {
+                    continue;
+                }
+
+                foreach (var id in items)
+                {
+                    if (_seen.Add(id) && _boxes[id].Intersects(box) && !visitor(id))
+                    {
+                        return false;
+                    }
+                }
+            }
         }
 
         foreach (var id in _oversized)
-            if (_boxes[id].Intersects(box) && !visitor(id)) return false;
+        {
+            if (_boxes[id].Intersects(box) && !visitor(id))
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 

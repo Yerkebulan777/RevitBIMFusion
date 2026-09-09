@@ -1,19 +1,25 @@
 using System.Diagnostics;
 
 namespace AutoDimensionModule.Services.TextLayout;
-
 internal static class LabelGroupSolver
 {
     private readonly record struct Cost(double Offset, int MovedFit, double LeaderLength, double AlongShift) : IComparable<Cost>
     {
         internal Cost Add(Cost other) => new(Math.Max(Offset, other.Offset), MovedFit + other.MovedFit, LeaderLength + other.LeaderLength, AlongShift + other.AlongShift);
-
         public int CompareTo(Cost other)
         {
             int order = Offset.CompareTo(other.Offset);
-            if (order != 0) return order;
+            if (order != 0)
+            {
+                return order;
+            }
+
             order = MovedFit.CompareTo(other.MovedFit);
-            if (order != 0) return order;
+            if (order != 0)
+            {
+                return order;
+            }
+
             order = LeaderLength.CompareTo(other.LeaderLength);
             return order != 0 ? order : AlongShift.CompareTo(other.AlongShift);
         }
@@ -25,9 +31,9 @@ internal static class LabelGroupSolver
         private readonly Stopwatch _watch;
         private readonly TimeSpan _timeLimit;
         private readonly long _nodeLimit;
-        private readonly ulong[,] _domains;
-        private readonly ulong[,,] _compatible;
-        private readonly bool[,,] _computed;
+        private readonly ulong[, ] _domains;
+        private readonly ulong[,, ] _compatible;
+        private readonly bool[,, ] _computed;
         private readonly Cost[][] _costs;
         private readonly int[][] _order;
         private readonly int[] _choices;
@@ -35,7 +41,6 @@ internal static class LabelGroupSolver
         private Cost _bestCost;
         private long _visitedNodes;
         private bool _limited;
-
         internal Search(IReadOnlyList<IReadOnlyList<LabelCandidate>> candidates, TimeSpan timeLimit, long nodeLimit)
         {
             _watch = Stopwatch.StartNew();
@@ -56,9 +61,7 @@ internal static class LabelGroupSolver
         {
             SetIncumbent(initialChoices);
             Visit(0, default);
-            LabelSolveStatus status = _limited
-                ? _bestChoices.Length == 0 ? LabelSolveStatus.Limited : LabelSolveStatus.Feasible
-                : _bestChoices.Length == 0 ? LabelSolveStatus.Infeasible : LabelSolveStatus.Optimal;
+            LabelSolveStatus status = _limited ? _bestChoices.Length == 0 ? LabelSolveStatus.Limited : LabelSolveStatus.Feasible : _bestChoices.Length == 0 ? LabelSolveStatus.Infeasible : LabelSolveStatus.Optimal;
             return new LabelSolveResult(_bestChoices, status, _visitedNodes);
         }
 
@@ -89,13 +92,27 @@ internal static class LabelGroupSolver
 
         private void SetIncumbent(int[]? choices)
         {
-            if (choices is null || choices.Length != _candidates.Count) return;
+            if (choices is null || choices.Length != _candidates.Count)
+            {
+                return;
+            }
+
             Cost cost = default;
             for (int label = 0; label < choices.Length; label++)
             {
-                if (choices[label] < 0 || choices[label] >= _candidates[label].Count) return;
+                if (choices[label] < 0 || choices[label] >= _candidates[label].Count)
+                {
+                    return;
+                }
+
                 for (int previous = 0; previous < label; previous++)
-                    if (LabelGeometry.Conflicts(_candidates[label][choices[label]], _candidates[previous][choices[previous]])) return;
+                {
+                    if (LabelGeometry.Conflicts(_candidates[label][choices[label]], _candidates[previous][choices[previous]]))
+                    {
+                        return;
+                    }
+                }
+
                 cost = cost.Add(_costs[label][choices[label]]);
             }
 
@@ -105,14 +122,22 @@ internal static class LabelGroupSolver
 
         private bool BudgetExpired()
         {
-            if (_limited) return true;
+            if (_limited)
+            {
+                return true;
+            }
+
             _limited = _watch.Elapsed >= _timeLimit || _visitedNodes >= _nodeLimit;
             return _limited;
         }
 
         private void Visit(int depth, Cost cost)
         {
-            if (BudgetExpired()) return;
+            if (BudgetExpired())
+            {
+                return;
+            }
+
             _visitedNodes++;
             if (depth == _candidates.Count)
             {
@@ -126,13 +151,29 @@ internal static class LabelGroupSolver
             }
 
             int label = SelectLabel(depth, cost);
-            if (label < 0) return;
+            if (label < 0)
+            {
+                return;
+            }
+
             foreach (int choice in _order[label])
             {
-                if ((_domains[depth, label] & (1UL << choice)) == 0) continue;
-                if (BudgetExpired()) return;
+                if ((_domains[depth, label] & (1UL << choice)) == 0)
+                {
+                    continue;
+                }
+
+                if (BudgetExpired())
+                {
+                    return;
+                }
+
                 _choices[label] = choice;
-                if (NarrowDomains(depth, label, choice)) Visit(depth + 1, cost.Add(_costs[label][choice]));
+                if (NarrowDomains(depth, label, choice))
+                {
+                    Visit(depth + 1, cost.Add(_costs[label][choice]));
+                }
+
                 _choices[label] = -1;
             }
         }
@@ -143,7 +184,11 @@ internal static class LabelGroupSolver
             int minimumCount = int.MaxValue;
             for (int label = 0; label < _candidates.Count; label++)
             {
-                if (_choices[label] >= 0) continue;
+                if (_choices[label] >= 0)
+                {
+                    continue;
+                }
+
                 int count = 0;
                 double offset = double.MaxValue;
                 int movedFit = int.MaxValue;
@@ -151,7 +196,11 @@ internal static class LabelGroupSolver
                 double shift = double.MaxValue;
                 for (int choice = 0; choice < _costs[label].Length; choice++)
                 {
-                    if ((_domains[depth, label] & (1UL << choice)) == 0) continue;
+                    if ((_domains[depth, label] & (1UL << choice)) == 0)
+                    {
+                        continue;
+                    }
+
                     count++;
                     Cost candidate = _costs[label][choice];
                     offset = Math.Min(offset, candidate.Offset);
@@ -160,9 +209,17 @@ internal static class LabelGroupSolver
                     shift = Math.Min(shift, candidate.AlongShift);
                 }
 
-                if (count == 0) return -1;
+                if (count == 0)
+                {
+                    return -1;
+                }
+
                 cost = cost.Add(new Cost(offset, movedFit, leader, shift));
-                if (count >= minimumCount) continue;
+                if (count >= minimumCount)
+                {
+                    continue;
+                }
+
                 selected = label;
                 minimumCount = count;
             }
@@ -174,11 +231,23 @@ internal static class LabelGroupSolver
         {
             for (int other = 0; other < _candidates.Count; other++)
             {
-                if (_choices[other] >= 0) continue;
+                if (_choices[other] >= 0)
+                {
+                    continue;
+                }
+
                 ulong allowed = CompatibleChoices(label, choice, other);
-                if (_limited) return false;
+                if (_limited)
+                {
+                    return false;
+                }
+
                 ulong remaining = _domains[depth, other] & allowed;
-                if (remaining == 0) return false;
+                if (remaining == 0)
+                {
+                    return false;
+                }
+
                 _domains[depth + 1, other] = remaining;
             }
 
@@ -187,13 +256,24 @@ internal static class LabelGroupSolver
 
         private ulong CompatibleChoices(int label, int choice, int other)
         {
-            if (_computed[label, choice, other]) return _compatible[label, choice, other];
+            if (_computed[label, choice, other])
+            {
+                return _compatible[label, choice, other];
+            }
+
             ulong allowed = 0;
             LabelCandidate candidate = _candidates[label][choice];
             for (int otherChoice = 0; otherChoice < _candidates[other].Count; otherChoice++)
             {
-                if (BudgetExpired()) return 0;
-                if (!LabelGeometry.Conflicts(candidate, _candidates[other][otherChoice])) allowed |= 1UL << otherChoice;
+                if (BudgetExpired())
+                {
+                    return 0;
+                }
+
+                if (!LabelGeometry.Conflicts(candidate, _candidates[other][otherChoice]))
+                {
+                    allowed |= 1UL << otherChoice;
+                }
             }
 
             _compatible[label, choice, other] = allowed;
@@ -204,12 +284,27 @@ internal static class LabelGroupSolver
 
     internal static LabelSolveResult Solve(IReadOnlyList<IReadOnlyList<LabelCandidate>> candidates, int[]? initialChoices, TimeSpan timeLimit, long nodeLimit)
     {
-        if (candidates.Count == 0) return new LabelSolveResult([], LabelSolveStatus.Optimal, 0);
-        if (candidates.Count > 24) throw new ArgumentOutOfRangeException(nameof(candidates), "В группе допускается не более 24 подписей.");
+        if (candidates.Count == 0)
+        {
+            return new LabelSolveResult([], LabelSolveStatus.Optimal, 0);
+        }
+
+        if (candidates.Count > 24)
+        {
+            throw new ArgumentOutOfRangeException(nameof(candidates), "В группе допускается не более 24 подписей.");
+        }
+
         foreach (IReadOnlyList<LabelCandidate> choices in candidates)
         {
-            if (choices.Count == 0) return new LabelSolveResult([], LabelSolveStatus.Infeasible, 0);
-            if (choices.Count > 48) throw new ArgumentOutOfRangeException(nameof(candidates), "Для подписи допускается не более 48 вариантов.");
+            if (choices.Count == 0)
+            {
+                return new LabelSolveResult([], LabelSolveStatus.Infeasible, 0);
+            }
+
+            if (choices.Count > 48)
+            {
+                throw new ArgumentOutOfRangeException(nameof(candidates), "Для подписи допускается не более 48 вариантов.");
+            }
         }
 
         return new Search(candidates, timeLimit, nodeLimit).Run(initialChoices);
