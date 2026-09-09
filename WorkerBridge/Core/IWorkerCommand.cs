@@ -16,6 +16,4 @@ public interface IWorkerCommand
 }
 
 /// <summary>Разобранная команда: имя модели известно до выполнения, само выполнение отложено.</summary>
-/// <param name="ModelName">Имя модели для файла лога (<c>LogManager.Initialize</c>).</param>
-/// <param name="Run">Выполнение команды в Revit API-контексте.</param>
-public sealed record PreparedWorkerCommand(string ModelName, Func<ResultFile> Run);
+public sealed record PreparedWorkerCommand(string ModelName, Func<ResultFile> Run, string? TemporaryDirectoryPath = null);

@@ -20,6 +20,7 @@ public sealed class WorkerCommandHandler(IReadOnlyList<IWorkerCommand> commands,
         string? resultFilePath = null;
         string? revitFilePath = null;
         ResultFile? resultFile;
+        PreparedWorkerCommand? prepared = null;
 
         try
         {
@@ -30,7 +31,7 @@ public sealed class WorkerCommandHandler(IReadOnlyList<IWorkerCommand> commands,
 
             IWorkerCommand? command = ResolveCommand(task.CommandText);
 
-            PreparedWorkerCommand? prepared = command?.Prepare(application, task);
+            prepared = command?.Prepare(application, task);
 
             // Имя папки логов берётся у найденной команды: неизвестный commandText приходит из XML
             // без валидации и как сегмент пути увёл бы очистку логов за пределы Logs.
@@ -50,7 +51,11 @@ public sealed class WorkerCommandHandler(IReadOnlyList<IWorkerCommand> commands,
 
         executionTimer.Stop();
 
-        resultFile = resultFile with { ExecutionTimeMilliseconds = executionTimer.ElapsedMilliseconds };
+        resultFile = resultFile with
+        {
+            ExecutionTimeMilliseconds = executionTimer.ElapsedMilliseconds,
+            TemporaryDirectoryPath = prepared?.TemporaryDirectoryPath,
+        };
 
         Result revitResult;
 

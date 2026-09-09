@@ -12,7 +12,7 @@ namespace WorkerBridge.Services;
 
 public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<TaskExecutor> logger)
 {
-    public ResultFile Execute(UIApplication application, TaskFile task, ExportRequest request)
+    public ResultFile Execute(UIApplication application, TaskFile task, ExportRequest request, string temporaryRevitFilePath)
     {
         OpenOptions openOptions = RevitFileHelper.CreateAuditDetachOptions();
 
@@ -25,6 +25,9 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
         {
             logger.LogInformation("Revit file opened: {Path}", task.FilePath);
             IReadOnlyList<string> linkWarnings = LinkHelper.ManageDocumentLinks(uidoc.Document, request.SectionName, logger);
+            ModelPath temporaryModelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(temporaryRevitFilePath);
+            RevitFileHelper.SaveAs(uidoc.Document, temporaryModelPath);
+            logger.LogInformation("Detached Revit file saved: {Path}", PathNormalizer.SanitizeForLog(temporaryRevitFilePath));
 
             return ExecuteExport(uidoc, task.FilePath, request, linkWarnings);
         }
