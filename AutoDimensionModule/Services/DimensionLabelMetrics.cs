@@ -5,7 +5,6 @@ using System.Windows.Media;
 using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Services;
-
 // Размеры строк кэшируются на один прогон; измерение не создаёт элементов Revit.
 internal sealed class DimensionLabelMetrics(int _viewScale)
 {
@@ -14,7 +13,6 @@ internal sealed class DimensionLabelMetrics(int _viewScale)
     private const double WidthSafetyFactor = 1.1;
     private readonly Dictionary<ElementId, FontMetrics> _fonts = new();
     private readonly Dictionary<(ElementId TypeId, string Main, string Above, string Below), TextGlyphMetrics> _labels = new();
-
     internal TextGlyphMetrics Resolve(Dimension dimension, DimensionSegment? segment)
     {
         DimensionType type = dimension.DimensionType;
@@ -26,7 +24,10 @@ internal sealed class DimensionLabelMetrics(int _viewScale)
         string above = (segment is null ? dimension.Above : segment.Above) ?? string.Empty;
         string below = (segment is null ? dimension.Below : segment.Below) ?? string.Empty;
         var key = (type.Id, main, above, below);
-        if (_labels.TryGetValue(key, out TextGlyphMetrics cached)) return cached;
+        if (_labels.TryGetValue(key, out TextGlyphMetrics cached))
+        {
+            return cached;
+        }
 
         if (!_fonts.TryGetValue(type.Id, out FontMetrics? font))
         {
@@ -52,13 +53,18 @@ internal sealed class DimensionLabelMetrics(int _viewScale)
     {
         double height = (type.get_Parameter(BuiltInParameter.TEXT_SIZE)?.AsDouble() ?? 0) * _viewScale;
         if (!(height > 0) || double.IsInfinity(height))
+        {
             throw new InvalidOperationException($"Не читается TEXT_SIZE (или ≤ 0) у типа размера «{type.Name}».");
+        }
 
         string family = type.get_Parameter(BuiltInParameter.TEXT_FONT)?.AsString() ?? "Arial";
         bool bold = type.get_Parameter(BuiltInParameter.TEXT_STYLE_BOLD)?.AsInteger() == 1;
         bool italic = type.get_Parameter(BuiltInParameter.TEXT_STYLE_ITALIC)?.AsInteger() == 1;
         double widthScale = type.get_Parameter(BuiltInParameter.TEXT_WIDTH_SCALE)?.AsDouble() ?? 1;
-        if (!(widthScale > 0) || double.IsInfinity(widthScale)) widthScale = 1;
+        if (!(widthScale > 0) || double.IsInfinity(widthScale))
+        {
+            widthScale = 1;
+        }
 
         try
         {
@@ -79,13 +85,19 @@ internal sealed class DimensionLabelMetrics(int _viewScale)
 
     private static double MeasureWidth(string text, FontMetrics font)
     {
-        if (text.Length == 0) return 0;
-        if (font.Typeface is null) return EstimateWidth(text, font);
+        if (text.Length == 0)
+        {
+            return 0;
+        }
+
+        if (font.Typeface is null)
+        {
+            return EstimateWidth(text, font);
+        }
 
         try
         {
-            var formatted = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-                font.Typeface, FontSampleSize, Brushes.Black, 1);
+            var formatted = new System.Windows.Media.FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, font.Typeface, FontSampleSize, Brushes.Black, 1);
             double overhang = Math.Abs(formatted.OverhangLeading) + Math.Abs(formatted.OverhangTrailing);
             double measured = (formatted.WidthIncludingTrailingWhitespace + overhang) / FontSampleSize;
             double width = measured * font.Height * font.WidthScale * WidthSafetyFactor / font.HeightRatio;
@@ -104,9 +116,20 @@ internal sealed class DimensionLabelMetrics(int _viewScale)
         int length = 0;
         foreach (char character in text)
         {
-            if (character == '\r') continue;
-            if (character == '\n') length = 0;
-            else length++;
+            if (character == '\r')
+            {
+                continue;
+            }
+
+            if (character == '\n')
+            {
+                length = 0;
+            }
+            else
+            {
+                length++;
+            }
+
             longest = Math.Max(longest, length);
         }
 
@@ -117,10 +140,20 @@ internal sealed class DimensionLabelMetrics(int _viewScale)
 
     private static int CountLines(string text)
     {
-        if (text.Length == 0) return 0;
+        if (text.Length == 0)
+        {
+            return 0;
+        }
+
         int lines = 1;
         foreach (char character in text)
-            if (character == '\n') lines++;
+        {
+            if (character == '\n')
+            {
+                lines++;
+            }
+        }
+
         return lines;
     }
 

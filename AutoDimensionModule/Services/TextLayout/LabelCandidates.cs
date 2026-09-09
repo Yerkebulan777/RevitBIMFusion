@@ -1,12 +1,15 @@
 namespace AutoDimensionModule.Services.TextLayout;
-
 internal static class LabelCandidates
 {
     internal static IReadOnlyList<LabelCandidate> Build(LayoutLabel label, double alongShift, int maxCandidates)
     {
         var candidates = new List<LabelCandidate>(maxCandidates);
         var fits = label.Length >= label.Width + (label.Height * 0.3);
-        if (fits) candidates.Add(Default(label));
+        if (fits)
+        {
+            candidates.Add(Default(label));
+        }
+
         var step = label.Width + (label.Height * 0.4);
         for (var row = 1; candidates.Count < maxCandidates; row++)
         {
@@ -30,7 +33,6 @@ internal static class LabelCandidates
     }
 
     internal static LabelCandidate Default(LayoutLabel label) => Create(label, label.DefaultPosition, 0, false);
-
     private static LabelCandidate Create(LayoutLabel label, LabelPoint position, int row, bool fits)
     {
         var up = new LabelPoint(-label.Along.Y, label.Along.X);

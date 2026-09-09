@@ -7,7 +7,6 @@ using RevitUtils.Helpers;
 using System.Diagnostics;
 
 namespace AutoDimensionModule.Services;
-
 internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot hosts, List<TextOutline> placedTextOutlines)
 {
     internal const string PlacedOutlineName = "11 DIM Place";
@@ -19,9 +18,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
     private readonly HashSet<int> _unresolved = [];
     private readonly HashSet<int> _failedWrites = [];
     private int _chainCount;
-
     private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, TextGlyphMetrics Metrics, IReadOnlyList<LabelBox> Obstacles);
-
     internal int UnresolvedCount => _unresolved.Count;
 
     internal void Place(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
@@ -40,9 +37,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             DimensionSegment? segment = handles[index];
             TextGlyphMetrics metrics = _metrics.Resolve(dimension, segment);
             XYZ origin = segment is null ? dimension.Origin : segment.Origin;
-            var label = new LayoutLabel(_pending.Count, chainId, index, layoutSegments[index].Length,
-                new LabelPoint(origin.X, origin.Y), new LabelPoint(layoutSegments[index].Center.X, layoutSegments[index].Center.Y),
-                new LabelPoint(along.X, along.Y), new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset);
+            var label = new LayoutLabel(_pending.Count, chainId, index, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), new LabelPoint(layoutSegments[index].Center.X, layoutSegments[index].Center.Y), new LabelPoint(along.X, along.Y), new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset);
             _pending.Add(new PendingText(dimension, segment, label, metrics, obstacles));
         }
     }
@@ -154,16 +149,22 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             _ = _unresolved.Add(id);
             if (!read)
             {
-                actual[id] = actual[id] with { Box = actual[id].Box.Union(LabelCandidates.Default(pending.Label).Box) };
+                actual[id] = actual[id] with
+                {
+                    Box = actual[id].Box.Union(LabelCandidates.Default(pending.Label).Box)
+                };
             }
-        }
-        else if (candidate is null)
-        {
-            _ = _unresolved.Add(id);
         }
         else
         {
-            _ = _unresolved.Remove(id);
+            if (candidate is null)
+            {
+                _ = _unresolved.Add(id);
+            }
+            else
+            {
+                _ = _unresolved.Remove(id);
+            }
         }
     }
 
@@ -241,13 +242,10 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         Document doc = view.Document;
         double cutZ = hosts.CutElevation;
         double minLength = doc.Application.ShortCurveTolerance;
-
         DebugLineHelper.PlanDebugLineAppearance appearance = DebugLineHelper.CreateAppearance(doc, PlacedOutlineName, _placedOutlineColor);
-
         foreach (Outline outline in _placedOutlines)
         {
             XYZ[] corners = PlanOutline.Corners(outline, cutZ);
-
             for (int idx = 0; idx < corners.Length; idx++)
             {
                 XYZ start = corners[idx];
