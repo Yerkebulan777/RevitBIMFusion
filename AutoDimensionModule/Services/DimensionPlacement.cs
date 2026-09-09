@@ -62,6 +62,8 @@ internal static class DimensionPlacement
                 }
             }
         }
+
+        layout.Complete();
     }
 
     private static Batch Build(IReadOnlyList<ContourLine> perimeterLines, IReadOnlyList<RoomLine> roomLines)

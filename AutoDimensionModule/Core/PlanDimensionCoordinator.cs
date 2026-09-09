@@ -59,6 +59,7 @@ public static class PlanDimensionCoordinator
             List<RoomLine> roomLines = CollectRooms(view, collected, hosts);
 
             List<ElementId> perimeterElementIds = CollectPerimeterElementIds(doc, perimeterLines);
+            int unresolvedTexts = 0;
 
             if (TransactionHelper.CreateTransaction(doc, "Auto Dimension", () =>
                 {
@@ -71,9 +72,14 @@ public static class PlanDimensionCoordinator
                     DimensionPlacement.CreateDimensionsInOrder(view, layout, perimeterLines, roomLines);
 
                     layout.DrawPlacedOutlines(view);
+                    unresolvedTexts = layout.UnresolvedCount;
                 }))
             {
                 uidoc.Selection.SetElementIds(perimeterElementIds);
+                if (unresolvedTexts > 0)
+                {
+                    _ = TaskDialog.Show("Auto Dimension", $"Для {unresolvedTexts} размерных подписей не удалось подтвердить размещение без наложений. Проверьте плотные группы на виде; подробности записаны в журнал.");
+                }
             }
 
             return DimensionResult.Success();

@@ -4,10 +4,14 @@ using GeometryUtils;
 namespace AutoDimensionModule.Services;
 
 // Габарит эталонного текста в модельных футах. Точка текста размера — низ по середине глифа, рамка растёт от неё вверх.
-internal readonly record struct TextGlyphMetrics(double Width, double Height)
+internal readonly record struct TextGlyphMetrics(double Width, double Height, double BottomOffset = 0)
 {
-    internal TextOutline CreateProxyOutline(XYZ textPoint, XYZ along) =>
-        new(textPoint, VectorHelper.CanonicalPlanAxis(along), Width, Height);
+    internal TextOutline CreateProxyOutline(XYZ textPoint, XYZ along)
+    {
+        XYZ axis = VectorHelper.CanonicalPlanAxis(along);
+        XYZ lowerPoint = textPoint - (XYZ.BasisZ.CrossProduct(axis) * BottomOffset);
+        return new TextOutline(lowerPoint, axis, Width, Height);
+    }
 }
 
 internal readonly record struct TextOutline(XYZ TextPoint, XYZ Along, double Width, double Height)
