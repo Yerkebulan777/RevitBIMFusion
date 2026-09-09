@@ -8,10 +8,10 @@ XML task adapter (`TaskFile`/`ResultFile`) + диспатч headless-коман�
 
 ```
 Commands/WorkerCommandHandler.cs — orchestration (headless, contract), резолв IWorkerCommand
-Commands/ExportWorkerCommand.cs  — PDF/DWG/NWC/IFC/DATA: fresh-skip + TaskExecutor
+Commands/ExportWorkerCommand.cs  — fresh-skip + уникальный TEMP RVT + TaskExecutor
 Commands/ResaveWorkerCommand.cs  — RESAVE: без fresh-skip
-Services/TaskExecutor.cs         — open RVT, LinkHelper, ExportCoordinator
-Services/DocumentResaver.cs      — open detached + SaveAs central compact
+Services/TaskExecutor.cs         — open detached, LinkHelper, SaveAs TEMP, ExportCoordinator
+Services/DocumentResaver.cs      — open detached + общий RevitFileHelper.SaveAs
 Services/ResultFileMapper.cs     — ExportResult → ResultFile (Worker и ribbon)
 Services/TaskFilePathResolver.cs — REVITBIMFUSION_TASK_FILE + file picker
 Core/Contracts.cs, IWorkerCommand.cs, XmlIo.cs
@@ -23,7 +23,7 @@ Core/Contracts.cs, IWorkerCommand.cs, XmlIo.cs
 
 Интерактивный экспорт — ribbon pulldown «EXPORT» в `RevitBIMFusion` (`ExportCommandHandler` → `ExportCoordinator` напрямую, без записи TaskFile/ResultFile). Итог пользователю — `ResultFileMapper` (те же поля ResultFile), только для активного файла. WorkerBridge остаётся headless-only для XML.
 
-**Core:** parse TaskFile → резолв `IWorkerCommand` по `commandText` → `Prepare` (имя модели для лога + отложенный запуск) → `Run` → write ResultFile to `task.ResultFilePath` → headless: delete task file → `LogManager.ShutdownAndDiscardIfClean` (delete current per-task log if no ERR/FTL) → close Revit.
+**Core:** parse TaskFile → резолв `IWorkerCommand` по `commandText` → `Prepare` (имя модели, отложенный запуск, TEMP-путь) → `Run` → write ResultFile to `task.ResultFilePath` → headless: delete task file → `LogManager.ShutdownAndDiscardIfClean` (delete current per-task log if no ERR/FTL) → close Revit → внешний Worker удаляет TEMP-папку по контракту.
 
 Папка лога — `CommandText` найденной команды (для неизвестного кода — `UNSUPPORTED`), не сырой `commandText` из XML: он не валидируется и как сегмент пути увёл бы очистку логов за пределы `Logs`.
 
@@ -43,8 +43,11 @@ Core/Contracts.cs, IWorkerCommand.cs, XmlIo.cs
 - Авторазмеры — только интерактивно через ленту, **не** через Worker / TaskFile
 - После ResultFile: `LogManager.ShutdownAndDiscardIfClean` — удаляет текущий per-task лог, если в прогоне не было ERR/FTL (решение по уровням лога, не по `ResultStatus`)
 - Новая headless-команда: реализовать `IWorkerCommand` и зарегистрировать в `AppServices.Initialize()` — `WorkerCommandHandler` не правится. Команда может жить в отдельном модуле: WorkerBridge её не знает
-- `ExportWorkerCommand.Prepare` — `ExportRequest.FromRevitPath` (имя = стем `filePath` без `_{пользователь}`) + `IsFreshOutputAvailable` (PDF/NWC/IFC/DATA — один файл; DWG — все `*.dwg` в `{Base}/02_DWG/{relative}/{RevitFileName}/`); тот же request переиспользуется в `TaskExecutor` и в имени лога (`ModelName`)
-- `ResaveWorkerCommand` — без fresh-skip, `outputFiles` = исходный `.rvt`; `SaveAsCentral` только при `document.IsWorkshared`
+- `ExportWorkerCommand.Prepare` — `ExportRequest.FromRevitPath` + `IsFreshOutputAvailable` по исходному `filePath`; только после miss создаёт `%TEMP%\RBF-{GUID}` и `PreparedWorkerCommand.TemporaryDirectoryPath`
+- `TaskExecutor` после Audit/Detach и управления связями вызывает общий `RevitFileHelper.SaveAs`; временный RVT получает точное имя исходного файла без `_отсоединено`
+- `WorkerCommandHandler` добавляет `TemporaryDirectoryPath` и к успеху, и к ошибке; при fresh-skip, RESAVE и ошибке до выделения директории поле отсутствует
+- Внешний Worker после чтения ResultFile и завершения Revit валидирует и удаляет TEMP-директорию; точный порядок и проверки — [`BimPluginContract.md`](../Docs/BimPluginContract.md)
+- `ResaveWorkerCommand` — без fresh-skip, `outputFiles` = исходный `.rvt`; общий SaveAs использует `MaximumBackups = 25`, `SaveAsCentral` только при `document.IsWorkshared`
 
 ## Проверки перед коммитом (Worker)
 
