@@ -47,6 +47,7 @@ public static class SheetFormatGrouper
             sheet.MaxSideMm = maxSide;
 
             SheetFormat format = ResolveFormat(minSide, maxSide);
+
             (string formatName, PageOrientationType Orientation) key = (format.Name, sheet.Orientation);
 
             if (!groups.TryGetValue(key, out SheetFormatGroup? group))

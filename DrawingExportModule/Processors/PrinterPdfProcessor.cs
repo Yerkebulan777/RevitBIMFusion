@@ -54,8 +54,11 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
                 var printed = sheets.Where(s => s.TempFilePath is not null).ToList();
 
                 // Инвариант контракта: нет частичного успеха — merge только при полном наборе листов.
-                return printed.Count != sheets.Count
-                    ? ExportResult.Failure(
+                if (printed.Count != sheets.Count)
+                {
+
+                    // Инвариант контракта: нет частичного успеха — merge только при полном наборе листов.
+                    return ExportResult.Failure(
                         SheetExportService.BuildIncompleteBatchMessage(
                             new BatchFailureSpec(
                                 "Сбой печати PDF",
@@ -64,8 +67,14 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
                             printed.Count,
                             sheets.Count,
                             details: BuildMissingSheetsDetails(sheets),
-                            errors))
-                    : MergeAndReturn(request, printed, errors, errorCount, printed.Count, sheets.Count);
+                            errors));
+                }
+                else
+                {
+
+                    // Инвариант контракта: нет частичного успеха — merge только при полном наборе листов.
+                    return MergeAndReturn(request, printed, errors, errorCount, printed.Count, sheets.Count);
+                }
             }
             finally
             {
