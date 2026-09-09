@@ -45,6 +45,9 @@ public sealed record ResultFile
     /// <summary>Список созданных файлов при Status = Done.</summary>
     public string? OutputFiles { get; init; }
 
+    /// <summary>Временная директория headless-экспорта, которую Worker очищает после завершения Revit.</summary>
+    public string? TemporaryDirectoryPath { get; init; }
+
     /// <summary>Время выполнения успешной команды в миллисекундах.</summary>
     public long? ExecutionTimeMilliseconds { get; init; }
 
