@@ -18,37 +18,40 @@
 
 ## Использование
 
-Запуск выполняется в консоли PowerShell от имени Администратора:
+Обычный способ — двойной щелчок по `.cmd` или запуск `.cmd` из уже повышенного `cmd` / PowerShell:
+
+- `Install-Pdf24Printers.cmd`
+- `Uninstall-Pdf24Printers.cmd`
+
+Обёртка сама запрашивает права администратора (UAC) и запускает скрипт через `powershell -NoProfile -ExecutionPolicy Bypass -File ...` (Bypass только для этого процесса). После завершения ждёт клавишу (`pause`), чтобы окно не закрылось.
+
+Политика `Restricted` на чистой Windows — норма: прямой `.\Install-Pdf24Printers.ps1` даже не стартует (`PSSecurityException`). Системную ExecutionPolicy менять не нужно.
+
+Если запускаете `.ps1` напрямую (уже от администратора):
 
 ```powershell
-cd "$env:USERPROFILE\Documents\PDF24-Scripts"
+cd путь\к\RevitBIMFusion\Docs\PDF24-Scripts
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Install-Pdf24Printers.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Install-Pdf24Printers.ps1 -Count 5
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Uninstall-Pdf24Printers.ps1
 ```
 
-### 1. Установка клонов
-```powershell
-.\Install-Pdf24Printers.ps1               # 9 клонов (по умолчанию)
-.\Install-Pdf24Printers.ps1 -Count 5      # 5 клонов
-```
+Скрипты пишут в консоль ход работы и итоговый баннер **УСПЕХ** / **НЕУДАЧА** (зелёный / красный). Код выхода: `0` или `1`.
 
 Проверка установленных очередей:
 ```powershell
 Get-Printer | Where-Object { $_.Name -like "PDF24-*" } | Format-Table Name, PortName
 ```
 
-### 2. Проверка параллельной печати
+### Проверка параллельной печати
 ```powershell
-.\Test-Pdf24ParallelPrint.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Test-Pdf24ParallelPrint.ps1
 ```
 Скрипт проверяет одновременность интервалов печати и наличие созданных ненулевых PDF-файлов для каждого принтера.
 
-### 3. Удаление клонов
+### Диагностика связи принтера
 ```powershell
-.\Uninstall-Pdf24Printers.ps1
-```
-
-### 4. Диагностика связи принтера
-```powershell
-.\Test-Pdf24PrinterBinding.ps1 -PrinterName "PDF24-1" -ServiceName "PDF24-1"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Test-Pdf24PrinterBinding.ps1 -PrinterName "PDF24-1" -ServiceName "PDF24-1"
 ```
 
 ---

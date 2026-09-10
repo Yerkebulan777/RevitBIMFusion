@@ -26,23 +26,26 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+function Exit-WithError {
+    param([string]$Message)
+    Write-Host "ОШИБКА: $Message" -ForegroundColor Red
+    exit 1
+}
+
 $bindingValidator = Join-Path $PSScriptRoot "Test-Pdf24PrinterBinding.ps1"
 if (-not (Test-Path -LiteralPath $bindingValidator)) {
-    Write-Error "Не найден проверяющий скрипт '$bindingValidator'."
-    exit 1
+    Exit-WithError "Не найден проверяющий скрипт '$bindingValidator'."
 }
 
 # PowerShell "1..0" даёт 2 элемента (1, 0), не пустоту -> без guard'а
 # -Count 0/отрицательный создал бы мусорные клоны вместо нуля.
 if ($Count -le 0) {
-    Write-Error "-Count должен быть > 0 (получено: $Count)."
-    exit 1
+    Exit-WithError "-Count должен быть > 0 (получено: $Count)."
 }
 
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
-    Write-Error "Запусти PowerShell от администратора (установка принтера/порта требует прав admin)."
-    exit 1
+    Exit-WithError "Запусти от администратора (установка принтера/порта требует прав admin). Двойной щелчок по Install-Pdf24Printers.cmd запросит повышение сам."
 }
 
 $installerCandidates = @(
@@ -51,15 +54,13 @@ $installerCandidates = @(
 )
 $installer = $installerCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $installer) {
-    Write-Error "pdf24-PrinterInstall.exe не найден (искал в Program Files\PDF24). Сначала установи PDF24."
-    exit 1
+    Exit-WithError "pdf24-PrinterInstall.exe не найден (искал в Program Files\PDF24). Сначала установи PDF24."
 }
 
 try {
     $sourcePrinter = Get-Printer -Name $SourcePrinterName
 } catch {
-    Write-Error "Принтер '$SourcePrinterName' не найден. Сначала установи PDF24."
-    exit 1
+    Exit-WithError "Принтер '$SourcePrinterName' не найден. Сначала установи PDF24."
 }
 $sourcePort = $sourcePrinter.PortName
 # сюда копим порты уже обработанных клонов + источника -> ловим коллизию
@@ -70,6 +71,12 @@ $seenPorts = [System.Collections.Generic.HashSet[string]]::new()
 if (-not (Test-Path $OutputDir)) {
     New-Item -ItemType Directory -Path $OutputDir | Out-Null
 }
+
+Write-Host ""
+Write-Host "Установка $Count клонов принтера '$SourcePrinterName' ($BaseName-1 … $BaseName-$Count)."
+Write-Host "Установщик: $installer"
+Write-Host "Каталог autosave: $OutputDir"
+Write-Host ""
 
 # deletePrinter снимает принтер, но порт-объект в реестре спулера иногда
 # остаётся висеть ("занят") — spooler не отпускает handle сам. Без рестарта
@@ -147,6 +154,7 @@ function Install-Pdf24Clone {
 
 $results = foreach ($i in 1..$Count) {
     $name = "$BaseName-$i"
+    Write-Host "[$i/$Count] $name ... " -NoNewline
     $existing = Get-Printer -Name $name -ErrorAction SilentlyContinue
     if ($existing) {
         try {
@@ -168,31 +176,37 @@ $results = foreach ($i in 1..$Count) {
                 # не помогло (PDF24 снова выдал чужой/общий порт). Раньше
                 # результат отбрасывался ([void]) и статус врал про успех.
                 if ($seenPorts.Add($newPort)) {
-                    [PSCustomObject]@{ Name = $name; Status = "Уже существовал, порт общий -> пересоздан ($newPort)" }
+                    $row = [PSCustomObject]@{ Name = $name; Status = "Уже существовал, порт общий -> пересоздан ($newPort)" }
                 } else {
-                    [PSCustomObject]@{ Name = $name; Status = "Уже существовал, пересоздание НЕ помогло — новый порт снова общий ($newPort)" }
+                    $row = [PSCustomObject]@{ Name = $name; Status = "Уже существовал, пересоздание НЕ помогло — новый порт снова общий ($newPort)" }
                 }
             } else {
                 [void]$seenPorts.Add($existing.PortName)
                 $wasCorrect = Set-Pdf24AutoSaveRegistry -Name $name -OutputDir $OutputDir
                 $status = if ($wasCorrect) { "Уже существует (реестр ок)" } else { "Уже существует (реестр починен)" }
-                [PSCustomObject]@{ Name = $name; Status = $status }
+                $row = [PSCustomObject]@{ Name = $name; Status = $status }
             }
         } catch {
-            [PSCustomObject]@{ Name = $name; Status = "Уже существует, починить не удалось: $($_.Exception.Message)" }
+            $row = [PSCustomObject]@{ Name = $name; Status = "Ошибка: уже существует, починить не удалось: $($_.Exception.Message)" }
         }
-        continue
+    } else {
+        try {
+            Install-Pdf24Clone -Name $name -OutputDir $OutputDir
+            [void]$seenPorts.Add((Get-Printer -Name $name).PortName)
+            $row = [PSCustomObject]@{ Name = $name; Status = "Создан (порт+сервис свои, autosave -> $OutputDir\$name.pdf)" }
+        } catch {
+            $row = [PSCustomObject]@{ Name = $name; Status = "Ошибка: $($_.Exception.Message)" }
+        }
     }
-    try {
-        Install-Pdf24Clone -Name $name -OutputDir $OutputDir
-        [void]$seenPorts.Add((Get-Printer -Name $name).PortName)
-        [PSCustomObject]@{ Name = $name; Status = "Создан (порт+сервис свои, autosave -> $OutputDir\$name.pdf)" }
-    } catch {
-        [PSCustomObject]@{ Name = $name; Status = "Ошибка: $($_.Exception.Message)" }
-    }
+    $color = if ($row.Status -match 'Ошибка|НЕ помогло') { 'Red' }
+        elseif ($row.Status -match 'существует|пересоздан|починен') { 'Yellow' }
+        else { 'Green' }
+    Write-Host $row.Status -ForegroundColor $color
+    $row
 }
 
-$results | Format-Table -AutoSize
+Write-Host ""
+$results | Format-Table -AutoSize | Out-Host
 
 # Резидент pdf24.exe кэширует список Services при старте — раз мы писали ключи
 # напрямую (без addService IPC), он их не увидит, пока не перезапустится.
@@ -205,7 +219,7 @@ if ($pdf24Proc) {
     $oldPid = $pdf24Proc[0].Id
     $pdf24Exe = $pdf24Proc[0].Path
     $pdf24Proc | Stop-Process -Force
-    try { Wait-Process -Id $oldPid -Timeout 10 -ErrorAction Stop } catch { }
+    Wait-Process -Id $oldPid -Timeout 10 -ErrorAction SilentlyContinue
 
     if ($pdf24Exe) { Start-Process $pdf24Exe }
     # ждём реального старта нового процесса вместо слепого sleep — на медленной
@@ -230,14 +244,11 @@ Write-Host ""
 Write-Host "Проверка (должны быть разные порты у каждого клона):"
 $expectedCloneNames = 1..$Count | ForEach-Object { "$BaseName-$_" }
 $finalClones = @($expectedCloneNames | ForEach-Object { Get-Printer -Name $_ -ErrorAction SilentlyContinue })
-$finalClones | Format-Table Name, DriverName, PortName -AutoSize
+$finalClones | Format-Table Name, DriverName, PortName -AutoSize | Out-Host
 
 # та же диагностика коллизий портов, что в Test-Pdf24ParallelPrint.ps1 — чтобы
 # проблема всплыла сразу тут, а не только при отдельном запуске теста.
-$portCheckList = $finalClones
-if ($sourcePrinter) {
-    $portCheckList = @([PSCustomObject]@{ Name = $sourcePrinter.Name; PortName = $sourcePrinter.PortName }) + $finalClones
-}
+$portCheckList = @([PSCustomObject]@{ Name = $sourcePrinter.Name; PortName = $sourcePrinter.PortName }) + $finalClones
 $duplicatePorts = $portCheckList | Group-Object PortName | Where-Object { $_.Count -gt 1 }
 if ($duplicatePorts) {
     foreach ($group in $duplicatePorts) {
@@ -260,9 +271,13 @@ $bindingResults = @($expectedCloneNames | ForEach-Object {
         -PassThru
 })
 $invalidBindings = @($bindingResults | Where-Object { -not $_.Valid })
+$failedClones = @($results | Where-Object { $_.Status -match 'Ошибка|НЕ помогло' })
 
-if ($duplicatePorts -or $invalidBindings.Count -gt 0) {
-    throw "Проверка PDF24 не пройдена: общих портов — $(@($duplicatePorts).Count), неверных связей — $($invalidBindings.Count)."
+Write-Host ""
+if ($failedClones.Count -or $duplicatePorts -or $invalidBindings.Count) {
+    Write-Host "НЕУДАЧА: ошибок клонов $($failedClones.Count), общих портов $(@($duplicatePorts).Count), неверных связей $($invalidBindings.Count)." -ForegroundColor Red
+    exit 1
 }
 
-Write-Host "Все $Count клонов однозначно связаны со своими разделами PDF24 Services." -ForegroundColor Green
+Write-Host "УСПЕХ: все $Count клонов установлены и связаны." -ForegroundColor Green
+exit 0

@@ -16,7 +16,7 @@ $ErrorActionPreference = "Stop"
 
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
-    Write-Error "Запусти PowerShell от администратора (удаление принтера/порта требует прав admin)."
+    Write-Host "ОШИБКА: запусти от администратора (удаление принтера/порта требует прав admin). Двойной щелчок по Uninstall-Pdf24Printers.cmd запросит повышение сам." -ForegroundColor Red
     exit 1
 }
 
@@ -49,13 +49,21 @@ function Remove-Pdf24OrphanPort {
 }
 
 $pattern = "^$([regex]::Escape($BaseName))-\d+$"
-$clones = Get-Printer | Where-Object { $_.Name -match $pattern } | Sort-Object Name
-if (-not $clones) {
-    Write-Host "Клонов '$BaseName-N' не найдено — нечего удалять."
-}
+$clones = @(Get-Printer | Where-Object { $_.Name -match $pattern } | Sort-Object Name)
 
+Write-Host ""
+if ($clones.Count -eq 0) {
+    Write-Host "Клонов '$BaseName-N' не найдено — нечего удалять." -ForegroundColor Yellow
+} else {
+    Write-Host "Удаление $($clones.Count) клонов '$BaseName-N' (базовый '$BaseName' остаётся)."
+}
+Write-Host ""
+
+$index = 0
 $results = foreach ($existing in $clones) {
+    $index++
     $name = $existing.Name
+    Write-Host "[$index/$($clones.Count)] $name ... " -NoNewline
     try {
         if ($installer) {
             # deletePrinter снимает и порт, и registry-сервис — то, что
@@ -74,24 +82,47 @@ $results = foreach ($existing in $clones) {
             Remove-Item -Path $regPath -Recurse -Force
         }
 
-        [PSCustomObject]@{ Name = $name; Status = "Удалён" }
+        $row = [PSCustomObject]@{ Name = $name; Status = "Удалён" }
     } catch {
-        [PSCustomObject]@{ Name = $name; Status = "Ошибка: $($_.Exception.Message)" }
+        $row = [PSCustomObject]@{ Name = $name; Status = "Ошибка: $($_.Exception.Message)" }
     }
+    $color = if ($row.Status -match 'Ошибка') { 'Red' } else { 'Green' }
+    Write-Host $row.Status -ForegroundColor $color
+    $row
 }
 
-$results | Format-Table -AutoSize
+if ($results) {
+    Write-Host ""
+    $results | Format-Table -AutoSize | Out-Host
+}
 
 # deletePrinter не всегда чистит порт (проверено — на машине оставались
 # \\.\pipe\PDFPrint-N без единого принтера). Метём все бесхозные PDFPrint-порты,
 # не только те, что относились к удалённым сейчас клонам — заодно уберёт мусор
 # от прошлых ручных экспериментов.
 $usedPorts = Get-Printer | Select-Object -ExpandProperty PortName
-$orphanPorts = Get-PrinterPort | Where-Object { $_.Name -like "\\.\pipe\PDFPrint*" -and $_.Name -notin $usedPorts }
+$orphanPorts = @(Get-PrinterPort | Where-Object { $_.Name -like "\\.\pipe\PDFPrint*" -and $_.Name -notin $usedPorts })
+if ($orphanPorts.Count -gt 0) {
+    Write-Host "Очистка бесхозных портов PDF24 ($($orphanPorts.Count))..."
+}
 foreach ($port in $orphanPorts) {
     Remove-Pdf24OrphanPort -PortName $port.Name
 }
 
 Write-Host ""
-Write-Host "Готово. Оставшиеся принтеры:"
-Get-Printer | Where-Object { $_.Name -like "$BaseName*" } | Format-Table Name, DriverName, PortName -AutoSize
+Write-Host "Оставшиеся принтеры:"
+Get-Printer | Where-Object { $_.Name -like "$BaseName*" } | Format-Table Name, DriverName, PortName -AutoSize | Out-Host
+
+$failed = @($results | Where-Object { $_.Status -match 'Ошибка' })
+Write-Host ""
+if ($failed.Count -gt 0) {
+    Write-Host "НЕУДАЧА: не удалось удалить $($failed.Count) из $($clones.Count) клонов." -ForegroundColor Red
+    exit 1
+}
+
+if ($clones.Count -eq 0) {
+    Write-Host "УСПЕХ: клонов '$BaseName-N' не было; бесхозные порты очищены." -ForegroundColor Green
+} else {
+    Write-Host "УСПЕХ: удалено $($clones.Count) клонов." -ForegroundColor Green
+}
+exit 0
