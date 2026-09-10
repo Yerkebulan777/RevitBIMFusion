@@ -37,6 +37,7 @@ Before every release or major refactor, review checklist below. Goal: find weak 
 - [ ] No unused flags or parameters suggesting feature works when it doesn't.
 - [ ] No DI registrations never resolved.
 - [ ] No unused NuGet packages.
+- [ ] `RevitUtils` frozen classes exempt — see note under Verification Commands.
 
 ## Verification Commands
 
@@ -50,7 +51,7 @@ rg "Thread\.Sleep|SpinWait|Debug\.Fail|Debug\.WriteLine|catch\s*\{\s*\}" -g "*.c
 rg "File\.Move|Context\.UiApplication|NET5_0_OR_GREATER|REVIT20" -g "*.cs"
 ```
 
-> `RevitUtils` is a frozen zone. Don't delete existing **files or methods** even if they appear unused — edit in place instead. Don't rename or remove symbols without `[Obsolete]` + forwarding shim. Details: [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md).
+> `RevitUtils` is a partially frozen zone (owner decision 2026-08-26). Don't delete files in `Commands/`, `Helpers/`, `Failures/`, `Models/`, `Hosting/` and don't touch classes without a single outside usage (frozen — full list in `RevitUtils/AGENTS.md`: `CategoryHelper`, `ClashHelper`, `ElementTypeHelper`, `FamilyHelper`, `FamilyLoadOptions`, `GroupHelper`, `ParameterHelper`, `RevitWorksetHelper`, `ScheduleHelper`, `SolidHelper`, `WallFaceReferenceHelper`). Unused methods and duplicate delegates **in used classes** may be deleted, but only after raw-name + qualified-call scan across the whole solution. Don't rename or remove symbols without `[Obsolete]` + forwarding shim. Details: [`RevitUtils/AGENTS.md`](RevitUtils/AGENTS.md).
 
 ## Code Style
 
@@ -127,7 +128,7 @@ When cutting a new release:
 
 - [ ] No copy-paste: two+ identical fragments should be extracted.
 - [ ] Solution minimal for current task.
-- [ ] No dead code: unused parameters, methods, DI registrations, packages, configs removed.
+- [ ] No dead code: unused parameters, methods, DI registrations, packages, configs removed (except frozen `RevitUtils` classes — see note under Verification Commands).
 - [ ] KISS wins with fewer than two copies; DRY wins when duplication real.
 
 ### 4. .NET Conventions
@@ -191,7 +192,7 @@ If yes, simplify before committing.
 
 ### 1. Remove Dead Code Immediately
 
-Don't keep unused classes, methods, parameters, DI registrations, or NuGet packages "for later". If not part of public contract like `IApplicationCommandHandler` and no callers, remove it.
+Don't keep unused classes, methods, parameters, DI registrations, or NuGet packages "for later". If not part of public contract like `IApplicationCommandHandler` and no callers, remove it. Exception: frozen `RevitUtils` classes — don't touch classes without outside usage even if unused (see note under Verification Commands).
 
 ### 2. Prefer Explicit Over Implicit
 

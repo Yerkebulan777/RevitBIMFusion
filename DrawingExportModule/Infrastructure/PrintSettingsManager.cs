@@ -95,22 +95,22 @@ public static class PrintSettingsManager
     /// <summary>Перезаписывает named PrintSetting.</summary>
     private static void SaveAs(Document doc, PrintManager printManager, string settingName)
     {
-        using Transaction t = new(doc, "RBF print setting");
-
         PrintSetting? existing = new FilteredElementCollector(doc)
             .OfClass(typeof(PrintSetting)).Cast<PrintSetting>()
             .FirstOrDefault(p => p.Name == settingName);
 
-        _ = t.Start();
-
-        if (existing is not null)
+        if (!TransactionHelper.CreateTransaction(doc, "RBF print setting", () =>
         {
-            _ = doc.Delete(existing.Id);
+            if (existing is not null)
+            {
+                _ = doc.Delete(existing.Id);
+            }
+
+            _ = printManager.PrintSetup.SaveAs(settingName);
+        }))
+        {
+            throw new InvalidOperationException("RBF print setting transaction did not complete");
         }
-
-        _ = printManager.PrintSetup.SaveAs(settingName);
-
-        _ = t.Commit();
     }
 
     public static void EnsureSelected(PrintManager printManager, string printerName)

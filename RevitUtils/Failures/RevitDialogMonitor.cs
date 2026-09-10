@@ -32,22 +32,6 @@ public sealed class RevitDialogMonitor : IDisposable
     // "Отменить обновление" всегда задизейблена, кликать нечего — оставляем диалог как есть.
     private static readonly string[] ExcludedDialogTitles = ["Обновление модели"];
 
-    private static readonly string[] KnownButtonTexts =
-    [
-        "OK",
-        "Закрыть",
-        "Продолжить",
-        "Открыть",
-        "Всегда загружать",
-        "Игнорировать и продолжить открытие проекта",
-        "Удалить размер(ы)",
-        "Нет",
-        "Не сохранять проект",
-        "Освободить все элементы и рабочие наборы",
-        "Освободить элементы и рабочие наборы",
-        "Освободить неизмененные элементы и рабочие наборы",
-    ];
-
     private static readonly HashSet<string> ChromeDialogTexts = new(StringComparer.OrdinalIgnoreCase)
     {
         "Title Bar",
@@ -83,69 +67,43 @@ public sealed class RevitDialogMonitor : IDisposable
         _application.DialogBoxShowing -= OnDialogShowing;
         _cancellation.Cancel();
 
-        try
+        // WHY: Dispose идёт на UI-потоке Revit — блокирующий Wait здесь вешает Revit.
+        // Быстрый путь без ожидания; незавершённая задача доснимет CTS и залогирует сбой сама.
+        if (_monitorTask.IsCompleted)
         {
-            if (!_monitorTask.Wait(TimeSpan.FromSeconds(1)))
+            try
             {
-                _logger.LogWarning("Revit dialog monitor did not stop within one second");
+                _monitorTask.GetAwaiter().GetResult();
             }
-        }
-        catch (AggregateException ex)
-        {
-            _logger.LogError(ex.Flatten(), "Revit dialog monitor stopped with an error");
-        }
-        finally
-        {
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            {
+                _logger.LogError(ex, "Revit dialog monitor stopped with an error");
+            }
+
             _cancellation.Dispose();
-        }
-    }
-
-    internal static int? GetPreferredControlId(string dialogId) => dialogId switch
-    {
-        "TaskDialog_Missing_Third_Party_Updater" => 1001,
-        "TaskDialog_Location_Position_Changed" => 1002,
-        _ => null,
-    };
-
-    internal static DialogButtonInfo? SelectButton(IReadOnlyList<DialogButtonInfo> buttons, int? preferredControlId, int? defaultControlId)
-    {
-        DialogButtonInfo[] available = buttons.Where(button => button.IsEnabled && button.IsVisible).ToArray();
-
-        DialogButtonInfo? selected = FindSingleByControlId(available, preferredControlId)
-            ?? FindSingleByControlId(available, defaultControlId);
-
-        if (selected is not null || available.Length == 1)
-        {
-            return selected ?? available[0];
+            return;
         }
 
-        foreach (string knownText in KnownButtonTexts)
-        {
-            DialogButtonInfo[] matches = available
-                .Where(button => string.Equals(NormalizeButtonText(button.Text), knownText, StringComparison.OrdinalIgnoreCase))
-                .ToArray();
-
-            if (matches.Length == 1)
+        _logger.LogWarning("Revit dialog monitor did not stop synchronously; shutdown continues in background");
+        _ = _monitorTask.ContinueWith(
+            task =>
             {
-                return matches[0];
-            }
-        }
-
-        return null;
+                try
+                {
+                    if (task is { IsFaulted: true, Exception: not null })
+                    {
+                        _logger.LogError(task.Exception.Flatten(), "Revit dialog monitor stopped with an error");
+                    }
+                }
+                finally
+                {
+                    _cancellation.Dispose();
+                }
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
-
-    private static DialogButtonInfo? FindSingleByControlId(IReadOnlyList<DialogButtonInfo> buttons, int? controlId)
-    {
-        if (!controlId.HasValue)
-        {
-            return null;
-        }
-
-        DialogButtonInfo[] matches = buttons.Where(button => button.ControlId == controlId.Value).ToArray();
-        return matches.Length == 1 ? matches[0] : null;
-    }
-
-    private static string NormalizeButtonText(string text) => text.Replace("&", string.Empty).Trim();
 
     private void OnDialogShowing(object? _, DialogBoxShowingEventArgs args)
     {
@@ -154,7 +112,7 @@ public sealed class RevitDialogMonitor : IDisposable
             GetDialogKind(args),
             GetDialogMessage(args),
             args is MessageBoxShowingEventArgs messageBox ? messageBox.DialogType.ToString() : null,
-            GetPreferredControlId(args.DialogId));
+            DialogButtonSelector.GetPreferredControlId(args.DialogId));
 
         _pendingEvents.Enqueue(dialogEvent);
         _logger.LogWarning(
@@ -228,7 +186,7 @@ public sealed class RevitDialogMonitor : IDisposable
 
         state.AutoClickAttempted = true;
         int? defaultControlId = GetDefaultControlId(window);
-        DialogButtonInfo? button = SelectButton(buttons, state.DialogEvent?.PreferredControlId, defaultControlId);
+        DialogButtonInfo? button = DialogButtonSelector.SelectButton(buttons, state.DialogEvent?.PreferredControlId, defaultControlId);
 
         if (button is null)
         {
@@ -248,7 +206,7 @@ public sealed class RevitDialogMonitor : IDisposable
             button.ControlId,
             FormatHandle(button.Handle),
             GetWindowClassName(button.Handle));
-        _ = SendMessage(button.Handle, BmClick, IntPtr.Zero, IntPtr.Zero);
+        _ = NativeMethods.SendMessage(button.Handle, BmClick, IntPtr.Zero, IntPtr.Zero);
     }
 
     private void LogDialogWindow(IntPtr window, DialogEventInfo? dialogEvent)
@@ -284,8 +242,8 @@ public sealed class RevitDialogMonitor : IDisposable
                 return;
             }
 
-            string normalized = NormalizeButtonText(trimmed);
-            if (isPushButton || IsChoiceButtonLabel(normalized) || KnownButtonTexts.Contains(normalized, StringComparer.OrdinalIgnoreCase))
+            string normalized = DialogButtonSelector.NormalizeButtonText(trimmed);
+            if (isPushButton || DialogButtonSelector.IsChoiceOrKnownButton(normalized))
             {
                 if (buttonSeen.Add(normalized))
                 {
@@ -304,7 +262,7 @@ public sealed class RevitDialogMonitor : IDisposable
         for (int i = 0; i < buttons.Count; i++)
         {
             DialogButtonInfo button = buttons[i];
-            string normalized = NormalizeButtonText(button.Text);
+            string normalized = DialogButtonSelector.NormalizeButtonText(button.Text);
             if (normalized.Length == 0 || !buttonSeen.Add(normalized))
             {
                 continue;
@@ -342,7 +300,7 @@ public sealed class RevitDialogMonitor : IDisposable
 
             return true;
         };
-        _ = EnumChildWindows(window, callback, IntPtr.Zero);
+        _ = NativeMethods.EnumChildWindows(window, callback, IntPtr.Zero);
         GC.KeepAlive(callback);
 
         if (texts.Count == 0)
@@ -511,12 +469,6 @@ public sealed class RevitDialogMonitor : IDisposable
         _ => false,
     };
 
-    // WHY: «Да»/Yes нельзя класть в KnownButtonTexts — SelectButton тогда предпочтёт Да вместо Нет.
-    private static bool IsChoiceButtonLabel(string normalized) =>
-        string.Equals(normalized, "Да", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(normalized, "Yes", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(normalized, "No", StringComparison.OrdinalIgnoreCase);
-
     // WHY: DirectUI на корневом accName часто даёт DISP_E_MEMBERNOTFOUND — свойства нет, обход детей продолжается.
     private static bool IsAccessibilityFailure(Exception ex) => ex is COMException or InvalidCastException;
 
@@ -524,8 +476,8 @@ public sealed class RevitDialogMonitor : IDisposable
     {
         foreach (IntPtr window in FindChildWindows(IntPtr.Zero, DialogClassName))
         {
-            _ = GetWindowThreadProcessId(window, out uint windowProcessId);
-            if (windowProcessId == processId && IsWindowEnabled(window) && IsWindowVisible(window))
+            _ = NativeMethods.GetWindowThreadProcessId(window, out uint windowProcessId);
+            if (windowProcessId == processId && NativeMethods.IsWindowEnabled(window) && NativeMethods.IsWindowVisible(window))
             {
                 yield return window;
             }
@@ -548,17 +500,17 @@ public sealed class RevitDialogMonitor : IDisposable
         {
             yield return new DialogButtonInfo(
                 handle,
-                GetDlgCtrlID(handle),
+                NativeMethods.GetDlgCtrlID(handle),
                 GetWindowText(handle),
-                IsWindowEnabled(handle),
-                IsWindowVisible(handle));
+                NativeMethods.IsWindowEnabled(handle),
+                NativeMethods.IsWindowVisible(handle));
         }
     }
 
     private static IEnumerable<IntPtr> FindChildWindows(IntPtr parent, string className)
     {
         IntPtr child = IntPtr.Zero;
-        while ((child = FindWindowEx(parent, child, className, null)) != IntPtr.Zero)
+        while ((child = NativeMethods.FindWindowEx(parent, child, className, null)) != IntPtr.Zero)
         {
             yield return child;
         }
@@ -566,7 +518,7 @@ public sealed class RevitDialogMonitor : IDisposable
 
     private static int? GetDefaultControlId(IntPtr dialog)
     {
-        long result = SendMessage(dialog, DmGetDefId, IntPtr.Zero, IntPtr.Zero).ToInt64();
+        long result = NativeMethods.SendMessage(dialog, DmGetDefId, IntPtr.Zero, IntPtr.Zero).ToInt64();
         return ((result >> 16) & 0xFFFF) == DcHasDefId ? (int)(result & 0xFFFF) : null;
     }
 
@@ -585,13 +537,13 @@ public sealed class RevitDialogMonitor : IDisposable
     private static string GetWindowText(IntPtr window)
     {
         var text = new StringBuilder(TextBufferSize);
-        _ = GetWindowText(window, text, text.Capacity);
+        _ = NativeMethods.GetWindowText(window, text, text.Capacity);
         return text.ToString();
     }
 
     private static string GetMessageText(IntPtr window)
     {
-        int length = SendMessage(window, WmGetTextLength, IntPtr.Zero, IntPtr.Zero).ToInt32();
+        int length = NativeMethods.SendMessage(window, WmGetTextLength, IntPtr.Zero, IntPtr.Zero).ToInt32();
         if (length <= 0)
         {
             return string.Empty;
@@ -599,53 +551,18 @@ public sealed class RevitDialogMonitor : IDisposable
 
         int capacity = length + 1 < TextBufferSize ? length + 1 : TextBufferSize;
         var text = new StringBuilder(capacity);
-        _ = SendMessage(window, WmGetText, (IntPtr)capacity, text);
+        _ = NativeMethods.SendMessage(window, WmGetText, (IntPtr)capacity, text);
         return text.ToString();
     }
 
     private static string GetWindowClassName(IntPtr window)
     {
         var text = new StringBuilder(256);
-        _ = GetClassName(window, text, text.Capacity);
+        _ = NativeMethods.GetClassName(window, text, text.Capacity);
         return text.ToString();
     }
 
     private static string FormatHandle(IntPtr handle) => $"0x{handle.ToInt64():X}";
-
-    private delegate bool EnumChildProc(IntPtr hWnd, IntPtr lParam);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr childAfter, string className, string? windowName);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern int GetDlgCtrlID(IntPtr window);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern int GetWindowText(IntPtr window, StringBuilder text, int maxCount);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool EnumChildWindows(IntPtr hWndParent, EnumChildProc lpEnumFunc, IntPtr lParam);
-
-    [DllImport("user32.dll")]
-    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool IsWindowEnabled(IntPtr window);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool IsWindowVisible(IntPtr window);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, StringBuilder lParam);
 
     [DllImport("oleacc.dll")]
     private static extern int AccessibleObjectFromWindow(
@@ -697,5 +614,3 @@ public sealed class RevitDialogMonitor : IDisposable
 
     private sealed record DialogEventInfo(string DialogId, string Kind, string Message, string? DialogType, int? PreferredControlId);
 }
-
-internal sealed record DialogButtonInfo(IntPtr Handle, int ControlId, string Text, bool IsEnabled, bool IsVisible);

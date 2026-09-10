@@ -18,6 +18,8 @@ public static class TitleBlockHelper
 
         using Transaction trx = new(doc, "Prepare sheet layout");
 
+        // WHY: ручная транзакция вместо хаба — FailurePreprocessor цепляется до Start,
+        // а причина несрабатывания Commit читается из preprocessor.Output.
         if (trx.Start() != TransactionStatus.Started)
         {
             failureReason = "failed to start sheet layout transaction";

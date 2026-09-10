@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
-using System.Runtime.InteropServices;
 using View = Autodesk.Revit.DB.View;
 
 namespace RevitUtils.Helpers;
@@ -12,37 +11,24 @@ public static class ViewHelper
 
     public static View3D Create3DView(Document doc, string viewName, ILogger? logger = null)
     {
-        View3D? view3D = null;
-
-        ViewFamilyType viewFamly = doc.CollectElements()
-            .OfClass<ViewFamilyType>().Cast<ViewFamilyType>()
-            .First(vft => vft.ViewFamily == ViewFamily.ThreeDimensional);
-
-        using (Transaction trx = new(doc, "Create3DView"))
+        try
         {
-            TransactionStatus status = trx.Start();
-
-            if (status == TransactionStatus.Started)
+            return TransactionHelper.CreateTransaction(doc, "Create3DView", () =>
             {
-                try
-                {
-                    view3D = View3D.CreateIsometric(doc, viewFamly.Id);
-                    view3D.Name = viewName;
-                    status = trx.Commit();
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-                {
-                    logger?.LogError(ex, "Failed to create 3D view {ViewId} in document", view3D?.Id);
+                ViewFamilyType viewFamly = doc.CollectElements()
+                    .OfClass<ViewFamilyType>().Cast<ViewFamilyType>()
+                    .First(vft => vft.ViewFamily == ViewFamily.ThreeDimensional);
 
-                    if (!trx.HasEnded())
-                    {
-                        status = trx.RollBack();
-                    }
-                }
-            }
+                View3D view3D = View3D.CreateIsometric(doc, viewFamly.Id);
+                view3D.Name = viewName;
+                return view3D;
+            }, logger: null);
         }
-
-        return view3D!;
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger?.LogError(ex, "Failed to create 3D view {ViewName} in document", viewName);
+            return null!;
+        }
     }
 
 
@@ -159,7 +145,7 @@ public static class ViewHelper
 
         for (int i = 0; i < SettleCycles; i++)
         {
-            if (RedrawWindow(hwnd, IntPtr.Zero, IntPtr.Zero, RdwForcePaint) > 0)
+            if (NativeMethods.RedrawWindow(hwnd, IntPtr.Zero, IntPtr.Zero, RdwForcePaint) > 0)
             {
                 Thread.Sleep(SettleCycleDelayMs);
                 return;
@@ -168,10 +154,6 @@ public static class ViewHelper
             Thread.Sleep(SettleCycleDelayMs);
         }
     }
-
-
-    [DllImport("user32.dll")]
-    private static extern int RedrawWindow(IntPtr hWnd, IntPtr updateRect, IntPtr updateRgn, uint flags);
 
 
     public static bool IsElementVisibleInView(this View view, Element element)
@@ -199,6 +181,7 @@ public static class ViewHelper
 
         using Transaction trx = new(doc);
 
+        // WHY: временная транзакция только для чтения — хаб всегда делает Commit, здесь нужен RollBack.
         _ = trx.Start("Temporarily expose view for element collection");
 
         if (view.CropBoxActive)

@@ -3,6 +3,7 @@ using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
 using DrawingExportModule.Core;
 using Microsoft.Extensions.Logging;
+using RevitUtils.Helpers;
 
 namespace DrawingExportModule.Processors;
 
@@ -34,10 +35,10 @@ public sealed class IfcExportProcessor(ILogger<IfcExportProcessor> logger) : IEx
         bool succeeded = FileValidator.Verify(
             () =>
             {
-                using Transaction tx = new(uidoc.Document, "IFC export");
-                _ = tx.Start();
-                _ = uidoc.Document.Export(exportDir, fileName, options);
-                _ = tx.Commit();
+                if (!TransactionHelper.CreateTransaction(uidoc.Document, "IFC export", () => { _ = uidoc.Document.Export(exportDir, fileName, options); }, logger))
+                {
+                    throw new InvalidOperationException("IFC export transaction did not complete");
+                }
             },
             outputPath,
             logger);

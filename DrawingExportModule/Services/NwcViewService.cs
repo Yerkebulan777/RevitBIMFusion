@@ -40,12 +40,12 @@ public sealed class NwcViewService(ILogger Logger)
 
         try
         {
-            using Transaction tx = new(doc, "Clean up NWC export view");
-            _ = tx.Start();
-            _ = doc.Delete(view.Id);
-            _ = tx.Commit();
+            if (!TransactionHelper.CreateTransaction(doc, "Clean up NWC export view", () => { _ = doc.Delete(view.Id); }, logger: null))
+            {
+                throw new InvalidOperationException("Clean up NWC export view transaction did not complete");
+            }
         }
-        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
+        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
         {
             Logger.LogError(ex, "3D view cleanup failed");
         }
@@ -79,31 +79,34 @@ public sealed class NwcViewService(ILogger Logger)
 
     private void ConfigureView(Document doc, View3D view)
     {
-        using Transaction transaction = new(doc, "Configure 3D view for NWC export");
-        _ = transaction.Start();
-
         try
         {
-            view.DetailLevel = ViewDetailLevel.Fine;
-            view.DisplayStyle = DisplayStyle.ShadingWithEdges;
-
-            foreach (BuiltInCategory category in CategoriesToHide)
+            bool configured = TransactionHelper.CreateTransaction(doc, "Configure 3D view for NWC export", () =>
             {
-                ElementId categoryId = new(category);
-                if (view.CanCategoryBeHidden(categoryId))
+                view.DetailLevel = ViewDetailLevel.Fine;
+                view.DisplayStyle = DisplayStyle.ShadingWithEdges;
+
+                foreach (BuiltInCategory category in CategoriesToHide)
                 {
-                    view.SetCategoryHidden(categoryId, true);
+                    ElementId categoryId = new(category);
+                    if (view.CanCategoryBeHidden(categoryId))
+                    {
+                        view.SetCategoryHidden(categoryId, true);
+                    }
                 }
+
+                HideElementsWithPrefix(doc, view, "#");
+            }, logger: null);
+
+            if (!configured)
+            {
+                throw new InvalidOperationException("Configure 3D view transaction did not complete");
             }
 
-            HideElementsWithPrefix(doc, view, "#");
-
-            _ = transaction.Commit();
             Logger.LogDebug("3D view configured: {ViewId}", view.Id);
         }
-        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
+        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
         {
-            _ = transaction.RollBack();
             Logger.LogWarning(ex, "3D view config failed: {ViewId}", view.Id);
         }
     }

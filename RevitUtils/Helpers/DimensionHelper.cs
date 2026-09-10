@@ -28,16 +28,8 @@ public static class DimensionHelper
                 return CreateAndMoveDimension(doc, view, line, references, dimensionType, offset);
             }
 
-            using Transaction transaction = new(doc, "Создать размер");
-            if (transaction.Start() != TransactionStatus.Started)
-            {
-                logger?.LogWarning("Не удалось открыть транзакцию создания размера");
-                return null;
-            }
-
-            Dimension? dimension = CreateAndMoveDimension(doc, view, line, references, dimensionType, offset);
-            _ = transaction.Commit();
-            return dimension;
+            return TransactionHelper.CreateTransaction(doc, "Создать размер", () =>
+                CreateAndMoveDimension(doc, view, line, references, dimensionType, offset), logger: null);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {

@@ -14,30 +14,33 @@ public static class LinkHelper
     {
         var warnings = new List<string>();
 
-        using Transaction trans = new(doc, "CheckLinks");
-
-        _ = trans.Start();
-
-        IReadOnlyList<ElementId> uniqueLinkIds = DeduplicateLinksByName(doc, logger);
-
-        foreach (ElementId linkId in uniqueLinkIds)
+        bool committed = TransactionHelper.CreateTransaction(doc, "CheckLinks", () =>
         {
-            if (doc.GetElement(linkId) is not RevitLinkType linkType || !linkType.IsValidObject)
-            {
-                continue;
-            }
+            IReadOnlyList<ElementId> uniqueLinkIds = DeduplicateLinksByName(doc, logger);
 
-            if (activeSection == "STR")
+            foreach (ElementId linkId in uniqueLinkIds)
             {
-                HandleStrSectionLink(doc, linkType, warnings, logger);
+                if (doc.GetElement(linkId) is not RevitLinkType linkType || !linkType.IsValidObject)
+                {
+                    continue;
+                }
+
+                if (activeSection == "STR")
+                {
+                    HandleStrSectionLink(doc, linkType, warnings, logger);
+                }
+                else
+                {
+                    HandleUnloadedLink(doc, linkType, logger);
+                }
             }
-            else
-            {
-                HandleUnloadedLink(doc, linkType, logger);
-            }
+        }, logger);
+
+        if (!committed)
+        {
+            throw new InvalidOperationException("CheckLinks transaction failed to start");
         }
 
-        _ = trans.Commit();
         return warnings;
     }
 

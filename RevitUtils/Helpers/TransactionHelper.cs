@@ -49,6 +49,52 @@ public static class TransactionHelper
         }
     }
 
+    /// <summary>Выполняет action в транзакции и возвращает его результат. Бросает, если транзакция не стартовала или commit не прошёл.</summary>
+    public static T CreateTransaction<T>(Document doc, string name, Func<T> action, ILogger? logger = null)
+    {
+        if (action is null)
+        {
+            throw new ArgumentNullException(nameof(action));
+        }
+
+        if (!CanCreateTransaction(doc))
+        {
+            throw new InvalidOperationException($"Transaction '{name}' skipped: document unavailable");
+        }
+
+        using Transaction trx = new(doc);
+
+        if (trx.Start(name) != TransactionStatus.Started)
+        {
+            throw new InvalidOperationException($"Transaction '{name}' failed to start");
+        }
+
+        try
+        {
+            T result = action();
+
+            if (trx.Commit() == TransactionStatus.Committed)
+            {
+                return result;
+            }
+
+            throw new InvalidOperationException($"Transaction '{name}' commit failed with status {trx.GetStatus()}");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger?.LogError(ex, "Transaction '{Name}' failed", name);
+            throw;
+        }
+        finally
+        {
+            if (!trx.HasEnded())
+            {
+                _ = trx.RollBack();
+                logger?.LogWarning("Transaction '{Name}' rolled back", name);
+            }
+        }
+    }
+
     /// <summary>Проверяет, можно ли выполнить транзакцию в документе.</summary>
     public static bool CanCreateTransaction(Document doc) => doc is not null && doc.IsValidObject;
 }
