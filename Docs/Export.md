@@ -43,7 +43,7 @@ Ribbon «EXPORT» (PDF, DWG, NWC, IFC, DATA) или Worker TaskFile → `ExportC
    - **PDF (`PrinterPdfProcessor`):**
      - Захват виртуального принтера через именованный мьютекс (`PDF24`, `PDF24-N`, резервный `PDFCreator`).
      - Группировка листов по форматам бумаги (ГОСТ/ISO A0–A4 + удлинённые).
-     - Постраничная печать во временный каталог `%TEMP%/RBF-{GUID}`. Перед печатью лист подготавливается: скрытие элементов за рамкой штампа, активация вида, `ZoomSheetSize`, прорисовка UI (`PumpNativeUi`).
+     - Постраничная печать во временный каталог `%TEMP%/RBF-{GUID}`; техническое имя `sheet-{ElementId}.pdf` однозначно связывает файл с листом. Перед печатью лист подготавливается: скрытие элементов за рамкой штампа, активация вида, `ZoomSheetSize`, прорисовка UI (`PumpNativeUi`).
      - Проверка каждого файла через `FileValidator.VerifyFileWithRetry`. При сбое печати хотя бы одного листа процесс останавливается.
      - Объединение файлов через `PdfFilesMerger` (iTextSharp) в исходном порядке Project Browser с добавлением закладок `ExportName`.
    - **DWG (`DwgExportProcessor`):**

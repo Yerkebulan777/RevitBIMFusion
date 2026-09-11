@@ -142,7 +142,9 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         sheet.ExportName = StringHelper.BuildSheetExportName(sectionName, sheet.SheetNumber, sheet.SheetName);
 
-        string tempFile = Path.Combine(tempDir, $"{sheet.ExportName}.pdf");
+        long sheetId = ElementIdHelper.GetRaw(sheet.ElementId);
+        string tempFileName = $"sheet-{sheetId}.pdf";
+        string tempFile = Path.Combine(tempDir, tempFileName);
 
         if (!SheetPrintHelper.TryPrintSheetToFile(uidoc, viewSheet, tempFile, logger))
         {
