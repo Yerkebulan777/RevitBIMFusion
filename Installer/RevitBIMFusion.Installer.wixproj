@@ -7,8 +7,10 @@
     <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</Platform>
     <Configurations>Release.R19;Release.R23;Release.R24;Release.R25;Release.R26</Configurations>
     <Cultures>ru-RU</Cultures>
-    <!-- ICE61: AllowSameVersionUpgrades treats X.Y.Z.* as one product. Intended. -->
-    <SuppressIces>ICE61</SuppressIces>
+    <!-- ICE61: AllowSameVersionUpgrades treats X.Y.Z.* as one product. Intended.
+         ICE38/ICE64/ICE91: Heat file-keypath payload in %APPDATA% (per-user, same as F5).
+         Uninstall still deletes harvested files; empty shared Addins\<year> is left on purpose. -->
+    <SuppressIces>ICE61;ICE38;ICE64;ICE91</SuppressIces>
     <RepoRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..'))</RepoRoot>
     <SignTimestampUrl Condition="'$(SignTimestampUrl)' == ''">http://timestamp.digicert.com</SignTimestampUrl>
     <SignToolExe Condition="'$(SignToolExe)' == ''">signtool</SignToolExe>
@@ -22,19 +24,20 @@
     <OutputPath>$(RepoRoot)Output\</OutputPath>
   </PropertyGroup>
 
-  <!-- UpgradeCode is unique per year (side-by-side). 2026 keeps the old all-years code so R26 replaces that MSI. -->
+  <!-- UpgradeCode is unique per year (side-by-side). 2026 keeps the old all-years code.
+       RegistryGuid is the HKCU ARP component (new vs the former HKLM per-machine key). -->
   <PropertyGroup>
     <TargetRevitYear Condition="$(Configuration.StartsWith('Release.R'))">20$(Configuration.Substring(9))</TargetRevitYear>
     <UpgradeCode Condition="'$(Configuration)' == 'Release.R19'">E8B3C1A4-7D25-4F6E-9A10-2C4B8D5E7F31</UpgradeCode>
-    <RegistryGuid Condition="'$(Configuration)' == 'Release.R19'">1A7C5E92-4B38-4D6F-8C21-9E0A3F5B7D14</RegistryGuid>
+    <RegistryGuid Condition="'$(Configuration)' == 'Release.R19'">6F2A9C14-8E3B-4D71-A5C0-1B47E9D82F36</RegistryGuid>
     <UpgradeCode Condition="'$(Configuration)' == 'Release.R23'">5A91D2E7-3C48-4B1F-8E6A-0D7F2B4C9A16</UpgradeCode>
-    <RegistryGuid Condition="'$(Configuration)' == 'Release.R23'">8D4F2A61-0C7E-4B93-A1D5-6F8E2C0B4A37</RegistryGuid>
+    <RegistryGuid Condition="'$(Configuration)' == 'Release.R23'">A8C13E57-2F90-4B6D-9E14-7C5A0D3B8F21</RegistryGuid>
     <UpgradeCode Condition="'$(Configuration)' == 'Release.R24'">B2C7E4F1-8A39-4D50-9C12-6E1A3F8B5D04</UpgradeCode>
-    <RegistryGuid Condition="'$(Configuration)' == 'Release.R24'">3E9B1C70-5D24-4A86-BF12-7C4A0E8D6F29</RegistryGuid>
+    <RegistryGuid Condition="'$(Configuration)' == 'Release.R24'">D4B7E02C-1A58-4F93-8C6E-2D9A5B1F7043</RegistryGuid>
     <UpgradeCode Condition="'$(Configuration)' == 'Release.R25'">0F6A8D23-1E7B-4C94-A5D8-3B9E0C2F7A41</UpgradeCode>
-    <RegistryGuid Condition="'$(Configuration)' == 'Release.R25'">C6A0F348-2E91-4D7B-9A53-1B8C4E0F7D65</RegistryGuid>
+    <RegistryGuid Condition="'$(Configuration)' == 'Release.R25'">9E1F6A40-3C72-4D85-B2A8-0F4E7C9D1635</RegistryGuid>
     <UpgradeCode Condition="'$(Configuration)' == 'Release.R26'">A4C8E2F1-9B3D-4E7A-8C15-6F2D90B4A1E8</UpgradeCode>
-    <RegistryGuid Condition="'$(Configuration)' == 'Release.R26'">B5D9F3A2-0C4E-4F8B-9D26-7A3E01C5B2F9</RegistryGuid>
+    <RegistryGuid Condition="'$(Configuration)' == 'Release.R26'">2C8D5B19-7E46-4A01-9F3C-5B8E2A6D704F</RegistryGuid>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(TargetRevitYear)' != ''">

@@ -53,4 +53,12 @@
         <ProjectReference Include="..\ProjectParametersExportModule\ProjectParametersExportModule.csproj" />
     </ItemGroup>
 
+    <!-- WHY: Revit loads APPDATA and ProgramData Addins; leftover per-machine .addin would dual-load with F5. -->
+    <Target Name="DisableLegacyMachineAddin"
+            BeforeTargets="DeployAddin"
+            Condition="'$(DeployAddin)' == 'true' AND '$(RevitVersion)' != ''">
+        <Delete Files="$(ProgramData)\Autodesk\Revit\Addins\$(RevitVersion)\RevitBIMFusion.addin"
+                ContinueOnError="true" />
+    </Target>
+
 </Project>

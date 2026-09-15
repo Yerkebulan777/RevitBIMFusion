@@ -9,10 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Comprehensive test coverage for pure planar geometry and vector predicates.
-- WiX 4 per-machine MSI (`Installer/`): one signed package per Revit year (`Release.Rxx` → `Output/ru-RU/RevitBIMFusion-*-Revit<year>.msi`), side by side.
+- WiX 4 per-user MSI (`Installer/`): one signed package per Revit year (`Release.Rxx` → `Output/ru-RU/RevitBIMFusion-*-Revit<year>.msi`), side by side.
 
 ### Changed
 - Streamlined project documentation across all modules with strict language separation (English root, Russian module guides).
+- MSI is per-user and installs to `%APPDATA%\Autodesk\Revit\Addins\<year>\` — the same folder as F5 deploy and uninstall. A leftover `%ProgramData%` `.addin` is removed on install so Revit does not dual-load.
 
 ### Fixed
 - Worker DWG fresh-skip now checks every `*.dwg` in `{Base}/02_DWG/{relative}/{RevitFileName}/` instead of a non-existent `{RevitFileName}.dwg`.

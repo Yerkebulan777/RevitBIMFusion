@@ -90,7 +90,7 @@ The only test project is `AutoDimensionModule.Tests` (xUnit). Tests always targe
 | `ProjectParametersExportModule` | Shared parameters export to FOP (ribbon only) | [Architecture](Docs/Architecture.md#projectparametersexportmodule) |
 | `VerticalReinforcementModule` | Wall reinforcement (ribbon only) | [AGENTS.md](VerticalReinforcementModule/AGENTS.md) |
 | `AutoDimensionModule.Tests` | xUnit pure logic tests (net8.0 only) | [Tests](#tests) |
-| `Installer` | WiX 4 per-machine MSI (one per Revit year) | [AGENTS.md](Installer/AGENTS.md) |
+| `Installer` | WiX 4 per-user MSI (one per Revit year, `%APPDATA%\…\Addins`) | [AGENTS.md](Installer/AGENTS.md) |
 
 ## Development
 

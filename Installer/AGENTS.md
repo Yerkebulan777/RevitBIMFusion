@@ -2,7 +2,7 @@
 
 > Стиль: [`STYLEGUIDE.md`](../STYLEGUIDE.md). Версия — [`Directory.Version.props`](../Directory.Version.props).
 
-Per-machine MSI: **один пакет на год Revit** (2019, 2023, 2024, 2025, 2026). Годы ставятся независимо. Конвейер рассчитан на подписанный пакет: один embedded cab, `ProductCode` новый на каждую сборку, `UpgradeCode` неизменный **внутри года**.
+Per-user MSI: **один пакет на год Revit** (2019, 2023, 2024, 2025, 2026). Годы ставятся независимо. Конвейер рассчитан на подписанный пакет: один embedded cab, `ProductCode` новый на каждую сборку, `UpgradeCode` неизменный **внутри года**. F5, установка и удаление используют `%APPDATA%\Autodesk\Revit\Addins\<year>\`.
 
 ## Структура
 
@@ -13,13 +13,13 @@ Per-machine MSI: **один пакет на год Revit** (2019, 2023, 2024, 20
 | `Package.ru-ru.wxl` | Строки UI |
 | `Directory.Build.props` | Отсекает Revit-TFM корня; импортирует версию |
 
-Список годов живёт в `wixproj` (`TargetRevitYear` / `UpgradeCode` / `RegistryGuid` на каждую `Release.Rxx`). `Package.wxs` год не дублирует: `Addins$(var.RevitYear)` и `Payload` приходят из preprocessor. Новый год = свойства в wixproj + конфигурация `Release.Rxx` в solution. `UpgradeCode` 2026 совпадает с прежним кросс-годовым MSI — `Release.R26` его заменяет.
+Список годов живёт в `wixproj` (`TargetRevitYear` / `UpgradeCode` / `RegistryGuid` на каждую `Release.Rxx`). `Package.wxs` год не дублирует: `Addins$(var.RevitYear)` и `Payload` приходят из preprocessor. Новый год = свойства в wixproj + конфигурация `Release.Rxx` в solution. `UpgradeCode` 2026 совпадает с прежним кросс-годовым MSI; per-user пакет не снимает старый per-machine продукт из ARP — его удаляют вручную.
 
 ## Куда ставит
 
-`%ProgramData%\Autodesk\Revit\Addins\<year>\RevitBIMFusion.addin` и `RevitBIMFusion\*.dll`. F5-деплой Nice3point идёт в `%APPDATA%`; Revit читает оба места — на машине разработчика не держите MSI и F5 одновременно.
+`%APPDATA%\Autodesk\Revit\Addins\<year>\RevitBIMFusion.addin` и `RevitBIMFusion\*.dll` — тот же путь, что F5 (`DeployAddin`). При установке и удалении MSI снимает leftover `RevitBIMFusion.addin` из `%ProgramData%\…\Addins\<year>\` (без манифеста Revit туда не ходит). Общие папки `Addins\<year>` не удаляет.
 
-Не удаляет общие папки `Autodesk\Revit\Addins\<year>` (там могут быть чужие add-in).
+`dotnet clean` хоста вызывает `CleanAddin` и снимает ту же копию в `%APPDATA%`, что поставил MSI. Repair выключен — восстановить файлы: снова F5 или MSI. Старая запись per-machine MSI в ARP после снятия `.addin` сама не исчезает.
 
 ## Сборка
 
@@ -47,7 +47,8 @@ dotnet build RevitBIMFusion.sln -c Release.R23 -p:SignThumbprint=<thumbprint>
 | `ProductCode` авто | Каждый MSI — major upgrade внутри года. |
 | `AllowSameVersionUpgrades` | Переустановка того же X.Y.Z снимает старый продукт этого года. |
 | Heat `Guid="*"` | GUID компонента от пути. `-gg` ломает uninstall. |
-| `Scope=perMachine` | Смешение per-user/per-machine даёт «не удаляется». |
+| `Scope=perUser` | Каталог = `%APPDATA%`, как у F5. HKCU `RegistryGuid` новый относительно прежнего HKLM. |
+| Suppress ICE38/64/91 | Heat ставит payload в профиль с file-KeyPath; пустой `Addins\<year>` чужих add-in не трогаем. |
 | `ARPNOMODIFY` / `ARPNOREPAIR` | Repair подписанного MSI ломает ARP. |
 | `CloseApplication` Revit.exe | Иначе locked DLL → 1603. |
 | `MediaTemplate EmbedCab` | Подпись одного файла покрывает payload. |

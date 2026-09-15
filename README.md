@@ -13,6 +13,6 @@ dotnet build -c Debug.R23
 dotnet build RevitBIMFusion.sln -c Release.R23   # MSI → Output/ru-RU/
 ```
 
-F5 deploys to `%APPDATA%`. MSI is one package per Revit year and installs to `%ProgramData%\Autodesk\Revit\Addins\<year>\`. Do not keep both on a dev machine.
+F5, MSI install and uninstall all use `%APPDATA%\Autodesk\Revit\Addins\<year>\`. One package per Revit year. Install/uninstall drop a leftover `%ProgramData%` `.addin`. `dotnet clean` of the host removes that same APPDATA copy.
 
 [Architecture](Docs/Architecture.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Contract](Docs/BimPluginContract.md) · [Export](Docs/Export.md) · [AutoDimension](Docs/AutoDimension.md) · [Style](STYLEGUIDE.md) · [License](LICENSE.txt)
