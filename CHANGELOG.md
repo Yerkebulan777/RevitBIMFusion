@@ -9,10 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Comprehensive test coverage for pure planar geometry and vector predicates.
-- WiX 4 per-machine MSI (`Installer/`) that deploys the add-in for Revit 2019–2026, with Authenticode signing and stable same-version upgrade/uninstall.
+- WiX 4 per-machine MSI (`Installer/`): one signed package per Revit year (`Release.Rxx` → `Output/ru-RU/RevitBIMFusion-*-Revit<year>.msi`), side by side.
 
 ### Changed
-- MSI ships from solution `Release.R26` only (cross-year package; other `Release.Rxx` do not rebuild it).
 - Streamlined project documentation across all modules with strict language separation (English root, Russian module guides).
 
 ### Fixed

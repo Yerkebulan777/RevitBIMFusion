@@ -13,7 +13,7 @@ RevitBIMFusion.sln
 ├── AutoDimensionModule/            Модуль: авторазмеры на планах этажей
 ├── ProjectParametersExportModule/  Модуль: экспорт общих параметров в ФОП
 ├── VerticalReinforcementModule/    Модуль: армирование стен (каркас)
-└── Installer/                      Per-machine MSI (WiX 4) для Revit 2019–2026
+└── Installer/                      Per-machine MSI (WiX 4), отдельный пакет на год Revit
 ```
 
 | Категория | Проект | Назначение |
@@ -21,7 +21,7 @@ RevitBIMFusion.sln
 | **Host** | `RevitBIMFusion` | `IExternalApplication`, лента, Composition Root |
 | **Modules** | `DrawingExportModule`, `WorkerBridge`, `AutoDimensionModule`, `ProjectParametersExportModule`, `VerticalReinforcementModule` | Прикладная функциональность плагина |
 | **Infra** | `CommonUtils`, `GeometryUtils`, `RevitUtils` | Стабилизационные и вспомогательные библиотеки без бизнес-логики |
-| **Setup** | `Installer` | Подписанный MSI: `%ProgramData%\Autodesk\Revit\Addins\<year>\` |
+| **Setup** | `Installer` | Подписанный MSI на год Revit: `%ProgramData%\Autodesk\Revit\Addins\<year>\` |
 
 ---
 
@@ -86,10 +86,10 @@ public sealed class ExportPdfCommand : RevitApplicationCommand<ExportPdfHandler>
 
 ## MSI-инсталлятор
 
-Дистрибутив — per-machine MSI на WiX 4 (`Installer/`). Один пакет ставит add-in во все годы Revit 2019–2026. Сборка, подпись, инварианты upgrade/uninstall — [`Installer/AGENTS.md`](../Installer/AGENTS.md).
+Дистрибутив — per-machine MSI на WiX 4 (`Installer/`). `Release.Rxx` собирает пакет **только этого** года Revit в `Output/ru-RU/`. Сборка, подпись, инварианты upgrade/uninstall — [`Installer/AGENTS.md`](../Installer/AGENTS.md).
 
 ```powershell
-dotnet build RevitBIMFusion.sln -c Release.R26
+dotnet build RevitBIMFusion.sln -c Release.R23   # Output/ru-RU/RevitBIMFusion-*-Revit2023.msi
 ```
 
 F5-деплой копирует в `%APPDATA%`; MSI — в `%ProgramData%`.

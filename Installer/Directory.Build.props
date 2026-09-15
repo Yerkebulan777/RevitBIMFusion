@@ -1,8 +1,7 @@
 <Project>
   <!--
-    Shadows the repo-root Directory.Build.props. WiX SDK uses TargetFramework=native
-    and Configuration Debug/Release; the root file would rewrite TFM to net47/net48
-    on Release.Rxx and break the MSI project.
+    Shadows the repo-root Directory.Build.props. WiX SDK uses TargetFramework=native;
+    the root file would rewrite TFM to net47/net48 on Release.Rxx and break the MSI project.
   -->
   <Import Project="..\Directory.Version.props" />
 

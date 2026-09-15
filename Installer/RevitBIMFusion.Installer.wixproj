@@ -2,17 +2,14 @@
 
   <PropertyGroup>
     <OutputType>Package</OutputType>
-    <OutputName>RevitBIMFusion</OutputName>
     <Platforms>x64</Platforms>
     <InstallerPlatform>x64</InstallerPlatform>
     <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</Platform>
+    <Configurations>Release.R19;Release.R23;Release.R24;Release.R25;Release.R26</Configurations>
     <Cultures>ru-RU</Cultures>
     <!-- ICE61: AllowSameVersionUpgrades treats X.Y.Z.* as one product. Intended. -->
     <SuppressIces>ICE61</SuppressIces>
     <RepoRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..'))</RepoRoot>
-    <PayloadRoot>$([MSBuild]::NormalizePath('$(RepoRoot)', 'artifacts', 'msi-payload'))</PayloadRoot>
-    <ArtifactsDir>$([MSBuild]::NormalizePath('$(RepoRoot)', 'artifacts'))</ArtifactsDir>
-    <HostProject>$([MSBuild]::NormalizePath('$(RepoRoot)', 'RevitBIMFusion', 'RevitBIMFusion.csproj'))</HostProject>
     <SignTimestampUrl Condition="'$(SignTimestampUrl)' == ''">http://timestamp.digicert.com</SignTimestampUrl>
     <SignToolExe Condition="'$(SignToolExe)' == ''">signtool</SignToolExe>
     <SignOutput Condition="'$(SignThumbprint)' != '' or '$(SignPfxPath)' != ''">true</SignOutput>
@@ -22,45 +19,45 @@
     <_SignToolArgs Condition="'$(SignPfxPassword)' != ''">$(_SignToolArgs) /p $(SignPfxPassword)</_SignToolArgs>
     <HarvestDirectorySuppressCom>true</HarvestDirectorySuppressCom>
     <HarvestDirectorySuppressRegistry>true</HarvestDirectorySuppressRegistry>
+    <OutputPath>$(RepoRoot)Output\</OutputPath>
   </PropertyGroup>
 
-  <ItemGroup>
-    <RevitYear Include="2019">
-      <Configuration>Release.R19</Configuration>
-    </RevitYear>
-    <RevitYear Include="2023">
-      <Configuration>Release.R23</Configuration>
-    </RevitYear>
-    <RevitYear Include="2024">
-      <Configuration>Release.R24</Configuration>
-    </RevitYear>
-    <RevitYear Include="2025">
-      <Configuration>Release.R25</Configuration>
-    </RevitYear>
-    <RevitYear Include="2026">
-      <Configuration>Release.R26</Configuration>
-    </RevitYear>
-    <RevitYear Update="@(RevitYear)">
-      <!-- Forward slashes: WiX preprocessor variables treat backslash as escape. -->
-      <PayloadDir>$([MSBuild]::NormalizePath('$(PayloadRoot)', '%(Identity)').Replace('\', '/'))</PayloadDir>
-      <Year>%(Identity)</Year>
-    </RevitYear>
-  </ItemGroup>
+  <!-- UpgradeCode is unique per year (side-by-side). 2026 keeps the old all-years code so R26 replaces that MSI. -->
+  <PropertyGroup>
+    <TargetRevitYear Condition="$(Configuration.StartsWith('Release.R'))">20$(Configuration.Substring(9))</TargetRevitYear>
+    <UpgradeCode Condition="'$(Configuration)' == 'Release.R19'">E8B3C1A4-7D25-4F6E-9A10-2C4B8D5E7F31</UpgradeCode>
+    <RegistryGuid Condition="'$(Configuration)' == 'Release.R19'">1A7C5E92-4B38-4D6F-8C21-9E0A3F5B7D14</RegistryGuid>
+    <UpgradeCode Condition="'$(Configuration)' == 'Release.R23'">5A91D2E7-3C48-4B1F-8E6A-0D7F2B4C9A16</UpgradeCode>
+    <RegistryGuid Condition="'$(Configuration)' == 'Release.R23'">8D4F2A61-0C7E-4B93-A1D5-6F8E2C0B4A37</RegistryGuid>
+    <UpgradeCode Condition="'$(Configuration)' == 'Release.R24'">B2C7E4F1-8A39-4D50-9C12-6E1A3F8B5D04</UpgradeCode>
+    <RegistryGuid Condition="'$(Configuration)' == 'Release.R24'">3E9B1C70-5D24-4A86-BF12-7C4A0E8D6F29</RegistryGuid>
+    <UpgradeCode Condition="'$(Configuration)' == 'Release.R25'">0F6A8D23-1E7B-4C94-A5D8-3B9E0C2F7A41</UpgradeCode>
+    <RegistryGuid Condition="'$(Configuration)' == 'Release.R25'">C6A0F348-2E91-4D7B-9A53-1B8C4E0F7D65</RegistryGuid>
+    <UpgradeCode Condition="'$(Configuration)' == 'Release.R26'">A4C8E2F1-9B3D-4E7A-8C15-6F2D90B4A1E8</UpgradeCode>
+    <RegistryGuid Condition="'$(Configuration)' == 'Release.R26'">B5D9F3A2-0C4E-4F8B-9D26-7A3E01C5B2F9</RegistryGuid>
+  </PropertyGroup>
 
-  <ItemGroup>
-    <!-- WHY: Heat skips harvest when @(HarvestDirectory) is empty at evaluation, so items must exist here.
-         Transform copies Year from RevitYear; %(RevitYear.Identity) at evaluation does not. -->
-    <HarvestDirectory Include="@(RevitYear->'%(PayloadDir)')">
-      <ComponentGroupName>Payload%(Year)</ComponentGroupName>
-      <DirectoryRefId>Addins%(Year)</DirectoryRefId>
-      <PreprocessorVariable>var.Payload%(Year)</PreprocessorVariable>
+  <PropertyGroup Condition="'$(TargetRevitYear)' != ''">
+    <PayloadDirWin>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', 'obj', 'payload', '$(TargetRevitYear)'))</PayloadDirWin>
+    <!-- Forward slashes: WiX preprocessor variables treat backslash as escape. -->
+    <PayloadDir>$(PayloadDirWin.Replace('\', '/'))</PayloadDir>
+    <OutputName>RevitBIMFusion-$(VersionPrefix)$(VersionSuffixDash)-Revit$(TargetRevitYear)</OutputName>
+    <ProductDisplayName>$(ProductDisplayName) (Revit $(TargetRevitYear))</ProductDisplayName>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(PayloadDir)' != ''">
+    <!-- WHY: Heat skips harvest when @(HarvestDirectory) is empty at evaluation, so items must exist here. -->
+    <HarvestDirectory Include="$(PayloadDir)">
+      <ComponentGroupName>Payload</ComponentGroupName>
+      <DirectoryRefId>Addins$(TargetRevitYear)</DirectoryRefId>
+      <PreprocessorVariable>var.PayloadDir</PreprocessorVariable>
       <SuppressRootDirectory>true</SuppressRootDirectory>
     </HarvestDirectory>
-    <BindPath Include="@(RevitYear->'%(PayloadDir)')" />
+    <BindPath Include="$(PayloadDir)" />
   </ItemGroup>
 
   <PropertyGroup>
-    <DefineConstants>$(DefineConstants);ProductVersion=$(VersionPrefix);ProductDisplayName=$(ProductDisplayName)</DefineConstants>
+    <DefineConstants>$(DefineConstants);ProductVersion=$(VersionPrefix);ProductDisplayName=$(ProductDisplayName);RevitYear=$(TargetRevitYear);UpgradeCode=$(UpgradeCode);RegistryGuid=$(RegistryGuid);PayloadDir=$(PayloadDir)</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
@@ -70,31 +67,27 @@
 
   <Target Name="PreparePayloads" BeforeTargets="GetHarvestDirectoryContent">
     <Error Condition="'$(VersionPrefix)' == ''" Text="VersionPrefix was not read from Directory.Version.props." />
+    <Error Condition="'$(TargetRevitYear)' == ''"
+           Text="Installer requires a Release.Rxx configuration. Got '$(Configuration)'." />
 
-    <!-- WHY: Payload2019=path must be set in a target; evaluation transforms never reach candle. -->
-    <PropertyGroup>
-      <DefineConstants>$(DefineConstants);@(RevitYear->'Payload%(Identity)=%(PayloadDir)', ';')</DefineConstants>
-    </PropertyGroup>
-
-    <!-- WHY: MSBuild task forwards this project's TargetFramework=native into the host restore and breaks net8 (R25/R26). Isolated dotnet build keeps Revit TFMs. Sequential: shared obj/project.assets.json. -->
-    <Exec Command="dotnet build &quot;$(HostProject)&quot; -c %(RevitYear.Configuration) -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false -p:PublishAddin=true -p:AddinPublishDir=&quot;%(RevitYear.PayloadDir)&quot;"
+    <!-- WHY: MSBuild task forwards this project's TargetFramework=native into the host restore and breaks net8 (R25/R26). Isolated dotnet build keeps Revit TFMs. -->
+    <Exec Command="dotnet build &quot;$(RepoRoot)RevitBIMFusion\RevitBIMFusion.csproj&quot; -c $(Configuration) -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false -p:PublishAddin=true -p:AddinPublishDir=&quot;$(PayloadDirWin)&quot;"
           WorkingDirectory="$(RepoRoot)" />
 
     <ItemGroup>
-      <_PayloadJunk Include="$(PayloadRoot)\**\*.pdb" />
-      <_PayloadJunk Include="$(PayloadRoot)\**\*.xml" />
+      <_PayloadJunk Include="$(PayloadDirWin)\**\*.pdb;$(PayloadDirWin)\**\*.xml" />
     </ItemGroup>
     <Delete Files="@(_PayloadJunk)" />
 
-    <Error Condition="!Exists('%(RevitYear.PayloadDir)\RevitBIMFusion.addin')"
-           Text="Revit %(RevitYear.Identity) payload is missing RevitBIMFusion.addin." />
+    <Error Condition="!Exists('$(PayloadDirWin)\RevitBIMFusion.addin')"
+           Text="Revit $(TargetRevitYear) payload is missing RevitBIMFusion.addin." />
   </Target>
 
   <Target Name="SignPayloads" AfterTargets="PreparePayloads" Condition="'$(SignOutput)' == 'true'">
     <Error Condition="'$(SignThumbprint)' != '' AND '$(SignPfxPath)' != ''"
            Text="Set either SignThumbprint or SignPfxPath, not both." />
     <ItemGroup>
-      <_PayloadSign Include="$(PayloadRoot)\**\*.dll" />
+      <_PayloadSign Include="$(PayloadDirWin)\**\*.dll" />
     </ItemGroup>
     <Exec Command="&quot;$(SignToolExe)&quot; sign $(_SignToolArgs) &quot;%(_PayloadSign.FullPath)&quot;" />
   </Target>
@@ -102,11 +95,5 @@
   <!-- WiX SDK hook (WixToolset.Signing.props SignMsi). InternalSignMsi calls this when SignOutput=true. -->
   <Target Name="SignMsi" Condition="'$(SignOutput)' == 'true'">
     <Exec Command="&quot;$(SignToolExe)&quot; sign $(_SignToolArgs) &quot;%(SignMsi.FullPath)&quot;" />
-  </Target>
-
-  <Target Name="CopyMsiToArtifacts" AfterTargets="Build">
-    <MakeDir Directories="$(ArtifactsDir)" />
-    <Copy SourceFiles="$(TargetPath)"
-          DestinationFiles="$(ArtifactsDir)\$(OutputName)-$(VersionPrefix)$(VersionSuffixDash).msi" />
   </Target>
 </Project>

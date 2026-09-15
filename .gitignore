@@ -45,6 +45,7 @@ x86/
 build/
 dist/
 artifacts/
+Output/
 *.binlog
 *.msi
 *.wixpdb

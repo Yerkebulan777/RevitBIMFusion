@@ -43,10 +43,10 @@ dotnet build RevitBIMFusion/RevitBIMFusion.csproj -c "Debug.R23"   # deploys to 
 
 If Revit is running during deployment, restart it so the updated DLL is loaded into memory.
 
-**Release MSI** — WiX 4 for Revit 2019–2026; solution `Release.R26` only. Details: [`Installer/AGENTS.md`](Installer/AGENTS.md).
+**Release MSI** — WiX 4, one package per Revit year from the matching `Release.Rxx`. Details: [`Installer/AGENTS.md`](Installer/AGENTS.md).
 
 ```powershell
-dotnet build RevitBIMFusion.sln -c Release.R26
+dotnet build RevitBIMFusion.sln -c Release.R23   # Output/ru-RU/RevitBIMFusion-*-Revit2023.msi
 # signed: -p:SignThumbprint=<thumbprint>   or   -p:SignPfxPath=cert.pfx
 ```
 
@@ -90,7 +90,7 @@ The only test project is `AutoDimensionModule.Tests` (xUnit). Tests always targe
 | `ProjectParametersExportModule` | Shared parameters export to FOP (ribbon only) | [Architecture](Docs/Architecture.md#projectparametersexportmodule) |
 | `VerticalReinforcementModule` | Wall reinforcement (ribbon only) | [AGENTS.md](VerticalReinforcementModule/AGENTS.md) |
 | `AutoDimensionModule.Tests` | xUnit pure logic tests (net8.0 only) | [Tests](#tests) |
-| `Installer` | WiX 4 per-machine MSI (Revit 2019–2026) | [AGENTS.md](Installer/AGENTS.md) |
+| `Installer` | WiX 4 per-machine MSI (one per Revit year) | [AGENTS.md](Installer/AGENTS.md) |
 
 ## Development
 

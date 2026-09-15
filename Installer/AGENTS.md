@@ -2,18 +2,18 @@
 
 > Стиль: [`STYLEGUIDE.md`](../STYLEGUIDE.md). Версия — [`Directory.Version.props`](../Directory.Version.props).
 
-Per-machine MSI для Revit 2019, 2023, 2024, 2025, 2026. Конвейер рассчитан на подписанный пакет: один embedded cab, `ProductCode` новый на каждую сборку, `UpgradeCode` неизменный.
+Per-machine MSI: **один пакет на год Revit** (2019, 2023, 2024, 2025, 2026). Годы ставятся независимо. Конвейер рассчитан на подписанный пакет: один embedded cab, `ProductCode` новый на каждую сборку, `UpgradeCode` неизменный **внутри года**.
 
 ## Структура
 
 | Файл | Роль |
 |------|------|
-| `RevitBIMFusion.Installer.wixproj` | WiX 4: годы Revit → harvest → MSI → подпись |
+| `RevitBIMFusion.Installer.wixproj` | WiX 4: год из `Release.Rxx` → harvest → MSI → `Output/ru-RU/` |
 | `Package.wxs` | Package / MajorUpgrade / Addins / реестр ARP |
 | `Package.ru-ru.wxl` | Строки UI |
 | `Directory.Build.props` | Отсекает Revit-TFM корня; импортирует версию |
 
-Список годов живёт в `RevitYear` внутри wixproj. Harvest, bind path и `Payload20xx` preprocessor variables строятся из него. WiX не умеет цикл по годам: `Package.wxs` держит явные `Directory Id="Addins20xx"` и `ComponentGroupRef Id="Payload20xx"` — новый год = `RevitYear` + оба списка в `Package.wxs` (три места, без генератора).
+Список годов живёт в `wixproj` (`TargetRevitYear` / `UpgradeCode` / `RegistryGuid` на каждую `Release.Rxx`). `Package.wxs` год не дублирует: `Addins$(var.RevitYear)` и `Payload` приходят из preprocessor. Новый год = свойства в wixproj + конфигурация `Release.Rxx` в solution. `UpgradeCode` 2026 совпадает с прежним кросс-годовым MSI — `Release.R26` его заменяет.
 
 ## Куда ставит
 
@@ -23,23 +23,18 @@ Per-machine MSI для Revit 2019, 2023, 2024, 2025, 2026. Конвейер ра
 
 ## Сборка
 
-MSI в Build только у solution **`Release.R26`** (кросс-годовой пакет; `PreparePayloads` собирает все годы).
+`Release.Rxx` собирает MSI **только этого** года (`PreparePayloads` публикует один payload). Debug-конфигурации MSI не собирают.
 
 ```powershell
-dotnet build RevitBIMFusion.sln -c Release.R26
+dotnet build RevitBIMFusion.sln -c Release.R23   # Output/ru-RU/RevitBIMFusion-*-Revit2023.msi
 ```
-
-Артефакты:
-
-- `Installer/bin/x64/Release/ru-RU/RevitBIMFusion.msi`
-- копия `artifacts/RevitBIMFusion-<VersionPrefix>[-suffix].msi`
 
 ## Подпись
 
 `SignThumbprint` **или** `SignPfxPath` (не оба) включает `SignOutput`: сначала `signtool` SHA256 по payload `*.dll`, затем WiX SDK hook `SignMsi` ставит Authenticode на MSI.
 
 ```powershell
-dotnet build RevitBIMFusion.sln -c Release.R26 -p:SignThumbprint=<thumbprint>
+dotnet build RevitBIMFusion.sln -c Release.R23 -p:SignThumbprint=<thumbprint>
 ```
 
 После подписи MSI не перезаписывать.
@@ -48,13 +43,13 @@ dotnet build RevitBIMFusion.sln -c Release.R26 -p:SignThumbprint=<thumbprint>
 
 | Инвариант | Зачем |
 |-----------|--------|
-| `UpgradeCode` = `A4C8E2F1-9B3D-4E7A-8C15-6F2D90B4A1E8` | Не менять. |
-| `ProductCode` авто | Каждый MSI — major upgrade. |
-| `AllowSameVersionUpgrades` | Переустановка того же X.Y.Z снимает старый продукт. |
+| `UpgradeCode` уникален на год | Не менять после первого релиза этого года. |
+| `ProductCode` авто | Каждый MSI — major upgrade внутри года. |
+| `AllowSameVersionUpgrades` | Переустановка того же X.Y.Z снимает старый продукт этого года. |
 | Heat `Guid="*"` | GUID компонента от пути. `-gg` ломает uninstall. |
 | `Scope=perMachine` | Смешение per-user/per-machine даёт «не удаляется». |
 | `ARPNOMODIFY` / `ARPNOREPAIR` | Repair подписанного MSI ломает ARP. |
 | `CloseApplication` Revit.exe | Иначе locked DLL → 1603. |
 | `MediaTemplate EmbedCab` | Подпись одного файла покрывает payload. |
 
-Удаление: Apps & Features или `msiexec /x artifacts\RevitBIMFusion-*.msi`. Revit должен быть закрыт.
+Удаление: Apps & Features или `msiexec /x Output\ru-RU\RevitBIMFusion-*-Revit<year>.msi`. Revit должен быть закрыт.

@@ -2,20 +2,20 @@
      xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
 
   <!--
-    UpgradeCode is the product identity across builds. Changing it orphans the previous
-    MSI in ARP: uninstall/reinstall stop replacing files. ProductCode is omitted so WiX
+    UpgradeCode is the product identity across builds of the same Revit year.
+    Changing it orphans the previous MSI in ARP. ProductCode is omitted so WiX
     generates a new one every build — required for MajorUpgrade + AllowSameVersionUpgrades
-    (MSI compares only X.Y.Z, so 0.4.0-beta rebuilds would otherwise sit side-by-side).
+    (MSI compares only X.Y.Z). Unique UpgradeCode per year so 2023 and 2026 coexist.
   -->
   <Package Name="$(var.ProductDisplayName)"
            Manufacturer="RevitBIMFusion"
            Version="$(var.ProductVersion)"
-           UpgradeCode="A4C8E2F1-9B3D-4E7A-8C15-6F2D90B4A1E8"
+           UpgradeCode="$(var.UpgradeCode)"
            Scope="perMachine"
            Language="1049"
            Compressed="yes">
 
-    <SummaryInformation Description="RevitBIMFusion — add-in for Autodesk Revit 2019–2026" />
+    <SummaryInformation Description="RevitBIMFusion — add-in for Autodesk Revit $(var.RevitYear)" />
 
     <MajorUpgrade DowngradeErrorMessage="!(loc.DowngradeError)"
                   AllowSameVersionUpgrades="yes"
@@ -35,14 +35,9 @@
                            PromptToContinue="yes"
                            RebootPrompt="no" />
 
-    <!-- Ids must match HarvestDirectory ComponentGroupName Payload%(Year) in the wixproj. -->
     <Feature Id="Addin" Title="RevitBIMFusion" Level="1">
       <ComponentGroupRef Id="ProductRegistry" />
-      <ComponentGroupRef Id="Payload2019" />
-      <ComponentGroupRef Id="Payload2023" />
-      <ComponentGroupRef Id="Payload2024" />
-      <ComponentGroupRef Id="Payload2025" />
-      <ComponentGroupRef Id="Payload2026" />
+      <ComponentGroupRef Id="Payload" />
     </Feature>
   </Package>
 
@@ -51,12 +46,8 @@
       <Directory Id="AutodeskFolder" Name="Autodesk">
         <Directory Id="RevitFolder" Name="Revit">
           <Directory Id="AddinsFolder" Name="Addins">
-            <!-- Ids must match HarvestDirectory DirectoryRefId Addins%(Year) in the wixproj. -->
-            <Directory Id="Addins2019" Name="2019" />
-            <Directory Id="Addins2023" Name="2023" />
-            <Directory Id="Addins2024" Name="2024" />
-            <Directory Id="Addins2025" Name="2025" />
-            <Directory Id="Addins2026" Name="2026" />
+            <!-- Id must match HarvestDirectory DirectoryRefId Addins$(TargetRevitYear) in the wixproj. -->
+            <Directory Id="Addins$(var.RevitYear)" Name="$(var.RevitYear)" />
           </Directory>
         </Directory>
       </Directory>
@@ -64,9 +55,9 @@
 
     <!-- WHY: ARP detection + a stable KeyPath that is not a harvested file (file set changes with NuGet). -->
     <ComponentGroup Id="ProductRegistry" Directory="AddinsFolder">
-      <Component Id="ProductRegistry" Guid="B5D9F3A2-0C4E-4F8B-9D26-7A3E01C5B2F9">
+      <Component Id="ProductRegistry" Guid="$(var.RegistryGuid)">
         <RegistryValue Root="HKLM"
-                       Key="Software\RevitBIMFusion"
+                       Key="Software\RevitBIMFusion\$(var.RevitYear)"
                        Name="Version"
                        Type="string"
                        Value="$(var.ProductVersion)"
