@@ -16,6 +16,7 @@ obj/
 .vscode/
 .idea/
 .vs/
+UpgradeLog*.htm
 
 # Tool and agent directories
 .scratch/

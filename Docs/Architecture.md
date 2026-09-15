@@ -12,8 +12,9 @@ RevitBIMFusion.sln
 ├── WorkerBridge/                   Модуль: интеграция с оркестратором (TaskFile / ResultFile XML)
 ├── AutoDimensionModule/            Модуль: авторазмеры на планах этажей
 ├── ProjectParametersExportModule/  Модуль: экспорт общих параметров в ФОП
-├── VerticalReinforcementModule/    Модуль: армирование стен (каркас)
-└── Installer/                      Per-user MSI (WiX 4), отдельный пакет на год Revit
+└── VerticalReinforcementModule/    Модуль: армирование стен (каркас)
+
+Installer/                          Per-user MSI (WiX 4); не в .sln — Release хоста собирает MSI
 ```
 
 | Категория | Проект | Назначение |

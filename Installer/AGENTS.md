@@ -4,6 +4,8 @@
 
 Per-user MSI: **один пакет на год Revit** (2019, 2023, 2024, 2025, 2026). Годы ставятся независимо. Конвейер рассчитан на подписанный пакет: один embedded cab, `ProductCode` новый на каждую сборку, `UpgradeCode` неизменный **внутри года**. F5, установка и удаление используют `%APPDATA%\Autodesk\Revit\Addins\<year>\`.
 
+WiX-проект **не входит** в `RevitBIMFusion.sln`: Visual Studio без расширения HeatWave не открывает `.wixproj` и показывает его как несовместимый. Release-сборка хоста (`Release.Rxx`) сама вызывает `.wixproj` (цель `BuildMsi`). Отключить: `-p:BuildMsi=false`.
+
 ## Структура
 
 | Файл | Роль |
@@ -13,7 +15,7 @@ Per-user MSI: **один пакет на год Revit** (2019, 2023, 2024, 2025,
 | `Package.ru-ru.wxl` | Строки UI |
 | `Directory.Build.props` | Отсекает Revit-TFM корня; импортирует версию |
 
-Список годов живёт в `wixproj` (`TargetRevitYear` / `UpgradeCode` / `RegistryGuid` на каждую `Release.Rxx`). `Package.wxs` год не дублирует: `Addins$(var.RevitYear)` и `Payload` приходят из preprocessor. Новый год = свойства в wixproj + конфигурация `Release.Rxx` в solution. `UpgradeCode` 2026 совпадает с прежним кросс-годовым MSI; per-user пакет не снимает старый per-machine продукт из ARP — его удаляют вручную.
+Список годов живёт в `wixproj` (`TargetRevitYear` / `UpgradeCode` / `RegistryGuid` на каждую `Release.Rxx`). `Package.wxs` год не дублирует: `Addins$(var.RevitYear)` и `Payload` приходят из preprocessor. Новый год = свойства и конфигурация `Release.Rxx` в wixproj. `UpgradeCode` 2026 совпадает с прежним кросс-годовым MSI; per-user пакет не снимает старый per-machine продукт из ARP — его удаляют вручную.
 
 ## Куда ставит
 
@@ -26,7 +28,8 @@ Per-user MSI: **один пакет на год Revit** (2019, 2023, 2024, 2025,
 `Release.Rxx` собирает MSI **только этого** года (`PreparePayloads` публикует один payload). Debug-конфигурации MSI не собирают.
 
 ```powershell
-dotnet build RevitBIMFusion.sln -c Release.R23   # Output/ru-RU/RevitBIMFusion-*-Revit2023.msi
+dotnet build RevitBIMFusion.sln -c Release.R23 # Output/ru-RU/RevitBIMFusion-*-Revit2023.msi
+# MSI only: dotnet build Installer/RevitBIMFusion.Installer.wixproj -c Release.R23
 ```
 
 ## Подпись
