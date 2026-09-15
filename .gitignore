@@ -44,7 +44,10 @@ x64/
 x86/
 build/
 dist/
+artifacts/
 *.binlog
+*.msi
+*.wixpdb
 
 # Windows reserved filename
 nul

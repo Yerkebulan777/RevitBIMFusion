@@ -72,7 +72,7 @@ RevitBIMFusion follows [Semantic Versioning (SemVer 2.0.0)](https://semver.org/)
 
 ### 1. Centralized Version Definition
 
-Version numbers are defined centrally in [`Directory.Build.props`](Directory.Build.props) and propagated to all projects:
+Version numbers are defined centrally in [`Directory.Version.props`](Directory.Version.props) (imported by `Directory.Build.props`) and propagated to all projects:
 
 ```xml
 <PropertyGroup>
@@ -90,7 +90,7 @@ Version numbers are defined centrally in [`Directory.Build.props`](Directory.Bui
 ### 2. Release Checklist
 
 When cutting a new release:
-1. **Update `Directory.Build.props`**: set the new `VersionPrefix`, `VersionSuffix` (or clear it for stable), `AssemblyVersion`, and `FileVersion`.
+1. **Update `Directory.Version.props`**: set the new `VersionPrefix`, `VersionSuffix` (or clear it for stable), `AssemblyVersion`, and `FileVersion`.
 2. **Update `CHANGELOG.md`**: move completed items from `## [Unreleased]` to a new version header `## [X.Y.Z] - YYYY-MM-DD`.
 3. **Verify Build and Tests**:
    ```powershell
@@ -99,12 +99,16 @@ When cutting a new release:
    dotnet build RevitBIMFusion.sln -c "Debug.R23"
    dotnet build RevitBIMFusion.sln -c "Debug.R26"
    ```
-4. **Commit & Tag**:
+4. **Build the signed MSI** (Revit 2019–2026, see [`Installer/AGENTS.md`](Installer/AGENTS.md)):
+   ```powershell
+   dotnet build Installer/RevitBIMFusion.Installer.wixproj -c Release -p:SignThumbprint=<thumbprint>
+   ```
+5. **Commit & Tag**:
    ```powershell
    git commit -am "chore(release): vX.Y.Z"
    git tag -a vX.Y.Z -m "Release vX.Y.Z"
    ```
-5. **Push to Remote**:
+6. **Push to Remote**:
    ```powershell
    git push origin master --tags
    ```

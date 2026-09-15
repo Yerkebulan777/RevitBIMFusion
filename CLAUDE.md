@@ -43,13 +43,20 @@ dotnet build RevitBIMFusion/RevitBIMFusion.csproj -c "Debug.R23"   # deploys to 
 
 If Revit is running during deployment, restart it so the updated DLL is loaded into memory.
 
+**Release MSI** (all Revit years, per-machine `%ProgramData%\Autodesk\Revit\Addins\<year>\`) — WiX 4, not part of `dotnet build RevitBIMFusion.sln`. Details: [`Installer/AGENTS.md`](Installer/AGENTS.md).
+
+```powershell
+dotnet build Installer/RevitBIMFusion.Installer.wixproj -c Release
+# signed: -p:SignThumbprint=<thumbprint>   or   -p:SignPfxPath=cert.pfx
+```
+
 ## Tests
 
 The only test project is `AutoDimensionModule.Tests` (xUnit). Tests always target a single TFM — **`net8.0`**: no multi-targeting, no Revit-version configurations, and no `#if REVIT20xx`. Only pure logic without Revit API dependencies is tested — module source files are linked via `<Compile Include>`. New tests must be added to this project; separate .NET test projects are not created. Run locally with `dotnet test AutoDimensionModule.Tests`, in CI on every matrix configuration `Debug.R19` / `Debug.R23` / `Debug.R26` (`build.yml`).
 
 ## Release Versioning & Changelog
 
-- Versions follow SemVer 2.0.0 (`MAJOR.MINOR.PATCH[-SUFFIX]`) and are defined centrally in `Directory.Build.props`.
+- Versions follow SemVer 2.0.0 (`MAJOR.MINOR.PATCH[-SUFFIX]`) and are defined centrally in `Directory.Version.props`.
 - Release notes and user-facing history are maintained in [`CHANGELOG.md`](CHANGELOG.md).
 - Detailed release checklist: [`CONTRIBUTING.md → Release Versioning & Process`](CONTRIBUTING.md#release-versioning--process).
 
@@ -83,12 +90,13 @@ The only test project is `AutoDimensionModule.Tests` (xUnit). Tests always targe
 | `ProjectParametersExportModule` | Shared parameters export to FOP (ribbon only) | [Architecture](Docs/Architecture.md#projectparametersexportmodule) |
 | `VerticalReinforcementModule` | Wall reinforcement (ribbon only) | [AGENTS.md](VerticalReinforcementModule/AGENTS.md) |
 | `AutoDimensionModule.Tests` | xUnit pure logic tests (net8.0 only) | [Tests](#tests) |
+| `Installer` | WiX 4 per-machine MSI (Revit 2019–2026) | [AGENTS.md](Installer/AGENTS.md) |
 
 ## Development
 
 - Style: **MUST follow** [`STYLEGUIDE.md`](STYLEGUIDE.md). Primary coding rule: **Clear → simple → efficient** (see STYLEGUIDE, top section).
 - **Update docs in the same commit** when changing public API, contract, or architecture. Stale docs = bug.
-- Build config: `Directory.Build.props`, `Directory.Packages.props`, `Directory.Build.targets`, `RevitBIMFusion.addin`.
+- Build config: `Directory.Version.props`, `Directory.Build.props`, `Directory.Packages.props`, `Directory.Build.targets`, `RevitBIMFusion.addin`.
 - [`Docs/Architecture.md`](Docs/Architecture.md) — structure, commands, modules.
 - [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) — TaskFile/ResultFile XML contract.
 - [`Docs/Export.md`](Docs/Export.md) — export algorithm (contract: paths, sheet naming, invariants).

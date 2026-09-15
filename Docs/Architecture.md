@@ -12,7 +12,8 @@ RevitBIMFusion.sln
 ├── WorkerBridge/                   Модуль: интеграция с оркестратором (TaskFile / ResultFile XML)
 ├── AutoDimensionModule/            Модуль: авторазмеры на планах этажей
 ├── ProjectParametersExportModule/  Модуль: экспорт общих параметров в ФОП
-└── VerticalReinforcementModule/    Модуль: армирование стен (каркас)
+├── VerticalReinforcementModule/    Модуль: армирование стен (каркас)
+└── Installer/                      Per-machine MSI (WiX 4) для Revit 2019–2026
 ```
 
 | Категория | Проект | Назначение |
@@ -20,6 +21,7 @@ RevitBIMFusion.sln
 | **Host** | `RevitBIMFusion` | `IExternalApplication`, лента, Composition Root |
 | **Modules** | `DrawingExportModule`, `WorkerBridge`, `AutoDimensionModule`, `ProjectParametersExportModule`, `VerticalReinforcementModule` | Прикладная функциональность плагина |
 | **Infra** | `CommonUtils`, `GeometryUtils`, `RevitUtils` | Стабилизационные и вспомогательные библиотеки без бизнес-логики |
+| **Setup** | `Installer` | Подписанный MSI: `%ProgramData%\Autodesk\Revit\Addins\<year>\` |
 
 ---
 
@@ -73,9 +75,21 @@ public sealed class ExportPdfCommand : RevitApplicationCommand<ExportPdfHandler>
 
 ## Версионирование релизов
 
-Версии решения централизованно задаются по схеме SemVer 2.0.0 в файле `Directory.Build.props`:
+Версии решения централизованно задаются по схеме SemVer 2.0.0 в файле [`Directory.Version.props`](../Directory.Version.props) (импортируется из `Directory.Build.props`):
 - `VersionPrefix`: основной номер версии (`X.Y.Z`).
 - `VersionSuffix`: суффикс пре-релиза (`beta`, `rc`) или пустая строка для стабильного релиза.
 - `AssemblyVersion` и `FileVersion`: четырёхзначные версии сборки (`X.Y.Z.0`).
 
 История изменений каждого релиза ведётся в корневом файле [`CHANGELOG.md`](../CHANGELOG.md) в соответствии со стандартом Keep a Changelog. Процедура выпуска релиза описана в [`CONTRIBUTING.md → Release Versioning & Process`](../CONTRIBUTING.md#release-versioning--process).
+
+---
+
+## MSI-инсталлятор
+
+Дистрибутив — per-machine MSI на WiX 4 (`Installer/`). Один пакет ставит add-in во все годы Revit 2019–2026. Сборка, подпись, инварианты upgrade/uninstall — [`Installer/AGENTS.md`](../Installer/AGENTS.md).
+
+```powershell
+dotnet build Installer/RevitBIMFusion.Installer.wixproj -c Release
+```
+
+MSI **не** собирается вместе с `RevitBIMFusion.sln` (нет `Build.0` в solution-конфигурациях). F5-деплой по-прежнему копирует в `%APPDATA%`; MSI — в `%ProgramData%`.

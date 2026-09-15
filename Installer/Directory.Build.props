@@ -1,0 +1,19 @@
+<Project>
+  <!--
+    Shadows the repo-root Directory.Build.props. WiX SDK uses TargetFramework=native
+    and Configuration Debug/Release; the root file would rewrite TFM to net47/net48
+    on Release.Rxx and break the MSI project.
+  -->
+  <Import Project="..\Directory.Version.props" />
+
+  <PropertyGroup>
+    <EnableNETAnalyzers>false</EnableNETAnalyzers>
+    <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
+    <NuGetAudit>false</NuGetAudit>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <VersionSuffixDash Condition="'$(VersionSuffix)' != ''">-$(VersionSuffix)</VersionSuffixDash>
+    <ProductDisplayName>RevitBIMFusion $(VersionPrefix)$(VersionSuffixDash)</ProductDisplayName>
+  </PropertyGroup>
+</Project>

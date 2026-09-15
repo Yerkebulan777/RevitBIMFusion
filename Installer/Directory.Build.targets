@@ -1,0 +1,3 @@
+<Project>
+  <!-- Shadows repo-root Directory.Build.targets (PolySharp / DeployAddin) so they never run on WiX. -->
+</Project>
