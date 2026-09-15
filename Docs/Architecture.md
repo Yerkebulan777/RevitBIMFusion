@@ -89,7 +89,7 @@ public sealed class ExportPdfCommand : RevitApplicationCommand<ExportPdfHandler>
 Дистрибутив — per-machine MSI на WiX 4 (`Installer/`). Один пакет ставит add-in во все годы Revit 2019–2026. Сборка, подпись, инварианты upgrade/uninstall — [`Installer/AGENTS.md`](../Installer/AGENTS.md).
 
 ```powershell
-dotnet build Installer/RevitBIMFusion.Installer.wixproj -c Release
+dotnet build RevitBIMFusion.sln -c Release.R26
 ```
 
-MSI **не** собирается вместе с `RevitBIMFusion.sln` (нет `Build.0` в solution-конфигурациях). F5-деплой по-прежнему копирует в `%APPDATA%`; MSI — в `%ProgramData%`.
+F5-деплой копирует в `%APPDATA%`; MSI — в `%ProgramData%`.

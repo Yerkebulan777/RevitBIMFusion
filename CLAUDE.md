@@ -43,10 +43,10 @@ dotnet build RevitBIMFusion/RevitBIMFusion.csproj -c "Debug.R23"   # deploys to 
 
 If Revit is running during deployment, restart it so the updated DLL is loaded into memory.
 
-**Release MSI** (all Revit years, per-machine `%ProgramData%\Autodesk\Revit\Addins\<year>\`) — WiX 4, not part of `dotnet build RevitBIMFusion.sln`. Details: [`Installer/AGENTS.md`](Installer/AGENTS.md).
+**Release MSI** — WiX 4 for Revit 2019–2026; solution `Release.R26` only. Details: [`Installer/AGENTS.md`](Installer/AGENTS.md).
 
 ```powershell
-dotnet build Installer/RevitBIMFusion.Installer.wixproj -c Release
+dotnet build RevitBIMFusion.sln -c Release.R26
 # signed: -p:SignThumbprint=<thumbprint>   or   -p:SignPfxPath=cert.pfx
 ```
 

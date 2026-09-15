@@ -13,7 +13,7 @@ Per-machine MSI для Revit 2019, 2023, 2024, 2025, 2026. Конвейер ра
 | `Package.ru-ru.wxl` | Строки UI |
 | `Directory.Build.props` | Отсекает Revit-TFM корня; импортирует версию |
 
-Список годов живёт в `RevitYear` внутри wixproj. Harvest, bind path и `Payload20xx` preprocessor variables строятся из него. WiX не умеет цикл по годам: `Package.wxs` держит явные `Directory Id="Addins20xx"` и `ComponentGroupRef Id="Payload20xx"` — новый год = `RevitYear` + оба списка в `Package.wxs`.
+Список годов живёт в `RevitYear` внутри wixproj. Harvest, bind path и `Payload20xx` preprocessor variables строятся из него. WiX не умеет цикл по годам: `Package.wxs` держит явные `Directory Id="Addins20xx"` и `ComponentGroupRef Id="Payload20xx"` — новый год = `RevitYear` + оба списка в `Package.wxs` (три места, без генератора).
 
 ## Куда ставит
 
@@ -23,23 +23,23 @@ Per-machine MSI для Revit 2019, 2023, 2024, 2025, 2026. Конвейер ра
 
 ## Сборка
 
+MSI в Build только у solution **`Release.R26`** (кросс-годовой пакет; `PreparePayloads` собирает все годы).
+
 ```powershell
-dotnet build Installer/RevitBIMFusion.Installer.wixproj -c Release
+dotnet build RevitBIMFusion.sln -c Release.R26
 ```
 
-Собирает `Release.R19`…`Release.R26` с `PublishAddin=true`, `DeployAddin=false`:
+Артефакты:
 
 - `Installer/bin/x64/Release/ru-RU/RevitBIMFusion.msi`
 - копия `artifacts/RevitBIMFusion-<VersionPrefix>[-suffix].msi`
 
-Проект **не** входит в Build solution-конфигураций `Debug.Rxx` / `Release.Rxx`.
-
 ## Подпись
 
-`SignThumbprint` (сертификат в store) или `SignPfxPath` включает `SignOutput`: сначала `signtool` SHA256 по payload `*.dll`, затем WiX SDK hook `SignMsi` ставит Authenticode на MSI.
+`SignThumbprint` **или** `SignPfxPath` (не оба) включает `SignOutput`: сначала `signtool` SHA256 по payload `*.dll`, затем WiX SDK hook `SignMsi` ставит Authenticode на MSI.
 
 ```powershell
-dotnet build Installer/RevitBIMFusion.Installer.wixproj -c Release -p:SignThumbprint=<thumbprint>
+dotnet build RevitBIMFusion.sln -c Release.R26 -p:SignThumbprint=<thumbprint>
 ```
 
 После подписи MSI не перезаписывать.

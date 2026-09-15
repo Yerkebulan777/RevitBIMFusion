@@ -99,9 +99,9 @@ When cutting a new release:
    dotnet build RevitBIMFusion.sln -c "Debug.R23"
    dotnet build RevitBIMFusion.sln -c "Debug.R26"
    ```
-4. **Build the signed MSI** (Revit 2019–2026, see [`Installer/AGENTS.md`](Installer/AGENTS.md)):
+4. **Build the signed MSI** (see [`Installer/AGENTS.md`](Installer/AGENTS.md)):
    ```powershell
-   dotnet build Installer/RevitBIMFusion.Installer.wixproj -c Release -p:SignThumbprint=<thumbprint>
+   dotnet build RevitBIMFusion.sln -c Release.R26 -p:SignThumbprint=<thumbprint>
    ```
 5. **Commit & Tag**:
    ```powershell

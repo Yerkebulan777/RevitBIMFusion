@@ -91,6 +91,8 @@
   </Target>
 
   <Target Name="SignPayloads" AfterTargets="PreparePayloads" Condition="'$(SignOutput)' == 'true'">
+    <Error Condition="'$(SignThumbprint)' != '' AND '$(SignPfxPath)' != ''"
+           Text="Set either SignThumbprint or SignPfxPath, not both." />
     <ItemGroup>
       <_PayloadSign Include="$(PayloadRoot)\**\*.dll" />
     </ItemGroup>
@@ -99,8 +101,6 @@
 
   <!-- WiX SDK hook (WixToolset.Signing.props SignMsi). InternalSignMsi calls this when SignOutput=true. -->
   <Target Name="SignMsi" Condition="'$(SignOutput)' == 'true'">
-    <Error Condition="'$(SignThumbprint)' == '' AND '$(SignPfxPath)' == ''"
-           Text="SignOutput is true but neither SignThumbprint nor SignPfxPath is set." />
     <Exec Command="&quot;$(SignToolExe)&quot; sign $(_SignToolArgs) &quot;%(SignMsi.FullPath)&quot;" />
   </Target>
 
