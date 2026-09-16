@@ -49,6 +49,7 @@
         <Compile Include="..\AutoDimensionModule\Services\TextLayout\TextLayoutModels.cs" Link="Services\TextLayout\TextLayoutModels.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextOutline.cs" Link="Services\DimensionTextOutline.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PlanOutline.cs" Link="Services\PlanOutline.cs" />
+        <Compile Include="..\AutoDimensionModule\Core\DimensionResult.cs" Link="Core\DimensionResult.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionThresholds.cs" Link="Core\DimensionThresholds.cs" />
         <Compile Include="..\ProjectParametersExportModule\Models\SharedParameterDefinition.cs" Link="ProjectParametersExportModule\SharedParameterDefinition.cs" />
         <Compile Include="..\ProjectParametersExportModule\Services\FopSerializer.cs" Link="ProjectParametersExportModule\FopSerializer.cs" />

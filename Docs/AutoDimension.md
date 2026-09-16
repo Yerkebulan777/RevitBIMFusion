@@ -12,6 +12,8 @@ Ribbon **Auto Dimension** → диалог выбора типов размер�
 - Прямоугольники габаритов размещённого текста (`DetailLine` стиля `11 DIM Place`, вес 1). Прошлые debug-линии этого стиля удаляются при новом запуске.
 - Выделение элементов наружного периметра на виде (`Selection.SetElementIds`).
 
+Итог раскладки (`LabelApply.Summarize` → `ToDimensionResult`) остаётся честным: вид — `Succeeded` / `Partial` / abort. `DimensionResult.Partial` при этом `IsSuccess = true`: TX размеров закоммичена, команда ленты возвращает `Result.Succeeded`, без error report. `Result.Failed` — только `Failure`. `Result.Cancelled` — отмена диалога.
+
 ---
 
 ## Фазы конвейера и транзакции
@@ -80,7 +82,7 @@ Ribbon **Auto Dimension** → диалог выбора типов размер�
 - Пока выноска на типе выключена, Revit возвращает off-line `TextPosition` на линию размера.
 - Во время Apply прочие настройки типа (`DIM_LEADER_TYPE`, `DIM_LEADER_DISPLAY_CONDITION`, shoulder, стрелка) не меняются. Перед каждым off-line сегментом идемпотентно повторяется только `DIM_LEADER = 1` — ядро может сбросить флаг; кешировать по типу нельзя.
 - Отмена записи компоненты — `TransactionHelper.TrySubTransaction` внутри охватывающей TX `Auto Dimension`: компонента применяется целиком, отказ откатывает её к snapshot. Откат вложенной области не откатывает всю команду; сбой восстановления или неожиданная зависимость между компонентами отменяют внешнюю TX размеров.
-- Успех команды — только `AppliedValidated` всех целевых компонент с подтверждёнными предпочтениями. `PreferencesUnproven` и неподтверждённый путь выноски не маскируются общим `Success`. После regen читается `TextPosition`; `LeaderPathVerified` только если elbow и end прочитаны достоверно. Иначе прогноз полки не входит в post-Apply геометрию.
+- Успех раскладки (`LabelViewApplyResult.Succeeded`) — только `AppliedValidated` всех целевых компонент с подтверждёнными предпочтениями. `PreferencesUnproven` и неподтверждённый путь выноски не маскируются общим `Succeeded`. После regen читается `TextPosition`; `LeaderPathVerified` только если elbow и end прочитаны достоверно. Иначе прогноз полки не входит в post-Apply геометрию. `DimensionResult.Partial` имеет `IsSuccess = true`, чтобы команда ленты не вернула `Result.Failed`.
 
 Порядок off-line записи: `DIM_LEADER = 1` → `HasLeader = true` только если сегментов ≤ 1 и не Revit 2019 → `TextPosition`.
 
