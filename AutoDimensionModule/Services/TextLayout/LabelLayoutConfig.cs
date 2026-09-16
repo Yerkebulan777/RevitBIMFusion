@@ -1,0 +1,49 @@
+using RevitUtils.Helpers;
+
+namespace AutoDimensionModule.Services.TextLayout;
+
+internal readonly record struct LabelMetrics(double GlyphHeight, double GlyphWidth, double ProxyWidth, double ProxyHeight, double BottomOffset);
+
+internal static class LabelLayoutConfig
+{
+    internal const double FontAspectRatio = 0.75;
+    internal const double SampleCharCount = 3.5;
+
+    internal const double HorizontalClearanceSheetMm = 1.0;
+    internal const double VerticalClearanceSheetMm = 1.0;
+    internal const double FitClearanceSheetMm = 0.5;
+    internal const double TerminalGapSheetMm = 0.5;
+    internal const double RowGapSheetMm = 0.5;
+    internal const double OrderToleranceSheetMm = 0.1;
+
+    internal const double GeometryToleranceFt = 1e-9;
+    internal const double ApplyToleranceFt = 1e-4;
+
+    internal const int TerminalPhaseASteps = 5;
+    internal const int PreferredRows = 3;
+    internal const int ReserveRows = 6;
+    internal const int AlongShiftVariants = 3;
+
+    internal const int InitialCandidates = 16;
+    internal const int ExpandedCandidates = 48;
+    internal const int SmallGroupSize = 24;
+    internal const int ComponentBudgetMs = 30;
+    internal const int ViewBudgetMs = 500;
+    internal const long NodeLimit = 100_000;
+    internal const long MaxPreparationChecks = 1_000_000;
+
+    internal static double SheetMmToModelFt(double sheetMm, int viewScale) => UnitManager.MmToFoot(sheetMm * viewScale);
+
+    internal static LabelMetrics CreateMetrics(double glyphHeight, int viewScale)
+    {
+        if (viewScale <= 0 || !(glyphHeight > 0) || double.IsInfinity(glyphHeight))
+        {
+            throw new InvalidOperationException("Не читается TEXT_SIZE (или ≤ 0).");
+        }
+
+        double horizontalClearance = SheetMmToModelFt(HorizontalClearanceSheetMm, viewScale);
+        double verticalClearance = SheetMmToModelFt(VerticalClearanceSheetMm, viewScale);
+        double glyphWidth = glyphHeight * FontAspectRatio * SampleCharCount;
+        return new LabelMetrics(glyphHeight, glyphWidth, glyphWidth + (2 * horizontalClearance), glyphHeight + (2 * verticalClearance), verticalClearance);
+    }
+}

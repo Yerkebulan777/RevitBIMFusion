@@ -10,14 +10,19 @@
 
 ## Аналитический габарит текста
 
-Revit API не предоставляет точный bounding box размерного текста. Габарит вычисляется аналитически по параметру `TEXT_SIZE` типа размера (`DimensionTextGlyphs.Resolve`) без создания временных элементов `TextNote` и без транзакций:
+Revit API не предоставляет точный bounding box размерного текста. Целевой габарит — нормализованный proxy без измерения фактической строки (`DimensionTextGlyphs.Resolve` → `LabelLayoutConfig.CreateMetrics`). Сохраняемые подписи окружения берут тот же путь через `DimensionLabelMetrics`.
 
-- **Высота глифа:** `TEXT_SIZE × view.Scale`.
-- **Высота рамки (`h`):** `высота глифа × (1 + 2 × 0.4)` (запас задан долей высоты `ClearanceRatio` = 0.4).
-- **Ширина рамки (`w`):** эталон из 3 символов `3 × высота глифа × 0.75` (`FontAspectRatio` = 0.75).
-- Фактический текст сегмента не читается; если `TEXT_SIZE ≤ 0` — прогон прерывается с ошибкой.
+```text
+glyphHeight = TEXT_SIZE × view.Scale
+glyphWidth  = glyphHeight × FontAspectRatio × 3.5
+proxyWidth  = glyphWidth + 2 × horizontalClearance
+proxyHeight = glyphHeight + 2 × verticalClearance
+```
 
-Точка `TextPosition` в Revit соответствует низу по центру глифа. Proxy-рамка текста центрируется относительно этой точки и преобразуется в нативный `Autodesk.Revit.DB.Outline` на секущей плоскости плана (`cutZ ± 5` фут).
+- `TEXT_SIZE` — в единицах модели; clearance — листовой зазор с каждой стороны (мм листа × масштаб → футы). Коэффициенты и допуски — `LabelLayoutConfig` (`FontAspectRatio` = 0.75, `SampleCharCount` = 3.5, `HorizontalClearanceSheetMm` / `VerticalClearanceSheetMm` = 1).
+- Фактический `ValueString`, prefix/suffix/above/below не меняют ширину и высоту proxy. Если `TEXT_SIZE` отсутствует, нечисловой или ≤ 0 — расчёт останавливается с диагностикой.
+- Точка `TextPosition` — низ середины глифа. Центр рамки: `TextPosition + TextUp × glyphHeight / 2` (`TextUp = BasisZ × Axis`; предпочтительная сторона `V` текст не переворачивает). `BottomOffset` = вертикальный clearance. Proxy уже включает зазор: повторно раздувать рамки на тот же clearance нельзя.
+- AABB — `TextOutline.ToOutline` на секущей плоскости плана (`cutZ ± 5` фут).
 
 Координаты:
 - `u` — вдоль линии размера;

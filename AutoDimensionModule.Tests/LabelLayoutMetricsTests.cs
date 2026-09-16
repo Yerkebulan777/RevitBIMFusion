@@ -1,0 +1,121 @@
+using AutoDimensionModule.Services;
+using AutoDimensionModule.Services.TextLayout;
+using Xunit;
+
+namespace AutoDimensionModule.Tests;
+
+public sealed class LabelLayoutMetricsTests
+{
+    [Theory]
+    [InlineData(50)]
+    [InlineData(100)]
+    public void RelativeGapsMatchAcrossViewScales(int viewScale)
+    {
+        const double paperTextSizeFt = 0.0082021;
+        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(paperTextSizeFt * viewScale, viewScale);
+        double glyphHeight = paperTextSizeFt * viewScale;
+
+        Assert.Equal(glyphHeight * LabelLayoutConfig.FontAspectRatio * LabelLayoutConfig.SampleCharCount, metrics.GlyphWidth, 9);
+        Assert.Equal(3.5, LabelLayoutConfig.SampleCharCount, 9);
+        Assert.Equal(LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.HorizontalClearanceSheetMm, viewScale) / glyphHeight, (metrics.ProxyWidth - metrics.GlyphWidth) / (2 * glyphHeight), 9);
+        Assert.Equal(LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.VerticalClearanceSheetMm, viewScale) / glyphHeight, metrics.BottomOffset / glyphHeight, 9);
+        Assert.Equal(metrics.GlyphHeight + (2 * metrics.BottomOffset), metrics.ProxyHeight, 9);
+    }
+
+    [Fact]
+    public void ProxyIncludesClearanceOnce()
+    {
+        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 2, viewScale: 100);
+        double clearance = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.HorizontalClearanceSheetMm, 100);
+        Assert.Equal(metrics.GlyphWidth + (2 * clearance), metrics.ProxyWidth, 9);
+        Assert.Equal(2 + (2 * metrics.BottomOffset), metrics.ProxyHeight, 9);
+    }
+
+    [Fact]
+    public void ProxySizeIgnoresDisplayText()
+    {
+        LabelMetrics first = LabelLayoutConfig.CreateMetrics(glyphHeight: 2, viewScale: 50);
+        LabelMetrics second = LabelLayoutConfig.CreateMetrics(glyphHeight: 2, viewScale: 50);
+        Assert.Equal(first, second);
+        Assert.Equal(2 * LabelLayoutConfig.FontAspectRatio * 3.5, first.GlyphWidth, 9);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void InvalidGlyphHeightStopsCalculation(double glyphHeight)
+    {
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => LabelLayoutConfig.CreateMetrics(glyphHeight, viewScale: 100));
+        Assert.Contains("TEXT_SIZE", error.Message);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void InvalidViewScaleStopsCalculation(int viewScale)
+    {
+        Assert.Throws<InvalidOperationException>(() => LabelLayoutConfig.CreateMetrics(glyphHeight: 1, viewScale));
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(-1, 0)]
+    [InlineData(0, 1)]
+    [InlineData(0, -1)]
+    public void ProxyCenterUsesGlyphHeightForBothAxesAndSigns(double alongX, double alongY)
+    {
+        XYZ textPoint = new(10, 20, 0);
+        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 4, viewScale: 100);
+        var glyphs = new TextGlyphMetrics(metrics.ProxyWidth, metrics.ProxyHeight, metrics.BottomOffset);
+
+        TextOutline outline = glyphs.CreateProxyOutline(textPoint, new XYZ(alongX, alongY, 0));
+        Assert.Equal(textPoint, outline.TextPoint);
+        Assert.Equal(metrics.BottomOffset, outline.BottomOffset, 9);
+        Assert.Equal(metrics.ProxyWidth, outline.Width, 9);
+        Assert.Equal(metrics.ProxyHeight, outline.Height, 9);
+        Assert.Equal(4, outline.GlyphHeight, 9);
+
+        bool horizontal = Math.Abs(alongX) >= Math.Abs(alongY);
+        if (horizontal)
+        {
+            Assert.Equal(10, outline.Center.X, 9);
+            Assert.Equal(22, outline.Center.Y, 9);
+        }
+        else
+        {
+            Assert.Equal(8, outline.Center.X, 9);
+            Assert.Equal(20, outline.Center.Y, 9);
+        }
+    }
+
+    [Fact]
+    public void ToOutlineDoesNotInflateClearanceAgain()
+    {
+        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 4, viewScale: 100);
+        var glyphs = new TextGlyphMetrics(metrics.ProxyWidth, metrics.ProxyHeight, metrics.BottomOffset);
+        Outline box = glyphs.CreateProxyOutline(new XYZ(10, 20, 0), XYZ.BasisX).ToOutline(5);
+
+        Assert.Equal(10 - (metrics.ProxyWidth / 2), box.MinimumPoint.X, 9);
+        Assert.Equal(20 - metrics.BottomOffset, box.MinimumPoint.Y, 9);
+        Assert.Equal(10 + (metrics.ProxyWidth / 2), box.MaximumPoint.X, 9);
+        Assert.Equal(20 + 4 + metrics.BottomOffset, box.MaximumPoint.Y, 9);
+    }
+
+    [Fact]
+    public void PreferredSideDoesNotFlipGlyphUp()
+    {
+        var origin = new LabelPoint(0, 0);
+        LayoutLabel plusV = new(0, 0, 0, 10, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, 0.4);
+        LayoutLabel minusV = plusV with { Normal = new LabelPoint(0, -1) };
+
+        LabelCandidate plus = LabelCandidates.Default(plusV);
+        LabelCandidate minus = LabelCandidates.Default(minusV);
+
+        Assert.Equal(plus.Box, minus.Box);
+        Assert.Equal(plus.Position, minus.Position);
+        Assert.Equal(-0.4, plus.Box.MinY, 8);
+        Assert.Equal(0.6, plus.Box.MaxY, 8);
+    }
+}
