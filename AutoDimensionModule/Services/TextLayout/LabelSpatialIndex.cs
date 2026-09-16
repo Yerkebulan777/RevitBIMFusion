@@ -3,6 +3,8 @@ internal sealed class LabelSpatialIndex(double cellSize)
 {
     private const int MaxCells = 256;
     private readonly double _cellSize = Math.Max(cellSize, 1e-6);
+
+    internal static LabelSpatialIndex ForLabels(double height) => new(height * 8);
     private readonly Dictionary<(long X, long Y), List<int>> _cells = [];
     private readonly Dictionary<int, LabelBox> _boxes = [];
     private readonly List<int> _oversized = [];

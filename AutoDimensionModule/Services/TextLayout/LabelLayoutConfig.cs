@@ -71,23 +71,26 @@ internal static class LabelLayoutConfig
     }
 }
 
-internal readonly record struct LabelSearchRange(int MaxRows, int MaxTerminalRows, int MaxTerminalSteps, int MaxCandidates)
+internal readonly record struct LabelSearchRange(string Name, int MaxRows, int MaxTerminalRows, int MaxTerminalSteps, int MaxCandidates)
 {
     internal int CandidateCap => Math.Min(MaxCandidates, LabelLayoutConfig.MaxCandidatesPerLabel);
 
     internal static LabelSearchRange Standard { get; } = new(
+        "Standard",
         LabelLayoutConfig.ReserveRows,
         LabelLayoutConfig.PreferredRows,
         LabelLayoutConfig.TerminalPhaseASteps,
         LabelLayoutConfig.ExpandedCandidates);
 
     internal static LabelSearchRange Recovery { get; } = new(
+        "Recovery",
         LabelLayoutConfig.RecoveryRows,
         LabelLayoutConfig.RecoveryTerminalRows,
         LabelLayoutConfig.RecoveryTerminalSteps,
         LabelLayoutConfig.RecoveryCandidates);
 
     internal static LabelSearchRange Wide { get; } = new(
+        "Wide",
         LabelLayoutConfig.RecoveryWideRows,
         LabelLayoutConfig.RecoveryWideTerminalRows,
         LabelLayoutConfig.RecoveryWideTerminalSteps,

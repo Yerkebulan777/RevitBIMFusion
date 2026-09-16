@@ -85,6 +85,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             environmentBoxes.AddRange(pending.Obstacles);
         }
 
+        var applyTime = Stopwatch.StartNew();
         bool abort = false;
         foreach (LabelComponentPlan plan in result.Plans)
         {
@@ -107,6 +108,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             abort = true;
         }
 
+        applyTime.Stop();
         LabelViewApplyResult view = LabelApply.Summarize(componentResults, abort);
         if (!view.AbortTransaction)
         {
@@ -123,7 +125,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             }
         }
 
-        string message = $"Раскладка: {_pending.Count} текстов, {solveTime.Elapsed.TotalMilliseconds:F1} мс расчёта, {result.VisitedNodes} узлов поиска, {result.LimitedGroups} групп с лимитом, {view.UnresolvedCount} текстов требуют проверки, Apply {(view.Succeeded ? "AppliedValidated" : view.Partial ? "частичный" : "отказ")}.";
+        string message = $"Раскладка: {_pending.Count} текстов, {solveTime.Elapsed.TotalMilliseconds:F1} мс расчёта, Apply {applyTime.Elapsed.TotalMilliseconds:F1} мс / {result.Plans.Count} комп., {result.VisitedNodes} узлов поиска, {result.LimitedGroups} групп с лимитом, {view.UnresolvedCount} текстов требуют проверки, Apply {(view.Succeeded ? "AppliedValidated" : view.Partial ? "частичный" : "отказ")}.";
         foreach (LabelTextDiagnostic diagnostic in result.Records)
         {
             if (diagnostic.RejectReason == LabelRejectReason.None && diagnostic.SelectedCandidate.Length == 0)

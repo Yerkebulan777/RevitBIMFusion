@@ -74,10 +74,15 @@ internal static class LabelClassifier
     internal static bool[] PinFreeLongs(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<LabelRole> roles, IReadOnlyList<LabelCandidate> staff, IReadOnlyList<IReadOnlyList<LabelBox>> obstacles)
     {
         var pinned = new bool[labels.Count];
-        var envelopes = new LabelBox[labels.Count];
+        if (labels.Count == 0)
+        {
+            return pinned;
+        }
+
+        var index = LabelSpatialIndex.ForLabels(labels[0].Height);
         for (int i = 0; i < labels.Count; i++)
         {
-            envelopes[i] = staff[i].Envelope;
+            index.Add(i, staff[i].Envelope);
         }
 
         for (int i = 0; i < labels.Count; i++)
@@ -88,14 +93,9 @@ internal static class LabelClassifier
             }
 
             LabelCandidate self = staff[i];
-            LabelBox reach = envelopes[i].Expand(LabelLayoutConfig.GeometryToleranceFt);
-            bool blocked = ObstacleHits(self, obstacles[i]);
-            for (int j = 0; j < labels.Count && !blocked; j++)
-            {
-                blocked = j != i && reach.Intersects(envelopes[j]) && LabelGeometry.Conflicts(self, staff[j]);
-            }
-
-            pinned[i] = !blocked;
+            LabelBox reach = self.Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt);
+            pinned[i] = !ObstacleHits(self, obstacles[i])
+                && index.Visit(reach, id => id == i || !LabelGeometry.Conflicts(self, staff[id]));
         }
 
         return pinned;

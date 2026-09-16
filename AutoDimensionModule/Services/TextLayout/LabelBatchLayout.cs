@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using CommonUtils.Logging;
+using Microsoft.Extensions.Logging;
 
 namespace AutoDimensionModule.Services.TextLayout;
 internal static class LabelBatchLayout
@@ -39,6 +41,11 @@ internal static class LabelBatchLayout
             return new LabelLayoutResult(batch.Placements, 0, 0, 0, false, []);
         }
 
+        // ponytail: write before heavy phases / large PlaceGroup so a hang still leaves a marker on disk
+        var logger = LogManager.ResolveLogger();
+        void Log(string message) => logger.Write(DateTime.Now, LogLevel.Information, nameof(LabelBatchLayout), message, null);
+
+        Log("Layout: " + labels.Count + " labels, budget " + searchBudget.TotalMilliseconds.ToString("F0") + " ms");
         Classify(batch);
         List<List<int>>? groups = null;
         foreach (var range in LabelSearchRange.Stages)
@@ -49,8 +56,12 @@ internal static class LabelBatchLayout
                 break;
             }
 
+            Log(range.Name + " start");
+            var phase = Stopwatch.StartNew();
+            long checksBefore = batch.Checks;
             if (!FillCandidates(batch, range, first))
             {
+                Log(range.Name + " FillCandidates " + phase.ElapsedMilliseconds + "ms, " + (batch.Checks - checksBefore) + " checks (limit)");
                 if (first)
                 {
                     return new LabelLayoutResult(batch.Placements, labels.Count, 1, 0, false, UnresolvedAll(batch, LabelSolveStatus.UnresolvedResourceLimit));
@@ -59,9 +70,12 @@ internal static class LabelBatchLayout
                 break;
             }
 
+            Log(range.Name + " FillCandidates " + phase.ElapsedMilliseconds + "ms, " + (batch.Checks - checksBefore) + " checks");
+            phase.Restart();
             var next = Group(batch, limitTime: first);
             if (next == null)
             {
+                Log(range.Name + " Group limit " + phase.ElapsedMilliseconds + "ms");
                 if (first)
                 {
                     return new LabelLayoutResult(batch.Placements, labels.Count, 1, 0, false, UnresolvedAll(batch, LabelSolveStatus.UnresolvedResourceLimit));
@@ -70,8 +84,11 @@ internal static class LabelBatchLayout
                 break;
             }
 
+            Log(range.Name + " Group " + next.Count + " groups, " + phase.ElapsedMilliseconds + "ms");
+            phase.Restart();
+            PlaceGroups(batch, next);
+            Log(range.Name + " PlaceGroups " + phase.ElapsedMilliseconds + "ms");
             groups = next;
-            PlaceGroups(batch, groups);
         }
 
         if (groups is null)
@@ -112,7 +129,7 @@ internal static class LabelBatchLayout
             var fixedBoxes = batch.Obstacles[i];
             if (!batch.Indexes.TryGetValue(fixedBoxes, out var index))
             {
-                index = new LabelSpatialIndex(label.Height * 8);
+                index = LabelSpatialIndex.ForLabels(label.Height);
                 for (var j = 0; j < fixedBoxes.Count; j++)
                 {
                     index.Add(j, fixedBoxes[j]);
@@ -197,6 +214,11 @@ internal static class LabelBatchLayout
             for (var i = 0; i < group.Count; i++)
             {
                 batch.Placements[group[i]] = null;
+            }
+
+            if (group.Count > GroupSize)
+            {
+                LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(LabelBatchLayout), "PlaceGroup start size " + group.Count, null);
             }
 
             Assign(batch, group, PlaceGroup(batch, group));
@@ -336,6 +358,7 @@ internal static class LabelBatchLayout
             members.Add(i);
         }
 
+        var tol = LabelLayoutConfig.GeometryToleranceFt;
         foreach (var members in chains.Values)
         {
             if (members.Count < 2)
@@ -343,41 +366,56 @@ internal static class LabelBatchLayout
                 continue;
             }
 
-            members.Sort((left, right) =>
-            {
-                var sequence = batch.Labels[left].Sequence.CompareTo(batch.Labels[right].Sequence);
-                return sequence != 0 ? sequence : Compare(batch.Labels[left], batch.Labels[right]);
-            });
-
             var ranges = new (double Min, double Max)[members.Count];
+            var order = new int[members.Count];
             for (var i = 0; i < members.Count; i++)
             {
                 ranges[i] = AlongRange(batch, members[i]);
+                order[i] = i;
             }
 
-            for (var i = 0; i < members.Count; i++)
+            Array.Sort(order, (left, right) =>
             {
-                for (var j = i + 1; j < members.Count; j++)
+                var min = ranges[left].Min.CompareTo(ranges[right].Min);
+                return min != 0 ? min : left.CompareTo(right);
+            });
+
+            var active = new List<int>(members.Count);
+            foreach (var current in order)
+            {
+                for (var a = active.Count - 1; a >= 0; a--)
                 {
-                    if (++batch.Checks > MaxPreparationChecks || (limitTime && batch.Preparation.ElapsedMilliseconds > LabelLayoutConfig.ViewBudgetMs))
+                    if (ranges[active[a]].Max <= ranges[current].Min + tol)
+                    {
+                        active.RemoveAt(a);
+                    }
+                }
+
+                for (var a = 0; a < active.Count; a++)
+                {
+                    if (++batch.Checks > MaxPreparationChecks)
                     {
                         return false;
                     }
 
-                    if (batch.Labels[members[i]].Sequence == batch.Labels[members[j]].Sequence)
+                    // ponytail: ElapsedMilliseconds every pair is expensive; sample every 256
+                    if (limitTime && (batch.Checks & 255) == 0 && batch.Preparation.ElapsedMilliseconds > LabelLayoutConfig.ViewBudgetMs)
+                    {
+                        return false;
+                    }
+
+                    var previous = active[a];
+                    if (batch.Labels[members[previous]].Sequence == batch.Labels[members[current]].Sequence)
                     {
                         continue;
                     }
 
-                    if (ranges[i].Max <= ranges[j].Min + LabelLayoutConfig.GeometryToleranceFt)
-                    {
-                        continue;
-                    }
-
-                    var left = Root(parents, members[i]);
-                    var right = Root(parents, members[j]);
+                    var left = Root(parents, members[previous]);
+                    var right = Root(parents, members[current]);
                     parents[left] = right;
                 }
+
+                active.Add(current);
             }
         }
 
@@ -687,7 +725,7 @@ internal static class LabelBatchLayout
             for (var start = 0; start < group.Count && batch.Remaining > TimeSpan.Zero; start += GroupSize)
             {
                 var count = Math.Min(GroupSize, group.Count - start);
-                var options = LocalOptions(batch, group, choices, start);
+                var (options, sourceIndexes) = LocalOptions(batch, group, choices, start);
                 var result = Search(batch, options, new int[count]);
                 nodes += result.VisitedNodes;
                 if (result.Status is LabelSolveStatus.FeasibleTimeLimited or LabelSolveStatus.UnresolvedTimeLimit)
@@ -707,15 +745,7 @@ internal static class LabelBatchLayout
                 var trial = (int[])choices.Clone();
                 for (var j = 0; j < count; j++)
                 {
-                    var candidate = options[j][result.Choices[j]];
-                    var source = batch.Candidates[group[start + j]];
-                    for (var k = 0; k < source.Count; k++)
-                    {
-                        if (ReferenceEquals(source[k], candidate))
-                        {
-                            trial[start + j] = k;
-                        }
-                    }
+                    trial[start + j] = sourceIndexes[j][result.Choices[j]];
                 }
 
                 if (!AssignmentValid(batch, group, trial))
@@ -781,7 +811,7 @@ internal static class LabelBatchLayout
         return chosen;
     }
 
-    private static IReadOnlyList<LabelCandidate>[] LocalOptions(Batch batch, List<int> group, int[] choices, int start)
+    private static (IReadOnlyList<LabelCandidate>[] Options, IReadOnlyList<int>[] SourceIndexes) LocalOptions(Batch batch, List<int> group, int[] choices, int start)
     {
         var count = Math.Min(GroupSize, group.Count - start);
         var fixedCandidates = new LabelCandidate[group.Count];
@@ -797,19 +827,23 @@ internal static class LabelBatchLayout
         }
 
         var options = new IReadOnlyList<LabelCandidate>[count];
+        var sourceIndexes = new IReadOnlyList<int>[count];
         for (var i = 0; i < count; i++)
         {
             var id = group[start + i];
             IReadOnlyList<LabelCandidate> source = batch.Candidates[id];
-            LabelCandidate current = source[choices[start + i]];
+            int currentIndex = choices[start + i];
+            LabelCandidate current = source[currentIndex];
             var valid = new List<LabelCandidate> { current };
-            foreach (var candidate in source)
+            var indexes = new List<int> { currentIndex };
+            for (var k = 0; k < source.Count; k++)
             {
-                if (ReferenceEquals(candidate, current))
+                if (k == currentIndex)
                 {
                     continue;
                 }
 
+                var candidate = source[k];
                 var blocked = false;
                 for (var other = 0; other < group.Count; other++)
                 {
@@ -828,13 +862,15 @@ internal static class LabelBatchLayout
                 if (!blocked)
                 {
                     valid.Add(candidate);
+                    indexes.Add(k);
                 }
             }
 
             options[i] = valid;
+            sourceIndexes[i] = indexes;
         }
 
-        return options;
+        return (options, sourceIndexes);
     }
 
     private static LabelComponentPlan Plan(string[] keys, LabelCandidate? [] chosen, GroupPlacement placed)
