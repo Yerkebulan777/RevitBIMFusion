@@ -169,6 +169,103 @@ public sealed class LabelGroupSolverTests
         Assert.Equal(new[] { 1 }, result.Choices);
         Assert.True(result.PreferencesUnproven);
         Assert.Equal(0, result.ProvenObjectivePrefix);
+        Assert.Contains("OppositeSide", result.UnprovenReason);
+    }
+
+    [Fact]
+    public void SolveTimeoutAfterPreferredAndPhaseADoesNotMarkPreferencesUnproven()
+    {
+        LabelCandidate preferred = Candidate(0, 4, offset: 2) with
+        {
+            Side = 1,
+            Kind = LabelKind.InnerShort
+        };
+        LabelCandidate opposite = Candidate(0, -4, offset: 1) with
+        {
+            Side = -1,
+            Kind = LabelKind.InnerShort
+        };
+        IReadOnlyList<LabelCandidate>[] candidates = [[preferred, opposite]];
+        LabelSolveResult result = LabelGroupSolver.Solve(candidates, [0], TimeSpan.Zero, 100);
+        Assert.Equal(LabelSolveStatus.FeasibleTimeLimited, result.Status);
+        Assert.Equal(new[] { 0 }, result.Choices);
+        Assert.False(result.PreferencesUnproven);
+        Assert.True(result.ProvenObjectivePrefix >= 2);
+        Assert.Equal(string.Empty, result.UnprovenReason);
+    }
+
+    [Fact]
+    public void SolveTimeoutWithPhaseBMarksPreferencesUnproven()
+    {
+        LabelCandidate phaseA = Candidate(0, 0) with
+        {
+            Kind = LabelKind.TerminalShort,
+            Phase = 0,
+            Step = 1,
+            Side = 1
+        };
+        LabelCandidate phaseB = Candidate(8, 4, offset: 3) with
+        {
+            Kind = LabelKind.TerminalShort,
+            Phase = 1,
+            Step = 0,
+            Side = 1
+        };
+        IReadOnlyList<LabelCandidate>[] candidates = [[phaseA, phaseB]];
+        LabelSolveResult result = LabelGroupSolver.Solve(candidates, [1], TimeSpan.Zero, 100);
+        Assert.Equal(LabelSolveStatus.FeasibleTimeLimited, result.Status);
+        Assert.Equal(new[] { 1 }, result.Choices);
+        Assert.True(result.PreferencesUnproven);
+        Assert.True(result.ProvenObjectivePrefix < 2);
+        Assert.Contains("PhaseB", result.UnprovenReason);
+    }
+
+    [Fact]
+    public void SolveProvenPhaseAImpossibleAllowsPhaseBWithoutPreferencesUnproven()
+    {
+        LabelCandidate phaseA = Candidate(0, 0) with
+        {
+            Kind = LabelKind.TerminalShort,
+            Phase = 0,
+            Step = 1,
+            Side = 1,
+            TextKey = "t"
+        };
+        LabelCandidate phaseB = Candidate(8, 4, offset: 3) with
+        {
+            Kind = LabelKind.TerminalShort,
+            Phase = 1,
+            Step = 0,
+            Side = 1,
+            TextKey = "t"
+        };
+        LabelCandidate blocker = Candidate(0, 0) with
+        {
+            Kind = LabelKind.Fit,
+            Side = 1,
+            TextKey = "b"
+        };
+        IReadOnlyList<LabelCandidate>[] candidates = [[phaseA, phaseB], [blocker]];
+        LabelSolveResult result = Solve(candidates);
+        Assert.Equal(LabelSolveStatus.Optimal, result.Status);
+        Assert.Equal(new[] { 1, 0 }, result.Choices);
+        Assert.False(result.PreferencesUnproven);
+        Assert.Equal(8, result.ProvenObjectivePrefix);
+    }
+
+    [Fact]
+    public void SolveTimeoutWithOnlyOppositeInPoolDoesNotMarkUnproven()
+    {
+        LabelCandidate opposite = Candidate(0, -4, offset: 1) with
+        {
+            Side = -1,
+            Kind = LabelKind.InnerShort
+        };
+        IReadOnlyList<LabelCandidate>[] candidates = [[opposite]];
+        LabelSolveResult result = LabelGroupSolver.Solve(candidates, [0], TimeSpan.Zero, 100);
+        Assert.Equal(LabelSolveStatus.FeasibleTimeLimited, result.Status);
+        Assert.False(result.PreferencesUnproven);
+        Assert.True(result.ProvenObjectivePrefix >= 1);
     }
 
     [Fact]

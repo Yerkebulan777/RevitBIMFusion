@@ -90,6 +90,8 @@ public class LabelBatchLayoutTests
         LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles, TimeSpan.FromMilliseconds(500));
         Assert.Equal(0, result.UnresolvedCount);
         Assert.Equal(-1, result.Placements[1]!.Side);
+        Assert.False(result.PreferencesUnproven);
+        Assert.False(Assert.Single(result.Plans).PreferencesUnproven);
         AssertClear(result);
     }
 
@@ -177,6 +179,21 @@ public class LabelBatchLayoutTests
         Assert.True(timer.Elapsed < TimeSpan.FromSeconds(5), $"Pathological component took {timer.Elapsed}.");
         Assert.True(result.VisitedNodes <= LabelLayoutConfig.NodeLimit * 4);
         Assert.True(result.LimitedGroups >= 1 || result.UnresolvedCount > 0);
+    }
+
+    [Fact]
+    public void LargeComponentDoesNotMarkPreferencesUnprovenWhenPreferredIsImpossible()
+    {
+        LayoutLabel[] labels = [.. Enumerable.Range(0, LabelLayoutConfig.SmallGroupSize + 1).Select(i => Short(i, i * 5.0, 0, i))];
+        Assert.True(labels.Length > LabelLayoutConfig.SmallGroupSize);
+        IReadOnlyList<LabelBox> blocked = [new LabelBox(-50, 1, 50, 50)];
+        IReadOnlyList<IReadOnlyList<LabelBox>> obstacles = Enumerable.Repeat(blocked, labels.Length).ToArray();
+        LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles, TimeSpan.FromMilliseconds(LabelLayoutConfig.ViewBudgetMs));
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.Contains(result.Placements, candidate => candidate!.Side < 0);
+        Assert.False(result.PreferencesUnproven);
+        Assert.All(result.Plans, plan => Assert.False(plan.PreferencesUnproven));
+        AssertClear(result);
     }
 
     [Fact]

@@ -75,7 +75,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         {
             if (abort)
             {
-                componentResults.Add(new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.NotApplied, plan.PreferencesUnproven, false, plan.TextKeys));
+                componentResults.Add(new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.NotApplied, plan.PreferencesUnproven, false, plan.TextKeys, UnprovenReason: plan.UnprovenReason));
                 continue;
             }
 
@@ -109,6 +109,19 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         }
 
         string message = $"Раскладка: {_pending.Count} текстов, {solveTime.Elapsed.TotalMilliseconds:F1} мс расчёта, {result.VisitedNodes} узлов поиска, {result.LimitedGroups} групп с лимитом, {view.UnresolvedCount} текстов требуют проверки, Apply {(view.Succeeded ? "AppliedValidated" : view.Partial ? "частичный" : "отказ")}.";
+        if (view.PreferencesUnproven)
+        {
+            foreach (LabelComponentPlan plan in result.Plans)
+            {
+                if (!plan.PreferencesUnproven)
+                {
+                    continue;
+                }
+
+                message += $" Компонента {plan.ComponentKey}: {plan.UnprovenReason}";
+            }
+        }
+
         LogManager.ResolveLogger().Write(DateTime.Now, view.Succeeded ? LogLevel.Information : LogLevel.Warning, nameof(DimensionTextLayoutSession), message, null);
         return view;
     }
@@ -122,7 +135,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         {
             if (!_byKey.TryGetValue(plan.TextKeys[i], out PendingText? pending))
             {
-                return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ApplyFailure, plan.PreferencesUnproven, false, plan.TextKeys);
+                return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ApplyFailure, plan.PreferencesUnproven, false, plan.TextKeys, UnprovenReason: plan.UnprovenReason);
             }
 
             pendingItems[i] = pending;

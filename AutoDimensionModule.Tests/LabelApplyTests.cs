@@ -105,7 +105,11 @@ public sealed class LabelApplyTests
     {
         LabelCandidate chosen = Moved("c:0", 0, 0, 4);
         LabelCandidate snapshot = Staff("c:0", 0, 0);
-        LabelComponentPlan plan = Plan("g", [chosen]) with { PreferencesUnproven = true };
+        LabelComponentPlan plan = Plan("c:0", [chosen]) with
+        {
+            PreferencesUnproven = true,
+            UnprovenReason = "SearchStatus=FeasibleTimeLimited; size=1; VisitedNodes=0; limited=True; OppositeSide=1; PhaseB=0; ProvenObjectivePrefix=0; OppositeSide выбран, допустимость preferred side не доказана."
+        };
         LabelApplyComponentResult result = LabelApply.Decide(plan, [snapshot], [chosen], [true], [[]], []);
         Assert.Equal(LabelApplyStatus.AppliedValidated, result.Status);
         Assert.True(result.PreferencesUnproven);
@@ -113,6 +117,9 @@ public sealed class LabelApplyTests
         Assert.False(view.Succeeded);
         Assert.True(view.Partial);
         Assert.Contains("недоказанными предпочтениями", view.Message);
+        Assert.Contains("Элементы:", view.Message);
+        Assert.Contains("c:0", view.Message);
+        Assert.Contains("SearchStatus=", view.Message);
     }
 
     [Fact]

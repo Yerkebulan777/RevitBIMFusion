@@ -97,6 +97,14 @@ internal static class LabelGroupSolver
         private long _visitedNodes;
         private bool _timeLimited;
         private bool _resourceLimited;
+        private int _maxOpposite = int.MaxValue;
+        private int _maxPhaseB = int.MaxValue;
+        private bool _stopOnPreference;
+        private bool _preferenceMet;
+        private bool _preferredPossible = true;
+        private bool _phaseAPossible = true;
+        private bool _preferredSubsetExhausted;
+        private bool _phaseASubsetExhausted;
         internal Search(IReadOnlyList<IReadOnlyList<LabelCandidate>> candidates, TimeSpan timeLimit, long nodeLimit)
         {
             _watch = Stopwatch.StartNew();
@@ -116,7 +124,8 @@ internal static class LabelGroupSolver
         internal LabelSolveResult Run(int[]? initialChoices)
         {
             SetIncumbent(initialChoices);
-            Visit(0, default);
+            ProvePreferences();
+            OptimizeRemainder();
             return Complete();
         }
 
@@ -141,7 +150,94 @@ internal static class LabelGroupSolver
                     int order = costs[first].CompareTo(costs[second]);
                     return order != 0 ? order : first.CompareTo(second);
                 });
+
+                bool hasPreferred = false;
+                bool hasPhaseA = false;
+                for (int choice = 0; choice < count; choice++)
+                {
+                    if (costs[choice].OppositeSide == 0)
+                    {
+                        hasPreferred = true;
+                        if (costs[choice].PhaseB == 0)
+                        {
+                            hasPhaseA = true;
+                        }
+                    }
+                }
+
+                _preferredPossible &= hasPreferred;
+                _phaseAPossible &= hasPhaseA;
             }
+        }
+
+        private void ProvePreferences()
+        {
+            if (Prove(maxOpposite: 0, maxPhaseB: int.MaxValue))
+            {
+                _ = Prove(maxOpposite: 0, maxPhaseB: 0);
+            }
+        }
+
+        private bool Prove(int maxOpposite, int maxPhaseB)
+        {
+            _maxOpposite = maxOpposite;
+            _maxPhaseB = maxPhaseB;
+            _stopOnPreference = true;
+            _preferenceMet = MeetsBound(_bestCost, maxOpposite, maxPhaseB) && _bestChoices.Length == _candidates.Count;
+            if (_preferenceMet || BudgetExpired())
+            {
+                return _preferenceMet;
+            }
+
+            ResetChoices();
+            Visit(0, default);
+            bool exhausted = !_preferenceMet && !_timeLimited && !_resourceLimited;
+            if (maxPhaseB == 0)
+            {
+                _phaseASubsetExhausted = exhausted;
+            }
+            else
+            {
+                _preferredSubsetExhausted = exhausted;
+            }
+
+            return _preferenceMet;
+        }
+
+        private void OptimizeRemainder()
+        {
+            if (BudgetExpired())
+            {
+                return;
+            }
+
+            _stopOnPreference = false;
+            _preferenceMet = false;
+            _maxOpposite = _preferredPossible && !_preferredSubsetExhausted && _bestChoices.Length == _candidates.Count && _bestCost.OppositeSide == 0
+                ? 0
+                : int.MaxValue;
+            _maxPhaseB = _maxOpposite == 0 && _phaseAPossible && !_phaseASubsetExhausted && _bestCost.PhaseB == 0
+                ? 0
+                : int.MaxValue;
+            ResetChoices();
+            Visit(0, default);
+        }
+
+        private void ResetChoices()
+        {
+            for (int label = 0; label < _choices.Length; label++)
+            {
+                _choices[label] = -1;
+            }
+        }
+
+        private static bool MeetsBound(Cost cost, int maxOpposite, int maxPhaseB) =>
+            cost.OppositeSide <= maxOpposite && cost.PhaseB <= maxPhaseB;
+
+        private bool Allowed(int label, int choice)
+        {
+            Cost cost = _costs[label][choice];
+            return cost.OppositeSide <= _maxOpposite && cost.PhaseB <= _maxPhaseB;
         }
 
         private void SetIncumbent(int[]? choices)
@@ -200,7 +296,7 @@ internal static class LabelGroupSolver
 
         private void Visit(int depth, Cost cost)
         {
-            if (BudgetExpired())
+            if (_preferenceMet || BudgetExpired())
             {
                 return;
             }
@@ -217,6 +313,11 @@ internal static class LabelGroupSolver
                     _bestCost = complete;
                 }
 
+                if (_stopOnPreference && MeetsBound(complete, _maxOpposite, _maxPhaseB))
+                {
+                    _preferenceMet = true;
+                }
+
                 return;
             }
 
@@ -228,12 +329,12 @@ internal static class LabelGroupSolver
 
             foreach (int choice in _order[label])
             {
-                if ((_domains[depth, label] & (1UL << choice)) == 0)
+                if ((_domains[depth, label] & (1UL << choice)) == 0 || !Allowed(label, choice))
                 {
                     continue;
                 }
 
-                if (BudgetExpired())
+                if (_preferenceMet || BudgetExpired())
                 {
                     return;
                 }
@@ -270,7 +371,7 @@ internal static class LabelGroupSolver
                 double shift = double.MaxValue;
                 for (int choice = 0; choice < _costs[label].Length; choice++)
                 {
-                    if ((_domains[depth, label] & (1UL << choice)) == 0)
+                    if ((_domains[depth, label] & (1UL << choice)) == 0 || !Allowed(label, choice))
                     {
                         continue;
                     }
@@ -441,16 +542,34 @@ internal static class LabelGroupSolver
             bool searchComplete = !_timeLimited && !_resourceLimited;
             int proven = 0;
             bool preferencesUnproven = false;
+            string unprovenReason = string.Empty;
             if (hasSolution)
             {
-                proven = searchComplete ? AllObjectives : ProvenNumericPrefix(_bestCost);
-                bool oppositeUnproven = _bestCost.OppositeSide > 0 && proven < 1;
-                bool phaseBUnproven = _bestCost.PhaseB > 0 && proven < 2;
+                bool preferredDisproven = !_preferredPossible || _preferredSubsetExhausted || searchComplete;
+                bool phaseADisproven = !_phaseAPossible || _phaseASubsetExhausted || searchComplete;
+                proven = searchComplete ? AllObjectives : ProvenPrefix(_bestCost, preferredDisproven, phaseADisproven);
+                bool oppositeUnproven = _bestCost.OppositeSide > 0 && !preferredDisproven;
+                bool phaseBUnproven = _bestCost.PhaseB > 0 && _bestCost.OppositeSide == 0 && !phaseADisproven;
                 preferencesUnproven = oppositeUnproven || phaseBUnproven;
+                if (preferencesUnproven)
+                {
+                    unprovenReason = DescribeUnproven(Chosen(), proven, ResolveStatus(hasSolution, searchComplete), _visitedNodes, _candidates.Count);
+                }
             }
 
             LabelSolveStatus status = ResolveStatus(hasSolution, searchComplete);
-            return new LabelSolveResult(_bestChoices, status, _visitedNodes, proven, preferencesUnproven);
+            return new LabelSolveResult(_bestChoices, status, _visitedNodes, proven, preferencesUnproven, unprovenReason);
+        }
+
+        private LabelCandidate[] Chosen()
+        {
+            var chosen = new LabelCandidate[_bestChoices.Length];
+            for (int i = 0; i < _bestChoices.Length; i++)
+            {
+                chosen[i] = _candidates[i][_bestChoices[i]];
+            }
+
+            return chosen;
         }
 
         private LabelSolveStatus ResolveStatus(bool hasSolution, bool searchComplete)
@@ -477,6 +596,21 @@ internal static class LabelGroupSolver
         int stepA = terminal && candidate.Phase == 0 ? candidate.Step : 0;
         double alongShift = Math.Abs(candidate.AlongShift);
         return new Cost(oppositeSide, phaseB, candidate.MovedFit, candidate.Offset, stepA, candidate.LeaderLength, alongShift, 0, string.Empty);
+    }
+
+    private static int ProvenPrefix(Cost cost, bool preferredDisproven, bool phaseADisproven)
+    {
+        if (cost.OppositeSide == 0)
+        {
+            if (cost.PhaseB == 0)
+            {
+                return ProvenNumericPrefix(cost);
+            }
+
+            return phaseADisproven ? 2 : 1;
+        }
+
+        return preferredDisproven ? 2 : 0;
     }
 
     private static int ProvenNumericPrefix(Cost cost)
@@ -543,6 +677,31 @@ internal static class LabelGroupSolver
         }
 
         return false;
+    }
+
+    internal static string DescribeUnproven(
+        IReadOnlyList<LabelCandidate> chosen,
+        int provenPrefix,
+        LabelSolveStatus status,
+        long visitedNodes,
+        int groupSize)
+    {
+        bool opposite = false;
+        bool phaseB = false;
+        for (int i = 0; i < chosen.Count; i++)
+        {
+            LabelCandidate candidate = chosen[i];
+            opposite |= candidate.Side < 0;
+            phaseB |= candidate.Kind == LabelKind.TerminalShort && candidate.Phase != 0;
+        }
+
+        bool limited = status is LabelSolveStatus.FeasibleTimeLimited
+            or LabelSolveStatus.UnresolvedTimeLimit
+            or LabelSolveStatus.UnresolvedResourceLimit;
+        string why = opposite && provenPrefix < 1
+            ? "OppositeSide выбран, допустимость preferred side не доказана"
+            : "PhaseB выбран, допустимость Phase A на preferred side не доказана";
+        return $"SearchStatus={status}; size={groupSize}; VisitedNodes={visitedNodes}; limited={limited}; OppositeSide={(opposite ? 1 : 0)}; PhaseB={(phaseB ? 1 : 0)}; ProvenObjectivePrefix={provenPrefix}; {why}.";
     }
 
     internal static LabelSolveResult Solve(IReadOnlyList<IReadOnlyList<LabelCandidate>> candidates, int[]? initialChoices, TimeSpan timeLimit, long nodeLimit)

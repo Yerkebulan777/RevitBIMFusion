@@ -13,7 +13,7 @@
 
 Классификация: Fit / TerminalShort / InnerShort; свободный Long закреплён штатно без видимой выноски. InnerShort — предпочтительные ряды с небольшими продольными сдвигами, противоположная сторона в полном пуле как резерв. TerminalShort — фаза A вдоль `U` (`k × terminalStep`, `k = 1..5`); пять заблокированных шагов A оставляют фазу B в пуле. H/V цепочки решаются совместно по компонентам полного пула.
 
-Выбор внутри компоненты — лексикографический: противоположная сторона → фаза B → сдвинутые незакреплённые Long → макс. поперечный сдвиг → сумма шагов A → длина выносок и продольные сдвиги → занятые ряды коротких групп → `candidateKey`. Предпочтительная сторона важнее фазы A. Статус поиска отделён от Apply. Тайм-аут до feasible не доказывает невозможность; резерв или фаза B без доказательства целей 1–2 помечаются `PreferencesUnproven` и не считаются полным успехом вида.
+Выбор внутри компоненты — сначала быстро доказываются две обязательные цели (предпочтительная сторона, затем фаза A), и только после этого оптимизируются остальные лексикографические критерии: сдвинутые незакреплённые Long → макс. поперечный сдвиг → сумма шагов A → длина выносок и продольные сдвиги → занятые ряды коротких групп → `candidateKey`. Предпочтительная сторона важнее фазы A. Статус поиска отделён от Apply. Тайм-аут до feasible не доказывает невозможность. Резерв или фаза B без доказательства целей 1–2 помечаются `PreferencesUnproven` и не считаются полным успехом вида; найденное решение без opposite side и без фазы B не получает этот флаг, даже если дальнейшая оптимизация остановилась по времени. Компонента больше `SmallGroupSize` не ставит `provenPrefix = 0` безусловно: статус берётся из окон поиска и статической недоступности preferred/Phase A.
 
 Правила активации выносок, область типа/экземпляра/сегмента и отмена компоненты (`SubTransaction`) — [`AutoDimension.md` → «Критично: Revit API раскладки текста»](AutoDimension.md#критичные-требования-revit-api). Long без видимой выноски: штатная позиция при общем `DIM_LEADER` типа; `HasLeader` у цепочки не вызывается.
 
@@ -72,8 +72,8 @@ proxyHeight = glyphHeight + 2 × verticalClearance
 Порядок внутри компоненты:
 
 1. Допустимый greedy baseline (hint для solver). Возвращаемая раскладка не хуже этого baseline для того же пула.
-2. Bounded search по лексикографическим целям. Оптимальность относится к использованному пулу и компоненте, не к глобальному оптимуму вида.
-3. Статусы поиска: `Optimal`, `Feasible`, `FeasibleTimeLimited`, `UnresolvedCandidateSet`, `UnresolvedTimeLimit`, `UnresolvedResourceLimit`, `UnresolvedSearch`, `InvalidInput`. `LabelBatchLayout.Run` протаскивает статус solver в `LabelComponentPlan.SearchStatus` (не затирает в `Feasible` / `UnresolvedSearch`).
+2. Bounded search: proof целей 1–2 (OppositeSide = 0, затем PhaseB = 0) с ранней остановкой при найденном feasible; оставшийся бюджет — полная лексикографическая оптимизация в доказанном префиксе. Оптимальность относится к использованному пулу и компоненте, не к глобальному оптимуму вида.
+3. Статусы поиска: `Optimal`, `Feasible`, `FeasibleTimeLimited`, `UnresolvedCandidateSet`, `UnresolvedTimeLimit`, `UnresolvedResourceLimit`, `UnresolvedSearch`, `InvalidInput`. `LabelBatchLayout.Run` протаскивает статус solver в `LabelComponentPlan.SearchStatus` (не затирает в `Feasible` / `UnresolvedSearch`). При `PreferencesUnproven` в отчёт входят ключи подписей компоненты, `SearchStatus`, размер, `VisitedNodes`, лимит времени/ресурсов, OppositeSide/PhaseB, `ProvenObjectivePrefix` и причина.
 4. Apply: `NotApplied`, `AppliedValidated`, `ApplyFailure`. Успех вида — только `AppliedValidated` всех целевых компонент без `PreferencesUnproven` и без непроверенного пути выноски. Смешанный `ApplyFailure` после успешных компонент — Partial, внешняя TX не откатывается. Abort внешней TX — только `RestoreFailed` / конфликт между компонентами. Фактический путь выноски API на цепочке не подтверждён: после regen читается `TextPosition`; прогноз полки не подменяется; статус «путь выноски не проверен».
 
 Поиск ничего не пишет в модель. Компонента применяется целиком во вложенном `TrySubTransaction`, затем проверяется по фактической геометрии (`ApplyToleranceFt` = 1e-4 фут). Отказ откатывает компоненту к snapshot. Сбой восстановления или неожиданная зависимость между компонентами отменяют охватывающую TX размеров.
@@ -127,7 +127,7 @@ Locked-окружение: proxy-box сохраняемых подписей. П
 | Классификация | `LabelClassifierTests` |
 | Long | `LabelBatchLayoutTests.FreeLongStays…`, `ConflictingLongMayLeaveStaff` |
 | TerminalShort | `LabelTerminalShortTests` |
-| Приоритеты | `LabelGroupSolverTests.SolvePrefersPreferredSideOverPhaseA`, `SolveTimeoutWithReserveMarksPreferencesUnproven` |
+| Приоритеты | `LabelGroupSolverTests.SolvePrefersPreferredSideOverPhaseA`, `SolveTimeoutWithReserveMarksPreferencesUnproven`, `SolveTimeoutAfterPreferredAndPhaseADoesNotMarkPreferencesUnproven`, `SolveTimeoutWithPhaseBMarksPreferencesUnproven`, `SolveProvenPhaseAImpossibleAllowsPhaseBWithoutPreferencesUnproven`; большая компонента — `LabelBatchLayoutTests.LargeComponentDoesNotMarkPreferencesUnprovenWhenPreferredIsImpossible` |
 | Порядок | `ShortRunIsCompletelyCollisionFree` (2, 5, 12); `SolveTwentyFourShortsKeepsCanonicalOrder`; `SolverRejectsSwappedAlongOrderWithoutBoxOverlap` |
 | Совместность | `PerpendicularCornerIsSolvedTogether`, `GreedyDeadEndStillFindsKnownPoolSolution`, `ChainOrderJoinsTextsWithoutEnvelopeOverlap` |
 | Apply (чистая модель) | `LabelApplyTests` — ключи, отказ середины, путь leader, restore, смешанный ApplyFailure, непроверенный путь выноски, `PreferencesUnproven`, финальный конфликт компонент |

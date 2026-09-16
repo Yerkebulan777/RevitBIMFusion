@@ -161,7 +161,7 @@ internal static class LabelApply
                 return Failed(plan, snapshots, actuals, plan.TextKeys);
             }
 
-            return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.NotApplied, plan.PreferencesUnproven, false, unresolved);
+        return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.NotApplied, plan.PreferencesUnproven, false, unresolved, UnprovenReason: plan.UnprovenReason);
         }
 
         if (chosen.Count > 0 && !Preview(chosen, obstacles))
@@ -204,7 +204,7 @@ internal static class LabelApply
             return Failed(plan, snapshots, actuals, plan.TextKeys);
         }
 
-        return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.AppliedValidated, plan.PreferencesUnproven, false, [], leaderPathUnverified);
+        return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.AppliedValidated, plan.PreferencesUnproven, false, [], leaderPathUnverified, plan.UnprovenReason);
     }
 
     internal static LabelViewApplyResult Summarize(IReadOnlyList<LabelApplyComponentResult> components, bool abortTransaction)
@@ -263,9 +263,49 @@ internal static class LabelApply
         }
 
         string message = unproven
-            ? "Раскладка применена с недоказанными предпочтениями стороны или фазы B."
+            ? UnprovenMessage(components)
             : $"Для {unresolved} размерных подписей не найдено допустимое размещение. Исходные позиции сохранены.";
         return new LabelViewApplyResult(false, true, false, unresolved, unproven, message, components);
+    }
+
+    private static string UnprovenMessage(IReadOnlyList<LabelApplyComponentResult> components)
+    {
+        var elements = new List<string>();
+        var details = new List<string>();
+        for (int i = 0; i < components.Count; i++)
+        {
+            LabelApplyComponentResult component = components[i];
+            if (!component.PreferencesUnproven)
+            {
+                continue;
+            }
+
+            string keys = component.UnresolvedTextKeys.Count > 0
+                ? string.Join(", ", component.UnresolvedTextKeys)
+                : component.ComponentKey;
+            if (keys.Length > 0)
+            {
+                elements.Add(keys);
+            }
+
+            if (component.UnprovenReason.Length > 0)
+            {
+                details.Add(component.UnprovenReason);
+            }
+        }
+
+        string message = "Раскладка применена с недоказанными предпочтениями стороны или фазы B.";
+        if (elements.Count > 0)
+        {
+            message += " Элементы: " + string.Join("; ", elements) + ".";
+        }
+
+        if (details.Count > 0)
+        {
+            message += " " + string.Join(" ", details);
+        }
+
+        return message;
     }
 
     private static LabelApplyComponentResult Failed(
@@ -275,6 +315,6 @@ internal static class LabelApply
         IReadOnlyList<string> unresolved)
     {
         bool restoreFailed = !Restored(snapshots, actuals);
-        return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ApplyFailure, plan.PreferencesUnproven, restoreFailed, unresolved);
+        return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ApplyFailure, plan.PreferencesUnproven, restoreFailed, unresolved, UnprovenReason: plan.UnprovenReason);
     }
 }

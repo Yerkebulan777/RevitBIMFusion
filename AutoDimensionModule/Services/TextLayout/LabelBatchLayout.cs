@@ -47,11 +47,10 @@ internal static class LabelBatchLayout
         var components = new List<LabelComponentPlan>(groups.Count);
         foreach (var group in groups)
         {
-            var beforeUnproven = batch.PreferencesUnproven;
             var placed = PlaceGroup(batch, group);
+            batch.PreferencesUnproven |= placed.PreferencesUnproven;
             var chosen = new LabelCandidate?[group.Count];
             var keys = new string[group.Count];
-            var unproven = !beforeUnproven && batch.PreferencesUnproven;
             if (placed.Choices == null)
             {
                 unresolved += group.Count;
@@ -60,7 +59,7 @@ internal static class LabelBatchLayout
                     keys[i] = batch.Defaults[group[i]].TextKey;
                 }
 
-                components.Add(Plan(keys, chosen, placed.Status, unproven));
+                components.Add(Plan(keys, chosen, placed));
                 continue;
             }
 
@@ -71,7 +70,7 @@ internal static class LabelBatchLayout
                 keys[i] = chosen[i]!.TextKey;
             }
 
-            components.Add(Plan(keys, chosen, placed.Status, unproven));
+            components.Add(Plan(keys, chosen, placed));
         }
 
         return new LabelLayoutResult(batch.Placements, unresolved, batch.Limited, batch.Nodes, batch.PreferencesUnproven, components);
@@ -286,7 +285,13 @@ internal static class LabelBatchLayout
         return y != 0 ? y : left.Id.CompareTo(right.Id);
     }
 
-    private readonly record struct GroupPlacement(int[]? Choices, LabelSolveStatus Status);
+    private readonly record struct GroupPlacement(
+        int[]? Choices,
+        LabelSolveStatus Status,
+        bool PreferencesUnproven = false,
+        int ProvenPrefix = 0,
+        long Nodes = 0,
+        string UnprovenReason = "");
 
     private static GroupPlacement PlaceGroup(Batch batch, List<int> group)
     {
@@ -299,7 +304,7 @@ internal static class LabelBatchLayout
         var initial = Greedy(options);
         if (group.Count == 1)
         {
-            return new GroupPlacement(initial, initial == null ? LabelSolveStatus.UnresolvedCandidateSet : LabelSolveStatus.Feasible);
+            return FromChoices(options, initial, initial == null ? LabelSolveStatus.UnresolvedCandidateSet : LabelSolveStatus.Feasible, 0);
         }
 
         if (initial != null)
@@ -315,21 +320,19 @@ internal static class LabelBatchLayout
 
             if (unchanged)
             {
-                return new GroupPlacement(initial, LabelSolveStatus.Feasible);
+                return FromChoices(options, initial, LabelSolveStatus.Feasible, 0);
             }
         }
 
         if (group.Count > GroupSize)
         {
-            int[]? large = ImproveLarge(batch, group, initial);
-            return new GroupPlacement(large, large == null ? LabelSolveStatus.UnresolvedSearch : LabelSolveStatus.Feasible);
+            return ImproveLarge(batch, group, initial);
         }
 
         if (batch.Remaining <= TimeSpan.Zero)
         {
             batch.Limited++;
-            MarkUnproven(batch, options, initial);
-            return new GroupPlacement(initial, initial == null ? LabelSolveStatus.UnresolvedTimeLimit : LabelSolveStatus.FeasibleTimeLimited);
+            return KeepIncumbent(options, initial, LabelSolveStatus.UnresolvedTimeLimit);
         }
 
         var limitedOptions = new IReadOnlyList<LabelCandidate>[group.Count];
@@ -352,23 +355,18 @@ internal static class LabelBatchLayout
         GroupPlacement placed;
         if (Complete(first, limitedOptions.Length))
         {
-            placed = new GroupPlacement(first.Choices, first.Status);
+            placed = FromResult(limitedOptions, first);
         }
         else if (first.Status == LabelSolveStatus.UnresolvedCandidateSet)
         {
             var expanded = Search(batch, options, initial);
             placed = Complete(expanded, options.Length)
-                ? new GroupPlacement(expanded.Choices, expanded.Status)
-                : KeepIncumbent(initial, expanded.Status);
+                ? FromResult(options, expanded)
+                : KeepIncumbent(options, initial, expanded.Status);
         }
         else
         {
-            if (initial != null)
-            {
-                MarkUnproven(batch, options, initial);
-            }
-
-            placed = KeepIncumbent(initial, first.Status);
+            placed = KeepIncumbent(options, initial, first.Status);
         }
 
         var spent = available - batch.Remaining;
@@ -376,7 +374,7 @@ internal static class LabelBatchLayout
         return placed;
     }
 
-    private static GroupPlacement KeepIncumbent(int[]? initial, LabelSolveStatus status)
+    private static GroupPlacement KeepIncumbent(IReadOnlyList<IReadOnlyList<LabelCandidate>> options, int[]? initial, LabelSolveStatus status)
     {
         if (initial == null)
         {
@@ -389,7 +387,7 @@ internal static class LabelBatchLayout
             LabelSolveStatus.UnresolvedCandidateSet or LabelSolveStatus.UnresolvedResourceLimit or LabelSolveStatus.UnresolvedSearch => LabelSolveStatus.Feasible,
             _ => status,
         };
-        return new GroupPlacement(initial, kept);
+        return FromChoices(options, initial, kept, 0);
     }
 
     private static bool Complete(LabelSolveResult result, int count) => result.Choices.Length == count;
@@ -455,15 +453,49 @@ internal static class LabelBatchLayout
         return result;
     }
 
-    private static int[]? Solve(Batch batch, IReadOnlyList<IReadOnlyList<LabelCandidate>> options, int[]? seed)
+    private static GroupPlacement FromResult(IReadOnlyList<IReadOnlyList<LabelCandidate>> options, LabelSolveResult result)
     {
-        var result = Search(batch, options, seed);
-        return Complete(result, options.Count) ? result.Choices : seed;
+        if (result.Choices.Length != options.Count)
+        {
+            return new GroupPlacement(null, result.Status, result.PreferencesUnproven, result.ProvenObjectivePrefix, result.VisitedNodes, result.UnprovenReason);
+        }
+
+        return new GroupPlacement(result.Choices, result.Status, result.PreferencesUnproven, result.ProvenObjectivePrefix, result.VisitedNodes, result.UnprovenReason);
     }
 
-    private static int[]? ImproveLarge(Batch batch, List<int> group, int[]? initial)
+    private static GroupPlacement FromChoices(
+        IReadOnlyList<IReadOnlyList<LabelCandidate>> options,
+        int[]? choices,
+        LabelSolveStatus status,
+        long nodes)
+    {
+        if (choices == null)
+        {
+            return new GroupPlacement(null, status, false, 0, nodes);
+        }
+
+        var chosen = new LabelCandidate[choices.Length];
+        for (int i = 0; i < choices.Length; i++)
+        {
+            chosen[i] = options[i][choices[i]];
+        }
+
+        int proven = status == LabelSolveStatus.Optimal ? 8 : 0;
+        bool unproven = LabelGroupSolver.HasUnprovenPreferences(chosen, proven);
+        string reason = unproven
+            ? LabelGroupSolver.DescribeUnproven(chosen, proven, status, nodes, choices.Length)
+            : string.Empty;
+        return new GroupPlacement(choices, status, unproven, proven, nodes, reason);
+    }
+
+    private static GroupPlacement ImproveLarge(Batch batch, List<int> group, int[]? initial)
     {
         var choices = initial ?? Enumerable.Repeat(-1, group.Count).ToArray();
+        var status = LabelSolveStatus.Feasible;
+        var unproven = false;
+        int? proven = null;
+        var nodes = 0L;
+        var reason = string.Empty;
         for (var pass = 0; pass < 2 && batch.Remaining > TimeSpan.Zero; pass++)
         {
             for (var start = 0; start < group.Count && batch.Remaining > TimeSpan.Zero; start += GroupSize)
@@ -476,15 +508,34 @@ internal static class LabelBatchLayout
                     seed = new int[count];
                 }
 
-                var solved = Solve(batch, options, seed);
-                if (solved == null)
+                var result = Search(batch, options, seed);
+                nodes += result.VisitedNodes;
+                if (result.Status is LabelSolveStatus.FeasibleTimeLimited or LabelSolveStatus.UnresolvedTimeLimit)
+                {
+                    status = LabelSolveStatus.FeasibleTimeLimited;
+                }
+                else if (result.Status == LabelSolveStatus.UnresolvedResourceLimit && status != LabelSolveStatus.FeasibleTimeLimited)
+                {
+                    status = result.Status;
+                }
+
+                if (!Complete(result, options.Length))
                 {
                     continue;
                 }
 
+                proven = proven is null
+                    ? result.ProvenObjectivePrefix
+                    : Math.Min(proven.Value, result.ProvenObjectivePrefix);
+                unproven |= result.PreferencesUnproven;
+                if (result.PreferencesUnproven && result.UnprovenReason.Length > 0)
+                {
+                    reason = result.UnprovenReason;
+                }
+
                 for (var j = 0; j < count; j++)
                 {
-                    var candidate = options[j][solved[j]];
+                    var candidate = options[j][result.Choices[j]];
                     var source = batch.Candidates[group[start + j]];
                     for (var k = 0; k < source.Count; k++)
                     {
@@ -500,7 +551,13 @@ internal static class LabelBatchLayout
         batch.Limited++;
         if (choices.Any(choice => choice < 0))
         {
-            return initial;
+            return initial == null
+                ? new GroupPlacement(null, LabelSolveStatus.UnresolvedSearch, false, 0, nodes)
+                : FromChoices(
+                    group.ConvertAll(id => batch.Candidates[id]),
+                    initial,
+                    LabelSolveStatus.UnresolvedSearch,
+                    nodes);
         }
 
         var chosen = new LabelCandidate[group.Count];
@@ -509,24 +566,15 @@ internal static class LabelBatchLayout
             chosen[i] = batch.Candidates[group[i]][choices[i]];
         }
 
-        batch.PreferencesUnproven |= LabelGroupSolver.HasUnprovenPreferences(chosen, 0);
-        return choices;
-    }
-
-    private static void MarkUnproven(Batch batch, IReadOnlyList<IReadOnlyList<LabelCandidate>> options, int[]? choices)
-    {
-        if (choices == null)
+        int provenPrefix = proven ?? 0;
+        unproven |= LabelGroupSolver.HasUnprovenPreferences(chosen, provenPrefix);
+        if (unproven && reason.Length == 0)
         {
-            return;
+            reason = LabelGroupSolver.DescribeUnproven(chosen, provenPrefix, status, nodes, group.Count);
         }
 
-        var chosen = new LabelCandidate[choices.Length];
-        for (int i = 0; i < choices.Length; i++)
-        {
-            chosen[i] = options[i][choices[i]];
-        }
-
-        batch.PreferencesUnproven |= LabelGroupSolver.HasUnprovenPreferences(chosen, 0);
+        batch.PreferencesUnproven |= unproven;
+        return new GroupPlacement(choices, status, unproven, provenPrefix, nodes, reason);
     }
 
     private static IReadOnlyList<LabelCandidate>[] LocalOptions(Batch batch, List<int> group, int[] choices, int start)
@@ -590,12 +638,12 @@ internal static class LabelBatchLayout
         return options;
     }
 
-    private static LabelComponentPlan Plan(string[] keys, LabelCandidate? [] chosen, LabelSolveStatus status, bool unproven)
+    private static LabelComponentPlan Plan(string[] keys, LabelCandidate? [] chosen, GroupPlacement placed)
     {
         var ordered = new string[keys.Length];
         Array.Copy(keys, ordered, keys.Length);
         Array.Sort(ordered, StringComparer.Ordinal);
-        return new LabelComponentPlan(string.Join("|", ordered), keys, chosen, status, unproven);
+        return new LabelComponentPlan(string.Join("|", ordered), keys, chosen, placed.Status, placed.PreferencesUnproven, placed.ProvenPrefix, placed.Nodes, placed.UnprovenReason);
     }
 
     private static IReadOnlyList<LabelComponentPlan> UnresolvedAll(Batch batch, LabelSolveStatus status)
@@ -607,6 +655,6 @@ internal static class LabelBatchLayout
             keys[i] = LabelCandidates.Default(batch.Labels[i]).TextKey;
         }
 
-        return [Plan(keys, chosen, status, false)];
+        return [Plan(keys, chosen, new GroupPlacement(null, status))];
     }
 }
