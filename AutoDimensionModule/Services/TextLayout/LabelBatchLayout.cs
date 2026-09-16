@@ -17,10 +17,12 @@ internal static class LabelBatchLayout
         internal int Limited;
     }
 
-    private const int InitialCandidates = 16;
-    private const int ExpandedCandidates = 48;
-    private const int GroupSize = 24;
-    private const long MaxPreparationChecks = 1000000;
+    private const int InitialCandidates = LabelLayoutConfig.InitialCandidates;
+    private const int ExpandedCandidates = LabelLayoutConfig.ExpandedCandidates;
+    private const int GroupSize = LabelLayoutConfig.SmallGroupSize;
+    private const long MaxPreparationChecks = LabelLayoutConfig.MaxPreparationChecks;
+    private const int ComponentBudgetMs = LabelLayoutConfig.ComponentBudgetMs;
+    private const long NodeLimit = LabelLayoutConfig.NodeLimit;
     internal static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelBox>> obstacles, TimeSpan searchBudget)
     {
         var batch = new Batch(labels, searchBudget);
@@ -91,7 +93,6 @@ internal static class LabelBatchLayout
             var envelope = fallback.Envelope;
             foreach (var candidate in candidates)
             {
-                envelope = envelope.Union(candidate.Envelope);
                 var clear = index.Visit(candidate.Envelope, id =>
                 {
                     batch.Checks++;
@@ -100,9 +101,10 @@ internal static class LabelBatchLayout
                 if (clear)
                 {
                     valid.Add(candidate);
+                    envelope = envelope.Union(candidate.Envelope);
                 }
 
-                if (batch.Checks > MaxPreparationChecks || batch.Preparation.ElapsedMilliseconds > 500)
+                if (batch.Checks > MaxPreparationChecks || batch.Preparation.ElapsedMilliseconds > LabelLayoutConfig.ViewBudgetMs)
                 {
                     return false;
                 }
@@ -135,12 +137,17 @@ internal static class LabelBatchLayout
                 parents[left] = right;
                 return true;
             });
-            if (!complete || batch.Preparation.ElapsedMilliseconds > 500)
+            if (!complete || batch.Preparation.ElapsedMilliseconds > LabelLayoutConfig.ViewBudgetMs)
             {
                 return null;
             }
 
             index.Add(i, batch.Envelopes[i]);
+        }
+
+        if (!UnionByChainOrder(batch, parents))
+        {
+            return null;
         }
 
         var groups = new Dictionary<int, List<int>>();
@@ -163,6 +170,81 @@ internal static class LabelBatchLayout
         var ordered = groups.Values.ToList();
         ordered.Sort((left, right) => Compare(batch.Labels[left[0]], batch.Labels[right[0]]));
         return ordered;
+    }
+
+    private static bool UnionByChainOrder(Batch batch, int[] parents)
+    {
+        var chains = new Dictionary<int, List<int>>();
+        for (var i = 0; i < batch.Labels.Count; i++)
+        {
+            var chainId = batch.Labels[i].ChainId;
+            if (!chains.TryGetValue(chainId, out var members))
+            {
+                chains.Add(chainId, members = []);
+            }
+
+            members.Add(i);
+        }
+
+        foreach (var members in chains.Values)
+        {
+            if (members.Count < 2)
+            {
+                continue;
+            }
+
+            members.Sort((left, right) =>
+            {
+                var sequence = batch.Labels[left].Sequence.CompareTo(batch.Labels[right].Sequence);
+                return sequence != 0 ? sequence : batch.Labels[left].Id.CompareTo(batch.Labels[right].Id);
+            });
+
+            var ranges = new (double Min, double Max)[members.Count];
+            for (var i = 0; i < members.Count; i++)
+            {
+                ranges[i] = AlongRange(batch, members[i]);
+            }
+
+            for (var i = 0; i < members.Count; i++)
+            {
+                for (var j = i + 1; j < members.Count; j++)
+                {
+                    if (++batch.Checks > MaxPreparationChecks || batch.Preparation.ElapsedMilliseconds > LabelLayoutConfig.ViewBudgetMs)
+                    {
+                        return false;
+                    }
+
+                    if (batch.Labels[members[i]].Sequence == batch.Labels[members[j]].Sequence)
+                    {
+                        continue;
+                    }
+
+                    if (ranges[i].Max <= ranges[j].Min + LabelLayoutConfig.GeometryToleranceFt)
+                    {
+                        continue;
+                    }
+
+                    var left = Root(parents, members[i]);
+                    var right = Root(parents, members[j]);
+                    parents[left] = right;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static (double Min, double Max) AlongRange(Batch batch, int index)
+    {
+        var min = batch.Defaults[index].AlongCoordinate;
+        var max = min;
+        foreach (var candidate in batch.Candidates[index])
+        {
+            min = Math.Min(min, candidate.AlongCoordinate);
+            max = Math.Max(max, candidate.AlongCoordinate);
+        }
+
+        return (min, max);
     }
 
     private static int Root(int[] parents, int index)
@@ -243,15 +325,27 @@ internal static class LabelBatchLayout
         }
 
         var viewRemaining = batch.Remaining;
-        var groupBudget = TimeSpan.FromMilliseconds(30);
+        var groupBudget = TimeSpan.FromMilliseconds(ComponentBudgetMs);
         batch.Remaining = viewRemaining < groupBudget ? viewRemaining : groupBudget;
         var available = batch.Remaining;
-        var first = Solve(batch, limitedOptions, seed);
-        var result = first ?? Solve(batch, options, initial);
+        var first = Search(batch, limitedOptions, seed);
+        int[]? result = Complete(first, limitedOptions.Length) ? first.Choices : null;
+        if (result == null && first.Status == LabelSolveStatus.Infeasible)
+        {
+            var expanded = Search(batch, options, initial);
+            result = Complete(expanded, options.Length) ? expanded.Choices : initial;
+        }
+        else if (result == null)
+        {
+            result = initial;
+        }
+
         var spent = available - batch.Remaining;
         batch.Remaining = viewRemaining - spent;
         return result;
     }
+
+    private static bool Complete(LabelSolveResult result, int count) => result.Choices.Length == count;
 
     private static int[]? Greedy(IReadOnlyList<IReadOnlyList<LabelCandidate>> options)
     {
@@ -293,16 +387,16 @@ internal static class LabelBatchLayout
         return choices;
     }
 
-    private static int[]? Solve(Batch batch, IReadOnlyList<IReadOnlyList<LabelCandidate>> options, int[]? seed)
+    private static LabelSolveResult Search(Batch batch, IReadOnlyList<IReadOnlyList<LabelCandidate>> options, int[]? seed)
     {
         if (batch.Remaining <= TimeSpan.Zero)
         {
-            return seed;
+            return new LabelSolveResult(seed ?? [], LabelSolveStatus.Limited, 0);
         }
 
-        var budget = batch.Remaining < TimeSpan.FromMilliseconds(30) ? batch.Remaining : TimeSpan.FromMilliseconds(30);
+        var budget = batch.Remaining < TimeSpan.FromMilliseconds(ComponentBudgetMs) ? batch.Remaining : TimeSpan.FromMilliseconds(ComponentBudgetMs);
         var timer = Stopwatch.StartNew();
-        var result = LabelGroupSolver.Solve(options, seed, budget, 100000);
+        var result = LabelGroupSolver.Solve(options, seed, budget, NodeLimit);
         batch.Remaining -= timer.Elapsed;
         batch.Nodes += result.VisitedNodes;
         if (result.Status != LabelSolveStatus.Optimal)
@@ -310,7 +404,13 @@ internal static class LabelBatchLayout
             batch.Limited++;
         }
 
-        return result.Choices.Length == options.Count ? result.Choices : seed;
+        return result;
+    }
+
+    private static int[]? Solve(Batch batch, IReadOnlyList<IReadOnlyList<LabelCandidate>> options, int[]? seed)
+    {
+        var result = Search(batch, options, seed);
+        return Complete(result, options.Count) ? result.Choices : seed;
     }
 
     private static int[]? ImproveLarge(Batch batch, List<int> group, int[]? initial)

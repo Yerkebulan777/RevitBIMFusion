@@ -49,6 +49,72 @@ public class LabelBatchLayoutTests
     }
 
     [Fact]
+    public void InnerShortPreferredRowsPrecedeOppositeSide()
+    {
+        LayoutLabel[] labels = [Short(0, 0, 0, 0), Short(1, 0.7, 0, 1), Short(2, 1.4, 0, 2)];
+        LabelRole[] roles = LabelClassifier.Classify(labels);
+        Assert.Equal(LabelKind.InnerShort, roles[1].Kind);
+        IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(labels[1], roles[1]);
+        Assert.InRange(candidates.Count, 1, 48);
+        LabelCandidate[] preferred = [.. candidates.TakeWhile(candidate => candidate.Side > 0 && candidate.Row <= 3)];
+        Assert.Equal(9, preferred.Length);
+        Assert.Equal(preferred, candidates.Take(9));
+        Assert.Contains(candidates, candidate => candidate.Side < 0);
+        Assert.All(preferred, candidate =>
+        {
+            Assert.InRange(candidate.Row, 1, 3);
+            Assert.Equal(1, candidate.Side);
+        });
+    }
+
+    [Fact]
+    public void InnerShortStaysOnPreferredSideWhenClear()
+    {
+        LayoutLabel[] labels = [Short(0, 0, 0, 0), Short(1, 0.7, 0, 1), Short(2, 1.4, 0, 2)];
+        LabelLayoutResult result = Run(labels);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.Equal(1, result.Placements[1]!.Side);
+        Assert.InRange(result.Placements[1]!.Row, 1, 3);
+        AssertClear(result);
+        AssertCanonicalOrder(labels, result);
+    }
+
+    [Fact]
+    public void InnerShortUsesOppositeSideWhenPreferredIsBlocked()
+    {
+        LayoutLabel[] labels = [Short(0, 0, 0, 0), Short(1, 0.7, 0, 1), Short(2, 1.4, 0, 2)];
+        IReadOnlyList<LabelBox> blocked = [new LabelBox(-50, 1, 50, 50)];
+        IReadOnlyList<IReadOnlyList<LabelBox>> obstacles = [[], blocked, []];
+        LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles, TimeSpan.FromMilliseconds(500));
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.Equal(-1, result.Placements[1]!.Side);
+        AssertClear(result);
+    }
+
+    [Fact]
+    public void GreedyDeadEndStillFindsKnownPoolSolution()
+    {
+        LayoutLabel[] labels = [Label(0, 0, 0, 10), Label(1, 2, 0, 10)];
+        IReadOnlyList<LabelBox> onlyStaff = [new LabelBox(-50, 1.05, 50, 50), new LabelBox(-50, -50, 50, -0.05)];
+        IReadOnlyList<IReadOnlyList<LabelBox>> obstacles = [[], onlyStaff];
+        LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles, TimeSpan.FromMilliseconds(500));
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.True(result.Placements[0]!.HasLeader);
+        Assert.False(result.Placements[1]!.HasLeader);
+        AssertClear(result);
+    }
+
+    [Fact]
+    public void ChainOrderJoinsTextsWithoutEnvelopeOverlap()
+    {
+        LayoutLabel[] labels = [Short(0, 5, 0, 0), Short(1, 0, 40, 1)];
+        LabelLayoutResult result = Run(labels);
+        Assert.Equal(0, result.UnresolvedCount);
+        AssertClear(result);
+        AssertCanonicalOrder(labels, result);
+    }
+
+    [Fact]
     public void ThousandSparseLabelsNeedNoSearch()
     {
         var labels = Enumerable.Range(0, 1000).Select(i => Label(i, i * 100, 0, 10)).ToArray();
@@ -111,6 +177,27 @@ public class LabelBatchLayoutTests
     }
 
     [Fact]
+    public void InputOrderDoesNotChangeJointShortGeometry()
+    {
+        LayoutLabel[] labels =
+        [
+            Short(0, 0, 0, 0),
+            Short(1, 0.7, 0, 1),
+            Short(2, 1.4, 0, 2),
+            Short(3, 2.1, 0, 3),
+            Short(4, 2.8, 0, 4)
+        ];
+        LabelLayoutResult forward = Run(labels);
+        LabelLayoutResult reverse = Run(labels.AsEnumerable().Reverse().ToArray());
+        Assert.Equal(0, forward.UnresolvedCount);
+        Assert.Equal(0, reverse.UnresolvedCount);
+        for (int i = 0; i < labels.Length; i++)
+        {
+            Assert.Equal(forward.Placements[i]!.Position, reverse.Placements[labels.Length - i - 1]!.Position);
+        }
+    }
+
+    [Fact]
     public void BlockedGroupRetainsDefaultsAsUnresolved()
     {
         LayoutLabel[] labels = [Label(0, 0, 0, 0.7), Label(1, 0.7, 0, 0.7), Label(2, 100, 0, 10)];
@@ -157,6 +244,12 @@ public class LabelBatchLayoutTests
     {
         var origin = new LabelPoint(x, y);
         return new LayoutLabel(id, id, 0, length, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
+    }
+
+    private static LayoutLabel Short(int id, double x, double y, int sequence)
+    {
+        var origin = new LabelPoint(x, y);
+        return new LayoutLabel(id, 0, sequence, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
     }
 
     private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels)
