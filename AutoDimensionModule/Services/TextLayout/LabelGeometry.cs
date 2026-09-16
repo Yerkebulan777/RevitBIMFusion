@@ -3,6 +3,8 @@ internal static class LabelGeometry
 {
     private const double Tolerance = 1e-9;
     internal static bool IntersectsObstacle(LabelCandidate candidate, LabelBox obstacle) => candidate.TextQuad.Overlaps(LabelQuad.FromBox(obstacle)) || (candidate.HasLeader && (SegmentHitsBox(candidate.Origin, candidate.Elbow, obstacle) || SegmentHitsBox(candidate.Elbow, candidate.End, obstacle)));
+
+    internal static bool IntersectsObstacle(LabelCandidate candidate, LabelQuad textQuad, LabelBox obstacle) => textQuad.Overlaps(LabelQuad.FromBox(obstacle)) || (candidate.HasLeader && (SegmentHitsBox(candidate.Origin, candidate.Elbow, obstacle) || SegmentHitsBox(candidate.Elbow, candidate.End, obstacle)));
     internal static bool Blocks(LabelCandidate first, LabelCandidate second) => ViolatesChainOrder(first, second) || Conflicts(first, second);
     internal static bool ViolatesChainOrder(LabelCandidate first, LabelCandidate second)
     {
@@ -24,17 +26,19 @@ internal static class LabelGeometry
             return false;
         }
 
-        if (first.TextQuad.Overlaps(second.TextQuad))
+        LabelQuad firstQuad = first.TextQuad;
+        LabelQuad secondQuad = second.TextQuad;
+        if (firstQuad.Overlaps(secondQuad))
         {
             return true;
         }
 
-        if (first.HasLeader && (SegmentHitsQuad(first.Origin, first.Elbow, second.TextQuad) || SegmentHitsQuad(first.Elbow, first.End, second.TextQuad)))
+        if (first.HasLeader && (SegmentHitsQuad(first.Origin, first.Elbow, secondQuad) || SegmentHitsQuad(first.Elbow, first.End, secondQuad)))
         {
             return true;
         }
 
-        if (second.HasLeader && (SegmentHitsQuad(second.Origin, second.Elbow, first.TextQuad) || SegmentHitsQuad(second.Elbow, second.End, first.TextQuad)))
+        if (second.HasLeader && (SegmentHitsQuad(second.Origin, second.Elbow, firstQuad) || SegmentHitsQuad(second.Elbow, second.End, firstQuad)))
         {
             return true;
         }

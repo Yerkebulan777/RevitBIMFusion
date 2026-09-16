@@ -7,7 +7,32 @@ internal static class LabelClassifier
     internal static LabelRole[] Classify(IReadOnlyList<LayoutLabel> labels)
     {
         var roles = new LabelRole[labels.Count];
-        int[] order = [.. Enumerable.Range(0, labels.Count).OrderBy(i => labels[i].ChainId).ThenBy(i => labels[i].Sequence).ThenBy(i => LabelCandidates.TextKey(labels[i]), StringComparer.Ordinal)];
+        var keys = new string[labels.Count];
+        var order = new int[labels.Count];
+        for (int i = 0; i < labels.Count; i++)
+        {
+            keys[i] = LabelCandidates.TextKey(labels[i]);
+            order[i] = i;
+        }
+
+        Array.Sort(order, (left, right) =>
+        {
+            int chain = labels[left].ChainId.CompareTo(labels[right].ChainId);
+            if (chain != 0)
+            {
+                return chain;
+            }
+
+            int sequence = labels[left].Sequence.CompareTo(labels[right].Sequence);
+            if (sequence != 0)
+            {
+                return sequence;
+            }
+
+            int key = string.CompareOrdinal(keys[left], keys[right]);
+            return key != 0 ? key : left.CompareTo(right);
+        });
+
         for (int pos = 0; pos < order.Length; pos++)
         {
             int idx = order[pos];
@@ -49,6 +74,12 @@ internal static class LabelClassifier
     internal static bool[] PinFreeLongs(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<LabelRole> roles, IReadOnlyList<LabelCandidate> staff, IReadOnlyList<IReadOnlyList<LabelBox>> obstacles)
     {
         var pinned = new bool[labels.Count];
+        var envelopes = new LabelBox[labels.Count];
+        for (int i = 0; i < labels.Count; i++)
+        {
+            envelopes[i] = staff[i].Envelope;
+        }
+
         for (int i = 0; i < labels.Count; i++)
         {
             if (roles[i].Kind != LabelKind.Fit)
@@ -57,10 +88,11 @@ internal static class LabelClassifier
             }
 
             LabelCandidate self = staff[i];
+            LabelBox reach = envelopes[i].Expand(LabelLayoutConfig.GeometryToleranceFt);
             bool blocked = ObstacleHits(self, obstacles[i]);
             for (int j = 0; j < labels.Count && !blocked; j++)
             {
-                blocked = j != i && LabelGeometry.Conflicts(self, staff[j]);
+                blocked = j != i && reach.Intersects(envelopes[j]) && LabelGeometry.Conflicts(self, staff[j]);
             }
 
             pinned[i] = !blocked;
