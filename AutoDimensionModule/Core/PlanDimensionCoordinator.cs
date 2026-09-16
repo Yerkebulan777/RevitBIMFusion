@@ -29,18 +29,19 @@ public static class PlanDimensionCoordinator
             return DimensionResult.Failure("Не удалось найти ни одного типа для линейных размеров.");
         }
 
-        var dialog = new PlanDimensionDialog(dimensionTypes);
-
-        if (dialog.ShowDialog() != true
-            || dialog.HorizontalDimensionType is not DimensionType horizontalType
-            || dialog.VerticalDimensionType is not DimensionType verticalType)
         {
-            return DimensionResult.Cancelled();
-        }
+            var dialog = new PlanDimensionDialog(dimensionTypes);
+            if (dialog.ShowDialog() != true
+                || dialog.HorizontalDimensionType is not DimensionType horizontalType
+                || dialog.VerticalDimensionType is not DimensionType verticalType)
+            {
+                return DimensionResult.Cancelled();
+            }
 
-        PlanDimensionSettings.CutZ = LevelHelper.GetCutPlaneElevation(view);
-        PlanDimensionSettings.HorizontalType = horizontalType;
-        PlanDimensionSettings.VerticalType = verticalType;
+            PlanDimensionSettings.CutZ = LevelHelper.GetCutPlaneElevation(view);
+            PlanDimensionSettings.HorizontalType = horizontalType;
+            PlanDimensionSettings.VerticalType = verticalType;
+        }
 
         try
         {
@@ -65,8 +66,8 @@ public static class PlanDimensionCoordinator
             if (TransactionHelper.CreateTransaction(doc, "Auto Dimension", () =>
                 {
                     DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: DimensionTextLayoutSession.DebugStyleNames);
-                    _ = TextShiftHelper.TryEnableTypeLeader(horizontalType);
-                    _ = TextShiftHelper.TryEnableTypeLeader(verticalType);
+                    _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.HorizontalType);
+                    _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.VerticalType);
 
                     List<TextOutline> lockedOutlines = ExistingLinearDimensionPolicy.Apply(view);
 
@@ -94,6 +95,7 @@ public static class PlanDimensionCoordinator
         finally
         {
             GeometryHelper.ClearRoomPolygonCache();
+            PlanDimensionSettings.Clear();
         }
     }
 

@@ -12,7 +12,8 @@ internal static class ExistingLinearDimensionPolicy
         var keptOutlines = new List<TextOutline>();
         var deleteIds = new List<ElementId>();
         var metrics = new DimensionLabelMetrics(view.Scale);
-        foreach (Dimension dimension in view.Document.CollectElements(view.Id)
+        using FilteredElementCollector collector = view.Document.CollectElements(view.Id);
+        foreach (Dimension dimension in collector
                      .OfClass(typeof(Dimension))
                      .Cast<Dimension>()
                      .Where(dimension => dimension.DimensionType.StyleType == DimensionStyleType.Linear))

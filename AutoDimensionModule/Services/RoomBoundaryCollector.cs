@@ -22,12 +22,6 @@ internal static class RoomBoundaryCollector
         public readonly List<RoomLine> LocalMerged = new(100);
     }
 
-    private static readonly SpatialElementBoundaryOptions _boundaryOptions = new()
-    {
-        SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish,
-        StoreFreeBoundaryFaces = true,
-    };
-
     private static readonly ElementId _roomSeparationCategoryId = new(BuiltInCategory.OST_RoomSeparationLines);
 
     public static List<Room> GetRoomsOnLevel(ViewPlan view)
@@ -38,7 +32,8 @@ internal static class RoomBoundaryCollector
         }
 
         var rooms = new List<Room>();
-        foreach (Room room in view.Document.CollectElements()
+        using FilteredElementCollector collector = view.Document.CollectElements();
+        foreach (Room room in collector
             .OfClass(typeof(SpatialElement))
             .WherePasses(new RoomFilter())
             .WherePasses(new ElementLevelFilter(view.GenLevel.Id))
@@ -60,20 +55,25 @@ internal static class RoomBoundaryCollector
     // finish-снимок отдельно не нужен. Offset + дотяг/отсев (03) и шаги 6–7 — в RoomBoundaryPipeline.
     public static List<RoomLine> CollectBoundaryLines(IEnumerable<Room> rooms, ViewPlan view, PlanHostSnapshot hosts)
     {
+        using SpatialElementBoundaryOptions boundaryOptions = new()
+        {
+            SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish,
+            StoreFreeBoundaryFaces = true,
+        };
         var state = new CollectState(view, new RoomBoundaryElementProbe.Probe(hosts), hosts.CutElevation);
 
         foreach (Room room in rooms)
         {
-            CollectOneRoom(state, room);
+            CollectOneRoom(state, room, boundaryOptions);
         }
 
         return state.LocalMerged;
     }
 
-    private static void CollectOneRoom(CollectState state, Room room)
+    private static void CollectOneRoom(CollectState state, Room room, SpatialElementBoundaryOptions boundaryOptions)
     {
         state.Segments.Clear();
-        ProcessRoom(state, room);
+        ProcessRoom(state, room, boundaryOptions);
 
         List<RoomLine> roomFinish = RoomOffsetLineBuilder.Build(state.Segments, room, state.CutElevation);
         List<RoomLine> bridged = RoomFinishGapCloser.Close(roomFinish);
@@ -90,9 +90,9 @@ internal static class RoomBoundaryCollector
     // (2) квадрат 150×150 мм на секущей плана (View Range Cut Plane), центр = середина
     // → видимый элемент OST_Walls / OST_StructuralColumns (кэш прогона, шаг 2.5). Без ElementId
     // и длина ≤ BoundaryNoIdSkipMaxMm — сегмент не создаётся; длиннее → вес Invisible → отсев на стадии 07.
-    private static void ProcessRoom(CollectState state, Room room)
+    private static void ProcessRoom(CollectState state, Room room, SpatialElementBoundaryOptions boundaryOptions)
     {
-        IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, _boundaryOptions, cleanCurves: true) ?? Array.Empty<CurveLoop>();
+        IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, boundaryOptions, cleanCurves: true) ?? Array.Empty<CurveLoop>();
 
         var loopBuffers = new List<(List<(IList<XYZ> Points, XYZ Midpoint, double LengthMm)> Curves, List<XYZ> Polygon, double AbsArea)>(curveLoops.Count);
 

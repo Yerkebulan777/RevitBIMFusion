@@ -23,6 +23,12 @@ public partial class PlanDimensionDialog : Window
 
         ComboBoxHorizontalDimensionType.SelectedIndex = 0;
         ComboBoxVerticalDimensionType.SelectedIndex = 0;
+
+        Closed += (_, _) =>
+        {
+            ComboBoxHorizontalDimensionType.ItemsSource = null;
+            ComboBoxVerticalDimensionType.ItemsSource = null;
+        };
     }
 
     private void Ok_Click(object sender, RoutedEventArgs e)

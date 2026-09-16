@@ -80,7 +80,8 @@ internal static class RoomBoundingFilter
             yield break;
         }
 
-        foreach (Wall wall in doc.CollectElements()
+        using FilteredElementCollector collector = doc.CollectElements();
+        foreach (Wall wall in collector
             .OfClass(typeof(Wall))
             .WhereElementIsNotElementType()
             .WherePasses(new ElementLevelFilter(view.GenLevel.Id))

@@ -214,9 +214,12 @@ public static class ViewHelper
 
     /// <summary>Элементы вида по категориям (не типы). Без изменения crop/template.</summary>
     public static IList<Element> CollectInView(View view, ICollection<BuiltInCategory> categories)
-        => view.Document.CollectElements(view.Id)
+    {
+        using FilteredElementCollector collector = view.Document.CollectElements(view.Id);
+        return collector
             .WherePasses(new ElementMulticategoryFilter(categories))
             .WhereElementIsNotElementType()
             .ToElements();
+    }
 
 }

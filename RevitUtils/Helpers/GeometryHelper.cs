@@ -406,7 +406,7 @@ public static class GeometryHelper
     {
         loops = [];
 
-        var options = new SpatialElementBoundaryOptions
+        using SpatialElementBoundaryOptions options = new()
         {
             SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish,
         };

@@ -2,7 +2,7 @@ using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Models;
 
-/// <summary>Контекст прогона Auto Dimension: секущая и типы H/V. Заполняется в Execute после диалога.</summary>
+/// <summary>Контекст прогона Auto Dimension: секущая и типы H/V. Заполняется в Execute после диалога, сбрасывается в finally.</summary>
 internal static class PlanDimensionSettings
 {
     public static double CutZ;
@@ -10,4 +10,11 @@ internal static class PlanDimensionSettings
     public static DimensionType HorizontalType = null!;
 
     public static DimensionType VerticalType = null!;
+
+    internal static void Clear()
+    {
+        CutZ = 0;
+        HorizontalType = null!;
+        VerticalType = null!;
+    }
 }

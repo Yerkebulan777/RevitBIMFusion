@@ -50,14 +50,18 @@ public static class DebugLineHelper
             }
         }
 
-        ICollection<ElementId> stale =
-        [
-            .. new FilteredElementCollector(doc, view.Id)
-                .OfClass(typeof(CurveElement))
-                .Cast<CurveElement>()
-                .Where(curve => curve.LineStyle is not null && styleIds.Contains(curve.LineStyle.Id))
-                .Select(static curve => curve.Id),
-        ];
+        ICollection<ElementId> stale;
+        using (FilteredElementCollector collector = new(doc, view.Id))
+        {
+            stale =
+            [
+                .. collector
+                    .OfClass(typeof(CurveElement))
+                    .Cast<CurveElement>()
+                    .Where(curve => curve.LineStyle is not null && styleIds.Contains(curve.LineStyle.Id))
+                    .Select(static curve => curve.Id),
+            ];
+        }
 
         if (stale.Count > 0)
         {
