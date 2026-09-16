@@ -35,7 +35,7 @@ internal enum AlongEscape
 
 internal readonly record struct LabelRole(LabelKind Kind, AlongEscape Escape);
 
-internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Length, LabelPoint Origin, LabelPoint DefaultPosition, LabelPoint Along, LabelPoint Normal, double Width, double Height, double BottomOffset = 0, double FitClearance = 0, double TerminalGap = 0);
+internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Length, LabelPoint Origin, LabelPoint DefaultPosition, LabelPoint Along, LabelPoint Normal, double Width, double Height, double BottomOffset = 0, double FitClearance = 0, double TerminalGap = 0, string ChainKey = "");
 // Выноска: Origin → Elbow → End; полка включена в проверку конфликтов.
 internal sealed record LabelCandidate(LabelPoint Position, LabelBox Box, LabelPoint Origin, LabelPoint Elbow, LabelPoint End, bool HasLeader, double Offset, int MovedFit, double AlongShift, int Row, int ChainId = 0, int Sequence = 0, double AlongCoordinate = 0, int Phase = 0, int Step = 0, int Side = 1, LabelKind Kind = LabelKind.Fit, string TextKey = "", string CandidateKey = "")
 {
@@ -55,5 +55,18 @@ internal enum LabelSolveStatus
     InvalidInput,
 }
 
+internal enum LabelApplyStatus
+{
+    NotApplied,
+    AppliedValidated,
+    ApplyFailure,
+}
+
 internal sealed record LabelSolveResult(int[] Choices, LabelSolveStatus Status, long VisitedNodes, int ProvenObjectivePrefix = 0, bool PreferencesUnproven = false);
-internal sealed record LabelLayoutResult(LabelCandidate? [] Placements, int UnresolvedCount, int LimitedGroups, long VisitedNodes, bool PreferencesUnproven = false);
+internal sealed record LabelComponentPlan(string ComponentKey, IReadOnlyList<string> TextKeys, IReadOnlyList<LabelCandidate?> Chosen, LabelSolveStatus SearchStatus, bool PreferencesUnproven);
+internal sealed record LabelApplyComponentResult(string ComponentKey, LabelApplyStatus Status, bool PreferencesUnproven, bool RestoreFailed, IReadOnlyList<string> UnresolvedTextKeys);
+internal sealed record LabelViewApplyResult(bool Succeeded, bool Partial, bool AbortTransaction, int UnresolvedCount, bool PreferencesUnproven, string Message, IReadOnlyList<LabelApplyComponentResult> Components);
+internal sealed record LabelLayoutResult(LabelCandidate? [] Placements, int UnresolvedCount, int LimitedGroups, long VisitedNodes, bool PreferencesUnproven = false, IReadOnlyList<LabelComponentPlan>? Components = null)
+{
+    internal IReadOnlyList<LabelComponentPlan> Plans => Components ?? [];
+}

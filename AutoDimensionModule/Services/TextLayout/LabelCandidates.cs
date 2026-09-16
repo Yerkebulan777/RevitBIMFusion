@@ -112,10 +112,26 @@ internal static class LabelCandidates
         var offset = Math.Abs(displacement.Dot(label.Normal));
         bool moved = offset > LabelLayoutConfig.GeometryToleranceFt || Math.Abs(alongShift) > LabelLayoutConfig.GeometryToleranceFt;
         int movedFit = fits && moved ? 1 : 0;
-        string textKey = $"{label.ChainId}:{label.Sequence}:{label.Id}";
+        string textKey = TextKey(label);
         string alongKey = alongShift.ToString("G17", CultureInfo.InvariantCulture);
         string candidateKey = $"{side}:{phase}:{row}:{step}:{alongKey}";
         double alongCoordinate = position.Dot(label.Along);
         return new LabelCandidate(position, box, label.Origin, elbow, end, moved, offset, movedFit, alongShift, row, label.ChainId, label.Sequence, alongCoordinate, phase, step, side, kind, textKey, candidateKey);
+    }
+
+    internal static string TextKey(LayoutLabel label)
+    {
+        string sequence = label.Sequence.ToString(CultureInfo.InvariantCulture);
+        if (label.ChainKey.Length > 0)
+        {
+            return label.ChainKey + ":" + sequence;
+        }
+
+        return string.Join(":",
+            label.Origin.X.ToString("G17", CultureInfo.InvariantCulture),
+            label.Origin.Y.ToString("G17", CultureInfo.InvariantCulture),
+            label.Along.X.ToString("G17", CultureInfo.InvariantCulture),
+            label.Along.Y.ToString("G17", CultureInfo.InvariantCulture),
+            sequence);
     }
 }

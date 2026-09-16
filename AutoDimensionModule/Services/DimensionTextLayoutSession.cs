@@ -5,6 +5,7 @@ using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 using System.Diagnostics;
+using System.Globalization;
 
 namespace AutoDimensionModule.Services;
 internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot hosts, List<TextOutline> placedTextOutlines)
@@ -15,11 +16,8 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
     private readonly List<PendingText> _pending = [];
     private readonly Dictionary<LabelPoint, IReadOnlyList<LabelBox>> _obstacles = [];
     private readonly DimensionLabelMetrics _metrics = new(viewScale);
-    private readonly HashSet<int> _unresolved = [];
-    private readonly HashSet<int> _failedWrites = [];
-    private int _chainCount;
-    private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, TextGlyphMetrics Metrics, IReadOnlyList<LabelBox> Obstacles);
-    internal int UnresolvedCount => _unresolved.Count;
+    private readonly Dictionary<string, PendingText> _byKey = [];
+    private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, TextGlyphMetrics Metrics, IReadOnlyList<LabelBox> Obstacles, LabelCandidate Snapshot);
 
     internal void Place(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
     {
@@ -31,7 +29,8 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         XYZ along = VectorHelper.CanonicalPlanAxis(context.Along);
         XYZ normal = context.Perpendicular.IsZeroLength() ? XYZ.BasisZ.CrossProduct(along) : context.Perpendicular.Normalize();
         IReadOnlyList<LabelBox> obstacles = CollectObstacles(along);
-        int chainId = _chainCount++;
+        int chainId = _pending.Count == 0 ? 0 : _pending[^1].Label.ChainId + 1;
+        string chainKey = ChainKey(along, layoutSegments);
         for (int index = 0; index < layoutSegments.Count; index++)
         {
             DimensionSegment? segment = handles[index];
@@ -39,57 +38,222 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             XYZ origin = segment is null ? dimension.Origin : segment.Origin;
             double fitClearance = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.FitClearanceSheetMm, viewScale);
             double terminalGap = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.TerminalGapSheetMm, viewScale);
-            var label = new LayoutLabel(_pending.Count, chainId, index, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), new LabelPoint(layoutSegments[index].Center.X, layoutSegments[index].Center.Y), new LabelPoint(along.X, along.Y), new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset, fitClearance, terminalGap);
-            _pending.Add(new PendingText(dimension, segment, label, metrics, obstacles));
+            var label = new LayoutLabel(_pending.Count, chainId, index, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), new LabelPoint(layoutSegments[index].Center.X, layoutSegments[index].Center.Y), new LabelPoint(along.X, along.Y), new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset, fitClearance, terminalGap, chainKey);
+            LabelCandidate snapshot = LabelCandidates.Default(label);
+            var pending = new PendingText(dimension, segment, label, metrics, obstacles, snapshot);
+            _pending.Add(pending);
+            _byKey[snapshot.TextKey] = pending;
         }
     }
 
-    internal void Complete()
+    internal LabelViewApplyResult Complete()
     {
         if (_pending.Count == 0)
         {
-            return;
+            return LabelApply.Summarize([], abortTransaction: false);
         }
 
-        var actual = new LabelCandidate[_pending.Count];
-        var solveTime = new Stopwatch();
-        long nodes = 0;
-        int limitedGroups = 0;
-        for (int pass = 0; pass < 2; pass++)
-        {
-            List<PendingText> active = _pending.Where(item => !_failedWrites.Contains(item.Label.Id)).ToList();
-            IReadOnlyList<LayoutLabel> labels = active.ConvertAll(item => item.Label);
-            IReadOnlyList<IReadOnlyList<LabelBox>> obstacles = RepairObstacles(active, actual);
-            var budget = TimeSpan.FromMilliseconds(Math.Max(0, 500 - solveTime.Elapsed.TotalMilliseconds));
-            solveTime.Start();
-            LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles, budget);
-            solveTime.Stop();
-            nodes += result.VisitedNodes;
-            limitedGroups += result.LimitedGroups;
-            int failedBefore = _failedWrites.Count;
-            for (int index = 0; index < active.Count; index++)
-            {
-                PendingText pending = active[index];
-                ApplyDecision(pending, result.Placements[index], actual, pass);
-            }
+        IReadOnlyList<LayoutLabel> labels = _pending.ConvertAll(item => item.Label);
+        IReadOnlyList<IReadOnlyList<LabelBox>> obstacles = _pending.ConvertAll(item => item.Obstacles);
+        var solveTime = Stopwatch.StartNew();
+        LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles, TimeSpan.FromMilliseconds(LabelLayoutConfig.ViewBudgetMs));
+        solveTime.Stop();
 
-            if (_failedWrites.Count == failedBefore)
-            {
-                break;
-            }
-        }
-
-        ValidateActual(actual);
+        var componentResults = new List<LabelApplyComponentResult>(result.Plans.Count);
+        var applied = new List<LabelCandidate>();
+        var environmentBoxes = new List<LabelBox>();
         foreach (PendingText pending in _pending)
         {
-            LabelPoint position = actual[pending.Label.Id].Position;
-            XYZ point = new(position.X, position.Y, hosts.CutElevation);
-            XYZ along = new(pending.Label.Along.X, pending.Label.Along.Y, 0);
-            RegisterPlacedOutline(pending.Metrics.CreateProxyOutline(point, along));
+            environmentBoxes.AddRange(pending.Obstacles);
         }
 
-        string message = $"Раскладка: {_pending.Count} текстов, {solveTime.Elapsed.TotalMilliseconds:F1} мс расчёта, {nodes} узлов поиска, {limitedGroups} групп с лимитом, {_unresolved.Count} текстов требуют проверки.";
-        LogManager.ResolveLogger().Write(DateTime.Now, _unresolved.Count > 0 ? LogLevel.Warning : LogLevel.Information, nameof(DimensionTextLayoutSession), message, null);
+        bool abort = false;
+        foreach (LabelComponentPlan plan in result.Plans)
+        {
+            if (abort)
+            {
+                componentResults.Add(new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.NotApplied, plan.PreferencesUnproven, false, plan.TextKeys));
+                continue;
+            }
+
+            LabelApplyComponentResult component = ApplyComponent(plan, applied);
+            componentResults.Add(component);
+            if (component.RestoreFailed)
+            {
+                abort = true;
+            }
+        }
+
+        if (!abort && !LabelApply.ValidateTogether(applied, environmentBoxes))
+        {
+            abort = true;
+        }
+
+        LabelViewApplyResult view = LabelApply.Summarize(componentResults, abort);
+        if (!view.AbortTransaction)
+        {
+            foreach (LabelCandidate candidate in applied)
+            {
+                if (!_byKey.TryGetValue(candidate.TextKey, out PendingText? pending))
+                {
+                    continue;
+                }
+
+                XYZ point = new(candidate.Position.X, candidate.Position.Y, hosts.CutElevation);
+                XYZ along = new(pending.Label.Along.X, pending.Label.Along.Y, 0);
+                RegisterPlacedOutline(pending.Metrics.CreateProxyOutline(point, along));
+            }
+        }
+
+        string message = $"Раскладка: {_pending.Count} текстов, {solveTime.Elapsed.TotalMilliseconds:F1} мс расчёта, {result.VisitedNodes} узлов поиска, {result.LimitedGroups} групп с лимитом, {view.UnresolvedCount} текстов требуют проверки, Apply {(view.Succeeded ? "AppliedValidated" : view.Partial ? "частичный" : "отказ")}.";
+        LogManager.ResolveLogger().Write(DateTime.Now, view.Succeeded ? LogLevel.Information : LogLevel.Warning, nameof(DimensionTextLayoutSession), message, null);
+        return view;
+    }
+
+    private LabelApplyComponentResult ApplyComponent(LabelComponentPlan plan, List<LabelCandidate> environment)
+    {
+        var snapshots = new LabelCandidate[plan.TextKeys.Count];
+        var pendingItems = new PendingText[plan.TextKeys.Count];
+        var chosenObstacles = new List<IReadOnlyList<LabelBox>>(plan.TextKeys.Count);
+        for (int i = 0; i < plan.TextKeys.Count; i++)
+        {
+            if (!_byKey.TryGetValue(plan.TextKeys[i], out PendingText? pending))
+            {
+                return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ApplyFailure, plan.PreferencesUnproven, false, plan.TextKeys);
+            }
+
+            pendingItems[i] = pending;
+            snapshots[i] = pending.Snapshot;
+            chosenObstacles.Add(pending.Obstacles);
+        }
+
+        var written = new bool[plan.TextKeys.Count];
+        var actuals = new LabelCandidate?[plan.TextKeys.Count];
+        bool complete = true;
+        var chosen = new List<LabelCandidate>(plan.Chosen.Count);
+        for (int i = 0; i < plan.Chosen.Count; i++)
+        {
+            if (plan.Chosen[i] is not { } candidate)
+            {
+                complete = false;
+                actuals[i] = snapshots[i];
+                continue;
+            }
+
+            chosen.Add(candidate);
+        }
+
+        if (!complete)
+        {
+            return LabelApply.Decide(plan, snapshots, actuals, written, chosenObstacles, environment);
+        }
+
+        if (chosen.Count > 0 && !LabelApply.Preview(chosen, chosenObstacles))
+        {
+            for (int i = 0; i < snapshots.Length; i++)
+            {
+                actuals[i] = snapshots[i];
+            }
+
+            return LabelApply.Decide(plan, snapshots, actuals, written, chosenObstacles, environment);
+        }
+
+        Document doc = pendingItems[0].Dimension.Document;
+        bool committed = TransactionHelper.TrySubTransaction(doc, () =>
+        {
+            for (int i = 0; i < plan.Chosen.Count; i++)
+            {
+                LabelCandidate candidate = plan.Chosen[i]!;
+                if (!candidate.HasLeader)
+                {
+                    actuals[i] = candidate;
+                    continue;
+                }
+
+                if (!Write(pendingItems[i], candidate))
+                {
+                    return false;
+                }
+
+                written[i] = true;
+            }
+
+            doc.Regenerate();
+            for (int i = 0; i < plan.Chosen.Count; i++)
+            {
+                LabelCandidate intended = plan.Chosen[i]!;
+                if (!TryReadActual(pendingItems[i], intended, out LabelCandidate actual) || !LabelApply.MatchesForecast(intended, actual))
+                {
+                    return false;
+                }
+
+                actuals[i] = actual;
+            }
+
+            var applied = new LabelCandidate[plan.Chosen.Count];
+            for (int i = 0; i < plan.Chosen.Count; i++)
+            {
+                applied[i] = actuals[i]!;
+            }
+
+            return LabelApply.Preview(applied, chosenObstacles) && EnvironmentClear(applied, environment);
+        });
+
+        if (!committed)
+        {
+            for (int i = 0; i < pendingItems.Length; i++)
+            {
+                written[i] = false;
+                actuals[i] = ReadOrSnapshot(pendingItems[i], snapshots[i]);
+            }
+        }
+
+        LabelApplyComponentResult result = LabelApply.Decide(plan, snapshots, actuals, written, chosenObstacles, environment);
+        if (result.Status == LabelApplyStatus.AppliedValidated)
+        {
+            for (int i = 0; i < actuals.Length; i++)
+            {
+                if (actuals[i] is { } actual)
+                {
+                    environment.Add(actual);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static bool EnvironmentClear(IReadOnlyList<LabelCandidate> applied, IReadOnlyList<LabelCandidate> environment)
+    {
+        for (int i = 0; i < applied.Count; i++)
+        {
+            for (int other = 0; other < environment.Count; other++)
+            {
+                if (LabelGeometry.Conflicts(applied[i], environment[other]))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static bool TryReadActual(PendingText pending, LabelCandidate intended, out LabelCandidate actual)
+    {
+        if (!DimensionTextPositions.TryRead(pending.Dimension, pending.Segment, out XYZ point))
+        {
+            actual = intended;
+            return false;
+        }
+
+        actual = LabelApply.Relocate(intended, new LabelPoint(point.X, point.Y));
+        return true;
+    }
+
+    private static LabelCandidate ReadOrSnapshot(PendingText pending, LabelCandidate snapshot)
+    {
+        return TryReadActual(pending, snapshot, out LabelCandidate actual) ? actual : snapshot;
     }
 
     private IReadOnlyList<LabelBox> CollectObstacles(XYZ along)
@@ -107,138 +271,24 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         return boxes;
     }
 
-    private IReadOnlyList<IReadOnlyList<LabelBox>> RepairObstacles(List<PendingText> active, LabelCandidate[] actual)
+    private bool Write(PendingText pending, LabelCandidate candidate)
     {
-        var cache = new Dictionary<IReadOnlyList<LabelBox>, IReadOnlyList<LabelBox>>();
-        var result = new List<IReadOnlyList<LabelBox>>(active.Count);
-        foreach (PendingText pending in active)
-        {
-            if (!cache.TryGetValue(pending.Obstacles, out IReadOnlyList<LabelBox>? obstacles))
-            {
-                var combined = new List<LabelBox>(pending.Obstacles);
-                foreach (int failed in _failedWrites)
-                {
-                    combined.Add(actual[failed].Envelope);
-                }
-
-                cache.Add(pending.Obstacles, obstacles = combined);
-            }
-
-            result.Add(obstacles);
-        }
-
-        return result;
+        XYZ position = new(candidate.Position.X, candidate.Position.Y, hosts.CutElevation);
+        return TextShiftHelper.TrySetTextPosition(pending.Dimension, pending.Segment, position, requiresLeader: true);
     }
 
-    private void ApplyDecision(PendingText pending, LabelCandidate? candidate, LabelCandidate[] actual, int pass)
+    private static string ChainKey(XYZ along, List<TextLayoutSegment> segments)
     {
-        int id = pending.Label.Id;
-        LabelCandidate intended = candidate ?? (pass > 0 ? actual[id] : null) ?? LabelCandidates.Default(pending.Label);
-        bool written = candidate is null || Write(pending, intended, pass > 0);
-        bool read = DimensionTextPositions.TryRead(pending.Dimension, pending.Segment, out XYZ point);
-        LabelPoint position = read ? new LabelPoint(point.X, point.Y) : intended.Position;
-        LabelPoint delta = position - intended.Position;
-        actual[id] = intended with
-        {
-            Position = position,
-            Box = new LabelBox(intended.Box.MinX + delta.X, intended.Box.MinY + delta.Y, intended.Box.MaxX + delta.X, intended.Box.MaxY + delta.Y),
-            Elbow = intended.Elbow + delta,
-            End = intended.End + delta,
-        };
-        if (!written || !read || (candidate is not null && delta.Length > 1e-5))
-        {
-            _ = _failedWrites.Add(id);
-            _ = _unresolved.Add(id);
-            if (!read)
-            {
-                actual[id] = actual[id] with
-                {
-                    Box = actual[id].Box.Union(LabelCandidates.Default(pending.Label).Box)
-                };
-            }
-        }
-        else
-        {
-            if (candidate is null)
-            {
-                _ = _unresolved.Add(id);
-            }
-            else
-            {
-                _ = _unresolved.Remove(id);
-            }
-        }
-    }
-
-    private bool Write(PendingText pending, LabelCandidate candidate, bool repair)
-    {
-        if (!candidate.HasLeader && !repair)
-        {
-            return true;
-        }
-
-        return TransactionHelper.TrySubTransaction(pending.Dimension.Document, () =>
-        {
-            if (!candidate.HasLeader)
-            {
-                return TextShiftHelper.TryResetTextPosition(pending.Dimension, pending.Segment);
-            }
-
-            XYZ position = new(candidate.Position.X, candidate.Position.Y, hosts.CutElevation);
-            return TextShiftHelper.TrySetTextPosition(pending.Dimension, pending.Segment, position, requiresLeader: true);
-        });
-    }
-
-    private void ValidateActual(LabelCandidate[] actual)
-    {
-        double cellSize = Math.Max(1e-6, _pending[0].Label.Height * 8);
-        var texts = new LabelSpatialIndex(cellSize);
-        var obstacleIndices = new Dictionary<IReadOnlyList<LabelBox>, LabelSpatialIndex>();
-        int checks = 0;
-        for (int index = 0; index < actual.Length; index++)
-        {
-            int id = index;
-            LabelCandidate candidate = actual[id];
-            bool finished = texts.Visit(candidate.Envelope, other =>
-            {
-                if (LabelGeometry.Conflicts(candidate, actual[other]))
-                {
-                    _ = _unresolved.Add(id);
-                    _ = _unresolved.Add(other);
-                }
-
-                return ++checks < 1_000_000;
-            });
-            if (!finished)
-            {
-                _unresolved.UnionWith(Enumerable.Range(0, actual.Length));
-                break;
-            }
-
-            texts.Add(id, candidate.Envelope);
-            IReadOnlyList<LabelBox> obstacles = _pending[id].Obstacles;
-            if (!obstacleIndices.TryGetValue(obstacles, out LabelSpatialIndex? obstacleIndex))
-            {
-                obstacleIndex = new LabelSpatialIndex(cellSize);
-                for (int obstacle = 0; obstacle < obstacles.Count; obstacle++)
-                {
-                    obstacleIndex.Add(obstacle, obstacles[obstacle]);
-                }
-
-                obstacleIndices.Add(obstacles, obstacleIndex);
-            }
-
-            _ = obstacleIndex.Visit(candidate.Envelope, obstacle =>
-            {
-                if (!LabelGeometry.IntersectsObstacle(candidate, obstacles[obstacle]))
-                {
-                    return true;
-                }
-
-                _ = _unresolved.Add(id);
-                return false;
-            });
-        }
+        TextLayoutSegment first = segments[0];
+        TextLayoutSegment last = segments[^1];
+        return string.Join(":",
+            along.X.ToString("G17", CultureInfo.InvariantCulture),
+            along.Y.ToString("G17", CultureInfo.InvariantCulture),
+            first.Center.X.ToString("G17", CultureInfo.InvariantCulture),
+            first.Center.Y.ToString("G17", CultureInfo.InvariantCulture),
+            last.Center.X.ToString("G17", CultureInfo.InvariantCulture),
+            last.Center.Y.ToString("G17", CultureInfo.InvariantCulture),
+            segments.Count.ToString(CultureInfo.InvariantCulture));
     }
 
     private void RegisterPlacedOutline(TextOutline outline)

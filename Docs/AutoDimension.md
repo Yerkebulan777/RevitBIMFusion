@@ -79,7 +79,8 @@ Ribbon **Auto Dimension** → диалог выбора типов размер�
 - `HasLeader` (Revit 2020+) — экземпляр, не сегмент. У цепочки (`NumberOfSegments > 1`) setter бросает: свойство не вызываем. На одиночном размере (Revit 2020+) после `DIM_LEADER = 1` ставим `HasLeader = true`. В Revit 2019 свойства нет — только `DIM_LEADER`.
 - Пока выноска на типе выключена, Revit возвращает off-line `TextPosition` на линию размера.
 - Во время Apply прочие настройки типа (`DIM_LEADER_TYPE`, `DIM_LEADER_DISPLAY_CONDITION`, shoulder, стрелка) не меняются. Перед каждым off-line сегментом идемпотентно повторяется только `DIM_LEADER = 1` — ядро может сбросить флаг; кешировать по типу нельзя.
-- Отмена записи компоненты — `TransactionHelper.TrySubTransaction` внутри охватывающей TX `Auto Dimension`. Откат вложенной области не откатывает всю команду; внешний rollback TX размеров снимает и вложенные commit.
+- Отмена записи компоненты — `TransactionHelper.TrySubTransaction` внутри охватывающей TX `Auto Dimension`: компонента применяется целиком, отказ откатывает её к snapshot. Откат вложенной области не откатывает всю команду; сбой восстановления или неожиданная зависимость между компонентами отменяют внешнюю TX размеров.
+- Успех команды — только `AppliedValidated` всех целевых компонент с подтверждёнными предпочтениями. `PreferencesUnproven` и неподтверждённый Apply не маскируются общим `Success`.
 
 Порядок off-line записи: `DIM_LEADER = 1` → `HasLeader = true` только если сегментов ≤ 1 и не Revit 2019 → `TextPosition`.
 

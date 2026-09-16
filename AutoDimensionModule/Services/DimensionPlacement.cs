@@ -16,7 +16,7 @@ internal static class DimensionPlacement
 
     private sealed record Batch(IReadOnlyList<PlacementCandidate> Perimeter, IReadOnlyList<PlacementCandidate> Rooms, IReadOnlyList<DimensionPlacementRequest> Requests);
 
-    internal static void CreateDimensionsInOrder(
+    internal static LabelViewApplyResult CreateDimensionsInOrder(
         View view,
         DimensionTextLayoutSession layout,
         IReadOnlyList<ContourLine> perimeterLines,
@@ -63,7 +63,7 @@ internal static class DimensionPlacement
             }
         }
 
-        layout.Complete();
+        return layout.Complete();
     }
 
     private static Batch Build(IReadOnlyList<ContourLine> perimeterLines, IReadOnlyList<RoomLine> roomLines)

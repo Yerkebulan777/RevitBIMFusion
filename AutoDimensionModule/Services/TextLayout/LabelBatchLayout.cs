@@ -29,37 +29,52 @@ internal static class LabelBatchLayout
         var batch = new Batch(labels, searchBudget);
         if (labels.Count == 0)
         {
-            return new LabelLayoutResult(batch.Placements, 0, 0, 0);
+            return new LabelLayoutResult(batch.Placements, 0, 0, 0, false, []);
         }
 
         if (!Prepare(batch, obstacles))
         {
-            return new LabelLayoutResult(batch.Placements, labels.Count, 1, 0);
+            return new LabelLayoutResult(batch.Placements, labels.Count, 1, 0, false, UnresolvedAll(batch, LabelSolveStatus.UnresolvedResourceLimit));
         }
 
         var groups = Group(batch);
         if (groups == null)
         {
-            return new LabelLayoutResult(batch.Placements, labels.Count, 1, 0);
+            return new LabelLayoutResult(batch.Placements, labels.Count, 1, 0, false, UnresolvedAll(batch, LabelSolveStatus.UnresolvedResourceLimit));
         }
 
         var unresolved = 0;
+        var components = new List<LabelComponentPlan>(groups.Count);
         foreach (var group in groups)
         {
+            var beforeUnproven = batch.PreferencesUnproven;
             var choices = PlaceGroup(batch, group);
+            var chosen = new LabelCandidate?[group.Count];
+            var keys = new string[group.Count];
+            var unproven = !beforeUnproven && batch.PreferencesUnproven;
             if (choices == null)
             {
                 unresolved += group.Count;
+                for (var i = 0; i < group.Count; i++)
+                {
+                    keys[i] = batch.Defaults[group[i]].TextKey;
+                }
+
+                components.Add(Plan(keys, chosen, LabelSolveStatus.UnresolvedSearch, unproven));
                 continue;
             }
 
             for (var i = 0; i < group.Count; i++)
             {
-                batch.Placements[group[i]] = batch.Candidates[group[i]][choices[i]];
+                chosen[i] = batch.Candidates[group[i]][choices[i]];
+                batch.Placements[group[i]] = chosen[i];
+                keys[i] = chosen[i]!.TextKey;
             }
+
+            components.Add(Plan(keys, chosen, LabelSolveStatus.Feasible, unproven));
         }
 
-        return new LabelLayoutResult(batch.Placements, unresolved, batch.Limited, batch.Nodes, batch.PreferencesUnproven);
+        return new LabelLayoutResult(batch.Placements, unresolved, batch.Limited, batch.Nodes, batch.PreferencesUnproven, components);
     }
 
     private static bool Prepare(Batch batch, IReadOnlyList<IReadOnlyList<LabelBox>> obstacles)
@@ -544,5 +559,25 @@ internal static class LabelBatchLayout
         }
 
         return options;
+    }
+
+    private static LabelComponentPlan Plan(string[] keys, LabelCandidate? [] chosen, LabelSolveStatus status, bool unproven)
+    {
+        var ordered = new string[keys.Length];
+        Array.Copy(keys, ordered, keys.Length);
+        Array.Sort(ordered, StringComparer.Ordinal);
+        return new LabelComponentPlan(string.Join("|", ordered), keys, chosen, status, unproven);
+    }
+
+    private static IReadOnlyList<LabelComponentPlan> UnresolvedAll(Batch batch, LabelSolveStatus status)
+    {
+        var keys = new string[batch.Labels.Count];
+        var chosen = new LabelCandidate?[batch.Labels.Count];
+        for (var i = 0; i < keys.Length; i++)
+        {
+            keys[i] = LabelCandidates.Default(batch.Labels[i]).TextKey;
+        }
+
+        return [Plan(keys, chosen, status, false)];
     }
 }

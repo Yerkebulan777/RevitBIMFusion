@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
+using AutoDimensionModule.Services.TextLayout;
 using AutoDimensionModule.Ui;
 using CommonUtils.Helpers;
 using RevitUtils.Helpers;
@@ -59,7 +60,7 @@ public static class PlanDimensionCoordinator
             List<RoomLine> roomLines = CollectRooms(view, collected, hosts);
 
             List<ElementId> perimeterElementIds = CollectPerimeterElementIds(doc, perimeterLines);
-            int unresolvedTexts = 0;
+            LabelViewApplyResult layoutResult = LabelApply.Summarize([], abortTransaction: false);
 
             if (TransactionHelper.CreateTransaction(doc, "Auto Dimension", () =>
                 {
@@ -71,20 +72,20 @@ public static class PlanDimensionCoordinator
 
                     var layout = new DimensionTextLayoutSession(view.Scale, hosts, lockedOutlines);
 
-                    DimensionPlacement.CreateDimensionsInOrder(view, layout, perimeterLines, roomLines);
+                    layoutResult = DimensionPlacement.CreateDimensionsInOrder(view, layout, perimeterLines, roomLines);
+                    if (layoutResult.AbortTransaction)
+                    {
+                        throw new InvalidOperationException(layoutResult.Message);
+                    }
 
                     layout.DrawPlacedOutlines(view);
-                    unresolvedTexts = layout.UnresolvedCount;
                 }))
             {
                 uidoc.Selection.SetElementIds(perimeterElementIds);
-                if (unresolvedTexts > 0)
-                {
-                    _ = TaskDialog.Show("Auto Dimension", $"Для {unresolvedTexts} размерных подписей не удалось подтвердить размещение без наложений. Проверьте плотные группы на виде; подробности записаны в журнал.");
-                }
+                return ToDimensionResult(layoutResult);
             }
 
-            return DimensionResult.Success();
+            return DimensionResult.Failure("Не удалось зафиксировать транзакцию размеров.");
         }
         catch (InvalidOperationException ex)
         {
@@ -150,4 +151,18 @@ public static class PlanDimensionCoordinator
             .OrderBy(type => type.Name, NaturalStringComparer.Instance)
             .ToList();
 
+    private static DimensionResult ToDimensionResult(LabelViewApplyResult layout)
+    {
+        if (layout.Succeeded)
+        {
+            return DimensionResult.Success();
+        }
+
+        if (layout.Partial)
+        {
+            return DimensionResult.Partial(layout.Message);
+        }
+
+        return DimensionResult.Failure(layout.Message);
+    }
 }
