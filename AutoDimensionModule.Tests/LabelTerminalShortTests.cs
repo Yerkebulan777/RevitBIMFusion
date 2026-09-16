@@ -125,7 +125,7 @@ public sealed class LabelTerminalShortTests
         Assert.False(LabelGeometry.Conflicts(earlier, later));
         Assert.True(LabelGeometry.ViolatesChainOrder(earlier, later));
         LabelSolveResult result = LabelGroupSolver.Solve([[earlier], [later]], null, TimeSpan.FromSeconds(1), 10_000);
-        Assert.Equal(LabelSolveStatus.Infeasible, result.Status);
+        Assert.Equal(LabelSolveStatus.UnresolvedCandidateSet, result.Status);
         Assert.Empty(result.Choices);
     }
 

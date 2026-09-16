@@ -198,6 +198,18 @@ public class LabelBatchLayoutTests
     }
 
     [Fact]
+    public void UnresolvedOriginalGeometryBlocksOverlappingNeighbor()
+    {
+        LayoutLabel[] labels = [Label(0, 0, 0, 0.7), Label(1, 0.2, 0, 0.7)];
+        IReadOnlyList<LabelBox> blocked = [new LabelBox(-50, -50, 50, 50)];
+        IReadOnlyList<IReadOnlyList<LabelBox>> obstacles = [blocked, []];
+        LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles, TimeSpan.FromMilliseconds(500));
+        Assert.Equal(2, result.UnresolvedCount);
+        Assert.Null(result.Placements[0]);
+        Assert.Null(result.Placements[1]);
+    }
+
+    [Fact]
     public void BlockedGroupRetainsDefaultsAsUnresolved()
     {
         LayoutLabel[] labels = [Label(0, 0, 0, 0.7), Label(1, 0.7, 0, 0.7), Label(2, 100, 0, 10)];

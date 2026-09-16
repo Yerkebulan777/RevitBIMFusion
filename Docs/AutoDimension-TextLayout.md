@@ -4,6 +4,8 @@
 
 Координация выполняется через `DimensionTextLayoutSession` (в составе `DimensionPlacement.Place`). Поиск — bounded `LabelGroupSolver` (production-solver; OR-Tools/Z3 не подключаются без spike). Существующий first-fit путь ещё используется как `TextLayoutEngine`. Пакетный путь: InnerShort — предпочтительные ряды с небольшими продольными сдвигами, противоположная сторона в полном пуле как резерв; TerminalShort — фаза A вдоль `U` (`k × terminalStep`, `k = 1..5`); H/V цепочки решаются совместно по компонентам полного пула. Пять заблокированных шагов A оставляют фазу B в пуле.
 
+Выбор внутри компоненты — лексикографический: противоположная сторона → фаза B → сдвинутые незакреплённые Long → макс. поперечный сдвиг → сумма шагов A → длина выносок и продольные сдвиги → занятые ряды коротких групп → `candidateKey`. Предпочтительная сторона важнее фазы A. Статус поиска (`Optimal`, `Feasible`, `FeasibleTimeLimited`, `UnresolvedCandidateSet`, `UnresolvedTimeLimit`, `UnresolvedResourceLimit`, `UnresolvedSearch`, `InvalidInput`) отделён от Apply. Тайм-аут до feasible не доказывает невозможность; резерв или фаза B без доказательства целей 1–2 помечаются `PreferencesUnproven`.
+
 Правила активации выносок, область типа/экземпляра/сегмента и отмена компоненты (`SubTransaction`) — [`AutoDimension.md` → «Критично: Revit API раскладки текста»](AutoDimension.md#критичные-требования-revit-api). Long без видимой выноски: штатная позиция при общем `DIM_LEADER` типа; `HasLeader` у цепочки не вызывается.
 
 ---

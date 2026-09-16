@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace AutoDimensionModule.Services.TextLayout;
 internal static class LabelCandidates
 {
@@ -8,10 +10,10 @@ internal static class LabelCandidates
             return [Default(label)];
         }
 
-        return role.Kind == LabelKind.TerminalShort ? Terminal(label, role.Escape) : Rows(label, includeStaff: role.Kind == LabelKind.Fit);
+        return role.Kind == LabelKind.TerminalShort ? Terminal(label, role.Escape) : Rows(label, role.Kind);
     }
 
-    internal static LabelCandidate Default(LayoutLabel label) => Create(label, label.DefaultPosition, 0, false, 0, 0);
+    internal static LabelCandidate Default(LayoutLabel label) => Create(label, label.DefaultPosition, 0, false, 0, 0, 1, LabelKind.Fit);
 
     internal static double TerminalStep(LayoutLabel label) => LabelLayoutConfig.TerminalStep(label.Width, label.TerminalGap);
 
@@ -35,36 +37,39 @@ internal static class LabelCandidates
         {
             if (k == 0)
             {
-                candidates.Add(Shifted(label, 0, perpendicularShift, row, false, phase, 0, 1));
+                candidates.Add(Shifted(label, 0, perpendicularShift, row, false, phase, 0, 1, LabelKind.TerminalShort));
                 continue;
             }
 
             if ((escape & AlongEscape.Negative) != 0)
             {
-                candidates.Add(Shifted(label, -k * step, perpendicularShift, row, false, phase, k, 1));
+                double negativeAlong = -k * step;
+                candidates.Add(Shifted(label, negativeAlong, perpendicularShift, row, false, phase, k, 1, LabelKind.TerminalShort));
             }
 
             if ((escape & AlongEscape.Positive) != 0)
             {
-                candidates.Add(Shifted(label, k * step, perpendicularShift, row, false, phase, k, 1));
+                double positiveAlong = k * step;
+                candidates.Add(Shifted(label, positiveAlong, perpendicularShift, row, false, phase, k, 1, LabelKind.TerminalShort));
             }
         }
     }
 
-    private static IReadOnlyList<LabelCandidate> Rows(LayoutLabel label, bool includeStaff)
+    private static IReadOnlyList<LabelCandidate> Rows(LayoutLabel label, LabelKind kind)
     {
         var candidates = new List<LabelCandidate>(LabelLayoutConfig.ExpandedCandidates);
-        if (includeStaff)
+        bool fits = kind == LabelKind.Fit;
+        if (fits)
         {
             candidates.Add(Default(label));
         }
 
-        AddSideRows(candidates, label, includeStaff, side: 1);
-        AddSideRows(candidates, label, includeStaff, side: -1);
+        AddSideRows(candidates, label, fits, 1, kind);
+        AddSideRows(candidates, label, fits, -1, kind);
         return candidates;
     }
 
-    private static void AddSideRows(List<LabelCandidate> candidates, LayoutLabel label, bool fits, int side)
+    private static void AddSideRows(List<LabelCandidate> candidates, LayoutLabel label, bool fits, int side, LabelKind kind)
     {
         double step = label.Width + (label.Height * 0.4);
         for (int row = 1; row <= LabelLayoutConfig.ReserveRows && candidates.Count < LabelLayoutConfig.ExpandedCandidates; row++)
@@ -73,18 +78,20 @@ internal static class LabelCandidates
             {
                 double along = shift == 0 ? 0 : shift == 1 ? -step : step;
                 double perpendicular = row * label.Height * 1.8 * side;
-                candidates.Add(Shifted(label, along, perpendicular, row, fits, 1, shift, side));
+                candidates.Add(Shifted(label, along, perpendicular, row, fits, 1, shift, side, kind));
             }
         }
     }
 
-    private static LabelCandidate Shifted(LayoutLabel label, double alongShift, double perpendicularShift, int row, bool fits, int phase, int step, int side)
+    private static LabelCandidate Shifted(LayoutLabel label, double alongShift, double perpendicularShift, int row, bool fits, int phase, int step, int side, LabelKind kind)
     {
-        LabelPoint position = label.DefaultPosition + (label.Along * alongShift) + (label.Normal * perpendicularShift);
-        return Create(label, position, row, fits, phase, step, side);
+        LabelPoint along = label.Along * alongShift;
+        LabelPoint normal = label.Normal * perpendicularShift;
+        LabelPoint position = label.DefaultPosition + along + normal;
+        return Create(label, position, row, fits, phase, step, side, kind);
     }
 
-    private static LabelCandidate Create(LayoutLabel label, LabelPoint position, int row, bool fits, int phase, int step, int side = 1)
+    private static LabelCandidate Create(LayoutLabel label, LabelPoint position, int row, bool fits, int phase, int step, int side, LabelKind kind)
     {
         var up = new LabelPoint(-label.Along.Y, label.Along.X);
         var halfWidth = label.Along * (label.Width * 0.5);
@@ -105,6 +112,10 @@ internal static class LabelCandidates
         var offset = Math.Abs(displacement.Dot(label.Normal));
         bool moved = offset > LabelLayoutConfig.GeometryToleranceFt || Math.Abs(alongShift) > LabelLayoutConfig.GeometryToleranceFt;
         int movedFit = fits && moved ? 1 : 0;
-        return new LabelCandidate(position, box, label.Origin, elbow, end, moved, offset, movedFit, alongShift, row, label.ChainId, label.Sequence, position.Dot(label.Along), phase, step, side);
+        string textKey = $"{label.ChainId}:{label.Sequence}:{label.Id}";
+        string alongKey = alongShift.ToString("G17", CultureInfo.InvariantCulture);
+        string candidateKey = $"{side}:{phase}:{row}:{step}:{alongKey}";
+        double alongCoordinate = position.Dot(label.Along);
+        return new LabelCandidate(position, box, label.Origin, elbow, end, moved, offset, movedFit, alongShift, row, label.ChainId, label.Sequence, alongCoordinate, phase, step, side, kind, textKey, candidateKey);
     }
 }

@@ -15,6 +15,7 @@ internal static class LabelBatchLayout
         internal long Checks;
         internal long Nodes;
         internal int Limited;
+        internal bool PreferencesUnproven;
     }
 
     private const int InitialCandidates = LabelLayoutConfig.InitialCandidates;
@@ -58,7 +59,7 @@ internal static class LabelBatchLayout
             }
         }
 
-        return new LabelLayoutResult(batch.Placements, unresolved, batch.Limited, batch.Nodes);
+        return new LabelLayoutResult(batch.Placements, unresolved, batch.Limited, batch.Nodes, batch.PreferencesUnproven);
     }
 
     private static bool Prepare(Batch batch, IReadOnlyList<IReadOnlyList<LabelBox>> obstacles)
@@ -309,6 +310,7 @@ internal static class LabelBatchLayout
         if (batch.Remaining <= TimeSpan.Zero)
         {
             batch.Limited++;
+            MarkUnproven(batch, options, initial);
             return initial;
         }
 
@@ -330,7 +332,7 @@ internal static class LabelBatchLayout
         var available = batch.Remaining;
         var first = Search(batch, limitedOptions, seed);
         int[]? result = Complete(first, limitedOptions.Length) ? first.Choices : null;
-        if (result == null && first.Status == LabelSolveStatus.Infeasible)
+        if (result == null && first.Status == LabelSolveStatus.UnresolvedCandidateSet)
         {
             var expanded = Search(batch, options, initial);
             result = Complete(expanded, options.Length) ? expanded.Choices : initial;
@@ -338,6 +340,7 @@ internal static class LabelBatchLayout
         else if (result == null)
         {
             result = initial;
+            MarkUnproven(batch, options, initial);
         }
 
         var spent = available - batch.Remaining;
@@ -389,16 +392,17 @@ internal static class LabelBatchLayout
 
     private static LabelSolveResult Search(Batch batch, IReadOnlyList<IReadOnlyList<LabelCandidate>> options, int[]? seed)
     {
-        if (batch.Remaining <= TimeSpan.Zero)
+        var budget = batch.Remaining < TimeSpan.FromMilliseconds(ComponentBudgetMs) ? batch.Remaining : TimeSpan.FromMilliseconds(ComponentBudgetMs);
+        if (budget < TimeSpan.Zero)
         {
-            return new LabelSolveResult(seed ?? [], LabelSolveStatus.Limited, 0);
+            budget = TimeSpan.Zero;
         }
 
-        var budget = batch.Remaining < TimeSpan.FromMilliseconds(ComponentBudgetMs) ? batch.Remaining : TimeSpan.FromMilliseconds(ComponentBudgetMs);
         var timer = Stopwatch.StartNew();
         var result = LabelGroupSolver.Solve(options, seed, budget, NodeLimit);
         batch.Remaining -= timer.Elapsed;
         batch.Nodes += result.VisitedNodes;
+        batch.PreferencesUnproven |= result.PreferencesUnproven;
         if (result.Status != LabelSolveStatus.Optimal)
         {
             batch.Limited++;
@@ -455,7 +459,30 @@ internal static class LabelBatchLayout
             return initial;
         }
 
+        var chosen = new LabelCandidate[group.Count];
+        for (int i = 0; i < group.Count; i++)
+        {
+            chosen[i] = batch.Candidates[group[i]][choices[i]];
+        }
+
+        batch.PreferencesUnproven |= LabelGroupSolver.HasUnprovenPreferences(chosen, 0);
         return choices;
+    }
+
+    private static void MarkUnproven(Batch batch, IReadOnlyList<IReadOnlyList<LabelCandidate>> options, int[]? choices)
+    {
+        if (choices == null)
+        {
+            return;
+        }
+
+        var chosen = new LabelCandidate[choices.Length];
+        for (int i = 0; i < choices.Length; i++)
+        {
+            chosen[i] = options[i][choices[i]];
+        }
+
+        batch.PreferencesUnproven |= LabelGroupSolver.HasUnprovenPreferences(chosen, 0);
     }
 
     private static IReadOnlyList<LabelCandidate>[] LocalOptions(Batch batch, List<int> group, int[] choices, int start)
