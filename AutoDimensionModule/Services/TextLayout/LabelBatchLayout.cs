@@ -128,19 +128,25 @@ internal static class LabelBatchLayout
             var envelope = fallback.Envelope;
             int generated = candidates.Count;
             int rejectedObstacle = 0;
+            var current = fallback;
+            var currentQuad = fallback.TextQuad;
+            Func<int, bool> visitor = id =>
+            {
+                batch.Checks++;
+                return batch.Checks <= MaxPreparationChecks && !LabelGeometry.IntersectsObstacle(current, currentQuad, fixedBoxes[id]);
+            };
             foreach (var candidate in candidates)
             {
-                var clear = index.Visit(candidate.Envelope, id =>
-                {
-                    batch.Checks++;
-                    return batch.Checks <= MaxPreparationChecks && !LabelGeometry.IntersectsObstacle(candidate, fixedBoxes[id]);
-                });
+                current = candidate;
+                currentQuad = candidate.TextQuad;
+                var candidateEnvelope = candidate.Envelope;
+                var clear = index.Visit(candidateEnvelope, visitor);
                 if (clear)
                 {
                     if (valid.Count < range.CandidateCap)
                     {
                         valid.Add(candidate);
-                        envelope = envelope.Union(candidate.Envelope);
+                        envelope = envelope.Union(candidateEnvelope);
                     }
                 }
                 else
@@ -173,7 +179,17 @@ internal static class LabelBatchLayout
     {
         foreach (var group in groups)
         {
-            if (group.TrueForAll(index => batch.Placements[index] is not null))
+            var placedAll = true;
+            for (var i = 0; i < group.Count; i++)
+            {
+                if (batch.Placements[group[i]] is null)
+                {
+                    placedAll = false;
+                    break;
+                }
+            }
+
+            if (placedAll)
             {
                 continue;
             }
@@ -249,7 +265,12 @@ internal static class LabelBatchLayout
 
     private static List<List<int>>? Group(Batch batch, bool limitTime)
     {
-        var parents = Enumerable.Range(0, batch.Labels.Count).ToArray();
+        var parents = new int[batch.Labels.Count];
+        for (var i = 0; i < parents.Length; i++)
+        {
+            parents[i] = i;
+        }
+
         var index = new LabelSpatialIndex(batch.Labels[0].Height * 16);
         for (var i = 0; i < parents.Length; i++)
         {
@@ -472,13 +493,28 @@ internal static class LabelBatchLayout
         var limitedOptions = new IReadOnlyList<LabelCandidate>[group.Count];
         for (var i = 0; i < group.Count; i++)
         {
-            limitedOptions[i] = options[i].Take(InitialCandidates).ToArray();
+            var source = options[i];
+            var count = Math.Min(InitialCandidates, source.Count);
+            var limited = new LabelCandidate[count];
+            for (var j = 0; j < count; j++)
+            {
+                limited[j] = source[j];
+            }
+
+            limitedOptions[i] = limited;
         }
 
         var seed = initial;
-        if (seed != null && seed.Any(choice => choice >= InitialCandidates))
+        if (seed != null)
         {
-            seed = null;
+            for (var i = 0; i < seed.Length; i++)
+            {
+                if (seed[i] >= InitialCandidates)
+                {
+                    seed = null;
+                    break;
+                }
+            }
         }
 
         var viewRemaining = batch.Remaining;

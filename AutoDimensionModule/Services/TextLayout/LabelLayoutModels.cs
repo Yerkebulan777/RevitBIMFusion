@@ -38,41 +38,33 @@ internal readonly record struct LabelQuad(LabelPoint A, LabelPoint B, LabelPoint
 
     internal bool Overlaps(LabelQuad other) => !Separated(this, other) && !Separated(other, this);
 
-    private static bool Separated(LabelQuad quad, LabelQuad other)
-    {
-        LabelPoint[] corners = [quad.A, quad.B, quad.C, quad.D];
-        LabelPoint[] otherCorners = [other.A, other.B, other.C, other.D];
-        LabelPoint[] edges = [quad.B - quad.A, quad.C - quad.B, quad.D - quad.C, quad.A - quad.D];
-        for (int i = 0; i < 4; i++)
-        {
-            LabelPoint edge = edges[i];
-            if (edge.Length <= LabelLayoutConfig.GeometryToleranceFt)
-            {
-                continue;
-            }
+    private static bool Separated(LabelQuad quad, LabelQuad other) =>
+        SeparatedAlong(quad, other, quad.B - quad.A)
+        || SeparatedAlong(quad, other, quad.C - quad.B)
+        || SeparatedAlong(quad, other, quad.D - quad.C)
+        || SeparatedAlong(quad, other, quad.A - quad.D);
 
-            var axis = new LabelPoint(-edge.Y, edge.X);
-            Project(corners, axis, out double min, out double max);
-            Project(otherCorners, axis, out double otherMin, out double otherMax);
-            if (max <= otherMin + LabelLayoutConfig.GeometryToleranceFt || otherMax <= min + LabelLayoutConfig.GeometryToleranceFt)
-            {
-                return true;
-            }
+    private static bool SeparatedAlong(LabelQuad quad, LabelQuad other, LabelPoint edge)
+    {
+        if (edge.Dot(edge) <= LabelLayoutConfig.GeometryToleranceFt * LabelLayoutConfig.GeometryToleranceFt)
+        {
+            return false;
         }
 
-        return false;
+        var axis = new LabelPoint(-edge.Y, edge.X);
+        Project(quad, axis, out double min, out double max);
+        Project(other, axis, out double otherMin, out double otherMax);
+        return max <= otherMin + LabelLayoutConfig.GeometryToleranceFt || otherMax <= min + LabelLayoutConfig.GeometryToleranceFt;
     }
 
-    private static void Project(LabelPoint[] corners, LabelPoint axis, out double min, out double max)
+    private static void Project(LabelQuad quad, LabelPoint axis, out double min, out double max)
     {
-        min = corners[0].Dot(axis);
-        max = min;
-        for (int i = 1; i < corners.Length; i++)
-        {
-            double value = corners[i].Dot(axis);
-            min = Math.Min(min, value);
-            max = Math.Max(max, value);
-        }
+        double a = quad.A.Dot(axis);
+        double b = quad.B.Dot(axis);
+        double c = quad.C.Dot(axis);
+        double d = quad.D.Dot(axis);
+        min = Math.Min(Math.Min(a, b), Math.Min(c, d));
+        max = Math.Max(Math.Max(a, b), Math.Max(c, d));
     }
 }
 
