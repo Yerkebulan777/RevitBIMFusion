@@ -83,7 +83,7 @@ internal static class DimensionThresholds
     public const double BoundaryNoIdSkipMaxMm = 50.0;
     // Шаг 2, помещение ≥ SmallRoomAreaM2: пара с линией веса Invisible — Δperp ≤ InvisibleMergePerpMm
     // и along-gap ≤ InvisibleMergeAlongGapFactor от CollinearGapMm; иначе остаток идёт дальше.
-    // На шаг 6 те же пороги Invisible, если линия дожила (отсев по весу — стадия 07).
+    // На шаге 6 Invisible в склейку не входят (линии остаются до стадии 07).
     // Меньше 10 м² — все грани веса Invisible не участвуют в локальном merge. Длина не проверяется.
     // 1 % → 10 мм при CollinearGapMm 1000.
     public const double InvisibleMergeAlongGapFactor = 0.01;
@@ -188,7 +188,7 @@ internal static class DimensionThresholds
     }
 
     // Δperp-порог пары merge (шаги 2 и 6) по средней длине двух линий: ступени 300 / 500 / 1000 мм.
-    // InvisibleMergePerpMm — пара с Invisible на шагах 2 и 6.
+    // InvisibleMergePerpMm — пара с Invisible на шаге 2.
     public static double ResolveMergePerpGapMm(double averageLengthMm)
     {
         return averageLengthMm <= MergePerpGapShortLengthMm

@@ -22,7 +22,7 @@ internal static class RoomLineMerger
     }
 
     // Δperp-порог пары — по средней длине двух линий: ступени ResolveMergePerpGapMm
-    // (L ≤ 3 м → 300, ≤ 5 м → 500, иначе 1000). InvisibleMergePerpMm — пара с Invisible (шаги 2 и 6).
+    // (L ≤ 3 м → 300, ≤ 5 м → 500, иначе 1000). InvisibleMergePerpMm — пара с Invisible (шаг 2).
     private static double ResolvePerpGapFt(RoomLine left, RoomLine right)
     {
         double averageLength = (Length(left) + Length(right)) / 2.0;
@@ -45,10 +45,15 @@ internal static class RoomLineMerger
         return localMerged;
     }
 
-    // Сканирование пар по индексам до фикспоинта: первая допустимая пара склеивается сразу,
-    // порядок склейки не важен — важны только пороги и жадность до конца (проход без склеек).
-    // Шаг 6 получает линии после дотяга шага 3 — Invisible доходит; отсев по весу на стадии 07.
-    public static List<RoomLine> Merge(IReadOnlyList<RoomLine> rawLines) => MergeCore(rawLines, applyMinimumOffset: true);
+    // Invisible до стадии 07; склейка с Insulation (enum 0) первыми.
+    public static List<RoomLine> Merge(IReadOnlyList<RoomLine> rawLines)
+    {
+        (List<RoomLine> visibleLines, List<RoomLine> invisibleLines) = SeparateInvisible(rawLines);
+        visibleLines.Sort((left, right) => left.Weight.CompareTo(right.Weight));
+        List<RoomLine> merged = MergeCore(visibleLines, applyMinimumOffset: true);
+        merged.AddRange(invisibleLines);
+        return merged;
+    }
 
     private static List<RoomLine> MergeCore(IReadOnlyList<RoomLine> rawLines, bool applyMinimumOffset)
     {
@@ -107,8 +112,7 @@ internal static class RoomLineMerger
 
     // Допуск пары: параллельность и сонаправленные нормали (IsAlmostEqualTo 1e-9), Δperp по средней длине,
     // along-gap. Пороги: ResolveCollinearGapFt (×3 с RoomHole) / ResolvePerpGapFt по средней
-    // длине; пара с Invisible — InvisibleMergePerpMm и 1 % от along-gap (шаги 2 и 6;
-    // отсев Invisible always — стадия 07, после геометрического фильтра).
+    // длине; пара с Invisible — InvisibleMergePerpMm и 1 % от along-gap (шаг 2).
     private static bool IsMergePair(RoomLine left, RoomLine right)
     {
         RoomLine frame = left;
