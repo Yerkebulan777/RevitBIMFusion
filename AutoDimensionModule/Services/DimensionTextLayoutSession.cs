@@ -270,7 +270,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         return result;
     }
 
-    private LabelApplyComponentResult ResetComponent(LabelComponentPlan plan, PendingText[] pendingItems, LabelCandidate[] snapshots, List<LabelCandidate> environment)
+    private static LabelApplyComponentResult ResetComponent(LabelComponentPlan plan, PendingText[] pendingItems, LabelCandidate[] snapshots, List<LabelCandidate> environment)
     {
         var actuals = new LabelCandidate?[pendingItems.Length];
         Document doc = pendingItems[0].Dimension.Document;
