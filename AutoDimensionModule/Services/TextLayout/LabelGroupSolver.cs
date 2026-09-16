@@ -1,6 +1,7 @@
 using System.Diagnostics;
 
 namespace AutoDimensionModule.Services.TextLayout;
+// Production-solver: bounded search. OR-Tools/Z3 не подключаются без успешного spike.
 internal static class LabelGroupSolver
 {
     private readonly record struct Cost(double Offset, int MovedFit, double LeaderLength, double AlongShift) : IComparable<Cost>

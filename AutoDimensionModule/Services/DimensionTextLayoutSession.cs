@@ -170,13 +170,21 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
 
     private bool Write(PendingText pending, LabelCandidate candidate, bool repair)
     {
-        if (!candidate.HasLeader)
+        if (!candidate.HasLeader && !repair)
         {
-            return !repair || TextShiftHelper.TryResetTextPosition(pending.Dimension, pending.Segment);
+            return true;
         }
 
-        XYZ position = new(candidate.Position.X, candidate.Position.Y, hosts.CutElevation);
-        return TextShiftHelper.TrySetTextPosition(pending.Dimension, pending.Segment, position, requiresLeader: true);
+        return TransactionHelper.TrySubTransaction(pending.Dimension.Document, () =>
+        {
+            if (!candidate.HasLeader)
+            {
+                return TextShiftHelper.TryResetTextPosition(pending.Dimension, pending.Segment);
+            }
+
+            XYZ position = new(candidate.Position.X, candidate.Position.Y, hosts.CutElevation);
+            return TextShiftHelper.TrySetTextPosition(pending.Dimension, pending.Segment, position, requiresLeader: true);
+        });
     }
 
     private void ValidateActual(LabelCandidate[] actual)

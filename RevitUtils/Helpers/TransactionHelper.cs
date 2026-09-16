@@ -97,4 +97,62 @@ public static class TransactionHelper
 
     /// <summary>Проверяет, можно ли выполнить транзакцию в документе.</summary>
     public static bool CanCreateTransaction(Document doc) => doc is not null && doc.IsValidObject;
+
+    // WHY: отмена компоненты раскладки — вложенная область внутри TX Auto Dimension, без отката всей команды.
+    public static bool TrySubTransaction(Document doc, Func<bool> action, ILogger? logger = null)
+    {
+        if (action is null)
+        {
+            throw new ArgumentNullException(nameof(action));
+        }
+
+        if (!CanCreateTransaction(doc))
+        {
+            logger?.LogWarning("SubTransaction skipped: document unavailable");
+            return false;
+        }
+
+        using SubTransaction sub = new(doc);
+        if (sub.Start() != TransactionStatus.Started)
+        {
+            logger?.LogWarning("SubTransaction failed to start");
+            return false;
+        }
+
+        try
+        {
+            if (!action())
+            {
+                if (!sub.HasEnded())
+                {
+                    _ = sub.RollBack();
+                }
+
+                return false;
+            }
+
+            if (sub.Commit() == TransactionStatus.Committed)
+            {
+                return true;
+            }
+
+            if (!sub.HasEnded())
+            {
+                _ = sub.RollBack();
+            }
+
+            logger?.LogWarning("SubTransaction commit failed with status {Status}", sub.GetStatus());
+            return false;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger?.LogError(ex, "SubTransaction failed");
+            if (!sub.HasEnded())
+            {
+                _ = sub.RollBack();
+            }
+
+            return false;
+        }
+    }
 }

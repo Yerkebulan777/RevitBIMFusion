@@ -64,6 +64,8 @@ public static class PlanDimensionCoordinator
             if (TransactionHelper.CreateTransaction(doc, "Auto Dimension", () =>
                 {
                     DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: [DimensionTextLayoutSession.PlacedOutlineName]);
+                    _ = TextShiftHelper.TryEnableTypeLeader(horizontalType);
+                    _ = TextShiftHelper.TryEnableTypeLeader(verticalType);
 
                     List<TextOutline> lockedOutlines = ExistingLinearDimensionPolicy.Apply(view);
 

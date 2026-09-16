@@ -2,9 +2,9 @@
 
 Автоматическое устранение наложений размерного текста на стены, колонны и соседние размерные надписи.
 
-Координация выполняется через `DimensionTextLayoutSession` (в составе `DimensionPlacement.Place`), алгоритм размещения — `TextLayoutEngine`.
+Координация выполняется через `DimensionTextLayoutSession` (в составе `DimensionPlacement.Place`). Поиск — bounded `LabelGroupSolver` (production-solver; OR-Tools/Z3 не подключаются без spike). Существующий first-fit путь ещё используется как генерация кандидатов до смены контракта раскладки.
 
-Правила активации выносок и чтения заблокированных размеров описаны в [`AutoDimension.md` → «Критично: Revit API раскладки текста»](AutoDimension.md#критичные-требования-revit-api).
+Правила активации выносок, область типа/экземпляра/сегмента и отмена компоненты (`SubTransaction`) — [`AutoDimension.md` → «Критично: Revit API раскладки текста»](AutoDimension.md#критичные-требования-revit-api). Long без видимой выноски: штатная позиция при общем `DIM_LEADER` типа; `HasLeader` у цепочки не вызывается.
 
 ---
 
