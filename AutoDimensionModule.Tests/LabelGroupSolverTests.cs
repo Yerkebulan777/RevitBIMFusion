@@ -89,6 +89,26 @@ public sealed class LabelGroupSolverTests
     }
 
     [Fact]
+    public void SolveTwentyFourShortsKeepsCanonicalOrder()
+    {
+        var candidates = new IReadOnlyList<LabelCandidate>[24];
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            LabelCandidate ordered = Candidate(i * 4, 0) with { ChainId = 1, Sequence = i, AlongCoordinate = i * 4, TextKey = $"{i}", CandidateKey = "keep" };
+            LabelCandidate swapped = Candidate((23 - i) * 4, 8) with { ChainId = 1, Sequence = i, AlongCoordinate = (23 - i) * 4, TextKey = $"{i}", CandidateKey = "swap" };
+            candidates[i] = [ordered, swapped];
+        }
+
+        LabelSolveResult result = Solve(candidates);
+        Assert.Equal(LabelSolveStatus.Optimal, result.Status);
+        Assert.All(result.Choices, choice => Assert.Equal(0, choice));
+        for (int i = 1; i < result.Choices.Length; i++)
+        {
+            Assert.True(candidates[i - 1][result.Choices[i - 1]].AlongCoordinate <= candidates[i][result.Choices[i]].AlongCoordinate);
+        }
+    }
+
+    [Fact]
     public void SolvePrefersPreferredSideOverPhaseA()
     {
         LabelCandidate innerPreferred = Candidate(0, 4, offset: 2) with

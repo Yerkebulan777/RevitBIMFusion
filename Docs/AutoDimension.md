@@ -34,7 +34,7 @@ Ribbon **Auto Dimension** → диалог выбора типов размер�
    └── Подготовка выноски: `DIM_LEADER = 1` на выбранных типах H/V (до snapshot; `TextPosition` не пишется)
    └── ExistingLinearDimensionPolicy: удаление незаблокированных размеров вида, сохранение заблокированных в коллизии
    └── RoomBoundaryPipeline: сбор границ помещений (IFC), веса, merge, offset, дотягивание, фильтрация
-   └── DimensionPlacement.Place: порядок цепочек → TryCreate → раскладка текста → запись TextPosition
+   └── DimensionPlacement.CreateDimensionsInOrder: порядок цепочек → TryCreate (пакет) → snapshot → поиск → атомарный Apply
    └── Выделение элементов периметра на виде
 ```
 
@@ -96,4 +96,4 @@ Production-solver раскладки — существующий bounded search
 |---|---|
 | [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) | Алгоритм периметра: flood-fill поиск, фасадный пакет, наружная грань, отступ 1000 мм |
 | [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | Алгоритм помещений: границы чистовой отделки IFC, веса, слияние, отступы, фильтрация |
-| [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md) | Аналитическая раскладка текста: first-fit, смещение рядов, предотвращение наложений |
+| [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md) | Раскладка текста: snapshot → пул → граф → baseline/оптимизация → атомарный Apply |

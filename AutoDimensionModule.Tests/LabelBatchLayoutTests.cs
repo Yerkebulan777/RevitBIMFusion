@@ -140,6 +140,42 @@ public class LabelBatchLayoutTests
     }
 
     [Fact]
+    public void DenseIndependentGroupsStayWithinBudget()
+    {
+        var labels = new List<LayoutLabel>();
+        for (int group = 0; group < 8; group++)
+        {
+            double originX = group * 200;
+            for (int i = 0; i < 4; i++)
+            {
+                int id = labels.Count;
+                labels.Add(Short(id, originX + (i * 0.7), 0, i) with { ChainId = group });
+            }
+        }
+
+        var timer = Stopwatch.StartNew();
+        LabelLayoutResult result = LabelBatchLayout.Run(labels, EmptyObstacles(labels.Count), TimeSpan.FromMilliseconds(LabelLayoutConfig.ViewBudgetMs));
+        timer.Stop();
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.True(result.VisitedNodes < LabelLayoutConfig.NodeLimit);
+        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(5), $"Dense groups took {timer.Elapsed}.");
+        AssertClear(result);
+    }
+
+    [Fact]
+    public void PathologicalComponentIsBoundedByBudgetAndPairs()
+    {
+        LayoutLabel[] labels = [.. Enumerable.Range(0, 40).Select(i => Short(i, i * 0.05, 0, i))];
+        Assert.True(labels.Length > LabelLayoutConfig.SmallGroupSize);
+        var timer = Stopwatch.StartNew();
+        LabelLayoutResult result = LabelBatchLayout.Run(labels, EmptyObstacles(labels.Length), TimeSpan.FromMilliseconds(LabelLayoutConfig.ViewBudgetMs));
+        timer.Stop();
+        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(5), $"Pathological component took {timer.Elapsed}.");
+        Assert.True(result.VisitedNodes <= LabelLayoutConfig.NodeLimit * 4);
+        Assert.True(result.LimitedGroups >= 1 || result.UnresolvedCount > 0);
+    }
+
+    [Fact]
     public void PerpendicularCornerIsSolvedTogether()
     {
         LayoutLabel[] labels = [Label(0, 0, 0, 0.7), Label(1, 0.7, 0, 0.7) with
@@ -264,12 +300,14 @@ public class LabelBatchLayoutTests
         return new LayoutLabel(id, 0, sequence, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
     }
 
-    private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels)
+    private static IReadOnlyList<IReadOnlyList<LabelBox>> EmptyObstacles(int count)
     {
-        IReadOnlyList<LabelBox> empty = Array.Empty<LabelBox>();
-        var obstacles = Enumerable.Repeat(empty, labels.Count).ToArray();
-        return LabelBatchLayout.Run(labels, obstacles, TimeSpan.FromMilliseconds(500));
+        IReadOnlyList<LabelBox> empty = [];
+        return Enumerable.Repeat(empty, count).ToArray();
     }
+
+    private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels) =>
+        LabelBatchLayout.Run(labels, EmptyObstacles(labels.Count), TimeSpan.FromMilliseconds(500));
 
     private static void AssertClear(LabelLayoutResult result)
     {
