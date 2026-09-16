@@ -17,15 +17,18 @@ internal static class LabelApply
         };
     }
 
-    internal static LabelCandidate ObserveActual(LabelCandidate intended, LabelPoint actual)
+    internal static LabelCandidate ObserveActual(LabelCandidate intended, LabelPoint actual, LabelPoint? elbow = null, LabelPoint? end = null)
     {
         LabelPoint delta = actual - intended.Position;
+        bool verified = !intended.HasLeader || (elbow is not null && end is not null);
         return intended with
         {
             Position = actual,
             Box = new LabelBox(intended.Box.MinX + delta.X, intended.Box.MinY + delta.Y, intended.Box.MaxX + delta.X, intended.Box.MaxY + delta.Y),
             Quad = intended.TextQuad.Shift(delta),
-            LeaderPathVerified = !intended.HasLeader,
+            Elbow = verified ? elbow ?? actual : actual,
+            End = verified ? end ?? actual : actual,
+            LeaderPathVerified = verified,
         };
     }
 

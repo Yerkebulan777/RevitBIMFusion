@@ -53,6 +53,72 @@ public sealed class LabelTerminalShortTests
         Assert.All(endA, candidate => Assert.True(candidate.AlongShift > 0));
     }
 
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(0, 1)]
+    public void ReversedChainSendsFirstGeometricShortToNegativeAlong(double alongX, double alongY)
+    {
+        var along = new LabelPoint(alongX, alongY);
+        var normal = new LabelPoint(-along.Y, along.X);
+        LabelPoint[] reversed =
+        [
+            along * 0.7,
+            along * 0
+        ];
+        int[] order = LabelChainKeys.OrderByAlong(reversed, along);
+        var labels = new LayoutLabel[reversed.Length];
+        for (int sequence = 0; sequence < order.Length; sequence++)
+        {
+            int index = order[sequence];
+            LabelPoint center = reversed[index];
+            labels[index] = new LayoutLabel(index, 0, sequence, 0.7, center, center, along, normal, 3, 1);
+        }
+
+        LabelRole[] roles = LabelClassifier.Classify(labels);
+        int first = order[0];
+        int last = order[^1];
+        Assert.True(reversed[first].Dot(along) < reversed[last].Dot(along));
+        Assert.Equal(0, labels[first].Sequence);
+        Assert.Equal(1, labels[last].Sequence);
+        Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Negative), roles[first]);
+        Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive), roles[last]);
+        Assert.All(PhaseA(LabelCandidates.Build(labels[first], roles[first])), candidate => Assert.True(candidate.AlongShift < 0));
+        Assert.All(PhaseA(LabelCandidates.Build(labels[last], roles[last])), candidate => Assert.True(candidate.AlongShift > 0));
+    }
+
+    [Fact]
+    public void PhaseBKeepsNonZeroOutwardAlongShift()
+    {
+        LayoutLabel start = Short(0, x: 0, sequence: 0);
+        LayoutLabel end = Short(1, x: 0.7, sequence: 1);
+        LabelRole[] roles = LabelClassifier.Classify([start, end]);
+        List<LabelCandidate> startB = PhaseB(LabelCandidates.Build(start, roles[0]));
+        List<LabelCandidate> endB = PhaseB(LabelCandidates.Build(end, roles[1]));
+        Assert.NotEmpty(startB);
+        Assert.NotEmpty(endB);
+        Assert.All(startB, candidate =>
+        {
+            Assert.NotEqual(0, candidate.Step);
+            Assert.True(candidate.AlongShift < 0);
+            Assert.True(candidate.Row >= 1);
+        });
+        Assert.All(endB, candidate =>
+        {
+            Assert.NotEqual(0, candidate.Step);
+            Assert.True(candidate.AlongShift > 0);
+            Assert.True(candidate.Row >= 1);
+        });
+    }
+
+    [Fact]
+    public void IsolatedShortPhaseBKeepsBothAlongDirectionsWithoutZeroShift()
+    {
+        List<LabelCandidate> phaseB = PhaseB(Build(Short(0, x: 0)));
+        Assert.Contains(phaseB, candidate => candidate.AlongShift < 0);
+        Assert.Contains(phaseB, candidate => candidate.AlongShift > 0);
+        Assert.DoesNotContain(phaseB, candidate => candidate.AlongShift == 0 || candidate.Step == 0);
+    }
+
     [Fact]
     public void IsolatedShortKeepsBothAlongDirections()
     {
@@ -115,6 +181,8 @@ public sealed class LabelTerminalShortTests
         Assert.Equal(1, result.Placements[0]!.Phase);
         Assert.True(result.Placements[0]!.Row >= 1);
         Assert.True(result.Placements[0]!.Offset > 0);
+        Assert.NotEqual(0, result.Placements[0]!.AlongShift);
+        Assert.NotEqual(0, result.Placements[0]!.Step);
     }
 
     [Fact]
@@ -130,6 +198,8 @@ public sealed class LabelTerminalShortTests
     }
 
     private static List<LabelCandidate> PhaseA(IReadOnlyList<LabelCandidate> candidates) => [.. candidates.Where(candidate => candidate.Phase == 0)];
+
+    private static List<LabelCandidate> PhaseB(IReadOnlyList<LabelCandidate> candidates) => [.. candidates.Where(candidate => candidate.Phase != 0)];
 
     private static IReadOnlyList<LabelCandidate> Build(LayoutLabel label) => LabelCandidates.Build(label, LabelClassifier.Classify([label])[0]);
 

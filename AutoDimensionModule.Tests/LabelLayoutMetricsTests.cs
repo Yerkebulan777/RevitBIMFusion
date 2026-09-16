@@ -118,4 +118,31 @@ public sealed class LabelLayoutMetricsTests
         Assert.Equal(-0.4, plus.Box.MinY, 8);
         Assert.Equal(0.6, plus.Box.MaxY, 8);
     }
+
+    [Fact]
+    public void RowPitchUsesProxyHeightPlusSheetGap()
+    {
+        const int viewScale = 100;
+        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 2, viewScale);
+        double rowGap = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.RowGapSheetMm, viewScale);
+        double pitch = LabelLayoutConfig.RowPitch(metrics.ProxyHeight, rowGap);
+        Assert.Equal(metrics.ProxyHeight + rowGap, pitch, 9);
+        Assert.NotEqual(metrics.ProxyHeight * 1.8, pitch, 9);
+
+        var origin = new LabelPoint(0, 0);
+        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), metrics.ProxyWidth, metrics.ProxyHeight, metrics.BottomOffset, RowPitch: pitch);
+        LabelCandidate row1 = Assert.Single(LabelCandidates.Build(label, new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive)), candidate => candidate.Phase == 1 && candidate.Row == 1 && candidate.Step == 1);
+        Assert.Equal(pitch, row1.Offset, 9);
+    }
+
+    [Fact]
+    public void InnerAlongStepUsesNamedConfig()
+    {
+        const double alongStep = 0.123;
+        var origin = new LabelPoint(0, 0);
+        var inner = new LayoutLabel(1, 0, 1, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, InnerAlongStep: alongStep, RowPitch: 2);
+        LabelCandidate shifted = Assert.Single(LabelCandidates.Build(inner, new LabelRole(LabelKind.InnerShort, AlongEscape.None)), candidate => candidate.Side > 0 && candidate.Row == 1 && candidate.Step == 1);
+        Assert.Equal(-alongStep, shifted.AlongShift, 9);
+        Assert.Equal(2, shifted.Offset, 9);
+    }
 }

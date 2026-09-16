@@ -7,20 +7,18 @@ internal static class LabelGroupSolver
     private const int AllObjectives = 8;
     private const int NumericObjectives = 7;
 
-    private readonly record struct Cost(int OppositeSide, int PhaseB, int MovedFit, double MaxOffset, int StepA, double LeaderLength, double AlongShift, int OccupiedRows, string TieBreak) : IComparable<Cost>
+    private readonly record struct Cost(int OppositeSide, int PhaseB, int MovedFit, double MaxOffset, int Step, double LeaderLength, double AlongShift, int OccupiedRows, string TieBreak) : IComparable<Cost>
     {
-        internal Cost Add(Cost other)
-        {
-            int oppositeSide = OppositeSide + other.OppositeSide;
-            int phaseB = PhaseB + other.PhaseB;
-            int movedFit = MovedFit + other.MovedFit;
-            double maxOffset = Math.Max(MaxOffset, other.MaxOffset);
-            int stepA = StepA + other.StepA;
-            double leaderLength = LeaderLength + other.LeaderLength;
-            double alongShift = AlongShift + other.AlongShift;
-            int occupiedRows = OccupiedRows + other.OccupiedRows;
-            return new Cost(oppositeSide, phaseB, movedFit, maxOffset, stepA, leaderLength, alongShift, occupiedRows, string.Empty);
-        }
+        internal Cost Add(Cost other) => new(
+            OppositeSide + other.OppositeSide,
+            PhaseB + other.PhaseB,
+            MovedFit + other.MovedFit,
+            Math.Max(MaxOffset, other.MaxOffset),
+            Step + other.Step,
+            LeaderLength + other.LeaderLength,
+            AlongShift + other.AlongShift,
+            0,
+            string.Empty);
 
         internal Cost WithTail(int occupiedRows, string tieBreak) => this with { OccupiedRows = occupiedRows, TieBreak = tieBreak };
 
@@ -50,7 +48,7 @@ internal static class LabelGroupSolver
                 return order;
             }
 
-            order = StepA.CompareTo(other.StepA);
+            order = Step.CompareTo(other.Step);
             if (order != 0)
             {
                 return order;
@@ -266,10 +264,9 @@ internal static class LabelGroupSolver
                 cost = cost.Add(_costs[label][choices[label]]);
             }
 
-            int occupiedRows = OccupiedRows(choices);
-            string tieBreak = TieBreak(choices);
+            LabelCandidate[] chosen = Map(choices);
             _bestChoices = (int[])choices.Clone();
-            _bestCost = cost.WithTail(occupiedRows, tieBreak);
+            _bestCost = cost.WithTail(OccupiedRows(chosen), TieBreak(chosen));
         }
 
         private bool BudgetExpired()
@@ -304,9 +301,8 @@ internal static class LabelGroupSolver
             _visitedNodes++;
             if (depth == _candidates.Count)
             {
-                int occupiedRows = OccupiedRows(_choices);
-                string tieBreak = TieBreak(_choices);
-                Cost complete = cost.WithTail(occupiedRows, tieBreak);
+                LabelCandidate[] chosen = Map(_choices);
+                Cost complete = cost.WithTail(OccupiedRows(chosen), TieBreak(chosen));
                 if (_bestChoices.Length == 0 || complete.CompareTo(_bestCost) < 0)
                 {
                     _bestChoices = (int[])_choices.Clone();
@@ -366,7 +362,7 @@ internal static class LabelGroupSolver
                 int phaseB = int.MaxValue;
                 int movedFit = int.MaxValue;
                 double offset = double.MaxValue;
-                int stepA = int.MaxValue;
+                int step = int.MaxValue;
                 double leader = double.MaxValue;
                 double shift = double.MaxValue;
                 for (int choice = 0; choice < _costs[label].Length; choice++)
@@ -382,7 +378,7 @@ internal static class LabelGroupSolver
                     phaseB = Math.Min(phaseB, candidate.PhaseB);
                     movedFit = Math.Min(movedFit, candidate.MovedFit);
                     offset = Math.Min(offset, candidate.MaxOffset);
-                    stepA = Math.Min(stepA, candidate.StepA);
+                    step = Math.Min(step, candidate.Step);
                     leader = Math.Min(leader, candidate.LeaderLength);
                     shift = Math.Min(shift, candidate.AlongShift);
                 }
@@ -392,7 +388,7 @@ internal static class LabelGroupSolver
                     return -1;
                 }
 
-                var lower = new Cost(opposite, phaseB, movedFit, offset, stepA, leader, shift, 0, string.Empty);
+                var lower = new Cost(opposite, phaseB, movedFit, offset, step, leader, shift, 0, string.Empty);
                 cost = cost.Add(lower);
                 if (count >= minimumCount)
                 {
@@ -460,82 +456,6 @@ internal static class LabelGroupSolver
             return allowed;
         }
 
-        private int OccupiedRows(int[] choices)
-        {
-            var items = new (int Chain, int Sequence, LabelKind Kind, int Row)[choices.Length];
-            for (int label = 0; label < choices.Length; label++)
-            {
-                LabelCandidate candidate = _candidates[label][choices[label]];
-                items[label] = (candidate.ChainId, candidate.Sequence, candidate.Kind, candidate.Row);
-            }
-
-            Array.Sort(items, (left, right) =>
-            {
-                int chain = left.Chain.CompareTo(right.Chain);
-                return chain != 0 ? chain : left.Sequence.CompareTo(right.Sequence);
-            });
-
-            int total = 0;
-            int index = 0;
-            while (index < items.Length)
-            {
-                if (items[index].Kind == LabelKind.Fit)
-                {
-                    index++;
-                    continue;
-                }
-
-                int chain = items[index].Chain;
-                int start = index;
-                while (index < items.Length && items[index].Chain == chain && items[index].Kind != LabelKind.Fit)
-                {
-                    index++;
-                }
-
-                int unique = 0;
-                for (int i = start; i < index; i++)
-                {
-                    bool seen = false;
-                    for (int previous = start; previous < i; previous++)
-                    {
-                        if (items[previous].Row == items[i].Row)
-                        {
-                            seen = true;
-                            break;
-                        }
-                    }
-
-                    if (!seen)
-                    {
-                        unique++;
-                    }
-                }
-
-                total += unique;
-            }
-
-            return total;
-        }
-
-        private string TieBreak(int[] choices)
-        {
-            var pairs = new (string Text, string Candidate)[choices.Length];
-            for (int label = 0; label < choices.Length; label++)
-            {
-                LabelCandidate candidate = _candidates[label][choices[label]];
-                pairs[label] = (candidate.TextKey, candidate.CandidateKey);
-            }
-
-            Array.Sort(pairs, (left, right) => string.CompareOrdinal(left.Text, right.Text));
-            var keys = new string[pairs.Length];
-            for (int i = 0; i < pairs.Length; i++)
-            {
-                keys[i] = pairs[i].Candidate;
-            }
-
-            return string.Join("\n", keys);
-        }
-
         private LabelSolveResult Complete()
         {
             bool hasSolution = _bestChoices.Length == _candidates.Count;
@@ -561,16 +481,18 @@ internal static class LabelGroupSolver
             return new LabelSolveResult(_bestChoices, status, _visitedNodes, proven, preferencesUnproven, unprovenReason);
         }
 
-        private LabelCandidate[] Chosen()
+        private LabelCandidate[] Map(int[] choices)
         {
-            var chosen = new LabelCandidate[_bestChoices.Length];
-            for (int i = 0; i < _bestChoices.Length; i++)
+            var chosen = new LabelCandidate[choices.Length];
+            for (int i = 0; i < choices.Length; i++)
             {
-                chosen[i] = _candidates[i][_bestChoices[i]];
+                chosen[i] = _candidates[i][choices[i]];
             }
 
             return chosen;
         }
+
+        private LabelCandidate[] Chosen() => Map(_bestChoices);
 
         private LabelSolveStatus ResolveStatus(bool hasSolution, bool searchComplete)
         {
@@ -593,9 +515,83 @@ internal static class LabelGroupSolver
         int oppositeSide = candidate.Side < 0 ? 1 : 0;
         bool terminal = candidate.Kind == LabelKind.TerminalShort;
         int phaseB = terminal && candidate.Phase != 0 ? 1 : 0;
-        int stepA = terminal && candidate.Phase == 0 ? candidate.Step : 0;
+        int step = terminal ? candidate.Step : 0;
         double alongShift = Math.Abs(candidate.AlongShift);
-        return new Cost(oppositeSide, phaseB, candidate.MovedFit, candidate.Offset, stepA, candidate.LeaderLength, alongShift, 0, string.Empty);
+        return new Cost(oppositeSide, phaseB, candidate.MovedFit, candidate.Offset, step, candidate.LeaderLength, alongShift, 0, string.Empty);
+    }
+
+    internal static int OccupiedRows(IReadOnlyList<LabelCandidate> chosen)
+    {
+        var items = new List<(int Chain, int Sequence, int Side, int Row)>(chosen.Count);
+        for (int i = 0; i < chosen.Count; i++)
+        {
+            LabelCandidate candidate = chosen[i];
+            if (candidate.Kind == LabelKind.Fit)
+            {
+                continue;
+            }
+
+            items.Add((candidate.ChainId, candidate.Sequence, candidate.Side, candidate.Row));
+        }
+
+        items.Sort((left, right) =>
+        {
+            int chain = left.Chain.CompareTo(right.Chain);
+            return chain != 0 ? chain : left.Sequence.CompareTo(right.Sequence);
+        });
+
+        int total = 0;
+        int start = 0;
+        for (int i = 1; i <= items.Count; i++)
+        {
+            if (i < items.Count && items[i].Chain == items[i - 1].Chain && items[i].Sequence == items[i - 1].Sequence + 1)
+            {
+                continue;
+            }
+
+            int unique = 0;
+            for (int j = start; j < i; j++)
+            {
+                bool seen = false;
+                for (int previous = start; previous < j; previous++)
+                {
+                    if (items[previous].Side == items[j].Side && items[previous].Row == items[j].Row)
+                    {
+                        seen = true;
+                        break;
+                    }
+                }
+
+                if (!seen)
+                {
+                    unique++;
+                }
+            }
+
+            total += unique;
+            start = i;
+        }
+
+        return total;
+    }
+
+    internal static string TieBreak(IReadOnlyList<LabelCandidate> chosen)
+    {
+        var pairs = new (string Text, string Candidate)[chosen.Count];
+        for (int i = 0; i < chosen.Count; i++)
+        {
+            LabelCandidate candidate = chosen[i];
+            pairs[i] = (candidate.TextKey, candidate.CandidateKey);
+        }
+
+        Array.Sort(pairs, (left, right) => string.CompareOrdinal(left.Text, right.Text));
+        var keys = new string[pairs.Length];
+        for (int i = 0; i < pairs.Length; i++)
+        {
+            keys[i] = pairs[i].Candidate;
+        }
+
+        return string.Join("\n", keys);
     }
 
     private static int ProvenPrefix(Cost cost, bool preferredDisproven, bool phaseADisproven)
@@ -635,7 +631,7 @@ internal static class LabelGroupSolver
             return 3;
         }
 
-        if (cost.StepA != 0)
+        if (cost.Step != 0)
         {
             return 4;
         }

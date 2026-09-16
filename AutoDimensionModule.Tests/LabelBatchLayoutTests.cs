@@ -138,7 +138,12 @@ public class LabelBatchLayoutTests
     [InlineData(12)]
     public void ShortRunIsCompletelyCollisionFree(int count)
     {
-        var labels = Enumerable.Range(0, count).Select(i => Label(i, i * 0.7, 0, 0.7) with { ChainId = 0, Sequence = i }).ToArray();
+        var labels = Enumerable.Range(0, count).Select(i => Label(i, i * 0.7, 0, 0.7) with
+        {
+            ChainId = 0,
+            Sequence = i,
+            RowPitch = LabelLayoutConfig.RowPitch(1, 1)
+        }).ToArray();
         var result = Run(labels);
         Assert.Equal(0, result.UnresolvedCount);
         AssertClear(result);
@@ -197,6 +202,31 @@ public class LabelBatchLayoutTests
     }
 
     [Fact]
+    public void LargeComponentWithoutGreedySeedIsUnresolvedLimitNotFeasible()
+    {
+        LayoutLabel[] labels = [.. Enumerable.Range(0, LabelLayoutConfig.SmallGroupSize + 1).Select(i => Label(i, i * 2, 0, 10) with
+        {
+            ChainId = 0,
+            Sequence = i
+        })];
+        Assert.True(labels.Length > LabelLayoutConfig.SmallGroupSize);
+        IReadOnlyList<LabelBox> onlyStaff = [new LabelBox(-50, 1.05, 50, 50), new LabelBox(-50, -50, 50, -0.05)];
+        var obstacles = new IReadOnlyList<LabelBox>[labels.Length];
+        for (int i = 0; i < labels.Length; i++)
+        {
+            obstacles[i] = i == 1 ? onlyStaff : [];
+        }
+
+        LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles, TimeSpan.FromMilliseconds(LabelLayoutConfig.ViewBudgetMs));
+        Assert.Equal(labels.Length, result.UnresolvedCount);
+        LabelComponentPlan plan = Assert.Single(result.Plans);
+        Assert.True(plan.SearchStatus is LabelSolveStatus.UnresolvedTimeLimit or LabelSolveStatus.UnresolvedResourceLimit, plan.SearchStatus.ToString());
+        Assert.NotEqual(LabelSolveStatus.Feasible, plan.SearchStatus);
+        Assert.NotEqual(LabelSolveStatus.UnresolvedCandidateSet, plan.SearchStatus);
+        Assert.All(plan.Chosen, candidate => Assert.Null(candidate));
+    }
+
+    [Fact]
     public void PerpendicularCornerIsSolvedTogether()
     {
         LayoutLabel[] labels = [Label(0, 0, 0, 0.7), Label(1, 0.7, 0, 0.7) with
@@ -252,6 +282,23 @@ public class LabelBatchLayoutTests
         {
             Assert.Equal(forward.Placements[i]!.Position, reverse.Placements[labels.Length - i - 1]!.Position);
         }
+    }
+
+    [Fact]
+    public void InputOrderDoesNotChangeTextKeyCandidateMap()
+    {
+        LayoutLabel[] forward =
+        [
+            Short(0, 0, 0, 0) with { ChainKey = "b" },
+            Short(1, 0, 0, 0) with { Id = 1, ChainId = 1, ChainKey = "a" }
+        ];
+        LayoutLabel[] reverse =
+        [
+            Short(0, 0, 0, 0) with { ChainKey = "a" },
+            Short(1, 0, 0, 0) with { Id = 1, ChainId = 1, ChainKey = "b" }
+        ];
+        Assert.Equal(TextKeyMap(Run(forward, TimeSpan.Zero)), TextKeyMap(Run(reverse, TimeSpan.Zero)));
+        Assert.Equal(TextKeyMap(Run(forward)), TextKeyMap(Run(reverse)));
     }
 
     [Fact]
@@ -329,7 +376,13 @@ public class LabelBatchLayoutTests
     }
 
     private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels) =>
-        LabelBatchLayout.Run(labels, EmptyObstacles(labels.Count), TimeSpan.FromMilliseconds(500));
+        Run(labels, TimeSpan.FromMilliseconds(500));
+
+    private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels, TimeSpan budget) =>
+        LabelBatchLayout.Run(labels, EmptyObstacles(labels.Count), budget);
+
+    private static Dictionary<string, string> TextKeyMap(LabelLayoutResult result) =>
+        result.Placements.Where(candidate => candidate is not null).ToDictionary(candidate => candidate!.TextKey, candidate => candidate!.CandidateKey, StringComparer.Ordinal);
 
     private static LabelComponentPlan UnresolvedPlan(LabelLayoutResult result) =>
         Assert.Single(result.Plans, plan => plan.Chosen.Any(candidate => candidate is null));

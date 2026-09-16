@@ -5,11 +5,18 @@ namespace AutoDimensionModule.Services.TextLayout;
 
 internal static class LabelChainKeys
 {
+    internal static int[] OrderByAlong(IReadOnlyList<LabelPoint> centers, LabelPoint along) =>
+        [.. Enumerable.Range(0, centers.Count)
+            .OrderBy(index => centers[index].Dot(along))
+            .ThenBy(index => centers[index].X)
+            .ThenBy(index => centers[index].Y)
+            .ThenBy(index => index)];
+
     internal static string FromSource(string sourceUniqueId, LabelPoint along, IReadOnlyList<LabelPoint> centers)
     {
-        LabelPoint[] ordered = [.. centers.OrderBy(center => center.Dot(along)).ThenBy(center => center.X).ThenBy(center => center.Y)];
-        LabelPoint first = ordered[0];
-        LabelPoint last = ordered[^1];
+        int[] order = OrderByAlong(centers, along);
+        LabelPoint first = centers[order[0]];
+        LabelPoint last = centers[order[^1]];
         return string.Join(":",
             sourceUniqueId,
             along.X.ToString("G17", CultureInfo.InvariantCulture),
@@ -18,6 +25,6 @@ internal static class LabelChainKeys
             first.Y.ToString("G17", CultureInfo.InvariantCulture),
             last.X.ToString("G17", CultureInfo.InvariantCulture),
             last.Y.ToString("G17", CultureInfo.InvariantCulture),
-            ordered.Length.ToString(CultureInfo.InvariantCulture));
+            order.Length.ToString(CultureInfo.InvariantCulture));
     }
 }

@@ -23,6 +23,7 @@ internal static class LabelLayoutConfig
     internal const int PreferredRows = 3;
     internal const int ReserveRows = 6;
     internal const int AlongShiftVariants = 3;
+    internal const double InnerAlongExtraFactor = 0.4;
 
     internal const int InitialCandidates = 16;
     internal const int ExpandedCandidates = 48;
@@ -35,6 +36,10 @@ internal static class LabelLayoutConfig
     internal static double SheetMmToModelFt(double sheetMm, int viewScale) => UnitManager.MmToFoot(sheetMm * viewScale);
 
     internal static double TerminalStep(double proxyWidth, double terminalGap) => (proxyWidth * 0.5) + terminalGap;
+
+    internal static double RowPitch(double proxyHeight, double rowGap) => proxyHeight + rowGap;
+
+    internal static double InnerAlongStep(double proxyWidth, double proxyHeight) => proxyWidth + (proxyHeight * InnerAlongExtraFactor);
 
     internal static LabelMetrics CreateMetrics(double glyphHeight, int viewScale)
     {

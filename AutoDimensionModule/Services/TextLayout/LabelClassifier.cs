@@ -7,7 +7,7 @@ internal static class LabelClassifier
     internal static LabelRole[] Classify(IReadOnlyList<LayoutLabel> labels)
     {
         var roles = new LabelRole[labels.Count];
-        int[] order = [.. Enumerable.Range(0, labels.Count).OrderBy(i => labels[i].ChainId).ThenBy(i => labels[i].Sequence).ThenBy(i => labels[i].Id)];
+        int[] order = [.. Enumerable.Range(0, labels.Count).OrderBy(i => labels[i].ChainId).ThenBy(i => labels[i].Sequence).ThenBy(i => LabelCandidates.TextKey(labels[i]), StringComparer.Ordinal)];
         for (int pos = 0; pos < order.Length; pos++)
         {
             int idx = order[pos];

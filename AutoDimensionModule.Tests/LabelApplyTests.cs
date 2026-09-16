@@ -153,10 +153,25 @@ public sealed class LabelApplyTests
         LabelCandidate intended = Moved("c:0", 0, 0, 4);
         LabelCandidate observed = LabelApply.ObserveActual(intended, new LabelPoint(1, 4));
         Assert.Equal(new LabelPoint(1, 4), observed.Position);
-        Assert.Equal(intended.Elbow, observed.Elbow);
-        Assert.Equal(intended.End, observed.End);
+        Assert.Equal(new LabelPoint(1, 4), observed.Elbow);
+        Assert.Equal(new LabelPoint(1, 4), observed.End);
         Assert.False(observed.LeaderPathVerified);
+        Assert.NotEqual(intended.Elbow, observed.Elbow);
         Assert.NotEqual(LabelApply.Relocate(intended, new LabelPoint(1, 4)).Elbow, observed.Elbow);
+    }
+
+    [Fact]
+    public void ObserveActualUsesProvidedLeaderPathWhenVerified()
+    {
+        LabelCandidate intended = Moved("c:0", 0, 0, 4);
+        var elbow = new LabelPoint(0, 5);
+        var end = new LabelPoint(3, 5);
+        LabelCandidate observed = LabelApply.ObserveActual(intended, new LabelPoint(1, 4), elbow, end);
+        Assert.Equal(new LabelPoint(1, 4), observed.Position);
+        Assert.Equal(elbow, observed.Elbow);
+        Assert.Equal(end, observed.End);
+        Assert.True(observed.LeaderPathVerified);
+        Assert.True(LabelApply.MatchesForecast(intended with { Elbow = elbow, End = end, Position = new LabelPoint(1, 4) }, observed));
     }
 
     [Fact]

@@ -22,9 +22,10 @@ internal static class LabelCandidates
         var candidates = new List<LabelCandidate>();
         double step = TerminalStep(label);
         AddAlongPhase(candidates, label, escape, step, phase: 0, row: 0, perpendicularShift: 0);
+        double pitch = label.Pitch;
         for (int row = 1; row <= LabelLayoutConfig.PreferredRows; row++)
         {
-            AddAlongPhase(candidates, label, escape, step, 1, row, row * label.Height * 1.8);
+            AddAlongPhase(candidates, label, escape, step, 1, row, row * pitch);
         }
 
         return candidates;
@@ -32,15 +33,8 @@ internal static class LabelCandidates
 
     private static void AddAlongPhase(List<LabelCandidate> candidates, LayoutLabel label, AlongEscape escape, double step, int phase, int row, double perpendicularShift)
     {
-        int startK = phase == 0 ? 1 : 0;
-        for (int k = startK; k <= LabelLayoutConfig.TerminalPhaseASteps; k++)
+        for (int k = 1; k <= LabelLayoutConfig.TerminalPhaseASteps; k++)
         {
-            if (k == 0)
-            {
-                candidates.Add(Shifted(label, 0, perpendicularShift, row, false, phase, 0, 1, LabelKind.TerminalShort));
-                continue;
-            }
-
             if ((escape & AlongEscape.Negative) != 0)
             {
                 double negativeAlong = -k * step;
@@ -71,13 +65,14 @@ internal static class LabelCandidates
 
     private static void AddSideRows(List<LabelCandidate> candidates, LayoutLabel label, bool fits, int side, LabelKind kind)
     {
-        double step = label.Width + (label.Height * 0.4);
+        double step = label.AlongStep;
+        double pitch = label.Pitch;
         for (int row = 1; row <= LabelLayoutConfig.ReserveRows && candidates.Count < LabelLayoutConfig.ExpandedCandidates; row++)
         {
             for (int shift = 0; shift < LabelLayoutConfig.AlongShiftVariants && candidates.Count < LabelLayoutConfig.ExpandedCandidates; shift++)
             {
                 double along = shift == 0 ? 0 : shift == 1 ? -step : step;
-                double perpendicular = row * label.Height * 1.8 * side;
+                double perpendicular = row * pitch * side;
                 candidates.Add(Shifted(label, along, perpendicular, row, fits, 1, shift, side, kind));
             }
         }

@@ -211,7 +211,7 @@ internal static class LabelBatchLayout
             members.Sort((left, right) =>
             {
                 var sequence = batch.Labels[left].Sequence.CompareTo(batch.Labels[right].Sequence);
-                return sequence != 0 ? sequence : batch.Labels[left].Id.CompareTo(batch.Labels[right].Id);
+                return sequence != 0 ? sequence : Compare(batch.Labels[left], batch.Labels[right]);
             });
 
             var ranges = new (double Min, double Max)[members.Count];
@@ -282,7 +282,19 @@ internal static class LabelBatchLayout
         }
 
         var y = left.Origin.Y.CompareTo(right.Origin.Y);
-        return y != 0 ? y : left.Id.CompareTo(right.Id);
+        if (y != 0)
+        {
+            return y;
+        }
+
+        var chain = string.CompareOrdinal(left.ChainKey, right.ChainKey);
+        if (chain != 0)
+        {
+            return chain;
+        }
+
+        var sequence = left.Sequence.CompareTo(right.Sequence);
+        return sequence != 0 ? sequence : string.CompareOrdinal(LabelCandidates.TextKey(left), LabelCandidates.TextKey(right));
     }
 
     private readonly record struct GroupPlacement(
@@ -490,7 +502,15 @@ internal static class LabelBatchLayout
 
     private static GroupPlacement ImproveLarge(Batch batch, List<int> group, int[]? initial)
     {
-        var choices = initial ?? Enumerable.Repeat(-1, group.Count).ToArray();
+        if (initial == null)
+        {
+            batch.Limited++;
+            return new GroupPlacement(
+                null,
+                batch.Remaining <= TimeSpan.Zero ? LabelSolveStatus.UnresolvedTimeLimit : LabelSolveStatus.UnresolvedResourceLimit);
+        }
+
+        var choices = (int[])initial.Clone();
         var status = LabelSolveStatus.Feasible;
         var unproven = false;
         int? proven = null;
@@ -502,13 +522,7 @@ internal static class LabelBatchLayout
             {
                 var count = Math.Min(GroupSize, group.Count - start);
                 var options = LocalOptions(batch, group, choices, start);
-                int[]? seed = null;
-                if (initial != null)
-                {
-                    seed = new int[count];
-                }
-
-                var result = Search(batch, options, seed);
+                var result = Search(batch, options, new int[count]);
                 nodes += result.VisitedNodes;
                 if (result.Status is LabelSolveStatus.FeasibleTimeLimited or LabelSolveStatus.UnresolvedTimeLimit)
                 {
@@ -549,17 +563,6 @@ internal static class LabelBatchLayout
         }
 
         batch.Limited++;
-        if (choices.Any(choice => choice < 0))
-        {
-            return initial == null
-                ? new GroupPlacement(null, LabelSolveStatus.UnresolvedSearch, false, 0, nodes)
-                : FromChoices(
-                    group.ConvertAll(id => batch.Candidates[id]),
-                    initial,
-                    LabelSolveStatus.UnresolvedSearch,
-                    nodes);
-        }
-
         var chosen = new LabelCandidate[group.Count];
         for (int i = 0; i < group.Count; i++)
         {
@@ -589,24 +592,19 @@ internal static class LabelBatchLayout
             }
 
             var id = group[i];
-            fixedCandidates[i] = choices[i] < 0 ? batch.Defaults[id] : batch.Candidates[id][choices[i]];
+            fixedCandidates[i] = batch.Candidates[id][choices[i]];
         }
 
         var options = new IReadOnlyList<LabelCandidate>[count];
         for (var i = 0; i < count; i++)
         {
             var id = group[start + i];
-            var valid = new List<LabelCandidate>();
-            // Текущий допустимый вариант остаётся первым для начального решения.
-            var current = choices[start + i];
-            if (current >= 0)
+            IReadOnlyList<LabelCandidate> source = batch.Candidates[id];
+            LabelCandidate current = source[choices[start + i]];
+            var valid = new List<LabelCandidate> { current };
+            foreach (var candidate in source)
             {
-                valid.Add(batch.Candidates[id][current]);
-            }
-
-            foreach (var candidate in batch.Candidates[id])
-            {
-                if (current >= 0 && ReferenceEquals(candidate, batch.Candidates[id][current]))
+                if (ReferenceEquals(candidate, current))
                 {
                     continue;
                 }

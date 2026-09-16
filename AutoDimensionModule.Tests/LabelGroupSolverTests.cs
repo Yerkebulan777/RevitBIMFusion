@@ -14,6 +14,116 @@ public sealed class LabelGroupSolverTests
     }
 
     [Fact]
+    public void SolveCountsTerminalStepInPhaseB()
+    {
+        LabelCandidate stepOne = Candidate(0, 4, offset: 2) with
+        {
+            Kind = LabelKind.TerminalShort,
+            Phase = 1,
+            Step = 1,
+            AlongShift = 3,
+            TextKey = "t",
+            CandidateKey = "z"
+        };
+        LabelCandidate stepFive = Candidate(0, 4, offset: 2) with
+        {
+            Kind = LabelKind.TerminalShort,
+            Phase = 1,
+            Step = 5,
+            AlongShift = 3,
+            TextKey = "t",
+            CandidateKey = "a"
+        };
+        LabelSolveResult result = Solve([[stepOne, stepFive]]);
+        Assert.Equal(LabelSolveStatus.Optimal, result.Status);
+        Assert.Equal(new[] { 0 }, result.Choices);
+    }
+
+    [Fact]
+    public void SolveCountsOccupiedRowsBySideAndRow()
+    {
+        LabelCandidate preferred = Candidate(0, 4, offset: 2) with
+        {
+            Kind = LabelKind.InnerShort,
+            Side = 1,
+            Row = 1,
+            ChainId = 1,
+            Sequence = 0,
+            TextKey = "0",
+            CandidateKey = "z"
+        };
+        LabelCandidate oppositeSameRow = Candidate(0, -4, offset: 2) with
+        {
+            Kind = LabelKind.InnerShort,
+            Side = -1,
+            Row = 1,
+            ChainId = 1,
+            Sequence = 1,
+            TextKey = "1",
+            CandidateKey = "z"
+        };
+        LabelCandidate oppositeOtherRow = Candidate(8, -8, offset: 2) with
+        {
+            Kind = LabelKind.InnerShort,
+            Side = -1,
+            Row = 2,
+            ChainId = 1,
+            Sequence = 1,
+            TextKey = "1",
+            CandidateKey = "a"
+        };
+        LabelSolveResult result = Solve([[preferred], [oppositeSameRow, oppositeOtherRow]]);
+        Assert.Equal(LabelSolveStatus.Optimal, result.Status);
+        Assert.Equal(new[] { 0, 1 }, result.Choices);
+    }
+
+    [Fact]
+    public void OccupiedRowsSplitsOnFitAndSequenceGaps()
+    {
+        LabelCandidate first = Inner(0, 0, 1, "a");
+        LabelCandidate fit = Candidate(8, 0) with { Kind = LabelKind.Fit, ChainId = 1, Sequence = 1 };
+        LabelCandidate afterFit = Inner(2, 2, 1, "a");
+        Assert.Equal(2, LabelGroupSolver.OccupiedRows([first, fit, afterFit]));
+        Assert.Equal(1, LabelGroupSolver.OccupiedRows([Inner(0, 0, 1, "a"), Inner(1, 1, 1, "a")]));
+        Assert.Equal(2, LabelGroupSolver.OccupiedRows([Inner(0, 0, 1, "a"), Inner(1, 2, 1, "a")]));
+    }
+
+    [Fact]
+    public void SolveDoesNotMergeSeparateShortGroupsOnSameChain()
+    {
+        LabelCandidate[] firstGroup =
+        [
+            Inner(0, 0, 1, "z"),
+            Inner(1, 1, 1, "z")
+        ];
+        LabelCandidate[] firstGroupAlt =
+        [
+            Inner(0, 0, 1, "a"),
+            Inner(1, 1, 1, "a")
+        ];
+        LabelCandidate[] secondGroup =
+        [
+            Inner(2, 3, 1, "z"),
+            Inner(3, 4, 1, "z")
+        ];
+        LabelCandidate[] secondGroupAlt =
+        [
+            Inner(2, 3, 2, "a"),
+            Inner(3, 4, 2, "a")
+        ];
+        IReadOnlyList<LabelCandidate>[] candidates =
+        [
+            [firstGroup[0], firstGroupAlt[0]],
+            [firstGroup[1], firstGroupAlt[1]],
+            [secondGroup[0], secondGroupAlt[0]],
+            [secondGroup[1], secondGroupAlt[1]]
+        ];
+        LabelSolveResult result = Solve(candidates);
+        Assert.Equal(LabelSolveStatus.Optimal, result.Status);
+        Assert.Equal(new[] { 1, 1, 1, 1 }, result.Choices);
+    }
+
+    [Fact]
     public void SolveKeepsStaffOnlyLongAndMovesShortInstead()
     {
         IReadOnlyList<LabelCandidate>[] candidates = [[Candidate(0, 0)], [Candidate(0, 0), Candidate(4, 0, offset: 1)]];
@@ -422,6 +532,17 @@ public sealed class LabelGroupSolverTests
         Assert.False(LabelGeometry.SegmentsIntersect(new LabelPoint(0, 0), new LabelPoint(1, 0), new LabelPoint(2, 0), new LabelPoint(3, 0)));
     }
 
+    private static LabelCandidate Inner(int text, int sequence, int row, string key) => Candidate(sequence * 8, row * 4, offset: 2) with
+    {
+        Kind = LabelKind.InnerShort,
+        Side = 1,
+        Row = row,
+        ChainId = 1,
+        Sequence = sequence,
+        TextKey = $"{text}",
+        CandidateKey = key
+    };
+
     private static LabelSolveResult Solve(IReadOnlyList<IReadOnlyList<LabelCandidate>> candidates) => LabelGroupSolver.Solve(candidates, null, TimeSpan.FromSeconds(5), 1_000_000);
     private static LabelCandidate Candidate(double x, double y, double offset = 0)
     {
@@ -452,20 +573,20 @@ public sealed class LabelGroupSolverTests
         return true;
     }
 
-    private static (int Opposite, int PhaseB, int Moved, double Offset, int StepA, double Leader, double Shift, int Rows, string Key) Cost(IReadOnlyList<IReadOnlyList<LabelCandidate>> candidates, int[] choices)
+    private static (int Opposite, int PhaseB, int Moved, double Offset, int Step, double Leader, double Shift, int Rows, string Key) Cost(IReadOnlyList<IReadOnlyList<LabelCandidate>> candidates, int[] choices)
     {
+        var chosen = new LabelCandidate[choices.Length];
         int opposite = 0;
         int phaseB = 0;
         int moved = 0;
         double offset = 0;
-        int stepA = 0;
+        int step = 0;
         double leader = 0;
         double shift = 0;
-        var items = new (int Chain, int Sequence, LabelKind Kind, int Row)[choices.Length];
-        var pairs = new (string Text, string Candidate)[choices.Length];
         for (int label = 0; label < choices.Length; label++)
         {
             LabelCandidate candidate = candidates[label][choices[label]];
+            chosen[label] = candidate;
             if (candidate.Side < 0)
             {
                 opposite++;
@@ -477,70 +598,17 @@ public sealed class LabelGroupSolverTests
                 phaseB++;
             }
 
-            if (terminal && candidate.Phase == 0)
+            if (terminal)
             {
-                stepA += candidate.Step;
+                step += candidate.Step;
             }
 
             moved += candidate.MovedFit;
             offset = Math.Max(offset, candidate.Offset);
             leader += candidate.LeaderLength;
             shift += Math.Abs(candidate.AlongShift);
-            items[label] = (candidate.ChainId, candidate.Sequence, candidate.Kind, candidate.Row);
-            pairs[label] = (candidate.TextKey, candidate.CandidateKey);
         }
 
-        Array.Sort(items, (left, right) =>
-        {
-            int chain = left.Chain.CompareTo(right.Chain);
-            return chain != 0 ? chain : left.Sequence.CompareTo(right.Sequence);
-        });
-        int rows = 0;
-        int index = 0;
-        while (index < items.Length)
-        {
-            if (items[index].Kind == LabelKind.Fit)
-            {
-                index++;
-                continue;
-            }
-
-            int chain = items[index].Chain;
-            int start = index;
-            while (index < items.Length && items[index].Chain == chain && items[index].Kind != LabelKind.Fit)
-            {
-                index++;
-            }
-
-            int unique = 0;
-            for (int i = start; i < index; i++)
-            {
-                bool seen = false;
-                for (int previous = start; previous < i; previous++)
-                {
-                    if (items[previous].Row == items[i].Row)
-                    {
-                        seen = true;
-                        break;
-                    }
-                }
-
-                if (!seen)
-                {
-                    unique++;
-                }
-            }
-
-            rows += unique;
-        }
-
-        Array.Sort(pairs, (left, right) => string.CompareOrdinal(left.Text, right.Text));
-        var keys = new string[pairs.Length];
-        for (int i = 0; i < pairs.Length; i++)
-        {
-            keys[i] = pairs[i].Candidate;
-        }
-
-        return (opposite, phaseB, moved, offset, stepA, leader, shift, rows, string.Join("\n", keys));
+        return (opposite, phaseB, moved, offset, step, leader, shift, LabelGroupSolver.OccupiedRows(chosen), LabelGroupSolver.TieBreak(chosen));
     }
 }

@@ -29,19 +29,23 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         XYZ normal = context.Perpendicular.IsZeroLength() ? XYZ.BasisZ.CrossProduct(along) : context.Perpendicular.Normalize();
         IReadOnlyList<LabelBox> obstacles = CollectObstacles(along);
         int chainId = _pending.Count == 0 ? 0 : _pending[^1].Label.ChainId + 1;
-        string chainKey = LabelChainKeys.FromSource(
-            dimension.UniqueId,
-            new LabelPoint(along.X, along.Y),
-            layoutSegments.ConvertAll(segment => new LabelPoint(segment.Center.X, segment.Center.Y)));
-        for (int index = 0; index < layoutSegments.Count; index++)
+        var alongPoint = new LabelPoint(along.X, along.Y);
+        List<LabelPoint> centers = layoutSegments.ConvertAll(segment => new LabelPoint(segment.Center.X, segment.Center.Y));
+
+        int[] order = LabelChainKeys.OrderByAlong(centers, alongPoint);
+        string chainKey = LabelChainKeys.FromSource(dimension.UniqueId, alongPoint, centers);
+        for (int sequence = 0; sequence < order.Length; sequence++)
         {
+            int index = order[sequence];
             DimensionSegment? segment = handles[index];
             TextGlyphMetrics metrics = _metrics.Resolve(dimension, segment);
             XYZ origin = segment is null ? dimension.Origin : segment.Origin;
             double fitClearance = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.FitClearanceSheetMm, viewScale);
             double terminalGap = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.TerminalGapSheetMm, viewScale);
             double orderTolerance = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.OrderToleranceSheetMm, viewScale);
-            var label = new LayoutLabel(_pending.Count, chainId, index, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), new LabelPoint(layoutSegments[index].Center.X, layoutSegments[index].Center.Y), new LabelPoint(along.X, along.Y), new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset, fitClearance, terminalGap, orderTolerance, chainKey);
+            double rowPitch = LabelLayoutConfig.RowPitch(metrics.Height, LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.RowGapSheetMm, viewScale));
+            double innerAlongStep = LabelLayoutConfig.InnerAlongStep(metrics.Width, metrics.Height);
+            var label = new LayoutLabel(_pending.Count, chainId, sequence, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), centers[index], alongPoint, new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset, fitClearance, terminalGap, orderTolerance, chainKey, rowPitch, innerAlongStep);
             LabelCandidate snapshot = LabelCandidates.Default(label);
             var pending = new PendingText(dimension, segment, label, metrics, obstacles, snapshot);
             _pending.Add(pending);
