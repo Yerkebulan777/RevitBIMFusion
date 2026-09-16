@@ -37,7 +37,9 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             DimensionSegment? segment = handles[index];
             TextGlyphMetrics metrics = _metrics.Resolve(dimension, segment);
             XYZ origin = segment is null ? dimension.Origin : segment.Origin;
-            var label = new LayoutLabel(_pending.Count, chainId, index, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), new LabelPoint(layoutSegments[index].Center.X, layoutSegments[index].Center.Y), new LabelPoint(along.X, along.Y), new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset);
+            double fitClearance = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.FitClearanceSheetMm, viewScale);
+            double terminalGap = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.TerminalGapSheetMm, viewScale);
+            var label = new LayoutLabel(_pending.Count, chainId, index, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), new LabelPoint(layoutSegments[index].Center.X, layoutSegments[index].Center.Y), new LabelPoint(along.X, along.Y), new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset, fitClearance, terminalGap);
             _pending.Add(new PendingText(dimension, segment, label, metrics, obstacles));
         }
     }

@@ -3,6 +3,19 @@ internal static class LabelGeometry
 {
     private const double Tolerance = 1e-9;
     internal static bool IntersectsObstacle(LabelCandidate candidate, LabelBox obstacle) => candidate.Box.Intersects(obstacle) || (candidate.HasLeader && (SegmentHitsBox(candidate.Origin, candidate.Elbow, obstacle) || SegmentHitsBox(candidate.Elbow, candidate.End, obstacle)));
+    internal static bool Blocks(LabelCandidate first, LabelCandidate second) => ViolatesChainOrder(first, second) || Conflicts(first, second);
+    internal static bool ViolatesChainOrder(LabelCandidate first, LabelCandidate second)
+    {
+        if (first.ChainId != second.ChainId || first.Sequence == second.Sequence)
+        {
+            return false;
+        }
+
+        LabelCandidate earlier = first.Sequence < second.Sequence ? first : second;
+        LabelCandidate later = first.Sequence < second.Sequence ? second : first;
+        return earlier.AlongCoordinate > later.AlongCoordinate + Tolerance;
+    }
+
     internal static bool Conflicts(LabelCandidate first, LabelCandidate second)
     {
         if (!first.Envelope.Expand(Tolerance).Intersects(second.Envelope))

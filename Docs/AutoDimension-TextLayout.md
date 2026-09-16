@@ -2,7 +2,7 @@
 
 Автоматическое устранение наложений размерного текста на стены, колонны и соседние размерные надписи.
 
-Координация выполняется через `DimensionTextLayoutSession` (в составе `DimensionPlacement.Place`). Поиск — bounded `LabelGroupSolver` (production-solver; OR-Tools/Z3 не подключаются без spike). Существующий first-fit путь ещё используется как генерация кандидатов до смены контракта раскладки.
+Координация выполняется через `DimensionTextLayoutSession` (в составе `DimensionPlacement.Place`). Поиск — bounded `LabelGroupSolver` (production-solver; OR-Tools/Z3 не подключаются без spike). Существующий first-fit путь ещё используется как генерация кандидатов InnerShort/Long и как `TextLayoutEngine`. TerminalShort в пакетном пути уходит фазой A вдоль `U` фиксированными шагами `k × terminalStep` (`k = 1..5`, `perpendicularShift = 0`); пять заблокированных шагов A оставляют фазу B в пуле.
 
 Правила активации выносок, область типа/экземпляра/сегмента и отмена компоненты (`SubTransaction`) — [`AutoDimension.md` → «Критично: Revit API раскладки текста»](AutoDimension.md#критичные-требования-revit-api). Long без видимой выноски: штатная позиция при общем `DIM_LEADER` типа; `HasLeader` у цепочки не вызывается.
 

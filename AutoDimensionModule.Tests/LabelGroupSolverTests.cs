@@ -14,15 +14,12 @@ public sealed class LabelGroupSolverTests
     }
 
     [Fact]
-    public void SolvePrioritizesMaximumOffsetBeforeNumberOfMovedFittingLabels()
+    public void SolveKeepsStaffOnlyLongAndMovesShortInstead()
     {
-        IReadOnlyList<LabelCandidate>[] candidates = [[Candidate(0, 0, offset: 2), Candidate(4, 0, offset: 1) with
-        {
-            MovedFit = 1
-        }
-
-        ], [Candidate(8, 0, offset: 1)], ];
-        Assert.Equal(new[] { 1, 0 }, Solve(candidates).Choices);
+        IReadOnlyList<LabelCandidate>[] candidates = [[Candidate(0, 0)], [Candidate(0, 0), Candidate(4, 0, offset: 1)]];
+        LabelSolveResult result = Solve(candidates);
+        Assert.Equal(LabelSolveStatus.Optimal, result.Status);
+        Assert.Equal(new[] { 0, 1 }, result.Choices);
     }
 
     [Fact]

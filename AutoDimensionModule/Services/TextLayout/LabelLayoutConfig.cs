@@ -34,6 +34,8 @@ internal static class LabelLayoutConfig
 
     internal static double SheetMmToModelFt(double sheetMm, int viewScale) => UnitManager.MmToFoot(sheetMm * viewScale);
 
+    internal static double TerminalStep(double proxyWidth, double terminalGap) => (proxyWidth * 0.5) + terminalGap;
+
     internal static LabelMetrics CreateMetrics(double glyphHeight, int viewScale)
     {
         if (viewScale <= 0 || !(glyphHeight > 0) || double.IsInfinity(glyphHeight))

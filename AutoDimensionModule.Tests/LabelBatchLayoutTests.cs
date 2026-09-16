@@ -6,21 +6,12 @@ namespace AutoDimensionModule.Tests;
 public class LabelBatchLayoutTests
 {
     [Fact]
-    public void CandidatesPreserveBaselineAndShelf()
+    public void PinnedLongBuildReturnsOnlyStaffWithoutLeader()
     {
-        var label = Label(1, 0, 0, 0.5);
-        var candidates = LabelCandidates.Build(label, 2, 48);
-        Assert.Equal(48, candidates.Count);
-        Assert.All(candidates, candidate =>
-        {
-            Assert.True(candidate.HasLeader);
-            Assert.Equal(label.Width, (candidate.End - candidate.Elbow).Length, 8);
-            Assert.True(candidate.Envelope.Intersects(candidate.Box));
-            Assert.Equal(label.Origin, candidate.Origin);
-        });
-        Assert.Contains(candidates, candidate => candidate.Position.Y > 0);
-        Assert.Contains(candidates, candidate => candidate.Position.Y < 0);
-        Assert.True(candidates.Max(candidate => candidate.Row) >= 8);
+        var label = Label(0, 0, 0, 10);
+        var candidates = LabelCandidates.Build(label, new LabelRole(LabelKind.Fit, AlongEscape.None), pinned: true);
+        Assert.Equal(LabelCandidates.Default(label), Assert.Single(candidates));
+        Assert.False(candidates[0].HasLeader);
     }
 
     [Fact]
@@ -31,8 +22,30 @@ public class LabelBatchLayoutTests
             BottomOffset = 0.4
         };
         var candidate = LabelCandidates.Default(label);
-        Assert.Equal(-0.55, candidate.Box.MinY, 8);
-        Assert.Equal(0.75, candidate.Box.MaxY, 8);
+        Assert.Equal(-0.4, candidate.Box.MinY, 8);
+        Assert.Equal(0.6, candidate.Box.MaxY, 8);
+    }
+
+    [Fact]
+    public void FreeLongStaysWithoutLeaderWhenShortIsUnresolved()
+    {
+        LayoutLabel[] labels = [Label(0, 0, 0, 10), Label(1, 100, 0, 0.7)];
+        IReadOnlyList<LabelBox> blocked = [new LabelBox(80, -20, 120, 20)];
+        IReadOnlyList<IReadOnlyList<LabelBox>> obstacles = [[], blocked];
+        var result = LabelBatchLayout.Run(labels, obstacles, TimeSpan.FromMilliseconds(500));
+        Assert.False(result.Placements[0]!.HasLeader);
+        Assert.Equal(LabelCandidates.Default(labels[0]).Position, result.Placements[0]!.Position);
+        Assert.Null(result.Placements[1]);
+        Assert.Equal(1, result.UnresolvedCount);
+    }
+
+    [Fact]
+    public void ConflictingLongMayLeaveStaff()
+    {
+        LayoutLabel[] labels = [Label(0, 0, 0, 10), Label(1, 0, 0, 10) with { ChainId = 1 }];
+        var result = Run(labels);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.Contains(result.Placements, candidate => candidate!.HasLeader);
     }
 
     [Fact]
@@ -57,6 +70,7 @@ public class LabelBatchLayoutTests
         var result = Run(labels);
         Assert.Equal(0, result.UnresolvedCount);
         AssertClear(result);
+        AssertCanonicalOrder(labels, result);
     }
 
     [Fact]
@@ -68,11 +82,11 @@ public class LabelBatchLayoutTests
             Sequence = 1
         }, Label(2, -1, -0.7, 0.7) with
         {
-            Along = new LabelPoint(0, 1),
+            Along = new LabelPoint(0, -1),
             Normal = new LabelPoint(-1, 0)
         }, Label(3, -1, -1.4, 0.7) with
         {
-            Along = new LabelPoint(0, 1),
+            Along = new LabelPoint(0, -1),
             Normal = new LabelPoint(-1, 0),
             ChainId = 2,
             Sequence = 1
@@ -158,7 +172,23 @@ public class LabelBatchLayoutTests
         {
             for (var j = 0; j < i; j++)
             {
-                Assert.False(LabelGeometry.Conflicts(result.Placements[i]!, result.Placements[j]!));
+                Assert.False(LabelGeometry.Blocks(result.Placements[i]!, result.Placements[j]!));
+            }
+        }
+    }
+
+    private static void AssertCanonicalOrder(IReadOnlyList<LayoutLabel> labels, LabelLayoutResult result)
+    {
+        for (int i = 0; i < labels.Count; i++)
+        {
+            for (int j = 0; j < labels.Count; j++)
+            {
+                if (labels[i].ChainId != labels[j].ChainId || labels[i].Sequence >= labels[j].Sequence)
+                {
+                    continue;
+                }
+
+                Assert.True(result.Placements[i]!.AlongCoordinate <= result.Placements[j]!.AlongCoordinate);
             }
         }
     }

@@ -108,7 +108,7 @@ internal static class LabelGroupSolver
 
                 for (int previous = 0; previous < label; previous++)
                 {
-                    if (LabelGeometry.Conflicts(_candidates[label][choices[label]], _candidates[previous][choices[previous]]))
+                    if (LabelGeometry.Blocks(_candidates[label][choices[label]], _candidates[previous][choices[previous]]))
                     {
                         return;
                     }
@@ -271,7 +271,7 @@ internal static class LabelGroupSolver
                     return 0;
                 }
 
-                if (!LabelGeometry.Conflicts(candidate, _candidates[other][otherChoice]))
+                if (!LabelGeometry.Blocks(candidate, _candidates[other][otherChoice]))
                 {
                     allowed |= 1UL << otherChoice;
                 }
