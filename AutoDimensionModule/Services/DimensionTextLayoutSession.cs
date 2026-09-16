@@ -10,12 +10,21 @@ namespace AutoDimensionModule.Services;
 internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot hosts, List<TextOutline> placedTextOutlines)
 {
     internal const string PlacedOutlineName = "11 DIM Place";
+    internal const string RejectedOutlineName = "11 DIM Reject";
+    internal const string ObstacleOutlineName = "11 DIM Obstacle";
+    internal const string LeaderOutlineName = "11 DIM Leader";
+    internal static readonly string[] DebugStyleNames = [PlacedOutlineName, RejectedOutlineName, ObstacleOutlineName, LeaderOutlineName];
     private static readonly Color _placedOutlineColor = new(0, 200, 0);
+    private static readonly Color _rejectedOutlineColor = new(220, 80, 0);
+    private static readonly Color _obstacleOutlineColor = new(40, 80, 200);
+    private static readonly Color _leaderOutlineColor = new(180, 0, 180);
     private readonly List<Outline> _placedOutlines = [];
     private readonly List<PendingText> _pending = [];
     private readonly Dictionary<LabelPoint, IReadOnlyList<LabelBox>> _obstacles = [];
     private readonly DimensionLabelMetrics _metrics = new(viewScale);
     private readonly Dictionary<string, PendingText> _byKey = [];
+    private IReadOnlyList<LabelTextDiagnostic> _diagnostics = [];
+    private readonly List<LabelCandidate> _debugLeaders = [];
     private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, TextGlyphMetrics Metrics, IReadOnlyList<LabelBox> Obstacles, LabelCandidate Snapshot);
 
     internal void Place(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
@@ -65,6 +74,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         var solveTime = Stopwatch.StartNew();
         LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles, TimeSpan.FromMilliseconds(LabelLayoutConfig.ViewBudgetMs));
         solveTime.Stop();
+        _diagnostics = result.Records;
 
         var componentResults = new List<LabelApplyComponentResult>(result.Plans.Count);
         var applied = new List<LabelCandidate>();
@@ -114,6 +124,18 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         }
 
         string message = $"Раскладка: {_pending.Count} текстов, {solveTime.Elapsed.TotalMilliseconds:F1} мс расчёта, {result.VisitedNodes} узлов поиска, {result.LimitedGroups} групп с лимитом, {view.UnresolvedCount} текстов требуют проверки, Apply {(view.Succeeded ? "AppliedValidated" : view.Partial ? "частичный" : "отказ")}.";
+        foreach (LabelTextDiagnostic diagnostic in result.Records)
+        {
+            if (diagnostic.RejectReason == LabelRejectReason.None && diagnostic.SelectedCandidate.Length == 0)
+            {
+                continue;
+            }
+
+            if (diagnostic.RejectReason != LabelRejectReason.None)
+            {
+                message += $" {diagnostic.TextKey}:{diagnostic.RejectReason}";
+            }
+        }
         if (view.PreferencesUnproven)
         {
             foreach (LabelComponentPlan plan in result.Plans)
@@ -140,7 +162,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         {
             if (!_byKey.TryGetValue(plan.TextKeys[i], out PendingText? pending))
             {
-                return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ApplyFailure, plan.PreferencesUnproven, false, plan.TextKeys, UnprovenReason: plan.UnprovenReason, SearchStatus: plan.SearchStatus);
+                return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ApplyFailure, plan.PreferencesUnproven, false, plan.TextKeys, UnprovenReason: plan.UnprovenReason, SearchStatus: plan.SearchStatus, RejectReason: LabelRejectReason.ApplyMismatch);
             }
 
             pendingItems[i] = pending;
@@ -187,7 +209,6 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
                 LabelCandidate candidate = plan.Chosen[i]!;
                 if (!candidate.HasLeader)
                 {
-                    actuals[i] = candidate;
                     continue;
                 }
 
@@ -238,6 +259,10 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
                 {
                     environment.Add(actual);
                     validated.Add(actual);
+                    if (actual.HasLeader)
+                    {
+                        _debugLeaders.Add(actual);
+                    }
                 }
             }
         }
@@ -361,22 +386,64 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         Document doc = view.Document;
         double cutZ = hosts.CutElevation;
         double minLength = doc.Application.ShortCurveTolerance;
-        DebugLineHelper.PlanDebugLineAppearance appearance = DebugLineHelper.CreateAppearance(doc, PlacedOutlineName, _placedOutlineColor);
+        DebugLineHelper.PlanDebugLineAppearance placed = DebugLineHelper.CreateAppearance(doc, PlacedOutlineName, _placedOutlineColor);
+        DebugLineHelper.PlanDebugLineAppearance rejected = DebugLineHelper.CreateAppearance(doc, RejectedOutlineName, _rejectedOutlineColor);
+        DebugLineHelper.PlanDebugLineAppearance obstacle = DebugLineHelper.CreateAppearance(doc, ObstacleOutlineName, _obstacleOutlineColor);
+        DebugLineHelper.PlanDebugLineAppearance leader = DebugLineHelper.CreateAppearance(doc, LeaderOutlineName, _leaderOutlineColor);
         foreach (Outline outline in _placedOutlines)
         {
-            XYZ[] corners = PlanOutline.Corners(outline, cutZ);
-            for (int idx = 0; idx < corners.Length; idx++)
-            {
-                XYZ start = corners[idx];
-                XYZ end = corners[(idx + 1) % corners.Length];
-                if (start.DistanceTo(end) < minLength)
-                {
-                    continue;
-                }
+            DrawOutline(doc, view, outline, cutZ, minLength, placed);
+        }
 
-                var edge = Line.CreateBound(start, end);
-                DebugLineHelper.TryDraw(doc, view, edge, appearance);
+        foreach (LabelTextDiagnostic diagnostic in _diagnostics)
+        {
+            for (int i = 0; i < diagnostic.RejectedBoxes.Count; i++)
+            {
+                DrawBox(doc, view, diagnostic.RejectedBoxes[i], cutZ, minLength, rejected);
             }
         }
+
+        foreach (IReadOnlyList<LabelBox> boxes in _obstacles.Values)
+        {
+            for (int i = 0; i < boxes.Count; i++)
+            {
+                DrawBox(doc, view, boxes[i], cutZ, minLength, obstacle);
+            }
+        }
+
+        foreach (LabelCandidate candidate in _debugLeaders)
+        {
+            DrawSegment(doc, view, candidate.Origin, candidate.Elbow, cutZ, minLength, leader);
+            DrawSegment(doc, view, candidate.Elbow, candidate.End, cutZ, minLength, leader);
+        }
+    }
+
+    private static void DrawOutline(Document doc, ViewPlan view, Outline outline, double cutZ, double minLength, DebugLineHelper.PlanDebugLineAppearance appearance)
+    {
+        XYZ[] corners = PlanOutline.Corners(outline, cutZ);
+        for (int idx = 0; idx < corners.Length; idx++)
+        {
+            DrawSegment(doc, view, new LabelPoint(corners[idx].X, corners[idx].Y), new LabelPoint(corners[(idx + 1) % corners.Length].X, corners[(idx + 1) % corners.Length].Y), cutZ, minLength, appearance);
+        }
+    }
+
+    private static void DrawBox(Document doc, ViewPlan view, LabelBox box, double cutZ, double minLength, DebugLineHelper.PlanDebugLineAppearance appearance)
+    {
+        DrawSegment(doc, view, new LabelPoint(box.MinX, box.MinY), new LabelPoint(box.MaxX, box.MinY), cutZ, minLength, appearance);
+        DrawSegment(doc, view, new LabelPoint(box.MaxX, box.MinY), new LabelPoint(box.MaxX, box.MaxY), cutZ, minLength, appearance);
+        DrawSegment(doc, view, new LabelPoint(box.MaxX, box.MaxY), new LabelPoint(box.MinX, box.MaxY), cutZ, minLength, appearance);
+        DrawSegment(doc, view, new LabelPoint(box.MinX, box.MaxY), new LabelPoint(box.MinX, box.MinY), cutZ, minLength, appearance);
+    }
+
+    private static void DrawSegment(Document doc, ViewPlan view, LabelPoint start, LabelPoint end, double cutZ, double minLength, DebugLineHelper.PlanDebugLineAppearance appearance)
+    {
+        var a = new XYZ(start.X, start.Y, cutZ);
+        var b = new XYZ(end.X, end.Y, cutZ);
+        if (a.DistanceTo(b) < minLength)
+        {
+            return;
+        }
+
+        DebugLineHelper.TryDraw(doc, view, Line.CreateBound(a, b), appearance);
     }
 }

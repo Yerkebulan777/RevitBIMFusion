@@ -45,7 +45,6 @@
         <Compile Include="..\AutoDimensionModule\Services\DimensionFacePick.cs" Link="Services\DimensionFacePick.cs" />
         <Compile Include="..\RevitUtils\Helpers\UnitManager.cs" Link="RevitUtils\UnitManager.cs" />
         <Compile Include="..\AutoDimensionModule\Services\TextLayout\Label*.cs" Link="Services\TextLayout\%(Filename)%(Extension)" />
-        <Compile Include="..\AutoDimensionModule\Services\TextLayout\LayoutShortGroups.cs" Link="Services\TextLayout\LayoutShortGroups.cs" />
         <Compile Include="..\AutoDimensionModule\Services\TextLayout\TextLayoutModels.cs" Link="Services\TextLayout\TextLayoutModels.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextOutline.cs" Link="Services\DimensionTextOutline.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PlanOutline.cs" Link="Services\PlanOutline.cs" />

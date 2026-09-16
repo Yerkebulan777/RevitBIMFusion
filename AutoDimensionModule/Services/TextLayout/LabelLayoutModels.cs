@@ -100,7 +100,7 @@ internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Len
     internal double AlongStep => InnerAlongStep > 0 ? InnerAlongStep : LabelLayoutConfig.InnerAlongStep(Width, Height);
 }
 // Выноска: Origin → Elbow → End; полка включена в проверку конфликтов.
-internal sealed record LabelCandidate(LabelPoint Position, LabelBox Box, LabelPoint Origin, LabelPoint Elbow, LabelPoint End, bool HasLeader, double Offset, int MovedFit, double AlongShift, int Row, int ChainId = 0, int Sequence = 0, double AlongCoordinate = 0, int Phase = 0, int Step = 0, int Side = 1, LabelKind Kind = LabelKind.Fit, string TextKey = "", string CandidateKey = "", LabelQuad Quad = default, double OrderTolerance = 0, bool LeaderPathVerified = true)
+internal sealed record LabelCandidate(LabelPoint Position, LabelBox Box, LabelPoint Origin, LabelPoint Elbow, LabelPoint End, bool HasLeader, double Offset, int MovedFit, double AlongShift, int Row, int ChainId = 0, int Sequence = 0, double AlongCoordinate = 0, int Phase = 0, int Step = 0, int Side = 1, LabelKind Kind = LabelKind.Fit, string TextKey = "", string CandidateKey = "", LabelQuad Quad = default, double OrderTolerance = 0, bool LeaderPathVerified = true, double DistanceFromDefault = 0)
 {
     internal LabelBox Envelope => HasLeader ? Box.Union(LabelBox.Between(Origin, Elbow)).Union(LabelBox.Between(Elbow, End)) : Box;
     internal double LeaderLength => HasLeader ? (Elbow - Origin).Length + (End - Elbow).Length : 0;
@@ -119,6 +119,20 @@ internal enum LabelSolveStatus
     InvalidInput,
 }
 
+internal enum LabelRejectReason
+{
+    None,
+    NoCandidate,
+    ObstacleBlocked,
+    PairConflict,
+    OrderConstraint,
+    TimeLimit,
+    NodeLimit,
+    CandidateLimit,
+    ApplyMismatch,
+    RevitWriteFailure,
+}
+
 internal enum LabelApplyStatus
 {
     NotApplied,
@@ -127,11 +141,31 @@ internal enum LabelApplyStatus
     ResetToStaff,
 }
 
-internal sealed record LabelSolveResult(int[] Choices, LabelSolveStatus Status, long VisitedNodes, int ProvenObjectivePrefix = 0, bool PreferencesUnproven = false, string UnprovenReason = "");
-internal sealed record LabelComponentPlan(string ComponentKey, IReadOnlyList<string> TextKeys, IReadOnlyList<LabelCandidate?> Chosen, LabelSolveStatus SearchStatus, bool PreferencesUnproven, int ProvenObjectivePrefix = 0, long VisitedNodes = 0, string UnprovenReason = "");
-internal sealed record LabelApplyComponentResult(string ComponentKey, LabelApplyStatus Status, bool PreferencesUnproven, bool RestoreFailed, IReadOnlyList<string> UnresolvedTextKeys, bool LeaderPathUnverified = false, string UnprovenReason = "", LabelSolveStatus SearchStatus = LabelSolveStatus.Feasible);
+internal sealed record LabelTextDiagnostic(
+    string TextKey,
+    LabelKind Role,
+    int CandidatesGenerated,
+    int CandidatesRejectedByObstacle,
+    int CandidatesRejectedByLabel,
+    string SelectedCandidate,
+    double DistanceFromDefault,
+    int Side,
+    int Row,
+    int Phase,
+    double LeaderLength,
+    string ComponentKey,
+    LabelSolveStatus SolveStatus,
+    long VisitedNodes,
+    double ElapsedMs,
+    LabelRejectReason RejectReason,
+    IReadOnlyList<LabelBox> RejectedBoxes);
+
+internal sealed record LabelSolveResult(int[] Choices, LabelSolveStatus Status, long VisitedNodes, int ProvenObjectivePrefix = 0, bool PreferencesUnproven = false, string UnprovenReason = "", LabelRejectReason RejectReason = LabelRejectReason.None);
+internal sealed record LabelComponentPlan(string ComponentKey, IReadOnlyList<string> TextKeys, IReadOnlyList<LabelCandidate?> Chosen, LabelSolveStatus SearchStatus, bool PreferencesUnproven, int ProvenObjectivePrefix = 0, long VisitedNodes = 0, string UnprovenReason = "", LabelRejectReason RejectReason = LabelRejectReason.None, IReadOnlyList<LabelTextDiagnostic>? Diagnostics = null);
+internal sealed record LabelApplyComponentResult(string ComponentKey, LabelApplyStatus Status, bool PreferencesUnproven, bool RestoreFailed, IReadOnlyList<string> UnresolvedTextKeys, bool LeaderPathUnverified = false, string UnprovenReason = "", LabelSolveStatus SearchStatus = LabelSolveStatus.Feasible, LabelRejectReason RejectReason = LabelRejectReason.None);
 internal sealed record LabelViewApplyResult(bool Succeeded, bool Partial, bool AbortTransaction, int UnresolvedCount, bool PreferencesUnproven, string Message, IReadOnlyList<LabelApplyComponentResult> Components);
-internal sealed record LabelLayoutResult(LabelCandidate? [] Placements, int UnresolvedCount, int LimitedGroups, long VisitedNodes, bool PreferencesUnproven = false, IReadOnlyList<LabelComponentPlan>? Components = null)
+internal sealed record LabelLayoutResult(LabelCandidate? [] Placements, int UnresolvedCount, int LimitedGroups, long VisitedNodes, bool PreferencesUnproven = false, IReadOnlyList<LabelComponentPlan>? Components = null, IReadOnlyList<LabelTextDiagnostic>? Diagnostics = null)
 {
     internal IReadOnlyList<LabelComponentPlan> Plans => Components ?? [];
+    internal IReadOnlyList<LabelTextDiagnostic> Records => Diagnostics ?? [];
 }

@@ -7,14 +7,71 @@ internal static class LabelGroupSolver
     private const int AllObjectives = 8;
     private const int NumericObjectives = 7;
 
-    private readonly record struct Cost(int OppositeSide, int PhaseB, int MovedFit, double MaxOffset, int Step, double LeaderLength, double AlongShift, int OccupiedRows, string TieBreak) : IComparable<Cost>
+    private readonly struct CandidateSet
+    {
+        private readonly ulong _lo;
+        private readonly ulong _hi;
+
+        private CandidateSet(ulong lo, ulong hi)
+        {
+            _lo = lo;
+            _hi = hi;
+        }
+
+        internal static CandidateSet None => default;
+
+        internal static CandidateSet All(int count)
+        {
+            if (count <= 0)
+            {
+                return None;
+            }
+
+            if (count > 64)
+            {
+                int high = Math.Min(count - 64, 64);
+                ulong hi = high == 64 ? ~0UL : (1UL << high) - 1;
+                return new(~0UL, hi);
+            }
+
+            ulong lo = count == 64 ? ~0UL : (1UL << count) - 1;
+            return new(lo, 0);
+        }
+
+        internal bool Contains(int bit)
+        {
+            if ((uint)bit >= 128)
+            {
+                return false;
+            }
+
+            return bit < 64 ? ((_lo >> bit) & 1UL) != 0 : ((_hi >> (bit - 64)) & 1UL) != 0;
+        }
+
+        internal CandidateSet With(int bit)
+        {
+            if (bit < 64)
+            {
+                return new(_lo | (1UL << bit), _hi);
+            }
+
+            return new(_lo, _hi | (1UL << (bit - 64)));
+        }
+
+        internal CandidateSet Intersect(CandidateSet other) => new(_lo & other._lo, _hi & other._hi);
+
+        internal bool IsEmpty => _lo == 0 && _hi == 0;
+    }
+
+    private readonly record struct Cost(int Unresolved, int OppositeSide, int PhaseB, int MovedFit, double MaxDistance, double TotalDistance, double LeaderLength, double AlongShift, int OccupiedRows, string TieBreak) : IComparable<Cost>
     {
         internal Cost Add(Cost other) => new(
+            Unresolved + other.Unresolved,
             OppositeSide + other.OppositeSide,
             PhaseB + other.PhaseB,
             MovedFit + other.MovedFit,
-            Math.Max(MaxOffset, other.MaxOffset),
-            Step + other.Step,
+            Math.Max(MaxDistance, other.MaxDistance),
+            TotalDistance + other.TotalDistance,
             LeaderLength + other.LeaderLength,
             AlongShift + other.AlongShift,
             0,
@@ -24,7 +81,13 @@ internal static class LabelGroupSolver
 
         public int CompareTo(Cost other)
         {
-            int order = OppositeSide.CompareTo(other.OppositeSide);
+            int order = Unresolved.CompareTo(other.Unresolved);
+            if (order != 0)
+            {
+                return order;
+            }
+
+            order = OppositeSide.CompareTo(other.OppositeSide);
             if (order != 0)
             {
                 return order;
@@ -42,13 +105,13 @@ internal static class LabelGroupSolver
                 return order;
             }
 
-            order = MaxOffset.CompareTo(other.MaxOffset);
+            order = MaxDistance.CompareTo(other.MaxDistance);
             if (order != 0)
             {
                 return order;
             }
 
-            order = Step.CompareTo(other.Step);
+            order = TotalDistance.CompareTo(other.TotalDistance);
             if (order != 0)
             {
                 return order;
@@ -84,8 +147,8 @@ internal static class LabelGroupSolver
         private readonly Stopwatch _watch;
         private readonly TimeSpan _timeLimit;
         private readonly long _nodeLimit;
-        private readonly ulong[, ] _domains;
-        private readonly ulong[,, ] _compatible;
+        private readonly CandidateSet[, ] _domains;
+        private readonly CandidateSet[,, ] _compatible;
         private readonly bool[,, ] _computed;
         private readonly Cost[][] _costs;
         private readonly int[][] _order;
@@ -110,9 +173,15 @@ internal static class LabelGroupSolver
             _timeLimit = timeLimit;
             _nodeLimit = nodeLimit;
             int count = candidates.Count;
-            _domains = new ulong[count + 1, count];
-            _compatible = new ulong[count, 48, count];
-            _computed = new bool[count, 48, count];
+            int choiceCap = 1;
+            for (int i = 0; i < count; i++)
+            {
+                choiceCap = Math.Max(choiceCap, candidates[i].Count);
+            }
+
+            _domains = new CandidateSet[count + 1, count];
+            _compatible = new CandidateSet[count, choiceCap, count];
+            _computed = new bool[count, choiceCap, count];
             _choices = new int[count];
             _costs = new Cost[count][];
             _order = new int[count][];
@@ -132,7 +201,7 @@ internal static class LabelGroupSolver
             for (int label = 0; label < _candidates.Count; label++)
             {
                 int count = _candidates[label].Count;
-                _domains[0, label] = (1UL << count) - 1;
+                _domains[0, label] = CandidateSet.All(count);
                 _choices[label] = -1;
                 _costs[label] = new Cost[count];
                 _order[label] = new int[count];
@@ -245,7 +314,6 @@ internal static class LabelGroupSolver
                 return;
             }
 
-            Cost cost = default;
             for (int label = 0; label < choices.Length; label++)
             {
                 if (choices[label] < 0 || choices[label] >= _candidates[label].Count)
@@ -260,13 +328,11 @@ internal static class LabelGroupSolver
                         return;
                     }
                 }
-
-                cost = cost.Add(_costs[label][choices[label]]);
             }
 
             LabelCandidate[] chosen = Map(choices);
             _bestChoices = (int[])choices.Clone();
-            _bestCost = cost.WithTail(OccupiedRows(chosen), TieBreak(chosen));
+            _bestCost = LayoutCost(chosen);
         }
 
         private bool BudgetExpired()
@@ -325,7 +391,7 @@ internal static class LabelGroupSolver
 
             foreach (int choice in _order[label])
             {
-                if ((_domains[depth, label] & (1UL << choice)) == 0 || !Allowed(label, choice))
+                if (!_domains[depth, label].Contains(choice) || !Allowed(label, choice))
                 {
                     continue;
                 }
@@ -361,13 +427,13 @@ internal static class LabelGroupSolver
                 int opposite = int.MaxValue;
                 int phaseB = int.MaxValue;
                 int movedFit = int.MaxValue;
-                double offset = double.MaxValue;
-                int step = int.MaxValue;
+                double distance = double.MaxValue;
+                double total = double.MaxValue;
                 double leader = double.MaxValue;
                 double shift = double.MaxValue;
                 for (int choice = 0; choice < _costs[label].Length; choice++)
                 {
-                    if ((_domains[depth, label] & (1UL << choice)) == 0 || !Allowed(label, choice))
+                    if (!_domains[depth, label].Contains(choice) || !Allowed(label, choice))
                     {
                         continue;
                     }
@@ -377,8 +443,8 @@ internal static class LabelGroupSolver
                     opposite = Math.Min(opposite, candidate.OppositeSide);
                     phaseB = Math.Min(phaseB, candidate.PhaseB);
                     movedFit = Math.Min(movedFit, candidate.MovedFit);
-                    offset = Math.Min(offset, candidate.MaxOffset);
-                    step = Math.Min(step, candidate.Step);
+                    distance = Math.Min(distance, candidate.MaxDistance);
+                    total = Math.Min(total, candidate.TotalDistance);
                     leader = Math.Min(leader, candidate.LeaderLength);
                     shift = Math.Min(shift, candidate.AlongShift);
                 }
@@ -388,7 +454,7 @@ internal static class LabelGroupSolver
                     return -1;
                 }
 
-                var lower = new Cost(opposite, phaseB, movedFit, offset, step, leader, shift, 0, string.Empty);
+                var lower = new Cost(0, opposite, phaseB, movedFit, distance, total, leader, shift, 0, string.Empty);
                 cost = cost.Add(lower);
                 if (count >= minimumCount)
                 {
@@ -411,14 +477,14 @@ internal static class LabelGroupSolver
                     continue;
                 }
 
-                ulong allowed = CompatibleChoices(label, choice, other);
+                CandidateSet allowed = CompatibleChoices(label, choice, other);
                 if (_timeLimited || _resourceLimited)
                 {
                     return false;
                 }
 
-                ulong remaining = _domains[depth, other] & allowed;
-                if (remaining == 0)
+                CandidateSet remaining = _domains[depth, other].Intersect(allowed);
+                if (remaining.IsEmpty)
                 {
                     return false;
                 }
@@ -429,25 +495,25 @@ internal static class LabelGroupSolver
             return true;
         }
 
-        private ulong CompatibleChoices(int label, int choice, int other)
+        private CandidateSet CompatibleChoices(int label, int choice, int other)
         {
             if (_computed[label, choice, other])
             {
                 return _compatible[label, choice, other];
             }
 
-            ulong allowed = 0;
+            CandidateSet allowed = CandidateSet.None;
             LabelCandidate candidate = _candidates[label][choice];
             for (int otherChoice = 0; otherChoice < _candidates[other].Count; otherChoice++)
             {
                 if (BudgetExpired())
                 {
-                    return 0;
+                    return CandidateSet.None;
                 }
 
                 if (!LabelGeometry.Blocks(candidate, _candidates[other][otherChoice]))
                 {
-                    allowed |= 1UL << otherChoice;
+                    allowed = allowed.With(otherChoice);
                 }
             }
 
@@ -478,7 +544,7 @@ internal static class LabelGroupSolver
             }
 
             LabelSolveStatus status = ResolveStatus(hasSolution, searchComplete);
-            return new LabelSolveResult(_bestChoices, status, _visitedNodes, proven, preferencesUnproven, unprovenReason);
+            return new LabelSolveResult(_bestChoices, status, _visitedNodes, proven, preferencesUnproven, unprovenReason, ReasonFrom(status, hasSolution));
         }
 
         private LabelCandidate[] Map(int[] choices)
@@ -515,9 +581,29 @@ internal static class LabelGroupSolver
         int oppositeSide = candidate.Side < 0 ? 1 : 0;
         bool terminal = candidate.Kind == LabelKind.TerminalShort;
         int phaseB = terminal && candidate.Phase != 0 ? 1 : 0;
-        int step = terminal ? candidate.Step : 0;
         double alongShift = Math.Abs(candidate.AlongShift);
-        return new Cost(oppositeSide, phaseB, candidate.MovedFit, candidate.Offset, step, candidate.LeaderLength, alongShift, 0, string.Empty);
+        double distance = candidate.DistanceFromDefault;
+        return new Cost(0, oppositeSide, phaseB, candidate.MovedFit, distance, distance, candidate.LeaderLength, alongShift, 0, string.Empty);
+    }
+
+    internal static int ComparePreference(LabelCandidate left, LabelCandidate right)
+    {
+        int order = FromCandidate(left).CompareTo(FromCandidate(right));
+        return order != 0 ? order : string.CompareOrdinal(left.CandidateKey, right.CandidateKey);
+    }
+
+    internal static int CompareLayouts(IReadOnlyList<LabelCandidate> left, IReadOnlyList<LabelCandidate> right) =>
+        LayoutCost(left).CompareTo(LayoutCost(right));
+
+    private static Cost LayoutCost(IReadOnlyList<LabelCandidate> chosen)
+    {
+        Cost cost = default;
+        for (int i = 0; i < chosen.Count; i++)
+        {
+            cost = cost.Add(FromCandidate(chosen[i]));
+        }
+
+        return cost.WithTail(OccupiedRows(chosen), TieBreak(chosen));
     }
 
     internal static int OccupiedRows(IReadOnlyList<LabelCandidate> chosen)
@@ -626,12 +712,12 @@ internal static class LabelGroupSolver
             return 2;
         }
 
-        if (cost.MaxOffset != 0)
+        if (cost.MaxDistance != 0)
         {
             return 3;
         }
 
-        if (cost.Step != 0)
+        if (cost.TotalDistance != 0)
         {
             return 4;
         }
@@ -707,24 +793,37 @@ internal static class LabelGroupSolver
             return new LabelSolveResult([], LabelSolveStatus.Optimal, 0, AllObjectives);
         }
 
-        if (candidates.Count > 24)
+        if (candidates.Count > LabelLayoutConfig.SmallGroupSize)
         {
-            return new LabelSolveResult([], LabelSolveStatus.InvalidInput, 0);
+            return new LabelSolveResult([], LabelSolveStatus.InvalidInput, 0, RejectReason: LabelRejectReason.CandidateLimit);
         }
 
         foreach (IReadOnlyList<LabelCandidate> choices in candidates)
         {
             if (choices.Count == 0)
             {
-                return new LabelSolveResult([], LabelSolveStatus.UnresolvedCandidateSet, 0);
+                return new LabelSolveResult([], LabelSolveStatus.UnresolvedCandidateSet, 0, RejectReason: LabelRejectReason.NoCandidate);
             }
 
-            if (choices.Count > 48)
+            if (choices.Count > LabelLayoutConfig.MaxCandidatesPerLabel)
             {
-                return new LabelSolveResult([], LabelSolveStatus.InvalidInput, 0);
+                return new LabelSolveResult([], LabelSolveStatus.InvalidInput, 0, RejectReason: LabelRejectReason.CandidateLimit);
             }
         }
 
         return new Search(candidates, timeLimit, nodeLimit).Run(initialChoices);
+    }
+
+    internal static LabelRejectReason ReasonFrom(LabelSolveStatus status, bool hasSolution = false)
+    {
+        return status switch
+        {
+            LabelSolveStatus.UnresolvedTimeLimit => LabelRejectReason.TimeLimit,
+            LabelSolveStatus.FeasibleTimeLimited => hasSolution ? LabelRejectReason.None : LabelRejectReason.TimeLimit,
+            LabelSolveStatus.UnresolvedResourceLimit => LabelRejectReason.NodeLimit,
+            LabelSolveStatus.UnresolvedCandidateSet => LabelRejectReason.PairConflict,
+            LabelSolveStatus.InvalidInput => LabelRejectReason.CandidateLimit,
+            _ => LabelRejectReason.None,
+        };
     }
 }

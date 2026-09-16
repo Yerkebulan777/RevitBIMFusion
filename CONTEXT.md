@@ -20,7 +20,7 @@ Full algorithms live in [`Docs/`](Docs) — here only the term, one-line meaning
 | **Text layout** | Snapshot of all chains → full candidate pools → dependency graph → baseline/optimization (`LabelGroupSolver`) → atomic Apply. Session is the Revit adapter; search does not write. | [`Docs/AutoDimension-TextLayout.md`](Docs/AutoDimension-TextLayout.md) |
 | **Dimension creation (TryCreate)** | Unified contract for perimeter and room dimensions: end overhang, view range face filtering, outline-band element IDs, and parallel face collapsing. | [`Docs/AutoDimension.md` → «Создание размера»](Docs/AutoDimension.md#создание-размера-planlinedimensionertrycreate) |
 
-_Avoid (removed / not a seam):_ `DimensionClassSpans` — replaced by `TextLayoutShortGroups`; `DimensionCreator` — pass-through place; logic resides in TryCreate and Text layout Session.
+_Avoid (removed / not a seam):_ `DimensionClassSpans`, `TextLayoutEngine` / `LayoutShortGroups` (old first-fit); `DimensionCreator` — pass-through place. Logic resides in TryCreate and text-layout Session (`LabelBatchLayout` / `LabelGroupSolver`).
 
 ## Foundation
 

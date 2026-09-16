@@ -64,7 +64,7 @@ public static class PlanDimensionCoordinator
 
             if (TransactionHelper.CreateTransaction(doc, "Auto Dimension", () =>
                 {
-                    DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: [DimensionTextLayoutSession.PlacedOutlineName]);
+                    DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: DimensionTextLayoutSession.DebugStyleNames);
                     _ = TextShiftHelper.TryEnableTypeLeader(horizontalType);
                     _ = TextShiftHelper.TryEnableTypeLeader(verticalType);
 

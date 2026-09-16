@@ -14,29 +14,48 @@ public sealed class LabelGroupSolverTests
     }
 
     [Fact]
-    public void SolveCountsTerminalStepInPhaseB()
+    public void SolvePrefersSmallerChebyshevDistanceInPhaseB()
     {
-        LabelCandidate stepOne = Candidate(0, 4, offset: 2) with
+        LabelCandidate nearer = Candidate(0, 4, offset: 2) with
         {
             Kind = LabelKind.TerminalShort,
             Phase = 1,
             Step = 1,
             AlongShift = 3,
+            DistanceFromDefault = 1,
             TextKey = "t",
             CandidateKey = "z"
         };
-        LabelCandidate stepFive = Candidate(0, 4, offset: 2) with
+        LabelCandidate farther = Candidate(0, 4, offset: 2) with
         {
             Kind = LabelKind.TerminalShort,
             Phase = 1,
             Step = 5,
             AlongShift = 3,
+            DistanceFromDefault = 5,
             TextKey = "t",
             CandidateKey = "a"
         };
-        LabelSolveResult result = Solve([[stepOne, stepFive]]);
+        LabelSolveResult result = Solve([[nearer, farther]]);
         Assert.Equal(LabelSolveStatus.Optimal, result.Status);
         Assert.Equal(new[] { 0 }, result.Choices);
+    }
+
+    [Fact]
+    public void ComparePreferenceKeepsPreferredSideBeforeOppositeAtSameDistance()
+    {
+        LabelCandidate preferred = Candidate(0, 4, offset: 1) with { Side = 1, DistanceFromDefault = 1, CandidateKey = "1:1:1:0:0" };
+        LabelCandidate opposite = Candidate(0, -4, offset: 1) with { Side = -1, DistanceFromDefault = 1, CandidateKey = "-1:1:1:0:0" };
+        Assert.True(LabelGroupSolver.ComparePreference(preferred, opposite) < 0);
+    }
+
+    [Fact]
+    public void CompareLayoutsRejectsLargerMaxDistance()
+    {
+        LabelCandidate near = Candidate(0, 4, offset: 1) with { DistanceFromDefault = 1, TextKey = "a", CandidateKey = "near" };
+        LabelCandidate far = Candidate(0, 8, offset: 2) with { DistanceFromDefault = 5, TextKey = "a", CandidateKey = "far" };
+        Assert.True(LabelGroupSolver.CompareLayouts([near], [far]) < 0);
+        Assert.True(LabelGroupSolver.CompareLayouts([far], [near]) > 0);
     }
 
     [Fact]
@@ -130,6 +149,41 @@ public sealed class LabelGroupSolverTests
         LabelSolveResult result = Solve(candidates);
         Assert.Equal(LabelSolveStatus.Optimal, result.Status);
         Assert.Equal(new[] { 0, 1 }, result.Choices);
+    }
+
+    [Theory]
+    [InlineData(48)]
+    [InlineData(64)]
+    [InlineData(72)]
+    [InlineData(96)]
+    public void SolveAcceptsPoolsUpToMaxCandidatesPerLabel(int count)
+    {
+        var pool = new LabelCandidate[count];
+        for (int i = 0; i < count; i++)
+        {
+            pool[i] = Candidate(i * 4, 0, i) with { TextKey = "t", CandidateKey = i.ToString("D3") };
+        }
+
+        LabelSolveResult result = Solve([pool]);
+        Assert.Equal(LabelSolveStatus.Optimal, result.Status);
+        Assert.Equal(new[] { 0 }, result.Choices);
+        Assert.Equal(LabelRejectReason.None, result.RejectReason);
+    }
+
+    [Fact]
+    public void SolveRejectsMoreThanMaxCandidatesPerLabelWithoutOverflow()
+    {
+        int count = LabelLayoutConfig.MaxCandidatesPerLabel + 1;
+        var pool = new LabelCandidate[count];
+        for (int i = 0; i < count; i++)
+        {
+            pool[i] = Candidate(i * 4, 0) with { TextKey = "t", CandidateKey = i.ToString("D3") };
+        }
+
+        LabelSolveResult result = Solve([pool]);
+        Assert.Equal(LabelSolveStatus.InvalidInput, result.Status);
+        Assert.Equal(LabelRejectReason.CandidateLimit, result.RejectReason);
+        Assert.Empty(result.Choices);
     }
 
     [Fact]
@@ -460,7 +514,7 @@ public sealed class LabelGroupSolverTests
                 candidates[label] = choices;
             }
 
-            (int, int, int, double, int, double, double, int, string)? best = null;
+            (int, int, int, double, double, double, double, int, string)? best = null;
             for (int combination = 0; combination < 256; combination++)
             {
                 int[] choices = [combination & 3, (combination >> 2) & 3, (combination >> 4) & 3, (combination >> 6) & 3];
@@ -547,7 +601,7 @@ public sealed class LabelGroupSolverTests
     private static LabelCandidate Candidate(double x, double y, double offset = 0)
     {
         var position = new LabelPoint(x, y);
-        return new LabelCandidate(position, new LabelBox(x - 0.2, y - 0.2, x + 0.2, y + 0.2), position, position, position, false, offset, 0, 0, 0);
+        return new LabelCandidate(position, new LabelBox(x - 0.2, y - 0.2, x + 0.2, y + 0.2), position, position, position, false, offset, 0, 0, 0, DistanceFromDefault: offset);
     }
 
     private static LabelCandidate Leader(LabelPoint origin, LabelPoint elbow, LabelPoint end) => Candidate(end.X, end.Y) with
@@ -573,14 +627,14 @@ public sealed class LabelGroupSolverTests
         return true;
     }
 
-    private static (int Opposite, int PhaseB, int Moved, double Offset, int Step, double Leader, double Shift, int Rows, string Key) Cost(IReadOnlyList<IReadOnlyList<LabelCandidate>> candidates, int[] choices)
+    private static (int Opposite, int PhaseB, int Moved, double MaxDistance, double TotalDistance, double Leader, double Shift, int Rows, string Key) Cost(IReadOnlyList<IReadOnlyList<LabelCandidate>> candidates, int[] choices)
     {
         var chosen = new LabelCandidate[choices.Length];
         int opposite = 0;
         int phaseB = 0;
         int moved = 0;
-        double offset = 0;
-        int step = 0;
+        double maxDistance = 0;
+        double totalDistance = 0;
         double leader = 0;
         double shift = 0;
         for (int label = 0; label < choices.Length; label++)
@@ -598,17 +652,13 @@ public sealed class LabelGroupSolverTests
                 phaseB++;
             }
 
-            if (terminal)
-            {
-                step += candidate.Step;
-            }
-
             moved += candidate.MovedFit;
-            offset = Math.Max(offset, candidate.Offset);
+            maxDistance = Math.Max(maxDistance, candidate.DistanceFromDefault);
+            totalDistance += candidate.DistanceFromDefault;
             leader += candidate.LeaderLength;
             shift += Math.Abs(candidate.AlongShift);
         }
 
-        return (opposite, phaseB, moved, offset, step, leader, shift, LabelGroupSolver.OccupiedRows(chosen), LabelGroupSolver.TieBreak(chosen));
+        return (opposite, phaseB, moved, maxDistance, totalDistance, leader, shift, LabelGroupSolver.OccupiedRows(chosen), LabelGroupSolver.TieBreak(chosen));
     }
 }

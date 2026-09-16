@@ -34,7 +34,8 @@ internal static class LabelLayoutConfig
     internal const int InitialCandidates = 16;
     internal const int ExpandedCandidates = 48;
     internal const int RecoveryCandidates = 72;
-    internal const int RecoveryWideCandidates = 96;
+    internal const int MaxCandidatesPerLabel = 96;
+    internal const int RecoveryWideCandidates = MaxCandidatesPerLabel;
     internal const int SmallGroupSize = 24;
     internal const int ComponentBudgetMs = 30;
     internal const int ViewBudgetMs = 500;
@@ -48,6 +49,13 @@ internal static class LabelLayoutConfig
     internal static double RowPitch(double proxyHeight, double rowGap) => proxyHeight + rowGap;
 
     internal static double InnerAlongStep(double proxyWidth, double proxyHeight) => proxyWidth + (proxyHeight * InnerAlongExtraFactor);
+
+    internal static double DistanceFromDefault(double alongShift, double perpendicularShift, double alongStep, double rowPitch)
+    {
+        double alongNorm = alongStep > GeometryToleranceFt ? Math.Abs(alongShift) / alongStep : 0;
+        double perpNorm = rowPitch > GeometryToleranceFt ? Math.Abs(perpendicularShift) / rowPitch : 0;
+        return Math.Max(alongNorm, perpNorm);
+    }
 
     internal static LabelMetrics CreateMetrics(double glyphHeight, int viewScale)
     {
@@ -65,6 +73,8 @@ internal static class LabelLayoutConfig
 
 internal readonly record struct LabelSearchRange(int MaxRows, int MaxTerminalRows, int MaxTerminalSteps, int MaxCandidates)
 {
+    internal int CandidateCap => Math.Min(MaxCandidates, LabelLayoutConfig.MaxCandidatesPerLabel);
+
     internal static LabelSearchRange Standard { get; } = new(
         LabelLayoutConfig.ReserveRows,
         LabelLayoutConfig.PreferredRows,
@@ -81,7 +91,7 @@ internal readonly record struct LabelSearchRange(int MaxRows, int MaxTerminalRow
         LabelLayoutConfig.RecoveryWideRows,
         LabelLayoutConfig.RecoveryWideTerminalRows,
         LabelLayoutConfig.RecoveryWideTerminalSteps,
-        LabelLayoutConfig.RecoveryWideCandidates);
+        LabelLayoutConfig.MaxCandidatesPerLabel);
 
     internal static IReadOnlyList<LabelSearchRange> Stages { get; } = [Standard, Recovery, Wide];
 }

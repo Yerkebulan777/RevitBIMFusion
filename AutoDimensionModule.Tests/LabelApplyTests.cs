@@ -81,6 +81,7 @@ public sealed class LabelApplyTests
         LabelViewApplyResult view = LabelApply.Summarize([result], abortTransaction: false);
         Assert.False(view.Succeeded);
         Assert.True(view.Partial);
+        Assert.False(view.AbortTransaction);
         Assert.Equal(0, view.UnresolvedCount);
         Assert.Contains("сброс в штатное положение Revit", view.Message);
         Assert.DoesNotContain("Исходные позиции сохранены", view.Message);
@@ -95,6 +96,7 @@ public sealed class LabelApplyTests
         LabelApplyComponentResult rejected = LabelApply.ConfirmReset(plan, [snapshot], [snapshot], resetCommitted: false);
         Assert.Equal(LabelApplyStatus.ApplyFailure, unread.Status);
         Assert.True(unread.RestoreFailed);
+        Assert.Equal(LabelRejectReason.RevitWriteFailure, unread.RejectReason);
         Assert.Equal(LabelApplyStatus.ApplyFailure, rejected.Status);
         Assert.True(rejected.RestoreFailed);
         LabelViewApplyResult view = LabelApply.Summarize([unread], abortTransaction: false);
@@ -143,7 +145,9 @@ public sealed class LabelApplyTests
         LabelApplyComponentResult deviation = LabelApply.Decide(plan, [snapshot], [drifted], [true], [[]], []);
         LabelApplyComponentResult path = LabelApply.Decide(plan, [snapshot], [bent], [true], [[]], []);
         Assert.Equal(LabelApplyStatus.ApplyFailure, deviation.Status);
+        Assert.Equal(LabelRejectReason.ApplyMismatch, deviation.RejectReason);
         Assert.Equal(LabelApplyStatus.ApplyFailure, path.Status);
+        Assert.Equal(LabelRejectReason.ApplyMismatch, path.RejectReason);
     }
 
     [Fact]
@@ -234,7 +238,7 @@ public sealed class LabelApplyTests
     }
 
     [Fact]
-    public void UnverifiedLeaderPathIsPartialNotFullSuccess()
+    public void UnverifiedLeaderPathDoesNotBlockViewSuccess()
     {
         LabelCandidate intended = Moved("c:0", 0, 0, 4);
         LabelCandidate observed = LabelApply.ObserveActual(intended, intended.Position);
@@ -243,21 +247,10 @@ public sealed class LabelApplyTests
         Assert.Equal(LabelApplyStatus.AppliedValidated, result.Status);
         Assert.True(result.LeaderPathUnverified);
         LabelViewApplyResult view = LabelApply.Summarize([result], abortTransaction: false);
-        Assert.False(view.Succeeded);
-        Assert.True(view.Partial);
+        Assert.True(view.Succeeded);
+        Assert.False(view.Partial);
         Assert.False(view.AbortTransaction);
-        Assert.Contains("Путь выноски не проверен", view.Message);
-    }
-
-    [Fact]
-    public void LockedEnvironmentWithoutLeaderApiKeepsOnlyTextBoxes()
-    {
-        LabelBox text = new(-1, -1, 1, 1);
-        List<LabelBox> boxes = LabelLockedEnvironment.FromKeptTexts([text], leaders: null);
-        Assert.Equal(text, Assert.Single(boxes));
-        List<LabelBox> withLeader = LabelLockedEnvironment.FromKeptTexts([text], [(new LabelPoint(0, 0), new LabelPoint(0, 4), new LabelPoint(3, 4))]);
-        Assert.Equal(2, withLeader.Count);
-        Assert.Equal(text, withLeader[0]);
+        Assert.DoesNotContain("Путь выноски не проверен", view.Message);
     }
 
     [Fact]

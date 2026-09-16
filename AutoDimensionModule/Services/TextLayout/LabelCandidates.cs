@@ -11,48 +11,73 @@ internal static class LabelCandidates
         }
 
         LabelSearchRange search = range ?? LabelSearchRange.Standard;
-        return role.Kind == LabelKind.TerminalShort ? Terminal(label, role.Escape, search) : Rows(label, role.Kind, search);
+        IReadOnlyList<LabelCandidate> built = role.Kind == LabelKind.TerminalShort ? Terminal(label, role.Escape, search) : Rows(label, role.Kind, search);
+        return Ranked(built, search.CandidateCap);
     }
 
     internal static LabelCandidate Default(LayoutLabel label) => Create(label, label.DefaultPosition, 0, false, 0, 0, 1, LabelKind.Fit);
 
     internal static double TerminalStep(LayoutLabel label) => LabelLayoutConfig.TerminalStep(label.Width, label.TerminalGap);
 
+    internal static IReadOnlyList<LabelCandidate> Ranked(IReadOnlyList<LabelCandidate> candidates, int max)
+    {
+        var ordered = new List<LabelCandidate>(candidates.Count);
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            ordered.Add(candidates[i]);
+        }
+
+        ordered.Sort(LabelGroupSolver.ComparePreference);
+        return Cap(ordered, max);
+    }
+
     private static List<LabelCandidate> Terminal(LayoutLabel label, AlongEscape escape, LabelSearchRange range)
     {
         var candidates = new List<LabelCandidate>();
         double step = TerminalStep(label);
-        AddAlongPhase(candidates, label, escape, step, phase: 0, row: 0, perpendicularShift: 0, range.MaxTerminalSteps);
         double pitch = label.Pitch;
-        for (int row = 1; row <= range.MaxTerminalRows; row++)
+        for (int k = 1; k <= range.MaxTerminalSteps; k++)
         {
-            AddAlongPhase(candidates, label, escape, step, 1, row, row * pitch, range.MaxTerminalSteps);
+            AddTerminal(candidates, label, escape, -k * step, k * step, 0, 0, 0, k, 1);
+        }
+
+        for (int k = 1; k <= range.MaxTerminalSteps; k++)
+        {
+            for (int row = 1; row <= range.MaxTerminalRows; row++)
+            {
+                AddTerminal(candidates, label, escape, -k * step, k * step, 1, row, row * pitch, k, 1);
+            }
         }
 
         return candidates;
     }
 
-    private static void AddAlongPhase(List<LabelCandidate> candidates, LayoutLabel label, AlongEscape escape, double step, int phase, int row, double perpendicularShift, int maxSteps)
+    private static void AddTerminal(
+        List<LabelCandidate> candidates,
+        LayoutLabel label,
+        AlongEscape escape,
+        double negativeAlong,
+        double positiveAlong,
+        int phase,
+        int row,
+        double perpendicularShift,
+        int step,
+        int side)
     {
-        for (int k = 1; k <= maxSteps; k++)
+        if ((escape & AlongEscape.Negative) != 0)
         {
-            if ((escape & AlongEscape.Negative) != 0)
-            {
-                double negativeAlong = -k * step;
-                candidates.Add(Shifted(label, negativeAlong, perpendicularShift, row, false, phase, k, 1, LabelKind.TerminalShort));
-            }
+            candidates.Add(Shifted(label, negativeAlong, perpendicularShift, row, false, phase, step, side, LabelKind.TerminalShort));
+        }
 
-            if ((escape & AlongEscape.Positive) != 0)
-            {
-                double positiveAlong = k * step;
-                candidates.Add(Shifted(label, positiveAlong, perpendicularShift, row, false, phase, k, 1, LabelKind.TerminalShort));
-            }
+        if ((escape & AlongEscape.Positive) != 0)
+        {
+            candidates.Add(Shifted(label, positiveAlong, perpendicularShift, row, false, phase, step, side, LabelKind.TerminalShort));
         }
     }
 
     private static IReadOnlyList<LabelCandidate> Rows(LayoutLabel label, LabelKind kind, LabelSearchRange range)
     {
-        var candidates = new List<LabelCandidate>(range.MaxCandidates);
+        var candidates = new List<LabelCandidate>();
         bool fits = kind == LabelKind.Fit;
         if (fits)
         {
@@ -68,15 +93,31 @@ internal static class LabelCandidates
     {
         double step = label.AlongStep;
         double pitch = label.Pitch;
-        for (int row = 1; row <= range.MaxRows && candidates.Count < range.MaxCandidates; row++)
+        for (int row = 1; row <= range.MaxRows; row++)
         {
-            for (int shift = 0; shift < LabelLayoutConfig.AlongShiftVariants && candidates.Count < range.MaxCandidates; shift++)
+            for (int shift = 0; shift < LabelLayoutConfig.AlongShiftVariants; shift++)
             {
                 double along = shift == 0 ? 0 : shift == 1 ? -step : step;
                 double perpendicular = row * pitch * side;
                 candidates.Add(Shifted(label, along, perpendicular, row, fits, 1, shift, side, kind));
             }
         }
+    }
+
+    private static IReadOnlyList<LabelCandidate> Cap(IReadOnlyList<LabelCandidate> candidates, int max)
+    {
+        if (candidates.Count <= max)
+        {
+            return candidates;
+        }
+
+        var limited = new List<LabelCandidate>(max);
+        for (int i = 0; i < max; i++)
+        {
+            limited.Add(candidates[i]);
+        }
+
+        return limited;
     }
 
     private static LabelCandidate Shifted(LayoutLabel label, double alongShift, double perpendicularShift, int row, bool fits, int phase, int step, int side, LabelKind kind)
@@ -113,7 +154,9 @@ internal static class LabelCandidates
         string alongKey = alongShift.ToString("G17", CultureInfo.InvariantCulture);
         string candidateKey = $"{side}:{phase}:{row}:{step}:{alongKey}";
         double alongCoordinate = position.Dot(label.Along);
-        return new LabelCandidate(position, box, label.Origin, elbow, end, moved, offset, movedFit, alongShift, row, label.ChainId, label.Sequence, alongCoordinate, phase, step, side, kind, textKey, candidateKey, quad, label.OrderTolerance);
+        double alongStep = kind == LabelKind.TerminalShort ? TerminalStep(label) : label.AlongStep;
+        double distance = LabelLayoutConfig.DistanceFromDefault(alongShift, offset, alongStep, label.Pitch);
+        return new LabelCandidate(position, box, label.Origin, elbow, end, moved, offset, movedFit, alongShift, row, label.ChainId, label.Sequence, alongCoordinate, phase, step, side, kind, textKey, candidateKey, quad, label.OrderTolerance, DistanceFromDefault: distance);
     }
 
     internal static string TextKey(LayoutLabel label)
