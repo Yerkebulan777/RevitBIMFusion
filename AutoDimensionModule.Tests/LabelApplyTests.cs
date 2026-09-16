@@ -116,6 +116,70 @@ public sealed class LabelApplyTests
     }
 
     [Fact]
+    public void MixedApplyFailureKeepsPreviousComponentsAndDoesNotAbort()
+    {
+        LabelApplyComponentResult applied = new("a", LabelApplyStatus.AppliedValidated, false, false, []);
+        LabelApplyComponentResult failed = new("b", LabelApplyStatus.ApplyFailure, false, false, ["c:1"]);
+        LabelViewApplyResult view = LabelApply.Summarize([applied, failed], abortTransaction: false);
+        Assert.False(view.Succeeded);
+        Assert.True(view.Partial);
+        Assert.False(view.AbortTransaction);
+        Assert.DoesNotContain("Частичный перенос не сохранён", view.Message);
+        Assert.Contains("b", view.Components.Select(component => component.ComponentKey));
+        Assert.Equal(LabelApplyStatus.AppliedValidated, view.Components[0].Status);
+    }
+
+    [Fact]
+    public void ApplyFailureWithoutSavedComponentsIsFailureNotPartial()
+    {
+        LabelApplyComponentResult failed = new("a", LabelApplyStatus.ApplyFailure, false, false, ["c:0"]);
+        LabelViewApplyResult view = LabelApply.Summarize([failed], abortTransaction: false);
+        Assert.False(view.Succeeded);
+        Assert.False(view.Partial);
+        Assert.False(view.AbortTransaction);
+        Assert.DoesNotContain("Частичный перенос не сохранён", view.Message);
+    }
+
+    [Fact]
+    public void ObserveActualDoesNotInventLeaderPath()
+    {
+        LabelCandidate intended = Moved("c:0", 0, 0, 4);
+        LabelCandidate observed = LabelApply.ObserveActual(intended, new LabelPoint(1, 4));
+        Assert.Equal(new LabelPoint(1, 4), observed.Position);
+        Assert.Equal(intended.Elbow, observed.Elbow);
+        Assert.Equal(intended.End, observed.End);
+        Assert.False(observed.LeaderPathVerified);
+        Assert.NotEqual(LabelApply.Relocate(intended, new LabelPoint(1, 4)).Elbow, observed.Elbow);
+    }
+
+    [Fact]
+    public void UnverifiedLeaderPathIsPartialNotFullSuccess()
+    {
+        LabelCandidate intended = Moved("c:0", 0, 0, 4);
+        LabelCandidate observed = LabelApply.ObserveActual(intended, intended.Position);
+        Assert.True(LabelApply.MatchesForecast(intended, observed));
+        LabelApplyComponentResult result = LabelApply.Decide(Plan("g", [intended]), [Staff("c:0", 0, 0)], [observed], [true], [[]], []);
+        Assert.Equal(LabelApplyStatus.AppliedValidated, result.Status);
+        Assert.True(result.LeaderPathUnverified);
+        LabelViewApplyResult view = LabelApply.Summarize([result], abortTransaction: false);
+        Assert.False(view.Succeeded);
+        Assert.True(view.Partial);
+        Assert.False(view.AbortTransaction);
+        Assert.Contains("Путь выноски не проверен", view.Message);
+    }
+
+    [Fact]
+    public void LockedEnvironmentWithoutLeaderApiKeepsOnlyTextBoxes()
+    {
+        LabelBox text = new(-1, -1, 1, 1);
+        List<LabelBox> boxes = LabelLockedEnvironment.FromKeptTexts([text], leaders: null);
+        Assert.Equal(text, Assert.Single(boxes));
+        List<LabelBox> withLeader = LabelLockedEnvironment.FromKeptTexts([text], [(new LabelPoint(0, 0), new LabelPoint(0, 4), new LabelPoint(3, 4))]);
+        Assert.Equal(2, withLeader.Count);
+        Assert.Equal(text, withLeader[0]);
+    }
+
+    [Fact]
     public void RestoreFailureAbortsRemainingComponents()
     {
         LabelCandidate chosen = Moved("c:0", 0, 0, 4);

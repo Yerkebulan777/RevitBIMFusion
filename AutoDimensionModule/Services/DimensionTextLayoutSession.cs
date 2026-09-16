@@ -5,7 +5,6 @@ using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 using System.Diagnostics;
-using System.Globalization;
 
 namespace AutoDimensionModule.Services;
 internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot hosts, List<TextOutline> placedTextOutlines)
@@ -30,7 +29,10 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         XYZ normal = context.Perpendicular.IsZeroLength() ? XYZ.BasisZ.CrossProduct(along) : context.Perpendicular.Normalize();
         IReadOnlyList<LabelBox> obstacles = CollectObstacles(along);
         int chainId = _pending.Count == 0 ? 0 : _pending[^1].Label.ChainId + 1;
-        string chainKey = ChainKey(along, layoutSegments);
+        string chainKey = LabelChainKeys.FromSource(
+            dimension.UniqueId,
+            new LabelPoint(along.X, along.Y),
+            layoutSegments.ConvertAll(segment => new LabelPoint(segment.Center.X, segment.Center.Y)));
         for (int index = 0; index < layoutSegments.Count; index++)
         {
             DimensionSegment? segment = handles[index];
@@ -38,7 +40,8 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             XYZ origin = segment is null ? dimension.Origin : segment.Origin;
             double fitClearance = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.FitClearanceSheetMm, viewScale);
             double terminalGap = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.TerminalGapSheetMm, viewScale);
-            var label = new LayoutLabel(_pending.Count, chainId, index, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), new LabelPoint(layoutSegments[index].Center.X, layoutSegments[index].Center.Y), new LabelPoint(along.X, along.Y), new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset, fitClearance, terminalGap, chainKey);
+            double orderTolerance = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.OrderToleranceSheetMm, viewScale);
+            var label = new LayoutLabel(_pending.Count, chainId, index, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), new LabelPoint(layoutSegments[index].Center.X, layoutSegments[index].Center.Y), new LabelPoint(along.X, along.Y), new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset, fitClearance, terminalGap, orderTolerance, chainKey);
             LabelCandidate snapshot = LabelCandidates.Default(label);
             var pending = new PendingText(dimension, segment, label, metrics, obstacles, snapshot);
             _pending.Add(pending);
@@ -247,7 +250,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             return false;
         }
 
-        actual = LabelApply.Relocate(intended, new LabelPoint(point.X, point.Y));
+        actual = LabelApply.ObserveActual(intended, new LabelPoint(point.X, point.Y));
         return true;
     }
 
@@ -275,20 +278,6 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
     {
         XYZ position = new(candidate.Position.X, candidate.Position.Y, hosts.CutElevation);
         return TextShiftHelper.TrySetTextPosition(pending.Dimension, pending.Segment, position, requiresLeader: true);
-    }
-
-    private static string ChainKey(XYZ along, List<TextLayoutSegment> segments)
-    {
-        TextLayoutSegment first = segments[0];
-        TextLayoutSegment last = segments[^1];
-        return string.Join(":",
-            along.X.ToString("G17", CultureInfo.InvariantCulture),
-            along.Y.ToString("G17", CultureInfo.InvariantCulture),
-            first.Center.X.ToString("G17", CultureInfo.InvariantCulture),
-            first.Center.Y.ToString("G17", CultureInfo.InvariantCulture),
-            last.Center.X.ToString("G17", CultureInfo.InvariantCulture),
-            last.Center.Y.ToString("G17", CultureInfo.InvariantCulture),
-            segments.Count.ToString(CultureInfo.InvariantCulture));
     }
 
     private void RegisterPlacedOutline(TextOutline outline)

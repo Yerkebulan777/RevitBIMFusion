@@ -104,6 +104,7 @@ internal static class LabelCandidates
         var bottom = LabelBox.Between(lowerLeft, lowerRight);
         var top = LabelBox.Between(topLeft, topRight);
         var box = bottom.Union(top);
+        var quad = new LabelQuad(lowerLeft, lowerRight, topRight, topLeft);
         var leftNearer = (left - label.Origin).Length <= (right - label.Origin).Length;
         var elbow = leftNearer ? left : right;
         var end = leftNearer ? right : left;
@@ -116,7 +117,7 @@ internal static class LabelCandidates
         string alongKey = alongShift.ToString("G17", CultureInfo.InvariantCulture);
         string candidateKey = $"{side}:{phase}:{row}:{step}:{alongKey}";
         double alongCoordinate = position.Dot(label.Along);
-        return new LabelCandidate(position, box, label.Origin, elbow, end, moved, offset, movedFit, alongShift, row, label.ChainId, label.Sequence, alongCoordinate, phase, step, side, kind, textKey, candidateKey);
+        return new LabelCandidate(position, box, label.Origin, elbow, end, moved, offset, movedFit, alongShift, row, label.ChainId, label.Sequence, alongCoordinate, phase, step, side, kind, textKey, candidateKey, quad, label.OrderTolerance);
     }
 
     internal static string TextKey(LayoutLabel label)

@@ -52,6 +52,9 @@ internal static class ExistingLinearDimensionPolicy
             XYZ point = new(whole.X, whole.Y, PlanDimensionSettings.CutZ);
             outlines.Add(glyphMetrics.CreateProxyOutline(point, outlineAlong));
         }
+
+        // WHY: путь выноски locked-цепочки API не отдаёт (HasLeader/полка на цепочке не подтверждены).
+        // В окружение входят только proxy-box; вымышленный elbow не строить.
     }
 
     private static bool HasMoreGridReferences(Dimension dimension)

@@ -48,11 +48,11 @@ internal static class LabelBatchLayout
         foreach (var group in groups)
         {
             var beforeUnproven = batch.PreferencesUnproven;
-            var choices = PlaceGroup(batch, group);
+            var placed = PlaceGroup(batch, group);
             var chosen = new LabelCandidate?[group.Count];
             var keys = new string[group.Count];
             var unproven = !beforeUnproven && batch.PreferencesUnproven;
-            if (choices == null)
+            if (placed.Choices == null)
             {
                 unresolved += group.Count;
                 for (var i = 0; i < group.Count; i++)
@@ -60,18 +60,18 @@ internal static class LabelBatchLayout
                     keys[i] = batch.Defaults[group[i]].TextKey;
                 }
 
-                components.Add(Plan(keys, chosen, LabelSolveStatus.UnresolvedSearch, unproven));
+                components.Add(Plan(keys, chosen, placed.Status, unproven));
                 continue;
             }
 
             for (var i = 0; i < group.Count; i++)
             {
-                chosen[i] = batch.Candidates[group[i]][choices[i]];
+                chosen[i] = batch.Candidates[group[i]][placed.Choices[i]];
                 batch.Placements[group[i]] = chosen[i];
                 keys[i] = chosen[i]!.TextKey;
             }
 
-            components.Add(Plan(keys, chosen, LabelSolveStatus.Feasible, unproven));
+            components.Add(Plan(keys, chosen, placed.Status, unproven));
         }
 
         return new LabelLayoutResult(batch.Placements, unresolved, batch.Limited, batch.Nodes, batch.PreferencesUnproven, components);
@@ -286,7 +286,9 @@ internal static class LabelBatchLayout
         return y != 0 ? y : left.Id.CompareTo(right.Id);
     }
 
-    private static int[]? PlaceGroup(Batch batch, List<int> group)
+    private readonly record struct GroupPlacement(int[]? Choices, LabelSolveStatus Status);
+
+    private static GroupPlacement PlaceGroup(Batch batch, List<int> group)
     {
         var options = new IReadOnlyList<LabelCandidate>[group.Count];
         for (var i = 0; i < group.Count; i++)
@@ -297,7 +299,7 @@ internal static class LabelBatchLayout
         var initial = Greedy(options);
         if (group.Count == 1)
         {
-            return initial;
+            return new GroupPlacement(initial, initial == null ? LabelSolveStatus.UnresolvedCandidateSet : LabelSolveStatus.Feasible);
         }
 
         if (initial != null)
@@ -313,20 +315,21 @@ internal static class LabelBatchLayout
 
             if (unchanged)
             {
-                return initial;
+                return new GroupPlacement(initial, LabelSolveStatus.Feasible);
             }
         }
 
         if (group.Count > GroupSize)
         {
-            return ImproveLarge(batch, group, initial);
+            int[]? large = ImproveLarge(batch, group, initial);
+            return new GroupPlacement(large, large == null ? LabelSolveStatus.UnresolvedSearch : LabelSolveStatus.Feasible);
         }
 
         if (batch.Remaining <= TimeSpan.Zero)
         {
             batch.Limited++;
             MarkUnproven(batch, options, initial);
-            return initial;
+            return new GroupPlacement(initial, initial == null ? LabelSolveStatus.UnresolvedTimeLimit : LabelSolveStatus.FeasibleTimeLimited);
         }
 
         var limitedOptions = new IReadOnlyList<LabelCandidate>[group.Count];
@@ -346,21 +349,47 @@ internal static class LabelBatchLayout
         batch.Remaining = viewRemaining < groupBudget ? viewRemaining : groupBudget;
         var available = batch.Remaining;
         var first = Search(batch, limitedOptions, seed);
-        int[]? result = Complete(first, limitedOptions.Length) ? first.Choices : null;
-        if (result == null && first.Status == LabelSolveStatus.UnresolvedCandidateSet)
+        GroupPlacement placed;
+        if (Complete(first, limitedOptions.Length))
+        {
+            placed = new GroupPlacement(first.Choices, first.Status);
+        }
+        else if (first.Status == LabelSolveStatus.UnresolvedCandidateSet)
         {
             var expanded = Search(batch, options, initial);
-            result = Complete(expanded, options.Length) ? expanded.Choices : initial;
+            placed = Complete(expanded, options.Length)
+                ? new GroupPlacement(expanded.Choices, expanded.Status)
+                : KeepIncumbent(initial, expanded.Status);
         }
-        else if (result == null)
+        else
         {
-            result = initial;
-            MarkUnproven(batch, options, initial);
+            if (initial != null)
+            {
+                MarkUnproven(batch, options, initial);
+            }
+
+            placed = KeepIncumbent(initial, first.Status);
         }
 
         var spent = available - batch.Remaining;
         batch.Remaining = viewRemaining - spent;
-        return result;
+        return placed;
+    }
+
+    private static GroupPlacement KeepIncumbent(int[]? initial, LabelSolveStatus status)
+    {
+        if (initial == null)
+        {
+            return new GroupPlacement(null, status);
+        }
+
+        LabelSolveStatus kept = status switch
+        {
+            LabelSolveStatus.UnresolvedTimeLimit => LabelSolveStatus.FeasibleTimeLimited,
+            LabelSolveStatus.UnresolvedCandidateSet or LabelSolveStatus.UnresolvedResourceLimit or LabelSolveStatus.UnresolvedSearch => LabelSolveStatus.Feasible,
+            _ => status,
+        };
+        return new GroupPlacement(initial, kept);
     }
 
     private static bool Complete(LabelSolveResult result, int count) => result.Choices.Length == count;

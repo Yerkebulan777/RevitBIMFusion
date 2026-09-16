@@ -2,7 +2,7 @@ namespace AutoDimensionModule.Services.TextLayout;
 internal static class LabelGeometry
 {
     private const double Tolerance = 1e-9;
-    internal static bool IntersectsObstacle(LabelCandidate candidate, LabelBox obstacle) => candidate.Box.Intersects(obstacle) || (candidate.HasLeader && (SegmentHitsBox(candidate.Origin, candidate.Elbow, obstacle) || SegmentHitsBox(candidate.Elbow, candidate.End, obstacle)));
+    internal static bool IntersectsObstacle(LabelCandidate candidate, LabelBox obstacle) => candidate.TextQuad.Overlaps(LabelQuad.FromBox(obstacle)) || (candidate.HasLeader && (SegmentHitsBox(candidate.Origin, candidate.Elbow, obstacle) || SegmentHitsBox(candidate.Elbow, candidate.End, obstacle)));
     internal static bool Blocks(LabelCandidate first, LabelCandidate second) => ViolatesChainOrder(first, second) || Conflicts(first, second);
     internal static bool ViolatesChainOrder(LabelCandidate first, LabelCandidate second)
     {
@@ -13,7 +13,8 @@ internal static class LabelGeometry
 
         LabelCandidate earlier = first.Sequence < second.Sequence ? first : second;
         LabelCandidate later = first.Sequence < second.Sequence ? second : first;
-        return earlier.AlongCoordinate > later.AlongCoordinate + Tolerance;
+        double gap = Math.Max(first.OrderTolerance, second.OrderTolerance);
+        return later.AlongCoordinate + Tolerance < earlier.AlongCoordinate + gap;
     }
 
     internal static bool Conflicts(LabelCandidate first, LabelCandidate second)
@@ -23,17 +24,17 @@ internal static class LabelGeometry
             return false;
         }
 
-        if (first.Box.Intersects(second.Box))
+        if (first.TextQuad.Overlaps(second.TextQuad))
         {
             return true;
         }
 
-        if (first.HasLeader && (SegmentHitsBox(first.Origin, first.Elbow, second.Box) || SegmentHitsBox(first.Elbow, first.End, second.Box)))
+        if (first.HasLeader && (SegmentHitsQuad(first.Origin, first.Elbow, second.TextQuad) || SegmentHitsQuad(first.Elbow, first.End, second.TextQuad)))
         {
             return true;
         }
 
-        if (second.HasLeader && (SegmentHitsBox(second.Origin, second.Elbow, first.Box) || SegmentHitsBox(second.Elbow, second.End, first.Box)))
+        if (second.HasLeader && (SegmentHitsQuad(second.Origin, second.Elbow, first.TextQuad) || SegmentHitsQuad(second.Elbow, second.End, first.TextQuad)))
         {
             return true;
         }
@@ -54,9 +55,31 @@ internal static class LabelGeometry
         return Clip(start.X, end.X - start.X, (box.MinX, box.MaxX), ref minimum, ref maximum) && Clip(start.Y, end.Y - start.Y, (box.MinY, box.MaxY), ref minimum, ref maximum);
     }
 
+    internal static bool SegmentHitsQuad(LabelPoint start, LabelPoint end, LabelQuad quad)
+    {
+        LabelPoint axisX = quad.B - quad.A;
+        LabelPoint axisY = quad.D - quad.A;
+        double width = axisX.Length;
+        double height = axisY.Length;
+        if (width <= Tolerance || height <= Tolerance)
+        {
+            return false;
+        }
+
+        LabelPoint unitX = axisX * (1 / width);
+        LabelPoint unitY = axisY * (1 / height);
+        return SegmentHitsBox(ToLocal(start, quad.A, unitX, unitY), ToLocal(end, quad.A, unitX, unitY), new LabelBox(0, 0, width, height));
+    }
+
+    private static LabelPoint ToLocal(LabelPoint point, LabelPoint origin, LabelPoint unitX, LabelPoint unitY)
+    {
+        LabelPoint relative = point - origin;
+        return new LabelPoint(relative.Dot(unitX), relative.Dot(unitY));
+    }
+
     internal static bool SegmentsIntersect(LabelPoint firstStart, LabelPoint firstEnd, LabelPoint secondStart, LabelPoint secondEnd)
     {
-        if (!LabelBox.Between(firstStart, firstEnd).Expand(Tolerance).Intersects(LabelBox.Between(secondStart, secondEnd)))
+        if (!LabelBox.Between(firstStart, firstEnd).Expand(Tolerance).BoundsOverlap(LabelBox.Between(secondStart, secondEnd)))
         {
             return false;
         }

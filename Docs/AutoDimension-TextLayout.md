@@ -47,7 +47,7 @@ proxyHeight = glyphHeight + 2 × verticalClearance
 
 1. Координатор включает `DIM_LEADER = 1` на типах H/V до snapshot (`TextShiftHelper.TryEnableTypeLeader`). `TextPosition` на этом шаге не пишется.
 2. `CreateDimensionsInOrder` создаёт все целевые цепочки, читает сегменты (`TryReadLayoutSegments`) и копит их в сессии (`Place`).
-3. `Complete` собирает неизменяемый snapshot: стабильные ключи (`chainKey:sequence`, не индекс массива), штатная геометрия, метрики, препятствия стен/колонн и locked-текстов.
+3. `Complete` собирает неизменяемый snapshot: стабильные ключи (`UniqueId` источника + геометрия + индекс сегмента после канонической сортировки; `chainKey:sequence`, не индекс массива и не свежий ElementId), штатная геометрия, метрики, препятствия стен/колонн и locked-текстов.
 4. Чистый поиск (`LabelBatchLayout.Run`) получает только числа, рамки, отрезки и ключи. `Document` / `Dimension` / транзакции остаются в сессии.
 5. Apply пишет выбранные позиции по компонентам. Неразрешённые тексты остаются в исходных (учтённых в графе) позициях — это не допустимый fallback.
 
@@ -67,14 +67,14 @@ proxyHeight = glyphHeight + 2 × verticalClearance
 
 ## Граф, baseline и поиск
 
-Вершина — текст. Ребро — конфликт любой пары из полных пулов, порядок `U` (`i < j ⇒ u[i] ≤ u[j]`) или общее состояние leader. Исходная геометрия участвует даже если недопустима: unresolved оригинал блокирует чужой кандидат. H/V у угла образуют одну компоненту. Независимые тексты и закреплённые Long solver не требуют.
+Вершина — текст. Ребро — конфликт любой пары из полных пулов, порядок `U` (`i < j ⇒ u[i] + orderTolerance ≤ u[j]`) или общее состояние leader. Исходная геометрия участвует даже если недопустима: unresolved оригинал блокирует чужой кандидат. H/V у угла образуют одну компоненту. Независимые тексты и закреплённые Long solver не требуют.
 
 Порядок внутри компоненты:
 
 1. Допустимый greedy baseline (hint для solver). Возвращаемая раскладка не хуже этого baseline для того же пула.
 2. Bounded search по лексикографическим целям. Оптимальность относится к использованному пулу и компоненте, не к глобальному оптимуму вида.
-3. Статусы поиска: `Optimal`, `Feasible`, `FeasibleTimeLimited`, `UnresolvedCandidateSet`, `UnresolvedTimeLimit`, `UnresolvedResourceLimit`, `UnresolvedSearch`, `InvalidInput`.
-4. Apply: `NotApplied`, `AppliedValidated`, `ApplyFailure`. Успех вида — только `AppliedValidated` всех целевых компонент без `PreferencesUnproven`.
+3. Статусы поиска: `Optimal`, `Feasible`, `FeasibleTimeLimited`, `UnresolvedCandidateSet`, `UnresolvedTimeLimit`, `UnresolvedResourceLimit`, `UnresolvedSearch`, `InvalidInput`. `LabelBatchLayout.Run` протаскивает статус solver в `LabelComponentPlan.SearchStatus` (не затирает в `Feasible` / `UnresolvedSearch`).
+4. Apply: `NotApplied`, `AppliedValidated`, `ApplyFailure`. Успех вида — только `AppliedValidated` всех целевых компонент без `PreferencesUnproven` и без непроверенного пути выноски. Смешанный `ApplyFailure` после успешных компонент — Partial, внешняя TX не откатывается. Abort внешней TX — только `RestoreFailed` / конфликт между компонентами. Фактический путь выноски API на цепочке не подтверждён: после regen читается `TextPosition`; прогноз полки не подменяется; статус «путь выноски не проверен».
 
 Поиск ничего не пишет в модель. Компонента применяется целиком во вложенном `TrySubTransaction`, затем проверяется по фактической геометрии (`ApplyToleranceFt` = 1e-4 фут). Отказ откатывает компоненту к snapshot. Сбой восстановления или неожиданная зависимость между компонентами отменяют охватывающую TX размеров.
 
@@ -82,13 +82,17 @@ proxyHeight = glyphHeight + 2 × verticalClearance
 
 ## Препятствия и коллизии
 
-Позиция недопустима, если ориентированная рамка или выноска пересекается (`LabelGeometry`; broad phase — `LabelSpatialIndex`):
+Позиция недопустима, если ориентированная рамка или выноска пересекается (`LabelGeometry`; broad phase — `LabelSpatialIndex` по AABB):
 - внутренности proxy-box разных текстов;
 - статика: учитываемые стены/колонны (`LineDimensionWitness.IncludesHost` — ось строго параллельна или перпендикулярна линии) и тексты заблокированных существующих размеров;
 - чужая выноска через proxy-box;
 - пересечения и коллинеарные наложения чужих выносок.
 
-Касание уже расширенных рамок разрешено в пределах `GeometryToleranceFt` (1e-9). Общая точка привязки двух выносок (начало на сегменте) не запрещает пару. Leader ↔ wall/column и пересечения с размерными линиями сегментов в этой версии не входят в обязательную модель.
+Касание уже расширенных рамок разрешено в пределах `GeometryToleranceFt` (1e-9). Порядок вдоль цепочки: `u[i] + OrderToleranceSheetMm ≤ u[j]` (`OrderTolerance` в футах модели с масштаба вида). Общая точка привязки двух выносок (начало на сегменте) не запрещает пару. Leader ↔ wall/column и пересечения с размерными линиями сегментов в этой версии не входят в обязательную модель.
+
+AABB — только broad phase и `TextOutline.ToOutline`. Финальный конфликт текстов — ориентированный `LabelQuad` (SAT), не AABB повёрнутой рамки.
+
+Locked-окружение: proxy-box сохраняемых подписей. Путь выноски locked-цепочки API не подтверждён — вымышленный elbow не строится.
 
 ---
 
@@ -126,10 +130,11 @@ proxyHeight = glyphHeight + 2 × verticalClearance
 | Приоритеты | `LabelGroupSolverTests.SolvePrefersPreferredSideOverPhaseA`, `SolveTimeoutWithReserveMarksPreferencesUnproven` |
 | Порядок | `ShortRunIsCompletelyCollisionFree` (2, 5, 12); `SolveTwentyFourShortsKeepsCanonicalOrder`; `SolverRejectsSwappedAlongOrderWithoutBoxOverlap` |
 | Совместность | `PerpendicularCornerIsSolvedTogether`, `GreedyDeadEndStillFindsKnownPoolSolution`, `ChainOrderJoinsTextsWithoutEnvelopeOverlap` |
-| Коллизии | `LabelGroupSolverTests` (`Conflicts*`, `SegmentHitsBox*`), `PlanHostObstaclePolicyTests` |
+| Apply (чистая модель) | `LabelApplyTests` — ключи, отказ середины, путь leader, restore, смешанный ApplyFailure, непроверенный путь выноски, `PreferencesUnproven`, финальный конфликт компонент |
+| Коллизии | `LabelGeometryTests` (касание, OBB, `OrderTolerance`), `LabelGroupSolverTests` (`Conflicts*`, `SegmentHitsBox*`), `PlanHostObstaclePolicyTests` |
 | Неразрешимость | пустой/несовместимый пул, `UnresolvedOriginalGeometryBlocksOverlappingNeighbor`, `SolveZeroBudget*`, `SolveNodeLimitBoundsSearchDeterministically` |
 | Оптимизация | `SolveMatchesExhaustiveSearchForSmallDeterministicGroups`, `SolveZeroBudgetRetainsValidIncumbentWithoutClaimingOptimality` |
-| Apply (чистая модель) | `LabelApplyTests` — ключи, отказ середины, путь leader, restore, `PreferencesUnproven`, финальный конфликт компонент |
+| Apply (чистая модель) | `LabelApplyTests` — ключи, отказ середины, путь leader, restore, смешанный ApplyFailure, непроверенный путь выноски, `PreferencesUnproven`, финальный конфликт компонент |
 | Повторяемость | `InputOrderDoesNotChangeSparsePositions`, `InputOrderDoesNotChangeJointShortGeometry` |
 | Нагрузка | `ThousandSparseLabelsNeedNoSearch`; `DenseIndependentGroupsStayWithinBudget`; `PathologicalComponentIsBoundedByBudgetAndPairs` |
 | Apply / регенерация / native leader на хосте | **не проверено** — см. протокол ниже |
@@ -148,6 +153,8 @@ Revit на машине агента при закрытии тикета 08 н�
 | Откат компоненты | отказ середины / изменённый путь leader → `SubTransaction` RollBack, snapshot восстановлен | не выполнялся |
 | Сбой восстановления | охватывающая TX размеров откатывается, пользователь видит отказ, не тихий `Success` | не выполнялся |
 | Native leader смешанной цепочки | Long без видимой выноски при общем `DIM_LEADER`; Short с выноской; путь полки | не выполнялся |
+| Фактический путь выноски после regen | `TextPosition` и путь полки совпадают с прогнозом в `ApplyToleranceFt` | не выполнялся — API полки на цепочке не подтверждён; unit-тесты фиксируют «путь не проверен», без фейкового elbow |
+| Locked-выноски окружения | сохраняемые подписи и их выноски в коллизиях | не выполнялся — в окружение входят только proxy-box |
 | Подготовка `DIM_LEADER` 0→1 | сохраняемые locked-размеры не сдвигают `TextPosition` непредусмотренно | не выполнялся |
 
 Шаблон записи, когда хост доступен: Revit-версия, типы размеров H/V, масштаб вида, сценарий, фактический результат. Если наблюдается сдвиг сохраняемых текстов или нативный путь полки на цепочке — остановить и описать факт, не обходить догадкой.

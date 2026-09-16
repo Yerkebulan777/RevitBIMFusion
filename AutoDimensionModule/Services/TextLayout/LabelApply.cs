@@ -13,6 +13,19 @@ internal static class LabelApply
             Box = new LabelBox(intended.Box.MinX + delta.X, intended.Box.MinY + delta.Y, intended.Box.MaxX + delta.X, intended.Box.MaxY + delta.Y),
             Elbow = intended.Elbow + delta,
             End = intended.End + delta,
+            Quad = intended.TextQuad.Shift(delta),
+        };
+    }
+
+    internal static LabelCandidate ObserveActual(LabelCandidate intended, LabelPoint actual)
+    {
+        LabelPoint delta = actual - intended.Position;
+        return intended with
+        {
+            Position = actual,
+            Box = new LabelBox(intended.Box.MinX + delta.X, intended.Box.MinY + delta.Y, intended.Box.MaxX + delta.X, intended.Box.MaxY + delta.Y),
+            Quad = intended.TextQuad.Shift(delta),
+            LeaderPathVerified = !intended.HasLeader,
         };
     }
 
@@ -59,7 +72,7 @@ internal static class LabelApply
             return false;
         }
 
-        if (!intended.HasLeader)
+        if (!intended.HasLeader || !actual.LeaderPathVerified)
         {
             return true;
         }
@@ -179,9 +192,11 @@ internal static class LabelApply
         }
 
         var applied = new LabelCandidate[chosen.Count];
+        bool leaderPathUnverified = false;
         for (int i = 0; i < chosen.Count; i++)
         {
             applied[i] = actuals[i]!;
+            leaderPathUnverified |= applied[i].HasLeader && !applied[i].LeaderPathVerified;
         }
 
         if (!Preview(applied, obstacles))
@@ -189,7 +204,7 @@ internal static class LabelApply
             return Failed(plan, snapshots, actuals, plan.TextKeys);
         }
 
-        return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.AppliedValidated, plan.PreferencesUnproven, false, []);
+        return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.AppliedValidated, plan.PreferencesUnproven, false, [], leaderPathUnverified);
     }
 
     internal static LabelViewApplyResult Summarize(IReadOnlyList<LabelApplyComponentResult> components, bool abortTransaction)
@@ -200,12 +215,14 @@ internal static class LabelApply
         bool anyNotApplied = false;
         bool anyApplied = false;
         bool restoreFailed = abortTransaction;
+        bool leaderPathUnverified = false;
         for (int i = 0; i < components.Count; i++)
         {
             LabelApplyComponentResult component = components[i];
             unresolved += component.UnresolvedTextKeys.Count;
             unproven |= component.PreferencesUnproven;
             restoreFailed |= component.RestoreFailed;
+            leaderPathUnverified |= component.LeaderPathUnverified;
             if (component.Status == LabelApplyStatus.ApplyFailure)
             {
                 anyFailure = true;
@@ -225,9 +242,19 @@ internal static class LabelApply
             return new LabelViewApplyResult(false, false, true, unresolved, unproven, "Раскладка отменена: не удалось восстановить исходное состояние или подтвердить геометрию между компонентами.", components);
         }
 
+        if (anyFailure && anyApplied)
+        {
+            return new LabelViewApplyResult(false, true, false, unresolved, unproven, "Часть компонент применена. Отклонённые компоненты восстановлены к исходным позициям.", components);
+        }
+
         if (anyFailure)
         {
-            return new LabelViewApplyResult(false, false, false, unresolved, unproven, "Не удалось применить раскладку размерного текста. Частичный перенос не сохранён.", components);
+            return new LabelViewApplyResult(false, false, false, unresolved, unproven, "Не удалось применить раскладку размерного текста. Отклонённые компоненты восстановлены.", components);
+        }
+
+        if (leaderPathUnverified)
+        {
+            return new LabelViewApplyResult(false, true, false, unresolved, unproven, "Путь выноски не проверен: API полки на цепочке не подтверждён.", components);
         }
 
         if (components.Count == 0 || (anyApplied && !anyNotApplied && !unproven))

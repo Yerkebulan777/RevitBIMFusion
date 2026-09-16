@@ -37,6 +37,8 @@ public class LabelBatchLayoutTests
         Assert.Equal(LabelCandidates.Default(labels[0]).Position, result.Placements[0]!.Position);
         Assert.Null(result.Placements[1]);
         Assert.Equal(1, result.UnresolvedCount);
+        Assert.Equal(LabelSolveStatus.UnresolvedCandidateSet, UnresolvedPlan(result).SearchStatus);
+        Assert.Equal(LabelSolveStatus.Feasible, AppliedPlan(result).SearchStatus);
     }
 
     [Fact]
@@ -101,6 +103,7 @@ public class LabelBatchLayoutTests
         Assert.Equal(0, result.UnresolvedCount);
         Assert.True(result.Placements[0]!.HasLeader);
         Assert.False(result.Placements[1]!.HasLeader);
+        Assert.Equal(LabelSolveStatus.Optimal, Assert.Single(result.Plans).SearchStatus);
         AssertClear(result);
     }
 
@@ -123,6 +126,7 @@ public class LabelBatchLayoutTests
         Assert.Equal(0, result.UnresolvedCount);
         Assert.Equal(0, result.VisitedNodes);
         Assert.All(result.Placements, candidate => Assert.False(candidate!.HasLeader));
+        Assert.All(result.Plans, plan => Assert.Equal(LabelSolveStatus.Feasible, plan.SearchStatus));
         Assert.True(timer.Elapsed < TimeSpan.FromSeconds(5), $"Sparse layout took {timer.Elapsed}.");
     }
 
@@ -264,6 +268,7 @@ public class LabelBatchLayoutTests
         Assert.Null(result.Placements[0]);
         Assert.Null(result.Placements[1]);
         Assert.NotNull(result.Placements[2]);
+        Assert.Equal(LabelSolveStatus.UnresolvedCandidateSet, UnresolvedPlan(result).SearchStatus);
     }
 
     [Fact]
@@ -308,6 +313,12 @@ public class LabelBatchLayoutTests
 
     private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels) =>
         LabelBatchLayout.Run(labels, EmptyObstacles(labels.Count), TimeSpan.FromMilliseconds(500));
+
+    private static LabelComponentPlan UnresolvedPlan(LabelLayoutResult result) =>
+        Assert.Single(result.Plans, plan => plan.Chosen.Any(candidate => candidate is null));
+
+    private static LabelComponentPlan AppliedPlan(LabelLayoutResult result) =>
+        Assert.Single(result.Plans, plan => plan.Chosen.All(candidate => candidate is not null));
 
     private static void AssertClear(LabelLayoutResult result)
     {
