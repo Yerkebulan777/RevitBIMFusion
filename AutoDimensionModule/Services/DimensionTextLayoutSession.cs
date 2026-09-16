@@ -68,6 +68,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
 
         var componentResults = new List<LabelApplyComponentResult>(result.Plans.Count);
         var applied = new List<LabelCandidate>();
+        var environment = new List<LabelCandidate>();
         var environmentBoxes = new List<LabelBox>();
         foreach (PendingText pending in _pending)
         {
@@ -79,11 +80,11 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         {
             if (abort)
             {
-                componentResults.Add(new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.NotApplied, plan.PreferencesUnproven, false, plan.TextKeys, UnprovenReason: plan.UnprovenReason));
+                componentResults.Add(new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.NotApplied, plan.PreferencesUnproven, false, plan.TextKeys, UnprovenReason: plan.UnprovenReason, SearchStatus: plan.SearchStatus));
                 continue;
             }
 
-            LabelApplyComponentResult component = ApplyComponent(plan, applied);
+            LabelApplyComponentResult component = ApplyComponent(plan, environment, applied);
             componentResults.Add(component);
             if (component.RestoreFailed)
             {
@@ -130,7 +131,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         return view;
     }
 
-    private LabelApplyComponentResult ApplyComponent(LabelComponentPlan plan, List<LabelCandidate> environment)
+    private LabelApplyComponentResult ApplyComponent(LabelComponentPlan plan, List<LabelCandidate> environment, List<LabelCandidate> validated)
     {
         var snapshots = new LabelCandidate[plan.TextKeys.Count];
         var pendingItems = new PendingText[plan.TextKeys.Count];
@@ -139,7 +140,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         {
             if (!_byKey.TryGetValue(plan.TextKeys[i], out PendingText? pending))
             {
-                return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ApplyFailure, plan.PreferencesUnproven, false, plan.TextKeys, UnprovenReason: plan.UnprovenReason);
+                return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ApplyFailure, plan.PreferencesUnproven, false, plan.TextKeys, UnprovenReason: plan.UnprovenReason, SearchStatus: plan.SearchStatus);
             }
 
             pendingItems[i] = pending;
@@ -165,7 +166,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
 
         if (!complete)
         {
-            return LabelApply.Decide(plan, snapshots, actuals, written, chosenObstacles, environment);
+            return ResetComponent(plan, pendingItems, snapshots, environment);
         }
 
         if (chosen.Count > 0 && !LabelApply.Preview(chosen, chosenObstacles))
@@ -230,6 +231,58 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
 
         LabelApplyComponentResult result = LabelApply.Decide(plan, snapshots, actuals, written, chosenObstacles, environment);
         if (result.Status == LabelApplyStatus.AppliedValidated)
+        {
+            for (int i = 0; i < actuals.Length; i++)
+            {
+                if (actuals[i] is { } actual)
+                {
+                    environment.Add(actual);
+                    validated.Add(actual);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private LabelApplyComponentResult ResetComponent(LabelComponentPlan plan, PendingText[] pendingItems, LabelCandidate[] snapshots, List<LabelCandidate> environment)
+    {
+        var actuals = new LabelCandidate?[pendingItems.Length];
+        Document doc = pendingItems[0].Dimension.Document;
+        bool committed = TransactionHelper.TrySubTransaction(doc, () =>
+        {
+            for (int i = 0; i < pendingItems.Length; i++)
+            {
+                if (!TextShiftHelper.TryResetTextPosition(pendingItems[i].Dimension, pendingItems[i].Segment))
+                {
+                    return false;
+                }
+            }
+
+            doc.Regenerate();
+            for (int i = 0; i < pendingItems.Length; i++)
+            {
+                if (!TryReadActual(pendingItems[i], snapshots[i], out LabelCandidate actual))
+                {
+                    return false;
+                }
+
+                actuals[i] = actual;
+            }
+
+            return true;
+        });
+
+        if (!committed)
+        {
+            for (int i = 0; i < pendingItems.Length; i++)
+            {
+                actuals[i] = ReadOrSnapshot(pendingItems[i], snapshots[i]);
+            }
+        }
+
+        LabelApplyComponentResult result = LabelApply.ConfirmReset(plan, snapshots, actuals, committed);
+        if (result.Status == LabelApplyStatus.ResetToStaff)
         {
             for (int i = 0; i < actuals.Length; i++)
             {

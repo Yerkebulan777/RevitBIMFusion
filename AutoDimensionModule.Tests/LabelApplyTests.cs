@@ -41,6 +41,65 @@ public sealed class LabelApplyTests
         LabelViewApplyResult view = LabelApply.Summarize([result], abortTransaction: false);
         Assert.False(view.Succeeded);
         Assert.True(view.Partial);
+        Assert.DoesNotContain("доказанно невозможно", view.Message);
+        Assert.DoesNotContain("Исходные позиции сохранены", view.Message);
+    }
+
+    [Fact]
+    public void TimeLimitDoesNotClaimPlacementIsImpossible()
+    {
+        LabelCandidate snapshot = Staff("c:0", 0, 0);
+        var plan = new LabelComponentPlan("g", ["c:0"], [null], LabelSolveStatus.UnresolvedTimeLimit, false);
+        LabelApplyComponentResult result = LabelApply.Decide(plan, [snapshot], [snapshot], [false], [[]], []);
+        LabelViewApplyResult view = LabelApply.Summarize([result], abortTransaction: false);
+        Assert.False(view.Succeeded);
+        Assert.DoesNotContain("не найдено допустимое размещение", view.Message);
+        Assert.DoesNotContain("доказанно невозможно", view.Message);
+        Assert.DoesNotContain("Исходные позиции сохранены", view.Message);
+    }
+
+    [Fact]
+    public void ResourceLimitDoesNotClaimPlacementIsImpossible()
+    {
+        LabelCandidate snapshot = Staff("c:0", 0, 0);
+        var plan = new LabelComponentPlan("g", ["c:0"], [null], LabelSolveStatus.UnresolvedResourceLimit, false);
+        LabelApplyComponentResult result = LabelApply.Decide(plan, [snapshot], [snapshot], [false], [[]], []);
+        LabelViewApplyResult view = LabelApply.Summarize([result], abortTransaction: false);
+        Assert.False(view.Succeeded);
+        Assert.DoesNotContain("не найдено допустимое размещение", view.Message);
+        Assert.DoesNotContain("Исходные позиции сохранены", view.Message);
+    }
+
+    [Fact]
+    public void ConfirmedStaffResetIsSuccessfulFallbackNotUnresolved()
+    {
+        LabelCandidate snapshot = Staff("c:0", 0, 0);
+        var plan = new LabelComponentPlan("g", ["c:0"], [null], LabelSolveStatus.UnresolvedCandidateSet, false);
+        LabelApplyComponentResult result = LabelApply.ConfirmReset(plan, [snapshot], [snapshot], resetCommitted: true);
+        Assert.Equal(LabelApplyStatus.ResetToStaff, result.Status);
+        Assert.False(result.RestoreFailed);
+        LabelViewApplyResult view = LabelApply.Summarize([result], abortTransaction: false);
+        Assert.False(view.Succeeded);
+        Assert.True(view.Partial);
+        Assert.Equal(0, view.UnresolvedCount);
+        Assert.Contains("сброс в штатное положение Revit", view.Message);
+        Assert.DoesNotContain("Исходные позиции сохранены", view.Message);
+    }
+
+    [Fact]
+    public void FailedStaffResetIsRestoreFailure()
+    {
+        LabelCandidate snapshot = Staff("c:0", 0, 0);
+        var plan = new LabelComponentPlan("g", ["c:0"], [null], LabelSolveStatus.UnresolvedCandidateSet, false);
+        LabelApplyComponentResult unread = LabelApply.ConfirmReset(plan, [snapshot], [null], resetCommitted: true);
+        LabelApplyComponentResult rejected = LabelApply.ConfirmReset(plan, [snapshot], [snapshot], resetCommitted: false);
+        Assert.Equal(LabelApplyStatus.ApplyFailure, unread.Status);
+        Assert.True(unread.RestoreFailed);
+        Assert.Equal(LabelApplyStatus.ApplyFailure, rejected.Status);
+        Assert.True(rejected.RestoreFailed);
+        LabelViewApplyResult view = LabelApply.Summarize([unread], abortTransaction: false);
+        Assert.True(view.AbortTransaction);
+        Assert.DoesNotContain("сброс в штатное положение Revit", view.Message);
     }
 
     [Fact]

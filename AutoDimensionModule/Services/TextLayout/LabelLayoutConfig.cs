@@ -22,11 +22,19 @@ internal static class LabelLayoutConfig
     internal const int TerminalPhaseASteps = 5;
     internal const int PreferredRows = 3;
     internal const int ReserveRows = 6;
+    internal const int RecoveryRows = 9;
+    internal const int RecoveryWideRows = 12;
+    internal const int RecoveryTerminalRows = 6;
+    internal const int RecoveryWideTerminalRows = 9;
+    internal const int RecoveryTerminalSteps = 8;
+    internal const int RecoveryWideTerminalSteps = 12;
     internal const int AlongShiftVariants = 3;
     internal const double InnerAlongExtraFactor = 0.4;
 
     internal const int InitialCandidates = 16;
     internal const int ExpandedCandidates = 48;
+    internal const int RecoveryCandidates = 72;
+    internal const int RecoveryWideCandidates = 96;
     internal const int SmallGroupSize = 24;
     internal const int ComponentBudgetMs = 30;
     internal const int ViewBudgetMs = 500;
@@ -53,4 +61,27 @@ internal static class LabelLayoutConfig
         double glyphWidth = glyphHeight * FontAspectRatio * SampleCharCount;
         return new LabelMetrics(glyphHeight, glyphWidth, glyphWidth + (2 * horizontalClearance), glyphHeight + (2 * verticalClearance), verticalClearance);
     }
+}
+
+internal readonly record struct LabelSearchRange(int MaxRows, int MaxTerminalRows, int MaxTerminalSteps, int MaxCandidates)
+{
+    internal static LabelSearchRange Standard { get; } = new(
+        LabelLayoutConfig.ReserveRows,
+        LabelLayoutConfig.PreferredRows,
+        LabelLayoutConfig.TerminalPhaseASteps,
+        LabelLayoutConfig.ExpandedCandidates);
+
+    internal static LabelSearchRange Recovery { get; } = new(
+        LabelLayoutConfig.RecoveryRows,
+        LabelLayoutConfig.RecoveryTerminalRows,
+        LabelLayoutConfig.RecoveryTerminalSteps,
+        LabelLayoutConfig.RecoveryCandidates);
+
+    internal static LabelSearchRange Wide { get; } = new(
+        LabelLayoutConfig.RecoveryWideRows,
+        LabelLayoutConfig.RecoveryWideTerminalRows,
+        LabelLayoutConfig.RecoveryWideTerminalSteps,
+        LabelLayoutConfig.RecoveryWideCandidates);
+
+    internal static IReadOnlyList<LabelSearchRange> Stages { get; } = [Standard, Recovery, Wide];
 }

@@ -124,11 +124,12 @@ internal enum LabelApplyStatus
     NotApplied,
     AppliedValidated,
     ApplyFailure,
+    ResetToStaff,
 }
 
 internal sealed record LabelSolveResult(int[] Choices, LabelSolveStatus Status, long VisitedNodes, int ProvenObjectivePrefix = 0, bool PreferencesUnproven = false, string UnprovenReason = "");
 internal sealed record LabelComponentPlan(string ComponentKey, IReadOnlyList<string> TextKeys, IReadOnlyList<LabelCandidate?> Chosen, LabelSolveStatus SearchStatus, bool PreferencesUnproven, int ProvenObjectivePrefix = 0, long VisitedNodes = 0, string UnprovenReason = "");
-internal sealed record LabelApplyComponentResult(string ComponentKey, LabelApplyStatus Status, bool PreferencesUnproven, bool RestoreFailed, IReadOnlyList<string> UnresolvedTextKeys, bool LeaderPathUnverified = false, string UnprovenReason = "");
+internal sealed record LabelApplyComponentResult(string ComponentKey, LabelApplyStatus Status, bool PreferencesUnproven, bool RestoreFailed, IReadOnlyList<string> UnresolvedTextKeys, bool LeaderPathUnverified = false, string UnprovenReason = "", LabelSolveStatus SearchStatus = LabelSolveStatus.Feasible);
 internal sealed record LabelViewApplyResult(bool Succeeded, bool Partial, bool AbortTransaction, int UnresolvedCount, bool PreferencesUnproven, string Message, IReadOnlyList<LabelApplyComponentResult> Components);
 internal sealed record LabelLayoutResult(LabelCandidate? [] Placements, int UnresolvedCount, int LimitedGroups, long VisitedNodes, bool PreferencesUnproven = false, IReadOnlyList<LabelComponentPlan>? Components = null)
 {

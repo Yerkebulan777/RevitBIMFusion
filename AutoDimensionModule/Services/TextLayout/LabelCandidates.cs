@@ -3,37 +3,38 @@ using System.Globalization;
 namespace AutoDimensionModule.Services.TextLayout;
 internal static class LabelCandidates
 {
-    internal static IReadOnlyList<LabelCandidate> Build(LayoutLabel label, LabelRole role, bool pinned = false)
+    internal static IReadOnlyList<LabelCandidate> Build(LayoutLabel label, LabelRole role, bool pinned = false, LabelSearchRange? range = null)
     {
         if (pinned)
         {
             return [Default(label)];
         }
 
-        return role.Kind == LabelKind.TerminalShort ? Terminal(label, role.Escape) : Rows(label, role.Kind);
+        LabelSearchRange search = range ?? LabelSearchRange.Standard;
+        return role.Kind == LabelKind.TerminalShort ? Terminal(label, role.Escape, search) : Rows(label, role.Kind, search);
     }
 
     internal static LabelCandidate Default(LayoutLabel label) => Create(label, label.DefaultPosition, 0, false, 0, 0, 1, LabelKind.Fit);
 
     internal static double TerminalStep(LayoutLabel label) => LabelLayoutConfig.TerminalStep(label.Width, label.TerminalGap);
 
-    private static List<LabelCandidate> Terminal(LayoutLabel label, AlongEscape escape)
+    private static List<LabelCandidate> Terminal(LayoutLabel label, AlongEscape escape, LabelSearchRange range)
     {
         var candidates = new List<LabelCandidate>();
         double step = TerminalStep(label);
-        AddAlongPhase(candidates, label, escape, step, phase: 0, row: 0, perpendicularShift: 0);
+        AddAlongPhase(candidates, label, escape, step, phase: 0, row: 0, perpendicularShift: 0, range.MaxTerminalSteps);
         double pitch = label.Pitch;
-        for (int row = 1; row <= LabelLayoutConfig.PreferredRows; row++)
+        for (int row = 1; row <= range.MaxTerminalRows; row++)
         {
-            AddAlongPhase(candidates, label, escape, step, 1, row, row * pitch);
+            AddAlongPhase(candidates, label, escape, step, 1, row, row * pitch, range.MaxTerminalSteps);
         }
 
         return candidates;
     }
 
-    private static void AddAlongPhase(List<LabelCandidate> candidates, LayoutLabel label, AlongEscape escape, double step, int phase, int row, double perpendicularShift)
+    private static void AddAlongPhase(List<LabelCandidate> candidates, LayoutLabel label, AlongEscape escape, double step, int phase, int row, double perpendicularShift, int maxSteps)
     {
-        for (int k = 1; k <= LabelLayoutConfig.TerminalPhaseASteps; k++)
+        for (int k = 1; k <= maxSteps; k++)
         {
             if ((escape & AlongEscape.Negative) != 0)
             {
@@ -49,27 +50,27 @@ internal static class LabelCandidates
         }
     }
 
-    private static IReadOnlyList<LabelCandidate> Rows(LayoutLabel label, LabelKind kind)
+    private static IReadOnlyList<LabelCandidate> Rows(LayoutLabel label, LabelKind kind, LabelSearchRange range)
     {
-        var candidates = new List<LabelCandidate>(LabelLayoutConfig.ExpandedCandidates);
+        var candidates = new List<LabelCandidate>(range.MaxCandidates);
         bool fits = kind == LabelKind.Fit;
         if (fits)
         {
             candidates.Add(Default(label));
         }
 
-        AddSideRows(candidates, label, fits, 1, kind);
-        AddSideRows(candidates, label, fits, -1, kind);
+        AddSideRows(candidates, label, fits, 1, kind, range);
+        AddSideRows(candidates, label, fits, -1, kind, range);
         return candidates;
     }
 
-    private static void AddSideRows(List<LabelCandidate> candidates, LayoutLabel label, bool fits, int side, LabelKind kind)
+    private static void AddSideRows(List<LabelCandidate> candidates, LayoutLabel label, bool fits, int side, LabelKind kind, LabelSearchRange range)
     {
         double step = label.AlongStep;
         double pitch = label.Pitch;
-        for (int row = 1; row <= LabelLayoutConfig.ReserveRows && candidates.Count < LabelLayoutConfig.ExpandedCandidates; row++)
+        for (int row = 1; row <= range.MaxRows && candidates.Count < range.MaxCandidates; row++)
         {
-            for (int shift = 0; shift < LabelLayoutConfig.AlongShiftVariants && candidates.Count < LabelLayoutConfig.ExpandedCandidates; shift++)
+            for (int shift = 0; shift < LabelLayoutConfig.AlongShiftVariants && candidates.Count < range.MaxCandidates; shift++)
             {
                 double along = shift == 0 ? 0 : shift == 1 ? -step : step;
                 double perpendicular = row * pitch * side;

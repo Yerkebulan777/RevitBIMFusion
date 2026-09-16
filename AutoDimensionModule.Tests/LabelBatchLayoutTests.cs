@@ -314,6 +314,71 @@ public class LabelBatchLayoutTests
     }
 
     [Fact]
+    public void RecoveryFindsPlacementBeyondReserveRows()
+    {
+        LayoutLabel label = Label(0, 0, 0, 10) with { InnerAlongStep = 20 };
+        IReadOnlyList<LabelCandidate> standard = LabelCandidates.Build(label, new LabelRole(LabelKind.Fit, AlongEscape.None));
+        IReadOnlyList<LabelCandidate> recovery = LabelCandidates.Build(label, new LabelRole(LabelKind.Fit, AlongEscape.None), pinned: false, LabelSearchRange.Recovery);
+        IReadOnlyList<LabelCandidate> wide = LabelCandidates.Build(label, new LabelRole(LabelKind.Fit, AlongEscape.None), pinned: false, LabelSearchRange.Wide);
+        Assert.Equal(LabelLayoutConfig.ReserveRows, standard.Max(candidate => candidate.Row));
+        Assert.Equal(LabelLayoutConfig.RecoveryRows, recovery.Max(candidate => candidate.Row));
+        Assert.Equal(LabelLayoutConfig.RecoveryWideRows, wide.Max(candidate => candidate.Row));
+        Assert.True(standard.Count <= LabelLayoutConfig.ExpandedCandidates);
+        Assert.True(recovery.Count <= LabelLayoutConfig.RecoveryCandidates);
+        Assert.True(wide.Count <= LabelLayoutConfig.RecoveryWideCandidates);
+        Assert.Equal([LabelSearchRange.Standard, LabelSearchRange.Recovery, LabelSearchRange.Wide], LabelSearchRange.Stages);
+    }
+
+    [Fact]
+    public void RecoveryFindsWhenStandardPoolHasNoSolution()
+    {
+        LayoutLabel terminal = RecoverableTerminal();
+        IReadOnlyList<LabelCandidate> standard = LabelCandidates.Build(terminal, LabelClassifier.Classify([terminal])[0]);
+        Assert.Equal(LabelLayoutConfig.PreferredRows, standard.Where(candidate => candidate.Phase != 0).Max(candidate => candidate.Row));
+        LabelLayoutResult result = LabelBatchLayout.Run([terminal], [BlockedStandardTerminal(terminal)], TimeSpan.FromMilliseconds(500));
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.NotNull(result.Placements[0]);
+        Assert.True(result.Placements[0]!.Row > LabelLayoutConfig.PreferredRows, result.Placements[0]!.CandidateKey);
+    }
+
+    [Fact]
+    public void SearchLimitStillRecoversWhenFartherRowIsClear()
+    {
+        LayoutLabel terminal = RecoverableTerminal();
+        LabelLayoutResult result = LabelBatchLayout.Run([terminal], [BlockedStandardTerminal(terminal)], TimeSpan.Zero);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.NotNull(result.Placements[0]);
+        Assert.True(result.Placements[0]!.Row > LabelLayoutConfig.PreferredRows || result.Placements[0]!.Step > LabelLayoutConfig.TerminalPhaseASteps);
+        Assert.NotEqual(LabelSolveStatus.UnresolvedCandidateSet, Assert.Single(result.Plans).SearchStatus);
+    }
+
+    [Fact]
+    public void RecoveryRebuildsComponentsAfterExpandingEnvelopes()
+    {
+        LayoutLabel terminal = RecoverableTerminal() with { ChainKey = "t" };
+        LayoutLabel neighbor = Label(1, 0, 5, 10) with { ChainId = 1, ChainKey = "n" };
+        LabelLayoutResult result = LabelBatchLayout.Run([terminal, neighbor], [BlockedStandardTerminal(terminal), []], TimeSpan.FromMilliseconds(500));
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.NotNull(result.Placements[0]);
+        Assert.NotNull(result.Placements[1]);
+        Assert.True(result.Placements[0]!.Row > LabelLayoutConfig.PreferredRows, result.Placements[0]!.CandidateKey);
+        Assert.Single(result.Plans);
+        AssertClear(result);
+    }
+
+    [Fact]
+    public void ExhaustedRecoveryLeavesComponentForStaffReset()
+    {
+        LayoutLabel[] labels = [Label(0, 0, 0, 0.7), Label(1, 0.7, 0, 0.7)];
+        IReadOnlyList<LabelBox> blocked = [new LabelBox(-1000, -1000, 1000, 1000)];
+        LabelLayoutResult result = LabelBatchLayout.Run(labels, [blocked, blocked], TimeSpan.FromMilliseconds(500));
+        Assert.Equal(2, result.UnresolvedCount);
+        LabelComponentPlan plan = Assert.Single(result.Plans);
+        Assert.Equal(LabelSolveStatus.UnresolvedCandidateSet, plan.SearchStatus);
+        Assert.All(plan.Chosen, candidate => Assert.Null(candidate));
+    }
+
+    [Fact]
     public void BlockedGroupRetainsDefaultsAsUnresolved()
     {
         LayoutLabel[] labels = [Label(0, 0, 0, 0.7), Label(1, 0.7, 0, 0.7), Label(2, 100, 0, 10)];
@@ -357,6 +422,12 @@ public class LabelBatchLayoutTests
         Assert.Equal(new[] { 0, 1 }, hits.OrderBy(id => id));
     }
 
+    private static LayoutLabel RecoverableTerminal()
+    {
+        var origin = new LabelPoint(0, 0);
+        return new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, TerminalGap: 2);
+    }
+
     private static LayoutLabel Label(int id, double x, double y, double length)
     {
         var origin = new LabelPoint(x, y);
@@ -367,6 +438,20 @@ public class LabelBatchLayoutTests
     {
         var origin = new LabelPoint(x, y);
         return new LayoutLabel(id, 0, sequence, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
+    }
+
+    private static List<LabelBox> BlockedStandardTerminal(LayoutLabel label)
+    {
+        double step = LabelCandidates.TerminalStep(label);
+        var blocked = new List<LabelBox>();
+        for (int k = 1; k <= LabelLayoutConfig.TerminalPhaseASteps; k++)
+        {
+            double along = k * step;
+            blocked.Add(new LabelBox(-along - 1.4, -4.6, -along + 1.4, 4.6));
+            blocked.Add(new LabelBox(along - 1.4, -4.6, along + 1.4, 4.6));
+        }
+
+        return blocked;
     }
 
     private static IReadOnlyList<IReadOnlyList<LabelBox>> EmptyObstacles(int count)

@@ -164,6 +164,29 @@ public sealed class LabelTerminalShortTests
     }
 
     [Fact]
+    public void RecoveryExtendsTerminalAlongWhenStandardStepsAreBlocked()
+    {
+        LayoutLabel label = Short(0, x: 0, terminalGap: 2);
+        double step = LabelCandidates.TerminalStep(label);
+        var blocked = new List<LabelBox>();
+        for (int k = 1; k <= LabelLayoutConfig.TerminalPhaseASteps; k++)
+        {
+            double along = k * step;
+            blocked.Add(new LabelBox(-along - 1.4, -4.6, -along + 1.4, 4.6));
+            blocked.Add(new LabelBox(along - 1.4, -4.6, along + 1.4, 4.6));
+        }
+
+        LabelLayoutResult result = LabelBatchLayout.Run([label], [blocked], TimeSpan.FromMilliseconds(500));
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.NotNull(result.Placements[0]);
+        Assert.True(
+            result.Placements[0]!.Step > LabelLayoutConfig.TerminalPhaseASteps
+            || result.Placements[0]!.Row > LabelLayoutConfig.PreferredRows,
+            result.Placements[0]!.CandidateKey);
+        Assert.True(Math.Abs(result.Placements[0]!.AlongShift) > 0);
+    }
+
+    [Fact]
     public void BlockedPhaseAUsesPhaseBInsteadOfSkipping()
     {
         LayoutLabel label = Short(0, x: 0, terminalGap: 0.5);

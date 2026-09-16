@@ -49,7 +49,7 @@ proxyHeight = glyphHeight + 2 × verticalClearance
 2. `CreateDimensionsInOrder` создаёт все целевые цепочки, читает сегменты (`TryReadLayoutSegments`) и копит их в сессии (`Place`). Перед `LayoutLabel` пары сегмент/handle сортируются по проекции центра на канонический `Along`; `Sequence` назначается после этой сортировки. Сортировки tie-break — `ChainKey` / `Sequence` / `TextKey`, не `_pending.Count` и не transient `Id`.
 3. `Complete` собирает неизменяемый snapshot: стабильные ключи (`UniqueId` источника + геометрия + индекс сегмента после канонической сортировки; `chainKey:sequence`, не индекс массива и не свежий ElementId), штатная геометрия, метрики, препятствия стен/колонн и locked-текстов.
 4. Чистый поиск (`LabelBatchLayout.Run`) получает только числа, рамки, отрезки и ключи. `Document` / `Dimension` / транзакции остаются в сессии.
-5. Apply пишет выбранные позиции по компонентам. Неразрешённые тексты остаются в исходных (учтённых в графе) позициях — это не допустимый fallback.
+5. Apply пишет выбранные позиции по компонентам. Если после быстрого поиска и recovery-расширения компонента всё ещё без допустимого размещения, сессия вызывает `TextShiftHelper.TryResetTextPosition`, `Document.Regenerate()` и перечитывает `TextPosition`. Сбой reset — ошибка восстановления, не успешный fallback. Сохранение snapshot без reset не является итогом.
 
 ---
 
@@ -61,7 +61,7 @@ proxyHeight = glyphHeight + 2 × verticalClearance
 - Один Short на конце цепочки уходит наружу; одиночный Short внутри цепочки или единственный сегмент — оба продольных направления.
 - Исходно свободный Long закреплён штатно без видимой выноски и не двигается ради Short.
 
-Полный ограниченный пул строится сразу, включая резервную сторону и фазу B. Предпочтительное подмножество (16 активных кандидатов) ищется первым; расширение до полного пула (48) — только после доказанной недопустимости, не по тайм-ауту. Компонента больше `SmallGroupSize` (24) не идёт в полный solver: сначала полный greedy-seed всей компоненты, затем локальное улучшение окнами по 24 текста, 1–2 прохода. Без полного seed до лимита — `UnresolvedTimeLimit` / `UnresolvedResourceLimit`.
+Полный ограниченный пул строится сразу, включая резервную сторону и фазу B. Предпочтительное подмножество (16 активных кандидатов) ищется первым; расширение до полного пула (48) — после `UnresolvedCandidateSet` **и** после `UnresolvedTimeLimit` / `UnresolvedResourceLimit` / `UnresolvedSearch` (лимит не доказывает отсутствие места). `LabelBatchLayout.Run` идёт по `LabelSearchRange.Stages` (Standard → Recovery → Wide): первый проход с лимитом подготовки, следующие стадии расширяют ряды и шаги TerminalShort только для неразмещённых подписей и заново строят envelopes, связи и компоненты. Компонента больше `SmallGroupSize` (24) не идёт в полный solver: сначала полный greedy-seed всей компоненты, затем локальное улучшение окнами по 24 текста, 1–2 прохода. Без полного seed до лимита — `UnresolvedTimeLimit` / `UnresolvedResourceLimit`, затем следующая стадия; после исчерпания Stages — `ResetTextPosition`.
 
 ---
 
@@ -74,7 +74,7 @@ proxyHeight = glyphHeight + 2 × verticalClearance
 1. Допустимый greedy baseline (hint для solver). Возвращаемая раскладка не хуже этого baseline для того же пула.
 2. Bounded search: proof целей 1–2 (OppositeSide = 0, затем PhaseB = 0) с ранней остановкой при найденном feasible; оставшийся бюджет — полная лексикографическая оптимизация в доказанном префиксе. Оптимальность относится к использованному пулу и компоненте, не к глобальному оптимуму вида.
 3. Статусы поиска: `Optimal`, `Feasible`, `FeasibleTimeLimited`, `UnresolvedCandidateSet`, `UnresolvedTimeLimit`, `UnresolvedResourceLimit`, `UnresolvedSearch`, `InvalidInput`. `LabelBatchLayout.Run` протаскивает статус solver в `LabelComponentPlan.SearchStatus` (не затирает в `Feasible` / `UnresolvedSearch`). При `PreferencesUnproven` в отчёт входят ключи подписей компоненты, `SearchStatus`, размер, `VisitedNodes`, лимит времени/ресурсов, OppositeSide/PhaseB, `ProvenObjectivePrefix` и причина.
-4. Apply: `NotApplied`, `AppliedValidated`, `ApplyFailure`. Успех вида — только `AppliedValidated` всех целевых компонент без `PreferencesUnproven` и без непроверенного пути выноски. Смешанный `ApplyFailure` после успешных компонент — Partial, внешняя TX не откатывается. Abort внешней TX — только `RestoreFailed` / конфликт между компонентами. После regen читается `TextPosition`. `LeaderPathVerified` только если elbow и end переданы в `ObserveActual`. Иначе прогноз полки не считается post-Apply геометрией, проверяется известное (`TextPosition`), компонента `Partial` / unsupported leader geometry.
+4. Apply: `NotApplied`, `AppliedValidated`, `ApplyFailure`, `ResetToStaff`. Успех вида — только `AppliedValidated` всех целевых компонент без `PreferencesUnproven` и без непроверенного пути выноски. Успешный reset — Partial с сообщением о сбросе в штатное положение Revit, `UnresolvedCount` не включает сброшенные подписи. Смешанный `ApplyFailure` после успешных компонент — Partial, внешняя TX не откатывается. Abort внешней TX — только `RestoreFailed` / конфликт между компонентами / сбой reset. После regen читается `TextPosition`. `LeaderPathVerified` только если elbow и end переданы в `ObserveActual`. Иначе прогноз полки не считается post-Apply геометрией, проверяется известное (`TextPosition`), компонента `Partial` / unsupported leader geometry.
 
 Поиск ничего не пишет в модель. Компонента применяется целиком во вложенном `TrySubTransaction`, затем проверяется по фактической геометрии (`ApplyToleranceFt` = 1e-4 фут). Отказ откатывает компоненту к snapshot. Сбой восстановления или неожиданная зависимость между компонентами отменяют охватывающую TX размеров.
 
@@ -102,7 +102,10 @@ Locked-окружение: proxy-box сохраняемых подписей. П
 
 | Параметр | Значение | Роль |
 |---|---|---|
-| `InitialCandidates` / `ExpandedCandidates` | 16 / 48 | предпочтительный / полный пул на текст |
+| `InitialCandidates` / `ExpandedCandidates` | 16 / 48 | предпочтительный / полный пул первого прохода на текст |
+| `RecoveryRows` / `RecoveryWideRows` | 9 / 12 | recovery-ряды только для неразмещённых подписей |
+| `RecoveryTerminalSteps` / `RecoveryWideTerminalSteps` | 8 / 12 | recovery-дальность TerminalShort |
+| `RecoveryCandidates` / `RecoveryWideCandidates` | 72 / 96 | потолок пула recovery-стадии, не глобальный default |
 | `SmallGroupSize` | 24 | малая компонента для полного поиска |
 | `ComponentBudgetMs` / `ViewBudgetMs` | 30 / 500 | мягкий wall-clock бюджет компоненты / вида |
 | `NodeLimit` | 100_000 | предел узлов solver |

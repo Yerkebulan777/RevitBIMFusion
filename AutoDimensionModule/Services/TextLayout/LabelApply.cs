@@ -164,7 +164,7 @@ internal static class LabelApply
                 return Failed(plan, snapshots, actuals, plan.TextKeys);
             }
 
-        return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.NotApplied, plan.PreferencesUnproven, false, unresolved, UnprovenReason: plan.UnprovenReason);
+            return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.NotApplied, plan.PreferencesUnproven, false, unresolved, UnprovenReason: plan.UnprovenReason, SearchStatus: plan.SearchStatus);
         }
 
         if (chosen.Count > 0 && !Preview(chosen, obstacles))
@@ -207,32 +207,56 @@ internal static class LabelApply
             return Failed(plan, snapshots, actuals, plan.TextKeys);
         }
 
-        return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.AppliedValidated, plan.PreferencesUnproven, false, [], leaderPathUnverified, plan.UnprovenReason);
+        return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.AppliedValidated, plan.PreferencesUnproven, false, [], leaderPathUnverified, plan.UnprovenReason, plan.SearchStatus);
+    }
+
+    internal static LabelApplyComponentResult ConfirmReset(
+        LabelComponentPlan plan,
+        IReadOnlyList<LabelCandidate> snapshots,
+        IReadOnlyList<LabelCandidate?> actuals,
+        bool resetCommitted)
+    {
+        if (!resetCommitted || !ReadAll(actuals, snapshots.Count))
+        {
+            return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ApplyFailure, plan.PreferencesUnproven, true, plan.TextKeys, SearchStatus: plan.SearchStatus);
+        }
+
+        return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ResetToStaff, false, false, plan.TextKeys, SearchStatus: plan.SearchStatus);
     }
 
     internal static LabelViewApplyResult Summarize(IReadOnlyList<LabelApplyComponentResult> components, bool abortTransaction)
     {
         int unresolved = 0;
+        int resetCount = 0;
         bool unproven = false;
         bool anyFailure = false;
         bool anyNotApplied = false;
         bool anyApplied = false;
+        bool anyReset = false;
         bool restoreFailed = abortTransaction;
         bool leaderPathUnverified = false;
+        bool searchLimited = false;
         for (int i = 0; i < components.Count; i++)
         {
             LabelApplyComponentResult component = components[i];
-            unresolved += component.UnresolvedTextKeys.Count;
             unproven |= component.PreferencesUnproven;
             restoreFailed |= component.RestoreFailed;
             leaderPathUnverified |= component.LeaderPathUnverified;
+            searchLimited |= IsSearchLimit(component.SearchStatus);
             if (component.Status == LabelApplyStatus.ApplyFailure)
             {
                 anyFailure = true;
+                unresolved += component.UnresolvedTextKeys.Count;
             }
             else if (component.Status == LabelApplyStatus.NotApplied)
             {
                 anyNotApplied = true;
+                unresolved += component.UnresolvedTextKeys.Count;
+            }
+            else if (component.Status == LabelApplyStatus.ResetToStaff)
+            {
+                anyReset = true;
+                resetCount += component.UnresolvedTextKeys.Count;
             }
             else
             {
@@ -260,14 +284,26 @@ internal static class LabelApply
             return new LabelViewApplyResult(false, true, false, unresolved, unproven, "Путь выноски не проверен: API полки на цепочке не подтверждён.", components);
         }
 
-        if (components.Count == 0 || (anyApplied && !anyNotApplied && !unproven))
+        if (anyReset && !anyFailure && !anyNotApplied && !unproven)
+        {
+            return new LabelViewApplyResult(false, true, false, 0, false, $"Для {resetCount} размерных подписей выполнен сброс в штатное положение Revit.", components);
+        }
+
+        if (components.Count == 0 || (anyApplied && !anyNotApplied && !anyReset && !unproven))
         {
             return new LabelViewApplyResult(true, false, false, 0, false, string.Empty, components);
         }
 
         string message = unproven
             ? UnprovenMessage(components)
-            : $"Для {unresolved} размерных подписей не найдено допустимое размещение. Исходные позиции сохранены.";
+            : searchLimited
+                ? "Поиск раскладки остановился по лимиту времени или ресурсов. Отсутствие места не доказано."
+                : $"Для {unresolved} размерных подписей не найдено допустимое размещение.";
+        if (anyReset)
+        {
+            message += $" Для {resetCount} размерных подписей выполнен сброс в штатное положение Revit.";
+        }
+
         return new LabelViewApplyResult(false, true, false, unresolved, unproven, message, components);
     }
 
@@ -318,6 +354,29 @@ internal static class LabelApply
         IReadOnlyList<string> unresolved)
     {
         bool restoreFailed = !Restored(snapshots, actuals);
-        return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ApplyFailure, plan.PreferencesUnproven, restoreFailed, unresolved, UnprovenReason: plan.UnprovenReason);
+        return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ApplyFailure, plan.PreferencesUnproven, restoreFailed, unresolved, UnprovenReason: plan.UnprovenReason, SearchStatus: plan.SearchStatus);
     }
+
+    private static bool ReadAll(IReadOnlyList<LabelCandidate?> actuals, int count)
+    {
+        if (actuals.Count != count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < actuals.Count; i++)
+        {
+            if (actuals[i] is null)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsSearchLimit(LabelSolveStatus status) =>
+        status is LabelSolveStatus.UnresolvedTimeLimit
+            or LabelSolveStatus.UnresolvedResourceLimit
+            or LabelSolveStatus.UnresolvedSearch;
 }
