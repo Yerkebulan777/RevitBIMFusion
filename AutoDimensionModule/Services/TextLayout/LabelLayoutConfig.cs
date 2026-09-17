@@ -8,10 +8,10 @@ internal readonly record struct LabelShiftSteps(double Along, double RowPitch);
 
 internal static class LabelLayoutConfig
 {
-    internal const double FontAspectRatio = 0.75;
+    internal const double FontAspectRatio = 0.7;
     internal const double SampleCharCount = 3.5;
 
-    internal const double HorizontalClearanceSheetMm = 1.0;
+    internal const double HorizontalClearanceSheetMm = 0;
     internal const double VerticalClearanceSheetMm = 0.5;
     internal const double FitClearanceSheetMm = 0.5;
     internal const double AlongStepWidthFactor = 0.5;

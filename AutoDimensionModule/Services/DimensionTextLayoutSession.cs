@@ -14,7 +14,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
     internal static readonly string[] DebugStyleNames =
         ["11 DIM Place", ProxyOutlineName, "11 DIM Reject", "11 DIM Obstacle", "11 DIM Leader"];
 #if DEBUG
-    private static readonly Color _proxyOutlineColor = new(255, 255, 0);
+    private static readonly Color _proxyOutlineColor = new(0, 255, 0);
 #endif
     private readonly List<CreatedChain> _created = [];
     private readonly List<PendingText> _pending = [];
