@@ -26,7 +26,8 @@
    └── Смещение контура наружу на 1000 мм (PerimeterContourOffset)
 
 4. Размещение размеров (DimensionPlacement)
-   └── TryCreate в общей TX: отбор граней, вынос концов 50 мм, раскладка текста
+   └── TryCreate в общей TX: отбор граней, вынос концов 50 мм
+   └── Раскладка текста после Commit — [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md)
 ```
 
 ---

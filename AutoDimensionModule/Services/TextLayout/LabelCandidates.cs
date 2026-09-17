@@ -93,10 +93,10 @@ internal static class LabelCandidates
         if (kind == LabelKind.TerminalShort)
         {
             int sides = ((escape & AlongEscape.Negative) != 0 ? 1 : 0) + ((escape & AlongEscape.Positive) != 0 ? 1 : 0);
-            return range.MaxTerminalSteps * (1 + range.MaxTerminalRows) * sides;
+            return (range.MaxTerminalSteps + (LabelLayoutConfig.RaisedAlongSteps * range.MaxTerminalRows)) * sides;
         }
 
-        return (2 * range.MaxRows * LabelLayoutConfig.AlongShiftVariants) + (kind == LabelKind.Fit ? 1 : 0);
+        return (4 * range.MaxRows * LabelLayoutConfig.RaisedAlongSteps) + (kind == LabelKind.Fit ? 1 : 0);
     }
 
     private static void Collect(List<Slot> slots, LabelRole role, LabelSearchRange range)
@@ -117,7 +117,7 @@ internal static class LabelCandidates
             AddTerminal(slots, escape, 0, 0, 0, k);
         }
 
-        for (int k = 1; k <= range.MaxTerminalSteps; k++)
+        for (int k = 1; k <= LabelLayoutConfig.RaisedAlongSteps; k++)
         {
             for (int row = 1; row <= range.MaxTerminalRows; row++)
             {
@@ -154,10 +154,10 @@ internal static class LabelCandidates
     {
         for (int row = 1; row <= range.MaxRows; row++)
         {
-            for (int shift = 1; shift <= LabelLayoutConfig.AlongShiftVariants; shift++)
+            for (int step = 1; step <= LabelLayoutConfig.RaisedAlongSteps; step++)
             {
-                int alongSteps = shift == 1 ? -1 : 1;
-                slots.Add(new Slot(alongSteps, row * side, row, kind == LabelKind.Fit, 1, shift, side, kind));
+                slots.Add(new Slot(-step, row * side, row, kind == LabelKind.Fit, 1, step, side, kind));
+                slots.Add(new Slot(step, row * side, row, kind == LabelKind.Fit, 1, step, side, kind));
             }
         }
     }
@@ -198,12 +198,9 @@ internal static class LabelCandidates
 
     private static LabelPoint Place(LayoutLabel label, Slot slot)
     {
-        double along = slot.AlongShift * label.AlongStep;
-        if (slot.Kind == LabelKind.TerminalShort)
-        {
-            double distance = label.Width + ((slot.Step - 1) * label.AlongStep);
-            along = Math.Sign(slot.AlongShift) * distance;
-        }
+        double along = slot.Kind == LabelKind.TerminalShort && slot.Row == 0
+            ? Math.Sign(slot.AlongShift) * (label.Width + ((slot.Step - 1) * label.AlongStep))
+            : slot.AlongShift * label.AlongStep;
         return label.DefaultPosition + (label.Along * along) + (label.Normal * (slot.PerpendicularShift * label.Pitch));
     }
 

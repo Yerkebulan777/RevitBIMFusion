@@ -139,18 +139,21 @@ public sealed class LabelLayoutMetricsTests
     [InlineData(3, 0.5)]
     [InlineData(3, 2)]
     [InlineData(6, 1)]
-    public void InnerCandidatesUseHalfWidthStep(double width, double height)
+    public void InnerCandidatesUseHalfWidthThenFullWidth(double width, double height)
     {
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), width, height);
         var role = new LabelRole(LabelKind.InnerShort, AlongEscape.None);
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, role);
-        LabelCandidate left = Assert.Single(candidates, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 1);
-        LabelCandidate right = Assert.Single(candidates, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 2);
+        LabelCandidate left = Assert.Single(candidates, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 1 && candidate.AlongShift < 0);
+        LabelCandidate right = Assert.Single(candidates, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 1 && candidate.AlongShift > 0);
+        LabelCandidate leftFull = Assert.Single(candidates, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 2 && candidate.AlongShift < 0);
+        LabelCandidate rightFull = Assert.Single(candidates, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 2 && candidate.AlongShift > 0);
         double expectedStep = width / 2;
-        double expectedLeft = -expectedStep;
-        Assert.Equal(expectedLeft, left.Position.X, 9);
+        Assert.Equal(-expectedStep, left.Position.X, 9);
         Assert.Equal(expectedStep, right.Position.X, 9);
+        Assert.Equal(-width, leftFull.Position.X, 9);
+        Assert.Equal(width, rightFull.Position.X, 9);
     }
 
     [Theory]
@@ -176,7 +179,7 @@ public sealed class LabelLayoutMetricsTests
 
         var innerRole = new LabelRole(LabelKind.InnerShort, AlongEscape.None);
         IReadOnlyList<LabelCandidate> inners = LabelCandidates.Build(label, innerRole);
-        LabelCandidate shifted = Assert.Single(inners, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 2);
+        LabelCandidate shifted = Assert.Single(inners, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 1 && candidate.AlongShift > 0);
         Assert.Equal(expectedAlong, shifted.Position.X, 9);
     }
 
@@ -199,7 +202,7 @@ public sealed class LabelLayoutMetricsTests
         const double alongStep = 0.123;
         var origin = new LabelPoint(0, 0);
         var inner = new LayoutLabel(1, 0, 1, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, InnerAlongStep: alongStep, RowPitch: 2);
-        LabelCandidate shifted = Assert.Single(LabelCandidates.Build(inner, new LabelRole(LabelKind.InnerShort, AlongEscape.None)), candidate => candidate.Side > 0 && candidate.Row == 1 && candidate.Step == 1);
+        LabelCandidate shifted = Assert.Single(LabelCandidates.Build(inner, new LabelRole(LabelKind.InnerShort, AlongEscape.None)), candidate => candidate.Side > 0 && candidate.Row == 1 && candidate.Step == 1 && candidate.AlongShift < 0);
         Assert.Equal(-alongStep, shifted.AlongShift, 9);
         Assert.Equal(2, shifted.Position.Y, 9);
     }

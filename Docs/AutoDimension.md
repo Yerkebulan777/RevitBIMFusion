@@ -87,7 +87,7 @@ Ribbon **Auto Dimension** → диалог выбора типов размер�
 
 **Не поддерживается API (не заменять догадкой):** видимость выноски одного сегмента цепочки (в UI есть, в API нет); `HasLeader` / `LeaderEndPosition` / `Dimension.TextPosition` у многосегментной цепочки; отдельное включение выноски Long при общем `DIM_LEADER`; смена `DIM_LEADER_DISPLAY_CONDITION` и прочих параметров типа ради раскладки. Нативный путь полки на цепочке и сдвиг `TextPosition` сохраняемых размеров при `DIM_LEADER` 0→1 на хосте не подтверждены — если наблюдаются, остановить и описать факт, не обходить.
 
-Раскладка текста — greedy по ранжированным слотам (`LabelBatchLayout`). OR-Tools/Z3 не подключаются.
+Раскладка текста — [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md).
 
 ---
 
@@ -97,4 +97,4 @@ Ribbon **Auto Dimension** → диалог выбора типов размер�
 |---|---|
 | [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) | Алгоритм периметра: flood-fill поиск, фасадный пакет, наружная грань, отступ 1000 мм |
 | [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | Алгоритм помещений: границы чистовой отделки IFC, веса, слияние, отступы, фильтрация |
-| [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md) | Раскладка текста: snapshot → пул слотов → greedy → атомарный Apply |
+| [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md) | Раскладка текста: snapshot → greedy → Apply |

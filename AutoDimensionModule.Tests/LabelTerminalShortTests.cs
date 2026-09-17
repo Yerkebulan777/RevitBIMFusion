@@ -74,7 +74,7 @@ public sealed class LabelTerminalShortTests
         Assert.Equal(0, result.UnresolvedCount);
         Assert.Equal(1, result.Placements[0]!.Phase);
         Assert.True(result.Placements[0]!.Row >= 1);
-        Assert.NotEqual(0, result.Placements[0]!.AlongShift);
+        Assert.Equal(label.Width / 2, Math.Abs(result.Placements[0]!.AlongShift), 9);
     }
 
     private static List<LabelCandidate> PhaseA(IReadOnlyList<LabelCandidate> candidates) => [.. candidates.Where(candidate => candidate.Phase == 0)];
