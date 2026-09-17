@@ -71,12 +71,14 @@ internal static class LabelClassifier
         return roles;
     }
 
-    internal static bool[] PinFreeLongs(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<LabelRole> roles, IReadOnlyList<LabelCandidate> staff, IReadOnlyList<IReadOnlyList<LabelBox>> obstacles, Func<bool>? expired = null)
+    internal static LabelPinResult PinFreeLongs(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<LabelRole> roles, IReadOnlyList<LabelCandidate> staff, IReadOnlyList<IReadOnlyList<LabelBox>> obstacles, Func<bool>? expired = null)
     {
         var pinned = new bool[labels.Count];
+        long obstacleChecks = 0;
+        long collisionChecks = 0;
         if (labels.Count == 0)
         {
-            return pinned;
+            return new LabelPinResult(pinned, obstacleChecks, collisionChecks);
         }
 
         var index = LabelSpatialIndex.ForLabels(labels[0].Height);
@@ -84,7 +86,7 @@ internal static class LabelClassifier
         {
             if (expired?.Invoke() == true)
             {
-                return pinned;
+                return new LabelPinResult(pinned, obstacleChecks, collisionChecks);
             }
 
             index.Add(i, staff[i].Envelope);
@@ -94,7 +96,7 @@ internal static class LabelClassifier
         {
             if (expired?.Invoke() == true)
             {
-                return pinned;
+                return new LabelPinResult(pinned, obstacleChecks, collisionChecks);
             }
 
             if (roles[i].Kind != LabelKind.Fit)
@@ -104,18 +106,38 @@ internal static class LabelClassifier
 
             LabelCandidate self = staff[i];
             LabelBox reach = self.Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt);
-            pinned[i] = !ObstacleHits(self, obstacles[i], expired)
-                && index.Visit(reach, id => id == i || !LabelGeometry.Conflicts(self, staff[id]));
+            bool obstacleClear = !ObstacleHits(self, obstacles[i], expired, ref obstacleChecks);
+            if (!obstacleClear)
+            {
+                continue;
+            }
+
+            pinned[i] = index.Visit(reach, id =>
+            {
+                if (id == i)
+                {
+                    return true;
+                }
+
+                collisionChecks++;
+                return !LabelGeometry.Conflicts(self, staff[id]);
+            });
         }
 
-        return pinned;
+        return new LabelPinResult(pinned, obstacleChecks, collisionChecks);
     }
 
-    private static bool ObstacleHits(LabelCandidate staff, IReadOnlyList<LabelBox> obstacles, Func<bool>? expired)
+    private static bool ObstacleHits(LabelCandidate staff, IReadOnlyList<LabelBox> obstacles, Func<bool>? expired, ref long checks)
     {
         for (int i = 0; i < obstacles.Count; i++)
         {
-            if (expired?.Invoke() == true || LabelGeometry.IntersectsObstacle(staff, obstacles[i]))
+            if (expired?.Invoke() == true)
+            {
+                return true;
+            }
+
+            checks++;
+            if (LabelGeometry.IntersectsObstacle(staff, obstacles[i]))
             {
                 return true;
             }
