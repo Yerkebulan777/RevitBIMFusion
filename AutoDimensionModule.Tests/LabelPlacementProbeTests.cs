@@ -6,27 +6,20 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelPlacementProbeTests
 {
     [Fact]
-    public void TerminalStartsAtFullWidthAndContinuesByHalfWidth()
-    {
-        var label = Label();
-        var role = new LabelRole(LabelKind.TerminalShort, AlongEscape.Both);
-        var candidates = LabelCandidates.Build(label, role);
-        Assert.All(candidates.Where(candidate => candidate.Row == 0), candidate => Assert.Equal(label.Width + (candidate.Step - 1) * label.Width / 2, Math.Abs(candidate.AlongShift), 9));
-        Assert.Contains(candidates, candidate => candidate.AlongShift == -label.Width);
-        Assert.Contains(candidates, candidate => candidate.AlongShift == label.Width);
-    }
-
-    [Fact]
-    public void RaisedCandidatesShiftAlongByHalfWidthThenFullWidth()
+    public void EveryMovedCandidateUsesFullWidthThenHalfWidthSteps()
     {
         var label = Label();
         foreach (LabelKind kind in new[] { LabelKind.InnerShort, LabelKind.TerminalShort })
         {
-            var candidates = LabelCandidates.Build(label, new LabelRole(kind, AlongEscape.Both));
-            LabelCandidate[] raised = [.. candidates.Where(candidate => candidate.Row > 0)];
-            Assert.All(raised, candidate => Assert.Equal(candidate.Step * label.Width / 2, Math.Abs(candidate.AlongShift), 9));
-            Assert.Contains(raised, candidate => Math.Abs(candidate.AlongShift) == label.Width / 2);
-            Assert.Contains(raised, candidate => Math.Abs(candidate.AlongShift) == label.Width);
+            IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, new LabelRole(kind, AlongEscape.Both));
+            Assert.All(
+                candidates.Where(candidate => candidate.Step > 0),
+                candidate => Assert.Equal(
+                    LabelLayoutConfig.AlongOffset(candidate.Step, label.Width, label.AlongStep),
+                    Math.Abs(candidate.AlongShift),
+                    9));
+            Assert.Contains(candidates, candidate => candidate.AlongShift == -label.Width);
+            Assert.Contains(candidates, candidate => candidate.AlongShift == label.Width);
         }
     }
 

@@ -13,10 +13,10 @@ public sealed class LabelRaisedStepTests
         LabelBox[] obstacles =
         [
             new(-0.1, 0.4, 0.1, 0.6),
-            new(-20, 0.4, -1.6, 0.6),
-            new(1.6, 0.4, 20, 0.6),
-            new(-2.1, 1.6, -1.9, 20),
-            new(1.9, 1.6, 2.1, 20),
+            new(-20, 0.1, -1.6, 0.2),
+            new(1.6, 0.1, 20, 0.2),
+            new(-3.7, 1.6, -3.3, 20),
+            new(3.3, 1.6, 3.7, 20),
         ];
         var budget = TimeSpan.FromSeconds(5);
 
@@ -26,7 +26,7 @@ public sealed class LabelRaisedStepTests
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[0]);
         Assert.Equal(1, chosen.Row);
         Assert.Equal(3, chosen.Step);
-        Assert.Equal(4.5, Math.Abs(chosen.AlongShift), 9);
+        Assert.Equal(6, Math.Abs(chosen.AlongShift), 9);
         Assert.All(obstacles, obstacle => Assert.False(LabelGeometry.IntersectsObstacle(chosen, obstacle)));
     }
 
@@ -42,8 +42,8 @@ public sealed class LabelRaisedStepTests
 
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, role);
 
-        Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == -4.5);
-        Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == 4.5);
+        Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == -6);
+        Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == 6);
     }
 
     [Fact]
@@ -56,8 +56,8 @@ public sealed class LabelRaisedStepTests
             new(-0.1, 0.4, 0.1, 0.6),
             new(-20, 0.1, -1.6, 0.2),
             new(1.6, 0.1, 20, 0.2),
-            new(-5.1, 1.6, -1.9, 20),
-            new(1.9, 1.6, 5.1, 20),
+            new(-6.2, 1.6, -1.9, 20),
+            new(1.9, 1.6, 6.2, 20),
         ];
         var budget = TimeSpan.FromSeconds(5);
 
@@ -67,7 +67,7 @@ public sealed class LabelRaisedStepTests
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[0]);
         Assert.Equal(1, chosen.Row);
         Assert.Equal(5, chosen.Step);
-        Assert.Equal(7.5, Math.Abs(chosen.AlongShift), 9);
+        Assert.Equal(9, Math.Abs(chosen.AlongShift), 9);
         Assert.All(obstacles, obstacle => Assert.False(LabelGeometry.IntersectsObstacle(chosen, obstacle)));
     }
 
@@ -83,8 +83,8 @@ public sealed class LabelRaisedStepTests
 
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, role);
 
-        Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == -7.5);
-        Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == 7.5);
+        Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == -9);
+        Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == 9);
         Assert.All(candidates.Where(candidate => candidate.Row > 0), candidate => Assert.InRange(candidate.Step, 1, 5));
     }
 

@@ -34,6 +34,9 @@ internal static class LabelLayoutConfig
 
     internal static double InnerAlongStep(double proxyWidth) => proxyWidth * AlongStepWidthFactor;
 
+    internal static double AlongOffset(int step, double width, double alongStep) =>
+        step <= 0 ? 0 : width + ((step - 1) * alongStep);
+
     internal static double RowPitch(double proxyHeight, double rowGap) => proxyHeight + rowGap;
 
     internal static LabelShiftSteps CreateShiftSteps(double proxyWidth, double proxyHeight)

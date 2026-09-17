@@ -4,7 +4,7 @@ namespace AutoDimensionModule.Services.TextLayout;
 
 internal static class LabelCandidates
 {
-    private readonly record struct Slot(double AlongShift, double PerpendicularShift, int Row, int Phase, int Step, int Side, LabelKind Kind);
+    private readonly record struct Slot(int Row, int Phase, int Step, int Sign, int Side, LabelKind Kind);
 
     private readonly record struct SlotScore(int OppositeSide, int PhaseB, int Row, double Distance, double LeaderLength, double AlongShift, string CandidateKey) : IComparable<SlotScore>
     {
@@ -74,80 +74,59 @@ internal static class LabelCandidates
 
     private static int Capacity(LabelKind kind, LabelSearchRange range, AlongEscape escape)
     {
-        if (kind == LabelKind.TerminalShort)
-        {
-            int alongSides = ((escape & AlongEscape.Negative) != 0 ? 1 : 0) + ((escape & AlongEscape.Positive) != 0 ? 1 : 0);
-            return ((range.MaxTerminalSteps + (LabelLayoutConfig.RaisedAlongSteps * range.MaxTerminalRows)) * alongSides)
-                + SideRowCount(range);
-        }
-
         if (kind == LabelKind.Fit)
         {
             return 1;
         }
 
-        return 2 * SideRowCount(range);
-    }
+        int raised = range.MaxRows * LabelLayoutConfig.RaisedAlongSteps * 2;
+        if (kind != LabelKind.TerminalShort)
+        {
+            return 2 * raised;
+        }
 
-    private static int SideRowCount(LabelSearchRange range) => 2 * range.MaxRows * LabelLayoutConfig.RaisedAlongSteps;
+        int signs = ((escape & AlongEscape.Negative) != 0 ? 1 : 0) + ((escape & AlongEscape.Positive) != 0 ? 1 : 0);
+        return (range.MaxTerminalSteps * signs)
+            + (range.MaxTerminalRows * LabelLayoutConfig.RaisedAlongSteps * signs)
+            + raised;
+    }
 
     private static void Collect(List<Slot> slots, LabelRole role, LabelSearchRange range)
     {
         if (role.Kind == LabelKind.Fit)
         {
-            slots.Add(new Slot(0, 0, 0, 0, 0, 1, LabelKind.Fit));
+            slots.Add(new Slot(0, 0, 0, 0, 1, LabelKind.Fit));
             return;
         }
 
         if (role.Kind == LabelKind.TerminalShort)
         {
-            CollectTerminal(slots, role.Escape, range);
+            AddGrid(slots, role.Escape, 0, 0, 0, range.MaxTerminalSteps, 1, LabelKind.TerminalShort);
+            AddGrid(slots, role.Escape, 1, 1, range.MaxTerminalRows, LabelLayoutConfig.RaisedAlongSteps, 1, LabelKind.TerminalShort);
         }
         else
         {
-            AddSideRows(slots, 1, range);
+            AddGrid(slots, AlongEscape.Both, 1, 1, range.MaxRows, LabelLayoutConfig.RaisedAlongSteps, 1, LabelKind.InnerShort);
         }
 
-        AddSideRows(slots, -1, range);
+        AddGrid(slots, AlongEscape.Both, 1, 1, range.MaxRows, LabelLayoutConfig.RaisedAlongSteps, -1, LabelKind.InnerShort);
     }
 
-    private static void CollectTerminal(List<Slot> slots, AlongEscape escape, LabelSearchRange range)
+    private static void AddGrid(List<Slot> slots, AlongEscape escape, int phase, int firstRow, int lastRow, int maxStep, int side, LabelKind kind)
     {
-        for (int k = 1; k <= range.MaxTerminalSteps; k++)
+        for (int row = firstRow; row <= lastRow; row++)
         {
-            AddTerminal(slots, escape, 0, 0, 0, k);
-        }
-
-        for (int k = 1; k <= LabelLayoutConfig.RaisedAlongSteps; k++)
-        {
-            for (int row = 1; row <= range.MaxTerminalRows; row++)
+            for (int step = 1; step <= maxStep; step++)
             {
-                AddTerminal(slots, escape, 1, row, row, k);
-            }
-        }
-    }
+                if ((escape & AlongEscape.Negative) != 0)
+                {
+                    slots.Add(new Slot(row, phase, step, -1, side, kind));
+                }
 
-    private static void AddTerminal(List<Slot> slots, AlongEscape escape, int phase, int row, int pitchRows, int step)
-    {
-        if ((escape & AlongEscape.Negative) != 0)
-        {
-            slots.Add(new Slot(-step, pitchRows, row, phase, step, 1, LabelKind.TerminalShort));
-        }
-
-        if ((escape & AlongEscape.Positive) != 0)
-        {
-            slots.Add(new Slot(step, pitchRows, row, phase, step, 1, LabelKind.TerminalShort));
-        }
-    }
-
-    private static void AddSideRows(List<Slot> slots, int side, LabelSearchRange range)
-    {
-        for (int row = 1; row <= range.MaxRows; row++)
-        {
-            for (int step = 1; step <= LabelLayoutConfig.RaisedAlongSteps; step++)
-            {
-                slots.Add(new Slot(-step, row * side, row, 1, step, side, LabelKind.InnerShort));
-                slots.Add(new Slot(step, row * side, row, 1, step, side, LabelKind.InnerShort));
+                if ((escape & AlongEscape.Positive) != 0)
+                {
+                    slots.Add(new Slot(row, phase, step, 1, side, kind));
+                }
             }
         }
     }
@@ -187,10 +166,8 @@ internal static class LabelCandidates
 
     private static LabelPoint Place(LayoutLabel label, Slot slot)
     {
-        double along = slot.Kind == LabelKind.TerminalShort && slot.Row == 0
-            ? Math.Sign(slot.AlongShift) * (label.Width + ((slot.Step - 1) * label.AlongStep))
-            : slot.AlongShift * label.AlongStep;
-        return label.DefaultPosition + (label.Along * along) + (label.Normal * (slot.PerpendicularShift * label.Pitch));
+        double along = slot.Sign * LabelLayoutConfig.AlongOffset(slot.Step, label.Width, label.AlongStep);
+        return label.DefaultPosition + (label.Along * along) + (label.Normal * (slot.Row * slot.Side * label.Pitch));
     }
 
     private static void Shelf(LayoutLabel label, LabelPoint position, out LabelPoint left, out LabelPoint right, out LabelPoint elbow, out LabelPoint end)
