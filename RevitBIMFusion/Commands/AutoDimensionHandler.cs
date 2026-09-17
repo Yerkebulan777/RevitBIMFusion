@@ -1,5 +1,6 @@
 using Autodesk.Revit.UI;
 using AutoDimensionModule.Core;
+using CommonUtils.Logging;
 using RevitUtils.Commands;
 using RevitUtils.Helpers;
 
@@ -50,6 +51,7 @@ public sealed class AutoDimensionHandler : IApplicationCommandHandler
 
             message = $"Floor Plan Discipline: Architectural, Orientation: Project North.";
 
+            LogManager.Initialize(uidoc.Document.Title, "DIM");
             DimensionResult result = PlanDimensionCoordinator.Execute(uidoc, viewPlan);
 
             if (result.IsSuccess)

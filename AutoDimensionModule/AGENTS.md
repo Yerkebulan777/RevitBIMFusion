@@ -56,7 +56,7 @@ Ribbon: размеры на активном Floor Plan; в Debug-сборке �
 
 ## Точка входа
 
-- Ribbon `AutoDimensionCommand` → активный вид; **не** в Worker. Перед конвейером — диалог типов размеров; отмена — без выполнения.
+- Ribbon `AutoDimensionCommand` → активный вид; **не** в Worker. Перед конвейером — диалог типов размеров; отмена — без выполнения. Лог: `Logs/DIM/{RevitFileName} DIM.log` (`LogManager.Initialize` в `AutoDimensionHandler`).
 
 ## Добавление параметра
 
