@@ -12,9 +12,9 @@ internal static class RoomLineWallExtender
     private static readonly double GridPriorityFt = UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
     private static readonly double MinHalfWidthFt = UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallOnMinWidthMm) / 2.0;
 
-    // Стадия 03 — до общего merge (шаг 6): дотягивание концов до стены/Grid. Отсев по длине/весу —
-    // стадия 07, после геометрического фильтра. Короткие и Invisible дотягиваются: судят уже
-    // итоговую длину после merge и дублей. RoomHole — по правилам Grid-приоритета шага 7.
+    // Стадия 03 — до общего merge (шаг 6): дотягивание концов до стены/Grid.
+    // Только Insulation / Wall / Finish / RoomHole; Auxiliary и Invisible без дотяга
+    // (длина/вес — стадия 07). RoomHole — по правилам Grid-приоритета шага 7.
     // Targets собирает RoomBoundaryPipeline.Build один раз на прогон (с HolePairResolver).
     public static List<RoomLine> Extend(
         IReadOnlyList<RoomLine> lines,
@@ -36,9 +36,14 @@ internal static class RoomLineWallExtender
                 minReach = min.Distance;
                 maxReach = max.Distance;
             }
-            else
+            else if (line.Weight is BoundaryWeight.Insulation or BoundaryWeight.Wall or BoundaryWeight.Finish)
             {
                 (minReach, maxReach) = ResolveWallReach(line, wallAxes);
+            }
+            else
+            {
+                extended.Add(line);
+                continue;
             }
 
             extended.Add(line with

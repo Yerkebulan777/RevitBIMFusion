@@ -16,8 +16,6 @@ internal static class PlanLineDimensioner
     private static readonly ElementId _wallCategoryId = new(BuiltInCategory.OST_Walls);
     private static readonly ElementId _columnCategoryId = new(BuiltInCategory.OST_StructuralColumns);
 
-    private static readonly double _lineOverhangFt = UnitManager.MmToFoot(DimensionThresholds.DimensionLineOverhangMm);
-
     internal readonly record struct CachedFace(
         Reference Reference,
         XYZ Normal,
@@ -87,7 +85,6 @@ internal static class PlanLineDimensioner
 
         Line line = request.Line;
         cache.OffsetFt = request.OffsetFt;
-        Line dimensionLine = WithOverhang(line);
 
         var faces = new List<(Reference Reference, DimensionFacePick Pick)>();
 
@@ -134,7 +131,7 @@ internal static class PlanLineDimensioner
             references.Add(faces[index].Reference);
         }
 
-        return references.Count < 2 ? null : DimensionHelper.CreateDimension(view, dimensionLine, references, request.Type);
+        return references.Count < 2 ? null : DimensionHelper.CreateDimension(view, request.DimensionLine, references, request.Type);
     }
 
     private static void AppendWitnesses(
@@ -395,19 +392,4 @@ internal static class PlanLineDimensioner
     // Базовый этаж = GenLevel активного Floor Plan (как ElementLevelFilter).
     private static bool IsOnPlanLevel(Element element, View view) =>
         view.GenLevel is not null && element.LevelId == view.GenLevel.Id;
-
-    private static Line WithOverhang(Line line)
-    {
-        if (!line.IsBound)
-        {
-            return line;
-        }
-
-        XYZ startPoint = line.GetEndPoint(0);
-        XYZ endPoint = line.GetEndPoint(1);
-        (XYZ start, XYZ end) = DimensionLineOverhang.Extend(startPoint, endPoint, _lineOverhangFt);
-        XYZ overhangStart = new(start.X, start.Y, startPoint.Z);
-        XYZ overhangEnd = new(end.X, end.Y, endPoint.Z);
-        return Line.CreateBound(overhangStart, overhangEnd);
-    }
 }

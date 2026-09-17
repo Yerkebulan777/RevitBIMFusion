@@ -38,9 +38,9 @@ internal static class DimensionThresholds
 
     // ── Вынос размерной линии ─────────────────────────────────────────────────────
 
-    // Каждый конец финальной линии (периметр offset + комнаты 07) удлиняется на порог
-    // перед NewDimension. Геометрия merge/cull/Id не меняется.
-    public const double DimensionLineOverhangMm = 50.0;
+    // Каждый конец периметральной линии удлиняется на порог перед NewDimension.
+    // Комнаты — без выноса. Геометрия merge/cull/Id не меняется.
+    public const double DimensionLineOverhangMm = 150.0;
     // Временный Outline вокруг размерной линии (периметр и помещения): 150 мм во все стороны.
     // Id: колонна по Outline.Intersects; стена ещё параллельна или перпендикулярна линии.
     public const double DimensionIdOutlineMm = 150.0;
@@ -136,8 +136,9 @@ internal static class DimensionThresholds
 
     // ── Дотягивание концов до стены (шаг 3) ────────────────────────────────────────
 
-    // Порог дотяга конца до оси стены для весов кроме RoomHole — доля длины самой линии (L/2).
+    // Порог дотяга конца до оси стены для Insulation/Wall/Finish — доля длины самой линии (L/2).
     // RoomHole — без порога, цель выбирает RoomHoleGridReach (Grid первична, стена — fallback).
+    // Auxiliary и Invisible на шаге 3 не дотягиваются.
     public const double WallReachLengthFactor = 0.5;
 
     // ── Offset внутрь помещения ────────────────────────────────────────────────────

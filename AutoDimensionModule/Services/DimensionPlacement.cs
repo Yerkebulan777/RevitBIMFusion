@@ -7,7 +7,13 @@ namespace AutoDimensionModule.Services;
 
 internal readonly record struct TextLayoutChainAxes(XYZ Along, XYZ Perpendicular);
 
-internal readonly record struct DimensionPlacementRequest(Line Line, IReadOnlyList<long> Ids, DimensionType Type, TextLayoutChainAxes Layout, double OffsetFt);
+internal readonly record struct DimensionPlacementRequest(
+    Line Line,
+    IReadOnlyList<long> Ids,
+    DimensionType Type,
+    TextLayoutChainAxes Layout,
+    double OffsetFt,
+    Line DimensionLine);
 
 // TX, Policy.Apply, Session seed, debug — у координатора. Create только TryCreate; snapshot/solve/Apply — сессия.
 internal static class DimensionPlacement
@@ -76,7 +82,8 @@ internal static class DimensionPlacement
                 contourLine.DimensionElementIds,
                 dimensionType,
                 new TextLayoutChainAxes(direction, contourLine.OutwardNormal),
-                UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetMm)));
+                UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetMm),
+                WithPerimeterOverhang(contourLine.Geometry)));
             index++;
         }
 
@@ -100,7 +107,8 @@ internal static class DimensionPlacement
                 roomLine.DimensionElementIds,
                 dimensionType,
                 new TextLayoutChainAxes(direction, roomLine.Perpendicular),
-                UnitManager.MmToFoot(RoomOffsetLineBuilder.OffsetMm(roomLine))));
+                UnitManager.MmToFoot(RoomOffsetLineBuilder.OffsetMm(roomLine)),
+                dimLine));
             index++;
         }
 
@@ -154,5 +162,21 @@ internal static class DimensionPlacement
             line.AlongMax,
             line.PerpOffset,
             PlanDimensionSettings.CutZ);
+    }
+
+    private static Line WithPerimeterOverhang(Line line)
+    {
+        if (!line.IsBound)
+        {
+            return line;
+        }
+
+        double overhangFt = UnitManager.MmToFoot(DimensionThresholds.DimensionLineOverhangMm);
+        XYZ startPoint = line.GetEndPoint(0);
+        XYZ endPoint = line.GetEndPoint(1);
+        (XYZ start, XYZ end) = DimensionLineOverhang.Extend(startPoint, endPoint, overhangFt);
+        XYZ overhangStart = new(start.X, start.Y, startPoint.Z);
+        XYZ overhangEnd = new(end.X, end.Y, endPoint.Z);
+        return Line.CreateBound(overhangStart, overhangEnd);
     }
 }

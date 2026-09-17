@@ -2,7 +2,8 @@ using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Services;
 
-// Вынос концов размерной линии за свидетели. Чистая геометрия — линкуется в net8-тесты (stub XYZ).
+// Вынос концов периметральной размерной линии за свидетели.
+// Вызов — DimensionPlacement при сборке запроса периметра. Чистая геометрия — net8-тесты (stub XYZ).
 internal static class DimensionLineOverhang
 {
     internal static (XYZ Start, XYZ End) Extend(XYZ start, XYZ end, double overhang)
