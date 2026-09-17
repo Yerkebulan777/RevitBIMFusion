@@ -43,6 +43,23 @@ public class LabelBatchLayoutTests
     }
 
     [Fact]
+    public void DiagnosticsCountCandidateAndCollisionChecks()
+    {
+        var result = Run([Label(0, 0, 0, 10), Label(1, 0, 0, 10) with { ChainId = 1 }]);
+        Assert.True(result.Diagnostics.CandidateCount > 0);
+        Assert.True(result.Diagnostics.CollisionChecks > 0);
+    }
+
+    [Fact]
+    public void DiagnosticsCountObstacleChecks()
+    {
+        LayoutLabel[] labels = [Short(0, 0, 0)];
+        IReadOnlyList<IReadOnlyList<LabelBox>> obstacles = [[new LabelBox(-2, -2, 2, 2)]];
+        var result = LabelBatchLayout.Run(labels, obstacles, TimeSpan.FromMilliseconds(500));
+        Assert.True(result.Diagnostics.ObstacleChecks > 0);
+    }
+
+    [Fact]
     public void InnerShortStaysOnPreferredSideWhenClear()
     {
         LayoutLabel[] labels = [Short(0, 0, 0), Short(1, 0.7, 1), Short(2, 1.4, 2)];
