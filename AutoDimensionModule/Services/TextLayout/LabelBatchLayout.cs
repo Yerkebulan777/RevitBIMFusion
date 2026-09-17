@@ -24,6 +24,7 @@ internal static class LabelBatchLayout
         internal long CandidateCount;
         internal long ObstacleChecks;
         internal long CollisionChecks;
+        internal long PreparationChecks;
         internal TimeSpan ClassificationTime;
         internal TimeSpan CandidateTime;
         internal TimeSpan PlacementTime;
@@ -134,8 +135,9 @@ internal static class LabelBatchLayout
             LabelCandidate current = batch.Defaults[i];
             Func<int, bool> visitor = id =>
             {
+                batch.PreparationChecks++;
                 batch.ObstacleChecks++;
-                return batch.ObstacleChecks <= LabelLayoutConfig.MaxPreparationChecks && batch.Available > TimeSpan.Zero
+                return batch.PreparationChecks <= LabelLayoutConfig.MaxPreparationChecks && batch.Available > TimeSpan.Zero
                     && !LabelGeometry.IntersectsObstacle(current, fixedBoxes[id]);
             };
             foreach (var candidate in candidates)
@@ -150,7 +152,7 @@ internal static class LabelBatchLayout
                 if (!obstacleClear.TryGetValue(candidate.CandidateKey, out bool clear))
                 {
                     clear = index.Visit(candidate.Envelope, visitor);
-                    if (batch.ObstacleChecks > LabelLayoutConfig.MaxPreparationChecks || batch.Available <= TimeSpan.Zero)
+                    if (batch.PreparationChecks > LabelLayoutConfig.MaxPreparationChecks || batch.Available <= TimeSpan.Zero)
                     {
                         return false;
                     }
