@@ -12,7 +12,7 @@ internal static class LabelLayoutConfig
     internal const double SampleCharCount = 3.5;
 
     internal const double HorizontalClearanceSheetMm = 1.0;
-    internal const double VerticalClearanceSheetMm = 1.0;
+    internal const double VerticalClearanceSheetMm = 0.5;
     internal const double FitClearanceSheetMm = 0.5;
     internal const double AlongStepWidthFactor = 0.5;
     internal const double RowPitchHeightFactor = 1.5;
@@ -25,7 +25,7 @@ internal static class LabelLayoutConfig
     internal static double SpatialCellSize(double labelHeight) => labelHeight * SpatialCellHeightFactor;
 
     internal const int MaxSearchSteps = 7;
-    internal const int AlongShiftVariants = 3;
+    internal const int AlongShiftVariants = 2;
     internal const int MaxCandidatesPerLabel = 96;
     internal const int ViewBudgetMs = 500;
     internal const long MaxPreparationChecks = 1_000_000;

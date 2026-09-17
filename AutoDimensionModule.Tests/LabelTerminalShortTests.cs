@@ -9,7 +9,10 @@ public sealed class LabelTerminalShortTests
     public void TerminalStepUsesHalfProxyWidth()
     {
         LayoutLabel label = Short(0, 0);
-        Assert.Equal(label.Width / 2, LabelCandidates.TerminalStep(label), 9);
+        var candidates = Build(label);
+        LabelCandidate first = Assert.Single(candidates, candidate => candidate.Phase == 0 && candidate.Step == 1 && candidate.AlongShift > 0);
+        LabelCandidate second = Assert.Single(candidates, candidate => candidate.Phase == 0 && candidate.Step == 2 && candidate.AlongShift > 0);
+        Assert.Equal(label.Width / 2, second.AlongShift - first.AlongShift, 9);
     }
 
     [Fact]

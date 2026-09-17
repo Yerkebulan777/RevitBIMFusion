@@ -6,12 +6,12 @@ internal static class LabelCandidates
 {
     private readonly record struct Slot(double AlongShift, double PerpendicularShift, int Row, bool Fits, int Phase, int Step, int Side, LabelKind Kind);
 
-    private readonly record struct SlotScore(int OppositeSide, int PhaseB, int MovedFit, double Distance, double LeaderLength, double AlongShift, string CandidateKey) : IComparable<SlotScore>
+    private readonly record struct SlotScore(int OppositeSide, int PhaseB, int MovedFit, int Row, double Distance, double LeaderLength, double AlongShift, string CandidateKey) : IComparable<SlotScore>
     {
         public int CompareTo(SlotScore other)
         {
-            int order = (OppositeSide, PhaseB, MovedFit, Distance, Distance, LeaderLength, AlongShift)
-                .CompareTo((other.OppositeSide, other.PhaseB, other.MovedFit, other.Distance, other.Distance, other.LeaderLength, other.AlongShift));
+            int order = (OppositeSide, PhaseB, MovedFit, Row, Distance, LeaderLength, AlongShift)
+                .CompareTo((other.OppositeSide, other.PhaseB, other.MovedFit, other.Row, other.Distance, other.LeaderLength, other.AlongShift));
             return order != 0 ? order : string.CompareOrdinal(CandidateKey, other.CandidateKey);
         }
     }
@@ -65,14 +65,13 @@ internal static class LabelCandidates
 
     private static LabelCandidate Default(LayoutLabel label, string textKey) => Create(label, textKey, label.DefaultPosition, 0, false, 0, 0, 1, LabelKind.Fit);
 
-    internal static double TerminalStep(LayoutLabel label) => label.AlongStep;
-
     internal static int ComparePreference(LabelCandidate left, LabelCandidate right)
     {
         var leftScore = new SlotScore(
             left.Side < 0 ? 1 : 0,
             left.Kind == LabelKind.TerminalShort && left.Phase != 0 ? 1 : 0,
             left.MovedFit,
+            left.Row,
             left.DistanceFromDefault,
             left.LeaderLength,
             Math.Abs(left.AlongShift),
@@ -81,6 +80,7 @@ internal static class LabelCandidates
             right.Side < 0 ? 1 : 0,
             right.Kind == LabelKind.TerminalShort && right.Phase != 0 ? 1 : 0,
             right.MovedFit,
+            right.Row,
             right.DistanceFromDefault,
             right.LeaderLength,
             Math.Abs(right.AlongShift),
@@ -154,9 +154,9 @@ internal static class LabelCandidates
     {
         for (int row = 1; row <= range.MaxRows; row++)
         {
-            for (int shift = 0; shift < LabelLayoutConfig.AlongShiftVariants; shift++)
+            for (int shift = 1; shift <= LabelLayoutConfig.AlongShiftVariants; shift++)
             {
-                int alongSteps = shift == 0 ? 0 : shift == 1 ? -1 : 1;
+                int alongSteps = shift == 1 ? -1 : 1;
                 slots.Add(new Slot(alongSteps, row * side, row, kind == LabelKind.Fit, 1, shift, side, kind));
             }
         }
@@ -181,13 +181,13 @@ internal static class LabelCandidates
         LabelPoint position = Place(label, slot);
         double alongShift = (position - label.DefaultPosition).Dot(label.Along);
         double offset = Math.Abs((position - label.DefaultPosition).Dot(label.Normal));
-        double alongStep = slot.Kind == LabelKind.TerminalShort ? TerminalStep(label) : label.AlongStep;
         bool moved = offset > LabelLayoutConfig.GeometryToleranceFt || Math.Abs(alongShift) > LabelLayoutConfig.GeometryToleranceFt;
         return new SlotScore(
             slot.Side < 0 ? 1 : 0,
             slot.Kind == LabelKind.TerminalShort && slot.Phase != 0 ? 1 : 0,
             slot.Fits && moved ? 1 : 0,
-            LabelLayoutConfig.DistanceFromDefault(alongShift, offset, alongStep, label.Pitch),
+            slot.Row,
+            LabelLayoutConfig.DistanceFromDefault(alongShift, offset, label.AlongStep, label.Pitch),
             moved ? LeaderLength(label, position) : 0,
             Math.Abs(alongShift),
             Key(slot.Side, slot.Phase, slot.Row, slot.Step, alongShift));
@@ -198,7 +198,12 @@ internal static class LabelCandidates
 
     private static LabelPoint Place(LayoutLabel label, Slot slot)
     {
-        double along = slot.Kind == LabelKind.TerminalShort ? slot.AlongShift * TerminalStep(label) : slot.AlongShift * label.AlongStep;
+        double along = slot.AlongShift * label.AlongStep;
+        if (slot.Kind == LabelKind.TerminalShort)
+        {
+            double distance = label.Width + ((slot.Step - 1) * label.AlongStep);
+            along = Math.Sign(slot.AlongShift) * distance;
+        }
         return label.DefaultPosition + (label.Along * along) + (label.Normal * (slot.PerpendicularShift * label.Pitch));
     }
 
@@ -234,8 +239,7 @@ internal static class LabelCandidates
         int movedFit = fits && moved ? 1 : 0;
         string candidateKey = Key(side, phase, row, step, alongShift);
         double alongCoordinate = position.Dot(label.Along);
-        double alongStep = kind == LabelKind.TerminalShort ? TerminalStep(label) : label.AlongStep;
-        double distance = LabelLayoutConfig.DistanceFromDefault(alongShift, offset, alongStep, label.Pitch);
+        double distance = LabelLayoutConfig.DistanceFromDefault(alongShift, offset, label.AlongStep, label.Pitch);
         return new LabelCandidate(position, box, label.Origin, elbow, end, moved, movedFit, alongShift, row, label.ChainId, label.Sequence, alongCoordinate, phase, step, side, kind, textKey, candidateKey, label.OrderTolerance, DistanceFromDefault: distance);
     }
 

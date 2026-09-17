@@ -22,7 +22,6 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
     private static readonly Color _leaderOutlineColor = new(180, 0, 180);
     private readonly List<Outline> _placedOutlines = [];
     private readonly List<LabelCandidate> _debugLeaders = [];
-    private IReadOnlyList<LabelBox> _rejectedBoxes = [];
 #endif
     private readonly List<CreatedChain> _created = [];
     private readonly List<PendingText> _pending = [];
@@ -75,18 +74,6 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles, TimeSpan.FromMilliseconds(LabelLayoutConfig.ViewBudgetMs));
         solveTime.Stop();
         _solveMs = solveTime.Elapsed.TotalMilliseconds;
-#if DEBUG
-        var rejected = new List<LabelBox>();
-        foreach (LabelComponentPlan plan in result.Plans)
-        {
-            if (plan.RejectedBoxes is { } boxes)
-            {
-                rejected.AddRange(boxes);
-            }
-        }
-
-        _rejectedBoxes = rejected;
-#endif
         return result;
     }
 
@@ -132,7 +119,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
                 RegisterPlacedOutline(pending.Metrics.CreateProxyOutline(point, along));
             }
 
-            DrawPlacedOutlines(view);
+            DrawPlacedOutlines(view, result.DebugRejectedBoxes);
         }
 #else
         _ = view;
@@ -298,7 +285,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         _placedOutlines.Add(outline.ToOutline(hosts.CutElevation));
     }
 
-    private void DrawPlacedOutlines(ViewPlan view)
+    private void DrawPlacedOutlines(ViewPlan view, IReadOnlyList<LabelBox> rejectedBoxes)
     {
         Document doc = view.Document;
         double cutZ = hosts.CutElevation;
@@ -312,9 +299,9 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             DrawOutline(doc, view, outline, cutZ, minLength, placed);
         }
 
-        for (int i = 0; i < _rejectedBoxes.Count; i++)
+        for (int i = 0; i < rejectedBoxes.Count; i++)
         {
-            DrawBox(doc, view, _rejectedBoxes[i], cutZ, minLength, rejected);
+            DrawBox(doc, view, rejectedBoxes[i], cutZ, minLength, rejected);
         }
 
         foreach (IReadOnlyList<LabelBox> boxes in _obstacles.Values)

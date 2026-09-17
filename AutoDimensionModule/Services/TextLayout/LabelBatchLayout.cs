@@ -25,6 +25,9 @@ internal static class LabelBatchLayout
         internal long PlacedConflictChecks;
         internal int OversizedObstacleCount;
         internal LabelSolveStatus Status = LabelSolveStatus.Feasible;
+#if DEBUG
+        internal readonly List<LabelBox> DebugRejectedBoxes = [];
+#endif
 
         internal TimeSpan Available
         {
@@ -219,39 +222,28 @@ internal static class LabelBatchLayout
                 return false;
             }
 
-            if (!clear)
+            if (clear)
             {
-                if (rejected.Count < 8)
+                validCount++;
+                bool free = IsPlacementClear(batch, candidate, chain, placed);
+                if (batch.Available <= TimeSpan.Zero)
                 {
-                    rejected.Add(candidate.Box);
+                    return false;
                 }
 
-                continue;
-            }
-
-            validCount++;
-            bool ordered = RespectsChainOrder(batch, candidate, chain);
-            LabelBox reach = candidate.Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt);
-            bool free = ordered && placed.Visit(reach.ToXy(), id =>
-            {
-                if (!batch.Placements[id]!.Envelope.Intersects(reach))
+                if (free)
                 {
+                    batch.Placements[i] = candidate;
                     return true;
                 }
-
-                batch.PlacedConflictChecks++;
-                return batch.Available > TimeSpan.Zero && !LabelGeometry.Conflicts(candidate, batch.Placements[id]!);
-            });
-            if (batch.Available <= TimeSpan.Zero)
-            {
-                return false;
             }
-
-            if (free)
+            else if (rejected.Count < 8)
             {
-                batch.Placements[i] = candidate;
-                return true;
+                rejected.Add(candidate.Box);
             }
+#if DEBUG
+            batch.DebugRejectedBoxes.Add(candidate.Box);
+#endif
 
             // Лимит относится к свободным от статики кандидатам, как в прежнем Top-K.
             if (validCount == LabelSearchRange.All.CandidateCap)
@@ -261,6 +253,26 @@ internal static class LabelBatchLayout
         }
 
         return true;
+    }
+
+    private static bool IsPlacementClear(Batch batch, LabelCandidate candidate, IReadOnlyList<LabelCandidate> chain, PlanXyIndex placed)
+    {
+        if (!RespectsChainOrder(batch, candidate, chain))
+        {
+            return false;
+        }
+
+        LabelBox reach = candidate.Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt);
+        return placed.Visit(reach.ToXy(), id =>
+        {
+            if (!batch.Placements[id]!.Envelope.Intersects(reach))
+            {
+                return true;
+            }
+
+            batch.PlacedConflictChecks++;
+            return batch.Available > TimeSpan.Zero && !LabelGeometry.Conflicts(candidate, batch.Placements[id]!);
+        });
     }
 
     private static bool RespectsChainOrder(Batch batch, LabelCandidate candidate, IReadOnlyList<LabelCandidate> chain)
@@ -321,6 +333,11 @@ internal static class LabelBatchLayout
             candidateCount += batch.Created[i]?.Count ?? 0;
         }
 
-        return new LabelLayoutResult(batch.Placements, unresolved, components, batch.Checks, candidateCount, batch.PlacedConflictChecks, batch.OversizedObstacleCount);
+        return new LabelLayoutResult(batch.Placements, unresolved, components, batch.Checks, candidateCount, batch.PlacedConflictChecks, batch.OversizedObstacleCount)
+        {
+#if DEBUG
+            DebugRejectedBoxes = batch.DebugRejectedBoxes,
+#endif
+        };
     }
 }

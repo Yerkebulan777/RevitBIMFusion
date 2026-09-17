@@ -13,7 +13,7 @@ TransactionGroup
   Assimilate
 ```
 
-Классификация: Fit / TerminalShort / InnerShort; свободный Long закреплён штатно без видимой выноски. Слоты ранжируются лексикографически: OppositeSide → PhaseB → MovedFit → Chebyshev-дистанция → длина выносок → продольный сдвиг. Greedy берёт первый свободный слот каждой подписи (закреплённые Long — раньше остальных). Если места нет — компонента unresolved, подписи остаются на штатной позиции Create (без `ResetTextPosition`).
+Классификация: Fit / TerminalShort / InnerShort; свободный Long закреплён штатно без видимой выноски. Слоты ранжируются лексикографически: OppositeSide → PhaseB → MovedFit → ближайший ряд → Chebyshev-дистанция → длина выносок → продольный сдвиг. Greedy берёт первый свободный слот каждой подписи (закреплённые Long — раньше остальных). Если места нет — компонента unresolved, подписи остаются на штатной позиции Create (без `ResetTextPosition`).
 
 Правила активации выносок, область типа/экземпляра/сегмента и откат группы (`TransactionGroup`) — [`AutoDimension.md` → «Критично: Revit API раскладки текста»](AutoDimension.md#критичные-требования-revit-api).
 
@@ -32,7 +32,7 @@ proxyWidth  = glyphWidth + 2 × horizontalClearance
 proxyHeight = glyphHeight + 2 × verticalClearance
 ```
 
-- `TEXT_SIZE` — в единицах модели; clearance — листовой зазор с каждой стороны (мм листа × масштаб → футы). Продольный шаг: `Along = proxyWidth / 2`. Поперечный: `RowPitch = 1.5 × proxyHeight`. `TextGlyphMetrics.ShiftSteps` хранит готовые значения.
+- `TEXT_SIZE` — в единицах модели; clearance — листовой зазор с каждой стороны: горизонтальный 1 мм, вертикальный 0,5 мм (мм листа × масштаб → футы). Продольный шаг: `Along = proxyWidth / 2`. Поперечный: `RowPitch = 1.5 × proxyHeight`. `TextGlyphMetrics.ShiftSteps` хранит готовые значения.
 - Фактический `ValueString`, prefix/suffix/above/below не меняют proxy. Если `TEXT_SIZE` отсутствует, нечисловой или ≤ 0 — расчёт останавливается.
 - Точка `TextPosition` — низ середины глифа. Центр рамки: `TextPosition + TextUp × glyphHeight / 2` (`TextUp = BasisZ × Axis`). AABB — `TextOutline.ToOutline` на секущей (`cutZ ± 5` фут). Ось — `VectorHelper.CanonicalPlanAxis` (план X или Y), поэтому конфликт текстов — AABB `LabelBox`, не ориентированный SAT.
 
@@ -53,7 +53,7 @@ proxyHeight = glyphHeight + 2 × verticalClearance
 
 `Fit/Long`: `segmentLength >= proxyWidth + fitClearance`. Остальные — Short. Концы короткой группы — `TerminalShort` (`−U` / `+U`); внутренние — `InnerShort`. Одиночный Short — оба продольных направления. Исходно свободный Long не двигается ради Short.
 
-`LabelCandidates` ранжирует слоты `LabelSearchRange.All`, но материализует `LabelCandidate` по одному. Поиск прекращается на первом допустимом кандидате. Cap 96 считается по кандидатам, прошедшим статические препятствия; заблокированный префикс его не расходует. Сортировка слотов и правила предпочтения сохранены.
+`LabelCandidates` ранжирует слоты `LabelSearchRange.All`, но материализует `LabelCandidate` по одному. Поиск прекращается на первом допустимом кандидате. Cap 96 считается по кандидатам, прошедшим статические препятствия; заблокированный префикс его не расходует. Короткие конечные выносятся наружу от штатной позиции на W, затем 1,5W, 2W и далее с шагом W/2. Сначала проверяются продольные позиции на штатном ряду, затем поперечные. Каждый поперечный перенос сопровождается продольным: для конечных минимум W, для остальных ±W/2. В пределах стороны и фазы ближние ряды проверяются раньше дальних; шаг рядов остаётся 1,5H уменьшенного proxy.
 
 ---
 
@@ -95,3 +95,7 @@ proxyHeight = glyphHeight + 2 × verticalClearance
 | Нагрузка / эквивалентность прежнему greedy / полнота индекса | `LabelLayoutPerformanceTests` |
 | Apply | `LabelApplyTests` |
 | Коллизии | `LabelGeometryTests`, `PlanHostObstaclePolicyTests` |
+
+## Визуальная проверка проб (Debug)
+
+На активном плане рисуются рамки в фактических координатах проверки: выбранные — зелёным (11 DIM Place), все отклонённые — оранжевым (11 DIM Reject), включая отказы до успешного размещения, конфликты с соседним текстом и нарушение порядка. DebugRejectedBoxes сохраняет полный список отказов поиска без лимита 8; диагностическая выборка RejectedBoxes для unresolved остаётся ограниченной. При следующем запуске предыдущие Debug-линии очищаются. В Release полный список проб не собирается и линии не создаются.

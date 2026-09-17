@@ -171,13 +171,13 @@ public sealed class LabelLayoutMetricsTests
         LabelCandidate raised = Assert.Single(terminals, candidate => candidate.Row == 1 && candidate.Step == 1);
         double expectedAlong = glyphs.Width / 2;
         double expectedAcross = 1.5 * glyphs.Height;
-        Assert.Equal(expectedAlong, staff.Position.X, 9);
+        Assert.Equal(glyphs.Width, staff.Position.X, 9);
         Assert.Equal(expectedAcross, raised.Position.Y, 9);
 
         var innerRole = new LabelRole(LabelKind.InnerShort, AlongEscape.None);
         IReadOnlyList<LabelCandidate> inners = LabelCandidates.Build(label, innerRole);
         LabelCandidate shifted = Assert.Single(inners, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 2);
-        Assert.Equal(staff.Position.X, shifted.Position.X, 9);
+        Assert.Equal(expectedAlong, shifted.Position.X, 9);
     }
 
     [Fact]
@@ -188,7 +188,9 @@ public sealed class LabelLayoutMetricsTests
         var role = new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive);
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, role);
         LabelCandidate first = Assert.Single(candidates, candidate => candidate.Phase == 0 && candidate.Step == 1);
-        Assert.Equal(7, first.Position.X, 9);
+        Assert.Equal(label.Width, first.Position.X, 9);
+        LabelCandidate second = Assert.Single(candidates, candidate => candidate.Phase == 0 && candidate.Step == 2);
+        Assert.Equal(label.Width + 7, second.Position.X, 9);
     }
 
     [Fact]
