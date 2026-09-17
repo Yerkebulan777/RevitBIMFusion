@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
+using AutoDimensionModule.Services.TextLayout;
 using GeometryUtils;
 using Nice3point.Revit.Extensions;
 
@@ -11,7 +12,7 @@ internal static class ExistingLinearDimensionPolicy
     {
         var keptOutlines = new List<TextOutline>();
         var deleteIds = new List<ElementId>();
-        var metrics = new DimensionLabelMetrics(view.Scale);
+        var metrics = new Dictionary<ElementId, TextGlyphMetrics>();
         using FilteredElementCollector collector = view.Document.CollectElements(view.Id);
         foreach (Dimension dimension in collector
                      .OfClass(typeof(Dimension))
@@ -20,7 +21,7 @@ internal static class ExistingLinearDimensionPolicy
         {
             if (TryReadLocked(dimension) || HasMoreGridReferences(dimension))
             {
-                CollectOutlines(dimension, metrics, keptOutlines);
+                CollectOutlines(dimension, view.Scale, metrics, keptOutlines);
                 continue;
             }
 
@@ -31,17 +32,17 @@ internal static class ExistingLinearDimensionPolicy
         return keptOutlines;
     }
 
-    private static void CollectOutlines(Dimension dimension, DimensionLabelMetrics metrics, List<TextOutline> outlines)
+    private static void CollectOutlines(Dimension dimension, int viewScale, Dictionary<ElementId, TextGlyphMetrics> metrics, List<TextOutline> outlines)
     {
         XYZ along = dimension.Curve is Line curve ? new XYZ(curve.Direction.X, curve.Direction.Y, 0) : XYZ.BasisX;
         XYZ outlineAlong = VectorHelper.CanonicalPlanAxis(along);
+        TextGlyphMetrics glyphMetrics = Resolve(dimension, viewScale, metrics);
         bool anySegment = false;
         foreach (DimensionSegment segment in dimension.Segments)
         {
             anySegment = true;
             if (DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
             {
-                TextGlyphMetrics glyphMetrics = metrics.Resolve(dimension, segment);
                 XYZ point = new(position.X, position.Y, PlanDimensionSettings.CutZ);
                 outlines.Add(glyphMetrics.CreateProxyOutline(point, outlineAlong));
             }
@@ -49,13 +50,39 @@ internal static class ExistingLinearDimensionPolicy
 
         if (!anySegment && DimensionTextPositions.TryRead(dimension, segment: null, out XYZ whole))
         {
-            TextGlyphMetrics glyphMetrics = metrics.Resolve(dimension, segment: null);
             XYZ point = new(whole.X, whole.Y, PlanDimensionSettings.CutZ);
             outlines.Add(glyphMetrics.CreateProxyOutline(point, outlineAlong));
         }
 
         // WHY: путь выноски locked-цепочки API не отдаёт (HasLeader/полка на цепочке не подтверждены).
         // В окружение входят только proxy-box; вымышленный elbow не строить.
+    }
+
+    private static TextGlyphMetrics Resolve(Dimension dimension, int viewScale, Dictionary<ElementId, TextGlyphMetrics> metrics)
+    {
+        DimensionType type = dimension.DimensionType;
+        if (metrics.TryGetValue(type.Id, out TextGlyphMetrics cached))
+        {
+            return cached;
+        }
+
+        TextGlyphMetrics glyph = FromType(type, viewScale);
+        metrics.Add(type.Id, glyph);
+        return glyph;
+    }
+
+    private static TextGlyphMetrics FromType(DimensionType dimensionType, int viewScale)
+    {
+        double glyphHeight = (dimensionType.get_Parameter(BuiltInParameter.TEXT_SIZE)?.AsDouble() ?? 0) * viewScale;
+        try
+        {
+            LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight, viewScale);
+            return new TextGlyphMetrics(metrics.ProxyWidth, metrics.ProxyHeight, metrics.BottomOffset);
+        }
+        catch (InvalidOperationException)
+        {
+            throw new InvalidOperationException($"Не читается TEXT_SIZE (или ≤ 0) у типа размера «{dimensionType.Name}».");
+        }
     }
 
     private static bool HasMoreGridReferences(Dimension dimension)

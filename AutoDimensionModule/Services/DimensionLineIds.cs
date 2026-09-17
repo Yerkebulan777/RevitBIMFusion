@@ -34,18 +34,6 @@ internal static class DimensionLineIds
         return [.. ids];
     }
 
-    // Outline-полоса дополняет base (не заменяет bound/end-joins).
-    internal static IReadOnlyList<long> WithOutline(
-        IReadOnlyList<long> baseIds,
-        RoomLineCornerJoin.AxisSpan line,
-        double pad,
-        Func<RoomLineCornerJoin.AxisSpan, double, IReadOnlyList<long>> outlineIds)
-    {
-        var ids = new SortedSet<long>(baseIds);
-        MergeOutline(ids, line, pad, outlineIds);
-        return [.. ids];
-    }
-
     private static void MergeOutline(
         SortedSet<long> ids,
         RoomLineCornerJoin.AxisSpan line,

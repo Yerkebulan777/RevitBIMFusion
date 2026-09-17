@@ -14,13 +14,12 @@ Full algorithms live in [`Docs/`](Docs) — here only the term, one-line meaning
 | **RoomLine** | Canonical room boundary line model for Refine and dimensioning: axis span, weight, `RoomRef` (id, area, uniqueId); Revit `Room` is only accessed during initial segment collection. | `AutoDimensionModule/Models/DimensionModels.cs` |
 | **DimensionLineIds** (seam) | Single contract for dimension line element IDs: Bound ∪ end-joins ∪ outline (`PlanHostSnapshot.CollectOutlineIds`). | `AutoDimensionModule/Services/DimensionLineIds.cs` |
 | **Dimension placement** | Ordered placement of dimension chains on plan: perimeter → horizontal room lines → vertical room lines (within each group sorted by unique bound elements density); includes TryCreate and text layout. Policy application, session seeding, and debug drawing are managed by coordinator. | [`Docs/AutoDimension.md`](Docs/AutoDimension.md) |
-| **DimensionPlacement** | Dimension placement module boundary. External entry point — `Place`: ordering + TryCreate + text layout. Transactions, policy application, session seeding, and debug rendering remain in coordinator. | `AutoDimensionModule/Services/DimensionPlacement.cs` |
-| **DimensionPlacer** | Internal ordering seam inside dimension placement: `Plan` (test-linked, not exposed externally). | `AutoDimensionModule/Services/DimensionPlacer.cs` |
+| **DimensionPlacement** | Dimension placement module boundary. External entry point — `CreateDimensionsInOrder`: ordering + TryCreate + text layout. Transactions, policy application, session seeding, and debug rendering remain in coordinator. | `AutoDimensionModule/Services/DimensionPlacement.cs` |
 | **ExistingLinearDimensionPolicy** | Existing linear dimensions on view processed via `Apply`: locked dimensions or chains where Grid references strictly exceed other references are preserved (and their text Outlines registered as obstacles); all other linear dimensions are deleted. | `AutoDimensionModule/Services/ExistingLinearDimensionPolicy.cs` |
-| **Text layout** | Snapshot of all chains → full candidate pools → dependency graph → baseline/optimization (`LabelGroupSolver`) → atomic Apply. Session is the Revit adapter; search does not write. | [`Docs/AutoDimension-TextLayout.md`](Docs/AutoDimension-TextLayout.md) |
+| **Text layout** | Snapshot of all chains → ranked slot pool → greedy (`LabelBatchLayout`) → atomic Apply. Session is the Revit adapter; search does not write. | [`Docs/AutoDimension-TextLayout.md`](Docs/AutoDimension-TextLayout.md) |
 | **Dimension creation (TryCreate)** | Unified contract for perimeter and room dimensions: end overhang, view range face filtering, outline-band element IDs, and parallel face collapsing. | [`Docs/AutoDimension.md` → «Создание размера»](Docs/AutoDimension.md#создание-размера-planlinedimensionertrycreate) |
 
-_Avoid (removed / not a seam):_ `DimensionClassSpans`, `TextLayoutEngine` / `LayoutShortGroups` (old first-fit); `DimensionCreator` — pass-through place. Logic resides in TryCreate and text-layout Session (`LabelBatchLayout` / `LabelGroupSolver`).
+_Avoid (removed / not a seam):_ `DimensionClassSpans`, `TextLayoutEngine` / `LayoutShortGroups` (old first-fit); `LabelGroupSolver` / `LabelLayoutGroups`; `DimensionCreator` — pass-through place. Logic resides in TryCreate and text-layout Session (`LabelBatchLayout`).
 
 ## Foundation
 

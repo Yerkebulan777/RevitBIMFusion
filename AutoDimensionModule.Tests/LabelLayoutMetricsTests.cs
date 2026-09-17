@@ -132,7 +132,7 @@ public sealed class LabelLayoutMetricsTests
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), metrics.ProxyWidth, metrics.ProxyHeight, metrics.BottomOffset, RowPitch: pitch);
         LabelCandidate row1 = Assert.Single(LabelCandidates.Build(label, new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive)), candidate => candidate.Phase == 1 && candidate.Row == 1 && candidate.Step == 1);
-        Assert.Equal(pitch, row1.Offset, 9);
+        Assert.Equal(pitch, row1.Position.Y, 9);
     }
 
     [Theory]
@@ -164,10 +164,7 @@ public sealed class LabelLayoutMetricsTests
         var glyphs = new TextGlyphMetrics(metrics.ProxyWidth, metrics.ProxyHeight, metrics.BottomOffset);
         LabelShiftSteps shifts = glyphs.ShiftSteps;
         var origin = new LabelPoint(0, 0);
-        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), glyphs.Width, glyphs.Height, glyphs.BottomOffset, RowPitch: shifts.RowPitch, InnerAlongStep: shifts.InnerAlong)
-        {
-            TerminalAlongStep = shifts.TerminalAlong
-        };
+        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), glyphs.Width, glyphs.Height, glyphs.BottomOffset, RowPitch: shifts.RowPitch, InnerAlongStep: shifts.Along);
         var terminalRole = new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive);
         IReadOnlyList<LabelCandidate> terminals = LabelCandidates.Build(label, terminalRole);
         LabelCandidate staff = Assert.Single(terminals, candidate => candidate.Phase == 0 && candidate.Step == 1);
@@ -187,10 +184,7 @@ public sealed class LabelLayoutMetricsTests
     public void TerminalCandidatesUsePrecomputedStep()
     {
         var origin = new LabelPoint(0, 0);
-        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1)
-        {
-            TerminalAlongStep = 7
-        };
+        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, InnerAlongStep: 7);
         var role = new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive);
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, role);
         LabelCandidate first = Assert.Single(candidates, candidate => candidate.Phase == 0 && candidate.Step == 1);
@@ -205,6 +199,6 @@ public sealed class LabelLayoutMetricsTests
         var inner = new LayoutLabel(1, 0, 1, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, InnerAlongStep: alongStep, RowPitch: 2);
         LabelCandidate shifted = Assert.Single(LabelCandidates.Build(inner, new LabelRole(LabelKind.InnerShort, AlongEscape.None)), candidate => candidate.Side > 0 && candidate.Row == 1 && candidate.Step == 1);
         Assert.Equal(-alongStep, shifted.AlongShift, 9);
-        Assert.Equal(2, shifted.Offset, 9);
+        Assert.Equal(2, shifted.Position.Y, 9);
     }
 }

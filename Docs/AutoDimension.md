@@ -42,7 +42,7 @@ Ribbon **Auto Dimension** → диалог выбора типов размер�
 
 ---
 
-## Порядок размещения цепочек (`DimensionPlacer`)
+## Порядок размещения цепочек (`DimensionPlacement`)
 
 Цепочки размеров размещаются последовательно, чтобы последующие учитывали занятое пространство предыдущих:
 1. **Периметр** — наружные цепочки здания.
@@ -82,13 +82,13 @@ Ribbon **Auto Dimension** → диалог выбора типов размер�
 - Пока выноска на типе выключена, Revit возвращает off-line `TextPosition` на линию размера.
 - Во время Apply прочие настройки типа (`DIM_LEADER_TYPE`, `DIM_LEADER_DISPLAY_CONDITION`, shoulder, стрелка) не меняются. Перед каждым off-line сегментом идемпотентно повторяется только `DIM_LEADER = 1` — ядро может сбросить флаг; кешировать по типу нельзя.
 - Отмена записи компоненты — `TransactionHelper.TrySubTransaction` внутри охватывающей TX `Auto Dimension`: компонента применяется целиком, отказ откатывает её к snapshot. Откат вложенной области не откатывает всю команду; сбой восстановления или неожиданная зависимость между компонентами отменяют внешнюю TX размеров.
-- Успех раскладки (`LabelViewApplyResult.Succeeded`) — только `AppliedValidated` всех целевых компонент с подтверждёнными предпочтениями. `PreferencesUnproven` не маскируется общим `Succeeded`. После regen читается `TextPosition`; `LeaderPathVerified` только если elbow и end прочитаны достоверно. Иначе прогноз полки не входит в post-Apply геометрию и остаётся в диагностике, но вид не становится Partial: доступная проверка — `TextPosition`. `DimensionResult.Partial` имеет `IsSuccess = true`, чтобы команда ленты не вернула `Result.Failed`.
+- Успех раскладки (`LabelViewApplyResult.Succeeded`) — только `AppliedValidated` всех целевых компонент. После regen читается `TextPosition`; `LeaderPathVerified` только если elbow и end прочитаны достоверно. Иначе прогноз полки не входит в post-Apply геометрию, но вид не становится Partial: доступная проверка — `TextPosition`. `DimensionResult.Partial` имеет `IsSuccess = true`, чтобы команда ленты не вернула `Result.Failed`.
 
 Порядок off-line записи: `DIM_LEADER = 1` → `HasLeader = true` только если сегментов ≤ 1 и не Revit 2019 → `TextPosition`.
 
 **Не поддерживается API (не заменять догадкой):** видимость выноски одного сегмента цепочки (в UI есть, в API нет); `HasLeader` / `LeaderEndPosition` / `Dimension.TextPosition` у многосегментной цепочки; отдельное включение выноски Long при общем `DIM_LEADER`; смена `DIM_LEADER_DISPLAY_CONDITION` и прочих параметров типа ради раскладки. Нативный путь полки на цепочке и сдвиг `TextPosition` сохраняемых размеров при `DIM_LEADER` 0→1 на хосте не подтверждены — если наблюдаются, остановить и описать факт, не обходить.
 
-Production-solver раскладки — существующий bounded search (`LabelGroupSolver`). OR-Tools/Z3 не подключаются без успешного spike.
+Раскладка текста — greedy по ранжированным слотам (`LabelBatchLayout`). OR-Tools/Z3 не подключаются.
 
 ---
 
@@ -98,4 +98,4 @@ Production-solver раскладки — существующий bounded search
 |---|---|
 | [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) | Алгоритм периметра: flood-fill поиск, фасадный пакет, наружная грань, отступ 1000 мм |
 | [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | Алгоритм помещений: границы чистовой отделки IFC, веса, слияние, отступы, фильтрация |
-| [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md) | Раскладка текста: snapshot → пул → граф → baseline/оптимизация → атомарный Apply |
+| [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md) | Раскладка текста: snapshot → пул слотов → greedy → атомарный Apply |

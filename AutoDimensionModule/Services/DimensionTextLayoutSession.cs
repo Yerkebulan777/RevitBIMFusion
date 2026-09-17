@@ -21,9 +21,9 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
     private readonly List<Outline> _placedOutlines = [];
     private readonly List<PendingText> _pending = [];
     private readonly Dictionary<LabelPoint, IReadOnlyList<LabelBox>> _obstacles = [];
-    private readonly DimensionLabelMetrics _metrics = new(viewScale);
+    private readonly Dictionary<ElementId, TextGlyphMetrics> _types = [];
     private readonly Dictionary<string, PendingText> _byKey = [];
-    private IReadOnlyList<LabelTextDiagnostic> _diagnostics = [];
+    private IReadOnlyList<LabelBox> _rejectedBoxes = [];
     private readonly List<LabelCandidate> _debugLeaders = [];
     private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, TextGlyphMetrics Metrics, IReadOnlyList<LabelBox> Obstacles, LabelCandidate Snapshot);
 
@@ -47,15 +47,12 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         {
             int index = order[sequence];
             DimensionSegment? segment = handles[index];
-            TextGlyphMetrics metrics = _metrics.Resolve(dimension, segment);
+            TextGlyphMetrics metrics = Resolve(dimension);
             XYZ origin = segment is null ? dimension.Origin : segment.Origin;
             double fitClearance = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.FitClearanceSheetMm, viewScale);
             LabelShiftSteps shifts = metrics.ShiftSteps;
             double orderTolerance = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.OrderToleranceSheetMm, viewScale);
-            var label = new LayoutLabel(_pending.Count, chainId, sequence, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), centers[index], alongPoint, new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset, fitClearance, 0, orderTolerance, chainKey, shifts.RowPitch, shifts.InnerAlong)
-            {
-                TerminalAlongStep = shifts.TerminalAlong
-            };
+            var label = new LayoutLabel(_pending.Count, chainId, sequence, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), centers[index], alongPoint, new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset, fitClearance, orderTolerance, chainKey, shifts.RowPitch, shifts.Along);
             LabelCandidate snapshot = LabelCandidates.Default(label);
             var pending = new PendingText(dimension, segment, label, metrics, obstacles, snapshot);
             _pending.Add(pending);
@@ -75,7 +72,16 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         var solveTime = Stopwatch.StartNew();
         LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles, TimeSpan.FromMilliseconds(LabelLayoutConfig.ViewBudgetMs));
         solveTime.Stop();
-        _diagnostics = result.Records;
+        var rejected = new List<LabelBox>();
+        foreach (LabelComponentPlan plan in result.Plans)
+        {
+            if (plan.RejectedBoxes is { } boxes)
+            {
+                rejected.AddRange(boxes);
+            }
+        }
+
+        _rejectedBoxes = rejected;
 
         var componentResults = new List<LabelApplyComponentResult>(result.Plans.Count);
         var applied = new List<LabelCandidate>();
@@ -92,7 +98,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         {
             if (abort)
             {
-                componentResults.Add(new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.NotApplied, plan.PreferencesUnproven, false, plan.TextKeys, UnprovenReason: plan.UnprovenReason, SearchStatus: plan.SearchStatus));
+                componentResults.Add(new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.NotApplied, false, plan.TextKeys, SearchStatus: plan.SearchStatus));
                 continue;
             }
 
@@ -126,34 +132,44 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             }
         }
 
-        string message = $"Раскладка: {_pending.Count} текстов, {solveTime.Elapsed.TotalMilliseconds:F1} мс расчёта, Apply {applyTime.Elapsed.TotalMilliseconds:F1} мс / {result.Plans.Count} комп., {result.VisitedNodes} узлов поиска, {result.LimitedGroups} групп с лимитом, {view.UnresolvedCount} текстов требуют проверки, Apply {(view.Succeeded ? "AppliedValidated" : view.Partial ? "частичный" : "отказ")}.";
-        foreach (LabelTextDiagnostic diagnostic in result.Records)
+        string message = $"Раскладка: {_pending.Count} текстов, {solveTime.Elapsed.TotalMilliseconds:F1} мс расчёта, Apply {applyTime.Elapsed.TotalMilliseconds:F1} мс / {result.Plans.Count} комп., {view.UnresolvedCount} текстов требуют проверки, Apply {(view.Succeeded ? "AppliedValidated" : view.Partial ? "частичный" : "отказ")}.";
+        foreach (LabelComponentPlan plan in result.Plans)
         {
-            if (diagnostic.RejectReason == LabelRejectReason.None && diagnostic.SelectedCandidate.Length == 0)
+            if (plan.RejectReason != LabelRejectReason.None)
             {
-                continue;
-            }
-
-            if (diagnostic.RejectReason != LabelRejectReason.None)
-            {
-                message += $" {diagnostic.TextKey}:{diagnostic.RejectReason}";
-            }
-        }
-        if (view.PreferencesUnproven)
-        {
-            foreach (LabelComponentPlan plan in result.Plans)
-            {
-                if (!plan.PreferencesUnproven)
-                {
-                    continue;
-                }
-
-                message += $" Компонента {plan.ComponentKey}: {plan.UnprovenReason}";
+                message += $" {plan.ComponentKey}:{plan.RejectReason}";
             }
         }
 
         LogManager.ResolveLogger().Write(DateTime.Now, view.Succeeded ? LogLevel.Information : LogLevel.Warning, nameof(DimensionTextLayoutSession), message, null);
         return view;
+    }
+
+    private TextGlyphMetrics Resolve(Dimension dimension)
+    {
+        DimensionType type = dimension.DimensionType;
+        if (_types.TryGetValue(type.Id, out TextGlyphMetrics cached))
+        {
+            return cached;
+        }
+
+        TextGlyphMetrics metrics = FromType(type, viewScale);
+        _types.Add(type.Id, metrics);
+        return metrics;
+    }
+
+    private static TextGlyphMetrics FromType(DimensionType dimensionType, int viewScale)
+    {
+        double glyphHeight = (dimensionType.get_Parameter(BuiltInParameter.TEXT_SIZE)?.AsDouble() ?? 0) * viewScale;
+        try
+        {
+            LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight, viewScale);
+            return new TextGlyphMetrics(metrics.ProxyWidth, metrics.ProxyHeight, metrics.BottomOffset);
+        }
+        catch (InvalidOperationException)
+        {
+            throw new InvalidOperationException($"Не читается TEXT_SIZE (или ≤ 0) у типа размера «{dimensionType.Name}».");
+        }
     }
 
     private LabelApplyComponentResult ApplyComponent(LabelComponentPlan plan, List<LabelCandidate> environment, List<LabelCandidate> validated)
@@ -165,7 +181,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         {
             if (!_byKey.TryGetValue(plan.TextKeys[i], out PendingText? pending))
             {
-                return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ApplyFailure, plan.PreferencesUnproven, false, plan.TextKeys, UnprovenReason: plan.UnprovenReason, SearchStatus: plan.SearchStatus, RejectReason: LabelRejectReason.ApplyMismatch);
+                return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ApplyFailure, false, plan.TextKeys, SearchStatus: plan.SearchStatus, RejectReason: LabelRejectReason.ApplyMismatch);
             }
 
             pendingItems[i] = pending;
@@ -398,12 +414,9 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             DrawOutline(doc, view, outline, cutZ, minLength, placed);
         }
 
-        foreach (LabelTextDiagnostic diagnostic in _diagnostics)
+        for (int i = 0; i < _rejectedBoxes.Count; i++)
         {
-            for (int i = 0; i < diagnostic.RejectedBoxes.Count; i++)
-            {
-                DrawBox(doc, view, diagnostic.RejectedBoxes[i], cutZ, minLength, rejected);
-            }
+            DrawBox(doc, view, _rejectedBoxes[i], cutZ, minLength, rejected);
         }
 
         foreach (IReadOnlyList<LabelBox> boxes in _obstacles.Values)

@@ -4,7 +4,7 @@ namespace AutoDimensionModule.Services.TextLayout;
 
 internal readonly record struct LabelMetrics(double GlyphHeight, double GlyphWidth, double ProxyWidth, double ProxyHeight, double BottomOffset);
 
-internal readonly record struct LabelShiftSteps(double TerminalAlong, double InnerAlong, double RowPitch);
+internal readonly record struct LabelShiftSteps(double Along, double RowPitch);
 
 internal static class LabelLayoutConfig
 {
@@ -21,37 +21,23 @@ internal static class LabelLayoutConfig
     internal const double GeometryToleranceFt = 1e-9;
     internal const double ApplyToleranceFt = 1e-4;
 
-    internal const int TerminalPhaseASteps = 5;
-    internal const int PreferredRows = 3;
-    internal const int ReserveRows = 6;
     internal const int MaxSearchSteps = 7;
-    internal const int RecoveryTerminalRows = 6;
     internal const int AlongShiftVariants = 3;
-
-    internal const int InitialCandidates = 16;
-    internal const int ExpandedCandidates = 48;
-    internal const int RecoveryCandidates = 72;
     internal const int MaxCandidatesPerLabel = 96;
-    internal const int SmallGroupSize = 24;
-    internal const int ComponentBudgetMs = 30;
     internal const int ViewBudgetMs = 500;
-    internal const long NodeLimit = 100_000;
     internal const long MaxPreparationChecks = 1_000_000;
 
     internal static double SheetMmToModelFt(double sheetMm, int viewScale) => UnitManager.MmToFoot(sheetMm * viewScale);
 
-    internal static double TerminalStep(double proxyWidth, double terminalGap) => (proxyWidth * AlongStepWidthFactor) + terminalGap;
+    internal static double InnerAlongStep(double proxyWidth) => proxyWidth * AlongStepWidthFactor;
 
     internal static double RowPitch(double proxyHeight, double rowGap) => proxyHeight + rowGap;
-
-    internal static double InnerAlongStep(double proxyWidth) => proxyWidth * AlongStepWidthFactor;
 
     internal static LabelShiftSteps CreateShiftSteps(double proxyWidth, double proxyHeight)
     {
         double along = InnerAlongStep(proxyWidth);
         double rowGap = proxyHeight * (RowPitchHeightFactor - 1);
-        double rowPitch = RowPitch(proxyHeight, rowGap);
-        return new LabelShiftSteps(along, along, rowPitch);
+        return new LabelShiftSteps(along, RowPitch(proxyHeight, rowGap));
     }
 
     internal static double DistanceFromDefault(double alongShift, double perpendicularShift, double alongStep, double rowPitch)
@@ -75,30 +61,13 @@ internal static class LabelLayoutConfig
     }
 }
 
-internal readonly record struct LabelSearchRange(string Name, int MaxRows, int MaxTerminalRows, int MaxTerminalSteps, int MaxCandidates)
+internal readonly record struct LabelSearchRange(int MaxRows, int MaxTerminalRows, int MaxTerminalSteps, int MaxCandidates)
 {
     internal int CandidateCap => Math.Min(MaxCandidates, LabelLayoutConfig.MaxCandidatesPerLabel);
 
-    internal static LabelSearchRange Standard { get; } = new(
-        "Standard",
-        LabelLayoutConfig.ReserveRows,
-        LabelLayoutConfig.PreferredRows,
-        LabelLayoutConfig.TerminalPhaseASteps,
-        LabelLayoutConfig.ExpandedCandidates);
-
-    internal static LabelSearchRange Recovery { get; } = new(
-        "Recovery",
-        LabelLayoutConfig.MaxSearchSteps,
-        LabelLayoutConfig.RecoveryTerminalRows,
-        LabelLayoutConfig.MaxSearchSteps,
-        LabelLayoutConfig.RecoveryCandidates);
-
-    internal static LabelSearchRange Wide { get; } = new(
-        "Wide",
+    internal static LabelSearchRange All { get; } = new(
         LabelLayoutConfig.MaxSearchSteps,
         LabelLayoutConfig.MaxSearchSteps,
         LabelLayoutConfig.MaxSearchSteps,
         LabelLayoutConfig.MaxCandidatesPerLabel);
-
-    internal static IReadOnlyList<LabelSearchRange> Stages { get; } = [Standard, Recovery, Wide];
 }

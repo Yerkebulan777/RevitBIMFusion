@@ -4,19 +4,6 @@ internal static class LabelApply
 {
     internal static bool HasStableKeys(LabelCandidate candidate) => candidate.TextKey.Contains(":") && candidate.CandidateKey.Contains(":");
 
-    internal static LabelCandidate Relocate(LabelCandidate intended, LabelPoint actual)
-    {
-        LabelPoint delta = actual - intended.Position;
-        return intended with
-        {
-            Position = actual,
-            Box = new LabelBox(intended.Box.MinX + delta.X, intended.Box.MinY + delta.Y, intended.Box.MaxX + delta.X, intended.Box.MaxY + delta.Y),
-            Elbow = intended.Elbow + delta,
-            End = intended.End + delta,
-            Quad = intended.TextQuad.Shift(delta),
-        };
-    }
-
     internal static LabelCandidate ObserveActual(LabelCandidate intended, LabelPoint actual, LabelPoint? elbow = null, LabelPoint? end = null)
     {
         LabelPoint delta = actual - intended.Position;
@@ -25,7 +12,6 @@ internal static class LabelApply
         {
             Position = actual,
             Box = new LabelBox(intended.Box.MinX + delta.X, intended.Box.MinY + delta.Y, intended.Box.MaxX + delta.X, intended.Box.MaxY + delta.Y),
-            Quad = intended.TextQuad.Shift(delta),
             Elbow = verified ? elbow ?? actual : actual,
             End = verified ? end ?? actual : actual,
             LeaderPathVerified = verified,
@@ -164,7 +150,13 @@ internal static class LabelApply
                 return Failed(plan, snapshots, actuals, plan.TextKeys, LabelRejectReason.RevitWriteFailure);
             }
 
-            return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.NotApplied, plan.PreferencesUnproven, false, unresolved, UnprovenReason: plan.UnprovenReason, SearchStatus: plan.SearchStatus, RejectReason: plan.RejectReason == LabelRejectReason.None ? LabelRejectReason.NoCandidate : plan.RejectReason);
+            return new LabelApplyComponentResult(
+                plan.ComponentKey,
+                LabelApplyStatus.NotApplied,
+                false,
+                unresolved,
+                SearchStatus: plan.SearchStatus,
+                RejectReason: plan.RejectReason == LabelRejectReason.None ? LabelRejectReason.NoCandidate : plan.RejectReason);
         }
 
         if (chosen.Count > 0 && !Preview(chosen, obstacles))
@@ -207,7 +199,7 @@ internal static class LabelApply
             return Failed(plan, snapshots, actuals, plan.TextKeys, LabelRejectReason.ApplyMismatch);
         }
 
-        return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.AppliedValidated, plan.PreferencesUnproven, false, [], leaderPathUnverified, plan.UnprovenReason, plan.SearchStatus);
+        return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.AppliedValidated, false, [], leaderPathUnverified, plan.SearchStatus);
     }
 
     internal static LabelApplyComponentResult ConfirmReset(
@@ -218,17 +210,16 @@ internal static class LabelApply
     {
         if (!resetCommitted || !ReadAll(actuals, snapshots.Count))
         {
-            return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ApplyFailure, plan.PreferencesUnproven, true, plan.TextKeys, SearchStatus: plan.SearchStatus, RejectReason: LabelRejectReason.RevitWriteFailure);
+            return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ApplyFailure, true, plan.TextKeys, SearchStatus: plan.SearchStatus, RejectReason: LabelRejectReason.RevitWriteFailure);
         }
 
-        return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ResetToStaff, false, false, plan.TextKeys, SearchStatus: plan.SearchStatus);
+        return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ResetToStaff, false, plan.TextKeys, SearchStatus: plan.SearchStatus);
     }
 
     internal static LabelViewApplyResult Summarize(IReadOnlyList<LabelApplyComponentResult> components, bool abortTransaction)
     {
         int unresolved = 0;
         int resetCount = 0;
-        bool unproven = false;
         bool anyFailure = false;
         bool anyNotApplied = false;
         bool anyApplied = false;
@@ -238,9 +229,8 @@ internal static class LabelApply
         for (int i = 0; i < components.Count; i++)
         {
             LabelApplyComponentResult component = components[i];
-            unproven |= component.PreferencesUnproven;
             restoreFailed |= component.RestoreFailed;
-            searchLimited |= IsSearchLimit(component.SearchStatus);
+            searchLimited |= component.SearchStatus == LabelSolveStatus.TimeLimit;
             if (component.Status == LabelApplyStatus.ApplyFailure)
             {
                 anyFailure = true;
@@ -264,80 +254,38 @@ internal static class LabelApply
 
         if (restoreFailed)
         {
-            return new LabelViewApplyResult(false, false, true, unresolved, unproven, "Раскладка отменена: не удалось восстановить исходное состояние или подтвердить геометрию между компонентами.", components);
+            return new LabelViewApplyResult(false, false, true, unresolved, "Раскладка отменена: не удалось восстановить исходное состояние или подтвердить геометрию между компонентами.", components);
         }
 
         if (anyFailure && anyApplied)
         {
-            return new LabelViewApplyResult(false, true, false, unresolved, unproven, "Часть компонент применена. Отклонённые компоненты восстановлены к исходным позициям.", components);
+            return new LabelViewApplyResult(false, true, false, unresolved, "Часть компонент применена. Отклонённые компоненты восстановлены к исходным позициям.", components);
         }
 
         if (anyFailure)
         {
-            return new LabelViewApplyResult(false, false, false, unresolved, unproven, "Не удалось применить раскладку размерного текста. Отклонённые компоненты восстановлены.", components);
+            return new LabelViewApplyResult(false, false, false, unresolved, "Не удалось применить раскладку размерного текста. Отклонённые компоненты восстановлены.", components);
         }
 
-        if (anyReset && !anyFailure && !anyNotApplied && !unproven)
+        if (anyReset && !anyFailure && !anyNotApplied)
         {
-            return new LabelViewApplyResult(false, true, false, 0, false, $"Для {resetCount} размерных подписей выполнен сброс в штатное положение Revit.", components);
+            return new LabelViewApplyResult(false, true, false, 0, $"Для {resetCount} размерных подписей выполнен сброс в штатное положение Revit.", components);
         }
 
-        if (components.Count == 0 || (anyApplied && !anyNotApplied && !anyReset && !unproven))
+        if (components.Count == 0 || (anyApplied && !anyNotApplied && !anyReset))
         {
-            return new LabelViewApplyResult(true, false, false, 0, false, string.Empty, components);
+            return new LabelViewApplyResult(true, false, false, 0, string.Empty, components);
         }
 
-        string message = unproven
-            ? UnprovenMessage(components)
-            : searchLimited
-                ? "Поиск раскладки остановился по лимиту времени или ресурсов. Отсутствие места не доказано."
-                : $"Для {unresolved} размерных подписей не найдено допустимое размещение.";
+        string message = searchLimited
+            ? "Поиск раскладки остановился по лимиту времени или ресурсов. Отсутствие места не доказано."
+            : $"Для {unresolved} размерных подписей не найдено допустимое размещение.";
         if (anyReset)
         {
             message += $" Для {resetCount} размерных подписей выполнен сброс в штатное положение Revit.";
         }
 
-        return new LabelViewApplyResult(false, true, false, unresolved, unproven, message, components);
-    }
-
-    private static string UnprovenMessage(IReadOnlyList<LabelApplyComponentResult> components)
-    {
-        var elements = new List<string>();
-        var details = new List<string>();
-        for (int i = 0; i < components.Count; i++)
-        {
-            LabelApplyComponentResult component = components[i];
-            if (!component.PreferencesUnproven)
-            {
-                continue;
-            }
-
-            string keys = component.UnresolvedTextKeys.Count > 0
-                ? string.Join(", ", component.UnresolvedTextKeys)
-                : component.ComponentKey;
-            if (keys.Length > 0)
-            {
-                elements.Add(keys);
-            }
-
-            if (component.UnprovenReason.Length > 0)
-            {
-                details.Add(component.UnprovenReason);
-            }
-        }
-
-        string message = "Раскладка применена с недоказанными предпочтениями стороны или фазы B.";
-        if (elements.Count > 0)
-        {
-            message += " Элементы: " + string.Join("; ", elements) + ".";
-        }
-
-        if (details.Count > 0)
-        {
-            message += " " + string.Join(" ", details);
-        }
-
-        return message;
+        return new LabelViewApplyResult(false, true, false, unresolved, message, components);
     }
 
     private static LabelApplyComponentResult Failed(
@@ -348,7 +296,7 @@ internal static class LabelApply
         LabelRejectReason reason)
     {
         bool restoreFailed = !Restored(snapshots, actuals);
-        return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ApplyFailure, plan.PreferencesUnproven, restoreFailed, unresolved, UnprovenReason: plan.UnprovenReason, SearchStatus: plan.SearchStatus, RejectReason: reason);
+        return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ApplyFailure, restoreFailed, unresolved, SearchStatus: plan.SearchStatus, RejectReason: reason);
     }
 
     private static bool ReadAll(IReadOnlyList<LabelCandidate?> actuals, int count)
@@ -368,9 +316,4 @@ internal static class LabelApply
 
         return true;
     }
-
-    private static bool IsSearchLimit(LabelSolveStatus status) =>
-        status is LabelSolveStatus.UnresolvedTimeLimit
-            or LabelSolveStatus.UnresolvedResourceLimit
-            or LabelSolveStatus.UnresolvedSearch;
 }

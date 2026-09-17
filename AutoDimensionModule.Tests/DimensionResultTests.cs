@@ -11,7 +11,7 @@ public sealed class DimensionResultTests
     {
         const string message = "Для 511 размерных подписей выполнен сброс в штатное положение Revit.";
         string[] keys = Enumerable.Range(0, 511).Select(i => $"c:{i}").ToArray();
-        var component = new LabelApplyComponentResult("g", LabelApplyStatus.ResetToStaff, false, false, keys);
+        var component = new LabelApplyComponentResult("g", LabelApplyStatus.ResetToStaff, false, keys);
         LabelViewApplyResult layout = LabelApply.Summarize([component], abortTransaction: false);
         DimensionResult result = DimensionResult.Partial(layout.Message);
 

@@ -1,6 +1,7 @@
 using System.Globalization;
 
 namespace AutoDimensionModule.Services.TextLayout;
+
 internal static class LabelCandidates
 {
     private readonly record struct Slot(double AlongShift, double PerpendicularShift, int Row, bool Fits, int Phase, int Step, int Side, LabelKind Kind);
@@ -9,17 +10,16 @@ internal static class LabelCandidates
     {
         public int CompareTo(SlotScore other)
         {
-            int order = LabelGroupSolver.ComparePreferencePrefix(
-                (OppositeSide, PhaseB, MovedFit, Distance, Distance, LeaderLength, AlongShift),
-                (other.OppositeSide, other.PhaseB, other.MovedFit, other.Distance, other.Distance, other.LeaderLength, other.AlongShift));
+            int order = (OppositeSide, PhaseB, MovedFit, Distance, Distance, LeaderLength, AlongShift)
+                .CompareTo((other.OppositeSide, other.PhaseB, other.MovedFit, other.Distance, other.Distance, other.LeaderLength, other.AlongShift));
             return order != 0 ? order : string.CompareOrdinal(CandidateKey, other.CandidateKey);
         }
     }
 
     internal static IReadOnlyList<LabelCandidate> Build(LayoutLabel label, LabelRole role, bool pinned = false, LabelSearchRange? range = null, Dictionary<string, LabelCandidate>? created = null)
     {
-        LabelSearchRange search = range ?? LabelSearchRange.Standard;
-        return Enumerate(label, role, pinned, search, created).Take(search.CandidateCap).ToArray();
+        LabelSearchRange search = range ?? LabelSearchRange.All;
+        return [.. Enumerate(label, role, pinned, search, created).Take(search.CandidateCap)];
     }
 
     internal static IEnumerable<LabelCandidate> Enumerate(LayoutLabel label, LabelRole role, bool pinned, LabelSearchRange range, Dictionary<string, LabelCandidate>? created)
@@ -61,31 +61,31 @@ internal static class LabelCandidates
         }
     }
 
-    internal static IReadOnlyList<LabelCandidate> Unranked(LayoutLabel label, LabelRole role, LabelSearchRange range)
-    {
-        var slots = new List<Slot>(Capacity(role.Kind, range, role.Escape));
-        Collect(slots, role, range);
-        return MaterializeAll(label, TextKey(label), slots, created: null);
-    }
-
     internal static LabelCandidate Default(LayoutLabel label) => Default(label, TextKey(label));
 
     private static LabelCandidate Default(LayoutLabel label, string textKey) => Create(label, textKey, label.DefaultPosition, 0, false, 0, 0, 1, LabelKind.Fit);
 
-    internal static double TerminalStep(LayoutLabel label) => label.TerminalAlongStep > 0
-        ? label.TerminalAlongStep
-        : LabelLayoutConfig.TerminalStep(label.Width, label.TerminalGap);
+    internal static double TerminalStep(LayoutLabel label) => label.AlongStep;
 
-    internal static IReadOnlyList<LabelCandidate> Ranked(IReadOnlyList<LabelCandidate> candidates, int max)
+    internal static int ComparePreference(LabelCandidate left, LabelCandidate right)
     {
-        var ordered = new List<LabelCandidate>(candidates);
-        ordered.Sort(LabelGroupSolver.ComparePreference);
-        if (ordered.Count > max)
-        {
-            ordered.RemoveRange(max, ordered.Count - max);
-        }
-
-        return ordered;
+        var leftScore = new SlotScore(
+            left.Side < 0 ? 1 : 0,
+            left.Kind == LabelKind.TerminalShort && left.Phase != 0 ? 1 : 0,
+            left.MovedFit,
+            left.DistanceFromDefault,
+            left.LeaderLength,
+            Math.Abs(left.AlongShift),
+            left.CandidateKey);
+        var rightScore = new SlotScore(
+            right.Side < 0 ? 1 : 0,
+            right.Kind == LabelKind.TerminalShort && right.Phase != 0 ? 1 : 0,
+            right.MovedFit,
+            right.DistanceFromDefault,
+            right.LeaderLength,
+            Math.Abs(right.AlongShift),
+            right.CandidateKey);
+        return leftScore.CompareTo(rightScore);
     }
 
     private static int Capacity(LabelKind kind, LabelSearchRange range, AlongEscape escape)
@@ -162,17 +162,6 @@ internal static class LabelCandidates
         }
     }
 
-    private static IReadOnlyList<LabelCandidate> MaterializeAll(LayoutLabel label, string textKey, List<Slot> slots, Dictionary<string, LabelCandidate>? created)
-    {
-        var all = new List<LabelCandidate>(slots.Count);
-        for (int i = 0; i < slots.Count; i++)
-        {
-            all.Add(Take(label, textKey, slots[i], created));
-        }
-
-        return all;
-    }
-
     private static LabelCandidate Take(LayoutLabel label, string textKey, Slot slot, Dictionary<string, LabelCandidate>? created)
     {
         LabelPoint position = Place(label, slot);
@@ -237,10 +226,7 @@ internal static class LabelCandidates
         var lowerRight = right - (up * label.BottomOffset);
         var topLeft = lowerLeft + (up * label.Height);
         var topRight = lowerRight + (up * label.Height);
-        var bottom = LabelBox.Between(lowerLeft, lowerRight);
-        var top = LabelBox.Between(topLeft, topRight);
-        var box = bottom.Union(top);
-        var quad = new LabelQuad(lowerLeft, lowerRight, topRight, topLeft);
+        var box = LabelBox.Between(lowerLeft, lowerRight).Union(LabelBox.Between(topLeft, topRight));
         var displacement = position - label.DefaultPosition;
         var alongShift = displacement.Dot(label.Along);
         var offset = Math.Abs(displacement.Dot(label.Normal));
@@ -250,7 +236,7 @@ internal static class LabelCandidates
         double alongCoordinate = position.Dot(label.Along);
         double alongStep = kind == LabelKind.TerminalShort ? TerminalStep(label) : label.AlongStep;
         double distance = LabelLayoutConfig.DistanceFromDefault(alongShift, offset, alongStep, label.Pitch);
-        return new LabelCandidate(position, box, label.Origin, elbow, end, moved, offset, movedFit, alongShift, row, label.ChainId, label.Sequence, alongCoordinate, phase, step, side, kind, textKey, candidateKey, quad, label.OrderTolerance, DistanceFromDefault: distance);
+        return new LabelCandidate(position, box, label.Origin, elbow, end, moved, movedFit, alongShift, row, label.ChainId, label.Sequence, alongCoordinate, phase, step, side, kind, textKey, candidateKey, label.OrderTolerance, DistanceFromDefault: distance);
     }
 
     internal static string TextKey(LayoutLabel label)
