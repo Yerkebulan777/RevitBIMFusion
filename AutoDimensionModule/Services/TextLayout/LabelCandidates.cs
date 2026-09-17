@@ -4,40 +4,26 @@ namespace AutoDimensionModule.Services.TextLayout;
 
 internal static class LabelCandidates
 {
-    private readonly record struct Slot(double AlongShift, double PerpendicularShift, int Row, bool Fits, int Phase, int Step, int Side, LabelKind Kind);
+    private readonly record struct Slot(double AlongShift, double PerpendicularShift, int Row, int Phase, int Step, int Side, LabelKind Kind);
 
-    private readonly record struct SlotScore(int OppositeSide, int PhaseB, int MovedFit, int Row, double Distance, double LeaderLength, double AlongShift, string CandidateKey) : IComparable<SlotScore>
+    private readonly record struct SlotScore(int OppositeSide, int PhaseB, int Row, double Distance, double LeaderLength, double AlongShift, string CandidateKey) : IComparable<SlotScore>
     {
         public int CompareTo(SlotScore other)
         {
-            int order = (OppositeSide, PhaseB, MovedFit, Row, Distance, LeaderLength, AlongShift)
-                .CompareTo((other.OppositeSide, other.PhaseB, other.MovedFit, other.Row, other.Distance, other.LeaderLength, other.AlongShift));
+            int order = (OppositeSide, PhaseB, Row, Distance, LeaderLength, AlongShift)
+                .CompareTo((other.OppositeSide, other.PhaseB, other.Row, other.Distance, other.LeaderLength, other.AlongShift));
             return order != 0 ? order : string.CompareOrdinal(CandidateKey, other.CandidateKey);
         }
     }
 
-    internal static IReadOnlyList<LabelCandidate> Build(LayoutLabel label, LabelRole role, bool pinned = false, LabelSearchRange? range = null, Dictionary<string, LabelCandidate>? created = null)
+    internal static IReadOnlyList<LabelCandidate> Build(LayoutLabel label, LabelRole role, LabelSearchRange? range = null, Dictionary<string, LabelCandidate>? created = null)
     {
         LabelSearchRange search = range ?? LabelSearchRange.All;
-        return [.. Enumerate(label, role, pinned, search, created).Take(search.CandidateCap)];
+        return [.. Enumerate(label, role, search, created).Take(search.CandidateCap)];
     }
 
-    internal static IEnumerable<LabelCandidate> Enumerate(LayoutLabel label, LabelRole role, bool pinned, LabelSearchRange range, Dictionary<string, LabelCandidate>? created)
+    internal static IEnumerable<LabelCandidate> Enumerate(LayoutLabel label, LabelRole role, LabelSearchRange range, Dictionary<string, LabelCandidate>? created)
     {
-        if (pinned)
-        {
-            if (created != null && created.TryGetValue(Key(1, 0, 0, 0, 0), out LabelCandidate? cached))
-            {
-                yield return cached;
-                yield break;
-            }
-
-            LabelCandidate staff = Default(label);
-            created?.Add(staff.CandidateKey, staff);
-            yield return staff;
-            yield break;
-        }
-
         var slots = new List<Slot>(Capacity(role.Kind, range, role.Escape));
         Collect(slots, role, range);
         string textKey = TextKey(label);
@@ -63,14 +49,13 @@ internal static class LabelCandidates
 
     internal static LabelCandidate Default(LayoutLabel label) => Default(label, TextKey(label));
 
-    private static LabelCandidate Default(LayoutLabel label, string textKey) => Create(label, textKey, label.DefaultPosition, 0, false, 0, 0, 1, LabelKind.Fit);
+    private static LabelCandidate Default(LayoutLabel label, string textKey) => Create(label, textKey, label.DefaultPosition, 0, 0, 0, 1, LabelKind.Fit);
 
     internal static int ComparePreference(LabelCandidate left, LabelCandidate right)
     {
         var leftScore = new SlotScore(
             left.Side < 0 ? 1 : 0,
             left.Kind == LabelKind.TerminalShort && left.Phase != 0 ? 1 : 0,
-            left.MovedFit,
             left.Row,
             left.DistanceFromDefault,
             left.LeaderLength,
@@ -79,7 +64,6 @@ internal static class LabelCandidates
         var rightScore = new SlotScore(
             right.Side < 0 ? 1 : 0,
             right.Kind == LabelKind.TerminalShort && right.Phase != 0 ? 1 : 0,
-            right.MovedFit,
             right.Row,
             right.DistanceFromDefault,
             right.LeaderLength,
@@ -96,18 +80,30 @@ internal static class LabelCandidates
             return (range.MaxTerminalSteps + (LabelLayoutConfig.RaisedAlongSteps * range.MaxTerminalRows)) * sides;
         }
 
-        return (4 * range.MaxRows * LabelLayoutConfig.RaisedAlongSteps) + (kind == LabelKind.Fit ? 1 : 0);
+        if (kind == LabelKind.Fit)
+        {
+            return 1;
+        }
+
+        return 4 * range.MaxRows * LabelLayoutConfig.RaisedAlongSteps;
     }
 
     private static void Collect(List<Slot> slots, LabelRole role, LabelSearchRange range)
     {
+        if (role.Kind == LabelKind.Fit)
+        {
+            slots.Add(new Slot(0, 0, 0, 0, 0, 1, LabelKind.Fit));
+            return;
+        }
+
         if (role.Kind == LabelKind.TerminalShort)
         {
             CollectTerminal(slots, role.Escape, range);
             return;
         }
 
-        CollectRows(slots, role.Kind, range);
+        AddSideRows(slots, 1, range);
+        AddSideRows(slots, -1, range);
     }
 
     private static void CollectTerminal(List<Slot> slots, AlongEscape escape, LabelSearchRange range)
@@ -130,34 +126,23 @@ internal static class LabelCandidates
     {
         if ((escape & AlongEscape.Negative) != 0)
         {
-            slots.Add(new Slot(-step, pitchRows, row, false, phase, step, 1, LabelKind.TerminalShort));
+            slots.Add(new Slot(-step, pitchRows, row, phase, step, 1, LabelKind.TerminalShort));
         }
 
         if ((escape & AlongEscape.Positive) != 0)
         {
-            slots.Add(new Slot(step, pitchRows, row, false, phase, step, 1, LabelKind.TerminalShort));
+            slots.Add(new Slot(step, pitchRows, row, phase, step, 1, LabelKind.TerminalShort));
         }
     }
 
-    private static void CollectRows(List<Slot> slots, LabelKind kind, LabelSearchRange range)
-    {
-        if (kind == LabelKind.Fit)
-        {
-            slots.Add(new Slot(0, 0, 0, false, 0, 0, 1, LabelKind.Fit));
-        }
-
-        AddSideRows(slots, kind, 1, range);
-        AddSideRows(slots, kind, -1, range);
-    }
-
-    private static void AddSideRows(List<Slot> slots, LabelKind kind, int side, LabelSearchRange range)
+    private static void AddSideRows(List<Slot> slots, int side, LabelSearchRange range)
     {
         for (int row = 1; row <= range.MaxRows; row++)
         {
             for (int step = 1; step <= LabelLayoutConfig.RaisedAlongSteps; step++)
             {
-                slots.Add(new Slot(-step, row * side, row, kind == LabelKind.Fit, 1, step, side, kind));
-                slots.Add(new Slot(step, row * side, row, kind == LabelKind.Fit, 1, step, side, kind));
+                slots.Add(new Slot(-step, row * side, row, 1, step, side, LabelKind.InnerShort));
+                slots.Add(new Slot(step, row * side, row, 1, step, side, LabelKind.InnerShort));
             }
         }
     }
@@ -171,7 +156,7 @@ internal static class LabelCandidates
             return cached;
         }
 
-        LabelCandidate candidate = Create(label, textKey, position, slot.Row, slot.Fits, slot.Phase, slot.Step, slot.Side, slot.Kind);
+        LabelCandidate candidate = Create(label, textKey, position, slot.Row, slot.Phase, slot.Step, slot.Side, slot.Kind);
         created?.Add(candidate.CandidateKey, candidate);
         return candidate;
     }
@@ -185,7 +170,6 @@ internal static class LabelCandidates
         return new SlotScore(
             slot.Side < 0 ? 1 : 0,
             slot.Kind == LabelKind.TerminalShort && slot.Phase != 0 ? 1 : 0,
-            slot.Fits && moved ? 1 : 0,
             slot.Row,
             LabelLayoutConfig.DistanceFromDefault(alongShift, offset, label.AlongStep, label.Pitch),
             moved ? LeaderLength(label, position) : 0,
@@ -220,7 +204,7 @@ internal static class LabelCandidates
         return (elbow - label.Origin).Length + (end - elbow).Length;
     }
 
-    private static LabelCandidate Create(LayoutLabel label, string textKey, LabelPoint position, int row, bool fits, int phase, int step, int side, LabelKind kind)
+    private static LabelCandidate Create(LayoutLabel label, string textKey, LabelPoint position, int row, int phase, int step, int side, LabelKind kind)
     {
         var up = new LabelPoint(-label.Along.Y, label.Along.X);
         Shelf(label, position, out LabelPoint left, out LabelPoint right, out LabelPoint elbow, out LabelPoint end);
@@ -234,11 +218,10 @@ internal static class LabelCandidates
         var alongShift = displacement.Dot(label.Along);
         var offset = Math.Abs(displacement.Dot(label.Normal));
         bool moved = offset > LabelLayoutConfig.GeometryToleranceFt || Math.Abs(alongShift) > LabelLayoutConfig.GeometryToleranceFt;
-        int movedFit = fits && moved ? 1 : 0;
         string candidateKey = Key(side, phase, row, step, alongShift);
         double alongCoordinate = position.Dot(label.Along);
         double distance = LabelLayoutConfig.DistanceFromDefault(alongShift, offset, label.AlongStep, label.Pitch);
-        return new LabelCandidate(position, box, label.Origin, elbow, end, moved, movedFit, alongShift, row, label.ChainId, label.Sequence, alongCoordinate, phase, step, side, kind, textKey, candidateKey, label.OrderTolerance, DistanceFromDefault: distance);
+        return new LabelCandidate(position, box, label.Origin, elbow, end, moved, alongShift, row, label.ChainId, label.Sequence, alongCoordinate, phase, step, side, kind, textKey, candidateKey, label.OrderTolerance, DistanceFromDefault: distance);
     }
 
     internal static string TextKey(LayoutLabel label)

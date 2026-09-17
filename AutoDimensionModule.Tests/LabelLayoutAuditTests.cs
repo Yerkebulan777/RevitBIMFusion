@@ -17,24 +17,23 @@ public sealed class LabelLayoutAuditTests
     }
 
     [Fact]
-    public void TwoOverlappingTextsMoveAtLeastOne()
+    public void TwoOverlappingFitsStayAtStaff()
     {
         LabelLayoutResult result = Run([Fit(0, 0), Fit(1, 0) with { ChainId = 1 }]);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.Contains(result.Placements, candidate => candidate!.HasLeader);
+        Assert.All(result.Placements, candidate => Assert.False(candidate!.HasLeader));
     }
 
     [Fact]
-    public void NextNearestIsChosenWhenClosestIsBlocked()
+    public void FitStaysAtStaffWhenObstacleCoversDefault()
     {
         LayoutLabel label = Fit(0, 0);
-        IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(label, new LabelRole(LabelKind.Fit, AlongEscape.None));
-        LabelCandidate staff = pool[0];
+        LabelCandidate staff = LabelCandidates.Default(label);
         LabelBox staffInterior = new(staff.Box.MinX + 0.2, staff.Box.MinY + 0.2, staff.Box.MaxX - 0.2, staff.Box.MaxY - 0.2);
-        LabelCandidate next = pool.First(candidate => candidate.CandidateKey != staff.CandidateKey && !LabelGeometry.IntersectsObstacle(candidate, staffInterior));
         LabelLayoutResult result = LabelBatchLayout.Run([label], [[staffInterior]], TimeSpan.FromMilliseconds(500));
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(next.CandidateKey, result.Placements[0]!.CandidateKey);
+        Assert.Equal(staff.CandidateKey, result.Placements[0]!.CandidateKey);
+        Assert.False(result.Placements[0]!.HasLeader);
     }
 
     [Fact]

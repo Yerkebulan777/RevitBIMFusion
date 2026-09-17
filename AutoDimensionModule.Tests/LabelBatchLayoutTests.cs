@@ -6,10 +6,10 @@ namespace AutoDimensionModule.Tests;
 public class LabelBatchLayoutTests
 {
     [Fact]
-    public void PinnedLongBuildReturnsOnlyStaffWithoutLeader()
+    public void FitPoolIsOnlyStaffWithoutLeader()
     {
         var label = Label(0, 0, 0, 10);
-        var candidates = LabelCandidates.Build(label, new LabelRole(LabelKind.Fit, AlongEscape.None), pinned: true);
+        var candidates = LabelCandidates.Build(label, new LabelRole(LabelKind.Fit, AlongEscape.None));
         Assert.Equal(LabelCandidates.Default(label), Assert.Single(candidates));
         Assert.False(candidates[0].HasLeader);
     }
@@ -35,11 +35,28 @@ public class LabelBatchLayoutTests
     }
 
     [Fact]
-    public void ConflictingLongMayLeaveStaff()
+    public void IsolatedShortStaysAtStaffWithoutLeader()
     {
-        var result = Run([Label(0, 0, 0, 10), Label(1, 0, 0, 10) with { ChainId = 1 }]);
+        LayoutLabel label = Label(0, 0, 0, 0.7);
+        var result = Run([label]);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.Contains(result.Placements, candidate => candidate!.HasLeader);
+        Assert.Equal(LabelCandidates.Default(label).Position, result.Placements[0]!.Position);
+        Assert.False(result.Placements[0]!.HasLeader);
+    }
+
+    [Fact]
+    public void FitStaysThenShortMovesAroundIt()
+    {
+        LayoutLabel[] labels =
+        [
+            Label(0, 0, 0, 10),
+            Label(1, 2, 0, 0.7) with { ChainId = 0, Sequence = 1, ChainKey = "c0" },
+        ];
+        var result = Run(labels);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.False(result.Placements[0]!.HasLeader);
+        Assert.Equal(LabelCandidates.Default(labels[0]).Position, result.Placements[0]!.Position);
+        Assert.True(result.Placements[1]!.HasLeader);
     }
 
     [Fact]

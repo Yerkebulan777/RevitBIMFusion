@@ -16,7 +16,6 @@ internal static class LabelBatchLayout
         internal readonly IReadOnlyList<LabelBox>[] ObstacleRejected = new IReadOnlyList<LabelBox>[labels.Count];
         internal readonly Dictionary<IReadOnlyList<LabelBox>, PlanXyIndex> Indexes = [];
         internal readonly Dictionary<string, LabelCandidate>[] Created = new Dictionary<string, LabelCandidate>[labels.Count];
-        internal readonly bool?[] DefaultObstacleClear = new bool?[labels.Count];
         internal readonly Stopwatch Preparation = Stopwatch.StartNew();
         internal readonly TimeSpan Deadline = budget;
         internal long Checks;
@@ -66,7 +65,7 @@ internal static class LabelBatchLayout
             return false;
         }
 
-        bool[] pinned = LabelClassifier.PinFreeLongs(batch.Labels, roles, batch.Defaults,
+        bool[] pinned = LabelClassifier.PinClear(batch.Labels, batch.Defaults,
             (i, candidate) => IsObstacleClear(batch, i, candidate),
             () => batch.Available <= TimeSpan.Zero || batch.Checks > LabelLayoutConfig.MaxPreparationChecks);
         for (var i = 0; i < batch.Labels.Count; i++)
@@ -113,14 +112,8 @@ internal static class LabelBatchLayout
 
     private static bool IsObstacleClear(Batch batch, int labelIndex, LabelCandidate candidate)
     {
-        bool isDefault = candidate.CandidateKey == batch.Defaults[labelIndex].CandidateKey;
-        if (isDefault && batch.DefaultObstacleClear[labelIndex] is { } cached)
-        {
-            return cached;
-        }
-
         var boxes = batch.Obstacles[labelIndex];
-        bool clear = batch.Indexes[boxes].Visit(candidate.Envelope.ToXy(), id =>
+        return batch.Indexes[boxes].Visit(candidate.Envelope.ToXy(), id =>
         {
             if (!boxes[id].Intersects(candidate.Envelope))
             {
@@ -131,13 +124,6 @@ internal static class LabelBatchLayout
             return batch.Checks <= LabelLayoutConfig.MaxPreparationChecks && batch.Available > TimeSpan.Zero
                 && !LabelGeometry.IntersectsObstacle(candidate, boxes[id]);
         });
-        // Только штатный кандидат проверяется и при закреплении, и при размещении.
-        if (isDefault && batch.Available > TimeSpan.Zero && batch.Checks <= LabelLayoutConfig.MaxPreparationChecks)
-        {
-            batch.DefaultObstacleClear[labelIndex] = clear;
-        }
-
-        return clear;
     }
 
     private static bool Place(Batch batch)
@@ -199,10 +185,21 @@ internal static class LabelBatchLayout
 
     private static bool PlaceLabel(Batch batch, int i, List<LabelCandidate> chain, PlanXyIndex placed)
     {
+        if (batch.Pinned[i])
+        {
+            LabelCandidate staff = batch.Defaults[i];
+            if (RespectsChainOrder(batch, staff, chain))
+            {
+                batch.Placements[i] = staff;
+            }
+
+            return batch.Available > TimeSpan.Zero;
+        }
+
         var rejected = new List<LabelBox>(8);
         batch.ObstacleRejected[i] = rejected;
         int validCount = 0;
-        var candidates = LabelCandidates.Enumerate(batch.Labels[i], batch.Roles[i], batch.Pinned[i], LabelSearchRange.All, batch.Created[i]);
+        var candidates = LabelCandidates.Enumerate(batch.Labels[i], batch.Roles[i], LabelSearchRange.All, batch.Created[i]);
         foreach (var candidate in candidates)
         {
             if (batch.Available <= TimeSpan.Zero)

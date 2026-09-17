@@ -62,8 +62,14 @@ public sealed class LabelTerminalShortTests
     public void BlockedPhaseAUsesPhaseB()
     {
         LayoutLabel label = Short(0, 0);
-        // WHY: режем интерьер Phase A, не ось выноски из начала — иначе любой Phase B тоже отсекается.
-        var blocked = new List<LabelBox>();
+        LabelBox staff = LabelCandidates.Default(label).Box;
+        double midX = (staff.MinX + staff.MaxX) * 0.5;
+        double midY = (staff.MinY + staff.MaxY) * 0.5;
+        // WHY: маленькая дыра в штатной рамке, чтобы короткий не закрепился, но лидеры Phase B не пересекли препятствие.
+        var blocked = new List<LabelBox>
+        {
+            new(midX - 0.1, midY - 0.1, midX + 0.1, midY + 0.1),
+        };
         foreach (LabelCandidate phaseA in PhaseA(Build(label)))
         {
             LabelBox box = phaseA.Box;
@@ -74,7 +80,7 @@ public sealed class LabelTerminalShortTests
         Assert.Equal(0, result.UnresolvedCount);
         Assert.Equal(1, result.Placements[0]!.Phase);
         Assert.True(result.Placements[0]!.Row >= 1);
-        Assert.Equal(label.Width / 2, Math.Abs(result.Placements[0]!.AlongShift), 9);
+        Assert.True(result.Placements[0]!.HasLeader);
     }
 
     private static List<LabelCandidate> PhaseA(IReadOnlyList<LabelCandidate> candidates) => [.. candidates.Where(candidate => candidate.Phase == 0)];

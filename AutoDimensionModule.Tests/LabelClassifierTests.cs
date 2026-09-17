@@ -104,34 +104,43 @@ public sealed class LabelClassifierTests
     }
 
     [Fact]
-    public void FreeLongIsPinnedWhenStaffClearsSnapshot()
+    public void FreeStaffIsPinnedWhenClear()
     {
         LayoutLabel[] labels = [Fit(0, x: 0), Short(1, x: 100)];
         bool[] pinned = Pin(labels, obstacles: EmptyObstacles(2));
         Assert.True(pinned[0]);
-        Assert.False(pinned[1]);
+        Assert.True(pinned[1]);
     }
 
     [Fact]
-    public void LongIsNotPinnedWhenStaffHitsObstacle()
+    public void FitIsPinnedEvenWhenStaffHitsObstacle()
     {
         LayoutLabel longLabel = Fit(0, x: 0);
         IReadOnlyList<IReadOnlyList<LabelBox>> obstacles = [[new LabelBox(-2, -2, 2, 2)]];
-        Assert.False(Pin([longLabel], obstacles)[0]);
+        Assert.True(Pin([longLabel], obstacles)[0]);
     }
 
     [Fact]
-    public void LongIsNotPinnedWhenStaffHitsNeighborOriginal()
+    public void ShortIsNotPinnedWhenStaffHitsObstacle()
+    {
+        LayoutLabel shortLabel = Short(0, x: 0);
+        IReadOnlyList<IReadOnlyList<LabelBox>> obstacles = [[new LabelBox(-2, -2, 2, 2)]];
+        Assert.False(Pin([shortLabel], obstacles)[0]);
+    }
+
+    [Fact]
+    public void OverlappingShortIsNotPinnedWhenFitStays()
     {
         LayoutLabel[] labels = [Fit(0, x: 0), Short(1, x: 0)];
-        Assert.False(Pin(labels, EmptyObstacles(2))[0]);
+        bool[] pinned = Pin(labels, EmptyObstacles(2));
+        Assert.True(pinned[0]);
+        Assert.False(pinned[1]);
     }
 
     private static bool[] Pin(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelBox>> obstacles)
     {
-        LabelRole[] roles = LabelClassifier.Classify(labels);
         LabelCandidate[] staff = [.. labels.Select(LabelCandidates.Default)];
-        return LabelClassifier.PinFreeLongs(labels, roles, staff,
+        return LabelClassifier.PinClear(labels, staff,
             (i, candidate) => !obstacles[i].Any(box => LabelGeometry.IntersectsObstacle(candidate, box)));
     }
 

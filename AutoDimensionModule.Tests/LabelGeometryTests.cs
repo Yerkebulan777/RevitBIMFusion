@@ -47,6 +47,6 @@ public sealed class LabelGeometryTests
     {
         var box = new LabelBox(minX, minY, maxX, maxY);
         var position = new LabelPoint((minX + maxX) * 0.5, (minY + maxY) * 0.5);
-        return new LabelCandidate(position, box, position, position, position, false, 0, 0, 0);
+        return new LabelCandidate(position, box, position, position, position, false, 0, 0);
     }
 }

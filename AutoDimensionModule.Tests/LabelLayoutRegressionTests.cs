@@ -33,9 +33,9 @@ public sealed class LabelLayoutRegressionTests
         LayoutLabel label = Label(0, 0);
         var role = new LabelRole(LabelKind.TerminalShort, AlongEscape.Both);
         var cache = new Dictionary<string, LabelCandidate>();
-        var first = LabelCandidates.Enumerate(label, role, false, LabelSearchRange.All, cache).Take(7).ToArray();
+        var first = LabelCandidates.Enumerate(label, role, LabelSearchRange.All, cache).Take(7).ToArray();
         Assert.Equal(7, cache.Count);
-        var second = LabelCandidates.Enumerate(label, role, false, LabelSearchRange.All, cache).Take(7).ToArray();
+        var second = LabelCandidates.Enumerate(label, role, LabelSearchRange.All, cache).Take(7).ToArray();
         Assert.Equal(7, cache.Count);
         for (int i = 0; i < first.Length; i++)
         {

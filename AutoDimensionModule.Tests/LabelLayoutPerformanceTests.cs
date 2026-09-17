@@ -44,11 +44,12 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void StaticChecksIncludePinningAndReuseDefaultResult()
+    public void FitDoesNotProbeObstaclesWhenStayingAtStaff()
     {
         LabelLayoutResult result = Run([Label(0, 0, 0, true)], [new LabelBox(-10000, -10000, 10000, 10000)]);
-        Assert.Equal(1, result.UnresolvedCount);
-        Assert.Equal(result.CandidateCount, result.ObstacleChecks);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.False(result.Placements[0]!.HasLeader);
+        Assert.Equal(0, result.ObstacleChecks);
         Assert.Equal(1, result.OversizedObstacleCount);
     }
 
@@ -121,16 +122,31 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
     {
         LabelRole[] roles = LabelClassifier.Classify(labels);
         LabelCandidate[] defaults = labels.Select(LabelCandidates.Default).ToArray();
-        bool[] pinned = Enumerable.Range(0, labels.Length).Select(i => roles[i].Kind == LabelKind.Fit
-            && !walls.Any(wall => LabelGeometry.IntersectsObstacle(defaults[i], wall))
-            && !defaults.Where((_, j) => i != j).Any(other => LabelGeometry.Conflicts(defaults[i], other))).ToArray();
-        int[] order = Enumerable.Range(0, labels.Length).OrderByDescending(i => pinned[i]).ThenBy(i => labels[i].ChainId).ThenBy(i => labels[i].Sequence).ThenBy(i => i).ToArray();
+        bool[] pinned = LabelClassifier.PinClear(labels, defaults,
+            (_, candidate) => !walls.Any(wall => LabelGeometry.IntersectsObstacle(candidate, wall)));
+        int[] order = Enumerable.Range(0, labels.Length)
+            .OrderByDescending(i => pinned[i])
+            .ThenBy(i => labels[i].ChainId)
+            .ThenBy(i => labels[i].Sequence)
+            .ThenBy(i => i)
+            .ToArray();
         var placed = new List<LabelCandidate>();
         var result = new LabelCandidate?[labels.Length];
         foreach (int i in order)
         {
+            if (pinned[i])
+            {
+                if (!placed.Any(other => LabelGeometry.ViolatesChainOrder(defaults[i], other)))
+                {
+                    result[i] = defaults[i];
+                    placed.Add(defaults[i]);
+                }
+
+                continue;
+            }
+
             var cache = new Dictionary<string, LabelCandidate> { [defaults[i].CandidateKey] = defaults[i] };
-            LabelCandidate? chosen = LabelCandidates.Enumerate(labels[i], roles[i], pinned[i], LabelSearchRange.All, cache)
+            LabelCandidate? chosen = LabelCandidates.Enumerate(labels[i], roles[i], LabelSearchRange.All, cache)
                 .Where(candidate => !walls.Any(wall => wall.Intersects(candidate.Envelope) && LabelGeometry.IntersectsObstacle(candidate, wall)))
                 .Take(LabelLayoutConfig.MaxCandidatesPerLabel)
                 .FirstOrDefault(candidate => !placed.Any(other => LabelGeometry.Blocks(candidate, other)));

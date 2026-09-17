@@ -20,7 +20,7 @@ public sealed class LabelPlacementProbeTests
     public void RaisedCandidatesShiftAlongByHalfWidthThenFullWidth()
     {
         var label = Label();
-        foreach (LabelKind kind in Enum.GetValues<LabelKind>())
+        foreach (LabelKind kind in new[] { LabelKind.InnerShort, LabelKind.TerminalShort })
         {
             var candidates = LabelCandidates.Build(label, new LabelRole(kind, AlongEscape.Both));
             LabelCandidate[] raised = [.. candidates.Where(candidate => candidate.Row > 0)];

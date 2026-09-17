@@ -31,9 +31,9 @@ public sealed class LabelCandidatesPoolTests
         LayoutLabel label = Label(LabelKind.TerminalShort);
         var role = new LabelRole(LabelKind.TerminalShort, AlongEscape.Both);
         var cache = new Dictionary<string, LabelCandidate>();
-        LabelCandidate[] first = [.. LabelCandidates.Enumerate(label, role, false, LabelSearchRange.All, cache).Take(7)];
+        LabelCandidate[] first = [.. LabelCandidates.Enumerate(label, role, LabelSearchRange.All, cache).Take(7)];
         Assert.Equal(7, cache.Count);
-        LabelCandidate[] second = [.. LabelCandidates.Enumerate(label, role, false, LabelSearchRange.All, cache).Take(7)];
+        LabelCandidate[] second = [.. LabelCandidates.Enumerate(label, role, LabelSearchRange.All, cache).Take(7)];
         Assert.Equal(7, cache.Count);
         for (int i = 0; i < first.Length; i++)
         {

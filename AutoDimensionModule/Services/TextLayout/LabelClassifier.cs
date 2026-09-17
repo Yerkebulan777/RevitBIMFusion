@@ -73,7 +73,7 @@ internal static class LabelClassifier
         return roles;
     }
 
-    internal static bool[] PinFreeLongs(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<LabelRole> roles, IReadOnlyList<LabelCandidate> staff, Func<int, LabelCandidate, bool> obstacleClear, Func<bool>? expired = null)
+    internal static bool[] PinClear(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<LabelCandidate> staff, Func<int, LabelCandidate, bool> obstacleClear, Func<bool>? expired = null)
     {
         var pinned = new bool[labels.Count];
         if (labels.Count == 0)
@@ -99,8 +99,9 @@ internal static class LabelClassifier
                 return pinned;
             }
 
-            if (roles[i].Kind != LabelKind.Fit)
+            if (IsFit(labels[i]))
             {
+                pinned[i] = true;
                 continue;
             }
 
