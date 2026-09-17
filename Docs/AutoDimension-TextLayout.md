@@ -8,7 +8,7 @@
 TransactionGroup
   Create TX: подготовка DIM_LEADER → Policy → TryCreate
   Snapshot (после Commit): Dimension / Segment → DTO
-  Solve (без TX): классификация → candidates → obstacles → LabelBatchLayout.Run
+  Solve (без TX): LabelBatchLayout.Run: классификация → общие индексы статики → порядок подписей → lazy greedy
   Apply TX: запись изменившихся TextPosition
   Assimilate
 ```
@@ -53,13 +53,17 @@ proxyHeight = glyphHeight + 2 × verticalClearance
 
 `Fit/Long`: `segmentLength >= proxyWidth + fitClearance`. Остальные — Short. Концы короткой группы — `TerminalShort` (`−U` / `+U`); внутренние — `InnerShort`. Одиночный Short — оба продольных направления. Исходно свободный Long не двигается ради Short.
 
-`LabelCandidates` строит слоты `LabelSearchRange.All` и отдаёт Top-K, свободные от статических препятствий. Cap не тратится на заблокированный префикс.
+`LabelCandidates` ранжирует слоты `LabelSearchRange.All`, но материализует `LabelCandidate` по одному. Поиск прекращается на первом допустимом кандидате. Cap 96 считается по кандидатам, прошедшим статические препятствия; заблокированный префикс его не расходует. Сортировка слотов и правила предпочтения сохранены.
 
 ---
 
 ## Greedy
 
-Порядок: закреплённые Long, затем `(ChainId, Sequence)`. Для каждой подписи — первый кандидат пула, который не `LabelGeometry.Blocks` уже выбранных. H/V решаются совместно в одном проходе.
+Порядок: закреплённые Long, затем `(ChainId, Sequence)`. Для каждой подписи — первый кандидат, прошедший статические препятствия, `ViolatesChainOrder` и геометрические конфликты. H/V решаются совместно в одном проходе.
+
+Статические `LabelSpatialIndex` разделяются по экземпляру списка препятствий и переиспользуются при закреплении FIT и greedy-поиске. Результат проверки штатного кандидата кэшируется. Порядок проверяется отдельно среди размещённых подписей той же цепочки, независимо от пересечения рамок. Отдельный incremental `LabelSpatialIndex` хранит полный `Envelope` выбранных текстов и выносок; запрос расширяется на геометрический допуск, затем вызывается прежний `Conflicts`.
+
+Метрики результата и итогового сообщения: `CandidateCount` — число реально созданных кандидатов, включая штатные и заблокированные; `ObstacleChecks` — точные проверки статических препятствий, включая закрепление FIT; `PlacedConflictChecks` — точные геометрические проверки размещённых подписей; `OversizedObstacleCount` — число крупных препятствий в уникальных статических индексах. Счётчики точных проверок не включают broad-phase сравнения рамок внутри индекса. Крупные объекты остаются в fallback-списке; проверка порядка по одной длинной цепочке по-прежнему может быть квадратичной.
 
 Статусы поиска: `Feasible`, `Unresolved`, `TimeLimit`. Причина отказа — `LabelRejectReason`. Apply: `NotApplied`, `AppliedValidated`, `ApplyFailure`. Успех вида — все целевые компоненты `AppliedValidated`. Неразрешимые остаются на штатной позиции Create (`NotApplied` → Partial). Abort группы — сбой записи `TextPosition` (`AbortGroup`).
 
@@ -88,5 +92,6 @@ proxyHeight = glyphHeight + 2 × verticalClearance
 | Классификация | `LabelClassifierTests` |
 | Пул слотов | `LabelCandidatesPoolTests` |
 | Greedy / audit | `LabelLayoutAuditTests`, `LabelBatchLayoutTests`, `LabelTerminalShortTests` |
+| Нагрузка / эквивалентность прежнему greedy / полнота индекса | `LabelLayoutPerformanceTests` |
 | Apply | `LabelApplyTests` |
 | Коллизии | `LabelGeometryTests`, `PlanHostObstaclePolicyTests` |

@@ -108,7 +108,9 @@ internal sealed record LabelLayoutResult(
     int UnresolvedCount,
     IReadOnlyList<LabelComponentPlan>? Components = null,
     long ObstacleChecks = 0,
-    int CandidateCount = 0)
+    int CandidateCount = 0,
+    long PlacedConflictChecks = 0,
+    int OversizedObstacleCount = 0)
 {
     internal IReadOnlyList<LabelComponentPlan> Plans => Components ?? [];
 }

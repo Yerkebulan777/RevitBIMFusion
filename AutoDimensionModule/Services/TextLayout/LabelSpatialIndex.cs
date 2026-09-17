@@ -9,6 +9,7 @@ internal sealed class LabelSpatialIndex(double cellSize)
     private readonly Dictionary<int, LabelBox> _boxes = [];
     private readonly List<int> _oversized = [];
     private readonly HashSet<int> _seen = [];
+    internal int OversizedCount => _oversized.Count;
     internal void Add(int id, LabelBox box)
     {
         _boxes.Add(id, box);

@@ -140,7 +140,8 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
 
         string message =
             $"Раскладка: {_pending.Count} текстов, create {createMs:F1} мс, snapshot {_snapshotMs:F1} мс / {_textReads} чтений, " +
-            $"{_solveMs:F1} мс расчёта / {result.CandidateCount} канд. / {result.ObstacleChecks} проверок, " +
+            $"{_solveMs:F1} мс расчёта / {result.CandidateCount} созданных канд. / {result.ObstacleChecks} проверок статики / " +
+            $"{result.PlacedConflictChecks} проверок размещённых / {result.OversizedObstacleCount} крупных препятствий, " +
             $"Apply {applyTime.Elapsed.TotalMilliseconds:F1} мс / {writes} записей / {result.Plans.Count} комп., TX 2, " +
             $"{layout.UnresolvedCount} текстов требуют проверки, Apply {(layout.Succeeded ? "AppliedValidated" : layout.Partial ? "частичный" : "отказ")}.";
         foreach (LabelComponentPlan plan in result.Plans)

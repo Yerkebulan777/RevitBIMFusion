@@ -71,7 +71,7 @@ internal static class LabelClassifier
         return roles;
     }
 
-    internal static bool[] PinFreeLongs(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<LabelRole> roles, IReadOnlyList<LabelCandidate> staff, IReadOnlyList<IReadOnlyList<LabelBox>> obstacles, Func<bool>? expired = null)
+    internal static bool[] PinFreeLongs(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<LabelRole> roles, IReadOnlyList<LabelCandidate> staff, Func<int, LabelCandidate, bool> obstacleClear, Func<bool>? expired = null)
     {
         var pinned = new bool[labels.Count];
         if (labels.Count == 0)
@@ -104,23 +104,11 @@ internal static class LabelClassifier
 
             LabelCandidate self = staff[i];
             LabelBox reach = self.Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt);
-            pinned[i] = !ObstacleHits(self, obstacles[i], expired)
+            pinned[i] = obstacleClear(i, self)
                 && index.Visit(reach, id => id == i || !LabelGeometry.Conflicts(self, staff[id]));
         }
 
         return pinned;
     }
 
-    private static bool ObstacleHits(LabelCandidate staff, IReadOnlyList<LabelBox> obstacles, Func<bool>? expired)
-    {
-        for (int i = 0; i < obstacles.Count; i++)
-        {
-            if (expired?.Invoke() == true || LabelGeometry.IntersectsObstacle(staff, obstacles[i]))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 }
