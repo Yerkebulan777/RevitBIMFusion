@@ -1,10 +1,8 @@
-using AutoDimensionModule.Services;
-
 namespace AutoDimensionModule.Services.TextLayout;
 
 internal static class LabelClassifier
 {
-    internal static bool IsFit(LayoutLabel label) => label.Length >= label.Width + label.FitClearance;
+    internal static bool IsFit(LayoutLabel label) => label.Length >= label.Width;
 
     internal static LabelRole[] Classify(IReadOnlyList<LayoutLabel> labels)
     {
@@ -46,75 +44,22 @@ internal static class LabelClassifier
 
             bool atStart = pos == 0 || labels[order[pos - 1]].ChainId != labels[idx].ChainId;
             bool atEnd = pos == order.Length - 1 || labels[order[pos + 1]].ChainId != labels[idx].ChainId;
-            bool prevFit = atStart || IsFit(labels[order[pos - 1]]);
-            bool nextFit = atEnd || IsFit(labels[order[pos + 1]]);
-            if (atStart && atEnd)
+            AlongEscape escape = AlongEscape.None;
+            if (atStart)
             {
-                roles[idx] = new LabelRole(LabelKind.TerminalShort, AlongEscape.Both);
+                escape |= AlongEscape.Negative;
             }
-            else if (atStart || (prevFit && !nextFit))
+
+            if (atEnd)
             {
-                roles[idx] = new LabelRole(LabelKind.TerminalShort, AlongEscape.Negative);
+                escape |= AlongEscape.Positive;
             }
-            else if (atEnd || (!prevFit && nextFit))
-            {
-                roles[idx] = new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive);
-            }
-            else if (prevFit)
-            {
-                roles[idx] = new LabelRole(LabelKind.TerminalShort, AlongEscape.Both);
-            }
-            else
-            {
-                roles[idx] = new LabelRole(LabelKind.InnerShort, AlongEscape.None);
-            }
+
+            roles[idx] = escape == AlongEscape.None
+                ? new LabelRole(LabelKind.InnerShort, AlongEscape.None)
+                : new LabelRole(LabelKind.TerminalShort, escape);
         }
 
         return roles;
     }
-
-    internal static bool[] PinClear(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<LabelCandidate> staff, Func<int, LabelCandidate, bool> obstacleClear, Func<bool>? expired = null)
-    {
-        var pinned = new bool[labels.Count];
-        if (labels.Count == 0)
-        {
-            return pinned;
-        }
-
-        var index = new PlanXyIndex(LabelLayoutConfig.SpatialCellSize(labels[0].Height));
-        for (int i = 0; i < labels.Count; i++)
-        {
-            if (expired?.Invoke() == true)
-            {
-                return pinned;
-            }
-
-            index.Add(i, staff[i].Envelope.ToXy());
-        }
-
-        for (int i = 0; i < labels.Count; i++)
-        {
-            if (expired?.Invoke() == true)
-            {
-                return pinned;
-            }
-
-            if (IsFit(labels[i]))
-            {
-                pinned[i] = true;
-                continue;
-            }
-
-            LabelCandidate self = staff[i];
-            LabelBox reach = self.Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt);
-            pinned[i] = obstacleClear(i, self)
-                && index.Visit(reach.ToXy(), id =>
-                    id == i
-                    || !staff[id].Envelope.Intersects(reach)
-                    || !LabelGeometry.Conflicts(self, staff[id]));
-        }
-
-        return pinned;
-    }
-
 }

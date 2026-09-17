@@ -11,8 +11,7 @@ internal static class LabelBatchLayout
         internal readonly IReadOnlyList<IReadOnlyList<LabelBox>> Obstacles = obstacles;
         internal readonly LabelCandidate[] Defaults = new LabelCandidate[labels.Count];
         internal readonly LabelCandidate? [] Placements = new LabelCandidate? [labels.Count];
-        internal readonly bool[] Pinned = new bool[labels.Count];
-        internal readonly LabelRole[] Roles = new LabelRole[labels.Count];
+        internal LabelRole[] Roles = [];
         internal readonly IReadOnlyList<LabelBox>[] ObstacleRejected = new IReadOnlyList<LabelBox>[labels.Count];
         internal readonly Dictionary<IReadOnlyList<LabelBox>, PlanXyIndex> Indexes = [];
         internal readonly Dictionary<string, LabelCandidate>[] Created = new Dictionary<string, LabelCandidate>[labels.Count];
@@ -59,19 +58,10 @@ internal static class LabelBatchLayout
             batch.ObstacleRejected[i] = [];
         }
 
-        LabelRole[] roles = LabelClassifier.Classify(batch.Labels);
+        batch.Roles = LabelClassifier.Classify(batch.Labels);
         if (!BuildObstacleIndexes(batch))
         {
             return false;
-        }
-
-        bool[] pinned = LabelClassifier.PinClear(batch.Labels, batch.Defaults,
-            (i, candidate) => IsObstacleClear(batch, i, candidate),
-            () => batch.Available <= TimeSpan.Zero || batch.Checks > LabelLayoutConfig.MaxPreparationChecks);
-        for (var i = 0; i < batch.Labels.Count; i++)
-        {
-            batch.Roles[i] = roles[i];
-            batch.Pinned[i] = pinned[i];
         }
 
         return batch.Available > TimeSpan.Zero && batch.Checks <= LabelLayoutConfig.MaxPreparationChecks;
@@ -136,10 +126,10 @@ internal static class LabelBatchLayout
 
         Array.Sort(order, (left, right) =>
         {
-            int pinned = batch.Pinned[right].CompareTo(batch.Pinned[left]);
-            if (pinned != 0)
+            int fit = LabelClassifier.IsFit(batch.Labels[right]).CompareTo(LabelClassifier.IsFit(batch.Labels[left]));
+            if (fit != 0)
             {
-                return pinned;
+                return fit;
             }
 
             int chain = batch.Labels[left].ChainId.CompareTo(batch.Labels[right].ChainId);
@@ -185,7 +175,7 @@ internal static class LabelBatchLayout
 
     private static bool PlaceLabel(Batch batch, int i, List<LabelCandidate> chain, PlanXyIndex placed)
     {
-        if (batch.Pinned[i])
+        if (LabelClassifier.IsFit(batch.Labels[i]))
         {
             LabelCandidate staff = batch.Defaults[i];
             if (RespectsChainOrder(batch, staff, chain))

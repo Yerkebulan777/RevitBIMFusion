@@ -145,9 +145,9 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
                     continue;
                 }
 
-                string reason = StationaryReason(candidate, applied, layout.AbortTransaction);
+                string reason = StationaryReason(applied, layout.AbortTransaction);
                 double lengthMm = label.Length * 304.8;
-                double fitMm = (label.Width + label.FitClearance) * 304.8;
+                double fitMm = label.Width * 304.8;
                 double shiftMm = shift * 304.8;
                 int number = label.Sequence + 1;
                 details.AppendLine($"  id={pending.Dimension.Id}, текст={number} по оси: L={lengthMm:F1} мм < порог={fitMm:F1} мм; сдвиг плана={shiftMm:F2} мм; {reason}.");
@@ -157,7 +157,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         return $" Помещаются={fit}; короткие={shortCount}; записан сдвиг={writes} (до Commit).\n" + details;
     }
 
-    private static string StationaryReason(LabelCandidate? candidate, LabelApplyComponentResult applied, bool abort)
+    private static string StationaryReason(LabelApplyComponentResult applied, bool abort)
     {
         if (abort)
         {
@@ -171,9 +171,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
                 : $"не применён; статус={applied.Status}, причина группы={applied.RejectReason}";
         }
 
-        return candidate is { HasLeader: false }
-            ? "сохранено исходное положение: короткий текст без коллизий закреплён"
-            : "сдвиг не превышает допуск записи TextPosition";
+        return "сдвиг не превышает допуск записи TextPosition";
     }
 
     private void Place(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
@@ -198,10 +196,9 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             DimensionSegment? segment = handles[index];
             TextGlyphMetrics metrics = Resolve(dimension);
             XYZ origin = segment is null ? dimension.Origin : segment.Origin;
-            double fitClearance = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.FitClearanceSheetMm, viewScale);
             LabelShiftSteps shifts = metrics.ShiftSteps;
             double orderTolerance = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.OrderToleranceSheetMm, viewScale);
-            var label = new LayoutLabel(_pending.Count, chainId, sequence, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), centers[index], alongPoint, new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset, fitClearance, orderTolerance, chainKey, shifts.RowPitch, shifts.Along)
+            var label = new LayoutLabel(_pending.Count, chainId, sequence, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), centers[index], alongPoint, new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset, orderTolerance, chainKey, shifts.RowPitch, shifts.Along)
             {
                 TextOffset = metrics.TextOffset,
             };

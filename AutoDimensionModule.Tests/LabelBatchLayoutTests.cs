@@ -35,13 +35,32 @@ public class LabelBatchLayoutTests
     }
 
     [Fact]
-    public void IsolatedShortStaysAtStaffWithoutLeader()
+    public void IsolatedShortMovesAlong()
     {
         LayoutLabel label = Label(0, 0, 0, 0.7);
         var result = Run([label]);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(LabelCandidates.Default(label).Position, result.Placements[0]!.Position);
+        Assert.True(result.Placements[0]!.HasLeader);
+        Assert.Equal(0, result.Placements[0]!.Phase);
+        Assert.True(Math.Abs(result.Placements[0]!.AlongShift) > 0);
+    }
+
+    [Fact]
+    public void IsolatedInteriorShortMovesPerpendicular()
+    {
+        LayoutLabel[] labels =
+        [
+            Label(0, 0, 0, 10) with { ChainId = 0, Sequence = 0, ChainKey = "c" },
+            Label(1, 12, 0, 0.7) with { ChainId = 0, Sequence = 1, ChainKey = "c" },
+            Label(2, 24, 0, 10) with { ChainId = 0, Sequence = 2, ChainKey = "c" },
+        ];
+        var result = Run(labels);
+        Assert.Equal(0, result.UnresolvedCount);
         Assert.False(result.Placements[0]!.HasLeader);
+        Assert.False(result.Placements[2]!.HasLeader);
+        Assert.True(result.Placements[1]!.HasLeader);
+        Assert.True(result.Placements[1]!.Row >= 1);
+        Assert.Equal(LabelKind.InnerShort, result.Placements[1]!.Kind);
     }
 
     [Fact]

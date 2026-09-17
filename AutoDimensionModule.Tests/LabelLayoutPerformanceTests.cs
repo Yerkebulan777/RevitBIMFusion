@@ -122,10 +122,8 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
     {
         LabelRole[] roles = LabelClassifier.Classify(labels);
         LabelCandidate[] defaults = labels.Select(LabelCandidates.Default).ToArray();
-        bool[] pinned = LabelClassifier.PinClear(labels, defaults,
-            (_, candidate) => !walls.Any(wall => LabelGeometry.IntersectsObstacle(candidate, wall)));
         int[] order = Enumerable.Range(0, labels.Length)
-            .OrderByDescending(i => pinned[i])
+            .OrderByDescending(i => LabelClassifier.IsFit(labels[i]))
             .ThenBy(i => labels[i].ChainId)
             .ThenBy(i => labels[i].Sequence)
             .ThenBy(i => i)
@@ -134,7 +132,7 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
         var result = new LabelCandidate?[labels.Length];
         foreach (int i in order)
         {
-            if (pinned[i])
+            if (LabelClassifier.IsFit(labels[i]))
             {
                 if (!placed.Any(other => LabelGeometry.ViolatesChainOrder(defaults[i], other)))
                 {
