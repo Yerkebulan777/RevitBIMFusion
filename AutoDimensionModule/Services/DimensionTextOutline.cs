@@ -1,10 +1,13 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Services.TextLayout;
 using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 // Габарит эталонного текста в модельных футах. TextPoint — низ середины глифа; Width/Height — уже с clearance; центр = TextPoint + Up × glyphHeight / 2.
 internal readonly record struct TextGlyphMetrics(double Width, double Height, double BottomOffset = 0)
 {
+    internal LabelShiftSteps ShiftSteps { get; } = LabelLayoutConfig.CreateShiftSteps(Width, Height);
+
     internal TextOutline CreateProxyOutline(XYZ textPoint, XYZ along)
     {
         XYZ axis = VectorHelper.CanonicalPlanAxis(along);

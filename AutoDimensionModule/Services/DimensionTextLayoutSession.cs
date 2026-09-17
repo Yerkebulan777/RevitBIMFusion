@@ -50,11 +50,12 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             TextGlyphMetrics metrics = _metrics.Resolve(dimension, segment);
             XYZ origin = segment is null ? dimension.Origin : segment.Origin;
             double fitClearance = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.FitClearanceSheetMm, viewScale);
-            double terminalGap = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.TerminalGapSheetMm, viewScale);
+            LabelShiftSteps shifts = metrics.ShiftSteps;
             double orderTolerance = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.OrderToleranceSheetMm, viewScale);
-            double rowPitch = LabelLayoutConfig.RowPitch(metrics.Height, LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.RowGapSheetMm, viewScale));
-            double innerAlongStep = LabelLayoutConfig.InnerAlongStep(metrics.Width, metrics.Height);
-            var label = new LayoutLabel(_pending.Count, chainId, sequence, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), centers[index], alongPoint, new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset, fitClearance, terminalGap, orderTolerance, chainKey, rowPitch, innerAlongStep);
+            var label = new LayoutLabel(_pending.Count, chainId, sequence, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), centers[index], alongPoint, new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset, fitClearance, 0, orderTolerance, chainKey, shifts.RowPitch, shifts.InnerAlong)
+            {
+                TerminalAlongStep = shifts.TerminalAlong
+            };
             LabelCandidate snapshot = LabelCandidates.Default(label);
             var pending = new PendingText(dimension, segment, label, metrics, obstacles, snapshot);
             _pending.Add(pending);

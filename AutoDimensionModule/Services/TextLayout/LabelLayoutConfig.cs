@@ -4,6 +4,8 @@ namespace AutoDimensionModule.Services.TextLayout;
 
 internal readonly record struct LabelMetrics(double GlyphHeight, double GlyphWidth, double ProxyWidth, double ProxyHeight, double BottomOffset);
 
+internal readonly record struct LabelShiftSteps(double TerminalAlong, double InnerAlong, double RowPitch);
+
 internal static class LabelLayoutConfig
 {
     internal const double FontAspectRatio = 0.75;
@@ -12,8 +14,8 @@ internal static class LabelLayoutConfig
     internal const double HorizontalClearanceSheetMm = 1.0;
     internal const double VerticalClearanceSheetMm = 1.0;
     internal const double FitClearanceSheetMm = 0.5;
-    internal const double TerminalGapSheetMm = 0.5;
-    internal const double RowGapSheetMm = 0.5;
+    internal const double AlongStepWidthFactor = 0.5;
+    internal const double RowPitchHeightFactor = 1.5;
     internal const double OrderToleranceSheetMm = 0.1;
 
     internal const double GeometryToleranceFt = 1e-9;
@@ -29,7 +31,6 @@ internal static class LabelLayoutConfig
     internal const int RecoveryTerminalSteps = 8;
     internal const int RecoveryWideTerminalSteps = 12;
     internal const int AlongShiftVariants = 3;
-    internal const double InnerAlongExtraFactor = 0.4;
 
     internal const int InitialCandidates = 16;
     internal const int ExpandedCandidates = 48;
@@ -44,11 +45,19 @@ internal static class LabelLayoutConfig
 
     internal static double SheetMmToModelFt(double sheetMm, int viewScale) => UnitManager.MmToFoot(sheetMm * viewScale);
 
-    internal static double TerminalStep(double proxyWidth, double terminalGap) => (proxyWidth * 0.5) + terminalGap;
+    internal static double TerminalStep(double proxyWidth, double terminalGap) => (proxyWidth * AlongStepWidthFactor) + terminalGap;
 
     internal static double RowPitch(double proxyHeight, double rowGap) => proxyHeight + rowGap;
 
-    internal static double InnerAlongStep(double proxyWidth, double proxyHeight) => proxyWidth + (proxyHeight * InnerAlongExtraFactor);
+    internal static double InnerAlongStep(double proxyWidth) => proxyWidth * AlongStepWidthFactor;
+
+    internal static LabelShiftSteps CreateShiftSteps(double proxyWidth, double proxyHeight)
+    {
+        double along = InnerAlongStep(proxyWidth);
+        double rowGap = proxyHeight * (RowPitchHeightFactor - 1);
+        double rowPitch = RowPitch(proxyHeight, rowGap);
+        return new LabelShiftSteps(along, along, rowPitch);
+    }
 
     internal static double DistanceFromDefault(double alongShift, double perpendicularShift, double alongStep, double rowPitch)
     {

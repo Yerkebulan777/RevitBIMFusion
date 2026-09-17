@@ -72,7 +72,9 @@ internal static class LabelCandidates
 
     private static LabelCandidate Default(LayoutLabel label, string textKey) => Create(label, textKey, label.DefaultPosition, 0, false, 0, 0, 1, LabelKind.Fit);
 
-    internal static double TerminalStep(LayoutLabel label) => LabelLayoutConfig.TerminalStep(label.Width, label.TerminalGap);
+    internal static double TerminalStep(LayoutLabel label) => label.TerminalAlongStep > 0
+        ? label.TerminalAlongStep
+        : LabelLayoutConfig.TerminalStep(label.Width, label.TerminalGap);
 
     internal static IReadOnlyList<LabelCandidate> Ranked(IReadOnlyList<LabelCandidate> candidates, int max)
     {
