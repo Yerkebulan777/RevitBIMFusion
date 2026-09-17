@@ -52,41 +52,5 @@ public sealed class LabelPlacementProbeTests
         Assert.Equal(1.5 * metrics.ProxyHeight, LabelLayoutConfig.CreateShiftSteps(metrics.ProxyWidth, metrics.ProxyHeight).RowPitch, 9);
     }
 
-#if DEBUG
-    [Fact]
-    public void DebugKeepsAllRejectedProbesBeforeSuccessfulPlacement()
-    {
-        var label = Label();
-        var role = new LabelRole(LabelKind.TerminalShort, AlongEscape.Both);
-        var staff = LabelCandidates.Build(label, role).Where(candidate => candidate.Phase == 0).ToArray();
-        var obstacles = staff.Select(candidate => new LabelBox(candidate.Box.MinX + 0.2, candidate.Box.MinY + 0.2, candidate.Box.MaxX - 0.2, candidate.Box.MaxY - 0.2)).ToArray();
-        var result = LabelBatchLayout.Run([label], [obstacles], TimeSpan.FromSeconds(5));
-        Assert.Equal(0, result.UnresolvedCount);
-        Assert.True(result.DebugRejectedBoxes.Count > 8);
-        Assert.All(staff, candidate => Assert.Contains(candidate.Box, result.DebugRejectedBoxes));
-        Assert.DoesNotContain(result.Placements[0]!.Box, result.DebugRejectedBoxes);
-    }
-
-    [Fact]
-    public void DebugKeepsRejectionsFromPlacedTextConflicts()
-    {
-        var first = Label() with { Length = 10 };
-        var second = first with { Id = 1, ChainId = 1 };
-        var result = LabelBatchLayout.Run([first, second], [[], []], TimeSpan.FromSeconds(5));
-        Assert.Equal(0, result.UnresolvedCount);
-        Assert.Contains(LabelCandidates.Default(second).Box, result.DebugRejectedBoxes);
-    }
-
-    [Fact]
-    public void DebugKeepsEveryProbeWhenAllPositionsAreBlocked()
-    {
-        var label = Label();
-        var role = new LabelRole(LabelKind.TerminalShort, AlongEscape.Both);
-        var candidates = LabelCandidates.Enumerate(label, role, false, LabelSearchRange.All, null).ToArray();
-        var result = LabelBatchLayout.Run([label], [[new LabelBox(-1000, -1000, 1000, 1000)]], TimeSpan.FromSeconds(5));
-        Assert.Equal(1, result.UnresolvedCount);
-        Assert.Equal(candidates.Select(candidate => candidate.Box), result.DebugRejectedBoxes);
-    }
-#endif
     private static LayoutLabel Label() => new(0, 0, 0, 0.7, new LabelPoint(10, 20), new LabelPoint(10, 20), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
 }

@@ -6,7 +6,6 @@ using AutoDimensionModule.Services.TextLayout;
 using AutoDimensionModule.Ui;
 using CommonUtils.Helpers;
 using RevitUtils.Helpers;
-using System.Diagnostics;
 
 namespace AutoDimensionModule.Core;
 
@@ -73,31 +72,30 @@ public static class PlanDimensionCoordinator
 
             if (TransactionHelper.TryTransactionGroup(doc, "Auto Dimension", () =>
                 {
-                    var createTime = Stopwatch.StartNew();
-                    DimensionTextLayoutSession layout = TransactionHelper.CreateTransaction(doc, "Create Dimensions", () =>
-                    {
+                    DimensionTextLayoutSession layout = DimensionRunProfile.Time(
+                        "dimension creation",
+                        () => TransactionHelper.CreateTransaction(doc, "Create Dimensions", () =>
+                        {
 #if DEBUG
-                        DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: DimensionTextLayoutSession.DebugStyleNames);
+                            DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: DimensionTextLayoutSession.DebugStyleNames);
 #endif
-                        _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.HorizontalType);
-                        _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.VerticalType);
+                            _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.HorizontalType);
+                            _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.VerticalType);
 
-                        List<TextOutline> lockedOutlines = ExistingLinearDimensionPolicy.Apply(view);
-                        var session = new DimensionTextLayoutSession(view.Scale, hosts, lockedOutlines);
-                        DimensionRunProfile.Time(
-                            "PlanLineDimensioner",
-                            () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines));
-                        return session;
-                    });
-                    createTime.Stop();
-                    DimensionRunProfile.Note("dimension creation " + createTime.Elapsed.TotalMilliseconds.ToString("F1") + " мс");
+                            List<TextOutline> lockedOutlines = ExistingLinearDimensionPolicy.Apply(view);
+                            var session = new DimensionTextLayoutSession(view.Scale, hosts, lockedOutlines);
+                            DimensionRunProfile.Time(
+                                "PlanLineDimensioner",
+                                () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines));
+                            return session;
+                        }));
 
                     DimensionRunProfile.Time("text.Snapshot", layout.Snapshot);
                     LabelLayoutResult solved = DimensionRunProfile.Time("text.Solve", layout.Solve);
                     layoutResult = DimensionRunProfile.Time(
                         "text.Apply",
                         () => TransactionHelper.CreateTransaction(doc, "Apply Dimension Text", () =>
-                            layout.Apply(view, solved, createTime.Elapsed.TotalMilliseconds)));
+                            layout.Apply(view, solved)));
                     return !layoutResult.AbortTransaction;
                 }))
             {

@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using CommonUtils.Logging;
-using Microsoft.Extensions.Logging;
 using AutoDimensionModule.Services;
 
 namespace AutoDimensionModule.Services.TextLayout;
@@ -25,9 +23,6 @@ internal static class LabelBatchLayout
         internal long PlacedConflictChecks;
         internal int OversizedObstacleCount;
         internal LabelSolveStatus Status = LabelSolveStatus.Feasible;
-#if DEBUG
-        internal readonly List<LabelBox> DebugRejectedBoxes = [];
-#endif
 
         internal TimeSpan Available
         {
@@ -47,7 +42,6 @@ internal static class LabelBatchLayout
             return new LabelLayoutResult(batch.Placements, 0, []);
         }
 
-        LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(LabelBatchLayout), "Layout: " + labels.Count + " labels", null);
         if (!Classify(batch) || !Place(batch))
         {
             batch.Status = LabelSolveStatus.TimeLimit;
@@ -241,9 +235,6 @@ internal static class LabelBatchLayout
             {
                 rejected.Add(candidate.Box);
             }
-#if DEBUG
-            batch.DebugRejectedBoxes.Add(candidate.Box);
-#endif
 
             // Лимит относится к свободным от статики кандидатам, как в прежнем Top-K.
             if (validCount == LabelSearchRange.All.CandidateCap)
@@ -333,11 +324,6 @@ internal static class LabelBatchLayout
             candidateCount += batch.Created[i]?.Count ?? 0;
         }
 
-        return new LabelLayoutResult(batch.Placements, unresolved, components, batch.Checks, candidateCount, batch.PlacedConflictChecks, batch.OversizedObstacleCount)
-        {
-#if DEBUG
-            DebugRejectedBoxes = batch.DebugRejectedBoxes,
-#endif
-        };
+        return new LabelLayoutResult(batch.Placements, unresolved, components, batch.Checks, candidateCount, batch.PlacedConflictChecks, batch.OversizedObstacleCount);
     }
 }

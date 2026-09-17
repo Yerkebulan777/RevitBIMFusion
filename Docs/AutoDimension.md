@@ -9,7 +9,7 @@ Ribbon **Auto Dimension** → диалог выбора типов размер�
 
 Результат выполнения:
 - Размеры выбранных типов по найденным элементам помещений и периметра.
-- В Debug-сборке — AABB эталона коллизий текста (`11 DIM Proxy`) и рамки размещённого текста (`11 DIM Place`, вес 1). Прошлые debug-линии этих стилей удаляются при новом запуске. В Release debug-геометрия не создаётся и прошлые debug-линии не сканируются.
+- В Debug-сборке — AABB эталона коллизий текста (`DetailLine` стиля `11 DIM Proxy`, вес 5). Прошлые debug-линии `11 DIM *` удаляются при новом запуске. В Release debug-геометрия не создаётся и прошлые debug-линии не сканируются.
 - Выделение элементов наружного периметра на виде (`Selection.SetElementIds`).
 
 Итог раскладки (`LabelApply.Summarize` → `ToDimensionResult`) остаётся честным: вид — `Succeeded` / `Partial` / abort. `DimensionResult.Partial` при этом `IsSuccess = true`: TX размеров закоммичена, команда ленты возвращает `Result.Succeeded`, без error report. `Result.Failed` — только `Failure`. `Result.Cancelled` — отмена диалога.

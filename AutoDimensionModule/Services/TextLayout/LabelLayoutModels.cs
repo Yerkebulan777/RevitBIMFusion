@@ -116,7 +116,4 @@ internal sealed record LabelLayoutResult(
     int OversizedObstacleCount = 0)
 {
     internal IReadOnlyList<LabelComponentPlan> Plans => Components ?? [];
-#if DEBUG
-    internal IReadOnlyList<LabelBox> DebugRejectedBoxes { get; init; } = [];
-#endif
 }

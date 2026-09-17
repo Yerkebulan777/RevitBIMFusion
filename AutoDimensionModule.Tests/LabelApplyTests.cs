@@ -35,6 +35,22 @@ public sealed class LabelApplyTests
     }
 
     [Fact]
+    public void SummarizeMessageNamesObstacleWithoutKeys()
+    {
+        LabelViewApplyResult layout = LabelApply.Summarize(
+            [
+                new LabelApplyComponentResult("g", LabelApplyStatus.AppliedValidated, false, []),
+                new LabelApplyComponentResult("uid:geom", LabelApplyStatus.NotApplied, false, ["b:0", "b:1", "b:2"], LabelSolveStatus.Unresolved, LabelRejectReason.ObstacleBlocked),
+            ],
+            abortTransaction: false);
+        Assert.Contains("препятствие", layout.Message, StringComparison.Ordinal);
+        Assert.Contains("3", layout.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("uid", layout.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain('|', layout.Message);
+        Assert.True(layout.Partial);
+    }
+
+    [Fact]
     public void SuccessfulApplyIsValidated()
     {
         var result = new LabelApplyComponentResult("g", LabelApplyStatus.AppliedValidated, false, []);

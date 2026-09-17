@@ -10,24 +10,31 @@ internal static class LabelApply
         bool anyApplied = false;
         bool abort = abortTransaction;
         bool searchLimited = false;
+        LabelRejectReason blockedReason = LabelRejectReason.None;
         for (int i = 0; i < components.Count; i++)
         {
             LabelApplyComponentResult component = components[i];
             abort |= component.AbortGroup;
             searchLimited |= component.SearchStatus == LabelSolveStatus.TimeLimit;
+            if (component.Status == LabelApplyStatus.AppliedValidated)
+            {
+                anyApplied = true;
+                continue;
+            }
+
+            unresolved += component.UnresolvedTextKeys.Count;
+            if (blockedReason == LabelRejectReason.None)
+            {
+                blockedReason = component.RejectReason;
+            }
+
             if (component.Status == LabelApplyStatus.ApplyFailure)
             {
                 anyFailure = true;
-                unresolved += component.UnresolvedTextKeys.Count;
-            }
-            else if (component.Status == LabelApplyStatus.NotApplied)
-            {
-                anyNotApplied = true;
-                unresolved += component.UnresolvedTextKeys.Count;
             }
             else
             {
-                anyApplied = true;
+                anyNotApplied = true;
             }
         }
 
@@ -53,7 +60,22 @@ internal static class LabelApply
 
         string message = searchLimited
             ? "Поиск раскладки остановился по лимиту времени или ресурсов. Отсутствие места не доказано."
-            : $"Для {unresolved} размерных подписей не найдено допустимое размещение.";
+            : BlockedMessage(unresolved, blockedReason);
         return new LabelViewApplyResult(false, true, false, unresolved, message, components);
+    }
+
+    private static string BlockedMessage(int unresolved, LabelRejectReason reason)
+    {
+        string text = "Для " + unresolved + " размерных подписей не найдено допустимое размещение";
+        return reason switch
+        {
+            LabelRejectReason.ObstacleBlocked => text + " (препятствие).",
+            LabelRejectReason.PairConflict => text + " (конфликт текстов).",
+            LabelRejectReason.OrderConstraint => text + " (порядок цепочки).",
+            LabelRejectReason.NoCandidate => text + " (нет слота).",
+            LabelRejectReason.ApplyMismatch => text + " (сбой ключей).",
+            LabelRejectReason.RevitWriteFailure => text + " (не записан TextPosition).",
+            _ => text + ".",
+        };
     }
 }

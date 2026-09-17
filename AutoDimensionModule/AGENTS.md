@@ -2,7 +2,7 @@
 
 > Стиль: [`STYLEGUIDE.md`](../STYLEGUIDE.md). Алгоритм: [`Docs/AutoDimension.md`](../Docs/AutoDimension.md) (обзор), [`AutoDimension-Perimeter.md`](../Docs/AutoDimension-Perimeter.md) (периметр), [`AutoDimension-Rooms.md`](../Docs/AutoDimension-Rooms.md) (помещения), [`AutoDimension-TextLayout.md`](../Docs/AutoDimension-TextLayout.md) (раскладка текста).
 
-Ribbon: размеры на активном Floor Plan; в Debug-сборке — тонкие `DetailLine` (стили `11 DIM Place` / `11 DIM Proxy`; вес `PlanDebugLineHelper.ThinWeight` = 1) и выделение элементов offset-сторон периметра (прошлые debug-линии снимаются). В Release debug-геометрия не создаётся. Состав debug-линий, порядок цепочек и критичный контракт Revit API — `Docs/AutoDimension.md`.
+Ribbon: размеры на активном Floor Plan; в Debug-сборке — AABB эталона коллизий текста (`DetailLine` стиля `11 DIM Proxy`, вес 5) и выделение элементов offset-сторон периметра (прошлые debug-линии `11 DIM *` снимаются). В Release debug-геометрия не создаётся. Состав debug-линий, порядок цепочек и критичный контракт Revit API — `Docs/AutoDimension.md`.
 
 ## Структура
 
