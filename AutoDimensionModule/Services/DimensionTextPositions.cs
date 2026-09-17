@@ -21,16 +21,15 @@ internal static class DimensionTextPositions
         }
     }
 
-    internal static bool TryReadLayoutSegments(
-        Dimension dimension,
-        List<TextLayoutSegment> segments,
-        List<DimensionSegment?>? handles)
+    internal static bool TryReadLayoutSegments(Dimension dimension, List<TextLayoutSegment> segments, List<DimensionSegment?>? handles, out int textPositionReads)
     {
         double cutZ = PlanDimensionSettings.CutZ;
         bool anySegment = false;
+        textPositionReads = 0;
         foreach (DimensionSegment segment in dimension.Segments)
         {
             anySegment = true;
+            textPositionReads++;
             if (!TryRead(dimension, segment, out XYZ position) || !segment.Value.HasValue)
             {
                 continue;
@@ -47,9 +46,13 @@ internal static class DimensionTextPositions
         }
 
         // WHY: у цепочки Dimension.Value бросает тот же InvalidOperationException, что и IsLocked / TextPosition.
-        if (anySegment
-            || !dimension.Value.HasValue
-            || !TryRead(dimension, segment: null, out XYZ whole))
+        if (anySegment || !dimension.Value.HasValue)
+        {
+            return false;
+        }
+
+        textPositionReads++;
+        if (!TryRead(dimension, segment: null, out XYZ whole))
         {
             return false;
         }
