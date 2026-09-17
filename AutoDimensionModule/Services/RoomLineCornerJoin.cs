@@ -18,4 +18,11 @@ internal static class RoomLineCornerJoin
         XYZ elevation = XYZ.BasisZ * cutZ;
         return alongVector + offsetVector + elevation;
     }
+
+    internal static XyBox PaddedEnvelope(AxisSpan span, double pad)
+    {
+        XYZ start = PointAt(span, span.AlongMin);
+        XYZ end = PointAt(span, span.AlongMax);
+        return XyBox.FromCorners(start.X, start.Y, end.X, end.Y, pad);
+    }
 }

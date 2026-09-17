@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Services;
 
 namespace AutoDimensionModule.Services.TextLayout;
 
@@ -16,6 +17,8 @@ internal readonly record struct LabelPoint(double X, double Y)
 
 internal readonly record struct LabelBox(double MinX, double MinY, double MaxX, double MaxY)
 {
+    internal XyBox ToXy() => new(MinX, MinY, MaxX, MaxY);
+
     internal bool Intersects(LabelBox other) =>
         MinX + LabelLayoutConfig.GeometryToleranceFt < other.MaxX
         && MaxX - LabelLayoutConfig.GeometryToleranceFt > other.MinX

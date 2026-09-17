@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
 using Xunit;
 using Xunit.Abstractions;
@@ -54,7 +55,7 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
     [Fact]
     public void IncrementalIndexFindsEveryExactConflictIncludingLeaders()
     {
-        var index = LabelSpatialIndex.ForLabels(1);
+        var index = new PlanXyIndex(LabelLayoutConfig.SpatialCellSize(1));
         var placed = new List<LabelCandidate>();
         var random = new Random(881);
         for (int i = 0; i < 250; i++)
@@ -67,7 +68,7 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
             };
             LabelCandidate candidate = LabelCandidates.Build(label, new LabelRole(LabelKind.InnerShort, AlongEscape.None))[i % 20];
             var found = new HashSet<int>();
-            index.Visit(candidate.Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt), id =>
+            _ = index.Visit(candidate.Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt).ToXy(), id =>
             {
                 Assert.True(found.Add(id));
                 return true;
@@ -79,7 +80,7 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
                     Assert.Contains(j, found);
                 }
             }
-            index.Add(i, candidate.Envelope);
+            index.Add(i, candidate.Envelope.ToXy());
             placed.Add(candidate);
         }
         Assert.True(index.OversizedCount > 0);

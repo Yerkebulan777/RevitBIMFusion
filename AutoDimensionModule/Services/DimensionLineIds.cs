@@ -12,11 +12,45 @@ internal static class DimensionLineIds
 
     internal readonly record struct BoundSegment(XYZ Start, XYZ End, long Id);
 
+    internal sealed class NeighborEndIndex
+    {
+        private readonly IReadOnlyList<BoundSegment> _neighbors;
+        private readonly PlanXyIndex _index;
+
+        public NeighborEndIndex(IReadOnlyList<BoundSegment> neighbors)
+        {
+            _neighbors = neighbors;
+            _index = new PlanXyIndex(1);
+            for (int i = 0; i < neighbors.Count; i++)
+            {
+                BoundSegment neighbor = neighbors[i];
+                if (neighbor.Id == 0)
+                {
+                    continue;
+                }
+
+                _index.Add(
+                    i,
+                    XyBox.FromCorners(
+                        neighbor.Start.X,
+                        neighbor.Start.Y,
+                        neighbor.End.X,
+                        neighbor.End.Y,
+                        EndpointJoin));
+            }
+        }
+
+        internal void CollectNear(XYZ point, Action<BoundSegment> visitor) =>
+            _index.Visit(
+                XyBox.Around(point.X, point.Y, EndpointJoin),
+                index => visitor(_neighbors[index]));
+    }
+
     // Стадия 07: BoundId ∪ перпендикулярные finish-стыки ∪ outline-port.
     internal static IReadOnlyList<long> CollectRoom(
         RoomLineCornerJoin.AxisSpan line,
         IReadOnlyList<BoundSegment> ownSegments,
-        IReadOnlyList<BoundSegment> neighbors,
+        NeighborEndIndex neighbors,
         double pad,
         Func<RoomLineCornerJoin.AxisSpan, double, IReadOnlyList<long>>? outlineIds = null)
     {
@@ -30,49 +64,40 @@ internal static class DimensionLineIds
         }
 
         AddPerpendicularEndIds(ownSegments, neighbors, ids);
-        MergeOutline(ids, line, pad, outlineIds);
+        if (outlineIds is not null)
+        {
+            foreach (long id in outlineIds(line, pad))
+            {
+                _ = ids.Add(id);
+            }
+        }
+
         return [.. ids];
-    }
-
-    private static void MergeOutline(
-        SortedSet<long> ids,
-        RoomLineCornerJoin.AxisSpan line,
-        double pad,
-        Func<RoomLineCornerJoin.AxisSpan, double, IReadOnlyList<long>>? outlineIds)
-    {
-        if (outlineIds is null)
-        {
-            return;
-        }
-
-        foreach (long id in outlineIds(line, pad))
-        {
-            _ = ids.Add(id);
-        }
     }
 
     // Стык исходных finish (до offset): ось поперечной стены после inward-сдвига часто лежит
     // за AlongMin/AlongMax и не проходит Outline — BoundId угла всё равно нужен для размера.
     private static void AddPerpendicularEndIds(
         IReadOnlyList<BoundSegment> ownSegments,
-        IReadOnlyList<BoundSegment> neighbors,
+        NeighborEndIndex neighbors,
         SortedSet<long> ids)
     {
         foreach (BoundSegment own in ownSegments)
         {
-            foreach (BoundSegment neighbor in neighbors)
-            {
-                if (neighbor.Id == 0 || !IsPerpendicularNeighbor(own, neighbor))
-                {
-                    continue;
-                }
-
-                _ = ids.Add(neighbor.Id);
-            }
+            neighbors.CollectNear(own.Start, neighbor => TryAddEnd(own, neighbor, ids));
+            neighbors.CollectNear(own.End, neighbor => TryAddEnd(own, neighbor, ids));
         }
     }
 
-    private static bool IsPerpendicularNeighbor(BoundSegment own, BoundSegment neighbor)
+    private static void TryAddEnd(BoundSegment own, BoundSegment neighbor, SortedSet<long> ids)
+    {
+        if (neighbor.Id != 0 && IsPerpendicularNeighbor(own, neighbor))
+        {
+            _ = ids.Add(neighbor.Id);
+        }
+    }
+
+    internal static bool IsPerpendicularNeighbor(BoundSegment own, BoundSegment neighbor)
     {
         XYZ ownDelta = own.End - own.Start;
         XYZ neighborDelta = neighbor.End - neighbor.Start;

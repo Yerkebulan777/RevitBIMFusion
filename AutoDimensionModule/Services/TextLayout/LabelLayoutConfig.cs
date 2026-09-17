@@ -19,7 +19,10 @@ internal static class LabelLayoutConfig
     internal const double OrderToleranceSheetMm = 0.1;
 
     internal const double GeometryToleranceFt = 1e-9;
+    internal const double SpatialCellHeightFactor = 8;
     internal const double ApplyToleranceFt = 1e-4;
+
+    internal static double SpatialCellSize(double labelHeight) => labelHeight * SpatialCellHeightFactor;
 
     internal const int MaxSearchSteps = 7;
     internal const int AlongShiftVariants = 3;

@@ -6,7 +6,7 @@ namespace AutoDimensionModule.Services;
 
 // Шаг 2.5: axis-aligned квадрат BoundaryIdPlanProbeSizeMm в мировых XY на секущей Cut Plane,
 // центр = середина IFC-кривой.
-// Кандидаты стен/колонн активного вида и их плановая геометрия кэшируются один раз на прогон.
+// Кандидаты стен/колонн активного вида — XY-сетка snapshot, затем тот же Outline.Intersects / дистанция.
 // Пересечение — нативный Outline.Intersects на общем слое cut ± 5 фут. Стена ещё параллельна либо перпендикулярна
 // IFC-сегменту.
 internal static class RoomBoundaryElementProbe
@@ -19,7 +19,6 @@ internal static class RoomBoundaryElementProbe
     internal sealed class Probe(PlanHostSnapshot snapshot)
     {
         private readonly double _cutElevation = snapshot.CutElevation;
-        private readonly IReadOnlyList<PlanHostSnapshot.Host> _hosts = snapshot.Hosts;
 
         public ElementId Resolve(XYZ midpoint, IList<XYZ> points)
         {
@@ -38,11 +37,11 @@ internal static class RoomBoundaryElementProbe
             ElementId best = ElementId.InvalidElementId;
             double bestDistance = double.PositiveInfinity;
 
-            foreach (PlanHostSnapshot.Host host in _hosts)
+            snapshot.VisitIntersecting(probeBox, host =>
             {
                 if (!host.Section.Intersects(probeBox, 0))
                 {
-                    continue;
+                    return true;
                 }
 
                 double distance = host.IsWall
@@ -50,7 +49,7 @@ internal static class RoomBoundaryElementProbe
                     : DistanceXy(midpoint, host.LocationCurve, host.LocationPoint, host.ViewBox);
                 if (double.IsPositiveInfinity(distance))
                 {
-                    continue;
+                    return true;
                 }
 
                 if (distance < bestDistance - BoxEpsilonFt
@@ -59,7 +58,9 @@ internal static class RoomBoundaryElementProbe
                     bestDistance = distance;
                     best = host.Id;
                 }
-            }
+
+                return true;
+            });
 
             return best;
         }

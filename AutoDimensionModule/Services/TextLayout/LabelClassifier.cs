@@ -1,3 +1,5 @@
+using AutoDimensionModule.Services;
+
 namespace AutoDimensionModule.Services.TextLayout;
 
 internal static class LabelClassifier
@@ -79,7 +81,7 @@ internal static class LabelClassifier
             return pinned;
         }
 
-        var index = LabelSpatialIndex.ForLabels(labels[0].Height);
+        var index = new PlanXyIndex(LabelLayoutConfig.SpatialCellSize(labels[0].Height));
         for (int i = 0; i < labels.Count; i++)
         {
             if (expired?.Invoke() == true)
@@ -87,7 +89,7 @@ internal static class LabelClassifier
                 return pinned;
             }
 
-            index.Add(i, staff[i].Envelope);
+            index.Add(i, staff[i].Envelope.ToXy());
         }
 
         for (int i = 0; i < labels.Count; i++)
@@ -105,7 +107,10 @@ internal static class LabelClassifier
             LabelCandidate self = staff[i];
             LabelBox reach = self.Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt);
             pinned[i] = obstacleClear(i, self)
-                && index.Visit(reach, id => id == i || !LabelGeometry.Conflicts(self, staff[id]));
+                && index.Visit(reach.ToXy(), id =>
+                    id == i
+                    || !staff[id].Envelope.Intersects(reach)
+                    || !LabelGeometry.Conflicts(self, staff[id]));
         }
 
         return pinned;

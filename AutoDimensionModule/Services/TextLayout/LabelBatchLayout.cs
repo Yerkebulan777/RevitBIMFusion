@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
+using AutoDimensionModule.Services;
 
 namespace AutoDimensionModule.Services.TextLayout;
 
@@ -15,7 +16,7 @@ internal static class LabelBatchLayout
         internal readonly bool[] Pinned = new bool[labels.Count];
         internal readonly LabelRole[] Roles = new LabelRole[labels.Count];
         internal readonly IReadOnlyList<LabelBox>[] ObstacleRejected = new IReadOnlyList<LabelBox>[labels.Count];
-        internal readonly Dictionary<IReadOnlyList<LabelBox>, LabelSpatialIndex> Indexes = [];
+        internal readonly Dictionary<IReadOnlyList<LabelBox>, PlanXyIndex> Indexes = [];
         internal readonly Dictionary<string, LabelCandidate>[] Created = new Dictionary<string, LabelCandidate>[labels.Count];
         internal readonly bool?[] DefaultObstacleClear = new bool?[labels.Count];
         internal readonly Stopwatch Preparation = Stopwatch.StartNew();
@@ -95,7 +96,7 @@ internal static class LabelBatchLayout
                 continue;
             }
 
-            var index = LabelSpatialIndex.ForLabels(batch.Labels[i].Height);
+            var index = new PlanXyIndex(LabelLayoutConfig.SpatialCellSize(batch.Labels[i].Height));
             for (int j = 0; j < boxes.Count; j++)
             {
                 if (batch.Available <= TimeSpan.Zero)
@@ -103,7 +104,7 @@ internal static class LabelBatchLayout
                     return false;
                 }
 
-                index.Add(j, boxes[j]);
+                index.Add(j, boxes[j].ToXy());
             }
 
             batch.Indexes.Add(boxes, index);
@@ -122,8 +123,13 @@ internal static class LabelBatchLayout
         }
 
         var boxes = batch.Obstacles[labelIndex];
-        bool clear = batch.Indexes[boxes].Visit(candidate.Envelope, id =>
+        bool clear = batch.Indexes[boxes].Visit(candidate.Envelope.ToXy(), id =>
         {
+            if (!boxes[id].Intersects(candidate.Envelope))
+            {
+                return true;
+            }
+
             batch.Checks++;
             return batch.Checks <= LabelLayoutConfig.MaxPreparationChecks && batch.Available > TimeSpan.Zero
                 && !LabelGeometry.IntersectsObstacle(candidate, boxes[id]);
@@ -163,7 +169,7 @@ internal static class LabelBatchLayout
             return sequence != 0 ? sequence : left.CompareTo(right);
         });
 
-        var placed = LabelSpatialIndex.ForLabels(batch.Labels[0].Height);
+        var placed = new PlanXyIndex(LabelLayoutConfig.SpatialCellSize(batch.Labels[0].Height));
         var chains = new Dictionary<int, List<LabelCandidate>>();
         for (int n = 0; n < order.Length; n++)
         {
@@ -187,14 +193,14 @@ internal static class LabelBatchLayout
             if (batch.Placements[i] is { } chosen)
             {
                 chain.Add(chosen);
-                placed.Add(i, chosen.Envelope);
+                placed.Add(i, chosen.Envelope.ToXy());
             }
         }
 
         return true;
     }
 
-    private static bool PlaceLabel(Batch batch, int i, List<LabelCandidate> chain, LabelSpatialIndex placed)
+    private static bool PlaceLabel(Batch batch, int i, List<LabelCandidate> chain, PlanXyIndex placed)
     {
         var rejected = new List<LabelBox>(8);
         batch.ObstacleRejected[i] = rejected;
@@ -226,8 +232,13 @@ internal static class LabelBatchLayout
             validCount++;
             bool ordered = RespectsChainOrder(batch, candidate, chain);
             LabelBox reach = candidate.Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt);
-            bool free = ordered && placed.Visit(reach, id =>
+            bool free = ordered && placed.Visit(reach.ToXy(), id =>
             {
+                if (!batch.Placements[id]!.Envelope.Intersects(reach))
+                {
+                    return true;
+                }
+
                 batch.PlacedConflictChecks++;
                 return batch.Available > TimeSpan.Zero && !LabelGeometry.Conflicts(candidate, batch.Placements[id]!);
             });

@@ -17,11 +17,69 @@ internal static class PlanLineDimensioner
 
     private static readonly double _lineOverhangFt = UnitManager.MmToFoot(DimensionThresholds.DimensionLineOverhangMm);
 
+    internal readonly record struct CachedFace(
+        Reference Reference,
+        XYZ Normal,
+        XYZ Center,
+        double ThicknessMm,
+        double LengthMm,
+        double ZMin,
+        double ZMax);
+
+    internal sealed class GeometryCache : IDisposable
+    {
+        private readonly Options _options = new() { ComputeReferences = true, DetailLevel = ViewDetailLevel.Fine };
+        private readonly Dictionary<ElementId, IReadOnlyList<CachedFace>> _sideFaces = [];
+        private readonly Dictionary<ElementId, IReadOnlyList<CachedFace>> _solidFaces = [];
+
+        internal IReadOnlyList<CachedFace> SideFaces(Wall wall)
+        {
+            if (_sideFaces.TryGetValue(wall.Id, out IReadOnlyList<CachedFace>? cached))
+            {
+                return cached;
+            }
+
+            double thicknessMm = UnitManager.FootToWholeMm(wall.Width);
+            var faces = new List<CachedFace>();
+            foreach (Reference reference in CollectSideFaceReferences(wall))
+            {
+                if (wall.GetGeometryObjectFromReference(reference) is PlanarFace planar)
+                {
+                    faces.Add(FromPlanar(reference, planar, thicknessMm));
+                }
+            }
+
+            _sideFaces[wall.Id] = faces;
+            return faces;
+        }
+
+        internal IReadOnlyList<CachedFace> SolidFaces(Element element, double thicknessMm)
+        {
+            if (_solidFaces.TryGetValue(element.Id, out IReadOnlyList<CachedFace>? cached))
+            {
+                return cached;
+            }
+
+            var faces = new List<CachedFace>();
+            GeometryElement? geometry = element.get_Geometry(_options);
+            if (geometry is not null)
+            {
+                CollectSolidFaces(geometry, thicknessMm, faces);
+            }
+
+            _solidFaces[element.Id] = faces;
+            return faces;
+        }
+
+        public void Dispose() => _options.Dispose();
+    }
+
     internal static Dimension? TryCreate(
         View view,
         Line line,
         IReadOnlyList<long> elementIds,
-        DimensionType dimensionType)
+        DimensionType dimensionType,
+        GeometryCache cache)
     {
         if (elementIds is null || elementIds.Count == 0)
         {
@@ -32,7 +90,6 @@ internal static class PlanLineDimensioner
         PlanZRange visibleZ = view is ViewPlan plan ? PlanZRange.From(plan) : PlanZRange.Empty;
 
         var faces = new List<(Reference Reference, DimensionFacePick Pick)>();
-        using Options options = new() { ComputeReferences = true, DetailLevel = ViewDetailLevel.Fine };
 
         foreach (long rawId in elementIds)
         {
@@ -55,7 +112,7 @@ internal static class PlanLineDimensioner
                     continue;
                 }
 
-                AppendWitnesses(wall, line, options, visibleZ, faces);
+                AppendWitnesses(wall, line, cache, visibleZ, faces);
                 continue;
             }
 
@@ -66,7 +123,7 @@ internal static class PlanLineDimensioner
                     continue;
                 }
 
-                AppendColumnFaces(column, line, options, visibleZ, faces);
+                AppendColumnFaces(column, line, cache, visibleZ, faces);
             }
         }
 
@@ -83,7 +140,7 @@ internal static class PlanLineDimensioner
     private static void AppendWitnesses(
         Wall wall,
         Line line,
-        Options options,
+        GeometryCache cache,
         PlanZRange visibleZ,
         List<(Reference Reference, DimensionFacePick Pick)> faces)
     {
@@ -95,7 +152,7 @@ internal static class PlanLineDimensioner
 
         if (wall.Location is not LocationCurve { Curve: Line locationLine })
         {
-            AppendWallFaces(wall, lineDirection, line, options, visibleZ, faces);
+            AppendWallFaces(wall, lineDirection, line, cache, visibleZ, faces);
             return;
         }
 
@@ -104,7 +161,7 @@ internal static class PlanLineDimensioner
             locationLine.Direction);
         if (kind is LineDimensionWitnessKind.Along or LineDimensionWitnessKind.Crossing)
         {
-            AppendWallFaces(wall, lineDirection, line, options, visibleZ, faces);
+            AppendWallFaces(wall, lineDirection, line, cache, visibleZ, faces);
         }
     }
 
@@ -112,7 +169,7 @@ internal static class PlanLineDimensioner
         Wall wall,
         XYZ targetNormal,
         Line clipTo,
-        Options options,
+        GeometryCache cache,
         PlanZRange visibleZ,
         List<(Reference Reference, DimensionFacePick Pick)> faces)
     {
@@ -123,17 +180,9 @@ internal static class PlanLineDimensioner
 
         XYZ normal = targetNormal.Normalize();
         var planes = new List<(XYZ Origin, XYZ Normal)>();
-        foreach (Reference reference in CollectSideFaceReferences(wall))
+        foreach (CachedFace face in cache.SideFaces(wall))
         {
-            TryAddFace(
-                UnitManager.FootToWholeMm(wall.Width),
-                reference,
-                wall.GetGeometryObjectFromReference(reference) as PlanarFace,
-                normal,
-                clipTo,
-                visibleZ,
-                planes,
-                faces);
+            TryAddCachedFace(face, normal, clipTo, visibleZ, planes, faces);
         }
 
         if (planes.Count > 0)
@@ -141,37 +190,21 @@ internal static class PlanLineDimensioner
             return;
         }
 
-        GeometryElement? geometry = wall.get_Geometry(options);
-        if (geometry is null)
+        foreach (CachedFace face in cache.SolidFaces(wall, UnitManager.FootToWholeMm(wall.Width)))
         {
-            return;
+            TryAddCachedFace(face, normal, clipTo, visibleZ, planes, faces);
         }
-
-        AppendSolidFaces(
-            geometry,
-            UnitManager.FootToWholeMm(wall.Width),
-            normal,
-            clipTo,
-            visibleZ,
-            planes,
-            faces);
     }
 
     private static void AppendColumnFaces(
         FamilyInstance column,
         Line line,
-        Options options,
+        GeometryCache cache,
         PlanZRange visibleZ,
         List<(Reference Reference, DimensionFacePick Pick)> faces)
     {
         XYZ lineDirection = line.Direction;
         if (lineDirection.IsZeroLength())
-        {
-            return;
-        }
-
-        GeometryElement? geometry = column.get_Geometry(options);
-        if (geometry is null)
         {
             return;
         }
@@ -184,24 +217,17 @@ internal static class PlanLineDimensioner
             thicknessMm = UnitManager.FootToWholeMm(minExtent);
         }
 
-        AppendSolidFaces(
-            geometry,
-            thicknessMm,
-            lineDirection.Normalize(),
-            line,
-            visibleZ,
-            [],
-            faces);
+        var planes = new List<(XYZ Origin, XYZ Normal)>();
+        foreach (CachedFace face in cache.SolidFaces(column, thicknessMm))
+        {
+            TryAddCachedFace(face, lineDirection.Normalize(), line, visibleZ, planes, faces);
+        }
     }
 
-    private static void AppendSolidFaces(
+    private static void CollectSolidFaces(
         GeometryElement geometry,
         double thicknessMm,
-        XYZ normal,
-        Line clipTo,
-        PlanZRange visibleZ,
-        List<(XYZ Origin, XYZ Normal)> planes,
-        List<(Reference Reference, DimensionFacePick Pick)> faces)
+        List<CachedFace> faces)
     {
         foreach (GeometryObject geometryObject in geometry)
         {
@@ -210,7 +236,7 @@ internal static class PlanLineDimensioner
                 GeometryElement? instanceGeometry = instance.GetInstanceGeometry();
                 if (instanceGeometry is not null)
                 {
-                    AppendSolidFaces(instanceGeometry, thicknessMm, normal, clipTo, visibleZ, planes, faces);
+                    CollectSolidFaces(instanceGeometry, thicknessMm, faces);
                 }
 
                 continue;
@@ -223,47 +249,58 @@ internal static class PlanLineDimensioner
 
             foreach (Face face in solid.Faces)
             {
-                if (face is PlanarFace planar)
+                if (face is PlanarFace planar && planar.Reference is not null)
                 {
-                    TryAddFace(thicknessMm, planar.Reference, planar, normal, clipTo, visibleZ, planes, faces);
+                    faces.Add(FromPlanar(planar.Reference, planar, thicknessMm));
                 }
             }
         }
     }
 
-    private static void TryAddFace(
-        double thicknessMm,
-        Reference? reference,
-        PlanarFace? planar,
+    private static CachedFace FromPlanar(Reference reference, PlanarFace planar, double thicknessMm)
+    {
+        BoundingBoxUV box = planar.GetBoundingBox();
+        UV minUMaxV = new(box.Min.U, box.Max.V);
+        UV maxUMinV = new(box.Max.U, box.Min.V);
+        double z00 = planar.Evaluate(box.Min).Z;
+        double z11 = planar.Evaluate(box.Max).Z;
+        double z01 = planar.Evaluate(minUMaxV).Z;
+        double z10 = planar.Evaluate(maxUMinV).Z;
+        return new CachedFace(
+            reference,
+            planar.FaceNormal,
+            FaceCenter(planar),
+            thicknessMm,
+            FaceLengthMm(planar),
+            Math.Min(Math.Min(z00, z11), Math.Min(z01, z10)),
+            Math.Max(Math.Max(z00, z11), Math.Max(z01, z10)));
+    }
+
+    private static void TryAddCachedFace(
+        CachedFace face,
         XYZ normal,
         Line clipTo,
         PlanZRange visibleZ,
         List<(XYZ Origin, XYZ Normal)> planes,
         List<(Reference Reference, DimensionFacePick Pick)> faces)
     {
-        if (reference is null || planar is null || !VectorHelper.IsParallel(planar.FaceNormal, normal))
+        if (!VectorHelper.IsParallel(face.Normal, normal) || !visibleZ.Overlaps(face.ZMin, face.ZMax))
         {
             return;
         }
 
-        if (!visibleZ.Overlaps(planar))
+        if (!IsOnClipLine(clipTo, face.Center) || IsCoplanarAdded(planes, face.Center))
         {
             return;
         }
 
-        XYZ point = FaceCenter(planar);
-        if (!IsOnClipLine(clipTo, point) || IsCoplanarAdded(planes, point))
-        {
-            return;
-        }
-
-        planes.Add((point, planar.FaceNormal));
+        planes.Add((face.Center, face.Normal));
         faces.Add((
-            reference,
+            face.Reference,
             new DimensionFacePick(
-                thicknessMm,
-                FaceLengthMm(planar),
-                AlongMm(clipTo, point))));
+                face.ThicknessMm,
+                face.LengthMm,
+                AlongMm(clipTo, face.Center))));
     }
 
     private static List<Reference> CollectSideFaceReferences(Wall wall)
@@ -369,17 +406,8 @@ internal static class PlanLineDimensioner
             return ordered;
         }
 
-        public bool Overlaps(PlanarFace face)
+        public bool Overlaps(double faceMin, double faceMax)
         {
-            BoundingBoxUV box = face.GetBoundingBox();
-            UV minUMaxV = new(box.Min.U, box.Max.V);
-            UV maxUMinV = new(box.Max.U, box.Min.V);
-            double z00 = face.Evaluate(box.Min).Z;
-            double z11 = face.Evaluate(box.Max).Z;
-            double z01 = face.Evaluate(minUMaxV).Z;
-            double z10 = face.Evaluate(maxUMinV).Z;
-            double faceMin = Math.Min(Math.Min(z00, z11), Math.Min(z01, z10));
-            double faceMax = Math.Max(Math.Max(z00, z11), Math.Max(z01, z10));
             double overlapMin = Min - Epsilon;
             double overlapMax = Max + Epsilon;
             return faceMax >= overlapMin && faceMin <= overlapMax;

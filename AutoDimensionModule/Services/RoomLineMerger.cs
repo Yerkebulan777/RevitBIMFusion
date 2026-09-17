@@ -9,6 +9,8 @@ namespace AutoDimensionModule.Services;
 internal static class RoomLineMerger
 {
     private static readonly double _invisibleMergePerpFt = UnitManager.MmToFoot(DimensionThresholds.InvisibleMergePerpMm);
+    private static readonly double _mergeEnvelopeFt = UnitManager.MmToFoot(
+        Math.Max(DimensionThresholds.HoleCollinearMergeGap, DimensionThresholds.MergePerpGapCeilingMm));
 
     private static double ResolveCollinearGapFt(RoomLine left, RoomLine right)
     {
@@ -30,7 +32,6 @@ internal static class RoomLineMerger
         double perpGapMm = DimensionThresholds.ResolveMergePerpGapMm(averageLengthMm);
         return UnitManager.MmToFoot(perpGapMm);
     }
-
 
     public static List<RoomLine> MergeInsideRoom(IReadOnlyList<RoomLine> roomLines)
     {
@@ -58,33 +59,104 @@ internal static class RoomLineMerger
     private static List<RoomLine> MergeCore(IReadOnlyList<RoomLine> rawLines, bool applyMinimumOffset)
     {
         var lines = new List<RoomLine>(rawLines);
+        int count = lines.Count;
+        if (count == 0)
+        {
+            return lines;
+        }
+
+        var alive = new bool[count];
+        for (int i = 0; i < count; i++)
+        {
+            alive[i] = true;
+        }
+
+        var near = new List<int>();
         bool mergedAny = true;
         while (mergedAny)
         {
             mergedAny = false;
-            for (int idx = 0; idx < lines.Count; idx++)
+            PlanXyIndex index = BuildEnvelopeIndex(lines, alive);
+            for (int idx = 0; idx < count; idx++)
             {
-                for (int jlx = idx + 1; jlx < lines.Count; jlx++)
+                if (!alive[idx])
                 {
-                    if (IsMergePair(lines[idx], lines[jlx]))
-                    {
-                        lines[idx] = MergePair(lines[idx], lines[jlx], applyMinimumOffset);
-                        lines.RemoveAt(jlx);
-                        mergedAny = true;
-                        jlx--;
-                    }
+                    continue;
+                }
+
+                int last = idx;
+                while (TryTake(index, idx, last, out int other))
+                {
+                    lines[idx] = MergePair(lines[idx], lines[other], applyMinimumOffset);
+                    alive[other] = false;
+                    mergedAny = true;
+                    last = other;
                 }
             }
         }
 
-        return lines;
+        var merged = new List<RoomLine>(count);
+        for (int i = 0; i < count; i++)
+        {
+            if (alive[i])
+            {
+                merged.Add(lines[i]);
+            }
+        }
+
+        return merged;
+
+        // Кандидаты в порядке индекса: после склейки смотрим только other > last.
+        bool TryTake(PlanXyIndex index, int idx, int last, out int other)
+        {
+            near.Clear();
+            index.Visit(Envelope(lines[idx]), candidate =>
+            {
+                if (candidate > idx && alive[candidate])
+                {
+                    near.Add(candidate);
+                }
+            });
+            near.Sort();
+            for (int i = 0; i < near.Count; i++)
+            {
+                int candidate = near[i];
+                if (candidate > last && alive[candidate] && IsMergePair(lines[idx], lines[candidate]))
+                {
+                    other = candidate;
+                    return true;
+                }
+            }
+
+            other = 0;
+            return false;
+        }
     }
 
+    private static PlanXyIndex BuildEnvelopeIndex(List<RoomLine> lines, bool[] alive)
+    {
+        var index = new PlanXyIndex(_mergeEnvelopeFt);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (alive[i])
+            {
+                index.Add(i, Envelope(lines[i]));
+            }
+        }
+
+        return index;
+    }
+
+    private static XyBox Envelope(RoomLine line)
+    {
+        var span = new RoomLineCornerJoin.AxisSpan(
+            line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
+        return RoomLineCornerJoin.PaddedEnvelope(span, _mergeEnvelopeFt);
+    }
 
     private static bool IsSmallRoom(IReadOnlyList<RoomLine> lines) =>
         lines.Count > 0
         && UnitManager.FootSqToMeterSq(lines[0].Dominant.Room.AreaFtSq) < DimensionThresholds.SmallRoomAreaM2;
-
 
     private static (List<RoomLine> Visible, List<RoomLine> Invisible) SeparateInvisible(IReadOnlyList<RoomLine> lines)
     {

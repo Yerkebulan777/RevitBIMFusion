@@ -6,60 +6,69 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 // Стадия 02: RB on у утеплителя и видимых ≥ 100 мм. Off не ставится — иначе regen сливает комнаты.
-// Оркестратор коммитит TX (авто-regen помещений); on остаётся в модели.
+// Оркестратор коммитит TX только если есть стены, которым ещё нужно on; on остаётся в модели.
 internal static class RoomBoundingFilter
 {
-    public static void Apply(IList<Element> elements, ViewPlan view)
+    public static IReadOnlyList<Wall> CollectPending(IList<Element> elements, ViewPlan view)
     {
         if (elements.Count == 0)
         {
-            return;
+            return [];
         }
 
         Document doc = view.Document;
-
+        var pending = new List<Wall>();
         foreach (Wall wall in EnumerateCandidates(elements, doc, view))
         {
-            ApplyTo(wall, view);
+            if (ShouldEnable(wall, view))
+            {
+                pending.Add(wall);
+            }
+        }
+
+        return pending;
+    }
+
+    public static void Enable(IReadOnlyList<Wall> walls)
+    {
+        foreach (Wall wall in walls)
+        {
+            Parameter? param = wall.get_Parameter(BuiltInParameter.WALL_ATTR_ROOM_BOUNDING);
+            _ = param?.Set(1);
         }
     }
 
-    // Витраж/группа → skip; утеплитель → on; видимая ≥ 100 мм → on; иначе не трогать.
-    private static void ApplyTo(Wall wall, View view)
+    // Витраж/группа → skip; уже on → skip; утеплитель → on; видимая ≥ 100 мм → on.
+    private static bool ShouldEnable(Wall wall, View view)
     {
         string? modelGroup = BoundaryWeightResolver.GetModelGroup(wall);
 
         if (BoundaryWeightResolver.IsCurtain(wall, modelGroup))
         {
-            return;
+            return false;
         }
 
         // Изменение члена группы вне Edit Group → Revit предлагает Ungroup.
         if (wall.GroupId != ElementId.InvalidElementId)
         {
-            return;
+            return false;
         }
 
         Parameter? param = wall.get_Parameter(BuiltInParameter.WALL_ATTR_ROOM_BOUNDING);
-        if (param is null)
+        if (param is null || param.AsInteger() == 1)
         {
-            return;
+            return false;
         }
 
         if (modelGroup?.Contains(BoundaryWeightResolver.InsulationGroup) == true)
         {
-            _ = param.Set(1);
-            return;
+            return true;
         }
 
         double widthMm = UnitManager.FootToWholeMm(wall.Width);
         bool visible = view.IsElementVisibleInView(wall);
         double thresholdMm = DimensionThresholds.RoomBoundingWallOnMinWidthMm;
-
-        if (visible && widthMm >= thresholdMm)
-        {
-            _ = param.Set(1);
-        }
+        return visible && widthMm >= thresholdMm;
     }
 
     // collected (шаблон снят) ∪ стены уровня.
