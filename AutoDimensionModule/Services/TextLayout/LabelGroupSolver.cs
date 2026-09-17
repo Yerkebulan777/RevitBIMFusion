@@ -83,43 +83,11 @@ internal static class LabelGroupSolver
         internal int CompareNumeric(Cost other)
         {
             int order = Unresolved.CompareTo(other.Unresolved);
-            if (order != 0)
-            {
-                return order;
-            }
-
-            order = OppositeSide.CompareTo(other.OppositeSide);
-            if (order != 0)
-            {
-                return order;
-            }
-
-            order = PhaseB.CompareTo(other.PhaseB);
-            if (order != 0)
-            {
-                return order;
-            }
-
-            order = MovedFit.CompareTo(other.MovedFit);
-            if (order != 0)
-            {
-                return order;
-            }
-
-            order = MaxDistance.CompareTo(other.MaxDistance);
-            if (order != 0)
-            {
-                return order;
-            }
-
-            order = TotalDistance.CompareTo(other.TotalDistance);
-            if (order != 0)
-            {
-                return order;
-            }
-
-            order = LeaderLength.CompareTo(other.LeaderLength);
-            return order != 0 ? order : AlongShift.CompareTo(other.AlongShift);
+            return order != 0
+                ? order
+                : ComparePreferencePrefix(
+                    (OppositeSide, PhaseB, MovedFit, MaxDistance, TotalDistance, LeaderLength, AlongShift),
+                    (other.OppositeSide, other.PhaseB, other.MovedFit, other.MaxDistance, other.TotalDistance, other.LeaderLength, other.AlongShift));
         }
 
         public int CompareTo(Cost other)
@@ -608,6 +576,11 @@ internal static class LabelGroupSolver
         int order = FromCandidate(left).CompareTo(FromCandidate(right));
         return order != 0 ? order : string.CompareOrdinal(left.CandidateKey, right.CandidateKey);
     }
+
+    internal static int ComparePreferencePrefix(
+        (int OppositeSide, int PhaseB, int MovedFit, double MaxDistance, double TotalDistance, double LeaderLength, double AlongShift) left,
+        (int OppositeSide, int PhaseB, int MovedFit, double MaxDistance, double TotalDistance, double LeaderLength, double AlongShift) right) =>
+        left.CompareTo(right);
 
     internal static int CompareLayouts(IReadOnlyList<LabelCandidate> left, IReadOnlyList<LabelCandidate> right) =>
         LayoutCost(left).CompareTo(LayoutCost(right));

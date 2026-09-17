@@ -110,11 +110,59 @@ public class LabelBatchLayoutTests
     }
 
     [Fact]
+    public void OverlappingEnvelopesWithoutCandidateConflictStaySeparate()
+    {
+        LayoutLabel left = RecoverableTerminal() with { ChainKey = "t" };
+        LayoutLabel right = Label(1, 0, 5, 10) with { ChainId = 1, ChainKey = "n" };
+        LabelRole leftRole = LabelClassifier.Classify([left])[0];
+        IReadOnlyList<LabelBox> blocked = BlockedStandardTerminal(left);
+        IReadOnlyList<LabelCandidate> leftPool = ClearPool(left, leftRole, LabelSearchRange.Recovery, blocked);
+        IReadOnlyList<LabelCandidate> rightPool = ClearPool(right, new LabelRole(LabelKind.Fit, AlongEscape.None), LabelSearchRange.Recovery, []);
+        LabelCandidate leftFallback = LabelCandidates.Default(left);
+        LabelCandidate rightFallback = LabelCandidates.Default(right);
+        Assert.True(EnvelopeOf(leftPool, leftFallback).Intersects(EnvelopeOf(rightPool, rightFallback)));
+        LabelLayoutResult result = LabelBatchLayout.Run([left, right], [blocked, []], TimeSpan.FromMilliseconds(500));
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.Equal(2, result.Plans.Count);
+        AssertClear(result);
+    }
+
+    [Fact]
+    public void CandidateConflictJoinsComponents()
+    {
+        LayoutLabel[] labels = [Label(0, 0, 0, 10) with { ChainKey = "a" }, Label(1, 0, 0, 10) with { ChainId = 1, ChainKey = "b" }];
+        Assert.True(PoolsBlock(labels[0], labels[1]));
+        LabelLayoutResult result = Run(labels);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.Single(result.Plans);
+        Assert.Equal(2, Assert.Single(result.Plans).TextKeys.Count);
+    }
+
+    [Fact]
+    public void HorizontalVerticalConflictJoinsComponents()
+    {
+        LayoutLabel horizontal = Short(0, 0, 0, 0);
+        LayoutLabel vertical = Short(1, 0, 0, 0) with
+        {
+            Along = new LabelPoint(0, 1),
+            Normal = new LabelPoint(-1, 0),
+            ChainId = 1,
+            ChainKey = "v"
+        };
+        Assert.True(PoolsBlock(horizontal, vertical));
+        LabelLayoutResult result = Run([horizontal, vertical]);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.Single(result.Plans);
+        AssertClear(result);
+    }
+
+    [Fact]
     public void ChainOrderJoinsTextsWithoutEnvelopeOverlap()
     {
         LayoutLabel[] labels = [Short(0, 5, 0, 0), Short(1, 0, 40, 1)];
         LabelLayoutResult result = Run(labels);
         Assert.Equal(0, result.UnresolvedCount);
+        Assert.Single(result.Plans);
         AssertClear(result);
         AssertCanonicalOrder(labels, result);
     }
@@ -353,7 +401,7 @@ public class LabelBatchLayoutTests
     }
 
     [Fact]
-    public void RecoveryRebuildsComponentsAfterExpandingEnvelopes()
+    public void RecoveryPlacesFarRowWithoutJoiningIndependentNeighbor()
     {
         LayoutLabel terminal = RecoverableTerminal() with { ChainKey = "t" };
         LayoutLabel neighbor = Label(1, 0, 5, 10) with { ChainId = 1, ChainKey = "n" };
@@ -362,7 +410,7 @@ public class LabelBatchLayoutTests
         Assert.NotNull(result.Placements[0]);
         Assert.NotNull(result.Placements[1]);
         Assert.True(result.Placements[0]!.Row > LabelLayoutConfig.PreferredRows, result.Placements[0]!.CandidateKey);
-        Assert.Single(result.Plans);
+        Assert.Equal(2, result.Plans.Count);
         AssertClear(result);
     }
 
@@ -458,6 +506,65 @@ public class LabelBatchLayoutTests
     {
         IReadOnlyList<LabelBox> empty = [];
         return Enumerable.Repeat(empty, count).ToArray();
+    }
+
+    private static IReadOnlyList<LabelCandidate> ClearPool(LayoutLabel label, LabelRole role, LabelSearchRange range, IReadOnlyList<LabelBox> obstacles)
+    {
+        IReadOnlyList<LabelCandidate> built = LabelCandidates.Build(label, role, range: range);
+        var valid = new List<LabelCandidate>();
+        for (int i = 0; i < built.Count; i++)
+        {
+            bool blocked = false;
+            for (int j = 0; j < obstacles.Count; j++)
+            {
+                if (LabelGeometry.IntersectsObstacle(built[i], obstacles[j]))
+                {
+                    blocked = true;
+                    break;
+                }
+            }
+
+            if (!blocked)
+            {
+                valid.Add(built[i]);
+            }
+        }
+
+        return valid;
+    }
+
+    private static LabelBox EnvelopeOf(IReadOnlyList<LabelCandidate> pool, LabelCandidate fallback)
+    {
+        LabelBox envelope = fallback.Envelope;
+        for (int i = 0; i < pool.Count; i++)
+        {
+            envelope = envelope.Union(pool[i].Envelope);
+        }
+
+        return envelope;
+    }
+
+    private static bool PoolsBlock(LayoutLabel left, LayoutLabel right)
+    {
+        LabelRole[] roles = LabelClassifier.Classify([left, right]);
+        IReadOnlyList<LabelCandidate> leftPool = LabelCandidates.Build(left, roles[0]);
+        IReadOnlyList<LabelCandidate> rightPool = LabelCandidates.Build(right, roles[1]);
+        LabelCandidate leftFallback = LabelCandidates.Default(left);
+        LabelCandidate rightFallback = LabelCandidates.Default(right);
+        for (int i = -1; i < leftPool.Count; i++)
+        {
+            LabelCandidate a = i < 0 ? leftFallback : leftPool[i];
+            for (int j = -1; j < rightPool.Count; j++)
+            {
+                LabelCandidate b = j < 0 ? rightFallback : rightPool[j];
+                if (LabelGeometry.Blocks(a, b))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels) =>
