@@ -1,13 +1,16 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
-using AutoDimensionModule.Services.TextLayout;
-using RevitUtils.Helpers;
+using System.Diagnostics;
 
 namespace AutoDimensionModule.Services;
 
 internal readonly record struct TextLayoutChainAxes(XYZ Along, XYZ Perpendicular);
 
 internal readonly record struct DimensionPlacementRequest(Line Line, IReadOnlyList<long> Ids, DimensionType Type, TextLayoutChainAxes Layout);
+
+internal sealed record CreatedDimension(Dimension Dimension, TextLayoutChainAxes Layout);
+
+internal sealed record DimensionPlacementBatch(IReadOnlyList<CreatedDimension> Dimensions, TimeSpan CreateTime);
 
 // TX, Policy.Apply, Session seed, debug — у координатора.
 internal static class DimensionPlacement
@@ -16,15 +19,9 @@ internal static class DimensionPlacement
 
     private sealed record Batch(IReadOnlyList<PlacementCandidate> Perimeter, IReadOnlyList<PlacementCandidate> Rooms, IReadOnlyList<DimensionPlacementRequest> Requests);
 
-    internal static LabelViewApplyResult CreateDimensionsInOrder(
-        View view,
-        DimensionTextLayoutSession layout,
-        IReadOnlyList<ContourLine> perimeterLines,
-        IReadOnlyList<RoomLine> roomLines)
+    internal static DimensionPlacementBatch CreateDimensionsInOrder(View view, IReadOnlyList<ContourLine> perimeterLines, IReadOnlyList<RoomLine> roomLines)
     {
         Batch batch = Build(perimeterLines, roomLines);
-        var layoutSegments = new List<TextLayoutSegment>();
-        var handles = new List<DimensionSegment?>();
         var perimeter = new List<PlacementCandidate>(batch.Perimeter);
         var horizontal = new List<PlacementCandidate>();
         var vertical = new List<PlacementCandidate>();
@@ -45,25 +42,26 @@ internal static class DimensionPlacement
         SortByBoundDensity(horizontal);
         SortByBoundDensity(vertical);
 
-        foreach (PlacementCandidate placement in perimeter.Concat(horizontal).Concat(vertical))
+        var created = new List<CreatedDimension>(batch.Requests.Count);
+        var createTime = Stopwatch.StartNew();
+        Create(perimeter, batch.Requests, view, created);
+        Create(horizontal, batch.Requests, view, created);
+        Create(vertical, batch.Requests, view, created);
+        createTime.Stop();
+        return new DimensionPlacementBatch(created, createTime.Elapsed);
+    }
+
+    private static void Create(IReadOnlyList<PlacementCandidate> placements, IReadOnlyList<DimensionPlacementRequest> requests, View view, List<CreatedDimension> created)
+    {
+        for (int i = 0; i < placements.Count; i++)
         {
-            DimensionPlacementRequest request = batch.Requests[placement.RequestIndex];
-
+            DimensionPlacementRequest request = requests[placements[i].RequestIndex];
             Dimension? dimension = PlanLineDimensioner.TryCreate(view, request.Line, request.Ids, request.Type);
-
             if (dimension is not null)
             {
-                layoutSegments.Clear();
-                handles.Clear();
-
-                if (DimensionTextPositions.TryReadLayoutSegments(dimension, layoutSegments, handles))
-                {
-                    layout.Place(dimension, request.Layout, layoutSegments, handles);
-                }
+                created.Add(new CreatedDimension(dimension, request.Layout));
             }
         }
-
-        return layout.Complete();
     }
 
     private static Batch Build(IReadOnlyList<ContourLine> perimeterLines, IReadOnlyList<RoomLine> roomLines)
