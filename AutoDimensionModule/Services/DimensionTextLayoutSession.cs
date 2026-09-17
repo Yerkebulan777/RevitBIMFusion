@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using System.Text;
 using AutoDimensionModule.Services.TextLayout;
 using CommonUtils.Logging;
 using GeometryUtils;
@@ -30,17 +31,30 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
     {
         var layoutSegments = new List<TextLayoutSegment>();
         var handles = new List<DimensionSegment?>();
+        var skipped = new StringBuilder();
         for (int i = 0; i < _created.Count; i++)
         {
             CreatedChain chain = _created[i];
             layoutSegments.Clear();
             handles.Clear();
-            if (!DimensionTextPositions.TryReadLayoutSegments(chain.Dimension, layoutSegments, handles))
+            bool readable = DimensionTextPositions.TryReadLayoutSegments(chain.Dimension, layoutSegments, handles);
+            int expected = Math.Max(1, chain.Dimension.NumberOfSegments);
+            if (layoutSegments.Count < expected)
+            {
+                skipped.AppendLine($"  id={chain.Dimension.Id}: пропущено {expected - layoutSegments.Count}/{expected} подписей — недоступны TextPosition или Value.");
+            }
+
+            if (!readable)
             {
                 continue;
             }
 
             Place(chain.Dimension, chain.Layout, layoutSegments, handles);
+        }
+
+        if (skipped.Length > 0)
+        {
+            LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Warning, nameof(DimensionTextLayoutSession), "Раскладка: пропуски чтения.\n" + skipped, null);
         }
     }
 
@@ -91,8 +105,75 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         string message = layout.Message.Length == 0
             ? "Раскладка: " + _pending.Count + " текстов."
             : "Раскладка: " + _pending.Count + " текстов. " + layout.Message;
+        message += DescribeStationary(result, layout);
         LogManager.ResolveLogger().Write(DateTime.Now, layout.Succeeded ? LogLevel.Information : LogLevel.Warning, nameof(DimensionTextLayoutSession), message, null);
         return layout;
+    }
+
+    private string DescribeStationary(LabelLayoutResult result, LabelViewApplyResult layout)
+    {
+        var details = new StringBuilder();
+        int fit = 0;
+        int shortCount = 0;
+        int writes = 0;
+        for (int p = 0; p < result.Plans.Count; p++)
+        {
+            LabelComponentPlan plan = result.Plans[p];
+            LabelApplyComponentResult applied = layout.Components[p];
+            for (int i = 0; i < plan.TextKeys.Count; i++)
+            {
+                if (!_byKey.TryGetValue(plan.TextKeys[i], out PendingText? pending))
+                {
+                    details.AppendLine("  Не найден текст по ключу: " + plan.TextKeys[i]);
+                    continue;
+                }
+
+                LayoutLabel label = pending.Label;
+                if (LabelClassifier.IsFit(label))
+                {
+                    fit++;
+                    continue;
+                }
+
+                shortCount++;
+                LabelCandidate? candidate = plan.Chosen[i];
+                double shift = candidate is null ? 0 : (candidate.Position - pending.Snapshot.Position).Length;
+                if (!layout.AbortTransaction && applied.Status == LabelApplyStatus.AppliedValidated
+                    && candidate is { HasLeader: true } && shift > LabelLayoutConfig.ApplyToleranceFt)
+                {
+                    writes++;
+                    continue;
+                }
+
+                string reason = StationaryReason(candidate, applied, layout.AbortTransaction);
+                double lengthMm = label.Length * 304.8;
+                double fitMm = (label.Width + label.FitClearance) * 304.8;
+                double shiftMm = shift * 304.8;
+                int number = label.Sequence + 1;
+                details.AppendLine($"  id={pending.Dimension.Id}, текст={number} по оси: L={lengthMm:F1} мм < порог={fitMm:F1} мм; сдвиг плана={shiftMm:F2} мм; {reason}.");
+            }
+        }
+
+        return $" Помещаются={fit}; короткие={shortCount}; записан сдвиг={writes} (до Commit).\n" + details;
+    }
+
+    private static string StationaryReason(LabelCandidate? candidate, LabelApplyComponentResult applied, bool abort)
+    {
+        if (abort)
+        {
+            return "отмена всей TX Apply из-за ошибки записи TextPosition";
+        }
+
+        if (applied.Status != LabelApplyStatus.AppliedValidated)
+        {
+            return applied.SearchStatus == LabelSolveStatus.TimeLimit
+                ? "лимит поиска; отсутствие места не доказано"
+                : $"не применён; статус={applied.Status}, причина группы={applied.RejectReason}";
+        }
+
+        return candidate is { HasLeader: false }
+            ? "сохранено исходное положение: короткий текст без коллизий закреплён"
+            : "сдвиг не превышает допуск записи TextPosition";
     }
 
     private void Place(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
