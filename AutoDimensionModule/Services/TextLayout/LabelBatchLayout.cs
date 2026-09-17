@@ -258,6 +258,12 @@ internal static class LabelBatchLayout
             components.Add(new LabelComponentPlan(string.Join("|", unresolvedKeys), unresolvedKeys, unresolvedChosen, status, reason, rejected));
         }
 
-        return new LabelLayoutResult(batch.Placements, unresolved, components);
+        int candidateCount = 0;
+        for (int i = 0; i < batch.Candidates.Length; i++)
+        {
+            candidateCount += batch.Candidates[i]?.Count ?? 0;
+        }
+
+        return new LabelLayoutResult(batch.Placements, unresolved, components, batch.Checks, candidateCount);
     }
 }

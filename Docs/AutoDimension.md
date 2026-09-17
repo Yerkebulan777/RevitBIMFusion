@@ -9,7 +9,7 @@ Ribbon **Auto Dimension** → диалог выбора типов размер�
 
 Результат выполнения:
 - Размеры выбранных типов по найденным элементам помещений и периметра.
-- Прямоугольники габаритов размещённого текста (`DetailLine` стиля `11 DIM Place`, вес 1). Прошлые debug-линии этого стиля удаляются при новом запуске.
+- В Debug-сборке — прямоугольники габаритов размещённого текста (`DetailLine` стиля `11 DIM Place`, вес 1). Прошлые debug-линии этого стиля удаляются при новом запуске. В Release debug-геометрия не создаётся.
 - Выделение элементов наружного периметра на виде (`Selection.SetElementIds`).
 
 Итог раскладки (`LabelApply.Summarize` → `ToDimensionResult`) остаётся честным: вид — `Succeeded` / `Partial` / abort. `DimensionResult.Partial` при этом `IsSuccess = true`: TX размеров закоммичена, команда ленты возвращает `Result.Succeeded`, без error report. `Result.Failed` — только `Failure`. `Result.Cancelled` — отмена диалога.
@@ -31,12 +31,11 @@ Ribbon **Auto Dimension** → диалог выбора типов размер�
    └── RoomBoundingFilter.Apply: включение Room Bounding у видимых стен ≥ 100 мм и утеплителей
    └── Авто-регенерация помещений Revit (явный Document.Regenerate не требуется)
 
-4. Построение и размещение размеров (TX Размеров + Commit)
-   └── Снятие прошлых debug-линий 11 DIM Place
-   └── Подготовка выноски: `DIM_LEADER = 1` на выбранных типах H/V (до snapshot; `TextPosition` не пишется)
-   └── ExistingLinearDimensionPolicy: удаление незаблокированных размеров вида, сохранение заблокированных в коллизии
-   └── RoomBoundaryPipeline: сбор границ помещений (IFC), веса, merge, offset, дотягивание, фильтрация
-   └── DimensionPlacement.CreateDimensionsInOrder: порядок цепочек → TryCreate (пакет) → snapshot → поиск → атомарный Apply
+4. Размеры (`TransactionGroup` + два TX)
+   └── TX Create: снятие прошлых debug-линий 11 DIM Place → `DIM_LEADER = 1` на типах H/V → ExistingLinearDimensionPolicy → `CreateDimensionsInOrder` (пакет TryCreate)
+   └── Snapshot + `LabelBatchLayout` вне TX (документ не пишется)
+   └── TX Apply: только запись смещённых `TextPosition` (явный `Document.Regenerate` не вызывается)
+   └── `TransactionGroup.Assimilate` (сбой Apply откатывает Create)
    └── Выделение элементов периметра на виде
 ```
 
@@ -81,8 +80,8 @@ Ribbon **Auto Dimension** → диалог выбора типов размер�
 - `HasLeader` (Revit 2020+) — экземпляр, не сегмент. У цепочки (`NumberOfSegments > 1`) setter бросает: свойство не вызываем. На одиночном размере (Revit 2020+) после `DIM_LEADER = 1` ставим `HasLeader = true`. В Revit 2019 свойства нет — только `DIM_LEADER`.
 - Пока выноска на типе выключена, Revit возвращает off-line `TextPosition` на линию размера.
 - Во время Apply прочие настройки типа (`DIM_LEADER_TYPE`, `DIM_LEADER_DISPLAY_CONDITION`, shoulder, стрелка) не меняются. Перед каждым off-line сегментом идемпотентно повторяется только `DIM_LEADER = 1` — ядро может сбросить флаг; кешировать по типу нельзя.
-- Отмена записи компоненты — `TransactionHelper.TrySubTransaction` внутри охватывающей TX `Auto Dimension`: компонента применяется целиком, отказ откатывает её к snapshot. Откат вложенной области не откатывает всю команду; сбой восстановления или неожиданная зависимость между компонентами отменяют внешнюю TX размеров.
-- Успех раскладки (`LabelViewApplyResult.Succeeded`) — только `AppliedValidated` всех целевых компонент. После regen читается `TextPosition`; `LeaderPathVerified` только если elbow и end прочитаны достоверно. Иначе прогноз полки не входит в post-Apply геометрию, но вид не становится Partial: доступная проверка — `TextPosition`. `DimensionResult.Partial` имеет `IsSuccess = true`, чтобы команда ленты не вернула `Result.Failed`.
+- Create и Apply — отдельные TX внутри `TransactionGroup`: поиск (`LabelBatchLayout`) идёт между ними, без открытой транзакции и без явного `Document.Regenerate`. Сбой записи откатывает группу (Create + Apply). Неразрешимые подписи остаются на штатной позиции после Create — `ResetTextPosition` не вызывается.
+- Успех раскладки (`LabelViewApplyResult.Succeeded`) — только `AppliedValidated` всех целевых компонент. Прогноз полки (`LeaderPathVerified`) API цепочки не подтверждает и на итог вида не влияет. `DimensionResult.Partial` имеет `IsSuccess = true`, чтобы команда ленты не вернула `Result.Failed`.
 
 Порядок off-line записи: `DIM_LEADER = 1` → `HasLeader = true` только если сегментов ≤ 1 и не Revit 2019 → `TextPosition`.
 

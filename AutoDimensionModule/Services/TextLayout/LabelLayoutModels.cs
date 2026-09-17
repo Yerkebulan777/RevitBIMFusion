@@ -83,7 +83,6 @@ internal enum LabelApplyStatus
     NotApplied,
     AppliedValidated,
     ApplyFailure,
-    ResetToStaff,
 }
 
 internal sealed record LabelComponentPlan(
@@ -97,15 +96,19 @@ internal sealed record LabelComponentPlan(
 internal sealed record LabelApplyComponentResult(
     string ComponentKey,
     LabelApplyStatus Status,
-    bool RestoreFailed,
+    bool AbortGroup,
     IReadOnlyList<string> UnresolvedTextKeys,
-    bool LeaderPathUnverified = false,
     LabelSolveStatus SearchStatus = LabelSolveStatus.Feasible,
     LabelRejectReason RejectReason = LabelRejectReason.None);
 
 internal sealed record LabelViewApplyResult(bool Succeeded, bool Partial, bool AbortTransaction, int UnresolvedCount, string Message, IReadOnlyList<LabelApplyComponentResult> Components);
 
-internal sealed record LabelLayoutResult(LabelCandidate? [] Placements, int UnresolvedCount, IReadOnlyList<LabelComponentPlan>? Components = null)
+internal sealed record LabelLayoutResult(
+    LabelCandidate? [] Placements,
+    int UnresolvedCount,
+    IReadOnlyList<LabelComponentPlan>? Components = null,
+    long ObstacleChecks = 0,
+    int CandidateCount = 0)
 {
     internal IReadOnlyList<LabelComponentPlan> Plans => Components ?? [];
 }

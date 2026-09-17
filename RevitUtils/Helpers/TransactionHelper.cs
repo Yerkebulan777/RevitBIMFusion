@@ -98,8 +98,9 @@ public static class TransactionHelper
     /// <summary>Проверяет, можно ли выполнить транзакцию в документе.</summary>
     public static bool CanCreateTransaction(Document doc) => doc is not null && doc.IsValidObject;
 
-    // WHY: отмена компоненты раскладки — вложенная область внутри TX Auto Dimension, без отката всей команды.
-    public static bool TrySubTransaction(Document doc, Func<bool> action, ILogger? logger = null)
+    // WHY: Create и Apply — разные TX, чтобы greedy-поиск шёл без открытой транзакции;
+    // группа даёт один undo и откат Create при сбое Apply.
+    public static bool TryTransactionGroup(Document doc, string name, Func<bool> action, ILogger? logger = null)
     {
         if (action is null)
         {
@@ -108,14 +109,14 @@ public static class TransactionHelper
 
         if (!CanCreateTransaction(doc))
         {
-            logger?.LogWarning("SubTransaction skipped: document unavailable");
+            logger?.LogWarning("TransactionGroup '{Name}' skipped: document unavailable", name);
             return false;
         }
 
-        using SubTransaction sub = new(doc);
-        if (sub.Start() != TransactionStatus.Started)
+        using TransactionGroup group = new(doc, name);
+        if (group.Start() != TransactionStatus.Started)
         {
-            logger?.LogWarning("SubTransaction failed to start");
+            logger?.LogWarning("TransactionGroup '{Name}' failed to start", name);
             return false;
         }
 
@@ -123,36 +124,36 @@ public static class TransactionHelper
         {
             if (!action())
             {
-                if (!sub.HasEnded())
+                if (!group.HasEnded())
                 {
-                    _ = sub.RollBack();
+                    _ = group.RollBack();
                 }
 
                 return false;
             }
 
-            if (sub.Commit() == TransactionStatus.Committed)
+            if (group.Assimilate() == TransactionStatus.Committed)
             {
                 return true;
             }
 
-            if (!sub.HasEnded())
+            if (!group.HasEnded())
             {
-                _ = sub.RollBack();
+                _ = group.RollBack();
             }
 
-            logger?.LogWarning("SubTransaction commit failed with status {Status}", sub.GetStatus());
+            logger?.LogWarning("TransactionGroup '{Name}' assimilate failed with status {Status}", name, group.GetStatus());
             return false;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            logger?.LogError(ex, "SubTransaction failed");
-            if (!sub.HasEnded())
+            logger?.LogError(ex, "TransactionGroup '{Name}' failed", name);
+            if (!group.HasEnded())
             {
-                _ = sub.RollBack();
+                _ = group.RollBack();
             }
 
-            return false;
+            throw;
         }
     }
 }

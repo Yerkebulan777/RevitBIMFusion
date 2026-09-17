@@ -5,6 +5,11 @@
         <UseWPF>true</UseWPF>
     </PropertyGroup>
 
+    <!-- Debug.Rxx is not the SDK Debug configuration, so DEBUG is not defined unless we add it. -->
+    <PropertyGroup Condition="$(Configuration.StartsWith('Debug'))">
+        <DefineConstants>$(DefineConstants);DEBUG</DefineConstants>
+    </PropertyGroup>
+
     <ItemGroup>
         <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All"/>
         <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" PrivateAssets="All"/>

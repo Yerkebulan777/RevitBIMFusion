@@ -2,16 +2,20 @@
 
 Автоматическое устранение наложений размерного текста на стены, колонны и соседние размерные надписи.
 
-Координация — `DimensionTextLayoutSession` внутри `DimensionPlacement.CreateDimensionsInOrder`. Создание размеров пакетное: окончательная раскладка не фиксируется в цикле `TryCreate`. Поиск — greedy по ранжированным слотам (`LabelBatchLayout`). Чистый расчёт не пишет в модель.
+Координация — `DimensionTextLayoutSession` из `PlanDimensionCoordinator`: Create TX запоминает цепочки, после Commit сессия делает snapshot и greedy-поиск, Apply TX только пишет смещённые `TextPosition`. Поиск — greedy по ранжированным слотам (`LabelBatchLayout`). Чистый расчёт не пишет в модель и не идёт внутри открытой транзакции.
 
 ```text
-подготовка Revit (DIM_LEADER) → snapshot всех цепочек → метрики/классификация
-→ один пул слотов → фильтр препятствий → greedy → атомарный Apply → проверка фактической геометрии
+TransactionGroup
+  Create TX: подготовка DIM_LEADER → Policy → TryCreate
+  Snapshot (после Commit): Dimension / Segment → DTO
+  Solve (без TX): классификация → candidates → obstacles → LabelBatchLayout.Run
+  Apply TX: запись изменившихся TextPosition
+  Assimilate
 ```
 
-Классификация: Fit / TerminalShort / InnerShort; свободный Long закреплён штатно без видимой выноски. Слоты ранжируются лексикографически: OppositeSide → PhaseB → MovedFit → Chebyshev-дистанция → длина выносок → продольный сдвиг. Greedy берёт первый свободный слот каждой подписи (закреплённые Long — раньше остальных). Если места нет — компонента unresolved, сессия делает `ResetTextPosition`.
+Классификация: Fit / TerminalShort / InnerShort; свободный Long закреплён штатно без видимой выноски. Слоты ранжируются лексикографически: OppositeSide → PhaseB → MovedFit → Chebyshev-дистанция → длина выносок → продольный сдвиг. Greedy берёт первый свободный слот каждой подписи (закреплённые Long — раньше остальных). Если места нет — компонента unresolved, подписи остаются на штатной позиции Create (без `ResetTextPosition`).
 
-Правила активации выносок, область типа/экземпляра/сегмента и отмена компоненты (`SubTransaction`) — [`AutoDimension.md` → «Критично: Revit API раскладки текста»](AutoDimension.md#критичные-требования-revit-api).
+Правила активации выносок, область типа/экземпляра/сегмента и откат группы (`TransactionGroup`) — [`AutoDimension.md` → «Критично: Revit API раскладки текста»](AutoDimension.md#критичные-требования-revit-api).
 
 Коэффициенты, шаги, допуски и бюджет — `LabelLayoutConfig`. Пул — `LabelSearchRange.All` (`MaxSearchSteps` = 7, cap 96).
 
@@ -38,10 +42,10 @@ proxyHeight = glyphHeight + 2 × verticalClearance
 
 ## Snapshot и пакетный жизненный цикл
 
-1. Координатор включает `DIM_LEADER = 1` на типах H/V до snapshot.
-2. `CreateDimensionsInOrder` создаёт цепочки, читает сегменты и копит их в сессии (`Place`). `Sequence` — после сортировки центров по каноническому `Along`.
-3. `Complete` вызывает `LabelBatchLayout.Run`, затем Apply по компонентам: размещённые — запись во вложенном `TrySubTransaction`; неразрешимые — `TryResetTextPosition` + `Regenerate`.
-4. Чистый поиск получает только числа, рамки и ключи. `Document` / `Dimension` остаются в сессии.
+1. Координатор включает `DIM_LEADER = 1` на типах H/V в Create TX, до snapshot.
+2. `CreateDimensionsInOrder` создаёт цепочки и запоминает их (`Remember`). `Sequence` — после сортировки центров по каноническому `Along` на snapshot.
+3. После Commit Create сессия читает сегменты (`Snapshot`), вызывает `LabelBatchLayout.Run` вне TX, затем Apply TX пишет только смещённые `TextPosition`. Явный `Document.Regenerate` не вызывается.
+4. Чистый поиск получает только числа, рамки и ключи. `Document` / `Dimension` во время `Solve` не читаются.
 
 ---
 
@@ -57,7 +61,7 @@ proxyHeight = glyphHeight + 2 × verticalClearance
 
 Порядок: закреплённые Long, затем `(ChainId, Sequence)`. Для каждой подписи — первый кандидат пула, который не `LabelGeometry.Blocks` уже выбранных. H/V решаются совместно в одном проходе.
 
-Статусы поиска: `Feasible`, `Unresolved`, `TimeLimit`. Причина отказа — `LabelRejectReason`. Apply: `NotApplied`, `AppliedValidated`, `ApplyFailure`, `ResetToStaff`. Успех вида — все целевые компоненты `AppliedValidated`. Успешный reset — Partial. Abort внешней TX — только `RestoreFailed` / конфликт между компонентами / сбой reset.
+Статусы поиска: `Feasible`, `Unresolved`, `TimeLimit`. Причина отказа — `LabelRejectReason`. Apply: `NotApplied`, `AppliedValidated`, `ApplyFailure`. Успех вида — все целевые компоненты `AppliedValidated`. Неразрешимые остаются на штатной позиции Create (`NotApplied` → Partial). Abort группы — сбой записи `TextPosition` (`AbortGroup`).
 
 Коллизии: AABB текста и выноски (`LabelGeometry`); касание в пределах `GeometryToleranceFt` разрешено. Порядок вдоль цепочки: `u[i] + OrderTolerance ≤ u[j]`. Locked-окружение — только proxy-box.
 
@@ -65,7 +69,7 @@ proxyHeight = glyphHeight + 2 × verticalClearance
 
 ## Бюджеты
 
-Переданный в `LabelBatchLayout.Run` бюджет — wall-clock чистого расчёта (команда передаёт `ViewBudgetMs`). Нулевой бюджет даёт `TimeLimit`. Snapshot Revit, Apply и `Regenerate` вне этого бюджета.
+Переданный в `LabelBatchLayout.Run` бюджет — wall-clock чистого расчёта (команда передаёт `ViewBudgetMs`). Нулевой бюджет даёт `TimeLimit`. Snapshot Revit и Apply вне этого бюджета. Явный `Regenerate` в раскладке не вызывается.
 
 | Параметр | Значение | Роль |
 |---|---|---|

@@ -7,6 +7,7 @@ using RevitUtils.Helpers;
 using System.Diagnostics;
 
 namespace AutoDimensionModule.Services;
+
 internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot hosts, List<TextOutline> placedTextOutlines)
 {
     internal const string PlacedOutlineName = "11 DIM Place";
@@ -14,20 +15,147 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
     internal const string ObstacleOutlineName = "11 DIM Obstacle";
     internal const string LeaderOutlineName = "11 DIM Leader";
     internal static readonly string[] DebugStyleNames = [PlacedOutlineName, RejectedOutlineName, ObstacleOutlineName, LeaderOutlineName];
+#if DEBUG
     private static readonly Color _placedOutlineColor = new(0, 200, 0);
     private static readonly Color _rejectedOutlineColor = new(220, 80, 0);
     private static readonly Color _obstacleOutlineColor = new(40, 80, 200);
     private static readonly Color _leaderOutlineColor = new(180, 0, 180);
     private readonly List<Outline> _placedOutlines = [];
+    private readonly List<LabelCandidate> _debugLeaders = [];
+    private IReadOnlyList<LabelBox> _rejectedBoxes = [];
+#endif
+    private readonly List<CreatedChain> _created = [];
     private readonly List<PendingText> _pending = [];
     private readonly Dictionary<LabelPoint, IReadOnlyList<LabelBox>> _obstacles = [];
     private readonly Dictionary<ElementId, TextGlyphMetrics> _types = [];
     private readonly Dictionary<string, PendingText> _byKey = [];
-    private IReadOnlyList<LabelBox> _rejectedBoxes = [];
-    private readonly List<LabelCandidate> _debugLeaders = [];
+    private double _snapshotMs;
+    private int _textReads;
+    private double _solveMs;
+    private sealed record CreatedChain(Dimension Dimension, TextLayoutChainAxes Layout);
     private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, TextGlyphMetrics Metrics, IReadOnlyList<LabelBox> Obstacles, LabelCandidate Snapshot);
 
-    internal void Place(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
+    internal void Remember(Dimension dimension, TextLayoutChainAxes layout) => _created.Add(new CreatedChain(dimension, layout));
+
+    internal void Snapshot()
+    {
+        var snapshotTime = Stopwatch.StartNew();
+        var layoutSegments = new List<TextLayoutSegment>();
+        var handles = new List<DimensionSegment?>();
+        for (int i = 0; i < _created.Count; i++)
+        {
+            CreatedChain chain = _created[i];
+            layoutSegments.Clear();
+            handles.Clear();
+            if (!DimensionTextPositions.TryReadLayoutSegments(chain.Dimension, layoutSegments, handles))
+            {
+                continue;
+            }
+
+            _textReads += handles.Count;
+            Place(chain.Dimension, chain.Layout, layoutSegments, handles);
+        }
+
+        snapshotTime.Stop();
+        _snapshotMs = snapshotTime.Elapsed.TotalMilliseconds;
+    }
+
+    internal LabelLayoutResult Solve()
+    {
+        var solveTime = Stopwatch.StartNew();
+        if (_pending.Count == 0)
+        {
+            solveTime.Stop();
+            _solveMs = solveTime.Elapsed.TotalMilliseconds;
+            return new LabelLayoutResult([], 0, []);
+        }
+
+        IReadOnlyList<LayoutLabel> labels = _pending.ConvertAll(item => item.Label);
+        IReadOnlyList<IReadOnlyList<LabelBox>> obstacles = _pending.ConvertAll(item => item.Obstacles);
+        LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles, TimeSpan.FromMilliseconds(LabelLayoutConfig.ViewBudgetMs));
+        solveTime.Stop();
+        _solveMs = solveTime.Elapsed.TotalMilliseconds;
+#if DEBUG
+        var rejected = new List<LabelBox>();
+        foreach (LabelComponentPlan plan in result.Plans)
+        {
+            if (plan.RejectedBoxes is { } boxes)
+            {
+                rejected.AddRange(boxes);
+            }
+        }
+
+        _rejectedBoxes = rejected;
+#endif
+        return result;
+    }
+
+    internal LabelViewApplyResult Apply(ViewPlan view, LabelLayoutResult result, double createMs)
+    {
+        if (_pending.Count == 0)
+        {
+            return LabelApply.Summarize([], abortTransaction: false);
+        }
+
+        var componentResults = new List<LabelApplyComponentResult>(result.Plans.Count);
+        var applied = new List<LabelCandidate>();
+        var applyTime = Stopwatch.StartNew();
+        int writes = 0;
+        bool abort = false;
+        foreach (LabelComponentPlan plan in result.Plans)
+        {
+            if (abort)
+            {
+                componentResults.Add(new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.NotApplied, false, plan.TextKeys, SearchStatus: plan.SearchStatus));
+                continue;
+            }
+
+            LabelApplyComponentResult component = ApplyComponent(plan, applied, ref writes);
+            componentResults.Add(component);
+            abort = component.AbortGroup;
+        }
+
+        applyTime.Stop();
+        LabelViewApplyResult layout = LabelApply.Summarize(componentResults, abort);
+#if DEBUG
+        if (!layout.AbortTransaction)
+        {
+            foreach (LabelCandidate candidate in applied)
+            {
+                if (!_byKey.TryGetValue(candidate.TextKey, out PendingText? pending))
+                {
+                    continue;
+                }
+
+                XYZ point = new(candidate.Position.X, candidate.Position.Y, hosts.CutElevation);
+                XYZ along = new(pending.Label.Along.X, pending.Label.Along.Y, 0);
+                RegisterPlacedOutline(pending.Metrics.CreateProxyOutline(point, along));
+            }
+
+            DrawPlacedOutlines(view);
+        }
+#else
+        _ = view;
+#endif
+
+        string message =
+            $"Раскладка: {_pending.Count} текстов, create {createMs:F1} мс, snapshot {_snapshotMs:F1} мс / {_textReads} чтений, " +
+            $"{_solveMs:F1} мс расчёта / {result.CandidateCount} канд. / {result.ObstacleChecks} проверок, " +
+            $"Apply {applyTime.Elapsed.TotalMilliseconds:F1} мс / {writes} записей / {result.Plans.Count} комп., TX 2, " +
+            $"{layout.UnresolvedCount} текстов требуют проверки, Apply {(layout.Succeeded ? "AppliedValidated" : layout.Partial ? "частичный" : "отказ")}.";
+        foreach (LabelComponentPlan plan in result.Plans)
+        {
+            if (plan.RejectReason != LabelRejectReason.None)
+            {
+                message += $" {plan.ComponentKey}:{plan.RejectReason}";
+            }
+        }
+
+        LogManager.ResolveLogger().Write(DateTime.Now, layout.Succeeded ? LogLevel.Information : LogLevel.Warning, nameof(DimensionTextLayoutSession), message, null);
+        return layout;
+    }
+
+    private void Place(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
     {
         if (layoutSegments.Count == 0)
         {
@@ -60,91 +188,6 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         }
     }
 
-    internal LabelViewApplyResult Complete()
-    {
-        if (_pending.Count == 0)
-        {
-            return LabelApply.Summarize([], abortTransaction: false);
-        }
-
-        IReadOnlyList<LayoutLabel> labels = _pending.ConvertAll(item => item.Label);
-        IReadOnlyList<IReadOnlyList<LabelBox>> obstacles = _pending.ConvertAll(item => item.Obstacles);
-        var solveTime = Stopwatch.StartNew();
-        LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles, TimeSpan.FromMilliseconds(LabelLayoutConfig.ViewBudgetMs));
-        solveTime.Stop();
-        var rejected = new List<LabelBox>();
-        foreach (LabelComponentPlan plan in result.Plans)
-        {
-            if (plan.RejectedBoxes is { } boxes)
-            {
-                rejected.AddRange(boxes);
-            }
-        }
-
-        _rejectedBoxes = rejected;
-
-        var componentResults = new List<LabelApplyComponentResult>(result.Plans.Count);
-        var applied = new List<LabelCandidate>();
-        var environment = new List<LabelCandidate>();
-        var environmentBoxes = new List<LabelBox>();
-        foreach (PendingText pending in _pending)
-        {
-            environmentBoxes.AddRange(pending.Obstacles);
-        }
-
-        var applyTime = Stopwatch.StartNew();
-        bool abort = false;
-        foreach (LabelComponentPlan plan in result.Plans)
-        {
-            if (abort)
-            {
-                componentResults.Add(new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.NotApplied, false, plan.TextKeys, SearchStatus: plan.SearchStatus));
-                continue;
-            }
-
-            LabelApplyComponentResult component = ApplyComponent(plan, environment, applied);
-            componentResults.Add(component);
-            if (component.RestoreFailed)
-            {
-                abort = true;
-            }
-        }
-
-        if (!abort && !LabelApply.ValidateTogether(applied, environmentBoxes))
-        {
-            abort = true;
-        }
-
-        applyTime.Stop();
-        LabelViewApplyResult view = LabelApply.Summarize(componentResults, abort);
-        if (!view.AbortTransaction)
-        {
-            foreach (LabelCandidate candidate in applied)
-            {
-                if (!_byKey.TryGetValue(candidate.TextKey, out PendingText? pending))
-                {
-                    continue;
-                }
-
-                XYZ point = new(candidate.Position.X, candidate.Position.Y, hosts.CutElevation);
-                XYZ along = new(pending.Label.Along.X, pending.Label.Along.Y, 0);
-                RegisterPlacedOutline(pending.Metrics.CreateProxyOutline(point, along));
-            }
-        }
-
-        string message = $"Раскладка: {_pending.Count} текстов, {solveTime.Elapsed.TotalMilliseconds:F1} мс расчёта, Apply {applyTime.Elapsed.TotalMilliseconds:F1} мс / {result.Plans.Count} комп., {view.UnresolvedCount} текстов требуют проверки, Apply {(view.Succeeded ? "AppliedValidated" : view.Partial ? "частичный" : "отказ")}.";
-        foreach (LabelComponentPlan plan in result.Plans)
-        {
-            if (plan.RejectReason != LabelRejectReason.None)
-            {
-                message += $" {plan.ComponentKey}:{plan.RejectReason}";
-            }
-        }
-
-        LogManager.ResolveLogger().Write(DateTime.Now, view.Succeeded ? LogLevel.Information : LogLevel.Warning, nameof(DimensionTextLayoutSession), message, null);
-        return view;
-    }
-
     private TextGlyphMetrics Resolve(Dimension dimension)
     {
         DimensionType type = dimension.DimensionType;
@@ -172,11 +215,9 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         }
     }
 
-    private LabelApplyComponentResult ApplyComponent(LabelComponentPlan plan, List<LabelCandidate> environment, List<LabelCandidate> validated)
+    private LabelApplyComponentResult ApplyComponent(LabelComponentPlan plan, List<LabelCandidate> validated, ref int writes)
     {
-        var snapshots = new LabelCandidate[plan.TextKeys.Count];
         var pendingItems = new PendingText[plan.TextKeys.Count];
-        var chosenObstacles = new List<IReadOnlyList<LabelBox>>(plan.TextKeys.Count);
         for (int i = 0; i < plan.TextKeys.Count; i++)
         {
             if (!_byKey.TryGetValue(plan.TextKeys[i], out PendingText? pending))
@@ -185,192 +226,53 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             }
 
             pendingItems[i] = pending;
-            snapshots[i] = pending.Snapshot;
-            chosenObstacles.Add(pending.Obstacles);
         }
 
-        var written = new bool[plan.TextKeys.Count];
-        var actuals = new LabelCandidate?[plan.TextKeys.Count];
-        bool complete = true;
-        var chosen = new List<LabelCandidate>(plan.Chosen.Count);
+        var unresolved = new List<string>();
         for (int i = 0; i < plan.Chosen.Count; i++)
         {
-            if (plan.Chosen[i] is not { } candidate)
+            if (plan.Chosen[i] is null)
             {
-                complete = false;
-                actuals[i] = snapshots[i];
-                continue;
+                unresolved.Add(plan.TextKeys[i]);
             }
-
-            chosen.Add(candidate);
         }
 
-        if (!complete)
+        if (unresolved.Count > 0)
         {
-            return ResetComponent(plan, pendingItems, snapshots, environment);
+            return new LabelApplyComponentResult(
+                plan.ComponentKey,
+                LabelApplyStatus.NotApplied,
+                false,
+                unresolved,
+                SearchStatus: plan.SearchStatus,
+                RejectReason: plan.RejectReason == LabelRejectReason.None ? LabelRejectReason.NoCandidate : plan.RejectReason);
         }
 
-        if (chosen.Count > 0 && !LabelApply.Preview(chosen, chosenObstacles))
+        for (int i = 0; i < plan.Chosen.Count; i++)
         {
-            for (int i = 0; i < snapshots.Length; i++)
+            LabelCandidate candidate = plan.Chosen[i]!;
+            if (candidate.HasLeader
+                && (candidate.Position - pendingItems[i].Snapshot.Position).Length > LabelLayoutConfig.ApplyToleranceFt)
             {
-                actuals[i] = snapshots[i];
-            }
-
-            return LabelApply.Decide(plan, snapshots, actuals, written, chosenObstacles, environment);
-        }
-
-        Document doc = pendingItems[0].Dimension.Document;
-        bool committed = TransactionHelper.TrySubTransaction(doc, () =>
-        {
-            for (int i = 0; i < plan.Chosen.Count; i++)
-            {
-                LabelCandidate candidate = plan.Chosen[i]!;
-                if (!candidate.HasLeader)
+                XYZ position = new(candidate.Position.X, candidate.Position.Y, hosts.CutElevation);
+                if (!TextShiftHelper.TrySetTextPosition(pendingItems[i].Dimension, pendingItems[i].Segment, position, requiresLeader: true))
                 {
-                    continue;
+                    return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ApplyFailure, true, plan.TextKeys, SearchStatus: plan.SearchStatus, RejectReason: LabelRejectReason.RevitWriteFailure);
                 }
 
-                if (!Write(pendingItems[i], candidate))
-                {
-                    return false;
-                }
-
-                written[i] = true;
+                writes++;
             }
 
-            doc.Regenerate();
-            for (int i = 0; i < plan.Chosen.Count; i++)
+            validated.Add(candidate);
+#if DEBUG
+            if (candidate.HasLeader)
             {
-                LabelCandidate intended = plan.Chosen[i]!;
-                if (!TryReadActual(pendingItems[i], intended, out LabelCandidate actual) || !LabelApply.MatchesForecast(intended, actual))
-                {
-                    return false;
-                }
-
-                actuals[i] = actual;
+                _debugLeaders.Add(candidate);
             }
-
-            var applied = new LabelCandidate[plan.Chosen.Count];
-            for (int i = 0; i < plan.Chosen.Count; i++)
-            {
-                applied[i] = actuals[i]!;
-            }
-
-            return LabelApply.Preview(applied, chosenObstacles) && EnvironmentClear(applied, environment);
-        });
-
-        if (!committed)
-        {
-            for (int i = 0; i < pendingItems.Length; i++)
-            {
-                written[i] = false;
-                actuals[i] = ReadOrSnapshot(pendingItems[i], snapshots[i]);
-            }
+#endif
         }
 
-        LabelApplyComponentResult result = LabelApply.Decide(plan, snapshots, actuals, written, chosenObstacles, environment);
-        if (result.Status == LabelApplyStatus.AppliedValidated)
-        {
-            for (int i = 0; i < actuals.Length; i++)
-            {
-                if (actuals[i] is { } actual)
-                {
-                    environment.Add(actual);
-                    validated.Add(actual);
-                    if (actual.HasLeader)
-                    {
-                        _debugLeaders.Add(actual);
-                    }
-                }
-            }
-        }
-
-        return result;
-    }
-
-    private static LabelApplyComponentResult ResetComponent(LabelComponentPlan plan, PendingText[] pendingItems, LabelCandidate[] snapshots, List<LabelCandidate> environment)
-    {
-        var actuals = new LabelCandidate?[pendingItems.Length];
-        Document doc = pendingItems[0].Dimension.Document;
-        bool committed = TransactionHelper.TrySubTransaction(doc, () =>
-        {
-            for (int i = 0; i < pendingItems.Length; i++)
-            {
-                if (!TextShiftHelper.TryResetTextPosition(pendingItems[i].Dimension, pendingItems[i].Segment))
-                {
-                    return false;
-                }
-            }
-
-            doc.Regenerate();
-            for (int i = 0; i < pendingItems.Length; i++)
-            {
-                if (!TryReadActual(pendingItems[i], snapshots[i], out LabelCandidate actual))
-                {
-                    return false;
-                }
-
-                actuals[i] = actual;
-            }
-
-            return true;
-        });
-
-        if (!committed)
-        {
-            for (int i = 0; i < pendingItems.Length; i++)
-            {
-                actuals[i] = ReadOrSnapshot(pendingItems[i], snapshots[i]);
-            }
-        }
-
-        LabelApplyComponentResult result = LabelApply.ConfirmReset(plan, snapshots, actuals, committed);
-        if (result.Status == LabelApplyStatus.ResetToStaff)
-        {
-            for (int i = 0; i < actuals.Length; i++)
-            {
-                if (actuals[i] is { } actual)
-                {
-                    environment.Add(actual);
-                }
-            }
-        }
-
-        return result;
-    }
-
-    private static bool EnvironmentClear(IReadOnlyList<LabelCandidate> applied, IReadOnlyList<LabelCandidate> environment)
-    {
-        for (int i = 0; i < applied.Count; i++)
-        {
-            for (int other = 0; other < environment.Count; other++)
-            {
-                if (LabelGeometry.Conflicts(applied[i], environment[other]))
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
-    }
-
-    private static bool TryReadActual(PendingText pending, LabelCandidate intended, out LabelCandidate actual)
-    {
-        if (!DimensionTextPositions.TryRead(pending.Dimension, pending.Segment, out XYZ point))
-        {
-            actual = intended;
-            return false;
-        }
-
-        actual = LabelApply.ObserveActual(intended, new LabelPoint(point.X, point.Y));
-        return true;
-    }
-
-    private static LabelCandidate ReadOrSnapshot(PendingText pending, LabelCandidate snapshot)
-    {
-        return TryReadActual(pending, snapshot, out LabelCandidate actual) ? actual : snapshot;
+        return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.AppliedValidated, false, []);
     }
 
     private IReadOnlyList<LabelBox> CollectObstacles(XYZ along)
@@ -388,19 +290,14 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         return boxes;
     }
 
-    private bool Write(PendingText pending, LabelCandidate candidate)
-    {
-        XYZ position = new(candidate.Position.X, candidate.Position.Y, hosts.CutElevation);
-        return TextShiftHelper.TrySetTextPosition(pending.Dimension, pending.Segment, position, requiresLeader: true);
-    }
-
+#if DEBUG
     private void RegisterPlacedOutline(TextOutline outline)
     {
         placedTextOutlines.Add(outline);
         _placedOutlines.Add(outline.ToOutline(hosts.CutElevation));
     }
 
-    internal void DrawPlacedOutlines(ViewPlan view)
+    private void DrawPlacedOutlines(ViewPlan view)
     {
         Document doc = view.Document;
         double cutZ = hosts.CutElevation;
@@ -462,4 +359,5 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
 
         DebugLineHelper.TryDraw(doc, view, Line.CreateBound(a, b), appearance);
     }
+#endif
 }

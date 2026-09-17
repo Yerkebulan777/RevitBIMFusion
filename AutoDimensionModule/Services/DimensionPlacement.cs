@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
-using AutoDimensionModule.Services.TextLayout;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -9,22 +8,20 @@ internal readonly record struct TextLayoutChainAxes(XYZ Along, XYZ Perpendicular
 
 internal readonly record struct DimensionPlacementRequest(Line Line, IReadOnlyList<long> Ids, DimensionType Type, TextLayoutChainAxes Layout);
 
-// TX, Policy.Apply, Session seed, debug — у координатора.
+// TX, Policy.Apply, Session seed, debug — у координатора. Create только TryCreate; snapshot/solve/Apply — сессия.
 internal static class DimensionPlacement
 {
     private sealed record PlacementCandidate(XYZ Direction, double Length, IReadOnlyList<long> BoundElementIds, int RequestIndex);
 
     private sealed record Batch(IReadOnlyList<PlacementCandidate> Perimeter, IReadOnlyList<PlacementCandidate> Rooms, IReadOnlyList<DimensionPlacementRequest> Requests);
 
-    internal static LabelViewApplyResult CreateDimensionsInOrder(
+    internal static void CreateDimensionsInOrder(
         View view,
         DimensionTextLayoutSession layout,
         IReadOnlyList<ContourLine> perimeterLines,
         IReadOnlyList<RoomLine> roomLines)
     {
         Batch batch = Build(perimeterLines, roomLines);
-        var layoutSegments = new List<TextLayoutSegment>();
-        var handles = new List<DimensionSegment?>();
         var perimeter = new List<PlacementCandidate>(batch.Perimeter);
         var horizontal = new List<PlacementCandidate>();
         var vertical = new List<PlacementCandidate>();
@@ -48,22 +45,11 @@ internal static class DimensionPlacement
         foreach (PlacementCandidate placement in perimeter.Concat(horizontal).Concat(vertical))
         {
             DimensionPlacementRequest request = batch.Requests[placement.RequestIndex];
-
-            Dimension? dimension = PlanLineDimensioner.TryCreate(view, request.Line, request.Ids, request.Type);
-
-            if (dimension is not null)
+            if (PlanLineDimensioner.TryCreate(view, request.Line, request.Ids, request.Type) is Dimension dimension)
             {
-                layoutSegments.Clear();
-                handles.Clear();
-
-                if (DimensionTextPositions.TryReadLayoutSegments(dimension, layoutSegments, handles))
-                {
-                    layout.Place(dimension, request.Layout, layoutSegments, handles);
-                }
+                layout.Remember(dimension, request.Layout);
             }
         }
-
-        return layout.Complete();
     }
 
     private static Batch Build(IReadOnlyList<ContourLine> perimeterLines, IReadOnlyList<RoomLine> roomLines)

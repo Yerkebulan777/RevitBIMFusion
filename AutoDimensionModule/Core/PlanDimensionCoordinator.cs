@@ -6,6 +6,7 @@ using AutoDimensionModule.Services.TextLayout;
 using AutoDimensionModule.Ui;
 using CommonUtils.Helpers;
 using RevitUtils.Helpers;
+using System.Diagnostics;
 
 namespace AutoDimensionModule.Core;
 
@@ -63,23 +64,27 @@ public static class PlanDimensionCoordinator
             List<ElementId> perimeterElementIds = CollectPerimeterElementIds(doc, perimeterLines);
             LabelViewApplyResult layoutResult = LabelApply.Summarize([], abortTransaction: false);
 
-            if (TransactionHelper.CreateTransaction(doc, "Auto Dimension", () =>
+            if (TransactionHelper.TryTransactionGroup(doc, "Auto Dimension", () =>
                 {
-                    DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: DimensionTextLayoutSession.DebugStyleNames);
-                    _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.HorizontalType);
-                    _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.VerticalType);
-
-                    List<TextOutline> lockedOutlines = ExistingLinearDimensionPolicy.Apply(view);
-
-                    var layout = new DimensionTextLayoutSession(view.Scale, hosts, lockedOutlines);
-
-                    layoutResult = DimensionPlacement.CreateDimensionsInOrder(view, layout, perimeterLines, roomLines);
-                    if (layoutResult.AbortTransaction)
+                    var createTime = Stopwatch.StartNew();
+                    DimensionTextLayoutSession layout = TransactionHelper.CreateTransaction(doc, "Create Dimensions", () =>
                     {
-                        throw new InvalidOperationException(layoutResult.Message);
-                    }
+                        DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: DimensionTextLayoutSession.DebugStyleNames);
+                        _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.HorizontalType);
+                        _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.VerticalType);
 
-                    layout.DrawPlacedOutlines(view);
+                        List<TextOutline> lockedOutlines = ExistingLinearDimensionPolicy.Apply(view);
+                        var session = new DimensionTextLayoutSession(view.Scale, hosts, lockedOutlines);
+                        DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines);
+                        return session;
+                    });
+                    createTime.Stop();
+
+                    layout.Snapshot();
+                    LabelLayoutResult solved = layout.Solve();
+                    layoutResult = TransactionHelper.CreateTransaction(doc, "Apply Dimension Text", () =>
+                        layout.Apply(view, solved, createTime.Elapsed.TotalMilliseconds));
+                    return !layoutResult.AbortTransaction;
                 }))
             {
                 uidoc.Selection.SetElementIds(perimeterElementIds);
