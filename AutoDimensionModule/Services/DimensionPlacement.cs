@@ -12,7 +12,6 @@ internal readonly record struct DimensionPlacementRequest(
     IReadOnlyList<long> Ids,
     DimensionType Type,
     TextLayoutChainAxes Layout,
-    double OffsetFt,
     Line DimensionLine);
 
 // TX, Policy.Apply, Session seed, debug — у координатора. Create только TryCreate; snapshot/solve/Apply — сессия.
@@ -82,8 +81,7 @@ internal static class DimensionPlacement
                 contourLine.DimensionElementIds,
                 dimensionType,
                 new TextLayoutChainAxes(direction, contourLine.OutwardNormal),
-                UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetMm),
-                WithPerimeterOverhang(contourLine.Geometry)));
+                WithOverhang(contourLine.Geometry)));
             index++;
         }
 
@@ -107,8 +105,7 @@ internal static class DimensionPlacement
                 roomLine.DimensionElementIds,
                 dimensionType,
                 new TextLayoutChainAxes(direction, roomLine.Perpendicular),
-                UnitManager.MmToFoot(RoomOffsetLineBuilder.OffsetMm(roomLine)),
-                dimLine));
+                WithOverhang(dimLine)));
             index++;
         }
 
@@ -164,7 +161,7 @@ internal static class DimensionPlacement
             PlanDimensionSettings.CutZ);
     }
 
-    private static Line WithPerimeterOverhang(Line line)
+    private static Line WithOverhang(Line line)
     {
         if (!line.IsBound)
         {

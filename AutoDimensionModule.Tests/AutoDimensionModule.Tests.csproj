@@ -44,6 +44,7 @@
         <Compile Include="..\AutoDimensionModule\Services\LineDimensionWitness.cs" Link="Services\LineDimensionWitness.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionLineOverhang.cs" Link="Services\DimensionLineOverhang.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionFacePick.cs" Link="Services\DimensionFacePick.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\DimensionFaceClip.cs" Link="Services\DimensionFaceClip.cs" />
         <Compile Include="..\RevitUtils\Helpers\UnitManager.cs" Link="RevitUtils\UnitManager.cs" />
         <Compile Include="..\AutoDimensionModule\Services\TextLayout\Label*.cs" Link="Services\TextLayout\%(Filename)%(Extension)" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextOutline.cs" Link="Services\DimensionTextOutline.cs" />

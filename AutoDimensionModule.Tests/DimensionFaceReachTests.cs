@@ -20,8 +20,4 @@ public class DimensionFaceReachTests
     [Fact]
     public void FaceBeyondReachDrops() =>
         Assert.False(DimensionThresholds.FaceIsWithinOffsetReach(1501, 1000));
-
-    [Fact]
-    public void ShortRoomOffsetScalesReach() =>
-        Assert.True(DimensionThresholds.FaceIsWithinOffsetReach(375, 250));
 }

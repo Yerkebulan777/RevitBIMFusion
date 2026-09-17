@@ -2,16 +2,20 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
+using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
 // Размерная цепочка по уже собранным DimensionElementIds. Общего DTO линии нет.
 // До граней: OST_Walls и OST_StructuralColumns на GenLevel активного плана.
-// Reference грани — секущая Cut Plane по Z и поперечное расстояние ≤ 1,5 × отступ постановки.
+// Reference грани — секущая Cut Plane по Z; UV-коробка грани в пределах 1,5 × PerimeterOffsetMm.
 internal static class PlanLineDimensioner
 {
     private const double Epsilon = 1e-9;
+    private const int NewDimensionAttempts = 3;
+
+    private static readonly ILogger _logger = CommonUtils.Logging.LoggerFactory.CreateLogger(nameof(PlanLineDimensioner));
 
     private static readonly ElementId _wallCategoryId = new(BuiltInCategory.OST_Walls);
     private static readonly ElementId _columnCategoryId = new(BuiltInCategory.OST_StructuralColumns);
@@ -23,15 +27,17 @@ internal static class PlanLineDimensioner
         double ThicknessMm,
         double LengthMm,
         double ZMin,
-        double ZMax);
+        double ZMax,
+        XYZ Corner00,
+        XYZ Corner11,
+        XYZ Corner01,
+        XYZ Corner10);
 
     internal sealed class GeometryCache : IDisposable
     {
         private readonly Options _options = new() { ComputeReferences = true, DetailLevel = ViewDetailLevel.Fine };
         private readonly Dictionary<ElementId, IReadOnlyList<CachedFace>> _sideFaces = [];
         private readonly Dictionary<ElementId, IReadOnlyList<CachedFace>> _solidFaces = [];
-
-        internal double OffsetFt { get; set; }
 
         internal IReadOnlyList<CachedFace> SideFaces(Wall wall)
         {
@@ -84,7 +90,6 @@ internal static class PlanLineDimensioner
         }
 
         Line line = request.Line;
-        cache.OffsetFt = request.OffsetFt;
 
         var faces = new List<(Reference Reference, DimensionFacePick Pick)>();
 
@@ -131,7 +136,103 @@ internal static class PlanLineDimensioner
             references.Add(faces[index].Reference);
         }
 
-        return references.Count < 2 ? null : DimensionHelper.CreateDimension(view, request.DimensionLine, references, request.Type);
+        return references.Count < 2
+            ? null
+            : TryCreateDimension(view, request.DimensionLine, references, request.Type);
+    }
+
+    private static Dimension? TryCreateDimension(
+        View view,
+        Line dimensionLine,
+        List<Reference> references,
+        DimensionType type)
+    {
+        Dimension? created = TryNewDimensionAttempts(
+            view,
+            dimensionLine,
+            references,
+            type,
+            NewDimensionAttempts,
+            _logger);
+        if (created is not null)
+        {
+            return created;
+        }
+
+        _logger.LogWarning(
+            "NewDimension failed after {Attempts} attempts with {Count} references; trying leave-one-out",
+            NewDimensionAttempts,
+            references.Count);
+
+        for (int drop = 0; drop < references.Count; drop++)
+        {
+            var without = new List<Reference>(references.Count - 1);
+            for (int index = 0; index < references.Count; index++)
+            {
+                if (index != drop)
+                {
+                    without.Add(references[index]);
+                }
+            }
+
+            created = TryNewDimensionAttempts(view, dimensionLine, without, type, attempts: 1, failureLogger: null);
+            if (created is not null)
+            {
+                _logger.LogWarning(
+                    "NewDimension rejected {Dropped} of {FullCount} face references; created with {KeptCount}",
+                    1,
+                    references.Count,
+                    without.Count);
+                return created;
+            }
+        }
+
+        _logger.LogWarning(
+            "NewDimension could not create a chain after {Attempts} attempts on {Count} references and leave-one-out",
+            NewDimensionAttempts,
+            references.Count);
+        return null;
+    }
+
+    private static Dimension? TryNewDimensionAttempts(
+        View view,
+        Line dimensionLine,
+        List<Reference> references,
+        DimensionType type,
+        int attempts,
+        ILogger? failureLogger)
+    {
+        if (references.Count < 2)
+        {
+            return null;
+        }
+
+        for (int attempt = 1; attempt <= attempts; attempt++)
+        {
+            ILogger? logger = attempt == attempts ? failureLogger : null;
+            Dimension? created = DimensionHelper.CreateDimension(
+                view,
+                dimensionLine,
+                references,
+                type,
+                offset: null,
+                logger);
+            if (created is not null)
+            {
+                if (attempt > 1)
+                {
+                    _logger.LogWarning(
+                        "NewDimension succeeded on attempt {Attempt} of {Attempts} with {Count} references",
+                        attempt,
+                        attempts,
+                        references.Count);
+                }
+
+                return created;
+            }
+        }
+
+        return null;
     }
 
     private static void AppendWitnesses(
@@ -177,7 +278,7 @@ internal static class PlanLineDimensioner
         var planes = new List<(XYZ Origin, XYZ Normal)>();
         foreach (CachedFace face in cache.SideFaces(wall))
         {
-            TryAddCachedFace(face, normal, clipTo, cache, planes, faces);
+            TryAddCachedFace(face, normal, clipTo, planes, faces);
         }
 
         if (planes.Count > 0)
@@ -187,7 +288,7 @@ internal static class PlanLineDimensioner
 
         foreach (CachedFace face in cache.SolidFaces(wall, UnitManager.FootToWholeMm(wall.Width)))
         {
-            TryAddCachedFace(face, normal, clipTo, cache, planes, faces);
+            TryAddCachedFace(face, normal, clipTo, planes, faces);
         }
     }
 
@@ -214,7 +315,7 @@ internal static class PlanLineDimensioner
         var planes = new List<(XYZ Origin, XYZ Normal)>();
         foreach (CachedFace face in cache.SolidFaces(column, thicknessMm))
         {
-            TryAddCachedFace(face, lineDirection.Normalize(), line, cache, planes, faces);
+            TryAddCachedFace(face, lineDirection.Normalize(), line, planes, faces);
         }
     }
 
@@ -256,25 +357,28 @@ internal static class PlanLineDimensioner
         BoundingBoxUV box = planar.GetBoundingBox();
         UV minUMaxV = new(box.Min.U, box.Max.V);
         UV maxUMinV = new(box.Max.U, box.Min.V);
-        double z00 = planar.Evaluate(box.Min).Z;
-        double z11 = planar.Evaluate(box.Max).Z;
-        double z01 = planar.Evaluate(minUMaxV).Z;
-        double z10 = planar.Evaluate(maxUMinV).Z;
+        XYZ corner00 = planar.Evaluate(box.Min);
+        XYZ corner11 = planar.Evaluate(box.Max);
+        XYZ corner01 = planar.Evaluate(minUMaxV);
+        XYZ corner10 = planar.Evaluate(maxUMinV);
         return new CachedFace(
             reference,
             planar.FaceNormal,
             FaceCenter(planar),
             thicknessMm,
             FaceLengthMm(planar),
-            Math.Min(Math.Min(z00, z11), Math.Min(z01, z10)),
-            Math.Max(Math.Max(z00, z11), Math.Max(z01, z10)));
+            Math.Min(Math.Min(corner00.Z, corner11.Z), Math.Min(corner01.Z, corner10.Z)),
+            Math.Max(Math.Max(corner00.Z, corner11.Z), Math.Max(corner01.Z, corner10.Z)),
+            corner00,
+            corner11,
+            corner01,
+            corner10);
     }
 
     private static void TryAddCachedFace(
         CachedFace face,
         XYZ normal,
         Line clipTo,
-        GeometryCache cache,
         List<(XYZ Origin, XYZ Normal)> planes,
         List<(Reference Reference, DimensionFacePick Pick)> faces)
     {
@@ -286,10 +390,25 @@ internal static class PlanLineDimensioner
             return;
         }
 
-        if (!IsOnClipLine(clipTo, face.Center)
-            || !DimensionThresholds.FaceIsWithinOffsetReach(
-                PlanarMath.DistanceToLine(face.Center, clipTo.GetEndPoint(0), clipTo.Direction),
-                cache.OffsetFt)
+        XYZ origin = clipTo.GetEndPoint(0);
+        XYZ direction = clipTo.Direction;
+        double alongMin = double.PositiveInfinity;
+        double alongMax = double.NegativeInfinity;
+        double perpMin = double.PositiveInfinity;
+        double perpMax = double.NegativeInfinity;
+        Accumulate(face.Corner00);
+        Accumulate(face.Corner11);
+        Accumulate(face.Corner01);
+        Accumulate(face.Corner10);
+
+        double clipLength = clipTo.IsBound ? clipTo.Length : alongMax;
+        if (!DimensionFaceClip.Hits(
+                alongMin,
+                alongMax,
+                perpMin,
+                perpMax,
+                clipLength,
+                UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetMm))
             || IsCoplanarAdded(planes, face.Center))
         {
             return;
@@ -301,7 +420,33 @@ internal static class PlanLineDimensioner
             new DimensionFacePick(
                 face.ThicknessMm,
                 face.LengthMm,
-                AlongMm(clipTo, face.Center))));
+                UnitManager.FootToWholeMm(DimensionFaceClip.AlongForPick(alongMin, alongMax, clipLength)))));
+
+        void Accumulate(XYZ corner)
+        {
+            XYZ offset = corner - origin;
+            double along = offset.DotProduct(direction);
+            double perp = PlanarMath.CrossZ(offset, direction);
+            if (along < alongMin)
+            {
+                alongMin = along;
+            }
+
+            if (along > alongMax)
+            {
+                alongMax = along;
+            }
+
+            if (perp < perpMin)
+            {
+                perpMin = perp;
+            }
+
+            if (perp > perpMax)
+            {
+                perpMax = perp;
+            }
+        }
     }
 
     private static List<Reference> CollectSideFaceReferences(Wall wall)
@@ -338,14 +483,6 @@ internal static class PlanLineDimensioner
         return face.Evaluate(mid);
     }
 
-    private static double AlongMm(Line clipTo, XYZ point)
-    {
-        XYZ origin = clipTo.GetEndPoint(0);
-        XYZ offset = point - origin;
-        double alongFt = offset.DotProduct(clipTo.Direction);
-        return UnitManager.FootToWholeMm(alongFt);
-    }
-
     private static double FaceLengthMm(PlanarFace face)
     {
         BoundingBoxUV box = face.GetBoundingBox();
@@ -353,19 +490,6 @@ internal static class PlanLineDimensioner
         double alongV = face.YVector.GetLength() * (box.Max.V - box.Min.V);
         double maxAlong = Math.Max(alongU, alongV);
         return UnitManager.FootToWholeMm(maxAlong);
-    }
-
-    private static bool IsOnClipLine(Line clipTo, XYZ point)
-    {
-        if (!clipTo.IsBound)
-        {
-            return true;
-        }
-
-        XYZ offset = point - clipTo.GetEndPoint(0);
-        double along = offset.DotProduct(clipTo.Direction);
-        double maxAlong = clipTo.Length + Epsilon;
-        return along >= -Epsilon && along <= maxAlong;
     }
 
     private static bool IsCoplanarAdded(List<(XYZ Origin, XYZ Normal)> planes, XYZ origin)

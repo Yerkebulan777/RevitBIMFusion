@@ -38,8 +38,8 @@ internal static class DimensionThresholds
 
     // ── Вынос размерной линии ─────────────────────────────────────────────────────
 
-    // Каждый конец периметральной линии удлиняется на порог перед NewDimension.
-    // Комнаты — без выноса. Геометрия merge/cull/Id не меняется.
+    // Каждый конец размерной линии удлиняется на порог перед NewDimension
+    // (периметр и комнаты). Геометрия merge/cull/Id не меняется.
     public const double DimensionLineOverhangMm = 150.0;
     // Временный Outline вокруг размерной линии (периметр и помещения): 150 мм во все стороны.
     // Id: колонна по Outline.Intersects; стена ещё параллельна или перпендикулярна линии.
@@ -47,8 +47,8 @@ internal static class DimensionThresholds
     // Параллельные грани стен с нормалью вдоль размерной линии ближе порога: одна по приоритету
     // (тоньше; при равной толщине — длиннее грань).
     public const double NearbyParallelFaceMm = 25.0;
-    // Поперечная дальность грани до размерной линии: 1,5 × отступ постановки
-    // (периметр — PerimeterOffsetMm, комнаты — таблица ResolveRoomOffsetMm).
+    // Поперечная дальность грани до размерной линии: 1,5 × PerimeterOffsetMm
+    // (периметр и комнаты). Считается по UV-коробке грани, не по геометрическому центру.
     public const double FaceOffsetReachFactor = 1.5;
 
     internal static bool FaceIsWithinOffsetReach(double perpDistance, double offset) =>
