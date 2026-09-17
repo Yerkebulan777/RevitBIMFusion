@@ -21,6 +21,8 @@ internal static class RoomLineDimensionIdCollector
             neighbors.AddRange(own);
         }
 
+        DimensionLineIds.NeighborEndIndex neighborIndex = new(neighbors);
+
         var result = new List<RoomLine>(lines.Count);
         for (int index = 0; index < lines.Count; index++)
         {
@@ -30,7 +32,7 @@ internal static class RoomLineDimensionIdCollector
             IReadOnlyList<long> ids = DimensionLineIds.CollectRoom(
                 span,
                 ownSegments[index],
-                neighbors,
+                neighborIndex,
                 PadFt,
                 hosts.CollectOutlineIds);
 

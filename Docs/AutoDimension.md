@@ -9,7 +9,7 @@ Ribbon **Auto Dimension** → диалог выбора типов размер�
 
 Результат выполнения:
 - Размеры выбранных типов по найденным элементам помещений и периметра.
-- В Debug-сборке — прямоугольники габаритов размещённого текста (`DetailLine` стиля `11 DIM Place`, вес 1). Прошлые debug-линии этого стиля удаляются при новом запуске. В Release debug-геометрия не создаётся.
+- В Debug-сборке — прямоугольники габаритов размещённого текста (`DetailLine` стиля `11 DIM Place`, вес 1). Прошлые debug-линии этого стиля удаляются при новом запуске. В Release debug-геометрия не создаётся и прошлые debug-линии не сканируются.
 - Выделение элементов наружного периметра на виде (`Selection.SetElementIds`).
 
 Итог раскладки (`LabelApply.Summarize` → `ToDimensionResult`) остаётся честным: вид — `Succeeded` / `Partial` / abort. `DimensionResult.Partial` при этом `IsSuccess = true`: TX размеров закоммичена, команда ленты возвращает `Result.Succeeded`, без error report. `Result.Failed` — только `Failure`. `Result.Cancelled` — отмена диалога.
@@ -27,12 +27,12 @@ Ribbon **Auto Dimension** → диалог выбора типов размер�
 2. Контур периметра (своя временная TX с откатным RollBack)
    └── ViewHelper: сбор элементов (RollBack) → Finder (flood-fill) → OuterFace → Offset 1000 мм
 
-3. Подготовка помещений (TX Room Bounding + Commit)
-   └── RoomBoundingFilter.Apply: включение Room Bounding у видимых стен ≥ 100 мм и утеплителей
-   └── Авто-регенерация помещений Revit (явный Document.Regenerate не требуется)
+3. Подготовка помещений (TX Room Bounding + Commit, только если есть стены с ещё выключенным RB)
+   └── RoomBoundingFilter.CollectPending / Enable: включение Room Bounding у видимых стен ≥ 100 мм и утеплителей, если параметр ещё не 1
+   └── Авто-регенерация помещений Revit (явный Document.Regenerate не требуется); пустой pending — без TX
 
 4. Размеры (`TransactionGroup` + два TX)
-   └── TX Create: снятие прошлых debug-линий 11 DIM Place → `DIM_LEADER = 1` на типах H/V → ExistingLinearDimensionPolicy → `CreateDimensionsInOrder` (пакет TryCreate)
+   └── TX Create: Debug — снятие прошлых debug-линий 11 DIM Place → `DIM_LEADER = 1` на типах H/V → ExistingLinearDimensionPolicy → `CreateDimensionsInOrder` (пакет TryCreate, GeometryCache на прогон)
    └── Snapshot + `LabelBatchLayout` вне TX (документ не пишется)
    └── TX Apply: только запись смещённых `TextPosition` (явный `Document.Regenerate` не вызывается)
    └── `TransactionGroup.Assimilate` (сбой Apply откатывает Create)

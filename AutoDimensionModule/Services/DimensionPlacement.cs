@@ -42,10 +42,11 @@ internal static class DimensionPlacement
         SortByBoundDensity(horizontal);
         SortByBoundDensity(vertical);
 
+        using var cache = new PlanLineDimensioner.GeometryCache();
         foreach (PlacementCandidate placement in perimeter.Concat(horizontal).Concat(vertical))
         {
             DimensionPlacementRequest request = batch.Requests[placement.RequestIndex];
-            if (PlanLineDimensioner.TryCreate(view, request.Line, request.Ids, request.Type) is Dimension dimension)
+            if (PlanLineDimensioner.TryCreate(view, request.Line, request.Ids, request.Type, cache) is Dimension dimension)
             {
                 layout.Remember(dimension, request.Layout);
             }

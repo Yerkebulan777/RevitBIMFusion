@@ -30,6 +30,8 @@ internal static class RoomBoundaryFilter
         Dictionary<ElementId, List<RoomLine>> byBoundaryElement = BuildBoundaryElementIndex(holeResolvedLines);
 
         var final = new List<RoomLine>(holeResolvedLines.Count);
+        double nestedPadFt = UnitManager.MmToFoot(DimensionThresholds.NestedSameElementsMaxGapMm);
+        PlanXyIndex nestedIndex = BuildNestedIndex(holeResolvedLines, nestedPadFt);
 
         for (int lineIndex = 0; lineIndex < holeResolvedLines.Count; lineIndex++)
         {
@@ -48,31 +50,34 @@ internal static class RoomBoundaryFilter
                 continue;
             }
 
-            double? lineInwardOffsetMm = null;
-            RoomLine? cover = null;
-
-            for (int coverIndex = 0; coverIndex < holeResolvedLines.Count; coverIndex++)
+            bool covered = false;
+            _ = nestedIndex.Visit(Envelope(line, nestedPadFt), coverIndex =>
             {
-                if (coverIndex != lineIndex
-                    && LosesToNestedCover(
-                        line,
-                        holeResolvedLines[coverIndex],
-                        lineLengthMm,
-                        alongLengthMm[coverIndex],
-                        roomCounts[lineIndex],
-                        roomCounts[coverIndex],
-                        roomAreaSums[lineIndex],
-                        roomAreaSums[coverIndex],
-                        boundaryElementIds[lineIndex],
-                        boundaryElementIds[coverIndex],
-                        ref lineInwardOffsetMm))
+                if (coverIndex == lineIndex)
                 {
-                    cover = holeResolvedLines[coverIndex];
-                    break;
+                    return true;
                 }
-            }
 
-            if (cover is not null)
+                if (LosesToNestedCover(
+                    line,
+                    holeResolvedLines[coverIndex],
+                    lineLengthMm,
+                    alongLengthMm[coverIndex],
+                    roomCounts[lineIndex],
+                    roomCounts[coverIndex],
+                    roomAreaSums[lineIndex],
+                    roomAreaSums[coverIndex],
+                    boundaryElementIds[lineIndex],
+                    boundaryElementIds[coverIndex]))
+                {
+                    covered = true;
+                    return false;
+                }
+
+                return true;
+            });
+
+            if (covered)
             {
                 continue;
             }
@@ -118,6 +123,24 @@ internal static class RoomBoundaryFilter
         }
 
         return index;
+    }
+
+    private static PlanXyIndex BuildNestedIndex(IReadOnlyList<RoomLine> lines, double padFt)
+    {
+        var index = new PlanXyIndex(padFt);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            index.Add(i, Envelope(lines[i], padFt));
+        }
+
+        return index;
+    }
+
+    private static XyBox Envelope(RoomLine line, double padFt)
+    {
+        var span = new RoomLineCornerJoin.AxisSpan(
+            line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
+        return RoomLineCornerJoin.PaddedEnvelope(span, padFt);
     }
 
     // Линия той же стены с противоположной стороны (встречные нормали), другого помещения, совпадающей
@@ -205,8 +228,7 @@ internal static class RoomBoundaryFilter
         double lineAreaSum,
         double coverAreaSum,
         HashSet<ElementId> lineElementIds,
-        HashSet<ElementId> coverElementIds,
-        ref double? lineInwardOffsetMm)
+        HashSet<ElementId> coverElementIds)
     {
         if (!VectorHelper.IsParallel(line.Direction, cover.Direction))
         {
@@ -284,9 +306,7 @@ internal static class RoomBoundaryFilter
             return false;
         }
 
-        lineInwardOffsetMm ??= InwardOffsetMm(line);
-        double coverInwardOffsetMm = InwardOffsetMm(cover);
-        return lineInwardOffsetMm > coverInwardOffsetMm;
+        return InwardOffsetMm(line) > InwardOffsetMm(cover);
     }
 
     private static HashSet<ElementId> CollectBoundaryElementIds(RoomLine line)

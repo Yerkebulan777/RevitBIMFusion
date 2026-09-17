@@ -39,6 +39,7 @@
         <Compile Include="..\AutoDimensionModule\Services\RoomBoundaryPlanProbe.cs" Link="Services\RoomBoundaryPlanProbe.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomHoleGridReach.cs" Link="Services\RoomHoleGridReach.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionLineIds.cs" Link="Services\DimensionLineIds.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\PlanXyIndex.cs" Link="Services\PlanXyIndex.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PerimeterFacadePack.cs" Link="Services\PerimeterFacadePack.cs" />
         <Compile Include="..\AutoDimensionModule\Services\LineDimensionWitness.cs" Link="Services\LineDimensionWitness.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionLineOverhang.cs" Link="Services\DimensionLineOverhang.cs" />

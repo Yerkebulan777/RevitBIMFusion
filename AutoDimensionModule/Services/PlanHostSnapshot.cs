@@ -6,13 +6,15 @@ namespace AutoDimensionModule.Services;
 // Один снимок видимых стен и колонн активного вида: привязка границ (шаг 2.5),
 // Id размеров (Outline-полоса периметра и помещений) и раскладка размерного текста.
 // Id и текст — нативный Outline.Intersects на общем слое cut ± 5 фут. Стена ещё параллельна или перпендикулярна линии.
-internal sealed class PlanHostSnapshot(IReadOnlyList<PlanHostSnapshot.Host> hosts, double cutElevation)
+internal sealed class PlanHostSnapshot
 {
     private static readonly BuiltInCategory[] HostCategories =
     [
         BuiltInCategory.OST_Walls,
         BuiltInCategory.OST_StructuralColumns,
     ];
+
+    private const double HostCellFt = 10;
 
     internal readonly record struct Host(
         ElementId Id,
@@ -23,9 +25,18 @@ internal sealed class PlanHostSnapshot(IReadOnlyList<PlanHostSnapshot.Host> host
         XYZ? LocationPoint,
         bool IsWall);
 
-    internal IReadOnlyList<Host> Hosts { get; } = hosts;
+    private readonly PlanXyIndex _index;
 
-    internal double CutElevation { get; } = cutElevation;
+    private PlanHostSnapshot(IReadOnlyList<Host> hosts, double cutElevation, PlanXyIndex index)
+    {
+        Hosts = hosts;
+        CutElevation = cutElevation;
+        _index = index;
+    }
+
+    internal IReadOnlyList<Host> Hosts { get; }
+
+    internal double CutElevation { get; }
 
     internal static PlanHostSnapshot Collect(ViewPlan view, double cutElevation)
     {
@@ -47,17 +58,31 @@ internal sealed class PlanHostSnapshot(IReadOnlyList<PlanHostSnapshot.Host> host
                 FamilyInstance column => CollectColumnAxes(column, locationCurve, shortCurveTolerance, cutElevation),
                 _ => [],
             };
+            Outline section = PlanOutline.FromXy(viewBox.Min.X, viewBox.Min.Y, viewBox.Max.X, viewBox.Max.Y, cutElevation);
             hosts.Add(new Host(
                 element.Id,
                 viewBox,
-                PlanOutline.FromXy(viewBox.Min.X, viewBox.Min.Y, viewBox.Max.X, viewBox.Max.Y, cutElevation),
+                section,
                 axes,
                 locationCurve,
                 (element.Location as LocationPoint)?.Point,
                 isWall));
         }
 
-        return new PlanHostSnapshot(hosts, cutElevation);
+        var index = new PlanXyIndex(HostCellFt);
+        for (int i = 0; i < hosts.Count; i++)
+        {
+            Outline section = hosts[i].Section;
+            index.Add(
+                i,
+                XyBox.FromCorners(
+                    section.MinimumPoint.X,
+                    section.MinimumPoint.Y,
+                    section.MaximumPoint.X,
+                    section.MaximumPoint.Y));
+        }
+
+        return new PlanHostSnapshot(hosts, cutElevation, index);
     }
 
     // Id: пересечение Outline-полосы 150 мм во все стороны. Колонна — только Outline;
@@ -76,17 +101,26 @@ internal sealed class PlanHostSnapshot(IReadOnlyList<PlanHostSnapshot.Host> host
             pad,
             CutElevation);
         var ids = new SortedSet<long>();
-        foreach (Host host in Hosts)
+        VisitIntersecting(area, host =>
         {
-            if (host.Id == ElementId.InvalidElementId || !Hits(host, area, line.Direction))
+            if (host.Id != ElementId.InvalidElementId && Hits(host, area, line.Direction))
             {
-                continue;
+                _ = ids.Add(ElementIdHelper.GetRaw(host.Id));
             }
 
-            _ = ids.Add(ElementIdHelper.GetRaw(host.Id));
-        }
+            return true;
+        });
 
         return [.. ids];
+    }
+
+    internal void VisitIntersecting(Outline area, Func<Host, bool> visitor)
+    {
+        XYZ min = area.MinimumPoint;
+        XYZ max = area.MaximumPoint;
+        _ = _index.Visit(
+            XyBox.FromCorners(min.X, min.Y, max.X, max.Y),
+            index => visitor(Hosts[index]));
     }
 
     internal List<Outline> CollectObstacles(XYZ dimensionDirection)
