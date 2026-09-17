@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using RevitUtils.Helpers;
 
@@ -6,7 +7,7 @@ namespace AutoDimensionModule.Services;
 
 internal readonly record struct TextLayoutChainAxes(XYZ Along, XYZ Perpendicular);
 
-internal readonly record struct DimensionPlacementRequest(Line Line, IReadOnlyList<long> Ids, DimensionType Type, TextLayoutChainAxes Layout);
+internal readonly record struct DimensionPlacementRequest(Line Line, IReadOnlyList<long> Ids, DimensionType Type, TextLayoutChainAxes Layout, double OffsetFt);
 
 // TX, Policy.Apply, Session seed, debug — у координатора. Create только TryCreate; snapshot/solve/Apply — сессия.
 internal static class DimensionPlacement
@@ -46,7 +47,7 @@ internal static class DimensionPlacement
         foreach (PlacementCandidate placement in perimeter.Concat(horizontal).Concat(vertical))
         {
             DimensionPlacementRequest request = batch.Requests[placement.RequestIndex];
-            if (PlanLineDimensioner.TryCreate(view, request.Line, request.Ids, request.Type, cache) is Dimension dimension)
+            if (PlanLineDimensioner.TryCreate(view, request, cache) is Dimension dimension)
             {
                 layout.Remember(dimension, request.Layout);
             }
@@ -74,7 +75,8 @@ internal static class DimensionPlacement
                 contourLine.Geometry,
                 contourLine.DimensionElementIds,
                 dimensionType,
-                new TextLayoutChainAxes(direction, contourLine.OutwardNormal)));
+                new TextLayoutChainAxes(direction, contourLine.OutwardNormal),
+                UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetMm)));
             index++;
         }
 
@@ -97,7 +99,8 @@ internal static class DimensionPlacement
                 dimLine,
                 roomLine.DimensionElementIds,
                 dimensionType,
-                new TextLayoutChainAxes(direction, roomLine.Perpendicular)));
+                new TextLayoutChainAxes(direction, roomLine.Perpendicular),
+                UnitManager.MmToFoot(RoomOffsetLineBuilder.OffsetMm(roomLine))));
             index++;
         }
 

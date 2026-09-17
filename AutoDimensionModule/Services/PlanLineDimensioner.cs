@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
 using GeometryUtils;
 using RevitUtils.Helpers;
 
@@ -7,7 +8,7 @@ namespace AutoDimensionModule.Services;
 
 // Размерная цепочка по уже собранным DimensionElementIds. Общего DTO линии нет.
 // До граней: OST_Walls и OST_StructuralColumns на GenLevel активного плана.
-// Reference грани — только если её Z пересекает view range (Top … View Depth).
+// Reference грани — секущая Cut Plane по Z и поперечное расстояние ≤ 1,5 × отступ постановки.
 internal static class PlanLineDimensioner
 {
     private const double Epsilon = 1e-9;
@@ -31,6 +32,8 @@ internal static class PlanLineDimensioner
         private readonly Options _options = new() { ComputeReferences = true, DetailLevel = ViewDetailLevel.Fine };
         private readonly Dictionary<ElementId, IReadOnlyList<CachedFace>> _sideFaces = [];
         private readonly Dictionary<ElementId, IReadOnlyList<CachedFace>> _solidFaces = [];
+
+        internal double OffsetFt { get; set; }
 
         internal IReadOnlyList<CachedFace> SideFaces(Wall wall)
         {
@@ -74,20 +77,17 @@ internal static class PlanLineDimensioner
         public void Dispose() => _options.Dispose();
     }
 
-    internal static Dimension? TryCreate(
-        View view,
-        Line line,
-        IReadOnlyList<long> elementIds,
-        DimensionType dimensionType,
-        GeometryCache cache)
+    internal static Dimension? TryCreate(View view, DimensionPlacementRequest request, GeometryCache cache)
     {
+        IReadOnlyList<long> elementIds = request.Ids;
         if (elementIds is null || elementIds.Count == 0)
         {
             return null;
         }
 
+        Line line = request.Line;
+        cache.OffsetFt = request.OffsetFt;
         Line dimensionLine = WithOverhang(line);
-        PlanZRange visibleZ = view is ViewPlan plan ? PlanZRange.From(plan) : PlanZRange.Empty;
 
         var faces = new List<(Reference Reference, DimensionFacePick Pick)>();
 
@@ -112,7 +112,7 @@ internal static class PlanLineDimensioner
                     continue;
                 }
 
-                AppendWitnesses(wall, line, cache, visibleZ, faces);
+                AppendWitnesses(wall, line, cache, faces);
                 continue;
             }
 
@@ -123,7 +123,7 @@ internal static class PlanLineDimensioner
                     continue;
                 }
 
-                AppendColumnFaces(column, line, cache, visibleZ, faces);
+                AppendColumnFaces(column, line, cache, faces);
             }
         }
 
@@ -134,14 +134,13 @@ internal static class PlanLineDimensioner
             references.Add(faces[index].Reference);
         }
 
-        return references.Count < 2 ? null : DimensionHelper.CreateDimension(view, dimensionLine, references, dimensionType);
+        return references.Count < 2 ? null : DimensionHelper.CreateDimension(view, dimensionLine, references, request.Type);
     }
 
     private static void AppendWitnesses(
         Wall wall,
         Line line,
         GeometryCache cache,
-        PlanZRange visibleZ,
         List<(Reference Reference, DimensionFacePick Pick)> faces)
     {
         XYZ lineDirection = line.Direction;
@@ -152,7 +151,7 @@ internal static class PlanLineDimensioner
 
         if (wall.Location is not LocationCurve { Curve: Line locationLine })
         {
-            AppendWallFaces(wall, lineDirection, line, cache, visibleZ, faces);
+            AppendWallFaces(wall, lineDirection, line, cache, faces);
             return;
         }
 
@@ -161,7 +160,7 @@ internal static class PlanLineDimensioner
             locationLine.Direction);
         if (kind is LineDimensionWitnessKind.Along or LineDimensionWitnessKind.Crossing)
         {
-            AppendWallFaces(wall, lineDirection, line, cache, visibleZ, faces);
+            AppendWallFaces(wall, lineDirection, line, cache, faces);
         }
     }
 
@@ -170,7 +169,6 @@ internal static class PlanLineDimensioner
         XYZ targetNormal,
         Line clipTo,
         GeometryCache cache,
-        PlanZRange visibleZ,
         List<(Reference Reference, DimensionFacePick Pick)> faces)
     {
         if (targetNormal.IsZeroLength())
@@ -182,7 +180,7 @@ internal static class PlanLineDimensioner
         var planes = new List<(XYZ Origin, XYZ Normal)>();
         foreach (CachedFace face in cache.SideFaces(wall))
         {
-            TryAddCachedFace(face, normal, clipTo, visibleZ, planes, faces);
+            TryAddCachedFace(face, normal, clipTo, cache, planes, faces);
         }
 
         if (planes.Count > 0)
@@ -192,7 +190,7 @@ internal static class PlanLineDimensioner
 
         foreach (CachedFace face in cache.SolidFaces(wall, UnitManager.FootToWholeMm(wall.Width)))
         {
-            TryAddCachedFace(face, normal, clipTo, visibleZ, planes, faces);
+            TryAddCachedFace(face, normal, clipTo, cache, planes, faces);
         }
     }
 
@@ -200,7 +198,6 @@ internal static class PlanLineDimensioner
         FamilyInstance column,
         Line line,
         GeometryCache cache,
-        PlanZRange visibleZ,
         List<(Reference Reference, DimensionFacePick Pick)> faces)
     {
         XYZ lineDirection = line.Direction;
@@ -220,7 +217,7 @@ internal static class PlanLineDimensioner
         var planes = new List<(XYZ Origin, XYZ Normal)>();
         foreach (CachedFace face in cache.SolidFaces(column, thicknessMm))
         {
-            TryAddCachedFace(face, lineDirection.Normalize(), line, visibleZ, planes, faces);
+            TryAddCachedFace(face, lineDirection.Normalize(), line, cache, planes, faces);
         }
     }
 
@@ -280,16 +277,23 @@ internal static class PlanLineDimensioner
         CachedFace face,
         XYZ normal,
         Line clipTo,
-        PlanZRange visibleZ,
+        GeometryCache cache,
         List<(XYZ Origin, XYZ Normal)> planes,
         List<(Reference Reference, DimensionFacePick Pick)> faces)
     {
-        if (!VectorHelper.IsParallel(face.Normal, normal) || !visibleZ.Overlaps(face.ZMin, face.ZMax))
+        double cutZ = PlanDimensionSettings.CutZ;
+        if (!VectorHelper.IsParallel(face.Normal, normal)
+            || face.ZMax < cutZ - Epsilon
+            || face.ZMin > cutZ + Epsilon)
         {
             return;
         }
 
-        if (!IsOnClipLine(clipTo, face.Center) || IsCoplanarAdded(planes, face.Center))
+        if (!IsOnClipLine(clipTo, face.Center)
+            || !DimensionThresholds.FaceIsWithinOffsetReach(
+                PlanarMath.DistanceToLine(face.Center, clipTo.GetEndPoint(0), clipTo.Direction),
+                cache.OffsetFt)
+            || IsCoplanarAdded(planes, face.Center))
         {
             return;
         }
@@ -391,48 +395,6 @@ internal static class PlanLineDimensioner
     // Базовый этаж = GenLevel активного Floor Plan (как ElementLevelFilter).
     private static bool IsOnPlanLevel(Element element, View view) =>
         view.GenLevel is not null && element.LevelId == view.GenLevel.Id;
-
-    // Z view range: TopClipPlane … ViewDepthPlane. Empty — нет пересечения ни с одной гранью.
-    private readonly record struct PlanZRange(double Min, double Max)
-    {
-        public static PlanZRange Empty { get; } = new(double.PositiveInfinity, double.NegativeInfinity);
-
-        public static PlanZRange From(ViewPlan plan)
-        {
-            PlanViewRange range = plan.GetViewRange();
-            double top = PlaneZ(plan, range, PlanViewPlane.TopClipPlane, unboundedHigh: true);
-            double depth = PlaneZ(plan, range, PlanViewPlane.ViewDepthPlane, unboundedHigh: false);
-            PlanZRange ordered = depth <= top ? new PlanZRange(depth, top) : new PlanZRange(top, depth);
-            return ordered;
-        }
-
-        public bool Overlaps(double faceMin, double faceMax)
-        {
-            double overlapMin = Min - Epsilon;
-            double overlapMax = Max + Epsilon;
-            return faceMax >= overlapMin && faceMin <= overlapMax;
-        }
-
-        private static double PlaneZ(ViewPlan plan, PlanViewRange range, PlanViewPlane plane, bool unboundedHigh)
-        {
-            ElementId levelId = range.GetLevelId(plane);
-            double offset = range.GetOffset(plane);
-
-            if (levelId == ElementId.InvalidElementId || levelId == PlanViewRange.Unlimited)
-            {
-                double unbounded = unboundedHigh ? double.PositiveInfinity : double.NegativeInfinity;
-                return unbounded;
-            }
-            else if (plan.Document.GetElement(levelId) is Level level)
-            {
-                double elevation = level.ProjectElevation + offset;
-                return elevation;
-            }
-
-            double fallbackElevation = plan.GenLevel?.ProjectElevation ?? plan.Origin.Z;
-            return fallbackElevation + offset;
-        }
-    }
 
     private static Line WithOverhang(Line line)
     {

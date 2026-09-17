@@ -45,9 +45,14 @@ internal static class DimensionThresholds
     // Id: колонна по Outline.Intersects; стена ещё параллельна или перпендикулярна линии.
     public const double DimensionIdOutlineMm = 150.0;
     // Параллельные грани стен с нормалью вдоль размерной линии ближе порога: одна по приоритету
-    // (тоньше; при равной толщине — длиннее грань). В TryCreate свидетели — только стены GenLevel плана,
-    // чья грань пересекает view range (Top … View Depth).
+    // (тоньше; при равной толщине — длиннее грань).
     public const double NearbyParallelFaceMm = 25.0;
+    // Поперечная дальность грани до размерной линии: 1,5 × отступ постановки
+    // (периметр — PerimeterOffsetMm, комнаты — таблица ResolveRoomOffsetMm).
+    public const double FaceOffsetReachFactor = 1.5;
+
+    internal static bool FaceIsWithinOffsetReach(double perpDistance, double offset) =>
+        perpDistance <= (offset * FaceOffsetReachFactor) + 1e-9;
 
     // ── Room Bounding по толщине стены ──────────────────────────────────────────────
 

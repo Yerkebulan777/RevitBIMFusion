@@ -38,18 +38,22 @@ internal static class RoomOffsetLineBuilder
 
         foreach (RoomLine line in lines)
         {
-            double maxAreaFtSq = line.Rooms.Max(static room => room.AreaFtSq);
-            double roomAreaM2 = UnitManager.FootSqToMeterSq(maxAreaFtSq);
-            double lengthFt = line.AlongMax - line.AlongMin;
-            double lengthMm = UnitManager.FootToWholeMm(lengthFt);
-            XYZ normal = line.Perpendicular;
-            double offsetMm = DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, lengthMm, normal.X, normal.Y);
-            double offsetFt = UnitManager.MmToFoot(offsetMm);
+            double offsetFt = UnitManager.MmToFoot(OffsetMm(line));
             double newPerpOffset = line.PerpOffset + offsetFt;
             offset.Add(line with { PerpOffset = newPerpOffset });
         }
 
         return offset;
+    }
+
+    // Те же признаки, что у ApplyOffset: max площадь Rooms, длина линии, знак inward-нормали.
+    internal static double OffsetMm(RoomLine line)
+    {
+        double maxAreaFtSq = line.Rooms.Max(static room => room.AreaFtSq);
+        double roomAreaM2 = UnitManager.FootSqToMeterSq(maxAreaFtSq);
+        double lengthMm = UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
+        XYZ normal = line.Perpendicular;
+        return DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, lengthMm, normal.X, normal.Y);
     }
 
     private static bool TryBuildFinishLine(
