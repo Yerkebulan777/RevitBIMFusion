@@ -9,9 +9,13 @@ internal static class LabelLayoutGroups
         LabelCandidate[] defaults,
         Stopwatch preparation,
         ref long checks,
-        bool limitTime)
+        TimeSpan timeLimit)
     {
-        var budget = new Budget(preparation, checks, limitTime);
+        var budget = new Budget(preparation, checks, timeLimit);
+        if (budget.Expired)
+        {
+            return null;
+        }
         var parents = new int[labels.Count];
         for (var i = 0; i < parents.Length; i++)
         {
@@ -63,6 +67,11 @@ internal static class LabelLayoutGroups
             IReadOnlyList<LabelCandidate> pool = DependencyPool(candidates[i], defaults[i]);
             for (var c = 0; c < pool.Count; c++)
             {
+                if (budget.Expired)
+                {
+                    return false;
+                }
+
                 int id = items.Count;
                 index.Add(id, pool[c].Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt));
                 owner.Add(i);
@@ -72,9 +81,19 @@ internal static class LabelLayoutGroups
 
         for (var c = 0; c < items.Count; c++)
         {
+            if (budget.Expired)
+            {
+                return false;
+            }
+
             int current = owner[c];
             bool complete = index.Visit(items[c].Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt), hit =>
             {
+                if (budget.Expired)
+                {
+                    return false;
+                }
+
                 int neighbor = owner[hit];
                 if (neighbor <= current || Root(parents, current) == Root(parents, neighbor))
                 {
@@ -151,26 +170,44 @@ internal static class LabelLayoutGroups
                 continue;
             }
 
-            var ranges = new (double Min, double Max)[members.Count];
+            var ranges = new (LabelCandidate Min, LabelCandidate Max)[members.Count];
             var order = new int[members.Count];
+            double gap = 0;
             for (var i = 0; i < members.Count; i++)
             {
                 ranges[i] = AlongRange(candidates[members[i]], defaults[members[i]]);
                 order[i] = i;
+                gap = Math.Max(gap, labels[members[i]].OrderTolerance);
             }
 
             Array.Sort(order, (left, right) =>
             {
-                var min = ranges[left].Min.CompareTo(ranges[right].Min);
+                var min = ranges[left].Min.AlongCoordinate.CompareTo(ranges[right].Min.AlongCoordinate);
                 return min != 0 ? min : left.CompareTo(right);
             });
 
-            var active = new List<int>(members.Count);
-            foreach (var current in order)
+            var remainingSequence = new int[order.Length];
+            int minimumSequence = int.MaxValue;
+            for (int i = order.Length - 1; i >= 0; i--)
             {
+                minimumSequence = Math.Min(minimumSequence, labels[members[order[i]]].Sequence);
+                remainingSequence[i] = minimumSequence;
+            }
+
+            var active = new List<int>(members.Count);
+            for (int i = 0; i < order.Length; i++)
+            {
+                if (budget.Expired)
+                {
+                    return false;
+                }
+
+                int current = order[i];
                 for (var a = active.Count - 1; a >= 0; a--)
                 {
-                    if (ranges[active[a]].Max <= ranges[current].Min + tol)
+                    // Раздельные диапазоны тоже зависимы при обратном Sequence.
+                    if (ranges[active[a]].Max.AlongCoordinate + gap <= ranges[current].Min.AlongCoordinate + tol
+                        && labels[members[active[a]]].Sequence < remainingSequence[i])
                     {
                         active.RemoveAt(a);
                     }
@@ -184,7 +221,10 @@ internal static class LabelLayoutGroups
                     }
 
                     var previous = active[a];
-                    if (labels[members[previous]].Sequence == labels[members[current]].Sequence)
+                    bool previousFirst = labels[members[previous]].Sequence < labels[members[current]].Sequence;
+                    LabelCandidate earlier = previousFirst ? ranges[previous].Max : ranges[current].Max;
+                    LabelCandidate later = previousFirst ? ranges[current].Min : ranges[previous].Min;
+                    if (!LabelGeometry.ViolatesChainOrder(earlier, later))
                     {
                         continue;
                     }
@@ -201,14 +241,21 @@ internal static class LabelLayoutGroups
         return true;
     }
 
-    private static (double Min, double Max) AlongRange(IReadOnlyList<LabelCandidate> pool, LabelCandidate fallback)
+    private static (LabelCandidate Min, LabelCandidate Max) AlongRange(IReadOnlyList<LabelCandidate> pool, LabelCandidate fallback)
     {
-        var min = fallback.AlongCoordinate;
+        var min = fallback;
         var max = min;
         foreach (var candidate in pool)
         {
-            min = Math.Min(min, candidate.AlongCoordinate);
-            max = Math.Max(max, candidate.AlongCoordinate);
+            if (candidate.AlongCoordinate < min.AlongCoordinate)
+            {
+                min = candidate;
+            }
+
+            if (candidate.AlongCoordinate > max.AlongCoordinate)
+            {
+                max = candidate;
+            }
         }
 
         return (min, max);
@@ -249,9 +296,25 @@ internal static class LabelLayoutGroups
         return sequence != 0 ? sequence : string.CompareOrdinal(LabelCandidates.TextKey(left), LabelCandidates.TextKey(right));
     }
 
-    private sealed class Budget(Stopwatch clock, long checks, bool limitTime)
+    private sealed class Budget(Stopwatch clock, long checks, TimeSpan timeLimit)
     {
+        private int _timeChecks;
+        private bool _expired;
         internal long Checks = checks;
+
+        internal bool Expired
+        {
+            get
+            {
+                // Частое чтение часов дороже пустых broad-phase проверок.
+                if ((_timeChecks++ & 255) == 0)
+                {
+                    _expired |= clock.Elapsed >= timeLimit;
+                }
+
+                return _expired;
+            }
+        }
 
         internal bool TryCharge()
         {
@@ -260,7 +323,7 @@ internal static class LabelLayoutGroups
                 return false;
             }
 
-            return !limitTime || (Checks & 255) != 0 || clock.ElapsedMilliseconds <= LabelLayoutConfig.ViewBudgetMs;
+            return !Expired;
         }
     }
 }

@@ -71,7 +71,7 @@ internal static class LabelClassifier
         return roles;
     }
 
-    internal static bool[] PinFreeLongs(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<LabelRole> roles, IReadOnlyList<LabelCandidate> staff, IReadOnlyList<IReadOnlyList<LabelBox>> obstacles)
+    internal static bool[] PinFreeLongs(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<LabelRole> roles, IReadOnlyList<LabelCandidate> staff, IReadOnlyList<IReadOnlyList<LabelBox>> obstacles, Func<bool>? expired = null)
     {
         var pinned = new bool[labels.Count];
         if (labels.Count == 0)
@@ -82,11 +82,21 @@ internal static class LabelClassifier
         var index = LabelSpatialIndex.ForLabels(labels[0].Height);
         for (int i = 0; i < labels.Count; i++)
         {
+            if (expired?.Invoke() == true)
+            {
+                return pinned;
+            }
+
             index.Add(i, staff[i].Envelope);
         }
 
         for (int i = 0; i < labels.Count; i++)
         {
+            if (expired?.Invoke() == true)
+            {
+                return pinned;
+            }
+
             if (roles[i].Kind != LabelKind.Fit)
             {
                 continue;
@@ -94,18 +104,18 @@ internal static class LabelClassifier
 
             LabelCandidate self = staff[i];
             LabelBox reach = self.Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt);
-            pinned[i] = !ObstacleHits(self, obstacles[i])
+            pinned[i] = !ObstacleHits(self, obstacles[i], expired)
                 && index.Visit(reach, id => id == i || !LabelGeometry.Conflicts(self, staff[id]));
         }
 
         return pinned;
     }
 
-    private static bool ObstacleHits(LabelCandidate staff, IReadOnlyList<LabelBox> obstacles)
+    private static bool ObstacleHits(LabelCandidate staff, IReadOnlyList<LabelBox> obstacles, Func<bool>? expired)
     {
         for (int i = 0; i < obstacles.Count; i++)
         {
-            if (LabelGeometry.IntersectsObstacle(staff, obstacles[i]))
+            if (expired?.Invoke() == true || LabelGeometry.IntersectsObstacle(staff, obstacles[i]))
             {
                 return true;
             }

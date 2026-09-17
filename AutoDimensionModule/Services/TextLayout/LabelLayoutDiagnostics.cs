@@ -40,11 +40,17 @@ internal static class LabelLayoutDiagnostics
 
     internal static int RejectedByLabel(IReadOnlyList<LabelCandidate> pool, LabelCandidate? selected, IReadOnlyList<LabelCandidate?> neighbors, int indexInGroup)
     {
+        // Компонента размещается целиком: без выбранного текста нет выбранных соседей.
+        if (selected is null)
+        {
+            return 0;
+        }
+
         int rejected = 0;
         for (int i = 0; i < pool.Count; i++)
         {
             LabelCandidate candidate = pool[i];
-            if (selected is not null && candidate.CandidateKey == selected.CandidateKey)
+            if (candidate.CandidateKey == selected.CandidateKey)
             {
                 continue;
             }

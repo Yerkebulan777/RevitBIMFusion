@@ -390,14 +390,14 @@ public class LabelBatchLayoutTests
     }
 
     [Fact]
-    public void SearchLimitStillRecoversWhenFartherRowIsClear()
+    public void ViewDeadlineStopsRecoveryWhenFartherRowIsClear()
     {
         LayoutLabel terminal = RecoverableTerminal();
         LabelLayoutResult result = LabelBatchLayout.Run([terminal], [BlockedStandardTerminal(terminal)], TimeSpan.Zero);
-        Assert.Equal(0, result.UnresolvedCount);
-        Assert.NotNull(result.Placements[0]);
-        Assert.True(result.Placements[0]!.Row > LabelLayoutConfig.PreferredRows || result.Placements[0]!.Step > LabelLayoutConfig.TerminalPhaseASteps);
-        Assert.NotEqual(LabelSolveStatus.UnresolvedCandidateSet, Assert.Single(result.Plans).SearchStatus);
+        Assert.Equal(1, result.UnresolvedCount);
+        Assert.Null(result.Placements[0]);
+        Assert.Equal(LabelSolveStatus.UnresolvedTimeLimit, Assert.Single(result.Plans).SearchStatus);
+        Assert.Equal(LabelRejectReason.TimeLimit, Assert.Single(result.Records).RejectReason);
     }
 
     [Fact]

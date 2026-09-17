@@ -496,7 +496,7 @@ public sealed class LabelGroupSolverTests
     public void SolveMatchesExhaustiveSearchForSmallDeterministicGroups()
     {
         var random = new Random(13471);
-        for (int sample = 0; sample < 30; sample++)
+        for (int sample = 0; sample < 500; sample++)
         {
             var candidates = new IReadOnlyList<LabelCandidate>[4];
             for (int label = 0; label < candidates.Length; label++)
@@ -507,7 +507,21 @@ public sealed class LabelGroupSolverTests
                     choices[choice] = Candidate(random.Next(6), random.Next(3), random.Next(3)) with
                     {
                         MovedFit = random.Next(2),
-                        AlongShift = random.Next(-3, 4)
+                        AlongShift = random.Next(-3, 4),
+                        ChainId = label % 2,
+                        Sequence = label / 2,
+                        AlongCoordinate = random.Next(8) * 0.5,
+                        OrderTolerance = 0.75,
+                        Side = random.Next(2) == 0 ? -1 : 1,
+                        Phase = random.Next(2),
+                        Kind = (LabelKind)random.Next(3),
+                        Row = random.Next(3),
+                        TextKey = $"label-{label}",
+                        CandidateKey = $"choice-{choice}",
+                        HasLeader = true,
+                        Origin = new LabelPoint(-10, label * 10),
+                        Elbow = new LabelPoint(-10 + random.Next(3), label * 10),
+                        End = new LabelPoint(-5 + random.Next(4), label * 10)
                     };
                 }
 
@@ -530,7 +544,21 @@ public sealed class LabelGroupSolverTests
                 }
             }
 
-            LabelSolveResult result = Solve(candidates);
+            int[]? seed = null;
+            if (sample % 2 == 0)
+            {
+                for (int combination = 255; combination >= 0; combination--)
+                {
+                    int[] trial = [combination & 3, (combination >> 2) & 3, (combination >> 4) & 3, (combination >> 6) & 3];
+                    if (IsFeasible(candidates, trial))
+                    {
+                        seed = trial;
+                        break;
+                    }
+                }
+            }
+
+            LabelSolveResult result = LabelGroupSolver.Solve(candidates, seed, TimeSpan.FromSeconds(5), 1_000_000);
             if (best is null)
             {
                 Assert.Equal(LabelSolveStatus.UnresolvedCandidateSet, result.Status);
@@ -586,6 +614,14 @@ public sealed class LabelGroupSolverTests
         Assert.False(LabelGeometry.SegmentsIntersect(new LabelPoint(0, 0), new LabelPoint(1, 0), new LabelPoint(2, 0), new LabelPoint(3, 0)));
     }
 
+    [Fact]
+    public void ExhaustiveOracleRejectsOrderViolationWithoutCollision()
+    {
+        var earlier = Candidate(1, 0) with { Sequence = 0, AlongCoordinate = 1, OrderTolerance = 0.1 };
+        var later = Candidate(1.05, 10) with { Sequence = 1, AlongCoordinate = 1.05 };
+        Assert.False(LabelGeometry.Conflicts(earlier, later));
+        Assert.False(IsFeasible([[earlier], [later]], [0, 0]));
+    }
     private static LabelCandidate Inner(int text, int sequence, int row, string key) => Candidate(sequence * 8, row * 4, offset: 2) with
     {
         Kind = LabelKind.InnerShort,
@@ -617,7 +653,7 @@ public sealed class LabelGroupSolverTests
         {
             for (int previous = 0; previous < label; previous++)
             {
-                if (LabelGeometry.Conflicts(candidates[label][choices[label]], candidates[previous][choices[previous]]))
+                if (LabelGeometry.Blocks(candidates[label][choices[label]], candidates[previous][choices[previous]]))
                 {
                     return false;
                 }
@@ -627,6 +663,30 @@ public sealed class LabelGroupSolverTests
         return true;
     }
 
+    private static int OracleRows(IReadOnlyList<LabelCandidate> chosen)
+    {
+        int rows = 0;
+        foreach (var chain in chosen.Where(c => c.Kind != LabelKind.Fit).GroupBy(c => c.ChainId))
+        {
+            var run = new HashSet<(int Side, int Row)>();
+            int? previous = null;
+            foreach (var candidate in chain.OrderBy(c => c.Sequence))
+            {
+                if (previous.HasValue && candidate.Sequence != previous.Value + 1)
+                {
+                    rows += run.Count;
+                    run.Clear();
+                }
+
+                run.Add((candidate.Side, candidate.Row));
+                previous = candidate.Sequence;
+            }
+
+            rows += run.Count;
+        }
+
+        return rows;
+    }
     private static (int Opposite, int PhaseB, int Moved, double MaxDistance, double TotalDistance, double Leader, double Shift, int Rows, string Key) Cost(IReadOnlyList<IReadOnlyList<LabelCandidate>> candidates, int[] choices)
     {
         var chosen = new LabelCandidate[choices.Length];
@@ -659,6 +719,6 @@ public sealed class LabelGroupSolverTests
             shift += Math.Abs(candidate.AlongShift);
         }
 
-        return (opposite, phaseB, moved, maxDistance, totalDistance, leader, shift, LabelGroupSolver.OccupiedRows(chosen), LabelGroupSolver.TieBreak(chosen));
+        return (opposite, phaseB, moved, maxDistance, totalDistance, leader, shift, OracleRows(chosen), string.Join("\n", chosen.OrderBy(c => c.TextKey, StringComparer.Ordinal).Select(c => c.CandidateKey)));
     }
 }

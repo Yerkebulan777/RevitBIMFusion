@@ -18,28 +18,47 @@ internal static class LabelCandidates
 
     internal static IReadOnlyList<LabelCandidate> Build(LayoutLabel label, LabelRole role, bool pinned = false, LabelSearchRange? range = null, Dictionary<string, LabelCandidate>? created = null)
     {
+        LabelSearchRange search = range ?? LabelSearchRange.Standard;
+        return Enumerate(label, role, pinned, search, created).Take(search.CandidateCap).ToArray();
+    }
+
+    internal static IEnumerable<LabelCandidate> Enumerate(LayoutLabel label, LabelRole role, bool pinned, LabelSearchRange range, Dictionary<string, LabelCandidate>? created)
+    {
         if (pinned)
         {
             if (created != null && created.TryGetValue(Key(1, 0, 0, 0, 0), out LabelCandidate? cached))
             {
-                return [cached];
+                yield return cached;
+                yield break;
             }
 
             LabelCandidate staff = Default(label);
             created?.Add(staff.CandidateKey, staff);
-            return [staff];
+            yield return staff;
+            yield break;
         }
 
-        LabelSearchRange search = range ?? LabelSearchRange.Standard;
-        var slots = new List<Slot>(Capacity(role.Kind, search, role.Escape));
-        Collect(slots, role, search);
+        var slots = new List<Slot>(Capacity(role.Kind, range, role.Escape));
+        Collect(slots, role, range);
         string textKey = TextKey(label);
-        if (slots.Count <= search.CandidateCap)
+        var order = new int[slots.Count];
+        var scores = new SlotScore[slots.Count];
+        for (int i = 0; i < slots.Count; i++)
         {
-            return Ranked(MaterializeAll(label, textKey, slots, created), search.CandidateCap);
+            order[i] = i;
+            scores[i] = Score(label, slots[i]);
         }
 
-        return MaterializeTop(label, textKey, slots, search.CandidateCap, created);
+        Array.Sort(order, (left, right) =>
+        {
+            int prefer = scores[left].CompareTo(scores[right]);
+            return prefer != 0 ? prefer : left.CompareTo(right);
+        });
+
+        foreach (int slot in order)
+        {
+            yield return Take(label, textKey, slots[slot], created);
+        }
     }
 
     internal static IReadOnlyList<LabelCandidate> Unranked(LayoutLabel label, LabelRole role, LabelSearchRange range)
@@ -139,31 +158,6 @@ internal static class LabelCandidates
                 slots.Add(new Slot(alongSteps, row * side, row, kind == LabelKind.Fit, 1, shift, side, kind));
             }
         }
-    }
-
-    private static IReadOnlyList<LabelCandidate> MaterializeTop(LayoutLabel label, string textKey, List<Slot> slots, int cap, Dictionary<string, LabelCandidate>? created)
-    {
-        var order = new int[slots.Count];
-        var scores = new SlotScore[slots.Count];
-        for (int i = 0; i < slots.Count; i++)
-        {
-            order[i] = i;
-            scores[i] = Score(label, slots[i]);
-        }
-
-        Array.Sort(order, (left, right) =>
-        {
-            int prefer = scores[left].CompareTo(scores[right]);
-            return prefer != 0 ? prefer : left.CompareTo(right);
-        });
-
-        var top = new List<LabelCandidate>(cap);
-        for (int i = 0; i < cap; i++)
-        {
-            top.Add(Take(label, textKey, slots[order[i]], created));
-        }
-
-        return top;
     }
 
     private static IReadOnlyList<LabelCandidate> MaterializeAll(LayoutLabel label, string textKey, List<Slot> slots, Dictionary<string, LabelCandidate>? created)

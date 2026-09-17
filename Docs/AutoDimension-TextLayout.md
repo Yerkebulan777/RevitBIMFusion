@@ -6,12 +6,12 @@
 
 ```text
 подготовка Revit (DIM_LEADER) → snapshot всех цепочек → метрики/классификация
-→ полный пул кандидатов → статический фильтр → граф зависимостей → компоненты
+→ ранжированные слоты стадии → lazy-геометрия / статический фильтр → граф зависимостей → компоненты
 → greedy baseline / оптимизация → атомарный Apply → проверка фактической геометрии
 → статусы
 ```
 
-Классификация: Fit / TerminalShort / InnerShort; свободный Long закреплён штатно без видимой выноски. InnerShort — предпочтительные ряды с небольшими продольными сдвигами, противоположная сторона в полном пуле как резерв. TerminalShort — фаза A вдоль `U` (`k × terminalStep`, `k = 1..5`); фаза B — те же наружные `k = 1..5` на поперечных рядах, без `k = 0`. Начальный terminal только `−U`, конечный только `+U`; исключение — одиночный Short с `AlongEscape.Both`. Пять заблокированных шагов A оставляют фазу B в пуле. H/V цепочки решаются совместно по компонентам полного пула.
+Классификация: Fit / TerminalShort / InnerShort; свободный Long закреплён штатно без видимой выноски. InnerShort — предпочтительные ряды с небольшими продольными сдвигами, противоположная сторона в полном пуле как резерв. TerminalShort — фаза A вдоль `U` (`k × terminalStep`); фаза B — те же наружные шаги на поперечных рядах, без `k = 0`. В Standard обе фазы используют `k = 1..5`, в Recovery — `1..8`, в Wide — `1..12`. Начальный terminal только `−U`, конечный только `+U`; исключение — одиночный Short с `AlongEscape.Both`. Пять заблокированных шагов A оставляют фазу B в пуле. H/V цепочки решаются совместно по компонентам полного пула.
 
 Выбор внутри компоненты — сначала быстро доказываются две обязательные цели (предпочтительная сторона, затем фаза A), и только после этого оптимизируются остальные лексикографические критерии: `Unresolved` → `OppositeSide` → `PhaseB` → `MovedFit` → `MaxDistanceFromDefault` → `TotalDistanceFromDefault` → длина выносок → продольные сдвиги → занятые пары `(Side, Row)` → `candidateKey`. Близость: `distance = max(|along|/AlongStep, |normal|/RowPitch)`. Сначала минимакс удаления, затем сумма. Предпочтительная сторона важнее фазы A. Статус поиска отделён от Apply. Тайм-аут до feasible не доказывает невозможность. Резерв или фаза B без доказательства целей 1–2 помечаются `PreferencesUnproven` и не считаются полным успехом вида; найденное решение без opposite side и без фазы B не получает этот флаг, даже если дальнейшая оптимизация остановилась по времени. Компонента больше `SmallGroupSize` требует полного greedy-seed всей компоненты до локальных окон; без seed до лимита — `UnresolvedTimeLimit` / `UnresolvedResourceLimit`, не `Feasible`. После склейки окон — повторная глобальная проверка `Blocks`. `UnresolvedCandidateSet` — только после исчерпывающего поиска текущего полного пула. Причина отказа — `LabelRejectReason` (`NoCandidate` / `ObstacleBlocked` / `PairConflict` / `OrderConstraint` / `TimeLimit` / `NodeLimit` / `CandidateLimit` / `ApplyMismatch` / `RevitWriteFailure`), не голый `false`.
 
@@ -61,18 +61,18 @@ proxyHeight = glyphHeight + 2 × verticalClearance
 - Один Short на конце цепочки уходит наружу; одиночный Short внутри цепочки или единственный сегмент — оба продольных направления.
 - Исходно свободный Long закреплён штатно без видимой выноски и не двигается ради Short.
 
-Полный ограниченный пул строится сразу, включая резервную сторону и фазу B. Слоты стадии ранжируются той же лексикографической стоимостью, что и solver; геометрия создаётся только для первых `CandidateCap` (и переиспользуется на следующих стадиях). Предпочтительное подмножество (первые 16 после сортировки) ищется первым; расширение до полного пула (48) — после `UnresolvedCandidateSet` **и** после `UnresolvedTimeLimit` / `UnresolvedResourceLimit` / `UnresolvedSearch` (лимит не доказывает отсутствие места). `LabelBatchLayout.Run` идёт по `LabelSearchRange.Stages` (Standard → Recovery → Wide): первый проход с лимитом подготовки, следующие стадии добавляют только новые слоты незакреплённых подписей (уже проверенные кандидаты не гоняются через `IntersectsObstacle`) и заново строят связи и компоненты. Компонента больше `SmallGroupSize` (24) не идёт в полный solver: сначала полный greedy-seed всей компоненты, затем локальное улучшение окнами по 24 текста, 1–2 прохода; окно принимается, только если глобальный `Cost` не хуже seed. Без полного seed до лимита — `UnresolvedTimeLimit` / `UnresolvedResourceLimit`, затем следующая стадия; после исчерпания Stages — `ResetTextPosition`.
+Источник слотов стадии включает резервную сторону и фазу B. Дешёвые слоты ранжируются той же лексикографической стоимостью, что и solver; геометрия создаётся лениво до получения `CandidateCap` **свободных от статических препятствий** кандидатов либо исчерпания источника. Заблокированный префикс не расходует cap. Геометрия и результаты фильтра, включая отказы, переиспользуются на следующих стадиях; будущие слоты заранее не материализуются. Предпочтительное подмножество (первые 16 после сортировки) ищется первым; расширение до полного пула (48) — после `UnresolvedCandidateSet` **и** после `UnresolvedTimeLimit` / `UnresolvedResourceLimit` / `UnresolvedSearch` (лимит не доказывает отсутствие места). `LabelBatchLayout.Run` идёт по `LabelSearchRange.Stages` (Standard → Recovery → Wide): все стадии делят один wall-clock deadline и общий лимит проверок; следующие стадии материализуют только новые слоты незакреплённых подписей (уже проверенные кандидаты не гоняются через `IntersectsObstacle`) и заново строят связи и компоненты. Расширение — восстановление допустимости, **не глобальная оптимизация между стадиями**. Полный feasible результат Standard завершает проход, даже если Recovery содержит более дальний PreferredSide вместо OppositeSide или Phase A вместо Phase B. Уже решённая компонента не переоптимизируется, пока расширение не объединит её с нерешённой. Wide запускается только при оставшихся нерешённых подписях и ненулевом остатке deadline. Компонента больше `SmallGroupSize` (24) не идёт в полный solver: сначала полный greedy-seed всей компоненты, затем локальное улучшение окнами по 24 текста, 1–2 прохода; окно принимается, только если глобальный `Cost` не хуже seed. Без полного seed до лимита — `UnresolvedTimeLimit` / `UnresolvedResourceLimit`, затем следующая стадия; после исчерпания Stages — `ResetTextPosition`.
 
 ---
 
 ## Граф, baseline и поиск
 
-Вершина — текст. Компоненты собирает `LabelLayoutGroups`: ребро — конфликт любой пары из полных пулов (`LabelGeometry.Blocks`: ориентированная геометрия, выноски, порядок `U`), либо пересечение along-диапазонов одной цепочки. AABB envelope кандидата — только broad-phase: пересечение envelope без реального `Blocks` компоненты не склеивает. Исходная геометрия участвует даже если недопустима: unresolved оригинал блокирует чужой кандидат. H/V у угла образуют одну компоненту. Независимые тексты и закреплённые Long solver не требуют.
+Вершина — текст. Компоненты собирает `LabelLayoutGroups`: ребро — конфликт любой пары из полных пулов (`LabelGeometry.Blocks`: ориентированная геометрия, выноски, порядок `U`), либо нарушение порядка между крайними along-позициями одной цепочки с тем же `max(OrderTolerance)` и `GeometryToleranceFt`, что в `ViolatesChainOrder`. Непересекающиеся диапазоны тоже связываются при недостаточном зазоре или обратном `Sequence`; ровно допустимый зазор связь не создаёт. AABB envelope кандидата — только broad-phase: пересечение envelope без реального `Blocks` компоненты не склеивает. Исходная геометрия участвует даже если недопустима: unresolved оригинал блокирует чужой кандидат. H/V у угла образуют одну компоненту. Независимые тексты и закреплённые Long solver не требуют.
 
 Порядок внутри компоненты:
 
-1. Допустимый greedy baseline (hint для solver). Возвращаемая раскладка не хуже этого baseline для того же пула.
-2. Bounded search: proof целей 1–2 (OppositeSide = 0, затем PhaseB = 0) с ранней остановкой при найденном feasible; оставшийся бюджет — полная лексикографическая оптимизация в доказанном префиксе. Оптимальность относится к использованному пулу и компоненте, не к глобальному оптимуму вида.
+1. Допустимый greedy baseline (hint для solver). Baseline и доказательство оптимальности относятся к фактически переданному solver подмножеству; найденный feasible результат первых 16 кандидатов не сравнивается с optimum расширенного пула.
+2. Bounded search: proof целей 1–2 (OppositeSide = 0, затем PhaseB = 0) с ранней остановкой при найденном feasible; оставшийся бюджет — полная лексикографическая оптимизация в доказанном префиксе. `Optimal` означает исчерпывающее доказательство только для переданного solver пула данной компоненты (в том числе первого подмножества из 16). Он не доказывает optimum полного источника слотов, Recovery/Wide или вида. `ProvenObjectivePrefix` и `PreferencesUnproven` имеют ту же область действия.
 3. Статусы поиска: `Optimal`, `Feasible`, `FeasibleTimeLimited`, `UnresolvedCandidateSet`, `UnresolvedTimeLimit`, `UnresolvedResourceLimit`, `UnresolvedSearch`, `InvalidInput`. `LabelBatchLayout.Run` протаскивает статус solver в `LabelComponentPlan.SearchStatus` (не затирает в `Feasible` / `UnresolvedSearch`). При `PreferencesUnproven` в отчёт входят ключи подписей компоненты, `SearchStatus`, размер, `VisitedNodes`, лимит времени/ресурсов, OppositeSide/PhaseB, `ProvenObjectivePrefix` и причина.
 4. Apply: `NotApplied`, `AppliedValidated`, `ApplyFailure`, `ResetToStaff`. Успех вида — только `AppliedValidated` всех целевых компонент без `PreferencesUnproven`. Успешный reset — Partial с сообщением о сбросе в штатное положение Revit, `UnresolvedCount` не включает сброшенные подписи. Смешанный `ApplyFailure` после успешных компонент — Partial, внешняя TX не откатывается. Abort внешней TX — только `RestoreFailed` / конфликт между компонентами / сбой reset. `DimensionResult.Partial` имеет `IsSuccess = true`, поэтому команда ленты возвращает `Result.Succeeded` без error report; `Result.Failed` только при `Failure`. После regen читается `TextPosition`. `LeaderPathVerified` только если elbow и end переданы в `ObserveActual`. Иначе прогноз полки не считается post-Apply геометрией, проверяется известное (`TextPosition`); флаг остаётся в диагностике и не переводит вид в Partial.
 
@@ -98,7 +98,7 @@ Locked-окружение: proxy-box сохраняемых подписей. П
 
 ## Бюджеты и воспроизводимость
 
-Значения — `LabelLayoutConfig`. Это рабочие лимиты первого прохода, не гарантия времени на произвольном виде.
+Значения — `LabelLayoutConfig`. Переданный в `LabelBatchLayout.Run` бюджет задаёт единый мягкий wall-clock deadline чистого расчёта: подготовка, фильтрация, grouping, greedy, solver и Recovery/Wide. Команда передаёт `ViewBudgetMs`. Время подготовки уменьшает остаток поиска. Нулевой бюджет запрещает recovery; завершённые независимые компоненты сохраняются. Проверки кооперативные (в grouping — каждые 256 обращений): текущая операция, финальная проверка безопасности и формирование отчёта могут выйти за deadline. Snapshot Revit, Apply, `Regenerate` и восстановление транзакций вне этого бюджета.
 
 | Параметр | Значение | Роль |
 |---|---|---|
@@ -107,12 +107,12 @@ Locked-окружение: proxy-box сохраняемых подписей. П
 | `RecoveryTerminalSteps` / `RecoveryWideTerminalSteps` | 8 / 12 | recovery-дальность TerminalShort |
 | `RecoveryCandidates` / `RecoveryWideCandidates` | 72 / `MaxCandidatesPerLabel` | потолок пула recovery-стадии, не выше `MaxCandidatesPerLabel` |
 | `SmallGroupSize` | 24 | малая компонента для полного поиска |
-| `ComponentBudgetMs` / `ViewBudgetMs` | 30 / 500 | мягкий wall-clock бюджет компоненты / вида |
+| `ComponentBudgetMs` / `ViewBudgetMs` | 30 / 500 | бюджет solver компоненты / общий deadline чистого расчёта вида |
 | `NodeLimit` | 100_000 | предел узлов solver |
 | `MaxPreparationChecks` | 1_000_000 | предел проверок при фильтре пула и сборке графа |
 | матрица совместимости | `count × cap × count` | пары кандидатов; `cap` — фактический max пула компоненты, ≤ `MaxCandidatesPerLabel` (96, не `ulong`/48) |
 
-Достижение лимита даёт `UnresolvedResourceLimit` / `UnresolvedTimeLimit` / `FeasibleTimeLimited`, а не доказанную невозможность. Проверки коллизий не пропускаются.
+Остановка подготовки по времени даёт `UnresolvedTimeLimit` / `TimeLimit`, по числу проверок — `UnresolvedResourceLimit` / `CandidateLimit`, с диагностикой по подписям. `ObstacleBlocked` означает исчерпание источника слотов стадии при статическом фильтре, а не отсечение заблокированного префикса cap-ом. Достижение лимита solver даёт `UnresolvedResourceLimit` / `UnresolvedTimeLimit` / `FeasibleTimeLimited`, а не доказанную невозможность. Проверки коллизий не пропускаются.
 
 **Воспроизводимый режим (тесты с достаточным бюджетом):** каноническая сортировка (`Origin.X`, `Origin.Y`, `ChainKey`, `Sequence`, `TextKey`), стабильные ключи, детерминированный solver без случайности. Перестановка входных коллекций сохраняет геометрический результат (`TextKey → CandidateKey`).
 
@@ -136,13 +136,19 @@ Locked-окружение: proxy-box сохраняемых подписей. П
 | Apply (чистая модель) | `LabelApplyTests` — ключи, отказ середины, путь leader, restore, смешанный ApplyFailure, непроверенный путь выноски не блокирует Success, `PreferencesUnproven`, финальный конфликт компонент |
 | Коллизии | `LabelGeometryTests` (касание, OBB, `OrderTolerance`), `LabelGroupSolverTests` (`Conflicts*`, `SegmentHitsBox*`), `PlanHostObstaclePolicyTests` |
 | Неразрешимость | пустой/несовместимый пул, `UnresolvedOriginalGeometryBlocksOverlappingNeighbor`, `SolveZeroBudget*`, `SolveNodeLimitBoundsSearchDeterministically` |
-| Оптимизация | `SolveMatchesExhaustiveSearchForSmallDeterministicGroups`, `SolveZeroBudgetRetainsValidIncumbentWithoutClaimingOptimality` |
+| Оптимизация | `SolveMatchesExhaustiveSearchForSmallDeterministicGroups` (500 seeded групп, `Blocks`, независимая полная стоимость, с/без incumbent), `SolveZeroBudgetRetainsValidIncumbentWithoutClaimingOptimality` |
 | Apply (чистая модель) | `LabelApplyTests` — ключи, отказ середины, путь leader, restore, смешанный ApplyFailure, непроверенный путь выноски не блокирует Success, `PreferencesUnproven`, финальный конфликт компонент |
 | Повторяемость | `InputOrderDoesNotChangeSparsePositions`, `InputOrderDoesNotChangeJointShortGeometry`, `InputOrderDoesNotChangeTextKeyCandidateMap`; геометрический Sequence — `ReversedChainOrdersSegmentsByCanonicalAlong`, `ReversedChainSendsFirstGeometricShortToNegativeAlong` |
 | Нагрузка | `ThousandSparseLabelsNeedNoSearch`; `DenseIndependentGroupsStayWithinBudget`; `PathologicalComponentIsBoundedByBudgetAndPairs` |
 | Apply / регенерация / native leader на хосте | **не проверено** — см. протокол ниже |
 
 ---
+
+## Проверка correctness и performance (2026-09-17)
+
+База: `b092c9f`. `LabelLayoutRegressionTests` воспроизводит потерю chain-order связей при зазоре меньше допуска и обратном Sequence, свободный слот после заблокированных первых 96, локальный контракт Standard/Recovery для стороны и фазы, остановку подготовки/recovery по общему deadline, сохранение независимой компоненты и ленивое создание с кэшем. Grouping дополнительно сравнивается с полным графом `Blocks` на 200 seeded наборах. Контрпример pruning / lower bounds / `NarrowDomains` solver на проверенных малых пулах не найден; solver не изменён.
+
+Для профилирования использован временный Release/net8 console harness, вызывающий реальные `SolveTwentyFourShortsKeepsCanonicalOrder`, `ThousandSparseLabelsNeedNoSearch`, `DenseIndependentGroupsStayWithinBudget` (5 прогревов, затем 100/200/100 повторов), `dotnet-trace` sampled-thread-time. Это синтетические сценарии, не замер Revit-модели. В первом профиле `SelectLabel` — 0.27% inclusive, `CompatibleChoices` — 6.39%, component building — 32.86%; оснований для замены solver на битовую оптимизацию нет. Общий deadline требует дополнительных проверок времени; повторное чтение часов устранено, polling grouping прорежен. В зависимости от прогрева медиана sparse-1000 — около 5–7 мс, dense — 3–6 мс; ускорение относительно HEAD не заявляется.
 
 ## Протокол host-проверки
 
