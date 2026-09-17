@@ -61,9 +61,8 @@ internal static class LabelClassifier
                 continue;
             }
 
-            bool clustered = (!atStart && !IsFit(labels[order[pos - 1]]))
-                || (!atEnd && !IsFit(labels[order[pos + 1]]));
-            // Группа: ближе к Fit (минус дистанция). Одиночный между Fit: длиннее сосед.
+            bool clustered = !IsFit(labels[order[pos - 1]]) || !IsFit(labels[order[pos + 1]]);
+            // Группа: ближе по сумме длин до Fit. Одиночный между Fit: длиннее сосед.
             double left = clustered
                 ? -NearestFitAlong(labels, order, pos, -1)
                 : labels[order[pos - 1]].Length;
@@ -94,22 +93,21 @@ internal static class LabelClassifier
     private static double NearestFitAlong(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, int step)
     {
         LayoutLabel current = labels[order[pos]];
-        double origin = current.DefaultPosition.Dot(current.Along);
-        int chainId = current.ChainId;
+        double gap = 0;
         for (int i = pos + step; i >= 0 && i < order.Length; i += step)
         {
             LayoutLabel other = labels[order[i]];
-            if (other.ChainId != chainId)
+            if (other.ChainId != current.ChainId)
             {
                 return double.PositiveInfinity;
             }
 
-            if (!IsFit(other))
+            if (IsFit(other))
             {
-                continue;
+                return gap;
             }
 
-            return Math.Abs(other.DefaultPosition.Dot(current.Along) - origin);
+            gap += other.Length;
         }
 
         return double.PositiveInfinity;

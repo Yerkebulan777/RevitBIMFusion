@@ -42,13 +42,7 @@ public sealed class LabelClassifierTests
     [Fact]
     public void InteriorShortsPreferOppositeFitSides()
     {
-        LayoutLabel[] chain =
-        [
-            Label(0, sequence: 0, length: 10),
-            Label(1, sequence: 1, length: 1),
-            Label(2, sequence: 2, length: 1),
-            Label(3, sequence: 3, length: 10),
-        ];
+        LayoutLabel[] chain = Contiguous(10, 1, 1, 10);
         LabelRole[] roles = LabelClassifier.Classify(chain);
         Assert.Equal(LabelKind.Fit, roles[0].Kind);
         Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Negative), roles[1]);
@@ -59,14 +53,7 @@ public sealed class LabelClassifierTests
     [Fact]
     public void InteriorShortRunPrefersNearestFit()
     {
-        LayoutLabel[] chain =
-        [
-            Label(0, sequence: 0, length: 10),
-            Label(1, sequence: 1, length: 1),
-            Label(2, sequence: 2, length: 1),
-            Label(3, sequence: 3, length: 1),
-            Label(4, sequence: 4, length: 10),
-        ];
+        LayoutLabel[] chain = Contiguous(10, 1, 1, 1, 10);
         LabelRole[] roles = LabelClassifier.Classify(chain);
         Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Negative), roles[1]);
         Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Both), roles[2]);
@@ -76,15 +63,7 @@ public sealed class LabelClassifierTests
     [Fact]
     public void FourInteriorShortsSplitTowardNearestFit()
     {
-        LayoutLabel[] chain =
-        [
-            Label(0, sequence: 0, length: 10),
-            Label(1, sequence: 1, length: 1),
-            Label(2, sequence: 2, length: 1),
-            Label(3, sequence: 3, length: 1),
-            Label(4, sequence: 4, length: 1),
-            Label(5, sequence: 5, length: 10),
-        ];
+        LayoutLabel[] chain = Contiguous(10, 1, 1, 1, 1, 10);
         LabelRole[] roles = LabelClassifier.Classify(chain);
         Assert.Equal(AlongEscape.Negative, roles[1].Preferred);
         Assert.Equal(AlongEscape.Negative, roles[2].Preferred);
@@ -95,14 +74,7 @@ public sealed class LabelClassifierTests
     [Fact]
     public void MiddleShortPrefersCloserFitWhenAsymmetric()
     {
-        LayoutLabel[] chain =
-        [
-            Label(0, sequence: 0, length: 10, x: 0),
-            Label(1, sequence: 1, length: 1, x: 4),
-            Label(2, sequence: 2, length: 1, x: 10),
-            Label(3, sequence: 3, length: 1, x: 12),
-            Label(4, sequence: 4, length: 10, x: 16),
-        ];
+        LayoutLabel[] chain = Contiguous(10, 2, 1, 0.5, 10);
         LabelRole[] roles = LabelClassifier.Classify(chain);
         Assert.Equal(AlongEscape.Negative, roles[1].Preferred);
         Assert.Equal(AlongEscape.Positive, roles[2].Preferred);
@@ -166,6 +138,20 @@ public sealed class LabelClassifierTests
         Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Positive), roles[1]);
         Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Negative), roles[3]);
         Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive), roles[4]);
+    }
+
+    private static LayoutLabel[] Contiguous(params double[] lengths)
+    {
+        var labels = new LayoutLabel[lengths.Length];
+        double start = 0;
+        for (int i = 0; i < lengths.Length; i++)
+        {
+            double length = lengths[i];
+            labels[i] = Label(i, length, sequence: i, x: start + length / 2);
+            start += length;
+        }
+
+        return labels;
     }
 
     private static LayoutLabel Label(int id, double length, double width = 3, int sequence = 0, double x = double.NaN) =>

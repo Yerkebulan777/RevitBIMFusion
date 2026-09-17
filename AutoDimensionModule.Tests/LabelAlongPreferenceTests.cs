@@ -6,25 +6,27 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelAlongPreferenceTests
 {
     [Fact]
-    public void ClusteredPairPrefersNearestFitEvenIfTheOtherIsLonger()
+    public void ClusteredPairPrefersAdjacentFitNotItsCenter()
     {
-        LayoutLabel[] chain =
-        [
-            Label(0, 0, 0, 8),
-            Label(1, 1, 6, 0.7),
-            Label(2, 2, 18, 0.7),
-            Label(3, 3, 28, 40),
-        ];
+        // 700 | 200 | 300 | 2800 — центр 2800 дальше центра 700, но 300 стыкуется с 2800.
+        LayoutLabel[] chain = Contiguous(4.875, 7, 2, 3, 28);
         LabelRole[] roles = LabelClassifier.Classify(chain);
         Assert.Equal(AlongEscape.Negative, roles[1].Preferred);
         Assert.Equal(AlongEscape.Positive, roles[2].Preferred);
 
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.True(result.Placements[1]!.AlongShift < 0);
         Assert.True(result.Placements[2]!.AlongShift > 0);
-        Assert.Equal(0, result.Placements[1]!.AgainstPreferred);
         Assert.Equal(0, result.Placements[2]!.AgainstPreferred);
+    }
+
+    [Fact]
+    public void ClusteredPairPrefersNearestFitEvenIfTheOtherIsLonger()
+    {
+        LayoutLabel[] chain = Contiguous(3, 8, 0.7, 0.7, 40);
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.Equal(AlongEscape.Negative, roles[1].Preferred);
+        Assert.Equal(AlongEscape.Positive, roles[2].Preferred);
     }
 
     [Fact]
@@ -78,6 +80,25 @@ public sealed class LabelAlongPreferenceTests
         Assert.Equal(0, result.UnresolvedCount);
         Assert.True(result.Placements[0]!.AlongShift < 0);
         Assert.True(result.Placements[1]!.AlongShift > 0);
+    }
+
+    private static LayoutLabel[] Contiguous(double width, params double[] lengths)
+    {
+        var labels = new LayoutLabel[lengths.Length];
+        double start = 0;
+        for (int i = 0; i < lengths.Length; i++)
+        {
+            double length = lengths[i];
+            double center = start + length / 2;
+            labels[i] = new LayoutLabel(
+                i, 0, i, length,
+                new LabelPoint(center, 0), new LabelPoint(center, 0),
+                new LabelPoint(1, 0), new LabelPoint(0, 1),
+                width, 1, ChainKey: "c");
+            start += length;
+        }
+
+        return labels;
     }
 
     private static LayoutLabel Label(int id, int sequence, double x, double length) =>

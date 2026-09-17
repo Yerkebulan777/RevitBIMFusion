@@ -70,9 +70,9 @@ public class LabelBatchLayoutTests
         LayoutLabel[] labels =
         [
             Label(0, 0, 0, 10) with { ChainId = 0, Sequence = 0, ChainKey = "c" },
-            Label(1, 6, 0, 0.7) with { ChainId = 0, Sequence = 1, ChainKey = "c" },
-            Label(2, 12, 0, 0.7) with { ChainId = 0, Sequence = 2, ChainKey = "c" },
-            Label(3, 14, 0, 0.7) with { ChainId = 0, Sequence = 3, ChainKey = "c" },
+            Label(1, 6, 0, 2) with { ChainId = 0, Sequence = 1, ChainKey = "c" },
+            Label(2, 12, 0, 1) with { ChainId = 0, Sequence = 2, ChainKey = "c" },
+            Label(3, 14, 0, 0.5) with { ChainId = 0, Sequence = 3, ChainKey = "c" },
             Label(4, 20, 0, 10) with { ChainId = 0, Sequence = 4, ChainKey = "c" },
         ];
         var result = Run(labels);
