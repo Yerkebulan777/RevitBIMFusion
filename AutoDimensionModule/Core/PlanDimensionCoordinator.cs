@@ -5,7 +5,10 @@ using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
 using AutoDimensionModule.Ui;
 using CommonUtils.Helpers;
+using CommonUtils.Logging;
+using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
+using System.Diagnostics;
 
 namespace AutoDimensionModule.Core;
 
@@ -43,9 +46,11 @@ public static class PlanDimensionCoordinator
             PlanDimensionSettings.VerticalType = verticalType;
         }
 
+        var totalTime = Stopwatch.StartNew();
         try
         {
             GeometryHelper.ClearRoomPolygonCache();
+            var preparationTime = Stopwatch.StartNew();
 
             IList<Element> collected = ViewHelper.CollectVisibleElements(doc, view, _collectCategories);
 
@@ -59,34 +64,16 @@ public static class PlanDimensionCoordinator
             }
 
             List<RoomLine> roomLines = CollectRooms(view, collected, hosts);
-
             List<ElementId> perimeterElementIds = CollectPerimeterElementIds(doc, perimeterLines);
-            LabelViewApplyResult layoutResult = LabelApply.Summarize([], abortTransaction: false);
+            preparationTime.Stop();
 
-            if (TransactionHelper.CreateTransaction(doc, "Auto Dimension", () =>
-                {
-                    DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: DimensionTextLayoutSession.DebugStyleNames);
-                    _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.HorizontalType);
-                    _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.VerticalType);
+            LabelViewApplyResult layoutResult = ExecuteDimensionLayout(doc, view, hosts, perimeterLines, roomLines);
+            uidoc.Selection.SetElementIds(perimeterElementIds);
 
-                    List<TextOutline> lockedOutlines = ExistingLinearDimensionPolicy.Apply(view);
-
-                    var layout = new DimensionTextLayoutSession(view.Scale, hosts, lockedOutlines);
-
-                    layoutResult = DimensionPlacement.CreateDimensionsInOrder(view, layout, perimeterLines, roomLines);
-                    if (layoutResult.AbortTransaction)
-                    {
-                        throw new InvalidOperationException(layoutResult.Message);
-                    }
-
-                    layout.DrawPlacedOutlines(view);
-                }))
-            {
-                uidoc.Selection.SetElementIds(perimeterElementIds);
-                return ToDimensionResult(layoutResult);
-            }
-
-            return DimensionResult.Failure("Не удалось зафиксировать транзакцию размеров.");
+            totalTime.Stop();
+            string message = $"Auto Dimension: total {totalTime.Elapsed.TotalMilliseconds:F1} мс; preparation {preparationTime.Elapsed.TotalMilliseconds:F1} мс.";
+            LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(PlanDimensionCoordinator), message, null);
+            return ToDimensionResult(layoutResult);
         }
         catch (InvalidOperationException ex)
         {
@@ -96,6 +83,93 @@ public static class PlanDimensionCoordinator
         {
             GeometryHelper.ClearRoomPolygonCache();
             PlanDimensionSettings.Clear();
+        }
+    }
+
+    private static LabelViewApplyResult ExecuteDimensionLayout(Document doc, ViewPlan view, PlanHostSnapshot hosts, IReadOnlyList<ContourLine> perimeterLines, IReadOnlyList<RoomLine> roomLines)
+    {
+        using TransactionGroup group = new(doc, "Auto Dimension");
+        if (group.Start() != TransactionStatus.Started)
+        {
+            throw new InvalidOperationException("Не удалось начать группу транзакций размеров.");
+        }
+
+        try
+        {
+            List<TextOutline> lockedOutlines = [];
+            DimensionPlacementBatch placement = new([], TimeSpan.Zero);
+            var createTransactionTime = Stopwatch.StartNew();
+            bool created = TransactionHelper.CreateTransaction(doc, "Auto Dimension Create", () =>
+            {
+#if DEBUG
+                DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: DimensionTextLayoutSession.DebugStyleNames);
+#endif
+                _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.HorizontalType);
+                _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.VerticalType);
+                lockedOutlines = ExistingLinearDimensionPolicy.Apply(view);
+                placement = DimensionPlacement.CreateDimensionsInOrder(view, perimeterLines, roomLines);
+            });
+            createTransactionTime.Stop();
+            if (!created)
+            {
+                throw new InvalidOperationException("Не удалось зафиксировать создание размеров.");
+            }
+
+            var layout = new DimensionTextLayoutSession(view.Scale, hosts, lockedOutlines);
+            var snapshotTime = Stopwatch.StartNew();
+            for (int i = 0; i < placement.Dimensions.Count; i++)
+            {
+                CreatedDimension createdDimension = placement.Dimensions[i];
+                layout.Snapshot(createdDimension.Dimension, createdDimension.Layout);
+            }
+
+            snapshotTime.Stop();
+            var solveTime = Stopwatch.StartNew();
+            LabelLayoutResult plan = layout.Solve();
+            solveTime.Stop();
+
+            LabelViewApplyResult layoutResult = LabelApply.Summarize([], abortTransaction: false);
+            TimeSpan debugTime = TimeSpan.Zero;
+            var applyTransactionTime = Stopwatch.StartNew();
+            bool applied = TransactionHelper.CreateTransaction(doc, "Auto Dimension Apply", () =>
+            {
+                layoutResult = layout.Apply(plan);
+                if (layoutResult.AbortTransaction)
+                {
+                    throw new InvalidOperationException(layoutResult.Message);
+                }
+
+#if DEBUG
+                var debugWatch = Stopwatch.StartNew();
+                layout.DrawPlacedOutlines(view);
+                debugWatch.Stop();
+                debugTime = debugWatch.Elapsed;
+#endif
+            });
+            applyTransactionTime.Stop();
+            if (!applied)
+            {
+                throw new InvalidOperationException("Не удалось зафиксировать расстановку размерного текста.");
+            }
+
+            var assimilateTime = Stopwatch.StartNew();
+            TransactionStatus groupStatus = group.Assimilate();
+            assimilateTime.Stop();
+            if (groupStatus != TransactionStatus.Committed)
+            {
+                throw new InvalidOperationException("Не удалось зафиксировать группу транзакций размеров.");
+            }
+
+            string message = $"Dimension phases: create dimension {placement.CreateTime.TotalMilliseconds:F1} мс; Create TX {createTransactionTime.Elapsed.TotalMilliseconds:F1} мс; snapshot {snapshotTime.Elapsed.TotalMilliseconds:F1} мс; solve outside TX {solveTime.Elapsed.TotalMilliseconds:F1} мс; Apply TX {applyTransactionTime.Elapsed.TotalMilliseconds:F1} мс; group assimilate {assimilateTime.Elapsed.TotalMilliseconds:F1} мс; debug {debugTime.TotalMilliseconds:F1} мс; explicit Regenerate 0.";
+            LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(PlanDimensionCoordinator), message, null);
+            return layoutResult;
+        }
+        finally
+        {
+            if (group.GetStatus() == TransactionStatus.Started)
+            {
+                _ = group.RollBack();
+            }
         }
     }
 
