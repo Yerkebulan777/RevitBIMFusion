@@ -21,7 +21,12 @@ internal static class LabelBatchLayout
         internal readonly Dictionary<string, bool>[] ObstacleClear = new Dictionary<string, bool>[labels.Count];
         internal readonly Stopwatch Preparation = Stopwatch.StartNew();
         internal readonly TimeSpan Deadline = budget;
-        internal long Checks;
+        internal long CandidateCount;
+        internal long ObstacleChecks;
+        internal long CollisionChecks;
+        internal TimeSpan ClassificationTime;
+        internal TimeSpan CandidateTime;
+        internal TimeSpan PlacementTime;
         internal LabelSolveStatus Status = LabelSolveStatus.Feasible;
 
         internal TimeSpan Available
@@ -39,12 +44,31 @@ internal static class LabelBatchLayout
         var batch = new Batch(labels, obstacles, searchBudget);
         if (labels.Count == 0)
         {
-            return new LabelLayoutResult(batch.Placements, 0, []);
+            return new LabelLayoutResult(batch.Placements, 0, [], Diagnostics(batch));
         }
 
         LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(LabelBatchLayout), "Layout: " + labels.Count + " labels", null);
+
+        var stage = Stopwatch.StartNew();
         Classify(batch);
-        if (!FillCandidates(batch) || !Place(batch))
+        stage.Stop();
+        batch.ClassificationTime = stage.Elapsed;
+
+        stage.Restart();
+        bool candidatesReady = FillCandidates(batch);
+        stage.Stop();
+        batch.CandidateTime = stage.Elapsed;
+
+        bool placed = false;
+        if (candidatesReady)
+        {
+            stage.Restart();
+            placed = Place(batch);
+            stage.Stop();
+            batch.PlacementTime = stage.Elapsed;
+        }
+
+        if (!candidatesReady || !placed)
         {
             batch.Status = LabelSolveStatus.TimeLimit;
         }
@@ -108,12 +132,13 @@ internal static class LabelBatchLayout
             LabelCandidate current = batch.Defaults[i];
             Func<int, bool> visitor = id =>
             {
-                batch.Checks++;
-                return batch.Checks <= LabelLayoutConfig.MaxPreparationChecks && batch.Available > TimeSpan.Zero
+                batch.ObstacleChecks++;
+                return batch.ObstacleChecks <= LabelLayoutConfig.MaxPreparationChecks && batch.Available > TimeSpan.Zero
                     && !LabelGeometry.IntersectsObstacle(current, fixedBoxes[id]);
             };
             foreach (var candidate in candidates)
             {
+                batch.CandidateCount++;
                 if (batch.Available <= TimeSpan.Zero)
                 {
                     return false;
@@ -123,7 +148,7 @@ internal static class LabelBatchLayout
                 if (!obstacleClear.TryGetValue(candidate.CandidateKey, out bool clear))
                 {
                     clear = index.Visit(candidate.Envelope, visitor);
-                    if (batch.Checks > LabelLayoutConfig.MaxPreparationChecks || batch.Available <= TimeSpan.Zero)
+                    if (batch.ObstacleChecks > LabelLayoutConfig.MaxPreparationChecks || batch.Available <= TimeSpan.Zero)
                     {
                         return false;
                     }
@@ -195,6 +220,7 @@ internal static class LabelBatchLayout
                 bool blocked = false;
                 for (int p = 0; p < placed.Count; p++)
                 {
+                    batch.CollisionChecks++;
                     if (LabelGeometry.Blocks(candidate, placed[p]))
                     {
                         blocked = true;
@@ -258,6 +284,9 @@ internal static class LabelBatchLayout
             components.Add(new LabelComponentPlan(string.Join("|", unresolvedKeys), unresolvedKeys, unresolvedChosen, status, reason, rejected));
         }
 
-        return new LabelLayoutResult(batch.Placements, unresolved, components);
+        return new LabelLayoutResult(batch.Placements, unresolved, components, Diagnostics(batch));
     }
+
+    private static LabelLayoutDiagnostics Diagnostics(Batch batch) =>
+        new(batch.CandidateCount, batch.ObstacleChecks, batch.CollisionChecks, batch.ClassificationTime, batch.CandidateTime, batch.PlacementTime);
 }
