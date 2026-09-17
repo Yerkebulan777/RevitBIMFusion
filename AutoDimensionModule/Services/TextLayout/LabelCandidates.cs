@@ -224,8 +224,9 @@ internal static class LabelCandidates
     {
         var up = new LabelPoint(-label.Along.Y, label.Along.X);
         Shelf(label, position, out LabelPoint left, out LabelPoint right, out LabelPoint elbow, out LabelPoint end);
-        var lowerLeft = left - (up * label.BottomOffset);
-        var lowerRight = right - (up * label.BottomOffset);
+        var bottomShift = up * (label.TextOffset - label.BottomOffset);
+        var lowerLeft = left + bottomShift;
+        var lowerRight = right + bottomShift;
         var topLeft = lowerLeft + (up * label.Height);
         var topRight = lowerRight + (up * label.Height);
         var box = LabelBox.Between(lowerLeft, lowerRight).Union(LabelBox.Between(topLeft, topRight));

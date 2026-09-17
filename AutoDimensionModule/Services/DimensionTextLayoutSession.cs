@@ -120,7 +120,10 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             double fitClearance = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.FitClearanceSheetMm, viewScale);
             LabelShiftSteps shifts = metrics.ShiftSteps;
             double orderTolerance = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.OrderToleranceSheetMm, viewScale);
-            var label = new LayoutLabel(_pending.Count, chainId, sequence, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), centers[index], alongPoint, new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset, fitClearance, orderTolerance, chainKey, shifts.RowPitch, shifts.Along);
+            var label = new LayoutLabel(_pending.Count, chainId, sequence, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), centers[index], alongPoint, new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset, fitClearance, orderTolerance, chainKey, shifts.RowPitch, shifts.Along)
+            {
+                TextOffset = metrics.TextOffset,
+            };
             LabelCandidate snapshot = LabelCandidates.Default(label);
             var pending = new PendingText(dimension, segment, label, obstacles, snapshot);
             _pending.Add(pending);
@@ -144,10 +147,13 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
     private static TextGlyphMetrics FromType(DimensionType dimensionType, int viewScale)
     {
         double glyphHeight = (dimensionType.get_Parameter(BuiltInParameter.TEXT_SIZE)?.AsDouble() ?? 0) * viewScale;
+        Parameter offsetParameter = dimensionType.get_Parameter(BuiltInParameter.TEXT_DIST_TO_LINE)
+            ?? throw new InvalidOperationException($"Не читается TEXT_DIST_TO_LINE у типа размера «{dimensionType.Name}».");
+        double textOffset = offsetParameter.AsDouble() * viewScale;
         try
         {
             LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight, viewScale);
-            return new TextGlyphMetrics(metrics.ProxyWidth, metrics.ProxyHeight, metrics.BottomOffset);
+            return new TextGlyphMetrics(metrics.ProxyWidth, metrics.ProxyHeight, metrics.BottomOffset) { TextOffset = textOffset };
         }
         catch (InvalidOperationException)
         {
@@ -229,7 +235,15 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         DebugLineHelper.PlanDebugLineAppearance proxy = DebugLineHelper.CreateAppearance(doc, ProxyOutlineName, _proxyOutlineColor, lineWeight: 5);
         for (int i = 0; i < _pending.Count; i++)
         {
-            DrawBox(doc, view, _pending[i].Snapshot.Box, cutZ, minLength, proxy);
+            PendingText pending = _pending[i];
+            if (!DimensionTextPositions.TryRead(pending.Dimension, pending.Segment, out XYZ position))
+            {
+                continue;
+            }
+
+            LayoutLabel label = pending.Label with { DefaultPosition = new LabelPoint(position.X, position.Y) };
+            LabelCandidate actual = LabelCandidates.Default(label);
+            DrawBox(doc, view, actual.Box, cutZ, minLength, proxy);
         }
     }
 

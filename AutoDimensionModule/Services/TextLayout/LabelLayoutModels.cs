@@ -52,6 +52,8 @@ internal readonly record struct LabelRole(LabelKind Kind, AlongEscape Escape);
 
 internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Length, LabelPoint Origin, LabelPoint DefaultPosition, LabelPoint Along, LabelPoint Normal, double Width, double Height, double BottomOffset = 0, double FitClearance = 0, double OrderTolerance = 0, string ChainKey = "", double RowPitch = 0, double InnerAlongStep = 0)
 {
+    internal double TextOffset { get; init; }
+
     internal double Pitch => RowPitch > 0 ? RowPitch : Height;
     internal double AlongStep => InnerAlongStep > 0 ? InnerAlongStep : LabelLayoutConfig.InnerAlongStep(Width);
 }

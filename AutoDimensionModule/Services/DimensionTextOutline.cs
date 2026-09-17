@@ -3,25 +3,29 @@ using AutoDimensionModule.Services.TextLayout;
 using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
-// Габарит эталонного текста в модельных футах. TextPoint — низ середины глифа; Width/Height — уже с clearance; центр = TextPoint + Up × glyphHeight / 2.
+// TextPoint — точка перетаскивания Revit. TextOffset поднимает глиф над ней; размеры и отступы — в модельных футах.
 internal readonly record struct TextGlyphMetrics(double Width, double Height, double BottomOffset = 0)
 {
+    internal double TextOffset { get; init; }
+
     internal LabelShiftSteps ShiftSteps { get; } = LabelLayoutConfig.CreateShiftSteps(Width, Height);
 
     internal TextOutline CreateProxyOutline(XYZ textPoint, XYZ along)
     {
         XYZ axis = VectorHelper.CanonicalPlanAxis(along);
-        return new TextOutline(textPoint, axis, Width, Height, BottomOffset);
+        return new TextOutline(textPoint, axis, Width, Height, BottomOffset) { TextOffset = TextOffset };
     }
 }
 
 internal readonly record struct TextOutline(XYZ TextPoint, XYZ Along, double Width, double Height, double BottomOffset = 0)
 {
+    internal double TextOffset { get; init; }
+
     internal XYZ Axis => Along.Normalize();
     // Верх глифа — нормаль к оси в плане: для along = +X это +Y, для along = +Y это −X (текст повёрнут на 90°).
     internal XYZ Up => XYZ.BasisZ.CrossProduct(Axis);
     internal double GlyphHeight => Height - (2 * BottomOffset);
-    internal XYZ Center => TextPoint + (Up * (GlyphHeight / 2));
+    internal XYZ Center => TextPoint + (Up * (TextOffset + (GlyphHeight / 2)));
 
     // AABB повёрнутого прямоугольника на Cut Plane: |axis| и |perp| = (|x|,|y|) / (|y|,|x|).
     internal Outline ToOutline(double cutZ)

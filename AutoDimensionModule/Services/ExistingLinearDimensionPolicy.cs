@@ -74,10 +74,13 @@ internal static class ExistingLinearDimensionPolicy
     private static TextGlyphMetrics FromType(DimensionType dimensionType, int viewScale)
     {
         double glyphHeight = (dimensionType.get_Parameter(BuiltInParameter.TEXT_SIZE)?.AsDouble() ?? 0) * viewScale;
+        Parameter offsetParameter = dimensionType.get_Parameter(BuiltInParameter.TEXT_DIST_TO_LINE)
+            ?? throw new InvalidOperationException($"Не читается TEXT_DIST_TO_LINE у типа размера «{dimensionType.Name}».");
+        double textOffset = offsetParameter.AsDouble() * viewScale;
         try
         {
             LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight, viewScale);
-            return new TextGlyphMetrics(metrics.ProxyWidth, metrics.ProxyHeight, metrics.BottomOffset);
+            return new TextGlyphMetrics(metrics.ProxyWidth, metrics.ProxyHeight, metrics.BottomOffset) { TextOffset = textOffset };
         }
         catch (InvalidOperationException)
         {

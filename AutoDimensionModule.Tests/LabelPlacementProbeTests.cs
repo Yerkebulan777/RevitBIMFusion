@@ -42,13 +42,19 @@ public sealed class LabelPlacementProbeTests
     [Theory]
     [InlineData(50)]
     [InlineData(100)]
-    public void ProxyHasHalfMillimeterVerticalMarginsAndOneAndHalfHeightPitch(int scale)
+    public void ProxyStartsAtTextPointAndKeepsOneAndHalfHeightPitch(int scale)
     {
         double glyphHeight = LabelLayoutConfig.SheetMmToModelFt(2.5, scale);
         var metrics = LabelLayoutConfig.CreateMetrics(glyphHeight, scale);
-        double margin = LabelLayoutConfig.SheetMmToModelFt(0.5, scale);
+        double margin = 0;
         Assert.Equal(margin, metrics.BottomOffset, 9);
         Assert.Equal(glyphHeight + 2 * margin, metrics.ProxyHeight, 9);
+        var label = Label() with { Width = metrics.ProxyWidth, Height = metrics.ProxyHeight, BottomOffset = metrics.BottomOffset };
+        var candidate = LabelCandidates.Default(label);
+        Assert.Equal(label.DefaultPosition.Y, candidate.Box.MinY, 9);
+        var outline = new AutoDimensionModule.Services.TextGlyphMetrics(metrics.ProxyWidth, metrics.ProxyHeight, metrics.BottomOffset)
+            .CreateProxyOutline(new Autodesk.Revit.DB.XYZ(10, 20, 0), Autodesk.Revit.DB.XYZ.BasisX).ToOutline(0);
+        Assert.Equal(20, outline.MinimumPoint.Y, 9);
         Assert.Equal(1.5 * metrics.ProxyHeight, LabelLayoutConfig.CreateShiftSteps(metrics.ProxyWidth, metrics.ProxyHeight).RowPitch, 9);
     }
 
