@@ -131,7 +131,7 @@ public sealed class LabelClassifierTests
     {
         LabelRole[] roles = LabelClassifier.Classify(labels);
         LabelCandidate[] staff = [.. labels.Select(LabelCandidates.Default)];
-        return LabelClassifier.PinFreeLongs(labels, roles, staff, obstacles);
+        return LabelClassifier.PinFreeLongs(labels, roles, staff, obstacles).Pinned;
     }
 
     private static IReadOnlyList<IReadOnlyList<LabelBox>> EmptyObstacles(int count) => [.. Enumerable.Repeat((IReadOnlyList<LabelBox>)[], count)];
