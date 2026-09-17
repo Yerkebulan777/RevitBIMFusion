@@ -76,8 +76,9 @@ internal static class LabelCandidates
     {
         if (kind == LabelKind.TerminalShort)
         {
-            int sides = ((escape & AlongEscape.Negative) != 0 ? 1 : 0) + ((escape & AlongEscape.Positive) != 0 ? 1 : 0);
-            return (range.MaxTerminalSteps + (LabelLayoutConfig.RaisedAlongSteps * range.MaxTerminalRows)) * sides;
+            int alongSides = ((escape & AlongEscape.Negative) != 0 ? 1 : 0) + ((escape & AlongEscape.Positive) != 0 ? 1 : 0);
+            return ((range.MaxTerminalSteps + (LabelLayoutConfig.RaisedAlongSteps * range.MaxTerminalRows)) * alongSides)
+                + SideRowCount(range);
         }
 
         if (kind == LabelKind.Fit)
@@ -85,8 +86,10 @@ internal static class LabelCandidates
             return 1;
         }
 
-        return 4 * range.MaxRows * LabelLayoutConfig.RaisedAlongSteps;
+        return 2 * SideRowCount(range);
     }
+
+    private static int SideRowCount(LabelSearchRange range) => 2 * range.MaxRows * LabelLayoutConfig.RaisedAlongSteps;
 
     private static void Collect(List<Slot> slots, LabelRole role, LabelSearchRange range)
     {
@@ -99,10 +102,12 @@ internal static class LabelCandidates
         if (role.Kind == LabelKind.TerminalShort)
         {
             CollectTerminal(slots, role.Escape, range);
-            return;
+        }
+        else
+        {
+            AddSideRows(slots, 1, range);
         }
 
-        AddSideRows(slots, 1, range);
         AddSideRows(slots, -1, range);
     }
 

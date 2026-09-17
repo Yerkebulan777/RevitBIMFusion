@@ -34,8 +34,8 @@ public sealed class LabelPlacementProbeTests
     public void TerminalRaisedCandidatesTryNearRowsBeforeFarRows()
     {
         var candidates = LabelCandidates.Build(Label(), new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive));
-        var near = candidates.Last(candidate => candidate.Row == 1);
-        var far = candidates.First(candidate => candidate.Row == 2);
+        var near = candidates.Last(candidate => candidate.Row == 1 && candidate.Side > 0);
+        var far = candidates.First(candidate => candidate.Row == 2 && candidate.Side > 0);
         Assert.True(LabelCandidates.ComparePreference(near, far) < 0);
     }
 

@@ -17,7 +17,7 @@ public sealed class LabelLayoutMetricsTests
 
         Assert.Equal(glyphHeight * LabelLayoutConfig.FontAspectRatio * LabelLayoutConfig.SampleCharCount, metrics.GlyphWidth, 9);
         Assert.Equal(0.65, LabelLayoutConfig.FontAspectRatio, 9);
-        Assert.Equal(3.5, LabelLayoutConfig.SampleCharCount, 9);
+        Assert.Equal(3, LabelLayoutConfig.SampleCharCount, 9);
         Assert.Equal(0.5, LabelLayoutConfig.VerticalClearanceSheetMm, 9);
         Assert.Equal(LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.HorizontalClearanceSheetMm, viewScale) / glyphHeight, (metrics.ProxyWidth - metrics.GlyphWidth) / (2 * glyphHeight), 9);
         Assert.Equal(LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.VerticalClearanceSheetMm, viewScale) / glyphHeight, metrics.BottomOffset / glyphHeight, 9);
@@ -39,7 +39,7 @@ public sealed class LabelLayoutMetricsTests
         LabelMetrics first = LabelLayoutConfig.CreateMetrics(glyphHeight: 2, viewScale: 50);
         LabelMetrics second = LabelLayoutConfig.CreateMetrics(glyphHeight: 2, viewScale: 50);
         Assert.Equal(first, second);
-        Assert.Equal(2 * LabelLayoutConfig.FontAspectRatio * 3.5, first.GlyphWidth, 9);
+        Assert.Equal(2 * LabelLayoutConfig.FontAspectRatio * 3, first.GlyphWidth, 9);
     }
 
     [Theory]
@@ -133,7 +133,7 @@ public sealed class LabelLayoutMetricsTests
 
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), metrics.ProxyWidth, metrics.ProxyHeight, metrics.BottomOffset, RowPitch: pitch);
-        LabelCandidate row1 = Assert.Single(LabelCandidates.Build(label, new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive)), candidate => candidate.Phase == 1 && candidate.Row == 1 && candidate.Step == 1);
+        LabelCandidate row1 = Assert.Single(LabelCandidates.Build(label, new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive)), candidate => candidate.Phase == 1 && candidate.Row == 1 && candidate.Step == 1 && candidate.Side > 0);
         Assert.Equal(pitch, row1.Position.Y, 9);
     }
 
@@ -173,7 +173,7 @@ public sealed class LabelLayoutMetricsTests
         var terminalRole = new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive);
         IReadOnlyList<LabelCandidate> terminals = LabelCandidates.Build(label, terminalRole);
         LabelCandidate staff = Assert.Single(terminals, candidate => candidate.Phase == 0 && candidate.Step == 1);
-        LabelCandidate raised = Assert.Single(terminals, candidate => candidate.Row == 1 && candidate.Step == 1);
+        LabelCandidate raised = Assert.Single(terminals, candidate => candidate.Row == 1 && candidate.Step == 1 && candidate.Side > 0);
         double expectedAlong = glyphs.Width / 2;
         double expectedAcross = 1.5 * glyphs.Height;
         Assert.Equal(glyphs.Width, staff.Position.X, 9);
