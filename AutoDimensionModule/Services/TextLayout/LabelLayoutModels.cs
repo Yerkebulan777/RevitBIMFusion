@@ -105,19 +105,9 @@ internal sealed record LabelApplyComponentResult(
 
 internal sealed record LabelViewApplyResult(bool Succeeded, bool Partial, bool AbortTransaction, int UnresolvedCount, string Message, IReadOnlyList<LabelApplyComponentResult> Components);
 
-internal readonly record struct LabelLayoutDiagnostics(
-    long CandidateCount,
-    long ObstacleChecks,
-    long CollisionChecks,
-    TimeSpan ClassificationTime,
-    TimeSpan CandidateTime,
-    TimeSpan PlacementTime);
+internal readonly record struct LabelLayoutDiagnostics(long CandidateCount, long ObstacleChecks, long CollisionChecks, TimeSpan ClassificationTime, TimeSpan CandidateTime, TimeSpan PlacementTime);
 
-internal sealed record LabelLayoutResult(
-    LabelCandidate? [] Placements,
-    int UnresolvedCount,
-    IReadOnlyList<LabelComponentPlan>? Components = null,
-    LabelLayoutDiagnostics Diagnostics = default)
+internal sealed record LabelLayoutResult(LabelCandidate? [] Placements, int UnresolvedCount, IReadOnlyList<LabelComponentPlan>? Components = null, LabelLayoutDiagnostics Diagnostics = default)
 {
     internal IReadOnlyList<LabelComponentPlan> Plans => Components ?? [];
 }
