@@ -7,6 +7,7 @@ using RevitUtils.Helpers;
 using System.Diagnostics;
 
 namespace AutoDimensionModule.Services;
+
 internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot hosts, List<TextOutline> placedTextOutlines)
 {
     internal const string PlacedOutlineName = "11 DIM Place";
@@ -23,55 +24,55 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
     private readonly Dictionary<LabelPoint, IReadOnlyList<LabelBox>> _obstacles = [];
     private readonly Dictionary<ElementId, TextGlyphMetrics> _types = [];
     private readonly Dictionary<string, PendingText> _byKey = [];
-    private IReadOnlyList<LabelBox> _rejectedBoxes = [];
     private readonly List<LabelCandidate> _debugLeaders = [];
+    private readonly List<TextLayoutSegment> _layoutSegments = [];
+    private readonly List<DimensionSegment?> _handles = [];
+    private IReadOnlyList<LabelBox> _rejectedBoxes = [];
+    private TimeSpan _snapshotTime;
+    private TimeSpan _solveTime;
+    private int _textPositionReads;
+    private int _textPositionWrites;
+    private int _resetWrites;
+    private int _subTransactions;
+
     private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, TextGlyphMetrics Metrics, IReadOnlyList<LabelBox> Obstacles, LabelCandidate Snapshot);
 
-    internal void Place(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
+    internal void Snapshot(Dimension dimension, TextLayoutChainAxes context)
     {
-        if (layoutSegments.Count == 0)
+        var snapshotTime = Stopwatch.StartNew();
+        _layoutSegments.Clear();
+        _handles.Clear();
+        bool readable = DimensionTextPositions.TryReadLayoutSegments(dimension, _layoutSegments, _handles, out int textPositionReads);
+        _textPositionReads += textPositionReads;
+        if (readable)
         {
-            return;
+            AddSnapshot(dimension, context, _layoutSegments, _handles);
         }
 
-        XYZ along = VectorHelper.CanonicalPlanAxis(context.Along);
-        XYZ normal = context.Perpendicular.IsZeroLength() ? XYZ.BasisZ.CrossProduct(along) : context.Perpendicular.Normalize();
-        IReadOnlyList<LabelBox> obstacles = CollectObstacles(along);
-        int chainId = _pending.Count == 0 ? 0 : _pending[^1].Label.ChainId + 1;
-        var alongPoint = new LabelPoint(along.X, along.Y);
-        List<LabelPoint> centers = layoutSegments.ConvertAll(segment => new LabelPoint(segment.Center.X, segment.Center.Y));
-
-        int[] order = LabelChainKeys.OrderByAlong(centers, alongPoint);
-        string chainKey = LabelChainKeys.FromSource(dimension.UniqueId, alongPoint, centers);
-        for (int sequence = 0; sequence < order.Length; sequence++)
-        {
-            int index = order[sequence];
-            DimensionSegment? segment = handles[index];
-            TextGlyphMetrics metrics = Resolve(dimension);
-            XYZ origin = segment is null ? dimension.Origin : segment.Origin;
-            double fitClearance = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.FitClearanceSheetMm, viewScale);
-            LabelShiftSteps shifts = metrics.ShiftSteps;
-            double orderTolerance = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.OrderToleranceSheetMm, viewScale);
-            var label = new LayoutLabel(_pending.Count, chainId, sequence, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), centers[index], alongPoint, new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset, fitClearance, orderTolerance, chainKey, shifts.RowPitch, shifts.Along);
-            LabelCandidate snapshot = LabelCandidates.Default(label);
-            var pending = new PendingText(dimension, segment, label, metrics, obstacles, snapshot);
-            _pending.Add(pending);
-            _byKey[snapshot.TextKey] = pending;
-        }
+        snapshotTime.Stop();
+        _snapshotTime += snapshotTime.Elapsed;
     }
 
-    internal LabelViewApplyResult Complete()
+    internal LabelLayoutResult Solve()
     {
         if (_pending.Count == 0)
         {
-            return LabelApply.Summarize([], abortTransaction: false);
+            return new LabelLayoutResult([], 0, []);
         }
 
-        IReadOnlyList<LayoutLabel> labels = _pending.ConvertAll(item => item.Label);
-        IReadOnlyList<IReadOnlyList<LabelBox>> obstacles = _pending.ConvertAll(item => item.Obstacles);
+        var labels = new LayoutLabel[_pending.Count];
+        var obstacles = new IReadOnlyList<LabelBox>[_pending.Count];
+        for (int i = 0; i < _pending.Count; i++)
+        {
+            labels[i] = _pending[i].Label;
+            obstacles[i] = _pending[i].Obstacles;
+        }
+
         var solveTime = Stopwatch.StartNew();
         LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles, TimeSpan.FromMilliseconds(LabelLayoutConfig.ViewBudgetMs));
         solveTime.Stop();
+        _solveTime = solveTime.Elapsed;
+
         var rejected = new List<LabelBox>();
         foreach (LabelComponentPlan plan in result.Plans)
         {
@@ -82,6 +83,15 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         }
 
         _rejectedBoxes = rejected;
+        return result;
+    }
+
+    internal LabelViewApplyResult Apply(LabelLayoutResult result)
+    {
+        if (_pending.Count == 0)
+        {
+            return LabelApply.Summarize([], abortTransaction: false);
+        }
 
         var componentResults = new List<LabelApplyComponentResult>(result.Plans.Count);
         var applied = new List<LabelCandidate>();
@@ -132,7 +142,8 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             }
         }
 
-        string message = $"Раскладка: {_pending.Count} текстов, {solveTime.Elapsed.TotalMilliseconds:F1} мс расчёта, Apply {applyTime.Elapsed.TotalMilliseconds:F1} мс / {result.Plans.Count} комп., {view.UnresolvedCount} текстов требуют проверки, Apply {(view.Succeeded ? "AppliedValidated" : view.Partial ? "частичный" : "отказ")}.";
+        LabelLayoutDiagnostics diagnostics = result.Diagnostics;
+        string message = $"Раскладка: {_pending.Count} текстов; Snapshot {_snapshotTime.TotalMilliseconds:F1} мс; Solve {_solveTime.TotalMilliseconds:F1} мс (classify {diagnostics.ClassificationTime.TotalMilliseconds:F1}, candidates {diagnostics.CandidateTime.TotalMilliseconds:F1}, place {diagnostics.PlacementTime.TotalMilliseconds:F1}); Apply {applyTime.Elapsed.TotalMilliseconds:F1} мс / {result.Plans.Count} комп.; TextPosition reads {_textPositionReads}, writes {_textPositionWrites}, resets {_resetWrites}; SubTX {_subTransactions}; explicit Regenerate 0; candidates {diagnostics.CandidateCount}, obstacle checks {diagnostics.ObstacleChecks}, collision checks {diagnostics.CollisionChecks}; unresolved {view.UnresolvedCount}; Apply {(view.Succeeded ? "AppliedValidated" : view.Partial ? "частичный" : "отказ")}.";
         foreach (LabelComponentPlan plan in result.Plans)
         {
             if (plan.RejectReason != LabelRejectReason.None)
@@ -143,6 +154,43 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
 
         LogManager.ResolveLogger().Write(DateTime.Now, view.Succeeded ? LogLevel.Information : LogLevel.Warning, nameof(DimensionTextLayoutSession), message, null);
         return view;
+    }
+
+    private void AddSnapshot(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
+    {
+        if (layoutSegments.Count == 0)
+        {
+            return;
+        }
+
+        XYZ along = VectorHelper.CanonicalPlanAxis(context.Along);
+        XYZ normal = context.Perpendicular.IsZeroLength() ? XYZ.BasisZ.CrossProduct(along) : context.Perpendicular.Normalize();
+        IReadOnlyList<LabelBox> obstacles = CollectObstacles(along);
+        int chainId = _pending.Count == 0 ? 0 : _pending[^1].Label.ChainId + 1;
+        var alongPoint = new LabelPoint(along.X, along.Y);
+        var centers = new List<LabelPoint>(layoutSegments.Count);
+        for (int i = 0; i < layoutSegments.Count; i++)
+        {
+            centers.Add(new LabelPoint(layoutSegments[i].Center.X, layoutSegments[i].Center.Y));
+        }
+
+        int[] order = LabelChainKeys.OrderByAlong(centers, alongPoint);
+        string chainKey = LabelChainKeys.FromSource(dimension.UniqueId, alongPoint, centers);
+        TextGlyphMetrics metrics = Resolve(dimension);
+        double fitClearance = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.FitClearanceSheetMm, viewScale);
+        LabelShiftSteps shifts = metrics.ShiftSteps;
+        double orderTolerance = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.OrderToleranceSheetMm, viewScale);
+        for (int sequence = 0; sequence < order.Length; sequence++)
+        {
+            int index = order[sequence];
+            DimensionSegment? segment = handles[index];
+            XYZ origin = segment is null ? dimension.Origin : segment.Origin;
+            var label = new LayoutLabel(_pending.Count, chainId, sequence, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), centers[index], alongPoint, new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset, fitClearance, orderTolerance, chainKey, shifts.RowPitch, shifts.Along);
+            LabelCandidate snapshot = LabelCandidates.Default(label);
+            var pending = new PendingText(dimension, segment, label, metrics, obstacles, snapshot);
+            _pending.Add(pending);
+            _byKey[snapshot.TextKey] = pending;
+        }
     }
 
     private TextGlyphMetrics Resolve(Dimension dimension)
@@ -221,6 +269,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         }
 
         Document doc = pendingItems[0].Dimension.Document;
+        _subTransactions++;
         bool committed = TransactionHelper.TrySubTransaction(doc, () =>
         {
             for (int i = 0; i < plan.Chosen.Count; i++)
@@ -239,7 +288,6 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
                 written[i] = true;
             }
 
-            doc.Regenerate();
             for (int i = 0; i < plan.Chosen.Count; i++)
             {
                 LabelCandidate intended = plan.Chosen[i]!;
@@ -289,21 +337,22 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         return result;
     }
 
-    private static LabelApplyComponentResult ResetComponent(LabelComponentPlan plan, PendingText[] pendingItems, LabelCandidate[] snapshots, List<LabelCandidate> environment)
+    private LabelApplyComponentResult ResetComponent(LabelComponentPlan plan, PendingText[] pendingItems, LabelCandidate[] snapshots, List<LabelCandidate> environment)
     {
         var actuals = new LabelCandidate?[pendingItems.Length];
         Document doc = pendingItems[0].Dimension.Document;
+        _subTransactions++;
         bool committed = TransactionHelper.TrySubTransaction(doc, () =>
         {
             for (int i = 0; i < pendingItems.Length; i++)
             {
+                _resetWrites++;
                 if (!TextShiftHelper.TryResetTextPosition(pendingItems[i].Dimension, pendingItems[i].Segment))
                 {
                     return false;
                 }
             }
 
-            doc.Regenerate();
             for (int i = 0; i < pendingItems.Length; i++)
             {
                 if (!TryReadActual(pendingItems[i], snapshots[i], out LabelCandidate actual))
@@ -356,8 +405,9 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         return true;
     }
 
-    private static bool TryReadActual(PendingText pending, LabelCandidate intended, out LabelCandidate actual)
+    private bool TryReadActual(PendingText pending, LabelCandidate intended, out LabelCandidate actual)
     {
+        _textPositionReads++;
         if (!DimensionTextPositions.TryRead(pending.Dimension, pending.Segment, out XYZ point))
         {
             actual = intended;
@@ -368,7 +418,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         return true;
     }
 
-    private static LabelCandidate ReadOrSnapshot(PendingText pending, LabelCandidate snapshot)
+    private LabelCandidate ReadOrSnapshot(PendingText pending, LabelCandidate snapshot)
     {
         return TryReadActual(pending, snapshot, out LabelCandidate actual) ? actual : snapshot;
     }
@@ -391,6 +441,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
     private bool Write(PendingText pending, LabelCandidate candidate)
     {
         XYZ position = new(candidate.Position.X, candidate.Position.Y, hosts.CutElevation);
+        _textPositionWrites++;
         return TextShiftHelper.TrySetTextPosition(pending.Dimension, pending.Segment, position, requiresLeader: true);
     }
 
