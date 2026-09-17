@@ -369,11 +369,11 @@ public class LabelBatchLayoutTests
         IReadOnlyList<LabelCandidate> recovery = LabelCandidates.Build(label, new LabelRole(LabelKind.Fit, AlongEscape.None), pinned: false, LabelSearchRange.Recovery);
         IReadOnlyList<LabelCandidate> wide = LabelCandidates.Build(label, new LabelRole(LabelKind.Fit, AlongEscape.None), pinned: false, LabelSearchRange.Wide);
         Assert.Equal(LabelLayoutConfig.ReserveRows, standard.Max(candidate => candidate.Row));
-        Assert.Equal(LabelLayoutConfig.RecoveryRows, recovery.Max(candidate => candidate.Row));
-        Assert.Equal(LabelLayoutConfig.RecoveryWideRows, wide.Max(candidate => candidate.Row));
+        Assert.Equal(LabelSearchRange.Recovery.MaxRows, recovery.Max(candidate => candidate.Row));
+        Assert.Equal(LabelSearchRange.Wide.MaxRows, wide.Max(candidate => candidate.Row));
         Assert.True(standard.Count <= LabelLayoutConfig.ExpandedCandidates);
         Assert.True(recovery.Count <= LabelLayoutConfig.RecoveryCandidates);
-        Assert.True(wide.Count <= LabelLayoutConfig.RecoveryWideCandidates);
+        Assert.True(wide.Count <= LabelSearchRange.Wide.CandidateCap);
         Assert.Equal([LabelSearchRange.Standard, LabelSearchRange.Recovery, LabelSearchRange.Wide], LabelSearchRange.Stages);
     }
 

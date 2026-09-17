@@ -24,19 +24,14 @@ internal static class LabelLayoutConfig
     internal const int TerminalPhaseASteps = 5;
     internal const int PreferredRows = 3;
     internal const int ReserveRows = 6;
-    internal const int RecoveryRows = 9;
-    internal const int RecoveryWideRows = 12;
+    internal const int MaxSearchSteps = 7;
     internal const int RecoveryTerminalRows = 6;
-    internal const int RecoveryWideTerminalRows = 9;
-    internal const int RecoveryTerminalSteps = 8;
-    internal const int RecoveryWideTerminalSteps = 12;
     internal const int AlongShiftVariants = 3;
 
     internal const int InitialCandidates = 16;
     internal const int ExpandedCandidates = 48;
     internal const int RecoveryCandidates = 72;
     internal const int MaxCandidatesPerLabel = 96;
-    internal const int RecoveryWideCandidates = MaxCandidatesPerLabel;
     internal const int SmallGroupSize = 24;
     internal const int ComponentBudgetMs = 30;
     internal const int ViewBudgetMs = 500;
@@ -93,16 +88,16 @@ internal readonly record struct LabelSearchRange(string Name, int MaxRows, int M
 
     internal static LabelSearchRange Recovery { get; } = new(
         "Recovery",
-        LabelLayoutConfig.RecoveryRows,
+        LabelLayoutConfig.MaxSearchSteps,
         LabelLayoutConfig.RecoveryTerminalRows,
-        LabelLayoutConfig.RecoveryTerminalSteps,
+        LabelLayoutConfig.MaxSearchSteps,
         LabelLayoutConfig.RecoveryCandidates);
 
     internal static LabelSearchRange Wide { get; } = new(
         "Wide",
-        LabelLayoutConfig.RecoveryWideRows,
-        LabelLayoutConfig.RecoveryWideTerminalRows,
-        LabelLayoutConfig.RecoveryWideTerminalSteps,
+        LabelLayoutConfig.MaxSearchSteps,
+        LabelLayoutConfig.MaxSearchSteps,
+        LabelLayoutConfig.MaxSearchSteps,
         LabelLayoutConfig.MaxCandidatesPerLabel);
 
     internal static IReadOnlyList<LabelSearchRange> Stages { get; } = [Standard, Recovery, Wide];

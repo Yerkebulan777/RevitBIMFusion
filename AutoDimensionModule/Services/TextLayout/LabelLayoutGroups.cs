@@ -52,19 +52,15 @@ internal static class LabelLayoutGroups
         return ordered;
     }
 
-    private static bool UnionByCandidateConflict(
-        IReadOnlyList<LayoutLabel> labels,
-        IReadOnlyList<LabelCandidate>[] candidates,
-        LabelCandidate[] defaults,
-        int[] parents,
-        Budget budget)
+    private static bool UnionByCandidateConflict(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<LabelCandidate>[] candidates, LabelCandidate[] defaults, int[] parents, Budget budget)
     {
         var index = new LabelSpatialIndex(labels[0].Height * 8);
-        var owner = new List<int>();
-        var items = new List<LabelCandidate>();
+        var pools = new IReadOnlyList<LabelCandidate>[labels.Count];
         for (var i = 0; i < labels.Count; i++)
         {
-            IReadOnlyList<LabelCandidate> pool = DependencyPool(candidates[i], defaults[i]);
+            var pool = DependencyPool(candidates[i], defaults[i]);
+            pools[i] = pool;
+            var envelope = defaults[i].Envelope;
             for (var c = 0; c < pool.Count; c++)
             {
                 if (budget.Expired)
@@ -72,32 +68,52 @@ internal static class LabelLayoutGroups
                     return false;
                 }
 
-                int id = items.Count;
-                index.Add(id, pool[c].Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt));
-                owner.Add(i);
-                items.Add(pool[c]);
+                envelope = envelope.Union(pool[c].Envelope);
             }
-        }
 
-        for (var c = 0; c < items.Count; c++)
-        {
-            if (budget.Expired)
+            envelope = envelope.Expand(LabelLayoutConfig.GeometryToleranceFt);
+            // В индексе только предыдущие тексты: каждая пара проверяется один раз.
+            if (!index.Visit(envelope, neighbor => TryJoinPools(neighbor, i, pools, parents, budget)))
             {
                 return false;
             }
 
-            int current = owner[c];
-            bool complete = index.Visit(items[c].Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt), hit =>
+            index.Add(i, envelope);
+        }
+
+        return true;
+    }
+
+    private static bool TryJoinPools(int firstId, int secondId, IReadOnlyList<LabelCandidate>[] pools, int[] parents, Budget budget)
+    {
+        if (budget.Expired)
+        {
+            return false;
+        }
+
+        int firstRoot = Root(parents, firstId);
+        int secondRoot = Root(parents, secondId);
+        if (firstRoot == secondRoot)
+        {
+            return true;
+        }
+
+        var first = pools[firstId];
+        var second = pools[secondId];
+        for (int i = 0; i < first.Count; i++)
+        {
+            var firstEnvelope = first[i].Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt);
+            for (int j = 0; j < second.Count; j++)
             {
                 if (budget.Expired)
                 {
                     return false;
                 }
 
-                int neighbor = owner[hit];
-                if (neighbor <= current || Root(parents, current) == Root(parents, neighbor))
+                var secondEnvelope = second[j].Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt);
+                if (!firstEnvelope.Intersects(secondEnvelope))
                 {
-                    return true;
+                    continue;
                 }
 
                 if (!budget.TryCharge())
@@ -105,18 +121,11 @@ internal static class LabelLayoutGroups
                     return false;
                 }
 
-                if (LabelGeometry.Blocks(items[c], items[hit]))
+                if (LabelGeometry.Blocks(first[i], second[j]))
                 {
-                    int left = Root(parents, current);
-                    int right = Root(parents, neighbor);
-                    parents[left] = right;
+                    parents[firstRoot] = secondRoot;
+                    return true;
                 }
-
-                return true;
-            });
-            if (!complete)
-            {
-                return false;
             }
         }
 
