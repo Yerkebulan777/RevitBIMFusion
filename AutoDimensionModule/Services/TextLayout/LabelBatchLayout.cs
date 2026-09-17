@@ -88,11 +88,13 @@ internal static class LabelBatchLayout
         }
 
         LabelRole[] roles = LabelClassifier.Classify(batch.Labels);
-        bool[] pinned = LabelClassifier.PinFreeLongs(batch.Labels, roles, batch.Defaults, batch.Obstacles, () => batch.Available <= TimeSpan.Zero);
+        LabelPinResult pin = LabelClassifier.PinFreeLongs(batch.Labels, roles, batch.Defaults, batch.Obstacles, () => batch.Available <= TimeSpan.Zero);
+        batch.ObstacleChecks += pin.ObstacleChecks;
+        batch.CollisionChecks += pin.CollisionChecks;
         for (var i = 0; i < batch.Labels.Count; i++)
         {
             batch.Roles[i] = roles[i];
-            batch.Pinned[i] = pinned[i];
+            batch.Pinned[i] = pin.Pinned[i];
         }
     }
 
