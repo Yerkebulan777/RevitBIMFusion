@@ -11,12 +11,15 @@ namespace AutoDimensionModule.Services;
 internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot hosts, List<TextOutline> placedTextOutlines)
 {
     internal const string PlacedOutlineName = "11 DIM Place";
+    internal const string ProxyOutlineName = "11 DIM Proxy";
     internal const string RejectedOutlineName = "11 DIM Reject";
     internal const string ObstacleOutlineName = "11 DIM Obstacle";
     internal const string LeaderOutlineName = "11 DIM Leader";
-    internal static readonly string[] DebugStyleNames = [PlacedOutlineName, RejectedOutlineName, ObstacleOutlineName, LeaderOutlineName];
+    internal static readonly string[] DebugStyleNames =
+        [PlacedOutlineName, ProxyOutlineName, RejectedOutlineName, ObstacleOutlineName, LeaderOutlineName];
 #if DEBUG
     private static readonly Color _placedOutlineColor = new(0, 200, 0);
+    private static readonly Color _proxyOutlineColor = new(230, 190, 0);
     private static readonly Color _rejectedOutlineColor = new(220, 80, 0);
     private static readonly Color _obstacleOutlineColor = new(40, 80, 200);
     private static readonly Color _leaderOutlineColor = new(180, 0, 180);
@@ -291,9 +294,16 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         double cutZ = hosts.CutElevation;
         double minLength = doc.Application.ShortCurveTolerance;
         DebugLineHelper.PlanDebugLineAppearance placed = DebugLineHelper.CreateAppearance(doc, PlacedOutlineName, _placedOutlineColor);
+        DebugLineHelper.PlanDebugLineAppearance proxy = DebugLineHelper.CreateAppearance(doc, ProxyOutlineName, _proxyOutlineColor);
         DebugLineHelper.PlanDebugLineAppearance rejected = DebugLineHelper.CreateAppearance(doc, RejectedOutlineName, _rejectedOutlineColor);
         DebugLineHelper.PlanDebugLineAppearance obstacle = DebugLineHelper.CreateAppearance(doc, ObstacleOutlineName, _obstacleOutlineColor);
         DebugLineHelper.PlanDebugLineAppearance leader = DebugLineHelper.CreateAppearance(doc, LeaderOutlineName, _leaderOutlineColor);
+        // Штатный AABB эталона — тот же LabelBox, по которому solver проверяет коллизии.
+        for (int i = 0; i < _pending.Count; i++)
+        {
+            DrawBox(doc, view, _pending[i].Snapshot.Box, cutZ, minLength, proxy);
+        }
+
         foreach (Outline outline in _placedOutlines)
         {
             DrawOutline(doc, view, outline, cutZ, minLength, placed);

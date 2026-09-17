@@ -9,7 +9,7 @@ Ribbon **Auto Dimension** → диалог выбора типов размер�
 
 Результат выполнения:
 - Размеры выбранных типов по найденным элементам помещений и периметра.
-- В Debug-сборке — прямоугольники габаритов размещённого текста (`DetailLine` стиля `11 DIM Place`, вес 1). Прошлые debug-линии этого стиля удаляются при новом запуске. В Release debug-геометрия не создаётся и прошлые debug-линии не сканируются.
+- В Debug-сборке — AABB эталона коллизий текста (`11 DIM Proxy`) и рамки размещённого текста (`11 DIM Place`, вес 1). Прошлые debug-линии этих стилей удаляются при новом запуске. В Release debug-геометрия не создаётся и прошлые debug-линии не сканируются.
 - Выделение элементов наружного периметра на виде (`Selection.SetElementIds`).
 
 Итог раскладки (`LabelApply.Summarize` → `ToDimensionResult`) остаётся честным: вид — `Succeeded` / `Partial` / abort. `DimensionResult.Partial` при этом `IsSuccess = true`: TX размеров закоммичена, команда ленты возвращает `Result.Succeeded`, без error report. `Result.Failed` — только `Failure`. `Result.Cancelled` — отмена диалога.
@@ -32,7 +32,7 @@ Ribbon **Auto Dimension** → диалог выбора типов размер�
    └── Авто-регенерация помещений Revit (явный Document.Regenerate не требуется); пустой pending — без TX
 
 4. Размеры (`TransactionGroup` + два TX)
-   └── TX Create: Debug — снятие прошлых debug-линий 11 DIM Place → `DIM_LEADER = 1` на типах H/V → ExistingLinearDimensionPolicy → `CreateDimensionsInOrder` (пакет TryCreate, GeometryCache на прогон)
+   └── TX Create: Debug — снятие прошлых debug-линий `11 DIM *` → `DIM_LEADER = 1` на типах H/V → ExistingLinearDimensionPolicy → `CreateDimensionsInOrder` (пакет TryCreate, GeometryCache на прогон)
    └── Snapshot + `LabelBatchLayout` вне TX (документ не пишется)
    └── TX Apply: только запись смещённых `TextPosition` (явный `Document.Regenerate` не вызывается)
    └── `TransactionGroup.Assimilate` (сбой Apply откатывает Create)
