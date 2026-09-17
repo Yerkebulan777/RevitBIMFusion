@@ -16,7 +16,9 @@ public sealed class LabelLayoutMetricsTests
         double glyphHeight = paperTextSizeFt * viewScale;
 
         Assert.Equal(glyphHeight * LabelLayoutConfig.FontAspectRatio * LabelLayoutConfig.SampleCharCount, metrics.GlyphWidth, 9);
+        Assert.Equal(0.65, LabelLayoutConfig.FontAspectRatio, 9);
         Assert.Equal(3.5, LabelLayoutConfig.SampleCharCount, 9);
+        Assert.Equal(0.5, LabelLayoutConfig.VerticalClearanceSheetMm, 9);
         Assert.Equal(LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.HorizontalClearanceSheetMm, viewScale) / glyphHeight, (metrics.ProxyWidth - metrics.GlyphWidth) / (2 * glyphHeight), 9);
         Assert.Equal(LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.VerticalClearanceSheetMm, viewScale) / glyphHeight, metrics.BottomOffset / glyphHeight, 9);
         Assert.Equal(metrics.GlyphHeight + (2 * metrics.BottomOffset), metrics.ProxyHeight, 9);
