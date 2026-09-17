@@ -48,7 +48,10 @@ internal enum AlongEscape
     Both = Negative | Positive,
 }
 
-internal readonly record struct LabelRole(LabelKind Kind, AlongEscape Escape);
+internal readonly record struct LabelRole(LabelKind Kind, AlongEscape Escape, AlongEscape Preferred = AlongEscape.None)
+{
+    internal AlongEscape AlongPreference => Preferred == AlongEscape.None ? Escape : Preferred;
+}
 
 internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Length, LabelPoint Origin, LabelPoint DefaultPosition, LabelPoint Along, LabelPoint Normal, double Width, double Height, double BottomOffset = 0, double OrderTolerance = 0, string ChainKey = "", double RowPitch = 0, double InnerAlongStep = 0)
 {
@@ -58,7 +61,7 @@ internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Len
     internal double AlongStep => InnerAlongStep > 0 ? InnerAlongStep : LabelLayoutConfig.InnerAlongStep(Width);
 }
 
-internal sealed record LabelCandidate(LabelPoint Position, LabelBox Box, LabelPoint Origin, LabelPoint Elbow, LabelPoint End, bool HasLeader, double AlongShift, int Row, int ChainId = 0, int Sequence = 0, double AlongCoordinate = 0, int Phase = 0, int Step = 0, int Side = 1, LabelKind Kind = LabelKind.Fit, string TextKey = "", string CandidateKey = "", double OrderTolerance = 0, bool LeaderPathVerified = true, double DistanceFromDefault = 0)
+internal sealed record LabelCandidate(LabelPoint Position, LabelBox Box, LabelPoint Origin, LabelPoint Elbow, LabelPoint End, bool HasLeader, double AlongShift, int Row, int ChainId = 0, int Sequence = 0, double AlongCoordinate = 0, int Phase = 0, int Step = 0, int Side = 1, LabelKind Kind = LabelKind.Fit, string TextKey = "", string CandidateKey = "", double OrderTolerance = 0, bool LeaderPathVerified = true, double DistanceFromDefault = 0, int AgainstPreferred = 0)
 {
     internal LabelBox Envelope => HasLeader ? Box.Union(LabelBox.Between(Origin, Elbow)).Union(LabelBox.Between(Elbow, End)) : Box;
     internal double LeaderLength => HasLeader ? (Elbow - Origin).Length + (End - Elbow).Length : 0;

@@ -46,6 +46,44 @@ public class LabelBatchLayoutTests
     }
 
     [Fact]
+    public void ClusteredInteriorShortsShiftTowardOppositeFits()
+    {
+        LayoutLabel[] labels =
+        [
+            Label(0, 0, 0, 10) with { ChainId = 0, Sequence = 0, ChainKey = "c" },
+            Label(1, 8, 0, 0.7) with { ChainId = 0, Sequence = 1, ChainKey = "c" },
+            Label(2, 10, 0, 0.7) with { ChainId = 0, Sequence = 2, ChainKey = "c" },
+            Label(3, 18, 0, 10) with { ChainId = 0, Sequence = 3, ChainKey = "c" },
+        ];
+        var result = Run(labels);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.True(result.Placements[1]!.AlongShift < 0);
+        Assert.True(result.Placements[2]!.AlongShift > 0);
+        Assert.True(result.Placements[1]!.Row >= 1);
+        Assert.True(result.Placements[2]!.Row >= 1);
+        AssertClear(result);
+    }
+
+    [Fact]
+    public void MiddleOfThreeShortsShiftsTowardCloserFit()
+    {
+        LayoutLabel[] labels =
+        [
+            Label(0, 0, 0, 10) with { ChainId = 0, Sequence = 0, ChainKey = "c" },
+            Label(1, 6, 0, 0.7) with { ChainId = 0, Sequence = 1, ChainKey = "c" },
+            Label(2, 12, 0, 0.7) with { ChainId = 0, Sequence = 2, ChainKey = "c" },
+            Label(3, 14, 0, 0.7) with { ChainId = 0, Sequence = 3, ChainKey = "c" },
+            Label(4, 20, 0, 10) with { ChainId = 0, Sequence = 4, ChainKey = "c" },
+        ];
+        var result = Run(labels);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.True(result.Placements[1]!.AlongShift < 0);
+        Assert.True(result.Placements[2]!.AlongShift > 0);
+        Assert.True(result.Placements[3]!.AlongShift > 0);
+        AssertClear(result);
+    }
+
+    [Fact]
     public void IsolatedInteriorShortMovesPerpendicular()
     {
         LayoutLabel[] labels =
@@ -59,6 +97,22 @@ public class LabelBatchLayoutTests
         Assert.False(result.Placements[0]!.HasLeader);
         Assert.False(result.Placements[2]!.HasLeader);
         Assert.True(result.Placements[1]!.HasLeader);
+        Assert.True(result.Placements[1]!.Row >= 1);
+        Assert.Equal(LabelKind.InnerShort, result.Placements[1]!.Kind);
+    }
+
+    [Fact]
+    public void IsolatedInteriorShortShiftsTowardLongerFit()
+    {
+        LayoutLabel[] labels =
+        [
+            Label(0, 0, 0, 10) with { ChainId = 0, Sequence = 0, ChainKey = "c" },
+            Label(1, 12, 0, 0.7) with { ChainId = 0, Sequence = 1, ChainKey = "c" },
+            Label(2, 24, 0, 20) with { ChainId = 0, Sequence = 2, ChainKey = "c" },
+        ];
+        var result = Run(labels);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.True(result.Placements[1]!.AlongShift > 0);
         Assert.True(result.Placements[1]!.Row >= 1);
         Assert.Equal(LabelKind.InnerShort, result.Placements[1]!.Kind);
     }

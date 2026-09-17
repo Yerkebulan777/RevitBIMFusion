@@ -40,7 +40,7 @@ public sealed class LabelClassifierTests
     }
 
     [Fact]
-    public void InteriorShortsAreInnerEvenNextToFit()
+    public void InteriorShortsPreferOppositeFitSides()
     {
         LayoutLabel[] chain =
         [
@@ -51,13 +51,13 @@ public sealed class LabelClassifierTests
         ];
         LabelRole[] roles = LabelClassifier.Classify(chain);
         Assert.Equal(LabelKind.Fit, roles[0].Kind);
-        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None), roles[1]);
-        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None), roles[2]);
+        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Negative), roles[1]);
+        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Positive), roles[2]);
         Assert.Equal(LabelKind.Fit, roles[3].Kind);
     }
 
     [Fact]
-    public void InteriorShortRunIsInnerThroughout()
+    public void InteriorShortRunPrefersNearestFit()
     {
         LayoutLabel[] chain =
         [
@@ -68,21 +68,86 @@ public sealed class LabelClassifierTests
             Label(4, sequence: 4, length: 10),
         ];
         LabelRole[] roles = LabelClassifier.Classify(chain);
-        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None), roles[1]);
-        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None), roles[2]);
-        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None), roles[3]);
+        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Negative), roles[1]);
+        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Both), roles[2]);
+        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Positive), roles[3]);
     }
 
     [Fact]
-    public void IsolatedInteriorShortIsInner()
+    public void FourInteriorShortsSplitTowardNearestFit()
     {
         LayoutLabel[] chain =
         [
             Label(0, sequence: 0, length: 10),
             Label(1, sequence: 1, length: 1),
+            Label(2, sequence: 2, length: 1),
+            Label(3, sequence: 3, length: 1),
+            Label(4, sequence: 4, length: 1),
+            Label(5, sequence: 5, length: 10),
+        ];
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.Equal(AlongEscape.Negative, roles[1].Preferred);
+        Assert.Equal(AlongEscape.Negative, roles[2].Preferred);
+        Assert.Equal(AlongEscape.Positive, roles[3].Preferred);
+        Assert.Equal(AlongEscape.Positive, roles[4].Preferred);
+    }
+
+    [Fact]
+    public void MiddleShortPrefersCloserFitWhenAsymmetric()
+    {
+        LayoutLabel[] chain =
+        [
+            Label(0, sequence: 0, length: 10, x: 0),
+            Label(1, sequence: 1, length: 1, x: 4),
+            Label(2, sequence: 2, length: 1, x: 10),
+            Label(3, sequence: 3, length: 1, x: 12),
+            Label(4, sequence: 4, length: 10, x: 16),
+        ];
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.Equal(AlongEscape.Negative, roles[1].Preferred);
+        Assert.Equal(AlongEscape.Positive, roles[2].Preferred);
+        Assert.Equal(AlongEscape.Positive, roles[3].Preferred);
+    }
+
+    [Fact]
+    public void IsolatedInteriorShortPrefersLongerNeighbor()
+    {
+        LayoutLabel[] towardRight =
+        [
+            Label(0, sequence: 0, length: 10),
+            Label(1, sequence: 1, length: 1),
+            Label(2, sequence: 2, length: 20),
+        ];
+        LayoutLabel[] towardLeft =
+        [
+            Label(0, sequence: 0, length: 20),
+            Label(1, sequence: 1, length: 1),
             Label(2, sequence: 2, length: 10),
         ];
-        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None), LabelClassifier.Classify(chain)[1]);
+        LayoutLabel[] equal =
+        [
+            Label(0, sequence: 0, length: 10),
+            Label(1, sequence: 1, length: 1),
+            Label(2, sequence: 2, length: 10),
+        ];
+        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Positive), LabelClassifier.Classify(towardRight)[1]);
+        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Negative), LabelClassifier.Classify(towardLeft)[1]);
+        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Both), LabelClassifier.Classify(equal)[1]);
+    }
+
+    [Fact]
+    public void ClusteredShortsWithoutFitKeepNoAlongPreference()
+    {
+        LayoutLabel[] chain =
+        [
+            Label(0, sequence: 0, length: 1),
+            Label(1, sequence: 1, length: 1),
+            Label(2, sequence: 2, length: 1),
+        ];
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Negative), roles[0]);
+        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None), roles[1]);
+        Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive), roles[2]);
     }
 
     [Fact]
@@ -98,13 +163,13 @@ public sealed class LabelClassifierTests
         ];
         LabelRole[] roles = LabelClassifier.Classify(chain);
         Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Negative), roles[0]);
-        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None), roles[1]);
-        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None), roles[3]);
+        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Positive), roles[1]);
+        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Negative), roles[3]);
         Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive), roles[4]);
     }
 
-    private static LayoutLabel Label(int id, double length, double width = 3, int sequence = 0) =>
-        Label(id, chainId: 0, sequence, length, width);
+    private static LayoutLabel Label(int id, double length, double width = 3, int sequence = 0, double x = double.NaN) =>
+        Label(id, chainId: 0, sequence, length, width, x);
 
     private static LayoutLabel Label(int id, int chainId, int sequence, double length, double width = 3, double x = double.NaN)
     {

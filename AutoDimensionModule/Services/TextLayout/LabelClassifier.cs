@@ -55,11 +55,63 @@ internal static class LabelClassifier
                 escape |= AlongEscape.Positive;
             }
 
-            roles[idx] = escape == AlongEscape.None
-                ? new LabelRole(LabelKind.InnerShort, AlongEscape.None)
-                : new LabelRole(LabelKind.TerminalShort, escape);
+            if (escape != AlongEscape.None)
+            {
+                roles[idx] = new LabelRole(LabelKind.TerminalShort, escape);
+                continue;
+            }
+
+            bool clustered = (!atStart && !IsFit(labels[order[pos - 1]]))
+                || (!atEnd && !IsFit(labels[order[pos + 1]]));
+            // Группа: ближе к Fit (минус дистанция). Одиночный между Fit: длиннее сосед.
+            double left = clustered
+                ? -NearestFitAlong(labels, order, pos, -1)
+                : labels[order[pos - 1]].Length;
+            double right = clustered
+                ? -NearestFitAlong(labels, order, pos, 1)
+                : labels[order[pos + 1]].Length;
+            roles[idx] = new LabelRole(LabelKind.InnerShort, AlongEscape.None, PreferredSide(left, right));
         }
 
         return roles;
+    }
+
+    private static AlongEscape PreferredSide(double left, double right)
+    {
+        if (left > right + LabelLayoutConfig.GeometryToleranceFt)
+        {
+            return AlongEscape.Negative;
+        }
+
+        if (right > left + LabelLayoutConfig.GeometryToleranceFt)
+        {
+            return AlongEscape.Positive;
+        }
+
+        return double.IsInfinity(left) ? AlongEscape.None : AlongEscape.Both;
+    }
+
+    private static double NearestFitAlong(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, int step)
+    {
+        LayoutLabel current = labels[order[pos]];
+        double origin = current.DefaultPosition.Dot(current.Along);
+        int chainId = current.ChainId;
+        for (int i = pos + step; i >= 0 && i < order.Length; i += step)
+        {
+            LayoutLabel other = labels[order[i]];
+            if (other.ChainId != chainId)
+            {
+                return double.PositiveInfinity;
+            }
+
+            if (!IsFit(other))
+            {
+                continue;
+            }
+
+            return Math.Abs(other.DefaultPosition.Dot(current.Along) - origin);
+        }
+
+        return double.PositiveInfinity;
     }
 }

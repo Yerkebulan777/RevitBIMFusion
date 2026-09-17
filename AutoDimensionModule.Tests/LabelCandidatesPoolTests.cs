@@ -25,6 +25,20 @@ public sealed class LabelCandidatesPoolTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PreferredAlongDirectionIsTriedBeforeOpposite(bool towardPositive)
+    {
+        AlongEscape preferred = towardPositive ? AlongEscape.Positive : AlongEscape.Negative;
+        LayoutLabel label = Label(LabelKind.InnerShort);
+        IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(label, new LabelRole(LabelKind.InnerShort, AlongEscape.None, preferred));
+        LabelCandidate toward = Assert.Single(pool, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 1 && candidate.AgainstPreferred == 0);
+        LabelCandidate away = Assert.Single(pool, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 1 && candidate.AgainstPreferred == 1);
+        Assert.Equal(towardPositive, toward.AlongShift > 0);
+        Assert.True(LabelCandidates.ComparePreference(toward, away) < 0);
+    }
+
     [Fact]
     public void EnumerateReusesCreatedCache()
     {
