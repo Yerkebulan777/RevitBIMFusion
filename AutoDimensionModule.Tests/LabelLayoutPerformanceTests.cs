@@ -95,7 +95,7 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
         {
             LayoutLabel[] labels = Enumerable.Range(0, 80).Select(i => Label(i, random.Next(25) * 3, random.Next(8) * 5, i % 3 == 0) with
             {
-                ChainId = i / 8, Sequence = i % 8, OrderTolerance = (i % 4) * 0.1,
+                ChainId = i / 8, Sequence = i % 8,
                 Along = i / 8 % 2 == 0 ? new LabelPoint(1, 0) : new LabelPoint(0, 1),
                 Normal = i / 8 % 2 == 0 ? new LabelPoint(0, 1) : new LabelPoint(-1, 0)
             }).ToArray();
@@ -110,12 +110,12 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void DisjointPinnedLabelsStillRespectChainOrder()
+    public void DisjointPinnedLabelsAreBothPlaced()
     {
         LayoutLabel[] labels = [Label(0, 10, 0, true), Label(1, 0, 100, true) with { ChainId = 0, Sequence = 1 }];
         LabelLayoutResult result = Run(labels, []);
         Assert.NotNull(result.Placements[0]);
-        Assert.Null(result.Placements[1]);
+        Assert.NotNull(result.Placements[1]);
     }
 
     private static LabelCandidate?[] Reference(LayoutLabel[] labels, IReadOnlyList<LabelBox> walls)
@@ -134,12 +134,8 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
         {
             if (LabelClassifier.IsFit(labels[i]))
             {
-                if (!placed.Any(other => LabelGeometry.ViolatesChainOrder(defaults[i], other)))
-                {
-                    result[i] = defaults[i];
-                    placed.Add(defaults[i]);
-                }
-
+                result[i] = defaults[i];
+                placed.Add(defaults[i]);
                 continue;
             }
 
@@ -147,7 +143,7 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
             LabelCandidate? chosen = LabelCandidates.Enumerate(labels[i], roles[i], LabelSearchRange.All, cache)
                 .Where(candidate => !walls.Any(wall => wall.Intersects(candidate.Envelope) && LabelGeometry.IntersectsObstacle(candidate, wall)))
                 .Take(LabelLayoutConfig.MaxCandidatesPerLabel)
-                .FirstOrDefault(candidate => !placed.Any(other => LabelGeometry.Blocks(candidate, other)));
+                .FirstOrDefault(candidate => !placed.Any(other => LabelGeometry.Conflicts(candidate, other)));
             result[i] = chosen;
             if (chosen is not null)
             {

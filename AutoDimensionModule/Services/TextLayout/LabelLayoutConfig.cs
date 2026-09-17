@@ -15,7 +15,6 @@ internal static class LabelLayoutConfig
     internal const double VerticalClearanceSheetMm = 0.5;
     internal const double AlongStepWidthFactor = 0.5;
     internal const double RowPitchHeightFactor = 1.5;
-    internal const double OrderToleranceSheetMm = 0.1;
 
     internal const double GeometryToleranceFt = 1e-9;
     internal const double SpatialCellHeightFactor = 8;

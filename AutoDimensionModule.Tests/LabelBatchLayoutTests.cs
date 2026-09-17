@@ -174,7 +174,7 @@ public class LabelBatchLayoutTests
         {
             for (int j = 0; j < i; j++)
             {
-                Assert.False(LabelGeometry.Blocks(result.Placements[i]!, result.Placements[j]!));
+                Assert.False(LabelGeometry.Conflicts(result.Placements[i]!, result.Placements[j]!));
             }
         }
     }

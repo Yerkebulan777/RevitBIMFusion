@@ -5,18 +5,21 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class LabelAlongPreferenceTests
 {
-    [Fact]
-    public void ClusteredPairPrefersAdjacentFitNotItsCenter()
+    [Theory]
+    [InlineData(7, 2, 3, 28)]
+    [InlineData(28, 3, 2, 7)]
+    public void ClusteredPairShiftsTowardNearestFitNotItsCenter(double leftFit, double firstShort, double secondShort, double rightFit)
     {
-        // 700 | 200 | 300 | 2800 — центр 2800 дальше центра 700, но 300 стыкуется с 2800.
-        LayoutLabel[] chain = Contiguous(4.875, 7, 2, 3, 28);
+        LayoutLabel[] chain = Contiguous(4.875, leftFit, firstShort, secondShort, rightFit);
         LabelRole[] roles = LabelClassifier.Classify(chain);
         Assert.Equal(AlongEscape.Negative, roles[1].Preferred);
         Assert.Equal(AlongEscape.Positive, roles[2].Preferred);
 
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
+        Assert.True(result.Placements[1]!.AlongShift < 0);
         Assert.True(result.Placements[2]!.AlongShift > 0);
+        Assert.Equal(0, result.Placements[1]!.AgainstPreferred);
         Assert.Equal(0, result.Placements[2]!.AgainstPreferred);
     }
 

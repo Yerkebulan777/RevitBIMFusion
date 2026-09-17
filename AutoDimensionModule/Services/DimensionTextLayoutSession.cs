@@ -197,8 +197,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             TextGlyphMetrics metrics = Resolve(dimension);
             XYZ origin = segment is null ? dimension.Origin : segment.Origin;
             LabelShiftSteps shifts = metrics.ShiftSteps;
-            double orderTolerance = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.OrderToleranceSheetMm, viewScale);
-            var label = new LayoutLabel(_pending.Count, chainId, sequence, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), centers[index], alongPoint, new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset, orderTolerance, chainKey, shifts.RowPitch, shifts.Along)
+            var label = new LayoutLabel(_pending.Count, chainId, sequence, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), centers[index], alongPoint, new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset, chainKey, shifts.RowPitch, shifts.Along)
             {
                 TextOffset = metrics.TextOffset,
             };

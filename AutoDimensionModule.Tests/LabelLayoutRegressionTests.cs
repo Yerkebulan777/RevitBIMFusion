@@ -5,20 +5,6 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class LabelLayoutRegressionTests
 {
-    [Theory]
-    [InlineData(0.05, 0.1, true)]
-    [InlineData(0.1, 0.1, false)]
-    [InlineData(0.2, 0.1, false)]
-    [InlineData(-10, 0.1, true)]
-    public void DisjointRangesUseChainOrderTolerance(double along, double tolerance, bool blocked)
-    {
-        LayoutLabel first = Label(0, 0) with { Length = 10, OrderTolerance = tolerance };
-        LayoutLabel second = Label(along, 40) with { Id = 1, Sequence = 1, Length = 10 };
-        LabelCandidate[] defaults = [LabelCandidates.Default(first), LabelCandidates.Default(second)];
-        Assert.False(LabelGeometry.Conflicts(defaults[0], defaults[1]));
-        Assert.Equal(blocked, LabelGeometry.Blocks(defaults[0], defaults[1]));
-    }
-
     [Fact]
     public void ZeroViewBudgetDoesNotReportObstacleExhaustion()
     {

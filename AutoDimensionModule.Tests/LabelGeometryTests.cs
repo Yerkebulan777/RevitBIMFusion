@@ -24,23 +24,19 @@ public sealed class LabelGeometryTests
     }
 
     [Fact]
-    public void ChainOrderUsesSheetOrderTolerance()
+    public void LeaderStemThroughNeighborBoxIsNotAConflictWhenBoxesDoNotOverlap()
     {
-        LabelCandidate earlier = Box(0, 0, 0.2, 0.2) with { ChainId = 1, Sequence = 0, AlongCoordinate = 0, OrderTolerance = 0.1 };
-        LabelCandidate tooClose = Box(2, 0, 2.2, 0.2) with { ChainId = 1, Sequence = 1, AlongCoordinate = 0.05, OrderTolerance = 0.1 };
-        LabelCandidate farEnough = tooClose with { AlongCoordinate = 0.1 };
-        Assert.True(LabelGeometry.ViolatesChainOrder(earlier, tooClose));
-        Assert.False(LabelGeometry.ViolatesChainOrder(earlier, farEnough));
-    }
-
-    [Fact]
-    public void SwappedAlongOrderIsBlockedWithoutBoxOverlap()
-    {
-        LabelCandidate earlier = Box(4, 0, 4.4, 0.4) with { ChainId = 0, Sequence = 0, AlongCoordinate = 4 };
-        LabelCandidate later = Box(0, 10, 0.4, 10.4) with { ChainId = 0, Sequence = 1, AlongCoordinate = 0 };
-        Assert.False(LabelGeometry.Conflicts(earlier, later));
-        Assert.True(LabelGeometry.ViolatesChainOrder(earlier, later));
-        Assert.True(LabelGeometry.Blocks(earlier, later));
+        LabelCandidate fit = Box(1, 0, 6, 1);
+        LabelCandidate raised = Box(0.7, 1, 5.6, 2) with
+        {
+            HasLeader = true,
+            Origin = new LabelPoint(8, 0),
+            Elbow = new LabelPoint(5.6, 1),
+            End = new LabelPoint(0.7, 1),
+        };
+        Assert.False(fit.Box.Intersects(raised.Box));
+        Assert.True(LabelGeometry.SegmentHitsBox(raised.Origin, raised.Elbow, fit.Box));
+        Assert.False(LabelGeometry.Conflicts(fit, raised));
     }
 
     private static LabelCandidate Box(double minX, double minY, double maxX, double maxY)

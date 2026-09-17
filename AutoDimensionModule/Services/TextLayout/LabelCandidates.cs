@@ -215,9 +215,8 @@ internal static class LabelCandidates
         var offset = Math.Abs(displacement.Dot(label.Normal));
         bool moved = offset > LabelLayoutConfig.GeometryToleranceFt || Math.Abs(alongShift) > LabelLayoutConfig.GeometryToleranceFt;
         string candidateKey = Key(side, phase, row, step, alongShift);
-        double alongCoordinate = position.Dot(label.Along);
         double distance = LabelLayoutConfig.DistanceFromDefault(alongShift, offset, label.AlongStep, label.Pitch);
-        return new LabelCandidate(position, box, label.Origin, elbow, end, moved, alongShift, row, label.ChainId, label.Sequence, alongCoordinate, phase, step, side, kind, textKey, candidateKey, label.OrderTolerance, DistanceFromDefault: distance, AgainstPreferred: AgainstPreferred(sign, preferred));
+        return new LabelCandidate(position, box, label.Origin, elbow, end, moved, alongShift, row, phase, step, side, kind, textKey, candidateKey, DistanceFromDefault: distance, AgainstPreferred: AgainstPreferred(sign, preferred));
     }
 
     internal static string TextKey(LayoutLabel label)

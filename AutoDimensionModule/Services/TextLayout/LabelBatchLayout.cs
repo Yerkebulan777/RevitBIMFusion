@@ -143,7 +143,6 @@ internal static class LabelBatchLayout
         });
 
         var placed = new PlanXyIndex(LabelLayoutConfig.SpatialCellSize(batch.Labels[0].Height));
-        var chains = new Dictionary<int, List<LabelCandidate>>();
         for (int n = 0; n < order.Length; n++)
         {
             if (batch.Available <= TimeSpan.Zero)
@@ -152,20 +151,13 @@ internal static class LabelBatchLayout
             }
 
             int i = order[n];
-            int chainId = batch.Labels[i].ChainId;
-            if (!chains.TryGetValue(chainId, out var chain))
-            {
-                chains.Add(chainId, chain = []);
-            }
-
-            if (!PlaceLabel(batch, i, chain, placed))
+            if (!PlaceLabel(batch, i, placed))
             {
                 return false;
             }
 
             if (batch.Placements[i] is { } chosen)
             {
-                chain.Add(chosen);
                 placed.Add(i, chosen.Envelope.ToXy());
             }
         }
@@ -173,16 +165,11 @@ internal static class LabelBatchLayout
         return true;
     }
 
-    private static bool PlaceLabel(Batch batch, int i, List<LabelCandidate> chain, PlanXyIndex placed)
+    private static bool PlaceLabel(Batch batch, int i, PlanXyIndex placed)
     {
         if (LabelClassifier.IsFit(batch.Labels[i]))
         {
-            LabelCandidate staff = batch.Defaults[i];
-            if (RespectsChainOrder(batch, staff, chain))
-            {
-                batch.Placements[i] = staff;
-            }
-
+            batch.Placements[i] = batch.Defaults[i];
             return batch.Available > TimeSpan.Zero;
         }
 
@@ -206,7 +193,7 @@ internal static class LabelBatchLayout
             if (clear)
             {
                 validCount++;
-                bool free = IsPlacementClear(batch, candidate, chain, placed);
+                bool free = IsPlacementClear(batch, candidate, placed);
                 if (batch.Available <= TimeSpan.Zero)
                 {
                     return false;
@@ -233,13 +220,8 @@ internal static class LabelBatchLayout
         return true;
     }
 
-    private static bool IsPlacementClear(Batch batch, LabelCandidate candidate, IReadOnlyList<LabelCandidate> chain, PlanXyIndex placed)
+    private static bool IsPlacementClear(Batch batch, LabelCandidate candidate, PlanXyIndex placed)
     {
-        if (!RespectsChainOrder(batch, candidate, chain))
-        {
-            return false;
-        }
-
         LabelBox reach = candidate.Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt);
         return placed.Visit(reach.ToXy(), id =>
         {
@@ -251,19 +233,6 @@ internal static class LabelBatchLayout
             batch.PlacedConflictChecks++;
             return batch.Available > TimeSpan.Zero && !LabelGeometry.Conflicts(candidate, batch.Placements[id]!);
         });
-    }
-
-    private static bool RespectsChainOrder(Batch batch, LabelCandidate candidate, IReadOnlyList<LabelCandidate> chain)
-    {
-        for (int i = 0; i < chain.Count; i++)
-        {
-            if (batch.Available <= TimeSpan.Zero || LabelGeometry.ViolatesChainOrder(candidate, chain[i]))
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     private static LabelLayoutResult Finish(Batch batch)
