@@ -50,6 +50,27 @@ internal static class LabelCandidates
 
     internal static LabelCandidate Default(LayoutLabel label) => Default(label, TextKey(label));
 
+    // WHY: пул края цепочки не даёт чужой знак вдоль; колонка — тот же сдвиг лидера, ряд выше.
+    internal static LabelCandidate AlongColumn(LayoutLabel label, LabelCandidate locked, int row)
+    {
+        LabelPoint position = label.DefaultPosition
+            + (label.Along * locked.AlongShift)
+            + (label.Normal * (locked.Side * LabelLayoutConfig.PerpOffset(row, label.Pitch)));
+        int sign = locked.AlongShift < -LabelLayoutConfig.GeometryToleranceFt ? -1 : 1;
+        return Create(
+            label,
+            TextKey(label),
+            position,
+            row,
+            row <= 0 ? 0 : 1,
+            locked.Step,
+            locked.Side,
+            LabelKind.InnerShort,
+            sign,
+            AlongEscape.None,
+            OutOfRoom(label, position));
+    }
+
     private static LabelCandidate Default(LayoutLabel label, string textKey) => Create(label, textKey, label.DefaultPosition, 0, 0, 0, 1, LabelKind.Fit);
 
     internal static int ComparePreference(LabelCandidate left, LabelCandidate right)

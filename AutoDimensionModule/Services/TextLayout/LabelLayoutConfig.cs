@@ -48,6 +48,8 @@ internal static class LabelLayoutConfig
         return Math.Max(alongNorm, perpNorm);
     }
 
+    internal static int VisibleCharCount(string? valueString) => valueString?.Length ?? 0;
+
     internal static LabelMetrics CreateMetrics(double glyphHeight, double widthFactor = 1)
     {
         if (!(glyphHeight > 0) || double.IsInfinity(glyphHeight))

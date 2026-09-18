@@ -33,45 +33,90 @@ internal static class LabelClassifier
             return key != 0 ? key : left.CompareTo(right);
         });
 
+        int stackGroup = 0;
+        int runStart = -1;
+        int runCount = 0;
+        int runChain = 0;
+        int runChars = 0;
+
+        void Flush()
+        {
+            if (runCount >= 2)
+            {
+                stackGroup++;
+                for (int offset = 0; offset < runCount; offset++)
+                {
+                    int stacked = order[runStart + offset];
+                    roles[stacked] = roles[stacked] with { StackGroupId = stackGroup };
+                }
+            }
+
+            runStart = -1;
+            runCount = 0;
+        }
+
         for (int pos = 0; pos < order.Length; pos++)
         {
             int idx = order[pos];
-            if (IsFit(labels[idx]))
+            LayoutLabel label = labels[idx];
+            roles[idx] = RoleOf(labels, order, pos);
+
+            bool stackable = !IsFit(label) && label.CharCount >= 1;
+            if (stackable && runCount > 0 && label.ChainId == runChain && label.CharCount == runChars)
             {
-                roles[idx] = new LabelRole(LabelKind.Fit, AlongEscape.None);
+                runCount++;
                 continue;
             }
 
-            bool atStart = pos == 0 || labels[order[pos - 1]].ChainId != labels[idx].ChainId;
-            bool atEnd = pos == order.Length - 1 || labels[order[pos + 1]].ChainId != labels[idx].ChainId;
-            AlongEscape escape = AlongEscape.None;
-            if (atStart)
+            Flush();
+            if (stackable)
             {
-                escape |= AlongEscape.Negative;
+                runStart = pos;
+                runCount = 1;
+                runChain = label.ChainId;
+                runChars = label.CharCount;
             }
-
-            if (atEnd)
-            {
-                escape |= AlongEscape.Positive;
-            }
-
-            if (escape != AlongEscape.None)
-            {
-                roles[idx] = new LabelRole(LabelKind.TerminalShort, escape);
-                continue;
-            }
-
-            bool clustered = !IsFit(labels[order[pos - 1]]) || !IsFit(labels[order[pos + 1]]);
-            // Группа: ближе к Fit или концу цепочки. Одиночный между Fit: длиннее сосед.
-            AlongEscape preferred = clustered
-                ? PreferredBoundary(
-                    NearestBoundaryAlong(labels, order, pos, -1),
-                    NearestBoundaryAlong(labels, order, pos, 1))
-                : PreferredSide(labels[order[pos - 1]].Length, labels[order[pos + 1]].Length);
-            roles[idx] = new LabelRole(LabelKind.InnerShort, AlongEscape.None, preferred);
         }
 
+        Flush();
         return roles;
+    }
+
+    private static LabelRole RoleOf(IReadOnlyList<LayoutLabel> labels, int[] order, int pos)
+    {
+        int idx = order[pos];
+        LayoutLabel label = labels[idx];
+        if (IsFit(label))
+        {
+            return new LabelRole(LabelKind.Fit, AlongEscape.None);
+        }
+
+        bool atStart = pos == 0 || labels[order[pos - 1]].ChainId != label.ChainId;
+        bool atEnd = pos == order.Length - 1 || labels[order[pos + 1]].ChainId != label.ChainId;
+        AlongEscape escape = AlongEscape.None;
+        if (atStart)
+        {
+            escape |= AlongEscape.Negative;
+        }
+
+        if (atEnd)
+        {
+            escape |= AlongEscape.Positive;
+        }
+
+        if (escape != AlongEscape.None)
+        {
+            return new LabelRole(LabelKind.TerminalShort, escape);
+        }
+
+        bool clustered = !IsFit(labels[order[pos - 1]]) || !IsFit(labels[order[pos + 1]]);
+        // Группа: ближе к Fit или концу цепочки. Одиночный между Fit: длиннее сосед.
+        AlongEscape preferred = clustered
+            ? PreferredBoundary(
+                NearestBoundaryAlong(labels, order, pos, -1),
+                NearestBoundaryAlong(labels, order, pos, 1))
+            : PreferredSide(labels[order[pos - 1]].Length, labels[order[pos + 1]].Length);
+        return new LabelRole(LabelKind.InnerShort, AlongEscape.None, preferred);
     }
 
     private static AlongEscape PreferredSide(double left, double right)
