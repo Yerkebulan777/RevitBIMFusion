@@ -48,7 +48,7 @@ internal enum AlongEscape
     Both = Negative | Positive,
 }
 
-internal readonly record struct LabelRole(LabelKind Kind, AlongEscape Escape, AlongEscape Preferred = AlongEscape.None, bool StayOnCrossingWall = false)
+internal readonly record struct LabelRole(LabelKind Kind, AlongEscape Escape, AlongEscape Preferred = AlongEscape.None)
 {
     internal AlongEscape AlongPreference => Preferred == AlongEscape.None ? Escape : Preferred;
 }
