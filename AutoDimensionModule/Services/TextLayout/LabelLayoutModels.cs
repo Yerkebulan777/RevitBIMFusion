@@ -3,7 +3,7 @@ using AutoDimensionModule.Services;
 
 namespace AutoDimensionModule.Services.TextLayout;
 
-internal readonly record struct TextLayoutSegment(double Length, XYZ Center);
+internal readonly record struct TextLayoutSegment(double Length, XYZ Center, int CharCount = 0);
 
 internal readonly record struct LabelPoint(double X, double Y)
 {
@@ -48,12 +48,12 @@ internal enum AlongEscape
     Both = Negative | Positive,
 }
 
-internal readonly record struct LabelRole(LabelKind Kind, AlongEscape Escape, AlongEscape Preferred = AlongEscape.None)
+internal readonly record struct LabelRole(LabelKind Kind, AlongEscape Escape, AlongEscape Preferred = AlongEscape.None, int StackGroupId = 0)
 {
     internal AlongEscape AlongPreference => Preferred == AlongEscape.None ? Escape : Preferred;
 }
 
-internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Length, LabelPoint Origin, LabelPoint DefaultPosition, LabelPoint Along, LabelPoint Normal, double Width, double Height, double BottomOffset = 0, string ChainKey = "", double RowPitch = 0, double InnerAlongStep = 0)
+internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Length, LabelPoint Origin, LabelPoint DefaultPosition, LabelPoint Along, LabelPoint Normal, double Width, double Height, double BottomOffset = 0, string ChainKey = "", double RowPitch = 0, double InnerAlongStep = 0, int CharCount = 0)
 {
     internal double TextOffset { get; init; }
     internal Func<LabelPoint, bool>? StaysInRoom { get; init; }

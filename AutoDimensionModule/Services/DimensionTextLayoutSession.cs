@@ -209,7 +209,22 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             XYZ origin = segment is null ? dimension.Origin : segment.Origin;
             LabelShiftSteps shifts = metrics.ShiftSteps;
             ElementId? home = RoomAt(document, centers[index]);
-            var label = new LayoutLabel(_pending.Count, chainId, sequence, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), centers[index], alongPoint, new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset, chainKey, shifts.RowPitch, shifts.Along)
+            var label = new LayoutLabel(
+                _pending.Count,
+                chainId,
+                sequence,
+                layoutSegments[index].Length,
+                new LabelPoint(origin.X, origin.Y),
+                centers[index],
+                alongPoint,
+                new LabelPoint(normal.X, normal.Y),
+                metrics.Width,
+                metrics.Height,
+                metrics.BottomOffset,
+                chainKey,
+                shifts.RowPitch,
+                shifts.Along,
+                layoutSegments[index].CharCount)
             {
                 TextOffset = metrics.TextOffset,
                 StaysInRoom = home is null ? null : point => RoomAt(document, point) == home,

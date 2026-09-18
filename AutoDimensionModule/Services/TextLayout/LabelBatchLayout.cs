@@ -4,6 +4,8 @@ namespace AutoDimensionModule.Services.TextLayout;
 
 internal static class LabelBatchLayout
 {
+    private readonly record struct StackColumn(LabelCandidate Locked, int MaxRow);
+
     private sealed class Batch(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelBox>> obstacles)
     {
         internal readonly IReadOnlyList<LayoutLabel> Labels = labels;
@@ -14,6 +16,7 @@ internal static class LabelBatchLayout
         internal readonly IReadOnlyList<LabelBox>[] ObstacleRejected = new IReadOnlyList<LabelBox>[labels.Count];
         internal readonly Dictionary<IReadOnlyList<LabelBox>, PlanXyIndex> Indexes = [];
         internal readonly Dictionary<string, LabelCandidate>[] Created = new Dictionary<string, LabelCandidate>[labels.Count];
+        internal readonly Dictionary<int, StackColumn> StackColumns = [];
         internal long Checks;
         internal long PlacedConflictChecks;
         internal int OversizedObstacleCount;
@@ -116,6 +119,7 @@ internal static class LabelBatchLayout
             if (batch.Placements[i] is { } chosen)
             {
                 placed.Add(i, chosen.Envelope.ToXy());
+                RememberStack(batch, i, chosen);
             }
         }
     }
@@ -130,22 +134,84 @@ internal static class LabelBatchLayout
 
         var rejected = new List<LabelBox>(8);
         batch.ObstacleRejected[i] = rejected;
-        foreach (var candidate in LabelCandidates.Enumerate(batch.Labels[i], batch.Roles[i], LabelSearchRange.All, batch.Created[i])
-            .Take(LabelSearchRange.All.CandidateCap))
+        if (TryStackAbove(batch, i, placed, rejected))
         {
-            if (IsObstacleClear(batch, i, candidate))
+            return;
+        }
+
+        foreach (LabelCandidate candidate in LabelCandidates.Enumerate(
+            batch.Labels[i],
+            batch.Roles[i],
+            LabelSearchRange.All,
+            batch.Created[i]).Take(LabelSearchRange.All.CandidateCap))
+        {
+            if (TryAccept(batch, i, candidate, placed, rejected))
             {
-                if (IsPlacementClear(batch, candidate, placed))
-                {
-                    batch.Placements[i] = candidate;
-                    return;
-                }
-            }
-            else if (rejected.Count < 8)
-            {
-                rejected.Add(candidate.Box);
+                return;
             }
         }
+    }
+
+    private static bool TryStackAbove(Batch batch, int i, PlanXyIndex placed, List<LabelBox> rejected)
+    {
+        int group = batch.Roles[i].StackGroupId;
+        if (group == 0 || !batch.StackColumns.TryGetValue(group, out StackColumn column))
+        {
+            return false;
+        }
+
+        LayoutLabel label = batch.Labels[i];
+        for (int row = column.MaxRow + 1; row <= LabelSearchRange.All.MaxRows; row++)
+        {
+            if (TryAccept(batch, i, LabelCandidates.AlongColumn(label, column.Locked, row), placed, rejected))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void RememberStack(Batch batch, int i, LabelCandidate chosen)
+    {
+        int group = batch.Roles[i].StackGroupId;
+        if (group == 0)
+        {
+            return;
+        }
+
+        if (!batch.StackColumns.TryGetValue(group, out StackColumn column))
+        {
+            batch.StackColumns[group] = new StackColumn(chosen, chosen.Row);
+            return;
+        }
+
+        if (column.Locked.Side == chosen.Side
+            && Math.Abs(column.Locked.AlongShift - chosen.AlongShift) <= LabelLayoutConfig.GeometryToleranceFt)
+        {
+            batch.StackColumns[group] = column with { MaxRow = Math.Max(column.MaxRow, chosen.Row) };
+        }
+    }
+
+    private static bool TryAccept(Batch batch, int i, LabelCandidate candidate, PlanXyIndex placed, List<LabelBox> rejected)
+    {
+        if (IsObstacleClear(batch, i, candidate))
+        {
+            if (IsPlacementClear(batch, candidate, placed))
+            {
+                batch.Placements[i] = candidate;
+                return true;
+            }
+
+            return false;
+        }
+
+        if (rejected.Count < 8)
+        {
+            rejected.Add(candidate.Box);
+        }
+
+        return false;
     }
 
     private static bool IsPlacementClear(Batch batch, LabelCandidate candidate, PlanXyIndex placed)
