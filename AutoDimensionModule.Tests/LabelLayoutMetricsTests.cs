@@ -33,12 +33,12 @@ public sealed class LabelLayoutMetricsTests
     }
 
     [Fact]
-    public void ZeroTextDistGapIsSeventyFiveModelMmAtOneToHundredForTwoPointFiveMmText()
+    public void DragPointToGlyphBottomIsThreeTenthsHeight()
     {
         double glyphHeight = LabelLayoutConfig.SheetMmToModelFt(2.5, 100);
         Assert.Equal(
             LabelLayoutConfig.SheetMmToModelFt(75, 1),
-            LabelLayoutConfig.GlyphBottomFromDragPoint(0, glyphHeight),
+            glyphHeight * LabelLayoutConfig.TextLineGapHeightFactor,
             9);
     }
 
@@ -106,18 +106,17 @@ public sealed class LabelLayoutMetricsTests
     }
 
     [Fact]
-    public void ProxyBottomSitsOnTextDistPlusThreeTenthsHeight()
+    public void ProxyBottomSitsThreeTenthsHeightAboveDragPoint()
     {
         const double glyphHeight = 4;
-        const double textDist = 1;
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight);
         var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height)
         {
-            TextOffset = LabelLayoutConfig.GlyphBottomFromDragPoint(textDist, glyphHeight),
+            TextOffset = glyphHeight * LabelLayoutConfig.TextLineGapHeightFactor,
         };
         Outline box = glyphs.CreateProxyOutline(new XYZ(10, 20, 0), XYZ.BasisX).ToOutline(0);
-        Assert.Equal(22.2, box.MinimumPoint.Y, 9);
-        Assert.Equal(26.2, box.MaximumPoint.Y, 9);
+        Assert.Equal(21.2, box.MinimumPoint.Y, 9);
+        Assert.Equal(25.2, box.MaximumPoint.Y, 9);
     }
 
     [Fact]

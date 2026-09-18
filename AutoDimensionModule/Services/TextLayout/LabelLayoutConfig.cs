@@ -11,7 +11,7 @@ internal static class LabelLayoutConfig
     internal const double FontAspectRatio = 0.65;
     internal const double SampleCharCount = 3;
 
-    // WHY: замер — TEXT_SIZE 2,5 мм, 1:100, TEXT_DIST=0 → линия→текст 75 мм ⇒ 0,3×H; TEXT_DIST добавляется сверху.
+    // WHY: TEXT_DIST_TO_LINE уже в TextPosition; в TextOffset не складывать.
     internal const double TextLineGapHeightFactor = 0.3;
     internal const double AlongStepWidthFactor = 0.5;
     internal const double RowPitchHeightFactor = 1.5;
@@ -51,9 +51,6 @@ internal static class LabelLayoutConfig
         double perpNorm = rowPitch > GeometryToleranceFt ? Math.Abs(perpendicularShift) / rowPitch : 0;
         return Math.Max(alongNorm, perpNorm);
     }
-
-    internal static double GlyphBottomFromDragPoint(double textDistToLine, double glyphHeight) =>
-        textDistToLine + (glyphHeight * TextLineGapHeightFactor);
 
     internal static LabelMetrics CreateMetrics(double glyphHeight, double widthFactor = 1)
     {
