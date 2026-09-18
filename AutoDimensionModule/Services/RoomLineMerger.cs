@@ -8,7 +8,6 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomLineMerger
 {
-    private static readonly double _invisibleMergePerpFt = UnitManager.MmToFoot(DimensionThresholds.InvisibleMergePerpMm);
     private static readonly double _mergeEnvelopeFt = UnitManager.MmToFoot(
         Math.Max(DimensionThresholds.HoleCollinearMergeGap, DimensionThresholds.MergePerpGapCeilingMm));
 
@@ -24,7 +23,7 @@ internal static class RoomLineMerger
     }
 
     // Δperp-порог пары — по средней длине двух линий: ступени ResolveMergePerpGapMm
-    // (L ≤ 3 м → 300, ≤ 5 м → 500, иначе 1000). InvisibleMergePerpMm — пара с Invisible (шаг 2).
+    // (L ≤ 3 м → 300, ≤ 5 м → 500, иначе 1000).
     private static double ResolvePerpGapFt(RoomLine left, RoomLine right)
     {
         double averageLength = (Length(left) + Length(right)) / 2.0;
@@ -35,11 +34,6 @@ internal static class RoomLineMerger
 
     public static List<RoomLine> MergeInsideRoom(IReadOnlyList<RoomLine> roomLines)
     {
-        if (!IsSmallRoom(roomLines))
-        {
-            return MergeCore(roomLines, applyMinimumOffset: false);
-        }
-
         (List<RoomLine> visibleLines, List<RoomLine> invisibleLines) = SeparateInvisible(roomLines);
         List<RoomLine> localMerged = MergeCore(visibleLines, applyMinimumOffset: false);
         localMerged.AddRange(invisibleLines);
@@ -154,10 +148,6 @@ internal static class RoomLineMerger
         return RoomLineCornerJoin.PaddedEnvelope(span, _mergeEnvelopeFt);
     }
 
-    private static bool IsSmallRoom(IReadOnlyList<RoomLine> lines) =>
-        lines.Count > 0
-        && UnitManager.FootSqToMeterSq(lines[0].Dominant.Room.AreaFtSq) < DimensionThresholds.SmallRoomAreaM2;
-
     private static (List<RoomLine> Visible, List<RoomLine> Invisible) SeparateInvisible(IReadOnlyList<RoomLine> lines)
     {
         var visible = new List<RoomLine>(lines.Count);
@@ -183,8 +173,7 @@ internal static class RoomLineMerger
     private static bool IsEntirelyInvisible(RoomLine line) => line.Weight == BoundaryWeight.Invisible;
 
     // Допуск пары: параллельность и сонаправленные нормали (IsAlmostEqualTo 1e-9), Δperp по средней длине,
-    // along-gap. Пороги: ResolveCollinearGapFt (×3 с RoomHole) / ResolvePerpGapFt по средней
-    // длине; пара с Invisible — InvisibleMergePerpMm и 1 % от along-gap (шаг 2).
+    // along-gap. Пороги: ResolveCollinearGapFt (×3 с RoomHole) / ResolvePerpGapFt по средней длине.
     private static bool IsMergePair(RoomLine left, RoomLine right)
     {
         RoomLine frame = left;
@@ -216,10 +205,8 @@ internal static class RoomLineMerger
         double alongGap = Math.Max(0, Math.Max(itemOvershoot, frameOvershoot));
 
         bool coDirectional = VectorHelper.AreCoDirectional(frame.Perpendicular, item.Perpendicular);
-        bool invisible = IsEntirelyInvisible(left) || IsEntirelyInvisible(right);
-        double alongGapFactor = invisible ? DimensionThresholds.InvisibleMergeAlongGapFactor : 1;
-        double alongMax = ResolveCollinearGapFt(left, right) * alongGapFactor;
-        double perpMax = invisible ? _invisibleMergePerpFt : ResolvePerpGapFt(left, right);
+        double alongMax = ResolveCollinearGapFt(left, right);
+        double perpMax = ResolvePerpGapFt(left, right);
 
         return coDirectional && perpGap <= perpMax && alongGap <= alongMax;
     }

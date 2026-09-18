@@ -86,13 +86,6 @@ internal static class DimensionThresholds
     public const double PreMergeMinSegmentLengthMm = 25.0;
     // Шаг 2.5: кривая без ElementId и длиной ≤ порога не становится сегментом и не логируется.
     public const double BoundaryNoIdSkipMaxMm = 50.0;
-    // Шаг 2, помещение ≥ SmallRoomAreaM2: пара с линией веса Invisible — Δperp ≤ InvisibleMergePerpMm
-    // и along-gap ≤ InvisibleMergeAlongGapFactor от CollinearGapMm; иначе остаток идёт дальше.
-    // На шаге 6 Invisible в склейку не входят (линии остаются до стадии 07).
-    // Меньше 10 м² — все грани веса Invisible не участвуют в локальном merge. Длина не проверяется.
-    // 1 % → 10 мм при CollinearGapMm 1000.
-    public const double InvisibleMergeAlongGapFactor = 0.01;
-    public const double InvisibleMergePerpMm = 50.0;
     // Разрыв IFC-петли (стык конец→начало соседней кривой, включая последнюю с первой).
     // Угол Г закрывается всегда (дотяг до пересечения). Иначе: больше порога — вставить ребро;
     // меньше — коллинеарные на середину зазора.
@@ -110,8 +103,7 @@ internal static class DimensionThresholds
     public const double RoomHoleMinLengthMm = 500.0;
     public const double AuxiliaryMinLengthMm = 5000.0;
 
-    // Площадь, ниже которой помещение считается малым: шаг 2 снимает все грани веса Invisible
-    // до merge; шаг 6.2 — sharedSmall.
+    // Площадь, ниже которой помещение считается малым: стадия 07 — sharedSmall.
     public const double SmallRoomAreaM2 = 10.0;
     // Длинные shared-линии не считаются дублями: граница может быть реальной стороной помещения.
     public const double SharedBoundaryKeepLengthMm = 5000.0;
@@ -194,7 +186,6 @@ internal static class DimensionThresholds
     }
 
     // Δperp-порог пары merge (шаги 2 и 6) по средней длине двух линий: ступени 300 / 500 / 1000 мм.
-    // InvisibleMergePerpMm — пара с Invisible на шаге 2.
     public static double ResolveMergePerpGapMm(double averageLengthMm)
     {
         return averageLengthMm <= MergePerpGapShortLengthMm
