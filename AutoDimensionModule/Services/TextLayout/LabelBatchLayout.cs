@@ -103,16 +103,15 @@ internal static class LabelBatchLayout
     private static bool IsObstacleClear(Batch batch, int labelIndex, LabelCandidate candidate)
     {
         var boxes = batch.Obstacles[labelIndex];
-        return batch.Indexes[boxes].Visit(candidate.Envelope.ToXy(), id =>
+        return batch.Indexes[boxes].Visit(candidate.Box.ToXy(), id =>
         {
-            if (!boxes[id].Intersects(candidate.Envelope))
+            if (!boxes[id].Intersects(candidate.Box))
             {
                 return true;
             }
 
             batch.Checks++;
-            return batch.Checks <= LabelLayoutConfig.MaxPreparationChecks && batch.Available > TimeSpan.Zero
-                && !LabelGeometry.IntersectsObstacle(candidate, boxes[id]);
+            return false;
         });
     }
 

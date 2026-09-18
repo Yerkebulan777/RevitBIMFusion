@@ -141,7 +141,7 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
 
             var cache = new Dictionary<string, LabelCandidate> { [defaults[i].CandidateKey] = defaults[i] };
             LabelCandidate? chosen = LabelCandidates.Enumerate(labels[i], roles[i], LabelSearchRange.All, cache)
-                .Where(candidate => !walls.Any(wall => wall.Intersects(candidate.Envelope) && LabelGeometry.IntersectsObstacle(candidate, wall)))
+                .Where(candidate => !walls.Any(wall => candidate.Box.Intersects(wall)))
                 .Take(LabelLayoutConfig.MaxCandidatesPerLabel)
                 .FirstOrDefault(candidate => !placed.Any(other => LabelGeometry.Conflicts(candidate, other)));
             result[i] = chosen;

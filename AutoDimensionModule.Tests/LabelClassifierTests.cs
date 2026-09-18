@@ -108,6 +108,18 @@ public sealed class LabelClassifierTests
     }
 
     [Fact]
+    public void InnerShortsAfterTerminalSplitTowardEndAndFit()
+    {
+        LayoutLabel[] chain = Contiguous(1, 1, 2, 10, 20);
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Negative), roles[0]);
+        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Negative), roles[1]);
+        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Positive), roles[2]);
+        Assert.Equal(LabelKind.Fit, roles[3].Kind);
+        Assert.Equal(LabelKind.Fit, roles[4].Kind);
+    }
+
+    [Fact]
     public void ClusteredShortsWithoutFitKeepNoAlongPreference()
     {
         LayoutLabel[] chain =

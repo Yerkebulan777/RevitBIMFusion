@@ -62,14 +62,13 @@ internal static class LabelClassifier
             }
 
             bool clustered = !IsFit(labels[order[pos - 1]]) || !IsFit(labels[order[pos + 1]]);
-            // Группа: ближе по сумме длин до Fit. Одиночный между Fit: длиннее сосед.
-            double left = clustered
-                ? -NearestFitAlong(labels, order, pos, -1)
-                : labels[order[pos - 1]].Length;
-            double right = clustered
-                ? -NearestFitAlong(labels, order, pos, 1)
-                : labels[order[pos + 1]].Length;
-            roles[idx] = new LabelRole(LabelKind.InnerShort, AlongEscape.None, PreferredSide(left, right));
+            // Группа: ближе к Fit или концу цепочки. Одиночный между Fit: длиннее сосед.
+            AlongEscape preferred = clustered
+                ? PreferredBoundary(
+                    NearestBoundaryAlong(labels, order, pos, -1),
+                    NearestBoundaryAlong(labels, order, pos, 1))
+                : PreferredSide(labels[order[pos - 1]].Length, labels[order[pos + 1]].Length);
+            roles[idx] = new LabelRole(LabelKind.InnerShort, AlongEscape.None, preferred);
         }
 
         return roles;
@@ -87,10 +86,28 @@ internal static class LabelClassifier
             return AlongEscape.Positive;
         }
 
-        return double.IsInfinity(left) ? AlongEscape.None : AlongEscape.Both;
+        return AlongEscape.Both;
     }
 
-    private static double NearestFitAlong(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, int step)
+    private static AlongEscape PreferredBoundary(AlongReach left, AlongReach right)
+    {
+        if (!left.HitFit && !right.HitFit)
+        {
+            return AlongEscape.None;
+        }
+
+        AlongEscape side = PreferredSide(-left.Gap, -right.Gap);
+        if (side != AlongEscape.Both || left.HitFit == right.HitFit)
+        {
+            return side;
+        }
+
+        return left.HitFit ? AlongEscape.Negative : AlongEscape.Positive;
+    }
+
+    private readonly record struct AlongReach(double Gap, bool HitFit);
+
+    private static AlongReach NearestBoundaryAlong(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, int step)
     {
         LayoutLabel current = labels[order[pos]];
         double gap = 0;
@@ -99,17 +116,20 @@ internal static class LabelClassifier
             LayoutLabel other = labels[order[i]];
             if (other.ChainId != current.ChainId)
             {
-                return double.PositiveInfinity;
+                return new AlongReach(gap, false);
             }
 
-            if (IsFit(other))
+            int next = i + step;
+            bool fit = IsFit(other);
+            bool chainEdge = next < 0 || next >= order.Length || labels[order[next]].ChainId != current.ChainId;
+            if (fit || chainEdge)
             {
-                return gap;
+                return new AlongReach(gap, fit);
             }
 
             gap += other.Length;
         }
 
-        return double.PositiveInfinity;
+        return new AlongReach(gap, false);
     }
 }

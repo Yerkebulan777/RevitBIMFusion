@@ -8,6 +8,7 @@ public sealed class LabelAlongPreferenceTests
     [Theory]
     [InlineData(7, 2, 3, 28)]
     [InlineData(28, 3, 2, 7)]
+    [InlineData(7.5, 0.5, 2.0, 21.5)]
     public void ClusteredPairShiftsTowardNearestFitNotItsCenter(double leftFit, double firstShort, double secondShort, double rightFit)
     {
         LayoutLabel[] chain = Contiguous(4.875, leftFit, firstShort, secondShort, rightFit);
@@ -15,6 +16,18 @@ public sealed class LabelAlongPreferenceTests
         Assert.Equal(AlongEscape.Negative, roles[1].Preferred);
         Assert.Equal(AlongEscape.Positive, roles[2].Preferred);
 
+        LabelLayoutResult result = Run(chain);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.True(result.Placements[1]!.AlongShift < 0);
+        Assert.True(result.Placements[2]!.AlongShift > 0);
+        Assert.Equal(0, result.Placements[1]!.AgainstPreferred);
+        Assert.Equal(0, result.Placements[2]!.AgainstPreferred);
+    }
+
+    [Fact]
+    public void InnerShortsAfterTerminalSplitTowardTerminalAndFit()
+    {
+        LayoutLabel[] chain = Contiguous(487.5, 50, 50, 200, 750, 2150);
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
         Assert.True(result.Placements[1]!.AlongShift < 0);
@@ -92,7 +105,7 @@ public sealed class LabelAlongPreferenceTests
         for (int i = 0; i < lengths.Length; i++)
         {
             double length = lengths[i];
-            double center = start + length / 2;
+            double center = start + (length / 2);
             labels[i] = new LayoutLabel(
                 i, 0, i, length,
                 new LabelPoint(center, 0), new LabelPoint(center, 0),

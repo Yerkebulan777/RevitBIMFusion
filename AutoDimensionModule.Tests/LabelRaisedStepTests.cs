@@ -27,7 +27,7 @@ public sealed class LabelRaisedStepTests
         Assert.Equal(1, chosen.Row);
         Assert.Equal(3, chosen.Step);
         Assert.Equal(6, Math.Abs(chosen.AlongShift), 9);
-        Assert.All(obstacles, obstacle => Assert.False(LabelGeometry.IntersectsObstacle(chosen, obstacle)));
+        Assert.All(obstacles, obstacle => Assert.False(chosen.Box.Intersects(obstacle)));
     }
 
     [Theory]
@@ -68,7 +68,7 @@ public sealed class LabelRaisedStepTests
         Assert.Equal(1, chosen.Row);
         Assert.Equal(5, chosen.Step);
         Assert.Equal(9, Math.Abs(chosen.AlongShift), 9);
-        Assert.All(obstacles, obstacle => Assert.False(LabelGeometry.IntersectsObstacle(chosen, obstacle)));
+        Assert.All(obstacles, obstacle => Assert.False(chosen.Box.Intersects(obstacle)));
     }
 
     [Theory]
@@ -129,6 +129,6 @@ public sealed class LabelRaisedStepTests
         Assert.Equal(-1, chosen.Side);
         Assert.Equal(LabelKind.InnerShort, chosen.Kind);
         Assert.True(chosen.Row >= 1);
-        Assert.All(obstacles, obstacle => Assert.False(LabelGeometry.IntersectsObstacle(chosen, obstacle)));
+        Assert.All(obstacles, obstacle => Assert.False(chosen.Box.Intersects(obstacle)));
     }
 }

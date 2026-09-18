@@ -4,10 +4,6 @@ internal static class LabelGeometry
 {
     private const double Tolerance = 1e-9;
 
-    internal static bool IntersectsObstacle(LabelCandidate candidate, LabelBox obstacle) =>
-        candidate.Box.Intersects(obstacle)
-        || (candidate.HasLeader && (SegmentHitsBox(candidate.Origin, candidate.Elbow, obstacle) || SegmentHitsBox(candidate.Elbow, candidate.End, obstacle)));
-
     internal static bool Conflicts(LabelCandidate first, LabelCandidate second)
     {
         if (!first.Envelope.Expand(Tolerance).Intersects(second.Envelope))
