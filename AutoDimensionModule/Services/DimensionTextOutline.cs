@@ -3,7 +3,7 @@ using AutoDimensionModule.Services.TextLayout;
 using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
-// TextPoint — точка перетаскивания Revit. TextOffset = (TEXT_DIST_TO_LINE + 0,3×TEXT_SIZE)×scale поднимает низ глифа над ней.
+
 internal readonly record struct TextGlyphMetrics(double Width, double Height, double BottomOffset = 0)
 {
     internal double TextOffset { get; init; }

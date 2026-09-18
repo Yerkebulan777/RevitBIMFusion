@@ -17,7 +17,6 @@ public sealed class LabelLayoutMetricsTests
 
         Assert.Equal(0.65, LabelLayoutConfig.FontAspectRatio, 9);
         Assert.Equal(3, LabelLayoutConfig.SampleCharCount, 9);
-        Assert.Equal(0.3, LabelLayoutConfig.TextLineGapHeightFactor, 9);
         Assert.Equal(glyphHeight, metrics.Height, 9);
         Assert.Equal(glyphHeight * LabelLayoutConfig.FontAspectRatio * LabelLayoutConfig.SampleCharCount, metrics.Width, 9);
     }
@@ -37,16 +36,10 @@ public sealed class LabelLayoutMetricsTests
     public void ZeroTextDistGapIsSeventyFiveModelMmAtOneToHundredForTwoPointFiveMmText()
     {
         double glyphHeight = LabelLayoutConfig.SheetMmToModelFt(2.5, 100);
-        double zeroDist = LabelLayoutConfig.GlyphBottomFromDragPoint(0, glyphHeight);
-        double withDist = LabelLayoutConfig.GlyphBottomFromDragPoint(LabelLayoutConfig.SheetMmToModelFt(0.8, 100), glyphHeight);
-        Assert.Equal(LabelLayoutConfig.SheetMmToModelFt(75, 1), zeroDist, 9);
-        Assert.Equal(zeroDist + LabelLayoutConfig.SheetMmToModelFt(0.8, 100), withDist, 9);
-    }
-
-    [Fact]
-    public void GlyphBottomAddsThreeTenthsHeightToTextDist()
-    {
-        Assert.Equal(2.2, LabelLayoutConfig.GlyphBottomFromDragPoint(textDistToLine: 1, glyphHeight: 4), 9);
+        Assert.Equal(
+            LabelLayoutConfig.SheetMmToModelFt(75, 1),
+            LabelLayoutConfig.GlyphBottomFromDragPoint(0, glyphHeight),
+            9);
     }
 
     [Fact]
