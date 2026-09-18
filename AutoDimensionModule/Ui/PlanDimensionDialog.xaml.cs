@@ -1,5 +1,7 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Services;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 
 namespace AutoDimensionModule.Ui;
@@ -16,13 +18,15 @@ public partial class PlanDimensionDialog : Window
     {
         InitializeComponent();
 
-        ComboBoxHorizontalDimensionType.ItemsSource = dimensionTypes;
-        ComboBoxHorizontalDimensionType.DisplayMemberPath = nameof(Element.Name);
-        ComboBoxVerticalDimensionType.ItemsSource = dimensionTypes;
-        ComboBoxVerticalDimensionType.DisplayMemberPath = nameof(Element.Name);
+        var typeNames = new string[dimensionTypes.Count];
+        for (int i = 0; i < dimensionTypes.Count; i++)
+        {
+            typeNames[i] = dimensionTypes[i].Name;
+        }
 
-        ComboBoxHorizontalDimensionType.SelectedIndex = 0;
-        ComboBoxVerticalDimensionType.SelectedIndex = 0;
+        PlanDimensionTypeNames? saved = PlanDimensionTypePreferences.TryLoad(PlanDimensionTypePreferences.FilePath);
+        BindTypeCombo(ComboBoxHorizontalDimensionType, dimensionTypes, typeNames, saved?.Horizontal);
+        BindTypeCombo(ComboBoxVerticalDimensionType, dimensionTypes, typeNames, saved?.Vertical);
 
         Closed += (_, _) =>
         {
@@ -31,15 +35,47 @@ public partial class PlanDimensionDialog : Window
         };
     }
 
+    private void BindTypeCombo(
+        ComboBox combo,
+        IReadOnlyList<DimensionType> types,
+        IReadOnlyList<string> typeNames,
+        string? savedName)
+    {
+        combo.ItemsSource = types;
+        combo.DisplayMemberPath = nameof(Element.Name);
+        combo.SelectedIndex = PlanDimensionTypePreferences.IndexOfName(typeNames, savedName);
+        combo.SelectionChanged += (_, _) => PersistSelection();
+    }
+
+    private void PersistSelection()
+    {
+        if (ReadSelection() is not (DimensionType horizontalType, DimensionType verticalType))
+        {
+            return;
+        }
+
+        _ = PlanDimensionTypePreferences.TrySave(
+            PlanDimensionTypePreferences.FilePath,
+            new PlanDimensionTypeNames(horizontalType.Name, verticalType.Name));
+    }
+
+    private (DimensionType Horizontal, DimensionType Vertical)? ReadSelection()
+    {
+        return ComboBoxHorizontalDimensionType.SelectedItem is DimensionType horizontal
+            && ComboBoxVerticalDimensionType.SelectedItem is DimensionType vertical
+            ? (horizontal, vertical)
+            : null;
+    }
+
     private void Ok_Click(object sender, RoutedEventArgs e)
     {
-        if (ComboBoxHorizontalDimensionType.SelectedItem is not DimensionType horizontalType
-            || ComboBoxVerticalDimensionType.SelectedItem is not DimensionType verticalType)
+        if (ReadSelection() is not (DimensionType horizontalType, DimensionType verticalType))
         {
             DialogResult = false;
             return;
         }
 
+        PersistSelection();
         HorizontalDimensionType = horizontalType;
         VerticalDimensionType = verticalType;
         DialogResult = true;
