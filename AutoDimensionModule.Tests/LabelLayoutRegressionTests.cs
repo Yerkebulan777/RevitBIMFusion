@@ -6,14 +6,6 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelLayoutRegressionTests
 {
     [Fact]
-    public void ZeroViewBudgetDoesNotReportObstacleExhaustion()
-    {
-        var result = LabelBatchLayout.Run([Label(0, 0)], [[]], TimeSpan.Zero);
-        Assert.Null(result.Placements[0]);
-        Assert.Equal(LabelSolveStatus.TimeLimit, Assert.Single(result.Plans).SearchStatus);
-    }
-
-    [Fact]
     public void RankedEnumerationMaterializesOnlyRequestedPrefixAndReusesCache()
     {
         LayoutLabel label = Label(0, 0);

@@ -15,12 +15,11 @@ public sealed class LabelRaisedStepTests
             new(-0.1, 0.4, 0.1, 0.6),
             new(-20, 0.1, -1.6, 0.2),
             new(1.6, 0.1, 20, 0.2),
-            new(-3.7, 1.6, -3.3, 20),
-            new(3.3, 1.6, 3.7, 20),
+            new(-3.7, 1.1, -3.3, 20),
+            new(3.3, 1.1, 3.7, 20),
         ];
-        var budget = TimeSpan.FromSeconds(5);
 
-        LabelLayoutResult result = LabelBatchLayout.Run([label], [obstacles], budget);
+        LabelLayoutResult result = LabelBatchLayout.Run([label], [obstacles]);
 
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[0]);
@@ -56,12 +55,11 @@ public sealed class LabelRaisedStepTests
             new(-0.1, 0.4, 0.1, 0.6),
             new(-20, 0.1, -1.6, 0.2),
             new(1.6, 0.1, 20, 0.2),
-            new(-6.2, 1.6, -1.9, 20),
-            new(1.9, 1.6, 6.2, 20),
+            new(-6.2, 1.1, -1.9, 20),
+            new(1.9, 1.1, 6.2, 20),
         ];
-        var budget = TimeSpan.FromSeconds(5);
 
-        LabelLayoutResult result = LabelBatchLayout.Run([label], [obstacles], budget);
+        LabelLayoutResult result = LabelBatchLayout.Run([label], [obstacles]);
 
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[0]);
@@ -101,7 +99,7 @@ public sealed class LabelRaisedStepTests
             new(-20, 1.2, 20, 20),
         ];
 
-        LabelLayoutResult result = LabelBatchLayout.Run([label], [obstacles], TimeSpan.FromSeconds(5));
+        LabelLayoutResult result = LabelBatchLayout.Run([label], [obstacles]);
         AssertOppositeInner(result, 0, obstacles);
     }
 
@@ -118,7 +116,7 @@ public sealed class LabelRaisedStepTests
             new(-20, 1.2, 20, 20),
         ];
 
-        LabelLayoutResult result = LabelBatchLayout.Run([fit, terminal], [[], obstacles], TimeSpan.FromSeconds(5));
+        LabelLayoutResult result = LabelBatchLayout.Run([fit, terminal], [[], obstacles]);
         AssertOppositeInner(result, 1, obstacles);
     }
 

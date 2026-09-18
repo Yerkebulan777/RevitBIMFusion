@@ -9,13 +9,11 @@ internal static class LabelApply
         bool anyNotApplied = false;
         bool anyApplied = false;
         bool abort = abortTransaction;
-        bool searchLimited = false;
         LabelRejectReason blockedReason = LabelRejectReason.None;
         for (int i = 0; i < components.Count; i++)
         {
             LabelApplyComponentResult component = components[i];
             abort |= component.AbortGroup;
-            searchLimited |= component.SearchStatus == LabelSolveStatus.TimeLimit;
             if (component.Status == LabelApplyStatus.AppliedValidated)
             {
                 anyApplied = true;
@@ -58,10 +56,7 @@ internal static class LabelApply
             return new LabelViewApplyResult(true, false, false, 0, string.Empty, components);
         }
 
-        string message = searchLimited
-            ? "Поиск раскладки остановился по лимиту времени или ресурсов. Отсутствие места не доказано."
-            : BlockedMessage(unresolved, blockedReason);
-        return new LabelViewApplyResult(false, true, false, unresolved, message, components);
+        return new LabelViewApplyResult(false, true, false, unresolved, BlockedMessage(unresolved, blockedReason), components);
     }
 
     private static string BlockedMessage(int unresolved, LabelRejectReason reason)

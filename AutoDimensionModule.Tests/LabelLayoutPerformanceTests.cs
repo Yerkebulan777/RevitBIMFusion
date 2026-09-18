@@ -141,9 +141,10 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
 
             var cache = new Dictionary<string, LabelCandidate> { [defaults[i].CandidateKey] = defaults[i] };
             LabelCandidate? chosen = LabelCandidates.Enumerate(labels[i], roles[i], LabelSearchRange.All, cache)
-                .Where(candidate => !walls.Any(wall => candidate.Box.Intersects(wall)))
-                .Take(LabelLayoutConfig.MaxCandidatesPerLabel)
-                .FirstOrDefault(candidate => !placed.Any(other => LabelGeometry.Conflicts(candidate, other)));
+                .Take(LabelSearchRange.All.CandidateCap)
+                .FirstOrDefault(candidate =>
+                    !walls.Any(wall => candidate.Box.Intersects(wall))
+                    && !placed.Any(other => LabelGeometry.Conflicts(candidate, other)));
             result[i] = chosen;
             if (chosen is not null)
             {
@@ -154,7 +155,7 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
     }
 
     private static LabelLayoutResult Run(LayoutLabel[] labels, IReadOnlyList<LabelBox> walls) =>
-        LabelBatchLayout.Run(labels, Enumerable.Repeat(walls, labels.Length).ToArray(), TimeSpan.FromSeconds(30));
+        LabelBatchLayout.Run(labels, Enumerable.Repeat(walls, labels.Length).ToArray());
 
     private static LayoutLabel Label(int id, double x, double y, bool fit) =>
         new(id, id, 0, fit ? 10 : 0.7, new LabelPoint(x, y), new LabelPoint(x, y), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: $"p{id}");

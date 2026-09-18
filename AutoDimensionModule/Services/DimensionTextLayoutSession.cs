@@ -68,7 +68,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
 
         IReadOnlyList<LayoutLabel> labels = _pending.ConvertAll(item => item.Label);
         IReadOnlyList<IReadOnlyList<LabelBox>> obstacles = _pending.ConvertAll(item => item.Obstacles);
-        return LabelBatchLayout.Run(labels, obstacles, TimeSpan.FromMilliseconds(LabelLayoutConfig.ViewBudgetMs));
+        return LabelBatchLayout.Run(labels, obstacles);
     }
 
     internal LabelViewApplyResult Apply(ViewPlan view, LabelLayoutResult result)
@@ -167,9 +167,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
 
         if (applied.Status != LabelApplyStatus.AppliedValidated)
         {
-            return applied.SearchStatus == LabelSolveStatus.TimeLimit
-                ? "лимит поиска; отсутствие места не доказано"
-                : $"не применён; статус={applied.Status}, причина группы={applied.RejectReason}";
+            return $"не применён; статус={applied.Status}, причина группы={applied.RejectReason}";
         }
 
         return "сдвиг не превышает допуск записи TextPosition";

@@ -48,7 +48,10 @@ public sealed class LabelPlacementProbeTests
         var outline = new AutoDimensionModule.Services.TextGlyphMetrics(metrics.ProxyWidth, metrics.ProxyHeight, metrics.BottomOffset)
             .CreateProxyOutline(new Autodesk.Revit.DB.XYZ(10, 20, 0), Autodesk.Revit.DB.XYZ.BasisX).ToOutline(0);
         Assert.Equal(20 - margin, outline.MinimumPoint.Y, 9);
-        Assert.Equal(1.5 * metrics.ProxyHeight, LabelLayoutConfig.CreateShiftSteps(metrics.ProxyWidth, metrics.ProxyHeight).RowPitch, 9);
+        LabelShiftSteps shifts = LabelLayoutConfig.CreateShiftSteps(metrics.ProxyWidth, metrics.ProxyHeight);
+        Assert.Equal(1.5 * metrics.ProxyHeight, shifts.RowPitch, 9);
+        Assert.Equal(metrics.ProxyHeight, LabelLayoutConfig.PerpOffset(1, metrics.ProxyHeight, shifts.RowPitch), 9);
+        Assert.Equal(metrics.ProxyHeight + shifts.RowPitch, LabelLayoutConfig.PerpOffset(2, metrics.ProxyHeight, shifts.RowPitch), 9);
     }
 
     private static LayoutLabel Label() => new(0, 0, 0, 0.7, new LabelPoint(10, 20), new LabelPoint(10, 20), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);

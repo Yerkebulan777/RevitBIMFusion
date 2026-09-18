@@ -30,7 +30,7 @@ public sealed class LabelLayoutAuditTests
         LayoutLabel label = Fit(0, 0);
         LabelCandidate staff = LabelCandidates.Default(label);
         LabelBox staffInterior = new(staff.Box.MinX + 0.2, staff.Box.MinY + 0.2, staff.Box.MaxX - 0.2, staff.Box.MaxY - 0.2);
-        LabelLayoutResult result = LabelBatchLayout.Run([label], [[staffInterior]], TimeSpan.FromMilliseconds(500));
+        LabelLayoutResult result = LabelBatchLayout.Run([label], [[staffInterior]]);
         Assert.Equal(0, result.UnresolvedCount);
         Assert.Equal(staff.CandidateKey, result.Placements[0]!.CandidateKey);
         Assert.False(result.Placements[0]!.HasLeader);
@@ -64,7 +64,7 @@ public sealed class LabelLayoutAuditTests
     {
         LayoutLabel label = Short(0, 0, 0);
         IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(label, new LabelRole(LabelKind.TerminalShort, AlongEscape.Both));
-        Assert.True(pool.Count <= LabelLayoutConfig.MaxCandidatesPerLabel);
+        Assert.True(pool.Count <= LabelSearchRange.All.CandidateCap);
         Assert.Contains(pool, candidate => candidate.AlongShift < 0 && candidate.Phase == 0);
         Assert.Contains(pool, candidate => candidate.AlongShift > 0 && candidate.Phase == 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side > 0);
@@ -88,10 +88,11 @@ public sealed class LabelLayoutAuditTests
     [Fact]
     public void ObstacleBlockedHasExplicitReason()
     {
-        LabelLayoutResult result = LabelBatchLayout.Run([Short(0, 0, 0)], [[new LabelBox(-1000, -1000, 1000, 1000)]], TimeSpan.FromMilliseconds(500));
+        LabelLayoutResult result = LabelBatchLayout.Run([Short(0, 0, 0)], [[new LabelBox(-1000, -1000, 1000, 1000)]]);
         Assert.Equal(1, result.UnresolvedCount);
         Assert.Equal(LabelRejectReason.ObstacleBlocked, Assert.Single(result.Plans).RejectReason);
         Assert.NotEmpty(Assert.Single(result.Plans).RejectedBoxes ?? []);
+        Assert.True(result.CandidateCount <= 1 + LabelSearchRange.All.CandidateCap);
     }
 
     [Fact]
@@ -112,7 +113,7 @@ public sealed class LabelLayoutAuditTests
     private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels)
     {
         IReadOnlyList<LabelBox> empty = [];
-        return LabelBatchLayout.Run(labels, Enumerable.Repeat(empty, labels.Count).ToArray(), TimeSpan.FromMilliseconds(500));
+        return LabelBatchLayout.Run(labels, Enumerable.Repeat(empty, labels.Count).ToArray());
     }
 
     private static Dictionary<string, string> Keys(LabelLayoutResult result) =>

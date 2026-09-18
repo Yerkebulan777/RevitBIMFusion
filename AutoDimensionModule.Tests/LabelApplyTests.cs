@@ -26,15 +26,6 @@ public sealed class LabelApplyTests
     }
 
     [Fact]
-    public void TimeLimitDoesNotClaimPlacementIsImpossible()
-    {
-        var result = new LabelApplyComponentResult("g", LabelApplyStatus.NotApplied, false, ["c:0"], SearchStatus: LabelSolveStatus.TimeLimit, RejectReason: LabelRejectReason.TimeLimit);
-        LabelViewApplyResult view = LabelApply.Summarize([result], abortTransaction: false);
-        Assert.False(view.Succeeded);
-        Assert.DoesNotContain("не найдено допустимое размещение", view.Message);
-    }
-
-    [Fact]
     public void SummarizeMessageNamesObstacleWithoutKeys()
     {
         LabelViewApplyResult layout = LabelApply.Summarize(
@@ -79,7 +70,7 @@ public sealed class LabelApplyTests
     {
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 10, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "chain");
-        LabelComponentPlan component = Assert.Single(LabelBatchLayout.Run([label], [[]], TimeSpan.FromMilliseconds(500)).Plans);
+        LabelComponentPlan component = Assert.Single(LabelBatchLayout.Run([label], [[]]).Plans);
         Assert.Equal("chain:0", Assert.Single(component.TextKeys));
         Assert.NotNull(component.Chosen[0]);
     }

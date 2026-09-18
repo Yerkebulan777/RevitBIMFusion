@@ -25,7 +25,7 @@ public sealed class LabelLayoutScaleTests(ITestOutputHelper output)
         }
 
         var watch = Stopwatch.StartNew();
-        LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles, TimeSpan.FromSeconds(30));
+        LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles);
         watch.Stop();
 
         output.WriteLine(

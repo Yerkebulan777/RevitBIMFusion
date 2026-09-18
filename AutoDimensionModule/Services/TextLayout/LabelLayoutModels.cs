@@ -72,7 +72,6 @@ internal enum LabelSolveStatus
 {
     Feasible,
     Unresolved,
-    TimeLimit,
 }
 
 internal enum LabelRejectReason
@@ -80,7 +79,6 @@ internal enum LabelRejectReason
     None,
     NoCandidate,
     ObstacleBlocked,
-    TimeLimit,
     ApplyMismatch,
     RevitWriteFailure,
 }

@@ -123,6 +123,6 @@ public sealed class LabelAlongPreferenceTests
     private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels)
     {
         IReadOnlyList<LabelBox> empty = [];
-        return LabelBatchLayout.Run(labels, Enumerable.Repeat(empty, labels.Count).ToArray(), TimeSpan.FromMilliseconds(500));
+        return LabelBatchLayout.Run(labels, Enumerable.Repeat(empty, labels.Count).ToArray());
     }
 }

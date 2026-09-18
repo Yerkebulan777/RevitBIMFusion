@@ -76,7 +76,7 @@ public sealed class LabelTerminalShortTests
             blocked.Add(new LabelBox(box.MinX + 0.2, box.MinY + 0.2, box.MaxX - 0.2, box.MaxY - 0.2));
         }
 
-        LabelLayoutResult result = LabelBatchLayout.Run([label], [blocked], TimeSpan.FromMilliseconds(500));
+        LabelLayoutResult result = LabelBatchLayout.Run([label], [blocked]);
         Assert.Equal(0, result.UnresolvedCount);
         Assert.Equal(1, result.Placements[0]!.Phase);
         Assert.True(result.Placements[0]!.Row >= 1);
@@ -90,7 +90,7 @@ public sealed class LabelTerminalShortTests
     private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels)
     {
         IReadOnlyList<LabelBox> empty = [];
-        return LabelBatchLayout.Run(labels, Enumerable.Repeat(empty, labels.Count).ToArray(), TimeSpan.FromMilliseconds(500));
+        return LabelBatchLayout.Run(labels, Enumerable.Repeat(empty, labels.Count).ToArray());
     }
 
     private static LayoutLabel Short(int id, double x, int sequence = 0) =>

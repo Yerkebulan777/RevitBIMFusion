@@ -26,7 +26,7 @@ public class LabelBatchLayoutTests
     public void FreeLongStaysWithoutLeaderWhenShortIsUnresolved()
     {
         LayoutLabel[] labels = [Label(0, 0, 0, 10), Label(1, 100, 0, 0.7)];
-        var result = LabelBatchLayout.Run(labels, [[], [new LabelBox(80, -20, 120, 20)]], TimeSpan.FromMilliseconds(500));
+        var result = LabelBatchLayout.Run(labels, [[], [new LabelBox(80, -20, 120, 20)]]);
         Assert.False(result.Placements[0]!.HasLeader);
         Assert.Null(result.Placements[1]);
         Assert.Equal(1, result.UnresolvedCount);
@@ -143,11 +143,18 @@ public class LabelBatchLayoutTests
     }
 
     [Fact]
-    public void ZeroViewBudgetIsTimeLimit()
+    public void LaterShortIsPlacedWhenEarlierIsFullyBlocked()
     {
-        var result = LabelBatchLayout.Run([Label(0, 0, 0, 10)], [[]], TimeSpan.Zero);
+        LayoutLabel blocked = Label(0, 0, 0, 0.7);
+        LayoutLabel free = Label(1, 10000, 0, 0.7);
+        var result = LabelBatchLayout.Run(
+            [blocked, free],
+            [[new LabelBox(-500, -500, 500, 500)], []]);
         Assert.Null(result.Placements[0]);
-        Assert.Equal(LabelSolveStatus.TimeLimit, Assert.Single(result.Plans).SearchStatus);
+        Assert.NotNull(result.Placements[1]);
+        Assert.True(result.Placements[1]!.HasLeader);
+        Assert.Equal(LabelSolveStatus.Unresolved, UnresolvedPlan(result).SearchStatus);
+        Assert.Equal(LabelSolveStatus.Feasible, AppliedPlan(result).SearchStatus);
     }
 
     private static LabelComponentPlan AppliedPlan(LabelLayoutResult result) =>
@@ -165,7 +172,7 @@ public class LabelBatchLayoutTests
     private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels)
     {
         IReadOnlyList<LabelBox> empty = [];
-        return LabelBatchLayout.Run(labels, Enumerable.Repeat(empty, labels.Count).ToArray(), TimeSpan.FromMilliseconds(500));
+        return LabelBatchLayout.Run(labels, Enumerable.Repeat(empty, labels.Count).ToArray());
     }
 
     private static void AssertClear(LabelLayoutResult result)

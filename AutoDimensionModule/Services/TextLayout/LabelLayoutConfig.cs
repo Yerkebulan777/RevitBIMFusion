@@ -25,8 +25,6 @@ internal static class LabelLayoutConfig
     internal const int MaxSearchSteps = 7;
     internal const int RaisedAlongSteps = 5;
     internal const int MaxCandidatesPerLabel = 96;
-    internal const int ViewBudgetMs = 500;
-    internal const long MaxPreparationChecks = 1_000_000;
 
     internal static double SheetMmToModelFt(double sheetMm, int viewScale) => UnitManager.MmToFoot(sheetMm * viewScale);
 
@@ -34,6 +32,9 @@ internal static class LabelLayoutConfig
 
     internal static double AlongOffset(int step, double width, double alongStep) =>
         step <= 0 ? 0 : width + ((step - 1) * alongStep);
+
+    internal static double PerpOffset(int row, double height, double rowPitch) =>
+        row <= 0 ? 0 : height + ((row - 1) * rowPitch);
 
     internal static double RowPitch(double proxyHeight, double rowGap) => proxyHeight + rowGap;
 
