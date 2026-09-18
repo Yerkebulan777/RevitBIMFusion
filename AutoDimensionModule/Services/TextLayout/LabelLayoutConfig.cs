@@ -2,7 +2,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services.TextLayout;
 
-internal readonly record struct LabelMetrics(double GlyphHeight, double GlyphWidth, double ProxyWidth, double ProxyHeight, double BottomOffset);
+internal readonly record struct LabelMetrics(double Height, double Width);
 
 internal readonly record struct LabelShiftSteps(double Along, double RowPitch);
 
@@ -11,8 +11,8 @@ internal static class LabelLayoutConfig
     internal const double FontAspectRatio = 0.65;
     internal const double SampleCharCount = 3;
 
-    internal const double HorizontalClearanceSheetMm = 0;
-    internal const double VerticalClearanceSheetMm = 0.5;
+    // WHY: справка Revit — snap > Text Offset + 1,5×Text Size = зазор до текста + высота → зазор = Offset + 0,5×H.
+    internal const double TextLineGapHeightFactor = 0.5;
     internal const double AlongStepWidthFactor = 0.5;
     internal const double RowPitchHeightFactor = 1.5;
 
@@ -52,17 +52,22 @@ internal static class LabelLayoutConfig
         return Math.Max(alongNorm, perpNorm);
     }
 
-    internal static LabelMetrics CreateMetrics(double glyphHeight, int viewScale)
+    internal static double GlyphBottomFromDragPoint(double textDistToLine, double glyphHeight) =>
+        textDistToLine + (glyphHeight * TextLineGapHeightFactor);
+
+    internal static LabelMetrics CreateMetrics(double glyphHeight, double widthFactor = 1)
     {
-        if (viewScale <= 0 || !(glyphHeight > 0) || double.IsInfinity(glyphHeight))
+        if (!(glyphHeight > 0) || double.IsInfinity(glyphHeight))
         {
             throw new InvalidOperationException("Не читается TEXT_SIZE (или ≤ 0).");
         }
 
-        double horizontalClearance = SheetMmToModelFt(HorizontalClearanceSheetMm, viewScale);
-        double verticalClearance = SheetMmToModelFt(VerticalClearanceSheetMm, viewScale);
-        double glyphWidth = glyphHeight * FontAspectRatio * SampleCharCount;
-        return new LabelMetrics(glyphHeight, glyphWidth, glyphWidth + (2 * horizontalClearance), glyphHeight + (2 * verticalClearance), verticalClearance);
+        if (!(widthFactor > 0) || double.IsInfinity(widthFactor))
+        {
+            throw new InvalidOperationException("Не читается TEXT_WIDTH_SCALE (или ≤ 0).");
+        }
+
+        return new LabelMetrics(glyphHeight, glyphHeight * FontAspectRatio * SampleCharCount * widthFactor);
     }
 }
 

@@ -9,37 +9,43 @@ public sealed class LabelLayoutMetricsTests
     [Theory]
     [InlineData(50)]
     [InlineData(100)]
-    public void RelativeGapsMatchAcrossViewScales(int viewScale)
+    public void ProxyMatchesRawGlyphWithoutSheetClearance(int viewScale)
     {
         const double paperTextSizeFt = 0.0082021;
-        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(paperTextSizeFt * viewScale, viewScale);
         double glyphHeight = paperTextSizeFt * viewScale;
+        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight);
 
-        Assert.Equal(glyphHeight * LabelLayoutConfig.FontAspectRatio * LabelLayoutConfig.SampleCharCount, metrics.GlyphWidth, 9);
         Assert.Equal(0.65, LabelLayoutConfig.FontAspectRatio, 9);
         Assert.Equal(3, LabelLayoutConfig.SampleCharCount, 9);
-        Assert.Equal(0.5, LabelLayoutConfig.VerticalClearanceSheetMm, 9);
-        Assert.Equal(LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.HorizontalClearanceSheetMm, viewScale) / glyphHeight, (metrics.ProxyWidth - metrics.GlyphWidth) / (2 * glyphHeight), 9);
-        Assert.Equal(LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.VerticalClearanceSheetMm, viewScale) / glyphHeight, metrics.BottomOffset / glyphHeight, 9);
-        Assert.Equal(metrics.GlyphHeight + (2 * metrics.BottomOffset), metrics.ProxyHeight, 9);
+        Assert.Equal(0.5, LabelLayoutConfig.TextLineGapHeightFactor, 9);
+        Assert.Equal(glyphHeight, metrics.Height, 9);
+        Assert.Equal(glyphHeight * LabelLayoutConfig.FontAspectRatio * LabelLayoutConfig.SampleCharCount, metrics.Width, 9);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0.8)]
+    [InlineData(1.2)]
+    public void ProxyWidthMultipliesWidthFactor(double widthFactor)
+    {
+        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 2, widthFactor);
+        Assert.Equal(2 * LabelLayoutConfig.FontAspectRatio * 3 * widthFactor, metrics.Width, 9);
+        Assert.Equal(2, metrics.Height, 9);
     }
 
     [Fact]
-    public void ProxyIncludesClearanceOnce()
+    public void GlyphBottomAddsHalfHeightToTextDist()
     {
-        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 2, viewScale: 100);
-        double clearance = LabelLayoutConfig.SheetMmToModelFt(LabelLayoutConfig.HorizontalClearanceSheetMm, 100);
-        Assert.Equal(metrics.GlyphWidth + (2 * clearance), metrics.ProxyWidth, 9);
-        Assert.Equal(2 + (2 * metrics.BottomOffset), metrics.ProxyHeight, 9);
+        Assert.Equal(3, LabelLayoutConfig.GlyphBottomFromDragPoint(textDistToLine: 1, glyphHeight: 4), 9);
     }
 
     [Fact]
     public void ProxySizeIgnoresDisplayText()
     {
-        LabelMetrics first = LabelLayoutConfig.CreateMetrics(glyphHeight: 2, viewScale: 50);
-        LabelMetrics second = LabelLayoutConfig.CreateMetrics(glyphHeight: 2, viewScale: 50);
+        LabelMetrics first = LabelLayoutConfig.CreateMetrics(glyphHeight: 2);
+        LabelMetrics second = LabelLayoutConfig.CreateMetrics(glyphHeight: 2);
         Assert.Equal(first, second);
-        Assert.Equal(2 * LabelLayoutConfig.FontAspectRatio * 3, first.GlyphWidth, 9);
+        Assert.Equal(2 * LabelLayoutConfig.FontAspectRatio * 3, first.Width, 9);
     }
 
     [Theory]
@@ -49,16 +55,20 @@ public sealed class LabelLayoutMetricsTests
     [InlineData(double.PositiveInfinity)]
     public void InvalidGlyphHeightStopsCalculation(double glyphHeight)
     {
-        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => LabelLayoutConfig.CreateMetrics(glyphHeight, viewScale: 100));
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => LabelLayoutConfig.CreateMetrics(glyphHeight));
         Assert.Contains("TEXT_SIZE", error.Message);
     }
 
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
-    public void InvalidViewScaleStopsCalculation(int viewScale)
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void InvalidWidthFactorStopsCalculation(double widthFactor)
     {
-        Assert.Throws<InvalidOperationException>(() => LabelLayoutConfig.CreateMetrics(glyphHeight: 1, viewScale));
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(
+            () => LabelLayoutConfig.CreateMetrics(glyphHeight: 1, widthFactor));
+        Assert.Contains("TEXT_WIDTH_SCALE", error.Message);
     }
 
     [Theory]
@@ -69,14 +79,14 @@ public sealed class LabelLayoutMetricsTests
     public void ProxyCenterUsesGlyphHeightForBothAxesAndSigns(double alongX, double alongY)
     {
         XYZ textPoint = new(10, 20, 0);
-        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 4, viewScale: 100);
-        var glyphs = new TextGlyphMetrics(metrics.ProxyWidth, metrics.ProxyHeight, metrics.BottomOffset);
+        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 4);
+        var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height);
 
         TextOutline outline = glyphs.CreateProxyOutline(textPoint, new XYZ(alongX, alongY, 0));
         Assert.Equal(textPoint, outline.TextPoint);
-        Assert.Equal(metrics.BottomOffset, outline.BottomOffset, 9);
-        Assert.Equal(metrics.ProxyWidth, outline.Width, 9);
-        Assert.Equal(metrics.ProxyHeight, outline.Height, 9);
+        Assert.Equal(0, outline.BottomOffset, 9);
+        Assert.Equal(metrics.Width, outline.Width, 9);
+        Assert.Equal(metrics.Height, outline.Height, 9);
         Assert.Equal(4, outline.GlyphHeight, 9);
 
         bool horizontal = Math.Abs(alongX) >= Math.Abs(alongY);
@@ -93,16 +103,31 @@ public sealed class LabelLayoutMetricsTests
     }
 
     [Fact]
+    public void ProxyBottomSitsOnTextDistPlusHalfHeight()
+    {
+        const double glyphHeight = 4;
+        const double textDist = 1;
+        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight);
+        var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height)
+        {
+            TextOffset = LabelLayoutConfig.GlyphBottomFromDragPoint(textDist, glyphHeight),
+        };
+        Outline box = glyphs.CreateProxyOutline(new XYZ(10, 20, 0), XYZ.BasisX).ToOutline(0);
+        Assert.Equal(23, box.MinimumPoint.Y, 9);
+        Assert.Equal(27, box.MaximumPoint.Y, 9);
+    }
+
+    [Fact]
     public void ToOutlineDoesNotInflateClearanceAgain()
     {
-        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 4, viewScale: 100);
-        var glyphs = new TextGlyphMetrics(metrics.ProxyWidth, metrics.ProxyHeight, metrics.BottomOffset);
+        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 4);
+        var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height);
         Outline box = glyphs.CreateProxyOutline(new XYZ(10, 20, 0), XYZ.BasisX).ToOutline(5);
 
-        Assert.Equal(10 - (metrics.ProxyWidth / 2), box.MinimumPoint.X, 9);
-        Assert.Equal(20 - metrics.BottomOffset, box.MinimumPoint.Y, 9);
-        Assert.Equal(10 + (metrics.ProxyWidth / 2), box.MaximumPoint.X, 9);
-        Assert.Equal(20 + 4 + metrics.BottomOffset, box.MaximumPoint.Y, 9);
+        Assert.Equal(10 - (metrics.Width / 2), box.MinimumPoint.X, 9);
+        Assert.Equal(20, box.MinimumPoint.Y, 9);
+        Assert.Equal(10 + (metrics.Width / 2), box.MaximumPoint.X, 9);
+        Assert.Equal(24, box.MaximumPoint.Y, 9);
     }
 
     [Fact]
@@ -124,20 +149,19 @@ public sealed class LabelLayoutMetricsTests
     [Fact]
     public void RowPitchUsesProxyHeightPlusSheetGap()
     {
-        const int viewScale = 100;
-        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 2, viewScale);
-        double rowGap = metrics.ProxyHeight * (LabelLayoutConfig.RowPitchHeightFactor - 1);
-        double pitch = LabelLayoutConfig.RowPitch(metrics.ProxyHeight, rowGap);
-        Assert.Equal(metrics.ProxyHeight + rowGap, pitch, 9);
-        Assert.NotEqual(metrics.ProxyHeight * 1.8, pitch, 9);
+        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 2);
+        double rowGap = metrics.Height * (LabelLayoutConfig.RowPitchHeightFactor - 1);
+        double pitch = LabelLayoutConfig.RowPitch(metrics.Height, rowGap);
+        Assert.Equal(metrics.Height + rowGap, pitch, 9);
+        Assert.NotEqual(metrics.Height * 1.8, pitch, 9);
 
         var origin = new LabelPoint(0, 0);
-        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), metrics.ProxyWidth, metrics.ProxyHeight, metrics.BottomOffset, RowPitch: pitch);
+        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), metrics.Width, metrics.Height, RowPitch: pitch);
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive));
         LabelCandidate row1 = Assert.Single(candidates, candidate => candidate.Phase == 1 && candidate.Row == 1 && candidate.Step == 1 && candidate.Side > 0);
         LabelCandidate row2 = Assert.Single(candidates, candidate => candidate.Phase == 1 && candidate.Row == 2 && candidate.Step == 1 && candidate.Side > 0);
-        Assert.Equal(metrics.ProxyHeight, row1.Position.Y, 9);
-        Assert.Equal(LabelLayoutConfig.PerpOffset(2, metrics.ProxyHeight, pitch), row2.Position.Y, 9);
+        Assert.Equal(metrics.Height, row1.Position.Y, 9);
+        Assert.Equal(LabelLayoutConfig.PerpOffset(2, metrics.Height, pitch), row2.Position.Y, 9);
     }
 
     [Theory]
@@ -167,8 +191,8 @@ public sealed class LabelLayoutMetricsTests
     public void CachedStepsUseHalfWidthAlongAndOneAndHalfHeightAcross(int viewScale, double textSizeMm)
     {
         double glyphHeight = LabelLayoutConfig.SheetMmToModelFt(textSizeMm, viewScale);
-        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight, viewScale);
-        var glyphs = new TextGlyphMetrics(metrics.ProxyWidth, metrics.ProxyHeight, metrics.BottomOffset);
+        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight);
+        var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height);
         LabelShiftSteps shifts = glyphs.ShiftSteps;
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), glyphs.Width, glyphs.Height, glyphs.BottomOffset, RowPitch: shifts.RowPitch, InnerAlongStep: shifts.Along);
