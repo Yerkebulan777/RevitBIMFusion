@@ -17,7 +17,7 @@ public sealed class LabelLayoutMetricsTests
 
         Assert.Equal(0.65, LabelLayoutConfig.FontAspectRatio, 9);
         Assert.Equal(3, LabelLayoutConfig.SampleCharCount, 9);
-        Assert.Equal(0.5, LabelLayoutConfig.TextLineGapHeightFactor, 9);
+        Assert.Equal(0.3, LabelLayoutConfig.TextLineGapHeightFactor, 9);
         Assert.Equal(glyphHeight, metrics.Height, 9);
         Assert.Equal(glyphHeight * LabelLayoutConfig.FontAspectRatio * LabelLayoutConfig.SampleCharCount, metrics.Width, 9);
     }
@@ -34,9 +34,19 @@ public sealed class LabelLayoutMetricsTests
     }
 
     [Fact]
-    public void GlyphBottomAddsHalfHeightToTextDist()
+    public void ZeroTextDistGapIsSeventyFiveModelMmAtOneToHundredForTwoPointFiveMmText()
     {
-        Assert.Equal(3, LabelLayoutConfig.GlyphBottomFromDragPoint(textDistToLine: 1, glyphHeight: 4), 9);
+        double glyphHeight = LabelLayoutConfig.SheetMmToModelFt(2.5, 100);
+        double zeroDist = LabelLayoutConfig.GlyphBottomFromDragPoint(0, glyphHeight);
+        double withDist = LabelLayoutConfig.GlyphBottomFromDragPoint(LabelLayoutConfig.SheetMmToModelFt(0.8, 100), glyphHeight);
+        Assert.Equal(LabelLayoutConfig.SheetMmToModelFt(75, 1), zeroDist, 9);
+        Assert.Equal(zeroDist + LabelLayoutConfig.SheetMmToModelFt(0.8, 100), withDist, 9);
+    }
+
+    [Fact]
+    public void GlyphBottomAddsThreeTenthsHeightToTextDist()
+    {
+        Assert.Equal(2.2, LabelLayoutConfig.GlyphBottomFromDragPoint(textDistToLine: 1, glyphHeight: 4), 9);
     }
 
     [Fact]
@@ -103,7 +113,7 @@ public sealed class LabelLayoutMetricsTests
     }
 
     [Fact]
-    public void ProxyBottomSitsOnTextDistPlusHalfHeight()
+    public void ProxyBottomSitsOnTextDistPlusThreeTenthsHeight()
     {
         const double glyphHeight = 4;
         const double textDist = 1;
@@ -113,8 +123,8 @@ public sealed class LabelLayoutMetricsTests
             TextOffset = LabelLayoutConfig.GlyphBottomFromDragPoint(textDist, glyphHeight),
         };
         Outline box = glyphs.CreateProxyOutline(new XYZ(10, 20, 0), XYZ.BasisX).ToOutline(0);
-        Assert.Equal(23, box.MinimumPoint.Y, 9);
-        Assert.Equal(27, box.MaximumPoint.Y, 9);
+        Assert.Equal(22.2, box.MinimumPoint.Y, 9);
+        Assert.Equal(26.2, box.MaximumPoint.Y, 9);
     }
 
     [Fact]

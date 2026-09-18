@@ -11,8 +11,8 @@ internal static class LabelLayoutConfig
     internal const double FontAspectRatio = 0.65;
     internal const double SampleCharCount = 3;
 
-    // WHY: справка Revit — snap > Text Offset + 1,5×Text Size = зазор до текста + высота → зазор = Offset + 0,5×H.
-    internal const double TextLineGapHeightFactor = 0.5;
+    // WHY: замер — TEXT_SIZE 2,5 мм, 1:100, TEXT_DIST=0 → линия→текст 75 мм ⇒ 0,3×H; TEXT_DIST добавляется сверху.
+    internal const double TextLineGapHeightFactor = 0.3;
     internal const double AlongStepWidthFactor = 0.5;
     internal const double RowPitchHeightFactor = 1.5;
 
