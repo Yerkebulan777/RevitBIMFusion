@@ -48,8 +48,8 @@ public sealed class LabelPlacementProbeTests
         Assert.Equal(20, outline.MinimumPoint.Y, 9);
         LabelShiftSteps shifts = LabelLayoutConfig.CreateShiftSteps(metrics.Width, metrics.Height);
         Assert.Equal(1.5 * metrics.Height, shifts.RowPitch, 9);
-        Assert.Equal(metrics.Height, LabelLayoutConfig.PerpOffset(1, metrics.Height, shifts.RowPitch), 9);
-        Assert.Equal(metrics.Height + shifts.RowPitch, LabelLayoutConfig.PerpOffset(2, metrics.Height, shifts.RowPitch), 9);
+        Assert.Equal(shifts.RowPitch, LabelLayoutConfig.PerpOffset(1, shifts.RowPitch), 9);
+        Assert.Equal(2 * shifts.RowPitch, LabelLayoutConfig.PerpOffset(2, shifts.RowPitch), 9);
     }
 
     private static LayoutLabel Label() => new(0, 0, 0, 0.7, new LabelPoint(10, 20), new LabelPoint(10, 20), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);

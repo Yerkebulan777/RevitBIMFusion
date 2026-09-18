@@ -187,7 +187,7 @@ internal static class LabelCandidates
     private static LabelPoint Place(LayoutLabel label, Slot slot)
     {
         double along = slot.Sign * LabelLayoutConfig.AlongOffset(slot.Step, label.Width, label.AlongStep);
-        return label.DefaultPosition + (label.Along * along) + (label.Normal * (slot.Side * LabelLayoutConfig.PerpOffset(slot.Row, label.Height, label.Pitch)));
+        return label.DefaultPosition + (label.Along * along) + (label.Normal * (slot.Side * LabelLayoutConfig.PerpOffset(slot.Row, label.Pitch)));
     }
 
     private static void Shelf(LayoutLabel label, LabelPoint position, out LabelPoint left, out LabelPoint right, out LabelPoint elbow, out LabelPoint end)

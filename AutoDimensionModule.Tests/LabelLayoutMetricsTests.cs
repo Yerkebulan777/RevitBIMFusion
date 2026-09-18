@@ -162,8 +162,8 @@ public sealed class LabelLayoutMetricsTests
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive));
         LabelCandidate row1 = Assert.Single(candidates, candidate => candidate.Phase == 1 && candidate.Row == 1 && candidate.Step == 1 && candidate.Side > 0);
         LabelCandidate row2 = Assert.Single(candidates, candidate => candidate.Phase == 1 && candidate.Row == 2 && candidate.Step == 1 && candidate.Side > 0);
-        Assert.Equal(metrics.Height, row1.Position.Y, 9);
-        Assert.Equal(LabelLayoutConfig.PerpOffset(2, metrics.Height, pitch), row2.Position.Y, 9);
+        Assert.Equal(pitch, row1.Position.Y, 9);
+        Assert.Equal(LabelLayoutConfig.PerpOffset(2, pitch), row2.Position.Y, 9);
     }
 
     [Theory]
@@ -205,8 +205,8 @@ public sealed class LabelLayoutMetricsTests
         LabelCandidate raisedNext = Assert.Single(terminals, candidate => candidate.Row == 2 && candidate.Step == 1 && candidate.Side > 0);
         Assert.Equal(glyphs.Width, staff.Position.X, 9);
         Assert.Equal(glyphs.Width, raised.Position.X, 9);
-        Assert.Equal(glyphs.Height, raised.Position.Y, 9);
-        Assert.Equal(LabelLayoutConfig.PerpOffset(2, glyphs.Height, shifts.RowPitch), raisedNext.Position.Y, 9);
+        Assert.Equal(shifts.RowPitch, raised.Position.Y, 9);
+        Assert.Equal(LabelLayoutConfig.PerpOffset(2, shifts.RowPitch), raisedNext.Position.Y, 9);
 
         var innerRole = new LabelRole(LabelKind.InnerShort, AlongEscape.None);
         IReadOnlyList<LabelCandidate> inners = LabelCandidates.Build(label, innerRole);
@@ -238,6 +238,6 @@ public sealed class LabelLayoutMetricsTests
         LabelCandidate second = Assert.Single(candidates, candidate => candidate.Side > 0 && candidate.Row == 1 && candidate.Step == 2 && candidate.AlongShift < 0);
         Assert.Equal(-inner.Width, first.AlongShift, 9);
         Assert.Equal(-LabelLayoutConfig.AlongOffset(2, inner.Width, alongStep), second.AlongShift, 9);
-        Assert.Equal(inner.Height, first.Position.Y, 9);
+        Assert.Equal(inner.Pitch, first.Position.Y, 9);
     }
 }
