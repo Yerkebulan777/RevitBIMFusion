@@ -46,14 +46,13 @@ internal static class RoomOffsetLineBuilder
         return offset;
     }
 
-    // Те же признаки, что у ApplyOffset: max площадь Rooms, длина линии, знак inward-нормали.
     internal static double OffsetMm(RoomLine line)
     {
-        double maxAreaFtSq = line.Rooms.Max(static room => room.AreaFtSq);
-        double roomAreaM2 = UnitManager.FootSqToMeterSq(maxAreaFtSq);
+        double maxIsoperimetricAreaFtSq = line.Rooms.Max(static room => room.IsoperimetricAreaFtSq);
+        double isoperimetricAreaM2 = UnitManager.FootSqToMeterSq(maxIsoperimetricAreaFtSq);
         double lengthMm = UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
         XYZ normal = line.Perpendicular;
-        return DimensionThresholds.ResolveRoomOffsetMm(roomAreaM2, lengthMm, normal.X, normal.Y);
+        return DimensionThresholds.ResolveRoomOffsetMm(isoperimetricAreaM2, lengthMm, normal.X, normal.Y);
     }
 
     private static bool TryBuildFinishLine(

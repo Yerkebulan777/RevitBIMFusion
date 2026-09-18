@@ -45,8 +45,10 @@ internal static class RoomBoundaryCollector
             }
         }
 
-        // Большие первыми: их границы — опорные до фильтра малых.
-        rooms.Sort(static (left, right) => right.Area.CompareTo(left.Area));
+        // Большие первыми (изопериметрическая площадь): их границы — опорные до фильтра малых.
+        rooms.Sort(static (left, right) =>
+            RoomIsoperimetricArea.From(right.Area, right.Perimeter)
+                .CompareTo(RoomIsoperimetricArea.From(left.Area, left.Perimeter)));
         return rooms;
     }
 
@@ -92,6 +94,12 @@ internal static class RoomBoundaryCollector
     // и длина ≤ BoundaryNoIdSkipMaxMm — сегмент не создаётся; длиннее → вес Invisible → отсев на стадии 07.
     private static void ProcessRoom(CollectState state, Room room, SpatialElementBoundaryOptions boundaryOptions)
     {
+        var roomRef = new RoomRef(
+            room.Id,
+            RoomIsoperimetricArea.From(room.Area, room.Perimeter),
+            room.UniqueId,
+            room.Number ?? "");
+
         IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, boundaryOptions, cleanCurves: true) ?? Array.Empty<CurveLoop>();
 
         var loopBuffers = new List<(List<(IList<XYZ> Points, XYZ Midpoint, double LengthMm)> Curves, List<XYZ> Polygon, double AbsArea)>(curveLoops.Count);
@@ -172,7 +180,7 @@ internal static class RoomBoundaryCollector
                 BoundaryWeight weight = ResolveWeight(state, resolvedId, isHole);
 
                 // Контур 02 DIM Finish показывает грань как есть — отсева по видимости на шаге 2 нет.
-                AddSegments(room, resolvedId, weight, points, state.Segments);
+                AddSegments(roomRef, resolvedId, weight, points, state.Segments);
             }
         }
     }
@@ -212,7 +220,7 @@ internal static class RoomBoundaryCollector
 
 
     // Тесселированная кривая контура → линейные сегменты.
-    private static void AddSegments(Room room, ElementId elementId, BoundaryWeight weight, IList<XYZ> points, List<RoomBoundarySegment> segments)
+    private static void AddSegments(RoomRef room, ElementId elementId, BoundaryWeight weight, IList<XYZ> points, List<RoomBoundarySegment> segments)
     {
         for (int idx = 0; idx < points.Count - 1; idx++)
         {
@@ -225,7 +233,7 @@ internal static class RoomBoundaryCollector
             }
 
             segments.Add(new RoomBoundarySegment(
-                new RoomRef(room.Id, room.Area, room.UniqueId, room.Number ?? ""),
+                room,
                 elementId,
                 weight,
                 Line.CreateBound(start, end)));

@@ -30,8 +30,8 @@ internal static class BoundaryWeightExtensions
         };
 }
 
-// Scalar снимок комнаты на грани: Revit Room не течёт в Refine/Merge/Filter.
-internal readonly record struct RoomRef(ElementId Id, double AreaFtSq, string UniqueId, string Number);
+// Снимок без сырой S: Refine видит только IsoperimetricAreaFtSq.
+internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFtSq, string UniqueId, string Number);
 
 internal sealed record RoomBoundarySegment(RoomRef Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment);
 

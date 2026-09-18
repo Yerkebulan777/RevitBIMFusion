@@ -263,10 +263,10 @@ internal static class RoomLineMerger
         {
             XYZ boundaryMidpoint = segment.Segment.Evaluate(0.5, true);
             double boundaryPerpOffset = boundaryMidpoint.DotProduct(framePerpendicular);
-            double roomAreaM2 = UnitManager.FootSqToMeterSq(segment.Room.AreaFtSq);
+            double isoperimetricAreaM2 = UnitManager.FootSqToMeterSq(segment.Room.IsoperimetricAreaFtSq);
             double boundaryLengthMm = UnitManager.FootToWholeMm(segment.Segment.ApproximateLength);
             double standardOffsetMm = DimensionThresholds.ResolveRoomOffsetMm(
-                roomAreaM2,
+                isoperimetricAreaM2,
                 boundaryLengthMm,
                 line.Perpendicular.X,
                 line.Perpendicular.Y);

@@ -103,7 +103,7 @@ internal static class DimensionThresholds
     public const double RoomHoleMinLengthMm = 500.0;
     public const double AuxiliaryMinLengthMm = 5000.0;
 
-    // Площадь, ниже которой помещение считается малым: стадия 07 — sharedSmall.
+    // Стадия 07 sharedSmall: порог по IsoperimetricAreaFtSq.
     public const double SmallRoomAreaM2 = 10.0;
     // Длинные shared-линии не считаются дублями: граница может быть реальной стороной помещения.
     public const double SharedBoundaryKeepLengthMm = 5000.0;
@@ -111,7 +111,7 @@ internal static class DimensionThresholds
     public const double SharedBoundaryLengthToleranceMm = 300.0;
     // Max зазор смещённых параллельных линий со встречными нормалями: одна along-внутри другой
     // (шаг 6.3); из пары остаётся линия с большим Rooms.Count, при равенстве — длиннее,
-    // затем с большей суммой площадей Rooms.
+    // затем с большей суммой IsoperimetricAreaFtSq.
     public const double NestedOppositeMaxGapMm = 500.0;
     // Max зазор параллельных линий с подмножеством Id элементов: вложенная линия уступает
     // покрывающей независимо от направления нормалей.
@@ -145,9 +145,9 @@ internal static class DimensionThresholds
     public const double RoomOffsetLongLineLengthMm = 3000.0;
     // Длина грани для уменьшения смещения.
     public const double RoomOffsetShortLineLengthMm = 1000.0;
-    // Площадь для уменьшения смещения.
+    // Изопериметрическая площадь для уменьшения смещения.
     public const double RoomOffsetSmallAreaM2 = 5.0;
-    // Площадь для увеличения смещения.
+    // Изопериметрическая площадь для увеличения смещения.
     public const double RoomOffsetMediumAreaM2 = 10.0;
     // Шаг поиска точки внутри помещения.
     public const double RoomInteriorStepMm = 50.0;
@@ -155,18 +155,18 @@ internal static class DimensionThresholds
     public const double RoomPolygonProbeMm = 150.0;
 
 
-    public static double ResolveRoomOffsetMm(double roomAreaM2, double faceLengthMm, double inwardNormalX, double inwardNormalY)
+    public static double ResolveRoomOffsetMm(double isoperimetricAreaM2, double faceLengthMm, double inwardNormalX, double inwardNormalY)
     {
         bool rightOrBelow = inwardNormalX > 0 || inwardNormalY < 0;
         double baseOffsetMm = rightOrBelow ? RoomOffsetBaseRightOrBelowMm : RoomOffsetBaseLeftOrAboveMm;
         double correctionMm = 0;
 
-        if (roomAreaM2 < RoomOffsetSmallAreaM2)
+        if (isoperimetricAreaM2 < RoomOffsetSmallAreaM2)
         {
             correctionMm -= RoomOffsetDeltaMm;
         }
 
-        if (roomAreaM2 > RoomOffsetMediumAreaM2)
+        if (isoperimetricAreaM2 > RoomOffsetMediumAreaM2)
         {
             correctionMm += RoomOffsetDeltaMm;
         }
