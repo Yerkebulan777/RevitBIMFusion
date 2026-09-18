@@ -4,6 +4,7 @@ using AutoDimensionModule.Services.TextLayout;
 using CommonUtils.Logging;
 using GeometryUtils;
 using Microsoft.Extensions.Logging;
+using RevitUtils.Failures;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -151,7 +152,17 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
                 double fitMm = label.Width * 304.8;
                 double shiftMm = shift * 304.8;
                 int number = label.Sequence + 1;
-                details.AppendLine($"  id={pending.Dimension.Id}, текст={number} по оси: L={lengthMm:F1} мм < порог={fitMm:F1} мм; сдвиг плана={shiftMm:F2} мм; {reason}.");
+                string hosts = string.Empty;
+                if (lengthMm <= 0)
+                {
+                    string described = FailureService.DescribeDimensionHosts(pending.Dimension);
+                    if (described.Length > 0)
+                    {
+                        hosts = "; опоры=" + described;
+                    }
+                }
+
+                details.AppendLine($"  id={pending.Dimension.Id}, текст={number} по оси: L={lengthMm:F1} мм < порог={fitMm:F1} мм; сдвиг плана={shiftMm:F2} мм; {reason}{hosts}.");
             }
         }
 

@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
+using RevitUtils.Failures;
 
 namespace RevitUtils.Helpers;
 
@@ -15,6 +16,7 @@ public static class TransactionHelper
         }
 
         using Transaction trx = new(doc);
+        FailurePreprocessor preprocessor = AttachFailureLogging(trx);
 
         if (trx.Start(name) != TransactionStatus.Started)
         {
@@ -26,7 +28,9 @@ public static class TransactionHelper
         {
             action?.Invoke();
 
-            if (trx.Commit() == TransactionStatus.Committed)
+            TransactionStatus status = trx.Commit();
+            LogFailures(preprocessor, logger);
+            if (status == TransactionStatus.Committed)
             {
                 return true;
             }
@@ -63,6 +67,7 @@ public static class TransactionHelper
         }
 
         using Transaction trx = new(doc);
+        FailurePreprocessor preprocessor = AttachFailureLogging(trx);
 
         if (trx.Start(name) != TransactionStatus.Started)
         {
@@ -73,7 +78,9 @@ public static class TransactionHelper
         {
             T result = action();
 
-            if (trx.Commit() == TransactionStatus.Committed)
+            TransactionStatus status = trx.Commit();
+            LogFailures(preprocessor, logger);
+            if (status == TransactionStatus.Committed)
             {
                 return result;
             }
@@ -155,5 +162,19 @@ public static class TransactionHelper
 
             throw;
         }
+    }
+
+    private static FailurePreprocessor AttachFailureLogging(Transaction transaction) =>
+        FailureService.SetTransactionFailureOptions(transaction, resolveFailures: false, forcedModalHandling: false);
+
+    private static void LogFailures(FailurePreprocessor preprocessor, ILogger? logger)
+    {
+        if (string.IsNullOrWhiteSpace(preprocessor.Output))
+        {
+            return;
+        }
+
+        ILogger log = logger ?? CommonUtils.Logging.LoggerFactory.CreateLogger(nameof(TransactionHelper));
+        log.LogWarning("{Failures}", preprocessor.Output.TrimEnd());
     }
 }

@@ -3,12 +3,13 @@ using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
 using Microsoft.Extensions.Logging;
+using RevitUtils.Failures;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
 // Размерная цепочка по уже собранным DimensionElementIds. Общего DTO линии нет.
-// До граней: OST_Walls и OST_StructuralColumns на GenLevel активного плана.
+// До граней: только OST_Walls на GenLevel активного плана (колонны не свидетели).
 // Reference грани — секущая Cut Plane по Z; UV-коробка грани в пределах 1,5 × PerimeterOffsetMm.
 internal static class PlanLineDimensioner
 {
@@ -18,7 +19,6 @@ internal static class PlanLineDimensioner
     private static readonly ILogger _logger = CommonUtils.Logging.LoggerFactory.CreateLogger(nameof(PlanLineDimensioner));
 
     private static readonly ElementId _wallCategoryId = new(BuiltInCategory.OST_Walls);
-    private static readonly ElementId _columnCategoryId = new(BuiltInCategory.OST_StructuralColumns);
 
     internal readonly record struct CachedFace(
         Reference Reference,
@@ -115,17 +115,6 @@ internal static class PlanLineDimensioner
                 }
 
                 AppendWitnesses(wall, line, cache, faces);
-                continue;
-            }
-
-            if (element is FamilyInstance column && IsColumnCategory(column))
-            {
-                if (!IsOnPlanLevel(column, view))
-                {
-                    continue;
-                }
-
-                AppendColumnFaces(column, line, cache, faces);
             }
         }
 
@@ -154,15 +143,16 @@ internal static class PlanLineDimensioner
             type,
             NewDimensionAttempts,
             _logger);
-        if (created is not null)
+        if (AcceptPositive(view, created) is Dimension accepted)
         {
-            return created;
+            return accepted;
         }
 
         _logger.LogWarning(
-            "NewDimension failed after {Attempts} attempts with {Count} references; trying leave-one-out",
+            "NewDimension failed after {Attempts} attempts with {Count} references ({Hosts}); trying leave-one-out",
             NewDimensionAttempts,
-            references.Count);
+            references.Count,
+            FailureService.DescribeReferences(view.Document, references));
 
         for (int drop = 0; drop < references.Count; drop++)
         {
@@ -176,21 +166,23 @@ internal static class PlanLineDimensioner
             }
 
             created = TryNewDimensionAttempts(view, dimensionLine, without, type, attempts: 1, failureLogger: null);
-            if (created is not null)
+            if (AcceptPositive(view, created) is Dimension kept)
             {
                 _logger.LogWarning(
-                    "NewDimension rejected {Dropped} of {FullCount} face references; created with {KeptCount}",
+                    "NewDimension rejected {Dropped} of {FullCount} face references; created with {KeptCount} ({Hosts})",
                     1,
                     references.Count,
-                    without.Count);
-                return created;
+                    without.Count,
+                    FailureService.DescribeReferences(view.Document, without));
+                return kept;
             }
         }
 
         _logger.LogWarning(
-            "NewDimension could not create a chain after {Attempts} attempts on {Count} references and leave-one-out",
+            "NewDimension could not create a chain after {Attempts} attempts on {Count} references ({Hosts}) and leave-one-out",
             NewDimensionAttempts,
-            references.Count);
+            references.Count,
+            FailureService.DescribeReferences(view.Document, references));
         return null;
     }
 
@@ -233,6 +225,53 @@ internal static class PlanLineDimensioner
         }
 
         return null;
+    }
+
+    private static Dimension? AcceptPositive(View view, Dimension? created)
+    {
+        if (created is null)
+        {
+            return null;
+        }
+
+        if (!HasNonPositiveValue(created))
+        {
+            return created;
+        }
+
+        _logger.LogWarning(
+            "Deleted dimension {Id}: non-positive value ({Hosts})",
+            created.Id,
+            FailureService.DescribeDimensionHosts(created));
+        _ = view.Document.Delete(created.Id);
+        return null;
+    }
+
+    private static bool HasNonPositiveValue(Dimension dimension)
+    {
+        bool anySegment = false;
+        foreach (DimensionSegment segment in dimension.Segments)
+        {
+            anySegment = true;
+            if (segment.Value is double length && length <= 0)
+            {
+                return true;
+            }
+        }
+
+        if (anySegment)
+        {
+            return false;
+        }
+
+        try
+        {
+            return dimension.Value is double whole && whole <= 0;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Autodesk.Revit.Exceptions.InvalidOperationException)
+        {
+            return false;
+        }
     }
 
     private static void AppendWitnesses(
@@ -289,33 +328,6 @@ internal static class PlanLineDimensioner
         foreach (CachedFace face in cache.SolidFaces(wall, UnitManager.FootToWholeMm(wall.Width)))
         {
             TryAddCachedFace(face, normal, clipTo, planes, faces);
-        }
-    }
-
-    private static void AppendColumnFaces(
-        FamilyInstance column,
-        Line line,
-        GeometryCache cache,
-        List<(Reference Reference, DimensionFacePick Pick)> faces)
-    {
-        XYZ lineDirection = line.Direction;
-        if (lineDirection.IsZeroLength())
-        {
-            return;
-        }
-
-        BoundingBoxXYZ? box = column.get_BoundingBox(null);
-        double thicknessMm = 0;
-        if (box is not null)
-        {
-            double minExtent = Math.Min(box.Max.X - box.Min.X, box.Max.Y - box.Min.Y);
-            thicknessMm = UnitManager.FootToWholeMm(minExtent);
-        }
-
-        var planes = new List<(XYZ Origin, XYZ Normal)>();
-        foreach (CachedFace face in cache.SolidFaces(column, thicknessMm))
-        {
-            TryAddCachedFace(face, lineDirection.Normalize(), line, planes, faces);
         }
     }
 
@@ -509,9 +521,6 @@ internal static class PlanLineDimensioner
 
     private static bool IsWallCategory(Element element) =>
         element.Category is not null && element.Category.Id == _wallCategoryId;
-
-    private static bool IsColumnCategory(Element element) =>
-        element.Category is not null && element.Category.Id == _columnCategoryId;
 
     // Базовый этаж = GenLevel активного Floor Plan (как ElementLevelFilter).
     private static bool IsOnPlanLevel(Element element, View view) =>

@@ -6,11 +6,18 @@ namespace RevitUtils.Failures;
 
 public sealed class FailurePreprocessor : IFailuresPreprocessor
 {
+    private readonly bool _resolveFailures;
+
+    public FailurePreprocessor(bool resolveFailures = true) => _resolveFailures = resolveFailures;
+
     public string Output { get; private set; } = string.Empty;
 
     public FailureProcessingResult PreprocessFailures(FailuresAccessor failuresAccessor)
     {
-        FailureProcessingResult result = FailureService.ProcessFailures(failuresAccessor, out string output);
+        FailureProcessingResult result = FailureService.ProcessFailures(
+            failuresAccessor,
+            out string output,
+            _resolveFailures);
         Output = output;
         return result;
     }
@@ -18,9 +25,10 @@ public sealed class FailurePreprocessor : IFailuresPreprocessor
 
 public static class FailureService
 {
-    public static string ElementIdsToSemicolonDelimitedText(IEnumerable<ElementId> elementIds) => string.Join("; ", elementIds.Select(elementId => elementId.ToString()));
-
-    public static string ReportFailureWarning(FailureMessageAccessor failure, FailureDefinitionRegistry failureRegistry)
+    public static string ReportFailureWarning(
+        FailureMessageAccessor failure,
+        FailureDefinitionRegistry failureRegistry,
+        Document? document = null)
     {
         StringBuilder builder = new();
         FailureSeverity failureSeverity = failure.GetSeverity();
@@ -33,13 +41,13 @@ public static class FailureService
             ICollection<ElementId> failingElementIds = failure.GetFailingElementIds();
             if (failingElementIds.Count > 0)
             {
-                _ = builder.AppendLine("Failing element ids: " + ElementIdsToSemicolonDelimitedText(failingElementIds));
+                _ = builder.AppendLine("Failing: " + DescribeElements(document, failingElementIds));
             }
 
             ICollection<ElementId> additionalElementIds = failure.GetAdditionalElementIds();
             if (additionalElementIds.Count > 0)
             {
-                _ = builder.AppendLine("Additional element ids: " + ElementIdsToSemicolonDelimitedText(additionalElementIds));
+                _ = builder.AppendLine("Additional: " + DescribeElements(document, additionalElementIds));
             }
         }
 
@@ -67,12 +75,16 @@ public static class FailureService
         return builder.ToString();
     }
 
-    public static FailureProcessingResult ProcessFailures(FailuresAccessor failuresAccessor, out string output)
+    public static FailureProcessingResult ProcessFailures(
+        FailuresAccessor failuresAccessor,
+        out string output,
+        bool resolveFailures = true)
     {
         FailureProcessingResult result = FailureProcessingResult.Continue;
         FailureDefinitionRegistry failureRegistry = Autodesk.Revit.ApplicationServices.Application.GetFailureDefinitionRegistry();
         IList<FailureMessageAccessor> failures = failuresAccessor.GetFailureMessages();
         output = string.Empty;
+        Document document = failuresAccessor.GetDocument();
 
         if (failures.Any())
         {
@@ -81,7 +93,12 @@ public static class FailureService
             {
                 foreach (FailureMessageAccessor failure in failures)
                 {
-                    _ = outputBuilder.AppendLine(ReportFailureWarning(failure, failureRegistry));
+                    _ = outputBuilder.AppendLine(ReportFailureWarning(failure, failureRegistry, document));
+                    if (!resolveFailures)
+                    {
+                        continue;
+                    }
+
                     FailureSeverity failureSeverity = failure.GetSeverity();
 
                     if (failureSeverity == FailureSeverity.Warning)
@@ -130,14 +147,68 @@ public static class FailureService
 
     /// <summary>Подключает failures-preprocessor к транзакции и возвращает контейнер,
     /// из которого после Commit/RollBack можно прочитать описания failures.</summary>
-    public static FailurePreprocessor SetTransactionFailureOptions(Transaction transaction)
+    public static FailurePreprocessor SetTransactionFailureOptions(
+        Transaction transaction,
+        bool resolveFailures = true,
+        bool forcedModalHandling = true)
     {
-        FailurePreprocessor preprocessor = new();
+        FailurePreprocessor preprocessor = new(resolveFailures);
         FailureHandlingOptions failureOptions = transaction.GetFailureHandlingOptions();
         failureOptions = failureOptions.SetFailuresPreprocessor(preprocessor);
-        failureOptions = failureOptions.SetForcedModalHandling(true);
+        failureOptions = failureOptions.SetForcedModalHandling(forcedModalHandling);
         failureOptions = failureOptions.SetClearAfterRollback(true);
         transaction.SetFailureHandlingOptions(failureOptions);
         return preprocessor;
+    }
+
+    public static string DescribeElements(Document? document, IEnumerable<ElementId> elementIds) =>
+        string.Join("; ", elementIds.Select(id => DescribeElement(document, id)));
+
+    public static string DescribeReferences(Document document, IEnumerable<Reference> references) =>
+        DescribeElements(document, references.Where(reference => reference is not null).Select(reference => reference.ElementId));
+
+    public static string DescribeDimensionHosts(Dimension dimension)
+    {
+        try
+        {
+            return DescribeElements(dimension.Document, HostIds(dimension));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Autodesk.Revit.Exceptions.InvalidOperationException)
+        {
+            return string.Empty;
+        }
+    }
+
+    private static string DescribeElement(Document? document, ElementId id)
+    {
+        if (document is null)
+        {
+            return id.ToString();
+        }
+
+        Element? element = document.GetElement(id);
+        string category = element?.Category?.Name ?? "—";
+        string text = id + " " + category;
+        if (element is not Dimension dimension)
+        {
+            return text;
+        }
+
+        string hosts = DescribeDimensionHosts(dimension);
+        return hosts.Length == 0 ? text : text + " ← " + hosts;
+    }
+
+    private static List<ElementId> HostIds(Dimension dimension)
+    {
+        var ids = new List<ElementId>();
+        foreach (Reference reference in dimension.References)
+        {
+            if (reference is not null)
+            {
+                ids.Add(reference.ElementId);
+            }
+        }
+
+        return ids;
     }
 }
