@@ -22,6 +22,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
     private readonly Dictionary<LabelPoint, IReadOnlyList<LabelBox>> _obstacles = [];
     private readonly Dictionary<ElementId, TextGlyphMetrics> _types = [];
     private readonly Dictionary<string, PendingText> _byKey = [];
+    private readonly Dictionary<LabelPoint, ElementId?> _roomAtPoint = [];
     private sealed record CreatedChain(Dimension Dimension, TextLayoutChainAxes Layout);
     private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, IReadOnlyList<LabelBox> Obstacles, LabelCandidate Snapshot);
 
@@ -190,6 +191,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
 
         int[] order = LabelChainKeys.OrderByAlong(centers, alongPoint);
         string chainKey = LabelChainKeys.FromSource(dimension.UniqueId, alongPoint, centers);
+        Document document = dimension.Document;
         for (int sequence = 0; sequence < order.Length; sequence++)
         {
             int index = order[sequence];
@@ -197,15 +199,38 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             TextGlyphMetrics metrics = Resolve(dimension);
             XYZ origin = segment is null ? dimension.Origin : segment.Origin;
             LabelShiftSteps shifts = metrics.ShiftSteps;
+            ElementId? home = RoomAt(document, centers[index]);
             var label = new LayoutLabel(_pending.Count, chainId, sequence, layoutSegments[index].Length, new LabelPoint(origin.X, origin.Y), centers[index], alongPoint, new LabelPoint(normal.X, normal.Y), metrics.Width, metrics.Height, metrics.BottomOffset, chainKey, shifts.RowPitch, shifts.Along)
             {
                 TextOffset = metrics.TextOffset,
+                StaysInRoom = home is null ? null : point => RoomAt(document, point) == home,
             };
             LabelCandidate snapshot = LabelCandidates.Default(label);
             var pending = new PendingText(dimension, segment, label, obstacles, snapshot);
             _pending.Add(pending);
             _byKey[snapshot.TextKey] = pending;
         }
+    }
+
+    private ElementId? RoomAt(Document document, LabelPoint point)
+    {
+        if (_roomAtPoint.TryGetValue(point, out ElementId? cached))
+        {
+            return cached;
+        }
+
+        ElementId? id = null;
+        try
+        {
+            id = document.GetRoomAtPoint(new XYZ(point.X, point.Y, hosts.CutElevation))?.Id;
+        }
+        catch (Autodesk.Revit.Exceptions.ArgumentException)
+        {
+            // GetRoomAtPoint бросает ArgumentException на NaN/Inf.
+        }
+
+        _roomAtPoint.Add(point, id);
+        return id;
     }
 
     private TextGlyphMetrics Resolve(Dimension dimension)
