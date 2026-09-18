@@ -149,21 +149,22 @@ public sealed class LabelLayoutMetricsTests
     }
 
     [Fact]
-    public void RowPitchUsesProxyHeightPlusSheetGap()
+    public void RaisedRowsStepByOneAndHalfHeight()
     {
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 2);
-        double rowGap = metrics.Height * (LabelLayoutConfig.RowPitchHeightFactor - 1);
-        double pitch = LabelLayoutConfig.RowPitch(metrics.Height, rowGap);
-        Assert.Equal(metrics.Height + rowGap, pitch, 9);
-        Assert.NotEqual(metrics.Height * 1.8, pitch, 9);
+        LabelShiftSteps shifts = LabelLayoutConfig.CreateShiftSteps(metrics.Width, metrics.Height);
+        Assert.Equal(LabelLayoutConfig.RowPitch(metrics.Height), shifts.RowPitch, 9);
 
         var origin = new LabelPoint(0, 0);
-        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), metrics.Width, metrics.Height, RowPitch: pitch);
+        var withoutPitch = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), metrics.Width, metrics.Height);
+        Assert.Equal(shifts.RowPitch, withoutPitch.Pitch, 9);
+
+        var label = withoutPitch with { RowPitch = shifts.RowPitch };
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive));
         LabelCandidate row1 = Assert.Single(candidates, candidate => candidate.Phase == 1 && candidate.Row == 1 && candidate.Step == 1 && candidate.Side > 0);
         LabelCandidate row2 = Assert.Single(candidates, candidate => candidate.Phase == 1 && candidate.Row == 2 && candidate.Step == 1 && candidate.Side > 0);
-        Assert.Equal(pitch, row1.Position.Y, 9);
-        Assert.Equal(LabelLayoutConfig.PerpOffset(2, pitch), row2.Position.Y, 9);
+        Assert.Equal(shifts.RowPitch, row1.Position.Y, 9);
+        Assert.Equal(LabelLayoutConfig.PerpOffset(2, shifts.RowPitch), row2.Position.Y, 9);
     }
 
     [Theory]

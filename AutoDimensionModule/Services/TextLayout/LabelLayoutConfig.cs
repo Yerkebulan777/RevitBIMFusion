@@ -36,14 +36,10 @@ internal static class LabelLayoutConfig
     internal static double PerpOffset(int row, double rowPitch) =>
         row <= 0 ? 0 : row * rowPitch;
 
-    internal static double RowPitch(double proxyHeight, double rowGap) => proxyHeight + rowGap;
+    internal static double RowPitch(double proxyHeight) => proxyHeight * RowPitchHeightFactor;
 
-    internal static LabelShiftSteps CreateShiftSteps(double proxyWidth, double proxyHeight)
-    {
-        double along = InnerAlongStep(proxyWidth);
-        double rowGap = proxyHeight * (RowPitchHeightFactor - 1);
-        return new LabelShiftSteps(along, RowPitch(proxyHeight, rowGap));
-    }
+    internal static LabelShiftSteps CreateShiftSteps(double proxyWidth, double proxyHeight) =>
+        new(InnerAlongStep(proxyWidth), RowPitch(proxyHeight));
 
     internal static double DistanceFromDefault(double alongShift, double perpendicularShift, double alongStep, double rowPitch)
     {

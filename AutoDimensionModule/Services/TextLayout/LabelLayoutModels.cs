@@ -58,7 +58,7 @@ internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Len
     internal double TextOffset { get; init; }
     internal Func<LabelPoint, bool>? StaysInRoom { get; init; }
 
-    internal double Pitch => RowPitch > 0 ? RowPitch : Height;
+    internal double Pitch => RowPitch > 0 ? RowPitch : LabelLayoutConfig.RowPitch(Height);
     internal double AlongStep => InnerAlongStep > 0 ? InnerAlongStep : LabelLayoutConfig.InnerAlongStep(Width);
 }
 
