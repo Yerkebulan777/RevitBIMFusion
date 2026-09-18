@@ -120,8 +120,15 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
 
     private static LabelCandidate?[] Reference(LayoutLabel[] labels, IReadOnlyList<LabelBox> walls)
     {
-        LabelRole[] roles = LabelClassifier.Classify(labels);
-        LabelCandidate[] defaults = labels.Select(LabelCandidates.Default).ToArray();
+            LabelRole[] roles = LabelClassifier.Classify(labels);
+            LabelCandidate[] defaults = labels.Select(LabelCandidates.Default).ToArray();
+            var wall = new CrossingWallBind[labels.Length];
+            for (int i = 0; i < labels.Length; i++)
+            {
+                LabelRole role = roles[i];
+                wall[i] = LabelCrossingWall.Bind(labels, i, defaults[i].Box, walls, ref role);
+                roles[i] = role;
+            }
         int[] order = Enumerable.Range(0, labels.Length)
             .OrderByDescending(i => LabelClassifier.IsFit(labels[i]))
             .ThenBy(i => labels[i].ChainId)
@@ -141,7 +148,8 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
 
             var cache = new Dictionary<string, LabelCandidate> { [defaults[i].CandidateKey] = defaults[i] };
             LabelCandidate? chosen = LabelCandidates.Enumerate(labels[i], roles[i], LabelSearchRange.All, cache)
-                .Where(candidate => !walls.Any(wall => candidate.Box.Intersects(wall)))
+                .Where(candidate => !walls.Any(box => candidate.Box.Intersects(box))
+                    && wall[i].Allows(candidate.Position.Dot(labels[i].Along)))
                 .Take(LabelLayoutConfig.MaxCandidatesPerLabel)
                 .FirstOrDefault(candidate => !placed.Any(other => LabelGeometry.Conflicts(candidate, other)));
             result[i] = chosen;

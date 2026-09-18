@@ -12,6 +12,7 @@ internal static class LabelBatchLayout
         internal readonly LabelCandidate[] Defaults = new LabelCandidate[labels.Count];
         internal readonly LabelCandidate? [] Placements = new LabelCandidate? [labels.Count];
         internal LabelRole[] Roles = [];
+        internal readonly CrossingWallBind[] CrossingWall = new CrossingWallBind[labels.Count];
         internal readonly IReadOnlyList<LabelBox>[] ObstacleRejected = new IReadOnlyList<LabelBox>[labels.Count];
         internal readonly Dictionary<IReadOnlyList<LabelBox>, PlanXyIndex> Indexes = [];
         internal readonly Dictionary<string, LabelCandidate>[] Created = new Dictionary<string, LabelCandidate>[labels.Count];
@@ -40,7 +41,7 @@ internal static class LabelBatchLayout
             return new LabelLayoutResult(batch.Placements, 0, []);
         }
 
-        if (!Classify(batch) || !Place(batch))
+        if (!Prepare(batch) || !Place(batch))
         {
             batch.Status = LabelSolveStatus.TimeLimit;
         }
@@ -48,17 +49,20 @@ internal static class LabelBatchLayout
         return Finish(batch);
     }
 
-    private static bool Classify(Batch batch)
+    private static bool Prepare(Batch batch)
     {
-        for (var i = 0; i < batch.Labels.Count; i++)
+        batch.Roles = LabelClassifier.Classify(batch.Labels);
+        for (int i = 0; i < batch.Labels.Count; i++)
         {
             LabelCandidate staff = LabelCandidates.Default(batch.Labels[i]);
             batch.Defaults[i] = staff;
             batch.Created[i] = new Dictionary<string, LabelCandidate> { { staff.CandidateKey, staff } };
             batch.ObstacleRejected[i] = [];
+            LabelRole role = batch.Roles[i];
+            batch.CrossingWall[i] = LabelCrossingWall.Bind(batch.Labels, i, staff.Box, batch.Obstacles[i], ref role);
+            batch.Roles[i] = role;
         }
 
-        batch.Roles = LabelClassifier.Classify(batch.Labels);
         if (!BuildObstacleIndexes(batch))
         {
             return false;
@@ -191,6 +195,11 @@ internal static class LabelBatchLayout
 
             if (clear)
             {
+                if (!batch.CrossingWall[i].Allows(candidate.Position.Dot(batch.Labels[i].Along)))
+                {
+                    continue;
+                }
+
                 validCount++;
                 bool free = IsPlacementClear(batch, candidate, placed);
                 if (batch.Available <= TimeSpan.Zero)

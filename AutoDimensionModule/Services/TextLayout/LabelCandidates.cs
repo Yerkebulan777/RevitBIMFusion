@@ -24,7 +24,7 @@ internal static class LabelCandidates
 
     internal static IEnumerable<LabelCandidate> Enumerate(LayoutLabel label, LabelRole role, LabelSearchRange range, Dictionary<string, LabelCandidate>? created)
     {
-        var slots = new List<Slot>(Capacity(role.Kind, range, role.Escape));
+        var slots = new List<Slot>(Capacity(role.Kind, range, role.Escape, role.StayOnCrossingWall));
         Collect(slots, role, range);
         string textKey = TextKey(label);
         AlongEscape preferred = role.AlongPreference;
@@ -75,23 +75,25 @@ internal static class LabelCandidates
         return leftScore.CompareTo(rightScore);
     }
 
-    private static int Capacity(LabelKind kind, LabelSearchRange range, AlongEscape escape)
+    private static int Capacity(LabelKind kind, LabelSearchRange range, AlongEscape escape, bool stayOnCrossingWall)
     {
         if (kind == LabelKind.Fit)
         {
             return 1;
         }
 
+        int wallOrigin = stayOnCrossingWall ? range.MaxRows * 2 : 0;
         int raised = range.MaxRows * LabelLayoutConfig.RaisedAlongSteps * 2;
         if (kind != LabelKind.TerminalShort)
         {
-            return 2 * raised;
+            return (2 * raised) + wallOrigin;
         }
 
         int signs = ((escape & AlongEscape.Negative) != 0 ? 1 : 0) + ((escape & AlongEscape.Positive) != 0 ? 1 : 0);
         return (range.MaxTerminalSteps * signs)
             + (range.MaxTerminalRows * LabelLayoutConfig.RaisedAlongSteps * signs)
-            + raised;
+            + raised
+            + wallOrigin;
     }
 
     private static void Collect(List<Slot> slots, LabelRole role, LabelSearchRange range)
@@ -110,6 +112,15 @@ internal static class LabelCandidates
         else
         {
             AddGrid(slots, AlongEscape.Both, 1, 1, range.MaxRows, LabelLayoutConfig.RaisedAlongSteps, 1, LabelKind.InnerShort);
+        }
+
+        if (role.StayOnCrossingWall)
+        {
+            for (int row = 1; row <= range.MaxRows; row++)
+            {
+                slots.Add(new Slot(row, 1, 0, 0, 1, role.Kind));
+                slots.Add(new Slot(row, 1, 0, 0, -1, role.Kind));
+            }
         }
 
         AddGrid(slots, AlongEscape.Both, 1, 1, range.MaxRows, LabelLayoutConfig.RaisedAlongSteps, -1, LabelKind.InnerShort);
