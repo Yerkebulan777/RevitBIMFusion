@@ -102,8 +102,6 @@ public static class AppServices
                 => new WorkerCommandHandler(_workerCommands!, LoggerFactory.CreateLogger<WorkerCommandHandler>()),
             _ when type == typeof(AutoDimensionHandler)
                 => new AutoDimensionHandler(),
-            _ when type == typeof(WallReinforcementHandler)
-                => new WallReinforcementHandler(LoggerFactory.CreateLogger<WallReinforcementHandler>()),
             _ when type == typeof(ProjectParametersExportHandler)
                 => new ProjectParametersExportHandler(_projectParameterFopExporter!, LoggerFactory.CreateLogger<ProjectParametersExportHandler>()),
             _ when type == typeof(ExportPdfHandler)

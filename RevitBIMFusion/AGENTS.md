@@ -8,7 +8,7 @@
 
 ```
 Application.cs              — startup, headless ExternalEvent, crash handlers
-Commands/                   — ExportCommandHandler (PDF/DWG/NWC/IFC/DATA), AutoDimensionHandler, WallReinforcementHandler, ProjectParametersExportHandler
+Commands/                   — ExportCommandHandler (PDF/DWG/NWC/IFC/DATA), AutoDimensionHandler, ProjectParametersExportHandler
 Infrastructure/AppServices.cs — composition root
 Infrastructure/Ui/          — RibbonPanelBuilder, ExportAvailability
 ```
@@ -32,7 +32,6 @@ WorkerBridge: `Services/TaskExecutor.cs` — open RVT + export.
 - **Export** — pulldown «EXPORT» (лицо стабильно, формат — пункты списка PDF/DWG/NWC/IFC/DATA); активный документ → `ExportCommandHandler` → `ExportCoordinator` напрямую (без записи ResultFile). Пользователю — `ResultFileMapper`: успех — `TaskDialog` (`outputFiles` + `warningMessage`), сбой — `errorMessage` с префиксом пути к `.rvt`
 - **Auto Dimension** — active Floor Plan (Architectural, Project North), диалог типов H/V размеров, `AutoDimensionModule`. Только лента, не Worker.
 - **Export Project Parameters** — активный документ, экспорт общих параметров в ФОП, `ProjectParametersExportModule`
-- **Wall Reinforcement** — ровно одна выбранная несущая стена (не витраж), `VerticalReinforcementModule`
 
 ## Обработка сбоев и headless-режим
 
@@ -42,4 +41,4 @@ WorkerBridge: `Services/TaskExecutor.cs` — open RVT + export.
 
 Процедура — [`Docs/Architecture.md` → Добавление нового модуля](../Docs/Architecture.md#добавление-нового-модуля); регистрация — `AppServices.Initialize()` → `ResolveHandlerType`, кнопка ленты только для интерактивных команд.
 
-Авторазмеры: [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md). Армирование стен: [`VerticalReinforcementModule/AGENTS.md`](../VerticalReinforcementModule/AGENTS.md).
+Авторазмеры: [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md).

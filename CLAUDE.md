@@ -88,7 +88,6 @@ The only test project is `AutoDimensionModule.Tests` (xUnit). Tests always targe
 | `WorkerBridge` | TaskFile/ResultFile XML | [AGENTS.md](WorkerBridge/AGENTS.md) — contract flow |
 | `AutoDimensionModule` | Auto-dimension (ribbon only) | [AGENTS.md](AutoDimensionModule/AGENTS.md) — algorithm |
 | `ProjectParametersExportModule` | Shared parameters export to FOP (ribbon only) | [Architecture](Docs/Architecture.md#projectparametersexportmodule) |
-| `VerticalReinforcementModule` | Wall reinforcement (ribbon only) | [AGENTS.md](VerticalReinforcementModule/AGENTS.md) |
 | `AutoDimensionModule.Tests` | xUnit pure logic tests (net8.0 only) | [Tests](#tests) |
 | `Installer` | WiX 4 per-user MSI (one per Revit year, `%APPDATA%\…\Addins`) | [AGENTS.md](Installer/AGENTS.md) |
 

@@ -41,8 +41,5 @@ internal static class RibbonPanelBuilder
 
         _ = panel.AddPushButton<ExportProjectParametersCommand>("Export Project Parameters")
             .SetToolTip("Экспортирует общие параметры текущего проекта в ФОП Revit.");
-
-        _ = panel.AddPushButton<WallReinforcementCommand>("Wall Reinforcement")
-            .SetToolTip("Армирует выбранную несущую стену на активном виде.");
     }
 }

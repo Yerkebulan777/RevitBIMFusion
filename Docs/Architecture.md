@@ -11,8 +11,7 @@ RevitBIMFusion.sln
 ├── DrawingExportModule/            Модуль: экспорт (PDF, DWG, NWC, IFC, DATA)
 ├── WorkerBridge/                   Модуль: интеграция с оркестратором (TaskFile / ResultFile XML)
 ├── AutoDimensionModule/            Модуль: авторазмеры на планах этажей
-├── ProjectParametersExportModule/  Модуль: экспорт общих параметров в ФОП
-└── VerticalReinforcementModule/    Модуль: армирование стен (каркас)
+└── ProjectParametersExportModule/  Модуль: экспорт общих параметров в ФОП
 
 Installer/                          Per-user MSI (WiX 4); не в .sln — Release хоста собирает MSI
 ```
@@ -20,7 +19,7 @@ Installer/                          Per-user MSI (WiX 4); не в .sln — Relea
 | Категория | Проект | Назначение |
 |---|---|---|
 | **Host** | `RevitBIMFusion` | `IExternalApplication`, лента, Composition Root |
-| **Modules** | `DrawingExportModule`, `WorkerBridge`, `AutoDimensionModule`, `ProjectParametersExportModule`, `VerticalReinforcementModule` | Прикладная функциональность плагина |
+| **Modules** | `DrawingExportModule`, `WorkerBridge`, `AutoDimensionModule`, `ProjectParametersExportModule` | Прикладная функциональность плагина |
 | **Infra** | `CommonUtils`, `GeometryUtils`, `RevitUtils` | Стабилизационные и вспомогательные библиотеки без бизнес-логики |
 | **Setup** | `Installer` | Подписанный MSI на год Revit: `%APPDATA%\Autodesk\Revit\Addins\<year>\` |
 
@@ -62,7 +61,6 @@ public sealed class ExportPdfCommand : RevitApplicationCommand<ExportPdfHandler>
 - **`WorkerBridge`:** адаптер фонового выполнения задач по XML-контракту (`TaskFile` / `ResultFile`). Контракт: [`Docs/BimPluginContract.md`](BimPluginContract.md).
 - **`AutoDimensionModule`:** автоматическая расстановка цепочек размеров наружного периметра и внутренних помещений на планах этажей. Алгоритмы: [`Docs/AutoDimension.md`](AutoDimension.md).
 - **`ProjectParametersExportModule`:** выгрузка параметров активного проекта в стандартный текстовый файл ФОП Revit.
-- **`VerticalReinforcementModule`:** построение армирования несущих стен (в стадии разработки).
 
 ---
 
