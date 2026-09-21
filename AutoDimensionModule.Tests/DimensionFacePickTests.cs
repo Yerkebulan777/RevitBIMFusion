@@ -96,6 +96,66 @@ public class DimensionFacePickTests
         Assert.Equal([1], DimensionFacePick.Select(faces, Gap));
     }
 
-    private static DimensionFacePick Face(double along, double thickness, double length) =>
-        new(thickness, length, along);
+    [Fact]
+    public void SameHostRecessShallowerThanThicknessCollapses()
+    {
+        DimensionFacePick[] faces =
+        [
+            Face(along: 0, thickness: 200, length: 4000, hostId: 7),
+            Face(along: 150, thickness: 200, length: 400, hostId: 7),
+        ];
+
+        Assert.Equal([0], DimensionFacePick.Select(faces, Gap));
+    }
+
+    [Fact]
+    public void SameHostFacesAtThicknessStay()
+    {
+        DimensionFacePick[] faces =
+        [
+            Face(along: 0, thickness: 200, length: 4000, hostId: 7),
+            Face(along: 200, thickness: 200, length: 4000, hostId: 7),
+        ];
+
+        Assert.Equal([0, 1], DimensionFacePick.Select(faces, Gap));
+    }
+
+    [Fact]
+    public void SameHostFacesNearThicknessStay()
+    {
+        DimensionFacePick[] faces =
+        [
+            Face(along: 0, thickness: 200, length: 4000, hostId: 7),
+            Face(along: 195, thickness: 200, length: 4000, hostId: 7),
+        ];
+
+        Assert.Equal([0, 1], DimensionFacePick.Select(faces, Gap));
+    }
+
+    [Fact]
+    public void SameHostRecessBelowWidthMinusSlackCollapses()
+    {
+        DimensionFacePick[] faces =
+        [
+            Face(along: 0, thickness: 200, length: 4000, hostId: 7),
+            Face(along: 174, thickness: 200, length: 400, hostId: 7),
+        ];
+
+        Assert.Equal([0], DimensionFacePick.Select(faces, Gap));
+    }
+
+    [Fact]
+    public void DifferentHostRecessStays()
+    {
+        DimensionFacePick[] faces =
+        [
+            Face(along: 0, thickness: 200, length: 4000, hostId: 7),
+            Face(along: 150, thickness: 200, length: 4000, hostId: 8),
+        ];
+
+        Assert.Equal([0, 1], DimensionFacePick.Select(faces, Gap));
+    }
+
+    private static DimensionFacePick Face(double along, double thickness, double length, long hostId = 0) =>
+        new(thickness, length, along, hostId);
 }

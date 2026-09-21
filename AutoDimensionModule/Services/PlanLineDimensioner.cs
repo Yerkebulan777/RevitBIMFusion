@@ -315,9 +315,10 @@ internal static class PlanLineDimensioner
 
         XYZ normal = targetNormal.Normalize();
         var planes = new List<(XYZ Origin, XYZ Normal)>();
+        long hostId = ElementIdHelper.GetRaw(wall.Id);
         foreach (CachedFace face in cache.SideFaces(wall))
         {
-            TryAddCachedFace(face, normal, clipTo, planes, faces);
+            TryAddCachedFace(face, hostId, normal, clipTo, planes, faces);
         }
 
         if (planes.Count > 0)
@@ -327,7 +328,7 @@ internal static class PlanLineDimensioner
 
         foreach (CachedFace face in cache.SolidFaces(wall, UnitManager.FootToWholeMm(wall.Width)))
         {
-            TryAddCachedFace(face, normal, clipTo, planes, faces);
+            TryAddCachedFace(face, hostId, normal, clipTo, planes, faces);
         }
     }
 
@@ -389,6 +390,7 @@ internal static class PlanLineDimensioner
 
     private static void TryAddCachedFace(
         CachedFace face,
+        long hostId,
         XYZ normal,
         Line clipTo,
         List<(XYZ Origin, XYZ Normal)> planes,
@@ -432,7 +434,8 @@ internal static class PlanLineDimensioner
             new DimensionFacePick(
                 face.ThicknessMm,
                 face.LengthMm,
-                UnitManager.FootToWholeMm(DimensionFaceClip.AlongForPick(alongMin, alongMax, clipLength)))));
+                UnitManager.FootToWholeMm(DimensionFaceClip.AlongForPick(alongMin, alongMax, clipLength)),
+                hostId)));
 
         void Accumulate(XYZ corner)
         {
