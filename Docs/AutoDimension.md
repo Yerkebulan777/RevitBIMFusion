@@ -1,16 +1,25 @@
 # Авторазмеры — алгоритм и оркестрация
 
-Ribbon **Auto Dimension** → диалог выбора типов размеров → `AutoDimensionCommand` → `PlanDimensionCoordinator.Execute`.
-Конвейер работает только на активном плане этажа (`ViewPlan`: Floor Plan, `Discipline` Architectural, ориентация Project North) с заданным `GenLevel`.
+Лента **AutoDIM 1–5** → тот же `PlanDimensionCoordinator.Execute` (`AutoDimensionStop`). Конвейер только на активном Floor Plan (`Discipline` Architectural, Project North) с `GenLevel`.
 
-Перед запуском конвейера открывается WPF-диалог: пользователь выбирает существующие линейные типы документа отдельно для горизонтальных и вертикальных цепочек. Имена выбранных типов пишутся в `Documents/RevitBIMFusion/AutoDimension.xml` при смене пункта в комбобоксе и при Ок. При следующем открытии тип подставляется, если имя ещё есть в документе; иначе остаётся первый в списке. Ошибка чтения/записи XML диалог не блокирует. При отмене диалога команда завершается (`Result.Cancelled`), изменения в модель не вносятся.
+| Кнопка | Стоп | На виде |
+|---|---|---|
+| **AutoDIM 1** | периметр до offset 1000 мм | синие `DetailLine` (`11 DIM Stage`) |
+| **AutoDIM 2** | RB при необходимости + IFC и локальный merge | синие линии отделки |
+| **AutoDIM 3** | + inward-offset и дотяг | синие offset-линии |
+| **AutoDIM 4** | + общий merge | синие смерженные линии |
+| **AutoDIM 5** | hole-пары, фильтр, Id, размеры | как раньше; диалог типов H/V |
 
-После диалога `Execute` сохраняет параметры прогона в `PlanDimensionSettings` (`CutZ` = отметка секущей Cut Plane, типы H/V). После прогона (и при ошибке) `Clear` снимает ссылки на типы, чтобы не удерживать Revit-объекты до следующего запуска.
+1–4 диалог не открывают. Предыдущие `11 DIM *` снимаются. На 2–4 периметр не рисуется. Room Bounding без своей кнопки.
 
-Результат выполнения:
-- Размеры выбранных типов по найденным элементам помещений и периметра.
-- В Debug-сборке — AABB эталона коллизий текста (`DetailLine` стиля `11 DIM Proxy`, вес 5). Прошлые debug-линии `11 DIM *` удаляются при новом запуске. В Release debug-геометрия не создаётся и прошлые debug-линии не сканируются.
-- Выделение элементов наружного периметра на виде (`Selection.SetElementIds`).
+На **AutoDIM 5** перед конвейером открывается WPF-диалог: линейные типы документа отдельно для горизонтальных и вертикальных цепочек. Имена пишутся в `Documents/RevitBIMFusion/AutoDimension.xml` при смене пункта и при Ок. При следующем открытии тип подставляется, если имя ещё есть в документе; иначе первый в списке. Ошибка XML диалог не блокирует. Отмена — `Result.Cancelled`, без изменений в модель. `PlanDimensionSettings` (`CutZ`, типы H/V) сбрасывается в `finally`.
+
+Результат **AutoDIM 5**:
+- Размеры выбранных типов по периметру и помещениям.
+- В Debug — AABB эталона текста (`11 DIM Proxy`, вес 5).
+- Выделение элементов наружного периметра.
+
+Результат **AutoDIM 1–4**: только синие линии этапа (`11 DIM Stage`).
 
 Итог раскладки (`LabelApply.Summarize` → `ToDimensionResult`) остаётся честным: вид — `Succeeded` / `Partial` / abort. `DimensionResult.Partial` при этом `IsSuccess = true`: TX размеров закоммичена, команда ленты возвращает `Result.Succeeded`, без error report. `Result.Failed` — только `Failure`. `Result.Cancelled` — отмена диалога.
 
@@ -18,25 +27,25 @@ Ribbon **Auto Dimension** → диалог выбора типов размер�
 
 ## Фазы конвейера и транзакции
 
-Выполнение `PlanDimensionCoordinator.Execute` разбито на 4 фазы:
-
 ```
-1. Диалог и параметры (вне TX)
-   └── Выбор типов H/V, вычисление CutZ секущей плана
+CutZ (все кнопки). Диалог H/V — только AutoDIM 5.
 
-2. Контур периметра (своя временная TX с откатным RollBack)
-   └── ViewHelper: сбор элементов (RollBack) → Finder (flood-fill) → OuterFace → Offset 1000 мм
+1. Контур периметра (временная TX с RollBack)
+   └── ViewHelper → Finder → OuterFace → Offset 1000 мм
+   └── AutoDIM 1: TX синих линий, выход
 
-3. Подготовка помещений (TX Room Bounding + Commit, только если есть стены с ещё выключенным RB)
-   └── RoomBoundingFilter.CollectPending / Enable: включение Room Bounding у видимых стен ≥ 100 мм и утеплителей, если параметр ещё не 1
-   └── Авто-регенерация помещений Revit (явный Document.Regenerate не требуется); пустой pending — без TX
+2. Помещения до выбранного стопа (RB TX + Commit, только если pending не пуст)
+   └── AutoDIM 2: IFC + локальный merge
+   └── AutoDIM 3: + offset и дотяг
+   └── AutoDIM 4: + общий merge
+   └── 2–4: TX синих линий, выход (без hole-пар, фильтра, Id)
 
-4. Размеры (`TransactionGroup` + два TX)
-   └── TX Create: Debug — снятие прошлых debug-линий `11 DIM *` → `DIM_LEADER = 1` на типах H/V → ExistingLinearDimensionPolicy → `CreateDimensionsInOrder` (пакет TryCreate, GeometryCache на прогон)
-   └── Snapshot + `LabelBatchLayout` вне TX (документ не пишется)
-   └── TX Apply: только запись смещённых `TextPosition` (явный `Document.Regenerate` не вызывается)
-   └── `TransactionGroup.Assimilate` (сбой Apply откатывает Create)
-   └── Выделение элементов периметра на виде
+3. AutoDIM 5 (`TransactionGroup` + два TX)
+   └── hole-пары → фильтр → Attach Id
+   └── TX Create: снятие `11 DIM *` → `DIM_LEADER = 1` → Policy → `CreateDimensionsInOrder`
+   └── Snapshot + `LabelBatchLayout` вне TX
+   └── TX Apply: только `TextPosition`
+   └── `Assimilate`; выделение элементов периметра
 ```
 
 ---

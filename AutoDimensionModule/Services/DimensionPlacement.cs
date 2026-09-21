@@ -87,7 +87,7 @@ internal static class DimensionPlacement
 
         foreach (RoomLine roomLine in roomLines)
         {
-            if (TryBuildDimensionLine(roomLine) is not Line dimLine)
+            if (roomLine.TryToLine(PlanDimensionSettings.CutZ) is not Line dimLine)
             {
                 continue;
             }
@@ -144,21 +144,6 @@ internal static class DimensionPlacement
             double density = placement.BoundElementIds.Count / placement.Length;
             return density;
         }
-    }
-
-    // Продольные пределы финальные: локальный merge (02), дотяг до стен (03), общий merge (06).
-    private static Line? TryBuildDimensionLine(RoomLine line)
-    {
-        double span = line.AlongMax - line.AlongMin;
-        return span < 1e-9
-            ? null
-            : CanonicalLineBuilder.Build(
-            line.Direction,
-            line.Perpendicular,
-            line.AlongMin,
-            line.AlongMax,
-            line.PerpOffset,
-            PlanDimensionSettings.CutZ);
     }
 
     private static Line WithOverhang(Line line)

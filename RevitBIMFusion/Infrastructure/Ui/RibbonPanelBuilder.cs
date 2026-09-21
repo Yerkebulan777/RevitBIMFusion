@@ -36,8 +36,16 @@ internal static class RibbonPanelBuilder
                 .SetToolTip(toolTip);
         }
 
-        _ = panel.AddPushButton<AutoDimensionCommand>("Auto Dimension")
-            .SetToolTip("Draw exterior and room debug lines on the active Floor Plan view.");
+        _ = panel.AddPushButton<AutoDimensionPerimeterCommand>("AutoDIM 1")
+            .SetToolTip("Синие линии offset-контура периметра.");
+        _ = panel.AddPushButton<AutoDimensionFinishCommand>("AutoDIM 2")
+            .SetToolTip("Синие линии чистовой отделки после локального merge.");
+        _ = panel.AddPushButton<AutoDimensionOffsetCommand>("AutoDIM 3")
+            .SetToolTip("Синие линии помещений после inward-offset и дотяга.");
+        _ = panel.AddPushButton<AutoDimensionMergeCommand>("AutoDIM 4")
+            .SetToolTip("Синие линии помещений после общего merge.");
+        _ = panel.AddPushButton<AutoDimensionCommand>("AutoDIM 5")
+            .SetToolTip("Полный прогон: фильтр, Id и размеры на активном Floor Plan.");
 
         _ = panel.AddPushButton<ExportProjectParametersCommand>("Export Project Parameters")
             .SetToolTip("Экспортирует общие параметры текущего проекта в ФОП Revit.");

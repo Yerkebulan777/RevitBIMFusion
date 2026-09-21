@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Ribbon **AutoDIM 1–5**: stages 1–4 draw blue debug lines; **AutoDIM 5** is the full dimension run (same pipeline).
 - Comprehensive test coverage for pure planar geometry and vector predicates.
 - WiX 4 per-user MSI (`Installer/`): one signed package per Revit year (`Release.Rxx` → `Output/ru-RU/RevitBIMFusion-*-Revit<year>.msi`), side by side.
 

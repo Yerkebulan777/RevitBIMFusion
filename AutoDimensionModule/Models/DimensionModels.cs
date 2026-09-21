@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
+using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Models;
 
@@ -45,6 +46,14 @@ internal sealed record RoomLine(XYZ Direction, XYZ Perpendicular, double AlongMi
     public RoomBoundarySegment Dominant => ResolveDominant(Segments);
     public IReadOnlyList<RoomRef> Rooms => ResolveRooms(Segments, Dominant);
     internal double MaterialLength => ResolveMaterialLength(Segments);
+
+    internal Line? TryToLine(double cutZ)
+    {
+        double span = AlongMax - AlongMin;
+        return span < 1e-9
+            ? null
+            : CanonicalLineBuilder.Build(Direction, Perpendicular, AlongMin, AlongMax, PerpOffset, cutZ);
+    }
 
     private static BoundaryWeight ResolveWeight(IReadOnlyList<RoomBoundarySegment> segments)
     {

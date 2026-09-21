@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using AutoDimensionModule.Core;
 using CommonUtils.Logging;
@@ -6,9 +7,14 @@ using RevitUtils.Helpers;
 
 namespace RevitBIMFusion.Commands;
 
-/// <summary>Ставит размеры выбранными типами; для дебага выделяет элементы периметра.</summary>
-public sealed class AutoDimensionHandler : IApplicationCommandHandler
+/// <summary>Авторазмеры или синие линии этапа на активном Floor Plan.</summary>
+public class AutoDimensionHandler(AutoDimensionStop _stop) : IApplicationCommandHandler
 {
+    public AutoDimensionHandler()
+        : this(AutoDimensionStop.Full)
+    {
+    }
+
     public Result Execute(ExternalCommandData commandData, out string message)
     {
         UIDocument? uidoc = ActiveDocumentHelper.GetActiveDocumentOrNull(commandData.Application);
@@ -52,7 +58,7 @@ public sealed class AutoDimensionHandler : IApplicationCommandHandler
             message = $"Floor Plan Discipline: Architectural, Orientation: Project North.";
 
             LogManager.Initialize(uidoc.Document.Title, "DIM");
-            DimensionResult result = PlanDimensionCoordinator.Execute(uidoc, viewPlan);
+            DimensionResult result = PlanDimensionCoordinator.Execute(uidoc, viewPlan, _stop);
 
             if (result.IsSuccess)
             {
@@ -73,3 +79,11 @@ public sealed class AutoDimensionHandler : IApplicationCommandHandler
         return Result.Failed;
     }
 }
+
+public sealed class AutoDimensionPerimeterHandler() : AutoDimensionHandler(AutoDimensionStop.Perimeter);
+
+public sealed class AutoDimensionFinishHandler() : AutoDimensionHandler(AutoDimensionStop.Finish);
+
+public sealed class AutoDimensionOffsetHandler() : AutoDimensionHandler(AutoDimensionStop.Offset);
+
+public sealed class AutoDimensionMergeHandler() : AutoDimensionHandler(AutoDimensionStop.Merge);

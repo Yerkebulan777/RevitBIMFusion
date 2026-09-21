@@ -2,11 +2,11 @@
 
 Поиск и образмеривание наружного замкнутого контура здания.
 
-Конвейер запускается через кнопку **Auto Dimension** в составе `PlanDimensionCoordinator.Execute` на активном виде `ViewPlan` (Floor Plan, `Discipline` Architectural, Project North).
+Конвейер: `PlanDimensionCoordinator.Execute` на активном Floor Plan (Architectural, Project North). **AutoDIM 1** — синие линии offset-контура. **AutoDIM 5** — размеры по тому же контуру.
 
-Результат:
-- Размеры выбранного типа вдоль каждой наружной стороны здания с отступом 1000 мм.
-- Выделение элементов наружных сторон на виде (`Selection.SetElementIds`).
+Результат полного прогона:
+- Размеры выбранного типа вдоль каждой наружной стороны с отступом 1000 мм.
+- Выделение элементов наружных сторон (`Selection.SetElementIds`).
 
 ---
 
@@ -25,7 +25,7 @@
    └── Сбор Id элементов полосой 150 мм
    └── Смещение контура наружу на 1000 мм (PerimeterContourOffset)
 
-4. Размещение размеров (DimensionPlacement)
+4. Размещение размеров (только AutoDIM 5, `DimensionPlacement`)
    └── TryCreate в общей TX: отбор граней по исходной длине, NewDimension по линии с выносом 150 мм
    └── Раскладка текста после Commit — [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md)
 ```

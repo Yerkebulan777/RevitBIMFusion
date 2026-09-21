@@ -5,42 +5,43 @@ using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Services;
 
-// Room boundary: внешний seam Build (02→07 + Attach). RB TX — снаружи у координатора.
-// Внутренний seam Refine (03→cull, без Ids): View не нужен — targets собирает Build.
+// Room boundary: Build останавливается по AutoDimensionStop. RB TX — снаружи у координатора.
 internal static class RoomBoundaryPipeline
 {
-    public static List<RoomLine> Build(ViewPlan view, PlanHostSnapshot hosts)
+    public static List<RoomLine> Build(ViewPlan view, PlanHostSnapshot hosts, AutoDimensionStop stop)
     {
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
-        List<RoomLine> stage02 = DimensionRunProfile.Time(
+        List<RoomLine> lines = DimensionRunProfile.Time(
             "RoomBoundaryPipeline.collect",
             () => RoomBoundaryCollector.CollectBoundaryLines(rooms, view, hosts));
+
+        if (stop == AutoDimensionStop.Finish)
+        {
+            return lines;
+        }
 
         List<AxisTarget> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);
         var holeTargets = new RoomHoleGridReach.HoleTargets(
             RoomHoleTargetCollector.CollectGridAxes(view, hosts.CutElevation),
             RoomHoleTargetCollector.CollectThickWallAxes(view, hosts.CutElevation));
 
-        List<RoomLine> culled = Refine(stage02, wallAxes, holeTargets);
+        lines = RoomOffsetLineBuilder.ApplyOffset(lines);
+        lines = RoomLineWallExtender.Extend(lines, wallAxes, holeTargets);
+        if (stop == AutoDimensionStop.Offset)
+        {
+            return lines;
+        }
+
+        lines = DimensionRunProfile.Time("RoomLineMerger", () => RoomLineMerger.Merge(lines));
+        if (stop == AutoDimensionStop.Merge)
+        {
+            return lines;
+        }
+
+        lines = RoomHolePairResolver.Apply(lines, holeTargets);
+        lines = DimensionRunProfile.Time("RoomBoundaryFilter", () => RoomBoundaryFilter.Apply(lines));
         return DimensionRunProfile.Time(
             "RoomLineDimensionIdCollector",
-            () => RoomLineDimensionIdCollector.Attach(culled, hosts));
-    }
-
-    // 03 offset → extend → 06 merge → 07 hole-пары → 5.2–5.5 cull. DimensionElementIds — в Build/Attach.
-    internal static List<RoomLine> Refine(
-        IReadOnlyList<RoomLine> stage02Lines,
-        IReadOnlyList<AxisTarget> wallAxes,
-        RoomHoleGridReach.HoleTargets holeTargets)
-    {
-        List<RoomLine> offset = RoomOffsetLineBuilder.ApplyOffset(stage02Lines);
-        List<RoomLine> extended = RoomLineWallExtender.Extend(offset, wallAxes, holeTargets);
-        List<RoomLine> crossMerged = DimensionRunProfile.Time(
-            "RoomLineMerger",
-            () => RoomLineMerger.Merge(extended));
-        List<RoomLine> holeResolved = RoomHolePairResolver.Apply(crossMerged, holeTargets);
-        return DimensionRunProfile.Time(
-            "RoomBoundaryFilter",
-            () => RoomBoundaryFilter.Apply(holeResolved));
+            () => RoomLineDimensionIdCollector.Attach(lines, hosts));
     }
 }

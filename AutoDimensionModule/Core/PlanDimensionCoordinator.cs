@@ -11,6 +11,16 @@ namespace AutoDimensionModule.Core;
 
 public static class PlanDimensionCoordinator
 {
+    internal const string StageDebugStyleName = "11 DIM Stage";
+
+    private static readonly Color _stageLineColor = new(0, 0, 255);
+
+#if DEBUG
+    private static readonly string[] _debugStyleNames = [StageDebugStyleName, .. DimensionTextLayoutSession.DebugStyleNames];
+#else
+    private static readonly string[] _debugStyleNames = [StageDebugStyleName];
+#endif
+
     private static readonly BuiltInCategory[] _collectCategories =
     [
         BuiltInCategory.OST_Walls,
@@ -18,18 +28,19 @@ public static class PlanDimensionCoordinator
         BuiltInCategory.OST_RoomSeparationLines,
     ];
 
-    public static DimensionResult Execute(UIDocument uidoc, ViewPlan view)
+    public static DimensionResult Execute(UIDocument uidoc, ViewPlan view, AutoDimensionStop stop)
     {
         Document doc = view.Document;
 
-        List<DimensionType> dimensionTypes = CollectLinearDimensionTypes(doc);
-
-        if (dimensionTypes.Count == 0)
+        if (stop == AutoDimensionStop.Full)
         {
-            return DimensionResult.Failure("Не удалось найти ни одного типа для линейных размеров.");
-        }
+            List<DimensionType> dimensionTypes = CollectLinearDimensionTypes(doc);
 
-        {
+            if (dimensionTypes.Count == 0)
+            {
+                return DimensionResult.Failure("Не удалось найти ни одного типа для линейных размеров.");
+            }
+
             var dialog = new PlanDimensionDialog(dimensionTypes);
             if (dialog.ShowDialog() != true
                 || dialog.HorizontalDimensionType is not DimensionType horizontalType
@@ -38,10 +49,11 @@ public static class PlanDimensionCoordinator
                 return DimensionResult.Cancelled();
             }
 
-            PlanDimensionSettings.CutZ = LevelHelper.GetCutPlaneElevation(view);
             PlanDimensionSettings.HorizontalType = horizontalType;
             PlanDimensionSettings.VerticalType = verticalType;
         }
+
+        PlanDimensionSettings.CutZ = LevelHelper.GetCutPlaneElevation(view);
 
         try
         {
@@ -56,54 +68,9 @@ public static class PlanDimensionCoordinator
                 "PlanHostSnapshot",
                 () => PlanHostSnapshot.Collect(view, PlanDimensionSettings.CutZ));
 
-            IReadOnlyList<ContourLine> perimeterLines = DimensionRunProfile.Time(
-                "perimeter",
-                () => BuildPerimeter(view, collected, hosts));
-
-            if (perimeterLines.Count == 0)
-            {
-                return DimensionResult.Failure("No exterior perimeter elements found.");
-            }
-
-            List<RoomLine> roomLines = CollectRooms(view, collected, hosts);
-
-            List<ElementId> perimeterElementIds = CollectPerimeterElementIds(doc, perimeterLines);
-            LabelViewApplyResult layoutResult = LabelApply.Summarize([], abortTransaction: false);
-
-            if (TransactionHelper.TryTransactionGroup(doc, "Auto Dimension", () =>
-                {
-                    DimensionTextLayoutSession layout = DimensionRunProfile.Time(
-                        "dimension creation",
-                        () => TransactionHelper.CreateTransaction(doc, "Create Dimensions", () =>
-                        {
-#if DEBUG
-                            DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: DimensionTextLayoutSession.DebugStyleNames);
-#endif
-                            _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.HorizontalType);
-                            _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.VerticalType);
-
-                            List<TextOutline> lockedOutlines = ExistingLinearDimensionPolicy.Apply(view);
-                            var session = new DimensionTextLayoutSession(view.Scale, hosts, lockedOutlines);
-                            DimensionRunProfile.Time(
-                                "PlanLineDimensioner",
-                                () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines));
-                            return session;
-                        }));
-
-                    DimensionRunProfile.Time("text.Snapshot", layout.Snapshot);
-                    LabelLayoutResult solved = DimensionRunProfile.Time("text.Solve", layout.Solve);
-                    layoutResult = DimensionRunProfile.Time(
-                        "text.Apply",
-                        () => TransactionHelper.CreateTransaction(doc, "Apply Dimension Text", () =>
-                            layout.Apply(view, solved)));
-                    return !layoutResult.AbortTransaction;
-                }))
-            {
-                uidoc.Selection.SetElementIds(perimeterElementIds);
-                return ToDimensionResult(layoutResult);
-            }
-
-            return DimensionResult.Failure("Не удалось зафиксировать транзакцию размеров.");
+            return stop == AutoDimensionStop.Full
+                ? ExecuteFull(uidoc, view, collected, hosts)
+                : ExecuteStage(doc, view, collected, hosts, stop);
         }
         catch (InvalidOperationException ex)
         {
@@ -115,6 +82,87 @@ public static class PlanDimensionCoordinator
             GeometryHelper.ClearRoomPolygonCache();
             PlanDimensionSettings.Clear();
         }
+    }
+
+    private static DimensionResult ExecuteStage(
+        Document doc,
+        ViewPlan view,
+        IList<Element> collected,
+        PlanHostSnapshot hosts,
+        AutoDimensionStop stop)
+    {
+        if (stop == AutoDimensionStop.Perimeter)
+        {
+            IReadOnlyList<ContourLine> perimeterLines = DimensionRunProfile.Time(
+                "perimeter",
+                () => BuildPerimeter(view, collected, hosts));
+            return perimeterLines.Count == 0
+                ? DimensionResult.Failure("No exterior perimeter elements found.")
+                : DrawStageLines(
+                    doc,
+                    view,
+                    perimeterLines.Select(static line => line.Geometry),
+                    "Не удалось зафиксировать линии периметра.");
+        }
+
+        return DrawStageLines(
+            doc,
+            view,
+            RoomGeometry(CollectRooms(view, collected, hosts, stop)),
+            "Не удалось зафиксировать линии помещений.");
+    }
+
+    private static DimensionResult ExecuteFull(
+        UIDocument uidoc,
+        ViewPlan view,
+        IList<Element> collected,
+        PlanHostSnapshot hosts)
+    {
+        Document doc = view.Document;
+        IReadOnlyList<ContourLine> perimeterLines = DimensionRunProfile.Time(
+            "perimeter",
+            () => BuildPerimeter(view, collected, hosts));
+        if (perimeterLines.Count == 0)
+        {
+            return DimensionResult.Failure("No exterior perimeter elements found.");
+        }
+
+        List<RoomLine> roomLines = CollectRooms(view, collected, hosts, AutoDimensionStop.Full);
+        List<ElementId> perimeterElementIds = CollectPerimeterElementIds(doc, perimeterLines);
+        LabelViewApplyResult layoutResult = LabelApply.Summarize([], abortTransaction: false);
+
+        if (TransactionHelper.TryTransactionGroup(doc, "AutoDIM 5", () =>
+            {
+                DimensionTextLayoutSession layout = DimensionRunProfile.Time(
+                    "dimension creation",
+                    () => TransactionHelper.CreateTransaction(doc, "Create Dimensions", () =>
+                    {
+                        DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: _debugStyleNames);
+                        _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.HorizontalType);
+                        _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.VerticalType);
+
+                        List<TextOutline> lockedOutlines = ExistingLinearDimensionPolicy.Apply(view);
+                        var session = new DimensionTextLayoutSession(view.Scale, hosts, lockedOutlines);
+                        DimensionRunProfile.Time(
+                            "PlanLineDimensioner",
+                            () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines));
+                        return session;
+                    }));
+
+                DimensionRunProfile.Time("text.Snapshot", layout.Snapshot);
+                LabelLayoutResult solved = DimensionRunProfile.Time("text.Solve", layout.Solve);
+                layoutResult = DimensionRunProfile.Time(
+                    "text.Apply",
+                    () => TransactionHelper.CreateTransaction(doc, "Apply Dimension Text", () =>
+                        layout.Apply(view, solved)));
+                return !layoutResult.AbortTransaction;
+            }))
+        {
+            uidoc.Selection.SetElementIds(perimeterElementIds);
+            return ToDimensionResult(layoutResult);
+        }
+
+        return DimensionResult.Failure("Не удалось зафиксировать транзакцию размеров.");
     }
 
     // Id offset-сторон контура: только коллизия с Outline-полосой линии (в углах Id соседних
@@ -163,7 +211,11 @@ public static class PlanDimensionCoordinator
     // TX: RB on у видимых ≥ 100 мм (и утеплителя) остаётся в модели. Commit даёт авто-regen
     // помещений. Явный Document.Regenerate не нужен. Размеры — отдельная TX.
     // Если все кандидаты уже on — транзакцию не открываем.
-    private static List<RoomLine> CollectRooms(ViewPlan view, IList<Element> collected, PlanHostSnapshot hosts)
+    private static List<RoomLine> CollectRooms(
+        ViewPlan view,
+        IList<Element> collected,
+        PlanHostSnapshot hosts,
+        AutoDimensionStop stop)
     {
         IReadOnlyList<Wall> pending = DimensionRunProfile.Time(
             "RoomBounding.scan",
@@ -182,8 +234,7 @@ public static class PlanDimensionCoordinator
             DimensionRunProfile.Note("RoomBounding skipped");
         }
 
-        // RB TX снаружи; геометрия границ — RoomBoundaryPipeline.Build (02→07 + Attach).
-        return DimensionRunProfile.Time("RoomBoundaryPipeline", () => RoomBoundaryPipeline.Build(view, hosts));
+        return DimensionRunProfile.Time("RoomBoundaryPipeline", () => RoomBoundaryPipeline.Build(view, hosts, stop));
     }
 
     private static List<DimensionType> CollectLinearDimensionTypes(Document doc)
@@ -205,5 +256,40 @@ public static class PlanDimensionCoordinator
         }
 
         return DimensionResult.Failure(layout.Message);
+    }
+
+    private static DimensionResult DrawStageLines(
+        Document doc,
+        ViewPlan view,
+        IEnumerable<Line> lines,
+        string failureMessage)
+    {
+        bool committed = TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
+        {
+            DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: _debugStyleNames);
+            DebugLineHelper.PlanDebugLineAppearance appearance = DebugLineHelper.CreateAppearance(
+                doc,
+                StageDebugStyleName,
+                _stageLineColor,
+                lineWeight: 5);
+            foreach (Line line in lines)
+            {
+                DebugLineHelper.TryDraw(doc, view, line, appearance);
+            }
+        });
+        return committed
+            ? DimensionResult.Success()
+            : DimensionResult.Failure(failureMessage);
+    }
+
+    private static IEnumerable<Line> RoomGeometry(IReadOnlyList<RoomLine> lines)
+    {
+        foreach (RoomLine line in lines)
+        {
+            if (line.TryToLine(PlanDimensionSettings.CutZ) is Line geometry)
+            {
+                yield return geometry;
+            }
+        }
     }
 }
