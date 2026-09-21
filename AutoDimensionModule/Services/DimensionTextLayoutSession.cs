@@ -341,7 +341,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         Document doc = view.Document;
         double cutZ = hosts.CutElevation;
         double minLength = doc.Application.ShortCurveTolerance;
-        DebugLineHelper.PlanDebugLineAppearance proxy = DebugLineHelper.CreateAppearance(doc, ProxyOutlineName, _proxyOutlineColor, lineWeight: 5);
+        DebugLineHelper.PlanDebugLineAppearance proxy = DebugLineHelper.CreateAppearance(view, ProxyOutlineName, _proxyOutlineColor, lineWeight: 5);
         for (int i = 0; i < _pending.Count; i++)
         {
             PendingText pending = _pending[i];

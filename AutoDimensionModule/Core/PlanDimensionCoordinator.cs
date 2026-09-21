@@ -268,7 +268,7 @@ public static class PlanDimensionCoordinator
         {
             DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: _debugStyleNames);
             DebugLineHelper.PlanDebugLineAppearance appearance = DebugLineHelper.CreateAppearance(
-                doc,
+                view,
                 StageDebugStyleName,
                 _stageLineColor,
                 lineWeight: 5);

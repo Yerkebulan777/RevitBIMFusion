@@ -18,20 +18,7 @@ public static class DebugLineHelper
 
     /// <summary>Подкатегория «Линии» по имени (создаётся при первом вызове). Требует открытой транзакции.</summary>
     public static ElementId EnsureLineStyle(Document doc, string styleName, Color? color = null)
-    {
-        Category lines = doc.Settings.Categories.get_Item(BuiltInCategory.OST_Lines);
-        CategoryNameMap subCategories = lines.SubCategories;
-        Category category = subCategories.Contains(styleName)
-            ? subCategories.get_Item(styleName)
-            : doc.Settings.Categories.NewSubcategory(lines, styleName);
-
-        if (color is not null)
-        {
-            category.LineColor = color;
-        }
-
-        return category.GetGraphicsStyle(GraphicsStyleType.Projection).Id;
-    }
+        => EnsureLineCategory(doc, styleName, color).GetGraphicsStyle(GraphicsStyleType.Projection).Id;
 
     /// <summary>Удаляет отладочные линии прежнего запуска на этом виде — только помеченные
     /// своими подкатегориями, пользовательские detail-линии не трогает.
@@ -88,15 +75,47 @@ public static class DebugLineHelper
 
     /// <summary>Подкатегория «Линии», цвет и толщина для <see cref="TryDraw(Document, View, Line, PlanDebugLineAppearance)"/>.
     /// Требует открытой транзакции.</summary>
-    public static PlanDebugLineAppearance CreateAppearance(Document doc, string styleName, Color color, int lineWeight = ThinWeight)
+    public static PlanDebugLineAppearance CreateAppearance(View view, string styleName, Color color, int lineWeight = ThinWeight)
     {
-        ElementId styleId = EnsureLineStyle(doc, styleName, color);
-        Element lineStyle = doc.GetElement(styleId);
-        OverrideGraphicSettings overrides = new OverrideGraphicSettings()
-            .SetProjectionLineColor(color)
-            .SetProjectionLineWeight(lineWeight);
+        Category category = EnsureLineCategory(view.Document, styleName, color);
+        // WHY: новый стиль в VG шаблона вида выключен — DetailLine создаётся, на кладочном плане не виден.
+        ShowCategory(view, category);
+        return new PlanDebugLineAppearance(
+            category.GetGraphicsStyle(GraphicsStyleType.Projection),
+            new OverrideGraphicSettings()
+                .SetProjectionLineColor(color)
+                .SetProjectionLineWeight(lineWeight));
+    }
 
-        return new PlanDebugLineAppearance(lineStyle, overrides);
+    private static Category EnsureLineCategory(Document doc, string styleName, Color? color)
+    {
+        Category lines = doc.Settings.Categories.get_Item(BuiltInCategory.OST_Lines);
+        CategoryNameMap subCategories = lines.SubCategories;
+        Category category = subCategories.Contains(styleName)
+            ? subCategories.get_Item(styleName)
+            : doc.Settings.Categories.NewSubcategory(lines, styleName);
+
+        if (color is not null)
+        {
+            category.LineColor = color;
+        }
+
+        return category;
+    }
+
+    private static void ShowCategory(View view, Category category)
+    {
+        ElementId id = category.Id;
+        if (view.CanCategoryBeHidden(id))
+        {
+            view.SetCategoryHidden(id, false);
+        }
+
+        if (view.Document.GetElement(view.ViewTemplateId) is View template
+            && template.CanCategoryBeHidden(id))
+        {
+            template.SetCategoryHidden(id, false);
+        }
     }
 
     public static void TryDraw(Document doc, View view, Line line, PlanDebugLineAppearance appearance) =>
