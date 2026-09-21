@@ -97,8 +97,7 @@ internal static class RoomBoundaryCollector
         var roomRef = new RoomRef(
             room.Id,
             RoomIsoperimetricArea.From(room.Area, room.Perimeter),
-            room.UniqueId,
-            room.Number ?? "");
+            room.UniqueId);
 
         IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, boundaryOptions, cleanCurves: true) ?? Array.Empty<CurveLoop>();
 

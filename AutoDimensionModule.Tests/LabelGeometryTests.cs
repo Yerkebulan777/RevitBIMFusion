@@ -35,7 +35,6 @@ public sealed class LabelGeometryTests
             End = new LabelPoint(0.7, 1),
         };
         Assert.False(fit.Box.Intersects(raised.Box));
-        Assert.True(LabelGeometry.SegmentHitsBox(raised.Origin, raised.Elbow, fit.Box));
         Assert.False(LabelGeometry.Conflicts(fit, raised));
     }
 

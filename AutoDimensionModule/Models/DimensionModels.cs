@@ -31,7 +31,7 @@ internal static class BoundaryWeightExtensions
 }
 
 // Снимок без сырой S: Refine видит только IsoperimetricAreaFtSq.
-internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFtSq, string UniqueId, string Number);
+internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFtSq, string UniqueId);
 
 internal sealed record RoomBoundarySegment(RoomRef Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment);
 

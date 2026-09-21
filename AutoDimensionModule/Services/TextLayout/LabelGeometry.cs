@@ -28,14 +28,6 @@ internal static class LabelGeometry
             || LeadersConflict(first.Elbow, first.End, second.Elbow, second.End, sharedOrigin);
     }
 
-    internal static bool SegmentHitsBox(LabelPoint start, LabelPoint end, LabelBox box)
-    {
-        double minimum = 0;
-        double maximum = 1;
-        return Clip(start.X, end.X - start.X, (box.MinX, box.MaxX), ref minimum, ref maximum)
-            && Clip(start.Y, end.Y - start.Y, (box.MinY, box.MaxY), ref minimum, ref maximum);
-    }
-
     internal static bool SegmentsIntersect(LabelPoint firstStart, LabelPoint firstEnd, LabelPoint secondStart, LabelPoint secondEnd)
     {
         if (!LabelBox.Between(firstStart, firstEnd).Expand(Tolerance).BoundsOverlap(LabelBox.Between(secondStart, secondEnd)))
@@ -111,18 +103,4 @@ internal static class LabelGeometry
         && point.X <= Math.Max(start.X, end.X) + Tolerance
         && point.Y >= Math.Min(start.Y, end.Y) - Tolerance
         && point.Y <= Math.Max(start.Y, end.Y) + Tolerance;
-
-    private static bool Clip(double start, double direction, (double Minimum, double Maximum) bounds, ref double minimum, ref double maximum)
-    {
-        if (Math.Abs(direction) <= Tolerance)
-        {
-            return start >= bounds.Minimum - Tolerance && start <= bounds.Maximum + Tolerance;
-        }
-
-        double first = (bounds.Minimum - Tolerance - start) / direction;
-        double second = (bounds.Maximum + Tolerance - start) / direction;
-        minimum = Math.Max(minimum, Math.Min(first, second));
-        maximum = Math.Min(maximum, Math.Max(first, second));
-        return minimum <= maximum;
-    }
 }

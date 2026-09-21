@@ -67,19 +67,6 @@ internal static class PlanOutline
         return new Outline(minimum, maximum);
     }
 
-    internal static XYZ[] Corners(Outline outline, double cutZ)
-    {
-        XYZ min = outline.MinimumPoint;
-        XYZ max = outline.MaximumPoint;
-        return
-        [
-            new XYZ(min.X, min.Y, cutZ),
-            new XYZ(max.X, min.Y, cutZ),
-            new XYZ(max.X, max.Y, cutZ),
-            new XYZ(min.X, max.Y, cutZ),
-        ];
-    }
-
     private static void EnsureSize(ref double min, ref double max)
     {
         if (max - min >= Epsilon)
