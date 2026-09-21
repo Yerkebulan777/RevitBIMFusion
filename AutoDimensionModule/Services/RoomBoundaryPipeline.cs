@@ -27,7 +27,7 @@ internal static class RoomBoundaryPipeline
             () => RoomLineDimensionIdCollector.Attach(culled, hosts));
     }
 
-    // 03 offset → extend → 06 merge → 07 hole-пары → cull. DimensionElementIds — в Build/Attach.
+    // 03 offset → extend → 06 merge → 07 hole-пары → 5.2–5.5 cull. DimensionElementIds — в Build/Attach.
     internal static List<RoomLine> Refine(
         IReadOnlyList<RoomLine> stage02Lines,
         IReadOnlyList<AxisTarget> wallAxes,

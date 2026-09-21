@@ -95,29 +95,25 @@ internal static class DimensionThresholds
     // Max |Δperp| чтобы два соседних ребра IFC считать коллинеарными при зазоре < IfcLoopGapMm.
     public const double IfcLoopCollinearPerpMm = 50.0;
 
-    // ── Единый фильтр после merge (sharedSmall / вложенные встречные / длина-вес) ──
+    // ── Стадия 07 / шаг 5: 5.2 Shared → 5.3 Nested → 5.4 Extra малой → 5.5 длина-вес ──
 
-    // Min длина линии по весу — стадия 07, после геометрического фильтра дублей.
-    // Invisible — PositiveInfinity в MinLengthMmForWeight, отсекается всегда.
+    // 5.5 Min длина линии по весу — после 5.2–5.4. Invisible — PositiveInfinity, отсекается всегда.
     public const double InsulationMinLengthMm = 50.0;
     public const double WallMinLengthMm = 150.0;
     public const double FinishMinLengthMm = 300.0;
     public const double RoomHoleMinLengthMm = 500.0;
     public const double AuxiliaryMinLengthMm = 5000.0;
 
-    // Стадия 07: малая комната по IsoperimetricAreaFtSq доминанты. На стене остаётся
-    // самая длинная линия (внутрь); лишний ряд уходит в соседнее помещение ≥ порога.
+    // 5.4 Extra: малая комната по IsoperimetricAreaFtSq доминанты. Габарит (самая длинная
+    // линия комнаты) остаётся внутри; проёмы уходят на встречную сторону.
     public const double SmallRoomAreaM2 = 10.0;
-    // Длинные shared-линии не считаются дублями: граница может быть реальной стороной помещения.
+    // 5.2 Shared: длиннее порога не дубль (реальная сторона большого помещения).
     public const double SharedBoundaryKeepLengthMm = 5000.0;
-    // Допуск длины общей границы помещений.
+    // 5.2 Shared и 5.4 дубль Main на Large: допуск совпадения длин.
     public const double SharedBoundaryLengthToleranceMm = 300.0;
-    // Max зазор смещённых параллельных линий со встречными нормалями: одна along-внутри другой
-    // (шаг 6.3). Встречные малая/большая: главная малой внутри, лишний ряд в большое.
-    // Та же сторона: Rooms.Count, затем большая сумма площадей, затем длиннее.
+    // Допуск встречной геометрии (5.3 Nested — только та же сторона, этот порог не читает).
     public const double NestedOppositeMaxGapMm = 500.0;
-    // Max зазор параллельных линий с подмножеством Id элементов: вложенная линия уступает
-    // покрывающей независимо от направления нормалей.
+    // 5.3 Nested: зазор subset Id на той же стороне. 5.4 Extra: Extra внутри встречной покрывающей.
     public const double NestedSameElementsMaxGapMm = 3000.0;
 
     // Множитель CollinearGapMm для пар merge с участием RoomHole (шаг 2).

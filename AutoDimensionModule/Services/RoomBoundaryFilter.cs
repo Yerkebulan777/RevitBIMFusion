@@ -17,49 +17,28 @@ internal static class RoomBoundaryFilter
 
     private static readonly double _sharedLengthTolerance = UnitManager.MmToFoot(DimensionThresholds.SharedBoundaryLengthToleranceMm);
 
-    // Стадия 07: shared-дубли (6.2) + вложенные встречные (6.3), затем отсев по длине/весу.
+    // Стадия 07 после hole-пар. Каждый проход — один пункт шага 5, без общей победы.
+    // 5.2 Shared → 5.3 Nested (та же сторона) → 5.4 Extra малой комнаты → 5.5 длина/вес.
     public static List<RoomLine> Apply(IReadOnlyList<RoomLine> holeResolvedLines)
     {
         LineFacts[] facts = Snapshot(holeResolvedLines);
-        MarkWallMains(facts);
+        var drop = new bool[facts.Length];
         Dictionary<ElementId, List<int>> byBoundaryElement = BuildBoundaryElementIndex(facts);
-
-        var final = new List<RoomLine>(facts.Length);
         double nestedPadFt = UnitManager.MmToFoot(DimensionThresholds.NestedSameElementsMaxGapMm);
         PlanXyIndex nestedIndex = BuildNestedIndex(facts, nestedPadFt);
 
-        for (int lineIndex = 0; lineIndex < facts.Length; lineIndex++)
+        DropSharedLargeDuplicates(facts, drop, byBoundaryElement);
+        DropNestedSameSide(facts, drop, nestedIndex, nestedPadFt);
+        DropSmallRoomExtras(facts, drop, byBoundaryElement, nestedIndex, nestedPadFt);
+        DropShortByWeight(facts, drop);
+
+        var final = new List<RoomLine>(facts.Length);
+        for (int index = 0; index < facts.Length; index++)
         {
-            LineFacts line = facts[lineIndex];
-            if (line.LengthMm <= DimensionThresholds.SharedBoundaryKeepLengthMm
-                && HasLosingOppositeSide(byBoundaryElement, facts, lineIndex))
+            if (!drop[index])
             {
-                continue;
+                final.Add(facts[index].Line);
             }
-
-            bool covered = false;
-            _ = nestedIndex.Visit(Envelope(line.Line, nestedPadFt), coverIndex =>
-            {
-                if (coverIndex == lineIndex)
-                {
-                    return true;
-                }
-
-                if (LosesToNestedCover(line, facts[coverIndex]))
-                {
-                    covered = true;
-                    return false;
-                }
-
-                return true;
-            });
-
-            if (covered || line.LengthMm < line.Line.Weight.MinLengthMmForWeight())
-            {
-                continue;
-            }
-
-            final.Add(line.Line);
         }
 
         return final;
@@ -122,53 +101,34 @@ internal static class RoomBoundaryFilter
         return RoomLineCornerJoin.PaddedEnvelope(span, padFt);
     }
 
-    // Одна стена малой комнаты: та же комната, inward, Δperp < 3000 мм. Главная — строго самая длинная.
-    private static void MarkWallMains(LineFacts[] facts)
+    // 5.2 Shared: встречные, та же стена, та же длина. Только большие помещения.
+    // Малые не трогаем — их ряд выбирает 5.4. Победитель: больше iso, затем длиннее.
+    private static void DropSharedLargeDuplicates(
+        LineFacts[] facts,
+        bool[] drop,
+        Dictionary<ElementId, List<int>> byBoundaryElement)
     {
-        for (int index = 0; index < facts.Length; index++)
+        for (int lineIndex = 0; lineIndex < facts.Length; lineIndex++)
         {
-            LineFacts line = facts[index];
-            if (line.Side == SideKind.Large)
+            LineFacts line = facts[lineIndex];
+            if (drop[lineIndex]
+                || line.Side != SideKind.Large
+                || line.LengthMm > DimensionThresholds.SharedBoundaryKeepLengthMm)
             {
                 continue;
             }
 
-            bool hasLonger = false;
-            for (int other = 0; other < facts.Length; other++)
+            if (HasLosingSharedLarge(byBoundaryElement, facts, drop, lineIndex))
             {
-                if (other == index || facts[other].Side == SideKind.Large || !SameRoomWall(line, facts[other]))
-                {
-                    continue;
-                }
-
-                if (facts[other].LengthMm > line.LengthMm)
-                {
-                    hasLonger = true;
-                    break;
-                }
+                drop[lineIndex] = true;
             }
-
-            line.Side = hasLonger ? SideKind.Extra : SideKind.Main;
         }
     }
 
-    private static bool SameRoomWall(LineFacts left, LineFacts right)
-    {
-        if (left.RoomId != right.RoomId
-            || !VectorHelper.IsParallel(left.Line.Direction, right.Line.Direction)
-            || !VectorHelper.AreCoDirectional(left.Line.Perpendicular, right.Line.Perpendicular))
-        {
-            return false;
-        }
-
-        double perpGapMm = UnitManager.FootToWholeMm(Math.Abs(left.Line.PerpOffset - right.Line.PerpOffset));
-        return perpGapMm < DimensionThresholds.NestedSameElementsMaxGapMm;
-    }
-
-    // Встречные, совпадающая длина. Extra уезжает в Large; дубль Main на Large снимается.
-    private static bool HasLosingOppositeSide(
+    private static bool HasLosingSharedLarge(
         Dictionary<ElementId, List<int>> byBoundaryElement,
         LineFacts[] facts,
+        bool[] drop,
         int lineIndex)
     {
         LineFacts line = facts[lineIndex];
@@ -183,13 +143,14 @@ internal static class RoomBoundaryFilter
 
             foreach (int siblingIndex in siblings)
             {
-                if (siblingIndex == lineIndex)
+                if (siblingIndex == lineIndex || drop[siblingIndex])
                 {
                     continue;
                 }
 
                 LineFacts sibling = facts[siblingIndex];
-                if (sibling.Line.Perpendicular.DotProduct(line.Line.Perpendicular) >= 0
+                if (sibling.Side != SideKind.Large
+                    || sibling.Line.Perpendicular.DotProduct(line.Line.Perpendicular) >= 0
                     || sibling.RoomId == line.RoomId)
                 {
                     continue;
@@ -201,7 +162,11 @@ internal static class RoomBoundaryFilter
                     continue;
                 }
 
-                if (LosesBySmallRoomCapacity(line.Side, sibling.Side))
+                if (LosesByLargerIsoperimetricAreaThenLength(
+                    line.AreaSum,
+                    line.LengthMm,
+                    sibling.AreaSum,
+                    sibling.LengthMm))
                 {
                     return true;
                 }
@@ -211,13 +176,52 @@ internal static class RoomBoundaryFilter
         return false;
     }
 
-    // Та же сторона: subset Id — короткая уступает; иначе Rooms.Count / площадь / длина / offset.
-    // Встречные: Extra → Large, дубль Main на Large снимается. Длинная покрывающая не удаляется целиком.
-    private static bool LosesToNestedCover(LineFacts line, LineFacts cover)
+    // 5.3 Nested: только та же сторона. Короткая с subset Id уступает длинной;
+    // иначе Rooms.Count / iso / длина / offset. Встречные сюда не входят.
+    private static void DropNestedSameSide(
+        LineFacts[] facts,
+        bool[] drop,
+        PlanXyIndex nestedIndex,
+        double nestedPadFt)
+    {
+        for (int lineIndex = 0; lineIndex < facts.Length; lineIndex++)
+        {
+            if (drop[lineIndex])
+            {
+                continue;
+            }
+
+            LineFacts line = facts[lineIndex];
+            bool covered = false;
+            _ = nestedIndex.Visit(Envelope(line.Line, nestedPadFt), coverIndex =>
+            {
+                if (coverIndex == lineIndex || drop[coverIndex])
+                {
+                    return true;
+                }
+
+                if (LosesToSameSideNestedCover(line, facts[coverIndex]))
+                {
+                    covered = true;
+                    return false;
+                }
+
+                return true;
+            });
+
+            if (covered)
+            {
+                drop[lineIndex] = true;
+            }
+        }
+    }
+
+    private static bool LosesToSameSideNestedCover(LineFacts line, LineFacts cover)
     {
         RoomLine lineGeom = line.Line;
         RoomLine coverGeom = cover.Line;
-        if (!VectorHelper.IsParallel(lineGeom.Direction, coverGeom.Direction))
+        if (!VectorHelper.IsParallel(lineGeom.Direction, coverGeom.Direction)
+            || coverGeom.Perpendicular.DotProduct(lineGeom.Perpendicular) < 0)
         {
             return false;
         }
@@ -241,22 +245,18 @@ internal static class RoomBoundaryFilter
             return false;
         }
 
-        double facing = coverGeom.Perpendicular.DotProduct(lineGeom.Perpendicular);
         bool isSubsetCover = lineInsideCover
             && perpGapMm < DimensionThresholds.NestedSameElementsMaxGapMm
             && line.ElementIds.IsSubsetOf(cover.ElementIds);
         bool isSupersetCover = coverInsideLine
             && perpGapMm < DimensionThresholds.NestedSameElementsMaxGapMm
             && cover.ElementIds.IsSubsetOf(line.ElementIds);
-        bool isOppositeCover = facing < 0
-            && perpGapMm <= DimensionThresholds.NestedOppositeMaxGapMm;
-        if (!isSubsetCover && !isOppositeCover)
+        if (!isSubsetCover)
         {
             return false;
         }
 
-        bool sameSide = facing >= 0;
-        if (sameSide && isSubsetCover && cover.LengthMm > line.LengthMm)
+        if (cover.LengthMm > line.LengthMm)
         {
             return true;
         }
@@ -264,11 +264,6 @@ internal static class RoomBoundaryFilter
         if (isSupersetCover && line.LengthMm > cover.LengthMm)
         {
             return false;
-        }
-
-        if (!sameSide)
-        {
-            return LosesBySmallRoomCapacity(line.Side, cover.Side);
         }
 
         if (cover.RoomCount != line.RoomCount)
@@ -297,9 +292,200 @@ internal static class RoomBoundaryFilter
         return RoomOffsetLineBuilder.OffsetMm(lineGeom) > RoomOffsetLineBuilder.OffsetMm(coverGeom);
     }
 
-    private static bool LosesBySmallRoomCapacity(SideKind line, SideKind other)
-        => (line == SideKind.Extra && other == SideKind.Large)
-            || (line == SideKind.Large && other == SideKind.Main);
+    // 5.4 Extra малой комнаты: габарит (самая длинная линия комнаты) внутри;
+    // проёмы уходят на встречную сторону. Shared/Nested сюда не входят.
+    private static void DropSmallRoomExtras(
+        LineFacts[] facts,
+        bool[] drop,
+        Dictionary<ElementId, List<int>> byBoundaryElement,
+        PlanXyIndex nestedIndex,
+        double nestedPadFt)
+    {
+        MarkRoomMains(facts);
+        for (int lineIndex = 0; lineIndex < facts.Length; lineIndex++)
+        {
+            if (drop[lineIndex])
+            {
+                continue;
+            }
+
+            if (HasLosingSmallRoomOpposite(byBoundaryElement, facts, drop, lineIndex)
+                || IsExtraInsideOpposite(facts, drop, nestedIndex, nestedPadFt, lineIndex))
+            {
+                drop[lineIndex] = true;
+            }
+        }
+    }
+
+    private static void MarkRoomMains(LineFacts[] facts)
+    {
+        for (int index = 0; index < facts.Length; index++)
+        {
+            LineFacts line = facts[index];
+            if (line.Side == SideKind.Large)
+            {
+                continue;
+            }
+
+            bool hasLonger = false;
+            for (int other = 0; other < facts.Length; other++)
+            {
+                if (other == index || facts[other].Side == SideKind.Large || facts[other].RoomId != line.RoomId)
+                {
+                    continue;
+                }
+
+                if (facts[other].LengthMm > line.LengthMm)
+                {
+                    hasLonger = true;
+                    break;
+                }
+            }
+
+            line.Side = hasLonger ? SideKind.Extra : SideKind.Main;
+        }
+    }
+
+    private static bool HasLosingSmallRoomOpposite(
+        Dictionary<ElementId, List<int>> byBoundaryElement,
+        LineFacts[] facts,
+        bool[] drop,
+        int lineIndex)
+    {
+        LineFacts line = facts[lineIndex];
+        double length = line.Line.AlongMax - line.Line.AlongMin;
+
+        foreach (RoomBoundarySegment segment in line.Line.Segments)
+        {
+            if (!byBoundaryElement.TryGetValue(segment.BoundaryElementId, out List<int>? siblings))
+            {
+                continue;
+            }
+
+            foreach (int siblingIndex in siblings)
+            {
+                if (siblingIndex == lineIndex || drop[siblingIndex])
+                {
+                    continue;
+                }
+
+                LineFacts sibling = facts[siblingIndex];
+                if (sibling.Line.Perpendicular.DotProduct(line.Line.Perpendicular) >= 0
+                    || sibling.RoomId == line.RoomId)
+                {
+                    continue;
+                }
+
+                double siblingLengthFt = sibling.Line.AlongMax - sibling.Line.AlongMin;
+                bool sameLength = Math.Abs(siblingLengthFt - length) <= _sharedLengthTolerance;
+                if (line.Side != SideKind.Extra && !sameLength)
+                {
+                    continue;
+                }
+
+                if (LosesBySmallRoomCapacity(line, sibling, sameLength))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // Extra внутри встречной линии: два inward-offset + стена часто > NestedOppositeMaxGapMm.
+    private static bool IsExtraInsideOpposite(
+        LineFacts[] facts,
+        bool[] drop,
+        PlanXyIndex nestedIndex,
+        double nestedPadFt,
+        int lineIndex)
+    {
+        LineFacts line = facts[lineIndex];
+        if (line.Side != SideKind.Extra)
+        {
+            return false;
+        }
+
+        bool inside = false;
+        _ = nestedIndex.Visit(Envelope(line.Line, nestedPadFt), coverIndex =>
+        {
+            if (coverIndex == lineIndex || drop[coverIndex])
+            {
+                return true;
+            }
+
+            LineFacts cover = facts[coverIndex];
+            RoomLine lineGeom = line.Line;
+            RoomLine coverGeom = cover.Line;
+            if (!VectorHelper.IsParallel(lineGeom.Direction, coverGeom.Direction)
+                || coverGeom.Perpendicular.DotProduct(lineGeom.Perpendicular) >= 0)
+            {
+                return true;
+            }
+
+            (double alongMin, double alongMax, double perpOffset) = SegmentMergePredicate.ProjectInto(
+                coverGeom.Direction,
+                coverGeom.Perpendicular,
+                lineGeom.Direction,
+                lineGeom.Perpendicular,
+                lineGeom.AlongMin,
+                lineGeom.AlongMax,
+                lineGeom.PerpOffset);
+
+            double perpGapMm = UnitManager.FootToWholeMm(Math.Abs(perpOffset - coverGeom.PerpOffset));
+            bool lineInsideCover = UnitManager.FootToWholeMm(coverGeom.AlongMin - alongMin) <= 0
+                && UnitManager.FootToWholeMm(alongMax - coverGeom.AlongMax) <= 0;
+            if (lineInsideCover && perpGapMm < DimensionThresholds.NestedSameElementsMaxGapMm)
+            {
+                inside = true;
+                return false;
+            }
+
+            return true;
+        });
+
+        return inside;
+    }
+
+    private static bool LosesBySmallRoomCapacity(LineFacts line, LineFacts other, bool sameLength)
+    {
+        if (line.Side == SideKind.Extra)
+        {
+            if (other.Side != SideKind.Extra)
+            {
+                return true;
+            }
+
+            double isoDelta = other.IsoFt - line.IsoFt;
+            if (Math.Abs(isoDelta) > 1e-9)
+            {
+                return isoDelta < 0;
+            }
+
+            return other.LengthMm > line.LengthMm;
+        }
+
+        return line.Side == SideKind.Large && other.Side == SideKind.Main && sameLength;
+    }
+
+    // 5.5 Длина/вес. Invisible всегда (MinLength = ∞).
+    private static void DropShortByWeight(LineFacts[] facts, bool[] drop)
+    {
+        for (int index = 0; index < facts.Length; index++)
+        {
+            if (drop[index])
+            {
+                continue;
+            }
+
+            LineFacts line = facts[index];
+            if (line.LengthMm < line.Line.Weight.MinLengthMmForWeight())
+            {
+                drop[index] = true;
+            }
+        }
+    }
 
     private static bool LosesByLargerIsoperimetricAreaThenLength(
         double isoperimetricArea,
@@ -327,7 +513,8 @@ internal static class RoomBoundaryFilter
             AreaSum = rooms.Sum(static room => room.IsoperimetricAreaFtSq);
             RoomBoundarySegment dominant = line.Dominant;
             RoomId = dominant.Room.Id;
-            Side = UnitManager.FootSqToMeterSq(dominant.Room.IsoperimetricAreaFtSq) < DimensionThresholds.SmallRoomAreaM2
+            IsoFt = dominant.Room.IsoperimetricAreaFtSq;
+            Side = UnitManager.FootSqToMeterSq(IsoFt) < DimensionThresholds.SmallRoomAreaM2
                 ? SideKind.Main
                 : SideKind.Large;
             ElementIds = CollectBoundaryElementIds(line);
@@ -338,6 +525,7 @@ internal static class RoomBoundaryFilter
         public int RoomCount { get; }
         public double AreaSum { get; }
         public ElementId RoomId { get; }
+        public double IsoFt { get; }
         public SideKind Side { get; set; }
         public HashSet<ElementId> ElementIds { get; }
     }
