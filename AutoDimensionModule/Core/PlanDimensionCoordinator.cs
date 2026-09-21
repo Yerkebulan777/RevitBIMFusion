@@ -59,18 +59,9 @@ public static class PlanDimensionCoordinator
         {
             DimensionRunProfile.Reset();
             GeometryHelper.ClearRoomPolygonCache();
-
-            IList<Element> collected = DimensionRunProfile.Time(
-                "collection",
-                () => ViewHelper.CollectVisibleElements(doc, view, _collectCategories));
-
-            PlanHostSnapshot hosts = DimensionRunProfile.Time(
-                "PlanHostSnapshot",
-                () => PlanHostSnapshot.Collect(view, PlanDimensionSettings.CutZ));
-
             return stop == AutoDimensionStop.Full
-                ? ExecuteFull(uidoc, view, collected, hosts)
-                : ExecuteStage(doc, view, collected, hosts, stop);
+                ? ExecuteFull(uidoc, view)
+                : ExecuteStage(doc, view, stop);
         }
         catch (InvalidOperationException ex)
         {
@@ -84,15 +75,32 @@ public static class PlanDimensionCoordinator
         }
     }
 
-    private static DimensionResult ExecuteStage(
-        Document doc,
-        ViewPlan view,
-        IList<Element> collected,
-        PlanHostSnapshot hosts,
-        AutoDimensionStop stop)
+    // Delete commits before flood/rooms so old dimension elements are not retained.
+    private static (PlanHostSnapshot Hosts, List<TextOutline> LockedOutlines) PreparePlan(Document doc, ViewPlan view)
     {
+        List<TextOutline> lockedOutlines = DimensionRunProfile.Time(
+            "ExistingLinearDimensionPolicy",
+            () => TransactionHelper.CreateTransaction(
+                doc,
+                "Delete Existing Dimensions",
+                () => ExistingLinearDimensionPolicy.Apply(view)));
+        PlanHostSnapshot hosts = DimensionRunProfile.Time(
+            "PlanHostSnapshot",
+            () => PlanHostSnapshot.Collect(view, PlanDimensionSettings.CutZ));
+        return (hosts, lockedOutlines);
+    }
+
+    private static IList<Element> CollectVisiblePlanElements(Document doc, ViewPlan view)
+        => DimensionRunProfile.Time(
+            "collection",
+            () => ViewHelper.CollectVisibleElements(doc, view, _collectCategories));
+
+    private static DimensionResult ExecuteStage(Document doc, ViewPlan view, AutoDimensionStop stop)
+    {
+        (PlanHostSnapshot hosts, _) = PreparePlan(doc, view);
         if (stop == AutoDimensionStop.Perimeter)
         {
+            IList<Element> collected = CollectVisiblePlanElements(doc, view);
             IReadOnlyList<ContourLine> perimeterLines = DimensionRunProfile.Time(
                 "perimeter",
                 () => BuildPerimeter(view, collected, hosts));
@@ -105,20 +113,21 @@ public static class PlanDimensionCoordinator
                     "Не удалось зафиксировать линии периметра.");
         }
 
+        List<RoomLine> roomLines = DimensionRunProfile.Time(
+            "RoomBoundaryPipeline",
+            () => RoomBoundaryPipeline.Build(view, hosts, stop));
         return DrawStageLines(
             doc,
             view,
-            RoomGeometry(CollectRooms(view, collected, hosts, stop)),
+            RoomGeometry(roomLines),
             "Не удалось зафиксировать линии помещений.");
     }
 
-    private static DimensionResult ExecuteFull(
-        UIDocument uidoc,
-        ViewPlan view,
-        IList<Element> collected,
-        PlanHostSnapshot hosts)
+    private static DimensionResult ExecuteFull(UIDocument uidoc, ViewPlan view)
     {
         Document doc = view.Document;
+        (PlanHostSnapshot hosts, List<TextOutline> lockedOutlines) = PreparePlan(doc, view);
+        IList<Element> collected = CollectVisiblePlanElements(doc, view);
         IReadOnlyList<ContourLine> perimeterLines = DimensionRunProfile.Time(
             "perimeter",
             () => BuildPerimeter(view, collected, hosts));
@@ -127,7 +136,9 @@ public static class PlanDimensionCoordinator
             return DimensionResult.Failure("No exterior perimeter elements found.");
         }
 
-        List<RoomLine> roomLines = CollectRooms(view, collected, hosts, AutoDimensionStop.Full);
+        List<RoomLine> roomLines = DimensionRunProfile.Time(
+            "RoomBoundaryPipeline",
+            () => RoomBoundaryPipeline.Build(view, hosts, AutoDimensionStop.Full));
         List<ElementId> perimeterElementIds = CollectPerimeterElementIds(doc, perimeterLines);
         LabelViewApplyResult layoutResult = LabelApply.Summarize([], abortTransaction: false);
 
@@ -141,7 +152,6 @@ public static class PlanDimensionCoordinator
                         _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.HorizontalType);
                         _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.VerticalType);
 
-                        List<TextOutline> lockedOutlines = ExistingLinearDimensionPolicy.Apply(view);
                         var session = new DimensionTextLayoutSession(view.Scale, hosts, lockedOutlines);
                         DimensionRunProfile.Time(
                             "PlanLineDimensioner",
@@ -206,35 +216,6 @@ public static class PlanDimensionCoordinator
             : PerimeterContourOffset.Apply(
                 PerimeterContour.Build(rawWallSegments, columnAxisSegments, view, hosts, floodGrid),
                 floodGrid);
-    }
-
-    // TX: RB on у видимых ≥ 100 мм (и утеплителя) остаётся в модели. Commit даёт авто-regen
-    // помещений. Явный Document.Regenerate не нужен. Размеры — отдельная TX.
-    // Если все кандидаты уже on — транзакцию не открываем.
-    private static List<RoomLine> CollectRooms(
-        ViewPlan view,
-        IList<Element> collected,
-        PlanHostSnapshot hosts,
-        AutoDimensionStop stop)
-    {
-        IReadOnlyList<Wall> pending = DimensionRunProfile.Time(
-            "RoomBounding.scan",
-            () => RoomBoundingFilter.CollectPending(collected, view));
-        if (pending.Count > 0)
-        {
-            DimensionRunProfile.Time(
-                "RoomBounding.tx",
-                () => _ = TransactionHelper.CreateTransaction(
-                    view.Document,
-                    "Room Bounding",
-                    () => RoomBoundingFilter.Enable(pending)));
-        }
-        else
-        {
-            DimensionRunProfile.Note("RoomBounding skipped");
-        }
-
-        return DimensionRunProfile.Time("RoomBoundaryPipeline", () => RoomBoundaryPipeline.Build(view, hosts, stop));
     }
 
     private static List<DimensionType> CollectLinearDimensionTypes(Document doc)

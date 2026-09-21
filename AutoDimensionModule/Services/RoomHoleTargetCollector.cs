@@ -8,7 +8,7 @@ namespace AutoDimensionModule.Services;
 // (не витражи). Revit-геометрия конвертируется в чистые оси RoomHoleGridReach здесь и только здесь.
 internal static class RoomHoleTargetCollector
 {
-    private static readonly double MinWallWidthFt = UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallOnMinWidthMm);
+    private static readonly double MinWallWidthFt = UnitManager.MmToFoot(DimensionThresholds.WallReachMinWidthMm);
 
     public static List<RoomHoleGridReach.Axis> CollectGridAxes(View view, double cutZ)
     {

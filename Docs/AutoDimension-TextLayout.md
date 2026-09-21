@@ -6,7 +6,7 @@
 
 ```
 TransactionGroup
-  Create TX: DIM_LEADER → Policy → TryCreate
+  Create TX: DIM_LEADER → TryCreate
   Snapshot (после Commit)
   Solve (без TX)
   Apply TX: TextPosition

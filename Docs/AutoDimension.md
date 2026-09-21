@@ -5,12 +5,12 @@
 | Кнопка | Стоп | На виде |
 |---|---|---|
 | **AutoDIM 1** | периметр до offset 1000 мм | синие `DetailLine` (`11 DIM Stage`) |
-| **AutoDIM 2** | RB при необходимости + IFC и локальный merge | синие линии отделки |
+| **AutoDIM 2** | IFC и локальный merge | синие линии отделки |
 | **AutoDIM 3** | + inward-offset и дотяг | синие offset-линии |
 | **AutoDIM 4** | + общий merge | синие смерженные линии |
 | **AutoDIM 5** | hole-пары, фильтр, Id, размеры | как раньше; диалог типов H/V |
 
-1–4 диалог не открывают. Предыдущие `11 DIM *` снимаются. На 2–4 периметр не рисуется. Room Bounding без своей кнопки.
+1–4 диалог не открывают. Предыдущие `11 DIM *` снимаются. Существующие линейные размеры снимаются сразу после CutZ. На 2–4 периметр не рисуется, collection видимых элементов не выполняется. Room Bounding не включается: топология помещений берётся из проекта как есть.
 
 На **AutoDIM 5** перед конвейером открывается WPF-диалог: линейные типы документа отдельно для горизонтальных и вертикальных цепочек. Имена пишутся в `Documents/RevitBIMFusion/AutoDimension.xml` при смене пункта и при Ок. При следующем открытии тип подставляется, если имя ещё есть в документе; иначе первый в списке. Ошибка XML диалог не блокирует. Отмена — `Result.Cancelled`, без изменений в модель. `PlanDimensionSettings` (`CutZ`, типы H/V) сбрасывается в `finally`.
 
@@ -19,7 +19,7 @@
 - В Debug — AABB эталона текста (`11 DIM Proxy`, вес 5).
 - Выделение элементов наружного периметра.
 
-Результат **AutoDIM 1–4**: только синие линии этапа (`11 DIM Stage`).
+Результат **AutoDIM 1–4**: снятие существующих линейных размеров (как Policy: locked/Grid остаются) и синие линии этапа (`11 DIM Stage`).
 
 Итог раскладки (`LabelApply.Summarize` → `ToDimensionResult`) остаётся честным: вид — `Succeeded` / `Partial` / abort. `DimensionResult.Partial` при этом `IsSuccess = true`: TX размеров закоммичена, команда ленты возвращает `Result.Succeeded`, без error report. `Result.Failed` — только `Failure`. `Result.Cancelled` — отмена диалога.
 
@@ -30,19 +30,23 @@
 ```
 CutZ (все кнопки). Диалог H/V — только AutoDIM 5.
 
-1. Контур периметра (временная TX с RollBack)
-   └── ViewHelper → Finder → OuterFace → Offset 1000 мм
+1. TX `ExistingLinearDimensionPolicy.Apply` (все кнопки)
+   └── locked / Grid>прочих — оставить + Outline; остальные линейные — Delete
+   └── PlanHostSnapshot; collection видимых элементов — AutoDIM 1 и 5
+
+2. Контур периметра (временная TX с RollBack)
+   └── Finder → OuterFace → Offset 1000 мм
    └── AutoDIM 1: TX синих линий, выход
 
-2. Помещения до выбранного стопа (RB TX + Commit, только если pending не пуст)
+3. Помещения до выбранного стопа (`RoomBoundaryPipeline.Build`)
    └── AutoDIM 2: IFC + локальный merge
    └── AutoDIM 3: + offset и дотяг
    └── AutoDIM 4: + общий merge
    └── 2–4: TX синих линий, выход (без hole-пар, фильтра, Id)
 
-3. AutoDIM 5 (`TransactionGroup` + два TX)
+4. AutoDIM 5 (`TransactionGroup` + два TX)
    └── hole-пары → фильтр → Attach Id
-   └── TX Create: снятие `11 DIM *` → `DIM_LEADER = 1` → Policy → `CreateDimensionsInOrder`
+   └── TX Create: снятие `11 DIM *` → `DIM_LEADER = 1` → `CreateDimensionsInOrder`
    └── Snapshot + `LabelBatchLayout` вне TX
    └── TX Apply: только `TextPosition`
    └── `Assimilate`; выделение элементов периметра
@@ -77,7 +81,7 @@ CutZ (все кнопки). Диалог H/V — только AutoDIM 5.
 ## Критичные требования Revit API
 
 ### Существующие размеры (`ExistingLinearDimensionPolicy.Apply`)
-- До создания новых размеров существующие линейные размеры анализируются: заблокированные (`IsLocked`) или содержащие больше осей Grid, чем других ссылок, сохраняются, а их текст добавляется в карту препятствий раскладки. Остальные незаблокированные размеры удаляются.
+- Сразу после CutZ `PreparePlan` анализирует существующие линейные размеры: заблокированные (`IsLocked`) или содержащие больше осей Grid, чем других ссылок, сохраняются, а их текст добавляется в карту препятствий раскладки. Остальные незаблокированные размеры удаляются. Collection видимых элементов — только перед периметром (AutoDIM 1 и 5). На AutoDIM 5 сохранённые Outline передаются в сессию раскладки; повторно Policy в TX Create не вызывается.
 - У многосегментных цепочек обращение к свойствам `Dimension.TextPosition` и `Dimension.IsLocked` вызывает `InvalidOperationException` — текст и признак блокировки читаются через `DimensionSegment`.
 
 ### Выноска текста

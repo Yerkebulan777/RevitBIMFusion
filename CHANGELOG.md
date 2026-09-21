@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - WiX 4 per-user MSI (`Installer/`): one signed package per Revit year (`Release.Rxx` → `Output/ru-RU/RevitBIMFusion-*-Revit<year>.msi`), side by side.
 
 ### Changed
+- AutoDIM no longer enables wall Room Bounding; room contours are taken from the project as-is.
 - Export **DATA** writes FOP `{RevitFileName}.txt` into `08_DATA` before Markdown (Worker fresh-skip needs both). FOP lives in `DrawingExportModule`; the standalone `ProjectParametersExportModule` project is gone. `DataExportProcessor` owns FOP and Markdown construction.
 - Streamlined project documentation across all modules with strict language separation (English root, Russian module guides).
 - MSI is per-user and installs to `%APPDATA%\Autodesk\Revit\Addins\<year>\` — the same folder as F5 deploy and uninstall. A leftover `%ProgramData%` `.addin` is removed on install so Revit does not dual-load.

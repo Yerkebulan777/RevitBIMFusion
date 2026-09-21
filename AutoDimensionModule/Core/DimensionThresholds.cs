@@ -56,14 +56,12 @@ internal static class DimensionThresholds
     internal static bool FaceIsWithinOffsetReach(double perpDistance, double offset) =>
         perpDistance <= (offset * FaceOffsetReachFactor) + 1e-9;
 
-    // ── Room Bounding по толщине стены ──────────────────────────────────────────────
+    // ── Толщина стены для целей дотяга ───────────────────────────────────────────────
 
-    // Стадия 02: RB on у утеплителя и видимых ≥ порога, остаётся в модели. Off не ставится.
-    // Оркестратор коммитит TX (авто-regen). Тот же порог — hole-пары (шаг 7) и min толщина
-    // стены-цели дотяга шага 3.
-    public const double RoomBoundingWallOnMinWidthMm = 100.0;
+    // Min толщина стены-цели дотяга шага 3 и hole-пар (шаг 7).
+    public const double WallReachMinWidthMm = 100.0;
     // Fallback веса внешнего контура (2.5a), если «Группа модели» не опознана: ≤ Finish → Finish,
-    // ≤ Wall → Wall, иначе / нулевая толщина / витраж → Auxiliary. Room Bounding этот порог не использует.
+    // ≤ Wall → Wall, иначе / нулевая толщина / витраж → Auxiliary.
     public const double FinishWallMaxWidthMm = 50.0;
     public const double WallByWidthMaxMm = 150.0;
 

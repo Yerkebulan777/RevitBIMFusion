@@ -5,7 +5,7 @@ using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Services;
 
-// Room boundary: Build останавливается по AutoDimensionStop. RB TX — снаружи у координатора.
+// Room boundary: Build останавливается по AutoDimensionStop.
 internal static class RoomBoundaryPipeline
 {
     public static List<RoomLine> Build(ViewPlan view, PlanHostSnapshot hosts, AutoDimensionStop stop)

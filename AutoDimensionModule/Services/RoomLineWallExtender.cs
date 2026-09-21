@@ -10,7 +10,7 @@ internal static class RoomLineWallExtender
 {
     private const double ParallelEpsilon = 1e-9;
     private static readonly double GridPriorityFt = UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
-    private static readonly double MinHalfWidthFt = UnitManager.MmToFoot(DimensionThresholds.RoomBoundingWallOnMinWidthMm) / 2.0;
+    private static readonly double MinHalfWidthFt = UnitManager.MmToFoot(DimensionThresholds.WallReachMinWidthMm) / 2.0;
 
     // Стадия 03 — до общего merge (шаг 6): дотягивание концов до стены/Grid.
     // Только Insulation / Wall / Finish / RoomHole; Auxiliary и Invisible без дотяга
