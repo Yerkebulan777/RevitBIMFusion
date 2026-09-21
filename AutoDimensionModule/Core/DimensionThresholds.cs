@@ -105,15 +105,16 @@ internal static class DimensionThresholds
     public const double RoomHoleMinLengthMm = 500.0;
     public const double AuxiliaryMinLengthMm = 5000.0;
 
-    // Стадия 07 sharedSmall: порог по IsoperimetricAreaFtSq.
+    // Стадия 07: малая комната по IsoperimetricAreaFtSq доминанты. На стене остаётся
+    // самая длинная линия (внутрь); лишний ряд уходит в соседнее помещение ≥ порога.
     public const double SmallRoomAreaM2 = 10.0;
     // Длинные shared-линии не считаются дублями: граница может быть реальной стороной помещения.
     public const double SharedBoundaryKeepLengthMm = 5000.0;
     // Допуск длины общей границы помещений.
     public const double SharedBoundaryLengthToleranceMm = 300.0;
     // Max зазор смещённых параллельных линий со встречными нормалями: одна along-внутри другой
-    // (шаг 6.3); из пары остаётся линия с большим Rooms.Count, при равенстве —
-    // с большей суммой IsoperimetricAreaFtSq, затем длиннее.
+    // (шаг 6.3). Встречные малая/большая: главная малой внутри, лишний ряд в большое.
+    // Та же сторона: Rooms.Count, затем большая сумма площадей, затем длиннее.
     public const double NestedOppositeMaxGapMm = 500.0;
     // Max зазор параллельных линий с подмножеством Id элементов: вложенная линия уступает
     // покрывающей независимо от направления нормалей.
