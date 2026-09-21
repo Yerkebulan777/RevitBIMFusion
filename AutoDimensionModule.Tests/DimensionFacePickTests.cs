@@ -145,6 +145,18 @@ public class DimensionFacePickTests
     }
 
     [Fact]
+    public void SameHostRecessUsesWiderOfThePair()
+    {
+        DimensionFacePick[] faces =
+        [
+            Face(along: 0, thickness: 50, length: 400, hostId: 7),
+            Face(along: 40, thickness: 200, length: 4000, hostId: 7),
+        ];
+
+        Assert.Single(DimensionFacePick.Select(faces, Gap));
+    }
+
+    [Fact]
     public void DifferentHostRecessStays()
     {
         DimensionFacePick[] faces =

@@ -1,7 +1,7 @@
 namespace AutoDimensionModule.Services;
 
 // Из близких параллельных граней стен остаётся одна: тоньше; при равной толщине — длиннее.
-// Та же стена (HostId ≠ 0): выемка с Δalong + maxGap < Thickness тоже схлопывается
+// Та же стена (HostId ≠ 0): выемка с Δalong + maxGap < max(Thickness) тоже схлопывается
 // (maxGap — запас: Width в Revit может не совпасть с гранями).
 // Чистая геометрия без Revit API — линкуется в net8-тесты.
 internal readonly record struct DimensionFacePick(
@@ -32,8 +32,7 @@ internal readonly record struct DimensionFacePick(
             double gap = second.Along - first.Along;
             bool sameHostRecess = first.HostId != 0
                 && first.HostId == second.HostId
-                && gap + maxGap < first.Thickness
-                && gap + maxGap < second.Thickness;
+                && gap + maxGap < Math.Max(first.Thickness, second.Thickness);
             if (gap <= maxGap || sameHostRecess)
             {
                 int drop = Beats(first, second) ? i + 1 : i;

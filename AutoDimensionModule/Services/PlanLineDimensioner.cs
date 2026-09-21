@@ -31,7 +31,8 @@ internal static class PlanLineDimensioner
         XYZ Corner00,
         XYZ Corner11,
         XYZ Corner01,
-        XYZ Corner10);
+        XYZ Corner10,
+        long HostId);
 
     internal sealed class GeometryCache : IDisposable
     {
@@ -46,13 +47,12 @@ internal static class PlanLineDimensioner
                 return cached;
             }
 
-            double thicknessMm = UnitManager.FootToWholeMm(wall.Width);
             var faces = new List<CachedFace>();
             foreach (Reference reference in CollectSideFaceReferences(wall))
             {
                 if (wall.GetGeometryObjectFromReference(reference) is PlanarFace planar)
                 {
-                    faces.Add(FromPlanar(reference, planar, thicknessMm));
+                    faces.Add(FromPlanar(reference, planar, wall));
                 }
             }
 
@@ -60,21 +60,21 @@ internal static class PlanLineDimensioner
             return faces;
         }
 
-        internal IReadOnlyList<CachedFace> SolidFaces(Element element, double thicknessMm)
+        internal IReadOnlyList<CachedFace> SolidFaces(Wall wall)
         {
-            if (_solidFaces.TryGetValue(element.Id, out IReadOnlyList<CachedFace>? cached))
+            if (_solidFaces.TryGetValue(wall.Id, out IReadOnlyList<CachedFace>? cached))
             {
                 return cached;
             }
 
             var faces = new List<CachedFace>();
-            GeometryElement? geometry = element.get_Geometry(_options);
+            GeometryElement? geometry = wall.get_Geometry(_options);
             if (geometry is not null)
             {
-                CollectSolidFaces(geometry, thicknessMm, faces);
+                CollectSolidFaces(geometry, wall, faces);
             }
 
-            _solidFaces[element.Id] = faces;
+            _solidFaces[wall.Id] = faces;
             return faces;
         }
 
@@ -315,41 +315,24 @@ internal static class PlanLineDimensioner
 
         XYZ normal = targetNormal.Normalize();
         var planes = new List<(XYZ Origin, XYZ Normal)>();
-        long hostId = ElementIdHelper.GetRaw(wall.Id);
         foreach (CachedFace face in cache.SideFaces(wall))
         {
-            TryAddCachedFace(face, hostId, normal, clipTo, planes, faces);
+            TryAddCachedFace(face, normal, clipTo, planes, faces);
         }
 
-        if (planes.Count > 0)
+        foreach (CachedFace face in cache.SolidFaces(wall))
         {
-            return;
-        }
-
-        foreach (CachedFace face in cache.SolidFaces(wall, UnitManager.FootToWholeMm(wall.Width)))
-        {
-            TryAddCachedFace(face, hostId, normal, clipTo, planes, faces);
+            TryAddCachedFace(face, normal, clipTo, planes, faces);
         }
     }
 
     private static void CollectSolidFaces(
         GeometryElement geometry,
-        double thicknessMm,
+        Wall wall,
         List<CachedFace> faces)
     {
         foreach (GeometryObject geometryObject in geometry)
         {
-            if (geometryObject is GeometryInstance instance)
-            {
-                GeometryElement? instanceGeometry = instance.GetInstanceGeometry();
-                if (instanceGeometry is not null)
-                {
-                    CollectSolidFaces(instanceGeometry, thicknessMm, faces);
-                }
-
-                continue;
-            }
-
             if (geometryObject is not Solid solid || solid.Faces.Size == 0)
             {
                 continue;
@@ -359,14 +342,21 @@ internal static class PlanLineDimensioner
             {
                 if (face is PlanarFace planar && planar.Reference is not null)
                 {
-                    faces.Add(FromPlanar(planar.Reference, planar, thicknessMm));
+                    faces.Add(FromPlanar(planar.Reference, planar, wall));
                 }
             }
         }
     }
 
-    private static CachedFace FromPlanar(Reference reference, PlanarFace planar, double thicknessMm)
+    private static CachedFace FromPlanar(Reference reference, PlanarFace planar, Wall wall)
     {
+        // Стык/stacked: Width и HostId с элемента ссылки, иначе выемка слоя не схлопнется.
+        Wall host = wall.Document.GetElement(reference.ElementId) is Wall fromRef ? fromRef : wall;
+        if (host.Document.GetElement(host.StackedWallOwnerId) is Wall owner)
+        {
+            host = owner;
+        }
+
         BoundingBoxUV box = planar.GetBoundingBox();
         UV minUMaxV = new(box.Min.U, box.Max.V);
         UV maxUMinV = new(box.Max.U, box.Min.V);
@@ -378,19 +368,19 @@ internal static class PlanLineDimensioner
             reference,
             planar.FaceNormal,
             FaceCenter(planar),
-            thicknessMm,
+            UnitManager.FootToWholeMm(host.Width),
             FaceLengthMm(planar),
             Math.Min(Math.Min(corner00.Z, corner11.Z), Math.Min(corner01.Z, corner10.Z)),
             Math.Max(Math.Max(corner00.Z, corner11.Z), Math.Max(corner01.Z, corner10.Z)),
             corner00,
             corner11,
             corner01,
-            corner10);
+            corner10,
+            ElementIdHelper.GetRaw(host.Id));
     }
 
     private static void TryAddCachedFace(
         CachedFace face,
-        long hostId,
         XYZ normal,
         Line clipTo,
         List<(XYZ Origin, XYZ Normal)> planes,
@@ -435,7 +425,7 @@ internal static class PlanLineDimensioner
                 face.ThicknessMm,
                 face.LengthMm,
                 UnitManager.FootToWholeMm(DimensionFaceClip.AlongForPick(alongMin, alongMax, clipLength)),
-                hostId)));
+                face.HostId)));
 
         void Accumulate(XYZ corner)
         {

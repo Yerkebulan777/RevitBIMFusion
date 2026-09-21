@@ -132,6 +132,6 @@
 | `NestedSameElementsMaxGapMm` | 3000 мм | Максимальный зазор отсева вложенных линий с подмножеством Id |
 | `NestedOppositeMaxGapMm` | 500 мм | Максимальный зазор отсева встречных параллельных линий |
 | `SmallRoomAreaM2` | 10 м² | Граница малых помещений (по `IsoperimetricAreaFtSq`) для отсева смежных дублей |
-| `NearbyParallelFaceMm` | 25 мм | Схлопывание близких параллельных граней; та же стена — ещё выемка Δalong + 25 мм < Thickness |
+| `NearbyParallelFaceMm` | 25 мм | Схлопывание близких параллельных граней; та же стена — ещё выемка Δalong + 25 мм < max(Thickness) |
 | `DimensionLineOverhangMm` | 150 мм | Вынос концов размерной линии при создании (как у периметра) |
 | `PerimeterOffsetMm` | 1000 мм | Порог дальности граней в `TryCreate` (× 1,5), не смещение линии помещения |

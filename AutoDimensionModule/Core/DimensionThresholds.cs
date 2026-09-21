@@ -46,7 +46,7 @@ internal static class DimensionThresholds
     public const double DimensionIdOutlineMm = 150.0;
     // Параллельные грани стен с нормалью вдоль размерной линии ближе порога: одна по приоритету
     // (тоньше; при равной толщине — длиннее грань). Та же стена — ещё выемка
-    // Δalong + NearbyParallelFaceMm < Thickness (тот же порог — запас к неточному Width).
+    // Δalong + NearbyParallelFaceMm < max(Thickness) (тот же порог — запас к неточному Width).
     public const double NearbyParallelFaceMm = 25.0;
     // Поперечная дальность грани до размерной линии: 1,5 × PerimeterOffsetMm
     // (периметр и комнаты). Считается по UV-коробке грани, не по геометрическому центру.
