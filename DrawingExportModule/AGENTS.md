@@ -54,7 +54,7 @@ ExportCommandHandler ──┴→ ExportCoordinator.Export → CannotExport → 
 
 ## Добавление формата
 
-`ExportType` + процессор → `AppServices` → `DirectoryLocator` → ribbon/контракт → обновить документ. Полная процедура — [`Docs/Export.md` → «Форматы-потомки»](../Docs/Export.md); общий чеклист модулей — [`Docs/Architecture.md` → «Добавление нового модуля»](../Docs/Architecture.md#добавление-нового-модуля). Сборка — `Debug.R19`/`Debug.R23`/`Debug.R26` (см. [`CLAUDE.md` → Build](../CLAUDE.md#build)).
+`ExportType` + процессор → `AppServices` → `DirectoryLocator` → ribbon/контракт → обновить документ. Полная процедура — [`Docs/Export.md` → «Форматы-потомки»](../Docs/Export.md); общий чеклист модулей — [`Docs/Architecture.md` → «Добавление нового модуля»](../Docs/Architecture.md#добавление-нового-модуля). Сборка — `Debug.R19`/`Debug.R23`/`Debug.R26` (см. [`AGENTS.md` → Build](../AGENTS.md#build)).
 
 ## Логирование
 

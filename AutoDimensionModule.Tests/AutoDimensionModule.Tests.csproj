@@ -3,7 +3,7 @@
     <PropertyGroup>
         <!--
             Тесты — всегда один TFM net8.0: без мульти-таргета, без конфигураций по
-            Revit-версиям и без #if REVIT20xx (правило — CLAUDE.md → Tests).
+            Revit-версиям и без #if REVIT20xx (правило — AGENTS.md → Tests).
             Тесты без Revit/Windows: чистая логика линкуется Compile Include.
         -->
         <TargetFramework>net8.0</TargetFramework>

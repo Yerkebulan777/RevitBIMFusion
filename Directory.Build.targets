@@ -2,7 +2,7 @@
 
     <!-- PolySharp polyfills modern C# on net4x (net47, net48): System.Index, System.Range,
          records, init, nullable annotations. net8.0 has them in the BCL. This keeps one
-         codebase across all TFM — no #if for language features. See CLAUDE.md "PolySharp".
+         codebase across all TFM — no #if for language features. See AGENTS.md "PolySharp".
 
          Only OverloadResolutionPriorityAttribute and UnscopedRefAttribute stay excluded
          (already in net8.0 BCL → avoid CS0436 duplicate). Do NOT exclude System.Index /

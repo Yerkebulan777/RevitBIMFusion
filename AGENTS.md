@@ -1,6 +1,91 @@
 # AGENTS.md
 
-Extends [`CLAUDE.md`](CLAUDE.md#projects). **MUST follow** [`STYLEGUIDE.md`](STYLEGUIDE.md) for all code changes. Highest style priority: **Clear → simple → efficient** ([Primary coding rule](STYLEGUIDE.md#primary-coding-rule)).
+Guidance for AI agents working in this repository. **MUST follow** [`STYLEGUIDE.md`](STYLEGUIDE.md) for all code changes. Highest style priority: **Clear → simple → efficient** ([Primary coding rule](STYLEGUIDE.md#primary-coding-rule)).
+
+## Project Overview
+
+RevitBIMFusion — Revit add-in (2019–2026): BIM automation, export, WorkerBridge. Explicit composition in `AppServices`, handler-based commands, structured logging.
+
+## Cross-Platform Compatibility
+
+**All code MUST build on all target platforms.**
+
+| Revit | TFM |
+|---|---|
+| 2019 | net47 |
+| 2023–2024 | net48 |
+| 2025–2026 | net8.0-windows |
+
+- `#if NET5_0_OR_GREATER` — only for framework API differences, not for C# syntax.
+- Local and pre-commit check — `Debug.R23`. CI (`build.yml`) builds the solution and runs tests on the matrix `Debug.R19` / `Debug.R23` / `Debug.R26` (`-warnaserror`).
+
+### PolySharp — Single C# Syntax for All TFM
+
+PolySharp 1.16.0 polyfills on net4x. Modern syntax (`arr[^1]`, `s[a..]`, records, `init`) is available everywhere.
+
+**CS0518/CS0656:** do not rewrite syntax — verify `PolySharpExcludeGeneratedTypes` in `Directory.Build.targets` (must not exclude `System.Index`/`System.Range`).
+
+## Build
+
+```powershell
+dotnet build -c "Debug.R19"   # net47
+dotnet build -c "Debug.R23"   # net48
+dotnet build -c "Debug.R26"   # net8.0-windows
+```
+
+Configurations: `Debug.R19`…`Release.R26` → Revit 2019–2026, defines `REVIT2019`…`REVIT2026`. F5 in Visual Studio launches Revit, add-in is deployed to AddIns.
+
+**Working version — Revit 2023 (`Debug.R23`, net48).** Manual verification and debugging are conducted in 2023; other versions (2019/2025/2026) as needed. Deployment to AddIns is managed solely by the main project (`RevitBIMFusion.csproj`, `<DeployAddin>true</DeployAddin>`) — it packages the entire bundle and copies it to `%APPDATA%\Autodesk\Revit\Addins\<version>\`. Building an individual module (e.g. `AutoDimensionModule`) only places DLLs in `bin\` and **does not deploy** to AddIns. To test in Revit, build the main project:
+
+```powershell
+dotnet build RevitBIMFusion/RevitBIMFusion.csproj -c "Debug.R23"   # deploys to Addins\2023\
+```
+
+If Revit is running during deployment, restart it so the updated DLL is loaded into memory.
+
+**Release MSI** — WiX 4, one package per Revit year from the matching `Release.Rxx`. Commands: [`Installer/AGENTS.md`](Installer/AGENTS.md).
+
+## Tests
+
+The only test project is `AutoDimensionModule.Tests` (xUnit). Tests always target a single TFM — **`net8.0`**: no multi-targeting, no Revit-version configurations, and no `#if REVIT20xx`. Only pure logic without Revit API dependencies is tested — module source files are linked via `<Compile Include>`. New tests must be added to this project; separate .NET test projects are not created. Run locally with `dotnet test AutoDimensionModule.Tests`, in CI on every matrix configuration `Debug.R19` / `Debug.R23` / `Debug.R26` (`build.yml`).
+
+## Architecture
+
+1. **Composition root:** `AppServices.Initialize()` — services, processors, `HandlerRegistry`.
+2. **Commands:** `RevitApplicationCommand<THandler>` + `IApplicationCommandHandler` — single pattern. Details: [`Docs/Architecture.md`](Docs/Architecture.md).
+3. **Composition:** without DI container; handler per execution, services reused.
+4. **MVVM:** not used.
+
+### Logging
+
+- Directory: `~/Documents/RevitBIMFusion/`
+- Startup: `RevitBIMFusion.log`
+- Task: `Logs/{CommandText}/{RevitFileName} {CommandText}.log`
+- Backend: `CommonUtils.Logging` (`AppLogger`), structured `ILogger<T>`
+
+## Projects
+
+**Read module `AGENTS.md` before editing a module.**
+
+| Project | Role | Guide |
+|---|---|---|
+| `RevitBIMFusion` | Host: entry, ribbon, `AppServices` | [AGENTS.md](RevitBIMFusion/AGENTS.md) — startup, ribbon |
+| `CommonUtils` | Logging, filesystem, Revit-free utilities | [AGENTS.md](CommonUtils/AGENTS.md) |
+| `GeometryUtils` | Planar 2D geometry on `XYZ` (Revit API, like RevitUtils) | [AGENTS.md](GeometryUtils/AGENTS.md) — planar graph, contour |
+| `RevitUtils` | Revit API helpers | [AGENTS.md](RevitUtils/AGENTS.md) — helpers, constraints |
+| `DrawingExportModule` | PDF/DWG/NWC/IFC/DATA | [AGENTS.md](DrawingExportModule/AGENTS.md) — processors · [algorithm/paths](Docs/Export.md) |
+| `WorkerBridge` | TaskFile/ResultFile XML | [AGENTS.md](WorkerBridge/AGENTS.md) — contract flow |
+| `AutoDimensionModule` | Auto-dimension (ribbon only) | [AGENTS.md](AutoDimensionModule/AGENTS.md) — algorithm |
+| `AutoDimensionModule.Tests` | xUnit pure logic tests (net8.0 only) | [Tests](#tests) |
+| `Installer` | WiX 4 per-user MSI (one per Revit year, `%APPDATA%\…\Addins`) | [AGENTS.md](Installer/AGENTS.md) |
+
+## Development
+
+- **Update docs in the same commit** when changing public API, contract, or architecture. Stale docs = bug.
+- Build config: `Directory.Version.props`, `Directory.Build.props`, `Directory.Packages.props`, `Directory.Build.targets`, `RevitBIMFusion.addin`.
+- Release: [`CHANGELOG.md`](CHANGELOG.md), [`CONTRIBUTING.md`](CONTRIBUTING.md#release-versioning--process).
+- [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) — TaskFile/ResultFile XML contract.
+- [`Docs/Export.md`](Docs/Export.md) — export algorithm (contract: paths, sheet naming, invariants).
 
 ## No Rollback of Implemented Work
 

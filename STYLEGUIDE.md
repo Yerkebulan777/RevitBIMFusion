@@ -34,7 +34,7 @@ else kind = Row;
 Apply in order; higher wins on conflict:
 
 1. **Clarity & simplicity** — [Primary coding rule](#primary-coding-rule): clear, simple, efficient structure.
-2. **Stability** — correctness + predictable behavior on all supported frameworks (`net47`, `net48`, `net8.0-windows`) and Revit versions. Working on all targets beats elegant on one. Test projects are the exception — single `net8.0` TFM, never multi-targeted (see `CLAUDE.md` → Tests).
+2. **Stability** — correctness + predictable behavior on all supported frameworks (`net47`, `net48`, `net8.0-windows`) and Revit versions. Working on all targets beats elegant on one. Test projects are the exception — single `net8.0` TFM, never multi-targeted (see [`AGENTS.md` → Tests](AGENTS.md#tests)).
 3. **Performance** — efficient algorithms, no unnecessary allocations — only after 1 and 2 satisfied. Optimize proven hot paths only.
 
 Tie-breaker only — not license to neglect any. Never trade correctness for a shorter algorithm.
