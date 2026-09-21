@@ -112,8 +112,8 @@ internal static class DimensionThresholds
     // Допуск длины общей границы помещений.
     public const double SharedBoundaryLengthToleranceMm = 300.0;
     // Max зазор смещённых параллельных линий со встречными нормалями: одна along-внутри другой
-    // (шаг 6.3); из пары остаётся линия с большим Rooms.Count, при равенстве — длиннее,
-    // затем с большей суммой IsoperimetricAreaFtSq.
+    // (шаг 6.3); из пары остаётся линия с большим Rooms.Count, при равенстве —
+    // с большей суммой IsoperimetricAreaFtSq, затем длиннее.
     public const double NestedOppositeMaxGapMm = 500.0;
     // Max зазор параллельных линий с подмножеством Id элементов: вложенная линия уступает
     // покрывающей независимо от направления нормалей.
