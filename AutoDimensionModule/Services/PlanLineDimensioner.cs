@@ -488,13 +488,15 @@ internal static class PlanLineDimensioner
         return face.Evaluate(mid);
     }
 
+    // Только XY: Z — высота стены, иначе торец и фасад одинаково «длинные».
     private static double FaceLengthMm(PlanarFace face)
     {
         BoundingBoxUV box = face.GetBoundingBox();
-        double alongU = face.XVector.GetLength() * (box.Max.U - box.Min.U);
-        double alongV = face.YVector.GetLength() * (box.Max.V - box.Min.V);
-        double maxAlong = Math.Max(alongU, alongV);
-        return UnitManager.FootToWholeMm(maxAlong);
+        XYZ u = face.XVector;
+        XYZ v = face.YVector;
+        double alongU = new XYZ(u.X, u.Y, 0).GetLength() * (box.Max.U - box.Min.U);
+        double alongV = new XYZ(v.X, v.Y, 0).GetLength() * (box.Max.V - box.Min.V);
+        return UnitManager.FootToWholeMm(Math.Max(alongU, alongV));
     }
 
     private static bool IsCoplanarAdded(List<(XYZ Origin, XYZ Normal)> planes, XYZ origin)

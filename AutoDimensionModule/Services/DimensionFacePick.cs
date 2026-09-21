@@ -3,6 +3,8 @@ namespace AutoDimensionModule.Services;
 // Из близких параллельных граней стен остаётся одна: тоньше; при равной толщине — длиннее.
 // Та же стена (HostId ≠ 0): выемка с Δalong + maxGap < max(Thickness) тоже схлопывается
 // (maxGap — запас: Width в Revit может не совпасть с гранями).
+// Два торца одной стены (длина в плане ≤ Thickness + maxGap) выемки снимаются оба:
+// оставить один — всё ещё свидетель в цепочке.
 // Чистая геометрия без Revit API — линкуется в net8-тесты.
 internal readonly record struct DimensionFacePick(
     double Thickness,
@@ -30,13 +32,19 @@ internal readonly record struct DimensionFacePick(
             DimensionFacePick first = faces[order[i]];
             DimensionFacePick second = faces[order[i + 1]];
             double gap = second.Along - first.Along;
-            bool sameHostRecess = first.HostId != 0
-                && first.HostId == second.HostId
-                && gap + maxGap < Math.Max(first.Thickness, second.Thickness);
-            if (gap <= maxGap || sameHostRecess)
+            bool sameHost = first.HostId != 0 && first.HostId == second.HostId;
+            bool close = gap <= maxGap
+                || (sameHost && gap + maxGap < Math.Max(first.Thickness, second.Thickness));
+            if (!close)
             {
-                int drop = Beats(first, second) ? i + 1 : i;
-                order.RemoveAt(drop);
+                i++;
+                continue;
+            }
+
+            if (sameHost && IsEndFace(first, maxGap) && IsEndFace(second, maxGap))
+            {
+                order.RemoveAt(i + 1);
+                order.RemoveAt(i);
                 if (i > 0)
                 {
                     i--;
@@ -45,12 +53,20 @@ internal readonly record struct DimensionFacePick(
                 continue;
             }
 
-            i++;
+            int drop = Beats(first, second) ? i + 1 : i;
+            order.RemoveAt(drop);
+            if (i > 0)
+            {
+                i--;
+            }
         }
 
         order.Sort();
         return order;
     }
+
+    private static bool IsEndFace(DimensionFacePick face, double maxGap) =>
+        face.FaceLength <= face.Thickness + maxGap;
 
     private static bool Beats(DimensionFacePick left, DimensionFacePick right)
     {

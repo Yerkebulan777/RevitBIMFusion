@@ -168,6 +168,32 @@ public class DimensionFacePickTests
         Assert.Equal([0, 1], DimensionFacePick.Select(faces, Gap));
     }
 
+    [Fact]
+    public void SameHostNotchEndFacesAreDropped()
+    {
+        DimensionFacePick[] faces =
+        [
+            Face(along: 0, thickness: 200, length: 200, hostId: 7),
+            Face(along: 1000, thickness: 200, length: 200, hostId: 7),
+            Face(along: 1050, thickness: 200, length: 200, hostId: 7),
+            Face(along: 4000, thickness: 200, length: 200, hostId: 7),
+        ];
+
+        Assert.Equal([0, 3], DimensionFacePick.Select(faces, Gap));
+    }
+
+    [Fact]
+    public void SameHostNotchPairDropsBoth()
+    {
+        DimensionFacePick[] faces =
+        [
+            Face(along: 0, thickness: 200, length: 200, hostId: 7),
+            Face(along: 50, thickness: 200, length: 200, hostId: 7),
+        ];
+
+        Assert.Empty(DimensionFacePick.Select(faces, Gap));
+    }
+
     private static DimensionFacePick Face(double along, double thickness, double length, long hostId = 0) =>
         new(thickness, length, along, hostId);
 }
