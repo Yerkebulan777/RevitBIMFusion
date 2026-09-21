@@ -469,7 +469,7 @@ internal static class RoomBoundaryFilter
         return line.Side == SideKind.Large && other.Side == SideKind.Main && sameLength;
     }
 
-    // 5.5 Длина/вес. Invisible всегда (MinLength = ∞).
+    // 5.5 Длина/вес. Insulation не снимаем (порог 0). Invisible всегда (MinLength = ∞).
     private static void DropShortByWeight(LineFacts[] facts, bool[] drop)
     {
         for (int index = 0; index < facts.Length; index++)

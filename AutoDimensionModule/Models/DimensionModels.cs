@@ -5,16 +5,15 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Models;
 
 // Порядок = приоритет при мерже: вес группы — минимум по сегментам (DimLine.ResolveWeight).
-// RoomHole после Finish: грань реальной стены/отделки в смерженной группе побеждает дыру;
+// Insulation → RoomHole → Wall: утеплитель и дыра в смерженной группе побеждают стену;
 // чистые дыры (и дыра с Auxiliary/Invisible) остаются RoomHole для hole-пар (шаг 7, pure-проверка по сегментам).
 internal enum BoundaryWeight
 {
     Insulation = 0,
-    Wall = 1,
-    Finish = 2,
-    RoomHole = 3,
-    Auxiliary = 4,
-    Invisible = 5,
+    RoomHole = 1,
+    Wall = 2,
+    Auxiliary = 3,
+    Invisible = 4,
 }
 
 internal static class BoundaryWeightExtensions
@@ -22,12 +21,21 @@ internal static class BoundaryWeightExtensions
     public static double MinLengthMmForWeight(this BoundaryWeight weight)
         => weight switch
         {
-            BoundaryWeight.Insulation => DimensionThresholds.InsulationMinLengthMm,
-            BoundaryWeight.Wall => DimensionThresholds.WallMinLengthMm,
-            BoundaryWeight.Finish => DimensionThresholds.FinishMinLengthMm,
+            BoundaryWeight.Insulation => 0, // 5.5 не снимает
             BoundaryWeight.RoomHole => DimensionThresholds.RoomHoleMinLengthMm,
+            BoundaryWeight.Wall => DimensionThresholds.WallMinLengthMm,
             BoundaryWeight.Auxiliary => DimensionThresholds.AuxiliaryMinLengthMm,
             _ => double.PositiveInfinity, // Invisible — всегда
+        };
+
+    public static Color StageDebugColor(this BoundaryWeight weight)
+        => weight switch
+        {
+            BoundaryWeight.Insulation => new Color(0, 200, 255),
+            BoundaryWeight.RoomHole => new Color(255, 140, 0),
+            BoundaryWeight.Wall => new Color(0, 90, 220),
+            BoundaryWeight.Auxiliary => new Color(170, 80, 255),
+            _ => new Color(255, 0, 0),
         };
 }
 

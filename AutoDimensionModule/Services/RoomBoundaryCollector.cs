@@ -90,8 +90,8 @@ internal static class RoomBoundaryCollector
     // Обход IFC-петель: (0) закрытие разрывов (вставка / угол / середина) до ElementId;
     // (1) тесселляция + полигон (площадь → внешний = max |area|); RegisterRoomPolygon;
     // (2) квадрат 150×150 мм на секущей плана (View Range Cut Plane), центр = середина
-    // → видимый элемент OST_Walls / OST_StructuralColumns (кэш прогона, шаг 2.5). Без ElementId
-    // и длина ≤ BoundaryNoIdSkipMaxMm — сегмент не создаётся; длиннее → вес Invisible → отсев на стадии 07.
+    // → видимый элемент OST_Walls / OST_StructuralColumns (кэш прогона, шаг 2.5).
+    // Без ElementId длиннее порога сбора → Invisible.
     private static void ProcessRoom(CollectState state, Room room, SpatialElementBoundaryOptions boundaryOptions)
     {
         var roomRef = new RoomRef(
@@ -101,24 +101,24 @@ internal static class RoomBoundaryCollector
 
         IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, boundaryOptions, cleanCurves: true) ?? Array.Empty<CurveLoop>();
 
-        var loopBuffers = new List<(List<(IList<XYZ> Points, XYZ Midpoint, double LengthMm)> Curves, List<XYZ> Polygon, double AbsArea)>(curveLoops.Count);
+        var loopBuffers = new List<(List<(IList<XYZ> Points, XYZ Midpoint)> Curves, List<XYZ> Polygon, double AbsArea)>(curveLoops.Count);
 
         foreach (CurveLoop curveLoop in curveLoops)
         {
             var polygon = new List<XYZ>();
-            var curves = new List<(IList<XYZ> Points, XYZ Midpoint, double LengthMm)>();
+            var curves = new List<(IList<XYZ> Points, XYZ Midpoint)>();
 
             foreach (Curve curve in CloseIfcLoop(curveLoop, state.CutElevation))
             {
                 IList<XYZ> points = curve.Tessellate();
                 AppendPolygonPoints(points, polygon);
 
-                double lengthMm = UnitManager.FootToWholeMm(curve.ApproximateLength);
-                if (lengthMm >= DimensionThresholds.PreMergeMinSegmentLengthMm)
+                if (UnitManager.FootToWholeMm(curve.ApproximateLength) <= DimensionThresholds.PreMergeMinSegmentLengthMm)
                 {
-                    XYZ midpoint = curve.Evaluate(0.5, true);
-                    curves.Add((points, midpoint, lengthMm));
+                    continue;
                 }
+
+                curves.Add((points, curve.Evaluate(0.5, true)));
             }
 
             double absArea = AbsPolygonArea(polygon);
@@ -157,25 +157,14 @@ internal static class RoomBoundaryCollector
 
         for (int idx = 0; idx < loopBuffers.Count; idx++)
         {
-            (List<(IList<XYZ> Points, XYZ Midpoint, double LengthMm)> curves, _, _) = loopBuffers[idx];
+            (List<(IList<XYZ> Points, XYZ Midpoint)> curves, _, _) = loopBuffers[idx];
 
             bool isHole = idx != outerIndex;
 
             for (int curveIndex = 0; curveIndex < curves.Count; curveIndex++)
             {
-                (IList<XYZ> points, XYZ midpoint, double lengthMm) = curves[curveIndex];
-                ElementId resolvedId = lengthMm >= DimensionThresholds.BoundaryIdPlanProbeMinSegmentLengthMm
-                    ? state.Probe.Resolve(midpoint, points)
-                    : ElementId.InvalidElementId;
-
-                if (resolvedId == ElementId.InvalidElementId)
-                {
-                    if (lengthMm <= DimensionThresholds.BoundaryNoIdSkipMaxMm)
-                    {
-                        continue;
-                    }
-                }
-
+                (IList<XYZ> points, XYZ midpoint) = curves[curveIndex];
+                ElementId resolvedId = state.Probe.Resolve(midpoint, points);
                 BoundaryWeight weight = ResolveWeight(state, resolvedId, isHole);
 
                 // Контур 02 DIM Finish показывает грань как есть — отсева по видимости на шаге 2 нет.
@@ -226,7 +215,7 @@ internal static class RoomBoundaryCollector
             XYZ start = points[idx];
             XYZ end = points[idx + 1];
 
-            if (start.IsAlmostEqualTo(end))
+            if (UnitManager.FootToWholeMm(start.DistanceTo(end)) <= DimensionThresholds.PreMergeMinSegmentLengthMm)
             {
                 continue;
             }

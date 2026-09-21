@@ -5,9 +5,9 @@
 | Кнопка | Стоп | На виде |
 |---|---|---|
 | **AutoDIM 1** | периметр до offset 1000 мм | синие `DetailLine` (`11 DIM Stage`) |
-| **AutoDIM 2** | IFC и локальный merge | синие линии отделки |
-| **AutoDIM 3** | + inward-offset и дотяг | синие offset-линии |
-| **AutoDIM 4** | + общий merge | синие смерженные линии |
+| **AutoDIM 2** | IFC и локальный merge | `DetailLine` по весу (Invisible красный) |
+| **AutoDIM 3** | + inward-offset и дотяг | те же цвета по весу |
+| **AutoDIM 4** | + общий merge | те же цвета по весу |
 | **AutoDIM 5** | hole-пары, фильтр, Id, размеры | как раньше; диалог типов H/V |
 
 1–4 диалог не открывают. Предыдущие `11 DIM *` снимаются. Существующие линейные размеры снимаются сразу после CutZ. На 2–4 периметр не рисуется, collection видимых элементов не выполняется. Room Bounding не включается: топология помещений берётся из проекта как есть. Линии периметра и помещений — один record `DimLine` (`DimensionModels`): комнаты держат ось и сегменты, периметр — `Geometry` после `CreateBound` / `CreateOffset`.
@@ -19,7 +19,7 @@
 - В Debug — AABB эталона текста (`11 DIM Proxy`, вес 5).
 - Выделение элементов наружного периметра.
 
-Результат **AutoDIM 1–4**: снятие существующих линейных размеров (как Policy: locked/Grid остаются) и синие линии этапа (`11 DIM Stage`).
+Результат **AutoDIM 1–4**: снятие существующих линейных размеров (как Policy: locked/Grid остаются) и линии этапа (`11 DIM Stage`). AutoDIM 1 — синие. AutoDIM 2–4 — цвет по `BoundaryWeight`: Insulation голубой, RoomHole оранжевый, Wall синий, Auxiliary фиолетовый, Invisible красный.
 
 Итог раскладки (`LabelApply.Summarize` → `ToDimensionResult`) остаётся честным: вид — `Succeeded` / `Partial` / abort. `DimensionResult.Partial` при этом `IsSuccess = true`: TX размеров закоммичена, команда ленты возвращает `Result.Succeeded`, без error report. `Result.Failed` — только `Failure`. `Result.Cancelled` — отмена диалога.
 
@@ -42,7 +42,7 @@ CutZ (все кнопки). Диалог H/V — только AutoDIM 5.
    └── AutoDIM 2: IFC + локальный merge
    └── AutoDIM 3: + offset и дотяг
    └── AutoDIM 4: + общий merge
-   └── 2–4: TX синих линий, выход (без hole-пар, фильтра, Id)
+   └── 2–4: TX линий по весу, выход (без hole-пар, фильтра, Id)
 
 4. AutoDIM 5 (`TransactionGroup` + два TX)
    └── hole-пары → фильтр → Attach Id

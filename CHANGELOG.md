@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - AutoDIM no longer enables wall Room Bounding; room contours are taken from the project as-is.
+- AutoDIM 2–4 draw room stage lines by `BoundaryWeight` (Invisible red). Collection drops IFC curves and tessellated chords ≤ 100 mm; longer segments without ElementId stay Invisible until AutoDIM 5.
+- AutoDIM 5 step 5.5 min lengths: Insulation kept always, RoomHole/Wall 500 mm, Auxiliary 5000 mm; Invisible dropped always. Merge priority is Insulation → RoomHole → Wall → Auxiliary.
+- AutoDIM folds former `Finish` weight into `Wall` (groups «Отделка»/«Фасады»). Unlabeled walls ≤ 50 mm thick resolve as `Insulation`.
 - Export **DATA** writes FOP `{RevitFileName}.txt` into `08_DATA` before Markdown (Worker fresh-skip needs both). FOP lives in `DrawingExportModule`; the standalone `ProjectParametersExportModule` project is gone. `DataExportProcessor` owns FOP and Markdown construction.
 - Streamlined project documentation across all modules with strict language separation (English root, Russian module guides).
 - MSI is per-user and installs to `%APPDATA%\Autodesk\Revit\Addins\<year>\` — the same folder as F5 deploy and uninstall. A leftover `%ProgramData%` `.addin` is removed on install so Revit does not dual-load.

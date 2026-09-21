@@ -7,7 +7,6 @@ namespace AutoDimensionModule.Services;
 
 internal static class BoundaryWeightResolver
 {
-    public const string InsulationGroup = "Утеплители";
     public const string CurtainGroup = "Витражи";
 
     private static readonly ElementId _roomSeparationCategoryId = new(BuiltInCategory.OST_RoomSeparationLines);
@@ -21,8 +20,8 @@ internal static class BoundaryWeightResolver
         ("Стены наружные", BoundaryWeight.Wall),
         ("Стены внутренние", BoundaryWeight.Wall),
         ("Перегородки", BoundaryWeight.Wall),
-        ("Отделка", BoundaryWeight.Finish),
-        ("Фасады", BoundaryWeight.Finish),
+        ("Отделка", BoundaryWeight.Wall),
+        ("Фасады", BoundaryWeight.Wall),
         (CurtainGroup, BoundaryWeight.Auxiliary),
         ("Временные конструкции", BoundaryWeight.Auxiliary),
         ("Колонны монолитные", BoundaryWeight.Auxiliary),
@@ -76,7 +75,7 @@ internal static class BoundaryWeightResolver
         return false;
     }
 
-    // Витраж не отдаёт Wall.Width; нулевая толщина — не отделка.
+    // Витраж не отдаёт Wall.Width; нулевая толщина — Auxiliary.
     private static BoundaryWeight WeightFromWallThickness(Wall wall)
     {
         if (IsCurtain(wall))
@@ -85,10 +84,18 @@ internal static class BoundaryWeightResolver
         }
 
         double widthMm = UnitManager.FootToWholeMm(wall.Width);
-        return widthMm <= 0
-            ? BoundaryWeight.Auxiliary
-            : widthMm <= DimensionThresholds.FinishWallMaxWidthMm
-            ? BoundaryWeight.Finish
-            : widthMm <= DimensionThresholds.WallByWidthMaxMm ? BoundaryWeight.Wall : BoundaryWeight.Auxiliary;
+        if (widthMm <= 0)
+        {
+            return BoundaryWeight.Auxiliary;
+        }
+
+        if (widthMm <= DimensionThresholds.InsulationByWidthMaxMm)
+        {
+            return BoundaryWeight.Insulation;
+        }
+
+        return widthMm <= DimensionThresholds.WallByWidthMaxMm
+            ? BoundaryWeight.Wall
+            : BoundaryWeight.Auxiliary;
     }
 }

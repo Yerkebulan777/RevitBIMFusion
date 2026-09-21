@@ -13,7 +13,7 @@ internal static class RoomLineWallExtender
     private static readonly double MinHalfWidthFt = UnitManager.MmToFoot(DimensionThresholds.WallReachMinWidthMm) / 2.0;
 
     // Стадия 03 — до общего merge (шаг 6): дотягивание концов до стены/Grid.
-    // Только Insulation / Wall / Finish / RoomHole; Auxiliary и Invisible без дотяга
+    // Только Insulation / RoomHole / Wall; Auxiliary и Invisible без дотяга
     // (длина/вес — стадия 07). RoomHole — по правилам Grid-приоритета шага 7.
     // Targets собирает RoomBoundaryPipeline.Build один раз на прогон (с HolePairResolver).
     public static List<DimLine> Extend(
@@ -36,7 +36,7 @@ internal static class RoomLineWallExtender
                 minReach = min.Distance;
                 maxReach = max.Distance;
             }
-            else if (line.Weight is BoundaryWeight.Insulation or BoundaryWeight.Wall or BoundaryWeight.Finish)
+            else if (line.Weight is BoundaryWeight.Insulation or BoundaryWeight.Wall)
             {
                 (minReach, maxReach) = ResolveWallReach(line, wallAxes);
             }

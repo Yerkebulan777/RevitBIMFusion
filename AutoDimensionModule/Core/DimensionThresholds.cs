@@ -60,9 +60,9 @@ internal static class DimensionThresholds
 
     // Min толщина стены-цели дотяга шага 3 и hole-пар (шаг 7).
     public const double WallReachMinWidthMm = 100.0;
-    // Fallback веса внешнего контура (2.5a), если «Группа модели» не опознана: ≤ Finish → Finish,
+    // Fallback веса внешнего контура (2.5a), если «Группа модели» не опознана: ≤ порог → Insulation,
     // ≤ Wall → Wall, иначе / нулевая толщина / витраж → Auxiliary.
-    public const double FinishWallMaxWidthMm = 50.0;
+    public const double InsulationByWidthMaxMm = 50.0;
     public const double WallByWidthMaxMm = 150.0;
 
     // ── Finish-контур помещений + merge внутри комнаты ───────────────────────────────
@@ -80,12 +80,9 @@ internal static class DimensionThresholds
     // Шаг 2.5: сторона квадратного пробника ElementId в плане. Центр = середина IFC-сегмента,
     // Z = секущая Cut Plane. Хосты — Walls / Columns активного вида.
     public const double BoundaryIdPlanProbeSizeMm = 150.0;
-    public const double BoundaryIdPlanProbeMinSegmentLengthMm = 50.0;
-    // В сборе (шаг 2): IFC-кривая с ApproximateLength короче порога не становится сегментом (мелкие
-    // ступени контура, мусор). На стадии 02 по видимости ничего не снимается.
-    public const double PreMergeMinSegmentLengthMm = 25.0;
-    // Шаг 2.5: кривая без ElementId и длиной ≤ порога не становится сегментом и не логируется.
-    public const double BoundaryNoIdSkipMaxMm = 50.0;
+    // Сбор (шаг 2): IFC-кривая и тесселированная хорда ≤ порога не становятся сегментом.
+    // Без ElementId длиннее порога → Invisible (отсев на стадии 07). На шаге 2 по видимости не снимаем.
+    public const double PreMergeMinSegmentLengthMm = 100.0;
     // Разрыв IFC-петли (стык конец→начало соседней кривой, включая последнюю с первой).
     // Угол Г закрывается всегда (дотяг до пересечения). Иначе: больше порога — вставить ребро;
     // меньше — коллинеарные на середину зазора.
@@ -95,11 +92,10 @@ internal static class DimensionThresholds
 
     // ── Стадия 07 / шаг 5: 5.2 Shared → 5.3 Nested → 5.4 Extra малой → 5.5 длина-вес ──
 
-    // 5.5 Min длина линии по весу — после 5.2–5.4. Invisible — PositiveInfinity, отсекается всегда.
-    public const double InsulationMinLengthMm = 50.0;
-    public const double WallMinLengthMm = 150.0;
-    public const double FinishMinLengthMm = 300.0;
+    // 5.5 Min длина линии по весу — после 5.2–5.4.
+    // Insulation не в таблице (порог 0). Invisible — PositiveInfinity, отсекается всегда.
     public const double RoomHoleMinLengthMm = 500.0;
+    public const double WallMinLengthMm = 500.0;
     public const double AuxiliaryMinLengthMm = 5000.0;
 
     // 5.4 Extra: малая комната по IsoperimetricAreaFtSq доминанты. Габарит (самая длинная
@@ -123,7 +119,7 @@ internal static class DimensionThresholds
 
     // ── Дотягивание концов до стены (шаг 3) ────────────────────────────────────────
 
-    // Порог дотяга конца до оси стены для Insulation/Wall/Finish — доля длины самой линии (L/2).
+    // Порог дотяга конца до оси стены для Insulation/Wall — доля длины самой линии (L/2).
     // RoomHole — без порога, цель выбирает RoomHoleGridReach (Grid первична, стена — fallback).
     // Auxiliary и Invisible на шаге 3 не дотягиваются.
     public const double WallReachLengthFactor = 0.5;

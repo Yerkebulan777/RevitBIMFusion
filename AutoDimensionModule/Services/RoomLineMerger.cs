@@ -40,7 +40,7 @@ internal static class RoomLineMerger
         return localMerged;
     }
 
-    // Invisible до стадии 07; склейка с Insulation (enum 0) первыми.
+    // Invisible до стадии 07; склейка с Insulation (enum 0), затем RoomHole, затем Wall.
     public static List<DimLine> Merge(IReadOnlyList<DimLine> rawLines)
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(rawLines);

@@ -13,8 +13,6 @@ public static class PlanDimensionCoordinator
 {
     internal const string StageDebugStyleName = "11 DIM Stage";
 
-    private static readonly Color _stageLineColor = new(0, 0, 255);
-
 #if DEBUG
     private static readonly string[] _debugStyleNames = [StageDebugStyleName, .. DimensionTextLayoutSession.DebugStyleNames];
 #else
@@ -110,16 +108,17 @@ public static class PlanDimensionCoordinator
                     doc,
                     view,
                     perimeterLines.Select(static line => line.RequireGeometry()),
+                    new Color(0, 0, 255),
                     "Не удалось зафиксировать линии периметра.");
         }
 
         List<DimLine> roomLines = DimensionRunProfile.Time(
             "RoomBoundaryPipeline",
             () => RoomBoundaryPipeline.Build(view, hosts, stop));
-        return DrawStageLines(
+        return DrawRoomStageLines(
             doc,
             view,
-            RoomGeometry(roomLines),
+            roomLines,
             "Не удалось зафиксировать линии помещений.");
     }
 
@@ -243,34 +242,63 @@ public static class PlanDimensionCoordinator
         Document doc,
         ViewPlan view,
         IEnumerable<Line> lines,
+        Color color,
         string failureMessage)
-    {
-        bool committed = TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
+        => CommitStageLines(doc, view, failureMessage, () =>
         {
-            DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: _debugStyleNames);
             DebugLineHelper.PlanDebugLineAppearance appearance = DebugLineHelper.CreateAppearance(
                 view,
                 StageDebugStyleName,
-                _stageLineColor,
+                color,
                 lineWeight: 5);
             foreach (Line line in lines)
             {
                 DebugLineHelper.TryDraw(doc, view, line, appearance);
             }
         });
+
+    private static DimensionResult DrawRoomStageLines(
+        Document doc,
+        ViewPlan view,
+        IReadOnlyList<DimLine> lines,
+        string failureMessage)
+        => CommitStageLines(doc, view, failureMessage, () =>
+        {
+            var appearances = new Dictionary<BoundaryWeight, DebugLineHelper.PlanDebugLineAppearance>();
+            foreach (DimLine line in lines)
+            {
+                if (line.TryToLine(PlanDimensionSettings.CutZ) is not Line geometry)
+                {
+                    continue;
+                }
+
+                if (!appearances.TryGetValue(line.Weight, out DebugLineHelper.PlanDebugLineAppearance appearance))
+                {
+                    appearance = DebugLineHelper.CreateAppearance(
+                        view,
+                        StageDebugStyleName,
+                        line.Weight.StageDebugColor(),
+                        lineWeight: 5);
+                    appearances[line.Weight] = appearance;
+                }
+
+                DebugLineHelper.TryDraw(doc, view, geometry, appearance);
+            }
+        });
+
+    private static DimensionResult CommitStageLines(
+        Document doc,
+        ViewPlan view,
+        string failureMessage,
+        Action draw)
+    {
+        bool committed = TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
+        {
+            DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: _debugStyleNames);
+            draw();
+        });
         return committed
             ? DimensionResult.Success()
             : DimensionResult.Failure(failureMessage);
-    }
-
-    private static IEnumerable<Line> RoomGeometry(IReadOnlyList<DimLine> lines)
-    {
-        foreach (DimLine line in lines)
-        {
-            if (line.TryToLine(PlanDimensionSettings.CutZ) is Line geometry)
-            {
-                yield return geometry;
-            }
-        }
     }
 }
