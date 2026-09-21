@@ -1,7 +1,7 @@
-using ProjectParametersExportModule.Models;
+using DrawingExportModule.Models;
 using System.Text;
 
-namespace ProjectParametersExportModule.Services;
+namespace DrawingExportModule.Services;
 
 internal static class FopSerializer
 {

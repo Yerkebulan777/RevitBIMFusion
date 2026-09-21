@@ -1,4 +1,4 @@
-namespace ProjectParametersExportModule.Services;
+namespace DrawingExportModule.Services;
 
 internal static class FamilyTypeDataCategoryReader
 {

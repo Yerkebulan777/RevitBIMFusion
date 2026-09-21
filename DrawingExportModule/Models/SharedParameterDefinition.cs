@@ -1,4 +1,4 @@
-namespace ProjectParametersExportModule.Models;
+namespace DrawingExportModule.Models;
 
 internal sealed record SharedParameterDefinition(
     Guid Guid,

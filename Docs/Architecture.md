@@ -10,8 +10,7 @@ RevitBIMFusion.sln
 ├── RevitUtils/                     Инфраструктура: стабилизационные хелперы Revit API
 ├── DrawingExportModule/            Модуль: экспорт (PDF, DWG, NWC, IFC, DATA)
 ├── WorkerBridge/                   Модуль: интеграция с оркестратором (TaskFile / ResultFile XML)
-├── AutoDimensionModule/            Модуль: авторазмеры на планах этажей
-└── ProjectParametersExportModule/  Модуль: экспорт общих параметров в ФОП
+└── AutoDimensionModule/            Модуль: авторазмеры на планах этажей
 
 Installer/                          Per-user MSI (WiX 4); не в .sln — Release хоста собирает MSI
 ```
@@ -19,7 +18,7 @@ Installer/                          Per-user MSI (WiX 4); не в .sln — Relea
 | Категория | Проект | Назначение |
 |---|---|---|
 | **Host** | `RevitBIMFusion` | `IExternalApplication`, лента, Composition Root |
-| **Modules** | `DrawingExportModule`, `WorkerBridge`, `AutoDimensionModule`, `ProjectParametersExportModule` | Прикладная функциональность плагина |
+| **Modules** | `DrawingExportModule`, `WorkerBridge`, `AutoDimensionModule` | Прикладная функциональность плагина |
 | **Infra** | `CommonUtils`, `GeometryUtils`, `RevitUtils` | Стабилизационные и вспомогательные библиотеки без бизнес-логики |
 | **Setup** | `Installer` | Подписанный MSI на год Revit: `%APPDATA%\Autodesk\Revit\Addins\<year>\` |
 
@@ -57,10 +56,9 @@ public sealed class ExportPdfCommand : RevitApplicationCommand<ExportPdfHandler>
 
 ## Модули системы
 
-- **`DrawingExportModule`:** экспорт видов и листов в форматы PDF, DWG, NWC, IFC, DATA. Доступен интерактивно через ленту (выпадающее меню «EXPORT») и в фоновом режиме через WorkerBridge. Алгоритмы и пути: [`Docs/Export.md`](Export.md).
+- **`DrawingExportModule`:** экспорт PDF, DWG, NWC, IFC, DATA (лента «EXPORT» и WorkerBridge). Алгоритм и пути: [`Docs/Export.md`](Export.md).
 - **`WorkerBridge`:** адаптер фонового выполнения задач по XML-контракту (`TaskFile` / `ResultFile`). Контракт: [`Docs/BimPluginContract.md`](BimPluginContract.md).
 - **`AutoDimensionModule`:** авторазмеры на планах этажа; лента AutoDIM 1–5. Алгоритмы: [`Docs/AutoDimension.md`](AutoDimension.md).
-- **`ProjectParametersExportModule`:** выгрузка общих параметров проекта в стандартный текстовый файл ФОП Revit. Отдельной команды нет: вызывается из `DataExportProcessor` перед Markdown.
 
 ---
 

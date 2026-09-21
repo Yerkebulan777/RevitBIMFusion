@@ -29,7 +29,7 @@ WorkerBridge: `Services/TaskExecutor.cs` — open RVT + export.
 
 ## Лента UI (Ribbon)
 
-- **Export** — pulldown «EXPORT» (лицо стабильно, формат — пункты списка PDF/DWG/NWC/IFC/DATA); активный документ → `ExportCommandHandler` → `ExportCoordinator` напрямую (без записи ResultFile). Пользователю — `ResultFileMapper`: успех — `TaskDialog` (`outputFiles` + `warningMessage`), сбой — `errorMessage` с префиксом пути к `.rvt`. **DATA** сначала пишет ФОП (`ProjectParametersExportModule`) в ту же папку `08_DATA`, затем Markdown.
+- **Export** — pulldown «EXPORT» (лицо стабильно, формат — пункты списка PDF/DWG/NWC/IFC/DATA); активный документ → `ExportCommandHandler` → `ExportCoordinator` напрямую (без записи ResultFile). Пользователю — `ResultFileMapper`: успех — `TaskDialog` (`outputFiles` + `warningMessage`), сбой — `errorMessage` с префиксом пути к `.rvt`. DATA — ФОП `.txt` и Markdown `.md` в `08_DATA`.
 - **AutoDIM 1–5** — active Floor Plan (Architectural, Project North); 1–4 синие линии этапов, 5 полный прогон с диалогом типов H/V, `AutoDimensionModule`. Только лента, не Worker.
 
 ## Обработка сбоев и headless-режим

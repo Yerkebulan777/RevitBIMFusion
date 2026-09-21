@@ -8,7 +8,7 @@ using System.Text;
 namespace DrawingExportModule.Services;
 
 /// <summary>Экспортирует агрегированный снимок модели Revit в Markdown для анализа.</summary>
-public sealed class ElementDataExporter(ILogger<ElementDataExporter> logger)
+internal sealed class ElementDataExporter(ILogger logger)
 {
     public void Export(Document doc, string outputPath)
     {

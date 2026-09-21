@@ -21,6 +21,12 @@ Full algorithms live in [`Docs/`](Docs) — here only the term, one-line meaning
 
 _Avoid (removed / not a seam):_ `DimensionClassSpans`, `TextLayoutEngine` / `LayoutShortGroups` (old first-fit); `LabelGroupSolver` / `LabelLayoutGroups`; `DimensionCreator` — pass-through place. Logic resides in TryCreate and text-layout Session (`LabelBatchLayout`).
 
+## Export
+
+| Term | Meaning | Canonical doc |
+|---|---|---|
+| **DATA export** | Shared-parameter FOP `.txt` then Markdown snapshot `.md` in `08_DATA`. External seam: `DataExportProcessor` (`IExportProcessor`). FOP and Markdown writers are internal implementation. | [`Docs/Export.md`](Docs/Export.md) |
+
 ## Foundation
 
 | Term | Meaning |

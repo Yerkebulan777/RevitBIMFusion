@@ -53,9 +53,9 @@
         <Compile Include="..\AutoDimensionModule\Services\PlanDimensionTypePreferences.cs" Link="Services\PlanDimensionTypePreferences.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionThresholds.cs" Link="Core\DimensionThresholds.cs" />
         <Compile Include="..\AutoDimensionModule\Models\RoomIsoperimetricArea.cs" Link="Models\RoomIsoperimetricArea.cs" />
-        <Compile Include="..\ProjectParametersExportModule\Models\SharedParameterDefinition.cs" Link="ProjectParametersExportModule\SharedParameterDefinition.cs" />
-        <Compile Include="..\ProjectParametersExportModule\Services\FopSerializer.cs" Link="ProjectParametersExportModule\FopSerializer.cs" />
-        <Compile Include="..\ProjectParametersExportModule\Services\FamilyTypeDataCategoryReader.cs" Link="ProjectParametersExportModule\FamilyTypeDataCategoryReader.cs" />
+        <Compile Include="..\DrawingExportModule\Models\SharedParameterDefinition.cs" Link="DrawingExportModule\SharedParameterDefinition.cs" />
+        <Compile Include="..\DrawingExportModule\Services\FopSerializer.cs" Link="DrawingExportModule\FopSerializer.cs" />
+        <Compile Include="..\DrawingExportModule\Services\FamilyTypeDataCategoryReader.cs" Link="DrawingExportModule\FamilyTypeDataCategoryReader.cs" />
     </ItemGroup>
 
 </Project>

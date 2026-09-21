@@ -3,16 +3,15 @@ using CommonUtils.FileSystem;
 using DrawingExportModule.Core;
 using DrawingExportModule.Services;
 using Microsoft.Extensions.Logging;
-using ProjectParametersExportModule.Services;
 
 namespace DrawingExportModule.Processors;
 
 /// <summary>Экспорт ФОП общих параметров, затем Markdown-снимка элементов.</summary>
-public sealed class DataExportProcessor(
-    ILogger<DataExportProcessor> logger,
-    ElementDataExporter exporter,
-    ProjectParameterFopExporter fopExporter) : IExportProcessor
+public sealed class DataExportProcessor(ILogger<DataExportProcessor> logger) : IExportProcessor
 {
+    private readonly ElementDataExporter exporter = new(logger);
+    private readonly ProjectParameterFopExporter fopExporter = new(logger);
+
     public ExportType Type => ExportType.Data;
 
     public ExportResult Execute(UIDocument uidoc, ExportRequest request)
@@ -21,7 +20,7 @@ public sealed class DataExportProcessor(
 
         string outputPath = request.OutputFilePath!;
         string fopPath = Path.ChangeExtension(outputPath, ExportRequest.DataFopExtension);
-        _ = fopExporter.Export(uidoc.Document, uidoc.Document.Application, fopPath);
+        fopExporter.Export(uidoc.Document, uidoc.Document.Application, fopPath);
         try
         {
             exporter.Export(uidoc.Document, outputPath);

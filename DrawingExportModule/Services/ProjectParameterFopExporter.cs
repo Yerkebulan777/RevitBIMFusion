@@ -1,18 +1,18 @@
 using Autodesk.Revit.ApplicationServices;
 using Autodesk.Revit.DB;
 using CommonUtils.FileSystem;
+using DrawingExportModule.Models;
 using Microsoft.Extensions.Logging;
-using ProjectParametersExportModule.Models;
 using System.Globalization;
 using System.Text;
 
-namespace ProjectParametersExportModule.Services;
+namespace DrawingExportModule.Services;
 
 /// <summary>Экспортирует общие параметры проекта в ФОП Revit.</summary>
-public sealed class ProjectParameterFopExporter(ILogger<ProjectParameterFopExporter> logger)
+internal sealed class ProjectParameterFopExporter(ILogger logger)
 {
     /// <summary>Сохраняет общие параметры проекта в проверенный Revit ФОП.</summary>
-    public ProjectParameterExportResult Export(Document document, Application application, string filePath)
+    public void Export(Document document, Application application, string filePath)
     {
         if (document is null)
         {
@@ -38,7 +38,7 @@ public sealed class ProjectParameterFopExporter(ILogger<ProjectParameterFopExpor
         try
         {
             File.WriteAllText(temporaryPath, FopSerializer.Serialize(definitions), FopSerializer.FileEncoding);
-            FopFileValidator.EnsureReadable(application, temporaryPath);
+            EnsureReadable(application, temporaryPath);
             File.Copy(temporaryPath, filePath, overwrite: true);
         }
         finally
@@ -47,7 +47,25 @@ public sealed class ProjectParameterFopExporter(ILogger<ProjectParameterFopExpor
         }
 
         logger.LogInformation("Экспортирован ФОП с {ParameterCount} параметрами в {FilePath}", definitions.Count, filePath);
-        return new ProjectParameterExportResult(definitions.Count, filePath);
+    }
+
+    private static void EnsureReadable(Application application, string filePath)
+    {
+        string originalPath = application.SharedParametersFilename;
+
+        try
+        {
+            application.SharedParametersFilename = filePath;
+
+            if (application.OpenSharedParameterFile() is null)
+            {
+                throw new InvalidOperationException("Revit не распознал сформированный ФОП.");
+            }
+        }
+        finally
+        {
+            application.SharedParametersFilename = originalPath;
+        }
     }
 
     private static IReadOnlyList<SharedParameterDefinition> CollectDefinitions(Document document, IReadOnlyDictionary<Guid, string> sourceDataCategories)

@@ -38,11 +38,12 @@ ExportCommandHandler ──┴→ ExportCoordinator.Export → CannotExport → 
 | `Processors/DwgExportProcessor.cs` | DWG: прямой экспорт сохраняет абсолютные ссылки на картинки; первая ошибка → остановка → `FileCleaner.TryDeleteDirectory` для всей итоговой папки; fresh skip требует `.rbf-dwg-export-complete`; причины и ограничения — `Docs/Export.md` |
 | `Processors/NwcExportProcessor.cs` | NWC через `NwcViewService` (3D-вид) → `{Base}/05_NWC/{RevitFileName}.nwc` |
 | `Processors/IfcExportProcessor.cs` | IFC2x3 в транзакции → `{Base}/07_IFC/{RevitFileName}.ifc` |
-| `Processors/DataExportProcessor.cs` | Сначала ФОП (`ProjectParameterFopExporter`) → `{Base}/08_DATA/{RevitFileName}.txt`, затем Markdown: листы `GetSheetModels` (Project Browser) + снимок элементов → `{RevitFileName}.md` |
+| `Processors/DataExportProcessor.cs` | DATA: сам создаёт FOP и Markdown → `{Base}/08_DATA/{RevitFileName}.txt` затем `.md` |
 | `Services/SheetExportService.cs` | `ExportSheets` — пакетный цикл листов (стоп на первой ошибке, ошибки в `Errors` + лог), `BuildIncompleteBatchMessage` |
 | `Services/PdfFilesMerger.cs` | Merge PDF в порядке `GetSheetModels` (Project Browser / `SheetBrowserSorter`), закладки `ExportName` |
 | `Services/NwcViewService.cs` | 3D-вид для NWC (reuse при точном совпадении имени, cleanup при неудаче) |
-| `Services/ElementDataExporter.cs` | DATA: таблица листов `GetSheetModels` + категории → (категория, тип) → параметры, Markdown |
+| `Services/ProjectParameterFopExporter.cs` | DATA: ФОП общих параметров |
+| `Services/ElementDataExporter.cs` | DATA: Markdown — листы Project Browser + снимок элементов |
 | `Infrastructure/VirtualPrinterQueue.cs` | Мьютексы `Global\VirtualPrinter{Имя}`, случайный старт сканирования, ожидание 5 мин |
 | `Infrastructure/SheetFormatGrouper.cs` | ГОСТ/ISO A0–A4 + удлинённые, допуск 3 мм, группы (формат, ориентация) |
 | `Infrastructure/PrintSettingsManager.cs`, `PaperSizeManager.cs` | Настройка печати и размера бумаги принтера |

@@ -67,7 +67,7 @@ Revit экспортирует растровые изображения отд�
 
 - **NWC (`NwcExportProcessor`):** создаёт или переиспользует специальный 3D-вид `3DNavisView` (детализация Fine, тонированный с рёбрами, скрыты массы и служебные элементы с префиксом `#`). Экспорт в `{Base}/05_NWC/{relative}/{RevitFileName}.nwc`.
 - **IFC (`IfcExportProcessor`):** схема `IFC2x3`. Выполняется строго внутри открытой транзакции (`Transaction Start → Export → Commit`). Файл сохраняется в `{Base}/07_IFC/{relative}/{RevitFileName}.ifc`.
-- **DATA (`DataExportProcessor`):** сначала ФОП общих параметров проекта (`ProjectParameterFopExporter`) в `{Base}/08_DATA/{relative}/{RevitFileName}.txt`, затем сбор таблицы валидных листов Project Browser + снимок параметров элементов модели. Запись Markdown-отчёта в `{Base}/08_DATA/{relative}/{RevitFileName}.md`. `outputFiles` / `ExportResult` — путь к `.md`.
+- **DATA (`DataExportProcessor`):** ФОП общих параметров → `{Base}/08_DATA/{relative}/{RevitFileName}.txt`, затем таблица листов Project Browser + снимок параметров → `{RevitFileName}.md`. `outputFiles` / `ExportResult` — путь к `.md`.
 
 ---
 

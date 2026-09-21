@@ -4,7 +4,6 @@ using DrawingExportModule.Core;
 using DrawingExportModule.Infrastructure;
 using DrawingExportModule.Processors;
 using DrawingExportModule.Services;
-using ProjectParametersExportModule.Services;
 using RevitBIMFusion.Commands;
 using WorkerBridge.Commands;
 using WorkerBridge.Core;
@@ -42,8 +41,6 @@ public static class AppServices
 
         var ifcProcessor = new IfcExportProcessor(LoggerFactory.CreateLogger<IfcExportProcessor>());
 
-        var dataExporter = new ElementDataExporter(LoggerFactory.CreateLogger<ElementDataExporter>());
-
         var paperSizeManager = new PaperSizeManager(LoggerFactory.CreateLogger<PaperSizeManager>());
 
         var sheetExportService = new SheetExportService(LoggerFactory.CreateLogger<SheetExportService>());
@@ -52,10 +49,7 @@ public static class AppServices
 
         var nwcProcessor = new NwcExportProcessor(LoggerFactory.CreateLogger<NwcExportProcessor>(), nwcViewService);
 
-        var dataProcessor = new DataExportProcessor(
-            LoggerFactory.CreateLogger<DataExportProcessor>(),
-            dataExporter,
-            new ProjectParameterFopExporter(LoggerFactory.CreateLogger<ProjectParameterFopExporter>()));
+        var dataProcessor = new DataExportProcessor(LoggerFactory.CreateLogger<DataExportProcessor>());
 
         var dwgProcessor = new DwgExportProcessor(LoggerFactory.CreateLogger<DwgExportProcessor>(), sheetExportService);
 

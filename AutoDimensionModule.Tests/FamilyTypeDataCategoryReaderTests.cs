@@ -1,4 +1,4 @@
-using ProjectParametersExportModule.Services;
+using DrawingExportModule.Services;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
