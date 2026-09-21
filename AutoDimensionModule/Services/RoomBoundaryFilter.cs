@@ -393,7 +393,7 @@ internal static class RoomBoundaryFilter
         return false;
     }
 
-    // Extra внутри встречной линии: два inward-offset + стена часто > NestedOppositeMaxGapMm.
+    // Extra внутри встречной линии: два inward-offset + стена.
     private static bool IsExtraInsideOpposite(
         LineFacts[] facts,
         bool[] drop,

@@ -78,7 +78,7 @@ CutZ (все кнопки). Диалог H/V — только AutoDIM 5.
 
 ---
 
-## Критичные требования Revit API
+## Критично: Revit API раскладки текста
 
 ### Существующие размеры (`ExistingLinearDimensionPolicy.Apply`)
 - Сразу после CutZ `PreparePlan` анализирует существующие линейные размеры: заблокированные (`IsLocked`) или содержащие больше осей Grid, чем других ссылок, сохраняются, а их текст добавляется в карту препятствий раскладки. Остальные незаблокированные размеры удаляются. Collection видимых элементов — только перед периметром (AutoDIM 1 и 5). На AutoDIM 5 сохранённые Outline передаются в сессию раскладки; повторно Policy в TX Create не вызывается.
@@ -94,7 +94,7 @@ CutZ (все кнопки). Диалог H/V — только AutoDIM 5.
 - Пока выноска на типе выключена, Revit возвращает off-line `TextPosition` на линию размера.
 - Во время Apply прочие настройки типа (`DIM_LEADER_TYPE`, `DIM_LEADER_DISPLAY_CONDITION`, shoulder, стрелка) не меняются. Перед каждым off-line сегментом идемпотентно повторяется только `DIM_LEADER = 1` — ядро может сбросить флаг; кешировать по типу нельзя.
 - Create и Apply — отдельные TX внутри `TransactionGroup`: поиск (`LabelBatchLayout`) идёт между ними, без открытой транзакции и без явного `Document.Regenerate`. Поиск не режется по времени: у каждой короткой подписи свой лимит слотов (`LabelSearchRange.All.CandidateCap`). Сбой записи откатывает группу (Create + Apply). Неразрешимые подписи остаются на штатной позиции после Create — `ResetTextPosition` не вызывается.
-- Успех раскладки (`LabelViewApplyResult.Succeeded`) — только `AppliedValidated` всех целевых компонент. Прогноз полки (`LeaderPathVerified`) API цепочки не подтверждает и на итог вида не влияет. `DimensionResult.Partial` имеет `IsSuccess = true`, чтобы команда ленты не вернула `Result.Failed`.
+- Успех раскладки (`LabelViewApplyResult.Succeeded`) — только `AppliedValidated` всех целевых компонент. Нативный путь полки API цепочки не подтверждает и на итог вида не влияет. `DimensionResult.Partial` имеет `IsSuccess = true`, чтобы команда ленты не вернула `Result.Failed`.
 
 Порядок off-line записи: `DIM_LEADER = 1` → `HasLeader = true` только если сегментов ≤ 1 и не Revit 2019 → `TextPosition`.
 

@@ -19,7 +19,7 @@ TransactionGroup
 
 Если `GetRoomAtPoint` в центре сегмента на `CutZ` даёт помещение, слот с `TextPosition` вне него ранжируется сразу после обратной стороны линии. Внутри комнаты места нет — текущий fallback, в том числе слот снаружи. Нет помещения — без штрафа.
 
-Выноски и откат группы — [`AutoDimension.md`](AutoDimension.md#критичные-требования-revit-api). Константы — `LabelLayoutConfig`.
+Выноски и откат группы — [`AutoDimension.md`](AutoDimension.md#критично-revit-api-раскладки-текста). Константы — `LabelLayoutConfig`.
 
 ## Габарит
 
