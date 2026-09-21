@@ -14,7 +14,7 @@ Ribbon «EXPORT» (PDF, DWG, NWC, IFC, DATA) или Worker TaskFile → `ExportC
 |---|---|
 | **Интерактивный экспорт** | Ribbon pulldown «EXPORT» → `ExportCommandHandler` (без записи ResultFile). Успех — `TaskDialog` с перечнем файлов; сбой — сообщение об ошибке `{путь к .rvt}: {причина}`. |
 | **Headless (Worker)** | Запуск через `REVITBIMFUSION_TASK_FILE` → `WorkerCommandHandler` → `TaskExecutor`: Audit/Detach исходного RVT → SaveAs `%TEMP%\RBF-{GUID}\{исходное имя}.rvt` → экспорт → `ResultFile` с `temporaryDirectoryPath` → удаление `TaskFile` → закрытие Revit → очистка временной директории внешним Worker. |
-| **Fresh skip (только Worker)** | Повторный экспорт пропускается (`status=done`), если выход новее исходного RVT из `TaskFile.filePath` и создан не более 30 дней назад. Временный RVT в проверке не участвует и при пропуске не создаётся. PDF/NWC/IFC/DATA — единственный файл `{RevitFileName}.{ext}`; DWG — все `*.dwg` в `{Base}/02_DWG/{relative}/{RevitFileName}/` (`outputFiles` = этот каталог). Не применяется к `RESAVE`. |
+| **Fresh skip (только Worker)** | Повторный экспорт пропускается (`status=done`), если выход новее исходного RVT из `TaskFile.filePath` и создан не более 30 дней назад. Временный RVT в проверке не участвует и при пропуске не создаётся. PDF/NWC/IFC — единственный файл `{RevitFileName}.{ext}`; DATA — `{RevitFileName}.md` и соседний ФОП `{RevitFileName}.txt`; DWG — все `*.dwg` в `{Base}/02_DWG/{relative}/{RevitFileName}/` (`outputFiles` = этот каталог). Не применяется к `RESAVE`. |
 
 ---
 
@@ -67,7 +67,7 @@ Revit экспортирует растровые изображения отд�
 
 - **NWC (`NwcExportProcessor`):** создаёт или переиспользует специальный 3D-вид `3DNavisView` (детализация Fine, тонированный с рёбрами, скрыты массы и служебные элементы с префиксом `#`). Экспорт в `{Base}/05_NWC/{relative}/{RevitFileName}.nwc`.
 - **IFC (`IfcExportProcessor`):** схема `IFC2x3`. Выполняется строго внутри открытой транзакции (`Transaction Start → Export → Commit`). Файл сохраняется в `{Base}/07_IFC/{relative}/{RevitFileName}.ifc`.
-- **DATA (`DataExportProcessor`):** сбор таблицы валидных листов Project Browser + снимок параметров элементов модели. Запись Markdown-отчёта в `{Base}/08_DATA/{relative}/{RevitFileName}.md`.
+- **DATA (`DataExportProcessor`):** сначала ФОП общих параметров проекта (`ProjectParameterFopExporter`) в `{Base}/08_DATA/{relative}/{RevitFileName}.txt`, затем сбор таблицы валидных листов Project Browser + снимок параметров элементов модели. Запись Markdown-отчёта в `{Base}/08_DATA/{relative}/{RevitFileName}.md`. `outputFiles` / `ExportResult` — путь к `.md`.
 
 ---
 
@@ -97,7 +97,7 @@ Revit экспортирует растровые изображения отд�
 | **DWG** | `02_DWG` | `{Base}/02_DWG/{relative}/{RevitFileName}/` |
 | **NWC** | `05_NWC` | `{Base}/05_NWC/{relative}/{RevitFileName}.nwc` |
 | **IFC** | `07_IFC` | `{Base}/07_IFC/{relative}/{RevitFileName}.ifc` |
-| **DATA** | `08_DATA` | `{Base}/08_DATA/{relative}/{RevitFileName}.md` |
+| **DATA** | `08_DATA` | `{Base}/08_DATA/{relative}/{RevitFileName}.txt` (ФОП) и `{RevitFileName}.md` |
 
 ---
 

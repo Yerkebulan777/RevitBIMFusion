@@ -26,7 +26,7 @@ internal static class RibbonPanelBuilder
             (typeof(ExportDwgCommand), "DWG", "Export the active document's sheets to DWG files."),
             (typeof(ExportNwcCommand), "NWC", "Export the active document to a Navisworks NWC file."),
             (typeof(ExportIfcCommand), "IFC", "Export the active document to an IFC file."),
-            (typeof(ExportDataCommand), "DATA", "Export the active document's element data to a Markdown snapshot."),
+            (typeof(ExportDataCommand), "DATA", "Export shared parameters (FOP) and element data of the active document."),
         ];
 
         foreach ((Type command, string text, string toolTip) in exportFormats)
@@ -46,8 +46,5 @@ internal static class RibbonPanelBuilder
             .SetToolTip("Синие линии помещений после общего merge.");
         _ = panel.AddPushButton<AutoDimensionCommand>("AutoDIM 5")
             .SetToolTip("Полный прогон: фильтр, Id и размеры на активном Floor Plan.");
-
-        _ = panel.AddPushButton<ExportProjectParametersCommand>("Export Project Parameters")
-            .SetToolTip("Экспортирует общие параметры текущего проекта в ФОП Revit.");
     }
 }

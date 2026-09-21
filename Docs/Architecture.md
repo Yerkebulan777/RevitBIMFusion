@@ -60,7 +60,7 @@ public sealed class ExportPdfCommand : RevitApplicationCommand<ExportPdfHandler>
 - **`DrawingExportModule`:** экспорт видов и листов в форматы PDF, DWG, NWC, IFC, DATA. Доступен интерактивно через ленту (выпадающее меню «EXPORT») и в фоновом режиме через WorkerBridge. Алгоритмы и пути: [`Docs/Export.md`](Export.md).
 - **`WorkerBridge`:** адаптер фонового выполнения задач по XML-контракту (`TaskFile` / `ResultFile`). Контракт: [`Docs/BimPluginContract.md`](BimPluginContract.md).
 - **`AutoDimensionModule`:** авторазмеры на планах этажа; лента AutoDIM 1–5. Алгоритмы: [`Docs/AutoDimension.md`](AutoDimension.md).
-- **`ProjectParametersExportModule`:** выгрузка параметров активного проекта в стандартный текстовый файл ФОП Revit.
+- **`ProjectParametersExportModule`:** выгрузка общих параметров проекта в стандартный текстовый файл ФОП Revit. Отдельной команды нет: вызывается из `DataExportProcessor` перед Markdown.
 
 ---
 

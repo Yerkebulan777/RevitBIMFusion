@@ -15,9 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Streamlined project documentation across all modules with strict language separation (English root, Russian module guides).
 - MSI is per-user and installs to `%APPDATA%\Autodesk\Revit\Addins\<year>\` — the same folder as F5 deploy and uninstall. A leftover `%ProgramData%` `.addin` is removed on install so Revit does not dual-load.
+- Export **DATA** now writes a Revit shared-parameters FOP (`{RevitFileName}.txt`) into `08_DATA` before the Markdown snapshot. Worker fresh-skip requires both files to be fresh.
 
 ### Removed
 - `VerticalReinforcementModule` scaffolding and the ribbon **Wall Reinforcement** button (module was not implemented beyond the shell).
+- Ribbon button **Export Project Parameters** — FOP export is part of Export DATA.
 
 ### Fixed
 - Worker DWG fresh-skip now checks every `*.dwg` in `{Base}/02_DWG/{relative}/{RevitFileName}/` instead of a non-existent `{RevitFileName}.dwg`.

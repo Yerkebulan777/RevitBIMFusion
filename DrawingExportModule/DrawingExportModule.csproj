@@ -35,6 +35,7 @@
     <ItemGroup>
         <ProjectReference Include="..\CommonUtils\CommonUtils.csproj"/>
         <ProjectReference Include="..\RevitUtils\RevitUtils.csproj"/>
+        <ProjectReference Include="..\ProjectParametersExportModule\ProjectParametersExportModule.csproj"/>
     </ItemGroup>
 
 </Project>

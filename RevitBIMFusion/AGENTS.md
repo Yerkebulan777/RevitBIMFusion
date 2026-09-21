@@ -8,7 +8,7 @@
 
 ```
 Application.cs              — startup, headless ExternalEvent, crash handlers
-Commands/                   — ExportCommandHandler (PDF/DWG/NWC/IFC/DATA), AutoDimensionHandler, ProjectParametersExportHandler
+Commands/                   — ExportCommandHandler (PDF/DWG/NWC/IFC/DATA), AutoDimensionHandler
 Infrastructure/AppServices.cs — composition root
 Infrastructure/Ui/          — RibbonPanelBuilder, ExportAvailability
 ```
@@ -29,9 +29,8 @@ WorkerBridge: `Services/TaskExecutor.cs` — open RVT + export.
 
 ## Лента UI (Ribbon)
 
-- **Export** — pulldown «EXPORT» (лицо стабильно, формат — пункты списка PDF/DWG/NWC/IFC/DATA); активный документ → `ExportCommandHandler` → `ExportCoordinator` напрямую (без записи ResultFile). Пользователю — `ResultFileMapper`: успех — `TaskDialog` (`outputFiles` + `warningMessage`), сбой — `errorMessage` с префиксом пути к `.rvt`
+- **Export** — pulldown «EXPORT» (лицо стабильно, формат — пункты списка PDF/DWG/NWC/IFC/DATA); активный документ → `ExportCommandHandler` → `ExportCoordinator` напрямую (без записи ResultFile). Пользователю — `ResultFileMapper`: успех — `TaskDialog` (`outputFiles` + `warningMessage`), сбой — `errorMessage` с префиксом пути к `.rvt`. **DATA** сначала пишет ФОП (`ProjectParametersExportModule`) в ту же папку `08_DATA`, затем Markdown.
 - **AutoDIM 1–5** — active Floor Plan (Architectural, Project North); 1–4 синие линии этапов, 5 полный прогон с диалогом типов H/V, `AutoDimensionModule`. Только лента, не Worker.
-- **Export Project Parameters** — активный документ, экспорт общих параметров в ФОП, `ProjectParametersExportModule`
 
 ## Обработка сбоев и headless-режим
 

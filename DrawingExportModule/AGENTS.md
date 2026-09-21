@@ -30,7 +30,7 @@ ExportCommandHandler ──┴→ ExportCoordinator.Export → CannotExport → 
 | Файл | Роль |
 |------|------|
 | `Core/ExportCoordinator.cs` | Preflight (`CannotExport`) → выбор процессора по `ExportType` → единый try/catch |
-| `Core/ExportRequest.cs` | `FromRevitPath` (Worker) и `FromDocument` (интерактив): база/секция/имя — один путь (`FromDocument` берёт central или `PathName`); имя = стем без `_{пользователь}`; `{relative}` после папки формата, см. [`Docs/Export.md`](../Docs/Export.md); `ExportDirectory`/`OutputFilePath` (PDF/NWC/IFC/DATA), `IsColorEnabled = SectionName != "STR"`, `IsFreshOutputAvailable` (≤ 30 дней; DWG — все `*.dwg` в каталоге модели) |
+| `Core/ExportRequest.cs` | `FromRevitPath` (Worker) и `FromDocument` (интерактив): база/секция/имя — один путь (`FromDocument` берёт central или `PathName`); имя = стем без `_{пользователь}`; `{relative}` после папки формата, см. [`Docs/Export.md`](../Docs/Export.md); `ExportDirectory`/`OutputFilePath` (канонический файл формата), `IsColorEnabled = SectionName != "STR"`, `IsFreshOutputAvailable` (≤ 30 дней; файловые форматы — все объявленные расширения, DATA = `.md`+`.txt`; DWG — маркер + все `*.dwg` в каталоге модели) |
 | `Core/ExportResult.cs` | `Success(path)` = полное выполнение; `Failure(message)` — частичного успеха не существует |
 | `Core/IExportProcessor.cs` | Контракт процессора + `ExportType` (Pdf/Dwg/Nwc/Ifc/Data) |
 | `Processors/SheetProcessorBase.cs` | Общий `Execute` листовых форматов: EnsureCreated выходной папки → `GetSheetModels` → `ExportCore`; `CreateTempDirectory` (`%TEMP%/RBF-{GUID}`) |
@@ -38,7 +38,7 @@ ExportCommandHandler ──┴→ ExportCoordinator.Export → CannotExport → 
 | `Processors/DwgExportProcessor.cs` | DWG: прямой экспорт сохраняет абсолютные ссылки на картинки; первая ошибка → остановка → `FileCleaner.TryDeleteDirectory` для всей итоговой папки; fresh skip требует `.rbf-dwg-export-complete`; причины и ограничения — `Docs/Export.md` |
 | `Processors/NwcExportProcessor.cs` | NWC через `NwcViewService` (3D-вид) → `{Base}/05_NWC/{RevitFileName}.nwc` |
 | `Processors/IfcExportProcessor.cs` | IFC2x3 в транзакции → `{Base}/07_IFC/{RevitFileName}.ifc` |
-| `Processors/DataExportProcessor.cs` | Markdown: листы `GetSheetModels` (Project Browser) + снимок элементов → `{Base}/08_DATA/{RevitFileName}.md` |
+| `Processors/DataExportProcessor.cs` | Сначала ФОП (`ProjectParameterFopExporter`) → `{Base}/08_DATA/{RevitFileName}.txt`, затем Markdown: листы `GetSheetModels` (Project Browser) + снимок элементов → `{RevitFileName}.md` |
 | `Services/SheetExportService.cs` | `ExportSheets` — пакетный цикл листов (стоп на первой ошибке, ошибки в `Errors` + лог), `BuildIncompleteBatchMessage` |
 | `Services/PdfFilesMerger.cs` | Merge PDF в порядке `GetSheetModels` (Project Browser / `SheetBrowserSorter`), закладки `ExportName` |
 | `Services/NwcViewService.cs` | 3D-вид для NWC (reuse при точном совпадении имени, cleanup при неудаче) |

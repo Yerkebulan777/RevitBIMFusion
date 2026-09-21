@@ -21,10 +21,17 @@ public sealed record ExportRequest
 
     internal string DwgCompleteMarkerPath => Path.Combine(ExportDirectoryPath, ".rbf-dwg-export-complete");
 
-    /// <summary>Путь единственного выходного файла (PDF/NWC/IFC/DATA). Также создаёт ExportDirectory.</summary>
-    public string? OutputFilePath => OutputFileExtension is string extension
-        ? Path.Combine(ExportDirectory, $"{RevitFileName}{extension}")
-        : null;
+    /// <summary>Канонический выходной файл (PDF/NWC/IFC/DATA). Также создаёт ExportDirectory.</summary>
+    public string? OutputFilePath
+    {
+        get
+        {
+            string[] extensions = FileOutputExtensions;
+            return extensions.Length == 0
+                ? null
+                : Path.Combine(ExportDirectory, $"{RevitFileName}{extensions[0]}");
+        }
+    }
 
     private string ExportDirectoryPath
     {
@@ -45,13 +52,16 @@ public sealed record ExportRequest
         }
     }
 
-    private string? OutputFileExtension => ExportType switch
+    internal const string DataFopExtension = ".txt";
+
+    // WHY: первый элемент — ResultFile; остальные — sidecar, без которых Worker skip запрещён.
+    private string[] FileOutputExtensions => ExportType switch
     {
-        ExportType.Pdf => ".pdf",
-        ExportType.Nwc => ".nwc",
-        ExportType.Ifc => ".ifc",
-        ExportType.Data => ".md",
-        _ => null,
+        ExportType.Pdf => [".pdf"],
+        ExportType.Nwc => [".nwc"],
+        ExportType.Ifc => [".ifc"],
+        ExportType.Data => [".md", DataFopExtension],
+        _ => [],
     };
 
     /// <summary>База, секция и имя файла — из одного пути RVT (стем без суффикса "_{пользователь}").</summary>
@@ -97,18 +107,22 @@ public sealed record ExportRequest
             return true;
         }
 
-        if (OutputFileExtension is not string extension)
+        string[] extensions = FileOutputExtensions;
+        if (extensions.Length == 0)
         {
             return false;
         }
 
-        string outputFilePath = Path.Combine(ExportDirectoryPath, $"{RevitFileName}{extension}");
-        if (!OutputFreshness.IsFresh(revitFilePath, outputFilePath, maxAge))
+        foreach (string extension in extensions)
         {
-            return false;
+            string filePath = Path.Combine(ExportDirectoryPath, $"{RevitFileName}{extension}");
+            if (!OutputFreshness.IsFresh(revitFilePath, filePath, maxAge))
+            {
+                return false;
+            }
         }
 
-        outputPath = outputFilePath;
+        outputPath = Path.Combine(ExportDirectoryPath, $"{RevitFileName}{extensions[0]}");
         return true;
     }
 };

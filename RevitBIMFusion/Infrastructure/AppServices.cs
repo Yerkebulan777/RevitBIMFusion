@@ -19,7 +19,6 @@ public static class AppServices
 {
     private static IWorkerCommand[]? _workerCommands;
     private static ExportCoordinator? _exportCoordinator;
-    private static ProjectParameterFopExporter? _projectParameterFopExporter;
     private static bool _initialized;
 
     // ── Инициализация ───────────────────────────────────────────────────
@@ -49,14 +48,14 @@ public static class AppServices
 
         var sheetExportService = new SheetExportService(LoggerFactory.CreateLogger<SheetExportService>());
 
-        var projectParameterFopExporter = new ProjectParameterFopExporter(LoggerFactory.CreateLogger<ProjectParameterFopExporter>());
-        _projectParameterFopExporter = projectParameterFopExporter;
-
         // ── 2. Процессоры ──────────────────────────────────────
 
         var nwcProcessor = new NwcExportProcessor(LoggerFactory.CreateLogger<NwcExportProcessor>(), nwcViewService);
 
-        var dataProcessor = new DataExportProcessor(LoggerFactory.CreateLogger<DataExportProcessor>(), dataExporter);
+        var dataProcessor = new DataExportProcessor(
+            LoggerFactory.CreateLogger<DataExportProcessor>(),
+            dataExporter,
+            new ProjectParameterFopExporter(LoggerFactory.CreateLogger<ProjectParameterFopExporter>()));
 
         var dwgProcessor = new DwgExportProcessor(LoggerFactory.CreateLogger<DwgExportProcessor>(), sheetExportService);
 
@@ -110,8 +109,6 @@ public static class AppServices
                 => new AutoDimensionOffsetHandler(),
             _ when type == typeof(AutoDimensionMergeHandler)
                 => new AutoDimensionMergeHandler(),
-            _ when type == typeof(ProjectParametersExportHandler)
-                => new ProjectParametersExportHandler(_projectParameterFopExporter!, LoggerFactory.CreateLogger<ProjectParametersExportHandler>()),
             _ when type == typeof(ExportPdfHandler)
                 => new ExportPdfHandler(_exportCoordinator!, LoggerFactory.CreateLogger<ExportPdfHandler>()),
             _ when type == typeof(ExportDwgHandler)

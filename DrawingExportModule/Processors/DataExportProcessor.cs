@@ -3,11 +3,15 @@ using CommonUtils.FileSystem;
 using DrawingExportModule.Core;
 using DrawingExportModule.Services;
 using Microsoft.Extensions.Logging;
+using ProjectParametersExportModule.Services;
 
 namespace DrawingExportModule.Processors;
 
-/// <summary>Экспорт агрегированного снимка элементов в Markdown для анализа.</summary>
-public sealed class DataExportProcessor(ILogger<DataExportProcessor> logger, ElementDataExporter exporter) : IExportProcessor
+/// <summary>Экспорт ФОП общих параметров, затем Markdown-снимка элементов.</summary>
+public sealed class DataExportProcessor(
+    ILogger<DataExportProcessor> logger,
+    ElementDataExporter exporter,
+    ProjectParameterFopExporter fopExporter) : IExportProcessor
 {
     public ExportType Type => ExportType.Data;
 
@@ -16,7 +20,17 @@ public sealed class DataExportProcessor(ILogger<DataExportProcessor> logger, Ele
         logger.LogInformation("Starting element data export for {FileName}", request.RevitFileName);
 
         string outputPath = request.OutputFilePath!;
-        exporter.Export(uidoc.Document, outputPath);
+        string fopPath = Path.ChangeExtension(outputPath, ExportRequest.DataFopExtension);
+        _ = fopExporter.Export(uidoc.Document, uidoc.Document.Application, fopPath);
+        try
+        {
+            exporter.Export(uidoc.Document, outputPath);
+        }
+        catch
+        {
+            FileCleaner.DeleteExistsFile(fopPath, logger, LogLevel.Warning);
+            throw;
+        }
 
         long sizeBytes = new FileInfo(outputPath).Length;
         logger.LogInformation("Element data export done: {Path} ({SizeMb:F1} MB)",
