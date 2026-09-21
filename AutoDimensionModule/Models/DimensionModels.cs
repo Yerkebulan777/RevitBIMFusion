@@ -4,7 +4,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Models;
 
-// Порядок = приоритет при мерже: вес группы — минимум по сегментам (RoomLine.ResolveWeight).
+// Порядок = приоритет при мерже: вес группы — минимум по сегментам (DimLine.ResolveWeight).
 // RoomHole после Finish: грань реальной стены/отделки в смерженной группе побеждает дыру;
 // чистые дыры (и дыра с Auxiliary/Invisible) остаются RoomHole для hole-пар (шаг 7, pure-проверка по сегментам).
 internal enum BoundaryWeight
@@ -36,16 +36,26 @@ internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFt
 
 internal sealed record RoomBoundarySegment(RoomRef Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment);
 
-internal sealed record RoomLine(XYZ Direction, XYZ Perpendicular, double AlongMin, double AlongMax, double PerpOffset, IReadOnlyList<RoomBoundarySegment> Segments)
+internal sealed record DimLine(XYZ Direction, XYZ Perpendicular, double AlongMin, double AlongMax, double PerpOffset, IReadOnlyList<RoomBoundarySegment> Segments)
 {
     // Стадия 07, после cull: BoundId ∪ перпендикулярные finish-стыки на концах ∪
     // любое пересечение Outline-полосы. SortedSet — без дублей. Пусто на шагах 2–6.
     public IReadOnlyList<long> DimensionElementIds { get; init; } = Array.Empty<long>();
 
+    // Периметр: CreateBound, затем CreateOffset. После offset ось (Along/PerpOffset) — та же,
+    // что при сборе Id, не смещённая линия. Комнаты: null, чертёж только через TryToLine.
+    public Line? Geometry { get; init; }
+
+    public XYZ OutwardNormal { get; init; } = XYZ.Zero;
+
     public BoundaryWeight Weight => ResolveWeight(Segments);
     public RoomBoundarySegment Dominant => ResolveDominant(Segments);
     public IReadOnlyList<RoomRef> Rooms => ResolveRooms(Segments, Dominant);
     internal double MaterialLength => ResolveMaterialLength(Segments);
+
+    internal Line RequireGeometry()
+        => Geometry
+           ?? throw new InvalidOperationException("Perimeter DimLine must keep Geometry from CreateBound/CreateOffset.");
 
     internal Line? TryToLine(double cutZ)
     {

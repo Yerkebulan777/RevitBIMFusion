@@ -10,11 +10,11 @@ internal static class RoomLineDimensionIdCollector
 {
     private static readonly double PadFt = UnitManager.MmToFoot(DimensionThresholds.DimensionIdOutlineMm);
 
-    public static List<RoomLine> Attach(IReadOnlyList<RoomLine> lines, PlanHostSnapshot hosts)
+    public static List<DimLine> Attach(IReadOnlyList<DimLine> lines, PlanHostSnapshot hosts)
     {
         var ownSegments = new List<List<DimensionLineIds.BoundSegment>>(lines.Count);
         var neighbors = new List<DimensionLineIds.BoundSegment>();
-        foreach (RoomLine line in lines)
+        foreach (DimLine line in lines)
         {
             List<DimensionLineIds.BoundSegment> own = BoundSegments(line, hosts.CutElevation);
             ownSegments.Add(own);
@@ -23,10 +23,10 @@ internal static class RoomLineDimensionIdCollector
 
         DimensionLineIds.NeighborEndIndex neighborIndex = new(neighbors);
 
-        var result = new List<RoomLine>(lines.Count);
+        var result = new List<DimLine>(lines.Count);
         for (int index = 0; index < lines.Count; index++)
         {
-            RoomLine line = lines[index];
+            DimLine line = lines[index];
             RoomLineCornerJoin.AxisSpan span = new(
                 line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
             IReadOnlyList<long> ids = DimensionLineIds.CollectRoom(
@@ -43,7 +43,7 @@ internal static class RoomLineDimensionIdCollector
     }
 
     // Уникальные BoundId сегментов (без стыков и Outline) — density Placer / DBG room-drop.
-    internal static IReadOnlyList<long> CollectBoundElementIds(RoomLine line)
+    internal static IReadOnlyList<long> CollectBoundElementIds(DimLine line)
     {
         var ids = new SortedSet<long>();
         foreach (RoomBoundarySegment segment in line.Segments)
@@ -59,7 +59,7 @@ internal static class RoomLineDimensionIdCollector
         return [.. ids];
     }
 
-    private static List<DimensionLineIds.BoundSegment> BoundSegments(RoomLine line, double cutZ)
+    private static List<DimensionLineIds.BoundSegment> BoundSegments(DimLine line, double cutZ)
     {
         var segments = new List<DimensionLineIds.BoundSegment>(line.Segments.Count);
         foreach (RoomBoundarySegment segment in line.Segments)

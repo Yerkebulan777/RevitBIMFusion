@@ -1,12 +1,13 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
 internal static class PerimeterContourOffset
 {
-    internal static IReadOnlyList<ContourLine> Apply(IReadOnlyList<ContourLine> contourLines, GridFloodFill? floodGrid)
+    internal static IReadOnlyList<DimLine> Apply(IReadOnlyList<DimLine> contourLines, GridFloodFill? floodGrid)
     {
         if (contourLines is null || contourLines.Count == 0)
         {
@@ -17,19 +18,20 @@ internal static class PerimeterContourOffset
         XYZ normal = XYZ.BasisZ;
         XYZ centroid = ComputeCentroid(contourLines);
 
-        var result = new List<ContourLine>(contourLines.Count);
+        var result = new List<DimLine>(contourLines.Count);
 
-        foreach (ContourLine source in contourLines)
+        foreach (DimLine source in contourLines)
         {
-            double signedDistance = ResolveOutwardSign(source.Geometry, offsetDistance, centroid, floodGrid);
+            Line geometry = source.RequireGeometry();
+            double signedDistance = ResolveOutwardSign(geometry, offsetDistance, centroid, floodGrid);
 
-            Line working = source.Geometry;
-            if (TryOffsetLine(source.Geometry, signedDistance, normal, out Line? offsetLine) && offsetLine is not null)
+            Line working = geometry;
+            if (TryOffsetLine(geometry, signedDistance, normal, out Line? offsetLine) && offsetLine is not null)
             {
                 working = offsetLine;
             }
 
-            XYZ outward = OutwardNormal(source.Geometry, working, signedDistance);
+            XYZ outward = OutwardNormal(geometry, working, signedDistance);
             result.Add(source with { Geometry = working, OutwardNormal = outward });
         }
 
@@ -137,16 +139,17 @@ internal static class PerimeterContourOffset
         return false;
     }
 
-    private static XYZ ComputeCentroid(IReadOnlyList<ContourLine> lines)
+    private static XYZ ComputeCentroid(IReadOnlyList<DimLine> lines)
     {
         double sumX = 0;
         double sumY = 0;
         int count = 0;
 
-        foreach (ContourLine contourLine in lines)
+        foreach (DimLine contourLine in lines)
         {
-            XYZ start = contourLine.Geometry.GetEndPoint(0);
-            XYZ end = contourLine.Geometry.GetEndPoint(1);
+            Line geometry = contourLine.RequireGeometry();
+            XYZ start = geometry.GetEndPoint(0);
+            XYZ end = geometry.GetEndPoint(1);
             sumX += start.X + end.X;
             sumY += start.Y + end.Y;
             count += 2;
@@ -157,7 +160,7 @@ internal static class PerimeterContourOffset
             return XYZ.Zero;
         }
 
-        double cutZ = lines[0].Geometry.GetEndPoint(0).Z;
+        double cutZ = lines[0].RequireGeometry().GetEndPoint(0).Z;
         double averageX = sumX / count;
         double averageY = sumY / count;
         return new XYZ(averageX, averageY, cutZ);

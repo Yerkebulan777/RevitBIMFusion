@@ -2,7 +2,7 @@
 
 Поиск и образмеривание наружного замкнутого контура здания.
 
-Конвейер: `PlanDimensionCoordinator.Execute` на активном Floor Plan (Architectural, Project North). **AutoDIM 1** — синие линии offset-контура. **AutoDIM 5** — размеры по тому же контуру.
+Конвейер: `PlanDimensionCoordinator.Execute` на активном Floor Plan (Architectural, Project North). **AutoDIM 1** — синие линии offset-контура. **AutoDIM 5** — размеры по тому же контуру. Стороны контура — `DimLine` с `Geometry` (`CreateBound`, затем `CreateOffset`); Outline-Id пишутся до offset.
 
 Результат полного прогона:
 - Размеры выбранного типа вдоль каждой наружной стороны с отступом 1000 мм.

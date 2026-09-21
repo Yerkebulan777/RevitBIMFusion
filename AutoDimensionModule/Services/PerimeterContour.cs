@@ -1,17 +1,10 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
 using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
-
-internal sealed record ContourLine(Line Geometry, IReadOnlyList<long> DimensionElementIds)
-{
-    internal XYZ OutwardNormal { get; init; } = XYZ.Zero;
-
-    // Outline-набор стороны (тот же, что DimensionElementIds) — для приоритета создания размеров.
-    internal IReadOnlyList<long> BoundElementIds { get; init; } = [];
-}
 
 internal static class PerimeterContour
 {
@@ -26,7 +19,7 @@ internal static class PerimeterContour
     private static readonly double _parallelMaxSin = Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
     private static readonly double _guideMinWidth = UnitManager.MmToFoot(DimensionThresholds.PerimeterContourGuideMinWidthMm);
 
-    internal static List<ContourLine> Build(
+    internal static List<DimLine> Build(
         IReadOnlyList<WallContourSourceSegment> rawWallSegments,
         IReadOnlyList<WallContourSourceSegment> rawColumnAxisSegments,
         View view,
@@ -143,7 +136,7 @@ internal static class PerimeterContour
         double elevation = hosts.CutElevation;
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
 
-        return ToRevitContourLines(outerEdges, hosts, elevation, shortCurveTolerance);
+        return ToRevitDimLines(outerEdges, hosts, elevation, shortCurveTolerance);
     }
 
     private static WallContourBuildResult? TryStitchFallback(
@@ -196,13 +189,13 @@ internal static class PerimeterContour
             _guideMinWidth);
     }
 
-    private static List<ContourLine> ToRevitContourLines(
+    private static List<DimLine> ToRevitDimLines(
         IReadOnlyList<WallContourEdge> edges,
         PlanHostSnapshot hosts,
         double elevation,
         double shortCurveTolerance)
     {
-        var lines = new List<ContourLine>(edges.Count);
+        var lines = new List<DimLine>(edges.Count);
 
         foreach (WallContourEdge edge in edges)
         {
@@ -214,7 +207,7 @@ internal static class PerimeterContour
             if (TryCreateLine(edge.Start, edge.End, elevation, shortCurveTolerance, out Line? line))
             {
                 RoomLineCornerJoin.AxisSpan span = SpanOf(edge.Start, edge.End);
-                lines.Add(ToContourLine(line!, span, hosts));
+                lines.Add(ToDimLine(line!, span, hosts));
             }
         }
 
@@ -236,11 +229,21 @@ internal static class PerimeterContour
     }
 
     // Id стороны — только коллизия с Outline-полосой линии. В углах Id соседей совпадают (дубли).
-    private static ContourLine ToContourLine(Line line, RoomLineCornerJoin.AxisSpan span, PlanHostSnapshot hosts)
+    private static DimLine ToDimLine(Line line, RoomLineCornerJoin.AxisSpan span, PlanHostSnapshot hosts)
     {
         double pad = UnitManager.MmToFoot(DimensionThresholds.DimensionIdOutlineMm);
         IReadOnlyList<long> ids = hosts.CollectOutlineIds(span, pad);
-        return new ContourLine(line, ids) { BoundElementIds = ids };
+        return new DimLine(
+            span.Direction,
+            span.Perpendicular,
+            span.AlongMin,
+            span.AlongMax,
+            span.PerpOffset,
+            [])
+        {
+            DimensionElementIds = ids,
+            Geometry = line,
+        };
     }
 
     private static RoomLineCornerJoin.AxisSpan SpanOf(XYZ start, XYZ end)

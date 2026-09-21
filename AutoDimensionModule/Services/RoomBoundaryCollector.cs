@@ -19,7 +19,7 @@ internal static class RoomBoundaryCollector
         public readonly double CutElevation = cutElevation;
 
         public readonly List<RoomBoundarySegment> Segments = new(100);
-        public readonly List<RoomLine> LocalMerged = new(100);
+        public readonly List<DimLine> LocalMerged = new(100);
     }
 
     private static readonly ElementId _roomSeparationCategoryId = new(BuiltInCategory.OST_RoomSeparationLines);
@@ -55,7 +55,7 @@ internal static class RoomBoundaryCollector
 
     // Стадия 02 (Finish → локальный merge). Выход — только локально смерженные линии:
     // finish-снимок отдельно не нужен. Offset + дотяг/отсев (03) и шаги 6–7 — в RoomBoundaryPipeline.
-    public static List<RoomLine> CollectBoundaryLines(IEnumerable<Room> rooms, ViewPlan view, PlanHostSnapshot hosts)
+    public static List<DimLine> CollectBoundaryLines(IEnumerable<Room> rooms, ViewPlan view, PlanHostSnapshot hosts)
     {
         using SpatialElementBoundaryOptions boundaryOptions = new()
         {
@@ -77,13 +77,13 @@ internal static class RoomBoundaryCollector
         state.Segments.Clear();
         ProcessRoom(state, room, boundaryOptions);
 
-        List<RoomLine> roomFinish = RoomOffsetLineBuilder.Build(state.Segments, room, state.CutElevation);
-        List<RoomLine> bridged = RoomFinishGapCloser.Close(roomFinish);
+        List<DimLine> roomFinish = RoomOffsetLineBuilder.Build(state.Segments, room, state.CutElevation);
+        List<DimLine> bridged = RoomFinishGapCloser.Close(roomFinish);
 
         // Жадный merge внутри комнаты, только коллинеарная склейка (перпендикулярные углы
         // не дотягиваются). Чисто Invisible остаются и снимаются на стадии 07 (`Invisible always`)
         // — после геометрического фильтра.
-        List<RoomLine> merged = RoomLineMerger.MergeInsideRoom(bridged);
+        List<DimLine> merged = RoomLineMerger.MergeInsideRoom(bridged);
         state.LocalMerged.AddRange(merged);
     }
 

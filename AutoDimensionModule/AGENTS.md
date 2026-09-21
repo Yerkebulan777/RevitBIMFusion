@@ -12,7 +12,7 @@
 | `Core/DimensionThresholds.cs` | мм-пороги периметра и помещений; эталон текста — `LabelLayoutConfig` |
 | `Core/AutoDimensionStop.cs` / `DimensionResult.cs` / `DimensionRunProfile.cs` | стоп ленты, итог команды, тайминг стадий |
 | `Models/PlanDimensionSettings.cs` | `CutZ`, типы H/V на прогон; `Clear` в `finally` |
-| `Models/DimensionModels.cs` / `RoomIsoperimetricArea.cs` | `RoomLine` / вес / `RoomRef`; iso-площадь |
+| `Models/DimensionModels.cs` / `RoomIsoperimetricArea.cs` | `DimLine` / вес / `RoomRef`; iso-площадь |
 | `Ui/PlanDimensionDialog.xaml(.cs)` | выбор линейных типов H/V |
 | `Services/PlanDimensionTypePreferences.cs` | XML последних имён типов |
 | `Services/RoomBoundaryPipeline.cs` | 02 finish → 03 offset/дотяг → 06 merge → Full: hole + фильтр + Id |
@@ -39,7 +39,7 @@
 | `Services/RoomBoundaryFilter.cs` | 5.2–5.5 после hole-пар |
 | `Services/RoomLineDimensionIdCollector.cs` | Attach Id + density для placement |
 | `Services/BoundaryWeightResolver.cs` | вес внешнего контура |
-| `Services/RoomLineCornerJoin.cs` | осевой span `RoomLine` |
+| `Services/RoomLineCornerJoin.cs` | осевой span `DimLine` |
 | `Services/RoomFinishGapCloser.cs` | коллинеарный дотяг на 02 |
 | `Services/RoomLineMerger.cs` | merge в комнате (02) и общий (06) |
 | `Services/RoomHolePairResolver.cs` / `RoomHoleGridReach.cs` / `RoomHoleTargetCollector.cs` | hole-пары и дотяг Grid/стен |

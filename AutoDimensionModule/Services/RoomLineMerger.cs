@@ -11,7 +11,7 @@ internal static class RoomLineMerger
     private static readonly double _mergeEnvelopeFt = UnitManager.MmToFoot(
         Math.Max(DimensionThresholds.HoleCollinearMergeGap, DimensionThresholds.MergePerpGapCeilingMm));
 
-    private static double ResolveCollinearGapFt(RoomLine left, RoomLine right)
+    private static double ResolveCollinearGapFt(DimLine left, DimLine right)
     {
         if (left.Weight != BoundaryWeight.RoomHole && right.Weight != BoundaryWeight.RoomHole)
         {
@@ -24,7 +24,7 @@ internal static class RoomLineMerger
 
     // Δperp-порог пары — по средней длине двух линий: ступени ResolveMergePerpGapMm
     // (L ≤ 3 м → 300, ≤ 5 м → 500, иначе 1000).
-    private static double ResolvePerpGapFt(RoomLine left, RoomLine right)
+    private static double ResolvePerpGapFt(DimLine left, DimLine right)
     {
         double averageLength = (Length(left) + Length(right)) / 2.0;
         double averageLengthMm = UnitManager.FootToMm(averageLength);
@@ -32,27 +32,27 @@ internal static class RoomLineMerger
         return UnitManager.MmToFoot(perpGapMm);
     }
 
-    public static List<RoomLine> MergeInsideRoom(IReadOnlyList<RoomLine> roomLines)
+    public static List<DimLine> MergeInsideRoom(IReadOnlyList<DimLine> roomLines)
     {
-        (List<RoomLine> visibleLines, List<RoomLine> invisibleLines) = SeparateInvisible(roomLines);
-        List<RoomLine> localMerged = MergeCore(visibleLines, applyMinimumOffset: false);
+        (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(roomLines);
+        List<DimLine> localMerged = MergeCore(visibleLines, applyMinimumOffset: false);
         localMerged.AddRange(invisibleLines);
         return localMerged;
     }
 
     // Invisible до стадии 07; склейка с Insulation (enum 0) первыми.
-    public static List<RoomLine> Merge(IReadOnlyList<RoomLine> rawLines)
+    public static List<DimLine> Merge(IReadOnlyList<DimLine> rawLines)
     {
-        (List<RoomLine> visibleLines, List<RoomLine> invisibleLines) = SeparateInvisible(rawLines);
+        (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(rawLines);
         visibleLines.Sort((left, right) => left.Weight.CompareTo(right.Weight));
-        List<RoomLine> merged = MergeCore(visibleLines, applyMinimumOffset: true);
+        List<DimLine> merged = MergeCore(visibleLines, applyMinimumOffset: true);
         merged.AddRange(invisibleLines);
         return merged;
     }
 
-    private static List<RoomLine> MergeCore(IReadOnlyList<RoomLine> rawLines, bool applyMinimumOffset)
+    private static List<DimLine> MergeCore(IReadOnlyList<DimLine> rawLines, bool applyMinimumOffset)
     {
-        var lines = new List<RoomLine>(rawLines);
+        var lines = new List<DimLine>(rawLines);
         int count = lines.Count;
         if (count == 0)
         {
@@ -89,7 +89,7 @@ internal static class RoomLineMerger
             }
         }
 
-        var merged = new List<RoomLine>(count);
+        var merged = new List<DimLine>(count);
         for (int i = 0; i < count; i++)
         {
             if (alive[i])
@@ -127,7 +127,7 @@ internal static class RoomLineMerger
         }
     }
 
-    private static PlanXyIndex BuildEnvelopeIndex(List<RoomLine> lines, bool[] alive)
+    private static PlanXyIndex BuildEnvelopeIndex(List<DimLine> lines, bool[] alive)
     {
         var index = new PlanXyIndex(_mergeEnvelopeFt);
         for (int i = 0; i < lines.Count; i++)
@@ -141,19 +141,19 @@ internal static class RoomLineMerger
         return index;
     }
 
-    private static XyBox Envelope(RoomLine line)
+    private static XyBox Envelope(DimLine line)
     {
         var span = new RoomLineCornerJoin.AxisSpan(
             line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
         return RoomLineCornerJoin.PaddedEnvelope(span, _mergeEnvelopeFt);
     }
 
-    private static (List<RoomLine> Visible, List<RoomLine> Invisible) SeparateInvisible(IReadOnlyList<RoomLine> lines)
+    private static (List<DimLine> Visible, List<DimLine> Invisible) SeparateInvisible(IReadOnlyList<DimLine> lines)
     {
-        var visible = new List<RoomLine>(lines.Count);
-        var invisible = new List<RoomLine>();
+        var visible = new List<DimLine>(lines.Count);
+        var invisible = new List<DimLine>();
 
-        foreach (RoomLine line in lines)
+        foreach (DimLine line in lines)
         {
             if (IsEntirelyInvisible(line))
             {
@@ -170,14 +170,14 @@ internal static class RoomLineMerger
 
     // Вес линии — min по сегментам; Invisible самый низкий приоритет, значит все грани Invisible.
     // Видимость на виде уже свёрнута в вес на шаге 2.5a (Resolve), повторно не проверяется.
-    private static bool IsEntirelyInvisible(RoomLine line) => line.Weight == BoundaryWeight.Invisible;
+    private static bool IsEntirelyInvisible(DimLine line) => line.Weight == BoundaryWeight.Invisible;
 
     // Допуск пары: параллельность и сонаправленные нормали (IsAlmostEqualTo 1e-9), Δperp по средней длине,
     // along-gap. Пороги: ResolveCollinearGapFt (×3 с RoomHole) / ResolvePerpGapFt по средней длине.
-    private static bool IsMergePair(RoomLine left, RoomLine right)
+    private static bool IsMergePair(DimLine left, DimLine right)
     {
-        RoomLine frame = left;
-        RoomLine item = right;
+        DimLine frame = left;
+        DimLine item = right;
 
         if (Length(right) > Length(left))
         {
@@ -211,10 +211,10 @@ internal static class RoomLineMerger
         return coDirectional && perpGap <= perpMax && alongGap <= alongMax;
     }
 
-    private static RoomLine MergePair(RoomLine left, RoomLine right, bool applyMinimumOffset)
+    private static DimLine MergePair(DimLine left, DimLine right, bool applyMinimumOffset)
     {
-        RoomLine frame = left;
-        RoomLine item = right;
+        DimLine frame = left;
+        DimLine item = right;
 
         if (Length(right) > Length(left))
         {
@@ -246,7 +246,7 @@ internal static class RoomLineMerger
         segments.AddRange(frame.Segments);
         segments.AddRange(item.Segments);
 
-        return new RoomLine(
+        return new DimLine(
             frame.Direction,
             frame.Perpendicular,
             Math.Min(frame.AlongMin, itemAlongMin),
@@ -255,7 +255,7 @@ internal static class RoomLineMerger
             segments);
     }
 
-    private static double RaiseToMinimumOffset(double averagedPerpOffset, RoomLine line, XYZ framePerpendicular)
+    private static double RaiseToMinimumOffset(double averagedPerpOffset, DimLine line, XYZ framePerpendicular)
     {
         double resolved = averagedPerpOffset;
 
@@ -278,5 +278,5 @@ internal static class RoomLineMerger
         return resolved;
     }
 
-    private static double Length(RoomLine line) => line.AlongMax - line.AlongMin;
+    private static double Length(DimLine line) => line.AlongMax - line.AlongMin;
 }

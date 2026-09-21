@@ -12,7 +12,7 @@ internal static class RoomHolePairResolver
         UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
 
     // Targets собирает RoomBoundaryPipeline.Build один раз на прогон (с WallExtender).
-    public static List<RoomLine> Apply(IReadOnlyList<RoomLine> lines, RoomHoleGridReach.HoleTargets targets)
+    public static List<DimLine> Apply(IReadOnlyList<DimLine> lines, RoomHoleGridReach.HoleTargets targets)
     {
         if (lines.Count == 0)
         {
@@ -20,7 +20,7 @@ internal static class RoomHolePairResolver
         }
 
         List<(int Left, int Right)> pairs = CollectGreedyPairs(lines);
-        var winnerByIndex = new Dictionary<int, RoomLine>(pairs.Count);
+        var winnerByIndex = new Dictionary<int, DimLine>(pairs.Count);
         var loserIndices = new HashSet<int>();
 
         if (pairs.Count > 0)
@@ -30,13 +30,13 @@ internal static class RoomHolePairResolver
                 bool leftWins = CompareWinner(lines[left], lines[right], targets) <= 0;
                 int winnerIndex = leftWins ? left : right;
                 int loserIndex = leftWins ? right : left;
-                RoomLine winner = lines[winnerIndex];
+                DimLine winner = lines[winnerIndex];
                 winnerByIndex[winnerIndex] = ExtendWinner(winner, targets);
                 _ = loserIndices.Add(loserIndex);
             }
         }
 
-        var result = new List<RoomLine>(lines.Count - loserIndices.Count);
+        var result = new List<DimLine>(lines.Count - loserIndices.Count);
 
         for (int index = 0; index < lines.Count; index++)
         {
@@ -45,14 +45,14 @@ internal static class RoomHolePairResolver
                 continue;
             }
 
-            RoomLine kept = winnerByIndex.TryGetValue(index, out RoomLine? extended) ? extended : lines[index];
+            DimLine kept = winnerByIndex.TryGetValue(index, out DimLine? extended) ? extended : lines[index];
             result.Add(kept);
         }
 
         return result;
     }
 
-    private static List<(int Left, int Right)> CollectGreedyPairs(IReadOnlyList<RoomLine> lines)
+    private static List<(int Left, int Right)> CollectGreedyPairs(IReadOnlyList<DimLine> lines)
     {
         var holeIndices = new List<int>();
 
@@ -71,7 +71,7 @@ internal static class RoomHolePairResolver
 
         foreach (int index in holeIndices)
         {
-            RoomLine line = lines[index];
+            DimLine line = lines[index];
             double lengthFt = line.AlongMax - line.AlongMin;
             double lengthMm = UnitManager.FootToWholeMm(lengthFt);
             infoByIndex[index] = new HoleLineInfo(
@@ -125,7 +125,7 @@ internal static class RoomHolePairResolver
         return pairs;
     }
 
-    private static bool IsPureRoomHole(RoomLine line)
+    private static bool IsPureRoomHole(DimLine line)
     {
         if (line.Weight != BoundaryWeight.RoomHole)
         {
@@ -146,8 +146,8 @@ internal static class RoomHolePairResolver
     private readonly record struct HoleLineInfo(HashSet<ElementId> ElementIds, double LengthMm, RoomBoundarySegment Dominant);
 
     private static bool TryPair(
-        RoomLine left,
-        RoomLine right,
+        DimLine left,
+        DimLine right,
         HoleLineInfo leftInfo,
         HoleLineInfo rightInfo,
         out double perpGapMm,
@@ -163,8 +163,8 @@ internal static class RoomHolePairResolver
             return false;
         }
 
-        RoomLine longer = leftInfo.LengthMm >= rightInfo.LengthMm ? left : right;
-        RoomLine other = ReferenceEquals(longer, left) ? right : left;
+        DimLine longer = leftInfo.LengthMm >= rightInfo.LengthMm ? left : right;
+        DimLine other = ReferenceEquals(longer, left) ? right : left;
 
         (_, _, double projectedPerp) = SegmentMergePredicate.ProjectInto(
             longer.Direction,
@@ -183,7 +183,7 @@ internal static class RoomHolePairResolver
             || perpGapMm <= DimensionThresholds.RoomHolePairMaxPerpMm;
     }
 
-    private static HashSet<ElementId> CollectElementIds(RoomLine line)
+    private static HashSet<ElementId> CollectElementIds(DimLine line)
     {
         var ids = new HashSet<ElementId>();
 
@@ -200,8 +200,8 @@ internal static class RoomHolePairResolver
 
     // Короче побеждает; при равной длине — ближе к Grid|стене (без порога приоритета); tie → UniqueId / ElementId.
     private static int CompareWinner(
-        RoomLine left,
-        RoomLine right,
+        DimLine left,
+        DimLine right,
         RoomHoleGridReach.HoleTargets targets)
     {
         double leftLengthMm = UnitManager.FootToWholeMm(left.AlongMax - left.AlongMin);
@@ -231,7 +231,7 @@ internal static class RoomHolePairResolver
                 right.Dominant.BoundaryElementId.ToString());
     }
 
-    private static double NearestTargetDistance(RoomLine line, RoomHoleGridReach.HoleTargets targets)
+    private static double NearestTargetDistance(DimLine line, RoomHoleGridReach.HoleTargets targets)
     {
         RoomLineCornerJoin.AxisSpan span = SpanOf(line);
         double? minReach = null;
@@ -257,7 +257,7 @@ internal static class RoomHolePairResolver
     }
 
     // Дотяг победителя — только AlongMin/AlongMax. Правило концов — RoomHoleGridReach.ResolveEnds.
-    private static RoomLine ExtendWinner(RoomLine winner, RoomHoleGridReach.HoleTargets targets)
+    private static DimLine ExtendWinner(DimLine winner, RoomHoleGridReach.HoleTargets targets)
     {
         RoomLineCornerJoin.AxisSpan winnerSpan = SpanOf(winner);
         (RoomHoleGridReach.Reach minReach, RoomHoleGridReach.Reach maxReach) =
@@ -270,6 +270,6 @@ internal static class RoomHolePairResolver
         };
     }
 
-    private static RoomLineCornerJoin.AxisSpan SpanOf(RoomLine line) =>
+    private static RoomLineCornerJoin.AxisSpan SpanOf(DimLine line) =>
         new(line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
 }

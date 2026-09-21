@@ -16,14 +16,14 @@ internal static class RoomLineWallExtender
     // Только Insulation / Wall / Finish / RoomHole; Auxiliary и Invisible без дотяга
     // (длина/вес — стадия 07). RoomHole — по правилам Grid-приоритета шага 7.
     // Targets собирает RoomBoundaryPipeline.Build один раз на прогон (с HolePairResolver).
-    public static List<RoomLine> Extend(
-        IReadOnlyList<RoomLine> lines,
+    public static List<DimLine> Extend(
+        IReadOnlyList<DimLine> lines,
         IReadOnlyList<AxisTarget> wallAxes,
         RoomHoleGridReach.HoleTargets holeTargets)
     {
-        var extended = new List<RoomLine>(lines.Count);
+        var extended = new List<DimLine>(lines.Count);
 
-        foreach (RoomLine line in lines)
+        foreach (DimLine line in lines)
         {
             double minReach;
             double maxReach;
@@ -57,7 +57,7 @@ internal static class RoomLineWallExtender
     }
 
     private static (double MinReach, double MaxReach) ResolveWallReach(
-        RoomLine line, IReadOnlyList<AxisTarget> axes)
+        DimLine line, IReadOnlyList<AxisTarget> axes)
     {
         XYZ minDirection = line.Direction.Negate();
         double minReach = ResolveWallEnd(line, line.AlongMin, minDirection, axes);
@@ -66,7 +66,7 @@ internal static class RoomLineWallExtender
     }
 
     private static double ResolveWallEnd(
-        RoomLine line, double along, XYZ rayDirection, IReadOnlyList<AxisTarget> axes)
+        DimLine line, double along, XYZ rayDirection, IReadOnlyList<AxisTarget> axes)
     {
         RoomLineCornerJoin.AxisSpan span = SpanOf(line);
         XYZ rayOrigin = RoomLineCornerJoin.PointAt(span, along);
@@ -138,7 +138,7 @@ internal static class RoomLineWallExtender
         return axes;
     }
 
-    private static RoomLineCornerJoin.AxisSpan SpanOf(RoomLine line) =>
+    private static RoomLineCornerJoin.AxisSpan SpanOf(DimLine line) =>
         new(line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
 }
 

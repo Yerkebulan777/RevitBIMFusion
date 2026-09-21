@@ -101,7 +101,7 @@ public static class PlanDimensionCoordinator
         if (stop == AutoDimensionStop.Perimeter)
         {
             IList<Element> collected = CollectVisiblePlanElements(doc, view);
-            IReadOnlyList<ContourLine> perimeterLines = DimensionRunProfile.Time(
+            IReadOnlyList<DimLine> perimeterLines = DimensionRunProfile.Time(
                 "perimeter",
                 () => BuildPerimeter(view, collected, hosts));
             return perimeterLines.Count == 0
@@ -109,11 +109,11 @@ public static class PlanDimensionCoordinator
                 : DrawStageLines(
                     doc,
                     view,
-                    perimeterLines.Select(static line => line.Geometry),
+                    perimeterLines.Select(static line => line.RequireGeometry()),
                     "Не удалось зафиксировать линии периметра.");
         }
 
-        List<RoomLine> roomLines = DimensionRunProfile.Time(
+        List<DimLine> roomLines = DimensionRunProfile.Time(
             "RoomBoundaryPipeline",
             () => RoomBoundaryPipeline.Build(view, hosts, stop));
         return DrawStageLines(
@@ -128,7 +128,7 @@ public static class PlanDimensionCoordinator
         Document doc = view.Document;
         (PlanHostSnapshot hosts, List<TextOutline> lockedOutlines) = PreparePlan(doc, view);
         IList<Element> collected = CollectVisiblePlanElements(doc, view);
-        IReadOnlyList<ContourLine> perimeterLines = DimensionRunProfile.Time(
+        IReadOnlyList<DimLine> perimeterLines = DimensionRunProfile.Time(
             "perimeter",
             () => BuildPerimeter(view, collected, hosts));
         if (perimeterLines.Count == 0)
@@ -136,7 +136,7 @@ public static class PlanDimensionCoordinator
             return DimensionResult.Failure("No exterior perimeter elements found.");
         }
 
-        List<RoomLine> roomLines = DimensionRunProfile.Time(
+        List<DimLine> roomLines = DimensionRunProfile.Time(
             "RoomBoundaryPipeline",
             () => RoomBoundaryPipeline.Build(view, hosts, AutoDimensionStop.Full));
         List<ElementId> perimeterElementIds = CollectPerimeterElementIds(doc, perimeterLines);
@@ -178,10 +178,10 @@ public static class PlanDimensionCoordinator
     // Id offset-сторон контура: только коллизия с Outline-полосой линии (в углах Id соседних
     // сторон дублируются). Разделители помещений сюда не входят. Нулевые и уже удалённые
     // пропускаем — SetElementIds падает.
-    private static List<ElementId> CollectPerimeterElementIds(Document doc, IReadOnlyList<ContourLine> lines)
+    private static List<ElementId> CollectPerimeterElementIds(Document doc, IReadOnlyList<DimLine> lines)
     {
         var ids = new HashSet<ElementId>();
-        foreach (ContourLine line in lines)
+        foreach (DimLine line in lines)
         {
             foreach (long rawId in line.DimensionElementIds)
             {
@@ -203,7 +203,7 @@ public static class PlanDimensionCoordinator
 
     // Finder → Contour (сдвиг на наружную грань + замыкание углов + Id по Outline) → Offset;
     // floodGrid не выходит наружу, но нужен обоим шагам для знака «наружу».
-    private static IReadOnlyList<ContourLine> BuildPerimeter(View view, IList<Element> collected, PlanHostSnapshot hosts)
+    private static IReadOnlyList<DimLine> BuildPerimeter(View view, IList<Element> collected, PlanHostSnapshot hosts)
     {
         (IReadOnlyList<ElementId>? elementIds, IReadOnlyList<GeometryUtils.WallContourSourceSegment>? rawWallSegments, IReadOnlyList<GeometryUtils.WallContourSourceSegment>? columnAxisSegments, GridFloodFill? floodGrid) = PerimeterElementFinder.FindPerimeterElements(collected, hosts.CutElevation);
         if (floodGrid is not null)
@@ -263,9 +263,9 @@ public static class PlanDimensionCoordinator
             : DimensionResult.Failure(failureMessage);
     }
 
-    private static IEnumerable<Line> RoomGeometry(IReadOnlyList<RoomLine> lines)
+    private static IEnumerable<Line> RoomGeometry(IReadOnlyList<DimLine> lines)
     {
-        foreach (RoomLine line in lines)
+        foreach (DimLine line in lines)
         {
             if (line.TryToLine(PlanDimensionSettings.CutZ) is Line geometry)
             {

@@ -10,14 +10,14 @@ namespace AutoDimensionModule.Services;
 // по тем же допускам, что у merge. Угол Г здесь не закрывается.
 internal static class RoomFinishGapCloser
 {
-    public static List<RoomLine> Close(IReadOnlyList<RoomLine> roomLines)
+    public static List<DimLine> Close(IReadOnlyList<DimLine> roomLines)
     {
-        var lines = new List<RoomLine>(roomLines);
+        var lines = new List<DimLine>(roomLines);
         BridgeCollinearGaps(lines);
         return lines;
     }
 
-    private static void BridgeCollinearGaps(List<RoomLine> lines)
+    private static void BridgeCollinearGaps(List<DimLine> lines)
     {
         bool changed = true;
         while (changed)
@@ -36,10 +36,10 @@ internal static class RoomFinishGapCloser
         }
     }
 
-    private static bool BridgePair(List<RoomLine> lines, int leftIndex, int rightIndex)
+    private static bool BridgePair(List<DimLine> lines, int leftIndex, int rightIndex)
     {
-        RoomLine left = lines[leftIndex];
-        RoomLine right = lines[rightIndex];
+        DimLine left = lines[leftIndex];
+        DimLine right = lines[rightIndex];
 
         if (left.Weight == BoundaryWeight.Invisible || right.Weight == BoundaryWeight.Invisible)
         {
@@ -47,8 +47,8 @@ internal static class RoomFinishGapCloser
         }
 
         int itemIndex;
-        RoomLine frame;
-        RoomLine item;
+        DimLine frame;
+        DimLine item;
 
         if (Length(left) >= Length(right))
         {
@@ -121,5 +121,5 @@ internal static class RoomFinishGapCloser
         return true;
     }
 
-    private static double Length(RoomLine line) => line.AlongMax - line.AlongMin;
+    private static double Length(DimLine line) => line.AlongMax - line.AlongMin;
 }

@@ -24,8 +24,8 @@ internal static class DimensionPlacement
     internal static void CreateDimensionsInOrder(
         View view,
         DimensionTextLayoutSession layout,
-        IReadOnlyList<ContourLine> perimeterLines,
-        IReadOnlyList<RoomLine> roomLines)
+        IReadOnlyList<DimLine> perimeterLines,
+        IReadOnlyList<DimLine> roomLines)
     {
         Batch batch = Build(perimeterLines, roomLines);
         var perimeter = new List<PlacementCandidate>(batch.Perimeter);
@@ -59,33 +59,33 @@ internal static class DimensionPlacement
         }
     }
 
-    private static Batch Build(IReadOnlyList<ContourLine> perimeterLines, IReadOnlyList<RoomLine> roomLines)
+    private static Batch Build(IReadOnlyList<DimLine> perimeterLines, IReadOnlyList<DimLine> roomLines)
     {
         var roomPlacements = new List<PlacementCandidate>(roomLines.Count);
         var perimeterPlacements = new List<PlacementCandidate>(perimeterLines.Count);
         var requests = new List<DimensionPlacementRequest>(perimeterLines.Count + roomLines.Count);
 
         int index = 0;
-        foreach (ContourLine contourLine in perimeterLines)
+        foreach (DimLine contourLine in perimeterLines)
         {
-            XYZ direction = contourLine.Geometry.Direction;
+            Line geometry = contourLine.RequireGeometry();
+            XYZ direction = geometry.Direction;
             DimensionType dimensionType = ForDirection(direction);
-            XYZ planarDirection = new(direction.X, direction.Y, 0);
             perimeterPlacements.Add(new PlacementCandidate(
-                planarDirection,
-                contourLine.Geometry.Length,
-                contourLine.BoundElementIds,
+                new XYZ(direction.X, direction.Y, 0),
+                geometry.Length,
+                contourLine.DimensionElementIds,
                 index));
             requests.Add(new DimensionPlacementRequest(
-                contourLine.Geometry,
+                geometry,
                 contourLine.DimensionElementIds,
                 dimensionType,
                 new TextLayoutChainAxes(direction, contourLine.OutwardNormal),
-                WithOverhang(contourLine.Geometry)));
+                WithOverhang(geometry)));
             index++;
         }
 
-        foreach (RoomLine roomLine in roomLines)
+        foreach (DimLine roomLine in roomLines)
         {
             if (roomLine.TryToLine(PlanDimensionSettings.CutZ) is not Line dimLine)
             {
@@ -94,9 +94,8 @@ internal static class DimensionPlacement
 
             XYZ direction = dimLine.Direction;
             DimensionType dimensionType = ForDirection(direction);
-            XYZ planarDirection = new(direction.X, direction.Y, 0);
             roomPlacements.Add(new PlacementCandidate(
-                planarDirection,
+                new XYZ(direction.X, direction.Y, 0),
                 roomLine.AlongMax - roomLine.AlongMin,
                 RoomLineDimensionIdCollector.CollectBoundElementIds(roomLine),
                 index));

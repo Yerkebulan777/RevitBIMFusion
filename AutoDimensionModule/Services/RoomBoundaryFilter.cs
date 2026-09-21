@@ -19,7 +19,7 @@ internal static class RoomBoundaryFilter
 
     // Стадия 07 после hole-пар. Каждый проход — один пункт шага 5, без общей победы.
     // 5.2 Shared → 5.3 Nested (та же сторона) → 5.4 Extra малой комнаты → 5.5 длина/вес.
-    public static List<RoomLine> Apply(IReadOnlyList<RoomLine> holeResolvedLines)
+    public static List<DimLine> Apply(IReadOnlyList<DimLine> holeResolvedLines)
     {
         LineFacts[] facts = Snapshot(holeResolvedLines);
         var drop = new bool[facts.Length];
@@ -32,7 +32,7 @@ internal static class RoomBoundaryFilter
         DropSmallRoomExtras(facts, drop, byBoundaryElement, nestedIndex, nestedPadFt);
         DropShortByWeight(facts, drop);
 
-        var final = new List<RoomLine>(facts.Length);
+        var final = new List<DimLine>(facts.Length);
         for (int index = 0; index < facts.Length; index++)
         {
             if (!drop[index])
@@ -44,7 +44,7 @@ internal static class RoomBoundaryFilter
         return final;
     }
 
-    private static LineFacts[] Snapshot(IReadOnlyList<RoomLine> lines)
+    private static LineFacts[] Snapshot(IReadOnlyList<DimLine> lines)
     {
         var facts = new LineFacts[lines.Count];
         for (int index = 0; index < lines.Count; index++)
@@ -94,7 +94,7 @@ internal static class RoomBoundaryFilter
         return index;
     }
 
-    private static XyBox Envelope(RoomLine line, double padFt)
+    private static XyBox Envelope(DimLine line, double padFt)
     {
         var span = new RoomLineCornerJoin.AxisSpan(
             line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
@@ -218,8 +218,8 @@ internal static class RoomBoundaryFilter
 
     private static bool LosesToSameSideNestedCover(LineFacts line, LineFacts cover)
     {
-        RoomLine lineGeom = line.Line;
-        RoomLine coverGeom = cover.Line;
+        DimLine lineGeom = line.Line;
+        DimLine coverGeom = cover.Line;
         if (!VectorHelper.IsParallel(lineGeom.Direction, coverGeom.Direction)
             || coverGeom.Perpendicular.DotProduct(lineGeom.Perpendicular) < 0)
         {
@@ -416,8 +416,8 @@ internal static class RoomBoundaryFilter
             }
 
             LineFacts cover = facts[coverIndex];
-            RoomLine lineGeom = line.Line;
-            RoomLine coverGeom = cover.Line;
+            DimLine lineGeom = line.Line;
+            DimLine coverGeom = cover.Line;
             if (!VectorHelper.IsParallel(lineGeom.Direction, coverGeom.Direction)
                 || coverGeom.Perpendicular.DotProduct(lineGeom.Perpendicular) >= 0)
             {
@@ -504,7 +504,7 @@ internal static class RoomBoundaryFilter
 
     private sealed class LineFacts
     {
-        public LineFacts(RoomLine line)
+        public LineFacts(DimLine line)
         {
             Line = line;
             LengthMm = UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
@@ -520,7 +520,7 @@ internal static class RoomBoundaryFilter
             ElementIds = CollectBoundaryElementIds(line);
         }
 
-        public RoomLine Line { get; }
+        public DimLine Line { get; }
         public double LengthMm { get; }
         public int RoomCount { get; }
         public double AreaSum { get; }
@@ -530,7 +530,7 @@ internal static class RoomBoundaryFilter
         public HashSet<ElementId> ElementIds { get; }
     }
 
-    private static HashSet<ElementId> CollectBoundaryElementIds(RoomLine line)
+    private static HashSet<ElementId> CollectBoundaryElementIds(DimLine line)
     {
         var ids = new HashSet<ElementId>();
         foreach (RoomBoundarySegment segment in line.Segments)

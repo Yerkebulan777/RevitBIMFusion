@@ -13,16 +13,16 @@ internal static class RoomOffsetLineBuilder
     // Отсева здесь нет: любая дыра в ряду сегментов — разрыв контура на стадии 02, который merge
     // (along-gap 1000 мм) перекрывает не всегда. Невидимое на виде уже свёрнуто в вес Invisible
     // (шаг 2.5a) и срезается по длине на стадии 07.
-    public static List<RoomLine> Build(
+    public static List<DimLine> Build(
         IReadOnlyList<RoomBoundarySegment> boundaries,
         Room room,
         double cutZ)
     {
-        var built = new List<RoomLine>(boundaries.Count);
+        var built = new List<DimLine>(boundaries.Count);
 
         foreach (RoomBoundarySegment boundary in boundaries)
         {
-            if (TryBuildFinishLine(boundary, room, cutZ, out RoomLine? line))
+            if (TryBuildFinishLine(boundary, room, cutZ, out DimLine? line))
             {
                 built.Add(line);
             }
@@ -32,11 +32,11 @@ internal static class RoomOffsetLineBuilder
     }
 
     // Табличный inward-offset после merge: площадь — max среди Rooms, длина — всей линии.
-    public static List<RoomLine> ApplyOffset(IReadOnlyList<RoomLine> lines)
+    public static List<DimLine> ApplyOffset(IReadOnlyList<DimLine> lines)
     {
-        var offset = new List<RoomLine>(lines.Count);
+        var offset = new List<DimLine>(lines.Count);
 
-        foreach (RoomLine line in lines)
+        foreach (DimLine line in lines)
         {
             double offsetFt = UnitManager.MmToFoot(OffsetMm(line));
             double newPerpOffset = line.PerpOffset + offsetFt;
@@ -46,7 +46,7 @@ internal static class RoomOffsetLineBuilder
         return offset;
     }
 
-    internal static double OffsetMm(RoomLine line)
+    internal static double OffsetMm(DimLine line)
     {
         double maxIsoperimetricAreaFtSq = line.Rooms.Max(static room => room.IsoperimetricAreaFtSq);
         double isoperimetricAreaM2 = UnitManager.FootSqToMeterSq(maxIsoperimetricAreaFtSq);
@@ -59,7 +59,7 @@ internal static class RoomOffsetLineBuilder
         RoomBoundarySegment boundary,
         Room room,
         double cutZ,
-        out RoomLine line)
+        out DimLine line)
     {
         line = null!;
 
@@ -104,7 +104,7 @@ internal static class RoomOffsetLineBuilder
         XYZ mid = new(midPoint.X, midPoint.Y, cutZ);
         double perpOffset = mid.DotProduct(perpendicular);
 
-        line = new RoomLine(
+        line = new DimLine(
             direction,
             perpendicular,
             Math.Min(alongStart, alongEnd),

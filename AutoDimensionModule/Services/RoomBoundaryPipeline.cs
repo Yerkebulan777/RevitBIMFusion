@@ -8,10 +8,10 @@ namespace AutoDimensionModule.Services;
 // Room boundary: Build останавливается по AutoDimensionStop.
 internal static class RoomBoundaryPipeline
 {
-    public static List<RoomLine> Build(ViewPlan view, PlanHostSnapshot hosts, AutoDimensionStop stop)
+    public static List<DimLine> Build(ViewPlan view, PlanHostSnapshot hosts, AutoDimensionStop stop)
     {
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
-        List<RoomLine> lines = DimensionRunProfile.Time(
+        List<DimLine> lines = DimensionRunProfile.Time(
             "RoomBoundaryPipeline.collect",
             () => RoomBoundaryCollector.CollectBoundaryLines(rooms, view, hosts));
 
