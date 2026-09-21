@@ -1,63 +1,23 @@
-# DrawingExportModule — Руководство по AI-агенту
+# DrawingExportModule
 
-> Стиль: [`STYLEGUIDE.md`](../STYLEGUIDE.md) · Алгоритм: [`Docs/Export.md`](../Docs/Export.md) (конвейер, пути, именование листов, инварианты) · Контракт: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md) · Механика печати: [`RevitUtils/AGENTS.md`](../RevitUtils/AGENTS.md)
+> Алгоритм, пути, имена, инварианты — [`Docs/Export.md`](../Docs/Export.md). Печать: [`RevitUtils/AGENTS.md`](../RevitUtils/AGENTS.md). Worker: [`Docs/BimPluginContract.md`](../Docs/BimPluginContract.md). Стиль: [`STYLEGUIDE.md`](../STYLEGUIDE.md).
 
-Экспорт активного документа в PDF/DWG/NWC/IFC/DATA. Revit-механика — только через `RevitUtils.Helpers` (frozen zone: править тела можно, удалять нельзя).
+`TaskExecutor` / `ExportCommandHandler` → `ExportCoordinator.Export` → `IExportProcessor`. Revit API — через `RevitUtils.Helpers`.
 
-> **Алгоритм — контракт:** шаги, пути, имена файлов и инварианты зафиксированы в [`Docs/Export.md`](../Docs/Export.md). Не меняй их самовольно (см. «Запрет отката реализованного» в корневом `AGENTS.md`).
-
-## Двухслойная архитектура (Service Layer)
-
-| Слой | Папка | Отвечает за |
-|------|-------|-------------|
-| Оркестрация | `Core/`, `Processors/` | когда/почему: preflight, выбор процессора, инвариант «нет частичного успеха», классификация ошибок |
-| Механика | `Services/`, `Infrastructure/` | как: пакетная печать, merge, принтеры, размеры бумаги, WinSpool P/Invoke |
-
-Правило: логика повторяется в 2+ процессорах → в `Services/`; используется одним вызывающим → остаётся в процессоре (без over-abstraction). Примеры уже извлечённого: `SheetExportService.ExportSheets` (общая для PDF/DWG), `SheetExportService.BuildIncompleteBatchMessage`, `SheetProcessorBase.CreateTempDirectory`.
-
-## Поток выполнения
-
-```
-TaskExecutor (Worker) ─┐
-ExportCommandHandler ──┴→ ExportCoordinator.Export → CannotExport → IExportProcessor.Execute
-                              └→ ResultFileMapper.FromExport → XML (Worker) / TaskDialog (ribbon)
-```
-
-Входные точки (интерактив / headless / fresh skip), preflight и конвейер — эталон в [`Docs/Export.md` → «Входные точки», «Preflight», «Конвейер»](../Docs/Export.md); здесь не дублируются.
-
-## Структура
+Оркестрация (`Core/`, `Processors/`) — когда/почему. Механика (`Services/`, `Infrastructure/`) — как. Общее двум+ процессорам → `Services/`; одному — в процессоре.
 
 | Файл | Роль |
 |------|------|
-| `Core/ExportCoordinator.cs` | Preflight (`CannotExport`) → выбор процессора по `ExportType` → единый try/catch |
-| `Core/ExportRequest.cs` | `FromRevitPath` (Worker) и `FromDocument` (интерактив): база/секция/имя — один путь (`FromDocument` берёт central или `PathName`); имя = стем без `_{пользователь}`; `{relative}` после папки формата, см. [`Docs/Export.md`](../Docs/Export.md); `ExportDirectory`/`OutputFilePath` (канонический файл формата), `IsColorEnabled = SectionName != "STR"`, `IsFreshOutputAvailable` (≤ 30 дней; файловые форматы — все объявленные расширения, DATA = `.md`+`.txt`; DWG — маркер + все `*.dwg` в каталоге модели) |
-| `Core/ExportResult.cs` | `Success(path)` = полное выполнение; `Failure(message)` — частичного успеха не существует |
-| `Core/IExportProcessor.cs` | Контракт процессора + `ExportType` (Pdf/Dwg/Nwc/Ifc/Data) |
-| `Processors/SheetProcessorBase.cs` | Общий `Execute` листовых форматов: EnsureCreated выходной папки → `GetSheetModels` → `ExportCore`; `CreateTempDirectory` (`%TEMP%/RBF-{GUID}`) |
-| `Processors/PrinterPdfProcessor.cs` | PDF: очередь виртуальных принтеров → группы форматов → печать листов → merge (iTextSharp) → `{Base}/03_PDF/{RevitFileName}.pdf` |
-| `Processors/DwgExportProcessor.cs` | DWG: прямой экспорт сохраняет абсолютные ссылки на картинки; первая ошибка → остановка → `FileCleaner.TryDeleteDirectory` для всей итоговой папки; fresh skip требует `.rbf-dwg-export-complete`; причины и ограничения — `Docs/Export.md` |
-| `Processors/NwcExportProcessor.cs` | NWC через `NwcViewService` (3D-вид) → `{Base}/05_NWC/{RevitFileName}.nwc` |
-| `Processors/IfcExportProcessor.cs` | IFC2x3 в транзакции → `{Base}/07_IFC/{RevitFileName}.ifc` |
-| `Processors/DataExportProcessor.cs` | DATA: сам создаёт FOP и Markdown → `{Base}/08_DATA/{RevitFileName}.txt` затем `.md` |
-| `Services/SheetExportService.cs` | `ExportSheets` — пакетный цикл листов (стоп на первой ошибке, ошибки в `Errors` + лог), `BuildIncompleteBatchMessage` |
-| `Services/PdfFilesMerger.cs` | Merge PDF в порядке `GetSheetModels` (Project Browser / `SheetBrowserSorter`), закладки `ExportName` |
-| `Services/NwcViewService.cs` | 3D-вид для NWC (reuse при точном совпадении имени, cleanup при неудаче) |
-| `Services/ProjectParameterFopExporter.cs` | DATA: ФОП общих параметров |
-| `Services/ElementDataExporter.cs` | DATA: Markdown — листы Project Browser + снимок элементов |
-| `Infrastructure/VirtualPrinterQueue.cs` | Мьютексы `Global\VirtualPrinter{Имя}`, случайный старт сканирования, ожидание 5 мин |
-| `Infrastructure/SheetFormatGrouper.cs` | ГОСТ/ISO A0–A4 + удлинённые, допуск 3 мм, группы (формат, ориентация) |
-| `Infrastructure/PrintSettingsManager.cs`, `PaperSizeManager.cs` | Настройка печати и размера бумаги принтера |
-| `Infrastructure/Printers/` | `VirtualPrinterBase` (реестр: `Initialize`/`ResetToDefaults`), PDF24, PDFCreator |
-| `Infrastructure/Native/PrinterApiWrapper.cs` | WinSpool P/Invoke |
+| `ExportCoordinator` | `CannotExport` → процессор по `ExportType` |
+| `ExportRequest` / `ExportResult` | пути; `Success` только полный прогон |
+| `SheetProcessorBase` | PDF/DWG: листы → `ExportCore`; TEMP `%TEMP%/RBF-{GUID}` |
+| `PrinterPdfProcessor` | принтеры → печать → merge iTextSharp |
+| `DwgExportProcessor` | сразу в итоговую папку; стоп + удаление папки |
+| `Nwc` / `Ifc` / `Data` | 3D-вид / IFC2x3 / ФОП+Markdown |
+| `SheetExportService` | пакет листов, стоп на ошибке |
+| `PdfFilesMerger` | merge в порядке Project Browser |
+| `VirtualPrinterQueue` | mutex `Global\VirtualPrinter{Имя}`, 5 мин |
+| `SheetFormatGrouper` | ГОСТ/ISO A0–A4, допуск 3 мм |
+| `Printers/` + `PrinterApiWrapper` | PDF24/PDFCreator, WinSpool |
 
-Механика печати (`SheetPrintHelper`, settle UI) — [`RevitUtils/AGENTS.md`](../RevitUtils/AGENTS.md); все пути и инварианты — [`Docs/Export.md`](../Docs/Export.md).
-
-## Добавление формата
-
-`ExportType` + процессор → `AppServices` → `DirectoryLocator` → ribbon/контракт → обновить документ. Полная процедура — [`Docs/Export.md` → «Форматы-потомки»](../Docs/Export.md); общий чеклист модулей — [`Docs/Architecture.md` → «Добавление нового модуля»](../Docs/Architecture.md#добавление-нового-модуля). Сборка — `Debug.R19`/`Debug.R23`/`Debug.R26` (см. [`AGENTS.md` → Build](../AGENTS.md#build)).
-
-## Логирование
-
-- Идентификация листа в логах/ошибках/ResultFile — только `SheetNumber` (`Sheet {номер}: {причина}`); контракт — [`Docs/Export.md` → «Стандарт имени листа»](../Docs/Export.md).
-- Проверка settle UI перед PDF: `PumpNativeUi` (100 мс, до 100 циклов при неуспехе) в `ViewHelper`.
-- Важные детали цикла — через `StringBuilder`, один `Log*` (STYLEGUIDE → Logging).
+Новый формат: `ExportType` + процессор → `AppServices` → `DirectoryLocator` → ribbon/контракт → [`Export.md`](../Docs/Export.md). Лист в логах — только `SheetNumber`.

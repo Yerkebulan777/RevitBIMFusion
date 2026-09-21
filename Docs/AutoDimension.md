@@ -81,8 +81,7 @@ CutZ (все кнопки). Диалог H/V — только AutoDIM 5.
 ## Критично: Revit API раскладки текста
 
 ### Существующие размеры (`ExistingLinearDimensionPolicy.Apply`)
-- Сразу после CutZ `PreparePlan` анализирует существующие линейные размеры: заблокированные (`IsLocked`) или содержащие больше осей Grid, чем других ссылок, сохраняются, а их текст добавляется в карту препятствий раскладки. Остальные незаблокированные размеры удаляются. Collection видимых элементов — только перед периметром (AutoDIM 1 и 5). На AutoDIM 5 сохранённые Outline передаются в сессию раскладки; повторно Policy в TX Create не вызывается.
-- У многосегментных цепочек обращение к свойствам `Dimension.TextPosition` и `Dimension.IsLocked` вызывает `InvalidOperationException` — текст и признак блокировки читаются через `DimensionSegment`.
+Policy — фаза 1 выше. У многосегментных цепочек `Dimension.TextPosition` / `IsLocked` бросают `InvalidOperationException` — читать через `DimensionSegment`. На AutoDIM 5 Outline сохраняемых размеров уходит в сессию раскладки; в TX Create Policy повторно не зовут.
 
 ### Выноска текста
 
@@ -93,8 +92,7 @@ CutZ (все кнопки). Диалог H/V — только AutoDIM 5.
 - `HasLeader` (Revit 2020+) — экземпляр, не сегмент. У цепочки (`NumberOfSegments > 1`) setter бросает: свойство не вызываем. На одиночном размере (Revit 2020+) после `DIM_LEADER = 1` ставим `HasLeader = true`. В Revit 2019 свойства нет — только `DIM_LEADER`.
 - Пока выноска на типе выключена, Revit возвращает off-line `TextPosition` на линию размера.
 - Во время Apply прочие настройки типа (`DIM_LEADER_TYPE`, `DIM_LEADER_DISPLAY_CONDITION`, shoulder, стрелка) не меняются. Перед каждым off-line сегментом идемпотентно повторяется только `DIM_LEADER = 1` — ядро может сбросить флаг; кешировать по типу нельзя.
-- Create и Apply — отдельные TX внутри `TransactionGroup`: поиск (`LabelBatchLayout`) идёт между ними, без открытой транзакции и без явного `Document.Regenerate`. Поиск не режется по времени: у каждой короткой подписи свой лимит слотов (`LabelSearchRange.All.CandidateCap`). Сбой записи откатывает группу (Create + Apply). Неразрешимые подписи остаются на штатной позиции после Create — `ResetTextPosition` не вызывается.
-- Успех раскладки (`LabelViewApplyResult.Succeeded`) — только `AppliedValidated` всех целевых компонент. Нативный путь полки API цепочки не подтверждает и на итог вида не влияет. `DimensionResult.Partial` имеет `IsSuccess = true`, чтобы команда ленты не вернула `Result.Failed`.
+- Create и Apply — отдельные TX внутри `TransactionGroup`: поиск (`LabelBatchLayout`) между ними, без открытой TX и без `Document.Regenerate`. Потолок слотов — `LabelSearchRange.All.CandidateCap`. Сбой записи откатывает группу. Неразрешимые остаются на штатной позиции Create (`ResetTextPosition` не вызывают). `Succeeded` — только `AppliedValidated` всех целей; нативный путь полки цепочки на итог не влияет.
 
 Порядок off-line записи: `DIM_LEADER = 1` → `HasLeader = true` только если сегментов ≤ 1 и не Revit 2019 → `TextPosition`.
 

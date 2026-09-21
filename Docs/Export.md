@@ -13,7 +13,7 @@ Ribbon «EXPORT» (PDF, DWG, NWC, IFC, DATA) или Worker TaskFile → `ExportC
 | Точка | Описание |
 |---|---|
 | **Интерактивный экспорт** | Ribbon pulldown «EXPORT» → `ExportCommandHandler` (без записи ResultFile). Успех — `TaskDialog` с перечнем файлов; сбой — сообщение об ошибке `{путь к .rvt}: {причина}`. |
-| **Headless (Worker)** | Запуск через `REVITBIMFUSION_TASK_FILE` → `WorkerCommandHandler` → `TaskExecutor`: Audit/Detach исходного RVT → SaveAs `%TEMP%\RBF-{GUID}\{исходное имя}.rvt` → экспорт → `ResultFile` с `temporaryDirectoryPath` → удаление `TaskFile` → закрытие Revit → очистка временной директории внешним Worker. |
+| **Headless (Worker)** | Протокол XML и TEMP — [`BimPluginContract.md`](BimPluginContract.md). Экспорт идёт через `TaskExecutor` → `ExportCoordinator`. |
 | **Fresh skip (только Worker)** | Повторный экспорт пропускается (`status=done`), если выход новее исходного RVT из `TaskFile.filePath` и создан не более 30 дней назад. Временный RVT в проверке не участвует и при пропуске не создаётся. PDF/NWC/IFC — единственный файл `{RevitFileName}.{ext}`; DATA — `{RevitFileName}.md` и соседний ФОП `{RevitFileName}.txt`; DWG — все `*.dwg` в `{Base}/02_DWG/{relative}/{RevitFileName}/` (`outputFiles` = этот каталог). Не применяется к `RESAVE`. |
 
 ---
@@ -101,18 +101,12 @@ Revit экспортирует растровые изображения отд�
 
 ---
 
-## Логирование
-
-- **Стартовый лог:** `%USERPROFILE%\Documents\RevitBIMFusion\RevitBIMFusion.log`.
-- **Лог задачи:** `%USERPROFILE%\Documents\RevitBIMFusion\Logs\{КОМАНДА}\{RevitFileName} {Команда}.log`.
-- **Очистка:** логи старше 3 дней удаляются автоматически. После завершения задачи вызывается `LogManager.ShutdownAndDiscardIfClean`: если в процессе работы не зафиксировано ошибок (ERR/FTL), файл лога удаляется.
-
----
-
 ## Инварианты выполнения
 
-1. **Нет частичного успеха:** если хотя бы один лист не экспортирован или не прошёл проверку файла, операция останавливается с ошибкой `Failure`. Для PDF merge не выполняется, временные файлы удаляются. Для DWG канонический `FileCleaner.TryDeleteDirectory` удаляет итоговую папку модели вместе со всеми файлами и подпапками; отказ ОС завершить очистку явно сообщается.
-2. **Изолированные временные каталоги PDF:** каждый прогон PDF использует отдельную папку `%TEMP%/RBF-{GUID}`. DWG экспортируется непосредственно в итоговую папку.
-3. **Безопасная очистка:** сбой удаления временных файлов никогда не меняет статус успешного экспорта на ошибку.
-4. **Временная headless-модель:** фактический Worker-экспорт сохраняет отсоединённый документ в отдельную `%TEMP%\RBF-{GUID}` с точным именем исходного RVT. Путь передаётся в `ResultFile`, а директорию удаляет внешний Worker после завершения Revit.
-5. **Актуальность по исходнику:** fresh-skip всегда сравнивает итог с датой изменения `TaskFile.filePath`; дата временного RVT не используется.
+1. **Нет частичного успеха:** ошибка любого листа → `Failure`. PDF не мержится, TEMP удаляется. DWG: `FileCleaner.TryDeleteDirectory` снимает всю папку модели; отказ ОС явно в результате.
+2. **TEMP PDF:** каждый прогон — `%TEMP%/RBF-{GUID}`. DWG пишет сразу в итоговую папку.
+3. **Безопасная очистка:** сбой удаления TEMP не меняет успешный статус.
+4. **Headless TEMP-модель** — [`BimPluginContract.md`](BimPluginContract.md).
+5. **Fresh-skip** сравнивает итог с `TaskFile.filePath`, не с датой временного RVT.
+
+Лог: [`AGENTS.md`](../AGENTS.md). Лист в логах — только `SheetNumber` (см. именование выше).
