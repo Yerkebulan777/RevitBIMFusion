@@ -8,7 +8,7 @@
 |------|-------------|
 | Оркестрация | `PlanDimensionCoordinator` (CutZ всегда; диалог H/V только Full) |
 | Периметр | `PerimeterElementFinder` → `PerimeterFacadePack` → `PerimeterContour` → offset / outer face |
-| Помещения | `RoomBoundaryPipeline`: finish → offset → merge → hole / filter (AutoDIM 5) → Id |
+| Помещения | `RoomBoundaryPipeline`: finish → offset → merge → hole / filter (AutoDIM 5) → Id. Манипуляции `DimLine` — таблица в [`AutoDimension-Rooms.md`](../Docs/AutoDimension-Rooms.md#жизненный-цикл-dimline); правка этого конвейера обновляет таблицу в той же правке |
 | Размеры | `DimensionPlacement` + `PlanLineDimensioner.TryCreate` |
 | Текст | `TextLayout/` (Classifier → Candidates → BatchLayout → Apply), `DimensionTextLayoutSession` |
 | Политика | `ExistingLinearDimensionPolicy` (locked/Grid оставить) |

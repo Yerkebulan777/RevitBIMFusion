@@ -1,0 +1,17 @@
+---
+description: При правке DimLine помещений обновлять таблицу жизненного цикла в той же правке
+globs: "**/Services/Room*.cs,**/Services/DimensionLineIds.cs,**/Models/DimensionModels.cs,**/Core/PlanDimensionCoordinator.cs,**/Core/AutoDimensionStop.cs"
+alwaysApply: false
+---
+
+# DimLine помещений — документация в той же правке
+
+Источник: `Docs/AutoDimension-Rooms.md`, раздел «Жизненный цикл DimLine».
+
+Если правка меняет поля `DimLine` комнаты, порядок `RoomBoundaryPipeline.Build`, стоп `AutoDimensionStop` или то, какое поле пишет шаг:
+
+1. Обнови таблицу кнопки/стопа, таблицу полей и пошаговую таблицу манипуляций так, чтобы номер шага, стадия и имя метода совпали с кодом.
+2. Пороги и кто кого побеждает оставь в шагах 2–5 того же файла; в таблицу жизненного цикла пиши только рождение записи и смену полей.
+3. Сделай это в той же правке, до завершения задачи.
+
+Периметр (`Geometry`, `OutwardNormal`) в эту таблицу не переносить — он в `Docs/AutoDimension-Perimeter.md`.

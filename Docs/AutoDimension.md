@@ -109,5 +109,5 @@ Policy — фаза 1 выше. У многосегментных цепочек
 | Документ | Содержание |
 |---|---|
 | [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) | Алгоритм периметра: flood-fill поиск, фасадный пакет, наружная грань, отступ 1000 мм |
-| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | Алгоритм помещений: границы чистовой отделки IFC, веса, слияние, отступы, фильтрация |
+| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | Алгоритм помещений и таблица манипуляций `DimLine` по стадиям AutoDIM 2–6 |
 | [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md) | Раскладка текста: snapshot → greedy → Apply |
