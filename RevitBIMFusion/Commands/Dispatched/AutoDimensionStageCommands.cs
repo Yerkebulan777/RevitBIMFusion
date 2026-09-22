@@ -1,29 +1,61 @@
 using Autodesk.Revit.Attributes;
+using RevitBIMFusion.Commands;
 using RevitUtils.Commands;
 
 namespace RevitBIMFusion.Commands.Dispatched;
 
-/// <summary>Точка входа ribbon-кнопки: синие линии offset-контура периметра.</summary>
 [Transaction(TransactionMode.Manual)]
 [Regeneration(RegenerationOption.Manual)]
-public sealed class AutoDimensionPerimeterCommand : RevitApplicationCommand<AutoDimensionPerimeterHandler>;
+public sealed class DimContourVisibilityCommand : RevitApplicationCommand<DimContourVisibilityHandler>;
 
-/// <summary>Точка входа ribbon-кнопки: синие линии IFC-контура после локального merge.</summary>
 [Transaction(TransactionMode.Manual)]
 [Regeneration(RegenerationOption.Manual)]
-public sealed class AutoDimensionFinishCommand : RevitApplicationCommand<AutoDimensionFinishHandler>;
+public sealed class DimPerimVisibilityCommand : RevitApplicationCommand<DimPerimVisibilityHandler>;
 
-/// <summary>Точка входа ribbon-кнопки: синие линии помещений после offset и дотяга.</summary>
 [Transaction(TransactionMode.Manual)]
 [Regeneration(RegenerationOption.Manual)]
-public sealed class AutoDimensionOffsetCommand : RevitApplicationCommand<AutoDimensionOffsetHandler>;
+public sealed class DimFinishVisibilityCommand : RevitApplicationCommand<DimFinishVisibilityHandler>;
 
-/// <summary>Точка входа ribbon-кнопки: линии помещений после общего merge.</summary>
 [Transaction(TransactionMode.Manual)]
 [Regeneration(RegenerationOption.Manual)]
-public sealed class AutoDimensionMergeCommand : RevitApplicationCommand<AutoDimensionMergeHandler>;
+public sealed class DimGapVisibilityCommand : RevitApplicationCommand<DimGapVisibilityHandler>;
 
-/// <summary>Точка входа ribbon-кнопки: линии помещений после hole-пар и фильтра, включая отсев.</summary>
 [Transaction(TransactionMode.Manual)]
 [Regeneration(RegenerationOption.Manual)]
-public sealed class AutoDimensionFilterCommand : RevitApplicationCommand<AutoDimensionFilterHandler>;
+public sealed class DimRoomMergeVisibilityCommand : RevitApplicationCommand<DimRoomMergeVisibilityHandler>;
+
+[Transaction(TransactionMode.Manual)]
+[Regeneration(RegenerationOption.Manual)]
+public sealed class DimOffsetVisibilityCommand : RevitApplicationCommand<DimOffsetVisibilityHandler>;
+
+[Transaction(TransactionMode.Manual)]
+[Regeneration(RegenerationOption.Manual)]
+public sealed class DimExtendVisibilityCommand : RevitApplicationCommand<DimExtendVisibilityHandler>;
+
+[Transaction(TransactionMode.Manual)]
+[Regeneration(RegenerationOption.Manual)]
+public sealed class DimCrossMergeVisibilityCommand : RevitApplicationCommand<DimCrossMergeVisibilityHandler>;
+
+[Transaction(TransactionMode.Manual)]
+[Regeneration(RegenerationOption.Manual)]
+public sealed class DimHolesVisibilityCommand : RevitApplicationCommand<DimHolesVisibilityHandler>;
+
+[Transaction(TransactionMode.Manual)]
+[Regeneration(RegenerationOption.Manual)]
+public sealed class DimSharedVisibilityCommand : RevitApplicationCommand<DimSharedVisibilityHandler>;
+
+[Transaction(TransactionMode.Manual)]
+[Regeneration(RegenerationOption.Manual)]
+public sealed class DimNestedVisibilityCommand : RevitApplicationCommand<DimNestedVisibilityHandler>;
+
+[Transaction(TransactionMode.Manual)]
+[Regeneration(RegenerationOption.Manual)]
+public sealed class DimExtraVisibilityCommand : RevitApplicationCommand<DimExtraVisibilityHandler>;
+
+[Transaction(TransactionMode.Manual)]
+[Regeneration(RegenerationOption.Manual)]
+public sealed class DimCullVisibilityCommand : RevitApplicationCommand<DimCullVisibilityHandler>;
+
+[Transaction(TransactionMode.Manual)]
+[Regeneration(RegenerationOption.Manual)]
+public sealed class DimChainVisibilityCommand : RevitApplicationCommand<DimChainVisibilityHandler>;

@@ -27,16 +27,6 @@ internal static class BoundaryWeightExtensions
             BoundaryWeight.Auxiliary => DimensionThresholds.AuxiliaryMinLengthMm,
             _ => double.PositiveInfinity, // Invisible — всегда
         };
-
-    public static Color StageDebugColor(this BoundaryWeight weight)
-        => weight switch
-        {
-            BoundaryWeight.Insulation => new Color(0, 200, 255),
-            BoundaryWeight.RoomHole => new Color(255, 140, 0),
-            BoundaryWeight.Wall => new Color(0, 90, 220),
-            BoundaryWeight.Auxiliary => new Color(170, 80, 255),
-            _ => new Color(255, 0, 0),
-        };
 }
 
 // Снимок без сырой S: offset/фильтр читают только IsoperimetricAreaFtSq.
@@ -59,6 +49,11 @@ internal sealed record DimLine(XYZ Direction, XYZ Perpendicular, double AlongMin
     // Поперечный зазор от середины линии до оси ближайшей стены, целые мм.
     // Нет стены по лучу — int.MaxValue. Пишется после общего merge и после дотяга пары отверстий.
     public int WallGapMm { get; init; }
+
+    // Стабильный номер линии в логе прогона. Склейка получает новый номер и TraceFrom родителей.
+    public int TraceId { get; init; }
+
+    public IReadOnlyList<int> TraceFrom { get; init; } = [];
 
     public BoundaryWeight Weight => ResolveWeight(Segments);
     public RoomBoundarySegment Dominant => ResolveDominant(Segments);

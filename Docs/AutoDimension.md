@@ -1,26 +1,35 @@
 # Авторазмеры — алгоритм и оркестрация
 
-Лента **AutoDIM 1–6** → тот же `PlanDimensionCoordinator.Execute` (`AutoDimensionStop`). Конвейер только на активном Floor Plan (`Discipline` Architectural, Project North) с `GenLevel`.
+Кнопка **AUTODIM** → `PlanDimensionCoordinator.Execute`. Конвейер только на активном Floor Plan (`Discipline` Architectural, Project North) с `GenLevel`. Диалог типов H/V открывается всегда.
 
-| Кнопка | Стоп | На виде |
-|---|---|---|
-| **AutoDIM 1** | периметр до offset 1000 мм | синие `DetailLine` (`11 DIM Stage`) |
-| **AutoDIM 2** | IFC и локальный merge | `DetailLine` по весу (Invisible красный) |
-| **AutoDIM 3** | + inward-offset и дотяг | те же цвета по весу |
-| **AutoDIM 4** | + общий merge | те же цвета по весу |
-| **AutoDIM 5** | + hole-пары и фильтр 5.2–5.5 (отсев) | те же цвета по весу, без коротких и Invisible |
-| **AutoDIM 6** | + Id и размеры | как раньше; диалог типов H/V |
+Прогон создаёт недостающие подкатегории линий `01`…`13` и рисует снимок после каждой манипуляции `DimLine`, затем сразу скрывает слой. Кнопка слоя тоже создаёт недостающие подкатегории. Кнопка слоя показывает его и следующим нажатием скрывает. **Размеры** так же включает и выключает только цепочки этого прогона (чужие, locked и Grid остаются).
 
-1–5 диалог не открывают. Предыдущие `11 DIM *` снимаются. Существующие линейные размеры снимаются сразу после CutZ. На 2–5 периметр не рисуется, collection видимых элементов не выполняется. Room Bounding не включается: топология помещений берётся из проекта как есть. Линии периметра и помещений — один record `DimLine` (`DimensionModels`): комнаты держат ось и сегменты, периметр — `Geometry` после `CreateBound` / `CreateOffset`.
+| Кнопка | Снимок после |
+|---|---|
+| **01 Contour** | `PerimeterContour` — наружная грань |
+| **02 Perim** | `PerimeterContourOffset` — отступ 1000 мм |
+| **03 Finish** | `RoomOffsetLineBuilder.Build` |
+| **04 Gap** | `RoomFinishGapCloser.Close` |
+| **05 Merge** | `MergeInsideRoom` |
+| **06 Offset** | `ApplyOffset` |
+| **07 Extend** | `RoomLineWallExtender.Extend` |
+| **08 Cross** | `RoomLineMerger.Merge` |
+| **09 Holes** | `RoomHolePairResolver.Apply` |
+| **10 Shared** | фильтр 5.2 |
+| **11 Nested** | фильтр 5.3 |
+| **12 Extra** | фильтр 5.4 |
+| **13 Cull** | фильтр 5.5 |
 
-На **AutoDIM 6** перед конвейером открывается WPF-диалог: линейные типы документа отдельно для горизонтальных и вертикальных цепочек. Имена пишутся в `Documents/RevitBIMFusion/AutoDimension.xml` при смене пункта и при Ок. При следующем открытии тип подставляется, если имя ещё есть в документе; иначе первый в списке. Ошибка XML диалог не блокирует. Отмена — `Result.Cancelled`, без изменений в модель. `PlanDimensionSettings` (`CutZ`, типы H/V) сбрасывается в `finally`.
+`WallGapMm` и привязка Id линию не двигают — отдельного слоя нет. Предыдущие снимки `01`…`13` и старые `11 DIM *` снимаются. Существующие линейные размеры снимаются сразу после CutZ. Room Bounding не включается. Линии периметра и помещений — один record `DimLine`: комнаты держат ось и сегменты, периметр — `Geometry` после `CreateBound` / `CreateOffset`. В логе у каждой линии номер, создание или изменение и ElementId `DetailLine`.
 
-Результат **AutoDIM 6**:
+Перед конвейером открывается WPF-диалог: линейные типы документа отдельно для горизонтальных и вертикальных цепочек. Имена пишутся в `Documents/RevitBIMFusion/AutoDimension.xml` при смене пункта и при Ок. При следующем открытии тип подставляется, если имя ещё есть в документе; иначе первый в списке. Ошибка XML диалог не блокирует. Отмена — `Result.Cancelled`, без изменений в модель. `PlanDimensionSettings` (`CutZ`, типы H/V) сбрасывается в `finally`.
+
+Результат **AUTODIM**:
 - Размеры выбранных типов по периметру и помещениям.
 - В Debug — AABB эталона текста (`11 DIM Proxy`, вес 5).
 - Выделение элементов наружного периметра.
 
-Результат **AutoDIM 1–5**: снятие существующих линейных размеров (как Policy: locked/Grid остаются) и линии этапа (`11 DIM Stage`). AutoDIM 1 — синие. AutoDIM 2–5 — цвет по `BoundaryWeight`: Insulation голубой, RoomHole оранжевый, Wall синий, Auxiliary фиолетовый, Invisible красный. На AutoDIM 5 короткие и Invisible уже сняты отсевом.
+Снимки шагов фиксируются отдельной транзакцией до группы размеров: если группа размеров откатится, линии шагов на виде остаются (скрытые).
 
 Итог раскладки (`LabelApply.Summarize` → `ToDimensionResult`) остаётся честным: вид — `Succeeded` / `Partial` / abort. `DimensionResult.Partial` при этом `IsSuccess = true`: TX размеров закоммичена, команда ленты возвращает `Result.Succeeded`, без error report. `Result.Failed` — только `Failure`. `Result.Cancelled` — отмена диалога.
 
@@ -29,26 +38,17 @@
 ## Фазы конвейера и транзакции
 
 ```
-CutZ (все кнопки). Диалог H/V — только AutoDIM 6.
+Диалог H/V. CutZ.
 
-1. TX `ExistingLinearDimensionPolicy.Apply` (все кнопки)
+1. TX `ExistingLinearDimensionPolicy.Apply`
    └── locked / Grid>прочих — оставить + Outline; остальные линейные — Delete
-   └── PlanHostSnapshot; collection видимых элементов — AutoDIM 1 и 6
+   └── PlanHostSnapshot; collection видимых элементов
 
-2. Контур периметра (временная TX с RollBack)
-   └── Finder → OuterFace → Offset 1000 мм
-   └── AutoDIM 1: TX синих линий, выход
-
-3. Помещения до выбранного стопа (`RoomBoundaryPipeline.Build`)
-   └── AutoDIM 2: IFC + локальный merge
-   └── AutoDIM 3: + offset и дотяг
-   └── AutoDIM 4: + общий merge
-   └── AutoDIM 5: + hole-пары и фильтр 5.2–5.5 (отсев в том же порядке, что и полный прогон)
-   └── 2–5: TX линий по весу, выход (без Id; 2–4 ещё и без hole-пар и фильтра)
-
-4. AutoDIM 6 (`TransactionGroup` + два TX)
-   └── hole-пары → фильтр → Attach Id
-   └── TX Create: снятие `11 DIM *` → `DIM_LEADER = 1` → `CreateDimensionsInOrder`
+2. Периметр: Contour → Offset. Снимки 01 и 02.
+3. Помещения целиком: Finish → Gap → RoomMerge → Offset → Extend → CrossMerge → Holes → Shared → Nested → Extra → Cull → Attach Id
+4. TX линий: снятие прошлых снимков, рисунок 01…13, слои скрыты
+5. `TransactionGroup` AUTODIM
+   └── TX Create: снятие `11 DIM *` → `DIM_LEADER = 1` → `CreateDimensionsInOrder` → скрыть новые цепочки
    └── Snapshot + `LabelBatchLayout` вне TX
    └── TX Apply: только `TextPosition`
    └── `Assimilate`; выделение элементов периметра
@@ -83,7 +83,7 @@ CutZ (все кнопки). Диалог H/V — только AutoDIM 6.
 ## Критично: Revit API раскладки текста
 
 ### Существующие размеры (`ExistingLinearDimensionPolicy.Apply`)
-Policy — фаза 1 выше. У многосегментных цепочек `Dimension.TextPosition` / `IsLocked` бросают `InvalidOperationException` — читать через `DimensionSegment`. На AutoDIM 6 Outline сохраняемых размеров уходит в сессию раскладки; в TX Create Policy повторно не зовут.
+Policy — фаза 1 выше. У многосегментных цепочек `Dimension.TextPosition` / `IsLocked` бросают `InvalidOperationException` — читать через `DimensionSegment`. Outline сохраняемых размеров уходит в сессию раскладки; в TX Create Policy повторно не зовут.
 
 ### Выноска текста
 
@@ -109,5 +109,5 @@ Policy — фаза 1 выше. У многосегментных цепочек
 | Документ | Содержание |
 |---|---|
 | [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md) | Алгоритм периметра: flood-fill поиск, фасадный пакет, наружная грань, отступ 1000 мм |
-| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | Алгоритм помещений и таблица манипуляций `DimLine` по стадиям AutoDIM 2–6 |
+| [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md) | Алгоритм помещений и таблица манипуляций `DimLine` |
 | [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md) | Раскладка текста: snapshot → greedy → Apply |

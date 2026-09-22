@@ -243,6 +243,7 @@ internal static class PerimeterContour
         {
             DimensionElementIds = ids,
             Geometry = line,
+            TraceId = DimLineJournal.NextId(),
         };
     }
 

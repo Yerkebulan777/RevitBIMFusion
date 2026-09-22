@@ -1,0 +1,210 @@
+using Autodesk.Revit.DB;
+using AutoDimensionModule.Models;
+using CommonUtils.Logging;
+using Microsoft.Extensions.Logging;
+using RevitUtils.Helpers;
+
+namespace AutoDimensionModule.Core;
+
+// Снимки DimLine по ходу прогона и лог: создание, изменение, снятие, ElementId DetailLine.
+internal static class DimLineJournal
+{
+    private static int _nextId = 1;
+    private static bool _continues;
+    private static readonly List<StageBatch> _batches = [];
+    private static readonly List<string> _log = [];
+    private static readonly Dictionary<int, DimLine> _last = [];
+    private static HashSet<int> _previousIds = [];
+
+    private readonly record struct StageBatch(string Style, DimLine[] Lines);
+
+    internal static int NextId() => _nextId++;
+
+    internal static void Reset()
+    {
+        _nextId = 1;
+        _continues = false;
+        _batches.Clear();
+        _log.Clear();
+        _last.Clear();
+        _previousIds = [];
+    }
+
+    internal static void Snap(string style, IReadOnlyList<DimLine> lines)
+        => _batches.Add(new StageBatch(style, lines.ToArray()));
+
+    internal static void NoteDimension(int traceId, long dimensionId)
+    {
+        if (traceId != 0)
+        {
+            _log.Add("#" + traceId + " dimension=" + dimensionId);
+        }
+    }
+
+    internal static void Draw(Document doc, ViewPlan view, IReadOnlyList<DimLine> witnesses)
+    {
+        string[] cleanup =
+        [
+            .. DimLineStyles.All,
+            "11 DIM Stage",
+            "11 DIM Place",
+            "11 DIM Proxy",
+            "11 DIM Reject",
+            "11 DIM Obstacle",
+            "11 DIM Leader",
+        ];
+        DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: cleanup);
+        DimLineStyles.EnsureAll(doc);
+
+        foreach (StageBatch batch in _batches)
+        {
+            DebugLineHelper.PlanDebugLineAppearance appearance = DebugLineHelper.CreateAppearance(
+                view,
+                batch.Style,
+                DimLineStyles.ColorOf(batch.Style),
+                lineWeight: 5,
+                showCategory: false);
+            var seen = new HashSet<int>();
+            foreach (DimLine line in batch.Lines)
+            {
+                if (line.TraceId == 0)
+                {
+                    continue;
+                }
+
+                _ = seen.Add(line.TraceId);
+                Line? geometry = GeometryOf(line, batch.Style);
+                ElementId? detailId = geometry is null
+                    ? null
+                    : DebugLineHelper.TryDraw(doc, view, geometry, appearance);
+                _log.Add(Format(line, batch.Style, detailId));
+                _last[line.TraceId] = line;
+            }
+
+            if (_continues)
+            {
+                foreach (int id in _previousIds)
+                {
+                    if (!seen.Contains(id))
+                    {
+                        _log.Add("#" + id + " " + batch.Style + " drop");
+                    }
+                }
+            }
+
+            _previousIds = seen;
+            // Периметр и комнаты — разные множества линий. После Perim комнаты не «сняты».
+            _continues = batch.Style != DimLineStyles.Perim && batch.Style != DimLineStyles.Cull;
+            if (appearance.LineStyle is GraphicsStyle graphics && graphics.GraphicsStyleCategory is Category category)
+            {
+                DimStyleToggle.SetShown(view, category, shown: false);
+            }
+        }
+
+        foreach (DimLine line in witnesses)
+        {
+            if (line.TraceId != 0 && line.DimensionElementIds.Count > 0)
+            {
+                _log.Add("#" + line.TraceId + " witnesses=" + string.Join(",", line.DimensionElementIds));
+            }
+        }
+    }
+
+    internal static void Write()
+    {
+        if (_log.Count == 0)
+        {
+            return;
+        }
+
+        LogManager.ResolveLogger().Write(
+            DateTime.Now,
+            LogLevel.Information,
+            nameof(DimLineJournal),
+            string.Join("\n", _log),
+            null);
+    }
+
+    private static Line? GeometryOf(DimLine line, string style)
+        => style is DimLineStyles.Contour or DimLineStyles.Perim
+            ? line.Geometry
+            : line.TryToLine(PlanDimensionSettings.CutZ);
+
+    private static string Format(DimLine line, string style, ElementId? detailId)
+    {
+        string detail = detailId is null ? " nodraw" : " detail=" + ElementIdHelper.GetRaw(detailId);
+        return "#" + line.TraceId + " " + style + Change(line) + detail;
+    }
+
+    private static string Change(DimLine line)
+    {
+        if (!_last.TryGetValue(line.TraceId, out DimLine? previous))
+        {
+            string born = line.TraceFrom.Count == 0
+                ? " +"
+                : " " + string.Join("+", line.TraceFrom.Select(static id => "#" + id)) + "→";
+            return born + " " + Facts(line);
+        }
+
+        string delta = Delta(previous, line);
+        return delta.Length == 0 ? string.Empty : " " + delta;
+    }
+
+    private static string Facts(DimLine line)
+    {
+        string length = UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin).ToString("0") + "мм";
+        if (line.Segments.Count == 0)
+        {
+            return line.DimensionElementIds.Count == 0
+                ? length
+                : length + " witnesses=" + string.Join(",", line.DimensionElementIds);
+        }
+
+        long roomId = ElementIdHelper.GetRaw(line.Dominant.Room.Id);
+        ElementId host = line.Dominant.BoundaryElementId;
+        string hostText = host == ElementId.InvalidElementId
+            ? string.Empty
+            : " host=" + ElementIdHelper.GetRaw(host);
+        return line.Weight + " " + length + " room=" + roomId + hostText;
+    }
+
+    private static string Delta(DimLine previous, DimLine line)
+    {
+        var parts = new List<string>();
+        double perpMm = UnitManager.FootToWholeMm(line.PerpOffset - previous.PerpOffset);
+        if (Math.Abs(perpMm) >= 1)
+        {
+            parts.Add("Δperp=" + perpMm.ToString("+0;-0") + "мм");
+        }
+
+        double minMm = UnitManager.FootToWholeMm(line.AlongMin - previous.AlongMin);
+        double maxMm = UnitManager.FootToWholeMm(line.AlongMax - previous.AlongMax);
+        if (Math.Abs(minMm) >= 1 || Math.Abs(maxMm) >= 1)
+        {
+            parts.Add("Δalong=" + minMm.ToString("+0;-0") + "/" + maxMm.ToString("+0;-0") + "мм");
+        }
+
+        if (previous.Geometry is Line before
+            && line.Geometry is Line after
+            && Moved(before, after))
+        {
+            parts.Add("Δgeom");
+        }
+
+        if (previous.Segments.Count > 0
+            && line.Segments.Count > 0
+            && previous.Weight != line.Weight)
+        {
+            parts.Add(previous.Weight + "→" + line.Weight);
+        }
+
+        return string.Join(" ", parts);
+    }
+
+    private static bool Moved(Line before, Line after)
+    {
+        double tolerance = UnitManager.MmToFoot(1);
+        return before.GetEndPoint(0).DistanceTo(after.GetEndPoint(0)) > tolerance
+            || before.GetEndPoint(1).DistanceTo(after.GetEndPoint(1)) > tolerance;
+    }
+}

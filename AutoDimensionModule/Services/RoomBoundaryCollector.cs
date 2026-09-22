@@ -19,6 +19,8 @@ internal static class RoomBoundaryCollector
         public readonly double CutElevation = cutElevation;
 
         public readonly List<RoomBoundarySegment> Segments = new(100);
+        public readonly List<DimLine> Finish = new(100);
+        public readonly List<DimLine> Gapped = new(100);
         public readonly List<DimLine> LocalMerged = new(100);
     }
 
@@ -53,8 +55,7 @@ internal static class RoomBoundaryCollector
     }
 
 
-    // Стадия 02 (Finish → локальный merge). Выход — только локально смерженные линии:
-    // finish-снимок отдельно не нужен. Offset + дотяг/отсев (03) и шаги 6–7 — в RoomBoundaryPipeline.
+    // Finish, закрытие разрыва и локальный merge снимаются отдельно. Наружу — только merge.
     public static List<DimLine> CollectBoundaryLines(IEnumerable<Room> rooms, ViewPlan view, PlanHostSnapshot hosts)
     {
         using SpatialElementBoundaryOptions boundaryOptions = new()
@@ -69,6 +70,9 @@ internal static class RoomBoundaryCollector
             CollectOneRoom(state, room, boundaryOptions);
         }
 
+        DimLineJournal.Snap(DimLineStyles.Finish, state.Finish);
+        DimLineJournal.Snap(DimLineStyles.Gap, state.Gapped);
+        DimLineJournal.Snap(DimLineStyles.RoomMerge, state.LocalMerged);
         return state.LocalMerged;
     }
 
@@ -84,6 +88,8 @@ internal static class RoomBoundaryCollector
         // не дотягиваются). Чисто Invisible остаются и снимаются на стадии 07 (`Invisible always`)
         // — после геометрического фильтра.
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom(bridged);
+        state.Finish.AddRange(roomFinish);
+        state.Gapped.AddRange(bridged);
         state.LocalMerged.AddRange(merged);
     }
 
@@ -166,7 +172,7 @@ internal static class RoomBoundaryCollector
                 ElementId resolvedId = state.Probe.Resolve(midpoint, points);
                 BoundaryWeight weight = ResolveWeight(state, resolvedId, isHole);
 
-                // Контур 02 DIM Finish показывает грань как есть — отсева по видимости на шаге 2 нет.
+                // 03 DIM Finish показывает грань как есть — отсева по видимости на шаге 2 нет.
                 AddSegments(roomRef, resolvedId, weight, points, state.Segments);
             }
         }

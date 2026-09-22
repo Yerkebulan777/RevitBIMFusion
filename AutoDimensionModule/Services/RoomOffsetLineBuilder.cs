@@ -110,7 +110,10 @@ internal static class RoomOffsetLineBuilder
             Math.Min(alongStart, alongEnd),
             Math.Max(alongStart, alongEnd),
             perpOffset,
-            [boundary]);
+            [boundary])
+        {
+            TraceId = DimLineJournal.NextId(),
+        };
 
         return true;
     }

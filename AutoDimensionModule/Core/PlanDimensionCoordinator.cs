@@ -11,12 +11,10 @@ namespace AutoDimensionModule.Core;
 
 public static class PlanDimensionCoordinator
 {
-    internal const string StageDebugStyleName = "11 DIM Stage";
-
 #if DEBUG
-    private static readonly string[] _debugStyleNames = [StageDebugStyleName, .. DimensionTextLayoutSession.DebugStyleNames];
+    private static readonly string[] _debugStyleNames = DimensionTextLayoutSession.DebugStyleNames;
 #else
-    private static readonly string[] _debugStyleNames = [StageDebugStyleName];
+    private static readonly string[] _debugStyleNames = [];
 #endif
 
     private static readonly BuiltInCategory[] _collectCategories =
@@ -26,40 +24,34 @@ public static class PlanDimensionCoordinator
         BuiltInCategory.OST_RoomSeparationLines,
     ];
 
-    public static DimensionResult Execute(UIDocument uidoc, ViewPlan view, AutoDimensionStop stop)
+    public static DimensionResult Execute(UIDocument uidoc, ViewPlan view)
     {
         Document doc = view.Document;
+        List<DimensionType> dimensionTypes = CollectLinearDimensionTypes(doc);
 
-        if (stop == AutoDimensionStop.Full)
+        if (dimensionTypes.Count == 0)
         {
-            List<DimensionType> dimensionTypes = CollectLinearDimensionTypes(doc);
-
-            if (dimensionTypes.Count == 0)
-            {
-                return DimensionResult.Failure("Не удалось найти ни одного типа для линейных размеров.");
-            }
-
-            var dialog = new PlanDimensionDialog(dimensionTypes);
-            if (dialog.ShowDialog() != true
-                || dialog.HorizontalDimensionType is not DimensionType horizontalType
-                || dialog.VerticalDimensionType is not DimensionType verticalType)
-            {
-                return DimensionResult.Cancelled();
-            }
-
-            PlanDimensionSettings.HorizontalType = horizontalType;
-            PlanDimensionSettings.VerticalType = verticalType;
+            return DimensionResult.Failure("Не удалось найти ни одного типа для линейных размеров.");
         }
 
+        var dialog = new PlanDimensionDialog(dimensionTypes);
+        if (dialog.ShowDialog() != true
+            || dialog.HorizontalDimensionType is not DimensionType horizontalType
+            || dialog.VerticalDimensionType is not DimensionType verticalType)
+        {
+            return DimensionResult.Cancelled();
+        }
+
+        PlanDimensionSettings.HorizontalType = horizontalType;
+        PlanDimensionSettings.VerticalType = verticalType;
         PlanDimensionSettings.CutZ = LevelHelper.GetCutPlaneElevation(view);
 
         try
         {
             DimensionRunProfile.Reset();
+            DimLineJournal.Reset();
             GeometryHelper.ClearRoomPolygonCache();
-            return stop == AutoDimensionStop.Full
-                ? ExecuteFull(uidoc, view)
-                : ExecuteStage(doc, view, stop);
+            return ExecuteFull(uidoc, view);
         }
         catch (InvalidOperationException ex)
         {
@@ -68,6 +60,8 @@ public static class PlanDimensionCoordinator
         finally
         {
             DimensionRunProfile.Write();
+            DimLineJournal.Write();
+            DimLineJournal.Reset();
             GeometryHelper.ClearRoomPolygonCache();
             PlanDimensionSettings.Clear();
         }
@@ -93,35 +87,6 @@ public static class PlanDimensionCoordinator
             "collection",
             () => ViewHelper.CollectVisibleElements(doc, view, _collectCategories));
 
-    private static DimensionResult ExecuteStage(Document doc, ViewPlan view, AutoDimensionStop stop)
-    {
-        (PlanHostSnapshot hosts, _) = PreparePlan(doc, view);
-        if (stop == AutoDimensionStop.Perimeter)
-        {
-            IList<Element> collected = CollectVisiblePlanElements(doc, view);
-            IReadOnlyList<DimLine> perimeterLines = DimensionRunProfile.Time(
-                "perimeter",
-                () => BuildPerimeter(view, collected, hosts));
-            return perimeterLines.Count == 0
-                ? DimensionResult.Failure("No exterior perimeter elements found.")
-                : DrawStageLines(
-                    doc,
-                    view,
-                    perimeterLines.Select(static line => line.RequireGeometry()),
-                    new Color(0, 0, 255),
-                    "Не удалось зафиксировать линии периметра.");
-        }
-
-        List<DimLine> roomLines = DimensionRunProfile.Time(
-            "RoomBoundaryPipeline",
-            () => RoomBoundaryPipeline.Build(view, hosts, stop));
-        return DrawRoomStageLines(
-            doc,
-            view,
-            roomLines,
-            "Не удалось зафиксировать линии помещений.");
-    }
-
     private static DimensionResult ExecuteFull(UIDocument uidoc, ViewPlan view)
     {
         Document doc = view.Document;
@@ -137,11 +102,16 @@ public static class PlanDimensionCoordinator
 
         List<DimLine> roomLines = DimensionRunProfile.Time(
             "RoomBoundaryPipeline",
-            () => RoomBoundaryPipeline.Build(view, hosts, AutoDimensionStop.Full));
+            () => RoomBoundaryPipeline.Build(view, hosts));
+        if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () => DimLineJournal.Draw(doc, view, roomLines)))
+        {
+            return DimensionResult.Failure("Не удалось зафиксировать линии этапов.");
+        }
+
         List<ElementId> perimeterElementIds = CollectPerimeterElementIds(doc, perimeterLines);
         LabelViewApplyResult layoutResult = LabelApply.Summarize([], abortTransaction: false);
 
-        if (TransactionHelper.TryTransactionGroup(doc, "AutoDIM 6", () =>
+        if (TransactionHelper.TryTransactionGroup(doc, "AUTODIM", () =>
             {
                 DimensionTextLayoutSession layout = DimensionRunProfile.Time(
                     "dimension creation",
@@ -152,9 +122,10 @@ public static class PlanDimensionCoordinator
                         _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.VerticalType);
 
                         var session = new DimensionTextLayoutSession(view.Scale, hosts, lockedOutlines);
-                        DimensionRunProfile.Time(
+                        List<ElementId> created = DimensionRunProfile.Time(
                             "PlanLineDimensioner",
                             () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines));
+                        HideCreated(view, created);
                         return session;
                     }));
 
@@ -210,11 +181,16 @@ public static class PlanDimensionCoordinator
             DimensionRunProfile.Note("GridFloodFill.size " + floodGrid.Cols + "x" + floodGrid.Rows);
         }
 
-        return elementIds.Count == 0
-            ? []
-            : PerimeterContourOffset.Apply(
-                PerimeterContour.Build(rawWallSegments, columnAxisSegments, view, hosts, floodGrid),
-                floodGrid);
+        if (elementIds.Count == 0)
+        {
+            return [];
+        }
+
+        IReadOnlyList<DimLine> contour = PerimeterContour.Build(rawWallSegments, columnAxisSegments, view, hosts, floodGrid);
+        DimLineJournal.Snap(DimLineStyles.Contour, contour);
+        IReadOnlyList<DimLine> offset = PerimeterContourOffset.Apply(contour, floodGrid);
+        DimLineJournal.Snap(DimLineStyles.Perim, offset);
+        return offset;
     }
 
     private static List<DimensionType> CollectLinearDimensionTypes(Document doc)
@@ -238,67 +214,26 @@ public static class PlanDimensionCoordinator
         return DimensionResult.Failure(layout.Message);
     }
 
-    private static DimensionResult DrawStageLines(
-        Document doc,
-        ViewPlan view,
-        IEnumerable<Line> lines,
-        Color color,
-        string failureMessage)
-        => CommitStageLines(doc, view, failureMessage, () =>
-        {
-            DebugLineHelper.PlanDebugLineAppearance appearance = DebugLineHelper.CreateAppearance(
-                view,
-                StageDebugStyleName,
-                color,
-                lineWeight: 5);
-            foreach (Line line in lines)
-            {
-                DebugLineHelper.TryDraw(doc, view, line, appearance);
-            }
-        });
-
-    private static DimensionResult DrawRoomStageLines(
-        Document doc,
-        ViewPlan view,
-        IReadOnlyList<DimLine> lines,
-        string failureMessage)
-        => CommitStageLines(doc, view, failureMessage, () =>
-        {
-            var appearances = new Dictionary<BoundaryWeight, DebugLineHelper.PlanDebugLineAppearance>();
-            foreach (DimLine line in lines)
-            {
-                if (line.TryToLine(PlanDimensionSettings.CutZ) is not Line geometry)
-                {
-                    continue;
-                }
-
-                if (!appearances.TryGetValue(line.Weight, out DebugLineHelper.PlanDebugLineAppearance appearance))
-                {
-                    appearance = DebugLineHelper.CreateAppearance(
-                        view,
-                        StageDebugStyleName,
-                        line.Weight.StageDebugColor(),
-                        lineWeight: 5);
-                    appearances[line.Weight] = appearance;
-                }
-
-                DebugLineHelper.TryDraw(doc, view, geometry, appearance);
-            }
-        });
-
-    private static DimensionResult CommitStageLines(
-        Document doc,
-        ViewPlan view,
-        string failureMessage,
-        Action draw)
+    private static void HideCreated(View view, IReadOnlyList<ElementId> created)
     {
-        bool committed = TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
+        if (created.Count == 0)
         {
-            DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: _debugStyleNames);
-            draw();
-        });
-        return committed
-            ? DimensionResult.Success()
-            : DimensionResult.Failure(failureMessage);
+            return;
+        }
+
+        var hide = new List<ElementId>(created.Count);
+        foreach (ElementId id in created)
+        {
+            Element? element = view.Document.GetElement(id);
+            if (element is not null && element.CanBeHidden(view))
+            {
+                hide.Add(id);
+            }
+        }
+
+        if (hide.Count > 0)
+        {
+            view.HideElements(hide);
+        }
     }
 }

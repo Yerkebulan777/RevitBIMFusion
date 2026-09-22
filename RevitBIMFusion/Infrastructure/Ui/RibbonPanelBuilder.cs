@@ -36,17 +36,55 @@ internal static class RibbonPanelBuilder
                 .SetToolTip(toolTip);
         }
 
-        _ = panel.AddPushButton<AutoDimensionPerimeterCommand>("AutoDIM 1")
-            .SetToolTip("Синие линии offset-контура периметра.");
-        _ = panel.AddPushButton<AutoDimensionFinishCommand>("AutoDIM 2")
-            .SetToolTip("Синие линии чистовой отделки после локального merge.");
-        _ = panel.AddPushButton<AutoDimensionOffsetCommand>("AutoDIM 3")
-            .SetToolTip("Синие линии помещений после inward-offset и дотяга.");
-        _ = panel.AddPushButton<AutoDimensionMergeCommand>("AutoDIM 4")
-            .SetToolTip("Линии помещений после общего merge.");
-        _ = panel.AddPushButton<AutoDimensionFilterCommand>("AutoDIM 5")
-            .SetToolTip("Линии помещений после hole-пар и фильтра, включая отсев по длине.");
-        _ = panel.AddPushButton<AutoDimensionCommand>("AutoDIM 6")
-            .SetToolTip("Полный прогон: Id и размеры на активном Floor Plan.");
+        _ = panel.AddPushButton<AutoDimensionCommand>("AUTODIM")
+            .SetToolTip("Полный прогон: размеры и снимки линий каждого шага. Слои сначала скрыты.");
+
+        (Type Command, string Text, string ToolTip)[] toggles =
+        [
+            (typeof(DimContourVisibilityCommand), "01\nContour", "Наружная грань периметра до отступа 1000 мм."),
+            (typeof(DimPerimVisibilityCommand), "02\nPerim", "Периметр после отступа 1000 мм."),
+            (typeof(DimFinishVisibilityCommand), "03\nFinish", "Грань чистовой отделки."),
+            (typeof(DimGapVisibilityCommand), "04\nGap", "Закрытие коллинеарного разрыва."),
+            (typeof(DimRoomMergeVisibilityCommand), "05\nMerge", "Склейка внутри комнаты."),
+            (typeof(DimOffsetVisibilityCommand), "06\nOffset", "Сдвиг линии внутрь."),
+            (typeof(DimExtendVisibilityCommand), "07\nExtend", "Дотяг концов."),
+            (typeof(DimCrossMergeVisibilityCommand), "08\nCross", "Склейка между комнатами."),
+            (typeof(DimHolesVisibilityCommand), "09\nHoles", "Пары отверстий."),
+            (typeof(DimSharedVisibilityCommand), "10\nShared", "Фильтр 5.2: дубли."),
+            (typeof(DimNestedVisibilityCommand), "11\nNested", "Фильтр 5.3: поглощение."),
+            (typeof(DimExtraVisibilityCommand), "12\nExtra", "Фильтр 5.4: лишние линии малой комнаты."),
+            (typeof(DimCullVisibilityCommand), "13\nCull", "Фильтр 5.5: короткие и невидимые."),
+            (typeof(DimChainVisibilityCommand), "Размеры", "Размеры этого прогона."),
+        ];
+
+        string assembly = typeof(AutoDimensionCommand).Assembly.Location;
+        for (int index = 0; index < toggles.Length;)
+        {
+            int left = toggles.Length - index;
+            if (left >= 3)
+            {
+                SetTips(panel.AddStackedItems(Button(toggles[index], assembly), Button(toggles[index + 1], assembly), Button(toggles[index + 2], assembly)), toggles, index);
+                index += 3;
+            }
+            else
+            {
+                SetTips(panel.AddStackedItems(Button(toggles[index], assembly), Button(toggles[index + 1], assembly)), toggles, index);
+                index += 2;
+            }
+        }
+    }
+
+    private static PushButtonData Button((Type Command, string Text, string ToolTip) item, string assembly)
+        => new(item.Command.Name, item.Text, assembly, item.Command.FullName!);
+
+    private static void SetTips(
+        IList<RibbonItem> items,
+        (Type Command, string Text, string ToolTip)[] toggles,
+        int start)
+    {
+        for (int index = 0; index < items.Count; index++)
+        {
+            items[index].ToolTip = toggles[start + index].ToolTip;
+        }
     }
 }

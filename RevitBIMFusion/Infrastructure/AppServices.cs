@@ -95,16 +95,8 @@ public static class AppServices
                 => new WorkerCommandHandler(_workerCommands!, LoggerFactory.CreateLogger<WorkerCommandHandler>()),
             _ when type == typeof(AutoDimensionHandler)
                 => new AutoDimensionHandler(),
-            _ when type == typeof(AutoDimensionPerimeterHandler)
-                => new AutoDimensionPerimeterHandler(),
-            _ when type == typeof(AutoDimensionFinishHandler)
-                => new AutoDimensionFinishHandler(),
-            _ when type == typeof(AutoDimensionOffsetHandler)
-                => new AutoDimensionOffsetHandler(),
-            _ when type == typeof(AutoDimensionMergeHandler)
-                => new AutoDimensionMergeHandler(),
-            _ when type == typeof(AutoDimensionFilterHandler)
-                => new AutoDimensionFilterHandler(),
+            _ when DimVisibilityHandlers.TryResolve(type, out var visibility)
+                => visibility,
             _ when type == typeof(ExportPdfHandler)
                 => new ExportPdfHandler(_exportCoordinator!, LoggerFactory.CreateLogger<ExportPdfHandler>()),
             _ when type == typeof(ExportDwgHandler)

@@ -12,7 +12,8 @@ internal readonly record struct DimensionPlacementRequest(
     IReadOnlyList<long> Ids,
     DimensionType Type,
     TextLayoutChainAxes Layout,
-    Line DimensionLine);
+    Line DimensionLine,
+    int TraceId);
 
 // TX, Policy.Apply, Session seed, debug — у координатора. Create только TryCreate; snapshot/solve/Apply — сессия.
 internal static class DimensionPlacement
@@ -21,7 +22,7 @@ internal static class DimensionPlacement
 
     private sealed record Batch(IReadOnlyList<PlacementCandidate> Perimeter, IReadOnlyList<PlacementCandidate> Rooms, IReadOnlyList<DimensionPlacementRequest> Requests);
 
-    internal static void CreateDimensionsInOrder(
+    internal static List<ElementId> CreateDimensionsInOrder(
         View view,
         DimensionTextLayoutSession layout,
         IReadOnlyList<DimLine> perimeterLines,
@@ -49,14 +50,20 @@ internal static class DimensionPlacement
         SortByBoundDensity(vertical);
 
         using var cache = new PlanLineDimensioner.GeometryCache();
+        var created = new List<ElementId>();
         foreach (PlacementCandidate placement in perimeter.Concat(horizontal).Concat(vertical))
         {
             DimensionPlacementRequest request = batch.Requests[placement.RequestIndex];
             if (PlanLineDimensioner.TryCreate(view, request, cache) is Dimension dimension)
             {
                 layout.Remember(dimension, request.Layout);
+                AutoDimChainMark.Tag(dimension);
+                created.Add(dimension.Id);
+                DimLineJournal.NoteDimension(request.TraceId, ElementIdHelper.GetRaw(dimension.Id));
             }
         }
+
+        return created;
     }
 
     private static Batch Build(IReadOnlyList<DimLine> perimeterLines, IReadOnlyList<DimLine> roomLines)
@@ -81,7 +88,8 @@ internal static class DimensionPlacement
                 contourLine.DimensionElementIds,
                 dimensionType,
                 new TextLayoutChainAxes(direction, contourLine.OutwardNormal),
-                WithOverhang(geometry)));
+                WithOverhang(geometry),
+                contourLine.TraceId));
             index++;
         }
 
@@ -104,7 +112,8 @@ internal static class DimensionPlacement
                 roomLine.DimensionElementIds,
                 dimensionType,
                 new TextLayoutChainAxes(direction, roomLine.Perpendicular),
-                WithOverhang(dimLine)));
+                WithOverhang(dimLine),
+                roomLine.TraceId));
             index++;
         }
 

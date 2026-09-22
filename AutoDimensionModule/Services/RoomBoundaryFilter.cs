@@ -30,23 +30,32 @@ internal static class RoomBoundaryFilter
         PlanXyIndex nestedIndex = BuildNestedIndex(facts, nestedPadFt);
 
         DropSharedLargeDuplicates(facts, drop, byBoundaryElement);
+        DimLineJournal.Snap(DimLineStyles.Shared, Kept(facts, drop));
         MergeNestedSameSide(facts, drop, nestedIndex, nestedPadFt, walls);
+        DimLineJournal.Snap(DimLineStyles.Nested, Kept(facts, drop));
         byBoundaryElement = BuildBoundaryElementIndex(facts);
         double extraPadFt = UnitManager.MmToFoot(DimensionThresholds.NestedSameElementsMaxGapMm);
         nestedIndex = BuildNestedIndex(facts, extraPadFt);
         DropSmallRoomExtras(facts, drop, byBoundaryElement, nestedIndex, extraPadFt);
+        DimLineJournal.Snap(DimLineStyles.Extra, Kept(facts, drop));
         DropShortByWeight(facts, drop);
+        List<DimLine> kept = Kept(facts, drop);
+        DimLineJournal.Snap(DimLineStyles.Cull, kept);
+        return kept;
+    }
 
-        var final = new List<DimLine>(facts.Length);
+    private static List<DimLine> Kept(LineFacts[] facts, bool[] drop)
+    {
+        var kept = new List<DimLine>();
         for (int index = 0; index < facts.Length; index++)
         {
             if (!drop[index])
             {
-                final.Add(facts[index].Line);
+                kept.Add(facts[index].Line);
             }
         }
 
-        return final;
+        return kept;
     }
 
     private static LineFacts[] Snapshot(IReadOnlyList<DimLine> lines)
@@ -356,11 +365,19 @@ internal static class RoomBoundaryFilter
 
         var span = new RoomLineCornerJoin.AxisSpan(
             frame.Direction, frame.Perpendicular, alongMin, alongMax, perpOffset);
+        var from = new int[lines.Count];
+        for (int index = 0; index < lines.Count; index++)
+        {
+            from[index] = lines[index].TraceId;
+        }
+
         return new DimLine(frame.Direction, frame.Perpendicular, alongMin, alongMax, perpOffset, segments)
         {
             OutwardNormal = frame.OutwardNormal,
             DimensionElementIds = elementIds.Count == 0 ? [] : [.. elementIds],
             WallGapMm = RoomHoleGridReach.AxisGapMm(span, walls),
+            TraceId = DimLineJournal.NextId(),
+            TraceFrom = from,
         };
     }
 

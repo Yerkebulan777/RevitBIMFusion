@@ -252,7 +252,11 @@ internal static class RoomLineMerger
             Math.Min(frame.AlongMin, itemAlongMin),
             Math.Max(frame.AlongMax, itemAlongMax),
             perpOffset,
-            segments);
+            segments)
+        {
+            TraceId = DimLineJournal.NextId(),
+            TraceFrom = [frame.TraceId, item.TraceId],
+        };
     }
 
     private static double RaiseToMinimumOffset(double averagedPerpOffset, DimLine line, XYZ framePerpendicular)

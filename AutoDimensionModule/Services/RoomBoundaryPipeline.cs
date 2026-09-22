@@ -5,20 +5,14 @@ using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Services;
 
-// Room boundary: Build останавливается по AutoDimensionStop.
 internal static class RoomBoundaryPipeline
 {
-    public static List<DimLine> Build(ViewPlan view, PlanHostSnapshot hosts, AutoDimensionStop stop)
+    public static List<DimLine> Build(ViewPlan view, PlanHostSnapshot hosts)
     {
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
         List<DimLine> lines = DimensionRunProfile.Time(
             "RoomBoundaryPipeline.collect",
             () => RoomBoundaryCollector.CollectBoundaryLines(rooms, view, hosts));
-
-        if (stop == AutoDimensionStop.Finish)
-        {
-            return lines;
-        }
 
         List<AxisTarget> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);
         var holeTargets = new RoomHoleGridReach.HoleTargets(
@@ -26,28 +20,21 @@ internal static class RoomBoundaryPipeline
             RoomHoleTargetCollector.CollectThickWallAxes(view, hosts.CutElevation));
 
         lines = RoomOffsetLineBuilder.ApplyOffset(lines);
+        DimLineJournal.Snap(DimLineStyles.Offset, lines);
         lines = RoomLineWallExtender.Extend(lines, wallAxes, holeTargets);
-        if (stop == AutoDimensionStop.Offset)
-        {
-            return lines;
-        }
+        DimLineJournal.Snap(DimLineStyles.Extend, lines);
 
         lines = DimensionRunProfile.Time("RoomLineMerger", () => RoomLineMerger.Merge(lines));
         lines = RoomHolePairResolver.WithWallGaps(lines, holeTargets.Walls);
-        if (stop == AutoDimensionStop.Merge)
-        {
-            return lines;
-        }
+        DimLineJournal.Snap(DimLineStyles.CrossMerge, lines);
 
         lines = RoomHolePairResolver.Apply(lines, holeTargets);
         lines = RoomHolePairResolver.WithWallGaps(lines, holeTargets.Walls);
+        DimLineJournal.Snap(DimLineStyles.Holes, lines);
+
         lines = DimensionRunProfile.Time(
             "RoomBoundaryFilter",
             () => RoomBoundaryFilter.Apply(lines, holeTargets.Walls));
-        if (stop == AutoDimensionStop.Filter)
-        {
-            return lines;
-        }
 
         return DimensionRunProfile.Time(
             "RoomLineDimensionIdCollector",

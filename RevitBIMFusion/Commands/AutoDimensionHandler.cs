@@ -7,14 +7,9 @@ using RevitUtils.Helpers;
 
 namespace RevitBIMFusion.Commands;
 
-/// <summary>Авторазмеры или синие линии этапа на активном Floor Plan.</summary>
-public class AutoDimensionHandler(AutoDimensionStop _stop) : IApplicationCommandHandler
+/// <summary>Полный прогон авторазмеров на активном Floor Plan.</summary>
+public sealed class AutoDimensionHandler : IApplicationCommandHandler
 {
-    public AutoDimensionHandler()
-        : this(AutoDimensionStop.Full)
-    {
-    }
-
     public Result Execute(ExternalCommandData commandData, out string message)
     {
         UIDocument? uidoc = ActiveDocumentHelper.GetActiveDocumentOrNull(commandData.Application);
@@ -31,7 +26,7 @@ public class AutoDimensionHandler(AutoDimensionStop _stop) : IApplicationCommand
         {
             if (viewPlan.GenLevel == null)
             {
-                message = $"Level: null.";
+                message = "Level: null.";
                 return Result.Failed;
             }
 
@@ -51,14 +46,14 @@ public class AutoDimensionHandler(AutoDimensionStop _stop) : IApplicationCommand
 
             if (!orientationParam.HasValue || orientationParam.AsInteger() != 0)
             {
-                message = $"Orientation: Требуется Project North.";
+                message = "Orientation: Требуется Project North.";
                 return Result.Failed;
             }
 
-            message = $"Floor Plan Discipline: Architectural, Orientation: Project North.";
+            message = "Floor Plan Discipline: Architectural, Orientation: Project North.";
 
             LogManager.Initialize(uidoc.Document.Title, "DIM");
-            DimensionResult result = PlanDimensionCoordinator.Execute(uidoc, viewPlan, _stop);
+            DimensionResult result = PlanDimensionCoordinator.Execute(uidoc, viewPlan);
 
             if (result.IsSuccess)
             {
@@ -80,12 +75,91 @@ public class AutoDimensionHandler(AutoDimensionStop _stop) : IApplicationCommand
     }
 }
 
-public sealed class AutoDimensionPerimeterHandler() : AutoDimensionHandler(AutoDimensionStop.Perimeter);
+public class DimStyleVisibilityHandler(string _styleName) : IApplicationCommandHandler
+{
+    public Result Execute(ExternalCommandData commandData, out string message)
+    {
+        UIDocument? uidoc = ActiveDocumentHelper.GetActiveDocumentOrNull(commandData.Application);
+        if (uidoc?.ActiveView is not View view)
+        {
+            message = "ActiveView: null.";
+            return Result.Failed;
+        }
 
-public sealed class AutoDimensionFinishHandler() : AutoDimensionHandler(AutoDimensionStop.Finish);
+        return DimStyleToggle.FlipLine(uidoc.Document, view, _styleName, out message);
+    }
+}
 
-public sealed class AutoDimensionOffsetHandler() : AutoDimensionHandler(AutoDimensionStop.Offset);
+public sealed class DimChainVisibilityHandler : IApplicationCommandHandler
+{
+    public Result Execute(ExternalCommandData commandData, out string message)
+    {
+        UIDocument? uidoc = ActiveDocumentHelper.GetActiveDocumentOrNull(commandData.Application);
+        if (uidoc?.ActiveView is not View view)
+        {
+            message = "ActiveView: null.";
+            return Result.Failed;
+        }
 
-public sealed class AutoDimensionMergeHandler() : AutoDimensionHandler(AutoDimensionStop.Merge);
+        return DimStyleToggle.FlipDimensions(uidoc.Document, view, out message);
+    }
+}
 
-public sealed class AutoDimensionFilterHandler() : AutoDimensionHandler(AutoDimensionStop.Filter);
+public sealed class DimContourVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Contour);
+
+public sealed class DimPerimVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Perim);
+
+public sealed class DimFinishVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Finish);
+
+public sealed class DimGapVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Gap);
+
+public sealed class DimRoomMergeVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.RoomMerge);
+
+public sealed class DimOffsetVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Offset);
+
+public sealed class DimExtendVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Extend);
+
+public sealed class DimCrossMergeVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.CrossMerge);
+
+public sealed class DimHolesVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Holes);
+
+public sealed class DimSharedVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Shared);
+
+public sealed class DimNestedVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Nested);
+
+public sealed class DimExtraVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Extra);
+
+public sealed class DimCullVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Cull);
+
+internal static class DimVisibilityHandlers
+{
+    private static readonly Dictionary<Type, Func<IApplicationCommandHandler>> _map = new()
+    {
+        [typeof(DimContourVisibilityHandler)] = static () => new DimContourVisibilityHandler(),
+        [typeof(DimPerimVisibilityHandler)] = static () => new DimPerimVisibilityHandler(),
+        [typeof(DimFinishVisibilityHandler)] = static () => new DimFinishVisibilityHandler(),
+        [typeof(DimGapVisibilityHandler)] = static () => new DimGapVisibilityHandler(),
+        [typeof(DimRoomMergeVisibilityHandler)] = static () => new DimRoomMergeVisibilityHandler(),
+        [typeof(DimOffsetVisibilityHandler)] = static () => new DimOffsetVisibilityHandler(),
+        [typeof(DimExtendVisibilityHandler)] = static () => new DimExtendVisibilityHandler(),
+        [typeof(DimCrossMergeVisibilityHandler)] = static () => new DimCrossMergeVisibilityHandler(),
+        [typeof(DimHolesVisibilityHandler)] = static () => new DimHolesVisibilityHandler(),
+        [typeof(DimSharedVisibilityHandler)] = static () => new DimSharedVisibilityHandler(),
+        [typeof(DimNestedVisibilityHandler)] = static () => new DimNestedVisibilityHandler(),
+        [typeof(DimExtraVisibilityHandler)] = static () => new DimExtraVisibilityHandler(),
+        [typeof(DimCullVisibilityHandler)] = static () => new DimCullVisibilityHandler(),
+        [typeof(DimChainVisibilityHandler)] = static () => new DimChainVisibilityHandler(),
+    };
+
+    public static bool TryResolve(Type type, out IApplicationCommandHandler handler)
+    {
+        if (_map.TryGetValue(type, out Func<IApplicationCommandHandler>? create))
+        {
+            handler = create();
+            return true;
+        }
+
+        handler = null!;
+        return false;
+    }
+}

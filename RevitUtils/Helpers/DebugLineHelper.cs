@@ -75,11 +75,19 @@ public static class DebugLineHelper
 
     /// <summary>Подкатегория «Линии», цвет и толщина для <see cref="TryDraw(Document, View, Line, PlanDebugLineAppearance)"/>.
     /// Требует открытой транзакции.</summary>
-    public static PlanDebugLineAppearance CreateAppearance(View view, string styleName, Color color, int lineWeight = ThinWeight)
+    public static PlanDebugLineAppearance CreateAppearance(
+        View view,
+        string styleName,
+        Color color,
+        int lineWeight = ThinWeight,
+        bool showCategory = true)
     {
         Category category = EnsureLineCategory(view.Document, styleName, color);
         // WHY: новый стиль в VG шаблона вида выключен — DetailLine создаётся, на кладочном плане не виден.
-        ShowCategory(view, category);
+        if (showCategory)
+        {
+            ShowCategory(view, category);
+        }
         return new PlanDebugLineAppearance(
             category.GetGraphicsStyle(GraphicsStyleType.Projection),
             new OverrideGraphicSettings()
@@ -91,11 +99,13 @@ public static class DebugLineHelper
     {
         Category lines = doc.Settings.Categories.get_Item(BuiltInCategory.OST_Lines);
         CategoryNameMap subCategories = lines.SubCategories;
-        Category category = subCategories.Contains(styleName)
+        bool exists = subCategories.Contains(styleName);
+        Category category = exists
             ? subCategories.get_Item(styleName)
             : doc.Settings.Categories.NewSubcategory(lines, styleName);
 
-        if (color is not null)
+        // WHY: цвет в списке «Линии» задаётся один раз. Повторный прогон не затирает уже стоящий.
+        if (!exists && color is not null)
         {
             category.LineColor = color;
         }
@@ -118,10 +128,10 @@ public static class DebugLineHelper
         }
     }
 
-    public static void TryDraw(Document doc, View view, Line line, PlanDebugLineAppearance appearance) =>
+    public static ElementId? TryDraw(Document doc, View view, Line line, PlanDebugLineAppearance appearance) =>
         TryDraw(doc, view, line, appearance.Overrides, appearance.LineStyle);
 
-    public static void TryDraw(Document doc, View view, Line line, OverrideGraphicSettings overrides, Element lineStyle)
+    public static ElementId? TryDraw(Document doc, View view, Line line, OverrideGraphicSettings overrides, Element lineStyle)
     {
         Line viewLine = ProjectToViewPlane(line, view);
 
@@ -134,6 +144,7 @@ public static class DebugLineHelper
                 detailCurve.LineStyle = lineStyle;
 
                 view.SetElementOverrides(detailCurve.Id, overrides);
+                return detailCurve.Id;
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
@@ -141,6 +152,8 @@ public static class DebugLineHelper
                     .LogWarning(ex, "Debug DetailLine draw failed on view {ViewId}", view.Id);
             }
         }
+
+        return null;
     }
 
     private static void AddStyleIdIfExists(CategoryNameMap subCategories, HashSet<ElementId> styleIds, string styleName)
