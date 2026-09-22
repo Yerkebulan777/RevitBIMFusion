@@ -26,14 +26,15 @@ internal static class RoomBoundaryFilter
         LineFacts[] facts = Snapshot(holeResolvedLines);
         var drop = new bool[facts.Length];
         Dictionary<ElementId, List<int>> byBoundaryElement = BuildBoundaryElementIndex(facts);
-        double nestedPadFt = UnitManager.MmToFoot(DimensionThresholds.NestedSameElementsMaxGapMm);
+        double nestedPadFt = UnitManager.MmToFoot(DimensionThresholds.NestedCoverMaxGapMm);
         PlanXyIndex nestedIndex = BuildNestedIndex(facts, nestedPadFt);
 
         DropSharedLargeDuplicates(facts, drop, byBoundaryElement);
         MergeNestedSameSide(facts, drop, nestedIndex, nestedPadFt, walls);
         byBoundaryElement = BuildBoundaryElementIndex(facts);
-        nestedIndex = BuildNestedIndex(facts, nestedPadFt);
-        DropSmallRoomExtras(facts, drop, byBoundaryElement, nestedIndex, nestedPadFt);
+        double extraPadFt = UnitManager.MmToFoot(DimensionThresholds.NestedSameElementsMaxGapMm);
+        nestedIndex = BuildNestedIndex(facts, extraPadFt);
+        DropSmallRoomExtras(facts, drop, byBoundaryElement, nestedIndex, extraPadFt);
         DropShortByWeight(facts, drop);
 
         var final = new List<DimLine>(facts.Length);
@@ -194,8 +195,8 @@ internal static class RoomBoundaryFilter
         return false;
     }
 
-    // 5.3 Nested: та же сторона, одна линия вдоль внутри другой. Склейка в одну:
-    // объединение сегментов (Id и комнаты), отступ — максимальный, WallGapMm заново.
+    // 5.3 Nested: короткую поглощает самая длинная линия, которая сама её покрывает (зазор < 1500 мм).
+    // Если эта линия поглощена более длинной, которая короткую не покрывает, короткая остаётся.
     private static void MergeNestedSameSide(
         LineFacts[] facts,
         bool[] drop,
@@ -204,10 +205,10 @@ internal static class RoomBoundaryFilter
         IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         int count = facts.Length;
-        var parent = new int[count];
+        var host = new int[count];
         for (int index = 0; index < count; index++)
         {
-            parent[index] = index;
+            host[index] = index;
         }
 
         for (int lineIndex = 0; lineIndex < count; lineIndex++)
@@ -217,15 +218,20 @@ internal static class RoomBoundaryFilter
                 continue;
             }
 
+            int cover = lineIndex;
             _ = nestedIndex.Visit(Envelope(facts[lineIndex].Line, nestedPadFt), other =>
             {
-                if (other != lineIndex && !drop[other] && CanMergeNested(facts[lineIndex], facts[other]))
+                if (other != lineIndex
+                    && !drop[other]
+                    && Covers(facts[other], facts[lineIndex])
+                    && IsBetterCover(facts, other, cover))
                 {
-                    Union(parent, lineIndex, other);
+                    cover = other;
                 }
 
                 return true;
             });
+            host[lineIndex] = cover;
         }
 
         var groups = new Dictionary<int, List<int>>();
@@ -236,31 +242,36 @@ internal static class RoomBoundaryFilter
                 continue;
             }
 
-            int root = Find(parent, index);
-            if (!groups.TryGetValue(root, out List<int>? group))
+            int keeper = host[index];
+            if (host[keeper] != keeper)
+            {
+                keeper = index;
+            }
+
+            if (!groups.TryGetValue(keeper, out List<int>? group))
             {
                 group = [];
-                groups[root] = group;
+                groups[keeper] = group;
             }
 
             group.Add(index);
         }
 
-        foreach (List<int> group in groups.Values)
+        foreach (KeyValuePair<int, List<int>> entry in groups)
         {
+            List<int> group = entry.Value;
             if (group.Count < 2)
             {
                 continue;
             }
 
-            int keeper = group[0];
-            var lines = new List<DimLine>(group.Count);
+            int keeper = entry.Key;
+            var lines = new List<DimLine>(group.Count) { facts[keeper].Line };
             foreach (int index in group)
             {
-                lines.Add(facts[index].Line);
-                if (facts[index].LengthMm > facts[keeper].LengthMm)
+                if (index != keeper)
                 {
-                    keeper = index;
+                    lines.Add(facts[index].Line);
                 }
             }
 
@@ -275,55 +286,48 @@ internal static class RoomBoundaryFilter
         }
     }
 
-    private static bool CanMergeNested(LineFacts left, LineFacts right)
+    private static bool Covers(LineFacts cover, LineFacts inner)
     {
-        DimLine leftGeom = left.Line;
-        DimLine rightGeom = right.Line;
-        if (!VectorHelper.IsParallel(leftGeom.Direction, rightGeom.Direction)
-            || rightGeom.Perpendicular.DotProduct(leftGeom.Perpendicular) < 0)
+        DimLine coverGeom = cover.Line;
+        DimLine innerGeom = inner.Line;
+        if (!VectorHelper.IsParallel(coverGeom.Direction, innerGeom.Direction)
+            || innerGeom.Perpendicular.DotProduct(coverGeom.Perpendicular) < 0)
         {
             return false;
         }
 
         (double alongMin, double alongMax, double perpOffset) = SegmentMergePredicate.ProjectInto(
-            leftGeom.Direction,
-            leftGeom.Perpendicular,
-            rightGeom.Direction,
-            rightGeom.Perpendicular,
-            rightGeom.AlongMin,
-            rightGeom.AlongMax,
-            rightGeom.PerpOffset);
+            coverGeom.Direction,
+            coverGeom.Perpendicular,
+            innerGeom.Direction,
+            innerGeom.Perpendicular,
+            innerGeom.AlongMin,
+            innerGeom.AlongMax,
+            innerGeom.PerpOffset);
 
-        double perpGapMm = UnitManager.FootToWholeMm(Math.Abs(perpOffset - leftGeom.PerpOffset));
-        if (perpGapMm >= DimensionThresholds.NestedSameElementsMaxGapMm)
-        {
-            return false;
-        }
-
-        bool rightInsideLeft = UnitManager.FootToWholeMm(leftGeom.AlongMin - alongMin) <= 0
-            && UnitManager.FootToWholeMm(alongMax - leftGeom.AlongMax) <= 0;
-        bool leftInsideRight = UnitManager.FootToWholeMm(alongMin - leftGeom.AlongMin) <= 0
-            && UnitManager.FootToWholeMm(leftGeom.AlongMax - alongMax) <= 0;
-        if (rightInsideLeft && right.ElementIds.IsSubsetOf(left.ElementIds))
-        {
-            return true;
-        }
-
-        return leftInsideRight && left.ElementIds.IsSubsetOf(right.ElementIds);
+        double perpGapMm = UnitManager.FootToWholeMm(Math.Abs(perpOffset - coverGeom.PerpOffset));
+        bool innerInsideCover = UnitManager.FootToWholeMm(coverGeom.AlongMin - alongMin) <= 0
+            && UnitManager.FootToWholeMm(alongMax - coverGeom.AlongMax) <= 0;
+        return innerInsideCover && perpGapMm < DimensionThresholds.NestedCoverMaxGapMm;
     }
 
+    // Длиннее. При той же длине — меньший индекс, чтобы равные взаимно вложенные линии не зациклились.
+    private static bool IsBetterCover(LineFacts[] facts, int candidate, int current)
+    {
+        double candidateLength = facts[candidate].LengthMm;
+        double currentLength = facts[current].LengthMm;
+        if (candidateLength != currentLength)
+        {
+            return candidateLength > currentLength;
+        }
+
+        return candidate < current;
+    }
+
+    // Рама — покрывающая линия (lines[0]). Отступ — максимальный среди поглощённых, дальше от стены этой стороны.
     private static DimLine MergeNestedGroup(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         DimLine frame = lines[0];
-        for (int index = 1; index < lines.Count; index++)
-        {
-            double length = lines[index].AlongMax - lines[index].AlongMin;
-            if (length > frame.AlongMax - frame.AlongMin)
-            {
-                frame = lines[index];
-            }
-        }
-
         double alongMin = frame.AlongMin;
         double alongMax = frame.AlongMax;
         double perpOffset = frame.PerpOffset;
@@ -358,27 +362,6 @@ internal static class RoomBoundaryFilter
             DimensionElementIds = elementIds.Count == 0 ? [] : [.. elementIds],
             WallGapMm = RoomHoleGridReach.AxisGapMm(span, walls),
         };
-    }
-
-    private static int Find(int[] parent, int index)
-    {
-        while (parent[index] != index)
-        {
-            parent[index] = parent[parent[index]];
-            index = parent[index];
-        }
-
-        return index;
-    }
-
-    private static void Union(int[] parent, int left, int right)
-    {
-        int leftRoot = Find(parent, left);
-        int rightRoot = Find(parent, right);
-        if (leftRoot != rightRoot)
-        {
-            parent[rightRoot] = leftRoot;
-        }
     }
 
     // 5.4 Extra малой комнаты: габарит (самая длинная линия комнаты) внутри;
@@ -611,7 +594,6 @@ internal static class RoomBoundaryFilter
             Side = UnitManager.FootSqToMeterSq(IsoFt) < DimensionThresholds.SmallRoomAreaM2
                 ? SideKind.Main
                 : SideKind.Large;
-            ElementIds = CollectBoundaryElementIds(line);
         }
 
         public DimLine Line { get; }
@@ -621,20 +603,5 @@ internal static class RoomBoundaryFilter
         public ElementId RoomId { get; }
         public double IsoFt { get; }
         public SideKind Side { get; set; }
-        public HashSet<ElementId> ElementIds { get; }
-    }
-
-    private static HashSet<ElementId> CollectBoundaryElementIds(DimLine line)
-    {
-        var ids = new HashSet<ElementId>();
-        foreach (RoomBoundarySegment segment in line.Segments)
-        {
-            if (segment.BoundaryElementId != ElementId.InvalidElementId)
-            {
-                _ = ids.Add(segment.BoundaryElementId);
-            }
-        }
-
-        return ids;
     }
 }

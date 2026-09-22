@@ -105,7 +105,9 @@ internal static class DimensionThresholds
     public const double SharedBoundaryKeepLengthMm = 5000.0;
     // 5.2 Shared и 5.4 дубль Main на Large: допуск совпадения длин.
     public const double SharedBoundaryLengthToleranceMm = 300.0;
-    // 5.3 Nested: зазор subset Id на той же стороне. 5.4 Extra: Extra внутри встречной покрывающей.
+    // 5.3 Nested: поперечный зазор той же стороны. 1500 и больше не склеиваются.
+    public const double NestedCoverMaxGapMm = 1500.0;
+    // 5.4 Extra: Extra внутри встречной покрывающей.
     public const double NestedSameElementsMaxGapMm = 3000.0;
 
     // Множитель CollinearGapMm для пар merge с участием RoomHole (шаг 2).
