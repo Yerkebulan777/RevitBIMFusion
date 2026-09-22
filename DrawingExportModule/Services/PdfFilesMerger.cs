@@ -10,6 +10,9 @@ namespace DrawingExportModule.Services;
 /// <summary>Слияние PDF с закладками.</summary>
 public static class PdfFilesMerger
 {
+    // BouncyCastle раньше itextsharp: LoadFrom itextsharp сразу просит его из AssemblyResolve.
+    public static readonly string[] AssemblyNames = ["BouncyCastle.Cryptography", "itextsharp"];
+
     /// <summary>Объединяет временные PDF. При неуспехе <paramref name="failureReason"/> — причина для пользователя.</summary>
     public static bool TryCombine(
         IReadOnlyList<SheetModel> items,

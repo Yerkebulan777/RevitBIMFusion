@@ -20,7 +20,7 @@ Unused (bloat-review не применять): `CategoryHelper`, `ClashHelper`, 
 - Диалоги: `FailureService`, `RevitDialogMonitor` (3 с → safe click; ambiguous → оставить)
 - Debug: `DebugLineHelper` (`CreateAppearance` раз на прогон → `TryDraw`)
 - Grid: `GridFloodFill`
-- Hosting: `AssemblyResolver` **до** `AppServices.Initialize()`; `FindMissingDependencies` — LoadFrom ещё не загруженных неподписанных
+- Hosting: `AssemblyResolver` **до** `AppServices.Initialize()`. Чужой `AssemblyResolve` сверяет имя со снимком DLL и не ходит на диск. `FindMissingDependencies(requiredAssemblies)` — LoadFrom неподписанных; переданные имена только по файлу, без загрузки. PDF: `TryLoadBundled` перед печатью, не на старте Revit
 
 `ResolveRoomSideNormal`: все пробы отказали — знак по `LocationPoint` (WRN); ERR только если нет `LocationPoint`.
 

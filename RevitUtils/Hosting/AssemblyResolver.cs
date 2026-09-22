@@ -32,6 +32,10 @@ public static class AssemblyResolver
     ];
 
     private static int _installed;
+    private static HashSet<string>? _bundledNames;
+
+    [ThreadStatic]
+    private static HashSet<string>? _resolveStack;
 
     /// <summary>Регистрирует резолвер сборок. Идемпотентно.</summary>
     public static void Install()
@@ -41,13 +45,43 @@ public static class AssemblyResolver
             return;
         }
 
+        // Снимок до подписки: чужой AssemblyResolve не должен сканировать диск, пока список ещё пуст.
+        _bundledNames = SnapshotBundledNames();
         AppDomain.CurrentDomain.AssemblyResolve += OnAssemblyResolve;
         ForceLoadProblematicAssemblies();
     }
 
+    /// <summary>Грузит перечисленные сборки из папки add-in, если их ещё нет в домене.</summary>
+    public static bool TryLoadBundled(IEnumerable<string> assemblyNames, out string? failure)
+    {
+        failure = null;
+        string? addinDir = AddinDirectory();
+        if (addinDir is null)
+        {
+            failure = "папка add-in неизвестна";
+            return false;
+        }
+
+        foreach (string name in assemblyNames)
+        {
+            if (FindLoadedAssembly(name) is not null)
+            {
+                continue;
+            }
+
+            if (TryLoadFromAddinDirectory(addinDir, name, preferNewest: false) is null)
+            {
+                failure = $"не загружена сборка {name} (проверьте деплой add-in и AssemblyResolver)";
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private static void ForceLoadProblematicAssemblies()
     {
-        string? addinDir = Path.GetDirectoryName(typeof(AssemblyResolver).Assembly.Location);
+        string? addinDir = AddinDirectory();
         if (addinDir is null)
         {
             return;
@@ -84,16 +118,17 @@ public static class AssemblyResolver
     /// использования — PDF merge падал FileNotFoundException после минут печати. Здесь дыра
     /// обнаруживается на старте.
     /// Проверяем ссылки только неподписанных сборок — это наши модули и Nice3point.*.
-    /// Внутрь сторонних подписанных пакетов не заходим намеренно: itextsharp (net40) ссылается
-    /// на itext.commons и System.Drawing, которых в деплое нет никогда, а merge работает —
-    /// это неиспользуемые кодовые пути, а не дефект установки.
+    /// Внутрь сторонних подписанных пакетов не заходим: itextsharp ссылается на itext.commons
+    /// и System.Drawing, которых в деплое нет, а merge их не вызывает. Имена из
+    /// <paramref name="requiredAssemblies"/> сверяем с файлами и не грузим — подписанный
+    /// payload не виден по ссылкам наших модулей.
     /// Неподписанные DLL, которых ещё нет в домене, грузим через LoadFrom: иначе CLR отложит
     /// их до первой команды, и дыра в деплое всплывёт слишком поздно. Уже загруженные
     /// (хост, preload Microsoft.Extensions.*) повторно не трогаем.
     /// </remarks>
-    public static IReadOnlyList<string> FindMissingDependencies()
+    public static IReadOnlyList<string> FindMissingDependencies(IEnumerable<string> requiredAssemblies)
     {
-        string? addinDir = Path.GetDirectoryName(typeof(AssemblyResolver).Assembly.Location);
+        string? addinDir = AddinDirectory();
         if (addinDir is null)
         {
             return [];
@@ -108,6 +143,13 @@ public static class AssemblyResolver
 
         Dictionary<string, Assembly> loaded = SnapshotLoadedAssemblies();
         SortedSet<string> missing = new(StringComparer.OrdinalIgnoreCase);
+        foreach (string name in requiredAssemblies)
+        {
+            if (!present.Contains(name))
+            {
+                _ = missing.Add(name);
+            }
+        }
 
         foreach (string path in files)
         {
@@ -178,24 +220,61 @@ public static class AssemblyResolver
 
     private static Assembly? OnAssemblyResolve(object? sender, ResolveEventArgs args)
     {
-        var requested = new AssemblyName(args.Name);
-        if (requested.Name is null
-            || requested.Name.EndsWith(".resources", StringComparison.OrdinalIgnoreCase))
+        // WHY: обработчик висит на всём процессе Revit. Чужое имя — null без File.Exists.
+        if (args.Name is not { Length: > 0 } displayName || _bundledNames is null)
         {
             return null;
         }
 
-        string? addinDir = Path.GetDirectoryName(typeof(AssemblyResolver).Assembly.Location);
+        int comma = displayName.IndexOf(',');
+        string simpleName = comma < 0 ? displayName : displayName[..comma];
+        if (simpleName.EndsWith(".resources", StringComparison.OrdinalIgnoreCase)
+            || !_bundledNames.Contains(simpleName))
+        {
+            return null;
+        }
+
+        _resolveStack ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!_resolveStack.Add(simpleName))
+        {
+            return null;
+        }
+
+        try
+        {
+            string? addinDir = AddinDirectory();
+            if (addinDir is null)
+            {
+                return null;
+            }
+
+            bool preferNewest = Array.IndexOf(_knownProblemAssemblies, simpleName) >= 0;
+            return TryLoadFromAddinDirectory(addinDir, simpleName, preferNewest);
+        }
+        finally
+        {
+            _resolveStack.Remove(simpleName);
+        }
+    }
+
+    private static string? AddinDirectory() =>
+        Path.GetDirectoryName(typeof(AssemblyResolver).Assembly.Location);
+
+    private static HashSet<string> SnapshotBundledNames()
+    {
+        HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+        string? addinDir = AddinDirectory();
         if (addinDir is null)
         {
-            return null;
+            return names;
         }
 
-        // WHY: Revit загружает add-in через LoadFrom — зависимости (itextsharp, BouncyCastle, …)
-        // не резолвятся из папки add-in без AssemblyResolve. Без этого PDF merge падает
-        // FileNotFoundException на itextsharp при живом DrawingExportModule.dll рядом.
-        bool preferNewest = Array.IndexOf(_knownProblemAssemblies, requested.Name) >= 0;
-        return TryLoadFromAddinDirectory(addinDir, requested.Name, preferNewest);
+        foreach (string file in Directory.GetFiles(addinDir, "*.dll", SearchOption.TopDirectoryOnly))
+        {
+            _ = names.Add(Path.GetFileNameWithoutExtension(file));
+        }
+
+        return names;
     }
 
     private static Assembly? TryLoadFromAddinDirectory(string addinDir, string assemblyName, bool preferNewest)

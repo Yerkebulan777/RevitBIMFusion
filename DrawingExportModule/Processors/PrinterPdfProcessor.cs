@@ -8,6 +8,7 @@ using DrawingExportModule.Infrastructure.Printers;
 using DrawingExportModule.Services;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
+using RevitUtils.Hosting;
 using RevitUtils.Models;
 using System.Text;
 
@@ -23,6 +24,14 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
     protected override ExportResult ExportCore(UIDocument uidoc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
     {
+        // WHY: itextsharp резолвится только из папки add-in. Грузим до печати, иначе минуты
+        // печати заканчиваются FileNotFound на склейке. Пока PDF нет — сборок в домене нет.
+        if (!AssemblyResolver.TryLoadBundled(PdfFilesMerger.AssemblyNames, out string? stackFailure))
+        {
+            logger.LogError("PDF assemblies: {Failure}", stackFailure);
+            return ExportResult.Failure(stackFailure ?? "не загружена сборка itextsharp");
+        }
+
         using var queue = VirtualPrinterQueue.TryAcquire(logger, out string failureReason);
 
         if (queue is not null)

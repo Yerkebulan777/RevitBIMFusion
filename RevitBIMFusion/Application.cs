@@ -2,6 +2,7 @@ using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
 using CommonUtils.Commands;
 using CommonUtils.Logging;
+using DrawingExportModule.Services;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Toolkit.External;
 using RevitBIMFusion.Infrastructure;
@@ -57,7 +58,7 @@ public sealed class Application : ExternalApplication
         IReadOnlyList<string> missing;
         try
         {
-            missing = AssemblyResolver.FindMissingDependencies();
+            missing = AssemblyResolver.FindMissingDependencies(PdfFilesMerger.AssemblyNames);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {

@@ -11,7 +11,7 @@
 | `ExportCoordinator` | `CannotExport` → процессор по `ExportType` |
 | `ExportRequest` / `ExportResult` | пути; `Success` только полный прогон |
 | `SheetProcessorBase` | PDF/DWG: листы → `ExportCore`; TEMP `%TEMP%/RBF-{GUID}` |
-| `PrinterPdfProcessor` | принтеры → печать → merge iTextSharp |
+| `PrinterPdfProcessor` | `TryLoadBundled(PdfFilesMerger.AssemblyNames)` → принтеры → печать → merge |
 | `DwgExportProcessor` | сразу в итоговую папку; стоп + удаление папки |
 | `Nwc` / `Ifc` / `Data` | 3D-вид / IFC2x3 / ФОП+Markdown |
 | `SheetExportService` | пакет листов, стоп на ошибке |
