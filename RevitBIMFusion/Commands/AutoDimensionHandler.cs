@@ -87,3 +87,5 @@ public sealed class AutoDimensionFinishHandler() : AutoDimensionHandler(AutoDime
 public sealed class AutoDimensionOffsetHandler() : AutoDimensionHandler(AutoDimensionStop.Offset);
 
 public sealed class AutoDimensionMergeHandler() : AutoDimensionHandler(AutoDimensionStop.Merge);
+
+public sealed class AutoDimensionFilterHandler() : AutoDimensionHandler(AutoDimensionStop.Filter);

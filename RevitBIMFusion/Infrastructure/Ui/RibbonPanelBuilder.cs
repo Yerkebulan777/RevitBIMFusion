@@ -43,8 +43,10 @@ internal static class RibbonPanelBuilder
         _ = panel.AddPushButton<AutoDimensionOffsetCommand>("AutoDIM 3")
             .SetToolTip("Синие линии помещений после inward-offset и дотяга.");
         _ = panel.AddPushButton<AutoDimensionMergeCommand>("AutoDIM 4")
-            .SetToolTip("Синие линии помещений после общего merge.");
-        _ = panel.AddPushButton<AutoDimensionCommand>("AutoDIM 5")
-            .SetToolTip("Полный прогон: фильтр, Id и размеры на активном Floor Plan.");
+            .SetToolTip("Линии помещений после общего merge.");
+        _ = panel.AddPushButton<AutoDimensionFilterCommand>("AutoDIM 5")
+            .SetToolTip("Линии помещений после hole-пар и фильтра, включая отсев по длине.");
+        _ = panel.AddPushButton<AutoDimensionCommand>("AutoDIM 6")
+            .SetToolTip("Полный прогон: Id и размеры на активном Floor Plan.");
     }
 }

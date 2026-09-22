@@ -103,6 +103,8 @@ public static class AppServices
                 => new AutoDimensionOffsetHandler(),
             _ when type == typeof(AutoDimensionMergeHandler)
                 => new AutoDimensionMergeHandler(),
+            _ when type == typeof(AutoDimensionFilterHandler)
+                => new AutoDimensionFilterHandler(),
             _ when type == typeof(ExportPdfHandler)
                 => new ExportPdfHandler(_exportCoordinator!, LoggerFactory.CreateLogger<ExportPdfHandler>()),
             _ when type == typeof(ExportDwgHandler)

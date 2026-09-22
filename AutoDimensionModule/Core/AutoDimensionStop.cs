@@ -6,5 +6,6 @@ public enum AutoDimensionStop
     Finish,
     Offset,
     Merge,
+    Filter,
     Full,
 }

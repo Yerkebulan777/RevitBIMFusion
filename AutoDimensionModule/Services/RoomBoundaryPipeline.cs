@@ -40,6 +40,11 @@ internal static class RoomBoundaryPipeline
 
         lines = RoomHolePairResolver.Apply(lines, holeTargets);
         lines = DimensionRunProfile.Time("RoomBoundaryFilter", () => RoomBoundaryFilter.Apply(lines));
+        if (stop == AutoDimensionStop.Filter)
+        {
+            return lines;
+        }
+
         return DimensionRunProfile.Time(
             "RoomLineDimensionIdCollector",
             () => RoomLineDimensionIdCollector.Attach(lines, hosts));

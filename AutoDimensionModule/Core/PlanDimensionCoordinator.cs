@@ -141,7 +141,7 @@ public static class PlanDimensionCoordinator
         List<ElementId> perimeterElementIds = CollectPerimeterElementIds(doc, perimeterLines);
         LabelViewApplyResult layoutResult = LabelApply.Summarize([], abortTransaction: false);
 
-        if (TransactionHelper.TryTransactionGroup(doc, "AutoDIM 5", () =>
+        if (TransactionHelper.TryTransactionGroup(doc, "AutoDIM 6", () =>
             {
                 DimensionTextLayoutSession layout = DimensionRunProfile.Time(
                     "dimension creation",

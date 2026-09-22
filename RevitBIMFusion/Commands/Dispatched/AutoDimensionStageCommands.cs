@@ -18,7 +18,12 @@ public sealed class AutoDimensionFinishCommand : RevitApplicationCommand<AutoDim
 [Regeneration(RegenerationOption.Manual)]
 public sealed class AutoDimensionOffsetCommand : RevitApplicationCommand<AutoDimensionOffsetHandler>;
 
-/// <summary>Точка входа ribbon-кнопки: синие линии помещений после общего merge.</summary>
+/// <summary>Точка входа ribbon-кнопки: линии помещений после общего merge.</summary>
 [Transaction(TransactionMode.Manual)]
 [Regeneration(RegenerationOption.Manual)]
 public sealed class AutoDimensionMergeCommand : RevitApplicationCommand<AutoDimensionMergeHandler>;
+
+/// <summary>Точка входа ribbon-кнопки: линии помещений после hole-пар и фильтра, включая отсев.</summary>
+[Transaction(TransactionMode.Manual)]
+[Regeneration(RegenerationOption.Manual)]
+public sealed class AutoDimensionFilterCommand : RevitApplicationCommand<AutoDimensionFilterHandler>;

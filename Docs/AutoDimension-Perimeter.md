@@ -2,7 +2,7 @@
 
 Поиск и образмеривание наружного замкнутого контура здания.
 
-Конвейер: `PlanDimensionCoordinator.Execute` на активном Floor Plan (Architectural, Project North). **AutoDIM 1** — синие линии offset-контура. **AutoDIM 5** — размеры по тому же контуру. Стороны контура — `DimLine` с `Geometry` (`CreateBound`, затем `CreateOffset`); Outline-Id пишутся до offset.
+Конвейер: `PlanDimensionCoordinator.Execute` на активном Floor Plan (Architectural, Project North). **AutoDIM 1** — синие линии offset-контура. **AutoDIM 6** — размеры по тому же контуру. Стороны контура — `DimLine` с `Geometry` (`CreateBound`, затем `CreateOffset`); Outline-Id пишутся до offset.
 
 Результат полного прогона:
 - Размеры выбранного типа вдоль каждой наружной стороны с отступом 1000 мм.
@@ -25,7 +25,7 @@
    └── Сбор Id элементов полосой 150 мм
    └── Смещение контура наружу на 1000 мм (PerimeterContourOffset)
 
-4. Размещение размеров (только AutoDIM 5, `DimensionPlacement`)
+4. Размещение размеров (только AutoDIM 6, `DimensionPlacement`)
    └── TryCreate в общей TX: отбор граней по исходной длине, NewDimension по линии с выносом 150 мм
    └── Раскладка текста после Commit — [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md)
 ```
@@ -54,7 +54,7 @@
 7. **Смещение контура (`PerimeterContourOffset`):** каждая сторона смещается наружу на `PerimeterOffsetMm` (1000 мм).
 
 ### Шаг 4. Постановка размеров
-Только AutoDIM 5. Вынос 150 мм, затем общий [`TryCreate`](AutoDimension.md#создание-размера-planlinedimensionertrycreate). После Commit — выделение наружных элементов.
+Только AutoDIM 6. Вынос 150 мм, затем общий [`TryCreate`](AutoDimension.md#создание-размера-planlinedimensionertrycreate). После Commit — выделение наружных элементов.
 
 ---
 

@@ -19,6 +19,6 @@ Infrastructure/Ui/             RibbonPanelBuilder, ExportAvailability
 ## Ribbon
 
 - **EXPORT** — активный документ → `ExportCoordinator` (без XML). Итог — `ResultFileMapper` / `TaskDialog`.
-- **AutoDIM 1–5** — Floor Plan (Architectural, Project North); только лента. Алгоритм: [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md).
+- **AutoDIM 1–6** — Floor Plan (Architectural, Project North); только лента. Алгоритм: [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md).
 
 Новый модуль: [`Architecture.md`](../Docs/Architecture.md#добавление-нового-модуля) — `AppServices` + `ResolveHandlerType`; кнопка ленты только для интерактива.
