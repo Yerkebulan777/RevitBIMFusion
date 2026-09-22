@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using GeometryUtils;
+using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
@@ -68,6 +69,26 @@ internal static class RoomHoleGridReach
     // Ближайшая строго перпендикулярная цель по лучу из точки конца; для стены — ближняя грань
     // (ось − полутолщина). null — перпендикулярных целей по лучу нет.
     internal static double? NearestHit(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, IReadOnlyList<Axis> targets)
+        => NearestAlongRay(line, along, rayDirection, targets, toFace: true);
+
+    // Поперечный зазор пары отверстий: луч из середины линии, расстояние до оси стены.
+    internal static double? NearestAxisHit(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, IReadOnlyList<Axis> targets)
+        => NearestAlongRay(line, along, rayDirection, targets, toFace: false);
+
+    // Целые мм от середины линии по её перпендикуляру до оси стены. Нет стены — int.MaxValue.
+    internal static int AxisGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
+    {
+        double mid = (line.AlongMin + line.AlongMax) * 0.5;
+        double? feet = NearestAxisHit(line, mid, line.Perpendicular, walls);
+        return feet is null ? int.MaxValue : (int)UnitManager.FootToWholeMm(feet.Value);
+    }
+
+    private static double? NearestAlongRay(
+        RoomLineCornerJoin.AxisSpan line,
+        double along,
+        XYZ rayDirection,
+        IReadOnlyList<Axis> targets,
+        bool toFace)
     {
         XYZ rayOrigin = RoomLineCornerJoin.PointAt(line, along);
         double? nearest = null;
@@ -93,11 +114,11 @@ internal static class RoomHoleGridReach
                 continue;
             }
 
-            double faceDistance = Math.Max(0, distance.Value - target.HalfWidth);
+            double hit = toFace ? Math.Max(0, distance.Value - target.HalfWidth) : distance.Value;
 
-            if (nearest is null || faceDistance < nearest)
+            if (nearest is null || hit < nearest)
             {
-                nearest = faceDistance;
+                nearest = hit;
             }
         }
 

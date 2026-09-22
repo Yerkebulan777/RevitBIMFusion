@@ -11,6 +11,18 @@ internal static class RoomHolePairResolver
     private static readonly double GridPriorityFt =
         UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
 
+    internal static List<DimLine> WithWallGaps(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    {
+        var stamped = new List<DimLine>(lines.Count);
+
+        foreach (DimLine line in lines)
+        {
+            stamped.Add(line with { WallGapMm = RoomHoleGridReach.AxisGapMm(SpanOf(line), walls) });
+        }
+
+        return stamped;
+    }
+
     // Targets собирает RoomBoundaryPipeline.Build один раз на прогон (с WallExtender).
     public static List<DimLine> Apply(IReadOnlyList<DimLine> lines, RoomHoleGridReach.HoleTargets targets)
     {
@@ -27,7 +39,7 @@ internal static class RoomHolePairResolver
         {
             foreach ((int left, int right) in pairs)
             {
-                bool leftWins = CompareWinner(lines[left], lines[right], targets) <= 0;
+                bool leftWins = CompareWinner(lines[left], lines[right]) <= 0;
                 int winnerIndex = leftWins ? left : right;
                 int loserIndex = leftWins ? right : left;
                 DimLine winner = lines[winnerIndex];
@@ -198,11 +210,8 @@ internal static class RoomHolePairResolver
         return ids;
     }
 
-    // Короче побеждает; при равной длине — ближе к Grid|стене (без порога приоритета); tie → UniqueId / ElementId.
-    private static int CompareWinner(
-        DimLine left,
-        DimLine right,
-        RoomHoleGridReach.HoleTargets targets)
+    // Короче побеждает. При равной длине — больший WallGapMm. Ничья — середина ниже, затем левее.
+    private static int CompareWinner(DimLine left, DimLine right)
     {
         double leftLengthMm = UnitManager.FootToWholeMm(left.AlongMax - left.AlongMin);
         double rightLengthMm = UnitManager.FootToWholeMm(right.AlongMax - right.AlongMin);
@@ -213,47 +222,49 @@ internal static class RoomHolePairResolver
             return lengthCompare;
         }
 
-        double leftDistance = NearestTargetDistance(left, targets);
-        double rightDistance = NearestTargetDistance(right, targets);
-        int distanceCompare = leftDistance.CompareTo(rightDistance);
-
-        if (distanceCompare != 0)
+        if (left.WallGapMm != right.WallGapMm)
         {
-            return distanceCompare;
+            return right.WallGapMm.CompareTo(left.WallGapMm);
         }
 
-        int roomCompare = string.CompareOrdinal(left.Dominant.Room.UniqueId, right.Dominant.Room.UniqueId);
-
-        return roomCompare != 0
-            ? roomCompare
-            : string.CompareOrdinal(
-                left.Dominant.BoundaryElementId.ToString(),
-                right.Dominant.BoundaryElementId.ToString());
+        return CompareMidpoint(left, right, UnitManager.MmToFoot(1.0));
     }
 
-    private static double NearestTargetDistance(DimLine line, RoomHoleGridReach.HoleTargets targets)
+    private static int CompareMidpoint(DimLine left, DimLine right, double tieFt)
+    {
+        XYZ leftMid = Midpoint(left);
+        XYZ rightMid = Midpoint(right);
+        double yDelta = leftMid.Y - rightMid.Y;
+
+        if (yDelta < -tieFt)
+        {
+            return -1;
+        }
+
+        if (yDelta > tieFt)
+        {
+            return 1;
+        }
+
+        double xDelta = leftMid.X - rightMid.X;
+
+        if (xDelta < -tieFt)
+        {
+            return -1;
+        }
+
+        if (xDelta > tieFt)
+        {
+            return 1;
+        }
+
+        return 0;
+    }
+
+    private static XYZ Midpoint(DimLine line)
     {
         RoomLineCornerJoin.AxisSpan span = SpanOf(line);
-        double? minReach = null;
-        XYZ back = line.Direction.Negate();
-        double? gridMin = RoomHoleGridReach.NearestHit(span, span.AlongMin, back, targets.Grids);
-        double? wallMin = RoomHoleGridReach.NearestHit(span, span.AlongMin, back, targets.Walls);
-        double? gridMax = RoomHoleGridReach.NearestHit(span, span.AlongMax, line.Direction, targets.Grids);
-        double? wallMax = RoomHoleGridReach.NearestHit(span, span.AlongMax, line.Direction, targets.Walls);
-        TakeCloser(gridMin, ref minReach);
-        TakeCloser(wallMin, ref minReach);
-        TakeCloser(gridMax, ref minReach);
-        TakeCloser(wallMax, ref minReach);
-
-        return minReach ?? double.PositiveInfinity;
-    }
-
-    private static void TakeCloser(double? candidate, ref double? minReach)
-    {
-        if (candidate is not null && (minReach is null || candidate < minReach))
-        {
-            minReach = candidate;
-        }
+        return RoomLineCornerJoin.PointAt(span, (span.AlongMin + span.AlongMax) * 0.5);
     }
 
     // Дотяг победителя — только AlongMin/AlongMax. Правило концов — RoomHoleGridReach.ResolveEnds.

@@ -193,4 +193,53 @@ public class RoomHoleGridReachTests
 
         Assert.Equal(0.0, reach.Distance, 6);
     }
+
+    [Fact]
+    public void AxisHitUsesWallAxisNotFace()
+    {
+        // Линия вдоль X, луч +Y из середины. Ось стены на y = 6, полутолщина 1 — зазор до оси, не до грани.
+        double? distance = RoomHoleGridReach.NearestAxisHit(Line(), 5, new XYZ(0, 1, 0), [HorizontalWall(6, halfWidth: 1)]);
+
+        Assert.Equal(6.0, distance.GetValueOrDefault(), 6);
+    }
+
+    [Fact]
+    public void AxisHitKeepsNearerWall()
+    {
+        double? distance = RoomHoleGridReach.NearestAxisHit(
+            Line(),
+            5,
+            new XYZ(0, 1, 0),
+            [HorizontalWall(10), HorizontalWall(4)]);
+
+        Assert.Equal(4.0, distance.GetValueOrDefault(), 6);
+    }
+
+    [Fact]
+    public void AxisHitIgnoresWallBehindRay()
+    {
+        double? distance = RoomHoleGridReach.NearestAxisHit(Line(), 5, new XYZ(0, 1, 0), [HorizontalWall(-4)]);
+
+        Assert.Null(distance);
+    }
+
+    [Fact]
+    public void AxisGapMmRoundsToWholeMillimeters()
+    {
+        // 6 футов по перпендикуляру = 1828.8 мм → 1829.
+        int gapMm = RoomHoleGridReach.AxisGapMm(Line(), [HorizontalWall(6, halfWidth: 1)]);
+
+        Assert.Equal(1829, gapMm);
+    }
+
+    [Fact]
+    public void AxisGapMmIsMaxWhenNoWall()
+    {
+        int gapMm = RoomHoleGridReach.AxisGapMm(Line(), []);
+
+        Assert.Equal(int.MaxValue, gapMm);
+    }
+
+    private static RoomHoleGridReach.Axis HorizontalWall(double y, double halfWidth = 0) =>
+        new(new XYZ(-10, y, 0), new XYZ(1, 0, 0), 40, halfWidth);
 }

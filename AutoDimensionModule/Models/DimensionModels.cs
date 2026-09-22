@@ -40,7 +40,7 @@ internal static class BoundaryWeightExtensions
 }
 
 // Снимок без сырой S: offset/фильтр читают только IsoperimetricAreaFtSq.
-internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFtSq, string UniqueId);
+internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFtSq);
 
 internal sealed record RoomBoundarySegment(RoomRef Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment);
 
@@ -55,6 +55,10 @@ internal sealed record DimLine(XYZ Direction, XYZ Perpendicular, double AlongMin
     public Line? Geometry { get; init; }
 
     public XYZ OutwardNormal { get; init; } = XYZ.Zero;
+
+    // Поперечный зазор от середины линии до оси ближайшей стены, целые мм.
+    // Нет стены по лучу — int.MaxValue. Пишется после общего merge и после дотяга пары отверстий.
+    public int WallGapMm { get; init; }
 
     public BoundaryWeight Weight => ResolveWeight(Segments);
     public RoomBoundarySegment Dominant => ResolveDominant(Segments);

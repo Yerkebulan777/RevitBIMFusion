@@ -33,13 +33,17 @@ internal static class RoomBoundaryPipeline
         }
 
         lines = DimensionRunProfile.Time("RoomLineMerger", () => RoomLineMerger.Merge(lines));
+        lines = RoomHolePairResolver.WithWallGaps(lines, holeTargets.Walls);
         if (stop == AutoDimensionStop.Merge)
         {
             return lines;
         }
 
         lines = RoomHolePairResolver.Apply(lines, holeTargets);
-        lines = DimensionRunProfile.Time("RoomBoundaryFilter", () => RoomBoundaryFilter.Apply(lines));
+        lines = RoomHolePairResolver.WithWallGaps(lines, holeTargets.Walls);
+        lines = DimensionRunProfile.Time(
+            "RoomBoundaryFilter",
+            () => RoomBoundaryFilter.Apply(lines, holeTargets.Walls));
         if (stop == AutoDimensionStop.Filter)
         {
             return lines;
