@@ -132,7 +132,7 @@ public static class SheetModelHelper
 
                 if (SheetBrowserSorter.RejectsExport(folderName))
                 {
-                    // WHY: в имени папки есть #/?/прочая пунктуация или нет букв — лист не экспортируется.
+                    // WHY: имя папки — буквы, цифры, пробелы, точка и запятая; иначе лист не экспортируется.
                     return null;
                 }
 

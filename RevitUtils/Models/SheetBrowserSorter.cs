@@ -69,7 +69,7 @@ public static class SheetBrowserSorter
                 {
                     hasLetter = true;
                 }
-                else if (!char.IsWhiteSpace(c) && !IsDecimalDigit(c))
+                else if (c is not ('.' or ',') && !char.IsWhiteSpace(c) && !IsDecimalDigit(c))
                 {
                     return true;
                 }

@@ -94,6 +94,10 @@ public class SheetBrowserSorterTests
     [InlineData(" Рабочие чертежи ")]
     [InlineData("АР1")]
     [InlineData("КЖ 01")]
+    [InlineData("ОВ.СО")]
+    [InlineData("ОВ,СО")]
+    [InlineData("АР.")]
+    [InlineData("АР,1")]
     public void FoldersWithLettersAreExportable(string folderName) =>
         Assert.False(SheetBrowserSorter.RejectsExport(folderName));
 
@@ -107,7 +111,7 @@ public class SheetBrowserSorterTests
     [InlineData("АР#")]
     [InlineData("АР???")]
     [InlineData("АР?")]
-    [InlineData("АР.")]
+    [InlineData("АР;")]
     public void FoldersWithoutLettersOrWithPunctuationRejectExport(string folderName) =>
         Assert.True(SheetBrowserSorter.RejectsExport(folderName));
 
