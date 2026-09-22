@@ -11,13 +11,9 @@ namespace AutoDimensionModule.Services;
 
 internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot hosts, List<TextOutline> placedTextOutlines)
 {
-    internal const string ProxyOutlineName = "11 DIM Proxy";
-    // Place/Reject/Obstacle/Leader больше не рисуются; имена нужны, чтобы снять линии прошлых прогонов.
+    // Place/Proxy/Reject/Obstacle/Leader больше не рисуются; имена нужны, чтобы снять линии прошлых прогонов.
     internal static readonly string[] DebugStyleNames =
-        ["11 DIM Place", ProxyOutlineName, "11 DIM Reject", "11 DIM Obstacle", "11 DIM Leader"];
-#if DEBUG
-    private static readonly Color _proxyOutlineColor = new(0, 255, 0);
-#endif
+        ["11 DIM Place", "11 DIM Proxy", "11 DIM Reject", "11 DIM Obstacle", "11 DIM Leader"];
     private readonly List<CreatedChain> _created = [];
     private readonly List<PendingText> _pending = [];
     private readonly Dictionary<LabelPoint, IReadOnlyList<LabelBox>> _obstacles = [];
@@ -28,6 +24,30 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
     private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, IReadOnlyList<LabelBox> Obstacles, LabelCandidate Snapshot);
 
     internal void Remember(Dimension dimension, TextLayoutChainAxes layout) => _created.Add(new CreatedChain(dimension, layout));
+
+    internal void DrawTextContours(ViewPlan view, DebugLineHelper.PlanDebugLineAppearance appearance)
+    {
+        Document doc = view.Document;
+        double cutZ = hosts.CutElevation;
+        double minLength = doc.Application.ShortCurveTolerance;
+        var segments = new List<TextLayoutSegment>();
+        for (int i = 0; i < _created.Count; i++)
+        {
+            CreatedChain chain = _created[i];
+            segments.Clear();
+            if (!DimensionTextPositions.TryReadLayoutSegments(chain.Dimension, segments, handles: null))
+            {
+                continue;
+            }
+
+            TextGlyphMetrics metrics = Resolve(chain.Dimension);
+            for (int index = 0; index < segments.Count; index++)
+            {
+                Outline box = metrics.CreateProxyOutline(segments[index].Center, chain.Layout.Along).ToOutline(cutZ);
+                DrawBox(doc, view, box, cutZ, minLength, appearance);
+            }
+        }
+    }
 
     internal void Snapshot()
     {
@@ -72,7 +92,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         return LabelBatchLayout.Run(labels, obstacles);
     }
 
-    internal LabelViewApplyResult Apply(ViewPlan view, LabelLayoutResult result)
+    internal LabelViewApplyResult Apply(LabelLayoutResult result)
     {
         if (_pending.Count == 0)
         {
@@ -95,15 +115,6 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         }
 
         LabelViewApplyResult layout = LabelApply.Summarize(componentResults, abort);
-#if DEBUG
-        if (!layout.AbortTransaction)
-        {
-            DrawProxyBoxes(view);
-        }
-#else
-        _ = view;
-#endif
-
         string message = layout.Message.Length == 0
             ? "Раскладка: " + _pending.Count + " текстов."
             : "Раскладка: " + _pending.Count + " текстов. " + layout.Message;
@@ -335,45 +346,27 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         return boxes;
     }
 
-#if DEBUG
-    private void DrawProxyBoxes(ViewPlan view)
+    private static void DrawBox(Document doc, ViewPlan view, Outline box, double cutZ, double minLength, DebugLineHelper.PlanDebugLineAppearance appearance)
     {
-        Document doc = view.Document;
-        double cutZ = hosts.CutElevation;
-        double minLength = doc.Application.ShortCurveTolerance;
-        DebugLineHelper.PlanDebugLineAppearance proxy = DebugLineHelper.CreateAppearance(view, ProxyOutlineName, _proxyOutlineColor, lineWeight: 5);
-        for (int i = 0; i < _pending.Count; i++)
-        {
-            PendingText pending = _pending[i];
-            if (!DimensionTextPositions.TryRead(pending.Dimension, pending.Segment, out XYZ position))
-            {
-                continue;
-            }
-
-            LayoutLabel label = pending.Label with { DefaultPosition = new LabelPoint(position.X, position.Y) };
-            LabelCandidate actual = LabelCandidates.Default(label);
-            DrawBox(doc, view, actual.Box, cutZ, minLength, proxy);
-        }
+        XYZ min = box.MinimumPoint;
+        XYZ max = box.MaximumPoint;
+        var left = new XYZ(min.X, min.Y, cutZ);
+        var right = new XYZ(max.X, min.Y, cutZ);
+        var topRight = new XYZ(max.X, max.Y, cutZ);
+        var topLeft = new XYZ(min.X, max.Y, cutZ);
+        DrawSegment(doc, view, left, right, minLength, appearance);
+        DrawSegment(doc, view, right, topRight, minLength, appearance);
+        DrawSegment(doc, view, topRight, topLeft, minLength, appearance);
+        DrawSegment(doc, view, topLeft, left, minLength, appearance);
     }
 
-    private static void DrawBox(Document doc, ViewPlan view, LabelBox box, double cutZ, double minLength, DebugLineHelper.PlanDebugLineAppearance appearance)
+    private static void DrawSegment(Document doc, ViewPlan view, XYZ start, XYZ end, double minLength, DebugLineHelper.PlanDebugLineAppearance appearance)
     {
-        DrawSegment(doc, view, new LabelPoint(box.MinX, box.MinY), new LabelPoint(box.MaxX, box.MinY), cutZ, minLength, appearance);
-        DrawSegment(doc, view, new LabelPoint(box.MaxX, box.MinY), new LabelPoint(box.MaxX, box.MaxY), cutZ, minLength, appearance);
-        DrawSegment(doc, view, new LabelPoint(box.MaxX, box.MaxY), new LabelPoint(box.MinX, box.MaxY), cutZ, minLength, appearance);
-        DrawSegment(doc, view, new LabelPoint(box.MinX, box.MaxY), new LabelPoint(box.MinX, box.MinY), cutZ, minLength, appearance);
-    }
-
-    private static void DrawSegment(Document doc, ViewPlan view, LabelPoint start, LabelPoint end, double cutZ, double minLength, DebugLineHelper.PlanDebugLineAppearance appearance)
-    {
-        var a = new XYZ(start.X, start.Y, cutZ);
-        var b = new XYZ(end.X, end.Y, cutZ);
-        if (a.DistanceTo(b) < minLength)
+        if (start.DistanceTo(end) < minLength)
         {
             return;
         }
 
-        DebugLineHelper.TryDraw(doc, view, Line.CreateBound(a, b), appearance);
+        DebugLineHelper.TryDraw(doc, view, Line.CreateBound(start, end), appearance);
     }
-#endif
 }

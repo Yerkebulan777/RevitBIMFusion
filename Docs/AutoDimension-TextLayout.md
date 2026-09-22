@@ -6,7 +6,7 @@
 
 ```
 TransactionGroup
-  Create TX: DIM_LEADER → TryCreate
+  Create TX: DIM_LEADER → TryCreate → контур `14 DIM Text` (скрыт)
   Snapshot (после Commit)
   Solve (без TX)
   Apply TX: TextPosition
@@ -35,4 +35,4 @@ Proxy строится только по параметрам типа, без �
 
 ## Результат
 
-Неразрешимые остаются на штатной позиции (Partial). Сбой записи `TextPosition` откатывает группу. В Debug рисуется AABB эталона коллизий (`11 DIM Proxy`) по повторно прочитанной после Apply `TextPosition`; в Release debug-геометрия не создаётся.
+Неразрешимые остаются на штатной позиции (Partial). Сбой записи `TextPosition` откатывает группу. AABB эталона (`14 DIM Text`) рисуется в TX Create по `TextPosition` на момент создания размера и скрывается вместе с остальными слоями.

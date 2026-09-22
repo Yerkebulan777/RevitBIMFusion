@@ -21,56 +21,8 @@ public static class DimStyleToggle
         return committed ? Result.Succeeded : Result.Failed;
     }
 
-    public static Result FlipDimensions(Document doc, View view, out string message)
-    {
-        List<ElementId> ids = AutoDimChainMark.Collect(doc, view);
-        if (ids.Count == 0)
-        {
-            message = "Нет размеров AUTODIM на виде.";
-            return Result.Failed;
-        }
-
-        bool committed = TransactionHelper.CreateTransaction(doc, "DIM dimensions", () => FlipMarked(doc, view, ids));
-        message = committed ? string.Empty : "Не удалось переключить видимость размеров.";
-        return committed ? Result.Succeeded : Result.Failed;
-    }
-
     internal static void SetShown(View view, Category category, bool shown)
         => TrySet(VisibilityOwner(view, category.Id), category.Id, hide: !shown);
-
-    private static void FlipMarked(Document doc, View view, List<ElementId> ids)
-    {
-        var show = new List<ElementId>();
-        var hide = new List<ElementId>();
-        foreach (ElementId id in ids)
-        {
-            Element? element = doc.GetElement(id);
-            if (element is null || !element.CanBeHidden(view))
-            {
-                continue;
-            }
-
-            if (element.IsHidden(view))
-            {
-                show.Add(id);
-            }
-            else
-            {
-                hide.Add(id);
-            }
-        }
-
-        if (hide.Count > 0)
-        {
-            view.HideElements(hide);
-            return;
-        }
-
-        if (show.Count > 0)
-        {
-            view.UnhideElements(show);
-        }
-    }
 
     private static Category? FindLineStyle(Document doc, string styleName)
     {

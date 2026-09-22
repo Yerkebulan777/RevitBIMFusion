@@ -54,7 +54,7 @@ internal static class RibbonPanelBuilder
             (typeof(DimNestedVisibilityCommand), "11\nNested", "Фильтр 5.3: поглощение."),
             (typeof(DimExtraVisibilityCommand), "12\nExtra", "Фильтр 5.4: лишние линии малой комнаты."),
             (typeof(DimCullVisibilityCommand), "13\nCull", "Фильтр 5.5: короткие и невидимые."),
-            (typeof(DimChainVisibilityCommand), "Размеры", "Размеры этого прогона."),
+            (typeof(DimTextVisibilityCommand), "14\nText", "Контур эталона размерного текста."),
         ];
 
         string assembly = typeof(AutoDimensionCommand).Assembly.Location;

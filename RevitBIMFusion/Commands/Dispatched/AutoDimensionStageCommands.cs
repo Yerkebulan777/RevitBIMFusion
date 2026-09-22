@@ -58,4 +58,4 @@ public sealed class DimCullVisibilityCommand : RevitApplicationCommand<DimCullVi
 
 [Transaction(TransactionMode.Manual)]
 [Regeneration(RegenerationOption.Manual)]
-public sealed class DimChainVisibilityCommand : RevitApplicationCommand<DimChainVisibilityHandler>;
+public sealed class DimTextVisibilityCommand : RevitApplicationCommand<DimTextVisibilityHandler>;

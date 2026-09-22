@@ -57,7 +57,6 @@ internal static class DimensionPlacement
             if (PlanLineDimensioner.TryCreate(view, request, cache) is Dimension dimension)
             {
                 layout.Remember(dimension, request.Layout);
-                AutoDimChainMark.Tag(dimension);
                 created.Add(dimension.Id);
                 DimLineJournal.NoteDimension(request.TraceId, ElementIdHelper.GetRaw(dimension.Id));
             }

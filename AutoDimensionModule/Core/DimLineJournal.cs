@@ -33,6 +33,17 @@ internal static class DimLineJournal
     internal static void Snap(string style, IReadOnlyList<DimLine> lines)
         => _batches.Add(new StageBatch(style, lines.ToArray()));
 
+    internal static DebugLineHelper.PlanDebugLineAppearance StageAppearance(View view, string style)
+        => DebugLineHelper.CreateAppearance(view, style, DimLineStyles.ColorOf(style), lineWeight: 5, showCategory: false);
+
+    internal static void HideStage(View view, DebugLineHelper.PlanDebugLineAppearance appearance)
+    {
+        if (appearance.LineStyle is GraphicsStyle graphics && graphics.GraphicsStyleCategory is Category category)
+        {
+            DimStyleToggle.SetShown(view, category, shown: false);
+        }
+    }
+
     internal static void NoteDimension(int traceId, long dimensionId)
     {
         if (traceId != 0)
@@ -45,7 +56,7 @@ internal static class DimLineJournal
     {
         string[] cleanup =
         [
-            .. DimLineStyles.All,
+            .. DimLineStyles.LineSnapshots,
             "11 DIM Stage",
             "11 DIM Place",
             "11 DIM Proxy",
@@ -58,12 +69,7 @@ internal static class DimLineJournal
 
         foreach (StageBatch batch in _batches)
         {
-            DebugLineHelper.PlanDebugLineAppearance appearance = DebugLineHelper.CreateAppearance(
-                view,
-                batch.Style,
-                DimLineStyles.ColorOf(batch.Style),
-                lineWeight: 5,
-                showCategory: false);
+            DebugLineHelper.PlanDebugLineAppearance appearance = StageAppearance(view, batch.Style);
             var seen = new HashSet<int>();
             foreach (DimLine line in batch.Lines)
             {
@@ -95,10 +101,7 @@ internal static class DimLineJournal
             _previousIds = seen;
             // Периметр и комнаты — разные множества линий. После Perim комнаты не «сняты».
             _continues = batch.Style != DimLineStyles.Perim && batch.Style != DimLineStyles.Cull;
-            if (appearance.LineStyle is GraphicsStyle graphics && graphics.GraphicsStyleCategory is Category category)
-            {
-                DimStyleToggle.SetShown(view, category, shown: false);
-            }
+            HideStage(view, appearance);
         }
 
         foreach (DimLine line in witnesses)

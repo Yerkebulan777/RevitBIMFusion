@@ -12,9 +12,13 @@ namespace AutoDimensionModule.Core;
 public static class PlanDimensionCoordinator
 {
 #if DEBUG
-    private static readonly string[] _debugStyleNames = DimensionTextLayoutSession.DebugStyleNames;
+    private static readonly string[] _createCleanup =
+    [
+        DimLineStyles.Text,
+        .. DimensionTextLayoutSession.DebugStyleNames,
+    ];
 #else
-    private static readonly string[] _debugStyleNames = [];
+    private static readonly string[] _createCleanup = [DimLineStyles.Text];
 #endif
 
     private static readonly BuiltInCategory[] _collectCategories =
@@ -117,15 +121,17 @@ public static class PlanDimensionCoordinator
                     "dimension creation",
                     () => TransactionHelper.CreateTransaction(doc, "Create Dimensions", () =>
                     {
-                        DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: _debugStyleNames);
+                        DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: _createCleanup);
                         _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.HorizontalType);
                         _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.VerticalType);
 
                         var session = new DimensionTextLayoutSession(view.Scale, hosts, lockedOutlines);
-                        List<ElementId> created = DimensionRunProfile.Time(
+                        _ = DimensionRunProfile.Time(
                             "PlanLineDimensioner",
                             () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines));
-                        HideCreated(view, created);
+                        DebugLineHelper.PlanDebugLineAppearance text = DimLineJournal.StageAppearance(view, DimLineStyles.Text);
+                        session.DrawTextContours(view, text);
+                        DimLineJournal.HideStage(view, text);
                         return session;
                     }));
 
@@ -134,7 +140,7 @@ public static class PlanDimensionCoordinator
                 layoutResult = DimensionRunProfile.Time(
                     "text.Apply",
                     () => TransactionHelper.CreateTransaction(doc, "Apply Dimension Text", () =>
-                        layout.Apply(view, solved)));
+                        layout.Apply(solved)));
                 return !layoutResult.AbortTransaction;
             }))
         {
@@ -212,28 +218,5 @@ public static class PlanDimensionCoordinator
         }
 
         return DimensionResult.Failure(layout.Message);
-    }
-
-    private static void HideCreated(View view, IReadOnlyList<ElementId> created)
-    {
-        if (created.Count == 0)
-        {
-            return;
-        }
-
-        var hide = new List<ElementId>(created.Count);
-        foreach (ElementId id in created)
-        {
-            Element? element = view.Document.GetElement(id);
-            if (element is not null && element.CanBeHidden(view))
-            {
-                hide.Add(id);
-            }
-        }
-
-        if (hide.Count > 0)
-        {
-            view.HideElements(hide);
-        }
     }
 }

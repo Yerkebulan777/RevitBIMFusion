@@ -25,7 +25,7 @@
    └── Сбор Id элементов полосой 150 мм
    └── Смещение контура наружу на 1000 мм (PerimeterContourOffset)
 
-4. Размещение размеров (`DimensionPlacement`, кнопка **Размеры**)
+4. Размещение размеров (`DimensionPlacement` в прогоне **AUTODIM**)
    └── TryCreate в общей TX: отбор граней по исходной длине, NewDimension по линии с выносом 150 мм
    └── Раскладка текста после Commit — [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md)
 ```
@@ -54,7 +54,7 @@
 7. **Смещение контура (`PerimeterContourOffset`):** каждая сторона смещается наружу на `PerimeterOffsetMm` (1000 мм).
 
 ### Шаг 4. Постановка размеров
-Вынос 150 мм, затем общий [`TryCreate`](AutoDimension.md#создание-размера-planlinedimensionertrycreate). После Commit — выделение наружных элементов. Новые цепочки скрыты, пока не нажата **Размеры**.
+Вынос 150 мм, затем общий [`TryCreate`](AutoDimension.md#создание-размера-planlinedimensionertrycreate). После Commit — выделение наружных элементов. Контур эталона текста — слой **14 DIM Text**, скрыт до своей кнопки.
 
 ---
 

@@ -90,21 +90,6 @@ public class DimStyleVisibilityHandler(string _styleName) : IApplicationCommandH
     }
 }
 
-public sealed class DimChainVisibilityHandler : IApplicationCommandHandler
-{
-    public Result Execute(ExternalCommandData commandData, out string message)
-    {
-        UIDocument? uidoc = ActiveDocumentHelper.GetActiveDocumentOrNull(commandData.Application);
-        if (uidoc?.ActiveView is not View view)
-        {
-            message = "ActiveView: null.";
-            return Result.Failed;
-        }
-
-        return DimStyleToggle.FlipDimensions(uidoc.Document, view, out message);
-    }
-}
-
 public sealed class DimContourVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Contour);
 
 public sealed class DimPerimVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Perim);
@@ -131,6 +116,8 @@ public sealed class DimExtraVisibilityHandler() : DimStyleVisibilityHandler(DimL
 
 public sealed class DimCullVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Cull);
 
+public sealed class DimTextVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Text);
+
 internal static class DimVisibilityHandlers
 {
     private static readonly Dictionary<Type, Func<IApplicationCommandHandler>> _map = new()
@@ -148,7 +135,7 @@ internal static class DimVisibilityHandlers
         [typeof(DimNestedVisibilityHandler)] = static () => new DimNestedVisibilityHandler(),
         [typeof(DimExtraVisibilityHandler)] = static () => new DimExtraVisibilityHandler(),
         [typeof(DimCullVisibilityHandler)] = static () => new DimCullVisibilityHandler(),
-        [typeof(DimChainVisibilityHandler)] = static () => new DimChainVisibilityHandler(),
+        [typeof(DimTextVisibilityHandler)] = static () => new DimTextVisibilityHandler(),
     };
 
     public static bool TryResolve(Type type, out IApplicationCommandHandler handler)

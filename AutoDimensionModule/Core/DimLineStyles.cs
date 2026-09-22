@@ -3,7 +3,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-/// <summary>Подкатегории «Линии» — по одной на манипуляцию DimLine, в порядке алгоритма.</summary>
+/// <summary>Подкатегории «Линии»: снимки DimLine и контур эталона текста.</summary>
 public static class DimLineStyles
 {
     public const string Contour = "01 DIM Contour";
@@ -19,8 +19,9 @@ public static class DimLineStyles
     public const string Nested = "11 DIM Nested";
     public const string Extra = "12 DIM Extra";
     public const string Cull = "13 DIM Cull";
+    public const string Text = "14 DIM Text";
 
-    public static readonly string[] All =
+    internal static readonly string[] LineSnapshots =
     [
         Contour,
         Perim,
@@ -36,6 +37,8 @@ public static class DimLineStyles
         Extra,
         Cull,
     ];
+
+    public static readonly string[] All = [.. LineSnapshots, Text];
 
     internal static void EnsureAll(Document doc)
     {
@@ -74,6 +77,7 @@ public static class DimLineStyles
             Nested => new Color(0, 70, 170),
             Extra => new Color(120, 80, 40),
             Cull => new Color(200, 0, 0),
+            Text => new Color(0, 255, 0),
             _ => new Color(200, 0, 0),
         };
 }
