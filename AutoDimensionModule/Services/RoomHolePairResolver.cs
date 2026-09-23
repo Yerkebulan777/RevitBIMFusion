@@ -11,7 +11,7 @@ internal static class RoomHolePairResolver
     internal static DimLine Measure(DimLine line, IReadOnlyList<RoomHoleGridReach.Axis> walls)
         => line with { WallGapMm = RoomHoleGridReach.AxisGapMm(SpanOf(line), walls) };
 
-    // Победитель уже дотянут на 08 Extend. Здесь только снятие проигравшего.
+    // Победитель уже дотянут на 09 Extend. Здесь только снятие проигравшего.
     public static List<DimLine> Apply(IReadOnlyList<DimLine> lines)
     {
         if (lines.Count == 0)

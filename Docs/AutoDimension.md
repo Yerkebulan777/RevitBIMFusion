@@ -13,8 +13,8 @@
 | **05 Merge** | `MergeInsideRoom` |
 | **06 Offset** | `ApplyOffset` |
 | **07 Cross** | `RoomLineMerger.Merge`, затем `RoomBoundaryFilter.DropShort` |
-| **08 Extend** | `RoomLineWallExtender.Extend` — концы уже склеенной линии до середины поперечной стены; стены нет — ось Grid в пределах 3000 мм, иначе +150 мм; у отверстия ближняя ось сетки может быть ближе |
-| **09 Nested** | фильтр 6.1 |
+| **08 Nested** | фильтр 6.1, до дотяга концов |
+| **09 Extend** | `RoomLineWallExtender.Extend` — концы линии после Nested до середины поперечной стены; стены нет — ось Grid в пределах 3000 мм, иначе +150 мм; у отверстия ближняя ось сетки может быть ближе |
 | **10 Holes** | фильтр 6.2, `RoomHolePairResolver.Apply` |
 | **11 Shared** | фильтр 6.3 |
 | **12 Extra** | фильтр 6.4 |
@@ -30,7 +30,7 @@
 - **Only Dims** скрывает на этом виде категорию «Линии». Состояние слоёв **01–12** и `15 DIM Text` не меняет: следующий показ своего слоя снова их открывает.
 - Кнопки **13** нет. Следующий прогон снимает старые линии `13 DIM Cull`.
 
-`WallGapMm` и привязка Id линию не двигают — отдельного слоя нет. Предыдущие снимки `01`…`12` и `15 DIM Text`, старый `13 DIM Cull`, старые `11 DIM *`, прежние номера `07 DIM Extend` / `08 DIM CrossMerge`, `09 DIM Holes` / `10 DIM Shared` и старый `14 DIM Text` снимаются. Существующие линейные размеры снимаются сразу после CutZ. Room Bounding не включается. Линии периметра и помещений — один record `DimLine`: комнаты держат ось и сегменты, периметр — `Geometry` после `CreateBound` / `CreateOffset`. В логе строка `#<TraceId> <слой> <изменение> <поза> detail=<ElementId>`. Поза `H n=+Y 12000..15070/8450`: ось `+X`/`-X` — `H`, `+Y`/`-Y` — `V`, знак стороны в `n=`. Нулевой пролёт — `nodraw`.
+`WallGapMm` и привязка Id линию не двигают — отдельного слоя нет. Предыдущие снимки `01`…`12` и `15 DIM Text`, старый `13 DIM Cull`, старые `11 DIM *`, прежние номера `07 DIM Extend` / `08 DIM CrossMerge` / `08 DIM Extend`, `09 DIM Nested` / `09 DIM Holes` / `10 DIM Shared` и старый `14 DIM Text` снимаются. Существующие линейные размеры снимаются сразу после CutZ. Room Bounding не включается. Линии периметра и помещений — один record `DimLine`: комнаты держат ось и сегменты, периметр — `Geometry` после `CreateBound` / `CreateOffset`. В логе строка `#<TraceId> <слой> <изменение> <поза> detail=<ElementId>`. Поза `H n=+Y 12000..15070/8450`: ось `+X`/`-X` — `H`, `+Y`/`-Y` — `V`, знак стороны в `n=`. Нулевой пролёт — `nodraw`.
 
 Перед конвейером открывается WPF-диалог: линейные типы документа отдельно для горизонтальных и вертикальных цепочек. Имена пишутся в `Documents/RevitBIMFusion/AutoDimension.xml` при смене пункта и при Ок. При следующем открытии тип подставляется, если имя ещё есть в документе; иначе первый в списке. Ошибка XML диалог не блокирует. Отмена — `Result.Cancelled`, без изменений в модель. `PlanDimensionSettings` (`CutZ`, типы H/V) сбрасывается в `finally`.
 
@@ -55,7 +55,7 @@
    └── PlanHostSnapshot; collection видимых элементов
 
 2. Периметр: Contour → Offset. Снимки 01 и 02.
-3. Помещения целиком: Finish → Gap → RoomMerge → Offset → CrossMerge → DropShort → Extend → Nested → Holes → Shared → Extra → Attach Id
+3. Помещения целиком: Finish → Gap → RoomMerge → Offset → CrossMerge → DropShort → Nested → Extend → Holes → Shared → Extra → Attach Id
 4. TX линий: снятие прошлых снимков, рисунок 01…12, слои скрыты
 5. `TransactionGroup` AUTODIM
    └── TX Create: снятие прошлого `15 DIM Text` и старого `14 DIM Text` → показ категории «Размеры» (**14 Dims**) → `DIM_LEADER = 1` → `CreateDimensionsInOrder` → контур `15 DIM Text`, слой скрыт

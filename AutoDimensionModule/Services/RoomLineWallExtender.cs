@@ -14,7 +14,7 @@ internal static class RoomLineWallExtender
     private static readonly double OpenEndFt =
         UnitManager.MmToFoot(DimensionThresholds.ExtendOpenEndMm);
 
-    // До общего merge. Invisible без дотяга.
+    // После Nested. Invisible к этому шагу уже сняты.
     public static List<DimLine> Extend(
         IReadOnlyList<DimLine> lines,
         IReadOnlyList<RoomHoleGridReach.Axis> wallAxes,

@@ -17,7 +17,7 @@ internal static class RoomBoundaryFilter
 
     private static readonly double _sharedLengthTolerance = UnitManager.MmToFoot(DimensionThresholds.FilterLengthToleranceMm);
 
-    // Nested: один проход, до пар отверстий.
+    // Nested: один проход, до дотяга концов и до пар отверстий.
     public static List<DimLine> MergeNested(
         IReadOnlyList<DimLine> lines,
         IReadOnlyList<RoomHoleGridReach.Axis> walls)

@@ -13,8 +13,8 @@ public static class DimLineStyles
     public const string RoomMerge = "05 DIM RoomMerge";
     public const string Offset = "06 DIM Offset";
     public const string CrossMerge = "07 DIM CrossMerge";
-    public const string Extend = "08 DIM Extend";
-    public const string Nested = "09 DIM Nested";
+    public const string Nested = "08 DIM Nested";
+    public const string Extend = "09 DIM Extend";
     public const string Holes = "10 DIM Holes";
     public const string Shared = "11 DIM Shared";
     public const string Extra = "12 DIM Extra";
@@ -29,8 +29,8 @@ public static class DimLineStyles
         RoomMerge,
         Offset,
         CrossMerge,
-        Extend,
         Nested,
+        Extend,
         Holes,
         Shared,
         Extra,
@@ -43,6 +43,8 @@ public static class DimLineStyles
     [
         "07 DIM Extend",
         "08 DIM CrossMerge",
+        "08 DIM Extend",
+        "09 DIM Nested",
         "09 DIM Holes",
         "10 DIM Shared",
         "11 DIM Nested",

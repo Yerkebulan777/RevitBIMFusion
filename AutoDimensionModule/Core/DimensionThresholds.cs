@@ -121,7 +121,7 @@ internal static class DimensionThresholds
 
     // Множитель CollinearGapMm для пар merge с участием RoomHole.
     public const double HoleCollinearMergeGap = 3000;
-    // ── Дотяг концов 08 Extend: ближайшая стена поперёк, толщина строго больше порога ──
+    // ── Дотяг концов 09 Extend: ближайшая стена поперёк, толщина строго больше порога ──
 
     // Конец встаёт на ось стены, в том числе когда он уже на её грани.
     public const double InsulationReachMinWidthMm = 25.0;

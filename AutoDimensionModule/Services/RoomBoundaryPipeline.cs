@@ -26,11 +26,11 @@ internal static class RoomBoundaryPipeline
         lines = RoomBoundaryFilter.DropShort(lines);
         DimLineJournal.Snap(DimLineStyles.CrossMerge, lines);
 
-        lines = RoomLineWallExtender.Extend(lines, wallAxes, holeTargets);
-        DimLineJournal.Snap(DimLineStyles.Extend, lines);
-
         lines = RoomBoundaryFilter.MergeNested(lines, holeTargets.Walls);
         DimLineJournal.Snap(DimLineStyles.Nested, lines);
+
+        lines = RoomLineWallExtender.Extend(lines, wallAxes, holeTargets);
+        DimLineJournal.Snap(DimLineStyles.Extend, lines);
 
         lines = RoomHolePairResolver.Apply(lines);
         DimLineJournal.Snap(DimLineStyles.Holes, lines);
