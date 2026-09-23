@@ -1,120 +1,86 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
-using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
 internal static class RoomLineWallExtender
 {
-    private const double ParallelEpsilon = 1e-9;
-    private static readonly double GridPriorityFt = UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
-    private static readonly double MinHalfWidthFt = UnitManager.MmToFoot(DimensionThresholds.WallReachMinWidthMm) / 2.0;
+    private static readonly double HoleWallHalfWidthFt =
+        UnitManager.MmToFoot(DimensionThresholds.RoomHoleReachMinWidthMm) / 2.0;
+    private static readonly double GridPriorityFt =
+        UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
 
-    // До общего merge: дотягивание концов до стены/Grid.
-    // Только Insulation / RoomHole / Brickwork; Auxiliary и Invisible без дотяга
-    // (их снимает отсев по длине). RoomHole — по правилам Grid-приоритета.
-    // Targets собирает RoomBoundaryPipeline.Build один раз на прогон (с HolePairResolver).
+    // До общего merge. Invisible без дотяга.
     public static List<DimLine> Extend(
         IReadOnlyList<DimLine> lines,
-        IReadOnlyList<AxisTarget> wallAxes,
+        IReadOnlyList<RoomHoleGridReach.Axis> wallAxes,
         RoomHoleGridReach.HoleTargets holeTargets)
     {
         var extended = new List<DimLine>(lines.Count);
 
         foreach (DimLine line in lines)
         {
-            double minReach;
-            double maxReach;
             if (line.Weight == BoundaryWeight.RoomHole)
             {
                 (RoomHoleGridReach.Reach min, RoomHoleGridReach.Reach max) = RoomHoleGridReach.ResolveEnds(
-                    SpanOf(line),
-                    holeTargets,
-                    GridPriorityFt);
-                minReach = min.Distance;
-                maxReach = max.Distance;
+                    SpanOf(line), holeTargets, HoleWallHalfWidthFt, GridPriorityFt);
+                extended.Add(MoveEnds(line, min.Distance, max.Distance, holeTargets.Walls));
+                continue;
             }
-            else if (line.Weight is BoundaryWeight.Insulation or BoundaryWeight.Brickwork)
-            {
-                (minReach, maxReach) = ResolveWallReach(line, wallAxes);
-            }
-            else
+
+            if (MinHalfWidth(line.Weight) is not { } minHalfWidth)
             {
                 extended.Add(line);
                 continue;
             }
 
-            DimLine moved = line with
-            {
-                AlongMin = line.AlongMin - minReach,
-                AlongMax = line.AlongMax + maxReach,
-            };
-            // Одинаковый дотяг обоих концов не двигает середину, зазор тот же.
-            extended.Add(minReach == maxReach
-                ? moved
-                : RoomHolePairResolver.Measure(moved, holeTargets.Walls));
+            RoomLineCornerJoin.AxisSpan span = SpanOf(line);
+            double cap = (line.AlongMax - line.AlongMin) * DimensionThresholds.WallReachLengthFactor;
+            extended.Add(MoveEnds(
+                line,
+                Capped(RoomHoleGridReach.NearestWallReach(span, line.AlongMin, line.Direction.Negate(), wallAxes, minHalfWidth), cap),
+                Capped(RoomHoleGridReach.NearestWallReach(span, line.AlongMax, line.Direction, wallAxes, minHalfWidth), cap),
+                holeTargets.Walls));
         }
 
         return extended;
     }
 
-    private static (double MinReach, double MaxReach) ResolveWallReach(
-        DimLine line, IReadOnlyList<AxisTarget> axes)
+    // Одинаковый дотяг обоих концов не двигает середину, зазор тот же.
+    private static DimLine MoveEnds(
+        DimLine line, double minReach, double maxReach, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
-        XYZ minDirection = line.Direction.Negate();
-        double minReach = ResolveWallEnd(line, line.AlongMin, minDirection, axes);
-        double maxReach = ResolveWallEnd(line, line.AlongMax, line.Direction, axes);
-        return (minReach, maxReach);
-    }
-
-    private static double ResolveWallEnd(
-        DimLine line, double along, XYZ rayDirection, IReadOnlyList<AxisTarget> axes)
-    {
-        RoomLineCornerJoin.AxisSpan span = SpanOf(line);
-        XYZ rayOrigin = RoomLineCornerJoin.PointAt(span, along);
-
-        double? nearest = null;
-
-        foreach (AxisTarget axis in axes)
+        DimLine moved = line with
         {
-            if (axis.HalfWidth < MinHalfWidthFt
-                || !VectorHelper.IsPerpendicular(rayDirection, axis.Direction))
-            {
-                continue;
-            }
-
-            double? distance = PlanarMath.RayHitDistance(
-                rayOrigin,
-                rayDirection,
-                axis.Start,
-                axis.Direction,
-                axis.Length,
-                ParallelEpsilon);
-
-            if (distance is not null && (nearest is null || distance < nearest))
-            {
-                nearest = distance;
-            }
-        }
-
-        // Порог дотяга — доля длины самой линии (L/2): длинная линия не тянется дальше половины себя.
-        double maxReach = (line.AlongMax - line.AlongMin) * DimensionThresholds.WallReachLengthFactor;
-
-        // Цель — ось стены, а не грань; конец уже за осью — луч мимо, конец не двигаем.
-        // reach > 0 — попадание, счётчик дотянутых концов ведёт вызывающий.
-        return nearest is not { } axisDistance || axisDistance > maxReach ? 0 : axisDistance;
+            AlongMin = line.AlongMin - minReach,
+            AlongMax = line.AlongMax + maxReach,
+        };
+        return minReach == maxReach ? moved : RoomHolePairResolver.Measure(moved, walls);
     }
+
+    private static double? MinHalfWidth(BoundaryWeight weight) => weight switch
+    {
+        BoundaryWeight.Insulation => HalfWidth(DimensionThresholds.InsulationReachMinWidthMm),
+        BoundaryWeight.Brickwork => HalfWidth(DimensionThresholds.BrickworkReachMinWidthMm),
+        BoundaryWeight.Auxiliary => HalfWidth(DimensionThresholds.AuxiliaryReachMinWidthMm),
+        _ => null,
+    };
+
+    private static double HalfWidth(double widthMm) => UnitManager.MmToFoot(widthMm) / 2.0;
+
+    private static double Capped(double? reach, double cap) =>
+        reach is { } distance && distance <= cap ? distance : 0;
 
     // Коллекция осей стен активного вида для дотяга.
     // Тесселяция вместо ветвления Line/Arc — единый путь без спецкейса для дуговых стен.
-    // Толщину коллектор не фильтрует: дотяг отбирает стены ≥ 100 мм сам (MinHalfWidthFt).
+    // Толщину коллектор не фильтрует: дотяг сам берёт стену толще порога своего веса.
     // CollectWallAxes тесселирует любую LocationCurve: прямая — одна ось, дуговая — несколько.
     // Id размеров эту коллекцию больше не используют — временный Outline по снимку вида.
-    internal static List<AxisTarget> CollectWallAxes(View view, double cutZ)
+    internal static List<RoomHoleGridReach.Axis> CollectWallAxes(View view, double cutZ)
     {
-        var axes = new List<AxisTarget>();
+        var axes = new List<RoomHoleGridReach.Axis>();
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
 
         foreach (Element element in ViewHelper.CollectInView(view, [BuiltInCategory.OST_Walls]))
@@ -134,7 +100,7 @@ internal static class RoomLineWallExtender
                 var segment = Line.CreateBound(start, end);
                 if (AxisTarget.TryCreate(segment, halfWidth, cutZ, out AxisTarget target))
                 {
-                    axes.Add(target);
+                    axes.Add(RoomHoleTargetCollector.ToReachAxis(target));
                 }
             }
         }

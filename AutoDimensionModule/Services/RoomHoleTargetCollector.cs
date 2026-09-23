@@ -4,8 +4,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Цели дотяга RoomHole: прямые оси Grid и прямые оси видимых стен ≥ 100 мм
-// (не витражи). Revit-геометрия конвертируется в чистые оси RoomHoleGridReach здесь и только здесь.
+// Цели дотяга RoomHole: прямые оси Grid и прямые оси видимых стен ≥ 100 мм (не витражи).
 internal static class RoomHoleTargetCollector
 {
     private static readonly double MinWallWidthFt = UnitManager.MmToFoot(DimensionThresholds.WallReachMinWidthMm);
@@ -47,6 +46,6 @@ internal static class RoomHoleTargetCollector
         return walls;
     }
 
-    private static RoomHoleGridReach.Axis ToReachAxis(AxisTarget target) =>
+    internal static RoomHoleGridReach.Axis ToReachAxis(AxisTarget target) =>
         new(target.Start, target.Direction, target.Length, target.HalfWidth);
 }

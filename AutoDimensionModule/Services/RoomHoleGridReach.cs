@@ -4,10 +4,10 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Дотяг конца линии RoomHole к строго перпендикулярной цели. Grid первична:
-// в пределах gridPriority побеждает любую стену; дальше — ближайшая из Grid и стены,
-// стена дальше Grid → Grid. Порога дальности нет — дыра привязывается к ближайшей цели.
-// Чистая геометрия — файл линкуется в net8-тесты (AutoDimensionModule.Tests.csproj).
+// Дотяг конца: расстояние до оси строго перпендикулярной цели.
+// Ось Grid в пределах gridPriority побеждает даже ближнюю стену; дальше — только если ближе.
+// Стена толще minHalfWidth. Ось, которая уже пересекает линию, держит ближний конец;
+// концы на равном расстоянии не двигаются оба. Чистая геометрия — файл в net8-тестах.
 internal static class RoomHoleGridReach
 {
     // «Строго перпендикулярна» лучу: |DotProduct| < SegmentMergePredicate.AlmostEqualTolerance.
@@ -26,54 +26,53 @@ internal static class RoomHoleGridReach
 
     internal readonly record struct Reach(double Distance, ReachTarget Target);
 
-    // Строго перпендикулярная Grid пересекает вдоль-интервал линии → линия уже привязана к оси,
-    // концы не дотягиваются. Ближайший вперёд от AlongMin hit дальше длины → ни одна не пересекает.
-    internal static bool CrossesPerpendicularGrid(RoomLineCornerJoin.AxisSpan line, HoleTargets targets)
-    {
-        double? hit = NearestHit(line, line.AlongMin, line.Direction, targets.Grids);
-        double length = line.AlongMax - line.AlongMin;
-        bool crosses = hit is { } distance && distance > ParallelEpsilon && distance < length - ParallelEpsilon;
-        return crosses;
-    }
-
+    // Ось Grid внутри пролёта держит ближний конец. Середина — оба конца.
     internal static (Reach Min, Reach Max) ResolveEnds(
-        RoomLineCornerJoin.AxisSpan line, HoleTargets targets, double gridPriority)
+        RoomLineCornerJoin.AxisSpan line, HoleTargets targets, double minWallHalfWidth, double gridPriority)
     {
-        if (CrossesPerpendicularGrid(line, targets))
-        {
-            return default;
-        }
-
+        (bool freezeMin, bool freezeMax) = FrozenEnds(line, targets.Grids);
         XYZ minDirection = line.Direction.Negate();
-        Reach min = ResolveReach(line, line.AlongMin, minDirection, targets, gridPriority);
-        Reach max = ResolveReach(line, line.AlongMax, line.Direction, targets, gridPriority);
+        Reach min = freezeMin
+            ? default
+            : ResolveReach(line, line.AlongMin, minDirection, targets, minWallHalfWidth, gridPriority);
+        Reach max = freezeMax
+            ? default
+            : ResolveReach(line, line.AlongMax, line.Direction, targets, minWallHalfWidth, gridPriority);
         return (min, max);
     }
 
-    internal static Reach ResolveReach(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, HoleTargets targets, double gridPriority)
+    internal static Reach ResolveReach(
+        RoomLineCornerJoin.AxisSpan line,
+        double along,
+        XYZ rayDirection,
+        HoleTargets targets,
+        double minWallHalfWidth,
+        double gridPriority)
     {
-        double? nearestGrid = NearestHit(line, along, rayDirection, targets.Grids);
-
-        if (nearestGrid is { } gridDistance && gridDistance <= gridPriority)
+        double? nearestGrid = NearestAlongRay(line, along, rayDirection, targets.Grids, minHalfWidth: null, padEnds: true);
+        if (nearestGrid is { } priorityDistance && priorityDistance <= gridPriority)
         {
-            return new Reach(gridDistance, ReachTarget.Grid);
+            return new Reach(priorityDistance, ReachTarget.Grid);
         }
 
-        double? nearestWall = NearestHit(line, along, rayDirection, targets.Walls);
-
-        return nearestWall is { } wallDistance && (nearestGrid is null || wallDistance < nearestGrid)
-            ? new Reach(wallDistance, ReachTarget.Wall)
-            : nearestGrid is { } farGrid ? new Reach(farGrid, ReachTarget.Grid) : default;
+        double? nearestWall = NearestWallReach(line, along, rayDirection, targets.Walls, minWallHalfWidth);
+        return nearestGrid is { } gridDistance && (nearestWall is null || gridDistance < nearestWall)
+            ? new Reach(gridDistance, ReachTarget.Grid)
+            : nearestWall is { } wallDistance ? new Reach(wallDistance, ReachTarget.Wall) : default;
     }
 
-    // Ближайшая строго перпендикулярная цель по лучу из точки конца; для стены — ближняя грань
-    // (ось − полутолщина). null — перпендикулярных целей по лучу нет.
-    internal static double? NearestHit(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, IReadOnlyList<Axis> targets)
-        => NearestAlongRay(line, along, rayDirection, targets, toFace: true);
+    // padEnds: отрезок оси расширен на полутолщину, конец на грани доходит до середины.
+    internal static double? NearestWallReach(
+        RoomLineCornerJoin.AxisSpan line,
+        double along,
+        XYZ rayDirection,
+        IReadOnlyList<Axis> walls,
+        double minHalfWidth)
+        => NearestAlongRay(line, along, rayDirection, walls, minHalfWidth, padEnds: true);
 
     // Поперечный зазор пары отверстий: луч из середины линии, расстояние до оси стены.
     internal static double? NearestAxisHit(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, IReadOnlyList<Axis> targets)
-        => NearestAlongRay(line, along, rayDirection, targets, toFace: false);
+        => NearestAlongRay(line, along, rayDirection, targets, minHalfWidth: null, padEnds: false);
 
     // Целые мм от середины линии по её перпендикуляру до оси стены. Нет стены — int.MaxValue.
     internal static int AxisGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
@@ -83,20 +82,63 @@ internal static class RoomHoleGridReach
         return feet is null ? int.MaxValue : (int)UnitManager.FootToWholeMm(feet.Value);
     }
 
+    private static (bool FreezeMin, bool FreezeMax) FrozenEnds(
+        RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> grids)
+    {
+        bool freezeMin = false;
+        bool freezeMax = false;
+        double length = line.AlongMax - line.AlongMin;
+        XYZ origin = RoomLineCornerJoin.PointAt(line, line.AlongMin);
+
+        foreach (Axis grid in grids)
+        {
+            double? hit = PlanarMath.RayHitDistance(
+                origin, line.Direction, grid.Start, grid.Direction, grid.Length, ParallelEpsilon);
+            if (hit is not { } distance
+                || distance <= ParallelEpsilon
+                || distance >= length - ParallelEpsilon)
+            {
+                continue;
+            }
+
+            double toMax = length - distance;
+            if (Math.Abs(distance - toMax) <= ParallelEpsilon)
+            {
+                return (true, true);
+            }
+
+            if (distance < toMax)
+            {
+                freezeMin = true;
+            }
+            else
+            {
+                freezeMax = true;
+            }
+        }
+
+        return (freezeMin, freezeMax);
+    }
+
     private static double? NearestAlongRay(
         RoomLineCornerJoin.AxisSpan line,
         double along,
         XYZ rayDirection,
         IReadOnlyList<Axis> targets,
-        bool toFace)
+        double? minHalfWidth,
+        bool padEnds)
     {
         XYZ rayOrigin = RoomLineCornerJoin.PointAt(line, along);
         double? nearest = null;
 
         foreach (Axis target in targets)
         {
-            double alignment = Math.Abs(rayDirection.DotProduct(target.Direction));
-            if (alignment >= SegmentMergePredicate.AlmostEqualTolerance)
+            if (minHalfWidth is { } min && target.HalfWidth <= min)
+            {
+                continue;
+            }
+
+            if (!SegmentMergePredicate.ArePerpendicular(rayDirection, target.Direction))
             {
                 continue;
             }
@@ -107,19 +149,15 @@ internal static class RoomHoleGridReach
                 target.Start,
                 target.Direction,
                 target.Length,
-                ParallelEpsilon);
+                ParallelEpsilon,
+                padEnds ? target.HalfWidth : 0);
 
-            if (distance is null)
+            if (distance is null || (nearest is not null && distance >= nearest))
             {
                 continue;
             }
 
-            double hit = toFace ? Math.Max(0, distance.Value - target.HalfWidth) : distance.Value;
-
-            if (nearest is null || hit < nearest)
-            {
-                nearest = hit;
-            }
+            nearest = distance;
         }
 
         return nearest;

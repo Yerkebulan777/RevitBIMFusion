@@ -57,7 +57,8 @@ public static class PlanarMath
     /// <summary>
     /// Расстояние вдоль луча до пересечения с отрезком, либо null — луч отрезок не задевает
     /// (оси параллельны, пересечение позади старта или вне пределов отрезка).
-    /// Оба направления должны быть нормализованы; результат в единицах координат.
+    /// <paramref name="segmentMargin"/> расширяет отрезок за оба торца: торец стены ловится
+    /// в пределах её полутолщины. Оба направления нормализованы; результат в единицах координат.
     /// </summary>
     public static double? RayHitDistance(
         XYZ rayOrigin,
@@ -65,7 +66,8 @@ public static class PlanarMath
         XYZ segmentStart,
         XYZ segmentDirection,
         double segmentLength,
-        double parallelEpsilon)
+        double parallelEpsilon,
+        double segmentMargin = 0)
     {
         double denominator = CrossZ(rayDirection, segmentDirection);
 
@@ -78,7 +80,9 @@ public static class PlanarMath
         double distance = CrossZ(delta, segmentDirection) / denominator;
         double alongSegment = CrossZ(delta, rayDirection) / denominator;
 
-        return distance > 0 && alongSegment >= 0 && alongSegment <= segmentLength
+        return distance > 0
+            && alongSegment >= -segmentMargin
+            && alongSegment <= segmentLength + segmentMargin
             ? distance
             : null;
     }

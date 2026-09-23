@@ -14,7 +14,7 @@ internal static class RoomBoundaryPipeline
             "RoomBoundaryPipeline.collect",
             () => RoomBoundaryCollector.CollectBoundaryLines(rooms, view, hosts));
 
-        List<AxisTarget> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);
+        List<RoomHoleGridReach.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);
         var holeTargets = new RoomHoleGridReach.HoleTargets(
             RoomHoleTargetCollector.CollectGridAxes(view, hosts.CutElevation),
             RoomHoleTargetCollector.CollectThickWallAxes(view, hosts.CutElevation));
@@ -30,7 +30,7 @@ internal static class RoomBoundaryPipeline
         lines = RoomBoundaryFilter.MergeNested(lines, holeTargets.Walls);
         DimLineJournal.Snap(DimLineStyles.Nested, lines);
 
-        lines = RoomHolePairResolver.Apply(lines, holeTargets);
+        lines = RoomHolePairResolver.Apply(lines);
         DimLineJournal.Snap(DimLineStyles.Holes, lines);
 
         lines = DimensionRunProfile.Time(

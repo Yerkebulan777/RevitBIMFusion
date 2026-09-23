@@ -58,7 +58,8 @@ internal static class DimensionThresholds
 
     // ── Толщина стены для целей дотяга ───────────────────────────────────────────────
 
-    // Min толщина стены-цели дотяга и пар отверстий.
+    // Стены в целях отверстия и зазора WallGapMm: толщина не меньше порога.
+    // Порог дотяга конца — отдельные константы по весу линии.
     public const double WallReachMinWidthMm = 100.0;
     // Fallback веса внешнего контура, если «Группа модели» не опознана: ≤ порог → Insulation,
     // ≤ Brickwork → Brickwork, иначе / нулевая толщина / витраж → Auxiliary.
@@ -117,16 +118,17 @@ internal static class DimensionThresholds
 
     // Множитель CollinearGapMm для пар merge с участием RoomHole.
     public const double HoleCollinearMergeGap = 3000;
-    // Дотяг конца RoomHole: Grid в пределах порога — цель, даже если стена ближе;
-    // дальше порога — ближайшая из Grid и стены ≥ 100 мм (стена дальше Grid → Grid). Порога
-    // дальности нет: шахта/колонна привязывается к ближайшей перпендикулярной цели.
+    // ── Дотяг концов 07 Extend: ближайшая стена поперёк, толщина строго больше порога ──
+
+    // Конец встаёт на ось стены, в том числе когда он уже на её грани.
+    public const double InsulationReachMinWidthMm = 25.0;
+    public const double BrickworkReachMinWidthMm = 50.0;
+    public const double AuxiliaryReachMinWidthMm = 100.0;
+    // RoomHole: стена толще порога. Ось Grid в пределах приоритета побеждает даже ближнюю стену;
+    // дальше приоритета ось берётся, только если она ближе стены.
+    public const double RoomHoleReachMinWidthMm = 150.0;
     public const double RoomHoleGridPriorityMm = 3000.0;
-
-    // ── Дотягивание концов до стены ────────────────────────────────────────────────
-
-    // Порог дотяга конца до оси стены для Insulation/Brickwork — доля длины самой линии (L/2).
-    // RoomHole — без порога, цель выбирает RoomHoleGridReach (Grid первична, стена — fallback).
-    // Auxiliary и Invisible не дотягиваются.
+    // Insulation / Brickwork / Auxiliary: конец не уходит дальше половины длины самой линии.
     public const double WallReachLengthFactor = 0.5;
 
     // ── Offset внутрь помещения ────────────────────────────────────────────────────

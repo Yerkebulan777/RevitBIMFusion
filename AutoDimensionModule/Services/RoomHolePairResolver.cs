@@ -8,14 +8,11 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomHolePairResolver
 {
-    private static readonly double GridPriorityFt =
-        UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
-
     internal static DimLine Measure(DimLine line, IReadOnlyList<RoomHoleGridReach.Axis> walls)
         => line with { WallGapMm = RoomHoleGridReach.AxisGapMm(SpanOf(line), walls) };
 
-    // Targets собирает RoomBoundaryPipeline.Build один раз на прогон (с WallExtender).
-    public static List<DimLine> Apply(IReadOnlyList<DimLine> lines, RoomHoleGridReach.HoleTargets targets)
+    // Победитель уже дотянут на 07 Extend. Здесь только снятие проигравшего.
+    public static List<DimLine> Apply(IReadOnlyList<DimLine> lines)
     {
         if (lines.Count == 0)
         {
@@ -23,26 +20,19 @@ internal static class RoomHolePairResolver
         }
 
         List<(int Left, int Right)> pairs = CollectGreedyPairs(lines);
-        var winnerByIndex = new Dictionary<int, DimLine>(pairs.Count);
         var loserIndices = new HashSet<int>();
 
-        // Победитель — DimLineScore. Ничья — обе линии победители, обе дотягиваются.
+        // Победитель — DimLineScore. Ничья — остаются обе, концы не двигаются.
         foreach ((int left, int right) in pairs)
         {
             int compare = DimLineScore.Compare(lines[left].Score, lines[right].Score);
-            Settle(left, compare >= 0);
-            Settle(right, compare <= 0);
-        }
-
-        void Settle(int index, bool wins)
-        {
-            if (wins)
+            if (compare > 0)
             {
-                winnerByIndex[index] = ExtendWinner(lines[index], targets);
+                _ = loserIndices.Add(right);
             }
-            else
+            else if (compare < 0)
             {
-                _ = loserIndices.Add(index);
+                _ = loserIndices.Add(left);
             }
         }
 
@@ -50,13 +40,10 @@ internal static class RoomHolePairResolver
 
         for (int index = 0; index < lines.Count; index++)
         {
-            if (loserIndices.Contains(index))
+            if (!loserIndices.Contains(index))
             {
-                continue;
+                result.Add(lines[index]);
             }
-
-            DimLine kept = winnerByIndex.TryGetValue(index, out DimLine? extended) ? extended : lines[index];
-            result.Add(kept);
         }
 
         return result;
@@ -191,21 +178,6 @@ internal static class RoomHolePairResolver
 
         return leftInfo.Dominant.Room.Id == rightInfo.Dominant.Room.Id
             || perpGapMm <= DimensionThresholds.FilterPairMaxPerpMm;
-    }
-
-    // Дотяг победителя — только AlongMin/AlongMax. Правило концов — RoomHoleGridReach.ResolveEnds.
-    private static DimLine ExtendWinner(DimLine winner, RoomHoleGridReach.HoleTargets targets)
-    {
-        RoomLineCornerJoin.AxisSpan winnerSpan = SpanOf(winner);
-        (RoomHoleGridReach.Reach minReach, RoomHoleGridReach.Reach maxReach) =
-            RoomHoleGridReach.ResolveEnds(winnerSpan, targets, GridPriorityFt);
-
-        DimLine moved = winner with
-        {
-            AlongMin = winner.AlongMin - minReach.Distance,
-            AlongMax = winner.AlongMax + maxReach.Distance,
-        };
-        return minReach.Distance == maxReach.Distance ? moved : Measure(moved, targets.Walls);
     }
 
     private static RoomLineCornerJoin.AxisSpan SpanOf(DimLine line) =>
