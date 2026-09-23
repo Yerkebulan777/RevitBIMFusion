@@ -54,7 +54,7 @@ internal static class RibbonPanelBuilder
             (typeof(DimSharedVisibilityCommand), "11\nShared", "Фильтр 6.3: дубли."),
             (typeof(DimExtraVisibilityCommand), "12\nExtra", "Фильтр 6.4: лишние линии малой комнаты."),
             (typeof(DimDimensionsVisibilityCommand), "14\nDims", "Категория «Размеры» и прямоугольники эталона текста."),
-            (typeof(DimOnlyDimensionsCommand), "Only\nDims", "Скрыть на виде категорию «Линии»."),
+            (typeof(DimOnlyDimensionsCommand), "Lines\nRooms", "Скрыть на виде категорию «Линии» и переключить помещения со всеми подкатегориями."),
         ];
 
         string assembly = typeof(AutoDimensionCommand).Assembly.Location;
