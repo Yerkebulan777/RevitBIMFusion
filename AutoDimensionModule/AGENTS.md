@@ -2,7 +2,7 @@
 
 > Алгоритм — [`AutoDimension.md`](../Docs/AutoDimension.md), [`AutoDimension-Perimeter.md`](../Docs/AutoDimension-Perimeter.md), [`AutoDimension-Rooms.md`](../Docs/AutoDimension-Rooms.md), [`AutoDimension-TextLayout.md`](../Docs/AutoDimension-TextLayout.md). Геометрия: [`GeometryUtils/AGENTS.md`](../GeometryUtils/AGENTS.md). Стиль: [`STYLEGUIDE.md`](../STYLEGUIDE.md).
 
-Лента: **AUTODIM** — весь прогон (диалог H/V, размеры, снимки `01 DIM Contour`…`14 DIM Text`). Снимки прогона сначала скрыты, размеры остаются на виде. Кнопки слоёв только переключают видимость: нажатие показывает, следующее скрывает. **15 Dims** так же переключает категорию «Размеры» на виде; AUTODIM её показывает. Прошлые снимки снимаются. Лог `Logs/DIM/{RevitFileName} DIM.log`: у каждой линии создание, изменение и ElementId DetailLine. Старые `11 DIM Place/Proxy/Reject/Obstacle/Leader` снимаются.
+Лента: **AUTODIM** — весь прогон (диалог H/V, размеры, снимки `01 DIM Contour`…`14 DIM Text`). Снимки прогона сначала скрыты, размеры остаются на виде. Кнопки слоёв только переключают видимость: нажатие показывает, следующее скрывает. **15 Dims** так же переключает категорию «Размеры» на виде; AUTODIM её показывает. Прошлые снимки снимаются. Лог `Logs/DIM/{RevitFileName} DIM.log`: у каждой линии создание, изменение, поза оси (`H n=+Y along/perp`) и ElementId DetailLine. Старые `11 DIM Place/Proxy/Reject/Obstacle/Leader` снимаются.
 
 | Зона | Точки входа |
 |------|-------------|

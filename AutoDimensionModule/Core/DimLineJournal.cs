@@ -9,6 +9,8 @@ namespace AutoDimensionModule.Core;
 // Снимки DimLine по ходу прогона и лог: создание, изменение, снятие, ElementId DetailLine.
 internal static class DimLineJournal
 {
+    // Сторона цветной линии на снимке не читается: штрих от середины по нормали.
+    private const double DirectionMarkMm = 50;
     private static int _nextId = 1;
     private static bool _continues;
     private static readonly List<StageBatch> _batches = [];
@@ -80,10 +82,15 @@ internal static class DimLineJournal
 
                 _ = seen.Add(line.TraceId);
                 Line? geometry = GeometryOf(line, batch.Style);
-                ElementId? detailId = geometry is null
-                    ? null
-                    : DebugLineHelper.TryDraw(doc, view, geometry, appearance);
-                _log.Add(Format(line, batch.Style, detailId));
+                ElementId? detailId = null;
+                if (geometry is not null)
+                {
+                    detailId = DebugLineHelper.TryDraw(doc, view, geometry, appearance);
+                    DrawDirectionMark(doc, view, geometry, line, appearance);
+                }
+
+                string detail = detailId is null ? " nodraw" : " detail=" + ElementIdHelper.GetRaw(detailId);
+                _log.Add(Format(line, batch.Style, Change(line)) + detail);
                 _last[line.TraceId] = line;
             }
 
@@ -93,7 +100,7 @@ internal static class DimLineJournal
                 {
                     if (!seen.Contains(id))
                     {
-                        _log.Add("#" + id + " " + batch.Style + " drop");
+                        _log.Add(Format(_last[id], batch.Style, " drop"));
                     }
                 }
             }
@@ -128,16 +135,32 @@ internal static class DimLineJournal
             null);
     }
 
+    private static void DrawDirectionMark(
+        Document doc,
+        ViewPlan view,
+        Line geometry,
+        DimLine line,
+        DebugLineHelper.PlanDebugLineAppearance appearance)
+    {
+        XYZ facing = line.OutwardNormal.IsZeroLength() ? line.Perpendicular : line.OutwardNormal;
+        if (facing.IsZeroLength())
+        {
+            return;
+        }
+
+        XYZ middle = (geometry.GetEndPoint(0) + geometry.GetEndPoint(1)) * 0.5;
+        XYZ tip = middle + (facing.Normalize() * UnitManager.MmToFoot(DirectionMarkMm));
+        _ = DebugLineHelper.TryDraw(doc, view, Line.CreateBound(middle, tip), appearance);
+    }
+
     private static Line? GeometryOf(DimLine line, string style)
         => style is DimLineStyles.Contour or DimLineStyles.Perim
             ? line.Geometry
             : line.TryToLine(PlanDimensionSettings.CutZ);
 
-    private static string Format(DimLine line, string style, ElementId? detailId)
-    {
-        string detail = detailId is null ? " nodraw" : " detail=" + ElementIdHelper.GetRaw(detailId);
-        return "#" + line.TraceId + " " + style + Change(line) + detail;
-    }
+    private static string Format(DimLine line, string style, string change)
+        => "#" + line.TraceId + " " + style + change + " "
+            + DimLineLogText.Pose(line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
 
     private static string Change(DimLine line)
     {

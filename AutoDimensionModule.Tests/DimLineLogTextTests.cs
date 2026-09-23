@@ -1,0 +1,69 @@
+using AutoDimensionModule.Core;
+using RevitUtils.Helpers;
+using Xunit;
+
+namespace AutoDimensionModule.Tests;
+
+public class DimLineLogTextTests
+{
+    [Fact]
+    public void PoseNamesHorizontalPlusY()
+    {
+        string pose = DimLineLogText.Pose(
+            XYZ.BasisX,
+            XYZ.BasisY,
+            UnitManager.MmToFoot(12_000),
+            UnitManager.MmToFoot(15_070),
+            UnitManager.MmToFoot(8_450));
+
+        Assert.Equal("H n=+Y 12000..15070/8450", pose);
+    }
+
+    [Fact]
+    public void PoseNamesVerticalMinusX()
+    {
+        string pose = DimLineLogText.Pose(
+            XYZ.BasisY,
+            XYZ.BasisX.Negate(),
+            UnitManager.MmToFoot(1_000),
+            UnitManager.MmToFoot(4_070),
+            UnitManager.MmToFoot(-250));
+
+        Assert.Equal("V n=-X 1000..4070/-250", pose);
+    }
+
+    [Fact]
+    public void PoseOppositeNormalsDifferOnlyBySign()
+    {
+        string plus = DimLineLogText.Pose(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(3_070), 0);
+        string minus = DimLineLogText.Pose(XYZ.BasisX, XYZ.BasisY.Negate(), 0, UnitManager.MmToFoot(3_070), 0);
+
+        Assert.Equal("H n=+Y 0..3070/0", plus);
+        Assert.Equal("H n=-Y 0..3070/0", minus);
+    }
+
+    [Fact]
+    public void PoseTreatsNegativeXDirectionAsHorizontal()
+    {
+        string pose = DimLineLogText.Pose(
+            XYZ.BasisX.Negate(),
+            XYZ.BasisY,
+            0,
+            UnitManager.MmToFoot(1_000),
+            0);
+
+        Assert.Equal("H n=+Y 0..1000/0", pose);
+    }
+
+    [Fact]
+    public void PoseUsesDegreesWhenNotCardinal()
+    {
+        double radians = 37.0 * Math.PI / 180.0;
+        var direction = new XYZ(Math.Cos(radians), Math.Sin(radians), 0);
+        var normal = new XYZ(-Math.Sin(radians), Math.Cos(radians), 0);
+
+        string pose = DimLineLogText.Pose(direction, normal, 0, UnitManager.MmToFoot(1_000), 0);
+
+        Assert.Equal("37° n=127° 0..1000/0", pose);
+    }
+}
