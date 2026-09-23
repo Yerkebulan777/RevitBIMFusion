@@ -107,6 +107,8 @@ internal static class DimensionThresholds
     public const double SharedBoundaryLengthToleranceMm = 300.0;
     // 5.3 Nested: поперечный зазор той же стороны. 1500 и больше не склеиваются.
     public const double NestedCoverMaxGapMm = 1500.0;
+    // 5.3 Nested: продольный допуск выступания вложенной линии за пределы покрывающей (300 мм).
+    public const double NestedCoverAlongToleranceMm = 300.0;
     // 5.4 Extra: Extra внутри встречной покрывающей.
     public const double NestedSameElementsMaxGapMm = 3000.0;
 
@@ -185,4 +187,19 @@ internal static class DimensionThresholds
             ? FinishBoundaryMergeMm
             : averageLengthMm <= MergePerpGapLongLengthMm ? MergePerpGapMediumMm : MergePerpGapCeilingMm;
     }
+
+    // 5.3 Nested: проверка покрытия отрезка [innerMin, innerMax] отрезком [coverMin, coverMax]
+    // вдоль оси с допуском выступания торцов ≤ NestedCoverAlongToleranceMm (300 мм).
+    // Покрывающая линия должна быть не короче вложенной, и отрезки должны фактически перекрываться.
+    public static bool IsInsideCoverAlongMm(
+        double coverMinMm,
+        double coverMaxMm,
+        double innerMinMm,
+        double innerMaxMm,
+        double toleranceMm = NestedCoverAlongToleranceMm) =>
+        coverMaxMm - coverMinMm >= innerMaxMm - innerMinMm
+        && coverMinMm - innerMinMm <= toleranceMm
+        && innerMaxMm - coverMaxMm <= toleranceMm
+        && coverMaxMm - innerMinMm > 0
+        && innerMaxMm - coverMinMm > 0;
 }

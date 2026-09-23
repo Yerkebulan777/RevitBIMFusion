@@ -315,10 +315,20 @@ internal static class RoomBoundaryFilter
             innerGeom.PerpOffset);
 
         double perpGapMm = UnitManager.FootToWholeMm(Math.Abs(perpOffset - coverGeom.PerpOffset));
-        bool innerInsideCover = UnitManager.FootToWholeMm(coverGeom.AlongMin - alongMin) <= 0
-            && UnitManager.FootToWholeMm(alongMax - coverGeom.AlongMax) <= 0;
-        return innerInsideCover && perpGapMm < DimensionThresholds.NestedCoverMaxGapMm;
+        return IsInsideCoverAlong(coverGeom.AlongMin, coverGeom.AlongMax, alongMin, alongMax)
+            && perpGapMm < DimensionThresholds.NestedCoverMaxGapMm;
     }
+
+    private static bool IsInsideCoverAlong(
+        double coverAlongMinFt,
+        double coverAlongMaxFt,
+        double innerAlongMinFt,
+        double innerAlongMaxFt) =>
+        DimensionThresholds.IsInsideCoverAlongMm(
+            UnitManager.FootToWholeMm(coverAlongMinFt),
+            UnitManager.FootToWholeMm(coverAlongMaxFt),
+            UnitManager.FootToWholeMm(innerAlongMinFt),
+            UnitManager.FootToWholeMm(innerAlongMaxFt));
 
     // Длиннее. При той же длине — меньший индекс, чтобы равные взаимно вложенные линии не зациклились.
     private static bool IsBetterCover(LineFacts[] facts, int candidate, int current)
@@ -523,9 +533,8 @@ internal static class RoomBoundaryFilter
                 lineGeom.PerpOffset);
 
             double perpGapMm = UnitManager.FootToWholeMm(Math.Abs(perpOffset - coverGeom.PerpOffset));
-            bool lineInsideCover = UnitManager.FootToWholeMm(coverGeom.AlongMin - alongMin) <= 0
-                && UnitManager.FootToWholeMm(alongMax - coverGeom.AlongMax) <= 0;
-            if (lineInsideCover && perpGapMm < DimensionThresholds.NestedSameElementsMaxGapMm)
+            if (IsInsideCoverAlong(coverGeom.AlongMin, coverGeom.AlongMax, alongMin, alongMax)
+                && perpGapMm < DimensionThresholds.NestedSameElementsMaxGapMm)
             {
                 inside = true;
                 return false;
