@@ -75,12 +75,23 @@ public sealed class AutoDimensionHandler : IApplicationCommandHandler
     }
 }
 
-public class DimStyleVisibilityHandler(Func<Document, Category?> category) : IApplicationCommandHandler
+public class DimStyleVisibilityHandler : IApplicationCommandHandler
 {
+    private readonly Apply _apply;
+
+    protected delegate Result Apply(Document doc, View view, out string message);
+
+    public DimStyleVisibilityHandler(Func<Document, Category?> category)
+        : this((Document doc, View view, out string message) => DimStyleToggle.Flip(doc, view, category, out message))
+    {
+    }
+
     protected DimStyleVisibilityHandler(string styleName)
         : this(doc => DimStyleToggle.LineStyle(doc, styleName))
     {
     }
+
+    protected DimStyleVisibilityHandler(Apply apply) => _apply = apply;
 
     public Result Execute(ExternalCommandData commandData, out string message)
     {
@@ -91,7 +102,7 @@ public class DimStyleVisibilityHandler(Func<Document, Category?> category) : IAp
             return Result.Failed;
         }
 
-        return DimStyleToggle.Flip(uidoc.Document, view, category, out message);
+        return _apply(uidoc.Document, view, out message);
     }
 }
 
@@ -119,9 +130,9 @@ public sealed class DimNestedVisibilityHandler() : DimStyleVisibilityHandler(Dim
 
 public sealed class DimExtraVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Extra);
 
-public sealed class DimTextVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Text);
+public sealed class DimDimensionsVisibilityHandler() : DimStyleVisibilityHandler(DimStyleToggle.FlipDimensions);
 
-public sealed class DimDimensionsVisibilityHandler() : DimStyleVisibilityHandler(DimStyleToggle.Dimensions);
+public sealed class DimOnlyDimensionsHandler() : DimStyleVisibilityHandler(DimStyleToggle.HideExceptDimensions);
 
 internal static class DimVisibilityHandlers
 {
@@ -139,8 +150,8 @@ internal static class DimVisibilityHandlers
         [typeof(DimSharedVisibilityHandler)] = static () => new DimSharedVisibilityHandler(),
         [typeof(DimNestedVisibilityHandler)] = static () => new DimNestedVisibilityHandler(),
         [typeof(DimExtraVisibilityHandler)] = static () => new DimExtraVisibilityHandler(),
-        [typeof(DimTextVisibilityHandler)] = static () => new DimTextVisibilityHandler(),
         [typeof(DimDimensionsVisibilityHandler)] = static () => new DimDimensionsVisibilityHandler(),
+        [typeof(DimOnlyDimensionsHandler)] = static () => new DimOnlyDimensionsHandler(),
     };
 
     public static bool TryResolve(Type type, out IApplicationCommandHandler handler)

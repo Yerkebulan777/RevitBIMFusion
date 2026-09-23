@@ -7,15 +7,57 @@ namespace AutoDimensionModule.Core;
 public static class DimStyleToggle
 {
     public static Result Flip(Document doc, View view, Func<Document, Category?> resolve, out string message)
-    {
-        bool committed = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
+        => InTransaction(doc, "DIM visibility", () =>
         {
             DimLineStyles.EnsureAll(doc);
             if (resolve(doc) is Category category)
             {
                 SetShown(view, category, !IsShown(view, category));
             }
-        });
+        }, out message);
+
+    public static Result FlipDimensions(Document doc, View view, out string message)
+        => InTransaction(doc, "DIM visibility", () =>
+        {
+            DimLineStyles.EnsureAll(doc);
+            Category dimensions = Dimensions(doc);
+            bool shown = !IsShown(view, dimensions);
+            SetShown(view, dimensions, shown);
+            if (LineStyle(doc, DimLineStyles.Text) is Category text)
+            {
+                SetShown(view, text, shown);
+            }
+
+            // WHY: подкатегория эталона не видна, пока скрыта категория «Линии».
+            if (shown)
+            {
+                TrySet(view, Lines(doc).Id, hide: false);
+            }
+        }, out message);
+
+    public static Result HideExceptDimensions(Document doc, View view, out string message)
+        => InTransaction(doc, "DIM only dimensions", () =>
+        {
+            Category dimensions = Dimensions(doc);
+            foreach (Category category in doc.Settings.Categories)
+            {
+                if (!category.Id.Equals(dimensions.Id))
+                {
+                    TrySet(view, category.Id, hide: true);
+                }
+            }
+
+            foreach (Category sub in Lines(doc).SubCategories)
+            {
+                TrySet(view, sub.Id, hide: true);
+            }
+
+            SetShown(view, dimensions, true);
+        }, out message);
+
+    private static Result InTransaction(Document doc, string name, Action body, out string message)
+    {
+        bool committed = TransactionHelper.CreateTransaction(doc, name, body);
         message = committed ? string.Empty : "Не удалось переключить видимость слоя.";
         return committed ? Result.Succeeded : Result.Failed;
     }
@@ -28,10 +70,13 @@ public static class DimStyleToggle
 
     public static Category? LineStyle(Document doc, string styleName)
     {
-        Category lines = doc.Settings.Categories.get_Item(BuiltInCategory.OST_Lines);
+        Category lines = Lines(doc);
         CategoryNameMap subCategories = lines.SubCategories;
         return subCategories.Contains(styleName) ? subCategories.get_Item(styleName) : null;
     }
+
+    private static Category Lines(Document doc)
+        => doc.Settings.Categories.get_Item(BuiltInCategory.OST_Lines);
 
     private static bool IsShown(View view, Category category)
     {
