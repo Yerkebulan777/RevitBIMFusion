@@ -11,6 +11,8 @@ internal static class RoomLineWallExtender
         UnitManager.MmToFoot(DimensionThresholds.RoomHoleReachMinWidthMm) / 2.0;
     private static readonly double GridPriorityFt =
         UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
+    private static readonly double OpenEndFt =
+        UnitManager.MmToFoot(DimensionThresholds.ExtendOpenEndMm);
 
     // До общего merge. Invisible без дотяга.
     public static List<DimLine> Extend(
@@ -25,7 +27,7 @@ internal static class RoomLineWallExtender
             if (line.Weight == BoundaryWeight.RoomHole)
             {
                 (RoomHoleGridReach.Reach min, RoomHoleGridReach.Reach max) = RoomHoleGridReach.ResolveEnds(
-                    SpanOf(line), holeTargets, HoleWallHalfWidthFt, GridPriorityFt);
+                    SpanOf(line), holeTargets, HoleWallHalfWidthFt, GridPriorityFt, OpenEndFt);
                 extended.Add(MoveEnds(line, min.Distance, max.Distance, holeTargets.Walls));
                 continue;
             }
@@ -38,10 +40,12 @@ internal static class RoomLineWallExtender
 
             RoomLineCornerJoin.AxisSpan span = SpanOf(line);
             double cap = (line.AlongMax - line.AlongMin) * DimensionThresholds.WallReachLengthFactor;
+            double Reach(double along, XYZ ray) => RoomHoleGridReach.WallOrGridReach(
+                span, along, ray, wallAxes, holeTargets.Grids, minHalfWidth, cap, GridPriorityFt, OpenEndFt);
             extended.Add(MoveEnds(
                 line,
-                Capped(RoomHoleGridReach.NearestWallReach(span, line.AlongMin, line.Direction.Negate(), wallAxes, minHalfWidth), cap),
-                Capped(RoomHoleGridReach.NearestWallReach(span, line.AlongMax, line.Direction, wallAxes, minHalfWidth), cap),
+                Reach(line.AlongMin, line.Direction.Negate()),
+                Reach(line.AlongMax, line.Direction),
                 holeTargets.Walls));
         }
 
@@ -69,9 +73,6 @@ internal static class RoomLineWallExtender
     };
 
     private static double HalfWidth(double widthMm) => UnitManager.MmToFoot(widthMm) / 2.0;
-
-    private static double Capped(double? reach, double cap) =>
-        reach is { } distance && distance <= cap ? distance : 0;
 
     // Коллекция осей стен активного вида для дотяга.
     // Тесселяция вместо ветвления Line/Arc — единый путь без спецкейса для дуговых стен.

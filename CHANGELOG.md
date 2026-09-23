@@ -8,11 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Ribbon **AUTODIM** runs the full plan (H/V dialog, dimensions, hidden snapshots `01`…`12` and `15 DIM Text`). Buttons **01**…**12** toggle those line styles. **14 Dims** toggles the Dimensions category together with the text-frame rectangles (`15 DIM Text`); AUTODIM shows the category before creating dimensions. **Only Dims** hides the Lines category on the view. The former **13 Cull** layer is removed on the next run.
+- Ribbon **AUTODIM** runs the full plan (H/V dialog, dimensions, hidden snapshots `01`…`12` and `15 DIM Text`). Buttons **01**…**12** toggle those line styles and show the Lines category with them. **14 Dims** shows the Dimensions category and the text-frame rectangles (`15 DIM Text`) when either is hidden, and hides both when both are visible; AUTODIM shows the category before creating dimensions. **Only Dims** hides the Lines category on the view. The former **13 Cull** layer is removed on the next run.
 - Comprehensive test coverage for pure planar geometry and vector predicates.
 - WiX 4 per-user MSI (`Installer/`): one signed package per Revit year (`Release.Rxx` → `Output/ru-RU/RevitBIMFusion-*-Revit<year>.msi`), side by side.
 
 ### Changed
+- **08 Extend:** insulation, brickwork and auxiliary ends with no transverse wall reach the nearest grid axis within 3000 mm (`RoomHoleGridPriorityMm`); with no axis in that range the end grows by 150 mm. A wall beyond half the line length still leaves the end where it is. A room hole with neither a wall nor a grid grows by the same 150 mm; a grid that already crosses the line still holds the nearer end.
 - Room ends extend at **08 Extend** after **07 Cross** (inter-room merge, then the length cull). The half-length cap uses the merged line; short lines are already gone. Layers are `07 DIM CrossMerge` and `08 DIM Extend`; the previous names are removed on the next run.
 - `WallGapMm` is the minimum perpendicular gap at the joints of 1500 mm stations along the line, excluding the two ends. A line shorter than 3000 mm is measured at its midpoint. Extend recomputes the gap whenever either end moves.
 - AutoDIM no longer enables wall Room Bounding; room contours are taken from the project as-is.

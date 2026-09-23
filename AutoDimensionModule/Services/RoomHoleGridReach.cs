@@ -8,7 +8,8 @@ namespace AutoDimensionModule.Services;
 // Дотяг конца: расстояние до оси строго перпендикулярной цели.
 // Ось Grid в пределах gridPriority побеждает даже ближнюю стену; дальше — только если ближе.
 // Стена толще minHalfWidth. Ось, которая уже пересекает линию, держит ближний конец;
-// концы на равном расстоянии не двигаются оба. Чистая геометрия — файл в net8-тестах.
+// концы на равном расстоянии не двигаются оба. Нет цели — расстояние openEnd.
+// Чистая геометрия — файл в net8-тестах.
 internal static class RoomHoleGridReach
 {
     // «Строго перпендикулярна» лучу: |DotProduct| < SegmentMergePredicate.AlmostEqualTolerance.
@@ -29,16 +30,20 @@ internal static class RoomHoleGridReach
 
     // Ось Grid внутри пролёта держит ближний конец. Середина — оба конца.
     internal static (Reach Min, Reach Max) ResolveEnds(
-        RoomLineCornerJoin.AxisSpan line, HoleTargets targets, double minWallHalfWidth, double gridPriority)
+        RoomLineCornerJoin.AxisSpan line,
+        HoleTargets targets,
+        double minWallHalfWidth,
+        double gridPriority,
+        double openEnd)
     {
         (bool freezeMin, bool freezeMax) = FrozenEnds(line, targets.Grids);
         XYZ minDirection = line.Direction.Negate();
         Reach min = freezeMin
             ? default
-            : ResolveReach(line, line.AlongMin, minDirection, targets, minWallHalfWidth, gridPriority);
+            : ResolveReach(line, line.AlongMin, minDirection, targets, minWallHalfWidth, gridPriority, openEnd);
         Reach max = freezeMax
             ? default
-            : ResolveReach(line, line.AlongMax, line.Direction, targets, minWallHalfWidth, gridPriority);
+            : ResolveReach(line, line.AlongMax, line.Direction, targets, minWallHalfWidth, gridPriority, openEnd);
         return (min, max);
     }
 
@@ -48,18 +53,47 @@ internal static class RoomHoleGridReach
         XYZ rayDirection,
         HoleTargets targets,
         double minWallHalfWidth,
-        double gridPriority)
+        double gridPriority,
+        double openEnd)
     {
-        double? nearestGrid = NearestAlongRay(line, along, rayDirection, targets.Grids, minHalfWidth: null, padEnds: true);
+        double? nearestGrid = NearestGridReach(line, along, rayDirection, targets.Grids);
         if (nearestGrid is { } priorityDistance && priorityDistance <= gridPriority)
         {
             return new Reach(priorityDistance, ReachTarget.Grid);
         }
 
         double? nearestWall = NearestWallReach(line, along, rayDirection, targets.Walls, minWallHalfWidth);
-        return nearestGrid is { } gridDistance && (nearestWall is null || gridDistance < nearestWall)
-            ? new Reach(gridDistance, ReachTarget.Grid)
-            : nearestWall is { } wallDistance ? new Reach(wallDistance, ReachTarget.Wall) : default;
+        if (nearestGrid is { } gridDistance && (nearestWall is null || gridDistance < nearestWall))
+        {
+            return new Reach(gridDistance, ReachTarget.Grid);
+        }
+
+        return nearestWall is { } wallDistance
+            ? new Reach(wallDistance, ReachTarget.Wall)
+            : new Reach(openEnd, ReachTarget.None);
+    }
+
+    // Стена в пределах cap. Стены нет — ось Grid не дальше gridLimit. Иначе openEnd.
+    // Стена дальше cap не заменяется осью и не получает openEnd.
+    internal static double WallOrGridReach(
+        RoomLineCornerJoin.AxisSpan line,
+        double along,
+        XYZ rayDirection,
+        IReadOnlyList<Axis> walls,
+        IReadOnlyList<Axis> grids,
+        double minHalfWidth,
+        double cap,
+        double gridLimit,
+        double openEnd)
+    {
+        double? wall = NearestWallReach(line, along, rayDirection, walls, minHalfWidth);
+        if (wall is { } wallDistance)
+        {
+            return wallDistance <= cap ? wallDistance : 0;
+        }
+
+        double? grid = NearestGridReach(line, along, rayDirection, grids);
+        return grid is { } gridDistance && gridDistance <= gridLimit ? gridDistance : openEnd;
     }
 
     // padEnds: отрезок оси расширен на полутолщину, конец на грани доходит до середины.
@@ -70,6 +104,13 @@ internal static class RoomHoleGridReach
         IReadOnlyList<Axis> walls,
         double minHalfWidth)
         => NearestAlongRay(line, along, rayDirection, walls, minHalfWidth, padEnds: true);
+
+    private static double? NearestGridReach(
+        RoomLineCornerJoin.AxisSpan line,
+        double along,
+        XYZ rayDirection,
+        IReadOnlyList<Axis> grids)
+        => NearestAlongRay(line, along, rayDirection, grids, minHalfWidth: null, padEnds: true);
 
     // Луч из точки на оси по перпендикуляру, расстояние до оси стены.
     internal static double? NearestAxisHit(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, IReadOnlyList<Axis> targets)

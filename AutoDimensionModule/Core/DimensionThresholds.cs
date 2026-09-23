@@ -131,6 +131,8 @@ internal static class DimensionThresholds
     // дальше приоритета ось берётся, только если она ближе стены.
     public const double RoomHoleReachMinWidthMm = 150.0;
     public const double RoomHoleGridPriorityMm = 3000.0;
+    // Нет ни стены, ни оси Grid в пределах приоритета — конец удлиняется на эту величину.
+    public const double ExtendOpenEndMm = 150.0;
     // Insulation / Brickwork / Auxiliary: конец не уходит дальше половины длины самой линии.
     public const double WallReachLengthFactor = 0.5;
 

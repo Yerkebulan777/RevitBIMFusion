@@ -12,7 +12,13 @@ public static class DimStyleToggle
             DimLineStyles.EnsureAll(doc);
             if (resolve(doc) is Category category)
             {
-                SetShown(view, category, !IsShown(view, category));
+                bool shown = !IsShown(view, category);
+                Apply(view, category, shown);
+                // WHY: подкатегория не видна, пока скрыта категория «Линии» или стиль в шаблоне вида.
+                if (shown)
+                {
+                    Apply(view, Lines(doc), true);
+                }
             }
         }, out message);
 
@@ -21,17 +27,15 @@ public static class DimStyleToggle
         {
             DimLineStyles.EnsureAll(doc);
             Category dimensions = Dimensions(doc);
-            bool shown = !IsShown(view, dimensions);
-            SetShown(view, dimensions, shown);
-            if (LineStyle(doc, DimLineStyles.Text) is Category text)
-            {
-                SetShown(view, text, shown);
-            }
+            Category text = Lines(doc).SubCategories.get_Item(DimLineStyles.Text);
+            // WHY: после прогона размеры уже видны, а контур скрыт. Первое нажатие показывает оба.
+            bool shown = !(IsShown(view, dimensions) && IsShown(view, text));
+            Apply(view, dimensions, shown);
+            Apply(view, text, shown);
 
-            // WHY: подкатегория эталона не видна, пока скрыта категория «Линии».
             if (shown)
             {
-                TrySet(view, Lines(doc).Id, hide: false);
+                Apply(view, Lines(doc), true);
             }
         }, out message);
 
@@ -51,6 +55,8 @@ public static class DimStyleToggle
     internal static void SetShown(View view, Category category, bool shown)
         => TrySet(VisibilityOwner(view, category.Id), category.Id, hide: !shown);
 
+    internal static void Hide(View view, Category category) => Apply(view, category, false);
+
     public static Category? LineStyle(Document doc, string styleName)
     {
         Category lines = Lines(doc);
@@ -63,8 +69,25 @@ public static class DimStyleToggle
 
     private static bool IsShown(View view, Category category)
     {
-        View owner = VisibilityOwner(view, category.Id);
-        return !CanToggle(owner, category.Id) || !owner.GetCategoryHidden(category.Id);
+        if (IsHidden(view, category.Id))
+        {
+            return false;
+        }
+
+        return view.Document.GetElement(view.ViewTemplateId) is not View template
+            || !IsHidden(template, category.Id);
+    }
+
+    private static bool IsHidden(View view, ElementId categoryId)
+        => CanToggle(view, categoryId) && view.GetCategoryHidden(categoryId);
+
+    private static void Apply(View view, Category category, bool shown)
+    {
+        TrySet(view, category.Id, hide: !shown);
+        if (view.Document.GetElement(view.ViewTemplateId) is View template)
+        {
+            TrySet(template, category.Id, hide: !shown);
+        }
     }
 
     private static View VisibilityOwner(View view, ElementId categoryId)
