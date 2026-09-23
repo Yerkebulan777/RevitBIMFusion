@@ -21,7 +21,7 @@ internal static class BoundaryWeightExtensions
     public static double MinLengthMmForWeight(this BoundaryWeight weight)
         => weight switch
         {
-            BoundaryWeight.Insulation => 0, // 5.5 не снимает
+            BoundaryWeight.Insulation => 0, // не снимает
             BoundaryWeight.RoomHole => DimensionThresholds.RoomHoleMinLengthMm,
             BoundaryWeight.Brickwork => DimensionThresholds.BrickworkMinLengthMm,
             BoundaryWeight.Auxiliary => DimensionThresholds.AuxiliaryMinLengthMm,
