@@ -3,7 +3,7 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-// Правила дотяга конца на 09 Extend.
+// Правила дотяга конца.
 // Линия дыры — вдоль X, интервал [0, 10]; Max-конец — x = 10, луч +X, Min-конец — −X.
 // Стена толще MinHalf (полутолщина > 0.1). Расстояние — до оси, не до грани.
 public class RoomHoleGridReachTests

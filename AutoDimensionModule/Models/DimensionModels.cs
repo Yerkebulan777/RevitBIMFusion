@@ -63,8 +63,7 @@ internal sealed record DimLine(XYZ Direction, XYZ Perpendicular, double AlongMin
     internal double MinLengthMm()
     {
         double byWeight = Weight.MinLengthMmForWeight();
-        return DimLineLogText.IsCardinal(Direction)
-            ? byWeight
+        return DimLineLogText.IsCardinal(Direction) ? byWeight
             : Math.Max(byWeight, DimensionThresholds.DiagonalMinLengthMm);
     }
 
