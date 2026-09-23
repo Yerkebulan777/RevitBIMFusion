@@ -11,17 +11,9 @@ internal static class RoomHolePairResolver
     private static readonly double GridPriorityFt =
         UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
 
-    internal static List<DimLine> WithWallGaps(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
-    {
-        var stamped = new List<DimLine>(lines.Count);
-
-        foreach (DimLine line in lines)
-        {
-            stamped.Add(line with { WallGapMm = RoomHoleGridReach.AxisGapMm(SpanOf(line), walls) });
-        }
-
-        return stamped;
-    }
+    // Зазор от середины оси до стены. Вызывается в той же операции, которая меняет сдвиг или концы.
+    internal static DimLine Measure(DimLine line, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+        => line with { WallGapMm = RoomHoleGridReach.AxisGapMm(SpanOf(line), walls) };
 
     // Targets собирает RoomBoundaryPipeline.Build один раз на прогон (с WallExtender).
     public static List<DimLine> Apply(IReadOnlyList<DimLine> lines, RoomHoleGridReach.HoleTargets targets)
@@ -209,11 +201,13 @@ internal static class RoomHolePairResolver
         (RoomHoleGridReach.Reach minReach, RoomHoleGridReach.Reach maxReach) =
             RoomHoleGridReach.ResolveEnds(winnerSpan, targets, GridPriorityFt);
 
-        return winner with
-        {
-            AlongMin = winner.AlongMin - minReach.Distance,
-            AlongMax = winner.AlongMax + maxReach.Distance,
-        };
+        return Measure(
+            winner with
+            {
+                AlongMin = winner.AlongMin - minReach.Distance,
+                AlongMax = winner.AlongMax + maxReach.Distance,
+            },
+            targets.Walls);
     }
 
     private static RoomLineCornerJoin.AxisSpan SpanOf(DimLine line) =>

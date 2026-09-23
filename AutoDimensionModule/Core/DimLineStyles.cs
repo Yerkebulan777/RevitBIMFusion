@@ -19,7 +19,7 @@ public static class DimLineStyles
     public const string Shared = "11 DIM Shared";
     public const string Extra = "12 DIM Extra";
     public const string Cull = "13 DIM Cull";
-    public const string Text = "14 DIM Text";
+    public const string Text = "15 DIM Text";
 
     internal static readonly string[] LineSnapshots =
     [

@@ -32,7 +32,9 @@ internal static class RoomOffsetLineBuilder
     }
 
     // Табличный inward-offset после merge: площадь — max среди Rooms, длина — всей линии.
-    public static List<DimLine> ApplyOffset(IReadOnlyList<DimLine> lines)
+    public static List<DimLine> ApplyOffset(
+        IReadOnlyList<DimLine> lines,
+        IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         var offset = new List<DimLine>(lines.Count);
 
@@ -40,7 +42,7 @@ internal static class RoomOffsetLineBuilder
         {
             double offsetFt = UnitManager.MmToFoot(OffsetMm(line));
             double newPerpOffset = line.PerpOffset + offsetFt;
-            offset.Add(line with { PerpOffset = newPerpOffset });
+            offset.Add(RoomHolePairResolver.Measure(line with { PerpOffset = newPerpOffset }, walls));
         }
 
         return offset;

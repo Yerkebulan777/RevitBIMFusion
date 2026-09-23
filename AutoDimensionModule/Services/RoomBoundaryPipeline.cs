@@ -19,22 +19,18 @@ internal static class RoomBoundaryPipeline
             RoomHoleTargetCollector.CollectGridAxes(view, hosts.CutElevation),
             RoomHoleTargetCollector.CollectThickWallAxes(view, hosts.CutElevation));
 
-        lines = RoomOffsetLineBuilder.ApplyOffset(lines);
+        lines = RoomOffsetLineBuilder.ApplyOffset(lines, holeTargets.Walls);
         DimLineJournal.Snap(DimLineStyles.Offset, lines);
         lines = RoomLineWallExtender.Extend(lines, wallAxes, holeTargets);
         DimLineJournal.Snap(DimLineStyles.Extend, lines);
 
-        lines = DimensionRunProfile.Time("RoomLineMerger", () => RoomLineMerger.Merge(lines));
-        lines = RoomHolePairResolver.WithWallGaps(lines, holeTargets.Walls);
+        lines = DimensionRunProfile.Time("RoomLineMerger", () => RoomLineMerger.Merge(lines, holeTargets.Walls));
         DimLineJournal.Snap(DimLineStyles.CrossMerge, lines);
 
         lines = RoomBoundaryFilter.MergeNested(lines, holeTargets.Walls);
         DimLineJournal.Snap(DimLineStyles.Nested, lines);
 
         lines = RoomHolePairResolver.Apply(lines, holeTargets);
-        lines = RoomHolePairResolver.WithWallGaps(lines, holeTargets.Walls);
-        // Дотянутый победитель пары поглощает линии той же стороны, которые теперь покрывает.
-        lines = RoomBoundaryFilter.MergeNested(lines, holeTargets.Walls);
         DimLineJournal.Snap(DimLineStyles.Holes, lines);
 
         lines = DimensionRunProfile.Time(

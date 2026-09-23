@@ -41,16 +41,19 @@ internal static class RoomLineMerger
     }
 
     // Invisible до стадии 07; склейка с Insulation, затем RoomHole, затем Brickwork.
-    public static List<DimLine> Merge(IReadOnlyList<DimLine> rawLines)
+    public static List<DimLine> Merge(IReadOnlyList<DimLine> rawLines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(rawLines);
         visibleLines.Sort((left, right) => left.Weight.CompareTo(right.Weight));
-        List<DimLine> merged = MergeCore(visibleLines, applyMinimumOffset: true);
+        List<DimLine> merged = MergeCore(visibleLines, applyMinimumOffset: true, walls);
         merged.AddRange(invisibleLines);
         return merged;
     }
 
-    private static List<DimLine> MergeCore(IReadOnlyList<DimLine> rawLines, bool applyMinimumOffset)
+    private static List<DimLine> MergeCore(
+        IReadOnlyList<DimLine> rawLines,
+        bool applyMinimumOffset,
+        IReadOnlyList<RoomHoleGridReach.Axis>? walls = null)
     {
         var lines = new List<DimLine>(rawLines);
         int count = lines.Count;
@@ -81,7 +84,7 @@ internal static class RoomLineMerger
                 int last = idx;
                 while (TryTake(index, idx, last, out int other))
                 {
-                    lines[idx] = MergePair(lines[idx], lines[other], applyMinimumOffset);
+                    lines[idx] = MergePair(lines[idx], lines[other], applyMinimumOffset, walls);
                     alive[other] = false;
                     mergedAny = true;
                     last = other;
@@ -211,7 +214,11 @@ internal static class RoomLineMerger
         return coDirectional && perpGap <= perpMax && alongGap <= alongMax;
     }
 
-    private static DimLine MergePair(DimLine left, DimLine right, bool applyMinimumOffset)
+    private static DimLine MergePair(
+        DimLine left,
+        DimLine right,
+        bool applyMinimumOffset,
+        IReadOnlyList<RoomHoleGridReach.Axis>? walls)
     {
         DimLine frame = left;
         DimLine item = right;
@@ -246,7 +253,7 @@ internal static class RoomLineMerger
         segments.AddRange(frame.Segments);
         segments.AddRange(item.Segments);
 
-        return new DimLine(
+        DimLine merged = new(
             frame.Direction,
             frame.Perpendicular,
             Math.Min(frame.AlongMin, itemAlongMin),
@@ -257,6 +264,7 @@ internal static class RoomLineMerger
             TraceId = DimLineJournal.NextId(),
             TraceFrom = [frame.TraceId, item.TraceId],
         };
+        return walls is null ? merged : RoomHolePairResolver.Measure(merged, walls);
     }
 
     private static double RaiseToMinimumOffset(double averagedPerpOffset, DimLine line, XYZ framePerpendicular)

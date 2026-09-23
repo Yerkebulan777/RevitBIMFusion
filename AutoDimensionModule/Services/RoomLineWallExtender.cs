@@ -46,11 +46,13 @@ internal static class RoomLineWallExtender
                 continue;
             }
 
-            extended.Add(line with
-            {
-                AlongMin = line.AlongMin - minReach,
-                AlongMax = line.AlongMax + maxReach,
-            });
+            extended.Add(RoomHolePairResolver.Measure(
+                line with
+                {
+                    AlongMin = line.AlongMin - minReach,
+                    AlongMax = line.AlongMax + maxReach,
+                },
+                holeTargets.Walls));
         }
 
         return extended;

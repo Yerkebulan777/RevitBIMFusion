@@ -15,10 +15,11 @@ public static class PlanDimensionCoordinator
     private static readonly string[] _createCleanup =
     [
         DimLineStyles.Text,
+        "14 DIM Text",
         .. DimensionTextLayoutSession.DebugStyleNames,
     ];
 #else
-    private static readonly string[] _createCleanup = [DimLineStyles.Text];
+    private static readonly string[] _createCleanup = [DimLineStyles.Text, "14 DIM Text"];
 #endif
 
     private static readonly BuiltInCategory[] _collectCategories =
