@@ -58,9 +58,9 @@ internal static class DimensionThresholds
 
     // ── Толщина стены для целей дотяга ───────────────────────────────────────────────
 
-    // Min толщина стены-цели дотяга шага 3 и hole-пар (шаг 7).
+    // Min толщина стены-цели дотяга и пар отверстий.
     public const double WallReachMinWidthMm = 100.0;
-    // Fallback веса внешнего контура (2.5a), если «Группа модели» не опознана: ≤ порог → Insulation,
+    // Fallback веса внешнего контура, если «Группа модели» не опознана: ≤ порог → Insulation,
     // ≤ Brickwork → Brickwork, иначе / нулевая толщина / витраж → Auxiliary.
     public const double InsulationByWidthMaxMm = 50.0;
     public const double BrickworkByWidthMaxMm = 150.0;
@@ -68,20 +68,20 @@ internal static class DimensionThresholds
     // ── Finish-контур помещений + merge внутри комнаты ───────────────────────────────
 
     // Допуск поперечного сближения границ при merge (Δperp) — ступень L ≤ 3 м и плоский
-    // Δperp дотяга коллинеарных разрывов (02). Дальше — ступени ResolveMergePerpGapMm.
+    // Δperp дотяга коллинеарных разрывов. Дальше — ступени ResolveMergePerpGapMm.
     public const double FinishBoundaryMergeMm = 300.0;
 
-    // Ступени Δperp merge (шаги 3 и 6) по средней длине двух линий пары.
+    // Ступени Δperp merge по средней длине двух линий пары.
     // L ≤ 3 м → 300; 3 м < L ≤ 5 м → 500; L > 5 м → 1000 (потолок).
     public const double MergePerpGapShortLengthMm = 3000.0;
     public const double MergePerpGapLongLengthMm = 5000.0;
     public const double MergePerpGapMediumMm = 500.0;
     public const double MergePerpGapCeilingMm = 1000.0;
-    // Шаг 2.5: сторона квадратного пробника ElementId в плане. Центр = середина IFC-сегмента,
+    // Сторона квадратного пробника ElementId в плане. Центр = середина IFC-сегмента,
     // Z = секущая Cut Plane. Хосты — Walls / Columns активного вида.
     public const double BoundaryIdPlanProbeSizeMm = 150.0;
-    // Сбор (шаг 2): IFC-кривая и тесселированная хорда ≤ порога не становятся сегментом.
-    // Без ElementId длиннее порога → Invisible (отсев на стадии 07). На шаге 2 по видимости не снимаем.
+    // Сбор: IFC-кривая и тесселированная хорда ≤ порога не становятся сегментом.
+    // Без ElementId длиннее порога → Invisible (отсев по длине). На сборе по видимости не снимаем.
     public const double PreMergeMinSegmentLengthMm = 100.0;
     // Разрыв IFC-петли (стык конец→начало соседней кривой, включая последнюю с первой).
     // Угол Г закрывается всегда (дотяг до пересечения). Иначе: больше порога — вставить ребро;
@@ -90,43 +90,43 @@ internal static class DimensionThresholds
     // Max |Δperp| чтобы два соседних ребра IFC считать коллинеарными при зазоре < IfcLoopGapMm.
     public const double IfcLoopCollinearPerpMm = 50.0;
 
-    // ── Шаг 5: 5.3 Nested → 5.1 Holes → 5.2 Shared → 5.4 Extra малой → 5.5 длина-вес ──
+    // ── Фильтр: Nested → Holes → Shared → Extra → длина-вес ──
 
-    // 5.1, 5.2, 5.4: |среднее нормированных разниц| DimLineScore меньше доли — ничья, остаются обе.
+    // Holes, Shared, Extra: |среднее нормированных разниц| DimLineScore меньше доли — ничья, остаются обе.
     public const double DimLineScoreTieShare = 0.02;
 
-    // 5.5 Min длина линии по весу — после 5.2–5.4.
+    // Min длина линии по весу — после Nested, Holes, Shared и Extra.
     // Insulation не в таблице (порог 0). Invisible — PositiveInfinity, отсекается всегда.
     public const double RoomHoleMinLengthMm = 300.0;
     public const double BrickworkMinLengthMm = 500.0;
     public const double AuxiliaryMinLengthMm = 3500.0;
 
-    // 5.4 Extra: малая комната по IsoperimetricAreaFtSq доминанты. Габарит (самая длинная
+    // Extra: малая комната по IsoperimetricAreaFtSq доминанты. Габарит (самая длинная
     // линия комнаты) остаётся внутри; проёмы уходят на встречную сторону.
     public const double SmallRoomAreaM2 = 10.0;
-    // 5.2 Shared: длиннее порога не дубль (реальная сторона большого помещения).
+    // Shared: длиннее порога не дубль (реальная сторона большого помещения).
     public const double SharedBoundaryKeepLengthMm = 5000.0;
-    // 5.2 Shared и 5.4 дубль Main на Large: допуск совпадения длин.
-    // 5.3 Nested: продольный допуск выступания вложенной линии за пределы покрывающей.
+    // Shared и дубль Main на Large: допуск совпадения длин.
+    // Nested: продольный допуск выступания вложенной линии за пределы покрывающей.
     public const double FilterLengthToleranceMm = 300.0;
-    // 5.1 Holes: max |Δperp| пары без общей комнаты.
-    // 5.3 Nested: max поперечный зазор той же стороны.
+    // Holes: max |Δperp| пары без общей комнаты.
+    // Nested: max поперечный зазор той же стороны.
     public const double FilterPairMaxPerpMm = 1500.0;
-    // 5.4 Extra: Extra внутри встречной покрывающей.
+    // Extra: Extra внутри встречной покрывающей.
     public const double NestedSameElementsMaxGapMm = 3000.0;
 
-    // Множитель CollinearGapMm для пар merge с участием RoomHole (шаг 2).
+    // Множитель CollinearGapMm для пар merge с участием RoomHole.
     public const double HoleCollinearMergeGap = 3000;
-    // Шаги 7/3, дотяг конца RoomHole: Grid в пределах порога — цель, даже если стена ближе;
+    // Дотяг конца RoomHole: Grid в пределах порога — цель, даже если стена ближе;
     // дальше порога — ближайшая из Grid и стены ≥ 100 мм (стена дальше Grid → Grid). Порога
     // дальности нет: шахта/колонна привязывается к ближайшей перпендикулярной цели.
     public const double RoomHoleGridPriorityMm = 3000.0;
 
-    // ── Дотягивание концов до стены (шаг 3) ────────────────────────────────────────
+    // ── Дотягивание концов до стены ────────────────────────────────────────────────
 
     // Порог дотяга конца до оси стены для Insulation/Brickwork — доля длины самой линии (L/2).
     // RoomHole — без порога, цель выбирает RoomHoleGridReach (Grid первична, стена — fallback).
-    // Auxiliary и Invisible на шаге 3 не дотягиваются.
+    // Auxiliary и Invisible не дотягиваются.
     public const double WallReachLengthFactor = 0.5;
 
     // ── Offset внутрь помещения ────────────────────────────────────────────────────
@@ -181,7 +181,7 @@ internal static class DimensionThresholds
         return offsetMm;
     }
 
-    // Δperp-порог пары merge (шаги 2 и 6) по средней длине двух линий: ступени 300 / 500 / 1000 мм.
+    // Δperp-порог пары merge по средней длине двух линий: ступени 300 / 500 / 1000 мм.
     public static double ResolveMergePerpGapMm(double averageLengthMm)
     {
         return averageLengthMm <= MergePerpGapShortLengthMm
@@ -189,7 +189,7 @@ internal static class DimensionThresholds
             : averageLengthMm <= MergePerpGapLongLengthMm ? MergePerpGapMediumMm : MergePerpGapCeilingMm;
     }
 
-    // 5.3 Nested: проверка покрытия отрезка [innerMin, innerMax] отрезком [coverMin, coverMax]
+    // Nested: проверка покрытия отрезка [innerMin, innerMax] отрезком [coverMin, coverMax]
     // вдоль оси с допуском выступания торцов ≤ FilterLengthToleranceMm (300 мм).
     // Покрывающая линия должна быть не короче вложенной, и отрезки должны фактически перекрываться.
     public static bool IsInsideCoverAlongMm(

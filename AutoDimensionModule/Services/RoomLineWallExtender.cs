@@ -12,9 +12,9 @@ internal static class RoomLineWallExtender
     private static readonly double GridPriorityFt = UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
     private static readonly double MinHalfWidthFt = UnitManager.MmToFoot(DimensionThresholds.WallReachMinWidthMm) / 2.0;
 
-    // Стадия 03 — до общего merge (шаг 6): дотягивание концов до стены/Grid.
+    // До общего merge: дотягивание концов до стены/Grid.
     // Только Insulation / RoomHole / Brickwork; Auxiliary и Invisible без дотяга
-    // (длина/вес — стадия 07). RoomHole — по правилам Grid-приоритета шага 7.
+    // (их снимает отсев по длине). RoomHole — по правилам Grid-приоритета.
     // Targets собирает RoomBoundaryPipeline.Build один раз на прогон (с HolePairResolver).
     public static List<DimLine> Extend(
         IReadOnlyList<DimLine> lines,
@@ -46,13 +46,15 @@ internal static class RoomLineWallExtender
                 continue;
             }
 
-            extended.Add(RoomHolePairResolver.Measure(
-                line with
-                {
-                    AlongMin = line.AlongMin - minReach,
-                    AlongMax = line.AlongMax + maxReach,
-                },
-                holeTargets.Walls));
+            DimLine moved = line with
+            {
+                AlongMin = line.AlongMin - minReach,
+                AlongMax = line.AlongMax + maxReach,
+            };
+            // Одинаковый дотяг обоих концов не двигает середину, зазор тот же.
+            extended.Add(minReach == maxReach
+                ? moved
+                : RoomHolePairResolver.Measure(moved, holeTargets.Walls));
         }
 
         return extended;
@@ -105,11 +107,11 @@ internal static class RoomLineWallExtender
         return nearest is not { } axisDistance || axisDistance > maxReach ? 0 : axisDistance;
     }
 
-    // Общая для шага 3 (дотяг) коллекция осей стен активного вида.
+    // Коллекция осей стен активного вида для дотяга.
     // Тесселяция вместо ветвления Line/Arc — единый путь без спецкейса для дуговых стен.
-    // Толщину коллектор не фильтрует: дотяг шага 3 отбирает стены ≥ 100 мм сам (MinHalfWidthFt).
+    // Толщину коллектор не фильтрует: дотяг отбирает стены ≥ 100 мм сам (MinHalfWidthFt).
     // CollectWallAxes тесселирует любую LocationCurve: прямая — одна ось, дуговая — несколько.
-    // Id размеров шага 7 больше не используют эту коллекцию — временный Outline по снимку вида.
+    // Id размеров эту коллекцию больше не используют — временный Outline по снимку вида.
     internal static List<AxisTarget> CollectWallAxes(View view, double cutZ)
     {
         var axes = new List<AxisTarget>();

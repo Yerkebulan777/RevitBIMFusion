@@ -1,6 +1,6 @@
 namespace AutoDimensionModule.Core;
 
-// Победитель пары DimLine в отсевах 5.1 Holes, 5.2 Shared, 5.4 Extra. Все параметры — «больше лучше»:
+// Победитель пары DimLine в отсевах Holes, Shared и Extra. Все параметры — «больше лучше»:
 // WeightRank (Insulation = 5 … Invisible = 1), WallGapMm, число BoundaryElementId, длина, средняя iso-площадь комнат.
 // Каждый даёт долю ∈ [−1; 1], решает знак среднего; |среднее| < DimLineScoreTieShare — ничья.
 internal readonly record struct DimLineScore(

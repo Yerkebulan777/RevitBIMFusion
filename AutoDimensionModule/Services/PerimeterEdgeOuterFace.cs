@@ -6,7 +6,7 @@ namespace AutoDimensionModule.Services;
 
 // Периметральные рёбра — на наружную грань ДО сбора Id: сдвиг на половину толщины самой
 // длинной параллельной стены, затем углы дотягиваются до точки пересечения (замкнутый контур).
-// Знак «наружу» — flood-grid шага 2, fallback — центроид контура.
+// Знак «наружу» — flood-grid, fallback — центроид контура.
 internal static class PerimeterEdgeOuterFace
 {
     private const double Tolerance = 1e-9;

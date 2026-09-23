@@ -5,7 +5,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Revit-обёртка стадии 07: BoundId ∪ стыки ∪ Outline-полоса через outline-port snapshot.
+// Revit-обёртка привязки Id: BoundId ∪ стыки ∪ Outline-полоса через outline-port snapshot.
 internal static class RoomLineDimensionIdCollector
 {
     private static readonly double PadFt = UnitManager.MmToFoot(DimensionThresholds.DimensionIdOutlineMm);

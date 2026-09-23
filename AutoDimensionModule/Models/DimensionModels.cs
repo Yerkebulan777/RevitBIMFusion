@@ -6,7 +6,7 @@ namespace AutoDimensionModule.Models;
 
 // Меньшее значение — выше приоритет. DimLine.Weight берёт наивысший среди сегментов.
 // Insulation побеждает дыру, дыра — кладку. Чистый RoomHole (и дыра с Auxiliary/Invisible)
-// остаётся RoomHole для hole-пар (шаг 7, pure-проверка по сегментам).
+// остаётся RoomHole для hole-пар (pure-проверка по сегментам).
 internal enum BoundaryWeight
 {
     Insulation = 1,
@@ -36,8 +36,8 @@ internal sealed record RoomBoundarySegment(RoomRef Room, ElementId BoundaryEleme
 
 internal sealed record DimLine(XYZ Direction, XYZ Perpendicular, double AlongMin, double AlongMax, double PerpOffset, IReadOnlyList<RoomBoundarySegment> Segments)
 {
-    // Стадия 07, после cull: BoundId ∪ перпендикулярные finish-стыки на концах ∪
-    // любое пересечение Outline-полосы. SortedSet — без дублей. Пусто на шагах 2–6.
+    // После отсева по длине: BoundId ∪ перпендикулярные finish-стыки на концах ∪
+    // любое пересечение Outline-полосы. SortedSet — без дублей. До привязки Id пусто.
     public IReadOnlyList<long> DimensionElementIds { get; init; } = Array.Empty<long>();
 
     // Периметр: CreateBound, затем CreateOffset. После offset ось (Along/PerpOffset) — та же,
@@ -47,7 +47,7 @@ internal sealed record DimLine(XYZ Direction, XYZ Perpendicular, double AlongMin
     public XYZ OutwardNormal { get; init; } = XYZ.Zero;
 
     // Поперечный зазор от середины линии до оси ближайшей стены, целые мм.
-    // Нет стены по лучу — int.MaxValue. Пересчитывается вместе со сдвигом и сдвигом середины.
+    // Нет стены по лучу — int.MaxValue.
     public int WallGapMm { get; init; }
 
     // Стабильный номер линии в логе прогона. Склейка получает новый номер и TraceFrom родителей.

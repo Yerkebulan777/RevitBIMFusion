@@ -14,9 +14,9 @@
 | **06 Offset** | `ApplyOffset` |
 | **07 Extend** | `RoomLineWallExtender.Extend` |
 | **08 Cross** | `RoomLineMerger.Merge` |
-| **09 Nested** | фильтр 5.3 |
-| **10 Holes** | фильтр 5.1, `RoomHolePairResolver.Apply` |
-| **11 Shared** | фильтр 5.2 |
+| **09 Nested** | фильтр 5.1 |
+| **10 Holes** | фильтр 5.2, `RoomHolePairResolver.Apply` |
+| **11 Shared** | фильтр 5.3 |
 | **12 Extra** | фильтр 5.4 |
 | **13 Cull** | фильтр 5.5 |
 | **14 Dims** | категория «Размеры» на виде (не подкатегория линий); AUTODIM включает её до создания размеров |

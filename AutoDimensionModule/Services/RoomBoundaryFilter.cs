@@ -17,7 +17,7 @@ internal static class RoomBoundaryFilter
 
     private static readonly double _sharedLengthTolerance = UnitManager.MmToFoot(DimensionThresholds.FilterLengthToleranceMm);
 
-    // 5.3 Nested: один проход, до пар отверстий 5.1.
+    // Nested: один проход, до пар отверстий.
     public static List<DimLine> MergeNested(
         IReadOnlyList<DimLine> lines,
         IReadOnlyList<RoomHoleGridReach.Axis> walls)
@@ -30,8 +30,8 @@ internal static class RoomBoundaryFilter
         return Kept(facts, drop);
     }
 
-    // После hole-пар. Каждый проход — один пункт шага 5; победителя пары выбирает DimLineScore.
-    // 5.2 Shared → 5.4 Extra малой комнаты → 5.5 длина/вес.
+    // После hole-пар. Каждый проход — один фильтр; победителя пары выбирает DimLineScore.
+    // Shared → Extra малой комнаты → длина/вес.
     public static List<DimLine> Apply(IReadOnlyList<DimLine> holeResolvedLines)
     {
         LineFacts[] facts = Snapshot(holeResolvedLines);
@@ -120,8 +120,8 @@ internal static class RoomBoundaryFilter
         return RoomLineCornerJoin.PaddedEnvelope(span, padFt);
     }
 
-    // 5.2 Shared: встречные, та же стена, та же длина. Только большие помещения.
-    // Малые не трогаем — их ряд выбирает 5.4. Победитель — DimLineScore, ничья оставляет обе.
+    // Shared: встречные, та же стена, та же длина. Только большие помещения.
+    // Малые не трогаем — их ряд выбирает Extra. Победитель — DimLineScore, ничья оставляет обе.
     private static void DropSharedLargeDuplicates(
         LineFacts[] facts,
         bool[] drop,
@@ -191,7 +191,7 @@ internal static class RoomBoundaryFilter
         return false;
     }
 
-    // 5.3 Nested: короткую поглощает самая длинная линия, которая сама её покрывает (зазор ≤ 1500 мм).
+    // Nested: короткую поглощает самая длинная линия, которая сама её покрывает (зазор ≤ 1500 мм).
     // Если эта линия поглощена более длинной, которая короткую не покрывает, короткая остаётся.
     private static void MergeNestedSameSide(
         LineFacts[] facts,
@@ -360,25 +360,24 @@ internal static class RoomBoundaryFilter
             }
         }
 
-        var span = new RoomLineCornerJoin.AxisSpan(
-            frame.Direction, frame.Perpendicular, alongMin, alongMax, perpOffset);
         var from = new int[lines.Count];
         for (int index = 0; index < lines.Count; index++)
         {
             from[index] = lines[index].TraceId;
         }
 
-        return new DimLine(frame.Direction, frame.Perpendicular, alongMin, alongMax, perpOffset, segments)
-        {
-            OutwardNormal = frame.OutwardNormal,
-            DimensionElementIds = elementIds.Count == 0 ? [] : [.. elementIds],
-            WallGapMm = RoomHoleGridReach.AxisGapMm(span, walls),
-            TraceId = DimLineJournal.NextId(),
-            TraceFrom = from,
-        };
+        return RoomHolePairResolver.Measure(
+            new DimLine(frame.Direction, frame.Perpendicular, alongMin, alongMax, perpOffset, segments)
+            {
+                OutwardNormal = frame.OutwardNormal,
+                DimensionElementIds = elementIds.Count == 0 ? [] : [.. elementIds],
+                TraceId = DimLineJournal.NextId(),
+                TraceFrom = from,
+            },
+            walls);
     }
 
-    // 5.4 Extra малой комнаты: габарит (самая длинная линия комнаты) внутри;
+    // Extra малой комнаты: габарит (самая длинная линия комнаты) внутри;
     // проёмы уходят на встречную сторону. Shared/Nested сюда не входят.
     private static void DropSmallRoomExtras(
         LineFacts[] facts,
@@ -545,7 +544,7 @@ internal static class RoomBoundaryFilter
         return line.Side == SideKind.Large && other.Side == SideKind.Main && sameLength;
     }
 
-    // 5.5 Длина/вес. Insulation не снимаем (порог 0). Invisible всегда (MinLength = ∞).
+    // Длина/вес. Insulation не снимаем (порог 0). Invisible всегда (MinLength = ∞).
     private static void DropShortByWeight(LineFacts[] facts, bool[] drop)
     {
         for (int index = 0; index < facts.Length; index++)

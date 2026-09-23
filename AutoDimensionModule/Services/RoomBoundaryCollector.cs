@@ -85,7 +85,7 @@ internal static class RoomBoundaryCollector
         List<DimLine> bridged = RoomFinishGapCloser.Close(roomFinish);
 
         // Жадный merge внутри комнаты, только коллинеарная склейка (перпендикулярные углы
-        // не дотягиваются). Чисто Invisible остаются и снимаются на стадии 07 (`Invisible always`)
+        // не дотягиваются). Чисто Invisible остаются и снимаются по длине (`Invisible always`)
         // — после геометрического фильтра.
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom(bridged);
         state.Finish.AddRange(roomFinish);
@@ -96,7 +96,7 @@ internal static class RoomBoundaryCollector
     // Обход IFC-петель: (0) закрытие разрывов (вставка / угол / середина) до ElementId;
     // (1) тесселляция + полигон (площадь → внешний = max |area|); RegisterRoomPolygon;
     // (2) квадрат 150×150 мм на секущей плана (View Range Cut Plane), центр = середина
-    // → видимый элемент OST_Walls / OST_StructuralColumns (кэш прогона, шаг 2.5).
+    // → видимый элемент OST_Walls / OST_StructuralColumns (кэш прогона).
     // Без ElementId длиннее порога сбора → Invisible.
     private static void ProcessRoom(CollectState state, Room room, SpatialElementBoundaryOptions boundaryOptions)
     {
@@ -142,7 +142,7 @@ internal static class RoomBoundaryCollector
             }
         }
 
-        // Полигон регистрируется до привязки 2.5: winding задаёт внутреннюю нормаль finish-линий.
+        // Полигон регистрируется до привязки ElementId: winding задаёт внутреннюю нормаль finish-линий.
         var polygonLoops = new List<List<XYZ>>(loopBuffers.Count);
 
         for (int idx = 0; idx < loopBuffers.Count; idx++)
@@ -172,7 +172,7 @@ internal static class RoomBoundaryCollector
                 ElementId resolvedId = state.Probe.Resolve(midpoint, points);
                 BoundaryWeight weight = ResolveWeight(state, resolvedId, isHole);
 
-                // 03 DIM Finish показывает грань как есть — отсева по видимости на шаге 2 нет.
+                // 03 DIM Finish показывает грань как есть — отсева по видимости на сборе нет.
                 AddSegments(roomRef, resolvedId, weight, points, state.Segments);
             }
         }

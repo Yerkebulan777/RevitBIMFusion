@@ -3,7 +3,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Один снимок видимых стен и колонн активного вида: привязка границ (шаг 2.5),
+// Один снимок видимых стен и колонн активного вида: привязка границ,
 // Id размеров (Outline-полоса периметра и помещений) и раскладка размерного текста.
 // Id и текст — нативный Outline.Intersects на общем слое cut ± 5 фут. Стена ещё параллельна или перпендикулярна линии.
 internal sealed class PlanHostSnapshot
@@ -86,7 +86,7 @@ internal sealed class PlanHostSnapshot
     }
 
     // Id: пересечение Outline-полосы 150 мм во все стороны. Колонна — только Outline;
-    // стена ещё параллельна или перпендикулярна линии. SortedSet. Периметр (до offset) и шаг 7.
+    // стена ещё параллельна или перпендикулярна линии. SortedSet. Периметр (до offset) и Id размеров.
     internal IReadOnlyList<long> CollectOutlineIds(RoomLineCornerJoin.AxisSpan line, double pad)
     {
         if (pad <= 1e-9)

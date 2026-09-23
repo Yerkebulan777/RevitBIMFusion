@@ -3,7 +3,7 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-// уникальные Id на стадии 07: BoundId ∪ перпендикулярные finish-стыки на концах.
+// уникальные Id: BoundId ∪ перпендикулярные finish-стыки на концах.
 // Outline-полоса — PlanHostSnapshot (нативный Outline), здесь не линкуется.
 // Линия — вдоль X, [0, 10], y = 0.
 public class DimensionLineIdsRoomTests

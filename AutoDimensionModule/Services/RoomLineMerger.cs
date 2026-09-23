@@ -40,20 +40,22 @@ internal static class RoomLineMerger
         return localMerged;
     }
 
-    // Invisible до стадии 07; склейка с Insulation, затем RoomHole, затем Brickwork.
+    // Invisible до отсева по длине; склейка с Insulation, затем RoomHole, затем Brickwork.
     public static List<DimLine> Merge(IReadOnlyList<DimLine> rawLines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(rawLines);
         visibleLines.Sort((left, right) => left.Weight.CompareTo(right.Weight));
-        List<DimLine> merged = MergeCore(visibleLines, applyMinimumOffset: true, walls);
+        List<DimLine> merged = MergeCore(visibleLines, applyMinimumOffset: true);
         merged.AddRange(invisibleLines);
+        for (int index = 0; index < merged.Count; index++)
+        {
+            merged[index] = RoomHolePairResolver.Measure(merged[index], walls);
+        }
+
         return merged;
     }
 
-    private static List<DimLine> MergeCore(
-        IReadOnlyList<DimLine> rawLines,
-        bool applyMinimumOffset,
-        IReadOnlyList<RoomHoleGridReach.Axis>? walls = null)
+    private static List<DimLine> MergeCore(IReadOnlyList<DimLine> rawLines, bool applyMinimumOffset)
     {
         var lines = new List<DimLine>(rawLines);
         int count = lines.Count;
@@ -84,7 +86,7 @@ internal static class RoomLineMerger
                 int last = idx;
                 while (TryTake(index, idx, last, out int other))
                 {
-                    lines[idx] = MergePair(lines[idx], lines[other], applyMinimumOffset, walls);
+                    lines[idx] = MergePair(lines[idx], lines[other], applyMinimumOffset);
                     alive[other] = false;
                     mergedAny = true;
                     last = other;
@@ -172,7 +174,7 @@ internal static class RoomLineMerger
     }
 
     // Вес линии — наивысший приоритет сегментов; Invisible значит все грани Invisible.
-    // Видимость на виде уже свёрнута в вес на шаге 2.5a (Resolve), повторно не проверяется.
+    // Видимость на виде уже свёрнута в вес (Resolve), повторно не проверяется.
     private static bool IsEntirelyInvisible(DimLine line) => line.Weight == BoundaryWeight.Invisible;
 
     // Допуск пары: параллельность и сонаправленные нормали (IsAlmostEqualTo 1e-9), Δperp по средней длине,
@@ -214,11 +216,7 @@ internal static class RoomLineMerger
         return coDirectional && perpGap <= perpMax && alongGap <= alongMax;
     }
 
-    private static DimLine MergePair(
-        DimLine left,
-        DimLine right,
-        bool applyMinimumOffset,
-        IReadOnlyList<RoomHoleGridReach.Axis>? walls)
+    private static DimLine MergePair(DimLine left, DimLine right, bool applyMinimumOffset)
     {
         DimLine frame = left;
         DimLine item = right;
@@ -253,7 +251,7 @@ internal static class RoomLineMerger
         segments.AddRange(frame.Segments);
         segments.AddRange(item.Segments);
 
-        DimLine merged = new(
+        return new DimLine(
             frame.Direction,
             frame.Perpendicular,
             Math.Min(frame.AlongMin, itemAlongMin),
@@ -264,7 +262,6 @@ internal static class RoomLineMerger
             TraceId = DimLineJournal.NextId(),
             TraceFrom = [frame.TraceId, item.TraceId],
         };
-        return walls is null ? merged : RoomHolePairResolver.Measure(merged, walls);
     }
 
     private static double RaiseToMinimumOffset(double averagedPerpOffset, DimLine line, XYZ framePerpendicular)
