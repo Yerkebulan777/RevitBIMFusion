@@ -21,12 +21,13 @@ internal static class RoomBoundaryPipeline
 
         lines = RoomOffsetLineBuilder.ApplyOffset(lines, holeTargets.Walls);
         DimLineJournal.Snap(DimLineStyles.Offset, lines);
-        lines = RoomLineWallExtender.Extend(lines, wallAxes, holeTargets);
-        DimLineJournal.Snap(DimLineStyles.Extend, lines);
 
         lines = DimensionRunProfile.Time("RoomLineMerger", () => RoomLineMerger.Merge(lines, holeTargets.Walls));
         lines = RoomBoundaryFilter.DropShort(lines);
         DimLineJournal.Snap(DimLineStyles.CrossMerge, lines);
+
+        lines = RoomLineWallExtender.Extend(lines, wallAxes, holeTargets);
+        DimLineJournal.Snap(DimLineStyles.Extend, lines);
 
         lines = RoomBoundaryFilter.MergeNested(lines, holeTargets.Walls);
         DimLineJournal.Snap(DimLineStyles.Nested, lines);

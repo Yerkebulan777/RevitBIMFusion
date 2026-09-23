@@ -12,8 +12,8 @@ public static class DimLineStyles
     public const string Gap = "04 DIM Gap";
     public const string RoomMerge = "05 DIM RoomMerge";
     public const string Offset = "06 DIM Offset";
-    public const string Extend = "07 DIM Extend";
-    public const string CrossMerge = "08 DIM CrossMerge";
+    public const string CrossMerge = "07 DIM CrossMerge";
+    public const string Extend = "08 DIM Extend";
     public const string Nested = "09 DIM Nested";
     public const string Holes = "10 DIM Holes";
     public const string Shared = "11 DIM Shared";
@@ -28,8 +28,8 @@ public static class DimLineStyles
         Gap,
         RoomMerge,
         Offset,
-        Extend,
         CrossMerge,
+        Extend,
         Nested,
         Holes,
         Shared,
@@ -37,6 +37,23 @@ public static class DimLineStyles
     ];
 
     public static readonly string[] All = [.. LineSnapshots, Text];
+
+    // Старые имена слоёв. Следующий прогон снимает их линии.
+    internal static readonly string[] Retired =
+    [
+        "07 DIM Extend",
+        "08 DIM CrossMerge",
+        "09 DIM Holes",
+        "10 DIM Shared",
+        "11 DIM Nested",
+        "11 DIM Stage",
+        "11 DIM Place",
+        "11 DIM Proxy",
+        "11 DIM Reject",
+        "11 DIM Obstacle",
+        "11 DIM Leader",
+        "13 DIM Cull",
+    ];
 
     internal static void EnsureAll(Document doc)
     {

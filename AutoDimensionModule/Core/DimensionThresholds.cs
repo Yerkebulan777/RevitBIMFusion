@@ -103,6 +103,7 @@ internal static class DimensionThresholds
     public const double RoomHoleMinLengthMm = 300.0;
     public const double BrickworkMinLengthMm = 500.0;
     public const double AuxiliaryMinLengthMm = 3500.0;
+    public const double DiagonalMinLengthMm = 500.0;
 
     // Extra: малая комната по IsoperimetricAreaFtSq доминанты. Габарит (самая длинная
     // линия комнаты) остаётся внутри; проёмы уходят на встречную сторону.
@@ -120,7 +121,7 @@ internal static class DimensionThresholds
 
     // Множитель CollinearGapMm для пар merge с участием RoomHole.
     public const double HoleCollinearMergeGap = 3000;
-    // ── Дотяг концов 07 Extend: ближайшая стена поперёк, толщина строго больше порога ──
+    // ── Дотяг концов 08 Extend: ближайшая стена поперёк, толщина строго больше порога ──
 
     // Конец встаёт на ось стены, в том числе когда он уже на её грани.
     public const double InsulationReachMinWidthMm = 25.0;

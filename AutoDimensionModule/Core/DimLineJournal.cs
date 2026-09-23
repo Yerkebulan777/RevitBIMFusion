@@ -58,20 +58,7 @@ internal static class DimLineJournal
 
     internal static void Draw(Document doc, ViewPlan view, IReadOnlyList<DimLine> witnesses)
     {
-        string[] cleanup =
-        [
-            .. DimLineStyles.LineSnapshots,
-            "09 DIM Holes",
-            "10 DIM Shared",
-            "11 DIM Nested",
-            "11 DIM Stage",
-            "11 DIM Place",
-            "11 DIM Proxy",
-            "11 DIM Reject",
-            "11 DIM Obstacle",
-            "11 DIM Leader",
-            "13 DIM Cull",
-        ];
+        string[] cleanup = [.. DimLineStyles.LineSnapshots, .. DimLineStyles.Retired];
         DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: cleanup);
         DimLineStyles.EnsureAll(doc);
 

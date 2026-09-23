@@ -36,7 +36,19 @@ internal static class RoomBoundaryFilter
         foreach (DimLine line in lines)
         {
             double lengthMm = UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
-            if (lengthMm < line.Weight.MinLengthMmForWeight())
+            double minLengthMm = line.Weight.MinLengthMmForWeight();
+            XYZ direction = line.Direction;
+            // Тот же IsAlmostEqualTo 1e-9, что поза оси в логе, не корзина |X| ≥ |Y|.
+            bool diagonal = !direction.IsAlmostEqualTo(XYZ.BasisX)
+                && !direction.IsAlmostEqualTo(XYZ.BasisX.Negate())
+                && !direction.IsAlmostEqualTo(XYZ.BasisY)
+                && !direction.IsAlmostEqualTo(XYZ.BasisY.Negate());
+            if (diagonal)
+            {
+                minLengthMm = Math.Max(minLengthMm, DimensionThresholds.DiagonalMinLengthMm);
+            }
+
+            if (lengthMm < minLengthMm)
             {
                 continue;
             }
