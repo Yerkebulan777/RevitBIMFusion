@@ -9,7 +9,7 @@ namespace AutoDimensionModule.Core;
 // Снимки DimLine по ходу прогона и лог: создание, изменение, снятие, ElementId DetailLine.
 internal static class DimLineJournal
 {
-    // Сторона цветной линии на снимке не читается: штрих от середины по нормали.
+    // Сторона цветной линии на снимке не читается: штрих от середины против нормали.
     private const double DirectionMarkMm = 50;
     private static int _nextId = 1;
     private static bool _continues;
@@ -149,7 +149,7 @@ internal static class DimLineJournal
         }
 
         XYZ middle = (geometry.GetEndPoint(0) + geometry.GetEndPoint(1)) * 0.5;
-        XYZ tip = middle + (facing.Normalize() * UnitManager.MmToFoot(DirectionMarkMm));
+        XYZ tip = middle - (facing.Normalize() * UnitManager.MmToFoot(DirectionMarkMm));
         _ = DebugLineHelper.TryDraw(doc, view, Line.CreateBound(middle, tip), appearance);
     }
 

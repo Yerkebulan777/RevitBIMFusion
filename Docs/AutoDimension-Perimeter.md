@@ -2,7 +2,7 @@
 
 Поиск и образмеривание наружного замкнутого контура здания.
 
-Конвейер: `PlanDimensionCoordinator.Execute` на активном Floor Plan (Architectural, Project North). **01 Contour** — контур на наружной грани, **02 Perim** — после offset 1000 мм. На обоих снимках от середины стороны — штрих 50 мм: на контуре по `Perpendicular`, после отступа по `OutwardNormal`. Размеры ставятся по offset-контуру в том же прогоне **AUTODIM**. Стороны контура — `DimLine` с `Geometry` (`CreateBound`, затем `CreateOffset`); Outline-Id пишутся до offset.
+Конвейер: `PlanDimensionCoordinator.Execute` на активном Floor Plan (Architectural, Project North). **01 Contour** — контур на наружной грани, **02 Perim** — после offset 1000 мм. На обоих снимках от середины стороны — штрих 50 мм против нормали: на контуре −`Perpendicular`, после отступа −`OutwardNormal`. Размеры ставятся по offset-контуру в том же прогоне **AUTODIM**. Стороны контура — `DimLine` с `Geometry` (`CreateBound`, затем `CreateOffset`); Outline-Id пишутся до offset.
 
 Результат полного прогона:
 - Размеры выбранного типа вдоль каждой наружной стороны с отступом 1000 мм.
