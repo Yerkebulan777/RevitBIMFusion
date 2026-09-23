@@ -40,7 +40,7 @@ internal static class RoomLineMerger
         return localMerged;
     }
 
-    // Invisible до стадии 07; склейка с Insulation (enum 0), затем RoomHole, затем Wall.
+    // Invisible до стадии 07; склейка с Insulation, затем RoomHole, затем Brickwork.
     public static List<DimLine> Merge(IReadOnlyList<DimLine> rawLines)
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(rawLines);
@@ -168,7 +168,7 @@ internal static class RoomLineMerger
         return (visible, invisible);
     }
 
-    // Вес линии — min по сегментам; Invisible самый низкий приоритет, значит все грани Invisible.
+    // Вес линии — наивысший приоритет сегментов; Invisible значит все грани Invisible.
     // Видимость на виде уже свёрнута в вес на шаге 2.5a (Resolve), повторно не проверяется.
     private static bool IsEntirelyInvisible(DimLine line) => line.Weight == BoundaryWeight.Invisible;
 

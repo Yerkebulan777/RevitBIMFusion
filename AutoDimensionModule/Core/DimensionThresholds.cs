@@ -61,9 +61,9 @@ internal static class DimensionThresholds
     // Min толщина стены-цели дотяга шага 3 и hole-пар (шаг 7).
     public const double WallReachMinWidthMm = 100.0;
     // Fallback веса внешнего контура (2.5a), если «Группа модели» не опознана: ≤ порог → Insulation,
-    // ≤ Wall → Wall, иначе / нулевая толщина / витраж → Auxiliary.
+    // ≤ Brickwork → Brickwork, иначе / нулевая толщина / витраж → Auxiliary.
     public const double InsulationByWidthMaxMm = 50.0;
-    public const double WallByWidthMaxMm = 150.0;
+    public const double BrickworkByWidthMaxMm = 150.0;
 
     // ── Finish-контур помещений + merge внутри комнаты ───────────────────────────────
 
@@ -94,9 +94,9 @@ internal static class DimensionThresholds
 
     // 5.5 Min длина линии по весу — после 5.2–5.4.
     // Insulation не в таблице (порог 0). Invisible — PositiveInfinity, отсекается всегда.
-    public const double RoomHoleMinLengthMm = 500.0;
-    public const double WallMinLengthMm = 500.0;
-    public const double AuxiliaryMinLengthMm = 5000.0;
+    public const double RoomHoleMinLengthMm = 300.0;
+    public const double BrickworkMinLengthMm = 500.0;
+    public const double AuxiliaryMinLengthMm = 3500.0;
 
     // 5.4 Extra: малая комната по IsoperimetricAreaFtSq доминанты. Габарит (самая длинная
     // линия комнаты) остаётся внутри; проёмы уходят на встречную сторону.
@@ -121,7 +121,7 @@ internal static class DimensionThresholds
 
     // ── Дотягивание концов до стены (шаг 3) ────────────────────────────────────────
 
-    // Порог дотяга конца до оси стены для Insulation/Wall — доля длины самой линии (L/2).
+    // Порог дотяга конца до оси стены для Insulation/Brickwork — доля длины самой линии (L/2).
     // RoomHole — без порога, цель выбирает RoomHoleGridReach (Grid первична, стена — fallback).
     // Auxiliary и Invisible на шаге 3 не дотягиваются.
     public const double WallReachLengthFactor = 0.5;

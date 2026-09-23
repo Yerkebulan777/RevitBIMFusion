@@ -17,11 +17,11 @@ internal static class BoundaryWeightResolver
     private static readonly (string Marker, BoundaryWeight Weight)[] _groupRules =
     [
         ("Утеплители", BoundaryWeight.Insulation),
-        ("Стены наружные", BoundaryWeight.Wall),
-        ("Стены внутренние", BoundaryWeight.Wall),
-        ("Перегородки", BoundaryWeight.Wall),
-        ("Отделка", BoundaryWeight.Wall),
-        ("Фасады", BoundaryWeight.Wall),
+        ("Стены наружные", BoundaryWeight.Brickwork),
+        ("Стены внутренние", BoundaryWeight.Brickwork),
+        ("Перегородки", BoundaryWeight.Brickwork),
+        ("Отделка", BoundaryWeight.Brickwork),
+        ("Фасады", BoundaryWeight.Brickwork),
         (CurtainGroup, BoundaryWeight.Auxiliary),
         ("Временные конструкции", BoundaryWeight.Auxiliary),
         ("Колонны монолитные", BoundaryWeight.Auxiliary),
@@ -94,8 +94,8 @@ internal static class BoundaryWeightResolver
             return BoundaryWeight.Insulation;
         }
 
-        return widthMm <= DimensionThresholds.WallByWidthMaxMm
-            ? BoundaryWeight.Wall
+        return widthMm <= DimensionThresholds.BrickworkByWidthMaxMm
+            ? BoundaryWeight.Brickwork
             : BoundaryWeight.Auxiliary;
     }
 }

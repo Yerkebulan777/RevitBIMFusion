@@ -4,16 +4,16 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Models;
 
-// Порядок = приоритет при мерже: вес группы — минимум по сегментам (DimLine.ResolveWeight).
-// Insulation → RoomHole → Wall: утеплитель и дыра в смерженной группе побеждают стену;
-// чистые дыры (и дыра с Auxiliary/Invisible) остаются RoomHole для hole-пар (шаг 7, pure-проверка по сегментам).
+// Меньшее значение — выше приоритет. DimLine.Weight берёт наивысший среди сегментов.
+// Insulation побеждает дыру, дыра — кладку. Чистый RoomHole (и дыра с Auxiliary/Invisible)
+// остаётся RoomHole для hole-пар (шаг 7, pure-проверка по сегментам).
 internal enum BoundaryWeight
 {
-    Insulation = 0,
-    RoomHole = 1,
-    Wall = 2,
-    Auxiliary = 3,
-    Invisible = 4,
+    Insulation = 1,
+    RoomHole = 2,
+    Brickwork = 3,
+    Auxiliary = 4,
+    Invisible = 5,
 }
 
 internal static class BoundaryWeightExtensions
@@ -23,7 +23,7 @@ internal static class BoundaryWeightExtensions
         {
             BoundaryWeight.Insulation => 0, // 5.5 не снимает
             BoundaryWeight.RoomHole => DimensionThresholds.RoomHoleMinLengthMm,
-            BoundaryWeight.Wall => DimensionThresholds.WallMinLengthMm,
+            BoundaryWeight.Brickwork => DimensionThresholds.BrickworkMinLengthMm,
             BoundaryWeight.Auxiliary => DimensionThresholds.AuxiliaryMinLengthMm,
             _ => double.PositiveInfinity, // Invisible — всегда
         };
