@@ -119,8 +119,6 @@ public sealed class DimNestedVisibilityHandler() : DimStyleVisibilityHandler(Dim
 
 public sealed class DimExtraVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Extra);
 
-public sealed class DimCullVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Cull);
-
 public sealed class DimTextVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Text);
 
 public sealed class DimDimensionsVisibilityHandler() : DimStyleVisibilityHandler(DimStyleToggle.Dimensions);
@@ -141,7 +139,6 @@ internal static class DimVisibilityHandlers
         [typeof(DimSharedVisibilityHandler)] = static () => new DimSharedVisibilityHandler(),
         [typeof(DimNestedVisibilityHandler)] = static () => new DimNestedVisibilityHandler(),
         [typeof(DimExtraVisibilityHandler)] = static () => new DimExtraVisibilityHandler(),
-        [typeof(DimCullVisibilityHandler)] = static () => new DimCullVisibilityHandler(),
         [typeof(DimTextVisibilityHandler)] = static () => new DimTextVisibilityHandler(),
         [typeof(DimDimensionsVisibilityHandler)] = static () => new DimDimensionsVisibilityHandler(),
     };

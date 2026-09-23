@@ -40,7 +40,7 @@ internal static class RoomLineMerger
         return localMerged;
     }
 
-    // Invisible до отсева по длине; склейка с Insulation, затем RoomHole, затем Brickwork.
+    // Invisible в склейку не входят и возвращаются как были.
     public static List<DimLine> Merge(IReadOnlyList<DimLine> rawLines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(rawLines);

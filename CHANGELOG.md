@@ -8,15 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Ribbon **AUTODIM** runs the full plan (H/V dialog, dimensions, hidden snapshots `01`…`13` and `15 DIM Text`). Buttons **01**…**13** and **15 Text** toggle those line styles; **14 Dims** toggles the Dimensions category, which AUTODIM shows before creating dimensions.
+- Ribbon **AUTODIM** runs the full plan (H/V dialog, dimensions, hidden snapshots `01`…`12` and `15 DIM Text`). Buttons **01**…**12** and **15 Text** toggle those line styles; **14 Dims** toggles the Dimensions category, which AUTODIM shows before creating dimensions. The former **13 Cull** layer is removed on the next run.
 - Comprehensive test coverage for pure planar geometry and vector predicates.
 - WiX 4 per-user MSI (`Installer/`): one signed package per Revit year (`Release.Rxx` → `Output/ru-RU/RevitBIMFusion-*-Revit<year>.msi`), side by side.
 
 ### Changed
 - AutoDIM no longer enables wall Room Bounding; room contours are taken from the project as-is.
 - AutoDIM room filters: the winner of a pair in 5.2 Holes, 5.3 Shared and 5.4 Extra (two Extras) is picked by `DimLineScore`, which averages normalized differences of weight priority, `WallGapMm`, `BoundaryElementId` count, length and mean isoperimetric room area. Weight counts 0.25 per priority step; a missing wall (`WallGapMm = int.MaxValue`) does not vote. A tie (|mean| < 0.02) keeps both lines. 5.1 Nested runs once, before 5.2 Holes; layers are `09 DIM Nested`, `10 DIM Holes`, `11 DIM Shared`. Holes and Nested share `FilterPairMaxPerpMm` (1500 mm); Shared and Nested share `FilterLengthToleranceMm` (300 mm).
-- Each DimLine step is its own hidden line style (`03 DIM Finish`…`13 DIM Cull`), with a 50 mm tick along the facing normal. Collection drops IFC curves and tessellated chords ≤ 100 mm; longer segments without ElementId stay Invisible until step 5.5.
-- Step 5.5 min lengths (after Shared/Nested/Extra): Insulation kept always, RoomHole 300 mm, Brickwork 500 mm, Auxiliary 3500 mm; Invisible dropped always. `DimLine.Weight` is the highest priority among segments: 1 Insulation, 2 RoomHole, 3 Brickwork, 4 Auxiliary, 5 Invisible.
+- Each DimLine step is its own hidden line style (`03 DIM Finish`…`12 DIM Extra`), with a 50 mm tick along the facing normal. Collection drops IFC curves and tessellated chords ≤ 100 mm; longer segments without ElementId stay Invisible until **08 Cross**.
+- Min lengths run at **08 Cross** immediately after the inter-room merge (`MinLengthMmForWeight`), so short collinear pieces from different rooms can join first. The threshold sees the merged line. Insulation kept always, RoomHole 300 mm, Brickwork 500 mm, Auxiliary 3500 mm; Invisible dropped always. The Cross snapshot is taken after the cull, so short leftovers are absent from that layer and later ones. `DimLine.Weight` is the highest priority among segments: 1 Insulation, 2 RoomHole, 3 Brickwork, 4 Auxiliary, 5 Invisible.
 - AutoDIM folds former `Finish` weight into `Brickwork` (groups «Отделка»/«Фасады»). Unlabeled walls ≤ 50 mm thick resolve as `Insulation`.
 - Export **DATA** writes FOP `{RevitFileName}.txt` into `08_DATA` before Markdown (Worker fresh-skip needs both). FOP lives in `DrawingExportModule`; the standalone `ProjectParametersExportModule` project is gone. `DataExportProcessor` owns FOP and Markdown construction.
 - Streamlined project documentation across all modules with strict language separation (English root, Russian module guides).

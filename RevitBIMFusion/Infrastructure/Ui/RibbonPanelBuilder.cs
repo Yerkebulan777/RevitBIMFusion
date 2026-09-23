@@ -48,12 +48,11 @@ internal static class RibbonPanelBuilder
             (typeof(DimRoomMergeVisibilityCommand), "05\nMerge", "Склейка внутри комнаты."),
             (typeof(DimOffsetVisibilityCommand), "06\nOffset", "Сдвиг линии внутрь."),
             (typeof(DimExtendVisibilityCommand), "07\nExtend", "Дотяг концов."),
-            (typeof(DimCrossMergeVisibilityCommand), "08\nCross", "Склейка между комнатами."),
+            (typeof(DimCrossMergeVisibilityCommand), "08\nCross", "Склейка между комнатами, затем отсев коротких по весу."),
             (typeof(DimNestedVisibilityCommand), "09\nNested", "Фильтр 5.1: поглощение."),
             (typeof(DimHolesVisibilityCommand), "10\nHoles", "Фильтр 5.2: пары отверстий."),
             (typeof(DimSharedVisibilityCommand), "11\nShared", "Фильтр 5.3: дубли."),
             (typeof(DimExtraVisibilityCommand), "12\nExtra", "Фильтр 5.4: лишние линии малой комнаты."),
-            (typeof(DimCullVisibilityCommand), "13\nCull", "Фильтр 5.5: короткие и невидимые."),
             (typeof(DimDimensionsVisibilityCommand), "14\nDims", "Категория «Размеры» на виде."),
             (typeof(DimTextVisibilityCommand), "15\nText", "Контур эталона размерного текста."),
         ];

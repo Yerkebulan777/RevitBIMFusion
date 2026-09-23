@@ -18,7 +18,6 @@ public static class DimLineStyles
     public const string Holes = "10 DIM Holes";
     public const string Shared = "11 DIM Shared";
     public const string Extra = "12 DIM Extra";
-    public const string Cull = "13 DIM Cull";
     public const string Text = "15 DIM Text";
 
     internal static readonly string[] LineSnapshots =
@@ -35,7 +34,6 @@ public static class DimLineStyles
         Holes,
         Shared,
         Extra,
-        Cull,
     ];
 
     public static readonly string[] All = [.. LineSnapshots, Text];
@@ -76,7 +74,6 @@ public static class DimLineStyles
             Shared => new Color(160, 150, 0),
             Nested => new Color(0, 70, 170),
             Extra => new Color(120, 80, 40),
-            Cull => new Color(200, 0, 0),
             Text => new Color(0, 255, 0),
             _ => new Color(200, 0, 0),
         };

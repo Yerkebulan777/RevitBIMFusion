@@ -54,10 +54,6 @@ public sealed class DimExtraVisibilityCommand : RevitApplicationCommand<DimExtra
 
 [Transaction(TransactionMode.Manual)]
 [Regeneration(RegenerationOption.Manual)]
-public sealed class DimCullVisibilityCommand : RevitApplicationCommand<DimCullVisibilityHandler>;
-
-[Transaction(TransactionMode.Manual)]
-[Regeneration(RegenerationOption.Manual)]
 public sealed class DimTextVisibilityCommand : RevitApplicationCommand<DimTextVisibilityHandler>;
 
 [Transaction(TransactionMode.Manual)]

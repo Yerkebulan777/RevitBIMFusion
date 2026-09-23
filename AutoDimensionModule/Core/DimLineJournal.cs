@@ -68,6 +68,7 @@ internal static class DimLineJournal
             "11 DIM Reject",
             "11 DIM Obstacle",
             "11 DIM Leader",
+            "13 DIM Cull",
         ];
         DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: cleanup);
         DimLineStyles.EnsureAll(doc);
@@ -110,7 +111,7 @@ internal static class DimLineJournal
 
             _previousIds = seen;
             // Периметр и комнаты — разные множества линий. После Perim комнаты не «сняты».
-            _continues = batch.Style != DimLineStyles.Perim && batch.Style != DimLineStyles.Cull;
+            _continues = batch.Style != DimLineStyles.Perim && batch.Style != DimLineStyles.Extra;
             HideStage(view, appearance);
         }
 

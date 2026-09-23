@@ -30,8 +30,25 @@ internal static class RoomBoundaryFilter
         return Kept(facts, drop);
     }
 
+    public static List<DimLine> DropShort(IReadOnlyList<DimLine> lines)
+    {
+        var kept = new List<DimLine>(lines.Count);
+        foreach (DimLine line in lines)
+        {
+            double lengthMm = UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
+            if (lengthMm < line.Weight.MinLengthMmForWeight())
+            {
+                continue;
+            }
+
+            kept.Add(line);
+        }
+
+        return kept;
+    }
+
     // После hole-пар. Каждый проход — один фильтр; победителя пары выбирает DimLineScore.
-    // Shared → Extra малой комнаты → длина/вес.
+    // Shared → Extra малой комнаты.
     public static List<DimLine> Apply(IReadOnlyList<DimLine> holeResolvedLines)
     {
         LineFacts[] facts = Snapshot(holeResolvedLines);
@@ -42,10 +59,8 @@ internal static class RoomBoundaryFilter
         DimLineJournal.Snap(DimLineStyles.Shared, Kept(facts, drop));
         double extraPadFt = UnitManager.MmToFoot(DimensionThresholds.NestedSameElementsMaxGapMm);
         DropSmallRoomExtras(facts, drop, byBoundaryElement, BuildNestedIndex(facts, extraPadFt), extraPadFt);
-        DimLineJournal.Snap(DimLineStyles.Extra, Kept(facts, drop));
-        DropShortByWeight(facts, drop);
         List<DimLine> kept = Kept(facts, drop);
-        DimLineJournal.Snap(DimLineStyles.Cull, kept);
+        DimLineJournal.Snap(DimLineStyles.Extra, kept);
         return kept;
     }
 
@@ -542,24 +557,6 @@ internal static class RoomBoundaryFilter
         }
 
         return line.Side == SideKind.Large && other.Side == SideKind.Main && sameLength;
-    }
-
-    // Длина/вес. Insulation не снимаем (порог 0). Invisible всегда (MinLength = ∞).
-    private static void DropShortByWeight(LineFacts[] facts, bool[] drop)
-    {
-        for (int index = 0; index < facts.Length; index++)
-        {
-            if (drop[index])
-            {
-                continue;
-            }
-
-            LineFacts line = facts[index];
-            if (line.LengthMm < line.Line.Weight.MinLengthMmForWeight())
-            {
-                drop[index] = true;
-            }
-        }
     }
 
     private sealed class LineFacts
