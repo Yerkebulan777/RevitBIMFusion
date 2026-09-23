@@ -196,7 +196,7 @@ internal static class RoomBoundaryFilter
                     continue;
                 }
 
-                if (DimLineScore.Compare(sibling.Score, line.Score) > 0)
+                if (SiblingWins("shared", sibling, line))
                 {
                     return true;
                 }
@@ -553,10 +553,22 @@ internal static class RoomBoundaryFilter
     {
         if (line.Side == SideKind.Extra)
         {
-            return other.Side != SideKind.Extra || DimLineScore.Compare(other.Score, line.Score) > 0;
+            return other.Side != SideKind.Extra || SiblingWins("extra", other, line);
         }
 
         return line.Side == SideKind.Large && other.Side == SideKind.Main && sameLength;
+    }
+
+    // compare > 0 — одна строка с проигравшей. Ничья — строка с большим TraceId, чтобы пара не дублировалась.
+    private static bool SiblingWins(string pass, LineFacts sibling, LineFacts line)
+    {
+        int compare = DimLineScore.Compare(sibling.Score, line.Score);
+        if (compare > 0 || (compare == 0 && sibling.Line.TraceId > line.Line.TraceId))
+        {
+            DimLineJournal.Note(DimLineScore.Trace(sibling.Line.TraceId, line.Line.TraceId, pass, sibling.Score, line.Score));
+        }
+
+        return compare > 0;
     }
 
     private sealed class LineFacts

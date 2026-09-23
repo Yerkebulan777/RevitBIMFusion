@@ -25,7 +25,10 @@ internal static class RoomHolePairResolver
         // Победитель — DimLineScore. Ничья — остаются обе, концы не двигаются.
         foreach ((int left, int right) in pairs)
         {
-            int compare = DimLineScore.Compare(lines[left].Score, lines[right].Score);
+            DimLineScore leftScore = lines[left].Score;
+            DimLineScore rightScore = lines[right].Score;
+            DimLineJournal.Note(DimLineScore.Trace(lines[left].TraceId, lines[right].TraceId, "holes", leftScore, rightScore));
+            int compare = DimLineScore.Compare(leftScore, rightScore);
             if (compare > 0)
             {
                 _ = loserIndices.Add(right);

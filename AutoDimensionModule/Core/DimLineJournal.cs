@@ -46,6 +46,8 @@ internal static class DimLineJournal
         }
     }
 
+    internal static void Note(string line) => _log.Add(line);
+
     internal static void NoteDimension(int traceId, long dimensionId)
     {
         if (traceId != 0)

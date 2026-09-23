@@ -37,12 +37,12 @@ public class DimLineScoreTests
 
     [Fact]
     public void LongerButSmallerRoomBalancesToTie() =>
-        Assert.Equal(0, DimLineScore.Compare(Base with { LengthMm = 6000, MeanIsoFtSq = 10 }, Base));
+        Assert.Equal(0, DimLineScore.Compare(Base with { LengthMm = 6000, MaxIsoFtSq = 10 }, Base));
 
     [Fact]
     public void CombinedParametersOutweighSingleLoss()
     {
-        DimLineScore longerLargerRoom = Base with { WallGapMm = 250, LengthMm = 6000, MeanIsoFtSq = 40 };
+        DimLineScore longerLargerRoom = Base with { WallGapMm = 250, LengthMm = 6000, MaxIsoFtSq = 40 };
         Assert.Equal(1, DimLineScore.Compare(longerLargerRoom, Base));
         Assert.Equal(-1, DimLineScore.Compare(Base, longerLargerRoom));
     }
@@ -50,4 +50,10 @@ public class DimLineScoreTests
     [Fact]
     public void ZeroParametersDoNotBreakScore() =>
         Assert.Equal(1, DimLineScore.Compare(Base with { ElementCount = 0, WallGapMm = 0, LengthMm = 4000 }, Base with { ElementCount = 0, WallGapMm = 0 }));
+
+    [Fact]
+    public void TraceShowsEachShareAndTheMean() =>
+        Assert.Equal(
+            "#3>#8 holes w 3/3 0 gap 500/500 0 id 1/1 0 len 6000/3000 +0.50 area 1.9/1.9 0 mean +0.10",
+            DimLineScore.Trace(3, 8, "holes", Base with { LengthMm = 6000 }, Base));
 }

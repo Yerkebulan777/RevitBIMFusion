@@ -66,7 +66,7 @@ internal sealed record DimLine(XYZ Direction, XYZ Perpendicular, double AlongMin
         WallGapMm,
         BoundaryElementIds.Count,
         UnitManager.FootToWholeMm(AlongMax - AlongMin),
-        Rooms.Average(static room => room.IsoperimetricAreaFtSq));
+        Rooms.Max(static room => room.IsoperimetricAreaFtSq));
 
     internal Line RequireGeometry()
         => Geometry
