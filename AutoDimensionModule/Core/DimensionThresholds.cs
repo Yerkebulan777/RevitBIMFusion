@@ -61,6 +61,8 @@ internal static class DimensionThresholds
     // Стены в целях отверстия и зазора WallGapMm: толщина не меньше порога.
     // Порог дотяга конца — отдельные константы по весу линии.
     public const double WallReachMinWidthMm = 100.0;
+    // Шаг проб WallGapMm вдоль оси. Правило стыков — AxisGapMm.
+    public const double WallGapSampleStepMm = 1500.0;
     // Fallback веса внешнего контура, если «Группа модели» не опознана: ≤ порог → Insulation,
     // ≤ Brickwork → Brickwork, иначе / нулевая толщина / витраж → Auxiliary.
     public const double InsulationByWidthMaxMm = 50.0;

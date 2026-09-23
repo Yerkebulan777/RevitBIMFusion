@@ -48,7 +48,7 @@ internal static class RoomLineWallExtender
         return extended;
     }
 
-    // Одинаковый дотяг обоих концов не двигает середину, зазор тот же.
+    // Пробы WallGapMm стоят от AlongMin с шагом 1500 мм, поэтому любой дотяг концов их сдвигает.
     private static DimLine MoveEnds(
         DimLine line, double minReach, double maxReach, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
@@ -57,7 +57,7 @@ internal static class RoomLineWallExtender
             AlongMin = line.AlongMin - minReach,
             AlongMax = line.AlongMax + maxReach,
         };
-        return minReach == maxReach ? moved : RoomHolePairResolver.Measure(moved, walls);
+        return RoomHolePairResolver.Measure(moved, walls);
     }
 
     private static double? MinHalfWidth(BoundaryWeight weight) => weight switch

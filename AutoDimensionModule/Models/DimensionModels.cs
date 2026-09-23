@@ -46,8 +46,7 @@ internal sealed record DimLine(XYZ Direction, XYZ Perpendicular, double AlongMin
 
     public XYZ OutwardNormal { get; init; } = XYZ.Zero;
 
-    // Поперечный зазор от середины линии до оси ближайшей стены, целые мм.
-    // Нет стены по лучу — int.MaxValue.
+    // Поперечный зазор до оси стены, целые мм. Нет стены по лучу — int.MaxValue.
     public int WallGapMm { get; init; }
 
     // Стабильный номер линии в логе прогона. Склейка получает новый номер и TraceFrom родителей.

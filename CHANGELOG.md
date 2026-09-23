@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - WiX 4 per-user MSI (`Installer/`): one signed package per Revit year (`Release.Rxx` → `Output/ru-RU/RevitBIMFusion-*-Revit<year>.msi`), side by side.
 
 ### Changed
+- `WallGapMm` is the minimum perpendicular gap at the joints of 1500 mm stations along the line, excluding the two ends. A line shorter than 3000 mm is measured at its midpoint. Extend recomputes the gap whenever either end moves.
 - AutoDIM no longer enables wall Room Bounding; room contours are taken from the project as-is.
 - AutoDIM room filters: the winner of a pair in 5.2 Holes, 5.3 Shared and 5.4 Extra (two Extras) is picked by `DimLineScore`, which averages normalized differences of weight priority, `WallGapMm`, `BoundaryElementId` count, length and mean isoperimetric room area. Weight counts 0.25 per priority step; a missing wall (`WallGapMm = int.MaxValue`) does not vote. A tie (|mean| < 0.02) keeps both lines. 5.1 Nested runs once, before 5.2 Holes; layers are `09 DIM Nested`, `10 DIM Holes`, `11 DIM Shared`. Holes and Nested share `FilterPairMaxPerpMm` (1500 mm); Shared and Nested share `FilterLengthToleranceMm` (300 mm).
 - Each DimLine step is its own hidden line style (`03 DIM Finish`…`12 DIM Extra`), with a 50 mm tick along the facing normal. Collection drops IFC curves and tessellated chords ≤ 100 mm; longer segments without ElementId stay Invisible until **08 Cross**.

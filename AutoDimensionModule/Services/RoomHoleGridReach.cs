@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
 using GeometryUtils;
 using RevitUtils.Helpers;
 
@@ -70,16 +71,38 @@ internal static class RoomHoleGridReach
         double minHalfWidth)
         => NearestAlongRay(line, along, rayDirection, walls, minHalfWidth, padEnds: true);
 
-    // Поперечный зазор пары отверстий: луч из середины линии, расстояние до оси стены.
+    // Луч из точки на оси по перпендикуляру, расстояние до оси стены.
     internal static double? NearestAxisHit(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, IReadOnlyList<Axis> targets)
         => NearestAlongRay(line, along, rayDirection, targets, minHalfWidth: null, padEnds: false);
 
-    // Целые мм от середины линии по её перпендикуляру до оси стены. Нет стены — int.MaxValue.
+    // Целые мм: минимум по стыкам участков WallGapSampleStepMm. Начало и конец не пробуются.
+    // Короче двух шагов — середина. Ни одна проба не попала в стену — int.MaxValue.
     internal static int AxisGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
-        double mid = (line.AlongMin + line.AlongMax) * 0.5;
-        double? feet = NearestAxisHit(line, mid, line.Perpendicular, walls);
-        return feet is null ? int.MaxValue : (int)UnitManager.FootToWholeMm(feet.Value);
+        double lengthFt = line.AlongMax - line.AlongMin;
+        double stepFt = UnitManager.MmToFoot(DimensionThresholds.WallGapSampleStepMm);
+        double? nearest = null;
+
+        if (lengthFt >= stepFt * 2)
+        {
+            for (double along = line.AlongMin + stepFt; along < line.AlongMax - ParallelEpsilon; along += stepFt)
+            {
+                double? hit = NearestAxisHit(line, along, line.Perpendicular, walls);
+                if (hit is null || (nearest is not null && hit >= nearest))
+                {
+                    continue;
+                }
+
+                nearest = hit;
+            }
+        }
+        else
+        {
+            double mid = (line.AlongMin + line.AlongMax) * 0.5;
+            nearest = NearestAxisHit(line, mid, line.Perpendicular, walls);
+        }
+
+        return nearest is null ? int.MaxValue : (int)UnitManager.FootToWholeMm(nearest.Value);
     }
 
     private static (bool FreezeMin, bool FreezeMax) FrozenEnds(

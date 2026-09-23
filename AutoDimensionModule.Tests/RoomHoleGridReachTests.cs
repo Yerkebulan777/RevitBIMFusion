@@ -273,6 +273,40 @@ public class RoomHoleGridReachTests
     }
 
     [Fact]
+    public void AxisGapMmTakesMinimumInteriorStation()
+    {
+        // Стыки шага 1500 мм на линии [0, 10] футов. Ближняя стена только у дальнего стыка.
+        RoomHoleGridReach.Axis far = new(new XYZ(-1, 6, 0), new XYZ(1, 0, 0), 8, 0);
+        RoomHoleGridReach.Axis near = new(new XYZ(9, 2, 0), new XYZ(1, 0, 0), 1.5, 0);
+
+        int gapMm = RoomHoleGridReach.AxisGapMm(Line(), [far, near]);
+
+        Assert.Equal(610, gapMm);
+    }
+
+    [Fact]
+    public void AxisGapMmIgnoresEndpoints()
+    {
+        RoomHoleGridReach.Axis atStart = new(new XYZ(-0.2, 1, 0), new XYZ(1, 0, 0), 0.5, 0);
+
+        int gapMm = RoomHoleGridReach.AxisGapMm(Line(), [atStart, HorizontalWall(6)]);
+
+        Assert.Equal(1829, gapMm);
+    }
+
+    [Fact]
+    public void AxisGapMmOnShortLineUsesMiddle()
+    {
+        // 6 футов короче 3000 мм: середина, не стык 1500 мм, где стена ближе.
+        RoomHoleGridReach.Axis atMiddle = new(new XYZ(-1, 6, 0), new XYZ(1, 0, 0), 5, 0);
+        RoomHoleGridReach.Axis atStep = new(new XYZ(4.5, 2, 0), new XYZ(1, 0, 0), 2, 0);
+
+        int gapMm = RoomHoleGridReach.AxisGapMm(Line(alongMax: 6), [atMiddle, atStep]);
+
+        Assert.Equal(1829, gapMm);
+    }
+
+    [Fact]
     public void AxisGapMmIsMaxWhenNoWall()
     {
         int gapMm = RoomHoleGridReach.AxisGapMm(Line(), []);
