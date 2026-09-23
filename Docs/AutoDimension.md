@@ -12,7 +12,7 @@
 | **04 Gap** | `RoomFinishGapCloser.Close` |
 | **05 Merge** | `MergeInsideRoom` |
 | **06 Offset** | `ApplyOffset` |
-| **07 Extend** | `RoomLineWallExtender.Extend` |
+| **07 Extend** | `RoomLineWallExtender.Extend` — концы линий помещений дотянуты до поперечной стены или оси |
 | **08 Cross** | `RoomLineMerger.Merge` |
 | **09 Nested** | фильтр 5.1 |
 | **10 Holes** | фильтр 5.2, `RoomHolePairResolver.Apply` |
