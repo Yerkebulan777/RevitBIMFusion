@@ -85,19 +85,18 @@ internal static class RoomBoundaryCollector
         List<DimLine> bridged = RoomFinishGapCloser.Close(roomFinish);
 
         // Жадный merge внутри комнаты, только коллинеарная склейка (перпендикулярные углы
-        // не дотягиваются). Чисто Invisible остаются и снимаются по длине (`Invisible always`)
-        // — после геометрического фильтра.
+        // не дотягиваются). Отсев длины — сразу после, в RoomBoundaryFilter.
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom(bridged);
         state.Finish.AddRange(roomFinish);
         state.Gapped.AddRange(bridged);
-        state.LocalMerged.AddRange(merged);
+        state.LocalMerged.AddRange(RoomBoundaryFilter.DropBelowPreMerge(merged));
     }
 
     // Обход IFC-петель: (0) закрытие разрывов (вставка / угол / середина) до ElementId;
     // (1) тесселляция + полигон (площадь → внешний = max |area|); RegisterRoomPolygon;
     // (2) квадрат 150×150 мм на секущей плана (View Range Cut Plane), центр = середина
     // → видимый элемент OST_Walls / OST_StructuralColumns (кэш прогона).
-    // Без ElementId длиннее порога сбора → Invisible.
+    // Без ElementId → Invisible. Короткие хорды доходят до склейки; отсев длины — после неё.
     private static void ProcessRoom(CollectState state, Room room, SpatialElementBoundaryOptions boundaryOptions)
     {
         var roomRef = new RoomRef(
@@ -117,12 +116,6 @@ internal static class RoomBoundaryCollector
             {
                 IList<XYZ> points = curve.Tessellate();
                 AppendPolygonPoints(points, polygon);
-
-                if (UnitManager.FootToWholeMm(curve.ApproximateLength) <= DimensionThresholds.PreMergeMinSegmentLengthMm)
-                {
-                    continue;
-                }
-
                 curves.Add((points, curve.Evaluate(0.5, true)));
             }
 
@@ -160,6 +153,8 @@ internal static class RoomBoundaryCollector
             GeometryHelper.RegisterRoomPolygon(room, polygonLoops);
         }
 
+        double minChord = state.View.Document.Application.ShortCurveTolerance;
+
         for (int idx = 0; idx < loopBuffers.Count; idx++)
         {
             (List<(IList<XYZ> Points, XYZ Midpoint)> curves, _, _) = loopBuffers[idx];
@@ -172,8 +167,8 @@ internal static class RoomBoundaryCollector
                 ElementId resolvedId = state.Probe.Resolve(midpoint, points);
                 BoundaryWeight weight = ResolveWeight(state, resolvedId, isHole);
 
-                // 03 DIM Finish показывает грань как есть — отсева по видимости на сборе нет.
-                AddSegments(roomRef, resolvedId, weight, points, state.Segments);
+                // 03 DIM Finish показывает грань как есть — отсева по видимости и длине на сборе нет.
+                AddSegments(roomRef, resolvedId, weight, points, minChord, state.Segments);
             }
         }
     }
@@ -212,15 +207,22 @@ internal static class RoomBoundaryCollector
     }
 
 
-    // Тесселированная кривая контура → линейные сегменты.
-    private static void AddSegments(RoomRef room, ElementId elementId, BoundaryWeight weight, IList<XYZ> points, List<RoomBoundarySegment> segments)
+    // Тесселированная кривая контура → линейные сегменты. Короче ShortCurveTolerance
+    // нельзя отдать в CreateBound; порог 100 мм здесь не применяется.
+    private static void AddSegments(
+        RoomRef room,
+        ElementId elementId,
+        BoundaryWeight weight,
+        IList<XYZ> points,
+        double minChord,
+        List<RoomBoundarySegment> segments)
     {
         for (int idx = 0; idx < points.Count - 1; idx++)
         {
             XYZ start = points[idx];
             XYZ end = points[idx + 1];
 
-            if (UnitManager.FootToWholeMm(start.DistanceTo(end)) <= DimensionThresholds.PreMergeMinSegmentLengthMm)
+            if (start.DistanceTo(end) < minChord)
             {
                 continue;
             }
