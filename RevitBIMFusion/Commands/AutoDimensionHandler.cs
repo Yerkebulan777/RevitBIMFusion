@@ -132,7 +132,7 @@ public sealed class DimExtraVisibilityHandler() : DimStyleVisibilityHandler(DimL
 
 public sealed class DimDimensionsVisibilityHandler() : DimStyleVisibilityHandler(DimStyleToggle.FlipDimensions);
 
-public sealed class DimOnlyDimensionsHandler() : DimStyleVisibilityHandler(DimStyleToggle.HideExceptDimensions);
+public sealed class DimOnlyDimensionsHandler() : DimStyleVisibilityHandler(DimStyleToggle.HideLines);
 
 internal static class DimVisibilityHandlers
 {

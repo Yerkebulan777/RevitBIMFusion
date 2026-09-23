@@ -35,25 +35,8 @@ public static class DimStyleToggle
             }
         }, out message);
 
-    public static Result HideExceptDimensions(Document doc, View view, out string message)
-        => InTransaction(doc, "DIM only dimensions", () =>
-        {
-            Category dimensions = Dimensions(doc);
-            foreach (Category category in doc.Settings.Categories)
-            {
-                if (!category.Id.Equals(dimensions.Id))
-                {
-                    TrySet(view, category.Id, hide: true);
-                }
-            }
-
-            foreach (Category sub in Lines(doc).SubCategories)
-            {
-                TrySet(view, sub.Id, hide: true);
-            }
-
-            SetShown(view, dimensions, true);
-        }, out message);
+    public static Result HideLines(Document doc, View view, out string message)
+        => InTransaction(doc, "DIM hide lines", () => SetShown(view, Lines(doc), false), out message);
 
     private static Result InTransaction(Document doc, string name, Action body, out string message)
     {

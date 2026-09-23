@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Ribbon **AUTODIM** runs the full plan (H/V dialog, dimensions, hidden snapshots `01`…`12` and `15 DIM Text`). Buttons **01**…**12** toggle those line styles. **14 Dims** toggles the Dimensions category together with the text-frame rectangles (`15 DIM Text`); AUTODIM shows the category before creating dimensions. **Only Dims** hides every other category on the view. The former **13 Cull** layer is removed on the next run.
+- Ribbon **AUTODIM** runs the full plan (H/V dialog, dimensions, hidden snapshots `01`…`12` and `15 DIM Text`). Buttons **01**…**12** toggle those line styles. **14 Dims** toggles the Dimensions category together with the text-frame rectangles (`15 DIM Text`); AUTODIM shows the category before creating dimensions. **Only Dims** hides the Lines category on the view. The former **13 Cull** layer is removed on the next run.
 - Comprehensive test coverage for pure planar geometry and vector predicates.
 - WiX 4 per-user MSI (`Installer/`): one signed package per Revit year (`Release.Rxx` → `Output/ru-RU/RevitBIMFusion-*-Revit<year>.msi`), side by side.
 
