@@ -122,6 +122,7 @@ public static class PlanDimensionCoordinator
                     () => TransactionHelper.CreateTransaction(doc, "Create Dimensions", () =>
                     {
                         DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: _createCleanup);
+                        DimStyleToggle.SetShown(view, DimStyleToggle.Dimensions(doc), shown: true);
                         _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.HorizontalType);
                         _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.VerticalType);
 

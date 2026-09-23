@@ -75,8 +75,13 @@ public sealed class AutoDimensionHandler : IApplicationCommandHandler
     }
 }
 
-public class DimStyleVisibilityHandler(string _styleName) : IApplicationCommandHandler
+public class DimStyleVisibilityHandler(Func<Document, Category?> category) : IApplicationCommandHandler
 {
+    protected DimStyleVisibilityHandler(string styleName)
+        : this(doc => DimStyleToggle.LineStyle(doc, styleName))
+    {
+    }
+
     public Result Execute(ExternalCommandData commandData, out string message)
     {
         UIDocument? uidoc = ActiveDocumentHelper.GetActiveDocumentOrNull(commandData.Application);
@@ -86,7 +91,7 @@ public class DimStyleVisibilityHandler(string _styleName) : IApplicationCommandH
             return Result.Failed;
         }
 
-        return DimStyleToggle.FlipLine(uidoc.Document, view, _styleName, out message);
+        return DimStyleToggle.Flip(uidoc.Document, view, category, out message);
     }
 }
 
@@ -118,6 +123,8 @@ public sealed class DimCullVisibilityHandler() : DimStyleVisibilityHandler(DimLi
 
 public sealed class DimTextVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Text);
 
+public sealed class DimDimensionsVisibilityHandler() : DimStyleVisibilityHandler(DimStyleToggle.Dimensions);
+
 internal static class DimVisibilityHandlers
 {
     private static readonly Dictionary<Type, Func<IApplicationCommandHandler>> _map = new()
@@ -136,6 +143,7 @@ internal static class DimVisibilityHandlers
         [typeof(DimExtraVisibilityHandler)] = static () => new DimExtraVisibilityHandler(),
         [typeof(DimCullVisibilityHandler)] = static () => new DimCullVisibilityHandler(),
         [typeof(DimTextVisibilityHandler)] = static () => new DimTextVisibilityHandler(),
+        [typeof(DimDimensionsVisibilityHandler)] = static () => new DimDimensionsVisibilityHandler(),
     };
 
     public static bool TryResolve(Type type, out IApplicationCommandHandler handler)

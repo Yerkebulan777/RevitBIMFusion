@@ -20,6 +20,7 @@
 | **12 Extra** | фильтр 5.4 |
 | **13 Cull** | фильтр 5.5 |
 | **14 Text** | контур эталона размерного текста при создании размера |
+| **15 Dims** | категория «Размеры» на виде (не подкатегория линий); AUTODIM перед созданием размеров её показывает |
 
 `WallGapMm` и привязка Id линию не двигают — отдельного слоя нет. Предыдущие снимки `01`…`14` и старые `11 DIM *` снимаются. Существующие линейные размеры снимаются сразу после CutZ. Room Bounding не включается. Линии периметра и помещений — один record `DimLine`: комнаты держат ось и сегменты, периметр — `Geometry` после `CreateBound` / `CreateOffset`. В логе у каждой линии номер, создание или изменение и ElementId `DetailLine`.
 
@@ -49,7 +50,7 @@
 3. Помещения целиком: Finish → Gap → RoomMerge → Offset → Extend → CrossMerge → Holes → Shared → Nested → Extra → Cull → Attach Id
 4. TX линий: снятие прошлых снимков, рисунок 01…13, слои скрыты
 5. `TransactionGroup` AUTODIM
-   └── TX Create: снятие `11 DIM *` и прошлого `14 DIM Text` → `DIM_LEADER = 1` → `CreateDimensionsInOrder` → контур `14 DIM Text`, слой скрыт
+   └── TX Create: снятие `11 DIM *` и прошлого `14 DIM Text` → показ категории «Размеры» → `DIM_LEADER = 1` → `CreateDimensionsInOrder` → контур `14 DIM Text`, слой скрыт
    └── Snapshot + `LabelBatchLayout` вне TX
    └── TX Apply: только `TextPosition`
    └── `Assimilate`; выделение элементов периметра

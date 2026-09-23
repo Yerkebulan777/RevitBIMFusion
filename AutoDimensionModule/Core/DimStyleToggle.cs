@@ -6,25 +6,27 @@ namespace AutoDimensionModule.Core;
 
 public static class DimStyleToggle
 {
-    public static Result FlipLine(Document doc, View view, string styleName, out string message)
+    public static Result Flip(Document doc, View view, Func<Document, Category?> resolve, out string message)
     {
         bool committed = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
         {
             DimLineStyles.EnsureAll(doc);
-            Category? category = FindLineStyle(doc, styleName);
-            if (category is not null)
+            if (resolve(doc) is Category category)
             {
                 SetShown(view, category, !IsShown(view, category));
             }
         });
-        message = committed ? string.Empty : "Не удалось переключить видимость линий.";
+        message = committed ? string.Empty : "Не удалось переключить видимость слоя.";
         return committed ? Result.Succeeded : Result.Failed;
     }
+
+    public static Category Dimensions(Document doc)
+        => doc.Settings.Categories.get_Item(BuiltInCategory.OST_Dimensions);
 
     internal static void SetShown(View view, Category category, bool shown)
         => TrySet(VisibilityOwner(view, category.Id), category.Id, hide: !shown);
 
-    private static Category? FindLineStyle(Document doc, string styleName)
+    public static Category? LineStyle(Document doc, string styleName)
     {
         Category lines = doc.Settings.Categories.get_Item(BuiltInCategory.OST_Lines);
         CategoryNameMap subCategories = lines.SubCategories;
