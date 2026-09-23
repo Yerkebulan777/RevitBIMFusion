@@ -142,23 +142,23 @@ internal static class DimensionThresholds
     public const double RoomOffsetBaseRightOrBelowMm = 500.0;
     // Базовое смещение для левой или верхней грани.
     public const double RoomOffsetBaseLeftOrAboveMm = 250.0;
-    // Шаг поправки смещения помещения.
+    // Поправка −50 / +50 мм по изопериметрической площади.
     public const double RoomOffsetDeltaMm = 50.0;
-    // Длина грани для увеличения смещения.
-    public const double RoomOffsetLongLineLengthMm = 3000.0;
-    // Длина грани для уменьшения смещения.
-    public const double RoomOffsetShortLineLengthMm = 1000.0;
     // Изопериметрическая площадь для уменьшения смещения.
     public const double RoomOffsetSmallAreaM2 = 5.0;
-    // Изопериметрическая площадь для увеличения смещения.
+    // Изопериметрическая площадь для поправки +50 мм.
     public const double RoomOffsetMediumAreaM2 = 10.0;
+    // Изопериметрическая площадь для поправки +100 мм.
+    public const double RoomOffsetLargeAreaM2 = 15.0;
+    // Поправка offset для площади больше 15 м².
+    public const double RoomOffsetLargeCorrectionMm = 100.0;
     // Шаг поиска точки внутри помещения.
     public const double RoomInteriorStepMm = 50.0;
     // Смещение тестовой точки от границы помещения.
     public const double RoomPolygonProbeMm = 150.0;
 
 
-    public static double ResolveRoomOffsetMm(double isoperimetricAreaM2, double faceLengthMm, double inwardNormalX, double inwardNormalY)
+    public static double ResolveRoomOffsetMm(double isoperimetricAreaM2, double inwardNormalX, double inwardNormalY)
     {
         bool rightOrBelow = inwardNormalX > 0 || inwardNormalY < 0;
         double baseOffsetMm = rightOrBelow ? RoomOffsetBaseRightOrBelowMm : RoomOffsetBaseLeftOrAboveMm;
@@ -168,24 +168,16 @@ internal static class DimensionThresholds
         {
             correctionMm -= RoomOffsetDeltaMm;
         }
-
-        if (isoperimetricAreaM2 > RoomOffsetMediumAreaM2)
+        else if (isoperimetricAreaM2 > RoomOffsetLargeAreaM2)
+        {
+            correctionMm += RoomOffsetLargeCorrectionMm;
+        }
+        else if (isoperimetricAreaM2 > RoomOffsetMediumAreaM2)
         {
             correctionMm += RoomOffsetDeltaMm;
         }
 
-        if (faceLengthMm > RoomOffsetLongLineLengthMm)
-        {
-            correctionMm += RoomOffsetDeltaMm;
-        }
-
-        if (faceLengthMm < RoomOffsetShortLineLengthMm)
-        {
-            correctionMm -= RoomOffsetDeltaMm;
-        }
-
-        double offsetMm = baseOffsetMm + correctionMm;
-        return offsetMm;
+        return baseOffsetMm + correctionMm;
     }
 
     // Δperp-порог пары merge по средней длине двух линий: ступени 300 / 500 / 1000 мм.

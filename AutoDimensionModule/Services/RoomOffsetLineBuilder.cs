@@ -31,7 +31,7 @@ internal static class RoomOffsetLineBuilder
         return built;
     }
 
-    // Табличный inward-offset после merge: площадь — max среди Rooms, длина — всей линии.
+    // Табличный inward-offset после merge: max IsoperimetricAreaFtSq среди Rooms.
     public static List<DimLine> ApplyOffset(
         IReadOnlyList<DimLine> lines,
         IReadOnlyList<RoomHoleGridReach.Axis> walls)
@@ -52,9 +52,8 @@ internal static class RoomOffsetLineBuilder
     {
         double maxIsoperimetricAreaFtSq = line.Rooms.Max(static room => room.IsoperimetricAreaFtSq);
         double isoperimetricAreaM2 = UnitManager.FootSqToMeterSq(maxIsoperimetricAreaFtSq);
-        double lengthMm = UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
         XYZ normal = line.Perpendicular;
-        return DimensionThresholds.ResolveRoomOffsetMm(isoperimetricAreaM2, lengthMm, normal.X, normal.Y);
+        return DimensionThresholds.ResolveRoomOffsetMm(isoperimetricAreaM2, normal.X, normal.Y);
     }
 
     private static bool TryBuildFinishLine(
