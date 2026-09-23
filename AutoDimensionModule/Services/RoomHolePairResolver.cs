@@ -35,16 +35,23 @@ internal static class RoomHolePairResolver
         var winnerByIndex = new Dictionary<int, DimLine>(pairs.Count);
         var loserIndices = new HashSet<int>();
 
-        if (pairs.Count > 0)
+        // Победитель — DimLineScore. Ничья — обе линии победители, обе дотягиваются.
+        foreach ((int left, int right) in pairs)
         {
-            foreach ((int left, int right) in pairs)
+            int compare = DimLineScore.Compare(lines[left].Score, lines[right].Score);
+            Settle(left, compare >= 0);
+            Settle(right, compare <= 0);
+        }
+
+        void Settle(int index, bool wins)
+        {
+            if (wins)
             {
-                bool leftWins = CompareWinner(lines[left], lines[right]) <= 0;
-                int winnerIndex = leftWins ? left : right;
-                int loserIndex = leftWins ? right : left;
-                DimLine winner = lines[winnerIndex];
-                winnerByIndex[winnerIndex] = ExtendWinner(winner, targets);
-                _ = loserIndices.Add(loserIndex);
+                winnerByIndex[index] = ExtendWinner(lines[index], targets);
+            }
+            else
+            {
+                _ = loserIndices.Add(index);
             }
         }
 
@@ -87,7 +94,7 @@ internal static class RoomHolePairResolver
             double lengthFt = line.AlongMax - line.AlongMin;
             double lengthMm = UnitManager.FootToWholeMm(lengthFt);
             infoByIndex[index] = new HoleLineInfo(
-                CollectElementIds(line),
+                line.BoundaryElementIds,
                 lengthMm,
                 line.Dominant);
         }
@@ -192,79 +199,7 @@ internal static class RoomHolePairResolver
         lenDiffMm = Math.Abs(leftInfo.LengthMm - rightInfo.LengthMm);
 
         return leftInfo.Dominant.Room.Id == rightInfo.Dominant.Room.Id
-            || perpGapMm <= DimensionThresholds.RoomHolePairMaxPerpMm;
-    }
-
-    private static HashSet<ElementId> CollectElementIds(DimLine line)
-    {
-        var ids = new HashSet<ElementId>();
-
-        foreach (RoomBoundarySegment segment in line.Segments)
-        {
-            if (segment.BoundaryElementId != ElementId.InvalidElementId)
-            {
-                _ = ids.Add(segment.BoundaryElementId);
-            }
-        }
-
-        return ids;
-    }
-
-    // Короче побеждает. При равной длине — больший WallGapMm. Ничья — середина ниже, затем левее.
-    private static int CompareWinner(DimLine left, DimLine right)
-    {
-        double leftLengthMm = UnitManager.FootToWholeMm(left.AlongMax - left.AlongMin);
-        double rightLengthMm = UnitManager.FootToWholeMm(right.AlongMax - right.AlongMin);
-        int lengthCompare = leftLengthMm.CompareTo(rightLengthMm);
-
-        if (lengthCompare != 0)
-        {
-            return lengthCompare;
-        }
-
-        if (left.WallGapMm != right.WallGapMm)
-        {
-            return right.WallGapMm.CompareTo(left.WallGapMm);
-        }
-
-        return CompareMidpoint(left, right, UnitManager.MmToFoot(1.0));
-    }
-
-    private static int CompareMidpoint(DimLine left, DimLine right, double tieFt)
-    {
-        XYZ leftMid = Midpoint(left);
-        XYZ rightMid = Midpoint(right);
-        double yDelta = leftMid.Y - rightMid.Y;
-
-        if (yDelta < -tieFt)
-        {
-            return -1;
-        }
-
-        if (yDelta > tieFt)
-        {
-            return 1;
-        }
-
-        double xDelta = leftMid.X - rightMid.X;
-
-        if (xDelta < -tieFt)
-        {
-            return -1;
-        }
-
-        if (xDelta > tieFt)
-        {
-            return 1;
-        }
-
-        return 0;
-    }
-
-    private static XYZ Midpoint(DimLine line)
-    {
-        RoomLineCornerJoin.AxisSpan span = SpanOf(line);
-        return RoomLineCornerJoin.PointAt(span, (span.AlongMin + span.AlongMax) * 0.5);
+            || perpGapMm <= DimensionThresholds.FilterPairMaxPerpMm;
     }
 
     // Дотяг победителя — только AlongMin/AlongMax. Правило концов — RoomHoleGridReach.ResolveEnds.

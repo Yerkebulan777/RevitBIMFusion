@@ -90,7 +90,10 @@ internal static class DimensionThresholds
     // Max |Δperp| чтобы два соседних ребра IFC считать коллинеарными при зазоре < IfcLoopGapMm.
     public const double IfcLoopCollinearPerpMm = 50.0;
 
-    // ── Стадия 07 / шаг 5: 5.2 Shared → 5.3 Nested → 5.4 Extra малой → 5.5 длина-вес ──
+    // ── Шаг 5: 5.3 Nested → 5.1 Holes → 5.2 Shared → 5.4 Extra малой → 5.5 длина-вес ──
+
+    // 5.1, 5.2, 5.4: |среднее нормированных разниц| DimLineScore меньше доли — ничья, остаются обе.
+    public const double DimLineScoreTieShare = 0.02;
 
     // 5.5 Min длина линии по весу — после 5.2–5.4.
     // Insulation не в таблице (порог 0). Invisible — PositiveInfinity, отсекается всегда.
@@ -104,18 +107,16 @@ internal static class DimensionThresholds
     // 5.2 Shared: длиннее порога не дубль (реальная сторона большого помещения).
     public const double SharedBoundaryKeepLengthMm = 5000.0;
     // 5.2 Shared и 5.4 дубль Main на Large: допуск совпадения длин.
-    public const double SharedBoundaryLengthToleranceMm = 300.0;
-    // 5.3 Nested: поперечный зазор той же стороны. 1500 и больше не склеиваются.
-    public const double NestedCoverMaxGapMm = 1500.0;
-    // 5.3 Nested: продольный допуск выступания вложенной линии за пределы покрывающей (300 мм).
-    public const double NestedCoverAlongToleranceMm = 300.0;
+    // 5.3 Nested: продольный допуск выступания вложенной линии за пределы покрывающей.
+    public const double FilterLengthToleranceMm = 300.0;
+    // 5.1 Holes: max |Δperp| пары без общей комнаты.
+    // 5.3 Nested: max поперечный зазор той же стороны.
+    public const double FilterPairMaxPerpMm = 1500.0;
     // 5.4 Extra: Extra внутри встречной покрывающей.
     public const double NestedSameElementsMaxGapMm = 3000.0;
 
     // Множитель CollinearGapMm для пар merge с участием RoomHole (шаг 2).
     public const double HoleCollinearMergeGap = 3000;
-    // Max |Δperp| для hole-пары без общей комнаты (шаг 7).
-    public const double RoomHolePairMaxPerpMm = 1500.0;
     // Шаги 7/3, дотяг конца RoomHole: Grid в пределах порога — цель, даже если стена ближе;
     // дальше порога — ближайшая из Grid и стены ≥ 100 мм (стена дальше Grid → Grid). Порога
     // дальности нет: шахта/колонна привязывается к ближайшей перпендикулярной цели.
@@ -189,14 +190,14 @@ internal static class DimensionThresholds
     }
 
     // 5.3 Nested: проверка покрытия отрезка [innerMin, innerMax] отрезком [coverMin, coverMax]
-    // вдоль оси с допуском выступания торцов ≤ NestedCoverAlongToleranceMm (300 мм).
+    // вдоль оси с допуском выступания торцов ≤ FilterLengthToleranceMm (300 мм).
     // Покрывающая линия должна быть не короче вложенной, и отрезки должны фактически перекрываться.
     public static bool IsInsideCoverAlongMm(
         double coverMinMm,
         double coverMaxMm,
         double innerMinMm,
         double innerMaxMm,
-        double toleranceMm = NestedCoverAlongToleranceMm) =>
+        double toleranceMm = FilterLengthToleranceMm) =>
         coverMaxMm - coverMinMm >= innerMaxMm - innerMinMm
         && coverMinMm - innerMinMm <= toleranceMm
         && innerMaxMm - coverMaxMm <= toleranceMm

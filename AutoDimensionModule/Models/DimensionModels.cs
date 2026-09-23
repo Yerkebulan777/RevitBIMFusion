@@ -60,6 +60,15 @@ internal sealed record DimLine(XYZ Direction, XYZ Perpendicular, double AlongMin
     public IReadOnlyList<RoomRef> Rooms => ResolveRooms(Segments, Dominant);
     internal double MaterialLength => ResolveMaterialLength(Segments);
 
+    internal HashSet<ElementId> BoundaryElementIds => ResolveBoundaryElementIds(Segments);
+
+    internal DimLineScore Score => new(
+        (int)BoundaryWeight.Invisible + 1 - (int)Weight,
+        WallGapMm,
+        BoundaryElementIds.Count,
+        UnitManager.FootToWholeMm(AlongMax - AlongMin),
+        Rooms.Average(static room => room.IsoperimetricAreaFtSq));
+
     internal Line RequireGeometry()
         => Geometry
            ?? throw new InvalidOperationException("Perimeter DimLine must keep Geometry from CreateBound/CreateOffset.");
@@ -116,6 +125,21 @@ internal sealed record DimLine(XYZ Direction, XYZ Perpendicular, double AlongMin
         }
 
         return rooms;
+    }
+
+    private static HashSet<ElementId> ResolveBoundaryElementIds(IReadOnlyList<RoomBoundarySegment> segments)
+    {
+        var ids = new HashSet<ElementId>();
+
+        foreach (RoomBoundarySegment segment in segments)
+        {
+            if (segment.BoundaryElementId != ElementId.InvalidElementId)
+            {
+                _ = ids.Add(segment.BoundaryElementId);
+            }
+        }
+
+        return ids;
     }
 
     private static double ResolveMaterialLength(IReadOnlyList<RoomBoundarySegment> segments)

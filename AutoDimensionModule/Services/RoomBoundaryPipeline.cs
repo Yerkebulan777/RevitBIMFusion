@@ -28,13 +28,18 @@ internal static class RoomBoundaryPipeline
         lines = RoomHolePairResolver.WithWallGaps(lines, holeTargets.Walls);
         DimLineJournal.Snap(DimLineStyles.CrossMerge, lines);
 
+        lines = RoomBoundaryFilter.MergeNested(lines, holeTargets.Walls);
+        DimLineJournal.Snap(DimLineStyles.Nested, lines);
+
         lines = RoomHolePairResolver.Apply(lines, holeTargets);
         lines = RoomHolePairResolver.WithWallGaps(lines, holeTargets.Walls);
+        // Дотянутый победитель пары поглощает линии той же стороны, которые теперь покрывает.
+        lines = RoomBoundaryFilter.MergeNested(lines, holeTargets.Walls);
         DimLineJournal.Snap(DimLineStyles.Holes, lines);
 
         lines = DimensionRunProfile.Time(
             "RoomBoundaryFilter",
-            () => RoomBoundaryFilter.Apply(lines, holeTargets.Walls));
+            () => RoomBoundaryFilter.Apply(lines));
 
         return DimensionRunProfile.Time(
             "RoomLineDimensionIdCollector",

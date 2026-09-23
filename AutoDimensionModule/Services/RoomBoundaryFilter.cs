@@ -15,28 +15,33 @@ internal static class RoomBoundaryFilter
         Extra,
     }
 
-    private static readonly double _sharedLengthTolerance = UnitManager.MmToFoot(DimensionThresholds.SharedBoundaryLengthToleranceMm);
+    private static readonly double _sharedLengthTolerance = UnitManager.MmToFoot(DimensionThresholds.FilterLengthToleranceMm);
 
-    // Стадия 07 после hole-пар. Каждый проход — один пункт шага 5, без общей победы.
-    // 5.2 Shared → 5.3 Nested (склейка той же стороны) → 5.4 Extra малой комнаты → 5.5 длина/вес.
-    public static List<DimLine> Apply(
-        IReadOnlyList<DimLine> holeResolvedLines,
+    // 5.3 Nested: до пар отверстий 5.1 и ещё раз после дотяга их победителей.
+    public static List<DimLine> MergeNested(
+        IReadOnlyList<DimLine> lines,
         IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    {
+        LineFacts[] facts = Snapshot(lines);
+        var drop = new bool[facts.Length];
+        double nestedPadFt = UnitManager.MmToFoot(DimensionThresholds.FilterPairMaxPerpMm);
+
+        MergeNestedSameSide(facts, drop, BuildNestedIndex(facts, nestedPadFt), nestedPadFt, walls);
+        return Kept(facts, drop);
+    }
+
+    // После hole-пар. Каждый проход — один пункт шага 5; победителя пары выбирает DimLineScore.
+    // 5.2 Shared → 5.4 Extra малой комнаты → 5.5 длина/вес.
+    public static List<DimLine> Apply(IReadOnlyList<DimLine> holeResolvedLines)
     {
         LineFacts[] facts = Snapshot(holeResolvedLines);
         var drop = new bool[facts.Length];
         Dictionary<ElementId, List<int>> byBoundaryElement = BuildBoundaryElementIndex(facts);
-        double nestedPadFt = UnitManager.MmToFoot(DimensionThresholds.NestedCoverMaxGapMm);
-        PlanXyIndex nestedIndex = BuildNestedIndex(facts, nestedPadFt);
 
         DropSharedLargeDuplicates(facts, drop, byBoundaryElement);
         DimLineJournal.Snap(DimLineStyles.Shared, Kept(facts, drop));
-        MergeNestedSameSide(facts, drop, nestedIndex, nestedPadFt, walls);
-        DimLineJournal.Snap(DimLineStyles.Nested, Kept(facts, drop));
-        byBoundaryElement = BuildBoundaryElementIndex(facts);
         double extraPadFt = UnitManager.MmToFoot(DimensionThresholds.NestedSameElementsMaxGapMm);
-        nestedIndex = BuildNestedIndex(facts, extraPadFt);
-        DropSmallRoomExtras(facts, drop, byBoundaryElement, nestedIndex, extraPadFt);
+        DropSmallRoomExtras(facts, drop, byBoundaryElement, BuildNestedIndex(facts, extraPadFt), extraPadFt);
         DimLineJournal.Snap(DimLineStyles.Extra, Kept(facts, drop));
         DropShortByWeight(facts, drop);
         List<DimLine> kept = Kept(facts, drop);
@@ -116,7 +121,7 @@ internal static class RoomBoundaryFilter
     }
 
     // 5.2 Shared: встречные, та же стена, та же длина. Только большие помещения.
-    // Малые не трогаем — их ряд выбирает 5.4. Победитель: больше iso, затем длиннее, затем WallGapMm.
+    // Малые не трогаем — их ряд выбирает 5.4. Победитель — DimLineScore, ничья оставляет обе.
     private static void DropSharedLargeDuplicates(
         LineFacts[] facts,
         bool[] drop,
@@ -176,25 +181,7 @@ internal static class RoomBoundaryFilter
                     continue;
                 }
 
-                if (LosesByLargerIsoperimetricAreaThenLength(
-                    line.AreaSum,
-                    line.LengthMm,
-                    sibling.AreaSum,
-                    sibling.LengthMm))
-                {
-                    return true;
-                }
-
-                if (LosesByLargerIsoperimetricAreaThenLength(
-                    sibling.AreaSum,
-                    sibling.LengthMm,
-                    line.AreaSum,
-                    line.LengthMm))
-                {
-                    continue;
-                }
-
-                if (line.Line.WallGapMm < sibling.Line.WallGapMm)
+                if (DimLineScore.Compare(sibling.Score, line.Score) > 0)
                 {
                     return true;
                 }
@@ -204,7 +191,7 @@ internal static class RoomBoundaryFilter
         return false;
     }
 
-    // 5.3 Nested: короткую поглощает самая длинная линия, которая сама её покрывает (зазор < 1500 мм).
+    // 5.3 Nested: короткую поглощает самая длинная линия, которая сама её покрывает (зазор ≤ 1500 мм).
     // Если эта линия поглощена более длинной, которая короткую не покрывает, короткая остаётся.
     private static void MergeNestedSameSide(
         LineFacts[] facts,
@@ -316,7 +303,7 @@ internal static class RoomBoundaryFilter
 
         double perpGapMm = UnitManager.FootToWholeMm(Math.Abs(perpOffset - coverGeom.PerpOffset));
         return IsInsideCoverAlong(coverGeom.AlongMin, coverGeom.AlongMax, alongMin, alongMax)
-            && perpGapMm < DimensionThresholds.NestedCoverMaxGapMm;
+            && perpGapMm <= DimensionThresholds.FilterPairMaxPerpMm;
     }
 
     private static bool IsInsideCoverAlong(
@@ -546,27 +533,13 @@ internal static class RoomBoundaryFilter
         return inside;
     }
 
+    // Роли решают сразу: Extra уступает не-Extra, дубль Main на Large снимается.
+    // Две Extra — DimLineScore, ничья оставляет обе.
     private static bool LosesBySmallRoomCapacity(LineFacts line, LineFacts other, bool sameLength)
     {
         if (line.Side == SideKind.Extra)
         {
-            if (other.Side != SideKind.Extra)
-            {
-                return true;
-            }
-
-            double isoDelta = other.IsoFt - line.IsoFt;
-            if (Math.Abs(isoDelta) > 1e-9)
-            {
-                return isoDelta < 0;
-            }
-
-            if (other.LengthMm != line.LengthMm)
-            {
-                return other.LengthMm > line.LengthMm;
-            }
-
-            return line.Line.WallGapMm < other.Line.WallGapMm;
+            return other.Side != SideKind.Extra || DimLineScore.Compare(other.Score, line.Score) > 0;
         }
 
         return line.Side == SideKind.Large && other.Side == SideKind.Main && sameLength;
@@ -590,44 +563,23 @@ internal static class RoomBoundaryFilter
         }
     }
 
-    private static bool LosesByLargerIsoperimetricAreaThenLength(
-        double isoperimetricArea,
-        double lengthMm,
-        double otherIsoperimetricArea,
-        double otherLengthMm)
-    {
-        double isoperimetricDelta = otherIsoperimetricArea - isoperimetricArea;
-        if (Math.Abs(isoperimetricDelta) > 1e-9)
-        {
-            return isoperimetricDelta > 0;
-        }
-
-        return otherLengthMm > lengthMm;
-    }
-
     private sealed class LineFacts
     {
         public LineFacts(DimLine line)
         {
             Line = line;
-            LengthMm = UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
-            IReadOnlyList<RoomRef> rooms = line.Rooms;
-            RoomCount = rooms.Count;
-            AreaSum = rooms.Sum(static room => room.IsoperimetricAreaFtSq);
-            RoomBoundarySegment dominant = line.Dominant;
-            RoomId = dominant.Room.Id;
-            IsoFt = dominant.Room.IsoperimetricAreaFtSq;
-            Side = UnitManager.FootSqToMeterSq(IsoFt) < DimensionThresholds.SmallRoomAreaM2
+            Score = line.Score;
+            RoomRef dominantRoom = line.Dominant.Room;
+            RoomId = dominantRoom.Id;
+            Side = UnitManager.FootSqToMeterSq(dominantRoom.IsoperimetricAreaFtSq) < DimensionThresholds.SmallRoomAreaM2
                 ? SideKind.Main
                 : SideKind.Large;
         }
 
         public DimLine Line { get; }
-        public double LengthMm { get; }
-        public int RoomCount { get; }
-        public double AreaSum { get; }
+        public DimLineScore Score { get; }
+        public double LengthMm => Score.LengthMm;
         public ElementId RoomId { get; }
-        public double IsoFt { get; }
         public SideKind Side { get; set; }
     }
 }

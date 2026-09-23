@@ -14,15 +14,15 @@
 | **06 Offset** | `ApplyOffset` |
 | **07 Extend** | `RoomLineWallExtender.Extend` |
 | **08 Cross** | `RoomLineMerger.Merge` |
-| **09 Holes** | `RoomHolePairResolver.Apply` |
-| **10 Shared** | фильтр 5.2 |
-| **11 Nested** | фильтр 5.3 |
+| **09 Nested** | фильтр 5.3 (первым) |
+| **10 Holes** | фильтр 5.1, `RoomHolePairResolver.Apply` |
+| **11 Shared** | фильтр 5.2 |
 | **12 Extra** | фильтр 5.4 |
 | **13 Cull** | фильтр 5.5 |
 | **14 Text** | контур эталона размерного текста при создании размера |
 | **15 Dims** | категория «Размеры» на виде (не подкатегория линий); AUTODIM перед созданием размеров её показывает |
 
-`WallGapMm` и привязка Id линию не двигают — отдельного слоя нет. Предыдущие снимки `01`…`14` и старые `11 DIM *` снимаются. Существующие линейные размеры снимаются сразу после CutZ. Room Bounding не включается. Линии периметра и помещений — один record `DimLine`: комнаты держат ось и сегменты, периметр — `Geometry` после `CreateBound` / `CreateOffset`. В логе строка `#<TraceId> <слой> <изменение> <поза> detail=<ElementId>`. Поза `H n=+Y 12000..15070/8450`: ось `+X`/`-X` — `H`, `+Y`/`-Y` — `V`, знак стороны в `n=`. Нулевой пролёт — `nodraw`.
+`WallGapMm` и привязка Id линию не двигают — отдельного слоя нет. Предыдущие снимки `01`…`14`, старые `11 DIM *` и прежние номера `09 DIM Holes` / `10 DIM Shared` снимаются. Существующие линейные размеры снимаются сразу после CutZ. Room Bounding не включается. Линии периметра и помещений — один record `DimLine`: комнаты держат ось и сегменты, периметр — `Geometry` после `CreateBound` / `CreateOffset`. В логе строка `#<TraceId> <слой> <изменение> <поза> detail=<ElementId>`. Поза `H n=+Y 12000..15070/8450`: ось `+X`/`-X` — `H`, `+Y`/`-Y` — `V`, знак стороны в `n=`. Нулевой пролёт — `nodraw`.
 
 Перед конвейером открывается WPF-диалог: линейные типы документа отдельно для горизонтальных и вертикальных цепочек. Имена пишутся в `Documents/RevitBIMFusion/AutoDimension.xml` при смене пункта и при Ок. При следующем открытии тип подставляется, если имя ещё есть в документе; иначе первый в списке. Ошибка XML диалог не блокирует. Отмена — `Result.Cancelled`, без изменений в модель. `PlanDimensionSettings` (`CutZ`, типы H/V) сбрасывается в `finally`.
 
@@ -47,7 +47,7 @@
    └── PlanHostSnapshot; collection видимых элементов
 
 2. Периметр: Contour → Offset. Снимки 01 и 02.
-3. Помещения целиком: Finish → Gap → RoomMerge → Offset → Extend → CrossMerge → Holes → Shared → Nested → Extra → Cull → Attach Id
+3. Помещения целиком: Finish → Gap → RoomMerge → Offset → Extend → CrossMerge → Nested → Holes → Nested → Shared → Extra → Cull → Attach Id
 4. TX линий: снятие прошлых снимков, рисунок 01…13, слои скрыты
 5. `TransactionGroup` AUTODIM
    └── TX Create: снятие `11 DIM *` и прошлого `14 DIM Text` → показ категории «Размеры» → `DIM_LEADER = 1` → `CreateDimensionsInOrder` → контур `14 DIM Text`, слой скрыт

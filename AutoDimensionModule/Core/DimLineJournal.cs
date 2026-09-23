@@ -59,6 +59,9 @@ internal static class DimLineJournal
         string[] cleanup =
         [
             .. DimLineStyles.LineSnapshots,
+            "09 DIM Holes",
+            "10 DIM Shared",
+            "11 DIM Nested",
             "11 DIM Stage",
             "11 DIM Place",
             "11 DIM Proxy",

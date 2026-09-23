@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - AutoDIM no longer enables wall Room Bounding; room contours are taken from the project as-is.
+- AutoDIM room filters: the winner of a pair in 5.1 Holes, 5.2 Shared and 5.4 Extra (two Extras) is picked by `DimLineScore`, which averages normalized differences of weight priority, `WallGapMm`, `BoundaryElementId` count, length and mean isoperimetric room area. Weight counts 0.25 per priority step; a missing wall (`WallGapMm = int.MaxValue`) does not vote. A tie (|mean| < 0.02) keeps both lines. 5.3 Nested now runs first and again after hole winners are extended; layers are renumbered `09 DIM Nested`, `10 DIM Holes`, `11 DIM Shared`. Holes and Nested share `FilterPairMaxPerpMm` (1500 mm); Shared and Nested share `FilterLengthToleranceMm` (300 mm).
 - Each DimLine step is its own hidden line style (`03 DIM Finish`…`13 DIM Cull`), with a 50 mm tick along the facing normal. Collection drops IFC curves and tessellated chords ≤ 100 mm; longer segments without ElementId stay Invisible until step 5.5.
 - Step 5.5 min lengths (after Shared/Nested/Extra): Insulation kept always, RoomHole 300 mm, Brickwork 500 mm, Auxiliary 3500 mm; Invisible dropped always. `DimLine.Weight` is the highest priority among segments: 1 Insulation, 2 RoomHole, 3 Brickwork, 4 Auxiliary, 5 Invisible.
 - AutoDIM folds former `Finish` weight into `Brickwork` (groups «Отделка»/«Фасады»). Unlabeled walls ≤ 50 mm thick resolve as `Insulation`.
