@@ -68,7 +68,7 @@
 | 14 | **6** | `RoomLineDimensionIdCollector.Attach` | Пишется только `DimensionElementIds`: Id сегментов, перпендикулярные finish-стыки (по исходным отрезкам, зазор ≤ 0.5 мм), стены и колонны в полосе 150 мм вокруг уже смещённой оси. |
 | 15 | **6** | `DimensionPlacement` | Запись не меняется. `TryToLine` — линия свидетелей; размер ставится по копии с выносом 150 мм. Ось текста — `Perpendicular`. Порядок: периметр, затем горизонтальные комнаты, затем вертикальные; внутри группы первыми линии с большей плотностью Id сегментов. |
 
-Снимок комнаты — `TryToLine` и штрих 50 мм от середины по `Perpendicular`. Нулевой пролёт оси (`AlongMax − AlongMin` < 1e-9) не рисуется и в размер не попадает. Gap, offset, дотяг и штамп `WallGapMm` сохраняют `TraceId`. В логе склейка пишет родителей (`#3+#8→#40`), снятие — `drop`, нарисованная `DetailLine` — `detail=<ElementId>`. На каждой стадии (и на `drop`) поза оси: `H n=+Y 12000..15070/8450` — кардиналь или градус, inward-нормаль, `AlongMin..AlongMax` / `PerpOffset` в мм.
+Снимок комнаты — `TryToLine` и штрих 50 мм от середины по `Perpendicular`. Нулевой пролёт оси (`AlongMax − AlongMin` < 1e-9) не рисуется (`nodraw`) и в размер не попадает. Gap, offset, дотяг и штамп `WallGapMm` сохраняют `TraceId`. Строка лога: `#<TraceId> <слой> <изменение> <поза> detail=<ElementId>`. Новая линия — `+`, склейка — родители перед стрелкой (`#40 05 DIM RoomMerge #3+#8→`), снятие — `drop`. Поза: `H n=+Y 12000..15070/8450`. Ось `+X` и `-X` — `H`, `+Y` и `-Y` — `V`; иначе градус. Знак стороны — в `n=`. Дальше `AlongMin..AlongMax` / `PerpOffset` в мм.
 
 ---
 
@@ -311,7 +311,7 @@ Offset применяется ко всем линиям независимо о
 | `MergePerpGapShortLengthMm` | 3000 мм | Средняя длина пары: до неё Δperp = `FinishBoundaryMergeMm` |
 | `MergePerpGapLongLengthMm` | 5000 мм | До этой средней длины Δperp = `MergePerpGapMediumMm` |
 | `MergePerpGapMediumMm` | 500 мм | Δperp пары со средней длиной от 3 до 5 м |
-| `MergePerpGapCeilingMm` | 1000 мм | Δperp пары со средней дл��ной больше 5 м |
+| `MergePerpGapCeilingMm` | 1000 мм | Δperp пары со средней длиной больше 5 м |
 | `CollinearGapMm` | 1000 мм | Максимальный продольный зазор слияния коллинеарных линий |
 | `HoleCollinearMergeGap` | 3000 мм | Продольный зазор merge, если вес любой стороны — `RoomHole` |
 | `RoomHoleGridPriorityMm` | 3000 мм | Приоритетная зона дотягивания отверстий до осей Grid |
