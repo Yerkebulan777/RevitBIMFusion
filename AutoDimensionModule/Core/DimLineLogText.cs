@@ -19,32 +19,50 @@ internal static class DimLineLogText
             + " " + along + "/" + WholeMm(perpOffset);
     }
 
+    // ±X / ±Y. Тот же разбор, что подпись H/V в позе: иначе диагональ.
+    internal static bool IsCardinal(XYZ vector) => CardinalIndex(vector) >= 0;
+
     private static string Label(XYZ vector, string plusX, string minusX, string plusY, string minusY)
+        => CardinalIndex(vector) switch
+        {
+            0 => plusX,
+            1 => minusX,
+            2 => plusY,
+            3 => minusY,
+            _ => Degree(vector),
+        };
+
+    private static string Degree(XYZ vector)
     {
-        if (vector.IsAlmostEqualTo(XYZ.BasisX))
-        {
-            return plusX;
-        }
-
-        if (vector.IsAlmostEqualTo(XYZ.BasisX.Negate()))
-        {
-            return minusX;
-        }
-
-        if (vector.IsAlmostEqualTo(XYZ.BasisY))
-        {
-            return plusY;
-        }
-
-        if (vector.IsAlmostEqualTo(XYZ.BasisY.Negate()))
-        {
-            return minusY;
-        }
-
         int degree = (int)Math.Round(
             Math.Atan2(vector.Y, vector.X) * 180.0 / Math.PI,
             MidpointRounding.AwayFromZero);
         return degree.ToString("0") + "°";
+    }
+
+    private static int CardinalIndex(XYZ vector)
+    {
+        if (vector.IsAlmostEqualTo(XYZ.BasisX))
+        {
+            return 0;
+        }
+
+        if (vector.IsAlmostEqualTo(XYZ.BasisX.Negate()))
+        {
+            return 1;
+        }
+
+        if (vector.IsAlmostEqualTo(XYZ.BasisY))
+        {
+            return 2;
+        }
+
+        if (vector.IsAlmostEqualTo(XYZ.BasisY.Negate()))
+        {
+            return 3;
+        }
+
+        return -1;
     }
 
     private static string WholeMm(double feet) => UnitManager.FootToWholeMm(feet).ToString("0");

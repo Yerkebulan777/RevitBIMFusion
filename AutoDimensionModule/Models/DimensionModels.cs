@@ -59,6 +59,15 @@ internal sealed record DimLine(XYZ Direction, XYZ Perpendicular, double AlongMin
     public IReadOnlyList<RoomRef> Rooms => ResolveRooms(Segments, Dominant);
     internal double MaterialLength => ResolveMaterialLength(Segments);
 
+    // Диагональ поднимает порог веса, если 500 мм строже. Ось ±X / ±Y — только порог веса.
+    internal double MinLengthMm()
+    {
+        double byWeight = Weight.MinLengthMmForWeight();
+        return DimLineLogText.IsCardinal(Direction)
+            ? byWeight
+            : Math.Max(byWeight, DimensionThresholds.DiagonalMinLengthMm);
+    }
+
     internal HashSet<ElementId> BoundaryElementIds => ResolveBoundaryElementIds(Segments);
 
     internal DimLineScore Score => new(

@@ -14,10 +14,10 @@
 | **06 Offset** | `ApplyOffset` |
 | **07 Cross** | `RoomLineMerger.Merge`, затем `RoomBoundaryFilter.DropShort` |
 | **08 Extend** | `RoomLineWallExtender.Extend` — концы уже склеенной линии до середины поперечной стены; у отверстия ближняя ось сетки может быть ближе |
-| **09 Nested** | фильтр 5.1 |
-| **10 Holes** | фильтр 5.2, `RoomHolePairResolver.Apply` |
-| **11 Shared** | фильтр 5.3 |
-| **12 Extra** | фильтр 5.4 |
+| **09 Nested** | фильтр 6.1 |
+| **10 Holes** | фильтр 6.2, `RoomHolePairResolver.Apply` |
+| **11 Shared** | фильтр 6.3 |
+| **12 Extra** | фильтр 6.4 |
 | **14 Dims** | категория «Размеры» и контур эталона (`15 DIM Text`) вместе; AUTODIM включает категорию до создания размеров, контур рисует скрытым |
 | **Only Dims** | скрыть на виде категорию «Линии» |
 
