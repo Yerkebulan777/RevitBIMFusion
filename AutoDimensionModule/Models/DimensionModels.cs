@@ -56,9 +56,12 @@ internal sealed record DimLine(XYZ Direction, XYZ Perpendicular, double AlongMin
 
     internal double Length => AlongMax - AlongMin;
 
-    public BoundaryWeight Weight => ResolveWeight(Segments);
+    // Периметр собирается без сегментов комнаты.
+    internal bool IsPerimeter => Segments.Count == 0;
+
+    public BoundaryWeight Weight => IsPerimeter ? BoundaryWeight.Insulation : ResolveWeight(Segments);
     public RoomBoundarySegment Dominant => ResolveDominant(Segments);
-    public IReadOnlyList<RoomRef> Rooms => ResolveRooms(Segments, Dominant);
+    public IReadOnlyList<RoomRef> Rooms => IsPerimeter ? [] : ResolveRooms(Segments, Dominant);
     internal double MaterialLength => ResolveMaterialLength(Segments);
 
     // Диагональ поднимает порог веса, если 500 мм строже. Ось ±X / ±Y — только порог веса.

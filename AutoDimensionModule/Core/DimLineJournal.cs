@@ -190,19 +190,24 @@ internal static class DimLineJournal
     private static string Facts(DimLine line)
     {
         string length = UnitManager.FootToWholeMm(line.Length).ToString("0") + "мм";
-        if (line.Segments.Count == 0)
+        string text = line.Weight + " " + length;
+        if (line.Rooms.Count > 0)
         {
-            return line.DimensionElementIds.Count == 0
-                ? length
-                : length + " witnesses=" + string.Join(",", line.DimensionElementIds);
+            long roomId = ElementIdHelper.GetRaw(line.Dominant.Room.Id);
+            text += " room=" + roomId;
+            ElementId host = line.Dominant.BoundaryElementId;
+            if (host != ElementId.InvalidElementId)
+            {
+                text += " host=" + ElementIdHelper.GetRaw(host);
+            }
         }
 
-        long roomId = ElementIdHelper.GetRaw(line.Dominant.Room.Id);
-        ElementId host = line.Dominant.BoundaryElementId;
-        string hostText = host == ElementId.InvalidElementId
-            ? string.Empty
-            : " host=" + ElementIdHelper.GetRaw(host);
-        return line.Weight + " " + length + " room=" + roomId + hostText;
+        if (line.DimensionElementIds.Count > 0)
+        {
+            text += " witnesses=" + string.Join(",", line.DimensionElementIds);
+        }
+
+        return text;
     }
 
     private static string Delta(DimLine previous, DimLine line)
@@ -228,9 +233,7 @@ internal static class DimLineJournal
             parts.Add("Δgeom");
         }
 
-        if (previous.Segments.Count > 0
-            && line.Segments.Count > 0
-            && previous.Weight != line.Weight)
+        if (previous.Weight != line.Weight)
         {
             parts.Add(previous.Weight + "→" + line.Weight);
         }

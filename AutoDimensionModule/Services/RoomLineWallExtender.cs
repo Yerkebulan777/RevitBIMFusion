@@ -22,7 +22,7 @@ internal static class RoomLineWallExtender
 
         foreach (DimLine line in lines)
         {
-            if (line.Segments.Count > 0 && line.Weight == BoundaryWeight.RoomHole)
+            if (ReachWeight(line) == BoundaryWeight.RoomHole)
             {
                 (RoomHoleGridReach.Reach min, RoomHoleGridReach.Reach max) = RoomHoleGridReach.ResolveEnds(
                     SpanOf(line), holeTargets, HoleWallHalfWidthFt, ReachMaxFt(line), OpenEndFt);
@@ -73,23 +73,21 @@ internal static class RoomLineWallExtender
         return RoomHolePairResolver.Measure(moved, walls);
     }
 
-    private static double ReachMaxFt(DimLine line) =>
-        line.Length * (line.Segments.Count == 0
-            ? DimensionThresholds.AuxiliaryReachLengthFactor
-            : line.Weight switch
-            {
-                BoundaryWeight.Insulation => DimensionThresholds.InsulationReachLengthFactor,
-                BoundaryWeight.RoomHole => DimensionThresholds.RoomHoleReachLengthFactor,
-                BoundaryWeight.Brickwork => DimensionThresholds.BrickworkReachLengthFactor,
-                BoundaryWeight.Auxiliary => DimensionThresholds.AuxiliaryReachLengthFactor,
-                _ => 0,
-            });
+    // Вес линии — Insulation, дотяг периметра остаётся как у Auxiliary.
+    private static BoundaryWeight ReachWeight(DimLine line) =>
+        line.IsPerimeter ? BoundaryWeight.Auxiliary : line.Weight;
 
-    // Периметр без сегментов: тот же дотяг, что у вспомогательной стены.
-    private static double? ReachHalfWidth(DimLine line) =>
-        line.Segments.Count == 0
-            ? HalfWidth(DimensionThresholds.AuxiliaryReachMinWidthMm)
-            : MinHalfWidth(line.Weight);
+    private static double ReachMaxFt(DimLine line) =>
+        line.Length * (ReachWeight(line) switch
+        {
+            BoundaryWeight.Insulation => DimensionThresholds.InsulationReachLengthFactor,
+            BoundaryWeight.RoomHole => DimensionThresholds.RoomHoleReachLengthFactor,
+            BoundaryWeight.Brickwork => DimensionThresholds.BrickworkReachLengthFactor,
+            BoundaryWeight.Auxiliary => DimensionThresholds.AuxiliaryReachLengthFactor,
+            _ => 0,
+        });
+
+    private static double? ReachHalfWidth(DimLine line) => MinHalfWidth(ReachWeight(line));
 
     private static double? MinHalfWidth(BoundaryWeight weight) => weight switch
     {
