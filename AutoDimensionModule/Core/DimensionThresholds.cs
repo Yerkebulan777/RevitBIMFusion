@@ -78,10 +78,13 @@ internal static class DimensionThresholds
 
     // Ступени Δperp merge по средней длине двух линий пары.
     // L ≤ 3 м → 300; 3 м < L ≤ 5 м → 500; L > 5 м → 1000 (потолок).
+    // CrossMerge: общее помещение и одинаковый вес — ступень × SharedRoomSameWeightPerpFactor.
     public static double MergePerpGapShortLengthMm { get; set; } = 3000.0;
     public static double MergePerpGapLongLengthMm { get; set; } = 5000.0;
     public static double MergePerpGapMediumMm { get; set; } = 500.0;
     public static double MergePerpGapCeilingMm { get; set; } = 1000.0;
+    // Только CrossMerge. Локальный merge множитель не применяет.
+    public const double SharedRoomSameWeightPerpFactor = 3.0;
     // Сторона квадратного пробника ElementId в плане. Центр = середина IFC-сегмента,
     // Z = секущая Cut Plane. Хосты — Walls / Columns активного вида.
     public static double BoundaryIdPlanProbeSizeMm { get; set; } = 150.0;
@@ -181,11 +184,13 @@ internal static class DimensionThresholds
     }
 
     // Δperp-порог пары merge по средней длине двух линий: ступени 300 / 500 / 1000 мм.
-    public static double ResolveMergePerpGapMm(double averageLengthMm)
+    // sharedRoomSameWeight — только общий мерж: ступень ×3.
+    public static double ResolveMergePerpGapMm(double averageLengthMm, bool sharedRoomSameWeight = false)
     {
-        return averageLengthMm <= MergePerpGapShortLengthMm
+        double gapMm = averageLengthMm <= MergePerpGapShortLengthMm
             ? FinishBoundaryMergeMm
             : averageLengthMm <= MergePerpGapLongLengthMm ? MergePerpGapMediumMm : MergePerpGapCeilingMm;
+        return sharedRoomSameWeight ? gapMm * SharedRoomSameWeightPerpFactor : gapMm;
     }
 
     // Cross: проверка покрытия отрезка [innerMin, innerMax] отрезком [coverMin, coverMax]

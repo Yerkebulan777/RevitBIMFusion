@@ -8,8 +8,13 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomLineMerger
 {
-    private static double MergeEnvelopeFt => UnitManager.MmToFoot(
-        Math.Max(DimensionThresholds.HoleCollinearMergeGap, DimensionThresholds.MergePerpGapCeilingMm));
+    // Общий мерж: общее помещение и одинаковый вес — Δperp ступени ×3.
+    private const double SharedRoomSameWeightPerpFactor = 3;
+
+    // Индекс покрывает и утроенный потолок, иначе такая пара не попадёт в кандидаты.
+    private static double MergeEnvelopeFt => UnitManager.MmToFoot(Math.Max(
+        DimensionThresholds.HoleCollinearMergeGap,
+        DimensionThresholds.MergePerpGapCeilingMm * SharedRoomSameWeightPerpFactor));
 
     internal static double ResolveCollinearGapFt(DimLine left, DimLine right)
     {
@@ -22,20 +27,48 @@ internal static class RoomLineMerger
         return UnitManager.MmToFoot(DimensionThresholds.HoleCollinearMergeGap);
     }
 
-    // Δperp-порог пары — по средней длине двух линий: ступени ResolveMergePerpGapMm
-    // (L ≤ 3 м → 300, ≤ 5 м → 500, иначе 1000).
-    private static double ResolvePerpGapFt(DimLine left, DimLine right)
+    // Δperp-порог пары — по средней длине: ступени ResolveMergePerpGapMm.
+    // crossMerge и общее помещение с одинаковым весом — ступень ×3.
+    private static double ResolvePerpGapFt(DimLine left, DimLine right, bool crossMerge)
     {
-        double averageLength = (left.Length + right.Length) / 2.0;
-        double averageLengthMm = UnitManager.FootToMm(averageLength);
+        double averageLengthMm = UnitManager.FootToMm((left.Length + right.Length) / 2.0);
         double perpGapMm = DimensionThresholds.ResolveMergePerpGapMm(averageLengthMm);
+        if (crossMerge && ShareRoomAndWeight(left, right))
+        {
+            perpGapMm *= SharedRoomSameWeightPerpFactor;
+        }
+
         return UnitManager.MmToFoot(perpGapMm);
+    }
+
+    private static bool ShareRoomAndWeight(DimLine left, DimLine right)
+    {
+        if (left.Weight != right.Weight)
+        {
+            return false;
+        }
+
+        IReadOnlyList<RoomRef> leftRooms = left.Rooms;
+        IReadOnlyList<RoomRef> rightRooms = right.Rooms;
+        for (int i = 0; i < leftRooms.Count; i++)
+        {
+            ElementId roomId = leftRooms[i].Id;
+            for (int j = 0; j < rightRooms.Count; j++)
+            {
+                if (rightRooms[j].Id == roomId)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     public static List<DimLine> MergeInsideRoom(IReadOnlyList<DimLine> roomLines)
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(roomLines);
-        List<DimLine> localMerged = MergeCore(visibleLines, applyMinimumOffset: false);
+        List<DimLine> localMerged = MergeCore(visibleLines, crossMerge: false);
         localMerged.AddRange(invisibleLines);
         return localMerged;
     }
@@ -45,7 +78,7 @@ internal static class RoomLineMerger
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(rawLines);
         visibleLines.Sort((left, right) => left.Weight.CompareTo(right.Weight));
-        List<DimLine> merged = MergeCore(visibleLines, applyMinimumOffset: true);
+        List<DimLine> merged = MergeCore(visibleLines, crossMerge: true);
         merged = RoomBoundaryFilter.MergeNested(merged);
         merged.AddRange(invisibleLines);
         for (int index = 0; index < merged.Count; index++)
@@ -56,7 +89,7 @@ internal static class RoomLineMerger
         return merged;
     }
 
-    private static List<DimLine> MergeCore(IReadOnlyList<DimLine> rawLines, bool applyMinimumOffset)
+    private static List<DimLine> MergeCore(IReadOnlyList<DimLine> rawLines, bool crossMerge)
     {
         var lines = new List<DimLine>(rawLines);
         int count = lines.Count;
@@ -87,7 +120,7 @@ internal static class RoomLineMerger
                 int last = idx;
                 while (TryTake(index, idx, last, out int other))
                 {
-                    lines[idx] = MergePair(lines[idx], lines[other], applyMinimumOffset);
+                    lines[idx] = MergePair(lines[idx], lines[other], applyMinimumOffset: crossMerge);
                     alive[other] = false;
                     mergedAny = true;
                     last = other;
@@ -121,7 +154,7 @@ internal static class RoomLineMerger
             for (int i = 0; i < near.Count; i++)
             {
                 int candidate = near[i];
-                if (candidate > last && alive[candidate] && IsMergePair(lines[idx], lines[candidate]))
+                if (candidate > last && alive[candidate] && IsMergePair(lines[idx], lines[candidate], crossMerge))
                 {
                     other = candidate;
                     return true;
@@ -180,7 +213,7 @@ internal static class RoomLineMerger
 
     // Допуск пары: параллельность и сонаправленные нормали (IsAlmostEqualTo 1e-9), Δperp по средней длине,
     // along-gap. Пороги: ResolveCollinearGapFt (×3 с RoomHole) / ResolvePerpGapFt по средней длине.
-    private static bool IsMergePair(DimLine left, DimLine right)
+    private static bool IsMergePair(DimLine left, DimLine right, bool crossMerge)
     {
         DimLine frame = left;
         DimLine item = right;
@@ -212,7 +245,7 @@ internal static class RoomLineMerger
 
         bool coDirectional = VectorHelper.AreCoDirectional(frame.Perpendicular, item.Perpendicular);
         double alongMax = ResolveCollinearGapFt(left, right);
-        double perpMax = ResolvePerpGapFt(left, right);
+        double perpMax = ResolvePerpGapFt(left, right, crossMerge);
 
         return coDirectional && perpGap <= perpMax && alongGap <= alongMax;
     }
