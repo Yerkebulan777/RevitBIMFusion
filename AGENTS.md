@@ -62,6 +62,7 @@ MSI: [`Installer/AGENTS.md`](Installer/AGENTS.md).
 - Смена public API / контракта / архитектуры — документация в том же коммите (stale docs = bug).
 - Конфиг: `Directory.Version.props`, `Directory.Build.props`, `Directory.Packages.props`, `Directory.Build.targets`, `RevitBIMFusion.addin`.
 - Релиз: [`CHANGELOG.md`](CHANGELOG.md), [`CONTRIBUTING.md`](CONTRIBUTING.md#release-versioning--process).
+- Git: коммит и push — прямо в `master`, без отдельных веток и PR, если пользователь не попросил иное. Force-push в `master` запрещён.
 - Реализованное не откатывать без подтверждения пользователя (кроме критичных ошибок — сначала объяснить).
 
 <!-- gitnexus:start -->
