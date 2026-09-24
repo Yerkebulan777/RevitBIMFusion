@@ -68,6 +68,26 @@ public sealed class LabelStackColumnTests
     }
 
     [Fact]
+    public void ChainStartDoesNotJoinTheColumn()
+    {
+        LayoutLabel[] chain =
+        [
+            Short(0, 0, 0, charCount: 2),
+            Short(1, 0.7, 1, charCount: 2),
+            Short(2, 1.4, 2, charCount: 2),
+        ];
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.Equal(0, roles[0].StackGroupId);
+        Assert.True(roles[1].StackGroupId > 0);
+        Assert.Equal(roles[1].StackGroupId, roles[2].StackGroupId);
+
+        LabelLayoutResult result = Run(chain);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.Equal(0, result.Placements[0]!.Phase);
+        Assert.True(result.Placements[0]!.AlongShift < 0);
+    }
+
+    [Fact]
     public void ZeroCharCountDoesNotFormStackGroup()
     {
         LayoutLabel[] chain =

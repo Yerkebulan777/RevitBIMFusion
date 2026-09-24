@@ -25,7 +25,7 @@ public sealed class LabelClassifierTests
     }
 
     [Fact]
-    public void ChainShortsPreferTheLastSegment()
+    public void ChainStartShortEscapesOutwardAndOthersTowardTheEnd()
     {
         LayoutLabel[] chain =
         [
@@ -36,7 +36,7 @@ public sealed class LabelClassifierTests
             Label(4, sequence: 4, length: 1),
         ];
         LabelRole[] roles = LabelClassifier.Classify(chain);
-        Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive), roles[0]);
+        Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Negative), roles[0]);
         Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Positive), roles[1]);
         Assert.Equal(new LabelRole(LabelKind.Fit, AlongEscape.None), roles[2]);
         Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Positive), roles[3]);

@@ -29,14 +29,38 @@ public sealed class LabelTerminalShortTests
     }
 
     [Fact]
-    public void ChainEndsShiftTowardTheLastSegment()
+    public void ChainEndsShiftOutwardTowardTheirOwnEdge()
     {
         LayoutLabel[] labels = [Short(0, 0, 0), Short(1, 0.7, 1)];
         LabelRole[] roles = LabelClassifier.Classify(labels);
-        Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive), roles[0]);
+        Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Negative), roles[0]);
         Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive), roles[1]);
-        Assert.All(PhaseA(LabelCandidates.Build(labels[0], roles[0])), candidate => Assert.True(candidate.AlongShift > 0));
+        Assert.All(PhaseA(LabelCandidates.Build(labels[0], roles[0])), candidate => Assert.True(candidate.AlongShift < 0));
         Assert.All(PhaseA(LabelCandidates.Build(labels[1], roles[1])), candidate => Assert.True(candidate.AlongShift > 0));
+    }
+
+    [Fact]
+    public void ChainEndsStayOnTheDimensionLineWhenFree()
+    {
+        LabelLayoutResult result = Run([Short(0, 0, 0), Short(1, 0.7, 1)]);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.Equal(0, result.Placements[0]!.Phase);
+        Assert.Equal(0, result.Placements[0]!.Row);
+        Assert.True(result.Placements[0]!.AlongShift < 0);
+        Assert.Equal(0, result.Placements[1]!.Phase);
+        Assert.Equal(0, result.Placements[1]!.Row);
+        Assert.True(result.Placements[1]!.AlongShift > 0);
+    }
+
+    [Fact]
+    public void ChainEndLeavesTheRoomAlongBeforeRaisingInside()
+    {
+        LayoutLabel end = Short(1, 0.7, 1) with { StaysInRoom = point => point.X > 0.7 && point.Y > 0.1 };
+        LabelLayoutResult result = Run([Short(0, 0, 0), end]);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.Equal(0, result.Placements[1]!.Phase);
+        Assert.True(result.Placements[1]!.AlongShift > 0);
+        Assert.Equal(1, result.Placements[1]!.OutOfRoom);
     }
 
     [Fact]
