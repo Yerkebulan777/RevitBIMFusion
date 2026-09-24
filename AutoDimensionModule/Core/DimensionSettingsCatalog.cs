@@ -73,8 +73,6 @@ internal static class DimensionSettingsCatalog
 
     public static bool IsRoomStep(DimStep step) => Array.IndexOf(RoomSteps, step) >= 0;
 
-    public static string Title(DimStep step) => ((int)step).ToString("00") + "  " + step;
-
     public static string Description(DimStep step)
         => step switch
         {

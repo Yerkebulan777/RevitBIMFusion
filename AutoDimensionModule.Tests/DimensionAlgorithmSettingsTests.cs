@@ -63,6 +63,26 @@ public sealed class DimensionAlgorithmSettingsTests
         string xml = File.ReadAllText(path);
         Assert.Contains("SmallRoomAreaM2", xml);
         Assert.DoesNotContain("CollinearGapMm", xml);
+        Assert.DoesNotContain("<Shown", xml);
+    }
+
+    [Fact]
+    public void SaveThenLoadRoundtripsLayerAndRoomVisibility()
+    {
+        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
+        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
+        settings.Shown[DimStep.Contour] = true;
+        settings.Shown[DimStep.Dimensions] = false;
+        settings.RoomsShown = false;
+
+        Assert.True(settings.TrySave(path));
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+
+        Assert.True(loaded.Shown[DimStep.Contour]);
+        Assert.False(loaded.Shown[DimStep.Gap]);
+        Assert.False(loaded.Shown[DimStep.Dimensions]);
+        Assert.False(loaded.RoomsShown);
+        Assert.False(File.Exists(path + ".tmp"));
     }
 
     [Fact]

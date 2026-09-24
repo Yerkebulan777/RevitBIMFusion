@@ -7,7 +7,9 @@ namespace AutoDimensionModule.Ui;
 public sealed class StepRow : INotifyPropertyChanged
 {
     private bool _enabled = true;
+    private bool _shown;
     private bool _hasModified;
+    private string _order = string.Empty;
 
     internal StepRow(DimStep step, string section)
     {
@@ -21,11 +23,21 @@ public sealed class StepRow : INotifyPropertyChanged
 
     public string Section { get; }
 
-    public string Number => ((int)Step).ToString("00");
+    public string Order
+    {
+        get => _order;
+        set
+        {
+            _order = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Order)));
+        }
+    }
 
     public string Name => Step.ToString();
 
-    public string Title => DimensionSettingsCatalog.Title(Step);
+    public string ShownTip => Step == DimStep.Dimensions
+        ? "Показывать размеры после прогона"
+        : "Показывать слой после прогона";
 
     public string Description => DimensionSettingsCatalog.Description(Step);
 
@@ -36,8 +48,23 @@ public sealed class StepRow : INotifyPropertyChanged
         get => _enabled;
         set
         {
+            if (!IsMovable)
+            {
+                return;
+            }
+
             _enabled = value;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Enabled)));
+        }
+    }
+
+    public bool Shown
+    {
+        get => _shown;
+        set
+        {
+            _shown = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Shown)));
         }
     }
 

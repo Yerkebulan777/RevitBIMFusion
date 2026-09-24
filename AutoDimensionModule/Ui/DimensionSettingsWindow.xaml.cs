@@ -35,26 +35,44 @@ public partial class DimensionSettingsWindow : Window
             _rows.Add(row);
         }
 
-        FillSteps(settings.Steps);
+        BindSteps(settings);
         ((CollectionViewSource)Resources["StepsView"]).Source = _steps;
         FileText.Text = DimensionAlgorithmSettings.FilePath;
         StepList.SelectedIndex = 0;
         RefreshStatus();
     }
 
-    private void FillSteps(IEnumerable<DimStepState> movable)
+    private void FillSteps(DimensionAlgorithmSettings settings)
     {
         _steps.Clear();
-        _steps.Add(new StepRow(DimStep.Contour, PerimeterSection));
-        _steps.Add(new StepRow(DimStep.Perim, PerimeterSection));
-        _steps.Add(new StepRow(DimStep.Finish, RoomSection));
-        foreach (DimStepState state in movable)
+        AddFixed(DimStep.Contour, PerimeterSection, settings);
+        AddFixed(DimStep.Perim, PerimeterSection, settings);
+        AddFixed(DimStep.Finish, RoomSection, settings);
+        foreach (DimStepState state in settings.Steps)
         {
             string section = DimensionSettingsCatalog.IsRoomStep(state.Step) ? RoomSection : PlanSection;
-            _steps.Add(new StepRow(state.Step, section) { Enabled = state.Enabled });
+            _steps.Add(new StepRow(state.Step, section) { Enabled = state.Enabled, Shown = settings.Shown[state.Step] });
         }
 
-        _steps.Add(new StepRow(DimStep.Dimensions, DimensionsSection));
+        AddFixed(DimStep.Dimensions, DimensionsSection, settings);
+        Renumber();
+    }
+
+    private void AddFixed(DimStep step, string section, DimensionAlgorithmSettings settings)
+        => _steps.Add(new StepRow(step, section) { Shown = settings.Shown[step] });
+
+    private void BindSteps(DimensionAlgorithmSettings settings)
+    {
+        FillSteps(settings);
+        RoomsShownBox.IsChecked = settings.RoomsShown;
+    }
+
+    private void Renumber()
+    {
+        for (int i = 0; i < _steps.Count; i++)
+        {
+            _steps[i].Order = (i + 1).ToString("00");
+        }
     }
 
     private StepRow? SelectedStep => StepList.SelectedItem as StepRow;
@@ -79,7 +97,7 @@ public partial class DimensionSettingsWindow : Window
             return;
         }
 
-        ParamTitle.Text = step.Title;
+        ParamTitle.Text = step.Order + "  " + step.Name;
         ParamDescription.Text = step.Description;
         ShowRows(_rows.Where(row => Array.IndexOf(row.Info.Steps, step.Step) >= 0));
         ButtonResetStep.Content = "Сбросить параметры шага";
@@ -166,15 +184,28 @@ public partial class DimensionSettingsWindow : Window
             row.Reset();
         }
 
-        ResetOrder();
+        DimStep? selected = SelectedStep?.Step;
+        BindSteps(DimensionAlgorithmSettings.CreateDefault());
+        Reselect(selected);
     }
 
-    private void DefaultOrder_Click(object sender, RoutedEventArgs e) => ResetOrder();
-
-    private void ResetOrder()
+    private void DefaultOrder_Click(object sender, RoutedEventArgs e)
     {
         DimStep? selected = SelectedStep?.Step;
-        FillSteps(DimensionAlgorithmSettings.CreateDefault().Steps);
+        var shown = _steps.ToDictionary(static step => step.Step, static step => step.Shown);
+        bool rooms = RoomsShownBox.IsChecked == true;
+        BindSteps(DimensionAlgorithmSettings.CreateDefault());
+        foreach (StepRow step in _steps)
+        {
+            step.Shown = shown[step.Step];
+        }
+
+        RoomsShownBox.IsChecked = rooms;
+        Reselect(selected);
+    }
+
+    private void Reselect(DimStep? selected)
+    {
         StepList.SelectedItem = _steps.FirstOrDefault(step => step.Step == selected) ?? _steps[0];
         RefreshStatus();
     }
@@ -194,6 +225,7 @@ public partial class DimensionSettingsWindow : Window
         _steps.Move(index, index + delta);
         StepList.SelectedItem = step;
         StepList.ScrollIntoView(step);
+        Renumber();
         UpdateMoveButtons();
         RefreshStatus();
     }
@@ -266,10 +298,16 @@ public partial class DimensionSettingsWindow : Window
 
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
         settings.Steps.Clear();
-        foreach (StepRow step in _steps.Where(static step => step.IsMovable))
+        foreach (StepRow step in _steps)
         {
-            settings.Steps.Add(new DimStepState(step.Step, step.Enabled));
+            settings.Shown[step.Step] = step.Shown;
+            if (step.IsMovable)
+            {
+                settings.Steps.Add(new DimStepState(step.Step, step.Enabled));
+            }
         }
+
+        settings.RoomsShown = RoomsShownBox.IsChecked == true;
 
         foreach (ThresholdRow row in _rows)
         {

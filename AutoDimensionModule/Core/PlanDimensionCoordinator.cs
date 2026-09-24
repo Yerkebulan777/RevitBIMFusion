@@ -112,7 +112,11 @@ public static class PlanDimensionCoordinator
         List<DimLine> roomLines = DimensionRunProfile.Time(
             "RoomBoundaryPipeline",
             () => RoomBoundaryPipeline.Build(view, hosts, algorithm));
-        if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () => DimLineJournal.Draw(doc, view, roomLines)))
+        if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
+            {
+                DimLineJournal.Draw(doc, view, roomLines);
+                DimStyleToggle.ShowLayers(doc, view, algorithm.ShownLines());
+            }))
         {
             return DimensionResult.Failure("Не удалось зафиксировать линии этапов.");
         }
@@ -151,6 +155,8 @@ public static class PlanDimensionCoordinator
             }))
         {
             uidoc.Selection.SetElementIds(perimeterElementIds);
+            _ = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
+                DimStyleToggle.SetDimensionsAndRooms(doc, view, algorithm.DimensionsShown, algorithm.RoomsShown));
             return ToDimensionResult(layoutResult);
         }
 

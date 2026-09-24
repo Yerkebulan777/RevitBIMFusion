@@ -62,7 +62,7 @@ internal static class RibbonPanelBuilder
             ],
             [
                 (typeof(DimDimensionsVisibilityCommand), "14 Dims", "Категория «Размеры» и прямоугольники эталона текста."),
-                (typeof(DimOnlyDimensionsCommand), "Lines Rooms", "Скрыть на виде категорию «Линии» и переключить помещения со всеми подкатегориями."),
+                (typeof(DimOnlyDimensionsCommand), "Rooms", "Включить или выключить категорию «Помещения» и все её подкатегории."),
             ],
             [
                 (typeof(AutoDimensionSettingsCommand), "Settings", "Порядок и включение шагов 04–13, пороги алгоритма. Действует со следующего прогона."),

@@ -9,8 +9,10 @@ namespace AutoDimensionModule.Core;
 internal readonly record struct DimStepState(DimStep Step, bool Enabled);
 
 /// <summary>
-/// Настройки алгоритма AUTODIM: порядок и включение шагов 04–13 и значения <see cref="DimensionThresholds"/>.
+/// Настройки алгоритма AUTODIM: порядок и включение шагов 04–13, видимость слоёв после прогона
+/// и значения <see cref="DimensionThresholds"/>.
 /// Documents/RevitBIMFusion/AutoDimensionAlgorithm.xml; в файл пишутся только отличия от умолчаний.
+/// Запись атомарная: временный файл, затем замена, чтобы обрыв не оставил битый XML.
 /// </summary>
 internal sealed class DimensionAlgorithmSettings
 {
@@ -36,11 +38,41 @@ internal sealed class DimensionAlgorithmSettings
 
     public Dictionary<string, double> Values { get; }
 
-    private DimensionAlgorithmSettings(List<DimStepState> steps, Dictionary<string, double> values)
+    // Видимость после прогона: слой шага, категория «Размеры», категория «Помещения».
+    public Dictionary<DimStep, bool> Shown { get; }
+
+    public bool RoomsShown { get; set; }
+
+    public bool DimensionsShown
+    {
+        get => Shown[DimStep.Dimensions];
+        set => Shown[DimStep.Dimensions] = value;
+    }
+
+    public IEnumerable<DimStep> ShownLines()
+    {
+        foreach (KeyValuePair<DimStep, bool> pair in Shown)
+        {
+            if (pair.Value && pair.Key != DimStep.Dimensions)
+            {
+                yield return pair.Key;
+            }
+        }
+    }
+
+    private DimensionAlgorithmSettings(
+        List<DimStepState> steps,
+        Dictionary<string, double> values,
+        Dictionary<DimStep, bool> shown,
+        bool roomsShown)
     {
         Steps = steps;
         Values = values;
+        Shown = shown;
+        RoomsShown = roomsShown;
     }
+
+    public static bool DefaultLayerShown(DimStep step) => step == DimStep.Dimensions;
 
     public static DimensionAlgorithmSettings CreateDefault()
     {
@@ -50,7 +82,11 @@ internal sealed class DimensionAlgorithmSettings
             steps.Add(new DimStepState(step, Enabled: true));
         }
 
-        return new DimensionAlgorithmSettings(steps, new Dictionary<string, double>(_defaults, StringComparer.Ordinal));
+        return new DimensionAlgorithmSettings(
+            steps,
+            new Dictionary<string, double>(_defaults, StringComparer.Ordinal),
+            DefaultShown(),
+            roomsShown: true);
     }
 
     public static double DefaultOf(string name) => _defaults[name];
@@ -95,6 +131,7 @@ internal sealed class DimensionAlgorithmSettings
             settings.Steps.AddRange(steps);
         }
 
+        ReadShown(root.Element("Shown"), settings);
         return settings;
     }
 
@@ -116,6 +153,29 @@ internal sealed class DimensionAlgorithmSettings
             }
         }
 
+        var shown = new XElement("Shown");
+        foreach (DimStep step in Enum.GetValues(typeof(DimStep)))
+        {
+            bool visible = Shown[step];
+            if (visible != DefaultLayerShown(step))
+            {
+                shown.Add(new XElement("Layer", new XAttribute("Name", step), new XAttribute("Value", visible)));
+            }
+        }
+
+        if (!RoomsShown)
+        {
+            shown.Add(new XElement("Rooms", new XAttribute("Value", false)));
+        }
+
+        var root = new XElement(RootName, steps, thresholds);
+        if (shown.HasElements)
+        {
+            root.Add(shown);
+        }
+
+        var document = new XDocument(new XDeclaration("1.0", "utf-8", null), root);
+        string temp = path + ".tmp";
         try
         {
             string? directory = Path.GetDirectoryName(path);
@@ -124,16 +184,70 @@ internal sealed class DimensionAlgorithmSettings
                 _ = DirectoryLocator.EnsureCreated(directory);
             }
 
-            new XDocument(new XDeclaration("1.0", "utf-8", null), new XElement(RootName, steps, thresholds)).Save(path);
+            document.Save(temp);
+            if (File.Exists(path))
+            {
+                File.Replace(temp, path, null);
+            }
+            else
+            {
+                File.Move(temp, path);
+            }
+
             return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException)
         {
+            TryDelete(temp);
             return false;
         }
     }
 
     private static DimStep[] DefaultOrder() => [.. DimensionSettingsCatalog.RoomSteps, .. DimensionSettingsCatalog.PlanSteps];
+
+    private static Dictionary<DimStep, bool> DefaultShown()
+    {
+        var shown = new Dictionary<DimStep, bool>();
+        foreach (DimStep step in Enum.GetValues(typeof(DimStep)))
+        {
+            shown[step] = DefaultLayerShown(step);
+        }
+
+        return shown;
+    }
+
+    private static void ReadShown(XElement? element, DimensionAlgorithmSettings settings)
+    {
+        if (element is null)
+        {
+            return;
+        }
+
+        foreach (XElement layer in element.Elements("Layer"))
+        {
+            if (Enum.TryParse((string?)layer.Attribute("Name"), out DimStep step) && settings.Shown.ContainsKey(step))
+            {
+                settings.Shown[step] = !string.Equals((string?)layer.Attribute("Value"), "false", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        XElement? rooms = element.Element("Rooms");
+        if (rooms is not null)
+        {
+            settings.RoomsShown = !string.Equals((string?)rooms.Attribute("Value"), "false", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
 
     private static Dictionary<string, double> ReadThresholds()
     {

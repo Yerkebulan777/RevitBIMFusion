@@ -52,7 +52,7 @@
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="260"/>
+      <ColumnDefinition Width="300"/>
       <ColumnDefinition Width="16"/>
       <ColumnDefinition Width="*"/>
     </Grid.ColumnDefinitions>
@@ -61,7 +61,7 @@
     <DockPanel Grid.Column="0">
       <TextBlock DockPanel.Dock="Top" Text="Этапы" FontSize="14" FontWeight="SemiBold"/>
       <TextBlock DockPanel.Dock="Top" Style="{StaticResource Caption}" Margin="0,2,0,8" TextWrapping="Wrap"
-                 Text="Флажок включает шаг, ▲ ▼ меняют порядок внутри группы. Номер шага = номер слоя на виде."/>
+                 Text="Первый флажок — выполнять шаг (серый снять нельзя). Второй — показать после прогона слой или размеры. Номер порядка заблокирован и меняется кнопками ▲ ▼."/>
 
       <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" LastChildFill="False">
         <Button x:Name="ButtonUp" Style="{StaticResource IconButton}" Content="▲" Click="Up_Click"
@@ -71,6 +71,9 @@
         <Button DockPanel.Dock="Right" Content="Порядок по умолчанию" Click="DefaultOrder_Click"
                 ToolTip="Порядок 04 → 13, все шаги включены"/>
       </DockPanel>
+
+      <CheckBox x:Name="RoomsShownBox" DockPanel.Dock="Bottom" Margin="4,8,0,0"
+                Content="Помещения" ToolTip="Показывать категорию «Помещения» после прогона"/>
 
       <ListBox x:Name="StepList" ItemsSource="{Binding Source={StaticResource StepsView}}"
                SelectionChanged="StepList_SelectionChanged" BorderBrush="{StaticResource LineBrush}"
@@ -96,18 +99,21 @@
             <Grid>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="22"/>
-                <ColumnDefinition Width="24"/>
+                <ColumnDefinition Width="22"/>
+                <ColumnDefinition Width="32"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="12"/>
               </Grid.ColumnDefinitions>
-              <CheckBox IsChecked="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center"
-                        Visibility="{Binding IsMovable, Converter={StaticResource Visible}}"
-                        ToolTip="Выполнять шаг"/>
-              <TextBlock x:Name="StepNumber" Grid.Column="1" Text="{Binding Number}" Foreground="{StaticResource MutedBrush}"
-                         VerticalAlignment="Center"/>
-              <TextBlock x:Name="StepName" Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center"
+              <CheckBox IsChecked="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}"
+                        IsEnabled="{Binding IsMovable}" VerticalAlignment="Center" ToolTip="Выполнять шаг"/>
+              <CheckBox Grid.Column="1" IsChecked="{Binding Shown, UpdateSourceTrigger=PropertyChanged}"
+                        VerticalAlignment="Center" ToolTip="{Binding ShownTip}"/>
+              <TextBox x:Name="StepNumber" Grid.Column="2" Text="{Binding Order, Mode=OneWay}" IsEnabled="False"
+                       IsTabStop="False" Focusable="False" BorderThickness="0" Background="Transparent"
+                       Padding="0" VerticalContentAlignment="Center" ToolTip="Порядок выполнения"/>
+              <TextBlock x:Name="StepName" Grid.Column="3" Text="{Binding Name}" VerticalAlignment="Center"
                          TextTrimming="CharacterEllipsis"/>
-              <Ellipse Grid.Column="3" Width="6" Height="6" Fill="{StaticResource AccentBrush}"
+              <Ellipse Grid.Column="4" Width="6" Height="6" Fill="{StaticResource AccentBrush}"
                        VerticalAlignment="Center" ToolTip="Есть изменённые параметры"
                        Visibility="{Binding HasModified, Converter={StaticResource Visible}}"/>
             </Grid>

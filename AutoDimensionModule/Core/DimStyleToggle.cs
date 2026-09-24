@@ -39,12 +39,35 @@ public static class DimStyleToggle
             }
         }, out message);
 
-    public static Result HideLines(Document doc, View view, out string message)
-        => InTransaction(doc, "DIM hide lines", () =>
+    public static Result FlipRooms(Document doc, View view, out string message)
+        => InTransaction(doc, "DIM rooms", () => FlipTree(view, Rooms(doc)), out message);
+
+    internal static void ShowLayers(Document doc, View view, IEnumerable<DimStep> steps)
+    {
+        bool any = false;
+        foreach (DimStep step in steps)
         {
-            SetShown(view, Lines(doc), false);
-            FlipTree(view, Rooms(doc));
-        }, out message);
+            Category? category = LineStyle(doc, DimLineStyles.Of(step));
+            if (category is null)
+            {
+                continue;
+            }
+
+            SetShown(view, category, true);
+            any = true;
+        }
+
+        if (any)
+        {
+            SetShown(view, Lines(doc), true);
+        }
+    }
+
+    internal static void SetDimensionsAndRooms(Document doc, View view, bool dimensionsShown, bool roomsShown)
+    {
+        SetShown(view, Dimensions(doc), dimensionsShown);
+        SetTree(view, Rooms(doc), roomsShown);
+    }
 
     private static Result InTransaction(Document doc, string name, Action body, out string message)
     {
@@ -74,9 +97,10 @@ public static class DimStyleToggle
     private static Category Rooms(Document doc)
         => doc.Settings.Categories.get_Item(BuiltInCategory.OST_Rooms);
 
-    private static void FlipTree(View view, Category category)
+    private static void FlipTree(View view, Category category) => SetTree(view, category, !IsShown(view, category));
+
+    private static void SetTree(View view, Category category, bool shown)
     {
-        bool shown = !IsShown(view, category);
         SetShown(view, category, shown);
         // WHY: флаг родителя не записывается в подкатегории.
         foreach (Category sub in category.SubCategories)

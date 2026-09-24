@@ -19,6 +19,6 @@ Infrastructure/Ui/             RibbonPanelBuilder, ExportAvailability
 ## Ribbon
 
 - **EXPORT** — активный документ → `ExportCoordinator` (без XML). Итог — `ResultFileMapper` / `TaskDialog`.
-- **AUTODIM** — раскрывающаяся, как EXPORT: **Run** (Floor Plan, Architectural, Project North), слои 01–14, Lines Rooms, **Settings** (`AutoDimensionSettingsHandler`, окно настроек алгоритма); только лента. Алгоритм: [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md).
+- **AUTODIM** — раскрывающаяся, как EXPORT: **Run** (Floor Plan, Architectural, Project North), слои 01–14, Rooms, **Settings** (`AutoDimensionSettingsHandler`, окно настроек алгоритма); только лента. Алгоритм: [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md).
 
 Новый модуль: [`Architecture.md`](../Docs/Architecture.md#добавление-нового-модуля) — `AppServices` + `ResolveHandlerType`; кнопка ленты только для интерактива.
