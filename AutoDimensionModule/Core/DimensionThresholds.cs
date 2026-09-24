@@ -95,9 +95,9 @@ internal static class DimensionThresholds
     // Max |Δperp| чтобы два соседних ребра IFC считать коллинеарными при зазоре < IfcLoopGapMm.
     public static double IfcLoopCollinearPerpMm { get; set; } = 50.0;
 
-    // ── Фильтр: Weight → Nested → Holes → Shared → Extra ──
+    // ── Фильтр: Weight → Nested → Opposite ──
 
-    // Holes, Shared, Extra: |среднее нормированных разниц| DimLineScore меньше доли — ничья, остаются обе.
+    // Opposite: |среднее| DimLineScore меньше доли — ничья, остаются обе.
     public static double DimLineScoreTieShare { get; set; } = 0.02;
 
     // Min длина линии по весу — сразу после склейки 07, снимок 08 Weight, до Nested.
@@ -110,10 +110,10 @@ internal static class DimensionThresholds
     // Nested: продольный допуск выступания вложенной линии за пределы покрывающей.
     // Opposite: выступ короткой линии внутри встречной покрывающей.
     public static double FilterLengthToleranceMm { get; set; } = 300.0;
-    // Holes: max |Δperp| пары без общей комнаты.
+    // Opposite: max |Δperp| пары отверстий без общей комнаты.
     // Nested: max поперечный зазор той же стороны.
     public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
-    // Extra: Extra внутри встречной покрывающей.
+    // Opposite: линия внутри встречной покрывающей.
     public static double NestedSameElementsMaxGapMm { get; set; } = 3000.0;
 
     // Множитель CollinearGapMm для пар merge с участием RoomHole.

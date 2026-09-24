@@ -44,7 +44,7 @@ internal static class RoomBoundaryFilter
         return kept;
     }
 
-    // Отверстия первыми: роли малой комнаты считаются по оставшимся линиям.
+    // Отверстия первыми: снятая дыра не должна потом выиграть пару стены.
     public static List<DimLine> DropOpposite(IReadOnlyList<DimLine> lines)
     {
         LineFacts[] facts = Snapshot(lines);
@@ -164,7 +164,6 @@ internal static class RoomBoundaryFilter
         return RoomLineCornerJoin.PaddedEnvelope(span, padFt);
     }
 
-    // Покрывающая не требует общего BoundaryElementId: отступы разводят линии с разных стен.
     private static bool TryFindOppositeWinner(
         Dictionary<ElementId, List<int>> byBoundaryElement,
         LineFacts[] facts,
@@ -466,7 +465,7 @@ internal static class RoomBoundaryFilter
         return found >= 0;
     }
 
-    // Один счёт на все пары Opposite. Ничья — строка с большим TraceId, чтобы пара не дублировалась.
+    // Ничья — строка с большим TraceId, чтобы пара не журналировалась дважды.
     private static bool SiblingWins(LineFacts sibling, LineFacts line)
     {
         int compare = DimLineScore.Compare(sibling.Score, line.Score);
