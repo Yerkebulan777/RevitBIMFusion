@@ -79,7 +79,7 @@ internal static class DimensionSettingsCatalog
             DimStep.CrossMerge => "Сначала склейка разрывов между комнатами: зазор вдоль оси, Δperp по средней длине, ось — среднее по отделке и не ближе половины штатного отступа. Затем поглощение вложенной той же стороны: выступ торцов и Δperp вложенной, ось — дальше от стены. Пара под оба правила склеивается первым. Невидимые не входят. Числа — в параметрах этого шага.",
             DimStep.Weight => "Отсев коротких линий по весу (материал стены).",
             DimStep.Extend => "Дотяг концов линии до оси стены или оси Grid.",
-            DimStep.Opposite => "11: встречные линии ближе Max Δperp встречной пары. Победитель — среднее пяти параметров, ниже порога ничья.",
+            DimStep.Opposite => "11: встречные, которые продолжают прямую и ближе 150 мм поперёк, склеиваются в одну ось посередине. Остальные встречные ближе Max Δperp: победитель — среднее пяти параметров, ниже порога ничья.",
             DimStep.Dimensions => "Создание размеров: вынос, поиск граней и ElementId.",
             _ => string.Empty,
         };
@@ -142,6 +142,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.FilterPairMaxPerpMm), "Max Δperp пары", Mm, [DimStep.CrossMerge, DimStep.Opposite], "Cross — зазор вложенной той же стороны. Opposite — пара отверстий из разных комнат."),
         new(nameof(DimensionThresholds.DimLineScoreTieShare), "Ничья по среднему", Share, [DimStep.Opposite], "Среднее пяти параметров. Меньше порога — остаются обе.") { Max = 1 },
         new(nameof(DimensionThresholds.OppositePairMaxPerpMm), "Max Δperp встречной пары", Mm, [DimStep.Opposite], "Общая стена и покрывающая: встречные линии дальше порога поперёк оси в пару не идут."),
+        new(nameof(DimensionThresholds.OppositeCollinearPerpMm), "Δperp продолжения встречных", Mm, [DimStep.Opposite], "Встречные, которые продолжают прямую: ближе порога поперёк оси склеиваются в одну линию посередине."),
 
         // 10 Extend
         new(nameof(DimensionThresholds.InsulationReachMinWidthMm), "Цель Insulation: стена толще", Mm, [DimStep.Extend], "Конец встаёт на ось ближайшей стены толще порога."),

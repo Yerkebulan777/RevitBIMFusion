@@ -45,6 +45,7 @@ internal static class RoomBoundaryFilter
     // Отверстия первыми: снятая дыра не должна потом выиграть пару стены.
     public static List<DimLine> DropOpposite(IReadOnlyList<DimLine> lines)
     {
+        lines = MergeOppositeContinuations(lines);
         LineFacts[] facts = Snapshot(lines);
         var drop = new bool[facts.Length];
         Dictionary<ElementId, List<int>> byBoundaryElement = BuildBoundaryElementIndex(facts);
@@ -67,6 +68,132 @@ internal static class RoomBoundaryFilter
         }
 
         return Kept(facts, drop);
+    }
+
+    private static List<DimLine> MergeOppositeContinuations(IReadOnlyList<DimLine> lines)
+    {
+        var current = new List<DimLine>(lines);
+        int count = current.Count;
+        if (count < 2)
+        {
+            return current;
+        }
+
+        var alive = new bool[count];
+        for (int i = 0; i < count; i++)
+        {
+            alive[i] = true;
+        }
+
+        double padFt = UnitManager.MmToFoot(Math.Max(
+            DimensionThresholds.HoleCollinearMergeGap,
+            DimensionThresholds.OppositeCollinearPerpMm));
+        var near = new List<int>();
+        bool mergedAny = true;
+        while (mergedAny)
+        {
+            mergedAny = false;
+            PlanXyIndex index = new(padFt);
+            for (int i = 0; i < count; i++)
+            {
+                if (alive[i])
+                {
+                    index.Add(i, Envelope(current[i], padFt));
+                }
+            }
+
+            for (int idx = 0; idx < count; idx++)
+            {
+                if (!alive[idx])
+                {
+                    continue;
+                }
+
+                int last = idx;
+                while (TryTake(index, idx, last, out int other))
+                {
+                    current[idx] = RoomLineMerger.MergeMidline(current[idx], current[other]);
+                    alive[other] = false;
+                    mergedAny = true;
+                    last = other;
+                }
+            }
+        }
+
+        var merged = new List<DimLine>(count);
+        for (int i = 0; i < count; i++)
+        {
+            if (alive[i])
+            {
+                merged.Add(current[i]);
+            }
+        }
+
+        return merged;
+
+        bool TryTake(PlanXyIndex index, int idx, int last, out int other)
+        {
+            near.Clear();
+            index.Visit(Envelope(current[idx], padFt), candidate =>
+            {
+                if (candidate > idx && alive[candidate])
+                {
+                    near.Add(candidate);
+                }
+            });
+            near.Sort();
+            for (int i = 0; i < near.Count; i++)
+            {
+                int candidate = near[i];
+                if (candidate > last && alive[candidate] && IsOppositeContinuation(current[idx], current[candidate]))
+                {
+                    other = candidate;
+                    return true;
+                }
+            }
+
+            other = 0;
+            return false;
+        }
+    }
+
+    private static bool IsOppositeContinuation(DimLine left, DimLine right)
+    {
+        if (left.Weight == BoundaryWeight.Invisible || right.Weight == BoundaryWeight.Invisible)
+        {
+            return false;
+        }
+
+        DimLine frame = left;
+        DimLine item = right;
+        if (right.Length > left.Length)
+        {
+            frame = right;
+            item = left;
+        }
+
+        if (!VectorHelper.IsParallel(frame.Direction, item.Direction)
+            || item.Perpendicular.DotProduct(frame.Perpendicular) >= 0)
+        {
+            return false;
+        }
+
+        (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = SegmentMergePredicate.ProjectInto(
+            frame.Direction,
+            frame.Perpendicular,
+            item.Direction,
+            item.Perpendicular,
+            item.AlongMin,
+            item.AlongMax,
+            item.PerpOffset);
+        double perpGapMm = UnitManager.FootToWholeMm(Math.Abs(frame.PerpOffset - itemPerpOffset));
+        return perpGapMm < DimensionThresholds.OppositeCollinearPerpMm
+            && SegmentMergePredicate.ContinuesAlong(
+                frame.AlongMin,
+                frame.AlongMax,
+                itemAlongMin,
+                itemAlongMax,
+                RoomLineMerger.ResolveCollinearGapFt(left, right));
     }
 
     private static void TakeFrom(

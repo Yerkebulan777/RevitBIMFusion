@@ -11,7 +11,7 @@ internal static class RoomLineMerger
     private static double MergeEnvelopeFt => UnitManager.MmToFoot(
         Math.Max(DimensionThresholds.HoleCollinearMergeGap, DimensionThresholds.MergePerpGapCeilingMm));
 
-    private static double ResolveCollinearGapFt(DimLine left, DimLine right)
+    internal static double ResolveCollinearGapFt(DimLine left, DimLine right)
     {
         if (left.Weight != BoundaryWeight.RoomHole && right.Weight != BoundaryWeight.RoomHole)
         {
@@ -215,6 +215,17 @@ internal static class RoomLineMerger
         double perpMax = ResolvePerpGapFt(left, right);
 
         return coDirectional && perpGap <= perpMax && alongGap <= alongMax;
+    }
+
+    internal static DimLine MergeMidline(DimLine left, DimLine right)
+    {
+        DimLine frame = right.Length > left.Length ? right : left;
+        DimLine merged = MergePair(left, right, applyMinimumOffset: false);
+        return merged with
+        {
+            WallGapMm = Math.Min(left.WallGapMm, right.WallGapMm),
+            OutwardNormal = frame.OutwardNormal,
+        };
     }
 
     private static DimLine MergePair(DimLine left, DimLine right, bool applyMinimumOffset)

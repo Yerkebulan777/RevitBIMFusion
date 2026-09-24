@@ -23,6 +23,15 @@ public class SegmentMergePredicateTests
     }
 
     [Fact]
+    public void ContinuesAlongRejectsOverlapAndGapPastThreshold()
+    {
+        Assert.True(SegmentMergePredicate.ContinuesAlong(0, 10, 10, 20, 2));
+        Assert.True(SegmentMergePredicate.ContinuesAlong(0, 10, 12, 20, 2));
+        Assert.False(SegmentMergePredicate.ContinuesAlong(0, 10, 12.1, 20, 2));
+        Assert.False(SegmentMergePredicate.ContinuesAlong(0, 10, 5, 15, 2));
+    }
+
+    [Fact]
     public void AlongConnectedAcceptsGapAtThreshold()
     {
         Assert.True(SegmentMergePredicate.AlongConnected(0, 10, 12, 20, 2));

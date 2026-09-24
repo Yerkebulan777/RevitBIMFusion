@@ -115,6 +115,8 @@ internal static class DimensionThresholds
     public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
     // Opposite: зазор поперёк оси у любой встречной пары (общая стена и покрывающая).
     public static double OppositePairMaxPerpMm { get; set; } = 1500.0;
+    // Opposite: встречные, которые продолжают прямую. Ближе порога поперёк — общая ось посередине.
+    public static double OppositeCollinearPerpMm { get; set; } = 150.0;
 
     // Множитель CollinearGapMm для пар merge с участием RoomHole.
     public static double HoleCollinearMergeGap { get; set; } = 3000;
