@@ -37,7 +37,7 @@ internal static class RoomBoundaryFilter
     public static List<DimLine> DropShort(IReadOnlyList<DimLine> lines)
         => Keep(lines, static line => LengthMm(line) >= line.MinLengthMm());
 
-    private static double LengthMm(DimLine line) => UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin);
+    private static double LengthMm(DimLine line) => UnitManager.FootToWholeMm(line.Length);
 
     private static List<DimLine> Keep(IReadOnlyList<DimLine> lines, Func<DimLine, bool> keep)
     {
@@ -177,7 +177,7 @@ internal static class RoomBoundaryFilter
         int lineIndex)
     {
         LineFacts line = facts[lineIndex];
-        double length = line.Line.AlongMax - line.Line.AlongMin;
+        double length = line.Line.Length;
 
         foreach (RoomBoundarySegment segment in line.Line.Segments)
         {
@@ -201,7 +201,7 @@ internal static class RoomBoundaryFilter
                     continue;
                 }
 
-                double siblingLengthFt = sibling.Line.AlongMax - sibling.Line.AlongMin;
+                double siblingLengthFt = sibling.Line.Length;
                 if (Math.Abs(siblingLengthFt - length) > SharedLengthTolerance)
                 {
                     continue;
@@ -464,7 +464,7 @@ internal static class RoomBoundaryFilter
         int lineIndex)
     {
         LineFacts line = facts[lineIndex];
-        double length = line.Line.AlongMax - line.Line.AlongMin;
+        double length = line.Line.Length;
 
         foreach (RoomBoundarySegment segment in line.Line.Segments)
         {
@@ -487,7 +487,7 @@ internal static class RoomBoundaryFilter
                     continue;
                 }
 
-                double siblingLengthFt = sibling.Line.AlongMax - sibling.Line.AlongMin;
+                double siblingLengthFt = sibling.Line.Length;
                 bool sameLength = Math.Abs(siblingLengthFt - length) <= SharedLengthTolerance;
                 if (line.Side != SideKind.Extra && !sameLength)
                 {

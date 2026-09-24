@@ -26,7 +26,7 @@ internal static class RoomLineMerger
     // (L ≤ 3 м → 300, ≤ 5 м → 500, иначе 1000).
     private static double ResolvePerpGapFt(DimLine left, DimLine right)
     {
-        double averageLength = (Length(left) + Length(right)) / 2.0;
+        double averageLength = (left.Length + right.Length) / 2.0;
         double averageLengthMm = UnitManager.FootToMm(averageLength);
         double perpGapMm = DimensionThresholds.ResolveMergePerpGapMm(averageLengthMm);
         return UnitManager.MmToFoot(perpGapMm);
@@ -184,7 +184,7 @@ internal static class RoomLineMerger
         DimLine frame = left;
         DimLine item = right;
 
-        if (Length(right) > Length(left))
+        if (right.Length > left.Length)
         {
             frame = right;
             item = left;
@@ -221,7 +221,7 @@ internal static class RoomLineMerger
         DimLine frame = left;
         DimLine item = right;
 
-        if (Length(right) > Length(left))
+        if (right.Length > left.Length)
         {
             frame = right;
             item = left;
@@ -284,6 +284,4 @@ internal static class RoomLineMerger
 
         return resolved;
     }
-
-    private static double Length(DimLine line) => line.AlongMax - line.AlongMin;
 }

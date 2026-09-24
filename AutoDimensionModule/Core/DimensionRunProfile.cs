@@ -25,13 +25,11 @@ internal static class DimensionRunProfile
         return result;
     }
 
-    public static void Time(string name, Action run)
+    public static void Time(string name, Action run) => _ = Time(name, () =>
     {
-        var watch = Stopwatch.StartNew();
         run();
-        watch.Stop();
-        Lines.Add(name + " " + watch.Elapsed.TotalMilliseconds.ToString("F1") + " мс");
-    }
+        return 0;
+    });
 
     public static void Note(string text) => Lines.Add(text);
 

@@ -50,7 +50,7 @@ internal static class RoomFinishGapCloser
         DimLine frame;
         DimLine item;
 
-        if (Length(left) >= Length(right))
+        if (left.Length >= right.Length)
         {
             frame = left;
             item = right;
@@ -120,6 +120,4 @@ internal static class RoomFinishGapCloser
 
         return true;
     }
-
-    private static double Length(DimLine line) => line.AlongMax - line.AlongMin;
 }

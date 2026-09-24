@@ -172,7 +172,7 @@ internal static class DimLineJournal
 
     private static string Facts(DimLine line)
     {
-        string length = UnitManager.FootToWholeMm(line.AlongMax - line.AlongMin).ToString("0") + "мм";
+        string length = UnitManager.FootToWholeMm(line.Length).ToString("0") + "мм";
         if (line.Segments.Count == 0)
         {
             return line.DimensionElementIds.Count == 0

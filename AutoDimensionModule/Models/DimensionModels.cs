@@ -54,6 +54,8 @@ internal sealed record DimLine(XYZ Direction, XYZ Perpendicular, double AlongMin
 
     public IReadOnlyList<int> TraceFrom { get; init; } = [];
 
+    internal double Length => AlongMax - AlongMin;
+
     public BoundaryWeight Weight => ResolveWeight(Segments);
     public RoomBoundarySegment Dominant => ResolveDominant(Segments);
     public IReadOnlyList<RoomRef> Rooms => ResolveRooms(Segments, Dominant);
@@ -73,7 +75,7 @@ internal sealed record DimLine(XYZ Direction, XYZ Perpendicular, double AlongMin
         (int)BoundaryWeight.Invisible + 1 - (int)Weight,
         WallGapMm,
         BoundaryElementIds.Count,
-        UnitManager.FootToWholeMm(AlongMax - AlongMin),
+        UnitManager.FootToWholeMm(Length),
         Rooms.Max(static room => room.IsoperimetricAreaFtSq));
 
     internal Line RequireGeometry()
@@ -82,7 +84,7 @@ internal sealed record DimLine(XYZ Direction, XYZ Perpendicular, double AlongMin
 
     internal Line? TryToLine(double cutZ)
     {
-        double span = AlongMax - AlongMin;
+        double span = Length;
         return span < 1e-9
             ? null
             : CanonicalLineBuilder.Build(Direction, Perpendicular, AlongMin, AlongMax, PerpOffset, cutZ);

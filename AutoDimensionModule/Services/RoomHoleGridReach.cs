@@ -120,7 +120,7 @@ internal static class RoomHoleGridReach
     // Короче двух шагов — середина. Ни одна проба не попала в стену — int.MaxValue.
     internal static int AxisGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
-        double lengthFt = line.AlongMax - line.AlongMin;
+        double lengthFt = line.Length;
         double stepFt = UnitManager.MmToFoot(DimensionThresholds.WallGapSampleStepMm);
         double? nearest = null;
 
@@ -151,7 +151,7 @@ internal static class RoomHoleGridReach
     {
         bool freezeMin = false;
         bool freezeMax = false;
-        double length = line.AlongMax - line.AlongMin;
+        double length = line.Length;
         XYZ origin = RoomLineCornerJoin.PointAt(line, line.AlongMin);
 
         foreach (Axis grid in grids)

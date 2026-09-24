@@ -72,7 +72,7 @@ internal static class RoomHolePairResolver
         foreach (int index in holeIndices)
         {
             DimLine line = lines[index];
-            double lengthFt = line.AlongMax - line.AlongMin;
+            double lengthFt = line.Length;
             double lengthMm = UnitManager.FootToWholeMm(lengthFt);
             infoByIndex[index] = new HoleLineInfo(
                 line.BoundaryElementIds,

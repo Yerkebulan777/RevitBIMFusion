@@ -9,7 +9,10 @@ internal static class RoomLineCornerJoin
         XYZ Perpendicular,
         double AlongMin,
         double AlongMax,
-        double PerpOffset);
+        double PerpOffset)
+    {
+        internal double Length => AlongMax - AlongMin;
+    }
 
     internal static XYZ PointAt(AxisSpan span, double along, double cutZ = 0)
     {

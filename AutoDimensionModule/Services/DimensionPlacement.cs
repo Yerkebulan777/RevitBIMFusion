@@ -103,7 +103,7 @@ internal static class DimensionPlacement
             DimensionType dimensionType = ForDirection(direction);
             roomPlacements.Add(new PlacementCandidate(
                 new XYZ(direction.X, direction.Y, 0),
-                roomLine.AlongMax - roomLine.AlongMin,
+                roomLine.Length,
                 RoomLineDimensionIdCollector.CollectBoundElementIds(roomLine),
                 index));
             requests.Add(new DimensionPlacementRequest(

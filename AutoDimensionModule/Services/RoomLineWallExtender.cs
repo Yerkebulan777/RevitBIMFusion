@@ -39,7 +39,7 @@ internal static class RoomLineWallExtender
             }
 
             RoomLineCornerJoin.AxisSpan span = SpanOf(line);
-            double cap = (line.AlongMax - line.AlongMin) * DimensionThresholds.WallReachLengthFactor;
+            double cap = line.Length * DimensionThresholds.WallReachLengthFactor;
             double Reach(double along, XYZ ray) => RoomHoleGridReach.WallOrGridReach(
                 span, along, ray, wallAxes, holeTargets.Grids, minHalfWidth, cap, GridPriorityFt, OpenEndFt);
             extended.Add(MoveEnds(
@@ -99,9 +99,9 @@ internal static class RoomLineWallExtender
             foreach ((XYZ start, XYZ end) in CurveHelper.TessellateSegments(curve, shortCurveTolerance))
             {
                 var segment = Line.CreateBound(start, end);
-                if (AxisTarget.TryCreate(segment, halfWidth, cutZ, out AxisTarget target))
+                if (RoomHoleTargetCollector.TryCreate(segment, halfWidth, cutZ, out RoomHoleGridReach.Axis target))
                 {
-                    axes.Add(RoomHoleTargetCollector.ToReachAxis(target));
+                    axes.Add(target);
                 }
             }
         }
