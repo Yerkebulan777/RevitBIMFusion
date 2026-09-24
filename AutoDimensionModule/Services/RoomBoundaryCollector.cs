@@ -12,16 +12,17 @@ namespace AutoDimensionModule.Services;
 internal static class RoomBoundaryCollector
 {
     // Буферы, кэш и контекст одного прогона CollectBoundaryLines — общие для всех комнат уровня.
-    private sealed class CollectState(ViewPlan view, RoomBoundaryElementProbe.Probe probe, double cutElevation)
+    private sealed class CollectState(ViewPlan view, RoomBoundaryElementProbe.Probe probe, double cutElevation, DimStepState[] steps)
     {
         public readonly ViewPlan View = view;
         public readonly RoomBoundaryElementProbe.Probe Probe = probe;
         public readonly double CutElevation = cutElevation;
+        public readonly DimStepState[] Steps = steps;
 
         public readonly List<RoomBoundarySegment> Segments = new(100);
         public readonly List<DimLine> Finish = new(100);
-        public readonly List<DimLine> Gapped = new(100);
-        public readonly List<DimLine> LocalMerged = new(100);
+        public readonly Dictionary<DimStep, List<DimLine>> ByStep = [];
+        public readonly List<DimLine> Result = new(100);
     }
 
     private static readonly ElementId _roomSeparationCategoryId = new(BuiltInCategory.OST_RoomSeparationLines);
@@ -55,15 +56,20 @@ internal static class RoomBoundaryCollector
     }
 
 
-    // Finish, закрытие разрыва и локальный merge снимаются отдельно. Наружу — только merge.
-    public static List<DimLine> CollectBoundaryLines(IEnumerable<Room> rooms, ViewPlan view, PlanHostSnapshot hosts)
+    // Finish и каждый включённый шаг комнаты (Gap, RoomMerge — в порядке настроек) снимаются
+    // отдельно. Наружу — результат последнего шага.
+    public static List<DimLine> CollectBoundaryLines(IEnumerable<Room> rooms, ViewPlan view, PlanHostSnapshot hosts, DimStepState[] steps)
     {
         using SpatialElementBoundaryOptions boundaryOptions = new()
         {
             SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish,
             StoreFreeBoundaryFaces = true,
         };
-        var state = new CollectState(view, new RoomBoundaryElementProbe.Probe(hosts), hosts.CutElevation);
+        var state = new CollectState(view, new RoomBoundaryElementProbe.Probe(hosts), hosts.CutElevation, steps);
+        foreach (DimStepState step in steps)
+        {
+            state.ByStep[step.Step] = new List<DimLine>(100);
+        }
 
         foreach (Room room in rooms)
         {
@@ -71,9 +77,15 @@ internal static class RoomBoundaryCollector
         }
 
         DimLineJournal.Snap(DimLineStyles.Finish, state.Finish);
-        DimLineJournal.Snap(DimLineStyles.Gap, state.Gapped);
-        DimLineJournal.Snap(DimLineStyles.RoomMerge, state.LocalMerged);
-        return state.LocalMerged;
+        foreach (DimStepState step in steps)
+        {
+            if (step.Enabled)
+            {
+                DimLineJournal.Snap(DimLineStyles.Of(step.Step), state.ByStep[step.Step]);
+            }
+        }
+
+        return state.Result;
     }
 
     private static void CollectOneRoom(CollectState state, Room room, SpatialElementBoundaryOptions boundaryOptions)
@@ -81,15 +93,31 @@ internal static class RoomBoundaryCollector
         state.Segments.Clear();
         ProcessRoom(state, room, boundaryOptions);
 
-        List<DimLine> roomFinish = RoomOffsetLineBuilder.Build(state.Segments, room, state.CutElevation);
-        List<DimLine> bridged = RoomFinishGapCloser.Close(roomFinish);
+        List<DimLine> lines = RoomOffsetLineBuilder.Build(state.Segments, room, state.CutElevation);
+        state.Finish.AddRange(lines);
+        foreach (DimStepState step in state.Steps)
+        {
+            if (!step.Enabled)
+            {
+                continue;
+            }
 
-        // Жадный merge внутри комнаты, только коллинеарная склейка (перпендикулярные углы
-        // не дотягиваются). Отсев длины — сразу после, в RoomBoundaryFilter.
-        List<DimLine> merged = RoomLineMerger.MergeInsideRoom(bridged);
-        state.Finish.AddRange(roomFinish);
-        state.Gapped.AddRange(bridged);
-        state.LocalMerged.AddRange(RoomBoundaryFilter.DropBelowPreMerge(merged));
+            if (step.Step == DimStep.Gap)
+            {
+                lines = RoomFinishGapCloser.Close(lines);
+            }
+            else
+            {
+                // Жадный merge внутри комнаты, только коллинеарная склейка (перпендикулярные
+                // углы не дотягиваются), и сразу отсев обрезков.
+                List<DimLine> merged = RoomLineMerger.MergeInsideRoom(lines);
+                lines = RoomBoundaryFilter.DropBelowPreMerge(merged);
+            }
+
+            state.ByStep[step.Step].AddRange(lines);
+        }
+
+        state.Result.AddRange(lines);
     }
 
     // Обход IFC-петель: (0) закрытие разрывов (вставка / угол / середина) до ElementId;
@@ -237,8 +265,8 @@ internal static class RoomBoundaryCollector
 
     private const double IfcLoopIntersectionEpsilon = 1e-7;
     private static readonly double _ifcConnectedFt = UnitManager.MmToFoot(0.5);
-    private static readonly double _ifcGapLimitFt = UnitManager.MmToFoot(DimensionThresholds.IfcLoopGapMm);
-    private static readonly double _ifcCollinearPerpFt = UnitManager.MmToFoot(DimensionThresholds.IfcLoopCollinearPerpMm);
+    private static double IfcGapLimitFt => UnitManager.MmToFoot(DimensionThresholds.IfcLoopGapMm);
+    private static double IfcCollinearPerpFt => UnitManager.MmToFoot(DimensionThresholds.IfcLoopCollinearPerpMm);
     private static readonly double _ifcParallelSin = SegmentMergePredicate.AlmostEqualTolerance;
 
     private static List<Curve> CloseIfcLoop(CurveLoop loop, double cutZ)
@@ -265,7 +293,7 @@ internal static class RoomBoundaryCollector
             segments.Add(new PlanarSegment(cutStart, cutEnd));
         }
 
-        LoopGapCloseResult closed = LoopGapCloser.Close(segments, _ifcGapLimitFt, _ifcConnectedFt, _ifcParallelSin, _ifcCollinearPerpFt, IfcLoopIntersectionEpsilon);
+        LoopGapCloseResult closed = LoopGapCloser.Close(segments, IfcGapLimitFt, _ifcConnectedFt, _ifcParallelSin, IfcCollinearPerpFt, IfcLoopIntersectionEpsilon);
 
         if (closed.Inserted == 0 && closed.Corners == 0 && closed.Collinear == 0)
         {

@@ -10,14 +10,14 @@ internal static class PerimeterContour
 {
     private const double GeometryTolerance = 1e-9;
 
-    private static readonly double _minTurnSin = DimensionThresholds.ContourMinTurnSin;
-    private static readonly double _collinearGap = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
-    private static readonly double _collinearPerp = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm);
-    private static readonly double _maxExtension = UnitManager.MmToFoot(DimensionThresholds.ContourRayMaxExtensionMm);
-    private static readonly double _facadeExtendMax = UnitManager.MmToFoot(DimensionThresholds.ContourFacadeExtendMaxMm);
-    private static readonly double _maxParallelStubSin = Math.Sin(DimensionThresholds.ContourParallelStubMaxDeg * Math.PI / 180.0);
-    private static readonly double _parallelMaxSin = Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
-    private static readonly double _guideMinWidth = UnitManager.MmToFoot(DimensionThresholds.PerimeterContourGuideMinWidthMm);
+    private static double MinTurnSin => DimensionThresholds.ContourMinTurnSin;
+    private static double CollinearGap => UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
+    private static double CollinearPerp => UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm);
+    private static double MaxExtension => UnitManager.MmToFoot(DimensionThresholds.ContourRayMaxExtensionMm);
+    private static double FacadeExtendMax => UnitManager.MmToFoot(DimensionThresholds.ContourFacadeExtendMaxMm);
+    private static double MaxParallelStubSin => Math.Sin(DimensionThresholds.ContourParallelStubMaxDeg * Math.PI / 180.0);
+    private static double ParallelMaxSin => Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
+    private static double GuideMinWidth => UnitManager.MmToFoot(DimensionThresholds.PerimeterContourGuideMinWidthMm);
 
     internal static List<DimLine> Build(
         IReadOnlyList<WallContourSourceSegment> rawWallSegments,
@@ -29,15 +29,15 @@ internal static class PerimeterContour
         // 1. Дуговые стены → описанные прямые стороны (чтобы слиться с примыкающими стенами).
         IReadOnlyList<WallContourSourceSegment> boxedWallSegments = WallContourCurveBoxer.BoxCurvedRuns(
             rawWallSegments,
-            _collinearPerp,
-            _minTurnSin,
+            CollinearPerp,
+            MinTurnSin,
             GeometryTolerance);
         IReadOnlyList<WallContourSourceSegment> guidedWallSegments = WallContourThickGuide.AlignThinToThick(
             boxedWallSegments,
-            _guideMinWidth,
-            _collinearPerp,
-            _parallelMaxSin,
-            _collinearGap);
+            GuideMinWidth,
+            CollinearPerp,
+            ParallelMaxSin,
+            CollinearGap);
 
         // 2. Слияние коллинеарных осей стен и колонн.
         IReadOnlyList<WallContourSourceSegment> sources = MergeContourSegments(guidedWallSegments, rawColumnAxisSegments);
@@ -45,12 +45,12 @@ internal static class PerimeterContour
         // 3. Сопряжение углов.
         WallContourBuildResult contour = WallContourRayCloser.Close(
             sources,
-            _maxExtension,
-            _collinearPerp,
+            MaxExtension,
+            CollinearPerp,
             GeometryTolerance,
-            _minTurnSin,
-            _maxParallelStubSin,
-            _collinearPerp);
+            MinTurnSin,
+            MaxParallelStubSin,
+            CollinearPerp);
 
         var columnIds = new HashSet<long>();
         foreach (WallContourSourceSegment segment in rawColumnAxisSegments)
@@ -111,7 +111,7 @@ internal static class PerimeterContour
             }
         }
 
-        contour = TryStitchFallback(contour, filteredSources1, _facadeExtendMax) ?? contour;
+        contour = TryStitchFallback(contour, filteredSources1, FacadeExtendMax) ?? contour;
 
         var filteredSources2 = new List<WallContourSourceSegment>();
         foreach (WallContourSourceSegment source in sources)
@@ -122,15 +122,15 @@ internal static class PerimeterContour
             }
         }
 
-        contour = TryStitchFallback(contour, filteredSources2, _maxExtension) ?? contour;
+        contour = TryStitchFallback(contour, filteredSources2, MaxExtension) ?? contour;
 
         // 3c. Наружная грань + замыкание углов — ДО сбора Id (Outline снимается с итоговой линии).
         IReadOnlyList<WallContourEdge> outerEdges = PerimeterEdgeOuterFace.Apply(
             contour.Edges,
             guidedWallSegments,
             floodGrid,
-            _collinearPerp,
-            _minTurnSin);
+            CollinearPerp,
+            MinTurnSin);
 
         // 4. Revit-линии валидных сторон контура.
         double elevation = hosts.CutElevation;
@@ -163,7 +163,7 @@ internal static class PerimeterContour
             maxExtension,
             GeometryTolerance,
             preferredStartIds,
-            _minTurnSin);
+            MinTurnSin);
 
         return stitched is null ? null : (stitched with { Dropped = contour.Dropped });
     }
@@ -183,10 +183,10 @@ internal static class PerimeterContour
 
         return WallContourSegmentMerger.MergeCollinearOverlapping(
             combined,
-            _collinearPerp,
-            _collinearGap,
+            CollinearPerp,
+            CollinearGap,
             GeometryTolerance,
-            _guideMinWidth);
+            GuideMinWidth);
     }
 
     private static List<DimLine> ToRevitDimLines(
@@ -223,7 +223,7 @@ internal static class PerimeterContour
 
         XYZ delta = edge.End - edge.Start;
         double length = delta.GetLength();
-        double maxDeviation = _parallelMaxSin * length;
+        double maxDeviation = ParallelMaxSin * length;
         double crossAbs = Math.Abs(PlanarMath.CrossZ(edge.WallDirection, delta));
         return length > GeometryTolerance && crossAbs <= maxDeviation;
     }

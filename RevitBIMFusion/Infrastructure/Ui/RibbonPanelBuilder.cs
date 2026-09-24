@@ -36,56 +36,50 @@ internal static class RibbonPanelBuilder
                 .SetToolTip(toolTip);
         }
 
-        _ = panel.AddPushButton<AutoDimensionCommand>("AUTODIM")
-            .SetToolTip("Полный прогон: размеры и снимки линий каждого шага. Слои сначала скрыты.");
+        // Тот же вид, что у EXPORT: прогон, слои шагов 01–13, видимость и окно настроек.
+        PulldownButton dimButton = panel.AddPullDownButton("AutoDim", "AUTODIM");
+        _ = dimButton.SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png");
 
-        (Type Command, string Text, string ToolTip)[] toggles =
+        (Type Command, string Text, string ToolTip)[][] dimGroups =
         [
-            (typeof(DimContourVisibilityCommand), "01\nContour", "Наружная грань периметра до отступа 1000 мм."),
-            (typeof(DimPerimVisibilityCommand), "02\nPerim", "Периметр после отступа 1000 мм."),
-            (typeof(DimFinishVisibilityCommand), "03\nFinish", "Грань чистовой отделки."),
-            (typeof(DimGapVisibilityCommand), "04\nGap", "Закрытие коллинеарного разрыва."),
-            (typeof(DimRoomMergeVisibilityCommand), "05\nMerge", "Склейка внутри комнаты."),
-            (typeof(DimOffsetVisibilityCommand), "06\nOffset", "Сдвиг линии внутрь."),
-            (typeof(DimCrossMergeVisibilityCommand), "07\nCross", "Склейка между комнатами до отсева по весу."),
-            (typeof(DimWeightVisibilityCommand), "08\nWeight", "Отсев коротких по весу уже склеенной линии."),
-            (typeof(DimNestedVisibilityCommand), "09\nNested", "Фильтр 6.1: поглощение до дотяга концов."),
-            (typeof(DimExtendVisibilityCommand), "10\nExtend", "Дотяг концов после Nested."),
-            (typeof(DimHolesVisibilityCommand), "11\nHoles", "Фильтр 6.2: пары отверстий."),
-            (typeof(DimSharedVisibilityCommand), "12\nShared", "Фильтр 6.3: дубли."),
-            (typeof(DimExtraVisibilityCommand), "13\nExtra", "Фильтр 6.4: лишние линии малой комнаты."),
-            (typeof(DimDimensionsVisibilityCommand), "14\nDims", "Категория «Размеры» и прямоугольники эталона текста."),
-            (typeof(DimOnlyDimensionsCommand), "Lines\nRooms", "Скрыть на виде категорию «Линии» и переключить помещения со всеми подкатегориями."),
+            [
+                (typeof(AutoDimensionCommand), "Run", "Полный прогон: размеры и снимки линий каждого шага. Слои сначала скрыты."),
+            ],
+            [
+                (typeof(DimContourVisibilityCommand), "01 Contour", "Наружная грань периметра до отступа 1000 мм."),
+                (typeof(DimPerimVisibilityCommand), "02 Perim", "Периметр после отступа 1000 мм."),
+                (typeof(DimFinishVisibilityCommand), "03 Finish", "Грань чистовой отделки."),
+                (typeof(DimGapVisibilityCommand), "04 Gap", "Закрытие коллинеарного разрыва."),
+                (typeof(DimRoomMergeVisibilityCommand), "05 Merge", "Склейка внутри комнаты."),
+                (typeof(DimOffsetVisibilityCommand), "06 Offset", "Сдвиг линии внутрь."),
+                (typeof(DimCrossMergeVisibilityCommand), "07 Cross", "Склейка между комнатами до отсева по весу."),
+                (typeof(DimWeightVisibilityCommand), "08 Weight", "Отсев коротких по весу уже склеенной линии."),
+                (typeof(DimNestedVisibilityCommand), "09 Nested", "Фильтр 6.1: поглощение до дотяга концов."),
+                (typeof(DimExtendVisibilityCommand), "10 Extend", "Дотяг концов после Nested."),
+                (typeof(DimHolesVisibilityCommand), "11 Holes", "Фильтр 6.2: пары отверстий."),
+                (typeof(DimSharedVisibilityCommand), "12 Shared", "Фильтр 6.3: дубли."),
+                (typeof(DimExtraVisibilityCommand), "13 Extra", "Фильтр 6.4: лишние линии малой комнаты."),
+            ],
+            [
+                (typeof(DimDimensionsVisibilityCommand), "14 Dims", "Категория «Размеры» и прямоугольники эталона текста."),
+                (typeof(DimOnlyDimensionsCommand), "Lines Rooms", "Скрыть на виде категорию «Линии» и переключить помещения со всеми подкатегориями."),
+            ],
+            [
+                (typeof(AutoDimensionSettingsCommand), "Settings", "Порядок и включение шагов 04–13, пороги алгоритма. Действует со следующего прогона."),
+            ],
         ];
 
-        string assembly = typeof(AutoDimensionCommand).Assembly.Location;
-        for (int index = 0; index < toggles.Length;)
+        for (int group = 0; group < dimGroups.Length; group++)
         {
-            int left = toggles.Length - index;
-            if (left >= 3)
+            if (group > 0)
             {
-                SetTips(panel.AddStackedItems(Button(toggles[index], assembly), Button(toggles[index + 1], assembly), Button(toggles[index + 2], assembly)), toggles, index);
-                index += 3;
+                dimButton.AddSeparator();
             }
-            else
+
+            foreach ((Type command, string text, string toolTip) in dimGroups[group])
             {
-                SetTips(panel.AddStackedItems(Button(toggles[index], assembly), Button(toggles[index + 1], assembly)), toggles, index);
-                index += 2;
+                _ = dimButton.AddPushButton(command, text).SetToolTip(toolTip);
             }
-        }
-    }
-
-    private static PushButtonData Button((Type Command, string Text, string ToolTip) item, string assembly)
-        => new(item.Command.Name, item.Text, assembly, item.Command.FullName!);
-
-    private static void SetTips(
-        IList<RibbonItem> items,
-        (Type Command, string Text, string ToolTip)[] toggles,
-        int start)
-    {
-        for (int index = 0; index < items.Count; index++)
-        {
-            items[index].ToolTip = toggles[start + index].ToolTip;
         }
     }
 }

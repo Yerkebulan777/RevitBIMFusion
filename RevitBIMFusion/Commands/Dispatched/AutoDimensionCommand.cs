@@ -7,3 +7,8 @@ namespace RevitBIMFusion.Commands.Dispatched;
 [Transaction(TransactionMode.Manual)]
 [Regeneration(RegenerationOption.Manual)]
 public sealed class AutoDimensionCommand : RevitApplicationCommand<AutoDimensionHandler>;
+
+/// <summary>Точка входа пункта AUTODIM → Settings: окно настроек алгоритма.</summary>
+[Transaction(TransactionMode.Manual)]
+[Regeneration(RegenerationOption.Manual)]
+public sealed class AutoDimensionSettingsCommand : RevitApplicationCommand<AutoDimensionSettingsHandler>;

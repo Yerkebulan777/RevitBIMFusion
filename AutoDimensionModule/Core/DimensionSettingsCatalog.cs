@@ -1,0 +1,176 @@
+using System.Globalization;
+
+namespace AutoDimensionModule.Core;
+
+// Номер шага = номер слоя «NN DIM …» и кнопки ленты; при перестановке номер остаётся за шагом.
+internal enum DimStep
+{
+    Contour = 1,
+    Perim = 2,
+    Finish = 3,
+    Gap = 4,
+    RoomMerge = 5,
+    Offset = 6,
+    CrossMerge = 7,
+    Weight = 8,
+    Nested = 9,
+    Extend = 10,
+    Holes = 11,
+    Shared = 12,
+    Extra = 13,
+    Dimensions = 14,
+}
+
+/// <summary>Параметр окна настроек: свойство <see cref="DimensionThresholds"/> и шаги, на которые оно влияет.</summary>
+internal sealed record ThresholdInfo(string Name, string Label, string Unit, DimStep[] Steps, string Hint)
+{
+    public double Min { get; init; }
+    public double Max { get; init; } = double.PositiveInfinity;
+    public bool Integer { get; init; }
+
+    // Запятая и точка — оба разделителя: в русской раскладке вводят запятую.
+    public bool TryParse(string text, out double value)
+    {
+        string normalized = text.Trim().Replace(',', '.');
+        bool parsed = double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+        return parsed && Accepts(value);
+    }
+
+    public bool Accepts(double value)
+    {
+        bool whole = !Integer || value == Math.Floor(value);
+        return !double.IsNaN(value) && !double.IsInfinity(value) && value >= Min && value <= Max && whole;
+    }
+
+    public static string Format(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
+}
+
+internal static class DimensionSettingsCatalog
+{
+    private const string Mm = "мм";
+    private const string M2 = "м²";
+    private const string Deg = "°";
+    private const string Times = "×";
+    private const string Share = "доля";
+    private const string Count = "шт";
+
+    // Шаги, которые можно выключить и переставить. Остальные — опорные: только параметры.
+    public static readonly DimStep[] RoomSteps = [DimStep.Gap, DimStep.RoomMerge];
+
+    public static readonly DimStep[] PlanSteps =
+    [
+        DimStep.Offset,
+        DimStep.CrossMerge,
+        DimStep.Weight,
+        DimStep.Nested,
+        DimStep.Extend,
+        DimStep.Holes,
+        DimStep.Shared,
+        DimStep.Extra,
+    ];
+
+    public static bool IsMovable(DimStep step) => Array.IndexOf(RoomSteps, step) >= 0 || Array.IndexOf(PlanSteps, step) >= 0;
+
+    public static bool IsRoomStep(DimStep step) => Array.IndexOf(RoomSteps, step) >= 0;
+
+    public static string Title(DimStep step) => ((int)step).ToString("00") + "  " + step;
+
+    public static string Description(DimStep step)
+        => step switch
+        {
+            DimStep.Contour => "Наружная грань периметра: flood-fill сетка, фасадный пакет, замыкание углов.",
+            DimStep.Perim => "Размерная линия периметра со смещением наружу.",
+            DimStep.Finish => "Чистовая граница помещения из IFC-петель и привязка ElementId.",
+            DimStep.Gap => "Закрытие коллинеарных разрывов внутри одной комнаты.",
+            DimStep.RoomMerge => "Склейка коллинеарных линий внутри комнаты и отсев обрезков.",
+            DimStep.Offset => "Сдвиг линии внутрь помещения по изопериметрической площади.",
+            DimStep.CrossMerge => "Склейка линий между комнатами.",
+            DimStep.Weight => "Отсев коротких линий по весу (материал стены).",
+            DimStep.Nested => "Фильтр 6.1: поглощение вложенной линии покрывающей.",
+            DimStep.Extend => "Дотяг концов линии до оси стены или оси Grid.",
+            DimStep.Holes => "Фильтр 6.2: пары отверстий.",
+            DimStep.Shared => "Фильтр 6.3: дубли общей границы помещений.",
+            DimStep.Extra => "Фильтр 6.4: лишние линии малой комнаты.",
+            DimStep.Dimensions => "Создание размеров: вынос, поиск граней и ElementId.",
+            _ => string.Empty,
+        };
+
+    public static readonly ThresholdInfo[] Items =
+    [
+        // 01 Contour
+        new(nameof(DimensionThresholds.PerimeterGridMarginMm), "Запас сетки за периметром", Mm, [DimStep.Contour], "Поле flood-fill сетки за габаритом здания."),
+        new(nameof(DimensionThresholds.PerimeterGridCellMm), "Ячейка flood-fill сетки", Mm, [DimStep.Contour], "Меньше — точнее контур, но дольше заливка.") { Min = 10 },
+        new(nameof(DimensionThresholds.PerimeterMinFacadeLengthMm), "Мин. длина фасадного участка", Mm, [DimStep.Contour], "Короче порога участок не считается фасадом."),
+        new(nameof(DimensionThresholds.PerimeterFacadeMaxWythes), "Слоёв фасадного пакета", Count, [DimStep.Contour], "Обшивка, утеплитель и конструкция, включая наружную кожу flood.") { Min = 1, Integer = true },
+        new(nameof(DimensionThresholds.PerimeterContourGuideMinWidthMm), "Мин. толщина стены-направляющей", Mm, [DimStep.Contour], "Тоньше (обшивка) направление контура не задаёт."),
+        new(nameof(DimensionThresholds.ContourCollinearPerpMm), "Допуск коллинеарности контура", Mm, [DimStep.Contour], "Поперечное смещение, при котором участки контура считаются коллинеарными."),
+        new(nameof(DimensionThresholds.CollinearGapMm), "Зазор склейки вдоль оси", Mm, [DimStep.Contour, DimStep.Gap, DimStep.RoomMerge, DimStep.CrossMerge], "Допустимый зазор вдоль оси при склейке коллинеарных линий — периметр и комнаты."),
+        new(nameof(DimensionThresholds.ContourRayMaxExtensionMm), "Макс. удлинение луча", Mm, [DimStep.Contour], "Насколько контур может дотянуться лучом до соседнего участка."),
+        new(nameof(DimensionThresholds.ContourFacadeExtendMaxMm), "Макс. удлинение фасада", Mm, [DimStep.Contour], "Предел дотяга фасадного участка при сшивке."),
+        new(nameof(DimensionThresholds.ContourMinTurnSin), "Мин. синус поворота", Share, [DimStep.Contour], "Меньший поворот контура считается прямым продолжением.") { Max = 1 },
+        new(nameof(DimensionThresholds.ContourParallelToleranceDeg), "Допуск параллельности", Deg, [DimStep.Contour], "Угол, при котором участки контура считаются параллельными.") { Max = 45 },
+        new(nameof(DimensionThresholds.ContourParallelStubMaxDeg), "Макс. угол короткого участка", Deg, [DimStep.Contour], "Короткий параллельный участок с меньшим углом схлопывается.") { Max = 45 },
+        new(nameof(DimensionThresholds.ColumnAxisMinAspectRatio), "Мин. вытянутость колонны", Times, [DimStep.Contour], "Отношение сторон, с которого у колонны есть ось.") { Min = 1 },
+        new(nameof(DimensionThresholds.InsulationByWidthMaxMm), "Утеплитель: толщина до", Mm, [DimStep.Contour, DimStep.Finish], "Вес по толщине, если «Группа модели» не опознана: ≤ порога → Insulation."),
+        new(nameof(DimensionThresholds.BrickworkByWidthMaxMm), "Кладка: толщина до", Mm, [DimStep.Contour, DimStep.Finish], "≤ порога → Brickwork, толще → Auxiliary."),
+
+        // 02 Perim
+        new(nameof(DimensionThresholds.PerimeterOffsetMm), "Смещение размерной линии периметра", Mm, [DimStep.Perim, DimStep.Dimensions], "Отступ размерной линии наружу от периметра."),
+
+        // 03 Finish
+        new(nameof(DimensionThresholds.BoundaryIdPlanProbeSizeMm), "Пробник ElementId", Mm, [DimStep.Finish], "Сторона квадрата на секущей, по которому ищется стена или колонна границы.") { Min = 1 },
+        new(nameof(DimensionThresholds.IfcLoopGapMm), "Разрыв IFC-петли", Mm, [DimStep.Finish], "Больше порога — вставить ребро; меньше — коллинеарные на середину зазора."),
+        new(nameof(DimensionThresholds.IfcLoopCollinearPerpMm), "Коллинеарность рёбер IFC", Mm, [DimStep.Finish], "Max |Δperp| соседних рёбер, чтобы считать их коллинеарными."),
+        new(nameof(DimensionThresholds.RoomInteriorStepMm), "Шаг поиска точки внутри", Mm, [DimStep.Finish], "Шаг пробы стороны помещения.") { Min = 1 },
+        new(nameof(DimensionThresholds.RoomPolygonProbeMm), "Отступ тестовой точки", Mm, [DimStep.Finish], "Смещение тестовой точки от границы помещения."),
+
+        // 04 Gap, 05 RoomMerge, 07 CrossMerge
+        new(nameof(DimensionThresholds.FinishBoundaryMergeMm), "Δperp склейки: L ≤ 3 м", Mm, [DimStep.Gap, DimStep.RoomMerge, DimStep.CrossMerge], "Поперечный допуск для коротких пар и дотяга разрывов."),
+        new(nameof(DimensionThresholds.HoleCollinearMergeGap), "Зазор склейки с RoomHole", Mm, [DimStep.Gap, DimStep.RoomMerge, DimStep.CrossMerge], "Зазор вдоль оси для пар с участием RoomHole."),
+        new(nameof(DimensionThresholds.MergePerpGapShortLengthMm), "Граница «короткой» пары", Mm, [DimStep.RoomMerge, DimStep.CrossMerge], "Средняя длина пары, до которой действует Δperp для L ≤ 3 м."),
+        new(nameof(DimensionThresholds.MergePerpGapLongLengthMm), "Граница «средней» пары", Mm, [DimStep.RoomMerge, DimStep.CrossMerge], "Средняя длина пары, до которой действует средний Δperp."),
+        new(nameof(DimensionThresholds.MergePerpGapMediumMm), "Δperp склейки: средняя пара", Mm, [DimStep.RoomMerge, DimStep.CrossMerge], "Поперечный допуск для средней длины."),
+        new(nameof(DimensionThresholds.MergePerpGapCeilingMm), "Δperp склейки: длинная пара", Mm, [DimStep.RoomMerge, DimStep.CrossMerge], "Потолок поперечного допуска."),
+        new(nameof(DimensionThresholds.PreMergeMinSegmentLengthMm), "Обрезок после склейки до", Mm, [DimStep.RoomMerge], "После локальной склейки линия короче или равная порогу снимается."),
+
+        // 06 Offset
+        new(nameof(DimensionThresholds.RoomOffsetBaseRightOrBelowMm), "Сдвиг: правая / нижняя грань", Mm, [DimStep.Offset, DimStep.CrossMerge], "Базовый сдвиг внутрь помещения."),
+        new(nameof(DimensionThresholds.RoomOffsetBaseLeftOrAboveMm), "Сдвиг: левая / верхняя грань", Mm, [DimStep.Offset, DimStep.CrossMerge], "Базовый сдвиг внутрь помещения."),
+        new(nameof(DimensionThresholds.RoomOffsetDeltaMm), "Сдвиг: поправка малой / средней", Mm, [DimStep.Offset, DimStep.CrossMerge], "−поправка для малой комнаты, +поправка для средней."),
+        new(nameof(DimensionThresholds.RoomOffsetSmallAreaM2), "Сдвиг: малая комната до", M2, [DimStep.Offset, DimStep.CrossMerge], "Изопериметрическая площадь, ниже которой сдвиг уменьшается."),
+        new(nameof(DimensionThresholds.RoomOffsetMediumAreaM2), "Сдвиг: средняя комната от", M2, [DimStep.Offset, DimStep.CrossMerge], "Выше порога сдвиг растёт на поправку."),
+        new(nameof(DimensionThresholds.RoomOffsetLargeAreaM2), "Сдвиг: большая комната от", M2, [DimStep.Offset, DimStep.CrossMerge], "Выше порога действует поправка большой комнаты."),
+        new(nameof(DimensionThresholds.RoomOffsetLargeCorrectionMm), "Сдвиг: поправка большой", Mm, [DimStep.Offset, DimStep.CrossMerge], "Добавка к сдвигу для большой комнаты."),
+
+        // 08 Weight
+        new(nameof(DimensionThresholds.RoomHoleMinLengthMm), "Мин. длина: RoomHole", Mm, [DimStep.Weight], "Короче — линия снимается."),
+        new(nameof(DimensionThresholds.BrickworkMinLengthMm), "Мин. длина: Brickwork", Mm, [DimStep.Weight], "Короче — линия снимается."),
+        new(nameof(DimensionThresholds.AuxiliaryMinLengthMm), "Мин. длина: Auxiliary", Mm, [DimStep.Weight], "Короче — линия снимается."),
+        new(nameof(DimensionThresholds.DiagonalMinLengthMm), "Мин. длина: диагональ", Mm, [DimStep.Weight], "Короче — линия снимается."),
+
+        // 09 Nested, 11 Holes, 12 Shared, 13 Extra
+        new(nameof(DimensionThresholds.FilterLengthToleranceMm), "Допуск длины", Mm, [DimStep.Nested, DimStep.Shared], "Nested — выступание торцов за покрывающую; Shared — совпадение длин."),
+        new(nameof(DimensionThresholds.FilterPairMaxPerpMm), "Max Δperp пары", Mm, [DimStep.Nested, DimStep.Holes], "Nested — поперечный зазор той же стороны; Holes — пара без общей комнаты."),
+        new(nameof(DimensionThresholds.DimLineScoreTieShare), "Ничья по оценке", Share, [DimStep.Holes, DimStep.Shared, DimStep.Extra], "|Среднее нормированных разниц| меньше доли — остаются обе линии.") { Max = 1 },
+        new(nameof(DimensionThresholds.SharedBoundaryKeepLengthMm), "Не дубль длиннее", Mm, [DimStep.Shared], "Длиннее порога — реальная сторона большого помещения."),
+        new(nameof(DimensionThresholds.SmallRoomAreaM2), "Фильтр: малая комната до", M2, [DimStep.Shared, DimStep.Extra], "По изопериметрической площади доминанты."),
+        new(nameof(DimensionThresholds.NestedSameElementsMaxGapMm), "Зазор до встречной линии", Mm, [DimStep.Extra], "Extra внутри встречной покрывающей линии."),
+
+        // 10 Extend
+        new(nameof(DimensionThresholds.InsulationReachMinWidthMm), "Цель Insulation: стена толще", Mm, [DimStep.Extend], "Конец встаёт на ось ближайшей стены толще порога."),
+        new(nameof(DimensionThresholds.BrickworkReachMinWidthMm), "Цель Brickwork: стена толще", Mm, [DimStep.Extend], "Конец встаёт на ось ближайшей стены толще порога."),
+        new(nameof(DimensionThresholds.AuxiliaryReachMinWidthMm), "Цель Auxiliary: стена толще", Mm, [DimStep.Extend], "Конец встаёт на ось ближайшей стены толще порога."),
+        new(nameof(DimensionThresholds.RoomHoleReachMinWidthMm), "Цель RoomHole: стена толще", Mm, [DimStep.Extend], "Конец встаёт на ось ближайшей стены толще порога."),
+        new(nameof(DimensionThresholds.RoomHoleGridPriorityMm), "Приоритет оси Grid", Mm, [DimStep.Extend], "В пределах порога ось Grid побеждает даже ближнюю стену."),
+        new(nameof(DimensionThresholds.ExtendOpenEndMm), "Удлинение свободного конца", Mm, [DimStep.Extend], "Нет ни стены, ни оси — конец удлиняется на эту величину."),
+        new(nameof(DimensionThresholds.WallReachLengthFactor), "Предел дотяга от длины", Share, [DimStep.Extend], "Конец не уходит дальше этой доли длины линии."),
+        new(nameof(DimensionThresholds.WallReachMinWidthMm), "Стены-цели: толщина от", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Nested, DimStep.Extend, DimStep.Holes], "Стены в целях отверстия и зазора до стены."),
+        new(nameof(DimensionThresholds.WallGapSampleStepMm), "Шаг проб зазора до стены", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Holes], "Шаг проб вдоль оси при измерении зазора до стены.") { Min = 10 },
+
+        // 14 Dimensions
+        new(nameof(DimensionThresholds.DimensionLineOverhangMm), "Вынос размерной линии", Mm, [DimStep.Dimensions], "Каждый конец удлиняется перед созданием размера."),
+        new(nameof(DimensionThresholds.DimensionIdOutlineMm), "Полоса поиска Id", Mm, [DimStep.Contour, DimStep.Dimensions], "Outline вокруг размерной линии для колонн и стен."),
+        new(nameof(DimensionThresholds.NearbyParallelFaceMm), "Близкие параллельные грани", Mm, [DimStep.Dimensions], "Грани ближе порога — остаётся одна по приоритету."),
+        new(nameof(DimensionThresholds.FaceOffsetReachFactor), "Дальность грани", Times, [DimStep.Dimensions], "Поперечная дальность грани = множитель × смещение периметра."),
+    ];
+}

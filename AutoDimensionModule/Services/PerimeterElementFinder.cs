@@ -7,10 +7,10 @@ namespace AutoDimensionModule.Services;
 
 internal static class PerimeterElementFinder
 {
-    private static readonly double _margin = UnitManager.MmToFoot(DimensionThresholds.PerimeterGridMarginMm);
-    private static readonly double _gridCellSize = UnitManager.MmToFoot(DimensionThresholds.PerimeterGridCellMm);
-    private static readonly double _minFacadeLength = UnitManager.MmToFoot(DimensionThresholds.PerimeterMinFacadeLengthMm);
-    private static readonly double _interiorGap = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
+    private static double Margin => UnitManager.MmToFoot(DimensionThresholds.PerimeterGridMarginMm);
+    private static double GridCellSize => UnitManager.MmToFoot(DimensionThresholds.PerimeterGridCellMm);
+    private static double MinFacadeLength => UnitManager.MmToFoot(DimensionThresholds.PerimeterMinFacadeLengthMm);
+    private static double InteriorGap => UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
 
     private sealed record Footprint(
         Element Element,
@@ -30,7 +30,7 @@ internal static class PerimeterElementFinder
             return ([], [], [], null);
         }
 
-        GridFloodFill grid = BuildGrid(footprints, _gridCellSize, cutZ);
+        GridFloodFill grid = BuildGrid(footprints, GridCellSize, cutZ);
         (HashSet<ElementId> candidates, Dictionary<ElementId, int> wallOutsideSides) = CollectFloodCandidates(footprints, grid);
         ExpandFacadePack(footprints, candidates, wallOutsideSides, cutZ);
         IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, candidates, wallOutsideSides, grid, cutZ);
@@ -72,7 +72,7 @@ internal static class PerimeterElementFinder
 
         XYZ gridMin = new(minX, minY, cutZ);
         XYZ gridMax = new(maxX, maxY, cutZ);
-        var grid = GridFloodFill.Build(gridMin, gridMax, cellSize, _margin);
+        var grid = GridFloodFill.Build(gridMin, gridMax, cellSize, Margin);
         var stampedColumns = new HashSet<ElementId>();
 
         foreach (Footprint fp in footprints)
@@ -177,7 +177,7 @@ internal static class PerimeterElementFinder
         foreach ((long id, long exposedId) in PerimeterFacadePack.CollectTouching(
                      ToCapsules(footprints, cutZ),
                      exposedRaw,
-                     _gridCellSize))
+                     GridCellSize))
         {
             ElementId elementId = ElementIdHelper.Create(id);
             if (!candidates.Add(elementId))
@@ -228,7 +228,7 @@ internal static class PerimeterElementFinder
         return true;
     }
 
-    private static bool IsExposedEnough(double outside, double extent) => outside >= Math.Min(_minFacadeLength, extent);
+    private static bool IsExposedEnough(double outside, double extent) => outside >= Math.Min(MinFacadeLength, extent);
 
     private static IReadOnlyList<WallContourSourceSegment> CollectWallContourSegments(IReadOnlyList<Footprint> footprints, HashSet<ElementId> perimeterIds, IReadOnlyDictionary<ElementId, int> wallOutsideSides, GridFloodFill grid, double cutZ)
     {
@@ -267,10 +267,10 @@ internal static class PerimeterElementFinder
                     direction,
                     length,
                     footprint.HalfWidth);
-                intervals = PerimeterFacadePack.CoveredAlong(self, capsules, packRaw, _gridCellSize);
+                intervals = PerimeterFacadePack.CoveredAlong(self, capsules, packRaw, GridCellSize);
             }
 
-            if (!OutsideIntervalMerge.HasLargeInteriorGap(intervals, length, _interiorGap))
+            if (!OutsideIntervalMerge.HasLargeInteriorGap(intervals, length, InteriorGap))
             {
                 // Наружная полоса покрывает ось почти целиком (зазоры ≤ порога) — полная ось.
                 segments.Add(new WallContourSourceSegment(
@@ -280,7 +280,7 @@ internal static class PerimeterElementFinder
 
             foreach ((double from, double to) in intervals)
             {
-                if (to - from < _minFacadeLength)
+                if (to - from < MinFacadeLength)
                 {
                     continue;
                 }

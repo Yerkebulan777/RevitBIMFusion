@@ -1,0 +1,145 @@
+using AutoDimensionModule.Core;
+using System.Reflection;
+using Xunit;
+
+namespace AutoDimensionModule.Tests;
+
+// Apply не вызывается: он пишет в общие статические пороги, а тесты идут параллельно.
+public sealed class DimensionAlgorithmSettingsTests
+{
+    [Fact]
+    public void CatalogCoversEveryThresholdPropertyOnce()
+    {
+        PropertyInfo[] properties = typeof(DimensionThresholds).GetProperties(BindingFlags.Public | BindingFlags.Static);
+        string[] catalog = [.. DimensionSettingsCatalog.Items.Select(static info => info.Name)];
+
+        Assert.Equal(catalog.Length, catalog.Distinct().Count());
+        Assert.Equal(properties.Select(static p => p.Name).OrderBy(static n => n), catalog.OrderBy(static n => n));
+        foreach (PropertyInfo property in properties)
+        {
+            ThresholdInfo info = DimensionSettingsCatalog.Items.Single(item => item.Name == property.Name);
+            Assert.Equal(property.PropertyType == typeof(int), info.Integer);
+            Assert.NotEmpty(info.Steps);
+            Assert.True(info.Accepts(DimensionAlgorithmSettings.DefaultOf(info.Name)), info.Name);
+        }
+    }
+
+    [Fact]
+    public void DefaultOrderIsRoomStepsThenPlanStepsAllEnabled()
+    {
+        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
+
+        DimStep[] expected = [DimStep.Gap, DimStep.RoomMerge, DimStep.Offset, DimStep.CrossMerge, DimStep.Weight, DimStep.Nested, DimStep.Extend, DimStep.Holes, DimStep.Shared, DimStep.Extra];
+        Assert.Equal(expected, settings.Steps.Select(static state => state.Step));
+        Assert.All(settings.Steps, static state => Assert.True(state.Enabled));
+    }
+
+    [Fact]
+    public void SaveThenLoadRoundtripsOrderEnabledAndValues()
+    {
+        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
+        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
+        settings.Steps.Reverse(2, settings.Steps.Count - 2);
+        settings.Steps[0] = settings.Steps[0] with { Enabled = false };
+        settings.Values[nameof(DimensionThresholds.CollinearGapMm)] = 750.5;
+        settings.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)] = 3;
+
+        Assert.True(settings.TrySave(path));
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+
+        Assert.Equal(settings.Steps, loaded.Steps);
+        Assert.Equal(settings.Values, loaded.Values);
+    }
+
+    [Fact]
+    public void SaveWritesOnlyChangedThresholds()
+    {
+        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
+        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
+        settings.Values[nameof(DimensionThresholds.SmallRoomAreaM2)] = 12;
+
+        Assert.True(settings.TrySave(path));
+
+        string xml = File.ReadAllText(path);
+        Assert.Contains("SmallRoomAreaM2", xml);
+        Assert.DoesNotContain("CollinearGapMm", xml);
+    }
+
+    [Fact]
+    public void LoadSkipsUnknownInvalidAndFixedEntries()
+    {
+        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Steps>
+                <Step Name="Extra" Enabled="false"/>
+                <Step Name="Contour" Enabled="false"/>
+                <Step Name="Missing"/>
+                <Step Name="RoomMerge"/>
+                <Step Name="Extra"/>
+              </Steps>
+              <Thresholds>
+                <Threshold Name="Unknown" Value="1"/>
+                <Threshold Name="PerimeterGridCellMm" Value="0"/>
+                <Threshold Name="PerimeterFacadeMaxWythes" Value="2.5"/>
+                <Threshold Name="CollinearGapMm" Value="abc"/>
+                <Threshold Name="SmallRoomAreaM2" Value="12,5"/>
+              </Thresholds>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+        DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
+
+        DimStep[] expected = [DimStep.RoomMerge, DimStep.Gap, DimStep.Extra, DimStep.Offset, DimStep.CrossMerge, DimStep.Weight, DimStep.Nested, DimStep.Extend, DimStep.Holes, DimStep.Shared];
+        Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
+        Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Extra).Enabled);
+        Assert.Equal(12.5, loaded.Values[nameof(DimensionThresholds.SmallRoomAreaM2)]);
+        Assert.Equal(defaults.Values[nameof(DimensionThresholds.PerimeterGridCellMm)], loaded.Values[nameof(DimensionThresholds.PerimeterGridCellMm)]);
+        Assert.Equal(defaults.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)], loaded.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)]);
+        Assert.Equal(defaults.Values[nameof(DimensionThresholds.CollinearGapMm)], loaded.Values[nameof(DimensionThresholds.CollinearGapMm)]);
+        Assert.False(loaded.Values.ContainsKey("Unknown"));
+    }
+
+    [Fact]
+    public void LoadReturnsDefaultsForMissingOrCorruptFile()
+    {
+        string directory = CreateTemporaryDirectory();
+        string corrupt = Path.Combine(directory, "corrupt.xml");
+        File.WriteAllText(corrupt, "<not-xml");
+        DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
+
+        foreach (string path in new[] { Path.Combine(directory, "missing.xml"), corrupt })
+        {
+            DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+            Assert.Equal(defaults.Steps, loaded.Steps);
+            Assert.Equal(defaults.Values, loaded.Values);
+        }
+    }
+
+    [Theory]
+    [InlineData("1500", true, 1500)]
+    [InlineData(" 12,5 ", true, 12.5)]
+    [InlineData("-1", false, 0)]
+    [InlineData("", false, 0)]
+    [InlineData("NaN", false, 0)]
+    public void TryParseAcceptsCommaAndRejectsOutOfRange(string text, bool expected, double value)
+    {
+        ThresholdInfo info = DimensionSettingsCatalog.Items.Single(static item => item.Name == nameof(DimensionThresholds.SmallRoomAreaM2));
+
+        bool parsed = info.TryParse(text, out double actual);
+
+        Assert.Equal(expected, parsed);
+        if (expected)
+        {
+            Assert.Equal(value, actual);
+        }
+    }
+
+    private static string CreateTemporaryDirectory()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"RBF-DimAlgo-{Guid.NewGuid():N}");
+        _ = Directory.CreateDirectory(directory);
+        return directory;
+    }
+}

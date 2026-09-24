@@ -29,7 +29,7 @@ public sealed class ExportPdfCommand : RevitApplicationCommand<ExportPdfHandler>
 
 - **`DrawingExportModule`** — PDF/DWG/NWC/IFC/DATA. Алгоритм: [`Export.md`](Export.md).
 - **`WorkerBridge`** — TaskFile/ResultFile. Контракт: [`BimPluginContract.md`](BimPluginContract.md).
-- **`AutoDimensionModule`** — лента AUTODIM и переключатели слоёв. Алгоритм: [`AutoDimension.md`](AutoDimension.md).
+- **`AutoDimensionModule`** — лента AUTODIM, переключатели слоёв и окно настроек алгоритма. Алгоритм: [`AutoDimension.md`](AutoDimension.md).
 
 ## Добавление нового модуля
 

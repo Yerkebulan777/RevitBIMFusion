@@ -1,9 +1,11 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Ui;
 using CommonUtils.Logging;
 using RevitUtils.Commands;
 using RevitUtils.Helpers;
+using System.Windows.Interop;
 
 namespace RevitBIMFusion.Commands;
 
@@ -72,6 +74,19 @@ public sealed class AutoDimensionHandler : IApplicationCommandHandler
 
         message = $"ActiveView: {view?.ViewType}";
         return Result.Failed;
+    }
+}
+
+/// <summary>Окно настроек алгоритма AUTODIM: порядок шагов и пороги. Сохранённое действует со следующего прогона.</summary>
+public sealed class AutoDimensionSettingsHandler : IApplicationCommandHandler
+{
+    public Result Execute(ExternalCommandData commandData, out string message)
+    {
+        var window = new DimensionSettingsWindow();
+        _ = new WindowInteropHelper(window) { Owner = commandData.Application.MainWindowHandle };
+        bool saved = window.ShowDialog() == true;
+        message = string.Empty;
+        return saved ? Result.Succeeded : Result.Cancelled;
     }
 }
 

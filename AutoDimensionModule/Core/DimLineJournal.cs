@@ -100,7 +100,8 @@ internal static class DimLineJournal
 
             _previousIds = seen;
             // Периметр и комнаты — разные множества линий. После Perim комнаты не «сняты».
-            _continues = batch.Style != DimLineStyles.Perim && batch.Style != DimLineStyles.Extra;
+            // Шаги комнат идут в порядке настроек, поэтому последний шаг заранее не известен.
+            _continues = batch.Style != DimLineStyles.Perim;
             HideStage(view, appearance);
         }
 

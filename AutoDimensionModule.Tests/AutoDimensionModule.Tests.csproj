@@ -52,6 +52,8 @@
         <Compile Include="..\AutoDimensionModule\Core\DimensionResult.cs" Link="Core\DimensionResult.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PlanDimensionTypePreferences.cs" Link="Services\PlanDimensionTypePreferences.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionThresholds.cs" Link="Core\DimensionThresholds.cs" />
+        <Compile Include="..\AutoDimensionModule\Core\DimensionSettingsCatalog.cs" Link="Core\DimensionSettingsCatalog.cs" />
+        <Compile Include="..\AutoDimensionModule\Core\DimensionAlgorithmSettings.cs" Link="Core\DimensionAlgorithmSettings.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimLineLogText.cs" Link="Core\DimLineLogText.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimLineScore.cs" Link="Core\DimLineScore.cs" />
         <Compile Include="..\AutoDimensionModule\Models\RoomIsoperimetricArea.cs" Link="Models\RoomIsoperimetricArea.cs" />

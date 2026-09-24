@@ -7,41 +7,49 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryPipeline
 {
-    public static List<DimLine> Build(ViewPlan view, PlanHostSnapshot hosts)
+    // Шаги 04–13 — в порядке и с включением из DimensionAlgorithmSettings; выключенный шаг
+    // пропускается без снимка. Id привязывается всегда последним.
+    public static List<DimLine> Build(ViewPlan view, PlanHostSnapshot hosts, DimensionAlgorithmSettings settings)
     {
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
+        DimStepState[] roomSteps = [.. settings.StepsOf(roomScope: true)];
         List<DimLine> lines = DimensionRunProfile.Time(
             "RoomBoundaryPipeline.collect",
-            () => RoomBoundaryCollector.CollectBoundaryLines(rooms, view, hosts));
+            () => RoomBoundaryCollector.CollectBoundaryLines(rooms, view, hosts, roomSteps));
 
         List<RoomHoleGridReach.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);
         var holeTargets = new RoomHoleGridReach.HoleTargets(
             RoomHoleTargetCollector.CollectGridAxes(view, hosts.CutElevation),
             RoomHoleTargetCollector.CollectThickWallAxes(view, hosts.CutElevation));
 
-        lines = RoomOffsetLineBuilder.ApplyOffset(lines, holeTargets.Walls);
-        DimLineJournal.Snap(DimLineStyles.Offset, lines);
+        foreach (DimStepState step in settings.StepsOf(roomScope: false))
+        {
+            if (!step.Enabled)
+            {
+                continue;
+            }
 
-        lines = DimensionRunProfile.Time("RoomLineMerger", () => RoomLineMerger.Merge(lines, holeTargets.Walls));
-        DimLineJournal.Snap(DimLineStyles.CrossMerge, lines);
-        lines = RoomBoundaryFilter.DropShort(lines);
-        DimLineJournal.Snap(DimLineStyles.Weight, lines);
-
-        lines = RoomBoundaryFilter.MergeNested(lines, holeTargets.Walls);
-        DimLineJournal.Snap(DimLineStyles.Nested, lines);
-
-        lines = RoomLineWallExtender.Extend(lines, wallAxes, holeTargets);
-        DimLineJournal.Snap(DimLineStyles.Extend, lines);
-
-        lines = RoomHolePairResolver.Apply(lines);
-        DimLineJournal.Snap(DimLineStyles.Holes, lines);
-
-        lines = DimensionRunProfile.Time(
-            "RoomBoundaryFilter",
-            () => RoomBoundaryFilter.Apply(lines));
+            List<DimLine> input = lines;
+            lines = DimensionRunProfile.Time(step.Step.ToString(), () => RunStep(step.Step, input, wallAxes, holeTargets));
+            DimLineJournal.Snap(DimLineStyles.Of(step.Step), lines);
+        }
 
         return DimensionRunProfile.Time(
             "RoomLineDimensionIdCollector",
             () => RoomLineDimensionIdCollector.Attach(lines, hosts));
     }
+
+    private static List<DimLine> RunStep(DimStep step, List<DimLine> lines, List<RoomHoleGridReach.Axis> wallAxes, RoomHoleGridReach.HoleTargets holeTargets)
+        => step switch
+        {
+            DimStep.Offset => RoomOffsetLineBuilder.ApplyOffset(lines, holeTargets.Walls),
+            DimStep.CrossMerge => RoomLineMerger.Merge(lines, holeTargets.Walls),
+            DimStep.Weight => RoomBoundaryFilter.DropShort(lines),
+            DimStep.Nested => RoomBoundaryFilter.MergeNested(lines, holeTargets.Walls),
+            DimStep.Extend => RoomLineWallExtender.Extend(lines, wallAxes, holeTargets),
+            DimStep.Holes => RoomHolePairResolver.Apply(lines),
+            DimStep.Shared => RoomBoundaryFilter.DropShared(lines),
+            DimStep.Extra => RoomBoundaryFilter.DropExtra(lines),
+            _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы плана."),
+        };
 }

@@ -51,12 +51,16 @@ public static class PlanDimensionCoordinator
         PlanDimensionSettings.VerticalType = verticalType;
         PlanDimensionSettings.CutZ = LevelHelper.GetCutPlaneElevation(view);
 
+        // Файл читается на каждом прогоне: правка в окне Settings действует без перезапуска Revit.
+        DimensionAlgorithmSettings algorithm = DimensionAlgorithmSettings.Load(DimensionAlgorithmSettings.FilePath);
+        algorithm.Apply();
+
         try
         {
             DimensionRunProfile.Reset();
             DimLineJournal.Reset();
             GeometryHelper.ClearRoomPolygonCache();
-            return ExecuteFull(uidoc, view);
+            return ExecuteFull(uidoc, view, algorithm);
         }
         catch (InvalidOperationException ex)
         {
@@ -92,7 +96,7 @@ public static class PlanDimensionCoordinator
             "collection",
             () => ViewHelper.CollectVisibleElements(doc, view, _collectCategories));
 
-    private static DimensionResult ExecuteFull(UIDocument uidoc, ViewPlan view)
+    private static DimensionResult ExecuteFull(UIDocument uidoc, ViewPlan view, DimensionAlgorithmSettings algorithm)
     {
         Document doc = view.Document;
         (PlanHostSnapshot hosts, List<TextOutline> lockedOutlines) = PreparePlan(doc, view);
@@ -107,7 +111,7 @@ public static class PlanDimensionCoordinator
 
         List<DimLine> roomLines = DimensionRunProfile.Time(
             "RoomBoundaryPipeline",
-            () => RoomBoundaryPipeline.Build(view, hosts));
+            () => RoomBoundaryPipeline.Build(view, hosts, algorithm));
         if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () => DimLineJournal.Draw(doc, view, roomLines)))
         {
             return DimensionResult.Failure("Не удалось зафиксировать линии этапов.");

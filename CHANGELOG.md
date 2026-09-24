@@ -8,11 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **AUTODIM → Settings**: a settings window for the room/perimeter algorithm. Steps `04`…`13` can be switched off and reordered within their group (per-room `04`–`05`, whole-plan `06`–`13`); every `DimensionThresholds` value is editable per step, with range checks, per-value reset and search. Saved to `Documents/RevitBIMFusion/AutoDimensionAlgorithm.xml` (only values that differ from the defaults) and read at the start of each run.
 - Ribbon **AUTODIM** runs the full plan (H/V dialog, dimensions, hidden snapshots `01`…`13` and `15 DIM Text`). Buttons **01**…**13** toggle those line styles and show the Lines category with them. **14 Dims** shows the Dimensions category and the text-frame rectangles (`15 DIM Text`) when either is hidden, and hides both when both are visible; AUTODIM shows the category before creating dimensions. **Lines Rooms** hides the Lines category on the view and leaves layers **01**…**13** and `15 DIM Text` unchanged. It toggles Rooms by that category’s visibility and writes the same flag to every subcategory. The former **13 Cull** layer and the previous `08 DIM Nested`…`12 DIM Extra` are removed on the next run.
 - Comprehensive test coverage for pure planar geometry and vector predicates.
 - WiX 4 per-user MSI (`Installer/`): one signed package per Revit year (`Release.Rxx` → `Output/ru-RU/RevitBIMFusion-*-Revit<year>.msi`), side by side.
 
 ### Changed
+- **AUTODIM** is now a pulldown like **EXPORT** (same icon): **Run**, layers **01**…**13**, **14 Dims**, **Lines Rooms** and **Settings**. The stacked layer buttons are gone from the panel.
 - **08 Weight** is its own snapshot after **07 Cross** and before **09 Nested**. `DropShort` still runs on the merged line (`MinLengthMmForWeight`); **07** keeps the short lines so the cull can be compared. Layers from Nested onward shift by one: `09 DIM Nested` … `13 DIM Extra`. The previous `08 DIM Nested` … `12 DIM Extra` and the old `13 DIM Cull` are removed on the next run.
 - **10 Extend:** insulation, brickwork and auxiliary ends with no transverse wall reach the nearest grid axis within 3000 mm (`RoomHoleGridPriorityMm`); with no axis in that range the end grows by 150 mm. A wall beyond half the line length still leaves the end where it is. A room hole with neither a wall nor a grid grows by the same 150 mm; a grid that already crosses the line still holds the nearer end.
 - `WallGapMm` is the minimum perpendicular gap at the joints of 1500 mm stations along the line, excluding the two ends. A line shorter than 3000 mm is measured at its midpoint. Extend recomputes the gap whenever either end moves.

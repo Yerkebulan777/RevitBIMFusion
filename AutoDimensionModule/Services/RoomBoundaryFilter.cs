@@ -15,7 +15,7 @@ internal static class RoomBoundaryFilter
         Extra,
     }
 
-    private static readonly double _sharedLengthTolerance = UnitManager.MmToFoot(DimensionThresholds.FilterLengthToleranceMm);
+    private static double SharedLengthTolerance => UnitManager.MmToFoot(DimensionThresholds.FilterLengthToleranceMm);
 
     // Nested: один проход.
     public static List<DimLine> MergeNested(
@@ -53,21 +53,26 @@ internal static class RoomBoundaryFilter
         return kept;
     }
 
-    // После hole-пар. Каждый проход — один фильтр; победителя пары выбирает DimLineScore.
-    // Shared → Extra малой комнаты.
-    public static List<DimLine> Apply(IReadOnlyList<DimLine> holeResolvedLines)
+    // Shared (6.3): каждый проход — один фильтр; победителя пары выбирает DimLineScore.
+    public static List<DimLine> DropShared(IReadOnlyList<DimLine> lines)
     {
-        LineFacts[] facts = Snapshot(holeResolvedLines);
+        LineFacts[] facts = Snapshot(lines);
         var drop = new bool[facts.Length];
         Dictionary<ElementId, List<int>> byBoundaryElement = BuildBoundaryElementIndex(facts);
-
         DropSharedLargeDuplicates(facts, drop, byBoundaryElement);
-        DimLineJournal.Snap(DimLineStyles.Shared, Kept(facts, drop));
+        return Kept(facts, drop);
+    }
+
+    // Extra (6.4) малой комнаты.
+    public static List<DimLine> DropExtra(IReadOnlyList<DimLine> lines)
+    {
+        LineFacts[] facts = Snapshot(lines);
+        var drop = new bool[facts.Length];
+        Dictionary<ElementId, List<int>> byBoundaryElement = BuildBoundaryElementIndex(facts);
         double extraPadFt = UnitManager.MmToFoot(DimensionThresholds.NestedSameElementsMaxGapMm);
-        DropSmallRoomExtras(facts, drop, byBoundaryElement, BuildNestedIndex(facts, extraPadFt), extraPadFt);
-        List<DimLine> kept = Kept(facts, drop);
-        DimLineJournal.Snap(DimLineStyles.Extra, kept);
-        return kept;
+        PlanXyIndex nestedIndex = BuildNestedIndex(facts, extraPadFt);
+        DropSmallRoomExtras(facts, drop, byBoundaryElement, nestedIndex, extraPadFt);
+        return Kept(facts, drop);
     }
 
     private static List<DimLine> Kept(LineFacts[] facts, bool[] drop)
@@ -197,7 +202,7 @@ internal static class RoomBoundaryFilter
                 }
 
                 double siblingLengthFt = sibling.Line.AlongMax - sibling.Line.AlongMin;
-                if (Math.Abs(siblingLengthFt - length) > _sharedLengthTolerance)
+                if (Math.Abs(siblingLengthFt - length) > SharedLengthTolerance)
                 {
                     continue;
                 }
@@ -483,7 +488,7 @@ internal static class RoomBoundaryFilter
                 }
 
                 double siblingLengthFt = sibling.Line.AlongMax - sibling.Line.AlongMin;
-                bool sameLength = Math.Abs(siblingLengthFt - length) <= _sharedLengthTolerance;
+                bool sameLength = Math.Abs(siblingLengthFt - length) <= SharedLengthTolerance;
                 if (line.Side != SideKind.Extra && !sameLength)
                 {
                     continue;

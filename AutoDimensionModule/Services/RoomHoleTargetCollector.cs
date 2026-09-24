@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Services;
 // Цели дотяга RoomHole: прямые оси Grid и прямые оси видимых стен ≥ 100 мм (не витражи).
 internal static class RoomHoleTargetCollector
 {
-    private static readonly double MinWallWidthFt = UnitManager.MmToFoot(DimensionThresholds.WallReachMinWidthMm);
+    private static double MinWallWidthFt => UnitManager.MmToFoot(DimensionThresholds.WallReachMinWidthMm);
 
     public static List<RoomHoleGridReach.Axis> CollectGridAxes(View view, double cutZ)
     {

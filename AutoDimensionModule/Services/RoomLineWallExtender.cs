@@ -7,11 +7,11 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomLineWallExtender
 {
-    private static readonly double HoleWallHalfWidthFt =
+    private static double HoleWallHalfWidthFt =>
         UnitManager.MmToFoot(DimensionThresholds.RoomHoleReachMinWidthMm) / 2.0;
-    private static readonly double GridPriorityFt =
+    private static double GridPriorityFt =>
         UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
-    private static readonly double OpenEndFt =
+    private static double OpenEndFt =>
         UnitManager.MmToFoot(DimensionThresholds.ExtendOpenEndMm);
 
     // Invisible к этому шагу уже сняты.

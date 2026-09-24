@@ -88,6 +88,25 @@ public static class DimLineStyles
         }
     }
 
+    internal static string Of(DimStep step)
+        => step switch
+        {
+            DimStep.Contour => Contour,
+            DimStep.Perim => Perim,
+            DimStep.Finish => Finish,
+            DimStep.Gap => Gap,
+            DimStep.RoomMerge => RoomMerge,
+            DimStep.Offset => Offset,
+            DimStep.CrossMerge => CrossMerge,
+            DimStep.Weight => Weight,
+            DimStep.Nested => Nested,
+            DimStep.Extend => Extend,
+            DimStep.Holes => Holes,
+            DimStep.Shared => Shared,
+            DimStep.Extra => Extra,
+            _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг без слоя."),
+        };
+
     internal static Color ColorOf(string style)
         => style switch
         {

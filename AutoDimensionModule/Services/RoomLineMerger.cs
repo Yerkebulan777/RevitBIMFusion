@@ -8,7 +8,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomLineMerger
 {
-    private static readonly double _mergeEnvelopeFt = UnitManager.MmToFoot(
+    private static double MergeEnvelopeFt => UnitManager.MmToFoot(
         Math.Max(DimensionThresholds.HoleCollinearMergeGap, DimensionThresholds.MergePerpGapCeilingMm));
 
     private static double ResolveCollinearGapFt(DimLine left, DimLine right)
@@ -134,7 +134,7 @@ internal static class RoomLineMerger
 
     private static PlanXyIndex BuildEnvelopeIndex(List<DimLine> lines, bool[] alive)
     {
-        var index = new PlanXyIndex(_mergeEnvelopeFt);
+        var index = new PlanXyIndex(MergeEnvelopeFt);
         for (int i = 0; i < lines.Count; i++)
         {
             if (alive[i])
@@ -150,7 +150,7 @@ internal static class RoomLineMerger
     {
         var span = new RoomLineCornerJoin.AxisSpan(
             line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
-        return RoomLineCornerJoin.PaddedEnvelope(span, _mergeEnvelopeFt);
+        return RoomLineCornerJoin.PaddedEnvelope(span, MergeEnvelopeFt);
     }
 
     private static (List<DimLine> Visible, List<DimLine> Invisible) SeparateInvisible(IReadOnlyList<DimLine> lines)

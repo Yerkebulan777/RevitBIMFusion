@@ -95,6 +95,8 @@ public static class AppServices
                 => new WorkerCommandHandler(_workerCommands!, LoggerFactory.CreateLogger<WorkerCommandHandler>()),
             _ when type == typeof(AutoDimensionHandler)
                 => new AutoDimensionHandler(),
+            _ when type == typeof(AutoDimensionSettingsHandler)
+                => new AutoDimensionSettingsHandler(),
             _ when DimVisibilityHandlers.TryResolve(type, out var visibility)
                 => visibility,
             _ when type == typeof(ExportPdfHandler)

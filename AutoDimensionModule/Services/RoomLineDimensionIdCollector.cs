@@ -8,7 +8,7 @@ namespace AutoDimensionModule.Services;
 // Revit-обёртка привязки Id: BoundId ∪ стыки ∪ Outline-полоса через outline-port snapshot.
 internal static class RoomLineDimensionIdCollector
 {
-    private static readonly double PadFt = UnitManager.MmToFoot(DimensionThresholds.DimensionIdOutlineMm);
+    private static double PadFt => UnitManager.MmToFoot(DimensionThresholds.DimensionIdOutlineMm);
 
     public static List<DimLine> Attach(IReadOnlyList<DimLine> lines, PlanHostSnapshot hosts)
     {

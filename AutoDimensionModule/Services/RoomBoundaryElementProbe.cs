@@ -11,7 +11,7 @@ namespace AutoDimensionModule.Services;
 // IFC-сегменту.
 internal static class RoomBoundaryElementProbe
 {
-    private static readonly double _halfSizeFt =
+    private static double HalfSizeFt =>
         UnitManager.MmToFoot(DimensionThresholds.BoundaryIdPlanProbeSizeMm) * 0.5;
 
     private const double BoxEpsilonFt = 1e-6;
@@ -28,10 +28,10 @@ internal static class RoomBoundaryElementProbe
             }
 
             Outline probeBox = PlanOutline.FromXy(
-                midpoint.X - _halfSizeFt,
-                midpoint.Y - _halfSizeFt,
-                midpoint.X + _halfSizeFt,
-                midpoint.Y + _halfSizeFt,
+                midpoint.X - HalfSizeFt,
+                midpoint.Y - HalfSizeFt,
+                midpoint.X + HalfSizeFt,
+                midpoint.Y + HalfSizeFt,
                 _cutElevation);
 
             ElementId best = ElementId.InvalidElementId;
