@@ -122,6 +122,8 @@ public sealed class DimExtendVisibilityHandler() : DimStyleVisibilityHandler(Dim
 
 public sealed class DimCrossMergeVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.CrossMerge);
 
+public sealed class DimWeightVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Weight);
+
 public sealed class DimHolesVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Holes);
 
 public sealed class DimSharedVisibilityHandler() : DimStyleVisibilityHandler(DimLineStyles.Shared);
@@ -146,6 +148,7 @@ internal static class DimVisibilityHandlers
         [typeof(DimOffsetVisibilityHandler)] = static () => new DimOffsetVisibilityHandler(),
         [typeof(DimExtendVisibilityHandler)] = static () => new DimExtendVisibilityHandler(),
         [typeof(DimCrossMergeVisibilityHandler)] = static () => new DimCrossMergeVisibilityHandler(),
+        [typeof(DimWeightVisibilityHandler)] = static () => new DimWeightVisibilityHandler(),
         [typeof(DimHolesVisibilityHandler)] = static () => new DimHolesVisibilityHandler(),
         [typeof(DimSharedVisibilityHandler)] = static () => new DimSharedVisibilityHandler(),
         [typeof(DimNestedVisibilityHandler)] = static () => new DimNestedVisibilityHandler(),

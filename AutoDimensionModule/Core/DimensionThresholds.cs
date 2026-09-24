@@ -93,12 +93,12 @@ internal static class DimensionThresholds
     // Max |Δperp| чтобы два соседних ребра IFC считать коллинеарными при зазоре < IfcLoopGapMm.
     public const double IfcLoopCollinearPerpMm = 50.0;
 
-    // ── Фильтр: Nested → Holes → Shared → Extra → длина-вес ──
+    // ── Фильтр: Weight → Nested → Holes → Shared → Extra ──
 
     // Holes, Shared, Extra: |среднее нормированных разниц| DimLineScore меньше доли — ничья, остаются обе.
     public const double DimLineScoreTieShare = 0.02;
 
-    // Min длина линии по весу — после Nested, Holes, Shared и Extra.
+    // Min длина линии по весу — сразу после склейки 07, снимок 08 Weight, до Nested.
     // Insulation не в таблице (порог 0). Invisible — PositiveInfinity, отсекается всегда.
     public const double RoomHoleMinLengthMm = 300.0;
     public const double BrickworkMinLengthMm = 500.0;
@@ -121,7 +121,7 @@ internal static class DimensionThresholds
 
     // Множитель CollinearGapMm для пар merge с участием RoomHole.
     public const double HoleCollinearMergeGap = 3000;
-    // ── Дотяг концов 09 Extend: ближайшая стена поперёк, толщина строго больше порога ──
+    // ── Дотяг концов 10 Extend: ближайшая стена поперёк, толщина строго больше порога ──
 
     // Конец встаёт на ось стены, в том числе когда он уже на её грани.
     public const double InsulationReachMinWidthMm = 25.0;

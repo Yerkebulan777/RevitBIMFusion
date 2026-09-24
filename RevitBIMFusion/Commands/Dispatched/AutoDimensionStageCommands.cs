@@ -38,6 +38,10 @@ public sealed class DimCrossMergeVisibilityCommand : RevitApplicationCommand<Dim
 
 [Transaction(TransactionMode.Manual)]
 [Regeneration(RegenerationOption.Manual)]
+public sealed class DimWeightVisibilityCommand : RevitApplicationCommand<DimWeightVisibilityHandler>;
+
+[Transaction(TransactionMode.Manual)]
+[Regeneration(RegenerationOption.Manual)]
 public sealed class DimHolesVisibilityCommand : RevitApplicationCommand<DimHolesVisibilityHandler>;
 
 [Transaction(TransactionMode.Manual)]

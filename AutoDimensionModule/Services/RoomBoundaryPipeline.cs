@@ -23,8 +23,9 @@ internal static class RoomBoundaryPipeline
         DimLineJournal.Snap(DimLineStyles.Offset, lines);
 
         lines = DimensionRunProfile.Time("RoomLineMerger", () => RoomLineMerger.Merge(lines, holeTargets.Walls));
-        lines = RoomBoundaryFilter.DropShort(lines);
         DimLineJournal.Snap(DimLineStyles.CrossMerge, lines);
+        lines = RoomBoundaryFilter.DropShort(lines);
+        DimLineJournal.Snap(DimLineStyles.Weight, lines);
 
         lines = RoomBoundaryFilter.MergeNested(lines, holeTargets.Walls);
         DimLineJournal.Snap(DimLineStyles.Nested, lines);
