@@ -18,7 +18,6 @@ public sealed class LabelCandidatesPoolTests
         LayoutLabel label = Label(kind);
         IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(label, new LabelRole(kind, escape));
         Assert.True(pool.Count <= LabelLayoutConfig.MaxCandidatesPerLabel);
-        Assert.True(pool.Count <= LabelSearchRange.All.CandidateCap);
         for (int i = 1; i < pool.Count; i++)
         {
             Assert.True(LabelCandidates.ComparePreference(pool[i - 1], pool[i]) <= 0);
@@ -45,9 +44,9 @@ public sealed class LabelCandidatesPoolTests
         LayoutLabel label = Label(LabelKind.TerminalShort);
         var role = new LabelRole(LabelKind.TerminalShort, AlongEscape.Both);
         var cache = new Dictionary<string, LabelCandidate>();
-        LabelCandidate[] first = [.. LabelCandidates.Enumerate(label, role, LabelSearchRange.All, cache).Take(7)];
+        LabelCandidate[] first = [.. LabelCandidates.Enumerate(label, role, cache).Take(7)];
         Assert.Equal(7, cache.Count);
-        LabelCandidate[] second = [.. LabelCandidates.Enumerate(label, role, LabelSearchRange.All, cache).Take(7)];
+        LabelCandidate[] second = [.. LabelCandidates.Enumerate(label, role, cache).Take(7)];
         Assert.Equal(7, cache.Count);
         for (int i = 0; i < first.Length; i++)
         {

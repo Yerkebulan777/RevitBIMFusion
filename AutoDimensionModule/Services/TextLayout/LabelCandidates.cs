@@ -16,16 +16,13 @@ internal static class LabelCandidates
         }
     }
 
-    internal static IReadOnlyList<LabelCandidate> Build(LayoutLabel label, LabelRole role, LabelSearchRange? range = null, Dictionary<string, LabelCandidate>? created = null)
-    {
-        LabelSearchRange search = range ?? LabelSearchRange.All;
-        return [.. Enumerate(label, role, search, created).Take(search.CandidateCap)];
-    }
+    internal static IReadOnlyList<LabelCandidate> Build(LayoutLabel label, LabelRole role) =>
+        [.. Enumerate(label, role, created: null).Take(LabelLayoutConfig.MaxCandidatesPerLabel)];
 
-    internal static IEnumerable<LabelCandidate> Enumerate(LayoutLabel label, LabelRole role, LabelSearchRange range, Dictionary<string, LabelCandidate>? created)
+    internal static IEnumerable<LabelCandidate> Enumerate(LayoutLabel label, LabelRole role, Dictionary<string, LabelCandidate>? created)
     {
-        var slots = new List<Slot>(Capacity(role.Kind, range, role.Escape));
-        Collect(slots, role, range);
+        var slots = new List<Slot>(Capacity(role.Kind, role.Escape));
+        Collect(slots, role);
         string textKey = TextKey(label);
         AlongEscape preferred = role.AlongPreference;
         var order = new int[slots.Count];
@@ -98,26 +95,25 @@ internal static class LabelCandidates
         return leftScore.CompareTo(rightScore);
     }
 
-    private static int Capacity(LabelKind kind, LabelSearchRange range, AlongEscape escape)
+    private static int Capacity(LabelKind kind, AlongEscape escape)
     {
         if (kind == LabelKind.Fit)
         {
             return 1;
         }
 
-        int raised = range.MaxRows * LabelLayoutConfig.RaisedAlongSteps * 2;
+        int steps = LabelLayoutConfig.MaxSearchSteps;
+        int raised = steps * LabelLayoutConfig.RaisedAlongSteps * 2;
         if (kind != LabelKind.TerminalShort)
         {
             return 2 * raised;
         }
 
         int signs = ((escape & AlongEscape.Negative) != 0 ? 1 : 0) + ((escape & AlongEscape.Positive) != 0 ? 1 : 0);
-        return (range.MaxTerminalSteps * signs)
-            + (range.MaxTerminalRows * LabelLayoutConfig.RaisedAlongSteps * signs)
-            + raised;
+        return (steps * signs) + (steps * LabelLayoutConfig.RaisedAlongSteps * signs) + raised;
     }
 
-    private static void Collect(List<Slot> slots, LabelRole role, LabelSearchRange range)
+    private static void Collect(List<Slot> slots, LabelRole role)
     {
         if (role.Kind == LabelKind.Fit)
         {
@@ -125,17 +121,18 @@ internal static class LabelCandidates
             return;
         }
 
+        int steps = LabelLayoutConfig.MaxSearchSteps;
         if (role.Kind == LabelKind.TerminalShort)
         {
-            AddGrid(slots, role.Escape, 0, 0, 0, range.MaxTerminalSteps, 1, LabelKind.TerminalShort);
-            AddGrid(slots, role.Escape, 1, 1, range.MaxTerminalRows, LabelLayoutConfig.RaisedAlongSteps, 1, LabelKind.TerminalShort);
+            AddGrid(slots, role.Escape, 0, 0, 0, steps, 1, LabelKind.TerminalShort);
+            AddGrid(slots, role.Escape, 1, 1, steps, LabelLayoutConfig.RaisedAlongSteps, 1, LabelKind.TerminalShort);
         }
         else
         {
-            AddGrid(slots, AlongEscape.Both, 1, 1, range.MaxRows, LabelLayoutConfig.RaisedAlongSteps, 1, LabelKind.InnerShort);
+            AddGrid(slots, AlongEscape.Both, 1, 1, steps, LabelLayoutConfig.RaisedAlongSteps, 1, LabelKind.InnerShort);
         }
 
-        AddGrid(slots, AlongEscape.Both, 1, 1, range.MaxRows, LabelLayoutConfig.RaisedAlongSteps, -1, LabelKind.InnerShort);
+        AddGrid(slots, AlongEscape.Both, 1, 1, steps, LabelLayoutConfig.RaisedAlongSteps, -1, LabelKind.InnerShort);
     }
 
     private static void AddGrid(List<Slot> slots, AlongEscape escape, int phase, int firstRow, int lastRow, int maxStep, int side, LabelKind kind)

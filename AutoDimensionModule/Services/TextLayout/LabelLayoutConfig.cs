@@ -65,14 +65,3 @@ internal static class LabelLayoutConfig
         return new LabelMetrics(glyphHeight, glyphHeight * FontAspectRatio * SampleCharCount * widthFactor);
     }
 }
-
-internal readonly record struct LabelSearchRange(int MaxRows, int MaxTerminalRows, int MaxTerminalSteps, int MaxCandidates)
-{
-    internal int CandidateCap => Math.Min(MaxCandidates, LabelLayoutConfig.MaxCandidatesPerLabel);
-
-    internal static LabelSearchRange All { get; } = new(
-        LabelLayoutConfig.MaxSearchSteps,
-        LabelLayoutConfig.MaxSearchSteps,
-        LabelLayoutConfig.MaxSearchSteps,
-        LabelLayoutConfig.MaxCandidatesPerLabel);
-}

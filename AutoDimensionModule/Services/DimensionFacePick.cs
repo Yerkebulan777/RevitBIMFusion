@@ -68,15 +68,8 @@ internal readonly record struct DimensionFacePick(
     private static bool IsEndFace(DimensionFacePick face, double maxGap) =>
         face.FaceLength <= face.Thickness + maxGap;
 
-    private static bool Beats(DimensionFacePick left, DimensionFacePick right)
-    {
-        if (left.Thickness != right.Thickness)
-        {
-            return left.Thickness < right.Thickness;
-        }
-
-        bool sameLength = left.FaceLength == right.FaceLength;
-        bool leftLonger = left.FaceLength > right.FaceLength;
-        return sameLength || leftLonger;
-    }
+    private static bool Beats(DimensionFacePick left, DimensionFacePick right) =>
+        left.Thickness != right.Thickness
+            ? left.Thickness < right.Thickness
+            : left.FaceLength >= right.FaceLength;
 }

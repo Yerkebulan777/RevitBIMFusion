@@ -102,7 +102,7 @@ Policy — фаза 1 выше. У многосегментных цепочек
 - `HasLeader` (Revit 2020+) — экземпляр, не сегмент. У цепочки (`NumberOfSegments > 1`) setter бросает: свойство не вызываем. На одиночном размере (Revit 2020+) после `DIM_LEADER = 1` ставим `HasLeader = true`. В Revit 2019 свойства нет — только `DIM_LEADER`.
 - Пока выноска на типе выключена, Revit возвращает off-line `TextPosition` на линию размера.
 - Во время Apply прочие настройки типа (`DIM_LEADER_TYPE`, `DIM_LEADER_DISPLAY_CONDITION`, shoulder, стрелка) не меняются. Перед каждым off-line сегментом идемпотентно повторяется только `DIM_LEADER = 1` — ядро может сбросить флаг; кешировать по типу нельзя.
-- Create и Apply — отдельные TX внутри `TransactionGroup`: поиск (`LabelBatchLayout`) между ними, без открытой TX и без `Document.Regenerate`. Потолок слотов — `LabelSearchRange.All.CandidateCap`. Сбой записи откатывает группу. Неразрешимые остаются на штатной позиции Create (`ResetTextPosition` не вызывают). `Succeeded` — только `AppliedValidated` всех целей; нативный путь полки цепочки на итог не влияет.
+- Create и Apply — отдельные TX внутри `TransactionGroup`: поиск (`LabelBatchLayout`) между ними, без открытой TX и без `Document.Regenerate`. Потолок слотов — `LabelLayoutConfig.MaxCandidatesPerLabel`. Сбой записи откатывает группу. Неразрешимые остаются на штатной позиции Create (`ResetTextPosition` не вызывают). `Succeeded` — только `AppliedValidated` всех целей; нативный путь полки цепочки на итог не влияет.
 
 Порядок off-line записи: `DIM_LEADER = 1` → `HasLeader = true` только если сегментов ≤ 1 и не Revit 2019 → `TextPosition`.
 

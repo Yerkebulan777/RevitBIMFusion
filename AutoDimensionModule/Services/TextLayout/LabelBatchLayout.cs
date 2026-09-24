@@ -143,8 +143,7 @@ internal static class LabelBatchLayout
         foreach (LabelCandidate candidate in LabelCandidates.Enumerate(
             batch.Labels[i],
             batch.Roles[i],
-            LabelSearchRange.All,
-            batch.Created[i]).Take(LabelSearchRange.All.CandidateCap))
+            batch.Created[i]).Take(LabelLayoutConfig.MaxCandidatesPerLabel))
         {
             if (TryAccept(batch, i, candidate, placed, rejected))
             {
@@ -162,7 +161,7 @@ internal static class LabelBatchLayout
         }
 
         LayoutLabel label = batch.Labels[i];
-        for (int row = column.MaxRow + 1; row <= LabelSearchRange.All.MaxRows; row++)
+        for (int row = column.MaxRow + 1; row <= LabelLayoutConfig.MaxSearchSteps; row++)
         {
             if (TryAccept(batch, i, LabelCandidates.AlongColumn(label, column.Locked, row), placed, rejected))
             {
