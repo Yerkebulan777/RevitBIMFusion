@@ -131,7 +131,7 @@ internal static class DimensionThresholds
     public static double RoomHoleReachLengthFactor { get; set; } = 3.0;
     public static double BrickworkReachLengthFactor { get; set; } = 1.0;
     public static double AuxiliaryReachLengthFactor { get; set; } = 0.5;
-    // Нет стены и оси в пределе веса — конец удлиняется на эту величину.
+    // Нет цели в пределе — конец на эту величину. Ось Grid в пределе — ещё эта величина за осью.
     public static double ExtendOpenEndMm { get; set; } = 150.0;
 
     // ── Offset внутрь помещения ────────────────────────────────────────────────────

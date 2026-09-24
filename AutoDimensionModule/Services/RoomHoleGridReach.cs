@@ -9,6 +9,7 @@ namespace AutoDimensionModule.Services;
 // У проёма ось Grid в пределах доли длины побеждает даже ближнюю стену.
 // Стена толще minHalfWidth. Ось, которая уже пересекает линию, держит ближний конец;
 // концы на равном расстоянии не двигаются оба. Нет цели в пределе — расстояние openEnd.
+// Ось Grid в пределе — до неё и ещё openEnd.
 // Чистая геометрия — файл в net8-тестах.
 internal static class RoomHoleGridReach
 {
@@ -59,7 +60,7 @@ internal static class RoomHoleGridReach
         double? nearestGrid = NearestGridReach(line, along, rayDirection, targets.Grids);
         if (nearestGrid is { } gridDistance && gridDistance <= maxReach)
         {
-            return new Reach(gridDistance, ReachTarget.Grid);
+            return new Reach(gridDistance + openEnd, ReachTarget.Grid);
         }
 
         double? nearestWall = NearestWallReach(line, along, rayDirection, targets.Walls, minWallHalfWidth);
@@ -85,7 +86,7 @@ internal static class RoomHoleGridReach
         }
 
         double? grid = NearestGridReach(line, along, rayDirection, grids);
-        return grid is { } gridDistance && gridDistance <= maxReach ? gridDistance : openEnd;
+        return grid is { } gridDistance && gridDistance <= maxReach ? gridDistance + openEnd : openEnd;
     }
 
     // padEnds: отрезок оси расширен на полутолщину, конец на грани доходит до середины.

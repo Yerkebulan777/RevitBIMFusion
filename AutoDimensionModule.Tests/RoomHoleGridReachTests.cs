@@ -27,12 +27,12 @@ public class RoomHoleGridReachTests
     [Fact]
     public void GridWithinMaxBeatsNearerWall()
     {
-        // Ось Grid на 2 (в пределах 3), ось стены на 1: сетка всё равно побеждает.
+        // Ось Grid на 2 (в пределах 3), ось стены на 1: сетка побеждает и проходит ось на openEnd.
         RoomHoleGridReach.HoleTargets targets = new([VerticalAxis(12)], [ThickWall(11)]);
 
-        RoomHoleGridReach.Reach reach = MaxEndReach(targets, maxReach: 3);
+        RoomHoleGridReach.Reach reach = MaxEndReach(targets, maxReach: 3, openEnd: 0.5);
 
-        Assert.Equal(2.0, reach.Distance, 6);
+        Assert.Equal(2.5, reach.Distance, 6);
         Assert.Equal(RoomHoleGridReach.ReachTarget.Grid, reach.Target);
     }
 
@@ -380,7 +380,7 @@ public class RoomHoleGridReachTests
     {
         double reach = WallOrGrid(walls: [ThickWall(20)], grids: [VerticalAxis(12)], maxReach: 5, openEnd: 0.5);
 
-        Assert.Equal(2.0, reach, 6);
+        Assert.Equal(2.5, reach, 6);
     }
 
     [Fact]

@@ -152,7 +152,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.RoomHoleReachLengthFactor), "RoomHole: макс. до стены или оси", Times, [DimStep.Extend], "Доля длины линии. Ось Grid в этом пределе побеждает даже ближнюю стену."),
         new(nameof(DimensionThresholds.BrickworkReachLengthFactor), "Brickwork: макс. до стены или оси", Times, [DimStep.Extend], "Не дальше этой доли длины линии. Дальше — удлинение свободного конца."),
         new(nameof(DimensionThresholds.AuxiliaryReachLengthFactor), "Auxiliary: макс. до стены или оси", Times, [DimStep.Extend], "Доля длины линии. Периметр дотягивается так же."),
-        new(nameof(DimensionThresholds.ExtendOpenEndMm), "Удлинение свободного конца", Mm, [DimStep.Extend], "Нет стены и оси в пределе веса — конец удлиняется на эту величину."),
+        new(nameof(DimensionThresholds.ExtendOpenEndMm), "Удлинение свободного конца", Mm, [DimStep.Extend], "Нет цели в пределе — конец на эту величину. Ось Grid в пределе — ещё эта величина за осью."),
         new(nameof(DimensionThresholds.WallReachMinWidthMm), "Стены-цели: толщина больше", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Extend, DimStep.Opposite], "Стены в целях отверстия и зазора до стены. Ровно порог не берётся."),
         new(nameof(DimensionThresholds.WallGapSampleStepMm), "Шаг проб зазора до стены", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Opposite], "Шаг проб вдоль оси при измерении зазора до стены.") { Min = 10 },
 
