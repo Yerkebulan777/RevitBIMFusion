@@ -6,42 +6,6 @@ namespace AutoDimensionModule.Core;
 
 public static class DimStyleToggle
 {
-    public static Result Flip(Document doc, View view, Func<Document, Category?> resolve, out string message)
-        => InTransaction(doc, "DIM visibility", () =>
-        {
-            DimLineStyles.EnsureAll(doc);
-            if (resolve(doc) is Category category)
-            {
-                bool shown = !IsShown(view, category);
-                Apply(view, category, shown);
-                // WHY: подкатегория не видна, пока скрыта категория «Линии» или стиль в шаблоне вида.
-                if (shown)
-                {
-                    Apply(view, Lines(doc), true);
-                }
-            }
-        }, out message);
-
-    public static Result FlipDimensions(Document doc, View view, out string message)
-        => InTransaction(doc, "DIM visibility", () =>
-        {
-            DimLineStyles.EnsureAll(doc);
-            Category dimensions = Dimensions(doc);
-            Category text = Lines(doc).SubCategories.get_Item(DimLineStyles.Text);
-            // WHY: после прогона размеры уже видны, а контур скрыт. Первое нажатие показывает оба.
-            bool shown = !(IsShown(view, dimensions) && IsShown(view, text));
-            Apply(view, dimensions, shown);
-            Apply(view, text, shown);
-
-            if (shown)
-            {
-                Apply(view, Lines(doc), true);
-            }
-        }, out message);
-
-    public static Result FlipRooms(Document doc, View view, out string message)
-        => InTransaction(doc, "DIM rooms", () => FlipTree(view, Rooms(doc)), out message);
-
     public static Result ApplySavedVisibility(Document doc, View view, out string message)
     {
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(DimensionAlgorithmSettings.FilePath);
@@ -98,9 +62,16 @@ public static class DimStyleToggle
     internal static void SetShown(View view, Category category, bool shown)
         => TrySet(VisibilityOwner(view, category.Id), category.Id, hide: !shown);
 
-    internal static void Hide(View view, Category category) => Apply(view, category, false);
+    internal static void Hide(View view, Category category)
+    {
+        TrySet(view, category.Id, hide: true);
+        if (view.Document.GetElement(view.ViewTemplateId) is View template)
+        {
+            TrySet(template, category.Id, hide: true);
+        }
+    }
 
-    public static Category? LineStyle(Document doc, string styleName)
+    private static Category? LineStyle(Document doc, string styleName)
     {
         Category lines = Lines(doc);
         CategoryNameMap subCategories = lines.SubCategories;
@@ -113,8 +84,6 @@ public static class DimStyleToggle
     private static Category Rooms(Document doc)
         => doc.Settings.Categories.get_Item(BuiltInCategory.OST_Rooms);
 
-    private static void FlipTree(View view, Category category) => SetTree(view, category, !IsShown(view, category));
-
     private static void SetTree(View view, Category category, bool shown)
     {
         SetShown(view, category, shown);
@@ -122,29 +91,6 @@ public static class DimStyleToggle
         foreach (Category sub in category.SubCategories)
         {
             SetShown(view, sub, shown);
-        }
-    }
-
-    private static bool IsShown(View view, Category category)
-    {
-        if (IsHidden(view, category.Id))
-        {
-            return false;
-        }
-
-        return view.Document.GetElement(view.ViewTemplateId) is not View template
-            || !IsHidden(template, category.Id);
-    }
-
-    private static bool IsHidden(View view, ElementId categoryId)
-        => CanToggle(view, categoryId) && view.GetCategoryHidden(categoryId);
-
-    private static void Apply(View view, Category category, bool shown)
-    {
-        TrySet(view, category.Id, hide: !shown);
-        if (view.Document.GetElement(view.ViewTemplateId) is View template)
-        {
-            TrySet(template, category.Id, hide: !shown);
         }
     }
 

@@ -6,7 +6,7 @@
 
 ```
 TransactionGroup
-  Create TX: категория «Размеры» (**14 Dims**) → DIM_LEADER → TryCreate → контур `15 DIM Text` (скрыт)
+  Create TX: категория «Размеры» → DIM_LEADER → TryCreate → контур `15 DIM Text` (скрыт)
   Snapshot (после Commit)
   Solve (без TX)
   Apply TX: TextPosition
@@ -35,4 +35,4 @@ Proxy строится только по параметрам типа, без �
 
 ## Результат
 
-Неразрешимые остаются на штатной позиции (Partial). Сбой записи `TextPosition` откатывает группу. AABB эталона (`15 DIM Text`) рисуется в TX Create по `TextPosition` на момент создания размера и скрывается вместе с остальными слоями. Показ — [видимость кнопок](AutoDimension.md#видимость-кнопок).
+Неразрешимые остаются на штатной позиции (Partial). Сбой записи `TextPosition` откатывает группу. AABB эталона (`15 DIM Text`) рисуется в TX Create по `TextPosition` на момент создания размера и скрывается вместе с остальными слоями. Показ — [видимость слоёв](AutoDimension.md#видимость-слоёв).

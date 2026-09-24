@@ -54,7 +54,7 @@
 7. **Смещение контура (`PerimeterContourOffset`):** каждая сторона смещается наружу на `PerimeterOffsetMm` (1000 мм).
 
 ### Шаг 4. Постановка размеров
-Вынос 150 мм, затем общий [`TryCreate`](AutoDimension.md#создание-размера-planlinedimensionertrycreate). После Commit — выделение наружных элементов. Контур эталона текста — слой **15 DIM Text**, скрыт. Показ — [видимость кнопок](AutoDimension.md#видимость-кнопок).
+Вынос 150 мм, затем общий [`TryCreate`](AutoDimension.md#создание-размера-planlinedimensionertrycreate). После Commit — выделение наружных элементов. Контур эталона текста — слой **15 DIM Text**, скрыт. Показ — [видимость слоёв](AutoDimension.md#видимость-слоёв).
 
 ---
 

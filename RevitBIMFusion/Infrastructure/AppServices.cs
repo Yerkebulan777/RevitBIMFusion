@@ -97,8 +97,6 @@ public static class AppServices
                 => new AutoDimensionHandler(),
             _ when type == typeof(AutoDimensionSettingsHandler)
                 => new AutoDimensionSettingsHandler(),
-            _ when DimVisibilityHandlers.TryResolve(type, out var visibility)
-                => visibility,
             _ when type == typeof(ExportPdfHandler)
                 => new ExportPdfHandler(_exportCoordinator!, LoggerFactory.CreateLogger<ExportPdfHandler>()),
             _ when type == typeof(ExportDwgHandler)
