@@ -9,8 +9,6 @@ internal static class RoomLineWallExtender
 {
     private static double HoleWallHalfWidthFt =>
         UnitManager.MmToFoot(DimensionThresholds.RoomHoleReachMinWidthMm) / 2.0;
-    private static double GridPriorityFt =>
-        UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridPriorityMm);
     private static double OpenEndFt =>
         UnitManager.MmToFoot(DimensionThresholds.ExtendOpenEndMm);
 
@@ -27,7 +25,7 @@ internal static class RoomLineWallExtender
             if (line.Segments.Count > 0 && line.Weight == BoundaryWeight.RoomHole)
             {
                 (RoomHoleGridReach.Reach min, RoomHoleGridReach.Reach max) = RoomHoleGridReach.ResolveEnds(
-                    SpanOf(line), holeTargets, HoleWallHalfWidthFt, GridPriorityFt, OpenEndFt);
+                    SpanOf(line), holeTargets, HoleWallHalfWidthFt, ReachMaxFt(line), OpenEndFt);
                 extended.Add(MoveEnds(line, min.Distance, max.Distance, holeTargets.Walls));
                 continue;
             }
@@ -39,9 +37,9 @@ internal static class RoomLineWallExtender
             }
 
             RoomLineCornerJoin.AxisSpan span = SpanOf(line);
-            double cap = line.Length * DimensionThresholds.WallReachLengthFactor;
+            double maxReach = ReachMaxFt(line);
             double Reach(double along, XYZ ray) => RoomHoleGridReach.WallOrGridReach(
-                span, along, ray, wallAxes, holeTargets.Grids, minHalfWidth, cap, GridPriorityFt, OpenEndFt);
+                span, along, ray, wallAxes, holeTargets.Grids, minHalfWidth, maxReach, OpenEndFt);
             extended.Add(MoveEnds(
                 line,
                 Reach(line.AlongMin, line.Direction.Negate()),
@@ -74,6 +72,18 @@ internal static class RoomLineWallExtender
         };
         return RoomHolePairResolver.Measure(moved, walls);
     }
+
+    private static double ReachMaxFt(DimLine line) =>
+        line.Length * (line.Segments.Count == 0
+            ? DimensionThresholds.AuxiliaryReachLengthFactor
+            : line.Weight switch
+            {
+                BoundaryWeight.Insulation => DimensionThresholds.InsulationReachLengthFactor,
+                BoundaryWeight.RoomHole => DimensionThresholds.RoomHoleReachLengthFactor,
+                BoundaryWeight.Brickwork => DimensionThresholds.BrickworkReachLengthFactor,
+                BoundaryWeight.Auxiliary => DimensionThresholds.AuxiliaryReachLengthFactor,
+                _ => 0,
+            });
 
     // Периметр без сегментов: тот же дотяг, что у вспомогательной стены.
     private static double? ReachHalfWidth(DimLine line) =>

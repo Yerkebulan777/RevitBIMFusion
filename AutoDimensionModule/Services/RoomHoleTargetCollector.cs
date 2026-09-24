@@ -4,7 +4,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Цели дотяга RoomHole: прямые оси Grid и прямые оси видимых стен ≥ 100 мм (не витражи).
+// Цели дотяга RoomHole: прямые оси Grid и прямые оси видимых стен толще порога (не витражи).
 internal static class RoomHoleTargetCollector
 {
     private static double MinWallWidthFt => UnitManager.MmToFoot(DimensionThresholds.WallReachMinWidthMm);
@@ -34,7 +34,7 @@ internal static class RoomHoleTargetCollector
                 || BoundaryWeightResolver.IsCurtain(wall)
                 || wall.Location is not LocationCurve { Curve: Line axis }
                 || !view.IsElementVisibleInView(wall)
-                || wall.Width < MinWallWidthFt
+                || wall.Width <= MinWallWidthFt
                 || !TryCreate(axis, wall.Width / 2.0, cutZ, out RoomHoleGridReach.Axis target))
             {
                 continue;

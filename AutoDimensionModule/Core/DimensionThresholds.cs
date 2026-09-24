@@ -60,9 +60,9 @@ internal static class DimensionThresholds
 
     // ── Толщина стены для целей дотяга ───────────────────────────────────────────────
 
-    // Стены в целях отверстия и зазора WallGapMm: толщина не меньше порога.
+    // Стены в целях отверстия и зазора WallGapMm: толщина строго больше порога.
     // Порог дотяга конца — отдельные константы по весу линии.
-    public static double WallReachMinWidthMm { get; set; } = 100.0;
+    public static double WallReachMinWidthMm { get; set; } = 15.0;
     // Шаг проб WallGapMm вдоль оси. Правило стыков — AxisGapMm.
     public static double WallGapSampleStepMm { get; set; } = 1500.0;
     // Fallback веса внешнего контура, если «Группа модели» не опознана: ≤ порог → Insulation,
@@ -124,14 +124,15 @@ internal static class DimensionThresholds
     public static double InsulationReachMinWidthMm { get; set; } = 25.0;
     public static double BrickworkReachMinWidthMm { get; set; } = 50.0;
     public static double AuxiliaryReachMinWidthMm { get; set; } = 100.0;
-    // RoomHole: стена толще порога. Ось Grid в пределах приоритета побеждает даже ближнюю стену;
-    // дальше приоритета ось берётся, только если она ближе стены.
+    // RoomHole: стена толще порога. Ось Grid в пределах доли длины побеждает даже ближнюю стену.
     public static double RoomHoleReachMinWidthMm { get; set; } = 150.0;
-    public static double RoomHoleGridPriorityMm { get; set; } = 3000.0;
-    // Нет ни стены, ни оси Grid в пределах приоритета — конец удлиняется на эту величину.
-    public static double ExtendOpenEndMm { get; set; } = 100.0;
-    // Insulation / Brickwork / Auxiliary: конец не уходит дальше половины длины самой линии.
-    public static double WallReachLengthFactor { get; set; } = 0.5;
+    // Максимум до стены и до оси Grid — доля длины линии. Дальше — ExtendOpenEndMm.
+    public static double InsulationReachLengthFactor { get; set; } = 1.0;
+    public static double RoomHoleReachLengthFactor { get; set; } = 3.0;
+    public static double BrickworkReachLengthFactor { get; set; } = 1.0;
+    public static double AuxiliaryReachLengthFactor { get; set; } = 0.5;
+    // Нет стены и оси в пределе веса — конец удлиняется на эту величину.
+    public static double ExtendOpenEndMm { get; set; } = 150.0;
 
     // ── Offset внутрь помещения ────────────────────────────────────────────────────
 

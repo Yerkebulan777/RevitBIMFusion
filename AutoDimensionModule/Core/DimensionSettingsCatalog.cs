@@ -148,10 +148,12 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.BrickworkReachMinWidthMm), "Цель Brickwork: стена толще", Mm, [DimStep.Extend], "Конец встаёт на ось ближайшей стены толще порога."),
         new(nameof(DimensionThresholds.AuxiliaryReachMinWidthMm), "Цель Auxiliary: стена толще", Mm, [DimStep.Extend], "Конец встаёт на ось ближайшей стены толще порога."),
         new(nameof(DimensionThresholds.RoomHoleReachMinWidthMm), "Цель RoomHole: стена толще", Mm, [DimStep.Extend], "Конец встаёт на ось ближайшей стены толще порога."),
-        new(nameof(DimensionThresholds.RoomHoleGridPriorityMm), "Приоритет оси Grid", Mm, [DimStep.Extend], "В пределах порога ось Grid побеждает даже ближнюю стену."),
-        new(nameof(DimensionThresholds.ExtendOpenEndMm), "Удлинение свободного конца", Mm, [DimStep.Extend], "Нет ни стены, ни оси — конец удлиняется на эту величину."),
-        new(nameof(DimensionThresholds.WallReachLengthFactor), "Предел дотяга от длины", Share, [DimStep.Extend], "Конец не уходит дальше этой доли длины линии."),
-        new(nameof(DimensionThresholds.WallReachMinWidthMm), "Стены-цели: толщина от", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Extend, DimStep.Opposite], "Стены в целях отверстия и зазора до стены."),
+        new(nameof(DimensionThresholds.InsulationReachLengthFactor), "Insulation: макс. до стены или оси", Times, [DimStep.Extend], "Не дальше этой доли длины линии. Дальше — удлинение свободного конца."),
+        new(nameof(DimensionThresholds.RoomHoleReachLengthFactor), "RoomHole: макс. до стены или оси", Times, [DimStep.Extend], "Доля длины линии. Ось Grid в этом пределе побеждает даже ближнюю стену."),
+        new(nameof(DimensionThresholds.BrickworkReachLengthFactor), "Brickwork: макс. до стены или оси", Times, [DimStep.Extend], "Не дальше этой доли длины линии. Дальше — удлинение свободного конца."),
+        new(nameof(DimensionThresholds.AuxiliaryReachLengthFactor), "Auxiliary: макс. до стены или оси", Times, [DimStep.Extend], "Доля длины линии. Периметр дотягивается так же."),
+        new(nameof(DimensionThresholds.ExtendOpenEndMm), "Удлинение свободного конца", Mm, [DimStep.Extend], "Нет стены и оси в пределе веса — конец удлиняется на эту величину."),
+        new(nameof(DimensionThresholds.WallReachMinWidthMm), "Стены-цели: толщина больше", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Extend, DimStep.Opposite], "Стены в целях отверстия и зазора до стены. Ровно порог не берётся."),
         new(nameof(DimensionThresholds.WallGapSampleStepMm), "Шаг проб зазора до стены", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Opposite], "Шаг проб вдоль оси при измерении зазора до стены.") { Min = 10 },
 
         // 14 Dimensions
