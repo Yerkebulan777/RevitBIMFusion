@@ -57,6 +57,8 @@
         <Compile Include="..\AutoDimensionModule\Core\DimLineLogText.cs" Link="Core\DimLineLogText.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimLineScore.cs" Link="Core\DimLineScore.cs" />
         <Compile Include="..\AutoDimensionModule\Models\RoomIsoperimetricArea.cs" Link="Models\RoomIsoperimetricArea.cs" />
+        <Compile Include="..\ElementInfoModule\Core\ElementInfoRecord.cs" Link="ElementInfo\ElementInfoRecord.cs" />
+        <Compile Include="..\ElementInfoModule\Core\ElementInfoText.cs" Link="ElementInfo\ElementInfoText.cs" />
         <Compile Include="..\DrawingExportModule\Models\SharedParameterDefinition.cs" Link="DrawingExportModule\SharedParameterDefinition.cs" />
         <Compile Include="..\DrawingExportModule\Services\FopSerializer.cs" Link="DrawingExportModule\FopSerializer.cs" />
         <Compile Include="..\DrawingExportModule\Services\FamilyTypeDataCategoryReader.cs" Link="DrawingExportModule\FamilyTypeDataCategoryReader.cs" />

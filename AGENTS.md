@@ -51,6 +51,7 @@ MSI: [`Installer/AGENTS.md`](Installer/AGENTS.md).
 | `DrawingExportModule` | PDF/DWG/NWC/IFC/DATA | [AGENTS.md](DrawingExportModule/AGENTS.md) · [Export.md](Docs/Export.md) |
 | `WorkerBridge` | TaskFile/ResultFile | [AGENTS.md](WorkerBridge/AGENTS.md) · [contract](Docs/BimPluginContract.md) |
 | `AutoDimensionModule` | AutoDIM ribbon | [AGENTS.md](AutoDimensionModule/AGENTS.md) |
+| `ElementInfoModule` | INFO → clipboard | [AGENTS.md](ElementInfoModule/AGENTS.md) · [ElementInfo.md](Docs/ElementInfo.md) |
 | `AutoDimensionModule.Tests` | xUnit net8.0 | [Tests](#tests) |
 | `Installer` | WiX 4 per-user MSI | [AGENTS.md](Installer/AGENTS.md) |
 

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **INFO**: copies category, family and type, ElementId and the main system parameters of the selected model elements to the clipboard. An empty selection starts a pick. Several elements are sorted by category, type, those parameter values and Id. Format: [`Docs/ElementInfo.md`](Docs/ElementInfo.md).
 - **AUTODIM → Settings**: a settings window for the room/perimeter algorithm. Steps `04`…`13` can be switched off and reordered within their group (per-room `04`–`05`, whole-plan `06`–`13`); every `DimensionThresholds` value is editable per step, with range checks, per-value reset and search. Saved to `Documents/RevitBIMFusion/AutoDimensionAlgorithm.xml` (only values that differ from the defaults) and read at the start of each run.
 - Ribbon **AUTODIM** runs the full plan (H/V dialog, dimensions, hidden snapshots `01`…`13` and `15 DIM Text`). AUTODIM shows the Dimensions category before creating dimensions. The former **13 Cull** layer and the previous `08 DIM Nested`…`12 DIM Extra` are removed on the next run.
 - Comprehensive test coverage for pure planar geometry and vector predicates.

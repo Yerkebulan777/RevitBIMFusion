@@ -1,6 +1,6 @@
 # Архитектура решения
 
-Host `RevitBIMFusion` + модули `DrawingExportModule`, `WorkerBridge`, `AutoDimensionModule` + infra `CommonUtils`, `GeometryUtils`, `RevitUtils`. `Installer/` не в `.sln` — MSI собирает `Release.Rxx` хоста.
+Host `RevitBIMFusion` + модули `DrawingExportModule`, `WorkerBridge`, `AutoDimensionModule`, `ElementInfoModule` + infra `CommonUtils`, `GeometryUtils`, `RevitUtils`. `Installer/` не в `.sln` — MSI собирает `Release.Rxx` хоста.
 
 Карта проектов: [`AGENTS.md → Projects`](../AGENTS.md#projects).
 
@@ -30,6 +30,7 @@ public sealed class ExportPdfCommand : RevitApplicationCommand<ExportPdfHandler>
 - **`DrawingExportModule`** — PDF/DWG/NWC/IFC/DATA. Алгоритм: [`Export.md`](Export.md).
 - **`WorkerBridge`** — TaskFile/ResultFile. Контракт: [`BimPluginContract.md`](BimPluginContract.md).
 - **`AutoDimensionModule`** — лента AUTODIM (**Run**, **Settings**) и окно настроек алгоритма. Алгоритм: [`AutoDimension.md`](AutoDimension.md).
+- **`ElementInfoModule`** — кнопка **INFO**: категория, тип, Id и основные параметры выбранных элементов в буфер. Формат: [`ElementInfo.md`](ElementInfo.md).
 
 ## Добавление нового модуля
 

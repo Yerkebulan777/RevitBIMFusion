@@ -43,5 +43,9 @@ internal static class RibbonPanelBuilder
             .SetToolTip("Полный прогон: размеры и снимки линий каждого шага. Слои сначала скрыты.");
         _ = dimButton.AddPushButton(typeof(AutoDimensionSettingsCommand), "Settings")
             .SetToolTip("Порядок, включение шагов 04–13 и пороги. Применить: изменён алгоритм — Run заново; только видимость — сразу на виде.");
+
+        _ = panel.AddPushButton(typeof(ElementInfoCommand), "INFO")
+            .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
+            .SetToolTip("Категория, тип, Id и основные параметры выбранных элементов — в буфер. Пустое выделение — выбор на виде.");
     }
 }
