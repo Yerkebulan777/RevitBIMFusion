@@ -29,7 +29,9 @@ public static class PlanDimensionCoordinator
         BuiltInCategory.OST_RoomSeparationLines,
     ];
 
-    public static DimensionResult Execute(UIDocument uidoc, ViewPlan view)
+    // useSavedTypes: типы H/V из AutoDimension.xml без диалога (повторный Run из Settings);
+    // нет файла или типа в документе — диалог, как обычно.
+    public static DimensionResult Execute(UIDocument uidoc, ViewPlan view, bool useSavedTypes = false)
     {
         Document doc = view.Document;
         List<DimensionType> dimensionTypes = CollectLinearDimensionTypes(doc);
@@ -39,10 +41,7 @@ public static class PlanDimensionCoordinator
             return DimensionResult.Failure("Не удалось найти ни одного типа для линейных размеров.");
         }
 
-        var dialog = new PlanDimensionDialog(dimensionTypes);
-        if (dialog.ShowDialog() != true
-            || dialog.HorizontalDimensionType is not DimensionType horizontalType
-            || dialog.VerticalDimensionType is not DimensionType verticalType)
+        if (PickTypes(dimensionTypes, useSavedTypes) is not (DimensionType horizontalType, DimensionType verticalType))
         {
             return DimensionResult.Cancelled();
         }
@@ -74,6 +73,33 @@ public static class PlanDimensionCoordinator
             GeometryHelper.ClearRoomPolygonCache();
             PlanDimensionSettings.Clear();
         }
+    }
+
+    private static (DimensionType Horizontal, DimensionType Vertical)? PickTypes(List<DimensionType> types, bool useSavedTypes)
+    {
+        if (useSavedTypes && FindSavedTypes(types) is { } saved)
+        {
+            return saved;
+        }
+
+        var dialog = new PlanDimensionDialog(types);
+        return dialog.ShowDialog() == true
+            && dialog.HorizontalDimensionType is DimensionType horizontal
+            && dialog.VerticalDimensionType is DimensionType vertical
+            ? (horizontal, vertical)
+            : null;
+    }
+
+    private static (DimensionType Horizontal, DimensionType Vertical)? FindSavedTypes(List<DimensionType> types)
+    {
+        if (PlanDimensionTypePreferences.TryLoad(PlanDimensionTypePreferences.FilePath) is not PlanDimensionTypeNames names)
+        {
+            return null;
+        }
+
+        DimensionType? horizontal = types.FirstOrDefault(type => type.Name == names.Horizontal);
+        DimensionType? vertical = types.FirstOrDefault(type => type.Name == names.Vertical);
+        return horizontal is not null && vertical is not null ? (horizontal, vertical) : null;
     }
 
     // Delete commits before flood/rooms so old dimension elements are not retained.

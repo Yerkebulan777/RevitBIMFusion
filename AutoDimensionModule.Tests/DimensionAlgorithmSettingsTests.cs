@@ -52,6 +52,29 @@ public sealed class DimensionAlgorithmSettingsTests
     }
 
     [Fact]
+    public void SameAlgorithmIgnoresVisibilityButNotOrderEnabledOrValues()
+    {
+        DimensionAlgorithmSettings baseline = DimensionAlgorithmSettings.CreateDefault();
+
+        DimensionAlgorithmSettings visibility = DimensionAlgorithmSettings.CreateDefault();
+        visibility.Shown[DimStep.Offset] = true;
+        visibility.RoomsShown = false;
+        Assert.True(baseline.SameAlgorithm(visibility));
+
+        DimensionAlgorithmSettings order = DimensionAlgorithmSettings.CreateDefault();
+        order.Steps.Reverse(2, 2);
+        Assert.False(baseline.SameAlgorithm(order));
+
+        DimensionAlgorithmSettings enabled = DimensionAlgorithmSettings.CreateDefault();
+        enabled.Steps[0] = enabled.Steps[0] with { Enabled = false };
+        Assert.False(baseline.SameAlgorithm(enabled));
+
+        DimensionAlgorithmSettings value = DimensionAlgorithmSettings.CreateDefault();
+        value.Values[nameof(DimensionThresholds.CollinearGapMm)] += 1;
+        Assert.False(baseline.SameAlgorithm(value));
+    }
+
+    [Fact]
     public void SaveWritesOnlyChangedThresholds()
     {
         string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");

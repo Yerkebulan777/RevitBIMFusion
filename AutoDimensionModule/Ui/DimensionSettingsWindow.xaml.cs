@@ -11,7 +11,8 @@ namespace AutoDimensionModule.Ui;
 
 /// <summary>
 /// Окно AUTODIM → Settings: порядок и включение шагов 04–13 и пороги <see cref="DimensionThresholds"/>.
-/// Сохраняет <see cref="DimensionAlgorithmSettings.FilePath"/>; прогон читает файл при каждом запуске.
+/// «Применить» сохраняет <see cref="DimensionAlgorithmSettings.FilePath"/>; хост затем либо повторяет Run
+/// (изменён порядок, включение шагов или пороги), либо только выставляет видимость на виде.
 /// </summary>
 public partial class DimensionSettingsWindow : Window
 {
@@ -22,12 +23,14 @@ public partial class DimensionSettingsWindow : Window
 
     private readonly ObservableCollection<StepRow> _steps = [];
     private readonly List<ThresholdRow> _rows = [];
+    private readonly DimensionAlgorithmSettings _loaded;
 
     public DimensionSettingsWindow()
     {
         InitializeComponent();
 
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(DimensionAlgorithmSettings.FilePath);
+        _loaded = settings;
         foreach (ThresholdInfo info in DimensionSettingsCatalog.Items)
         {
             var row = new ThresholdRow(info, settings.Values[info.Name]);
@@ -75,7 +78,8 @@ public partial class DimensionSettingsWindow : Window
         }
     }
 
-    public bool ApplyToView { get; private set; }
+    // Порядок, включение шагов или пороги отличаются от файла на момент открытия окна.
+    public bool AlgorithmChanged { get; private set; }
 
     private StepRow? SelectedStep => StepList.SelectedItem as StepRow;
 
@@ -226,7 +230,7 @@ public partial class DimensionSettingsWindow : Window
 
         if (invalid > 0)
         {
-            StatusText.Text = "Неверных значений: " + invalid + " — исправьте, чтобы сохранить.";
+            StatusText.Text = "Неверных значений: " + invalid + " — исправьте, чтобы применить.";
         }
         else if (modified > 0)
         {
@@ -239,17 +243,12 @@ public partial class DimensionSettingsWindow : Window
 
         string brushKey = invalid > 0 ? "ErrorBrush" : "MutedBrush";
         StatusText.Foreground = (Brush)Resources[brushKey];
-        ButtonOk.IsEnabled = invalid == 0;
         ButtonApply.IsEnabled = invalid == 0;
     }
 
-    private void Apply_Click(object sender, RoutedEventArgs e) => Commit(applyToView: true);
-
-    private void Ok_Click(object sender, RoutedEventArgs e) => Commit(applyToView: false);
-
-    private void Commit(bool applyToView)
+    private void Apply_Click(object sender, RoutedEventArgs e)
     {
-        if (!ButtonOk.IsEnabled)
+        if (!ButtonApply.IsEnabled)
         {
             return;
         }
@@ -278,7 +277,7 @@ public partial class DimensionSettingsWindow : Window
             return;
         }
 
-        ApplyToView = applyToView;
+        AlgorithmChanged = !settings.SameAlgorithm(_loaded);
         DialogResult = true;
     }
 
@@ -287,7 +286,7 @@ public partial class DimensionSettingsWindow : Window
         bool control = Keyboard.Modifiers == ModifierKeys.Control;
         if (control && e.Key == Key.S)
         {
-            Ok_Click(sender, e);
+            Apply_Click(sender, e);
             e.Handled = true;
         }
     }

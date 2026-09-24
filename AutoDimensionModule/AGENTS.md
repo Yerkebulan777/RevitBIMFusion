@@ -6,7 +6,7 @@
 
 | Зона | Точки входа |
 |------|-------------|
-| Оркестрация | `PlanDimensionCoordinator` (CutZ и диалог H/V на каждом прогоне) |
+| Оркестрация | `PlanDimensionCoordinator` (CutZ и диалог H/V на каждом прогоне; повтор из Settings — сохранённые типы без диалога) |
 | Периметр | `PerimeterElementFinder` → `PerimeterFacadePack` → `PerimeterContour` → offset / outer face |
 | Помещения | `RoomBoundaryPipeline`: finish → gap → room merge → offset → cross merge → drop short → nested 6.1 → extend → holes 6.2 → filter 6.3 / 6.4 → Id (порядок по умолчанию; `04`…`13` выключаются и переставляются в группе — `DimensionAlgorithmSettings`). Победителя пары в 6.2 / 6.3 / 6.4 выбирает `DimLineScore`. Манипуляции `DimLine` — таблица в [`AutoDimension-Rooms.md`](../Docs/AutoDimension-Rooms.md#жизненный-цикл-dimline); правка этого конвейера обновляет таблицу в той же правке |
 | Размеры | `DimensionPlacement` + `PlanLineDimensioner.TryCreate` |

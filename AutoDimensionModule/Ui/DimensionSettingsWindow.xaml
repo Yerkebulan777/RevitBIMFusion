@@ -234,10 +234,8 @@
           <TextBlock x:Name="FileText" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"/>
         </StackPanel>
         <Button DockPanel.Dock="Right" Content="Отмена" IsCancel="True" Margin="8,0,0,0"/>
-        <Button x:Name="ButtonOk" DockPanel.Dock="Right" Content="Сохранить" Click="Ok_Click" Margin="8,0,0,0"
-                ToolTip="Записать файл (Ctrl+S). Пороги и видимость — со следующего прогона."/>
         <Button x:Name="ButtonApply" DockPanel.Dock="Right" Content="Применить" Click="Apply_Click"
-                ToolTip="Записать файл и сразу выставить видимость на активном виде. Окно закроется: пока оно открыто, Revit вид не перерисовывает."/>
+                ToolTip="Записать файл (Ctrl+S) и закрыть окно. Изменены порядок, шаги или пороги — Run заново на активном виде; изменена только видимость — выставить её на виде."/>
       </DockPanel>
     </Border>
   </Grid>

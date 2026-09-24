@@ -91,6 +91,12 @@ internal sealed class DimensionAlgorithmSettings
         return value;
     }
 
+    // Порядок, включение шагов и пороги. Видимость не входит: её меняют без нового прогона.
+    public bool SameAlgorithm(DimensionAlgorithmSettings other)
+        => Steps.SequenceEqual(other.Steps)
+            && Values.Count == other.Values.Count
+            && Values.All(pair => other.Values.TryGetValue(pair.Key, out double value) && value == pair.Value);
+
     public IEnumerable<DimStepState> StepsOf(bool roomScope)
         => Steps.Where(state => DimensionSettingsCatalog.IsRoomStep(state.Step) == roomScope);
 
