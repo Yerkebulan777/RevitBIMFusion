@@ -5,6 +5,8 @@ namespace AutoDimensionModule.Services.TextLayout;
 // направления: ставится в группе первым и задаёт колонку столбика, но вдоль линии не ищет, если он не край цепочки.
 internal static class LabelClassifier
 {
+    private readonly record struct ChainShape(int Count, bool HasFit);
+
     internal static bool IsFit(LayoutLabel label) => label.Length >= label.Width;
 
     internal static LabelRole[] Classify(IReadOnlyList<LayoutLabel> labels)
@@ -12,10 +14,13 @@ internal static class LabelClassifier
         var roles = new LabelRole[labels.Count];
         var keys = new string[labels.Count];
         var order = new int[labels.Count];
+        var shapes = new Dictionary<int, ChainShape>();
         for (int i = 0; i < labels.Count; i++)
         {
             keys[i] = LabelCandidates.TextKey(labels[i]);
             order[i] = i;
+            shapes.TryGetValue(labels[i].ChainId, out ChainShape shape);
+            shapes[labels[i].ChainId] = new ChainShape(shape.Count + 1, shape.HasFit || IsFit(labels[i]));
         }
 
         Array.Sort(order, (left, right) =>
@@ -36,127 +41,70 @@ internal static class LabelClassifier
             return key != 0 ? key : left.CompareTo(right);
         });
 
-        for (int first = 0; first < order.Length;)
-        {
-            int end = first + 1;
-            while (end < order.Length && labels[order[end]].ChainId == labels[order[first]].ChainId)
-            {
-                end++;
-            }
-
-            ClassifyChain(labels, order, first, end, roles);
-            first = end;
-        }
-
-        AssignStackGroups(labels, order, roles);
-        return roles;
-    }
-
-    private static void ClassifyChain(IReadOnlyList<LayoutLabel> labels, int[] order, int first, int end, LabelRole[] roles)
-    {
-        int count = end - first;
-        for (int groupStart = first; groupStart < end;)
-        {
-            if (IsFit(labels[order[groupStart]]))
-            {
-                roles[order[groupStart]] = new LabelRole(LabelKind.Fit, AlongEscape.None);
-                groupStart++;
-                continue;
-            }
-
-            int groupEnd = groupStart + 1;
-            while (groupEnd < end && !IsFit(labels[order[groupEnd]]))
-            {
-                groupEnd++;
-            }
-
-            bool atChainStart = groupStart == first;
-            bool atChainEnd = groupEnd == end;
-            for (int pos = groupStart; pos < groupEnd; pos++)
-            {
-                int index = pos - first;
-                roles[order[pos]] = RoleOf(index, count, GroupDirection(atChainStart, atChainEnd, index, count));
-            }
-
-            groupStart = groupEnd;
-        }
-    }
-
-    // Группа у начала цепочки — к началу, вслед за краем цепочки; у конца и в середине — к концу.
-    // Цепочка целиком из коротких делится пополам: первая половина — к началу, середина и вторая — к концу.
-    private static AlongEscape GroupDirection(bool atChainStart, bool atChainEnd, int index, int count)
-    {
-        if (atChainStart && atChainEnd)
-        {
-            return (2 * index) + 1 < count ? AlongEscape.Negative : AlongEscape.Positive;
-        }
-
-        return atChainStart ? AlongEscape.Negative : AlongEscape.Positive;
-    }
-
-    private static LabelRole RoleOf(int index, int count, AlongEscape toward)
-    {
-        if (count == 1)
-        {
-            return new LabelRole(LabelKind.TerminalShort, AlongEscape.Both);
-        }
-
-        if (index == 0 || index == count - 1)
-        {
-            return new LabelRole(LabelKind.TerminalShort, toward);
-        }
-
-        return new LabelRole(LabelKind.InnerShort, AlongEscape.None, toward);
-    }
-
-    // Столбик — подряд короткие одной группы с одним направлением и одинаковым числом символов.
-    private static void AssignStackGroups(IReadOnlyList<LayoutLabel> labels, int[] order, LabelRole[] roles)
-    {
+        int chainFirst = 0;
+        bool startGroup = false;
         int stackGroup = 0;
-        int runStart = -1;
-        int runCount = 0;
-
-        void Flush()
-        {
-            if (runCount >= 2)
-            {
-                stackGroup++;
-                for (int offset = 0; offset < runCount; offset++)
-                {
-                    int stacked = order[runStart + offset];
-                    roles[stacked] = roles[stacked] with { StackGroupId = stackGroup };
-                }
-            }
-
-            runStart = -1;
-            runCount = 0;
-        }
-
         for (int pos = 0; pos < order.Length; pos++)
         {
             int idx = order[pos];
             LayoutLabel label = labels[idx];
-            bool stackable = !IsFit(label) && label.CharCount >= 1;
-            if (stackable && runCount > 0)
+            bool chainStart = pos == 0 || labels[order[pos - 1]].ChainId != label.ChainId;
+            bool chainEnd = pos == order.Length - 1 || labels[order[pos + 1]].ChainId != label.ChainId;
+            if (chainStart)
             {
-                int lead = order[runStart];
-                if (label.ChainId == labels[lead].ChainId
-                    && label.CharCount == labels[lead].CharCount
-                    && roles[idx].AlongPreference == roles[lead].AlongPreference)
-                {
-                    runCount++;
-                    continue;
-                }
+                chainFirst = pos;
+                startGroup = true;
             }
 
-            Flush();
-            if (stackable)
+            if (IsFit(label))
             {
-                runStart = pos;
-                runCount = 1;
+                roles[idx] = new LabelRole(LabelKind.Fit, AlongEscape.None);
+                startGroup = false;
+                continue;
             }
+
+            // Группа у начала — к началу, вслед за краем цепочки; у конца и в середине — к концу.
+            // Цепочка целиком из коротких делится пополам: первая половина — к началу, середина и вторая — к концу.
+            ChainShape shape = shapes[label.ChainId];
+            int index = pos - chainFirst;
+            bool towardStart = shape.HasFit ? startGroup : (2 * index) + 1 < shape.Count;
+            AlongEscape toward = towardStart ? AlongEscape.Negative : AlongEscape.Positive;
+            if (chainStart && chainEnd)
+            {
+                roles[idx] = new LabelRole(LabelKind.TerminalShort, AlongEscape.Both);
+            }
+            else if (chainStart || chainEnd)
+            {
+                roles[idx] = new LabelRole(LabelKind.TerminalShort, toward);
+            }
+            else
+            {
+                roles[idx] = new LabelRole(LabelKind.InnerShort, AlongEscape.None, toward);
+            }
+
+            // Столбик — подряд короткие одной группы с одним направлением и одинаковым числом символов.
+            if (chainStart || label.CharCount < 1)
+            {
+                continue;
+            }
+
+            int prev = order[pos - 1];
+            if (IsFit(labels[prev])
+                || labels[prev].CharCount != label.CharCount
+                || roles[prev].AlongPreference != roles[idx].AlongPreference)
+            {
+                continue;
+            }
+
+            if (roles[prev].StackGroupId == 0)
+            {
+                stackGroup++;
+                roles[prev] = roles[prev] with { StackGroupId = stackGroup };
+            }
+
+            roles[idx] = roles[idx] with { StackGroupId = roles[prev].StackGroupId };
         }
 
-        Flush();
+        return roles;
     }
 }
