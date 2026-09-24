@@ -16,9 +16,7 @@ public static class DimLineStyles
     public const string Weight = "08 DIM Weight";
     public const string Nested = "09 DIM Nested";
     public const string Extend = "10 DIM Extend";
-    public const string Holes = "11 DIM Holes";
-    public const string Shared = "12 DIM Shared";
-    public const string Extra = "13 DIM Extra";
+    public const string Opposite = "12 DIM Opposite";
     public const string Text = "15 DIM Text";
 
     internal static readonly string[] LineSnapshots =
@@ -33,9 +31,7 @@ public static class DimLineStyles
         Weight,
         Nested,
         Extend,
-        Holes,
-        Shared,
-        Extra,
+        Opposite,
     ];
 
     public static readonly string[] All = [.. LineSnapshots, Text];
@@ -54,6 +50,7 @@ public static class DimLineStyles
         "10 DIM Holes",
         "10 DIM Shared",
         "11 DIM Nested",
+        "11 DIM Holes",
         "11 DIM Shared",
         "11 DIM Stage",
         "11 DIM Place",
@@ -61,7 +58,9 @@ public static class DimLineStyles
         "11 DIM Reject",
         "11 DIM Obstacle",
         "11 DIM Leader",
+        "12 DIM Shared",
         "12 DIM Extra",
+        "13 DIM Extra",
         "13 DIM Cull",
     ];
 
@@ -101,9 +100,7 @@ public static class DimLineStyles
             DimStep.Weight => Weight,
             DimStep.Nested => Nested,
             DimStep.Extend => Extend,
-            DimStep.Holes => Holes,
-            DimStep.Shared => Shared,
-            DimStep.Extra => Extra,
+            DimStep.Opposite => Opposite,
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг без слоя."),
         };
 
@@ -119,10 +116,8 @@ public static class DimLineStyles
             Extend => new Color(140, 40, 190),
             CrossMerge => new Color(190, 0, 120),
             Weight => new Color(180, 40, 40),
-            Holes => new Color(220, 80, 0),
-            Shared => new Color(160, 150, 0),
+            Opposite => new Color(160, 150, 0),
             Nested => new Color(0, 70, 170),
-            Extra => new Color(120, 80, 40),
             Text => new Color(0, 255, 0),
             _ => new Color(200, 0, 0),
         };

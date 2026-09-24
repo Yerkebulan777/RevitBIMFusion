@@ -3,7 +3,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// Победитель пары DimLine в отсевах Holes, Shared и Extra. Все параметры — «больше лучше»:
+// Победитель пары Opposite. Все параметры — «больше лучше»:
 // WeightRank (Insulation = 5 … Invisible = 1), WallGapMm, число BoundaryElementId, длина,
 // наибольшая изопериметрическая площадь одной комнаты линии.
 // Каждый даёт долю ∈ [−1; 1], решает знак среднего; |среднее| < DimLineScoreTieShare — ничья.

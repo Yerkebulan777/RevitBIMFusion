@@ -47,9 +47,7 @@ internal static class RoomBoundaryPipeline
             DimStep.Weight => RoomBoundaryFilter.DropShort(lines),
             DimStep.Nested => RoomBoundaryFilter.MergeNested(lines, holeTargets.Walls),
             DimStep.Extend => RoomLineWallExtender.Extend(lines, wallAxes, holeTargets),
-            DimStep.Holes => RoomHolePairResolver.Apply(lines),
-            DimStep.Shared => RoomBoundaryFilter.DropShared(lines),
-            DimStep.Extra => RoomBoundaryFilter.DropExtra(lines),
+            DimStep.Opposite => RoomBoundaryFilter.DropOpposite(lines),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы плана."),
         };
 }

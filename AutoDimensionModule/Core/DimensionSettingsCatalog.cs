@@ -15,9 +15,7 @@ internal enum DimStep
     Weight = 8,
     Nested = 9,
     Extend = 10,
-    Holes = 11,
-    Shared = 12,
-    Extra = 13,
+    Opposite = 12,
     Dimensions = 14,
 }
 
@@ -64,9 +62,7 @@ internal static class DimensionSettingsCatalog
         DimStep.Weight,
         DimStep.Nested,
         DimStep.Extend,
-        DimStep.Holes,
-        DimStep.Shared,
-        DimStep.Extra,
+        DimStep.Opposite,
     ];
 
     public static bool IsMovable(DimStep step) => Array.IndexOf(RoomSteps, step) >= 0 || Array.IndexOf(PlanSteps, step) >= 0;
@@ -86,9 +82,7 @@ internal static class DimensionSettingsCatalog
             DimStep.Weight => "Отсев коротких линий по весу (материал стены).",
             DimStep.Nested => "Фильтр 6.1: поглощение вложенной линии покрывающей.",
             DimStep.Extend => "Дотяг концов линии до оси стены или оси Grid.",
-            DimStep.Holes => "Фильтр 6.2: пары отверстий.",
-            DimStep.Shared => "Фильтр 6.3: дубли общей границы помещений.",
-            DimStep.Extra => "Фильтр 6.4: лишние линии малой комнаты.",
+            DimStep.Opposite => "Встречные линии. Победитель — среднее пяти параметров, ниже порога ничья.",
             DimStep.Dimensions => "Создание размеров: вынос, поиск граней и ElementId.",
             _ => string.Empty,
         };
@@ -146,13 +140,11 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.AuxiliaryMinLengthMm), "Мин. длина: Auxiliary", Mm, [DimStep.Weight], "Короче — линия снимается."),
         new(nameof(DimensionThresholds.DiagonalMinLengthMm), "Мин. длина: диагональ", Mm, [DimStep.Weight], "Короче — линия снимается."),
 
-        // 09 Nested, 11 Holes, 12 Shared, 13 Extra
-        new(nameof(DimensionThresholds.FilterLengthToleranceMm), "Допуск длины", Mm, [DimStep.Nested, DimStep.Shared], "Nested — выступание торцов за покрывающую; Shared — совпадение длин."),
-        new(nameof(DimensionThresholds.FilterPairMaxPerpMm), "Max Δperp пары", Mm, [DimStep.Nested, DimStep.Holes], "Nested — поперечный зазор той же стороны; Holes — пара без общей комнаты."),
-        new(nameof(DimensionThresholds.DimLineScoreTieShare), "Ничья по оценке", Share, [DimStep.Holes, DimStep.Shared, DimStep.Extra], "|Среднее нормированных разниц| меньше доли — остаются обе линии.") { Max = 1 },
-        new(nameof(DimensionThresholds.SharedBoundaryKeepLengthMm), "Не дубль длиннее", Mm, [DimStep.Shared], "Длиннее порога — реальная сторона большого помещения."),
-        new(nameof(DimensionThresholds.SmallRoomAreaM2), "Фильтр: малая комната до", M2, [DimStep.Shared, DimStep.Extra], "По изопериметрической площади доминанты."),
-        new(nameof(DimensionThresholds.NestedSameElementsMaxGapMm), "Зазор до встречной линии", Mm, [DimStep.Extra], "Extra внутри встречной покрывающей линии."),
+        // 09 Nested, 12 Opposite
+        new(nameof(DimensionThresholds.FilterLengthToleranceMm), "Допуск длины", Mm, [DimStep.Nested, DimStep.Opposite], "Nested — выступ торцов. Opposite — выступ линии внутри встречной покрывающей."),
+        new(nameof(DimensionThresholds.FilterPairMaxPerpMm), "Max Δperp пары", Mm, [DimStep.Nested, DimStep.Opposite], "Nested — зазор той же стороны. Opposite — пара отверстий из разных комнат."),
+        new(nameof(DimensionThresholds.DimLineScoreTieShare), "Ничья по среднему", Share, [DimStep.Opposite], "Среднее пяти параметров. Меньше порога — остаются обе.") { Max = 1 },
+        new(nameof(DimensionThresholds.NestedSameElementsMaxGapMm), "Зазор до встречной линии", Mm, [DimStep.Opposite], "Линия внутри встречной покрывающей ближе порога — пара."),
 
         // 10 Extend
         new(nameof(DimensionThresholds.InsulationReachMinWidthMm), "Цель Insulation: стена толще", Mm, [DimStep.Extend], "Конец встаёт на ось ближайшей стены толще порога."),
@@ -162,8 +154,8 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.RoomHoleGridPriorityMm), "Приоритет оси Grid", Mm, [DimStep.Extend], "В пределах порога ось Grid побеждает даже ближнюю стену."),
         new(nameof(DimensionThresholds.ExtendOpenEndMm), "Удлинение свободного конца", Mm, [DimStep.Extend], "Нет ни стены, ни оси — конец удлиняется на эту величину."),
         new(nameof(DimensionThresholds.WallReachLengthFactor), "Предел дотяга от длины", Share, [DimStep.Extend], "Конец не уходит дальше этой доли длины линии."),
-        new(nameof(DimensionThresholds.WallReachMinWidthMm), "Стены-цели: толщина от", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Nested, DimStep.Extend, DimStep.Holes], "Стены в целях отверстия и зазора до стены."),
-        new(nameof(DimensionThresholds.WallGapSampleStepMm), "Шаг проб зазора до стены", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Holes], "Шаг проб вдоль оси при измерении зазора до стены.") { Min = 10 },
+        new(nameof(DimensionThresholds.WallReachMinWidthMm), "Стены-цели: толщина от", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Nested, DimStep.Extend, DimStep.Opposite], "Стены в целях отверстия и зазора до стены."),
+        new(nameof(DimensionThresholds.WallGapSampleStepMm), "Шаг проб зазора до стены", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Opposite], "Шаг проб вдоль оси при измерении зазора до стены.") { Min = 10 },
 
         // 14 Dimensions
         new(nameof(DimensionThresholds.DimensionLineOverhangMm), "Вынос размерной линии", Mm, [DimStep.Dimensions], "Каждый конец удлиняется перед созданием размера."),

@@ -89,11 +89,11 @@ internal sealed record DimLine(XYZ Direction, XYZ Perpendicular, double AlongMin
         }
     }
 
-    internal DimLine WithAdoptedBoundaryElementIds(DimLine other)
+    internal DimLine WithAdoptedBoundaryElementIds(HashSet<ElementId> otherIds)
     {
         HashSet<ElementId> own = BoundaryElementIds;
         var adopted = new List<ElementId>(AdoptedBoundaryElementIds);
-        foreach (ElementId id in other.BoundaryElementIds)
+        foreach (ElementId id in otherIds)
         {
             if (own.Add(id))
             {

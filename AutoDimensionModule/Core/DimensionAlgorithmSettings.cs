@@ -230,7 +230,8 @@ internal sealed class DimensionAlgorithmSettings
 
         foreach (XElement layer in element.Elements("Layer"))
         {
-            if (Enum.TryParse((string?)layer.Attribute("Name"), out DimStep step) && settings.Shown.ContainsKey(step))
+            string layerName = LegacyStepName((string?)layer.Attribute("Name"));
+            if (Enum.TryParse(layerName, out DimStep step) && settings.Shown.ContainsKey(step))
             {
                 settings.Shown[step] = !string.Equals((string?)layer.Attribute("Value"), "false", StringComparison.OrdinalIgnoreCase);
             }
@@ -277,6 +278,9 @@ internal sealed class DimensionAlgorithmSettings
         }
     }
 
+    private static string LegacyStepName(string? name)
+        => name == "Shared" ? nameof(DimStep.Opposite) : name ?? string.Empty;
+
     // Порядок из файла; шаг, которого там нет (новый в коде), — включён, в конце своей группы.
     private static List<DimStepState>? ReadSteps(XElement? element)
     {
@@ -288,7 +292,8 @@ internal sealed class DimensionAlgorithmSettings
         var read = new List<DimStepState>();
         foreach (XElement stepElement in element.Elements("Step"))
         {
-            bool known = Enum.TryParse((string?)stepElement.Attribute("Name"), out DimStep step)
+            string name = LegacyStepName((string?)stepElement.Attribute("Name"));
+            bool known = Enum.TryParse(name, out DimStep step)
                 && DimensionSettingsCatalog.IsMovable(step)
                 && read.All(state => state.Step != step);
             if (known)

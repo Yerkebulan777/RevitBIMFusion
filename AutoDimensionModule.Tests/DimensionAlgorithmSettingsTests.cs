@@ -29,7 +29,7 @@ public sealed class DimensionAlgorithmSettingsTests
     {
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
 
-        DimStep[] expected = [DimStep.Gap, DimStep.RoomMerge, DimStep.Offset, DimStep.CrossMerge, DimStep.Weight, DimStep.Nested, DimStep.Extend, DimStep.Holes, DimStep.Shared, DimStep.Extra];
+        DimStep[] expected = [DimStep.Gap, DimStep.RoomMerge, DimStep.Offset, DimStep.CrossMerge, DimStep.Weight, DimStep.Nested, DimStep.Extend, DimStep.Opposite];
         Assert.Equal(expected, settings.Steps.Select(static state => state.Step));
         Assert.All(settings.Steps, static state => Assert.True(state.Enabled));
     }
@@ -79,12 +79,12 @@ public sealed class DimensionAlgorithmSettingsTests
     {
         string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
-        settings.Values[nameof(DimensionThresholds.SmallRoomAreaM2)] = 12;
+        settings.Values[nameof(DimensionThresholds.PerimeterOffsetMm)] = 12;
 
         Assert.True(settings.TrySave(path));
 
         string xml = File.ReadAllText(path);
-        Assert.Contains("SmallRoomAreaM2", xml);
+        Assert.Contains("PerimeterOffsetMm", xml);
         Assert.DoesNotContain("CollinearGapMm", xml);
         Assert.DoesNotContain("<Shown", xml);
     }
@@ -119,6 +119,7 @@ public sealed class DimensionAlgorithmSettingsTests
                 <Step Name="Contour" Enabled="false"/>
                 <Step Name="Missing"/>
                 <Step Name="RoomMerge"/>
+                <Step Name="Shared" Enabled="false"/>
                 <Step Name="Extra"/>
               </Steps>
               <Thresholds>
@@ -126,7 +127,7 @@ public sealed class DimensionAlgorithmSettingsTests
                 <Threshold Name="PerimeterGridCellMm" Value="0"/>
                 <Threshold Name="PerimeterFacadeMaxWythes" Value="2.5"/>
                 <Threshold Name="CollinearGapMm" Value="abc"/>
-                <Threshold Name="SmallRoomAreaM2" Value="12,5"/>
+                <Threshold Name="PerimeterOffsetMm" Value="12,5"/>
               </Thresholds>
             </AutoDimensionAlgorithm>
             """);
@@ -134,10 +135,10 @@ public sealed class DimensionAlgorithmSettingsTests
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
 
-        DimStep[] expected = [DimStep.RoomMerge, DimStep.Gap, DimStep.Extra, DimStep.Offset, DimStep.CrossMerge, DimStep.Weight, DimStep.Nested, DimStep.Extend, DimStep.Holes, DimStep.Shared];
+        DimStep[] expected = [DimStep.RoomMerge, DimStep.Gap, DimStep.Opposite, DimStep.Offset, DimStep.CrossMerge, DimStep.Weight, DimStep.Nested, DimStep.Extend];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
-        Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Extra).Enabled);
-        Assert.Equal(12.5, loaded.Values[nameof(DimensionThresholds.SmallRoomAreaM2)]);
+        Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Opposite).Enabled);
+        Assert.Equal(12.5, loaded.Values[nameof(DimensionThresholds.PerimeterOffsetMm)]);
         Assert.Equal(defaults.Values[nameof(DimensionThresholds.PerimeterGridCellMm)], loaded.Values[nameof(DimensionThresholds.PerimeterGridCellMm)]);
         Assert.Equal(defaults.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)], loaded.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)]);
         Assert.Equal(defaults.Values[nameof(DimensionThresholds.CollinearGapMm)], loaded.Values[nameof(DimensionThresholds.CollinearGapMm)]);
@@ -168,7 +169,7 @@ public sealed class DimensionAlgorithmSettingsTests
     [InlineData("NaN", false, 0)]
     public void TryParseAcceptsCommaAndRejectsOutOfRange(string text, bool expected, double value)
     {
-        ThresholdInfo info = DimensionSettingsCatalog.Items.Single(static item => item.Name == nameof(DimensionThresholds.SmallRoomAreaM2));
+        ThresholdInfo info = DimensionSettingsCatalog.Items.Single(static item => item.Name == nameof(DimensionThresholds.PerimeterOffsetMm));
 
         bool parsed = info.TryParse(text, out double actual);
 

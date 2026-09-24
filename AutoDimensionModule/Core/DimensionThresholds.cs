@@ -107,13 +107,8 @@ internal static class DimensionThresholds
     public static double AuxiliaryMinLengthMm { get; set; } = 3500.0;
     public static double DiagonalMinLengthMm { get; set; } = 500.0;
 
-    // Extra: малая комната по IsoperimetricAreaFtSq доминанты. Габарит (самая длинная
-    // линия комнаты) остаётся внутри; проёмы уходят на встречную сторону.
-    public static double SmallRoomAreaM2 { get; set; } = 10.0;
-    // Shared: длиннее порога не дубль (реальная сторона большого помещения).
-    public static double SharedBoundaryKeepLengthMm { get; set; } = 5000.0;
-    // Shared и дубль Main на Large: допуск совпадения длин.
     // Nested: продольный допуск выступания вложенной линии за пределы покрывающей.
+    // Opposite: выступ короткой линии внутри встречной покрывающей.
     public static double FilterLengthToleranceMm { get; set; } = 300.0;
     // Holes: max |Δperp| пары без общей комнаты.
     // Nested: max поперечный зазор той же стороны.

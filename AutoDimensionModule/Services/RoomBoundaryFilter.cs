@@ -8,15 +8,6 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryFilter
 {
-    private enum SideKind
-    {
-        Large,
-        Main,
-        Extra,
-    }
-
-    private static double SharedLengthTolerance => UnitManager.MmToFoot(DimensionThresholds.FilterLengthToleranceMm);
-
     // Nested: один проход.
     public static List<DimLine> MergeNested(
         IReadOnlyList<DimLine> lines,
@@ -53,26 +44,48 @@ internal static class RoomBoundaryFilter
         return kept;
     }
 
-    // Shared (6.3): каждый проход — один фильтр; победителя пары выбирает DimLineScore.
-    public static List<DimLine> DropShared(IReadOnlyList<DimLine> lines)
+    // Отверстия первыми: роли малой комнаты считаются по оставшимся линиям.
+    public static List<DimLine> DropOpposite(IReadOnlyList<DimLine> lines)
     {
         LineFacts[] facts = Snapshot(lines);
         var drop = new bool[facts.Length];
         Dictionary<ElementId, List<int>> byBoundaryElement = BuildBoundaryElementIndex(facts);
-        DropSharedLargeDuplicates(facts, drop, byBoundaryElement);
+        foreach ((int winner, int loser) in RoomHolePairResolver.Winners(lines))
+        {
+            TakeFrom(facts, drop, byBoundaryElement, winner, loser);
+        }
+
+        double coverPadFt = UnitManager.MmToFoot(DimensionThresholds.NestedSameElementsMaxGapMm);
+        PlanXyIndex coverIndex = BuildNestedIndex(facts, coverPadFt);
+        for (int lineIndex = 0; lineIndex < facts.Length; lineIndex++)
+        {
+            if (drop[lineIndex]
+                || !TryFindOppositeWinner(byBoundaryElement, facts, drop, coverIndex, coverPadFt, lineIndex, out int winner, out int loser))
+            {
+                continue;
+            }
+
+            TakeFrom(facts, drop, byBoundaryElement, winner, loser);
+        }
+
         return Kept(facts, drop);
     }
 
-    // Extra (6.4) малой комнаты.
-    public static List<DimLine> DropExtra(IReadOnlyList<DimLine> lines)
+    private static void TakeFrom(
+        LineFacts[] facts,
+        bool[] drop,
+        Dictionary<ElementId, List<int>> index,
+        int winner,
+        int loser)
     {
-        LineFacts[] facts = Snapshot(lines);
-        var drop = new bool[facts.Length];
-        Dictionary<ElementId, List<int>> byBoundaryElement = BuildBoundaryElementIndex(facts);
-        double extraPadFt = UnitManager.MmToFoot(DimensionThresholds.NestedSameElementsMaxGapMm);
-        PlanXyIndex nestedIndex = BuildNestedIndex(facts, extraPadFt);
-        DropSmallRoomExtras(facts, drop, byBoundaryElement, nestedIndex, extraPadFt);
-        return Kept(facts, drop);
+        HashSet<ElementId> takenIds = facts[loser].Line.BoundaryElementIds;
+        facts[winner].Line = facts[winner].Line.WithAdoptedBoundaryElementIds(takenIds);
+        foreach (ElementId id in takenIds)
+        {
+            AddBoundaryIndex(index, id, winner);
+        }
+
+        drop[loser] = true;
     }
 
     private static List<DimLine> Kept(LineFacts[] facts, bool[] drop)
@@ -151,48 +164,20 @@ internal static class RoomBoundaryFilter
         return RoomLineCornerJoin.PaddedEnvelope(span, padFt);
     }
 
-    // Shared: встречные, та же стена, та же длина. Только большие помещения.
-    // Малые не трогаем — их ряд выбирает Extra. Победитель — DimLineScore, ничья оставляет обе.
-    // Снятая линия отдаёт свои BoundaryElementId победителю. Ось и сегменты победителя те же.
-    private static void DropSharedLargeDuplicates(
-        LineFacts[] facts,
-        bool[] drop,
-        Dictionary<ElementId, List<int>> byBoundaryElement)
-    {
-        for (int lineIndex = 0; lineIndex < facts.Length; lineIndex++)
-        {
-            LineFacts line = facts[lineIndex];
-            if (drop[lineIndex]
-                || line.Side != SideKind.Large
-                || line.LengthMm > DimensionThresholds.SharedBoundaryKeepLengthMm)
-            {
-                continue;
-            }
-
-            if (TryFindSharedWinner(byBoundaryElement, facts, drop, lineIndex, out int winner))
-            {
-                DimLine taken = facts[lineIndex].Line;
-                facts[winner].Line = facts[winner].Line.WithAdoptedBoundaryElementIds(taken);
-                foreach (ElementId id in taken.BoundaryElementIds)
-                {
-                    AddBoundaryIndex(byBoundaryElement, id, winner);
-                }
-
-                drop[lineIndex] = true;
-            }
-        }
-    }
-
-    private static bool TryFindSharedWinner(
+    // Покрывающая не требует общего BoundaryElementId: отступы разводят линии с разных стен.
+    private static bool TryFindOppositeWinner(
         Dictionary<ElementId, List<int>> byBoundaryElement,
         LineFacts[] facts,
         bool[] drop,
+        PlanXyIndex coverIndex,
+        double coverPadFt,
         int lineIndex,
-        out int winner)
+        out int winner,
+        out int loser)
     {
         LineFacts line = facts[lineIndex];
-        double length = line.Line.Length;
         winner = 0;
+        loser = lineIndex;
 
         foreach (RoomBoundarySegment segment in line.Line.Segments)
         {
@@ -209,20 +194,13 @@ internal static class RoomBoundaryFilter
                 }
 
                 LineFacts sibling = facts[siblingIndex];
-                if (sibling.Side != SideKind.Large
-                    || sibling.Line.Perpendicular.DotProduct(line.Line.Perpendicular) >= 0
+                if (sibling.Line.Perpendicular.DotProduct(line.Line.Perpendicular) >= 0
                     || sibling.RoomId == line.RoomId)
                 {
                     continue;
                 }
 
-                double siblingLengthFt = sibling.Line.Length;
-                if (Math.Abs(siblingLengthFt - length) > SharedLengthTolerance)
-                {
-                    continue;
-                }
-
-                if (SiblingWins("shared", sibling, line))
+                if (SiblingWins(sibling, line))
                 {
                     winner = siblingIndex;
                     return true;
@@ -230,7 +208,25 @@ internal static class RoomBoundaryFilter
             }
         }
 
-        return false;
+        if (!TryFindCover(facts, drop, coverIndex, coverPadFt, lineIndex, out int cover))
+        {
+            return false;
+        }
+
+        if (SiblingWins(facts[cover], line))
+        {
+            winner = cover;
+            return true;
+        }
+
+        if (!SiblingWins(line, facts[cover]))
+        {
+            return false;
+        }
+
+        winner = lineIndex;
+        loser = cover;
+        return true;
     }
 
     // Nested: короткую поглощает самая длинная линия, которая сама её покрывает (зазор ≤ 1500 мм).
@@ -362,8 +358,8 @@ internal static class RoomBoundaryFilter
     // Длиннее. При той же длине — меньший индекс, чтобы равные взаимно вложенные линии не зациклились.
     private static bool IsBetterCover(LineFacts[] facts, int candidate, int current)
     {
-        double candidateLength = facts[candidate].LengthMm;
-        double currentLength = facts[current].LengthMm;
+        double candidateLength = facts[candidate].Score.LengthMm;
+        double currentLength = facts[current].Score.LengthMm;
         if (candidateLength != currentLength)
         {
             return candidateLength > currentLength;
@@ -420,132 +416,26 @@ internal static class RoomBoundaryFilter
             walls);
     }
 
-    // Extra малой комнаты: габарит (самая длинная линия комнаты) внутри;
-    // проёмы уходят на встречную сторону. Shared/Nested сюда не входят.
-    private static void DropSmallRoomExtras(
+    // Покрывающая не требует общего BoundaryElementId: отступы разводят линии с разных стен.
+    private static bool TryFindCover(
         LineFacts[] facts,
         bool[] drop,
-        Dictionary<ElementId, List<int>> byBoundaryElement,
-        PlanXyIndex nestedIndex,
-        double nestedPadFt)
+        PlanXyIndex coverIndex,
+        double coverPadFt,
+        int lineIndex,
+        out int winner)
     {
-        MarkRoomMains(facts);
-        for (int lineIndex = 0; lineIndex < facts.Length; lineIndex++)
-        {
-            if (drop[lineIndex])
-            {
-                continue;
-            }
-
-            if (HasLosingSmallRoomOpposite(byBoundaryElement, facts, drop, lineIndex)
-                || IsExtraInsideOpposite(facts, drop, nestedIndex, nestedPadFt, lineIndex))
-            {
-                drop[lineIndex] = true;
-            }
-        }
-    }
-
-    private static void MarkRoomMains(LineFacts[] facts)
-    {
-        for (int index = 0; index < facts.Length; index++)
-        {
-            LineFacts line = facts[index];
-            if (line.Side == SideKind.Large)
-            {
-                continue;
-            }
-
-            bool hasLonger = false;
-            for (int other = 0; other < facts.Length; other++)
-            {
-                if (other == index || facts[other].Side == SideKind.Large || facts[other].RoomId != line.RoomId)
-                {
-                    continue;
-                }
-
-                if (facts[other].LengthMm > line.LengthMm)
-                {
-                    hasLonger = true;
-                    break;
-                }
-            }
-
-            line.Side = hasLonger ? SideKind.Extra : SideKind.Main;
-        }
-    }
-
-    private static bool HasLosingSmallRoomOpposite(
-        Dictionary<ElementId, List<int>> byBoundaryElement,
-        LineFacts[] facts,
-        bool[] drop,
-        int lineIndex)
-    {
+        int found = -1;
         LineFacts line = facts[lineIndex];
-        double length = line.Line.Length;
-
-        foreach (RoomBoundarySegment segment in line.Line.Segments)
+        _ = coverIndex.Visit(Envelope(line.Line, coverPadFt), coverIndexValue =>
         {
-            if (!byBoundaryElement.TryGetValue(segment.BoundaryElementId, out List<int>? siblings))
+            if (coverIndexValue == lineIndex || drop[coverIndexValue] || found >= 0)
             {
-                continue;
+                return found < 0;
             }
 
-            foreach (int siblingIndex in siblings)
-            {
-                if (siblingIndex == lineIndex || drop[siblingIndex])
-                {
-                    continue;
-                }
-
-                LineFacts sibling = facts[siblingIndex];
-                if (sibling.Line.Perpendicular.DotProduct(line.Line.Perpendicular) >= 0
-                    || sibling.RoomId == line.RoomId)
-                {
-                    continue;
-                }
-
-                double siblingLengthFt = sibling.Line.Length;
-                bool sameLength = Math.Abs(siblingLengthFt - length) <= SharedLengthTolerance;
-                if (line.Side != SideKind.Extra && !sameLength)
-                {
-                    continue;
-                }
-
-                if (LosesBySmallRoomCapacity(line, sibling, sameLength))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    // Extra внутри встречной линии: два inward-offset + стена.
-    private static bool IsExtraInsideOpposite(
-        LineFacts[] facts,
-        bool[] drop,
-        PlanXyIndex nestedIndex,
-        double nestedPadFt,
-        int lineIndex)
-    {
-        LineFacts line = facts[lineIndex];
-        if (line.Side != SideKind.Extra)
-        {
-            return false;
-        }
-
-        bool inside = false;
-        _ = nestedIndex.Visit(Envelope(line.Line, nestedPadFt), coverIndex =>
-        {
-            if (coverIndex == lineIndex || drop[coverIndex])
-            {
-                return true;
-            }
-
-            LineFacts cover = facts[coverIndex];
             DimLine lineGeom = line.Line;
-            DimLine coverGeom = cover.Line;
+            DimLine coverGeom = facts[coverIndexValue].Line;
             if (!VectorHelper.IsParallel(lineGeom.Direction, coverGeom.Direction)
                 || coverGeom.Perpendicular.DotProduct(lineGeom.Perpendicular) >= 0)
             {
@@ -565,35 +455,25 @@ internal static class RoomBoundaryFilter
             if (IsInsideCoverAlong(coverGeom.AlongMin, coverGeom.AlongMax, alongMin, alongMax)
                 && perpGapMm < DimensionThresholds.NestedSameElementsMaxGapMm)
             {
-                inside = true;
+                found = coverIndexValue;
                 return false;
             }
 
             return true;
         });
 
-        return inside;
+        winner = found;
+        return found >= 0;
     }
 
-    // Роли решают сразу: Extra уступает не-Extra, дубль Main на Large снимается.
-    // Две Extra — DimLineScore, ничья оставляет обе.
-    private static bool LosesBySmallRoomCapacity(LineFacts line, LineFacts other, bool sameLength)
-    {
-        if (line.Side == SideKind.Extra)
-        {
-            return other.Side != SideKind.Extra || SiblingWins("extra", other, line);
-        }
-
-        return line.Side == SideKind.Large && other.Side == SideKind.Main && sameLength;
-    }
-
-    // compare > 0 — одна строка с проигравшей. Ничья — строка с большим TraceId, чтобы пара не дублировалась.
-    private static bool SiblingWins(string pass, LineFacts sibling, LineFacts line)
+    // Один счёт на все пары Opposite. Ничья — строка с большим TraceId, чтобы пара не дублировалась.
+    private static bool SiblingWins(LineFacts sibling, LineFacts line)
     {
         int compare = DimLineScore.Compare(sibling.Score, line.Score);
         if (compare > 0 || (compare == 0 && sibling.Line.TraceId > line.Line.TraceId))
         {
-            DimLineJournal.Note(DimLineScore.Trace(sibling.Line.TraceId, line.Line.TraceId, pass, sibling.Score, line.Score));
+            DimLineJournal.Note(DimLineScore.Trace(
+                sibling.Line.TraceId, line.Line.TraceId, "opposite", sibling.Score, line.Score));
         }
 
         return compare > 0;
@@ -607,15 +487,10 @@ internal static class RoomBoundaryFilter
             Score = line.Score;
             RoomRef dominantRoom = line.Dominant.Room;
             RoomId = dominantRoom.Id;
-            Side = UnitManager.FootSqToMeterSq(dominantRoom.IsoperimetricAreaFtSq) < DimensionThresholds.SmallRoomAreaM2
-                ? SideKind.Main
-                : SideKind.Large;
         }
 
         public DimLine Line { get; internal set; }
         public DimLineScore Score { get; }
-        public double LengthMm => Score.LengthMm;
         public ElementId RoomId { get; }
-        public SideKind Side { get; set; }
     }
 }

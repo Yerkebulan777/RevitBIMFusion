@@ -11,19 +11,11 @@ internal static class RoomHolePairResolver
     internal static DimLine Measure(DimLine line, IReadOnlyList<RoomHoleGridReach.Axis> walls)
         => line with { WallGapMm = RoomHoleGridReach.AxisGapMm(SpanOf(line), walls) };
 
-    // Победитель уже дотянут. Здесь только снятие проигравшего.
-    public static List<DimLine> Apply(IReadOnlyList<DimLine> lines)
+    // Ничья в список не входит.
+    internal static List<(int Winner, int Loser)> Winners(IReadOnlyList<DimLine> lines)
     {
-        if (lines.Count == 0)
-        {
-            return [];
-        }
-
-        List<(int Left, int Right)> pairs = CollectGreedyPairs(lines);
-        var loserIndices = new HashSet<int>();
-
-        // Победитель — DimLineScore. Ничья — остаются обе, концы не двигаются.
-        foreach ((int left, int right) in pairs)
+        var decided = new List<(int Winner, int Loser)>();
+        foreach ((int left, int right) in CollectGreedyPairs(lines))
         {
             DimLineScore leftScore = lines[left].Score;
             DimLineScore rightScore = lines[right].Score;
@@ -31,25 +23,15 @@ internal static class RoomHolePairResolver
             int compare = DimLineScore.Compare(leftScore, rightScore);
             if (compare > 0)
             {
-                _ = loserIndices.Add(right);
+                decided.Add((left, right));
             }
             else if (compare < 0)
             {
-                _ = loserIndices.Add(left);
+                decided.Add((right, left));
             }
         }
 
-        var result = new List<DimLine>(lines.Count - loserIndices.Count);
-
-        for (int index = 0; index < lines.Count; index++)
-        {
-            if (!loserIndices.Contains(index))
-            {
-                result.Add(lines[index]);
-            }
-        }
-
-        return result;
+        return decided;
     }
 
     private static List<(int Left, int Right)> CollectGreedyPairs(IReadOnlyList<DimLine> lines)
