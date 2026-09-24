@@ -105,27 +105,32 @@ internal static class RoomBoundaryFilter
         var index = new Dictionary<ElementId, List<int>>();
         for (int lineIndex = 0; lineIndex < facts.Length; lineIndex++)
         {
-            foreach (RoomBoundarySegment segment in facts[lineIndex].Line.Segments)
+            foreach (ElementId id in facts[lineIndex].Line.BoundaryElementIds)
             {
-                if (segment.BoundaryElementId == ElementId.InvalidElementId)
-                {
-                    continue;
-                }
-
-                if (!index.TryGetValue(segment.BoundaryElementId, out List<int>? bucket))
-                {
-                    bucket = [];
-                    index[segment.BoundaryElementId] = bucket;
-                }
-
-                if (bucket.Count == 0 || bucket[^1] != lineIndex)
-                {
-                    bucket.Add(lineIndex);
-                }
+                AddBoundaryIndex(index, id, lineIndex);
             }
         }
 
         return index;
+    }
+
+    private static void AddBoundaryIndex(Dictionary<ElementId, List<int>> index, ElementId id, int lineIndex)
+    {
+        if (id == ElementId.InvalidElementId)
+        {
+            return;
+        }
+
+        if (!index.TryGetValue(id, out List<int>? bucket))
+        {
+            bucket = [];
+            index[id] = bucket;
+        }
+
+        if (!bucket.Contains(lineIndex))
+        {
+            bucket.Add(lineIndex);
+        }
     }
 
     private static PlanXyIndex BuildNestedIndex(LineFacts[] facts, double padFt)
@@ -148,6 +153,7 @@ internal static class RoomBoundaryFilter
 
     // Shared: встречные, та же стена, та же длина. Только большие помещения.
     // Малые не трогаем — их ряд выбирает Extra. Победитель — DimLineScore, ничья оставляет обе.
+    // Снятая линия отдаёт свои BoundaryElementId победителю. Ось и сегменты победителя те же.
     private static void DropSharedLargeDuplicates(
         LineFacts[] facts,
         bool[] drop,
@@ -163,21 +169,30 @@ internal static class RoomBoundaryFilter
                 continue;
             }
 
-            if (HasLosingSharedLarge(byBoundaryElement, facts, drop, lineIndex))
+            if (TryFindSharedWinner(byBoundaryElement, facts, drop, lineIndex, out int winner))
             {
+                DimLine taken = facts[lineIndex].Line;
+                facts[winner].Line = facts[winner].Line.WithAdoptedBoundaryElementIds(taken);
+                foreach (ElementId id in taken.BoundaryElementIds)
+                {
+                    AddBoundaryIndex(byBoundaryElement, id, winner);
+                }
+
                 drop[lineIndex] = true;
             }
         }
     }
 
-    private static bool HasLosingSharedLarge(
+    private static bool TryFindSharedWinner(
         Dictionary<ElementId, List<int>> byBoundaryElement,
         LineFacts[] facts,
         bool[] drop,
-        int lineIndex)
+        int lineIndex,
+        out int winner)
     {
         LineFacts line = facts[lineIndex];
         double length = line.Line.Length;
+        winner = 0;
 
         foreach (RoomBoundarySegment segment in line.Line.Segments)
         {
@@ -209,6 +224,7 @@ internal static class RoomBoundaryFilter
 
                 if (SiblingWins("shared", sibling, line))
                 {
+                    winner = siblingIndex;
                     return true;
                 }
             }
@@ -399,6 +415,7 @@ internal static class RoomBoundaryFilter
                 DimensionElementIds = elementIds.Count == 0 ? [] : [.. elementIds],
                 TraceId = DimLineJournal.NextId(),
                 TraceFrom = from,
+                AdoptedBoundaryElementIds = DimLine.UnionAdoptedBoundaryElementIds(lines),
             },
             walls);
     }
@@ -595,7 +612,7 @@ internal static class RoomBoundaryFilter
                 : SideKind.Large;
         }
 
-        public DimLine Line { get; }
+        public DimLine Line { get; internal set; }
         public DimLineScore Score { get; }
         public double LengthMm => Score.LengthMm;
         public ElementId RoomId { get; }

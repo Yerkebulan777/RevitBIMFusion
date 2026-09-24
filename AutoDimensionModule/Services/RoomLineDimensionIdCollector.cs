@@ -29,12 +29,16 @@ internal static class RoomLineDimensionIdCollector
             DimLine line = lines[index];
             RoomLineCornerJoin.AxisSpan span = new(
                 line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
-            IReadOnlyList<long> ids = DimensionLineIds.CollectRoom(
+            var ids = new SortedSet<long>(DimensionLineIds.CollectRoom(
                 span,
                 ownSegments[index],
                 neighborIndex,
                 PadFt,
-                hosts.CollectOutlineIds);
+                hosts.CollectOutlineIds));
+            foreach (ElementId id in line.BoundaryElementIds)
+            {
+                _ = ids.Add(ElementIdHelper.GetRaw(id));
+            }
 
             result.Add(line with { DimensionElementIds = [.. ids] });
         }
@@ -42,18 +46,13 @@ internal static class RoomLineDimensionIdCollector
         return result;
     }
 
-    // Уникальные BoundId сегментов (без стыков и Outline) — density Placer / DBG room-drop.
+    // Уникальные BoundaryElementId линии (сегменты и Id, забранные Shared), без стыков и Outline.
     internal static IReadOnlyList<long> CollectBoundElementIds(DimLine line)
     {
         var ids = new SortedSet<long>();
-        foreach (RoomBoundarySegment segment in line.Segments)
+        foreach (ElementId id in line.BoundaryElementIds)
         {
-            if (segment.BoundaryElementId == ElementId.InvalidElementId)
-            {
-                continue;
-            }
-
-            _ = ids.Add(ElementIdHelper.GetRaw(segment.BoundaryElementId));
+            _ = ids.Add(ElementIdHelper.GetRaw(id));
         }
 
         return [.. ids];

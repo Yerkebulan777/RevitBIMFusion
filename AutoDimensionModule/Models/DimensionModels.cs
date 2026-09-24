@@ -69,7 +69,57 @@ internal sealed record DimLine(XYZ Direction, XYZ Perpendicular, double AlongMin
             : Math.Max(byWeight, DimensionThresholds.DiagonalMinLengthMm);
     }
 
-    internal HashSet<ElementId> BoundaryElementIds => ResolveBoundaryElementIds(Segments);
+    // Id стен, которые Shared забрал у снятых дублей. На сегментах их нет.
+    internal IReadOnlyList<ElementId> AdoptedBoundaryElementIds { get; init; } = [];
+
+    internal HashSet<ElementId> BoundaryElementIds
+    {
+        get
+        {
+            HashSet<ElementId> ids = ResolveBoundaryElementIds(Segments);
+            foreach (ElementId id in AdoptedBoundaryElementIds)
+            {
+                if (id != ElementId.InvalidElementId)
+                {
+                    _ = ids.Add(id);
+                }
+            }
+
+            return ids;
+        }
+    }
+
+    internal DimLine WithAdoptedBoundaryElementIds(DimLine other)
+    {
+        HashSet<ElementId> own = BoundaryElementIds;
+        var adopted = new List<ElementId>(AdoptedBoundaryElementIds);
+        foreach (ElementId id in other.BoundaryElementIds)
+        {
+            if (own.Add(id))
+            {
+                adopted.Add(id);
+            }
+        }
+
+        return adopted.Count == AdoptedBoundaryElementIds.Count
+            ? this
+            : this with { AdoptedBoundaryElementIds = adopted };
+    }
+
+    // Пересборка линии (склейка, Nested) теряет init-поле, если его не перенести.
+    internal static IReadOnlyList<ElementId> UnionAdoptedBoundaryElementIds(IReadOnlyList<DimLine> lines)
+    {
+        var ids = new HashSet<ElementId>();
+        foreach (DimLine line in lines)
+        {
+            foreach (ElementId id in line.AdoptedBoundaryElementIds)
+            {
+                _ = ids.Add(id);
+            }
+        }
+
+        return ids.Count == 0 ? [] : [.. ids];
+    }
 
     internal DimLineScore Score => new(
         (int)BoundaryWeight.Invisible + 1 - (int)Weight,

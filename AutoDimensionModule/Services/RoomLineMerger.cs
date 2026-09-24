@@ -261,6 +261,7 @@ internal static class RoomLineMerger
         {
             TraceId = DimLineJournal.NextId(),
             TraceFrom = [frame.TraceId, item.TraceId],
+            AdoptedBoundaryElementIds = DimLine.UnionAdoptedBoundaryElementIds([frame, item]),
         };
     }
 
