@@ -107,8 +107,19 @@ internal static class LabelBatchLayout
                 return chain;
             }
 
-            // Конец цепочки ставится раньше: он занимает место вдоль линии, столбик строится от него.
-            int sequence = batch.Labels[right].Sequence.CompareTo(batch.Labels[left].Sequence);
+            // Группа ставится от своего края: к концу — с конца, к началу — с начала. Край цепочки занимает место вдоль линии,
+            // столбик строится от края группы.
+            bool leftBack = batch.Roles[left].AlongPreference == AlongEscape.Negative;
+            bool rightBack = batch.Roles[right].AlongPreference == AlongEscape.Negative;
+            int direction = leftBack.CompareTo(rightBack);
+            if (direction != 0)
+            {
+                return direction;
+            }
+
+            int sequence = leftBack
+                ? batch.Labels[left].Sequence.CompareTo(batch.Labels[right].Sequence)
+                : batch.Labels[right].Sequence.CompareTo(batch.Labels[left].Sequence);
             return sequence != 0 ? sequence : left.CompareTo(right);
         });
 

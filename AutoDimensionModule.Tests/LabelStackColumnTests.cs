@@ -68,7 +68,7 @@ public sealed class LabelStackColumnTests
     }
 
     [Fact]
-    public void ChainStartDoesNotJoinTheColumn()
+    public void AllShortChainDoesNotStackAcrossTheMiddle()
     {
         LayoutLabel[] chain =
         [
@@ -85,6 +85,31 @@ public sealed class LabelStackColumnTests
         Assert.Equal(0, result.UnresolvedCount);
         Assert.Equal(0, result.Placements[0]!.Phase);
         Assert.True(result.Placements[0]!.AlongShift < 0);
+    }
+
+    [Fact]
+    public void ChainStartAnchorsTheColumnOfItsGroup()
+    {
+        LayoutLabel[] chain =
+        [
+            Short(0, 0, 0, charCount: 2),
+            Short(1, 0.7, 1, charCount: 2),
+            Fit(2, 8, 10),
+        ];
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.True(roles[0].StackGroupId > 0);
+        Assert.Equal(roles[0].StackGroupId, roles[1].StackGroupId);
+
+        LabelLayoutResult result = Run(chain);
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelCandidate leader = Assert.IsType<LabelCandidate>(result.Placements[0]);
+        LabelCandidate stacked = Assert.IsType<LabelCandidate>(result.Placements[1]);
+        Assert.Equal(0, leader.Phase);
+        Assert.Equal(0, leader.Row);
+        Assert.True(leader.AlongShift < 0);
+        Assert.Equal(leader.AlongShift, stacked.AlongShift, 9);
+        Assert.Equal(leader.Side, stacked.Side);
+        Assert.True(stacked.Row > leader.Row);
     }
 
     [Fact]

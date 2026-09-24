@@ -1,5 +1,8 @@
 namespace AutoDimensionModule.Services.TextLayout;
 
+// Край цепочки — первый или последний сегмент всей цепочки: короткий ищет место сперва вдоль размерной линии (TerminalShort).
+// Группа — подряд идущие короткие между длинными или краями цепочки; край группы — её сегмент со стороны продольного
+// направления: ставится в группе первым и задаёт колонку столбика, но вдоль линии не ищет, если он не край цепочки.
 internal static class LabelClassifier
 {
     internal static bool IsFit(LayoutLabel label) => label.Length >= label.Width;
@@ -33,11 +36,85 @@ internal static class LabelClassifier
             return key != 0 ? key : left.CompareTo(right);
         });
 
+        for (int first = 0; first < order.Length;)
+        {
+            int end = first + 1;
+            while (end < order.Length && labels[order[end]].ChainId == labels[order[first]].ChainId)
+            {
+                end++;
+            }
+
+            ClassifyChain(labels, order, first, end, roles);
+            first = end;
+        }
+
+        AssignStackGroups(labels, order, roles);
+        return roles;
+    }
+
+    private static void ClassifyChain(IReadOnlyList<LayoutLabel> labels, int[] order, int first, int end, LabelRole[] roles)
+    {
+        int count = end - first;
+        for (int groupStart = first; groupStart < end;)
+        {
+            if (IsFit(labels[order[groupStart]]))
+            {
+                roles[order[groupStart]] = new LabelRole(LabelKind.Fit, AlongEscape.None);
+                groupStart++;
+                continue;
+            }
+
+            int groupEnd = groupStart + 1;
+            while (groupEnd < end && !IsFit(labels[order[groupEnd]]))
+            {
+                groupEnd++;
+            }
+
+            bool atChainStart = groupStart == first;
+            bool atChainEnd = groupEnd == end;
+            for (int pos = groupStart; pos < groupEnd; pos++)
+            {
+                int index = pos - first;
+                roles[order[pos]] = RoleOf(index, count, GroupDirection(atChainStart, atChainEnd, index, count));
+            }
+
+            groupStart = groupEnd;
+        }
+    }
+
+    // Группа у начала цепочки — к началу, вслед за краем цепочки; у конца и в середине — к концу.
+    // Цепочка целиком из коротких делится пополам: первая половина — к началу, середина и вторая — к концу.
+    private static AlongEscape GroupDirection(bool atChainStart, bool atChainEnd, int index, int count)
+    {
+        if (atChainStart && atChainEnd)
+        {
+            return (2 * index) + 1 < count ? AlongEscape.Negative : AlongEscape.Positive;
+        }
+
+        return atChainStart ? AlongEscape.Negative : AlongEscape.Positive;
+    }
+
+    private static LabelRole RoleOf(int index, int count, AlongEscape toward)
+    {
+        if (count == 1)
+        {
+            return new LabelRole(LabelKind.TerminalShort, AlongEscape.Both);
+        }
+
+        if (index == 0 || index == count - 1)
+        {
+            return new LabelRole(LabelKind.TerminalShort, toward);
+        }
+
+        return new LabelRole(LabelKind.InnerShort, AlongEscape.None, toward);
+    }
+
+    // Столбик — подряд короткие одной группы с одним направлением и одинаковым числом символов.
+    private static void AssignStackGroups(IReadOnlyList<LayoutLabel> labels, int[] order, LabelRole[] roles)
+    {
         int stackGroup = 0;
         int runStart = -1;
         int runCount = 0;
-        int runChain = 0;
-        int runChars = 0;
 
         void Flush()
         {
@@ -59,14 +136,17 @@ internal static class LabelClassifier
         {
             int idx = order[pos];
             LayoutLabel label = labels[idx];
-            roles[idx] = RoleOf(labels, order, pos);
-
-            // Начало цепочки уходит наружу, к своему краю, — в столбик к концу не встаёт.
-            bool stackable = !IsFit(label) && label.CharCount >= 1 && roles[idx].Escape != AlongEscape.Negative;
-            if (stackable && runCount > 0 && label.ChainId == runChain && label.CharCount == runChars)
+            bool stackable = !IsFit(label) && label.CharCount >= 1;
+            if (stackable && runCount > 0)
             {
-                runCount++;
-                continue;
+                int lead = order[runStart];
+                if (label.ChainId == labels[lead].ChainId
+                    && label.CharCount == labels[lead].CharCount
+                    && roles[idx].AlongPreference == roles[lead].AlongPreference)
+                {
+                    runCount++;
+                    continue;
+                }
             }
 
             Flush();
@@ -74,33 +154,9 @@ internal static class LabelClassifier
             {
                 runStart = pos;
                 runCount = 1;
-                runChain = label.ChainId;
-                runChars = label.CharCount;
             }
         }
 
         Flush();
-        return roles;
-    }
-
-    private static LabelRole RoleOf(IReadOnlyList<LayoutLabel> labels, int[] order, int pos)
-    {
-        int idx = order[pos];
-        LayoutLabel label = labels[idx];
-        if (IsFit(label))
-        {
-            return new LabelRole(LabelKind.Fit, AlongEscape.None);
-        }
-
-        bool atStart = pos == 0 || labels[order[pos - 1]].ChainId != label.ChainId;
-        bool atEnd = pos == order.Length - 1 || labels[order[pos + 1]].ChainId != label.ChainId;
-        if (!atStart && !atEnd)
-        {
-            return new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Positive);
-        }
-
-        // Одиночный размер — обе стороны. Край цепочки — наружу, к своему краю: начало назад, конец вперёд.
-        AlongEscape escape = atStart && atEnd ? AlongEscape.Both : atStart ? AlongEscape.Negative : AlongEscape.Positive;
-        return new LabelRole(LabelKind.TerminalShort, escape);
     }
 }
