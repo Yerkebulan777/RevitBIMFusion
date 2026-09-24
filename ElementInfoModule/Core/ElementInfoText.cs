@@ -5,7 +5,7 @@ namespace ElementInfoModule.Core;
 
 /// <summary>
 /// Текст в буфер. Порядок: категория, тип, значения слотов параметров, Id.
-/// Пустые слоты в строку не попадают.
+/// Пустой слот и параметр без имени в строку не попадают. Поля разделяет `;`.
 /// </summary>
 public static class ElementInfoText
 {
@@ -33,6 +33,31 @@ public static class ElementInfoText
             }
 
             Append(builder, ordered[i]);
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>Число элементов и число по каждой категории. Категории — в том же порядке, что сортировка текста.</summary>
+    public static string Summary(IReadOnlyList<ElementInfoRecord> elements)
+    {
+        var counts = new Dictionary<string, int>();
+        foreach (ElementInfoRecord record in elements)
+        {
+            counts.TryGetValue(record.Category, out int count);
+            counts[record.Category] = count + 1;
+        }
+
+        var categories = new string[counts.Count];
+        counts.Keys.CopyTo(categories, 0);
+        Array.Sort(categories, StringComparer.CurrentCultureIgnoreCase);
+
+        var builder = new StringBuilder();
+        builder.Append("Выбрано: ").Append(elements.Count.ToString(CultureInfo.InvariantCulture));
+        for (int i = 0; i < categories.Length; i++)
+        {
+            builder.AppendLine();
+            builder.Append(categories[i]).Append(": ").Append(counts[categories[i]].ToString(CultureInfo.InvariantCulture));
         }
 
         return builder.ToString();
@@ -76,16 +101,16 @@ public static class ElementInfoText
         builder.Append(record.Category);
         if (record.Type.Length > 0)
         {
-            builder.Append(" | ").Append(record.Type);
+            builder.Append(';').Append(record.Type);
         }
 
-        builder.Append(" | ").Append(record.Id.ToString(CultureInfo.InvariantCulture));
+        builder.Append(';').Append(record.Id.ToString(CultureInfo.InvariantCulture));
 
         bool any = false;
         for (int i = 0; i < record.Parameters.Count; i++)
         {
             ElementInfoParameter parameter = record.Parameters[i];
-            if (parameter.Value.Length == 0)
+            if (parameter.Name.Length == 0 || parameter.Value.Length == 0)
             {
                 continue;
             }
@@ -97,7 +122,7 @@ public static class ElementInfoText
             }
             else
             {
-                builder.Append(" | ");
+                builder.Append(';');
             }
 
             builder.Append(parameter.Name).Append(": ").Append(parameter.Value);

@@ -21,11 +21,11 @@ public sealed class ElementInfoTextTests
         string nl = Environment.NewLine;
 
         Assert.Equal(
-            $"Doors | Single: 800 | 9{nl}Level: L1 | Mark: D{nl}{nl}"
-            + $"Walls | Basic Wall: A | 4{nl}Mark: M1{nl}{nl}"
-            + $"Walls | Basic Wall: A | 3{nl}Level: L1 | Mark: M1{nl}{nl}"
-            + $"Walls | Basic Wall: A | 8{nl}Level: L1 | Mark: M2{nl}{nl}"
-            + $"Walls | Basic Wall: B | 2{nl}Level: L2 | Mark: M2{nl}",
+            $"Doors;Single: 800;9{nl}Level: L1;Mark: D{nl}{nl}"
+            + $"Walls;Basic Wall: A;4{nl}Mark: M1{nl}{nl}"
+            + $"Walls;Basic Wall: A;3{nl}Level: L1;Mark: M1{nl}{nl}"
+            + $"Walls;Basic Wall: A;8{nl}Level: L1;Mark: M2{nl}{nl}"
+            + $"Walls;Basic Wall: B;2{nl}Level: L2;Mark: M2{nl}",
             text);
     }
 
@@ -35,13 +35,30 @@ public sealed class ElementInfoTextTests
         string text = ElementInfoText.Format([Row("Rooms", "", 15, "", "")]);
         string nl = Environment.NewLine;
 
-        Assert.Equal($"Rooms | 15{nl}", text);
+        Assert.Equal($"Rooms;15{nl}", text);
     }
 
     [Fact]
     public void FormatEmptySelectionIsEmpty()
     {
         Assert.Equal("", ElementInfoText.Format([]));
+    }
+
+    [Fact]
+    public void SummaryCountsElementsByCategory()
+    {
+        ElementInfoRecord[] records =
+        [
+            Row("Walls", "Basic Wall: A", 2, "L1", "M"),
+            Row("Lines", "<Thin Lines>", 9, "", ""),
+            Row("Walls", "Basic Wall: B", 3, "L2", "M"),
+            Row("Lines", "<Thin Lines>", 4, "", ""),
+        ];
+
+        string text = ElementInfoText.Summary(records);
+        string nl = Environment.NewLine;
+
+        Assert.Equal($"Выбрано: 4{nl}Lines: 2{nl}Walls: 2", text);
     }
 
     private static ElementInfoRecord Row(string category, string type, long id, string level, string mark) =>

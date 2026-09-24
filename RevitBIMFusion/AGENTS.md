@@ -20,6 +20,6 @@ Infrastructure/Ui/             RibbonPanelBuilder, ExportAvailability
 
 - **EXPORT** — активный документ → `ExportCoordinator` (без XML). Итог — `ResultFileMapper` / `TaskDialog`.
 - **AUTODIM** — раскрывающаяся, как EXPORT: **Run** (Floor Plan, Architectural, Project North) и **Settings** (`AutoDimensionSettingsHandler`, окно настроек алгоритма); только лента. Алгоритм: [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md).
-- **INFO** — выбранные геометрические элементы (или выбор на виде) → категория, тип, Id и основные параметры в буфер. Формат: [`ElementInfo.md`](../Docs/ElementInfo.md).
+- **INFO** — выбранные геометрические элементы (или выбор на виде) → категория, тип, Id и основные параметры в буфер; у линий ещё стиль и длина. Окно в конце — число элементов и категории. Формат: [`ElementInfo.md`](../Docs/ElementInfo.md).
 
 Новый модуль: [`Architecture.md`](../Docs/Architecture.md#добавление-нового-модуля) — `AppServices` + `ResolveHandlerType`; кнопка ленты только для интерактива.

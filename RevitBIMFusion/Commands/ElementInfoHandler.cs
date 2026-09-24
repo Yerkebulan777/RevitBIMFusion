@@ -62,7 +62,7 @@ public sealed class ElementInfoHandler : IApplicationCommandHandler
         }
 
         message = "";
-        TaskDialog.Show("INFO", $"В буфере: {records.Count}.");
+        TaskDialog.Show("INFO", ElementInfoText.Summary(records));
         return Result.Succeeded;
     }
 }

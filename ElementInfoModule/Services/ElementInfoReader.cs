@@ -5,7 +5,7 @@ using RevitUtils.Helpers;
 
 namespace ElementInfoModule.Services;
 
-/// <summary>Читает категорию, тип, Id и основные системные параметры геометрических экземпляров.</summary>
+/// <summary>Читает категорию, тип, Id и основные системные параметры геометрических экземпляров. У линий — ещё стиль и длину.</summary>
 public static class ElementInfoReader
 {
     // Первый непустой — единственный уровень в строке.
@@ -61,7 +61,12 @@ public static class ElementInfoReader
         }
 
         Category? category = element.Category;
-        if (category is null || category.CategoryType != CategoryType.Model)
+        if (category is null)
+        {
+            return false;
+        }
+
+        if (element is not CurveElement && category.CategoryType != CategoryType.Model)
         {
             return false;
         }
@@ -71,17 +76,25 @@ public static class ElementInfoReader
 
     private static ElementInfoRecord Create(Document document, Element element, Dictionary<long, string> typeLabels)
     {
-        var parameters = new ElementInfoParameter[1 + _parameterSlots.Length + 1];
-        parameters[0] = ReadFirst(element, _levelParameters);
+        var parameters = new List<ElementInfoParameter>(1 + _parameterSlots.Length + 3)
+        {
+            ReadFirst(element, _levelParameters),
+        };
 
         for (int i = 0; i < _parameterSlots.Length; i++)
         {
-            parameters[i + 1] = Read(element, _parameterSlots[i]);
+            parameters.Add(Read(element, _parameterSlots[i]));
         }
 
-        parameters[^1] = document.IsWorkshared
+        parameters.Add(document.IsWorkshared
             ? Read(element, BuiltInParameter.ELEM_PARTITION_PARAM)
-            : ElementInfoParameter.Empty;
+            : ElementInfoParameter.Empty);
+
+        if (element is CurveElement curve)
+        {
+            parameters.Add(ReadLineStyle(curve));
+            parameters.Add(Read(element, BuiltInParameter.CURVE_ELEM_LENGTH));
+        }
 
         return new ElementInfoRecord(
             element.Category!.Name,
@@ -143,14 +156,45 @@ public static class ElementInfoReader
     private static ElementInfoParameter Read(Element element, BuiltInParameter builtIn)
     {
         Parameter? parameter = element.FindParameter(builtIn);
-        if (parameter is null || !parameter.HasValue)
+        string name = parameter?.Definition?.Name ?? "";
+        string value = Value(parameter);
+        if (name.Length == 0 || value.Length == 0)
         {
             return ElementInfoParameter.Empty;
         }
 
-        if (parameter.StorageType == StorageType.ElementId && parameter.AsElementId() == ElementId.InvalidElementId)
+        return new ElementInfoParameter(name, value);
+    }
+
+    // WHY: AsValueString у стиля бывает пустым, хотя CurveElement.LineStyle имя уже знает.
+    private static ElementInfoParameter ReadLineStyle(CurveElement curve)
+    {
+        Parameter? parameter = curve.FindParameter(BuiltInParameter.BUILDING_CURVE_GSTYLE);
+        string name = parameter?.Definition?.Name ?? "";
+        string value = Value(parameter);
+        if (value.Length == 0)
+        {
+            value = curve.LineStyle?.Name?.Trim() ?? "";
+        }
+
+        if (name.Length == 0 || value.Length == 0)
         {
             return ElementInfoParameter.Empty;
+        }
+
+        return new ElementInfoParameter(name, value);
+    }
+
+    private static string Value(Parameter? parameter)
+    {
+        if (parameter is null || !parameter.HasValue)
+        {
+            return "";
+        }
+
+        if (parameter.StorageType == StorageType.ElementId && parameter.AsElementId() == ElementId.InvalidElementId)
+        {
+            return "";
         }
 
         string? text = parameter.AsValueString();
@@ -159,12 +203,6 @@ public static class ElementInfoReader
             text = parameter.AsString();
         }
 
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return ElementInfoParameter.Empty;
-        }
-
-        string name = parameter.Definition?.Name ?? "";
-        return new ElementInfoParameter(name, text.Trim());
+        return string.IsNullOrWhiteSpace(text) ? "" : text.Trim();
     }
 }
