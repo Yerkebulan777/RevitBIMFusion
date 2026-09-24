@@ -6,7 +6,7 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelAlongPreferenceTests
 {
     [Fact]
-    public void ChainShortsShiftTowardTheLastSegment()
+    public void ChainStartShiftsOutwardAndInnerTowardTheLastSegment()
     {
         LayoutLabel[] chain =
         [
@@ -16,7 +16,7 @@ public sealed class LabelAlongPreferenceTests
         ];
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.True(result.Placements[0]!.AlongShift > 0);
+        Assert.True(result.Placements[0]!.AlongShift < 0);
         Assert.True(result.Placements[1]!.AlongShift > 0);
     }
 

@@ -6,12 +6,13 @@ internal static class LabelCandidates
 {
     private readonly record struct Slot(int Row, int Phase, int Step, int Sign, int Side, LabelKind Kind);
 
-    private readonly record struct SlotScore(int OppositeSide, int OutOfRoom, int PhaseB, int Row, int AgainstPreferred, double Distance, double LeaderLength, double AlongShift, string CandidateKey) : IComparable<SlotScore>
+    // WHY: PhaseB раньше OutOfRoom — край цепочки сперва вдоль размерной линии, даже если сдвиг наружу выводит из помещения.
+    private readonly record struct SlotScore(int OppositeSide, int PhaseB, int OutOfRoom, int Row, int AgainstPreferred, double Distance, double LeaderLength, double AlongShift, string CandidateKey) : IComparable<SlotScore>
     {
         public int CompareTo(SlotScore other)
         {
-            int order = (OppositeSide, OutOfRoom, PhaseB, Row, AgainstPreferred, Distance, LeaderLength, AlongShift)
-                .CompareTo((other.OppositeSide, other.OutOfRoom, other.PhaseB, other.Row, other.AgainstPreferred, other.Distance, other.LeaderLength, other.AlongShift));
+            int order = (OppositeSide, PhaseB, OutOfRoom, Row, AgainstPreferred, Distance, LeaderLength, AlongShift)
+                .CompareTo((other.OppositeSide, other.PhaseB, other.OutOfRoom, other.Row, other.AgainstPreferred, other.Distance, other.LeaderLength, other.AlongShift));
             return order != 0 ? order : string.CompareOrdinal(CandidateKey, other.CandidateKey);
         }
     }
@@ -74,8 +75,8 @@ internal static class LabelCandidates
     {
         var leftScore = new SlotScore(
             left.Side < 0 ? 1 : 0,
-            left.OutOfRoom,
             left.Kind == LabelKind.TerminalShort && left.Phase != 0 ? 1 : 0,
+            left.OutOfRoom,
             left.Row,
             left.AgainstPreferred,
             left.DistanceFromDefault,
@@ -84,8 +85,8 @@ internal static class LabelCandidates
             left.CandidateKey);
         var rightScore = new SlotScore(
             right.Side < 0 ? 1 : 0,
-            right.OutOfRoom,
             right.Kind == LabelKind.TerminalShort && right.Phase != 0 ? 1 : 0,
+            right.OutOfRoom,
             right.Row,
             right.AgainstPreferred,
             right.DistanceFromDefault,
@@ -176,8 +177,8 @@ internal static class LabelCandidates
         bool moved = offset > LabelLayoutConfig.GeometryToleranceFt || Math.Abs(alongShift) > LabelLayoutConfig.GeometryToleranceFt;
         return new SlotScore(
             slot.Side < 0 ? 1 : 0,
-            OutOfRoom(label, position),
             slot.Kind == LabelKind.TerminalShort && slot.Phase != 0 ? 1 : 0,
+            OutOfRoom(label, position),
             slot.Row,
             AgainstPreferred(slot.Sign, preferred),
             LabelLayoutConfig.DistanceFromDefault(alongShift, offset, label.AlongStep, label.Pitch),

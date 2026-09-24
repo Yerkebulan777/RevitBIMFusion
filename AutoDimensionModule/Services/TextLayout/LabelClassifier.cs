@@ -61,7 +61,8 @@ internal static class LabelClassifier
             LayoutLabel label = labels[idx];
             roles[idx] = RoleOf(labels, order, pos);
 
-            bool stackable = !IsFit(label) && label.CharCount >= 1;
+            // Начало цепочки уходит наружу, к своему краю, — в столбик к концу не встаёт.
+            bool stackable = !IsFit(label) && label.CharCount >= 1 && roles[idx].Escape != AlongEscape.Negative;
             if (stackable && runCount > 0 && label.ChainId == runChain && label.CharCount == runChars)
             {
                 runCount++;
@@ -98,8 +99,8 @@ internal static class LabelClassifier
             return new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Positive);
         }
 
-        // Одиночный размер — обе стороны. Иначе вдоль к последнему сегменту, в том числе от начала цепочки.
-        AlongEscape escape = atStart && atEnd ? AlongEscape.Both : AlongEscape.Positive;
+        // Одиночный размер — обе стороны. Край цепочки — наружу, к своему краю: начало назад, конец вперёд.
+        AlongEscape escape = atStart && atEnd ? AlongEscape.Both : atStart ? AlongEscape.Negative : AlongEscape.Positive;
         return new LabelRole(LabelKind.TerminalShort, escape);
     }
 }
