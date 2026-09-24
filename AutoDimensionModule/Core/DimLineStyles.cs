@@ -16,7 +16,7 @@ public static class DimLineStyles
     public const string Weight = "08 DIM Weight";
     public const string Nested = "09 DIM Nested";
     public const string Extend = "10 DIM Extend";
-    public const string Opposite = "12 DIM Opposite";
+    public const string Opposite = "11 DIM Opposite";
     public const string Text = "15 DIM Text";
 
     internal static readonly string[] LineSnapshots =
@@ -52,6 +52,7 @@ public static class DimLineStyles
         "11 DIM Nested",
         "11 DIM Holes",
         "11 DIM Shared",
+        "12 DIM Opposite",
         "11 DIM Stage",
         "11 DIM Place",
         "11 DIM Proxy",

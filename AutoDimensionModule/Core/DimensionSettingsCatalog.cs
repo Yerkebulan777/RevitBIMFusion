@@ -15,7 +15,7 @@ internal enum DimStep
     Weight = 8,
     Nested = 9,
     Extend = 10,
-    Opposite = 12,
+    Opposite = 11,
     Dimensions = 14,
 }
 
@@ -80,9 +80,9 @@ internal static class DimensionSettingsCatalog
             DimStep.Offset => "Сдвиг линии внутрь помещения по изопериметрической площади.",
             DimStep.CrossMerge => "Склейка линий между комнатами.",
             DimStep.Weight => "Отсев коротких линий по весу (материал стены).",
-            DimStep.Nested => "Фильтр 6.1: поглощение вложенной линии покрывающей.",
+            DimStep.Nested => "09: поглощение вложенной линии той же стороны, до дотяга.",
             DimStep.Extend => "Дотяг концов линии до оси стены или оси Grid.",
-            DimStep.Opposite => "Встречные линии. Победитель — среднее пяти параметров, ниже порога ничья.",
+            DimStep.Opposite => "11: встречные линии. Победитель — среднее пяти параметров, ниже порога ничья.",
             DimStep.Dimensions => "Создание размеров: вынос, поиск граней и ElementId.",
             _ => string.Empty,
         };
@@ -140,7 +140,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.AuxiliaryMinLengthMm), "Мин. длина: Auxiliary", Mm, [DimStep.Weight], "Короче — линия снимается."),
         new(nameof(DimensionThresholds.DiagonalMinLengthMm), "Мин. длина: диагональ", Mm, [DimStep.Weight], "Короче — линия снимается."),
 
-        // 09 Nested, 12 Opposite
+        // 09 Nested, 11 Opposite
         new(nameof(DimensionThresholds.FilterLengthToleranceMm), "Допуск длины", Mm, [DimStep.Nested, DimStep.Opposite], "Nested — выступ торцов. Opposite — выступ линии внутри встречной покрывающей."),
         new(nameof(DimensionThresholds.FilterPairMaxPerpMm), "Max Δperp пары", Mm, [DimStep.Nested, DimStep.Opposite], "Nested — зазор той же стороны. Opposite — пара отверстий из разных комнат."),
         new(nameof(DimensionThresholds.DimLineScoreTieShare), "Ничья по среднему", Share, [DimStep.Opposite], "Среднее пяти параметров. Меньше порога — остаются обе.") { Max = 1 },
