@@ -2,11 +2,13 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
+using System.Text.RegularExpressions;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
 // Снимки DimLine по ходу прогона и лог: создание, изменение, снятие, ElementId DetailLine.
+// В логе линия названа ElementId своей последней DetailLine; #TraceId остаётся только у нерисованной.
 internal static class DimLineJournal
 {
     // Сторона цветной линии на снимке не читается: штрих от середины против нормали.
@@ -17,6 +19,8 @@ internal static class DimLineJournal
     private static readonly List<string> _log = [];
     private static readonly Dictionary<int, DimLine> _last = [];
     private static HashSet<int> _previousIds = [];
+    private static readonly Dictionary<int, long> _lastDetail = [];
+    private static readonly Regex TraceToken = new(@"#(\d+)", RegexOptions.CultureInvariant);
 
     private readonly record struct StageBatch(string Style, DimLine[] Lines);
 
@@ -30,6 +34,7 @@ internal static class DimLineJournal
         _log.Clear();
         _last.Clear();
         _previousIds = [];
+        _lastDetail.Clear();
     }
 
     internal static void Snap(string style, IReadOnlyList<DimLine> lines)
@@ -82,7 +87,14 @@ internal static class DimLineJournal
                     DrawDirectionMark(doc, view, geometry, line, appearance);
                 }
 
-                string detail = detailId is null ? " nodraw" : " detail=" + ElementIdHelper.GetRaw(detailId);
+                string detail = " nodraw";
+                if (detailId is not null)
+                {
+                    long raw = ElementIdHelper.GetRaw(detailId);
+                    _lastDetail[line.TraceId] = raw;
+                    detail = " detail=" + raw;
+                }
+
                 _log.Add(Format(line, batch.Style, Change(line)) + detail);
                 _last[line.TraceId] = line;
             }
@@ -128,6 +140,11 @@ internal static class DimLineJournal
             string.Join("\n", _log),
             null);
     }
+
+    private static string ToElementId(Match match)
+        => _lastDetail.TryGetValue(int.Parse(match.Groups[1].Value), out long detail)
+            ? detail.ToString()
+            : match.Value;
 
     private static void DrawDirectionMark(
         Document doc,

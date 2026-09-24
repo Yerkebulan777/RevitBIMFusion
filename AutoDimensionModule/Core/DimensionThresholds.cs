@@ -113,8 +113,8 @@ internal static class DimensionThresholds
     // Opposite: max |Δperp| пары отверстий без общей комнаты.
     // Nested: max поперечный зазор той же стороны.
     public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
-    // Opposite: линия внутри встречной покрывающей.
-    public static double NestedSameElementsMaxGapMm { get; set; } = 3000.0;
+    // Opposite: зазор поперёк оси у любой встречной пары (общая стена и покрывающая).
+    public static double OppositePairMaxPerpMm { get; set; } = 1500.0;
 
     // Множитель CollinearGapMm для пар merge с участием RoomHole.
     public static double HoleCollinearMergeGap { get; set; } = 3000;

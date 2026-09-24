@@ -55,7 +55,7 @@ internal static class RoomBoundaryFilter
             TakeFrom(facts, drop, byBoundaryElement, winner, loser);
         }
 
-        double coverPadFt = UnitManager.MmToFoot(DimensionThresholds.NestedSameElementsMaxGapMm);
+        double coverPadFt = UnitManager.MmToFoot(DimensionThresholds.OppositePairMaxPerpMm);
         PlanXyIndex coverIndex = BuildNestedIndex(facts, coverPadFt);
         for (int lineIndex = 0; lineIndex < facts.Length; lineIndex++)
         {
@@ -194,7 +194,8 @@ internal static class RoomBoundaryFilter
 
                 LineFacts sibling = facts[siblingIndex];
                 if (sibling.Line.Perpendicular.DotProduct(line.Line.Perpendicular) >= 0
-                    || sibling.RoomId == line.RoomId)
+                    || sibling.RoomId == line.RoomId
+                    || !IsNear(sibling.Line, line.Line))
                 {
                     continue;
                 }
@@ -441,18 +442,9 @@ internal static class RoomBoundaryFilter
                 return true;
             }
 
-            (double alongMin, double alongMax, double perpOffset) = SegmentMergePredicate.ProjectInto(
-                coverGeom.Direction,
-                coverGeom.Perpendicular,
-                lineGeom.Direction,
-                lineGeom.Perpendicular,
-                lineGeom.AlongMin,
-                lineGeom.AlongMax,
-                lineGeom.PerpOffset);
-
-            double perpGapMm = UnitManager.FootToWholeMm(Math.Abs(perpOffset - coverGeom.PerpOffset));
+            (double alongMin, double alongMax, _) = Project(coverGeom, lineGeom);
             if (IsInsideCoverAlong(coverGeom.AlongMin, coverGeom.AlongMax, alongMin, alongMax)
-                && perpGapMm < DimensionThresholds.NestedSameElementsMaxGapMm)
+                && IsNear(coverGeom, lineGeom))
             {
                 found = coverIndexValue;
                 return false;
@@ -464,6 +456,21 @@ internal static class RoomBoundaryFilter
         winner = found;
         return found >= 0;
     }
+
+    // Встречная пара Opposite: зазор поперёк оси меньше OppositePairMaxPerpMm.
+    private static bool IsNear(DimLine other, DimLine line)
+        => UnitManager.FootToWholeMm(Math.Abs(Project(other, line).PerpOffset - other.PerpOffset))
+            < DimensionThresholds.OppositePairMaxPerpMm;
+
+    private static (double AlongMin, double AlongMax, double PerpOffset) Project(DimLine target, DimLine line)
+        => SegmentMergePredicate.ProjectInto(
+            target.Direction,
+            target.Perpendicular,
+            line.Direction,
+            line.Perpendicular,
+            line.AlongMin,
+            line.AlongMax,
+            line.PerpOffset);
 
     // Ничья — строка с большим TraceId, чтобы пара не журналировалась дважды.
     private static bool SiblingWins(LineFacts sibling, LineFacts line)

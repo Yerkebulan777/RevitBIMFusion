@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - WiX 4 per-user MSI (`Installer/`): one signed package per Revit year (`Release.Rxx` → `Output/ru-RU/RevitBIMFusion-*-Revit<year>.msi`), side by side.
 
 ### Changed
+- AutoDIM **11 Opposite**: every opposite pair (shared wall and cover) must be closer than `OppositePairMaxPerpMm` (was `NestedSameElementsMaxGapMm`) across the axis; the default drops from 3000 to 1500 mm. A value saved under the old name in `AutoDimensionAlgorithm.xml` is ignored. `DIM.log` names each line by the ElementId of its last DetailLine instead of `#TraceId`.
 - **AUTODIM → Settings**: every step has an enable checkbox (Contour, Perim, Finish and Dimensions stay checked and disabled) and a second checkbox for visibility after the run (line layer or the Dimensions category). A **Rooms** checkbox sets room-category visibility. Order numbers are read-only and renumber when ▲ ▼ moves a step. Settings save replaces the file atomically.
 - **AUTODIM → Settings**: **Apply** is the only save button (Ctrl+S). If step order, enabled steps or thresholds changed, it reruns **Run** on the active view with the saved H/V types and no dialog (the dialog opens only if a saved type is missing; the run removes the previous AUTODIM lines and unlocked dimensions); if only visibility changed, it sets visibility on the view without a run. **Save** is gone.
 - **AUTODIM** is a pulldown like **EXPORT** (same icon): **Run** and **Settings**.

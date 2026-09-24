@@ -82,7 +82,7 @@ internal static class DimensionSettingsCatalog
             DimStep.Weight => "Отсев коротких линий по весу (материал стены).",
             DimStep.Nested => "09: поглощение вложенной линии той же стороны, до дотяга.",
             DimStep.Extend => "Дотяг концов линии до оси стены или оси Grid.",
-            DimStep.Opposite => "11: встречные линии. Победитель — среднее пяти параметров, ниже порога ничья.",
+            DimStep.Opposite => "11: встречные линии ближе Max Δperp встречной пары. Победитель — среднее пяти параметров, ниже порога ничья.",
             DimStep.Dimensions => "Создание размеров: вынос, поиск граней и ElementId.",
             _ => string.Empty,
         };
@@ -144,7 +144,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.FilterLengthToleranceMm), "Допуск длины", Mm, [DimStep.Nested, DimStep.Opposite], "Nested — выступ торцов. Opposite — выступ линии внутри встречной покрывающей."),
         new(nameof(DimensionThresholds.FilterPairMaxPerpMm), "Max Δperp пары", Mm, [DimStep.Nested, DimStep.Opposite], "Nested — зазор той же стороны. Opposite — пара отверстий из разных комнат."),
         new(nameof(DimensionThresholds.DimLineScoreTieShare), "Ничья по среднему", Share, [DimStep.Opposite], "Среднее пяти параметров. Меньше порога — остаются обе.") { Max = 1 },
-        new(nameof(DimensionThresholds.NestedSameElementsMaxGapMm), "Зазор до встречной линии", Mm, [DimStep.Opposite], "Линия внутри встречной покрывающей ближе порога — пара."),
+        new(nameof(DimensionThresholds.OppositePairMaxPerpMm), "Max Δperp встречной пары", Mm, [DimStep.Opposite], "Общая стена и покрывающая: встречные линии дальше порога поперёк оси в пару не идут."),
 
         // 10 Extend
         new(nameof(DimensionThresholds.InsulationReachMinWidthMm), "Цель Insulation: стена толще", Mm, [DimStep.Extend], "Конец встаёт на ось ближайшей стены толще порога."),
