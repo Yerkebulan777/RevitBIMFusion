@@ -130,7 +130,8 @@ internal static class PerimeterContour
             guidedWallSegments,
             floodGrid,
             CollinearPerp,
-            MinTurnSin);
+            MinTurnSin,
+            GuideMinWidth);
 
         // 4. Revit-линии валидных сторон контура.
         double elevation = hosts.CutElevation;

@@ -24,7 +24,7 @@ internal static class RoomLineWallExtender
 
         foreach (DimLine line in lines)
         {
-            if (line.Weight == BoundaryWeight.RoomHole)
+            if (line.Segments.Count > 0 && line.Weight == BoundaryWeight.RoomHole)
             {
                 (RoomHoleGridReach.Reach min, RoomHoleGridReach.Reach max) = RoomHoleGridReach.ResolveEnds(
                     SpanOf(line), holeTargets, HoleWallHalfWidthFt, GridPriorityFt, OpenEndFt);
@@ -32,7 +32,7 @@ internal static class RoomLineWallExtender
                 continue;
             }
 
-            if (MinHalfWidth(line.Weight) is not { } minHalfWidth)
+            if (ReachHalfWidth(line) is not { } minHalfWidth)
             {
                 extended.Add(line);
                 continue;
@@ -56,13 +56,30 @@ internal static class RoomLineWallExtender
     private static DimLine MoveEnds(
         DimLine line, double minReach, double maxReach, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
+        double alongMin = line.AlongMin - minReach;
+        double alongMax = line.AlongMax + maxReach;
         DimLine moved = line with
         {
-            AlongMin = line.AlongMin - minReach,
-            AlongMax = line.AlongMax + maxReach,
+            AlongMin = alongMin,
+            AlongMax = alongMax,
+            Geometry = line.Geometry is null
+                ? null
+                : CanonicalLineBuilder.Build(
+                    line.Direction,
+                    line.Perpendicular,
+                    alongMin,
+                    alongMax,
+                    line.PerpOffset,
+                    line.Geometry.GetEndPoint(0).Z),
         };
         return RoomHolePairResolver.Measure(moved, walls);
     }
+
+    // Периметр без сегментов: тот же дотяг, что у вспомогательной стены.
+    private static double? ReachHalfWidth(DimLine line) =>
+        line.Segments.Count == 0
+            ? HalfWidth(DimensionThresholds.AuxiliaryReachMinWidthMm)
+            : MinHalfWidth(line.Weight);
 
     private static double? MinHalfWidth(BoundaryWeight weight) => weight switch
     {

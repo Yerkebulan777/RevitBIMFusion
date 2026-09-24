@@ -32,10 +32,41 @@ internal static class PerimeterContourOffset
             }
 
             XYZ outward = OutwardNormal(geometry, working, signedDistance);
-            result.Add(source with { Geometry = working, OutwardNormal = outward });
+            result.Add(OnLine(source, working, outward));
         }
 
         return result;
+    }
+
+    // Ось DimLine после отступа — та же прямая, что Geometry. Id уже снят с грани до отступа.
+    private static DimLine OnLine(DimLine source, Line line, XYZ outward)
+    {
+        XYZ start = line.GetEndPoint(0);
+        XYZ end = line.GetEndPoint(1);
+        XYZ delta = end - start;
+        if (delta.IsZeroLength())
+        {
+            return source with { Geometry = line, OutwardNormal = outward };
+        }
+
+        XYZ direction = delta.Normalize();
+        XYZ perpendicular = XYZ.BasisZ.CrossProduct(direction);
+        if (perpendicular.IsZeroLength())
+        {
+            return source with { Geometry = line, OutwardNormal = outward };
+        }
+
+        perpendicular = perpendicular.Normalize();
+        return source with
+        {
+            Direction = direction,
+            Perpendicular = perpendicular,
+            AlongMin = start.DotProduct(direction),
+            AlongMax = end.DotProduct(direction),
+            PerpOffset = start.DotProduct(perpendicular),
+            Geometry = line,
+            OutwardNormal = outward,
+        };
     }
 
     private static double ResolveOutwardSign(

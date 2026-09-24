@@ -40,8 +40,8 @@ internal sealed record DimLine(XYZ Direction, XYZ Perpendicular, double AlongMin
     // любое пересечение Outline-полосы. SortedSet — без дублей. До привязки Id пусто.
     public IReadOnlyList<long> DimensionElementIds { get; init; } = Array.Empty<long>();
 
-    // Периметр: CreateBound, затем CreateOffset. После offset ось (Along/PerpOffset) — та же,
-    // что при сборе Id, не смещённая линия. Комнаты: null, чертёж только через TryToLine.
+    // Периметр: CreateBound на грани, Id с этой оси, затем CreateOffset. После отступа ось
+    // совпадает с Geometry. Комнаты: null, чертёж только через TryToLine.
     public Line? Geometry { get; init; }
 
     public XYZ OutwardNormal { get; init; } = XYZ.Zero;

@@ -127,17 +127,17 @@ public static class PlanDimensionCoordinator
         Document doc = view.Document;
         (PlanHostSnapshot hosts, List<TextOutline> lockedOutlines) = PreparePlan(doc, view);
         IList<Element> collected = CollectVisiblePlanElements(doc, view);
-        IReadOnlyList<DimLine> perimeterLines = DimensionRunProfile.Time(
+        List<DimLine> perimeterLines = DimensionRunProfile.Time(
             "perimeter",
-            () => BuildPerimeter(view, collected, hosts));
+            () => BuildPerimeter(view, collected, hosts).ToList());
         if (perimeterLines.Count == 0)
         {
             return DimensionResult.Failure("No exterior perimeter elements found.");
         }
 
-        List<DimLine> roomLines = DimensionRunProfile.Time(
+        (List<DimLine> roomLines, perimeterLines) = DimensionRunProfile.Time(
             "RoomBoundaryPipeline",
-            () => RoomBoundaryPipeline.Build(view, hosts, algorithm));
+            () => RoomBoundaryPipeline.Build(view, hosts, algorithm, perimeterLines));
         if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
             {
                 DimLineJournal.Draw(doc, view, roomLines);

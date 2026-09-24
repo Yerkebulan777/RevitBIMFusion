@@ -9,7 +9,11 @@ internal static class RoomBoundaryPipeline
 {
     // Шаги 04–08 и 10–11 — в порядке и с включением из DimensionAlgorithmSettings; выключенный шаг
     // пропускается без снимка. Id привязывается всегда последним.
-    public static List<DimLine> Build(ViewPlan view, PlanHostSnapshot hosts, DimensionAlgorithmSettings settings)
+    public static (List<DimLine> Rooms, List<DimLine> Perimeter) Build(
+        ViewPlan view,
+        PlanHostSnapshot hosts,
+        DimensionAlgorithmSettings settings,
+        IReadOnlyList<DimLine> perimeterLines)
     {
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
         DimStepState[] roomSteps = [.. settings.StepsOf(roomScope: true)];
@@ -17,6 +21,7 @@ internal static class RoomBoundaryPipeline
             "RoomBoundaryPipeline.collect",
             () => RoomBoundaryCollector.CollectBoundaryLines(rooms, view, hosts, roomSteps));
 
+        List<DimLine> perimeter = [.. perimeterLines];
         List<RoomHoleGridReach.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);
         var holeTargets = new RoomHoleGridReach.HoleTargets(
             RoomHoleTargetCollector.CollectGridAxes(view, hosts.CutElevation),
@@ -31,12 +36,20 @@ internal static class RoomBoundaryPipeline
 
             List<DimLine> input = lines;
             lines = DimensionRunProfile.Time(step.Step.ToString(), () => RunStep(step.Step, input, wallAxes, holeTargets));
-            DimLineJournal.Snap(DimLineStyles.Of(step.Step), lines);
+            if (step.Step == DimStep.Extend)
+            {
+                perimeter = RoomLineWallExtender.Extend(perimeter, wallAxes, holeTargets);
+            }
+
+            DimLineJournal.Snap(
+                DimLineStyles.Of(step.Step),
+                step.Step == DimStep.Extend ? [.. lines, .. perimeter] : lines);
         }
 
-        return DimensionRunProfile.Time(
+        List<DimLine> roomLines = DimensionRunProfile.Time(
             "RoomLineDimensionIdCollector",
             () => RoomLineDimensionIdCollector.Attach(lines, hosts));
+        return (roomLines, perimeter);
     }
 
     private static List<DimLine> RunStep(DimStep step, List<DimLine> lines, List<RoomHoleGridReach.Axis> wallAxes, RoomHoleGridReach.HoleTargets holeTargets)

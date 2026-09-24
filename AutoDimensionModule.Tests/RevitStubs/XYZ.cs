@@ -52,6 +52,9 @@ public sealed class XYZ : IEquatable<XYZ>
 
     public double DistanceTo(XYZ source) => (this - source).GetLength();
 
+    public static bool IsWithinLengthLimits(XYZ point) =>
+        point is not null && double.IsFinite(point.X) && double.IsFinite(point.Y) && double.IsFinite(point.Z);
+
     public bool IsAlmostEqualTo(XYZ source) => IsAlmostEqualTo(source, ComparisonTolerance);
 
     public bool IsAlmostEqualTo(XYZ source, double tolerance) => DistanceTo(source) < tolerance;

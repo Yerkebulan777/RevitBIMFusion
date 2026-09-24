@@ -4,9 +4,9 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Периметральные рёбра — на наружную грань ДО сбора Id: сдвиг на половину толщины самой
-// длинной параллельной стены, затем углы дотягиваются до точки пересечения (замкнутый контур).
-// Знак «наружу» — flood-grid, fallback — центроид контура.
+// Периметральные рёбра — на наружную грань ДО сбора Id: сторона встаёт на наружную грань
+// самой длинной параллельной стены не тоньше порога (тоньше — обшивка и грань не задаёт).
+// Затем углы дотягиваются до точки пересечения. Знак «наружу» — flood-grid, fallback — центроид.
 internal static class PerimeterEdgeOuterFace
 {
     private const double Tolerance = 1e-9;
@@ -19,7 +19,8 @@ internal static class PerimeterEdgeOuterFace
         IReadOnlyList<WallContourSourceSegment> wallSegments,
         GridFloodFill? floodGrid,
         double maxPerpendicularGap,
-        double minTurnSin)
+        double minTurnSin,
+        double minWallWidth)
     {
         if (edges is null || edges.Count == 0)
         {
@@ -31,20 +32,23 @@ internal static class PerimeterEdgeOuterFace
         var shifted = new List<WallContourEdge>(edges.Count);
         foreach (WallContourEdge edge in edges)
         {
-            shifted.Add(ShiftToOuterFace(edge, wallSegments, floodGrid, centroid, maxPerpendicularGap));
+            shifted.Add(ShiftToOuterFace(edge, wallSegments, floodGrid, centroid, maxPerpendicularGap, minWallWidth));
         }
 
         CloseCorners(edges, shifted, minTurnSin);
         return shifted;
     }
 
-    // Толщина — у самой длинной параллельной и перекрывающейся стены (обшивка короче не задаёт грань).
+    // Грань — у самой длинной параллельной стены не тоньше порога. При равной длине берётся та,
+    // чья наружная грань дальше наружу. Сдвиг от оси стороны до этой грани, не половина толщины
+    // от смешанной оси.
     private static WallContourEdge ShiftToOuterFace(
         WallContourEdge edge,
         IReadOnlyList<WallContourSourceSegment> wallSegments,
         GridFloodFill? floodGrid,
         XYZ centroid,
-        double maxPerpendicularGap)
+        double maxPerpendicularGap,
+        double minWallWidth)
     {
         XYZ delta = edge.End - edge.Start;
         double length = delta.GetLength();
@@ -54,12 +58,6 @@ internal static class PerimeterEdgeOuterFace
         }
 
         XYZ direction = delta / length;
-        double width = LongestParallelWidth(edge.Start, direction, length, wallSegments, maxPerpendicularGap);
-        if (width <= Tolerance)
-        {
-            return edge;
-        }
-
         XYZ perpendicular = XYZ.BasisZ.CrossProduct(direction);
         if (perpendicular.IsZeroLength())
         {
@@ -67,35 +65,43 @@ internal static class PerimeterEdgeOuterFace
         }
 
         perpendicular = perpendicular.Normalize();
-
-        double half = width * 0.5;
         XYZ midpoint = (edge.Start + edge.End) * 0.5;
-        XYZ outward = ResolveOutward(midpoint, perpendicular, half, centroid, floodGrid);
-        XYZ shift = outward * half;
+        double probe = Math.Max(minWallWidth * 0.5, Tolerance);
+        XYZ outward = ResolveOutward(midpoint, perpendicular, probe, centroid, floodGrid);
+        if (!TryOuterFaceShift(edge.Start, direction, length, outward, wallSegments, maxPerpendicularGap, minWallWidth, out double shift))
+        {
+            return edge;
+        }
 
-        return edge with { Start = edge.Start + shift, End = edge.End + shift };
+        XYZ offset = outward * shift;
+        return edge with { Start = edge.Start + offset, End = edge.End + offset };
     }
 
-    private static double LongestParallelWidth(
+    private static bool TryOuterFaceShift(
         XYZ origin,
         XYZ direction,
         double length,
+        XYZ outward,
         IReadOnlyList<WallContourSourceSegment> wallSegments,
-        double maxPerpendicularGap)
+        double maxPerpendicularGap,
+        double minWallWidth,
+        out double shift)
     {
+        shift = 0;
         double bestLength = 0;
-        double bestWidth = 0;
+        double bestFace = double.NegativeInfinity;
+        bool found = false;
 
         foreach (WallContourSourceSegment segment in wallSegments)
         {
-            if (segment.Width <= Tolerance)
+            if (segment.Width < minWallWidth)
             {
                 continue;
             }
 
             XYZ segmentDelta = segment.End - segment.Start;
             double segmentLength = segmentDelta.GetLength();
-            if (segmentLength <= Tolerance || segmentLength <= bestLength)
+            if (segmentLength <= Tolerance)
             {
                 continue;
             }
@@ -111,11 +117,19 @@ internal static class PerimeterEdgeOuterFace
                 continue;
             }
 
-            bestLength = segmentLength;
-            bestWidth = segment.Width;
+            double face = (segment.Start - origin).DotProduct(outward) + (segment.Width * 0.5);
+            bool longer = segmentLength > bestLength + Tolerance;
+            bool sameLengthFurtherOut = !longer && segmentLength >= bestLength - Tolerance && face > bestFace;
+            if (!found || longer || sameLengthFurtherOut)
+            {
+                found = true;
+                bestLength = segmentLength;
+                bestFace = face;
+                shift = face;
+            }
         }
 
-        return bestWidth;
+        return found;
     }
 
     // Δperp обоих концов ≤ порога и перекрытие вдоль оси, включая концы.
