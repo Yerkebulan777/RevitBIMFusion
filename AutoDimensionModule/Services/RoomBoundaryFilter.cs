@@ -8,16 +8,14 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryFilter
 {
-    // Nested: один проход.
-    public static List<DimLine> MergeNested(
-        IReadOnlyList<DimLine> lines,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    // Один проход. Зазор до стены считает вызывающий: здесь только ось и сегменты.
+    public static List<DimLine> MergeNested(IReadOnlyList<DimLine> lines)
     {
         LineFacts[] facts = Snapshot(lines);
         var drop = new bool[facts.Length];
         double nestedPadFt = UnitManager.MmToFoot(DimensionThresholds.FilterPairMaxPerpMm);
 
-        MergeNestedSameSide(facts, drop, BuildNestedIndex(facts, nestedPadFt), nestedPadFt, walls);
+        MergeNestedSameSide(facts, drop, BuildNestedIndex(facts, nestedPadFt), nestedPadFt);
         return Kept(facts, drop);
     }
 
@@ -235,8 +233,7 @@ internal static class RoomBoundaryFilter
         LineFacts[] facts,
         bool[] drop,
         PlanXyIndex nestedIndex,
-        double nestedPadFt,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls)
+        double nestedPadFt)
     {
         int count = facts.Length;
         var host = new int[count];
@@ -309,7 +306,7 @@ internal static class RoomBoundaryFilter
                 }
             }
 
-            facts[keeper] = new LineFacts(MergeNestedGroup(lines, walls));
+            facts[keeper] = new LineFacts(MergeNestedGroup(lines));
             foreach (int index in group)
             {
                 if (index != keeper)
@@ -369,7 +366,7 @@ internal static class RoomBoundaryFilter
     }
 
     // Рама — покрывающая линия (lines[0]). Отступ — максимальный среди поглощённых, дальше от стены этой стороны.
-    private static DimLine MergeNestedGroup(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    private static DimLine MergeNestedGroup(IReadOnlyList<DimLine> lines)
     {
         DimLine frame = lines[0];
         double alongMin = frame.AlongMin;
@@ -404,16 +401,14 @@ internal static class RoomBoundaryFilter
             from[index] = lines[index].TraceId;
         }
 
-        return RoomHolePairResolver.Measure(
-            new DimLine(frame.Direction, frame.Perpendicular, alongMin, alongMax, perpOffset, segments)
-            {
-                OutwardNormal = frame.OutwardNormal,
-                DimensionElementIds = elementIds.Count == 0 ? [] : [.. elementIds],
-                TraceId = DimLineJournal.NextId(),
-                TraceFrom = from,
-                AdoptedBoundaryElementIds = DimLine.UnionAdoptedBoundaryElementIds(lines),
-            },
-            walls);
+        return new DimLine(frame.Direction, frame.Perpendicular, alongMin, alongMax, perpOffset, segments)
+        {
+            OutwardNormal = frame.OutwardNormal,
+            DimensionElementIds = elementIds.Count == 0 ? [] : [.. elementIds],
+            TraceId = DimLineJournal.NextId(),
+            TraceFrom = from,
+            AdoptedBoundaryElementIds = DimLine.UnionAdoptedBoundaryElementIds(lines),
+        };
     }
 
     // Покрывающая не требует общего BoundaryElementId: отступы разводят линии с разных стен.

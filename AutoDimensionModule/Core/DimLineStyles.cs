@@ -14,7 +14,6 @@ public static class DimLineStyles
     public const string Offset = "06 DIM Offset";
     public const string CrossMerge = "07 DIM CrossMerge";
     public const string Weight = "08 DIM Weight";
-    public const string Nested = "09 DIM Nested";
     public const string Extend = "10 DIM Extend";
     public const string Opposite = "11 DIM Opposite";
     public const string Text = "15 DIM Text";
@@ -29,7 +28,6 @@ public static class DimLineStyles
         Offset,
         CrossMerge,
         Weight,
-        Nested,
         Extend,
         Opposite,
     ];
@@ -37,7 +35,7 @@ public static class DimLineStyles
     public static readonly string[] All = [.. LineSnapshots, Text];
 
     // Имена слоёв прошлых прогонов. Текущий All вычитается: номер может вернуться
-    // (09 Nested снова живой) и не должен попасть в снятие.
+    // и не должен попасть в снятие. 09 Nested слит в 07 Cross.
     private static readonly string[] _former =
     [
         "07 DIM Extend",
@@ -99,7 +97,6 @@ public static class DimLineStyles
             DimStep.Offset => Offset,
             DimStep.CrossMerge => CrossMerge,
             DimStep.Weight => Weight,
-            DimStep.Nested => Nested,
             DimStep.Extend => Extend,
             DimStep.Opposite => Opposite,
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг без слоя."),
@@ -118,7 +115,6 @@ public static class DimLineStyles
             CrossMerge => new Color(190, 0, 120),
             Weight => new Color(180, 40, 40),
             Opposite => new Color(160, 150, 0),
-            Nested => new Color(0, 70, 170),
             Text => new Color(0, 255, 0),
             _ => new Color(200, 0, 0),
         };

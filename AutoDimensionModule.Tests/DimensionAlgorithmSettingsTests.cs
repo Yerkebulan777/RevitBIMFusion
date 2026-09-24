@@ -29,7 +29,7 @@ public sealed class DimensionAlgorithmSettingsTests
     {
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
 
-        DimStep[] expected = [DimStep.Gap, DimStep.RoomMerge, DimStep.Offset, DimStep.CrossMerge, DimStep.Weight, DimStep.Nested, DimStep.Extend, DimStep.Opposite];
+        DimStep[] expected = [DimStep.Gap, DimStep.RoomMerge, DimStep.Offset, DimStep.CrossMerge, DimStep.Weight, DimStep.Extend, DimStep.Opposite];
         Assert.Equal(expected, settings.Steps.Select(static state => state.Step));
         Assert.All(settings.Steps, static state => Assert.True(state.Enabled));
     }
@@ -120,6 +120,7 @@ public sealed class DimensionAlgorithmSettingsTests
                 <Step Name="Missing"/>
                 <Step Name="RoomMerge"/>
                 <Step Name="Shared" Enabled="false"/>
+                <Step Name="Nested" Enabled="false"/>
                 <Step Name="Extra"/>
               </Steps>
               <Thresholds>
@@ -135,7 +136,7 @@ public sealed class DimensionAlgorithmSettingsTests
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
 
-        DimStep[] expected = [DimStep.RoomMerge, DimStep.Gap, DimStep.Opposite, DimStep.Offset, DimStep.CrossMerge, DimStep.Weight, DimStep.Nested, DimStep.Extend];
+        DimStep[] expected = [DimStep.RoomMerge, DimStep.Gap, DimStep.Opposite, DimStep.Offset, DimStep.CrossMerge, DimStep.Weight, DimStep.Extend];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Opposite).Enabled);
         Assert.Equal(12.5, loaded.Values[nameof(DimensionThresholds.PerimeterOffsetMm)]);

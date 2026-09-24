@@ -10,7 +10,7 @@ using System.Windows.Media;
 namespace AutoDimensionModule.Ui;
 
 /// <summary>
-/// Окно AUTODIM → Settings: порядок и включение шагов 04–13 и пороги <see cref="DimensionThresholds"/>.
+/// Окно AUTODIM → Settings: порядок и включение шагов 04–08, 10–11 и пороги <see cref="DimensionThresholds"/>.
 /// «Применить» сохраняет <see cref="DimensionAlgorithmSettings.FilePath"/>; хост затем либо повторяет Run
 /// (изменён порядок, включение шагов или пороги), либо только выставляет видимость на виде.
 /// </summary>

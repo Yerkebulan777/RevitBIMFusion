@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryPipeline
 {
-    // Шаги 04–13 — в порядке и с включением из DimensionAlgorithmSettings; выключенный шаг
+    // Шаги 04–08 и 10–11 — в порядке и с включением из DimensionAlgorithmSettings; выключенный шаг
     // пропускается без снимка. Id привязывается всегда последним.
     public static List<DimLine> Build(ViewPlan view, PlanHostSnapshot hosts, DimensionAlgorithmSettings settings)
     {
@@ -45,7 +45,6 @@ internal static class RoomBoundaryPipeline
             DimStep.Offset => RoomOffsetLineBuilder.ApplyOffset(lines, holeTargets.Walls),
             DimStep.CrossMerge => RoomLineMerger.Merge(lines, holeTargets.Walls),
             DimStep.Weight => RoomBoundaryFilter.DropShort(lines),
-            DimStep.Nested => RoomBoundaryFilter.MergeNested(lines, holeTargets.Walls),
             DimStep.Extend => RoomLineWallExtender.Extend(lines, wallAxes, holeTargets),
             DimStep.Opposite => RoomBoundaryFilter.DropOpposite(lines),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы плана."),

@@ -13,7 +13,6 @@ internal enum DimStep
     Offset = 6,
     CrossMerge = 7,
     Weight = 8,
-    Nested = 9,
     Extend = 10,
     Opposite = 11,
     Dimensions = 14,
@@ -60,7 +59,6 @@ internal static class DimensionSettingsCatalog
         DimStep.Offset,
         DimStep.CrossMerge,
         DimStep.Weight,
-        DimStep.Nested,
         DimStep.Extend,
         DimStep.Opposite,
     ];
@@ -78,9 +76,8 @@ internal static class DimensionSettingsCatalog
             DimStep.Gap => "Закрытие коллинеарных разрывов внутри одной комнаты.",
             DimStep.RoomMerge => "Склейка коллинеарных линий внутри комнаты и отсев обрезков.",
             DimStep.Offset => "Сдвиг линии внутрь помещения по изопериметрической площади.",
-            DimStep.CrossMerge => "Склейка линий между комнатами.",
+            DimStep.CrossMerge => "Сначала склейка разрывов между комнатами: зазор вдоль оси, Δperp по средней длине, ось — среднее по отделке и не ближе половины штатного отступа. Затем поглощение вложенной той же стороны: выступ торцов и Δperp вложенной, ось — дальше от стены. Пара под оба правила склеивается первым. Невидимые не входят. Числа — в параметрах этого шага.",
             DimStep.Weight => "Отсев коротких линий по весу (материал стены).",
-            DimStep.Nested => "09: поглощение вложенной линии той же стороны, до дотяга.",
             DimStep.Extend => "Дотяг концов линии до оси стены или оси Grid.",
             DimStep.Opposite => "11: встречные линии ближе Max Δperp встречной пары. Победитель — среднее пяти параметров, ниже порога ничья.",
             DimStep.Dimensions => "Создание размеров: вынос, поиск граней и ElementId.",
@@ -94,7 +91,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.PerimeterGridCellMm), "Ячейка flood-fill сетки", Mm, [DimStep.Contour], "Меньше — точнее контур, но дольше заливка.") { Min = 10 },
         new(nameof(DimensionThresholds.PerimeterMinFacadeLengthMm), "Мин. длина фасадного участка", Mm, [DimStep.Contour], "Короче порога участок не считается фасадом."),
         new(nameof(DimensionThresholds.PerimeterFacadeMaxWythes), "Слоёв фасадного пакета", Count, [DimStep.Contour], "Обшивка, утеплитель и конструкция, включая наружную кожу flood.") { Min = 1, Integer = true },
-        new(nameof(DimensionThresholds.PerimeterContourGuideMinWidthMm), "Мин. толщина стены-направляющей", Mm, [DimStep.Contour], "Тоньше (обшивка) направление контура не задаёт."),
+        new(nameof(DimensionThresholds.PerimeterContourGuideMinWidthMm), "Мин. толщина стены контура", Mm, [DimStep.Contour], "Контур — наружная грань самой длинной стены не тоньше порога. Тоньше (обшивка) грань не задаёт."),
         new(nameof(DimensionThresholds.ContourCollinearPerpMm), "Допуск коллинеарности контура", Mm, [DimStep.Contour], "Поперечное смещение, при котором участки контура считаются коллинеарными."),
         new(nameof(DimensionThresholds.CollinearGapMm), "Зазор склейки вдоль оси", Mm, [DimStep.Contour, DimStep.Gap, DimStep.RoomMerge, DimStep.CrossMerge], "Допустимый зазор вдоль оси при склейке коллинеарных линий — периметр и комнаты."),
         new(nameof(DimensionThresholds.ContourRayMaxExtensionMm), "Макс. удлинение луча", Mm, [DimStep.Contour], "Насколько контур может дотянуться лучом до соседнего участка."),
@@ -140,9 +137,9 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.AuxiliaryMinLengthMm), "Мин. длина: Auxiliary", Mm, [DimStep.Weight], "Короче — линия снимается."),
         new(nameof(DimensionThresholds.DiagonalMinLengthMm), "Мин. длина: диагональ", Mm, [DimStep.Weight], "Короче — линия снимается."),
 
-        // 09 Nested, 11 Opposite
-        new(nameof(DimensionThresholds.FilterLengthToleranceMm), "Допуск длины", Mm, [DimStep.Nested, DimStep.Opposite], "Nested — выступ торцов. Opposite — выступ линии внутри встречной покрывающей."),
-        new(nameof(DimensionThresholds.FilterPairMaxPerpMm), "Max Δperp пары", Mm, [DimStep.Nested, DimStep.Opposite], "Nested — зазор той же стороны. Opposite — пара отверстий из разных комнат."),
+        // 07 CrossMerge (поглощение вложенной), 11 Opposite
+        new(nameof(DimensionThresholds.FilterLengthToleranceMm), "Допуск длины", Mm, [DimStep.CrossMerge, DimStep.Opposite], "Cross — выступ торцов вложенной. Opposite — выступ линии внутри встречной покрывающей."),
+        new(nameof(DimensionThresholds.FilterPairMaxPerpMm), "Max Δperp пары", Mm, [DimStep.CrossMerge, DimStep.Opposite], "Cross — зазор вложенной той же стороны. Opposite — пара отверстий из разных комнат."),
         new(nameof(DimensionThresholds.DimLineScoreTieShare), "Ничья по среднему", Share, [DimStep.Opposite], "Среднее пяти параметров. Меньше порога — остаются обе.") { Max = 1 },
         new(nameof(DimensionThresholds.OppositePairMaxPerpMm), "Max Δperp встречной пары", Mm, [DimStep.Opposite], "Общая стена и покрывающая: встречные линии дальше порога поперёк оси в пару не идут."),
 
@@ -154,7 +151,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.RoomHoleGridPriorityMm), "Приоритет оси Grid", Mm, [DimStep.Extend], "В пределах порога ось Grid побеждает даже ближнюю стену."),
         new(nameof(DimensionThresholds.ExtendOpenEndMm), "Удлинение свободного конца", Mm, [DimStep.Extend], "Нет ни стены, ни оси — конец удлиняется на эту величину."),
         new(nameof(DimensionThresholds.WallReachLengthFactor), "Предел дотяга от длины", Share, [DimStep.Extend], "Конец не уходит дальше этой доли длины линии."),
-        new(nameof(DimensionThresholds.WallReachMinWidthMm), "Стены-цели: толщина от", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Nested, DimStep.Extend, DimStep.Opposite], "Стены в целях отверстия и зазора до стены."),
+        new(nameof(DimensionThresholds.WallReachMinWidthMm), "Стены-цели: толщина от", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Extend, DimStep.Opposite], "Стены в целях отверстия и зазора до стены."),
         new(nameof(DimensionThresholds.WallGapSampleStepMm), "Шаг проб зазора до стены", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Opposite], "Шаг проб вдоль оси при измерении зазора до стены.") { Min = 10 },
 
         // 14 Dimensions

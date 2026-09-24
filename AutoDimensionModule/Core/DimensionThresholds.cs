@@ -95,23 +95,23 @@ internal static class DimensionThresholds
     // Max |Δperp| чтобы два соседних ребра IFC считать коллинеарными при зазоре < IfcLoopGapMm.
     public static double IfcLoopCollinearPerpMm { get; set; } = 50.0;
 
-    // ── Фильтр: Weight → Nested → Opposite ──
+    // ── Фильтр: Cross (склейка и вложенная) → Weight → Opposite ──
 
     // Opposite: |среднее| DimLineScore меньше доли — ничья, остаются обе.
     public static double DimLineScoreTieShare { get; set; } = 0.02;
 
-    // Min длина линии по весу — сразу после склейки 07, снимок 08 Weight, до Nested.
+    // Min длина линии по весу — сразу после склейки 07, снимок 08 Weight, до дотяга.
     // Insulation не в таблице (порог 0). Invisible — PositiveInfinity, отсекается всегда.
     public static double RoomHoleMinLengthMm { get; set; } = 300.0;
     public static double BrickworkMinLengthMm { get; set; } = 500.0;
     public static double AuxiliaryMinLengthMm { get; set; } = 3500.0;
     public static double DiagonalMinLengthMm { get; set; } = 500.0;
 
-    // Nested: продольный допуск выступания вложенной линии за пределы покрывающей.
+    // Cross: продольный допуск выступания вложенной линии за пределы покрывающей.
     // Opposite: выступ короткой линии внутри встречной покрывающей.
     public static double FilterLengthToleranceMm { get; set; } = 300.0;
     // Opposite: max |Δperp| пары отверстий без общей комнаты.
-    // Nested: max поперечный зазор той же стороны.
+    // Cross: max поперечный зазор вложенной той же стороны.
     public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
     // Opposite: зазор поперёк оси у любой встречной пары (общая стена и покрывающая).
     public static double OppositePairMaxPerpMm { get; set; } = 1500.0;
@@ -185,7 +185,7 @@ internal static class DimensionThresholds
             : averageLengthMm <= MergePerpGapLongLengthMm ? MergePerpGapMediumMm : MergePerpGapCeilingMm;
     }
 
-    // Nested: проверка покрытия отрезка [innerMin, innerMax] отрезком [coverMin, coverMax]
+    // Cross: проверка покрытия отрезка [innerMin, innerMax] отрезком [coverMin, coverMax]
     // вдоль оси с допуском выступания торцов ≤ FilterLengthToleranceMm (300 мм).
     // Покрывающая линия должна быть не короче вложенной, и отрезки должны фактически перекрываться.
     public static bool IsInsideCoverAlongMm(double coverMinMm, double coverMaxMm, double innerMinMm, double innerMaxMm) =>

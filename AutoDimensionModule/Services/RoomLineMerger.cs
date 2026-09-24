@@ -46,6 +46,7 @@ internal static class RoomLineMerger
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(rawLines);
         visibleLines.Sort((left, right) => left.Weight.CompareTo(right.Weight));
         List<DimLine> merged = MergeCore(visibleLines, applyMinimumOffset: true);
+        merged = RoomBoundaryFilter.MergeNested(merged);
         merged.AddRange(invisibleLines);
         for (int index = 0; index < merged.Count; index++)
         {
