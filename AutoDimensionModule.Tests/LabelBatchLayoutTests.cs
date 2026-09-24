@@ -46,7 +46,7 @@ public class LabelBatchLayoutTests
     }
 
     [Fact]
-    public void ClusteredInteriorShortsShiftTowardOppositeFits()
+    public void ClusteredInteriorShortsShiftTowardTheChainEnd()
     {
         LayoutLabel[] labels =
         [
@@ -57,7 +57,6 @@ public class LabelBatchLayoutTests
         ];
         var result = Run(labels);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.True(result.Placements[1]!.AlongShift < 0);
         Assert.True(result.Placements[2]!.AlongShift > 0);
         Assert.True(result.Placements[1]!.Row >= 1);
         Assert.True(result.Placements[2]!.Row >= 1);
@@ -65,7 +64,7 @@ public class LabelBatchLayoutTests
     }
 
     [Fact]
-    public void MiddleOfThreeShortsShiftsTowardCloserFit()
+    public void MiddleOfThreeShortsShiftsTowardTheChainEnd()
     {
         LayoutLabel[] labels =
         [
@@ -77,8 +76,6 @@ public class LabelBatchLayoutTests
         ];
         var result = Run(labels);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.True(result.Placements[1]!.AlongShift < 0);
-        Assert.True(result.Placements[2]!.AlongShift > 0);
         Assert.True(result.Placements[3]!.AlongShift > 0);
         AssertClear(result);
     }
@@ -102,7 +99,7 @@ public class LabelBatchLayoutTests
     }
 
     [Fact]
-    public void IsolatedInteriorShortShiftsTowardLongerFit()
+    public void IsolatedInteriorShortShiftsTowardTheChainEnd()
     {
         LayoutLabel[] labels =
         [

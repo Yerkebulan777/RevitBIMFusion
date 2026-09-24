@@ -93,88 +93,13 @@ internal static class LabelClassifier
 
         bool atStart = pos == 0 || labels[order[pos - 1]].ChainId != label.ChainId;
         bool atEnd = pos == order.Length - 1 || labels[order[pos + 1]].ChainId != label.ChainId;
-        AlongEscape escape = AlongEscape.None;
-        if (atStart)
+        if (!atStart && !atEnd)
         {
-            escape |= AlongEscape.Negative;
+            return new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Positive);
         }
 
-        if (atEnd)
-        {
-            escape |= AlongEscape.Positive;
-        }
-
-        if (escape != AlongEscape.None)
-        {
-            return new LabelRole(LabelKind.TerminalShort, escape);
-        }
-
-        bool clustered = !IsFit(labels[order[pos - 1]]) || !IsFit(labels[order[pos + 1]]);
-        // Группа: ближе к Fit или концу цепочки. Одиночный между Fit: длиннее сосед.
-        AlongEscape preferred = clustered
-            ? PreferredBoundary(
-                NearestBoundaryAlong(labels, order, pos, -1),
-                NearestBoundaryAlong(labels, order, pos, 1))
-            : PreferredSide(labels[order[pos - 1]].Length, labels[order[pos + 1]].Length);
-        return new LabelRole(LabelKind.InnerShort, AlongEscape.None, preferred);
-    }
-
-    private static AlongEscape PreferredSide(double left, double right)
-    {
-        if (left > right + LabelLayoutConfig.GeometryToleranceFt)
-        {
-            return AlongEscape.Negative;
-        }
-
-        if (right > left + LabelLayoutConfig.GeometryToleranceFt)
-        {
-            return AlongEscape.Positive;
-        }
-
-        return AlongEscape.Both;
-    }
-
-    private static AlongEscape PreferredBoundary(AlongReach left, AlongReach right)
-    {
-        if (!left.HitFit && !right.HitFit)
-        {
-            return AlongEscape.None;
-        }
-
-        AlongEscape side = PreferredSide(-left.Gap, -right.Gap);
-        if (side != AlongEscape.Both || left.HitFit == right.HitFit)
-        {
-            return side;
-        }
-
-        return left.HitFit ? AlongEscape.Negative : AlongEscape.Positive;
-    }
-
-    private readonly record struct AlongReach(double Gap, bool HitFit);
-
-    private static AlongReach NearestBoundaryAlong(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, int step)
-    {
-        LayoutLabel current = labels[order[pos]];
-        double gap = 0;
-        for (int i = pos + step; i >= 0 && i < order.Length; i += step)
-        {
-            LayoutLabel other = labels[order[i]];
-            if (other.ChainId != current.ChainId)
-            {
-                return new AlongReach(gap, false);
-            }
-
-            int next = i + step;
-            bool fit = IsFit(other);
-            bool chainEdge = next < 0 || next >= order.Length || labels[order[next]].ChainId != current.ChainId;
-            if (fit || chainEdge)
-            {
-                return new AlongReach(gap, fit);
-            }
-
-            gap += other.Length;
-        }
-
-        return new AlongReach(gap, false);
+        // Одиночный размер — обе стороны. Иначе вдоль к последнему сегменту, в том числе от начала цепочки.
+        AlongEscape escape = atStart && atEnd ? AlongEscape.Both : AlongEscape.Positive;
+        return new LabelRole(LabelKind.TerminalShort, escape);
     }
 }

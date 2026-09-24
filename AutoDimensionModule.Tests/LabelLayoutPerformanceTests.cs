@@ -125,7 +125,7 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
         int[] order = Enumerable.Range(0, labels.Length)
             .OrderByDescending(i => LabelClassifier.IsFit(labels[i]))
             .ThenBy(i => labels[i].ChainId)
-            .ThenBy(i => labels[i].Sequence)
+            .ThenByDescending(i => labels[i].Sequence)
             .ThenBy(i => i)
             .ToArray();
         var placed = new List<LabelCandidate>();

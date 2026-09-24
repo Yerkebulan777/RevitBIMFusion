@@ -107,7 +107,8 @@ internal static class LabelBatchLayout
                 return chain;
             }
 
-            int sequence = batch.Labels[left].Sequence.CompareTo(batch.Labels[right].Sequence);
+            // Конец цепочки ставится раньше: он занимает место вдоль линии, столбик строится от него.
+            int sequence = batch.Labels[right].Sequence.CompareTo(batch.Labels[left].Sequence);
             return sequence != 0 ? sequence : left.CompareTo(right);
         });
 

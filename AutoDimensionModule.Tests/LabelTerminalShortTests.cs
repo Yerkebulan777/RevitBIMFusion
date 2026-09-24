@@ -29,13 +29,13 @@ public sealed class LabelTerminalShortTests
     }
 
     [Fact]
-    public void ShortGroupEndsAreMirrored()
+    public void ChainEndsShiftTowardTheLastSegment()
     {
         LayoutLabel[] labels = [Short(0, 0, 0), Short(1, 0.7, 1)];
         LabelRole[] roles = LabelClassifier.Classify(labels);
-        Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Negative), roles[0]);
+        Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive), roles[0]);
         Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive), roles[1]);
-        Assert.All(PhaseA(LabelCandidates.Build(labels[0], roles[0])), candidate => Assert.True(candidate.AlongShift < 0));
+        Assert.All(PhaseA(LabelCandidates.Build(labels[0], roles[0])), candidate => Assert.True(candidate.AlongShift > 0));
         Assert.All(PhaseA(LabelCandidates.Build(labels[1], roles[1])), candidate => Assert.True(candidate.AlongShift > 0));
     }
 
@@ -52,9 +52,8 @@ public sealed class LabelTerminalShortTests
     {
         LabelLayoutResult result = Run([Short(0, 0, 0), Short(1, 0.7, 1)]);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(0, result.Placements[0]!.Phase);
-        Assert.Equal(1, result.Placements[0]!.Step);
-        Assert.True(result.Placements[0]!.AlongShift < 0);
+        Assert.Equal(0, result.Placements[1]!.Phase);
+        Assert.Equal(1, result.Placements[1]!.Step);
         Assert.True(result.Placements[1]!.AlongShift > 0);
     }
 
