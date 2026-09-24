@@ -25,7 +25,7 @@ public sealed class LabelClassifierTests
     }
 
     [Fact]
-    public void ChainStartShortEscapesOutwardAndOthersTowardTheEnd()
+    public void ChainStartGroupFollowsTheStartAndOthersTheEnd()
     {
         LayoutLabel[] chain =
         [
@@ -37,8 +37,27 @@ public sealed class LabelClassifierTests
         ];
         LabelRole[] roles = LabelClassifier.Classify(chain);
         Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Negative), roles[0]);
-        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Positive), roles[1]);
+        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Negative), roles[1]);
         Assert.Equal(new LabelRole(LabelKind.Fit, AlongEscape.None), roles[2]);
+        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Positive), roles[3]);
+        Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive), roles[4]);
+    }
+
+    [Fact]
+    public void AllShortChainSplitsAtTheMiddle()
+    {
+        LayoutLabel[] chain =
+        [
+            Label(0, sequence: 0, length: 1),
+            Label(1, sequence: 1, length: 1),
+            Label(2, sequence: 2, length: 1),
+            Label(3, sequence: 3, length: 1),
+            Label(4, sequence: 4, length: 1),
+        ];
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Negative), roles[0]);
+        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Negative), roles[1]);
+        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Positive), roles[2]);
         Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Positive), roles[3]);
         Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive), roles[4]);
     }
