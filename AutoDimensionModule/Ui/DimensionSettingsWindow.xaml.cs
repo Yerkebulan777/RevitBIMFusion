@@ -75,19 +75,11 @@ public partial class DimensionSettingsWindow : Window
         }
     }
 
+    public bool ApplyToView { get; private set; }
+
     private StepRow? SelectedStep => StepList.SelectedItem as StepRow;
 
-    // Выбор шага закрывает поиск: очистка поля сама покажет параметры шага.
-    private void StepList_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (SearchBox.Text.Length > 0)
-        {
-            SearchBox.Text = string.Empty;
-            return;
-        }
-
-        ShowSelectedStep();
-    }
+    private void StepList_SelectionChanged(object sender, SelectionChangedEventArgs e) => ShowSelectedStep();
 
     private void ShowSelectedStep()
     {
@@ -99,48 +91,9 @@ public partial class DimensionSettingsWindow : Window
 
         ParamTitle.Text = step.Order + "  " + step.Name;
         ParamDescription.Text = step.Description;
-        ShowRows(_rows.Where(row => Array.IndexOf(row.Info.Steps, step.Step) >= 0));
-        ButtonResetStep.Content = "Сбросить параметры шага";
-        ButtonResetStep.IsEnabled = true;
-    }
-
-    private void ShowRows(IEnumerable<ThresholdRow> rows)
-    {
-        List<ThresholdRow> shown = [.. rows];
+        List<ThresholdRow> shown = [.. _rows.Where(row => Array.IndexOf(row.Info.Steps, step.Step) >= 0)];
         ParamList.ItemsSource = shown;
         EmptyText.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        string query = SearchBox.Text.Trim();
-        bool searching = query.Length > 0;
-        SearchPlaceholder.Visibility = searching ? Visibility.Collapsed : Visibility.Visible;
-        SearchClear.Visibility = searching ? Visibility.Visible : Visibility.Collapsed;
-        if (!searching)
-        {
-            ShowSelectedStep();
-            return;
-        }
-
-        List<ThresholdRow> found = [.. _rows.Where(row => Matches(row, query))];
-        ParamTitle.Text = "Поиск: «" + query + "»";
-        ParamDescription.Text = "Найдено параметров: " + found.Count + ". Шаги, на которые влияет значение, — под названием.";
-        ShowRows(found);
-        ButtonResetStep.Content = "Сбросить найденные";
-        ButtonResetStep.IsEnabled = found.Count > 0;
-    }
-
-    private static bool Matches(ThresholdRow row, string query)
-        => row.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || row.Hint.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || row.StepsText.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || row.Info.Name.Contains(query, StringComparison.OrdinalIgnoreCase);
-
-    private void SearchClear_Click(object sender, RoutedEventArgs e)
-    {
-        SearchBox.Text = string.Empty;
-        _ = SearchBox.Focus();
     }
 
     private void Value_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
@@ -287,9 +240,14 @@ public partial class DimensionSettingsWindow : Window
         string brushKey = invalid > 0 ? "ErrorBrush" : "MutedBrush";
         StatusText.Foreground = (Brush)Resources[brushKey];
         ButtonOk.IsEnabled = invalid == 0;
+        ButtonApply.IsEnabled = invalid == 0;
     }
 
-    private void Ok_Click(object sender, RoutedEventArgs e)
+    private void Apply_Click(object sender, RoutedEventArgs e) => Commit(applyToView: true);
+
+    private void Ok_Click(object sender, RoutedEventArgs e) => Commit(applyToView: false);
+
+    private void Commit(bool applyToView)
     {
         if (!ButtonOk.IsEnabled)
         {
@@ -320,6 +278,7 @@ public partial class DimensionSettingsWindow : Window
             return;
         }
 
+        ApplyToView = applyToView;
         DialogResult = true;
     }
 
@@ -329,12 +288,6 @@ public partial class DimensionSettingsWindow : Window
         if (control && e.Key == Key.S)
         {
             Ok_Click(sender, e);
-            e.Handled = true;
-        }
-        else if (control && e.Key == Key.F)
-        {
-            _ = SearchBox.Focus();
-            SearchBox.SelectAll();
             e.Handled = true;
         }
     }

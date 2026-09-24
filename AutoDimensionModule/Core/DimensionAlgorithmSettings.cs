@@ -49,17 +49,6 @@ internal sealed class DimensionAlgorithmSettings
         set => Shown[DimStep.Dimensions] = value;
     }
 
-    public IEnumerable<DimStep> ShownLines()
-    {
-        foreach (KeyValuePair<DimStep, bool> pair in Shown)
-        {
-            if (pair.Value && pair.Key != DimStep.Dimensions)
-            {
-                yield return pair.Key;
-            }
-        }
-    }
-
     private DimensionAlgorithmSettings(
         List<DimStepState> steps,
         Dictionary<string, double> values,
@@ -91,6 +80,17 @@ internal sealed class DimensionAlgorithmSettings
 
     public static double DefaultOf(string name) => _defaults[name];
 
+    // WHY: `условие ? (int)x : double` имеет тип double, SetValue не распакует boxed double в int.
+    internal static object TypedValue(Type type, double value)
+    {
+        if (type == typeof(int))
+        {
+            return (int)Math.Round(value);
+        }
+
+        return value;
+    }
+
     public IEnumerable<DimStepState> StepsOf(bool roomScope)
         => Steps.Where(state => DimensionSettingsCatalog.IsRoomStep(state.Step) == roomScope);
 
@@ -99,8 +99,7 @@ internal sealed class DimensionAlgorithmSettings
         foreach (KeyValuePair<string, double> pair in Values)
         {
             PropertyInfo property = _properties[pair.Key];
-            object value = property.PropertyType == typeof(int) ? (int)Math.Round(pair.Value) : pair.Value;
-            property.SetValue(null, value);
+            property.SetValue(null, TypedValue(property.PropertyType, pair.Value));
         }
     }
 

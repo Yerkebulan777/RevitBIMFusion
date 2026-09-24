@@ -65,7 +65,7 @@ internal static class RibbonPanelBuilder
                 (typeof(DimOnlyDimensionsCommand), "Rooms", "Включить или выключить категорию «Помещения» и все её подкатегории."),
             ],
             [
-                (typeof(AutoDimensionSettingsCommand), "Settings", "Порядок и включение шагов 04–13, пороги алгоритма. Действует со следующего прогона."),
+                (typeof(AutoDimensionSettingsCommand), "Settings", "Порядок, включение шагов 04–13 и пороги. Сохранить — со следующего прогона; Применить — сразу на виде."),
             ],
         ];
 

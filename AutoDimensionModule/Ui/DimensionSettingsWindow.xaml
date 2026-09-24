@@ -131,25 +131,11 @@
 
     <!-- Параметры -->
     <DockPanel Grid.Column="2">
-      <Grid DockPanel.Dock="Top">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*"/>
-          <ColumnDefinition Width="220"/>
-        </Grid.ColumnDefinitions>
-        <StackPanel>
+        <StackPanel DockPanel.Dock="Top">
           <TextBlock x:Name="ParamTitle" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
           <TextBlock x:Name="ParamDescription" Style="{StaticResource Caption}" Margin="0,2,0,8"
                      TextWrapping="Wrap"/>
         </StackPanel>
-        <Grid Grid.Column="1" VerticalAlignment="Top">
-          <TextBox x:Name="SearchBox" Height="24" VerticalContentAlignment="Center" Padding="4,0,22,0"
-                   TextChanged="SearchBox_TextChanged" ToolTip="Поиск по всем параметрам (Ctrl+F)"/>
-          <TextBlock x:Name="SearchPlaceholder" Text="Поиск параметра" Style="{StaticResource Caption}"
-                     Margin="7,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
-          <Button x:Name="SearchClear" Style="{StaticResource ResetButton}" Content="✕" HorizontalAlignment="Right"
-                  Margin="0,0,1,0" Click="SearchClear_Click" ToolTip="Очистить поиск" Visibility="Collapsed"/>
-        </Grid>
-      </Grid>
 
       <!-- Подсказка по параметру в фокусе -->
       <Border DockPanel.Dock="Bottom" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}"
@@ -185,7 +171,7 @@
             </Grid>
           </Border>
           <TextBlock x:Name="EmptyText" DockPanel.Dock="Top" Style="{StaticResource Caption}" Margin="10,10"
-                     Text="Ничего не найдено." Visibility="Collapsed"/>
+                     Text="У этого шага нет своих параметров." Visibility="Collapsed"/>
           <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <ItemsControl x:Name="ParamList" KeyboardNavigation.TabNavigation="Continue">
               <ItemsControl.ItemTemplate>
@@ -248,8 +234,10 @@
           <TextBlock x:Name="FileText" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"/>
         </StackPanel>
         <Button DockPanel.Dock="Right" Content="Отмена" IsCancel="True" Margin="8,0,0,0"/>
-        <Button x:Name="ButtonOk" DockPanel.Dock="Right" Content="Сохранить" Click="Ok_Click"
-                ToolTip="Сохранить (Ctrl+S). Действует со следующего запуска AUTODIM."/>
+        <Button x:Name="ButtonOk" DockPanel.Dock="Right" Content="Сохранить" Click="Ok_Click" Margin="8,0,0,0"
+                ToolTip="Записать файл (Ctrl+S). Пороги и видимость — со следующего прогона."/>
+        <Button x:Name="ButtonApply" DockPanel.Dock="Right" Content="Применить" Click="Apply_Click"
+                ToolTip="Записать файл и сразу выставить видимость на активном виде. Окно закроется: пока оно открыто, Revit вид не перерисовывает."/>
       </DockPanel>
     </Border>
   </Grid>

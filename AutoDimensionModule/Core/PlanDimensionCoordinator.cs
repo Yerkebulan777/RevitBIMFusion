@@ -115,7 +115,7 @@ public static class PlanDimensionCoordinator
         if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
             {
                 DimLineJournal.Draw(doc, view, roomLines);
-                DimStyleToggle.ShowLayers(doc, view, algorithm.ShownLines());
+                DimStyleToggle.ShowLayers(doc, view, algorithm.Shown);
             }))
         {
             return DimensionResult.Failure("Не удалось зафиксировать линии этапов.");

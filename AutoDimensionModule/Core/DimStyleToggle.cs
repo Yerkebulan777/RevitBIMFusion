@@ -42,19 +42,35 @@ public static class DimStyleToggle
     public static Result FlipRooms(Document doc, View view, out string message)
         => InTransaction(doc, "DIM rooms", () => FlipTree(view, Rooms(doc)), out message);
 
-    internal static void ShowLayers(Document doc, View view, IEnumerable<DimStep> steps)
+    public static Result ApplySavedVisibility(Document doc, View view, out string message)
     {
-        bool any = false;
-        foreach (DimStep step in steps)
+        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(DimensionAlgorithmSettings.FilePath);
+        return InTransaction(doc, "DIM visibility", () =>
         {
-            Category? category = LineStyle(doc, DimLineStyles.Of(step));
+            ShowLayers(doc, view, settings.Shown);
+            SetDimensionsAndRooms(doc, view, settings.DimensionsShown, settings.RoomsShown);
+        }, out message);
+    }
+
+    internal static void ShowLayers(Document doc, View view, IReadOnlyDictionary<DimStep, bool> shown)
+    {
+        DimLineStyles.EnsureAll(doc);
+        bool any = false;
+        foreach (KeyValuePair<DimStep, bool> pair in shown)
+        {
+            if (pair.Key == DimStep.Dimensions)
+            {
+                continue;
+            }
+
+            Category? category = LineStyle(doc, DimLineStyles.Of(pair.Key));
             if (category is null)
             {
                 continue;
             }
 
-            SetShown(view, category, true);
-            any = true;
+            SetShown(view, category, pair.Value);
+            any |= pair.Value;
         }
 
         if (any)

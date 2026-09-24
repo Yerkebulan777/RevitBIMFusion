@@ -82,11 +82,22 @@ public sealed class AutoDimensionSettingsHandler : IApplicationCommandHandler
 {
     public Result Execute(ExternalCommandData commandData, out string message)
     {
+        UIDocument? uidoc = ActiveDocumentHelper.GetActiveDocumentOrNull(commandData.Application);
         var window = new DimensionSettingsWindow();
         _ = new WindowInteropHelper(window) { Owner = commandData.Application.MainWindowHandle };
         bool saved = window.ShowDialog() == true;
         message = string.Empty;
-        return saved ? Result.Succeeded : Result.Cancelled;
+        if (!saved)
+        {
+            return Result.Cancelled;
+        }
+
+        if (window.ApplyToView && uidoc?.ActiveView is View view)
+        {
+            return DimStyleToggle.ApplySavedVisibility(uidoc.Document, view, out message);
+        }
+
+        return Result.Succeeded;
     }
 }
 

@@ -156,6 +156,16 @@ public sealed class DimensionAlgorithmSettingsTests
         }
     }
 
+    [Fact]
+    public void IntThresholdIsBoxedAsInt32()
+    {
+        object boxed = DimensionAlgorithmSettings.TypedValue(typeof(int), 2.6);
+
+        Assert.IsType<int>(boxed);
+        Assert.Equal(3, boxed);
+        Assert.IsType<double>(DimensionAlgorithmSettings.TypedValue(typeof(double), 2.6));
+    }
+
     private static string CreateTemporaryDirectory()
     {
         string directory = Path.Combine(Path.GetTempPath(), $"RBF-DimAlgo-{Guid.NewGuid():N}");
