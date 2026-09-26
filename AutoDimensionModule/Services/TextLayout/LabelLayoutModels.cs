@@ -3,7 +3,7 @@ using AutoDimensionModule.Services;
 
 namespace AutoDimensionModule.Services.TextLayout;
 
-internal readonly record struct TextLayoutSegment(double Length, XYZ Center, int CharCount = 0);
+internal readonly record struct TextLayoutSegment(double Length, XYZ Center, VisibleText Text);
 
 internal readonly record struct LabelPoint(double X, double Y)
 {

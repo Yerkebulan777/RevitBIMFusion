@@ -10,6 +10,10 @@ internal readonly record struct TextGlyphMetrics(double Width, double Height, do
 
     internal LabelShiftSteps ShiftSteps { get; } = LabelLayoutConfig.CreateShiftSteps(Width, Height);
 
+    // WHY: не `with` — ShiftSteps считается из Width при создании.
+    internal TextGlyphMetrics ForText(VisibleText text) =>
+        new(Width * LabelLayoutConfig.SampleChars(text) / LabelLayoutConfig.SampleCharCount, Height, BottomOffset) { TextOffset = TextOffset };
+
     internal TextOutline CreateProxyOutline(XYZ textPoint, XYZ along)
     {
         XYZ axis = VectorHelper.CanonicalPlanAxis(along);

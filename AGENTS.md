@@ -68,7 +68,7 @@ MSI: [`Installer/AGENTS.md`](Installer/AGENTS.md).
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **RevitBIMFusion** (2988 symbols, 8259 relationships, 245 execution flows).
+This project is indexed by GitNexus as **RevitBIMFusion** (3342 symbols, 9688 relationships, 276 execution flows).
 
 > Index stale? Run `node .gitnexus/run.cjs analyze --index-only` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? Bootstrap with `npx`, `bunx`, or `pnpm dlx` — e.g. `bunx gitnexus@latest analyze` (npm 11 npx crash; #1939).
 

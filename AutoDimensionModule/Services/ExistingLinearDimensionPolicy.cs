@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
+using AutoDimensionModule.Services.TextLayout;
 using GeometryUtils;
 using Nice3point.Revit.Extensions;
 
@@ -40,17 +41,29 @@ internal static class ExistingLinearDimensionPolicy
         foreach (DimensionSegment segment in dimension.Segments)
         {
             anySegment = true;
-            if (DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
-            {
-                XYZ point = new(position.X, position.Y, PlanDimensionSettings.CutZ);
-                outlines.Add(glyphMetrics.CreateProxyOutline(point, outlineAlong));
-            }
+            AddOutline(segment);
         }
 
-        if (!anySegment && DimensionTextPositions.TryRead(dimension, segment: null, out XYZ whole))
+        if (!anySegment)
         {
-            XYZ point = new(whole.X, whole.Y, PlanDimensionSettings.CutZ);
-            outlines.Add(glyphMetrics.CreateProxyOutline(point, outlineAlong));
+            AddOutline(segment: null);
+        }
+
+        void AddOutline(DimensionSegment? segment)
+        {
+            if (!DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
+            {
+                return;
+            }
+
+            VisibleText text = DimensionTextPositions.ReadVisibleText(dimension, segment);
+            if (text.IsEmpty)
+            {
+                return;
+            }
+
+            XYZ point = new(position.X, position.Y, PlanDimensionSettings.CutZ);
+            outlines.Add(glyphMetrics.ForText(text).CreateProxyOutline(point, outlineAlong));
         }
 
         // WHY: путь выноски locked-цепочки API не отдаёт (HasLeader/полка на цепочке не подтверждены).

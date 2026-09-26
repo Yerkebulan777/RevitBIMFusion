@@ -36,8 +36,15 @@ internal static class DimensionTextPositions
                 continue;
             }
 
+            // WHY: пустой или непрочитанный текст — эталона нет: не раскладывается и не препятствие.
+            VisibleText text = ReadVisibleText(dimension, segment);
+            if (text.IsEmpty)
+            {
+                continue;
+            }
+
             XYZ segmentCenter = new(position.X, position.Y, cutZ);
-            segments.Add(new TextLayoutSegment(segment.Value.Value, segmentCenter, ReadCharCount(dimension, segment)));
+            segments.Add(new TextLayoutSegment(segment.Value.Value, segmentCenter, text));
             handles.Add(segment);
         }
 
@@ -54,21 +61,29 @@ internal static class DimensionTextPositions
             return false;
         }
 
+        VisibleText wholeText = ReadVisibleText(dimension, segment: null);
+        if (wholeText.IsEmpty)
+        {
+            return false;
+        }
+
         XYZ wholeCenter = new(whole.X, whole.Y, cutZ);
-        segments.Add(new TextLayoutSegment(dimension.Value.Value, wholeCenter, ReadCharCount(dimension, segment: null)));
+        segments.Add(new TextLayoutSegment(dimension.Value.Value, wholeCenter, wholeText));
         handles.Add(null);
         return true;
     }
 
-    private static int ReadCharCount(Dimension dimension, DimensionSegment? segment)
+    internal static VisibleText ReadVisibleText(Dimension dimension, DimensionSegment? segment)
     {
         try
         {
-            return LabelLayoutConfig.VisibleCharCount(segment is not null ? segment.ValueString : dimension.ValueString);
+            return segment is not null
+                ? LabelLayoutConfig.ReadVisibleText(segment.ValueString, segment.Prefix, segment.Suffix, segment.ValueOverride)
+                : LabelLayoutConfig.ReadVisibleText(dimension.ValueString, dimension.Prefix, dimension.Suffix, dimension.ValueOverride);
         }
         catch (Exception ex) when (ex is InvalidOperationException or Autodesk.Revit.Exceptions.InvalidOperationException)
         {
-            return 0;
+            return default;
         }
     }
 }

@@ -6,13 +6,22 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelStackColumnTests
 {
     [Theory]
-    [InlineData(null, 0)]
-    [InlineData("", 0)]
-    [InlineData("50", 2)]
-    [InlineData("250", 3)]
-    public void VisibleCharCountMatchesStringLength(string? text, int count)
+    [InlineData(null, null, null, null, 0, false)]
+    [InlineData("", null, null, null, 0, false)]
+    [InlineData("50", null, null, null, 2, false)]
+    [InlineData("250", null, null, null, 3, false)]
+    [InlineData("50", "", "", "", 2, false)]
+    [InlineData("50", "~", null, null, 3, false)]
+    [InlineData("50", null, " мм", null, 5, false)]
+    [InlineData("50", null, null, "ВАР", 3, true)]
+    [InlineData("1200", null, null, "5", 1, true)]
+    [InlineData("50", "A", "B", "EQ", 4, true)]
+    [InlineData(null, "A", "B", null, 0, false)]
+    public void VisibleTextAddsOnlyPresentPrefixSuffixOverride(string? value, string? prefix, string? suffix, string? valueOverride, int count, bool overridden)
     {
-        Assert.Equal(count, LabelLayoutConfig.VisibleCharCount(text));
+        VisibleText text = LabelLayoutConfig.ReadVisibleText(value, prefix, suffix, valueOverride);
+        Assert.Equal(new VisibleText(count, overridden), text);
+        Assert.Equal(count == 0, text.IsEmpty);
     }
 
     [Fact]
