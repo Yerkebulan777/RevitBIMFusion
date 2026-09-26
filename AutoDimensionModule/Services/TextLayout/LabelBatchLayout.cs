@@ -107,8 +107,8 @@ internal static class LabelBatchLayout
                 return chain;
             }
 
-            // Группа ставится от своего края: к концу — с конца, к началу — с начала. Край цепочки занимает место вдоль линии,
-            // столбик строится от края группы.
+            // Половина группы ставится от своего края: к концу — с конца, к началу — с начала. Край цепочки занимает место
+            // вдоль линии, столбик строится от края половины.
             bool leftBack = batch.Roles[left].AlongPreference == AlongEscape.Negative;
             bool rightBack = batch.Roles[right].AlongPreference == AlongEscape.Negative;
             int direction = leftBack.CompareTo(rightBack);

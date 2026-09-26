@@ -25,7 +25,7 @@ public sealed class LabelClassifierTests
     }
 
     [Fact]
-    public void ChainStartGroupFollowsTheStartAndOthersTheEnd()
+    public void GroupsSplitFromTheirCenterAndChainEndsGoOutward()
     {
         LayoutLabel[] chain =
         [
@@ -37,9 +37,9 @@ public sealed class LabelClassifierTests
         ];
         LabelRole[] roles = LabelClassifier.Classify(chain);
         Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Negative), roles[0]);
-        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Negative), roles[1]);
+        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Positive), roles[1]);
         Assert.Equal(new LabelRole(LabelKind.Fit, AlongEscape.None), roles[2]);
-        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Positive), roles[3]);
+        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Negative), roles[3]);
         Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive), roles[4]);
     }
 
