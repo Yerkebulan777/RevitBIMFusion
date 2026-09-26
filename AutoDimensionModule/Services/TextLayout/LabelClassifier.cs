@@ -3,8 +3,8 @@ namespace AutoDimensionModule.Services.TextLayout;
 // Край цепочки — первый или последний сегмент всей цепочки: короткий ищет место сперва вдоль размерной линии (TerminalShort).
 // Группа — подряд идущие короткие между длинными или краями цепочки; она расходится от своего центра в обе стороны.
 // Край половины — её сегмент со стороны направления: ставится первым и задаёт колонку столбика, но вдоль линии не ищет,
-// если он не край цепочки. Одиночный короткий между длинными ищет вдоль линии, как край цепочки, — к более длинному соседу
-// (при равных — от центра цепочки).
+// если он не край цепочки. Одиночный короткий между длинными ищет вдоль линии в обе стороны, как край цепочки: ближайший
+// свободный сдвиг, при равном — к более длинному соседу (при равных соседях — от центра цепочки).
 internal static class LabelClassifier
 {
     // Полуинтервал позиций в отсортированном order: [First, Last).
@@ -86,7 +86,7 @@ internal static class LabelClassifier
 
     // Группа расходится от своего центра: первая половина — к началу, вторая — к концу. Край цепочки — всегда наружу.
     // Средний нечётной группы идёт к соседу с тем же числом символов (встаёт с ним столбиком), иначе — от центра цепочки.
-    // Одиночный между длинными — вдоль линии к более длинному соседу.
+    // Одиночный между длинными — вдоль линии в обе стороны, при равном сдвиге — к более длинному соседу.
     private static void ClassifyGroup(IReadOnlyList<LayoutLabel> labels, int[] order, LabelRole[] roles, Span chain, Span group)
     {
         for (int pos = group.First; pos < group.Last; pos++)
@@ -108,7 +108,7 @@ internal static class LabelClassifier
 
             if (group.Count == 1)
             {
-                roles[idx] = new LabelRole(LabelKind.TerminalShort, LoneToward(labels, order, pos, chain));
+                roles[idx] = new LabelRole(LabelKind.TerminalShort, AlongEscape.Both, LoneToward(labels, order, pos, chain));
                 continue;
             }
 

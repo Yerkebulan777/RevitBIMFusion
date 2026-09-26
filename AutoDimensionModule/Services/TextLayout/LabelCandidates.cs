@@ -7,12 +7,16 @@ internal static class LabelCandidates
     private readonly record struct Slot(int Row, int Phase, int Step, int Sign, int Side, LabelKind Kind);
 
     // WHY: PhaseB раньше OutOfRoom — край цепочки сперва вдоль размерной линии, даже если сдвиг наружу выводит из помещения.
-    private readonly record struct SlotScore(int OppositeSide, int PhaseB, int OutOfRoom, int Row, int AgainstPreferred, double Distance, double LeaderLength, double AlongShift, string CandidateKey) : IComparable<SlotScore>
+    // На самой линии (ряд 0) ближний шаг раньше направления: с обеих сторон — ближайший свободный, направление решает ничью.
+    // Шаг, а не Distance: сдвиги ← и → равны лишь с точностью до округления.
+    private readonly record struct SlotScore(int OppositeSide, int PhaseB, int OutOfRoom, int Row, int Step, int AgainstPreferred, double Distance, double LeaderLength, double AlongShift, string CandidateKey) : IComparable<SlotScore>
     {
+        private int LineStep => Row == 0 ? Step : 0;
+
         public int CompareTo(SlotScore other)
         {
-            int order = (OppositeSide, PhaseB, OutOfRoom, Row, AgainstPreferred, Distance, LeaderLength, AlongShift)
-                .CompareTo((other.OppositeSide, other.PhaseB, other.OutOfRoom, other.Row, other.AgainstPreferred, other.Distance, other.LeaderLength, other.AlongShift));
+            int order = (OppositeSide, PhaseB, OutOfRoom, Row, LineStep, AgainstPreferred, Distance, LeaderLength, AlongShift)
+                .CompareTo((other.OppositeSide, other.PhaseB, other.OutOfRoom, other.Row, other.LineStep, other.AgainstPreferred, other.Distance, other.LeaderLength, other.AlongShift));
             return order != 0 ? order : string.CompareOrdinal(CandidateKey, other.CandidateKey);
         }
     }
@@ -78,6 +82,7 @@ internal static class LabelCandidates
             left.Kind == LabelKind.TerminalShort && left.Phase != 0 ? 1 : 0,
             left.OutOfRoom,
             left.Row,
+            left.Step,
             left.AgainstPreferred,
             left.DistanceFromDefault,
             left.LeaderLength,
@@ -88,6 +93,7 @@ internal static class LabelCandidates
             right.Kind == LabelKind.TerminalShort && right.Phase != 0 ? 1 : 0,
             right.OutOfRoom,
             right.Row,
+            right.Step,
             right.AgainstPreferred,
             right.DistanceFromDefault,
             right.LeaderLength,
@@ -180,6 +186,7 @@ internal static class LabelCandidates
             slot.Kind == LabelKind.TerminalShort && slot.Phase != 0 ? 1 : 0,
             OutOfRoom(label, position),
             slot.Row,
+            slot.Step,
             AgainstPreferred(slot.Sign, preferred),
             LabelLayoutConfig.DistanceFromDefault(alongShift, offset, label.AlongStep, label.Pitch),
             moved ? LeaderLength(label, position) : 0,
