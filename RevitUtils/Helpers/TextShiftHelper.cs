@@ -44,27 +44,6 @@ public static class TextShiftHelper
         }
     }
 
-    public static bool TryResetTextPosition(Dimension dimension, DimensionSegment? segment)
-    {
-        try
-        {
-            if (segment is not null)
-            {
-                segment.ResetTextPosition();
-            }
-            else
-            {
-                dimension.ResetTextPosition();
-            }
-
-            return true;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-        {
-            return false;
-        }
-    }
-
     // WHY: DIM_LEADER общий для типа; HasLeader у цепочки бросает — не вызывать. Не кешировать DIM_LEADER:
     // ядро может сбросить флаг, поэтому Apply повторяет Set(1) идемпотентно и не трогает прочие параметры типа.
     private static void TryEnableDimLeader(Dimension dimension)

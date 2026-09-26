@@ -8,14 +8,6 @@ public static class DebugLineHelper
 {
     public const int ThinWeight = 1;
 
-    /// <summary>Имя подкатегории «Линии», которой помечается каждая отладочная линия плагина.
-    /// Без метки повторный запуск не отличал свои линии от пользовательских и наслаивал дубликаты.</summary>
-    private const string DebugLineStyleName = "RevitBIMFusion Debug";
-
-    /// <summary>Стиль-метка отладочных линий (подкатегория создаётся при первом запуске).
-    /// Требует открытой транзакции.</summary>
-    public static ElementId EnsureDebugLineStyle(Document doc) => EnsureLineStyle(doc, DebugLineStyleName);
-
     /// <summary>Подкатегория «Линии» по имени (создаётся при первом вызове). Требует открытой транзакции.</summary>
     public static ElementId EnsureLineStyle(Document doc, string styleName, Color? color = null)
         => EnsureLineCategory(doc, styleName, color).GetGraphicsStyle(GraphicsStyleType.Projection).Id;
