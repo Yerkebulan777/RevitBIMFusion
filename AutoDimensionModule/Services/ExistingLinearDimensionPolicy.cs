@@ -51,8 +51,13 @@ internal static class ExistingLinearDimensionPolicy
 
         void AddOutline(DimensionSegment? segment)
         {
+            if (!DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
+            {
+                return;
+            }
+
             VisibleText text = DimensionTextPositions.ReadVisibleText(dimension, segment);
-            if (text.IsEmpty || !DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
+            if (text.IsEmpty)
             {
                 return;
             }
