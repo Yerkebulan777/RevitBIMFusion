@@ -1,6 +1,6 @@
 # RevitBIMFusion (Host)
 
-> Композиция и команды: [`Docs/Architecture.md`](../Docs/Architecture.md). Headless: [`WorkerBridge/AGENTS.md`](../WorkerBridge/AGENTS.md), [`BimPluginContract.md`](../Docs/BimPluginContract.md). Стиль: [`STYLEGUIDE.md`](../STYLEGUIDE.md).
+> Композиция и команды — [`Architecture.md`](../Docs/Architecture.md). Headless — [`WorkerBridge`](../WorkerBridge/AGENTS.md), [контракт](../Docs/BimPluginContract.md).
 
 ```
 Application.cs                 startup, ExternalEvent, crash handlers
@@ -11,15 +11,14 @@ Infrastructure/Ui/             RibbonPanelBuilder, ExportAvailability
 
 `OnStartup`: `AssemblyResolver.Install()` → `AbortOnIncompleteDeploy()` → `AppServices.Initialize()` → ribbon → env? → ExternalEvent.
 
-- `AssemblyResolver` до логов; Commands в `ToolkitResolveScope` (R23+). LoadFrom из папки add-in (`itextsharp` и др.).
-- `AbortOnIncompleteDeploy`: недостающие неподписанные DLL → Critical + kill. Интерактив — `TaskDialog`; headless — `ResultFile.Failed` в `task.ResultFilePath` (иначе очередь висит). Единственный интерактивный kill — контракт §Kill-семантика.
-- Headless: `Idling` только Raise ExternalEvent; работа в `WorkerEventHandler` (`ActiveView` иначе нельзя).
-- Сбой: лог + flush; headless → `CloseRevitApplication`; интерактив — Revit жив.
+- `AssemblyResolver` — до логов; Commands в `ToolkitResolveScope` (R23+); LoadFrom из папки add-in (`itextsharp` и др.).
+- `AbortOnIncompleteDeploy`: нет неподписанных DLL → Critical + kill. Интерактив — `TaskDialog`; headless — `ResultFile.Failed` в `task.ResultFilePath` (иначе очередь висит). Единственный интерактивный kill — контракт §Kill-семантика.
+- Headless: `Idling` только Raise ExternalEvent, работа — в `WorkerEventHandler` (иначе `ActiveView` нельзя).
+- Сбой: лог + flush; headless → `CloseRevitApplication`, интерактив — Revit жив.
 
-## Ribbon
+Лента:
+- **EXPORT** — активный документ → `ExportCoordinator` (без XML); итог — `ResultFileMapper` / `TaskDialog`.
+- **AUTODIM** — pulldown: **Run** (Floor Plan, Architectural, Project North) и **Settings** (`AutoDimensionSettingsHandler`); только лента. См. [`AutoDimensionModule`](../AutoDimensionModule/AGENTS.md).
+- **INFO** — элементы → текст в буфер. См. [`ElementInfoModule`](../ElementInfoModule/AGENTS.md).
 
-- **EXPORT** — активный документ → `ExportCoordinator` (без XML). Итог — `ResultFileMapper` / `TaskDialog`.
-- **AUTODIM** — раскрывающаяся, как EXPORT: **Run** (Floor Plan, Architectural, Project North) и **Settings** (`AutoDimensionSettingsHandler`, окно настроек алгоритма); только лента. Алгоритм: [`AutoDimensionModule/AGENTS.md`](../AutoDimensionModule/AGENTS.md).
-- **INFO** — выбранные геометрические элементы (или выбор на виде) → категория, тип, Id и основные параметры в буфер; у линий ещё стиль и длина. Окно в конце — число элементов и категории. Формат: [`ElementInfo.md`](../Docs/ElementInfo.md).
-
-Новый модуль: [`Architecture.md`](../Docs/Architecture.md#добавление-нового-модуля) — `AppServices` + `ResolveHandlerType`; кнопка ленты только для интерактива.
+Новый модуль — [`Architecture.md`](../Docs/Architecture.md#добавление-нового-модуля): `AppServices` + `ResolveHandlerType`; кнопка ленты только для интерактива.
