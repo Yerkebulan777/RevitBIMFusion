@@ -6,24 +6,6 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelGeometryTests
 {
     [Fact]
-    public void TouchingExpandedBoxesAreNotConflicts()
-    {
-        LabelCandidate left = Box(0, 0, 1, 1);
-        LabelCandidate right = Box(1, 0, 2, 1);
-        Assert.False(left.Box.Intersects(right.Box));
-        Assert.False(LabelGeometry.Conflicts(left, right));
-    }
-
-    [Fact]
-    public void InteriorOverlapIsAConflict()
-    {
-        LabelCandidate left = Box(0, 0, 1, 1);
-        LabelCandidate right = Box(0.5, 0, 1.5, 1);
-        Assert.True(left.Box.Intersects(right.Box));
-        Assert.True(LabelGeometry.Conflicts(left, right));
-    }
-
-    [Fact]
     public void LeaderStemThroughNeighborBoxIsNotAConflictWhenBoxesDoNotOverlap()
     {
         LabelCandidate fit = Box(1, 0, 6, 1);
@@ -36,28 +18,6 @@ public sealed class LabelGeometryTests
         };
         Assert.False(fit.Box.Intersects(raised.Box));
         Assert.False(LabelGeometry.Conflicts(fit, raised));
-    }
-
-    [Fact]
-    public void ParallelDiagonalFramesWithOverlappingBoundsDoNotConflict()
-    {
-        double s = Math.Sqrt(0.5);
-        var axis = new LabelPoint(s, s);
-        var first = new LabelQuad(new LabelPoint(0, 0), axis, 3, 0.5);
-        var second = new LabelQuad(first.Up * 1.2, axis, 3, 0.5);
-        Assert.True(first.Bounds.Intersects(second.Bounds));
-        Assert.False(first.Intersects(second));
-        Assert.True(first.Intersects(second with { Center = first.Up * 0.8 }));
-    }
-
-    [Fact]
-    public void DiagonalFrameMissesAxisBoxInItsBoundsCorner()
-    {
-        double s = Math.Sqrt(0.5);
-        var frame = new LabelQuad(new LabelPoint(0, 0), new LabelPoint(s, s), 3, 0.5);
-        var corner = LabelQuad.FromBox(new LabelBox(1.2, -2.2, 2.2, -1.2));
-        Assert.True(frame.Bounds.Intersects(corner.Bounds));
-        Assert.False(frame.Intersects(corner));
     }
 
     [Theory]

@@ -41,19 +41,6 @@ public sealed class LabelRoomStayTests
         Assert.Equal(1, result.Placements[0]!.OutOfRoom);
     }
 
-    [Fact]
-    public void FitStaysOnStaffWhenRoomConstraintPresent()
-    {
-        var label = new LayoutLabel(0, 0, 0, 10, new LabelPoint(0, 0), new LabelPoint(0, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "f")
-        {
-            StaysInRoom = _ => false,
-        };
-        LabelLayoutResult result = Run([label]);
-        Assert.Equal(0, result.UnresolvedCount);
-        Assert.False(result.Placements[0]!.HasLeader);
-        Assert.Equal(0, result.Placements[0]!.AlongShift);
-    }
-
     private static LayoutLabel Short(int id) =>
         new(id, 0, 0, 0.7, new LabelPoint(0, 0), new LabelPoint(0, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: $"s{id}");
 

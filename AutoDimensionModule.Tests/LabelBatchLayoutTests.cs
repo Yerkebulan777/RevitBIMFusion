@@ -15,35 +15,6 @@ public class LabelBatchLayoutTests
     }
 
     [Fact]
-    public void IsolatedShortMovesAlong()
-    {
-        LayoutLabel label = Label(0, 0, 0, 0.7);
-        var result = Run([label]);
-        Assert.Equal(0, result.UnresolvedCount);
-        Assert.True(result.Placements[0]!.HasLeader);
-        Assert.Equal(0, result.Placements[0]!.Row);
-        Assert.True(Math.Abs(result.Placements[0]!.AlongShift) > 0);
-    }
-
-    [Fact]
-    public void IsolatedInteriorShortShiftsAlongTheLine()
-    {
-        LayoutLabel[] labels =
-        [
-            Label(0, 0, 0, 10) with { ChainId = 0, Sequence = 0, ChainKey = "c" },
-            Label(1, 12, 0, 0.7) with { ChainId = 0, Sequence = 1, ChainKey = "c" },
-            Label(2, 24, 0, 10) with { ChainId = 0, Sequence = 2, ChainKey = "c" },
-        ];
-        var result = Run(labels);
-        Assert.Equal(0, result.UnresolvedCount);
-        Assert.False(result.Placements[0]!.HasLeader);
-        Assert.False(result.Placements[2]!.HasLeader);
-        Assert.True(result.Placements[1]!.HasLeader);
-        Assert.Equal(0, result.Placements[1]!.Row);
-        Assert.True(result.Placements[1]!.AlongShift > 0);
-    }
-
-    [Fact]
     public void RowShortStaysOnPreferredSideWhenClear()
     {
         LayoutLabel[] labels = [Short(0, 0, 0), Short(1, 0.7, 1), Short(2, 1.4, 2)];

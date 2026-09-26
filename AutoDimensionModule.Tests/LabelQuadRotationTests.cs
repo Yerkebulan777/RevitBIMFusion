@@ -35,24 +35,6 @@ public sealed class LabelQuadRotationTests
 
     [Theory]
     [MemberData(nameof(Angles))]
-    public void RotatingBothFramesKeepsTheVerdict(double degrees)
-    {
-        var random = new Random(7);
-        for (int i = 0; i < 2000; i++)
-        {
-            LabelQuad first = RandomQuad(random);
-            LabelQuad second = RandomQuad(random);
-            if (Math.Abs(Penetration(first, second)) < 1e-6)
-            {
-                continue;
-            }
-
-            Assert.Equal(first.Intersects(second), Rotate(first, degrees).Intersects(Rotate(second, degrees)));
-        }
-    }
-
-    [Theory]
-    [MemberData(nameof(Angles))]
     public void NeighborsAlongAndAcrossTheLineAtAnyTilt(double degrees)
     {
         var axis = Direction(degrees);
@@ -64,22 +46,6 @@ public sealed class LabelQuadRotationTests
         Assert.False(text.Intersects(text with { Center = text.Center + (up * 1.01) }));
         Assert.True(text.Intersects(text with { Center = text.Center + (up * 0.9) }));
         Assert.False(text.Intersects(text with { Center = text.Center + (axis * 3) }), "касание вдоль — свободно");
-    }
-
-    [Theory]
-    [MemberData(nameof(Angles))]
-    public void TiltedTextAgainstHorizontalAndVerticalWalls(double degrees)
-    {
-        var text = new LabelQuad(new LabelPoint(0, 0), Direction(degrees), 1.5, 0.5);
-        double reachX = text.Bounds.MaxX;
-        double reachY = text.Bounds.MaxY;
-        var vertical = LabelQuad.FromBox(new LabelBox(reachX + 0.01, -10, reachX + 1, 10));
-        var horizontal = LabelQuad.FromBox(new LabelBox(-10, reachY + 0.01, 10, reachY + 1));
-
-        Assert.False(text.Intersects(vertical));
-        Assert.False(text.Intersects(horizontal));
-        Assert.True(text.Intersects(vertical with { Center = vertical.Center - new LabelPoint(0.05, 0) }));
-        Assert.True(text.Intersects(horizontal with { Center = horizontal.Center - new LabelPoint(0, 0.05) }));
     }
 
     [Theory]

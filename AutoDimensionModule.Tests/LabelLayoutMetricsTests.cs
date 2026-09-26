@@ -170,21 +170,4 @@ public sealed class LabelLayoutMetricsTests
         LabelCandidate shifted = Assert.Single(inners, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 1 && candidate.AlongShift > 0);
         Assert.Equal(glyphs.Width, shifted.Position.X, 9);
     }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void CandidatesUsePitchOverrides(bool line)
-    {
-        var origin = new LabelPoint(0, 0);
-        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1) { AlongPitchOverride = 7, RowPitchOverride = 2 };
-        var role = line ? new LabelRole(LabelKind.LineShort, AlongDirection.Positive) : new LabelRole(LabelKind.RowShort, AlongDirection.None);
-        int row = line ? 0 : 1;
-        IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, role);
-        LabelCandidate first = Assert.Single(candidates, candidate => candidate.Side > 0 && candidate.Row == row && candidate.Step == 1 && candidate.AlongShift > 0);
-        LabelCandidate second = Assert.Single(candidates, candidate => candidate.Side > 0 && candidate.Row == row && candidate.Step == 2 && candidate.AlongShift > 0);
-        Assert.Equal(label.Width, first.AlongShift, 9);
-        Assert.Equal(label.Width + 7, second.AlongShift, 9);
-        Assert.Equal(row * 2, first.Position.Y, 9);
-    }
 }

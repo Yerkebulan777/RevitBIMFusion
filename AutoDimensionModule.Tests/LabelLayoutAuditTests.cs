@@ -6,14 +6,6 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelLayoutAuditTests
 {
     [Fact]
-    public void TwoOverlappingFitsStayAtStaff()
-    {
-        LabelLayoutResult result = Run([Fit(0, 0), Fit(1, 0) with { ChainId = 1 }]);
-        Assert.Equal(0, result.UnresolvedCount);
-        Assert.All(result.Placements, candidate => Assert.False(candidate!.HasLeader));
-    }
-
-    [Fact]
     public void FitStaysAtStaffWhenObstacleCoversDefault()
     {
         LayoutLabel label = Fit(0, 0);

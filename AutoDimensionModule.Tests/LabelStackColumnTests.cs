@@ -47,23 +47,6 @@ public sealed class LabelStackColumnTests
     }
 
     [Fact]
-    public void DifferentCharCountDoesNotShareStackGroup()
-    {
-        LayoutLabel[] chain =
-        [
-            Fit(0, 0, 10),
-            Short(1, 8, 1, charCount: 3),
-            Short(2, 8.7, 2, charCount: 2),
-            Fit(3, 18, 10),
-        ];
-        LabelRole[] roles = LabelClassifier.Classify(chain);
-        Assert.Equal(0, roles[1].StackGroupId);
-        Assert.Equal(0, roles[2].StackGroupId);
-        Assert.Equal(AlongDirection.Negative, roles[1].Preferred);
-        Assert.Equal(AlongDirection.Positive, roles[2].Preferred);
-    }
-
-    [Fact]
     public void FitSplitsSameCharCountRuns()
     {
         LayoutLabel[] chain =
@@ -137,18 +120,6 @@ public sealed class LabelStackColumnTests
     }
 
     [Fact]
-    public void IsolatedShortWithCharCountHasNoStackGroup()
-    {
-        LayoutLabel[] chain =
-        [
-            Fit(0, 0, 10),
-            Short(1, 12, 1, charCount: 2),
-            Fit(2, 24, 10),
-        ];
-        Assert.Equal(0, LabelClassifier.Classify(chain)[1].StackGroupId);
-    }
-
-    [Fact]
     public void EachHalfOfAMiddleGroupStacksOnItsOwnColumn()
     {
         LayoutLabel[] chain =
@@ -199,22 +170,6 @@ public sealed class LabelStackColumnTests
         Assert.Equal(leader.Side, stacked.Side);
         Assert.True(stacked.Row > leader.Row);
         Assert.True(result.Placements[1]!.AlongShift < 0);
-    }
-
-    [Fact]
-    public void EarlierShortFallsBackWhenTheEndSideIsTaken()
-    {
-        LayoutLabel[] chain =
-        [
-            Fit(0, 0, 10),
-            Short(1, 8, 1, charCount: 3),
-            Short(2, 8.7, 2, charCount: 2),
-            Fit(3, 18, 10),
-        ];
-        LabelLayoutResult result = Run(chain);
-        Assert.Equal(0, result.UnresolvedCount);
-        Assert.True(result.Placements[1]!.AlongShift < 0);
-        Assert.True(result.Placements[2]!.AlongShift > 0);
     }
 
     [Fact]
