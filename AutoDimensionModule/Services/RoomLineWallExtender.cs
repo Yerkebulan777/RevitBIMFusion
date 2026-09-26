@@ -8,6 +8,7 @@ namespace AutoDimensionModule.Services;
 internal static class RoomLineWallExtender
 {
     private static double HoleWallHalfWidthFt => HalfWidth(DimensionThresholds.RoomHoleReachMinWidthMm);
+    private static double HalfWidth(double widthMm) => UnitManager.MmToFoot(widthMm) / 2.0;
     private static double OpenEndFt =>
         UnitManager.MmToFoot(DimensionThresholds.ExtendOpenEndMm);
 
@@ -39,7 +40,7 @@ internal static class RoomLineWallExtender
             RoomLineCornerJoin.AxisSpan span = SpanOf(line);
             double maxReach = line.Length * reach.LengthFactor;
             double pastCenter = UnitManager.MmToFoot(reach.PastCenterMm);
-            double minHalfWidth = UnitManager.MmToFoot(reach.MinWidthMm) / 2.0;
+            double minHalfWidth = HalfWidth(reach.MinWidthMm);
             double Reach(double along, XYZ ray) => RoomHoleGridReach.WallOrGridReach(
                 span, along, ray, wallAxes, holeTargets.Grids, minHalfWidth, maxReach, pastCenter, OpenEndFt);
             extended.Add(MoveEnds(
