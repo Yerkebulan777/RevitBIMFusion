@@ -42,7 +42,6 @@ internal sealed record DimLine(
     double PerpOffset,
     IReadOnlyList<RoomBoundarySegment> Segments)
 {
-    // Только периметр. У комнаты вес всегда берётся из сегментов.
     public BoundaryWeight PerimeterWeight { get; init; } = BoundaryWeight.Insulation;
 
     // После отсева по длине: BoundId ∪ перпендикулярные finish-стыки на концах ∪

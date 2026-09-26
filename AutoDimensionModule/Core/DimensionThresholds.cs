@@ -125,7 +125,6 @@ internal static class DimensionThresholds
     public static double HoleCollinearMergeGap { get; set; } = 3000;
     // ── Дотяг концов 10 Extend: ближайшая стена поперёк, толщина строго больше порога ──
 
-    // База дотяга — ось стены, в том числе когда конец уже на её грани.
     public static double InsulationReachMinWidthMm { get; set; } = 25.0;
     public static double BrickworkReachMinWidthMm { get; set; } = 50.0;
     public static double AuxiliaryReachMinWidthMm { get; set; } = 100.0;

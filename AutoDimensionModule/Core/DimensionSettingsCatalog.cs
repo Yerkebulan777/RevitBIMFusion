@@ -166,9 +166,9 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.OppositeCollinearPerpMm), "Δperp продолжения встречных", Mm, [DimStep.Opposite], "Встречные, которые продолжают прямую: ближе порога поперёк оси склеиваются в одну линию посередине."),
 
         // 10 Extend
-        new(nameof(DimensionThresholds.InsulationReachMinWidthMm), "Цель Insulation: стена толще", Mm, [DimStep.Extend], "Ближайшая стена толще порога. Конец проходит её ось."),
-        new(nameof(DimensionThresholds.BrickworkReachMinWidthMm), "Цель Brickwork: стена толще", Mm, [DimStep.Extend], "Ближайшая стена толще порога. Конец проходит её ось."),
-        new(nameof(DimensionThresholds.AuxiliaryReachMinWidthMm), "Цель Auxiliary: стена толще", Mm, [DimStep.Extend], "Ближайшая стена толще порога. Конец проходит её ось."),
+        new(nameof(DimensionThresholds.InsulationReachMinWidthMm), "Цель Insulation: стена толще", Mm, [DimStep.Extend], "Ближайшая стена толще порога."),
+        new(nameof(DimensionThresholds.BrickworkReachMinWidthMm), "Цель Brickwork: стена толще", Mm, [DimStep.Extend], "Ближайшая стена толще порога."),
+        new(nameof(DimensionThresholds.AuxiliaryReachMinWidthMm), "Цель Auxiliary: стена толще", Mm, [DimStep.Extend], "Ближайшая стена толще порога."),
         new(nameof(DimensionThresholds.RoomHoleReachMinWidthMm), "Цель RoomHole: стена толще", Mm, [DimStep.Extend], "Конец встаёт на ось ближайшей стены толще порога."),
         new(nameof(DimensionThresholds.InsulationReachLengthFactor), "Insulation: макс. до стены или оси", Times, [DimStep.Extend], "Не дальше этой доли длины линии. Дальше — удлинение свободного конца."),
         new(nameof(DimensionThresholds.RoomHoleReachLengthFactor), "RoomHole: макс. до стены или оси", Times, [DimStep.Extend], "Доля длины линии. Ось Grid в этом пределе побеждает даже ближнюю стену."),

@@ -7,8 +7,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomLineWallExtender
 {
-    private static double HoleWallHalfWidthFt =>
-        UnitManager.MmToFoot(DimensionThresholds.RoomHoleReachMinWidthMm) / 2.0;
+    private static double HoleWallHalfWidthFt => HalfWidth(DimensionThresholds.RoomHoleReachMinWidthMm);
     private static double OpenEndFt =>
         UnitManager.MmToFoot(DimensionThresholds.ExtendOpenEndMm);
 
@@ -76,7 +75,6 @@ internal static class RoomLineWallExtender
         return RoomHolePairResolver.Measure(moved, walls);
     }
 
-    // Один разбор веса: доля длины, проход за ось, минимальная толщина стены.
     private readonly record struct WallReach(double LengthFactor, double PastCenterMm, double MinWidthMm);
 
     private static WallReach? WallReachOf(BoundaryWeight weight) => weight switch
