@@ -6,7 +6,7 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelLineShortTests
 {
     [Fact]
-    public void TerminalStepUsesHalfProxyWidth()
+    public void LineAlongPitchIsHalfProxyWidth()
     {
         LayoutLabel label = Short(0, 0);
         var candidates = Build(label);
@@ -19,7 +19,7 @@ public sealed class LabelLineShortTests
     public void OnLineUsesFixedAlongStepsOnStaffRow()
     {
         List<LabelCandidate> onLine = OnLine(Build(Short(0, 0)));
-        Assert.Equal(LabelLayoutConfig.MaxSearchSteps * 2, onLine.Count);
+        Assert.Equal(LabelLayoutConfig.MaxLineSteps * 2, onLine.Count);
         Assert.All(onLine, candidate =>
         {
             Assert.Equal(0, candidate.Row);

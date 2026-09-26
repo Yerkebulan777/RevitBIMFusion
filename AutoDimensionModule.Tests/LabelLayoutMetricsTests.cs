@@ -57,7 +57,6 @@ public sealed class LabelLayoutMetricsTests
         Assert.Equal((2 * LabelLayoutConfig.FontAspectRatio * sampleChars) + (2 * metrics.BottomOffset), adapted.Width, 9);
         Assert.Equal(glyphs.Height, adapted.Height, 9);
         Assert.Equal(glyphs.TextOffset, adapted.TextOffset, 9);
-        Assert.Equal(LabelLayoutConfig.DefaultAlongPitch(adapted.Width), adapted.Pitches.Along, 9);
     }
 
     [Theory]
@@ -207,29 +206,25 @@ public sealed class LabelLayoutMetricsTests
     }
 
     [Fact]
-    public void RaisedRowsStepByOneAndHalfHeight()
+    public void RaisedRowsUseOneAndHalfHeightPitch()
     {
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 2);
-        LabelPitches pitches = LabelLayoutConfig.CreatePitches(metrics.Width, metrics.Height);
-        Assert.Equal(LabelLayoutConfig.DefaultRowPitch(metrics.Height), pitches.Row, 9);
-
         var origin = new LabelPoint(0, 0);
-        var withoutPitch = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), metrics.Width, metrics.Height);
-        Assert.Equal(pitches.Row, withoutPitch.RowPitch, 9);
+        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), metrics.Width, metrics.Height);
+        Assert.Equal(1.5 * metrics.Height, label.RowPitch, 9);
 
-        var label = withoutPitch with { RowPitchOverride = pitches.Row };
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, new LabelRole(LabelKind.LineShort, AlongDirection.Positive));
         LabelCandidate row1 = Assert.Single(candidates, candidate => candidate.Row == 1 && candidate.Step == 1 && candidate.Side > 0);
         LabelCandidate row2 = Assert.Single(candidates, candidate => candidate.Row == 2 && candidate.Step == 1 && candidate.Side > 0);
-        Assert.Equal(pitches.Row, row1.Position.Y, 9);
-        Assert.Equal(LabelLayoutConfig.RowOffset(2, pitches.Row), row2.Position.Y, 9);
+        Assert.Equal(label.RowPitch, row1.Position.Y, 9);
+        Assert.Equal(LabelLayoutConfig.RowOffset(2, label.RowPitch), row2.Position.Y, 9);
     }
 
     [Theory]
     [InlineData(3, 0.5)]
     [InlineData(3, 2)]
     [InlineData(6, 1)]
-    public void InnerCandidatesStartAtFullWidthThenStepHalf(double width, double height)
+    public void InnerCandidatesStartAtFullWidthThenHalfWidthPitch(double width, double height)
     {
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), width, height);
@@ -249,14 +244,15 @@ public sealed class LabelLayoutMetricsTests
     [InlineData(50, 2.5)]
     [InlineData(100, 2.5)]
     [InlineData(100, 5)]
-    public void CachedStepsUseHalfWidthAlongAndOneAndHalfHeightAcross(int viewScale, double textSizeMm)
+    public void DefaultPitchesAreHalfWidthAlongAndOneAndHalfHeightAcross(int viewScale, double textSizeMm)
     {
         double glyphHeight = LabelLayoutConfig.SheetMmToModelFt(textSizeMm, viewScale);
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight);
         var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height);
-        LabelPitches pitches = glyphs.Pitches;
         var origin = new LabelPoint(0, 0);
-        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), glyphs.Width, glyphs.Height, glyphs.BottomOffset, RowPitchOverride: pitches.Row, AlongPitchOverride: pitches.Along);
+        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), glyphs.Width, glyphs.Height, glyphs.BottomOffset);
+        Assert.Equal(0.5 * glyphs.Width, label.AlongPitch, 9);
+        Assert.Equal(1.5 * glyphs.Height, label.RowPitch, 9);
         var terminalRole = new LabelRole(LabelKind.LineShort, AlongDirection.Positive);
         IReadOnlyList<LabelCandidate> terminals = LabelCandidates.Build(label, terminalRole);
         LabelCandidate staff = Assert.Single(terminals, candidate => candidate.Row == 0 && candidate.Step == 1);
@@ -264,8 +260,8 @@ public sealed class LabelLayoutMetricsTests
         LabelCandidate raisedNext = Assert.Single(terminals, candidate => candidate.Row == 2 && candidate.Step == 1 && candidate.Side > 0);
         Assert.Equal(glyphs.Width, staff.Position.X, 9);
         Assert.Equal(glyphs.Width, raised.Position.X, 9);
-        Assert.Equal(pitches.Row, raised.Position.Y, 9);
-        Assert.Equal(LabelLayoutConfig.RowOffset(2, pitches.Row), raisedNext.Position.Y, 9);
+        Assert.Equal(label.RowPitch, raised.Position.Y, 9);
+        Assert.Equal(LabelLayoutConfig.RowOffset(2, label.RowPitch), raisedNext.Position.Y, 9);
 
         var innerRole = new LabelRole(LabelKind.RowShort, AlongDirection.None);
         IReadOnlyList<LabelCandidate> inners = LabelCandidates.Build(label, innerRole);
@@ -274,10 +270,10 @@ public sealed class LabelLayoutMetricsTests
     }
 
     [Fact]
-    public void TerminalCandidatesUsePrecomputedStep()
+    public void LineCandidatesUseAlongPitchOverride()
     {
         var origin = new LabelPoint(0, 0);
-        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, AlongPitchOverride: 7);
+        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1) { AlongPitchOverride = 7 };
         var role = new LabelRole(LabelKind.LineShort, AlongDirection.Positive);
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, role);
         LabelCandidate first = Assert.Single(candidates, candidate => candidate.Row == 0 && candidate.Step == 1);
@@ -287,11 +283,11 @@ public sealed class LabelLayoutMetricsTests
     }
 
     [Fact]
-    public void DefaultAlongPitchUsesNamedConfig()
+    public void RowCandidatesUseAlongPitchOverride()
     {
         const double alongPitch = 0.123;
         var origin = new LabelPoint(0, 0);
-        var inner = new LayoutLabel(1, 0, 1, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, AlongPitchOverride: alongPitch, RowPitchOverride: 2);
+        var inner = new LayoutLabel(1, 0, 1, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1) { AlongPitchOverride = alongPitch, RowPitchOverride = 2 };
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(inner, new LabelRole(LabelKind.RowShort, AlongDirection.None));
         LabelCandidate first = Assert.Single(candidates, candidate => candidate.Side > 0 && candidate.Row == 1 && candidate.Step == 1 && candidate.AlongShift < 0);
         LabelCandidate second = Assert.Single(candidates, candidate => candidate.Side > 0 && candidate.Row == 1 && candidate.Step == 2 && candidate.AlongShift < 0);

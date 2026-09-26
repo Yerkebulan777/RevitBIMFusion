@@ -22,5 +22,5 @@ public sealed class LabelLayoutRegressionTests
     }
 
     private static LayoutLabel Label(double x, double y) =>
-        new(0, 0, 0, 0.01, new LabelPoint(x, y), new LabelPoint(x, y), new LabelPoint(1, 0), new LabelPoint(0, 1), 0.1, 0.1, ChainKey: "chain", RowPitchOverride: 10, AlongPitchOverride: 20);
+        new(0, 0, 0, 0.01, new LabelPoint(x, y), new LabelPoint(x, y), new LabelPoint(1, 0), new LabelPoint(0, 1), 0.1, 0.1, ChainKey: "chain") { RowPitchOverride = 10, AlongPitchOverride = 20 };
 }

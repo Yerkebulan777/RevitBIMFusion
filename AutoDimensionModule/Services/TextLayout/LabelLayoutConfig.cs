@@ -4,8 +4,6 @@ namespace AutoDimensionModule.Services.TextLayout;
 
 internal readonly record struct LabelMetrics(double Height, double Width, double BottomOffset = 0);
 
-// Pitch — расстояние между соседними местами текста: вдоль линии (Along) и между рядами (Row). Step — номер шага.
-internal readonly record struct LabelPitches(double Along, double Row);
 
 /// <summary>Видимый текст размера: число символов и признак ValueOverride.</summary>
 internal readonly record struct VisibleText(int CharCount, bool Overridden)
@@ -34,7 +32,9 @@ internal static class LabelLayoutConfig
 
     internal static double SpatialCellSize(double labelHeight) => labelHeight * SpatialCellHeightFactor;
 
-    internal const int MaxSearchSteps = 7;
+    // Step — номер шага вдоль, Row — номер ряда; Pitch — расстояние между соседними местами (AlongPitch, RowPitch).
+    internal const int MaxLineSteps = 7;
+    internal const int MaxRows = 7;
     internal const int RaisedAlongSteps = 5;
     internal const int MaxCandidatesPerLabel = 96;
 
@@ -50,14 +50,11 @@ internal static class LabelLayoutConfig
 
     internal static double DefaultRowPitch(double proxyHeight) => proxyHeight * RowPitchHeightFactor;
 
-    internal static LabelPitches CreatePitches(double proxyWidth, double proxyHeight) =>
-        new(DefaultAlongPitch(proxyWidth), DefaultRowPitch(proxyHeight));
-
-    internal static double DistanceFromDefault(double alongShift, double perpendicularShift, double alongPitch, double rowPitch)
+    internal static double DistanceFromDefault(double alongShift, double rowShift, double alongPitch, double rowPitch)
     {
         double alongNorm = alongPitch > GeometryToleranceFt ? Math.Abs(alongShift) / alongPitch : 0;
-        double perpNorm = rowPitch > GeometryToleranceFt ? Math.Abs(perpendicularShift) / rowPitch : 0;
-        return Math.Max(alongNorm, perpNorm);
+        double rowNorm = rowPitch > GeometryToleranceFt ? Math.Abs(rowShift) / rowPitch : 0;
+        return Math.Max(alongNorm, rowNorm);
     }
 
     // WHY: префикс, суффикс и ValueOverride — только если заданы (не пустые); ValueOverride заменяет значение. Пустое значение — 0 (эталона нет).

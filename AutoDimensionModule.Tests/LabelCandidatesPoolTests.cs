@@ -58,6 +58,6 @@ public sealed class LabelCandidatesPoolTests
     {
         var origin = new LabelPoint(0, 0);
         double length = kind == LabelKind.Fit ? 10 : 0.7;
-        return new LayoutLabel(0, 0, 0, length, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, AlongPitchOverride: 20);
+        return new LayoutLabel(0, 0, 0, length, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1) { AlongPitchOverride = 20 };
     }
 }

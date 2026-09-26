@@ -54,12 +54,15 @@ internal readonly record struct LabelRole(LabelKind Kind, AlongDirection Directi
     internal AlongDirection AlongPreference => Preferred == AlongDirection.None ? Directions : Preferred;
 }
 
-internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Length, LabelPoint Origin, LabelPoint DefaultPosition, LabelPoint Along, LabelPoint Normal, double Width, double Height, double BottomOffset = 0, string ChainKey = "", double RowPitchOverride = 0, double AlongPitchOverride = 0, int CharCount = 0)
+internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Length, LabelPoint Origin, LabelPoint DefaultPosition, LabelPoint Along, LabelPoint Normal, double Width, double Height, double BottomOffset = 0, string ChainKey = "", int CharCount = 0)
 {
     internal double TextOffset { get; init; }
     internal Func<LabelPoint, bool>? StaysInRoom { get; init; }
 
-    // Override > 0 — задан снаружи (по типу размера); иначе — по рамке.
+    // Pitch — по рамке; Override > 0 — только для тестов с нештатным шагом.
+    internal double RowPitchOverride { get; init; }
+    internal double AlongPitchOverride { get; init; }
+
     internal double RowPitch => RowPitchOverride > 0 ? RowPitchOverride : LabelLayoutConfig.DefaultRowPitch(Height);
     internal double AlongPitch => AlongPitchOverride > 0 ? AlongPitchOverride : LabelLayoutConfig.DefaultAlongPitch(Width);
 }

@@ -9,7 +9,7 @@ public sealed class LabelRaisedStepTests
     public void BlockedFirstTwoRaisedStepsUseThirdAlongStep()
     {
         var origin = new LabelPoint(0, 0);
-        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, RowPitchOverride: 1.5);
+        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
         LabelBox[] obstacles =
         [
             new(-0.1, 0.4, 0.1, 0.6),
@@ -49,7 +49,7 @@ public sealed class LabelRaisedStepTests
     public void BlockedFirstFourRaisedStepsUseFifthAlongStep()
     {
         var origin = new LabelPoint(0, 0);
-        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, RowPitchOverride: 1.5);
+        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
         LabelBox[] obstacles =
         [
             new(-0.1, 0.4, 0.1, 0.6),
@@ -90,7 +90,7 @@ public sealed class LabelRaisedStepTests
     public void SingleShortUsesOppositeSideWhenPreferredRaisedIsBlocked()
     {
         var origin = new LabelPoint(0, 0);
-        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, RowPitchOverride: 1.5);
+        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
         LabelBox[] obstacles =
         [
             new(-1, 0.15, 1, 0.85),
@@ -108,7 +108,7 @@ public sealed class LabelRaisedStepTests
     {
         var origin = new LabelPoint(0, 0);
         LayoutLabel fit = new(0, 0, 0, 10, origin, new LabelPoint(-8, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "c");
-        LayoutLabel terminal = new(1, 0, 1, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, RowPitchOverride: 1.5, ChainKey: "c");
+        LayoutLabel terminal = new(1, 0, 1, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "c");
         LabelBox[] obstacles =
         [
             new(-1, 0.15, 1, 0.85),

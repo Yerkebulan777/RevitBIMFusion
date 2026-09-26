@@ -172,7 +172,7 @@ internal static class LabelBatchLayout
         }
 
         LayoutLabel label = batch.Labels[i];
-        for (int row = column.MaxRow + 1; row <= LabelLayoutConfig.MaxSearchSteps; row++)
+        for (int row = column.MaxRow + 1; row <= LabelLayoutConfig.MaxRows; row++)
         {
             if (TryAccept(batch, i, LabelCandidates.ColumnCandidate(label, column.Locked, row), placed, rejected))
             {

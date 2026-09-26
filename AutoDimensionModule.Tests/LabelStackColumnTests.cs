@@ -234,9 +234,9 @@ public sealed class LabelStackColumnTests
         LayoutLabel[] chain =
         [
             Fit(0, 0, 10),
-            Short(1, 8, 1, charCount: 2) with { RowPitchOverride = 1.5 },
-            Short(2, 8.7, 2, charCount: 2) with { RowPitchOverride = 1.5 },
-            Short(3, 9.4, 3, charCount: 2) with { RowPitchOverride = 1.5 },
+            Short(1, 8, 1, charCount: 2),
+            Short(2, 8.7, 2, charCount: 2),
+            Short(3, 9.4, 3, charCount: 2),
         ];
         LabelLayoutResult free = Run(chain);
         LabelCandidate leader = Assert.IsType<LabelCandidate>(free.Placements[3]);

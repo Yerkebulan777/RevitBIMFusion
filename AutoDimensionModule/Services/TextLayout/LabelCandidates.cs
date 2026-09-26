@@ -37,7 +37,7 @@ internal static class LabelCandidates
 
     internal static IEnumerable<LabelCandidate> Enumerate(LayoutLabel label, LabelRole role, Dictionary<string, LabelCandidate>? created)
     {
-        var slots = new List<Slot>(SlotCapacity(role.Kind, role.Directions));
+        var slots = new List<Slot>();
         CollectSlots(slots, role);
         string textKey = TextKey(label);
         AlongDirection preferred = role.AlongPreference;
@@ -90,24 +90,6 @@ internal static class LabelCandidates
     private static SlotScore Score(LabelCandidate candidate) =>
         SlotScore.Of(candidate.Side, candidate.Kind, candidate.OutOfRoom, candidate.Row, candidate.Step, candidate.AgainstPreferred, candidate.DistanceFromDefault, candidate.LeaderLength, candidate.AlongShift, candidate.CandidateKey);
 
-    private static int SlotCapacity(LabelKind kind, AlongDirection directions)
-    {
-        if (kind == LabelKind.Fit)
-        {
-            return 1;
-        }
-
-        int steps = LabelLayoutConfig.MaxSearchSteps;
-        int raised = steps * LabelLayoutConfig.RaisedAlongSteps * 2;
-        if (kind != LabelKind.LineShort)
-        {
-            return 2 * raised;
-        }
-
-        int signs = ((directions & AlongDirection.Negative) != 0 ? 1 : 0) + ((directions & AlongDirection.Positive) != 0 ? 1 : 0);
-        return (steps * signs) + (steps * LabelLayoutConfig.RaisedAlongSteps * signs) + raised;
-    }
-
     private static void CollectSlots(List<Slot> slots, LabelRole role)
     {
         if (role.Kind == LabelKind.Fit)
@@ -116,35 +98,44 @@ internal static class LabelCandidates
             return;
         }
 
-        int steps = LabelLayoutConfig.MaxSearchSteps;
         if (role.Kind == LabelKind.LineShort)
         {
-            AddSlots(slots, role.Directions, 0, 0, steps, 1, LabelKind.LineShort);
-            AddSlots(slots, role.Directions, 1, steps, LabelLayoutConfig.RaisedAlongSteps, 1, LabelKind.LineShort);
+            AddLine(slots, role.Directions);
+            AddRaised(slots, role.Directions, 1, LabelKind.LineShort);
         }
         else
         {
-            AddSlots(slots, AlongDirection.Both, 1, steps, LabelLayoutConfig.RaisedAlongSteps, 1, LabelKind.RowShort);
+            AddRaised(slots, AlongDirection.Both, 1, LabelKind.RowShort);
         }
 
-        AddSlots(slots, AlongDirection.Both, 1, steps, LabelLayoutConfig.RaisedAlongSteps, -1, LabelKind.RowShort);
+        AddRaised(slots, AlongDirection.Both, -1, LabelKind.RowShort);
     }
 
-    private static void AddSlots(List<Slot> slots, AlongDirection directions, int firstRow, int lastRow, int maxStep, int side, LabelKind kind)
-    {
-        for (int row = firstRow; row <= lastRow; row++)
-        {
-            for (int step = 1; step <= maxStep; step++)
-            {
-                if ((directions & AlongDirection.Negative) != 0)
-                {
-                    slots.Add(new Slot(row, step, -1, side, kind));
-                }
+    // Ряд 0 — сама размерная линия, шаги 1…MaxLineSteps.
+    private static void AddLine(List<Slot> slots, AlongDirection directions) =>
+        AddRow(slots, directions, 0, LabelLayoutConfig.MaxLineSteps, 1, LabelKind.LineShort);
 
-                if ((directions & AlongDirection.Positive) != 0)
-                {
-                    slots.Add(new Slot(row, step, 1, side, kind));
-                }
+    // Ряды 1…MaxRows по сторону side, шаги 1…RaisedAlongSteps.
+    private static void AddRaised(List<Slot> slots, AlongDirection directions, int side, LabelKind kind)
+    {
+        for (int row = 1; row <= LabelLayoutConfig.MaxRows; row++)
+        {
+            AddRow(slots, directions, row, LabelLayoutConfig.RaisedAlongSteps, side, kind);
+        }
+    }
+
+    private static void AddRow(List<Slot> slots, AlongDirection directions, int row, int maxStep, int side, LabelKind kind)
+    {
+        for (int step = 1; step <= maxStep; step++)
+        {
+            if ((directions & AlongDirection.Negative) != 0)
+            {
+                slots.Add(new Slot(row, step, -1, side, kind));
+            }
+
+            if ((directions & AlongDirection.Positive) != 0)
+            {
+                slots.Add(new Slot(row, step, 1, side, kind));
             }
         }
     }

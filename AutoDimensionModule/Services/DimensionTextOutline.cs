@@ -8,9 +8,7 @@ internal readonly record struct TextGlyphMetrics(double Width, double Height, do
 {
     internal double TextOffset { get; init; }
 
-    internal LabelPitches Pitches { get; } = LabelLayoutConfig.CreatePitches(Width, Height);
-
-    // WHY: не `with` — Pitches считается из Width при создании. Только для эталона FromType: запас BottomOffset добавляется к W.
+    // WHY: только для эталона FromType: запас BottomOffset добавляется к W.
     internal TextGlyphMetrics ForText(VisibleText text) =>
         new(LabelLayoutConfig.ReferenceWidth(Width, text, BottomOffset), Height, BottomOffset) { TextOffset = TextOffset };
 

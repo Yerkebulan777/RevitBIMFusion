@@ -6,7 +6,7 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelPlacementProbeTests
 {
     [Fact]
-    public void EveryMovedCandidateUsesFullWidthThenHalfWidthSteps()
+    public void EveryMovedCandidateUsesFullWidthThenHalfWidthPitch()
     {
         var label = Label();
         foreach (LabelKind kind in new[] { LabelKind.RowShort, LabelKind.LineShort })
@@ -46,10 +46,10 @@ public sealed class LabelPlacementProbeTests
         var outline = new AutoDimensionModule.Services.TextGlyphMetrics(metrics.Width, metrics.Height, metrics.BottomOffset)
             .CreateProxyOutline(new Autodesk.Revit.DB.XYZ(10, 20, 0), Autodesk.Revit.DB.XYZ.BasisX).ToOutline(0);
         Assert.Equal(20 - metrics.BottomOffset, outline.MinimumPoint.Y, 9);
-        LabelPitches pitches = LabelLayoutConfig.CreatePitches(metrics.Width, metrics.Height);
-        Assert.Equal(1.5 * metrics.Height, pitches.Row, 9);
-        Assert.Equal(pitches.Row, LabelLayoutConfig.RowOffset(1, pitches.Row), 9);
-        Assert.Equal(2 * pitches.Row, LabelLayoutConfig.RowOffset(2, pitches.Row), 9);
+        double rowPitch = LabelLayoutConfig.DefaultRowPitch(metrics.Height);
+        Assert.Equal(1.5 * metrics.Height, rowPitch, 9);
+        Assert.Equal(rowPitch, LabelLayoutConfig.RowOffset(1, rowPitch), 9);
+        Assert.Equal(2 * rowPitch, LabelLayoutConfig.RowOffset(2, rowPitch), 9);
     }
 
     private static LayoutLabel Label() => new(0, 0, 0, 0.7, new LabelPoint(10, 20), new LabelPoint(10, 20), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
