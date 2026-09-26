@@ -114,16 +114,16 @@ public sealed class LabelLayoutMetricsTests
     }
 
     [Fact]
-    public void ToOutlineDoesNotInflateClearanceAgain()
+    public void ToQuadDoesNotInflateClearanceAgain()
     {
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 4);
         var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height, metrics.BottomOffset);
-        Outline box = glyphs.CreateProxyOutline(new XYZ(10, 20, 0), XYZ.BasisX).ToOutline(5);
+        LabelBox box = glyphs.CreateProxyOutline(new XYZ(10, 20, 0), XYZ.BasisX).ToQuad().Bounds;
 
-        Assert.Equal(10 - (metrics.Width / 2), box.MinimumPoint.X, 9);
-        Assert.Equal(20 - metrics.BottomOffset, box.MinimumPoint.Y, 9);
-        Assert.Equal(10 + (metrics.Width / 2), box.MaximumPoint.X, 9);
-        Assert.Equal(20 - metrics.BottomOffset + metrics.Height, box.MaximumPoint.Y, 9);
+        Assert.Equal(10 - (metrics.Width / 2), box.MinX, 9);
+        Assert.Equal(20 - metrics.BottomOffset, box.MinY, 9);
+        Assert.Equal(10 + (metrics.Width / 2), box.MaxX, 9);
+        Assert.Equal(20 - metrics.BottomOffset + metrics.Height, box.MaxY, 9);
     }
 
     [Fact]

@@ -230,12 +230,12 @@ public sealed class LabelStackColumnTests
         LabelLayoutResult free = Run(chain);
         LabelCandidate leader = Assert.IsType<LabelCandidate>(free.Placements[3]);
         LabelCandidate stacked = Assert.IsType<LabelCandidate>(free.Placements[2]);
-        LabelBox block = stacked.Box;
-        IReadOnlyList<LabelBox> empty = [];
+        LabelQuad block = stacked.Frame;
+        IReadOnlyList<LabelQuad> empty = [];
         LabelLayoutResult blocked = LabelBatchLayout.Run(chain, [empty, empty, [block], empty]);
         Assert.Equal(0, blocked.UnresolvedCount);
         LabelCandidate moved = Assert.IsType<LabelCandidate>(blocked.Placements[2]);
-        Assert.False(moved.Box.Intersects(block));
+        Assert.False(moved.Frame.Intersects(block));
         Assert.True(moved.Row != stacked.Row || Math.Abs(moved.AlongShift - stacked.AlongShift) > LabelLayoutConfig.GeometryToleranceFt);
         Assert.Equal(leader.Position, blocked.Placements[3]!.Position);
     }
@@ -253,17 +253,17 @@ public sealed class LabelStackColumnTests
         LabelLayoutResult free = Run(chain);
         LabelCandidate leader = Assert.IsType<LabelCandidate>(free.Placements[3]);
         LabelRole followerRole = LabelClassifier.Classify(chain)[2];
-        LabelBox[] blocks =
+        LabelQuad[] blocks =
         [
             .. LabelCandidates.Build(chain[2], followerRole)
                 .Where(candidate =>
                     candidate.Side == leader.Side
                     && candidate.Row > leader.Row
                     && Math.Abs(candidate.AlongShift - leader.AlongShift) <= LabelLayoutConfig.GeometryToleranceFt)
-                .Select(candidate => candidate.Box)
+                .Select(candidate => candidate.Frame)
         ];
         Assert.NotEmpty(blocks);
-        IReadOnlyList<LabelBox> empty = [];
+        IReadOnlyList<LabelQuad> empty = [];
         LabelLayoutResult result = LabelBatchLayout.Run(chain, [empty, empty, blocks, empty]);
         Assert.Equal(0, result.UnresolvedCount);
         Assert.Equal(0, result.Placements[3]!.Row);
@@ -274,7 +274,7 @@ public sealed class LabelStackColumnTests
 
     private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels)
     {
-        IReadOnlyList<LabelBox> empty = [];
+        IReadOnlyList<LabelQuad> empty = [];
         return LabelBatchLayout.Run(labels, Enumerable.Repeat(empty, labels.Count).ToArray());
     }
 

@@ -194,11 +194,11 @@ internal static class LabelCandidates
         return label.DefaultPosition + (label.Along * along) + (label.Normal * (slot.Side * LabelLayoutConfig.RowOffset(slot.Row, label.RowPitch)));
     }
 
-    private static void Shelf(LayoutLabel label, LabelPoint position, out LabelPoint left, out LabelPoint right, out LabelPoint elbow, out LabelPoint end)
+    private static void Shelf(LayoutLabel label, LabelPoint position, out LabelPoint elbow, out LabelPoint end)
     {
         var halfWidth = label.Along * (label.Width * 0.5);
-        left = position - halfWidth;
-        right = position + halfWidth;
+        var left = position - halfWidth;
+        var right = position + halfWidth;
         var leftNearer = (left - label.Origin).Length <= (right - label.Origin).Length;
         elbow = leftNearer ? left : right;
         end = leftNearer ? right : left;
@@ -206,27 +206,23 @@ internal static class LabelCandidates
 
     private static double LeaderLength(LayoutLabel label, LabelPoint position)
     {
-        Shelf(label, position, out _, out _, out LabelPoint elbow, out LabelPoint end);
+        Shelf(label, position, out LabelPoint elbow, out LabelPoint end);
         return (elbow - label.Origin).Length + (end - elbow).Length;
     }
 
     private static LabelCandidate Create(LayoutLabel label, string textKey, LabelPoint position, int row, int step, int side, int sign = 0, AlongDirection preferred = AlongDirection.None, int outOfRoom = 0)
     {
         var up = new LabelPoint(-label.Along.Y, label.Along.X);
-        Shelf(label, position, out LabelPoint left, out LabelPoint right, out LabelPoint elbow, out LabelPoint end);
-        var bottomShift = up * (label.TextOffset - label.BottomOffset);
-        var lowerLeft = left + bottomShift;
-        var lowerRight = right + bottomShift;
-        var topLeft = lowerLeft + (up * label.Height);
-        var topRight = lowerRight + (up * label.Height);
-        var box = LabelBox.Between(lowerLeft, lowerRight).Union(LabelBox.Between(topLeft, topRight));
+        Shelf(label, position, out LabelPoint elbow, out LabelPoint end);
+        var center = position + (up * (label.TextOffset - label.BottomOffset + (label.Height / 2)));
+        var frame = new LabelQuad(center, label.Along, label.Width / 2, label.Height / 2);
         var displacement = position - label.DefaultPosition;
         var alongShift = displacement.Dot(label.Along);
         var offset = Math.Abs(displacement.Dot(label.Normal));
         bool moved = offset > LabelLayoutConfig.GeometryToleranceFt || Math.Abs(alongShift) > LabelLayoutConfig.GeometryToleranceFt;
         string candidateKey = Key(side, row, step, alongShift);
         double distance = LabelLayoutConfig.DistanceFromDefault(alongShift, offset, label.AlongPitch, label.RowPitch);
-        return new LabelCandidate(position, box, label.Origin, elbow, end, moved, alongShift, row, step, side, textKey, candidateKey, DistanceFromDefault: distance, AgainstPreferred: AgainstPreferred(sign, preferred), OutOfRoom: outOfRoom);
+        return new LabelCandidate(position, frame, label.Origin, elbow, end, moved, alongShift, row, step, side, textKey, candidateKey, DistanceFromDefault: distance, AgainstPreferred: AgainstPreferred(sign, preferred), OutOfRoom: outOfRoom);
     }
 
     internal static string TextKey(LayoutLabel label)

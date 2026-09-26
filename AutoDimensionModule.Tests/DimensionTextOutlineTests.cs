@@ -23,15 +23,15 @@ public sealed class DimensionTextOutlineTests
     }
 
     [Fact]
-    public void RotatedOutlineSwapsExtentsSoCollisionBoxStaysAxisAligned()
+    public void RotatedOutlineSwapsExtentsOfItsBounds()
     {
         var metrics = new TextGlyphMetrics(8, 2);
 
-        var box = metrics.CreateProxyOutline(new XYZ(10, 20, 0), XYZ.BasisY).ToOutline(5);
+        var box = metrics.CreateProxyOutline(new XYZ(10, 20, 0), XYZ.BasisY).ToQuad().Bounds;
 
-        Assert.Equal(8, box.MinimumPoint.X, 9);
-        Assert.Equal(16, box.MinimumPoint.Y, 9);
-        Assert.Equal(10, box.MaximumPoint.X, 9);
-        Assert.Equal(24, box.MaximumPoint.Y, 9);
+        Assert.Equal(8, box.MinX, 9);
+        Assert.Equal(16, box.MinY, 9);
+        Assert.Equal(10, box.MaxX, 9);
+        Assert.Equal(24, box.MaxY, 9);
     }
 }

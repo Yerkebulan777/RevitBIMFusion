@@ -13,12 +13,12 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
 {
     private readonly List<CreatedChain> _created = [];
     private readonly List<PendingText> _pending = [];
-    private readonly Dictionary<LabelPoint, IReadOnlyList<LabelBox>> _obstacles = [];
+    private readonly Dictionary<LabelPoint, IReadOnlyList<LabelQuad>> _obstacles = [];
     private readonly Dictionary<ElementId, TextGlyphMetrics> _types = [];
     private readonly Dictionary<string, PendingText> _byKey = [];
     private readonly Dictionary<LabelPoint, ElementId?> _roomAtPoint = [];
     private sealed record CreatedChain(Dimension Dimension, TextLayoutChainAxes Layout);
-    private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, IReadOnlyList<LabelBox> Obstacles, LabelCandidate Snapshot);
+    private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, IReadOnlyList<LabelQuad> Obstacles, LabelCandidate Snapshot);
 
     internal void Remember(Dimension dimension, TextLayoutChainAxes layout) => _created.Add(new CreatedChain(dimension, layout));
 
@@ -29,7 +29,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         double minLength = doc.Application.ShortCurveTolerance;
         for (int i = 0; i < _pending.Count; i++)
         {
-            DrawBox(doc, view, _pending[i].Snapshot.Box, cutZ, minLength, appearance);
+            DrawFrame(doc, view, _pending[i].Snapshot.Frame, cutZ, minLength, appearance);
         }
     }
 
@@ -72,7 +72,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         }
 
         IReadOnlyList<LayoutLabel> labels = _pending.ConvertAll(item => item.Label);
-        IReadOnlyList<IReadOnlyList<LabelBox>> obstacles = _pending.ConvertAll(item => item.Obstacles);
+        IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles = _pending.ConvertAll(item => item.Obstacles);
         return LabelBatchLayout.Run(labels, obstacles);
     }
 
@@ -188,7 +188,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
 
         XYZ along = VectorHelper.CanonicalPlanAxis(context.Along);
         XYZ normal = context.Perpendicular.IsZeroLength() ? XYZ.BasisZ.CrossProduct(along) : context.Perpendicular.Normalize();
-        IReadOnlyList<LabelBox> obstacles = CollectObstacles(along);
+        IReadOnlyList<LabelQuad> obstacles = CollectObstacles(along);
         int chainId = _pending.Count == 0 ? 0 : _pending[^1].Label.ChainId + 1;
         var alongPoint = new LabelPoint(along.X, along.Y);
         List<LabelPoint> centers = layoutSegments.ConvertAll(segment => new LabelPoint(segment.Center.X, segment.Center.Y));
@@ -312,31 +312,35 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.AppliedValidated, false, []);
     }
 
-    private IReadOnlyList<LabelBox> CollectObstacles(XYZ along)
+    private IReadOnlyList<LabelQuad> CollectObstacles(XYZ along)
     {
         var key = new LabelPoint(along.X, along.Y);
-        if (_obstacles.TryGetValue(key, out IReadOnlyList<LabelBox>? cached))
+        if (_obstacles.TryGetValue(key, out IReadOnlyList<LabelQuad>? cached))
         {
             return cached;
         }
 
-        List<Outline> outlines = hosts.CollectObstacles(along);
-        outlines.AddRange(placedTextOutlines.ConvertAll(outline => outline.ToOutline(hosts.CutElevation)));
-        List<LabelBox> boxes = outlines.ConvertAll(outline => new LabelBox(outline.MinimumPoint.X, outline.MinimumPoint.Y, outline.MaximumPoint.X, outline.MaximumPoint.Y));
-        _obstacles.Add(key, boxes);
-        return boxes;
+        List<LabelQuad> quads = hosts.CollectObstacles(along);
+        quads.AddRange(placedTextOutlines.ConvertAll(outline => outline.ToQuad()));
+        _obstacles.Add(key, quads);
+        return quads;
     }
 
-    private static void DrawBox(Document doc, ViewPlan view, LabelBox box, double cutZ, double minLength, DebugLineHelper.PlanDebugLineAppearance appearance)
+    // Рисует ту же повёрнутую рамку, по которой раскладка проверяет занятость.
+    private static void DrawFrame(Document doc, ViewPlan view, LabelQuad frame, double cutZ, double minLength, DebugLineHelper.PlanDebugLineAppearance appearance)
     {
-        var left = new XYZ(box.MinX, box.MinY, cutZ);
-        var right = new XYZ(box.MaxX, box.MinY, cutZ);
-        var topRight = new XYZ(box.MaxX, box.MaxY, cutZ);
-        var topLeft = new XYZ(box.MinX, box.MaxY, cutZ);
+        LabelPoint width = frame.Axis * frame.HalfWidth;
+        LabelPoint height = frame.Up * frame.HalfHeight;
+        XYZ left = Corner(frame.Center - width - height);
+        XYZ right = Corner(frame.Center + width - height);
+        XYZ topRight = Corner(frame.Center + width + height);
+        XYZ topLeft = Corner(frame.Center - width + height);
         DrawSegment(doc, view, left, right, minLength, appearance);
         DrawSegment(doc, view, right, topRight, minLength, appearance);
         DrawSegment(doc, view, topRight, topLeft, minLength, appearance);
         DrawSegment(doc, view, topLeft, left, minLength, appearance);
+
+        XYZ Corner(LabelPoint point) => new(point.X, point.Y, cutZ);
     }
 
     private static void DrawSegment(Document doc, ViewPlan view, XYZ start, XYZ end, double minLength, DebugLineHelper.PlanDebugLineAppearance appearance)

@@ -32,6 +32,35 @@ internal readonly record struct LabelBox(double MinX, double MinY, double MaxX, 
     internal static LabelBox Between(LabelPoint first, LabelPoint second) => new(Math.Min(first.X, second.X), Math.Min(first.Y, second.Y), Math.Max(first.X, second.X), Math.Max(first.Y, second.Y));
 }
 
+// Повёрнутый прямоугольник в плане: Axis — единичная ось ширины, Up — нормаль к ней (верх глифа).
+// Bounds (AABB) — только отбор через индекс; занятость — Intersects по разделяющим осям (SAT).
+internal readonly record struct LabelQuad(LabelPoint Center, LabelPoint Axis, double HalfWidth, double HalfHeight)
+{
+    internal LabelPoint Up => new(-Axis.Y, Axis.X);
+
+    internal LabelBox Bounds
+    {
+        get
+        {
+            double extentX = (Math.Abs(Axis.X) * HalfWidth) + (Math.Abs(Axis.Y) * HalfHeight);
+            double extentY = (Math.Abs(Axis.Y) * HalfWidth) + (Math.Abs(Axis.X) * HalfHeight);
+            return new LabelBox(Center.X - extentX, Center.Y - extentY, Center.X + extentX, Center.Y + extentY);
+        }
+    }
+
+    internal static LabelQuad FromBox(LabelBox box) =>
+        new(new LabelPoint((box.MinX + box.MaxX) / 2, (box.MinY + box.MaxY) / 2), new LabelPoint(1, 0), (box.MaxX - box.MinX) / 2, (box.MaxY - box.MinY) / 2);
+
+    // Касание и перекрытие до GeometryToleranceFt — свободно, как у LabelBox.Intersects; для осевых пар результат совпадает.
+    internal bool Intersects(LabelQuad other) =>
+        Overlaps(other, Axis) && Overlaps(other, Up) && Overlaps(other, other.Axis) && Overlaps(other, other.Up);
+
+    private bool Overlaps(LabelQuad other, LabelPoint axis) =>
+        Math.Abs((other.Center - Center).Dot(axis)) + LabelLayoutConfig.GeometryToleranceFt < Radius(axis) + other.Radius(axis);
+
+    private double Radius(LabelPoint axis) => (HalfWidth * Math.Abs(Axis.Dot(axis))) + (HalfHeight * Math.Abs(Up.Dot(axis)));
+}
+
 // Где текст ищет место: Fit — на месте; LineShort — сперва на размерной линии, затем ряды; RowShort — сразу ряды.
 internal enum LabelKind
 {
@@ -67,8 +96,9 @@ internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Len
     internal double AlongPitch => AlongPitchOverride > 0 ? AlongPitchOverride : LabelLayoutConfig.DefaultAlongPitch(Width);
 }
 
-internal sealed record LabelCandidate(LabelPoint Position, LabelBox Box, LabelPoint Origin, LabelPoint Elbow, LabelPoint End, bool HasLeader, double AlongShift, int Row, int Step = 0, int Side = 1, string TextKey = "", string CandidateKey = "", double DistanceFromDefault = 0, int AgainstPreferred = 0, int OutOfRoom = 0)
+internal sealed record LabelCandidate(LabelPoint Position, LabelQuad Frame, LabelPoint Origin, LabelPoint Elbow, LabelPoint End, bool HasLeader, double AlongShift, int Row, int Step = 0, int Side = 1, string TextKey = "", string CandidateKey = "", double DistanceFromDefault = 0, int AgainstPreferred = 0, int OutOfRoom = 0)
 {
+    internal LabelBox Box => Frame.Bounds;
     internal LabelBox Envelope => HasLeader ? Box.Union(LabelBox.Between(Origin, Elbow)).Union(LabelBox.Between(Elbow, End)) : Box;
     internal double LeaderLength => HasLeader ? (Elbow - Origin).Length + (End - Elbow).Length : 0;
 }

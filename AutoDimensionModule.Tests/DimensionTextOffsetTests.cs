@@ -20,7 +20,7 @@ public sealed class DimensionTextOffsetTests
         var metrics = new TextGlyphMetrics(3, height) { TextOffset = offset };
         var point = new XYZ(10, 20, 0);
         TextOutline outline = metrics.CreateProxyOutline(point, new XYZ(x, y, 0));
-        Outline box = outline.ToOutline(0);
+        LabelBox box = outline.ToQuad().Bounds;
         var position = new LabelPoint(point.X, point.Y);
         var along = new LabelPoint(outline.Axis.X, outline.Axis.Y);
         var normal = new LabelPoint(-along.Y, along.X);
@@ -33,19 +33,19 @@ public sealed class DimensionTextOffsetTests
         Assert.Equal(point, outline.TextPoint);
         Assert.Equal(position, candidate.Position);
         Assert.Equal(height, outline.GlyphHeight, 9);
-        Assert.Equal(box.MinimumPoint.X, candidate.Box.MinX, 9);
-        Assert.Equal(box.MinimumPoint.Y, candidate.Box.MinY, 9);
-        Assert.Equal(box.MaximumPoint.X, candidate.Box.MaxX, 9);
-        Assert.Equal(box.MaximumPoint.Y, candidate.Box.MaxY, 9);
+        Assert.Equal(box.MinX, candidate.Box.MinX, 9);
+        Assert.Equal(box.MinY, candidate.Box.MinY, 9);
+        Assert.Equal(box.MaxX, candidate.Box.MaxX, 9);
+        Assert.Equal(box.MaxY, candidate.Box.MaxY, 9);
         if (x != 0)
         {
-            Assert.Equal(20 + offset, box.MinimumPoint.Y, 9);
-            Assert.Equal(20 + offset + height, box.MaximumPoint.Y, 9);
+            Assert.Equal(20 + offset, box.MinY, 9);
+            Assert.Equal(20 + offset + height, box.MaxY, 9);
         }
         else
         {
-            Assert.Equal(10 - offset, box.MaximumPoint.X, 9);
-            Assert.Equal(10 - offset - height, box.MinimumPoint.X, 9);
+            Assert.Equal(10 - offset, box.MaxX, 9);
+            Assert.Equal(10 - offset - height, box.MinX, 9);
         }
     }
 

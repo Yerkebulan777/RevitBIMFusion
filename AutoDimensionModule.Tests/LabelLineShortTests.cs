@@ -71,7 +71,7 @@ public sealed class LabelLineShortTests
             blocked.Add(new LabelBox(box.MinX + 0.2, box.MinY + 0.2, box.MaxX - 0.2, box.MaxY - 0.2));
         }
 
-        LabelLayoutResult result = LabelBatchLayout.Run([label], [blocked]);
+        LabelLayoutResult result = LabelBatchLayout.Run([label], [blocked.ConvertAll(LabelQuad.FromBox)]);
         Assert.Equal(0, result.UnresolvedCount);
         Assert.True(result.Placements[0]!.Row >= 1);
         Assert.True(result.Placements[0]!.HasLeader);
@@ -83,7 +83,7 @@ public sealed class LabelLineShortTests
 
     private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels)
     {
-        IReadOnlyList<LabelBox> empty = [];
+        IReadOnlyList<LabelQuad> empty = [];
         return LabelBatchLayout.Run(labels, Enumerable.Repeat(empty, labels.Count).ToArray());
     }
 

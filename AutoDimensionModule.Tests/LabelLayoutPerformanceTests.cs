@@ -101,6 +101,7 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
 
     private static LabelCandidate?[] Reference(LayoutLabel[] labels, IReadOnlyList<LabelBox> walls)
     {
+        LabelQuad[] quads = [.. walls.Select(LabelQuad.FromBox)];
         LabelRole[] roles = LabelClassifier.Classify(labels);
         LabelCandidate[] defaults = labels.Select(LabelCandidates.Default).ToArray();
         int[] order = Enumerable.Range(0, labels.Length)
@@ -125,7 +126,7 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
             LabelCandidate? chosen = LabelCandidates.Enumerate(labels[i], roles[i], cache)
                 .Take(LabelLayoutConfig.MaxCandidatesPerLabel)
                 .FirstOrDefault(candidate =>
-                    !walls.Any(wall => candidate.Box.Intersects(wall))
+                    !quads.Any(wall => candidate.Frame.Intersects(wall))
                     && !placed.Any(other => LabelGeometry.Conflicts(candidate, other)));
             result[i] = chosen;
             if (chosen is not null)
@@ -136,8 +137,11 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
         return result;
     }
 
-    private static LabelLayoutResult Run(LayoutLabel[] labels, IReadOnlyList<LabelBox> walls) =>
-        LabelBatchLayout.Run(labels, Enumerable.Repeat(walls, labels.Length).ToArray());
+    private static LabelLayoutResult Run(LayoutLabel[] labels, IReadOnlyList<LabelBox> walls)
+    {
+        IReadOnlyList<LabelQuad> quads = [.. walls.Select(LabelQuad.FromBox)];
+        return LabelBatchLayout.Run(labels, Enumerable.Repeat(quads, labels.Length).ToArray());
+    }
 
     private static LayoutLabel Label(int id, double x, double y, bool fit) =>
         new(id, id, 0, fit ? 10 : 0.7, new LabelPoint(x, y), new LabelPoint(x, y), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: $"p{id}");

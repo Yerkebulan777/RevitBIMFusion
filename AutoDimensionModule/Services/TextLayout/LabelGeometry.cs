@@ -11,7 +11,7 @@ internal static class LabelGeometry
             return false;
         }
 
-        if (first.Box.Intersects(second.Box))
+        if (first.Frame.Intersects(second.Frame))
         {
             return true;
         }

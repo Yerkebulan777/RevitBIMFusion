@@ -6,15 +6,15 @@ internal static class LabelBatchLayout
 {
     private readonly record struct StackColumn(LabelCandidate Locked, int MaxRow);
 
-    private sealed class Batch(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelBox>> obstacles)
+    private sealed class Batch(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles)
     {
         internal readonly IReadOnlyList<LayoutLabel> Labels = labels;
-        internal readonly IReadOnlyList<IReadOnlyList<LabelBox>> Obstacles = obstacles;
+        internal readonly IReadOnlyList<IReadOnlyList<LabelQuad>> Obstacles = obstacles;
         internal readonly LabelCandidate[] Defaults = new LabelCandidate[labels.Count];
         internal readonly LabelCandidate? [] Placements = new LabelCandidate? [labels.Count];
         internal LabelRole[] Roles = [];
         internal readonly IReadOnlyList<LabelBox>[] ObstacleRejected = new IReadOnlyList<LabelBox>[labels.Count];
-        internal readonly Dictionary<IReadOnlyList<LabelBox>, PlanXyIndex> Indexes = [];
+        internal readonly Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex> Indexes = [];
         internal readonly Dictionary<string, LabelCandidate>[] Created = new Dictionary<string, LabelCandidate>[labels.Count];
         internal readonly Dictionary<int, StackColumn> StackColumns = [];
         internal long Checks;
@@ -22,7 +22,7 @@ internal static class LabelBatchLayout
         internal int OversizedObstacleCount;
     }
 
-    internal static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelBox>> obstacles)
+    internal static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles)
     {
         var batch = new Batch(labels, obstacles);
         if (labels.Count == 0)
@@ -62,7 +62,7 @@ internal static class LabelBatchLayout
             var index = new PlanXyIndex(LabelLayoutConfig.SpatialCellSize(batch.Labels[i].Height));
             for (int j = 0; j < boxes.Count; j++)
             {
-                index.Add(j, boxes[j].ToXy());
+                index.Add(j, boxes[j].Bounds.ToXy());
             }
 
             batch.Indexes.Add(boxes, index);
@@ -75,7 +75,7 @@ internal static class LabelBatchLayout
         var boxes = batch.Obstacles[labelIndex];
         return batch.Indexes[boxes].Visit(candidate.Box.ToXy(), id =>
         {
-            if (!boxes[id].Intersects(candidate.Box))
+            if (!boxes[id].Intersects(candidate.Frame))
             {
                 return true;
             }

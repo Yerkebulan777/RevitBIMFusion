@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Services.TextLayout;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -26,12 +27,16 @@ internal sealed class PlanHostSnapshot
         bool IsWall);
 
     private readonly PlanXyIndex _index;
+    private readonly View _view;
+    private readonly LabelQuad?[] _footprints;
 
-    private PlanHostSnapshot(IReadOnlyList<Host> hosts, double cutElevation, PlanXyIndex index)
+    private PlanHostSnapshot(IReadOnlyList<Host> hosts, double cutElevation, PlanXyIndex index, View view)
     {
         Hosts = hosts;
         CutElevation = cutElevation;
         _index = index;
+        _view = view;
+        _footprints = new LabelQuad?[hosts.Count];
     }
 
     internal IReadOnlyList<Host> Hosts { get; }
@@ -82,7 +87,7 @@ internal sealed class PlanHostSnapshot
                     section.MaximumPoint.Y));
         }
 
-        return new PlanHostSnapshot(hosts, cutElevation, index);
+        return new PlanHostSnapshot(hosts, cutElevation, index, view);
     }
 
     // Id: пересечение Outline-полосы 150 мм во все стороны. Колонна — только Outline;
@@ -123,20 +128,91 @@ internal sealed class PlanHostSnapshot
             index => visitor(Hosts[index]));
     }
 
-    internal List<Outline> CollectObstacles(XYZ dimensionDirection)
+    internal List<LabelQuad> CollectObstacles(XYZ dimensionDirection)
     {
-        var outlines = new List<Outline>();
-        foreach (Host host in Hosts)
+        var quads = new List<LabelQuad>();
+        for (int i = 0; i < Hosts.Count; i++)
         {
+            Host host = Hosts[i];
             if (host.IsWall && !Participates(host, dimensionDirection))
             {
                 continue;
             }
 
-            outlines.Add(host.Section);
+            // WHY: рамка по геометрии вида — лениво: только препятствия раскладки, и только один раз на хост.
+            _footprints[i] ??= Footprint(host, _view);
+            quads.Add(_footprints[i]!.Value);
         }
 
-        return outlines;
+        return quads;
+    }
+
+    // Препятствие текста. Осевые стена и колонна — Section: их AABB и есть рамка. Повёрнутые — рамка по своей оси
+    // из геометрии вида: AABB диагонали занял бы весь угол плана. Дуга и наклонная колонна — Section.
+    private static LabelQuad Footprint(Host host, View view)
+    {
+        Outline section = host.Section;
+        LabelQuad bounds = LabelQuad.FromBox(new LabelBox(section.MinimumPoint.X, section.MinimumPoint.Y, section.MaximumPoint.X, section.MaximumPoint.Y));
+        Element element = view.Document.GetElement(host.Id);
+        XYZ? direction = element switch
+        {
+            Wall => (host.LocationCurve as Line)?.Direction,
+            FamilyInstance column when host.LocationCurve is null => column.GetTransform().BasisX,
+            _ => null,
+        };
+        if (direction is null || Math.Abs(direction.X) < 1e-9 || Math.Abs(direction.Y) < 1e-9)
+        {
+            return bounds;
+        }
+
+        XYZ axis = new XYZ(direction.X, direction.Y, 0).Normalize();
+        XYZ up = new(-axis.Y, axis.X, 0);
+        double minAlong = double.PositiveInfinity;
+        double maxAlong = double.NegativeInfinity;
+        double minUp = double.PositiveInfinity;
+        double maxUp = double.NegativeInfinity;
+        using Options options = new() { View = view };
+        using GeometryElement? geometry = element.get_Geometry(options);
+        foreach (XYZ point in Points(geometry))
+        {
+            double along = point.DotProduct(axis);
+            double across = point.DotProduct(up);
+            minAlong = Math.Min(minAlong, along);
+            maxAlong = Math.Max(maxAlong, along);
+            minUp = Math.Min(minUp, across);
+            maxUp = Math.Max(maxUp, across);
+        }
+
+        if (minAlong > maxAlong)
+        {
+            return bounds;
+        }
+
+        XYZ center = (axis * ((minAlong + maxAlong) / 2)) + (up * ((minUp + maxUp) / 2));
+        return new LabelQuad(new LabelPoint(center.X, center.Y), new LabelPoint(axis.X, axis.Y), (maxAlong - minAlong) / 2, (maxUp - minUp) / 2);
+    }
+
+    private static IEnumerable<XYZ> Points(GeometryElement? geometry)
+    {
+        if (geometry is null)
+        {
+            yield break;
+        }
+
+        foreach (GeometryObject item in geometry)
+        {
+            IEnumerable<XYZ> points = item switch
+            {
+                Solid solid => solid.Edges.Cast<Edge>().SelectMany(edge => edge.Tessellate()),
+                Curve curve => curve.Tessellate(),
+                GeometryInstance instance => Points(instance.GetInstanceGeometry()),
+                _ => [],
+            };
+            foreach (XYZ point in points)
+            {
+                yield return point;
+            }
+        }
     }
 
     private static bool Hits(Host host, Outline area, XYZ lineDirection) =>

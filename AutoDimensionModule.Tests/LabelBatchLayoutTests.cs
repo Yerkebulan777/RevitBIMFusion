@@ -60,7 +60,7 @@ public class LabelBatchLayoutTests
         LayoutLabel free = Label(1, 10000, 0, 0.7);
         var result = LabelBatchLayout.Run(
             [blocked, free],
-            [[new LabelBox(-500, -500, 500, 500)], []]);
+            [[LabelQuad.FromBox(new LabelBox(-500, -500, 500, 500))], []]);
         Assert.Null(result.Placements[0]);
         Assert.NotNull(result.Placements[1]);
         Assert.True(result.Placements[1]!.HasLeader);
@@ -82,7 +82,7 @@ public class LabelBatchLayoutTests
 
     private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels)
     {
-        IReadOnlyList<LabelBox> empty = [];
+        IReadOnlyList<LabelQuad> empty = [];
         return LabelBatchLayout.Run(labels, Enumerable.Repeat(empty, labels.Count).ToArray());
     }
 

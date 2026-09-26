@@ -29,21 +29,6 @@ internal readonly record struct TextOutline(XYZ TextPoint, XYZ Along, double Wid
     internal double GlyphHeight => Height - (2 * BottomOffset);
     internal XYZ Center => TextPoint + (Up * (TextOffset + (GlyphHeight / 2)));
 
-    // AABB повёрнутого прямоугольника на Cut Plane: |axis| и |perp| = (|x|,|y|) / (|y|,|x|).
-    internal Outline ToOutline(double cutZ)
-    {
-        XYZ axis = Axis;
-        XYZ center = Center;
-        double halfWidth = Width / 2;
-        double halfHeight = Height / 2;
-        double absX = Math.Abs(axis.X);
-        double absY = Math.Abs(axis.Y);
-        double extentX = (absX * halfWidth) + (absY * halfHeight);
-        double extentY = (absY * halfWidth) + (absX * halfHeight);
-        double minX = center.X - extentX;
-        double minY = center.Y - extentY;
-        double maxX = center.X + extentX;
-        double maxY = center.Y + extentY;
-        return PlanOutline.FromXy(minX, minY, maxX, maxY, cutZ);
-    }
+    // Повёрнутая рамка в плане — препятствие раскладки без раздутия до AABB.
+    internal LabelQuad ToQuad() => new(new LabelPoint(Center.X, Center.Y), new LabelPoint(Axis.X, Axis.Y), Width / 2, Height / 2);
 }

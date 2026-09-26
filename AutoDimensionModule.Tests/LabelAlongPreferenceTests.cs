@@ -160,15 +160,15 @@ public sealed class LabelAlongPreferenceTests
             Label(1, 1, 10.35, 0.7),
             Label(2, 2, 18.7, 16),
         ];
-        IReadOnlyList<LabelBox> empty = [];
-        LabelLayoutResult result = LabelBatchLayout.Run(chain, [empty, obstacles, empty]);
+        IReadOnlyList<LabelQuad> empty = [];
+        LabelLayoutResult result = LabelBatchLayout.Run(chain, [empty, [.. obstacles.Select(LabelQuad.FromBox)], empty]);
         Assert.Equal(0, result.UnresolvedCount);
         return result.Placements[1]!;
     }
 
     private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels)
     {
-        IReadOnlyList<LabelBox> empty = [];
+        IReadOnlyList<LabelQuad> empty = [];
         return LabelBatchLayout.Run(labels, Enumerable.Repeat(empty, labels.Count).ToArray());
     }
 }

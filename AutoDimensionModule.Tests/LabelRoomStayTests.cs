@@ -59,7 +59,7 @@ public sealed class LabelRoomStayTests
 
     private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels)
     {
-        IReadOnlyList<LabelBox> empty = [];
+        IReadOnlyList<LabelQuad> empty = [];
         return LabelBatchLayout.Run(labels, Enumerable.Repeat(empty, labels.Count).ToArray());
     }
 }
