@@ -6,6 +6,9 @@ internal readonly record struct LabelMetrics(double Height, double Width, double
 
 internal readonly record struct LabelShiftSteps(double Along, double RowPitch);
 
+/// <summary>Видимый текст размера: число символов и признак ValueOverride.</summary>
+internal readonly record struct VisibleText(int CharCount, bool Overridden = false);
+
 internal static class LabelLayoutConfig
 {
     internal const double FontAspectRatio = 0.65;
@@ -53,15 +56,18 @@ internal static class LabelLayoutConfig
     }
 
     // WHY: префикс, суффикс и ValueOverride — только если заданы (не пустые); ValueOverride заменяет значение. Значение не прочиталось — 0.
-    internal static int VisibleCharCount(string? valueString, string? prefix, string? suffix, string? valueOverride)
+    internal static VisibleText ReadVisibleText(string? valueString, string? prefix, string? suffix, string? valueOverride)
     {
-        int value = valueOverride is { Length: > 0 } ? valueOverride.Length : valueString?.Length ?? 0;
-        return value == 0 ? 0 : value + (prefix?.Length ?? 0) + (suffix?.Length ?? 0);
+        bool overridden = valueOverride is { Length: > 0 };
+        int value = overridden ? valueOverride!.Length : valueString?.Length ?? 0;
+        return value == 0 ? default : new VisibleText(value + (prefix?.Length ?? 0) + (suffix?.Length ?? 0), overridden);
     }
 
-    // WHY: эталон по длине видимого текста — от 2 («50») до 5 («12000») символов; длиннее — 5, неизвестная длина (0) — прежние 3.
-    internal static double SampleChars(int charCount) =>
-        charCount <= 0 ? SampleCharCount : Math.Min(Math.Max(charCount, 2), 5);
+    // WHY: ValueOverride — эталон по точной длине текста; иначе от 2 («50») до 5 («12000») символов, длиннее — 5; неизвестная длина (0) — прежние 3.
+    internal static double SampleChars(VisibleText text) =>
+        text.CharCount <= 0 ? SampleCharCount
+        : text.Overridden ? text.CharCount
+        : Math.Min(Math.Max(text.CharCount, 2), 5);
 
     internal static LabelMetrics CreateMetrics(double glyphHeight, double widthFactor = 1)
     {

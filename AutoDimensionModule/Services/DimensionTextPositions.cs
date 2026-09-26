@@ -37,7 +37,7 @@ internal static class DimensionTextPositions
             }
 
             XYZ segmentCenter = new(position.X, position.Y, cutZ);
-            segments.Add(new TextLayoutSegment(segment.Value.Value, segmentCenter, ReadCharCount(dimension, segment)));
+            segments.Add(new TextLayoutSegment(segment.Value.Value, segmentCenter, ReadVisibleText(dimension, segment)));
             handles.Add(segment);
         }
 
@@ -55,22 +55,22 @@ internal static class DimensionTextPositions
         }
 
         XYZ wholeCenter = new(whole.X, whole.Y, cutZ);
-        segments.Add(new TextLayoutSegment(dimension.Value.Value, wholeCenter, ReadCharCount(dimension, segment: null)));
+        segments.Add(new TextLayoutSegment(dimension.Value.Value, wholeCenter, ReadVisibleText(dimension, segment: null)));
         handles.Add(null);
         return true;
     }
 
-    internal static int ReadCharCount(Dimension dimension, DimensionSegment? segment)
+    internal static VisibleText ReadVisibleText(Dimension dimension, DimensionSegment? segment)
     {
         try
         {
             return segment is not null
-                ? LabelLayoutConfig.VisibleCharCount(segment.ValueString, segment.Prefix, segment.Suffix, segment.ValueOverride)
-                : LabelLayoutConfig.VisibleCharCount(dimension.ValueString, dimension.Prefix, dimension.Suffix, dimension.ValueOverride);
+                ? LabelLayoutConfig.ReadVisibleText(segment.ValueString, segment.Prefix, segment.Suffix, segment.ValueOverride)
+                : LabelLayoutConfig.ReadVisibleText(dimension.ValueString, dimension.Prefix, dimension.Suffix, dimension.ValueOverride);
         }
         catch (Exception ex) when (ex is InvalidOperationException or Autodesk.Revit.Exceptions.InvalidOperationException)
         {
-            return 0;
+            return default;
         }
     }
 }

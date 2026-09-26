@@ -203,7 +203,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         {
             int index = order[sequence];
             DimensionSegment? segment = handles[index];
-            TextGlyphMetrics metrics = Resolve(dimension).ForChars(layoutSegments[index].CharCount);
+            TextGlyphMetrics metrics = Resolve(dimension).ForText(layoutSegments[index].Text);
             XYZ origin = segment is null ? dimension.Origin : segment.Origin;
             LabelShiftSteps shifts = metrics.ShiftSteps;
             ElementId? home = RoomAt(document, centers[index]);
@@ -222,7 +222,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
                 chainKey,
                 shifts.RowPitch,
                 shifts.Along,
-                layoutSegments[index].CharCount)
+                layoutSegments[index].Text.CharCount)
             {
                 TextOffset = metrics.TextOffset,
                 StaysInRoom = home is null ? null : point => RoomAt(document, point) == home,

@@ -37,19 +37,24 @@ public sealed class LabelLayoutMetricsTests
     }
 
     [Theory]
-    [InlineData(0, 3)]
-    [InlineData(1, 2)]
-    [InlineData(2, 2)]
-    [InlineData(3, 3)]
-    [InlineData(4, 4)]
-    [InlineData(5, 5)]
-    [InlineData(7, 5)]
-    public void ReferenceWidthAdaptsToValueLength(int charCount, double sampleChars)
+    [InlineData(0, false, 3)]
+    [InlineData(1, false, 2)]
+    [InlineData(2, false, 2)]
+    [InlineData(3, false, 3)]
+    [InlineData(4, false, 4)]
+    [InlineData(5, false, 5)]
+    [InlineData(7, false, 5)]
+    [InlineData(1, true, 1)]
+    [InlineData(2, true, 2)]
+    [InlineData(7, true, 7)]
+    [InlineData(12, true, 12)]
+    public void ReferenceWidthAdaptsToValueLength(int charCount, bool overridden, double sampleChars)
     {
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 2);
         var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height, metrics.BottomOffset) { TextOffset = 0.6 };
-        TextGlyphMetrics adapted = glyphs.ForChars(charCount);
-        Assert.Equal(sampleChars, LabelLayoutConfig.SampleChars(charCount), 9);
+        var text = new VisibleText(charCount, overridden);
+        TextGlyphMetrics adapted = glyphs.ForText(text);
+        Assert.Equal(sampleChars, LabelLayoutConfig.SampleChars(text), 9);
         Assert.Equal(2 * LabelLayoutConfig.FontAspectRatio * sampleChars, adapted.Width, 9);
         Assert.Equal(glyphs.Height, adapted.Height, 9);
         Assert.Equal(glyphs.TextOffset, adapted.TextOffset, 9);

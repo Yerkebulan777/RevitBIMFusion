@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
+using AutoDimensionModule.Services.TextLayout;
 using GeometryUtils;
 using Nice3point.Revit.Extensions;
 
@@ -53,8 +54,8 @@ internal static class ExistingLinearDimensionPolicy
             if (DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
             {
                 XYZ point = new(position.X, position.Y, PlanDimensionSettings.CutZ);
-                int charCount = DimensionTextPositions.ReadCharCount(dimension, segment);
-                outlines.Add(glyphMetrics.ForChars(charCount).CreateProxyOutline(point, outlineAlong));
+                VisibleText text = DimensionTextPositions.ReadVisibleText(dimension, segment);
+                outlines.Add(glyphMetrics.ForText(text).CreateProxyOutline(point, outlineAlong));
             }
         }
 
