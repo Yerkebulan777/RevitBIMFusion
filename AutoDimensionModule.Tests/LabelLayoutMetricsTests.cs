@@ -54,7 +54,7 @@ public sealed class LabelLayoutMetricsTests
         var text = new VisibleText(charCount, overridden);
         TextGlyphMetrics adapted = glyphs.ForText(text);
         Assert.Equal(sampleChars, LabelLayoutConfig.SampleChars(text), 9);
-        Assert.Equal(2 * LabelLayoutConfig.FontAspectRatio * sampleChars, adapted.Width, 9);
+        Assert.Equal((2 * LabelLayoutConfig.FontAspectRatio * sampleChars) + (2 * 2 * LabelLayoutConfig.ReferencePadFactor), adapted.Width, 9);
         Assert.Equal(glyphs.Height, adapted.Height, 9);
         Assert.Equal(glyphs.TextOffset, adapted.TextOffset, 9);
         Assert.Equal(LabelLayoutConfig.InnerAlongStep(adapted.Width), adapted.ShiftSteps.Along, 9);
