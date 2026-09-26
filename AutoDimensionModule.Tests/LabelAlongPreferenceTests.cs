@@ -6,7 +6,7 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelAlongPreferenceTests
 {
     [Fact]
-    public void ShortsNextToTheChainStartShiftTowardTheStart()
+    public void GroupAtTheChainStartSplitsFromItsCenter()
     {
         LayoutLabel[] chain =
         [
@@ -17,11 +17,11 @@ public sealed class LabelAlongPreferenceTests
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
         Assert.True(result.Placements[0]!.AlongShift < 0);
-        Assert.True(result.Placements[1]!.AlongShift < 0);
+        Assert.True(result.Placements[1]!.AlongShift > 0);
     }
 
     [Fact]
-    public void MiddleGroupShiftsTowardTheEnd()
+    public void MiddleGroupSplitsFromItsCenter()
     {
         LayoutLabel[] chain =
         [
@@ -31,11 +31,63 @@ public sealed class LabelAlongPreferenceTests
             Label(3, 3, 20, 10),
         ];
         LabelRole[] roles = LabelClassifier.Classify(chain);
-        Assert.Equal(AlongEscape.Positive, roles[1].AlongPreference);
+        Assert.Equal(AlongEscape.Negative, roles[1].AlongPreference);
         Assert.Equal(AlongEscape.Positive, roles[2].AlongPreference);
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
+        Assert.True(result.Placements[1]!.AlongShift < 0);
         Assert.True(result.Placements[2]!.AlongShift > 0);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MiddleOfOddGroupWithDifferentCharsLeavesTheChainCenter(bool groupInFirstHalf)
+    {
+        AlongEscape expected = groupInFirstHalf ? AlongEscape.Negative : AlongEscape.Positive;
+        int first = groupInFirstHalf ? 1 : 3;
+        var chain = new List<LayoutLabel>();
+        for (int sequence = 0; sequence < 7; sequence++)
+        {
+            bool inGroup = sequence >= first && sequence < first + 3;
+            chain.Add(inGroup
+                ? Label(sequence, sequence, (sequence * 12) + 4, 0.7) with { CharCount = sequence - first + 2 }
+                : Label(sequence, sequence, sequence * 12, 10));
+        }
+
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.Equal(AlongEscape.Negative, roles[first].AlongPreference);
+        Assert.Equal(expected, roles[first + 1].AlongPreference);
+        Assert.Equal(AlongEscape.Positive, roles[first + 2].AlongPreference);
+        Assert.All(roles, role => Assert.Equal(0, role.StackGroupId));
+    }
+
+    [Theory]
+    [InlineData(2, 2, 3)]
+    [InlineData(3, 2, 2)]
+    public void MiddleOfOddGroupStacksWithTheSameCharNeighbor(int before, int middle, int after)
+    {
+        AlongEscape expected = before == middle ? AlongEscape.Negative : AlongEscape.Positive;
+        LayoutLabel[] chain =
+        [
+            Label(0, 0, 0, 10),
+            Label(1, 1, 8, 0.7) with { CharCount = before },
+            Label(2, 2, 8.7, 0.7) with { CharCount = middle },
+            Label(3, 3, 9.4, 0.7) with { CharCount = after },
+            Label(4, 4, 20, 10),
+        ];
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.Equal(expected, roles[2].AlongPreference);
+        int neighbor = expected == AlongEscape.Negative ? 1 : 3;
+        Assert.True(roles[2].StackGroupId > 0);
+        Assert.Equal(roles[neighbor].StackGroupId, roles[2].StackGroupId);
+
+        LabelLayoutResult result = Run(chain);
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelCandidate leader = result.Placements[neighbor]!;
+        LabelCandidate stacked = result.Placements[2]!;
+        Assert.Equal(leader.AlongShift, stacked.AlongShift, 9);
+        Assert.True(stacked.Row > leader.Row);
     }
 
     private static LayoutLabel Label(int id, int sequence, double x, double length) =>
