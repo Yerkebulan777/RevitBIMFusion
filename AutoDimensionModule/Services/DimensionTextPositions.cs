@@ -64,7 +64,9 @@ internal static class DimensionTextPositions
     {
         try
         {
-            return LabelLayoutConfig.VisibleCharCount(segment is not null ? segment.ValueString : dimension.ValueString);
+            return segment is not null
+                ? LabelLayoutConfig.VisibleCharCount(segment.ValueString, segment.Prefix, segment.Suffix, segment.ValueOverride)
+                : LabelLayoutConfig.VisibleCharCount(dimension.ValueString, dimension.Prefix, dimension.Suffix, dimension.ValueOverride);
         }
         catch (Exception ex) when (ex is InvalidOperationException or Autodesk.Revit.Exceptions.InvalidOperationException)
         {

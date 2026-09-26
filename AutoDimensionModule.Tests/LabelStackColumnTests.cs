@@ -15,6 +15,20 @@ public sealed class LabelStackColumnTests
         Assert.Equal(count, LabelLayoutConfig.VisibleCharCount(text));
     }
 
+    [Theory]
+    [InlineData("50", null, null, null, 2)]
+    [InlineData("50", "", "", "", 2)]
+    [InlineData("50", "~", null, null, 3)]
+    [InlineData("50", null, " мм", null, 5)]
+    [InlineData("50", null, null, "ВАР", 3)]
+    [InlineData("1200", null, null, "5", 1)]
+    [InlineData("50", "A", "B", "EQ", 4)]
+    [InlineData(null, "A", "B", null, 0)]
+    public void VisibleCharCountAddsOnlyPresentPrefixSuffixOverride(string? value, string? prefix, string? suffix, string? valueOverride, int count)
+    {
+        Assert.Equal(count, LabelLayoutConfig.VisibleCharCount(value, prefix, suffix, valueOverride));
+    }
+
     [Fact]
     public void ConsecutiveSameCharCountShortsShareStackGroup()
     {

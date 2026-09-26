@@ -52,7 +52,12 @@ internal static class LabelLayoutConfig
         return Math.Max(alongNorm, perpNorm);
     }
 
-    internal static int VisibleCharCount(string? valueString) => valueString?.Length ?? 0;
+    // WHY: префикс, суффикс и ValueOverride — только если заданы (не пустые); ValueOverride заменяет значение. Значение не прочиталось — 0.
+    internal static int VisibleCharCount(string? valueString, string? prefix = null, string? suffix = null, string? valueOverride = null)
+    {
+        int value = valueOverride is { Length: > 0 } ? valueOverride.Length : valueString?.Length ?? 0;
+        return value == 0 ? 0 : value + (prefix?.Length ?? 0) + (suffix?.Length ?? 0);
+    }
 
     // WHY: эталон «300» шире двузначного «50» — у текста до 2 символов эталон 2; 3+ символа и неизвестная длина (0) — прежние 3.
     internal static double SampleChars(int charCount) =>
