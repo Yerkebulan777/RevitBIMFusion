@@ -1,11 +1,11 @@
 # CommonUtils
 
-Revit-free: логи, файлы, диагностика. `HandlerRegistry` без Revit. Стиль: [`STYLEGUIDE.md`](../STYLEGUIDE.md).
+Revit-free: логи, файлы, диагностика.
 
 | Зона | Классы |
 |------|--------|
 | Commands | `HandlerRegistry` — `SetResolver` / `Resolve<T>` |
 | Paths | `DirectoryLocator` (секции PDF/DWG/NWC/IFC/DATA + `{relative}`), `PathValidator`, `PathNormalizer.SanitizeForLog` |
-| Files | `FileCleaner` (best-effort, не валит команду), `FileValidator.VerifyFileWithRetry`, `OutputFreshness`, `FileHelper` |
+| Files | `FileCleaner` (best-effort, команду не валит), `FileValidator.VerifyFileWithRetry`, `OutputFreshness`, `FileHelper` |
 | Errors | `ErrorCollector`, `ErrorFormatter` (`{path}: {category} — {reason}`), `StringHelper.BuildSheetExportName` |
-| Logging | `LogManager` → `Logs/{CommandText}/{RevitFileName} {CommandText}.log`; Worker: `ShutdownAndDiscardIfClean`, если не было ERR/FTL. `AppLogger`, `LoggerFactory`. Startup: `RevitBIMFusion.log` |
+| Logging | `LogManager`, `AppLogger`, `LoggerFactory`; путь лога — [корень](../AGENTS.md#projects). Worker: `ShutdownAndDiscardIfClean` без ERR/FTL |

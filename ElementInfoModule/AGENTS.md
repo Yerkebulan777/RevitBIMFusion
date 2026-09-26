@@ -1,5 +1,5 @@
 # ElementInfoModule
 
-> Формат текста — [`Docs/ElementInfo.md`](../Docs/ElementInfo.md). Стиль: [`STYLEGUIDE.md`](../STYLEGUIDE.md).
+> Формат текста — [`ElementInfo.md`](../Docs/ElementInfo.md).
 
-Лента: кнопка **INFO** (хост). Выделение уже есть — берётся оно; пустое — `PickObjects`, отмена без текста. В буфер попадают экземпляры категории Model с `Location` или габаритом и линии (`CurveElement`) с тем же условием. У линии в тексте есть стиль линий и длина, оба с именем параметра. Окно в конце — число элементов и число по категориям, без фразы про буфер. Сортировка и текст — `ElementInfoText` (тест в `AutoDimensionModule.Tests`). Чтение параметров — `ElementInfoReader`.
+Кнопка **INFO** (хост). Есть выделение — берётся оно; пустое — `PickObjects`, отмена без текста. В буфер — экземпляры категории Model и линии (`CurveElement`) с `Location` или габаритом; у линии ещё стиль и длина, с именем параметра. Итоговое окно — число элементов и по категориям, без фразы про буфер. Сортировка и текст — `ElementInfoText` (тест в `AutoDimensionModule.Tests`), параметры — `ElementInfoReader`.
