@@ -86,6 +86,7 @@ internal static class LabelClassifier
 
     // Группа расходится от своего центра: первая половина — к началу, вторая — к концу. Край цепочки — всегда наружу.
     // Средний нечётной группы идёт к соседу с тем же числом символов (встаёт с ним столбиком), иначе — от центра цепочки.
+    // Одиночный между длинными — вдоль линии к более длинному соседу.
     private static void ClassifyGroup(IReadOnlyList<LayoutLabel> labels, int[] order, LabelRole[] roles, Span chain, Span group)
     {
         for (int pos = group.First; pos < group.Last; pos++)
@@ -107,46 +108,49 @@ internal static class LabelClassifier
 
             if (group.Count == 1)
             {
-                AlongEscape longer = LongerNeighbor(labels, order, pos);
-                roles[idx] = new LabelRole(LabelKind.TerminalShort, longer != AlongEscape.None ? longer : MiddleToward(labels, order, pos, chain, group));
+                roles[idx] = new LabelRole(LabelKind.TerminalShort, LoneToward(labels, order, pos, chain));
                 continue;
             }
 
             AlongEscape toward = group.HalfOf(pos);
             if (toward == AlongEscape.None)
             {
-                toward = MiddleToward(labels, order, pos, chain, group);
+                toward = MiddleToward(labels, order, pos, chain);
             }
 
             roles[idx] = new LabelRole(LabelKind.InnerShort, AlongEscape.None, toward);
         }
     }
 
-    // Соседи одиночного — длинные сегменты; к более длинному, при равных — None.
-    private static AlongEscape LongerNeighbor(IReadOnlyList<LayoutLabel> labels, int[] order, int pos)
+    // Соседи одиночного — длинные сегменты: к более длинному, при равных — от центра цепочки.
+    private static AlongEscape LoneToward(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, Span chain)
     {
         double before = labels[order[pos - 1]].Length;
         double after = labels[order[pos + 1]].Length;
         if (Math.Abs(before - after) <= LabelLayoutConfig.GeometryToleranceFt)
         {
-            return AlongEscape.None;
+            return AwayFromChainCenter(chain, pos);
         }
 
         return before > after ? AlongEscape.Negative : AlongEscape.Positive;
     }
 
-    private static AlongEscape MiddleToward(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, Span chain, Span group)
+    // Средний нечётной группы (от трёх): оба соседа — в той же группе.
+    private static AlongEscape MiddleToward(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, Span chain)
     {
-        bool prevSame = pos > group.First && SameChars(labels[order[pos - 1]], labels[order[pos]]);
-        bool nextSame = pos < group.Last - 1 && SameChars(labels[order[pos + 1]], labels[order[pos]]);
+        bool prevSame = SameChars(labels[order[pos - 1]], labels[order[pos]]);
+        bool nextSame = SameChars(labels[order[pos + 1]], labels[order[pos]]);
         if (prevSame != nextSame)
         {
             return prevSame ? AlongEscape.Negative : AlongEscape.Positive;
         }
 
-        // Ровно в центре цепочки — к концу.
-        return chain.HalfOf(pos) == AlongEscape.Negative ? AlongEscape.Negative : AlongEscape.Positive;
+        return AwayFromChainCenter(chain, pos);
     }
+
+    // Ровно в центре цепочки — к концу.
+    private static AlongEscape AwayFromChainCenter(Span chain, int pos) =>
+        chain.HalfOf(pos) == AlongEscape.Negative ? AlongEscape.Negative : AlongEscape.Positive;
 
     private static bool SameChars(LayoutLabel left, LayoutLabel right) => left.CharCount > 0 && left.CharCount == right.CharCount;
 
