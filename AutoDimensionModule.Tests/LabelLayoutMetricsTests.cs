@@ -37,6 +37,7 @@ public sealed class LabelLayoutMetricsTests
     }
 
     [Theory]
+    [InlineData(-1, false, 3)]
     [InlineData(0, false, 3)]
     [InlineData(1, false, 2)]
     [InlineData(2, false, 2)]

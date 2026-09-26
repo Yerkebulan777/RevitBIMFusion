@@ -50,7 +50,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             int expected = Math.Max(1, chain.Dimension.NumberOfSegments);
             if (layoutSegments.Count < expected)
             {
-                skipped.AppendLine($"  id={chain.Dimension.Id}: пропущено {expected - layoutSegments.Count}/{expected} подписей — недоступны TextPosition или Value.");
+                skipped.AppendLine($"  id={chain.Dimension.Id}: пропущено {expected - layoutSegments.Count}/{expected} подписей — недоступны TextPosition или Value, либо пустой текст.");
             }
 
             if (!readable)

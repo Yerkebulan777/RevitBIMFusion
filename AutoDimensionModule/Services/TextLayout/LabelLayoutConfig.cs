@@ -7,7 +7,14 @@ internal readonly record struct LabelMetrics(double Height, double Width, double
 internal readonly record struct LabelShiftSteps(double Along, double RowPitch);
 
 /// <summary>Видимый текст размера: число символов и признак ValueOverride.</summary>
-internal readonly record struct VisibleText(int CharCount, bool Overridden = false);
+internal readonly record struct VisibleText(int CharCount, bool Overridden = false)
+{
+    /// <summary>Текст не прочитался — эталон прежние 3 символа.</summary>
+    internal static VisibleText Unknown => new(-1);
+
+    /// <summary>Текста нет — эталона нет.</summary>
+    internal bool IsEmpty => CharCount == 0;
+}
 
 internal static class LabelLayoutConfig
 {
@@ -55,7 +62,7 @@ internal static class LabelLayoutConfig
         return Math.Max(alongNorm, perpNorm);
     }
 
-    // WHY: префикс, суффикс и ValueOverride — только если заданы (не пустые); ValueOverride заменяет значение. Значение не прочиталось — 0.
+    // WHY: префикс, суффикс и ValueOverride — только если заданы (не пустые); ValueOverride заменяет значение. Пустое значение — 0 (эталона нет).
     internal static VisibleText ReadVisibleText(string? valueString, string? prefix, string? suffix, string? valueOverride)
     {
         bool overridden = valueOverride is { Length: > 0 };
@@ -63,7 +70,7 @@ internal static class LabelLayoutConfig
         return value == 0 ? default : new VisibleText(value + (prefix?.Length ?? 0) + (suffix?.Length ?? 0), overridden);
     }
 
-    // WHY: ValueOverride — эталон по точной длине текста; иначе от 2 («50») до 5 («12000») символов, длиннее — 5; неизвестная длина (0) — прежние 3.
+    // WHY: ValueOverride — эталон по точной длине текста; иначе от 2 («50») до 5 («12000») символов, длиннее — 5; не прочиталось — прежние 3.
     internal static double SampleChars(VisibleText text) =>
         text.CharCount <= 0 ? SampleCharCount
         : text.Overridden ? text.CharCount

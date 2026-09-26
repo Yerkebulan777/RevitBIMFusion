@@ -51,12 +51,14 @@ internal static class ExistingLinearDimensionPolicy
 
         void AddOutline(DimensionSegment? segment)
         {
-            if (DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
+            VisibleText text = DimensionTextPositions.ReadVisibleText(dimension, segment);
+            if (text.IsEmpty || !DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
             {
-                XYZ point = new(position.X, position.Y, PlanDimensionSettings.CutZ);
-                VisibleText text = DimensionTextPositions.ReadVisibleText(dimension, segment);
-                outlines.Add(glyphMetrics.ForText(text).CreateProxyOutline(point, outlineAlong));
+                return;
             }
+
+            XYZ point = new(position.X, position.Y, PlanDimensionSettings.CutZ);
+            outlines.Add(glyphMetrics.ForText(text).CreateProxyOutline(point, outlineAlong));
         }
 
         // WHY: путь выноски locked-цепочки API не отдаёт (HasLeader/полка на цепочке не подтверждены).

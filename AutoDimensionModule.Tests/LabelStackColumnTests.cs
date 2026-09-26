@@ -19,7 +19,16 @@ public sealed class LabelStackColumnTests
     [InlineData(null, "A", "B", null, 0, false)]
     public void VisibleTextAddsOnlyPresentPrefixSuffixOverride(string? value, string? prefix, string? suffix, string? valueOverride, int count, bool overridden)
     {
-        Assert.Equal(new VisibleText(count, overridden), LabelLayoutConfig.ReadVisibleText(value, prefix, suffix, valueOverride));
+        VisibleText text = LabelLayoutConfig.ReadVisibleText(value, prefix, suffix, valueOverride);
+        Assert.Equal(new VisibleText(count, overridden), text);
+        Assert.Equal(count == 0, text.IsEmpty);
+    }
+
+    [Fact]
+    public void UnknownTextIsNotEmpty()
+    {
+        Assert.False(VisibleText.Unknown.IsEmpty);
+        Assert.Equal(LabelLayoutConfig.SampleCharCount, LabelLayoutConfig.SampleChars(VisibleText.Unknown), 9);
     }
 
     [Fact]

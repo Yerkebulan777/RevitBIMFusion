@@ -36,8 +36,15 @@ internal static class DimensionTextPositions
                 continue;
             }
 
+            // WHY: пустой текст — эталона нет: не раскладывается и не препятствие.
+            VisibleText text = ReadVisibleText(dimension, segment);
+            if (text.IsEmpty)
+            {
+                continue;
+            }
+
             XYZ segmentCenter = new(position.X, position.Y, cutZ);
-            segments.Add(new TextLayoutSegment(segment.Value.Value, segmentCenter, ReadVisibleText(dimension, segment)));
+            segments.Add(new TextLayoutSegment(segment.Value.Value, segmentCenter, text));
             handles.Add(segment);
         }
 
@@ -54,8 +61,14 @@ internal static class DimensionTextPositions
             return false;
         }
 
+        VisibleText wholeText = ReadVisibleText(dimension, segment: null);
+        if (wholeText.IsEmpty)
+        {
+            return false;
+        }
+
         XYZ wholeCenter = new(whole.X, whole.Y, cutZ);
-        segments.Add(new TextLayoutSegment(dimension.Value.Value, wholeCenter, ReadVisibleText(dimension, segment: null)));
+        segments.Add(new TextLayoutSegment(dimension.Value.Value, wholeCenter, wholeText));
         handles.Add(null);
         return true;
     }
@@ -70,7 +83,7 @@ internal static class DimensionTextPositions
         }
         catch (Exception ex) when (ex is InvalidOperationException or Autodesk.Revit.Exceptions.InvalidOperationException)
         {
-            return default;
+            return VisibleText.Unknown;
         }
     }
 }
