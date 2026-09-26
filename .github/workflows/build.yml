@@ -25,8 +25,7 @@ concurrency:
 jobs:
   repository-hygiene:
     name: Repository hygiene
-    # Сборки нет — Linux: минута ubuntu дешевле windows вдвое. pwsh на раннере есть.
-    runs-on: ubuntu-latest
+    runs-on: windows-2022
     timeout-minutes: 5
 
     steps:
@@ -70,23 +69,23 @@ jobs:
         shell: pwsh
         run: |
           $version = "1.7.7"
-          $expected = "023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757"
-          $url = "https://github.com/rhysd/actionlint/releases/download/v$version/actionlint_${version}_linux_amd64.tar.gz"
+          $expected = "7f12f1801bca3d480d67aaf7774f4c2a6359a3ca8eebe382c95c10c9704aa731"
+          $url = "https://github.com/rhysd/actionlint/releases/download/v$version/actionlint_${version}_windows_amd64.zip"
 
-          Invoke-WebRequest -Uri $url -OutFile actionlint.tar.gz
+          Invoke-WebRequest -Uri $url -OutFile actionlint.zip
 
           # Из actionlint_${version}_checksums.txt того же релиза. Без проверки шаг
           # выполнял бы произвольный бинарник, полученный по сети.
-          $actual = (Get-FileHash actionlint.tar.gz -Algorithm SHA256).Hash
+          $actual = (Get-FileHash actionlint.zip -Algorithm SHA256).Hash
 
           if ($actual -ne $expected) {
             Write-Error "actionlint checksum mismatch: expected $expected, got $actual"
             exit 1
           }
 
-          tar -xzf actionlint.tar.gz actionlint
+          Expand-Archive actionlint.zip -DestinationPath actionlint-bin
 
-          ./actionlint -color
+          ./actionlint-bin/actionlint.exe -color
 
   build:
     name: Build ${{ matrix.configuration }}
