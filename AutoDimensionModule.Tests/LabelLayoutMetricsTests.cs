@@ -123,6 +123,17 @@ public sealed class LabelLayoutMetricsTests
         double glyphBottom = 20 + (glyphHeight * LabelLayoutConfig.TextLineGapHeightFactor);
         Assert.Equal(glyphBottom - metrics.BottomOffset, box.MinimumPoint.Y, 9);
         Assert.Equal(glyphBottom + glyphHeight + metrics.BottomOffset, box.MaximumPoint.Y, 9);
+
+        var position = new LabelPoint(10, 20);
+        var label = new LayoutLabel(0, 0, 0, 1, position, position, new LabelPoint(1, 0), new LabelPoint(0, 1), metrics.Width, metrics.Height, metrics.BottomOffset)
+        {
+            TextOffset = glyphs.TextOffset,
+        };
+        LabelBox collision = LabelCandidates.Default(label).Box;
+        Assert.Equal(box.MinimumPoint.X, collision.MinX, 9);
+        Assert.Equal(box.MinimumPoint.Y, collision.MinY, 9);
+        Assert.Equal(box.MaximumPoint.X, collision.MaxX, 9);
+        Assert.Equal(box.MaximumPoint.Y, collision.MaxY, 9);
     }
 
     [Fact]

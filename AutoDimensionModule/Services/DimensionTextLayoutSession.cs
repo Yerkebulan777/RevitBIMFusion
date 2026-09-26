@@ -30,22 +30,9 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         Document doc = view.Document;
         double cutZ = hosts.CutElevation;
         double minLength = doc.Application.ShortCurveTolerance;
-        var segments = new List<TextLayoutSegment>();
-        for (int i = 0; i < _created.Count; i++)
+        for (int i = 0; i < _pending.Count; i++)
         {
-            CreatedChain chain = _created[i];
-            segments.Clear();
-            if (!DimensionTextPositions.TryReadLayoutSegments(chain.Dimension, segments, handles: null))
-            {
-                continue;
-            }
-
-            TextGlyphMetrics metrics = Resolve(chain.Dimension);
-            for (int index = 0; index < segments.Count; index++)
-            {
-                Outline box = metrics.CreateProxyOutline(segments[index].Center, chain.Layout.Along).ToOutline(cutZ);
-                DrawBox(doc, view, box, cutZ, minLength, appearance);
-            }
+            DrawBox(doc, view, _pending[i].Snapshot.Box, cutZ, minLength, appearance);
         }
     }
 
@@ -346,14 +333,12 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         return boxes;
     }
 
-    private static void DrawBox(Document doc, ViewPlan view, Outline box, double cutZ, double minLength, DebugLineHelper.PlanDebugLineAppearance appearance)
+    private static void DrawBox(Document doc, ViewPlan view, LabelBox box, double cutZ, double minLength, DebugLineHelper.PlanDebugLineAppearance appearance)
     {
-        XYZ min = box.MinimumPoint;
-        XYZ max = box.MaximumPoint;
-        var left = new XYZ(min.X, min.Y, cutZ);
-        var right = new XYZ(max.X, min.Y, cutZ);
-        var topRight = new XYZ(max.X, max.Y, cutZ);
-        var topLeft = new XYZ(min.X, max.Y, cutZ);
+        var left = new XYZ(box.MinX, box.MinY, cutZ);
+        var right = new XYZ(box.MaxX, box.MinY, cutZ);
+        var topRight = new XYZ(box.MaxX, box.MaxY, cutZ);
+        var topLeft = new XYZ(box.MinX, box.MaxY, cutZ);
         DrawSegment(doc, view, left, right, minLength, appearance);
         DrawSegment(doc, view, right, topRight, minLength, appearance);
         DrawSegment(doc, view, topRight, topLeft, minLength, appearance);

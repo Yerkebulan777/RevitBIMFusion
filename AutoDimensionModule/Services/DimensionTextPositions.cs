@@ -24,7 +24,7 @@ internal static class DimensionTextPositions
     internal static bool TryReadLayoutSegments(
         Dimension dimension,
         List<TextLayoutSegment> segments,
-        List<DimensionSegment?>? handles)
+        List<DimensionSegment?> handles)
     {
         double cutZ = PlanDimensionSettings.CutZ;
         bool anySegment = false;
@@ -38,7 +38,7 @@ internal static class DimensionTextPositions
 
             XYZ segmentCenter = new(position.X, position.Y, cutZ);
             segments.Add(new TextLayoutSegment(segment.Value.Value, segmentCenter, ReadCharCount(dimension, segment)));
-            handles?.Add(segment);
+            handles.Add(segment);
         }
 
         if (segments.Count > 0)
@@ -56,7 +56,7 @@ internal static class DimensionTextPositions
 
         XYZ wholeCenter = new(whole.X, whole.Y, cutZ);
         segments.Add(new TextLayoutSegment(dimension.Value.Value, wholeCenter, ReadCharCount(dimension, segment: null)));
-        handles?.Add(null);
+        handles.Add(null);
         return true;
     }
 

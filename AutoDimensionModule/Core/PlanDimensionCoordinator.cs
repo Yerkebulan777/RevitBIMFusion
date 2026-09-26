@@ -165,12 +165,12 @@ public static class PlanDimensionCoordinator
                         _ = DimensionRunProfile.Time(
                             "PlanLineDimensioner",
                             () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines));
+                        DimensionRunProfile.Time("text.Snapshot", session.Snapshot);
                         DebugLineHelper.PlanDebugLineAppearance text = DimLineJournal.StageAppearance(view, DimLineStyles.Text);
                         session.DrawTextContours(view, text);
                         return session;
                     }));
 
-                DimensionRunProfile.Time("text.Snapshot", layout.Snapshot);
                 LabelLayoutResult solved = DimensionRunProfile.Time("text.Solve", layout.Solve);
                 layoutResult = DimensionRunProfile.Time(
                     "text.Apply",
