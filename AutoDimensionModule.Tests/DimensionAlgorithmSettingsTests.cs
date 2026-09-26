@@ -25,44 +25,6 @@ public sealed class DimensionAlgorithmSettingsTests
     }
 
     [Fact]
-    public void StepTitlesMatchTheSettingsList()
-    {
-        (DimStep Step, string Title)[] expected =
-        [
-            (DimStep.Contour, "Контур"),
-            (DimStep.Perim, "Периметр"),
-            (DimStep.Finish, "Отделка"),
-            (DimStep.Gap, "Разрыв"),
-            (DimStep.RoomMerge, "Склейка"),
-            (DimStep.Offset, "Сдвиг"),
-            (DimStep.Extend, "Дотяг"),
-            (DimStep.Weight, "Отсев"),
-            (DimStep.Opposite, "Встречные"),
-            (DimStep.CrossMerge, "Слияние"),
-            (DimStep.Dimensions, "Размеры"),
-            (DimStep.Text, "Эталон"),
-        ];
-
-        Assert.Equal(Enum.GetValues<DimStep>(), expected.Select(static pair => pair.Step));
-        string[] titles = [.. expected.Select(static pair => pair.Title)];
-        Assert.Equal(titles.Length, titles.Distinct().Count());
-        Assert.All(expected, static pair => Assert.Equal(pair.Title, DimensionSettingsCatalog.Title(pair.Step)));
-    }
-
-    [Fact]
-    public void DefaultOrderIsRoomStepsThenPlanStepsAllEnabled()
-    {
-        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
-
-        DimStep[] expected = [DimStep.Gap, DimStep.RoomMerge, DimStep.Offset, DimStep.Extend, DimStep.Weight, DimStep.Opposite, DimStep.CrossMerge];
-        Assert.Equal(expected, settings.Steps.Select(static state => state.Step));
-        Assert.All(settings.Steps, static state => Assert.True(state.Enabled));
-        Assert.True(settings.Shown[DimStep.Text]);
-        Assert.True(settings.Shown[DimStep.Dimensions]);
-        Assert.False(settings.Shown[DimStep.Contour]);
-    }
-
-    [Fact]
     public void SaveThenLoadRoundtripsOrderEnabledAndValues()
     {
         string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");

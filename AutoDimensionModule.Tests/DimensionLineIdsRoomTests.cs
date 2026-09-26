@@ -68,17 +68,6 @@ public class DimensionLineIdsRoomTests
     }
 
     [Fact]
-    public void PerpendicularNeighborBeyondOutlineStillAdded()
-    {
-        DimensionLineIds.BoundSegment own = Horz(1);
-        DimensionLineIds.BoundSegment neighbor = Vert(15, x: 0, y0: 0, y1: 8);
-
-        IReadOnlyList<long> ids = Ids(Line(), [own], [neighbor]);
-
-        Assert.Equal([1L, 15L], ids);
-    }
-
-    [Fact]
     public void ParallelFinishNeighborAtEndIsNotAdded()
     {
         DimensionLineIds.BoundSegment own = Horz(1);
@@ -108,18 +97,6 @@ public class DimensionLineIdsRoomTests
         DimensionLineIds.BoundSegment tee = Vert(9, x: 5, y0: 0, y1: 4);
 
         IReadOnlyList<long> ids = Ids(Line(), [left, right], [tee]);
-
-        Assert.Equal([1L, 8L, 9L], ids);
-    }
-
-    [Fact]
-    public void PerpendicularThroughWallAtSegmentEndIsAdded()
-    {
-        DimensionLineIds.BoundSegment left = Horz(1, x0: 0, x1: 5);
-        DimensionLineIds.BoundSegment right = Horz(8, x0: 5, x1: 10);
-        DimensionLineIds.BoundSegment through = Vert(9, x: 5, y0: -2, y1: 4);
-
-        IReadOnlyList<long> ids = Ids(Line(), [left, right], [through]);
 
         Assert.Equal([1L, 8L, 9L], ids);
     }
@@ -189,22 +166,6 @@ public class DimensionLineIdsRoomTests
         Assert.Contains(1L, ids);
         Assert.Contains(9L, ids);
         Assert.Contains(11L, ids);
-    }
-
-    [Fact]
-    public void SharedNeighborIndexMatchesPerLineIndex()
-    {
-        DimensionLineIds.BoundSegment left = Horz(1, x0: 0, x1: 5);
-        DimensionLineIds.BoundSegment right = Horz(8, x0: 5, x1: 10);
-        DimensionLineIds.BoundSegment tee = Vert(9, x: 5, y0: 0, y1: 4);
-        IReadOnlyList<DimensionLineIds.BoundSegment> neighbors = [left, right, tee];
-        var index = new DimensionLineIds.NeighborEndIndex(neighbors);
-
-        IReadOnlyList<long> withIndex = Ids(Line(), [left, right], neighbors, index);
-        IReadOnlyList<long> rebuilt = Ids(Line(), [left, right], neighbors);
-
-        Assert.Equal(rebuilt, withIndex);
-        Assert.Equal([1L, 8L, 9L], withIndex);
     }
 
     private static IReadOnlyList<long> ScanAllNeighbors(

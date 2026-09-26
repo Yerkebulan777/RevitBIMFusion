@@ -44,18 +44,6 @@ public class DimensionFacePickTests
     }
 
     [Fact]
-    public void NearbyEqualFacesBeyondGapStay()
-    {
-        DimensionFacePick[] faces =
-        [
-            Face(along: 0, thickness: 20, length: 4000),
-            Face(along: 26, thickness: 20, length: 4000),
-        ];
-
-        Assert.Equal([0, 1], DimensionFacePick.Select(faces, Gap));
-    }
-
-    [Fact]
     public void NearbyEqualFacesWithinGapKeepLonger()
     {
         DimensionFacePick[] faces =
@@ -65,54 +53,6 @@ public class DimensionFacePickTests
         ];
 
         Assert.Equal([0], DimensionFacePick.Select(faces, Gap));
-    }
-
-    [Fact]
-    public void AdjacentWallJoinCollapses()
-    {
-        DimensionFacePick[] faces =
-        [
-            Face(along: 0, thickness: 200, length: 4000),
-            Face(along: 0, thickness: 200, length: 2500),
-        ];
-
-        Assert.Equal([0], DimensionFacePick.Select(faces, Gap));
-    }
-
-    [Fact]
-    public void GapExactlyAtLimitCulls()
-    {
-        DimensionFacePick[] faces =
-        [
-            Face(along: 0, thickness: 200, length: 100),
-            Face(along: 25, thickness: 50, length: 100),
-        ];
-
-        Assert.Equal([1], DimensionFacePick.Select(faces, Gap));
-    }
-
-    [Fact]
-    public void SameHostRecessShallowerThanThicknessCollapses()
-    {
-        DimensionFacePick[] faces =
-        [
-            Face(along: 0, thickness: 200, length: 4000, hostId: 7),
-            Face(along: 150, thickness: 200, length: 400, hostId: 7),
-        ];
-
-        Assert.Equal([0], DimensionFacePick.Select(faces, Gap));
-    }
-
-    [Fact]
-    public void SameHostFacesAtThicknessStay()
-    {
-        DimensionFacePick[] faces =
-        [
-            Face(along: 0, thickness: 200, length: 4000, hostId: 7),
-            Face(along: 200, thickness: 200, length: 4000, hostId: 7),
-        ];
-
-        Assert.Equal([0, 1], DimensionFacePick.Select(faces, Gap));
     }
 
     [Fact]

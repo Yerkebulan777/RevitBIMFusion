@@ -68,24 +68,6 @@ public class PerimeterFacadePackTests
     }
 
     [Fact]
-    public void FiveStackedWythesAreAddedInOrder()
-    {
-        int max = DimensionThresholds.PerimeterFacadeMaxWythes;
-        PerimeterFacadePack.Capsule[] layers = Enumerable.Range(0, max)
-            .Select(i => Layer(i + 1, i))
-            .ToArray();
-
-        IReadOnlyList<(long Id, long ExposedId)> added = Expand([1], layers);
-
-        Assert.Equal(max - 1, added.Count);
-        for (int i = 0; i < added.Count; i++)
-        {
-            Assert.Equal(i + 2, added[i].Id);
-            Assert.Equal(i + 1, added[i].ExposedId);
-        }
-    }
-
-    [Fact]
     public void SixthStackedWytheIsNotAdded()
     {
         int max = DimensionThresholds.PerimeterFacadeMaxWythes;
@@ -95,8 +77,13 @@ public class PerimeterFacadePackTests
 
         IReadOnlyList<(long Id, long ExposedId)> added = Expand([1], layers);
 
+        // Слои 2…max по порядку, каждый от предыдущего; max + 1 за пределом пакета.
         Assert.Equal(max - 1, added.Count);
-        Assert.DoesNotContain(added, pair => pair.Id == max + 1);
+        for (int i = 0; i < added.Count; i++)
+        {
+            Assert.Equal(i + 2, added[i].Id);
+            Assert.Equal(i + 1, added[i].ExposedId);
+        }
     }
 
     [Fact]

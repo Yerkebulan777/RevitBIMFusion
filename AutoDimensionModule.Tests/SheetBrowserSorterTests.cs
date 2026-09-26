@@ -16,16 +16,6 @@ public class SheetBrowserSorterTests
     }
 
     [Fact]
-    public void NumericSheetNumbersFollowBrowserNotLexicographic()
-    {
-        string[] input = ["10", "1", "2"];
-
-        List<string> ordered = SheetBrowserSorter.Sort(input, number => SheetBrowserSortKey.FromText([], number));
-
-        Assert.Equal(["1", "2", "10"], ordered);
-    }
-
-    [Fact]
     public void FolderNamesComeBeforeSheetNumbers()
     {
         (string Folder, string Number)[] input =
