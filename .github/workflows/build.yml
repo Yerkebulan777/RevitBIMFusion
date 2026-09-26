@@ -1,10 +1,18 @@
 name: Build
 
+# Коммиты только с документацией CI не запускают — экономия минут Actions (приватный репозиторий).
+# Ручной запуск (workflow_dispatch) фильтр не учитывает.
 on:
   push:
     branches: [master]
+    paths-ignore:
+      - '**/*.md'
+      - 'Docs/**'
   pull_request:
     branches: [master]
+    paths-ignore:
+      - '**/*.md'
+      - 'Docs/**'
   workflow_dispatch:
 
 permissions:
@@ -17,7 +25,8 @@ concurrency:
 jobs:
   repository-hygiene:
     name: Repository hygiene
-    runs-on: windows-2022
+    # Сборки нет — Linux: минута ubuntu дешевле windows вдвое. pwsh на раннере есть.
+    runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
@@ -61,23 +70,23 @@ jobs:
         shell: pwsh
         run: |
           $version = "1.7.7"
-          $expected = "7f12f1801bca3d480d67aaf7774f4c2a6359a3ca8eebe382c95c10c9704aa731"
-          $url = "https://github.com/rhysd/actionlint/releases/download/v$version/actionlint_${version}_windows_amd64.zip"
+          $expected = "023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757"
+          $url = "https://github.com/rhysd/actionlint/releases/download/v$version/actionlint_${version}_linux_amd64.tar.gz"
 
-          Invoke-WebRequest -Uri $url -OutFile actionlint.zip
+          Invoke-WebRequest -Uri $url -OutFile actionlint.tar.gz
 
           # Из actionlint_${version}_checksums.txt того же релиза. Без проверки шаг
           # выполнял бы произвольный бинарник, полученный по сети.
-          $actual = (Get-FileHash actionlint.zip -Algorithm SHA256).Hash
+          $actual = (Get-FileHash actionlint.tar.gz -Algorithm SHA256).Hash
 
           if ($actual -ne $expected) {
             Write-Error "actionlint checksum mismatch: expected $expected, got $actual"
             exit 1
           }
 
-          Expand-Archive actionlint.zip -DestinationPath actionlint-bin
+          tar -xzf actionlint.tar.gz actionlint
 
-          ./actionlint-bin/actionlint.exe -color
+          ./actionlint -color
 
   build:
     name: Build ${{ matrix.configuration }}
