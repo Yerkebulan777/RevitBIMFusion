@@ -67,7 +67,7 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
                 Along = i % 2 == 0 ? new LabelPoint(1, 0) : new LabelPoint(0, 1),
                 Normal = i % 2 == 0 ? new LabelPoint(0, 1) : new LabelPoint(-1, 0)
             };
-            LabelCandidate candidate = LabelCandidates.Build(label, new LabelRole(LabelKind.InnerShort, AlongEscape.None))[i % 20];
+            LabelCandidate candidate = LabelCandidates.Build(label, new LabelRole(LabelKind.RowShort, AlongDirection.None))[i % 20];
             var found = new HashSet<int>();
             _ = index.Visit(candidate.Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt).ToXy(), id =>
             {
@@ -125,8 +125,8 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
         int[] order = Enumerable.Range(0, labels.Length)
             .OrderByDescending(i => LabelClassifier.IsFit(labels[i]))
             .ThenBy(i => labels[i].ChainId)
-            .ThenBy(i => roles[i].AlongPreference == AlongEscape.Negative)
-            .ThenBy(i => roles[i].AlongPreference == AlongEscape.Negative ? labels[i].Sequence : -labels[i].Sequence)
+            .ThenBy(i => roles[i].AlongPreference == AlongDirection.Negative)
+            .ThenBy(i => roles[i].AlongPreference == AlongDirection.Negative ? labels[i].Sequence : -labels[i].Sequence)
             .ThenBy(i => i)
             .ToArray();
         var placed = new List<LabelCandidate>();

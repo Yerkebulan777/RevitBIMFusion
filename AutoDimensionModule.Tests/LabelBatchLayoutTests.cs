@@ -9,7 +9,7 @@ public class LabelBatchLayoutTests
     public void FitPoolIsOnlyStaffWithoutLeader()
     {
         var label = Label(0, 0, 0, 10);
-        var candidates = LabelCandidates.Build(label, new LabelRole(LabelKind.Fit, AlongEscape.None));
+        var candidates = LabelCandidates.Build(label, new LabelRole(LabelKind.Fit, AlongDirection.None));
         Assert.Equal(LabelCandidates.Default(label), Assert.Single(candidates));
         Assert.False(candidates[0].HasLeader);
     }
@@ -96,7 +96,7 @@ public class LabelBatchLayoutTests
         Assert.True(result.Placements[1]!.HasLeader);
         Assert.Equal(0, result.Placements[1]!.Row);
         Assert.True(result.Placements[1]!.AlongShift > 0);
-        Assert.Equal(LabelKind.TerminalShort, result.Placements[1]!.Kind);
+        Assert.Equal(LabelKind.LineShort, result.Placements[1]!.Kind);
     }
 
     [Fact]
@@ -115,7 +115,7 @@ public class LabelBatchLayoutTests
     }
 
     [Fact]
-    public void InnerShortStaysOnPreferredSideWhenClear()
+    public void RowShortStaysOnPreferredSideWhenClear()
     {
         LayoutLabel[] labels = [Short(0, 0, 0), Short(1, 0.7, 1), Short(2, 1.4, 2)];
         LabelLayoutResult result = Run(labels);

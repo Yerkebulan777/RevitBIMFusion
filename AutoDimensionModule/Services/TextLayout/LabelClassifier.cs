@@ -1,6 +1,6 @@
 namespace AutoDimensionModule.Services.TextLayout;
 
-// Край цепочки — первый или последний сегмент всей цепочки: короткий ищет место сперва вдоль размерной линии (TerminalShort).
+// Край цепочки — первый или последний сегмент всей цепочки: короткий ищет место сперва вдоль размерной линии (LineShort).
 // Группа — подряд идущие короткие между длинными или краями цепочки; она расходится от своего центра в обе стороны.
 // Край половины — её сегмент со стороны направления: ставится первым и задаёт колонку столбика, но вдоль линии не ищет,
 // если он не край цепочки. Одиночный короткий между длинными ищет вдоль линии в обе стороны, как край цепочки: ближайший
@@ -13,10 +13,10 @@ internal static class LabelClassifier
         internal int Count => Last - First;
 
         // Сторона от центра: первая половина — к началу, вторая — к концу; ровно в центре — None.
-        internal AlongEscape HalfOf(int pos)
+        internal AlongDirection HalfOf(int pos)
         {
             int offset = (2 * (pos - First)) + 1 - Count;
-            return offset < 0 ? AlongEscape.Negative : offset > 0 ? AlongEscape.Positive : AlongEscape.None;
+            return offset < 0 ? AlongDirection.Negative : offset > 0 ? AlongDirection.Positive : AlongDirection.None;
         }
     }
 
@@ -66,7 +66,7 @@ internal static class LabelClassifier
                 groupLast = groupFirst + 1;
                 if (IsFit(labels[order[groupFirst]]))
                 {
-                    roles[order[groupFirst]] = new LabelRole(LabelKind.Fit, AlongEscape.None);
+                    roles[order[groupFirst]] = new LabelRole(LabelKind.Fit, AlongDirection.None);
                     continue;
                 }
 
@@ -77,7 +77,7 @@ internal static class LabelClassifier
 
                 var group = new Span(groupFirst, groupLast);
                 ClassifyGroup(labels, order, roles, new Span(chainFirst, chainLast), group);
-                StackGroup(labels, order, roles, group, ref stackGroup);
+                AssignStackColumns(labels, order, roles, group, ref stackGroup);
             }
         }
 
@@ -96,34 +96,34 @@ internal static class LabelClassifier
             bool chainEnd = pos == chain.Last - 1;
             if (chainStart && chainEnd)
             {
-                roles[idx] = new LabelRole(LabelKind.TerminalShort, AlongEscape.Both);
+                roles[idx] = new LabelRole(LabelKind.LineShort, AlongDirection.Both);
                 continue;
             }
 
             if (chainStart || chainEnd)
             {
-                roles[idx] = new LabelRole(LabelKind.TerminalShort, chainStart ? AlongEscape.Negative : AlongEscape.Positive);
+                roles[idx] = new LabelRole(LabelKind.LineShort, chainStart ? AlongDirection.Negative : AlongDirection.Positive);
                 continue;
             }
 
             if (group.Count == 1)
             {
-                roles[idx] = new LabelRole(LabelKind.TerminalShort, AlongEscape.Both, LoneToward(labels, order, pos, chain));
+                roles[idx] = new LabelRole(LabelKind.LineShort, AlongDirection.Both, LoneToward(labels, order, pos, chain));
                 continue;
             }
 
-            AlongEscape toward = group.HalfOf(pos);
-            if (toward == AlongEscape.None)
+            AlongDirection toward = group.HalfOf(pos);
+            if (toward == AlongDirection.None)
             {
-                toward = MiddleToward(labels, order, pos, chain);
+                toward = OddMiddleToward(labels, order, pos, chain);
             }
 
-            roles[idx] = new LabelRole(LabelKind.InnerShort, AlongEscape.None, toward);
+            roles[idx] = new LabelRole(LabelKind.RowShort, AlongDirection.None, toward);
         }
     }
 
     // Соседи одиночного — длинные сегменты: к более длинному, при равных — от центра цепочки.
-    private static AlongEscape LoneToward(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, Span chain)
+    private static AlongDirection LoneToward(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, Span chain)
     {
         double before = labels[order[pos - 1]].Length;
         double after = labels[order[pos + 1]].Length;
@@ -132,30 +132,30 @@ internal static class LabelClassifier
             return AwayFromChainCenter(chain, pos);
         }
 
-        return before > after ? AlongEscape.Negative : AlongEscape.Positive;
+        return before > after ? AlongDirection.Negative : AlongDirection.Positive;
     }
 
     // Средний нечётной группы (от трёх): оба соседа — в той же группе.
-    private static AlongEscape MiddleToward(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, Span chain)
+    private static AlongDirection OddMiddleToward(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, Span chain)
     {
         bool prevSame = SameChars(labels[order[pos - 1]], labels[order[pos]]);
         bool nextSame = SameChars(labels[order[pos + 1]], labels[order[pos]]);
         if (prevSame != nextSame)
         {
-            return prevSame ? AlongEscape.Negative : AlongEscape.Positive;
+            return prevSame ? AlongDirection.Negative : AlongDirection.Positive;
         }
 
         return AwayFromChainCenter(chain, pos);
     }
 
     // Ровно в центре цепочки — к концу.
-    private static AlongEscape AwayFromChainCenter(Span chain, int pos) =>
-        chain.HalfOf(pos) == AlongEscape.Negative ? AlongEscape.Negative : AlongEscape.Positive;
+    private static AlongDirection AwayFromChainCenter(Span chain, int pos) =>
+        chain.HalfOf(pos) == AlongDirection.Negative ? AlongDirection.Negative : AlongDirection.Positive;
 
     private static bool SameChars(LayoutLabel left, LayoutLabel right) => left.CharCount > 0 && left.CharCount == right.CharCount;
 
     // Столбик — подряд короткие одной группы с одним направлением и одинаковым числом символов.
-    private static void StackGroup(IReadOnlyList<LayoutLabel> labels, int[] order, LabelRole[] roles, Span group, ref int stackGroup)
+    private static void AssignStackColumns(IReadOnlyList<LayoutLabel> labels, int[] order, LabelRole[] roles, Span group, ref int stackGroup)
     {
         for (int pos = group.First + 1; pos < group.Last; pos++)
         {

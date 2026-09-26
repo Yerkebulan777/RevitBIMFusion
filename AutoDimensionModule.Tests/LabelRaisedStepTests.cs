@@ -36,8 +36,8 @@ public sealed class LabelRaisedStepTests
     {
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
-        LabelKind kind = terminal ? LabelKind.TerminalShort : LabelKind.InnerShort;
-        var role = new LabelRole(kind, AlongEscape.Both);
+        LabelKind kind = terminal ? LabelKind.LineShort : LabelKind.RowShort;
+        var role = new LabelRole(kind, AlongDirection.Both);
 
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, role);
 
@@ -76,8 +76,8 @@ public sealed class LabelRaisedStepTests
     {
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
-        LabelKind kind = terminal ? LabelKind.TerminalShort : LabelKind.InnerShort;
-        var role = new LabelRole(kind, AlongEscape.Both);
+        LabelKind kind = terminal ? LabelKind.LineShort : LabelKind.RowShort;
+        var role = new LabelRole(kind, AlongDirection.Both);
 
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, role);
 
@@ -125,7 +125,7 @@ public sealed class LabelRaisedStepTests
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[index]);
         Assert.Equal(-1, chosen.Side);
-        Assert.Equal(LabelKind.InnerShort, chosen.Kind);
+        Assert.Equal(LabelKind.RowShort, chosen.Kind);
         Assert.True(chosen.Row >= 1);
         Assert.All(obstacles, obstacle => Assert.False(chosen.Box.Intersects(obstacle)));
     }

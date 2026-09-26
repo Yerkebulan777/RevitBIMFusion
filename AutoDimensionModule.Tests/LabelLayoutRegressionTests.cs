@@ -9,7 +9,7 @@ public sealed class LabelLayoutRegressionTests
     public void RankedEnumerationMaterializesOnlyRequestedPrefixAndReusesCache()
     {
         LayoutLabel label = Label(0, 0);
-        var role = new LabelRole(LabelKind.TerminalShort, AlongEscape.Both);
+        var role = new LabelRole(LabelKind.LineShort, AlongDirection.Both);
         var cache = new Dictionary<string, LabelCandidate>();
         var first = LabelCandidates.Enumerate(label, role, cache).Take(7).ToArray();
         Assert.Equal(7, cache.Count);
@@ -22,5 +22,5 @@ public sealed class LabelLayoutRegressionTests
     }
 
     private static LayoutLabel Label(double x, double y) =>
-        new(0, 0, 0, 0.01, new LabelPoint(x, y), new LabelPoint(x, y), new LabelPoint(1, 0), new LabelPoint(0, 1), 0.1, 0.1, ChainKey: "chain", RowPitch: 10, InnerAlongStep: 20);
+        new(0, 0, 0, 0.01, new LabelPoint(x, y), new LabelPoint(x, y), new LabelPoint(1, 0), new LabelPoint(0, 1), 0.1, 0.1, ChainKey: "chain", RowPitch: 10, AlongPitch: 20);
 }

@@ -39,7 +39,7 @@ internal static class LabelLayoutConfig
 
     internal static double SheetMmToModelFt(double sheetMm, int viewScale) => UnitManager.MmToFoot(sheetMm * viewScale);
 
-    internal static double InnerAlongStep(double proxyWidth) => proxyWidth * AlongStepWidthFactor;
+    internal static double DefaultAlongStep(double proxyWidth) => proxyWidth * AlongStepWidthFactor;
 
     internal static double AlongOffset(int step, double width, double alongStep) =>
         step <= 0 ? 0 : width + ((step - 1) * alongStep);
@@ -50,7 +50,7 @@ internal static class LabelLayoutConfig
     internal static double RowPitch(double proxyHeight) => proxyHeight * RowPitchHeightFactor;
 
     internal static LabelShiftSteps CreateShiftSteps(double proxyWidth, double proxyHeight) =>
-        new(InnerAlongStep(proxyWidth), RowPitch(proxyHeight));
+        new(DefaultAlongStep(proxyWidth), RowPitch(proxyHeight));
 
     internal static double DistanceFromDefault(double alongShift, double perpendicularShift, double alongStep, double rowPitch)
     {

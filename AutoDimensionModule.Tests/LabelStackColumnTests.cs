@@ -39,11 +39,11 @@ public sealed class LabelStackColumnTests
         Assert.Equal(0, roles[1].StackGroupId);
         Assert.True(roles[2].StackGroupId > 0);
         Assert.Equal(roles[2].StackGroupId, roles[3].StackGroupId);
-        Assert.Equal(LabelKind.InnerShort, roles[1].Kind);
-        Assert.Equal(LabelKind.InnerShort, roles[2].Kind);
-        Assert.Equal(LabelKind.TerminalShort, roles[3].Kind);
-        Assert.Equal(AlongEscape.Negative, roles[1].Preferred);
-        Assert.Equal(AlongEscape.Positive, roles[2].Preferred);
+        Assert.Equal(LabelKind.RowShort, roles[1].Kind);
+        Assert.Equal(LabelKind.RowShort, roles[2].Kind);
+        Assert.Equal(LabelKind.LineShort, roles[3].Kind);
+        Assert.Equal(AlongDirection.Negative, roles[1].Preferred);
+        Assert.Equal(AlongDirection.Positive, roles[2].Preferred);
     }
 
     [Fact]
@@ -59,8 +59,8 @@ public sealed class LabelStackColumnTests
         LabelRole[] roles = LabelClassifier.Classify(chain);
         Assert.Equal(0, roles[1].StackGroupId);
         Assert.Equal(0, roles[2].StackGroupId);
-        Assert.Equal(AlongEscape.Negative, roles[1].Preferred);
-        Assert.Equal(AlongEscape.Positive, roles[2].Preferred);
+        Assert.Equal(AlongDirection.Negative, roles[1].Preferred);
+        Assert.Equal(AlongDirection.Positive, roles[2].Preferred);
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public sealed class LabelStackColumnTests
         LabelRole[] roles = LabelClassifier.Classify(chain);
         Assert.True(roles[0].StackGroupId > 0);
         Assert.Equal(roles[0].StackGroupId, roles[1].StackGroupId);
-        Assert.Equal(AlongEscape.Positive, roles[2].Preferred);
+        Assert.Equal(AlongDirection.Positive, roles[2].Preferred);
 
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);

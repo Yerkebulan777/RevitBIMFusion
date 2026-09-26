@@ -9,9 +9,9 @@ public sealed class LabelPlacementProbeTests
     public void EveryMovedCandidateUsesFullWidthThenHalfWidthSteps()
     {
         var label = Label();
-        foreach (LabelKind kind in new[] { LabelKind.InnerShort, LabelKind.TerminalShort })
+        foreach (LabelKind kind in new[] { LabelKind.RowShort, LabelKind.LineShort })
         {
-            IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, new LabelRole(kind, AlongEscape.Both));
+            IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, new LabelRole(kind, AlongDirection.Both));
             Assert.All(
                 candidates.Where(candidate => candidate.Step > 0),
                 candidate => Assert.Equal(
@@ -26,7 +26,7 @@ public sealed class LabelPlacementProbeTests
     [Fact]
     public void TerminalRaisedCandidatesTryNearRowsBeforeFarRows()
     {
-        var candidates = LabelCandidates.Build(Label(), new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive));
+        var candidates = LabelCandidates.Build(Label(), new LabelRole(LabelKind.LineShort, AlongDirection.Positive));
         var near = candidates.Last(candidate => candidate.Row == 1 && candidate.Side > 0);
         var far = candidates.First(candidate => candidate.Row == 2 && candidate.Side > 0);
         Assert.True(LabelCandidates.ComparePreference(near, far) < 0);

@@ -7,14 +7,14 @@ public sealed class LabelCandidatesPoolTests
 {
     [Theory]
     [InlineData("Fit", 0)]
-    [InlineData("InnerShort", 0)]
-    [InlineData("TerminalShort", 1)]
-    [InlineData("TerminalShort", 2)]
-    [InlineData("TerminalShort", 3)]
+    [InlineData("RowShort", 0)]
+    [InlineData("LineShort", 1)]
+    [InlineData("LineShort", 2)]
+    [InlineData("LineShort", 3)]
     public void BuildDoesNotExceedCap(string kindName, int escapeValue)
     {
-        LabelKind kind = kindName == "Fit" ? LabelKind.Fit : kindName == "InnerShort" ? LabelKind.InnerShort : LabelKind.TerminalShort;
-        var escape = (AlongEscape)escapeValue;
+        LabelKind kind = kindName == "Fit" ? LabelKind.Fit : kindName == "RowShort" ? LabelKind.RowShort : LabelKind.LineShort;
+        var escape = (AlongDirection)escapeValue;
         LayoutLabel label = Label(kind);
         IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(label, new LabelRole(kind, escape));
         Assert.True(pool.Count <= LabelLayoutConfig.MaxCandidatesPerLabel);
@@ -29,9 +29,9 @@ public sealed class LabelCandidatesPoolTests
     [InlineData(true)]
     public void PreferredAlongDirectionIsTriedBeforeOpposite(bool towardPositive)
     {
-        AlongEscape preferred = towardPositive ? AlongEscape.Positive : AlongEscape.Negative;
-        LayoutLabel label = Label(LabelKind.InnerShort);
-        IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(label, new LabelRole(LabelKind.InnerShort, AlongEscape.None, preferred));
+        AlongDirection preferred = towardPositive ? AlongDirection.Positive : AlongDirection.Negative;
+        LayoutLabel label = Label(LabelKind.RowShort);
+        IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(label, new LabelRole(LabelKind.RowShort, AlongDirection.None, preferred));
         LabelCandidate toward = Assert.Single(pool, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 1 && candidate.AgainstPreferred == 0);
         LabelCandidate away = Assert.Single(pool, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 1 && candidate.AgainstPreferred == 1);
         Assert.Equal(towardPositive, toward.AlongShift > 0);
@@ -41,8 +41,8 @@ public sealed class LabelCandidatesPoolTests
     [Fact]
     public void EnumerateReusesCreatedCache()
     {
-        LayoutLabel label = Label(LabelKind.TerminalShort);
-        var role = new LabelRole(LabelKind.TerminalShort, AlongEscape.Both);
+        LayoutLabel label = Label(LabelKind.LineShort);
+        var role = new LabelRole(LabelKind.LineShort, AlongDirection.Both);
         var cache = new Dictionary<string, LabelCandidate>();
         LabelCandidate[] first = [.. LabelCandidates.Enumerate(label, role, cache).Take(7)];
         Assert.Equal(7, cache.Count);
@@ -58,6 +58,6 @@ public sealed class LabelCandidatesPoolTests
     {
         var origin = new LabelPoint(0, 0);
         double length = kind == LabelKind.Fit ? 10 : 0.7;
-        return new LayoutLabel(0, 0, 0, length, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, InnerAlongStep: 20);
+        return new LayoutLabel(0, 0, 0, length, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, AlongPitch: 20);
     }
 }

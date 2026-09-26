@@ -54,7 +54,7 @@ public sealed class DimensionTextOffsetTests
     {
         var position = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, position, position, new LabelPoint(1, 0), new LabelPoint(0, -1), 3, 1);
-        var role = new LabelRole(LabelKind.TerminalShort, AlongEscape.Both);
+        var role = new LabelRole(LabelKind.LineShort, AlongDirection.Both);
         var original = LabelCandidates.Build(label, role);
         var shifted = LabelCandidates.Build(label with { TextOffset = 0.4 }, role);
         Assert.Equal(original.Count, shifted.Count);

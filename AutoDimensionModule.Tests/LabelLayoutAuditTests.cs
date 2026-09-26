@@ -60,29 +60,29 @@ public sealed class LabelLayoutAuditTests
     }
 
     [Fact]
-    public void TerminalShortHasBothAlongDirections()
+    public void LineShortHasBothAlongDirections()
     {
         LayoutLabel label = Short(0, 0, 0);
-        IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(label, new LabelRole(LabelKind.TerminalShort, AlongEscape.Both));
+        IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(label, new LabelRole(LabelKind.LineShort, AlongDirection.Both));
         Assert.True(pool.Count <= LabelLayoutConfig.MaxCandidatesPerLabel);
         Assert.Contains(pool, candidate => candidate.AlongShift < 0 && candidate.Phase == 0);
         Assert.Contains(pool, candidate => candidate.AlongShift > 0 && candidate.Phase == 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side > 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side < 0);
-        Assert.Contains(LabelCandidates.Build(label, new LabelRole(LabelKind.InnerShort, AlongEscape.None)), candidate => candidate.Side < 0);
+        Assert.Contains(LabelCandidates.Build(label, new LabelRole(LabelKind.RowShort, AlongDirection.None)), candidate => candidate.Side < 0);
     }
 
     [Fact]
     public void ChainEndTerminalAddsOppositeRaisedLikeInner()
     {
         LayoutLabel label = Short(0, 0, 0);
-        IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(label, new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive));
+        IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(label, new LabelRole(LabelKind.LineShort, AlongDirection.Positive));
         Assert.Contains(pool, candidate => candidate.Phase == 0 && candidate.Side > 0 && candidate.AlongShift > 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side > 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side < 0 && candidate.AlongShift < 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side < 0 && candidate.AlongShift > 0);
         Assert.DoesNotContain(pool, candidate => candidate.Side < 0 && candidate.Row == 0);
-        Assert.All(pool.Where(candidate => candidate.Side < 0), candidate => Assert.Equal(LabelKind.InnerShort, candidate.Kind));
+        Assert.All(pool.Where(candidate => candidate.Side < 0), candidate => Assert.Equal(LabelKind.RowShort, candidate.Kind));
     }
 
     [Fact]

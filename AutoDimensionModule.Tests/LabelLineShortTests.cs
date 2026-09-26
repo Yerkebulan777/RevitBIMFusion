@@ -3,7 +3,7 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-public sealed class LabelTerminalShortTests
+public sealed class LabelLineShortTests
 {
     [Fact]
     public void TerminalStepUsesHalfProxyWidth()
@@ -33,8 +33,8 @@ public sealed class LabelTerminalShortTests
     {
         LayoutLabel[] labels = [Short(0, 0, 0), Short(1, 0.7, 1)];
         LabelRole[] roles = LabelClassifier.Classify(labels);
-        Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Negative), roles[0]);
-        Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive), roles[1]);
+        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Negative), roles[0]);
+        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Positive), roles[1]);
         Assert.All(PhaseA(LabelCandidates.Build(labels[0], roles[0])), candidate => Assert.True(candidate.AlongShift < 0));
         Assert.All(PhaseA(LabelCandidates.Build(labels[1], roles[1])), candidate => Assert.True(candidate.AlongShift > 0));
     }
