@@ -392,6 +392,14 @@ public class RoomHoleGridReachTests
     }
 
     [Fact]
+    public void WallWithinCapPassesCenter()
+    {
+        double reach = WallOrGrid(walls: [ThickWall(12)], grids: [VerticalAxis(11)], maxReach: 5, pastCenter: 0.4);
+
+        Assert.Equal(2.4, reach, 6);
+    }
+
+    [Fact]
     public void ThinWallFallsThroughToGrid()
     {
         double reach = WallOrGrid(walls: [VerticalAxis(11, halfWidth: 0.05)], grids: [VerticalAxis(13)], maxReach: 4);
@@ -403,9 +411,10 @@ public class RoomHoleGridReachTests
         RoomHoleGridReach.Axis[] walls,
         RoomHoleGridReach.Axis[] grids,
         double maxReach,
-        double openEnd = 0) =>
+        double openEnd = 0,
+        double pastCenter = 0) =>
         RoomHoleGridReach.WallOrGridReach(
-            Line(), Line().AlongMax, Line().Direction, walls, grids, MinHalf, maxReach, openEnd);
+            Line(), Line().AlongMax, Line().Direction, walls, grids, MinHalf, maxReach, pastCenter, openEnd);
 
     private static RoomHoleGridReach.Axis HorizontalWall(double y, double halfWidth = 0) =>
         new(new XYZ(-10, y, 0), new XYZ(1, 0, 0), 40, halfWidth);

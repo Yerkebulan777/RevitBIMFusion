@@ -137,7 +137,7 @@ internal static class PerimeterContour
         double elevation = hosts.CutElevation;
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
 
-        return ToRevitDimLines(outerEdges, hosts, elevation, shortCurveTolerance);
+        return ToRevitDimLines(outerEdges, view, hosts, elevation, shortCurveTolerance);
     }
 
     private static WallContourBuildResult? TryStitchFallback(
@@ -192,6 +192,7 @@ internal static class PerimeterContour
 
     private static List<DimLine> ToRevitDimLines(
         IReadOnlyList<WallContourEdge> edges,
+        View view,
         PlanHostSnapshot hosts,
         double elevation,
         double shortCurveTolerance)
@@ -208,7 +209,7 @@ internal static class PerimeterContour
             if (TryCreateLine(edge.Start, edge.End, elevation, shortCurveTolerance, out Line? line))
             {
                 RoomLineCornerJoin.AxisSpan span = SpanOf(edge.Start, edge.End);
-                lines.Add(ToDimLine(line!, span, hosts));
+                lines.Add(ToDimLine(line!, span, hosts, edge, view));
             }
         }
 
@@ -230,7 +231,12 @@ internal static class PerimeterContour
     }
 
     // Id стороны — только коллизия с Outline-полосой линии. В углах Id соседей совпадают (дубли).
-    private static DimLine ToDimLine(Line line, RoomLineCornerJoin.AxisSpan span, PlanHostSnapshot hosts)
+    private static DimLine ToDimLine(
+        Line line,
+        RoomLineCornerJoin.AxisSpan span,
+        PlanHostSnapshot hosts,
+        WallContourEdge edge,
+        View view)
     {
         double pad = UnitManager.MmToFoot(DimensionThresholds.DimensionIdOutlineMm);
         IReadOnlyList<long> ids = hosts.CollectOutlineIds(span, pad);
@@ -242,11 +248,20 @@ internal static class PerimeterContour
             span.PerpOffset,
             [])
         {
+            PerimeterWeight = WeightOf(edge, view),
             DimensionElementIds = ids,
             Geometry = line,
             TraceId = DimLineJournal.NextId(),
         };
     }
+
+    // Замыкание разрыва не имеет стены. Остальное — тот же разбор, что наружная грань помещения.
+    private static BoundaryWeight WeightOf(WallContourEdge edge, View view) =>
+        edge.Kind == WallContourEdgeKind.GapConnector
+            ? BoundaryWeight.Auxiliary
+            : BoundaryWeightResolver.Resolve(
+                view.Document.GetElement(ElementIdHelper.Create(edge.SourceId)),
+                view);
 
     private static RoomLineCornerJoin.AxisSpan SpanOf(XYZ start, XYZ end)
     {

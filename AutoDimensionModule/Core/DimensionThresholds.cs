@@ -125,17 +125,21 @@ internal static class DimensionThresholds
     public static double HoleCollinearMergeGap { get; set; } = 3000;
     // ── Дотяг концов 10 Extend: ближайшая стена поперёк, толщина строго больше порога ──
 
-    // Конец встаёт на ось стены, в том числе когда он уже на её грани.
+    // База дотяга — ось стены, в том числе когда конец уже на её грани.
     public static double InsulationReachMinWidthMm { get; set; } = 25.0;
     public static double BrickworkReachMinWidthMm { get; set; } = 50.0;
     public static double AuxiliaryReachMinWidthMm { get; set; } = 100.0;
     // RoomHole: стена толще порога. Ось Grid в пределах доли длины побеждает даже ближнюю стену.
     public static double RoomHoleReachMinWidthMm { get; set; } = 150.0;
     // Максимум до стены и до оси Grid — доля длины линии. Дальше — ExtendOpenEndMm.
-    public static double InsulationReachLengthFactor { get; set; } = 1.0;
+    public static double InsulationReachLengthFactor { get; set; } = 0.5;
     public static double RoomHoleReachLengthFactor { get; set; } = 3.0;
-    public static double BrickworkReachLengthFactor { get; set; } = 1.0;
+    public static double BrickworkReachLengthFactor { get; set; } = 0.5;
     public static double AuxiliaryReachLengthFactor { get; set; } = 0.5;
+    // Стена в пределе — конец проходит ось ещё на эту величину. Проём остаётся на оси.
+    public static double InsulationReachPastCenterMm { get; set; } = 150.0;
+    public static double BrickworkReachPastCenterMm { get; set; } = 100.0;
+    public static double AuxiliaryReachPastCenterMm { get; set; } = 25.0;
     // Нет цели в пределе — конец на эту величину. Ось Grid в пределе — ещё эта величина за осью.
     public static double ExtendOpenEndMm { get; set; } = 150.0;
 

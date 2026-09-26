@@ -22,24 +22,27 @@ internal static class RoomLineWallExtender
 
         foreach (DimLine line in lines)
         {
-            if (ReachWeight(line) == BoundaryWeight.RoomHole)
+            if (line.Weight == BoundaryWeight.RoomHole)
             {
+                double holeReach = line.Length * DimensionThresholds.RoomHoleReachLengthFactor;
                 (RoomHoleGridReach.Reach min, RoomHoleGridReach.Reach max) = RoomHoleGridReach.ResolveEnds(
-                    SpanOf(line), holeTargets, HoleWallHalfWidthFt, ReachMaxFt(line), OpenEndFt);
+                    SpanOf(line), holeTargets, HoleWallHalfWidthFt, holeReach, OpenEndFt);
                 extended.Add(MoveEnds(line, min.Distance, max.Distance, holeTargets.Walls));
                 continue;
             }
 
-            if (ReachHalfWidth(line) is not { } minHalfWidth)
+            if (WallReachOf(line.Weight) is not { } reach)
             {
                 extended.Add(line);
                 continue;
             }
 
             RoomLineCornerJoin.AxisSpan span = SpanOf(line);
-            double maxReach = ReachMaxFt(line);
+            double maxReach = line.Length * reach.LengthFactor;
+            double pastCenter = UnitManager.MmToFoot(reach.PastCenterMm);
+            double minHalfWidth = UnitManager.MmToFoot(reach.MinWidthMm) / 2.0;
             double Reach(double along, XYZ ray) => RoomHoleGridReach.WallOrGridReach(
-                span, along, ray, wallAxes, holeTargets.Grids, minHalfWidth, maxReach, OpenEndFt);
+                span, along, ray, wallAxes, holeTargets.Grids, minHalfWidth, maxReach, pastCenter, OpenEndFt);
             extended.Add(MoveEnds(
                 line,
                 Reach(line.AlongMin, line.Direction.Negate()),
@@ -73,31 +76,25 @@ internal static class RoomLineWallExtender
         return RoomHolePairResolver.Measure(moved, walls);
     }
 
-    // Вес линии — Insulation, дотяг периметра остаётся как у Auxiliary.
-    private static BoundaryWeight ReachWeight(DimLine line) =>
-        line.IsPerimeter ? BoundaryWeight.Auxiliary : line.Weight;
+    // Один разбор веса: доля длины, проход за ось, минимальная толщина стены.
+    private readonly record struct WallReach(double LengthFactor, double PastCenterMm, double MinWidthMm);
 
-    private static double ReachMaxFt(DimLine line) =>
-        line.Length * (ReachWeight(line) switch
-        {
-            BoundaryWeight.Insulation => DimensionThresholds.InsulationReachLengthFactor,
-            BoundaryWeight.RoomHole => DimensionThresholds.RoomHoleReachLengthFactor,
-            BoundaryWeight.Brickwork => DimensionThresholds.BrickworkReachLengthFactor,
-            BoundaryWeight.Auxiliary => DimensionThresholds.AuxiliaryReachLengthFactor,
-            _ => 0,
-        });
-
-    private static double? ReachHalfWidth(DimLine line) => MinHalfWidth(ReachWeight(line));
-
-    private static double? MinHalfWidth(BoundaryWeight weight) => weight switch
+    private static WallReach? WallReachOf(BoundaryWeight weight) => weight switch
     {
-        BoundaryWeight.Insulation => HalfWidth(DimensionThresholds.InsulationReachMinWidthMm),
-        BoundaryWeight.Brickwork => HalfWidth(DimensionThresholds.BrickworkReachMinWidthMm),
-        BoundaryWeight.Auxiliary => HalfWidth(DimensionThresholds.AuxiliaryReachMinWidthMm),
+        BoundaryWeight.Insulation => new(
+            DimensionThresholds.InsulationReachLengthFactor,
+            DimensionThresholds.InsulationReachPastCenterMm,
+            DimensionThresholds.InsulationReachMinWidthMm),
+        BoundaryWeight.Brickwork => new(
+            DimensionThresholds.BrickworkReachLengthFactor,
+            DimensionThresholds.BrickworkReachPastCenterMm,
+            DimensionThresholds.BrickworkReachMinWidthMm),
+        BoundaryWeight.Auxiliary => new(
+            DimensionThresholds.AuxiliaryReachLengthFactor,
+            DimensionThresholds.AuxiliaryReachPastCenterMm,
+            DimensionThresholds.AuxiliaryReachMinWidthMm),
         _ => null,
     };
-
-    private static double HalfWidth(double widthMm) => UnitManager.MmToFoot(widthMm) / 2.0;
 
     // Коллекция осей стен активного вида для дотяга.
     // Тесселяция вместо ветвления Line/Arc — единый путь без спецкейса для дуговых стен.

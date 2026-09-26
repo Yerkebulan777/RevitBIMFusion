@@ -10,6 +10,7 @@ namespace AutoDimensionModule.Services;
 // Стена толще minHalfWidth. Ось, которая уже пересекает линию, держит ближний конец;
 // концы на равном расстоянии не двигаются оба. Нет цели в пределе — расстояние openEnd.
 // Ось Grid в пределе — до неё и ещё openEnd.
+// Стена в WallOrGridReach — до оси и ещё pastCenter. Проём остаётся на оси.
 // Чистая геометрия — файл в net8-тестах.
 internal static class RoomHoleGridReach
 {
@@ -77,12 +78,13 @@ internal static class RoomHoleGridReach
         IReadOnlyList<Axis> grids,
         double minHalfWidth,
         double maxReach,
+        double pastCenter,
         double openEnd)
     {
         double? wall = NearestWallReach(line, along, rayDirection, walls, minHalfWidth);
         if (wall is { } wallDistance && wallDistance <= maxReach)
         {
-            return wallDistance;
+            return wallDistance + pastCenter;
         }
 
         double? grid = NearestGridReach(line, along, rayDirection, grids);

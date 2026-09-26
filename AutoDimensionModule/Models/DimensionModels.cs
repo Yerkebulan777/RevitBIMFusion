@@ -4,7 +4,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Models;
 
-// Меньшее значение — выше приоритет. DimLine.Weight берёт наивысший среди сегментов.
+// Меньшее значение — выше приоритет. Вес комнаты считается по сегментам.
 // Insulation побеждает дыру, дыра — кладку. Чистый RoomHole (и дыра с Auxiliary/Invisible)
 // остаётся RoomHole для hole-пар (pure-проверка по сегментам).
 internal enum BoundaryWeight
@@ -34,8 +34,17 @@ internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFt
 
 internal sealed record RoomBoundarySegment(RoomRef Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment);
 
-internal sealed record DimLine(XYZ Direction, XYZ Perpendicular, double AlongMin, double AlongMax, double PerpOffset, IReadOnlyList<RoomBoundarySegment> Segments)
+internal sealed record DimLine(
+    XYZ Direction,
+    XYZ Perpendicular,
+    double AlongMin,
+    double AlongMax,
+    double PerpOffset,
+    IReadOnlyList<RoomBoundarySegment> Segments)
 {
+    // Только периметр. У комнаты вес всегда берётся из сегментов.
+    public BoundaryWeight PerimeterWeight { get; init; } = BoundaryWeight.Insulation;
+
     // После отсева по длине: BoundId ∪ перпендикулярные finish-стыки на концах ∪
     // любое пересечение Outline-полосы. SortedSet — без дублей. До привязки Id пусто.
     public IReadOnlyList<long> DimensionElementIds { get; init; } = Array.Empty<long>();
@@ -59,7 +68,8 @@ internal sealed record DimLine(XYZ Direction, XYZ Perpendicular, double AlongMin
     // Периметр собирается без сегментов комнаты.
     internal bool IsPerimeter => Segments.Count == 0;
 
-    public BoundaryWeight Weight => IsPerimeter ? BoundaryWeight.Insulation : ResolveWeight(Segments);
+    public BoundaryWeight Weight => IsPerimeter ? PerimeterWeight : ResolveWeight(Segments);
+
     public RoomBoundarySegment Dominant => ResolveDominant(Segments);
     public IReadOnlyList<RoomRef> Rooms => IsPerimeter ? [] : ResolveRooms(Segments, Dominant);
     internal double MaterialLength => ResolveMaterialLength(Segments);
