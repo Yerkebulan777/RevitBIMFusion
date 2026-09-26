@@ -32,16 +32,12 @@ public sealed class IfcExportProcessor(ILogger<IfcExportProcessor> logger) : IEx
 
         // IFC-экспорт, в отличие от DWG/NWC/PDF, требует открытой транзакции:
         // иначе Document.Export бросает ModificationOutsideTransactionException.
-        bool succeeded = FileValidator.Verify(
-            () =>
-            {
-                if (!TransactionHelper.CreateTransaction(uidoc.Document, "IFC export", () => { _ = uidoc.Document.Export(exportDir, fileName, options); }, logger))
-                {
-                    throw new InvalidOperationException("IFC export transaction did not complete");
-                }
-            },
-            outputPath,
-            logger);
+        if (!TransactionHelper.CreateTransaction(uidoc.Document, "IFC export", () => { _ = uidoc.Document.Export(exportDir, fileName, options); }, logger))
+        {
+            throw new InvalidOperationException("IFC export transaction did not complete");
+        }
+
+        bool succeeded = FileValidator.VerifyFileWithRetry(outputPath, logger);
 
         return succeeded
             ? ExportResult.Success(outputPath)

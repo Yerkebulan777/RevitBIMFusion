@@ -5,34 +5,17 @@ public static class PathValidator
     /// <summary>Проверяет, является ли путь валидным путём файловой системы.</summary>
     public static bool IsValidFilePath(string path)
     {
-        if (string.IsNullOrWhiteSpace(path))
+        if (string.IsNullOrWhiteSpace(path) || path.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
         {
             return false;
         }
 
         try
         {
+            // GetFullPath бросает на неразрешимом пути; его результат всегда рутирован.
+            _ = Path.GetFullPath(path);
             string fileName = Path.GetFileName(path);
-            string fullPath = Path.GetFullPath(path);
-
-            if (path.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
-            {
-                return false;
-            }
-            else if (fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-            {
-                return false;
-            }
-            else if (string.IsNullOrWhiteSpace(fileName))
-            {
-                return false;
-            }
-            else if (string.IsNullOrEmpty(fullPath))
-            {
-                return false;
-            }
-
-            return Path.IsPathRooted(fullPath);
+            return !string.IsNullOrWhiteSpace(fileName) && fileName.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
         }
         catch (Exception)
         {

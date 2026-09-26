@@ -8,19 +8,6 @@ namespace CommonUtils.FileSystem;
 public static class FileValidator
 {
     /// <summary>
-    /// Выполняет экспорт (через Action, void) и проверяет создание файла с bounded retry.
-    /// </summary>
-    public static bool Verify(Action exportAction, string expectedPath, ILogger logger)
-    {
-        exportAction();
-
-        return VerifyFileWithRetry(expectedPath, logger);
-    }
-
-    /// <summary>
-    /// Ожидает появления файла с bounded retry.
-    /// </summary>
-    /// <summary>
     /// Ожидает появления файла с bounded retry (~4 мин 10 с, 500 попыток × 500 мс).
     /// </summary>
     public static bool VerifyFileWithRetry(string filePath, ILogger logger)
@@ -30,8 +17,6 @@ public static class FileValidator
 
         for (int attempt = 1; attempt <= maxAttempts; attempt++)
         {
-            // Перед проверкой ждем.
-
             Thread.Sleep(delayMs);
 
             if (IsFileReady(filePath, logger))
@@ -91,7 +76,4 @@ public static class FileValidator
             return "unable to list temp dir";
         }
     }
-
-
-
 }

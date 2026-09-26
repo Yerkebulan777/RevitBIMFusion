@@ -43,10 +43,8 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger, NwcVi
         string fileName = Path.GetFileNameWithoutExtension(outputPath);
 
         // После void-экспорта файл проверяется с ограниченными повторами.
-        bool succeeded = FileValidator.Verify(
-            () => uidoc.Document.Export(exportDir, fileName, options),
-            outputPath,
-            logger);
+        uidoc.Document.Export(exportDir, fileName, options);
+        bool succeeded = FileValidator.VerifyFileWithRetry(outputPath, logger);
 
         viewService.CleanupFailedExport(uidoc.Document, view, wasCreated && !succeeded);
 
