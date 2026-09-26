@@ -71,6 +71,10 @@ internal static class LabelLayoutConfig
     internal static double SampleChars(VisibleText text) =>
         text.Overridden ? text.CharCount : Math.Min(Math.Max(text.CharCount, 2), 5);
 
+    // WHY: ширина N символов плюс запас pad (= 0,05×TEXT_SIZE, как сверху и снизу) спереди и сзади; рамка стоит по середине W.
+    internal static double ReferenceWidth(double sampleWidth, VisibleText text, double pad) =>
+        (sampleWidth * SampleChars(text) / SampleCharCount) + (2 * pad);
+
     internal static LabelMetrics CreateMetrics(double glyphHeight, double widthFactor = 1)
     {
         if (!(glyphHeight > 0) || double.IsInfinity(glyphHeight))

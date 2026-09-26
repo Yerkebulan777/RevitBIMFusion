@@ -54,10 +54,27 @@ public sealed class LabelLayoutMetricsTests
         var text = new VisibleText(charCount, overridden);
         TextGlyphMetrics adapted = glyphs.ForText(text);
         Assert.Equal(sampleChars, LabelLayoutConfig.SampleChars(text), 9);
-        Assert.Equal(2 * LabelLayoutConfig.FontAspectRatio * sampleChars, adapted.Width, 9);
+        Assert.Equal((2 * LabelLayoutConfig.FontAspectRatio * sampleChars) + (2 * metrics.BottomOffset), adapted.Width, 9);
         Assert.Equal(glyphs.Height, adapted.Height, 9);
         Assert.Equal(glyphs.TextOffset, adapted.TextOffset, 9);
         Assert.Equal(LabelLayoutConfig.InnerAlongStep(adapted.Width), adapted.ShiftSteps.Along, 9);
+    }
+
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(5, false)]
+    [InlineData(7, true)]
+    public void PaddedReferenceSitsMidWidthOnTextPoint(int charCount, bool overridden)
+    {
+        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 4);
+        var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height, metrics.BottomOffset);
+        TextGlyphMetrics adapted = glyphs.ForText(new VisibleText(charCount, overridden));
+        var textPoint = new LabelPoint(10, 20);
+        var label = new LayoutLabel(0, 0, 0, 0, textPoint, textPoint, new LabelPoint(1, 0), new LabelPoint(0, 1), adapted.Width, adapted.Height, adapted.BottomOffset);
+
+        LabelBox box = LabelCandidates.Default(label).Box;
+        Assert.Equal(adapted.Width, box.MaxX - box.MinX, 9);
+        Assert.Equal(textPoint.X - box.MinX, box.MaxX - textPoint.X, 9);
     }
 
     [Fact]

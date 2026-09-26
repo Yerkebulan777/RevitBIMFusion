@@ -10,9 +10,9 @@ internal readonly record struct TextGlyphMetrics(double Width, double Height, do
 
     internal LabelShiftSteps ShiftSteps { get; } = LabelLayoutConfig.CreateShiftSteps(Width, Height);
 
-    // WHY: не `with` — ShiftSteps считается из Width при создании.
+    // WHY: не `with` — ShiftSteps считается из Width при создании. Только для эталона FromType: запас BottomOffset добавляется к W.
     internal TextGlyphMetrics ForText(VisibleText text) =>
-        new(Width * LabelLayoutConfig.SampleChars(text) / LabelLayoutConfig.SampleCharCount, Height, BottomOffset) { TextOffset = TextOffset };
+        new(LabelLayoutConfig.ReferenceWidth(Width, text, BottomOffset), Height, BottomOffset) { TextOffset = TextOffset };
 
     internal TextOutline CreateProxyOutline(XYZ textPoint, XYZ along)
     {
