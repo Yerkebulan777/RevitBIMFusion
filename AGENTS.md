@@ -63,6 +63,7 @@ MSI: [`Installer/AGENTS.md`](Installer/AGENTS.md).
 - Конфиг: `Directory.Version.props`, `Directory.Build.props`, `Directory.Packages.props`, `Directory.Build.targets`, `RevitBIMFusion.addin`.
 - Релиз: [`CHANGELOG.md`](CHANGELOG.md), [`CONTRIBUTING.md`](CONTRIBUTING.md#release-versioning--process).
 - Git: коммит и push — прямо в `master`, без отдельных веток и PR, если пользователь не попросил иное. Force-push в `master` запрещён.
+- PR: на события PR не подписываться (`subscribe_pr_activity`) и не планировать проверки PR (`send_later`, триггеры) — CI и ревью пользователь смотрит сам.
 - Реализованное не откатывать без подтверждения пользователя (кроме критичных ошибок — сначала объяснить).
 
 <!-- gitnexus:start -->
