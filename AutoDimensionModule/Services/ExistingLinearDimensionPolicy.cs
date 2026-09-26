@@ -40,19 +40,22 @@ internal static class ExistingLinearDimensionPolicy
         foreach (DimensionSegment segment in dimension.Segments)
         {
             anySegment = true;
+            AddOutline(segment);
+        }
+
+        if (!anySegment)
+        {
+            AddOutline(segment: null);
+        }
+
+        void AddOutline(DimensionSegment? segment)
+        {
             if (DimensionTextPositions.TryRead(dimension, segment, out XYZ position))
             {
                 XYZ point = new(position.X, position.Y, PlanDimensionSettings.CutZ);
                 int charCount = DimensionTextPositions.ReadCharCount(dimension, segment);
                 outlines.Add(glyphMetrics.ForChars(charCount).CreateProxyOutline(point, outlineAlong));
             }
-        }
-
-        if (!anySegment && DimensionTextPositions.TryRead(dimension, segment: null, out XYZ whole))
-        {
-            XYZ point = new(whole.X, whole.Y, PlanDimensionSettings.CutZ);
-            int charCount = DimensionTextPositions.ReadCharCount(dimension, segment: null);
-            outlines.Add(glyphMetrics.ForChars(charCount).CreateProxyOutline(point, outlineAlong));
         }
 
         // WHY: путь выноски locked-цепочки API не отдаёт (HasLeader/полка на цепочке не подтверждены).

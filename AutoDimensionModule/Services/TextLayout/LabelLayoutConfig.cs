@@ -53,7 +53,7 @@ internal static class LabelLayoutConfig
     }
 
     // WHY: префикс, суффикс и ValueOverride — только если заданы (не пустые); ValueOverride заменяет значение. Значение не прочиталось — 0.
-    internal static int VisibleCharCount(string? valueString, string? prefix = null, string? suffix = null, string? valueOverride = null)
+    internal static int VisibleCharCount(string? valueString, string? prefix, string? suffix, string? valueOverride)
     {
         int value = valueOverride is { Length: > 0 } ? valueOverride.Length : valueString?.Length ?? 0;
         return value == 0 ? 0 : value + (prefix?.Length ?? 0) + (suffix?.Length ?? 0);

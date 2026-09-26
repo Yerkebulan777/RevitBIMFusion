@@ -6,17 +6,10 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelStackColumnTests
 {
     [Theory]
-    [InlineData(null, 0)]
-    [InlineData("", 0)]
-    [InlineData("50", 2)]
-    [InlineData("250", 3)]
-    public void VisibleCharCountMatchesStringLength(string? text, int count)
-    {
-        Assert.Equal(count, LabelLayoutConfig.VisibleCharCount(text));
-    }
-
-    [Theory]
+    [InlineData(null, null, null, null, 0)]
+    [InlineData("", null, null, null, 0)]
     [InlineData("50", null, null, null, 2)]
+    [InlineData("250", null, null, null, 3)]
     [InlineData("50", "", "", "", 2)]
     [InlineData("50", "~", null, null, 3)]
     [InlineData("50", null, " мм", null, 5)]
