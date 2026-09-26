@@ -39,13 +39,13 @@ public sealed class LabelPlacementProbeTests
     {
         double glyphHeight = LabelLayoutConfig.SheetMmToModelFt(2.5, scale);
         var metrics = LabelLayoutConfig.CreateMetrics(glyphHeight);
-        Assert.Equal(glyphHeight, metrics.Height, 9);
-        var label = Label() with { Width = metrics.Width, Height = metrics.Height };
+        Assert.Equal(glyphHeight * LabelLayoutConfig.ReferenceHeightFactor, metrics.Height, 9);
+        var label = Label() with { Width = metrics.Width, Height = metrics.Height, BottomOffset = metrics.BottomOffset };
         var candidate = LabelCandidates.Default(label);
-        Assert.Equal(label.DefaultPosition.Y, candidate.Box.MinY, 9);
-        var outline = new AutoDimensionModule.Services.TextGlyphMetrics(metrics.Width, metrics.Height)
+        Assert.Equal(label.DefaultPosition.Y - metrics.BottomOffset, candidate.Box.MinY, 9);
+        var outline = new AutoDimensionModule.Services.TextGlyphMetrics(metrics.Width, metrics.Height, metrics.BottomOffset)
             .CreateProxyOutline(new Autodesk.Revit.DB.XYZ(10, 20, 0), Autodesk.Revit.DB.XYZ.BasisX).ToOutline(0);
-        Assert.Equal(20, outline.MinimumPoint.Y, 9);
+        Assert.Equal(20 - metrics.BottomOffset, outline.MinimumPoint.Y, 9);
         LabelShiftSteps shifts = LabelLayoutConfig.CreateShiftSteps(metrics.Width, metrics.Height);
         Assert.Equal(1.5 * metrics.Height, shifts.RowPitch, 9);
         Assert.Equal(shifts.RowPitch, LabelLayoutConfig.PerpOffset(1, shifts.RowPitch), 9);

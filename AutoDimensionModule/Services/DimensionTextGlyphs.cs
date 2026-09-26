@@ -13,7 +13,7 @@ internal static class DimensionTextGlyphs
         try
         {
             LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight, widthParameter.AsDouble());
-            return new TextGlyphMetrics(metrics.Width, metrics.Height)
+            return new TextGlyphMetrics(metrics.Width, metrics.Height, metrics.BottomOffset)
             {
                 TextOffset = glyphHeight * LabelLayoutConfig.TextLineGapHeightFactor,
             };

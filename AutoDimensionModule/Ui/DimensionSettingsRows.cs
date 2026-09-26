@@ -33,11 +33,14 @@ public sealed class StepRow : INotifyPropertyChanged
         }
     }
 
-    public string Name => Step.ToString();
+    public string Name => Step == DimStep.Text ? "Эталон" : Step.ToString();
 
-    public string ShownTip => Step == DimStep.Dimensions
-        ? "Показывать размеры после прогона"
-        : "Показывать слой после прогона";
+    public string ShownTip => Step switch
+    {
+        DimStep.Dimensions => "Показывать размеры после прогона",
+        DimStep.Text => "Показывать зелёный контур эталона в исходном положении текста",
+        _ => "Показывать слой после прогона",
+    };
 
     public string Description => DimensionSettingsCatalog.Description(Step);
 

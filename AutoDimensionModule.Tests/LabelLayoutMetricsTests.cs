@@ -9,7 +9,7 @@ public sealed class LabelLayoutMetricsTests
     [Theory]
     [InlineData(50)]
     [InlineData(100)]
-    public void ProxyMatchesRawGlyphWithoutSheetClearance(int viewScale)
+    public void ReferenceHeightAddsMinimumClearance(int viewScale)
     {
         const double paperTextSizeFt = 0.0082021;
         double glyphHeight = paperTextSizeFt * viewScale;
@@ -17,7 +17,10 @@ public sealed class LabelLayoutMetricsTests
 
         Assert.Equal(0.65, LabelLayoutConfig.FontAspectRatio, 9);
         Assert.Equal(3, LabelLayoutConfig.SampleCharCount, 9);
-        Assert.Equal(glyphHeight, metrics.Height, 9);
+        Assert.Equal(0.05, LabelLayoutConfig.ReferencePadFactor, 9);
+        Assert.Equal(1.1, LabelLayoutConfig.ReferenceHeightFactor, 9);
+        Assert.Equal(glyphHeight * LabelLayoutConfig.ReferenceHeightFactor, metrics.Height, 9);
+        Assert.Equal(glyphHeight * LabelLayoutConfig.ReferencePadFactor, metrics.BottomOffset, 9);
         Assert.Equal(glyphHeight * LabelLayoutConfig.FontAspectRatio * LabelLayoutConfig.SampleCharCount, metrics.Width, 9);
     }
 
@@ -29,7 +32,8 @@ public sealed class LabelLayoutMetricsTests
     {
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 2, widthFactor);
         Assert.Equal(2 * LabelLayoutConfig.FontAspectRatio * 3 * widthFactor, metrics.Width, 9);
-        Assert.Equal(2, metrics.Height, 9);
+        Assert.Equal(2 * LabelLayoutConfig.ReferenceHeightFactor, metrics.Height, 9);
+        Assert.Equal(2 * LabelLayoutConfig.ReferencePadFactor, metrics.BottomOffset, 9);
     }
 
     [Fact]
@@ -83,24 +87,25 @@ public sealed class LabelLayoutMetricsTests
     {
         XYZ textPoint = new(10, 20, 0);
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 4);
-        var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height);
+        var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height, metrics.BottomOffset);
 
         TextOutline outline = glyphs.CreateProxyOutline(textPoint, new XYZ(alongX, alongY, 0));
         Assert.Equal(textPoint, outline.TextPoint);
-        Assert.Equal(0, outline.BottomOffset, 9);
+        Assert.Equal(metrics.BottomOffset, outline.BottomOffset, 9);
         Assert.Equal(metrics.Width, outline.Width, 9);
         Assert.Equal(metrics.Height, outline.Height, 9);
         Assert.Equal(4, outline.GlyphHeight, 9);
 
+        double half = outline.GlyphHeight / 2;
         bool horizontal = Math.Abs(alongX) >= Math.Abs(alongY);
         if (horizontal)
         {
             Assert.Equal(10, outline.Center.X, 9);
-            Assert.Equal(22, outline.Center.Y, 9);
+            Assert.Equal(20 + half, outline.Center.Y, 9);
         }
         else
         {
-            Assert.Equal(8, outline.Center.X, 9);
+            Assert.Equal(10 - half, outline.Center.X, 9);
             Assert.Equal(20, outline.Center.Y, 9);
         }
     }
@@ -110,26 +115,27 @@ public sealed class LabelLayoutMetricsTests
     {
         const double glyphHeight = 4;
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight);
-        var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height)
+        var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height, metrics.BottomOffset)
         {
             TextOffset = glyphHeight * LabelLayoutConfig.TextLineGapHeightFactor,
         };
         Outline box = glyphs.CreateProxyOutline(new XYZ(10, 20, 0), XYZ.BasisX).ToOutline(0);
-        Assert.Equal(21.2, box.MinimumPoint.Y, 9);
-        Assert.Equal(25.2, box.MaximumPoint.Y, 9);
+        double glyphBottom = 20 + (glyphHeight * LabelLayoutConfig.TextLineGapHeightFactor);
+        Assert.Equal(glyphBottom - metrics.BottomOffset, box.MinimumPoint.Y, 9);
+        Assert.Equal(glyphBottom + glyphHeight + metrics.BottomOffset, box.MaximumPoint.Y, 9);
     }
 
     [Fact]
     public void ToOutlineDoesNotInflateClearanceAgain()
     {
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 4);
-        var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height);
+        var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height, metrics.BottomOffset);
         Outline box = glyphs.CreateProxyOutline(new XYZ(10, 20, 0), XYZ.BasisX).ToOutline(5);
 
         Assert.Equal(10 - (metrics.Width / 2), box.MinimumPoint.X, 9);
-        Assert.Equal(20, box.MinimumPoint.Y, 9);
+        Assert.Equal(20 - metrics.BottomOffset, box.MinimumPoint.Y, 9);
         Assert.Equal(10 + (metrics.Width / 2), box.MaximumPoint.X, 9);
-        Assert.Equal(24, box.MaximumPoint.Y, 9);
+        Assert.Equal(20 - metrics.BottomOffset + metrics.Height, box.MaximumPoint.Y, 9);
     }
 
     [Fact]

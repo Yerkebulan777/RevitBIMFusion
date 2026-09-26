@@ -61,7 +61,7 @@ internal sealed class DimensionAlgorithmSettings
         RoomsShown = roomsShown;
     }
 
-    public static bool DefaultLayerShown(DimStep step) => step == DimStep.Dimensions;
+    public static bool DefaultLayerShown(DimStep step) => step is DimStep.Dimensions or DimStep.Text;
 
     public static DimensionAlgorithmSettings CreateDefault()
     {

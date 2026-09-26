@@ -16,6 +16,7 @@ internal enum DimStep
     Extend = 10,
     Opposite = 11,
     Dimensions = 14,
+    Text = 15,
 }
 
 /// <summary>Параметр окна настроек: свойство <see cref="DimensionThresholds"/> и шаги, на которые оно влияет.</summary>
@@ -81,6 +82,7 @@ internal static class DimensionSettingsCatalog
             DimStep.Extend => "Дотяг концов линии до оси стены или оси Grid.",
             DimStep.Opposite => "11: встречные, которые продолжают прямую и ближе 150 мм поперёк, склеиваются в одну ось посередине. Остальные встречные ближе Max Δperp: победитель — среднее пяти параметров, ниже порога ничья.",
             DimStep.Dimensions => "Создание размеров: вынос, поиск граней и ElementId.",
+            DimStep.Text => "Зелёный контур эталона в исходном положении текста, до сдвига раскладки.",
             _ => string.Empty,
         };
 

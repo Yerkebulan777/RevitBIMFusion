@@ -99,6 +99,7 @@ public static class DimLineStyles
             DimStep.Weight => Weight,
             DimStep.Extend => Extend,
             DimStep.Opposite => Opposite,
+            DimStep.Text => Text,
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг без слоя."),
         };
 

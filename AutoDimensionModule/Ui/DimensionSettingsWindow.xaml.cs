@@ -58,6 +58,7 @@ public partial class DimensionSettingsWindow : Window
         }
 
         AddFixed(DimStep.Dimensions, DimensionsSection, settings);
+        AddFixed(DimStep.Text, DimensionsSection, settings);
         Renumber();
     }
 

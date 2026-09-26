@@ -2,7 +2,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services.TextLayout;
 
-internal readonly record struct LabelMetrics(double Height, double Width);
+internal readonly record struct LabelMetrics(double Height, double Width, double BottomOffset = 0);
 
 internal readonly record struct LabelShiftSteps(double Along, double RowPitch);
 
@@ -15,6 +15,10 @@ internal static class LabelLayoutConfig
     internal const double TextLineGapHeightFactor = 0.3;
     internal const double AlongStepWidthFactor = 0.5;
     internal const double RowPitchHeightFactor = 1.5;
+
+    // WHY: рамка 1,1×TEXT_SIZE, сдвиг вниз на 0,05×TEXT_SIZE — запас по 0,05 сверху и снизу глифа.
+    internal const double ReferencePadFactor = 0.05;
+    internal const double ReferenceHeightFactor = 1 + (2 * ReferencePadFactor);
 
     internal const double GeometryToleranceFt = 1e-9;
     internal const double SpatialCellHeightFactor = 8;
@@ -62,6 +66,7 @@ internal static class LabelLayoutConfig
             throw new InvalidOperationException("Не читается TEXT_WIDTH_SCALE (или ≤ 0).");
         }
 
-        return new LabelMetrics(glyphHeight, glyphHeight * FontAspectRatio * SampleCharCount * widthFactor);
+        double pad = glyphHeight * ReferencePadFactor;
+        return new LabelMetrics(glyphHeight + (2 * pad), glyphHeight * FontAspectRatio * SampleCharCount * widthFactor, pad);
     }
 }

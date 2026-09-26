@@ -32,6 +32,9 @@ public sealed class DimensionAlgorithmSettingsTests
         DimStep[] expected = [DimStep.Gap, DimStep.RoomMerge, DimStep.Offset, DimStep.CrossMerge, DimStep.Weight, DimStep.Extend, DimStep.Opposite];
         Assert.Equal(expected, settings.Steps.Select(static state => state.Step));
         Assert.All(settings.Steps, static state => Assert.True(state.Enabled));
+        Assert.True(settings.Shown[DimStep.Text]);
+        Assert.True(settings.Shown[DimStep.Dimensions]);
+        Assert.False(settings.Shown[DimStep.Contour]);
     }
 
     [Fact]
@@ -96,6 +99,7 @@ public sealed class DimensionAlgorithmSettingsTests
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
         settings.Shown[DimStep.Contour] = true;
         settings.Shown[DimStep.Dimensions] = false;
+        settings.Shown[DimStep.Text] = false;
         settings.RoomsShown = false;
 
         Assert.True(settings.TrySave(path));
@@ -104,6 +108,7 @@ public sealed class DimensionAlgorithmSettingsTests
         Assert.True(loaded.Shown[DimStep.Contour]);
         Assert.False(loaded.Shown[DimStep.Gap]);
         Assert.False(loaded.Shown[DimStep.Dimensions]);
+        Assert.False(loaded.Shown[DimStep.Text]);
         Assert.False(loaded.RoomsShown);
         Assert.False(File.Exists(path + ".tmp"));
     }

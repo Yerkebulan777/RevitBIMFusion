@@ -167,7 +167,6 @@ public static class PlanDimensionCoordinator
                             () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines));
                         DebugLineHelper.PlanDebugLineAppearance text = DimLineJournal.StageAppearance(view, DimLineStyles.Text);
                         session.DrawTextContours(view, text);
-                        DimLineJournal.HideStage(view, text);
                         return session;
                     }));
 
