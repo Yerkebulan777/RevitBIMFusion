@@ -33,9 +33,12 @@ public sealed class LabelLineShortTests
     {
         LabelLayoutResult result = Run([Short(0, 0, 0), Short(1, 0.7, 1)]);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(0, result.Placements[0]!.Row);
+        Assert.All(result.Placements, candidate =>
+        {
+            Assert.Equal(0, candidate!.Row);
+            Assert.Equal(1, candidate.Step);
+        });
         Assert.True(result.Placements[0]!.AlongShift < 0);
-        Assert.Equal(0, result.Placements[1]!.Row);
         Assert.True(result.Placements[1]!.AlongShift > 0);
     }
 
@@ -48,16 +51,6 @@ public sealed class LabelLineShortTests
         Assert.Equal(0, result.Placements[1]!.Row);
         Assert.True(result.Placements[1]!.AlongShift > 0);
         Assert.Equal(1, result.Placements[1]!.OutOfRoom);
-    }
-
-    [Fact]
-    public void SmallerFreeStepIsPreferred()
-    {
-        LabelLayoutResult result = Run([Short(0, 0, 0), Short(1, 0.7, 1)]);
-        Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(0, result.Placements[1]!.Row);
-        Assert.Equal(1, result.Placements[1]!.Step);
-        Assert.True(result.Placements[1]!.AlongShift > 0);
     }
 
     [Fact]

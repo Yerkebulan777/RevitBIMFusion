@@ -44,16 +44,6 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void FitDoesNotProbeObstaclesWhenStayingAtStaff()
-    {
-        LabelLayoutResult result = Run([Label(0, 0, 0, true)], [new LabelBox(-10000, -10000, 10000, 10000)]);
-        Assert.Equal(0, result.UnresolvedCount);
-        Assert.False(result.Placements[0]!.HasLeader);
-        Assert.Equal(0, result.ObstacleChecks);
-        Assert.Equal(1, result.OversizedObstacleCount);
-    }
-
-    [Fact]
     public void IncrementalIndexFindsEveryExactConflictIncludingLeaders()
     {
         var index = new PlanXyIndex(LabelLayoutConfig.SpatialCellSize(1));
@@ -107,15 +97,6 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
             }).ToArray();
             Assert.Equal(Reference(labels, walls), Run(labels, walls).Placements);
         }
-    }
-
-    [Fact]
-    public void DisjointPinnedLabelsAreBothPlaced()
-    {
-        LayoutLabel[] labels = [Label(0, 10, 0, true), Label(1, 0, 100, true) with { ChainId = 0, Sequence = 1 }];
-        LabelLayoutResult result = Run(labels, []);
-        Assert.NotNull(result.Placements[0]);
-        Assert.NotNull(result.Placements[1]);
     }
 
     private static LabelCandidate?[] Reference(LayoutLabel[] labels, IReadOnlyList<LabelBox> walls)

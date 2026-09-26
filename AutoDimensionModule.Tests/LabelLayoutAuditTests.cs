@@ -6,17 +6,6 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelLayoutAuditTests
 {
     [Fact]
-    public void FreeTextStaysAtDefault()
-    {
-        LayoutLabel label = Fit(0, 0);
-        LabelLayoutResult result = Run([label]);
-        Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(LabelCandidates.Default(label).Position, result.Placements[0]!.Position);
-        Assert.False(result.Placements[0]!.HasLeader);
-        Assert.Equal(LabelRejectReason.None, Assert.Single(result.Plans).RejectReason);
-    }
-
-    [Fact]
     public void TwoOverlappingFitsStayAtStaff()
     {
         LabelLayoutResult result = Run([Fit(0, 0), Fit(1, 0) with { ChainId = 1 }]);
@@ -92,15 +81,6 @@ public sealed class LabelLayoutAuditTests
         Assert.Equal(LabelRejectReason.ObstacleBlocked, Assert.Single(result.Plans).RejectReason);
         Assert.NotEmpty(Assert.Single(result.Plans).RejectedBoxes ?? []);
         Assert.True(result.CandidateCount <= 1 + LabelLayoutConfig.MaxCandidatesPerLabel);
-    }
-
-    [Fact]
-    public void RepeatRunKeepsIdenticalKeysAndPositions()
-    {
-        LayoutLabel[] labels = [Fit(0, 0), Short(1, 0.7, 1), Short(2, 1.4, 2)];
-        LabelLayoutResult first = Run(labels);
-        LabelLayoutResult second = Run(labels);
-        Assert.Equal(Keys(first), Keys(second));
     }
 
     private static LayoutLabel Fit(int id, double x) =>

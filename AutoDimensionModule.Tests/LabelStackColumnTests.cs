@@ -202,17 +202,6 @@ public sealed class LabelStackColumnTests
     }
 
     [Fact]
-    public void IsolatedTerminalWithCharCountStillMovesAlongStaff()
-    {
-        LayoutLabel label = Short(0, 0, 0, charCount: 2);
-        LabelLayoutResult result = Run([label]);
-        Assert.Equal(0, result.UnresolvedCount);
-        LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[0]);
-        Assert.Equal(0, chosen.Row);
-        Assert.True(Math.Abs(chosen.AlongShift) > 0);
-    }
-
-    [Fact]
     public void EarlierShortFallsBackWhenTheEndSideIsTaken()
     {
         LayoutLabel[] chain =

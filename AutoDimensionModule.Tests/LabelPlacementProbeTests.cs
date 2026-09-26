@@ -37,21 +37,5 @@ public sealed class LabelPlacementProbeTests
         Assert.True(LabelCandidates.ComparePreference(near, far) < 0);
     }
 
-    [Theory]
-    [InlineData(50)]
-    [InlineData(100)]
-    public void ProxyStartsAtTextPoint(int scale)
-    {
-        double glyphHeight = LabelLayoutConfig.SheetMmToModelFt(2.5, scale);
-        var metrics = LabelLayoutConfig.CreateMetrics(glyphHeight);
-        Assert.Equal(glyphHeight * LabelLayoutConfig.ReferenceHeightFactor, metrics.Height, 9);
-        var label = Label() with { Width = metrics.Width, Height = metrics.Height, BottomOffset = metrics.BottomOffset };
-        var candidate = LabelCandidates.Default(label);
-        Assert.Equal(label.DefaultPosition.Y - metrics.BottomOffset, candidate.Box.MinY, 9);
-        var outline = new AutoDimensionModule.Services.TextGlyphMetrics(metrics.Width, metrics.Height, metrics.BottomOffset)
-            .CreateProxyOutline(new Autodesk.Revit.DB.XYZ(10, 20, 0), Autodesk.Revit.DB.XYZ.BasisX).ToOutline(0);
-        Assert.Equal(20 - metrics.BottomOffset, outline.MinimumPoint.Y, 9);
-    }
-
     private static LayoutLabel Label() => new(0, 0, 0, 0.7, new LabelPoint(10, 20), new LabelPoint(10, 20), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
 }

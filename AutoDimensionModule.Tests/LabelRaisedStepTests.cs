@@ -5,8 +5,11 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class LabelRaisedStepTests
 {
-    [Fact]
-    public void BlockedFirstTwoRaisedStepsUseThirdAlongStep()
+    // Линия и штатная рамка заняты; в ряду 1 столбы закрывают шаги ближе нужного с обеих сторон.
+    [Theory]
+    [InlineData(3.3, 3.7, 3, 6)]
+    [InlineData(1.9, 6.2, 5, 9)]
+    public void BlockedNearRaisedStepsUseTheNextFree(double postInner, double postOuter, int step, double shift)
     {
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
@@ -15,8 +18,8 @@ public sealed class LabelRaisedStepTests
             new(-0.1, 0.4, 0.1, 0.6),
             new(-20, 0.1, -1.6, 0.2),
             new(1.6, 0.1, 20, 0.2),
-            new(-3.7, 1.1, -3.3, 20),
-            new(3.3, 1.1, 3.7, 20),
+            new(-postOuter, 1.1, -postInner, 20),
+            new(postInner, 1.1, postOuter, 20),
         ];
 
         LabelLayoutResult result = LabelBatchLayout.Run([label], [obstacles]);
@@ -24,32 +27,8 @@ public sealed class LabelRaisedStepTests
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[0]);
         Assert.Equal(1, chosen.Row);
-        Assert.Equal(3, chosen.Step);
-        Assert.Equal(6, Math.Abs(chosen.AlongShift), 9);
-        Assert.All(obstacles, obstacle => Assert.False(chosen.Box.Intersects(obstacle)));
-    }
-
-    [Fact]
-    public void BlockedFirstFourRaisedStepsUseFifthAlongStep()
-    {
-        var origin = new LabelPoint(0, 0);
-        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
-        LabelBox[] obstacles =
-        [
-            new(-0.1, 0.4, 0.1, 0.6),
-            new(-20, 0.1, -1.6, 0.2),
-            new(1.6, 0.1, 20, 0.2),
-            new(-6.2, 1.1, -1.9, 20),
-            new(1.9, 1.1, 6.2, 20),
-        ];
-
-        LabelLayoutResult result = LabelBatchLayout.Run([label], [obstacles]);
-
-        Assert.Equal(0, result.UnresolvedCount);
-        LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[0]);
-        Assert.Equal(1, chosen.Row);
-        Assert.Equal(5, chosen.Step);
-        Assert.Equal(9, Math.Abs(chosen.AlongShift), 9);
+        Assert.Equal(step, chosen.Step);
+        Assert.Equal(shift, Math.Abs(chosen.AlongShift), 9);
         Assert.All(obstacles, obstacle => Assert.False(chosen.Box.Intersects(obstacle)));
     }
 

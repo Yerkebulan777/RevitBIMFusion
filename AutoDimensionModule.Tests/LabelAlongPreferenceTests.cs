@@ -37,6 +37,8 @@ public sealed class LabelAlongPreferenceTests
         Assert.Equal(0, result.UnresolvedCount);
         Assert.True(result.Placements[1]!.AlongShift < 0);
         Assert.True(result.Placements[2]!.AlongShift > 0);
+        Assert.True(result.Placements[1]!.Row >= 1);
+        Assert.True(result.Placements[2]!.Row >= 1);
     }
 
     [Theory]
