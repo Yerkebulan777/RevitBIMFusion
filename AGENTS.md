@@ -15,7 +15,7 @@ Revit add-in 2019–2026: экспорт, WorkerBridge, авторазмеры. 
 | 2025–2026 | net8.0-windows |
 
 - `#if NET5_0_OR_GREATER` — только для API фреймворка, не для синтаксиса C#.
-- Локально и pre-commit — `Debug.R23`. CI (`build.yml`, self-hosted Windows runner): `Debug.R19` / `Debug.R23` / `Debug.R26` (`-warnaserror`).
+- Локально и pre-commit — `Debug.R23`. CI (`build.yml`): `Debug.R19` / `Debug.R23` / `Debug.R26` (`-warnaserror`).
 - PolySharp 1.16.0 даёт современный синтаксис на net4x. CS0518/CS0656 — не переписывать синтаксис; в `Directory.Build.targets` не исключать `System.Index` / `System.Range`.
 
 ## Build

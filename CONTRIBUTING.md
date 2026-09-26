@@ -40,7 +40,7 @@ rg "File\.Move|Context\.UiApplication|NET5_0_OR_GREATER|REVIT20" -g "*.cs"
 ## PR Rules
 
 1. Ветка от `master`.
-2. Локально `Debug.R23`; CI — `Debug.R19` / `Debug.R23` / `Debug.R26`. Раннер — self-hosted Windows (`[self-hosted, Windows, X64]`): на машине нужны .NET 8 SDK, targeting packs .NET Framework 4.7/4.8, PowerShell 7 (`pwsh`) и git. Облачный раннер — `runs-on: windows-2022` в обеих джобах `build.yml`.
+2. Локально `Debug.R23`; CI — `Debug.R19` / `Debug.R23` / `Debug.R26`.
 3. Новый модуль — свой `AGENTS.md`.
 4. Правки WorkerBridge — сверка с `Docs/BimPluginContract.md` и XSD.
 5. Пользовательские изменения — [`CHANGELOG.md`](CHANGELOG.md) в `[Unreleased]`.

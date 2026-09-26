@@ -17,9 +17,7 @@ concurrency:
 jobs:
   repository-hygiene:
     name: Repository hygiene
-    # Self-hosted Windows runner: GitHub-hosted недоступен, пока аккаунт заблокирован биллингом.
-    # Вернуть облачный — `runs-on: windows-2022` в обеих джобах.
-    runs-on: [self-hosted, Windows, X64]
+    runs-on: windows-2022
     timeout-minutes: 5
 
     steps:
@@ -83,7 +81,7 @@ jobs:
 
   build:
     name: Build ${{ matrix.configuration }}
-    runs-on: [self-hosted, Windows, X64]
+    runs-on: windows-2022
     timeout-minutes: 15
     needs: repository-hygiene
     strategy:
@@ -100,9 +98,7 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      # На self-hosted пакеты уже в локальном ~/.nuget/packages — облачный кэш не нужен.
       - name: Cache NuGet
-        if: runner.environment == 'github-hosted'
         uses: actions/cache@v5
         with:
           path: ~/.nuget/packages
