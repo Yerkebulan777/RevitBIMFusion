@@ -6,12 +6,23 @@ internal static class LabelCandidates
 {
     private readonly record struct Slot(int Row, int Phase, int Step, int Sign, int Side, LabelKind Kind);
 
-    // WHY: PhaseB раньше OutOfRoom — край цепочки сперва вдоль размерной линии, даже если сдвиг наружу выводит из помещения.
-    // На самой линии (ряд 0) ближний шаг раньше направления: с обеих сторон — ближайший свободный, направление решает ничью.
-    // Шаг, а не Distance: сдвиги ← и → равны лишь с точностью до округления.
-    private readonly record struct SlotScore(int OppositeSide, int PhaseB, int OutOfRoom, int Row, int Step, int AgainstPreferred, double Distance, double LeaderLength, double AlongShift, string CandidateKey) : IComparable<SlotScore>
+    // WHY: PhaseB раньше OutOfRoom — LineShort сперва вдоль размерной линии, даже если сдвиг выводит из помещения.
+    // LineStep — шаг на самой линии (ряд 0, в рядах 0): ближний шаг раньше направления, с обеих сторон — ближайший свободный,
+    // направление решает ничью. Шаг, а не Distance: сдвиги ← и → равны лишь с точностью до округления.
+    private readonly record struct SlotScore(int OppositeSide, int PhaseB, int OutOfRoom, int Row, int LineStep, int AgainstPreferred, double Distance, double LeaderLength, double AlongShift, string CandidateKey) : IComparable<SlotScore>
     {
-        private int LineStep => Row == 0 ? Step : 0;
+        internal static SlotScore Of(int side, LabelKind kind, int phase, int outOfRoom, int row, int step, int againstPreferred, double distance, double leaderLength, double alongShift, string candidateKey) =>
+            new(
+                side < 0 ? 1 : 0,
+                kind == LabelKind.LineShort && phase != 0 ? 1 : 0,
+                outOfRoom,
+                row,
+                row == 0 ? step : 0,
+                againstPreferred,
+                distance,
+                leaderLength,
+                Math.Abs(alongShift),
+                candidateKey);
 
         public int CompareTo(SlotScore other)
         {
@@ -52,7 +63,7 @@ internal static class LabelCandidates
 
     internal static LabelCandidate Default(LayoutLabel label) => Default(label, TextKey(label));
 
-    // WHY: пул края цепочки не даёт чужой знак вдоль; колонка — тот же сдвиг лидера, ряд выше.
+    // WHY: колонка — тот же сдвиг вдоль, что у первого в столбике, ряд выше.
     internal static LabelCandidate ColumnCandidate(LayoutLabel label, LabelCandidate locked, int row)
     {
         LabelPoint position = label.DefaultPosition
@@ -75,32 +86,10 @@ internal static class LabelCandidates
 
     private static LabelCandidate Default(LayoutLabel label, string textKey) => Create(label, textKey, label.DefaultPosition, 0, 0, 0, 1, LabelKind.Fit);
 
-    internal static int ComparePreference(LabelCandidate left, LabelCandidate right)
-    {
-        var leftScore = new SlotScore(
-            left.Side < 0 ? 1 : 0,
-            left.Kind == LabelKind.LineShort && left.Phase != 0 ? 1 : 0,
-            left.OutOfRoom,
-            left.Row,
-            left.Step,
-            left.AgainstPreferred,
-            left.DistanceFromDefault,
-            left.LeaderLength,
-            Math.Abs(left.AlongShift),
-            left.CandidateKey);
-        var rightScore = new SlotScore(
-            right.Side < 0 ? 1 : 0,
-            right.Kind == LabelKind.LineShort && right.Phase != 0 ? 1 : 0,
-            right.OutOfRoom,
-            right.Row,
-            right.Step,
-            right.AgainstPreferred,
-            right.DistanceFromDefault,
-            right.LeaderLength,
-            Math.Abs(right.AlongShift),
-            right.CandidateKey);
-        return leftScore.CompareTo(rightScore);
-    }
+    internal static int ComparePreference(LabelCandidate left, LabelCandidate right) => Score(left).CompareTo(Score(right));
+
+    private static SlotScore Score(LabelCandidate candidate) =>
+        SlotScore.Of(candidate.Side, candidate.Kind, candidate.Phase, candidate.OutOfRoom, candidate.Row, candidate.Step, candidate.AgainstPreferred, candidate.DistanceFromDefault, candidate.LeaderLength, candidate.AlongShift, candidate.CandidateKey);
 
     private static int SlotCapacity(LabelKind kind, AlongDirection directions)
     {
@@ -181,16 +170,17 @@ internal static class LabelCandidates
         double alongShift = (position - label.DefaultPosition).Dot(label.Along);
         double offset = Math.Abs((position - label.DefaultPosition).Dot(label.Normal));
         bool moved = offset > LabelLayoutConfig.GeometryToleranceFt || Math.Abs(alongShift) > LabelLayoutConfig.GeometryToleranceFt;
-        return new SlotScore(
-            slot.Side < 0 ? 1 : 0,
-            slot.Kind == LabelKind.LineShort && slot.Phase != 0 ? 1 : 0,
+        return SlotScore.Of(
+            slot.Side,
+            slot.Kind,
+            slot.Phase,
             OutOfRoom(label, position),
             slot.Row,
             slot.Step,
             AgainstPreferred(slot.Sign, preferred),
             LabelLayoutConfig.DistanceFromDefault(alongShift, offset, label.AlongStep, label.Pitch),
             moved ? LeaderLength(label, position) : 0,
-            Math.Abs(alongShift),
+            alongShift,
             Key(slot.Side, slot.Phase, slot.Row, slot.Step, alongShift));
     }
 
