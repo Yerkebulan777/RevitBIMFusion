@@ -12,10 +12,10 @@ public static class DimLineStyles
     public const string Gap = "04 DIM Gap";
     public const string RoomMerge = "05 DIM RoomMerge";
     public const string Offset = "06 DIM Offset";
-    public const string CrossMerge = "07 DIM CrossMerge";
+    public const string Extend = "07 DIM Extend";
     public const string Weight = "08 DIM Weight";
-    public const string Extend = "10 DIM Extend";
-    public const string Opposite = "11 DIM Opposite";
+    public const string Opposite = "09 DIM Opposite";
+    public const string CrossMerge = "10 DIM CrossMerge";
     public const string Text = "15 DIM Text";
 
     internal static readonly string[] LineSnapshots =
@@ -26,10 +26,10 @@ public static class DimLineStyles
         Gap,
         RoomMerge,
         Offset,
-        CrossMerge,
-        Weight,
         Extend,
+        Weight,
         Opposite,
+        CrossMerge,
     ];
 
     public static readonly string[] All = [.. LineSnapshots, Text];
@@ -37,8 +37,10 @@ public static class DimLineStyles
     // Старые имена слоёв. Previous снимает их вместе с All; повтор имени безвреден.
     private static readonly string[] _former =
     [
-        "07 DIM Extend",
+        "07 DIM CrossMerge",
         "08 DIM CrossMerge",
+        "10 DIM Extend",
+        "11 DIM Opposite",
         "08 DIM Extend",
         "08 DIM Nested",
         "09 DIM Nested",
@@ -95,10 +97,10 @@ public static class DimLineStyles
             DimStep.Gap => Gap,
             DimStep.RoomMerge => RoomMerge,
             DimStep.Offset => Offset,
-            DimStep.CrossMerge => CrossMerge,
-            DimStep.Weight => Weight,
             DimStep.Extend => Extend,
+            DimStep.Weight => Weight,
             DimStep.Opposite => Opposite,
+            DimStep.CrossMerge => CrossMerge,
             DimStep.Text => Text,
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг без слоя."),
         };
@@ -113,9 +115,9 @@ public static class DimLineStyles
             RoomMerge => new Color(0, 110, 0),
             Offset => new Color(230, 120, 0),
             Extend => new Color(140, 40, 190),
-            CrossMerge => new Color(190, 0, 120),
             Weight => new Color(180, 40, 40),
             Opposite => new Color(160, 150, 0),
+            CrossMerge => new Color(190, 0, 120),
             Text => new Color(0, 255, 0),
             _ => new Color(200, 0, 0),
         };

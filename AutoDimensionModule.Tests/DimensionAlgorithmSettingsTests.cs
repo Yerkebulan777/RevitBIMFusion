@@ -35,10 +35,10 @@ public sealed class DimensionAlgorithmSettingsTests
             (DimStep.Gap, "Разрыв"),
             (DimStep.RoomMerge, "Склейка"),
             (DimStep.Offset, "Сдвиг"),
-            (DimStep.CrossMerge, "Слияние"),
-            (DimStep.Weight, "Отсев"),
             (DimStep.Extend, "Дотяг"),
+            (DimStep.Weight, "Отсев"),
             (DimStep.Opposite, "Встречные"),
+            (DimStep.CrossMerge, "Слияние"),
             (DimStep.Dimensions, "Размеры"),
             (DimStep.Text, "Эталон"),
         ];
@@ -54,7 +54,7 @@ public sealed class DimensionAlgorithmSettingsTests
     {
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
 
-        DimStep[] expected = [DimStep.Gap, DimStep.RoomMerge, DimStep.Offset, DimStep.CrossMerge, DimStep.Weight, DimStep.Extend, DimStep.Opposite];
+        DimStep[] expected = [DimStep.Gap, DimStep.RoomMerge, DimStep.Offset, DimStep.Extend, DimStep.Weight, DimStep.Opposite, DimStep.CrossMerge];
         Assert.Equal(expected, settings.Steps.Select(static state => state.Step));
         Assert.All(settings.Steps, static state => Assert.True(state.Enabled));
         Assert.True(settings.Shown[DimStep.Text]);
@@ -166,7 +166,7 @@ public sealed class DimensionAlgorithmSettingsTests
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
 
-        DimStep[] expected = [DimStep.RoomMerge, DimStep.Gap, DimStep.Opposite, DimStep.Offset, DimStep.CrossMerge, DimStep.Weight, DimStep.Extend];
+        DimStep[] expected = [DimStep.RoomMerge, DimStep.Gap, DimStep.Opposite, DimStep.Offset, DimStep.Extend, DimStep.Weight, DimStep.CrossMerge];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Opposite).Enabled);
         Assert.Equal(12.5, loaded.Values[nameof(DimensionThresholds.PerimeterOffsetMm)]);

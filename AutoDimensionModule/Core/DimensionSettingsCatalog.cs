@@ -11,10 +11,10 @@ internal enum DimStep
     Gap = 4,
     RoomMerge = 5,
     Offset = 6,
-    CrossMerge = 7,
+    Extend = 7,
     Weight = 8,
-    Extend = 10,
-    Opposite = 11,
+    Opposite = 9,
+    CrossMerge = 10,
     Dimensions = 14,
     Text = 15,
 }
@@ -58,10 +58,10 @@ internal static class DimensionSettingsCatalog
     public static readonly DimStep[] PlanSteps =
     [
         DimStep.Offset,
-        DimStep.CrossMerge,
-        DimStep.Weight,
         DimStep.Extend,
+        DimStep.Weight,
         DimStep.Opposite,
+        DimStep.CrossMerge,
     ];
 
     public static bool IsMovable(DimStep step) => Array.IndexOf(RoomSteps, step) >= 0 || Array.IndexOf(PlanSteps, step) >= 0;
@@ -78,10 +78,10 @@ internal static class DimensionSettingsCatalog
             DimStep.Gap => "Разрыв",
             DimStep.RoomMerge => "Склейка",
             DimStep.Offset => "Сдвиг",
-            DimStep.CrossMerge => "Слияние",
-            DimStep.Weight => "Отсев",
             DimStep.Extend => "Дотяг",
+            DimStep.Weight => "Отсев",
             DimStep.Opposite => "Встречные",
+            DimStep.CrossMerge => "Слияние",
             DimStep.Dimensions => "Размеры",
             DimStep.Text => "Эталон",
             _ => step.ToString(),
@@ -96,10 +96,10 @@ internal static class DimensionSettingsCatalog
             DimStep.Gap => "Закрытие коллинеарных разрывов внутри одной комнаты.",
             DimStep.RoomMerge => "Склейка коллинеарных линий внутри комнаты и отсев обрезков.",
             DimStep.Offset => "Сдвиг линии внутрь помещения по изопериметрической площади.",
-            DimStep.CrossMerge => "Сначала склейка разрывов между комнатами: зазор вдоль оси, Δperp по средней длине, ось — среднее по отделке и не ближе половины штатного отступа. Затем поглощение вложенной той же стороны: выступ торцов и Δperp вложенной, ось — дальше от стены. Пара под оба правила склеивается первым. Невидимые не входят. Числа — в параметрах этого шага.",
-            DimStep.Weight => "Отсев коротких линий по весу (материал стены).",
             DimStep.Extend => "Дотяг концов линии до оси стены или оси Grid.",
+            DimStep.Weight => "Отсев коротких линий по весу (материал стены).",
             DimStep.Opposite => "Встречные, которые продолжают прямую и ближе 150 мм поперёк, склеиваются в одну ось посередине. Остальные встречные ближе Max Δperp: победитель — среднее пяти параметров, ниже порога ничья.",
+            DimStep.CrossMerge => "Сначала склейка разрывов между комнатами: зазор вдоль оси, Δperp по средней длине, ось — среднее по отделке и не ближе половины штатного отступа. Затем поглощение вложенной той же стороны: выступ торцов и Δperp вложенной, ось — дальше от стены. Пара под оба правила склеивается первым. Невидимые не входят. Числа — в параметрах этого шага.",
             DimStep.Dimensions => "Создание размеров: вынос, поиск граней и ElementId.",
             DimStep.Text => "Зелёный контур эталона в исходном положении текста, до сдвига раскладки.",
             _ => string.Empty,
@@ -134,7 +134,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.RoomInteriorStepMm), "Шаг поиска точки внутри", Mm, [DimStep.Finish], "Шаг пробы стороны помещения.") { Min = 1 },
         new(nameof(DimensionThresholds.RoomPolygonProbeMm), "Отступ тестовой точки", Mm, [DimStep.Finish], "Смещение тестовой точки от границы помещения."),
 
-        // 04 Gap, 05 RoomMerge, 07 CrossMerge
+        // 04 Gap, 05 RoomMerge, 10 CrossMerge
         new(nameof(DimensionThresholds.FinishBoundaryMergeMm), "Δperp склейки: L ≤ 3 м", Mm, [DimStep.Gap, DimStep.RoomMerge, DimStep.CrossMerge], "Поперечный допуск для коротких пар и дотяга разрывов."),
         new(nameof(DimensionThresholds.HoleCollinearMergeGap), "Зазор склейки с RoomHole", Mm, [DimStep.Gap, DimStep.RoomMerge, DimStep.CrossMerge], "Зазор вдоль оси для пар с участием RoomHole."),
         new(nameof(DimensionThresholds.MergePerpGapShortLengthMm), "Граница «короткой» пары", Mm, [DimStep.RoomMerge, DimStep.CrossMerge], "Средняя длина пары, до которой действует Δperp для L ≤ 3 м."),
@@ -158,14 +158,14 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.AuxiliaryMinLengthMm), "Мин. длина: Auxiliary", Mm, [DimStep.Weight], "Короче — линия снимается."),
         new(nameof(DimensionThresholds.DiagonalMinLengthMm), "Мин. длина: диагональ", Mm, [DimStep.Weight], "Короче — линия снимается."),
 
-        // 07 CrossMerge (поглощение вложенной), 11 Opposite
+        // 09 Opposite, 10 CrossMerge (поглощение вложенной)
         new(nameof(DimensionThresholds.FilterLengthToleranceMm), "Допуск длины", Mm, [DimStep.CrossMerge, DimStep.Opposite], "Слияние — выступ торцов вложенной. Встречные — выступ линии внутри встречной покрывающей."),
         new(nameof(DimensionThresholds.FilterPairMaxPerpMm), "Max Δperp пары", Mm, [DimStep.CrossMerge, DimStep.Opposite], "Слияние — зазор вложенной той же стороны. Встречные — пара отверстий из разных комнат."),
         new(nameof(DimensionThresholds.DimLineScoreTieShare), "Ничья по среднему", Share, [DimStep.Opposite], "Среднее пяти параметров. Меньше порога — остаются обе.") { Max = 1 },
         new(nameof(DimensionThresholds.OppositePairMaxPerpMm), "Max Δperp встречной пары", Mm, [DimStep.Opposite], "Общая стена и покрывающая: встречные линии дальше порога поперёк оси в пару не идут."),
         new(nameof(DimensionThresholds.OppositeCollinearPerpMm), "Δperp продолжения встречных", Mm, [DimStep.Opposite], "Встречные, которые продолжают прямую: ближе порога поперёк оси склеиваются в одну линию посередине."),
 
-        // 10 Extend
+        // 07 Extend
         new(nameof(DimensionThresholds.InsulationReachMinWidthMm), "Цель Insulation: стена толще", Mm, [DimStep.Extend], "Ближайшая стена толще порога."),
         new(nameof(DimensionThresholds.BrickworkReachMinWidthMm), "Цель Brickwork: стена толще", Mm, [DimStep.Extend], "Ближайшая стена толще порога."),
         new(nameof(DimensionThresholds.AuxiliaryReachMinWidthMm), "Цель Auxiliary: стена толще", Mm, [DimStep.Extend], "Ближайшая стена толще порога."),

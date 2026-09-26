@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryPipeline
 {
-    // Шаги 04–08 и 10–11 — в порядке и с включением из DimensionAlgorithmSettings; выключенный шаг
+    // Шаги 04–10 — в порядке и с включением из DimensionAlgorithmSettings; выключенный шаг
     // пропускается без снимка. Id привязывается всегда последним.
     public static (List<DimLine> Rooms, List<DimLine> Perimeter) Build(
         ViewPlan view,
@@ -58,13 +58,13 @@ internal static class RoomBoundaryPipeline
         => step switch
         {
             DimStep.Offset => (RoomOffsetLineBuilder.ApplyOffset(lines, holeTargets.Walls), perimeter, false),
-            DimStep.CrossMerge => (RoomLineMerger.Merge(lines, holeTargets.Walls), perimeter, false),
-            DimStep.Weight => (RoomBoundaryFilter.DropShort(lines), RoomBoundaryFilter.DropShort(perimeter), true),
             DimStep.Extend => (
                 RoomLineWallExtender.Extend(lines, wallAxes, holeTargets),
                 RoomLineWallExtender.Extend(perimeter, wallAxes, holeTargets),
                 true),
+            DimStep.Weight => (RoomBoundaryFilter.DropShort(lines), RoomBoundaryFilter.DropShort(perimeter), true),
             DimStep.Opposite => (RoomBoundaryFilter.DropOpposite(lines), perimeter, false),
+            DimStep.CrossMerge => (RoomLineMerger.Merge(lines, holeTargets.Walls), perimeter, false),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы плана."),
         };
 }
