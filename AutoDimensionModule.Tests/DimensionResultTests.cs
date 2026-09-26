@@ -10,7 +10,7 @@ public sealed class DimensionResultTests
     public void PartialUnresolvedIsSuccessfulRibbonResultWithoutAbort()
     {
         string[] keys = Enumerable.Range(0, 511).Select(i => $"c:{i}").ToArray();
-        var component = new LabelApplyComponentResult("g", LabelApplyStatus.NotApplied, false, keys);
+        var component = new LabelApplyComponentResult(LabelApplyStatus.NotApplied, false, keys);
         LabelViewApplyResult layout = LabelApply.Summarize([component], abortTransaction: false);
         DimensionResult result = DimensionResult.Partial(layout.Message);
 

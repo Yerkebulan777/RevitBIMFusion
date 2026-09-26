@@ -28,19 +28,7 @@ internal static class RoomBoundaryFilter
 
     private static double LengthMm(DimLine line) => UnitManager.FootToWholeMm(line.Length);
 
-    private static List<DimLine> Keep(IReadOnlyList<DimLine> lines, Func<DimLine, bool> keep)
-    {
-        var kept = new List<DimLine>(lines.Count);
-        foreach (DimLine line in lines)
-        {
-            if (keep(line))
-            {
-                kept.Add(line);
-            }
-        }
-
-        return kept;
-    }
+    private static List<DimLine> Keep(IReadOnlyList<DimLine> lines, Func<DimLine, bool> keep) => [.. lines.Where(keep)];
 
     // Отверстия первыми: снятая дыра не должна потом выиграть пару стены.
     public static List<DimLine> DropOpposite(IReadOnlyList<DimLine> lines)
@@ -71,91 +59,11 @@ internal static class RoomBoundaryFilter
     }
 
     private static List<DimLine> MergeOppositeContinuations(IReadOnlyList<DimLine> lines)
-    {
-        var current = new List<DimLine>(lines);
-        int count = current.Count;
-        if (count < 2)
-        {
-            return current;
-        }
-
-        var alive = new bool[count];
-        for (int i = 0; i < count; i++)
-        {
-            alive[i] = true;
-        }
-
-        double padFt = UnitManager.MmToFoot(Math.Max(
-            DimensionThresholds.HoleCollinearMergeGap,
-            DimensionThresholds.OppositeCollinearPerpMm));
-        var near = new List<int>();
-        bool mergedAny = true;
-        while (mergedAny)
-        {
-            mergedAny = false;
-            PlanXyIndex index = new(padFt);
-            for (int i = 0; i < count; i++)
-            {
-                if (alive[i])
-                {
-                    index.Add(i, Envelope(current[i], padFt));
-                }
-            }
-
-            for (int idx = 0; idx < count; idx++)
-            {
-                if (!alive[idx])
-                {
-                    continue;
-                }
-
-                int last = idx;
-                while (TryTake(index, idx, last, out int other))
-                {
-                    current[idx] = RoomLineMerger.MergeMidline(current[idx], current[other]);
-                    alive[other] = false;
-                    mergedAny = true;
-                    last = other;
-                }
-            }
-        }
-
-        var merged = new List<DimLine>(count);
-        for (int i = 0; i < count; i++)
-        {
-            if (alive[i])
-            {
-                merged.Add(current[i]);
-            }
-        }
-
-        return merged;
-
-        bool TryTake(PlanXyIndex index, int idx, int last, out int other)
-        {
-            near.Clear();
-            index.Visit(Envelope(current[idx], padFt), candidate =>
-            {
-                if (candidate > idx && alive[candidate])
-                {
-                    near.Add(candidate);
-                }
-            });
-            near.Sort();
-            for (int i = 0; i < near.Count; i++)
-            {
-                int candidate = near[i];
-                if (candidate > last && alive[candidate] && IsOppositeContinuation(current[idx], current[candidate]))
-                {
-                    other = candidate;
-                    return true;
-                }
-            }
-
-            other = 0;
-            return false;
-        }
-    }
+        => RoomLineMerger.MergeGreedy(
+            lines,
+            UnitManager.MmToFoot(Math.Max(DimensionThresholds.HoleCollinearMergeGap, DimensionThresholds.OppositeCollinearPerpMm)),
+            IsOppositeContinuation,
+            RoomLineMerger.MergeMidline);
 
     private static bool IsOppositeContinuation(DimLine left, DimLine right)
     {
@@ -178,14 +86,7 @@ internal static class RoomBoundaryFilter
             return false;
         }
 
-        (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = SegmentMergePredicate.ProjectInto(
-            frame.Direction,
-            frame.Perpendicular,
-            item.Direction,
-            item.Perpendicular,
-            item.AlongMin,
-            item.AlongMax,
-            item.PerpOffset);
+        (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = item.ProjectInto(frame);
         double perpGapMm = UnitManager.FootToWholeMm(Math.Abs(frame.PerpOffset - itemPerpOffset));
         return perpGapMm < DimensionThresholds.OppositeCollinearPerpMm
             && SegmentMergePredicate.ContinuesAlong(
@@ -214,29 +115,9 @@ internal static class RoomBoundaryFilter
     }
 
     private static List<DimLine> Kept(LineFacts[] facts, bool[] drop)
-    {
-        var kept = new List<DimLine>();
-        for (int index = 0; index < facts.Length; index++)
-        {
-            if (!drop[index])
-            {
-                kept.Add(facts[index].Line);
-            }
-        }
+        => [.. facts.Where((_, index) => !drop[index]).Select(static fact => fact.Line)];
 
-        return kept;
-    }
-
-    private static LineFacts[] Snapshot(IReadOnlyList<DimLine> lines)
-    {
-        var facts = new LineFacts[lines.Count];
-        for (int index = 0; index < lines.Count; index++)
-        {
-            facts[index] = new LineFacts(lines[index]);
-        }
-
-        return facts;
-    }
+    private static LineFacts[] Snapshot(IReadOnlyList<DimLine> lines) => [.. lines.Select(static line => new LineFacts(line))];
 
     private static Dictionary<ElementId, List<int>> BuildBoundaryElementIndex(LineFacts[] facts)
     {
@@ -276,17 +157,10 @@ internal static class RoomBoundaryFilter
         var index = new PlanXyIndex(padFt);
         for (int i = 0; i < facts.Length; i++)
         {
-            index.Add(i, Envelope(facts[i].Line, padFt));
+            index.Add(i, RoomLineMerger.Envelope(facts[i].Line, padFt));
         }
 
         return index;
-    }
-
-    private static XyBox Envelope(DimLine line, double padFt)
-    {
-        var span = new RoomLineCornerJoin.AxisSpan(
-            line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
-        return RoomLineCornerJoin.PaddedEnvelope(span, padFt);
     }
 
     private static bool TryFindOppositeWinner(
@@ -377,7 +251,7 @@ internal static class RoomBoundaryFilter
             }
 
             int cover = lineIndex;
-            _ = nestedIndex.Visit(Envelope(facts[lineIndex].Line, nestedPadFt), other =>
+            _ = nestedIndex.Visit(RoomLineMerger.Envelope(facts[lineIndex].Line, nestedPadFt), other =>
             {
                 if (other != lineIndex
                     && !drop[other]
@@ -454,14 +328,7 @@ internal static class RoomBoundaryFilter
             return false;
         }
 
-        (double alongMin, double alongMax, double perpOffset) = SegmentMergePredicate.ProjectInto(
-            coverGeom.Direction,
-            coverGeom.Perpendicular,
-            innerGeom.Direction,
-            innerGeom.Perpendicular,
-            innerGeom.AlongMin,
-            innerGeom.AlongMax,
-            innerGeom.PerpOffset);
+        (double alongMin, double alongMax, double perpOffset) = innerGeom.ProjectInto(coverGeom);
 
         double perpGapMm = UnitManager.FootToWholeMm(Math.Abs(perpOffset - coverGeom.PerpOffset));
         return IsInsideCoverAlong(coverGeom.AlongMin, coverGeom.AlongMax, alongMin, alongMax)
@@ -504,14 +371,7 @@ internal static class RoomBoundaryFilter
 
         foreach (DimLine item in lines)
         {
-            (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = SegmentMergePredicate.ProjectInto(
-                frame.Direction,
-                frame.Perpendicular,
-                item.Direction,
-                item.Perpendicular,
-                item.AlongMin,
-                item.AlongMax,
-                item.PerpOffset);
+            (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = item.ProjectInto(frame);
             alongMin = Math.Min(alongMin, itemAlongMin);
             alongMax = Math.Max(alongMax, itemAlongMax);
             perpOffset = Math.Max(perpOffset, itemPerpOffset);
@@ -522,18 +382,12 @@ internal static class RoomBoundaryFilter
             }
         }
 
-        var from = new int[lines.Count];
-        for (int index = 0; index < lines.Count; index++)
-        {
-            from[index] = lines[index].TraceId;
-        }
-
         return new DimLine(frame.Direction, frame.Perpendicular, alongMin, alongMax, perpOffset, segments)
         {
             OutwardNormal = frame.OutwardNormal,
             DimensionElementIds = elementIds.Count == 0 ? [] : [.. elementIds],
             TraceId = DimLineJournal.NextId(),
-            TraceFrom = from,
+            TraceFrom = [.. lines.Select(static line => line.TraceId)],
             AdoptedBoundaryElementIds = DimLine.UnionAdoptedBoundaryElementIds(lines),
         };
     }
@@ -549,7 +403,7 @@ internal static class RoomBoundaryFilter
     {
         int found = -1;
         LineFacts line = facts[lineIndex];
-        _ = coverIndex.Visit(Envelope(line.Line, coverPadFt), coverIndexValue =>
+        _ = coverIndex.Visit(RoomLineMerger.Envelope(line.Line, coverPadFt), coverIndexValue =>
         {
             if (coverIndexValue == lineIndex || drop[coverIndexValue] || found >= 0)
             {
@@ -564,7 +418,7 @@ internal static class RoomBoundaryFilter
                 return true;
             }
 
-            (double alongMin, double alongMax, _) = Project(coverGeom, lineGeom);
+            (double alongMin, double alongMax, _) = lineGeom.ProjectInto(coverGeom);
             if (IsInsideCoverAlong(coverGeom.AlongMin, coverGeom.AlongMax, alongMin, alongMax)
                 && IsNear(coverGeom, lineGeom))
             {
@@ -581,18 +435,8 @@ internal static class RoomBoundaryFilter
 
     // Встречная пара Opposite: зазор поперёк оси меньше OppositePairMaxPerpMm.
     private static bool IsNear(DimLine other, DimLine line)
-        => UnitManager.FootToWholeMm(Math.Abs(Project(other, line).PerpOffset - other.PerpOffset))
+        => UnitManager.FootToWholeMm(Math.Abs(line.ProjectInto(other).PerpOffset - other.PerpOffset))
             < DimensionThresholds.OppositePairMaxPerpMm;
-
-    private static (double AlongMin, double AlongMax, double PerpOffset) Project(DimLine target, DimLine line)
-        => SegmentMergePredicate.ProjectInto(
-            target.Direction,
-            target.Perpendicular,
-            line.Direction,
-            line.Perpendicular,
-            line.AlongMin,
-            line.AlongMax,
-            line.PerpOffset);
 
     // Ничья — строка с большим TraceId, чтобы пара не журналировалась дважды.
     private static bool SiblingWins(LineFacts sibling, LineFacts line)
@@ -607,18 +451,10 @@ internal static class RoomBoundaryFilter
         return compare > 0;
     }
 
-    private sealed class LineFacts
+    private sealed class LineFacts(DimLine line)
     {
-        public LineFacts(DimLine line)
-        {
-            Line = line;
-            Score = line.Score;
-            RoomRef dominantRoom = line.Dominant.Room;
-            RoomId = dominantRoom.Id;
-        }
-
-        public DimLine Line { get; internal set; }
-        public DimLineScore Score { get; }
-        public ElementId RoomId { get; }
+        public DimLine Line { get; internal set; } = line;
+        public DimLineScore Score { get; } = line.Score;
+        public ElementId RoomId { get; } = line.Dominant.Room.Id;
     }
 }

@@ -18,17 +18,7 @@ internal static class RoomOffsetLineBuilder
         Room room,
         double cutZ)
     {
-        var built = new List<DimLine>(boundaries.Count);
-
-        foreach (RoomBoundarySegment boundary in boundaries)
-        {
-            if (TryBuildFinishLine(boundary, room, cutZ, out DimLine? line))
-            {
-                built.Add(line);
-            }
-        }
-
-        return built;
+        return [.. boundaries.Select(boundary => BuildFinishLine(boundary, room, cutZ)).OfType<DimLine>()];
     }
 
     // Табличный inward-offset после merge: max IsoperimetricAreaFtSq среди Rooms.
@@ -36,16 +26,9 @@ internal static class RoomOffsetLineBuilder
         IReadOnlyList<DimLine> lines,
         IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
-        var offset = new List<DimLine>(lines.Count);
-
-        foreach (DimLine line in lines)
-        {
-            double offsetFt = UnitManager.MmToFoot(OffsetMm(line));
-            double newPerpOffset = line.PerpOffset + offsetFt;
-            offset.Add(RoomHolePairResolver.Measure(line with { PerpOffset = newPerpOffset }, walls));
-        }
-
-        return offset;
+        return [.. lines.Select(line => RoomHolePairResolver.Measure(
+            line with { PerpOffset = line.PerpOffset + UnitManager.MmToFoot(OffsetMm(line)) },
+            walls))];
     }
 
     internal static double OffsetMm(DimLine line)
@@ -56,14 +39,11 @@ internal static class RoomOffsetLineBuilder
         return DimensionThresholds.ResolveRoomOffsetMm(isoperimetricAreaM2, normal.X, normal.Y);
     }
 
-    private static bool TryBuildFinishLine(
+    private static DimLine? BuildFinishLine(
         RoomBoundarySegment boundary,
         Room room,
-        double cutZ,
-        out DimLine line)
+        double cutZ)
     {
-        line = null!;
-
         Line finish = boundary.Segment;
 
         XYZ startPoint = finish.GetEndPoint(0);
@@ -71,7 +51,7 @@ internal static class RoomOffsetLineBuilder
         XYZ span = endPoint - startPoint;
         if (span.IsZeroLength())
         {
-            return false;
+            return null;
         }
 
         XYZ roomSideNormal = GeometryHelper.ResolveRoomSideNormal(
@@ -105,7 +85,7 @@ internal static class RoomOffsetLineBuilder
         XYZ mid = new(midPoint.X, midPoint.Y, cutZ);
         double perpOffset = mid.DotProduct(perpendicular);
 
-        line = new DimLine(
+        return new DimLine(
             direction,
             perpendicular,
             Math.Min(alongStart, alongEnd),
@@ -115,7 +95,5 @@ internal static class RoomOffsetLineBuilder
         {
             TraceId = DimLineJournal.NextId(),
         };
-
-        return true;
     }
 }

@@ -89,7 +89,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         {
             if (abort)
             {
-                componentResults.Add(new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.NotApplied, false, plan.TextKeys, SearchStatus: plan.SearchStatus));
+                componentResults.Add(new LabelApplyComponentResult(LabelApplyStatus.NotApplied, false, plan.TextKeys));
                 continue;
             }
 
@@ -269,29 +269,20 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         {
             if (!_byKey.TryGetValue(plan.TextKeys[i], out PendingText? pending))
             {
-                return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ApplyFailure, false, plan.TextKeys, SearchStatus: plan.SearchStatus, RejectReason: LabelRejectReason.ApplyMismatch);
+                return new LabelApplyComponentResult(LabelApplyStatus.ApplyFailure, false, plan.TextKeys, LabelRejectReason.ApplyMismatch);
             }
 
             pendingItems[i] = pending;
         }
 
-        var unresolved = new List<string>();
-        for (int i = 0; i < plan.Chosen.Count; i++)
-        {
-            if (plan.Chosen[i] is null)
-            {
-                unresolved.Add(plan.TextKeys[i]);
-            }
-        }
+        List<string> unresolved = [.. plan.TextKeys.Where((_, i) => plan.Chosen[i] is null)];
 
         if (unresolved.Count > 0)
         {
             return new LabelApplyComponentResult(
-                plan.ComponentKey,
                 LabelApplyStatus.NotApplied,
                 false,
                 unresolved,
-                SearchStatus: plan.SearchStatus,
                 RejectReason: plan.RejectReason == LabelRejectReason.None ? LabelRejectReason.NoCandidate : plan.RejectReason);
         }
 
@@ -304,12 +295,12 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
                 XYZ position = new(candidate.Position.X, candidate.Position.Y, hosts.CutElevation);
                 if (!TextShiftHelper.TrySetTextPosition(pendingItems[i].Dimension, pendingItems[i].Segment, position, requiresLeader: true))
                 {
-                    return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.ApplyFailure, true, plan.TextKeys, SearchStatus: plan.SearchStatus, RejectReason: LabelRejectReason.RevitWriteFailure);
+                    return new LabelApplyComponentResult(LabelApplyStatus.ApplyFailure, true, plan.TextKeys, LabelRejectReason.RevitWriteFailure);
                 }
             }
         }
 
-        return new LabelApplyComponentResult(plan.ComponentKey, LabelApplyStatus.AppliedValidated, false, []);
+        return new LabelApplyComponentResult(LabelApplyStatus.AppliedValidated, false, []);
     }
 
     private IReadOnlyList<LabelQuad> CollectObstacles(XYZ along)

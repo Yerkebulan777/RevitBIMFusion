@@ -65,14 +65,8 @@ internal sealed class DimensionAlgorithmSettings
 
     public static DimensionAlgorithmSettings CreateDefault()
     {
-        var steps = new List<DimStepState>();
-        foreach (DimStep step in DefaultOrder())
-        {
-            steps.Add(new DimStepState(step, Enabled: true));
-        }
-
         return new DimensionAlgorithmSettings(
-            steps,
+            [.. DefaultOrder().Select(static step => new DimStepState(step, Enabled: true))],
             new Dictionary<string, double>(_defaults, StringComparer.Ordinal),
             DefaultShown(),
             roomsShown: true);
@@ -211,15 +205,7 @@ internal sealed class DimensionAlgorithmSettings
     private static DimStep[] DefaultOrder() => [.. DimensionSettingsCatalog.RoomSteps, .. DimensionSettingsCatalog.PlanSteps];
 
     private static Dictionary<DimStep, bool> DefaultShown()
-    {
-        var shown = new Dictionary<DimStep, bool>();
-        foreach (DimStep step in Enum.GetValues(typeof(DimStep)))
-        {
-            shown[step] = DefaultLayerShown(step);
-        }
-
-        return shown;
-    }
+        => Enum.GetValues(typeof(DimStep)).Cast<DimStep>().ToDictionary(static step => step, DefaultLayerShown);
 
     private static void ReadShown(XElement? element, DimensionAlgorithmSettings settings)
     {
@@ -256,15 +242,10 @@ internal sealed class DimensionAlgorithmSettings
     }
 
     private static Dictionary<string, double> ReadThresholds()
-    {
-        var values = new Dictionary<string, double>(StringComparer.Ordinal);
-        foreach (ThresholdInfo info in DimensionSettingsCatalog.Items)
-        {
-            values[info.Name] = Convert.ToDouble(_properties[info.Name].GetValue(null), CultureInfo.InvariantCulture);
-        }
-
-        return values;
-    }
+        => DimensionSettingsCatalog.Items.ToDictionary(
+            static info => info.Name,
+            static info => Convert.ToDouble(_properties[info.Name].GetValue(null), CultureInfo.InvariantCulture),
+            StringComparer.Ordinal);
 
     private static XElement? TryReadRoot(string path)
     {

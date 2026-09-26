@@ -1,5 +1,7 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Services;
+using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Models;
@@ -71,7 +73,7 @@ internal sealed record DimLine(
 
     public RoomBoundarySegment Dominant => ResolveDominant(Segments);
     public IReadOnlyList<RoomRef> Rooms => IsPerimeter ? [] : ResolveRooms(Segments, Dominant);
-    internal double MaterialLength => ResolveMaterialLength(Segments);
+    internal double MaterialLength => Segments.Sum(static segment => segment.Segment.ApproximateLength);
 
     // Диагональ поднимает порог веса, если 500 мм строже. Ось ±X / ±Y — только порог веса.
     internal double MinLengthMm()
@@ -85,21 +87,16 @@ internal sealed record DimLine(
     internal IReadOnlyList<ElementId> AdoptedBoundaryElementIds { get; init; } = [];
 
     internal HashSet<ElementId> BoundaryElementIds
-    {
-        get
-        {
-            HashSet<ElementId> ids = ResolveBoundaryElementIds(Segments);
-            foreach (ElementId id in AdoptedBoundaryElementIds)
-            {
-                if (id != ElementId.InvalidElementId)
-                {
-                    _ = ids.Add(id);
-                }
-            }
+        => [.. Segments.Select(static segment => segment.BoundaryElementId)
+            .Concat(AdoptedBoundaryElementIds)
+            .Where(static id => id != ElementId.InvalidElementId)];
 
-            return ids;
-        }
-    }
+    internal RoomLineCornerJoin.AxisSpan Span => new(Direction, Perpendicular, AlongMin, AlongMax, PerpOffset);
+
+    // Ось этой линии в базисе frame: along-интервал и поперечный отступ.
+    internal (double AlongMin, double AlongMax, double PerpOffset) ProjectInto(DimLine frame)
+        => SegmentMergePredicate.ProjectInto(
+            frame.Direction, frame.Perpendicular, Direction, Perpendicular, AlongMin, AlongMax, PerpOffset);
 
     internal DimLine WithAdoptedBoundaryElementIds(HashSet<ElementId> otherIds)
     {
@@ -120,18 +117,7 @@ internal sealed record DimLine(
 
     // Пересборка линии (склейка, Nested) теряет init-поле, если его не перенести.
     internal static IReadOnlyList<ElementId> UnionAdoptedBoundaryElementIds(IReadOnlyList<DimLine> lines)
-    {
-        var ids = new HashSet<ElementId>();
-        foreach (DimLine line in lines)
-        {
-            foreach (ElementId id in line.AdoptedBoundaryElementIds)
-            {
-                _ = ids.Add(id);
-            }
-        }
-
-        return ids.Count == 0 ? [] : [.. ids];
-    }
+        => [.. lines.SelectMany(static line => line.AdoptedBoundaryElementIds).Distinct()];
 
     internal DimLineScore Score => new(
         (int)BoundaryWeight.Invisible + 1 - (int)Weight,
@@ -167,20 +153,10 @@ internal sealed record DimLine(
         return weight;
     }
 
+    // При равной длине — первый сегмент.
     private static RoomBoundarySegment ResolveDominant(IReadOnlyList<RoomBoundarySegment> segments)
-    {
-        RoomBoundarySegment dominant = segments[0];
-
-        for (int index = 1; index < segments.Count; index++)
-        {
-            if (segments[index].Segment.ApproximateLength > dominant.Segment.ApproximateLength)
-            {
-                dominant = segments[index];
-            }
-        }
-
-        return dominant;
-    }
+        => segments.Aggregate((dominant, segment) =>
+            segment.Segment.ApproximateLength > dominant.Segment.ApproximateLength ? segment : dominant);
 
     private static IReadOnlyList<RoomRef> ResolveRooms(IReadOnlyList<RoomBoundarySegment> segments, RoomBoundarySegment dominant)
     {
@@ -196,32 +172,5 @@ internal sealed record DimLine(
         }
 
         return rooms;
-    }
-
-    private static HashSet<ElementId> ResolveBoundaryElementIds(IReadOnlyList<RoomBoundarySegment> segments)
-    {
-        var ids = new HashSet<ElementId>();
-
-        foreach (RoomBoundarySegment segment in segments)
-        {
-            if (segment.BoundaryElementId != ElementId.InvalidElementId)
-            {
-                _ = ids.Add(segment.BoundaryElementId);
-            }
-        }
-
-        return ids;
-    }
-
-    private static double ResolveMaterialLength(IReadOnlyList<RoomBoundarySegment> segments)
-    {
-        double length = 0;
-
-        foreach (RoomBoundarySegment segment in segments)
-        {
-            length += segment.Segment.ApproximateLength;
-        }
-
-        return length;
     }
 }

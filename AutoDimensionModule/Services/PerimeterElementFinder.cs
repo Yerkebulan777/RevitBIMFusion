@@ -110,15 +110,14 @@ internal static class PerimeterElementFinder
             double dx = footprint.End.X - footprint.Start.X;
             double dy = footprint.End.Y - footprint.Start.Y;
             double axis = Math.Sqrt((dx * dx) + (dy * dy));
+            if (axis < 1e-9)
+            {
+                continue;
+            }
 
             // Колонна: стороны BBox смотрят в разные стороны — проверяем каждую отдельно.
             if (footprint.IsColumnBox)
             {
-                if (axis < 1e-9)
-                {
-                    continue;
-                }
-
                 (double plus, double minus) = grid.MeasureOutsideLength(footprint.Start, footprint.End, footprint.HalfWidth);
                 double sideOutside = Math.Max(plus, minus);
 
@@ -127,11 +126,6 @@ internal static class PerimeterElementFinder
                     _ = candidates.Add(footprint.Element.Id);
                 }
 
-                continue;
-            }
-
-            if (axis < 1e-9)
-            {
                 continue;
             }
 
@@ -168,12 +162,7 @@ internal static class PerimeterElementFinder
         Dictionary<ElementId, int> wallOutsideSides,
         double cutZ)
     {
-        var exposedRaw = new HashSet<long>();
-        foreach (ElementId id in candidates)
-        {
-            _ = exposedRaw.Add(ElementIdHelper.GetRaw(id));
-        }
-
+        HashSet<long> exposedRaw = [.. candidates.Select(ElementIdHelper.GetRaw)];
         foreach ((long id, long exposedId) in PerimeterFacadePack.CollectTouching(
                      ToCapsules(footprints, cutZ),
                      exposedRaw,
@@ -235,11 +224,7 @@ internal static class PerimeterElementFinder
         var segments = new List<WallContourSourceSegment>();
         IReadOnlyList<PerimeterFacadePack.Capsule> capsules = ToCapsules(footprints, cutZ);
 
-        var packRaw = new HashSet<long>();
-        foreach (ElementId id in perimeterIds)
-        {
-            _ = packRaw.Add(ElementIdHelper.GetRaw(id));
-        }
+        HashSet<long> packRaw = [.. perimeterIds.Select(ElementIdHelper.GetRaw)];
 
         foreach (Footprint footprint in footprints)
         {
@@ -307,12 +292,6 @@ internal static class PerimeterElementFinder
         {
             if (!perimeterIds.Contains(element.Id)
                 || element is not FamilyInstance { SuperComponent: null, Location: LocationPoint } column)
-            {
-                continue;
-            }
-
-            BoundingBoxXYZ? bbox = column.get_BoundingBox(null);
-            if (bbox is null)
             {
                 continue;
             }
@@ -394,36 +373,24 @@ internal static class PerimeterElementFinder
         return true;
     }
 
+    // Кэш по типу хранит и отказ (null): геометрия символа читается один раз.
     private static bool TryGetCachedSymbolPlanExtents(
         FamilySymbol symbol,
         Dictionary<ElementId, SymbolPlanExtents?> cache,
         out SymbolPlanExtents extents)
     {
-        if (cache.TryGetValue(symbol.Id, out SymbolPlanExtents? cached))
+        if (!cache.TryGetValue(symbol.Id, out SymbolPlanExtents? cached))
         {
-            if (cached is null)
-            {
-                extents = default;
-                return false;
-            }
-
-            extents = cached.Value;
-            return true;
+            cached = ComputeSymbolPlanExtents(symbol);
+            cache[symbol.Id] = cached;
         }
 
-        if (!TryComputeSymbolPlanExtents(symbol, out extents))
-        {
-            cache[symbol.Id] = null;
-            return false;
-        }
-
-        cache[symbol.Id] = extents;
-        return true;
+        extents = cached.GetValueOrDefault();
+        return cached.HasValue;
     }
 
-    private static bool TryComputeSymbolPlanExtents(FamilySymbol symbol, out SymbolPlanExtents extents)
+    private static SymbolPlanExtents? ComputeSymbolPlanExtents(FamilySymbol symbol)
     {
-        extents = default;
         double minX = double.MaxValue;
         double maxX = double.MinValue;
         double minY = double.MaxValue;
@@ -434,7 +401,7 @@ internal static class PerimeterElementFinder
         using GeometryElement? geometry = symbol.get_Geometry(options);
         if (geometry is null)
         {
-            return false;
+            return null;
         }
 
         foreach (GeometryObject obj in geometry)
@@ -442,13 +409,7 @@ internal static class PerimeterElementFinder
             AccumulateSymbolPlanExtents(obj, ref minX, ref maxX, ref minY, ref maxY, ref any);
         }
 
-        if (!any)
-        {
-            return false;
-        }
-
-        extents = new SymbolPlanExtents(minX, maxX, minY, maxY);
-        return true;
+        return any ? new SymbolPlanExtents(minX, maxX, minY, maxY) : null;
     }
 
     private static void AccumulateSymbolPlanExtents(
@@ -513,8 +474,8 @@ internal static class PerimeterElementFinder
         {
             switch (element)
             {
-                case Wall wall:
-                    AddWallFootprints(wall, cutZ, footprints);
+                case Wall { Location: LocationCurve { Curve: Curve wallCurve } } wall:
+                    AddTessellated(wall, wallCurve, wall.Width * 0.5, cutZ, footprints);
                     break;
 
                 case Element { Location: LocationCurve { Curve: Curve curve } } curveElement:
@@ -528,14 +489,6 @@ internal static class PerimeterElementFinder
         }
 
         return footprints.Count > 0;
-    }
-
-    private static void AddWallFootprints(Wall wall, double cutZ, List<Footprint> footprints)
-    {
-        if (wall.Location is LocationCurve { Curve: Curve curve })
-        {
-            AddTessellated(wall, curve, wall.Width * 0.5, cutZ, footprints);
-        }
     }
 
     private static void AddTessellated(Element element, Curve curve, double halfWidth, double cutZ, List<Footprint> footprints)

@@ -52,77 +52,26 @@ internal static class PerimeterContour
             MaxParallelStubSin,
             CollinearPerp);
 
-        var columnIds = new HashSet<long>();
-        foreach (WallContourSourceSegment segment in rawColumnAxisSegments)
-        {
-            _ = columnIds.Add(segment.SourceId);
-        }
+        HashSet<long> droppedIds = [.. contour.Dropped.Select(static info => info.SourceId)];
+        HashSet<long> blackStartIds = [.. contour.Edges
+            .Where(static edge => edge.Kind == WallContourEdgeKind.Wall)
+            .Select(static edge => edge.SourceId)];
 
-        var arcIds = new HashSet<long>();
-        var segmentCounts = new Dictionary<long, int>();
-        foreach (WallContourSourceSegment segment in sources)
-        {
-            segmentCounts[segment.SourceId] = segmentCounts.TryGetValue(segment.SourceId, out int count) ? count + 1 : 1;
-        }
-        foreach (KeyValuePair<long, int> kvp in segmentCounts)
-        {
-            if (kvp.Value >= 2)
-            {
-                _ = arcIds.Add(kvp.Key);
-            }
-        }
+        // 3a–3b. Fallback-сопряжение при незамкнутом контуре. Исключены: снятые, колонны
+        // и дуги — SourceId с несколькими сегментами.
+        HashSet<long> excludedIds =
+        [
+            .. droppedIds,
+            .. rawColumnAxisSegments.Select(static segment => segment.SourceId),
+            .. sources.GroupBy(static segment => segment.SourceId).Where(static group => group.Count() >= 2).Select(static group => group.Key),
+        ];
 
-        var droppedIds = new HashSet<long>();
-        foreach (WallContourDroppedInfo info in contour.Dropped)
-        {
-            _ = droppedIds.Add(info.SourceId);
-        }
+        List<WallContourSourceSegment> wallStitchSources =
+            [.. sources.Where(source => blackStartIds.Contains(source.SourceId) && !excludedIds.Contains(source.SourceId))];
+        contour = TryStitchFallback(contour, wallStitchSources, FacadeExtendMax) ?? contour;
 
-        var blackStartIds = new HashSet<long>();
-        foreach (WallContourEdge edge in contour.Edges)
-        {
-            if (edge.Kind == WallContourEdgeKind.Wall)
-            {
-                _ = blackStartIds.Add(edge.SourceId);
-            }
-        }
-
-        // 3a–3b. Fallback-сопряжение при незамкнутом контуре.
-        var excludedIds = new HashSet<long>();
-        foreach (long id in droppedIds)
-        {
-            _ = excludedIds.Add(id);
-        }
-        foreach (long id in columnIds)
-        {
-            _ = excludedIds.Add(id);
-        }
-        foreach (long id in arcIds)
-        {
-            _ = excludedIds.Add(id);
-        }
-
-        var filteredSources1 = new List<WallContourSourceSegment>();
-        foreach (WallContourSourceSegment source in sources)
-        {
-            if (blackStartIds.Contains(source.SourceId) && !excludedIds.Contains(source.SourceId))
-            {
-                filteredSources1.Add(source);
-            }
-        }
-
-        contour = TryStitchFallback(contour, filteredSources1, FacadeExtendMax) ?? contour;
-
-        var filteredSources2 = new List<WallContourSourceSegment>();
-        foreach (WallContourSourceSegment source in sources)
-        {
-            if (!droppedIds.Contains(source.SourceId))
-            {
-                filteredSources2.Add(source);
-            }
-        }
-
-        contour = TryStitchFallback(contour, filteredSources2, MaxExtension) ?? contour;
+        List<WallContourSourceSegment> keptStitchSources = [.. sources.Where(source => !droppedIds.Contains(source.SourceId))];
+        contour = TryStitchFallback(contour, keptStitchSources, MaxExtension) ?? contour;
 
         // 3c. Наружная грань + замыкание углов — ДО сбора Id (Outline снимается с итоговой линии).
         IReadOnlyList<WallContourEdge> outerEdges = PerimeterEdgeOuterFace.Apply(
@@ -178,12 +127,8 @@ internal static class PerimeterContour
             return [];
         }
 
-        var combined = new List<WallContourSourceSegment>(wallSegments.Count + columnAxisSegments.Count);
-        combined.AddRange(wallSegments);
-        combined.AddRange(columnAxisSegments);
-
         return WallContourSegmentMerger.MergeCollinearOverlapping(
-            combined,
+            [.. wallSegments, .. columnAxisSegments],
             CollinearPerp,
             CollinearGap,
             GeometryTolerance,

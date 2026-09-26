@@ -87,11 +87,7 @@ internal static class LabelBatchLayout
 
     private static void Place(Batch batch)
     {
-        var order = new int[batch.Labels.Count];
-        for (int i = 0; i < order.Length; i++)
-        {
-            order[i] = i;
-        }
+        int[] order = [.. Enumerable.Range(0, batch.Labels.Count)];
 
         Array.Sort(order, (left, right) =>
         {
@@ -267,20 +263,16 @@ internal static class LabelBatchLayout
         var components = new List<LabelComponentPlan>(2);
         if (placedKeys.Count > 0)
         {
-            components.Add(new LabelComponentPlan(string.Join("|", placedKeys), placedKeys, placedChosen, LabelSolveStatus.Feasible));
+            components.Add(new LabelComponentPlan(placedKeys, placedChosen, LabelSolveStatus.Feasible));
         }
 
         if (unresolvedKeys.Count > 0)
         {
             LabelRejectReason reason = rejected.Count > 0 ? LabelRejectReason.ObstacleBlocked : LabelRejectReason.NoCandidate;
-            components.Add(new LabelComponentPlan(string.Join("|", unresolvedKeys), unresolvedKeys, unresolvedChosen, LabelSolveStatus.Unresolved, reason, rejected));
+            components.Add(new LabelComponentPlan(unresolvedKeys, unresolvedChosen, LabelSolveStatus.Unresolved, reason, rejected));
         }
 
-        int candidateCount = 0;
-        for (int i = 0; i < batch.Created.Length; i++)
-        {
-            candidateCount += batch.Created[i]?.Count ?? 0;
-        }
+        int candidateCount = batch.Created.Sum(static created => created?.Count ?? 0);
 
         return new LabelLayoutResult(batch.Placements, unresolved, components, batch.Checks, candidateCount, batch.PlacedConflictChecks, batch.OversizedObstacleCount);
     }

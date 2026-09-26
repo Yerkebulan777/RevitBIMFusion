@@ -18,8 +18,6 @@ internal static class PlanLineDimensioner
 
     private static readonly ILogger _logger = CommonUtils.Logging.LoggerFactory.CreateLogger(nameof(PlanLineDimensioner));
 
-    private static readonly ElementId _wallCategoryId = new(BuiltInCategory.OST_Walls);
-
     internal readonly record struct CachedFace(
         Reference Reference,
         XYZ Normal,
@@ -107,23 +105,14 @@ internal static class PlanLineDimensioner
                 continue;
             }
 
-            if (element is Wall wall && IsWallCategory(wall))
+            if (element is Wall wall && IsOnPlanLevel(wall, view))
             {
-                if (!IsOnPlanLevel(wall, view))
-                {
-                    continue;
-                }
-
                 AppendWitnesses(wall, line, cache, faces);
             }
         }
 
-        var references = new List<Reference>();
         IReadOnlyList<DimensionFacePick> picks = [.. faces.Select(item => item.Pick)];
-        foreach (int index in DimensionFacePick.Select(picks, DimensionThresholds.NearbyParallelFaceMm))
-        {
-            references.Add(faces[index].Reference);
-        }
+        List<Reference> references = [.. DimensionFacePick.Select(picks, DimensionThresholds.NearbyParallelFaceMm).Select(index => faces[index].Reference)];
 
         return references.Count < 2
             ? null
@@ -156,14 +145,7 @@ internal static class PlanLineDimensioner
 
         for (int drop = 0; drop < references.Count; drop++)
         {
-            var without = new List<Reference>(references.Count - 1);
-            for (int index = 0; index < references.Count; index++)
-            {
-                if (index != drop)
-                {
-                    without.Add(references[index]);
-                }
-            }
+            List<Reference> without = [.. references.Where((_, index) => index != drop)];
 
             created = TryNewDimensionAttempts(view, dimensionLine, without, type, attempts: 1, failureLogger: null);
             if (AcceptPositive(view, created) is Dimension kept)
@@ -280,24 +262,17 @@ internal static class PlanLineDimensioner
         GeometryCache cache,
         List<(Reference Reference, DimensionFacePick Pick)> faces)
     {
-        XYZ lineDirection = line.Direction;
         if (BoundaryWeightResolver.IsCurtain(wall))
         {
             return;
         }
 
-        if (wall.Location is not LocationCurve { Curve: Line locationLine })
+        // Непрямая стена — свидетель без классификации оси.
+        if (wall.Location is not LocationCurve { Curve: Line locationLine }
+            || LineDimensionWitness.Classify(line.Direction, locationLine.Direction)
+                is LineDimensionWitnessKind.Along or LineDimensionWitnessKind.Crossing)
         {
-            AppendWallFaces(wall, lineDirection, line, cache, faces);
-            return;
-        }
-
-        LineDimensionWitnessKind kind = LineDimensionWitness.Classify(
-            lineDirection,
-            locationLine.Direction);
-        if (kind is LineDimensionWitnessKind.Along or LineDimensionWitnessKind.Crossing)
-        {
-            AppendWallFaces(wall, lineDirection, line, cache, faces);
+            AppendWallFaces(wall, line.Direction, line, cache, faces);
         }
     }
 
@@ -315,12 +290,7 @@ internal static class PlanLineDimensioner
 
         XYZ normal = targetNormal.Normalize();
         var planes = new List<(XYZ Origin, XYZ Normal)>();
-        foreach (CachedFace face in cache.SideFaces(wall))
-        {
-            TryAddCachedFace(face, normal, clipTo, planes, faces);
-        }
-
-        foreach (CachedFace face in cache.SolidFaces(wall))
+        foreach (CachedFace face in cache.SideFaces(wall).Concat(cache.SolidFaces(wall)))
         {
             TryAddCachedFace(face, normal, clipTo, planes, faces);
         }
@@ -432,53 +402,29 @@ internal static class PlanLineDimensioner
             XYZ offset = corner - origin;
             double along = offset.DotProduct(direction);
             double perp = PlanarMath.CrossZ(offset, direction);
-            if (along < alongMin)
-            {
-                alongMin = along;
-            }
-
-            if (along > alongMax)
-            {
-                alongMax = along;
-            }
-
-            if (perp < perpMin)
-            {
-                perpMin = perp;
-            }
-
-            if (perp > perpMax)
-            {
-                perpMax = perp;
-            }
+            alongMin = Math.Min(alongMin, along);
+            alongMax = Math.Max(alongMax, along);
+            perpMin = Math.Min(perpMin, perp);
+            perpMax = Math.Max(perpMax, perp);
         }
     }
 
+    // Исключение на внутреннем слое оставляет уже собранный наружный.
     private static List<Reference> CollectSideFaceReferences(Wall wall)
     {
         var result = new List<Reference>();
         try
         {
-            AddLayer(ShellLayerType.Exterior);
-            AddLayer(ShellLayerType.Interior);
+            foreach (ShellLayerType layer in new[] { ShellLayerType.Exterior, ShellLayerType.Interior })
+            {
+                result.AddRange(HostObjectUtils.GetSideFaces(wall, layer)?.OfType<Reference>() ?? []);
+            }
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException)
         {
-            return result;
         }
 
         return result;
-
-        void AddLayer(ShellLayerType layer)
-        {
-            IList<Reference> layerFaces = HostObjectUtils.GetSideFaces(wall, layer);
-            if (layerFaces is null)
-            {
-                return;
-            }
-
-            result.AddRange(layerFaces.OfType<Reference>());
-        }
     }
 
     private static XYZ FaceCenter(PlanarFace face)
@@ -513,9 +459,6 @@ internal static class PlanLineDimensioner
 
         return false;
     }
-
-    private static bool IsWallCategory(Element element) =>
-        element.Category is not null && element.Category.Id == _wallCategoryId;
 
     // Базовый этаж = GenLevel активного Floor Plan (как ElementLevelFilter).
     private static bool IsOnPlanLevel(Element element, View view) =>

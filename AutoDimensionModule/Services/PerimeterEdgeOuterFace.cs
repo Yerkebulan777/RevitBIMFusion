@@ -29,11 +29,8 @@ internal static class PerimeterEdgeOuterFace
 
         XYZ centroid = Centroid(edges);
 
-        var shifted = new List<WallContourEdge>(edges.Count);
-        foreach (WallContourEdge edge in edges)
-        {
-            shifted.Add(ShiftToOuterFace(edge, wallSegments, floodGrid, centroid, maxPerpendicularGap, minWallWidth));
-        }
+        List<WallContourEdge> shifted =
+            [.. edges.Select(edge => ShiftToOuterFace(edge, wallSegments, floodGrid, centroid, maxPerpendicularGap, minWallWidth))];
 
         CloseCorners(edges, shifted, minTurnSin);
         return shifted;
@@ -222,7 +219,7 @@ internal static class PerimeterEdgeOuterFace
                     continue;
                 }
 
-                if (!TryIntersect(shifted[first], shifted[second], minTurnSin, out XYZ? corner) || corner is null)
+                if (Intersect(shifted[first], shifted[second], minTurnSin) is not XYZ corner)
                 {
                     continue;
                 }
@@ -234,21 +231,18 @@ internal static class PerimeterEdgeOuterFace
         }
     }
 
-    private static bool TryIntersect(
+    private static XYZ? Intersect(
         WallContourEdge first,
         WallContourEdge second,
-        double minTurnSin,
-        out XYZ? corner)
+        double minTurnSin)
     {
-        corner = null;
-
         XYZ firstDelta = first.End - first.Start;
         XYZ secondDelta = second.End - second.Start;
         double firstLength = firstDelta.GetLength();
         double secondLength = secondDelta.GetLength();
         if (firstLength <= Tolerance || secondLength <= Tolerance)
         {
-            return false;
+            return null;
         }
 
         XYZ firstDirection = firstDelta / firstLength;
@@ -257,15 +251,15 @@ internal static class PerimeterEdgeOuterFace
         double cross = PlanarMath.CrossZ(firstDirection, secondDirection);
         if (Math.Abs(cross) < minTurnSin)
         {
-            return false;
+            return null;
         }
 
         XYZ between = second.Start - first.Start;
         double along = PlanarMath.CrossZ(between, secondDirection) / cross;
         XYZ point = first.Start + (firstDirection * along);
 
-        corner = new XYZ(point.X, point.Y, first.Start.Z);
-        return XYZ.IsWithinLengthLimits(corner);
+        var corner = new XYZ(point.X, point.Y, first.Start.Z);
+        return XYZ.IsWithinLengthLimits(corner) ? corner : null;
     }
 
     private static WallContourEdge WithTip(WallContourEdge edge, int tip, XYZ point) =>

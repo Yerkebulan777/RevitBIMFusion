@@ -54,22 +54,11 @@ internal static class DimensionLineIds
         double pad,
         Func<RoomLineCornerJoin.AxisSpan, double, IReadOnlyList<long>>? outlineIds = null)
     {
-        var ids = new SortedSet<long>();
-        foreach (BoundSegment own in ownSegments)
-        {
-            if (own.Id != 0)
-            {
-                _ = ids.Add(own.Id);
-            }
-        }
-
+        var ids = new SortedSet<long>(ownSegments.Select(static own => own.Id).Where(static id => id != 0));
         AddPerpendicularEndIds(ownSegments, neighbors, ids);
         if (outlineIds is not null)
         {
-            foreach (long id in outlineIds(line, pad))
-            {
-                _ = ids.Add(id);
-            }
+            ids.UnionWith(outlineIds(line, pad));
         }
 
         return [.. ids];

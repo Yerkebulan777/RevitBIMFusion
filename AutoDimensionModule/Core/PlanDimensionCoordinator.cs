@@ -110,16 +110,13 @@ public static class PlanDimensionCoordinator
         return (hosts, lockedOutlines);
     }
 
-    private static IList<Element> CollectVisiblePlanElements(Document doc, ViewPlan view)
-        => DimensionRunProfile.Time(
-            "collection",
-            () => ViewHelper.CollectVisibleElements(doc, view, _collectCategories));
-
     private static DimensionResult ExecuteFull(UIDocument uidoc, ViewPlan view, DimensionAlgorithmSettings algorithm)
     {
         Document doc = view.Document;
         (PlanHostSnapshot hosts, List<TextOutline> lockedOutlines) = PreparePlan(doc, view);
-        IList<Element> collected = CollectVisiblePlanElements(doc, view);
+        IList<Element> collected = DimensionRunProfile.Time(
+            "collection",
+            () => ViewHelper.CollectVisibleElements(doc, view, _collectCategories));
         List<DimLine> perimeterLines = DimensionRunProfile.Time(
             "perimeter",
             () => BuildPerimeter(view, collected, hosts).ToList());
@@ -235,17 +232,7 @@ public static class PlanDimensionCoordinator
             .ToList();
 
     private static DimensionResult ToDimensionResult(LabelViewApplyResult layout)
-    {
-        if (layout.Succeeded)
-        {
-            return DimensionResult.Success();
-        }
-
-        if (layout.Partial)
-        {
-            return DimensionResult.Partial(layout.Message);
-        }
-
-        return DimensionResult.Failure(layout.Message);
-    }
+        => layout.Succeeded ? DimensionResult.Success()
+            : layout.Partial ? DimensionResult.Partial(layout.Message)
+            : DimensionResult.Failure(layout.Message);
 }

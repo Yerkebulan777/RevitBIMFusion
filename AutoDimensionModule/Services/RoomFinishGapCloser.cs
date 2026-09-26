@@ -13,12 +13,6 @@ internal static class RoomFinishGapCloser
     public static List<DimLine> Close(IReadOnlyList<DimLine> roomLines)
     {
         var lines = new List<DimLine>(roomLines);
-        BridgeCollinearGaps(lines);
-        return lines;
-    }
-
-    private static void BridgeCollinearGaps(List<DimLine> lines)
-    {
         bool changed = true;
         while (changed)
         {
@@ -34,6 +28,8 @@ internal static class RoomFinishGapCloser
                 }
             }
         }
+
+        return lines;
     }
 
     private static bool BridgePair(List<DimLine> lines, int leftIndex, int rightIndex)
@@ -69,14 +65,7 @@ internal static class RoomFinishGapCloser
             return false;
         }
 
-        (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = SegmentMergePredicate.ProjectInto(
-            frame.Direction,
-            frame.Perpendicular,
-            item.Direction,
-            item.Perpendicular,
-            item.AlongMin,
-            item.AlongMax,
-            item.PerpOffset);
+        (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = item.ProjectInto(frame);
 
         double perpGap = Math.Abs(frame.PerpOffset - itemPerpOffset);
         double itemOvershoot = itemAlongMin - frame.AlongMax;
@@ -94,9 +83,7 @@ internal static class RoomFinishGapCloser
         }
 
         bool itemAfterFrame = itemAlongMin - frame.AlongMax >= frame.AlongMin - itemAlongMax;
-        XYZ frameEnd = RoomLineCornerJoin.PointAt(
-            new RoomLineCornerJoin.AxisSpan(frame.Direction, frame.Perpendicular, frame.AlongMin, frame.AlongMax, frame.PerpOffset),
-            itemAfterFrame ? frame.AlongMax : frame.AlongMin);
+        XYZ frameEnd = RoomLineCornerJoin.PointAt(frame.Span, itemAfterFrame ? frame.AlongMax : frame.AlongMin);
         double endAlongItem = frameEnd.DotProduct(item.Direction);
 
         if (itemAfterFrame)

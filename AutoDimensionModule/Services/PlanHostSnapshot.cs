@@ -219,18 +219,7 @@ internal sealed class PlanHostSnapshot
         host.Section.Intersects(area, 0) && (!host.IsWall || Participates(host, lineDirection));
 
     private static bool Participates(Host host, XYZ dimensionDirection)
-    {
-        foreach (RoomBoundaryPlanProbe.WallAxis axis in host.WallAxes)
-        {
-            XYZ hostDirection = axis.End - axis.Start;
-            if (LineDimensionWitness.IncludesHost(dimensionDirection, hostDirection))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+        => host.WallAxes.Any(axis => LineDimensionWitness.IncludesHost(dimensionDirection, axis.End - axis.Start));
 
     private static IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> CollectColumnAxes(
         FamilyInstance column,
@@ -262,15 +251,10 @@ internal sealed class PlanHostSnapshot
             return [];
         }
 
-        var axes = new List<RoomBoundaryPlanProbe.WallAxis>();
-        foreach ((XYZ start, XYZ end) in CurveHelper.TessellateSegments(locationCurve, shortCurveTolerance))
-        {
-            XYZ cutStart = new(start.X, start.Y, cutElevation);
-            XYZ cutEnd = new(end.X, end.Y, cutElevation);
-            axes.Add(new RoomBoundaryPlanProbe.WallAxis(cutStart, cutEnd));
-        }
-
-        return axes;
+        return [.. CurveHelper.TessellateSegments(locationCurve, shortCurveTolerance)
+            .Select(segment => new RoomBoundaryPlanProbe.WallAxis(
+                new XYZ(segment.Start.X, segment.Start.Y, cutElevation),
+                new XYZ(segment.End.X, segment.End.Y, cutElevation)))];
     }
 
     private static void AddPlanAxis(

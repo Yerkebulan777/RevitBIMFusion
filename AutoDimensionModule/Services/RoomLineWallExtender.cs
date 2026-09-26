@@ -26,7 +26,7 @@ internal static class RoomLineWallExtender
             {
                 double holeReach = line.Length * DimensionThresholds.RoomHoleReachLengthFactor;
                 (RoomHoleGridReach.Reach min, RoomHoleGridReach.Reach max) = RoomHoleGridReach.ResolveEnds(
-                    SpanOf(line), holeTargets, HoleWallHalfWidthFt, holeReach, OpenEndFt);
+                    line.Span, holeTargets, HoleWallHalfWidthFt, holeReach, OpenEndFt);
                 extended.Add(MoveEnds(line, min.Distance, max.Distance, holeTargets.Walls));
                 continue;
             }
@@ -37,7 +37,7 @@ internal static class RoomLineWallExtender
                 continue;
             }
 
-            RoomLineCornerJoin.AxisSpan span = SpanOf(line);
+            RoomLineCornerJoin.AxisSpan span = line.Span;
             double maxReach = line.Length * reach.LengthFactor;
             double pastCenter = UnitManager.MmToFoot(reach.PastCenterMm);
             double minHalfWidth = HalfWidth(reach.MinWidthMm);
@@ -95,11 +95,8 @@ internal static class RoomLineWallExtender
         _ => null,
     };
 
-    // Коллекция осей стен активного вида для дотяга.
-    // Тесселяция вместо ветвления Line/Arc — единый путь без спецкейса для дуговых стен.
+    // Оси стен активного вида для дотяга: любая LocationCurve тесселируется (дуга — несколько осей).
     // Толщину коллектор не фильтрует: дотяг сам берёт стену толще порога своего веса.
-    // CollectWallAxes тесселирует любую LocationCurve: прямая — одна ось, дуговая — несколько.
-    // Id размеров эту коллекцию больше не используют — временный Outline по снимку вида.
     internal static List<RoomHoleGridReach.Axis> CollectWallAxes(View view, double cutZ)
     {
         var axes = new List<RoomHoleGridReach.Axis>();
@@ -129,8 +126,5 @@ internal static class RoomLineWallExtender
 
         return axes;
     }
-
-    private static RoomLineCornerJoin.AxisSpan SpanOf(DimLine line) =>
-        new(line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
 }
 

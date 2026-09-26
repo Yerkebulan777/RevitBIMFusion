@@ -56,16 +56,12 @@ internal static class PerimeterFacadePack
                     continue;
                 }
 
-                if (!TouchesSeed(candidate, capsules, seedId, cellSize))
+                if (!capsules.Any(seed => seed.Id == seedId && Touches(candidate, seed, cellSize)))
                 {
                     continue;
                 }
 
-                if (!pack.Add(candidate.Id))
-                {
-                    continue;
-                }
-
+                _ = pack.Add(candidate.Id);
                 depth[candidate.Id] = depth[seedId] + 1;
                 added.Add((candidate.Id, seedId));
                 queue.Enqueue(candidate.Id);
@@ -146,42 +142,8 @@ internal static class PerimeterFacadePack
     }
 
     private static bool IsColumnOnly(long id, IReadOnlyList<Capsule> capsules)
-    {
-        bool any = false;
-
-        foreach (Capsule capsule in capsules)
-        {
-            if (capsule.Id != id)
-            {
-                continue;
-            }
-
-            any = true;
-            if (!capsule.IsColumn)
-            {
-                return false;
-            }
-        }
-
-        return any;
-    }
-
-    private static bool TouchesSeed(
-        Capsule candidate,
-        IReadOnlyList<Capsule> capsules,
-        long seedId,
-        double cellSize)
-    {
-        foreach (Capsule seed in capsules)
-        {
-            if (seed.Id == seedId && Touches(candidate, seed, cellSize))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+        => capsules.Any(capsule => capsule.Id == id)
+            && capsules.All(capsule => capsule.Id != id || capsule.IsColumn);
 
     private static bool Touches(Capsule candidate, Capsule seed, double cellSize)
     {

@@ -9,7 +9,7 @@ namespace AutoDimensionModule.Services;
 internal static class RoomHolePairResolver
 {
     internal static DimLine Measure(DimLine line, IReadOnlyList<RoomHoleGridReach.Axis> walls)
-        => line with { WallGapMm = RoomHoleGridReach.AxisGapMm(SpanOf(line), walls) };
+        => line with { WallGapMm = RoomHoleGridReach.AxisGapMm(line.Span, walls) };
 
     internal static List<(int Winner, int Loser)> Winners(IReadOnlyList<DimLine> lines)
     {
@@ -35,31 +35,14 @@ internal static class RoomHolePairResolver
 
     private static List<(int Left, int Right)> CollectGreedyPairs(IReadOnlyList<DimLine> lines)
     {
-        var holeIndices = new List<int>();
-
-        for (int index = 0; index < lines.Count; index++)
-        {
-            if (IsPureRoomHole(lines[index]))
-            {
-                holeIndices.Add(index);
-            }
-        }
+        List<int> holeIndices = [.. Enumerable.Range(0, lines.Count).Where(index => IsPureRoomHole(lines[index]))];
 
         // leftIndex не меняется по всему внутреннему rightPos-перебору ниже, а каждый rightIndex
         // повторяется на разных leftPos — ElementIds/длину (FootToWholeMm)/Dominant (сканирует
         // Segments) считаем один раз на индекс, а не на каждую пару.
-        var infoByIndex = new Dictionary<int, HoleLineInfo>(holeIndices.Count);
-
-        foreach (int index in holeIndices)
-        {
-            DimLine line = lines[index];
-            double lengthFt = line.Length;
-            double lengthMm = UnitManager.FootToWholeMm(lengthFt);
-            infoByIndex[index] = new HoleLineInfo(
-                line.BoundaryElementIds,
-                lengthMm,
-                line.Dominant);
-        }
+        Dictionary<int, HoleLineInfo> infoByIndex = holeIndices.ToDictionary(
+            static index => index,
+            index => new HoleLineInfo(lines[index].BoundaryElementIds, UnitManager.FootToWholeMm(lines[index].Length), lines[index].Dominant));
 
         var candidates = new SortedSet<(double PerpGapMm, double LenDiffMm, int Left, int Right)>();
 
@@ -82,9 +65,8 @@ internal static class RoomHolePairResolver
                     continue;
                 }
 
-                int orderedLeft = Math.Min(leftIndex, rightIndex);
-                int orderedRight = Math.Max(leftIndex, rightIndex);
-                _ = candidates.Add((perpGapMm, lenDiffMm, orderedLeft, orderedRight));
+                // holeIndices возрастают: leftIndex < rightIndex.
+                _ = candidates.Add((perpGapMm, lenDiffMm, leftIndex, rightIndex));
             }
         }
 
@@ -107,22 +89,8 @@ internal static class RoomHolePairResolver
     }
 
     private static bool IsPureRoomHole(DimLine line)
-    {
-        if (line.Weight != BoundaryWeight.RoomHole)
-        {
-            return false;
-        }
-
-        foreach (RoomBoundarySegment segment in line.Segments)
-        {
-            if (segment.Weight != BoundaryWeight.RoomHole)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+        => line.Weight == BoundaryWeight.RoomHole
+            && line.Segments.All(static segment => segment.Weight == BoundaryWeight.RoomHole);
 
     private readonly record struct HoleLineInfo(HashSet<ElementId> ElementIds, double LengthMm, RoomBoundarySegment Dominant);
 
@@ -147,14 +115,7 @@ internal static class RoomHolePairResolver
         DimLine longer = leftInfo.LengthMm >= rightInfo.LengthMm ? left : right;
         DimLine other = ReferenceEquals(longer, left) ? right : left;
 
-        (_, _, double projectedPerp) = SegmentMergePredicate.ProjectInto(
-            longer.Direction,
-            longer.Perpendicular,
-            other.Direction,
-            other.Perpendicular,
-            other.AlongMin,
-            other.AlongMax,
-            other.PerpOffset);
+        (_, _, double projectedPerp) = other.ProjectInto(longer);
 
         double perpGapFt = Math.Abs(projectedPerp - longer.PerpOffset);
         perpGapMm = UnitManager.FootToWholeMm(perpGapFt);
@@ -163,7 +124,4 @@ internal static class RoomHolePairResolver
         return leftInfo.Dominant.Room.Id == rightInfo.Dominant.Room.Id
             || perpGapMm <= DimensionThresholds.FilterPairMaxPerpMm;
     }
-
-    private static RoomLineCornerJoin.AxisSpan SpanOf(DimLine line) =>
-        new(line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
 }

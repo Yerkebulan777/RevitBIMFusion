@@ -45,7 +45,7 @@ public partial class DimensionSettingsWindow : Window
         RefreshStatus();
     }
 
-    private void FillSteps(DimensionAlgorithmSettings settings)
+    private void BindSteps(DimensionAlgorithmSettings settings)
     {
         _steps.Clear();
         AddFixed(DimStep.Contour, PerimeterSection, settings);
@@ -60,16 +60,11 @@ public partial class DimensionSettingsWindow : Window
         AddFixed(DimStep.Dimensions, DimensionsSection, settings);
         AddFixed(DimStep.Text, DimensionsSection, settings);
         Renumber();
+        RoomsShownBox.IsChecked = settings.RoomsShown;
     }
 
     private void AddFixed(DimStep step, string section, DimensionAlgorithmSettings settings)
         => _steps.Add(new StepRow(step, section) { Shown = settings.Shown[step] });
-
-    private void BindSteps(DimensionAlgorithmSettings settings)
-    {
-        FillSteps(settings);
-        RoomsShownBox.IsChecked = settings.RoomsShown;
-    }
 
     private void Renumber()
     {
@@ -216,34 +211,18 @@ public partial class DimensionSettingsWindow : Window
 
     private void RefreshStatus()
     {
-        int modified = 0;
-        int invalid = 0;
-        foreach (ThresholdRow row in _rows)
-        {
-            modified += row.IsModified ? 1 : 0;
-            invalid += row.IsValid ? 0 : 1;
-        }
+        int modified = _rows.Count(static row => row.IsModified);
+        int invalid = _rows.Count(static row => !row.IsValid);
 
         foreach (StepRow step in _steps)
         {
             step.HasModified = _rows.Any(row => row.IsModified && Array.IndexOf(row.Info.Steps, step.Step) >= 0);
         }
 
-        if (invalid > 0)
-        {
-            StatusText.Text = "Неверных значений: " + invalid + " — исправьте, чтобы применить.";
-        }
-        else if (modified > 0)
-        {
-            StatusText.Text = "Изменено параметров: " + modified + ".";
-        }
-        else
-        {
-            StatusText.Text = "Все параметры по умолчанию.";
-        }
-
-        string brushKey = invalid > 0 ? "ErrorBrush" : "MutedBrush";
-        StatusText.Foreground = (Brush)Resources[brushKey];
+        StatusText.Text = invalid > 0 ? "Неверных значений: " + invalid + " — исправьте, чтобы применить."
+            : modified > 0 ? "Изменено параметров: " + modified + "."
+            : "Все параметры по умолчанию.";
+        StatusText.Foreground = (Brush)Resources[invalid > 0 ? "ErrorBrush" : "MutedBrush"];
         ButtonApply.IsEnabled = invalid == 0;
     }
 

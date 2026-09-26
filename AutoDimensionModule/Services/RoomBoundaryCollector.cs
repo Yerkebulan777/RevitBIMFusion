@@ -34,19 +34,13 @@ internal static class RoomBoundaryCollector
             return [];
         }
 
-        var rooms = new List<Room>();
         using FilteredElementCollector collector = view.Document.CollectElements();
-        foreach (Room room in collector
+        List<Room> rooms = [.. collector
             .OfClass(typeof(SpatialElement))
             .WherePasses(new RoomFilter())
             .WherePasses(new ElementLevelFilter(view.GenLevel.Id))
-            .OfType<Room>())
-        {
-            if (room is { Location: LocationPoint, Perimeter: > 5 })
-            {
-                rooms.Add(room);
-            }
-        }
+            .OfType<Room>()
+            .Where(static room => room is { Location: LocationPoint, Perimeter: > 5 })];
 
         // Большие первыми (изопериметрическая площадь): их границы — опорные до фильтра малых.
         rooms.Sort(static (left, right) =>
@@ -164,17 +158,7 @@ internal static class RoomBoundaryCollector
         }
 
         // Полигон регистрируется до привязки ElementId: winding задаёт внутреннюю нормаль finish-линий.
-        var polygonLoops = new List<List<XYZ>>(loopBuffers.Count);
-
-        for (int idx = 0; idx < loopBuffers.Count; idx++)
-        {
-            List<XYZ> polygon = loopBuffers[idx].Polygon;
-
-            if (polygon.Count >= 3)
-            {
-                polygonLoops.Add(polygon);
-            }
-        }
+        List<List<XYZ>> polygonLoops = [.. loopBuffers.Select(static loop => loop.Polygon).Where(static polygon => polygon.Count >= 3)];
 
         if (polygonLoops.Count > 0)
         {
@@ -271,27 +255,13 @@ internal static class RoomBoundaryCollector
 
     private static List<Curve> CloseIfcLoop(CurveLoop loop, double cutZ)
     {
-        var source = new List<Curve>();
-        foreach (Curve curve in loop)
-        {
-            source.Add(curve);
-        }
-
+        List<Curve> source = [.. loop];
         if (source.Count == 0)
         {
             return source;
         }
 
-        var segments = new List<PlanarSegment>(source.Count);
-
-        foreach (Curve curve in source)
-        {
-            XYZ start = curve.GetEndPoint(0);
-            XYZ end = curve.GetEndPoint(1);
-            XYZ cutStart = new(start.X, start.Y, cutZ);
-            XYZ cutEnd = new(end.X, end.Y, cutZ);
-            segments.Add(new PlanarSegment(cutStart, cutEnd));
-        }
+        List<PlanarSegment> segments = [.. source.Select(curve => new PlanarSegment(AtCut(curve.GetEndPoint(0)), AtCut(curve.GetEndPoint(1))))];
 
         LoopGapCloseResult closed = LoopGapCloser.Close(segments, IfcGapLimitFt, _ifcConnectedFt, _ifcParallelSin, IfcCollinearPerpFt, IfcLoopIntersectionEpsilon);
 
@@ -300,14 +270,8 @@ internal static class RoomBoundaryCollector
             return source;
         }
 
-        var result = new List<Curve>(closed.Segments.Count);
+        return [.. closed.Segments.Select(static segment => (Curve)Line.CreateBound(segment.Start, segment.End))];
 
-        foreach (PlanarSegment segment in closed.Segments)
-        {
-            var bound = Line.CreateBound(segment.Start, segment.End);
-            result.Add(bound);
-        }
-
-        return result;
+        XYZ AtCut(XYZ point) => new(point.X, point.Y, cutZ);
     }
 }

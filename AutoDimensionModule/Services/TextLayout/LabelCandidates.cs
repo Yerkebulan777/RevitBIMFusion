@@ -62,7 +62,7 @@ internal static class LabelCandidates
         }
     }
 
-    internal static LabelCandidate Default(LayoutLabel label) => Default(label, TextKey(label));
+    internal static LabelCandidate Default(LayoutLabel label) => Create(label, TextKey(label), label.DefaultPosition, 0, 0, 1);
 
     // WHY: колонка — тот же сдвиг вдоль, что у первого в столбике, ряд выше.
     internal static LabelCandidate ColumnCandidate(LayoutLabel label, LabelCandidate locked, int row)
@@ -82,8 +82,6 @@ internal static class LabelCandidates
             AlongDirection.None,
             OutOfRoom(label, position));
     }
-
-    private static LabelCandidate Default(LayoutLabel label, string textKey) => Create(label, textKey, label.DefaultPosition, 0, 0, 1);
 
     internal static int ComparePreference(LabelCandidate left, LabelCandidate right) => Score(left).CompareTo(Score(right));
 

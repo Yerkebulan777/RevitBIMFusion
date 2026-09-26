@@ -15,7 +15,6 @@ internal static class PerimeterContourOffset
         }
 
         double offsetDistance = UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetMm);
-        XYZ normal = XYZ.BasisZ;
         XYZ centroid = ComputeCentroid(contourLines);
 
         var result = new List<DimLine>(contourLines.Count);
@@ -25,11 +24,7 @@ internal static class PerimeterContourOffset
             Line geometry = source.RequireGeometry();
             double signedDistance = ResolveOutwardSign(geometry, offsetDistance, centroid, floodGrid);
 
-            Line working = geometry;
-            if (TryOffsetLine(geometry, signedDistance, normal, out Line? offsetLine) && offsetLine is not null)
-            {
-                working = offsetLine;
-            }
+            Line working = TryOffsetLine(geometry, signedDistance) ?? geometry;
 
             XYZ outward = OutwardNormal(geometry, working, signedDistance);
             result.Add(OnLine(source, working, outward));
@@ -137,37 +132,19 @@ internal static class PerimeterContourOffset
         double baseDist = midPlanar.DistanceTo(centroid);
         double plusDist = plusPlanar.DistanceTo(centroid);
         double minusDist = minusPlanar.DistanceTo(centroid);
-        double signedDistance = plusDist > baseDist
-            ? distance
-            : minusDist > baseDist
-                ? -distance
-                : distance;
-        return signedDistance;
+        return plusDist <= baseDist && minusDist > baseDist ? -distance : distance;
     }
 
-    private static bool TryOffsetLine(Line line, double signedDistance, XYZ normal, out Line? offsetLine)
+    private static Line? TryOffsetLine(Line line, double signedDistance)
     {
-        offsetLine = null;
-
         try
         {
-            Curve? offsetCurve = line.CreateOffset(signedDistance, normal);
-            if (offsetCurve is Line result)
-            {
-                offsetLine = result;
-                return true;
-            }
+            return line.CreateOffset(signedDistance, XYZ.BasisZ) as Line;
         }
-        catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.InvalidOperationException or Autodesk.Revit.Exceptions.ArgumentException)
         {
-            return false;
+            return null;
         }
-        catch (Autodesk.Revit.Exceptions.ArgumentException)
-        {
-            return false;
-        }
-
-        return false;
     }
 
     private static XYZ ComputeCentroid(IReadOnlyList<DimLine> lines)

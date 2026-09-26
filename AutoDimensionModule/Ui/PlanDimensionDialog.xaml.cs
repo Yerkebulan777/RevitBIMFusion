@@ -18,11 +18,7 @@ public partial class PlanDimensionDialog : Window
     {
         InitializeComponent();
 
-        var typeNames = new string[dimensionTypes.Count];
-        for (int i = 0; i < dimensionTypes.Count; i++)
-        {
-            typeNames[i] = dimensionTypes[i].Name;
-        }
+        string[] typeNames = [.. dimensionTypes.Select(static type => type.Name)];
 
         PlanDimensionTypeNames? saved = PlanDimensionTypePreferences.TryLoad(PlanDimensionTypePreferences.FilePath);
         BindTypeCombo(ComboBoxHorizontalDimensionType, dimensionTypes, typeNames, saved?.Horizontal);
@@ -79,14 +75,10 @@ public partial class PlanDimensionDialog : Window
         HorizontalDimensionType = horizontalType;
         VerticalDimensionType = verticalType;
         DialogResult = true;
-        Close();
     }
 
-    private void Cancel_Click(object sender, RoutedEventArgs e)
-    {
-        DialogResult = false;
-        Close();
-    }
+    // WHY: DialogResult у модального окна сам закрывает его.
+    private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;
 
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {
@@ -97,7 +89,6 @@ public partial class PlanDimensionDialog : Window
         else if (e.Key == Key.Escape)
         {
             DialogResult = false;
-            Close();
         }
     }
 }

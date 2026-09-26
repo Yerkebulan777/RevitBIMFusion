@@ -9,11 +9,13 @@ public static class DimStyleToggle
     public static Result ApplySavedVisibility(Document doc, View view, out string message)
     {
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(DimensionAlgorithmSettings.FilePath);
-        return InTransaction(doc, "DIM visibility", () =>
+        bool committed = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
         {
             ShowLayers(doc, view, settings.Shown);
             SetDimensionsAndRooms(doc, view, settings.DimensionsShown, settings.RoomsShown);
-        }, out message);
+        });
+        message = committed ? string.Empty : "Не удалось переключить видимость слоя.";
+        return committed ? Result.Succeeded : Result.Failed;
     }
 
     internal static void ShowLayers(Document doc, View view, IReadOnlyDictionary<DimStep, bool> shown)
@@ -47,13 +49,6 @@ public static class DimStyleToggle
     {
         SetShown(view, Dimensions(doc), dimensionsShown);
         SetTree(view, Rooms(doc), roomsShown);
-    }
-
-    private static Result InTransaction(Document doc, string name, Action body, out string message)
-    {
-        bool committed = TransactionHelper.CreateTransaction(doc, name, body);
-        message = committed ? string.Empty : "Не удалось переключить видимость слоя.";
-        return committed ? Result.Succeeded : Result.Failed;
     }
 
     public static Category Dimensions(Document doc)

@@ -126,7 +126,6 @@ internal enum LabelApplyStatus
 }
 
 internal sealed record LabelComponentPlan(
-    string ComponentKey,
     IReadOnlyList<string> TextKeys,
     IReadOnlyList<LabelCandidate?> Chosen,
     LabelSolveStatus SearchStatus,
@@ -134,11 +133,9 @@ internal sealed record LabelComponentPlan(
     IReadOnlyList<LabelBox>? RejectedBoxes = null);
 
 internal sealed record LabelApplyComponentResult(
-    string ComponentKey,
     LabelApplyStatus Status,
     bool AbortGroup,
     IReadOnlyList<string> UnresolvedTextKeys,
-    LabelSolveStatus SearchStatus = LabelSolveStatus.Feasible,
     LabelRejectReason RejectReason = LabelRejectReason.None);
 
 internal sealed record LabelViewApplyResult(bool Succeeded, bool Partial, bool AbortTransaction, int UnresolvedCount, string Message, IReadOnlyList<LabelApplyComponentResult> Components);

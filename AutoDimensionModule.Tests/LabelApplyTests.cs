@@ -18,7 +18,7 @@ public sealed class LabelApplyTests
     [Fact]
     public void IncompleteComponentStaysPartial()
     {
-        var result = new LabelApplyComponentResult("g", LabelApplyStatus.NotApplied, false, ["c:0"], SearchStatus: LabelSolveStatus.Unresolved);
+        var result = new LabelApplyComponentResult(LabelApplyStatus.NotApplied, false, ["c:0"]);
         LabelViewApplyResult view = LabelApply.Summarize([result], abortTransaction: false);
         Assert.False(view.Succeeded);
         Assert.True(view.Partial);
@@ -30,8 +30,8 @@ public sealed class LabelApplyTests
     {
         LabelViewApplyResult layout = LabelApply.Summarize(
             [
-                new LabelApplyComponentResult("g", LabelApplyStatus.AppliedValidated, false, []),
-                new LabelApplyComponentResult("uid:geom", LabelApplyStatus.NotApplied, false, ["b:0", "b:1", "b:2"], LabelSolveStatus.Unresolved, LabelRejectReason.ObstacleBlocked),
+                new LabelApplyComponentResult(LabelApplyStatus.AppliedValidated, false, []),
+                new LabelApplyComponentResult(LabelApplyStatus.NotApplied, false, ["b:0", "b:1", "b:2"], LabelRejectReason.ObstacleBlocked),
             ],
             abortTransaction: false);
         Assert.Contains("препятствие", layout.Message, StringComparison.Ordinal);
@@ -44,15 +44,15 @@ public sealed class LabelApplyTests
     [Fact]
     public void SuccessfulApplyIsValidated()
     {
-        var result = new LabelApplyComponentResult("g", LabelApplyStatus.AppliedValidated, false, []);
+        var result = new LabelApplyComponentResult(LabelApplyStatus.AppliedValidated, false, []);
         Assert.True(LabelApply.Summarize([result], abortTransaction: false).Succeeded);
     }
 
     [Fact]
     public void MixedApplyFailureIsPartial()
     {
-        LabelApplyComponentResult applied = new("a", LabelApplyStatus.AppliedValidated, false, []);
-        LabelApplyComponentResult failed = new("b", LabelApplyStatus.ApplyFailure, false, ["c:1"]);
+        LabelApplyComponentResult applied = new(LabelApplyStatus.AppliedValidated, false, []);
+        LabelApplyComponentResult failed = new(LabelApplyStatus.ApplyFailure, false, ["c:1"]);
         LabelViewApplyResult view = LabelApply.Summarize([applied, failed], abortTransaction: false);
         Assert.True(view.Partial);
         Assert.False(view.AbortTransaction);
@@ -61,7 +61,7 @@ public sealed class LabelApplyTests
     [Fact]
     public void WriteFailureAborts()
     {
-        LabelApplyComponentResult failed = new("a", LabelApplyStatus.ApplyFailure, true, ["c:0"]);
+        LabelApplyComponentResult failed = new(LabelApplyStatus.ApplyFailure, true, ["c:0"]);
         Assert.True(LabelApply.Summarize([failed], abortTransaction: false).AbortTransaction);
     }
 
