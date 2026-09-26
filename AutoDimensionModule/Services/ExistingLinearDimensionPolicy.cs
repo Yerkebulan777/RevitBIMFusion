@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
-using AutoDimensionModule.Services.TextLayout;
 using GeometryUtils;
 using Nice3point.Revit.Extensions;
 
@@ -12,7 +11,7 @@ internal static class ExistingLinearDimensionPolicy
     {
         var keptOutlines = new List<TextOutline>();
         var deleteIds = new List<ElementId>();
-        var metrics = new Dictionary<(ElementId Type, double SampleChars), TextGlyphMetrics>();
+        var metrics = new Dictionary<ElementId, TextGlyphMetrics>();
         using FilteredElementCollector collector = view.Document.CollectElements(view.Id);
         foreach (Dimension dimension in collector
                      .OfClass(typeof(Dimension))
@@ -32,10 +31,11 @@ internal static class ExistingLinearDimensionPolicy
         return keptOutlines;
     }
 
-    private static void CollectOutlines(Dimension dimension, int viewScale, Dictionary<(ElementId Type, double SampleChars), TextGlyphMetrics> metrics, List<TextOutline> outlines)
+    private static void CollectOutlines(Dimension dimension, int viewScale, Dictionary<ElementId, TextGlyphMetrics> metrics, List<TextOutline> outlines)
     {
         XYZ along = dimension.Curve is Line curve ? new XYZ(curve.Direction.X, curve.Direction.Y, 0) : XYZ.BasisX;
         XYZ outlineAlong = VectorHelper.CanonicalPlanAxis(along);
+        TextGlyphMetrics glyphMetrics = Resolve(dimension, viewScale, metrics);
         bool anySegment = false;
         foreach (DimensionSegment segment in dimension.Segments)
         {
@@ -44,7 +44,7 @@ internal static class ExistingLinearDimensionPolicy
             {
                 XYZ point = new(position.X, position.Y, PlanDimensionSettings.CutZ);
                 int charCount = DimensionTextPositions.ReadCharCount(dimension, segment);
-                outlines.Add(Resolve(dimension, viewScale, charCount, metrics).CreateProxyOutline(point, outlineAlong));
+                outlines.Add(glyphMetrics.ForChars(charCount).CreateProxyOutline(point, outlineAlong));
             }
         }
 
@@ -52,24 +52,23 @@ internal static class ExistingLinearDimensionPolicy
         {
             XYZ point = new(whole.X, whole.Y, PlanDimensionSettings.CutZ);
             int charCount = DimensionTextPositions.ReadCharCount(dimension, segment: null);
-            outlines.Add(Resolve(dimension, viewScale, charCount, metrics).CreateProxyOutline(point, outlineAlong));
+            outlines.Add(glyphMetrics.ForChars(charCount).CreateProxyOutline(point, outlineAlong));
         }
 
         // WHY: путь выноски locked-цепочки API не отдаёт (HasLeader/полка на цепочке не подтверждены).
         // В окружение входят только proxy-box; вымышленный elbow не строить.
     }
 
-    private static TextGlyphMetrics Resolve(Dimension dimension, int viewScale, int charCount, Dictionary<(ElementId Type, double SampleChars), TextGlyphMetrics> metrics)
+    private static TextGlyphMetrics Resolve(Dimension dimension, int viewScale, Dictionary<ElementId, TextGlyphMetrics> metrics)
     {
         DimensionType type = dimension.DimensionType;
-        (ElementId, double) key = (type.Id, LabelLayoutConfig.SampleChars(charCount));
-        if (metrics.TryGetValue(key, out TextGlyphMetrics cached))
+        if (metrics.TryGetValue(type.Id, out TextGlyphMetrics cached))
         {
             return cached;
         }
 
-        TextGlyphMetrics glyph = DimensionTextGlyphs.FromType(type, viewScale, charCount);
-        metrics.Add(key, glyph);
+        TextGlyphMetrics glyph = DimensionTextGlyphs.FromType(type, viewScale);
+        metrics.Add(type.Id, glyph);
         return glyph;
     }
 

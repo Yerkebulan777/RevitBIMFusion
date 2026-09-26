@@ -17,7 +17,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
     private readonly List<CreatedChain> _created = [];
     private readonly List<PendingText> _pending = [];
     private readonly Dictionary<LabelPoint, IReadOnlyList<LabelBox>> _obstacles = [];
-    private readonly Dictionary<(ElementId Type, double SampleChars), TextGlyphMetrics> _types = [];
+    private readonly Dictionary<ElementId, TextGlyphMetrics> _types = [];
     private readonly Dictionary<string, PendingText> _byKey = [];
     private readonly Dictionary<LabelPoint, ElementId?> _roomAtPoint = [];
     private sealed record CreatedChain(Dimension Dimension, TextLayoutChainAxes Layout);
@@ -203,7 +203,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         {
             int index = order[sequence];
             DimensionSegment? segment = handles[index];
-            TextGlyphMetrics metrics = Resolve(dimension, layoutSegments[index].CharCount);
+            TextGlyphMetrics metrics = Resolve(dimension).ForChars(layoutSegments[index].CharCount);
             XYZ origin = segment is null ? dimension.Origin : segment.Origin;
             LabelShiftSteps shifts = metrics.ShiftSteps;
             ElementId? home = RoomAt(document, centers[index]);
@@ -255,17 +255,16 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         return id;
     }
 
-    private TextGlyphMetrics Resolve(Dimension dimension, int charCount)
+    private TextGlyphMetrics Resolve(Dimension dimension)
     {
         DimensionType type = dimension.DimensionType;
-        (ElementId, double) key = (type.Id, LabelLayoutConfig.SampleChars(charCount));
-        if (_types.TryGetValue(key, out TextGlyphMetrics cached))
+        if (_types.TryGetValue(type.Id, out TextGlyphMetrics cached))
         {
             return cached;
         }
 
-        TextGlyphMetrics metrics = DimensionTextGlyphs.FromType(type, viewScale, charCount);
-        _types.Add(key, metrics);
+        TextGlyphMetrics metrics = DimensionTextGlyphs.FromType(type, viewScale);
+        _types.Add(type.Id, metrics);
         return metrics;
     }
 

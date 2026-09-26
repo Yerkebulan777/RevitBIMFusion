@@ -45,10 +45,14 @@ public sealed class LabelLayoutMetricsTests
     [InlineData(5, 3)]
     public void ReferenceWidthAdaptsToValueLength(int charCount, double sampleChars)
     {
-        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 2, widthFactor: 1, charCount);
+        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 2);
+        var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height, metrics.BottomOffset) { TextOffset = 0.6 };
+        TextGlyphMetrics adapted = glyphs.ForChars(charCount);
         Assert.Equal(sampleChars, LabelLayoutConfig.SampleChars(charCount), 9);
-        Assert.Equal(2 * LabelLayoutConfig.FontAspectRatio * sampleChars, metrics.Width, 9);
-        Assert.Equal(2 * LabelLayoutConfig.ReferenceHeightFactor, metrics.Height, 9);
+        Assert.Equal(2 * LabelLayoutConfig.FontAspectRatio * sampleChars, adapted.Width, 9);
+        Assert.Equal(glyphs.Height, adapted.Height, 9);
+        Assert.Equal(glyphs.TextOffset, adapted.TextOffset, 9);
+        Assert.Equal(LabelLayoutConfig.InnerAlongStep(adapted.Width), adapted.ShiftSteps.Along, 9);
     }
 
     [Fact]
