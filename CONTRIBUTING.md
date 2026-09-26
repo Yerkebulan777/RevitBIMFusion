@@ -35,7 +35,7 @@ rg "Thread\.Sleep|SpinWait|Debug\.Fail|Debug\.WriteLine|catch\s*\{\s*\}" -g "*.c
 rg "File\.Move|Context\.UiApplication|NET5_0_OR_GREATER|REVIT20" -g "*.cs"
 ```
 
-Стиль кода: [`STYLEGUIDE.md`](STYLEGUIDE.md). Платформы: [`AGENTS.md → Cross-Platform Compatibility`](AGENTS.md#cross-platform-compatibility).
+Стиль кода: [`STYLEGUIDE.md`](STYLEGUIDE.md). Платформы: [`AGENTS.md → Build`](AGENTS.md#build).
 
 ## PR Rules
 
