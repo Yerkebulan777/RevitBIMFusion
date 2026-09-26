@@ -63,8 +63,6 @@ internal static class DimLineJournal
 
     internal static void Draw(Document doc, ViewPlan view, IReadOnlyList<DimLine> witnesses)
     {
-        string[] cleanup = [.. DimLineStyles.LineSnapshots, .. DimLineStyles.Retired];
-        DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: cleanup);
         DimLineStyles.EnsureAll(doc);
 
         foreach (StageBatch batch in _batches)

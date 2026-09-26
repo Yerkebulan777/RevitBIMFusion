@@ -28,7 +28,7 @@
 - **Этапы.** Слева шаги по группам: «Периметр» (Contour, Perim), «Помещение · каждая комната» (Finish + Gap, RoomMerge), «План · все помещения» (Offset, CrossMerge, Weight, Extend, Opposite), «Размеры» (Dimensions, Эталон). Отдельного шага Nested нет: склейка разрывов и поглощение вложенной — один шаг CrossMerge. У каждого шага два флажка. Первый включает шаг; у Contour, Perim, Finish, Dimensions и Эталон он заблокирован и всегда включён. Второй задаёт видимость после прогона: слой этого шага, категория «Размеры» либо зелёный контур эталона. Отдельный флажок **Помещения** задаёт видимость категории «Помещения». По умолчанию слои `01`…`11` скрыты, размеры, эталон и помещения показаны. ▲ ▼ переставляют шаг только внутри своей группы: комната — слои `04`–`05`, план — `06`–`08`, `10`–`11`. Номер слева — порядок выполнения: он заблокирован и пересчитывается при перестановке. Имя шага остаётся именем слоя. `05 RoomMerge` включает отсев обрезков `DropBelowPreMerge`. `07 CrossMerge` на панели параметров показывает пороги обеих частей: зазор склейки и допуск вложенной. Привязка Id идёт сразу после 11 Opposite. Выключенный CrossMerge отключает и склейку, и поглощение. Шаг `Nested` в старом XML пропускается.
 - **Параметры.** Справа пороги выбранного шага (`DimensionSettingsCatalog.Items` → свойства `DimensionThresholds`). Общий порог показан во всех шагах, на которые влияет («Шаги: …»). Изменённое значение — полужирным и синим, ↺ возвращает умолчание; значение вне диапазона — красным, **Применить** недоступна. В файл пишутся только отличия от умолчаний: новое умолчание в коде действует, пока его не переопределили.
 
-`WallGapMm` и привязка Id линию не двигают — отдельного слоя нет. Предыдущие снимки `01`…`11` и `15 DIM Text`, старые `11 DIM Holes`, `12 DIM Opposite`, `12 DIM Shared`, `13 DIM Cull` и `13 DIM Extra`, прежние `08 DIM Nested` / `09 DIM Extend` / `10 DIM Holes` / `11 DIM Shared` / `12 DIM Extra`, старые `11 DIM *`, прежние номера `07 DIM Extend` / `08 DIM CrossMerge` / `08 DIM Extend`, `09 DIM Holes` / `09 DIM Nested` / `10 DIM Shared` и старый `14 DIM Text` снимаются. Существующие линейные размеры снимаются сразу после CutZ. Room Bounding не включается. Линии периметра и помещений — один record `DimLine`: комнаты держат ось и сегменты, периметр — `Geometry` после `CreateBound` / `CreateOffset` и вес `Insulation` без сегментов. В логе строка `<id> <слой> <изменение> <поза> detail=<ElementId>`, где `<id>` — ElementId последней DetailLine линии ([формат](AutoDimension-Rooms.md#поля)). Поза `H n=+Y 12000..15070/8450`: ось `+X`/`-X` — `H`, `+Y`/`-Y` — `V`, знак стороны в `n=`. Нулевой пролёт — `nodraw`.
+`WallGapMm` и привязка Id линию не двигают — отдельного слоя нет. Предыдущие снимки `01`…`11` и `15 DIM Text`, старые `11 DIM Holes`, `12 DIM Opposite`, `12 DIM Shared`, `13 DIM Cull` и `13 DIM Extra`, прежние `08 DIM Nested` / `09 DIM Extend` / `10 DIM Holes` / `11 DIM Shared` / `12 DIM Extra`, старые `11 DIM *`, прежние номера `07 DIM Extend` / `08 DIM CrossMerge` / `08 DIM Extend`, `09 DIM Holes` / `09 DIM Nested` / `10 DIM Shared` и старый `14 DIM Text` снимаются в начале прогона вместе с незаблокированными линейными размерами, сразу после CutZ и до конвейера, в том числе пока слой скрыт. Room Bounding не включается. Линии периметра и помещений — один record `DimLine`: комнаты держат ось и сегменты, периметр — `Geometry` после `CreateBound` / `CreateOffset` и вес `Insulation` без сегментов. В логе строка `<id> <слой> <изменение> <поза> detail=<ElementId>`, где `<id>` — ElementId последней DetailLine линии ([формат](AutoDimension-Rooms.md#поля)). Поза `H n=+Y 12000..15070/8450`: ось `+X`/`-X` — `H`, `+Y`/`-Y` — `V`, знак стороны в `n=`. Нулевой пролёт — `nodraw`.
 
 Перед конвейером открывается WPF-диалог: линейные типы документа отдельно для горизонтальных и вертикальных цепочек. Имена пишутся в `Documents/RevitBIMFusion/AutoDimension.xml` при смене пункта и при Ок. При следующем открытии тип подставляется, если имя ещё есть в документе; иначе первый в списке. Ошибка XML диалог не блокирует. Отмена — `Result.Cancelled`, без изменений в модель. `PlanDimensionSettings` (`CutZ`, типы H/V) сбрасывается в `finally`.
 
@@ -48,15 +48,16 @@
 ```
 Диалог H/V. CutZ.
 
-1. TX `ExistingLinearDimensionPolicy.Apply`
-   └── locked / Grid>прочих — оставить + Outline; остальные линейные — Delete
+1. TX `Delete Previous AUTODIM`
+   └── прошлые линии `DimLineStyles.Previous`, в том числе скрытые
+   └── `ExistingLinearDimensionPolicy.Apply`: locked / Grid>прочих — оставить + Outline; остальные линейные — Delete
    └── PlanHostSnapshot; collection видимых элементов
 
 2. Периметр: Contour → Offset. Снимки 01 и 02.
 3. Помещения целиком: Finish → Gap → RoomMerge → Offset → CrossMerge → DropShort → Extend → Opposite → Attach Id
-4. TX линий: снятие прошлых снимков, рисунок 01…11, затем флажки видимости, включая эталон
+4. TX линий: рисунок 01…11, затем флажки видимости, включая эталон
 5. `TransactionGroup` AUTODIM
-   └── TX Create: снятие прошлого `15 DIM Text` и старого `14 DIM Text` → показ категории «Размеры» → `DIM_LEADER = 1` → `CreateDimensionsInOrder` → Snapshot (рамка на линии) → контур обводит её габариты
+   └── TX Create: показ категории «Размеры» → `DIM_LEADER = 1` → `CreateDimensionsInOrder` → Snapshot (рамка на линии) → контур обводит её габариты
    └── `LabelBatchLayout` вне TX
    └── TX Apply: только `TextPosition`
    └── `Assimilate`; выделение элементов периметра

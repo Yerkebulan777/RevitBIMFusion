@@ -34,8 +34,7 @@ public static class DimLineStyles
 
     public static readonly string[] All = [.. LineSnapshots, Text];
 
-    // Имена слоёв прошлых прогонов. Текущий All вычитается: номер может вернуться
-    // и не должен попасть в снятие. 09 Nested слит в 07 Cross.
+    // Старые имена слоёв. Previous снимает их вместе с All; повтор имени безвреден.
     private static readonly string[] _former =
     [
         "07 DIM Extend",
@@ -61,9 +60,10 @@ public static class DimLineStyles
         "12 DIM Extra",
         "13 DIM Extra",
         "13 DIM Cull",
+        "14 DIM Text",
     ];
 
-    internal static readonly string[] Retired = ExceptLive(_former);
+    internal static readonly string[] Previous = [.. All, .. _former];
 
     internal static void EnsureAll(Document doc)
     {
@@ -119,19 +119,4 @@ public static class DimLineStyles
             Text => new Color(0, 255, 0),
             _ => new Color(200, 0, 0),
         };
-
-    private static string[] ExceptLive(string[] former)
-    {
-        var live = new HashSet<string>(All);
-        var retired = new List<string>(former.Length);
-        foreach (string name in former)
-        {
-            if (!live.Contains(name))
-            {
-                retired.Add(name);
-            }
-        }
-
-        return [.. retired];
-    }
 }

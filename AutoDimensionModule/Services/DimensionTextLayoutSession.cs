@@ -11,9 +11,6 @@ namespace AutoDimensionModule.Services;
 
 internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot hosts, List<TextOutline> placedTextOutlines)
 {
-    // Place/Proxy/Reject/Obstacle/Leader больше не рисуются; имена нужны, чтобы снять линии прошлых прогонов.
-    internal static readonly string[] DebugStyleNames =
-        ["11 DIM Place", "11 DIM Proxy", "11 DIM Reject", "11 DIM Obstacle", "11 DIM Leader"];
     private readonly List<CreatedChain> _created = [];
     private readonly List<PendingText> _pending = [];
     private readonly Dictionary<LabelPoint, IReadOnlyList<LabelBox>> _obstacles = [];

@@ -11,17 +11,6 @@ namespace AutoDimensionModule.Core;
 
 public static class PlanDimensionCoordinator
 {
-#if DEBUG
-    private static readonly string[] _createCleanup =
-    [
-        DimLineStyles.Text,
-        "14 DIM Text",
-        .. DimensionTextLayoutSession.DebugStyleNames,
-    ];
-#else
-    private static readonly string[] _createCleanup = [DimLineStyles.Text, "14 DIM Text"];
-#endif
-
     private static readonly BuiltInCategory[] _collectCategories =
     [
         BuiltInCategory.OST_Walls,
@@ -102,15 +91,19 @@ public static class PlanDimensionCoordinator
         return horizontal is not null && vertical is not null ? (horizontal, vertical) : null;
     }
 
-    // Delete commits before flood/rooms so old dimension elements are not retained.
+    // Линии и размеры прошлого прогона фиксируются до конвейера.
     private static (PlanHostSnapshot Hosts, List<TextOutline> LockedOutlines) PreparePlan(Document doc, ViewPlan view)
     {
         List<TextOutline> lockedOutlines = DimensionRunProfile.Time(
-            "ExistingLinearDimensionPolicy",
+            "Delete Previous AUTODIM",
             () => TransactionHelper.CreateTransaction(
                 doc,
-                "Delete Existing Dimensions",
-                () => ExistingLinearDimensionPolicy.Apply(view)));
+                "Delete Previous AUTODIM",
+                () =>
+                {
+                    DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: DimLineStyles.Previous);
+                    return ExistingLinearDimensionPolicy.Apply(view);
+                }));
         PlanHostSnapshot hosts = DimensionRunProfile.Time(
             "PlanHostSnapshot",
             () => PlanHostSnapshot.Collect(view, PlanDimensionSettings.CutZ));
@@ -156,7 +149,6 @@ public static class PlanDimensionCoordinator
                     "dimension creation",
                     () => TransactionHelper.CreateTransaction(doc, "Create Dimensions", () =>
                     {
-                        DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: _createCleanup);
                         DimStyleToggle.SetShown(view, DimStyleToggle.Dimensions(doc), shown: true);
                         _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.HorizontalType);
                         _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.VerticalType);

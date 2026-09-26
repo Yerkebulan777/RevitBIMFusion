@@ -21,7 +21,7 @@ public static class DebugLineHelper
         => EnsureLineCategory(doc, styleName, color).GetGraphicsStyle(GraphicsStyleType.Projection).Id;
 
     /// <summary>Удаляет отладочные линии прежнего запуска на этом виде — только помеченные
-    /// своими подкатегориями, пользовательские detail-линии не трогает.
+    /// своими подкатегориями, в том числе скрытые. Пользовательские detail-линии не трогает.
     /// Требует открытой транзакции.</summary>
     public static void RemovePreviousDebugLines(Document doc, View view, ILogger? logger = null, IReadOnlyCollection<string>? extraStyleNames = null)
     {
@@ -38,7 +38,8 @@ public static class DebugLineHelper
         }
 
         ICollection<ElementId> stale;
-        using (FilteredElementCollector collector = new(doc, view.Id))
+        // WHY: сборщик вида не возвращает скрытую подкатегорию, и прошлый прогон остаётся под новым.
+        using (FilteredElementCollector collector = new FilteredElementCollector(doc).OwnedByView(view.Id))
         {
             stale =
             [
