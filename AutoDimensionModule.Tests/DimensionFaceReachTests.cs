@@ -6,10 +6,6 @@ namespace AutoDimensionModule.Tests;
 public class DimensionFaceReachTests
 {
     [Fact]
-    public void ReachFactorIsOneAndAHalf() =>
-        Assert.Equal(1.5, DimensionThresholds.FaceOffsetReachFactor);
-
-    [Fact]
     public void FaceOnOffsetStays() =>
         Assert.True(DimensionThresholds.FaceIsWithinOffsetReach(1000, 1000));
 

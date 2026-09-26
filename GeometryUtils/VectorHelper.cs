@@ -24,10 +24,6 @@ public static class VectorHelper
     public static bool IsParallel(XYZ vectorA, XYZ vectorB) =>
         vectorA.CrossProduct(vectorB).IsAlmostEqualTo(XYZ.Zero);
 
-    // |dot| — AlmostEqualTolerance (1e-5), как у SegmentMergePredicate; IsParallel / AreCoDirectional — 1e-9.
-    public static bool IsPerpendicular(XYZ vectorA, XYZ vectorB) =>
-        Math.Abs(vectorA.DotProduct(vectorB)) < SegmentMergePredicate.AlmostEqualTolerance;
-
     // Сонаправленность без встречных — IsAlmostEqualTo, не CrossProduct (тот принимает 180°).
     public static bool AreCoDirectional(XYZ vectorA, XYZ vectorB) => vectorA.IsAlmostEqualTo(vectorB);
 

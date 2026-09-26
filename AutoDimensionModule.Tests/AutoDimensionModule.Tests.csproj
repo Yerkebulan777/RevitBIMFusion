@@ -33,7 +33,6 @@
         <Compile Include="..\CommonUtils\FileSystem\PathValidator.cs" Link="CommonUtils\PathValidator.cs" />
         <Compile Include="..\WorkerBridge\Core\Contracts.cs" Link="WorkerBridge\Contracts.cs" />
         <Compile Include="..\WorkerBridge\Core\XmlIo.cs" Link="WorkerBridge\XmlIo.cs" />
-        <Compile Include="..\RevitUtils\Helpers\LinkCleanupPolicy.cs" Link="RevitUtils\LinkCleanupPolicy.cs" />
         <Compile Include="..\RevitUtils\Models\SheetBrowserSorter.cs" Link="RevitUtils\SheetBrowserSorter.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomLineCornerJoin.cs" Link="Services\RoomLineCornerJoin.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomBoundaryPlanProbe.cs" Link="Services\RoomBoundaryPlanProbe.cs" />

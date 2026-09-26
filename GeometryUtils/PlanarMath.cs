@@ -14,31 +14,6 @@ public static class PlanarMath
     /// <summary>Расстояние от точки до бесконечной прямой (направление должно быть нормализовано).</summary>
     public static double DistanceToLine(XYZ point, XYZ origin, XYZ direction) => Math.Abs(CrossZ(point - origin, direction));
 
-    /// <summary>Строгое пересечение внутренностей отрезков. Параллель, коллинеарность и общий торец — не пересечение.</summary>
-    public static bool SegmentsProperlyIntersect(
-        XYZ leftStart,
-        XYZ leftEnd,
-        XYZ rightStart,
-        XYZ rightEnd,
-        double parallelEpsilon)
-    {
-        XYZ left = leftEnd - leftStart;
-        XYZ right = rightEnd - rightStart;
-        double denominator = CrossZ(left, right);
-        if (Math.Abs(denominator) <= parallelEpsilon)
-        {
-            return false;
-        }
-
-        XYZ delta = rightStart - leftStart;
-        double leftParameter = CrossZ(delta, right) / denominator;
-        double rightParameter = CrossZ(delta, left) / denominator;
-        return leftParameter > parallelEpsilon
-            && leftParameter < 1 - parallelEpsilon
-            && rightParameter > parallelEpsilon
-            && rightParameter < 1 - parallelEpsilon;
-    }
-
     /// <summary>Точка пересечения двух бесконечных прямых или null, если они параллельны.</summary>
     public static XYZ? LineIntersection(XYZ leftStart, XYZ leftDirection, XYZ rightStart, XYZ rightDirection, double parallelEpsilon)
     {

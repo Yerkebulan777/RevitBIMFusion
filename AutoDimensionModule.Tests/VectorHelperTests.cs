@@ -32,9 +32,6 @@ public class VectorHelperTests
     public void AreCoDirectionalRejectsOpposite() => Assert.False(VectorHelper.AreCoDirectional(new XYZ(1, 0, 0), new XYZ(-1, 0, 0)));
 
     [Fact]
-    public void IsPerpendicularAcceptsOrthogonalAxes() => Assert.True(VectorHelper.IsPerpendicular(new XYZ(1, 0, 0), new XYZ(0, 1, 0)));
-
-    [Fact]
     public void CanonicalGridDirectionFlipsNegativeX()
     {
         XYZ canonical = VectorHelper.CanonicalGridDirection(new XYZ(-1, 0, 5));

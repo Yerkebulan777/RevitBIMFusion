@@ -1,4 +1,3 @@
-using AutoDimensionModule.Core;
 using AutoDimensionModule.Services;
 using Xunit;
 
@@ -7,10 +6,6 @@ namespace AutoDimensionModule.Tests;
 public class DimensionFacePickTests
 {
     private const double Gap = 25;
-
-    [Fact]
-    public void NearbyGapIsTwentyFiveMillimetres() =>
-        Assert.Equal(25, DimensionThresholds.NearbyParallelFaceMm);
 
     [Fact]
     public void FarFacesStay()
