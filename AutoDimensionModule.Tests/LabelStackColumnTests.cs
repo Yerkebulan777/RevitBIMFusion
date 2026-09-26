@@ -25,13 +25,6 @@ public sealed class LabelStackColumnTests
     }
 
     [Fact]
-    public void UnknownTextIsNotEmpty()
-    {
-        Assert.False(VisibleText.Unknown.IsEmpty);
-        Assert.Equal(LabelLayoutConfig.SampleCharCount, LabelLayoutConfig.SampleChars(VisibleText.Unknown), 9);
-    }
-
-    [Fact]
     public void ConsecutiveSameCharCountShortsShareStackGroup()
     {
         LayoutLabel[] chain =

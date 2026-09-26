@@ -36,7 +36,7 @@ internal static class DimensionTextPositions
                 continue;
             }
 
-            // WHY: пустой текст — эталона нет: не раскладывается и не препятствие.
+            // WHY: пустой или непрочитанный текст — эталона нет: не раскладывается и не препятствие.
             VisibleText text = ReadVisibleText(dimension, segment);
             if (text.IsEmpty)
             {
@@ -83,7 +83,7 @@ internal static class DimensionTextPositions
         }
         catch (Exception ex) when (ex is InvalidOperationException or Autodesk.Revit.Exceptions.InvalidOperationException)
         {
-            return VisibleText.Unknown;
+            return default;
         }
     }
 }
