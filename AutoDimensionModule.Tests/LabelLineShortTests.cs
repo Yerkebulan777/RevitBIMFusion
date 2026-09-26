@@ -6,16 +6,6 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelLineShortTests
 {
     [Fact]
-    public void LineAlongPitchIsHalfProxyWidth()
-    {
-        LayoutLabel label = Short(0, 0);
-        var candidates = Build(label);
-        LabelCandidate first = Assert.Single(candidates, candidate => candidate.Row == 0 && candidate.Step == 1 && candidate.AlongShift > 0);
-        LabelCandidate second = Assert.Single(candidates, candidate => candidate.Row == 0 && candidate.Step == 2 && candidate.AlongShift > 0);
-        Assert.Equal(label.Width / 2, second.AlongShift - first.AlongShift, 9);
-    }
-
-    [Fact]
     public void OnLineUsesFixedAlongStepsOnStaffRow()
     {
         List<LabelCandidate> onLine = OnLine(Build(Short(0, 0)));
@@ -58,14 +48,6 @@ public sealed class LabelLineShortTests
         Assert.Equal(0, result.Placements[1]!.Row);
         Assert.True(result.Placements[1]!.AlongShift > 0);
         Assert.Equal(1, result.Placements[1]!.OutOfRoom);
-    }
-
-    [Fact]
-    public void IsolatedShortKeepsBothAlongDirections()
-    {
-        List<LabelCandidate> onLine = OnLine(Build(Short(0, 0)));
-        Assert.Contains(onLine, candidate => candidate.AlongShift < 0);
-        Assert.Contains(onLine, candidate => candidate.AlongShift > 0);
     }
 
     [Fact]

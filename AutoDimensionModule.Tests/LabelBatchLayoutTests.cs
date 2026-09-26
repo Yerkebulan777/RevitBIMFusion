@@ -96,7 +96,6 @@ public class LabelBatchLayoutTests
         Assert.True(result.Placements[1]!.HasLeader);
         Assert.Equal(0, result.Placements[1]!.Row);
         Assert.True(result.Placements[1]!.AlongShift > 0);
-        Assert.Equal(LabelKind.LineShort, result.Placements[1]!.Kind);
     }
 
     [Fact]

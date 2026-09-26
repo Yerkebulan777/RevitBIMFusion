@@ -29,22 +29,6 @@ public sealed class LabelRaisedStepTests
         Assert.All(obstacles, obstacle => Assert.False(chosen.Box.Intersects(obstacle)));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void RaisedPoolIncludesThirdStepInBothAlongDirections(bool terminal)
-    {
-        var origin = new LabelPoint(0, 0);
-        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
-        LabelKind kind = terminal ? LabelKind.LineShort : LabelKind.RowShort;
-        var role = new LabelRole(kind, AlongDirection.Both);
-
-        IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, role);
-
-        Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == -6);
-        Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == 6);
-    }
-
     [Fact]
     public void BlockedFirstFourRaisedStepsUseFifthAlongStep()
     {
@@ -81,8 +65,11 @@ public sealed class LabelRaisedStepTests
 
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, role);
 
-        Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == -9);
-        Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == 9);
+        foreach (double shift in new[] { 6.0, 9.0 })
+        {
+            Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == -shift);
+            Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == shift);
+        }
         Assert.All(candidates.Where(candidate => candidate.Row > 0), candidate => Assert.InRange(candidate.Step, 1, 5));
     }
 
@@ -125,7 +112,6 @@ public sealed class LabelRaisedStepTests
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[index]);
         Assert.Equal(-1, chosen.Side);
-        Assert.Equal(LabelKind.RowShort, chosen.Kind);
         Assert.True(chosen.Row >= 1);
         Assert.All(obstacles, obstacle => Assert.False(chosen.Box.Intersects(obstacle)));
     }

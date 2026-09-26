@@ -82,7 +82,6 @@ public sealed class LabelLayoutAuditTests
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side < 0 && candidate.AlongShift < 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side < 0 && candidate.AlongShift > 0);
         Assert.DoesNotContain(pool, candidate => candidate.Side < 0 && candidate.Row == 0);
-        Assert.All(pool.Where(candidate => candidate.Side < 0), candidate => Assert.Equal(LabelKind.RowShort, candidate.Kind));
     }
 
     [Fact]
