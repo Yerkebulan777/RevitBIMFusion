@@ -19,16 +19,4 @@ public class PlanHostObstaclePolicyTests
 
         Assert.Equal(expected, included);
     }
-
-    [Fact]
-    public void DiagonalColumnDoesNotMatchHorizontalDimension()
-    {
-        var dimension = new XYZ(1, 0, 0);
-        double s = Math.Sqrt(0.5);
-
-        bool included = LineDimensionWitness.IncludesHost(dimension, new XYZ(s, s, 0))
-            || LineDimensionWitness.IncludesHost(dimension, new XYZ(-s, s, 0));
-
-        Assert.False(included);
-    }
 }

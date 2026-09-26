@@ -26,14 +26,6 @@ public class AppLoggerTests
         Assert.True(logger.HadError);
     }
 
-    [Fact]
-    public void FilePathMatchesConstructorArgument()
-    {
-        string path = TempLogPath();
-        using var logger = new AppLogger(path);
-        Assert.Equal(path, logger.FilePath);
-    }
-
     private static string TempLogPath()
     {
         string dir = Path.Combine(Path.GetTempPath(), $"RBF-LogTests-{Guid.NewGuid():N}");

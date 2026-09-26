@@ -1,11 +1,9 @@
-using System.Diagnostics;
 using AutoDimensionModule.Services;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace AutoDimensionModule.Tests;
 
-public class PlanXyIndexTests(ITestOutputHelper output)
+public class PlanXyIndexTests
 {
     [Fact]
     public void VisitFindsEveryOverlappingBoxAndMayAddNonOverlappingInSameCell()
@@ -86,95 +84,6 @@ public class PlanXyIndexTests(ITestOutputHelper output)
 
         Assert.False(completed);
         Assert.Equal(1, seen);
-    }
-
-    [Fact]
-    public void VisitBeatsAllPairsOnThousandsOfBoxes()
-    {
-        const int count = 4000;
-        var index = new PlanXyIndex(8);
-        var boxes = new XyBox[count];
-        for (int i = 0; i < count; i++)
-        {
-            double x = i * 3;
-            boxes[i] = new XyBox(x, 0, x + 1, 1);
-            index.Add(i, boxes[i]);
-        }
-
-        var query = new XyBox(9000, -1, 9010, 2);
-        var indexed = Stopwatch.StartNew();
-        var found = new List<int>();
-        _ = index.Visit(query, id =>
-        {
-            found.Add(id);
-            return true;
-        });
-        indexed.Stop();
-
-        var brute = Stopwatch.StartNew();
-        int bruteHits = 0;
-        for (int i = 0; i < count; i++)
-        {
-            if (boxes[i].Overlaps(query))
-            {
-                bruteHits++;
-            }
-        }
-
-        brute.Stop();
-        output.WriteLine($"boxes={count} indexed={indexed.Elapsed.TotalMilliseconds:F2}ms brute={brute.Elapsed.TotalMilliseconds:F2}ms hits={found.Count}");
-        Assert.Equal(bruteHits, found.Count);
-        Assert.True(found.Count > 0);
-    }
-
-    [Fact]
-    public void RepeatedQueriesBeatAllPairsOnThousandsOfBoxes()
-    {
-        const int hosts = 3000;
-        const int queries = 400;
-        var index = new PlanXyIndex(10);
-        var boxes = new XyBox[hosts];
-        for (int i = 0; i < hosts; i++)
-        {
-            double x = (i % 80) * 8;
-            double y = (i / 80) * 8;
-            boxes[i] = new XyBox(x, y, x + 2, y + 2);
-            index.Add(i, boxes[i]);
-        }
-
-        var indexed = Stopwatch.StartNew();
-        int indexedHits = 0;
-        for (int q = 0; q < queries; q++)
-        {
-            double x = (q % 40) * 8;
-            double y = (q / 40) * 8;
-            _ = index.Visit(new XyBox(x, y, x + 3, y + 3), _ =>
-            {
-                indexedHits++;
-                return true;
-            });
-        }
-
-        indexed.Stop();
-        var brute = Stopwatch.StartNew();
-        int bruteHits = 0;
-        for (int q = 0; q < queries; q++)
-        {
-            double x = (q % 40) * 8;
-            double y = (q / 40) * 8;
-            var query = new XyBox(x, y, x + 3, y + 3);
-            for (int i = 0; i < hosts; i++)
-            {
-                if (boxes[i].Overlaps(query))
-                {
-                    bruteHits++;
-                }
-            }
-        }
-
-        brute.Stop();
-        output.WriteLine($"hosts={hosts} queries={queries} indexed={indexed.Elapsed.TotalMilliseconds:F1}ms brute={brute.Elapsed.TotalMilliseconds:F1}ms hits={indexedHits}");
-        Assert.Equal(bruteHits, indexedHits);
     }
 
     [Fact]

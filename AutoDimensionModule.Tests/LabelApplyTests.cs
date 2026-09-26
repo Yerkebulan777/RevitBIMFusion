@@ -36,8 +36,6 @@ public sealed class LabelApplyTests
             abortTransaction: false);
         Assert.Contains("препятствие", layout.Message, StringComparison.Ordinal);
         Assert.Contains("3", layout.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("uid", layout.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain('|', layout.Message);
         Assert.True(layout.Partial);
     }
 

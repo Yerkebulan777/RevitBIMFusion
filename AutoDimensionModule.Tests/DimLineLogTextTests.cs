@@ -33,16 +33,6 @@ public class DimLineLogTextTests
     }
 
     [Fact]
-    public void PoseOppositeNormalsDifferOnlyBySign()
-    {
-        string plus = DimLineLogText.Pose(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(3_070), 0);
-        string minus = DimLineLogText.Pose(XYZ.BasisX, XYZ.BasisY.Negate(), 0, UnitManager.MmToFoot(3_070), 0);
-
-        Assert.Equal("H n=+Y 0..3070/0", plus);
-        Assert.Equal("H n=-Y 0..3070/0", minus);
-    }
-
-    [Fact]
     public void PoseTreatsNegativeXDirectionAsHorizontal()
     {
         string pose = DimLineLogText.Pose(

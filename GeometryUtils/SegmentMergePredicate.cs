@@ -26,9 +26,6 @@ public static class SegmentMergePredicate
     /// <summary>Перпендикулярность: |dot| &lt; AlmostEqualTolerance. Направления нормализованы.</summary>
     public static bool ArePerpendicular(XYZ directionA, XYZ directionB) => Math.Abs(directionA.DotProduct(directionB)) < AlmostEqualTolerance;
 
-    /// <summary>Сонаправленность (не встречные): Dot ≥ 1 − AlmostEqualTolerance. Направления нормализованы.</summary>
-    public static bool AreCoDirectional(XYZ directionA, XYZ directionB) => directionA.DotProduct(directionB) >= 1.0 - AlmostEqualTolerance;
-
     /// <summary>
     /// Поперечное смещение в пределах порога: |Δperp| ≤ perpThreshold.
     /// </summary>

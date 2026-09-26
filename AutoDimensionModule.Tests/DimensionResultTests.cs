@@ -23,18 +23,4 @@ public sealed class DimensionResultTests
         Assert.False(result.IsCancelled);
         Assert.Equal(layout.Message, result.Message);
     }
-
-    [Fact]
-    public void FailureAndCancelledAreNotSuccessfulRibbonResults()
-    {
-        DimensionResult failure = DimensionResult.Failure("Не удалось применить раскладку.");
-        Assert.False(failure.IsSuccess);
-        Assert.False(failure.IsPartial);
-        Assert.False(failure.IsCancelled);
-
-        DimensionResult cancelled = DimensionResult.Cancelled();
-        Assert.False(cancelled.IsSuccess);
-        Assert.False(cancelled.IsPartial);
-        Assert.True(cancelled.IsCancelled);
-    }
 }

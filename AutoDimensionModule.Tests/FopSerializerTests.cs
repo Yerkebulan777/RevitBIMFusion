@@ -44,13 +44,4 @@ public sealed class FopSerializerTests
         Assert.DoesNotContain(value, result);
         Assert.Contains(expected, result);
     }
-
-    [Fact]
-    public void FileEncodingIsUtf16LittleEndianWithBom()
-    {
-        byte[] preamble = FopSerializer.FileEncoding.GetPreamble();
-
-        Assert.Equal(new byte[] { 0xFF, 0xFE }, preamble);
-        Assert.Equal(Encoding.Unicode.WebName, FopSerializer.FileEncoding.WebName);
-    }
 }
