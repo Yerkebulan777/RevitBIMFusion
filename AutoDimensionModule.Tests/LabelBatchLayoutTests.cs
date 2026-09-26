@@ -41,7 +41,7 @@ public class LabelBatchLayoutTests
         var result = Run([label]);
         Assert.Equal(0, result.UnresolvedCount);
         Assert.True(result.Placements[0]!.HasLeader);
-        Assert.Equal(0, result.Placements[0]!.Phase);
+        Assert.Equal(0, result.Placements[0]!.Row);
         Assert.True(Math.Abs(result.Placements[0]!.AlongShift) > 0);
     }
 

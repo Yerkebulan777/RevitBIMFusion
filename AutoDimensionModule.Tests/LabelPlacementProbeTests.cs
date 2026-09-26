@@ -15,7 +15,7 @@ public sealed class LabelPlacementProbeTests
             Assert.All(
                 candidates.Where(candidate => candidate.Step > 0),
                 candidate => Assert.Equal(
-                    LabelLayoutConfig.AlongOffset(candidate.Step, label.Width, label.AlongStep),
+                    LabelLayoutConfig.AlongOffset(candidate.Step, label.Width, label.AlongPitch),
                     Math.Abs(candidate.AlongShift),
                     9));
             Assert.Contains(candidates, candidate => candidate.AlongShift == -label.Width);
@@ -46,10 +46,10 @@ public sealed class LabelPlacementProbeTests
         var outline = new AutoDimensionModule.Services.TextGlyphMetrics(metrics.Width, metrics.Height, metrics.BottomOffset)
             .CreateProxyOutline(new Autodesk.Revit.DB.XYZ(10, 20, 0), Autodesk.Revit.DB.XYZ.BasisX).ToOutline(0);
         Assert.Equal(20 - metrics.BottomOffset, outline.MinimumPoint.Y, 9);
-        LabelShiftSteps shifts = LabelLayoutConfig.CreateShiftSteps(metrics.Width, metrics.Height);
-        Assert.Equal(1.5 * metrics.Height, shifts.RowPitch, 9);
-        Assert.Equal(shifts.RowPitch, LabelLayoutConfig.PerpOffset(1, shifts.RowPitch), 9);
-        Assert.Equal(2 * shifts.RowPitch, LabelLayoutConfig.PerpOffset(2, shifts.RowPitch), 9);
+        LabelPitches pitches = LabelLayoutConfig.CreatePitches(metrics.Width, metrics.Height);
+        Assert.Equal(1.5 * metrics.Height, pitches.Row, 9);
+        Assert.Equal(pitches.Row, LabelLayoutConfig.RowOffset(1, pitches.Row), 9);
+        Assert.Equal(2 * pitches.Row, LabelLayoutConfig.RowOffset(2, pitches.Row), 9);
     }
 
     private static LayoutLabel Label() => new(0, 0, 0, 0.7, new LabelPoint(10, 20), new LabelPoint(10, 20), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);

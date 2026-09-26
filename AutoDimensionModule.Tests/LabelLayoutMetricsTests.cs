@@ -57,7 +57,7 @@ public sealed class LabelLayoutMetricsTests
         Assert.Equal((2 * LabelLayoutConfig.FontAspectRatio * sampleChars) + (2 * metrics.BottomOffset), adapted.Width, 9);
         Assert.Equal(glyphs.Height, adapted.Height, 9);
         Assert.Equal(glyphs.TextOffset, adapted.TextOffset, 9);
-        Assert.Equal(LabelLayoutConfig.DefaultAlongStep(adapted.Width), adapted.ShiftSteps.Along, 9);
+        Assert.Equal(LabelLayoutConfig.DefaultAlongPitch(adapted.Width), adapted.Pitches.Along, 9);
     }
 
     [Theory]
@@ -210,19 +210,19 @@ public sealed class LabelLayoutMetricsTests
     public void RaisedRowsStepByOneAndHalfHeight()
     {
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 2);
-        LabelShiftSteps shifts = LabelLayoutConfig.CreateShiftSteps(metrics.Width, metrics.Height);
-        Assert.Equal(LabelLayoutConfig.RowPitch(metrics.Height), shifts.RowPitch, 9);
+        LabelPitches pitches = LabelLayoutConfig.CreatePitches(metrics.Width, metrics.Height);
+        Assert.Equal(LabelLayoutConfig.DefaultRowPitch(metrics.Height), pitches.Row, 9);
 
         var origin = new LabelPoint(0, 0);
         var withoutPitch = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), metrics.Width, metrics.Height);
-        Assert.Equal(shifts.RowPitch, withoutPitch.Pitch, 9);
+        Assert.Equal(pitches.Row, withoutPitch.RowPitch, 9);
 
-        var label = withoutPitch with { RowPitch = shifts.RowPitch };
+        var label = withoutPitch with { RowPitchOverride = pitches.Row };
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, new LabelRole(LabelKind.LineShort, AlongDirection.Positive));
-        LabelCandidate row1 = Assert.Single(candidates, candidate => candidate.Phase == 1 && candidate.Row == 1 && candidate.Step == 1 && candidate.Side > 0);
-        LabelCandidate row2 = Assert.Single(candidates, candidate => candidate.Phase == 1 && candidate.Row == 2 && candidate.Step == 1 && candidate.Side > 0);
-        Assert.Equal(shifts.RowPitch, row1.Position.Y, 9);
-        Assert.Equal(LabelLayoutConfig.PerpOffset(2, shifts.RowPitch), row2.Position.Y, 9);
+        LabelCandidate row1 = Assert.Single(candidates, candidate => candidate.Row == 1 && candidate.Step == 1 && candidate.Side > 0);
+        LabelCandidate row2 = Assert.Single(candidates, candidate => candidate.Row == 2 && candidate.Step == 1 && candidate.Side > 0);
+        Assert.Equal(pitches.Row, row1.Position.Y, 9);
+        Assert.Equal(LabelLayoutConfig.RowOffset(2, pitches.Row), row2.Position.Y, 9);
     }
 
     [Theory]
@@ -241,8 +241,8 @@ public sealed class LabelLayoutMetricsTests
         LabelCandidate rightNext = Assert.Single(candidates, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 2 && candidate.AlongShift > 0);
         Assert.Equal(-width, left.Position.X, 9);
         Assert.Equal(width, right.Position.X, 9);
-        Assert.Equal(-LabelLayoutConfig.AlongOffset(2, width, label.AlongStep), leftNext.Position.X, 9);
-        Assert.Equal(LabelLayoutConfig.AlongOffset(2, width, label.AlongStep), rightNext.Position.X, 9);
+        Assert.Equal(-LabelLayoutConfig.AlongOffset(2, width, label.AlongPitch), leftNext.Position.X, 9);
+        Assert.Equal(LabelLayoutConfig.AlongOffset(2, width, label.AlongPitch), rightNext.Position.X, 9);
     }
 
     [Theory]
@@ -254,18 +254,18 @@ public sealed class LabelLayoutMetricsTests
         double glyphHeight = LabelLayoutConfig.SheetMmToModelFt(textSizeMm, viewScale);
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight);
         var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height);
-        LabelShiftSteps shifts = glyphs.ShiftSteps;
+        LabelPitches pitches = glyphs.Pitches;
         var origin = new LabelPoint(0, 0);
-        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), glyphs.Width, glyphs.Height, glyphs.BottomOffset, RowPitch: shifts.RowPitch, AlongPitch: shifts.Along);
+        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), glyphs.Width, glyphs.Height, glyphs.BottomOffset, RowPitchOverride: pitches.Row, AlongPitchOverride: pitches.Along);
         var terminalRole = new LabelRole(LabelKind.LineShort, AlongDirection.Positive);
         IReadOnlyList<LabelCandidate> terminals = LabelCandidates.Build(label, terminalRole);
-        LabelCandidate staff = Assert.Single(terminals, candidate => candidate.Phase == 0 && candidate.Step == 1);
+        LabelCandidate staff = Assert.Single(terminals, candidate => candidate.Row == 0 && candidate.Step == 1);
         LabelCandidate raised = Assert.Single(terminals, candidate => candidate.Row == 1 && candidate.Step == 1 && candidate.Side > 0);
         LabelCandidate raisedNext = Assert.Single(terminals, candidate => candidate.Row == 2 && candidate.Step == 1 && candidate.Side > 0);
         Assert.Equal(glyphs.Width, staff.Position.X, 9);
         Assert.Equal(glyphs.Width, raised.Position.X, 9);
-        Assert.Equal(shifts.RowPitch, raised.Position.Y, 9);
-        Assert.Equal(LabelLayoutConfig.PerpOffset(2, shifts.RowPitch), raisedNext.Position.Y, 9);
+        Assert.Equal(pitches.Row, raised.Position.Y, 9);
+        Assert.Equal(LabelLayoutConfig.RowOffset(2, pitches.Row), raisedNext.Position.Y, 9);
 
         var innerRole = new LabelRole(LabelKind.RowShort, AlongDirection.None);
         IReadOnlyList<LabelCandidate> inners = LabelCandidates.Build(label, innerRole);
@@ -277,26 +277,26 @@ public sealed class LabelLayoutMetricsTests
     public void TerminalCandidatesUsePrecomputedStep()
     {
         var origin = new LabelPoint(0, 0);
-        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, AlongPitch: 7);
+        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, AlongPitchOverride: 7);
         var role = new LabelRole(LabelKind.LineShort, AlongDirection.Positive);
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, role);
-        LabelCandidate first = Assert.Single(candidates, candidate => candidate.Phase == 0 && candidate.Step == 1);
+        LabelCandidate first = Assert.Single(candidates, candidate => candidate.Row == 0 && candidate.Step == 1);
         Assert.Equal(label.Width, first.Position.X, 9);
-        LabelCandidate second = Assert.Single(candidates, candidate => candidate.Phase == 0 && candidate.Step == 2);
+        LabelCandidate second = Assert.Single(candidates, candidate => candidate.Row == 0 && candidate.Step == 2);
         Assert.Equal(label.Width + 7, second.Position.X, 9);
     }
 
     [Fact]
-    public void DefaultAlongStepUsesNamedConfig()
+    public void DefaultAlongPitchUsesNamedConfig()
     {
-        const double alongStep = 0.123;
+        const double alongPitch = 0.123;
         var origin = new LabelPoint(0, 0);
-        var inner = new LayoutLabel(1, 0, 1, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, AlongPitch: alongStep, RowPitch: 2);
+        var inner = new LayoutLabel(1, 0, 1, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, AlongPitchOverride: alongPitch, RowPitchOverride: 2);
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(inner, new LabelRole(LabelKind.RowShort, AlongDirection.None));
         LabelCandidate first = Assert.Single(candidates, candidate => candidate.Side > 0 && candidate.Row == 1 && candidate.Step == 1 && candidate.AlongShift < 0);
         LabelCandidate second = Assert.Single(candidates, candidate => candidate.Side > 0 && candidate.Row == 1 && candidate.Step == 2 && candidate.AlongShift < 0);
         Assert.Equal(-inner.Width, first.AlongShift, 9);
-        Assert.Equal(-LabelLayoutConfig.AlongOffset(2, inner.Width, alongStep), second.AlongShift, 9);
-        Assert.Equal(inner.Pitch, first.Position.Y, 9);
+        Assert.Equal(-LabelLayoutConfig.AlongOffset(2, inner.Width, alongPitch), second.AlongShift, 9);
+        Assert.Equal(inner.RowPitch, first.Position.Y, 9);
     }
 }

@@ -205,7 +205,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             DimensionSegment? segment = handles[index];
             TextGlyphMetrics metrics = Resolve(dimension).ForText(layoutSegments[index].Text);
             XYZ origin = segment is null ? dimension.Origin : segment.Origin;
-            LabelShiftSteps shifts = metrics.ShiftSteps;
+            LabelPitches pitches = metrics.Pitches;
             ElementId? home = RoomAt(document, centers[index]);
             var label = new LayoutLabel(
                 _pending.Count,
@@ -220,8 +220,8 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
                 metrics.Height,
                 metrics.BottomOffset,
                 chainKey,
-                shifts.RowPitch,
-                shifts.Along,
+                pitches.Row,
+                pitches.Along,
                 layoutSegments[index].Text.CharCount)
             {
                 TextOffset = metrics.TextOffset,

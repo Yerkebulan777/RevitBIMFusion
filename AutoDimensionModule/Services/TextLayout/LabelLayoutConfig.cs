@@ -4,7 +4,8 @@ namespace AutoDimensionModule.Services.TextLayout;
 
 internal readonly record struct LabelMetrics(double Height, double Width, double BottomOffset = 0);
 
-internal readonly record struct LabelShiftSteps(double Along, double RowPitch);
+// Pitch — расстояние между соседними местами текста: вдоль линии (Along) и между рядами (Row). Step — номер шага.
+internal readonly record struct LabelPitches(double Along, double Row);
 
 /// <summary>Видимый текст размера: число символов и признак ValueOverride.</summary>
 internal readonly record struct VisibleText(int CharCount, bool Overridden)
@@ -20,7 +21,7 @@ internal static class LabelLayoutConfig
 
     // WHY: TEXT_DIST_TO_LINE уже в TextPosition; в TextOffset не складывать.
     internal const double TextLineGapHeightFactor = 0.3;
-    internal const double AlongStepWidthFactor = 0.5;
+    internal const double AlongPitchWidthFactor = 0.5;
     internal const double RowPitchHeightFactor = 1.5;
 
     // WHY: рамка 1,1×TEXT_SIZE, сдвиг вниз на 0,05×TEXT_SIZE — запас по 0,05 сверху и снизу глифа.
@@ -39,22 +40,22 @@ internal static class LabelLayoutConfig
 
     internal static double SheetMmToModelFt(double sheetMm, int viewScale) => UnitManager.MmToFoot(sheetMm * viewScale);
 
-    internal static double DefaultAlongStep(double proxyWidth) => proxyWidth * AlongStepWidthFactor;
+    internal static double DefaultAlongPitch(double proxyWidth) => proxyWidth * AlongPitchWidthFactor;
 
-    internal static double AlongOffset(int step, double width, double alongStep) =>
-        step <= 0 ? 0 : width + ((step - 1) * alongStep);
+    internal static double AlongOffset(int step, double width, double alongPitch) =>
+        step <= 0 ? 0 : width + ((step - 1) * alongPitch);
 
-    internal static double PerpOffset(int row, double rowPitch) =>
+    internal static double RowOffset(int row, double rowPitch) =>
         row <= 0 ? 0 : row * rowPitch;
 
-    internal static double RowPitch(double proxyHeight) => proxyHeight * RowPitchHeightFactor;
+    internal static double DefaultRowPitch(double proxyHeight) => proxyHeight * RowPitchHeightFactor;
 
-    internal static LabelShiftSteps CreateShiftSteps(double proxyWidth, double proxyHeight) =>
-        new(DefaultAlongStep(proxyWidth), RowPitch(proxyHeight));
+    internal static LabelPitches CreatePitches(double proxyWidth, double proxyHeight) =>
+        new(DefaultAlongPitch(proxyWidth), DefaultRowPitch(proxyHeight));
 
-    internal static double DistanceFromDefault(double alongShift, double perpendicularShift, double alongStep, double rowPitch)
+    internal static double DistanceFromDefault(double alongShift, double perpendicularShift, double alongPitch, double rowPitch)
     {
-        double alongNorm = alongStep > GeometryToleranceFt ? Math.Abs(alongShift) / alongStep : 0;
+        double alongNorm = alongPitch > GeometryToleranceFt ? Math.Abs(alongShift) / alongPitch : 0;
         double perpNorm = rowPitch > GeometryToleranceFt ? Math.Abs(perpendicularShift) / rowPitch : 0;
         return Math.Max(alongNorm, perpNorm);
     }

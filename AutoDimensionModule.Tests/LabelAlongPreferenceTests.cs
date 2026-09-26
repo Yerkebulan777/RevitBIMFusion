@@ -57,7 +57,6 @@ public sealed class LabelAlongPreferenceTests
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate lone = result.Placements[1]!;
-        Assert.Equal(0, lone.Phase);
         Assert.Equal(0, lone.Row);
         Assert.Equal(expected == AlongDirection.Negative, lone.AlongShift < 0);
     }

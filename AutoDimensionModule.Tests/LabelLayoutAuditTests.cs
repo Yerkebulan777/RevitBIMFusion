@@ -65,8 +65,8 @@ public sealed class LabelLayoutAuditTests
         LayoutLabel label = Short(0, 0, 0);
         IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(label, new LabelRole(LabelKind.LineShort, AlongDirection.Both));
         Assert.True(pool.Count <= LabelLayoutConfig.MaxCandidatesPerLabel);
-        Assert.Contains(pool, candidate => candidate.AlongShift < 0 && candidate.Phase == 0);
-        Assert.Contains(pool, candidate => candidate.AlongShift > 0 && candidate.Phase == 0);
+        Assert.Contains(pool, candidate => candidate.AlongShift < 0 && candidate.Row == 0);
+        Assert.Contains(pool, candidate => candidate.AlongShift > 0 && candidate.Row == 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side > 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side < 0);
         Assert.Contains(LabelCandidates.Build(label, new LabelRole(LabelKind.RowShort, AlongDirection.None)), candidate => candidate.Side < 0);
@@ -77,7 +77,7 @@ public sealed class LabelLayoutAuditTests
     {
         LayoutLabel label = Short(0, 0, 0);
         IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(label, new LabelRole(LabelKind.LineShort, AlongDirection.Positive));
-        Assert.Contains(pool, candidate => candidate.Phase == 0 && candidate.Side > 0 && candidate.AlongShift > 0);
+        Assert.Contains(pool, candidate => candidate.Row == 0 && candidate.Side > 0 && candidate.AlongShift > 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side > 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side < 0 && candidate.AlongShift < 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side < 0 && candidate.AlongShift > 0);

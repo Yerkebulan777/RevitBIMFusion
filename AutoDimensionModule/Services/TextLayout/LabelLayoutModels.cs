@@ -54,16 +54,17 @@ internal readonly record struct LabelRole(LabelKind Kind, AlongDirection Directi
     internal AlongDirection AlongPreference => Preferred == AlongDirection.None ? Directions : Preferred;
 }
 
-internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Length, LabelPoint Origin, LabelPoint DefaultPosition, LabelPoint Along, LabelPoint Normal, double Width, double Height, double BottomOffset = 0, string ChainKey = "", double RowPitch = 0, double AlongPitch = 0, int CharCount = 0)
+internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Length, LabelPoint Origin, LabelPoint DefaultPosition, LabelPoint Along, LabelPoint Normal, double Width, double Height, double BottomOffset = 0, string ChainKey = "", double RowPitchOverride = 0, double AlongPitchOverride = 0, int CharCount = 0)
 {
     internal double TextOffset { get; init; }
     internal Func<LabelPoint, bool>? StaysInRoom { get; init; }
 
-    internal double Pitch => RowPitch > 0 ? RowPitch : LabelLayoutConfig.RowPitch(Height);
-    internal double AlongStep => AlongPitch > 0 ? AlongPitch : LabelLayoutConfig.DefaultAlongStep(Width);
+    // Override > 0 — задан снаружи (по типу размера); иначе — по рамке.
+    internal double RowPitch => RowPitchOverride > 0 ? RowPitchOverride : LabelLayoutConfig.DefaultRowPitch(Height);
+    internal double AlongPitch => AlongPitchOverride > 0 ? AlongPitchOverride : LabelLayoutConfig.DefaultAlongPitch(Width);
 }
 
-internal sealed record LabelCandidate(LabelPoint Position, LabelBox Box, LabelPoint Origin, LabelPoint Elbow, LabelPoint End, bool HasLeader, double AlongShift, int Row, int Phase = 0, int Step = 0, int Side = 1, LabelKind Kind = LabelKind.Fit, string TextKey = "", string CandidateKey = "", double DistanceFromDefault = 0, int AgainstPreferred = 0, int OutOfRoom = 0)
+internal sealed record LabelCandidate(LabelPoint Position, LabelBox Box, LabelPoint Origin, LabelPoint Elbow, LabelPoint End, bool HasLeader, double AlongShift, int Row, int Step = 0, int Side = 1, LabelKind Kind = LabelKind.Fit, string TextKey = "", string CandidateKey = "", double DistanceFromDefault = 0, int AgainstPreferred = 0, int OutOfRoom = 0)
 {
     internal LabelBox Envelope => HasLeader ? Box.Union(LabelBox.Between(Origin, Elbow)).Union(LabelBox.Between(Elbow, End)) : Box;
     internal double LeaderLength => HasLeader ? (Elbow - Origin).Length + (End - Elbow).Length : 0;

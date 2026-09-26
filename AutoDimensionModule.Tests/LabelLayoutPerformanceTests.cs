@@ -63,7 +63,7 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
         {
             LayoutLabel label = Label(i, random.Next(-20, 20), random.Next(-20, 20), false) with
             {
-                RowPitch = i % 11 == 0 ? 10000 : 1,
+                RowPitchOverride = i % 11 == 0 ? 10000 : 1,
                 Along = i % 2 == 0 ? new LabelPoint(1, 0) : new LabelPoint(0, 1),
                 Normal = i % 2 == 0 ? new LabelPoint(0, 1) : new LabelPoint(-1, 0)
             };
