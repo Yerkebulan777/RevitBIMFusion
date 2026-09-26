@@ -137,7 +137,7 @@ internal static class DimLineJournal
             DateTime.Now,
             LogLevel.Information,
             nameof(DimLineJournal),
-            string.Join("\n", _log),
+            TraceToken.Replace(string.Join("\n", _log), ToElementId),
             null);
     }
 
