@@ -40,6 +40,43 @@ public sealed class LabelAlongPreferenceTests
     }
 
     [Theory]
+    [InlineData(20, 10, AlongEscape.Negative)]
+    [InlineData(10, 20, AlongEscape.Positive)]
+    public void LoneShortBetweenLongShiftsAlongTowardTheLongerNeighbor(double before, double after, AlongEscape expected)
+    {
+        double x = before * 0.5;
+        LayoutLabel[] chain =
+        [
+            Label(0, 0, 0, before),
+            Label(1, 1, x + 0.35, 0.7),
+            Label(2, 2, x + 0.7 + (after * 0.5), after),
+        ];
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.Equal(new LabelRole(LabelKind.TerminalShort, expected), roles[1]);
+
+        LabelLayoutResult result = Run(chain);
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelCandidate lone = result.Placements[1]!;
+        Assert.Equal(0, lone.Phase);
+        Assert.Equal(0, lone.Row);
+        Assert.Equal(expected == AlongEscape.Negative, lone.AlongShift < 0);
+    }
+
+    [Fact]
+    public void LoneShortBetweenEqualLongLeavesTheChainCenter()
+    {
+        LayoutLabel[] chain =
+        [
+            Label(0, 0, 0, 10),
+            Label(1, 1, 5.35, 0.7),
+            Label(2, 2, 10.7, 10),
+            Label(3, 3, 20, 10),
+        ];
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Negative), roles[1]);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void MiddleOfOddGroupWithDifferentCharsLeavesTheChainCenter(bool groupInFirstHalf)

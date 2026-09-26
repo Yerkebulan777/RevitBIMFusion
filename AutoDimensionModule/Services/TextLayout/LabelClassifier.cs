@@ -3,7 +3,8 @@ namespace AutoDimensionModule.Services.TextLayout;
 // Край цепочки — первый или последний сегмент всей цепочки: короткий ищет место сперва вдоль размерной линии (TerminalShort).
 // Группа — подряд идущие короткие между длинными или краями цепочки; она расходится от своего центра в обе стороны.
 // Край половины — её сегмент со стороны направления: ставится первым и задаёт колонку столбика, но вдоль линии не ищет,
-// если он не край цепочки.
+// если он не край цепочки. Одиночный короткий между длинными ищет вдоль линии, как край цепочки, — к более длинному соседу
+// (при равных — от центра цепочки).
 internal static class LabelClassifier
 {
     // Полуинтервал позиций в отсортированном order: [First, Last).
@@ -104,6 +105,13 @@ internal static class LabelClassifier
                 continue;
             }
 
+            if (group.Count == 1)
+            {
+                AlongEscape longer = LongerNeighbor(labels, order, pos);
+                roles[idx] = new LabelRole(LabelKind.TerminalShort, longer != AlongEscape.None ? longer : MiddleToward(labels, order, pos, chain, group));
+                continue;
+            }
+
             AlongEscape toward = group.HalfOf(pos);
             if (toward == AlongEscape.None)
             {
@@ -112,6 +120,19 @@ internal static class LabelClassifier
 
             roles[idx] = new LabelRole(LabelKind.InnerShort, AlongEscape.None, toward);
         }
+    }
+
+    // Соседи одиночного — длинные сегменты; к более длинному, при равных — None.
+    private static AlongEscape LongerNeighbor(IReadOnlyList<LayoutLabel> labels, int[] order, int pos)
+    {
+        double before = labels[order[pos - 1]].Length;
+        double after = labels[order[pos + 1]].Length;
+        if (Math.Abs(before - after) <= LabelLayoutConfig.GeometryToleranceFt)
+        {
+            return AlongEscape.None;
+        }
+
+        return before > after ? AlongEscape.Negative : AlongEscape.Positive;
     }
 
     private static AlongEscape MiddleToward(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, Span chain, Span group)
