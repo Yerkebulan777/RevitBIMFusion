@@ -68,6 +68,25 @@ internal static class DimensionSettingsCatalog
 
     public static bool IsRoomStep(DimStep step) => Array.IndexOf(RoomSteps, step) >= 0;
 
+    // Подпись в Settings и в документации. Подкатегория линии остаётся английской: «05 DIM RoomMerge».
+    public static string Title(DimStep step)
+        => step switch
+        {
+            DimStep.Contour => "Контур",
+            DimStep.Perim => "Периметр",
+            DimStep.Finish => "Отделка",
+            DimStep.Gap => "Разрыв",
+            DimStep.RoomMerge => "Склейка",
+            DimStep.Offset => "Сдвиг",
+            DimStep.CrossMerge => "Слияние",
+            DimStep.Weight => "Отсев",
+            DimStep.Extend => "Дотяг",
+            DimStep.Opposite => "Встречные",
+            DimStep.Dimensions => "Размеры",
+            DimStep.Text => "Эталон",
+            _ => step.ToString(),
+        };
+
     public static string Description(DimStep step)
         => step switch
         {
@@ -80,7 +99,7 @@ internal static class DimensionSettingsCatalog
             DimStep.CrossMerge => "Сначала склейка разрывов между комнатами: зазор вдоль оси, Δperp по средней длине, ось — среднее по отделке и не ближе половины штатного отступа. Затем поглощение вложенной той же стороны: выступ торцов и Δperp вложенной, ось — дальше от стены. Пара под оба правила склеивается первым. Невидимые не входят. Числа — в параметрах этого шага.",
             DimStep.Weight => "Отсев коротких линий по весу (материал стены).",
             DimStep.Extend => "Дотяг концов линии до оси стены или оси Grid.",
-            DimStep.Opposite => "11: встречные, которые продолжают прямую и ближе 150 мм поперёк, склеиваются в одну ось посередине. Остальные встречные ближе Max Δperp: победитель — среднее пяти параметров, ниже порога ничья.",
+            DimStep.Opposite => "Встречные, которые продолжают прямую и ближе 150 мм поперёк, склеиваются в одну ось посередине. Остальные встречные ближе Max Δperp: победитель — среднее пяти параметров, ниже порога ничья.",
             DimStep.Dimensions => "Создание размеров: вынос, поиск граней и ElementId.",
             DimStep.Text => "Зелёный контур эталона в исходном положении текста, до сдвига раскладки.",
             _ => string.Empty,
@@ -140,8 +159,8 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.DiagonalMinLengthMm), "Мин. длина: диагональ", Mm, [DimStep.Weight], "Короче — линия снимается."),
 
         // 07 CrossMerge (поглощение вложенной), 11 Opposite
-        new(nameof(DimensionThresholds.FilterLengthToleranceMm), "Допуск длины", Mm, [DimStep.CrossMerge, DimStep.Opposite], "Cross — выступ торцов вложенной. Opposite — выступ линии внутри встречной покрывающей."),
-        new(nameof(DimensionThresholds.FilterPairMaxPerpMm), "Max Δperp пары", Mm, [DimStep.CrossMerge, DimStep.Opposite], "Cross — зазор вложенной той же стороны. Opposite — пара отверстий из разных комнат."),
+        new(nameof(DimensionThresholds.FilterLengthToleranceMm), "Допуск длины", Mm, [DimStep.CrossMerge, DimStep.Opposite], "Слияние — выступ торцов вложенной. Встречные — выступ линии внутри встречной покрывающей."),
+        new(nameof(DimensionThresholds.FilterPairMaxPerpMm), "Max Δperp пары", Mm, [DimStep.CrossMerge, DimStep.Opposite], "Слияние — зазор вложенной той же стороны. Встречные — пара отверстий из разных комнат."),
         new(nameof(DimensionThresholds.DimLineScoreTieShare), "Ничья по среднему", Share, [DimStep.Opposite], "Среднее пяти параметров. Меньше порога — остаются обе.") { Max = 1 },
         new(nameof(DimensionThresholds.OppositePairMaxPerpMm), "Max Δperp встречной пары", Mm, [DimStep.Opposite], "Общая стена и покрывающая: встречные линии дальше порога поперёк оси в пару не идут."),
         new(nameof(DimensionThresholds.OppositeCollinearPerpMm), "Δperp продолжения встречных", Mm, [DimStep.Opposite], "Встречные, которые продолжают прямую: ближе порога поперёк оси склеиваются в одну линию посередине."),

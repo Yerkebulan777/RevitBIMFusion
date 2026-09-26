@@ -33,7 +33,7 @@ public sealed class StepRow : INotifyPropertyChanged
         }
     }
 
-    public string Name => Step == DimStep.Text ? "Эталон" : Step.ToString();
+    public string Name => DimensionSettingsCatalog.Title(Step);
 
     public string ShownTip => Step switch
     {
@@ -112,7 +112,7 @@ public sealed class ThresholdRow : INotifyPropertyChanged
 
     public string DefaultText => ThresholdInfo.Format(Default);
 
-    public string StepsText => "Шаги: " + string.Join(" · ", Info.Steps.Select(static step => ((int)step).ToString("00") + " " + step));
+    public string StepsText => "Шаги: " + string.Join(" · ", Info.Steps.Select(static step => ((int)step).ToString("00") + " " + DimensionSettingsCatalog.Title(step)));
 
     public string RangeText
     {

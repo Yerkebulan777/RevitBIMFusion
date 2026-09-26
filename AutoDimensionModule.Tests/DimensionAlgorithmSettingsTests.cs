@@ -25,6 +25,31 @@ public sealed class DimensionAlgorithmSettingsTests
     }
 
     [Fact]
+    public void StepTitlesMatchTheSettingsList()
+    {
+        (DimStep Step, string Title)[] expected =
+        [
+            (DimStep.Contour, "Контур"),
+            (DimStep.Perim, "Периметр"),
+            (DimStep.Finish, "Отделка"),
+            (DimStep.Gap, "Разрыв"),
+            (DimStep.RoomMerge, "Склейка"),
+            (DimStep.Offset, "Сдвиг"),
+            (DimStep.CrossMerge, "Слияние"),
+            (DimStep.Weight, "Отсев"),
+            (DimStep.Extend, "Дотяг"),
+            (DimStep.Opposite, "Встречные"),
+            (DimStep.Dimensions, "Размеры"),
+            (DimStep.Text, "Эталон"),
+        ];
+
+        Assert.Equal(Enum.GetValues<DimStep>(), expected.Select(static pair => pair.Step));
+        string[] titles = [.. expected.Select(static pair => pair.Title)];
+        Assert.Equal(titles.Length, titles.Distinct().Count());
+        Assert.All(expected, static pair => Assert.Equal(pair.Title, DimensionSettingsCatalog.Title(pair.Step)));
+    }
+
+    [Fact]
     public void DefaultOrderIsRoomStepsThenPlanStepsAllEnabled()
     {
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
