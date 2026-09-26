@@ -41,8 +41,9 @@ public sealed class LabelLayoutMetricsTests
     [InlineData(1, 2)]
     [InlineData(2, 2)]
     [InlineData(3, 3)]
-    [InlineData(4, 3)]
-    [InlineData(5, 3)]
+    [InlineData(4, 4)]
+    [InlineData(5, 5)]
+    [InlineData(7, 5)]
     public void ReferenceWidthAdaptsToValueLength(int charCount, double sampleChars)
     {
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 2);

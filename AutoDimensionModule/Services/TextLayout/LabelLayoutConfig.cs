@@ -59,9 +59,9 @@ internal static class LabelLayoutConfig
         return value == 0 ? 0 : value + (prefix?.Length ?? 0) + (suffix?.Length ?? 0);
     }
 
-    // WHY: эталон «300» шире двузначного «50» — у текста до 2 символов эталон 2; 3+ символа и неизвестная длина (0) — прежние 3.
+    // WHY: эталон по длине видимого текста — от 2 («50») до 5 («12000») символов; длиннее — 5, неизвестная длина (0) — прежние 3.
     internal static double SampleChars(int charCount) =>
-        charCount is > 0 and <= 2 ? 2 : SampleCharCount;
+        charCount <= 0 ? SampleCharCount : Math.Min(Math.Max(charCount, 2), 5);
 
     internal static LabelMetrics CreateMetrics(double glyphHeight, double widthFactor = 1)
     {
