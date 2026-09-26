@@ -50,7 +50,7 @@ TX Create ──► Snapshot ──► LabelBatchLayout ──► TX Apply (то
 
    H = 1,1 × TEXT_SIZE × масштаб вида; рамка смещена на −0,05×TEXT_SIZE
 
-   W = N символов × 0,65 × TEXT_SIZE × масштаб × TEXT_WIDTH_SCALE      (LabelLayoutConfig.CreateMetrics)
+   W = N × 0,65 × TEXT_SIZE × TEXT_WIDTH_SCALE × масштаб      (LabelLayoutConfig.CreateMetrics)
    N = 2 для текста до 2 символов («50»), иначе 3 («300», «1200», «12000»)  (TextGlyphMetrics.ForChars → LabelLayoutConfig.SampleChars)
 ```
 
