@@ -60,7 +60,7 @@ internal static class DimensionTextPositions
         return true;
     }
 
-    private static int ReadCharCount(Dimension dimension, DimensionSegment? segment)
+    internal static int ReadCharCount(Dimension dimension, DimensionSegment? segment)
     {
         try
         {

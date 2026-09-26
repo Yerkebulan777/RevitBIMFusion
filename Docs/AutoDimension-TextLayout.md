@@ -50,8 +50,11 @@ TX Create ──► Snapshot ──► LabelBatchLayout ──► TX Apply (то
 
    H = 1,1 × TEXT_SIZE × масштаб вида; рамка смещена на −0,05×TEXT_SIZE
 
-   W = 3 символа × 0,65 × TEXT_SIZE × масштаб × TEXT_WIDTH_SCALE      (LabelLayoutConfig.CreateMetrics)
+   W = N символов × 0,65 × TEXT_SIZE × масштаб × TEXT_WIDTH_SCALE      (LabelLayoutConfig.CreateMetrics)
+   N = 2 для текста до 2 символов («50»), иначе 3 («300», «1200», «12000»)  (LabelLayoutConfig.SampleChars)
 ```
+
+Эталон считается сразу при создании рамки — по `ValueString` сегмента, для новых и для оставленных размеров. Остальной алгоритм (длинный/короткий, шаг вдоль = W/2, контур `15 DIM Text`) берёт этот W без изменений. Длина текста не прочиталась (0) — эталон 3.
 
 ## Шаг 2. Длинные, короткие, группы и края
 

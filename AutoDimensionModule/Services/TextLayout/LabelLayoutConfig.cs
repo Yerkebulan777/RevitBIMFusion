@@ -10,6 +10,7 @@ internal static class LabelLayoutConfig
 {
     internal const double FontAspectRatio = 0.65;
     internal const double SampleCharCount = 3;
+    internal const double ShortSampleCharCount = 2;
 
     // WHY: TEXT_DIST_TO_LINE уже в TextPosition; в TextOffset не складывать.
     internal const double TextLineGapHeightFactor = 0.3;
@@ -54,7 +55,11 @@ internal static class LabelLayoutConfig
 
     internal static int VisibleCharCount(string? valueString) => valueString?.Length ?? 0;
 
-    internal static LabelMetrics CreateMetrics(double glyphHeight, double widthFactor = 1)
+    // WHY: эталон «300» шире двузначного «50» — у текста до 2 символов эталон 2; 3+ символа и неизвестная длина (0) — прежние 3.
+    internal static double SampleChars(int charCount) =>
+        charCount is > 0 and <= 2 ? ShortSampleCharCount : SampleCharCount;
+
+    internal static LabelMetrics CreateMetrics(double glyphHeight, double widthFactor = 1, int charCount = 0)
     {
         if (!(glyphHeight > 0) || double.IsInfinity(glyphHeight))
         {
@@ -67,6 +72,6 @@ internal static class LabelLayoutConfig
         }
 
         double pad = glyphHeight * ReferencePadFactor;
-        return new LabelMetrics(glyphHeight + (2 * pad), glyphHeight * FontAspectRatio * SampleCharCount * widthFactor, pad);
+        return new LabelMetrics(glyphHeight + (2 * pad), glyphHeight * FontAspectRatio * SampleChars(charCount) * widthFactor, pad);
     }
 }

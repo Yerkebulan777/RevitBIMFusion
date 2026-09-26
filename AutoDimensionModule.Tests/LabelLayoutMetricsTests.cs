@@ -36,6 +36,21 @@ public sealed class LabelLayoutMetricsTests
         Assert.Equal(2 * LabelLayoutConfig.ReferencePadFactor, metrics.BottomOffset, 9);
     }
 
+    [Theory]
+    [InlineData(0, 3)]
+    [InlineData(1, 2)]
+    [InlineData(2, 2)]
+    [InlineData(3, 3)]
+    [InlineData(4, 3)]
+    [InlineData(5, 3)]
+    public void ReferenceWidthAdaptsToValueLength(int charCount, double sampleChars)
+    {
+        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 2, widthFactor: 1, charCount);
+        Assert.Equal(sampleChars, LabelLayoutConfig.SampleChars(charCount), 9);
+        Assert.Equal(2 * LabelLayoutConfig.FontAspectRatio * sampleChars, metrics.Width, 9);
+        Assert.Equal(2 * LabelLayoutConfig.ReferenceHeightFactor, metrics.Height, 9);
+    }
+
     [Fact]
     public void DragPointToGlyphBottomIsThreeTenthsHeight()
     {
