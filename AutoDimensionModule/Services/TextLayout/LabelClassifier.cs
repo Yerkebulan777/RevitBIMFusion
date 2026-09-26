@@ -6,6 +6,19 @@ namespace AutoDimensionModule.Services.TextLayout;
 // если он не край цепочки.
 internal static class LabelClassifier
 {
+    // Полуинтервал позиций в отсортированном order: [First, Last).
+    private readonly record struct Span(int First, int Last)
+    {
+        internal int Count => Last - First;
+
+        // Сторона от центра: первая половина — к началу, вторая — к концу; ровно в центре — None.
+        internal AlongEscape HalfOf(int pos)
+        {
+            int offset = (2 * (pos - First)) + 1 - Count;
+            return offset < 0 ? AlongEscape.Negative : offset > 0 ? AlongEscape.Positive : AlongEscape.None;
+        }
+    }
+
     internal static bool IsFit(LayoutLabel label) => label.Length >= label.Width;
 
     internal static LabelRole[] Classify(IReadOnlyList<LayoutLabel> labels)
@@ -61,8 +74,9 @@ internal static class LabelClassifier
                     groupLast++;
                 }
 
-                ClassifyGroup(labels, order, roles, chainFirst, chainLast, groupFirst, groupLast);
-                stackGroup = StackGroup(labels, order, roles, groupFirst, groupLast, stackGroup);
+                var group = new Span(groupFirst, groupLast);
+                ClassifyGroup(labels, order, roles, new Span(chainFirst, chainLast), group);
+                StackGroup(labels, order, roles, group, ref stackGroup);
             }
         }
 
@@ -71,14 +85,13 @@ internal static class LabelClassifier
 
     // Группа расходится от своего центра: первая половина — к началу, вторая — к концу. Край цепочки — всегда наружу.
     // Средний нечётной группы идёт к соседу с тем же числом символов (встаёт с ним столбиком), иначе — от центра цепочки.
-    private static void ClassifyGroup(IReadOnlyList<LayoutLabel> labels, int[] order, LabelRole[] roles, int chainFirst, int chainLast, int groupFirst, int groupLast)
+    private static void ClassifyGroup(IReadOnlyList<LayoutLabel> labels, int[] order, LabelRole[] roles, Span chain, Span group)
     {
-        int count = groupLast - groupFirst;
-        for (int pos = groupFirst; pos < groupLast; pos++)
+        for (int pos = group.First; pos < group.Last; pos++)
         {
             int idx = order[pos];
-            bool chainStart = pos == chainFirst;
-            bool chainEnd = pos == chainLast - 1;
+            bool chainStart = pos == chain.First;
+            bool chainEnd = pos == chain.Last - 1;
             if (chainStart && chainEnd)
             {
                 roles[idx] = new LabelRole(LabelKind.TerminalShort, AlongEscape.Both);
@@ -91,34 +104,35 @@ internal static class LabelClassifier
                 continue;
             }
 
-            int half = (2 * (pos - groupFirst)) + 1 - count;
-            AlongEscape toward = half != 0
-                ? (half < 0 ? AlongEscape.Negative : AlongEscape.Positive)
-                : MiddleToward(labels, order, pos, chainFirst, chainLast, groupFirst, groupLast);
+            AlongEscape toward = group.HalfOf(pos);
+            if (toward == AlongEscape.None)
+            {
+                toward = MiddleToward(labels, order, pos, chain, group);
+            }
+
             roles[idx] = new LabelRole(LabelKind.InnerShort, AlongEscape.None, toward);
         }
     }
 
-    private static AlongEscape MiddleToward(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, int chainFirst, int chainLast, int groupFirst, int groupLast)
+    private static AlongEscape MiddleToward(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, Span chain, Span group)
     {
-        bool prevSame = pos > groupFirst && SameChars(labels[order[pos - 1]], labels[order[pos]]);
-        bool nextSame = pos < groupLast - 1 && SameChars(labels[order[pos + 1]], labels[order[pos]]);
+        bool prevSame = pos > group.First && SameChars(labels[order[pos - 1]], labels[order[pos]]);
+        bool nextSame = pos < group.Last - 1 && SameChars(labels[order[pos + 1]], labels[order[pos]]);
         if (prevSame != nextSame)
         {
             return prevSame ? AlongEscape.Negative : AlongEscape.Positive;
         }
 
         // Ровно в центре цепочки — к концу.
-        int fromCenter = (2 * (pos - chainFirst)) + 1 - (chainLast - chainFirst);
-        return fromCenter < 0 ? AlongEscape.Negative : AlongEscape.Positive;
+        return chain.HalfOf(pos) == AlongEscape.Negative ? AlongEscape.Negative : AlongEscape.Positive;
     }
 
     private static bool SameChars(LayoutLabel left, LayoutLabel right) => left.CharCount > 0 && left.CharCount == right.CharCount;
 
     // Столбик — подряд короткие одной группы с одним направлением и одинаковым числом символов.
-    private static int StackGroup(IReadOnlyList<LayoutLabel> labels, int[] order, LabelRole[] roles, int groupFirst, int groupLast, int stackGroup)
+    private static void StackGroup(IReadOnlyList<LayoutLabel> labels, int[] order, LabelRole[] roles, Span group, ref int stackGroup)
     {
-        for (int pos = groupFirst + 1; pos < groupLast; pos++)
+        for (int pos = group.First + 1; pos < group.Last; pos++)
         {
             int prev = order[pos - 1];
             int idx = order[pos];
@@ -135,7 +149,5 @@ internal static class LabelClassifier
 
             roles[idx] = roles[idx] with { StackGroupId = roles[prev].StackGroupId };
         }
-
-        return stackGroup;
     }
 }
