@@ -42,10 +42,11 @@ public sealed class LabelAlongPreferenceTests
     }
 
     [Theory]
-    [InlineData(20, 10, AlongDirection.Negative)]
-    [InlineData(10, 20, AlongDirection.Positive)]
-    public void LoneShortBetweenLongShiftsAlongTowardTheLongerNeighbor(double before, double after, AlongDirection expected)
+    [InlineData(20, 10, false)]
+    [InlineData(10, 20, true)]
+    public void LoneShortBetweenLongShiftsAlongTowardTheLongerNeighbor(double before, double after, bool towardPositive)
     {
+        AlongDirection expected = towardPositive ? AlongDirection.Positive : AlongDirection.Negative;
         double x = before * 0.5;
         LayoutLabel[] chain =
         [
