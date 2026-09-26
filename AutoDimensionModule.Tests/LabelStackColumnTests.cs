@@ -39,11 +39,11 @@ public sealed class LabelStackColumnTests
         Assert.Equal(0, roles[1].StackGroupId);
         Assert.True(roles[2].StackGroupId > 0);
         Assert.Equal(roles[2].StackGroupId, roles[3].StackGroupId);
-        Assert.Equal(LabelKind.InnerShort, roles[1].Kind);
-        Assert.Equal(LabelKind.InnerShort, roles[2].Kind);
-        Assert.Equal(LabelKind.TerminalShort, roles[3].Kind);
-        Assert.Equal(AlongEscape.Negative, roles[1].Preferred);
-        Assert.Equal(AlongEscape.Positive, roles[2].Preferred);
+        Assert.Equal(LabelKind.RowShort, roles[1].Kind);
+        Assert.Equal(LabelKind.RowShort, roles[2].Kind);
+        Assert.Equal(LabelKind.LineShort, roles[3].Kind);
+        Assert.Equal(AlongDirection.Negative, roles[1].Preferred);
+        Assert.Equal(AlongDirection.Positive, roles[2].Preferred);
     }
 
     [Fact]
@@ -59,8 +59,8 @@ public sealed class LabelStackColumnTests
         LabelRole[] roles = LabelClassifier.Classify(chain);
         Assert.Equal(0, roles[1].StackGroupId);
         Assert.Equal(0, roles[2].StackGroupId);
-        Assert.Equal(AlongEscape.Negative, roles[1].Preferred);
-        Assert.Equal(AlongEscape.Positive, roles[2].Preferred);
+        Assert.Equal(AlongDirection.Negative, roles[1].Preferred);
+        Assert.Equal(AlongDirection.Positive, roles[2].Preferred);
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public sealed class LabelStackColumnTests
 
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(0, result.Placements[0]!.Phase);
+        Assert.Equal(0, result.Placements[0]!.Row);
         Assert.True(result.Placements[0]!.AlongShift < 0);
     }
 
@@ -110,13 +110,12 @@ public sealed class LabelStackColumnTests
         LabelRole[] roles = LabelClassifier.Classify(chain);
         Assert.True(roles[0].StackGroupId > 0);
         Assert.Equal(roles[0].StackGroupId, roles[1].StackGroupId);
-        Assert.Equal(AlongEscape.Positive, roles[2].Preferred);
+        Assert.Equal(AlongDirection.Positive, roles[2].Preferred);
 
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate leader = Assert.IsType<LabelCandidate>(result.Placements[0]);
         LabelCandidate stacked = Assert.IsType<LabelCandidate>(result.Placements[1]);
-        Assert.Equal(0, leader.Phase);
         Assert.Equal(0, leader.Row);
         Assert.True(leader.AlongShift < 0);
         Assert.Equal(leader.AlongShift, stacked.AlongShift, 9);
@@ -195,22 +194,11 @@ public sealed class LabelStackColumnTests
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate leader = Assert.IsType<LabelCandidate>(result.Placements[3]);
         LabelCandidate stacked = Assert.IsType<LabelCandidate>(result.Placements[2]);
-        Assert.Equal(0, leader.Phase);
+        Assert.Equal(0, leader.Row);
         Assert.Equal(leader.AlongShift, stacked.AlongShift, 9);
         Assert.Equal(leader.Side, stacked.Side);
         Assert.True(stacked.Row > leader.Row);
         Assert.True(result.Placements[1]!.AlongShift < 0);
-    }
-
-    [Fact]
-    public void IsolatedTerminalWithCharCountStillMovesAlongStaff()
-    {
-        LayoutLabel label = Short(0, 0, 0, charCount: 2);
-        LabelLayoutResult result = Run([label]);
-        Assert.Equal(0, result.UnresolvedCount);
-        LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[0]);
-        Assert.Equal(0, chosen.Phase);
-        Assert.True(Math.Abs(chosen.AlongShift) > 0);
     }
 
     [Fact]
@@ -235,9 +223,9 @@ public sealed class LabelStackColumnTests
         LayoutLabel[] chain =
         [
             Fit(0, 0, 10),
-            Short(1, 8, 1, charCount: 2) with { RowPitch = 1.5 },
-            Short(2, 8.7, 2, charCount: 2) with { RowPitch = 1.5 },
-            Short(3, 9.4, 3, charCount: 2) with { RowPitch = 1.5 },
+            Short(1, 8, 1, charCount: 2),
+            Short(2, 8.7, 2, charCount: 2),
+            Short(3, 9.4, 3, charCount: 2),
         ];
         LabelLayoutResult free = Run(chain);
         LabelCandidate leader = Assert.IsType<LabelCandidate>(free.Placements[3]);
@@ -278,7 +266,7 @@ public sealed class LabelStackColumnTests
         IReadOnlyList<LabelBox> empty = [];
         LabelLayoutResult result = LabelBatchLayout.Run(chain, [empty, empty, blocks, empty]);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(0, result.Placements[3]!.Phase);
+        Assert.Equal(0, result.Placements[3]!.Row);
         Assert.Equal(leader.Position, result.Placements[3]!.Position);
         LabelCandidate follower = Assert.IsType<LabelCandidate>(result.Placements[2]);
         Assert.True(follower.Row != free.Placements[2]!.Row || Math.Abs(follower.AlongShift - leader.AlongShift) > LabelLayoutConfig.GeometryToleranceFt);

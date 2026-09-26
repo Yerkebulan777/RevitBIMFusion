@@ -5,58 +5,21 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class LabelRaisedStepTests
 {
-    [Fact]
-    public void BlockedFirstTwoRaisedStepsUseThirdAlongStep()
-    {
-        var origin = new LabelPoint(0, 0);
-        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, RowPitch: 1.5);
-        LabelBox[] obstacles =
-        [
-            new(-0.1, 0.4, 0.1, 0.6),
-            new(-20, 0.1, -1.6, 0.2),
-            new(1.6, 0.1, 20, 0.2),
-            new(-3.7, 1.1, -3.3, 20),
-            new(3.3, 1.1, 3.7, 20),
-        ];
-
-        LabelLayoutResult result = LabelBatchLayout.Run([label], [obstacles]);
-
-        Assert.Equal(0, result.UnresolvedCount);
-        LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[0]);
-        Assert.Equal(1, chosen.Row);
-        Assert.Equal(3, chosen.Step);
-        Assert.Equal(6, Math.Abs(chosen.AlongShift), 9);
-        Assert.All(obstacles, obstacle => Assert.False(chosen.Box.Intersects(obstacle)));
-    }
-
+    // Линия и штатная рамка заняты; в ряду 1 столбы закрывают шаги ближе нужного с обеих сторон.
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void RaisedPoolIncludesThirdStepInBothAlongDirections(bool terminal)
+    [InlineData(3.3, 3.7, 3, 6)]
+    [InlineData(1.9, 6.2, 5, 9)]
+    public void BlockedNearRaisedStepsUseTheNextFree(double postInner, double postOuter, int step, double shift)
     {
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
-        LabelKind kind = terminal ? LabelKind.TerminalShort : LabelKind.InnerShort;
-        var role = new LabelRole(kind, AlongEscape.Both);
-
-        IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, role);
-
-        Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == -6);
-        Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == 6);
-    }
-
-    [Fact]
-    public void BlockedFirstFourRaisedStepsUseFifthAlongStep()
-    {
-        var origin = new LabelPoint(0, 0);
-        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, RowPitch: 1.5);
         LabelBox[] obstacles =
         [
             new(-0.1, 0.4, 0.1, 0.6),
             new(-20, 0.1, -1.6, 0.2),
             new(1.6, 0.1, 20, 0.2),
-            new(-6.2, 1.1, -1.9, 20),
-            new(1.9, 1.1, 6.2, 20),
+            new(-postOuter, 1.1, -postInner, 20),
+            new(postInner, 1.1, postOuter, 20),
         ];
 
         LabelLayoutResult result = LabelBatchLayout.Run([label], [obstacles]);
@@ -64,8 +27,8 @@ public sealed class LabelRaisedStepTests
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[0]);
         Assert.Equal(1, chosen.Row);
-        Assert.Equal(5, chosen.Step);
-        Assert.Equal(9, Math.Abs(chosen.AlongShift), 9);
+        Assert.Equal(step, chosen.Step);
+        Assert.Equal(shift, Math.Abs(chosen.AlongShift), 9);
         Assert.All(obstacles, obstacle => Assert.False(chosen.Box.Intersects(obstacle)));
     }
 
@@ -76,13 +39,16 @@ public sealed class LabelRaisedStepTests
     {
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
-        LabelKind kind = terminal ? LabelKind.TerminalShort : LabelKind.InnerShort;
-        var role = new LabelRole(kind, AlongEscape.Both);
+        LabelKind kind = terminal ? LabelKind.LineShort : LabelKind.RowShort;
+        var role = new LabelRole(kind, AlongDirection.Both);
 
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, role);
 
-        Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == -9);
-        Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == 9);
+        foreach (double shift in new[] { 6.0, 9.0 })
+        {
+            Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == -shift);
+            Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == shift);
+        }
         Assert.All(candidates.Where(candidate => candidate.Row > 0), candidate => Assert.InRange(candidate.Step, 1, 5));
     }
 
@@ -90,7 +56,7 @@ public sealed class LabelRaisedStepTests
     public void SingleShortUsesOppositeSideWhenPreferredRaisedIsBlocked()
     {
         var origin = new LabelPoint(0, 0);
-        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, RowPitch: 1.5);
+        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
         LabelBox[] obstacles =
         [
             new(-1, 0.15, 1, 0.85),
@@ -108,7 +74,7 @@ public sealed class LabelRaisedStepTests
     {
         var origin = new LabelPoint(0, 0);
         LayoutLabel fit = new(0, 0, 0, 10, origin, new LabelPoint(-8, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "c");
-        LayoutLabel terminal = new(1, 0, 1, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, RowPitch: 1.5, ChainKey: "c");
+        LayoutLabel terminal = new(1, 0, 1, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "c");
         LabelBox[] obstacles =
         [
             new(-1, 0.15, 1, 0.85),
@@ -125,7 +91,6 @@ public sealed class LabelRaisedStepTests
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[index]);
         Assert.Equal(-1, chosen.Side);
-        Assert.Equal(LabelKind.InnerShort, chosen.Kind);
         Assert.True(chosen.Row >= 1);
         Assert.All(obstacles, obstacle => Assert.False(chosen.Box.Intersects(obstacle)));
     }

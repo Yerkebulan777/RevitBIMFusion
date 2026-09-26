@@ -4,7 +4,6 @@ namespace AutoDimensionModule.Services.TextLayout;
 
 internal readonly record struct LabelMetrics(double Height, double Width, double BottomOffset = 0);
 
-internal readonly record struct LabelShiftSteps(double Along, double RowPitch);
 
 /// <summary>Видимый текст размера: число символов и признак ValueOverride.</summary>
 internal readonly record struct VisibleText(int CharCount, bool Overridden)
@@ -20,7 +19,7 @@ internal static class LabelLayoutConfig
 
     // WHY: TEXT_DIST_TO_LINE уже в TextPosition; в TextOffset не складывать.
     internal const double TextLineGapHeightFactor = 0.3;
-    internal const double AlongStepWidthFactor = 0.5;
+    internal const double AlongPitchWidthFactor = 0.5;
     internal const double RowPitchHeightFactor = 1.5;
 
     // WHY: рамка 1,1×TEXT_SIZE, сдвиг вниз на 0,05×TEXT_SIZE — запас по 0,05 сверху и снизу глифа.
@@ -33,30 +32,29 @@ internal static class LabelLayoutConfig
 
     internal static double SpatialCellSize(double labelHeight) => labelHeight * SpatialCellHeightFactor;
 
-    internal const int MaxSearchSteps = 7;
+    // Step — номер шага вдоль, Row — номер ряда; Pitch — расстояние между соседними местами (AlongPitch, RowPitch).
+    internal const int MaxLineSteps = 7;
+    internal const int MaxRows = 7;
     internal const int RaisedAlongSteps = 5;
     internal const int MaxCandidatesPerLabel = 96;
 
     internal static double SheetMmToModelFt(double sheetMm, int viewScale) => UnitManager.MmToFoot(sheetMm * viewScale);
 
-    internal static double InnerAlongStep(double proxyWidth) => proxyWidth * AlongStepWidthFactor;
+    internal static double DefaultAlongPitch(double proxyWidth) => proxyWidth * AlongPitchWidthFactor;
 
-    internal static double AlongOffset(int step, double width, double alongStep) =>
-        step <= 0 ? 0 : width + ((step - 1) * alongStep);
+    internal static double AlongOffset(int step, double width, double alongPitch) =>
+        step <= 0 ? 0 : width + ((step - 1) * alongPitch);
 
-    internal static double PerpOffset(int row, double rowPitch) =>
+    internal static double RowOffset(int row, double rowPitch) =>
         row <= 0 ? 0 : row * rowPitch;
 
-    internal static double RowPitch(double proxyHeight) => proxyHeight * RowPitchHeightFactor;
+    internal static double DefaultRowPitch(double proxyHeight) => proxyHeight * RowPitchHeightFactor;
 
-    internal static LabelShiftSteps CreateShiftSteps(double proxyWidth, double proxyHeight) =>
-        new(InnerAlongStep(proxyWidth), RowPitch(proxyHeight));
-
-    internal static double DistanceFromDefault(double alongShift, double perpendicularShift, double alongStep, double rowPitch)
+    internal static double DistanceFromDefault(double alongShift, double rowShift, double alongPitch, double rowPitch)
     {
-        double alongNorm = alongStep > GeometryToleranceFt ? Math.Abs(alongShift) / alongStep : 0;
-        double perpNorm = rowPitch > GeometryToleranceFt ? Math.Abs(perpendicularShift) / rowPitch : 0;
-        return Math.Max(alongNorm, perpNorm);
+        double alongNorm = alongPitch > GeometryToleranceFt ? Math.Abs(alongShift) / alongPitch : 0;
+        double rowNorm = rowPitch > GeometryToleranceFt ? Math.Abs(rowShift) / rowPitch : 0;
+        return Math.Max(alongNorm, rowNorm);
     }
 
     // WHY: префикс, суффикс и ValueOverride — только если заданы (не пустые); ValueOverride заменяет значение. Пустое значение — 0 (эталона нет).

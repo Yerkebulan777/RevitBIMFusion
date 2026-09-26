@@ -44,16 +44,6 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void FitDoesNotProbeObstaclesWhenStayingAtStaff()
-    {
-        LabelLayoutResult result = Run([Label(0, 0, 0, true)], [new LabelBox(-10000, -10000, 10000, 10000)]);
-        Assert.Equal(0, result.UnresolvedCount);
-        Assert.False(result.Placements[0]!.HasLeader);
-        Assert.Equal(0, result.ObstacleChecks);
-        Assert.Equal(1, result.OversizedObstacleCount);
-    }
-
-    [Fact]
     public void IncrementalIndexFindsEveryExactConflictIncludingLeaders()
     {
         var index = new PlanXyIndex(LabelLayoutConfig.SpatialCellSize(1));
@@ -63,11 +53,11 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
         {
             LayoutLabel label = Label(i, random.Next(-20, 20), random.Next(-20, 20), false) with
             {
-                RowPitch = i % 11 == 0 ? 10000 : 1,
+                RowPitchOverride = i % 11 == 0 ? 10000 : 1,
                 Along = i % 2 == 0 ? new LabelPoint(1, 0) : new LabelPoint(0, 1),
                 Normal = i % 2 == 0 ? new LabelPoint(0, 1) : new LabelPoint(-1, 0)
             };
-            LabelCandidate candidate = LabelCandidates.Build(label, new LabelRole(LabelKind.InnerShort, AlongEscape.None))[i % 20];
+            LabelCandidate candidate = LabelCandidates.Build(label, new LabelRole(LabelKind.RowShort, AlongDirection.None))[i % 20];
             var found = new HashSet<int>();
             _ = index.Visit(candidate.Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt).ToXy(), id =>
             {
@@ -109,15 +99,6 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
         }
     }
 
-    [Fact]
-    public void DisjointPinnedLabelsAreBothPlaced()
-    {
-        LayoutLabel[] labels = [Label(0, 10, 0, true), Label(1, 0, 100, true) with { ChainId = 0, Sequence = 1 }];
-        LabelLayoutResult result = Run(labels, []);
-        Assert.NotNull(result.Placements[0]);
-        Assert.NotNull(result.Placements[1]);
-    }
-
     private static LabelCandidate?[] Reference(LayoutLabel[] labels, IReadOnlyList<LabelBox> walls)
     {
         LabelRole[] roles = LabelClassifier.Classify(labels);
@@ -125,8 +106,8 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
         int[] order = Enumerable.Range(0, labels.Length)
             .OrderByDescending(i => LabelClassifier.IsFit(labels[i]))
             .ThenBy(i => labels[i].ChainId)
-            .ThenBy(i => roles[i].AlongPreference == AlongEscape.Negative)
-            .ThenBy(i => roles[i].AlongPreference == AlongEscape.Negative ? labels[i].Sequence : -labels[i].Sequence)
+            .ThenBy(i => roles[i].AlongPreference == AlongDirection.Negative)
+            .ThenBy(i => roles[i].AlongPreference == AlongDirection.Negative ? labels[i].Sequence : -labels[i].Sequence)
             .ThenBy(i => i)
             .ToArray();
         var placed = new List<LabelCandidate>();

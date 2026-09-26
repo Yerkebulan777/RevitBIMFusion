@@ -31,12 +31,70 @@ public sealed class LabelAlongPreferenceTests
             Label(3, 3, 20, 10),
         ];
         LabelRole[] roles = LabelClassifier.Classify(chain);
-        Assert.Equal(AlongEscape.Negative, roles[1].AlongPreference);
-        Assert.Equal(AlongEscape.Positive, roles[2].AlongPreference);
+        Assert.Equal(AlongDirection.Negative, roles[1].AlongPreference);
+        Assert.Equal(AlongDirection.Positive, roles[2].AlongPreference);
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
         Assert.True(result.Placements[1]!.AlongShift < 0);
         Assert.True(result.Placements[2]!.AlongShift > 0);
+        Assert.True(result.Placements[1]!.Row >= 1);
+        Assert.True(result.Placements[2]!.Row >= 1);
+    }
+
+    [Theory]
+    [InlineData(20, 10, AlongDirection.Negative)]
+    [InlineData(10, 20, AlongDirection.Positive)]
+    public void LoneShortBetweenLongShiftsAlongTowardTheLongerNeighbor(double before, double after, AlongDirection expected)
+    {
+        double x = before * 0.5;
+        LayoutLabel[] chain =
+        [
+            Label(0, 0, 0, before),
+            Label(1, 1, x + 0.35, 0.7),
+            Label(2, 2, x + 0.7 + (after * 0.5), after),
+        ];
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Both, expected), roles[1]);
+
+        LabelLayoutResult result = Run(chain);
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelCandidate lone = result.Placements[1]!;
+        Assert.Equal(0, lone.Row);
+        Assert.Equal(expected == AlongDirection.Negative, lone.AlongShift < 0);
+    }
+
+    [Fact]
+    public void LoneShortBetweenEqualLongLeavesTheChainCenter()
+    {
+        LayoutLabel[] chain =
+        [
+            Label(0, 0, 0, 10),
+            Label(1, 1, 5.35, 0.7),
+            Label(2, 2, 10.7, 10),
+            Label(3, 3, 20, 10),
+        ];
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Both, AlongDirection.Negative), roles[1]);
+    }
+
+    // Одиночный у x = 10,35, к более длинному (←). Рамка 3, шаги вдоль: 3; 4,5; …
+    // ← шаг 1 — [5,85; 8,85], ← шаг 2 — [4,35; 7,35]; → шаг 1 — [11,85; 14,85], → шаг 2 — [13,35; 16,35].
+    [Fact]
+    public void LoneShortBlockedTowardTheLongerTakesTheNearerOppositeStep()
+    {
+        LabelCandidate lone = RunLone(new LabelBox(7.5, 0.4, 8.5, 0.6));
+        Assert.Equal(0, lone.Row);
+        Assert.Equal(1, lone.Step);
+        Assert.True(lone.AlongShift > 0);
+    }
+
+    [Fact]
+    public void LoneShortEqualFreeStepsKeepTheLongerSide()
+    {
+        LabelCandidate lone = RunLone(new LabelBox(7.5, 0.4, 8.5, 0.6), new LabelBox(12, 0.4, 13, 0.6));
+        Assert.Equal(0, lone.Row);
+        Assert.Equal(2, lone.Step);
+        Assert.True(lone.AlongShift < 0);
     }
 
     [Theory]
@@ -44,7 +102,7 @@ public sealed class LabelAlongPreferenceTests
     [InlineData(false)]
     public void MiddleOfOddGroupWithDifferentCharsLeavesTheChainCenter(bool groupInFirstHalf)
     {
-        AlongEscape expected = groupInFirstHalf ? AlongEscape.Negative : AlongEscape.Positive;
+        AlongDirection expected = groupInFirstHalf ? AlongDirection.Negative : AlongDirection.Positive;
         int first = groupInFirstHalf ? 1 : 3;
         var chain = new List<LayoutLabel>();
         for (int sequence = 0; sequence < 7; sequence++)
@@ -56,9 +114,9 @@ public sealed class LabelAlongPreferenceTests
         }
 
         LabelRole[] roles = LabelClassifier.Classify(chain);
-        Assert.Equal(AlongEscape.Negative, roles[first].AlongPreference);
+        Assert.Equal(AlongDirection.Negative, roles[first].AlongPreference);
         Assert.Equal(expected, roles[first + 1].AlongPreference);
-        Assert.Equal(AlongEscape.Positive, roles[first + 2].AlongPreference);
+        Assert.Equal(AlongDirection.Positive, roles[first + 2].AlongPreference);
         Assert.All(roles, role => Assert.Equal(0, role.StackGroupId));
     }
 
@@ -67,7 +125,7 @@ public sealed class LabelAlongPreferenceTests
     [InlineData(3, 2, 2)]
     public void MiddleOfOddGroupStacksWithTheSameCharNeighbor(int before, int middle, int after)
     {
-        AlongEscape expected = before == middle ? AlongEscape.Negative : AlongEscape.Positive;
+        AlongDirection expected = before == middle ? AlongDirection.Negative : AlongDirection.Positive;
         LayoutLabel[] chain =
         [
             Label(0, 0, 0, 10),
@@ -78,7 +136,7 @@ public sealed class LabelAlongPreferenceTests
         ];
         LabelRole[] roles = LabelClassifier.Classify(chain);
         Assert.Equal(expected, roles[2].AlongPreference);
-        int neighbor = expected == AlongEscape.Negative ? 1 : 3;
+        int neighbor = expected == AlongDirection.Negative ? 1 : 3;
         Assert.True(roles[2].StackGroupId > 0);
         Assert.Equal(roles[neighbor].StackGroupId, roles[2].StackGroupId);
 
@@ -92,6 +150,20 @@ public sealed class LabelAlongPreferenceTests
 
     private static LayoutLabel Label(int id, int sequence, double x, double length) =>
         new(id, 0, sequence, length, new LabelPoint(x, 0), new LabelPoint(x, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "c");
+
+    private static LabelCandidate RunLone(params LabelBox[] obstacles)
+    {
+        LayoutLabel[] chain =
+        [
+            Label(0, 0, 0, 20),
+            Label(1, 1, 10.35, 0.7),
+            Label(2, 2, 18.7, 16),
+        ];
+        IReadOnlyList<LabelBox> empty = [];
+        LabelLayoutResult result = LabelBatchLayout.Run(chain, [empty, obstacles, empty]);
+        Assert.Equal(0, result.UnresolvedCount);
+        return result.Placements[1]!;
+    }
 
     private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels)
     {

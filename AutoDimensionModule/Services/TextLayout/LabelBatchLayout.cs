@@ -32,7 +32,7 @@ internal static class LabelBatchLayout
 
         Classify(batch);
         Place(batch);
-        return Finish(batch);
+        return BuildResult(batch);
     }
 
     private static void Classify(Batch batch)
@@ -109,8 +109,8 @@ internal static class LabelBatchLayout
 
             // Половина группы ставится от своего края: к концу — с конца, к началу — с начала. Край цепочки занимает место
             // вдоль линии, столбик строится от края половины.
-            bool leftBack = batch.Roles[left].AlongPreference == AlongEscape.Negative;
-            bool rightBack = batch.Roles[right].AlongPreference == AlongEscape.Negative;
+            bool leftBack = batch.Roles[left].AlongPreference == AlongDirection.Negative;
+            bool rightBack = batch.Roles[right].AlongPreference == AlongDirection.Negative;
             int direction = leftBack.CompareTo(rightBack);
             if (direction != 0)
             {
@@ -131,7 +131,7 @@ internal static class LabelBatchLayout
             if (batch.Placements[i] is { } chosen)
             {
                 placed.Add(i, chosen.Envelope.ToXy());
-                RememberStack(batch, i, chosen);
+                RememberColumn(batch, i, chosen);
             }
         }
     }
@@ -146,7 +146,7 @@ internal static class LabelBatchLayout
 
         var rejected = new List<LabelBox>(8);
         batch.ObstacleRejected[i] = rejected;
-        if (TryStackAbove(batch, i, placed, rejected))
+        if (TryStackOnColumn(batch, i, placed, rejected))
         {
             return;
         }
@@ -163,7 +163,7 @@ internal static class LabelBatchLayout
         }
     }
 
-    private static bool TryStackAbove(Batch batch, int i, PlanXyIndex placed, List<LabelBox> rejected)
+    private static bool TryStackOnColumn(Batch batch, int i, PlanXyIndex placed, List<LabelBox> rejected)
     {
         int group = batch.Roles[i].StackGroupId;
         if (group == 0 || !batch.StackColumns.TryGetValue(group, out StackColumn column))
@@ -172,9 +172,9 @@ internal static class LabelBatchLayout
         }
 
         LayoutLabel label = batch.Labels[i];
-        for (int row = column.MaxRow + 1; row <= LabelLayoutConfig.MaxSearchSteps; row++)
+        for (int row = column.MaxRow + 1; row <= LabelLayoutConfig.MaxRows; row++)
         {
-            if (TryAccept(batch, i, LabelCandidates.AlongColumn(label, column.Locked, row), placed, rejected))
+            if (TryAccept(batch, i, LabelCandidates.ColumnCandidate(label, column.Locked, row), placed, rejected))
             {
                 return true;
             }
@@ -183,7 +183,7 @@ internal static class LabelBatchLayout
         return false;
     }
 
-    private static void RememberStack(Batch batch, int i, LabelCandidate chosen)
+    private static void RememberColumn(Batch batch, int i, LabelCandidate chosen)
     {
         int group = batch.Roles[i].StackGroupId;
         if (group == 0)
@@ -240,7 +240,7 @@ internal static class LabelBatchLayout
         });
     }
 
-    private static LabelLayoutResult Finish(Batch batch)
+    private static LabelLayoutResult BuildResult(Batch batch)
     {
         var placedKeys = new List<string>();
         var placedChosen = new List<LabelCandidate?>();

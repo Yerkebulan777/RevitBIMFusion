@@ -13,15 +13,15 @@ public sealed class LabelClassifierTests
         Assert.True(LabelClassifier.IsFit(equal));
         Assert.False(LabelClassifier.IsFit(shorter));
         Assert.Equal(LabelKind.Fit, LabelClassifier.Classify([equal])[0].Kind);
-        Assert.Equal(LabelKind.TerminalShort, LabelClassifier.Classify([shorter])[0].Kind);
+        Assert.Equal(LabelKind.LineShort, LabelClassifier.Classify([shorter])[0].Kind);
     }
 
     [Fact]
-    public void SingleShortAllowsBothAlongEscapes()
+    public void SingleShortAllowsBothAlongDirections()
     {
         LabelRole role = LabelClassifier.Classify([Label(0, length: 1)])[0];
-        Assert.Equal(LabelKind.TerminalShort, role.Kind);
-        Assert.Equal(AlongEscape.Both, role.Escape);
+        Assert.Equal(LabelKind.LineShort, role.Kind);
+        Assert.Equal(AlongDirection.Both, role.Directions);
     }
 
     [Fact]
@@ -36,11 +36,11 @@ public sealed class LabelClassifierTests
             Label(4, sequence: 4, length: 1),
         ];
         LabelRole[] roles = LabelClassifier.Classify(chain);
-        Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Negative), roles[0]);
-        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Positive), roles[1]);
-        Assert.Equal(new LabelRole(LabelKind.Fit, AlongEscape.None), roles[2]);
-        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Negative), roles[3]);
-        Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive), roles[4]);
+        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Negative), roles[0]);
+        Assert.Equal(new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive), roles[1]);
+        Assert.Equal(new LabelRole(LabelKind.Fit, AlongDirection.None), roles[2]);
+        Assert.Equal(new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Negative), roles[3]);
+        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Positive), roles[4]);
     }
 
     [Fact]
@@ -55,11 +55,11 @@ public sealed class LabelClassifierTests
             Label(4, sequence: 4, length: 1),
         ];
         LabelRole[] roles = LabelClassifier.Classify(chain);
-        Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Negative), roles[0]);
-        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Negative), roles[1]);
-        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Positive), roles[2]);
-        Assert.Equal(new LabelRole(LabelKind.InnerShort, AlongEscape.None, AlongEscape.Positive), roles[3]);
-        Assert.Equal(new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive), roles[4]);
+        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Negative), roles[0]);
+        Assert.Equal(new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Negative), roles[1]);
+        Assert.Equal(new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive), roles[2]);
+        Assert.Equal(new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive), roles[3]);
+        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Positive), roles[4]);
     }
 
     private static LayoutLabel Label(int id, double length, double width = 3, int sequence = 0, double x = double.NaN) =>

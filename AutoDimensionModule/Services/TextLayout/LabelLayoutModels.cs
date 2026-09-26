@@ -32,15 +32,16 @@ internal readonly record struct LabelBox(double MinX, double MinY, double MaxX, 
     internal static LabelBox Between(LabelPoint first, LabelPoint second) => new(Math.Min(first.X, second.X), Math.Min(first.Y, second.Y), Math.Max(first.X, second.X), Math.Max(first.Y, second.Y));
 }
 
+// Где текст ищет место: Fit — на месте; LineShort — сперва на размерной линии, затем ряды; RowShort — сразу ряды.
 internal enum LabelKind
 {
     Fit,
-    TerminalShort,
-    InnerShort,
+    LineShort,
+    RowShort,
 }
 
 [Flags]
-internal enum AlongEscape
+internal enum AlongDirection
 {
     None = 0,
     Negative = 1,
@@ -48,21 +49,25 @@ internal enum AlongEscape
     Both = Negative | Positive,
 }
 
-internal readonly record struct LabelRole(LabelKind Kind, AlongEscape Escape, AlongEscape Preferred = AlongEscape.None, int StackGroupId = 0)
+internal readonly record struct LabelRole(LabelKind Kind, AlongDirection Directions, AlongDirection Preferred = AlongDirection.None, int StackGroupId = 0)
 {
-    internal AlongEscape AlongPreference => Preferred == AlongEscape.None ? Escape : Preferred;
+    internal AlongDirection AlongPreference => Preferred == AlongDirection.None ? Directions : Preferred;
 }
 
-internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Length, LabelPoint Origin, LabelPoint DefaultPosition, LabelPoint Along, LabelPoint Normal, double Width, double Height, double BottomOffset = 0, string ChainKey = "", double RowPitch = 0, double InnerAlongStep = 0, int CharCount = 0)
+internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Length, LabelPoint Origin, LabelPoint DefaultPosition, LabelPoint Along, LabelPoint Normal, double Width, double Height, double BottomOffset = 0, string ChainKey = "", int CharCount = 0)
 {
     internal double TextOffset { get; init; }
     internal Func<LabelPoint, bool>? StaysInRoom { get; init; }
 
-    internal double Pitch => RowPitch > 0 ? RowPitch : LabelLayoutConfig.RowPitch(Height);
-    internal double AlongStep => InnerAlongStep > 0 ? InnerAlongStep : LabelLayoutConfig.InnerAlongStep(Width);
+    // Pitch — по рамке; Override > 0 — только для тестов с нештатным шагом.
+    internal double RowPitchOverride { get; init; }
+    internal double AlongPitchOverride { get; init; }
+
+    internal double RowPitch => RowPitchOverride > 0 ? RowPitchOverride : LabelLayoutConfig.DefaultRowPitch(Height);
+    internal double AlongPitch => AlongPitchOverride > 0 ? AlongPitchOverride : LabelLayoutConfig.DefaultAlongPitch(Width);
 }
 
-internal sealed record LabelCandidate(LabelPoint Position, LabelBox Box, LabelPoint Origin, LabelPoint Elbow, LabelPoint End, bool HasLeader, double AlongShift, int Row, int Phase = 0, int Step = 0, int Side = 1, LabelKind Kind = LabelKind.Fit, string TextKey = "", string CandidateKey = "", double DistanceFromDefault = 0, int AgainstPreferred = 0, int OutOfRoom = 0)
+internal sealed record LabelCandidate(LabelPoint Position, LabelBox Box, LabelPoint Origin, LabelPoint Elbow, LabelPoint End, bool HasLeader, double AlongShift, int Row, int Step = 0, int Side = 1, string TextKey = "", string CandidateKey = "", double DistanceFromDefault = 0, int AgainstPreferred = 0, int OutOfRoom = 0)
 {
     internal LabelBox Envelope => HasLeader ? Box.Union(LabelBox.Between(Origin, Elbow)).Union(LabelBox.Between(Elbow, End)) : Box;
     internal double LeaderLength => HasLeader ? (Elbow - Origin).Length + (End - Elbow).Length : 0;

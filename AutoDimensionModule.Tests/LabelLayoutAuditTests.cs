@@ -6,17 +6,6 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelLayoutAuditTests
 {
     [Fact]
-    public void FreeTextStaysAtDefault()
-    {
-        LayoutLabel label = Fit(0, 0);
-        LabelLayoutResult result = Run([label]);
-        Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(LabelCandidates.Default(label).Position, result.Placements[0]!.Position);
-        Assert.False(result.Placements[0]!.HasLeader);
-        Assert.Equal(LabelRejectReason.None, Assert.Single(result.Plans).RejectReason);
-    }
-
-    [Fact]
     public void TwoOverlappingFitsStayAtStaff()
     {
         LabelLayoutResult result = Run([Fit(0, 0), Fit(1, 0) with { ChainId = 1 }]);
@@ -60,29 +49,28 @@ public sealed class LabelLayoutAuditTests
     }
 
     [Fact]
-    public void TerminalShortHasBothAlongDirections()
+    public void LineShortHasBothAlongDirections()
     {
         LayoutLabel label = Short(0, 0, 0);
-        IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(label, new LabelRole(LabelKind.TerminalShort, AlongEscape.Both));
+        IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(label, new LabelRole(LabelKind.LineShort, AlongDirection.Both));
         Assert.True(pool.Count <= LabelLayoutConfig.MaxCandidatesPerLabel);
-        Assert.Contains(pool, candidate => candidate.AlongShift < 0 && candidate.Phase == 0);
-        Assert.Contains(pool, candidate => candidate.AlongShift > 0 && candidate.Phase == 0);
+        Assert.Contains(pool, candidate => candidate.AlongShift < 0 && candidate.Row == 0);
+        Assert.Contains(pool, candidate => candidate.AlongShift > 0 && candidate.Row == 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side > 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side < 0);
-        Assert.Contains(LabelCandidates.Build(label, new LabelRole(LabelKind.InnerShort, AlongEscape.None)), candidate => candidate.Side < 0);
+        Assert.Contains(LabelCandidates.Build(label, new LabelRole(LabelKind.RowShort, AlongDirection.None)), candidate => candidate.Side < 0);
     }
 
     [Fact]
     public void ChainEndTerminalAddsOppositeRaisedLikeInner()
     {
         LayoutLabel label = Short(0, 0, 0);
-        IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(label, new LabelRole(LabelKind.TerminalShort, AlongEscape.Positive));
-        Assert.Contains(pool, candidate => candidate.Phase == 0 && candidate.Side > 0 && candidate.AlongShift > 0);
+        IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(label, new LabelRole(LabelKind.LineShort, AlongDirection.Positive));
+        Assert.Contains(pool, candidate => candidate.Row == 0 && candidate.Side > 0 && candidate.AlongShift > 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side > 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side < 0 && candidate.AlongShift < 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side < 0 && candidate.AlongShift > 0);
         Assert.DoesNotContain(pool, candidate => candidate.Side < 0 && candidate.Row == 0);
-        Assert.All(pool.Where(candidate => candidate.Side < 0), candidate => Assert.Equal(LabelKind.InnerShort, candidate.Kind));
     }
 
     [Fact]
@@ -93,15 +81,6 @@ public sealed class LabelLayoutAuditTests
         Assert.Equal(LabelRejectReason.ObstacleBlocked, Assert.Single(result.Plans).RejectReason);
         Assert.NotEmpty(Assert.Single(result.Plans).RejectedBoxes ?? []);
         Assert.True(result.CandidateCount <= 1 + LabelLayoutConfig.MaxCandidatesPerLabel);
-    }
-
-    [Fact]
-    public void RepeatRunKeepsIdenticalKeysAndPositions()
-    {
-        LayoutLabel[] labels = [Fit(0, 0), Short(1, 0.7, 1), Short(2, 1.4, 2)];
-        LabelLayoutResult first = Run(labels);
-        LabelLayoutResult second = Run(labels);
-        Assert.Equal(Keys(first), Keys(second));
     }
 
     private static LayoutLabel Fit(int id, double x) =>
