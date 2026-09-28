@@ -36,6 +36,9 @@ internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFt
 
 internal sealed record RoomBoundarySegment(RoomRef Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment);
 
+// Perpendicular смотрит внутрь измеряемого: у помещения — в комнату (RoomOffsetLineBuilder),
+// у периметра — в здание (знак от PerimeterEdgeOuterFace). Наружу — Perpendicular.Negate():
+// отступ 02, штрих снимка, текст периметра. Текст помещения сдвигается по Perpendicular.
 internal sealed record DimLine(
     XYZ Direction,
     XYZ Perpendicular,
@@ -53,8 +56,6 @@ internal sealed record DimLine(
     // Периметр: CreateBound на грани, Id с этой оси, затем CreateOffset. После отступа ось
     // совпадает с Geometry. Комнаты: null, чертёж только через TryToLine.
     public Line? Geometry { get; init; }
-
-    public XYZ OutwardNormal { get; init; } = XYZ.Zero;
 
     // Поперечный зазор до оси стены, целые мм. Нет стены по лучу — int.MaxValue.
     public int WallGapMm { get; init; }

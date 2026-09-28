@@ -49,6 +49,35 @@ public class PerimeterEdgeOuterFaceTests
         Assert.Equal(-1, shifted.Outward.Y, 3);
     }
 
+    // Z × (+X) = +Y. Наружу +Y — Perpendicular разворачивается внутрь здания.
+    [Fact]
+    public void InwardNormalFlipsWhenFormalNormalPointsOutward()
+    {
+        XYZ inward = PerimeterEdgeOuterFace.InwardNormal(new XYZ(1, 0, 0), new XYZ(0, 1, 0));
+
+        Assert.Equal(0, inward.X, 9);
+        Assert.Equal(-1, inward.Y, 9);
+    }
+
+    [Fact]
+    public void InwardNormalKeepsFormalNormalWhenItPointsInward()
+    {
+        XYZ inward = PerimeterEdgeOuterFace.InwardNormal(new XYZ(0, 1, 0), new XYZ(1, 0, 0));
+
+        Assert.Equal(-1, inward.X, 9);
+        Assert.Equal(0, inward.Y, 9);
+    }
+
+    // Нет решения «наружу» — формальный Z × direction, вектор не обнуляется.
+    [Fact]
+    public void InwardNormalWithoutOutwardIsFormalNormal()
+    {
+        XYZ inward = PerimeterEdgeOuterFace.InwardNormal(new XYZ(1, 0, 0), XYZ.Zero);
+
+        Assert.Equal(0, inward.X, 9);
+        Assert.Equal(1, inward.Y, 9);
+    }
+
     [Fact]
     public void OutermostWallWinsOverLongerInnerWall()
     {

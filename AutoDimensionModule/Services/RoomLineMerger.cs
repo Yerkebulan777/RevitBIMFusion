@@ -203,13 +203,8 @@ internal static class RoomLineMerger
 
     internal static DimLine MergeMidline(DimLine left, DimLine right)
     {
-        DimLine frame = right.Length > left.Length ? right : left;
         DimLine merged = MergePair(left, right, applyMinimumOffset: false);
-        return merged with
-        {
-            WallGapMm = Math.Min(left.WallGapMm, right.WallGapMm),
-            OutwardNormal = frame.OutwardNormal,
-        };
+        return merged with { WallGapMm = Math.Min(left.WallGapMm, right.WallGapMm) };
     }
 
     private static DimLine MergePair(DimLine left, DimLine right, bool applyMinimumOffset)

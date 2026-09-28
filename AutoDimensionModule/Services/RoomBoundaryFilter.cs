@@ -384,7 +384,6 @@ internal static class RoomBoundaryFilter
 
         return new DimLine(frame.Direction, frame.Perpendicular, alongMin, alongMax, perpOffset, segments)
         {
-            OutwardNormal = frame.OutwardNormal,
             DimensionElementIds = elementIds.Count == 0 ? [] : [.. elementIds],
             TraceId = DimLineJournal.NextId(),
             TraceFrom = [.. lines.Select(static line => line.TraceId)],

@@ -155,8 +155,8 @@ internal static class PerimeterContour
 
             if (TryCreateLine(edge.Start, edge.End, elevation, shortCurveTolerance, out Line? line))
             {
-                RoomLineCornerJoin.AxisSpan span = SpanOf(edge.Start, edge.End);
-                lines.Add(ToDimLine(line!, span, hosts, edge, outward, view));
+                RoomLineCornerJoin.AxisSpan span = SpanOf(edge.Start, edge.End, outward);
+                lines.Add(ToDimLine(line!, span, hosts, edge, view));
             }
         }
 
@@ -183,7 +183,6 @@ internal static class PerimeterContour
         RoomLineCornerJoin.AxisSpan span,
         PlanHostSnapshot hosts,
         WallContourEdge edge,
-        XYZ outward,
         View view)
     {
         double pad = UnitManager.MmToFoot(DimensionThresholds.DimensionIdOutlineMm);
@@ -199,7 +198,6 @@ internal static class PerimeterContour
             PerimeterWeight = WeightOf(edge, view),
             DimensionElementIds = ids,
             Geometry = line,
-            OutwardNormal = outward,
             TraceId = DimLineJournal.NextId(),
         };
     }
@@ -212,7 +210,8 @@ internal static class PerimeterContour
                 view.Document.GetElement(ElementIdHelper.Create(edge.SourceId)),
                 view);
 
-    private static RoomLineCornerJoin.AxisSpan SpanOf(XYZ start, XYZ end)
+    // Perpendicular — внутрь здания (PerimeterEdgeOuterFace.InwardNormal), наружу — его Negate.
+    private static RoomLineCornerJoin.AxisSpan SpanOf(XYZ start, XYZ end, XYZ outward)
     {
         XYZ delta = end - start;
         if (delta.IsZeroLength())
@@ -221,7 +220,7 @@ internal static class PerimeterContour
         }
 
         XYZ direction = delta.Normalize();
-        XYZ perpendicular = XYZ.BasisZ.CrossProduct(direction);
+        XYZ perpendicular = PerimeterEdgeOuterFace.InwardNormal(direction, outward);
         return new RoomLineCornerJoin.AxisSpan(
             direction,
             perpendicular,
