@@ -10,10 +10,16 @@ internal static class RoomLineDimensionIdCollector
 {
     private static double PadFt => UnitManager.MmToFoot(DimensionThresholds.DimensionIdOutlineMm);
 
-    public static List<DimLine> Attach(IReadOnlyList<DimLine> lines, PlanHostSnapshot hosts)
+    // Стыки ищутся по всем сегментам отделки до шагов плана (joinSources): сегмент, снятый
+    // Отсевом, Встречными или Слиянием, всё равно даёт свой BoundaryElementId соседу по углу.
+    public static List<DimLine> Attach(
+        IReadOnlyList<DimLine> lines,
+        IReadOnlyList<DimLine> joinSources,
+        PlanHostSnapshot hosts)
     {
         List<List<DimensionLineIds.BoundSegment>> ownSegments = [.. lines.Select(line => BoundSegments(line, hosts.CutElevation))];
-        DimensionLineIds.NeighborEndIndex neighborIndex = new([.. ownSegments.SelectMany(static own => own)]);
+        DimensionLineIds.NeighborEndIndex neighborIndex = new(
+            [.. joinSources.SelectMany(line => BoundSegments(line, hosts.CutElevation))]);
 
         var result = new List<DimLine>(lines.Count);
         for (int index = 0; index < lines.Count; index++)
