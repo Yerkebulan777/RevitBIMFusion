@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using Autodesk.Revit.UI;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
@@ -20,7 +19,7 @@ public static class PlanDimensionCoordinator
 
     // useSavedTypes: типы H/V из AutoDimension.xml без диалога (повторный Run из Settings);
     // нет файла или типа в документе — диалог, как обычно.
-    public static DimensionResult Execute(UIDocument uidoc, ViewPlan view, bool useSavedTypes = false)
+    public static DimensionResult Execute(ViewPlan view, bool useSavedTypes = false)
     {
         Document doc = view.Document;
         List<DimensionType> dimensionTypes = CollectLinearDimensionTypes(doc);
@@ -48,7 +47,7 @@ public static class PlanDimensionCoordinator
             DimensionRunProfile.Reset();
             DimLineJournal.Reset();
             GeometryHelper.ClearRoomPolygonCache();
-            return ExecuteFull(uidoc, view, algorithm);
+            return ExecuteFull(view, algorithm);
         }
         catch (InvalidOperationException ex)
         {
@@ -110,7 +109,7 @@ public static class PlanDimensionCoordinator
         return (hosts, lockedOutlines);
     }
 
-    private static DimensionResult ExecuteFull(UIDocument uidoc, ViewPlan view, DimensionAlgorithmSettings algorithm)
+    private static DimensionResult ExecuteFull(ViewPlan view, DimensionAlgorithmSettings algorithm)
     {
         Document doc = view.Document;
         (PlanHostSnapshot hosts, List<TextOutline> lockedOutlines) = PreparePlan(doc, view);
@@ -137,7 +136,6 @@ public static class PlanDimensionCoordinator
             return DimensionResult.Failure("Не удалось зафиксировать линии этапов.");
         }
 
-        List<ElementId> perimeterElementIds = CollectPerimeterElementIds(doc, perimeterLines);
         LabelViewApplyResult layoutResult = LabelApply.Summarize([], abortTransaction: false);
 
         if (TransactionHelper.TryTransactionGroup(doc, "AUTODIM", () =>
@@ -168,39 +166,12 @@ public static class PlanDimensionCoordinator
                 return !layoutResult.AbortTransaction;
             }))
         {
-            uidoc.Selection.SetElementIds(perimeterElementIds);
             _ = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
                 DimStyleToggle.SetDimensionsAndRooms(doc, view, algorithm.DimensionsShown, algorithm.RoomsShown));
             return ToDimensionResult(layoutResult);
         }
 
         return DimensionResult.Failure("Не удалось зафиксировать транзакцию размеров.");
-    }
-
-    // Id offset-сторон контура: только коллизия с Outline-полосой линии (в углах Id соседних
-    // сторон дублируются). Разделители помещений сюда не входят. Нулевые и уже удалённые
-    // пропускаем — SetElementIds падает.
-    private static List<ElementId> CollectPerimeterElementIds(Document doc, IReadOnlyList<DimLine> lines)
-    {
-        var ids = new HashSet<ElementId>();
-        foreach (DimLine line in lines)
-        {
-            foreach (long rawId in line.DimensionElementIds)
-            {
-                if (rawId == 0)
-                {
-                    continue;
-                }
-
-                ElementId id = ElementIdHelper.Create(rawId);
-                if (doc.GetElement(id) is not null)
-                {
-                    _ = ids.Add(id);
-                }
-            }
-        }
-
-        return [.. ids];
     }
 
     // Finder → Contour (сдвиг на наружную грань + замыкание углов + Id по Outline) → Offset;

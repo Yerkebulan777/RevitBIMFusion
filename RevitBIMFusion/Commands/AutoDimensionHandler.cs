@@ -55,7 +55,7 @@ public sealed class AutoDimensionHandler(bool useSavedTypes = false) : IApplicat
             message = "Floor Plan Discipline: Architectural, Orientation: Project North.";
 
             LogManager.Initialize(uidoc.Document.Title, "DIM");
-            DimensionResult result = PlanDimensionCoordinator.Execute(uidoc, viewPlan, useSavedTypes);
+            DimensionResult result = PlanDimensionCoordinator.Execute(viewPlan, useSavedTypes);
 
             if (result.IsSuccess)
             {
