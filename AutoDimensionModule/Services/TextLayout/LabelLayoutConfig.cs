@@ -30,6 +30,9 @@ internal static class LabelLayoutConfig
     internal const double SpatialCellHeightFactor = 8;
     internal const double ApplyToleranceFt = 1e-4;
 
+    // WHY: текст размера округлён до миллиметра — длины ближе 0,5 мм показывают одно значение («175» и «175»).
+    internal const double SameValueToleranceFt = 0.5 / 304.8;
+
     internal static double SpatialCellSize(double labelHeight) => labelHeight * SpatialCellHeightFactor;
 
     // Step — номер шага вдоль, Row — номер ряда; Pitch — расстояние между соседними местами (AlongPitch, RowPitch).
