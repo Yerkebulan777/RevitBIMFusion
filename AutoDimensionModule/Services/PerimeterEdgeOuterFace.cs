@@ -6,8 +6,8 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 // Периметральные рёбра — на наружную грань ДО сбора Id: сторона встаёт на наружную грань
-// самой крайней наружу параллельной стены не короче порога длины (все короче — самой длинной
-// не тоньше порога толщины). Обшивка тоньше порога грань задаёт, только если не короче порога длины.
+// самой крайней наружу параллельной стены не тоньше порога (тоньше — обшивка и грань не задаёт)
+// и не короче порога длины (все короче — самой длинной).
 // Затем углы дотягиваются до точки пересечения. Знак «наружу» — flood-grid, fallback — центроид.
 internal static class PerimeterEdgeOuterFace
 {
@@ -46,9 +46,9 @@ internal static class PerimeterEdgeOuterFace
     }
 
     // Стена-кандидат грани: направление, длина и полутолщина считаются один раз на прогон, не на сторону.
-    private readonly record struct FaceWall(XYZ Start, XYZ End, XYZ Direction, double Length, double HalfWidth, bool IsLong, bool IsThin);
+    private readonly record struct FaceWall(XYZ Start, XYZ End, XYZ Direction, double Length, double HalfWidth, bool IsLong);
 
-    // Вырожденные отрезки отсеиваются до перебора сторон; обшивка тоньше порога помечается.
+    // Тоньше порога (обшивка) и вырожденные отрезки отсеиваются до перебора сторон.
     private static List<FaceWall> FaceWalls(
         IReadOnlyList<WallContourSourceSegment> wallSegments,
         double minWallWidth,
@@ -57,7 +57,7 @@ internal static class PerimeterEdgeOuterFace
         var walls = new List<FaceWall>(wallSegments.Count);
         foreach (WallContourSourceSegment segment in wallSegments)
         {
-            if (segment.Width <= Tolerance)
+            if (segment.Width < minWallWidth)
             {
                 continue;
             }
@@ -70,17 +70,15 @@ internal static class PerimeterEdgeOuterFace
             }
 
             bool isLong = length >= minWallLength - Tolerance;
-            bool isThin = segment.Width < minWallWidth;
-            walls.Add(new FaceWall(segment.Start, segment.End, delta / length, length, segment.Width * 0.5, isLong, isThin));
+            walls.Add(new FaceWall(segment.Start, segment.End, delta / length, length, segment.Width * 0.5, isLong));
         }
 
         return walls;
     }
 
-    // Грань — самая дальняя наружу среди параллельных стен, перекрывающих сторону и не короче
-    // порога длины (обшивка тоньше порога толщины — тоже). Все короче — грань самой длинной
-    // не тоньше порога, при равной длине — дальше наружу: короткий обрезок обшивки грань не задаёт.
-    // Сдвиг от оси стороны до этой грани, не половина толщины от смешанной оси.
+    // Грань — самая дальняя наружу среди параллельных стен не тоньше порога, перекрывающих
+    // сторону и не короче порога длины. Все короче — грань самой длинной, при равной длине —
+    // дальше наружу. Сдвиг от оси стороны до этой грани, не половина толщины от смешанной оси.
     private static WallContourEdge ShiftToOuterFace(
         WallContourEdge edge,
         List<FaceWall> walls,
@@ -139,11 +137,6 @@ internal static class PerimeterEdgeOuterFace
             if (wall.IsLong)
             {
                 outermostFace = Math.Max(outermostFace ?? face, face);
-            }
-
-            if (wall.IsThin)
-            {
-                continue;
             }
 
             bool longer = wall.Length > longestLength + Tolerance;

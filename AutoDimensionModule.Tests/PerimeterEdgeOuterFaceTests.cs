@@ -12,7 +12,7 @@ public class PerimeterEdgeOuterFaceTests
     private const double MinLength = 1000 / 304.8;
 
     [Fact]
-    public void LongThinCladdingSetsTheFace()
+    public void ThinCladdingDoesNotSetTheFace()
     {
         WallContourEdge edge = HorizontalEdge(0, 10, y: 0);
         WallContourSourceSegment cladding = HorizontalWall(1, 0, 12, y: 0.4, width: 0.05);
@@ -20,32 +20,8 @@ public class PerimeterEdgeOuterFaceTests
 
         WallContourEdge shifted = Shift(edge, cladding, core);
 
-        Assert.Equal(0.425, shifted.Start.Y, 3);
-        Assert.Equal(0.425, shifted.End.Y, 3);
-    }
-
-    [Fact]
-    public void ShortThinCladdingDoesNotSetTheFace()
-    {
-        WallContourEdge edge = HorizontalEdge(0, 10, y: 0);
-        WallContourSourceSegment scrap = HorizontalWall(1, 0, 2, y: 0.4, width: 0.05);
-        WallContourSourceSegment core = HorizontalWall(2, 0, 8, y: 0, width: 0.4);
-
-        WallContourEdge shifted = Shift(edge, scrap, core);
-
         Assert.Equal(0.2, shifted.Start.Y, 3);
-    }
-
-    [Fact]
-    public void ThinCladdingDoesNotWinTheLongestFallback()
-    {
-        WallContourEdge edge = HorizontalEdge(0, 3, y: 0);
-        WallContourSourceSegment core = HorizontalWall(1, 0, 2, y: 0, width: 0.4);
-        WallContourSourceSegment scrap = HorizontalWall(2, 0, 3, y: 0.4, width: 0.05);
-
-        WallContourEdge shifted = Shift(edge, core, scrap);
-
-        Assert.Equal(0.2, shifted.Start.Y, 3);
+        Assert.Equal(0.2, shifted.End.Y, 3);
     }
 
     // Центроид одной стороны — её середина: fallback всегда даёт plus (здесь — внутрь).
