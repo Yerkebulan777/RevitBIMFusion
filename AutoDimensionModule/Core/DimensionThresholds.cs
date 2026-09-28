@@ -153,11 +153,11 @@ internal static class DimensionThresholds
     public static double BrickworkReachLengthFactor { get; set; } = 0.5;
     public static double AuxiliaryReachLengthFactor { get; set; } = 0.5;
     // Стена в пределе — конец проходит ось ещё на эту величину. Проём остаётся на оси.
-    public static double InsulationReachPastCenterMm { get; set; } = 50.0;
+    public static double InsulationReachPastCenterMm { get; set; } = 100.0;
     public static double BrickworkReachPastCenterMm { get; set; } = 100.0;
     public static double AuxiliaryReachPastCenterMm { get; set; } = 25.0;
     // Нет цели в пределе — конец на эту величину. Ось Grid в пределе — ещё эта величина за осью.
-    public static double ExtendOpenEndMm { get; set; } = 50.0;
+    public static double ExtendOpenEndMm { get; set; } = 100.0;
 
     // ── Offset внутрь помещения ────────────────────────────────────────────────────
 
