@@ -196,6 +196,7 @@ internal static class PerimeterContour
             [])
         {
             PerimeterWeight = WeightOf(edge, view),
+            PerimeterHostId = edge.Kind == WallContourEdgeKind.GapConnector ? 0 : edge.SourceId,
             DimensionElementIds = ids,
             Geometry = line,
             TraceId = DimLineJournal.NextId(),

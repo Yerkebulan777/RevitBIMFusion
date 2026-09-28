@@ -214,28 +214,29 @@ internal static class RoomBoundaryCollector
             XYZ pieceEnd = start + (delta * ((index + 1) / (double)count));
             XYZ midpoint = (pieceStart + pieceEnd) * 0.5;
             ElementId resolvedId = state.Probe.Resolve(midpoint, [pieceStart, pieceEnd]);
-            pieces.Add(new RoomBoundarySegment(
-                room,
-                resolvedId,
-                ResolveWeight(state, resolvedId, isHole),
-                Line.CreateBound(pieceStart, pieceEnd)));
+            (BoundaryWeight weight, string why) = ResolveWeight(state, resolvedId, isHole);
+            pieces.Add(new RoomBoundarySegment(room, resolvedId, weight, Line.CreateBound(pieceStart, pieceEnd), why));
         }
 
         return pieces;
     }
 
     // Дыра: разделитель → Invisible (иначе стал бы RoomHole); видим → RoomHole, иначе Invisible.
-    private static BoundaryWeight ResolveWeight(CollectState state, ElementId elementId, bool isHole)
+    private static (BoundaryWeight Weight, string Why) ResolveWeight(CollectState state, ElementId elementId, bool isHole)
     {
         Element? element = state.View.Document.GetElement(elementId);
 
-        return !isHole
-            ? BoundaryWeightResolver.Resolve(element, state.View)
-            : element?.Category?.Id == _roomSeparationCategoryId
-            || element is null
-            || !state.View.IsElementVisibleInView(element)
-            ? BoundaryWeight.Invisible
-            : BoundaryWeight.RoomHole;
+        if (!isHole)
+        {
+            return BoundaryWeightResolver.ResolveWithWhy(element, state.View);
+        }
+
+        if (element?.Category?.Id == _roomSeparationCategoryId || element is null || !state.View.IsElementVisibleInView(element))
+        {
+            return (BoundaryWeight.Invisible, "проём скрыт/разделитель");
+        }
+
+        return (BoundaryWeight.RoomHole, "видимый проём");
     }
 
     private static double AbsPolygonArea(List<XYZ> polygon) =>

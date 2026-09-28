@@ -46,7 +46,7 @@ internal static class BoundaryWeightExtensions
 // Снимок без сырой S: offset/фильтр читают только IsoperimetricAreaFtSq.
 internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFtSq);
 
-internal sealed record RoomBoundarySegment(RoomRef Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment);
+internal sealed record RoomBoundarySegment(RoomRef Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment, string WeightWhy = "");
 
 // Perpendicular — от измеряемой грани к размерной линии: у помещения — в комнату (RoomOffsetLineBuilder),
 // у периметра — наружу здания (знак от PerimeterEdgeOuterFace). Отступ, штрих снимка и текст — по нему;
@@ -60,6 +60,9 @@ internal sealed record DimLine(
     IReadOnlyList<RoomBoundarySegment> Segments)
 {
     public BoundaryWeight PerimeterWeight { get; init; } = BoundaryWeight.Insulation;
+
+    // Хосты веса периметра: контур собирается без сегментов, источник веса — ребро контура.
+    public long PerimeterHostId { get; init; }
 
     // После отсева по длине: BoundId ∪ перпендикулярные finish-стыки на концах ∪
     // любое пересечение Outline-полосы. SortedSet — без дублей. До привязки Id пусто.

@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
+using AutoDimensionModule.Services;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using System.Text.RegularExpressions;
@@ -22,6 +23,8 @@ internal static class DimLineJournal
     private static HashSet<int> _previousIds = [];
     private static readonly Dictionary<int, long> _lastDetail = [];
     private static readonly Regex TraceToken = new(@"#(\d+)", RegexOptions.CultureInvariant);
+    // Расшифровка веса: один хост — одна строка (блок «Веса» в начале лога).
+    private static readonly HashSet<string> _weightNotes = [];
 
     private readonly record struct StageBatch(string Style, DimLine[] Lines);
 
@@ -36,6 +39,7 @@ internal static class DimLineJournal
         _last.Clear();
         _previousIds = [];
         _lastDetail.Clear();
+        _weightNotes.Clear();
     }
 
     internal static void Snap(string style, IReadOnlyList<DimLine> lines)
@@ -96,6 +100,7 @@ internal static class DimLineJournal
                 }
 
                 _log.Add(Format(line, batch.Style, Change(line)) + detail);
+                NoteWeight(doc, view, line);
                 _last[line.TraceId] = line;
             }
 
@@ -137,8 +142,57 @@ internal static class DimLineJournal
             DateTime.Now,
             LogLevel.Information,
             nameof(DimLineJournal),
-            TraceToken.Replace(string.Join("\n", _log), ToElementId),
+            TraceToken.Replace(
+                (_weightNotes.Count == 0 ? string.Empty : "Веса:\n" + string.Join("\n", _weightNotes) + "\n")
+                + string.Join("\n", _log),
+                ToElementId),
             null);
+    }
+
+    // Имя типа хоста и причина веса — один раз на комбинацию (хост, вес, причина).
+    private static void NoteWeight(Document doc, ViewPlan view, DimLine line)
+    {
+        if (line.IsPerimeter && line.PerimeterHostId == 0)
+        {
+            _ = _weightNotes.Add("замыкание разрыва → Auxiliary (нет стены)");
+            return;
+        }
+
+        long host;
+        string why;
+        if (line.IsPerimeter)
+        {
+            host = line.PerimeterHostId;
+            why = BoundaryWeightResolver.Explain(doc.GetElement(ElementIdHelper.Create(host)), view);
+        }
+        else
+        {
+            if (line.Segments.Count == 0)
+            {
+                return;
+            }
+
+            // Вес линии — минимум по сегментам: причина от задавшего его сегмента.
+            RoomBoundarySegment lightest = line.Segments[0];
+            for (int i = 1; i < line.Segments.Count; i++)
+            {
+                if (line.Segments[i].Weight < lightest.Weight)
+                {
+                    lightest = line.Segments[i];
+                }
+            }
+
+            host = ElementIdHelper.GetRaw(lightest.BoundaryElementId);
+            why = lightest.WeightWhy;
+        }
+
+        if (host <= 0)
+        {
+            return;
+        }
+
+        Element? element = doc.GetElement(ElementIdHelper.Create(host));
+        _ = _weightNotes.Add($"host={host} '{BoundaryWeightResolver.TypeName(element)}' {line.Weight} ({why})");
     }
 
     private static string ToElementId(Match match)
