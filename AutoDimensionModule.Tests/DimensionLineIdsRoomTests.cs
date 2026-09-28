@@ -127,7 +127,7 @@ public class DimensionLineIdsRoomTests
     public void PerpendicularNeighborWithinConnectedGapIsAdded()
     {
         DimensionLineIds.BoundSegment own = Horz(1);
-        DimensionLineIds.BoundSegment neighbor = Vert(16, x: 0, y0: 0.4 / 304.8, y1: 5);
+        DimensionLineIds.BoundSegment neighbor = Vert(16, x: 0, y0: 0.9 / 304.8, y1: 5);
 
         IReadOnlyList<long> ids = Ids(Line(), [own], [neighbor]);
 
@@ -138,7 +138,7 @@ public class DimensionLineIdsRoomTests
     public void PerpendicularNeighborBeyondConnectedGapIsNotAdded()
     {
         DimensionLineIds.BoundSegment own = Horz(1);
-        DimensionLineIds.BoundSegment neighbor = Vert(17, x: 0, y0: 1.0 / 304.8, y1: 5);
+        DimensionLineIds.BoundSegment neighbor = Vert(17, x: 0, y0: 1.5 / 304.8, y1: 5);
 
         IReadOnlyList<long> ids = Ids(Line(), [own], [neighbor]);
 

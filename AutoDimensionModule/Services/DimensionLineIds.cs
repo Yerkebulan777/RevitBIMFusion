@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
 using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
@@ -7,8 +8,8 @@ namespace AutoDimensionModule.Services;
 // Outline — PlanHostSnapshot.CollectOutlineIds.
 internal static class DimensionLineIds
 {
-    // 0.5 мм: IFC-петля считает такой зазор уже соединённым и не схлопывает концы в одну точку.
-    private const double EndpointJoin = 0.5 / 304.8;
+    // IFC-петля не схлопывает концы в одну точку: зазор ≤ 0,5 мм она уже считает соединённым.
+    private const double EndpointJoin = DimensionThresholds.CornerJoinMm / 304.8;
 
     internal readonly record struct BoundSegment(XYZ Start, XYZ End, long Id);
 

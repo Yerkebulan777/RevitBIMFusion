@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
 using GeometryUtils;
 using RevitUtils.Helpers;
 
@@ -11,8 +12,8 @@ internal static class PerimeterEdgeOuterFace
 {
     private const double Tolerance = 1e-9;
 
-    // 1 мм: RayCloser ставит соседям общую угловую точку; допуск ловит её после round-trip.
-    private const double CornerJoinTolerance = 1.0 / 304.8;
+    // RayCloser ставит соседям общую угловую точку; допуск ловит её после round-trip.
+    private const double CornerJoinTolerance = DimensionThresholds.CornerJoinMm / 304.8;
 
     internal static IReadOnlyList<WallContourEdge> Apply(
         IReadOnlyList<WallContourEdge> edges,

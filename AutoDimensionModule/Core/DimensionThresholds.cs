@@ -85,6 +85,9 @@ internal static class DimensionThresholds
     public static double MergePerpGapCeilingMm { get; set; } = 1000.0;
     // Только CrossMerge. Локальный merge множитель не применяет.
     public const double SharedRoomSameWeightPerpFactor = 3.0;
+    // Концы соседних сегментов ближе порога — один угол: общая точка переживает round-trip.
+    // Периметр (PerimeterEdgeOuterFace) и стыки Id помещений (DimensionLineIds).
+    public const double CornerJoinMm = 1.0;
     // Сторона квадратного пробника ElementId в плане. Центр = середина IFC-сегмента,
     // Z = секущая Cut Plane. Хосты — Walls / Columns активного вида.
     public static double BoundaryIdPlanProbeSizeMm { get; set; } = 150.0;
