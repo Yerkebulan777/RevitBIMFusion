@@ -8,6 +8,14 @@ namespace AutoDimensionModule.Tests;
 public sealed class DimensionAlgorithmSettingsTests
 {
     [Fact]
+    public void DefaultOrderRunsCrossMergeBeforeOpposite()
+    {
+        DimStep[] steps = [.. DimensionAlgorithmSettings.CreateDefault().Steps.Select(static state => state.Step)];
+
+        Assert.True(Array.IndexOf(steps, DimStep.CrossMerge) < Array.IndexOf(steps, DimStep.Opposite));
+    }
+
+    [Fact]
     public void CatalogCoversEveryThresholdPropertyOnce()
     {
         PropertyInfo[] properties = [.. typeof(DimensionThresholds)

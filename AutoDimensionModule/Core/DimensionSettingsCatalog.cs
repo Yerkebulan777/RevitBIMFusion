@@ -60,8 +60,8 @@ internal static class DimensionSettingsCatalog
         DimStep.Offset,
         DimStep.Extend,
         DimStep.Weight,
-        DimStep.Opposite,
         DimStep.CrossMerge,
+        DimStep.Opposite,
     ];
 
     public static bool IsMovable(DimStep step) => Array.IndexOf(RoomSteps, step) >= 0 || Array.IndexOf(PlanSteps, step) >= 0;
