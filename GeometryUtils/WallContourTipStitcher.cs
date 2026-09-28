@@ -60,8 +60,9 @@ public static class WallContourTipStitcher
             remaining.RemoveAt(pick.Index);
 
             WallContourEdge previous = chain[^1];
-            XYZ previousMeeting = ProjectToAxis(pick.Meeting, previous.Start, previous.WallDirection);
-            XYZ sourceMeeting = ProjectToAxis(pick.Meeting, source.Start, source.WallDirection);
+            XYZ meeting = AxisCorner(pick.Meeting, previous, source.Start, source.WallDirection, maxExtension, minTurnSin);
+            XYZ previousMeeting = ProjectToAxis(meeting, previous.Start, previous.WallDirection);
+            XYZ sourceMeeting = ProjectToAxis(meeting, source.Start, source.WallDirection);
 
             chain[^1] = previous with { End = previousMeeting };
             AddGapConnector(chain, previousMeeting, sourceMeeting, tolerance);
@@ -289,6 +290,7 @@ public static class WallContourTipStitcher
             return null;
         }
 
+        meeting = AxisCorner(meeting, last, first.Start, first.WallDirection, maxExtension, minTurnSin);
         XYZ lastMeeting = ProjectToAxis(meeting, last.Start, last.WallDirection);
         XYZ firstMeeting = ProjectToAxis(meeting, first.End, first.WallDirection);
 
@@ -305,6 +307,41 @@ public static class WallContourTipStitcher
         }
 
         return new WallContourBuildResult(chain, FailureReason: null, [], []);
+    }
+
+    /// <summary>
+    /// Встреча торец↔торец непараллельных осей — их пересечение: проекции середины зазора
+    /// на две оси не совпадают, стороны не доходят до угла и между ними встаёт косой GapConnector.
+    /// Параллельные оси (уступ) и пересечение дальше maxExtension от встречи — встреча как есть.
+    /// </summary>
+    private static XYZ AxisCorner(
+        XYZ meeting,
+        WallContourEdge previous,
+        XYZ partnerOrigin,
+        XYZ partnerWallDirection,
+        double maxExtension,
+        double minTurnSin)
+    {
+        if (previous.WallDirection.IsZeroLength() || partnerWallDirection.IsZeroLength())
+        {
+            return meeting;
+        }
+
+        XYZ previousDirection = previous.WallDirection.Normalize();
+        XYZ partnerDirection = partnerWallDirection.Normalize();
+        if (Math.Abs(PlanarMath.CrossZ(previousDirection, partnerDirection)) < minTurnSin)
+        {
+            return meeting;
+        }
+
+        XYZ? corner = PlanarMath.LineIntersection(
+            previous.Start,
+            previousDirection,
+            partnerOrigin,
+            partnerDirection,
+            ParallelEpsilon);
+
+        return corner is not null && corner.DistanceTo(meeting) <= maxExtension ? corner : meeting;
     }
 
     private static WallContourEdge CreateEdge(WallContourSourceSegment source, XYZ start, XYZ end) =>
