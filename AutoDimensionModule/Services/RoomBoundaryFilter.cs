@@ -325,9 +325,10 @@ internal static class RoomBoundaryFilter
 
         (double alongMin, double alongMax, double perpOffset) = innerGeom.ProjectInto(coverGeom);
 
-        double perpGapMm = UnitManager.FootToWholeMm(Math.Abs(perpOffset - coverGeom.PerpOffset));
-        return IsInsideCoverAlong(coverGeom.AlongMin, coverGeom.AlongMax, alongMin, alongMax)
-            && perpGapMm <= DimensionThresholds.FilterPairMaxPerpMm;
+        double perpGapFt = Math.Abs(perpOffset - coverGeom.PerpOffset);
+        return RoomLineMerger.IsSameKindPair(coverGeom, innerGeom, perpGapFt)
+            && IsInsideCoverAlong(coverGeom.AlongMin, coverGeom.AlongMax, alongMin, alongMax)
+            && UnitManager.FootToWholeMm(perpGapFt) <= DimensionThresholds.FilterPairMaxPerpMm;
     }
 
     // Победитель забирает только Id, не длину: снять можно лишь линию, лежащую внутри него вдоль оси.

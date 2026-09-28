@@ -86,7 +86,7 @@ internal static class DimensionPlacement
                 geometry,
                 contourLine.DimensionElementIds,
                 dimensionType,
-                new TextLayoutChainAxes(direction, contourLine.Perpendicular.Negate()),
+                new TextLayoutChainAxes(direction, contourLine.Perpendicular),
                 WithOverhang(geometry),
                 contourLine.TraceId));
             index++;

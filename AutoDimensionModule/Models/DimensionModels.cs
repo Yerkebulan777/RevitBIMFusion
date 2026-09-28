@@ -48,10 +48,9 @@ internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFt
 
 internal sealed record RoomBoundarySegment(RoomRef Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment);
 
-// Perpendicular смотрит внутрь измеряемого: у помещения — в комнату (RoomOffsetLineBuilder),
-// у периметра — в здание (знак от PerimeterEdgeOuterFace).
-// Помещение: отступ, штрих снимка и текст — по Perpendicular, в комнату от границы.
-// Периметр: отступ 02, штрих и текст — Perpendicular.Negate(), наружу здания.
+// Perpendicular — от измеряемой грани к размерной линии: у помещения — в комнату (RoomOffsetLineBuilder),
+// у периметра — наружу здания (знак от PerimeterEdgeOuterFace). Отступ, штрих снимка и текст — по нему;
+// PerpOffset растёт от грани, «самая дальняя по нормали» — дальше от грани у обоих.
 internal sealed record DimLine(
     XYZ Direction,
     XYZ Perpendicular,

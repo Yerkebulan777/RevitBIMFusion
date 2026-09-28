@@ -134,6 +134,8 @@ internal static class DimensionThresholds
     public static double OppositeCollinearPerpMm { get; set; } = 150.0;
     // Cross (склейка) и Opposite (продолжение): пара склеивается, только если WallGapMm новой оси не меньше порога.
     public static double MergeMinWallGapMm { get; set; } = 1500.0;
+    // Cross: периметр склеивается только с периметром и не дальше порога поперёк — уступ фасада остаётся своей цепочкой.
+    public static double PerimeterMergePerpMm { get; set; } = 150.0;
 
     // RoomHole — CollinearGapMm × 3.
     public static double HoleCollinearMergeGap => CollinearGapMm * 3;

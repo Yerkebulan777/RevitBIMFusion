@@ -147,10 +147,7 @@ internal static class RoomLineMerger
     {
         public double AlongMin => Math.Min(Frame.AlongMin, ItemAlongMin);
         public double AlongMax => Math.Max(Frame.AlongMax, ItemAlongMax);
-        // Perpendicular периметра смотрит в здание: «дальняя» для него — наружу, т. е. минимум.
-        public double FarthestPerpOffset => Frame.IsPerimeter || Item.IsPerimeter
-            ? Math.Min(Frame.PerpOffset, ItemPerpOffset)
-            : Math.Max(Frame.PerpOffset, ItemPerpOffset);
+        public double FarthestPerpOffset => Math.Max(Frame.PerpOffset, ItemPerpOffset);
 
         public RoomLineCornerJoin.AxisSpan SpanAt(double perpOffset)
             => new(Frame.Direction, Frame.Perpendicular, AlongMin, AlongMax, perpOffset);
@@ -176,9 +173,15 @@ internal static class RoomLineMerger
         double perpMax = UnitManager.MmToFoot(BoundaryWeightExtensions.MergePerpGapMm(frame.Weight, item.Weight));
 
         return VectorHelper.AreCoDirectional(frame.Perpendicular, item.Perpendicular)
+            && IsSameKindPair(frame, item, Math.Abs(frame.PerpOffset - pair.ItemPerpOffset))
             && SegmentMergePredicate.WithinPerpGap(frame.PerpOffset, pair.ItemPerpOffset, perpMax)
             && SegmentMergePredicate.AlongConnected(frame.AlongMin, frame.AlongMax, pair.ItemAlongMin, pair.ItemAlongMax, alongMax);
     }
+
+    // Периметр не смешивается с комнатами и склеивается только на одной прямой: уступ фасада — своя цепочка.
+    internal static bool IsSameKindPair(DimLine left, DimLine right, double perpGapFt)
+        => left.IsPerimeter == right.IsPerimeter
+            && (!left.IsPerimeter || UnitManager.FootToWholeMm(perpGapFt) <= DimensionThresholds.PerimeterMergePerpMm);
 
     // Склейка внутри помещения: ось — среднее по длине отделки.
     private static DimLine? TryMergeAveraged(DimLine left, DimLine right)

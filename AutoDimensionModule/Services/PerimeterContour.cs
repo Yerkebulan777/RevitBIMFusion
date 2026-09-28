@@ -210,7 +210,7 @@ internal static class PerimeterContour
                 view.Document.GetElement(ElementIdHelper.Create(edge.SourceId)),
                 view);
 
-    // Perpendicular — внутрь здания (PerimeterEdgeOuterFace.InwardNormal), наружу — его Negate.
+    // Perpendicular — наружу здания (PerimeterEdgeOuterFace.OutwardNormal).
     private static RoomLineCornerJoin.AxisSpan SpanOf(XYZ start, XYZ end, XYZ outward)
     {
         XYZ delta = end - start;
@@ -220,7 +220,7 @@ internal static class PerimeterContour
         }
 
         XYZ direction = delta.Normalize();
-        XYZ perpendicular = PerimeterEdgeOuterFace.InwardNormal(direction, outward);
+        XYZ perpendicular = PerimeterEdgeOuterFace.OutwardNormal(direction, outward);
         return new RoomLineCornerJoin.AxisSpan(
             direction,
             perpendicular,
