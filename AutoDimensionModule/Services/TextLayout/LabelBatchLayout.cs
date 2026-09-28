@@ -140,61 +140,68 @@ internal static class LabelBatchLayout
             return;
         }
 
-        // Места идут от помещения наружу (OutOfRoom первым): столбик в помещении → свои в помещении → столбик снаружи →
-        // свои снаружи. Без помещения OutOfRoom всегда 0 — столбик, затем свои.
         var rejected = new List<LabelBox>(8);
         batch.ObstacleRejected[i] = rejected;
-        if (TryStackOnColumn(batch, i, placed, rejected, outOfRoom: 0))
+        IEnumerable<LabelCandidate> own = LabelCandidates.Enumerate(batch.Labels[i], batch.Roles[i], batch.Created[i])
+            .Take(LabelLayoutConfig.MaxCandidatesPerLabel);
+        foreach (LabelCandidate candidate in RoomFirst(ColumnCandidates(batch, i), own))
         {
-            return;
-        }
-
-        bool columnOutside = false;
-        foreach (LabelCandidate candidate in LabelCandidates.Enumerate(
-            batch.Labels[i],
-            batch.Roles[i],
-            batch.Created[i]).Take(LabelLayoutConfig.MaxCandidatesPerLabel))
-        {
-            if (candidate.OutOfRoom != 0 && !columnOutside)
-            {
-                columnOutside = true;
-                if (TryStackOnColumn(batch, i, placed, rejected, outOfRoom: 1))
-                {
-                    return;
-                }
-            }
-
             if (TryAccept(batch, i, candidate, placed, rejected))
             {
                 return;
             }
         }
+    }
 
-        if (!columnOutside)
+    // Свои места уже идут OutOfRoom первым (SlotScore); столбик встаёт перед своими того же уровня:
+    // столбик в помещении → свои в помещении → столбик снаружи → свои снаружи. Свои перебираются лениво.
+    private static IEnumerable<LabelCandidate> RoomFirst(List<LabelCandidate> column, IEnumerable<LabelCandidate> own)
+    {
+        foreach (LabelCandidate candidate in column.Where(candidate => candidate.OutOfRoom == 0))
         {
-            TryStackOnColumn(batch, i, placed, rejected, outOfRoom: 1);
+            yield return candidate;
+        }
+
+        bool outside = false;
+        foreach (LabelCandidate candidate in own)
+        {
+            if (!outside && candidate.OutOfRoom != 0)
+            {
+                outside = true;
+                foreach (LabelCandidate stacked in column.Where(stacked => stacked.OutOfRoom != 0))
+                {
+                    yield return stacked;
+                }
+            }
+
+            yield return candidate;
+        }
+
+        if (!outside)
+        {
+            foreach (LabelCandidate candidate in column.Where(candidate => candidate.OutOfRoom != 0))
+            {
+                yield return candidate;
+            }
         }
     }
 
-    private static bool TryStackOnColumn(Batch batch, int i, PlanXyIndex placed, List<LabelBox> rejected, int outOfRoom)
+    private static List<LabelCandidate> ColumnCandidates(Batch batch, int i)
     {
         int group = batch.Roles[i].StackGroupId;
         if (group == 0 || !batch.StackColumns.TryGetValue(group, out StackColumn column))
         {
-            return false;
+            return [];
         }
 
         LayoutLabel label = batch.Labels[i];
+        var candidates = new List<LabelCandidate>();
         for (int row = column.MaxRow + 1; row <= LabelLayoutConfig.MaxRows; row++)
         {
-            LabelCandidate candidate = LabelCandidates.ColumnCandidate(label, column.Locked, row);
-            if (candidate.OutOfRoom == outOfRoom && TryAccept(batch, i, candidate, placed, rejected))
-            {
-                return true;
-            }
+            candidates.Add(LabelCandidates.ColumnCandidate(label, column.Locked, row));
         }
 
-        return false;
+        return candidates;
     }
 
     private static void RememberColumn(Batch batch, int i, LabelCandidate chosen)
