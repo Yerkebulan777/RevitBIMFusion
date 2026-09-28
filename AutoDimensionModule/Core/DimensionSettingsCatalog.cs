@@ -99,7 +99,7 @@ internal static class DimensionSettingsCatalog
             DimStep.Extend => "Дотяг концов линии до оси стены или оси Grid.",
             DimStep.Weight => "Отсев коротких линий по весу (материал стены).",
             DimStep.Opposite => "Встречные, которые продолжают прямую и ближе 150 мм поперёк, склеиваются в одну ось посередине. Остальные встречные ближе Max Δperp: победитель — среднее пяти параметров, ниже порога ничья.",
-            DimStep.CrossMerge => "Сначала склейка разрывов между комнатами: зазор вдоль оси, Δperp по средней длине, ось — среднее по отделке и не ближе половины штатного отступа. Затем поглощение вложенной той же стороны: выступ торцов и Δperp вложенной, ось — дальше от стены. Пара под оба правила склеивается первым. Невидимые не входят. Числа — в параметрах этого шага.",
+            DimStep.CrossMerge => "Сначала склейка разрывов комнат и периметра: зазор вдоль оси, Δperp по весу (разный вес — среднее), ось — среднее по отделке и не ближе половины штатного отступа. Затем поглощение вложенной той же стороны: выступ торцов и Δperp вложенной, ось — дальше от стены. Пара под оба правила склеивается первым. Невидимые не входят. Числа — в параметрах этого шага.",
             DimStep.Dimensions => "Создание размеров: вынос, поиск граней и ElementId.",
             DimStep.Text => "Зелёный контур эталона в исходном положении текста, до сдвига раскладки.",
             _ => string.Empty,
@@ -115,7 +115,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.PerimeterContourGuideMinWidthMm), "Мин. толщина стены контура", Mm, [DimStep.Contour], "Контур — наружная грань самой крайней наружу стены не тоньше порога. Тоньше (обшивка) грань не задаёт и выравнивается по стене."),
         new(nameof(DimensionThresholds.PerimeterContourGuideMinLengthMm), "Мин. длина крайней стены контура", Mm, [DimStep.Contour], "Крайняя наружу стена задаёт грань, если не короче порога. Все короче — грань самой длинной."),
         new(nameof(DimensionThresholds.ContourCollinearPerpMm), "Допуск коллинеарности контура", Mm, [DimStep.Contour], "Поперечное смещение, при котором участки контура считаются коллинеарными."),
-        new(nameof(DimensionThresholds.CollinearGapMm), "Зазор склейки вдоль оси", Mm, [DimStep.Contour, DimStep.Gap, DimStep.RoomMerge, DimStep.CrossMerge], "Допустимый зазор вдоль оси при склейке коллинеарных линий — периметр и комнаты."),
+        new(nameof(DimensionThresholds.CollinearGapMm), "Зазор склейки вдоль оси", Mm, [DimStep.Contour, DimStep.Gap, DimStep.RoomMerge, DimStep.CrossMerge], "Допустимый зазор вдоль оси при склейке коллинеарных линий — периметр и комнаты. RoomHole — это значение ×3."),
         new(nameof(DimensionThresholds.ContourRayMaxExtensionMm), "Макс. удлинение луча", Mm, [DimStep.Contour], "Насколько контур может дотянуться лучом до соседнего участка."),
         new(nameof(DimensionThresholds.ContourFacadeExtendMaxMm), "Макс. удлинение фасада", Mm, [DimStep.Contour], "Предел дотяга фасадного участка при сшивке."),
         new(nameof(DimensionThresholds.ContourMinTurnSin), "Мин. синус поворота", Share, [DimStep.Contour], "Меньший поворот контура считается прямым продолжением.") { Max = 1 },
@@ -137,12 +137,10 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.RoomPolygonProbeMm), "Отступ тестовой точки", Mm, [DimStep.Finish], "Смещение тестовой точки от границы помещения."),
 
         // 04 Gap, 05 RoomMerge, 10 CrossMerge
-        new(nameof(DimensionThresholds.FinishBoundaryMergeMm), "Δperp склейки: L ≤ 3 м", Mm, [DimStep.Gap, DimStep.RoomMerge, DimStep.CrossMerge], "Поперечный допуск для коротких пар и дотяга разрывов."),
-        new(nameof(DimensionThresholds.HoleCollinearMergeGap), "Зазор склейки с RoomHole", Mm, [DimStep.Gap, DimStep.RoomMerge, DimStep.CrossMerge], "Зазор вдоль оси для пар с участием RoomHole."),
-        new(nameof(DimensionThresholds.MergePerpGapShortLengthMm), "Граница «короткой» пары", Mm, [DimStep.RoomMerge, DimStep.CrossMerge], "Средняя длина пары, до которой действует Δperp для L ≤ 3 м."),
-        new(nameof(DimensionThresholds.MergePerpGapLongLengthMm), "Граница «средней» пары", Mm, [DimStep.RoomMerge, DimStep.CrossMerge], "Средняя длина пары, до которой действует средний Δperp."),
-        new(nameof(DimensionThresholds.MergePerpGapMediumMm), "Δperp склейки: средняя пара", Mm, [DimStep.RoomMerge, DimStep.CrossMerge], "Поперечный допуск для средней длины."),
-        new(nameof(DimensionThresholds.MergePerpGapCeilingMm), "Δperp склейки: длинная пара", Mm, [DimStep.RoomMerge, DimStep.CrossMerge], "Потолок поперечного допуска."),
+        new(nameof(DimensionThresholds.InsulationMergePerpMm), "Δperp: утеплитель", Mm, [DimStep.Gap, DimStep.RoomMerge, DimStep.CrossMerge], "Поперечный допуск пары с весом утеплителя. Разный вес — среднее двух порогов."),
+        new(nameof(DimensionThresholds.RoomHoleMergePerpMm), "Δperp: отверстие", Mm, [DimStep.Gap, DimStep.RoomMerge, DimStep.CrossMerge], "Поперечный допуск пары с весом отверстия. Разный вес — среднее двух порогов."),
+        new(nameof(DimensionThresholds.BrickworkMergePerpMm), "Δperp: кладка", Mm, [DimStep.Gap, DimStep.RoomMerge, DimStep.CrossMerge], "Поперечный допуск пары с весом кладки. Разный вес — среднее двух порогов."),
+        new(nameof(DimensionThresholds.AuxiliaryMergePerpMm), "Δperp: вспомогательная", Mm, [DimStep.Gap, DimStep.RoomMerge, DimStep.CrossMerge], "Поперечный допуск пары с весом вспомогательной. Разный вес — среднее двух порогов."),
         new(nameof(DimensionThresholds.PreMergeMinSegmentLengthMm), "Обрезок после склейки до", Mm, [DimStep.RoomMerge], "После локальной склейки линия короче или равная порогу снимается."),
 
         // 06 Offset

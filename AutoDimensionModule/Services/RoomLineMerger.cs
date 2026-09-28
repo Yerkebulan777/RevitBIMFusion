@@ -8,10 +8,10 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomLineMerger
 {
-    // Индекс покрывает и утроенный потолок, иначе такая пара не попадёт в кандидаты.
+    // Индекс покрывает самый широкий Δperp, иначе такая пара не попадёт в кандидаты.
     private static double MergeEnvelopeFt => UnitManager.MmToFoot(Math.Max(
         DimensionThresholds.HoleCollinearMergeGap,
-        DimensionThresholds.MergePerpGapCeilingMm * DimensionThresholds.SharedRoomSameWeightPerpFactor));
+        DimensionThresholds.MaxMergePerpMm));
 
     internal static double ResolveCollinearGapFt(DimLine left, DimLine right)
     {
@@ -20,28 +20,7 @@ internal static class RoomLineMerger
             return UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
         }
 
-        // Δcollinear-порог пары с RoomHole = 3000 мм
         return UnitManager.MmToFoot(DimensionThresholds.HoleCollinearMergeGap);
-    }
-
-    // Δperp-порог пары — по средней длине: ступени ResolveMergePerpGapMm.
-    // crossMerge и общее помещение с одинаковым весом — ступень ×3.
-    private static double ResolvePerpGapFt(DimLine left, DimLine right, bool crossMerge)
-    {
-        double averageLengthMm = UnitManager.FootToMm((left.Length + right.Length) / 2.0);
-        bool sharedRoomSameWeight = crossMerge && ShareRoomAndWeight(left, right);
-        return UnitManager.MmToFoot(DimensionThresholds.ResolveMergePerpGapMm(averageLengthMm, sharedRoomSameWeight));
-    }
-
-    private static bool ShareRoomAndWeight(DimLine left, DimLine right)
-    {
-        if (left.Weight != right.Weight)
-        {
-            return false;
-        }
-
-        IReadOnlyList<RoomRef> rightRooms = right.Rooms;
-        return left.Rooms.Any(room => rightRooms.Any(other => other.Id == room.Id));
     }
 
     public static List<DimLine> MergeInsideRoom(IReadOnlyList<DimLine> roomLines)
@@ -72,7 +51,7 @@ internal static class RoomLineMerger
         => MergeGreedy(
             rawLines,
             MergeEnvelopeFt,
-            (left, right) => IsMergePair(left, right, crossMerge),
+            (left, right) => IsMergePair(left, right),
             (left, right) => MergePair(left, right, applyMinimumOffset: crossMerge));
 
     // Жадная склейка до неподвижной точки: линия idx поглощает кандидатов по возрастанию индекса,
@@ -169,9 +148,7 @@ internal static class RoomLineMerger
     }
 
 
-    // Допуск пары: параллельность и сонаправленные нормали (IsAlmostEqualTo 1e-9), Δperp по средней длине,
-    // along-gap. Пороги: ResolveCollinearGapFt (×3 с RoomHole) / ResolvePerpGapFt по средней длине.
-    private static bool IsMergePair(DimLine left, DimLine right, bool crossMerge)
+    private static bool IsMergePair(DimLine left, DimLine right)
     {
         DimLine frame = left;
         DimLine item = right;
@@ -188,17 +165,12 @@ internal static class RoomLineMerger
         }
 
         (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = item.ProjectInto(frame);
-
-        double perpGap = Math.Abs(frame.PerpOffset - itemPerpOffset);
-        double itemOvershoot = itemAlongMin - frame.AlongMax;
-        double frameOvershoot = frame.AlongMin - itemAlongMax;
-        double alongGap = Math.Max(0, Math.Max(itemOvershoot, frameOvershoot));
-
-        bool coDirectional = VectorHelper.AreCoDirectional(frame.Perpendicular, item.Perpendicular);
         double alongMax = ResolveCollinearGapFt(left, right);
-        double perpMax = ResolvePerpGapFt(left, right, crossMerge);
+        double perpMax = UnitManager.MmToFoot(BoundaryWeightExtensions.MergePerpGapMm(left.Weight, right.Weight));
 
-        return coDirectional && perpGap <= perpMax && alongGap <= alongMax;
+        return VectorHelper.AreCoDirectional(frame.Perpendicular, item.Perpendicular)
+            && SegmentMergePredicate.WithinPerpGap(frame.PerpOffset, itemPerpOffset, perpMax)
+            && SegmentMergePredicate.AlongConnected(frame.AlongMin, frame.AlongMax, itemAlongMin, itemAlongMax, alongMax);
     }
 
     internal static DimLine MergeMidline(DimLine left, DimLine right)
@@ -220,9 +192,9 @@ internal static class RoomLineMerger
 
         (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = item.ProjectInto(frame);
 
-        double frameWeight = Math.Max(frame.MaterialLength, 1e-9);
+        double frameWeight = AxisWeight(frame, frame.MaterialLength);
         double alignedLength = item.MaterialLength * Math.Abs(item.Direction.DotProduct(frame.Direction));
-        double itemWeight = Math.Max(alignedLength, 1e-9);
+        double itemWeight = AxisWeight(item, alignedLength);
         double weightedPerp = (frame.PerpOffset * frameWeight) + (itemPerpOffset * itemWeight);
         double perpOffset = weightedPerp / (frameWeight + itemWeight);
         if (applyMinimumOffset)
@@ -234,20 +206,24 @@ internal static class RoomLineMerger
         var segments = new List<RoomBoundarySegment>(frame.Segments.Count + item.Segments.Count);
         segments.AddRange(frame.Segments);
         segments.AddRange(item.Segments);
+        DimLine[] pair = [frame, item];
+        double alongMin = Math.Min(frame.AlongMin, itemAlongMin);
+        double alongMax = Math.Max(frame.AlongMax, itemAlongMax);
 
-        return new DimLine(
-            frame.Direction,
-            frame.Perpendicular,
-            Math.Min(frame.AlongMin, itemAlongMin),
-            Math.Max(frame.AlongMax, itemAlongMax),
-            perpOffset,
-            segments)
+        return new DimLine(frame.Direction, frame.Perpendicular, alongMin, alongMax, perpOffset, segments)
         {
+            PerimeterWeight = pair.Min(static line => line.Weight),
+            DimensionElementIds = DimLine.UnionDimensionElementIds(pair),
+            Geometry = segments.Count == 0 ? frame.RebuildGeometry(alongMin, alongMax, perpOffset) : null,
             TraceId = DimLineJournal.NextId(),
             TraceFrom = [frame.TraceId, item.TraceId],
-            AdoptedBoundaryElementIds = DimLine.UnionAdoptedBoundaryElementIds([frame, item]),
+            AdoptedBoundaryElementIds = DimLine.UnionAdoptedAndDimensionIds(pair),
         };
     }
+
+    // У периметра нет длины отделки: в среднее оси входит его собственная длина.
+    private static double AxisWeight(DimLine line, double materialLength)
+        => Math.Max(line.IsPerimeter ? line.Length : materialLength, 1e-9);
 
     private static double RaiseToMinimumOffset(double averagedPerpOffset, DimLine line, XYZ framePerpendicular)
     {

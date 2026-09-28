@@ -27,7 +27,7 @@ internal static class DimensionThresholds
     // Допуск поперечного смещения коллинеарных участков.
     public static double ContourCollinearPerpMm { get; set; } = 500.0;
     // Допустимый зазор вдоль оси при merge коллинеарных (along-gap) — периметр и комнаты.
-    public static double CollinearGapMm { get; set; } = 1000.0;
+    public static double CollinearGapMm { get; set; } = 500.0;
     // Максимальное удлинение луча контура.
     public static double ContourRayMaxExtensionMm { get; set; } = 1500.0;
     // Максимальное удлинение фасадного участка.
@@ -75,19 +75,11 @@ internal static class DimensionThresholds
 
     // ── Finish-контур помещений + merge внутри комнаты ───────────────────────────────
 
-    // Допуск поперечного сближения границ при merge (Δperp) — ступень L ≤ 3 м и плоский
-    // Δperp дотяга коллинеарных разрывов. Дальше — ступени ResolveMergePerpGapMm.
-    public static double FinishBoundaryMergeMm { get; set; } = 300.0;
-
-    // Ступени Δperp merge по средней длине двух линий пары.
-    // L ≤ 3 м → 300; 3 м < L ≤ 5 м → 500; L > 5 м → 1000 (потолок).
-    // CrossMerge: общее помещение и одинаковый вес — ступень × SharedRoomSameWeightPerpFactor.
-    public static double MergePerpGapShortLengthMm { get; set; } = 3000.0;
-    public static double MergePerpGapLongLengthMm { get; set; } = 5000.0;
-    public static double MergePerpGapMediumMm { get; set; } = 500.0;
-    public static double MergePerpGapCeilingMm { get; set; } = 1000.0;
-    // Только CrossMerge. Локальный merge множитель не применяет.
-    public const double SharedRoomSameWeightPerpFactor = 3.0;
+    // Δperp склейки и дотяга разрыва — по весу линии. Разный вес пары — среднее двух порогов.
+    public static double InsulationMergePerpMm { get; set; } = 3000.0;
+    public static double RoomHoleMergePerpMm { get; set; } = 1500.0;
+    public static double BrickworkMergePerpMm { get; set; } = 500.0;
+    public static double AuxiliaryMergePerpMm { get; set; } = 300.0;
     // Концы соседних сегментов ближе порога — один угол: общая точка переживает round-trip.
     // Периметр (PerimeterEdgeOuterFace) и стыки Id помещений (DimensionLineIds).
     public const double CornerJoinMm = 1.0;
@@ -141,8 +133,8 @@ internal static class DimensionThresholds
     // Opposite: встречные, которые продолжают прямую. Ближе порога поперёк — общая ось посередине.
     public static double OppositeCollinearPerpMm { get; set; } = 150.0;
 
-    // Множитель CollinearGapMm для пар merge с участием RoomHole.
-    public static double HoleCollinearMergeGap { get; set; } = 3000;
+    // RoomHole — CollinearGapMm × 3.
+    public static double HoleCollinearMergeGap => CollinearGapMm * 3;
     // ── Дотяг концов 07 Extend: ближайшая стена поперёк, толщина строго больше порога ──
 
     public static double InsulationReachMinWidthMm { get; set; } = 25.0;
@@ -223,15 +215,9 @@ internal static class DimensionThresholds
         return 0;
     }
 
-    // Δperp-порог пары merge по средней длине двух линий: ступени 300 / 500 / 1000 мм.
-    // sharedRoomSameWeight — только общий мерж: ступень ×3.
-    public static double ResolveMergePerpGapMm(double averageLengthMm, bool sharedRoomSameWeight = false)
-    {
-        double gapMm = averageLengthMm <= MergePerpGapShortLengthMm
-            ? FinishBoundaryMergeMm
-            : averageLengthMm <= MergePerpGapLongLengthMm ? MergePerpGapMediumMm : MergePerpGapCeilingMm;
-        return sharedRoomSameWeight ? gapMm * SharedRoomSameWeightPerpFactor : gapMm;
-    }
+    public static double MaxMergePerpMm => Math.Max(
+        Math.Max(InsulationMergePerpMm, RoomHoleMergePerpMm),
+        Math.Max(BrickworkMergePerpMm, AuxiliaryMergePerpMm));
 
     // Cross: проверка покрытия отрезка [innerMin, innerMax] отрезком [coverMin, coverMax]
     // вдоль оси с допуском выступания торцов ≤ FilterLengthToleranceMm (300 мм).

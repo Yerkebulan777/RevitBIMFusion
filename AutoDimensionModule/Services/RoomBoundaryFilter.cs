@@ -367,7 +367,6 @@ internal static class RoomBoundaryFilter
         double alongMax = frame.AlongMax;
         double perpOffset = frame.PerpOffset;
         var segments = new List<RoomBoundarySegment>(frame.Segments.Count);
-        var elementIds = new SortedSet<long>();
 
         foreach (DimLine item in lines)
         {
@@ -376,18 +375,16 @@ internal static class RoomBoundaryFilter
             alongMax = Math.Max(alongMax, itemAlongMax);
             perpOffset = Math.Max(perpOffset, itemPerpOffset);
             segments.AddRange(item.Segments);
-            foreach (long elementId in item.DimensionElementIds)
-            {
-                _ = elementIds.Add(elementId);
-            }
         }
 
         return new DimLine(frame.Direction, frame.Perpendicular, alongMin, alongMax, perpOffset, segments)
         {
-            DimensionElementIds = elementIds.Count == 0 ? [] : [.. elementIds],
+            PerimeterWeight = lines.Min(static line => line.Weight),
+            DimensionElementIds = DimLine.UnionDimensionElementIds(lines),
+            Geometry = segments.Count == 0 ? frame.RebuildGeometry(alongMin, alongMax, perpOffset) : null,
             TraceId = DimLineJournal.NextId(),
             TraceFrom = [.. lines.Select(static line => line.TraceId)],
-            AdoptedBoundaryElementIds = DimLine.UnionAdoptedBoundaryElementIds(lines),
+            AdoptedBoundaryElementIds = DimLine.UnionAdoptedAndDimensionIds(lines),
         };
     }
 
@@ -454,6 +451,6 @@ internal static class RoomBoundaryFilter
     {
         public DimLine Line { get; internal set; } = line;
         public DimLineScore Score { get; } = line.Score;
-        public ElementId RoomId { get; } = line.Dominant.Room.Id;
+        public ElementId RoomId { get; } = line.IsPerimeter ? ElementId.InvalidElementId : line.Dominant.Room.Id;
     }
 }

@@ -29,6 +29,18 @@ internal static class BoundaryWeightExtensions
             BoundaryWeight.Auxiliary => DimensionThresholds.AuxiliaryMinLengthMm,
             _ => double.PositiveInfinity, // Invisible — всегда
         };
+
+    public static double MergePerpGapMm(BoundaryWeight left, BoundaryWeight right)
+        => (MergePerpMm(left) + MergePerpMm(right)) / 2.0;
+
+    private static double MergePerpMm(BoundaryWeight weight) => weight switch
+    {
+        BoundaryWeight.Insulation => DimensionThresholds.InsulationMergePerpMm,
+        BoundaryWeight.RoomHole => DimensionThresholds.RoomHoleMergePerpMm,
+        BoundaryWeight.Brickwork => DimensionThresholds.BrickworkMergePerpMm,
+        BoundaryWeight.Auxiliary => DimensionThresholds.AuxiliaryMergePerpMm,
+        _ => throw new ArgumentOutOfRangeException(nameof(weight), weight, "Невидимая линия в склейку не входит."),
+    };
 }
 
 // Снимок без сырой S: offset/фильтр читают только IsoperimetricAreaFtSq.
@@ -121,12 +133,42 @@ internal sealed record DimLine(
     internal static IReadOnlyList<ElementId> UnionAdoptedBoundaryElementIds(IReadOnlyList<DimLine> lines)
         => [.. lines.SelectMany(static line => line.AdoptedBoundaryElementIds).Distinct()];
 
+    // Id размерных привязок переживают склейку: Attach комнат читает их из принятых Id.
+    internal static IReadOnlyList<ElementId> UnionAdoptedAndDimensionIds(IReadOnlyList<DimLine> lines)
+    {
+        List<ElementId> adopted = [.. UnionAdoptedBoundaryElementIds(lines)];
+        var known = new HashSet<ElementId>(adopted);
+        foreach (long raw in UnionDimensionElementIds(lines))
+        {
+            if (raw == 0)
+            {
+                continue;
+            }
+
+            ElementId id = ElementIdHelper.Create(raw);
+            if (known.Add(id))
+            {
+                adopted.Add(id);
+            }
+        }
+
+        return adopted;
+    }
+
+    internal static long[] UnionDimensionElementIds(IReadOnlyList<DimLine> lines)
+        => [.. lines.SelectMany(static line => line.DimensionElementIds).Distinct().OrderBy(static id => id)];
+
+    internal Line? RebuildGeometry(double alongMin, double alongMax, double perpOffset)
+        => Geometry is not Line geometry
+            ? null
+            : CanonicalLineBuilder.Build(Direction, Perpendicular, alongMin, alongMax, perpOffset, geometry.GetEndPoint(0).Z);
+
     internal DimLineScore Score => new(
         (int)BoundaryWeight.Invisible + 1 - (int)Weight,
         WallGapMm,
         BoundaryElementIds.Count,
         UnitManager.FootToWholeMm(Length),
-        Rooms.Max(static room => room.IsoperimetricAreaFtSq));
+        Rooms.Count == 0 ? 0 : Rooms.Max(static room => room.IsoperimetricAreaFtSq));
 
     internal Line RequireGeometry()
         => Geometry

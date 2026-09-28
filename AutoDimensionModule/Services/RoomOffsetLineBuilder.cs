@@ -11,7 +11,7 @@ internal static class RoomOffsetLineBuilder
     // Finish-линия на каждую хорду: части длинной хорды остаются на одной линии.
     // Room — только для ResolveRoomSideNormal (полигон); на сегменте уже RoomRef.
     // Отсева здесь нет: любая дыра в ряду сегментов — разрыв контура, который merge
-    // (along-gap 1000 мм) перекрывает не всегда. Невидимое на виде уже свёрнуто в вес Invisible
+    // (along-gap 500 мм, RoomHole ×3) перекрывает не всегда. Невидимое на виде уже свёрнуто в вес Invisible
     // и срезается по длине.
     public static List<DimLine> Build(
         IReadOnlyList<IReadOnlyList<RoomBoundarySegment>> chords,

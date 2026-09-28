@@ -10,7 +10,9 @@ public sealed class DimensionAlgorithmSettingsTests
     [Fact]
     public void CatalogCoversEveryThresholdPropertyOnce()
     {
-        PropertyInfo[] properties = typeof(DimensionThresholds).GetProperties(BindingFlags.Public | BindingFlags.Static);
+        PropertyInfo[] properties = [.. typeof(DimensionThresholds)
+            .GetProperties(BindingFlags.Public | BindingFlags.Static)
+            .Where(static property => property.CanWrite)];
         string[] catalog = [.. DimensionSettingsCatalog.Items.Select(static info => info.Name)];
 
         Assert.Equal(catalog.Length, catalog.Distinct().Count());

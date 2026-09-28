@@ -49,7 +49,7 @@ internal static class RoomBoundaryPipeline
         return (roomLines, perimeter);
     }
 
-    // Weight и Extend трогают периметр и рисуют его на снимке. Остальные шаги плана — только комнаты.
+    // Weight, Extend и Слияние трогают периметр и рисуют его на снимке. Остальные шаги плана — только комнаты.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter, bool DrawPerimeter) Apply(
         DimStep step,
         List<DimLine> lines,
@@ -65,7 +65,30 @@ internal static class RoomBoundaryPipeline
                 true),
             DimStep.Weight => (RoomBoundaryFilter.DropShort(lines), RoomBoundaryFilter.DropShort(perimeter), true),
             DimStep.Opposite => (RoomBoundaryFilter.DropOpposite(lines), perimeter, false),
-            DimStep.CrossMerge => (RoomLineMerger.Merge(lines, holeTargets.Walls), perimeter, false),
+            DimStep.CrossMerge => MergeWithPerimeter(lines, perimeter, holeTargets.Walls),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы плана."),
         };
+
+    // Периметр входит в ту же склейку. Линия без сегментов комнаты остаётся периметром.
+    private static (List<DimLine> Rooms, List<DimLine> Perimeter, bool DrawPerimeter) MergeWithPerimeter(
+        List<DimLine> lines,
+        List<DimLine> perimeter,
+        IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    {
+        var rooms = new List<DimLine>();
+        var keptPerimeter = new List<DimLine>();
+        foreach (DimLine line in RoomLineMerger.Merge([.. lines, .. perimeter], walls))
+        {
+            if (line.IsPerimeter)
+            {
+                keptPerimeter.Add(line);
+            }
+            else
+            {
+                rooms.Add(line);
+            }
+        }
+
+        return (rooms, keptPerimeter, true);
+    }
 }
