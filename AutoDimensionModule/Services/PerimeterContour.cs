@@ -156,7 +156,7 @@ internal static class PerimeterContour
             if (TryCreateLine(edge.Start, edge.End, elevation, shortCurveTolerance, out Line? line))
             {
                 RoomLineCornerJoin.AxisSpan span = SpanOf(edge.Start, edge.End);
-                lines.Add(ToDimLine(line!, span, hosts, edge, view) with { OutwardNormal = outward });
+                lines.Add(ToDimLine(line!, span, hosts, edge, outward, view));
             }
         }
 
@@ -183,6 +183,7 @@ internal static class PerimeterContour
         RoomLineCornerJoin.AxisSpan span,
         PlanHostSnapshot hosts,
         WallContourEdge edge,
+        XYZ outward,
         View view)
     {
         double pad = UnitManager.MmToFoot(DimensionThresholds.DimensionIdOutlineMm);
@@ -198,6 +199,7 @@ internal static class PerimeterContour
             PerimeterWeight = WeightOf(edge, view),
             DimensionElementIds = ids,
             Geometry = line,
+            OutwardNormal = outward,
             TraceId = DimLineJournal.NextId(),
         };
     }

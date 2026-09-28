@@ -22,57 +22,27 @@ internal static class PerimeterContourOffset
         foreach (DimLine source in contourLines)
         {
             Line geometry = source.RequireGeometry();
-            Line working = TryOffsetLine(geometry, SignedDistance(geometry, source.OutwardNormal, offsetDistance)) ?? geometry;
-            result.Add(OnLine(source, working, source.OutwardNormal));
+            XYZ shift = source.OutwardNormal * offsetDistance;
+            result.Add(OnLine(source, Line.CreateBound(geometry.GetEndPoint(0) + shift, geometry.GetEndPoint(1) + shift)));
         }
 
         return result;
     }
 
     // Ось DimLine после отступа — та же прямая, что Geometry. Id уже снят с грани до отступа.
-    private static DimLine OnLine(DimLine source, Line line, XYZ outward)
+    private static DimLine OnLine(DimLine source, Line line)
     {
         XYZ start = line.GetEndPoint(0);
-        XYZ end = line.GetEndPoint(1);
-        XYZ delta = end - start;
-        if (delta.IsZeroLength())
-        {
-            return source with { Geometry = line, OutwardNormal = outward };
-        }
-
-        XYZ direction = delta.Normalize();
+        XYZ direction = line.Direction;
         XYZ perpendicular = XYZ.BasisZ.CrossProduct(direction);
-        if (perpendicular.IsZeroLength())
-        {
-            return source with { Geometry = line, OutwardNormal = outward };
-        }
-
-        perpendicular = perpendicular.Normalize();
         return source with
         {
             Direction = direction,
             Perpendicular = perpendicular,
             AlongMin = start.DotProduct(direction),
-            AlongMax = end.DotProduct(direction),
+            AlongMax = line.GetEndPoint(1).DotProduct(direction),
             PerpOffset = start.DotProduct(perpendicular),
             Geometry = line,
-            OutwardNormal = outward,
         };
-    }
-
-    // CreateOffset(+d, BasisZ) уводит линию вправо (−BasisZ × Direction), наружу слева — отрицательный d.
-    private static double SignedDistance(Line line, XYZ outward, double distance)
-        => outward.DotProduct(XYZ.BasisZ.CrossProduct(line.Direction)) > 0 ? -distance : distance;
-
-    private static Line? TryOffsetLine(Line line, double signedDistance)
-    {
-        try
-        {
-            return line.CreateOffset(signedDistance, XYZ.BasisZ) as Line;
-        }
-        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.InvalidOperationException or Autodesk.Revit.Exceptions.ArgumentException)
-        {
-            return null;
-        }
     }
 }

@@ -43,11 +43,10 @@ internal static class PerimeterEdgeOuterFace
         List<FaceWall> walls = FaceWalls(wallSegments, minWallWidth, minWallLength);
         OutwardSide side = new(floodGrid, OutwardReach(walls, floodGrid, maxPerpendicularGap), Centroid(edges));
 
-        List<OuterEdge> outer = [.. edges.Select(edge => ShiftToOuterFace(edge, walls, side, maxPerpendicularGap))];
-        List<WallContourEdge> shifted = [.. outer.Select(static item => item.Edge)];
+        List<OuterEdge> shifted = [.. edges.Select(edge => ShiftToOuterFace(edge, walls, side, maxPerpendicularGap))];
 
         CloseCorners(edges, shifted, minTurnSin);
-        return [.. shifted.Select((edge, index) => outer[index] with { Edge = edge })];
+        return shifted;
     }
 
     // Стена-кандидат грани: направление, длина и полутолщина считаются один раз на прогон, не на сторону.
@@ -99,12 +98,6 @@ internal static class PerimeterEdgeOuterFace
 
         XYZ direction = delta / length;
         XYZ perpendicular = XYZ.BasisZ.CrossProduct(direction);
-        if (perpendicular.IsZeroLength())
-        {
-            return new OuterEdge(edge, XYZ.Zero);
-        }
-
-        perpendicular = perpendicular.Normalize();
         XYZ outward = ResolveOutward(edge.Start, edge.End, perpendicular, side);
         if (OuterFaceShift(edge.Start, edge.End, direction, outward, walls, maxPerpendicularGap) is not double shift)
         {
@@ -200,7 +193,7 @@ internal static class PerimeterEdgeOuterFace
     // Сдвиг развёл общие углы: соседи (совпадавшие концы ДО сдвига) дотягиваются до пересечения.
     private static void CloseCorners(
         IReadOnlyList<WallContourEdge> original,
-        List<WallContourEdge> shifted,
+        List<OuterEdge> shifted,
         double minTurnSin)
     {
         for (int i = 0; i < original.Count; i++)
@@ -214,7 +207,7 @@ internal static class PerimeterEdgeOuterFace
 
     private static void TryJoinPair(
         IReadOnlyList<WallContourEdge> original,
-        List<WallContourEdge> shifted,
+        List<OuterEdge> shifted,
         int first,
         int second,
         double minTurnSin)
@@ -230,13 +223,13 @@ internal static class PerimeterEdgeOuterFace
                     continue;
                 }
 
-                if (Intersect(shifted[first], shifted[second], minTurnSin) is not XYZ corner)
+                if (Intersect(shifted[first].Edge, shifted[second].Edge, minTurnSin) is not XYZ corner)
                 {
                     continue;
                 }
 
-                shifted[first] = WithTip(shifted[first], a, corner);
-                shifted[second] = WithTip(shifted[second], b, corner);
+                shifted[first] = shifted[first] with { Edge = WithTip(shifted[first].Edge, a, corner) };
+                shifted[second] = shifted[second] with { Edge = WithTip(shifted[second].Edge, b, corner) };
                 return;
             }
         }

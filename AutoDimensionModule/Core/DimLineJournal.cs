@@ -152,7 +152,7 @@ internal static class DimLineJournal
         DimLine line,
         DebugLineHelper.PlanDebugLineAppearance appearance)
     {
-        XYZ facing = line.OutwardNormal.IsZeroLength() ? line.Perpendicular.Negate() : line.OutwardNormal;
+        XYZ facing = line.IsPerimeter ? line.OutwardNormal : line.Perpendicular.Negate();
         if (facing.IsZeroLength())
         {
             return;
