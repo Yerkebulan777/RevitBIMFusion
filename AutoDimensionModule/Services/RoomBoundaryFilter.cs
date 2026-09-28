@@ -31,9 +31,9 @@ internal static class RoomBoundaryFilter
     private static List<DimLine> Keep(IReadOnlyList<DimLine> lines, Func<DimLine, bool> keep) => [.. lines.Where(keep)];
 
     // Отверстия первыми: снятая дыра не должна потом выиграть пару стены.
-    public static List<DimLine> DropOpposite(IReadOnlyList<DimLine> lines)
+    public static List<DimLine> DropOpposite(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
-        lines = MergeOppositeContinuations(lines);
+        lines = MergeOppositeContinuations(lines, walls);
         LineFacts[] facts = Snapshot(lines);
         var drop = new bool[facts.Length];
         Dictionary<ElementId, List<int>> byBoundaryElement = BuildBoundaryElementIndex(facts);
@@ -58,12 +58,14 @@ internal static class RoomBoundaryFilter
         return Kept(facts, drop);
     }
 
-    private static List<DimLine> MergeOppositeContinuations(IReadOnlyList<DimLine> lines)
+    // Ось — самая дальняя по нормали рамы. Склейка только при WallGapMm новой оси ≥ MergeMinWallGapMm.
+    private static List<DimLine> MergeOppositeContinuations(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
         => RoomLineMerger.MergeGreedy(
             lines,
             UnitManager.MmToFoot(Math.Max(DimensionThresholds.HoleCollinearMergeGap, DimensionThresholds.OppositeCollinearPerpMm)),
-            IsOppositeContinuation,
-            RoomLineMerger.MergeMidline);
+            (left, right) => IsOppositeContinuation(left, right)
+                && RoomLineMerger.HasMergeWallGap(RoomLineMerger.FarthestSpan(left, right), walls),
+            (left, right) => RoomHolePairResolver.Measure(RoomLineMerger.MergeFarthest(left, right), walls));
 
     private static bool IsOppositeContinuation(DimLine left, DimLine right)
     {
