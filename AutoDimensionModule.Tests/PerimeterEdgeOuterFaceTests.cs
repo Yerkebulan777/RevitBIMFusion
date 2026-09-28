@@ -17,14 +17,7 @@ public class PerimeterEdgeOuterFaceTests
         WallContourSourceSegment cladding = HorizontalWall(1, 0, 12, y: 0.4, width: 0.05);
         WallContourSourceSegment core = HorizontalWall(2, 0, 8, y: 0, width: 0.4);
 
-        WallContourEdge shifted = Assert.Single(PerimeterEdgeOuterFace.Apply(
-            [edge],
-            [cladding, core],
-            floodGrid: null,
-            MaxPerp,
-            minTurnSin: 0.5,
-            MinWidth,
-            MinLength));
+        WallContourEdge shifted = Shift(edge, cladding, core);
 
         Assert.Equal(0.2, shifted.Start.Y, 3);
         Assert.Equal(0.2, shifted.End.Y, 3);
@@ -37,14 +30,7 @@ public class PerimeterEdgeOuterFaceTests
         WallContourSourceSegment innerLong = HorizontalWall(1, 0, 10, y: 0, width: 0.4);
         WallContourSourceSegment outerShort = HorizontalWall(2, 0, 4, y: 1, width: 0.4);
 
-        WallContourEdge shifted = Assert.Single(PerimeterEdgeOuterFace.Apply(
-            [edge],
-            [innerLong, outerShort],
-            floodGrid: null,
-            MaxPerp,
-            minTurnSin: 0.5,
-            MinWidth,
-            MinLength));
+        WallContourEdge shifted = Shift(edge, innerLong, outerShort);
 
         Assert.Equal(1.2, shifted.Start.Y, 3);
         Assert.Equal(1.2, shifted.End.Y, 3);
@@ -57,14 +43,7 @@ public class PerimeterEdgeOuterFaceTests
         WallContourSourceSegment innerLong = HorizontalWall(1, 0, 10, y: 0, width: 0.4);
         WallContourSourceSegment outerStub = HorizontalWall(2, 0, 2, y: 1, width: 0.4);
 
-        WallContourEdge shifted = Assert.Single(PerimeterEdgeOuterFace.Apply(
-            [edge],
-            [innerLong, outerStub],
-            floodGrid: null,
-            MaxPerp,
-            minTurnSin: 0.5,
-            MinWidth,
-            MinLength));
+        WallContourEdge shifted = Shift(edge, innerLong, outerStub);
 
         Assert.Equal(0.2, shifted.Start.Y, 3);
     }
@@ -76,14 +55,7 @@ public class PerimeterEdgeOuterFaceTests
         WallContourSourceSegment inner = HorizontalWall(1, 0, 3, y: 0, width: 0.4);
         WallContourSourceSegment outer = HorizontalWall(2, 0, 2, y: 1, width: 0.4);
 
-        WallContourEdge shifted = Assert.Single(PerimeterEdgeOuterFace.Apply(
-            [edge],
-            [inner, outer],
-            floodGrid: null,
-            MaxPerp,
-            minTurnSin: 0.5,
-            MinWidth,
-            MinLength));
+        WallContourEdge shifted = Shift(edge, inner, outer);
 
         Assert.Equal(0.2, shifted.Start.Y, 3);
     }
@@ -95,14 +67,7 @@ public class PerimeterEdgeOuterFaceTests
         WallContourSourceSegment own = HorizontalWall(1, 0, 10, y: 0, width: 0.4);
         WallContourSourceSegment nextStep = HorizontalWall(2, 10, 14, y: 1, width: 0.4);
 
-        WallContourEdge shifted = Assert.Single(PerimeterEdgeOuterFace.Apply(
-            [edge],
-            [own, nextStep],
-            floodGrid: null,
-            MaxPerp,
-            minTurnSin: 0.5,
-            MinWidth,
-            MinLength));
+        WallContourEdge shifted = Shift(edge, own, nextStep);
 
         Assert.Equal(0.2, shifted.Start.Y, 3);
     }
@@ -114,17 +79,13 @@ public class PerimeterEdgeOuterFaceTests
         WallContourSourceSegment inner = HorizontalWall(1, 0, 10, y: 0, width: 0.2);
         WallContourSourceSegment outer = HorizontalWall(2, 0, 10, y: 0.5, width: 0.2);
 
-        WallContourEdge shifted = Assert.Single(PerimeterEdgeOuterFace.Apply(
-            [edge],
-            [inner, outer],
-            floodGrid: null,
-            MaxPerp,
-            minTurnSin: 0.5,
-            MinWidth,
-            MinLength));
+        WallContourEdge shifted = Shift(edge, inner, outer);
 
         Assert.Equal(0.6, shifted.Start.Y, 3);
     }
+
+    private static WallContourEdge Shift(WallContourEdge edge, params WallContourSourceSegment[] walls) =>
+        Assert.Single(PerimeterEdgeOuterFace.Apply([edge], walls, floodGrid: null, MaxPerp, minTurnSin: 0.5, MinWidth, MinLength));
 
     private static WallContourEdge HorizontalEdge(double x0, double x1, double y) =>
         new(new XYZ(x0, y, 0), new XYZ(x1, y, 0), WallContourEdgeKind.Wall, 1, new XYZ(1, 0, 0));

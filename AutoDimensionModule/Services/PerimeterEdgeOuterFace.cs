@@ -89,8 +89,8 @@ internal static class PerimeterEdgeOuterFace
         double minWallLength,
         out double shift)
     {
-        double outermostFace = double.NegativeInfinity;
-        double longestFace = double.NegativeInfinity;
+        double? outermostFace = null;
+        double? longestFace = null;
         double longestLength = 0;
 
         foreach (WallContourSourceSegment segment in wallSegments)
@@ -121,7 +121,7 @@ internal static class PerimeterEdgeOuterFace
             double face = (segment.Start - origin).DotProduct(outward) + (segment.Width * 0.5);
             if (segmentLength >= minWallLength - Tolerance)
             {
-                outermostFace = Math.Max(outermostFace, face);
+                outermostFace = Math.Max(outermostFace ?? face, face);
             }
 
             bool longer = segmentLength > longestLength + Tolerance;
@@ -133,8 +133,8 @@ internal static class PerimeterEdgeOuterFace
             }
         }
 
-        shift = double.IsNegativeInfinity(outermostFace) ? longestFace : outermostFace;
-        return !double.IsNegativeInfinity(shift);
+        shift = outermostFace ?? longestFace ?? 0;
+        return longestFace.HasValue;
     }
 
     // Δperp обоих концов ≤ порога и перекрытие вдоль оси ненулевой длины: стена, лишь касающаяся
@@ -147,22 +147,20 @@ internal static class PerimeterEdgeOuterFace
         XYZ segmentEnd,
         double maxPerpendicularGap)
     {
-        XYZ deltaStart = segmentStart - origin;
-        XYZ deltaEnd = segmentEnd - origin;
-
-        double startGap = Math.Abs(PlanarMath.CrossZ(deltaStart, direction));
-        double endGap = Math.Abs(PlanarMath.CrossZ(deltaEnd, direction));
+        double startGap = Math.Abs(PlanarMath.CrossZ(segmentStart - origin, direction));
+        double endGap = Math.Abs(PlanarMath.CrossZ(segmentEnd - origin, direction));
         if (Math.Max(startGap, endGap) > maxPerpendicularGap + Tolerance)
         {
             return false;
         }
 
-        double alongStart = deltaStart.DotProduct(direction);
-        double alongEnd = deltaEnd.DotProduct(direction);
-        double alongMin = Math.Min(alongStart, alongEnd);
-        double alongMax = Math.Max(alongStart, alongEnd);
-
-        return Math.Min(alongMax, length) - Math.Max(alongMin, 0) > Tolerance;
+        return PlanarMath.SegmentsHaveAlongOverlap(
+            segmentStart,
+            segmentEnd,
+            origin,
+            origin + (direction * length),
+            direction,
+            Tolerance);
     }
 
     private static XYZ ResolveOutward(
