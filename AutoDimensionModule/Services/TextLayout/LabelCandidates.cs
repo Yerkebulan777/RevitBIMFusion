@@ -6,17 +6,18 @@ internal static class LabelCandidates
 {
     private readonly record struct Slot(int Row, int Step, int Sign, int Side);
 
-    // WHY: OffLine (ряд > 0) раньше OutOfRoom — LineShort сперва вдоль размерной линии, даже если сдвиг выводит из помещения.
+    // WHY: OutOfRoom первым — текст остаётся в помещении своего сегмента: место внутри (с любой стороны, на линии или в ряду)
+    // раньше любого места снаружи. Внутри одной группы — своя сторона, затем у LineShort линия (OffLine) раньше рядов.
     // У RowShort все места в рядах, у обратной стороны порядок решает OppositeSide — OffLine для них не различает.
     // LineStep — шаг на самой линии (ряд 0, в рядах 0): ближний шаг раньше направления, с обеих сторон — ближайший свободный,
     // направление решает ничью. Шаг, а не Distance: сдвиги ← и → равны лишь с точностью до округления.
-    private readonly record struct SlotScore(int OppositeSide, int OffLine, int OutOfRoom, int Row, int LineStep, int AgainstPreferred, double Distance, double LeaderLength, double AlongShift, string CandidateKey) : IComparable<SlotScore>
+    private readonly record struct SlotScore(int OutOfRoom, int OppositeSide, int OffLine, int Row, int LineStep, int AgainstPreferred, double Distance, double LeaderLength, double AlongShift, string CandidateKey) : IComparable<SlotScore>
     {
         internal static SlotScore Of(int side, int outOfRoom, int row, int step, int againstPreferred, double distance, double leaderLength, double alongShift, string candidateKey) =>
             new(
+                outOfRoom,
                 side < 0 ? 1 : 0,
                 row > 0 ? 1 : 0,
-                outOfRoom,
                 row,
                 row == 0 ? step : 0,
                 againstPreferred,
@@ -27,8 +28,8 @@ internal static class LabelCandidates
 
         public int CompareTo(SlotScore other)
         {
-            int order = (OppositeSide, OffLine, OutOfRoom, Row, LineStep, AgainstPreferred, Distance, LeaderLength, AlongShift)
-                .CompareTo((other.OppositeSide, other.OffLine, other.OutOfRoom, other.Row, other.LineStep, other.AgainstPreferred, other.Distance, other.LeaderLength, other.AlongShift));
+            int order = (OutOfRoom, OppositeSide, OffLine, Row, LineStep, AgainstPreferred, Distance, LeaderLength, AlongShift)
+                .CompareTo((other.OutOfRoom, other.OppositeSide, other.OffLine, other.Row, other.LineStep, other.AgainstPreferred, other.Distance, other.LeaderLength, other.AlongShift));
             return order != 0 ? order : string.CompareOrdinal(CandidateKey, other.CandidateKey);
         }
     }

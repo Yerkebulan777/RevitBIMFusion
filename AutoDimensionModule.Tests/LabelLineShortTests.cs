@@ -43,14 +43,13 @@ public sealed class LabelLineShortTests
     }
 
     [Fact]
-    public void ChainEndLeavesTheRoomAlongBeforeRaisingInside()
+    public void ChainEndRaisesInsideTheRoomBeforeLeavingItAlong()
     {
         LayoutLabel end = Short(1, 0.7, 1) with { StaysInRoom = point => point.X > 0.7 && point.Y > 0.1 };
         LabelLayoutResult result = Run([Short(0, 0, 0), end]);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(0, result.Placements[1]!.Row);
-        Assert.True(result.Placements[1]!.AlongShift > 0);
-        Assert.Equal(1, result.Placements[1]!.OutOfRoom);
+        Assert.True(result.Placements[1]!.Row >= 1);
+        Assert.Equal(0, result.Placements[1]!.OutOfRoom);
     }
 
     [Fact]

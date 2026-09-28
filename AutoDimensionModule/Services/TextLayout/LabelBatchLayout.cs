@@ -140,26 +140,43 @@ internal static class LabelBatchLayout
             return;
         }
 
+        // Места идут от помещения наружу (OutOfRoom первым): столбик в помещении → свои в помещении → столбик снаружи →
+        // свои снаружи. Без помещения OutOfRoom всегда 0 — столбик, затем свои.
         var rejected = new List<LabelBox>(8);
         batch.ObstacleRejected[i] = rejected;
-        if (TryStackOnColumn(batch, i, placed, rejected))
+        if (TryStackOnColumn(batch, i, placed, rejected, outOfRoom: 0))
         {
             return;
         }
 
+        bool columnOutside = false;
         foreach (LabelCandidate candidate in LabelCandidates.Enumerate(
             batch.Labels[i],
             batch.Roles[i],
             batch.Created[i]).Take(LabelLayoutConfig.MaxCandidatesPerLabel))
         {
+            if (candidate.OutOfRoom != 0 && !columnOutside)
+            {
+                columnOutside = true;
+                if (TryStackOnColumn(batch, i, placed, rejected, outOfRoom: 1))
+                {
+                    return;
+                }
+            }
+
             if (TryAccept(batch, i, candidate, placed, rejected))
             {
                 return;
             }
         }
+
+        if (!columnOutside)
+        {
+            TryStackOnColumn(batch, i, placed, rejected, outOfRoom: 1);
+        }
     }
 
-    private static bool TryStackOnColumn(Batch batch, int i, PlanXyIndex placed, List<LabelBox> rejected)
+    private static bool TryStackOnColumn(Batch batch, int i, PlanXyIndex placed, List<LabelBox> rejected, int outOfRoom)
     {
         int group = batch.Roles[i].StackGroupId;
         if (group == 0 || !batch.StackColumns.TryGetValue(group, out StackColumn column))
@@ -170,7 +187,8 @@ internal static class LabelBatchLayout
         LayoutLabel label = batch.Labels[i];
         for (int row = column.MaxRow + 1; row <= LabelLayoutConfig.MaxRows; row++)
         {
-            if (TryAccept(batch, i, LabelCandidates.ColumnCandidate(label, column.Locked, row), placed, rejected))
+            LabelCandidate candidate = LabelCandidates.ColumnCandidate(label, column.Locked, row);
+            if (candidate.OutOfRoom == outOfRoom && TryAccept(batch, i, candidate, placed, rejected))
             {
                 return true;
             }
