@@ -6,7 +6,7 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 // Периметральные рёбра — на наружную грань ДО сбора Id: сторона встаёт на наружную грань
-// самой длинной параллельной стены не тоньше порога (тоньше — обшивка и грань не задаёт).
+// самой крайней наружу параллельной стены не тоньше порога (тоньше — обшивка и грань не задаёт).
 // Затем углы дотягиваются до точки пересечения. Знак «наружу» — flood-grid, fallback — центроид.
 internal static class PerimeterEdgeOuterFace
 {
@@ -37,9 +37,8 @@ internal static class PerimeterEdgeOuterFace
         return shifted;
     }
 
-    // Грань — у самой длинной параллельной стены не тоньше порога. При равной длине берётся та,
-    // чья наружная грань дальше наружу. Сдвиг от оси стороны до этой грани, не половина толщины
-    // от смешанной оси.
+    // Грань — самая дальняя наружу среди параллельных стен не тоньше порога, перекрывающих
+    // сторону. Сдвиг от оси стороны до этой грани, не половина толщины от смешанной оси.
     private static WallContourEdge ShiftToOuterFace(
         WallContourEdge edge,
         IReadOnlyList<WallContourSourceSegment> wallSegments,
@@ -85,10 +84,7 @@ internal static class PerimeterEdgeOuterFace
         double minWallWidth,
         out double shift)
     {
-        shift = 0;
-        double bestLength = 0;
-        double bestFace = double.NegativeInfinity;
-        bool found = false;
+        shift = double.NegativeInfinity;
 
         foreach (WallContourSourceSegment segment in wallSegments)
         {
@@ -116,21 +112,14 @@ internal static class PerimeterEdgeOuterFace
             }
 
             double face = (segment.Start - origin).DotProduct(outward) + (segment.Width * 0.5);
-            bool longer = segmentLength > bestLength + Tolerance;
-            bool sameLengthFurtherOut = !longer && segmentLength >= bestLength - Tolerance && face > bestFace;
-            if (!found || longer || sameLengthFurtherOut)
-            {
-                found = true;
-                bestLength = segmentLength;
-                bestFace = face;
-                shift = face;
-            }
+            shift = Math.Max(shift, face);
         }
 
-        return found;
+        return !double.IsNegativeInfinity(shift);
     }
 
-    // Δperp обоих концов ≤ порога и перекрытие вдоль оси, включая концы.
+    // Δperp обоих концов ≤ порога и перекрытие вдоль оси ненулевой длины: стена, лишь касающаяся
+    // конца стороны, грань не задаёт (иначе соседний уступ фасада выносит всю сторону).
     private static bool Overlaps(
         XYZ origin,
         XYZ direction,
@@ -154,7 +143,7 @@ internal static class PerimeterEdgeOuterFace
         double alongMin = Math.Min(alongStart, alongEnd);
         double alongMax = Math.Max(alongStart, alongEnd);
 
-        return alongMax >= -Tolerance && alongMin <= length + Tolerance;
+        return Math.Min(alongMax, length) - Math.Max(alongMin, 0) > Tolerance;
     }
 
     private static XYZ ResolveOutward(

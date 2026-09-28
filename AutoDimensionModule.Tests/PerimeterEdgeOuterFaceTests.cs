@@ -10,7 +10,7 @@ public class PerimeterEdgeOuterFaceTests
     private const double MaxPerp = 2.0;
 
     [Fact]
-    public void ContourSitsOnOuterFaceOfLongestWallAtLeastMinWidth()
+    public void ThinCladdingDoesNotSetTheFace()
     {
         WallContourEdge edge = HorizontalEdge(0, 10, y: 0);
         WallContourSourceSegment cladding = HorizontalWall(1, 0, 12, y: 0.4, width: 0.05);
@@ -29,7 +29,7 @@ public class PerimeterEdgeOuterFaceTests
     }
 
     [Fact]
-    public void LongerWallWinsOverShorterWallFurtherOut()
+    public void OutermostWallWinsOverLongerInnerWall()
     {
         WallContourEdge edge = HorizontalEdge(0, 10, y: 0);
         WallContourSourceSegment innerLong = HorizontalWall(1, 0, 10, y: 0, width: 0.4);
@@ -43,11 +43,30 @@ public class PerimeterEdgeOuterFaceTests
             minTurnSin: 0.5,
             MinWidth));
 
+        Assert.Equal(1.2, shifted.Start.Y, 3);
+        Assert.Equal(1.2, shifted.End.Y, 3);
+    }
+
+    [Fact]
+    public void WallTouchingOnlyTheEdgeTipDoesNotSetTheFace()
+    {
+        WallContourEdge edge = HorizontalEdge(0, 10, y: 0);
+        WallContourSourceSegment own = HorizontalWall(1, 0, 10, y: 0, width: 0.4);
+        WallContourSourceSegment nextStep = HorizontalWall(2, 10, 14, y: 1, width: 0.4);
+
+        WallContourEdge shifted = Assert.Single(PerimeterEdgeOuterFace.Apply(
+            [edge],
+            [own, nextStep],
+            floodGrid: null,
+            MaxPerp,
+            minTurnSin: 0.5,
+            MinWidth));
+
         Assert.Equal(0.2, shifted.Start.Y, 3);
     }
 
     [Fact]
-    public void EqualLengthTakesTheFurtherOuterFace()
+    public void ParallelLayersTakeTheFurtherOuterFace()
     {
         WallContourEdge edge = HorizontalEdge(0, 10, y: 0);
         WallContourSourceSegment inner = HorizontalWall(1, 0, 10, y: 0, width: 0.2);
