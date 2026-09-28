@@ -8,7 +8,7 @@
 |---|---|
 | **01 Контур** | `PerimeterContour` — наружная грань |
 | **02 Периметр** | `PerimeterContourOffset` — отступ 1000 мм |
-| **03 Отделка** | `RoomOffsetLineBuilder.Build` |
+| **03 Отделка** | `RoomOffsetLineBuilder.Build` — хорда с 1500 мм делится на части около 1000 мм, вес линии лучший среди частей |
 | **04 Разрыв** | `RoomFinishGapCloser.Close` |
 | **05 Склейка** | `MergeInsideRoom` |
 | **06 Сдвиг** | `ApplyOffset` |

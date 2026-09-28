@@ -8,17 +8,17 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomOffsetLineBuilder
 {
-    // Finish-линия на каждый сырой сегмент: inward-нормаль и оси без табличного сдвига.
+    // Finish-линия на каждую хорду: части длинной хорды остаются на одной линии.
     // Room — только для ResolveRoomSideNormal (полигон); на сегменте уже RoomRef.
     // Отсева здесь нет: любая дыра в ряду сегментов — разрыв контура, который merge
     // (along-gap 1000 мм) перекрывает не всегда. Невидимое на виде уже свёрнуто в вес Invisible
     // и срезается по длине.
     public static List<DimLine> Build(
-        IReadOnlyList<RoomBoundarySegment> boundaries,
+        IReadOnlyList<IReadOnlyList<RoomBoundarySegment>> chords,
         Room room,
         double cutZ)
     {
-        return [.. boundaries.Select(boundary => BuildFinishLine(boundary, room, cutZ)).OfType<DimLine>()];
+        return [.. chords.Select(chord => BuildFinishLine(chord, room, cutZ))];
     }
 
     // Поправка читает зазор до сдвига. На линии остаётся зазор уже сдвинутой оси.
@@ -46,20 +46,15 @@ internal static class RoomOffsetLineBuilder
             + DimensionThresholds.ResolveRoomOffsetGapCorrectionMm(line.WallGapMm);
     }
 
-    private static DimLine? BuildFinishLine(
-        RoomBoundarySegment boundary,
+    private static DimLine BuildFinishLine(
+        IReadOnlyList<RoomBoundarySegment> pieces,
         Room room,
         double cutZ)
     {
-        Line finish = boundary.Segment;
+        Line finish = Line.CreateBound(pieces[0].Segment.GetEndPoint(0), pieces[^1].Segment.GetEndPoint(1));
 
         XYZ startPoint = finish.GetEndPoint(0);
         XYZ endPoint = finish.GetEndPoint(1);
-        XYZ span = endPoint - startPoint;
-        if (span.IsZeroLength())
-        {
-            return null;
-        }
 
         XYZ roomSideNormal = GeometryHelper.ResolveRoomSideNormal(
             finish,
@@ -98,7 +93,7 @@ internal static class RoomOffsetLineBuilder
             Math.Min(alongStart, alongEnd),
             Math.Max(alongStart, alongEnd),
             perpOffset,
-            [boundary])
+            pieces)
         {
             TraceId = DimLineJournal.NextId(),
         };

@@ -19,7 +19,7 @@ internal static class RoomBoundaryCollector
         public readonly double CutElevation = cutElevation;
         public readonly DimStepState[] Steps = steps;
 
-        public readonly List<RoomBoundarySegment> Segments = new(100);
+        public readonly List<List<RoomBoundarySegment>> Chords = new(100);
         public readonly List<DimLine> Finish = new(100);
         public readonly Dictionary<DimStep, List<DimLine>> ByStep = [];
         public readonly List<DimLine> Result = new(100);
@@ -84,10 +84,10 @@ internal static class RoomBoundaryCollector
 
     private static void CollectOneRoom(CollectState state, Room room, SpatialElementBoundaryOptions boundaryOptions)
     {
-        state.Segments.Clear();
+        state.Chords.Clear();
         ProcessRoom(state, room, boundaryOptions);
 
-        List<DimLine> lines = RoomOffsetLineBuilder.Build(state.Segments, room, state.CutElevation);
+        List<DimLine> lines = RoomOffsetLineBuilder.Build(state.Chords, room, state.CutElevation);
         state.Finish.AddRange(lines);
         foreach (DimStepState step in state.Steps)
         {
@@ -116,8 +116,8 @@ internal static class RoomBoundaryCollector
 
     // Обход IFC-петель: (0) закрытие разрывов (вставка / угол / середина) до ElementId;
     // (1) тесселляция + полигон (площадь → внешний = max |area|); RegisterRoomPolygon;
-    // (2) квадрат 150×150 мм на секущей плана (View Range Cut Plane), центр = середина
-    // → видимый элемент OST_Walls / OST_StructuralColumns (кэш прогона).
+    // (2) хорда длиннее FinishProbeStepMm делится на равные части. Квадрат 150×150 мм
+    // на секущей — в середине каждой части. Вес линии — лучший среди частей.
     // Без ElementId → Invisible. Короткие хорды доходят до склейки; отсев длины — после неё.
     private static void ProcessRoom(CollectState state, Room room, SpatialElementBoundaryOptions boundaryOptions)
     {
@@ -127,18 +127,18 @@ internal static class RoomBoundaryCollector
 
         IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, boundaryOptions, cleanCurves: true) ?? Array.Empty<CurveLoop>();
 
-        var loopBuffers = new List<(List<(IList<XYZ> Points, XYZ Midpoint)> Curves, List<XYZ> Polygon, double AbsArea)>(curveLoops.Count);
+        var loopBuffers = new List<(List<IList<XYZ>> Curves, List<XYZ> Polygon, double AbsArea)>(curveLoops.Count);
 
         foreach (CurveLoop curveLoop in curveLoops)
         {
             var polygon = new List<XYZ>();
-            var curves = new List<(IList<XYZ> Points, XYZ Midpoint)>();
+            var curves = new List<IList<XYZ>>();
 
             foreach (Curve curve in CloseIfcLoop(curveLoop, state.CutElevation))
             {
                 IList<XYZ> points = curve.Tessellate();
                 AppendPolygonPoints(points, polygon);
-                curves.Add((points, curve.Evaluate(0.5, true)));
+                curves.Add(points);
             }
 
             double absArea = AbsPolygonArea(polygon);
@@ -169,20 +169,59 @@ internal static class RoomBoundaryCollector
 
         for (int idx = 0; idx < loopBuffers.Count; idx++)
         {
-            (List<(IList<XYZ> Points, XYZ Midpoint)> curves, _, _) = loopBuffers[idx];
+            List<IList<XYZ>> curves = loopBuffers[idx].Curves;
 
             bool isHole = idx != outerIndex;
 
-            for (int curveIndex = 0; curveIndex < curves.Count; curveIndex++)
+            foreach (IList<XYZ> points in curves)
             {
-                (IList<XYZ> points, XYZ midpoint) = curves[curveIndex];
-                ElementId resolvedId = state.Probe.Resolve(midpoint, points);
-                BoundaryWeight weight = ResolveWeight(state, resolvedId, isHole);
-
-                // 03 DIM Finish показывает грань как есть — отсева по видимости и длине на сборе нет.
-                AddSegments(roomRef, resolvedId, weight, points, minChord, state.Segments);
+                for (int pointIndex = 0; pointIndex < points.Count - 1; pointIndex++)
+                {
+                    List<RoomBoundarySegment> pieces = ProbeChord(
+                        state, roomRef, points[pointIndex], points[pointIndex + 1], isHole, minChord);
+                    if (pieces.Count > 0)
+                    {
+                        state.Chords.Add(pieces);
+                    }
+                }
             }
         }
+    }
+
+    // Одна хорда — одна линия. Части несут свои ElementId; вес линии берёт лучший.
+    private static List<RoomBoundarySegment> ProbeChord(
+        CollectState state,
+        RoomRef room,
+        XYZ start,
+        XYZ end,
+        bool isHole,
+        double minChord)
+    {
+        double lengthFt = start.DistanceTo(end);
+        if (lengthFt < minChord)
+        {
+            return [];
+        }
+
+        int count = DimensionThresholds.FinishProbePieceCount(
+            UnitManager.FootToMm(lengthFt),
+            DimensionThresholds.FinishProbeStepMm);
+        var pieces = new List<RoomBoundarySegment>(count);
+        XYZ delta = end - start;
+        for (int index = 0; index < count; index++)
+        {
+            XYZ pieceStart = start + (delta * (index / (double)count));
+            XYZ pieceEnd = start + (delta * ((index + 1) / (double)count));
+            XYZ midpoint = (pieceStart + pieceEnd) * 0.5;
+            ElementId resolvedId = state.Probe.Resolve(midpoint, [pieceStart, pieceEnd]);
+            pieces.Add(new RoomBoundarySegment(
+                room,
+                resolvedId,
+                ResolveWeight(state, resolvedId, isHole),
+                Line.CreateBound(pieceStart, pieceEnd)));
+        }
+
+        return pieces;
     }
 
     // Дыра: разделитель → Invisible (иначе стал бы RoomHole); видим → RoomHole, иначе Invisible.
@@ -218,34 +257,6 @@ internal static class RoomBoundaryCollector
         }
     }
 
-
-    // Тесселированная кривая контура → линейные сегменты. Короче ShortCurveTolerance
-    // нельзя отдать в CreateBound; порог 100 мм здесь не применяется.
-    private static void AddSegments(
-        RoomRef room,
-        ElementId elementId,
-        BoundaryWeight weight,
-        IList<XYZ> points,
-        double minChord,
-        List<RoomBoundarySegment> segments)
-    {
-        for (int idx = 0; idx < points.Count - 1; idx++)
-        {
-            XYZ start = points[idx];
-            XYZ end = points[idx + 1];
-
-            if (start.DistanceTo(end) < minChord)
-            {
-                continue;
-            }
-
-            segments.Add(new RoomBoundarySegment(
-                room,
-                elementId,
-                weight,
-                Line.CreateBound(start, end)));
-        }
-    }
 
     private const double IfcLoopIntersectionEpsilon = 1e-7;
     private static readonly double _ifcConnectedFt = UnitManager.MmToFoot(0.5);

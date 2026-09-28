@@ -129,6 +129,7 @@ internal static class DimensionSettingsCatalog
 
         // 03 Finish
         new(nameof(DimensionThresholds.BoundaryIdPlanProbeSizeMm), "Пробник ElementId", Mm, [DimStep.Finish], "Сторона квадрата на секущей, по которому ищется стена или колонна границы.") { Min = 1 },
+        new(nameof(DimensionThresholds.FinishProbeStepMm), "Шаг пробника вдоль грани", Mm, [DimStep.Finish], "Длинная грань делится на равные части около этой длины. Квадрат — в середине каждой части.") { Min = 1 },
         new(nameof(DimensionThresholds.IfcLoopGapMm), "Разрыв IFC-петли", Mm, [DimStep.Finish], "Больше порога — вставить ребро; меньше — коллинеарные на середину зазора."),
         new(nameof(DimensionThresholds.IfcLoopCollinearPerpMm), "Коллинеарность рёбер IFC", Mm, [DimStep.Finish], "Max |Δperp| соседних рёбер, чтобы считать их коллинеарными."),
         new(nameof(DimensionThresholds.RoomInteriorStepMm), "Шаг поиска точки внутри", Mm, [DimStep.Finish], "Шаг пробы стороны помещения.") { Min = 1 },

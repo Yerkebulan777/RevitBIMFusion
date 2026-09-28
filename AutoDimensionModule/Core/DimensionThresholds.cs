@@ -88,9 +88,23 @@ internal static class DimensionThresholds
     // Концы соседних сегментов ближе порога — один угол: общая точка переживает round-trip.
     // Периметр (PerimeterEdgeOuterFace) и стыки Id помещений (DimensionLineIds).
     public const double CornerJoinMm = 1.0;
-    // Сторона квадратного пробника ElementId в плане. Центр = середина IFC-сегмента,
+    // Сторона квадратного пробника ElementId в плане. Центр = середина части хорды,
     // Z = секущая Cut Plane. Хосты — Walls / Columns активного вида.
     public static double BoundaryIdPlanProbeSizeMm { get; set; } = 150.0;
+    // Длинная хорда IFC делится на равные части около этой длины. Квадрат — в середине каждой.
+    // При 1000 мм грань длиннее 1500 мм — уже две части.
+    public static double FinishProbeStepMm { get; set; } = 1000.0;
+
+    // До шага — одна часть. С полутора шагов — две, дальше длина части ближе всего к шагу.
+    internal static int FinishProbePieceCount(double lengthMm, double stepMm)
+    {
+        if (stepMm <= 0 || lengthMm <= stepMm)
+        {
+            return 1;
+        }
+
+        return (int)Math.Round(lengthMm / stepMm, MidpointRounding.AwayFromZero);
+    }
     // После локальной склейки: линия короче или равная порогу снимается.
     // Влившийся в длинную линию кусок остаётся. Без ElementId → Invisible.
     public static double PreMergeMinSegmentLengthMm { get; set; } = 100.0;

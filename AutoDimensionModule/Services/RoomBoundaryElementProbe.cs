@@ -5,7 +5,7 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 // Axis-aligned квадрат BoundaryIdPlanProbeSizeMm в мировых XY на секущей Cut Plane,
-// центр = середина IFC-кривой.
+// центр = середина части хорды (FinishProbeStepMm).
 // Кандидаты стен/колонн активного вида — XY-сетка snapshot, затем тот же Outline.Intersects / дистанция.
 // Пересечение — нативный Outline.Intersects на общем слое cut ± 5 фут. Стена ещё параллельна либо перпендикулярна
 // IFC-сегменту.
