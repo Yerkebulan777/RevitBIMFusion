@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Models;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
@@ -120,5 +121,16 @@ public static class DimLineStyles
             CrossMerge => new Color(190, 0, 120),
             Text => new Color(0, 255, 0),
             _ => new Color(200, 0, 0),
+        };
+
+    // Снимок этапа задаёт слой. Цвет линии на всех снимках — вес.
+    internal static Color ColorOf(BoundaryWeight weight)
+        => weight switch
+        {
+            BoundaryWeight.Insulation => new Color(0, 90, 220),
+            BoundaryWeight.RoomHole => new Color(230, 120, 0),
+            BoundaryWeight.Brickwork => new Color(180, 40, 40),
+            BoundaryWeight.Auxiliary => new Color(0, 150, 70),
+            _ => new Color(150, 150, 150),
         };
 }

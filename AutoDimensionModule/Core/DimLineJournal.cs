@@ -82,8 +82,9 @@ internal static class DimLineJournal
                 ElementId? detailId = null;
                 if (geometry is not null)
                 {
-                    detailId = DebugLineHelper.TryDraw(doc, view, geometry, appearance);
-                    DrawDirectionMark(doc, view, geometry, line, appearance);
+                    OverrideGraphicSettings paint = Paint(line.Weight);
+                    detailId = DebugLineHelper.TryDraw(doc, view, geometry, paint, appearance.LineStyle);
+                    DrawDirectionMark(doc, view, geometry, line, paint, appearance.LineStyle);
                 }
 
                 string detail = " nodraw";
@@ -145,12 +146,18 @@ internal static class DimLineJournal
             ? detail.ToString()
             : match.Value;
 
+    private static OverrideGraphicSettings Paint(BoundaryWeight weight)
+        => new OverrideGraphicSettings()
+            .SetProjectionLineColor(DimLineStyles.ColorOf(weight))
+            .SetProjectionLineWeight(5);
+
     private static void DrawDirectionMark(
         Document doc,
         ViewPlan view,
         Line geometry,
         DimLine line,
-        DebugLineHelper.PlanDebugLineAppearance appearance)
+        OverrideGraphicSettings paint,
+        Element lineStyle)
     {
         XYZ normal = line.Perpendicular;
         if (normal.IsZeroLength())
@@ -160,7 +167,7 @@ internal static class DimLineJournal
 
         XYZ middle = (geometry.GetEndPoint(0) + geometry.GetEndPoint(1)) * 0.5;
         XYZ tip = middle + (normal.Normalize() * UnitManager.MmToFoot(DirectionMarkMm));
-        _ = DebugLineHelper.TryDraw(doc, view, Line.CreateBound(middle, tip), appearance);
+        _ = DebugLineHelper.TryDraw(doc, view, Line.CreateBound(middle, tip), paint, lineStyle);
     }
 
     private static Line? GeometryOf(DimLine line, string style)
