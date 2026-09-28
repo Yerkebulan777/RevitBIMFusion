@@ -45,6 +45,16 @@ rg "File\.Move|Context\.UiApplication|NET5_0_OR_GREATER|REVIT20" -g "*.cs"
 4. Правки WorkerBridge — сверка с `Docs/BimPluginContract.md` и XSD.
 5. Пользовательские изменения — [`CHANGELOG.md`](CHANGELOG.md) в `[Unreleased]`.
 
+## CI Runner
+
+По умолчанию `build.yml` идёт на облачном `windows-2022`. Чтобы гонять CI на своей машине:
+
+1. Установить .NET 8 SDK, .NET Framework 4.7 и 4.8 Developer Pack (targeting packs для R19/R23), Git, PowerShell 7 (`pwsh`).
+2. Settings → Actions → Runners → **New self-hosted runner** (Windows x64) — выполнить показанные команды; `.\config.cmd` с `--runasservice`, чтобы раннер жил без входа в систему.
+3. Settings → Secrets and variables → Actions → **Variables**: `CI_RUNNER` = `["self-hosted","windows"]`.
+
+Вернуть облако — удалить `CI_RUNNER`. Матрица R19/R23/R26 на одном раннере идёт последовательно. Раннер исполняет код из PR — не включать его для публичного репозитория или PR из форков.
+
 ## Release Versioning & Process
 
 SemVer 2.0.0 в [`Directory.Version.props`](Directory.Version.props) (`VersionPrefix` / `VersionSuffix` / `AssemblyVersion` / `FileVersion`).
