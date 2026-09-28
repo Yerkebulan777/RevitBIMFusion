@@ -149,8 +149,6 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.RoomOffsetDeltaMm), "Сдвиг: поправка малой / средней", Mm, [DimStep.Offset, DimStep.CrossMerge], "−поправка для малой комнаты, +поправка для средней."),
         new(nameof(DimensionThresholds.RoomOffsetSmallAreaM2), "Сдвиг: малая комната до", M2, [DimStep.Offset, DimStep.CrossMerge], "Изопериметрическая площадь, ниже которой сдвиг уменьшается."),
         new(nameof(DimensionThresholds.RoomOffsetMediumAreaM2), "Сдвиг: средняя комната от", M2, [DimStep.Offset, DimStep.CrossMerge], "Выше порога сдвиг растёт на поправку."),
-        new(nameof(DimensionThresholds.RoomOffsetLargeAreaM2), "Сдвиг: большая комната от", M2, [DimStep.Offset, DimStep.CrossMerge], "Выше порога действует поправка большой комнаты."),
-        new(nameof(DimensionThresholds.RoomOffsetLargeCorrectionMm), "Сдвиг: поправка большой", Mm, [DimStep.Offset, DimStep.CrossMerge], "Добавка к сдвигу для большой комнаты."),
 
         // 08 Weight
         new(nameof(DimensionThresholds.RoomHoleMinLengthMm), "Мин. длина: RoomHole", Mm, [DimStep.Weight], "Короче — линия снимается."),

@@ -154,10 +154,6 @@ internal static class DimensionThresholds
     public static double RoomOffsetSmallAreaM2 { get; set; } = 5.0;
     // Изопериметрическая площадь для поправки +50 мм.
     public static double RoomOffsetMediumAreaM2 { get; set; } = 10.0;
-    // Изопериметрическая площадь для поправки +100 мм.
-    public static double RoomOffsetLargeAreaM2 { get; set; } = 15.0;
-    // Поправка offset для площади больше 15 м².
-    public static double RoomOffsetLargeCorrectionMm { get; set; } = 100.0;
     // Шаг поиска точки внутри помещения.
     public static double RoomInteriorStepMm { get; set; } = 50.0;
     // Смещение тестовой точки от границы помещения.
@@ -173,10 +169,6 @@ internal static class DimensionThresholds
         if (isoperimetricAreaM2 < RoomOffsetSmallAreaM2)
         {
             correctionMm -= RoomOffsetDeltaMm;
-        }
-        else if (isoperimetricAreaM2 > RoomOffsetLargeAreaM2)
-        {
-            correctionMm += RoomOffsetLargeCorrectionMm;
         }
         else if (isoperimetricAreaM2 > RoomOffsetMediumAreaM2)
         {
