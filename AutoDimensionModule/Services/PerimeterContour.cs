@@ -18,6 +18,7 @@ internal static class PerimeterContour
     private static double MaxParallelStubSin => Math.Sin(DimensionThresholds.ContourParallelStubMaxDeg * Math.PI / 180.0);
     private static double ParallelMaxSin => Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
     private static double GuideMinWidth => UnitManager.MmToFoot(DimensionThresholds.PerimeterContourGuideMinWidthMm);
+    private static double GuideMinLength => UnitManager.MmToFoot(DimensionThresholds.PerimeterContourGuideMinLengthMm);
 
     internal static List<DimLine> Build(
         IReadOnlyList<WallContourSourceSegment> rawWallSegments,
@@ -80,7 +81,8 @@ internal static class PerimeterContour
             floodGrid,
             CollinearPerp,
             MinTurnSin,
-            GuideMinWidth);
+            GuideMinWidth,
+            GuideMinLength);
 
         // 4. Revit-линии валидных сторон контура.
         double elevation = hosts.CutElevation;

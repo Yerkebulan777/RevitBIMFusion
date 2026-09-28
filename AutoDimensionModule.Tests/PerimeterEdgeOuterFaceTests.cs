@@ -8,6 +8,7 @@ public class PerimeterEdgeOuterFaceTests
 {
     private const double MinWidth = 0.15;
     private const double MaxPerp = 2.0;
+    private const double MinLength = 1000 / 304.8;
 
     [Fact]
     public void ThinCladdingDoesNotSetTheFace()
@@ -22,7 +23,8 @@ public class PerimeterEdgeOuterFaceTests
             floodGrid: null,
             MaxPerp,
             minTurnSin: 0.5,
-            MinWidth));
+            MinWidth,
+            MinLength));
 
         Assert.Equal(0.2, shifted.Start.Y, 3);
         Assert.Equal(0.2, shifted.End.Y, 3);
@@ -41,10 +43,49 @@ public class PerimeterEdgeOuterFaceTests
             floodGrid: null,
             MaxPerp,
             minTurnSin: 0.5,
-            MinWidth));
+            MinWidth,
+            MinLength));
 
         Assert.Equal(1.2, shifted.Start.Y, 3);
         Assert.Equal(1.2, shifted.End.Y, 3);
+    }
+
+    [Fact]
+    public void OuterWallShorterThanMinLengthYieldsToLongerWall()
+    {
+        WallContourEdge edge = HorizontalEdge(0, 10, y: 0);
+        WallContourSourceSegment innerLong = HorizontalWall(1, 0, 10, y: 0, width: 0.4);
+        WallContourSourceSegment outerStub = HorizontalWall(2, 0, 2, y: 1, width: 0.4);
+
+        WallContourEdge shifted = Assert.Single(PerimeterEdgeOuterFace.Apply(
+            [edge],
+            [innerLong, outerStub],
+            floodGrid: null,
+            MaxPerp,
+            minTurnSin: 0.5,
+            MinWidth,
+            MinLength));
+
+        Assert.Equal(0.2, shifted.Start.Y, 3);
+    }
+
+    [Fact]
+    public void AllWallsShorterThanMinLengthTakeTheLongest()
+    {
+        WallContourEdge edge = HorizontalEdge(0, 3, y: 0);
+        WallContourSourceSegment inner = HorizontalWall(1, 0, 3, y: 0, width: 0.4);
+        WallContourSourceSegment outer = HorizontalWall(2, 0, 2, y: 1, width: 0.4);
+
+        WallContourEdge shifted = Assert.Single(PerimeterEdgeOuterFace.Apply(
+            [edge],
+            [inner, outer],
+            floodGrid: null,
+            MaxPerp,
+            minTurnSin: 0.5,
+            MinWidth,
+            MinLength));
+
+        Assert.Equal(0.2, shifted.Start.Y, 3);
     }
 
     [Fact]
@@ -60,7 +101,8 @@ public class PerimeterEdgeOuterFaceTests
             floodGrid: null,
             MaxPerp,
             minTurnSin: 0.5,
-            MinWidth));
+            MinWidth,
+            MinLength));
 
         Assert.Equal(0.2, shifted.Start.Y, 3);
     }
@@ -78,7 +120,8 @@ public class PerimeterEdgeOuterFaceTests
             floodGrid: null,
             MaxPerp,
             minTurnSin: 0.5,
-            MinWidth));
+            MinWidth,
+            MinLength));
 
         Assert.Equal(0.6, shifted.Start.Y, 3);
     }

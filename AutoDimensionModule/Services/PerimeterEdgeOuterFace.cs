@@ -6,7 +6,8 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 // Периметральные рёбра — на наружную грань ДО сбора Id: сторона встаёт на наружную грань
-// самой крайней наружу параллельной стены не тоньше порога (тоньше — обшивка и грань не задаёт).
+// самой крайней наружу параллельной стены не тоньше порога (тоньше — обшивка и грань не задаёт)
+// и не короче порога длины (все короче — самой длинной).
 // Затем углы дотягиваются до точки пересечения. Знак «наружу» — flood-grid, fallback — центроид.
 internal static class PerimeterEdgeOuterFace
 {
@@ -21,7 +22,8 @@ internal static class PerimeterEdgeOuterFace
         GridFloodFill? floodGrid,
         double maxPerpendicularGap,
         double minTurnSin,
-        double minWallWidth)
+        double minWallWidth,
+        double minWallLength)
     {
         if (edges is null || edges.Count == 0)
         {
@@ -31,21 +33,23 @@ internal static class PerimeterEdgeOuterFace
         XYZ centroid = Centroid(edges);
 
         List<WallContourEdge> shifted =
-            [.. edges.Select(edge => ShiftToOuterFace(edge, wallSegments, floodGrid, centroid, maxPerpendicularGap, minWallWidth))];
+            [.. edges.Select(edge => ShiftToOuterFace(edge, wallSegments, floodGrid, centroid, maxPerpendicularGap, minWallWidth, minWallLength))];
 
         CloseCorners(edges, shifted, minTurnSin);
         return shifted;
     }
 
     // Грань — самая дальняя наружу среди параллельных стен не тоньше порога, перекрывающих
-    // сторону. Сдвиг от оси стороны до этой грани, не половина толщины от смешанной оси.
+    // сторону и не короче порога длины. Все короче — грань самой длинной, при равной длине —
+    // дальше наружу. Сдвиг от оси стороны до этой грани, не половина толщины от смешанной оси.
     private static WallContourEdge ShiftToOuterFace(
         WallContourEdge edge,
         IReadOnlyList<WallContourSourceSegment> wallSegments,
         GridFloodFill? floodGrid,
         XYZ centroid,
         double maxPerpendicularGap,
-        double minWallWidth)
+        double minWallWidth,
+        double minWallLength)
     {
         XYZ delta = edge.End - edge.Start;
         double length = delta.GetLength();
@@ -65,7 +69,7 @@ internal static class PerimeterEdgeOuterFace
         XYZ midpoint = (edge.Start + edge.End) * 0.5;
         double probe = Math.Max(minWallWidth * 0.5, Tolerance);
         XYZ outward = ResolveOutward(midpoint, perpendicular, probe, centroid, floodGrid);
-        if (!TryOuterFaceShift(edge.Start, direction, length, outward, wallSegments, maxPerpendicularGap, minWallWidth, out double shift))
+        if (!TryOuterFaceShift(edge.Start, direction, length, outward, wallSegments, maxPerpendicularGap, minWallWidth, minWallLength, out double shift))
         {
             return edge;
         }
@@ -82,9 +86,12 @@ internal static class PerimeterEdgeOuterFace
         IReadOnlyList<WallContourSourceSegment> wallSegments,
         double maxPerpendicularGap,
         double minWallWidth,
+        double minWallLength,
         out double shift)
     {
-        shift = double.NegativeInfinity;
+        double outermostFace = double.NegativeInfinity;
+        double longestFace = double.NegativeInfinity;
+        double longestLength = 0;
 
         foreach (WallContourSourceSegment segment in wallSegments)
         {
@@ -112,9 +119,21 @@ internal static class PerimeterEdgeOuterFace
             }
 
             double face = (segment.Start - origin).DotProduct(outward) + (segment.Width * 0.5);
-            shift = Math.Max(shift, face);
+            if (segmentLength >= minWallLength - Tolerance)
+            {
+                outermostFace = Math.Max(outermostFace, face);
+            }
+
+            bool longer = segmentLength > longestLength + Tolerance;
+            bool sameLengthFurtherOut = segmentLength >= longestLength - Tolerance && face > longestFace;
+            if (longer || sameLengthFurtherOut)
+            {
+                longestLength = segmentLength;
+                longestFace = face;
+            }
         }
 
+        shift = double.IsNegativeInfinity(outermostFace) ? longestFace : outermostFace;
         return !double.IsNegativeInfinity(shift);
     }
 
