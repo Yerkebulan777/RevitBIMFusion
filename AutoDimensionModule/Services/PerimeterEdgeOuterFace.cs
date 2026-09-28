@@ -34,11 +34,8 @@ internal static class PerimeterEdgeOuterFace
         double probe = Math.Max(minWallWidth * 0.5, Tolerance);
         List<FaceWall> walls = FaceWalls(wallSegments, minWallWidth, minWallLength);
 
-        var shifted = new List<WallContourEdge>(edges.Count);
-        foreach (WallContourEdge edge in edges)
-        {
-            shifted.Add(ShiftToOuterFace(edge, walls, floodGrid, centroid, maxPerpendicularGap, probe));
-        }
+        List<WallContourEdge> shifted =
+            [.. edges.Select(edge => ShiftToOuterFace(edge, walls, floodGrid, centroid, maxPerpendicularGap, probe))];
 
         CloseCorners(edges, shifted, minTurnSin);
         return shifted;
@@ -103,7 +100,7 @@ internal static class PerimeterEdgeOuterFace
         perpendicular = perpendicular.Normalize();
         XYZ midpoint = (edge.Start + edge.End) * 0.5;
         XYZ outward = ResolveOutward(midpoint, perpendicular, probe, centroid, floodGrid);
-        if (OuterFaceShift(edge.Start, direction, length, outward, walls, maxPerpendicularGap) is not double shift)
+        if (OuterFaceShift(edge.Start, edge.End, direction, outward, walls, maxPerpendicularGap) is not double shift)
         {
             return edge;
         }
@@ -114,8 +111,8 @@ internal static class PerimeterEdgeOuterFace
 
     private static double? OuterFaceShift(
         XYZ origin,
+        XYZ end,
         XYZ direction,
-        double length,
         XYZ outward,
         List<FaceWall> walls,
         double maxPerpendicularGap)
@@ -127,7 +124,7 @@ internal static class PerimeterEdgeOuterFace
         foreach (FaceWall wall in walls)
         {
             if (Math.Abs(PlanarMath.CrossZ(direction, wall.Direction)) >= SegmentMergePredicate.AlmostEqualTolerance
-                || !Overlaps(origin, direction, length, wall.Start, wall.End, maxPerpendicularGap))
+                || !Overlaps(origin, end, direction, wall, maxPerpendicularGap))
             {
                 continue;
             }
@@ -154,26 +151,17 @@ internal static class PerimeterEdgeOuterFace
     // конца стороны, грань не задаёт (иначе соседний уступ фасада выносит всю сторону).
     private static bool Overlaps(
         XYZ origin,
+        XYZ end,
         XYZ direction,
-        double length,
-        XYZ segmentStart,
-        XYZ segmentEnd,
+        FaceWall wall,
         double maxPerpendicularGap)
     {
-        double startGap = Math.Abs(PlanarMath.CrossZ(segmentStart - origin, direction));
-        double endGap = Math.Abs(PlanarMath.CrossZ(segmentEnd - origin, direction));
-        if (Math.Max(startGap, endGap) > maxPerpendicularGap + Tolerance)
-        {
-            return false;
-        }
+        double gap = Math.Max(
+            PlanarMath.DistanceToLine(wall.Start, origin, direction),
+            PlanarMath.DistanceToLine(wall.End, origin, direction));
 
-        return PlanarMath.SegmentsHaveAlongOverlap(
-            segmentStart,
-            segmentEnd,
-            origin,
-            origin + (direction * length),
-            direction,
-            Tolerance);
+        return gap <= maxPerpendicularGap + Tolerance
+            && PlanarMath.SegmentsHaveAlongOverlap(wall.Start, wall.End, origin, end, direction, Tolerance);
     }
 
     private static XYZ ResolveOutward(
