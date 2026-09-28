@@ -154,6 +154,10 @@ internal static class DimensionThresholds
     public static double RoomOffsetSmallAreaM2 { get; set; } = 5.0;
     // Изопериметрическая площадь для поправки +50 мм.
     public static double RoomOffsetMediumAreaM2 { get; set; } = 10.0;
+    public static double RoomOffsetWideGapMm { get; set; } = 3000.0;
+    public static double RoomOffsetWideGapCorrectionMm { get; set; } = 50.0;
+    public static double RoomOffsetFarGapMm { get; set; } = 5000.0;
+    public static double RoomOffsetFarGapCorrectionMm { get; set; } = 100.0;
     // Шаг поиска точки внутри помещения.
     public static double RoomInteriorStepMm { get; set; } = 50.0;
     // Смещение тестовой точки от границы помещения.
@@ -176,6 +180,27 @@ internal static class DimensionThresholds
         }
 
         return baseOffsetMm + correctionMm;
+    }
+
+    // Одна ступень по зазору до сдвига. int.MaxValue — стены нет, не расстояние.
+    public static double ResolveRoomOffsetGapCorrectionMm(int wallGapMm)
+    {
+        if (wallGapMm == int.MaxValue)
+        {
+            return 0;
+        }
+
+        if (wallGapMm > RoomOffsetFarGapMm)
+        {
+            return RoomOffsetFarGapCorrectionMm;
+        }
+
+        if (wallGapMm > RoomOffsetWideGapMm)
+        {
+            return RoomOffsetWideGapCorrectionMm;
+        }
+
+        return 0;
     }
 
     // Δperp-порог пары merge по средней длине двух линий: ступени 300 / 500 / 1000 мм.

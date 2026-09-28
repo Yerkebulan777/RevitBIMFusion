@@ -21,14 +21,20 @@ internal static class RoomOffsetLineBuilder
         return [.. boundaries.Select(boundary => BuildFinishLine(boundary, room, cutZ)).OfType<DimLine>()];
     }
 
-    // Табличный inward-offset после merge: max IsoperimetricAreaFtSq среди Rooms.
+    // Поправка читает зазор до сдвига. На линии остаётся зазор уже сдвинутой оси.
     public static List<DimLine> ApplyOffset(
         IReadOnlyList<DimLine> lines,
         IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
-        return [.. lines.Select(line => RoomHolePairResolver.Measure(
-            line with { PerpOffset = line.PerpOffset + UnitManager.MmToFoot(OffsetMm(line)) },
-            walls))];
+        return [.. lines.Select(line =>
+        {
+            DimLine measured = RoomHolePairResolver.Measure(line, walls);
+            DimLine shifted = measured with
+            {
+                PerpOffset = measured.PerpOffset + UnitManager.MmToFoot(OffsetMm(measured)),
+            };
+            return RoomHolePairResolver.Measure(shifted, walls);
+        })];
     }
 
     internal static double OffsetMm(DimLine line)
@@ -36,7 +42,8 @@ internal static class RoomOffsetLineBuilder
         double maxIsoperimetricAreaFtSq = line.Rooms.Max(static room => room.IsoperimetricAreaFtSq);
         double isoperimetricAreaM2 = UnitManager.FootSqToMeterSq(maxIsoperimetricAreaFtSq);
         XYZ normal = line.Perpendicular;
-        return DimensionThresholds.ResolveRoomOffsetMm(isoperimetricAreaM2, normal.X, normal.Y);
+        return DimensionThresholds.ResolveRoomOffsetMm(isoperimetricAreaM2, normal.X, normal.Y)
+            + DimensionThresholds.ResolveRoomOffsetGapCorrectionMm(line.WallGapMm);
     }
 
     private static DimLine? BuildFinishLine(
