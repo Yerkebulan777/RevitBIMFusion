@@ -11,8 +11,8 @@ namespace AutoDimensionModule.Core;
 // В логе линия названа ElementId своей последней DetailLine; #TraceId остаётся только у нерисованной.
 internal static class DimLineJournal
 {
-    // Сторона цветной линии на снимке не читается: штрих от середины против Perpendicular —
-    // наружу здания у периметра, наружу комнаты у помещения.
+    // Сторона цветной линии на снимке не читается. Штрих от середины:
+    // помещение — по Perpendicular, в комнату от границы; периметр — против, наружу здания.
     private const double DirectionMarkMm = 50;
     private static int _nextId = 1;
     private static bool _continues;
@@ -152,7 +152,7 @@ internal static class DimLineJournal
         DimLine line,
         DebugLineHelper.PlanDebugLineAppearance appearance)
     {
-        XYZ facing = line.Perpendicular.Negate();
+        XYZ facing = line.IsPerimeter ? line.Perpendicular.Negate() : line.Perpendicular;
         if (facing.IsZeroLength())
         {
             return;
