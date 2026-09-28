@@ -11,13 +11,14 @@ namespace AutoDimensionModule.Services;
 // концы на равном расстоянии не двигаются оба. Нет цели в пределе — расстояние openEnd.
 // Ось Grid в пределе — до неё и ещё openEnd.
 // Стена в WallOrGridReach — до оси и ещё pastCenter. Проём остаётся на оси.
+// HostId — ElementId цели, до которой дошёл конец. Нет цели — 0.
 // Чистая геометрия — файл в net8-тестах.
 internal static class RoomHoleGridReach
 {
     // «Строго перпендикулярна» лучу: |DotProduct| < SegmentMergePredicate.AlmostEqualTolerance.
     private const double ParallelEpsilon = 1e-9;
 
-    internal readonly record struct Axis(XYZ Start, XYZ Direction, double Length, double HalfWidth);
+    internal readonly record struct Axis(XYZ Start, XYZ Direction, double Length, double HalfWidth, long HostId = 0);
 
     internal readonly record struct HoleTargets(IReadOnlyList<Axis> Grids, IReadOnlyList<Axis> Walls);
 
@@ -28,7 +29,9 @@ internal static class RoomHoleGridReach
         Wall,
     }
 
-    internal readonly record struct Reach(double Distance, ReachTarget Target);
+    internal readonly record struct Reach(double Distance, ReachTarget Target, long HostId = 0);
+
+    private readonly record struct AxisHit(double Distance, long HostId);
 
     // Ось Grid внутри пролёта держит ближний конец. Середина — оба конца.
     internal static (Reach Min, Reach Max) ResolveEnds(
@@ -58,19 +61,19 @@ internal static class RoomHoleGridReach
         double maxReach,
         double openEnd)
     {
-        double? nearestGrid = NearestGridReach(line, along, rayDirection, targets.Grids);
-        if (nearestGrid is { } gridDistance && gridDistance <= maxReach)
+        AxisHit? nearestGrid = NearestGridReach(line, along, rayDirection, targets.Grids);
+        if (nearestGrid is { } grid && grid.Distance <= maxReach)
         {
-            return new Reach(gridDistance + openEnd, ReachTarget.Grid);
+            return new Reach(grid.Distance + openEnd, ReachTarget.Grid, grid.HostId);
         }
 
-        double? nearestWall = NearestWallReach(line, along, rayDirection, targets.Walls, minWallHalfWidth);
-        return nearestWall is { } wallDistance && wallDistance <= maxReach
-            ? new Reach(wallDistance, ReachTarget.Wall)
+        AxisHit? nearestWall = NearestWallReach(line, along, rayDirection, targets.Walls, minWallHalfWidth);
+        return nearestWall is { } wall && wall.Distance <= maxReach
+            ? new Reach(wall.Distance, ReachTarget.Wall, wall.HostId)
             : new Reach(openEnd, ReachTarget.None);
     }
 
-    internal static double WallOrGridReach(
+    internal static Reach WallOrGridReach(
         RoomLineCornerJoin.AxisSpan line,
         double along,
         XYZ rayDirection,
@@ -81,18 +84,20 @@ internal static class RoomHoleGridReach
         double pastCenter,
         double openEnd)
     {
-        double? wall = NearestWallReach(line, along, rayDirection, walls, minHalfWidth);
-        if (wall is { } wallDistance && wallDistance <= maxReach)
+        AxisHit? wall = NearestWallReach(line, along, rayDirection, walls, minHalfWidth);
+        if (wall is { } wallHit && wallHit.Distance <= maxReach)
         {
-            return wallDistance + pastCenter;
+            return new Reach(wallHit.Distance + pastCenter, ReachTarget.Wall, wallHit.HostId);
         }
 
-        double? grid = NearestGridReach(line, along, rayDirection, grids);
-        return grid is { } gridDistance && gridDistance <= maxReach ? gridDistance + openEnd : openEnd;
+        AxisHit? grid = NearestGridReach(line, along, rayDirection, grids);
+        return grid is { } gridHit && gridHit.Distance <= maxReach
+            ? new Reach(gridHit.Distance + openEnd, ReachTarget.Grid, gridHit.HostId)
+            : new Reach(openEnd, ReachTarget.None);
     }
 
     // padEnds: отрезок оси расширен на полутолщину, конец на грани доходит до середины.
-    internal static double? NearestWallReach(
+    private static AxisHit? NearestWallReach(
         RoomLineCornerJoin.AxisSpan line,
         double along,
         XYZ rayDirection,
@@ -100,7 +105,7 @@ internal static class RoomHoleGridReach
         double minHalfWidth)
         => NearestAlongRay(line, along, rayDirection, walls, minHalfWidth, padEnds: true);
 
-    private static double? NearestGridReach(
+    private static AxisHit? NearestGridReach(
         RoomLineCornerJoin.AxisSpan line,
         double along,
         XYZ rayDirection,
@@ -109,7 +114,7 @@ internal static class RoomHoleGridReach
 
     // Луч из точки на оси по перпендикуляру, расстояние до оси стены.
     internal static double? NearestAxisHit(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, IReadOnlyList<Axis> targets)
-        => NearestAlongRay(line, along, rayDirection, targets, minHalfWidth: null, padEnds: false);
+        => NearestAlongRay(line, along, rayDirection, targets, minHalfWidth: null, padEnds: false)?.Distance;
 
     // Целые мм: минимум по стыкам участков WallGapSampleStepMm. Начало и конец не пробуются.
     // Короче двух шагов — середина. Ни одна проба не попала в стену — int.MaxValue.
@@ -179,7 +184,7 @@ internal static class RoomHoleGridReach
         return (freezeMin, freezeMax);
     }
 
-    private static double? NearestAlongRay(
+    private static AxisHit? NearestAlongRay(
         RoomLineCornerJoin.AxisSpan line,
         double along,
         XYZ rayDirection,
@@ -188,7 +193,7 @@ internal static class RoomHoleGridReach
         bool padEnds)
     {
         XYZ rayOrigin = RoomLineCornerJoin.PointAt(line, along);
-        double? nearest = null;
+        AxisHit? nearest = null;
 
         foreach (Axis target in targets)
         {
@@ -211,12 +216,12 @@ internal static class RoomHoleGridReach
                 ParallelEpsilon,
                 padEnds ? target.HalfWidth : 0);
 
-            if (distance is null || (nearest is not null && distance >= nearest))
+            if (distance is null || (nearest is not null && distance >= nearest.Value.Distance))
             {
                 continue;
             }
 
-            nearest = distance;
+            nearest = new AxisHit(distance.Value, target.HostId);
         }
 
         return nearest;

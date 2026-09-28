@@ -27,7 +27,8 @@ internal static class RoomLineWallExtender
                 double holeReach = line.Length * DimensionThresholds.RoomHoleReachLengthFactor;
                 (RoomHoleGridReach.Reach min, RoomHoleGridReach.Reach max) = RoomHoleGridReach.ResolveEnds(
                     line.Span, holeTargets, HoleWallHalfWidthFt, holeReach, OpenEndFt);
-                extended.Add(MoveEnds(line, min.Distance, max.Distance, holeTargets.Walls));
+                extended.Add(WithReachHosts(
+                    MoveEnds(line, min.Distance, max.Distance, holeTargets.Walls), min.HostId, max.HostId));
                 continue;
             }
 
@@ -41,13 +42,12 @@ internal static class RoomLineWallExtender
             double maxReach = line.Length * reach.LengthFactor;
             double pastCenter = UnitManager.MmToFoot(reach.PastCenterMm);
             double minHalfWidth = HalfWidth(reach.MinWidthMm);
-            double Reach(double along, XYZ ray) => RoomHoleGridReach.WallOrGridReach(
+            RoomHoleGridReach.Reach Reach(double along, XYZ ray) => RoomHoleGridReach.WallOrGridReach(
                 span, along, ray, wallAxes, holeTargets.Grids, minHalfWidth, maxReach, pastCenter, OpenEndFt);
-            extended.Add(MoveEnds(
-                line,
-                Reach(line.AlongMin, line.Direction.Negate()),
-                Reach(line.AlongMax, line.Direction),
-                holeTargets.Walls));
+            RoomHoleGridReach.Reach minEnd = Reach(line.AlongMin, line.Direction.Negate());
+            RoomHoleGridReach.Reach maxEnd = Reach(line.AlongMax, line.Direction);
+            extended.Add(WithReachHosts(
+                MoveEnds(line, minEnd.Distance, maxEnd.Distance, holeTargets.Walls), minEnd.HostId, maxEnd.HostId));
         }
 
         return extended;
@@ -74,6 +74,36 @@ internal static class RoomLineWallExtender
                     line.Geometry.GetEndPoint(0).Z),
         };
         return RoomHolePairResolver.Measure(moved, walls);
+    }
+
+    // Цели обоих концов — в уникальные BoundaryElementId и в DimensionElementIds периметра.
+    // У комнат Attach пересобирает DimensionElementIds из BoundaryElementIds.
+    private static DimLine WithReachHosts(DimLine line, long minHost, long maxHost)
+    {
+        var elementIds = new HashSet<ElementId>(2);
+        var witnesses = new SortedSet<long>(line.DimensionElementIds);
+        Add(minHost);
+        Add(maxHost);
+        if (elementIds.Count == 0)
+        {
+            return line;
+        }
+
+        DimLine adopted = line.WithAdoptedBoundaryElementIds(elementIds);
+        return witnesses.Count == line.DimensionElementIds.Count
+            ? adopted
+            : adopted with { DimensionElementIds = [.. witnesses] };
+
+        void Add(long host)
+        {
+            if (host == 0)
+            {
+                return;
+            }
+
+            elementIds.Add(ElementIdHelper.Create(host));
+            witnesses.Add(host);
+        }
     }
 
     private readonly record struct WallReach(double LengthFactor, double PastCenterMm, double MinWidthMm);
@@ -117,7 +147,8 @@ internal static class RoomLineWallExtender
             foreach ((XYZ start, XYZ end) in CurveHelper.TessellateSegments(curve, shortCurveTolerance))
             {
                 var segment = Line.CreateBound(start, end);
-                if (RoomHoleTargetCollector.TryCreate(segment, halfWidth, cutZ, out RoomHoleGridReach.Axis target))
+                if (RoomHoleTargetCollector.TryCreate(
+                    segment, halfWidth, cutZ, ElementIdHelper.GetRaw(wall.Id), out RoomHoleGridReach.Axis target))
                 {
                     axes.Add(target);
                 }

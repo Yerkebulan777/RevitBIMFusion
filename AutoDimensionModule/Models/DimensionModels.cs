@@ -83,7 +83,7 @@ internal sealed record DimLine(
             : Math.Max(byWeight, DimensionThresholds.DiagonalMinLengthMm);
     }
 
-    // Id стен, которые Shared забрал у снятых дублей. На сегментах их нет.
+    // Id вне сегментов: цели дотяга и Id, забранные на Встречных.
     internal IReadOnlyList<ElementId> AdoptedBoundaryElementIds { get; init; } = [];
 
     internal HashSet<ElementId> BoundaryElementIds

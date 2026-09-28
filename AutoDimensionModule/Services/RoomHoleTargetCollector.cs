@@ -15,7 +15,8 @@ internal static class RoomHoleTargetCollector
 
         foreach (Element element in ViewHelper.CollectInView(view, [BuiltInCategory.OST_Grids]))
         {
-            if (element is Grid { Curve: Line axis } && TryCreate(axis, halfWidth: 0, cutZ, out RoomHoleGridReach.Axis target))
+            if (element is Grid { Curve: Line axis }
+                && TryCreate(axis, halfWidth: 0, cutZ, ElementIdHelper.GetRaw(element.Id), out RoomHoleGridReach.Axis target))
             {
                 grids.Add(target);
             }
@@ -35,7 +36,7 @@ internal static class RoomHoleTargetCollector
                 || wall.Location is not LocationCurve { Curve: Line axis }
                 || !view.IsElementVisibleInView(wall)
                 || wall.Width <= MinWallWidthFt
-                || !TryCreate(axis, wall.Width / 2.0, cutZ, out RoomHoleGridReach.Axis target))
+                || !TryCreate(axis, wall.Width / 2.0, cutZ, ElementIdHelper.GetRaw(wall.Id), out RoomHoleGridReach.Axis target))
             {
                 continue;
             }
@@ -46,7 +47,7 @@ internal static class RoomHoleTargetCollector
         return walls;
     }
 
-    internal static bool TryCreate(Line axis, double halfWidth, double cutZ, out RoomHoleGridReach.Axis target)
+    internal static bool TryCreate(Line axis, double halfWidth, double cutZ, long hostId, out RoomHoleGridReach.Axis target)
     {
         XYZ start = axis.GetEndPoint(0);
         XYZ delta = axis.GetEndPoint(1) - start;
@@ -57,7 +58,8 @@ internal static class RoomHoleTargetCollector
             return false;
         }
 
-        target = new RoomHoleGridReach.Axis(new XYZ(start.X, start.Y, cutZ), planarDelta.Normalize(), axis.ApproximateLength, halfWidth);
+        target = new RoomHoleGridReach.Axis(
+            new XYZ(start.X, start.Y, cutZ), planarDelta.Normalize(), axis.ApproximateLength, halfWidth, hostId);
         return true;
     }
 }
