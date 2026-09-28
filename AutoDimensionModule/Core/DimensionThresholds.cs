@@ -19,9 +19,9 @@ internal static class DimensionThresholds
 
     // Смещение размерной линии от периметра.
     public static double PerimeterOffsetMm { get; set; } = 1000.0;
-    // Контур — наружная грань самой крайней наружу стены ≥ порога; тоньше (обшивка) грань не задаёт.
+    // Тоньше порога — обшивка: выравнивается по несущей, грань задаёт только не короче порога длины.
     public static double PerimeterContourGuideMinWidthMm { get; set; } = 50.0;
-    // Крайняя стена задаёт грань, если не короче порога; иначе — самая длинная из подходящих.
+    // Крайняя стена (и обшивка) задаёт грань, если не короче порога; иначе — самая длинная не тоньше порога толщины.
     public static double PerimeterContourGuideMinLengthMm { get; set; } = 1000.0;
     // Допуск поперечного смещения коллинеарных участков.
     public static double ContourCollinearPerpMm { get; set; } = 500.0;

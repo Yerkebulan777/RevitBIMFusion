@@ -1,5 +1,6 @@
 using AutoDimensionModule.Services;
 using GeometryUtils;
+using RevitUtils.Helpers;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -11,7 +12,7 @@ public class PerimeterEdgeOuterFaceTests
     private const double MinLength = 1000 / 304.8;
 
     [Fact]
-    public void ThinCladdingDoesNotSetTheFace()
+    public void LongThinCladdingSetsTheFace()
     {
         WallContourEdge edge = HorizontalEdge(0, 10, y: 0);
         WallContourSourceSegment cladding = HorizontalWall(1, 0, 12, y: 0.4, width: 0.05);
@@ -19,8 +20,56 @@ public class PerimeterEdgeOuterFaceTests
 
         WallContourEdge shifted = Shift(edge, cladding, core);
 
+        Assert.Equal(0.425, shifted.Start.Y, 3);
+        Assert.Equal(0.425, shifted.End.Y, 3);
+    }
+
+    [Fact]
+    public void ShortThinCladdingDoesNotSetTheFace()
+    {
+        WallContourEdge edge = HorizontalEdge(0, 10, y: 0);
+        WallContourSourceSegment scrap = HorizontalWall(1, 0, 2, y: 0.4, width: 0.05);
+        WallContourSourceSegment core = HorizontalWall(2, 0, 8, y: 0, width: 0.4);
+
+        WallContourEdge shifted = Shift(edge, scrap, core);
+
         Assert.Equal(0.2, shifted.Start.Y, 3);
-        Assert.Equal(0.2, shifted.End.Y, 3);
+    }
+
+    [Fact]
+    public void ThinCladdingDoesNotWinTheLongestFallback()
+    {
+        WallContourEdge edge = HorizontalEdge(0, 3, y: 0);
+        WallContourSourceSegment core = HorizontalWall(1, 0, 2, y: 0, width: 0.4);
+        WallContourSourceSegment scrap = HorizontalWall(2, 0, 3, y: 0.4, width: 0.05);
+
+        WallContourEdge shifted = Shift(edge, core, scrap);
+
+        Assert.Equal(0.2, shifted.Start.Y, 3);
+    }
+
+    // Центроид одной стороны — её середина: fallback всегда даёт plus (здесь — внутрь).
+    // Ось лежит в штампе стены, проба в пол-толщины сетку не видит; шаги по ячейке — видят.
+    [Fact]
+    public void FloodGridResolvesOutwardBeyondTheWallStamp()
+    {
+        const double cell = 100 / 304.8;
+        const double half = 0.2;
+        GridFloodFill grid = GridFloodFill.Build(new XYZ(0, 0, 0), new XYZ(10, 10, 0), cell, 1000 / 304.8);
+        grid.MarkRectOccupied(new XYZ(0, 0, 0), new XYZ(10, 0, 0), half);
+        grid.MarkRectOccupied(new XYZ(10, 0, 0), new XYZ(10, 10, 0), half);
+        grid.MarkRectOccupied(new XYZ(10, 10, 0), new XYZ(0, 10, 0), half);
+        grid.MarkRectOccupied(new XYZ(0, 10, 0), new XYZ(0, 0, 0), half);
+        grid.RunFloodFill();
+
+        WallContourEdge edge = HorizontalEdge(0, 10, y: 0);
+        WallContourSourceSegment wall = HorizontalWall(1, 0, 10, y: 0, width: half * 2);
+
+        WallContourEdge shifted = Assert.Single(
+            PerimeterEdgeOuterFace.Apply([edge], [wall], grid, MaxPerp, minTurnSin: 0.5, MinWidth, MinLength));
+
+        Assert.Equal(-0.2, shifted.Start.Y, 3);
+        Assert.Equal(-0.2, shifted.End.Y, 3);
     }
 
     [Fact]

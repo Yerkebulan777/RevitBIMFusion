@@ -6,8 +6,8 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 // Периметральные рёбра — на наружную грань ДО сбора Id: сторона встаёт на наружную грань
-// самой крайней наружу параллельной стены не тоньше порога (тоньше — обшивка и грань не задаёт)
-// и не короче порога длины (все короче — самой длинной).
+// самой крайней наружу параллельной стены не короче порога длины (все короче — самой длинной
+// не тоньше порога толщины). Обшивка тоньше порога грань задаёт, только если не короче порога длины.
 // Затем углы дотягиваются до точки пересечения. Знак «наружу» — flood-grid, fallback — центроид.
 internal static class PerimeterEdgeOuterFace
 {
@@ -15,6 +15,9 @@ internal static class PerimeterEdgeOuterFace
 
     // RayCloser ставит соседям общую угловую точку; допуск ловит её после round-trip.
     private const double CornerJoinTolerance = DimensionThresholds.CornerJoinMm / 304.8;
+
+    // Потолок проб вдоль стороны: знак решается большинством, сотни проб не нужны.
+    private const int MaxOutwardSamples = 16;
 
     internal static IReadOnlyList<WallContourEdge> Apply(
         IReadOnlyList<WallContourEdge> edges,
@@ -33,18 +36,19 @@ internal static class PerimeterEdgeOuterFace
         XYZ centroid = Centroid(edges);
         double probe = Math.Max(minWallWidth * 0.5, Tolerance);
         List<FaceWall> walls = FaceWalls(wallSegments, minWallWidth, minWallLength);
+        double reach = OutwardReach(walls, floodGrid, maxPerpendicularGap);
 
         List<WallContourEdge> shifted =
-            [.. edges.Select(edge => ShiftToOuterFace(edge, walls, floodGrid, centroid, maxPerpendicularGap, probe))];
+            [.. edges.Select(edge => ShiftToOuterFace(edge, walls, floodGrid, centroid, maxPerpendicularGap, probe, reach))];
 
         CloseCorners(edges, shifted, minTurnSin);
         return shifted;
     }
 
     // Стена-кандидат грани: направление, длина и полутолщина считаются один раз на прогон, не на сторону.
-    private readonly record struct FaceWall(XYZ Start, XYZ End, XYZ Direction, double Length, double HalfWidth, bool IsLong);
+    private readonly record struct FaceWall(XYZ Start, XYZ End, XYZ Direction, double Length, double HalfWidth, bool IsLong, bool IsThin);
 
-    // Тоньше порога (обшивка) и вырожденные отрезки отсеиваются до перебора сторон.
+    // Вырожденные отрезки отсеиваются до перебора сторон; обшивка тоньше порога помечается.
     private static List<FaceWall> FaceWalls(
         IReadOnlyList<WallContourSourceSegment> wallSegments,
         double minWallWidth,
@@ -53,7 +57,7 @@ internal static class PerimeterEdgeOuterFace
         var walls = new List<FaceWall>(wallSegments.Count);
         foreach (WallContourSourceSegment segment in wallSegments)
         {
-            if (segment.Width < minWallWidth)
+            if (segment.Width <= Tolerance)
             {
                 continue;
             }
@@ -66,22 +70,25 @@ internal static class PerimeterEdgeOuterFace
             }
 
             bool isLong = length >= minWallLength - Tolerance;
-            walls.Add(new FaceWall(segment.Start, segment.End, delta / length, length, segment.Width * 0.5, isLong));
+            bool isThin = segment.Width < minWallWidth;
+            walls.Add(new FaceWall(segment.Start, segment.End, delta / length, length, segment.Width * 0.5, isLong, isThin));
         }
 
         return walls;
     }
 
-    // Грань — самая дальняя наружу среди параллельных стен не тоньше порога, перекрывающих
-    // сторону и не короче порога длины. Все короче — грань самой длинной, при равной длине —
-    // дальше наружу. Сдвиг от оси стороны до этой грани, не половина толщины от смешанной оси.
+    // Грань — самая дальняя наружу среди параллельных стен, перекрывающих сторону и не короче
+    // порога длины (обшивка тоньше порога толщины — тоже). Все короче — грань самой длинной
+    // не тоньше порога, при равной длине — дальше наружу: короткий обрезок обшивки грань не задаёт.
+    // Сдвиг от оси стороны до этой грани, не половина толщины от смешанной оси.
     private static WallContourEdge ShiftToOuterFace(
         WallContourEdge edge,
         List<FaceWall> walls,
         GridFloodFill? floodGrid,
         XYZ centroid,
         double maxPerpendicularGap,
-        double probe)
+        double probe,
+        double reach)
     {
         XYZ delta = edge.End - edge.Start;
         double length = delta.GetLength();
@@ -98,8 +105,7 @@ internal static class PerimeterEdgeOuterFace
         }
 
         perpendicular = perpendicular.Normalize();
-        XYZ midpoint = (edge.Start + edge.End) * 0.5;
-        XYZ outward = ResolveOutward(midpoint, perpendicular, probe, centroid, floodGrid);
+        XYZ outward = ResolveOutward(edge.Start, edge.End, perpendicular, probe, reach, centroid, floodGrid);
         if (OuterFaceShift(edge.Start, edge.End, direction, outward, walls, maxPerpendicularGap) is not double shift)
         {
             return edge;
@@ -135,6 +141,11 @@ internal static class PerimeterEdgeOuterFace
                 outermostFace = Math.Max(outermostFace ?? face, face);
             }
 
+            if (wall.IsThin)
+            {
+                continue;
+            }
+
             bool longer = wall.Length > longestLength + Tolerance;
             bool sameLengthFurtherOut = wall.Length >= longestLength - Tolerance && face > longestFace;
             if (longer || sameLengthFurtherOut)
@@ -164,34 +175,83 @@ internal static class PerimeterEdgeOuterFace
             && PlanarMath.SegmentsHaveAlongOverlap(wall.Start, wall.End, origin, end, direction, Tolerance);
     }
 
+    // Дальность проб «наружу»: ось стороны лежит в штампе стен (≥ ячейки от оси, пакет слоёв —
+    // шире), проба в пол-толщины сетку не видит. Предел — поперечный допуск + штамп самой толстой + ячейка.
+    private static double OutwardReach(List<FaceWall> walls, GridFloodFill? floodGrid, double maxPerpendicularGap)
+    {
+        if (floodGrid is null)
+        {
+            return 0;
+        }
+
+        double maxHalfWidth = walls.Count == 0 ? 0 : walls.Max(static wall => wall.HalfWidth);
+        return maxPerpendicularGap + floodGrid.ProbeOffset(maxHalfWidth);
+    }
+
     private static XYZ ResolveOutward(
-        XYZ midpoint,
+        XYZ start,
+        XYZ end,
         XYZ perpendicular,
-        double distance,
+        double probe,
+        double reach,
         XYZ centroid,
         GridFloodFill? floodGrid)
     {
-        XYZ plus = midpoint + (perpendicular * distance);
-        XYZ minus = midpoint - (perpendicular * distance);
-
         if (floodGrid is not null)
         {
-            bool plusOutside = floodGrid.IsOutside(plus.X, plus.Y);
-            bool minusOutside = floodGrid.IsOutside(minus.X, minus.Y);
-
-            if (plusOutside && !minusOutside)
+            int vote = OutwardVote(floodGrid, start, end, perpendicular, reach);
+            if (vote != 0)
             {
-                return perpendicular;
-            }
-
-            if (minusOutside && !plusOutside)
-            {
-                return perpendicular.Negate();
+                return vote > 0 ? perpendicular : perpendicular.Negate();
             }
         }
 
+        // Центроид верен только для выпуклого контура: на уступе фасада знак переворачивается.
+        XYZ midpoint = (start + end) * 0.5;
+        XYZ plus = midpoint + (perpendicular * probe);
         double baseDistance = Distance2d(midpoint, centroid);
         return Distance2d(plus, centroid) >= baseDistance ? perpendicular : perpendicular.Negate();
+    }
+
+    // Пробы вдоль стороны: с каждой точки шагом ячейки в обе стороны до наружной ячейки.
+    // Голос — сторона, где «снаружи» ближе; > 0 — plus, < 0 — minus, 0 — сетка не решила.
+    private static int OutwardVote(GridFloodFill grid, XYZ start, XYZ end, XYZ perpendicular, double reach)
+    {
+        XYZ segment = end - start;
+        double step = grid.CellSize;
+        int samples = Math.Min(MaxOutwardSamples, Math.Max(1, (int)(segment.GetLength() / step)));
+        int vote = 0;
+
+        for (int index = 0; index < samples; index++)
+        {
+            XYZ point = start + (segment * ((index + 0.5) / samples));
+            double plus = OutsideDistance(grid, point, perpendicular, step, reach);
+            double minus = OutsideDistance(grid, point, perpendicular.Negate(), step, reach);
+
+            if (plus < minus)
+            {
+                vote++;
+            }
+            else if (minus < plus)
+            {
+                vote--;
+            }
+        }
+
+        return vote;
+    }
+
+    private static double OutsideDistance(GridFloodFill grid, XYZ point, XYZ direction, double step, double reach)
+    {
+        for (double distance = step; distance <= reach + Tolerance; distance += step)
+        {
+            if (grid.IsOutside(point.X + (direction.X * distance), point.Y + (direction.Y * distance)))
+            {
+                return distance;
+            }
+        }
+
+        return double.PositiveInfinity;
     }
 
     // Сдвиг развёл общие углы: соседи (совпадавшие концы ДО сдвига) дотягиваются до пересечения.
