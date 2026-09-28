@@ -147,7 +147,10 @@ internal static class RoomLineMerger
     {
         public double AlongMin => Math.Min(Frame.AlongMin, ItemAlongMin);
         public double AlongMax => Math.Max(Frame.AlongMax, ItemAlongMax);
-        public double FarthestPerpOffset => Math.Max(Frame.PerpOffset, ItemPerpOffset);
+        // Perpendicular периметра смотрит в здание: «дальняя» для него — наружу, т. е. минимум.
+        public double FarthestPerpOffset => Frame.IsPerimeter || Item.IsPerimeter
+            ? Math.Min(Frame.PerpOffset, ItemPerpOffset)
+            : Math.Max(Frame.PerpOffset, ItemPerpOffset);
 
         public RoomLineCornerJoin.AxisSpan SpanAt(double perpOffset)
             => new(Frame.Direction, Frame.Perpendicular, AlongMin, AlongMax, perpOffset);
