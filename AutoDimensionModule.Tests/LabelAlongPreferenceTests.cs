@@ -149,6 +149,42 @@ public sealed class LabelAlongPreferenceTests
         Assert.True(stacked.Row > leader.Row);
     }
 
+    // Длинный · «300» · «250» · «50» · конец цепочки: средний «250» — к краю цепочки (→), а не столбиком над «300».
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MiddleOfOddGroupAtTheChainEdgeGoesTowardTheEdge(bool groupAtEnd)
+    {
+        AlongDirection expected = groupAtEnd ? AlongDirection.Positive : AlongDirection.Negative;
+        LayoutLabel[] chain = groupAtEnd
+            ?
+            [
+                Label(0, 0, 0, 10),
+                Label(1, 1, 8, 0.7) with { CharCount = 3 },
+                Label(2, 2, 8.7, 0.7) with { CharCount = 3 },
+                Label(3, 3, 9.4, 0.7) with { CharCount = 2 },
+            ]
+            :
+            [
+                Label(0, 0, 0, 0.7) with { CharCount = 2 },
+                Label(1, 1, 0.7, 0.7) with { CharCount = 3 },
+                Label(2, 2, 1.4, 0.7) with { CharCount = 3 },
+                Label(3, 3, 10, 10),
+            ];
+        int middle = groupAtEnd ? 2 : 1;
+        int edge = groupAtEnd ? 3 : 0;
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.Equal(expected, roles[middle].AlongPreference);
+        Assert.Equal(LabelKind.LineShort, roles[edge].Kind);
+        Assert.All(roles, role => Assert.Equal(0, role.StackGroupId));
+
+        LabelLayoutResult result = Run(chain);
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelCandidate placed = result.Placements[middle]!;
+        Assert.True(placed.Row >= 1);
+        Assert.Equal(groupAtEnd, placed.AlongShift > 0);
+    }
+
     private static LayoutLabel Label(int id, int sequence, double x, double length) =>
         new(id, 0, sequence, length, new LabelPoint(x, 0), new LabelPoint(x, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "c");
 
