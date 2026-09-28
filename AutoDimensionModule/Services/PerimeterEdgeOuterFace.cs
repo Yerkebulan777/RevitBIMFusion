@@ -31,12 +31,48 @@ internal static class PerimeterEdgeOuterFace
         }
 
         XYZ centroid = Centroid(edges);
+        double probe = Math.Max(minWallWidth * 0.5, Tolerance);
+        List<FaceWall> walls = FaceWalls(wallSegments, minWallWidth, minWallLength);
 
-        List<WallContourEdge> shifted =
-            [.. edges.Select(edge => ShiftToOuterFace(edge, wallSegments, floodGrid, centroid, maxPerpendicularGap, minWallWidth, minWallLength))];
+        var shifted = new List<WallContourEdge>(edges.Count);
+        foreach (WallContourEdge edge in edges)
+        {
+            shifted.Add(ShiftToOuterFace(edge, walls, floodGrid, centroid, maxPerpendicularGap, probe));
+        }
 
         CloseCorners(edges, shifted, minTurnSin);
         return shifted;
+    }
+
+    // Стена-кандидат грани: направление, длина и полутолщина считаются один раз на прогон, не на сторону.
+    private readonly record struct FaceWall(XYZ Start, XYZ End, XYZ Direction, double Length, double HalfWidth, bool IsLong);
+
+    // Тоньше порога (обшивка) и вырожденные отрезки отсеиваются до перебора сторон.
+    private static List<FaceWall> FaceWalls(
+        IReadOnlyList<WallContourSourceSegment> wallSegments,
+        double minWallWidth,
+        double minWallLength)
+    {
+        var walls = new List<FaceWall>(wallSegments.Count);
+        foreach (WallContourSourceSegment segment in wallSegments)
+        {
+            if (segment.Width < minWallWidth)
+            {
+                continue;
+            }
+
+            XYZ delta = segment.End - segment.Start;
+            double length = delta.GetLength();
+            if (length <= Tolerance)
+            {
+                continue;
+            }
+
+            bool isLong = length >= minWallLength - Tolerance;
+            walls.Add(new FaceWall(segment.Start, segment.End, delta / length, length, segment.Width * 0.5, isLong));
+        }
+
+        return walls;
     }
 
     // Грань — самая дальняя наружу среди параллельных стен не тоньше порога, перекрывающих
@@ -44,12 +80,11 @@ internal static class PerimeterEdgeOuterFace
     // дальше наружу. Сдвиг от оси стороны до этой грани, не половина толщины от смешанной оси.
     private static WallContourEdge ShiftToOuterFace(
         WallContourEdge edge,
-        IReadOnlyList<WallContourSourceSegment> wallSegments,
+        List<FaceWall> walls,
         GridFloodFill? floodGrid,
         XYZ centroid,
         double maxPerpendicularGap,
-        double minWallWidth,
-        double minWallLength)
+        double probe)
     {
         XYZ delta = edge.End - edge.Start;
         double length = delta.GetLength();
@@ -67,9 +102,8 @@ internal static class PerimeterEdgeOuterFace
 
         perpendicular = perpendicular.Normalize();
         XYZ midpoint = (edge.Start + edge.End) * 0.5;
-        double probe = Math.Max(minWallWidth * 0.5, Tolerance);
         XYZ outward = ResolveOutward(midpoint, perpendicular, probe, centroid, floodGrid);
-        if (!TryOuterFaceShift(edge.Start, direction, length, outward, wallSegments, maxPerpendicularGap, minWallWidth, minWallLength, out double shift))
+        if (OuterFaceShift(edge.Start, direction, length, outward, walls, maxPerpendicularGap) is not double shift)
         {
             return edge;
         }
@@ -78,63 +112,42 @@ internal static class PerimeterEdgeOuterFace
         return edge with { Start = edge.Start + offset, End = edge.End + offset };
     }
 
-    private static bool TryOuterFaceShift(
+    private static double? OuterFaceShift(
         XYZ origin,
         XYZ direction,
         double length,
         XYZ outward,
-        IReadOnlyList<WallContourSourceSegment> wallSegments,
-        double maxPerpendicularGap,
-        double minWallWidth,
-        double minWallLength,
-        out double shift)
+        List<FaceWall> walls,
+        double maxPerpendicularGap)
     {
         double? outermostFace = null;
         double? longestFace = null;
         double longestLength = 0;
 
-        foreach (WallContourSourceSegment segment in wallSegments)
+        foreach (FaceWall wall in walls)
         {
-            if (segment.Width < minWallWidth)
+            if (Math.Abs(PlanarMath.CrossZ(direction, wall.Direction)) >= SegmentMergePredicate.AlmostEqualTolerance
+                || !Overlaps(origin, direction, length, wall.Start, wall.End, maxPerpendicularGap))
             {
                 continue;
             }
 
-            XYZ segmentDelta = segment.End - segment.Start;
-            double segmentLength = segmentDelta.GetLength();
-            if (segmentLength <= Tolerance)
-            {
-                continue;
-            }
-
-            XYZ segmentDirection = segmentDelta / segmentLength;
-            if (Math.Abs(PlanarMath.CrossZ(direction, segmentDirection)) >= SegmentMergePredicate.AlmostEqualTolerance)
-            {
-                continue;
-            }
-
-            if (!Overlaps(origin, direction, length, segment.Start, segment.End, maxPerpendicularGap))
-            {
-                continue;
-            }
-
-            double face = (segment.Start - origin).DotProduct(outward) + (segment.Width * 0.5);
-            if (segmentLength >= minWallLength - Tolerance)
+            double face = (wall.Start - origin).DotProduct(outward) + wall.HalfWidth;
+            if (wall.IsLong)
             {
                 outermostFace = Math.Max(outermostFace ?? face, face);
             }
 
-            bool longer = segmentLength > longestLength + Tolerance;
-            bool sameLengthFurtherOut = segmentLength >= longestLength - Tolerance && face > longestFace;
+            bool longer = wall.Length > longestLength + Tolerance;
+            bool sameLengthFurtherOut = wall.Length >= longestLength - Tolerance && face > longestFace;
             if (longer || sameLengthFurtherOut)
             {
-                longestLength = segmentLength;
+                longestLength = wall.Length;
                 longestFace = face;
             }
         }
 
-        shift = outermostFace ?? longestFace ?? 0;
-        return longestFace.HasValue;
+        return outermostFace ?? longestFace;
     }
 
     // Δperp обоих концов ≤ порога и перекрытие вдоль оси ненулевой длины: стена, лишь касающаяся
