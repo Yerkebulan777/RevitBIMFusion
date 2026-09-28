@@ -20,6 +20,7 @@ internal static class RoomBoundaryPipeline
         List<DimLine> lines = DimensionRunProfile.Time(
             "RoomBoundaryPipeline.collect",
             () => RoomBoundaryCollector.CollectBoundaryLines(rooms, view, hosts, roomSteps));
+        List<DimLine> joinSources = lines;
 
         List<DimLine> perimeter = [.. perimeterLines];
         List<RoomHoleGridReach.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);
@@ -44,7 +45,7 @@ internal static class RoomBoundaryPipeline
 
         List<DimLine> roomLines = DimensionRunProfile.Time(
             "RoomLineDimensionIdCollector",
-            () => RoomLineDimensionIdCollector.Attach(lines, hosts));
+            () => RoomLineDimensionIdCollector.Attach(lines, joinSources, hosts));
         return (roomLines, perimeter);
     }
 
