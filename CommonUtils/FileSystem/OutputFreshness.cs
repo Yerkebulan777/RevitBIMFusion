@@ -23,6 +23,6 @@ public static class OutputFreshness
         }
 
         string[] files = Directory.GetFiles(directory, searchPattern);
-        return files.Length > 0 && Array.TrueForAll(files, file => IsFresh(sourcePath, file, maxAge));
+        return files.Length > 0 && files.All(file => IsFresh(sourcePath, file, maxAge));
     }
 }

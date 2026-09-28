@@ -1,5 +1,4 @@
 using CommonUtils.Helpers;
-using System.Globalization;
 
 namespace RevitUtils.Models;
 
@@ -59,28 +58,15 @@ public static class SheetBrowserSorter
 {
     public static bool RejectsExport(string folderName)
     {
-        bool hasLetter = false;
-
-        if (!string.IsNullOrEmpty(folderName))
+        if (string.IsNullOrEmpty(folderName))
         {
-            foreach (char c in folderName)
-            {
-                if (char.IsLetter(c))
-                {
-                    hasLetter = true;
-                }
-                else if (c is not ('.' or ',') && !char.IsWhiteSpace(c) && !IsDecimalDigit(c))
-                {
-                    return true;
-                }
-            }
+            return true;
         }
 
-        return !hasLetter;
+        // WHY: char.IsDigit == UnicodeCategory.DecimalDigitNumber (как было в IsDecimalDigit).
+        return !folderName.Any(char.IsLetter)
+            || folderName.Any(c => !char.IsLetter(c) && c is not ('.' or ',') && !char.IsWhiteSpace(c) && !char.IsDigit(c));
     }
-
-
-    private static bool IsDecimalDigit(char c) => char.GetUnicodeCategory(c) == UnicodeCategory.DecimalDigitNumber;
 
 
     public static List<T> Sort<T>(IEnumerable<T> items, Func<T, SheetBrowserSortKey> keySelector, bool descending = false)

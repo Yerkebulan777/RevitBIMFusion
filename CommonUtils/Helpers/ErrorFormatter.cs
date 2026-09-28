@@ -59,14 +59,11 @@ public static class ErrorFormatter
     }
 
     private static bool IsInvalidLinkReference(string message) =>
-        ContainsIgnoreCase(message, "referenced object is not valid");
+        message.Contains("referenced object is not valid", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsElementIteratorConflict(string message) =>
-        ContainsIgnoreCase(message, "iterator cannot proceed")
-        || ContainsIgnoreCase(message, "changes made to the Element table");
-
-    private static bool ContainsIgnoreCase(string haystack, string needle) =>
-        haystack.Contains(needle, StringComparison.OrdinalIgnoreCase);
+        message.Contains("iterator cannot proceed", StringComparison.OrdinalIgnoreCase)
+        || message.Contains("changes made to the Element table", StringComparison.OrdinalIgnoreCase);
 
     private static string Truncate(string text, int maxLen = 240)
     {
