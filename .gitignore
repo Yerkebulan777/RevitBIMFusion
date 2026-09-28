@@ -21,7 +21,9 @@ UpgradeLog*.htm
 # Tool and agent directories
 .scratch/
 .gitnexus/
-.claude/
+.claude/*
+!.claude/settings.json
+!.claude/hooks/
 .omo/
 .superpowers/
 .worktrees/
