@@ -149,33 +149,31 @@ public sealed class LabelAlongPreferenceTests
         Assert.True(stacked.Row > leader.Row);
     }
 
-    // Длинный · «300» · «250» · «50» · конец цепочки: средний «250» — к краю цепочки (→), а не столбиком над «300».
+    // Длинный · «300» · «250» · «50» · край цепочки: средний «250» — к краю, а не столбиком над «300».
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void MiddleOfOddGroupAtTheChainEdgeGoesTowardTheEdge(bool groupAtEnd)
     {
-        AlongDirection expected = groupAtEnd ? AlongDirection.Positive : AlongDirection.Negative;
-        LayoutLabel[] chain = groupAtEnd
-            ?
-            [
-                Label(0, 0, 0, 10),
-                Label(1, 1, 8, 0.7) with { CharCount = 3 },
-                Label(2, 2, 8.7, 0.7) with { CharCount = 3 },
-                Label(3, 3, 9.4, 0.7) with { CharCount = 2 },
-            ]
-            :
-            [
-                Label(0, 0, 0, 0.7) with { CharCount = 2 },
-                Label(1, 1, 0.7, 0.7) with { CharCount = 3 },
-                Label(2, 2, 1.4, 0.7) with { CharCount = 3 },
-                Label(3, 3, 10, 10),
-            ];
+        (double Length, int Chars)[] segments = [(10, 0), (0.7, 3), (0.7, 3), (0.7, 2)];
+        if (!groupAtEnd)
+        {
+            Array.Reverse(segments);
+        }
+
+        var chain = new LayoutLabel[segments.Length];
+        double start = 0;
+        for (int i = 0; i < segments.Length; i++)
+        {
+            (double length, int chars) = segments[i];
+            chain[i] = Label(i, i, start + (length * 0.5), length) with { CharCount = chars };
+            start += length;
+        }
+
         int middle = groupAtEnd ? 2 : 1;
-        int edge = groupAtEnd ? 3 : 0;
         LabelRole[] roles = LabelClassifier.Classify(chain);
-        Assert.Equal(expected, roles[middle].AlongPreference);
-        Assert.Equal(LabelKind.LineShort, roles[edge].Kind);
+        Assert.Equal(groupAtEnd ? AlongDirection.Positive : AlongDirection.Negative, roles[middle].AlongPreference);
+        Assert.Equal(LabelKind.LineShort, roles[groupAtEnd ? 3 : 0].Kind);
         Assert.All(roles, role => Assert.Equal(0, role.StackGroupId));
 
         LabelLayoutResult result = Run(chain);
