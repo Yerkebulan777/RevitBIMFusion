@@ -31,18 +31,42 @@ public sealed class LabelRoomStayTests
     }
 
     [Fact]
-    public void SameSideOutsideBeatsOppositeSideInside()
+    public void OppositeSideInsideBeatsSameSideOutside()
     {
-        LayoutLabel label = Short(0) with { StaysInRoom = point => point.Y <= 0 && Math.Abs(point.X) <= 2 };
+        LayoutLabel label = Short(0) with { StaysInRoom = point => point.Y < 0 && Math.Abs(point.X) <= 4 };
         LabelLayoutResult result = Run([label]);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(1, result.Placements[0]!.Side);
-        Assert.True(result.Placements[0]!.AlongShift < 0);
-        Assert.Equal(1, result.Placements[0]!.OutOfRoom);
+        Assert.Equal(-1, result.Placements[0]!.Side);
+        Assert.Equal(0, result.Placements[0]!.OutOfRoom);
+    }
+
+    // Столбик «175»/«175»: колонка S1 внутри помещения, её ряд выше — снаружи. S2 ищет своё место в помещении, а не в столбик.
+    [Fact]
+    public void ColumnOutsideTheRoomYieldsToOwnSlotInside()
+    {
+        static bool Room(LabelPoint point) => point.Y < 2.5;
+        LayoutLabel[] chain =
+        [
+            Chain(0, 0, 5, 10),
+            Chain(1, 1, 10.35, 0.7) with { StaysInRoom = Room },
+            Chain(2, 2, 11.05, 0.7) with { StaysInRoom = Room },
+            Chain(3, 3, 11.8, 0.8),
+        ];
+        LabelLayoutResult unconstrained = Run([.. chain.Select(label => label with { StaysInRoom = null })]);
+        Assert.True(unconstrained.Placements[2]!.Row > unconstrained.Placements[1]!.Row);
+        Assert.Equal(unconstrained.Placements[1]!.Side, unconstrained.Placements[2]!.Side);
+
+        LabelLayoutResult result = Run(chain);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.Equal(0, result.Placements[1]!.OutOfRoom);
+        Assert.Equal(0, result.Placements[2]!.OutOfRoom);
     }
 
     private static LayoutLabel Short(int id) =>
         new(id, 0, 0, 0.7, new LabelPoint(0, 0), new LabelPoint(0, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: $"s{id}");
+
+    private static LayoutLabel Chain(int id, int sequence, double x, double length) =>
+        new(id, 0, sequence, length, new LabelPoint(x, 0), new LabelPoint(x, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "c", CharCount: 3);
 
     private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels)
     {

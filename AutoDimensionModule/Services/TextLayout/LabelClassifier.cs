@@ -85,7 +85,7 @@ internal static class LabelClassifier
     }
 
     // Группа расходится от своего центра: первая половина — к началу, вторая — к концу. Край цепочки — всегда наружу.
-    // Средний нечётной группы идёт к соседу с тем же числом символов (встаёт с ним столбиком), иначе — от центра цепочки.
+    // Средний нечётной группы — по OddMiddleToward.
     // Одиночный между длинными — вдоль линии в обе стороны, при равном сдвиге — к более длинному соседу.
     private static void ClassifyGroup(IReadOnlyList<LayoutLabel> labels, int[] order, LabelRole[] roles, Span chain, Span group)
     {
@@ -115,7 +115,7 @@ internal static class LabelClassifier
             AlongDirection toward = group.HalfOf(pos);
             if (toward == AlongDirection.None)
             {
-                toward = OddMiddleToward(labels, order, pos, chain);
+                toward = OddMiddleToward(labels, order, pos, chain, group);
             }
 
             roles[idx] = new LabelRole(LabelKind.RowShort, AlongDirection.None, toward);
@@ -135,24 +135,44 @@ internal static class LabelClassifier
         return before > after ? AlongDirection.Negative : AlongDirection.Positive;
     }
 
-    // Средний нечётной группы (от трёх): оба соседа — в той же группе.
-    private static AlongDirection OddMiddleToward(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, Span chain)
+    // Средний нечётной группы (от трёх): оба соседа — в той же группе. Порядок правил:
+    // 1. сосед с тем же значением («175» «175») — к нему, столбиком;
+    // 2. группа у одного края цепочки — к этому краю: край стоит на линии, ряд над ним свободен, выноска короче;
+    // 3. сосед с тем же числом символов — к нему, столбиком; 4. от центра цепочки.
+    private static AlongDirection OddMiddleToward(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, Span chain, Span group)
     {
-        bool prevSame = SameChars(labels[order[pos - 1]], labels[order[pos]]);
-        bool nextSame = SameChars(labels[order[pos + 1]], labels[order[pos]]);
-        if (prevSame != nextSame)
+        LayoutLabel prev = labels[order[pos - 1]];
+        LayoutLabel middle = labels[order[pos]];
+        LayoutLabel next = labels[order[pos + 1]];
+        AlongDirection toward = TowardTheOnly(SameValue(prev, middle), SameValue(next, middle));
+        if (toward != AlongDirection.None)
         {
-            return prevSame ? AlongDirection.Negative : AlongDirection.Positive;
+            return toward;
         }
 
-        return AwayFromChainCenter(chain, pos);
+        bool atChainStart = group.First == chain.First;
+        bool atChainEnd = group.Last == chain.Last;
+        if (atChainStart != atChainEnd)
+        {
+            return atChainStart ? AlongDirection.Negative : AlongDirection.Positive;
+        }
+
+        toward = TowardTheOnly(SameChars(prev, middle), SameChars(next, middle));
+        return toward != AlongDirection.None ? toward : AwayFromChainCenter(chain, pos);
     }
+
+    // Совпал ровно один сосед — к нему; оба или ни один — None.
+    private static AlongDirection TowardTheOnly(bool prev, bool next) =>
+        prev == next ? AlongDirection.None : prev ? AlongDirection.Negative : AlongDirection.Positive;
 
     // Ровно в центре цепочки — к концу.
     private static AlongDirection AwayFromChainCenter(Span chain, int pos) =>
         chain.HalfOf(pos) == AlongDirection.Negative ? AlongDirection.Negative : AlongDirection.Positive;
 
     private static bool SameChars(LayoutLabel left, LayoutLabel right) => left.CharCount > 0 && left.CharCount == right.CharCount;
+
+    private static bool SameValue(LayoutLabel left, LayoutLabel right) =>
+        SameChars(left, right) && Math.Abs(left.Length - right.Length) <= LabelLayoutConfig.SameValueToleranceFt;
 
     // Столбик — подряд короткие одной группы с одним направлением и одинаковым числом символов.
     private static void AssignStackColumns(IReadOnlyList<LayoutLabel> labels, int[] order, LabelRole[] roles, Span group, ref int stackGroup)
