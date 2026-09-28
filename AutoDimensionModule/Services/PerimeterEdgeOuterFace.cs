@@ -269,20 +269,20 @@ internal static class PerimeterEdgeOuterFace
     private static WallContourEdge WithTip(WallContourEdge edge, int tip, XYZ point) =>
         tip == 0 ? edge with { Start = point } : edge with { End = point };
 
+    // Apply отсёк пустой список: делитель не ноль.
     private static XYZ Centroid(IReadOnlyList<WallContourEdge> edges)
     {
         double sumX = 0;
         double sumY = 0;
-        int count = 0;
 
         foreach (WallContourEdge edge in edges)
         {
             sumX += edge.Start.X + edge.End.X;
             sumY += edge.Start.Y + edge.End.Y;
-            count += 2;
         }
 
-        return count == 0 ? XYZ.Zero : new XYZ(sumX / count, sumY / count, 0);
+        double count = edges.Count * 2;
+        return new XYZ(sumX / count, sumY / count, 0);
     }
 
     private static double Distance2d(XYZ left, XYZ right)

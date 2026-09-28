@@ -404,7 +404,8 @@ public sealed class GridFloodFill
         double length = Math.Sqrt(lengthSq);
         double sideX = -dy / length;
         double sideY = dx / length;
-        int samples = Math.Min(maxSamples, Math.Max(1, (int)(length / CellSize)));
+        double cell = CellSize;
+        int samples = Math.Min(maxSamples, Math.Max(1, (int)(length / cell)));
         int maxSteps = (int)Math.Floor((reach * _invCell) + 1e-9);
         int vote = 0;
 
@@ -413,8 +414,8 @@ public sealed class GridFloodFill
             double t = (index + 0.5) / samples;
             double x = start.X + (dx * t);
             double y = start.Y + (dy * t);
-            int plus = OutsideStep(x, y, sideX, sideY, maxSteps);
-            int minus = OutsideStep(x, y, -sideX, -sideY, Math.Min(maxSteps, plus));
+            int plus = OutsideStep(x, y, sideX, sideY, cell, maxSteps);
+            int minus = OutsideStep(x, y, -sideX, -sideY, cell, Math.Min(maxSteps, plus));
             vote += plus < minus ? 1 : minus < plus ? -1 : 0;
         }
 
@@ -422,9 +423,8 @@ public sealed class GridFloodFill
     }
 
     // Номер первого шага (в ячейках) до наружной ячейки; нет в пределах — int.MaxValue.
-    private int OutsideStep(double x, double y, double sideX, double sideY, int maxSteps)
+    private int OutsideStep(double x, double y, double sideX, double sideY, double cell, int maxSteps)
     {
-        double cell = CellSize;
         for (int step = 1; step <= maxSteps; step++)
         {
             double distance = step * cell;
