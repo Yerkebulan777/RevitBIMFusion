@@ -13,15 +13,8 @@ internal static class BoundaryWeightResolver
 
     // Видимость на виде сворачивается в вес Invisible (view.IsElementVisibleInView).
     // Разделитель → Invisible; не Wall (колонны, перекрытия, стены «на месте») → Auxiliary; стена — по типу.
-    public static BoundaryWeight Resolve(Element? element, View view) => ResolveCore(element, view).Weight;
-
-    // Короткая причина принятого веса для лога: толщина/порог, слои, витраж, категория.
-    public static string Explain(Element? element, View view) => ResolveCore(element, view).Why;
-
-    // Один проход вместо пары Resolve+Explain.
-    public static (BoundaryWeight Weight, string Why) ResolveWithWhy(Element? element, View view) => ResolveCore(element, view);
-
-    private static (BoundaryWeight Weight, string Why) ResolveCore(Element? element, View view)
+    // Причина — коротко для лога: толщина/порог, слои, витраж, категория.
+    public static (BoundaryWeight Weight, string Why) ResolveWithWhy(Element? element, View view)
     {
         if (element is null || !view.IsElementVisibleInView(element))
         {
@@ -51,16 +44,12 @@ internal static class BoundaryWeightResolver
 
         try
         {
-            if (element.Document.GetElement(element.GetTypeId()) is Element type)
-            {
-                return type.Name;
-            }
+            return element.Document.GetElement(element.GetTypeId()) is Element type ? type.Name : element.Name;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
+            return element.Name;
         }
-
-        return element.Name;
     }
     // Витраж не отдаёт Wall.Width.
     public static bool IsCurtain(Wall wall) =>

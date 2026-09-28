@@ -207,9 +207,9 @@ internal static class PerimeterContour
     private static BoundaryWeight WeightOf(WallContourEdge edge, View view) =>
         edge.Kind == WallContourEdgeKind.GapConnector
             ? BoundaryWeight.Auxiliary
-            : BoundaryWeightResolver.Resolve(
+            : BoundaryWeightResolver.ResolveWithWhy(
                 view.Document.GetElement(ElementIdHelper.Create(edge.SourceId)),
-                view);
+                view).Weight;
 
     // Perpendicular — наружу здания (PerimeterEdgeOuterFace.OutwardNormal).
     private static RoomLineCornerJoin.AxisSpan SpanOf(XYZ start, XYZ end, XYZ outward)

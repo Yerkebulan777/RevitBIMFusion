@@ -160,19 +160,17 @@ internal static class DimLineJournal
 
         long host;
         string why;
+        Element? element;
         if (line.IsPerimeter)
         {
             host = line.PerimeterHostId;
-            why = BoundaryWeightResolver.Explain(doc.GetElement(ElementIdHelper.Create(host)), view);
+            element = doc.GetElement(ElementIdHelper.Create(host));
+            why = BoundaryWeightResolver.ResolveWithWhy(element, view).Why;
         }
         else
         {
-            if (line.Segments.Count == 0)
-            {
-                return;
-            }
-
             // Вес линии — минимум по сегментам: причина от задавшего его сегмента.
+            // IsPerimeter — это пустые Segments, ветка сюда с пустыми не заходит.
             RoomBoundarySegment lightest = line.Segments[0];
             for (int i = 1; i < line.Segments.Count; i++)
             {
@@ -183,6 +181,12 @@ internal static class DimLineJournal
             }
 
             host = ElementIdHelper.GetRaw(lightest.BoundaryElementId);
+            if (host <= 0)
+            {
+                return;
+            }
+
+            element = doc.GetElement(ElementIdHelper.Create(host));
             why = lightest.WeightWhy;
         }
 
@@ -191,7 +195,6 @@ internal static class DimLineJournal
             return;
         }
 
-        Element? element = doc.GetElement(ElementIdHelper.Create(host));
         _ = _weightNotes.Add($"host={host} '{BoundaryWeightResolver.TypeName(element)}' {line.Weight} ({why})");
     }
 
