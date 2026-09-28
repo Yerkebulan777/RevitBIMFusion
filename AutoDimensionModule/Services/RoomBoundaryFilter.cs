@@ -63,40 +63,32 @@ internal static class RoomBoundaryFilter
         => RoomLineMerger.MergeGreedy(
             lines,
             UnitManager.MmToFoot(Math.Max(DimensionThresholds.HoleCollinearMergeGap, DimensionThresholds.OppositeCollinearPerpMm)),
-            (left, right) => IsOppositeContinuation(left, right)
-                && RoomLineMerger.HasMergeWallGap(RoomLineMerger.FarthestSpan(left, right), walls),
-            (left, right) => RoomHolePairResolver.Measure(RoomLineMerger.MergeFarthest(left, right), walls));
+            (left, right) =>
+            {
+                RoomLineMerger.MergeFrame pair = RoomLineMerger.MergeFrame.Of(left, right);
+                return IsOppositeContinuation(pair) ? RoomLineMerger.TryMergeFarthest(pair, walls) : null;
+            });
 
-    private static bool IsOppositeContinuation(DimLine left, DimLine right)
+    private static bool IsOppositeContinuation(RoomLineMerger.MergeFrame pair)
     {
-        if (left.Weight == BoundaryWeight.Invisible || right.Weight == BoundaryWeight.Invisible)
-        {
-            return false;
-        }
-
-        DimLine frame = left;
-        DimLine item = right;
-        if (right.Length > left.Length)
-        {
-            frame = right;
-            item = left;
-        }
-
-        if (!VectorHelper.IsParallel(frame.Direction, item.Direction)
+        DimLine frame = pair.Frame;
+        DimLine item = pair.Item;
+        if (frame.Weight == BoundaryWeight.Invisible
+            || item.Weight == BoundaryWeight.Invisible
+            || !VectorHelper.IsParallel(frame.Direction, item.Direction)
             || item.Perpendicular.DotProduct(frame.Perpendicular) >= 0)
         {
             return false;
         }
 
-        (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = item.ProjectInto(frame);
-        double perpGapMm = UnitManager.FootToWholeMm(Math.Abs(frame.PerpOffset - itemPerpOffset));
+        double perpGapMm = UnitManager.FootToWholeMm(Math.Abs(frame.PerpOffset - pair.ItemPerpOffset));
         return perpGapMm < DimensionThresholds.OppositeCollinearPerpMm
             && SegmentMergePredicate.ContinuesAlong(
                 frame.AlongMin,
                 frame.AlongMax,
-                itemAlongMin,
-                itemAlongMax,
-                RoomLineMerger.ResolveCollinearGapFt(left, right));
+                pair.ItemAlongMin,
+                pair.ItemAlongMax,
+                RoomLineMerger.ResolveCollinearGapFt(frame, item));
     }
 
     private static void TakeFrom(
@@ -424,9 +416,7 @@ internal static class RoomBoundaryFilter
                 return true;
             }
 
-            (double alongMin, double alongMax, _) = lineGeom.ProjectInto(coverGeom);
-            if (IsInsideCoverAlong(coverGeom.AlongMin, coverGeom.AlongMax, alongMin, alongMax)
-                && IsNear(coverGeom, lineGeom))
+            if (CoversAlong(coverGeom, lineGeom) && IsNear(coverGeom, lineGeom))
             {
                 found = coverIndexValue;
                 return false;

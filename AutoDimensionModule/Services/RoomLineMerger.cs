@@ -26,7 +26,7 @@ internal static class RoomLineMerger
     public static List<DimLine> MergeInsideRoom(IReadOnlyList<DimLine> roomLines)
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(roomLines);
-        List<DimLine> localMerged = MergeGreedy(visibleLines, MergeEnvelopeFt, IsMergePair, MergeAveraged);
+        List<DimLine> localMerged = MergeGreedy(visibleLines, MergeEnvelopeFt, TryMergeAveraged);
         localMerged.AddRange(invisibleLines);
         return localMerged;
     }
@@ -37,11 +37,7 @@ internal static class RoomLineMerger
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(rawLines);
         visibleLines.Sort((left, right) => left.Weight.CompareTo(right.Weight));
-        List<DimLine> merged = MergeGreedy(
-            visibleLines,
-            MergeEnvelopeFt,
-            (left, right) => IsMergePair(left, right) && HasMergeWallGap(CrossSpan(left, right), walls),
-            MergeCross);
+        List<DimLine> merged = MergeGreedy(visibleLines, MergeEnvelopeFt, (left, right) => TryMergeCross(left, right, walls));
         merged = RoomBoundaryFilter.MergeNested(merged);
         merged.AddRange(invisibleLines);
         for (int index = 0; index < merged.Count; index++)
@@ -52,16 +48,13 @@ internal static class RoomLineMerger
         return merged;
     }
 
-    internal static bool HasMergeWallGap(RoomLineCornerJoin.AxisSpan span, IReadOnlyList<RoomHoleGridReach.Axis> walls)
-        => RoomHoleGridReach.AxisGapMm(span, walls) >= DimensionThresholds.MergeMinWallGapMm;
-
     // Жадная склейка до неподвижной точки: линия idx поглощает кандидатов по возрастанию индекса,
     // после склейки смотрим только other > last. Кандидаты — из индекса конвертов с запасом padFt.
+    // tryMerge: null — пара не склеивается.
     internal static List<DimLine> MergeGreedy(
         IReadOnlyList<DimLine> rawLines,
         double padFt,
-        Func<DimLine, DimLine, bool> isPair,
-        Func<DimLine, DimLine, DimLine> merge)
+        Func<DimLine, DimLine, DimLine?> tryMerge)
     {
         var lines = new List<DimLine>(rawLines);
         int count = lines.Count;
@@ -88,9 +81,9 @@ internal static class RoomLineMerger
                 }
 
                 int last = idx;
-                while (TryTake(index, idx, last, out int other))
+                while (Take(index, idx, last, out int other) is DimLine merged)
                 {
-                    lines[idx] = merge(lines[idx], lines[other]);
+                    lines[idx] = merged;
                     alive[other] = false;
                     mergedAny = true;
                     last = other;
@@ -100,7 +93,7 @@ internal static class RoomLineMerger
 
         return [.. lines.Where((_, i) => alive[i])];
 
-        bool TryTake(PlanXyIndex index, int idx, int last, out int other)
+        DimLine? Take(PlanXyIndex index, int idx, int last, out int other)
         {
             near.Clear();
             index.Visit(Envelope(lines[idx], padFt), candidate =>
@@ -113,15 +106,15 @@ internal static class RoomLineMerger
             near.Sort();
             foreach (int candidate in near)
             {
-                if (candidate > last && alive[candidate] && isPair(lines[idx], lines[candidate]))
+                if (candidate > last && alive[candidate] && tryMerge(lines[idx], lines[candidate]) is DimLine result)
                 {
                     other = candidate;
-                    return true;
+                    return result;
                 }
             }
 
             other = 0;
-            return false;
+            return null;
         }
     }
 
@@ -149,98 +142,105 @@ internal static class RoomLineMerger
     }
 
 
-    private static bool IsMergePair(DimLine left, DimLine right)
+    // Пара в раме более длинной: item спроецирована в её базис. Охват вдоль — от крайней до крайней.
+    internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double ItemAlongMin, double ItemAlongMax, double ItemPerpOffset)
     {
-        DimLine frame = left;
-        DimLine item = right;
+        public double AlongMin => Math.Min(Frame.AlongMin, ItemAlongMin);
+        public double AlongMax => Math.Max(Frame.AlongMax, ItemAlongMax);
+        public double FarthestPerpOffset => Math.Max(Frame.PerpOffset, ItemPerpOffset);
 
-        if (right.Length > left.Length)
+        public RoomLineCornerJoin.AxisSpan SpanAt(double perpOffset)
+            => new(Frame.Direction, Frame.Perpendicular, AlongMin, AlongMax, perpOffset);
+
+        public static MergeFrame Of(DimLine left, DimLine right)
         {
-            frame = right;
-            item = left;
+            (DimLine frame, DimLine item) = right.Length > left.Length ? (right, left) : (left, right);
+            (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = item.ProjectInto(frame);
+            return new MergeFrame(frame, item, itemAlongMin, itemAlongMax, itemPerpOffset);
         }
+    }
 
+    private static bool IsMergePair(MergeFrame pair)
+    {
+        DimLine frame = pair.Frame;
+        DimLine item = pair.Item;
         if (!VectorHelper.IsParallel(frame.Direction, item.Direction))
         {
             return false;
         }
 
-        (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = item.ProjectInto(frame);
-        double alongMax = ResolveCollinearGapFt(left, right);
-        double perpMax = UnitManager.MmToFoot(BoundaryWeightExtensions.MergePerpGapMm(left.Weight, right.Weight));
+        double alongMax = ResolveCollinearGapFt(frame, item);
+        double perpMax = UnitManager.MmToFoot(BoundaryWeightExtensions.MergePerpGapMm(frame.Weight, item.Weight));
 
         return VectorHelper.AreCoDirectional(frame.Perpendicular, item.Perpendicular)
-            && SegmentMergePredicate.WithinPerpGap(frame.PerpOffset, itemPerpOffset, perpMax)
-            && SegmentMergePredicate.AlongConnected(frame.AlongMin, frame.AlongMax, itemAlongMin, itemAlongMax, alongMax);
+            && SegmentMergePredicate.WithinPerpGap(frame.PerpOffset, pair.ItemPerpOffset, perpMax)
+            && SegmentMergePredicate.AlongConnected(frame.AlongMin, frame.AlongMax, pair.ItemAlongMin, pair.ItemAlongMax, alongMax);
     }
-
-    // Ось рамы (более длинной), PerpOffset — самый дальний из пары по её нормали.
-    internal static RoomLineCornerJoin.AxisSpan FarthestSpan(DimLine left, DimLine right)
-    {
-        (DimLine frame, DimLine item) = FrameOf(left, right);
-        (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = item.ProjectInto(frame);
-        return new RoomLineCornerJoin.AxisSpan(
-            frame.Direction,
-            frame.Perpendicular,
-            Math.Min(frame.AlongMin, itemAlongMin),
-            Math.Max(frame.AlongMax, itemAlongMax),
-            Math.Max(frame.PerpOffset, itemPerpOffset));
-    }
-
-    internal static DimLine MergeFarthest(DimLine left, DimLine right) => Build(left, right, FarthestSpan(left, right));
-
-    // Слияние: самая дальняя по нормали, но не ближе половины штатного отступа к исходным граням
-    // (линия, не прошедшая Сдвиг, если шаг выключен).
-    private static RoomLineCornerJoin.AxisSpan CrossSpan(DimLine left, DimLine right)
-    {
-        (DimLine frame, DimLine item) = FrameOf(left, right);
-        RoomLineCornerJoin.AxisSpan span = FarthestSpan(left, right);
-        double perpOffset = RaiseToMinimumOffset(span.PerpOffset, frame, frame.Perpendicular);
-        perpOffset = RaiseToMinimumOffset(perpOffset, item, frame.Perpendicular);
-        return span with { PerpOffset = perpOffset };
-    }
-
-    private static DimLine MergeCross(DimLine left, DimLine right) => Build(left, right, CrossSpan(left, right));
-
-    private static (DimLine Frame, DimLine Item) FrameOf(DimLine left, DimLine right)
-        => right.Length > left.Length ? (right, left) : (left, right);
 
     // Склейка внутри помещения: ось — среднее по длине отделки.
-    private static DimLine MergeAveraged(DimLine left, DimLine right)
+    private static DimLine? TryMergeAveraged(DimLine left, DimLine right)
     {
-        (DimLine frame, DimLine item) = FrameOf(left, right);
-        (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = item.ProjectInto(frame);
+        MergeFrame pair = MergeFrame.Of(left, right);
+        if (!IsMergePair(pair))
+        {
+            return null;
+        }
 
+        DimLine frame = pair.Frame;
+        DimLine item = pair.Item;
         double frameWeight = AxisWeight(frame, frame.MaterialLength);
         double alignedLength = item.MaterialLength * Math.Abs(item.Direction.DotProduct(frame.Direction));
         double itemWeight = AxisWeight(item, alignedLength);
-        double weightedPerp = (frame.PerpOffset * frameWeight) + (itemPerpOffset * itemWeight);
-        double perpOffset = weightedPerp / (frameWeight + itemWeight);
-
-        return Build(left, right, new RoomLineCornerJoin.AxisSpan(
-            frame.Direction,
-            frame.Perpendicular,
-            Math.Min(frame.AlongMin, itemAlongMin),
-            Math.Max(frame.AlongMax, itemAlongMax),
-            perpOffset));
+        double weightedPerp = (frame.PerpOffset * frameWeight) + (pair.ItemPerpOffset * itemWeight);
+        return Build(pair, weightedPerp / (frameWeight + itemWeight));
     }
 
-    private static DimLine Build(DimLine left, DimLine right, RoomLineCornerJoin.AxisSpan span)
+    // Слияние: ось — самая дальняя по нормали, но не ближе половины штатного отступа к исходным граням
+    // (линия, не прошедшая Сдвиг, если шаг выключен).
+    private static DimLine? TryMergeCross(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
-        (DimLine frame, DimLine item) = FrameOf(left, right);
-        (double alongMin, double alongMax, double perpOffset) = (span.AlongMin, span.AlongMax, span.PerpOffset);
+        MergeFrame pair = MergeFrame.Of(left, right);
+        if (!IsMergePair(pair))
+        {
+            return null;
+        }
+
+        double perpOffset = RaiseToMinimumOffset(pair.FarthestPerpOffset, pair.Frame, pair.Frame.Perpendicular);
+        perpOffset = RaiseToMinimumOffset(perpOffset, pair.Item, pair.Frame.Perpendicular);
+        return TryBuildAwayFromWall(pair, perpOffset, walls);
+    }
+
+    // Встречные продолжения: ось — самая дальняя по нормали рамы. Предикат пары — у вызывающего.
+    internal static DimLine? TryMergeFarthest(MergeFrame pair, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+        => TryBuildAwayFromWall(pair, pair.FarthestPerpOffset, walls);
+
+    // Пара склеивается, только если WallGapMm новой оси ≥ MergeMinWallGapMm; замер переходит на линию.
+    private static DimLine? TryBuildAwayFromWall(MergeFrame pair, double perpOffset, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    {
+        int wallGapMm = RoomHoleGridReach.AxisGapMm(pair.SpanAt(perpOffset), walls);
+        return wallGapMm < DimensionThresholds.MergeMinWallGapMm
+            ? null
+            : Build(pair, perpOffset) with { WallGapMm = wallGapMm };
+    }
+
+    private static DimLine Build(MergeFrame pair, double perpOffset)
+    {
+        DimLine frame = pair.Frame;
+        DimLine item = pair.Item;
+        double alongMin = pair.AlongMin;
+        double alongMax = pair.AlongMax;
         var segments = new List<RoomBoundarySegment>(frame.Segments.Count + item.Segments.Count);
         segments.AddRange(frame.Segments);
         segments.AddRange(item.Segments);
-        DimLine[] pair = [frame, item];
+        DimLine[] lines = [frame, item];
         return new DimLine(frame.Direction, frame.Perpendicular, alongMin, alongMax, perpOffset, segments)
         {
-            PerimeterWeight = pair.Min(static line => line.Weight),
-            DimensionElementIds = DimLine.UnionDimensionElementIds(pair),
+            PerimeterWeight = lines.Min(static line => line.Weight),
+            DimensionElementIds = DimLine.UnionDimensionElementIds(lines),
             Geometry = segments.Count == 0 ? frame.RebuildGeometry(alongMin, alongMax, perpOffset) : null,
             TraceId = DimLineJournal.NextId(),
             TraceFrom = [frame.TraceId, item.TraceId],
-            AdoptedBoundaryElementIds = DimLine.UnionAdoptedAndDimensionIds(pair),
+            AdoptedBoundaryElementIds = DimLine.UnionAdoptedAndDimensionIds(lines),
         };
     }
 
