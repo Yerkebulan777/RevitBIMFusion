@@ -196,7 +196,8 @@ internal static class RoomBoundaryFilter
                 LineFacts sibling = facts[siblingIndex];
                 if (sibling.Line.Perpendicular.DotProduct(line.Line.Perpendicular) >= 0
                     || sibling.RoomId == line.RoomId
-                    || !IsNear(sibling.Line, line.Line))
+                    || !IsNear(sibling.Line, line.Line)
+                    || !CoversAlong(sibling.Line, line.Line))
                 {
                     continue;
                 }
@@ -335,6 +336,13 @@ internal static class RoomBoundaryFilter
         double perpGapMm = UnitManager.FootToWholeMm(Math.Abs(perpOffset - coverGeom.PerpOffset));
         return IsInsideCoverAlong(coverGeom.AlongMin, coverGeom.AlongMax, alongMin, alongMax)
             && perpGapMm <= DimensionThresholds.FilterPairMaxPerpMm;
+    }
+
+    // Победитель забирает только Id, не длину: снять можно лишь линию, лежащую внутри него вдоль оси.
+    private static bool CoversAlong(DimLine cover, DimLine inner)
+    {
+        (double alongMin, double alongMax, _) = inner.ProjectInto(cover);
+        return IsInsideCoverAlong(cover.AlongMin, cover.AlongMax, alongMin, alongMax);
     }
 
     private static bool IsInsideCoverAlong(

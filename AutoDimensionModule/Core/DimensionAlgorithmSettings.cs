@@ -136,7 +136,7 @@ internal sealed class DimensionAlgorithmSettings
 
     public bool TrySave(string path)
     {
-        var steps = new XElement("Steps");
+        var steps = new XElement("Steps", new XAttribute("Order", StepOrderVersion));
         foreach (DimStepState state in Steps)
         {
             steps.Add(new XElement("Step", new XAttribute("Name", state.Step), new XAttribute("Enabled", state.Enabled)));
@@ -259,6 +259,28 @@ internal sealed class DimensionAlgorithmSettings
         }
     }
 
+    // Order в <Steps>: 2 — Слияние по умолчанию до Встречных. Файл без него записан при старом умолчании.
+    private const int StepOrderVersion = 2;
+
+    private static bool IsLegacyOrder(XElement steps)
+        => !int.TryParse((string?)steps.Attribute("Order"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int order)
+            || order < StepOrderVersion;
+
+    // Старый файл хранил Встречные до Слияния как умолчание: один раз ставим их сразу за Слиянием.
+    private static void MoveOppositeAfterCrossMerge(List<DimStepState> steps)
+    {
+        int opposite = steps.FindIndex(static state => state.Step == DimStep.Opposite);
+        int cross = steps.FindIndex(static state => state.Step == DimStep.CrossMerge);
+        if (opposite < 0 || cross < 0 || opposite > cross)
+        {
+            return;
+        }
+
+        DimStepState moved = steps[opposite];
+        steps.RemoveAt(opposite);
+        steps.Insert(cross, moved);
+    }
+
     private static string LegacyStepName(string? name)
         => name == "Shared" ? nameof(DimStep.Opposite) : name ?? string.Empty;
 
@@ -290,6 +312,11 @@ internal sealed class DimensionAlgorithmSettings
             {
                 read.Add(new DimStepState(step, Enabled: true));
             }
+        }
+
+        if (IsLegacyOrder(element))
+        {
+            MoveOppositeAfterCrossMerge(read);
         }
 
         // Группа «комната» всегда перед «планом»: шаги одной комнаты не смешиваются со всем планом.
