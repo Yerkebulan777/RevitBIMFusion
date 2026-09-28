@@ -80,7 +80,7 @@ internal static class RoomLineWallExtender
     // У комнат Attach пересобирает DimensionElementIds из BoundaryElementIds.
     private static DimLine WithReachHosts(DimLine line, long minHost, long maxHost)
     {
-        var elementIds = new HashSet<ElementId>(2);
+        var elementIds = new HashSet<ElementId>();
         var witnesses = new SortedSet<long>(line.DimensionElementIds);
         Add(minHost);
         Add(maxHost);

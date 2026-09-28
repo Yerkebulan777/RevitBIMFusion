@@ -11,7 +11,8 @@ namespace AutoDimensionModule.Core;
 // В логе линия названа ElementId своей последней DetailLine; #TraceId остаётся только у нерисованной.
 internal static class DimLineJournal
 {
-    // Сторона цветной линии на снимке не читается: штрих от середины против нормали.
+    // Сторона цветной линии на снимке не читается: штрих от середины — периметр по OutwardNormal
+    // (наружу здания), помещение против Perpendicular (наружу комнаты).
     private const double DirectionMarkMm = 50;
     private static int _nextId = 1;
     private static bool _continues;
@@ -151,14 +152,14 @@ internal static class DimLineJournal
         DimLine line,
         DebugLineHelper.PlanDebugLineAppearance appearance)
     {
-        XYZ facing = line.OutwardNormal.IsZeroLength() ? line.Perpendicular : line.OutwardNormal;
+        XYZ facing = line.OutwardNormal.IsZeroLength() ? line.Perpendicular.Negate() : line.OutwardNormal;
         if (facing.IsZeroLength())
         {
             return;
         }
 
         XYZ middle = (geometry.GetEndPoint(0) + geometry.GetEndPoint(1)) * 0.5;
-        XYZ tip = middle - (facing.Normalize() * UnitManager.MmToFoot(DirectionMarkMm));
+        XYZ tip = middle + (facing.Normalize() * UnitManager.MmToFoot(DirectionMarkMm));
         _ = DebugLineHelper.TryDraw(doc, view, Line.CreateBound(middle, tip), appearance);
     }
 

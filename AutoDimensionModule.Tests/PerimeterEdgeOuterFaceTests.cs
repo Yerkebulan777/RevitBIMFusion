@@ -41,11 +41,12 @@ public class PerimeterEdgeOuterFaceTests
         WallContourEdge edge = HorizontalEdge(0, 10, y: 0);
         WallContourSourceSegment wall = HorizontalWall(1, 0, 10, y: 0, width: half * 2);
 
-        WallContourEdge shifted = Assert.Single(
+        PerimeterEdgeOuterFace.OuterEdge shifted = Assert.Single(
             PerimeterEdgeOuterFace.Apply([edge], [wall], grid, MaxPerp, minTurnSin: 0.5, MinWidth, MinLength));
 
-        Assert.Equal(-0.2, shifted.Start.Y, 3);
-        Assert.Equal(-0.2, shifted.End.Y, 3);
+        Assert.Equal(-0.2, shifted.Edge.Start.Y, 3);
+        Assert.Equal(-0.2, shifted.Edge.End.Y, 3);
+        Assert.Equal(-1, shifted.Outward.Y, 3);
     }
 
     [Fact]
@@ -110,7 +111,7 @@ public class PerimeterEdgeOuterFaceTests
     }
 
     private static WallContourEdge Shift(WallContourEdge edge, params WallContourSourceSegment[] walls) =>
-        Assert.Single(PerimeterEdgeOuterFace.Apply([edge], walls, floodGrid: null, MaxPerp, minTurnSin: 0.5, MinWidth, MinLength));
+        Assert.Single(PerimeterEdgeOuterFace.Apply([edge], walls, floodGrid: null, MaxPerp, minTurnSin: 0.5, MinWidth, MinLength)).Edge;
 
     private static WallContourEdge HorizontalEdge(double x0, double x1, double y) =>
         new(new XYZ(x0, y, 0), new XYZ(x1, y, 0), WallContourEdgeKind.Wall, 1, new XYZ(1, 0, 0));

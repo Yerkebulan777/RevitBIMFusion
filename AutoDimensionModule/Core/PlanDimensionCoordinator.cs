@@ -191,7 +191,7 @@ public static class PlanDimensionCoordinator
 
         IReadOnlyList<DimLine> contour = PerimeterContour.Build(rawWallSegments, columnAxisSegments, view, hosts, floodGrid);
         DimLineJournal.Snap(DimLineStyles.Contour, contour);
-        IReadOnlyList<DimLine> offset = PerimeterContourOffset.Apply(contour, floodGrid);
+        IReadOnlyList<DimLine> offset = PerimeterContourOffset.Apply(contour);
         DimLineJournal.Snap(DimLineStyles.Perim, offset);
         return offset;
     }

@@ -50,7 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Ribbon button **Export Project Parameters** — FOP is part of Export DATA.
 
 ### Fixed
-- AutoDIM perimeter (`01 DIM Contour`): on a stepped facade a side could land on the inner face of the wall. The outward side was probed 25 mm from the side, always inside the wall's stamp in the flood-fill grid, so it fell back to the contour centroid, which flips on concave steps. The probe now steps outward cell by cell from points along the side and takes the side whose outside cell is nearer; the centroid is only a fallback when the grid cannot decide.
+- AutoDIM perimeter (`01 DIM Contour`): on a stepped facade a side could land on the inner face of the wall. The outward side was probed 25 mm from the side, always inside the wall's stamp in the flood-fill grid, so it fell back to the contour centroid, which flips on concave steps. The probe now steps outward cell by cell from points along the side and takes the side whose outside cell is nearer; the centroid is only a fallback when the grid cannot decide. That side becomes the contour's `OutwardNormal`: the 1000 mm offset (`02 DIM Perim`) uses it instead of probing again, so offset and face always agree.
+- AutoDIM perimeter snapshots `01`/`02`: the 50 mm direction tick now points out of the building. It used to point against the normal (inward on `02`, and on `01` along an arbitrary side). Room snapshots are unchanged.
+- Revit 2019 build: `RoomLineWallExtender` no longer uses the `HashSet(int)` constructor, which net47 lacks (CS1503).
 - Worker DWG fresh-skip now checks every `*.dwg` in `{Base}/02_DWG/{relative}/{RevitFileName}/` instead of a non-existent `{RevitFileName}.dwg`.
 
 ---

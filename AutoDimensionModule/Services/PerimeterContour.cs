@@ -75,7 +75,7 @@ internal static class PerimeterContour
         contour = TryStitchFallback(contour, keptStitchSources, MaxExtension) ?? contour;
 
         // 3c. Наружная грань + замыкание углов — ДО сбора Id (Outline снимается с итоговой линии).
-        IReadOnlyList<WallContourEdge> outerEdges = PerimeterEdgeOuterFace.Apply(
+        IReadOnlyList<PerimeterEdgeOuterFace.OuterEdge> outerEdges = PerimeterEdgeOuterFace.Apply(
             contour.Edges,
             guidedWallSegments,
             floodGrid,
@@ -138,7 +138,7 @@ internal static class PerimeterContour
     }
 
     private static List<DimLine> ToRevitDimLines(
-        IReadOnlyList<WallContourEdge> edges,
+        IReadOnlyList<PerimeterEdgeOuterFace.OuterEdge> edges,
         View view,
         PlanHostSnapshot hosts,
         double elevation,
@@ -146,7 +146,7 @@ internal static class PerimeterContour
     {
         var lines = new List<DimLine>(edges.Count);
 
-        foreach (WallContourEdge edge in edges)
+        foreach ((WallContourEdge edge, XYZ outward) in edges)
         {
             if (!IsParallelToWall(edge))
             {
@@ -156,7 +156,7 @@ internal static class PerimeterContour
             if (TryCreateLine(edge.Start, edge.End, elevation, shortCurveTolerance, out Line? line))
             {
                 RoomLineCornerJoin.AxisSpan span = SpanOf(edge.Start, edge.End);
-                lines.Add(ToDimLine(line!, span, hosts, edge, view));
+                lines.Add(ToDimLine(line!, span, hosts, edge, view) with { OutwardNormal = outward });
             }
         }
 

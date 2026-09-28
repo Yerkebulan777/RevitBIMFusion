@@ -385,6 +385,58 @@ public sealed class GridFloodFill
         return OutsideIntervalMerge.FromRuns(outside, length);
     }
 
+    /// <summary>
+    /// Сторона сегмента, где наружная область ближе: из точек вдоль оси (шаг — ячейка, не больше
+    /// maxSamples) шагом ячейки в обе стороны до reach. Ось внутри штампа стены одиночная проба
+    /// у оси не видит. &gt; 0 — plus (лево), &lt; 0 — minus, 0 — сетка не решила.
+    /// </summary>
+    public int OutsideSideVote(XYZ start, XYZ end, double reach, int maxSamples)
+    {
+        double dx = end.X - start.X;
+        double dy = end.Y - start.Y;
+        double lengthSq = (dx * dx) + (dy * dy);
+
+        if (lengthSq < 1e-18)
+        {
+            return 0;
+        }
+
+        double length = Math.Sqrt(lengthSq);
+        double sideX = -dy / length;
+        double sideY = dx / length;
+        int samples = Math.Min(maxSamples, Math.Max(1, (int)(length / CellSize)));
+        int maxSteps = (int)Math.Floor((reach * _invCell) + 1e-9);
+        int vote = 0;
+
+        for (int index = 0; index < samples; index++)
+        {
+            double t = (index + 0.5) / samples;
+            double x = start.X + (dx * t);
+            double y = start.Y + (dy * t);
+            int plus = OutsideStep(x, y, sideX, sideY, maxSteps);
+            int minus = OutsideStep(x, y, -sideX, -sideY, Math.Min(maxSteps, plus));
+            vote += plus < minus ? 1 : minus < plus ? -1 : 0;
+        }
+
+        return vote;
+    }
+
+    // Номер первого шага (в ячейках) до наружной ячейки; нет в пределах — int.MaxValue.
+    private int OutsideStep(double x, double y, double sideX, double sideY, int maxSteps)
+    {
+        double cell = CellSize;
+        for (int step = 1; step <= maxSteps; step++)
+        {
+            double distance = step * cell;
+            if (IsOutside(x + (sideX * distance), y + (sideY * distance)))
+            {
+                return step;
+            }
+        }
+
+        return int.MaxValue;
+    }
+
     private (int Plus, int Minus, int Samples) CountOutsideSamples(
         XYZ start,
         XYZ end,

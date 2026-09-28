@@ -7,7 +7,9 @@ namespace AutoDimensionModule.Services;
 
 internal static class PerimeterContourOffset
 {
-    internal static IReadOnlyList<DimLine> Apply(IReadOnlyList<DimLine> contourLines, GridFloodFill? floodGrid)
+    // Сторона отступа — OutwardNormal контура 01 (PerimeterEdgeOuterFace): одно решение «наружу»
+    // на грань, отступ и штрих снимка.
+    internal static IReadOnlyList<DimLine> Apply(IReadOnlyList<DimLine> contourLines)
     {
         if (contourLines is null || contourLines.Count == 0)
         {
@@ -15,19 +17,13 @@ internal static class PerimeterContourOffset
         }
 
         double offsetDistance = UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetMm);
-        XYZ centroid = ComputeCentroid(contourLines);
-
         var result = new List<DimLine>(contourLines.Count);
 
         foreach (DimLine source in contourLines)
         {
             Line geometry = source.RequireGeometry();
-            double signedDistance = ResolveOutwardSign(geometry, offsetDistance, centroid, floodGrid);
-
-            Line working = TryOffsetLine(geometry, signedDistance) ?? geometry;
-
-            XYZ outward = OutwardNormal(geometry, working, signedDistance);
-            result.Add(OnLine(source, working, outward));
+            Line working = TryOffsetLine(geometry, SignedDistance(geometry, source.OutwardNormal, offsetDistance)) ?? geometry;
+            result.Add(OnLine(source, working, source.OutwardNormal));
         }
 
         return result;
@@ -64,76 +60,9 @@ internal static class PerimeterContourOffset
         };
     }
 
-    private static double ResolveOutwardSign(
-        Line sample,
-        double distance,
-        XYZ centroid,
-        GridFloodFill? floodGrid)
-    {
-        if (floodGrid is not null)
-        {
-            XYZ mid = Midpoint(sample);
-            XYZ perp = XYZ.BasisZ.CrossProduct(sample.Direction);
-            double offsetX = perp.X * distance;
-            double offsetY = perp.Y * distance;
-
-            var plusProbe = new XYZ(mid.X + offsetX, mid.Y + offsetY, mid.Z);
-            var minusProbe = new XYZ(mid.X - offsetX, mid.Y - offsetY, mid.Z);
-
-            bool plusOutside = floodGrid.IsOutside(plusProbe.X, plusProbe.Y);
-            bool minusOutside = floodGrid.IsOutside(minusProbe.X, minusProbe.Y);
-
-            if (plusOutside && !minusOutside)
-            {
-                return -distance;
-            }
-
-            if (minusOutside && !plusOutside)
-            {
-                return distance;
-            }
-        }
-
-        return SignedDistanceByCentroid(sample, distance, centroid);
-    }
-
-    private static XYZ OutwardNormal(Line original, Line working, double signedDistance)
-    {
-        XYZ moved = Midpoint(working) - Midpoint(original);
-        var planar = new XYZ(moved.X, moved.Y, 0);
-        if (!planar.IsZeroLength())
-        {
-            return planar.Normalize();
-        }
-
-        XYZ perpendicular = XYZ.BasisZ.CrossProduct(original.Direction);
-        if (perpendicular.IsZeroLength())
-        {
-            return XYZ.BasisY;
-        }
-
-        XYZ unit = perpendicular.Normalize();
-        XYZ outward = signedDistance < 0 ? unit : unit.Negate();
-        return outward;
-    }
-
-    // Арифметически: середина офсетнутой линии = mid ± perp*d; наружу — та, что дальше от центроида.
-    // Раньше здесь создавались две Revit-кривые через TryOffsetLine только ради выбора знака.
-    private static double SignedDistanceByCentroid(Line sample, double distance, XYZ centroid)
-    {
-        XYZ mid = Midpoint(sample);
-        var midPlanar = new XYZ(mid.X, mid.Y, centroid.Z);
-        XYZ perp = XYZ.BasisZ.CrossProduct(sample.Direction);
-        double offsetX = perp.X * distance;
-        double offsetY = perp.Y * distance;
-
-        var plusPlanar = new XYZ(mid.X + offsetX, mid.Y + offsetY, centroid.Z);
-        var minusPlanar = new XYZ(mid.X - offsetX, mid.Y - offsetY, centroid.Z);
-        double baseDist = midPlanar.DistanceTo(centroid);
-        double plusDist = plusPlanar.DistanceTo(centroid);
-        double minusDist = minusPlanar.DistanceTo(centroid);
-        return plusDist <= baseDist && minusDist > baseDist ? -distance : distance;
-    }
+    // CreateOffset(+d, BasisZ) уводит линию вправо (−BasisZ × Direction), наружу слева — отрицательный d.
+    private static double SignedDistance(Line line, XYZ outward, double distance)
+        => outward.DotProduct(XYZ.BasisZ.CrossProduct(line.Direction)) > 0 ? -distance : distance;
 
     private static Line? TryOffsetLine(Line line, double signedDistance)
     {
@@ -145,39 +74,5 @@ internal static class PerimeterContourOffset
         {
             return null;
         }
-    }
-
-    private static XYZ ComputeCentroid(IReadOnlyList<DimLine> lines)
-    {
-        double sumX = 0;
-        double sumY = 0;
-        int count = 0;
-
-        foreach (DimLine contourLine in lines)
-        {
-            Line geometry = contourLine.RequireGeometry();
-            XYZ start = geometry.GetEndPoint(0);
-            XYZ end = geometry.GetEndPoint(1);
-            sumX += start.X + end.X;
-            sumY += start.Y + end.Y;
-            count += 2;
-        }
-
-        if (count == 0)
-        {
-            return XYZ.Zero;
-        }
-
-        double cutZ = lines[0].RequireGeometry().GetEndPoint(0).Z;
-        double averageX = sumX / count;
-        double averageY = sumY / count;
-        return new XYZ(averageX, averageY, cutZ);
-    }
-
-    private static XYZ Midpoint(Line line)
-    {
-        XYZ start = line.GetEndPoint(0);
-        XYZ end = line.GetEndPoint(1);
-        return (start + end) * 0.5;
     }
 }
