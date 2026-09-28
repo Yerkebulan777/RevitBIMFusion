@@ -137,12 +137,6 @@ internal static class PlanLineDimensioner
             return accepted;
         }
 
-        _logger.LogWarning(
-            "NewDimension failed after {Attempts} attempts with {Count} references ({Hosts}); trying leave-one-out",
-            NewDimensionAttempts,
-            references.Count,
-            FailureService.DescribeReferences(view.Document, references));
-
         for (int drop = 0; drop < references.Count; drop++)
         {
             List<Reference> without = [.. references.Where((_, index) => index != drop)];
@@ -150,12 +144,6 @@ internal static class PlanLineDimensioner
             created = TryNewDimensionAttempts(view, dimensionLine, without, type, attempts: 1, failureLogger: null);
             if (AcceptPositive(view, created) is Dimension kept)
             {
-                _logger.LogWarning(
-                    "NewDimension rejected {Dropped} of {FullCount} face references; created with {KeptCount} ({Hosts})",
-                    1,
-                    references.Count,
-                    without.Count,
-                    FailureService.DescribeReferences(view.Document, without));
                 return kept;
             }
         }
@@ -193,15 +181,6 @@ internal static class PlanLineDimensioner
                 logger);
             if (created is not null)
             {
-                if (attempt > 1)
-                {
-                    _logger.LogWarning(
-                        "NewDimension succeeded on attempt {Attempt} of {Attempts} with {Count} references",
-                        attempt,
-                        attempts,
-                        references.Count);
-                }
-
                 return created;
             }
         }

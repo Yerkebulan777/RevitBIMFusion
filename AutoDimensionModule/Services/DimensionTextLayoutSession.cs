@@ -1,10 +1,8 @@
 using Autodesk.Revit.DB;
-using System.Text;
 using AutoDimensionModule.Services.TextLayout;
 using CommonUtils.Logging;
 using GeometryUtils;
 using Microsoft.Extensions.Logging;
-using RevitUtils.Failures;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -37,7 +35,8 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
     {
         var layoutSegments = new List<TextLayoutSegment>();
         var handles = new List<DimensionSegment?>();
-        var skipped = new StringBuilder();
+        int skippedLabels = 0;
+        int skippedChains = 0;
         for (int i = 0; i < _created.Count; i++)
         {
             CreatedChain chain = _created[i];
@@ -47,7 +46,8 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             int expected = Math.Max(1, chain.Dimension.NumberOfSegments);
             if (layoutSegments.Count < expected)
             {
-                skipped.AppendLine($"  id={chain.Dimension.Id}: пропущено {expected - layoutSegments.Count}/{expected} подписей — недоступны TextPosition или Value, либо пустой текст.");
+                skippedLabels += expected - layoutSegments.Count;
+                skippedChains++;
             }
 
             if (!readable)
@@ -58,9 +58,9 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             Place(chain.Dimension, chain.Layout, layoutSegments, handles);
         }
 
-        if (skipped.Length > 0)
+        if (skippedLabels > 0)
         {
-            LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Warning, nameof(DimensionTextLayoutSession), "Раскладка: пропуски чтения.\n" + skipped, null);
+            LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Warning, nameof(DimensionTextLayoutSession), $"Раскладка: пропущено {skippedLabels} подписей в {skippedChains} размерах — недоступны TextPosition или Value.", null);
         }
     }
 
@@ -109,9 +109,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
 
     private string DescribeStationary(LabelLayoutResult result, LabelViewApplyResult layout)
     {
-        var details = new StringBuilder();
         int fit = 0;
-        int shortCount = 0;
         int writes = 0;
         for (int p = 0; p < result.Plans.Count; p++)
         {
@@ -121,62 +119,26 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             {
                 if (!_byKey.TryGetValue(plan.TextKeys[i], out PendingText? pending))
                 {
-                    details.AppendLine("  Не найден текст по ключу: " + plan.TextKeys[i]);
                     continue;
                 }
 
-                LayoutLabel label = pending.Label;
-                if (LabelClassifier.IsFit(label))
+                if (LabelClassifier.IsFit(pending.Label))
                 {
                     fit++;
                     continue;
                 }
 
-                shortCount++;
                 LabelCandidate? candidate = plan.Chosen[i];
                 double shift = candidate is null ? 0 : (candidate.Position - pending.Snapshot.Position).Length;
                 if (!layout.AbortTransaction && applied.Status == LabelApplyStatus.AppliedValidated
                     && candidate is { HasLeader: true } && shift > LabelLayoutConfig.ApplyToleranceFt)
                 {
                     writes++;
-                    continue;
                 }
-
-                string reason = StationaryReason(applied, layout.AbortTransaction);
-                double lengthMm = label.Length * 304.8;
-                double fitMm = label.Width * 304.8;
-                double shiftMm = shift * 304.8;
-                int number = label.Sequence + 1;
-                string hosts = string.Empty;
-                if (lengthMm <= 0)
-                {
-                    string described = FailureService.DescribeDimensionHosts(pending.Dimension);
-                    if (described.Length > 0)
-                    {
-                        hosts = "; опоры=" + described;
-                    }
-                }
-
-                details.AppendLine($"  id={pending.Dimension.Id}, текст={number} по оси: L={lengthMm:F1} мм < порог={fitMm:F1} мм; сдвиг плана={shiftMm:F2} мм; {reason}{hosts}.");
             }
         }
 
-        return $" Помещаются={fit}; короткие={shortCount}; записан сдвиг={writes} (до Commit).\n" + details;
-    }
-
-    private static string StationaryReason(LabelApplyComponentResult applied, bool abort)
-    {
-        if (abort)
-        {
-            return "отмена всей TX Apply из-за ошибки записи TextPosition";
-        }
-
-        if (applied.Status != LabelApplyStatus.AppliedValidated)
-        {
-            return $"не применён; статус={applied.Status}, причина группы={applied.RejectReason}";
-        }
-
-        return "сдвиг не превышает допуск записи TextPosition";
+        return $" Помещаются={fit}; короткие={_pending.Count - fit}; записан сдвиг={writes}.";
     }
 
     private void Place(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
