@@ -138,7 +138,8 @@ public sealed class DimensionAlgorithmSettingsTests
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
 
-        DimStep[] expected = [DimStep.RoomMerge, DimStep.Gap, DimStep.Opposite, DimStep.Offset, DimStep.Extend, DimStep.Weight, DimStep.CrossMerge];
+        // Файл без Order: Встречные переезжают сразу за Слияние.
+        DimStep[] expected = [DimStep.RoomMerge, DimStep.Gap, DimStep.Offset, DimStep.Extend, DimStep.Weight, DimStep.CrossMerge, DimStep.Opposite];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Opposite).Enabled);
         Assert.Equal(12.5, loaded.Values[nameof(DimensionThresholds.PerimeterOffsetMm)]);
@@ -146,6 +147,46 @@ public sealed class DimensionAlgorithmSettingsTests
         Assert.Equal(defaults.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)], loaded.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)]);
         Assert.Equal(defaults.Values[nameof(DimensionThresholds.CollinearGapMm)], loaded.Values[nameof(DimensionThresholds.CollinearGapMm)]);
         Assert.False(loaded.Values.ContainsKey("Unknown"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" Order=\"1\"")]
+    public void LoadMovesOppositeAfterCrossMergeInLegacyFile(string orderAttribute)
+    {
+        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
+        File.WriteAllText(path, $"""
+            <AutoDimensionAlgorithm>
+              <Steps{orderAttribute}>
+                <Step Name="Gap"/>
+                <Step Name="RoomMerge"/>
+                <Step Name="Offset"/>
+                <Step Name="Extend"/>
+                <Step Name="Weight"/>
+                <Step Name="Opposite" Enabled="false"/>
+                <Step Name="CrossMerge"/>
+              </Steps>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+
+        Assert.Equal(DimensionAlgorithmSettings.CreateDefault().Steps.Select(static state => state.Step), loaded.Steps.Select(static state => state.Step));
+        Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Opposite).Enabled);
+    }
+
+    [Fact]
+    public void LoadKeepsSavedOppositeBeforeCrossMerge()
+    {
+        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
+        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
+        int cross = settings.Steps.FindIndex(static state => state.Step == DimStep.CrossMerge);
+        settings.Steps.Reverse(cross, 2);
+
+        Assert.True(settings.TrySave(path));
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+
+        Assert.Equal(settings.Steps, loaded.Steps);
     }
 
     [Fact]
