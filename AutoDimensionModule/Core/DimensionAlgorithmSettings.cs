@@ -66,7 +66,7 @@ internal sealed class DimensionAlgorithmSettings
     public static DimensionAlgorithmSettings CreateDefault()
     {
         return new DimensionAlgorithmSettings(
-            [.. DefaultOrder().Select(static step => new DimStepState(step, Enabled: true))],
+            DefaultSteps(),
             new Dictionary<string, double>(_defaults, StringComparer.Ordinal),
             DefaultShown(),
             roomsShown: true);
@@ -167,7 +167,14 @@ internal sealed class DimensionAlgorithmSettings
             shown.Add(new XElement("Rooms", new XAttribute("Value", false)));
         }
 
-        var root = new XElement(RootName, steps, thresholds);
+        // Порядок и включение по умолчанию не пишутся, как и пороги: файл без <Steps> берёт будущее умолчание.
+        var root = new XElement(RootName);
+        if (!Steps.SequenceEqual(DefaultSteps()))
+        {
+            root.Add(steps);
+        }
+
+        root.Add(thresholds);
         if (shown.HasElements)
         {
             root.Add(shown);
@@ -203,6 +210,8 @@ internal sealed class DimensionAlgorithmSettings
     }
 
     private static DimStep[] DefaultOrder() => [.. DimensionSettingsCatalog.RoomSteps, .. DimensionSettingsCatalog.PlanSteps];
+
+    private static List<DimStepState> DefaultSteps() => [.. DefaultOrder().Select(static step => new DimStepState(step, Enabled: true))];
 
     private static Dictionary<DimStep, bool> DefaultShown()
         => Enum.GetValues(typeof(DimStep)).Cast<DimStep>().ToDictionary(static step => step, DefaultLayerShown);
@@ -259,7 +268,8 @@ internal sealed class DimensionAlgorithmSettings
         }
     }
 
-    // Order в <Steps>: 2 — Слияние по умолчанию до Встречных. Файл без него записан при старом умолчании.
+    // Order в <Steps>: 2 — Слияние по умолчанию до Встречных. <Steps> без него записан, когда файл хранил
+    // и порядок по умолчанию. Порядок по умолчанию больше не пишется, так что новых версий не нужно.
     private const int StepOrderVersion = 2;
 
     private static bool IsLegacyOrder(XElement steps)

@@ -87,6 +87,7 @@ public sealed class DimensionAlgorithmSettingsTests
         Assert.Contains("PerimeterOffsetMm", xml);
         Assert.DoesNotContain("CollinearGapMm", xml);
         Assert.DoesNotContain("<Shown", xml);
+        Assert.DoesNotContain("<Steps", xml);
     }
 
     [Fact]
