@@ -42,4 +42,28 @@ public class WallContourTipStitcherTests
         Assert.Equal(-0.2, result.Edges[^1].End.X, 9);
         Assert.Equal(0, result.Edges[^1].End.Y, 9);
     }
+
+    // Пересечение осей 1 и 2 — (11.039, 0), за дальним концом стены 2: угол там развернул бы
+    // сторону 2 назад вдоль стороны 1. Встреча остаётся в зазоре, сторона 1 не вытягивается.
+    [Fact]
+    public void CornerBeyondPartnerFarTipKeepsMeeting()
+    {
+        WallContourBuildResult? result = WallContourTipStitcher.TryStitch(
+            [
+                Wall(1, 0, 0, 10, 0),
+                Wall(2, 10, 0.6, 10.866, 0.1),
+                Wall(3, 10.866, 0.1, 10.866, 10),
+                Wall(4, 10.866, 10, 0, 10),
+                Wall(5, 0, 10, 0, 0),
+            ],
+            MaxExtension,
+            Tolerance,
+            [1],
+            MinTurnSin);
+
+        Assert.NotNull(result);
+        Assert.True(result!.Edges[0].End.X <= 10 + 1e-9);
+        WallContourEdge slanted = Assert.Single(result.Edges, static edge => edge.SourceId == 2);
+        Assert.True((slanted.End - slanted.Start).DotProduct(new XYZ(0.866, -0.5, 0)) > 0);
+    }
 }

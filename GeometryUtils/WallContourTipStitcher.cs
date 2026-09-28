@@ -60,7 +60,8 @@ public static class WallContourTipStitcher
             remaining.RemoveAt(pick.Index);
 
             WallContourEdge previous = chain[^1];
-            XYZ meeting = AxisCorner(pick.Meeting, previous, source.Start, source.WallDirection, maxExtension, minTurnSin);
+            XYZ entryTip = source.Start.DistanceTo(pick.OtherTip) <= tolerance ? source.End : source.Start;
+            XYZ meeting = AxisCorner(pick.Meeting, previous, entryTip, pick.OtherTip, maxExtension, tolerance, minTurnSin);
             XYZ previousMeeting = ProjectToAxis(meeting, previous.Start, previous.WallDirection);
             XYZ sourceMeeting = ProjectToAxis(meeting, source.Start, source.WallDirection);
 
@@ -290,7 +291,7 @@ public static class WallContourTipStitcher
             return null;
         }
 
-        meeting = AxisCorner(meeting, last, first.Start, first.WallDirection, maxExtension, minTurnSin);
+        meeting = AxisCorner(meeting, last, first.Start, first.End, maxExtension, tolerance, minTurnSin);
         XYZ lastMeeting = ProjectToAxis(meeting, last.Start, last.WallDirection);
         XYZ firstMeeting = ProjectToAxis(meeting, first.End, first.WallDirection);
 
@@ -312,23 +313,27 @@ public static class WallContourTipStitcher
     /// <summary>
     /// Встреча торец↔торец непараллельных осей — их пересечение: проекции середины зазора
     /// на две оси не совпадают, стороны не доходят до угла и между ними встаёт косой GapConnector.
-    /// Параллельные оси (уступ) и пересечение дальше maxExtension от встречи — встреча как есть.
+    /// Угол принимается, только если ни одна сторона не разворачивается (угол не за её дальним концом)
+    /// и сдвигаемый торец уходит не дальше maxExtension. Иначе, как и у параллельных осей, — встреча как есть.
     /// </summary>
     private static XYZ AxisCorner(
         XYZ meeting,
         WallContourEdge previous,
-        XYZ partnerOrigin,
-        XYZ partnerWallDirection,
+        XYZ partnerEntry,
+        XYZ partnerExit,
         double maxExtension,
+        double tolerance,
         double minTurnSin)
     {
-        if (previous.WallDirection.IsZeroLength() || partnerWallDirection.IsZeroLength())
+        XYZ previousDelta = previous.End - previous.Start;
+        XYZ partnerDelta = partnerExit - partnerEntry;
+        if (previousDelta.IsZeroLength() || partnerDelta.IsZeroLength())
         {
             return meeting;
         }
 
-        XYZ previousDirection = previous.WallDirection.Normalize();
-        XYZ partnerDirection = partnerWallDirection.Normalize();
+        XYZ previousDirection = previousDelta.Normalize();
+        XYZ partnerDirection = partnerDelta.Normalize();
         if (Math.Abs(PlanarMath.CrossZ(previousDirection, partnerDirection)) < minTurnSin)
         {
             return meeting;
@@ -337,11 +342,20 @@ public static class WallContourTipStitcher
         XYZ? corner = PlanarMath.LineIntersection(
             previous.Start,
             previousDirection,
-            partnerOrigin,
+            partnerEntry,
             partnerDirection,
             ParallelEpsilon);
+        if (corner is null)
+        {
+            return meeting;
+        }
 
-        return corner is not null && corner.DistanceTo(meeting) <= maxExtension ? corner : meeting;
+        bool previousKept = (corner - previous.Start).DotProduct(previousDirection) > tolerance
+            && corner.DistanceTo(previous.End) <= maxExtension;
+        bool partnerKept = (partnerExit - corner).DotProduct(partnerDirection) > tolerance
+            && corner.DistanceTo(partnerEntry) <= maxExtension;
+
+        return previousKept && partnerKept ? corner : meeting;
     }
 
     private static WallContourEdge CreateEdge(WallContourSourceSegment source, XYZ start, XYZ end) =>
