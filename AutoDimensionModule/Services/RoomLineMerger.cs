@@ -146,6 +146,10 @@ internal static class RoomLineMerger
         public RoomLineCornerJoin.AxisSpan SpanAt(double perpOffset)
             => new(Frame.Direction, Frame.Perpendicular, AlongMin, AlongMax, perpOffset);
 
+        // Item в базисе рамы: у встречных (09) её собственная нормаль смотрит назад.
+        public RoomLineCornerJoin.AxisSpan ItemSpan
+            => new(Frame.Direction, Frame.Perpendicular, ItemAlongMin, ItemAlongMax, ItemPerpOffset);
+
         // Параллельны, нормали в одну сторону, |Δperp| ≤ perpMaxFt. Общая проверка 05 и 09; вдоль — у вызывающего.
         public bool IsCoaxial(double perpMaxFt)
             => VectorHelper.IsParallel(Frame.Direction, Item.Direction)
@@ -227,13 +231,23 @@ internal static class RoomLineMerger
         => TryBuildAwayFromWall(pair, pair.FarthestPerpOffset, walls);
 
     // Пара склеивается, только если WallGapMm новой оси ≥ MergeMinWallGapMm; замер переходит на линию.
+    // Луч WallGapMm видит лишь стены впереди, поэтому ось ещё и не перескакивает стену перед исходной линией.
     private static DimLine? TryBuildAwayFromWall(MergeFrame pair, double perpOffset, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         int wallGapMm = RoomHoleGridReach.AxisGapMm(pair.SpanAt(perpOffset), walls);
         return wallGapMm < DimensionThresholds.MergeMinWallGapMm
+            || !StaysBeforeWall(pair.Frame.Span, perpOffset - pair.Frame.PerpOffset, walls)
+            || !StaysBeforeWall(pair.ItemSpan, perpOffset - pair.ItemPerpOffset, walls)
             ? null
             : Build(pair, perpOffset) with { WallGapMm = wallGapMm };
     }
+
+    // Сдвиг к новой оси ≤ WallGapMm исходной − MergeMinWallGapMm. Зазор меряется заново:
+    // WallGapMm до сдвига — 0, а шаги 07–09 переставляются.
+    private static bool StaysBeforeWall(
+        RoomLineCornerJoin.AxisSpan span, double shiftFt, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+        => UnitManager.FootToWholeMm(shiftFt)
+            <= RoomHoleGridReach.AxisGapMm(span, walls) - DimensionThresholds.MergeMinWallGapMm;
 
     private static DimLine Build(MergeFrame pair, double perpOffset)
     {
