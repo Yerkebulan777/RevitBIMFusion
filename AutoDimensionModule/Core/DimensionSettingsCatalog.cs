@@ -138,7 +138,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.RoomPolygonProbeMm), "Отступ тестовой точки", Mm, [DimStep.Finish], "Смещение тестовой точки от границы помещения."),
 
         // 04 Gap, 09 CrossMerge. Склейка внутри комнаты — один CollinearGapMm.
-        new(nameof(DimensionThresholds.MergePerpMm), "Δperp продления и слияния", Mm, [DimStep.Gap, DimStep.CrossMerge], "Поперечный допуск пары. Вес не влияет. На слиянии пара одного помещения или периметра — ×2."),
+        new(nameof(DimensionThresholds.MergePerpMm), "Δperp продления и слияния", Mm, [DimStep.Gap, DimStep.CrossMerge], "Поперечный допуск пары, одинаковый на обоих шагах. Вес не влияет."),
         new(nameof(DimensionThresholds.PreMergeMinSegmentLengthMm), "Обрезок после склейки до", Mm, [DimStep.RoomMerge], "После локальной склейки линия короче или равная порогу снимается."),
 
         // 06 Offset

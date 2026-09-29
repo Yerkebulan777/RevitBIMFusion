@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - WiX 4 per-user MSI (`Installer/`): one signed package per Revit year (`Release.Rxx` → `Output/ru-RU/RevitBIMFusion-*-Revit<year>.msi`), side by side.
 
 ### Changed
-- AutoDIM step `04` is renamed «Разрыв» → «Продление» (layer `04 DIM Gap` stays). Продление and Слияние share weight-independent thresholds: `CollinearGapMm` along and one `MergePerpMm` (1500 mm) across; `Insulation/RoomHole/Brickwork/AuxiliaryMergePerpMm` and the RoomHole ×3 along-gap on these steps are removed (×3 stays on Встречные, ×2 for a same-room/perimeter pair stays on Слияние). Merged lines keep the priority weight and a unique Id list of both.
+- AutoDIM step `04` is renamed «Разрыв» → «Продление» (layer `04 DIM Gap` stays). Продление and Слияние share weight-independent thresholds: `CollinearGapMm` along and one `MergePerpMm` (1500 mm) across; `Insulation/RoomHole/Brickwork/AuxiliaryMergePerpMm` and the RoomHole ×3 along-gap on these steps are removed (×3 stays on Встречные). The ×2 perp tolerance for a same-room or perimeter pair on Слияние is removed, so both steps use exactly the same thresholds. Merged lines keep the priority weight and a unique Id list of both.
 - AutoDIM no longer reads «Группа модели»: only `WallKind.Curtain` is a curtain
   (a basic wall in «Витражи» is an ordinary wall).
   Wall weight, first match: stacked ≥ 50 mm → Brickwork;

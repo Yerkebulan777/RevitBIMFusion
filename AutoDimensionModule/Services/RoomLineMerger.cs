@@ -8,13 +8,10 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomLineMerger
 {
-    // Слияние: пара одного помещения или пара периметра склеивается при Δperp вдвое шире итогового порога.
-    private const double SameRoomPerpFactor = 2.0;
-
-    // Индекс покрывает самый широкий Δperp, иначе такая пара не попадёт в кандидаты.
+    // Индекс покрывает и зазор вдоль, и Δperp, иначе такая пара не попадёт в кандидаты.
     private static double MergeEnvelopeFt => UnitManager.MmToFoot(Math.Max(
         DimensionThresholds.CollinearGapMm,
-        DimensionThresholds.MergePerpMm * SameRoomPerpFactor));
+        DimensionThresholds.MergePerpMm));
 
     // Встречные: RoomHole продолжает прямую с зазором ×3.
     internal static double ResolveCollinearGapFt(DimLine left, DimLine right)
@@ -168,7 +165,7 @@ internal static class RoomLineMerger
         }
     }
 
-    private static bool IsMergePair(MergeFrame pair, double perpFactor)
+    private static bool IsMergePair(MergeFrame pair)
     {
         DimLine frame = pair.Frame;
         DimLine item = pair.Item;
@@ -179,24 +176,18 @@ internal static class RoomLineMerger
 
         // Пороги общие с 04 Продление, вес не влияет.
         double alongMax = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
-        double perpMax = perpFactor * UnitManager.MmToFoot(DimensionThresholds.MergePerpMm);
+        double perpMax = UnitManager.MmToFoot(DimensionThresholds.MergePerpMm);
 
         return VectorHelper.AreCoDirectional(frame.Perpendicular, item.Perpendicular)
-            && IsSameKindPair(frame, item, Math.Abs(frame.PerpOffset - pair.ItemPerpOffset), perpFactor)
+            && IsSameKindPair(frame, item, Math.Abs(frame.PerpOffset - pair.ItemPerpOffset))
             && SegmentMergePredicate.WithinPerpGap(frame.PerpOffset, pair.ItemPerpOffset, perpMax)
             && SegmentMergePredicate.AlongConnected(frame.AlongMin, frame.AlongMax, pair.ItemAlongMin, pair.ItemAlongMax, alongMax);
     }
 
     // Периметр не смешивается с комнатами и склеивается только на одной прямой: уступ фасада — своя цепочка.
-    internal static bool IsSameKindPair(DimLine left, DimLine right, double perpGapFt, double perpFactor = 1.0)
+    internal static bool IsSameKindPair(DimLine left, DimLine right, double perpGapFt)
         => left.IsPerimeter == right.IsPerimeter
-            && (!left.IsPerimeter || UnitManager.FootToWholeMm(perpGapFt) <= DimensionThresholds.PerimeterMergePerpMm * perpFactor);
-
-    // Одно помещение — по доминирующему сегменту, как у пар отверстий. У периметра помещений нет: пара периметра тоже «одно».
-    private static bool IsSameRoom(DimLine left, DimLine right)
-        => left.IsPerimeter || right.IsPerimeter
-            ? left.IsPerimeter && right.IsPerimeter
-            : left.Dominant.Room.Id == right.Dominant.Room.Id;
+            && (!left.IsPerimeter || UnitManager.FootToWholeMm(perpGapFt) <= DimensionThresholds.PerimeterMergePerpMm);
 
     private static DimLine? TryMergeInside(DimLine left, DimLine right)
     {
@@ -220,7 +211,7 @@ internal static class RoomLineMerger
     private static DimLine? TryMergeCross(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
-        if (!IsMergePair(pair, IsSameRoom(left, right) ? SameRoomPerpFactor : 1.0))
+        if (!IsMergePair(pair))
         {
             return null;
         }
