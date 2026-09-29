@@ -169,12 +169,12 @@ internal static class DimLineJournal
         }
         else
         {
-            // Вес линии — минимум по сегментам: причина от задавшего его сегмента.
+            // Причина — от сегмента с весом линии, иначе от самого лёгкого (вес дал дописанный Id).
             // IsPerimeter — это пустые Segments, ветка сюда с пустыми не заходит.
             RoomBoundarySegment lightest = line.Segments[0];
-            for (int i = 1; i < line.Segments.Count; i++)
+            for (int i = 1; i < line.Segments.Count && lightest.Weight != line.Weight; i++)
             {
-                if (line.Segments[i].Weight < lightest.Weight)
+                if (line.Segments[i].Weight == line.Weight || line.Segments[i].Weight < lightest.Weight)
                 {
                     lightest = line.Segments[i];
                 }

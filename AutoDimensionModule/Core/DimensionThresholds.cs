@@ -98,7 +98,7 @@ internal static class DimensionThresholds
 
         return (int)Math.Round(lengthMm / stepMm, MidpointRounding.AwayFromZero);
     }
-    // После локальной склейки: линия короче или равная порогу снимается.
+    // После 04 Продление и 05 Склейка: линия короче или равная порогу снимается.
     // Влившийся в длинную линию кусок остаётся. Без ElementId → Invisible.
     public static double PreMergeMinSegmentLengthMm { get; set; } = 100.0;
     // Разрыв IFC-петли (стык конец→начало соседней кривой, включая последнюю с первой).
@@ -135,7 +135,7 @@ internal static class DimensionThresholds
     // Cross: периметр склеивается только с периметром и не дальше порога поперёк — уступ фасада остаётся своей цепочкой.
     public static double PerimeterMergePerpMm { get; set; } = 150.0;
     // |Δperp| пары на 04 Продление и 09 Слияние. Вес не влияет.
-    public static double MergePerpMm { get; set; } = 1500.0;
+    public static double MergePerpMm { get; set; } = 500.0;
 
     // Только 10 Встречные: RoomHole продолжает прямую с зазором CollinearGapMm × 3.
     public static double OppositeHoleAlongGapMm => CollinearGapMm * 3;

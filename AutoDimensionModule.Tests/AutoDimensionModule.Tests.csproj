@@ -58,6 +58,7 @@
         <Compile Include="..\AutoDimensionModule\Core\DimLineLogText.cs" Link="Core\DimLineLogText.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimLineScore.cs" Link="Core\DimLineScore.cs" />
         <Compile Include="..\AutoDimensionModule\Models\RoomIsoperimetricArea.cs" Link="Models\RoomIsoperimetricArea.cs" />
+        <Compile Include="..\AutoDimensionModule\Models\BoundaryWeight.cs" Link="Models\BoundaryWeight.cs" />
         <Compile Include="..\ElementInfoModule\Core\ElementInfoRecord.cs" Link="ElementInfo\ElementInfoRecord.cs" />
         <Compile Include="..\ElementInfoModule\Core\ElementInfoText.cs" Link="ElementInfo\ElementInfoText.cs" />
         <Compile Include="..\DrawingExportModule\Models\SharedParameterDefinition.cs" Link="DrawingExportModule\SharedParameterDefinition.cs" />

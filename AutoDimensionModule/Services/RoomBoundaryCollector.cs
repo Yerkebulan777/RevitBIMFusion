@@ -98,7 +98,7 @@ internal static class RoomBoundaryCollector
 
             if (step.Step == DimStep.Gap)
             {
-                lines = RoomFinishGapCloser.Close(lines);
+                lines = RoomBoundaryFilter.DropBelowPreMerge(RoomFinishGapCloser.Close(lines));
             }
             else
             {

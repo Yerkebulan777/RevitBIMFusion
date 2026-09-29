@@ -6,31 +6,6 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Models;
 
-// Меньшее значение — выше приоритет. Вес линии — лучший по всем BoundaryElementId.
-// Вес сегмента не переразрешается. Insulation побеждает дыру, дыра — кладку. Чистый RoomHole (и дыра с Auxiliary/Invisible)
-// остаётся RoomHole для hole-пар (pure-проверка по сегментам).
-internal enum BoundaryWeight
-{
-    Insulation = 1,
-    RoomHole = 2,
-    Brickwork = 3,
-    Auxiliary = 4,
-    Invisible = 5,
-}
-
-internal static class BoundaryWeightExtensions
-{
-    public static double MinLengthMmForWeight(this BoundaryWeight weight)
-        => weight switch
-        {
-            BoundaryWeight.Insulation => 0, // не снимает
-            BoundaryWeight.RoomHole => DimensionThresholds.RoomHoleMinLengthMm,
-            BoundaryWeight.Brickwork => DimensionThresholds.BrickworkMinLengthMm,
-            BoundaryWeight.Auxiliary => DimensionThresholds.AuxiliaryMinLengthMm,
-            _ => double.PositiveInfinity, // Invisible — всегда
-        };
-}
-
 // Снимок без сырой S: offset/фильтр читают только IsoperimetricAreaFtSq.
 internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFtSq);
 
@@ -47,7 +22,7 @@ internal sealed record DimLine(
     double PerpOffset,
     IReadOnlyList<RoomBoundarySegment> Segments)
 {
-    // Лучший вес текущего списка BoundaryElementId. Пересчёт — WithBoundaryWeight.
+    // Вес линии: при создании — из сегментов, дописанные Id — WithBoundaryWeight.
     public BoundaryWeight Weight { get; init; }
 
     // Стена этого веса у периметра. 0 — замыкание без хоста.
@@ -75,7 +50,6 @@ internal sealed record DimLine(
 
     public RoomBoundarySegment Dominant => ResolveDominant(Segments);
     public IReadOnlyList<RoomRef> Rooms => IsPerimeter ? [] : ResolveRooms(Segments, Dominant);
-    internal double MaterialLength => Segments.Sum(static segment => segment.Segment.ApproximateLength);
 
     // Диагональ поднимает порог веса, если 500 мм строже. Ось ±X / ±Y — только порог веса.
     internal double MinLengthMm()
@@ -93,7 +67,8 @@ internal sealed record DimLine(
             .Concat(AdoptedBoundaryElementIds)
             .Where(static id => id != ElementId.InvalidElementId)];
 
-    // Весь список: вес сегмента как есть, прочий Id — разбор стены. Меньшее значение побеждает.
+    // Комната: вес линии уже учитывает её сегменты и по ним не пересчитывается — только Id, которые шаг дописал,
+    // разбором стены. Веса сводит BoundaryWeightExtensions.Combine.
     // При равенстве у периметра остаётся PerimeterHostId, иначе меньший Id.
     internal DimLine WithBoundaryWeight(View view)
     {
@@ -101,17 +76,17 @@ internal sealed record DimLine(
         BoundaryWeight best = BoundaryWeight.Invisible;
         long host = 0;
         bool chosen = false;
+        if (!IsPerimeter)
+        {
+            Take(Weight, 0);
+        }
+
         foreach (RoomBoundarySegment segment in Segments)
         {
-            long raw = segment.BoundaryElementId == ElementId.InvalidElementId
-                ? 0
-                : ElementIdHelper.GetRaw(segment.BoundaryElementId);
-            if (raw != 0)
+            if (segment.BoundaryElementId != ElementId.InvalidElementId)
             {
-                known.Add(raw);
+                known.Add(ElementIdHelper.GetRaw(segment.BoundaryElementId));
             }
-
-            Take(segment.Weight, raw);
         }
 
         foreach (ElementId id in AdoptedBoundaryElementIds)
@@ -142,10 +117,11 @@ internal sealed record DimLine(
 
         void Take(BoundaryWeight weight, long raw)
         {
-            if (!chosen || weight < best)
+            BoundaryWeight combined = chosen ? best.Combine(weight) : weight;
+            if (!chosen || combined != best)
             {
                 chosen = true;
-                best = weight;
+                best = combined;
                 host = raw;
                 return;
             }

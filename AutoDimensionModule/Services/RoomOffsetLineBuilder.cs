@@ -22,18 +22,7 @@ internal static class RoomOffsetLineBuilder
     }
 
     private static BoundaryWeight BestWeight(IReadOnlyList<RoomBoundarySegment> segments)
-    {
-        BoundaryWeight weight = segments[0].Weight;
-        for (int index = 1; index < segments.Count; index++)
-        {
-            if (segments[index].Weight < weight)
-            {
-                weight = segments[index].Weight;
-            }
-        }
-
-        return weight;
-    }
+        => segments.Select(static segment => segment.Weight).Combine();
 
     // Поправка читает зазор до сдвига. На линии остаётся зазор уже сдвинутой оси.
     public static List<DimLine> ApplyOffset(
