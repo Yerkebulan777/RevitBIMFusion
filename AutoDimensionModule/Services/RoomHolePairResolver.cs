@@ -88,8 +88,9 @@ internal static class RoomHolePairResolver
         return pairs;
     }
 
+    // Вес линии после дотяга может стать лучше RoomHole. Чистота пары — только сегменты.
     private static bool IsPureRoomHole(DimLine line)
-        => line.Weight == BoundaryWeight.RoomHole
+        => line.Segments.Count > 0
             && line.Segments.All(static segment => segment.Weight == BoundaryWeight.RoomHole);
 
     private readonly record struct HoleLineInfo(HashSet<ElementId> ElementIds, double LengthMm, RoomBoundarySegment Dominant);

@@ -15,8 +15,8 @@ public static class DimLineStyles
     public const string Offset = "06 DIM Offset";
     public const string Extend = "07 DIM Extend";
     public const string Weight = "08 DIM Weight";
-    public const string Opposite = "09 DIM Opposite";
-    public const string CrossMerge = "10 DIM CrossMerge";
+    public const string CrossMerge = "09 DIM CrossMerge";
+    public const string Opposite = "10 DIM Opposite";
     public const string Text = "15 DIM Text";
 
     internal static readonly string[] LineSnapshots =
@@ -29,8 +29,8 @@ public static class DimLineStyles
         Offset,
         Extend,
         Weight,
-        Opposite,
         CrossMerge,
+        Opposite,
     ];
 
     public static readonly string[] All = [.. LineSnapshots, Text];
@@ -38,6 +38,8 @@ public static class DimLineStyles
     // Старые имена слоёв. Previous снимает их вместе с All; повтор имени безвреден.
     private static readonly string[] _former =
     [
+        "09 DIM Opposite",
+        "10 DIM CrossMerge",
         "07 DIM CrossMerge",
         "08 DIM CrossMerge",
         "10 DIM Extend",

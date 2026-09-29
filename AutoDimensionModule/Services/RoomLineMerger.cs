@@ -29,7 +29,7 @@ internal static class RoomLineMerger
     public static List<DimLine> MergeInsideRoom(IReadOnlyList<DimLine> roomLines)
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(roomLines);
-        List<DimLine> localMerged = MergeGreedy(visibleLines, MergeEnvelopeFt, TryMergeAveraged);
+        List<DimLine> localMerged = MergeGreedy(visibleLines, MergeEnvelopeFt, TryMergeInside);
         localMerged.AddRange(invisibleLines);
         return localMerged;
     }
@@ -192,22 +192,22 @@ internal static class RoomLineMerger
             ? left.IsPerimeter && right.IsPerimeter
             : left.Dominant.Room.Id == right.Dominant.Room.Id;
 
-    // Склейка внутри помещения: ось — среднее по длине отделки.
-    private static DimLine? TryMergeAveraged(DimLine left, DimLine right)
+    // Склейка внутри помещения: параллельные одной стороны, зазор вдоль и |Δperp| — CollinearGapMm, ось — середина.
+    private static DimLine? TryMergeInside(DimLine left, DimLine right)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
-        if (!IsMergePair(pair, 1.0))
+        DimLine frame = pair.Frame;
+        double gapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
+        if (!VectorHelper.IsParallel(frame.Direction, pair.Item.Direction)
+            || !VectorHelper.AreCoDirectional(frame.Perpendicular, pair.Item.Perpendicular)
+            || !SegmentMergePredicate.WithinPerpGap(frame.PerpOffset, pair.ItemPerpOffset, gapFt)
+            || !SegmentMergePredicate.AlongConnected(
+                frame.AlongMin, frame.AlongMax, pair.ItemAlongMin, pair.ItemAlongMax, gapFt))
         {
             return null;
         }
 
-        DimLine frame = pair.Frame;
-        DimLine item = pair.Item;
-        double frameWeight = AxisWeight(frame, frame.MaterialLength);
-        double alignedLength = item.MaterialLength * Math.Abs(item.Direction.DotProduct(frame.Direction));
-        double itemWeight = AxisWeight(item, alignedLength);
-        double weightedPerp = (frame.PerpOffset * frameWeight) + (pair.ItemPerpOffset * itemWeight);
-        return Build(pair, weightedPerp / (frameWeight + itemWeight));
+        return Build(pair, (frame.PerpOffset + pair.ItemPerpOffset) / 2.0);
     }
 
     // Слияние: ось — самая дальняя по нормали, но не ближе половины штатного отступа к исходным граням
@@ -258,10 +258,6 @@ internal static class RoomLineMerger
             AdoptedBoundaryElementIds = DimLine.UnionAdoptedAndDimensionIds(lines),
         };
     }
-
-    // У периметра нет длины отделки: в среднее оси входит его собственная длина.
-    private static double AxisWeight(DimLine line, double materialLength)
-        => Math.Max(line.IsPerimeter ? line.Length : materialLength, 1e-9);
 
     private static double RaiseToMinimumOffset(double averagedPerpOffset, DimLine line, XYZ framePerpendicular)
     {
