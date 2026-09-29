@@ -69,14 +69,14 @@
 2. Горизонтальные цепочки помещений (`|Direction.X| ≥ |Direction.Y|`).
 3. Вертикальные.
 
-Внутри групп помещений первыми идут линии с большей плотностью уникальных привязок (`BoundElementIds.Count / Length`).
+Внутри групп помещений первыми идут линии с большей плотностью references — числа граней, которые пойдут в `NewDimension`, на погонный метр (`DimensionReferenceDensity`, [Rooms](AutoDimension-Rooms.md#09-встречные)). References каждой линии считаются один раз и для порядка, и для размера.
 
 ---
 
-## Создание размера (`PlanLineDimensioner.TryCreate`)
+## Создание размера (`PlanLineDimensioner`)
 
 1. Тип: горизонтальный, если `|Direction.X| ≥ |Direction.Y|`, иначе вертикальный.
-2. Вынос `DimensionLineOverhangMm`: `DimensionPlacement` удлиняет линию в запросе. `TryCreate` отбирает грани по исходной `Line` и ставит размер по `DimensionLine`.
+2. Вынос `DimensionLineOverhangMm`: `DimensionPlacement` удлиняет линию в запросе. `CollectReferences` отбирает грани по исходной `Line`, `TryCreateDimension` ставит размер по `DimensionLine`.
 3. Свидетели — уникальные `BoundaryElementId` линии: видимые стены (`OST_Walls`) уровня `view.GenLevel`. Один список у периметра и помещений. Несущие колонны в `NewDimension` не входят.
 4. Грань берётся, если секущая `CutZ` пересекает её по Z. Попадание на линию — по UV-коробке грани (четыре угла). Поперечное расстояние коробки до линии ≤ `FaceOffsetReachFactor` × `PerimeterOffsetMm`. Продольный интервал коробки пересекается с отрезком линии.
 5. Нормаль грани вдоль размерной линии. Параллельные грани с расстоянием вдоль оси ≤ `NearbyParallelFaceMm` схлопываются в одну (`DimensionFacePick`: тоньше, при равенстве длиннее). Грани одной стены с выемкой (Δalong + `NearbyParallelFaceMm` < max(Thickness)) схлопываются так же. Два торца одной стены (длина в плане ≤ Thickness + `NearbyParallelFaceMm`) снимаются оба. Длина грани — XY. Хост грани — `Reference.ElementId`.

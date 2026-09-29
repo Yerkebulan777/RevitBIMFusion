@@ -11,7 +11,7 @@ internal static class RoomBoundaryFilter
     // Один проход. Вложенная, чей сдвиг к общей оси перескакивает стену, остаётся отдельной.
     public static List<DimLine> MergeNested(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
-        LineFacts[] facts = Snapshot(lines);
+        LineFacts[] facts = Snapshot(lines, static _ => default);
         var drop = new bool[facts.Length];
         double nestedPadFt = UnitManager.MmToFoot(DimensionThresholds.FilterPairMaxPerpMm);
 
@@ -27,13 +27,16 @@ internal static class RoomBoundaryFilter
     private static List<DimLine> Keep(IReadOnlyList<DimLine> lines, Func<DimLine, bool> keep) => [.. lines.Where(keep)];
 
     // Отверстия первыми: снятая дыра не должна потом выиграть пару стены.
-    public static List<DimLine> DropOpposite(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    public static List<DimLine> DropOpposite(
+        IReadOnlyList<DimLine> lines,
+        IReadOnlyList<RoomHoleGridReach.Axis> walls,
+        DimensionReferenceCounter references)
     {
         lines = MergeOppositeContinuations(lines, walls);
-        LineFacts[] facts = Snapshot(lines);
+        LineFacts[] facts = Snapshot(lines, references.ScoreOf);
         var drop = new bool[facts.Length];
         Dictionary<ElementId, List<int>> byBoundaryElement = BuildBoundaryElementIndex(facts);
-        foreach ((int winner, int loser) in RoomHolePairResolver.Winners(lines))
+        foreach ((int winner, int loser) in RoomHolePairResolver.Winners(lines, [.. facts.Select(static fact => fact.Score)]))
         {
             TakeFrom(facts, drop, byBoundaryElement, winner, loser);
         }
@@ -113,7 +116,8 @@ internal static class RoomBoundaryFilter
     private static List<DimLine> Kept(LineFacts[] facts, bool[] drop)
         => [.. facts.Where((_, index) => !drop[index]).Select(static fact => fact.Line)];
 
-    private static LineFacts[] Snapshot(IReadOnlyList<DimLine> lines) => [.. lines.Select(static line => new LineFacts(line))];
+    private static LineFacts[] Snapshot(IReadOnlyList<DimLine> lines, Func<DimLine, DimLineScore> score)
+        => [.. lines.Select(line => new LineFacts(line, score(line)))];
 
     private static Dictionary<ElementId, List<int>> BuildBoundaryElementIndex(LineFacts[] facts)
     {
@@ -298,7 +302,7 @@ internal static class RoomBoundaryFilter
             List<DimLine> lines = AbsorbAwayFromWalls(facts, drop, entry.Key, group, walls);
             if (lines.Count > 1)
             {
-                facts[entry.Key] = new LineFacts(RoomHolePairResolver.Measure(MergeNestedGroup(lines), walls));
+                facts[entry.Key] = new LineFacts(RoomHolePairResolver.Measure(MergeNestedGroup(lines), walls), default);
             }
         }
     }
@@ -394,8 +398,8 @@ internal static class RoomBoundaryFilter
     // Длиннее. При той же длине — меньший индекс, чтобы равные взаимно вложенные линии не зациклились.
     private static bool IsBetterCover(LineFacts[] facts, int candidate, int current)
     {
-        double candidateLength = facts[candidate].Score.LengthMm;
-        double currentLength = facts[current].Score.LengthMm;
+        double candidateLength = LengthMm(facts[candidate].Line);
+        double currentLength = LengthMm(facts[current].Line);
         if (candidateLength != currentLength)
         {
             return candidateLength > currentLength;
@@ -490,10 +494,11 @@ internal static class RoomBoundaryFilter
         return compare > 0;
     }
 
-    private sealed class LineFacts(DimLine line)
+    // Score — снимок исходной линии (Line после TakeFrom уже с чужими Id). Считается только для Встречных, у Вложенных default.
+    private sealed class LineFacts(DimLine line, DimLineScore score)
     {
         public DimLine Line { get; internal set; } = line;
-        public DimLineScore Score { get; } = line.Score;
+        public DimLineScore Score { get; } = score;
         public ElementId RoomId { get; } = line.IsPerimeter ? ElementId.InvalidElementId : line.Dominant.Room.Id;
     }
 }

@@ -10,10 +10,10 @@
 | **Room boundary** / `RoomBoundaryPipeline` | IFC finish → вес → offset → merge → hole/filter/Id. `Build(view, hosts, stop) → DimLine[]` |
 | **`DimLine`** | Общая линия плана (`DimensionModels`): комнаты — ось/сегменты, периметр — `Geometry` |
 | **`DimensionLineIds`** | Bound ∪ стыки Г ∪ Outline |
-| **Placement** / `DimensionPlacement` | Порядок + TryCreate; snapshot/solve/Apply — сессия |
+| **Placement** / `DimensionPlacement` | Порядок (плотность references) + TryCreateDimension; snapshot/solve/Apply — сессия |
 | **`ExistingLinearDimensionPolicy`** | locked / Grid>прочих оставить |
 | **Text layout** | Snapshot → greedy → Apply. [`AutoDimension-TextLayout.md`](Docs/AutoDimension-TextLayout.md) |
-| **TryCreate** | [`AutoDimension.md` → создание размера](Docs/AutoDimension.md#создание-размера-planlinedimensionertrycreate) |
+| **CollectReferences** / **TryCreateDimension** | [`AutoDimension.md` → создание размера](Docs/AutoDimension.md#создание-размера-planlinedimensioner) |
 
 Не швы (не возвращать): `DimensionClassSpans`, `TextLayoutEngine` / `LayoutShortGroups`, `LabelGroupSolver` / `LabelLayoutGroups`, `DimensionCreator`.
 

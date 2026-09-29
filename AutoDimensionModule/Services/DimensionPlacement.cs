@@ -15,10 +15,15 @@ internal readonly record struct DimensionPlacementRequest(
     Line DimensionLine,
     int TraceId);
 
-// TX, Policy.Apply, Session seed, debug — у координатора. Create только TryCreate; snapshot/solve/Apply — сессия.
+// TX, Policy.Apply, Session seed, debug — у координатора. Create только TryCreateDimension; snapshot/solve/Apply — сессия.
 internal static class DimensionPlacement
 {
-    private sealed record PlacementCandidate(XYZ Direction, double Length, IReadOnlyList<long> BoundElementIds, int RequestIndex);
+    private sealed record PlacementCandidate(XYZ Direction, double Length, int RequestIndex)
+    {
+        public List<Reference> References { get; init; } = [];
+
+        public double Density { get; init; }
+    }
 
     private sealed record Batch(IReadOnlyList<PlacementCandidate> Perimeter, IReadOnlyList<PlacementCandidate> Rooms, IReadOnlyList<DimensionPlacementRequest> Requests);
 
@@ -26,35 +31,27 @@ internal static class DimensionPlacement
         View view,
         DimensionTextLayoutSession layout,
         IReadOnlyList<DimLine> perimeterLines,
-        IReadOnlyList<DimLine> roomLines)
+        IReadOnlyList<DimLine> roomLines,
+        PlanLineDimensioner.GeometryCache cache)
     {
         Batch batch = Build(perimeterLines, roomLines);
-        var perimeter = new List<PlacementCandidate>(batch.Perimeter);
+        List<PlacementCandidate> perimeter = WithReferences(view, cache, batch, batch.Perimeter);
         var horizontal = new List<PlacementCandidate>();
         var vertical = new List<PlacementCandidate>();
-
-        SortByBoundDensity(perimeter);
-        foreach (PlacementCandidate room in batch.Rooms)
+        foreach (PlacementCandidate room in WithReferences(view, cache, batch, batch.Rooms))
         {
-            if (IsHorizontal(room.Direction))
-            {
-                horizontal.Add(room);
-            }
-            else
-            {
-                vertical.Add(room);
-            }
+            (IsHorizontal(room.Direction) ? horizontal : vertical).Add(room);
         }
 
-        SortByBoundDensity(horizontal);
-        SortByBoundDensity(vertical);
+        perimeter.Sort(Denser);
+        horizontal.Sort(Denser);
+        vertical.Sort(Denser);
 
-        using var cache = new PlanLineDimensioner.GeometryCache();
         var created = new List<ElementId>();
         foreach (PlacementCandidate placement in perimeter.Concat(horizontal).Concat(vertical))
         {
             DimensionPlacementRequest request = batch.Requests[placement.RequestIndex];
-            if (PlanLineDimensioner.TryCreate(view, request, cache) is Dimension dimension)
+            if (PlanLineDimensioner.TryCreateDimension(view, request.DimensionLine, placement.References, request.Type) is Dimension dimension)
             {
                 layout.Remember(dimension, request.Layout);
                 created.Add(dimension.Id);
@@ -90,7 +87,7 @@ internal static class DimensionPlacement
         return new Batch(perimeterPlacements, roomPlacements, requests);
     }
 
-    // Плотность порядка и Reference — один уникальный список BoundaryElementId.
+    // Reference размера — уникальный список BoundaryElementId; порядок размещения — по плотности реальных references.
     private static void Append(
         List<PlacementCandidate> placements,
         List<DimensionPlacementRequest> requests,
@@ -103,7 +100,6 @@ internal static class DimensionPlacement
         placements.Add(new PlacementCandidate(
             new XYZ(direction.X, direction.Y, 0),
             length,
-            bound,
             requests.Count));
         requests.Add(new DimensionPlacementRequest(
             geometry,
@@ -126,26 +122,28 @@ internal static class DimensionPlacement
         return absX >= absY;
     }
 
-    private static void SortByBoundDensity(List<PlacementCandidate> placements)
-    {
-        placements.Sort(static (first, second) =>
+    // References каждой линии считаются один раз: по ним порядок размещения и сам размер.
+    private static List<PlacementCandidate> WithReferences(
+        View view,
+        PlanLineDimensioner.GeometryCache cache,
+        Batch batch,
+        IReadOnlyList<PlacementCandidate> candidates)
+        => [.. candidates.Select(candidate =>
         {
-            double secondDensity = Density(second);
-            double firstDensity = Density(first);
-            int compared = secondDensity.CompareTo(firstDensity);
-            return compared != 0 ? compared : first.RequestIndex.CompareTo(second.RequestIndex);
-        });
-
-        static double Density(PlacementCandidate placement)
-        {
-            if (placement.Length <= 0)
+            DimensionPlacementRequest request = batch.Requests[candidate.RequestIndex];
+            List<Reference> references = PlanLineDimensioner.CollectReferences(view, request.Line, request.Ids, cache);
+            return candidate with
             {
-                return 0;
-            }
+                References = references,
+                Density = DimensionReferenceDensity.PerMetre(references.Count, UnitManager.FootToWholeMm(candidate.Length)),
+            };
+        })];
 
-            double density = placement.BoundElementIds.Count / placement.Length;
-            return density;
-        }
+    // Плотнее references на погонный метр — раньше; при равной — порядок линий в Batch.
+    private static int Denser(PlacementCandidate first, PlacementCandidate second)
+    {
+        int compared = second.Density.CompareTo(first.Density);
+        return compared != 0 ? compared : first.RequestIndex.CompareTo(second.RequestIndex);
     }
 
     private static Line WithOverhang(Line line)

@@ -11,13 +11,13 @@ internal static class RoomHolePairResolver
     internal static DimLine Measure(DimLine line, IReadOnlyList<RoomHoleGridReach.Axis> walls)
         => line with { WallGapMm = RoomHoleGridReach.AxisGapMm(line.Span, walls) };
 
-    internal static List<(int Winner, int Loser)> Winners(IReadOnlyList<DimLine> lines)
+    internal static List<(int Winner, int Loser)> Winners(IReadOnlyList<DimLine> lines, IReadOnlyList<DimLineScore> scores)
     {
         var decided = new List<(int Winner, int Loser)>();
         foreach ((int left, int right) in CollectGreedyPairs(lines))
         {
-            DimLineScore leftScore = lines[left].Score;
-            DimLineScore rightScore = lines[right].Score;
+            DimLineScore leftScore = scores[left];
+            DimLineScore rightScore = scores[right];
             DimLineJournal.Note(DimLineScore.Trace(lines[left].TraceId, lines[right].TraceId, "holes", leftScore, rightScore));
             int compare = DimLineScore.Compare(leftScore, rightScore);
             if (compare > 0)

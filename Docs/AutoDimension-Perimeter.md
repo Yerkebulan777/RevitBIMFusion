@@ -23,7 +23,7 @@
    └── PerimeterContourOffset
 ```
 
-Размеры — общий [`TryCreate`](AutoDimension.md#создание-размера-planlinedimensionertrycreate). Эталон текста — [видимость слоёв](AutoDimension.md#видимость-слоёв).
+Размеры — общий [`PlanLineDimensioner`](AutoDimension.md#создание-размера-planlinedimensioner). Эталон текста — [видимость слоёв](AutoDimension.md#видимость-слоёв).
 
 ### Сетка и фасад
 

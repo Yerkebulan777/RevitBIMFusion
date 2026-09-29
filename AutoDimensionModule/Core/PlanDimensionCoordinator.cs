@@ -124,9 +124,11 @@ public static class PlanDimensionCoordinator
             return DimensionResult.Failure("No exterior perimeter elements found.");
         }
 
+        // Один кэш граней на счёт references во Встречных и на размеры.
+        using var geometry = new PlanLineDimensioner.GeometryCache();
         (List<DimLine> roomLines, perimeterLines) = DimensionRunProfile.Time(
             "RoomBoundaryPipeline",
-            () => RoomBoundaryPipeline.Build(view, hosts, algorithm, perimeterLines));
+            () => RoomBoundaryPipeline.Build(view, hosts, algorithm, perimeterLines, geometry));
         if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
             {
                 DimLineJournal.Draw(doc, view, roomLines);
@@ -151,7 +153,7 @@ public static class PlanDimensionCoordinator
                         var session = new DimensionTextLayoutSession(view.Scale, hosts, lockedOutlines);
                         _ = DimensionRunProfile.Time(
                             "PlanLineDimensioner",
-                            () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines));
+                            () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines, geometry));
                         DimensionRunProfile.Time("text.Snapshot", session.Snapshot);
                         DebugLineHelper.PlanDebugLineAppearance text = DimLineJournal.StageAppearance(view, DimLineStyles.Text);
                         session.DrawTextContours(view, text);

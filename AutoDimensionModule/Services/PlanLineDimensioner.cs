@@ -79,15 +79,14 @@ internal static class PlanLineDimensioner
         public void Dispose() => _options.Dispose();
     }
 
-    internal static Dimension? TryCreate(View view, DimensionPlacementRequest request, GeometryCache cache)
+    // References размера: грани, перпендикулярные линии, у стен Id; из близких параллельных остаётся одна.
+    // Тот же набор идёт в NewDimension и в счёт DimLineScore.
+    internal static List<Reference> CollectReferences(View view, Line line, IReadOnlyList<long> elementIds, GeometryCache cache)
     {
-        IReadOnlyList<long> elementIds = request.Ids;
         if (elementIds is null || elementIds.Count == 0)
         {
-            return null;
+            return [];
         }
-
-        Line line = request.Line;
 
         var faces = new List<(Reference Reference, DimensionFacePick Pick)>();
 
@@ -112,19 +111,21 @@ internal static class PlanLineDimensioner
         }
 
         IReadOnlyList<DimensionFacePick> picks = [.. faces.Select(item => item.Pick)];
-        List<Reference> references = [.. DimensionFacePick.Select(picks, DimensionThresholds.NearbyParallelFaceMm).Select(index => faces[index].Reference)];
-
-        return references.Count < 2
-            ? null
-            : TryCreateDimension(view, request.DimensionLine, references, request.Type);
+        return [.. DimensionFacePick.Select(picks, DimensionThresholds.NearbyParallelFaceMm).Select(index => faces[index].Reference)];
     }
 
-    private static Dimension? TryCreateDimension(
+    // Меньше двух references — размера нет.
+    internal static Dimension? TryCreateDimension(
         View view,
         Line dimensionLine,
         List<Reference> references,
         DimensionType type)
     {
+        if (references.Count < 2)
+        {
+            return null;
+        }
+
         Dimension? created = TryNewDimensionAttempts(
             view,
             dimensionLine,

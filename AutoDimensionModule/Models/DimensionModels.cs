@@ -186,11 +186,12 @@ internal sealed record DimLine(
             ? null
             : CanonicalLineBuilder.Build(Direction, Perpendicular, alongMin, alongMax, perpOffset, geometry.GetEndPoint(0).Z);
 
-    internal DimLineScore Score => new(
+    // References — число граней-свидетелей размера этой линии (PlanLineDimensioner.CollectReferences).
+    internal DimLineScore ScoreOf(int references) => new(
         WallGapMm,
-        BoundaryElementIds.Count,
+        references,
         UnitManager.FootToWholeMm(Length),
-        Rooms.Count == 0 ? 0 : Rooms.Max(static room => room.IsoperimetricAreaFtSq));
+        Rooms.Count == 0 ? 0 : Rooms.Min(static room => room.IsoperimetricAreaFtSq));
 
     internal Line RequireGeometry()
         => Geometry
