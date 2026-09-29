@@ -16,9 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - AutoDIM **06 Offset** and **07 Extend** swap places: Offset now runs per room (group `04`–`06`) and Extend over the whole plan (group `07`–`09`), after the shift. Layers are `06 DIM Offset` / `07 DIM Extend`; the old `06 DIM Extend` / `07 DIM Offset` are removed on the next run.
-- AutoDIM **08 Слияние**: \|Δperp\| depends on weight (Insulation 3000, RoomHole 1500, Brickwork 1000, Auxiliary 500 mm; mixed pair — average) and doubles when both lines share a room or both have none. Gap merge and nested absorption run only when the normals point the same way. Along gap is `CollinearGapMm` (default 500 mm) for every weight. `FilterLengthToleranceMm` default is 500 mm. `MergePerpMm` and `PerimeterMergePerpMm` are removed; saved values of those names are ignored. Details: [`Docs/AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md#08-слияние).
-- AutoDIM merged lines keep the priority weight and a unique Id list of both. The same-room ×2 perp factor on Слияние stays off.
-- AutoDIM no longer reads «Группа модели»: only `WallKind.Curtain` is a curtain
+- AutoDIM **08 Слияние**: \|Δperp\| depends on weight (Insulation 2000, RoomHole 1500, Brickwork 1000, Auxiliary 500 mm; mixed pair — average) plus `SameRoomMergePerpExtraMm` (500 mm) when both lines share a room. Gap merge and nested absorption run only when the normals point the same way. Along gap is `CollinearGapMm` (default 500 mm) for every weight. `FilterLengthToleranceMm` default is 500 mm. `MergePerpMm` and `PerimeterMergePerpMm` are removed; saved values of those names are ignored. Details: [`Docs/AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md#08-слияние).
+- AutoDIM merged lines keep the priority weight and a unique Id list of both.- AutoDIM no longer reads «Группа модели»: only `WallKind.Curtain` is a curtain
   (a basic wall in «Витражи» is an ordinary wall).
   Wall weight, first match: stacked ≥ 50 mm → Brickwork;
   ≤ 50 mm and not stacked → Insulation;

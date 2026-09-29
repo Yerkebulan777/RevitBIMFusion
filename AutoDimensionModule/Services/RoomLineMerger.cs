@@ -11,7 +11,7 @@ internal static class RoomLineMerger
     // Индекс покрывает и зазор вдоль, и самый широкий Δperp, иначе такая пара не попадёт в кандидаты.
     private static double MergeEnvelopeFt => UnitManager.MmToFoot(Math.Max(
         DimensionThresholds.CollinearGapMm,
-        DimensionThresholds.MaxMergePerpMm * 2));
+        DimensionThresholds.MaxMergePerpMm));
 
     public static List<DimLine> MergeInsideRoom(IReadOnlyList<DimLine> roomLines)
     {
@@ -163,7 +163,7 @@ internal static class RoomLineMerger
         }
     }
 
-    // 08 Слияние: Δperp по весу (разный вес — среднее). Одно помещение — ×2.
+    // 08 Слияние: Δperp по весу (разный вес — среднее). Одно помещение — плюс SameRoomMergePerpExtraMm.
     // Вдоль — перекрытие (зазор < 0) или зазор ≤ CollinearGapMm, вес не влияет.
     // Нормали в одну сторону проверяет IsCoaxial.
     private static bool IsMergePair(MergeFrame pair)
@@ -171,14 +171,14 @@ internal static class RoomLineMerger
         double perpMm = BoundaryWeightExtensions.MergePerpGapMm(pair.Frame.Weight, pair.Item.Weight);
         if (SharesRoom(pair.Frame, pair.Item))
         {
-            perpMm *= 2;
+            perpMm += DimensionThresholds.SameRoomMergePerpExtraMm;
         }
 
         return pair.IsCoaxial(UnitManager.MmToFoot(perpMm))
             && pair.AlongConnected(UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm));
     }
 
-    // Общее помещение — пересечение Rooms. Обе без помещения ×2 не получают.
+    // Общее помещение — пересечение Rooms. Обе без помещения добавку не получают.
     private static bool SharesRoom(DimLine left, DimLine right)
     {
         IReadOnlyList<RoomRef> leftRooms = left.Rooms;

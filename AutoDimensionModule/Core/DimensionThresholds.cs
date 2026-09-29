@@ -130,15 +130,16 @@ internal static class DimensionThresholds
     public static double OppositeCollinearPerpMm { get; set; } = 150.0;
     // Cross (склейка) и Opposite (продолжение): пара склеивается, только если WallGapMm новой оси не меньше порога.
     public static double MergeMinWallGapMm { get; set; } = 500.0;
-    // |Δperp| пары на 08 Слияние — по весу линии. Разный вес — среднее двух порогов.
-    public static double InsulationMergePerpMm { get; set; } = 3000.0;
+    // |Δperp| пары на 08 Слияние — по весу линии. Разный вес — среднее двух порогов; одно помещение — плюс добавка.
+    public static double InsulationMergePerpMm { get; set; } = 2000.0;
     public static double RoomHoleMergePerpMm { get; set; } = 1500.0;
     public static double BrickworkMergePerpMm { get; set; } = 1000.0;
     public static double AuxiliaryMergePerpMm { get; set; } = 500.0;
+    public static double SameRoomMergePerpExtraMm { get; set; } = 500.0;
 
     public static double MaxMergePerpMm => Math.Max(
         Math.Max(InsulationMergePerpMm, RoomHoleMergePerpMm),
-        Math.Max(BrickworkMergePerpMm, AuxiliaryMergePerpMm));
+        Math.Max(BrickworkMergePerpMm, AuxiliaryMergePerpMm)) + SameRoomMergePerpExtraMm;
 
     // Только 09 Встречные: RoomHole продолжает прямую с зазором CollinearGapMm × 3.
     public static double OppositeHoleAlongGapMm => CollinearGapMm * 3;
