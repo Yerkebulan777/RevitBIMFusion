@@ -41,33 +41,6 @@ internal static class DimensionThresholds
     // Минимальное отношение сторон для оси колонны.
     public static double ColumnAxisMinAspectRatio { get; set; } = 2.0;
 
-    // ── Вынос размерной линии ─────────────────────────────────────────────────────
-
-    // Каждый конец размерной линии удлиняется на порог перед NewDimension
-    // (периметр и комнаты). Геометрия merge/cull/Id не меняется.
-    public static double DimensionLineOverhangMm { get; set; } = 150.0;
-    // Временный Outline вокруг размерной линии (периметр и помещения): 150 мм во все стороны.
-    // Id: колонна по Outline.Intersects; стена ещё параллельна или перпендикулярна линии.
-    public static double DimensionIdOutlineMm { get; set; } = 150.0;
-    // Параллельные грани стен с нормалью вдоль размерной линии ближе порога: одна по приоритету
-    // (тоньше; при равной толщине — длиннее грань). Та же стена — ещё выемка
-    // Δalong + NearbyParallelFaceMm < max(Thickness) (тот же порог — запас к неточному Width);
-    // два торца одной стены (длина в плане ≤ Thickness + порог) снимаются оба.
-    public static double NearbyParallelFaceMm { get; set; } = 25.0;
-    // Поперечная дальность грани до размерной линии: множитель × PerimeterOffsetMm
-    // (периметр и комнаты). Считается по UV-коробке грани, не по геометрическому центру.
-    public static double FaceOffsetReachFactor { get; set; } = 3;
-
-    internal static bool FaceIsWithinOffsetReach(double perpDistance, double offset) =>
-        perpDistance <= (offset * FaceOffsetReachFactor) + 1e-9;
-
-    // ── Толщина стены для целей дотяга ───────────────────────────────────────────────
-
-    // Стены в целях отверстия и зазора WallGapMm: толщина строго больше порога.
-    // Порог дотяга конца — отдельные константы по весу линии.
-    public static double WallReachMinWidthMm { get; set; } = 15.0;
-    // Номинальный шаг проб WallGapMm. Число частей — как у пробника грани: длина части ближе всего к шагу.
-    public static double WallGapSampleStepMm { get; set; } = 1000.0;
     // Вес стены, первое совпадение (BoundaryWeightResolver): составная ≥ Insulation → Brickwork;
     // не составная ≤ Insulation → Insulation; ≤ InsulationLayers и один слой-прослойка → Insulation;
     // ≤ Brickwork и слоёв ≥ 2 → Brickwork; толще Insulation: пустой параметр или «кладка»
@@ -105,65 +78,21 @@ internal static class DimensionThresholds
     public static double IfcLoopGapMm { get; set; } = 500.0;
     // Max |Δperp| чтобы два соседних ребра IFC считать коллинеарными при зазоре < IfcLoopGapMm.
     public static double IfcLoopCollinearPerpMm { get; set; } = 50.0;
+    // Шаг поиска точки внутри помещения.
+    public static double RoomInteriorStepMm { get; set; } = 50.0;
+    // Смещение тестовой точки от границы помещения.
+    public static double RoomPolygonProbeMm { get; set; } = 150.0;
 
-    // ── Фильтр: Cross (склейка и вложенная), Opposite ──
+    // ── 04 Отсев ──
 
-    // Opposite: |среднее| DimLineScore меньше доли — ничья, остаются обе.
-    public static double DimLineScoreTieShare { get; set; } = 0.02;
-
-    // Min длина линии по весу — снимок 04 Отсев. Insulation — 0. Invisible — PositiveInfinity.
+    // Min длина линии по весу. Insulation — 0. Invisible — PositiveInfinity.
     // Диагональ, включая Invisible: порог веса плюс DiagonalMinLengthMm.
     public static double RoomHoleMinLengthMm { get; set; } = 150.0;
     public static double BrickworkMinLengthMm { get; set; } = 300.0;
     public static double AuxiliaryMinLengthMm { get; set; } = 500.0;
     public static double DiagonalMinLengthMm { get; set; } = 500.0;
 
-    // Nested: продольный допуск выступания вложенной линии за пределы покрывающей.
-    // Opposite: выступ короткой линии внутри встречной покрывающей.
-    public static double FilterLengthToleranceMm { get; set; } = 500.0;
-    // Opposite: max |Δperp| пары отверстий без общей комнаты.
-    // Nested: max поперечный зазор вложенной той же стороны.
-    public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
-    // Opposite: зазор поперёк оси у любой встречной пары (общая стена и покрывающая).
-    public static double OppositePairMaxPerpMm { get; set; } = 1500.0;
-    // Opposite: встречные, которые продолжают прямую. Ближе порога поперёк — одна ось, самая дальняя по нормали.
-    public static double OppositeCollinearPerpMm { get; set; } = 150.0;
-    // Cross (склейка), Opposite (продолжение) и Nested (сдвиг оси): склейка, только если WallGapMm новой оси не меньше порога.
-    public static double MergeMinWallGapMm { get; set; } = 500.0;
-    // |Δperp| пары на 08 Слияние — по весу линии. Разный вес — среднее двух порогов; одно помещение — плюс добавка.
-    public static double InsulationMergePerpMm { get; set; } = 2000.0;
-    public static double RoomHoleMergePerpMm { get; set; } = 1500.0;
-    public static double BrickworkMergePerpMm { get; set; } = 1000.0;
-    public static double AuxiliaryMergePerpMm { get; set; } = 500.0;
-    public static double SameRoomMergePerpExtraMm { get; set; } = 500.0;
-
-    public static double MaxMergePerpMm => Math.Max(
-        Math.Max(InsulationMergePerpMm, RoomHoleMergePerpMm),
-        Math.Max(BrickworkMergePerpMm, AuxiliaryMergePerpMm)) + SameRoomMergePerpExtraMm;
-
-    // Только 09 Встречные: RoomHole продолжает прямую с зазором CollinearGapMm × 3.
-    public static double OppositeHoleAlongGapMm => CollinearGapMm * 3;
-
-    // ── Дотяг концов 07 Extend: ближайшая стена поперёк, толщина строго больше порога ──
-
-    public static double InsulationReachMinWidthMm { get; set; } = 25.0;
-    public static double BrickworkReachMinWidthMm { get; set; } = 50.0;
-    public static double AuxiliaryReachMinWidthMm { get; set; } = 100.0;
-    // RoomHole: стена толще порога. Ось Grid в пределах доли длины побеждает даже ближнюю стену.
-    public static double RoomHoleReachMinWidthMm { get; set; } = 150.0;
-    // Максимум до стены и до оси Grid — доля длины линии. Дальше — ExtendOpenEndMm.
-    public static double InsulationReachLengthFactor { get; set; } = 0.5;
-    public static double RoomHoleReachLengthFactor { get; set; } = 3.0;
-    public static double BrickworkReachLengthFactor { get; set; } = 0.5;
-    public static double AuxiliaryReachLengthFactor { get; set; } = 0.5;
-    // Стена в пределе — конец проходит ось ещё на эту величину. Проём остаётся на оси.
-    public static double InsulationReachPastCenterMm { get; set; } = 50.0;
-    public static double BrickworkReachPastCenterMm { get; set; } = 100.0;
-    public static double AuxiliaryReachPastCenterMm { get; set; } = 0.0;
-    // Нет цели в пределе — конец на эту величину. Ось Grid в пределе — ещё эта величина за осью.
-    public static double ExtendOpenEndMm { get; set; } = 100.0;
-
-    // ── Offset внутрь помещения ────────────────────────────────────────────────────
+    // ── 06 Сдвиг ──
 
     // Базовое смещение для правой или нижней грани.
     public static double RoomOffsetBaseRightOrBelowMm { get; set; } = 500.0;
@@ -179,11 +108,11 @@ internal static class DimensionThresholds
     public static double RoomOffsetWideGapCorrectionMm { get; set; } = 50.0;
     public static double RoomOffsetFarGapMm { get; set; } = 5000.0;
     public static double RoomOffsetFarGapCorrectionMm { get; set; } = 100.0;
-    // Шаг поиска точки внутри помещения.
-    public static double RoomInteriorStepMm { get; set; } = 50.0;
-    // Смещение тестовой точки от границы помещения.
-    public static double RoomPolygonProbeMm { get; set; } = 150.0;
-
+    // Стены в целях отверстия и зазора WallGapMm: толщина строго больше порога.
+    // Порог дотяга конца — отдельные константы по весу линии.
+    public static double WallReachMinWidthMm { get; set; } = 15.0;
+    // Номинальный шаг проб WallGapMm. Число частей — как у пробника грани: длина части ближе всего к шагу.
+    public static double WallGapSampleStepMm { get; set; } = 1000.0;
 
     public static double ResolveRoomOffsetMm(double isoperimetricAreaM2, double inwardNormalX, double inwardNormalY)
     {
@@ -224,7 +153,56 @@ internal static class DimensionThresholds
         return 0;
     }
 
-    // Nested и Opposite: проверка покрытия отрезка [innerMin, innerMax] отрезком [coverMin, coverMax]
+    // ── 07 Дотяг: ближайшая стена поперёк, толщина строго больше порога ──
+
+    public static double InsulationReachMinWidthMm { get; set; } = 25.0;
+    public static double BrickworkReachMinWidthMm { get; set; } = 50.0;
+    public static double AuxiliaryReachMinWidthMm { get; set; } = 100.0;
+    // RoomHole: стена толще порога. Ось Grid в пределах доли длины побеждает даже ближнюю стену.
+    public static double RoomHoleReachMinWidthMm { get; set; } = 150.0;
+    // Максимум до стены и до оси Grid — доля длины линии. Дальше — ExtendOpenEndMm.
+    public static double InsulationReachLengthFactor { get; set; } = 0.5;
+    public static double RoomHoleReachLengthFactor { get; set; } = 3.0;
+    public static double BrickworkReachLengthFactor { get; set; } = 0.5;
+    public static double AuxiliaryReachLengthFactor { get; set; } = 0.5;
+    // Стена в пределе — конец проходит ось ещё на эту величину. Проём остаётся на оси.
+    public static double InsulationReachPastCenterMm { get; set; } = 50.0;
+    public static double BrickworkReachPastCenterMm { get; set; } = 100.0;
+    public static double AuxiliaryReachPastCenterMm { get; set; } = 0.0;
+    // Нет цели в пределе — конец на эту величину. Ось Grid в пределе — ещё эта величина за осью.
+    public static double ExtendOpenEndMm { get; set; } = 100.0;
+
+    // ── 08 Слияние ──
+
+    // |Δperp| пары по весу линии. Разный вес — среднее двух порогов; одно помещение — плюс добавка.
+    public static double InsulationMergePerpMm { get; set; } = 2000.0;
+    public static double RoomHoleMergePerpMm { get; set; } = 1500.0;
+    public static double BrickworkMergePerpMm { get; set; } = 1000.0;
+    public static double AuxiliaryMergePerpMm { get; set; } = 500.0;
+    public static double SameRoomMergePerpExtraMm { get; set; } = 500.0;
+    // 08, 09, 10: склейка, только если WallGapMm новой оси не меньше порога.
+    public static double MergeMinWallGapMm { get; set; } = 500.0;
+
+    public static double MaxMergePerpMm => Math.Max(
+        Math.Max(InsulationMergePerpMm, RoomHoleMergePerpMm),
+        Math.Max(BrickworkMergePerpMm, AuxiliaryMergePerpMm)) + SameRoomMergePerpExtraMm;
+
+    // ── 09 Встречные, 10 Вложенные ──
+
+    // 09: |среднее| DimLineScore меньше доли — ничья, остаются обе.
+    public static double DimLineScoreTieShare { get; set; } = 0.02;
+    // 09: зазор поперёк оси у любой встречной пары (общая стена и покрывающая).
+    public static double OppositePairMaxPerpMm { get; set; } = 1500.0;
+    // 09: встречные, которые продолжают прямую. Ближе порога поперёк — одна ось, самая дальняя по нормали.
+    public static double OppositeCollinearPerpMm { get; set; } = 150.0;
+    // Только 09: RoomHole продолжает прямую с зазором CollinearGapMm × 3.
+    public static double OppositeHoleAlongGapMm => CollinearGapMm * 3;
+    // 09: выступ короткой линии внутри встречной покрывающей. 10: выступ торцов вложенной.
+    public static double FilterLengthToleranceMm { get; set; } = 500.0;
+    // 09: max |Δperp| пары отверстий без общей комнаты. 10: поперечный зазор вложенной той же стороны.
+    public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
+
+    // 09 и 10: проверка покрытия отрезка [innerMin, innerMax] отрезком [coverMin, coverMax]
     // вдоль оси с допуском выступания торцов ≤ FilterLengthToleranceMm (500 мм).
     // Покрывающая линия должна быть не короче вложенной, и отрезки должны фактически перекрываться.
     public static bool IsInsideCoverAlongMm(double coverMinMm, double coverMaxMm, double innerMinMm, double innerMaxMm) =>
@@ -233,4 +211,24 @@ internal static class DimensionThresholds
         && innerMaxMm - coverMaxMm <= FilterLengthToleranceMm
         && coverMaxMm - innerMinMm > 0
         && innerMaxMm - coverMinMm > 0;
+
+    // ── 14 Размеры ──
+
+    // Каждый конец размерной линии удлиняется на порог перед NewDimension
+    // (периметр и комнаты). Геометрия merge/cull/Id не меняется.
+    public static double DimensionLineOverhangMm { get; set; } = 150.0;
+    // Временный Outline вокруг размерной линии (периметр и помещения): 150 мм во все стороны.
+    // Id: колонна по Outline.Intersects; стена ещё параллельна или перпендикулярна линии.
+    public static double DimensionIdOutlineMm { get; set; } = 150.0;
+    // Параллельные грани стен с нормалью вдоль размерной линии ближе порога: одна по приоритету
+    // (тоньше; при равной толщине — длиннее грань). Та же стена — ещё выемка
+    // Δalong + NearbyParallelFaceMm < max(Thickness) (тот же порог — запас к неточному Width);
+    // два торца одной стены (длина в плане ≤ Thickness + порог) снимаются оба.
+    public static double NearbyParallelFaceMm { get; set; } = 25.0;
+    // Поперечная дальность грани до размерной линии: множитель × PerimeterOffsetMm
+    // (периметр и комнаты). Считается по UV-коробке грани, не по геометрическому центру.
+    public static double FaceOffsetReachFactor { get; set; } = 3;
+
+    internal static bool FaceIsWithinOffsetReach(double perpDistance, double offset) =>
+        perpDistance <= (offset * FaceOffsetReachFactor) + 1e-9;
 }

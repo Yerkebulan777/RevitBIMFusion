@@ -43,7 +43,7 @@ internal static class RoomBoundaryPipeline
             (lines, perimeter) = DimensionRunProfile.Time(
                 step.Step.ToString(),
                 () => Apply(step.Step, lines, perimeter, wallAxes, holeTargets));
-            if (step.Step is DimStep.Extend or DimStep.Opposite or DimStep.CrossMerge)
+            if (step.Step is DimStep.Extend or DimStep.CrossMerge or DimStep.Opposite)
             {
                 lines = Weigh(lines, view);
                 if (drawPerimeter)
