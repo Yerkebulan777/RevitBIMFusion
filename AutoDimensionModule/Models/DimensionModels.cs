@@ -30,8 +30,7 @@ internal static class BoundaryWeightExtensions
             _ => double.PositiveInfinity, // Invisible — всегда
         };
 
-    public static double MergePerpGapMm(BoundaryWeight left, BoundaryWeight right)
-        => (MergePerpMm(left) + MergePerpMm(right)) / 2.0;
+    public static double MergePerpGapMm(BoundaryWeight left, BoundaryWeight right) => (MergePerpMm(left) + MergePerpMm(right)) / 2.0;
 
     private static double MergePerpMm(BoundaryWeight weight) => weight switch
     {
