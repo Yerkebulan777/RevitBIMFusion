@@ -20,6 +20,26 @@ internal static class RoomBoundaryElementProbe
     {
         private readonly double _cutElevation = snapshot.CutElevation;
 
+        // Те же части, что у хорды отделки. Периметр забирает уникальные Id без сегментов.
+        internal List<(XYZ Start, XYZ End, ElementId Id)> Pieces(XYZ start, XYZ end)
+        {
+            double lengthFt = start.DistanceTo(end);
+            int count = DimensionThresholds.FinishProbePieceCount(
+                UnitManager.FootToMm(lengthFt),
+                DimensionThresholds.FinishProbeStepMm);
+            var pieces = new List<(XYZ Start, XYZ End, ElementId Id)>(count);
+            XYZ delta = end - start;
+            for (int index = 0; index < count; index++)
+            {
+                XYZ pieceStart = start + (delta * (index / (double)count));
+                XYZ pieceEnd = start + (delta * ((index + 1) / (double)count));
+                XYZ midpoint = (pieceStart + pieceEnd) * 0.5;
+                pieces.Add((pieceStart, pieceEnd, Resolve(midpoint, [pieceStart, pieceEnd])));
+            }
+
+            return pieces;
+        }
+
         public ElementId Resolve(XYZ midpoint, IList<XYZ> points)
         {
             if (!TryCreateSquare(midpoint, points, out RoomBoundaryPlanProbe.ProbeSquare square))

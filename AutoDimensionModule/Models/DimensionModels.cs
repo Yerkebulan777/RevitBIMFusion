@@ -6,8 +6,8 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Models;
 
-// Меньшее значение — выше приоритет. Вес комнаты считается по сегментам.
-// Insulation побеждает дыру, дыра — кладку. Чистый RoomHole (и дыра с Auxiliary/Invisible)
+// Меньшее значение — выше приоритет. Вес линии — лучший по всем BoundaryElementId.
+// Вес сегмента не переразрешается. Insulation побеждает дыру, дыра — кладку. Чистый RoomHole (и дыра с Auxiliary/Invisible)
 // остаётся RoomHole для hole-пар (pure-проверка по сегментам).
 internal enum BoundaryWeight
 {
@@ -58,10 +58,10 @@ internal sealed record DimLine(
     double PerpOffset,
     IReadOnlyList<RoomBoundarySegment> Segments)
 {
-    // Комната: лучший вес сегментов, один раз при сборке. Периметр сегментов не имеет.
+    // Лучший вес текущего списка BoundaryElementId. Пересчёт — WithBoundaryWeight.
     public BoundaryWeight Weight { get; init; }
 
-    // Хост веса периметра: контур собирается без сегментов.
+    // Стена этого веса у периметра. 0 — замыкание без хоста.
     public long PerimeterHostId { get; init; }
 
     // Attach: BoundId (включая Id пробника угла) ∪ Outline-полоса. SortedSet — без дублей. До привязки Id пусто.
@@ -103,6 +103,70 @@ internal sealed record DimLine(
         => [.. Segments.Select(static segment => segment.BoundaryElementId)
             .Concat(AdoptedBoundaryElementIds)
             .Where(static id => id != ElementId.InvalidElementId)];
+
+    // Весь список: вес сегмента как есть, прочий Id — разбор стены. Меньшее значение побеждает.
+    // При равенстве у периметра остаётся PerimeterHostId, иначе меньший Id.
+    internal DimLine WithBoundaryWeight(View view)
+    {
+        var known = new HashSet<long>();
+        BoundaryWeight best = BoundaryWeight.Invisible;
+        long host = 0;
+        bool chosen = false;
+        foreach (RoomBoundarySegment segment in Segments)
+        {
+            long raw = segment.BoundaryElementId == ElementId.InvalidElementId
+                ? 0
+                : ElementIdHelper.GetRaw(segment.BoundaryElementId);
+            if (raw != 0)
+            {
+                known.Add(raw);
+            }
+
+            Take(segment.Weight, raw);
+        }
+
+        foreach (ElementId id in AdoptedBoundaryElementIds)
+        {
+            if (id == ElementId.InvalidElementId)
+            {
+                continue;
+            }
+
+            long raw = ElementIdHelper.GetRaw(id);
+            if (raw == 0 || !known.Add(raw))
+            {
+                continue;
+            }
+
+            Take(BoundaryWeightResolver.ResolveWithWhy(view.Document.GetElement(id), view).Weight, raw);
+        }
+
+        if (!chosen)
+        {
+            return this;
+        }
+
+        long perimeterHost = IsPerimeter ? host : PerimeterHostId;
+        return Weight == best && PerimeterHostId == perimeterHost
+            ? this
+            : this with { Weight = best, PerimeterHostId = perimeterHost };
+
+        void Take(BoundaryWeight weight, long raw)
+        {
+            if (!chosen || weight < best)
+            {
+                chosen = true;
+                best = weight;
+                host = raw;
+                return;
+            }
+
+            if (weight == best && raw != 0 && (host == 0 || raw == PerimeterHostId || (host != PerimeterHostId && raw < host)))
+            {
+                host = raw;
+            }
+        }
+    }
 
     internal RoomLineCornerJoin.AxisSpan Span => new(Direction, Perpendicular, AlongMin, AlongMax, PerpOffset);
 

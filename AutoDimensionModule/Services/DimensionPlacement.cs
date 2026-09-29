@@ -71,25 +71,10 @@ internal static class DimensionPlacement
         var perimeterPlacements = new List<PlacementCandidate>(perimeterLines.Count);
         var requests = new List<DimensionPlacementRequest>(perimeterLines.Count + roomLines.Count);
 
-        int index = 0;
         foreach (DimLine contourLine in perimeterLines)
         {
             Line geometry = contourLine.RequireGeometry();
-            XYZ direction = geometry.Direction;
-            DimensionType dimensionType = ForDirection(direction);
-            perimeterPlacements.Add(new PlacementCandidate(
-                new XYZ(direction.X, direction.Y, 0),
-                geometry.Length,
-                contourLine.DimensionElementIds,
-                index));
-            requests.Add(new DimensionPlacementRequest(
-                geometry,
-                contourLine.DimensionElementIds,
-                dimensionType,
-                new TextLayoutChainAxes(direction, contourLine.Perpendicular),
-                WithOverhang(geometry),
-                contourLine.TraceId));
-            index++;
+            Append(perimeterPlacements, requests, contourLine, geometry, geometry.Length);
         }
 
         foreach (DimLine roomLine in roomLines)
@@ -99,24 +84,34 @@ internal static class DimensionPlacement
                 continue;
             }
 
-            XYZ direction = dimLine.Direction;
-            DimensionType dimensionType = ForDirection(direction);
-            roomPlacements.Add(new PlacementCandidate(
-                new XYZ(direction.X, direction.Y, 0),
-                roomLine.Length,
-                RoomLineDimensionIdCollector.CollectBoundElementIds(roomLine),
-                index));
-            requests.Add(new DimensionPlacementRequest(
-                dimLine,
-                roomLine.DimensionElementIds,
-                dimensionType,
-                new TextLayoutChainAxes(direction, roomLine.Perpendicular),
-                WithOverhang(dimLine),
-                roomLine.TraceId));
-            index++;
+            Append(roomPlacements, requests, roomLine, dimLine, roomLine.Length);
         }
 
         return new Batch(perimeterPlacements, roomPlacements, requests);
+    }
+
+    // Плотность порядка и Reference — один уникальный список BoundaryElementId.
+    private static void Append(
+        List<PlacementCandidate> placements,
+        List<DimensionPlacementRequest> requests,
+        DimLine line,
+        Line geometry,
+        double length)
+    {
+        IReadOnlyList<long> bound = RoomLineDimensionIdCollector.CollectBoundElementIds(line);
+        XYZ direction = geometry.Direction;
+        placements.Add(new PlacementCandidate(
+            new XYZ(direction.X, direction.Y, 0),
+            length,
+            bound,
+            requests.Count));
+        requests.Add(new DimensionPlacementRequest(
+            geometry,
+            bound,
+            ForDirection(direction),
+            new TextLayoutChainAxes(direction, line.Perpendicular),
+            WithOverhang(geometry),
+            line.TraceId));
     }
 
     private static DimensionType ForDirection(XYZ direction)

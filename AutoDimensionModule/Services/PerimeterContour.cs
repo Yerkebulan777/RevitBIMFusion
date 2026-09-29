@@ -74,7 +74,7 @@ internal static class PerimeterContour
         List<WallContourSourceSegment> keptStitchSources = [.. sources.Where(source => !droppedIds.Contains(source.SourceId))];
         contour = TryStitchFallback(contour, keptStitchSources, MaxExtension) ?? contour;
 
-        // 3c. Наружная грань + замыкание углов — ДО сбора Id (Outline снимается с итоговой линии).
+        // 3c. Наружная грань + замыкание углов — ДО сбора Id (пробник снимается с итоговой линии).
         IReadOnlyList<PerimeterEdgeOuterFace.OuterEdge> outerEdges = PerimeterEdgeOuterFace.Apply(
             contour.Edges,
             guidedWallSegments,
@@ -145,6 +145,7 @@ internal static class PerimeterContour
         double shortCurveTolerance)
     {
         var lines = new List<DimLine>(edges.Count);
+        var probe = new RoomBoundaryElementProbe.Probe(hosts);
 
         foreach ((WallContourEdge edge, XYZ outward) in edges)
         {
@@ -156,7 +157,7 @@ internal static class PerimeterContour
             if (TryCreateLine(edge.Start, edge.End, elevation, shortCurveTolerance, out Line? line))
             {
                 RoomLineCornerJoin.AxisSpan span = SpanOf(edge.Start, edge.End, outward);
-                lines.Add(ToDimLine(line!, span, hosts, edge, view));
+                lines.Add(ToDimLine(line!, span, edge, view, probe));
             }
         }
 
@@ -177,16 +178,30 @@ internal static class PerimeterContour
         return length > GeometryTolerance && crossAbs <= maxDeviation;
     }
 
-    // Id стороны — только коллизия с Outline-полосой линии. В углах Id соседей совпадают (дубли).
+    // Те же части хорды, что у помещения. Сегментов нет: уникальные Id — AdoptedBoundaryElementIds.
+    // Вес — лучший по этому списку. SourceId остаётся хостом, если его вес не хуже.
     private static DimLine ToDimLine(
         Line line,
         RoomLineCornerJoin.AxisSpan span,
-        PlanHostSnapshot hosts,
         WallContourEdge edge,
-        View view)
+        View view,
+        RoomBoundaryElementProbe.Probe probe)
     {
-        double pad = UnitManager.MmToFoot(DimensionThresholds.DimensionIdOutlineMm);
-        IReadOnlyList<long> ids = hosts.CollectOutlineIds(span, pad);
+        long source = edge.Kind == WallContourEdgeKind.GapConnector ? 0 : edge.SourceId;
+        var ids = new HashSet<ElementId>();
+        if (source != 0)
+        {
+            ids.Add(ElementIdHelper.Create(source));
+        }
+
+        foreach ((XYZ _, XYZ _, ElementId id) in probe.Pieces(line.GetEndPoint(0), line.GetEndPoint(1)))
+        {
+            if (id != ElementId.InvalidElementId)
+            {
+                ids.Add(id);
+            }
+        }
+
         return new DimLine(
             span.Direction,
             span.Perpendicular,
@@ -195,21 +210,14 @@ internal static class PerimeterContour
             span.PerpOffset,
             [])
         {
-            Weight = WeightOf(edge, view),
-            PerimeterHostId = edge.Kind == WallContourEdgeKind.GapConnector ? 0 : edge.SourceId,
-            DimensionElementIds = ids,
+            Weight = BoundaryWeight.Auxiliary,
+            PerimeterHostId = source,
+            AdoptedBoundaryElementIds = [.. ids],
+            DimensionElementIds = [.. ids.Select(ElementIdHelper.GetRaw).OrderBy(static raw => raw)],
             Geometry = line,
             TraceId = DimLineJournal.NextId(),
-        };
+        }.WithBoundaryWeight(view);
     }
-
-    // Замыкание разрыва не имеет стены. Остальное — тот же разбор, что наружная грань помещения.
-    private static BoundaryWeight WeightOf(WallContourEdge edge, View view) =>
-        edge.Kind == WallContourEdgeKind.GapConnector
-            ? BoundaryWeight.Auxiliary
-            : BoundaryWeightResolver.ResolveWithWhy(
-                view.Document.GetElement(ElementIdHelper.Create(edge.SourceId)),
-                view).Weight;
 
     // Perpendicular — наружу здания (PerimeterEdgeOuterFace.OutwardNormal).
     private static RoomLineCornerJoin.AxisSpan SpanOf(XYZ start, XYZ end, XYZ outward)

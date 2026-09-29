@@ -1,6 +1,6 @@
 # Наружный периметр — алгоритм
 
-Поиск и образмеривание наружного замкнутого контура. Конвейер: `PlanDimensionCoordinator.Execute` на активном Floor Plan. **01 Контур** — наружная грань, **02 Периметр** — отступ `PerimeterOffsetMm` по `Perpendicular` наружу здания. Знак ставит `PerimeterEdgeOuterFace`; по нему же идут отступ, штрих и текст размера. Сторона — `DimLine` с `Geometry` (`CreateBound`, затем `CreateOffset`). Дотяг, отсев и слияние периметра — общие шаги плана, вес — стены-источника: [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md). Пороги — `DimensionThresholds`.
+Поиск и образмеривание наружного замкнутого контура. Конвейер: `PlanDimensionCoordinator.Execute` на активном Floor Plan. **01 Контур** — наружная грань, **02 Периметр** — отступ `PerimeterOffsetMm` по `Perpendicular` наружу здания. Знак ставит `PerimeterEdgeOuterFace`; по нему же идут отступ, штрих и текст размера. Сторона — `DimLine` с `Geometry` (`CreateBound`, затем `CreateOffset`). Дотяг, отсев и слияние периметра — общие шаги плана. Вес — лучший из `BoundaryElementId` стороны, сегментов нет: [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md). Пороги — `DimensionThresholds`.
 
 Пустой контур (`perimeterLines.Count == 0`) — `DimensionResult.Failure("No exterior perimeter elements found.")`, помещения не обрабатываются. Проём в наружной стене шире ячейки сетки без окна или двери пропускает заливку внутрь. Квадратная колонна осевой линии не даёт, но штампуется в сетку и входит в ссылки размера.
 
@@ -19,7 +19,7 @@
 3. PerimeterContour
    └── боксинг дуг → выравнивание тонких слоёв → слияние осей → сопряжение углов
    └── сдвиг на наружную грань и замыкание
-   └── Id полосой DimensionIdOutlineMm
+   └── Id частями хорды, без сегментов
    └── PerimeterContourOffset
 ```
 
@@ -39,5 +39,5 @@
 
 Наружу решает сетка: точки вдоль стороны (шаг ячейки, не больше 16) голосуют в обе стороны до `ContourCollinearPerpMm` плюс штамп самой толстой стены. Сторона, где наружная ячейка ближе, получает голос (`GridFloodFill.OutsideSideVote`). `OutwardNormal` оставляет `Z × Direction` или разворачивает его. Сетка не решила — геометрический центроид; на уступе фасада он переворачивает знак.
 
-6. `PlanHostSnapshot.CollectOutlineIds`: полоса `DimensionIdOutlineMm` на `CutZ`. Стены и колонны уровня, чей `Outline` пересекает полосу, входят в `DimensionElementIds`. Стены — строго параллельны или перпендикулярны стороне.
+6. `RoomBoundaryElementProbe.Pieces`: сторона делится как хорда отделки. Уникальные Id частей и `SourceId` ребра — `AdoptedBoundaryElementIds` и `DimensionElementIds`. Вес — лучший по всему этому списку (меньшее значение). `PerimeterHostId` — стена этого веса; при равенстве остаётся `SourceId`. Нет Id — Auxiliary, хост 0. После шага, который дописал Id, вес считается заново. В размер уходит тот же уникальный список.
 7. `PerimeterContourOffset` переносит сторону на `PerimeterOffsetMm` по уже известному `Perpendicular`. Базис тот же, меняется `PerpOffset`.

@@ -38,6 +38,15 @@ internal static class RoomBoundaryPipeline
             (lines, perimeter, bool drawPerimeter) = DimensionRunProfile.Time(
                 step.Step.ToString(),
                 () => Apply(step.Step, lines, perimeter, wallAxes, holeTargets));
+            if (step.Step is DimStep.Extend or DimStep.Opposite or DimStep.CrossMerge)
+            {
+                lines = Weigh(lines, view);
+                if (drawPerimeter)
+                {
+                    perimeter = Weigh(perimeter, view);
+                }
+            }
+
             DimLineJournal.Snap(
                 DimLineStyles.Of(step.Step),
                 drawPerimeter ? [.. lines, .. perimeter] : lines);
@@ -46,8 +55,12 @@ internal static class RoomBoundaryPipeline
         List<DimLine> roomLines = DimensionRunProfile.Time(
             "RoomLineDimensionIdCollector",
             () => RoomLineDimensionIdCollector.Attach(lines, joinSources, hosts));
-        return (roomLines, perimeter);
+        return (Weigh(roomLines, view), perimeter);
     }
+
+    // Вес — лучший по BoundaryElementId, которые шаг только что дописал. Сдвиг и отсев список не меняют.
+    private static List<DimLine> Weigh(List<DimLine> lines, View view)
+        => [.. lines.Select(line => line.WithBoundaryWeight(view))];
 
     // Weight, Extend и Слияние трогают периметр и рисуют его на снимке. Остальные шаги плана — только комнаты.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter, bool DrawPerimeter) Apply(

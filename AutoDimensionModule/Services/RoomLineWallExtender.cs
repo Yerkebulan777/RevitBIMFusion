@@ -76,8 +76,8 @@ internal static class RoomLineWallExtender
         return RoomHolePairResolver.Measure(moved, walls);
     }
 
-    // Цели обоих концов — в уникальные BoundaryElementId и в DimensionElementIds периметра.
-    // У комнат Attach пересобирает DimensionElementIds из BoundaryElementIds.
+    // Цели обоих концов — в уникальные BoundaryElementId. Reference читает этот список.
+    // У комнат Attach дописывает его в DimensionElementIds вместе с полосой Outline.
     private static DimLine WithReachHosts(DimLine line, long minHost, long maxHost)
     {
         var elementIds = new HashSet<ElementId>();

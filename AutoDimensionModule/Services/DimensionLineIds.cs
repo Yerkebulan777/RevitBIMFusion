@@ -4,7 +4,7 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
-// Один контракт Id размерной линии: Bound ∪ outline (комнаты), только outline (периметр).
+// Outline комнат остаётся в DimensionElementIds. Reference обеих сторон — уникальные BoundaryElementId.
 // Угол — отдельный пробник 150×150 в RoomLineDimensionIdCollector, не чужой BoundaryElementId.
 // Outline — PlanHostSnapshot.CollectOutlineIds.
 internal static class DimensionLineIds

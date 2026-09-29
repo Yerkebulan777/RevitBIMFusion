@@ -8,7 +8,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Размерная цепочка по уже собранным DimensionElementIds. Общего DTO линии нет.
+// Размерная цепочка по уникальным BoundaryElementId линии. Общего DTO линии нет.
 // До граней: только OST_Walls на GenLevel активного плана (колонны не свидетели).
 // Reference грани — секущая Cut Plane по Z; UV-коробка грани в пределах 1,5 × PerimeterOffsetMm.
 internal static class PlanLineDimensioner

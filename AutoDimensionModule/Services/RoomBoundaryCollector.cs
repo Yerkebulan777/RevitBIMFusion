@@ -203,17 +203,9 @@ internal static class RoomBoundaryCollector
             return [];
         }
 
-        int count = DimensionThresholds.FinishProbePieceCount(
-            UnitManager.FootToMm(lengthFt),
-            DimensionThresholds.FinishProbeStepMm);
-        var pieces = new List<RoomBoundarySegment>(count);
-        XYZ delta = end - start;
-        for (int index = 0; index < count; index++)
+        var pieces = new List<RoomBoundarySegment>();
+        foreach ((XYZ pieceStart, XYZ pieceEnd, ElementId resolvedId) in state.Probe.Pieces(start, end))
         {
-            XYZ pieceStart = start + (delta * (index / (double)count));
-            XYZ pieceEnd = start + (delta * ((index + 1) / (double)count));
-            XYZ midpoint = (pieceStart + pieceEnd) * 0.5;
-            ElementId resolvedId = state.Probe.Resolve(midpoint, [pieceStart, pieceEnd]);
             (BoundaryWeight weight, string why) = ResolveWeight(state, resolvedId, isHole);
             pieces.Add(new RoomBoundarySegment(room, resolvedId, weight, Line.CreateBound(pieceStart, pieceEnd), why));
         }
