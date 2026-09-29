@@ -124,7 +124,8 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.ColumnAxisMinAspectRatio), "Мин. вытянутость колонны", Times, [DimStep.Contour], "Отношение сторон, с которого у колонны есть ось.") { Min = 1 },
         new(nameof(DimensionThresholds.InsulationByWidthMaxMm), "Утеплитель: толщина до", Mm, [DimStep.Contour, DimStep.Finish], "Вес стены: ≤ порога → Insulation."),
         new(nameof(DimensionThresholds.InsulationLayersByWidthMaxMm), "Утеплитель из прослоек: толщина до", Mm, [DimStep.Contour, DimStep.Finish], "≤ порога и все слои типа — термическая/воздушная прослойка → Insulation."),
-        new(nameof(DimensionThresholds.BrickworkByWidthMaxMm), "Кладка: толщина до", Mm, [DimStep.Contour, DimStep.Finish], "≤ порога и (нет материала несущих конструкций, ≥ 3 слоёв или составная) → Brickwork, иначе Auxiliary."),
+        new(nameof(DimensionThresholds.BrickworkByWidthMinMm), "Кладка: толщина от", Mm, [DimStep.Contour, DimStep.Finish], "≥ порога и ≤ «Кладка: толщина до» → Brickwork, без слоёв и материала."),
+        new(nameof(DimensionThresholds.BrickworkByWidthMaxMm), "Кладка: толщина до", Mm, [DimStep.Contour, DimStep.Finish], "Толще → Auxiliary. Ниже «Кладка: толщина от» Brickwork только у составной, без несущего материала или при ≥ 3 слоёв."),
 
         // 02 Perim
         new(nameof(DimensionThresholds.PerimeterOffsetMm), "Смещение размерной линии периметра", Mm, [DimStep.Perim, DimStep.Dimensions], "Отступ размерной линии наружу от периметра."),

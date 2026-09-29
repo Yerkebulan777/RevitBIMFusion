@@ -137,7 +137,9 @@
 - Стены по толщине и типу, первое совпадение. Слой считается, если толщина > 0 (мембрана не в счёт):
   - ≤ 50 мм (`InsulationByWidthMaxMm`), кроме составной → `Insulation`;
   - ≤ 100 мм (`InsulationLayersByWidthMaxMm`), все слои — «Термическая/воздушная прослойка», кроме составной → `Insulation`;
-  - ≤ 300 мм (`BrickworkByWidthMaxMm`) и одно из: составная стена (`WallKind.Stacked`), параметр типа `STRUCTURAL_MATERIAL_PARAM` («Материал несущих конструкций») пуст, ≥ 3 слоёв → `Brickwork`;
+  - толще 300 мм (`BrickworkByWidthMaxMm`) → `Auxiliary`;
+  - от 150 мм (`BrickworkByWidthMinMm`) до 300 мм включительно → `Brickwork`, слои и материал несущих конструкций не смотрятся;
+  - тоньше 150 мм и одно из: составная стена (`WallKind.Stacked`), параметр типа `STRUCTURAL_MATERIAL_PARAM` («Материал несущих конструкций») пуст, ≥ 3 слоёв → `Brickwork`;
   - остальные, в т.ч. стены «на месте» (не класс `Wall`) → `Auxiliary`.
 - «Группа модели» не читается; витраж — только `WallKind.Curtain` (`IsCurtain`, и в дотяге, и в целях дыр, и в свидетелях размера).
 
@@ -323,7 +325,8 @@ Snapshot вида (`PlanHostSnapshot`) содержит пространстве
 | `WallGapSampleStepMm` | 1500 мм | `WallGapMm`: шаг участков вдоль оси; минимум по стыкам, без концов. Короче двух шагов — середина |
 | `InsulationByWidthMaxMm` | 50 мм | Тонкая стена → `Insulation` |
 | `InsulationLayersByWidthMaxMm` | 100 мм | Стена только из прослоек → `Insulation` |
-| `BrickworkByWidthMaxMm` | 300 мм | Верхний предел толщины `Brickwork` |
+| `BrickworkByWidthMinMm` | 150 мм | ≥ порога и ≤ `BrickworkByWidthMaxMm` → `Brickwork` без слоёв и материала |
+| `BrickworkByWidthMaxMm` | 300 мм | Толще порога → `Auxiliary`. Ровно порог ещё `Brickwork`, если стена не тоньше `BrickworkByWidthMinMm` |
 | `PreMergeMinSegmentLengthMm` | 100 мм | После локальной склейки 05: линия ≤ порога снимается. Влившийся кусок остаётся в длинной линии |
 | `IfcLoopGapMm` | 500 мм | Стык петли IFC: больше порога и не угол — вставка ребра |
 | `IfcLoopCollinearPerpMm` | 50 мм | \|Δperp\| коллинеарного стыка короче `IfcLoopGapMm`: концы в середину |

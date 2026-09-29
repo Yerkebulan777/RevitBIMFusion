@@ -81,6 +81,11 @@ internal static class BoundaryWeightResolver
             return (BoundaryWeight.Auxiliary, $"толщина {widthMm:0}>{DimensionThresholds.BrickworkByWidthMaxMm:0}мм");
         }
 
+        if (widthMm >= DimensionThresholds.BrickworkByWidthMinMm)
+        {
+            return (BoundaryWeight.Brickwork, $"толщина {widthMm:0}≥{DimensionThresholds.BrickworkByWidthMinMm:0}мм");
+        }
+
         int layers = CountPhysicalLayers(structure);
         if (isStacked)
         {
