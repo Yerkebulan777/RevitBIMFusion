@@ -127,10 +127,10 @@ public static class DimLineStyles
     internal static Color ColorOf(BoundaryWeight weight)
         => weight switch
         {
-            BoundaryWeight.Insulation => new Color(0, 90, 220),
-            BoundaryWeight.RoomHole => new Color(230, 120, 0),
+            BoundaryWeight.Insulation => new Color(230, 120, 0),
+            BoundaryWeight.RoomHole => new Color(0, 150, 70),
             BoundaryWeight.Brickwork => new Color(180, 40, 40),
-            BoundaryWeight.Auxiliary => new Color(0, 150, 70),
+            BoundaryWeight.Auxiliary => new Color(0, 90, 220),
             _ => new Color(150, 150, 150),
         };
 }
