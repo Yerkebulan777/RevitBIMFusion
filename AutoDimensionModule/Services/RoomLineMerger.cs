@@ -32,7 +32,6 @@ internal static class RoomLineMerger
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(rawLines);
         visibleLines.Sort((left, right) => left.Weight.CompareTo(right.Weight));
         List<DimLine> merged = MergeGreedy(visibleLines, MergeEnvelopeFt, (left, right) => TryMergeCross(left, right, walls));
-        merged = RoomBoundaryFilter.MergeNested(merged);
         merged.AddRange(invisibleLines);
         for (int index = 0; index < merged.Count; index++)
         {
@@ -242,12 +241,14 @@ internal static class RoomLineMerger
             : Build(pair, perpOffset) with { WallGapMm = wallGapMm };
     }
 
-    // Сдвиг к новой оси ≤ WallGapMm исходной − MergeMinWallGapMm. Зазор меряется заново:
-    // WallGapMm до сдвига — 0, а шаги 07–09 переставляются.
+    // Зазор меряется заново: WallGapMm до сдвига — 0, а шаги 07–09 переставляются.
     private static bool StaysBeforeWall(
         RoomLineCornerJoin.AxisSpan span, double shiftFt, IReadOnlyList<RoomHoleGridReach.Axis> walls)
-        => UnitManager.FootToWholeMm(shiftFt)
-            <= RoomHoleGridReach.AxisGapMm(span, walls) - DimensionThresholds.MergeMinWallGapMm;
+        => ShiftAllowed(shiftFt, RoomHoleGridReach.AxisGapMm(span, walls), DimensionThresholds.MergeMinWallGapMm);
+
+    // Ось не перескакивает стену перед линией: сдвиг ≤ WallGapMm линии − marginMm. Общее правило 08–10.
+    internal static bool ShiftAllowed(double shiftFt, int wallGapMm, double marginMm)
+        => UnitManager.FootToWholeMm(shiftFt) <= wallGapMm - marginMm;
 
     private static DimLine Build(MergeFrame pair, double perpOffset)
     {

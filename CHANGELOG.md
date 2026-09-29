@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - WiX 4 per-user MSI (`Installer/`): one signed package per Revit year (`Release.Rxx` → `Output/ru-RU/RevitBIMFusion-*-Revit<year>.msi`), side by side.
 
 ### Changed
+- AutoDIM nested absorption leaves **08 Слияние** and becomes its own fixed stage **10 Вложенные** (`10 DIM Nested`): one non-greedy pass after Id attach, right before dimensions are created. Rooms and perimeter together. `FilterLengthToleranceMm` and `FilterPairMaxPerpMm` now belong to it in Settings.
 - AutoDIM **06 Offset** and **07 Extend** swap places: Offset now runs per room (group `04`–`06`) and Extend over the whole plan (group `07`–`09`), after the shift. Layers are `06 DIM Offset` / `07 DIM Extend`; the old `06 DIM Extend` / `07 DIM Offset` are removed on the next run.
 - AutoDIM **08 Слияние**: \|Δperp\| depends on weight (Insulation 2000, RoomHole 1500, Brickwork 1000, Auxiliary 500 mm; mixed pair — average) plus `SameRoomMergePerpExtraMm` (500 mm) when both lines share a room. Gap merge and nested absorption run only when the normals point the same way. Along gap is `CollinearGapMm` (default 500 mm) for every weight. `FilterLengthToleranceMm` default is 500 mm. `MergePerpMm` and `PerimeterMergePerpMm` are removed; saved values of those names are ignored. Details: [`Docs/AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md#08-слияние).
 - AutoDIM merged lines keep the priority weight and a unique Id list of both.
@@ -71,6 +72,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Ribbon button **Export Project Parameters** — FOP is part of Export DATA.
 
 ### Fixed
+- AutoDIM nested absorption (`MergeNested`) moved the shared axis to the farthest absorbed line without checking walls, so a merged line could jump across a wall. It now applies the same wall checks as gap merge; a nested line whose shift would cross a wall stays separate.
 - AutoDIM perimeter (`01 DIM Contour`): on a stepped facade a side could land on the inner face of the wall. The outward side was probed 25 mm from the side, always inside the wall's stamp in the flood-fill grid, so it fell back to the contour centroid, which flips on concave steps. The probe now steps outward cell by cell from points along the side and takes the side whose outside cell is nearer; the centroid is only a fallback when the grid cannot decide. That side becomes the contour's `OutwardNormal`: the 1000 mm offset (`02 DIM Perim`) uses it instead of probing again, so offset and face always agree.
 - AutoDIM perimeter snapshots `01`/`02`: the 50 mm direction tick now points out of the building. It used to point against the normal (inward on `02`, and on `01` along an arbitrary side). Room snapshots are unchanged.
 - Revit 2019 build: `RoomLineWallExtender` no longer uses the `HashSet(int)` constructor, which net47 lacks (CS1503).

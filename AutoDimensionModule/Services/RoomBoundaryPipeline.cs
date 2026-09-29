@@ -8,7 +8,7 @@ namespace AutoDimensionModule.Services;
 internal static class RoomBoundaryPipeline
 {
     // Шаги 04–09 (комната 04–06, план 07–09) — в порядке и с включением из DimensionAlgorithmSettings; выключенный шаг
-    // пропускается без снимка. Id привязывается всегда последним.
+    // пропускается без снимка. Затем привязка Id и всегда последним — 10 Вложенные, прямо перед размерами.
     public static (List<DimLine> Rooms, List<DimLine> Perimeter) Build(
         ViewPlan view,
         PlanHostSnapshot hosts,
@@ -39,7 +39,8 @@ internal static class RoomBoundaryPipeline
                 continue;
             }
 
-            (lines, perimeter, bool drawPerimeter) = DimensionRunProfile.Time(
+            bool drawPerimeter = step.Step is DimStep.Extend or DimStep.CrossMerge;
+            (lines, perimeter) = DimensionRunProfile.Time(
                 step.Step.ToString(),
                 () => Apply(step.Step, lines, perimeter, wallAxes, holeTargets));
             if (step.Step is DimStep.Extend or DimStep.Opposite or DimStep.CrossMerge)
@@ -57,7 +58,13 @@ internal static class RoomBoundaryPipeline
         List<DimLine> roomLines = DimensionRunProfile.Time(
             "RoomLineDimensionIdCollector",
             () => RoomLineDimensionIdCollector.Attach(lines, joinSources, hosts));
-        return (Weigh(roomLines, view), perimeter);
+        (roomLines, perimeter) = DimensionRunProfile.Time(
+            DimStep.Nested.ToString(),
+            () => SplitPerimeter(RoomBoundaryFilter.MergeNested([.. roomLines, .. perimeter], holeTargets.Walls)));
+        roomLines = Weigh(roomLines, view);
+        perimeter = Weigh(perimeter, view);
+        DimLineJournal.Snap(DimLineStyles.Nested, roomLines, perimeter);
+        return (roomLines, perimeter);
     }
 
     // Вес — лучший по BoundaryElementId, которые шаг только что дописал. Сдвиг список не меняет.
@@ -65,7 +72,7 @@ internal static class RoomBoundaryPipeline
         => [.. lines.Select(line => line.WithBoundaryWeight(view))];
 
     // Дотяг и слияние трогают периметр и рисуют его на снимке. Отсев и сдвиг — в группе комнаты.
-    private static (List<DimLine> Rooms, List<DimLine> Perimeter, bool DrawPerimeter) Apply(
+    private static (List<DimLine> Rooms, List<DimLine> Perimeter) Apply(
         DimStep step,
         List<DimLine> lines,
         List<DimLine> perimeter,
@@ -75,22 +82,18 @@ internal static class RoomBoundaryPipeline
         {
             DimStep.Extend => (
                 RoomLineWallExtender.Extend(lines, wallAxes, holeTargets),
-                RoomLineWallExtender.Extend(perimeter, wallAxes, holeTargets),
-                true),
-            DimStep.Opposite => (RoomBoundaryFilter.DropOpposite(lines, holeTargets.Walls), perimeter, false),
-            DimStep.CrossMerge => MergeWithPerimeter(lines, perimeter, holeTargets.Walls),
+                RoomLineWallExtender.Extend(perimeter, wallAxes, holeTargets)),
+            DimStep.Opposite => (RoomBoundaryFilter.DropOpposite(lines, holeTargets.Walls), perimeter),
+            DimStep.CrossMerge => SplitPerimeter(RoomLineMerger.Merge([.. lines, .. perimeter], holeTargets.Walls)),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы плана."),
         };
 
-    // Периметр входит в ту же склейку. Линия без сегментов комнаты остаётся периметром.
-    private static (List<DimLine> Rooms, List<DimLine> Perimeter, bool DrawPerimeter) MergeWithPerimeter(
-        List<DimLine> lines,
-        List<DimLine> perimeter,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    // Периметр входит в склейку 08 и во Вложенные 10. Линия без сегментов комнаты остаётся периметром.
+    private static (List<DimLine> Rooms, List<DimLine> Perimeter) SplitPerimeter(IEnumerable<DimLine> merged)
     {
         var rooms = new List<DimLine>();
         var keptPerimeter = new List<DimLine>();
-        foreach (DimLine line in RoomLineMerger.Merge([.. lines, .. perimeter], walls))
+        foreach (DimLine line in merged)
         {
             if (line.IsPerimeter)
             {
@@ -102,6 +105,6 @@ internal static class RoomBoundaryPipeline
             }
         }
 
-        return (rooms, keptPerimeter, true);
+        return (rooms, keptPerimeter);
     }
 }

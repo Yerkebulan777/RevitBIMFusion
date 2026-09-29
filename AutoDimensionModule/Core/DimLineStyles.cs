@@ -16,6 +16,7 @@ public static class DimLineStyles
     public const string Extend = "07 DIM Extend";
     public const string CrossMerge = "08 DIM CrossMerge";
     public const string Opposite = "09 DIM Opposite";
+    public const string Nested = "10 DIM Nested";
     public const string Text = "15 DIM Text";
 
     internal static readonly string[] LineSnapshots =
@@ -29,6 +30,7 @@ public static class DimLineStyles
         Extend,
         CrossMerge,
         Opposite,
+        Nested,
     ];
 
     public static readonly string[] All = [.. LineSnapshots, Text];
@@ -105,6 +107,7 @@ public static class DimLineStyles
             DimStep.Weight => Weight,
             DimStep.Opposite => Opposite,
             DimStep.CrossMerge => CrossMerge,
+            DimStep.Nested => Nested,
             DimStep.Text => Text,
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг без слоя."),
         };
@@ -121,6 +124,7 @@ public static class DimLineStyles
             Weight => new Color(180, 40, 40),
             Opposite => new Color(160, 150, 0),
             CrossMerge => new Color(190, 0, 120),
+            Nested => new Color(0, 120, 160),
             Text => new Color(0, 255, 0),
             _ => new Color(200, 0, 0),
         };

@@ -118,17 +118,17 @@ internal static class DimensionThresholds
     public static double AuxiliaryMinLengthMm { get; set; } = 500.0;
     public static double DiagonalMinLengthMm { get; set; } = 500.0;
 
-    // Cross: продольный допуск выступания вложенной линии за пределы покрывающей.
+    // Nested: продольный допуск выступания вложенной линии за пределы покрывающей.
     // Opposite: выступ короткой линии внутри встречной покрывающей.
     public static double FilterLengthToleranceMm { get; set; } = 500.0;
     // Opposite: max |Δperp| пары отверстий без общей комнаты.
-    // Cross: max поперечный зазор вложенной той же стороны.
+    // Nested: max поперечный зазор вложенной той же стороны.
     public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
     // Opposite: зазор поперёк оси у любой встречной пары (общая стена и покрывающая).
     public static double OppositePairMaxPerpMm { get; set; } = 1500.0;
     // Opposite: встречные, которые продолжают прямую. Ближе порога поперёк — одна ось, самая дальняя по нормали.
     public static double OppositeCollinearPerpMm { get; set; } = 150.0;
-    // Cross (склейка) и Opposite (продолжение): пара склеивается, только если WallGapMm новой оси не меньше порога.
+    // Cross (склейка), Opposite (продолжение) и Nested (сдвиг оси): склейка, только если WallGapMm новой оси не меньше порога.
     public static double MergeMinWallGapMm { get; set; } = 500.0;
     // |Δperp| пары на 08 Слияние — по весу линии. Разный вес — среднее двух порогов; одно помещение — плюс добавка.
     public static double InsulationMergePerpMm { get; set; } = 2000.0;
@@ -224,7 +224,7 @@ internal static class DimensionThresholds
         return 0;
     }
 
-    // Cross: проверка покрытия отрезка [innerMin, innerMax] отрезком [coverMin, coverMax]
+    // Nested и Opposite: проверка покрытия отрезка [innerMin, innerMax] отрезком [coverMin, coverMax]
     // вдоль оси с допуском выступания торцов ≤ FilterLengthToleranceMm (500 мм).
     // Покрывающая линия должна быть не короче вложенной, и отрезки должны фактически перекрываться.
     public static bool IsInsideCoverAlongMm(double coverMinMm, double coverMaxMm, double innerMinMm, double innerMaxMm) =>

@@ -57,6 +57,7 @@ public partial class DimensionSettingsWindow : Window
             _steps.Add(new StepRow(state.Step, section) { Enabled = state.Enabled, Shown = settings.Shown[state.Step] });
         }
 
+        AddFixed(DimStep.Nested, PlanSection, settings);
         AddFixed(DimStep.Dimensions, DimensionsSection, settings);
         AddFixed(DimStep.Text, DimensionsSection, settings);
         RoomsShownBox.IsChecked = settings.RoomsShown;
