@@ -1,7 +1,9 @@
 {
   "permissions": {
     "allow": [
-      "Skill(update-config)"
+      "Skill(update-config)",
+      "Bash(cd /c/Users/y.zhumabayev/Documents/GitHub/RevitBIMFusion && dotnet build AutoDimensionModule -c \"Debug.R23\" -warnaserror 2>&1 | grep -E \"error|Ошибок|Предупреждений\" | head; dotnet test AutoDimensionModule.Tests 2>&1 | tail -1)",
+      "Read(//c/Users/y.zhumabayev/Documents/GitHub/RevitBIMFusion/**)"
     ]
   }
 }
