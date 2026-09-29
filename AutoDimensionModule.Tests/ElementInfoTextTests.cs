@@ -21,11 +21,11 @@ public sealed class ElementInfoTextTests
         string nl = Environment.NewLine;
 
         Assert.Equal(
-            $"Doors;Single: 800;9{nl}Level: L1;Mark: D{nl}{nl}"
-            + $"Walls;Basic Wall: A;4{nl}Mark: M1{nl}{nl}"
-            + $"Walls;Basic Wall: A;3{nl}Level: L1;Mark: M1{nl}{nl}"
-            + $"Walls;Basic Wall: A;8{nl}Level: L1;Mark: M2{nl}{nl}"
-            + $"Walls;Basic Wall: B;2{nl}Level: L2;Mark: M2{nl}",
+            $"Doors Single: 800 ElementId: 9; Level: L1; Mark: D{nl}"
+            + $"Walls Basic Wall: A ElementId: 4; Mark: M1{nl}"
+            + $"Walls Basic Wall: A ElementId: 3; Level: L1; Mark: M1{nl}"
+            + $"Walls Basic Wall: A ElementId: 8; Level: L1; Mark: M2{nl}"
+            + $"Walls Basic Wall: B ElementId: 2; Level: L2; Mark: M2{nl}",
             text);
     }
 
@@ -35,7 +35,7 @@ public sealed class ElementInfoTextTests
         string text = ElementInfoText.Format([Row("Rooms", "", 15, "", "")]);
         string nl = Environment.NewLine;
 
-        Assert.Equal($"Rooms;15{nl}", text);
+        Assert.Equal($"Rooms ElementId: 15{nl}", text);
     }
 
     [Fact]

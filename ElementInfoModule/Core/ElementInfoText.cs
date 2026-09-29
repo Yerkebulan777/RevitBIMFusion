@@ -4,8 +4,9 @@ using System.Text;
 namespace ElementInfoModule.Core;
 
 /// <summary>
-/// Текст в буфер. Порядок: категория, тип, значения слотов параметров, Id.
-/// Пустой слот и параметр без имени в строку не попадают. Поля разделяет `;`.
+/// Текст в буфер: один элемент — одна строка.
+/// Порядок: категория, тип, ElementId, параметры. Пустой слот и параметр без имени не пишутся.
+/// После ElementId поля разделяет <c>; </c>.
 /// </summary>
 public static class ElementInfoText
 {
@@ -27,12 +28,8 @@ public static class ElementInfoText
         var builder = new StringBuilder();
         for (int i = 0; i < ordered.Length; i++)
         {
-            if (i > 0)
-            {
-                builder.AppendLine();
-            }
-
             Append(builder, ordered[i]);
+            builder.AppendLine();
         }
 
         return builder.ToString();
@@ -101,12 +98,11 @@ public static class ElementInfoText
         builder.Append(record.Category);
         if (record.Type.Length > 0)
         {
-            builder.Append(';').Append(record.Type);
+            builder.Append(' ').Append(record.Type);
         }
 
-        builder.Append(';').Append(record.Id.ToString(CultureInfo.InvariantCulture));
+        builder.Append(" ElementId: ").Append(record.Id.ToString(CultureInfo.InvariantCulture));
 
-        bool any = false;
         for (int i = 0; i < record.Parameters.Count; i++)
         {
             ElementInfoParameter parameter = record.Parameters[i];
@@ -115,19 +111,7 @@ public static class ElementInfoText
                 continue;
             }
 
-            if (!any)
-            {
-                builder.AppendLine();
-                any = true;
-            }
-            else
-            {
-                builder.Append(';');
-            }
-
-            builder.Append(parameter.Name).Append(": ").Append(parameter.Value);
+            builder.Append("; ").Append(parameter.Name).Append(": ").Append(parameter.Value);
         }
-
-        builder.AppendLine();
     }
 }
