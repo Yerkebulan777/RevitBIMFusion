@@ -250,8 +250,7 @@ internal static class RoomLineMerger
             Weight = frame.Weight.Combine(item.Weight),
             DimensionElementIds = DimLine.UnionDimensionElementIds(lines),
             Geometry = segments.Count == 0 ? frame.RebuildGeometry(alongMin, alongMax, perpOffset) : null,
-            TraceId = DimLineJournal.NextId(),
-            TraceFrom = [frame.TraceId, item.TraceId],
+            TraceId = DimLineJournal.NextId(frame.TraceId, item.TraceId),
             AdoptedBoundaryElementIds = DimLine.UnionAdoptedAndDimensionIds(lines),
         };
     }

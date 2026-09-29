@@ -102,10 +102,10 @@ internal static class RoomBoundaryCollector
                 drawnPerimeter = ApplyRoom(step.Step, drawnPerimeter, state);
             }
 
-            IReadOnlyList<DimLine> snapped = drawPerimeter
-                ? [.. state.ByStep[step.Step], .. drawnPerimeter]
-                : state.ByStep[step.Step];
-            DimLineJournal.Snap(DimLineStyles.Of(step.Step), snapped);
+            DimLineJournal.Snap(
+                DimLineStyles.Of(step.Step),
+                state.ByStep[step.Step],
+                drawPerimeter ? drawnPerimeter : null);
         }
 
         return (state.Result, drawnPerimeter);

@@ -38,10 +38,8 @@ internal sealed record DimLine(
     // Поперечный зазор до оси стены, целые мм. Нет стены по лучу — int.MaxValue.
     public int WallGapMm { get; init; }
 
-    // Стабильный номер линии в логе прогона. Склейка получает новый номер и TraceFrom родителей.
+    // Стабильный номер линии в логе прогона. Склейка получает новый номер; родителей помнит DimLineJournal.
     public int TraceId { get; init; }
-
-    public IReadOnlyList<int> TraceFrom { get; init; } = [];
 
     internal double Length => AlongMax - AlongMin;
 

@@ -385,8 +385,7 @@ internal static class RoomBoundaryFilter
             Weight = lines.Select(static line => line.Weight).Combine(),
             DimensionElementIds = DimLine.UnionDimensionElementIds(lines),
             Geometry = segments.Count == 0 ? frame.RebuildGeometry(alongMin, alongMax, perpOffset) : null,
-            TraceId = DimLineJournal.NextId(),
-            TraceFrom = [.. lines.Select(static line => line.TraceId)],
+            TraceId = DimLineJournal.NextId([.. lines.Select(static line => line.TraceId)]),
             AdoptedBoundaryElementIds = DimLine.UnionAdoptedAndDimensionIds(lines),
         };
     }

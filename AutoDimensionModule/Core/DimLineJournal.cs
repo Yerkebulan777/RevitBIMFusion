@@ -16,34 +16,47 @@ internal static class DimLineJournal
     // от измеряемой грани к размерной линии.
     private const double DirectionMarkMm = 50;
     private static int _nextId = 1;
-    private static bool _continues;
     private static readonly List<StageBatch> _batches = [];
     private static readonly List<string> _log = [];
     private static readonly Dictionary<int, DimLine> _last = [];
-    private static HashSet<int> _previousIds = [];
+    // Прошлый снимок каждого вида: [0] комнаты, [1] периметр. Снимок сверяет только виды, которые рисует.
+    private static readonly HashSet<int>[] _previousIds = [[], []];
     private static readonly Dictionary<int, long> _lastDetail = [];
     private static readonly Regex TraceToken = new(@"#(\d+)", RegexOptions.CultureInvariant);
     // Расшифровка веса: один хост — одна строка (блок «Веса» в начале лога).
     private static readonly HashSet<string> _weightNotes = [];
+    // Родители склеек, включая промежуточные, которые ни на одном снимке не появились.
+    private static readonly Dictionary<int, int[]> _from = [];
 
-    private readonly record struct StageBatch(string Style, DimLine[] Lines);
+    // null — вид на этом снимке не рисуется (и не снимается).
+    private readonly record struct StageBatch(string Style, DimLine[]? Rooms, DimLine[]? Perimeter);
 
-    internal static int NextId() => _nextId++;
+    internal static int NextId(params int[] from)
+    {
+        int id = _nextId++;
+        if (from.Length > 0)
+        {
+            _from[id] = from;
+        }
+
+        return id;
+    }
 
     internal static void Reset()
     {
         _nextId = 1;
-        _continues = false;
         _batches.Clear();
         _log.Clear();
         _last.Clear();
-        _previousIds = [];
+        _previousIds[0] = [];
+        _previousIds[1] = [];
         _lastDetail.Clear();
         _weightNotes.Clear();
+        _from.Clear();
     }
 
-    internal static void Snap(string style, IReadOnlyList<DimLine> lines)
-        => _batches.Add(new StageBatch(style, lines.ToArray()));
+    internal static void Snap(string style, IReadOnlyList<DimLine>? rooms, IReadOnlyList<DimLine>? perimeter = null)
+        => _batches.Add(new StageBatch(style, rooms?.ToArray(), perimeter?.ToArray()));
 
     internal static DebugLineHelper.PlanDebugLineAppearance StageAppearance(View view, string style)
         => DebugLineHelper.CreateAppearance(view, style, DimLineStyles.ColorOf(style), lineWeight: 5, showCategory: false);
@@ -73,15 +86,59 @@ internal static class DimLineJournal
         foreach (StageBatch batch in _batches)
         {
             DebugLineHelper.PlanDebugLineAppearance appearance = StageAppearance(view, batch.Style);
-            var seen = new HashSet<int>();
-            foreach (DimLine line in batch.Lines)
+            var absorbed = new HashSet<int>();
+            var same = new List<string>();
+            HashSet<int>?[] seen = [Visit(batch.Rooms), Visit(batch.Perimeter)];
+
+            if (same.Count > 0)
             {
-                if (line.TraceId == 0)
+                _log.Add(batch.Style + " same: " + string.Join(" ", same));
+            }
+
+            // Поглощённые склейкой уже названы в её строке; здесь — только снятые без следа.
+            var dropped = new List<string>();
+            for (int kind = 0; kind < seen.Length; kind++)
+            {
+                if (seen[kind] is not HashSet<int> ids)
                 {
                     continue;
                 }
 
-                _ = seen.Add(line.TraceId);
+                dropped.AddRange(_previousIds[kind]
+                    .Where(id => !ids.Contains(id) && !absorbed.Contains(id))
+                    .Select(static id => "#" + id));
+                _previousIds[kind] = ids;
+            }
+
+            if (dropped.Count > 0)
+            {
+                _log.Add(batch.Style + " drop: " + string.Join(" ", dropped));
+            }
+
+            HideStage(view, appearance);
+
+            HashSet<int>? Visit(DimLine[]? lines)
+            {
+                if (lines is null)
+                {
+                    return null;
+                }
+
+                var ids = new HashSet<int>();
+                foreach (DimLine line in lines)
+                {
+                    if (line.TraceId != 0)
+                    {
+                        _ = ids.Add(line.TraceId);
+                        DrawLine(line);
+                    }
+                }
+
+                return ids;
+            }
+
+            void DrawLine(DimLine line)
+            {
                 Line? geometry = GeometryOf(line, batch.Style);
                 ElementId? detailId = null;
                 if (geometry is not null)
@@ -91,35 +148,27 @@ internal static class DimLineJournal
                     DrawDirectionMark(doc, view, geometry, line, paint, appearance.LineStyle);
                 }
 
-                string detail = " nodraw";
+                string detail = "nodraw";
                 if (detailId is not null)
                 {
                     long raw = ElementIdHelper.GetRaw(detailId);
                     _lastDetail[line.TraceId] = raw;
-                    detail = " detail=" + raw;
+                    detail = raw.ToString();
                 }
 
-                _log.Add(Format(line, batch.Style, Change(line)) + detail);
+                string change = Change(line, absorbed);
+                if (change.Length == 0)
+                {
+                    same.Add("#" + line.TraceId + "=" + detail);
+                }
+                else
+                {
+                    _log.Add(Format(line, batch.Style, change) + " detail=" + detail);
+                }
+
                 NoteWeight(doc, view, line);
                 _last[line.TraceId] = line;
             }
-
-            if (_continues)
-            {
-                foreach (int id in _previousIds)
-                {
-                    if (!seen.Contains(id))
-                    {
-                        _log.Add(Format(_last[id], batch.Style, " drop"));
-                    }
-                }
-            }
-
-            _previousIds = seen;
-            // Периметр и комнаты — разные множества линий. После Perim комнаты не «сняты».
-            // Шаги комнат идут в порядке настроек, поэтому последний шаг заранее не известен.
-            _continues = batch.Style != DimLineStyles.Perim;
-            HideStage(view, appearance);
         }
 
         foreach (DimLine line in witnesses)
@@ -236,18 +285,38 @@ internal static class DimLineJournal
         => "#" + line.TraceId + " " + style + change + " "
             + DimLineLogText.Pose(line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
 
-    private static string Change(DimLine line)
+    // Пусто — линия не изменилась. Склейка перечисляет исходные линии прошлых снимков, минуя промежуточные.
+    private static string Change(DimLine line, HashSet<int> absorbed)
     {
         if (!_last.TryGetValue(line.TraceId, out DimLine? previous))
         {
-            string born = line.TraceFrom.Count == 0
-                ? " +"
-                : " " + string.Join("+", line.TraceFrom.Select(static id => "#" + id)) + "→";
-            return born + " " + Facts(line);
+            if (!_from.ContainsKey(line.TraceId))
+            {
+                return " + " + Facts(line);
+            }
+
+            var sources = new SortedSet<int>();
+            CollectSources(line.TraceId, sources);
+            absorbed.UnionWith(sources);
+            return " " + string.Join("+", sources.Select(static id => "#" + id)) + "→ " + Facts(line);
         }
 
         string delta = Delta(previous, line);
         return delta.Length == 0 ? string.Empty : " " + delta;
+    }
+
+    private static void CollectSources(int id, ISet<int> sources)
+    {
+        if (_last.ContainsKey(id) || !_from.TryGetValue(id, out int[]? parents))
+        {
+            _ = sources.Add(id);
+            return;
+        }
+
+        foreach (int parent in parents)
+        {
+            CollectSources(parent, sources);
+        }
     }
 
     private static string Facts(DimLine line)
