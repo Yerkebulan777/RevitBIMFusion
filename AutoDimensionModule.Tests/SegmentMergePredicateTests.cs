@@ -35,6 +35,7 @@ public class SegmentMergePredicateTests
     public void AlongConnectedAcceptsGapAtThreshold()
     {
         Assert.True(SegmentMergePredicate.AlongConnected(0, 10, 12, 20, 2));
+        Assert.True(SegmentMergePredicate.AlongConnected(0, 10, 8, 20, 2));
         Assert.False(SegmentMergePredicate.AlongConnected(0, 10, 12.1, 20, 2));
     }
 

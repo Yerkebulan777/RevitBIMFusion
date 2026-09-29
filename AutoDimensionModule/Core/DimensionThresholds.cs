@@ -129,7 +129,7 @@ internal static class DimensionThresholds
     // Opposite: встречные, которые продолжают прямую. Ближе порога поперёк — одна ось, самая дальняя по нормали.
     public static double OppositeCollinearPerpMm { get; set; } = 150.0;
     // Cross (склейка) и Opposite (продолжение): пара склеивается, только если WallGapMm новой оси не меньше порога.
-    public static double MergeMinWallGapMm { get; set; } = 1500.0;
+    public static double MergeMinWallGapMm { get; set; } = 500.0;
     // |Δperp| пары на 08 Слияние — по весу линии. Разный вес — среднее двух порогов.
     public static double InsulationMergePerpMm { get; set; } = 3000.0;
     public static double RoomHoleMergePerpMm { get; set; } = 1500.0;

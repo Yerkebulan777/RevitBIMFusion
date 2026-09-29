@@ -84,7 +84,7 @@ public static class SegmentMergePredicate
     }
 
     /// <summary>
-    /// Отрезки связаны вдоль оси: перекрытие проекций либо зазор ≤ gapThreshold.
+    /// Отрезки связаны вдоль оси: перекрытие проекций (зазор &lt; 0) либо зазор ≤ gapThreshold.
     /// Каноническая реализация, эквивалентная прежним инлайн-проверкам обоих merger'ов.
     /// </summary>
     public static bool AlongConnected(double alongMinA, double alongMaxA, double alongMinB, double alongMaxB, double gapThreshold)
