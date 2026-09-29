@@ -5,7 +5,8 @@ using GeometryUtils;
 namespace AutoDimensionModule.Services;
 
 // Outline комнат остаётся в DimensionElementIds. Reference обеих сторон — уникальные BoundaryElementId.
-// Угол — отдельный пробник 150×150 в RoomLineDimensionIdCollector, не чужой BoundaryElementId.
+// Угол помещения — пробник 150×150 в RoomLineDimensionIdCollector, не чужой BoundaryElementId.
+// Угол контура — тот же квадрат в PerimeterContour, все кандидаты, не только ближайший.
 // Outline — PlanHostSnapshot.CollectOutlineIds.
 internal static class DimensionLineIds
 {

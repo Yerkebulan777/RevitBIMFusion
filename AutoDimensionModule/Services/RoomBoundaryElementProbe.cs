@@ -4,8 +4,9 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Axis-aligned квадрат BoundaryIdPlanProbeSizeMm в мировых XY на секущей Cut Plane,
-// центр = середина части хорды (FinishProbeStepMm).
+// Axis-aligned квадрат BoundaryIdPlanProbeSizeMm в мировых XY на секущей Cut Plane.
+// Хорда: центр = середина части (FinishProbeStepMm), остаётся ближайший хост.
+// Угол контура: центр в вершине, Intersecting отдаёт всех кандидатов квадрата.
 // Кандидаты стен/колонн активного вида — XY-сетка snapshot, затем тот же Outline.Intersects / дистанция.
 // Пересечение — нативный Outline.Intersects на общем слое cut ± 5 фут. Стена ещё параллельна либо перпендикулярна
 // IFC-сегменту.
@@ -42,9 +43,33 @@ internal static class RoomBoundaryElementProbe
 
         public ElementId Resolve(XYZ midpoint, IList<XYZ> points)
         {
+            ElementId best = ElementId.InvalidElementId;
+            double bestDistance = double.PositiveInfinity;
+            Visit(midpoint, points, (id, distance) =>
+            {
+                if (distance < bestDistance - BoxEpsilonFt
+                    || (Math.Abs(distance - bestDistance) <= BoxEpsilonFt && IsLowerId(id, best)))
+                {
+                    bestDistance = distance;
+                    best = id;
+                }
+            });
+            return best;
+        }
+
+        // Все кандидаты того же квадрата: ближайший один хост теряет поперечную стену угла.
+        internal List<ElementId> Intersecting(XYZ midpoint, IList<XYZ> points)
+        {
+            var ids = new List<ElementId>();
+            Visit(midpoint, points, (id, _) => ids.Add(id));
+            return ids;
+        }
+
+        private void Visit(XYZ midpoint, IList<XYZ> points, Action<ElementId, double> accept)
+        {
             if (!TryCreateSquare(midpoint, points, out RoomBoundaryPlanProbe.ProbeSquare square))
             {
-                return ElementId.InvalidElementId;
+                return;
             }
 
             Outline probeBox = PlanOutline.FromXy(
@@ -53,9 +78,6 @@ internal static class RoomBoundaryElementProbe
                 midpoint.X + HalfSizeFt,
                 midpoint.Y + HalfSizeFt,
                 _cutElevation);
-
-            ElementId best = ElementId.InvalidElementId;
-            double bestDistance = double.PositiveInfinity;
 
             snapshot.VisitIntersecting(probeBox, host =>
             {
@@ -67,22 +89,13 @@ internal static class RoomBoundaryElementProbe
                 double distance = host.IsWall
                     ? WallDistance(square, host.WallAxes)
                     : DistanceXy(midpoint, host.LocationCurve, host.LocationPoint, host.ViewBox);
-                if (double.IsPositiveInfinity(distance))
+                if (!double.IsPositiveInfinity(distance))
                 {
-                    return true;
-                }
-
-                if (distance < bestDistance - BoxEpsilonFt
-                    || (Math.Abs(distance - bestDistance) <= BoxEpsilonFt && IsLowerId(host.Id, best)))
-                {
-                    bestDistance = distance;
-                    best = host.Id;
+                    accept(host.Id, distance);
                 }
 
                 return true;
             });
-
-            return best;
         }
     }
 

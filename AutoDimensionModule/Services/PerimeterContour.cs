@@ -161,7 +161,63 @@ internal static class PerimeterContour
             }
         }
 
+        AdoptCornerIds(lines, probe, view);
         return lines;
+    }
+
+    // Середина части хорды не покрывает вершину: поперечная стена угла иначе не попадает в размер.
+    private static void AdoptCornerIds(List<DimLine> lines, RoomBoundaryElementProbe.Probe probe, View view)
+    {
+        var segments = new DimensionLineIds.BoundSegment[lines.Count];
+        var cornerIds = new HashSet<ElementId>[lines.Count];
+        for (int index = 0; index < lines.Count; index++)
+        {
+            Line geometry = lines[index].RequireGeometry();
+            segments[index] = new(geometry.GetEndPoint(0), geometry.GetEndPoint(1), 0);
+            cornerIds[index] = [];
+        }
+
+        DimensionLineIds.NeighborEndIndex neighbors = new(segments);
+        for (int index = 0; index < lines.Count; index++)
+        {
+            Adopt(index, segments[index].Start);
+            Adopt(index, segments[index].End);
+        }
+
+        for (int index = 0; index < lines.Count; index++)
+        {
+            if (cornerIds[index].Count == 0)
+            {
+                continue;
+            }
+
+            DimLine adopted = lines[index].WithAdoptedBoundaryElementIds(cornerIds[index]);
+            if (ReferenceEquals(adopted, lines[index]))
+            {
+                continue;
+            }
+
+            var ids = new SortedSet<long>(adopted.BoundaryElementIds.Select(ElementIdHelper.GetRaw));
+            lines[index] = (adopted with { DimensionElementIds = [.. ids] }).WithBoundaryWeight(view);
+        }
+
+        void Adopt(int index, XYZ point)
+        {
+            neighbors.CollectNear(point, hit =>
+            {
+                if (!DimensionLineIds.IsCornerAt(segments[index], segments[hit], point))
+                {
+                    return;
+                }
+
+                DimensionLineIds.BoundSegment segment = segments[index];
+                foreach (ElementId id in probe.Intersecting(point, [segment.Start, segment.End]))
+                {
+                    cornerIds[index].Add(id);
+                    cornerIds[hit].Add(id);
+                }
+            });
+        }
     }
 
     private static bool IsParallelToWall(WallContourEdge edge)

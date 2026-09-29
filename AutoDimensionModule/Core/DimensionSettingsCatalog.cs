@@ -86,7 +86,7 @@ internal static class DimensionSettingsCatalog
     public static string Description(DimStep step)
         => step switch
         {
-            DimStep.Contour => "Наружная грань периметра: flood-fill сетка, фасадный пакет, замыкание углов.",
+            DimStep.Contour => "Наружная грань периметра: flood-fill сетка, фасадный пакет, замыкание углов. В вершине квадрат пробника ElementId: в размер входят все стены и колонны, которые он пересекает.",
             DimStep.Perim => "Размерная линия периметра со смещением наружу.",
             DimStep.Finish => "Чистовая граница помещения из IFC-петель и привязка ElementId.",
             DimStep.RoomMerge => "Параллельные линии одной комнаты: зазор вдоль и |Δperp| не больше зазора склейки — одна линия. Ось — середина. Вес — приоритетный из двух, RoomHole его не повышает, Id — уникальный список обеих. Invisible не входит.",
@@ -125,7 +125,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.PerimeterOffsetMm), "Смещение размерной линии периметра", Mm, [DimStep.Perim, DimStep.Dimensions], "Отступ размерной линии наружу от периметра."),
 
         // 03 Finish
-        new(nameof(DimensionThresholds.BoundaryIdPlanProbeSizeMm), "Пробник ElementId", Mm, [DimStep.Finish], "Сторона квадрата на секущей, по которому ищется стена или колонна границы.") { Min = 1 },
+        new(nameof(DimensionThresholds.BoundaryIdPlanProbeSizeMm), "Пробник ElementId", Mm, [DimStep.Contour, DimStep.Finish], "Сторона квадрата на секущей. Середина части хорды — ближайшая стена или колонна. Угол контура — все, чей габарит пересекает квадрат.") { Min = 1 },
         new(nameof(DimensionThresholds.FinishProbeStepMm), "Шаг пробника вдоль грани", Mm, [DimStep.Finish], "Длинная грань делится на равные части около этой длины. Квадрат — в середине каждой части.") { Min = 1 },
         new(nameof(DimensionThresholds.IfcLoopGapMm), "Разрыв IFC-петли", Mm, [DimStep.Finish], "Больше порога — вставить ребро; меньше — коллинеарные на середину зазора."),
         new(nameof(DimensionThresholds.IfcLoopCollinearPerpMm), "Коллинеарность рёбер IFC", Mm, [DimStep.Finish], "Max |Δperp| соседних рёбер, чтобы считать их коллинеарными."),

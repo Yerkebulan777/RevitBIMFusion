@@ -81,8 +81,9 @@ internal static class DimensionThresholds
     // Концы соседних сегментов ближе порога — один угол: общая точка переживает round-trip.
     // Периметр (PerimeterEdgeOuterFace) и стыки Id помещений (DimensionLineIds).
     public const double CornerJoinMm = 1.0;
-    // Сторона квадратного пробника ElementId в плане. Центр = середина части хорды,
-    // Z = секущая Cut Plane. Хосты — Walls / Columns активного вида.
+    // Сторона квадратного пробника ElementId в плане. Z = секущая Cut Plane.
+    // Середина части хорды — ближайший хост. Угол контура — центр в вершине, все хосты квадрата.
+    // Хосты — Walls / Columns активного вида.
     public static double BoundaryIdPlanProbeSizeMm { get; set; } = 150.0;
     // Длинная хорда IFC делится на равные части около этой длины. Квадрат — в середине каждой.
     // При 1000 мм грань длиннее 1500 мм — уже две части.
