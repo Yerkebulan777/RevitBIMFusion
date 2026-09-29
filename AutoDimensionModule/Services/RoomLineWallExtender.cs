@@ -7,47 +7,38 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomLineWallExtender
 {
-    private static double HoleWallHalfWidthFt => HalfWidth(DimensionThresholds.RoomHoleReachMinWidthMm);
-    private static double HalfWidth(double widthMm) => UnitManager.MmToFoot(widthMm) / 2.0;
-    private static double OpenEndFt =>
-        UnitManager.MmToFoot(DimensionThresholds.ExtendOpenEndMm);
-
     // Invisible к этому шагу уже сняты.
     public static List<DimLine> Extend(
         IReadOnlyList<DimLine> lines,
         IReadOnlyList<RoomHoleGridReach.Axis> wallAxes,
         RoomHoleGridReach.HoleTargets holeTargets)
     {
+        double minHalfWidth = UnitManager.MmToFoot(DimensionThresholds.ReachMinWidthMm) / 2.0;
+        double maxReach = UnitManager.MmToFoot(DimensionThresholds.ReachMaxMm);
+        double gridPast = UnitManager.MmToFoot(DimensionThresholds.GridPastAxisMm);
+        var finishTargets = new RoomHoleGridReach.HoleTargets(holeTargets.Grids, wallAxes);
         var extended = new List<DimLine>(lines.Count);
 
         foreach (DimLine line in lines)
         {
-            if (line.Weight == BoundaryWeight.RoomHole)
-            {
-                double holeReach = line.Length * DimensionThresholds.RoomHoleReachLengthFactor;
-                (RoomHoleGridReach.Reach min, RoomHoleGridReach.Reach max) = RoomHoleGridReach.ResolveEnds(
-                    line.Span, holeTargets, HoleWallHalfWidthFt, holeReach, OpenEndFt);
-                extended.Add(WithReachHosts(
-                    MoveEnds(line, min.Distance, max.Distance, holeTargets.Walls), min.HostId, max.HostId));
-                continue;
-            }
-
-            if (WallReachOf(line.Weight) is not { } reach)
+            if (line.Weight is not (
+                BoundaryWeight.RoomHole
+                or BoundaryWeight.Insulation
+                or BoundaryWeight.Brickwork
+                or BoundaryWeight.Auxiliary))
             {
                 extended.Add(line);
                 continue;
             }
 
-            RoomLineCornerJoin.AxisSpan span = line.Span;
-            double maxReach = line.Length * reach.LengthFactor;
-            double pastCenter = UnitManager.MmToFoot(reach.PastCenterMm);
-            double minHalfWidth = HalfWidth(reach.MinWidthMm);
-            RoomHoleGridReach.Reach Reach(double along, XYZ ray) => RoomHoleGridReach.WallOrGridReach(
-                span, along, ray, wallAxes, holeTargets.Grids, minHalfWidth, maxReach, pastCenter, OpenEndFt);
-            RoomHoleGridReach.Reach minEnd = Reach(line.AlongMin, line.Direction.Negate());
-            RoomHoleGridReach.Reach maxEnd = Reach(line.AlongMax, line.Direction);
+            (RoomHoleGridReach.Reach min, RoomHoleGridReach.Reach max) = RoomHoleGridReach.ResolveEnds(
+                line.Span,
+                line.Weight == BoundaryWeight.RoomHole ? holeTargets : finishTargets,
+                minHalfWidth,
+                maxReach,
+                gridPast);
             extended.Add(WithReachHosts(
-                MoveEnds(line, minEnd.Distance, maxEnd.Distance, holeTargets.Walls), minEnd.HostId, maxEnd.HostId));
+                MoveEnds(line, min.Distance, max.Distance, holeTargets.Walls), min.HostId, max.HostId));
         }
 
         return extended;
@@ -106,27 +97,8 @@ internal static class RoomLineWallExtender
         }
     }
 
-    private readonly record struct WallReach(double LengthFactor, double PastCenterMm, double MinWidthMm);
-
-    private static WallReach? WallReachOf(BoundaryWeight weight) => weight switch
-    {
-        BoundaryWeight.Insulation => new(
-            DimensionThresholds.InsulationReachLengthFactor,
-            DimensionThresholds.InsulationReachPastCenterMm,
-            DimensionThresholds.InsulationReachMinWidthMm),
-        BoundaryWeight.Brickwork => new(
-            DimensionThresholds.BrickworkReachLengthFactor,
-            DimensionThresholds.BrickworkReachPastCenterMm,
-            DimensionThresholds.BrickworkReachMinWidthMm),
-        BoundaryWeight.Auxiliary => new(
-            DimensionThresholds.AuxiliaryReachLengthFactor,
-            DimensionThresholds.AuxiliaryReachPastCenterMm,
-            DimensionThresholds.AuxiliaryReachMinWidthMm),
-        _ => null,
-    };
-
     // Оси стен активного вида для дотяга: любая LocationCurve тесселируется (дуга — несколько осей).
-    // Толщину коллектор не фильтрует: дотяг сам берёт стену толще порога своего веса.
+    // Толщину коллектор не фильтрует: дотяг сам берёт стену не тоньше ReachMinWidthMm.
     internal static List<RoomHoleGridReach.Axis> CollectWallAxes(View view, double cutZ)
     {
         var axes = new List<RoomHoleGridReach.Axis>();

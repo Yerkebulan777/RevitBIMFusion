@@ -98,18 +98,21 @@ internal static class DimensionThresholds
     public static double RoomOffsetBaseRightOrBelowMm { get; set; } = 500.0;
     // Базовое смещение для левой или верхней грани.
     public static double RoomOffsetBaseLeftOrAboveMm { get; set; } = 250.0;
-    // Поправка −50 / +50 мм по изопериметрической площади.
+    // Поправка −50 мм, если изопериметрическая площадь ниже малой комнаты.
     public static double RoomOffsetDeltaMm { get; set; } = 50.0;
-    // Изопериметрическая площадь для уменьшения смещения.
+    // Ниже — уменьшение сдвига. Выше, вместе с зазором 1-й ступени — её поправка.
     public static double RoomOffsetSmallAreaM2 { get; set; } = 5.0;
-    // Изопериметрическая площадь для поправки +50 мм.
+    // Площадь 2-й ступени зазора.
     public static double RoomOffsetMediumAreaM2 { get; set; } = 10.0;
-    public static double RoomOffsetWideGapMm { get; set; } = 3000.0;
+    // Площадь 3-й ступени зазора.
+    public static double RoomOffsetLargeAreaM2 { get; set; } = 15.0;
+    public static double RoomOffsetWideGapMm { get; set; } = 1500.0;
     public static double RoomOffsetWideGapCorrectionMm { get; set; } = 50.0;
+    public static double RoomOffsetMidGapMm { get; set; } = 3000.0;
+    public static double RoomOffsetMidGapCorrectionMm { get; set; } = 100.0;
     public static double RoomOffsetFarGapMm { get; set; } = 5000.0;
-    public static double RoomOffsetFarGapCorrectionMm { get; set; } = 100.0;
+    public static double RoomOffsetFarGapCorrectionMm { get; set; } = 150.0;
     // Стены в целях отверстия и зазора WallGapMm: толщина строго больше порога.
-    // Порог дотяга конца — отдельные константы по весу линии.
     public static double WallReachMinWidthMm { get; set; } = 15.0;
     // Номинальный шаг проб WallGapMm. Число частей — как у пробника грани: длина части ближе всего к шагу.
     public static double WallGapSampleStepMm { get; set; } = 1000.0;
@@ -118,34 +121,31 @@ internal static class DimensionThresholds
     {
         bool rightOrBelow = inwardNormalX > 0 || inwardNormalY < 0;
         double baseOffsetMm = rightOrBelow ? RoomOffsetBaseRightOrBelowMm : RoomOffsetBaseLeftOrAboveMm;
-        double correctionMm = 0;
-
-        if (isoperimetricAreaM2 < RoomOffsetSmallAreaM2)
-        {
-            correctionMm -= RoomOffsetDeltaMm;
-        }
-        else if (isoperimetricAreaM2 > RoomOffsetMediumAreaM2)
-        {
-            correctionMm += RoomOffsetDeltaMm;
-        }
-
-        return baseOffsetMm + correctionMm;
+        return isoperimetricAreaM2 < RoomOffsetSmallAreaM2
+            ? baseOffsetMm - RoomOffsetDeltaMm
+            : baseOffsetMm;
     }
 
-    // Одна ступень по зазору до сдвига. int.MaxValue — стены нет, не расстояние.
-    public static double ResolveRoomOffsetGapCorrectionMm(int wallGapMm)
+    // Старшая ступень, где площадь и зазор оба строго выше порога. Ступени не складываются.
+    // int.MaxValue — стены нет, не расстояние.
+    public static double ResolveRoomOffsetGapCorrectionMm(double isoperimetricAreaM2, int wallGapMm)
     {
         if (wallGapMm == int.MaxValue)
         {
             return 0;
         }
 
-        if (wallGapMm > RoomOffsetFarGapMm)
+        if (isoperimetricAreaM2 > RoomOffsetLargeAreaM2 && wallGapMm > RoomOffsetFarGapMm)
         {
             return RoomOffsetFarGapCorrectionMm;
         }
 
-        if (wallGapMm > RoomOffsetWideGapMm)
+        if (isoperimetricAreaM2 > RoomOffsetMediumAreaM2 && wallGapMm > RoomOffsetMidGapMm)
+        {
+            return RoomOffsetMidGapCorrectionMm;
+        }
+
+        if (isoperimetricAreaM2 > RoomOffsetSmallAreaM2 && wallGapMm > RoomOffsetWideGapMm)
         {
             return RoomOffsetWideGapCorrectionMm;
         }
@@ -153,24 +153,14 @@ internal static class DimensionThresholds
         return 0;
     }
 
-    // ── 07 Дотяг: ближайшая стена поперёк, толщина строго больше порога ──
+    // ── 07 Дотяг: ближе стена или ось Grid, для всех весов ──
 
-    public static double InsulationReachMinWidthMm { get; set; } = 25.0;
-    public static double BrickworkReachMinWidthMm { get; set; } = 50.0;
-    public static double AuxiliaryReachMinWidthMm { get; set; } = 100.0;
-    // RoomHole: стена толще порога. Ось Grid в пределах доли длины побеждает даже ближнюю стену.
-    public static double RoomHoleReachMinWidthMm { get; set; } = 150.0;
-    // Максимум до стены и до оси Grid — доля длины линии. Дальше — ExtendOpenEndMm.
-    public static double InsulationReachLengthFactor { get; set; } = 0.5;
-    public static double RoomHoleReachLengthFactor { get; set; } = 3.0;
-    public static double BrickworkReachLengthFactor { get; set; } = 0.5;
-    public static double AuxiliaryReachLengthFactor { get; set; } = 0.5;
-    // Стена в пределе — конец проходит ось ещё на эту величину. Проём остаётся на оси.
-    public static double InsulationReachPastCenterMm { get; set; } = 50.0;
-    public static double BrickworkReachPastCenterMm { get; set; } = 100.0;
-    public static double AuxiliaryReachPastCenterMm { get; set; } = 0.0;
-    // Нет цели в пределе — конец на эту величину. Ось Grid в пределе — ещё эта величина за осью.
-    public static double ExtendOpenEndMm { get; set; } = 100.0;
+    // Стена-цель не тоньше порога. Ровно порог берётся.
+    public static double ReachMinWidthMm { get; set; } = 100.0;
+    // До середины стены или до оси Grid. Добавка за ось в предел не входит.
+    public static double ReachMaxMm { get; set; } = 3000.0;
+    // Ось Grid в пределе — конец проходит её ещё на эту величину. Стена — на свою толщину.
+    public static double GridPastAxisMm { get; set; } = 50.0;
 
     // ── 08 Слияние ──
 
