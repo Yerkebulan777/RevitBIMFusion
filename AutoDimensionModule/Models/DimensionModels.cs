@@ -64,8 +64,7 @@ internal sealed record DimLine(
     // Хост веса периметра: контур собирается без сегментов.
     public long PerimeterHostId { get; init; }
 
-    // После отсева по длине: BoundId ∪ перпендикулярные finish-стыки на концах ∪
-    // любое пересечение Outline-полосы. SortedSet — без дублей. До привязки Id пусто.
+    // Attach: BoundId (включая Id пробника угла) ∪ Outline-полоса. SortedSet — без дублей. До привязки Id пусто.
     public IReadOnlyList<long> DimensionElementIds { get; init; } = Array.Empty<long>();
 
     // Периметр: CreateBound на грани, Id с этой оси, затем CreateOffset. После отступа ось
@@ -97,7 +96,7 @@ internal sealed record DimLine(
             : Math.Max(byWeight, DimensionThresholds.DiagonalMinLengthMm);
     }
 
-    // Id вне сегментов: цели дотяга и Id, забранные на Встречных.
+    // Id вне сегментов: цели дотяга, Id, забранные на Встречных, и пробник угла.
     internal IReadOnlyList<ElementId> AdoptedBoundaryElementIds { get; init; } = [];
 
     internal HashSet<ElementId> BoundaryElementIds

@@ -3,7 +3,7 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-// уникальные Id: BoundId ∪ перпендикулярные finish-стыки на концах.
+// уникальные Id линии: только BoundId. Id угла — пробник в RoomLineDimensionIdCollector.
 // Outline-полоса — PlanHostSnapshot (нативный Outline), здесь не линкуется.
 // Линия — вдоль X, [0, 10], y = 0.
 public class DimensionLineIdsRoomTests
@@ -27,15 +27,8 @@ public class DimensionLineIdsRoomTests
             own[index] = Horz(boundIds[index]);
         }
 
-        return Ids(line, own, []);
+        return DimensionLineIds.CollectRoom(line, own, Pad);
     }
-
-    private static IReadOnlyList<long> Ids(
-        RoomLineCornerJoin.AxisSpan line,
-        IReadOnlyList<DimensionLineIds.BoundSegment> own,
-        IReadOnlyList<DimensionLineIds.BoundSegment> neighbors,
-        DimensionLineIds.NeighborEndIndex? index = null) =>
-        DimensionLineIds.CollectRoom(line, own, index ?? new DimensionLineIds.NeighborEndIndex(neighbors), Pad);
 
     [Fact]
     public void BoundIdsAreKeptWithoutHosts()
@@ -46,103 +39,90 @@ public class DimensionLineIdsRoomTests
     }
 
     [Fact]
-    public void PerpendicularFinishNeighborAtEndIsAdded()
+    public void CornerAtStartDoesNotCopyNeighborId()
     {
         DimensionLineIds.BoundSegment own = Horz(1);
         DimensionLineIds.BoundSegment neighbor = Vert(2, x: 0, y0: 0, y1: 5);
 
-        IReadOnlyList<long> ids = Ids(Line(), [own], [own, neighbor]);
-
-        Assert.Equal([1L, 2L], ids);
+        Assert.True(DimensionLineIds.IsCornerAt(own, neighbor, own.Start));
+        Assert.Equal([1L], DimensionLineIds.CollectRoom(Line(), [own], Pad));
     }
 
     [Fact]
-    public void PerpendicularFinishNeighborAtFarEndIsAdded()
+    public void CornerAtFarEndIsRecognized()
     {
         DimensionLineIds.BoundSegment own = Horz(1);
         DimensionLineIds.BoundSegment neighbor = Vert(3, x: 10, y0: 5, y1: 0);
 
-        IReadOnlyList<long> ids = Ids(Line(), [own], [neighbor]);
-
-        Assert.Equal([1L, 3L], ids);
+        Assert.True(DimensionLineIds.IsCornerAt(own, neighbor, own.End));
+        Assert.False(DimensionLineIds.IsCornerAt(own, neighbor, own.Start));
     }
 
     [Fact]
-    public void ParallelFinishNeighborAtEndIsNotAdded()
+    public void ParallelNeighborIsNotACorner()
     {
         DimensionLineIds.BoundSegment own = Horz(1);
         DimensionLineIds.BoundSegment neighbor = Horz(4, x0: 10, x1: 16);
 
-        IReadOnlyList<long> ids = Ids(Line(), [own], [neighbor]);
-
-        Assert.Equal([1L], ids);
+        Assert.False(DimensionLineIds.IsCornerAt(own, neighbor, own.End));
     }
 
     [Fact]
-    public void PerpendicularFinishAwayFromEndsIsNotAdded()
+    public void PerpendicularAwayFromEndsIsNotACorner()
     {
         DimensionLineIds.BoundSegment own = Horz(1);
         DimensionLineIds.BoundSegment neighbor = Vert(6, x: 5, y0: 1, y1: 6);
 
-        IReadOnlyList<long> ids = Ids(Line(), [own], [neighbor]);
-
-        Assert.Equal([1L], ids);
+        Assert.False(DimensionLineIds.IsCornerAt(own, neighbor, own.Start));
+        Assert.False(DimensionLineIds.IsCornerAt(own, neighbor, own.End));
     }
 
     [Fact]
-    public void PerpendicularNeighborAtInternalSegmentJointIsAdded()
+    public void CornerAtInternalSegmentJointIsRecognized()
     {
         DimensionLineIds.BoundSegment left = Horz(1, x0: 0, x1: 5);
         DimensionLineIds.BoundSegment right = Horz(8, x0: 5, x1: 10);
         DimensionLineIds.BoundSegment tee = Vert(9, x: 5, y0: 0, y1: 4);
 
-        IReadOnlyList<long> ids = Ids(Line(), [left, right], [tee]);
-
-        Assert.Equal([1L, 8L, 9L], ids);
+        Assert.True(DimensionLineIds.IsCornerAt(left, tee, left.End));
+        Assert.True(DimensionLineIds.IsCornerAt(right, tee, right.Start));
+        Assert.Equal([1L, 8L], DimensionLineIds.CollectRoom(Line(), [left, right], Pad));
     }
 
     [Fact]
-    public void ZeroLengthNeighborIsSkipped()
+    public void ZeroLengthNeighborIsNotACorner()
     {
         DimensionLineIds.BoundSegment own = Horz(1);
         var neighbor = new DimensionLineIds.BoundSegment(new XYZ(0, 0, 0), new XYZ(0, 0, 0), 11);
 
-        IReadOnlyList<long> ids = Ids(Line(), [own], [neighbor]);
-
-        Assert.Equal([1L], ids);
+        Assert.False(DimensionLineIds.IsCornerAt(own, neighbor, own.Start));
     }
 
     [Fact]
-    public void PerpendicularNeighborThroughEndIsAdded()
+    public void NeighborThroughEndIsACorner()
     {
         DimensionLineIds.BoundSegment own = Horz(1);
         DimensionLineIds.BoundSegment neighbor = Vert(18, x: 0, y0: -5, y1: 5);
 
-        IReadOnlyList<long> ids = Ids(Line(), [own], [neighbor]);
-
-        Assert.Equal([1L, 18L], ids);
+        Assert.True(DimensionLineIds.IsCornerAt(own, neighbor, own.Start));
     }
 
     [Fact]
-    public void PerpendicularNeighborWithinConnectedGapIsAdded()
+    public void NeighborWithinConnectedGapIsACorner()
     {
         DimensionLineIds.BoundSegment own = Horz(1);
         DimensionLineIds.BoundSegment neighbor = Vert(16, x: 0, y0: 0.9 / 304.8, y1: 5);
 
-        IReadOnlyList<long> ids = Ids(Line(), [own], [neighbor]);
-
-        Assert.Equal([1L, 16L], ids);
+        Assert.True(DimensionLineIds.IsCornerAt(own, neighbor, own.Start));
     }
 
     [Fact]
-    public void PerpendicularNeighborBeyondConnectedGapIsNotAdded()
+    public void NeighborBeyondConnectedGapIsNotACorner()
     {
         DimensionLineIds.BoundSegment own = Horz(1);
         DimensionLineIds.BoundSegment neighbor = Vert(17, x: 0, y0: 1.5 / 304.8, y1: 5);
 
-        IReadOnlyList<long> ids = Ids(Line(), [own], [neighbor]);
-
-        Assert.Equal([1L], ids);
+        Assert.False(DimensionLineIds.IsCornerAt(own, neighbor, own.Start));
     }
 
     [Fact]
@@ -161,31 +141,40 @@ public class DimensionLineIdsRoomTests
         neighbors.Add(Vert(9, x: 0, y0: 0, y1: 6));
         neighbors.Add(Vert(11, x: 10, y0: -2, y1: 3));
 
-        IReadOnlyList<long> ids = Ids(Line(), [own], neighbors);
-        Assert.Equal(ScanAllNeighbors([own], neighbors), ids);
-        Assert.Contains(1L, ids);
-        Assert.Contains(9L, ids);
-        Assert.Contains(11L, ids);
+        IReadOnlyList<long> near = CornersNear(own, neighbors);
+        Assert.Equal(ScanAllCorners(own, neighbors), near);
+        Assert.Contains(9L, near);
+        Assert.Contains(11L, near);
     }
 
-    private static IReadOnlyList<long> ScanAllNeighbors(
-        IReadOnlyList<DimensionLineIds.BoundSegment> ownSegments,
+    private static IReadOnlyList<long> CornersNear(
+        DimensionLineIds.BoundSegment own,
+        IReadOnlyList<DimensionLineIds.BoundSegment> neighbors)
+    {
+        DimensionLineIds.NeighborEndIndex index = new(neighbors);
+        var ids = new SortedSet<long>();
+        void Take(XYZ point) => index.CollectNear(point, hit =>
+        {
+            if (DimensionLineIds.IsCornerAt(own, neighbors[hit], point))
+            {
+                _ = ids.Add(neighbors[hit].Id);
+            }
+        });
+        Take(own.Start);
+        Take(own.End);
+        return [.. ids];
+    }
+
+    private static IReadOnlyList<long> ScanAllCorners(
+        DimensionLineIds.BoundSegment own,
         IReadOnlyList<DimensionLineIds.BoundSegment> neighbors)
     {
         var ids = new SortedSet<long>();
-        foreach (DimensionLineIds.BoundSegment own in ownSegments)
+        foreach (DimensionLineIds.BoundSegment neighbor in neighbors)
         {
-            if (own.Id != 0)
+            if (DimensionLineIds.IsCornerAt(own, neighbor, own.Start) || DimensionLineIds.IsCornerAt(own, neighbor, own.End))
             {
-                _ = ids.Add(own.Id);
-            }
-
-            foreach (DimensionLineIds.BoundSegment neighbor in neighbors)
-            {
-                if (neighbor.Id != 0 && DimensionLineIds.IsPerpendicularNeighbor(own, neighbor))
-                {
-                    _ = ids.Add(neighbor.Id);
-                }
+                _ = ids.Add(neighbor.Id);
             }
         }
 

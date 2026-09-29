@@ -4,7 +4,8 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
-// Один контракт Id размерной линии: Bound ∪ end-joins ∪ outline (комнаты), только outline (периметр).
+// Один контракт Id размерной линии: Bound ∪ outline (комнаты), только outline (периметр).
+// Угол — отдельный пробник 150×150 в RoomLineDimensionIdCollector, не чужой BoundaryElementId.
 // Outline — PlanHostSnapshot.CollectOutlineIds.
 internal static class DimensionLineIds
 {
@@ -15,21 +16,14 @@ internal static class DimensionLineIds
 
     internal sealed class NeighborEndIndex
     {
-        private readonly IReadOnlyList<BoundSegment> _neighbors;
         private readonly PlanXyIndex _index;
 
         public NeighborEndIndex(IReadOnlyList<BoundSegment> neighbors)
         {
-            _neighbors = neighbors;
             _index = new PlanXyIndex(1);
             for (int i = 0; i < neighbors.Count; i++)
             {
                 BoundSegment neighbor = neighbors[i];
-                if (neighbor.Id == 0)
-                {
-                    continue;
-                }
-
                 _index.Add(
                     i,
                     XyBox.FromCorners(
@@ -41,22 +35,18 @@ internal static class DimensionLineIds
             }
         }
 
-        internal void CollectNear(XYZ point, Action<BoundSegment> visitor) =>
-            _index.Visit(
-                XyBox.Around(point.X, point.Y, EndpointJoin),
-                index => visitor(_neighbors[index]));
+        internal void CollectNear(XYZ point, Action<int> visitor) =>
+            _index.Visit(XyBox.Around(point.X, point.Y, EndpointJoin), visitor);
     }
 
-    // Стадия 07: BoundId ∪ перпендикулярные finish-стыки ∪ outline-port.
+    // BoundId ∪ outline-port. Id угла сюда не копируется: его ставит пробник на стыке.
     internal static IReadOnlyList<long> CollectRoom(
         RoomLineCornerJoin.AxisSpan line,
         IReadOnlyList<BoundSegment> ownSegments,
-        NeighborEndIndex neighbors,
         double pad,
         Func<RoomLineCornerJoin.AxisSpan, double, IReadOnlyList<long>>? outlineIds = null)
     {
         var ids = new SortedSet<long>(ownSegments.Select(static own => own.Id).Where(static id => id != 0));
-        AddPerpendicularEndIds(ownSegments, neighbors, ids);
         if (outlineIds is not null)
         {
             ids.UnionWith(outlineIds(line, pad));
@@ -65,29 +55,7 @@ internal static class DimensionLineIds
         return [.. ids];
     }
 
-    // Стык исходных finish (до offset): ось поперечной стены после inward-сдвига часто лежит
-    // за AlongMin/AlongMax и не проходит Outline — BoundId угла всё равно нужен для размера.
-    private static void AddPerpendicularEndIds(
-        IReadOnlyList<BoundSegment> ownSegments,
-        NeighborEndIndex neighbors,
-        SortedSet<long> ids)
-    {
-        foreach (BoundSegment own in ownSegments)
-        {
-            neighbors.CollectNear(own.Start, neighbor => TryAddEnd(own, neighbor, ids));
-            neighbors.CollectNear(own.End, neighbor => TryAddEnd(own, neighbor, ids));
-        }
-    }
-
-    private static void TryAddEnd(BoundSegment own, BoundSegment neighbor, SortedSet<long> ids)
-    {
-        if (neighbor.Id != 0 && IsPerpendicularNeighbor(own, neighbor))
-        {
-            _ = ids.Add(neighbor.Id);
-        }
-    }
-
-    internal static bool IsPerpendicularNeighbor(BoundSegment own, BoundSegment neighbor)
+    internal static bool IsCornerAt(BoundSegment own, BoundSegment neighbor, XYZ point)
     {
         XYZ ownDelta = own.End - own.Start;
         XYZ neighborDelta = neighbor.End - neighbor.Start;
@@ -98,11 +66,8 @@ internal static class DimensionLineIds
 
         double alignment = Math.Abs(ownDelta.Normalize().DotProduct(neighborDelta.Normalize()));
         return alignment < SegmentMergePredicate.AlmostEqualTolerance
-            && EndTouches(own, neighbor);
+            && PointOnSegment(point, neighbor);
     }
-
-    private static bool EndTouches(BoundSegment own, BoundSegment neighbor) =>
-        PointOnSegment(own.Start, neighbor) || PointOnSegment(own.End, neighbor);
 
     private static bool PointOnSegment(XYZ point, BoundSegment segment)
     {
