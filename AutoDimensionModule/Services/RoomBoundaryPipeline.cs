@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryPipeline
 {
-    // Шаги 04–09 — в порядке и с включением из DimensionAlgorithmSettings; выключенный шаг
+    // Шаги 04–09 (комната 04–06, план 07–09) — в порядке и с включением из DimensionAlgorithmSettings; выключенный шаг
     // пропускается без снимка. Id привязывается всегда последним.
     public static (List<DimLine> Rooms, List<DimLine> Perimeter) Build(
         ViewPlan view,
@@ -29,7 +29,6 @@ internal static class RoomBoundaryPipeline
                 hosts,
                 roomSteps,
                 [.. perimeterLines],
-                wallAxes,
                 holeTargets));
         List<DimLine> joinSources = lines;
 
@@ -42,8 +41,8 @@ internal static class RoomBoundaryPipeline
 
             (lines, perimeter, bool drawPerimeter) = DimensionRunProfile.Time(
                 step.Step.ToString(),
-                () => Apply(step.Step, lines, perimeter, holeTargets));
-            if (step.Step is DimStep.Opposite or DimStep.CrossMerge)
+                () => Apply(step.Step, lines, perimeter, wallAxes, holeTargets));
+            if (step.Step is DimStep.Extend or DimStep.Opposite or DimStep.CrossMerge)
             {
                 lines = Weigh(lines, view);
                 if (drawPerimeter)
@@ -67,15 +66,19 @@ internal static class RoomBoundaryPipeline
     private static List<DimLine> Weigh(List<DimLine> lines, View view)
         => [.. lines.Select(line => line.WithBoundaryWeight(view))];
 
-    // Слияние трогает периметр и рисует его на снимке. Отсев и дотяг — в группе комнаты.
+    // Дотяг и слияние трогают периметр и рисуют его на снимке. Отсев и сдвиг — в группе комнаты.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter, bool DrawPerimeter) Apply(
         DimStep step,
         List<DimLine> lines,
         List<DimLine> perimeter,
+        IReadOnlyList<RoomHoleGridReach.Axis> wallAxes,
         RoomHoleGridReach.HoleTargets holeTargets)
         => step switch
         {
-            DimStep.Offset => (RoomOffsetLineBuilder.ApplyOffset(lines, holeTargets.Walls), perimeter, false),
+            DimStep.Extend => (
+                RoomLineWallExtender.Extend(lines, wallAxes, holeTargets),
+                RoomLineWallExtender.Extend(perimeter, wallAxes, holeTargets),
+                true),
             DimStep.Opposite => (RoomBoundaryFilter.DropOpposite(lines, holeTargets.Walls), perimeter, false),
             DimStep.CrossMerge => MergeWithPerimeter(lines, perimeter, holeTargets.Walls),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы плана."),

@@ -141,7 +141,7 @@ public sealed class DimensionAlgorithmSettingsTests
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
 
         // Файл без Order: Встречные переезжают сразу за Слияние.
-        DimStep[] expected = [DimStep.RoomMerge, DimStep.Weight, DimStep.Extend, DimStep.Offset, DimStep.CrossMerge, DimStep.Opposite];
+        DimStep[] expected = [DimStep.RoomMerge, DimStep.Weight, DimStep.Offset, DimStep.Extend, DimStep.CrossMerge, DimStep.Opposite];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Opposite).Enabled);
         Assert.Equal(12.5, loaded.Values[nameof(DimensionThresholds.PerimeterOffsetMm)]);
@@ -149,6 +149,30 @@ public sealed class DimensionAlgorithmSettingsTests
         Assert.Equal(defaults.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)], loaded.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)]);
         Assert.Equal(defaults.Values[nameof(DimensionThresholds.CollinearGapMm)], loaded.Values[nameof(DimensionThresholds.CollinearGapMm)]);
         Assert.False(loaded.Values.ContainsKey("Unknown"));
+    }
+
+    [Fact]
+    public void LoadSplitsSavedExtendAndOffsetIntoTheirGroups()
+    {
+        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Steps Order="2">
+                <Step Name="Weight"/>
+                <Step Name="RoomMerge"/>
+                <Step Name="Extend" Enabled="false"/>
+                <Step Name="Offset"/>
+                <Step Name="CrossMerge"/>
+                <Step Name="Opposite"/>
+              </Steps>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+
+        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Extend, DimStep.CrossMerge, DimStep.Opposite];
+        Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
+        Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Extend).Enabled);
     }
 
     [Theory]

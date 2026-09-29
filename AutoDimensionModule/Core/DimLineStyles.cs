@@ -12,8 +12,8 @@ public static class DimLineStyles
     public const string Finish = "03 DIM Finish";
     public const string Weight = "04 DIM Weight";
     public const string RoomMerge = "05 DIM RoomMerge";
-    public const string Extend = "06 DIM Extend";
-    public const string Offset = "07 DIM Offset";
+    public const string Offset = "06 DIM Offset";
+    public const string Extend = "07 DIM Extend";
     public const string CrossMerge = "08 DIM CrossMerge";
     public const string Opposite = "09 DIM Opposite";
     public const string Text = "15 DIM Text";
@@ -25,8 +25,8 @@ public static class DimLineStyles
         Finish,
         Weight,
         RoomMerge,
-        Extend,
         Offset,
+        Extend,
         CrossMerge,
         Opposite,
     ];
@@ -37,8 +37,8 @@ public static class DimLineStyles
     private static readonly string[] _former =
     [
         "04 DIM Gap",
-        "06 DIM Offset",
-        "07 DIM Extend",
+        "06 DIM Extend",
+        "07 DIM Offset",
         "08 DIM Weight",
         "09 DIM CrossMerge",
         "10 DIM Opposite",
