@@ -163,12 +163,12 @@ internal static class RoomLineMerger
         }
     }
 
-    // 08 Слияние: Δperp по весу (разный вес — среднее). Одно помещение или обе без помещения — ×2.
+    // 08 Слияние: Δperp по весу (разный вес — среднее). Одно помещение — ×2.
     // Вдоль — CollinearGapMm, вес не влияет. Нормали в одну сторону проверяет IsCoaxial.
     private static bool IsMergePair(MergeFrame pair)
     {
         double perpMm = BoundaryWeightExtensions.MergePerpGapMm(pair.Frame.Weight, pair.Item.Weight);
-        if (SameRoomOrBothRoomless(pair.Frame, pair.Item))
+        if (SharesRoom(pair.Frame, pair.Item))
         {
             perpMm *= 2;
         }
@@ -177,16 +177,11 @@ internal static class RoomLineMerger
             && pair.AlongConnected(UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm));
     }
 
-    // Общее помещение — пересечение Rooms. Периметр Rooms не имеет: две такие линии — «обе без помещения».
-    private static bool SameRoomOrBothRoomless(DimLine left, DimLine right)
+    // Общее помещение — пересечение Rooms. Обе без помещения ×2 не получают.
+    private static bool SharesRoom(DimLine left, DimLine right)
     {
         IReadOnlyList<RoomRef> leftRooms = left.Rooms;
         IReadOnlyList<RoomRef> rightRooms = right.Rooms;
-        if (leftRooms.Count == 0 && rightRooms.Count == 0)
-        {
-            return true;
-        }
-
         foreach (RoomRef room in leftRooms)
         {
             foreach (RoomRef other in rightRooms)
