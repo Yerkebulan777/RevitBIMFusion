@@ -23,10 +23,10 @@ public class RoomOffsetTests
     }
 
     [Fact]
-    public void AreaCorrectionShrinksOnlySmallRoom()
+    public void BaseOffsetDependsOnlyOnSide()
     {
-        Assert.Equal(450, DimensionThresholds.ResolveRoomOffsetMm(4, inwardNormalX: 1, inwardNormalY: 0));
-        Assert.Equal(500, DimensionThresholds.ResolveRoomOffsetMm(12, inwardNormalX: 1, inwardNormalY: 0));
-        Assert.Equal(250, DimensionThresholds.ResolveRoomOffsetMm(20, inwardNormalX: -1, inwardNormalY: 0));
+        Assert.Equal(500, DimensionThresholds.ResolveRoomOffsetMm(inwardNormalX: 1, inwardNormalY: 0));
+        Assert.Equal(500, DimensionThresholds.ResolveRoomOffsetMm(inwardNormalX: 0, inwardNormalY: -1));
+        Assert.Equal(250, DimensionThresholds.ResolveRoomOffsetMm(inwardNormalX: -1, inwardNormalY: 0));
     }
 }

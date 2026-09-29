@@ -45,7 +45,7 @@ internal static class RoomOffsetLineBuilder
         double maxIsoperimetricAreaFtSq = line.Rooms.Max(static room => room.IsoperimetricAreaFtSq);
         double isoperimetricAreaM2 = UnitManager.FootSqToMeterSq(maxIsoperimetricAreaFtSq);
         XYZ normal = line.Perpendicular;
-        return DimensionThresholds.ResolveRoomOffsetMm(isoperimetricAreaM2, normal.X, normal.Y)
+        return DimensionThresholds.ResolveRoomOffsetMm(normal.X, normal.Y)
             + DimensionThresholds.ResolveRoomOffsetGapCorrectionMm(isoperimetricAreaM2, line.WallGapMm);
     }
 

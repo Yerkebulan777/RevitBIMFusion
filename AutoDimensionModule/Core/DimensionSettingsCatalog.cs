@@ -93,7 +93,7 @@ internal static class DimensionSettingsCatalog
             DimStep.Finish => "Чистовая граница помещения из IFC-петель и привязка ElementId.",
             DimStep.Weight => "До склейки, внутри комнаты, длина ещё отделка. Короче порога снимается, равная остаётся. Ось: Insulation не снимается, RoomHole 150 мм, Brickwork 300 мм, Auxiliary 500 мм. Диагональ на 500 мм длиннее. Invisible снимается всегда. Периметр — на том же снимке.",
             DimStep.RoomMerge => "Параллельные линии одной комнаты: зазор вдоль и |Δperp| не больше зазора склейки — одна линия. Ось — середина. Вес — приоритетный из двух, RoomHole его не повышает, Id — уникальный список обеих. Invisible не входит.",
-            DimStep.Offset => "Сдвиг линии внутрь помещения: база по стороне грани, −поправка для малой комнаты и одна ступень, если площадь и зазор до стены оба выше порога ступени.",
+            DimStep.Offset => "Сдвиг линии внутрь помещения: база по стороне грани и одна ступень, если площадь и зазор до стены оба выше порога ступени.",
             DimStep.Extend => "Дотяг концов до ближайшей оси стены или оси Grid после сдвига. Нет цели в пределе — конец стоит. Периметр — на том же снимке.",
             DimStep.CrossMerge => "Сначала склейка разрывов комнат и периметра: зазор вдоль — зазор склейки, вес не влияет, Δperp по весу (Insulation 3000, RoomHole 1500, Brickwork 1000, Auxiliary 500 мм; разный вес — среднее; одно помещение — ×2); нормали в одну сторону; вес склейки — приоритетный, RoomHole его не повышает, Id — уникальный список обеих; ось — самая дальняя по нормали и не ближе половины штатного отступа; пара склеивается, только если зазор до стены новой оси не меньше 500 мм. Невидимые не входят. Числа — в параметрах этого шага.",
             DimStep.Opposite => "Встречные, которые продолжают прямую и ближе 150 мм поперёк, склеиваются в одну ось — самую дальнюю по нормали, если зазор до стены новой оси не меньше 500 мм. Остальные встречные ближе Max Δperp: победитель — среднее трёх параметров, ниже порога ничья.",
@@ -144,8 +144,7 @@ internal static class DimensionSettingsCatalog
         // 06 Offset
         new(nameof(DimensionThresholds.RoomOffsetBaseRightOrBelowMm), "Сдвиг: правая / нижняя грань", Mm, [DimStep.Offset, DimStep.CrossMerge], "Базовый сдвиг внутрь помещения."),
         new(nameof(DimensionThresholds.RoomOffsetBaseLeftOrAboveMm), "Сдвиг: левая / верхняя грань", Mm, [DimStep.Offset, DimStep.CrossMerge], "Базовый сдвиг внутрь помещения."),
-        new(nameof(DimensionThresholds.RoomOffsetDeltaMm), "Сдвиг: поправка малой комнаты", Mm, [DimStep.Offset, DimStep.CrossMerge], "Вычитается, если площадь ниже порога малой комнаты."),
-        new(nameof(DimensionThresholds.RoomOffsetSmallAreaM2), "Сдвиг: малая комната до", M2, [DimStep.Offset, DimStep.CrossMerge], "Ниже порога сдвиг уменьшается. Выше, вместе с зазором 1-й ступени, даёт её поправку. Ровно порог в ступень не входит."),
+        new(nameof(DimensionThresholds.RoomOffsetSmallAreaM2), "Сдвиг: площадь 1-й ступени от", M2, [DimStep.Offset], "Ровно порог в ступень не входит."),
         new(nameof(DimensionThresholds.RoomOffsetMediumAreaM2), "Сдвиг: площадь 2-й ступени от", M2, [DimStep.Offset], "Ровно порог в ступень не входит."),
         new(nameof(DimensionThresholds.RoomOffsetLargeAreaM2), "Сдвиг: площадь 3-й ступени от", M2, [DimStep.Offset], "Ровно порог в ступень не входит."),
         new(nameof(DimensionThresholds.RoomOffsetWideGapMm), "Сдвиг: зазор 1-й ступени от", Mm, [DimStep.Offset], "Ровно порог в ступень не входит."),

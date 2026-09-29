@@ -98,9 +98,7 @@ internal static class DimensionThresholds
     public static double RoomOffsetBaseRightOrBelowMm { get; set; } = 500.0;
     // Базовое смещение для левой или верхней грани.
     public static double RoomOffsetBaseLeftOrAboveMm { get; set; } = 250.0;
-    // Поправка −50 мм, если изопериметрическая площадь ниже малой комнаты.
-    public static double RoomOffsetDeltaMm { get; set; } = 50.0;
-    // Ниже — уменьшение сдвига. Выше, вместе с зазором 1-й ступени — её поправка.
+    // Площадь 1-й ступени зазора.
     public static double RoomOffsetSmallAreaM2 { get; set; } = 5.0;
     // Площадь 2-й ступени зазора.
     public static double RoomOffsetMediumAreaM2 { get; set; } = 10.0;
@@ -117,13 +115,10 @@ internal static class DimensionThresholds
     // Номинальный шаг проб WallGapMm. Число частей — как у пробника грани: длина части ближе всего к шагу.
     public static double WallGapSampleStepMm { get; set; } = 1000.0;
 
-    public static double ResolveRoomOffsetMm(double isoperimetricAreaM2, double inwardNormalX, double inwardNormalY)
+    public static double ResolveRoomOffsetMm(double inwardNormalX, double inwardNormalY)
     {
         bool rightOrBelow = inwardNormalX > 0 || inwardNormalY < 0;
-        double baseOffsetMm = rightOrBelow ? RoomOffsetBaseRightOrBelowMm : RoomOffsetBaseLeftOrAboveMm;
-        return isoperimetricAreaM2 < RoomOffsetSmallAreaM2
-            ? baseOffsetMm - RoomOffsetDeltaMm
-            : baseOffsetMm;
+        return rightOrBelow ? RoomOffsetBaseRightOrBelowMm : RoomOffsetBaseLeftOrAboveMm;
     }
 
     // Старшая ступень, где площадь и зазор оба строго выше порога. Ступени не складываются.
