@@ -119,7 +119,7 @@ internal static class DimensionThresholds
 
     // Cross: продольный допуск выступания вложенной линии за пределы покрывающей.
     // Opposite: выступ короткой линии внутри встречной покрывающей.
-    public static double FilterLengthToleranceMm { get; set; } = 300.0;
+    public static double FilterLengthToleranceMm { get; set; } = 500.0;
     // Opposite: max |Δperp| пары отверстий без общей комнаты.
     // Cross: max поперечный зазор вложенной той же стороны.
     public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
@@ -129,10 +129,15 @@ internal static class DimensionThresholds
     public static double OppositeCollinearPerpMm { get; set; } = 150.0;
     // Cross (склейка) и Opposite (продолжение): пара склеивается, только если WallGapMm новой оси не меньше порога.
     public static double MergeMinWallGapMm { get; set; } = 1500.0;
-    // Cross: периметр склеивается только с периметром и не дальше порога поперёк — уступ фасада остаётся своей цепочкой.
-    public static double PerimeterMergePerpMm { get; set; } = 150.0;
-    // |Δperp| пары на 08 Слияние. Вес не влияет.
-    public static double MergePerpMm { get; set; } = 500.0;
+    // |Δperp| пары на 08 Слияние — по весу линии. Разный вес — среднее двух порогов.
+    public static double InsulationMergePerpMm { get; set; } = 3000.0;
+    public static double RoomHoleMergePerpMm { get; set; } = 1500.0;
+    public static double BrickworkMergePerpMm { get; set; } = 1000.0;
+    public static double AuxiliaryMergePerpMm { get; set; } = 500.0;
+
+    public static double MaxMergePerpMm => Math.Max(
+        Math.Max(InsulationMergePerpMm, RoomHoleMergePerpMm),
+        Math.Max(BrickworkMergePerpMm, AuxiliaryMergePerpMm));
 
     // Только 09 Встречные: RoomHole продолжает прямую с зазором CollinearGapMm × 3.
     public static double OppositeHoleAlongGapMm => CollinearGapMm * 3;
@@ -218,7 +223,7 @@ internal static class DimensionThresholds
     }
 
     // Cross: проверка покрытия отрезка [innerMin, innerMax] отрезком [coverMin, coverMax]
-    // вдоль оси с допуском выступания торцов ≤ FilterLengthToleranceMm (300 мм).
+    // вдоль оси с допуском выступания торцов ≤ FilterLengthToleranceMm (500 мм).
     // Покрывающая линия должна быть не короче вложенной, и отрезки должны фактически перекрываться.
     public static bool IsInsideCoverAlongMm(double coverMinMm, double coverMaxMm, double innerMinMm, double innerMaxMm) =>
         coverMaxMm - coverMinMm >= innerMaxMm - innerMinMm

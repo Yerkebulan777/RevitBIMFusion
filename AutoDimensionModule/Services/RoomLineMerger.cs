@@ -8,10 +8,10 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomLineMerger
 {
-    // Индекс покрывает и зазор вдоль, и Δperp, иначе такая пара не попадёт в кандидаты.
+    // Индекс покрывает и зазор вдоль, и самый широкий Δperp, иначе такая пара не попадёт в кандидаты.
     private static double MergeEnvelopeFt => UnitManager.MmToFoot(Math.Max(
         DimensionThresholds.CollinearGapMm,
-        DimensionThresholds.MergePerpMm));
+        DimensionThresholds.MaxMergePerpMm * 2));
 
     public static List<DimLine> MergeInsideRoom(IReadOnlyList<DimLine> roomLines)
     {
@@ -163,16 +163,43 @@ internal static class RoomLineMerger
         }
     }
 
-    // 08 Слияние: MergePerpMm поперёк, CollinearGapMm вдоль. Вес не влияет.
+    // 08 Слияние: Δperp по весу (разный вес — среднее). Одно помещение или обе без помещения — ×2.
+    // Вдоль — CollinearGapMm, вес не влияет. Нормали в одну сторону проверяет IsCoaxial.
     private static bool IsMergePair(MergeFrame pair)
-        => pair.IsCoaxial(UnitManager.MmToFoot(DimensionThresholds.MergePerpMm))
-            && IsSameKindPair(pair.Frame, pair.Item, Math.Abs(pair.Frame.PerpOffset - pair.ItemPerpOffset))
-            && pair.AlongConnected(UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm));
+    {
+        double perpMm = BoundaryWeightExtensions.MergePerpGapMm(pair.Frame.Weight, pair.Item.Weight);
+        if (SameRoomOrBothRoomless(pair.Frame, pair.Item))
+        {
+            perpMm *= 2;
+        }
 
-    // Периметр не смешивается с комнатами и склеивается только на одной прямой: уступ фасада — своя цепочка.
-    internal static bool IsSameKindPair(DimLine left, DimLine right, double perpGapFt)
-        => left.IsPerimeter == right.IsPerimeter
-            && (!left.IsPerimeter || UnitManager.FootToWholeMm(perpGapFt) <= DimensionThresholds.PerimeterMergePerpMm);
+        return pair.IsCoaxial(UnitManager.MmToFoot(perpMm))
+            && pair.AlongConnected(UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm));
+    }
+
+    // Общее помещение — пересечение Rooms. Периметр Rooms не имеет: две такие линии — «обе без помещения».
+    private static bool SameRoomOrBothRoomless(DimLine left, DimLine right)
+    {
+        IReadOnlyList<RoomRef> leftRooms = left.Rooms;
+        IReadOnlyList<RoomRef> rightRooms = right.Rooms;
+        if (leftRooms.Count == 0 && rightRooms.Count == 0)
+        {
+            return true;
+        }
+
+        foreach (RoomRef room in leftRooms)
+        {
+            foreach (RoomRef other in rightRooms)
+            {
+                if (room.Id == other.Id)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 
     // 05 Склейка: |Δperp| и зазор вдоль ≤ CollinearGapMm, ось — середина PerpOffset.
     private static DimLine? TryMergeInside(DimLine left, DimLine right)

@@ -320,17 +320,15 @@ internal static class RoomBoundaryFilter
         DimLine coverGeom = cover.Line;
         DimLine innerGeom = inner.Line;
         if (!VectorHelper.IsParallel(coverGeom.Direction, innerGeom.Direction)
-            || innerGeom.Perpendicular.DotProduct(coverGeom.Perpendicular) < 0)
+            || !VectorHelper.AreCoDirectional(coverGeom.Perpendicular, innerGeom.Perpendicular))
         {
             return false;
         }
 
         (double alongMin, double alongMax, double perpOffset) = innerGeom.ProjectInto(coverGeom);
 
-        double perpGapFt = Math.Abs(perpOffset - coverGeom.PerpOffset);
-        return RoomLineMerger.IsSameKindPair(coverGeom, innerGeom, perpGapFt)
-            && IsInsideCoverAlong(coverGeom.AlongMin, coverGeom.AlongMax, alongMin, alongMax)
-            && UnitManager.FootToWholeMm(perpGapFt) <= DimensionThresholds.FilterPairMaxPerpMm;
+        return IsInsideCoverAlong(coverGeom.AlongMin, coverGeom.AlongMax, alongMin, alongMax)
+            && UnitManager.FootToWholeMm(Math.Abs(perpOffset - coverGeom.PerpOffset)) <= DimensionThresholds.FilterPairMaxPerpMm;
     }
 
     // Победитель забирает только Id, не длину: снять можно лишь линию, лежащую внутри него вдоль оси.

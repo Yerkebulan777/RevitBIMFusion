@@ -25,6 +25,17 @@ internal static class BoundaryWeightExtensions
             _ => double.PositiveInfinity, // Invisible — всегда
         };
 
+    public static double MergePerpGapMm(BoundaryWeight left, BoundaryWeight right) => (MergePerpMm(left) + MergePerpMm(right)) / 2.0;
+
+    private static double MergePerpMm(BoundaryWeight weight) => weight switch
+    {
+        BoundaryWeight.Insulation => DimensionThresholds.InsulationMergePerpMm,
+        BoundaryWeight.RoomHole => DimensionThresholds.RoomHoleMergePerpMm,
+        BoundaryWeight.Brickwork => DimensionThresholds.BrickworkMergePerpMm,
+        BoundaryWeight.Auxiliary => DimensionThresholds.AuxiliaryMergePerpMm,
+        _ => throw new ArgumentOutOfRangeException(nameof(weight), weight, "Невидимая линия в склейку не входит."),
+    };
+
     // Вес двух граней одной линии: лучший, но RoomHole его не повышает — уступает любому видимому весу.
     // RoomHole остаётся только с RoomHole или Invisible: проём не пропадает.
     public static BoundaryWeight Combine(this BoundaryWeight left, BoundaryWeight right)
