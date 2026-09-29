@@ -70,7 +70,7 @@ internal static class DimensionThresholds
     public static double WallGapSampleStepMm { get; set; } = 1500.0;
     // Вес стены, первое совпадение (BoundaryWeightResolver): составная ≥ Insulation → Brickwork;
     // не составная ≤ Insulation → Insulation; ≤ InsulationLayers и один слой-прослойка → Insulation;
-    // ≤ Brickwork и слоёв ≥ 2 → Brickwork; толще InsulationLayers: пустой параметр или «кладка»
+    // ≤ Brickwork и слоёв ≥ 2 → Brickwork; толще Insulation: пустой параметр или «кладка»
     // → Brickwork, «бетон» → Auxiliary; иначе Auxiliary.
     public static double InsulationByWidthMaxMm { get; set; } = 50.0;
     public static double InsulationLayersByWidthMaxMm { get; set; } = 100.0;

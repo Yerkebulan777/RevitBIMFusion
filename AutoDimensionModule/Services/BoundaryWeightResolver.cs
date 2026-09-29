@@ -90,7 +90,7 @@ internal static class BoundaryWeightResolver
             }
         }
 
-        if (widthMm > DimensionThresholds.InsulationLayersByWidthMaxMm)
+        if (widthMm > DimensionThresholds.InsulationByWidthMaxMm)
         {
             string? name = StructuralMaterialName(type);
             if (name is not null && (name.Length == 0 || name.IndexOf("кладка", StringComparison.OrdinalIgnoreCase) >= 0))
