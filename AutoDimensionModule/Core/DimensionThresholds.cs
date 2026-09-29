@@ -54,9 +54,9 @@ internal static class DimensionThresholds
     // Δalong + NearbyParallelFaceMm < max(Thickness) (тот же порог — запас к неточному Width);
     // два торца одной стены (длина в плане ≤ Thickness + порог) снимаются оба.
     public static double NearbyParallelFaceMm { get; set; } = 25.0;
-    // Поперечная дальность грани до размерной линии: 1,5 × PerimeterOffsetMm
+    // Поперечная дальность грани до размерной линии: множитель × PerimeterOffsetMm
     // (периметр и комнаты). Считается по UV-коробке грани, не по геометрическому центру.
-    public static double FaceOffsetReachFactor { get; set; } = 1.5;
+    public static double FaceOffsetReachFactor { get; set; } = 3;
 
     internal static bool FaceIsWithinOffsetReach(double perpDistance, double offset) =>
         perpDistance <= (offset * FaceOffsetReachFactor) + 1e-9;

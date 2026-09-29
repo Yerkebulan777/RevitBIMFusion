@@ -3,7 +3,7 @@ using AutoDimensionModule.Core;
 namespace AutoDimensionModule.Services;
 
 // Грань попадает на размерную линию по UV-коробке, не по центру: длинная поперечная
-// стена пересекает линию у края, а геометрический центр лежит далеко за 1,5 × offset.
+// стена пересекает линию у края, а геометрический центр лежит далеко за FaceOffsetReachFactor × offset.
 internal static class DimensionFaceClip
 {
     private const double Epsilon = 1e-9;

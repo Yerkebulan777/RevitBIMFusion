@@ -10,7 +10,7 @@ namespace AutoDimensionModule.Services;
 
 // Размерная цепочка по уникальным BoundaryElementId линии. Общего DTO линии нет.
 // До граней: только OST_Walls на GenLevel активного плана (колонны не свидетели).
-// Reference грани — секущая Cut Plane по Z; UV-коробка грани в пределах 1,5 × PerimeterOffsetMm.
+// Reference грани — секущая Cut Plane по Z; UV-коробка грани в пределах FaceOffsetReachFactor × PerimeterOffsetMm.
 internal static class PlanLineDimensioner
 {
     private const double Epsilon = 1e-9;
