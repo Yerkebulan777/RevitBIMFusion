@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryPipeline
 {
-    // Шаги 04–10 — в порядке и с включением из DimensionAlgorithmSettings; выключенный шаг
+    // Шаги 04–09 — в порядке и с включением из DimensionAlgorithmSettings; выключенный шаг
     // пропускается без снимка. Id привязывается всегда последним.
     public static (List<DimLine> Rooms, List<DimLine> Perimeter) Build(
         ViewPlan view,

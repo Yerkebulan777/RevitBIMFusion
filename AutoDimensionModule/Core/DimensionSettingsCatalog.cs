@@ -132,7 +132,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.RoomInteriorStepMm), "Шаг поиска точки внутри", Mm, [DimStep.Finish], "Шаг пробы стороны помещения.") { Min = 1 },
         new(nameof(DimensionThresholds.RoomPolygonProbeMm), "Отступ тестовой точки", Mm, [DimStep.Finish], "Смещение тестовой точки от границы помещения."),
 
-        // Склейка внутри комнаты — один CollinearGapMm. 09 — MergePerpMm.
+        // Склейка внутри комнаты — один CollinearGapMm. 08 Слияние — MergePerpMm.
         new(nameof(DimensionThresholds.MergePerpMm), "Δperp слияния", Mm, [DimStep.CrossMerge], "Поперечный допуск пары на слиянии. Вес не влияет."),
 
         // 07 Offset

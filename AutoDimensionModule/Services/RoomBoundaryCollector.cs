@@ -115,11 +115,11 @@ internal static class RoomBoundaryCollector
         return (state.Result, drawnPerimeter);
     }
 
-    // Жадный merge: только коллинеарная склейка, перпендикулярные углы не дотягиваются.
     private static List<DimLine> ApplyRoom(DimStep step, List<DimLine> lines, CollectState state)
         => step switch
         {
             DimStep.Weight => RoomBoundaryFilter.DropShort(lines),
+            // Только коллинеарная склейка: перпендикулярные углы не дотягиваются.
             DimStep.RoomMerge => RoomLineMerger.MergeInsideRoom(lines),
             DimStep.Extend => [.. RoomLineWallExtender.Extend(lines, state.WallAxes, state.HoleTargets)
                 .Select(line => line.WithBoundaryWeight(state.View))],

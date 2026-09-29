@@ -9,7 +9,7 @@ namespace AutoDimensionModule.Core;
 internal readonly record struct DimStepState(DimStep Step, bool Enabled);
 
 /// <summary>
-/// Настройки алгоритма AUTODIM: порядок и включение шагов 04–10, видимость слоёв после прогона
+/// Настройки алгоритма AUTODIM: порядок и включение шагов 04–09, видимость слоёв после прогона
 /// и значения <see cref="DimensionThresholds"/>.
 /// Documents/RevitBIMFusion/AutoDimensionAlgorithm.xml; в файл пишутся только отличия от умолчаний.
 /// Запись атомарная: временный файл, затем замена, чтобы обрыв не оставил битый XML.
@@ -223,9 +223,16 @@ internal sealed class DimensionAlgorithmSettings
             return;
         }
 
+        bool weightLayer = element.Elements("Layer").Any(static layer => (string?)layer.Attribute("Name") == nameof(DimStep.Weight));
         foreach (XElement layer in element.Elements("Layer"))
         {
-            string layerName = LegacyStepName((string?)layer.Attribute("Name"));
+            string raw = (string?)layer.Attribute("Name") ?? string.Empty;
+            if (raw == "Gap" && weightLayer)
+            {
+                continue;
+            }
+
+            string layerName = raw == "Gap" ? nameof(DimStep.Weight) : LegacyStepName(raw);
             if (Enum.TryParse(layerName, out DimStep step) && settings.Shown.ContainsKey(step))
             {
                 settings.Shown[step] = !string.Equals((string?)layer.Attribute("Value"), "false", StringComparison.OrdinalIgnoreCase);
@@ -291,14 +298,9 @@ internal sealed class DimensionAlgorithmSettings
         steps.Insert(cross, moved);
     }
 
-    // Shared — старое имя Встречных. Gap — снятые Короткие: Отсев занимает их место.
+    // Shared — старое имя Встречных.
     private static string LegacyStepName(string? name)
-        => name switch
-        {
-            "Shared" => nameof(DimStep.Opposite),
-            "Gap" => nameof(DimStep.Weight),
-            _ => name ?? string.Empty,
-        };
+        => name == "Shared" ? nameof(DimStep.Opposite) : name ?? string.Empty;
 
     // Порядок из файла; шаг, которого там нет (новый в коде), — включён, в конце своей группы.
     private static List<DimStepState>? ReadSteps(XElement? element)
@@ -308,17 +310,30 @@ internal sealed class DimensionAlgorithmSettings
             return null;
         }
 
+        // Gap — снятые Короткие. Если в файле есть Weight, Отсев встаёт на место Gap, а включение остаётся у Weight.
+        bool weightInFile = element.Elements("Step").Any(static step => (string?)step.Attribute("Name") == nameof(DimStep.Weight));
+        XElement? weightStep = element.Elements("Step").FirstOrDefault(static step => (string?)step.Attribute("Name") == nameof(DimStep.Weight));
         var read = new List<DimStepState>();
         foreach (XElement stepElement in element.Elements("Step"))
         {
-            string name = LegacyStepName((string?)stepElement.Attribute("Name"));
+            string raw = (string?)stepElement.Attribute("Name") ?? string.Empty;
+            if (raw == "Gap" && weightInFile)
+            {
+                if (read.All(static state => state.Step != DimStep.Weight))
+                {
+                    read.Add(new DimStepState(DimStep.Weight, StepEnabled(weightStep!)));
+                }
+
+                continue;
+            }
+
+            string name = raw == "Gap" ? nameof(DimStep.Weight) : LegacyStepName(raw);
             bool known = Enum.TryParse(name, out DimStep step)
                 && DimensionSettingsCatalog.IsMovable(step)
                 && read.All(state => state.Step != step);
             if (known)
             {
-                bool enabled = !string.Equals((string?)stepElement.Attribute("Enabled"), "false", StringComparison.OrdinalIgnoreCase);
-                read.Add(new DimStepState(step, enabled));
+                read.Add(new DimStepState(step, StepEnabled(stepElement)));
             }
         }
 
@@ -338,4 +353,7 @@ internal sealed class DimensionAlgorithmSettings
         // Группа «комната» всегда перед «планом»: шаги одной комнаты не смешиваются со всем планом.
         return [.. read.Where(static state => DimensionSettingsCatalog.IsRoomStep(state.Step)), .. read.Where(static state => !DimensionSettingsCatalog.IsRoomStep(state.Step))];
     }
+
+    private static bool StepEnabled(XElement step)
+        => !string.Equals((string?)step.Attribute("Enabled"), "false", StringComparison.OrdinalIgnoreCase);
 }

@@ -178,6 +178,31 @@ public sealed class DimensionAlgorithmSettingsTests
     }
 
     [Fact]
+    public void LoadKeepsWeightEnabledWhenLegacyGapIsOff()
+    {
+        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Steps Order="2">
+                <Step Name="Gap" Enabled="false"/>
+                <Step Name="RoomMerge"/>
+                <Step Name="Weight" Enabled="true"/>
+              </Steps>
+              <Shown>
+                <Layer Name="Gap" Value="false"/>
+                <Layer Name="Weight" Value="true"/>
+              </Shown>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+
+        Assert.Equal(DimStep.Weight, loaded.Steps[0].Step);
+        Assert.True(loaded.Steps.Single(static state => state.Step == DimStep.Weight).Enabled);
+        Assert.True(loaded.Shown[DimStep.Weight]);
+    }
+
+    [Fact]
     public void LoadKeepsSavedOppositeBeforeCrossMerge()
     {
         string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
