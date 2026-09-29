@@ -6,8 +6,8 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Стадия 02, до локального merge: дотяг концов finish-линий — только коллинеарные разрывы
-// по тем же допускам, что у merge. Угол Г здесь не закрывается.
+// 04 Продление: короткая из пары параллельных дотягивается до торца длинной, линии не сливаются.
+// Пороги общие со Слиянием: CollinearGapMm вдоль и MergePerpMm поперёк, вес не влияет. Угол Г здесь не закрывается.
 internal static class RoomFinishGapCloser
 {
     public static List<DimLine> Close(IReadOnlyList<DimLine> roomLines)
@@ -70,8 +70,8 @@ internal static class RoomFinishGapCloser
         double itemOvershoot = itemAlongMin - frame.AlongMax;
         double frameOvershoot = frame.AlongMin - itemAlongMax;
         double alongGap = Math.Max(0, Math.Max(itemOvershoot, frameOvershoot));
-        double gapMax = RoomLineMerger.ResolveCollinearGapFt(frame, item);
-        double perpMax = UnitManager.MmToFoot(BoundaryWeightExtensions.MergePerpGapMm(frame.Weight, item.Weight));
+        double gapMax = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
+        double perpMax = UnitManager.MmToFoot(DimensionThresholds.MergePerpMm);
 
         if (!SegmentMergePredicate.WithinPerpGap(frame.PerpOffset, itemPerpOffset, perpMax)
             || alongGap <= 1e-9

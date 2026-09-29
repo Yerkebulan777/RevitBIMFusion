@@ -8,7 +8,7 @@
 |------|-------------|
 | Оркестрация | `PlanDimensionCoordinator` (CutZ и диалог H/V на каждом прогоне; повтор из Settings — сохранённые типы без диалога) |
 | Периметр | `PerimeterElementFinder` → `PerimeterFacadePack` → `PerimeterContour` → offset / outer face |
-| Помещения | `RoomBoundaryPipeline`: 03 Отделка → 04 Разрыв → 05 Склейка → 06 Сдвиг → 07 Дотяг → 08 Отсев → 09 Слияние → 10 Встречные → Id; в группе переставляются `04`–`05`, `06`–`10`. Правка конвейера — в той же правке таблица [жизненного цикла `DimLine`](../Docs/AutoDimension-Rooms.md#жизненный-цикл-dimline) |
+| Помещения | `RoomBoundaryPipeline`: 03 Отделка → 04 Продление → 05 Склейка → 06 Сдвиг → 07 Дотяг → 08 Отсев → 09 Слияние → 10 Встречные → Id; в группе переставляются `04`–`05`, `06`–`10`. Правка конвейера — в той же правке таблица [жизненного цикла `DimLine`](../Docs/AutoDimension-Rooms.md#жизненный-цикл-dimline) |
 | Размеры | `DimensionPlacement` + `PlanLineDimensioner.TryCreate` |
 | Текст | `TextLayout/` (Classifier → Candidates → BatchLayout → Apply), `DimensionTextLayoutSession` |
 | Политика | `ExistingLinearDimensionPolicy` (locked/Grid оставить) |

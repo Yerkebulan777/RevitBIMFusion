@@ -13,9 +13,10 @@ internal static class RoomLineMerger
 
     // Индекс покрывает самый широкий Δperp, иначе такая пара не попадёт в кандидаты.
     private static double MergeEnvelopeFt => UnitManager.MmToFoot(Math.Max(
-        DimensionThresholds.HoleCollinearMergeGap,
-        DimensionThresholds.MaxMergePerpMm * SameRoomPerpFactor));
+        DimensionThresholds.CollinearGapMm,
+        DimensionThresholds.MergePerpMm * SameRoomPerpFactor));
 
+    // Встречные: RoomHole продолжает прямую с зазором ×3.
     internal static double ResolveCollinearGapFt(DimLine left, DimLine right)
     {
         if (left.Weight != BoundaryWeight.RoomHole && right.Weight != BoundaryWeight.RoomHole)
@@ -176,8 +177,9 @@ internal static class RoomLineMerger
             return false;
         }
 
-        double alongMax = ResolveCollinearGapFt(frame, item);
-        double perpMax = perpFactor * UnitManager.MmToFoot(BoundaryWeightExtensions.MergePerpGapMm(frame.Weight, item.Weight));
+        // Пороги общие с 04 Продление, вес не влияет.
+        double alongMax = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
+        double perpMax = perpFactor * UnitManager.MmToFoot(DimensionThresholds.MergePerpMm);
 
         return VectorHelper.AreCoDirectional(frame.Perpendicular, item.Perpendicular)
             && IsSameKindPair(frame, item, Math.Abs(frame.PerpOffset - pair.ItemPerpOffset), perpFactor)

@@ -78,11 +78,8 @@ internal static class DimensionThresholds
 
     // ── Finish-контур помещений + merge внутри комнаты ───────────────────────────────
 
-    // Δperp склейки и дотяга разрыва — по весу линии. Разный вес пары — среднее двух порогов.
-    public static double InsulationMergePerpMm { get; set; } = 3000.0;
-    public static double RoomHoleMergePerpMm { get; set; } = 1500.0;
-    public static double BrickworkMergePerpMm { get; set; } = 500.0;
-    public static double AuxiliaryMergePerpMm { get; set; } = 300.0;
+    // |Δperp| пары на 04 Продление и 09 Слияние. Вес не влияет.
+    public static double MergePerpMm { get; set; } = 1500.0;
     // Концы соседних сегментов ближе порога — один угол: общая точка переживает round-trip.
     // Периметр (PerimeterEdgeOuterFace) и стыки Id помещений (DimensionLineIds).
     public const double CornerJoinMm = 1.0;
@@ -221,10 +218,6 @@ internal static class DimensionThresholds
 
         return 0;
     }
-
-    public static double MaxMergePerpMm => Math.Max(
-        Math.Max(InsulationMergePerpMm, RoomHoleMergePerpMm),
-        Math.Max(BrickworkMergePerpMm, AuxiliaryMergePerpMm));
 
     // Cross: проверка покрытия отрезка [innerMin, innerMax] отрезком [coverMin, coverMax]
     // вдоль оси с допуском выступания торцов ≤ FilterLengthToleranceMm (300 мм).

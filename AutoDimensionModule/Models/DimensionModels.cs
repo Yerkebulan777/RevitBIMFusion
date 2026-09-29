@@ -29,17 +29,6 @@ internal static class BoundaryWeightExtensions
             BoundaryWeight.Auxiliary => DimensionThresholds.AuxiliaryMinLengthMm,
             _ => double.PositiveInfinity, // Invisible — всегда
         };
-
-    public static double MergePerpGapMm(BoundaryWeight left, BoundaryWeight right) => (MergePerpMm(left) + MergePerpMm(right)) / 2.0;
-
-    private static double MergePerpMm(BoundaryWeight weight) => weight switch
-    {
-        BoundaryWeight.Insulation => DimensionThresholds.InsulationMergePerpMm,
-        BoundaryWeight.RoomHole => DimensionThresholds.RoomHoleMergePerpMm,
-        BoundaryWeight.Brickwork => DimensionThresholds.BrickworkMergePerpMm,
-        BoundaryWeight.Auxiliary => DimensionThresholds.AuxiliaryMergePerpMm,
-        _ => throw new ArgumentOutOfRangeException(nameof(weight), weight, "Невидимая линия в склейку не входит."),
-    };
 }
 
 // Снимок без сырой S: offset/фильтр читают только IsoperimetricAreaFtSq.
