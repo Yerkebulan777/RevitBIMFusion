@@ -78,8 +78,6 @@ internal static class DimensionThresholds
 
     // ── Finish-контур помещений + merge внутри комнаты ───────────────────────────────
 
-    // |Δperp| пары на 04 Продление и 09 Слияние. Вес не влияет.
-    public static double MergePerpMm { get; set; } = 1500.0;
     // Концы соседних сегментов ближе порога — один угол: общая точка переживает round-trip.
     // Периметр (PerimeterEdgeOuterFace) и стыки Id помещений (DimensionLineIds).
     public const double CornerJoinMm = 1.0;
@@ -136,9 +134,12 @@ internal static class DimensionThresholds
     public static double MergeMinWallGapMm { get; set; } = 1500.0;
     // Cross: периметр склеивается только с периметром и не дальше порога поперёк — уступ фасада остаётся своей цепочкой.
     public static double PerimeterMergePerpMm { get; set; } = 150.0;
+    // |Δperp| пары на 04 Продление и 09 Слияние. Вес не влияет.
+    public static double MergePerpMm { get; set; } = 1500.0;
 
-    // RoomHole — CollinearGapMm × 3.
-    public static double HoleCollinearMergeGap => CollinearGapMm * 3;
+    // Только 10 Встречные: RoomHole продолжает прямую с зазором CollinearGapMm × 3.
+    public static double OppositeHoleAlongGapMm => CollinearGapMm * 3;
+
     // ── Дотяг концов 07 Extend: ближайшая стена поперёк, толщина строго больше порога ──
 
     public static double InsulationReachMinWidthMm { get; set; } = 25.0;

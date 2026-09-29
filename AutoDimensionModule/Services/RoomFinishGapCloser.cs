@@ -42,45 +42,24 @@ internal static class RoomFinishGapCloser
             return false;
         }
 
-        int itemIndex;
-        DimLine frame;
-        DimLine item;
-
-        if (left.Length >= right.Length)
-        {
-            frame = left;
-            item = right;
-            itemIndex = rightIndex;
-        }
-        else
-        {
-            frame = right;
-            item = left;
-            itemIndex = leftIndex;
-        }
-
-        if (!VectorHelper.IsParallel(frame.Direction, item.Direction)
-            || !VectorHelper.AreCoDirectional(frame.Perpendicular, item.Perpendicular))
+        var pair = RoomLineMerger.MergeFrame.Of(left, right);
+        if (!pair.IsCoaxial(UnitManager.MmToFoot(DimensionThresholds.MergePerpMm)))
         {
             return false;
         }
 
-        (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = item.ProjectInto(frame);
-
-        double itemOvershoot = itemAlongMin - frame.AlongMax;
-        double frameOvershoot = frame.AlongMin - itemAlongMax;
+        DimLine frame = pair.Frame;
+        DimLine item = pair.Item;
+        int itemIndex = ReferenceEquals(item, right) ? rightIndex : leftIndex;
+        double itemOvershoot = pair.ItemAlongMin - frame.AlongMax;
+        double frameOvershoot = frame.AlongMin - pair.ItemAlongMax;
         double alongGap = Math.Max(0, Math.Max(itemOvershoot, frameOvershoot));
-        double gapMax = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
-        double perpMax = UnitManager.MmToFoot(DimensionThresholds.MergePerpMm);
-
-        if (!SegmentMergePredicate.WithinPerpGap(frame.PerpOffset, itemPerpOffset, perpMax)
-            || alongGap <= 1e-9
-            || alongGap > gapMax)
+        if (alongGap <= 1e-9 || alongGap > UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm))
         {
             return false;
         }
 
-        bool itemAfterFrame = itemAlongMin - frame.AlongMax >= frame.AlongMin - itemAlongMax;
+        bool itemAfterFrame = itemOvershoot >= frameOvershoot;
         XYZ frameEnd = RoomLineCornerJoin.PointAt(frame.Span, itemAfterFrame ? frame.AlongMax : frame.AlongMin);
         double endAlongItem = frameEnd.DotProduct(item.Direction);
 

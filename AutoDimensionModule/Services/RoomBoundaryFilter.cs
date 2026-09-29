@@ -62,7 +62,7 @@ internal static class RoomBoundaryFilter
     private static List<DimLine> MergeOppositeContinuations(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
         => RoomLineMerger.MergeGreedy(
             lines,
-            UnitManager.MmToFoot(Math.Max(DimensionThresholds.HoleCollinearMergeGap, DimensionThresholds.OppositeCollinearPerpMm)),
+            UnitManager.MmToFoot(Math.Max(DimensionThresholds.OppositeHoleAlongGapMm, DimensionThresholds.OppositeCollinearPerpMm)),
             (left, right) =>
             {
                 RoomLineMerger.MergeFrame pair = RoomLineMerger.MergeFrame.Of(left, right);
@@ -88,8 +88,14 @@ internal static class RoomBoundaryFilter
                 frame.AlongMax,
                 pair.ItemAlongMin,
                 pair.ItemAlongMax,
-                RoomLineMerger.ResolveCollinearGapFt(frame, item));
+                OppositeAlongGapFt(frame, item));
     }
+
+    // RoomHole продолжает прямую с зазором OppositeHoleAlongGapMm.
+    private static double OppositeAlongGapFt(DimLine left, DimLine right)
+        => UnitManager.MmToFoot(left.Weight == BoundaryWeight.RoomHole || right.Weight == BoundaryWeight.RoomHole
+            ? DimensionThresholds.OppositeHoleAlongGapMm
+            : DimensionThresholds.CollinearGapMm);
 
     private static void TakeFrom(
         LineFacts[] facts,

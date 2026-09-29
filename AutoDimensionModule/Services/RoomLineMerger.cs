@@ -13,21 +13,10 @@ internal static class RoomLineMerger
         DimensionThresholds.CollinearGapMm,
         DimensionThresholds.MergePerpMm));
 
-    // Встречные: RoomHole продолжает прямую с зазором ×3.
-    internal static double ResolveCollinearGapFt(DimLine left, DimLine right)
-    {
-        if (left.Weight != BoundaryWeight.RoomHole && right.Weight != BoundaryWeight.RoomHole)
-        {
-            return UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
-        }
-
-        return UnitManager.MmToFoot(DimensionThresholds.HoleCollinearMergeGap);
-    }
-
     public static List<DimLine> MergeInsideRoom(IReadOnlyList<DimLine> roomLines)
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(roomLines);
-        // Индекс по порогу пары. MergeEnvelopeFt шире и тащит кандидатов, которые предикат всё равно отвергнет.
+        // Индекс по порогу пары 05.
         List<DimLine> localMerged = MergeGreedy(
             visibleLines,
             UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm),
@@ -157,6 +146,15 @@ internal static class RoomLineMerger
         public RoomLineCornerJoin.AxisSpan SpanAt(double perpOffset)
             => new(Frame.Direction, Frame.Perpendicular, AlongMin, AlongMax, perpOffset);
 
+        // Параллельны, нормали в одну сторону, |Δperp| ≤ perpMaxFt. Общая проверка 04, 05 и 09; вдоль — у вызывающего.
+        public bool IsCoaxial(double perpMaxFt)
+            => VectorHelper.IsParallel(Frame.Direction, Item.Direction)
+                && VectorHelper.AreCoDirectional(Frame.Perpendicular, Item.Perpendicular)
+                && SegmentMergePredicate.WithinPerpGap(Frame.PerpOffset, ItemPerpOffset, perpMaxFt);
+
+        public bool AlongConnected(double gapFt)
+            => SegmentMergePredicate.AlongConnected(Frame.AlongMin, Frame.AlongMax, ItemAlongMin, ItemAlongMax, gapFt);
+
         public static MergeFrame Of(DimLine left, DimLine right)
         {
             (DimLine frame, DimLine item) = right.Length > left.Length ? (right, left) : (left, right);
@@ -165,45 +163,25 @@ internal static class RoomLineMerger
         }
     }
 
+    // Пороги общие с 04 Продление, вес не влияет.
     private static bool IsMergePair(MergeFrame pair)
-    {
-        DimLine frame = pair.Frame;
-        DimLine item = pair.Item;
-        if (!VectorHelper.IsParallel(frame.Direction, item.Direction))
-        {
-            return false;
-        }
-
-        // Пороги общие с 04 Продление, вес не влияет.
-        double alongMax = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
-        double perpMax = UnitManager.MmToFoot(DimensionThresholds.MergePerpMm);
-
-        return VectorHelper.AreCoDirectional(frame.Perpendicular, item.Perpendicular)
-            && IsSameKindPair(frame, item, Math.Abs(frame.PerpOffset - pair.ItemPerpOffset))
-            && SegmentMergePredicate.WithinPerpGap(frame.PerpOffset, pair.ItemPerpOffset, perpMax)
-            && SegmentMergePredicate.AlongConnected(frame.AlongMin, frame.AlongMax, pair.ItemAlongMin, pair.ItemAlongMax, alongMax);
-    }
+        => pair.IsCoaxial(UnitManager.MmToFoot(DimensionThresholds.MergePerpMm))
+            && IsSameKindPair(pair.Frame, pair.Item, Math.Abs(pair.Frame.PerpOffset - pair.ItemPerpOffset))
+            && pair.AlongConnected(UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm));
 
     // Периметр не смешивается с комнатами и склеивается только на одной прямой: уступ фасада — своя цепочка.
     internal static bool IsSameKindPair(DimLine left, DimLine right, double perpGapFt)
         => left.IsPerimeter == right.IsPerimeter
             && (!left.IsPerimeter || UnitManager.FootToWholeMm(perpGapFt) <= DimensionThresholds.PerimeterMergePerpMm);
 
+    // 05 Склейка: |Δperp| и зазор вдоль ≤ CollinearGapMm, ось — середина PerpOffset.
     private static DimLine? TryMergeInside(DimLine left, DimLine right)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
-        DimLine frame = pair.Frame;
         double gapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
-        if (!VectorHelper.IsParallel(frame.Direction, pair.Item.Direction)
-            || !VectorHelper.AreCoDirectional(frame.Perpendicular, pair.Item.Perpendicular)
-            || !SegmentMergePredicate.WithinPerpGap(frame.PerpOffset, pair.ItemPerpOffset, gapFt)
-            || !SegmentMergePredicate.AlongConnected(
-                frame.AlongMin, frame.AlongMax, pair.ItemAlongMin, pair.ItemAlongMax, gapFt))
-        {
-            return null;
-        }
-
-        return Build(pair, (frame.PerpOffset + pair.ItemPerpOffset) / 2.0);
+        return pair.IsCoaxial(gapFt) && pair.AlongConnected(gapFt)
+            ? Build(pair, (pair.Frame.PerpOffset + pair.ItemPerpOffset) / 2.0)
+            : null;
     }
 
     // Слияние: ось — самая дальняя по нормали, но не ближе половины штатного отступа к исходным граням
