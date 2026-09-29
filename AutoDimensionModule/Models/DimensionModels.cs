@@ -187,7 +187,6 @@ internal sealed record DimLine(
             : CanonicalLineBuilder.Build(Direction, Perpendicular, alongMin, alongMax, perpOffset, geometry.GetEndPoint(0).Z);
 
     internal DimLineScore Score => new(
-        (int)BoundaryWeight.Invisible + 1 - (int)Weight,
         WallGapMm,
         BoundaryElementIds.Count,
         UnitManager.FootToWholeMm(Length),

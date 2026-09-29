@@ -4,31 +4,26 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Core;
 
 // Победитель пары Opposite. Все параметры — «больше лучше»:
-// WeightRank (Insulation = 5 … Invisible = 1), WallGapMm, число BoundaryElementId, длина,
+// WallGapMm, число BoundaryElementId, длина,
 // наибольшая изопериметрическая площадь одной комнаты линии.
 // Каждый даёт долю ∈ [−1; 1], решает знак среднего; |среднее| < DimLineScoreTieShare — ничья.
 internal readonly record struct DimLineScore(
-    int WeightRank,
     int WallGapMm,
     int ElementCount,
     double LengthMm,
     double MaxIsoFtSq)
 {
-    private const int CriteriaCount = 5;
-
-    // Ранги 1…5: каждый шаг приоритета весит одинаково.
-    private const double WeightRankRange = 4;
+    private const int CriteriaCount = 4;
 
     // > 0 — побеждает left, < 0 — right, 0 — ничья.
     public static int Compare(DimLineScore left, DimLineScore right) => SharesOf(left, right).Sign;
 
-    // Одна строка DIM.log: #12>#34 holes w 5/3 +0.50 … mean +0.35. Площадь — м².
+    // Одна строка DIM.log: #12>#34 holes gap 800/400 +0.50 … mean +0.13. Площадь — м².
     internal static string Trace(int leftId, int rightId, string pass, DimLineScore left, DimLineScore right)
     {
         Shares shares = SharesOf(left, right);
         char verdict = shares.Sign > 0 ? '>' : shares.Sign < 0 ? '<' : '=';
         return "#" + leftId + verdict + "#" + rightId + " " + pass
-            + " w " + left.WeightRank + "/" + right.WeightRank + " " + Signed(shares.Weight)
             + " gap " + Gap(left.WallGapMm) + "/" + Gap(right.WallGapMm) + " " + Signed(shares.Gap)
             + " id " + left.ElementCount + "/" + right.ElementCount + " " + Signed(shares.Count)
             + " len " + Mm(left.LengthMm) + "/" + Mm(right.LengthMm) + " " + Signed(shares.Length)
@@ -36,15 +31,14 @@ internal readonly record struct DimLineScore(
             + " mean " + Signed(shares.Mean);
     }
 
-    private readonly record struct Shares(double Weight, double Gap, double Count, double Length, double Area)
+    private readonly record struct Shares(double Gap, double Count, double Length, double Area)
     {
-        public double Mean => (Weight + Gap + Count + Length + Area) / CriteriaCount;
+        public double Mean => (Gap + Count + Length + Area) / CriteriaCount;
 
         public int Sign => Math.Abs(Mean) < DimensionThresholds.DimLineScoreTieShare ? 0 : Math.Sign(Mean);
     }
 
     private static Shares SharesOf(DimLineScore left, DimLineScore right) => new(
-        (left.WeightRank - right.WeightRank) / WeightRankRange,
         WallGapShare(left.WallGapMm, right.WallGapMm),
         Share(left.ElementCount, right.ElementCount),
         Share(left.LengthMm, right.LengthMm),
