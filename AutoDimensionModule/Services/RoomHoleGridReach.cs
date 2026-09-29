@@ -117,7 +117,7 @@ internal static class RoomHoleGridReach
         => NearestAlongRay(line, along, rayDirection, targets, minHalfWidth: null, padEnds: false)?.Distance;
 
     // Целые мм: минимум по стыкам равных частей около WallGapSampleStepMm.
-    // Начало и конец не пробуются. Одна часть — середина. Нет попадания — int.MaxValue.
+    // Начало и конец не пробуются. Пока частей не больше двух — середина. Нет попадания — int.MaxValue.
     internal static int AxisGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
         double lengthFt = line.Length;

@@ -184,7 +184,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.AuxiliaryReachPastCenterMm), "Auxiliary: за ось стены", Mm, [DimStep.Extend], "Стена в пределе — конец проходит её ось ещё на эту величину."),
         new(nameof(DimensionThresholds.ExtendOpenEndMm), "Удлинение свободного конца", Mm, [DimStep.Extend], "Нет цели в пределе — конец на эту величину. Ось Grid в пределе — ещё эта величина за осью."),
         new(nameof(DimensionThresholds.WallReachMinWidthMm), "Стены-цели: толщина больше", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Extend, DimStep.Opposite], "Стены в целях отверстия и зазора до стены. Ровно порог не берётся. Витраж входит в зазор, только если виден на виде."),
-        new(nameof(DimensionThresholds.WallGapSampleStepMm), "Шаг проб зазора до стены", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Opposite], "Линия делится на равные части около этой длины. Пробы на стыках частей; короче полутора шагов — середина.") { Min = 10 },
+        new(nameof(DimensionThresholds.WallGapSampleStepMm), "Шаг проб зазора до стены", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Opposite], "Линия делится на равные части около этой длины. Пробы на стыках; пока частей не больше двух — середина.") { Min = 10 },
 
         // 14 Dimensions
         new(nameof(DimensionThresholds.DimensionLineOverhangMm), "Вынос размерной линии", Mm, [DimStep.Dimensions], "Каждый конец удлиняется перед созданием размера."),
