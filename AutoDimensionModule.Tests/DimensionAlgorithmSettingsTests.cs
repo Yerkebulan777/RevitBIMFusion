@@ -39,7 +39,8 @@ public sealed class DimensionAlgorithmSettingsTests
     {
         string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
-        settings.Steps.Reverse(2, settings.Steps.Count - 2);
+        int planStart = settings.Steps.FindIndex(static state => !DimensionSettingsCatalog.IsRoomStep(state.Step));
+        settings.Steps.Reverse(planStart, settings.Steps.Count - planStart);
         settings.Steps[0] = settings.Steps[0] with { Enabled = false };
         settings.Values[nameof(DimensionThresholds.CollinearGapMm)] = 750.5;
         settings.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)] = 3;
@@ -104,7 +105,7 @@ public sealed class DimensionAlgorithmSettingsTests
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
         Assert.True(loaded.Shown[DimStep.Contour]);
-        Assert.False(loaded.Shown[DimStep.Gap]);
+        Assert.False(loaded.Shown[DimStep.Weight]);
         Assert.False(loaded.Shown[DimStep.Dimensions]);
         Assert.False(loaded.Shown[DimStep.Text]);
         Assert.False(loaded.RoomsShown);
@@ -140,7 +141,7 @@ public sealed class DimensionAlgorithmSettingsTests
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
 
         // Файл без Order: Встречные переезжают сразу за Слияние.
-        DimStep[] expected = [DimStep.RoomMerge, DimStep.Gap, DimStep.Offset, DimStep.Extend, DimStep.Weight, DimStep.CrossMerge, DimStep.Opposite];
+        DimStep[] expected = [DimStep.RoomMerge, DimStep.Weight, DimStep.Extend, DimStep.Offset, DimStep.CrossMerge, DimStep.Opposite];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Opposite).Enabled);
         Assert.Equal(12.5, loaded.Values[nameof(DimensionThresholds.PerimeterOffsetMm)]);

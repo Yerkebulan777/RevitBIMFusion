@@ -51,13 +51,10 @@ internal sealed record DimLine(
     public RoomBoundarySegment Dominant => ResolveDominant(Segments);
     public IReadOnlyList<RoomRef> Rooms => IsPerimeter ? [] : ResolveRooms(Segments, Dominant);
 
-    // Диагональ поднимает порог веса, если 500 мм строже. Ось ±X / ±Y — только порог веса.
+    // Ось ±X / ±Y — порог веса. Диагональ — тот же порог плюс добавка, Invisible тоже.
     internal double MinLengthMm()
-    {
-        double byWeight = Weight.MinLengthMmForWeight();
-        return DimLineLogText.IsCardinal(Direction) ? byWeight
-            : Math.Max(byWeight, DimensionThresholds.DiagonalMinLengthMm);
-    }
+        => Weight.MinLengthMmForWeight()
+            + (DimLineLogText.IsCardinal(Direction) ? 0 : DimensionThresholds.DiagonalMinLengthMm);
 
     // Id вне сегментов: цели дотяга, Id, забранные на Встречных, и пробник угла.
     internal IReadOnlyList<ElementId> AdoptedBoundaryElementIds { get; init; } = [];

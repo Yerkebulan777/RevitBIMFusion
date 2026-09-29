@@ -61,7 +61,7 @@
     <DockPanel Grid.Column="0">
       <TextBlock DockPanel.Dock="Top" Text="Этапы" FontSize="14" FontWeight="SemiBold"/>
       <TextBlock DockPanel.Dock="Top" Style="{StaticResource Caption}" Margin="0,2,0,8" TextWrapping="Wrap"
-                 Text="Первый флажок — выполнять шаг (серый снять нельзя). Второй — показать после прогона слой или размеры. Номер порядка заблокирован и меняется кнопками ▲ ▼."/>
+                 Text="Первый флажок — выполнять шаг (серый снять нельзя). Второй — показать после прогона слой или размеры. Номер — слой снимка, ▲ ▼ его не меняют: двигают строку внутри группы."/>
 
       <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" LastChildFill="False">
         <Button x:Name="ButtonUp" Style="{StaticResource IconButton}" Content="▲" Click="Up_Click"
@@ -69,7 +69,7 @@
         <Button x:Name="ButtonDown" Style="{StaticResource IconButton}" Content="▼" Click="Down_Click"
                 Margin="4,0,0,0" ToolTip="Выполнять позже"/>
         <Button DockPanel.Dock="Right" Content="Порядок по умолчанию" Click="DefaultOrder_Click"
-                ToolTip="Порядок по умолчанию: Продление, Склейка, затем Сдвиг, Дотяг, Отсев, Слияние, Встречные. Все шаги включены."/>
+                ToolTip="Порядок по умолчанию: Отсев, Склейка, Дотяг, затем Сдвиг, Слияние, Встречные. Все шаги включены."/>
       </DockPanel>
 
       <CheckBox x:Name="RoomsShownBox" DockPanel.Dock="Bottom" Margin="4,8,0,0"
@@ -110,7 +110,7 @@
                         VerticalAlignment="Center" ToolTip="{Binding ShownTip}"/>
               <TextBox x:Name="StepNumber" Grid.Column="2" Text="{Binding Order, Mode=OneWay}" IsEnabled="False"
                        IsTabStop="False" Focusable="False" BorderThickness="0" Background="Transparent"
-                       Padding="0" VerticalContentAlignment="Center" ToolTip="Порядок выполнения"/>
+                       Padding="0" VerticalContentAlignment="Center" ToolTip="Номер слоя снимка"/>
               <TextBlock x:Name="StepName" Grid.Column="3" Text="{Binding Name}" VerticalAlignment="Center"
                          TextTrimming="CharacterEllipsis"/>
               <Ellipse Grid.Column="4" Width="6" Height="6" Fill="{StaticResource AccentBrush}"

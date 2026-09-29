@@ -59,20 +59,11 @@ public partial class DimensionSettingsWindow : Window
 
         AddFixed(DimStep.Dimensions, DimensionsSection, settings);
         AddFixed(DimStep.Text, DimensionsSection, settings);
-        Renumber();
         RoomsShownBox.IsChecked = settings.RoomsShown;
     }
 
     private void AddFixed(DimStep step, string section, DimensionAlgorithmSettings settings)
         => _steps.Add(new StepRow(step, section) { Shown = settings.Shown[step] });
-
-    private void Renumber()
-    {
-        for (int i = 0; i < _steps.Count; i++)
-        {
-            _steps[i].Order = (i + 1).ToString("00");
-        }
-    }
 
     // Порядок, включение шагов или пороги отличаются от файла на момент открытия окна.
     public bool AlgorithmChanged { get; private set; }
@@ -178,7 +169,6 @@ public partial class DimensionSettingsWindow : Window
         _steps.Move(index, index + delta);
         StepList.SelectedItem = step;
         StepList.ScrollIntoView(step);
-        Renumber();
         UpdateMoveButtons();
         RefreshStatus();
     }

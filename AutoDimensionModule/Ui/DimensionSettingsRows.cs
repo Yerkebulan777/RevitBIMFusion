@@ -9,7 +9,6 @@ public sealed class StepRow : INotifyPropertyChanged
     private bool _enabled = true;
     private bool _shown;
     private bool _hasModified;
-    private string _order = string.Empty;
 
     internal StepRow(DimStep step, string section)
     {
@@ -23,15 +22,8 @@ public sealed class StepRow : INotifyPropertyChanged
 
     public string Section { get; }
 
-    public string Order
-    {
-        get => _order;
-        set
-        {
-            _order = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Order)));
-        }
-    }
+    // Номер слоя «NN DIM …». При перестановке строки не меняется.
+    public string Order => ((int)Step).ToString("00");
 
     public string Name => DimensionSettingsCatalog.Title(Step);
 

@@ -146,7 +146,7 @@ internal static class RoomLineMerger
         public RoomLineCornerJoin.AxisSpan SpanAt(double perpOffset)
             => new(Frame.Direction, Frame.Perpendicular, AlongMin, AlongMax, perpOffset);
 
-        // Параллельны, нормали в одну сторону, |Δperp| ≤ perpMaxFt. Общая проверка 04, 05 и 09; вдоль — у вызывающего.
+        // Параллельны, нормали в одну сторону, |Δperp| ≤ perpMaxFt. Общая проверка 05 и 09; вдоль — у вызывающего.
         public bool IsCoaxial(double perpMaxFt)
             => VectorHelper.IsParallel(Frame.Direction, Item.Direction)
                 && VectorHelper.AreCoDirectional(Frame.Perpendicular, Item.Perpendicular)
@@ -163,7 +163,7 @@ internal static class RoomLineMerger
         }
     }
 
-    // Пороги общие с 04 Продление, вес не влияет.
+    // 08 Слияние: MergePerpMm поперёк, CollinearGapMm вдоль. Вес не влияет.
     private static bool IsMergePair(MergeFrame pair)
         => pair.IsCoaxial(UnitManager.MmToFoot(DimensionThresholds.MergePerpMm))
             && IsSameKindPair(pair.Frame, pair.Item, Math.Abs(pair.Frame.PerpOffset - pair.ItemPerpOffset))

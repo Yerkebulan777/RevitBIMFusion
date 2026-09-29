@@ -10,13 +10,12 @@ public static class DimLineStyles
     public const string Contour = "01 DIM Contour";
     public const string Perim = "02 DIM Perim";
     public const string Finish = "03 DIM Finish";
-    public const string Gap = "04 DIM Gap";
+    public const string Weight = "04 DIM Weight";
     public const string RoomMerge = "05 DIM RoomMerge";
-    public const string Offset = "06 DIM Offset";
-    public const string Extend = "07 DIM Extend";
-    public const string Weight = "08 DIM Weight";
-    public const string CrossMerge = "09 DIM CrossMerge";
-    public const string Opposite = "10 DIM Opposite";
+    public const string Extend = "06 DIM Extend";
+    public const string Offset = "07 DIM Offset";
+    public const string CrossMerge = "08 DIM CrossMerge";
+    public const string Opposite = "09 DIM Opposite";
     public const string Text = "15 DIM Text";
 
     internal static readonly string[] LineSnapshots =
@@ -24,11 +23,10 @@ public static class DimLineStyles
         Contour,
         Perim,
         Finish,
-        Gap,
-        RoomMerge,
-        Offset,
-        Extend,
         Weight,
+        RoomMerge,
+        Extend,
+        Offset,
         CrossMerge,
         Opposite,
     ];
@@ -38,10 +36,14 @@ public static class DimLineStyles
     // Старые имена слоёв. Previous снимает их вместе с All; повтор имени безвреден.
     private static readonly string[] _former =
     [
-        "09 DIM Opposite",
+        "04 DIM Gap",
+        "06 DIM Offset",
+        "07 DIM Extend",
+        "08 DIM Weight",
+        "09 DIM CrossMerge",
+        "10 DIM Opposite",
         "10 DIM CrossMerge",
         "07 DIM CrossMerge",
-        "08 DIM CrossMerge",
         "10 DIM Extend",
         "11 DIM Opposite",
         "08 DIM Extend",
@@ -97,7 +99,6 @@ public static class DimLineStyles
             DimStep.Contour => Contour,
             DimStep.Perim => Perim,
             DimStep.Finish => Finish,
-            DimStep.Gap => Gap,
             DimStep.RoomMerge => RoomMerge,
             DimStep.Offset => Offset,
             DimStep.Extend => Extend,
@@ -114,7 +115,6 @@ public static class DimLineStyles
             Contour => new Color(90, 90, 90),
             Perim => new Color(0, 0, 220),
             Finish => new Color(0, 170, 170),
-            Gap => new Color(0, 150, 70),
             RoomMerge => new Color(0, 110, 0),
             Offset => new Color(230, 120, 0),
             Extend => new Color(140, 40, 190),

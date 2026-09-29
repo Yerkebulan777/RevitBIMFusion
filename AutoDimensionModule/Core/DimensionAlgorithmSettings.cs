@@ -291,8 +291,14 @@ internal sealed class DimensionAlgorithmSettings
         steps.Insert(cross, moved);
     }
 
+    // Shared — старое имя Встречных. Gap — снятые Короткие: Отсев занимает их место.
     private static string LegacyStepName(string? name)
-        => name == "Shared" ? nameof(DimStep.Opposite) : name ?? string.Empty;
+        => name switch
+        {
+            "Shared" => nameof(DimStep.Opposite),
+            "Gap" => nameof(DimStep.Weight),
+            _ => name ?? string.Empty,
+        };
 
     // Порядок из файла; шаг, которого там нет (новый в коде), — включён, в конце своей группы.
     private static List<DimStepState>? ReadSteps(XElement? element)

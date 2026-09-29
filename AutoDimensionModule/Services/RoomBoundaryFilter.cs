@@ -19,10 +19,6 @@ internal static class RoomBoundaryFilter
         return Kept(facts, drop);
     }
 
-    // После продления и локальной склейки. Равная порогу тоже снимается: кусок, который слился, уже внутри длинной линии.
-    public static List<DimLine> DropBelowPreMerge(IReadOnlyList<DimLine> lines)
-        => Keep(lines, static line => LengthMm(line) > DimensionThresholds.PreMergeMinSegmentLengthMm);
-
     public static List<DimLine> DropShort(IReadOnlyList<DimLine> lines)
         => Keep(lines, static line => LengthMm(line) >= line.MinLengthMm());
 

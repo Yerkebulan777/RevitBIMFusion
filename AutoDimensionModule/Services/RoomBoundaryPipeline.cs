@@ -17,16 +17,21 @@ internal static class RoomBoundaryPipeline
     {
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
         DimStepState[] roomSteps = [.. settings.StepsOf(roomScope: true)];
-        List<DimLine> lines = DimensionRunProfile.Time(
-            "RoomBoundaryPipeline.collect",
-            () => RoomBoundaryCollector.CollectBoundaryLines(rooms, view, hosts, roomSteps));
-        List<DimLine> joinSources = lines;
-
-        List<DimLine> perimeter = [.. perimeterLines];
         List<RoomHoleGridReach.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);
         var holeTargets = new RoomHoleGridReach.HoleTargets(
             RoomHoleTargetCollector.CollectGridAxes(view, hosts.CutElevation),
             RoomHoleTargetCollector.CollectThickWallAxes(view, hosts.CutElevation));
+        (List<DimLine> lines, List<DimLine> perimeter) = DimensionRunProfile.Time(
+            "RoomBoundaryPipeline.collect",
+            () => RoomBoundaryCollector.CollectBoundaryLines(
+                rooms,
+                view,
+                hosts,
+                roomSteps,
+                [.. perimeterLines],
+                wallAxes,
+                holeTargets));
+        List<DimLine> joinSources = lines;
 
         foreach (DimStepState step in settings.StepsOf(roomScope: false))
         {
@@ -37,8 +42,8 @@ internal static class RoomBoundaryPipeline
 
             (lines, perimeter, bool drawPerimeter) = DimensionRunProfile.Time(
                 step.Step.ToString(),
-                () => Apply(step.Step, lines, perimeter, wallAxes, holeTargets));
-            if (step.Step is DimStep.Extend or DimStep.Opposite or DimStep.CrossMerge)
+                () => Apply(step.Step, lines, perimeter, holeTargets));
+            if (step.Step is DimStep.Opposite or DimStep.CrossMerge)
             {
                 lines = Weigh(lines, view);
                 if (drawPerimeter)
@@ -58,25 +63,19 @@ internal static class RoomBoundaryPipeline
         return (Weigh(roomLines, view), perimeter);
     }
 
-    // Вес — лучший по BoundaryElementId, которые шаг только что дописал. Сдвиг и отсев список не меняют.
+    // Вес — лучший по BoundaryElementId, которые шаг только что дописал. Сдвиг список не меняет.
     private static List<DimLine> Weigh(List<DimLine> lines, View view)
         => [.. lines.Select(line => line.WithBoundaryWeight(view))];
 
-    // Weight, Extend и Слияние трогают периметр и рисуют его на снимке. Остальные шаги плана — только комнаты.
+    // Слияние трогает периметр и рисует его на снимке. Отсев и дотяг — в группе комнаты.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter, bool DrawPerimeter) Apply(
         DimStep step,
         List<DimLine> lines,
         List<DimLine> perimeter,
-        List<RoomHoleGridReach.Axis> wallAxes,
         RoomHoleGridReach.HoleTargets holeTargets)
         => step switch
         {
             DimStep.Offset => (RoomOffsetLineBuilder.ApplyOffset(lines, holeTargets.Walls), perimeter, false),
-            DimStep.Extend => (
-                RoomLineWallExtender.Extend(lines, wallAxes, holeTargets),
-                RoomLineWallExtender.Extend(perimeter, wallAxes, holeTargets),
-                true),
-            DimStep.Weight => (RoomBoundaryFilter.DropShort(lines), RoomBoundaryFilter.DropShort(perimeter), true),
             DimStep.Opposite => (RoomBoundaryFilter.DropOpposite(lines, holeTargets.Walls), perimeter, false),
             DimStep.CrossMerge => MergeWithPerimeter(lines, perimeter, holeTargets.Walls),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы плана."),

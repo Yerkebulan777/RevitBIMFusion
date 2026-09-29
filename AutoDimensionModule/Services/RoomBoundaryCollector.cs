@@ -12,12 +12,20 @@ namespace AutoDimensionModule.Services;
 internal static class RoomBoundaryCollector
 {
     // Буферы, кэш и контекст одного прогона CollectBoundaryLines — общие для всех комнат уровня.
-    private sealed class CollectState(ViewPlan view, RoomBoundaryElementProbe.Probe probe, double cutElevation, DimStepState[] steps)
+    private sealed class CollectState(
+        ViewPlan view,
+        RoomBoundaryElementProbe.Probe probe,
+        double cutElevation,
+        DimStepState[] steps,
+        IReadOnlyList<RoomHoleGridReach.Axis> wallAxes,
+        RoomHoleGridReach.HoleTargets holeTargets)
     {
         public readonly ViewPlan View = view;
         public readonly RoomBoundaryElementProbe.Probe Probe = probe;
         public readonly double CutElevation = cutElevation;
         public readonly DimStepState[] Steps = steps;
+        public readonly IReadOnlyList<RoomHoleGridReach.Axis> WallAxes = wallAxes;
+        public readonly RoomHoleGridReach.HoleTargets HoleTargets = holeTargets;
 
         public readonly List<List<RoomBoundarySegment>> Chords = new(100);
         public readonly List<DimLine> Finish = new(100);
@@ -50,16 +58,29 @@ internal static class RoomBoundaryCollector
     }
 
 
-    // Finish и каждый включённый шаг комнаты (Gap, RoomMerge — в порядке настроек) снимаются
-    // отдельно. Наружу — результат последнего шага.
-    public static List<DimLine> CollectBoundaryLines(IEnumerable<Room> rooms, ViewPlan view, PlanHostSnapshot hosts, DimStepState[] steps)
+    // Finish и каждый включённый шаг комнаты (Отсев, Склейка, Дотяг — в порядке настроек)
+    // снимаются отдельно. Отсев и дотяг периметра — один раз, на том же снимке. Наружу — последний шаг.
+    public static (List<DimLine> Rooms, List<DimLine> Perimeter) CollectBoundaryLines(
+        IEnumerable<Room> rooms,
+        ViewPlan view,
+        PlanHostSnapshot hosts,
+        DimStepState[] steps,
+        List<DimLine> perimeter,
+        IReadOnlyList<RoomHoleGridReach.Axis> wallAxes,
+        RoomHoleGridReach.HoleTargets holeTargets)
     {
         using SpatialElementBoundaryOptions boundaryOptions = new()
         {
             SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish,
             StoreFreeBoundaryFaces = true,
         };
-        var state = new CollectState(view, new RoomBoundaryElementProbe.Probe(hosts), hosts.CutElevation, steps);
+        var state = new CollectState(
+            view,
+            new RoomBoundaryElementProbe.Probe(hosts),
+            hosts.CutElevation,
+            steps,
+            wallAxes,
+            holeTargets);
         foreach (DimStepState step in steps)
         {
             state.ByStep[step.Step] = new List<DimLine>(100);
@@ -70,17 +91,40 @@ internal static class RoomBoundaryCollector
             CollectOneRoom(state, room, boundaryOptions);
         }
 
+        List<DimLine> drawnPerimeter = perimeter;
         DimLineJournal.Snap(DimLineStyles.Finish, state.Finish);
         foreach (DimStepState step in steps)
         {
-            if (step.Enabled)
+            if (!step.Enabled)
             {
-                DimLineJournal.Snap(DimLineStyles.Of(step.Step), state.ByStep[step.Step]);
+                continue;
             }
+
+            bool drawPerimeter = step.Step is DimStep.Weight or DimStep.Extend;
+            if (drawPerimeter)
+            {
+                drawnPerimeter = ApplyRoom(step.Step, drawnPerimeter, state);
+            }
+
+            IReadOnlyList<DimLine> snapped = drawPerimeter
+                ? [.. state.ByStep[step.Step], .. drawnPerimeter]
+                : state.ByStep[step.Step];
+            DimLineJournal.Snap(DimLineStyles.Of(step.Step), snapped);
         }
 
-        return state.Result;
+        return (state.Result, drawnPerimeter);
     }
+
+    // Жадный merge: только коллинеарная склейка, перпендикулярные углы не дотягиваются.
+    private static List<DimLine> ApplyRoom(DimStep step, List<DimLine> lines, CollectState state)
+        => step switch
+        {
+            DimStep.Weight => RoomBoundaryFilter.DropShort(lines),
+            DimStep.RoomMerge => RoomLineMerger.MergeInsideRoom(lines),
+            DimStep.Extend => [.. RoomLineWallExtender.Extend(lines, state.WallAxes, state.HoleTargets)
+                .Select(line => line.WithBoundaryWeight(state.View))],
+            _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы комнаты."),
+        };
 
     private static void CollectOneRoom(CollectState state, Room room, SpatialElementBoundaryOptions boundaryOptions)
     {
@@ -96,17 +140,7 @@ internal static class RoomBoundaryCollector
                 continue;
             }
 
-            if (step.Step == DimStep.Gap)
-            {
-                lines = RoomBoundaryFilter.DropBelowPreMerge(RoomFinishGapCloser.Close(lines));
-            }
-            else
-            {
-                // Жадный merge внутри комнаты, только коллинеарная склейка (перпендикулярные
-                // углы не дотягиваются), и сразу отсев обрезков.
-                List<DimLine> merged = RoomLineMerger.MergeInsideRoom(lines);
-                lines = RoomBoundaryFilter.DropBelowPreMerge(merged);
-            }
+            lines = ApplyRoom(step.Step, lines, state);
 
             state.ByStep[step.Step].AddRange(lines);
         }
@@ -118,7 +152,7 @@ internal static class RoomBoundaryCollector
     // (1) тесселляция + полигон (площадь → внешний = max |area|); RegisterRoomPolygon;
     // (2) хорда длиннее FinishProbeStepMm делится на равные части. Квадрат 150×150 мм
     // на секущей — в середине каждой части. Вес линии — лучший среди частей.
-    // Без ElementId → Invisible. Короткие хорды доходят до склейки; отсев длины — после неё.
+    // Без ElementId → Invisible. Короткие хорды доходят до отсева: он снимает их до склейки.
     private static void ProcessRoom(CollectState state, Room room, SpatialElementBoundaryOptions boundaryOptions)
     {
         var roomRef = new RoomRef(
