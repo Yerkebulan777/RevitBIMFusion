@@ -36,7 +36,7 @@ public class DimensionFaceClipTests
         Assert.False(DimensionFaceClip.Hits(
             alongMin: 5,
             alongMax: 5.2,
-            signedPerpMin: 2,
+            signedPerpMin: 3.1,
             signedPerpMax: 12,
             clipLength: 10,
             offset: 1));
