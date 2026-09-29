@@ -1,3 +1,4 @@
+using System.Globalization;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
@@ -93,12 +94,12 @@ internal static class BoundaryWeightResolver
         if (widthMm > DimensionThresholds.InsulationByWidthMaxMm)
         {
             string? name = StructuralMaterialName(type);
-            if (name is not null && (name.Length == 0 || name.IndexOf("кладка", StringComparison.OrdinalIgnoreCase) >= 0))
+            if (name is not null && (name.Length == 0 || ContainsIgnoreCase(name, "кладка")))
             {
                 return (BoundaryWeight.Brickwork, name.Length == 0 ? "параметр пуст" : "кладка");
             }
 
-            if (name is not null && name.IndexOf("бетон", StringComparison.OrdinalIgnoreCase) >= 0)
+            if (name is not null && ContainsIgnoreCase(name, "бетон"))
             {
                 return (BoundaryWeight.Auxiliary, "бетон");
             }
@@ -106,6 +107,10 @@ internal static class BoundaryWeightResolver
 
         return (BoundaryWeight.Auxiliary, "иначе");
     }
+
+    // string.Contains(string, StringComparison) нет на net4x.
+    private static bool ContainsIgnoreCase(string text, string word)
+        => CultureInfo.InvariantCulture.CompareInfo.IndexOf(text, word, CompareOptions.OrdinalIgnoreCase) >= 0;
 
     // Мембрана (толщина 0) не слой. SingleInsulation — ровно один слой, и он прослойка.
     private static (int Count, bool SingleInsulation) PhysicalLayers(CompoundStructure? structure)

@@ -89,12 +89,13 @@ internal static class RoomLineDimensionIdCollector
         ElementId ProbeAt(XYZ point, DimensionLineIds.BoundSegment segment)
         {
             var key = ((long)Math.Round(UnitManager.FootToMm(point.X)), (long)Math.Round(UnitManager.FootToMm(point.Y)));
-            if (!probed.TryGetValue(key, out ElementId id))
+            if (probed.TryGetValue(key, out ElementId? cached) && cached is not null)
             {
-                id = probe.Resolve(point, [segment.Start, segment.End]);
-                probed[key] = id;
+                return cached;
             }
 
+            ElementId id = probe.Resolve(point, [segment.Start, segment.End]);
+            probed[key] = id;
             return id;
         }
     }
