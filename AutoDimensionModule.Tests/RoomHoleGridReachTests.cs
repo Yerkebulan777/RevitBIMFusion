@@ -1,4 +1,5 @@
 using AutoDimensionModule.Services;
+using RevitUtils.Helpers;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -212,11 +213,15 @@ public class RoomHoleGridReachTests
     [Fact]
     public void AxisGapMmTakesMinimumInteriorStation()
     {
-        // Стыки шага 1500 мм на линии [0, 10] футов. Ближняя стена только у дальнего стыка.
-        RoomHoleGridReach.Axis far = new(new XYZ(-1, 6, 0), new XYZ(1, 0, 0), 8, 0);
-        RoomHoleGridReach.Axis near = new(new XYZ(9, 2, 0), new XYZ(1, 0, 0), 1.5, 0);
+        // 2500 мм → 3 равные части (~833 мм). Ближняя стена на дальнем стыке.
+        // Стена на отметке 1000 мм от начала в пробу не попадает.
+        double lengthFt = UnitManager.MmToFoot(2500);
+        double joint = lengthFt * 2.0 / 3.0;
+        RoomHoleGridReach.Axis far = new(new XYZ(-1, 6, 0), new XYZ(1, 0, 0), lengthFt + 2, 0);
+        RoomHoleGridReach.Axis atJoint = new(new XYZ(joint - 0.15, 2, 0), new XYZ(1, 0, 0), 0.3, 0);
+        RoomHoleGridReach.Axis atFixedStep = new(new XYZ(UnitManager.MmToFoot(1000) - 0.05, 1, 0), new XYZ(1, 0, 0), 0.1, 0);
 
-        int gapMm = RoomHoleGridReach.AxisGapMm(Line(), [far, near]);
+        int gapMm = RoomHoleGridReach.AxisGapMm(Line(alongMax: lengthFt), [far, atJoint, atFixedStep]);
 
         Assert.Equal(610, gapMm);
     }
@@ -234,7 +239,7 @@ public class RoomHoleGridReachTests
     [Fact]
     public void AxisGapMmOnShortLineUsesMiddle()
     {
-        // 6 футов короче 3000 мм: середина, не стык 1500 мм, где стена ближе.
+        // 6 футов ≈ 1829 мм → две части, единственный стык в середине. Стена у конца не пробуется.
         RoomHoleGridReach.Axis atMiddle = new(new XYZ(-1, 6, 0), new XYZ(1, 0, 0), 5, 0);
         RoomHoleGridReach.Axis atStep = new(new XYZ(4.5, 2, 0), new XYZ(1, 0, 0), 2, 0);
 

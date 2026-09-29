@@ -53,7 +53,7 @@ internal static class RoomLineWallExtender
         return extended;
     }
 
-    // Пробы WallGapMm стоят от AlongMin с шагом 1500 мм, поэтому любой дотяг концов их сдвигает.
+    // Пробы WallGapMm стоят на стыках равных частей около шага, поэтому любой дотяг концов их сдвигает.
     private static DimLine MoveEnds(
         DimLine line, double minReach, double maxReach, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {

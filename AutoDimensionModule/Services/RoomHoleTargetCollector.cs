@@ -4,7 +4,8 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Цели дотяга RoomHole: прямые оси Grid и прямые оси видимых стен толще порога (не витражи).
+// Оси Grid и видимые на виде прямые стены: толще порога, плюс витраж.
+// У витража нет Width, полутолщина 0 — дотяг отверстия такую ось пропускает.
 internal static class RoomHoleTargetCollector
 {
     private static double MinWallWidthFt => UnitManager.MmToFoot(DimensionThresholds.WallReachMinWidthMm);
@@ -32,16 +33,22 @@ internal static class RoomHoleTargetCollector
         foreach (Element element in ViewHelper.CollectInView(view, [BuiltInCategory.OST_Walls]))
         {
             if (element is not Wall wall
-                || BoundaryWeightResolver.IsCurtain(wall)
-                || wall.Location is not LocationCurve { Curve: Line axis }
-                || !view.IsElementVisibleInView(wall)
-                || wall.Width <= MinWallWidthFt
-                || !TryCreate(axis, wall.Width / 2.0, cutZ, ElementIdHelper.GetRaw(wall.Id), out RoomHoleGridReach.Axis target))
+                || wall.Location is not LocationCurve { Curve: Line axis })
             {
                 continue;
             }
 
-            walls.Add(target);
+            bool curtain = BoundaryWeightResolver.IsCurtain(wall);
+            if (!curtain && wall.Width <= MinWallWidthFt)
+            {
+                continue;
+            }
+
+            double halfWidth = curtain ? 0 : wall.Width / 2.0;
+            if (TryCreate(axis, halfWidth, cutZ, ElementIdHelper.GetRaw(wall.Id), out RoomHoleGridReach.Axis target))
+            {
+                walls.Add(target);
+            }
         }
 
         return walls;

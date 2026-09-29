@@ -66,8 +66,8 @@ internal static class DimensionThresholds
     // Стены в целях отверстия и зазора WallGapMm: толщина строго больше порога.
     // Порог дотяга конца — отдельные константы по весу линии.
     public static double WallReachMinWidthMm { get; set; } = 15.0;
-    // Шаг проб WallGapMm вдоль оси. Правило стыков — AxisGapMm.
-    public static double WallGapSampleStepMm { get; set; } = 1500.0;
+    // Номинальный шаг проб WallGapMm. Число частей — как у пробника грани: длина части ближе всего к шагу.
+    public static double WallGapSampleStepMm { get; set; } = 1000.0;
     // Вес стены, первое совпадение (BoundaryWeightResolver): составная ≥ Insulation → Brickwork;
     // не составная ≤ Insulation → Insulation; ≤ InsulationLayers и один слой-прослойка → Insulation;
     // ≤ Brickwork и слоёв ≥ 2 → Brickwork; толще Insulation: пустой параметр или «кладка»
