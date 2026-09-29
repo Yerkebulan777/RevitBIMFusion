@@ -92,7 +92,17 @@ internal static class RoomBoundaryPipeline
     {
         var rooms = new List<DimLine>();
         var keptPerimeter = new List<DimLine>();
-        foreach (DimLine line in RoomLineMerger.Merge([.. lines, .. perimeter], walls))
+        // TEMP: диагностика пропажи линии на CrossMerge — удалить после разбора.
+        DimLine[] input = [.. lines, .. perimeter];
+        List<DimLine> output = RoomLineMerger.Merge(input, walls);
+        CommonUtils.Logging.LogManager.ResolveLogger().Write(
+            DateTime.Now,
+            Microsoft.Extensions.Logging.LogLevel.Information,
+            "CrossMergeTrace",
+            "in: " + string.Join(" ", input.Select(static l => $"#{l.TraceId}[{l.Weight},{(l.IsPerimeter ? "P" : "R")},{l.Length * 304.8:0}]"))
+            + "\nout: " + string.Join(" ", output.Select(static l => $"#{l.TraceId}<-{string.Join("+", l.TraceFrom)}")),
+            null);
+        foreach (DimLine line in output)
         {
             if (line.IsPerimeter)
             {
