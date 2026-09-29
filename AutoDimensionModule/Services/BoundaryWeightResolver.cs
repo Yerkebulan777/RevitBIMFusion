@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class BoundaryWeightResolver
 {
-    private const int BrickworkMinLayerCount = 3;
+    private const int BrickworkMinLayerCount = 2;
 
     private static readonly ElementId _roomSeparationCategoryId = new(BuiltInCategory.OST_RoomSeparationLines);
 
@@ -55,7 +55,6 @@ internal static class BoundaryWeightResolver
     public static bool IsCurtain(Wall wall) =>
         wall.WallType?.Kind == WallKind.Curtain;
 
-    // Составная — раньше порогов утеплителя: её Wall.Width API не гарантирует.
     private static (BoundaryWeight Weight, string Why) WeightFromWallType(Wall wall)
     {
         WallType? type = wall.WallType;
@@ -67,54 +66,80 @@ internal static class BoundaryWeightResolver
         double widthMm = UnitManager.FootToWholeMm(wall.Width);
         bool isStacked = type.Kind == WallKind.Stacked;
         CompoundStructure? structure = type.GetCompoundStructure();
-        bool thin = widthMm <= DimensionThresholds.InsulationByWidthMaxMm;
-        bool insulationLayers = widthMm <= DimensionThresholds.InsulationLayersByWidthMaxMm && IsInsulationOnly(structure);
-        if (!isStacked && (thin || insulationLayers))
-        {
-            return (BoundaryWeight.Insulation, thin
-                ? $"толщина {widthMm:0}≤{DimensionThresholds.InsulationByWidthMaxMm:0}мм"
-                : $"толщина {widthMm:0}мм, только утеплитель");
-        }
-
-        if (widthMm > DimensionThresholds.BrickworkByWidthMaxMm)
-        {
-            return (BoundaryWeight.Auxiliary, $"толщина {widthMm:0}>{DimensionThresholds.BrickworkByWidthMaxMm:0}мм");
-        }
-
-        if (widthMm >= DimensionThresholds.BrickworkByWidthMinMm)
-        {
-            return (BoundaryWeight.Brickwork, $"толщина {widthMm:0}≥{DimensionThresholds.BrickworkByWidthMinMm:0}мм");
-        }
-
-        int layers = CountPhysicalLayers(structure);
-        if (isStacked)
+        if (isStacked && widthMm >= DimensionThresholds.InsulationByWidthMaxMm)
         {
             return (BoundaryWeight.Brickwork, "составная");
         }
 
-        if (!HasStructuralMaterial(type))
+        if (!isStacked && widthMm <= DimensionThresholds.InsulationByWidthMaxMm)
         {
-            return (BoundaryWeight.Brickwork, "без несущего материала");
+            return (BoundaryWeight.Insulation, $"толщина {widthMm:0}≤{DimensionThresholds.InsulationByWidthMaxMm:0}мм");
         }
 
-        if (layers >= BrickworkMinLayerCount)
+        if (widthMm <= DimensionThresholds.BrickworkByWidthMaxMm)
         {
-            return (BoundaryWeight.Brickwork, $"слоёв {layers}≥{BrickworkMinLayerCount}");
+            (int layers, bool singleInsulation) = PhysicalLayers(structure);
+            if (widthMm <= DimensionThresholds.InsulationLayersByWidthMaxMm && singleInsulation)
+            {
+                return (BoundaryWeight.Insulation, "прослойка");
+            }
+
+            if (layers >= BrickworkMinLayerCount)
+            {
+                return (BoundaryWeight.Brickwork, $"слоёв {layers}≥{BrickworkMinLayerCount}");
+            }
         }
 
-        return (BoundaryWeight.Auxiliary, "тонкая ненесущая");
+        if (widthMm > DimensionThresholds.InsulationLayersByWidthMaxMm)
+        {
+            string? name = StructuralMaterialName(type);
+            if (name is not null && (name.Length == 0 || name.IndexOf("кладка", StringComparison.OrdinalIgnoreCase) >= 0))
+            {
+                return (BoundaryWeight.Brickwork, name.Length == 0 ? "параметр пуст" : "кладка");
+            }
+
+            if (name is not null && name.IndexOf("бетон", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return (BoundaryWeight.Auxiliary, "бетон");
+            }
+        }
+
+        return (BoundaryWeight.Auxiliary, "иначе");
     }
 
-    // Все слои с толщиной — «Термическая/воздушная прослойка»; мембрана (толщина 0) не в счёт.
-    private static bool IsInsulationOnly(CompoundStructure? structure) =>
-        structure?.GetLayers()
-            .Where(static layer => layer.Width > 0)
-            .All(static layer => layer.Function == MaterialFunctionAssignment.Insulation) == true;
+    // Мембрана (толщина 0) не слой. SingleInsulation — ровно один слой, и он прослойка.
+    private static (int Count, bool SingleInsulation) PhysicalLayers(CompoundStructure? structure)
+    {
+        if (structure is null)
+        {
+            return (0, false);
+        }
 
-    private static int CountPhysicalLayers(CompoundStructure? structure) =>
-        structure?.GetLayers().Count(static layer => layer.Width > 0) ?? 0;
+        int count = 0;
+        bool insulation = false;
+        foreach (CompoundStructureLayer layer in structure.GetLayers())
+        {
+            if (layer.Width <= 0)
+            {
+                continue;
+            }
 
-    private static bool HasStructuralMaterial(WallType type) =>
-        type.get_Parameter(BuiltInParameter.STRUCTURAL_MATERIAL_PARAM)?.AsElementId() is { } id
-        && id != ElementId.InvalidElementId;
+            count++;
+            insulation = count == 1 && layer.Function == MaterialFunctionAssignment.Insulation;
+        }
+
+        return (count, insulation);
+    }
+
+    // "" — параметр пуст. null — id есть, имя не прочитано.
+    private static string? StructuralMaterialName(WallType type)
+    {
+        ElementId? id = type.get_Parameter(BuiltInParameter.STRUCTURAL_MATERIAL_PARAM)?.AsElementId();
+        if (id is null || id == ElementId.InvalidElementId)
+        {
+            return "";
+        }
+
+        return type.Document.GetElement(id) is Material material ? material.Name ?? "" : null;
+    }
 }

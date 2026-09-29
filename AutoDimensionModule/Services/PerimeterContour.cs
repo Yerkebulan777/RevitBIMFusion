@@ -195,7 +195,7 @@ internal static class PerimeterContour
             span.PerpOffset,
             [])
         {
-            PerimeterWeight = WeightOf(edge, view),
+            Weight = WeightOf(edge, view),
             PerimeterHostId = edge.Kind == WallContourEdgeKind.GapConnector ? 0 : edge.SourceId,
             DimensionElementIds = ids,
             Geometry = line,

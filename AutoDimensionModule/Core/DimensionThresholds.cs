@@ -68,12 +68,12 @@ internal static class DimensionThresholds
     public static double WallReachMinWidthMm { get; set; } = 15.0;
     // Шаг проб WallGapMm вдоль оси. Правило стыков — AxisGapMm.
     public static double WallGapSampleStepMm { get; set; } = 1500.0;
-    // Вес стены внешнего контура по толщине и типу (BoundaryWeightResolver): ≤ Insulation → Insulation;
-    // ≤ InsulationLayers и все слои — прослойка → Insulation; от BrickworkMin до Brickwork → Brickwork;
-    // тоньше BrickworkMin и без несущего материала, ≥ 3 слоёв или составная → Brickwork; иначе / витраж → Auxiliary.
+    // Вес стены, первое совпадение (BoundaryWeightResolver): составная ≥ Insulation → Brickwork;
+    // не составная ≤ Insulation → Insulation; ≤ InsulationLayers и один слой-прослойка → Insulation;
+    // ≤ Brickwork и слоёв ≥ 2 → Brickwork; толще InsulationLayers: пустой параметр или «кладка»
+    // → Brickwork, «бетон» → Auxiliary; иначе Auxiliary.
     public static double InsulationByWidthMaxMm { get; set; } = 50.0;
     public static double InsulationLayersByWidthMaxMm { get; set; } = 100.0;
-    public static double BrickworkByWidthMinMm { get; set; } = 150.0;
     public static double BrickworkByWidthMaxMm { get; set; } = 300.0;
 
     // ── Finish-контур помещений + merge внутри комнаты ───────────────────────────────

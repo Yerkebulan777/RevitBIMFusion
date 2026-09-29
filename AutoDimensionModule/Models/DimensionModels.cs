@@ -59,9 +59,10 @@ internal sealed record DimLine(
     double PerpOffset,
     IReadOnlyList<RoomBoundarySegment> Segments)
 {
-    public BoundaryWeight PerimeterWeight { get; init; } = BoundaryWeight.Insulation;
+    // Комната: лучший вес сегментов, один раз при сборке. Периметр сегментов не имеет.
+    public BoundaryWeight Weight { get; init; }
 
-    // Хосты веса периметра: контур собирается без сегментов, источник веса — ребро контура.
+    // Хост веса периметра: контур собирается без сегментов.
     public long PerimeterHostId { get; init; }
 
     // После отсева по длине: BoundId ∪ перпендикулярные finish-стыки на концах ∪
@@ -84,8 +85,6 @@ internal sealed record DimLine(
 
     // Периметр собирается без сегментов комнаты.
     internal bool IsPerimeter => Segments.Count == 0;
-
-    public BoundaryWeight Weight => IsPerimeter ? PerimeterWeight : ResolveWeight(Segments);
 
     public RoomBoundarySegment Dominant => ResolveDominant(Segments);
     public IReadOnlyList<RoomRef> Rooms => IsPerimeter ? [] : ResolveRooms(Segments, Dominant);
@@ -182,21 +181,6 @@ internal sealed record DimLine(
         return span < 1e-9
             ? null
             : CanonicalLineBuilder.Build(Direction, Perpendicular, AlongMin, AlongMax, PerpOffset, cutZ);
-    }
-
-    private static BoundaryWeight ResolveWeight(IReadOnlyList<RoomBoundarySegment> segments)
-    {
-        BoundaryWeight weight = segments[0].Weight;
-
-        for (int index = 1; index < segments.Count; index++)
-        {
-            if (segments[index].Weight < weight)
-            {
-                weight = segments[index].Weight;
-            }
-        }
-
-        return weight;
     }
 
     // При равной длине — первый сегмент.

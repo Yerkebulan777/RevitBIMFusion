@@ -250,7 +250,7 @@ internal static class RoomLineMerger
         DimLine[] lines = [frame, item];
         return new DimLine(frame.Direction, frame.Perpendicular, alongMin, alongMax, perpOffset, segments)
         {
-            PerimeterWeight = lines.Min(static line => line.Weight),
+            Weight = lines.Min(static line => line.Weight),
             DimensionElementIds = DimLine.UnionDimensionElementIds(lines),
             Geometry = segments.Count == 0 ? frame.RebuildGeometry(alongMin, alongMax, perpOffset) : null,
             TraceId = DimLineJournal.NextId(),
