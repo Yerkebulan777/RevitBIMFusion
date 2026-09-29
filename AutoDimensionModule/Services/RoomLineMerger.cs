@@ -29,7 +29,11 @@ internal static class RoomLineMerger
     public static List<DimLine> MergeInsideRoom(IReadOnlyList<DimLine> roomLines)
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(roomLines);
-        List<DimLine> localMerged = MergeGreedy(visibleLines, MergeEnvelopeFt, TryMergeInside);
+        // Индекс по порогу пары. MergeEnvelopeFt шире и тащит кандидатов, которые предикат всё равно отвергнет.
+        List<DimLine> localMerged = MergeGreedy(
+            visibleLines,
+            UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm),
+            TryMergeInside);
         localMerged.AddRange(invisibleLines);
         return localMerged;
     }
@@ -192,7 +196,6 @@ internal static class RoomLineMerger
             ? left.IsPerimeter && right.IsPerimeter
             : left.Dominant.Room.Id == right.Dominant.Room.Id;
 
-    // Склейка внутри помещения: параллельные одной стороны, зазор вдоль и |Δperp| — CollinearGapMm, ось — середина.
     private static DimLine? TryMergeInside(DimLine left, DimLine right)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
