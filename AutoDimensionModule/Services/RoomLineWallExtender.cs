@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomLineWallExtender
 {
-    // Invisible к этому шагу уже сняты.
+    // Invisible не дотягивается: отсев снимает её, а выключенный отсев оставляет как есть.
     public static List<DimLine> Extend(
         IReadOnlyList<DimLine> lines,
         IReadOnlyList<RoomHoleGridReach.Axis> wallAxes,
@@ -17,7 +17,7 @@ internal static class RoomLineWallExtender
         double maxReach = UnitManager.MmToFoot(DimensionThresholds.ReachMaxMm);
         double noTarget = UnitManager.MmToFoot(DimensionThresholds.ReachNoTargetMm);
         double halfSquare = UnitManager.MmToFoot(DimensionThresholds.BoundaryIdPlanProbeSizeMm) * 0.5;
-        var finishTargets = new RoomHoleGridReach.HoleTargets(holeTargets.Grids, wallAxes);
+        var targets = new RoomHoleGridReach.HoleTargets(holeTargets.Grids, wallAxes);
         var extended = new List<DimLine>(lines.Count);
 
         foreach (DimLine line in lines)
@@ -32,7 +32,6 @@ internal static class RoomLineWallExtender
                 continue;
             }
 
-            RoomHoleGridReach.HoleTargets targets = line.Weight == BoundaryWeight.RoomHole ? holeTargets : finishTargets;
             (RoomHoleGridReach.Reach min, RoomHoleGridReach.Reach max) = RoomHoleGridReach.ResolveEnds(
                 line.Span,
                 targets,
@@ -41,15 +40,20 @@ internal static class RoomLineWallExtender
                 noTarget);
             DimLine moved = MoveEnds(line, min.Distance, max.Distance, holeTargets.Walls);
             var hosts = new List<long>();
-            RoomHoleGridReach.AppendSquareHosts(RoomLineCornerJoin.PointAt(moved.Span, moved.AlongMin), halfSquare, targets, minHalfWidth, hosts);
-            RoomHoleGridReach.AppendSquareHosts(RoomLineCornerJoin.PointAt(moved.Span, moved.AlongMax), halfSquare, targets, minHalfWidth, hosts);
+            RoomHoleGridReach.AppendEndHosts(
+                RoomLineCornerJoin.PointAt(moved.Span, moved.AlongMin),
+                RoomLineCornerJoin.PointAt(moved.Span, moved.AlongMax),
+                halfSquare,
+                targets,
+                minHalfWidth,
+                hosts);
             extended.Add(WithReachHosts(moved, hosts));
         }
 
         return extended;
     }
 
-    // Пробы WallGapMm стоят на стыках равных частей около шага, поэтому любой дотяг концов их сдвигает.
+    // Пробы WallGapMm стоят на стыках равных частей около шага, поэтому любое дотягивание концов их сдвигает.
     private static DimLine MoveEnds(
         DimLine line, double minReach, double maxReach, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
@@ -80,7 +84,8 @@ internal static class RoomLineWallExtender
         var witnesses = new SortedSet<long>(line.DimensionElementIds);
         foreach (long host in hosts)
         {
-            Add(host);
+            elementIds.Add(ElementIdHelper.Create(host));
+            witnesses.Add(host);
         }
 
         if (elementIds.Count == 0)
@@ -92,21 +97,10 @@ internal static class RoomLineWallExtender
         return witnesses.Count == line.DimensionElementIds.Count
             ? adopted
             : adopted with { DimensionElementIds = [.. witnesses] };
-
-        void Add(long host)
-        {
-            if (host == 0)
-            {
-                return;
-            }
-
-            elementIds.Add(ElementIdHelper.Create(host));
-            witnesses.Add(host);
-        }
     }
 
-    // Оси стен активного вида для дотяга: любая LocationCurve тесселируется (дуга — несколько осей).
-    // Толщину коллектор не фильтрует: дотяг сам берёт стену не тоньше ReachMinWidthMm.
+    // Оси стен активного вида для дотягивания: любая LocationCurve тесселируется (дуга — несколько осей).
+    // Толщину коллектор не фильтрует: дотягивание само берёт стену не тоньше ReachMinWidthMm.
     internal static List<RoomHoleGridReach.Axis> CollectWallAxes(View view, double cutZ)
     {
         var axes = new List<RoomHoleGridReach.Axis>();

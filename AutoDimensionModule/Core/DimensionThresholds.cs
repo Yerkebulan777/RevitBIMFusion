@@ -148,7 +148,7 @@ internal static class DimensionThresholds
         return 0;
     }
 
-    // ── 09 Дотяг: ось стены важнее оси Grid, для всех весов ──
+    // ── 09 Дотягивание: ось стены важнее оси Grid, для всех весов ──
 
     // Стена-цель не тоньше порога. Ровно порог берётся.
     public static double ReachMinWidthMm { get; set; } = 100.0;

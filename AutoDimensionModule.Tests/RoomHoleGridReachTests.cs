@@ -335,11 +335,30 @@ public class RoomHoleGridReachTests
     }
 
     [Fact]
+    public void BothEndsWriteWallBeforeGrid()
+    {
+        double half = UnitManager.MmToFoot(75);
+        var hosts = new List<long>();
+        RoomHoleGridReach.AppendEndHosts(
+            new XYZ(0, 0, 0),
+            new XYZ(10, 0, 0),
+            half,
+            new RoomHoleGridReach.HoleTargets(
+                [VerticalAxis(0, hostId: 41), VerticalAxis(10.1, hostId: 42)],
+                [ThickWall(10, hostId: 7)]),
+            MinHalf,
+            hosts);
+
+        Assert.Equal([7L, 41L, 42L], hosts);
+    }
+
+    [Fact]
     public void SquareAtEndTakesWallBeforeGrid()
     {
         double half = UnitManager.MmToFoot(75);
         var hosts = new List<long>();
-        RoomHoleGridReach.AppendSquareHosts(
+        RoomHoleGridReach.AppendEndHosts(
+            new XYZ(12, 0, 0),
             new XYZ(12, 0, 0),
             half,
             new RoomHoleGridReach.HoleTargets([VerticalAxis(12.1, hostId: 41)], [ThickWall(12, hostId: 7)]),
@@ -354,7 +373,8 @@ public class RoomHoleGridReachTests
     {
         double half = UnitManager.MmToFoot(75);
         var hosts = new List<long>();
-        RoomHoleGridReach.AppendSquareHosts(
+        RoomHoleGridReach.AppendEndHosts(
+            new XYZ(10, 0, 0),
             new XYZ(10, 0, 0),
             half,
             new RoomHoleGridReach.HoleTargets(
@@ -372,7 +392,8 @@ public class RoomHoleGridReachTests
         double half = UnitManager.MmToFoot(75);
         RoomHoleGridReach.Axis endCap = VerticalAxis(x: 12, halfWidth: 0.3, y: 0.25, length: 10, hostId: 7);
         var hosts = new List<long>();
-        RoomHoleGridReach.AppendSquareHosts(new XYZ(12, 0, 0), half, new([], [endCap]), MinHalf, hosts);
+        XYZ end = new(12, 0, 0);
+        RoomHoleGridReach.AppendEndHosts(end, end, half, new([], [endCap]), MinHalf, hosts);
 
         Assert.Equal([7L], hosts);
     }

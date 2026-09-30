@@ -64,7 +64,7 @@ internal static class RoomBoundaryPipeline
     private static List<DimLine> Weigh(List<DimLine> lines, View view)
         => [.. lines.Select(line => line.WithBoundaryWeight(view))];
 
-    // Слияние, вложенные и дотяг трогают периметр и рисуют его на снимке. Отсев и сдвиг — в группе комнаты.
+    // Слияние, вложенные и дотягивание трогают периметр и рисуют его на снимке. Отсев и сдвиг — в группе комнаты.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) Apply(
         DimStep step,
         List<DimLine> lines,

@@ -54,7 +54,7 @@ internal sealed record DimLine(
         => Weight.MinLengthMmForWeight()
             + (DimLineLogText.IsCardinal(Direction) ? 0 : DimensionThresholds.DiagonalMinLengthMm);
 
-    // Id вне сегментов: цели дотяга, Id, забранные на Встречных, и пробник угла.
+    // Id вне сегментов: цели дотягивания, Id, забранные на Встречных, и пробник угла.
     internal IReadOnlyList<ElementId> AdoptedBoundaryElementIds { get; init; } = [];
 
     internal HashSet<ElementId> BoundaryElementIds

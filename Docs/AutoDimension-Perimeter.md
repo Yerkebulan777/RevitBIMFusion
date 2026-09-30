@@ -1,6 +1,6 @@
 # Наружный периметр — алгоритм
 
-Поиск и образмеривание наружного замкнутого контура. Конвейер: `PlanDimensionCoordinator.Execute` на активном Floor Plan. **01 Контур** — наружная грань, **02 Периметр** — отступ `PerimeterOffsetMm` по `Perpendicular` наружу здания. Знак ставит `PerimeterEdgeOuterFace`; по нему же идут отступ, штрих и текст размера. Сторона — `DimLine` с `Geometry` (`CreateBound`, затем `CreateOffset`). Дотяг, отсев и слияние периметра — общие шаги плана. Вес — лучший из `BoundaryElementId` стороны, сегментов нет: [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md). Пороги — `DimensionThresholds`.
+Поиск и образмеривание наружного замкнутого контура. Конвейер: `PlanDimensionCoordinator.Execute` на активном Floor Plan. **01 Контур** — наружная грань, **02 Периметр** — отступ `PerimeterOffsetMm` по `Perpendicular` наружу здания. Знак ставит `PerimeterEdgeOuterFace`; по нему же идут отступ, штрих и текст размера. Сторона — `DimLine` с `Geometry` (`CreateBound`, затем `CreateOffset`). Дотягивание, отсев и слияние периметра — общие шаги плана. Вес — лучший из `BoundaryElementId` стороны, сегментов нет: [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md). Пороги — `DimensionThresholds`.
 
 Пустой контур (`perimeterLines.Count == 0`) — `DimensionResult.Failure("No exterior perimeter elements found.")`, помещения не обрабатываются. Проём в наружной стене шире ячейки сетки без окна или двери пропускает заливку внутрь. Квадратная колонна осевой линии не даёт, но штампуется в сетку и входит в ссылки размера.
 

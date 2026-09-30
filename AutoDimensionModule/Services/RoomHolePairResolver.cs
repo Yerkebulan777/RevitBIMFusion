@@ -88,7 +88,7 @@ internal static class RoomHolePairResolver
         return pairs;
     }
 
-    // Вес линии после дотяга может стать лучше RoomHole. Чистота пары — только сегменты.
+    // Вес линии после дотягивания может стать лучше RoomHole. Чистота пары — только сегменты.
     private static bool IsPureRoomHole(DimLine line)
         => line.Segments.Count > 0
             && line.Segments.All(static segment => segment.Weight == BoundaryWeight.RoomHole);

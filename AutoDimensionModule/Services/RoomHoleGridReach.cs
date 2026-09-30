@@ -5,7 +5,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Дотяг конца: расстояние до оси строго перпендикулярной цели.
+// Дотягивание конца: расстояние до оси строго перпендикулярной цели.
 // Стена не тоньше minHalfWidth (ровно порог берётся). В пределе maxReach стена
 // берётся всегда, даже если ось Grid ближе. Конец останавливается на оси.
 // Конец уже на оси — расстояние 0, дальше не идёт. Нет цели — noTarget.
@@ -71,8 +71,10 @@ internal static class RoomHoleGridReach
         return new Reach(noTarget, ReachTarget.None);
     }
 
-    internal static void AppendSquareHosts(
-        XYZ center,
+    // Оба конца: сначала стены, потом оси Grid. Стена пишется раньше Grid.
+    internal static void AppendEndHosts(
+        XYZ minEnd,
+        XYZ maxEnd,
         double halfSize,
         HoleTargets targets,
         double minWallHalfWidth,
@@ -93,7 +95,9 @@ internal static class RoomHoleGridReach
 
         void TryAdd(Axis axis)
         {
-            if (axis.HostId != 0 && !hosts.Contains(axis.HostId) && OverlapsSquare(axis, center, halfSize))
+            if (axis.HostId != 0
+                && !hosts.Contains(axis.HostId)
+                && (OverlapsSquare(axis, minEnd, halfSize) || OverlapsSquare(axis, maxEnd, halfSize)))
             {
                 hosts.Add(axis.HostId);
             }
@@ -175,7 +179,7 @@ internal static class RoomHoleGridReach
         return nearest;
     }
 
-    // Торцы удлинены на полутолщину: луч дотяга ловит торец так же, и конец садится на эту ось.
+    // Торцы удлинены на полутолщину: луч дотягивания ловит торец так же, и конец садится на эту ось.
     private static bool OverlapsSquare(Axis axis, XYZ squareCenter, double halfSize)
     {
         if (axis.Length <= 1e-9)

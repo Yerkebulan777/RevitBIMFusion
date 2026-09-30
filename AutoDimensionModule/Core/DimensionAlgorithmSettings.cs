@@ -275,7 +275,7 @@ internal sealed class DimensionAlgorithmSettings
         }
     }
 
-    // Order в <Steps>: 3 — Дотяг и Слияние поменялись местами; 2 — Слияние по умолчанию до Встречных.
+    // Order в <Steps>: 3 — Дотягивание и Слияние поменялись местами; 2 — Слияние по умолчанию до Встречных.
     // Файл без Order хранит порядок ещё старше. Версия пишется только у отклонений от умолчания.
     private const int StepOrderVersion = 3;
 
@@ -302,7 +302,7 @@ internal sealed class DimensionAlgorithmSettings
         steps.Insert(cross, moved);
     }
 
-    // Старый файл хранил Дотяг до Слияния: один раз меняем их местами.
+    // Старый файл хранил Дотягивание до Слияния: один раз меняем их местами.
     private static void SwapExtendAndCrossMerge(List<DimStepState> steps)
     {
         int extend = steps.FindIndex(static state => state.Step == DimStep.Extend);
@@ -321,7 +321,7 @@ internal sealed class DimensionAlgorithmSettings
     private static string LegacyStepName(string? name)
         => name == "Shared" ? nameof(DimStep.Opposite) : name ?? string.Empty;
 
-    // Порядок из файла. Нет Вложенных — вставляются сразу за Дотяг; старая перестановка ставит их между Слиянием и Дотягом.
+    // Порядок из файла. Нет Вложенных — вставляются сразу за Дотягиванием; старая перестановка ставит их между Слиянием и Дотягиванием.
     // Прочий новый шаг — включён, в конце списка до разделения групп.
     private static List<DimStepState>? ReadSteps(XElement? element)
     {
