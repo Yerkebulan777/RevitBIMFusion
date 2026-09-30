@@ -11,9 +11,9 @@ internal enum DimStep
     Weight = 4,
     RoomMerge = 5,
     Offset = 6,
-    Extend = 7,
+    CrossMerge = 7,
     Nested = 8,
-    CrossMerge = 9,
+    Extend = 9,
     Opposite = 10,
     Dimensions = 14,
     Text = 15,
@@ -57,9 +57,9 @@ internal static class DimensionSettingsCatalog
 
     public static readonly DimStep[] PlanSteps =
     [
-        DimStep.Extend,
-        DimStep.Nested,
         DimStep.CrossMerge,
+        DimStep.Nested,
+        DimStep.Extend,
         DimStep.Opposite,
     ];
 
@@ -157,12 +157,12 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.WallReachMinWidthMm), "Стены-цели: толщина больше", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Opposite, DimStep.Nested], "Стены в целях отверстия и зазора до стены. Ровно порог не берётся. Витраж входит в зазор, только если виден на виде."),
         new(nameof(DimensionThresholds.WallGapSampleStepMm), "Шаг проб зазора до стены", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Opposite, DimStep.Nested], "Линия делится на равные части около этой длины. Пробы на стыках; пока частей не больше двух — середина.") { Min = 10 },
 
-        // 07 Extend
+        // 09 Extend
         new(nameof(DimensionThresholds.ReachMinWidthMm), "Стена-цель не тоньше", Mm, [DimStep.Extend], "Для всех весов. Ровно порог берётся."),
         new(nameof(DimensionThresholds.ReachMaxMm), "Макс. до оси стены или Grid", Mm, [DimStep.Extend], "Для всех весов. Дальше цель не берётся."),
         new(nameof(DimensionThresholds.ReachNoTargetMm), "Нет цели", Mm, [DimStep.Extend], "Ближайшей оси нет — конец удлиняется на эту величину."),
 
-        // 09 CrossMerge. Склейка внутри комнаты — один CollinearGapMm; здесь Δperp по весу.
+        // 07 CrossMerge. Склейка внутри комнаты — один CollinearGapMm; здесь Δperp по весу.
         new(nameof(DimensionThresholds.InsulationMergePerpMm), "Δperp: утеплитель", Mm, [DimStep.CrossMerge], "Поперечный допуск пары с весом утеплителя. Разный вес — среднее двух порогов."),
         new(nameof(DimensionThresholds.RoomHoleMergePerpMm), "Δperp: отверстие", Mm, [DimStep.CrossMerge], "Поперечный допуск пары с весом отверстия. Разный вес — среднее двух порогов."),
         new(nameof(DimensionThresholds.BrickworkMergePerpMm), "Δperp: кладка", Mm, [DimStep.CrossMerge], "Поперечный допуск пары с весом кладки. Разный вес — среднее двух порогов."),

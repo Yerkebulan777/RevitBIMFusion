@@ -148,7 +148,7 @@ internal static class DimensionThresholds
         return 0;
     }
 
-    // ── 07 Дотяг: ось стены важнее оси Grid, для всех весов ──
+    // ── 09 Дотяг: ось стены важнее оси Grid, для всех весов ──
 
     // Стена-цель не тоньше порога. Ровно порог берётся.
     public static double ReachMinWidthMm { get; set; } = 100.0;
@@ -157,7 +157,7 @@ internal static class DimensionThresholds
     // Ближайшей оси нет — конец удлиняется на эту величину.
     public static double ReachNoTargetMm { get; set; } = 100.0;
 
-    // ── 09 Слияние ──
+    // ── 07 Слияние ──
 
     // |Δperp| пары по весу линии. Разный вес — среднее двух порогов; одно помещение — плюс добавка.
     public static double InsulationMergePerpMm { get; set; } = 1500.0;

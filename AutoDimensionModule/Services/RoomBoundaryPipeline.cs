@@ -64,7 +64,7 @@ internal static class RoomBoundaryPipeline
     private static List<DimLine> Weigh(List<DimLine> lines, View view)
         => [.. lines.Select(line => line.WithBoundaryWeight(view))];
 
-    // Дотяг, вложенные и слияние трогают периметр и рисуют его на снимке. Отсев и сдвиг — в группе комнаты.
+    // Слияние, вложенные и дотяг трогают периметр и рисуют его на снимке. Отсев и сдвиг — в группе комнаты.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) Apply(
         DimStep step,
         List<DimLine> lines,
@@ -83,7 +83,7 @@ internal static class RoomBoundaryPipeline
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы плана."),
         };
 
-    // Периметр входит во Вложенные 08 и в склейку 09. Линия без сегментов комнаты остаётся периметром.
+    // Периметр входит в Слияние 07 и во Вложенные 08. Линия без сегментов комнаты остаётся периметром.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) SplitPerimeter(IEnumerable<DimLine> merged)
     {
         var rooms = new List<DimLine>();

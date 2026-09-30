@@ -16,6 +16,15 @@ public sealed class DimensionAlgorithmSettingsTests
     }
 
     [Fact]
+    public void DefaultOrderRunsCrossMergeBeforeNestedAndExtend()
+    {
+        DimStep[] steps = [.. DimensionAlgorithmSettings.CreateDefault().Steps.Select(static state => state.Step)];
+
+        Assert.True(Array.IndexOf(steps, DimStep.CrossMerge) < Array.IndexOf(steps, DimStep.Nested));
+        Assert.True(Array.IndexOf(steps, DimStep.Nested) < Array.IndexOf(steps, DimStep.Extend));
+    }
+
+    [Fact]
     public void CatalogCoversEveryThresholdPropertyOnce()
     {
         PropertyInfo[] properties = [.. typeof(DimensionThresholds)
@@ -140,8 +149,8 @@ public sealed class DimensionAlgorithmSettingsTests
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
 
-        // Файл без Order: Встречные переезжают сразу за Слияние. Nested в файле выключен и остаётся на своём месте.
-        DimStep[] expected = [DimStep.RoomMerge, DimStep.Weight, DimStep.Offset, DimStep.Nested, DimStep.Extend, DimStep.CrossMerge, DimStep.Opposite];
+        // Файл без Order: Встречные переезжают сразу за Слияние; Nested из файла выключен.
+        DimStep[] expected = [DimStep.RoomMerge, DimStep.Weight, DimStep.Offset, DimStep.Nested, DimStep.CrossMerge, DimStep.Opposite, DimStep.Extend];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Opposite).Enabled);
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Nested).Enabled);
@@ -171,8 +180,32 @@ public sealed class DimensionAlgorithmSettingsTests
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Extend, DimStep.Nested, DimStep.CrossMerge, DimStep.Opposite];
+        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.CrossMerge, DimStep.Nested, DimStep.Extend, DimStep.Opposite];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
+        Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Extend).Enabled);
+    }
+
+    [Fact]
+    public void LoadSwapsExtendAndCrossMergeInVersionTwoFile()
+    {
+        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Steps Order="2">
+                <Step Name="Weight"/>
+                <Step Name="RoomMerge"/>
+                <Step Name="Offset"/>
+                <Step Name="Extend" Enabled="false"/>
+                <Step Name="Nested"/>
+                <Step Name="CrossMerge"/>
+                <Step Name="Opposite"/>
+              </Steps>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+
+        Assert.Equal(DimensionAlgorithmSettings.CreateDefault().Steps.Select(static state => state.Step), loaded.Steps.Select(static state => state.Step));
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Extend).Enabled);
     }
 

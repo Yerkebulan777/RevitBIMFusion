@@ -165,7 +165,7 @@ internal static class RoomLineMerger
         }
     }
 
-    // 09 Слияние: Δperp по весу (разный вес — среднее). Одно помещение — плюс SameRoomMergePerpExtraMm.
+    // 07 Слияние: Δperp по весу (разный вес — среднее). Одно помещение — плюс SameRoomMergePerpExtraMm.
     // Вдоль — перекрытие (зазор < 0) или зазор ≤ CollinearGapMm, вес не влияет.
     // Нормали в одну сторону проверяет IsCoaxial.
     private static bool IsMergePair(MergeFrame pair)

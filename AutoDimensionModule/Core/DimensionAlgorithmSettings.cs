@@ -275,13 +275,17 @@ internal sealed class DimensionAlgorithmSettings
         }
     }
 
-    // Order в <Steps>: 2 — Слияние по умолчанию до Встречных. <Steps> без него записан, когда файл хранил
-    // и порядок по умолчанию. Порядок по умолчанию больше не пишется, так что новых версий не нужно.
-    private const int StepOrderVersion = 2;
+    // Order в <Steps>: 3 — Дотяг и Слияние поменялись местами; 2 — Слияние по умолчанию до Встречных.
+    // Файл без Order хранит порядок ещё старше. Версия пишется только у отклонений от умолчания.
+    private const int StepOrderVersion = 3;
 
-    private static bool IsLegacyOrder(XElement steps)
-        => !int.TryParse((string?)steps.Attribute("Order"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int order)
-            || order < StepOrderVersion;
+    private const int OppositeAfterCrossMergeVersion = 2;
+
+    // Версия порядка из файла; нет атрибута — 0.
+    private static int OrderVersion(XElement steps)
+        => int.TryParse((string?)steps.Attribute("Order"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int order)
+            ? order
+            : 0;
 
     // Старый файл хранил Встречные до Слияния как умолчание: один раз ставим их сразу за Слиянием.
     private static void MoveOppositeAfterCrossMerge(List<DimStepState> steps)
@@ -298,11 +302,27 @@ internal sealed class DimensionAlgorithmSettings
         steps.Insert(cross, moved);
     }
 
+    // Старый файл хранил Дотяг до Слияния: один раз меняем их местами.
+    private static void SwapExtendAndCrossMerge(List<DimStepState> steps)
+    {
+        int extend = steps.FindIndex(static state => state.Step == DimStep.Extend);
+        int cross = steps.FindIndex(static state => state.Step == DimStep.CrossMerge);
+        if (extend < 0 || cross < 0 || extend > cross)
+        {
+            return;
+        }
+
+        DimStepState moved = steps[extend];
+        steps[extend] = steps[cross];
+        steps[cross] = moved;
+    }
+
     // Shared — старое имя Встречных.
     private static string LegacyStepName(string? name)
         => name == "Shared" ? nameof(DimStep.Opposite) : name ?? string.Empty;
 
-    // Порядок из файла. Нет Вложенных — они встают сразу за Дотяг. Прочий новый шаг — включён, в конце списка до разделения групп.
+    // Порядок из файла. Нет Вложенных — вставляются сразу за Дотяг; старая перестановка ставит их между Слиянием и Дотягом.
+    // Прочий новый шаг — включён, в конце списка до разделения групп.
     private static List<DimStepState>? ReadSteps(XElement? element)
     {
         if (element is null)
@@ -350,9 +370,15 @@ internal sealed class DimensionAlgorithmSettings
             read.Insert(extend >= 0 ? extend + 1 : read.Count, new DimStepState(step, Enabled: true));
         }
 
-        if (IsLegacyOrder(element))
+        int order = OrderVersion(element);
+        if (order < OppositeAfterCrossMergeVersion)
         {
             MoveOppositeAfterCrossMerge(read);
+        }
+
+        if (order < StepOrderVersion)
+        {
+            SwapExtendAndCrossMerge(read);
         }
 
         // Группа «комната» всегда перед «планом»: шаги одной комнаты не смешиваются со всем планом.

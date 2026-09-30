@@ -13,9 +13,9 @@ public static class DimLineStyles
     public const string Weight = "04 DIM Weight";
     public const string RoomMerge = "05 DIM RoomMerge";
     public const string Offset = "06 DIM Offset";
-    public const string Extend = "07 DIM Extend";
+    public const string CrossMerge = "07 DIM CrossMerge";
     public const string Nested = "08 DIM Nested";
-    public const string CrossMerge = "09 DIM CrossMerge";
+    public const string Extend = "09 DIM Extend";
     public const string Opposite = "10 DIM Opposite";
     public const string Text = "15 DIM Text";
 
@@ -27,9 +27,9 @@ public static class DimLineStyles
         Weight,
         RoomMerge,
         Offset,
-        Extend,
-        Nested,
         CrossMerge,
+        Nested,
+        Extend,
         Opposite,
     ];
 
@@ -46,6 +46,8 @@ public static class DimLineStyles
         "09 DIM Opposite",
         "10 DIM Nested",
         "10 DIM CrossMerge",
+        "07 DIM Extend",
+        "09 DIM CrossMerge",
         "07 DIM CrossMerge",
         "10 DIM Extend",
         "11 DIM Opposite",
@@ -104,10 +106,10 @@ public static class DimLineStyles
             DimStep.Weight => Weight,
             DimStep.RoomMerge => RoomMerge,
             DimStep.Offset => Offset,
-            DimStep.Extend => Extend,
             DimStep.CrossMerge => CrossMerge,
-            DimStep.Opposite => Opposite,
             DimStep.Nested => Nested,
+            DimStep.Extend => Extend,
+            DimStep.Opposite => Opposite,
             DimStep.Text => Text,
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг без слоя."),
         };
