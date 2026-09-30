@@ -15,7 +15,8 @@ internal static class RoomLineWallExtender
     {
         double minHalfWidth = UnitManager.MmToFoot(DimensionThresholds.ReachMinWidthMm) / 2.0;
         double maxReach = UnitManager.MmToFoot(DimensionThresholds.ReachMaxMm);
-        double gridPast = UnitManager.MmToFoot(DimensionThresholds.GridPastAxisMm);
+        double noTarget = UnitManager.MmToFoot(DimensionThresholds.ReachNoTargetMm);
+        double halfSquare = UnitManager.MmToFoot(DimensionThresholds.BoundaryIdPlanProbeSizeMm) * 0.5;
         var finishTargets = new RoomHoleGridReach.HoleTargets(holeTargets.Grids, wallAxes);
         var extended = new List<DimLine>(lines.Count);
 
@@ -31,14 +32,18 @@ internal static class RoomLineWallExtender
                 continue;
             }
 
+            RoomHoleGridReach.HoleTargets targets = line.Weight == BoundaryWeight.RoomHole ? holeTargets : finishTargets;
             (RoomHoleGridReach.Reach min, RoomHoleGridReach.Reach max) = RoomHoleGridReach.ResolveEnds(
                 line.Span,
-                line.Weight == BoundaryWeight.RoomHole ? holeTargets : finishTargets,
+                targets,
                 minHalfWidth,
                 maxReach,
-                gridPast);
-            extended.Add(WithReachHosts(
-                MoveEnds(line, min.Distance, max.Distance, holeTargets.Walls), min.HostId, max.HostId));
+                noTarget);
+            DimLine moved = MoveEnds(line, min.Distance, max.Distance, holeTargets.Walls);
+            var hosts = new List<long>();
+            RoomHoleGridReach.AppendSquareHosts(RoomLineCornerJoin.PointAt(moved.Span, moved.AlongMin), halfSquare, targets, minHalfWidth, hosts);
+            RoomHoleGridReach.AppendSquareHosts(RoomLineCornerJoin.PointAt(moved.Span, moved.AlongMax), halfSquare, targets, minHalfWidth, hosts);
+            extended.Add(WithReachHosts(moved, hosts));
         }
 
         return extended;
@@ -67,14 +72,17 @@ internal static class RoomLineWallExtender
         return RoomHolePairResolver.Measure(moved, walls);
     }
 
-    // Цели обоих концов — в уникальные BoundaryElementId. Reference читает этот список.
+    // Квадрат обоих концов — в уникальные BoundaryElementId. Reference читает этот список.
     // У комнат Attach дописывает его в DimensionElementIds вместе с полосой Outline.
-    private static DimLine WithReachHosts(DimLine line, long minHost, long maxHost)
+    private static DimLine WithReachHosts(DimLine line, List<long> hosts)
     {
         var elementIds = new HashSet<ElementId>();
         var witnesses = new SortedSet<long>(line.DimensionElementIds);
-        Add(minHost);
-        Add(maxHost);
+        foreach (long host in hosts)
+        {
+            Add(host);
+        }
+
         if (elementIds.Count == 0)
         {
             return line;

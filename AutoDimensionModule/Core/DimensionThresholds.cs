@@ -148,14 +148,14 @@ internal static class DimensionThresholds
         return 0;
     }
 
-    // ── 07 Дотяг: ближе стена или ось Grid, для всех весов ──
+    // ── 07 Дотяг: ось стены важнее оси Grid, для всех весов ──
 
     // Стена-цель не тоньше порога. Ровно порог берётся.
     public static double ReachMinWidthMm { get; set; } = 100.0;
-    // До середины стены или до оси Grid. Добавка за ось в предел не входит.
+    // До оси стены или оси Grid. Дальше оси конец не идёт.
     public static double ReachMaxMm { get; set; } = 3000.0;
-    // Ось Grid в пределе — конец проходит её ещё на эту величину. Стена — на свою толщину.
-    public static double GridPastAxisMm { get; set; } = 50.0;
+    // Ближайшей оси нет — конец удлиняется на эту величину.
+    public static double ReachNoTargetMm { get; set; } = 100.0;
 
     // ── 09 Слияние ──
 

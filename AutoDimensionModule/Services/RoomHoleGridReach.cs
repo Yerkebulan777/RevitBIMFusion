@@ -6,11 +6,11 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 // Дотяг конца: расстояние до оси строго перпендикулярной цели.
-// Стена не тоньше minHalfWidth (ровно порог берётся). В пределе maxReach побеждает
-// более близкая из стены и оси Grid; на равном расстоянии — стена.
-// Стена — до оси и ещё на её толщину. Ось Grid — до неё и ещё gridPast.
-// Нет цели в пределе — расстояние 0, конец не двигается.
-// HostId — ElementId цели. Нет цели — 0.
+// Стена не тоньше minHalfWidth (ровно порог берётся). В пределе maxReach стена
+// берётся всегда, даже если ось Grid ближе. Конец останавливается на оси.
+// Конец уже на оси — расстояние 0, дальше не идёт. Нет цели — noTarget.
+// HostId — ElementId оси, до которой дотянули. Нет цели — 0.
+// Квадрат в новом конце собирает ElementId стен и осей Grid, которые он пересекает.
 // Чистая геометрия — файл в net8-тестах.
 internal static class RoomHoleGridReach
 {
@@ -30,19 +30,19 @@ internal static class RoomHoleGridReach
 
     internal readonly record struct Reach(double Distance, ReachTarget Target, long HostId = 0);
 
-    private readonly record struct AxisHit(double Distance, double HalfWidth, long HostId);
+    private readonly record struct AxisHit(double Distance, long HostId);
 
     internal static (Reach Min, Reach Max) ResolveEnds(
         RoomLineCornerJoin.AxisSpan line,
         HoleTargets targets,
         double minWallHalfWidth,
         double maxReach,
-        double gridPast)
+        double noTarget)
     {
         Reach min = WallOrGridReach(
-            line, line.AlongMin, line.Direction.Negate(), targets.Walls, targets.Grids, minWallHalfWidth, maxReach, gridPast);
+            line, line.AlongMin, line.Direction.Negate(), targets.Walls, targets.Grids, minWallHalfWidth, maxReach, noTarget);
         Reach max = WallOrGridReach(
-            line, line.AlongMax, line.Direction, targets.Walls, targets.Grids, minWallHalfWidth, maxReach, gridPast);
+            line, line.AlongMax, line.Direction, targets.Walls, targets.Grids, minWallHalfWidth, maxReach, noTarget);
         return (min, max);
     }
 
@@ -54,22 +54,50 @@ internal static class RoomHoleGridReach
         IReadOnlyList<Axis> grids,
         double minHalfWidth,
         double maxReach,
-        double gridPast)
+        double noTarget)
     {
-        AxisHit? wall = NearestAlongRay(line, along, rayDirection, walls, minHalfWidth, padEnds: true);
-        AxisHit? grid = NearestAlongRay(line, along, rayDirection, grids, minHalfWidth: null, padEnds: true);
-        if (wall is { } nearerWall && nearerWall.Distance <= maxReach
-            && (grid is not { } competingGrid || competingGrid.Distance > maxReach || nearerWall.Distance <= competingGrid.Distance))
+        AxisHit? wall = NearestAlongRay(line, along, rayDirection, walls, minHalfWidth, padEnds: true, includeOrigin: true);
+        if (wall is { } hitWall && hitWall.Distance <= maxReach)
         {
-            return new Reach(nearerWall.Distance + (nearerWall.HalfWidth * 2.0), ReachTarget.Wall, nearerWall.HostId);
+            return new Reach(hitWall.Distance, ReachTarget.Wall, hitWall.HostId);
         }
 
-        if (grid is { } nearerGrid && nearerGrid.Distance <= maxReach)
+        AxisHit? grid = NearestAlongRay(line, along, rayDirection, grids, minHalfWidth: null, padEnds: true, includeOrigin: true);
+        if (grid is { } hitGrid && hitGrid.Distance <= maxReach)
         {
-            return new Reach(nearerGrid.Distance + gridPast, ReachTarget.Grid, nearerGrid.HostId);
+            return new Reach(hitGrid.Distance, ReachTarget.Grid, hitGrid.HostId);
         }
 
-        return default;
+        return new Reach(noTarget, ReachTarget.None);
+    }
+
+    internal static void AppendSquareHosts(
+        XYZ center,
+        double halfSize,
+        HoleTargets targets,
+        double minWallHalfWidth,
+        List<long> hosts)
+    {
+        foreach (Axis wall in targets.Walls)
+        {
+            if (wall.HalfWidth >= minWallHalfWidth)
+            {
+                TryAdd(wall);
+            }
+        }
+
+        foreach (Axis grid in targets.Grids)
+        {
+            TryAdd(grid);
+        }
+
+        void TryAdd(Axis axis)
+        {
+            if (axis.HostId != 0 && !hosts.Contains(axis.HostId) && OverlapsSquare(axis, center, halfSize))
+            {
+                hosts.Add(axis.HostId);
+            }
+        }
     }
 
     // Луч из точки на оси по перпендикуляру, расстояние до оси стены.
@@ -108,7 +136,8 @@ internal static class RoomHoleGridReach
         XYZ rayDirection,
         IReadOnlyList<Axis> targets,
         double? minHalfWidth,
-        bool padEnds)
+        bool padEnds,
+        bool includeOrigin = false)
     {
         XYZ rayOrigin = RoomLineCornerJoin.PointAt(line, along);
         AxisHit? nearest = null;
@@ -132,16 +161,40 @@ internal static class RoomHoleGridReach
                 target.Direction,
                 target.Length,
                 ParallelEpsilon,
-                padEnds ? target.HalfWidth : 0);
+                padEnds ? target.HalfWidth : 0,
+                includeOrigin);
 
             if (distance is null || (nearest is not null && distance >= nearest.Value.Distance))
             {
                 continue;
             }
 
-            nearest = new AxisHit(distance.Value, target.HalfWidth, target.HostId);
+            nearest = new AxisHit(distance.Value, target.HostId);
         }
 
         return nearest;
+    }
+
+    // Торцы удлинены на полутолщину: луч дотяга ловит торец так же, и конец садится на эту ось.
+    private static bool OverlapsSquare(Axis axis, XYZ squareCenter, double halfSize)
+    {
+        if (axis.Length <= 1e-9)
+        {
+            return false;
+        }
+
+        XYZ dir = axis.Direction;
+        XYZ perp = new(-dir.Y, dir.X, 0);
+        double halfAlong = (axis.Length * 0.5) + axis.HalfWidth;
+        XYZ center = axis.Start + (dir * (axis.Length * 0.5));
+        return !Separated(dir) && !Separated(perp) && !Separated(XYZ.BasisX) && !Separated(XYZ.BasisY);
+
+        bool Separated(XYZ probe)
+        {
+            double wallRadius = (Math.Abs(probe.DotProduct(dir)) * halfAlong) + (Math.Abs(probe.DotProduct(perp)) * axis.HalfWidth);
+            double squareRadius = (Math.Abs(probe.X) + Math.Abs(probe.Y)) * halfSize;
+            double distance = Math.Abs(((center.X - squareCenter.X) * probe.X) + ((center.Y - squareCenter.Y) * probe.Y));
+            return distance > wallRadius + squareRadius;
+        }
     }
 }
