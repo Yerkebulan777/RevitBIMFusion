@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <!-- WPF-диалог выбора типов размеров. -->
+        <!-- WPF: окно Settings. -->
         <UseWPF>true</UseWPF>
     </PropertyGroup>
 

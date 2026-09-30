@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
-using AutoDimensionModule.Ui;
 using CommonUtils.Helpers;
 using RevitUtils.Helpers;
 
@@ -17,9 +16,7 @@ public static class PlanDimensionCoordinator
         BuiltInCategory.OST_RoomSeparationLines,
     ];
 
-    // useSavedTypes: типы H/V из AutoDimension.xml без диалога (повторный Run из Settings);
-    // нет файла или типа в документе — диалог, как обычно.
-    public static DimensionResult Execute(ViewPlan view, bool useSavedTypes = false)
+    public static DimensionResult Execute(ViewPlan view)
     {
         Document doc = view.Document;
         List<DimensionType> dimensionTypes = CollectLinearDimensionTypes(doc);
@@ -29,9 +26,9 @@ public static class PlanDimensionCoordinator
             return DimensionResult.Failure("Не удалось найти ни одного типа для линейных размеров.");
         }
 
-        if (PickTypes(dimensionTypes, useSavedTypes) is not (DimensionType horizontalType, DimensionType verticalType))
+        if (FindSavedTypes(dimensionTypes) is not (DimensionType horizontalType, DimensionType verticalType))
         {
-            return DimensionResult.Cancelled();
+            return DimensionResult.Failure("Выберите типы размеров: AUTODIM → Settings.");
         }
 
         PlanDimensionSettings.HorizontalType = horizontalType;
@@ -61,21 +58,6 @@ public static class PlanDimensionCoordinator
             GeometryHelper.ClearRoomPolygonCache();
             PlanDimensionSettings.Clear();
         }
-    }
-
-    private static (DimensionType Horizontal, DimensionType Vertical)? PickTypes(List<DimensionType> types, bool useSavedTypes)
-    {
-        if (useSavedTypes && FindSavedTypes(types) is { } saved)
-        {
-            return saved;
-        }
-
-        var dialog = new PlanDimensionDialog(types);
-        return dialog.ShowDialog() == true
-            && dialog.HorizontalDimensionType is DimensionType horizontal
-            && dialog.VerticalDimensionType is DimensionType vertical
-            ? (horizontal, vertical)
-            : null;
     }
 
     private static (DimensionType Horizontal, DimensionType Vertical)? FindSavedTypes(List<DimensionType> types)
@@ -198,7 +180,7 @@ public static class PlanDimensionCoordinator
         return offset;
     }
 
-    private static List<DimensionType> CollectLinearDimensionTypes(Document doc)
+    internal static List<DimensionType> CollectLinearDimensionTypes(Document doc)
         => DimensionHelper.GetLinearDimensionTypes(doc)
             .Where(type => type.Name != "Стиль линейных размеров")
             .OrderBy(type => type.Name, NaturalStringComparer.Instance)

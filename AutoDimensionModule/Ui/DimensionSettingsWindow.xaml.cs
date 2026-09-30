@@ -1,4 +1,6 @@
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Services;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows;
@@ -10,9 +12,9 @@ using System.Windows.Media;
 namespace AutoDimensionModule.Ui;
 
 /// <summary>
-/// Окно AUTODIM → Settings: порядок и включение шагов 04–10 и пороги <see cref="DimensionThresholds"/>.
-/// «Применить» сохраняет <see cref="DimensionAlgorithmSettings.FilePath"/>; хост затем либо повторяет Run
-/// (изменён порядок, включение шагов или пороги), либо только выставляет видимость на виде.
+/// Окно AUTODIM → Settings: типы H/V, порядок и включение шагов 04–10, пороги <see cref="DimensionThresholds"/>.
+/// «Применить» пишет алгоритм в <see cref="DimensionAlgorithmSettings.FilePath"/> и имена типов в
+/// <see cref="PlanDimensionTypePreferences.FilePath"/>. Хост повторяет Run, если изменены порядок, шаги или пороги.
 /// </summary>
 public partial class DimensionSettingsWindow : Window
 {
@@ -25,9 +27,10 @@ public partial class DimensionSettingsWindow : Window
     private readonly List<ThresholdRow> _rows = [];
     private readonly DimensionAlgorithmSettings _loaded;
 
-    public DimensionSettingsWindow()
+    public DimensionSettingsWindow(Document? document)
     {
         InitializeComponent();
+        BindDimensionTypes(document);
 
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(DimensionAlgorithmSettings.FilePath);
         _loaded = settings;
@@ -43,6 +46,33 @@ public partial class DimensionSettingsWindow : Window
         FileText.Text = DimensionAlgorithmSettings.FilePath;
         StepList.SelectedIndex = 0;
         RefreshStatus();
+    }
+
+    private void BindDimensionTypes(Document? document)
+    {
+        List<DimensionType> types = document is null ? [] : PlanDimensionCoordinator.CollectLinearDimensionTypes(document);
+        if (types.Count == 0)
+        {
+            return;
+        }
+
+        string[] names = [.. types.Select(static type => type.Name)];
+        PlanDimensionTypeNames? saved = PlanDimensionTypePreferences.TryLoad(PlanDimensionTypePreferences.FilePath);
+        BindTypeCombo(ComboHorizontal, types, names, saved?.Horizontal);
+        BindTypeCombo(ComboVertical, types, names, saved?.Vertical);
+        Closed += (_, _) =>
+        {
+            ComboHorizontal.ItemsSource = null;
+            ComboVertical.ItemsSource = null;
+        };
+    }
+
+    private static void BindTypeCombo(ComboBox combo, IReadOnlyList<DimensionType> types, IReadOnlyList<string> names, string? savedName)
+    {
+        combo.IsEnabled = true;
+        combo.ItemsSource = types;
+        combo.DisplayMemberPath = nameof(Element.Name);
+        combo.SelectedIndex = PlanDimensionTypePreferences.IndexOfName(names, savedName);
     }
 
     private void BindSteps(DimensionAlgorithmSettings settings)
@@ -83,7 +113,7 @@ public partial class DimensionSettingsWindow : Window
         ParamDescription.Text = step.Description;
         List<ThresholdRow> shown = [.. _rows.Where(row => Array.IndexOf(row.Info.Steps, step.Step) >= 0)];
         ParamList.ItemsSource = shown;
-        EmptyText.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyText.Visibility = shown.Count == 0 ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
     }
 
     private void Value_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
@@ -208,7 +238,9 @@ public partial class DimensionSettingsWindow : Window
             step.HasModified = _rows.Any(row => row.IsModified && Array.IndexOf(row.Info.Steps, step.Step) >= 0);
         }
 
-        StatusText.Text = invalid > 0 ? "Неверных значений: " + invalid + " — исправьте, чтобы применить."
+        StatusText.Text = !ComboHorizontal.IsEnabled && invalid == 0 && modified == 0
+            ? "В документе нет линейных типов размеров."
+            : invalid > 0 ? "Неверных значений: " + invalid + " — исправьте, чтобы применить."
             : modified > 0 ? "Изменено параметров: " + modified + "."
             : "Все параметры по умолчанию.";
         StatusText.Foreground = (Brush)Resources[invalid > 0 ? "ErrorBrush" : "MutedBrush"];
@@ -243,6 +275,17 @@ public partial class DimensionSettingsWindow : Window
         if (!settings.TrySave(DimensionAlgorithmSettings.FilePath))
         {
             _ = MessageBox.Show(this, "Не удалось записать файл настроек:\n" + DimensionAlgorithmSettings.FilePath, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (ComboHorizontal.IsEnabled
+            && (ComboHorizontal.SelectedItem is not DimensionType horizontal
+                || ComboVertical.SelectedItem is not DimensionType vertical
+                || !PlanDimensionTypePreferences.TrySave(
+                    PlanDimensionTypePreferences.FilePath,
+                    new PlanDimensionTypeNames(horizontal.Name, vertical.Name))))
+        {
+            _ = MessageBox.Show(this, "Не удалось записать типы размеров:\n" + PlanDimensionTypePreferences.FilePath, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 

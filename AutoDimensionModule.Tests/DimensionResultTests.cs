@@ -20,7 +20,6 @@ public sealed class DimensionResultTests
         Assert.Equal(511, layout.UnresolvedCount);
         Assert.True(result.IsPartial);
         Assert.True(result.IsSuccess);
-        Assert.False(result.IsCancelled);
         Assert.Equal(layout.Message, result.Message);
     }
 }
