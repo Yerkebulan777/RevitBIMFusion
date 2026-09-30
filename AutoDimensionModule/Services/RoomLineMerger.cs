@@ -230,12 +230,10 @@ internal static class RoomLineMerger
         }
 
         MergeFrame pair = MergeFrame.Of(left, right);
-        double shiftFt = pair.Frame.PerpOffset - pair.ItemPerpOffset;
         if (!pair.IsCoaxial(UnitManager.MmToFoot(DimensionThresholds.FilterPairMaxPerpMm))
             || pair.ItemAlongMax <= pair.Frame.AlongMin
             || pair.Frame.AlongMax <= pair.ItemAlongMin
-            || (UnitManager.FootToWholeMm(shiftFt) > 0
-                && !ShiftAllowed(shiftFt, RoomHoleGridReach.AxisGapMm(pair.ItemSpan, walls), 0)))
+            || !ShiftAllowed(pair.Frame.PerpOffset - pair.ItemPerpOffset, RoomHoleGridReach.AxisGapMm(pair.ItemSpan, walls), 0))
         {
             return null;
         }
