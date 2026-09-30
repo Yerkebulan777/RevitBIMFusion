@@ -20,8 +20,8 @@ internal static class PerimeterEdgeOuterFace
     // Потолок проб вдоль стороны: знак решается большинством, сотни проб не нужны.
     private const int MaxOutwardSamples = 16;
 
-    // Сторона на наружной грани и единичная нормаль наружу здания.
-    internal readonly record struct OuterEdge(WallContourEdge Edge, XYZ Outward);
+    // Сторона на наружной грани, единичная нормаль наружу здания и все слои пирога стороны.
+    internal readonly record struct OuterEdge(WallContourEdge Edge, XYZ Outward, IReadOnlyList<long> LayerIds);
 
     // Всё для выбора знака «наружу» — одно значение на прогон.
     private readonly record struct OutwardSide(GridFloodFill? Grid, double Reach, XYZ Centroid);
@@ -40,7 +40,7 @@ internal static class PerimeterEdgeOuterFace
             return [];
         }
 
-        List<FaceWall> walls = FaceWalls(wallSegments, minWallWidth, minWallLength);
+        List<PackLayer> walls = PackLayers(wallSegments, minWallWidth, minWallLength);
         OutwardSide side = new(floodGrid, OutwardReach(walls, floodGrid, maxPerpendicularGap), Centroid(edges));
 
         List<OuterEdge> shifted = [.. edges.Select(edge => ShiftToOuterFace(edge, walls, side, maxPerpendicularGap))];
@@ -49,23 +49,19 @@ internal static class PerimeterEdgeOuterFace
         return shifted;
     }
 
-    // Стена-кандидат грани: направление, длина и полутолщина считаются один раз на прогон, не на сторону.
-    private readonly record struct FaceWall(XYZ Start, XYZ End, XYZ Direction, double Length, double HalfWidth, bool IsLong);
+    // Слой пакета: направление, длина и полутолщина считаются один раз на прогон, не на сторону.
+    // IsFace — не тоньше порога: тоньше (обшивка) грань не задаёт, но в Id стороны входит.
+    private readonly record struct PackLayer(long Id, XYZ Start, XYZ End, XYZ Direction, double Length, double HalfWidth, bool IsLong, bool IsFace);
 
-    // Тоньше порога (обшивка) и вырожденные отрезки отсеиваются до перебора сторон.
-    private static List<FaceWall> FaceWalls(
+    // Вырожденные отрезки отсеиваются до перебора сторон.
+    private static List<PackLayer> PackLayers(
         IReadOnlyList<WallContourSourceSegment> wallSegments,
         double minWallWidth,
         double minWallLength)
     {
-        var walls = new List<FaceWall>(wallSegments.Count);
+        var walls = new List<PackLayer>(wallSegments.Count);
         foreach (WallContourSourceSegment segment in wallSegments)
         {
-            if (segment.Width < minWallWidth)
-            {
-                continue;
-            }
-
             XYZ delta = segment.End - segment.Start;
             double length = delta.GetLength();
             if (length <= Tolerance)
@@ -74,7 +70,7 @@ internal static class PerimeterEdgeOuterFace
             }
 
             bool isLong = length >= minWallLength - Tolerance;
-            walls.Add(new FaceWall(segment.Start, segment.End, delta / length, length, segment.Width * 0.5, isLong));
+            walls.Add(new PackLayer(segment.SourceId, segment.Start, segment.End, delta / length, length, segment.Width * 0.5, isLong, segment.Width >= minWallWidth));
         }
 
         return walls;
@@ -85,7 +81,7 @@ internal static class PerimeterEdgeOuterFace
     // дальше наружу. Сдвиг от оси стороны до этой грани, не половина толщины от смешанной оси.
     private static OuterEdge ShiftToOuterFace(
         WallContourEdge edge,
-        List<FaceWall> walls,
+        List<PackLayer> walls,
         OutwardSide side,
         double maxPerpendicularGap)
     {
@@ -93,41 +89,36 @@ internal static class PerimeterEdgeOuterFace
         double length = delta.GetLength();
         if (length <= Tolerance)
         {
-            return new OuterEdge(edge, XYZ.Zero);
+            return new OuterEdge(edge, XYZ.Zero, []);
         }
 
         XYZ direction = delta / length;
         XYZ perpendicular = XYZ.BasisZ.CrossProduct(direction);
         XYZ outward = ResolveOutward(edge.Start, edge.End, perpendicular, side);
-        if (OuterFaceShift(edge.Start, edge.End, direction, outward, walls, maxPerpendicularGap) is not double shift)
+        List<PackLayer> pack = [.. walls.Where(wall =>
+            SegmentMergePredicate.AreParallel(direction, wall.Direction)
+            && Overlaps(edge.Start, edge.End, direction, wall, maxPerpendicularGap))];
+
+        // Пробник на наружной грани (RoomBoundaryElementProbe.Pieces) видит только ближайший слой:
+        // утеплитель и несущая стороны — отсюда, любой толщины.
+        long[] layerIds = [.. pack.Select(static wall => wall.Id).Distinct()];
+        if (OuterFaceShift(edge.Start, outward, pack.Where(static wall => wall.IsFace)) is not double shift)
         {
-            return new OuterEdge(edge, outward);
+            return new OuterEdge(edge, outward, layerIds);
         }
 
         XYZ offset = outward * shift;
-        return new OuterEdge(edge with { Start = edge.Start + offset, End = edge.End + offset }, outward);
+        return new OuterEdge(edge with { Start = edge.Start + offset, End = edge.End + offset }, outward, layerIds);
     }
 
-    private static double? OuterFaceShift(
-        XYZ origin,
-        XYZ end,
-        XYZ direction,
-        XYZ outward,
-        List<FaceWall> walls,
-        double maxPerpendicularGap)
+    private static double? OuterFaceShift(XYZ origin, XYZ outward, IEnumerable<PackLayer> walls)
     {
         double? outermostFace = null;
         double? longestFace = null;
         double longestLength = 0;
 
-        foreach (FaceWall wall in walls)
+        foreach (PackLayer wall in walls)
         {
-            if (Math.Abs(PlanarMath.CrossZ(direction, wall.Direction)) >= SegmentMergePredicate.AlmostEqualTolerance
-                || !Overlaps(origin, end, direction, wall, maxPerpendicularGap))
-            {
-                continue;
-            }
-
             double face = (wall.Start - origin).DotProduct(outward) + wall.HalfWidth;
             if (wall.IsLong)
             {
@@ -152,7 +143,7 @@ internal static class PerimeterEdgeOuterFace
         XYZ origin,
         XYZ end,
         XYZ direction,
-        FaceWall wall,
+        PackLayer wall,
         double maxPerpendicularGap)
     {
         double gap = Math.Max(
@@ -165,14 +156,14 @@ internal static class PerimeterEdgeOuterFace
 
     // Дальность проб «наружу»: ось стороны лежит в штампе стен (≥ ячейки от оси, пакет слоёв —
     // шире), проба в пол-толщины сетку не видит. Предел — поперечный допуск + штамп самой толстой + ячейка.
-    private static double OutwardReach(List<FaceWall> walls, GridFloodFill? floodGrid, double maxPerpendicularGap)
+    private static double OutwardReach(List<PackLayer> walls, GridFloodFill? floodGrid, double maxPerpendicularGap)
     {
         if (floodGrid is null)
         {
             return 0;
         }
 
-        double maxHalfWidth = walls.Count == 0 ? 0 : walls.Max(static wall => wall.HalfWidth);
+        double maxHalfWidth = walls.Where(static wall => wall.IsFace).Select(static wall => wall.HalfWidth).DefaultIfEmpty(0).Max();
         return maxPerpendicularGap + floodGrid.ProbeOffset(maxHalfWidth);
     }
 

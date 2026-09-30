@@ -140,8 +140,30 @@ public class PerimeterEdgeOuterFaceTests
         Assert.Equal(0.6, shifted.Start.Y, 3);
     }
 
+    // Пирог: тонкая обшивка, утеплитель и несущая — все Id стороны; поперечная, дальняя
+    // и касающаяся только торца — нет. Грань по-прежнему задаёт утеплитель, не обшивка.
+    [Fact]
+    public void LayerIdsCollectEveryParallelLayerOfTheFacadePack()
+    {
+        WallContourEdge edge = HorizontalEdge(0, 10, y: 0);
+        WallContourSourceSegment core = HorizontalWall(1, 0, 10, y: 0, width: 0.8);
+        WallContourSourceSegment insulation = HorizontalWall(2, 0, 10, y: 0.65, width: 0.5);
+        WallContourSourceSegment cladding = HorizontalWall(3, 0, 10, y: 0.95, width: 0.05);
+        WallContourSourceSegment farAway = HorizontalWall(4, 0, 10, y: 5, width: 0.4);
+        WallContourSourceSegment cross = new(5, new XYZ(0, 0, 0), new XYZ(0, 5, 0), new XYZ(0, 1, 0), 0.4);
+        WallContourSourceSegment touching = HorizontalWall(6, 10, 14, y: 0, width: 0.4);
+
+        PerimeterEdgeOuterFace.OuterEdge shifted = Apply(edge, core, insulation, cladding, farAway, cross, touching);
+
+        Assert.Equal([1L, 2L, 3L], shifted.LayerIds.OrderBy(static id => id));
+        Assert.Equal(0.9, shifted.Edge.Start.Y, 3);
+    }
+
     private static WallContourEdge Shift(WallContourEdge edge, params WallContourSourceSegment[] walls) =>
-        Assert.Single(PerimeterEdgeOuterFace.Apply([edge], walls, floodGrid: null, MaxPerp, minTurnSin: 0.5, MinWidth, MinLength)).Edge;
+        Apply(edge, walls).Edge;
+
+    private static PerimeterEdgeOuterFace.OuterEdge Apply(WallContourEdge edge, params WallContourSourceSegment[] walls) =>
+        Assert.Single(PerimeterEdgeOuterFace.Apply([edge], walls, floodGrid: null, MaxPerp, minTurnSin: 0.5, MinWidth, MinLength));
 
     private static WallContourEdge HorizontalEdge(double x0, double x1, double y) =>
         new(new XYZ(x0, y, 0), new XYZ(x1, y, 0), WallContourEdgeKind.Wall, 1, new XYZ(1, 0, 0));

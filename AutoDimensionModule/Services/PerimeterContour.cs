@@ -147,7 +147,7 @@ internal static class PerimeterContour
         var lines = new List<DimLine>(edges.Count);
         var probe = new RoomBoundaryElementProbe.Probe(hosts);
 
-        foreach ((WallContourEdge edge, XYZ outward) in edges)
+        foreach ((WallContourEdge edge, XYZ outward, IReadOnlyList<long> layerIds) in edges)
         {
             if (!IsParallelToWall(edge))
             {
@@ -157,7 +157,7 @@ internal static class PerimeterContour
             if (TryCreateLine(edge.Start, edge.End, elevation, shortCurveTolerance, out Line? line))
             {
                 RoomLineCornerJoin.AxisSpan span = SpanOf(edge.Start, edge.End, outward);
-                lines.Add(ToDimLine(line!, span, edge, view, probe));
+                lines.Add(ToDimLine(line!, span, edge, layerIds, view, probe));
             }
         }
 
@@ -240,14 +240,17 @@ internal static class PerimeterContour
         Line line,
         RoomLineCornerJoin.AxisSpan span,
         WallContourEdge edge,
+        IReadOnlyList<long> layerIds,
         View view,
         RoomBoundaryElementProbe.Probe probe)
     {
         long source = edge.Kind == WallContourEdgeKind.GapConnector ? 0 : edge.SourceId;
+        // Перемычка разрыва своей стены не имеет: слои пакета ей не передаются.
         var ids = new HashSet<ElementId>();
         if (source != 0)
         {
             ids.Add(ElementIdHelper.Create(source));
+            ids.UnionWith(layerIds.Select(ElementIdHelper.Create));
         }
 
         foreach ((XYZ _, XYZ _, ElementId id) in probe.Pieces(line.GetEndPoint(0), line.GetEndPoint(1)))
