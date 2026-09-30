@@ -9,7 +9,7 @@ namespace AutoDimensionModule.Core;
 internal readonly record struct DimStepState(DimStep Step, bool Enabled);
 
 /// <summary>
-/// Настройки алгоритма AUTODIM: порядок и включение шагов 04–09, видимость слоёв после прогона
+/// Настройки алгоритма AUTODIM: порядок и включение шагов 04–10, видимость слоёв после прогона
 /// и значения <see cref="DimensionThresholds"/>.
 /// Documents/RevitBIMFusion/AutoDimensionAlgorithm.xml; в файл пишутся только отличия от умолчаний.
 /// Запись атомарная: временный файл, затем замена, чтобы обрыв не оставил битый XML.
