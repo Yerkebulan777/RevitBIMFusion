@@ -52,57 +52,37 @@
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="480"/>
+      <ColumnDefinition Width="360"/>
       <ColumnDefinition Width="16"/>
       <ColumnDefinition Width="*"/>
     </Grid.ColumnDefinitions>
 
-    <!-- Этапы -->
-    <DockPanel Grid.Column="0">
-      <TextBlock DockPanel.Dock="Top" Text="Этапы" FontSize="14" FontWeight="SemiBold"/>
-      <TextBlock DockPanel.Dock="Top" Style="{StaticResource Caption}" Margin="0,2,0,8" TextWrapping="Wrap"
+    <!-- Этапы: высота по строкам, лишнее место остаётся под типами размеров -->
+    <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel>
+      <TextBlock Text="Этапы" FontSize="14" FontWeight="SemiBold"/>
+      <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,6" TextWrapping="Wrap"
                  Text="Первый флажок — выполнять шаг (серый снять нельзя). Второй — показать после прогона слой или размеры. Номер — слой снимка, ▲ ▼ его не меняют: двигают строку внутри группы."/>
-
-      <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0"
-              Padding="0,12,0,0" Margin="0,12,0,0">
-        <StackPanel>
-          <TextBlock Text="Горизонтальные" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
-          <ComboBox x:Name="ComboHorizontal" Height="26" VerticalContentAlignment="Center"
-                    IsEnabled="False" ToolTip="Линейный тип горизонтальных цепочек"/>
-          <TextBlock Text="Вертикальные" Style="{StaticResource Caption}" Margin="0,10,0,4"/>
-          <ComboBox x:Name="ComboVertical" Height="26" VerticalContentAlignment="Center"
-                    IsEnabled="False" ToolTip="Линейный тип вертикальных цепочек"/>
-        </StackPanel>
-      </Border>
-
-      <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" LastChildFill="False">
-        <Button x:Name="ButtonUp" Style="{StaticResource IconButton}" Content="▲" Click="Up_Click"
-                ToolTip="Выполнять раньше"/>
-        <Button x:Name="ButtonDown" Style="{StaticResource IconButton}" Content="▼" Click="Down_Click"
-                Margin="4,0,0,0" ToolTip="Выполнять позже"/>
-        <Button DockPanel.Dock="Right" Content="Порядок по умолчанию" Click="DefaultOrder_Click"
-                ToolTip="Порядок по умолчанию: Отсев, Склейка, Сдвиг, затем Слияние, Вложенные, Дотягивание, Встречные. План 07–10 переставляется. Все шаги включены."/>
-      </DockPanel>
-
-      <CheckBox x:Name="RoomsShownBox" DockPanel.Dock="Bottom" Margin="4,8,0,0"
-                Content="Помещения" ToolTip="Показывать категорию «Помещения» после прогона"/>
 
       <ListBox x:Name="StepList" ItemsSource="{Binding Source={StaticResource StepsView}}"
                SelectionChanged="StepList_SelectionChanged" BorderBrush="{StaticResource LineBrush}"
-               ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+               VirtualizingPanel.IsVirtualizing="False"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+               ScrollViewer.VerticalScrollBarVisibility="Disabled">
         <ListBox.GroupStyle>
           <GroupStyle>
             <GroupStyle.HeaderTemplate>
               <DataTemplate>
                 <TextBlock Text="{Binding Name}" Style="{StaticResource Caption}" FontWeight="SemiBold"
-                           Margin="6,8,0,3"/>
+                           Margin="4,4,0,1"/>
               </DataTemplate>
             </GroupStyle.HeaderTemplate>
           </GroupStyle>
         </ListBox.GroupStyle>
         <ListBox.ItemContainerStyle>
           <Style TargetType="ListBoxItem">
-            <Setter Property="Padding" Value="4,3"/>
+            <Setter Property="Padding" Value="2,1"/>
+            <Setter Property="MinHeight" Value="0"/>
             <Setter Property="ToolTip" Value="{Binding Description}"/>
           </Style>
         </ListBox.ItemContainerStyle>
@@ -139,7 +119,32 @@
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
-    </DockPanel>
+
+      <CheckBox x:Name="RoomsShownBox" Margin="4,6,0,0"
+                Content="Помещения" ToolTip="Показывать категорию «Помещения» после прогона"/>
+
+      <DockPanel Margin="0,6,0,0" LastChildFill="False">
+        <Button x:Name="ButtonUp" Style="{StaticResource IconButton}" Content="▲" Click="Up_Click"
+                ToolTip="Выполнять раньше"/>
+        <Button x:Name="ButtonDown" Style="{StaticResource IconButton}" Content="▼" Click="Down_Click"
+                Margin="4,0,0,0" ToolTip="Выполнять позже"/>
+        <Button DockPanel.Dock="Right" Content="Порядок по умолчанию" Click="DefaultOrder_Click"
+                ToolTip="Порядок по умолчанию: Отсев, Склейка, Сдвиг, затем Слияние, Вложенные, Дотягивание, Встречные. План 07–10 переставляется. Все шаги включены."/>
+      </DockPanel>
+
+      <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0"
+              Padding="0,8,0,0" Margin="0,8,0,0">
+        <StackPanel>
+          <TextBlock Text="Горизонтальные" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+          <ComboBox x:Name="ComboHorizontal" Height="26" VerticalContentAlignment="Center"
+                    IsEnabled="False" ToolTip="Линейный тип горизонтальных цепочек"/>
+          <TextBlock Text="Вертикальные" Style="{StaticResource Caption}" Margin="0,8,0,4"/>
+          <ComboBox x:Name="ComboVertical" Height="26" VerticalContentAlignment="Center"
+                    IsEnabled="False" ToolTip="Линейный тип вертикальных цепочек"/>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+    </ScrollViewer>
 
     <!-- Параметры -->
     <DockPanel Grid.Column="2">
