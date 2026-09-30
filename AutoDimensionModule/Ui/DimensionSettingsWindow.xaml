@@ -58,7 +58,7 @@
     </Grid.ColumnDefinitions>
 
     <!-- Этапы -->
-    <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <ScrollViewer Grid.Column="0">
     <StackPanel>
       <TextBlock Text="Этапы" FontSize="14" FontWeight="SemiBold"/>
       <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,6" TextWrapping="Wrap"
@@ -66,8 +66,7 @@
 
       <ListBox x:Name="StepList" ItemsSource="{Binding Source={StaticResource StepsView}}"
                SelectionChanged="StepList_SelectionChanged" BorderBrush="{StaticResource LineBrush}"
-               ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-               ScrollViewer.VerticalScrollBarVisibility="Disabled">
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled">
         <ListBox.GroupStyle>
           <GroupStyle>
             <GroupStyle.HeaderTemplate>
@@ -81,7 +80,6 @@
         <ListBox.ItemContainerStyle>
           <Style TargetType="ListBoxItem">
             <Setter Property="Padding" Value="2,1"/>
-            <Setter Property="MinHeight" Value="0"/>
             <Setter Property="ToolTip" Value="{Binding Description}"/>
           </Style>
         </ListBox.ItemContainerStyle>
