@@ -8,16 +8,12 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryFilter
 {
-    // Один проход. Вложенная, чей сдвиг к общей оси перескакивает стену, остаётся отдельной.
+    // Жадный проход: длинная поглощает перекрывающую её короткую и сразу может взять следующую.
     public static List<DimLine> MergeNested(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
-    {
-        LineFacts[] facts = Snapshot(lines, static _ => default);
-        var drop = new bool[facts.Length];
-        double nestedPadFt = UnitManager.MmToFoot(DimensionThresholds.FilterPairMaxPerpMm);
-
-        MergeNestedSameSide(facts, drop, BuildNestedIndex(facts, nestedPadFt), nestedPadFt, walls);
-        return Kept(facts, drop);
-    }
+        => RoomLineMerger.MergeGreedy(
+            lines,
+            UnitManager.MmToFoot(DimensionThresholds.FilterPairMaxPerpMm),
+            (left, right) => RoomLineMerger.TryMergeNested(left, right, walls));
 
     public static List<DimLine> DropShort(IReadOnlyList<DimLine> lines)
         => Keep(lines, static line => LengthMm(line) >= line.MinLengthMm());
@@ -42,7 +38,7 @@ internal static class RoomBoundaryFilter
         }
 
         double coverPadFt = UnitManager.MmToFoot(DimensionThresholds.OppositePairMaxPerpMm);
-        PlanXyIndex coverIndex = BuildNestedIndex(facts, coverPadFt);
+        PlanXyIndex coverIndex = BuildCoverIndex(facts, coverPadFt);
         for (int lineIndex = 0; lineIndex < facts.Length; lineIndex++)
         {
             if (drop[lineIndex]
@@ -152,7 +148,7 @@ internal static class RoomBoundaryFilter
         }
     }
 
-    private static PlanXyIndex BuildNestedIndex(LineFacts[] facts, double padFt)
+    private static PlanXyIndex BuildCoverIndex(LineFacts[] facts, double padFt)
     {
         var index = new PlanXyIndex(padFt);
         for (int i = 0; i < facts.Length; i++)
@@ -229,154 +225,6 @@ internal static class RoomBoundaryFilter
         return true;
     }
 
-    // Nested: короткую поглощает самая длинная линия, которая сама её покрывает (зазор ≤ 1500 мм).
-    // Если эта линия поглощена более длинной, которая короткую не покрывает, короткая остаётся.
-    private static void MergeNestedSameSide(
-        LineFacts[] facts,
-        bool[] drop,
-        PlanXyIndex nestedIndex,
-        double nestedPadFt,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls)
-    {
-        int count = facts.Length;
-        var host = new int[count];
-        for (int index = 0; index < count; index++)
-        {
-            host[index] = index;
-        }
-
-        for (int lineIndex = 0; lineIndex < count; lineIndex++)
-        {
-            if (drop[lineIndex])
-            {
-                continue;
-            }
-
-            int cover = lineIndex;
-            _ = nestedIndex.Visit(RoomLineMerger.Envelope(facts[lineIndex].Line, nestedPadFt), other =>
-            {
-                if (other != lineIndex
-                    && !drop[other]
-                    && Covers(facts[other], facts[lineIndex])
-                    && IsBetterCover(facts, other, cover))
-                {
-                    cover = other;
-                }
-
-                return true;
-            });
-            host[lineIndex] = cover;
-        }
-
-        var groups = new Dictionary<int, List<int>>();
-        for (int index = 0; index < count; index++)
-        {
-            if (drop[index])
-            {
-                continue;
-            }
-
-            int keeper = host[index];
-            if (host[keeper] != keeper)
-            {
-                keeper = index;
-            }
-
-            if (!groups.TryGetValue(keeper, out List<int>? group))
-            {
-                group = [];
-                groups[keeper] = group;
-            }
-
-            group.Add(index);
-        }
-
-        foreach (KeyValuePair<int, List<int>> entry in groups)
-        {
-            List<int> group = entry.Value;
-            if (group.Count < 2)
-            {
-                continue;
-            }
-
-            List<DimLine> lines = AbsorbAwayFromWalls(facts, drop, entry.Key, group, walls);
-            if (lines.Count > 1)
-            {
-                facts[entry.Key] = new LineFacts(RoomHolePairResolver.Measure(MergeNestedGroup(lines), walls), default);
-            }
-        }
-    }
-
-    // По возрастанию PerpOffset в базисе рамы: меньший сдвиг оси первым, дальняя, что утащила бы ось за стену,
-    // остаётся отдельной. Ось рамы на месте — вложенная лишь не перескакивает стену; ось сдвигается — каждая
-    // сдвинутая ещё на MergeMinWallGapMm не доходит до стены, а WallGapMm новой оси ≥ MergeMinWallGapMm.
-    // Своя WallGapMm каждой линии меряется один раз.
-    private static List<DimLine> AbsorbAwayFromWalls(
-        LineFacts[] facts, bool[] drop, int keeper, List<int> group, IReadOnlyList<RoomHoleGridReach.Axis> walls)
-    {
-        DimLine frame = facts[keeper].Line;
-        var lines = new List<DimLine>(group.Count) { frame };
-        var accepted = new List<(double PerpOffset, int WallGapMm)>(group.Count)
-        {
-            (frame.PerpOffset, RoomHoleGridReach.AxisGapMm(frame.Span, walls)),
-        };
-        double alongMin = frame.AlongMin;
-        double alongMax = frame.AlongMax;
-        foreach ((int index, (double AlongMin, double AlongMax, double PerpOffset) item) in group
-            .Where(index => index != keeper)
-            .Select(index => (index, facts[index].Line.ProjectInto(frame)))
-            .OrderBy(static member => member.Item2.PerpOffset))
-        {
-            var itemSpan = new RoomLineCornerJoin.AxisSpan(
-                frame.Direction, frame.Perpendicular, item.AlongMin, item.AlongMax, item.PerpOffset);
-            int itemGapMm = RoomHoleGridReach.AxisGapMm(itemSpan, walls);
-            double perpOffset = Math.Max(frame.PerpOffset, item.PerpOffset);
-            double newAlongMin = Math.Min(alongMin, item.AlongMin);
-            double newAlongMax = Math.Max(alongMax, item.AlongMax);
-            bool axisMoves = UnitManager.FootToWholeMm(perpOffset - frame.PerpOffset) > 0;
-            double marginMm = axisMoves ? DimensionThresholds.MergeMinWallGapMm : 0;
-            if (!AxisStaysClear([.. accepted, (item.PerpOffset, itemGapMm)], perpOffset, marginMm)
-                || (axisMoves
-                    && RoomHoleGridReach.AxisGapMm(
-                        new RoomLineCornerJoin.AxisSpan(frame.Direction, frame.Perpendicular, newAlongMin, newAlongMax, perpOffset),
-                        walls) < DimensionThresholds.MergeMinWallGapMm))
-            {
-                continue;
-            }
-
-            accepted.Add((item.PerpOffset, itemGapMm));
-            lines.Add(facts[index].Line);
-            alongMin = newAlongMin;
-            alongMax = newAlongMax;
-            drop[index] = true;
-        }
-
-        return lines;
-    }
-
-    private static bool AxisStaysClear(
-        IEnumerable<(double PerpOffset, int WallGapMm)> lines, double perpOffset, double marginMm)
-        => lines.All(line => UnitManager.FootToWholeMm(perpOffset - line.PerpOffset) <= 0
-            || RoomLineMerger.ShiftAllowed(perpOffset - line.PerpOffset, line.WallGapMm, marginMm));
-
-    private static bool Covers(LineFacts cover, LineFacts inner)
-    {
-        DimLine coverGeom = cover.Line;
-        DimLine innerGeom = inner.Line;
-        if (coverGeom.Weight == BoundaryWeight.Invisible
-            || innerGeom.Weight == BoundaryWeight.Invisible
-            || !VectorHelper.IsParallel(coverGeom.Direction, innerGeom.Direction)
-            || !VectorHelper.AreCoDirectional(coverGeom.Perpendicular, innerGeom.Perpendicular))
-        {
-            return false;
-        }
-
-        (double alongMin, double alongMax, double perpOffset) = innerGeom.ProjectInto(coverGeom);
-
-        return IsInsideCoverAlong(coverGeom.AlongMin, coverGeom.AlongMax, alongMin, alongMax)
-            && UnitManager.FootToWholeMm(Math.Abs(perpOffset - coverGeom.PerpOffset)) <= DimensionThresholds.FilterPairMaxPerpMm;
-    }
-
     // Победитель забирает только Id, не длину: снять можно лишь линию, лежащую внутри него вдоль оси.
     private static bool CoversAlong(DimLine cover, DimLine inner)
     {
@@ -394,48 +242,6 @@ internal static class RoomBoundaryFilter
             UnitManager.FootToWholeMm(coverAlongMaxFt),
             UnitManager.FootToWholeMm(innerAlongMinFt),
             UnitManager.FootToWholeMm(innerAlongMaxFt));
-
-    // Длиннее. При той же длине — меньший индекс, чтобы равные взаимно вложенные линии не зациклились.
-    private static bool IsBetterCover(LineFacts[] facts, int candidate, int current)
-    {
-        double candidateLength = LengthMm(facts[candidate].Line);
-        double currentLength = LengthMm(facts[current].Line);
-        if (candidateLength != currentLength)
-        {
-            return candidateLength > currentLength;
-        }
-
-        return candidate < current;
-    }
-
-    // Рама — покрывающая линия (lines[0]). Отступ — максимальный среди принятых (стены уже проверены).
-    // Идёт после Attach: полоса Outline остаётся в DimensionElementIds и в принятые Id не переходит.
-    private static DimLine MergeNestedGroup(IReadOnlyList<DimLine> lines)
-    {
-        DimLine frame = lines[0];
-        double alongMin = frame.AlongMin;
-        double alongMax = frame.AlongMax;
-        double perpOffset = frame.PerpOffset;
-        var segments = new List<RoomBoundarySegment>(frame.Segments.Count);
-
-        foreach (DimLine item in lines)
-        {
-            (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = item.ProjectInto(frame);
-            alongMin = Math.Min(alongMin, itemAlongMin);
-            alongMax = Math.Max(alongMax, itemAlongMax);
-            perpOffset = Math.Max(perpOffset, itemPerpOffset);
-            segments.AddRange(item.Segments);
-        }
-
-        return new DimLine(frame.Direction, frame.Perpendicular, alongMin, alongMax, perpOffset, segments)
-        {
-            Weight = lines.Select(static line => line.Weight).Combine(),
-            DimensionElementIds = DimLine.UnionDimensionElementIds(lines),
-            Geometry = segments.Count == 0 ? frame.RebuildGeometry(alongMin, alongMax, perpOffset) : null,
-            TraceId = DimLineJournal.NextId([.. lines.Select(static line => line.TraceId)]),
-            AdoptedBoundaryElementIds = DimLine.UnionAdoptedBoundaryElementIds(lines),
-        };
-    }
 
     // Покрывающая не требует общего BoundaryElementId: отступы разводят линии с разных стен.
     private static bool TryFindCover(

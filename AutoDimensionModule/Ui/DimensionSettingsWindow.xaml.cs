@@ -10,7 +10,7 @@ using System.Windows.Media;
 namespace AutoDimensionModule.Ui;
 
 /// <summary>
-/// Окно AUTODIM → Settings: порядок и включение шагов 04–09 и пороги <see cref="DimensionThresholds"/>.
+/// Окно AUTODIM → Settings: порядок и включение шагов 04–10 и пороги <see cref="DimensionThresholds"/>.
 /// «Применить» сохраняет <see cref="DimensionAlgorithmSettings.FilePath"/>; хост затем либо повторяет Run
 /// (изменён порядок, включение шагов или пороги), либо только выставляет видимость на виде.
 /// </summary>
@@ -56,8 +56,6 @@ public partial class DimensionSettingsWindow : Window
             string section = DimensionSettingsCatalog.IsRoomStep(state.Step) ? RoomSection : PlanSection;
             _steps.Add(new StepRow(state.Step, section) { Enabled = state.Enabled, Shown = settings.Shown[state.Step] });
         }
-
-        AddFixed(DimStep.Nested, PlanSection, settings);
         AddFixed(DimStep.Dimensions, DimensionsSection, settings);
         AddFixed(DimStep.Text, DimensionsSection, settings);
         RoomsShownBox.IsChecked = settings.RoomsShown;
@@ -174,7 +172,7 @@ public partial class DimensionSettingsWindow : Window
         RefreshStatus();
     }
 
-    // Соседний шаг той же группы и тоже подвижный: Finish и 14 Dimensions остаются на месте.
+    // Соседний шаг той же группы и тоже подвижный: отделка и размеры остаются на месте.
     private bool CanMove(StepRow step, int delta)
     {
         int target = _steps.IndexOf(step) + delta;

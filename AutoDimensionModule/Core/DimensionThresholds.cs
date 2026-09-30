@@ -157,37 +157,37 @@ internal static class DimensionThresholds
     // Ось Grid в пределе — конец проходит её ещё на эту величину. Стена — на свою толщину.
     public static double GridPastAxisMm { get; set; } = 50.0;
 
-    // ── 08 Слияние ──
+    // ── 09 Слияние ──
 
     // |Δperp| пары по весу линии. Разный вес — среднее двух порогов; одно помещение — плюс добавка.
-    public static double InsulationMergePerpMm { get; set; } = 2000.0;
-    public static double RoomHoleMergePerpMm { get; set; } = 1500.0;
+    public static double InsulationMergePerpMm { get; set; } = 1500.0;
+    public static double RoomHoleMergePerpMm { get; set; } = 1250.0;
     public static double BrickworkMergePerpMm { get; set; } = 1000.0;
     public static double AuxiliaryMergePerpMm { get; set; } = 500.0;
     public static double SameRoomMergePerpExtraMm { get; set; } = 500.0;
-    // 08, 09, 10: склейка, только если WallGapMm новой оси не меньше порога.
+    // 09, 10: склейка, только если WallGapMm новой оси не меньше порога.
     public static double MergeMinWallGapMm { get; set; } = 500.0;
 
     public static double MaxMergePerpMm => Math.Max(
         Math.Max(InsulationMergePerpMm, RoomHoleMergePerpMm),
         Math.Max(BrickworkMergePerpMm, AuxiliaryMergePerpMm)) + SameRoomMergePerpExtraMm;
 
-    // ── 09 Встречные, 10 Вложенные ──
+    // ── 08 Вложенные, 10 Встречные ──
 
-    // 09: |среднее| DimLineScore меньше доли — ничья, остаются обе.
+    // 10: |среднее| DimLineScore меньше доли — ничья, остаются обе.
     public static double DimLineScoreTieShare { get; set; } = 0.02;
-    // 09: зазор поперёк оси у любой встречной пары (общая стена и покрывающая).
+    // 10: зазор поперёк оси у любой встречной пары (общая стена и покрывающая).
     public static double OppositePairMaxPerpMm { get; set; } = 1500.0;
-    // 09: встречные, которые продолжают прямую. Ближе порога поперёк — одна ось, самая дальняя по нормали.
+    // 10: встречные, которые продолжают прямую. Ближе порога поперёк — одна ось, самая дальняя по нормали.
     public static double OppositeCollinearPerpMm { get; set; } = 150.0;
-    // Только 09: RoomHole продолжает прямую с зазором CollinearGapMm × 3.
+    // Только 10: RoomHole продолжает прямую с зазором CollinearGapMm × 3.
     public static double OppositeHoleAlongGapMm => CollinearGapMm * 3;
-    // 09: выступ короткой линии внутри встречной покрывающей. 10: выступ торцов вложенной.
+    // 10: выступ короткой линии внутри встречной покрывающей.
     public static double FilterLengthToleranceMm { get; set; } = 500.0;
-    // 09: max |Δperp| пары отверстий без общей комнаты. 10: поперечный зазор вложенной той же стороны.
+    // 10: max |Δperp| пары отверстий без общей комнаты. 08: поперечный зазор вложенной той же стороны.
     public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
 
-    // 09 и 10: проверка покрытия отрезка [innerMin, innerMax] отрезком [coverMin, coverMax]
+    // 10: проверка покрытия отрезка [innerMin, innerMax] отрезком [coverMin, coverMax]
     // вдоль оси с допуском выступания торцов ≤ FilterLengthToleranceMm (500 мм).
     // Покрывающая линия должна быть не короче вложенной, и отрезки должны фактически перекрываться.
     public static bool IsInsideCoverAlongMm(double coverMinMm, double coverMaxMm, double innerMinMm, double innerMaxMm) =>

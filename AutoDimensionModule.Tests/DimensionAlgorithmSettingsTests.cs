@@ -140,10 +140,11 @@ public sealed class DimensionAlgorithmSettingsTests
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
 
-        // Файл без Order: Встречные переезжают сразу за Слияние.
-        DimStep[] expected = [DimStep.RoomMerge, DimStep.Weight, DimStep.Offset, DimStep.Extend, DimStep.CrossMerge, DimStep.Opposite];
+        // Файл без Order: Встречные переезжают сразу за Слияние. Nested в файле выключен и остаётся на своём месте.
+        DimStep[] expected = [DimStep.RoomMerge, DimStep.Weight, DimStep.Offset, DimStep.Nested, DimStep.Extend, DimStep.CrossMerge, DimStep.Opposite];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Opposite).Enabled);
+        Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Nested).Enabled);
         Assert.Equal(12.5, loaded.Values[nameof(DimensionThresholds.PerimeterOffsetMm)]);
         Assert.Equal(defaults.Values[nameof(DimensionThresholds.PerimeterGridCellMm)], loaded.Values[nameof(DimensionThresholds.PerimeterGridCellMm)]);
         Assert.Equal(defaults.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)], loaded.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)]);
@@ -170,7 +171,7 @@ public sealed class DimensionAlgorithmSettingsTests
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Extend, DimStep.CrossMerge, DimStep.Opposite];
+        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Extend, DimStep.Nested, DimStep.CrossMerge, DimStep.Opposite];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Extend).Enabled);
     }

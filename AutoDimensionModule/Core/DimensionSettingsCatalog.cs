@@ -12,9 +12,9 @@ internal enum DimStep
     RoomMerge = 5,
     Offset = 6,
     Extend = 7,
-    CrossMerge = 8,
-    Opposite = 9,
-    Nested = 10,
+    Nested = 8,
+    CrossMerge = 9,
+    Opposite = 10,
     Dimensions = 14,
     Text = 15,
 }
@@ -58,6 +58,7 @@ internal static class DimensionSettingsCatalog
     public static readonly DimStep[] PlanSteps =
     [
         DimStep.Extend,
+        DimStep.Nested,
         DimStep.CrossMerge,
         DimStep.Opposite,
     ];
@@ -95,9 +96,9 @@ internal static class DimensionSettingsCatalog
             DimStep.RoomMerge => "Параллельные линии одной комнаты: зазор вдоль и |Δperp| не больше зазора склейки — одна линия. Ось — середина. Вес — приоритетный из двух, RoomHole его не повышает, Id — уникальный список обеих. Invisible не входит.",
             DimStep.Offset => "Сдвиг линии внутрь помещения: база по стороне грани и одна ступень, если площадь и зазор до стены оба выше порога ступени.",
             DimStep.Extend => "Дотяг концов до ближайшей оси стены или оси Grid после сдвига. Нет цели в пределе — конец стоит. Периметр — на том же снимке.",
-            DimStep.CrossMerge => "Сначала склейка разрывов комнат и периметра: зазор вдоль — зазор склейки, вес не влияет, Δperp по весу (Insulation 3000, RoomHole 1500, Brickwork 1000, Auxiliary 500 мм; разный вес — среднее; одно помещение — ×2); нормали в одну сторону; вес склейки — приоритетный, RoomHole его не повышает, Id — уникальный список обеих; ось — самая дальняя по нормали и не ближе половины штатного отступа; пара склеивается, только если зазор до стены новой оси не меньше 500 мм. Невидимые не входят. Числа — в параметрах этого шага.",
+            DimStep.CrossMerge => "Сначала склейка разрывов комнат и периметра: зазор вдоль — зазор склейки, вес не влияет, Δperp по весу (Insulation 1500, RoomHole 1250, Brickwork 1000, Auxiliary 500 мм; разный вес — среднее; одно помещение — ×2); нормали в одну сторону; вес склейки — приоритетный, RoomHole его не повышает, Id — уникальный список обеих; ось — самая дальняя по нормали; пара склеивается, только если зазор до стены новой оси не меньше 500 мм. Невидимые не входят. Числа — в параметрах этого шага.",
             DimStep.Opposite => "Встречные, которые продолжают прямую и ближе 150 мм поперёк, склеиваются в одну ось — самую дальнюю по нормали, если зазор до стены новой оси не меньше 500 мм. Остальные встречные ближе Max Δperp: победитель — среднее трёх параметров, ниже порога ничья.",
-            DimStep.Nested => "Перед размерами, после привязки Id, один проход. Короткую линию той же стороны поглощает самая длинная, которая её покрывает: выступ торцов и Δperp вложенной. Ось — самая дальняя по нормали; вложенная, чей сдвиг перескакивает стену (при сдвиге оси — ещё и ближе 500 мм к ней), остаётся отдельной. Невидимые не входят. Комнаты и периметр — вместе.",
+            DimStep.Nested => "Жадное поглощение. Короткую той же стороны поглощает длинная: проекции перекрываются, |Δperp| — зазор вложенной. Длинная остаётся на своей оси и удлиняется от крайнего торца до крайнего. Вложенная, чей сдвиг на эту ось перескакивает стену, остаётся. Невидимые не входят. Комнаты и периметр — вместе. Место в списке — порядок прогона.",
             DimStep.Dimensions => "Создание размеров: вынос, поиск граней и ElementId.",
             DimStep.Text => "Зелёный контур эталона в исходном положении текста, до сдвига раскладки.",
             _ => string.Empty,
@@ -161,19 +162,19 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.ReachMaxMm), "Макс. до середины стены или оси", Mm, [DimStep.Extend], "Для всех весов. Дальше цель не берётся, конец не удлиняется."),
         new(nameof(DimensionThresholds.GridPastAxisMm), "За ось Grid", Mm, [DimStep.Extend], "Ось Grid ближе стены — конец проходит её ещё на эту величину. За ось стены — на толщину этой стены."),
 
-        // 08 CrossMerge. Склейка внутри комнаты — один CollinearGapMm; здесь Δperp по весу.
+        // 09 CrossMerge. Склейка внутри комнаты — один CollinearGapMm; здесь Δperp по весу.
         new(nameof(DimensionThresholds.InsulationMergePerpMm), "Δperp: утеплитель", Mm, [DimStep.CrossMerge], "Поперечный допуск пары с весом утеплителя. Разный вес — среднее двух порогов."),
         new(nameof(DimensionThresholds.RoomHoleMergePerpMm), "Δperp: отверстие", Mm, [DimStep.CrossMerge], "Поперечный допуск пары с весом отверстия. Разный вес — среднее двух порогов."),
         new(nameof(DimensionThresholds.BrickworkMergePerpMm), "Δperp: кладка", Mm, [DimStep.CrossMerge], "Поперечный допуск пары с весом кладки. Разный вес — среднее двух порогов."),
         new(nameof(DimensionThresholds.AuxiliaryMergePerpMm), "Δperp: вспомогательная", Mm, [DimStep.CrossMerge], "Поперечный допуск пары с весом вспомогательной. Разный вес — среднее двух порогов."),
         new(nameof(DimensionThresholds.SameRoomMergePerpExtraMm), "Δperp: одно помещение", Mm, [DimStep.CrossMerge], "Добавка к поперечному допуску, если у пары есть общее помещение."),
-        new(nameof(DimensionThresholds.MergeMinWallGapMm), "Min зазор до стены склейки", Mm, [DimStep.CrossMerge, DimStep.Opposite, DimStep.Nested], "Слияние — склейка разрыва, Встречные — продолжение прямой, Вложенные — поглощение со сдвигом оси: пара склеивается, только если зазор до стены новой линии не меньше порога."),
+        new(nameof(DimensionThresholds.MergeMinWallGapMm), "Min зазор до стены склейки", Mm, [DimStep.CrossMerge, DimStep.Opposite], "Слияние — склейка разрыва, Встречные — продолжение прямой: пара склеивается, только если зазор до стены новой линии не меньше порога."),
 
-        // 09 Opposite, 10 Nested
+        // 08 Nested, 10 Opposite
         new(nameof(DimensionThresholds.DimLineScoreTieShare), "Ничья по среднему", Share, [DimStep.Opposite], "Среднее трёх параметров. Меньше порога — остаются обе.") { Max = 1 },
         new(nameof(DimensionThresholds.OppositePairMaxPerpMm), "Max Δperp встречной пары", Mm, [DimStep.Opposite], "Общая стена и покрывающая: встречные линии дальше порога поперёк оси в пару не идут."),
         new(nameof(DimensionThresholds.OppositeCollinearPerpMm), "Δperp продолжения встречных", Mm, [DimStep.Opposite], "Встречные, которые продолжают прямую: ближе порога поперёк оси склеиваются в одну линию, самую дальнюю по нормали."),
-        new(nameof(DimensionThresholds.FilterLengthToleranceMm), "Допуск длины", Mm, [DimStep.Opposite, DimStep.Nested], "Встречные — выступ линии внутри встречной покрывающей. Вложенные — выступ торцов вложенной."),
+        new(nameof(DimensionThresholds.FilterLengthToleranceMm), "Допуск длины", Mm, [DimStep.Opposite], "Встречные — выступ линии внутри встречной покрывающей."),
         new(nameof(DimensionThresholds.FilterPairMaxPerpMm), "Max Δperp пары", Mm, [DimStep.Opposite, DimStep.Nested], "Встречные — пара отверстий из разных комнат. Вложенные — зазор вложенной той же стороны."),
 
         // 14 Dimensions

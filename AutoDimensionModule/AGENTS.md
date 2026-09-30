@@ -8,8 +8,8 @@
 |------|-------------|
 | Оркестрация | `PlanDimensionCoordinator` (CutZ и диалог H/V на каждом прогоне; повтор из Settings — сохранённые типы без диалога) |
 | Периметр | `PerimeterElementFinder` → `PerimeterFacadePack` → `PerimeterContour` → offset / outer face |
-| Помещения | `RoomBoundaryPipeline`: 03 Отделка → 04 Отсев → 05 Склейка → 06 Сдвиг → 07 Дотяг → 08 Слияние → 09 Встречные → Id → 10 Вложенные (опорный, перед размерами); в группе переставляются `04`–`06` и `07`–`09`. Правка конвейера — в той же правке таблица [жизненного цикла `DimLine`](../Docs/AutoDimension-Rooms.md#жизненный-цикл-dimline) |
-| Плотность references | `DimensionReferenceDensity.PerMetre` (формула) + `DimensionReferenceCounter.Count` (число граней линии); сейчас счёт 09 Встречные и порядок в `DimensionPlacement`, для других этапов — тот же метод |
+| Помещения | `RoomBoundaryPipeline`: 03 Отделка → 04 Отсев → 05 Склейка → 06 Сдвиг → 07 Дотяг → 08 Вложенные → 09 Слияние → 10 Встречные → Id; в группе переставляются `04`–`06` и `07`–`10`. Правка конвейера — в той же правке таблица [жизненного цикла `DimLine`](../Docs/AutoDimension-Rooms.md#жизненный-цикл-dimline) |
+| Плотность references | `DimensionReferenceDensity.PerMetre` (формула) + `DimensionReferenceCounter.Count` (число граней линии); сейчас счёт 10 Встречные и порядок в `DimensionPlacement`, для других этапов — тот же метод |
 | Размеры | `DimensionPlacement` + `PlanLineDimensioner.TryCreateDimension` |
 | Текст | `TextLayout/` (Classifier → Candidates → BatchLayout → Apply), `DimensionTextLayoutSession` |
 | Политика | `ExistingLinearDimensionPolicy` (locked/Grid оставить) |

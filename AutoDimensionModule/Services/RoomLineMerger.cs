@@ -1,4 +1,3 @@
-using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
@@ -145,7 +144,7 @@ internal static class RoomLineMerger
         public RoomLineCornerJoin.AxisSpan SpanAt(double perpOffset)
             => new(Frame.Direction, Frame.Perpendicular, AlongMin, AlongMax, perpOffset);
 
-        // Item в базисе рамы: у встречных (09) её собственная нормаль смотрит назад.
+        // Item в базисе рамы: у встречных (10) её собственная нормаль смотрит назад.
         public RoomLineCornerJoin.AxisSpan ItemSpan
             => new(Frame.Direction, Frame.Perpendicular, ItemAlongMin, ItemAlongMax, ItemPerpOffset);
 
@@ -166,7 +165,7 @@ internal static class RoomLineMerger
         }
     }
 
-    // 08 Слияние: Δperp по весу (разный вес — среднее). Одно помещение — плюс SameRoomMergePerpExtraMm.
+    // 09 Слияние: Δperp по весу (разный вес — среднее). Одно помещение — плюс SameRoomMergePerpExtraMm.
     // Вдоль — перекрытие (зазор < 0) или зазор ≤ CollinearGapMm, вес не влияет.
     // Нормали в одну сторону проверяет IsCoaxial.
     private static bool IsMergePair(MergeFrame pair)
@@ -210,24 +209,39 @@ internal static class RoomLineMerger
             : null;
     }
 
-    // Слияние: ось — самая дальняя по нормали, но не ближе половины штатного отступа к исходным граням
-    // (линия, не прошедшая Сдвиг, если шаг выключен).
+    // Слияние: ось — самая дальняя по нормали.
     private static DimLine? TryMergeCross(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
-        if (!IsMergePair(pair))
-        {
-            return null;
-        }
-
-        double perpOffset = RaiseToMinimumOffset(pair.FarthestPerpOffset, pair.Frame, pair.Frame.Perpendicular);
-        perpOffset = RaiseToMinimumOffset(perpOffset, pair.Item, pair.Frame.Perpendicular);
-        return TryBuildAwayFromWall(pair, perpOffset, walls);
+        return IsMergePair(pair) ? TryBuildAwayFromWall(pair, pair.FarthestPerpOffset, walls) : null;
     }
 
     // Встречные продолжения: ось — самая дальняя по нормали рамы. Предикат пары — у вызывающего.
     internal static DimLine? TryMergeFarthest(MergeFrame pair, IReadOnlyList<RoomHoleGridReach.Axis> walls)
         => TryBuildAwayFromWall(pair, pair.FarthestPerpOffset, walls);
+
+    // 08 Вложенные. Рама — более длинная, её ось не сдвигается. Вдоль — от крайней точки до крайней.
+    // Короткая, чей сдвиг на эту ось перескакивает стену, остаётся.
+    internal static DimLine? TryMergeNested(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    {
+        if (left.Weight == BoundaryWeight.Invisible || right.Weight == BoundaryWeight.Invisible)
+        {
+            return null;
+        }
+
+        MergeFrame pair = MergeFrame.Of(left, right);
+        double shiftFt = pair.Frame.PerpOffset - pair.ItemPerpOffset;
+        if (!pair.IsCoaxial(UnitManager.MmToFoot(DimensionThresholds.FilterPairMaxPerpMm))
+            || pair.ItemAlongMax <= pair.Frame.AlongMin
+            || pair.Frame.AlongMax <= pair.ItemAlongMin
+            || (UnitManager.FootToWholeMm(shiftFt) > 0
+                && !ShiftAllowed(shiftFt, RoomHoleGridReach.AxisGapMm(pair.ItemSpan, walls), 0)))
+        {
+            return null;
+        }
+
+        return RoomHolePairResolver.Measure(Build(pair, pair.Frame.PerpOffset), walls);
+    }
 
     // Пара склеивается, только если WallGapMm новой оси ≥ MergeMinWallGapMm; замер переходит на линию.
     // Луч WallGapMm видит лишь стены впереди, поэтому ось ещё и не перескакивает стену перед исходной линией.
@@ -241,7 +255,7 @@ internal static class RoomLineMerger
             : Build(pair, perpOffset) with { WallGapMm = wallGapMm };
     }
 
-    // Зазор меряется заново: WallGapMm до сдвига — 0, а шаги 07–09 переставляются.
+    // Зазор меряется заново: WallGapMm до сдвига — 0, а шаги 07–10 переставляются.
     private static bool StaysBeforeWall(
         RoomLineCornerJoin.AxisSpan span, double shiftFt, IReadOnlyList<RoomHoleGridReach.Axis> walls)
         => ShiftAllowed(shiftFt, RoomHoleGridReach.AxisGapMm(span, walls), DimensionThresholds.MergeMinWallGapMm);
@@ -270,20 +284,4 @@ internal static class RoomLineMerger
         };
     }
 
-    private static double RaiseToMinimumOffset(double averagedPerpOffset, DimLine line, XYZ framePerpendicular)
-    {
-        double resolved = averagedPerpOffset;
-
-        foreach (RoomBoundarySegment segment in line.Segments)
-        {
-            XYZ boundaryMidpoint = segment.Segment.Evaluate(0.5, true);
-            double boundaryPerpOffset = boundaryMidpoint.DotProduct(framePerpendicular);
-            double standardOffsetMm = DimensionThresholds.ResolveRoomOffsetMm(line.Perpendicular.X, line.Perpendicular.Y);
-            double halfOffsetFt = UnitManager.MmToFoot(standardOffsetMm) / 2.0;
-            double raised = boundaryPerpOffset + halfOffsetFt;
-            resolved = Math.Max(resolved, raised);
-        }
-
-        return resolved;
-    }
 }

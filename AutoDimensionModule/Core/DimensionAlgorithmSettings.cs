@@ -302,7 +302,7 @@ internal sealed class DimensionAlgorithmSettings
     private static string LegacyStepName(string? name)
         => name == "Shared" ? nameof(DimStep.Opposite) : name ?? string.Empty;
 
-    // Порядок из файла; шаг, которого там нет (новый в коде), — включён, в конце своей группы.
+    // Порядок из файла. Нет Вложенных — они встают сразу за Дотяг. Прочий новый шаг — включён, в конце списка до разделения групп.
     private static List<DimStepState>? ReadSteps(XElement? element)
     {
         if (element is null)
@@ -339,10 +339,15 @@ internal sealed class DimensionAlgorithmSettings
 
         foreach (DimStep step in DefaultOrder())
         {
-            if (read.All(state => state.Step != step))
+            if (read.Any(state => state.Step == step))
             {
-                read.Add(new DimStepState(step, Enabled: true));
+                continue;
             }
+
+            int extend = step == DimStep.Nested
+                ? read.FindIndex(static state => state.Step == DimStep.Extend)
+                : -1;
+            read.Insert(extend >= 0 ? extend + 1 : read.Count, new DimStepState(step, Enabled: true));
         }
 
         if (IsLegacyOrder(element))
