@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomLineWallExtender
 {
-    // Invisible не дотягивается: отсев снимает её, а выключенный отсев оставляет как есть.
+    // Invisible не дотягивается: короткая снята отсевом, длинная остаётся как есть.
     public static List<DimLine> Extend(
         IReadOnlyList<DimLine> lines,
         IReadOnlyList<RoomHoleGridReach.Axis> wallAxes,

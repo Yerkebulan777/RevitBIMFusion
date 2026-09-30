@@ -92,10 +92,10 @@ internal static class DimensionSettingsCatalog
             DimStep.Contour => "Наружная грань периметра: flood-fill сетка, фасадный пакет, замыкание углов. В вершине квадрат пробника ElementId: в размер входят все стены и колонны, которые он пересекает.",
             DimStep.Perim => "Размерная линия периметра со смещением наружу.",
             DimStep.Finish => "Чистовая граница помещения из IFC-петель и привязка ElementId.",
-            DimStep.Weight => "До склейки, внутри комнаты, длина ещё отделка. Короче порога снимается, равная остаётся. Ось: Insulation не снимается, RoomHole 150 мм, Brickwork 300 мм, Auxiliary 500 мм. Диагональ на 500 мм длиннее. Invisible снимается всегда. Периметр — на том же снимке.",
+            DimStep.Weight => "До склейки, внутри комнаты, длина ещё отделка. Короче порога снимается, равная остаётся. Ось: Insulation 50 мм, RoomHole 150 мм, Brickwork 300 мм, Auxiliary 500 мм, Invisible 5000 мм. Диагональ — вдвое длиннее. Периметр — на том же снимке.",
             DimStep.RoomMerge => "Параллельные линии одной комнаты: зазор вдоль и |Δperp| не больше зазора склейки — одна линия. Ось — середина. Вес — приоритетный из двух, RoomHole его не повышает, Id — уникальный список обеих. Invisible не входит.",
             DimStep.Offset => "Сдвиг линии внутрь помещения: база по стороне грани и одна ступень, если площадь и зазор до стены оба выше порога ступени.",
-            DimStep.Extend => "Дотягивание концов до оси стены или оси Grid. Стена берётся, даже если ось Grid ближе. Дальше оси конец не идёт. Нет цели в пределе — конец +100 мм. В конце квадрат 150×150: ElementId стены или Grid. Периметр — на том же снимке.",
+            DimStep.Extend => "Дотягивание концов до оси стены или оси Grid. Invisible не дотягивается. Стена берётся, даже если ось Grid ближе. Дальше оси конец не идёт. Нет цели в пределе — конец +100 мм. В конце квадрат 150×150: ElementId стены или Grid. Периметр — на том же снимке.",
             DimStep.CrossMerge => "Сначала склейка разрывов комнат и периметра: зазор вдоль — зазор склейки, вес не влияет, Δperp по весу (Insulation 1500, RoomHole 1250, Brickwork 1000, Auxiliary 500 мм; разный вес — среднее; одно помещение — +500 мм); нормали в одну сторону; вес склейки — приоритетный, RoomHole его не повышает, Id — уникальный список обеих; ось — самая дальняя по нормали; пара склеивается, только если зазор до стены новой оси не меньше 500 мм. Невидимые не входят. Числа — в параметрах этого шага.",
             DimStep.Opposite => "Встречные, которые продолжают прямую и ближе 150 мм поперёк, склеиваются в одну ось — самую дальнюю по нормали, если зазор до стены новой оси не меньше 500 мм. Остальные встречные ближе Max Δperp: победитель — среднее трёх параметров, ниже порога ничья.",
             DimStep.Nested => "Жадное поглощение. Короткую той же стороны поглощает длинная: проекции перекрываются, |Δperp| — зазор вложенной. Длинная остаётся на своей оси и удлиняется от крайнего торца до крайнего. Вложенная, чей сдвиг на эту ось перескакивает стену, остаётся. Вес не влияет, Invisible входит. Комнаты и периметр — вместе.",
@@ -137,10 +137,11 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.RoomPolygonProbeMm), "Отступ тестовой точки", Mm, [DimStep.Finish], "Смещение тестовой точки от границы помещения."),
 
         // 04 Weight. Склейка 05 — тот же CollinearGapMm, что у контура.
-        new(nameof(DimensionThresholds.RoomHoleMinLengthMm), "Ось: RoomHole", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ длиннее на добавку."),
-        new(nameof(DimensionThresholds.BrickworkMinLengthMm), "Ось: Brickwork", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ длиннее на добавку."),
-        new(nameof(DimensionThresholds.AuxiliaryMinLengthMm), "Ось: Auxiliary", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ длиннее на добавку."),
-        new(nameof(DimensionThresholds.DiagonalMinLengthMm), "Диагональ: добавка", Mm, [DimStep.Weight], "Прибавляется к порогу оси. Короче суммы снимается, равная остаётся. Invisible снимается всегда."),
+        new(nameof(DimensionThresholds.InsulationMinLengthMm), "Ось: Insulation", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
+        new(nameof(DimensionThresholds.RoomHoleMinLengthMm), "Ось: RoomHole", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
+        new(nameof(DimensionThresholds.BrickworkMinLengthMm), "Ось: Brickwork", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
+        new(nameof(DimensionThresholds.AuxiliaryMinLengthMm), "Ось: Auxiliary", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
+        new(nameof(DimensionThresholds.InvisibleMinLengthMm), "Ось: Invisible", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
 
         // 06 Offset
         new(nameof(DimensionThresholds.RoomOffsetBaseRightOrBelowMm), "Сдвиг: правая / нижняя грань", Mm, [DimStep.Offset, DimStep.CrossMerge], "Базовый сдвиг внутрь помещения."),
@@ -158,8 +159,8 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.WallGapSampleStepMm), "Шаг проб зазора до стены", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Opposite, DimStep.Nested], "Линия делится на равные части около этой длины. Пробы на стыках; пока частей не больше двух — середина.") { Min = 10 },
 
         // 09 Extend
-        new(nameof(DimensionThresholds.ReachMinWidthMm), "Стена-цель не тоньше", Mm, [DimStep.Extend], "Для всех весов. Ровно порог берётся."),
-        new(nameof(DimensionThresholds.ReachMaxMm), "Макс. до оси стены или Grid", Mm, [DimStep.Extend], "Для всех весов. Дальше цель не берётся."),
+        new(nameof(DimensionThresholds.ReachMinWidthMm), "Стена-цель не тоньше", Mm, [DimStep.Extend], "Ровно порог берётся."),
+        new(nameof(DimensionThresholds.ReachMaxMm), "Макс. до оси стены или Grid", Mm, [DimStep.Extend], "Дальше цель не берётся."),
         new(nameof(DimensionThresholds.ReachNoTargetMm), "Нет цели", Mm, [DimStep.Extend], "Ближайшей оси нет — конец удлиняется на эту величину."),
 
         // 07 CrossMerge. Склейка внутри комнаты — один CollinearGapMm; здесь Δperp по весу.

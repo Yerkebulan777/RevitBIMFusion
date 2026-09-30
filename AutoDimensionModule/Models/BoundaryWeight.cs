@@ -15,15 +15,16 @@ internal enum BoundaryWeight
 
 internal static class BoundaryWeightExtensions
 {
-    public static double MinLengthMmForWeight(this BoundaryWeight weight)
-        => weight switch
+    public static double MinLengthMm(this BoundaryWeight weight, bool cardinal)
+        => (weight switch
         {
-            BoundaryWeight.Insulation => 0, // не снимает
+            BoundaryWeight.Insulation => DimensionThresholds.InsulationMinLengthMm,
             BoundaryWeight.RoomHole => DimensionThresholds.RoomHoleMinLengthMm,
             BoundaryWeight.Brickwork => DimensionThresholds.BrickworkMinLengthMm,
             BoundaryWeight.Auxiliary => DimensionThresholds.AuxiliaryMinLengthMm,
-            _ => double.PositiveInfinity, // Invisible — всегда
-        };
+            BoundaryWeight.Invisible => DimensionThresholds.InvisibleMinLengthMm,
+            _ => throw new ArgumentOutOfRangeException(nameof(weight), weight, null),
+        }) * (cardinal ? 1 : 2);
 
     public static double MergePerpGapMm(BoundaryWeight left, BoundaryWeight right) => (MergePerpMm(left) + MergePerpMm(right)) / 2.0;
 

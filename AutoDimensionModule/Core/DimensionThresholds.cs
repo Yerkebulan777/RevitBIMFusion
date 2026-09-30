@@ -85,12 +85,12 @@ internal static class DimensionThresholds
 
     // ── 04 Отсев ──
 
-    // Min длина линии по весу. Insulation — 0. Invisible — PositiveInfinity.
-    // Диагональ, включая Invisible: порог веса плюс DiagonalMinLengthMm.
+    // Min длина линии по весу, ось ±X / ±Y. Диагональ — тот же порог ×2.
+    public static double InsulationMinLengthMm { get; set; } = 50.0;
     public static double RoomHoleMinLengthMm { get; set; } = 150.0;
     public static double BrickworkMinLengthMm { get; set; } = 300.0;
     public static double AuxiliaryMinLengthMm { get; set; } = 500.0;
-    public static double DiagonalMinLengthMm { get; set; } = 500.0;
+    public static double InvisibleMinLengthMm { get; set; } = 5000.0;
 
     // ── 06 Сдвиг ──
 
@@ -148,7 +148,7 @@ internal static class DimensionThresholds
         return 0;
     }
 
-    // ── 09 Дотягивание: ось стены важнее оси Grid, для всех весов ──
+    // ── 09 Дотягивание: ось стены важнее оси Grid ──
 
     // Стена-цель не тоньше порога. Ровно порог берётся.
     public static double ReachMinWidthMm { get; set; } = 100.0;
