@@ -221,14 +221,9 @@ internal static class RoomLineMerger
         => TryBuildAwayFromWall(pair, pair.FarthestPerpOffset, walls);
 
     // 08 Вложенные. Рама — более длинная, её ось не сдвигается. Вдоль — от крайней точки до крайней.
-    // Короткая, чей сдвиг на эту ось перескакивает стену, остаётся.
+    // Вес не влияет: Invisible входит. Короткая, чей сдвиг на эту ось перескакивает стену, остаётся.
     internal static DimLine? TryMergeNested(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
-        if (left.Weight == BoundaryWeight.Invisible || right.Weight == BoundaryWeight.Invisible)
-        {
-            return null;
-        }
-
         MergeFrame pair = MergeFrame.Of(left, right);
         if (!pair.IsCoaxial(UnitManager.MmToFoot(DimensionThresholds.FilterPairMaxPerpMm))
             || pair.ItemAlongMax <= pair.Frame.AlongMin
