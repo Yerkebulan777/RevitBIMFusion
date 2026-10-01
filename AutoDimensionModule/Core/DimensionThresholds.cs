@@ -91,6 +91,11 @@ internal static class DimensionThresholds
     public static double BrickworkMinLengthMm { get; set; } = 200.0;
     public static double AuxiliaryMinLengthMm { get; set; } = 300.0;
 
+    // ── 05 Склейка ──
+
+    // |Δperp| параллельных одной комнаты. Зазор вдоль шаг не ограничивает.
+    public static double RoomMergePerpMm { get; set; } = 300.0;
+
     // ── 06 Сдвиг ──
 
     // Базовое смещение для правой или нижней грани.

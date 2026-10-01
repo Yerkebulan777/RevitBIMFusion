@@ -18,7 +18,7 @@ internal static class RoomLineMerger
         // Индекс по порогу пары 05.
         List<DimLine> localMerged = MergeGreedy(
             visibleLines,
-            UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm),
+            UnitManager.MmToFoot(DimensionThresholds.RoomMergePerpMm),
             TryMergeInside);
         localMerged.AddRange(invisibleLines);
         return localMerged;
@@ -199,12 +199,12 @@ internal static class RoomLineMerger
         return false;
     }
 
-    // 05 Склейка: |Δperp| и зазор вдоль ≤ CollinearGapMm, ось — середина PerpOffset.
+    // 05 Склейка: |Δperp| ≤ RoomMergePerpMm, проекции перекрываются или стыкуются. Ось — середина PerpOffset.
+    // Разрыв вдоль закрывает слияние, не этот шаг.
     private static DimLine? TryMergeInside(DimLine left, DimLine right)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
-        double gapFt = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
-        return pair.IsCoaxial(gapFt) && pair.AlongConnected(gapFt)
+        return pair.IsCoaxial(UnitManager.MmToFoot(DimensionThresholds.RoomMergePerpMm)) && pair.AlongConnected(0)
             ? Build(pair, (pair.Frame.PerpOffset + pair.ItemPerpOffset) / 2.0)
             : null;
     }
