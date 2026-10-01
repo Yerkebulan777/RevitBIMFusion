@@ -40,6 +40,9 @@ internal sealed class DimensionAlgorithmSettings
 
     public bool RoomsShown { get; set; }
 
+    // Отчёт в AutoDimensionAnalysis.md после раскладки. Прогон не повторяет: алгоритм не меняется.
+    public bool AnalysisEnabled { get; set; } = true;
+
     public bool DimensionsShown
     {
         get => Shown[DimStep.Dimensions];
@@ -128,6 +131,7 @@ internal sealed class DimensionAlgorithmSettings
         }
 
         ReadShown(root.Element("Shown"), settings);
+        settings.AnalysisEnabled = root.Element("Analysis") is not XElement analysis || StepEnabled(analysis);
         return settings;
     }
 
@@ -175,6 +179,11 @@ internal sealed class DimensionAlgorithmSettings
         if (shown.HasElements)
         {
             root.Add(shown);
+        }
+
+        if (!AnalysisEnabled)
+        {
+            root.Add(new XElement("Analysis", new XAttribute("Enabled", false)));
         }
 
         var document = new XDocument(new XDeclaration("1.0", "utf-8", null), root);

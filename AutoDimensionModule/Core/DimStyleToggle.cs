@@ -24,7 +24,7 @@ public static class DimStyleToggle
         bool any = false;
         foreach (KeyValuePair<DimStep, bool> pair in shown)
         {
-            if (pair.Key == DimStep.Dimensions)
+            if (pair.Key is DimStep.Dimensions or DimStep.Analysis)
             {
                 continue;
             }

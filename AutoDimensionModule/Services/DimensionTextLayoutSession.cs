@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Services.TextLayout;
 using CommonUtils.Logging;
 using GeometryUtils;
@@ -77,6 +78,29 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         IReadOnlyList<LayoutLabel> labels = _pending.ConvertAll(item => item.Label);
         IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles = _pending.ConvertAll(item => item.Obstacles);
         return LabelBatchLayout.Run(labels, obstacles);
+    }
+
+    // Шаг 16 Анализ: подписи по размерам. Placements идут в порядке _pending.
+    internal Dictionary<ElementId, List<LabelFact>> LabelFacts(LabelLayoutResult result)
+    {
+        var facts = new Dictionary<ElementId, List<LabelFact>>();
+        for (int i = 0; i < _pending.Count; i++)
+        {
+            PendingText pending = _pending[i];
+            LabelCandidate? chosen = i < result.Placements.Length ? result.Placements[i] : null;
+            if (!facts.TryGetValue(pending.Dimension.Id, out List<LabelFact>? chain))
+            {
+                chain = [];
+                facts.Add(pending.Dimension.Id, chain);
+            }
+
+            chain.Add(new LabelFact(
+                UnitManager.FootToMm(pending.Label.Width),
+                UnitManager.FootToMm(pending.Label.Height),
+                chosen is null));
+        }
+
+        return facts;
     }
 
     internal LabelViewApplyResult Apply(LabelLayoutResult result)

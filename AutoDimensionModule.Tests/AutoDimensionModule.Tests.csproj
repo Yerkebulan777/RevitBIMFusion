@@ -59,6 +59,10 @@
         <Compile Include="..\AutoDimensionModule\Core\DimLineScore.cs" Link="Core\DimLineScore.cs" />
         <Compile Include="..\AutoDimensionModule\Core\OppositePass.cs" Link="Core\OppositePass.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionReferenceDensity.cs" Link="Core\DimensionReferenceDensity.cs" />
+        <Compile Include="..\AutoDimensionModule\Core\DimensionAnalysis.cs" Link="Core\DimensionAnalysis.cs" />
+        <Compile Include="..\AutoDimensionModule\Core\DimensionAnalysisReport.cs" Link="Core\DimensionAnalysisReport.cs" />
+        <Compile Include="..\CommonUtils\Helpers\MarkdownTable.cs" Link="CommonUtils\MarkdownTable.cs" />
+        <Compile Include="..\CommonUtils\FileSystem\MarkdownDocument.cs" Link="CommonUtils\MarkdownDocument.cs" />
         <Compile Include="..\AutoDimensionModule\Models\RoomIsoperimetricArea.cs" Link="Models\RoomIsoperimetricArea.cs" />
         <Compile Include="..\AutoDimensionModule\Models\BoundaryWeight.cs" Link="Models\BoundaryWeight.cs" />
         <Compile Include="..\ElementInfoModule\Core\ElementInfoRecord.cs" Link="ElementInfo\ElementInfoRecord.cs" />

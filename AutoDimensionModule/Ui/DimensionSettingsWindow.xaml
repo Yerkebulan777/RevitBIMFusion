@@ -94,8 +94,9 @@
                 <ColumnDefinition Width="12"/>
               </Grid.ColumnDefinitions>
               <CheckBox IsChecked="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}"
-                        IsEnabled="{Binding IsMovable}" VerticalAlignment="Center" ToolTip="Выполнять шаг"/>
+                        IsEnabled="{Binding CanToggle}" VerticalAlignment="Center" ToolTip="Выполнять шаг"/>
               <CheckBox Grid.Column="1" IsChecked="{Binding Shown, UpdateSourceTrigger=PropertyChanged}"
+                        Visibility="{Binding HasLayer, Converter={StaticResource Visible}}"
                         VerticalAlignment="Center" ToolTip="{Binding ShownTip}"/>
               <TextBox x:Name="StepNumber" Grid.Column="2" Text="{Binding Order, Mode=OneWay}" IsEnabled="False"
                        IsTabStop="False" Focusable="False" BorderThickness="0" Background="Transparent"

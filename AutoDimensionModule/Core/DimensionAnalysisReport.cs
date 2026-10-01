@@ -1,0 +1,296 @@
+using CommonUtils.FileSystem;
+using CommonUtils.Helpers;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace AutoDimensionModule.Core;
+
+// Один md на все .rvt: сверху инструкция по всем файлам и сводка, ниже секция «файл — вид» (заменяется при повторном Run).
+// Каждая секция начинается с инструкции «Что исправить»; таблицы — только цепочки и помещения с замечаниями.
+internal static class DimensionAnalysisReport
+{
+    internal static readonly string FilePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+        "RevitBIMFusion",
+        "AutoDimensionAnalysis.md");
+
+    private const string Title = "# Анализ авторазмеров";
+
+    private const string Legend = "Инструкция — по всем файлам; ниже сводка и секция на «файл — вид» (повторный Run её заменяет). "
+        + "[A]…[D] — шаги предложения в Docs/AutoDimension-Analysis.md (RevitBIMFusion). ρ — Σ ширин текста / длина цепочки.";
+
+    private const int MaxExamples = 3;
+
+    // Порядок = колонки сводки после «Файл — вид» и «Прогон». Сумма по строкам — инструкция по всем файлам.
+    private enum Metric
+    {
+        Chains,
+        Labels,
+        Over,
+        Unresolved,
+        Opening,
+        Full,
+        Partial,
+        WitnessCrossings,
+        DimensionCrossings,
+        Tight,
+        Crowded,
+        MoveOut,
+    }
+
+    private static readonly string[] SummaryColumns =
+    [
+        "Файл — вид", "Прогон", "Цепочек", "Подписей", "ρ > 1", "Не разложено", "Дубли проём", "Дубли полн", "Дубли част",
+        "× выносная", "× размер", "Тесно", "Рядов мало", "Вынести",
+    ];
+
+    private static readonly Regex CellSeparator = new(@"(?<!\\)\|", RegexOptions.CultureInvariant);
+
+    internal static void Upsert(MarkdownDocument document, string heading, DateTime runAt, int viewScale, IReadOnlyList<ChainVerdict> verdicts)
+    {
+        int[] counts = Count(verdicts);
+        document.SetSection(heading, Section(runAt, viewScale, verdicts, counts));
+
+        var cells = new List<object?> { heading, runAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) };
+        cells.AddRange(counts.Cast<object?>());
+        document.Preamble = Preamble(SummaryRows(document.Preamble, heading, MarkdownTable.Row([.. cells])));
+    }
+
+    private static string Preamble(List<string> rows)
+    {
+        int[] total = new int[SummaryColumns.Length - 2];
+        foreach (string row in rows)
+        {
+            string[] cells = CellSeparator.Split(row.Trim().Trim('|'));
+            for (int i = 0; i < total.Length && i + 2 < cells.Length; i++)
+            {
+                total[i] += int.TryParse(cells[i + 2].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) ? value : 0;
+            }
+        }
+
+        var builder = new StringBuilder();
+        _ = builder.AppendLine(Title).AppendLine().AppendLine(Legend).AppendLine();
+        _ = builder.AppendLine("**Что исправить — все файлы и виды (" + rows.Count + ")**").AppendLine();
+        AppendInstructions(builder, total, examples: null);
+        _ = builder.AppendLine();
+        MarkdownTable.AppendHeader(builder, SummaryColumns);
+        foreach (string row in rows)
+        {
+            _ = builder.AppendLine(row);
+        }
+
+        return builder.ToString();
+    }
+
+    // Строки сводки других секций остаются; своя заменяется по первой ячейке.
+    private static List<string> SummaryRows(string preamble, string heading, string row)
+    {
+        List<string> rows = [.. preamble.Split('\n')
+            .Select(static line => line.TrimEnd('\r'))
+            .Where(static line => line.StartsWith("|", StringComparison.Ordinal))
+            .Skip(2)];
+        string key = MarkdownTable.Row(heading);
+        int index = rows.FindIndex(line => line.StartsWith(key, StringComparison.Ordinal));
+        if (index >= 0)
+        {
+            rows[index] = row;
+        }
+        else
+        {
+            rows.Add(row);
+        }
+
+        return rows;
+    }
+
+    private static string Section(DateTime runAt, int viewScale, IReadOnlyList<ChainVerdict> verdicts, int[] counts)
+    {
+        double[] density = [.. verdicts.Select(static verdict => verdict.Density).OrderBy(static value => value)];
+        var builder = new StringBuilder();
+        _ = builder.AppendLine("Прогон " + runAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+            + ", масштаб 1:" + viewScale + ". Цепочек " + verdicts.Count
+            + " (периметр " + verdicts.Count(static verdict => verdict.Chain.IsPerimeter) + "), подписей " + counts[(int)Metric.Labels]
+            + ". ρ: медиана " + Ratio(Percentile(density, 0.5)) + ", p90 " + Ratio(Percentile(density, 0.9))
+            + ", макс " + Ratio(density.Length == 0 ? 0 : density[^1]) + ".");
+        _ = builder.AppendLine();
+        _ = builder.AppendLine("### Что исправить");
+        _ = builder.AppendLine();
+        AppendInstructions(builder, counts, predicate => Examples(verdicts, predicate));
+
+        List<ChainVerdict> flagged = [.. verdicts
+            .Where(static verdict => DimensionAnalysis.Advice(verdict) != "—")
+            .OrderByDescending(static verdict => verdict.Density)];
+        if (flagged.Count > 0)
+        {
+            _ = builder.AppendLine();
+            _ = builder.AppendLine("### Цепочки с замечаниями");
+            _ = builder.AppendLine();
+            MarkdownTable.AppendHeader(
+                builder,
+                "Размер", "Помещение", "S, м²", "L, мм", "ρ", "Рядов нужно / есть / за стеной", "× выносная", "Дубли", "Совет");
+            foreach (ChainVerdict verdict in flagged)
+            {
+                ChainFact chain = verdict.Chain;
+                MarkdownTable.AppendRow(
+                    builder,
+                    chain.DimensionId,
+                    chain.Room,
+                    chain.RoomAreaM2.ToString("0.#", CultureInfo.InvariantCulture),
+                    Math.Round(chain.LengthMm),
+                    Ratio(verdict.Density),
+                    verdict.RowsNeeded + " / " + verdict.RowsFree + " / " + verdict.RowsBeyond,
+                    verdict.WitnessCrossings,
+                    string.Join(", ", verdict.Duplicates.Select(Duplicate)),
+                    DimensionAnalysis.Advice(verdict));
+            }
+        }
+
+        AppendCrowdedRooms(builder, verdicts);
+        return builder.ToString();
+    }
+
+    // Порядок — по влиянию на чертёж. Как исправить — только в инструкции по всем файлам; в секции — ссылка и примеры.
+    private static void AppendInstructions(StringBuilder builder, int[] counts, Func<Func<ChainVerdict, bool>, string>? examples)
+    {
+        int Of(Metric metric) => counts[(int)metric];
+        int stuck = Of(Metric.Crowded) - Of(Metric.MoveOut);
+        (int Count, string Problem, string Fix, string Reference, Func<ChainVerdict, bool> Chains)[] items =
+        [
+            (Of(Metric.Opening) + Of(Metric.Full) + Of(Metric.Partial),
+                "Дубли привязок: " + (Of(Metric.Opening) + Of(Metric.Full) + Of(Metric.Partial))
+                    + " (проём " + Of(Metric.Opening) + ", полных " + Of(Metric.Full) + ", частичных " + Of(Metric.Partial) + ")",
+                "отбирать грани до `NewDimension`: позиция грани — у одной цепочки; проём наружной стены — у периметра, проём общей стены — у помещения больше и свободнее (среднее долей площади и ρ); "
+                    + "поперечная стена через обе линии остаётся у обеих. На 11 Встречные снять предел торцов ±1000 мм, победителя удлинять до забранных граней",
+                "[A]",
+                static verdict => verdict.Duplicates.Any(static duplicate => duplicate.Yields)),
+            (Of(Metric.Over) + Of(Metric.Unresolved),
+                "Текст не помещается: ρ > 1 — " + Of(Metric.Over) + ", не разложено — " + Of(Metric.Unresolved),
+                "сдвиги вдоль линии — PAVA (точный 1D), плотный участок — шахматкой в два ряда; отступ линии = база + нужно рядов × шаг ряда",
+                "[B] [C.3]",
+                static verdict => verdict.Density > 1 || verdict.Chain.Labels.Any(static label => label.Unresolved)),
+            (Of(Metric.MoveOut),
+                "Вынести за стену: " + Of(Metric.MoveOut),
+                "в помещении рядов не хватает, за стеной хватает — линию на сторону общей стены с большим запасом, грани фиксировать до переноса",
+                "[C.1]",
+                static verdict => verdict.MoveOut),
+            (stuck,
+                "Тесно, вынести некуда: " + stuck,
+                "сократить цепочку снятием дублей или делить её",
+                "[A]",
+                static verdict => verdict.Crowded && !verdict.MoveOut),
+            (Of(Metric.WitnessCrossings),
+                "Выносные режут размерные линии: " + Of(Metric.WitnessCrossings),
+                "в полосе короткая цепочка ближе к стене, длинная дальше; треки — алгоритм левого края",
+                "[C.2]",
+                static verdict => verdict.WitnessCrossings > 0),
+            (Of(Metric.Tight),
+                "Тесные параллельные пары: " + Of(Metric.Tight),
+                "шаг треков не меньше 2 × высоты текста",
+                "[C.2]",
+                static verdict => verdict.Tight > 0),
+            (Of(Metric.DimensionCrossings),
+                "Размерные линии пересекаются: " + Of(Metric.DimensionCrossings),
+                "проверить концы после 09 Дотягивание (заход за ось стены) и порядок треков",
+                "[C.2]",
+                static verdict => verdict.DimensionCrossings > 0),
+        ];
+
+        int number = 0;
+        foreach ((int count, string problem, string fix, string reference, Func<ChainVerdict, bool> chains) in items)
+        {
+            if (count <= 0)
+            {
+                continue;
+            }
+
+            number++;
+            _ = builder.AppendLine(examples is null
+                ? number + ". **" + problem + "** — " + fix + " " + reference + "."
+                : number + ". **" + problem + "** → " + reference + "." + examples(chains));
+        }
+
+        if (number == 0)
+        {
+            _ = builder.AppendLine("Замечаний нет.");
+        }
+    }
+
+    private static void AppendCrowdedRooms(StringBuilder builder, IReadOnlyList<ChainVerdict> verdicts)
+    {
+        var rooms = verdicts
+            .Select(static verdict => verdict.Chain)
+            .Where(static chain => !chain.IsPerimeter)
+            .GroupBy(static chain => chain.Room)
+            .Select(static room => new
+            {
+                Name = room.Key,
+                Area = room.First().RoomAreaM2,
+                Chains = room.Count(),
+                Density = Share(room.Sum(static chain => chain.Labels.Sum(static label => label.WidthMm)), room.Sum(static chain => chain.LengthMm)),
+            })
+            .Where(static room => room.Density > 1)
+            .OrderBy(static room => room.Area)
+            .ToList();
+        if (rooms.Count == 0)
+        {
+            return;
+        }
+
+        _ = builder.AppendLine();
+        _ = builder.AppendLine("### Помещения с ρ > 1");
+        _ = builder.AppendLine();
+        MarkdownTable.AppendHeader(builder, "Помещение", "S, м²", "Цепочек", "ρ");
+        foreach (var room in rooms)
+        {
+            MarkdownTable.AppendRow(builder, room.Name, room.Area.ToString("0.#", CultureInfo.InvariantCulture), room.Chains, Ratio(room.Density));
+        }
+    }
+
+    // Пары считаются у обеих цепочек: размер × размер и «тесно» делятся на 2. Дубль уступает одна.
+    private static int[] Count(IReadOnlyList<ChainVerdict> verdicts)
+    {
+        ChainDuplicate[] yielded = [.. verdicts.SelectMany(static verdict => verdict.Duplicates).Where(static duplicate => duplicate.Yields)];
+        LabelFact[] labels = [.. verdicts.SelectMany(static verdict => verdict.Chain.Labels)];
+        int[] counts = new int[SummaryColumns.Length - 2];
+        counts[(int)Metric.Chains] = verdicts.Count;
+        counts[(int)Metric.Labels] = labels.Length;
+        counts[(int)Metric.Over] = verdicts.Count(static verdict => verdict.Density > 1);
+        counts[(int)Metric.Unresolved] = labels.Count(static label => label.Unresolved);
+        counts[(int)Metric.Opening] = yielded.Count(static duplicate => duplicate.Kind == DuplicateKind.Opening);
+        counts[(int)Metric.Full] = yielded.Count(static duplicate => duplicate.Kind == DuplicateKind.Full);
+        counts[(int)Metric.Partial] = yielded.Count(static duplicate => duplicate.Kind == DuplicateKind.Partial);
+        counts[(int)Metric.WitnessCrossings] = verdicts.Sum(static verdict => verdict.WitnessCrossings);
+        counts[(int)Metric.DimensionCrossings] = verdicts.Sum(static verdict => verdict.DimensionCrossings) / 2;
+        counts[(int)Metric.Tight] = verdicts.Sum(static verdict => verdict.Tight) / 2;
+        counts[(int)Metric.Crowded] = verdicts.Count(static verdict => verdict.Crowded);
+        counts[(int)Metric.MoveOut] = verdicts.Count(static verdict => verdict.MoveOut);
+        return counts;
+    }
+
+    private static string Examples(IReadOnlyList<ChainVerdict> verdicts, Func<ChainVerdict, bool> predicate)
+    {
+        long[] ids = [.. verdicts.Where(predicate).OrderByDescending(static verdict => verdict.Density).Take(MaxExamples).Select(static verdict => verdict.Chain.DimensionId)];
+        return ids.Length == 0 ? string.Empty : " Размеры: " + string.Join(", ", ids) + ".";
+    }
+
+    private static string Duplicate(ChainDuplicate duplicate)
+    {
+        string kind = duplicate.Kind switch
+        {
+            DuplicateKind.Full => "полный",
+            DuplicateKind.Opening => "проём",
+            _ => "част.",
+        };
+        return (duplicate.PartnerIsPerimeter ? "П " : string.Empty) + duplicate.PartnerId + " " + kind + "×" + duplicate.Witnesses + (duplicate.Yields ? " ↓" : string.Empty);
+    }
+
+    private static double Share(double part, double whole) => whole <= 0 ? 0 : part / whole;
+
+    private static string Ratio(double value) => value.ToString("0.00", CultureInfo.InvariantCulture);
+
+    // Ближайший ранг по отсортированному массиву.
+    private static double Percentile(double[] sorted, double share)
+        => sorted.Length == 0 ? 0 : sorted[Math.Max(0, (int)Math.Ceiling(share * sorted.Length) - 1)];
+}

@@ -38,12 +38,18 @@ public sealed class StepRow : INotifyPropertyChanged
 
     public bool IsMovable => DimensionSettingsCatalog.IsMovable(Step);
 
+    // Анализ не переставляется, но выключается.
+    public bool CanToggle => IsMovable || Step == DimStep.Analysis;
+
+    // У анализа нет слоя.
+    public bool HasLayer => Step != DimStep.Analysis;
+
     public bool Enabled
     {
         get => _enabled;
         set
         {
-            if (!IsMovable)
+            if (!CanToggle)
             {
                 return;
             }

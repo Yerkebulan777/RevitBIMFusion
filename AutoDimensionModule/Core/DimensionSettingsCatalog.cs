@@ -18,6 +18,7 @@ internal enum DimStep
     Opposite = 11,
     Dimensions = 14,
     Text = 15,
+    Analysis = 16,
 }
 
 /// <summary>Параметр окна настроек: свойство <see cref="DimensionThresholds"/> и шаги, на которые оно влияет.</summary>
@@ -86,6 +87,7 @@ internal static class DimensionSettingsCatalog
             DimStep.Nested => "Вложенные",
             DimStep.Dimensions => "Размеры",
             DimStep.Text => "Эталон",
+            DimStep.Analysis => "Анализ",
             _ => step.ToString(),
         };
 
@@ -105,6 +107,7 @@ internal static class DimensionSettingsCatalog
             DimStep.Nested => "Жадное поглощение. Короткую с нормалью сдвига в ту же сторону поглощает длинная: проекции перекрываются, |Δperp| — зазор вложенной вдоль этой нормали. Итог — середина между осями, длина от крайнего торца до крайнего. Сдвиг вперёд на эту середину, который перескакивает стену, оставляет линию. Вес не влияет. Комнаты и периметр — вместе.",
             DimStep.Dimensions => "Создание размеров: вынос, поиск граней и ElementId.",
             DimStep.Text => "Зелёный контур выбранного эталона в крайнем положении текста, куда он установлен.",
+            DimStep.Analysis => "После раскладки: плотность текста, дубли привязок, пересечения и запас рядов. Линии и размеры не меняет. Секция «файл — вид» в Documents/RevitBIMFusion/AutoDimensionAnalysis.md заменяется при повторном Run.",
             _ => string.Empty,
         };
 

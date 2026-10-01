@@ -88,6 +88,7 @@ public partial class DimensionSettingsWindow : Window
         }
         AddFixed(DimStep.Dimensions, DimensionsSection, settings);
         AddFixed(DimStep.Text, DimensionsSection, settings);
+        _steps.Add(new StepRow(DimStep.Analysis, DimensionsSection) { Enabled = settings.AnalysisEnabled });
         RoomsShownBox.IsChecked = settings.RoomsShown;
     }
 
@@ -262,6 +263,10 @@ public partial class DimensionSettingsWindow : Window
             if (step.IsMovable)
             {
                 settings.Steps.Add(new DimStepState(step.Step, step.Enabled));
+            }
+            else if (step.Step == DimStep.Analysis)
+            {
+                settings.AnalysisEnabled = step.Enabled;
             }
         }
 

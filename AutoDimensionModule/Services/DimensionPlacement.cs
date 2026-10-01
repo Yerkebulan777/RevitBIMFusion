@@ -27,7 +27,8 @@ internal static class DimensionPlacement
 
     private sealed record Batch(IReadOnlyList<PlacementCandidate> Perimeter, IReadOnlyList<PlacementCandidate> Rooms, IReadOnlyList<DimensionPlacementRequest> Requests);
 
-    internal static List<ElementId> CreateDimensionsInOrder(
+    // Созданные размеры и их линии — для шага 16 Анализ.
+    internal static List<(DimLine Source, Dimension Dimension)> CreateDimensionsInOrder(
         View view,
         DimensionTextLayoutSession layout,
         IReadOnlyList<DimLine> perimeterLines,
@@ -47,14 +48,14 @@ internal static class DimensionPlacement
         horizontal.Sort(Denser);
         vertical.Sort(Denser);
 
-        var created = new List<ElementId>();
+        var created = new List<(DimLine Source, Dimension Dimension)>();
         foreach (PlacementCandidate placement in perimeter.Concat(horizontal).Concat(vertical))
         {
             DimensionPlacementRequest request = batch.Requests[placement.RequestIndex];
             if (PlanLineDimensioner.TryCreateDimension(view, request.DimensionLine, placement.References, request.Type) is Dimension dimension)
             {
                 layout.Remember(dimension, request.Layout);
-                created.Add(dimension.Id);
+                created.Add((request.Source, dimension));
                 DimLineJournal.NoteDimension(request.Source, ElementIdHelper.GetRaw(dimension.Id));
             }
         }

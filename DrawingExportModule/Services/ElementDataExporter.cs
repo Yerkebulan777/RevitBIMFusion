@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using CommonUtils.Helpers;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
@@ -128,25 +129,21 @@ internal sealed class ElementDataExporter(ILogger logger)
         _ = sb.AppendLine();
         _ = sb.AppendLine("## Sheets (Project Browser)");
         _ = sb.AppendLine();
-        _ = sb.AppendLine("| # | number | name | group |");
-        _ = sb.AppendLine("|---|---|---|---|");
+        MarkdownTable.AppendHeader(sb, "#", "number", "name", "group");
 
         for (int i = 0; i < sheets.Count; i++)
         {
             SheetModel sheet = sheets[i];
-            _ = sb.AppendLine($"| {i + 1} | {sheet.SheetNumber} | {sheet.SheetName} | {sheet.OrganizationGroupName} |");
+            MarkdownTable.AppendRow(sb, i + 1, sheet.SheetNumber, sheet.SheetName, sheet.OrganizationGroupName);
         }
 
         _ = sb.AppendLine();
-        _ = sb.AppendLine("| category | type | count | parameters |");
-        _ = sb.AppendLine("|---|---|---|---|");
+        MarkdownTable.AppendHeader(sb, "category", "type", "count", "parameters");
 
         foreach (CategoryTypeGroup group in groups)
         {
-            // ponytail: category/type/parameter names with a literal "|" would break the table;
-            // Revit element names practically never contain one, not escaping.
             string parameters = string.Join(", ", group.ParameterNames.OrderBy(p => p, StringComparer.Ordinal));
-            _ = sb.AppendLine($"| {group.Category} | {group.Type} | {group.Count} | {parameters} |");
+            MarkdownTable.AppendRow(sb, group.Category, group.Type, group.Count, parameters);
         }
 
         return sb.ToString();

@@ -121,6 +121,8 @@ public static class PlanDimensionCoordinator
         }
 
         LabelViewApplyResult layoutResult = LabelApply.Summarize([], abortTransaction: false);
+        List<(DimLine Source, Dimension Dimension)> created = [];
+        Dictionary<ElementId, List<LabelFact>> labels = [];
 
         if (TransactionHelper.TryTransactionGroup(doc, "AUTODIM", () =>
             {
@@ -133,7 +135,7 @@ public static class PlanDimensionCoordinator
                         _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.VerticalType);
 
                         var session = new DimensionTextLayoutSession(view.Scale, hosts, lockedOutlines);
-                        _ = DimensionRunProfile.Time(
+                        created = DimensionRunProfile.Time(
                             "PlanLineDimensioner",
                             () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines, geometry));
                         DimensionRunProfile.Time("text.Snapshot", session.Snapshot);
@@ -141,6 +143,7 @@ public static class PlanDimensionCoordinator
                     }));
 
                 LabelLayoutResult solved = DimensionRunProfile.Time("text.Solve", layout.Solve);
+                labels = layout.LabelFacts(solved);
                 layoutResult = DimensionRunProfile.Time(
                     "text.Apply",
                     () => TransactionHelper.CreateTransaction(doc, "Apply Dimension Text", () =>
@@ -155,6 +158,11 @@ public static class PlanDimensionCoordinator
         {
             _ = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
                 DimStyleToggle.SetDimensionsAndRooms(doc, view, algorithm.DimensionsShown, algorithm.RoomsShown));
+            if (algorithm.AnalysisEnabled)
+            {
+                DimensionRunProfile.Time("analysis", () => DimensionAnalysisCollector.Write(view, created, labels));
+            }
+
             return ToDimensionResult(layoutResult);
         }
 
