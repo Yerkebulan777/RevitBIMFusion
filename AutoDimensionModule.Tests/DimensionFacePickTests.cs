@@ -129,6 +129,45 @@ public class DimensionFacePickTests
         Assert.Empty(DimensionFacePick.Select(faces, Gap));
     }
 
+    [Fact]
+    public void WallWithinGapDropsGrid()
+    {
+        DimensionFacePick[] faces =
+        [
+            Face(along: 0, thickness: 200, length: 1000),
+            Grid(along: 25),
+        ];
+
+        Assert.Equal([0], DimensionFacePick.Select(faces, Gap));
+    }
+
+    [Fact]
+    public void GridBeforeWallWithinGapIsDropped()
+    {
+        DimensionFacePick[] faces =
+        [
+            Grid(along: 0),
+            Face(along: 10, thickness: 200, length: 1000),
+        ];
+
+        Assert.Equal([1], DimensionFacePick.Select(faces, Gap));
+    }
+
+    [Fact]
+    public void GridPastGapStaysBesideWall()
+    {
+        DimensionFacePick[] faces =
+        [
+            Face(along: 0, thickness: 200, length: 1000),
+            Grid(along: 26),
+        ];
+
+        Assert.Equal([0, 1], DimensionFacePick.Select(faces, Gap));
+    }
+
     private static DimensionFacePick Face(double along, double thickness, double length, long hostId = 0) =>
         new(thickness, length, along, hostId);
+
+    private static DimensionFacePick Grid(double along) =>
+        new(Thickness: 0, FaceLength: 1000, Along: along, HostId: 9, IsGrid: true);
 }

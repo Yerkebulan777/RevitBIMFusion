@@ -9,7 +9,8 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 // Размерная цепочка по уникальным BoundaryElementId линии. Общего DTO линии нет.
-// До граней: только OST_Walls на GenLevel активного плана (колонны не свидетели).
+// Свидетели: стены OST_Walls на GenLevel и прямые оси Grid, перпендикулярные линии.
+// Колонны не свидетели. Стена ближе NearbyParallelFaceMm к оси снимает ось.
 // Reference грани — секущая Cut Plane по Z; UV-коробка грани в пределах FaceOffsetReachFactor × PerimeterOffsetMm.
 internal static class PlanLineDimensioner
 {
@@ -79,7 +80,6 @@ internal static class PlanLineDimensioner
         public void Dispose() => _options.Dispose();
     }
 
-    // References размера: грани, перпендикулярные линии, у стен Id; из близких параллельных остаётся одна.
     // Тот же набор идёт в NewDimension и в счёт DimLineScore.
     internal static List<Reference> CollectReferences(View view, Line line, IReadOnlyList<long> elementIds, GeometryCache cache)
     {
@@ -107,6 +107,10 @@ internal static class PlanLineDimensioner
             if (element is Wall wall && IsOnPlanLevel(wall, view))
             {
                 AppendWitnesses(wall, line, cache, faces);
+            }
+            else if (element is Grid grid)
+            {
+                AppendGrid(grid, line, view, faces);
             }
         }
 
@@ -254,6 +258,101 @@ internal static class PlanLineDimensioner
         {
             AppendWallFaces(wall, line.Direction, line, cache, faces);
         }
+    }
+
+    // Ось перпендикулярна размерной линии. Положение вдоль — как у грани, в тех же целых мм.
+    private static void AppendGrid(
+        Grid grid,
+        Line line,
+        View view,
+        List<(Reference Reference, DimensionFacePick Pick)> faces)
+    {
+        if (grid.Curve is not Line axis
+            || !axis.IsBound
+            || line.Direction.IsZeroLength()
+            || LineDimensionWitness.Classify(line.Direction, axis.Direction) != LineDimensionWitnessKind.Crossing
+            || !TryGridReference(grid, view, out Reference reference))
+        {
+            return;
+        }
+
+        XYZ origin = line.GetEndPoint(0);
+        XYZ direction = line.Direction.Normalize();
+        double alongMin = double.PositiveInfinity;
+        double alongMax = double.NegativeInfinity;
+        double perpMin = double.PositiveInfinity;
+        double perpMax = double.NegativeInfinity;
+        Accumulate(axis.GetEndPoint(0));
+        Accumulate(axis.GetEndPoint(1));
+
+        double clipLength = line.IsBound ? line.Length : alongMax;
+        if (!DimensionFaceClip.Hits(
+                alongMin,
+                alongMax,
+                perpMin,
+                perpMax,
+                clipLength,
+                UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetMm)))
+        {
+            return;
+        }
+
+        faces.Add((
+            reference,
+            new DimensionFacePick(
+                Thickness: 0,
+                FaceLength: UnitManager.FootToWholeMm(axis.ApproximateLength),
+                Along: UnitManager.FootToWholeMm(DimensionFaceClip.AlongForPick(alongMin, alongMax, clipLength)),
+                HostId: ElementIdHelper.GetRaw(grid.Id),
+                IsGrid: true)));
+
+        void Accumulate(XYZ corner)
+        {
+            XYZ offset = corner - origin;
+            double along = offset.DotProduct(direction);
+            double perp = PlanarMath.CrossZ(offset, direction);
+            alongMin = Math.Min(alongMin, along);
+            alongMax = Math.Max(alongMax, along);
+            perpMin = Math.Min(perpMin, perp);
+            perpMax = Math.Max(perpMax, perp);
+        }
+    }
+
+    private static bool TryGridReference(Grid grid, View view, out Reference reference)
+    {
+        reference = null!;
+        using Options options = new()
+        {
+            ComputeReferences = true,
+            IncludeNonVisibleObjects = true,
+            View = view,
+        };
+
+        GeometryElement? geometry;
+        try
+        {
+            geometry = grid.get_Geometry(options);
+        }
+        catch (Autodesk.Revit.Exceptions.ApplicationException)
+        {
+            return false;
+        }
+
+        if (geometry is null)
+        {
+            return false;
+        }
+
+        foreach (GeometryObject geometryObject in geometry)
+        {
+            if (geometryObject is Line { Reference: { } lineReference })
+            {
+                reference = lineReference;
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void AppendWallFaces(

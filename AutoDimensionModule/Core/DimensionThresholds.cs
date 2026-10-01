@@ -208,7 +208,8 @@ internal static class DimensionThresholds
     // Id: колонна по Outline.Intersects; стена ещё параллельна или перпендикулярна линии.
     public static double DimensionIdOutlineMm { get; set; } = 150.0;
     // Параллельные грани стен с нормалью вдоль размерной линии ближе порога: одна по приоритету
-    // (тоньше; при равной толщине — длиннее грань). Та же стена — ещё выемка
+    // (тоньше; при равной толщине — длиннее грань). Ось Grid в том же зазоре проигрывает стене.
+    // Та же стена — ещё выемка
     // Δalong + NearbyParallelFaceMm < max(Thickness) (тот же порог — запас к неточному Width);
     // два торца одной стены (длина в плане ≤ Thickness + порог) снимаются оба.
     public static double NearbyParallelFaceMm { get; set; } = 25.0;

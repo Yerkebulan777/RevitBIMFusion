@@ -5,12 +5,14 @@ namespace AutoDimensionModule.Services;
 // (maxGap — запас: Width в Revit может не совпасть с гранями).
 // Два торца одной стены (длина в плане ≤ Thickness + maxGap) выемки снимаются оба:
 // оставить один — всё ещё свидетель в цепочке.
+// Ось Grid в том же зазоре проигрывает стене.
 // Чистая геометрия без Revit API — линкуется в net8-тесты.
 internal readonly record struct DimensionFacePick(
     double Thickness,
     double FaceLength,
     double Along,
-    long HostId = 0)
+    long HostId = 0,
+    bool IsGrid = false)
 {
     internal static IReadOnlyList<int> Select(IReadOnlyList<DimensionFacePick> faces, double maxGap)
     {
@@ -68,8 +70,15 @@ internal readonly record struct DimensionFacePick(
     private static bool IsEndFace(DimensionFacePick face, double maxGap) =>
         face.FaceLength <= face.Thickness + maxGap;
 
-    private static bool Beats(DimensionFacePick left, DimensionFacePick right) =>
-        left.Thickness != right.Thickness
+    private static bool Beats(DimensionFacePick left, DimensionFacePick right)
+    {
+        if (left.IsGrid != right.IsGrid)
+        {
+            return !left.IsGrid;
+        }
+
+        return left.Thickness != right.Thickness
             ? left.Thickness < right.Thickness
             : left.FaceLength >= right.FaceLength;
+    }
 }

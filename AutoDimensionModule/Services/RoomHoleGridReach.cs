@@ -8,7 +8,9 @@ namespace AutoDimensionModule.Services;
 // Дотягивание конца: расстояние до оси строго перпендикулярной цели.
 // Стена не тоньше minHalfWidth (ровно порог берётся). В пределе wallMaxReach стена
 // берётся всегда, даже если ось Grid ближе. Расстояние — до оси.
-// Ось Grid — в пределе maxReach, конец на оси. Нет цели — расстояние 0.
+// Ось Grid — в пределе maxReach, конец на оси. Линии хватает одной привязки:
+// одна стена гасит Grid другого конца, две стены остаются, без стены — ближайший Grid.
+// Нет цели — расстояние 0.
 // За ось стены pastWall добавляет вызывающий. Квадрат ElementId — на этом расстоянии, не на конце.
 // Чистая геометрия — файл в net8-тестах.
 internal static class RoomHoleGridReach
@@ -42,6 +44,23 @@ internal static class RoomHoleGridReach
             line, line.AlongMin, line.Direction.Negate(), targets.Walls, targets.Grids, minWallHalfWidth, maxReach, wallMaxReach);
         Reach max = WallOrGridReach(
             line, line.AlongMax, line.Direction, targets.Walls, targets.Grids, minWallHalfWidth, maxReach, wallMaxReach);
+        return KeepEnough(min, max);
+    }
+
+    private static (Reach Min, Reach Max) KeepEnough(Reach min, Reach max)
+    {
+        if (min.Target == ReachTarget.Wall || max.Target == ReachTarget.Wall)
+        {
+            return (
+                min.Target == ReachTarget.Wall ? min : default,
+                max.Target == ReachTarget.Wall ? max : default);
+        }
+
+        if (min.Target == ReachTarget.Grid && max.Target == ReachTarget.Grid)
+        {
+            return min.Distance > max.Distance ? (default, max) : (min, default);
+        }
+
         return (min, max);
     }
 
