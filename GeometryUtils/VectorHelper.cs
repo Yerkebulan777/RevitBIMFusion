@@ -27,6 +27,14 @@ public static class VectorHelper
     // Сонаправленность без встречных — IsAlmostEqualTo, не CrossProduct (тот принимает 180°).
     public static bool AreCoDirectional(XYZ vectorA, XYZ vectorB) => vectorA.IsAlmostEqualTo(vectorB);
 
+    // Нормаль сдвига в плоскости: Z × direction, знак в сторону toward.
+    // toward = 0 оставляет формальный Z × direction. Комната передаёт нормаль в помещение, периметр — наружу здания.
+    public static XYZ ShiftToward(XYZ direction, XYZ toward)
+    {
+        XYZ perpendicular = XYZ.BasisZ.CrossProduct(direction);
+        return perpendicular.DotProduct(toward) < 0 ? perpendicular.Negate() : perpendicular;
+    }
+
     /// <summary>Каноническая форма направления оси в XY: (x,y,0) с x≥0; при x≈0 — y≥0. Оси двунаправленные.</summary>
     public static XYZ CanonicalGridDirection(XYZ dir)
     {

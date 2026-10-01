@@ -140,7 +140,7 @@ internal static class RoomHoleGridReach
 
         for (int index = 1; index < stations; index++)
         {
-            double? hit = NearestAxisHit(line, line.AlongMin + (index * pieceFt), line.Perpendicular, walls);
+            double? hit = NearestAxisHit(line, line.AlongMin + (index * pieceFt), line.ShiftNormal, walls);
             if (hit is null || (nearest is not null && hit >= nearest))
             {
                 continue;

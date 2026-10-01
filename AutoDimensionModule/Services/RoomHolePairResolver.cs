@@ -1,7 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
-using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -107,19 +106,15 @@ internal static class RoomHolePairResolver
         lenDiffMm = 0;
 
         if (!leftInfo.ElementIds.Overlaps(rightInfo.ElementIds)
-            || left.Perpendicular.DotProduct(right.Perpendicular) >= 0
-            || !VectorHelper.IsParallel(left.Direction, right.Direction))
+            || !left.Faces(right)
+            || !left.ParallelTo(right))
         {
             return false;
         }
 
         DimLine longer = leftInfo.LengthMm >= rightInfo.LengthMm ? left : right;
         DimLine other = ReferenceEquals(longer, left) ? right : left;
-
-        (_, _, double projectedPerp) = other.ProjectInto(longer);
-
-        double perpGapFt = Math.Abs(projectedPerp - longer.PerpOffset);
-        perpGapMm = UnitManager.FootToWholeMm(perpGapFt);
+        perpGapMm = other.PerpGapMm(longer);
         lenDiffMm = Math.Abs(leftInfo.LengthMm - rightInfo.LengthMm);
 
         return leftInfo.Dominant.Room.Id == rightInfo.Dominant.Room.Id

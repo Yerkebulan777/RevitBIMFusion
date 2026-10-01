@@ -267,7 +267,7 @@ internal static class PerimeterContour
 
         return new DimLine(
             span.Direction,
-            span.Perpendicular,
+            span.ShiftNormal,
             span.AlongMin,
             span.AlongMax,
             span.PerpOffset,
@@ -293,7 +293,7 @@ internal static class PerimeterContour
         }
     }
 
-    // Perpendicular — наружу здания (PerimeterEdgeOuterFace.OutwardNormal).
+    // Нормаль сдвига — наружу здания (PerimeterEdgeOuterFace.OutwardNormal).
     private static RoomLineCornerJoin.AxisSpan SpanOf(XYZ start, XYZ end, XYZ outward)
     {
         XYZ delta = end - start;
@@ -303,13 +303,7 @@ internal static class PerimeterContour
         }
 
         XYZ direction = delta.Normalize();
-        XYZ perpendicular = PerimeterEdgeOuterFace.OutwardNormal(direction, outward);
-        return new RoomLineCornerJoin.AxisSpan(
-            direction,
-            perpendicular,
-            start.DotProduct(direction),
-            end.DotProduct(direction),
-            start.DotProduct(perpendicular));
+        return RoomLineCornerJoin.Of(start, end, direction, PerimeterEdgeOuterFace.OutwardNormal(direction, outward));
     }
 
     private static bool TryCreateLine(

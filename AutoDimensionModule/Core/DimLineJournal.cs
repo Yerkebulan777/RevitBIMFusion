@@ -12,7 +12,7 @@ namespace AutoDimensionModule.Core;
 // В логе линия названа ElementId своей последней DetailLine; #TraceId остаётся только у нерисованной.
 internal static class DimLineJournal
 {
-    // Сторона цветной линии на снимке не читается. Штрих от середины — по Perpendicular,
+    // Сторона цветной линии на снимке не читается. Штрих от середины — по нормали сдвига,
     // от измеряемой грани к размерной линии.
     private const double DirectionMarkMm = 50;
     private static int _nextId = 1;
@@ -296,14 +296,14 @@ internal static class DimLineJournal
         OverrideGraphicSettings paint,
         Element lineStyle)
     {
-        XYZ normal = line.Perpendicular;
-        if (normal.IsZeroLength())
+        XYZ shiftNormal = line.ShiftNormal;
+        if (shiftNormal.IsZeroLength())
         {
             return;
         }
 
         XYZ middle = (geometry.GetEndPoint(0) + geometry.GetEndPoint(1)) * 0.5;
-        XYZ tip = middle + (normal.Normalize() * UnitManager.MmToFoot(DirectionMarkMm));
+        XYZ tip = middle + (shiftNormal.Normalize() * UnitManager.MmToFoot(DirectionMarkMm));
         _ = DebugLineHelper.TryDraw(doc, view, Line.CreateBound(middle, tip), paint, lineStyle);
     }
 
@@ -314,7 +314,7 @@ internal static class DimLineJournal
 
     private static string Format(DimLine line, string style, string change)
         => "#" + line.TraceId + " " + style + change + " "
-            + DimLineLogText.Pose(line.Direction, line.Perpendicular, line.AlongMin, line.AlongMax, line.PerpOffset);
+            + DimLineLogText.Pose(line.Direction, line.ShiftNormal, line.AlongMin, line.AlongMax, line.PerpOffset);
 
     // Пусто — линия не изменилась. Склейка перечисляет исходные линии прошлых снимков, минуя промежуточные.
     private static string Change(DimLine line, HashSet<int> absorbed)

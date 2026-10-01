@@ -9,7 +9,7 @@ namespace AutoDimensionModule.Services;
 // самой крайней наружу параллельной стены не тоньше порога (тоньше — обшивка и грань не задаёт)
 // и не короче порога длины (все короче — самой длинной).
 // Затем углы дотягиваются до точки пересечения. Знак «наружу» — flood-grid, fallback — центроид;
-// он же задаёт знак DimLine.Perpendicular (OutwardNormal): отступ 02, штрих снимка и сдвиг текста.
+// он же задаёт знак нормали сдвига (OutwardNormal): отступ 02, штрих снимка и сдвиг текста.
 internal static class PerimeterEdgeOuterFace
 {
     private const double Tolerance = 1e-9;
@@ -167,13 +167,9 @@ internal static class PerimeterEdgeOuterFace
         return maxPerpendicularGap + floodGrid.ProbeOffset(maxHalfWidth);
     }
 
-    // Perpendicular стороны периметра — от грани к размерной линии, т. е. наружу здания.
+    // Нормаль сдвига стороны периметра — от грани к размерной линии, то есть наружу здания.
     // Только знак берётся из outward: вектор остаётся точно Z × direction или обратным ему.
-    internal static XYZ OutwardNormal(XYZ direction, XYZ outward)
-    {
-        XYZ perpendicular = XYZ.BasisZ.CrossProduct(direction);
-        return perpendicular.DotProduct(outward) < 0 ? perpendicular.Negate() : perpendicular;
-    }
+    internal static XYZ OutwardNormal(XYZ direction, XYZ outward) => VectorHelper.ShiftToward(direction, outward);
 
     // Сетка не решила (нет сетки или голоса поровну) — центроид; он верен только для выпуклого
     // контура: на уступе фасада знак переворачивается.

@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -44,8 +45,8 @@ internal static class RoomOffsetLineBuilder
     {
         double maxIsoperimetricAreaFtSq = line.Rooms.Max(static room => room.IsoperimetricAreaFtSq);
         double isoperimetricAreaM2 = UnitManager.FootSqToMeterSq(maxIsoperimetricAreaFtSq);
-        XYZ normal = line.Perpendicular;
-        return DimensionThresholds.ResolveRoomOffsetMm(normal.X, normal.Y)
+        XYZ shiftNormal = line.ShiftNormal;
+        return DimensionThresholds.ResolveRoomOffsetMm(shiftNormal.X, shiftNormal.Y)
             + DimensionThresholds.ResolveRoomOffsetGapCorrectionMm(isoperimetricAreaM2, line.WallGapMm);
     }
 
@@ -77,25 +78,15 @@ internal static class RoomOffsetLineBuilder
             direction = direction.Negate();
         }
 
-        XYZ perpendicular = XYZ.BasisZ.CrossProduct(direction);
-        double hintAlongPerp = hint.DotProduct(perpendicular);
-        if (hintAlongPerp < 0)
-        {
-            perpendicular = perpendicular.Negate();
-        }
-
-        double alongStart = start.DotProduct(direction);
-        double alongEnd = end.DotProduct(direction);
-        XYZ midPoint = finish.Evaluate(0.5, true);
-        XYZ mid = new(midPoint.X, midPoint.Y, cutZ);
-        double perpOffset = mid.DotProduct(perpendicular);
+        XYZ shiftNormal = VectorHelper.ShiftToward(direction, hint);
+        RoomLineCornerJoin.AxisSpan span = RoomLineCornerJoin.Of(start, end, direction, shiftNormal);
 
         return new DimLine(
-            direction,
-            perpendicular,
-            Math.Min(alongStart, alongEnd),
-            Math.Max(alongStart, alongEnd),
-            perpOffset,
+            span.Direction,
+            span.ShiftNormal,
+            span.AlongMin,
+            span.AlongMax,
+            span.PerpOffset,
             pieces)
         {
             Weight = BestWeight(pieces),

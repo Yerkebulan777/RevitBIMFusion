@@ -5,6 +5,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
+// Perpendicular сюда приходит как нормаль сдвига размерной линии.
 internal readonly record struct TextLayoutChainAxes(XYZ Along, XYZ Perpendicular);
 
 internal readonly record struct DimensionPlacementRequest(
@@ -105,7 +106,7 @@ internal static class DimensionPlacement
             geometry,
             bound,
             ForDirection(direction),
-            new TextLayoutChainAxes(direction, line.Perpendicular),
+            new TextLayoutChainAxes(direction, line.ShiftNormal),
             WithOverhang(geometry),
             line));
     }

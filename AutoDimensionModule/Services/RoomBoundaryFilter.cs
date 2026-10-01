@@ -1,7 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
-using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -53,7 +52,7 @@ internal static class RoomBoundaryFilter
         return Kept(facts, drop);
     }
 
-    // Ось — самая дальняя по нормали рамы. Склейка только при WallGapMm новой оси ≥ MergeMinWallGapMm.
+    // Ось — самая дальняя вдоль нормали сдвига рамы. Склейка только при WallGapMm новой оси ≥ MergeMinWallGapMm.
     private static List<DimLine> MergeOppositeContinuations(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
         => RoomLineMerger.MergeGreedy(
             lines,
@@ -68,22 +67,12 @@ internal static class RoomBoundaryFilter
     {
         DimLine frame = pair.Frame;
         DimLine item = pair.Item;
-        if (frame.Weight == BoundaryWeight.Invisible
-            || item.Weight == BoundaryWeight.Invisible
-            || !VectorHelper.IsParallel(frame.Direction, item.Direction)
-            || item.Perpendicular.DotProduct(frame.Perpendicular) >= 0)
-        {
-            return false;
-        }
-
-        double perpGapMm = UnitManager.FootToWholeMm(Math.Abs(frame.PerpOffset - pair.ItemPerpOffset));
-        return perpGapMm < DimensionThresholds.OppositeCollinearPerpMm
-            && SegmentMergePredicate.ContinuesAlong(
-                frame.AlongMin,
-                frame.AlongMax,
-                pair.ItemAlongMin,
-                pair.ItemAlongMax,
-                OppositeAlongGapFt(frame, item));
+        return frame.Weight != BoundaryWeight.Invisible
+            && item.Weight != BoundaryWeight.Invisible
+            && frame.ParallelTo(item)
+            && pair.Faces
+            && pair.PerpGapMm < DimensionThresholds.OppositeCollinearPerpMm
+            && pair.ContinuesAlong(OppositeAlongGapFt(frame, item));
     }
 
     // RoomHole продолжает прямую с зазором OppositeHoleAlongGapMm.
@@ -190,7 +179,7 @@ internal static class RoomBoundaryFilter
                 }
 
                 LineFacts sibling = facts[siblingIndex];
-                if (sibling.Line.Perpendicular.DotProduct(line.Line.Perpendicular) >= 0
+                if (!sibling.Line.Faces(line.Line)
                     || sibling.RoomId == line.RoomId
                     || !IsNear(sibling.Line, line.Line)
                     || !CoversAlong(sibling.Line, line.Line))
@@ -265,8 +254,7 @@ internal static class RoomBoundaryFilter
 
             DimLine lineGeom = line.Line;
             DimLine coverGeom = facts[coverIndexValue].Line;
-            if (!VectorHelper.IsParallel(lineGeom.Direction, coverGeom.Direction)
-                || coverGeom.Perpendicular.DotProduct(lineGeom.Perpendicular) >= 0)
+            if (!lineGeom.ParallelTo(coverGeom) || !coverGeom.Faces(lineGeom))
             {
                 return true;
             }
@@ -286,8 +274,7 @@ internal static class RoomBoundaryFilter
 
     // Встречная пара Opposite: зазор поперёк оси меньше OppositePairMaxPerpMm.
     private static bool IsNear(DimLine other, DimLine line)
-        => UnitManager.FootToWholeMm(Math.Abs(line.ProjectInto(other).PerpOffset - other.PerpOffset))
-            < DimensionThresholds.OppositePairMaxPerpMm;
+        => line.PerpGapMm(other) < DimensionThresholds.OppositePairMaxPerpMm;
 
     // Ничья — строка с большим TraceId, чтобы пара не журналировалась дважды.
     private static bool SiblingWins(LineFacts sibling, LineFacts line)

@@ -49,11 +49,11 @@ public class PerimeterEdgeOuterFaceTests
         Assert.Equal(-1, shifted.Outward.Y, 3);
     }
 
-    // Z × (+X) = +Y. Наружу -Y — Perpendicular разворачивается наружу здания.
+    // Z × (+X) = +Y. Наружу -Y — нормаль сдвига (OutwardNormal) разворачивается наружу здания.
     [Fact]
     public void OutwardNormalFlipsWhenFormalNormalPointsInward()
     {
-        XYZ outward = PerimeterEdgeOuterFace.OutwardNormal(new XYZ(1, 0, 0), new XYZ(0, -1, 0));
+        XYZ outward = VectorHelper.ShiftToward(new XYZ(1, 0, 0), new XYZ(0, -1, 0));
 
         Assert.Equal(0, outward.X, 9);
         Assert.Equal(-1, outward.Y, 9);
@@ -63,7 +63,7 @@ public class PerimeterEdgeOuterFaceTests
     [Fact]
     public void OutwardNormalKeepsFormalNormalWhenItPointsOutward()
     {
-        XYZ outward = PerimeterEdgeOuterFace.OutwardNormal(new XYZ(0, 1, 0), new XYZ(-1, 0, 0));
+        XYZ outward = VectorHelper.ShiftToward(new XYZ(0, 1, 0), new XYZ(-1, 0, 0));
 
         Assert.Equal(-1, outward.X, 9);
         Assert.Equal(0, outward.Y, 9);
@@ -73,7 +73,7 @@ public class PerimeterEdgeOuterFaceTests
     [Fact]
     public void OutwardNormalWithoutOutwardIsFormalNormal()
     {
-        XYZ outward = PerimeterEdgeOuterFace.OutwardNormal(new XYZ(1, 0, 0), XYZ.Zero);
+        XYZ outward = VectorHelper.ShiftToward(new XYZ(1, 0, 0), XYZ.Zero);
 
         Assert.Equal(0, outward.X, 9);
         Assert.Equal(1, outward.Y, 9);

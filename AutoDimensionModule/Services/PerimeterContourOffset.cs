@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class PerimeterContourOffset
 {
-    // Сторона отступа — по Perpendicular контура 01 (наружу здания, знак от PerimeterEdgeOuterFace):
+    // Сторона отступа — по нормали сдвига контура 01 (наружу здания, знак от PerimeterEdgeOuterFace):
     // одно решение «наружу» на грань, отступ, штрих снимка и сдвиг текста.
     internal static IReadOnlyList<DimLine> Apply(IReadOnlyList<DimLine> contourLines)
     {
@@ -22,7 +22,7 @@ internal static class PerimeterContourOffset
         foreach (DimLine source in contourLines)
         {
             Line geometry = source.RequireGeometry();
-            XYZ shift = source.Perpendicular * offsetDistance;
+            XYZ shift = source.ShiftNormal * offsetDistance;
             result.Add(OnLine(source, Line.CreateBound(geometry.GetEndPoint(0) + shift, geometry.GetEndPoint(1) + shift)));
         }
 
@@ -30,15 +30,19 @@ internal static class PerimeterContourOffset
     }
 
     // Ось DimLine после отступа — та же прямая, что Geometry. Id уже снят с грани до отступа.
-    // Базис источника сохраняется: сдвиг поперечный, Perpendicular по-прежнему наружу здания.
+    // Базис источника сохраняется: сдвиг поперечный, нормаль сдвига по-прежнему наружу здания.
     private static DimLine OnLine(DimLine source, Line line)
     {
-        XYZ start = line.GetEndPoint(0);
+        RoomLineCornerJoin.AxisSpan span = RoomLineCornerJoin.Of(
+            line.GetEndPoint(0),
+            line.GetEndPoint(1),
+            source.Direction,
+            source.ShiftNormal);
         return source with
         {
-            AlongMin = start.DotProduct(source.Direction),
-            AlongMax = line.GetEndPoint(1).DotProduct(source.Direction),
-            PerpOffset = start.DotProduct(source.Perpendicular),
+            AlongMin = span.AlongMin,
+            AlongMax = span.AlongMax,
+            PerpOffset = span.PerpOffset,
             Geometry = line,
         };
     }

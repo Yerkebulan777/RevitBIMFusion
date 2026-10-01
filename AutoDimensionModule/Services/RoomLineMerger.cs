@@ -25,7 +25,7 @@ internal static class RoomLineMerger
     }
 
     // Invisible в склейку не входят и возвращаются как были.
-    // Ось склейки — самая дальняя по нормали; пара склеивается, только если WallGapMm новой оси ≥ MergeMinWallGapMm.
+    // Ось склейки — самая дальняя вдоль нормали сдвига; пара склеивается, только если WallGapMm новой оси ≥ MergeMinWallGapMm.
     public static List<DimLine> Merge(IReadOnlyList<DimLine> rawLines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(rawLines);
@@ -142,20 +142,27 @@ internal static class RoomLineMerger
         public double FarthestPerpOffset => Math.Max(Frame.PerpOffset, ItemPerpOffset);
 
         public RoomLineCornerJoin.AxisSpan SpanAt(double perpOffset)
-            => new(Frame.Direction, Frame.Perpendicular, AlongMin, AlongMax, perpOffset);
+            => new(Frame.Direction, Frame.ShiftNormal, AlongMin, AlongMax, perpOffset);
 
-        // Item в базисе рамы: у встречных (10) её собственная нормаль смотрит назад.
+        // Item в базисе рамы: у встречных (10) её нормаль сдвига смотрит назад.
         public RoomLineCornerJoin.AxisSpan ItemSpan
-            => new(Frame.Direction, Frame.Perpendicular, ItemAlongMin, ItemAlongMax, ItemPerpOffset);
+            => new(Frame.Direction, Frame.ShiftNormal, ItemAlongMin, ItemAlongMax, ItemPerpOffset);
 
-        // Параллельны, нормали в одну сторону, |Δperp| ≤ perpMaxFt. Общая проверка 05 и 09; вдоль — у вызывающего.
+        // Параллельны, нормали сдвига в одну сторону, |Δperp| ≤ perpMaxFt. Общая проверка 05, 07 и 08; вдоль — у вызывающего.
         public bool IsCoaxial(double perpMaxFt)
-            => VectorHelper.IsParallel(Frame.Direction, Item.Direction)
-                && VectorHelper.AreCoDirectional(Frame.Perpendicular, Item.Perpendicular)
+            => Frame.ParallelTo(Item)
+                && Frame.SameShift(Item)
                 && SegmentMergePredicate.WithinPerpGap(Frame.PerpOffset, ItemPerpOffset, perpMaxFt);
+
+        public bool Faces => Item.Faces(Frame);
+
+        public double PerpGapMm => UnitManager.FootToWholeMm(Math.Abs(Frame.PerpOffset - ItemPerpOffset));
 
         public bool AlongConnected(double gapFt)
             => SegmentMergePredicate.AlongConnected(Frame.AlongMin, Frame.AlongMax, ItemAlongMin, ItemAlongMax, gapFt);
+
+        public bool ContinuesAlong(double gapFt)
+            => SegmentMergePredicate.ContinuesAlong(Frame.AlongMin, Frame.AlongMax, ItemAlongMin, ItemAlongMax, gapFt);
 
         public static MergeFrame Of(DimLine left, DimLine right)
         {
@@ -167,7 +174,7 @@ internal static class RoomLineMerger
 
     // 07 Слияние: Δperp по весу (разный вес — среднее). Одно помещение — плюс SameRoomMergePerpExtraMm.
     // Вдоль — перекрытие (зазор < 0) или зазор ≤ CollinearGapMm, вес не влияет.
-    // Нормали в одну сторону проверяет IsCoaxial.
+    // Нормали сдвига в одну сторону проверяет IsCoaxial.
     private static bool IsMergePair(MergeFrame pair)
     {
         double perpMm = BoundaryWeightExtensions.MergePerpGapMm(pair.Frame.Weight, pair.Item.Weight);
@@ -209,14 +216,14 @@ internal static class RoomLineMerger
             : null;
     }
 
-    // Слияние: ось — самая дальняя по нормали.
+    // Слияние: ось — самая дальняя вдоль нормали сдвига.
     private static DimLine? TryMergeCross(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
         return IsMergePair(pair) ? TryBuildAwayFromWall(pair, pair.FarthestPerpOffset, walls) : null;
     }
 
-    // Встречные продолжения: ось — самая дальняя по нормали рамы. Предикат пары — у вызывающего.
+    // Встречные продолжения: ось — самая дальняя вдоль нормали сдвига рамы. Предикат пары — у вызывающего.
     internal static DimLine? TryMergeFarthest(MergeFrame pair, IReadOnlyList<RoomHoleGridReach.Axis> walls)
         => TryBuildAwayFromWall(pair, pair.FarthestPerpOffset, walls);
 
@@ -267,7 +274,7 @@ internal static class RoomLineMerger
         segments.AddRange(frame.Segments);
         segments.AddRange(item.Segments);
         DimLine[] lines = [frame, item];
-        return new DimLine(frame.Direction, frame.Perpendicular, alongMin, alongMax, perpOffset, segments)
+        return new DimLine(frame.Direction, frame.ShiftNormal, alongMin, alongMax, perpOffset, segments)
         {
             Weight = frame.Weight.Combine(item.Weight),
             DimensionElementIds = DimLine.UnionDimensionElementIds(lines),

@@ -184,7 +184,7 @@ internal static class DimensionThresholds
     public static double DimLineScoreTieShare { get; set; } = 0.02;
     // 10: зазор поперёк оси у любой встречной пары (общая стена и покрывающая).
     public static double OppositePairMaxPerpMm { get; set; } = 1500.0;
-    // 10: встречные, которые продолжают прямую. Ближе порога поперёк — одна ось, самая дальняя по нормали.
+    // 10: встречные, которые продолжают прямую. Ближе порога поперёк — одна ось, самая дальняя вдоль нормали сдвига.
     public static double OppositeCollinearPerpMm { get; set; } = 150.0;
     // Только 10: RoomHole продолжает прямую с зазором CollinearGapMm × 3.
     public static double OppositeHoleAlongGapMm => CollinearGapMm * 3;

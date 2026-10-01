@@ -11,12 +11,13 @@ internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFt
 
 internal sealed record RoomBoundarySegment(RoomRef Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment, string WeightWhy = "");
 
-// Perpendicular — от измеряемой грани к размерной линии: у помещения — в комнату (RoomOffsetLineBuilder),
-// у периметра — наружу здания (знак от PerimeterEdgeOuterFace). Отступ, штрих снимка и текст — по нему;
-// PerpOffset растёт от грани, «самая дальняя по нормали» — дальше от грани у обоих.
+// Нормаль сдвига — направление, вдоль которого линия отодвигается от грани.
+// У помещения — в комнату (RoomOffsetLineBuilder), у периметра — наружу здания
+// (знак от PerimeterEdgeOuterFace). PerpOffset растёт вдоль неё. Штрих снимка — по ней.
+// «В одну сторону» — векторы совпадают. «Самая дальняя» — больший PerpOffset.
 internal sealed record DimLine(
     XYZ Direction,
-    XYZ Perpendicular,
+    XYZ ShiftNormal,
     double AlongMin,
     double AlongMax,
     double PerpOffset,
@@ -128,12 +129,26 @@ internal sealed record DimLine(
         }
     }
 
-    internal RoomLineCornerJoin.AxisSpan Span => new(Direction, Perpendicular, AlongMin, AlongMax, PerpOffset);
+    internal RoomLineCornerJoin.AxisSpan Span => new(Direction, ShiftNormal, AlongMin, AlongMax, PerpOffset);
 
     // Ось этой линии в базисе frame: along-интервал и поперечный отступ.
     internal (double AlongMin, double AlongMax, double PerpOffset) ProjectInto(DimLine frame)
         => SegmentMergePredicate.ProjectInto(
-            frame.Direction, frame.Perpendicular, Direction, Perpendicular, AlongMin, AlongMax, PerpOffset);
+            frame.Direction, frame.ShiftNormal, Direction, ShiftNormal, AlongMin, AlongMax, PerpOffset);
+
+    internal bool ParallelTo(DimLine other) => VectorHelper.IsParallel(Direction, other.Direction);
+
+    internal bool SameShift(DimLine other) => VectorHelper.AreCoDirectional(ShiftNormal, other.ShiftNormal);
+
+    // Нормали сдвига смотрят друг на друга. Ноль и совпадение — не пара.
+    internal bool Faces(DimLine other) => ShiftNormal.DotProduct(other.ShiftNormal) < 0;
+
+    // |Δperp| в базисе frame, целые мм. Рама задаёт, кто проецируется: у склейки — короткая в длинную, у покрывающей — внутренняя в неё.
+    internal double PerpGapMm(DimLine frame)
+    {
+        (_, _, double projected) = ProjectInto(frame);
+        return UnitManager.FootToWholeMm(Math.Abs(projected - frame.PerpOffset));
+    }
 
     internal DimLine WithAdoptedBoundaryElementIds(HashSet<ElementId> otherIds, string why)
     {
@@ -215,7 +230,7 @@ internal sealed record DimLine(
     internal Line? RebuildGeometry(double alongMin, double alongMax, double perpOffset)
         => Geometry is not Line geometry
             ? null
-            : CanonicalLineBuilder.Build(Direction, Perpendicular, alongMin, alongMax, perpOffset, geometry.GetEndPoint(0).Z);
+            : CanonicalLineBuilder.Build(Direction, ShiftNormal, alongMin, alongMax, perpOffset, geometry.GetEndPoint(0).Z);
 
     // References — число граней-свидетелей размера этой линии (PlanLineDimensioner.CollectReferences).
     internal DimLineScore ScoreOf(int references) => new(
@@ -233,7 +248,7 @@ internal sealed record DimLine(
         double span = Length;
         return span < 1e-9
             ? null
-            : CanonicalLineBuilder.Build(Direction, Perpendicular, AlongMin, AlongMax, PerpOffset, cutZ);
+            : CanonicalLineBuilder.Build(Direction, ShiftNormal, AlongMin, AlongMax, PerpOffset, cutZ);
     }
 
     // При равной длине — первый сегмент.

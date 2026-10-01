@@ -82,7 +82,7 @@ internal static class RoomLineWallExtender
                 ? null
                 : CanonicalLineBuilder.Build(
                     line.Direction,
-                    line.Perpendicular,
+                    line.ShiftNormal,
                     alongMin,
                     alongMax,
                     line.PerpOffset,
