@@ -26,7 +26,7 @@ internal sealed class PlanHostSnapshot
 
     private readonly PlanXyIndex _index;
     private readonly View _view;
-    private readonly LabelQuad?[] _footprints;
+    private readonly LabelQuad[]?[] _footprints;
 
     private PlanHostSnapshot(IReadOnlyList<Host> hosts, double cutElevation, PlanXyIndex index, View view)
     {
@@ -34,7 +34,7 @@ internal sealed class PlanHostSnapshot
         CutElevation = cutElevation;
         _index = index;
         _view = view;
-        _footprints = new LabelQuad?[hosts.Count];
+        _footprints = new LabelQuad[hosts.Count][];
     }
 
     internal IReadOnlyList<Host> Hosts { get; }
@@ -137,12 +137,107 @@ internal sealed class PlanHostSnapshot
                 continue;
             }
 
-            // Рамка по геометрии вида — один раз на хост, только для препятствий раскладки.
-            _footprints[i] ??= Footprint(host, _view);
-            quads.Add(_footprints[i]!.Value);
+            // Рамки по геометрии вида — один раз на хост, только для препятствий раскладки.
+            _footprints[i] ??= Footprints(host);
+            quads.AddRange(_footprints[i]!);
         }
 
         return quads;
+    }
+
+    // Стена: рамка на каждый непрерывный участок сечения на CutZ — проём в сечении не препятствие.
+    // Не режется плоскостью (ниже/выше CutZ) или не прямая — одна рамка по виду.
+    private LabelQuad[] Footprints(Host host)
+    {
+        if (host.IsWall && host.LocationCurve is Line line && _view.Document.GetElement(host.Id) is Wall wall)
+        {
+            LabelQuad[] section = SectionQuads(wall, line);
+            if (section.Length > 0)
+            {
+                return section;
+            }
+        }
+
+        return [Footprint(host, _view)];
+    }
+
+    // Боковые грани (нормаль ⟂ оси стены) триангулируются и режутся плоскостью CutZ: отрезки на оси — интервалы
+    // стены на CutZ. Без булевых операций; проём — разрыв между интервалами. Поперёк — габарит боковых граней.
+    private LabelQuad[] SectionQuads(Wall wall, Line line)
+    {
+        const double gap = 0.005;
+        XYZ planar = new(line.Direction.X, line.Direction.Y, 0);
+        if (planar.GetLength() < 1e-9)
+        {
+            return [];
+        }
+
+        XYZ axis = planar.Normalize();
+        XYZ up = new(-axis.Y, axis.X, 0);
+        var spans = new List<(double A, double B)>();
+        double minUp = double.PositiveInfinity;
+        double maxUp = double.NegativeInfinity;
+        using GeometryElement? geometry = wall.get_Geometry(new Options());
+        foreach (Solid solid in geometry?.OfType<Solid>() ?? [])
+        {
+            foreach (Face face in solid.Faces)
+            {
+                if (face is not PlanarFace { FaceNormal: { } normal }
+                    || Math.Abs(normal.Z) > 1e-6
+                    || Math.Abs(normal.DotProduct(axis)) > 1e-3)
+                {
+                    continue;
+                }
+
+                using Mesh mesh = face.Triangulate();
+                for (int t = 0; t < mesh.NumTriangles; t++)
+                {
+                    MeshTriangle triangle = mesh.get_Triangle(t);
+                    double minAlong = double.PositiveInfinity;
+                    double maxAlong = double.NegativeInfinity;
+                    for (int i = 0; i < 3; i++)
+                    {
+                        XYZ p = triangle.get_Vertex(i);
+                        XYZ q = triangle.get_Vertex((i + 1) % 3);
+                        double dp = p.Z - CutElevation;
+                        double dq = q.Z - CutElevation;
+                        if (dp * dq > 0 || dp == dq)
+                        {
+                            continue;
+                        }
+
+                        XYZ hit = p + ((q - p) * (dp / (dp - dq)));
+                        double along = hit.DotProduct(axis);
+                        minAlong = Math.Min(minAlong, along);
+                        maxAlong = Math.Max(maxAlong, along);
+                        double across = hit.DotProduct(up);
+                        minUp = Math.Min(minUp, across);
+                        maxUp = Math.Max(maxUp, across);
+                    }
+
+                    if (maxAlong - minAlong > 1e-6)
+                    {
+                        spans.Add((minAlong, maxAlong));
+                    }
+                }
+            }
+        }
+
+        spans.Sort();
+        var quads = new List<LabelQuad>();
+        for (int i = 0; i < spans.Count;)
+        {
+            (double from, double to) = spans[i++];
+            while (i < spans.Count && spans[i].A <= to + gap)
+            {
+                to = Math.Max(to, spans[i++].B);
+            }
+
+            XYZ center = (axis * ((from + to) / 2)) + (up * ((minUp + maxUp) / 2));
+            quads.Add(new LabelQuad(new LabelPoint(center.X, center.Y), new LabelPoint(axis.X, axis.Y), (to - from) / 2, (maxUp - minUp) / 2));
+        }
+
+        return [.. quads];
     }
 
     // Осевые — AABB сечения. Повёрнутые — рамка по своей оси: AABB диагонали занял бы угол плана.
