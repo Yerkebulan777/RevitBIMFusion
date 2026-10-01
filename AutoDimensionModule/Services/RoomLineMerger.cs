@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
@@ -147,7 +148,8 @@ internal static class RoomLineMerger
         // Параллельны, нормали сдвига в одну сторону, |Δperp| ≤ perpMaxFt. Вдоль проверяет вызывающий.
         public bool SameShiftWithin(double perpMaxFt)
             => VectorHelper.IsParallel(Frame.Direction, Item.Direction)
-                && VectorHelper.AreCoDirectional(Frame.ShiftNormal, Item.ShiftNormal)
+                && VectorHelper.IsParallel(Frame.ShiftNormal, Item.ShiftNormal)
+                && Frame.ShiftNormal.DotProduct(Item.ShiftNormal) > 0
                 && SegmentMergePredicate.WithinPerpGap(Frame.PerpOffset, ItemPerpOffset, perpMaxFt);
 
         public bool AlongConnected(double gapFt)
@@ -248,21 +250,32 @@ internal static class RoomLineMerger
     internal static bool ShiftAllowed(double shiftFt, int wallGapMm, double marginMm)
         => UnitManager.FootToWholeMm(shiftFt) <= wallGapMm - marginMm;
 
+    // Направление — биссектриса. Отрезок прежней оси переносится в этот базис, положение середины сохраняется.
     private static DimLine Build(MergeFrame pair, double perpOffset)
     {
         DimLine frame = pair.Frame;
         DimLine item = pair.Item;
-        double alongMin = pair.AlongMin;
-        double alongMax = pair.AlongMax;
+        XYZ direction = VectorHelper.MeanDirection(frame.Direction, item.Direction);
+        XYZ shiftNormal = VectorHelper.ShiftToward(direction, frame.ShiftNormal);
+        (double alongMin, double alongMax, double perp) = SegmentMergePredicate.ProjectInto(
+            direction,
+            shiftNormal,
+            frame.Direction,
+            frame.ShiftNormal,
+            pair.AlongMin,
+            pair.AlongMax,
+            perpOffset);
         var segments = new List<RoomBoundarySegment>(frame.Segments.Count + item.Segments.Count);
         segments.AddRange(frame.Segments);
         segments.AddRange(item.Segments);
         DimLine[] lines = [frame, item];
-        return new DimLine(frame.Direction, frame.ShiftNormal, alongMin, alongMax, perpOffset, segments)
+        return new DimLine(direction, shiftNormal, alongMin, alongMax, perp, segments)
         {
             Weight = frame.Weight.Combine(item.Weight),
             DimensionElementIds = DimLine.UnionDimensionElementIds(lines),
-            Geometry = segments.Count == 0 ? frame.RebuildGeometry(alongMin, alongMax, perpOffset) : null,
+            Geometry = segments.Count == 0 && frame.Geometry is Line geometry
+                ? CanonicalLineBuilder.Build(direction, shiftNormal, alongMin, alongMax, perp, geometry.GetEndPoint(0).Z)
+                : null,
             TraceId = DimLineJournal.NextId(frame.TraceId, item.TraceId),
             AdoptedBoundaryElementIds = DimLine.UnionAdoptedAndDimensionIds(lines),
             AdoptedWhy = DimLine.UnionAdoptedWhy(lines),

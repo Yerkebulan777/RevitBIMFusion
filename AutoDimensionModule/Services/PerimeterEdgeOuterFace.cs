@@ -89,7 +89,7 @@ internal static class PerimeterEdgeOuterFace
         XYZ perpendicular = XYZ.BasisZ.CrossProduct(direction);
         XYZ outward = ResolveOutward(edge.Start, edge.End, perpendicular, side);
         List<PackLayer> pack = [.. walls.Where(wall =>
-            SegmentMergePredicate.AreParallel(direction, wall.Direction)
+            VectorHelper.IsParallel(direction, wall.Direction)
             && Overlaps(edge.Start, edge.End, direction, wall, maxPerpendicularGap))];
 
         // Пробник видит только ближайший слой: остальные Id стороны — отсюда.

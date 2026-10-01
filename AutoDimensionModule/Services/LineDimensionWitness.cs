@@ -10,7 +10,7 @@ internal enum LineDimensionWitnessKind
     Skew,
 }
 
-// Ось элемента относительно размерной линии: тот же AlmostEqualTolerance, что у сбора Id.
+// Ось элемента относительно размерной линии: угол Revit, 0.1°.
 internal static class LineDimensionWitness
 {
     internal static LineDimensionWitnessKind Classify(XYZ lineDirection, XYZ wallDirection)
@@ -22,25 +22,11 @@ internal static class LineDimensionWitness
 
         XYZ line = lineDirection.Normalize();
         XYZ wall = wallDirection.Normalize();
-        double sin = Math.Abs(line.CrossProduct(wall).Z);
-        double cos = Math.Abs(line.DotProduct(wall));
-        return sin < SegmentMergePredicate.AlmostEqualTolerance
+        return VectorHelper.IsParallel(line, wall)
             ? LineDimensionWitnessKind.Along
-            : cos < SegmentMergePredicate.AlmostEqualTolerance ? LineDimensionWitnessKind.Crossing : LineDimensionWitnessKind.Skew;
+            : VectorHelper.IsPerpendicular(line, wall) ? LineDimensionWitnessKind.Crossing : LineDimensionWitnessKind.Skew;
     }
 
     internal static bool IncludesHost(XYZ lineDirection, XYZ hostDirection)
-    {
-        if (lineDirection.IsZeroLength() || hostDirection.IsZeroLength())
-        {
-            return false;
-        }
-
-        XYZ line = lineDirection.Normalize();
-        XYZ host = hostDirection.Normalize();
-        const double orientationTolerance = 1e-9;
-        double crossAbs = Math.Abs(line.CrossProduct(host).Z);
-        double dotAbs = Math.Abs(line.DotProduct(host));
-        return crossAbs < orientationTolerance || dotAbs < orientationTolerance;
-    }
+        => Classify(lineDirection, hostDirection) != LineDimensionWitnessKind.Skew;
 }

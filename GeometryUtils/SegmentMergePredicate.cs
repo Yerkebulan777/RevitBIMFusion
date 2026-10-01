@@ -12,13 +12,13 @@ namespace GeometryUtils;
 public static class SegmentMergePredicate
 {
     /// <summary>
-    /// Допуск <c>XYZ.IsAlmostEqualTo</c> (1e-9).
+    /// Допуск сравнения скаляров. Угол параллельности Revit — <see cref="VectorHelper.ParallelAngle"/>.
     /// </summary>
     public const double AlmostEqualTolerance = 1e-5;
 
     /// <summary>
     /// Параллельность осей: |sin угла| &lt; parallelTolerance. Направления нормализованы.
-    /// По умолчанию — AlmostEqualTolerance (как Revit). Контур периметра передаёт sin(3°).
+    /// По умолчанию — AlmostEqualTolerance. Контур периметра передаёт sin(3°).
     /// </summary>
     public static bool AreParallel(XYZ directionA, XYZ directionB, double parallelTolerance = AlmostEqualTolerance) =>
         Math.Abs(PlanarMath.CrossZ(directionA, directionB)) < parallelTolerance;

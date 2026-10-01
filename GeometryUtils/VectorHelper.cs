@@ -20,12 +20,24 @@ public static class VectorHelper
         return count > 0 ? new XYZ(sumX / count, sumY / count, sumZ / count) : XYZ.Zero;
     }
 
-    // a×b ≈ 0 ⇔ параллельны, в том числе встречные; допуск IsAlmostEqualTo (1e-9). Ось элемента, не линия размера.
-    public static bool IsParallel(XYZ vectorA, XYZ vectorB) =>
-        vectorA.CrossProduct(vectorB).IsAlmostEqualTo(XYZ.Zero);
+    // Application.AngleTolerance, 0.1°. Не настройка: ближе этого Revit считает углы одним.
+    public const double ParallelAngle = Math.PI / 1800.0;
 
-    // «В одну сторону»: векторы совпадают. CrossProduct считает параллельными и противоположные направления, поэтому здесь IsAlmostEqualTo.
-    public static bool AreCoDirectional(XYZ vectorA, XYZ vectorB) => vectorA.IsAlmostEqualTo(vectorB);
+    // |sin| < sin(ParallelAngle). Встречные тоже параллельны. Направления нормализованы.
+    public static bool IsParallel(XYZ vectorA, XYZ vectorB) =>
+        Math.Abs(PlanarMath.CrossZ(vectorA, vectorB)) < Math.Sin(ParallelAngle);
+
+    // |угол − 90°| < ParallelAngle. Направления нормализованы.
+    public static bool IsPerpendicular(XYZ vectorA, XYZ vectorB) =>
+        Math.Abs(vectorA.DotProduct(vectorB)) < Math.Sin(ParallelAngle);
+
+    // Биссектриса. Встречное направление разворачивается к left, иначе сумма гасится.
+    public static XYZ MeanDirection(XYZ left, XYZ right)
+    {
+        XYZ aligned = right.DotProduct(left) < 0 ? right.Negate() : right;
+        XYZ sum = left + aligned;
+        return sum.IsZeroLength() ? left : sum.Normalize();
+    }
 
     // Нормаль сдвига в плоскости: Z × direction, знак в сторону toward.
     // toward = 0 оставляет формальный Z × direction. Комната передаёт нормаль в помещение, периметр — наружу здания.

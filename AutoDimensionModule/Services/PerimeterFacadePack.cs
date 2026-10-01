@@ -146,8 +146,7 @@ internal static class PerimeterFacadePack
 
     private static bool Touches(Capsule candidate, Capsule seed, double cellSize)
     {
-        double sinZ = Math.Abs(candidate.Direction.CrossProduct(seed.Direction).Z);
-        if (seed.Length <= ParallelEpsilon || sinZ >= SegmentMergePredicate.AlmostEqualTolerance)
+        if (seed.Length <= ParallelEpsilon || !VectorHelper.IsParallel(candidate.Direction, seed.Direction))
         {
             return false;
         }
