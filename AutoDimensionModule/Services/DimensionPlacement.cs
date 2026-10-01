@@ -13,7 +13,6 @@ internal readonly record struct DimensionPlacementRequest(
     DimensionType Type,
     TextLayoutChainAxes Layout,
     Line DimensionLine,
-    int TraceId,
     DimLine Source);
 
 // TX, Policy.Apply, Session seed, debug — у координатора. Create только TryCreateDimension; snapshot/solve/Apply — сессия.
@@ -108,7 +107,6 @@ internal static class DimensionPlacement
             ForDirection(direction),
             new TextLayoutChainAxes(direction, line.Perpendicular),
             WithOverhang(geometry),
-            line.TraceId,
             line));
     }
 

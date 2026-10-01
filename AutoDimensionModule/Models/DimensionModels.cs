@@ -191,7 +191,7 @@ internal sealed record DimLine(
         return adopted;
     }
 
-    // Первая подпись побеждает. Id только из DimensionElementIds — witness.
+    // Первая подпись побеждает. Id без своей причины в логе размера — «?».
     internal static Dictionary<long, string> UnionAdoptedWhy(IReadOnlyList<DimLine> lines)
     {
         var why = new Dictionary<long, string>();
@@ -203,14 +203,6 @@ internal sealed record DimLine(
                 {
                     why.Add(pair.Key, pair.Value);
                 }
-            }
-        }
-
-        foreach (long raw in UnionDimensionElementIds(lines))
-        {
-            if (raw != 0 && !why.ContainsKey(raw))
-            {
-                why.Add(raw, "witness");
             }
         }
 

@@ -70,15 +70,21 @@ internal static class DimLineLogText
     // Сегмент линии важнее принятого Id: стена уже принадлежит комнате этой грани.
     internal static string HostWhy(IEnumerable<long> segmentRooms, string? adopted)
     {
-        long[] rooms = [.. segmentRooms.Where(static id => id > 0).Distinct().OrderBy(static id => id)];
-        return rooms.Length > 0
-            ? "segment:" + string.Join("+", rooms)
-            : string.IsNullOrEmpty(adopted) ? "?" : adopted!;
+        string rooms = JoinIds(segmentRooms);
+        if (rooms.Length > 0)
+        {
+            return "segment:" + rooms;
+        }
+
+        return adopted is { Length: > 0 } why ? why : "?";
     }
 
     internal static string OppositeWhy(IEnumerable<long> roomIds)
     {
-        long[] rooms = [.. roomIds.Where(static id => id > 0).Distinct().OrderBy(static id => id)];
-        return rooms.Length == 0 ? "opposite" : "opposite:" + string.Join("+", rooms);
+        string rooms = JoinIds(roomIds);
+        return rooms.Length == 0 ? "opposite" : "opposite:" + rooms;
     }
+
+    private static string JoinIds(IEnumerable<long> ids)
+        => string.Join("+", ids.Where(static id => id > 0).Distinct().OrderBy(static id => id));
 }
