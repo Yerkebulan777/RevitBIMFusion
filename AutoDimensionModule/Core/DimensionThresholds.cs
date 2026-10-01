@@ -12,7 +12,7 @@ internal static class DimensionThresholds
     public static double PerimeterOffsetMm { get; set; } = 1000.0;
     // Контур — наружная грань крайней стены ≥ порога; тоньше грань не задаёт.
     // Тот же порог — несущая для выравнивания обшивки и слияния осей.
-    public static double PerimeterContourGuideMinWidthMm { get; set; } = 25.0;
+    public static double PerimeterContourGuideMinWidthMm { get; set; } = 30.0;
     // Короче порога — грань задаёт самая длинная подходящая стена.
     public static double PerimeterContourGuideMinLengthMm { get; set; } = 1000.0;
     public static double ContourCollinearPerpMm { get; set; } = 500.0;
@@ -22,7 +22,7 @@ internal static class DimensionThresholds
     public static double ContourFacadeExtendMaxMm { get; set; } = 5000.0;
     public static double ContourMinTurnSin { get; set; } = 0.5;
     // Параллельность контура периметра, не room-конвейер.
-    public static double ContourParallelToleranceDeg { get; set; } = 3.0;
+    public static double ContourParallelToleranceDeg { get; set; } = 2.0;
     public static double ContourParallelStubMaxDeg { get; set; } = 10.0;
     public static double ColumnAxisMinAspectRatio { get; set; } = 2.0;
 
@@ -65,7 +65,7 @@ internal static class DimensionThresholds
     public static double AuxiliaryMinLengthMm { get; set; } = 300.0;
 
     // |Δperp| одной комнаты. Вдоль шаг не ограничивает.
-    public static double RoomMergePerpMm { get; set; } = 300.0;
+    public static double RoomMergePerpMm { get; set; } = 400.0;
 
     public static double RoomOffsetBaseRightOrBelowMm { get; set; } = 500.0;
     public static double RoomOffsetBaseLeftOrAboveMm { get; set; } = 250.0;
@@ -125,11 +125,11 @@ internal static class DimensionThresholds
     public static double ReachPastWallMm { get; set; } = 150.0;
 
     // |Δperp| по весу. Разный вес — среднее; одно помещение — плюс добавка.
-    public static double InsulationMergePerpMm { get; set; } = 1500.0;
-    public static double RoomHoleMergePerpMm { get; set; } = 1000.0;
-    public static double BrickworkMergePerpMm { get; set; } = 750.0;
-    public static double AuxiliaryMergePerpMm { get; set; } = 500.0;
-    public static double SameRoomMergePerpExtraMm { get; set; } = 500.0;
+    public static double InsulationMergePerpMm { get; set; } = 1600.0;
+    public static double RoomHoleMergePerpMm { get; set; } = 1100.0;
+    public static double BrickworkMergePerpMm { get; set; } = 850.0;
+    public static double AuxiliaryMergePerpMm { get; set; } = 600.0;
+    public static double SameRoomMergePerpExtraMm { get; set; } = 600.0;
     // 07: склейка, только если WallGapMm новой оси ≥ порога.
     public static double MergeMinWallGapMm { get; set; } = 1000.0;
 
@@ -140,7 +140,7 @@ internal static class DimensionThresholds
     // |среднее| DimLineScore меньше доли — ничья, остаются обе.
     public static double DimLineScoreTieShare { get; set; } = 0.02;
     // Ближе порога поперёк. Нормали в одну сторону — одна ось. Встречные — обе на середину.
-    public static double ContinueCollinearPerpMm { get; set; } = 300.0;
+    public static double ContinueCollinearPerpMm { get; set; } = 400.0;
     // 11: каждый торец пары. Ровно порог входит. Проекции обязаны пересечься.
     public static double OppositeAlongMm { get; set; } = 1000.0;
     // 08: |Δperp| вложенной с той же нормалью сдвига.
@@ -157,7 +157,7 @@ internal static class DimensionThresholds
     public static double DimensionIdOutlineMm { get; set; } = 150.0;
     // Близкие параллельные грани: тоньше, при равенстве длиннее. Grid в том же зазоре проигрывает стене.
     // Выемка той же стены: Δalong + порог < max(Thickness). Два торца короче Thickness + порог снимаются оба.
-    public static double NearbyParallelFaceMm { get; set; } = 25.0;
+    public static double NearbyParallelFaceMm { get; set; } = 30.0;
     // Поперечная дальность грани = множитель × PerimeterOffsetMm, по UV-коробке, не по центру.
     public static double FaceOffsetReachFactor { get; set; } = 3;
 

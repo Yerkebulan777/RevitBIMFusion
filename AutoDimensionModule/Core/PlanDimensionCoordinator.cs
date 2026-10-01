@@ -137,8 +137,6 @@ public static class PlanDimensionCoordinator
                             "PlanLineDimensioner",
                             () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines, geometry));
                         DimensionRunProfile.Time("text.Snapshot", session.Snapshot);
-                        DebugLineHelper.PlanDebugLineAppearance text = DimLineJournal.StageAppearance(view, DimLineStyles.Text);
-                        session.DrawTextContours(view, text);
                         return session;
                     }));
 
@@ -146,7 +144,12 @@ public static class PlanDimensionCoordinator
                 layoutResult = DimensionRunProfile.Time(
                     "text.Apply",
                     () => TransactionHelper.CreateTransaction(doc, "Apply Dimension Text", () =>
-                        layout.Apply(solved)));
+                    {
+                        LabelViewApplyResult applied = layout.Apply(solved);
+                        DebugLineHelper.PlanDebugLineAppearance text = DimLineJournal.StageAppearance(view, DimLineStyles.Text);
+                        layout.DrawTextContours(view, text);
+                        return applied;
+                    }));
                 return !layoutResult.AbortTransaction;
             }))
         {

@@ -16,7 +16,10 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
     private readonly Dictionary<string, PendingText> _byKey = [];
     private readonly Dictionary<LabelPoint, ElementId?> _roomAtPoint = [];
     private sealed record CreatedChain(Dimension Dimension, TextLayoutChainAxes Layout);
-    private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, IReadOnlyList<LabelQuad> Obstacles, LabelCandidate Snapshot);
+    private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, IReadOnlyList<LabelQuad> Obstacles, LabelCandidate Snapshot)
+    {
+        internal LabelQuad Contour { get; set; }
+    }
 
     internal void Remember(Dimension dimension, TextLayoutChainAxes layout) => _created.Add(new CreatedChain(dimension, layout));
 
@@ -27,7 +30,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         double minLength = doc.Application.ShortCurveTolerance;
         for (int i = 0; i < _pending.Count; i++)
         {
-            DrawFrame(doc, view, _pending[i].Snapshot.Frame, cutZ, minLength, appearance);
+            DrawFrame(doc, view, _pending[i].Contour, cutZ, minLength, appearance);
         }
     }
 
@@ -184,7 +187,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
                 StaysInRoom = home is null ? null : point => RoomAt(document, point) == home,
             };
             LabelCandidate snapshot = LabelCandidates.Default(label);
-            var pending = new PendingText(dimension, segment, label, obstacles, snapshot);
+            var pending = new PendingText(dimension, segment, label, obstacles, snapshot) { Contour = snapshot.Frame };
             _pending.Add(pending);
             _byKey[snapshot.TextKey] = pending;
         }
@@ -259,6 +262,8 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
                 {
                     return new LabelApplyComponentResult(LabelApplyStatus.ApplyFailure, true, plan.TextKeys, LabelRejectReason.RevitWriteFailure);
                 }
+
+                pendingItems[i].Contour = candidate.Frame;
             }
         }
 

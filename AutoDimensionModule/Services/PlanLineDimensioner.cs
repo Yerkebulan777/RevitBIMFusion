@@ -128,14 +128,7 @@ internal static class PlanLineDimensioner
             return null;
         }
 
-        Dimension? created = TryNewDimensionAttempts(
-            view,
-            dimensionLine,
-            references,
-            type,
-            NewDimensionAttempts,
-            _logger);
-        if (AcceptPositive(view, created) is Dimension accepted)
+        if (TryNewDimensionAttempts(view, dimensionLine, references, type, NewDimensionAttempts, _logger) is Dimension accepted)
         {
             return accepted;
         }
@@ -143,9 +136,7 @@ internal static class PlanLineDimensioner
         for (int drop = 0; drop < references.Count; drop++)
         {
             List<Reference> without = [.. references.Where((_, index) => index != drop)];
-
-            created = TryNewDimensionAttempts(view, dimensionLine, without, type, attempts: 1, failureLogger: null);
-            if (AcceptPositive(view, created) is Dimension kept)
+            if (TryNewDimensionAttempts(view, dimensionLine, without, type, attempts: 1, failureLogger: null) is Dimension kept)
             {
                 return kept;
             }
@@ -175,6 +166,12 @@ internal static class PlanLineDimensioner
         for (int attempt = 1; attempt <= attempts; attempt++)
         {
             ILogger? logger = attempt == attempts ? failureLogger : null;
+            using SubTransaction sub = new(view.Document);
+            if (sub.Start() != TransactionStatus.Started)
+            {
+                continue;
+            }
+
             Dimension? created = DimensionHelper.CreateDimension(
                 view,
                 dimensionLine,
@@ -182,32 +179,22 @@ internal static class PlanLineDimensioner
                 type,
                 offset: null,
                 logger);
-            if (created is not null)
+            if (created is null)
+            {
+                continue;
+            }
+
+            if (HasNonPositiveValue(created))
+            {
+                return null;
+            }
+
+            if (sub.Commit() == TransactionStatus.Committed)
             {
                 return created;
             }
         }
 
-        return null;
-    }
-
-    private static Dimension? AcceptPositive(View view, Dimension? created)
-    {
-        if (created is null)
-        {
-            return null;
-        }
-
-        if (!HasNonPositiveValue(created))
-        {
-            return created;
-        }
-
-        _logger.LogWarning(
-            "Deleted dimension {Id}: non-positive value ({Hosts})",
-            created.Id,
-            FailureService.DescribeDimensionHosts(created));
-        _ = view.Document.Delete(created.Id);
         return null;
     }
 

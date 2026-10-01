@@ -30,7 +30,7 @@ public sealed class StepRow : INotifyPropertyChanged
     public string ShownTip => Step switch
     {
         DimStep.Dimensions => "Показывать размеры после прогона",
-        DimStep.Text => "Показывать зелёный контур эталона в исходном положении текста",
+        DimStep.Text => "Показывать зелёный контур выбранного эталона там, куда установлен текст",
         _ => "Показывать слой после прогона",
     };
 
