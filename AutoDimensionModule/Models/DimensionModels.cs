@@ -53,9 +53,9 @@ internal sealed record DimLine(
     internal IReadOnlyList<ElementId> AdoptedBoundaryElementIds { get; init; } = [];
 
     // Почему Id попал в AdoptedBoundaryElementIds. В логе размера сегмент перекрывает эту подпись.
-    internal IReadOnlyDictionary<long, string> AdoptedWhy { get; init; } = EmptyAdoptedWhy;
+    internal IReadOnlyDictionary<long, string> AdoptedWhy { get; init; } = _emptyAdoptedWhy;
 
-    internal static readonly IReadOnlyDictionary<long, string> EmptyAdoptedWhy = new Dictionary<long, string>();
+    internal static readonly IReadOnlyDictionary<long, string> _emptyAdoptedWhy = new Dictionary<long, string>();
 
     internal HashSet<ElementId> BoundaryElementIds
         => [.. Segments.Select(static segment => segment.BoundaryElementId)
