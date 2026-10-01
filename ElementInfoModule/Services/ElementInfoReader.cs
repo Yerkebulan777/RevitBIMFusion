@@ -5,7 +5,7 @@ using RevitUtils.Helpers;
 
 namespace ElementInfoModule.Services;
 
-/// <summary>Читает категорию, тип, Id и основные системные параметры геометрических экземпляров. У линий — ещё стиль и длину.</summary>
+/// <summary>Читает категорию, тип, Id и основные системные параметры экземпляров Model и Annotation. У линий — ещё стиль и длину.</summary>
 public static class ElementInfoReader
 {
     // Первый непустой — единственный уровень в строке.
@@ -66,7 +66,8 @@ public static class ElementInfoReader
             return false;
         }
 
-        if (element is not CurveElement && category.CategoryType != CategoryType.Model)
+        if (element is not CurveElement
+            && category.CategoryType is not (CategoryType.Model or CategoryType.Annotation))
         {
             return false;
         }
