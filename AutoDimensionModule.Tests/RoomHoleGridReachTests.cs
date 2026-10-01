@@ -6,8 +6,8 @@ namespace AutoDimensionModule.Tests;
 
 // Правила дотяга конца.
 // Линия — вдоль X, интервал [0, 10]; Max-конец — x = 10, луч +X, Min-конец — −X.
-// Стена не тоньше MinHalf (полутолщина ≥ 0.1). Расстояние — до оси, дальше неё конец не идёт.
-// Стена в пределе закрывает ось Grid. Нет цели — noTarget.
+// Стена не тоньше MinHalf (полутолщина ≥ 0.1). Расстояние — до оси.
+// Стена в своём пределе закрывает ось Grid. Нет цели — конец стоит.
 public class RoomHoleGridReachTests
 {
     private const double MinHalf = 0.1;
@@ -23,8 +23,10 @@ public class RoomHoleGridReachTests
         VerticalAxis(x, halfWidth, hostId: hostId);
 
     private static RoomHoleGridReach.Reach MaxEndReach(
-        RoomHoleGridReach.HoleTargets targets, double maxReach = double.PositiveInfinity, double noTarget = 0) =>
-        RoomHoleGridReach.ResolveEnds(Line(), targets, MinHalf, maxReach, noTarget).Max;
+        RoomHoleGridReach.HoleTargets targets,
+        double maxReach = double.PositiveInfinity,
+        double? wallMaxReach = null) =>
+        RoomHoleGridReach.ResolveEnds(Line(), targets, MinHalf, maxReach, wallMaxReach ?? maxReach).Max;
 
     [Fact]
     public void CloserWallBeatsFartherGrid()
@@ -32,7 +34,7 @@ public class RoomHoleGridReachTests
         // Ось стены на 1, ось Grid на 2. Стена ближе, конец встаёт на ось.
         RoomHoleGridReach.HoleTargets targets = new([VerticalAxis(12, hostId: 41)], [ThickWall(11, hostId: 7)]);
 
-        RoomHoleGridReach.Reach reach = MaxEndReach(targets, maxReach: 3, noTarget: 0.5);
+        RoomHoleGridReach.Reach reach = MaxEndReach(targets, maxReach: 3);
 
         Assert.Equal(1.0, reach.Distance, 6);
         Assert.Equal(RoomHoleGridReach.ReachTarget.Wall, reach.Target);
@@ -44,7 +46,7 @@ public class RoomHoleGridReachTests
     {
         RoomHoleGridReach.HoleTargets targets = new([VerticalAxis(11, hostId: 41)], [ThickWall(13, hostId: 7)]);
 
-        RoomHoleGridReach.Reach reach = MaxEndReach(targets, maxReach: 5, noTarget: 0.5);
+        RoomHoleGridReach.Reach reach = MaxEndReach(targets, maxReach: 5);
 
         Assert.Equal(3.0, reach.Distance, 6);
         Assert.Equal(RoomHoleGridReach.ReachTarget.Wall, reach.Target);
@@ -56,7 +58,7 @@ public class RoomHoleGridReachTests
     {
         RoomHoleGridReach.HoleTargets targets = new([VerticalAxis(12, hostId: 41)], [ThickWall(12, hostId: 7)]);
 
-        RoomHoleGridReach.Reach reach = MaxEndReach(targets, noTarget: 0.5);
+        RoomHoleGridReach.Reach reach = MaxEndReach(targets);
 
         Assert.Equal(2.0, reach.Distance, 6);
         Assert.Equal(RoomHoleGridReach.ReachTarget.Wall, reach.Target);
@@ -110,11 +112,11 @@ public class RoomHoleGridReachTests
     }
 
     [Fact]
-    public void NoTargetsExtendsEnd()
+    public void NoTargetsStays()
     {
-        RoomHoleGridReach.Reach reach = MaxEndReach(new RoomHoleGridReach.HoleTargets([], []), maxReach: 3, noTarget: 0.3);
+        RoomHoleGridReach.Reach reach = MaxEndReach(new RoomHoleGridReach.HoleTargets([], []), maxReach: 3);
 
-        Assert.Equal(0.3, reach.Distance, 6);
+        Assert.Equal(0.0, reach.Distance, 6);
         Assert.Equal(RoomHoleGridReach.ReachTarget.None, reach.Target);
         Assert.Equal(0, reach.HostId);
     }
@@ -134,7 +136,7 @@ public class RoomHoleGridReachTests
         RoomLineCornerJoin.AxisSpan line = Line(perpOffset: 2);
 
         RoomHoleGridReach.Reach reach = RoomHoleGridReach.ResolveEnds(
-            line, new RoomHoleGridReach.HoleTargets([VerticalAxis(12)], []), MinHalf, maxReach: double.PositiveInfinity, noTarget: 0).Max;
+            line, new RoomHoleGridReach.HoleTargets([VerticalAxis(12)], []), MinHalf, maxReach: double.PositiveInfinity, wallMaxReach: double.PositiveInfinity).Max;
 
         Assert.Equal(2.0, reach.Distance, 6);
     }
@@ -148,7 +150,7 @@ public class RoomHoleGridReachTests
             new RoomHoleGridReach.HoleTargets([VerticalAxis(2), VerticalAxis(14)], []),
             MinHalf,
             maxReach: double.PositiveInfinity,
-            noTarget: 0);
+            wallMaxReach: double.PositiveInfinity);
 
         Assert.Equal(0.0, min.Distance, 6);
         Assert.Equal(4.0, max.Distance, 6);
@@ -164,7 +166,7 @@ public class RoomHoleGridReachTests
             new RoomHoleGridReach.HoleTargets([VerticalAxis(5), VerticalAxis(-2), VerticalAxis(14)], []),
             MinHalf,
             maxReach: double.PositiveInfinity,
-            noTarget: 0);
+            wallMaxReach: double.PositiveInfinity);
 
         Assert.Equal(2.0, min.Distance, 6);
         Assert.Equal(4.0, max.Distance, 6);
@@ -180,7 +182,7 @@ public class RoomHoleGridReachTests
             new RoomHoleGridReach.HoleTargets([VerticalAxis(-2), VerticalAxis(12)], []),
             MinHalf,
             maxReach: double.PositiveInfinity,
-            noTarget: 0);
+            wallMaxReach: double.PositiveInfinity);
 
         Assert.Equal(2.0, min.Distance, 6);
         Assert.Equal(2.0, max.Distance, 6);
@@ -288,7 +290,7 @@ public class RoomHoleGridReachTests
     [Fact]
     public void WallPastMaxReachesGridWithinMax()
     {
-        double reach = MaxEndReach(new([VerticalAxis(12)], [ThickWall(20)]), maxReach: 5, noTarget: 0.5).Distance;
+        double reach = MaxEndReach(new([VerticalAxis(12)], [ThickWall(20)]), maxReach: 5).Distance;
 
         Assert.Equal(2.0, reach, 6);
     }
@@ -296,9 +298,9 @@ public class RoomHoleGridReachTests
     [Fact]
     public void WallAndGridPastMaxExtendEnd()
     {
-        double reach = MaxEndReach(new([VerticalAxis(14)], [ThickWall(20)]), maxReach: 3, noTarget: 0.3).Distance;
+        double reach = MaxEndReach(new([VerticalAxis(14)], [ThickWall(20)]), maxReach: 3).Distance;
 
-        Assert.Equal(0.3, reach, 6);
+        Assert.Equal(0.0, reach, 6);
     }
 
     [Fact]
@@ -306,12 +308,24 @@ public class RoomHoleGridReachTests
     {
         RoomHoleGridReach.Reach reach = MaxEndReach(
             new([VerticalAxis(11, hostId: 41)], [ThickWall(10, hostId: 7)]),
-            maxReach: 5,
-            noTarget: 0.3);
+            maxReach: 5);
 
         Assert.Equal(0.0, reach.Distance, 6);
         Assert.Equal(RoomHoleGridReach.ReachTarget.Wall, reach.Target);
         Assert.Equal(7, reach.HostId);
+    }
+
+    [Fact]
+    public void WallBeyondOwnCapFallsThroughToGrid()
+    {
+        RoomHoleGridReach.Reach reach = MaxEndReach(
+            new([VerticalAxis(13, hostId: 41)], [ThickWall(12, hostId: 7)]),
+            maxReach: 5,
+            wallMaxReach: 1);
+
+        Assert.Equal(3.0, reach.Distance, 6);
+        Assert.Equal(RoomHoleGridReach.ReachTarget.Grid, reach.Target);
+        Assert.Equal(41, reach.HostId);
     }
 
     [Fact]

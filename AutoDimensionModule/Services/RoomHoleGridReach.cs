@@ -6,11 +6,10 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 // Дотягивание конца: расстояние до оси строго перпендикулярной цели.
-// Стена не тоньше minHalfWidth (ровно порог берётся). В пределе maxReach стена
-// берётся всегда, даже если ось Grid ближе. Конец останавливается на оси.
-// Конец уже на оси — расстояние 0, дальше не идёт. Нет цели — noTarget.
-// HostId — ElementId оси, до которой дотянули. Нет цели — 0.
-// Квадрат в новом конце собирает ElementId стен и осей Grid, которые он пересекает.
+// Стена не тоньше minHalfWidth (ровно порог берётся). В пределе wallMaxReach стена
+// берётся всегда, даже если ось Grid ближе. Расстояние — до оси.
+// Ось Grid — в пределе maxReach, конец на оси. Нет цели — расстояние 0.
+// За ось стены pastWall добавляет вызывающий. Квадрат ElementId — на этом расстоянии, не на конце.
 // Чистая геометрия — файл в net8-тестах.
 internal static class RoomHoleGridReach
 {
@@ -37,12 +36,12 @@ internal static class RoomHoleGridReach
         HoleTargets targets,
         double minWallHalfWidth,
         double maxReach,
-        double noTarget)
+        double wallMaxReach)
     {
         Reach min = WallOrGridReach(
-            line, line.AlongMin, line.Direction.Negate(), targets.Walls, targets.Grids, minWallHalfWidth, maxReach, noTarget);
+            line, line.AlongMin, line.Direction.Negate(), targets.Walls, targets.Grids, minWallHalfWidth, maxReach, wallMaxReach);
         Reach max = WallOrGridReach(
-            line, line.AlongMax, line.Direction, targets.Walls, targets.Grids, minWallHalfWidth, maxReach, noTarget);
+            line, line.AlongMax, line.Direction, targets.Walls, targets.Grids, minWallHalfWidth, maxReach, wallMaxReach);
         return (min, max);
     }
 
@@ -54,10 +53,10 @@ internal static class RoomHoleGridReach
         IReadOnlyList<Axis> grids,
         double minHalfWidth,
         double maxReach,
-        double noTarget)
+        double wallMaxReach)
     {
         AxisHit? wall = NearestAlongRay(line, along, rayDirection, walls, minHalfWidth, padEnds: true, includeOrigin: true);
-        if (wall is { } hitWall && hitWall.Distance <= maxReach)
+        if (wall is { } hitWall && hitWall.Distance <= wallMaxReach)
         {
             return new Reach(hitWall.Distance, ReachTarget.Wall, hitWall.HostId);
         }
@@ -68,7 +67,7 @@ internal static class RoomHoleGridReach
             return new Reach(hitGrid.Distance, ReachTarget.Grid, hitGrid.HostId);
         }
 
-        return new Reach(noTarget, ReachTarget.None);
+        return new Reach(0, ReachTarget.None);
     }
 
     // Оба конца: сначала стены, потом оси Grid. Стена пишется раньше Grid.

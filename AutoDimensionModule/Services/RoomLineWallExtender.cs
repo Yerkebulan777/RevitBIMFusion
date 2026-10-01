@@ -15,7 +15,8 @@ internal static class RoomLineWallExtender
     {
         double minHalfWidth = UnitManager.MmToFoot(DimensionThresholds.ReachMinWidthMm) / 2.0;
         double maxReach = UnitManager.MmToFoot(DimensionThresholds.ReachMaxMm);
-        double noTarget = UnitManager.MmToFoot(DimensionThresholds.ReachNoTargetMm);
+        double wallMaxReach = UnitManager.MmToFoot(DimensionThresholds.ReachWallMaxMm);
+        double pastWall = UnitManager.MmToFoot(DimensionThresholds.ReachPastWallMm);
         double halfSquare = UnitManager.MmToFoot(DimensionThresholds.BoundaryIdPlanProbeSizeMm) * 0.5;
         var targets = new RoomHoleGridReach.HoleTargets(holeTargets.Grids, wallAxes);
         var extended = new List<DimLine>(lines.Count);
@@ -37,17 +38,31 @@ internal static class RoomLineWallExtender
                 targets,
                 minHalfWidth,
                 maxReach,
-                noTarget);
-            DimLine moved = MoveEnds(line, min.Distance, max.Distance, holeTargets.Walls);
+                wallMaxReach);
+            DimLine moved = MoveEnds(line, Shift(min), Shift(max), holeTargets.Walls);
             var hosts = new List<long>();
-            RoomHoleGridReach.AppendEndHosts(
-                RoomLineCornerJoin.PointAt(moved.Span, moved.AlongMin),
-                RoomLineCornerJoin.PointAt(moved.Span, moved.AlongMax),
-                halfSquare,
-                targets,
-                minHalfWidth,
-                hosts);
+            XYZ? minPoint = Probe(min, line.AlongMin, -1);
+            XYZ? maxPoint = Probe(max, line.AlongMax, +1);
+            if (minPoint is not null || maxPoint is not null)
+            {
+                RoomHoleGridReach.AppendEndHosts(
+                    minPoint ?? maxPoint,
+                    maxPoint ?? minPoint,
+                    halfSquare,
+                    targets,
+                    minHalfWidth,
+                    hosts);
+            }
+
             extended.Add(WithReachHosts(moved, hosts));
+
+            double Shift(RoomHoleGridReach.Reach reach)
+                => reach.Distance + (reach.Target == RoomHoleGridReach.ReachTarget.Wall ? pastWall : 0);
+
+            XYZ? Probe(RoomHoleGridReach.Reach reach, double along, int sign)
+                => reach.Target == RoomHoleGridReach.ReachTarget.None
+                    ? null
+                    : RoomLineCornerJoin.PointAt(line.Span, along + (sign * reach.Distance));
         }
 
         return extended;
@@ -76,7 +91,7 @@ internal static class RoomLineWallExtender
         return RoomHolePairResolver.Measure(moved, walls);
     }
 
-    // Квадрат обоих концов — в уникальные BoundaryElementId. Reference читает этот список.
+    // Квадрат на оси цели — в уникальные BoundaryElementId. Reference читает этот список.
     // У комнат Attach дописывает его в DimensionElementIds вместе с полосой Outline.
     private static DimLine WithReachHosts(DimLine line, List<long> hosts)
     {
