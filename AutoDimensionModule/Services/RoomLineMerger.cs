@@ -211,19 +211,21 @@ internal static class RoomLineMerger
     internal static DimLine? TryMergeFarthest(MergeFrame pair, IReadOnlyList<RoomHoleGridReach.Axis> walls)
         => TryBuildAwayFromWall(pair, pair.FarthestPerpOffset, walls);
 
-    // Ось рамы не сдвигается. Короткая, чей сдвиг перескакивает стену, остаётся. Invisible входит.
+    // Ось — середина. Сдвиг вперёд, который перескакивает стену, пару не берёт. Invisible входит.
     internal static DimLine? TryMergeNested(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
+        double mid = (pair.Frame.PerpOffset + pair.ItemPerpOffset) / 2.0;
         if (!pair.SameShiftWithin(UnitManager.MmToFoot(DimensionThresholds.FilterPairMaxPerpMm))
             || pair.ItemAlongMax <= pair.Frame.AlongMin
             || pair.Frame.AlongMax <= pair.ItemAlongMin
-            || !ShiftAllowed(pair.Frame.PerpOffset - pair.ItemPerpOffset, RoomHoleGridReach.AxisGapMm(pair.ItemSpan, walls), 0))
+            || !ShiftAllowed(mid - pair.ItemPerpOffset, RoomHoleGridReach.AxisGapMm(pair.ItemSpan, walls), 0)
+            || !ShiftAllowed(mid - pair.Frame.PerpOffset, RoomHoleGridReach.AxisGapMm(pair.Frame.Span, walls), 0))
         {
             return null;
         }
 
-        return RoomHolePairResolver.Measure(Build(pair, pair.Frame.PerpOffset), walls);
+        return RoomHolePairResolver.Measure(Build(pair, mid), walls);
     }
 
     // WallGapMm новой оси ≥ MergeMinWallGapMm. Луч видит стены только впереди, поэтому ось не перескакивает стену перед линией.
