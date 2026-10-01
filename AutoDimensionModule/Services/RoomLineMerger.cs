@@ -239,12 +239,12 @@ internal static class RoomLineMerger
             : Build(pair, perpOffset) with { WallGapMm = wallGapMm };
     }
 
-    // До сдвига WallGapMm = 0, а шаги 07–10 переставляются — зазор меряется здесь.
+    // До сдвига WallGapMm = 0, а шаги 07–11 переставляются — зазор меряется здесь.
     private static bool StaysBeforeWall(
         RoomLineCornerJoin.AxisSpan span, double shiftFt, IReadOnlyList<RoomHoleGridReach.Axis> walls)
         => ShiftAllowed(shiftFt, RoomHoleGridReach.AxisGapMm(span, walls), DimensionThresholds.MergeMinWallGapMm);
 
-    // Сдвиг ≤ WallGapMm − marginMm. Общее правило 08–10.
+    // Сдвиг ≤ WallGapMm − marginMm. Вложенные и склейка с зазором до стены.
     internal static bool ShiftAllowed(double shiftFt, int wallGapMm, double marginMm)
         => UnitManager.FootToWholeMm(shiftFt) <= wallGapMm - marginMm;
 

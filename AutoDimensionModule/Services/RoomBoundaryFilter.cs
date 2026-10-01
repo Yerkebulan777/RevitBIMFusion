@@ -21,10 +21,8 @@ internal static class RoomBoundaryFilter
     // Отверстия первыми: снятая дыра не должна потом выиграть пару стены.
     public static List<DimLine> DropOpposite(
         IReadOnlyList<DimLine> lines,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls,
         DimensionReferenceCounter references)
     {
-        lines = MergeOppositeContinuations(lines, walls);
         LineFacts[] facts = Snapshot(lines, references.ScoreOf);
         var drop = new bool[facts.Length];
         Dictionary<ElementId, List<int>> byBoundaryElement = BuildBoundaryElementIndex(facts);
@@ -49,38 +47,37 @@ internal static class RoomBoundaryFilter
         return Kept(facts, drop);
     }
 
-    // Ось — самая дальняя вдоль нормали сдвига рамы. Склейка только при WallGapMm новой оси ≥ MergeMinWallGapMm.
-    private static List<DimLine> MergeOppositeContinuations(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    // Ось — самая дальняя вдоль нормали сдвига рамы. Направление нормали не проверяется.
+    public static List<DimLine> MergeContinuations(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
         => RoomLineMerger.MergeGreedy(
             lines,
-            UnitManager.MmToFoot(Math.Max(DimensionThresholds.OppositeHoleAlongGapMm, DimensionThresholds.OppositeCollinearPerpMm)),
+            UnitManager.MmToFoot(Math.Max(DimensionThresholds.ContinueHoleAlongGapMm, DimensionThresholds.ContinueCollinearPerpMm)),
             (left, right) =>
             {
                 RoomLineMerger.MergeFrame pair = RoomLineMerger.MergeFrame.Of(left, right);
-                return IsOppositeContinuation(pair) ? RoomLineMerger.TryMergeFarthest(pair, walls) : null;
+                return IsContinuation(pair) ? RoomLineMerger.TryMergeFarthest(pair, walls) : null;
             });
 
-    private static bool IsOppositeContinuation(RoomLineMerger.MergeFrame pair)
+    private static bool IsContinuation(RoomLineMerger.MergeFrame pair)
     {
         DimLine frame = pair.Frame;
         DimLine item = pair.Item;
         return frame.Weight != BoundaryWeight.Invisible
             && item.Weight != BoundaryWeight.Invisible
             && VectorHelper.IsParallel(frame.Direction, item.Direction)
-            && item.ShiftOpposes(frame)
-            && UnitManager.FootToWholeMm(Math.Abs(frame.PerpOffset - pair.ItemPerpOffset)) < DimensionThresholds.OppositeCollinearPerpMm
+            && UnitManager.FootToWholeMm(Math.Abs(frame.PerpOffset - pair.ItemPerpOffset)) < DimensionThresholds.ContinueCollinearPerpMm
             && SegmentMergePredicate.ContinuesAlong(
                 frame.AlongMin,
                 frame.AlongMax,
                 pair.ItemAlongMin,
                 pair.ItemAlongMax,
-                OppositeAlongGapFt(frame, item));
+                ContinueAlongGapFt(frame, item));
     }
 
-    // RoomHole продолжает прямую с зазором OppositeHoleAlongGapMm.
-    private static double OppositeAlongGapFt(DimLine left, DimLine right)
+    // RoomHole продолжает прямую с зазором ContinueHoleAlongGapMm.
+    private static double ContinueAlongGapFt(DimLine left, DimLine right)
         => UnitManager.MmToFoot(left.Weight == BoundaryWeight.RoomHole || right.Weight == BoundaryWeight.RoomHole
-            ? DimensionThresholds.OppositeHoleAlongGapMm
+            ? DimensionThresholds.ContinueHoleAlongGapMm
             : DimensionThresholds.CollinearGapMm);
 
     private static void TakeFrom(

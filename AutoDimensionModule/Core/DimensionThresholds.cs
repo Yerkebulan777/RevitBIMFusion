@@ -142,12 +142,12 @@ internal static class DimensionThresholds
     // Зазор поперёк оси у любой встречной пары.
     public static double OppositePairMaxPerpMm { get; set; } = 1500.0;
     // Ближе порога поперёк — одна ось, самая дальняя вдоль нормали сдвига.
-    public static double OppositeCollinearPerpMm { get; set; } = 150.0;
-    // RoomHole на встречных продолжает прямую с зазором CollinearGapMm × 3.
-    public static double OppositeHoleAlongGapMm => CollinearGapMm * 3;
+    public static double ContinueCollinearPerpMm { get; set; } = 150.0;
+    // RoomHole на продолжении прямой — зазор CollinearGapMm × 3.
+    public static double ContinueHoleAlongGapMm => CollinearGapMm * 3;
     // Выступ короткой линии внутри встречной покрывающей.
     public static double FilterLengthToleranceMm { get; set; } = 500.0;
-    // 10: |Δperp| отверстий без общей комнаты. 08: |Δperp| вложенной с той же нормалью сдвига.
+    // 11: |Δperp| отверстий без общей комнаты. 08: |Δperp| вложенной с той же нормалью сдвига.
     public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
 
     public static bool IsInsideCoverAlongMm(double coverMinMm, double coverMaxMm, double innerMinMm, double innerMaxMm) =>

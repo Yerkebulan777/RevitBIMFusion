@@ -12,7 +12,7 @@ using System.Windows.Media;
 namespace AutoDimensionModule.Ui;
 
 /// <summary>
-/// Окно AUTODIM → Settings: типы H/V, порядок и включение шагов 04–10, пороги <see cref="DimensionThresholds"/>.
+/// Окно AUTODIM → Settings: типы H/V, порядок и включение шагов 04–11, пороги <see cref="DimensionThresholds"/>.
 /// «Применить» пишет алгоритм в <see cref="DimensionAlgorithmSettings.FilePath"/> и имена типов в
 /// <see cref="PlanDimensionTypePreferences.FilePath"/>. Хост повторяет Run, если изменены порядок, шаги или пороги.
 /// </summary>

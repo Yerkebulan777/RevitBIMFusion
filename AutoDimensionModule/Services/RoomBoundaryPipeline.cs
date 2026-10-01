@@ -77,7 +77,8 @@ internal static class RoomBoundaryPipeline
                 RoomLineWallExtender.Extend(lines, wallAxes, holeTargets),
                 RoomLineWallExtender.Extend(perimeter, wallAxes, holeTargets)),
             DimStep.Nested => SplitPerimeter(RoomBoundaryFilter.MergeNested([.. lines, .. perimeter], holeTargets.Walls)),
-            DimStep.Opposite => (RoomBoundaryFilter.DropOpposite(lines, holeTargets.Walls, references), perimeter),
+            DimStep.Continue => (RoomBoundaryFilter.MergeContinuations(lines, holeTargets.Walls), perimeter),
+            DimStep.Opposite => (RoomBoundaryFilter.DropOpposite(lines, references), perimeter),
             DimStep.CrossMerge => SplitPerimeter(RoomLineMerger.Merge([.. lines, .. perimeter], holeTargets.Walls)),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы плана."),
         };

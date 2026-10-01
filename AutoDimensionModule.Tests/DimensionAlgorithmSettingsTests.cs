@@ -12,7 +12,8 @@ public sealed class DimensionAlgorithmSettingsTests
     {
         DimStep[] steps = [.. DimensionAlgorithmSettings.CreateDefault().Steps.Select(static state => state.Step)];
 
-        Assert.True(Array.IndexOf(steps, DimStep.CrossMerge) < Array.IndexOf(steps, DimStep.Opposite));
+        Assert.True(Array.IndexOf(steps, DimStep.CrossMerge) < Array.IndexOf(steps, DimStep.Continue));
+        Assert.Equal(Array.IndexOf(steps, DimStep.Continue) + 1, Array.IndexOf(steps, DimStep.Opposite));
     }
 
     [Fact]
@@ -149,9 +150,10 @@ public sealed class DimensionAlgorithmSettingsTests
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
 
-        // Файл без Order: Встречные переезжают сразу за Слияние; Nested из файла выключен.
-        DimStep[] expected = [DimStep.RoomMerge, DimStep.Weight, DimStep.Offset, DimStep.Nested, DimStep.CrossMerge, DimStep.Opposite, DimStep.Extend];
+        // Файл без Order: Встречные переезжают за Слияние, Продолжение — сразу перед ними. Nested из файла выключен.
+        DimStep[] expected = [DimStep.RoomMerge, DimStep.Weight, DimStep.Offset, DimStep.Nested, DimStep.CrossMerge, DimStep.Continue, DimStep.Opposite, DimStep.Extend];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
+        Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Continue).Enabled);
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Opposite).Enabled);
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Nested).Enabled);
         Assert.Equal(12.5, loaded.Values[nameof(DimensionThresholds.PerimeterOffsetMm)]);
@@ -159,6 +161,24 @@ public sealed class DimensionAlgorithmSettingsTests
         Assert.Equal(defaults.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)], loaded.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)]);
         Assert.Equal(defaults.Values[nameof(DimensionThresholds.CollinearGapMm)], loaded.Values[nameof(DimensionThresholds.CollinearGapMm)]);
         Assert.False(loaded.Values.ContainsKey("Unknown"));
+    }
+
+    [Fact]
+    public void LoadMapsLegacyContinuePerpThreshold()
+    {
+        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Thresholds>
+                <Threshold Name="OppositeCollinearPerpMm" Value="80"/>
+              </Thresholds>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+
+        Assert.Equal(80, loaded.Values[nameof(DimensionThresholds.ContinueCollinearPerpMm)]);
+        Assert.False(loaded.Values.ContainsKey("OppositeCollinearPerpMm"));
     }
 
     [Fact]
@@ -180,7 +200,7 @@ public sealed class DimensionAlgorithmSettingsTests
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.CrossMerge, DimStep.Nested, DimStep.Extend, DimStep.Opposite];
+        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.CrossMerge, DimStep.Nested, DimStep.Extend, DimStep.Continue, DimStep.Opposite];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Extend).Enabled);
     }

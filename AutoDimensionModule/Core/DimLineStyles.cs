@@ -16,7 +16,8 @@ public static class DimLineStyles
     public const string CrossMerge = "07 DIM CrossMerge";
     public const string Nested = "08 DIM Nested";
     public const string Extend = "09 DIM Extend";
-    public const string Opposite = "10 DIM Opposite";
+    public const string Continue = "10 DIM Continue";
+    public const string Opposite = "11 DIM Opposite";
     public const string Text = "15 DIM Text";
 
     internal static readonly string[] LineSnapshots =
@@ -30,6 +31,7 @@ public static class DimLineStyles
         CrossMerge,
         Nested,
         Extend,
+        Continue,
         Opposite,
     ];
 
@@ -50,7 +52,7 @@ public static class DimLineStyles
         "09 DIM CrossMerge",
         "07 DIM CrossMerge",
         "10 DIM Extend",
-        "11 DIM Opposite",
+        "10 DIM Opposite",
         "08 DIM Extend",
         "09 DIM Nested",
         "09 DIM Extend",
@@ -109,6 +111,7 @@ public static class DimLineStyles
             DimStep.CrossMerge => CrossMerge,
             DimStep.Nested => Nested,
             DimStep.Extend => Extend,
+            DimStep.Continue => Continue,
             DimStep.Opposite => Opposite,
             DimStep.Text => Text,
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг без слоя."),
@@ -124,6 +127,7 @@ public static class DimLineStyles
             RoomMerge => new Color(0, 110, 0),
             Offset => new Color(230, 120, 0),
             Extend => new Color(140, 40, 190),
+            Continue => new Color(110, 70, 20),
             CrossMerge => new Color(190, 0, 120),
             Opposite => new Color(160, 150, 0),
             Nested => new Color(0, 120, 160),

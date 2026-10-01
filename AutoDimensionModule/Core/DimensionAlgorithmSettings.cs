@@ -9,7 +9,7 @@ namespace AutoDimensionModule.Core;
 internal readonly record struct DimStepState(DimStep Step, bool Enabled);
 
 /// <summary>
-/// Порядок и включение шагов 04–10, видимость слоёв и <see cref="DimensionThresholds"/>.
+/// Порядок и включение шагов 04–11, видимость слоёв и <see cref="DimensionThresholds"/>.
 /// AutoDimensionAlgorithm.xml хранит только отличия от умолчаний; запись через временный файл.
 /// </summary>
 internal sealed class DimensionAlgorithmSettings
@@ -112,7 +112,7 @@ internal sealed class DimensionAlgorithmSettings
 
         foreach (XElement element in root.Element("Thresholds")?.Elements("Threshold") ?? [])
         {
-            string name = (string?)element.Attribute("Name") ?? string.Empty;
+            string name = LegacyThresholdName((string?)element.Attribute("Name"));
             string text = (string?)element.Attribute("Value") ?? string.Empty;
             if (_infos.TryGetValue(name, out ThresholdInfo? info) && info.TryParse(text, out double value))
             {
@@ -313,9 +313,12 @@ internal sealed class DimensionAlgorithmSettings
         steps[cross] = moved;
     }
 
-    // Shared — старое имя Встречных.
+    // Shared — старое имя Встречных. OppositeCollinearPerpMm — порог продолжения до отдельного шага.
     private static string LegacyStepName(string? name)
         => name == "Shared" ? nameof(DimStep.Opposite) : name ?? string.Empty;
+
+    private static string LegacyThresholdName(string? name)
+        => name == "OppositeCollinearPerpMm" ? nameof(DimensionThresholds.ContinueCollinearPerpMm) : name ?? string.Empty;
 
     // Нет Вложенных — сразу за Дотягиванием. Прочий новый шаг включён и в конце, до разделения групп.
     private static List<DimStepState>? ReadSteps(XElement? element)
@@ -354,7 +357,7 @@ internal sealed class DimensionAlgorithmSettings
 
         foreach (DimStep step in DefaultOrder())
         {
-            if (read.Any(state => state.Step == step))
+            if (step == DimStep.Continue || read.Any(state => state.Step == step))
             {
                 continue;
             }
@@ -374,6 +377,14 @@ internal sealed class DimensionAlgorithmSettings
         if (order < StepOrderVersion)
         {
             SwapExtendAndCrossMerge(read);
+        }
+
+        // Продолжение раньше было началом Встречных: в старом файле встаёт сразу перед ними и берёт их включение.
+        if (read.All(static state => state.Step != DimStep.Continue))
+        {
+            int opposite = read.FindIndex(static state => state.Step == DimStep.Opposite);
+            bool enabled = opposite >= 0 && read[opposite].Enabled;
+            read.Insert(opposite >= 0 ? opposite : read.Count, new DimStepState(DimStep.Continue, enabled));
         }
 
         // Группа комнаты всегда перед планом.
