@@ -167,8 +167,8 @@ internal static class DimensionThresholds
     public static double BrickworkMergePerpMm { get; set; } = 1000.0;
     public static double AuxiliaryMergePerpMm { get; set; } = 500.0;
     public static double SameRoomMergePerpExtraMm { get; set; } = 500.0;
-    // 09, 10: склейка, только если WallGapMm новой оси не меньше порога.
-    public static double MergeMinWallGapMm { get; set; } = 500.0;
+    // 07, 10: склейка, только если WallGapMm новой оси не меньше порога.
+    public static double MergeMinWallGapMm { get; set; } = 1000.0;
 
     public static double MaxMergePerpMm => Math.Max(
         Math.Max(InsulationMergePerpMm, RoomHoleMergePerpMm),
