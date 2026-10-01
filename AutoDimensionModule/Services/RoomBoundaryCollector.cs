@@ -30,8 +30,6 @@ internal static class RoomBoundaryCollector
         public readonly List<DimLine> Result = new(100);
     }
 
-    private static readonly ElementId _roomSeparationCategoryId = new(BuiltInCategory.OST_RoomSeparationLines);
-
     public static List<Room> GetRoomsOnLevel(ViewPlan view)
     {
         if (view.GenLevel is null)
@@ -236,19 +234,17 @@ internal static class RoomBoundaryCollector
         return pieces;
     }
 
-    // Дыра: разделитель → Invisible (иначе стал бы RoomHole); видим → RoomHole, иначе Invisible.
+    // Дыра: скрыт/разделитель → Invisible; Auxiliary (колонна, бетон) остаётся; иначе RoomHole.
     private static (BoundaryWeight Weight, string Why) ResolveWeight(CollectState state, ElementId elementId, bool isHole)
     {
         Element? element = state.View.Document.GetElement(elementId);
+        (BoundaryWeight weight, string why) = BoundaryWeightResolver.ResolveWithWhy(element, state.View);
 
-        if (!isHole)
+        if (!isHole || weight is BoundaryWeight.Invisible or BoundaryWeight.Auxiliary)
         {
-            return BoundaryWeightResolver.ResolveWithWhy(element, state.View);
-        }
-
-        if (element?.Category?.Id == _roomSeparationCategoryId || element is null || !state.View.IsElementVisibleInView(element))
-        {
-            return (BoundaryWeight.Invisible, "проём скрыт/разделитель");
+            return isHole && weight == BoundaryWeight.Invisible
+                ? (BoundaryWeight.Invisible, "проём скрыт/разделитель")
+                : (weight, why);
         }
 
         return (BoundaryWeight.RoomHole, "видимый проём");
