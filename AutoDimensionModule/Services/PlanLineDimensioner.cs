@@ -25,10 +25,7 @@ internal static class PlanLineDimensioner
         double LengthMm,
         double ZMin,
         double ZMax,
-        XYZ Corner00,
-        XYZ Corner11,
-        XYZ Corner01,
-        XYZ Corner10,
+        XYZ[] Corners,
         long HostId);
 
     // Грань, ушедшая в размер: углы — для фактов цепочки (Grid — концы оси), HostId — как у DimensionFacePick.
@@ -418,10 +415,7 @@ internal static class PlanLineDimensioner
             FaceLengthMm(planar),
             Math.Min(Math.Min(corner00.Z, corner11.Z), Math.Min(corner01.Z, corner10.Z)),
             Math.Max(Math.Max(corner00.Z, corner11.Z), Math.Max(corner01.Z, corner10.Z)),
-            corner00,
-            corner11,
-            corner01,
-            corner10,
+            [corner00, corner11, corner01, corner10],
             ElementIdHelper.GetRaw(host.Id));
     }
 
@@ -447,10 +441,10 @@ internal static class PlanLineDimensioner
         double alongMax = double.NegativeInfinity;
         double perpMin = double.PositiveInfinity;
         double perpMax = double.NegativeInfinity;
-        Accumulate(face.Corner00);
-        Accumulate(face.Corner11);
-        Accumulate(face.Corner01);
-        Accumulate(face.Corner10);
+        foreach (XYZ corner in face.Corners)
+        {
+            Accumulate(corner);
+        }
 
         double clipLength = clipTo.IsBound ? clipTo.Length : alongMax;
         if (!DimensionFaceClip.Hits(
@@ -467,7 +461,7 @@ internal static class PlanLineDimensioner
 
         planes.Add((face.Center, face.Normal));
         faces.Add((
-            new PickedFace(face.Reference, [face.Corner00, face.Corner11, face.Corner01, face.Corner10], face.HostId, host),
+            new PickedFace(face.Reference, face.Corners, face.HostId, host),
             new DimensionFacePick(
                 face.ThicknessMm,
                 face.LengthMm,

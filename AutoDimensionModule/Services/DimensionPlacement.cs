@@ -27,7 +27,7 @@ internal static class DimensionPlacement
         // Кому отдана грань Faces[k]: Chain — RequestIndex владельца, Witness — номер его грани. null — своя.
         public LedgerOwner?[] Owners { get; init; } = [];
 
-        public bool Gives => Owners.Any(static owner => owner is not null);
+        public bool Gives { get; init; }
 
         public double Density { get; init; }
     }
@@ -59,16 +59,32 @@ internal static class DimensionPlacement
         horizontal.Sort(Denser);
         vertical.Sort(Denser);
 
-        Document doc = view.Document;
-        var placed = new HashSet<string>?[candidates.Count];
+        bool[] owns = new bool[candidates.Count];
+        foreach (LedgerOwner? owner in candidates.SelectMany(static candidate => candidate.Owners))
+        {
+            if (owner is LedgerOwner found)
+            {
+                owns[found.Chain] = true;
+            }
+        }
+
+        // landed[i][k] — грань k владельца i стоит в его созданном размере.
+        var landed = new bool[]?[candidates.Count];
         var created = new List<(DimLine Source, Dimension Dimension)>();
         foreach (PlacementCandidate placement in perimeter.Concat(horizontal).Concat(vertical))
         {
             DimensionPlacementRequest request = batch.Requests[placement.RequestIndex];
-            List<Reference> references = Kept(doc, batch, candidates, placement, placed);
+            bool[] keep = Kept(batch, placement, landed);
+            List<Reference> references = [.. placement.Faces.Where((_, k) => keep[k]).Select(static face => face.Reference)];
             if (PlanLineDimensioner.TryCreateDimension(view, request.DimensionLine, references, request.Type) is Dimension dimension)
             {
-                placed[placement.RequestIndex] = [.. dimension.References.Cast<Reference>().Select(reference => reference.ConvertToStableRepresentation(doc))];
+                if (owns[placement.RequestIndex])
+                {
+                    landed[placement.RequestIndex] = dimension.References.Size == references.Count
+                        ? keep
+                        : Landed(view.Document, placement.Faces, keep, dimension);
+                }
+
                 layout.Remember(dimension, request.Layout);
                 created.Add((request.Source, dimension));
                 DimLineJournal.NoteDimension(request.Source, ElementIdHelper.GetRaw(dimension.Id));
@@ -152,6 +168,7 @@ internal static class DimensionPlacement
         return [.. candidates.Select((candidate, i) => candidate with
         {
             Owners = owners[i],
+            Gives = owners[i].Any(static owner => owner is not null),
             Density = DimensionReferenceDensity.PerMetre(owners[i].Count(static owner => owner is null), UnitManager.FootToWholeMm(candidate.Length)),
         })];
     }
@@ -184,35 +201,33 @@ internal static class DimensionPlacement
     }
 
     // Грань отдаётся, только если уже стоит в созданном размере владельца: иначе остаётся — дубль лучше потери.
-    private static List<Reference> Kept(
-        Document doc,
-        Batch batch,
-        IReadOnlyList<PlacementCandidate> candidates,
-        PlacementCandidate placement,
-        HashSet<string>?[] placed)
+    private static bool[] Kept(Batch batch, PlacementCandidate placement, bool[]?[] landed)
     {
-        var kept = new List<Reference>(placement.Faces.Count);
+        bool[] keep = new bool[placement.Faces.Count];
         var owners = new SortedSet<int>();
-        for (int k = 0; k < placement.Faces.Count; k++)
+        for (int k = 0; k < keep.Length; k++)
         {
-            if (placement.Owners[k] is LedgerOwner owner
-                && placed[owner.Chain] is HashSet<string> references
-                && references.Contains(candidates[owner.Chain].Faces[owner.Witness].Reference.ConvertToStableRepresentation(doc)))
+            keep[k] = placement.Owners[k] is not LedgerOwner owner || landed[owner.Chain]?[owner.Witness] != true;
+            if (!keep[k])
             {
-                owners.Add(batch.Requests[owner.Chain].Source.TraceId);
-                continue;
+                owners.Add(batch.Requests[placement.Owners[k]!.Value.Chain].Source.TraceId);
             }
-
-            kept.Add(placement.Faces[k].Reference);
         }
 
         DimLine source = batch.Requests[placement.RequestIndex].Source;
         if (owners.Count > 0 && source.TraceId != 0)
         {
-            DimLineJournal.Note("#" + source.TraceId + " ledger gave " + (placement.Faces.Count - kept.Count) + " to " + string.Join(" ", owners.Select(static id => "#" + id)));
+            DimLineJournal.Note("#" + source.TraceId + " ledger gave " + keep.Count(static kept => !kept) + " to " + string.Join(" ", owners.Select(static id => "#" + id)));
         }
 
-        return kept;
+        return keep;
+    }
+
+    // Leave-one-out снял одну грань: какие именно дошли — по стабильной ссылке.
+    private static bool[] Landed(Document doc, List<PlanLineDimensioner.PickedFace> faces, bool[] keep, Dimension dimension)
+    {
+        HashSet<string> references = [.. dimension.References.Cast<Reference>().Select(reference => reference.ConvertToStableRepresentation(doc))];
+        return [.. faces.Select((face, k) => keep[k] && references.Contains(face.Reference.ConvertToStableRepresentation(doc)))];
     }
 
     // Отдающие — после владельцев, иначе отдать нечего. Дальше плотнее на метр — раньше; при равенстве — порядок в Batch.

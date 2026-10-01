@@ -198,14 +198,15 @@ internal static class DimensionAnalysis
     }
 
     // Уступает chain: периметр не уступает комнате (проёмы наружных стен — за ним), иначе меньший KeepShare, при равенстве — больший Id.
-    internal static bool Weaker(ChainFact chain, ChainFact other)
+    // density — ρ цепочки, считается вызывающим один раз.
+    internal static bool Weaker(ChainFact chain, double density, ChainFact other, double otherDensity)
     {
         if (chain.IsPerimeter != other.IsPerimeter)
         {
             return other.IsPerimeter;
         }
 
-        double keep = KeepShare(chain.FrontGapMm, chain.Density, other.FrontGapMm, other.Density);
+        double keep = KeepShare(chain.FrontGapMm, density, other.FrontGapMm, otherDensity);
         return keep < 0 || (keep == 0 && chain.DimensionId > other.DimensionId);
     }
 
@@ -279,8 +280,10 @@ internal static class DimensionAnalysis
         return (shared, opening ? DuplicateKind.Opening : shared == own ? DuplicateKind.Full : DuplicateKind.Partial);
     }
 
-    internal static bool IsEnd(ChainFact chain, WitnessFact witness)
-        => witness.AlongMm - chain.AlongMinMm <= SamePositionMm || chain.AlongMaxMm - witness.AlongMm <= SamePositionMm;
+    internal static bool IsEnd(ChainFact chain, WitnessFact witness) => IsEnd(witness, chain.AlongMinMm, chain.AlongMaxMm);
+
+    internal static bool IsEnd(WitnessFact witness, double alongMinMm, double alongMaxMm)
+        => witness.AlongMm - alongMinMm <= SamePositionMm || alongMaxMm - witness.AlongMm <= SamePositionMm;
 
     private static bool HasWitness(ChainFact chain, double alongMm, long hostId) => WitnessIndex(chain, alongMm, hostId) >= 0;
 

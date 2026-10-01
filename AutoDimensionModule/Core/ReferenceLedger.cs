@@ -16,15 +16,49 @@ internal static class ReferenceLedger
     // owners[i][k] — кому цепочка i отдаёт грань k; null — оставляет.
     internal static LedgerOwner?[][] Assign(IReadOnlyList<ChainFact> chains)
     {
+        // ρ и торцы — LINQ по граням и подписям: один раз на цепочку, не на каждую пару граней.
+        double[] density = [.. chains.Select(static chain => chain.Density)];
+        double[] alongMin = [.. chains.Select(static chain => chain.AlongMinMm)];
+        double[] alongMax = [.. chains.Select(static chain => chain.AlongMaxMm)];
         var owners = new LedgerOwner?[chains.Count][];
         for (int i = 0; i < chains.Count; i++)
         {
             ChainFact chain = chains[i];
             int[] neighbours = [.. Enumerable.Range(0, chains.Count).Where(j => j != i && DimensionAnalysis.AreNeighbours(chain, chains[j]))];
-            owners[i] = [.. chain.Witnesses.Select(witness => DimensionAnalysis.IsEnd(chain, witness) ? null : OwnerOf(chains, i, neighbours, witness))];
+            owners[i] = [.. chain.Witnesses.Select(witness => IsEnd(i, witness) ? null : OwnerOf(i, neighbours, witness))];
         }
 
         return owners;
+
+        bool IsEnd(int chain, WitnessFact witness) => DimensionAnalysis.IsEnd(witness, alongMin[chain], alongMax[chain]);
+
+        LedgerOwner? OwnerOf(int i, int[] neighbours, WitnessFact witness)
+        {
+            ChainFact chain = chains[i];
+            LedgerOwner? owner = null;
+            foreach (int j in neighbours)
+            {
+                ChainFact other = chains[j];
+                int index = DimensionAnalysis.WitnessIndex(other, witness.AlongMm, witness.HostId);
+                if (index < 0 || (chain.IsPerimeter && !other.IsPerimeter) || DimensionAnalysis.CrossesBoth(witness, chain, other))
+                {
+                    continue;
+                }
+
+                if (IsEnd(j, other.Witnesses[index]))
+                {
+                    return new LedgerOwner(j, index);
+                }
+
+                int keeper = owner?.Chain ?? i;
+                if (DimensionAnalysis.Weaker(chains[keeper], density[keeper], other, density[j]))
+                {
+                    owner = new LedgerOwner(j, index);
+                }
+            }
+
+            return owner;
+        }
     }
 
     // Подписи до раскладки: сегмент между соседними гранями, ширина рамки по числу цифр значения в мм.
@@ -44,30 +78,4 @@ internal static class ReferenceLedger
         return labels;
     }
 
-    private static LedgerOwner? OwnerOf(IReadOnlyList<ChainFact> chains, int i, int[] neighbours, WitnessFact witness)
-    {
-        ChainFact chain = chains[i];
-        LedgerOwner? owner = null;
-        foreach (int j in neighbours)
-        {
-            ChainFact other = chains[j];
-            int index = DimensionAnalysis.WitnessIndex(other, witness.AlongMm, witness.HostId);
-            if (index < 0 || (chain.IsPerimeter && !other.IsPerimeter) || DimensionAnalysis.CrossesBoth(witness, chain, other))
-            {
-                continue;
-            }
-
-            if (DimensionAnalysis.IsEnd(other, other.Witnesses[index]))
-            {
-                return new LedgerOwner(j, index);
-            }
-
-            if (DimensionAnalysis.Weaker(chains[owner?.Chain ?? i], other))
-            {
-                owner = new LedgerOwner(j, index);
-            }
-        }
-
-        return owner;
-    }
 }
