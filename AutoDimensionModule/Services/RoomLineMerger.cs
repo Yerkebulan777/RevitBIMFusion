@@ -221,14 +221,18 @@ internal static class RoomLineMerger
             : null;
     }
 
-    // 08 и 11: перекрытие вдоль, |Δperp| ≤ FilterPairMaxPerpMm, стены между не закрывают короткую.
-    // sameDirection — нормали в одну сторону, иначе друг на друга.
+    // 08 и 11: длинная перекрывает короткую с допуском CollinearGapMm, |Δperp| ≤ FilterPairMaxPerpMm,
+    // стены между не закрывают короткую. sameDirection — нормали в одну сторону, иначе друг на друга.
     internal static bool IsNestedSpan(MergeFrame pair, IReadOnlyList<RoomHoleGridReach.Axis> walls, bool sameDirection)
     {
         double perpMax = UnitManager.MmToFoot(DimensionThresholds.FilterPairMaxPerpMm);
         if (!(sameDirection ? pair.SameShiftWithin(perpMax) : pair.OppositeShiftWithin(perpMax))
-            || pair.ItemAlongMax <= pair.Frame.AlongMin
-            || pair.Frame.AlongMax <= pair.ItemAlongMin)
+            || !RoomHoleGridReach.CoversShortLine(
+                pair.Frame.AlongMin,
+                pair.Frame.AlongMax,
+                pair.ItemAlongMin,
+                pair.ItemAlongMax,
+                DimensionThresholds.CollinearGapMm))
         {
             return false;
         }

@@ -206,8 +206,8 @@ internal static class RoomHoleGridReach
         return CoversShortLine(runMin, runMax, shortAlongMin, shortAlongMax, slackMm);
     }
 
-    // Выступ каждого торца короткой ≤ CollinearGapMm. Ровно порог закрывает. Перекрытия нет — нет.
-    private static bool CoversShortLine(double wallMin, double wallMax, double shortAlongMin, double shortAlongMax, double slackMm)
+    // Выступ каждого торца короткой ≤ slackMm. Ровно порог закрывает. Перекрытия нет — нет.
+    internal static bool CoversShortLine(double wallMin, double wallMax, double shortAlongMin, double shortAlongMax, double slackMm)
     {
         double overlap = Math.Min(shortAlongMax, wallMax) - Math.Max(shortAlongMin, wallMin);
         return overlap > 0
