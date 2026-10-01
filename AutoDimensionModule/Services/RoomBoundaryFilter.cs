@@ -18,7 +18,7 @@ internal static class RoomBoundaryFilter
         => [.. lines.Where(static line => line.Weight != BoundaryWeight.Invisible
             && UnitManager.FootToWholeMm(line.Length) >= line.Weight.MinLengthMm(DimLineLogText.IsCardinal(line.Direction)))];
 
-    // Общий BoundaryElementId, нормали друг на друга, торцы вдоль ±OppositeAlongMm.
+    // Общий BoundaryElementId и вложенный охват, нормали сдвига друг на друга.
     // Зазор меряется здесь: перестановка 07–11 иначе оставляет периметру WallGapMm = 0.
     public static List<DimLine> DropOpposite(
         IReadOnlyList<DimLine> lines,
@@ -35,7 +35,7 @@ internal static class RoomBoundaryFilter
         OppositePass.Run(
             facts.Length,
             lineIndex => Shared(byBoundaryElement, facts[lineIndex].Line, lineIndex),
-            (lineIndex, siblingIndex) => IsOppositePair(facts[lineIndex].Line, facts[siblingIndex].Line),
+            (lineIndex, siblingIndex) => IsOppositePair(facts[lineIndex].Line, facts[siblingIndex].Line, walls),
             (lineIndex, siblingIndex) =>
             {
                 LineFacts line = facts[lineIndex];
@@ -154,20 +154,8 @@ internal static class RoomBoundaryFilter
         return [.. siblings];
     }
 
-    private static bool IsOppositePair(DimLine line, DimLine other)
-    {
-        if (!line.ShiftOpposes(other) || !VectorHelper.IsParallel(line.Direction, other.Direction))
-        {
-            return false;
-        }
-
-        (double alongMin, double alongMax, _) = other.ProjectInto(line);
-        return DimensionThresholds.OverlapsAlongMm(
-            UnitManager.FootToWholeMm(line.AlongMin),
-            UnitManager.FootToWholeMm(line.AlongMax),
-            UnitManager.FootToWholeMm(alongMin),
-            UnitManager.FootToWholeMm(alongMax));
-    }
+    private static bool IsOppositePair(DimLine line, DimLine other, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+        => RoomLineMerger.IsNestedSpan(RoomLineMerger.MergeFrame.Of(line, other), walls, sameDirection: false);
 
     // Score — снимок до снятий. Line после TakeFrom уже с чужими Id, счёт от этого не меняется.
     private sealed class LineFacts(DimLine line, DimLineScore score)

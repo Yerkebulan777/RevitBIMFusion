@@ -147,11 +147,19 @@ internal static class RoomLineMerger
             => new(Frame.Direction, Frame.ShiftNormal, ItemAlongMin, ItemAlongMax, ItemPerpOffset);
 
         // Параллельны, нормали сдвига в одну сторону, |Δperp| ≤ perpMaxFt. Вдоль проверяет вызывающий.
-        public bool SameShiftWithin(double perpMaxFt)
-            => VectorHelper.IsParallel(Frame.Direction, Item.Direction)
+        public bool SameShiftWithin(double perpMaxFt) => AlignedWithin(perpMaxFt, sameDirection: true);
+
+        // То же, нормали сдвига друг на друга.
+        public bool OppositeShiftWithin(double perpMaxFt) => AlignedWithin(perpMaxFt, sameDirection: false);
+
+        private bool AlignedWithin(double perpMaxFt, bool sameDirection)
+        {
+            double dot = Frame.ShiftNormal.DotProduct(Item.ShiftNormal);
+            return VectorHelper.IsParallel(Frame.Direction, Item.Direction)
                 && VectorHelper.IsParallel(Frame.ShiftNormal, Item.ShiftNormal)
-                && Frame.ShiftNormal.DotProduct(Item.ShiftNormal) > 0
+                && (sameDirection ? dot > 0 : dot < 0)
                 && SegmentMergePredicate.WithinPerpGap(Frame.PerpOffset, ItemPerpOffset, perpMaxFt);
+        }
 
         public bool AlongConnected(double gapFt)
             => SegmentMergePredicate.AlongConnected(Frame.AlongMin, Frame.AlongMax, ItemAlongMin, ItemAlongMax, gapFt);
@@ -213,14 +221,34 @@ internal static class RoomLineMerger
             : null;
     }
 
+    // 08 и 11: перекрытие вдоль, |Δperp| ≤ FilterPairMaxPerpMm, стены между не закрывают короткую.
+    // sameDirection — нормали в одну сторону, иначе друг на друга.
+    internal static bool IsNestedSpan(MergeFrame pair, IReadOnlyList<RoomHoleGridReach.Axis> walls, bool sameDirection)
+    {
+        double perpMax = UnitManager.MmToFoot(DimensionThresholds.FilterPairMaxPerpMm);
+        if (!(sameDirection ? pair.SameShiftWithin(perpMax) : pair.OppositeShiftWithin(perpMax))
+            || pair.ItemAlongMax <= pair.Frame.AlongMin
+            || pair.Frame.AlongMax <= pair.ItemAlongMin)
+        {
+            return false;
+        }
+
+        bool sameLength = pair.Frame.Length == pair.Item.Length;
+        (double frameAlongMin, double frameAlongMax, double framePerp) = sameLength
+            ? pair.Frame.ProjectInto(pair.Item)
+            : default;
+        return !RoomHoleGridReach.BlocksNested(
+            pair.Frame.Span, pair.ItemAlongMin, pair.ItemAlongMax, pair.ItemPerpOffset,
+            pair.Item.Span, frameAlongMin, frameAlongMax, framePerp,
+            sameLength, walls);
+    }
+
     // Ось — середина. Сдвиг вперёд, который перескакивает стену, пару не берёт.
     internal static DimLine? TryMergeNested(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
         double mid = pair.MidPerpOffset;
-        if (!pair.SameShiftWithin(UnitManager.MmToFoot(DimensionThresholds.FilterPairMaxPerpMm))
-            || pair.ItemAlongMax <= pair.Frame.AlongMin
-            || pair.Frame.AlongMax <= pair.ItemAlongMin
+        if (!IsNestedSpan(pair, walls, sameDirection: true)
             || !ShiftAllowed(mid - pair.ItemPerpOffset, RoomHoleGridReach.AxisGapMm(pair.ItemSpan, walls), 0)
             || !ShiftAllowed(mid - pair.Frame.PerpOffset, RoomHoleGridReach.AxisGapMm(pair.Frame.Span, walls), 0))
         {

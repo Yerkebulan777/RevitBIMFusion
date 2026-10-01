@@ -162,7 +162,7 @@ internal static class DimensionAnalysisReport
                 "Дубли привязок: " + (Of(Metric.Opening) + Of(Metric.Full) + Of(Metric.Partial))
                     + " (проём " + Of(Metric.Opening) + ", полных " + Of(Metric.Full) + ", частичных " + Of(Metric.Partial) + ")",
                 "остались после отбора граней (`ReferenceLedger`): владелец не принял грань в `NewDimension` — смотреть `ledger` в DIM.log; "
-                    + "торцы остаются у своей цепочки; проём — у цепочки, где тексту больше места (ρ, зазор), помещение не важно. На 11 Встречные снять предел торцов ±1000 мм",
+                    + "торцы остаются у своей цепочки; проём — у цепочки, где тексту больше места (ρ, зазор), помещение не важно",
                 "[A]",
                 static verdict => verdict.Duplicates.Any(static duplicate => duplicate.Yields)),
             (Of(Metric.Over) + Of(Metric.Unresolved),

@@ -291,6 +291,199 @@ public class RoomHoleGridReachTests
     }
 
     [Fact]
+    public void ShortPastParallelWallIsRejected()
+    {
+        // Длинная y=0, короткая y=1200, стена y=400 на перекрытии. Середина до стены, короткая — за ней.
+        double yShort = UnitManager.MmToFoot(1200);
+        bool past = RoomHoleGridReach.ShortIsPastParallelWall(
+            Line(alongMax: UnitManager.MmToFoot(3000)),
+            UnitManager.MmToFoot(500),
+            UnitManager.MmToFoot(1400),
+            yShort,
+            [HorizontalWall(UnitManager.MmToFoot(400))]);
+
+        Assert.True(past);
+    }
+
+    [Fact]
+    public void ShortInFrontOfParallelWallIsKept()
+    {
+        double yShort = UnitManager.MmToFoot(1200);
+        bool past = RoomHoleGridReach.ShortIsPastParallelWall(
+            Line(alongMax: UnitManager.MmToFoot(3000)),
+            UnitManager.MmToFoot(500),
+            UnitManager.MmToFoot(1400),
+            yShort,
+            [HorizontalWall(UnitManager.MmToFoot(2000))]);
+
+        Assert.False(past);
+    }
+
+    [Fact]
+    public void ShortOnWallAxisIsNotPastIt()
+    {
+        double yWall = UnitManager.MmToFoot(1200);
+        bool past = RoomHoleGridReach.ShortIsPastParallelWall(
+            Line(alongMax: UnitManager.MmToFoot(3000)),
+            UnitManager.MmToFoot(500),
+            UnitManager.MmToFoot(1400),
+            yWall,
+            [HorizontalWall(yWall)]);
+
+        Assert.False(past);
+    }
+
+    [Fact]
+    public void ShortBehindLongLinePastBackwardWallIsRejected()
+    {
+        double yShort = UnitManager.MmToFoot(-1200);
+        bool past = RoomHoleGridReach.ShortIsPastParallelWall(
+            Line(alongMax: UnitManager.MmToFoot(3000)),
+            UnitManager.MmToFoot(500),
+            UnitManager.MmToFoot(1400),
+            yShort,
+            [HorizontalWall(UnitManager.MmToFoot(-400))]);
+
+        Assert.True(past);
+    }
+
+    [Fact]
+    public void EqualLengthBlocksWhenEitherLineIsPastTheWall()
+    {
+        // Стена закрывает 0..4000. Линия A целиком за ней, B выступает на 1000 мм.
+        double yWall = UnitManager.MmToFoot(400);
+        var wall = new RoomHoleGridReach.Axis(new XYZ(0, yWall, 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(4000), 0);
+        RoomLineCornerJoin.AxisSpan covered = Line(alongMax: UnitManager.MmToFoot(4000));
+        RoomLineCornerJoin.AxisSpan stickingOut = Line(alongMin: UnitManager.MmToFoot(1000), alongMax: UnitManager.MmToFoot(5000), perpOffset: UnitManager.MmToFoot(1200));
+        bool past = RoomHoleGridReach.BlocksNested(
+            covered, stickingOut.AlongMin, stickingOut.AlongMax, stickingOut.PerpOffset,
+            stickingOut, covered.AlongMin, covered.AlongMax, covered.PerpOffset,
+            sameLength: true,
+            [wall]);
+
+        Assert.True(past);
+        Assert.False(RoomHoleGridReach.BlocksNested(
+            covered, stickingOut.AlongMin, stickingOut.AlongMax, stickingOut.PerpOffset,
+            stickingOut, covered.AlongMin, covered.AlongMax, covered.PerpOffset,
+            sameLength: false,
+            [wall]));
+    }
+
+    [Fact]
+    public void ShortBehindAShiftedLongLineIsRejected()
+    {
+        // Длинная не на нуле нормали: стена между ней и короткой сзади.
+        double yLong = UnitManager.MmToFoot(5000);
+        bool past = RoomHoleGridReach.ShortIsPastParallelWall(
+            Line(alongMax: UnitManager.MmToFoot(2000), perpOffset: yLong),
+            0,
+            UnitManager.MmToFoot(2000),
+            UnitManager.MmToFoot(3800),
+            [HorizontalWall(UnitManager.MmToFoot(4400))]);
+
+        Assert.True(past);
+    }
+
+    [Fact]
+    public void PartialWallBetweenLinesDoesNotHideTheShortOne()
+    {
+        // Стена между линиями, выступ короткой больше 500 мм.
+        double yShort = UnitManager.MmToFoot(1200);
+        var partial = new RoomHoleGridReach.Axis(
+            new XYZ(UnitManager.MmToFoot(2000), UnitManager.MmToFoot(400), 0),
+            new XYZ(1, 0, 0),
+            UnitManager.MmToFoot(1000),
+            0);
+        bool past = RoomHoleGridReach.ShortIsPastParallelWall(
+            Line(alongMax: UnitManager.MmToFoot(5000)),
+            0,
+            UnitManager.MmToFoot(4000),
+            yShort,
+            [partial]);
+
+        Assert.False(past);
+    }
+
+    [Fact]
+    public void OverhangOfCollinearGapStillHidesTheShortLine()
+    {
+        double yShort = UnitManager.MmToFoot(1200);
+        var wall = new RoomHoleGridReach.Axis(
+            new XYZ(UnitManager.MmToFoot(500), UnitManager.MmToFoot(400), 0),
+            new XYZ(1, 0, 0),
+            UnitManager.MmToFoot(1500),
+            0);
+        bool past = RoomHoleGridReach.ShortIsPastParallelWall(
+            Line(alongMax: UnitManager.MmToFoot(2000)),
+            0,
+            UnitManager.MmToFoot(2000),
+            yShort,
+            [wall]);
+
+        Assert.True(past);
+    }
+
+    [Fact]
+    public void SeveralWallsTogetherHideTheShortLine()
+    {
+        double y = UnitManager.MmToFoot(400);
+        double yShort = UnitManager.MmToFoot(1200);
+        RoomHoleGridReach.Axis[] walls =
+        [
+            new(new XYZ(0, y, 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(1800), 0),
+            new(new XYZ(UnitManager.MmToFoot(2200), y, 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(1800), 0),
+        ];
+        bool past = RoomHoleGridReach.ShortIsPastParallelWall(
+            Line(alongMax: UnitManager.MmToFoot(4000)),
+            0,
+            UnitManager.MmToFoot(4000),
+            yShort,
+            walls);
+
+        Assert.True(past);
+    }
+
+    [Fact]
+    public void GapWiderThanCollinearGapSplitsTheCover()
+    {
+        double y = UnitManager.MmToFoot(400);
+        double yShort = UnitManager.MmToFoot(1200);
+        RoomHoleGridReach.Axis[] walls =
+        [
+            new(new XYZ(0, y, 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(1500), 0),
+            new(new XYZ(UnitManager.MmToFoot(2300), y, 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(1700), 0),
+        ];
+        bool past = RoomHoleGridReach.ShortIsPastParallelWall(
+            Line(alongMax: UnitManager.MmToFoot(4000)),
+            0,
+            UnitManager.MmToFoot(4000),
+            yShort,
+            walls);
+
+        Assert.False(past);
+    }
+
+    [Fact]
+    public void WallBesideTheLongLineDoesNotHideTheShortOne()
+    {
+        // Стена только на дальнем конце длинной, перекрытия короткой не касается.
+        double yShort = UnitManager.MmToFoot(1200);
+        var beside = new RoomHoleGridReach.Axis(
+            new XYZ(UnitManager.MmToFoot(2200), UnitManager.MmToFoot(400), 0),
+            new XYZ(1, 0, 0),
+            UnitManager.MmToFoot(800),
+            0);
+        bool past = RoomHoleGridReach.ShortIsPastParallelWall(
+            Line(alongMax: UnitManager.MmToFoot(3000)),
+            UnitManager.MmToFoot(500),
+            UnitManager.MmToFoot(1400),
+            yShort,
+            [beside]);
+
+        Assert.False(past);
+    }
+
+    [Fact]
     public void AxisGapMmRoundsToWholeMillimeters()
     {
         int gapMm = RoomHoleGridReach.AxisGapMm(Line(), [HorizontalWall(6, halfWidth: 1)]);

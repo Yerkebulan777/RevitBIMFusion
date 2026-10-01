@@ -145,15 +145,8 @@ internal static class DimensionThresholds
     public static double DimLineScoreTieShare { get; set; } = 0.02;
     // Ближе порога поперёк — одна ось посередине, и у встречных нормалей тоже.
     public static double ContinueCollinearPerpMm { get; set; } = 400.0;
-    // 11: каждый торец пары. Ровно порог входит. Проекции обязаны пересечься.
-    public static double OppositeAlongMm { get; set; } = 1000.0;
-    // 08: |Δperp| вложенной с той же нормалью сдвига.
+    // 08 и 11: |Δperp| вложенной. На 08 нормали в одну сторону, на 11 — друг на друга.
     public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
-
-    public static bool OverlapsAlongMm(double aMinMm, double aMaxMm, double bMinMm, double bMaxMm) =>
-        Math.Abs(aMinMm - bMinMm) <= OppositeAlongMm
-        && Math.Abs(aMaxMm - bMaxMm) <= OppositeAlongMm
-        && Math.Min(aMaxMm, bMaxMm) - Math.Max(aMinMm, bMinMm) > 0;
 
     // Вынос каждого конца перед NewDimension. Merge, отсев и Id не меняет.
     public static double DimensionLineOverhangMm { get; set; } = 150.0;

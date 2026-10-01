@@ -7,6 +7,7 @@ namespace AutoDimensionModule.Services;
 
 // До оси строго перпендикулярной цели. Стена в пределе важнее Grid; ровно порог берётся.
 // Одна стена гасит Grid другого конца. Квадрат ElementId — на оси цели, не на конце.
+// Вложенные: параллельные стены между линиями закрывают короткую.
 internal static class RoomHoleGridReach
 {
     // |DotProduct| < AlmostEqualTolerance.
@@ -119,6 +120,100 @@ internal static class RoomHoleGridReach
     // Луч из точки на оси по перпендикуляру, расстояние до оси стены.
     internal static double? NearestAxisHit(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, IReadOnlyList<Axis> targets)
         => NearestAlongRay(line, along, rayDirection, targets, minHalfWidth: null, padEnds: false)?.Distance;
+
+    // Равная длина: закрытая стеной любая из двух. Иначе только короткая. Проекции уже в базисе второй линии.
+    internal static bool BlocksNested(
+        RoomLineCornerJoin.AxisSpan frame,
+        double itemAlongMin,
+        double itemAlongMax,
+        double itemPerp,
+        RoomLineCornerJoin.AxisSpan item,
+        double frameAlongMin,
+        double frameAlongMax,
+        double framePerp,
+        bool sameLength,
+        IReadOnlyList<Axis> walls)
+        => ShortIsPastParallelWall(frame, itemAlongMin, itemAlongMax, itemPerp, walls)
+            || (sameLength && ShortIsPastParallelWall(item, frameAlongMin, frameAlongMax, framePerp, walls));
+
+    // Вложенные: параллельные стены между линиями вместе закрывают короткую.
+    // Зазор между стенами и выступ торца — не больше CollinearGapMm. Ось стены ближе короткой.
+    internal static bool ShortIsPastParallelWall(
+        RoomLineCornerJoin.AxisSpan longer,
+        double shortAlongMin,
+        double shortAlongMax,
+        double shortPerp,
+        IReadOnlyList<Axis> walls)
+    {
+        double separation = shortPerp - longer.PerpOffset;
+        double towardShort = separation < 0 ? -1.0 : 1.0;
+        separation = Math.Abs(separation);
+
+        int separationMm = (int)UnitManager.FootToWholeMm(separation);
+        int shortLengthMm = (int)UnitManager.FootToWholeMm(shortAlongMax - shortAlongMin);
+        if (separationMm <= 0 || shortLengthMm <= 0)
+        {
+            return false;
+        }
+
+        var covered = new List<(double Min, double Max)>();
+        foreach (Axis wall in walls)
+        {
+            if (!SegmentMergePredicate.ArePerpendicular(longer.ShiftNormal, wall.Direction))
+            {
+                continue;
+            }
+
+            double wallPerp = towardShort * (wall.Start.DotProduct(longer.ShiftNormal) - longer.PerpOffset);
+            int wallGapMm = (int)UnitManager.FootToWholeMm(wallPerp);
+            if (wallGapMm <= 0 || wallGapMm >= separationMm)
+            {
+                continue;
+            }
+
+            double alongStart = wall.Start.DotProduct(longer.Direction);
+            double alongSpan = wall.Length * wall.Direction.DotProduct(longer.Direction);
+            covered.Add((Math.Min(alongStart, alongStart + alongSpan), Math.Max(alongStart, alongStart + alongSpan)));
+        }
+
+        if (covered.Count == 0)
+        {
+            return false;
+        }
+
+        covered.Sort(static (left, right) => left.Min.CompareTo(right.Min));
+        double slackMm = DimensionThresholds.CollinearGapMm;
+        double runMin = covered[0].Min;
+        double runMax = covered[0].Max;
+        for (int index = 1; index < covered.Count; index++)
+        {
+            (double min, double max) = covered[index];
+            if (UnitManager.FootToWholeMm(min - runMax) <= slackMm)
+            {
+                runMax = Math.Max(runMax, max);
+                continue;
+            }
+
+            if (CoversShortLine(runMin, runMax, shortAlongMin, shortAlongMax, slackMm))
+            {
+                return true;
+            }
+
+            runMin = min;
+            runMax = max;
+        }
+
+        return CoversShortLine(runMin, runMax, shortAlongMin, shortAlongMax, slackMm);
+    }
+
+    // Выступ каждого торца короткой ≤ CollinearGapMm. Ровно порог закрывает. Перекрытия нет — нет.
+    private static bool CoversShortLine(double wallMin, double wallMax, double shortAlongMin, double shortAlongMax, double slackMm)
+    {
+        double overlap = Math.Min(shortAlongMax, wallMax) - Math.Max(shortAlongMin, wallMin);
+        return overlap > 0
+            && UnitManager.FootToWholeMm(wallMin - shortAlongMin) <= slackMm
+            && UnitManager.FootToWholeMm(shortAlongMax - wallMax) <= slackMm;
+    }
 
     // Целые мм: минимум по стыкам равных частей около WallGapSampleStepMm.
     // Начало и конец не пробуются. Пока частей не больше двух — середина. Нет попадания — int.MaxValue.
