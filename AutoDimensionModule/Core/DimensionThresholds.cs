@@ -150,7 +150,7 @@ internal static class DimensionThresholds
     // ── 09 Дотягивание: ось стены важнее оси Grid ──
 
     // Стена-цель не тоньше порога. Ровно порог берётся.
-    public static double ReachMinWidthMm { get; set; } = 100.0;
+    public static double ReachMinWidthMm { get; set; } = 50.0;
     // До оси Grid. Дальше ось не берётся. Конец останавливается на оси.
     public static double ReachMaxMm { get; set; } = 3000.0;
     // Стена берётся не дальше. Ровно порог берётся. За ось — ReachPastWallMm.
