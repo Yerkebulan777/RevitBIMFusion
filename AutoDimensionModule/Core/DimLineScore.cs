@@ -3,7 +3,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// Победитель пары Opposite. Больше лучше: WallGap, плотность references, меньшая площадь комнат.
+// Победитель пары Opposite. Больше лучше: WallGap, плотность references, наименьшая изопериметрическая площадь среди комнат линии.
 // Доля ∈ [−1; 1]; знак среднего решает, |среднее| < DimLineScoreTieShare — ничья.
 internal readonly record struct DimLineScore(
     int WallGapMm,
