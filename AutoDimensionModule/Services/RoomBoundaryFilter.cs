@@ -47,38 +47,30 @@ internal static class RoomBoundaryFilter
         return Kept(facts, drop);
     }
 
-    // Ось — самая дальняя вдоль нормали сдвига рамы. Направление нормали не проверяется.
+    // Ось — середина. Направление нормали и вес не проверяются.
     public static List<DimLine> MergeContinuations(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
         => RoomLineMerger.MergeGreedy(
             lines,
-            UnitManager.MmToFoot(Math.Max(DimensionThresholds.ContinueHoleAlongGapMm, DimensionThresholds.ContinueCollinearPerpMm)),
+            UnitManager.MmToFoot(Math.Max(DimensionThresholds.CollinearGapMm, DimensionThresholds.ContinueCollinearPerpMm)),
             (left, right) =>
             {
                 RoomLineMerger.MergeFrame pair = RoomLineMerger.MergeFrame.Of(left, right);
-                return IsContinuation(pair) ? RoomLineMerger.TryMergeFarthest(pair, walls) : null;
+                return IsContinuation(pair) ? RoomLineMerger.TryMergeMidpoint(pair, walls) : null;
             });
 
     private static bool IsContinuation(RoomLineMerger.MergeFrame pair)
     {
         DimLine frame = pair.Frame;
         DimLine item = pair.Item;
-        return frame.Weight != BoundaryWeight.Invisible
-            && item.Weight != BoundaryWeight.Invisible
-            && VectorHelper.IsParallel(frame.Direction, item.Direction)
+        return VectorHelper.IsParallel(frame.Direction, item.Direction)
             && UnitManager.FootToWholeMm(Math.Abs(frame.PerpOffset - pair.ItemPerpOffset)) < DimensionThresholds.ContinueCollinearPerpMm
             && SegmentMergePredicate.ContinuesAlong(
                 frame.AlongMin,
                 frame.AlongMax,
                 pair.ItemAlongMin,
                 pair.ItemAlongMax,
-                ContinueAlongGapFt(frame, item));
+                UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm));
     }
-
-    // RoomHole продолжает прямую с зазором ContinueHoleAlongGapMm.
-    private static double ContinueAlongGapFt(DimLine left, DimLine right)
-        => UnitManager.MmToFoot(left.Weight == BoundaryWeight.RoomHole || right.Weight == BoundaryWeight.RoomHole
-            ? DimensionThresholds.ContinueHoleAlongGapMm
-            : DimensionThresholds.CollinearGapMm);
 
     private static void TakeFrom(
         LineFacts[] facts,

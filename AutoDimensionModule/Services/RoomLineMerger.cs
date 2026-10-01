@@ -208,8 +208,8 @@ internal static class RoomLineMerger
         return IsMergePair(pair) ? TryBuildAwayFromWall(pair, pair.FarthestPerpOffset, walls) : null;
     }
 
-    internal static DimLine? TryMergeFarthest(MergeFrame pair, IReadOnlyList<RoomHoleGridReach.Axis> walls)
-        => TryBuildAwayFromWall(pair, pair.FarthestPerpOffset, walls);
+    internal static DimLine? TryMergeMidpoint(MergeFrame pair, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+        => RoomHolePairResolver.Measure(Build(pair, (pair.Frame.PerpOffset + pair.ItemPerpOffset) / 2.0), walls);
 
     // Ось — середина. Сдвиг вперёд, который перескакивает стену, пару не берёт. Invisible входит.
     internal static DimLine? TryMergeNested(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
