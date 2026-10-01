@@ -15,7 +15,8 @@ internal static class RoomBoundaryFilter
             (left, right) => RoomLineMerger.TryMergeNested(left, right, walls));
 
     public static List<DimLine> DropShort(IReadOnlyList<DimLine> lines)
-        => Keep(lines, static line => LengthMm(line) >= line.Weight.MinLengthMm(DimLineLogText.IsCardinal(line.Direction)));
+        => Keep(lines, static line => line.Weight != BoundaryWeight.Invisible
+            && LengthMm(line) >= line.Weight.MinLengthMm(DimLineLogText.IsCardinal(line.Direction)));
 
     private static double LengthMm(DimLine line) => UnitManager.FootToWholeMm(line.Length);
 

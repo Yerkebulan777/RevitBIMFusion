@@ -22,7 +22,6 @@ internal static class BoundaryWeightExtensions
             BoundaryWeight.RoomHole => DimensionThresholds.RoomHoleMinLengthMm,
             BoundaryWeight.Brickwork => DimensionThresholds.BrickworkMinLengthMm,
             BoundaryWeight.Auxiliary => DimensionThresholds.AuxiliaryMinLengthMm,
-            BoundaryWeight.Invisible => DimensionThresholds.InvisibleMinLengthMm,
             _ => throw new ArgumentOutOfRangeException(nameof(weight), weight, null),
         }) * (cardinal ? 1 : 2);
 

@@ -14,8 +14,6 @@ public sealed class BoundaryWeightCullTests
     [InlineData((int)BoundaryWeight.Brickwork, false, 400)]
     [InlineData((int)BoundaryWeight.Auxiliary, true, 300)]
     [InlineData((int)BoundaryWeight.Auxiliary, false, 600)]
-    [InlineData((int)BoundaryWeight.Invisible, true, 3000)]
-    [InlineData((int)BoundaryWeight.Invisible, false, 6000)]
     public void DiagonalCullLengthIsTwiceTheAxis(int weight, bool cardinal, double expectedMm)
     {
         Assert.Equal(expectedMm, ((BoundaryWeight)weight).MinLengthMm(cardinal));

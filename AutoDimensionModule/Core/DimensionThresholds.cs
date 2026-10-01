@@ -85,12 +85,11 @@ internal static class DimensionThresholds
 
     // ── 04 Отсев ──
 
-    // Min длина линии по весу, ось ±X / ±Y. Диагональ — тот же порог ×2.
+    // Min длина линии по весу, ось ±X / ±Y. Диагональ — тот же порог ×2. Invisible снимается всегда.
     public static double InsulationMinLengthMm { get; set; } = 50.0;
     public static double RoomHoleMinLengthMm { get; set; } = 100.0;
     public static double BrickworkMinLengthMm { get; set; } = 200.0;
     public static double AuxiliaryMinLengthMm { get; set; } = 300.0;
-    public static double InvisibleMinLengthMm { get; set; } = 3000.0;
 
     // ── 06 Сдвиг ──
 

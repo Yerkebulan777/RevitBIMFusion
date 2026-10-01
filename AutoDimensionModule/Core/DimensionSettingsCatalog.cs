@@ -92,7 +92,7 @@ internal static class DimensionSettingsCatalog
             DimStep.Contour => "Наружная грань периметра: flood-fill сетка, фасадный пакет, замыкание углов. В вершине квадрат пробника ElementId: в размер входят все стены и колонны, которые он пересекает.",
             DimStep.Perim => "Размерная линия периметра со смещением наружу.",
             DimStep.Finish => "Чистовая граница помещения из IFC-петель и привязка ElementId.",
-            DimStep.Weight => "До склейки, внутри комнаты, длина ещё отделка. Короче порога снимается, равная остаётся. Ось: Insulation 50 мм, RoomHole 100 мм, Brickwork 200 мм, Auxiliary 300 мм, Invisible 3000 мм. Диагональ — вдвое длиннее. Периметр — на том же снимке.",
+            DimStep.Weight => "До склейки, внутри комнаты, длина ещё отделка. Короче порога снимается, равная остаётся. Ось: Insulation 50 мм, RoomHole 100 мм, Brickwork 200 мм, Auxiliary 300 мм. Диагональ — вдвое длиннее. Invisible снимается всегда. Периметр — на том же снимке.",
             DimStep.RoomMerge => "Параллельные линии одной комнаты: зазор вдоль и |Δperp| не больше зазора склейки — одна линия. Ось — середина. Вес — приоритетный из двух, RoomHole его не повышает, Id — уникальный список обеих. Invisible не входит.",
             DimStep.Offset => "Сдвиг линии внутрь помещения: база по стороне грани и одна ступень, если площадь и зазор до стены оба выше порога ступени.",
             DimStep.Extend => "Каждый конец ищет цель впереди: сначала стену (ближе 1500 мм — конец на 150 мм за ось, даже если Grid ближе), потом ось Grid (не дальше 3000 мм, конец на оси). Линии хватает одной привязки: одна стена — второй конец к Grid не идёт; две стены берутся обе; без стены к Grid идёт только ближайший конец, при равной дальности — левый или нижний. Нет цели — конец стоит. Квадрат 150×150 на оси цели, не на конце линии: ElementId всего, что пересекает. Invisible не дотягивается.",
@@ -141,7 +141,6 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.RoomHoleMinLengthMm), "Ось: RoomHole", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
         new(nameof(DimensionThresholds.BrickworkMinLengthMm), "Ось: Brickwork", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
         new(nameof(DimensionThresholds.AuxiliaryMinLengthMm), "Ось: Auxiliary", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
-        new(nameof(DimensionThresholds.InvisibleMinLengthMm), "Ось: Invisible", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
 
         // 06 Offset
         new(nameof(DimensionThresholds.RoomOffsetBaseRightOrBelowMm), "Сдвиг: правая / нижняя грань", Mm, [DimStep.Offset, DimStep.CrossMerge], "Базовый сдвиг внутрь помещения."),
