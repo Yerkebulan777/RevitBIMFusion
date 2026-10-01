@@ -23,7 +23,7 @@ internal static class RoomLineMerger
         return localMerged;
     }
 
-    // Invisible возвращаются как были. Ось — самая дальняя вдоль нормали сдвига, если WallGapMm новой оси ≥ MergeMinWallGapMm.
+    // Ось — самая дальняя вдоль нормали сдвига, если WallGapMm новой оси ≥ MergeMinWallGapMm.
     public static List<DimLine> Merge(IReadOnlyList<DimLine> rawLines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(rawLines);
@@ -211,7 +211,7 @@ internal static class RoomLineMerger
     internal static DimLine? TryMergeMidpoint(MergeFrame pair, IReadOnlyList<RoomHoleGridReach.Axis> walls)
         => RoomHolePairResolver.Measure(Build(pair, (pair.Frame.PerpOffset + pair.ItemPerpOffset) / 2.0), walls);
 
-    // Ось — середина. Сдвиг вперёд, который перескакивает стену, пару не берёт. Invisible входит.
+    // Ось — середина. Сдвиг вперёд, который перескакивает стену, пару не берёт.
     internal static DimLine? TryMergeNested(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
