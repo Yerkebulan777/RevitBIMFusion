@@ -59,7 +59,7 @@ internal static class DimensionAnalysisCollector
             XYZ along = VectorHelper.CanonicalPlanAxis(new XYZ(curve.Direction.X, curve.Direction.Y, 0));
             XYZ normal = XYZ.BasisZ.CrossProduct(along);
             RoomLineCornerJoin.AxisSpan front = source.Span;
-            RoomLineCornerJoin.AxisSpan back = front with { ShiftNormal = front.ShiftNormal.Negate(), PerpOffset = -front.PerpOffset };
+            RoomLineCornerJoin.AxisSpan back = front.Reversed;
             int backGap = RoomHoleGridReach.AxisGapMm(back, walls);
             int beyondGap = backGap == int.MaxValue
                 ? int.MaxValue

@@ -12,6 +12,9 @@ internal static class RoomLineCornerJoin
         double PerpOffset)
     {
         internal double Length => AlongMax - AlongMin;
+
+        // Та же ось, нормаль сдвига назад.
+        internal AxisSpan Reversed => this with { ShiftNormal = ShiftNormal.Negate(), PerpOffset = -PerpOffset };
     }
 
     // Ось отрезка в базисе direction / shiftNormal. Концы упорядочены вдоль direction.

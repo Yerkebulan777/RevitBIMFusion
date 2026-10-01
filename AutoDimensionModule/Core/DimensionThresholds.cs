@@ -130,7 +130,7 @@ internal static class DimensionThresholds
     public static double BrickworkMergePerpMm { get; set; } = 850.0;
     public static double AuxiliaryMergePerpMm { get; set; } = 600.0;
     public static double SameRoomMergePerpExtraMm { get; set; } = 600.0;
-    // 07: склейка, только если WallGapMm новой оси ≥ порога.
+    // 07, 10: склейка, только если WallGapMm новой оси ≥ порога.
     public static double MergeMinWallGapMm { get; set; } = 1000.0;
 
     public static double MaxMergePerpMm => Math.Max(
@@ -139,7 +139,7 @@ internal static class DimensionThresholds
 
     // |среднее| DimLineScore меньше доли — ничья, остаются обе.
     public static double DimLineScoreTieShare { get; set; } = 0.02;
-    // Ближе порога поперёк. Нормали в одну сторону — одна ось. Встречные — обе на середину.
+    // Ближе порога поперёк — одна ось посередине, и у встречных нормалей тоже.
     public static double ContinueCollinearPerpMm { get; set; } = 400.0;
     // 11: каждый торец пары. Ровно порог входит. Проекции обязаны пересечься.
     public static double OppositeAlongMm { get; set; } = 1000.0;

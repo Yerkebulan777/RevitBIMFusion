@@ -49,79 +49,20 @@ internal static class RoomBoundaryFilter
         return Kept(facts, drop);
     }
 
-    // Сначала однонаправленные в одну ось. Потом встречные: обе на середину и больше не склеиваются.
+    // Сначала однонаправленные, потом и встречные — в одну ось посередине. Сдвиг линии к середине стену не перескакивает.
     public static List<DimLine> MergeContinuations(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
-        List<DimLine> merged = RoomLineMerger.MergeGreedy(
-            lines,
-            UnitManager.MmToFoot(Math.Max(DimensionThresholds.CollinearGapMm, DimensionThresholds.ContinueCollinearPerpMm)),
-            (left, right) =>
-            {
-                RoomLineMerger.MergeFrame pair = RoomLineMerger.MergeFrame.Of(left, right);
-                return IsContinuation(pair) && !pair.Item.ShiftOpposes(pair.Frame)
-                    ? RoomLineMerger.TryMergeMidpoint(pair, walls)
-                    : null;
-            });
-        return ShiftOppositeContinuations(merged, walls);
+        double padFt = UnitManager.MmToFoot(Math.Max(DimensionThresholds.CollinearGapMm, DimensionThresholds.ContinueCollinearPerpMm));
+        List<DimLine> sameShift = RoomLineMerger.MergeGreedy(lines, padFt, (left, right) => TryContinue(left, right, walls, allowOpposite: false));
+        return RoomLineMerger.MergeGreedy(sameShift, padFt, (left, right) => TryContinue(left, right, walls, allowOpposite: true));
     }
 
-    // Линия входит в одну пару, ближайшую поперёк. Середина — в базисе более длинной; у второй PerpOffset = −середина.
-    private static List<DimLine> ShiftOppositeContinuations(
-        IReadOnlyList<DimLine> lines,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    private static DimLine? TryContinue(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls, bool allowOpposite)
     {
-        var shifted = new List<DimLine>(lines);
-        var pairs = new List<(int Left, int Right, double Gap, int Frame, double Mid)>();
-        for (int left = 0; left < shifted.Count; left++)
-        {
-            for (int right = left + 1; right < shifted.Count; right++)
-            {
-                RoomLineMerger.MergeFrame pair = RoomLineMerger.MergeFrame.Of(shifted[left], shifted[right]);
-                if (!IsContinuation(pair) || !pair.Item.ShiftOpposes(pair.Frame))
-                {
-                    continue;
-                }
-
-                int frame = ReferenceEquals(pair.Frame, shifted[left]) ? left : right;
-                pairs.Add((left, right, Math.Abs(pair.Frame.PerpOffset - pair.ItemPerpOffset), frame, (pair.Frame.PerpOffset + pair.ItemPerpOffset) / 2.0));
-            }
-        }
-
-        pairs.Sort(static (a, b) =>
-        {
-            int gap = a.Gap.CompareTo(b.Gap);
-            if (gap != 0)
-            {
-                return gap;
-            }
-
-            int left = a.Left.CompareTo(b.Left);
-            return left != 0 ? left : a.Right.CompareTo(b.Right);
-        });
-        var used = new bool[shifted.Count];
-        foreach ((int left, int right, _, int frame, double mid) in pairs)
-        {
-            if (used[left] || used[right])
-            {
-                continue;
-            }
-
-            int item = frame == left ? right : left;
-            shifted[frame] = shifted[frame] with
-            {
-                PerpOffset = mid,
-                WallGapMm = RoomHoleGridReach.AxisGapMm(shifted[frame].Span with { PerpOffset = mid }, walls),
-            };
-            shifted[item] = shifted[item] with
-            {
-                PerpOffset = -mid,
-                WallGapMm = RoomHoleGridReach.AxisGapMm(shifted[item].Span with { PerpOffset = -mid }, walls),
-            };
-            used[left] = true;
-            used[right] = true;
-        }
-
-        return shifted;
+        RoomLineMerger.MergeFrame pair = RoomLineMerger.MergeFrame.Of(left, right);
+        return IsContinuation(pair) && (allowOpposite || !pair.Item.ShiftOpposes(pair.Frame))
+            ? RoomLineMerger.TryBuildAwayFromWall(pair, pair.MidPerpOffset, walls, 0)
+            : null;
     }
 
     private static bool IsContinuation(RoomLineMerger.MergeFrame pair)

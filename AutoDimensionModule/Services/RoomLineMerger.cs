@@ -137,6 +137,7 @@ internal static class RoomLineMerger
         public double AlongMin => Math.Min(Frame.AlongMin, ItemAlongMin);
         public double AlongMax => Math.Max(Frame.AlongMax, ItemAlongMax);
         public double FarthestPerpOffset => Math.Max(Frame.PerpOffset, ItemPerpOffset);
+        public double MidPerpOffset => (Frame.PerpOffset + ItemPerpOffset) / 2.0;
 
         public RoomLineCornerJoin.AxisSpan SpanAt(double perpOffset)
             => new(Frame.Direction, Frame.ShiftNormal, AlongMin, AlongMax, perpOffset);
@@ -200,27 +201,23 @@ internal static class RoomLineMerger
     {
         MergeFrame pair = MergeFrame.Of(left, right);
         return pair.SameShiftWithin(UnitManager.MmToFoot(DimensionThresholds.RoomMergePerpMm)) && pair.AlongConnected(0)
-            ? Build(pair, (pair.Frame.PerpOffset + pair.ItemPerpOffset) / 2.0)
+            ? Build(pair, pair.SpanAt(pair.MidPerpOffset))
             : null;
     }
 
     private static DimLine? TryMergeCross(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
-        return IsMergePair(pair) ? TryBuildAwayFromWall(pair, pair.FarthestPerpOffset, walls) : null;
-    }
-
-    internal static DimLine? TryMergeMidpoint(MergeFrame pair, IReadOnlyList<RoomHoleGridReach.Axis> walls)
-    {
-        DimLine built = Build(pair, (pair.Frame.PerpOffset + pair.ItemPerpOffset) / 2.0);
-        return built with { WallGapMm = RoomHoleGridReach.AxisGapMm(built.Span, walls) };
+        return IsMergePair(pair)
+            ? TryBuildAwayFromWall(pair, pair.FarthestPerpOffset, walls, DimensionThresholds.MergeMinWallGapMm)
+            : null;
     }
 
     // Ось — середина. Сдвиг вперёд, который перескакивает стену, пару не берёт.
     internal static DimLine? TryMergeNested(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
-        double mid = (pair.Frame.PerpOffset + pair.ItemPerpOffset) / 2.0;
+        double mid = pair.MidPerpOffset;
         if (!pair.SameShiftWithin(UnitManager.MmToFoot(DimensionThresholds.FilterPairMaxPerpMm))
             || pair.ItemAlongMax <= pair.Frame.AlongMin
             || pair.Frame.AlongMax <= pair.ItemAlongMin
@@ -230,45 +227,56 @@ internal static class RoomLineMerger
             return null;
         }
 
-        DimLine built = Build(pair, mid);
+        DimLine built = Build(pair, pair.SpanAt(mid));
         return built with { WallGapMm = RoomHoleGridReach.AxisGapMm(built.Span, walls) };
     }
 
-    // WallGapMm новой оси ≥ MergeMinWallGapMm. Луч видит стены только впереди, поэтому ось не перескакивает стену перед линией.
-    private static DimLine? TryBuildAwayFromWall(MergeFrame pair, double perpOffset, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    // 07, 10: WallGapMm новой оси ≥ MergeMinWallGapMm. Встречные нормали (только 10) — нормаль сдвига в сторону
+    // большего WallGapMm, равенство — нормаль рамы. Луч видит стены только впереди, поэтому сдвиг каждой линии проверяется отдельно.
+    internal static DimLine? TryBuildAwayFromWall(
+        MergeFrame pair, double perpOffset, IReadOnlyList<RoomHoleGridReach.Axis> walls, double shiftMarginMm)
     {
-        int wallGapMm = RoomHoleGridReach.AxisGapMm(pair.SpanAt(perpOffset), walls);
+        RoomLineCornerJoin.AxisSpan axis = pair.SpanAt(perpOffset);
+        int wallGapMm = RoomHoleGridReach.AxisGapMm(axis, walls);
+        if (pair.Item.ShiftOpposes(pair.Frame) && RoomHoleGridReach.AxisGapMm(axis.Reversed, walls) is int backGapMm && backGapMm > wallGapMm)
+        {
+            (axis, wallGapMm) = (axis.Reversed, backGapMm);
+        }
+
         return wallGapMm < DimensionThresholds.MergeMinWallGapMm
-            || !StaysBeforeWall(pair.Frame.Span, perpOffset - pair.Frame.PerpOffset, walls)
-            || !StaysBeforeWall(pair.ItemSpan, perpOffset - pair.ItemPerpOffset, walls)
+            || !StaysBeforeWall(pair.Frame.Span, perpOffset - pair.Frame.PerpOffset, walls, shiftMarginMm)
+            || !StaysBeforeWall(pair.ItemSpan, perpOffset - pair.ItemPerpOffset, walls, shiftMarginMm)
             ? null
-            : Build(pair, perpOffset) with { WallGapMm = wallGapMm };
+            : Build(pair, axis) with { WallGapMm = wallGapMm };
     }
 
-    // До сдвига WallGapMm = 0, а шаги 07–11 переставляются — зазор меряется здесь.
+    // До сдвига WallGapMm = 0, а шаги 07–11 переставляются — зазор меряется здесь. Луч — в сторону сдвига, вперёд или назад.
     private static bool StaysBeforeWall(
-        RoomLineCornerJoin.AxisSpan span, double shiftFt, IReadOnlyList<RoomHoleGridReach.Axis> walls)
-        => ShiftAllowed(shiftFt, RoomHoleGridReach.AxisGapMm(span, walls), DimensionThresholds.MergeMinWallGapMm);
+        RoomLineCornerJoin.AxisSpan span, double shiftFt, IReadOnlyList<RoomHoleGridReach.Axis> walls, double marginMm)
+        => shiftFt >= 0
+            ? ShiftAllowed(shiftFt, RoomHoleGridReach.AxisGapMm(span, walls), marginMm)
+            : ShiftAllowed(-shiftFt, RoomHoleGridReach.AxisGapMm(span.Reversed, walls), marginMm);
 
     // Сдвиг ≤ WallGapMm − marginMm. Вложенные и склейка с зазором до стены.
     internal static bool ShiftAllowed(double shiftFt, int wallGapMm, double marginMm)
         => UnitManager.FootToWholeMm(shiftFt) <= wallGapMm - marginMm;
 
     // Направление — биссектриса. Отрезок прежней оси переносится в этот базис, положение середины сохраняется.
-    private static DimLine Build(MergeFrame pair, double perpOffset)
+    // target — новая ось в базисе рамы, нормаль сдвига берётся с её стороны.
+    private static DimLine Build(MergeFrame pair, RoomLineCornerJoin.AxisSpan target)
     {
         DimLine frame = pair.Frame;
         DimLine item = pair.Item;
         XYZ direction = VectorHelper.MeanDirection(frame.Direction, item.Direction);
-        XYZ shiftNormal = VectorHelper.ShiftToward(direction, frame.ShiftNormal);
+        XYZ shiftNormal = VectorHelper.ShiftToward(direction, target.ShiftNormal);
         (double alongMin, double alongMax, double perp) = SegmentMergePredicate.ProjectInto(
             direction,
             shiftNormal,
-            frame.Direction,
-            frame.ShiftNormal,
-            pair.AlongMin,
-            pair.AlongMax,
-            perpOffset);
+            target.Direction,
+            target.ShiftNormal,
+            target.AlongMin,
+            target.AlongMax,
+            target.PerpOffset);
         var segments = new List<RoomBoundarySegment>(frame.Segments.Count + item.Segments.Count);
         segments.AddRange(frame.Segments);
         segments.AddRange(item.Segments);
