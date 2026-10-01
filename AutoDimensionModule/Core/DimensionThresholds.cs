@@ -167,8 +167,8 @@ internal static class DimensionThresholds
 
     // |Δperp| пары по весу линии. Разный вес — среднее двух порогов; одно помещение — плюс добавка.
     public static double InsulationMergePerpMm { get; set; } = 1500.0;
-    public static double RoomHoleMergePerpMm { get; set; } = 1250.0;
-    public static double BrickworkMergePerpMm { get; set; } = 1000.0;
+    public static double RoomHoleMergePerpMm { get; set; } = 1000.0;
+    public static double BrickworkMergePerpMm { get; set; } = 750.0;
     public static double AuxiliaryMergePerpMm { get; set; } = 500.0;
     public static double SameRoomMergePerpExtraMm { get; set; } = 500.0;
     // 07, 10: склейка, только если WallGapMm новой оси не меньше порога.

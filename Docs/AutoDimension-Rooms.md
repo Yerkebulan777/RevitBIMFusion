@@ -198,11 +198,11 @@
 | Вес | Порог \|Δperp\| |
 |---|---|
 | `Insulation` | `InsulationMergePerpMm` (1500 мм) |
-| `RoomHole` | `RoomHoleMergePerpMm` (1250 мм) |
-| `Brickwork` | `BrickworkMergePerpMm` (1000 мм) |
+| `RoomHole` | `RoomHoleMergePerpMm` (1000 мм) |
+| `Brickwork` | `BrickworkMergePerpMm` (750 мм) |
 | `Auxiliary` | `AuxiliaryMergePerpMm` (500 мм) |
 
-Пример: утеплитель и кладка в одном помещении — (1500 + 1000) / 2 + 500 = 1750 мм.
+Пример: утеплитель и кладка в одном помещении — (1500 + 750) / 2 + 500 = 1625 мм.
 
 ---
 
