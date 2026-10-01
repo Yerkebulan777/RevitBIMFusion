@@ -136,10 +136,10 @@
 | Вес | ±X / ±Y | Диагональ |
 |---|---|---|
 | `Insulation` | `InsulationMinLengthMm` (50 мм) | 100 мм |
-| `RoomHole` | `RoomHoleMinLengthMm` (150 мм) | 300 мм |
-| `Brickwork` | `BrickworkMinLengthMm` (300 мм) | 600 мм |
-| `Auxiliary` | `AuxiliaryMinLengthMm` (500 мм) | 1000 мм |
-| `Invisible` | `InvisibleMinLengthMm` (5000 мм) | 10000 мм |
+| `RoomHole` | `RoomHoleMinLengthMm` (100 мм) | 200 мм |
+| `Brickwork` | `BrickworkMinLengthMm` (200 мм) | 400 мм |
+| `Auxiliary` | `AuxiliaryMinLengthMm` (300 мм) | 600 мм |
+| `Invisible` | `InvisibleMinLengthMm` (3000 мм) | 6000 мм |
 
 ---
 
