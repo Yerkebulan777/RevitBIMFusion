@@ -9,11 +9,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomOffsetLineBuilder
 {
-    // Finish-линия на каждую хорду: части длинной хорды остаются на одной линии.
-    // Room — только для ResolveRoomSideNormal (полигон); на сегменте уже RoomRef.
-    // Отсева здесь нет: любая дыра в ряду сегментов — разрыв контура, который merge
-    // (along-gap 500 мм, вес не влияет) перекрывает не всегда. Невидимое на виде уже свёрнуто в вес Invisible
-    // и срезается по длине.
+    // Части хорды остаются на одной линии. Отсева нет: дыра в ряду — разрыв, склейка его не всегда закрывает.
     public static List<DimLine> Build(
         IReadOnlyList<IReadOnlyList<RoomBoundarySegment>> chords,
         Room room,

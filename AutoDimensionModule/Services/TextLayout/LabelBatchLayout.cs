@@ -103,8 +103,7 @@ internal static class LabelBatchLayout
                 return chain;
             }
 
-            // Половина группы ставится от своего края: к концу — с конца, к началу — с начала. Край цепочки занимает место
-            // вдоль линии, столбик строится от края половины.
+            // Половина ставится от своего края. Край цепочки занимает место вдоль линии.
             bool leftBack = batch.Roles[left].AlongPreference == AlongDirection.Negative;
             bool rightBack = batch.Roles[right].AlongPreference == AlongDirection.Negative;
             int direction = leftBack.CompareTo(rightBack);
@@ -153,8 +152,7 @@ internal static class LabelBatchLayout
         }
     }
 
-    // Свои места уже идут OutOfRoom первым (SlotScore); столбик встаёт перед своими того же уровня:
-    // столбик в помещении → свои в помещении → столбик снаружи → свои снаружи. Свои перебираются лениво.
+    // Столбик встаёт перед своими того же уровня: внутри помещения раньше, чем снаружи.
     private static IEnumerable<LabelCandidate> RoomFirst(List<LabelCandidate> column, IEnumerable<LabelCandidate> own)
     {
         foreach (LabelCandidate candidate in column.Where(candidate => candidate.OutOfRoom == 0))

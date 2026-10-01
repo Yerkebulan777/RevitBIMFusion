@@ -17,12 +17,12 @@ internal static class LabelLayoutConfig
     internal const double FontAspectRatio = 0.65;
     internal const double SampleCharCount = 3;
 
-    // WHY: TEXT_DIST_TO_LINE уже в TextPosition; в TextOffset не складывать.
+    // TEXT_DIST_TO_LINE уже в TextPosition.
     internal const double TextLineGapHeightFactor = 0.3;
     internal const double AlongPitchWidthFactor = 0.5;
     internal const double RowPitchHeightFactor = 1.5;
 
-    // WHY: рамка 1,1×TEXT_SIZE, сдвиг вниз на 0,05×TEXT_SIZE — запас по 0,05 сверху и снизу глифа.
+    // Запас 0,05×TEXT_SIZE сверху и снизу глифа.
     internal const double ReferencePadFactor = 0.05;
     internal const double ReferenceHeightFactor = 1 + (2 * ReferencePadFactor);
 
@@ -30,12 +30,11 @@ internal static class LabelLayoutConfig
     internal const double SpatialCellHeightFactor = 8;
     internal const double ApplyToleranceFt = 1e-4;
 
-    // WHY: текст размера округлён до миллиметра — длины ближе 0,5 мм показывают одно значение («175» и «175»).
+    // Длины ближе 0,5 мм показывают одно значение.
     internal const double SameValueToleranceFt = 0.5 / 304.8;
 
     internal static double SpatialCellSize(double labelHeight) => labelHeight * SpatialCellHeightFactor;
 
-    // Step — номер шага вдоль, Row — номер ряда; Pitch — расстояние между соседними местами (AlongPitch, RowPitch).
     internal const int MaxLineSteps = 7;
     internal const int MaxRows = 7;
     internal const int RaisedAlongSteps = 5;
@@ -60,7 +59,7 @@ internal static class LabelLayoutConfig
         return Math.Max(alongNorm, rowNorm);
     }
 
-    // WHY: префикс, суффикс и ValueOverride — только если заданы (не пустые); ValueOverride заменяет значение. Пустое значение — 0 (эталона нет).
+    // ValueOverride заменяет значение. Пустое — эталона нет.
     internal static VisibleText ReadVisibleText(string? valueString, string? prefix, string? suffix, string? valueOverride)
     {
         bool overridden = valueOverride is { Length: > 0 };
@@ -68,11 +67,11 @@ internal static class LabelLayoutConfig
         return value == 0 ? default : new VisibleText(value + (prefix?.Length ?? 0) + (suffix?.Length ?? 0), overridden);
     }
 
-    // WHY: ValueOverride — эталон по точной длине текста; иначе от 2 («50») до 5 («12000») символов, длиннее — 5. Пустой текст сюда не доходит.
+    // Override — по точной длине. Иначе 2…5 символов.
     internal static double SampleChars(VisibleText text) =>
         text.Overridden ? text.CharCount : Math.Min(Math.Max(text.CharCount, 2), 5);
 
-    // WHY: ширина N символов плюс запас pad (= 0,05×TEXT_SIZE, как сверху и снизу) спереди и сзади; рамка стоит по середине W.
+    // Ширина N символов и запас pad с обеих сторон. Рамка по середине W.
     internal static double ReferenceWidth(double sampleWidth, VisibleText text, double pad) =>
         (sampleWidth * SampleChars(text) / SampleCharCount) + (2 * pad);
 

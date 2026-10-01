@@ -3,10 +3,8 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// Победитель пары Opposite. Все параметры — «больше лучше»:
-// WallGapMm, DimensionReferenceDensity (references размера на погонный метр),
-// наименьшая изопериметрическая площадь среди комнат линии.
-// Каждый даёт долю ∈ [−1; 1], решает знак среднего; |среднее| < DimLineScoreTieShare — ничья.
+// Победитель пары Opposite. Больше лучше: WallGap, плотность references, меньшая площадь комнат.
+// Доля ∈ [−1; 1]; знак среднего решает, |среднее| < DimLineScoreTieShare — ничья.
 internal readonly record struct DimLineScore(
     int WallGapMm,
     int References,
@@ -18,10 +16,10 @@ internal readonly record struct DimLineScore(
 
     private double RefsPerMetre => DimensionReferenceDensity.PerMetre(References, LengthMm);
 
-    // > 0 — побеждает left, < 0 — right, 0 — ничья.
+    // > 0 — left, < 0 — right, 0 — ничья.
     public static int Compare(DimLineScore left, DimLineScore right) => SharesOf(left, right).Sign;
 
-    // Одна строка DIM.log: #12>#34 holes gap 800/400 +0.50 … mean +0.13. Площадь — м².
+    // Строка DIM.log. Площадь — м².
     internal static string Trace(int leftId, int rightId, string pass, DimLineScore left, DimLineScore right)
     {
         Shares shares = SharesOf(left, right);

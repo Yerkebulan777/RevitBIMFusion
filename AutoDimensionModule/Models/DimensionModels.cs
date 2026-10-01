@@ -11,10 +11,8 @@ internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFt
 
 internal sealed record RoomBoundarySegment(RoomRef Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment, string WeightWhy = "");
 
-// Нормаль сдвига — направление, вдоль которого линия отодвигается от грани.
-// У помещения — в комнату (RoomOffsetLineBuilder), у периметра — наружу здания
-// (знак от PerimeterEdgeOuterFace). PerpOffset растёт вдоль неё. Штрих снимка — по ней.
-// «В одну сторону» — векторы совпадают. «Самая дальняя» — больший PerpOffset.
+// Куда линия отодвигается от грани: комната — внутрь, периметр — наружу здания.
+// PerpOffset растёт вдоль неё. Совпадение векторов — «в одну сторону», больший PerpOffset — «дальше».
 internal sealed record DimLine(
     XYZ Direction,
     XYZ ShiftNormal,
@@ -23,37 +21,35 @@ internal sealed record DimLine(
     double PerpOffset,
     IReadOnlyList<RoomBoundarySegment> Segments)
 {
-    // Вес линии: при создании — из сегментов, дописанные Id — WithBoundaryWeight.
+    // При создании — из сегментов; дописанные Id меняет WithBoundaryWeight.
     public BoundaryWeight Weight { get; init; }
 
     // Стена этого веса у периметра. 0 — замыкание без хоста.
     public long PerimeterHostId { get; init; }
 
-    // Attach: BoundId (включая Id пробника угла) ∪ Outline-полоса. SortedSet — без дублей. До привязки Id пусто.
+    // BoundId и пробник угла ∪ Outline-полоса. До привязки пусто.
     public IReadOnlyList<long> DimensionElementIds { get; init; } = Array.Empty<long>();
 
-    // Периметр: CreateBound на грани, Id с этой оси, затем CreateOffset. После отступа ось
-    // совпадает с Geometry. Комнаты: null, чертёж только через TryToLine.
+    // Периметр: грань, затем отступ; после отступа ось совпадает с Geometry. Комнаты — null, чертёж через TryToLine.
     public Line? Geometry { get; init; }
 
     // Поперечный зазор до оси стены, целые мм. Нет стены по лучу — int.MaxValue.
     public int WallGapMm { get; init; }
 
-    // Стабильный номер линии в логе прогона. Склейка получает новый номер; родителей помнит DimLineJournal.
+    // Номер в логе прогона. Склейка получает новый; родителей помнит DimLineJournal.
     public int TraceId { get; init; }
 
     internal double Length => AlongMax - AlongMin;
 
-    // Периметр собирается без сегментов комнаты.
     internal bool IsPerimeter => Segments.Count == 0;
 
     public RoomBoundarySegment Dominant => ResolveDominant(Segments);
     public IReadOnlyList<RoomRef> Rooms => IsPerimeter ? [] : ResolveRooms(Segments, Dominant);
 
-    // Id вне сегментов: цели дотягивания, Id, забранные на Встречных, и пробник угла.
+    // Вне сегментов: цели дотягивания, Id Встречных и пробник угла.
     internal IReadOnlyList<ElementId> AdoptedBoundaryElementIds { get; init; } = [];
 
-    // Почему Id попал в AdoptedBoundaryElementIds. В логе размера сегмент перекрывает эту подпись.
+    // Причина Adopted Id. В логе размера сегмент её перекрывает.
     internal IReadOnlyDictionary<long, string> AdoptedWhy { get; init; } = _emptyAdoptedWhy;
 
     internal static readonly IReadOnlyDictionary<long, string> _emptyAdoptedWhy = new Dictionary<long, string>();
@@ -63,9 +59,7 @@ internal sealed record DimLine(
             .Concat(AdoptedBoundaryElementIds)
             .Where(static id => id != ElementId.InvalidElementId)];
 
-    // Комната: вес линии уже учитывает её сегменты и по ним не пересчитывается — только Id, которые шаг дописал,
-    // разбором стены. Веса сводит BoundaryWeightExtensions.Combine.
-    // При равенстве у периметра остаётся PerimeterHostId, иначе меньший Id.
+    // Сегменты не переразрешаются — только дописанные Id. При равенстве у периметра остаётся PerimeterHostId, иначе меньший Id.
     internal DimLine WithBoundaryWeight(View view)
     {
         var known = new HashSet<long>();
@@ -131,15 +125,14 @@ internal sealed record DimLine(
 
     internal RoomLineCornerJoin.AxisSpan Span => new(Direction, ShiftNormal, AlongMin, AlongMax, PerpOffset);
 
-    // Ось этой линии в базисе frame: along-интервал и поперечный отступ.
     internal (double AlongMin, double AlongMax, double PerpOffset) ProjectInto(DimLine frame)
         => SegmentMergePredicate.ProjectInto(
             frame.Direction, frame.ShiftNormal, Direction, ShiftNormal, AlongMin, AlongMax, PerpOffset);
 
-    // «Друг на друга»: скалярное произведение нормалей сдвига < 0. Ноль и совпадение — не пара.
+    // Скалярное произведение < 0. Ноль и совпадение — не пара.
     internal bool ShiftOpposes(DimLine other) => ShiftNormal.DotProduct(other.ShiftNormal) < 0;
 
-    // |Δperp| в базисе frame, целые мм. Рама задаёт, кто проецируется: у склейки — короткая в длинную, у покрывающей — внутренняя в неё.
+    // |Δperp| в базисе frame, целые мм. Рама задаёт, кто проецируется.
     internal double PerpGapMm(DimLine frame)
     {
         (_, _, double projected) = ProjectInto(frame);
@@ -176,11 +169,11 @@ internal sealed record DimLine(
             : this with { AdoptedBoundaryElementIds = adopted, AdoptedWhy = reasons };
     }
 
-    // Пересборка линии (склейка, Nested) теряет init-поле, если его не перенести.
+    // Склейка и Nested теряют init-поле, если его не перенести.
     internal static IReadOnlyList<ElementId> UnionAdoptedBoundaryElementIds(IReadOnlyList<DimLine> lines)
         => [.. lines.SelectMany(static line => line.AdoptedBoundaryElementIds).Distinct()];
 
-    // Id размерных привязок переживают склейку: Attach комнат читает их из принятых Id.
+    // Привязки переживают склейку: Attach комнат читает их из принятых Id.
     internal static IReadOnlyList<ElementId> UnionAdoptedAndDimensionIds(IReadOnlyList<DimLine> lines)
     {
         List<ElementId> adopted = [.. UnionAdoptedBoundaryElementIds(lines)];
@@ -202,7 +195,7 @@ internal sealed record DimLine(
         return adopted;
     }
 
-    // Первая подпись побеждает. Id без своей причины в логе размера — «?».
+    // Первая подпись побеждает. Без причины в логе размера — «?».
     internal static Dictionary<long, string> UnionAdoptedWhy(IReadOnlyList<DimLine> lines)
     {
         var why = new Dictionary<long, string>();
@@ -228,7 +221,6 @@ internal sealed record DimLine(
             ? null
             : CanonicalLineBuilder.Build(Direction, ShiftNormal, alongMin, alongMax, perpOffset, geometry.GetEndPoint(0).Z);
 
-    // References — число граней-свидетелей размера этой линии (PlanLineDimensioner.CollectReferences).
     internal DimLineScore ScoreOf(int references) => new(
         WallGapMm,
         references,
@@ -247,7 +239,7 @@ internal sealed record DimLine(
             : CanonicalLineBuilder.Build(Direction, ShiftNormal, AlongMin, AlongMax, PerpOffset, cutZ);
     }
 
-    // При равной длине — первый сегмент.
+    // При равной длине остаётся первый.
     private static RoomBoundarySegment ResolveDominant(IReadOnlyList<RoomBoundarySegment> segments)
         => segments.Aggregate((dominant, segment) =>
             segment.Segment.ApproximateLength > dominant.Segment.ApproximateLength ? segment : dominant);

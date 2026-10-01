@@ -4,12 +4,8 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Axis-aligned квадрат BoundaryIdPlanProbeSizeMm в мировых XY на секущей Cut Plane.
-// Хорда: центр = середина части (FinishProbeStepMm), остаётся ближайший хост.
-// Угол контура: центр в вершине, Intersecting отдаёт всех кандидатов квадрата.
-// Кандидаты стен/колонн активного вида — XY-сетка snapshot, затем тот же Outline.Intersects / дистанция.
-// Пересечение — нативный Outline.Intersects на общем слое cut ± 5 фут. Стена ещё параллельна либо перпендикулярна
-// IFC-сегменту.
+// Квадрат на секущей. Середина части — ближайший хост; угол — все хосты квадрата.
+// Стена ещё параллельна или перпендикулярна сегменту.
 internal static class RoomBoundaryElementProbe
 {
     private static double HalfSizeFt =>

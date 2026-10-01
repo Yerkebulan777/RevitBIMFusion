@@ -6,14 +6,12 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Revit-обёртка привязки Id: BoundId ∪ пробник угла ∪ Outline-полоса через outline-port snapshot.
+// BoundId, пробник угла и Outline-полоса.
 internal static class RoomLineDimensionIdCollector
 {
     private static double PadFt => UnitManager.MmToFoot(DimensionThresholds.DimensionIdOutlineMm);
 
-    // Угол ищется по сегментам отделки до шагов плана (joinSources). В точке стыка — тот же
-    // квадрат 150×150, что у BoundaryElementId грани. Найденный Id получают обе выжившие линии;
-    // снятый сегмент свой BoundaryElementId соседу не отдаёт.
+    // По сегментам отделки до шагов плана. Id стыка получают обе выжившие линии; снятый сегмент соседу свой Id не отдаёт.
     public static List<DimLine> Attach(
         IReadOnlyList<DimLine> lines,
         IReadOnlyList<DimLine> joinSources,

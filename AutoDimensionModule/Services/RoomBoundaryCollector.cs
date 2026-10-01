@@ -11,7 +11,6 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryCollector
 {
-    // Буферы, кэш и контекст одного прогона CollectBoundaryLines — общие для всех комнат уровня.
     private sealed class CollectState(
         ViewPlan view,
         RoomBoundaryElementProbe.Probe probe,
@@ -56,8 +55,7 @@ internal static class RoomBoundaryCollector
     }
 
 
-    // Finish и каждый включённый шаг комнаты (Отсев, Склейка, Сдвиг — в порядке настроек)
-    // снимаются отдельно. Отсев периметра — один раз, на том же снимке. Наружу — последний шаг.
+    // Каждый включённый шаг комнаты снимается отдельно. Отсев периметра — один раз, на том же снимке.
     public static (List<DimLine> Rooms, List<DimLine> Perimeter) CollectBoundaryLines(
         IEnumerable<Room> rooms,
         ViewPlan view,
@@ -143,11 +141,7 @@ internal static class RoomBoundaryCollector
         state.Result.AddRange(lines);
     }
 
-    // Обход IFC-петель: (0) закрытие разрывов (вставка / угол / середина) до ElementId;
-    // (1) тесселляция + полигон (площадь → внешний = max |area|); RegisterRoomPolygon;
-    // (2) хорда длиннее FinishProbeStepMm делится на равные части. Квадрат 150×150 мм
-    // на секущей — в середине каждой части. Вес линии — лучший среди частей.
-    // Без ElementId → Invisible. Короткие хорды доходят до отсева: он снимает их до склейки.
+    // Разрывы закрываются до ElementId. Внешняя петля — max |area|. Хорда делится на части; без Id — Invisible.
     private static void ProcessRoom(CollectState state, Room room, SpatialElementBoundaryOptions boundaryOptions)
     {
         var roomRef = new RoomRef(

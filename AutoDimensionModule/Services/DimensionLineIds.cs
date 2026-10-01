@@ -4,13 +4,10 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
-// Outline комнат остаётся в DimensionElementIds. Reference обеих сторон — уникальные BoundaryElementId.
-// Угол помещения — пробник 150×150 в RoomLineDimensionIdCollector, не чужой BoundaryElementId.
-// Угол контура — тот же квадрат в PerimeterContour, все кандидаты, не только ближайший.
-// Outline — PlanHostSnapshot.CollectOutlineIds.
+// Угол — пробник в вершине, не чужой BoundaryElementId. Outline комнат остаётся в DimensionElementIds.
 internal static class DimensionLineIds
 {
-    // IFC-петля не схлопывает концы в одну точку: зазор ≤ 0,5 мм она уже считает соединённым.
+    // IFC уже считает концы соединёнными при зазоре ≤ 0,5 мм.
     private const double EndpointJoin = DimensionThresholds.CornerJoinMm / 304.8;
 
     internal readonly record struct BoundSegment(XYZ Start, XYZ End, long Id);

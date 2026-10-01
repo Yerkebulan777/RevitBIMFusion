@@ -37,9 +37,7 @@ internal static class RoomHolePairResolver
     {
         List<int> holeIndices = [.. Enumerable.Range(0, lines.Count).Where(index => IsPureRoomHole(lines[index]))];
 
-        // leftIndex не меняется по всему внутреннему rightPos-перебору ниже, а каждый rightIndex
-        // повторяется на разных leftPos — ElementIds/длину (FootToWholeMm)/Dominant (сканирует
-        // Segments) считаем один раз на индекс, а не на каждую пару.
+        // Id, длина и Dominant — один раз на индекс, не на каждую пару.
         Dictionary<int, HoleLineInfo> infoByIndex = holeIndices.ToDictionary(
             static index => index,
             index => new HoleLineInfo(lines[index].BoundaryElementIds, UnitManager.FootToWholeMm(lines[index].Length), lines[index].Dominant));

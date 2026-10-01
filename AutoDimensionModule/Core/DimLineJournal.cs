@@ -8,12 +8,10 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// Снимки DimLine по ходу прогона и лог: создание, изменение, снятие, ElementId DetailLine.
-// В логе линия названа ElementId своей последней DetailLine; #TraceId остаётся только у нерисованной.
+// В логе линия — ElementId последней DetailLine. #TraceId остаётся только у нерисованной.
 internal static class DimLineJournal
 {
-    // Сторона цветной линии на снимке не читается. Штрих от середины — по нормали сдвига,
-    // от измеряемой грани к размерной линии.
+    // Штрих от середины — по нормали сдвига, от грани к размерной линии.
     private const double DirectionMarkMm = 50;
     private static int _nextId = 1;
     private static readonly List<StageBatch> _batches = [];

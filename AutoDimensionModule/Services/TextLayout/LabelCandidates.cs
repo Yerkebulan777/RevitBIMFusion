@@ -6,11 +6,7 @@ internal static class LabelCandidates
 {
     private readonly record struct Slot(int Row, int Step, int Sign, int Side);
 
-    // WHY: OutOfRoom первым — текст остаётся в помещении своего сегмента: место внутри (с любой стороны, на линии или в ряду)
-    // раньше любого места снаружи. Внутри одной группы — своя сторона, затем у LineShort линия (OffLine) раньше рядов.
-    // У RowShort все места в рядах, у обратной стороны порядок решает OppositeSide — OffLine для них не различает.
-    // LineStep — шаг на самой линии (ряд 0, в рядах 0): ближний шаг раньше направления, с обеих сторон — ближайший свободный,
-    // направление решает ничью. Шаг, а не Distance: сдвиги ← и → равны лишь с точностью до округления.
+    // Сначала внутри помещения. У LineShort линия раньше рядов. Шаг, не Distance: ← и → равны лишь до округления.
     private readonly record struct SlotScore(int OutOfRoom, int OppositeSide, int OffLine, int Row, int LineStep, int AgainstPreferred, double Distance, double LeaderLength, double AlongShift, string CandidateKey) : IComparable<SlotScore>
     {
         internal static SlotScore Of(int side, int outOfRoom, int row, int step, int againstPreferred, double distance, double leaderLength, double alongShift, string candidateKey) =>

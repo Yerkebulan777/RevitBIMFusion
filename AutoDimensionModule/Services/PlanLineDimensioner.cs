@@ -8,10 +8,8 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Размерная цепочка по уникальным BoundaryElementId линии. Общего DTO линии нет.
-// Свидетели: стены OST_Walls на GenLevel и прямые оси Grid, перпендикулярные линии.
-// Колонны не свидетели. Стена ближе NearbyParallelFaceMm к оси снимает ось.
-// Reference грани — секущая Cut Plane по Z; UV-коробка грани в пределах FaceOffsetReachFactor × PerimeterOffsetMm.
+// Свидетели: стены на GenLevel и прямые оси Grid, перпендикулярные линии. Колонны не свидетели.
+// Стена ближе NearbyParallelFaceMm снимает ось. Грань — по UV-коробке на секущей.
 internal static class PlanLineDimensioner
 {
     private const double Epsilon = 1e-9;

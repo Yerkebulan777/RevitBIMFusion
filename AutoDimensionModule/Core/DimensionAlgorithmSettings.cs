@@ -9,10 +9,8 @@ namespace AutoDimensionModule.Core;
 internal readonly record struct DimStepState(DimStep Step, bool Enabled);
 
 /// <summary>
-/// Настройки алгоритма AUTODIM: порядок и включение шагов 04–10, видимость слоёв после прогона
-/// и значения <see cref="DimensionThresholds"/>.
-/// Documents/RevitBIMFusion/AutoDimensionAlgorithm.xml; в файл пишутся только отличия от умолчаний.
-/// Запись атомарная: временный файл, затем замена, чтобы обрыв не оставил битый XML.
+/// Порядок и включение шагов 04–10, видимость слоёв и <see cref="DimensionThresholds"/>.
+/// AutoDimensionAlgorithm.xml хранит только отличия от умолчаний; запись через временный файл.
 /// </summary>
 internal sealed class DimensionAlgorithmSettings
 {
@@ -30,15 +28,14 @@ internal sealed class DimensionAlgorithmSettings
     private static readonly Dictionary<string, ThresholdInfo> _infos = DimensionSettingsCatalog.Items
         .ToDictionary(static info => info.Name, StringComparer.Ordinal);
 
-    // WHY: снимок до первого Apply — только этот класс пишет в DimensionThresholds,
-    // поэтому его статическая инициализация всегда видит значения из кода.
+    // Снимок до первого Apply: статика класса ещё видит значения из кода.
     private static readonly Dictionary<string, double> _defaults = ReadThresholds();
 
     public List<DimStepState> Steps { get; }
 
     public Dictionary<string, double> Values { get; }
 
-    // Видимость после прогона: слой шага, категория «Размеры», категория «Помещения».
+    // Видимость после прогона: слой шага, «Размеры», «Помещения».
     public Dictionary<DimStep, bool> Shown { get; }
 
     public bool RoomsShown { get; set; }
@@ -74,7 +71,7 @@ internal sealed class DimensionAlgorithmSettings
 
     public static double DefaultOf(string name) => _defaults[name];
 
-    // WHY: `условие ? (int)x : double` имеет тип double, SetValue не распакует boxed double в int.
+    // Тернарник с double боксится в double: SetValue не запишет int.
     internal static object TypedValue(Type type, double value)
     {
         if (type == typeof(int))
@@ -85,7 +82,7 @@ internal sealed class DimensionAlgorithmSettings
         return value;
     }
 
-    // Порядок, включение шагов и пороги. Видимость не входит: её меняют без нового прогона.
+    // Порядок, включение и пороги. Видимость меняют без нового прогона.
     public bool SameAlgorithm(DimensionAlgorithmSettings other)
         => Steps.SequenceEqual(other.Steps)
             && Values.Count == other.Values.Count
@@ -103,7 +100,7 @@ internal sealed class DimensionAlgorithmSettings
         }
     }
 
-    // Нет файла, битый XML — умолчания. Неизвестные и недопустимые значения пропускаются.
+    // Нет файла или битый XML — умолчания. Чужие и недопустимые значения пропускаются.
     public static DimensionAlgorithmSettings Load(string path)
     {
         DimensionAlgorithmSettings settings = CreateDefault();
@@ -167,7 +164,7 @@ internal sealed class DimensionAlgorithmSettings
             shown.Add(new XElement("Rooms", new XAttribute("Value", false)));
         }
 
-        // Порядок и включение по умолчанию не пишутся, как и пороги: файл без <Steps> берёт будущее умолчание.
+        // Порядок по умолчанию не пишется: файл без <Steps> берёт будущее умолчание.
         var root = new XElement(RootName);
         if (!Steps.SequenceEqual(DefaultSteps()))
         {
@@ -275,19 +272,18 @@ internal sealed class DimensionAlgorithmSettings
         }
     }
 
-    // Order в <Steps>: 3 — Дотягивание и Слияние поменялись местами; 2 — Слияние по умолчанию до Встречных.
-    // Файл без Order хранит порядок ещё старше. Версия пишется только у отклонений от умолчания.
+    // 3 — Дотягивание и Слияние поменялись местами; 2 — Слияние до Встречных. Нет Order — ещё старше.
     private const int StepOrderVersion = 3;
 
     private const int OppositeAfterCrossMergeVersion = 2;
 
-    // Версия порядка из файла; нет атрибута — 0.
+    // Нет атрибута — 0.
     private static int OrderVersion(XElement steps)
         => int.TryParse((string?)steps.Attribute("Order"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int order)
             ? order
             : 0;
 
-    // Старый файл хранил Встречные до Слияния как умолчание: один раз ставим их сразу за Слиянием.
+    // Старый файл держал Встречные до Слияния: один раз ставим их сразу за ним.
     private static void MoveOppositeAfterCrossMerge(List<DimStepState> steps)
     {
         int opposite = steps.FindIndex(static state => state.Step == DimStep.Opposite);
@@ -302,7 +298,7 @@ internal sealed class DimensionAlgorithmSettings
         steps.Insert(cross, moved);
     }
 
-    // Старый файл хранил Дотягивание до Слияния: один раз меняем их местами.
+    // Старый файл держал Дотягивание до Слияния: один раз меняем местами.
     private static void SwapExtendAndCrossMerge(List<DimStepState> steps)
     {
         int extend = steps.FindIndex(static state => state.Step == DimStep.Extend);
@@ -321,8 +317,7 @@ internal sealed class DimensionAlgorithmSettings
     private static string LegacyStepName(string? name)
         => name == "Shared" ? nameof(DimStep.Opposite) : name ?? string.Empty;
 
-    // Порядок из файла. Нет Вложенных — вставляются сразу за Дотягиванием; старая перестановка ставит их между Слиянием и Дотягиванием.
-    // Прочий новый шаг — включён, в конце списка до разделения групп.
+    // Нет Вложенных — сразу за Дотягиванием. Прочий новый шаг включён и в конце, до разделения групп.
     private static List<DimStepState>? ReadSteps(XElement? element)
     {
         if (element is null)
@@ -330,7 +325,7 @@ internal sealed class DimensionAlgorithmSettings
             return null;
         }
 
-        // Gap — снятые Короткие. Если в файле есть Weight, Отсев встаёт на место Gap, а включение остаётся у Weight.
+        // Gap — снятые Короткие. Есть Weight — Отсев встаёт на место Gap, включение остаётся у Weight.
         bool weightInFile = element.Elements("Step").Any(static step => (string?)step.Attribute("Name") == nameof(DimStep.Weight));
         XElement? weightStep = element.Elements("Step").FirstOrDefault(static step => (string?)step.Attribute("Name") == nameof(DimStep.Weight));
         var read = new List<DimStepState>();
@@ -381,7 +376,7 @@ internal sealed class DimensionAlgorithmSettings
             SwapExtendAndCrossMerge(read);
         }
 
-        // Группа «комната» всегда перед «планом»: шаги одной комнаты не смешиваются со всем планом.
+        // Группа комнаты всегда перед планом.
         return [.. read.Where(static state => DimensionSettingsCatalog.IsRoomStep(state.Step)), .. read.Where(static state => !DimensionSettingsCatalog.IsRoomStep(state.Step))];
     }
 

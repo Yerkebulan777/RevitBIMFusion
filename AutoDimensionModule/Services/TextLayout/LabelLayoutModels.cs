@@ -32,8 +32,7 @@ internal readonly record struct LabelBox(double MinX, double MinY, double MaxX, 
     internal static LabelBox Between(LabelPoint first, LabelPoint second) => new(Math.Min(first.X, second.X), Math.Min(first.Y, second.Y), Math.Max(first.X, second.X), Math.Max(first.Y, second.Y));
 }
 
-// Повёрнутый прямоугольник в плане: Axis — единичная ось ширины, Up — нормаль к ней (верх глифа).
-// Bounds (AABB) — только отбор через индекс; занятость — Intersects по разделяющим осям (SAT).
+// Axis — ось ширины, Up — верх глифа. AABB только для индекса; занятость — SAT.
 internal readonly record struct LabelQuad(LabelPoint Center, LabelPoint Axis, double HalfWidth, double HalfHeight)
 {
     internal LabelPoint Up => new(-Axis.Y, Axis.X);
@@ -51,7 +50,7 @@ internal readonly record struct LabelQuad(LabelPoint Center, LabelPoint Axis, do
     internal static LabelQuad FromBox(LabelBox box) =>
         new(new LabelPoint((box.MinX + box.MaxX) / 2, (box.MinY + box.MaxY) / 2), new LabelPoint(1, 0), (box.MaxX - box.MinX) / 2, (box.MaxY - box.MinY) / 2);
 
-    // Касание и перекрытие до GeometryToleranceFt — свободно, как у LabelBox.Intersects; для осевых пар результат совпадает.
+    // Касание до допуска — свободно.
     internal bool Intersects(LabelQuad other) =>
         Overlaps(other, Axis) && Overlaps(other, Up) && Overlaps(other, other.Axis) && Overlaps(other, other.Up);
 
@@ -61,7 +60,7 @@ internal readonly record struct LabelQuad(LabelPoint Center, LabelPoint Axis, do
     private double Radius(LabelPoint axis) => (HalfWidth * Math.Abs(Axis.Dot(axis))) + (HalfHeight * Math.Abs(Up.Dot(axis)));
 }
 
-// Где текст ищет место: Fit — на месте; LineShort — сперва на размерной линии, затем ряды; RowShort — сразу ряды.
+// Fit — на месте. LineShort — сперва на линии. RowShort — сразу ряды.
 internal enum LabelKind
 {
     Fit,

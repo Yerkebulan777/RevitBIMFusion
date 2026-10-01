@@ -4,9 +4,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Один снимок видимых стен и колонн активного вида: привязка границ,
-// Id размеров (Outline-полоса периметра и помещений) и раскладка размерного текста.
-// Id и текст — нативный Outline.Intersects на общем слое cut ± 5 фут. Стена ещё параллельна или перпендикулярна линии.
+// Видимые стены и колонны вида: Id и препятствия текста. Стена ещё параллельна или перпендикулярна линии.
 internal sealed class PlanHostSnapshot
 {
     private static readonly BuiltInCategory[] HostCategories =
@@ -139,7 +137,7 @@ internal sealed class PlanHostSnapshot
                 continue;
             }
 
-            // WHY: рамка по геометрии вида — лениво: только препятствия раскладки, и только один раз на хост.
+            // Рамка по геометрии вида — один раз на хост, только для препятствий раскладки.
             _footprints[i] ??= Footprint(host, _view);
             quads.Add(_footprints[i]!.Value);
         }
@@ -147,8 +145,7 @@ internal sealed class PlanHostSnapshot
         return quads;
     }
 
-    // Препятствие текста. Осевые стена и колонна — Section: их AABB и есть рамка. Повёрнутые — рамка по своей оси
-    // из геометрии вида: AABB диагонали занял бы весь угол плана. Дуга и наклонная колонна — Section.
+    // Осевые — AABB сечения. Повёрнутые — рамка по своей оси: AABB диагонали занял бы угол плана.
     private static LabelQuad Footprint(Host host, View view)
     {
         Outline section = host.Section;

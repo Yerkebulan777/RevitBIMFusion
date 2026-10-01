@@ -27,7 +27,7 @@ internal static class PerimeterContour
         PlanHostSnapshot hosts,
         GridFloodFill? floodGrid)
     {
-        // 1. Дуговые стены → описанные прямые стороны (чтобы слиться с примыкающими стенами).
+        // Дуги → прямые стороны, чтобы слиться с примыкающими стенами.
         IReadOnlyList<WallContourSourceSegment> boxedWallSegments = WallContourCurveBoxer.BoxCurvedRuns(
             rawWallSegments,
             CollinearPerp,
@@ -40,10 +40,8 @@ internal static class PerimeterContour
             ParallelMaxSin,
             CollinearGap);
 
-        // 2. Слияние коллинеарных осей стен и колонн.
         IReadOnlyList<WallContourSourceSegment> sources = MergeContourSegments(guidedWallSegments, rawColumnAxisSegments);
 
-        // 3. Сопряжение углов.
         WallContourBuildResult contour = WallContourRayCloser.Close(
             sources,
             MaxExtension,
@@ -58,8 +56,7 @@ internal static class PerimeterContour
             .Where(static edge => edge.Kind == WallContourEdgeKind.Wall)
             .Select(static edge => edge.SourceId)];
 
-        // 3a–3b. Fallback-сопряжение при незамкнутом контуре. Исключены: снятые, колонны
-        // и дуги — SourceId с несколькими сегментами.
+        // Незамкнутый контур. Исключены снятые, колонны и дуги (SourceId с несколькими сегментами).
         HashSet<long> excludedIds =
         [
             .. droppedIds,
@@ -74,7 +71,7 @@ internal static class PerimeterContour
         List<WallContourSourceSegment> keptStitchSources = [.. sources.Where(source => !droppedIds.Contains(source.SourceId))];
         contour = TryStitchFallback(contour, keptStitchSources, MaxExtension) ?? contour;
 
-        // 3c. Наружная грань + замыкание углов — ДО сбора Id (пробник снимается с итоговой линии).
+        // Наружная грань и углы до сбора Id: пробник снимается с итоговой линии.
         IReadOnlyList<PerimeterEdgeOuterFace.OuterEdge> outerEdges = PerimeterEdgeOuterFace.Apply(
             contour.Edges,
             guidedWallSegments,
@@ -84,7 +81,6 @@ internal static class PerimeterContour
             GuideMinWidth,
             GuideMinLength);
 
-        // 4. Revit-линии валидных сторон контура.
         double elevation = hosts.CutElevation;
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
 
@@ -234,8 +230,7 @@ internal static class PerimeterContour
         return length > GeometryTolerance && crossAbs <= maxDeviation;
     }
 
-    // Те же части хорды, что у помещения. Сегментов нет: уникальные Id — AdoptedBoundaryElementIds.
-    // Вес — лучший по этому списку. SourceId остаётся хостом, если его вес не хуже.
+    // Те же части хорды, что у помещения. Уникальные Id — Adopted. SourceId остаётся хостом, если его вес не хуже.
     private static DimLine ToDimLine(
         Line line,
         RoomLineCornerJoin.AxisSpan span,
@@ -245,7 +240,7 @@ internal static class PerimeterContour
         RoomBoundaryElementProbe.Probe probe)
     {
         long source = edge.Kind == WallContourEdgeKind.GapConnector ? 0 : edge.SourceId;
-        // Перемычка разрыва своей стены не имеет: слои пакета ей не передаются.
+        // Перемычка разрыва своей стены не имеет.
         var ids = new HashSet<ElementId>();
         var why = new Dictionary<long, string>();
         if (source != 0)
@@ -293,7 +288,7 @@ internal static class PerimeterContour
         }
     }
 
-    // Нормаль сдвига — наружу здания (VectorHelper.ShiftToward).
+    // Наружу здания.
     private static RoomLineCornerJoin.AxisSpan SpanOf(XYZ start, XYZ end, XYZ outward)
     {
         XYZ delta = end - start;

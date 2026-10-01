@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomLineMerger
 {
-    // Индекс покрывает и зазор вдоль, и самый широкий Δperp, иначе такая пара не попадёт в кандидаты.
+    // Иначе пара с широким Δperp или along-gap не попадёт в кандидаты.
     private static double MergeEnvelopeFt => UnitManager.MmToFoot(Math.Max(
         DimensionThresholds.CollinearGapMm,
         DimensionThresholds.MaxMergePerpMm));
@@ -15,7 +15,6 @@ internal static class RoomLineMerger
     public static List<DimLine> MergeInsideRoom(IReadOnlyList<DimLine> roomLines)
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(roomLines);
-        // Индекс по порогу пары 05.
         List<DimLine> localMerged = MergeGreedy(
             visibleLines,
             UnitManager.MmToFoot(DimensionThresholds.RoomMergePerpMm),
@@ -24,8 +23,7 @@ internal static class RoomLineMerger
         return localMerged;
     }
 
-    // Invisible в склейку не входят и возвращаются как были.
-    // Ось склейки — самая дальняя вдоль нормали сдвига; пара склеивается, только если WallGapMm новой оси ≥ MergeMinWallGapMm.
+    // Invisible возвращаются как были. Ось — самая дальняя вдоль нормали сдвига, если WallGapMm новой оси ≥ MergeMinWallGapMm.
     public static List<DimLine> Merge(IReadOnlyList<DimLine> rawLines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(rawLines);
@@ -40,9 +38,7 @@ internal static class RoomLineMerger
         return merged;
     }
 
-    // Жадная склейка до неподвижной точки: линия idx поглощает кандидатов по возрастанию индекса,
-    // после склейки смотрим только other > last. Кандидаты — из индекса конвертов с запасом padFt.
-    // tryMerge: null — пара не склеивается.
+    // До неподвижной точки: idx поглощает кандидатов с other > last. null — пара не склеивается.
     internal static List<DimLine> MergeGreedy(
         IReadOnlyList<DimLine> rawLines,
         double padFt,
@@ -112,7 +108,7 @@ internal static class RoomLineMerger
 
     internal static XyBox Envelope(DimLine line, double padFt) => RoomLineCornerJoin.PaddedEnvelope(line.Span, padFt);
 
-    // Вес — наивысший приоритет сегментов: Invisible значит все грани Invisible.
+    // Invisible — все грани Invisible.
     private static (List<DimLine> Visible, List<DimLine> Invisible) SeparateInvisible(IReadOnlyList<DimLine> lines)
     {
         var visible = new List<DimLine>(lines.Count);
@@ -134,7 +130,7 @@ internal static class RoomLineMerger
     }
 
 
-    // Пара в раме более длинной: item спроецирована в её базис. Охват вдоль — от крайней до крайней.
+    // Рама — более длинная. Охват вдоль — от крайней до крайней.
     internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double ItemAlongMin, double ItemAlongMax, double ItemPerpOffset)
     {
         public double AlongMin => Math.Min(Frame.AlongMin, ItemAlongMin);
@@ -144,12 +140,11 @@ internal static class RoomLineMerger
         public RoomLineCornerJoin.AxisSpan SpanAt(double perpOffset)
             => new(Frame.Direction, Frame.ShiftNormal, AlongMin, AlongMax, perpOffset);
 
-        // Item в базисе рамы: у встречных (10) её нормаль сдвига смотрит назад.
+        // У встречных её нормаль сдвига смотрит назад: базис — рамы.
         public RoomLineCornerJoin.AxisSpan ItemSpan
             => new(Frame.Direction, Frame.ShiftNormal, ItemAlongMin, ItemAlongMax, ItemPerpOffset);
 
-        // Параллельны, нормали сдвига в одну сторону, |Δperp| ≤ perpMaxFt.
-        // |Δperp| — расстояние между осями вдоль нормали сдвига рамы. Вдоль проверяет вызывающий. Общее для 05, 07 и 08.
+        // Параллельны, нормали сдвига в одну сторону, |Δperp| ≤ perpMaxFt. Вдоль проверяет вызывающий.
         public bool SameShiftWithin(double perpMaxFt)
             => VectorHelper.IsParallel(Frame.Direction, Item.Direction)
                 && VectorHelper.AreCoDirectional(Frame.ShiftNormal, Item.ShiftNormal)
@@ -166,9 +161,7 @@ internal static class RoomLineMerger
         }
     }
 
-    // 07 Слияние: Δperp по весу (разный вес — среднее). Одно помещение — плюс SameRoomMergePerpExtraMm.
-    // Вдоль — перекрытие (зазор < 0) или зазор ≤ CollinearGapMm, вес не влияет.
-    // Нормали сдвига в одну сторону проверяет SameShiftWithin.
+    // Δperp по весу (разный — среднее), одно помещение — плюс добавка. Вдоль вес не влияет.
     private static bool IsMergePair(MergeFrame pair)
     {
         double perpMm = BoundaryWeightExtensions.MergePerpGapMm(pair.Frame.Weight, pair.Item.Weight);
@@ -181,7 +174,7 @@ internal static class RoomLineMerger
             && pair.AlongConnected(UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm));
     }
 
-    // Общее помещение — пересечение Rooms. Обе без помещения добавку не получают.
+    // Обе без помещения добавку не получают.
     private static bool SharesRoom(DimLine left, DimLine right)
     {
         IReadOnlyList<RoomRef> leftRooms = left.Rooms;
@@ -200,8 +193,7 @@ internal static class RoomLineMerger
         return false;
     }
 
-    // 05 Склейка: |Δperp| ≤ RoomMergePerpMm, проекции перекрываются или стыкуются. Ось — середина PerpOffset.
-    // Разрыв вдоль закрывает слияние, не этот шаг.
+    // Ось — середина. Разрыв вдоль закрывает слияние, не этот шаг.
     private static DimLine? TryMergeInside(DimLine left, DimLine right)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
@@ -210,19 +202,16 @@ internal static class RoomLineMerger
             : null;
     }
 
-    // Слияние: ось — самая дальняя вдоль нормали сдвига.
     private static DimLine? TryMergeCross(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
         return IsMergePair(pair) ? TryBuildAwayFromWall(pair, pair.FarthestPerpOffset, walls) : null;
     }
 
-    // Встречные продолжения: ось — самая дальняя вдоль нормали сдвига рамы. Предикат пары — у вызывающего.
     internal static DimLine? TryMergeFarthest(MergeFrame pair, IReadOnlyList<RoomHoleGridReach.Axis> walls)
         => TryBuildAwayFromWall(pair, pair.FarthestPerpOffset, walls);
 
-    // 08 Вложенные. Рама — более длинная, её ось не сдвигается. Вдоль — от крайней точки до крайней.
-    // Вес не влияет: Invisible входит. Короткая, чей сдвиг на эту ось перескакивает стену, остаётся.
+    // Ось рамы не сдвигается. Короткая, чей сдвиг перескакивает стену, остаётся. Invisible входит.
     internal static DimLine? TryMergeNested(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
@@ -237,8 +226,7 @@ internal static class RoomLineMerger
         return RoomHolePairResolver.Measure(Build(pair, pair.Frame.PerpOffset), walls);
     }
 
-    // Пара склеивается, только если WallGapMm новой оси ≥ MergeMinWallGapMm; замер переходит на линию.
-    // Луч WallGapMm видит лишь стены впереди, поэтому ось ещё и не перескакивает стену перед исходной линией.
+    // WallGapMm новой оси ≥ MergeMinWallGapMm. Луч видит стены только впереди, поэтому ось не перескакивает стену перед линией.
     private static DimLine? TryBuildAwayFromWall(MergeFrame pair, double perpOffset, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         int wallGapMm = RoomHoleGridReach.AxisGapMm(pair.SpanAt(perpOffset), walls);
@@ -249,12 +237,12 @@ internal static class RoomLineMerger
             : Build(pair, perpOffset) with { WallGapMm = wallGapMm };
     }
 
-    // Зазор меряется заново: WallGapMm до сдвига — 0, а шаги 07–10 переставляются.
+    // До сдвига WallGapMm = 0, а шаги 07–10 переставляются — зазор меряется здесь.
     private static bool StaysBeforeWall(
         RoomLineCornerJoin.AxisSpan span, double shiftFt, IReadOnlyList<RoomHoleGridReach.Axis> walls)
         => ShiftAllowed(shiftFt, RoomHoleGridReach.AxisGapMm(span, walls), DimensionThresholds.MergeMinWallGapMm);
 
-    // Ось не перескакивает стену перед линией: сдвиг ≤ WallGapMm линии − marginMm. Общее правило 08–10.
+    // Сдвиг ≤ WallGapMm − marginMm. Общее правило 08–10.
     internal static bool ShiftAllowed(double shiftFt, int wallGapMm, double marginMm)
         => UnitManager.FootToWholeMm(shiftFt) <= wallGapMm - marginMm;
 

@@ -5,25 +5,21 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Периметральные рёбра — на наружную грань ДО сбора Id: сторона встаёт на наружную грань
-// самой крайней наружу параллельной стены не тоньше порога (тоньше — обшивка и грань не задаёт)
-// и не короче порога длины (все короче — самой длинной).
-// Затем углы дотягиваются до точки пересечения. Знак «наружу» — flood-grid, fallback — центроид;
-// он же задаёт знак нормали сдвига (VectorHelper.ShiftToward): отступ 02, штрих снимка и сдвиг текста.
+// Рёбра на наружную грань до сбора Id: крайняя параллельная стена не тоньше и не короче порога
+// (все короче — самая длинная; тоньше грань не задаёт). Углы — до пересечения.
+// Знак «наружу» — flood-grid, иначе центроид; он же задаёт нормаль сдвига.
 internal static class PerimeterEdgeOuterFace
 {
     private const double Tolerance = 1e-9;
 
-    // RayCloser ставит соседям общую угловую точку; допуск ловит её после round-trip.
+    // Общая угловая точка после round-trip.
     private const double CornerJoinTolerance = DimensionThresholds.CornerJoinMm / 304.8;
 
-    // Потолок проб вдоль стороны: знак решается большинством, сотни проб не нужны.
+    // Знак решается большинством.
     private const int MaxOutwardSamples = 16;
 
-    // Сторона на наружной грани, единичная нормаль наружу здания и все слои пирога стороны.
     internal readonly record struct OuterEdge(WallContourEdge Edge, XYZ Outward, IReadOnlyList<long> LayerIds);
 
-    // Всё для выбора знака «наружу» — одно значение на прогон.
     private readonly record struct OutwardSide(GridFloodFill? Grid, double Reach, XYZ Centroid);
 
     internal static IReadOnlyList<OuterEdge> Apply(
@@ -49,11 +45,9 @@ internal static class PerimeterEdgeOuterFace
         return shifted;
     }
 
-    // Слой пакета: направление, длина и полутолщина считаются один раз на прогон, не на сторону.
-    // IsFace — не тоньше порога: тоньше (обшивка) грань не задаёт, но в Id стороны входит.
+    // IsFace — не тоньше порога: тоньше грань не задаёт, но в Id входит.
     private readonly record struct PackLayer(long Id, XYZ Start, XYZ End, XYZ Direction, double Length, double HalfWidth, bool IsLong, bool IsFace);
 
-    // Вырожденные отрезки отсеиваются до перебора сторон.
     private static List<PackLayer> PackLayers(
         IReadOnlyList<WallContourSourceSegment> wallSegments,
         double minWallWidth,
@@ -76,9 +70,8 @@ internal static class PerimeterEdgeOuterFace
         return walls;
     }
 
-    // Грань — самая дальняя наружу среди параллельных стен не тоньше порога, перекрывающих
-    // сторону и не короче порога длины. Все короче — грань самой длинной, при равной длине —
-    // дальше наружу. Сдвиг от оси стороны до этой грани, не половина толщины от смешанной оси.
+    // Самая дальняя наружу среди подходящих. Все короче — самая длинная, при равной длине дальше наружу.
+    // Сдвиг до этой грани, не половина толщины от оси.
     private static OuterEdge ShiftToOuterFace(
         WallContourEdge edge,
         List<PackLayer> walls,
@@ -99,8 +92,7 @@ internal static class PerimeterEdgeOuterFace
             SegmentMergePredicate.AreParallel(direction, wall.Direction)
             && Overlaps(edge.Start, edge.End, direction, wall, maxPerpendicularGap))];
 
-        // Пробник на наружной грани (RoomBoundaryElementProbe.Pieces) видит только ближайший слой:
-        // утеплитель и несущая стороны — отсюда, любой толщины.
+        // Пробник видит только ближайший слой: остальные Id стороны — отсюда.
         long[] layerIds = [.. pack.Select(static wall => wall.Id).Distinct()];
         if (OuterFaceShift(edge.Start, outward, pack.Where(static wall => wall.IsFace)) is not double shift)
         {
@@ -137,8 +129,7 @@ internal static class PerimeterEdgeOuterFace
         return outermostFace ?? longestFace;
     }
 
-    // Δperp обоих концов ≤ порога и перекрытие вдоль оси ненулевой длины: стена, лишь касающаяся
-    // конца стороны, грань не задаёт (иначе соседний уступ фасада выносит всю сторону).
+    // Касание конца грань не задаёт: соседний уступ вынес бы всю сторону.
     private static bool Overlaps(
         XYZ origin,
         XYZ end,
@@ -154,8 +145,7 @@ internal static class PerimeterEdgeOuterFace
             && PlanarMath.SegmentsHaveAlongOverlap(wall.Start, wall.End, origin, end, direction, Tolerance);
     }
 
-    // Дальность проб «наружу»: ось стороны лежит в штампе стен (≥ ячейки от оси, пакет слоёв —
-    // шире), проба в пол-толщины сетку не видит. Предел — поперечный допуск + штамп самой толстой + ячейка.
+    // Ось лежит в штампе стен: проба в пол-толщины сетку не видит.
     private static double OutwardReach(List<PackLayer> walls, GridFloodFill? floodGrid, double maxPerpendicularGap)
     {
         if (floodGrid is null)
@@ -167,8 +157,7 @@ internal static class PerimeterEdgeOuterFace
         return maxPerpendicularGap + floodGrid.ProbeOffset(maxHalfWidth);
     }
 
-    // Сетка не решила (нет сетки или голоса поровну) — центроид; он верен только для выпуклого
-    // контура: на уступе фасада знак переворачивается.
+    // Нет сетки или голоса поровну — центроид; на уступе знак переворачивается.
     private static XYZ ResolveOutward(XYZ start, XYZ end, XYZ perpendicular, OutwardSide side)
     {
         int vote = side.Grid?.OutsideSideVote(start, end, side.Reach, MaxOutwardSamples) ?? 0;
@@ -181,7 +170,7 @@ internal static class PerimeterEdgeOuterFace
         return vote > 0 ? perpendicular : perpendicular.Negate();
     }
 
-    // Сдвиг развёл общие углы: соседи (совпадавшие концы ДО сдвига) дотягиваются до пересечения.
+    // Соседи с общими концами до сдвига дотягиваются до пересечения.
     private static void CloseCorners(
         IReadOnlyList<WallContourEdge> original,
         List<OuterEdge> shifted,

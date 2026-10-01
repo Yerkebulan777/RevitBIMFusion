@@ -4,8 +4,7 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
-// Пакет фасада до PerimeterFacadeMaxWythes слоёв (обшивка/утеплитель + конструкция).
-// BFS по касанию капсул от кожи flood. Колонны в pack не расширяют. Чистая геометрия — net8-тесты.
+// До PerimeterFacadeMaxWythes слоёв от кожи flood. Колонны пакет не расширяют.
 internal static class PerimeterFacadePack
 {
     private const double ParallelEpsilon = 1e-9;

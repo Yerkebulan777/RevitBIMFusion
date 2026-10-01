@@ -5,7 +5,6 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Along — ось размерной линии. ShiftNormal — та же нормаль сдвига, что у DimLine.
 internal readonly record struct TextLayoutChainAxes(XYZ Along, XYZ ShiftNormal);
 
 internal readonly record struct DimensionPlacementRequest(
@@ -16,7 +15,7 @@ internal readonly record struct DimensionPlacementRequest(
     Line DimensionLine,
     DimLine Source);
 
-// TX, Policy.Apply, Session seed, debug — у координатора. Create только TryCreateDimension; snapshot/solve/Apply — сессия.
+// Create только TryCreateDimension. Транзакция, политика и раскладка — у координатора.
 internal static class DimensionPlacement
 {
     private sealed record PlacementCandidate(XYZ Direction, double Length, int RequestIndex)
@@ -88,7 +87,7 @@ internal static class DimensionPlacement
         return new Batch(perimeterPlacements, roomPlacements, requests);
     }
 
-    // Reference размера — уникальный список BoundaryElementId; порядок размещения — по плотности реальных references.
+    // Порядок — по плотности references, не по числу Id.
     private static void Append(
         List<PlacementCandidate> placements,
         List<DimensionPlacementRequest> requests,
@@ -123,7 +122,7 @@ internal static class DimensionPlacement
         return absX >= absY;
     }
 
-    // References каждой линии считаются один раз: по ним порядок размещения и сам размер.
+    // Один раз: и порядок размещения, и сам размер.
     private static List<PlacementCandidate> WithReferences(
         View view,
         PlanLineDimensioner.GeometryCache cache,
@@ -140,7 +139,7 @@ internal static class DimensionPlacement
             };
         })];
 
-    // Плотнее references на погонный метр — раньше; при равной — порядок линий в Batch.
+    // Плотнее на метр — раньше; при равенстве — порядок в Batch.
     private static int Denser(PlacementCandidate first, PlacementCandidate second)
     {
         int compared = second.Density.CompareTo(first.Density);

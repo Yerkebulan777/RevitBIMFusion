@@ -142,7 +142,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.BrickworkMinLengthMm), "Ось: Brickwork", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
         new(nameof(DimensionThresholds.AuxiliaryMinLengthMm), "Ось: Auxiliary", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
 
-        // 05 RoomMerge. Вдоль порога нет. Поперёк — свой.
+        // 05. Вдоль порога нет.
         new(nameof(DimensionThresholds.RoomMergePerpMm), "Δperp склейки", Mm, [DimStep.RoomMerge], "Параллельные одной комнаты, нормаль сдвига в одну сторону. |Δperp| — расстояние между осями вдоль этой нормали; не больше порога — одна линия, ось посередине."),
 
         // 06 Offset
@@ -166,7 +166,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.ReachWallMaxMm), "Макс. до оси стены", Mm, [DimStep.Extend], "Дальше стена не берётся. Ровно порог берётся."),
         new(nameof(DimensionThresholds.ReachPastWallMm), "За ось стены", Mm, [DimStep.Extend], "Конец заходит за ось взятой стены на эту величину."),
 
-        // 07 CrossMerge. Вдоль — CollinearGapMm, Δperp по весу.
+        // 07. Вдоль — CollinearGapMm, Δperp по весу.
         new(nameof(DimensionThresholds.InsulationMergePerpMm), "Δperp: утеплитель", Mm, [DimStep.CrossMerge], "Поперечный допуск пары с весом утеплителя. Разный вес — среднее двух порогов."),
         new(nameof(DimensionThresholds.RoomHoleMergePerpMm), "Δperp: отверстие", Mm, [DimStep.CrossMerge], "Поперечный допуск пары с весом отверстия. Разный вес — среднее двух порогов."),
         new(nameof(DimensionThresholds.BrickworkMergePerpMm), "Δperp: кладка", Mm, [DimStep.CrossMerge], "Поперечный допуск пары с весом кладки. Разный вес — среднее двух порогов."),

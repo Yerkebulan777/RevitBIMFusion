@@ -5,17 +5,11 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Дотягивание конца: расстояние до оси строго перпендикулярной цели.
-// Стена не тоньше minHalfWidth (ровно порог берётся). В пределе wallMaxReach стена
-// берётся всегда, даже если ось Grid ближе. Расстояние — до оси.
-// Ось Grid — в пределе maxReach, конец на оси. Линии хватает одной привязки:
-// одна стена гасит Grid другого конца, две стены остаются, без стены — ближайший Grid.
-// Нет цели — расстояние 0.
-// За ось стены pastWall добавляет вызывающий. Квадрат ElementId — на этом расстоянии, не на конце.
-// Чистая геометрия — файл в net8-тестах.
+// До оси строго перпендикулярной цели. Стена в пределе важнее Grid; ровно порог берётся.
+// Одна стена гасит Grid другого конца. Квадрат ElementId — на оси цели, не на конце.
 internal static class RoomHoleGridReach
 {
-    // «Строго перпендикулярна» лучу: |DotProduct| < SegmentMergePredicate.AlmostEqualTolerance.
+    // |DotProduct| < AlmostEqualTolerance.
     private const double ParallelEpsilon = 1e-9;
 
     internal readonly record struct Axis(XYZ Start, XYZ Direction, double Length, double HalfWidth, long HostId = 0);

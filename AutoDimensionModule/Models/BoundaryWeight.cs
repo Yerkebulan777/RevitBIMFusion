@@ -2,8 +2,7 @@ using AutoDimensionModule.Core;
 
 namespace AutoDimensionModule.Models;
 
-// Меньшее значение — выше приоритет. Вес линии — Combine веса при создании и дописанных BoundaryElementId.
-// Вес сегмента не переразрешается. Чистый RoomHole (все сегменты RoomHole) — для hole-пар.
+// Меньше — выше приоритет. Сегмент не переразрешается. RoomHole остаётся, только если все сегменты — проём.
 internal enum BoundaryWeight
 {
     Insulation = 1,
@@ -36,8 +35,7 @@ internal static class BoundaryWeightExtensions
         _ => throw new ArgumentOutOfRangeException(nameof(weight), weight, "Невидимая линия в склейку не входит."),
     };
 
-    // Вес двух граней одной линии: лучший, но RoomHole его не повышает — уступает любому видимому весу.
-    // RoomHole остаётся только с RoomHole или Invisible: проём не пропадает.
+    // RoomHole не повышает вес: проём уступает любому видимому.
     public static BoundaryWeight Combine(this BoundaryWeight left, BoundaryWeight right)
         => left == BoundaryWeight.RoomHole && right != BoundaryWeight.Invisible ? right
             : right == BoundaryWeight.RoomHole && left != BoundaryWeight.Invisible ? left

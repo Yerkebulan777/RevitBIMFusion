@@ -7,8 +7,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryPipeline
 {
-    // Шаги 04–10 (комната 04–06, план 07–10) — в порядке и с включением из DimensionAlgorithmSettings; выключенный шаг
-    // пропускается без снимка. Привязка Id — после последнего шага плана.
+    // Выключенный шаг пропускается без снимка. Id — после последнего шага плана.
     public static (List<DimLine> Rooms, List<DimLine> Perimeter) Build(
         ViewPlan view,
         PlanHostSnapshot hosts,
@@ -60,11 +59,11 @@ internal static class RoomBoundaryPipeline
         return (roomLines, perimeter);
     }
 
-    // Вес — лучший по BoundaryElementId, которые шаг только что дописал. Сдвиг список не меняет.
+    // Только дописанные Id. Сдвиг список не меняет.
     private static List<DimLine> Weigh(List<DimLine> lines, View view)
         => [.. lines.Select(line => line.WithBoundaryWeight(view))];
 
-    // Слияние, вложенные и дотягивание трогают периметр и рисуют его на снимке. Отсев и сдвиг — в группе комнаты.
+    // Слияние, вложенные и дотягивание трогают периметр. Отсев и сдвиг — только комнаты.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) Apply(
         DimStep step,
         List<DimLine> lines,
