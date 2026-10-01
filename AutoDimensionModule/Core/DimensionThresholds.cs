@@ -141,8 +141,8 @@ internal static class DimensionThresholds
     public static double DimLineScoreTieShare { get; set; } = 0.02;
     // Зазор поперёк оси у любой встречной пары.
     public static double OppositePairMaxPerpMm { get; set; } = 1500.0;
-    // Ближе порога поперёк — одна ось, середина между линиями.
-    public static double ContinueCollinearPerpMm { get; set; } = 150.0;
+    // Ближе порога поперёк. Нормали в одну сторону — одна ось. Встречные — обе на середину.
+    public static double ContinueCollinearPerpMm { get; set; } = 300.0;
     // Выступ короткой линии внутри встречной покрывающей.
     public static double FilterLengthToleranceMm { get; set; } = 500.0;
     // 11: |Δperp| отверстий без общей комнаты. 08: |Δperp| вложенной с той же нормалью сдвига.

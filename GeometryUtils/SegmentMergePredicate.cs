@@ -99,19 +99,4 @@ public static class SegmentMergePredicate
         return alongMaxB >= alongMinA || alongMinA - alongMaxB <= gapThreshold;
     }
 
-    // Продолжение вдоль оси: стык или зазор, без перекрытия проекций.
-    public static bool ContinuesAlong(double alongMinA, double alongMaxA, double alongMinB, double alongMaxB, double gapThreshold)
-    {
-        if (alongMaxA <= alongMinB)
-        {
-            return alongMinB - alongMaxA <= gapThreshold;
-        }
-
-        if (alongMaxB <= alongMinA)
-        {
-            return alongMinA - alongMaxB <= gapThreshold;
-        }
-
-        return false;
-    }
 }
