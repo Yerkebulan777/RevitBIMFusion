@@ -95,8 +95,8 @@ internal static class DimensionAnalysisCollector
             return ("—", 0);
         }
 
-        string name = room.get_Parameter(BuiltInParameter.ROOM_NAME)?.AsString() ?? string.Empty;
-        return ((room.Number + " " + name).Trim(), UnitManager.FootSqToMeterSq(room.Area));
+        // Только номер: имя и назначение на раскладку не влияют.
+        return (room.Number, UnitManager.FootSqToMeterSq(room.Area));
     }
 
     // Положение — по грани (или оси Grid), а не по сегментам: так видно, чья это привязка.
@@ -114,11 +114,11 @@ internal static class DimensionAnalysisCollector
 
             if (host is Grid { Curve: Line axis })
             {
-                witnesses.Add(Fact([axis.GetEndPoint(0), axis.GetEndPoint(1)], along, normal, host, WitnessHost.Grid));
+                witnesses.Add(Fact([axis.GetEndPoint(0), axis.GetEndPoint(1)], along, normal, ElementIdHelper.GetRaw(host.Id), WitnessHost.Grid));
             }
             else if (host is not null && FaceCorners(host, reference) is XYZ[] corners)
             {
-                witnesses.Add(Fact(corners, along, normal, host, HostOf(host, along)));
+                witnesses.Add(Fact(corners, along, normal, ElementIdHelper.GetRaw(host.Id), HostOf(host, along)));
             }
         }
 
@@ -152,7 +152,8 @@ internal static class DimensionAnalysisCollector
         ];
     }
 
-    private static WitnessFact Fact(XYZ[] points, XYZ along, XYZ normal, Element host, WitnessHost kind)
+    // Тот же факт строит DimensionPlacement до NewDimension — для ReferenceLedger.
+    internal static WitnessFact Fact(XYZ[] points, XYZ along, XYZ normal, long hostId, WitnessHost kind)
     {
         double alongSum = 0;
         double perpMin = double.PositiveInfinity;
@@ -169,17 +170,12 @@ internal static class DimensionAnalysisCollector
             UnitManager.FootToMm(alongSum / points.Length),
             UnitManager.FootToMm(perpMin),
             UnitManager.FootToMm(perpMax),
-            ElementIdHelper.GetRaw(host.Id),
+            hostId,
             kind);
     }
 
     private static WitnessHost HostOf(Element host, XYZ along)
         => host is Wall { Location: LocationCurve { Curve: Line axis } }
-            ? LineDimensionWitness.Classify(along, axis.Direction) switch
-            {
-                LineDimensionWitnessKind.Along => WitnessHost.Along,
-                LineDimensionWitnessKind.Crossing => WitnessHost.Crossing,
-                _ => WitnessHost.Other,
-            }
+            ? LineDimensionWitness.Host(LineDimensionWitness.Classify(along, axis.Direction))
             : WitnessHost.Other;
 }

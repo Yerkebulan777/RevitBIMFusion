@@ -95,6 +95,7 @@ internal static class DimensionAnalysis
     internal static List<ChainVerdict> Analyze(IReadOnlyList<ChainFact> chains)
     {
         double[] density = [.. chains.Select(static chain => chain.Density)];
+        LedgerOwner?[][] owners = ReferenceLedger.Assign(chains);
         var verdicts = new List<ChainVerdict>(chains.Count);
         for (int i = 0; i < chains.Count; i++)
         {
@@ -126,16 +127,10 @@ internal static class DimensionAnalysis
 
                 double height = Math.Max(chain.TextHeightMm, other.TextHeightMm);
                 tight += height > 0 && Math.Abs(chain.PerpMm - other.PerpMm) < 2 * height ? 1 : 0;
-                if (Math.Abs(chain.PerpMm - other.PerpMm) <= AdjacentPerpMm
-                    && Duplicate(chain, other) is (int count, DuplicateKind kind))
+                if (AreNeighbours(chain, other) && Duplicate(chain, other) is (int count, DuplicateKind kind))
                 {
-                    bool partnerFull = Duplicate(other, chain) is (_, DuplicateKind.Full);
-                    double keep = KeepShare(chain.RoomAreaM2, density[i], other.RoomAreaM2, density[j]);
-                    bool weaker = keep < 0 || (keep == 0 && chain.DimensionId > other.DimensionId);
-                    // Проёмы наружных стен — за периметром: комнатная цепочка уступает ему всегда.
-                    bool yields = chain.IsPerimeter != other.IsPerimeter ? other.IsPerimeter
-                        : kind == DuplicateKind.Full ? !partnerFull || weaker
-                        : !partnerFull && weaker;
+                    // Уступает — по тому же отбору, что до NewDimension: отдаёт other хоть одну грань.
+                    bool yields = owners[i].Any(owner => owner?.Chain == j);
                     duplicates.Add(new ChainDuplicate(other.DimensionId, other.IsPerimeter, count, kind, yields));
                 }
             }
@@ -164,7 +159,7 @@ internal static class DimensionAnalysis
         foreach (ChainDuplicate duplicate in verdict.Duplicates.Where(static duplicate => duplicate.Yields))
         {
             parts.Add(duplicate.Kind == DuplicateKind.Full
-                ? "снять: дубль " + duplicate.PartnerId
+                ? "оставить габарит: дубль " + duplicate.PartnerId
                 : "убрать привязок: " + duplicate.Witnesses + ", дубль " + duplicate.PartnerId);
         }
 
@@ -189,10 +184,40 @@ internal static class DimensionAnalysis
     // Лишние ряды сверх линии: ρ 1,2 → 1, ρ 2,5 → 2.
     internal static int RowsNeeded(double density) => density <= 1 ? 0 : (int)Math.Ceiling(density) - 1;
 
-    // Кому оставить общую привязку: среднее долей «площадь больше» и «плотность меньше», как в DimLineScore.
-    // > 0 — оставить первой, < 0 — второй.
-    internal static double KeepShare(double areaM2, double density, double otherAreaM2, double otherDensity)
-        => (Share(areaM2, otherAreaM2) + Share(otherDensity, density)) / 2;
+    // Кому оставить общую привязку — где тексту больше места: сначала где влезает (ρ ≤ 1), затем среднее долей
+    // «ρ меньше» и «зазор до стены больше». Помещение, его площадь и назначение не важны. > 0 — оставить первой, < 0 — второй.
+    internal static double KeepShare(int gapMm, double density, int otherGapMm, double otherDensity)
+    {
+        bool fits = density <= 1;
+        if (fits != otherDensity <= 1)
+        {
+            return fits ? 1 : -1;
+        }
+
+        return (Share(DimLineScore.GapMm(gapMm), DimLineScore.GapMm(otherGapMm)) + Share(otherDensity, density)) / 2;
+    }
+
+    // Уступает chain: периметр не уступает комнате (проёмы наружных стен — за ним), иначе меньший KeepShare, при равенстве — больший Id.
+    internal static bool Weaker(ChainFact chain, ChainFact other)
+    {
+        if (chain.IsPerimeter != other.IsPerimeter)
+        {
+            return other.IsPerimeter;
+        }
+
+        double keep = KeepShare(chain.FrontGapMm, chain.Density, other.FrontGapMm, other.Density);
+        return keep < 0 || (keep == 0 && chain.DimensionId > other.DimensionId);
+    }
+
+    // Соседи для дублей: параллельны, перекрываются вдоль, поперёк не дальше AdjacentPerpMm.
+    internal static bool AreNeighbours(ChainFact chain, ChainFact other)
+        => Math.Abs(chain.PerpMm - other.PerpMm) <= AdjacentPerpMm
+            && IsParallel(chain, other)
+            && AlongOverlapMm(chain, other) > SamePositionMm;
+
+    // Общая перпендикулярная стена: грань тянется поперёк через обе линии — не дубль.
+    internal static bool CrossesBoth(WitnessFact witness, ChainFact chain, ChainFact other)
+        => witness.Spans(chain.PerpMm) && witness.Spans(other.PerpMm);
 
     private static double Share(double value, double other)
     {
@@ -220,8 +245,9 @@ internal static class DimensionAnalysis
         return Math.Min(LabelLayoutConfig.MaxRows, Math.Max(0, rows));
     }
 
-    // Свои привязки, найденные у other: та же стена, то же положение вдоль. Общая перпендикулярная стена, чья грань проходит через обе линии, — не дубль.
-    // Full — все остальные свои есть у other; Opening — общие только грани стен вдоль цепочки (проём, торец).
+    // Свои привязки, найденные у other: та же стена, то же положение вдоль. Не дубль: торец цепочки (габарит помещения остаётся у неё)
+    // и общая перпендикулярная стена, чья грань проходит через обе линии.
+    // Opening — общие только грани стен вдоль цепочки (проём, торец); Full — иначе все остальные свои есть у other: остаётся габарит.
     internal static (int Count, DuplicateKind Kind)? Duplicate(ChainFact chain, ChainFact other)
     {
         int own = 0;
@@ -230,7 +256,7 @@ internal static class DimensionAnalysis
         foreach (WitnessFact witness in chain.Witnesses)
         {
             bool sharedWitness = HasWitness(other, witness.AlongMm, witness.HostId);
-            if (sharedWitness && witness.Spans(chain.PerpMm) && witness.Spans(other.PerpMm))
+            if (IsEnd(chain, witness) || (sharedWitness && CrossesBoth(witness, chain, other)))
             {
                 continue;
             }
@@ -250,20 +276,27 @@ internal static class DimensionAnalysis
             return null;
         }
 
-        return (shared, shared == own ? DuplicateKind.Full : opening ? DuplicateKind.Opening : DuplicateKind.Partial);
+        return (shared, opening ? DuplicateKind.Opening : shared == own ? DuplicateKind.Full : DuplicateKind.Partial);
     }
 
-    private static bool HasWitness(ChainFact chain, double alongMm, long hostId)
+    internal static bool IsEnd(ChainFact chain, WitnessFact witness)
+        => witness.AlongMm - chain.AlongMinMm <= SamePositionMm || chain.AlongMaxMm - witness.AlongMm <= SamePositionMm;
+
+    private static bool HasWitness(ChainFact chain, double alongMm, long hostId) => WitnessIndex(chain, alongMm, hostId) >= 0;
+
+    // Грань той же стены в том же положении вдоль; −1 — нет.
+    internal static int WitnessIndex(ChainFact chain, double alongMm, long hostId)
     {
-        foreach (WitnessFact witness in chain.Witnesses)
+        for (int k = 0; k < chain.Witnesses.Count; k++)
         {
+            WitnessFact witness = chain.Witnesses[k];
             if (witness.HostId == hostId && Math.Abs(witness.AlongMm - alongMm) <= SamePositionMm)
             {
-                return true;
+                return k;
             }
         }
 
-        return false;
+        return -1;
     }
 
     private static WitnessFact? Match(ChainFact chain, double alongMm)

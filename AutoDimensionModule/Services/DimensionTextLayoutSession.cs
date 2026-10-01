@@ -238,9 +238,11 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         return id;
     }
 
-    private TextGlyphMetrics Resolve(Dimension dimension)
+    private TextGlyphMetrics Resolve(Dimension dimension) => Glyphs(dimension.DimensionType);
+
+    // Тот же кэш читает ReferenceLedger до NewDimension.
+    internal TextGlyphMetrics Glyphs(DimensionType type)
     {
-        DimensionType type = dimension.DimensionType;
         if (_types.TryGetValue(type.Id, out TextGlyphMetrics cached))
         {
             return cached;

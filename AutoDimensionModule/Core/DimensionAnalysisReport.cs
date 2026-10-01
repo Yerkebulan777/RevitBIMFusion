@@ -161,8 +161,8 @@ internal static class DimensionAnalysisReport
             (Of(Metric.Opening) + Of(Metric.Full) + Of(Metric.Partial),
                 "Дубли привязок: " + (Of(Metric.Opening) + Of(Metric.Full) + Of(Metric.Partial))
                     + " (проём " + Of(Metric.Opening) + ", полных " + Of(Metric.Full) + ", частичных " + Of(Metric.Partial) + ")",
-                "отбирать грани до `NewDimension`: позиция грани — у одной цепочки; проём наружной стены — у периметра, проём общей стены — у помещения больше и свободнее (среднее долей площади и ρ); "
-                    + "поперечная стена через обе линии остаётся у обеих. На 11 Встречные снять предел торцов ±1000 мм, победителя удлинять до забранных граней",
+                "остались после отбора граней (`ReferenceLedger`): владелец не принял грань в `NewDimension` — смотреть `ledger` в DIM.log; "
+                    + "торцы остаются у своей цепочки; проём — у цепочки, где тексту больше места (ρ, зазор), помещение не важно. На 11 Встречные снять предел торцов ±1000 мм",
                 "[A]",
                 static verdict => verdict.Duplicates.Any(static duplicate => duplicate.Yields)),
             (Of(Metric.Over) + Of(Metric.Unresolved),

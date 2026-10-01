@@ -10,7 +10,7 @@
 | Периметр | `PerimeterElementFinder` → `PerimeterFacadePack` → `PerimeterContour` → offset / outer face |
 | Помещения | `RoomBoundaryPipeline`: 03 Отделка → 04 Отсев → 05 Склейка → 06 Сдвиг → 07 Слияние → 08 Вложенные → 09 Дотягивание → 10 Продолжение → 11 Встречные → Id; в группе переставляются `04`–`06` и `07`–`11`. Правка конвейера — в той же правке таблица [жизненного цикла `DimLine`](../Docs/AutoDimension-Rooms.md#жизненный-цикл-dimline) |
 | Плотность references | `DimensionReferenceDensity.PerMetre` (формула) + `DimensionReferenceCounter.Count` (число граней линии); сейчас счёт 11 Встречные и порядок в `DimensionPlacement`, для других этапов — тот же метод |
-| Размеры | `DimensionPlacement` + `PlanLineDimensioner.TryCreateDimension` |
+| Размеры | `DimensionPlacement` + `PlanLineDimensioner.TryCreateDimension`; общая грань — у одной цепочки: `ReferenceLedger` (правила дублей шага 16, торцы остаются, владелец — где тексту больше места) |
 | Текст | `TextLayout/` (Classifier → Candidates → BatchLayout → Apply), `DimensionTextLayoutSession` |
 | Политика | `ExistingLinearDimensionPolicy` (locked/Grid оставить) |
 | Анализ (16) | `DimensionAnalysisCollector` (Revit) → `DimensionAnalysis` (чистая логика) → `DimensionAnalysisReport` → `MarkdownDocument` (`CommonUtils`). Только читает; новая метрика — тест в `DimensionAnalysisTests` |

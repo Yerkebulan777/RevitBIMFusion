@@ -31,6 +31,9 @@ internal static class PlanLineDimensioner
         XYZ Corner10,
         long HostId);
 
+    // Грань, ушедшая в размер: углы — для фактов цепочки (Grid — концы оси), HostId — как у DimensionFacePick.
+    internal readonly record struct PickedFace(Reference Reference, XYZ[] Corners, long HostId, WitnessHost Host);
+
     internal sealed class GeometryCache : IDisposable
     {
         private readonly Options _options = new() { ComputeReferences = true, DetailLevel = ViewDetailLevel.Fine };
@@ -79,14 +82,14 @@ internal static class PlanLineDimensioner
     }
 
     // Тот же набор идёт в NewDimension и в счёт DimLineScore.
-    internal static List<Reference> CollectReferences(View view, Line line, IReadOnlyList<long> elementIds, GeometryCache cache)
+    internal static List<PickedFace> CollectReferences(View view, Line line, IReadOnlyList<long> elementIds, GeometryCache cache)
     {
         if (elementIds is null || elementIds.Count == 0)
         {
             return [];
         }
 
-        var faces = new List<(Reference Reference, DimensionFacePick Pick)>();
+        var faces = new List<(PickedFace Face, DimensionFacePick Pick)>();
 
         foreach (long rawId in elementIds)
         {
@@ -113,7 +116,7 @@ internal static class PlanLineDimensioner
         }
 
         IReadOnlyList<DimensionFacePick> picks = [.. faces.Select(item => item.Pick)];
-        return [.. DimensionFacePick.Select(picks, DimensionThresholds.NearbyParallelFaceMm).Select(index => faces[index].Reference)];
+        return [.. DimensionFacePick.Select(picks, DimensionThresholds.NearbyParallelFaceMm).Select(index => faces[index].Face)];
     }
 
     // Меньше двух references — размера нет.
@@ -229,7 +232,7 @@ internal static class PlanLineDimensioner
         Wall wall,
         Line line,
         GeometryCache cache,
-        List<(Reference Reference, DimensionFacePick Pick)> faces)
+        List<(PickedFace Face, DimensionFacePick Pick)> faces)
     {
         if (BoundaryWeightResolver.IsCurtain(wall))
         {
@@ -237,12 +240,19 @@ internal static class PlanLineDimensioner
         }
 
         // Непрямая стена — свидетель без классификации оси.
-        if (wall.Location is not LocationCurve { Curve: Line locationLine }
-            || LineDimensionWitness.Classify(line.Direction, locationLine.Direction)
-                is LineDimensionWitnessKind.Along or LineDimensionWitnessKind.Crossing)
+        WitnessHost host = WitnessHost.Other;
+        if (wall.Location is LocationCurve { Curve: Line locationLine })
         {
-            AppendWallFaces(wall, line.Direction, line, cache, faces);
+            LineDimensionWitnessKind kind = LineDimensionWitness.Classify(line.Direction, locationLine.Direction);
+            if (kind == LineDimensionWitnessKind.Skew)
+            {
+                return;
+            }
+
+            host = LineDimensionWitness.Host(kind);
         }
+
+        AppendWallFaces(wall, host, line.Direction, line, cache, faces);
     }
 
     // Ось перпендикулярна размерной линии. Положение вдоль — как у грани, в тех же целых мм.
@@ -250,7 +260,7 @@ internal static class PlanLineDimensioner
         Grid grid,
         Line line,
         View view,
-        List<(Reference Reference, DimensionFacePick Pick)> faces)
+        List<(PickedFace Face, DimensionFacePick Pick)> faces)
     {
         if (grid.Curve is not Line axis
             || !axis.IsBound
@@ -282,13 +292,14 @@ internal static class PlanLineDimensioner
             return;
         }
 
+        long gridId = ElementIdHelper.GetRaw(grid.Id);
         faces.Add((
-            reference,
+            new PickedFace(reference, [axis.GetEndPoint(0), axis.GetEndPoint(1)], gridId, WitnessHost.Grid),
             new DimensionFacePick(
                 Thickness: 0,
                 FaceLength: UnitManager.FootToWholeMm(axis.ApproximateLength),
                 Along: UnitManager.FootToWholeMm(DimensionFaceClip.AlongForPick(alongMin, alongMax, clipLength)),
-                HostId: ElementIdHelper.GetRaw(grid.Id),
+                HostId: gridId,
                 IsGrid: true)));
 
         void Accumulate(XYZ corner)
@@ -342,10 +353,11 @@ internal static class PlanLineDimensioner
 
     private static void AppendWallFaces(
         Wall wall,
+        WitnessHost host,
         XYZ targetNormal,
         Line clipTo,
         GeometryCache cache,
-        List<(Reference Reference, DimensionFacePick Pick)> faces)
+        List<(PickedFace Face, DimensionFacePick Pick)> faces)
     {
         if (targetNormal.IsZeroLength())
         {
@@ -356,7 +368,7 @@ internal static class PlanLineDimensioner
         var planes = new List<(XYZ Origin, XYZ Normal)>();
         foreach (CachedFace face in cache.SideFaces(wall).Concat(cache.SolidFaces(wall)))
         {
-            TryAddCachedFace(face, normal, clipTo, planes, faces);
+            TryAddCachedFace(face, host, normal, clipTo, planes, faces);
         }
     }
 
@@ -415,10 +427,11 @@ internal static class PlanLineDimensioner
 
     private static void TryAddCachedFace(
         CachedFace face,
+        WitnessHost host,
         XYZ normal,
         Line clipTo,
         List<(XYZ Origin, XYZ Normal)> planes,
-        List<(Reference Reference, DimensionFacePick Pick)> faces)
+        List<(PickedFace Face, DimensionFacePick Pick)> faces)
     {
         double cutZ = PlanDimensionSettings.CutZ;
         if (!VectorHelper.IsParallel(face.Normal, normal)
@@ -454,7 +467,7 @@ internal static class PlanLineDimensioner
 
         planes.Add((face.Center, face.Normal));
         faces.Add((
-            face.Reference,
+            new PickedFace(face.Reference, [face.Corner00, face.Corner11, face.Corner01, face.Corner10], face.HostId, host),
             new DimensionFacePick(
                 face.ThicknessMm,
                 face.LengthMm,

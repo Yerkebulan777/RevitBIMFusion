@@ -43,17 +43,23 @@ public class DimensionAnalysisTests
     }
 
     [Fact]
-    public void LargerSparserRoomKeepsCommonOpening()
+    public void SparserChainKeepsCommonOpeningWhateverRoomArea()
     {
-        // Большое помещение (30 м², ρ 0,9) против малого (10 м², ρ 0,6): площадь +0,67, плотность −0,33 — в сумме большое.
+        // Большое помещение (30 м², ρ 0,9) против малого (10 м², ρ 0,6): площадь не важна — малое, тексту там свободнее.
         ChainFact large = Horizontal(1, -500, Labels(4, 900), Jamb(0), Jamb(1000), Jamb(2000), Jamb(4000)) with { RoomAreaM2 = 30 };
         ChainFact small = Horizontal(2, 500, Labels(2, 900), Jamb(1000), Jamb(2000), Witness(4000, 100, 3000, 4, WitnessHost.Crossing)) with { RoomAreaM2 = 10 };
 
         List<ChainVerdict> verdicts = DimensionAnalysis.Analyze([large, small]);
 
-        Assert.False(Assert.Single(verdicts[0].Duplicates).Yields);
-        Assert.True(Assert.Single(verdicts[1].Duplicates).Yields);
+        Assert.True(Assert.Single(verdicts[0].Duplicates).Yields);
+        Assert.False(Assert.Single(verdicts[1].Duplicates).Yields);
     }
+
+    [Theory]
+    [InlineData(0.9, 3000, 0.95, 400, true)] // оба влезают: ρ почти равны, зазор больше — первая
+    [InlineData(1.2, 5000, 0.95, 400, false)] // влезает только вторая — она, зазор не важен
+    public void KeepShareFavoursTextThatFitsThenMoreRoom(double density, int gapMm, double otherDensity, int otherGapMm, bool first)
+        => Assert.Equal(first, DimensionAnalysis.KeepShare(gapMm, density, otherGapMm, otherDensity) > 0);
 
     [Fact]
     public void SharedWallCrossingBothLinesIsNotDuplicate()
@@ -69,21 +75,24 @@ public class DimensionAnalysisTests
     }
 
     [Fact]
-    public void SubsetChainYieldsEvenWhenSparser()
+    public void SubsetChainKeepsItsOverallAndPartnerYieldsThoseFaces()
     {
-        ChainFact subset = Horizontal(1, -500, Labels(1, 100), Jamb(1000), Jamb(2000));
-        ChainFact full = Horizontal(2, 500, Labels(3, 900),
+        // Торцы — габарит помещения, не дубль. Их же внутри другой цепочки уступает она, даже если свободнее.
+        // Общие — короткие поперечные стенки 11 и 12 (perp −100…100), не через обе линии.
+        ChainFact subset = Horizontal(1, -500, Labels(1, 900), Witness(1000, -100, 100, 11, WitnessHost.Crossing), Witness(2000, -100, 100, 12, WitnessHost.Crossing));
+        ChainFact full = Horizontal(2, 500, Labels(3, 100),
             Witness(0, 100, 3000, 3, WitnessHost.Crossing),
-            Jamb(1000),
-            Jamb(2000),
+            Witness(1000, -100, 100, 11, WitnessHost.Crossing),
+            Witness(2000, -100, 100, 12, WitnessHost.Crossing),
             Witness(3000, 100, 3000, 4, WitnessHost.Crossing));
 
         List<ChainVerdict> verdicts = DimensionAnalysis.Analyze([subset, full]);
 
-        Assert.Equal(DuplicateKind.Full, Assert.Single(verdicts[0].Duplicates).Kind);
-        Assert.True(verdicts[0].Duplicates[0].Yields);
-        Assert.False(Assert.Single(verdicts[1].Duplicates).Yields);
-        Assert.StartsWith("снять: дубль 2", DimensionAnalysis.Advice(verdicts[0]));
+        Assert.Empty(verdicts[0].Duplicates);
+        ChainDuplicate duplicate = Assert.Single(verdicts[1].Duplicates);
+        Assert.Equal(DuplicateKind.Full, duplicate.Kind);
+        Assert.True(duplicate.Yields);
+        Assert.StartsWith("оставить габарит: дубль 1", DimensionAnalysis.Advice(verdicts[1]));
     }
 
     [Fact]

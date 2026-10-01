@@ -1,6 +1,8 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using AutoDimensionModule.Services.TextLayout;
+using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -20,12 +22,18 @@ internal static class DimensionPlacement
 {
     private sealed record PlacementCandidate(XYZ Direction, double Length, int RequestIndex)
     {
-        public List<Reference> References { get; init; } = [];
+        public List<PlanLineDimensioner.PickedFace> Faces { get; init; } = [];
+
+        // Кому отдана грань Faces[k]: Chain — RequestIndex владельца, Witness — номер его грани. null — своя.
+        public LedgerOwner?[] Owners { get; init; } = [];
+
+        public bool Gives => Owners.Any(static owner => owner is not null);
 
         public double Density { get; init; }
     }
 
-    private sealed record Batch(IReadOnlyList<PlacementCandidate> Perimeter, IReadOnlyList<PlacementCandidate> Rooms, IReadOnlyList<DimensionPlacementRequest> Requests);
+    // Candidates[i].RequestIndex == i: периметр, затем помещения.
+    private sealed record Batch(IReadOnlyList<PlacementCandidate> Candidates, IReadOnlyList<DimensionPlacementRequest> Requests);
 
     // Созданные размеры и их линии — для шага 16 Анализ.
     internal static List<(DimLine Source, Dimension Dimension)> CreateDimensionsInOrder(
@@ -36,24 +44,31 @@ internal static class DimensionPlacement
         PlanLineDimensioner.GeometryCache cache)
     {
         Batch batch = Build(perimeterLines, roomLines);
-        List<PlacementCandidate> perimeter = WithReferences(view, cache, batch, batch.Perimeter);
+        List<PlacementCandidate> candidates = WithOwners(layout, batch, WithReferences(view, cache, batch));
+        var perimeter = new List<PlacementCandidate>();
         var horizontal = new List<PlacementCandidate>();
         var vertical = new List<PlacementCandidate>();
-        foreach (PlacementCandidate room in WithReferences(view, cache, batch, batch.Rooms))
+        foreach (PlacementCandidate candidate in candidates)
         {
-            (IsHorizontal(room.Direction) ? horizontal : vertical).Add(room);
+            (batch.Requests[candidate.RequestIndex].Source.IsPerimeter ? perimeter
+                : IsHorizontal(candidate.Direction) ? horizontal
+                : vertical).Add(candidate);
         }
 
         perimeter.Sort(Denser);
         horizontal.Sort(Denser);
         vertical.Sort(Denser);
 
+        Document doc = view.Document;
+        var placed = new HashSet<string>?[candidates.Count];
         var created = new List<(DimLine Source, Dimension Dimension)>();
         foreach (PlacementCandidate placement in perimeter.Concat(horizontal).Concat(vertical))
         {
             DimensionPlacementRequest request = batch.Requests[placement.RequestIndex];
-            if (PlanLineDimensioner.TryCreateDimension(view, request.DimensionLine, placement.References, request.Type) is Dimension dimension)
+            List<Reference> references = Kept(doc, batch, candidates, placement, placed);
+            if (PlanLineDimensioner.TryCreateDimension(view, request.DimensionLine, references, request.Type) is Dimension dimension)
             {
+                placed[placement.RequestIndex] = [.. dimension.References.Cast<Reference>().Select(reference => reference.ConvertToStableRepresentation(doc))];
                 layout.Remember(dimension, request.Layout);
                 created.Add((request.Source, dimension));
                 DimLineJournal.NoteDimension(request.Source, ElementIdHelper.GetRaw(dimension.Id));
@@ -65,14 +80,13 @@ internal static class DimensionPlacement
 
     private static Batch Build(IReadOnlyList<DimLine> perimeterLines, IReadOnlyList<DimLine> roomLines)
     {
-        var roomPlacements = new List<PlacementCandidate>(roomLines.Count);
-        var perimeterPlacements = new List<PlacementCandidate>(perimeterLines.Count);
+        var placements = new List<PlacementCandidate>(perimeterLines.Count + roomLines.Count);
         var requests = new List<DimensionPlacementRequest>(perimeterLines.Count + roomLines.Count);
 
         foreach (DimLine contourLine in perimeterLines)
         {
             Line geometry = contourLine.RequireGeometry();
-            Append(perimeterPlacements, requests, contourLine, geometry, geometry.Length);
+            Append(placements, requests, contourLine, geometry, geometry.Length);
         }
 
         foreach (DimLine roomLine in roomLines)
@@ -82,10 +96,10 @@ internal static class DimensionPlacement
                 continue;
             }
 
-            Append(roomPlacements, requests, roomLine, dimLine, roomLine.Length);
+            Append(placements, requests, roomLine, dimLine, roomLine.Length);
         }
 
-        return new Batch(perimeterPlacements, roomPlacements, requests);
+        return new Batch(placements, requests);
     }
 
     // Порядок — по плотности references, не по числу Id.
@@ -124,25 +138,92 @@ internal static class DimensionPlacement
     }
 
     // Один раз: и порядок размещения, и сам размер.
-    private static List<PlacementCandidate> WithReferences(
-        View view,
-        PlanLineDimensioner.GeometryCache cache,
-        Batch batch,
-        IReadOnlyList<PlacementCandidate> candidates)
-        => [.. candidates.Select(candidate =>
+    private static List<PlacementCandidate> WithReferences(View view, PlanLineDimensioner.GeometryCache cache, Batch batch)
+        => [.. batch.Candidates.Select(candidate =>
         {
             DimensionPlacementRequest request = batch.Requests[candidate.RequestIndex];
-            List<Reference> references = PlanLineDimensioner.CollectReferences(view, request.Line, request.Ids, cache);
-            return candidate with
-            {
-                References = references,
-                Density = DimensionReferenceDensity.PerMetre(references.Count, UnitManager.FootToWholeMm(candidate.Length)),
-            };
+            return candidate with { Faces = PlanLineDimensioner.CollectReferences(view, request.Line, request.Ids, cache) };
         })];
 
-    // Плотнее на метр — раньше; при равенстве — порядок в Batch.
+    // Общая грань — у одной цепочки (ReferenceLedger). Факты — как у шага 16 Анализ, подписи — шириной рамки раскладки.
+    private static List<PlacementCandidate> WithOwners(DimensionTextLayoutSession layout, Batch batch, List<PlacementCandidate> candidates)
+    {
+        LedgerOwner?[][] owners = ReferenceLedger.Assign([.. candidates.Select(candidate => Fact(layout, batch.Requests[candidate.RequestIndex], candidate))]);
+        return [.. candidates.Select((candidate, i) => candidate with
+        {
+            Owners = owners[i],
+            Density = DimensionReferenceDensity.PerMetre(owners[i].Count(static owner => owner is null), UnitManager.FootToWholeMm(candidate.Length)),
+        })];
+    }
+
+    // DimensionId — RequestIndex: при равенстве уступает поздняя. Зазор спереди — WallGapMm линии.
+    private static ChainFact Fact(DimensionTextLayoutSession layout, DimensionPlacementRequest request, PlacementCandidate candidate)
+    {
+        XYZ direction = request.Line.Direction;
+        XYZ along = VectorHelper.CanonicalPlanAxis(new XYZ(direction.X, direction.Y, 0));
+        XYZ normal = XYZ.BasisZ.CrossProduct(along);
+        List<WitnessFact> witnesses = [.. candidate.Faces.Select(face => DimensionAnalysisCollector.Fact(face.Corners, along, normal, face.HostId, face.Host))];
+        TextGlyphMetrics glyph = layout.Glyphs(request.Type);
+        List<LabelFact> labels = ReferenceLedger.Labels(
+            witnesses,
+            chars => UnitManager.FootToMm(glyph.ForText(new VisibleText(chars, Overridden: false)).Width),
+            UnitManager.FootToMm(glyph.Height));
+        return new ChainFact(
+            candidate.RequestIndex,
+            request.Source.IsPerimeter,
+            along.X,
+            along.Y,
+            UnitManager.FootToMm(request.Line.Origin.DotProduct(normal)),
+            witnesses,
+            labels,
+            request.Source.WallGapMm,
+            BackGapMm: 0,
+            BeyondGapMm: 0,
+            Room: string.Empty,
+            RoomAreaM2: 0);
+    }
+
+    // Грань отдаётся, только если уже стоит в созданном размере владельца: иначе остаётся — дубль лучше потери.
+    private static List<Reference> Kept(
+        Document doc,
+        Batch batch,
+        IReadOnlyList<PlacementCandidate> candidates,
+        PlacementCandidate placement,
+        HashSet<string>?[] placed)
+    {
+        var kept = new List<Reference>(placement.Faces.Count);
+        var owners = new SortedSet<int>();
+        for (int k = 0; k < placement.Faces.Count; k++)
+        {
+            if (placement.Owners[k] is LedgerOwner owner
+                && placed[owner.Chain] is HashSet<string> references
+                && references.Contains(candidates[owner.Chain].Faces[owner.Witness].Reference.ConvertToStableRepresentation(doc)))
+            {
+                owners.Add(batch.Requests[owner.Chain].Source.TraceId);
+                continue;
+            }
+
+            kept.Add(placement.Faces[k].Reference);
+        }
+
+        DimLine source = batch.Requests[placement.RequestIndex].Source;
+        if (owners.Count > 0 && source.TraceId != 0)
+        {
+            DimLineJournal.Note("#" + source.TraceId + " ledger gave " + (placement.Faces.Count - kept.Count) + " to " + string.Join(" ", owners.Select(static id => "#" + id)));
+        }
+
+        return kept;
+    }
+
+    // Отдающие — после владельцев, иначе отдать нечего. Дальше плотнее на метр — раньше; при равенстве — порядок в Batch.
     private static int Denser(PlacementCandidate first, PlacementCandidate second)
     {
+        int gives = first.Gives.CompareTo(second.Gives);
+        if (gives != 0)
+        {
+            return gives;
+        }
+
         int compared = second.Density.CompareTo(first.Density);
         return compared != 0 ? compared : first.RequestIndex.CompareTo(second.RequestIndex);
     }

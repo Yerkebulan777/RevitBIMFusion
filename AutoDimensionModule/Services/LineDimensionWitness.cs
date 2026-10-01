@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
 using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
@@ -26,6 +27,14 @@ internal static class LineDimensionWitness
             ? LineDimensionWitnessKind.Along
             : VectorHelper.IsPerpendicular(line, wall) ? LineDimensionWitnessKind.Crossing : LineDimensionWitnessKind.Skew;
     }
+
+    // Факт грани шага 16 и ReferenceLedger. Skew — Other.
+    internal static WitnessHost Host(LineDimensionWitnessKind kind) => kind switch
+    {
+        LineDimensionWitnessKind.Along => WitnessHost.Along,
+        LineDimensionWitnessKind.Crossing => WitnessHost.Crossing,
+        _ => WitnessHost.Other,
+    };
 
     internal static bool IncludesHost(XYZ lineDirection, XYZ hostDirection)
         => Classify(lineDirection, hostDirection) != LineDimensionWitnessKind.Skew;
