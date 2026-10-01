@@ -4,14 +4,18 @@ Stateless Revit API helpers 2019–2026; модули зовут их, не сы
 
 ## Frozen zone
 
+Хелпер, который вызывает авторазмер (`AutoDimensionModule`), правится на месте: имя, параметр и формулировка меняются вместе с вызывающим кодом, без `[Obsolete]`. Имя совпадает со словарём в [`AutoDimension-Rooms.md`](../Docs/AutoDimension-Rooms.md#жизненный-цикл-dimline): нормаль сдвига — `ShiftNormal`, не «перпендикуляр» и не «грань».
+
+Остальное заморожено:
+
 - Неиспользуемые **методы** используемых классов удалять можно (raw-name + qualified-call scan).
-- Запрещено: удалять файлы в `Commands/`, `Helpers/`, `Failures/`, `Models/`, `Hosting/`; трогать классы без внешних вызовов; переименовывать без `[Obsolete]` + shim.
+- Запрещено: удалять файлы в `Commands/`, `Helpers/`, `Failures/`, `Models/`, `Hosting/`; трогать классы без внешних вызовов; переименовывать хелпер, который авторазмер не вызывает, без `[Obsolete]` + shim.
 - Unused (bloat-review не применять): `CategoryHelper`, `ClashHelper`, `ElementTypeHelper`, `FamilyHelper`, `FamilyLoadOptions`, `GroupHelper`, `ParameterHelper`, `RevitWorksetHelper`, `ScheduleHelper`, `SolidHelper`, `WallFaceReferenceHelper`.
 
 ## Карта
 
 - Команды: `RevitApplicationCommand<THandler>`, `IApplicationCommandHandler`
-- Геометрия: `GeometryHelper` (адаптер комнаты), `SolidHelper`, `WallFaceReferenceHelper`, `CanonicalLineBuilder` (`direction`/`perpendicular` единичные — пару вручную не строить). `ResolveRoomSideNormal`: все пробы отказали — знак по `LocationPoint` (WRN); ERR — только без `LocationPoint`
+- Геометрия: `GeometryHelper` (адаптер комнаты), `SolidHelper`, `WallFaceReferenceHelper`, `CanonicalLineBuilder` (`direction`/`shiftNormal` единичные — пару вручную не строить; `shiftNormal` — нормаль сдвига `DimLine`). `ResolveRoomSideNormal` возвращает нормаль сдвига в комнату: все пробы отказали — знак по `LocationPoint` (WRN); ERR — только без `LocationPoint`
 - Виды/листы: `ViewHelper`, `SheetPrintHelper`, `SheetModelHelper`, `SheetBrowserSorter`, `TitleBlockHelper`
 - Размеры: `DimensionHelper`, `TextShiftHelper` — [контракт](../Docs/AutoDimension.md#критично-revit-api-раскладки-текста)
 - Прочее: `LevelHelper.GetCutPlaneElevation`, `LinkHelper`, `TransactionHelper.TryTransactionGroup`, `RevitFileHelper`, `ElementIdHelper` (`int` R19 / `long` R24+), `GridFloodFill`

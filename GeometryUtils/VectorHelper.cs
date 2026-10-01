@@ -24,7 +24,7 @@ public static class VectorHelper
     public static bool IsParallel(XYZ vectorA, XYZ vectorB) =>
         vectorA.CrossProduct(vectorB).IsAlmostEqualTo(XYZ.Zero);
 
-    // Сонаправленность без встречных — IsAlmostEqualTo, не CrossProduct (тот принимает 180°).
+    // «В одну сторону»: векторы совпадают. CrossProduct считает параллельными и противоположные направления, поэтому здесь IsAlmostEqualTo.
     public static bool AreCoDirectional(XYZ vectorA, XYZ vectorB) => vectorA.IsAlmostEqualTo(vectorB);
 
     // Нормаль сдвига в плоскости: Z × direction, знак в сторону toward.

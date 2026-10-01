@@ -149,7 +149,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         }
 
         XYZ along = VectorHelper.CanonicalPlanAxis(context.Along);
-        XYZ normal = context.Perpendicular.IsZeroLength() ? XYZ.BasisZ.CrossProduct(along) : context.Perpendicular.Normalize();
+        XYZ normal = context.ShiftNormal.IsZeroLength() ? XYZ.BasisZ.CrossProduct(along) : context.ShiftNormal.Normalize();
         IReadOnlyList<LabelQuad> obstacles = CollectObstacles(along);
         int chainId = _pending.Count == 0 ? 0 : _pending[^1].Label.ChainId + 1;
         var alongPoint = new LabelPoint(along.X, along.Y);

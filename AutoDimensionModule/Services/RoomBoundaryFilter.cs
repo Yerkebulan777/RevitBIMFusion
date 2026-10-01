@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -14,12 +15,8 @@ internal static class RoomBoundaryFilter
             (left, right) => RoomLineMerger.TryMergeNested(left, right, walls));
 
     public static List<DimLine> DropShort(IReadOnlyList<DimLine> lines)
-        => Keep(lines, static line => line.Weight != BoundaryWeight.Invisible
-            && LengthMm(line) >= line.Weight.MinLengthMm(DimLineLogText.IsCardinal(line.Direction)));
-
-    private static double LengthMm(DimLine line) => UnitManager.FootToWholeMm(line.Length);
-
-    private static List<DimLine> Keep(IReadOnlyList<DimLine> lines, Func<DimLine, bool> keep) => [.. lines.Where(keep)];
+        => [.. lines.Where(static line => line.Weight != BoundaryWeight.Invisible
+            && UnitManager.FootToWholeMm(line.Length) >= line.Weight.MinLengthMm(DimLineLogText.IsCardinal(line.Direction)))];
 
     // Отверстия первыми: снятая дыра не должна потом выиграть пару стены.
     public static List<DimLine> DropOpposite(
@@ -69,10 +66,15 @@ internal static class RoomBoundaryFilter
         DimLine item = pair.Item;
         return frame.Weight != BoundaryWeight.Invisible
             && item.Weight != BoundaryWeight.Invisible
-            && frame.ParallelTo(item)
-            && pair.Faces
-            && pair.PerpGapMm < DimensionThresholds.OppositeCollinearPerpMm
-            && pair.ContinuesAlong(OppositeAlongGapFt(frame, item));
+            && VectorHelper.IsParallel(frame.Direction, item.Direction)
+            && item.ShiftOpposes(frame)
+            && UnitManager.FootToWholeMm(Math.Abs(frame.PerpOffset - pair.ItemPerpOffset)) < DimensionThresholds.OppositeCollinearPerpMm
+            && SegmentMergePredicate.ContinuesAlong(
+                frame.AlongMin,
+                frame.AlongMax,
+                pair.ItemAlongMin,
+                pair.ItemAlongMax,
+                OppositeAlongGapFt(frame, item));
     }
 
     // RoomHole продолжает прямую с зазором OppositeHoleAlongGapMm.
@@ -179,7 +181,7 @@ internal static class RoomBoundaryFilter
                 }
 
                 LineFacts sibling = facts[siblingIndex];
-                if (!sibling.Line.Faces(line.Line)
+                if (!sibling.Line.ShiftOpposes(line.Line)
                     || sibling.RoomId == line.RoomId
                     || !IsNear(sibling.Line, line.Line)
                     || !CoversAlong(sibling.Line, line.Line))
@@ -220,19 +222,12 @@ internal static class RoomBoundaryFilter
     private static bool CoversAlong(DimLine cover, DimLine inner)
     {
         (double alongMin, double alongMax, _) = inner.ProjectInto(cover);
-        return IsInsideCoverAlong(cover.AlongMin, cover.AlongMax, alongMin, alongMax);
+        return DimensionThresholds.IsInsideCoverAlongMm(
+            UnitManager.FootToWholeMm(cover.AlongMin),
+            UnitManager.FootToWholeMm(cover.AlongMax),
+            UnitManager.FootToWholeMm(alongMin),
+            UnitManager.FootToWholeMm(alongMax));
     }
-
-    private static bool IsInsideCoverAlong(
-        double coverAlongMinFt,
-        double coverAlongMaxFt,
-        double innerAlongMinFt,
-        double innerAlongMaxFt) =>
-        DimensionThresholds.IsInsideCoverAlongMm(
-            UnitManager.FootToWholeMm(coverAlongMinFt),
-            UnitManager.FootToWholeMm(coverAlongMaxFt),
-            UnitManager.FootToWholeMm(innerAlongMinFt),
-            UnitManager.FootToWholeMm(innerAlongMaxFt));
 
     // Покрывающая не требует общего BoundaryElementId: отступы разводят линии с разных стен.
     private static bool TryFindCover(
@@ -254,7 +249,7 @@ internal static class RoomBoundaryFilter
 
             DimLine lineGeom = line.Line;
             DimLine coverGeom = facts[coverIndexValue].Line;
-            if (!lineGeom.ParallelTo(coverGeom) || !coverGeom.Faces(lineGeom))
+            if (!VectorHelper.IsParallel(lineGeom.Direction, coverGeom.Direction) || !coverGeom.ShiftOpposes(lineGeom))
             {
                 return true;
             }

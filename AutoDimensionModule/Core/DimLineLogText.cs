@@ -8,14 +8,14 @@ internal static class DimLineLogText
 {
     public static string Pose(
         XYZ direction,
-        XYZ perpendicular,
+        XYZ shiftNormal,
         double alongMin,
         double alongMax,
         double perpOffset)
     {
         string along = WholeMm(alongMin) + ".." + WholeMm(alongMax);
         return Label(direction, "H", "H", "V", "V")
-            + " n=" + Label(perpendicular, "+X", "-X", "+Y", "-Y")
+            + " n=" + Label(shiftNormal, "+X", "-X", "+Y", "-Y")
             + " " + along + "/" + WholeMm(perpOffset);
     }
 

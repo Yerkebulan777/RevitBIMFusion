@@ -190,7 +190,7 @@ internal static class DimensionThresholds
     public static double OppositeHoleAlongGapMm => CollinearGapMm * 3;
     // 10: выступ короткой линии внутри встречной покрывающей.
     public static double FilterLengthToleranceMm { get; set; } = 500.0;
-    // 10: max |Δperp| пары отверстий без общей комнаты. 08: поперечный зазор вложенной той же стороны.
+    // 10: max |Δperp| пары отверстий без общей комнаты. 08: |Δperp| вложенной с нормалью сдвига в ту же сторону.
     public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
 
     // 10: проверка покрытия отрезка [innerMin, innerMax] отрезком [coverMin, coverMax]

@@ -30,7 +30,7 @@ Revit add-in 2019–2026: экспорт, WorkerBridge, авторазмеры. 
 | `RevitBIMFusion` | Host: entry, ribbon, `AppServices` | [AGENTS](RevitBIMFusion/AGENTS.md) |
 | `CommonUtils` | Logging, filesystem | [AGENTS](CommonUtils/AGENTS.md) |
 | `GeometryUtils` | Planar 2D on `XYZ` | [AGENTS](GeometryUtils/AGENTS.md) |
-| `RevitUtils` | Revit API helpers (frozen zone) | [AGENTS](RevitUtils/AGENTS.md) |
+| `RevitUtils` | Revit API helpers. Хелперы авторазмера правятся на месте; остальное — frozen zone | [AGENTS](RevitUtils/AGENTS.md) |
 | `DrawingExportModule` | PDF/DWG/NWC/IFC/DATA | [AGENTS](DrawingExportModule/AGENTS.md) · [Export](Docs/Export.md) |
 | `WorkerBridge` | TaskFile/ResultFile | [AGENTS](WorkerBridge/AGENTS.md) · [contract](Docs/BimPluginContract.md) |
 | `AutoDimensionModule` | AutoDIM ribbon | [AGENTS](AutoDimensionModule/AGENTS.md) |

@@ -22,9 +22,6 @@ internal static class RoomOffsetLineBuilder
         return [.. chords.Select(chord => BuildFinishLine(chord, room, cutZ))];
     }
 
-    private static BoundaryWeight BestWeight(IReadOnlyList<RoomBoundarySegment> segments)
-        => segments.Select(static segment => segment.Weight).Combine();
-
     // Поправка читает зазор до сдвига. На линии остаётся зазор уже сдвинутой оси.
     public static List<DimLine> ApplyOffset(
         IReadOnlyList<DimLine> lines,
@@ -71,13 +68,7 @@ internal static class RoomOffsetLineBuilder
         XYZ end = new(endPoint.X, endPoint.Y, cutZ);
         XYZ hint = new(roomSideNormal.X, roomSideNormal.Y, 0);
 
-        XYZ direction = (end - start).Normalize();
-        bool flipCanonical = direction.X < -1e-9 || (Math.Abs(direction.X) < 1e-9 && direction.Y < 0);
-        if (flipCanonical)
-        {
-            direction = direction.Negate();
-        }
-
+        XYZ direction = VectorHelper.CanonicalGridDirection(end - start);
         XYZ shiftNormal = VectorHelper.ShiftToward(direction, hint);
         RoomLineCornerJoin.AxisSpan span = RoomLineCornerJoin.Of(start, end, direction, shiftNormal);
 
@@ -89,7 +80,7 @@ internal static class RoomOffsetLineBuilder
             span.PerpOffset,
             pieces)
         {
-            Weight = BestWeight(pieces),
+            Weight = pieces.Select(static segment => segment.Weight).Combine(),
             TraceId = DimLineJournal.NextId(),
         };
     }

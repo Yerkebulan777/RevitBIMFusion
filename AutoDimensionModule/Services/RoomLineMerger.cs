@@ -148,21 +148,15 @@ internal static class RoomLineMerger
         public RoomLineCornerJoin.AxisSpan ItemSpan
             => new(Frame.Direction, Frame.ShiftNormal, ItemAlongMin, ItemAlongMax, ItemPerpOffset);
 
-        // Параллельны, нормали сдвига в одну сторону, |Δperp| ≤ perpMaxFt. Общая проверка 05, 07 и 08; вдоль — у вызывающего.
-        public bool IsCoaxial(double perpMaxFt)
-            => Frame.ParallelTo(Item)
-                && Frame.SameShift(Item)
+        // Параллельны, нормали сдвига в одну сторону, |Δperp| ≤ perpMaxFt.
+        // |Δperp| — расстояние между осями вдоль нормали сдвига рамы. Вдоль проверяет вызывающий. Общее для 05, 07 и 08.
+        public bool SameShiftWithin(double perpMaxFt)
+            => VectorHelper.IsParallel(Frame.Direction, Item.Direction)
+                && VectorHelper.AreCoDirectional(Frame.ShiftNormal, Item.ShiftNormal)
                 && SegmentMergePredicate.WithinPerpGap(Frame.PerpOffset, ItemPerpOffset, perpMaxFt);
-
-        public bool Faces => Item.Faces(Frame);
-
-        public double PerpGapMm => UnitManager.FootToWholeMm(Math.Abs(Frame.PerpOffset - ItemPerpOffset));
 
         public bool AlongConnected(double gapFt)
             => SegmentMergePredicate.AlongConnected(Frame.AlongMin, Frame.AlongMax, ItemAlongMin, ItemAlongMax, gapFt);
-
-        public bool ContinuesAlong(double gapFt)
-            => SegmentMergePredicate.ContinuesAlong(Frame.AlongMin, Frame.AlongMax, ItemAlongMin, ItemAlongMax, gapFt);
 
         public static MergeFrame Of(DimLine left, DimLine right)
         {
@@ -174,7 +168,7 @@ internal static class RoomLineMerger
 
     // 07 Слияние: Δperp по весу (разный вес — среднее). Одно помещение — плюс SameRoomMergePerpExtraMm.
     // Вдоль — перекрытие (зазор < 0) или зазор ≤ CollinearGapMm, вес не влияет.
-    // Нормали сдвига в одну сторону проверяет IsCoaxial.
+    // Нормали сдвига в одну сторону проверяет SameShiftWithin.
     private static bool IsMergePair(MergeFrame pair)
     {
         double perpMm = BoundaryWeightExtensions.MergePerpGapMm(pair.Frame.Weight, pair.Item.Weight);
@@ -183,7 +177,7 @@ internal static class RoomLineMerger
             perpMm += DimensionThresholds.SameRoomMergePerpExtraMm;
         }
 
-        return pair.IsCoaxial(UnitManager.MmToFoot(perpMm))
+        return pair.SameShiftWithin(UnitManager.MmToFoot(perpMm))
             && pair.AlongConnected(UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm));
     }
 
@@ -211,7 +205,7 @@ internal static class RoomLineMerger
     private static DimLine? TryMergeInside(DimLine left, DimLine right)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
-        return pair.IsCoaxial(UnitManager.MmToFoot(DimensionThresholds.RoomMergePerpMm)) && pair.AlongConnected(0)
+        return pair.SameShiftWithin(UnitManager.MmToFoot(DimensionThresholds.RoomMergePerpMm)) && pair.AlongConnected(0)
             ? Build(pair, (pair.Frame.PerpOffset + pair.ItemPerpOffset) / 2.0)
             : null;
     }
@@ -232,7 +226,7 @@ internal static class RoomLineMerger
     internal static DimLine? TryMergeNested(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
-        if (!pair.IsCoaxial(UnitManager.MmToFoot(DimensionThresholds.FilterPairMaxPerpMm))
+        if (!pair.SameShiftWithin(UnitManager.MmToFoot(DimensionThresholds.FilterPairMaxPerpMm))
             || pair.ItemAlongMax <= pair.Frame.AlongMin
             || pair.Frame.AlongMax <= pair.ItemAlongMin
             || !ShiftAllowed(pair.Frame.PerpOffset - pair.ItemPerpOffset, RoomHoleGridReach.AxisGapMm(pair.ItemSpan, walls), 0))

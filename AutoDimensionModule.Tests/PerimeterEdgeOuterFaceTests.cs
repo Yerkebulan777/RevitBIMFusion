@@ -24,7 +24,7 @@ public class PerimeterEdgeOuterFaceTests
         Assert.Equal(0.2, shifted.End.Y, 3);
     }
 
-    // Центроид одной стороны — её середина: fallback всегда даёт plus (здесь — внутрь).
+    // Центроид одного ребра — его середина: fallback всегда даёт plus (здесь — внутрь).
     // Ось лежит в штампе стены, проба в пол-толщины сетку не видит; шаги по ячейке — видят.
     [Fact]
     public void FloodGridResolvesOutwardBeyondTheWallStamp()
@@ -49,9 +49,9 @@ public class PerimeterEdgeOuterFaceTests
         Assert.Equal(-1, shifted.Outward.Y, 3);
     }
 
-    // Z × (+X) = +Y. Наружу -Y — нормаль сдвига (OutwardNormal) разворачивается наружу здания.
+    // Z × (+X) = +Y. Наружу −Y — ShiftToward разворачивает нормаль сдвига наружу здания.
     [Fact]
-    public void OutwardNormalFlipsWhenFormalNormalPointsInward()
+    public void ShiftTowardFlipsWhenFormalNormalPointsInward()
     {
         XYZ outward = VectorHelper.ShiftToward(new XYZ(1, 0, 0), new XYZ(0, -1, 0));
 
@@ -61,7 +61,7 @@ public class PerimeterEdgeOuterFaceTests
 
     // Z × (+Y) = -X. Наружу -X — формальная нормаль остаётся.
     [Fact]
-    public void OutwardNormalKeepsFormalNormalWhenItPointsOutward()
+    public void ShiftTowardKeepsFormalNormalWhenItPointsOutward()
     {
         XYZ outward = VectorHelper.ShiftToward(new XYZ(0, 1, 0), new XYZ(-1, 0, 0));
 
@@ -71,7 +71,7 @@ public class PerimeterEdgeOuterFaceTests
 
     // Нет решения «наружу» — формальный Z × direction, вектор не обнуляется.
     [Fact]
-    public void OutwardNormalWithoutOutwardIsFormalNormal()
+    public void ShiftTowardWithoutHintKeepsFormalNormal()
     {
         XYZ outward = VectorHelper.ShiftToward(new XYZ(1, 0, 0), XYZ.Zero);
 

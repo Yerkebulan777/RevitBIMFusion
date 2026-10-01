@@ -293,7 +293,7 @@ internal static class PerimeterContour
         }
     }
 
-    // Нормаль сдвига — наружу здания (PerimeterEdgeOuterFace.OutwardNormal).
+    // Нормаль сдвига — наружу здания (VectorHelper.ShiftToward).
     private static RoomLineCornerJoin.AxisSpan SpanOf(XYZ start, XYZ end, XYZ outward)
     {
         XYZ delta = end - start;
@@ -303,7 +303,7 @@ internal static class PerimeterContour
         }
 
         XYZ direction = delta.Normalize();
-        return RoomLineCornerJoin.Of(start, end, direction, PerimeterEdgeOuterFace.OutwardNormal(direction, outward));
+        return RoomLineCornerJoin.Of(start, end, direction, VectorHelper.ShiftToward(direction, outward));
     }
 
     private static bool TryCreateLine(

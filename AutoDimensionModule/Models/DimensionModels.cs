@@ -136,12 +136,8 @@ internal sealed record DimLine(
         => SegmentMergePredicate.ProjectInto(
             frame.Direction, frame.ShiftNormal, Direction, ShiftNormal, AlongMin, AlongMax, PerpOffset);
 
-    internal bool ParallelTo(DimLine other) => VectorHelper.IsParallel(Direction, other.Direction);
-
-    internal bool SameShift(DimLine other) => VectorHelper.AreCoDirectional(ShiftNormal, other.ShiftNormal);
-
-    // Нормали сдвига смотрят друг на друга. Ноль и совпадение — не пара.
-    internal bool Faces(DimLine other) => ShiftNormal.DotProduct(other.ShiftNormal) < 0;
+    // «Друг на друга»: скалярное произведение нормалей сдвига < 0. Ноль и совпадение — не пара.
+    internal bool ShiftOpposes(DimLine other) => ShiftNormal.DotProduct(other.ShiftNormal) < 0;
 
     // |Δperp| в базисе frame, целые мм. Рама задаёт, кто проецируется: у склейки — короткая в длинную, у покрывающей — внутренняя в неё.
     internal double PerpGapMm(DimLine frame)

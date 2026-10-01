@@ -90,8 +90,8 @@ public static class GeometryHelper
 
 
     /// <summary>
-    /// Внутренняя нормаль к сегменту finish-границы — в сторону
-    /// interior полигона помещения.
+    /// Нормаль сдвига в комнату: от сегмента finish-границы внутрь помещения.
+    /// Знак потом берёт <c>VectorHelper.ShiftToward</c>.
     /// 1) обход CCW-полигона (устойчиво у concave вырезов колонн).
     /// 2) IsPointInsidePolygon: лесенка interiorStepMm × (1…5) от 3 точек сегмента.
     /// 3) fallback GetRoomAtPoint: лестница interiorStepMm × (1…5) — 50 → 100 → 150 → 200 → 250 мм.

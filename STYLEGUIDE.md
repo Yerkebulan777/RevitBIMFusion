@@ -134,7 +134,7 @@ Only when satisfying one external contract. MUST carry a `// WHY:` comment in Ru
 
 - **Interface contract** — method exists because an external interface (`ILogger<T>`, `IExternalCommand`, …) requires it. Collapse the wrapper only if the interface is also collapsed.
 - **DI seam** — thin adapter from a concrete class to an interface registered in the composition root. Mark `internal sealed` if the seam is private; collapse when the seam is removed.
-- **Cross-version stability** — a `RevitUtils` helper exposing Nice3point.RevitExtensions API on every supported Revit version. Per `RevitUtils/AGENTS.md`, cannot delete or rename without `[Obsolete]` + forwarding shim.
+- **Cross-version stability** — a `RevitUtils` helper that only wraps Nice3point.RevitExtensions. A helper the auto-dimension algorithm calls is edited in place together with its callers (`RevitUtils/AGENTS.md`). Any other RevitUtils rename still needs `[Obsolete]` + a forwarding shim.
 - **`override` базового виртуального метода** — `ToString()`, `Equals(object)`, `Dispose()`, `GetHashCode()`. Это контракт `System.Object`/`IDisposable`, не wrapper — не рефакторить «чтобы убрать обёртку».
 - **Template-метод в абстрактном базовом классе** — не-`virtual` реализация в `abstract`-базе, использующая `abstract`-свойство наследника. Если наследник переопределяет такой метод, логика специфична — переносите её в наследника, а сам метод помечайте `abstract`.
 

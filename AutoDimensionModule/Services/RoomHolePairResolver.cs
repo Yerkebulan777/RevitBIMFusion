@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -106,8 +107,8 @@ internal static class RoomHolePairResolver
         lenDiffMm = 0;
 
         if (!leftInfo.ElementIds.Overlaps(rightInfo.ElementIds)
-            || !left.Faces(right)
-            || !left.ParallelTo(right))
+            || !left.ShiftOpposes(right)
+            || !VectorHelper.IsParallel(left.Direction, right.Direction))
         {
             return false;
         }

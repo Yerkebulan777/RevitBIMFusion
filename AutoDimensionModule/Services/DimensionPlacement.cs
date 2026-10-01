@@ -5,8 +5,8 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Perpendicular сюда приходит как нормаль сдвига размерной линии.
-internal readonly record struct TextLayoutChainAxes(XYZ Along, XYZ Perpendicular);
+// Along — ось размерной линии. ShiftNormal — та же нормаль сдвига, что у DimLine.
+internal readonly record struct TextLayoutChainAxes(XYZ Along, XYZ ShiftNormal);
 
 internal readonly record struct DimensionPlacementRequest(
     Line Line,
