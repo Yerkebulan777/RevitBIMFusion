@@ -221,10 +221,11 @@ internal sealed record DimLine(
             ? null
             : CanonicalLineBuilder.Build(Direction, ShiftNormal, alongMin, alongMax, perpOffset, geometry.GetEndPoint(0).Z);
 
-    internal DimLineScore ScoreOf(int references) => new(
+    internal DimLineScore ScoreOf(int references) => DimLineScore.Of(
         WallGapMm,
         references,
         UnitManager.FootToWholeMm(Length),
+        Rooms.Count > 0,
         Rooms.Count == 0 ? 0 : Rooms.Min(static room => room.IsoperimetricAreaFtSq));
 
     internal Line RequireGeometry()

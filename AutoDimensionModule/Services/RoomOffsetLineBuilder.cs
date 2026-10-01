@@ -25,12 +25,12 @@ internal static class RoomOffsetLineBuilder
     {
         return [.. lines.Select(line =>
         {
-            DimLine measured = RoomHolePairResolver.Measure(line, walls);
+            DimLine measured = line with { WallGapMm = RoomHoleGridReach.AxisGapMm(line.Span, walls) };
             DimLine shifted = measured with
             {
                 PerpOffset = measured.PerpOffset + UnitManager.MmToFoot(OffsetMm(measured)),
             };
-            return RoomHolePairResolver.Measure(shifted, walls);
+            return shifted with { WallGapMm = RoomHoleGridReach.AxisGapMm(shifted.Span, walls) };
         })];
     }
 

@@ -40,7 +40,7 @@ internal static class RoomBoundaryPipeline
                 continue;
             }
 
-            bool drawPerimeter = step.Step is DimStep.Extend or DimStep.Nested or DimStep.CrossMerge;
+            bool drawPerimeter = step.Step is DimStep.Extend or DimStep.Nested or DimStep.CrossMerge or DimStep.Opposite;
             (lines, perimeter) = DimensionRunProfile.Time(
                 step.Step.ToString(),
                 () => Apply(step.Step, lines, perimeter, wallAxes, holeTargets, references));
@@ -63,7 +63,7 @@ internal static class RoomBoundaryPipeline
     private static List<DimLine> Weigh(List<DimLine> lines, View view)
         => [.. lines.Select(line => line.WithBoundaryWeight(view))];
 
-    // Слияние, вложенные и дотягивание трогают периметр. Отсев и сдвиг — только комнаты.
+    // Слияние, вложенные, дотягивание и встречные трогают периметр. Отсев и сдвиг — только комнаты.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) Apply(
         DimStep step,
         List<DimLine> lines,
@@ -78,12 +78,12 @@ internal static class RoomBoundaryPipeline
                 RoomLineWallExtender.Extend(perimeter, wallAxes, holeTargets)),
             DimStep.Nested => SplitPerimeter(RoomBoundaryFilter.MergeNested([.. lines, .. perimeter], holeTargets.Walls)),
             DimStep.Continue => (RoomBoundaryFilter.MergeContinuations(lines, holeTargets.Walls), perimeter),
-            DimStep.Opposite => (RoomBoundaryFilter.DropOpposite(lines, references), perimeter),
+            DimStep.Opposite => SplitPerimeter(RoomBoundaryFilter.DropOpposite([.. lines, .. perimeter], references, holeTargets.Walls)),
             DimStep.CrossMerge => SplitPerimeter(RoomLineMerger.Merge([.. lines, .. perimeter], holeTargets.Walls)),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы плана."),
         };
 
-    // Периметр входит в Слияние 07 и во Вложенные 08. Линия без сегментов комнаты остаётся периметром.
+    // Периметр входит в Слияние 07, во Вложенные 08 и во Встречные 11. Линия без сегментов комнаты остаётся периметром.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) SplitPerimeter(IEnumerable<DimLine> merged)
     {
         var rooms = new List<DimLine>();

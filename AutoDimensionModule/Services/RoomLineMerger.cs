@@ -33,7 +33,7 @@ internal static class RoomLineMerger
         merged.AddRange(invisibleLines);
         for (int index = 0; index < merged.Count; index++)
         {
-            merged[index] = RoomHolePairResolver.Measure(merged[index], walls);
+            merged[index] = merged[index] with { WallGapMm = RoomHoleGridReach.AxisGapMm(merged[index].Span, walls) };
         }
 
         return merged;
@@ -211,7 +211,10 @@ internal static class RoomLineMerger
     }
 
     internal static DimLine? TryMergeMidpoint(MergeFrame pair, IReadOnlyList<RoomHoleGridReach.Axis> walls)
-        => RoomHolePairResolver.Measure(Build(pair, (pair.Frame.PerpOffset + pair.ItemPerpOffset) / 2.0), walls);
+    {
+        DimLine built = Build(pair, (pair.Frame.PerpOffset + pair.ItemPerpOffset) / 2.0);
+        return built with { WallGapMm = RoomHoleGridReach.AxisGapMm(built.Span, walls) };
+    }
 
     // Ось — середина. Сдвиг вперёд, который перескакивает стену, пару не берёт.
     internal static DimLine? TryMergeNested(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
@@ -227,7 +230,8 @@ internal static class RoomLineMerger
             return null;
         }
 
-        return RoomHolePairResolver.Measure(Build(pair, mid), walls);
+        DimLine built = Build(pair, mid);
+        return built with { WallGapMm = RoomHoleGridReach.AxisGapMm(built.Span, walls) };
     }
 
     // WallGapMm новой оси ≥ MergeMinWallGapMm. Луч видит стены только впереди, поэтому ось не перескакивает стену перед линией.

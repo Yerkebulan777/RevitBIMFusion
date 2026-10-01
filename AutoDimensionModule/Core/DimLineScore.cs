@@ -1,9 +1,10 @@
 using System.Globalization;
+using AutoDimensionModule.Models;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// Победитель пары Opposite. Больше лучше: WallGap, плотность references, наименьшая изопериметрическая площадь среди комнат линии.
+// Победитель пары Opposite. Больше лучше: WallGap, плотность references, наименьшая изопериметрическая площадь.
 // Доля ∈ [−1; 1]; знак среднего решает, |среднее| < DimLineScoreTieShare — ничья.
 internal readonly record struct DimLineScore(
     int WallGapMm,
@@ -11,10 +12,16 @@ internal readonly record struct DimLineScore(
     double LengthMm,
     double MinIsoFtSq)
 {
+    internal const int MissingWallGapMm = 5000;
     private const int CriteriaCount = 3;
-    private const double MissingWallGapFactor = 1.1;
 
     private double RefsPerMetre => DimensionReferenceDensity.PerMetre(References, LengthMm);
+
+    // int.MaxValue — стены по лучу нет. Помещений нет — квадрат 5 м².
+    internal static int GapMm(int wallGapMm) => wallGapMm == int.MaxValue ? MissingWallGapMm : wallGapMm;
+
+    internal static DimLineScore Of(int wallGapMm, int references, double lengthMm, bool hasRooms, double minIsoFtSq)
+        => new(GapMm(wallGapMm), references, lengthMm, hasRooms ? minIsoFtSq : RoomIsoperimetricArea.MissingSquareFtSq);
 
     // > 0 — left, < 0 — right, 0 — ничья.
     public static int Compare(DimLineScore left, DimLineScore right) => SharesOf(left, right).Sign;
@@ -25,7 +32,8 @@ internal readonly record struct DimLineScore(
         Shares shares = SharesOf(left, right);
         char verdict = shares.Sign > 0 ? '>' : shares.Sign < 0 ? '<' : '=';
         return "#" + leftId + verdict + "#" + rightId + " " + pass
-            + " gap " + Gap(left.WallGapMm) + "/" + Gap(right.WallGapMm) + " " + Signed(shares.Gap)
+            + " gap " + left.WallGapMm.ToString(CultureInfo.InvariantCulture)
+            + "/" + right.WallGapMm.ToString(CultureInfo.InvariantCulture) + " " + Signed(shares.Gap)
             + " ref/m " + left.RefsPerMetre.ToString("0.##", CultureInfo.InvariantCulture)
             + "/" + right.RefsPerMetre.ToString("0.##", CultureInfo.InvariantCulture) + " " + Signed(shares.Density)
             + " area " + AreaM2(left.MinIsoFtSq) + "/" + AreaM2(right.MinIsoFtSq) + " " + Signed(shares.Area)
@@ -40,32 +48,15 @@ internal readonly record struct DimLineScore(
     }
 
     private static Shares SharesOf(DimLineScore left, DimLineScore right) => new(
-        WallGapShare(left.WallGapMm, right.WallGapMm),
+        Share(left.WallGapMm, right.WallGapMm),
         Share(left.RefsPerMetre, right.RefsPerMetre),
         Share(left.MinIsoFtSq, right.MinIsoFtSq));
-
-    // int.MaxValue — стена не найдена: её зазор считается на 10 % выше, чем у соседней; у обеих — ничья.
-    private static double WallGapShare(int left, int right)
-    {
-        bool leftMissing = left == int.MaxValue;
-        bool rightMissing = right == int.MaxValue;
-        if (leftMissing && rightMissing)
-        {
-            return 0;
-        }
-
-        double leftGap = leftMissing ? right * MissingWallGapFactor : left;
-        double rightGap = rightMissing ? left * MissingWallGapFactor : right;
-        return Share(leftGap, rightGap);
-    }
 
     private static double Share(double left, double right)
     {
         double max = Math.Max(left, right);
         return max <= 0 ? 0 : (left - right) / max;
     }
-
-    private static string Gap(int mm) => mm == int.MaxValue ? "na" : mm.ToString(CultureInfo.InvariantCulture);
 
     private static string AreaM2(double ftSq)
         => UnitManager.FootSqToMeterSq(ftSq).ToString("0.#", CultureInfo.InvariantCulture);

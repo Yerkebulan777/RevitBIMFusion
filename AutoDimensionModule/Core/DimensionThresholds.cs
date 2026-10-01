@@ -139,21 +139,17 @@ internal static class DimensionThresholds
 
     // |среднее| DimLineScore меньше доли — ничья, остаются обе.
     public static double DimLineScoreTieShare { get; set; } = 0.02;
-    // Зазор поперёк оси у любой встречной пары.
-    public static double OppositePairMaxPerpMm { get; set; } = 1500.0;
     // Ближе порога поперёк. Нормали в одну сторону — одна ось. Встречные — обе на середину.
     public static double ContinueCollinearPerpMm { get; set; } = 300.0;
-    // Выступ короткой линии внутри встречной покрывающей.
-    public static double FilterLengthToleranceMm { get; set; } = 500.0;
-    // 11: |Δperp| отверстий без общей комнаты. 08: |Δperp| вложенной с той же нормалью сдвига.
+    // 11: каждый торец пары. Ровно порог входит. Проекции обязаны пересечься.
+    public static double OppositeAlongMm { get; set; } = 1000.0;
+    // 08: |Δperp| вложенной с той же нормалью сдвига.
     public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
 
-    public static bool IsInsideCoverAlongMm(double coverMinMm, double coverMaxMm, double innerMinMm, double innerMaxMm) =>
-        coverMaxMm - coverMinMm >= innerMaxMm - innerMinMm
-        && coverMinMm - innerMinMm <= FilterLengthToleranceMm
-        && innerMaxMm - coverMaxMm <= FilterLengthToleranceMm
-        && coverMaxMm - innerMinMm > 0
-        && innerMaxMm - coverMinMm > 0;
+    public static bool OverlapsAlongMm(double aMinMm, double aMaxMm, double bMinMm, double bMaxMm) =>
+        Math.Abs(aMinMm - bMinMm) <= OppositeAlongMm
+        && Math.Abs(aMaxMm - bMaxMm) <= OppositeAlongMm
+        && Math.Min(aMaxMm, bMaxMm) - Math.Max(aMinMm, bMinMm) > 0;
 
     // Вынос каждого конца перед NewDimension. Merge, отсев и Id не меняет.
     public static double DimensionLineOverhangMm { get; set; } = 150.0;

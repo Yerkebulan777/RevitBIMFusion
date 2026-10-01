@@ -87,7 +87,7 @@ internal static class RoomLineWallExtender
                     line.PerpOffset,
                     line.Geometry.GetEndPoint(0).Z),
         };
-        return RoomHolePairResolver.Measure(moved, walls);
+        return moved with { WallGapMm = RoomHoleGridReach.AxisGapMm(moved.Span, walls) };
     }
 
     // Квадрат на оси цели — в уникальные BoundaryElementId. Reference читает этот список.
