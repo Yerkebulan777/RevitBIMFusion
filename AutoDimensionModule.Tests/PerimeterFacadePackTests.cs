@@ -49,6 +49,19 @@ public class PerimeterFacadePackTests
         Assert.Equal(1, exposedId);
     }
 
+    // Толстая стена (≥ 200 мм) входит в пакет, но стену за ней вглубь не тянет.
+    [Fact]
+    public void BearingWallStopsThePackInward()
+    {
+        PerimeterFacadePack.Capsule insulation = Vertical(1, 0, 10, x: 0, halfWidth: 0.05);
+        PerimeterFacadePack.Capsule bearing = Vertical(2, 0, 10, x: 0.4, halfWidth: 0.4);
+        PerimeterFacadePack.Capsule inner = Vertical(3, 0, 10, x: 1.2, halfWidth: 0.1);
+
+        (long id, long _) = Assert.Single(Expand([1], insulation, bearing, inner));
+
+        Assert.Equal(2, id);
+    }
+
     [Fact]
     public void FarParallelWallIsNotAdded()
     {

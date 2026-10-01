@@ -88,9 +88,12 @@ internal static class PerimeterEdgeOuterFace
         XYZ direction = delta / length;
         XYZ perpendicular = XYZ.BasisZ.CrossProduct(direction);
         XYZ outward = ResolveOutward(edge.Start, edge.End, perpendicular, side);
-        List<PackLayer> pack = [.. walls.Where(wall =>
-            VectorHelper.IsParallel(direction, wall.Direction)
-            && Overlaps(edge.Start, edge.End, direction, wall, maxPerpendicularGap))];
+        List<PackLayer> pack = DropBehindBearing(
+            [.. walls.Where(wall =>
+                VectorHelper.IsParallel(direction, wall.Direction)
+                && Overlaps(edge.Start, edge.End, direction, wall, maxPerpendicularGap))],
+            edge.Start,
+            outward);
 
         // Пробник видит только ближайший слой: остальные Id стороны — отсюда.
         long[] layerIds = [.. pack.Select(static wall => wall.Id).Distinct()];
@@ -101,6 +104,21 @@ internal static class PerimeterEdgeOuterFace
 
         XYZ offset = outward * shift;
         return new OuterEdge(edge with { Start = edge.Start + offset, End = edge.End + offset }, outward, layerIds);
+    }
+
+    // Самая наружная толстая стена оставляет себя и слои снаружи; всё глубже в здании отбрасывается.
+    // Пакет глобален по Id стены и без направления «наружу»; здесь — отсечка для конкретной стороны.
+    private static List<PackLayer> DropBehindBearing(List<PackLayer> pack, XYZ origin, XYZ outward)
+    {
+        double Along(PackLayer wall) => (wall.Start - origin).DotProduct(outward);
+
+        double limit = pack
+            .Where(static wall => DimensionThresholds.IsBearingWallWidth(wall.HalfWidth * 2))
+            .Select(Along)
+            .DefaultIfEmpty(double.NegativeInfinity)
+            .Max();
+
+        return [.. pack.Where(wall => Along(wall) >= limit - Tolerance)];
     }
 
     private static double? OuterFaceShift(XYZ origin, XYZ outward, IEnumerable<PackLayer> walls)

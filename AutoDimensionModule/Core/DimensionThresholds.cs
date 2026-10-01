@@ -1,3 +1,5 @@
+using RevitUtils.Helpers;
+
 namespace AutoDimensionModule.Core;
 
 // Умолчания. Settings перезаписывает их из AutoDimensionAlgorithm.xml в начале прогона.
@@ -8,6 +10,8 @@ internal static class DimensionThresholds
     public static double PerimeterMinFacadeLengthMm { get; set; } = 300.0;
     // Слоёв пакета, включая наружную кожу flood.
     public static int PerimeterFacadeMaxWythes { get; set; } = 5;
+    // Толстая (несущая) стена ≥ порога: слои за ней вглубь здания не берутся ни в пакет, ни в Id стороны.
+    public static double PerimeterBearingWallMinMm { get; set; } = 200.0;
 
     public static double PerimeterOffsetMm { get; set; } = 1000.0;
     // Контур — наружная грань крайней стены ≥ порога; тоньше грань не задаёт.
@@ -160,6 +164,9 @@ internal static class DimensionThresholds
     public static double NearbyParallelFaceMm { get; set; } = 30.0;
     // Поперечная дальность грани = множитель × PerimeterOffsetMm, по UV-коробке, не по центру.
     public static double FaceOffsetReachFactor { get; set; } = 3;
+
+    internal static bool IsBearingWallWidth(double widthFeet) =>
+        widthFeet >= UnitManager.MmToFoot(PerimeterBearingWallMinMm) - 1e-9;
 
     internal static bool FaceIsWithinOffsetReach(double perpDistance, double offset) =>
         perpDistance <= (offset * FaceOffsetReachFactor) + 1e-9;

@@ -30,7 +30,7 @@ internal static class PerimeterFacadePack
         foreach (long exposedId in exposedIds)
         {
             depth[exposedId] = 1;
-            if (IsColumnOnly(exposedId, capsules))
+            if (IsColumnOnly(exposedId, capsules) || IsBearing(exposedId, capsules))
             {
                 continue;
             }
@@ -63,7 +63,10 @@ internal static class PerimeterFacadePack
                 _ = pack.Add(candidate.Id);
                 depth[candidate.Id] = depth[seedId] + 1;
                 added.Add((candidate.Id, seedId));
-                queue.Enqueue(candidate.Id);
+                if (!IsBearing(candidate.Id, capsules))
+                {
+                    queue.Enqueue(candidate.Id);
+                }
             }
         }
 
@@ -139,6 +142,12 @@ internal static class PerimeterFacadePack
         merged.Add((from, to));
         return merged;
     }
+
+    // Толстая стена пакет вглубь не распространяет: за ней — внутренние стены.
+    private static bool IsBearing(long id, IReadOnlyList<Capsule> capsules)
+        => capsules.Any(capsule => capsule.Id == id
+            && !capsule.IsColumn
+            && DimensionThresholds.IsBearingWallWidth(capsule.HalfWidth * 2));
 
     private static bool IsColumnOnly(long id, IReadOnlyList<Capsule> capsules)
         => capsules.Any(capsule => capsule.Id == id)

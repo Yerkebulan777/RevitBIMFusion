@@ -159,6 +159,20 @@ public class PerimeterEdgeOuterFaceTests
         Assert.Equal(0.9, shifted.Edge.Start.Y, 3);
     }
 
+    // Несущая ≥ 200 мм: утеплитель снаружи берётся, стены внутри здания за ней — нет.
+    [Fact]
+    public void LayerIdsSkipWallsBehindTheBearingWall()
+    {
+        WallContourEdge edge = HorizontalEdge(0, 10, y: 0);
+        WallContourSourceSegment bearing = HorizontalWall(1, 0, 10, y: 0, width: 0.7);
+        WallContourSourceSegment insulation = HorizontalWall(2, 0, 10, y: 0.5, width: 0.2);
+        WallContourSourceSegment inner = HorizontalWall(3, 0, 10, y: -0.9, width: 0.4);
+
+        PerimeterEdgeOuterFace.OuterEdge shifted = Apply(edge, bearing, insulation, inner);
+
+        Assert.Equal([1L, 2L], shifted.LayerIds.OrderBy(static id => id));
+    }
+
     private static WallContourEdge Shift(WallContourEdge edge, params WallContourSourceSegment[] walls) =>
         Apply(edge, walls).Edge;
 
