@@ -52,6 +52,11 @@ internal sealed record DimLine(
     // Id вне сегментов: цели дотягивания, Id, забранные на Встречных, и пробник угла.
     internal IReadOnlyList<ElementId> AdoptedBoundaryElementIds { get; init; } = [];
 
+    // Почему Id попал в AdoptedBoundaryElementIds. В логе размера сегмент перекрывает эту подпись.
+    internal IReadOnlyDictionary<long, string> AdoptedWhy { get; init; } = EmptyAdoptedWhy;
+
+    internal static readonly IReadOnlyDictionary<long, string> EmptyAdoptedWhy = new Dictionary<long, string>();
+
     internal HashSet<ElementId> BoundaryElementIds
         => [.. Segments.Select(static segment => segment.BoundaryElementId)
             .Concat(AdoptedBoundaryElementIds)
@@ -130,21 +135,34 @@ internal sealed record DimLine(
         => SegmentMergePredicate.ProjectInto(
             frame.Direction, frame.Perpendicular, Direction, Perpendicular, AlongMin, AlongMax, PerpOffset);
 
-    internal DimLine WithAdoptedBoundaryElementIds(HashSet<ElementId> otherIds)
+    internal DimLine WithAdoptedBoundaryElementIds(HashSet<ElementId> otherIds, string why)
     {
         HashSet<ElementId> own = BoundaryElementIds;
         var adopted = new List<ElementId>(AdoptedBoundaryElementIds);
+        Dictionary<long, string>? reasons = null;
         foreach (ElementId id in otherIds)
         {
-            if (own.Add(id))
+            if (!own.Add(id))
             {
-                adopted.Add(id);
+                continue;
             }
+
+            adopted.Add(id);
+            if (reasons is null)
+            {
+                reasons = new Dictionary<long, string>();
+                foreach (KeyValuePair<long, string> pair in AdoptedWhy)
+                {
+                    reasons.Add(pair.Key, pair.Value);
+                }
+            }
+
+            reasons[ElementIdHelper.GetRaw(id)] = why;
         }
 
-        return adopted.Count == AdoptedBoundaryElementIds.Count
+        return reasons is null
             ? this
-            : this with { AdoptedBoundaryElementIds = adopted };
+            : this with { AdoptedBoundaryElementIds = adopted, AdoptedWhy = reasons };
     }
 
     // Пересборка линии (склейка, Nested) теряет init-поле, если его не перенести.
@@ -171,6 +189,32 @@ internal sealed record DimLine(
         }
 
         return adopted;
+    }
+
+    // Первая подпись побеждает. Id только из DimensionElementIds — witness.
+    internal static Dictionary<long, string> UnionAdoptedWhy(IReadOnlyList<DimLine> lines)
+    {
+        var why = new Dictionary<long, string>();
+        foreach (DimLine line in lines)
+        {
+            foreach (KeyValuePair<long, string> pair in line.AdoptedWhy)
+            {
+                if (!why.ContainsKey(pair.Key))
+                {
+                    why.Add(pair.Key, pair.Value);
+                }
+            }
+        }
+
+        foreach (long raw in UnionDimensionElementIds(lines))
+        {
+            if (raw != 0 && !why.ContainsKey(raw))
+            {
+                why.Add(raw, "witness");
+            }
+        }
+
+        return why;
     }
 
     internal static long[] UnionDimensionElementIds(IReadOnlyList<DimLine> lines)

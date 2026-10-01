@@ -56,4 +56,14 @@ public class DimLineLogTextTests
 
         Assert.Equal("37° n=127° 0..1000/0", pose);
     }
+
+    [Fact]
+    public void HostWhyPrefersSegmentRoomOverAdoptedReason()
+    {
+        Assert.Equal("segment:10+5164125", DimLineLogText.HostWhy([5164125, 0, 10], "reach"));
+        Assert.Equal("reach", DimLineLogText.HostWhy([0], "reach"));
+        Assert.Equal("?", DimLineLogText.HostWhy([], null));
+        Assert.Equal("opposite:5164125", DimLineLogText.OppositeWhy([0, 5164125, 5164125]));
+        Assert.Equal("opposite", DimLineLogText.OppositeWhy([]));
+    }
 }

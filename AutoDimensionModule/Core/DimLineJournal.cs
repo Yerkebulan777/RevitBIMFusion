@@ -71,12 +71,43 @@ internal static class DimLineJournal
 
     internal static void Note(string line) => _log.Add(line);
 
-    internal static void NoteDimension(int traceId, long dimensionId)
+    internal static void NoteDimension(DimLine line, long dimensionId)
     {
-        if (traceId != 0)
+        if (line.TraceId == 0)
         {
-            _log.Add("#" + traceId + " dimension=" + dimensionId);
+            return;
         }
+
+        string hosts = Hosts(line);
+        _log.Add("#" + line.TraceId + " dimension=" + dimensionId + (hosts.Length == 0 ? string.Empty : " " + hosts));
+    }
+
+    // Стены, чьи грани реально идут в размер. Сегмент перекрывает подпись принятого Id.
+    private static string Hosts(DimLine line)
+    {
+        var parts = new List<string>();
+        foreach (long id in RoomLineDimensionIdCollector.CollectBoundElementIds(line))
+        {
+            var rooms = new List<long>();
+            foreach (RoomBoundarySegment segment in line.Segments)
+            {
+                if (ElementIdHelper.GetRaw(segment.BoundaryElementId) != id)
+                {
+                    continue;
+                }
+
+                long room = ElementIdHelper.GetRaw(segment.Room.Id);
+                if (room > 0)
+                {
+                    rooms.Add(room);
+                }
+            }
+
+            line.AdoptedWhy.TryGetValue(id, out string? adopted);
+            parts.Add(id + "=" + DimLineLogText.HostWhy(rooms, adopted));
+        }
+
+        return parts.Count == 0 ? string.Empty : "hosts " + string.Join(" ", parts);
     }
 
     internal static void Draw(Document doc, ViewPlan view, IReadOnlyList<DimLine> witnesses)

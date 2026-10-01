@@ -274,6 +274,7 @@ internal static class RoomLineMerger
             Geometry = segments.Count == 0 ? frame.RebuildGeometry(alongMin, alongMax, perpOffset) : null,
             TraceId = DimLineJournal.NextId(frame.TraceId, item.TraceId),
             AdoptedBoundaryElementIds = DimLine.UnionAdoptedAndDimensionIds(lines),
+            AdoptedWhy = DimLine.UnionAdoptedWhy(lines),
         };
     }
 

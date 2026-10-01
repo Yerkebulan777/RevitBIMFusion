@@ -191,7 +191,7 @@ internal static class PerimeterContour
                 continue;
             }
 
-            DimLine adopted = lines[index].WithAdoptedBoundaryElementIds(cornerIds[index]);
+            DimLine adopted = lines[index].WithAdoptedBoundaryElementIds(cornerIds[index], "corner");
             if (ReferenceEquals(adopted, lines[index]))
             {
                 continue;
@@ -247,17 +247,21 @@ internal static class PerimeterContour
         long source = edge.Kind == WallContourEdgeKind.GapConnector ? 0 : edge.SourceId;
         // Перемычка разрыва своей стены не имеет: слои пакета ей не передаются.
         var ids = new HashSet<ElementId>();
+        var why = new Dictionary<long, string>();
         if (source != 0)
         {
-            ids.Add(ElementIdHelper.Create(source));
-            ids.UnionWith(layerIds.Select(ElementIdHelper.Create));
+            Take(source, "contour");
+            foreach (long layer in layerIds)
+            {
+                Take(layer, "contour");
+            }
         }
 
         foreach ((XYZ _, XYZ _, ElementId id) in probe.Pieces(line.GetEndPoint(0), line.GetEndPoint(1)))
         {
             if (id != ElementId.InvalidElementId)
             {
-                ids.Add(id);
+                Take(ElementIdHelper.GetRaw(id), "probe");
             }
         }
 
@@ -272,10 +276,21 @@ internal static class PerimeterContour
             Weight = BoundaryWeight.Auxiliary,
             PerimeterHostId = source,
             AdoptedBoundaryElementIds = [.. ids],
+            AdoptedWhy = why,
             DimensionElementIds = [.. ids.Select(ElementIdHelper.GetRaw).OrderBy(static raw => raw)],
             Geometry = line,
             TraceId = DimLineJournal.NextId(),
         }.WithBoundaryWeight(view);
+
+        void Take(long raw, string reason)
+        {
+            if (raw == 0 || !ids.Add(ElementIdHelper.Create(raw)))
+            {
+                return;
+            }
+
+            why[raw] = reason;
+        }
     }
 
     // Perpendicular — наружу здания (PerimeterEdgeOuterFace.OutwardNormal).

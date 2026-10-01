@@ -13,7 +13,8 @@ internal readonly record struct DimensionPlacementRequest(
     DimensionType Type,
     TextLayoutChainAxes Layout,
     Line DimensionLine,
-    int TraceId);
+    int TraceId,
+    DimLine Source);
 
 // TX, Policy.Apply, Session seed, debug — у координатора. Create только TryCreateDimension; snapshot/solve/Apply — сессия.
 internal static class DimensionPlacement
@@ -55,7 +56,7 @@ internal static class DimensionPlacement
             {
                 layout.Remember(dimension, request.Layout);
                 created.Add(dimension.Id);
-                DimLineJournal.NoteDimension(request.TraceId, ElementIdHelper.GetRaw(dimension.Id));
+                DimLineJournal.NoteDimension(request.Source, ElementIdHelper.GetRaw(dimension.Id));
             }
         }
 
@@ -107,7 +108,8 @@ internal static class DimensionPlacement
             ForDirection(direction),
             new TextLayoutChainAxes(direction, line.Perpendicular),
             WithOverhang(geometry),
-            line.TraceId));
+            line.TraceId,
+            line));
     }
 
     private static DimensionType ForDirection(XYZ direction)

@@ -47,7 +47,7 @@ internal static class RoomLineDimensionIdCollector
             DimLine line = lines[index];
             if (cornerIds[index].Count > 0)
             {
-                line = line.WithAdoptedBoundaryElementIds(cornerIds[index]);
+                line = line.WithAdoptedBoundaryElementIds(cornerIds[index], "corner");
             }
 
             var ids = new SortedSet<long>(DimensionLineIds.CollectRoom(
