@@ -319,9 +319,6 @@ internal static class RoomLineMerger
             HostId = weightSource.HostId,
             WeightWhy = weightSource.WeightWhy,
             DimensionElementIds = DimLine.UnionDimensionElementIds(lines),
-            Geometry = rooms.Count == 0 && frame.Geometry is Line geometry
-                ? CanonicalLineBuilder.Build(direction, shiftNormal, alongMin, alongMax, perp, geometry.GetEndPoint(0).Z)
-                : null,
             TraceId = DimLineJournal.NextId(frame.TraceId, item.TraceId),
             Chords = [.. frame.Chords, .. item.Chords],
             OwnBoundaryElementIds = [.. frame.OwnBoundaryElementIds.Union(item.OwnBoundaryElementIds)],

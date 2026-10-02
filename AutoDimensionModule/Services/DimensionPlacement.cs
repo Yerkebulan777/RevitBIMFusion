@@ -99,20 +99,12 @@ internal static class DimensionPlacement
         var placements = new List<PlacementCandidate>(perimeterLines.Count + roomLines.Count);
         var requests = new List<DimensionPlacementRequest>(perimeterLines.Count + roomLines.Count);
 
-        foreach (DimLine contourLine in perimeterLines)
+        foreach (DimLine line in perimeterLines.Concat(roomLines))
         {
-            Line geometry = contourLine.RequireGeometry();
-            Append(placements, requests, contourLine, geometry, geometry.Length);
-        }
-
-        foreach (DimLine roomLine in roomLines)
-        {
-            if (roomLine.TryToLine(PlanDimensionSettings.CutZ) is not Line dimLine)
+            if (line.TryToLine(PlanDimensionSettings.CutZ) is Line geometry)
             {
-                continue;
+                Append(placements, requests, line, geometry, line.Length);
             }
-
-            Append(placements, requests, roomLine, dimLine, roomLine.Length);
         }
 
         return new Batch(placements, requests);

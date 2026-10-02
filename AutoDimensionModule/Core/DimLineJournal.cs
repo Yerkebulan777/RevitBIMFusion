@@ -154,7 +154,7 @@ internal static class DimLineJournal
 
             void DrawLine(DimLine line)
             {
-                Line? geometry = GeometryOf(line, batch.Style);
+                Line? geometry = line.TryToLine(PlanDimensionSettings.CutZ);
                 ElementId? detailId = null;
                 if (geometry is not null)
                 {
@@ -256,11 +256,6 @@ internal static class DimLineJournal
         _ = DebugLineHelper.TryDraw(doc, view, Line.CreateBound(middle, tip), paint, lineStyle);
     }
 
-    private static Line? GeometryOf(DimLine line, string style)
-        => style is DimLineStyles.Contour or DimLineStyles.Perim
-            ? line.Geometry
-            : line.TryToLine(PlanDimensionSettings.CutZ);
-
     private static string Format(DimLine line, string style, string change)
         => "#" + line.TraceId + " " + style + change + " "
             + DimLineLogText.Pose(line.Direction, line.ShiftNormal, line.AlongMin, line.AlongMax, line.PerpOffset);
@@ -336,25 +331,11 @@ internal static class DimLineJournal
             parts.Add("Δalong=" + minMm.ToString("+0;-0") + "/" + maxMm.ToString("+0;-0") + "мм");
         }
 
-        if (previous.Geometry is Line before
-            && line.Geometry is Line after
-            && Moved(before, after))
-        {
-            parts.Add("Δgeom");
-        }
-
         if (previous.Weight != line.Weight)
         {
             parts.Add(previous.Weight + "→" + line.Weight);
         }
 
         return string.Join(" ", parts);
-    }
-
-    private static bool Moved(Line before, Line after)
-    {
-        double tolerance = UnitManager.MmToFoot(1);
-        return before.GetEndPoint(0).DistanceTo(after.GetEndPoint(0)) > tolerance
-            || before.GetEndPoint(1).DistanceTo(after.GetEndPoint(1)) > tolerance;
     }
 }

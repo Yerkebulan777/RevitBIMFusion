@@ -157,19 +157,21 @@ internal static class PerimeterContour
             }
         }
 
-        AdoptCornerIds(lines, probe, view);
+        AdoptCornerIds(lines, probe, view, elevation);
         return lines;
     }
 
     // Середина части хорды не покрывает вершину: поперечная стена угла иначе не попадает в размер.
-    private static void AdoptCornerIds(List<DimLine> lines, RoomBoundaryElementProbe.Probe probe, View view)
+    private static void AdoptCornerIds(List<DimLine> lines, RoomBoundaryElementProbe.Probe probe, View view, double elevation)
     {
         var segments = new DimensionLineIds.BoundSegment[lines.Count];
         var cornerIds = new HashSet<ElementId>[lines.Count];
         for (int index = 0; index < lines.Count; index++)
         {
-            Line geometry = lines[index].RequireGeometry();
-            segments[index] = new(geometry.GetEndPoint(0), geometry.GetEndPoint(1));
+            RoomLineCornerJoin.AxisSpan span = lines[index].Span;
+            segments[index] = new(
+                RoomLineCornerJoin.PointAt(span, span.AlongMin, elevation),
+                RoomLineCornerJoin.PointAt(span, span.AlongMax, elevation));
             cornerIds[index] = [];
         }
 
@@ -271,7 +273,6 @@ internal static class PerimeterContour
             HostId = source,
             Adopted = adopted,
             DimensionElementIds = [.. adopted.Keys.OrderBy(static raw => raw)],
-            Geometry = line,
             TraceId = DimLineJournal.NextId(),
         }.WithBoundaryWeight(view);
 

@@ -31,9 +31,6 @@ internal sealed record DimLine(
     // BoundId и пробник угла ∪ Outline-полоса. До привязки пусто.
     public IReadOnlyList<long> DimensionElementIds { get; init; } = Array.Empty<long>();
 
-    // Периметр: грань, затем отступ; после отступа ось совпадает с Geometry. Комнаты — null, чертёж через TryToLine.
-    public Line? Geometry { get; init; }
-
     // Поперечный зазор до оси стены, целые мм. Нет стены по лучу — int.MaxValue.
     public int WallGapMm { get; init; }
 
@@ -150,11 +147,6 @@ internal sealed record DimLine(
     internal static long[] UnionDimensionElementIds(IReadOnlyList<DimLine> lines)
         => [.. lines.SelectMany(static line => line.DimensionElementIds).Distinct().OrderBy(static id => id)];
 
-    internal Line? RebuildGeometry(double alongMin, double alongMax, double perpOffset)
-        => Geometry is not Line geometry
-            ? null
-            : CanonicalLineBuilder.Build(Direction, ShiftNormal, alongMin, alongMax, perpOffset, geometry.GetEndPoint(0).Z);
-
     internal DimLineScore ScoreOf(int references) => DimLineScore.Of(
         WallGapMm,
         references,
@@ -162,10 +154,7 @@ internal sealed record DimLine(
         Rooms.Count > 0,
         Rooms.Count == 0 ? 0 : Rooms.Min(static room => room.IsoperimetricAreaFtSq));
 
-    internal Line RequireGeometry()
-        => Geometry
-           ?? throw new InvalidOperationException("Perimeter DimLine must keep Geometry from CreateBound/CreateOffset.");
-
+    // Чертёж и размер у комнат и периметра — из оси. Нулевой пролёт — null.
     internal Line? TryToLine(double cutZ)
     {
         double span = Length;

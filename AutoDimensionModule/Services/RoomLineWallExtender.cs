@@ -77,15 +77,6 @@ internal static class RoomLineWallExtender
         {
             AlongMin = alongMin,
             AlongMax = alongMax,
-            Geometry = line.Geometry is null
-                ? null
-                : CanonicalLineBuilder.Build(
-                    line.Direction,
-                    line.ShiftNormal,
-                    alongMin,
-                    alongMax,
-                    line.PerpOffset,
-                    line.Geometry.GetEndPoint(0).Z),
         };
         return moved with { WallGapMm = RoomHoleGridReach.AxisGapMm(moved.Span, walls) };
     }
