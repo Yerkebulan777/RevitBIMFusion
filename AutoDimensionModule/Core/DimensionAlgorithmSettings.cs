@@ -281,8 +281,10 @@ internal sealed class DimensionAlgorithmSettings
         }
     }
 
-    // 3 — Дотягивание концов и Слияние попутных поменялись местами; 2 — Слияние попутных до Встречных. Нет Order — ещё старше.
-    private const int StepOrderVersion = 3;
+    // 4 — Дотягивание концов последнее в группе плана; 3 — оно и Слияние попутных поменялись местами; 2 — Слияние попутных до Встречных. Нет Order — ещё старше.
+    private const int StepOrderVersion = 4;
+
+    private const int SwapExtendAndCrossMergeVersion = 3;
 
     private const int OppositeAfterCrossMergeVersion = 2;
 
@@ -320,6 +322,20 @@ internal sealed class DimensionAlgorithmSettings
         DimStepState moved = steps[extend];
         steps[extend] = steps[cross];
         steps[cross] = moved;
+    }
+
+    // Старый файл держал Дотягивание концов раньше конца группы плана: один раз ставим последним.
+    private static void MoveExtendLast(List<DimStepState> steps)
+    {
+        int extend = steps.FindIndex(static state => state.Step == DimStep.Extend);
+        if (extend < 0 || extend == steps.Count - 1)
+        {
+            return;
+        }
+
+        DimStepState moved = steps[extend];
+        steps.RemoveAt(extend);
+        steps.Add(moved);
     }
 
     // Shared — старое имя Встречных. OppositeCollinearPerpMm — порог продолжения вдоль до отдельного шага.
@@ -389,7 +405,7 @@ internal sealed class DimensionAlgorithmSettings
             MoveOppositeAfterCrossMerge(read);
         }
 
-        if (order < StepOrderVersion)
+        if (order < SwapExtendAndCrossMergeVersion)
         {
             SwapExtendAndCrossMerge(read);
         }
@@ -400,6 +416,11 @@ internal sealed class DimensionAlgorithmSettings
             int opposite = read.FindIndex(static state => state.Step == DimStep.Opposite);
             bool enabled = opposite >= 0 && read[opposite].Enabled;
             read.Insert(opposite >= 0 ? opposite : read.Count, new DimStepState(DimStep.Continue, enabled));
+        }
+
+        if (order < StepOrderVersion)
+        {
+            MoveExtendLast(read);
         }
 
         // Группа комнаты всегда перед планом.

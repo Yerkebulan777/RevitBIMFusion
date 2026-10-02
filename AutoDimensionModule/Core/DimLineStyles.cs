@@ -15,9 +15,9 @@ public static class DimLineStyles
     public const string Offset = "06 DIM Offset";
     public const string CrossMerge = "07 DIM CrossMerge";
     public const string Nested = "08 DIM Nested";
-    public const string Extend = "09 DIM Extend";
-    public const string Continue = "10 DIM Continue";
-    public const string Opposite = "11 DIM Opposite";
+    public const string Continue = "09 DIM Continue";
+    public const string Opposite = "10 DIM Opposite";
+    public const string Extend = "11 DIM Extend";
     public const string Text = "15 DIM Text";
 
     internal static readonly string[] LineSnapshots =
@@ -30,9 +30,9 @@ public static class DimLineStyles
         Offset,
         CrossMerge,
         Nested,
-        Extend,
         Continue,
         Opposite,
+        Extend,
     ];
 
     public static readonly string[] All = [.. LineSnapshots, Text];
@@ -56,6 +56,8 @@ public static class DimLineStyles
         "08 DIM Extend",
         "09 DIM Nested",
         "09 DIM Extend",
+        "10 DIM Continue",
+        "11 DIM Opposite",
         "09 DIM Holes",
         "10 DIM Holes",
         "10 DIM Shared",

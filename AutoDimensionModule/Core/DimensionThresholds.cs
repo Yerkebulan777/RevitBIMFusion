@@ -139,7 +139,7 @@ internal static class DimensionThresholds
     // Ближе порога поперёк — одна ось посередине. Общее помещение — потолок ×2.
     public static double ContinueCollinearPerpMm { get; set; } = 1000.0;
     public static double MaxContinueCollinearPerpMm => ContinueCollinearPerpMm * 2;
-    // 08 и 11: |Δperp| вложенной. На 08 нормали в одну сторону, на 11 — друг на друга.
+    // 08 и 10: |Δperp| вложенной. На 08 нормали в одну сторону, на 10 — друг на друга.
     public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
 
     // Вынос каждого конца перед NewDimension. Merge, отсев линий и Id не меняет.

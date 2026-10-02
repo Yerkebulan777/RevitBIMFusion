@@ -13,9 +13,9 @@ internal enum DimStep
     Offset = 6,
     CrossMerge = 7,
     Nested = 8,
-    Extend = 9,
-    Continue = 10,
-    Opposite = 11,
+    Continue = 9,
+    Opposite = 10,
+    Extend = 11,
     Dimensions = 14,
     Text = 15,
     Analysis = 16,
@@ -61,9 +61,9 @@ internal static class DimensionSettingsCatalog
     [
         DimStep.CrossMerge,
         DimStep.Nested,
-        DimStep.Extend,
         DimStep.Continue,
         DimStep.Opposite,
+        DimStep.Extend,
     ];
 
     public static bool IsMovable(DimStep step) => Array.IndexOf(RoomSteps, step) >= 0 || Array.IndexOf(PlanSteps, step) >= 0;
@@ -165,11 +165,6 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.WallReachMinWidthMm), "Стены-цели: толщина больше", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Continue, DimStep.Nested], "Стены в целях отверстия и зазора до стены. Ровно порог не берётся. Витраж входит в зазор, только если виден на виде."),
         new(nameof(DimensionThresholds.WallGapSampleStepMm), "Шаг проб вдоль линии", Mm, [DimStep.Finish, DimStep.Offset, DimStep.CrossMerge, DimStep.Continue, DimStep.Nested], "Линия делится на равные части около этой длины. Отделка — квадрат в середине каждой части. Зазор до стены — пробы на стыках; пока частей не больше двух — середина.") { Min = 10 },
 
-        // 09 Extend
-        new(nameof(DimensionThresholds.ReachMinWidthMm), "Стена-цель не тоньше", Mm, [DimStep.Extend], "Ровно порог берётся."),
-        new(nameof(DimensionThresholds.ReachMaxMm), "Макс. до оси Grid", Mm, [DimStep.Extend], "Дальше ось не берётся. Берётся один ближайший конец. Конец останавливается на оси."),
-        new(nameof(DimensionThresholds.ReachPastWallMm), "За ось стены", Mm, [DimStep.Extend], "Конец заходит за ось взятой стены на эту величину."),
-
         // 07. Вдоль — CollinearGapMm, Δperp по весу.
         new(nameof(DimensionThresholds.InsulationMergePerpMm), "Δperp: утеплитель", Mm, [DimStep.CrossMerge], "Поперечный допуск пары с весом утеплителя. Разный вес — среднее двух порогов."),
         new(nameof(DimensionThresholds.RoomHoleMergePerpMm), "Δperp: отверстие", Mm, [DimStep.CrossMerge], "Поперечный допуск пары с весом отверстия. Разный вес — среднее двух порогов."),
@@ -178,10 +173,15 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.SameRoomMergePerpExtraMm), "Δperp: одно помещение", Mm, [DimStep.CrossMerge], "Добавка к поперечному допуску, если у пары есть общее помещение."),
         new(nameof(DimensionThresholds.MergeMinWallGapMm), "Min зазор до стены склейки", Mm, [DimStep.CrossMerge], "Слияние попутных: пара склеивается, только если зазор до стены новой линии не меньше порога."),
 
-        // 08 Nested, 10 Continue, 11 Opposite
+        // 08 Nested, 09 Continue, 10 Opposite
         new(nameof(DimensionThresholds.DimLineScoreTieShare), "Ничья по среднему", Share, [DimStep.Opposite], "Среднее трёх параметров. Меньше порога — остаются обе.") { Max = 1 },
         new(nameof(DimensionThresholds.ContinueCollinearPerpMm), "Δperp продолжения прямой", Mm, [DimStep.Continue], "Ближе порога поперёк. Общее помещение — порог ×2. Нормали в одну сторону — одна ось посередине. Встречные нормали — тоже одна ось посередине."),
         new(nameof(DimensionThresholds.FilterPairMaxPerpMm), "Max Δperp вложенной", Mm, [DimStep.Nested, DimStep.Opposite], "Зазор вдоль нормали сдвига между длинной и вложенной. На встречных нормали смотрят друг на друга."),
+
+        // 11 Extend
+        new(nameof(DimensionThresholds.ReachMinWidthMm), "Стена-цель не тоньше", Mm, [DimStep.Extend], "Ровно порог берётся."),
+        new(nameof(DimensionThresholds.ReachMaxMm), "Макс. до оси Grid", Mm, [DimStep.Extend], "Дальше ось не берётся. Берётся один ближайший конец. Конец останавливается на оси."),
+        new(nameof(DimensionThresholds.ReachPastWallMm), "За ось стены", Mm, [DimStep.Extend], "Конец заходит за ось взятой стены на эту величину."),
 
         // 14 Dimensions
         new(nameof(DimensionThresholds.DimensionLineOverhangMm), "Вынос размерной линии", Mm, [DimStep.Dimensions], "Каждый конец удлиняется перед созданием размера."),
