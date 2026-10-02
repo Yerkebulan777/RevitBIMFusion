@@ -127,7 +127,7 @@ internal static class DimensionThresholds
     public static double BrickworkMergePerpMm { get; set; } = 850.0;
     public static double AuxiliaryMergePerpMm { get; set; } = 600.0;
     public static double SameRoomMergePerpExtraMm { get; set; } = 600.0;
-    // 07: склейка, только если WallGapMm новой оси ≥ порога.
+    // 08: склейка, только если WallGapMm новой оси ≥ порога.
     public static double MergeMinWallGapMm { get; set; } = 1000.0;
 
     public static double MaxMergePerpMm => Math.Max(
@@ -139,10 +139,10 @@ internal static class DimensionThresholds
     // Ближе порога поперёк — одна ось посередине. Общее помещение — потолок ×2. Разный вес — порог вдвое.
     public static double ContinueCollinearPerpMm { get; set; } = 1000.0;
     public static double MaxContinueCollinearPerpMm => ContinueCollinearPerpMm * 2;
-    // 08 и 09: |Δperp| вложенной. На 08 нормали в одну сторону, на 09 — друг на друга. Разный вес — порог вдвое.
+    // 09 и 10: |Δperp| вложенной. На 09 нормали в одну сторону, на 10 — друг на друга. Разный вес — порог вдвое.
     public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
 
-    // 09: нет общего BoundaryElementId — тот же поперечный порог втрое меньше.
+    // 10: нет общего BoundaryElementId — тот же поперечный порог втрое меньше.
     public static double OppositeUnsharedPerpMm => FilterPairMaxPerpMm / 3.0;
 
     // Вынос каждого конца перед NewDimension. Merge, отсев линий и Id не меняет.

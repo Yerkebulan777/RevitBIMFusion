@@ -20,7 +20,7 @@ internal static class RoomBoundaryFilter
 
     // Вложенный охват, нормали сдвига друг на друга.
     // Общий BoundaryElementId — полный поперечный порог; без него — втрое меньше.
-    // Зазор меряется здесь: перестановка 07–11 иначе оставляет периметру WallGapMm = 0.
+    // Зазор меряется здесь: перестановка 08–12 иначе оставляет периметру WallGapMm = 0.
     public static List<DimLine> DropOpposite(
         IReadOnlyList<DimLine> lines,
         DimensionReferenceCounter references,

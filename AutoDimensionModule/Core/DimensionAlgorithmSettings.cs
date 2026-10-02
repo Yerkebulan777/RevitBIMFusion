@@ -9,7 +9,7 @@ namespace AutoDimensionModule.Core;
 internal readonly record struct DimStepState(DimStep Step, bool Enabled);
 
 /// <summary>
-/// Порядок и включение шагов 04–11, видимость слоёв и <see cref="DimensionThresholds"/>.
+/// Порядок и включение шагов 04–12, видимость слоёв и <see cref="DimensionThresholds"/>.
 /// AutoDimensionAlgorithm.xml хранит только отличия от умолчаний; запись через временный файл.
 /// </summary>
 internal sealed class DimensionAlgorithmSettings
@@ -281,8 +281,12 @@ internal sealed class DimensionAlgorithmSettings
         }
     }
 
-    // 5 — Встречные вложенные перед Продолжением вдоль; 4 — Дотягивание концов последнее в группе плана; 3 — оно и Слияние попутных поменялись местами; 2 — Слияние попутных до Встречных. Нет Order — ещё старше.
-    private const int StepOrderVersion = 5;
+    // 6 — Грани стен первые в группе плана; 5 — Встречные вложенные перед Продолжением вдоль; 4 — Дотягивание концов последнее в группе плана; 3 — оно и Слияние попутных поменялись местами; 2 — Слияние попутных до Встречных. Нет Order — ещё старше.
+    private const int StepOrderVersion = 6;
+
+    private const int FacesAfterOffsetVersion = 6;
+
+    private const int ContinueAfterOppositeVersion = 5;
 
     private const int ExtendLastVersion = 4;
 
@@ -430,7 +434,7 @@ internal sealed class DimensionAlgorithmSettings
             MoveExtendLast(read);
         }
 
-        if (order < StepOrderVersion)
+        if (order < ContinueAfterOppositeVersion)
         {
             SwapOppositeBeforeContinue(read);
         }
@@ -443,8 +447,32 @@ internal sealed class DimensionAlgorithmSettings
             read.Insert(opposite >= 0 ? opposite + 1 : read.Count, new DimStepState(DimStep.Continue, enabled));
         }
 
-        // Группа комнаты всегда перед планом.
-        return [.. read.Where(static state => DimensionSettingsCatalog.IsRoomStep(state.Step)), .. read.Where(static state => !DimensionSettingsCatalog.IsRoomStep(state.Step))];
+        // Группа комнаты всегда перед планом. Старый файл без Граней стен ставит их сразу за комнатой.
+        List<DimStepState> ordered =
+        [
+            .. read.Where(static state => DimensionSettingsCatalog.IsRoomStep(state.Step)),
+            .. read.Where(static state => !DimensionSettingsCatalog.IsRoomStep(state.Step)),
+        ];
+        if (order < FacesAfterOffsetVersion)
+        {
+            PlaceFacesFirstInPlan(ordered);
+        }
+
+        return ordered;
+    }
+
+    private static void PlaceFacesFirstInPlan(List<DimStepState> steps)
+    {
+        int faces = steps.FindIndex(static state => state.Step == DimStep.Faces);
+        int plan = steps.FindIndex(static state => !DimensionSettingsCatalog.IsRoomStep(state.Step));
+        if (faces < 0 || plan < 0 || faces == plan)
+        {
+            return;
+        }
+
+        DimStepState moved = steps[faces];
+        steps.RemoveAt(faces);
+        steps.Insert(plan, moved);
     }
 
     private static bool StepEnabled(XElement step)

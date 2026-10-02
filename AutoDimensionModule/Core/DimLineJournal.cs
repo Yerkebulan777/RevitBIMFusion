@@ -17,7 +17,7 @@ internal static class DimLineJournal
     private const double DirectionMarkMm = 50;
     private static int _nextId = 1;
     private static readonly List<StageBatch> _batches = [];
-    // Строка лога с секцией: слой 01…11 (DimLineStyles) или Dimensions.
+    // Строка лога с секцией: слой 01…13 (DimLineStyles) или Dimensions.
     private static readonly List<(string Section, string Line)> _log = [];
     private static readonly Dictionary<int, DimLine> _last = [];
     // Прошлый снимок каждого вида: [0] комнаты, [1] периметр. Снимок сверяет только виды, которые рисует.

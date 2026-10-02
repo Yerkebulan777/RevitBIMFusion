@@ -43,7 +43,16 @@ internal static class RoomBoundaryPipeline
 
             (lines, perimeter) = DimensionRunProfile.Time(
                 step.Step.ToString(),
-                () => Apply(step.Step, lines, perimeter, wallAxes, holeTargets, references));
+                () =>
+                {
+                    if (step.Step == DimStep.Faces)
+                    {
+                        geometry.LoadWalls(view.Document, hosts);
+                        return (lines, perimeter);
+                    }
+
+                    return Apply(step.Step, lines, perimeter, wallAxes, holeTargets, references);
+                });
             lines = Weigh(lines, view);
             perimeter = Weigh(perimeter, view);
             DimLineJournal.Snap(DimLineStyles.Of(step.Step), lines, perimeter);
@@ -59,7 +68,7 @@ internal static class RoomBoundaryPipeline
     private static List<DimLine> Weigh(List<DimLine> lines, View view)
         => [.. lines.Select(line => line.WithBoundaryWeight(view))];
 
-    // План 07–11 кладёт периметр в тот же список, что и комнаты. Дотягивание идёт по обоим спискам.
+    // Слияние, вложения и продолжение (08–11) кладут периметр в тот же список. Дотягивание (12) идёт по обоим.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) Apply(
         DimStep step,
         List<DimLine> lines,
@@ -79,7 +88,7 @@ internal static class RoomBoundaryPipeline
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы плана."),
         };
 
-    // Периметр входит в 07, 08, 09 и 10. Линия без помещений остаётся периметром.
+    // Периметр входит в 08, 09, 10 и 11. Линия без помещений остаётся периметром.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) SplitPerimeter(IEnumerable<DimLine> merged)
     {
         var rooms = new List<DimLine>();

@@ -13,12 +13,13 @@ public static class DimLineStyles
     public const string Weight = "04 DIM Weight";
     public const string RoomMerge = "05 DIM RoomMerge";
     public const string Offset = "06 DIM Offset";
-    public const string CrossMerge = "07 DIM CrossMerge";
-    public const string Nested = "08 DIM Nested";
-    public const string Opposite = "09 DIM Opposite";
-    public const string Continue = "10 DIM Continue";
-    public const string Extend = "11 DIM Extend";
-    public const string DupRef = "12 DIM DupRef";
+    public const string Faces = "07 DIM Faces";
+    public const string CrossMerge = "08 DIM CrossMerge";
+    public const string Nested = "09 DIM Nested";
+    public const string Opposite = "10 DIM Opposite";
+    public const string Continue = "11 DIM Continue";
+    public const string Extend = "12 DIM Extend";
+    public const string DupRef = "13 DIM DupRef";
     public const string Text = "15 DIM Text";
 
     internal static readonly string[] LineSnapshots =
@@ -29,6 +30,7 @@ public static class DimLineStyles
         Weight,
         RoomMerge,
         Offset,
+        Faces,
         CrossMerge,
         Nested,
         Opposite,
@@ -72,6 +74,11 @@ public static class DimLineStyles
         "11 DIM Reject",
         "11 DIM Obstacle",
         "11 DIM Leader",
+        "08 DIM Nested",
+        "09 DIM Opposite",
+        "10 DIM Continue",
+        "11 DIM Extend",
+        "12 DIM DupRef",
         "12 DIM Shared",
         "12 DIM Extra",
         "13 DIM Extra",
@@ -111,6 +118,7 @@ public static class DimLineStyles
             DimStep.Weight => Weight,
             DimStep.RoomMerge => RoomMerge,
             DimStep.Offset => Offset,
+            DimStep.Faces => Faces,
             DimStep.CrossMerge => CrossMerge,
             DimStep.Nested => Nested,
             DimStep.Extend => Extend,
@@ -130,6 +138,7 @@ public static class DimLineStyles
             Weight => new Color(180, 40, 40),
             RoomMerge => new Color(0, 110, 0),
             Offset => new Color(230, 120, 0),
+            Faces => new Color(80, 70, 170),
             Extend => new Color(140, 40, 190),
             DupRef => new Color(40, 90, 140),
             Continue => new Color(110, 70, 20),

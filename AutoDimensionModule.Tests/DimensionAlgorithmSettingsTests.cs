@@ -12,6 +12,7 @@ public sealed class DimensionAlgorithmSettingsTests
     {
         DimStep[] steps = [.. DimensionAlgorithmSettings.CreateDefault().Steps.Select(static state => state.Step)];
 
+        Assert.Equal(Array.IndexOf(steps, DimStep.Offset) + 1, Array.IndexOf(steps, DimStep.Faces));
         Assert.True(Array.IndexOf(steps, DimStep.CrossMerge) < Array.IndexOf(steps, DimStep.Opposite));
         Assert.Equal(Array.IndexOf(steps, DimStep.Opposite) + 1, Array.IndexOf(steps, DimStep.Continue));
     }
@@ -152,7 +153,7 @@ public sealed class DimensionAlgorithmSettingsTests
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
 
         // Файл без Order: Встречные переезжают за Слияние попутных, Продолжение вдоль — сразу за ними. Nested из файла выключен.
-        DimStep[] expected = [DimStep.RoomMerge, DimStep.Weight, DimStep.Offset, DimStep.Nested, DimStep.CrossMerge, DimStep.Opposite, DimStep.Continue, DimStep.Extend];
+        DimStep[] expected = [DimStep.RoomMerge, DimStep.Weight, DimStep.Offset, DimStep.Faces, DimStep.Nested, DimStep.CrossMerge, DimStep.Opposite, DimStep.Continue, DimStep.Extend];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Continue).Enabled);
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Opposite).Enabled);
@@ -201,7 +202,7 @@ public sealed class DimensionAlgorithmSettingsTests
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.CrossMerge, DimStep.Nested, DimStep.Opposite, DimStep.Continue, DimStep.Extend];
+        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Faces, DimStep.CrossMerge, DimStep.Nested, DimStep.Opposite, DimStep.Continue, DimStep.Extend];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Extend).Enabled);
     }

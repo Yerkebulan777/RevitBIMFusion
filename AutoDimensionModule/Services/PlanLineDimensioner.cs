@@ -78,6 +78,19 @@ internal static class PlanLineDimensioner
             return faces;
         }
 
+        // Все стены снимка вида. Повторный вызов для той же стены читает словари.
+        internal void LoadWalls(Document doc, PlanHostSnapshot hosts)
+        {
+            foreach (PlanHostSnapshot.Host host in hosts.Hosts)
+            {
+                if (host.IsWall && doc.GetElement(host.Id) is Wall wall)
+                {
+                    _ = SideFaces(wall);
+                    _ = SolidFaces(wall);
+                }
+            }
+        }
+
         public void Dispose() => _options.Dispose();
     }
 
