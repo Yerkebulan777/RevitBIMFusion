@@ -290,7 +290,7 @@ internal static class RoomLineMerger
             ? ShiftAllowed(shiftFt, RoomHoleGridReach.AxisGapMm(span, walls), marginMm)
             : ShiftAllowed(-shiftFt, RoomHoleGridReach.AxisGapMm(span.Reversed, walls), marginMm);
 
-    // Сдвиг ≤ WallGapMm − marginMm. Вложенные и склейка с зазором до стены.
+    // Сдвиг ≤ WallGapMm − marginMm. Попутные вложенные и склейка с зазором до стены.
     internal static bool ShiftAllowed(double shiftFt, int wallGapMm, double marginMm)
         => UnitManager.FootToWholeMm(shiftFt) <= wallGapMm - marginMm;
 

@@ -83,7 +83,7 @@ internal static class RoomBoundaryPipeline
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы плана."),
         };
 
-    // Периметр входит в Слияние 07, во Вложенные 08 и во Встречные 11. Линия без помещений остаётся периметром.
+    // Периметр входит в Слияние 07, в попутные вложенные 08 и во встречные вложенные 11. Линия без помещений остаётся периметром.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) SplitPerimeter(IEnumerable<DimLine> merged)
     {
         var rooms = new List<DimLine>();

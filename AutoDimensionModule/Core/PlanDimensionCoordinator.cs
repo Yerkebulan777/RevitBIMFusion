@@ -106,7 +106,7 @@ public static class PlanDimensionCoordinator
             return DimensionResult.Failure("No exterior perimeter elements found.");
         }
 
-        // Один кэш граней на счёт references во Встречных и на размеры.
+        // Один кэш граней на счёт references у встречных вложенных и на размеры.
         using var geometry = new PlanLineDimensioner.GeometryCache();
         (List<DimLine> roomLines, perimeterLines) = DimensionRunProfile.Time(
             "RoomBoundaryPipeline",
