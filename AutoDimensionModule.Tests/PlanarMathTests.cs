@@ -62,15 +62,4 @@ public class PlanarMathTests
         Assert.Equal(1, center.Y, 6);
         Assert.Equal(4, center.Z, 6);
     }
-
-    [Fact]
-    public void MeanPerpSeparationIgnoresAlong()
-    {
-        XYZ[] left = [new XYZ(0, 0, 0), new XYZ(0, 10, 0)];
-        XYZ[] right = [new XYZ(100, 6, 0)];
-
-        double gap = PlanarMath.MeanPerpSeparation(left, right, XYZ.BasisY);
-
-        Assert.Equal(1, gap, 6);
-    }
 }

@@ -1,3 +1,4 @@
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Services;
 using Xunit;
 
@@ -93,7 +94,7 @@ public class DimensionLineIdsRoomTests
     public void NeighborBeyondConnectedGapIsNotACorner()
     {
         DimensionLineIds.BoundSegment own = Horz();
-        DimensionLineIds.BoundSegment neighbor = Vert(x: 0, y0: 1.5 / 304.8, y1: 5);
+        DimensionLineIds.BoundSegment neighbor = Vert(x: 0, y0: (DimensionThresholds.CornerJoinMm + 0.5) / 304.8, y1: 5);
 
         Assert.False(DimensionLineIds.IsCornerAt(own, neighbor, own.Start));
     }

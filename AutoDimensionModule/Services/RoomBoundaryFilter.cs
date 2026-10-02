@@ -79,7 +79,6 @@ internal static class RoomBoundaryFilter
 
         return VectorHelper.IsParallel(frame.Direction, item.Direction)
             && UnitManager.FootToWholeMm(Math.Abs(frame.PerpOffset - pair.ItemPerpOffset)) < perpMm
-            && (!pair.TryMeanCenterPerpGapFt(out double centerGap) || UnitManager.FootToWholeMm(centerGap) < perpMm)
             && pair.AlongConnected(UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm));
     }
 

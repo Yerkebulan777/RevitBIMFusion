@@ -158,30 +158,7 @@ internal static class RoomLineMerger
             return VectorHelper.IsParallel(Frame.Direction, Item.Direction)
                 && VectorHelper.IsParallel(Frame.ShiftNormal, Item.ShiftNormal)
                 && (sameDirection ? dot > 0 : dot < 0)
-                && SegmentMergePredicate.WithinPerpGap(Frame.PerpOffset, ItemPerpOffset, perpMaxFt)
-                && MeanCentersWithin(perpMaxFt);
-        }
-
-        // Тот же порог, что у |Δperp| осей. Нет помещений хотя бы у одной линии — не проверяется.
-        private bool MeanCentersWithin(double perpMaxFt)
-            => !TryMeanCenterPerpGapFt(out double gapFt)
-                || SegmentMergePredicate.WithinPerpGap(gapFt, 0, perpMaxFt);
-
-        internal bool TryMeanCenterPerpGapFt(out double gapFt)
-        {
-            IReadOnlyList<RoomRef> frameRooms = Frame.Rooms;
-            IReadOnlyList<RoomRef> itemRooms = Item.Rooms;
-            if (frameRooms.Count == 0 || itemRooms.Count == 0)
-            {
-                gapFt = 0;
-                return false;
-            }
-
-            gapFt = PlanarMath.MeanPerpSeparation(
-                frameRooms.Select(static room => room.Center),
-                itemRooms.Select(static room => room.Center),
-                Frame.ShiftNormal);
-            return true;
+                && SegmentMergePredicate.WithinPerpGap(Frame.PerpOffset, ItemPerpOffset, perpMaxFt);
         }
 
         public bool AlongConnected(double gapFt)

@@ -111,17 +111,6 @@ public static class PlanarMath
         return new XYZ(sumX * factor, sumY * factor, polygon[0].Z);
     }
 
-    /// <summary>
-    /// Поперечный зазор средних точек двух наборов: только проекция на <paramref name="normal"/>.
-    /// Сдвиг вдоль линии не входит. Нормаль единичная. Пустой набор — <see cref="XYZ.Zero"/>.
-    /// </summary>
-    public static double MeanPerpSeparation(IEnumerable<XYZ> left, IEnumerable<XYZ> right, XYZ normal)
-    {
-        XYZ leftMean = VectorHelper.CalculateCentroid(left);
-        XYZ rightMean = VectorHelper.CalculateCentroid(right);
-        return Math.Abs((leftMean - rightMean).DotProduct(normal));
-    }
-
     /// <summary>Точка внутри замкнутого полигона (луч в XY, правило чётности).</summary>
     public static bool IsPointInsidePolygon(XYZ point, IReadOnlyList<XYZ> polygon)
     {
