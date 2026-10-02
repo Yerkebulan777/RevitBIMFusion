@@ -263,10 +263,11 @@ internal static class RoomLineMerger
         return built with { WallGapMm = RoomHoleGridReach.AxisGapMm(built.Span, walls) };
     }
 
-    // 07, 10: WallGapMm новой оси ≥ MergeMinWallGapMm. Встречные нормали (только 10) — нормаль сдвига в сторону
-    // большего WallGapMm, равенство — нормаль рамы. Луч видит стены только впереди, поэтому сдвиг каждой линии проверяется отдельно.
+    // minGapMm: 07 — MergeMinWallGapMm (зазор новой оси и запас сдвига), 10 — 0. Встречные нормали (только 10) —
+    // нормаль сдвига в сторону большего WallGapMm, равенство — нормаль рамы. Луч видит стены только впереди,
+    // поэтому сдвиг каждой линии проверяется отдельно.
     internal static DimLine? TryBuildAwayFromWall(
-        MergeFrame pair, double perpOffset, IReadOnlyList<RoomHoleGridReach.Axis> walls, double shiftMarginMm)
+        MergeFrame pair, double perpOffset, IReadOnlyList<RoomHoleGridReach.Axis> walls, double minGapMm)
     {
         RoomLineCornerJoin.AxisSpan axis = pair.SpanAt(perpOffset);
         int wallGapMm = RoomHoleGridReach.AxisGapMm(axis, walls);
@@ -275,9 +276,9 @@ internal static class RoomLineMerger
             (axis, wallGapMm) = (axis.Reversed, backGapMm);
         }
 
-        return wallGapMm < DimensionThresholds.MergeMinWallGapMm
-            || !StaysBeforeWall(pair.Frame.Span, perpOffset - pair.Frame.PerpOffset, walls, shiftMarginMm)
-            || !StaysBeforeWall(pair.ItemSpan, perpOffset - pair.ItemPerpOffset, walls, shiftMarginMm)
+        return wallGapMm < minGapMm
+            || !StaysBeforeWall(pair.Frame.Span, perpOffset - pair.Frame.PerpOffset, walls, minGapMm)
+            || !StaysBeforeWall(pair.ItemSpan, perpOffset - pair.ItemPerpOffset, walls, minGapMm)
             ? null
             : Build(pair, axis) with { WallGapMm = wallGapMm };
     }

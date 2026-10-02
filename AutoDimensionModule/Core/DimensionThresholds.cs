@@ -144,7 +144,7 @@ internal static class DimensionThresholds
     // |среднее| DimLineScore меньше доли — ничья, остаются обе.
     public static double DimLineScoreTieShare { get; set; } = 0.02;
     // Ближе порога поперёк — одна ось посередине, и у встречных нормалей тоже.
-    public static double ContinueCollinearPerpMm { get; set; } = 400.0;
+    public static double ContinueCollinearPerpMm { get; set; } = 300.0;
     // 08 и 11: |Δperp| вложенной. На 08 нормали в одну сторону, на 11 — друг на друга.
     public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
 
