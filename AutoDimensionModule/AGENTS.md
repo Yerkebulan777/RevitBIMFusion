@@ -8,7 +8,7 @@
 |------|-------------|
 | Оркестрация | `PlanDimensionCoordinator` (CutZ; типы H/V из `AutoDimension.xml`, столбик под этапами в Settings) |
 | Периметр | `PerimeterElementFinder` → `PerimeterFacadePack` → `PerimeterContour` → offset / outer face |
-| Помещения | `RoomBoundaryPipeline`: 03 Отделка → 04 Отсев → 05 Склейка → 06 Сдвиг → 07 Слияние → 08 Попутные вложенные → 09 Дотягивание → 10 Продолжение → 11 Встречные вложенные → Id; в группе переставляются `04`–`06` и `07`–`11`. Правка конвейера — в той же правке таблица [жизненного цикла `DimLine`](../Docs/AutoDimension-Rooms.md#жизненный-цикл-dimline) |
+| Помещения | `RoomBoundaryPipeline`: 03 Отделка → 04 Отсев линий → 05 Склейка линий → 06 Сдвиг по нормали → 07 Слияние попутных → 08 Попутные вложенные → 09 Дотягивание концов → 10 Продолжение вдоль → 11 Встречные вложенные → Id; в группе переставляются `04`–`06` и `07`–`11`. Правка конвейера — в той же правке таблица [жизненного цикла `DimLine`](../Docs/AutoDimension-Rooms.md#жизненный-цикл-dimline) |
 | Плотность references | `DimensionReferenceDensity.PerMetre` (формула) + `DimensionReferenceCounter.Count` (число граней линии); сейчас счёт 11 Встречные вложенные и порядок в `DimensionPlacement`, для других этапов — тот же метод |
 | Размеры | `DimensionPlacement` + `PlanLineDimensioner.TryCreateDimension`; общая грань — у одной цепочки: `ReferenceLedger` (правила дублей шага 16, торцы остаются, владелец — где тексту больше места) |
 | Текст | `TextLayout/` (Classifier → Candidates → BatchLayout → Apply), `DimensionTextLayoutSession` |

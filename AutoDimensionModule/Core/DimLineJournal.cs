@@ -277,7 +277,7 @@ internal static class DimLineJournal
         => "#" + line.TraceId + " " + style + change + " "
             + DimLineLogText.Pose(line.Direction, line.ShiftNormal, line.AlongMin, line.AlongMax, line.PerpOffset);
 
-    // Пусто — линия не изменилась. Склейка перечисляет исходные линии прошлых снимков, минуя промежуточные.
+    // Пусто — линия не изменилась. Склейка линий перечисляет исходные линии прошлых снимков, минуя промежуточные.
     private static string Change(DimLine line, HashSet<int> absorbed)
     {
         if (!_last.TryGetValue(line.TraceId, out DimLine? previous))

@@ -53,7 +53,7 @@ internal static class RoomBoundaryCollector
     }
 
 
-    // Каждый включённый шаг комнаты снимается отдельно. Отсев периметра — один раз, на том же снимке.
+    // Каждый включённый шаг комнаты снимается отдельно. Отсев линий периметра — один раз, на том же снимке.
     public static (List<DimLine> Rooms, List<DimLine> Perimeter) CollectBoundaryLines(
         IEnumerable<Room> rooms,
         ViewPlan view,

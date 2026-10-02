@@ -34,7 +34,7 @@ internal static class RoomOffsetLineBuilder
             + DimensionThresholds.ResolveRoomOffsetGapCorrectionMm(isoperimetricAreaM2, line.WallGapMm);
     }
 
-    // Части хорды остаются на одной линии. Отсева нет: дыра в ряду — разрыв, склейка его не всегда закрывает.
+    // Части хорды остаются на одной линии. Отсева линий нет: дыра в ряду — разрыв, склейка его не всегда закрывает.
     // Вес и Id задаёт сбор.
     internal static DimLine BuildFinishLine(
         Line finish,

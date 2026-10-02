@@ -204,7 +204,7 @@ internal static class RoomLineMerger
         return false;
     }
 
-    // Ось — середина. Разрыв вдоль закрывает слияние, не этот шаг.
+    // Ось — середина. Разрыв вдоль закрывает слияние попутных, не этот шаг.
     private static DimLine? TryMergeInside(DimLine left, DimLine right)
     {
         MergeFrame pair = MergeFrame.Of(left, right);

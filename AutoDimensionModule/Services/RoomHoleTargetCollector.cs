@@ -5,7 +5,7 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 // Оси Grid и видимые на виде прямые стены: толще порога, плюс витраж.
-// У витража нет Width, полутолщина 0. Зазор до оси его берёт. Дотягивание этот список не читает.
+// У витража нет Width, полутолщина 0. Зазор до оси его берёт. Дотягивание концов этот список не читает.
 internal static class RoomHoleTargetCollector
 {
     private static double MinWallWidthFt => UnitManager.MmToFoot(DimensionThresholds.WallReachMinWidthMm);

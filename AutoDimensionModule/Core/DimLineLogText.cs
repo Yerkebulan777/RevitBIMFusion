@@ -3,7 +3,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// Поза оси в DIM.log. Кардиналь — 1e-9, как XYZ.IsAlmostEqualTo. Склейка параллельности — угол Revit, 0.1°.
+// Поза оси в DIM.log. Кардиналь — 1e-9, как XYZ.IsAlmostEqualTo. Склейка линий: параллельность — угол Revit, 0.1°.
 internal static class DimLineLogText
 {
     public static string Pose(

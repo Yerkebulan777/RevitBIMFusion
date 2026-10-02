@@ -149,7 +149,7 @@ internal static class DimensionThresholds
     // 08 и 11: |Δperp| вложенной. На 08 нормали в одну сторону, на 11 — друг на друга.
     public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
 
-    // Вынос каждого конца перед NewDimension. Merge, отсев и Id не меняет.
+    // Вынос каждого конца перед NewDimension. Merge, отсев линий и Id не меняет.
     public static double DimensionLineOverhangMm { get; set; } = 150.0;
     // Outline вокруг линии. Колонна — Intersects; стена ещё параллельна или перпендикулярна линии.
     public static double DimensionIdOutlineMm { get; set; } = 150.0;

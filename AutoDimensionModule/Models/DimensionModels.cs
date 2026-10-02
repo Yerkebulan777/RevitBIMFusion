@@ -11,7 +11,7 @@ internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFt
 
 // Куда линия отодвигается от грани: комната — внутрь, периметр — наружу здания.
 // PerpOffset растёт вдоль неё. Совпадение векторов — «в одну сторону», больший PerpOffset — «дальше».
-// Rooms пусты — периметр. Первая комната — та, из чьей хорды линия выросла (у склейки — рамы).
+// Rooms пусты — периметр. Первая комната — та, из чьей хорды линия выросла (у склейки линий — рамы).
 internal sealed record DimLine(
     XYZ Direction,
     XYZ ShiftNormal,
@@ -34,7 +34,7 @@ internal sealed record DimLine(
     // Поперечный зазор до оси стены, целые мм. Нет стены по лучу — int.MaxValue.
     public int WallGapMm { get; init; }
 
-    // Номер в логе прогона. Склейка получает новый; родителей помнит DimLineJournal.
+    // Номер в логе прогона. Склейка линий получает новый; родителей помнит DimLineJournal.
     public int TraceId { get; init; }
 
     internal double Length => AlongMax - AlongMin;
@@ -124,7 +124,7 @@ internal sealed record DimLine(
         return adopted is null ? this : this with { Adopted = adopted };
     }
 
-    // Склейка: принятые обеих, первая подпись побеждает. Свидетели (привязки периметра, дотягивание)
+    // Склейка линий: принятые обеих, первая подпись побеждает. Свидетели (привязки периметра, дотягивание)
     // переживают склейку как принятые без причины: Attach комнат читает их отсюда.
     internal static Dictionary<long, string> UnionAdopted(IReadOnlyList<DimLine> lines)
     {

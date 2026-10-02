@@ -150,7 +150,7 @@ public sealed class DimensionAlgorithmSettingsTests
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
 
-        // Файл без Order: Встречные переезжают за Слияние, Продолжение — сразу перед ними. Nested из файла выключен.
+        // Файл без Order: Встречные переезжают за Слияние попутных, Продолжение вдоль — сразу перед ними. Nested из файла выключен.
         DimStep[] expected = [DimStep.RoomMerge, DimStep.Weight, DimStep.Offset, DimStep.Nested, DimStep.CrossMerge, DimStep.Continue, DimStep.Opposite, DimStep.Extend];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Continue).Enabled);
