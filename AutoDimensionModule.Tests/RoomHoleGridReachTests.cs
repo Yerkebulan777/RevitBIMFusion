@@ -674,6 +674,43 @@ public class RoomHoleGridReachTests
         Assert.Equal([7L], hosts);
     }
 
+    [Fact]
+    public void PerpShiftPastParallelWallAxisIsForbidden()
+    {
+        RoomLineCornerJoin.AxisSpan line = Line();
+        RoomHoleGridReach.Axis wall = HorizontalWall(0);
+        double limit = UnitManager.MmToFoot(DimensionThresholds.ParallelWallAxisMm);
+
+        Assert.True(RoomHoleGridReach.WithinParallelWallAxis(line, limit, [wall]));
+        Assert.False(RoomHoleGridReach.WithinParallelWallAxis(line, limit + UnitManager.MmToFoot(1), [wall]));
+    }
+
+    [Fact]
+    public void ShiftIsFreeWhenParallelWallDoesNotOverlap()
+    {
+        RoomHoleGridReach.Axis far = new(new XYZ(100, 0, 0), new XYZ(1, 0, 0), 10, 0.1);
+        Assert.True(RoomHoleGridReach.WithinParallelWallAxis(Line(), UnitManager.MmToFoot(10000), [far]));
+    }
+
+    [Fact]
+    public void NegativeDirectionStillUsesWallAxis()
+    {
+        var line = new RoomLineCornerJoin.AxisSpan(new XYZ(-1, 0, 0), new XYZ(0, -1, 0), 0, 10, 0);
+        RoomHoleGridReach.Axis wall = new(new XYZ(-20, 0, 0), new XYZ(1, 0, 0), 40, 0.1);
+        double limit = UnitManager.MmToFoot(DimensionThresholds.ParallelWallAxisMm);
+
+        Assert.True(RoomHoleGridReach.WithinParallelWallAxis(line, limit, [wall]));
+        Assert.False(RoomHoleGridReach.WithinParallelWallAxis(line, limit + UnitManager.MmToFoot(1), [wall]));
+    }
+
+    [Fact]
+    public void CloserWallWithoutOverlapLosesToFartherOverlap()
+    {
+        RoomHoleGridReach.Axis beside = new(new XYZ(100, 0, 0), new XYZ(1, 0, 0), 10, 0.1);
+        RoomHoleGridReach.Axis under = new(new XYZ(-10, 5, 0), new XYZ(1, 0, 0), 40, 0.1);
+        Assert.Equal(5, RoomHoleGridReach.NearestParallelAxisPerp(Line(), [beside, under]));
+    }
+
     private static RoomHoleGridReach.Axis HorizontalWall(double y, double halfWidth = 0) =>
         new(new XYZ(-10, y, 0), new XYZ(1, 0, 0), 40, halfWidth);
 }

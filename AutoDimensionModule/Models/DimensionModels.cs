@@ -35,7 +35,10 @@ internal sealed record DimLine(
     // Поперечный зазор до оси стены, целые мм. Нет стены по лучу — int.MaxValue.
     public int WallGapMm { get; init; }
 
-    // Номер в логе прогона. Склейка линий получает новый; родителей помнит DimLineJournal.
+    // null — ось параллельной стены ещё не искали. Пусто — стены нет, сдвиг не запрещён.
+    internal IReadOnlyList<double>? WallAxes { get; init; }
+
+    // Номер в логе прогона. Склейка в помещение получает новый; родителей помнит DimLineJournal.
     public int TraceId { get; init; }
 
     // Грани размера, которые есть ещё у линии с общим BoundaryElementId. Шаг 12, в логе dup=.
@@ -52,7 +55,7 @@ internal sealed record DimLine(
     internal IReadOnlyList<ElementId> OwnBoundaryElementIds { get; init; } = [];
 
     // Принятый Id → причина для лога размера (`reach`, `corner`, `contour`, `probe`, `opposite`; пусто — «?»).
-    // Не свои: цели дотягивания, Id встречных вложенных, пробник угла; у периметра — все. Порядок — порядок приёма.
+    // Не свои: цели дотягивания, Id вложения встречных, пробник угла; у периметра — все. Порядок — порядок приёма.
     internal IReadOnlyDictionary<long, string> Adopted { get; init; } = _emptyAdopted;
 
     private static readonly IReadOnlyDictionary<long, string> _emptyAdopted = new Dictionary<long, string>();
@@ -111,6 +114,18 @@ internal sealed record DimLine(
         return UnitManager.FootToWholeMm(Math.Abs(projected - frame.PerpOffset));
     }
 
+    // Один раз. Дальше проверка 3000 мм читает числа, список стен не обходит.
+    internal DimLine WithWallAxis(IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    {
+        if (WallAxes is not null)
+        {
+            return this;
+        }
+
+        double? axis = RoomHoleGridReach.NearestParallelAxisPerp(Span, walls);
+        return this with { WallAxes = axis is double value ? [value] : [] };
+    }
+
     // Свои и уже принятые Id не дописываются.
     internal DimLine WithAdopted(IEnumerable<ElementId> ids, string why)
     {
@@ -128,7 +143,7 @@ internal sealed record DimLine(
         return adopted is null ? this : this with { Adopted = adopted };
     }
 
-    // Склейка линий: принятые обеих, первая подпись побеждает. Свидетели (привязки периметра, дотягивание)
+    // Склейка в помещение: принятые обеих, первая подпись побеждает. Свидетели (привязки периметра, дотягивание)
     // переживают склейку как принятые без причины: Attach комнат читает их отсюда.
     internal static Dictionary<long, string> UnionAdopted(IReadOnlyList<DimLine> lines)
     {

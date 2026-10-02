@@ -10,7 +10,7 @@ internal static class RoomBoundaryFilter
 {
     public static List<DimLine> MergeNested(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
         => RoomLineMerger.MergeGreedy(
-            lines,
+            lines.Select(line => line.WithWallAxis(walls)).ToList(),
             UnitManager.MmToFoot(DimensionThresholds.FilterPairMaxPerpMm),
             (left, right) => RoomLineMerger.TryMergeNested(left, right, walls));
 
@@ -57,7 +57,8 @@ internal static class RoomBoundaryFilter
         double padFt = UnitManager.MmToFoot(Math.Max(
             DimensionThresholds.CollinearGapMm,
             DimensionThresholds.MaxContinueCollinearPerpMm));
-        List<DimLine> sameShift = RoomLineMerger.MergeGreedy(lines, padFt, (left, right) => TryContinue(left, right, walls, allowOpposite: false));
+        List<DimLine> stamped = [.. lines.Select(line => line.WithWallAxis(walls))];
+        List<DimLine> sameShift = RoomLineMerger.MergeGreedy(stamped, padFt, (left, right) => TryContinue(left, right, walls, allowOpposite: false));
         return RoomLineMerger.MergeGreedy(sameShift, padFt, (left, right) => TryContinue(left, right, walls, allowOpposite: true));
     }
 

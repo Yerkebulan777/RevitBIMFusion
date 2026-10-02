@@ -150,12 +150,9 @@ internal static class DimensionThresholds
     // Близкие параллельные грани: тоньше, при равенстве длиннее. Grid в том же зазоре проигрывает стене.
     // Выемка той же стены: Δalong + порог < max(Thickness). Два торца короче Thickness + порог снимаются оба.
     public static double NearbyParallelFaceMm { get; set; } = 30.0;
-    // Поперечная дальность грани = множитель × PerimeterOffsetMm, по UV-коробке, не по центру.
-    public static double FaceOffsetReachFactor { get; set; } = 3;
+    // Грань и поперечный сдвиг размерной линии: не дальше оси параллельной стены. Сдвиг в помещение не ограничен.
+    public static double ParallelWallAxisMm { get; set; } = 3000.0;
 
     internal static bool IsBearingWallWidth(double widthFeet) =>
         widthFeet >= UnitManager.MmToFoot(PerimeterBearingWallMinMm) - 1e-9;
-
-    internal static bool FaceIsWithinOffsetReach(double perpDistance, double offset) =>
-        perpDistance <= (offset * FaceOffsetReachFactor) + 1e-9;
 }

@@ -98,19 +98,20 @@ public static class PlanDimensionCoordinator
         IList<Element> collected = DimensionRunProfile.Time(
             "collection",
             () => ViewHelper.CollectVisibleElements(doc, view, _collectCategories));
+        List<RoomHoleGridReach.Axis> thickWalls = RoomHoleTargetCollector.CollectThickWallAxes(view, hosts.CutElevation);
         List<DimLine> perimeterLines = DimensionRunProfile.Time(
             "perimeter",
-            () => BuildPerimeter(view, collected, hosts).ToList());
+            () => BuildPerimeter(view, collected, hosts, thickWalls).ToList());
         if (perimeterLines.Count == 0)
         {
             return DimensionResult.Failure("No exterior perimeter elements found.");
         }
 
-        // Один кэш граней на счёт references у встречных вложенных и на размеры.
+        // Один кэш граней на счёт references у вложения встречных и на размеры.
         using var geometry = new PlanLineDimensioner.GeometryCache();
         (List<DimLine> roomLines, perimeterLines) = DimensionRunProfile.Time(
             "RoomBoundaryPipeline",
-            () => RoomBoundaryPipeline.Build(view, hosts, algorithm, perimeterLines, geometry));
+            () => RoomBoundaryPipeline.Build(view, hosts, algorithm, perimeterLines, geometry, thickWalls));
         (roomLines, perimeterLines) = DimensionRunProfile.Time(
             "DupRef",
             () => SharedReferenceDuplicateStage.Mark(view, roomLines, perimeterLines, geometry));
@@ -174,7 +175,11 @@ public static class PlanDimensionCoordinator
 
     // Finder → Contour (сдвиг на наружную грань + замыкание углов + Id по Outline) → Offset;
     // floodGrid не выходит наружу, но нужен обоим шагам для знака «наружу».
-    private static IReadOnlyList<DimLine> BuildPerimeter(View view, IList<Element> collected, PlanHostSnapshot hosts)
+    private static IReadOnlyList<DimLine> BuildPerimeter(
+        View view,
+        IList<Element> collected,
+        PlanHostSnapshot hosts,
+        IReadOnlyList<RoomHoleGridReach.Axis> thickWalls)
     {
         (IReadOnlyList<ElementId>? elementIds, IReadOnlyList<GeometryUtils.WallContourSourceSegment>? rawWallSegments, IReadOnlyList<GeometryUtils.WallContourSourceSegment>? columnAxisSegments, GridFloodFill? floodGrid) = PerimeterElementFinder.FindPerimeterElements(collected, hosts.CutElevation);
         if (floodGrid is not null)
@@ -189,7 +194,7 @@ public static class PlanDimensionCoordinator
 
         IReadOnlyList<DimLine> contour = PerimeterContour.Build(rawWallSegments, columnAxisSegments, view, hosts, floodGrid);
         DimLineJournal.Snap(DimLineStyles.Contour, rooms: null, contour);
-        IReadOnlyList<DimLine> offset = PerimeterContourOffset.Apply(contour);
+        IReadOnlyList<DimLine> offset = PerimeterContourOffset.Apply(contour, thickWalls);
         DimLineJournal.Snap(DimLineStyles.Perim, rooms: null, offset);
         return offset;
     }

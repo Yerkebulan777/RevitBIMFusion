@@ -12,17 +12,14 @@ internal static class DimensionFaceClip
         double alongMax,
         double signedPerpMin,
         double signedPerpMax,
-        double clipLength,
-        double offset)
+        double clipLength)
     {
         if (alongMax < -Epsilon || alongMin > clipLength + Epsilon)
         {
             return false;
         }
 
-        return DimensionThresholds.FaceIsWithinOffsetReach(
-            DistanceToClip(signedPerpMin, signedPerpMax),
-            offset);
+        return RoomHoleGridReach.WithinWallAxis(DistanceToClip(signedPerpMin, signedPerpMax));
     }
 
     internal static double DistanceToClip(double signedPerpMin, double signedPerpMax)

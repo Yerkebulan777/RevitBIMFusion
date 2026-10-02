@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Services;
 
 // До оси строго перпендикулярной цели. Стена в пределе важнее Grid; ровно порог берётся.
 // Одна стена гасит Grid другого конца. Квадрат ElementId — на оси цели, не на конце.
-// Попутные и встречные вложенные: параллельные стены между линиями закрывают короткую.
+// Вложение попутных и вложение встречных: параллельные стены между линиями закрывают короткую.
 internal static class RoomHoleGridReach
 {
     // |DotProduct| < AlmostEqualTolerance.
@@ -136,7 +136,7 @@ internal static class RoomHoleGridReach
         => ShortIsPastParallelWall(frame, itemAlongMin, itemAlongMax, itemPerp, walls)
             || (sameLength && ShortIsPastParallelWall(item, frameAlongMin, frameAlongMax, framePerp, walls));
 
-    // Попутные и встречные вложенные: параллельные стены между линиями вместе закрывают короткую.
+    // Вложение попутных и вложение встречных: параллельные стены между линиями вместе закрывают короткую.
     // Зазор между стенами и выступ торца — не больше CollinearGapMm. Ось стены ближе короткой.
     internal static bool ShortIsPastParallelWall(
         RoomLineCornerJoin.AxisSpan longer,
@@ -213,6 +213,61 @@ internal static class RoomHoleGridReach
         return overlap > 0
             && UnitManager.FootToWholeMm(wallMin - shortAlongMin) <= slackMm
             && UnitManager.FootToWholeMm(shortAlongMax - wallMax) <= slackMm;
+    }
+
+    // Пустой список — стены нет, сдвиг не запрещён.
+    internal static bool WithinWallAxes(IReadOnlyList<double> axes, double newPerp)
+    {
+        foreach (double axis in axes)
+        {
+            if (!WithinWallAxis(Math.Abs(newPerp - axis)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    internal static bool WithinWallAxis(double perpDistance) =>
+        UnitManager.FootToWholeMm(perpDistance) <= DimensionThresholds.ParallelWallAxisMm;
+
+    internal static bool WithinParallelWallAxis(RoomLineCornerJoin.AxisSpan line, double newPerp, IReadOnlyList<Axis> walls)
+    {
+        double? axis = NearestParallelAxisPerp(line, walls);
+        return axis is null || WithinWallAxis(Math.Abs(newPerp - axis.Value));
+    }
+
+    internal static double? NearestParallelAxisPerp(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
+    {
+        double? bestGap = null;
+        double? bestPerp = null;
+        foreach (Axis wall in walls)
+        {
+            if (!SegmentMergePredicate.ArePerpendicular(line.ShiftNormal, wall.Direction))
+            {
+                continue;
+            }
+
+            double perp = wall.Start.DotProduct(line.ShiftNormal);
+            double gap = Math.Abs(perp - line.PerpOffset);
+            if (bestGap is not null && gap >= bestGap.Value)
+            {
+                continue;
+            }
+
+            double along0 = wall.Start.DotProduct(line.Direction);
+            double along1 = along0 + (wall.Length * wall.Direction.DotProduct(line.Direction));
+            if (Math.Max(along0, along1) < line.AlongMin || Math.Min(along0, along1) > line.AlongMax)
+            {
+                continue;
+            }
+
+            bestGap = gap;
+            bestPerp = perp;
+        }
+
+        return bestPerp;
     }
 
     // Целые мм: минимум по стыкам равных частей около WallGapSampleStepMm.

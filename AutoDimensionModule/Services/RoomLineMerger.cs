@@ -13,13 +13,13 @@ internal static class RoomLineMerger
         DimensionThresholds.CollinearGapMm,
         DimensionThresholds.MaxMergePerpMm));
 
-    public static List<DimLine> MergeInsideRoom(IReadOnlyList<DimLine> roomLines)
+    public static List<DimLine> MergeInsideRoom(IReadOnlyList<DimLine> roomLines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
-        (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(roomLines);
+        (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(Stamp(roomLines, walls));
         List<DimLine> localMerged = MergeGreedy(
             visibleLines,
             UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm),
-            TryMergeInside);
+            (left, right) => TryMergeInside(left, right, walls));
         localMerged.AddRange(invisibleLines);
         return localMerged;
     }
@@ -27,7 +27,7 @@ internal static class RoomLineMerger
     // Ось — самая дальняя вдоль нормали сдвига, если WallGapMm новой оси ≥ MergeMinWallGapMm.
     public static List<DimLine> Merge(IReadOnlyList<DimLine> rawLines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
-        (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(rawLines);
+        (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(Stamp(rawLines, walls));
         visibleLines.Sort((left, right) => left.Weight.CompareTo(right.Weight));
         List<DimLine> merged = MergeGreedy(visibleLines, MergeEnvelopeFt, (left, right) => TryMergeCross(left, right, walls));
         merged.AddRange(invisibleLines);
@@ -205,12 +205,13 @@ internal static class RoomLineMerger
     }
 
     // Ось — середина. Разрыв вдоль закрывает слияние попутных, не этот шаг.
-    private static DimLine? TryMergeInside(DimLine left, DimLine right)
+    private static DimLine? TryMergeInside(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
         double perpMm = BoundaryWeightExtensions.JoinPerpMm(
             DimensionThresholds.ContourCollinearPerpMm, left.Weight, right.Weight);
         return pair.SameShiftWithin(UnitManager.MmToFoot(perpMm)) && pair.AlongConnected(0)
+            && KeepsParallelWall(pair, pair.MidPerpOffset)
             ? Build(pair, pair.SpanAt(pair.MidPerpOffset))
             : null;
     }
@@ -261,6 +262,7 @@ internal static class RoomLineMerger
         double perpMm = BoundaryWeightExtensions.JoinPerpMm(
             DimensionThresholds.FilterPairMaxPerpMm, left.Weight, right.Weight);
         if (!IsNestedSpan(pair, walls, sameDirection: true, perpMm)
+            || !KeepsParallelWall(pair, mid)
             || !ShiftAllowed(mid - pair.ItemPerpOffset, RoomHoleGridReach.AxisGapMm(pair.ItemSpan, walls), 0)
             || !ShiftAllowed(mid - pair.Frame.PerpOffset, RoomHoleGridReach.AxisGapMm(pair.Frame.Span, walls), 0))
         {
@@ -276,6 +278,11 @@ internal static class RoomLineMerger
     internal static DimLine? TryBuildAwayFromWall(
         MergeFrame pair, double perpOffset, IReadOnlyList<RoomHoleGridReach.Axis> walls, double? minGapMm)
     {
+        if (!KeepsParallelWall(pair, perpOffset))
+        {
+            return null;
+        }
+
         RoomLineCornerJoin.AxisSpan axis = pair.SpanAt(perpOffset);
         int wallGapMm = RoomHoleGridReach.AxisGapMm(axis, walls);
         if (pair.Item.ShiftOpposes(pair.Frame) && RoomHoleGridReach.AxisGapMm(axis.Reversed, walls) is int backGapMm && backGapMm > wallGapMm)
@@ -298,7 +305,36 @@ internal static class RoomLineMerger
             ? ShiftAllowed(shiftFt, RoomHoleGridReach.AxisGapMm(span, walls), marginMm)
             : ShiftAllowed(-shiftFt, RoomHoleGridReach.AxisGapMm(span.Reversed, walls), marginMm);
 
-    // Сдвиг ≤ WallGapMm − marginMm. Попутные вложенные и склейка с зазором до стены.
+    private static bool KeepsParallelWall(MergeFrame pair, double newPerp)
+        => RoomHoleGridReach.WithinWallAxes(AxesIn(pair.Frame, pair.Frame.Direction, pair.Frame.ShiftNormal), newPerp)
+            && RoomHoleGridReach.WithinWallAxes(AxesIn(pair.Item, pair.Frame.Direction, pair.Frame.ShiftNormal), newPerp);
+
+    private static List<DimLine> Stamp(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+        => [.. lines.Select(line => line.WithWallAxis(walls))];
+
+    private static IReadOnlyList<double> AxesIn(DimLine line, XYZ direction, XYZ shiftNormal)
+    {
+        if (line.WallAxes is not { Count: > 0 })
+        {
+            return [];
+        }
+
+        double mid = (line.AlongMin + line.AlongMax) * 0.5;
+        var axes = new List<double>(line.WallAxes.Count);
+        foreach (double axis in line.WallAxes)
+        {
+            (_, _, double perp) = SegmentMergePredicate.ProjectInto(
+                direction, shiftNormal, line.Direction, line.ShiftNormal, mid, mid, axis);
+            if (!axes.Exists(have => Math.Abs(have - perp) < 1e-6))
+            {
+                axes.Add(perp);
+            }
+        }
+
+        return axes;
+    }
+
+    // Сдвиг ≤ WallGapMm − marginMm. Вложение попутных и склейка с зазором до стены.
     internal static bool ShiftAllowed(double shiftFt, int wallGapMm, double marginMm)
         => UnitManager.FootToWholeMm(shiftFt) <= wallGapMm - marginMm;
 
@@ -327,6 +363,7 @@ internal static class RoomLineMerger
             HostId = weightSource.HostId,
             WeightWhy = weightSource.WeightWhy,
             DimensionElementIds = DimLine.UnionDimensionElementIds(lines),
+            WallAxes = [.. AxesIn(frame, direction, shiftNormal).Concat(AxesIn(item, direction, shiftNormal))],
             TraceId = DimLineJournal.NextId(frame.TraceId, item.TraceId),
             Chords = [.. frame.Chords, .. item.Chords],
             OwnBoundaryElementIds = [.. frame.OwnBoundaryElementIds.Union(item.OwnBoundaryElementIds)],

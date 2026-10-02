@@ -13,7 +13,8 @@ internal static class RoomBoundaryPipeline
         PlanHostSnapshot hosts,
         DimensionAlgorithmSettings settings,
         IReadOnlyList<DimLine> perimeterLines,
-        PlanLineDimensioner.GeometryCache geometry)
+        PlanLineDimensioner.GeometryCache geometry,
+        IReadOnlyList<RoomHoleGridReach.Axis> thickWalls)
     {
         var references = new DimensionReferenceCounter(view, geometry);
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
@@ -21,7 +22,7 @@ internal static class RoomBoundaryPipeline
         List<RoomHoleGridReach.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);
         var holeTargets = new RoomHoleGridReach.HoleTargets(
             RoomHoleTargetCollector.CollectGridAxes(view, hosts.CutElevation),
-            RoomHoleTargetCollector.CollectThickWallAxes(view, hosts.CutElevation));
+            thickWalls);
         (List<DimLine> lines, List<DimLine> perimeter) = DimensionRunProfile.Time(
             "RoomBoundaryPipeline.collect",
             () => RoomBoundaryCollector.CollectBoundaryLines(
@@ -54,7 +55,7 @@ internal static class RoomBoundaryPipeline
         return (roomLines, perimeter);
     }
 
-    // Только дописанные Id. Сдвиг по нормали список не меняет.
+    // Только дописанные Id. Сдвиг в помещение список не меняет.
     private static List<DimLine> Weigh(List<DimLine> lines, View view)
         => [.. lines.Select(line => line.WithBoundaryWeight(view))];
 

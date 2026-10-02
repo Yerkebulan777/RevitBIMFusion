@@ -366,8 +366,7 @@ internal static class PlanLineDimensioner
                 alongMax,
                 perpMin,
                 perpMax,
-                clipLength,
-                UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetMm)))
+                clipLength))
         {
             return false;
         }
@@ -542,8 +541,7 @@ internal static class PlanLineDimensioner
                 alongMax,
                 perpMin,
                 perpMax,
-                clipLength,
-                UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetMm)))
+                clipLength))
         {
             flags |= RejectClip;
             return;
