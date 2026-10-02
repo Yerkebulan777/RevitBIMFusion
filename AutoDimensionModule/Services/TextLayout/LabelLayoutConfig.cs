@@ -35,7 +35,7 @@ internal static class LabelLayoutConfig
 
     internal static double SpatialCellSize(double labelHeight) => labelHeight * SpatialCellHeightFactor;
 
-    internal const int MaxLineSteps = 7;
+    internal const int MaxLineSteps = 2;
     internal const int MaxRows = 7;
     internal const int RaisedAlongSteps = 5;
     internal const int MaxCandidatesPerLabel = 96;

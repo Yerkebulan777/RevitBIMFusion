@@ -54,7 +54,7 @@ TX Create → Snapshot → LabelBatchLayout → TX Apply (TextPosition, зате
 
 `Step` — шаг вдоль, `Row` — ряд (0 — сама линия). `AlongPitch` = половина ширины рамки, `RowPitch` = `RowPitchHeightFactor` × высота. Первый шаг вдоль — на ширину рамки, дальше по `AlongPitch`.
 
-1. `LineShort`: до `MaxLineSteps` шагов на линии. Одиночный на каждом шаге пробует обе стороны, сначала к более длинному соседу.
+1. `LineShort`: до `MaxLineSteps` шагов на линии (их мало: ближний ряд лучше далёкого сдвига вдоль линии). Одиночный на каждом шаге пробует обе стороны, сначала к более длинному соседу.
 2. Ряды 1…`MaxRows`: сдвиги `RaisedAlongSteps` шагов по `AlongPitch` в ряду. У `LineShort` — после шагов на линии, у `RowShort` — сразу.
 3. Те же ряды с обратной стороны.
 

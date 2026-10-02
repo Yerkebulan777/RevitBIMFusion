@@ -76,6 +76,27 @@ public sealed class LabelLineShortTests
         Assert.True(result.Placements[0]!.HasLeader);
     }
 
+    [Fact]
+    public void LoneBetweenLongsRaisesNearbyInsteadOfSlidingFarAlongTheLine()
+    {
+        // 1230, 50, 800, 450, 250, 250, 2150 мм: «50» зажат длинными текстами.
+        double[] lengths = [1230, 50, 800, 450, 250, 250, 2150];
+        int[] chars = [4, 2, 3, 3, 3, 3, 4];
+        var labels = new List<LayoutLabel>();
+        double start = 0;
+        for (int i = 0; i < lengths.Length; i++)
+        {
+            var center = new LabelPoint(start + (lengths[i] / 2), 0);
+            start += lengths[i];
+            labels.Add(new LayoutLabel(i, 0, i, lengths[i], center, center, new LabelPoint(1, 0), new LabelPoint(0, 1), (chars[i] * 160) + 20, 190, CharCount: chars[i]));
+        }
+
+        LabelLayoutResult result = Run(labels);
+        LabelCandidate lone = result.Placements[1]!;
+        Assert.Equal(1, lone.Row);
+        Assert.True(Math.Abs(lone.AlongShift) <= labels[1].Width);
+    }
+
     private static List<LabelCandidate> OnLine(IReadOnlyList<LabelCandidate> candidates) => [.. candidates.Where(candidate => candidate.Row == 0)];
 
     private static IReadOnlyList<LabelCandidate> Build(LayoutLabel label) => LabelCandidates.Build(label, LabelClassifier.Classify([label])[0]);
