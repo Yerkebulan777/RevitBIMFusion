@@ -122,10 +122,10 @@ internal static class DimensionThresholds
     public static double ReachPastWallMm { get; set; } = 150.0;
 
     // |Δperp| по весу. Разный вес — среднее; одно помещение — плюс добавка.
-    public static double InsulationMergePerpMm { get; set; } = 1600.0;
-    public static double RoomHoleMergePerpMm { get; set; } = 1100.0;
-    public static double BrickworkMergePerpMm { get; set; } = 850.0;
-    public static double AuxiliaryMergePerpMm { get; set; } = 600.0;
+    public static double InsulationMergePerpMm { get; set; } = 1500.0;
+    public static double RoomHoleMergePerpMm { get; set; } = 1000.0;
+    public static double BrickworkMergePerpMm { get; set; } = 750.0;
+    public static double AuxiliaryMergePerpMm { get; set; } = 500.0;
     public static double SameRoomMergePerpExtraMm { get; set; } = 600.0;
     // 08: склейка, только если WallGapMm новой оси ≥ порога.
     public static double MergeMinWallGapMm { get; set; } = 1000.0;
