@@ -184,7 +184,7 @@ internal static class DimensionSettingsCatalog
 
         // 08 Nested, 10 Continue, 11 Opposite
         new(nameof(DimensionThresholds.DimLineScoreTieShare), "Ничья по среднему", Share, [DimStep.Opposite], "Среднее трёх параметров. Меньше порога — остаются обе.") { Max = 1 },
-        new(nameof(DimensionThresholds.ContinueCollinearPerpMm), "Δperp продолжения прямой", Mm, [DimStep.Continue], "Ближе порога поперёк. Нормали в одну сторону — одна ось посередине. Встречные нормали — тоже одна ось посередине."),
+        new(nameof(DimensionThresholds.ContinueCollinearPerpMm), "Δperp продолжения прямой", Mm, [DimStep.Continue], "Ближе порога поперёк. Общее помещение — порог ×2. Нормали в одну сторону — одна ось посередине. Встречные нормали — тоже одна ось посередине."),
         new(nameof(DimensionThresholds.FilterPairMaxPerpMm), "Max Δperp вложенной", Mm, [DimStep.Nested, DimStep.Opposite], "Зазор вдоль нормали сдвига между длинной и вложенной. На встречных нормали смотрят друг на друга."),
 
         // 14 Dimensions

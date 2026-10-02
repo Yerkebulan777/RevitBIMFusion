@@ -186,7 +186,7 @@ internal static class RoomLineMerger
     }
 
     // Обе без помещения добавку не получают.
-    private static bool SharesRoom(DimLine left, DimLine right)
+    internal static bool SharesRoom(DimLine left, DimLine right)
     {
         IReadOnlyList<RoomRef> leftRooms = left.Rooms;
         IReadOnlyList<RoomRef> rightRooms = right.Rooms;

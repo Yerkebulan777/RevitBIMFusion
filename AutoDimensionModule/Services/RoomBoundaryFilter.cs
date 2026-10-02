@@ -52,7 +52,9 @@ internal static class RoomBoundaryFilter
     // Сначала однонаправленные, потом и встречные — в одну ось посередине. Сдвиг линии к середине стену не перескакивает.
     public static List<DimLine> MergeContinuations(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
-        double padFt = UnitManager.MmToFoot(Math.Max(DimensionThresholds.CollinearGapMm, DimensionThresholds.ContinueCollinearPerpMm));
+        double padFt = UnitManager.MmToFoot(Math.Max(
+            DimensionThresholds.CollinearGapMm,
+            DimensionThresholds.MaxContinueCollinearPerpMm));
         List<DimLine> sameShift = RoomLineMerger.MergeGreedy(lines, padFt, (left, right) => TryContinue(left, right, walls, allowOpposite: false));
         return RoomLineMerger.MergeGreedy(sameShift, padFt, (left, right) => TryContinue(left, right, walls, allowOpposite: true));
     }
@@ -69,8 +71,12 @@ internal static class RoomBoundaryFilter
     {
         DimLine frame = pair.Frame;
         DimLine item = pair.Item;
+        double perpMm = RoomLineMerger.SharesRoom(frame, item)
+            ? DimensionThresholds.MaxContinueCollinearPerpMm
+            : DimensionThresholds.ContinueCollinearPerpMm;
+
         return VectorHelper.IsParallel(frame.Direction, item.Direction)
-            && UnitManager.FootToWholeMm(Math.Abs(frame.PerpOffset - pair.ItemPerpOffset)) < DimensionThresholds.ContinueCollinearPerpMm
+            && UnitManager.FootToWholeMm(Math.Abs(frame.PerpOffset - pair.ItemPerpOffset)) < perpMm
             && pair.AlongConnected(UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm));
     }
 
