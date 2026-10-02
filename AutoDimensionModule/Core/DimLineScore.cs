@@ -4,8 +4,8 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// Победитель пары Opposite. Больше лучше: WallGap, плотность references, наименьшая изопериметрическая площадь.
-// Доля ∈ [−1; 1]; знак среднего решает, |среднее| < DimLineScoreTieShare — ничья.
+// Победитель пары на шаге Выбор победителя. Больше лучше: WallGap, плотность references, наименьшая изопериметрическая площадь.
+// Доля ∈ [−1; 1]. Знак среднего решает. Ничья по среднему — соотношение длин, та же доля порога.
 internal readonly record struct DimLineScore(
     int WallGapMm,
     int References,
@@ -37,20 +37,26 @@ internal readonly record struct DimLineScore(
             + " ref/m " + left.RefsPerMetre.ToString("0.##", CultureInfo.InvariantCulture)
             + "/" + right.RefsPerMetre.ToString("0.##", CultureInfo.InvariantCulture) + " " + Signed(shares.Density)
             + " area " + AreaM2(left.MinIsoFtSq) + "/" + AreaM2(right.MinIsoFtSq) + " " + Signed(shares.Area)
+            + " len " + left.LengthMm.ToString("0.##", CultureInfo.InvariantCulture)
+            + "/" + right.LengthMm.ToString("0.##", CultureInfo.InvariantCulture) + " " + Signed(shares.Length)
             + " mean " + Signed(shares.Mean);
     }
 
-    private readonly record struct Shares(double Gap, double Density, double Area)
+    private readonly record struct Shares(double Gap, double Density, double Area, double Length)
     {
         public double Mean => (Gap + Density + Area) / CriteriaCount;
 
-        public int Sign => Math.Abs(Mean) < DimensionThresholds.DimLineScoreTieShare ? 0 : Math.Sign(Mean);
+        // Длина не в среднем: только когда три доли не выбрали.
+        public int Sign => Tied(Mean) ? (Tied(Length) ? 0 : Math.Sign(Length)) : Math.Sign(Mean);
+
+        private static bool Tied(double share) => Math.Abs(share) < DimensionThresholds.DimLineScoreTieShare;
     }
 
     private static Shares SharesOf(DimLineScore left, DimLineScore right) => new(
         Share(left.WallGapMm, right.WallGapMm),
         Share(left.RefsPerMetre, right.RefsPerMetre),
-        Share(left.MinIsoFtSq, right.MinIsoFtSq));
+        Share(left.MinIsoFtSq, right.MinIsoFtSq),
+        Share(left.LengthMm, right.LengthMm));
 
     private static double Share(double left, double right)
     {

@@ -17,7 +17,8 @@ public static class DimLineStyles
     public const string CrossMerge = "08 DIM CrossMerge";
     public const string Nested = "09 DIM Nested";
     public const string Opposite = "10 DIM Opposite";
-    public const string Continue = "11 DIM Continue";
+    public const string Continue = "10 DIM Continue";
+    public const string Winner = "11 DIM Winner";
     public const string Extend = "12 DIM Extend";
     public const string DupRef = "13 DIM DupRef";
     public const string Text = "15 DIM Text";
@@ -33,8 +34,8 @@ public static class DimLineStyles
         Faces,
         CrossMerge,
         Nested,
-        Opposite,
         Continue,
+        Winner,
         Extend,
         DupRef,
     ];
@@ -76,7 +77,7 @@ public static class DimLineStyles
         "11 DIM Leader",
         "08 DIM Nested",
         "09 DIM Opposite",
-        "10 DIM Continue",
+        "11 DIM Continue",
         "11 DIM Extend",
         "12 DIM DupRef",
         "12 DIM Shared",
@@ -125,6 +126,7 @@ public static class DimLineStyles
             DimStep.DupRef => DupRef,
             DimStep.Continue => Continue,
             DimStep.Opposite => Opposite,
+            DimStep.Winner => Winner,
             DimStep.Text => Text,
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг без слоя."),
         };
@@ -143,7 +145,7 @@ public static class DimLineStyles
             DupRef => new Color(40, 90, 140),
             Continue => new Color(110, 70, 20),
             CrossMerge => new Color(190, 0, 120),
-            Opposite => new Color(160, 150, 0),
+            Winner => new Color(140, 60, 20),
             Nested => new Color(0, 120, 160),
             Text => new Color(0, 255, 0),
             _ => new Color(200, 0, 0),

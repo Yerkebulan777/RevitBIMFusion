@@ -18,8 +18,12 @@ public class DimLineScoreTests
         Assert.Equal(1, DimLineScore.Compare(Base with { References = 2 }, Base));
 
     [Fact]
-    public void SameDensityOnLongerLineTies() =>
-        Assert.Equal(0, DimLineScore.Compare(Base with { References = 2, LengthMm = 6000 }, Base));
+    public void SameDensityThenLongerLineWins() =>
+        Assert.Equal(1, DimLineScore.Compare(Base with { References = 2, LengthMm = 6000 }, Base));
+
+    [Fact]
+    public void LengthWithinTieShareStaysTie() =>
+        Assert.Equal(0, DimLineScore.Compare(new DimLineScore(500, 21, 4200, 20), new DimLineScore(500, 20, 4000, 20)));
 
     [Fact]
     public void MissingWallCountsAsFiveMetres()
@@ -76,6 +80,6 @@ public class DimLineScoreTests
     [Fact]
     public void TraceShowsEachShareAndTheMean() =>
         Assert.Equal(
-            "#3<#8 opposite gap 500/500 0 ref/m 0.17/0.33 -0.50 area 1.9/1.9 0 mean -0.17",
+            "#3<#8 opposite gap 500/500 0 ref/m 0.17/0.33 -0.50 area 1.9/1.9 0 len 6000/3000 +0.50 mean -0.17",
             DimLineScore.Trace(3, 8, "opposite", Base with { LengthMm = 6000 }, Base));
 }

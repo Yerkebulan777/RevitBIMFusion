@@ -55,7 +55,7 @@ internal sealed record DimLine(
     internal IReadOnlyList<ElementId> OwnBoundaryElementIds { get; init; } = [];
 
     // Принятый Id → причина для лога размера (`reach`, `corner`, `contour`, `probe`, `opposite`; пусто — «?»).
-    // Не свои: цели дотягивания, Id вложения встречных, пробник угла; у периметра — все. Порядок — порядок приёма.
+    // Не свои: цели дотягивания, Id выбора победителя, пробник угла; у периметра — все. Порядок — порядок приёма.
     internal IReadOnlyDictionary<long, string> Adopted { get; init; } = _emptyAdopted;
 
     private static readonly IReadOnlyDictionary<long, string> _emptyAdopted = new Dictionary<long, string>();

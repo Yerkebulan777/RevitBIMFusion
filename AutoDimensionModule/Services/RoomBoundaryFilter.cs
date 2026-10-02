@@ -42,8 +42,8 @@ internal static class RoomBoundaryFilter
             {
                 LineFacts line = facts[lineIndex];
                 LineFacts sibling = facts[siblingIndex];
-                DimLineJournal.Note(DimLineStyles.Opposite, DimLineScore.Trace(
-                    sibling.Line.TraceId, line.Line.TraceId, "opposite", sibling.Score, line.Score));
+                DimLineJournal.Note(DimLineStyles.Winner, DimLineScore.Trace(
+                    sibling.Line.TraceId, line.Line.TraceId, "winner", sibling.Score, line.Score));
                 return DimLineScore.Compare(sibling.Score, line.Score);
             },
             (winner, loser) => TakeFrom(facts, byBoundaryElement, winner, loser),

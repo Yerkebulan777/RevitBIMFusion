@@ -9,7 +9,7 @@ namespace AutoDimensionModule.Core;
 internal readonly record struct DimStepState(DimStep Step, bool Enabled);
 
 /// <summary>
-/// Порядок и включение шагов 04–12, видимость слоёв и <see cref="DimensionThresholds"/>.
+/// Порядок и включение шагов плана и комнаты, видимость слоёв и <see cref="DimensionThresholds"/>.
 /// AutoDimensionAlgorithm.xml хранит только отличия от умолчаний; запись через временный файл.
 /// </summary>
 internal sealed class DimensionAlgorithmSettings
@@ -281,8 +281,10 @@ internal sealed class DimensionAlgorithmSettings
         }
     }
 
-    // 6 — Грани стен первые в группе плана; 5 — Встречные вложенные перед Продолжением вдоль; 4 — Дотягивание концов последнее в группе плана; 3 — оно и Слияние попутных поменялись местами; 2 — Слияние попутных до Встречных. Нет Order — ещё старше.
-    private const int StepOrderVersion = 6;
+    // 7 — Выбор победителя сразу перед Дотягиванием и берёт включение Встречных; 6 — Грани стен первые в группе плана; 5 — Встречные вложенные перед Продолжением вдоль; 4 — Дотягивание концов последнее в группе плана; 3 — оно и Слияние попутных поменялись местами; 2 — Слияние попутных до Встречных. Нет Order — ещё старше.
+    private const int StepOrderVersion = 7;
+
+    private const int WinnerBeforeExtendVersion = 7;
 
     private const int FacesAfterOffsetVersion = 6;
 
@@ -343,6 +345,21 @@ internal sealed class DimensionAlgorithmSettings
         (steps[continueIndex], steps[opposite]) = (steps[opposite], steps[continueIndex]);
     }
 
+    // Старый файл держал выбор победителя на месте Встречных: один раз ставим сразу перед Дотягиванием.
+    private static void MoveWinnerBeforeExtend(List<DimStepState> steps)
+    {
+        int winner = steps.FindIndex(static state => state.Step == DimStep.Winner);
+        int extend = steps.FindIndex(static state => state.Step == DimStep.Extend);
+        if (winner < 0 || extend < 0 || winner + 1 == extend)
+        {
+            return;
+        }
+
+        DimStepState moved = steps[winner];
+        steps.RemoveAt(winner);
+        steps.Insert(steps.FindIndex(static state => state.Step == DimStep.Extend), moved);
+    }
+
     // Старый файл держал Дотягивание концов раньше конца группы плана: один раз ставим последним.
     private static void MoveExtendLast(List<DimStepState> steps)
     {
@@ -397,7 +414,7 @@ internal sealed class DimensionAlgorithmSettings
 
             string name = raw == "Gap" ? nameof(DimStep.Weight) : LegacyStepName(raw);
             bool known = Enum.TryParse(name, out DimStep step)
-                && DimensionSettingsCatalog.IsMovable(step)
+                && (step == DimStep.Opposite || DimensionSettingsCatalog.IsMovable(step))
                 && read.All(state => state.Step != step);
             if (known)
             {
@@ -407,7 +424,7 @@ internal sealed class DimensionAlgorithmSettings
 
         foreach (DimStep step in DefaultOrder())
         {
-            if (step == DimStep.Continue || read.Any(state => state.Step == step))
+            if (step is DimStep.Continue or DimStep.Winner || read.Any(state => state.Step == step))
             {
                 continue;
             }
@@ -445,6 +462,24 @@ internal sealed class DimensionAlgorithmSettings
             int opposite = read.FindIndex(static state => state.Step == DimStep.Opposite);
             bool enabled = opposite >= 0 && read[opposite].Enabled;
             read.Insert(opposite >= 0 ? opposite + 1 : read.Count, new DimStepState(DimStep.Continue, enabled));
+        }
+
+        // Выбор победителя раньше снимал линию внутри Встречных. Включение то же, место — перед Дотягиванием.
+        int retired = read.FindIndex(static state => state.Step == DimStep.Opposite);
+        if (retired >= 0)
+        {
+            read[retired] = read[retired] with { Step = DimStep.Winner };
+        }
+
+        if (read.All(static state => state.Step != DimStep.Winner))
+        {
+            int extend = read.FindIndex(static state => state.Step == DimStep.Extend);
+            read.Insert(extend >= 0 ? extend : read.Count, new DimStepState(DimStep.Winner, Enabled: true));
+        }
+
+        if (order < WinnerBeforeExtendVersion)
+        {
+            MoveWinnerBeforeExtend(read);
         }
 
         // Группа комнаты всегда перед планом. Старый файл без Граней стен ставит их сразу за комнатой.

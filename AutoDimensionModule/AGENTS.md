@@ -8,8 +8,8 @@
 |------|-------------|
 | Оркестрация | `PlanDimensionCoordinator` (CutZ; типы H/V из `AutoDimension.xml`, столбик под этапами в Settings) |
 | Периметр | `PerimeterElementFinder` → `PerimeterFacadePack` → `PerimeterContour` → offset / outer face |
-| Помещения | `RoomBoundaryPipeline`: 03 Сегменты помещений → 04 Отсев линий → 05 Склейка в помещение → 06 Сдвиг в помещение → 07 Грани стен → 08 Слияние попутных → 09 Вложение попутных → 10 Вложение встречных → 11 Продолжение вдоль → 12 Дотягивание концов → [Id](../Docs/AutoDimension-Rooms.md#привязка-id) → 13 Дубли граней; в группе переставляются `04`–`06` и `07`–`12`. Правка конвейера — в той же правке таблица [жизненного цикла `DimLine`](../Docs/AutoDimension-Rooms.md#жизненный-цикл-dimline) |
-| Плотность references | `DimensionReferenceDensity.PerMetre` (формула) + `DimensionReferenceCounter.Count` (число граней линии); сейчас счёт 10 Вложение встречных и порядок в `DimensionPlacement`, для других этапов — тот же метод |
+| Помещения | `RoomBoundaryPipeline`: 03 Сегменты помещений → 04 Отсев линий → 05 Склейка в помещение → 06 Сдвиг в помещение → 07 Грани стен → 08 Слияние попутных → 09 Вложение попутных → 10 Продолжение вдоль → 11 Выбор победителя → 12 Дотягивание концов → [Id](../Docs/AutoDimension-Rooms.md#привязка-id) → 13 Дубли граней; в группе переставляются `04`–`06` и `07`–`12`. Правка конвейера — в той же правке таблица [жизненного цикла `DimLine`](../Docs/AutoDimension-Rooms.md#жизненный-цикл-dimline) |
+| Плотность references | `DimensionReferenceDensity.PerMetre` (формула) + `DimensionReferenceCounter.Count` (число граней линии); сейчас счёт 11 Выбор победителя и порядок в `DimensionPlacement`, для других этапов — тот же метод |
 | Размеры | `DimensionPlacement` + `PlanLineDimensioner.TryCreateDimension`; общая грань — у одной цепочки: `ReferenceLedger` ([отбор](../Docs/AutoDimension-Rooms.md#отбор-общей-грани)) |
 | Текст | `TextLayout/` (Classifier → Candidates → BatchLayout → Apply), `DimensionTextLayoutSession` |
 | Политика | `ExistingLinearDimensionPolicy` (locked/Grid оставить) |

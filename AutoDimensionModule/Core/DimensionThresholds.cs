@@ -134,7 +134,7 @@ internal static class DimensionThresholds
         Math.Max(InsulationMergePerpMm, RoomHoleMergePerpMm),
         Math.Max(BrickworkMergePerpMm, AuxiliaryMergePerpMm)) + SameRoomMergePerpExtraMm;
 
-    // |среднее| DimLineScore меньше доли — ничья, остаются обе.
+    // |среднее| DimLineScore меньше доли — ничья по трём, тогда то же для соотношения длин.
     public static double DimLineScoreTieShare { get; set; } = 0.05;
     // Ближе порога поперёк — одна ось посередине. Общее помещение — потолок ×2. Разный вес — порог вдвое.
     public static double ContinueCollinearPerpMm { get; set; } = 1000.0;

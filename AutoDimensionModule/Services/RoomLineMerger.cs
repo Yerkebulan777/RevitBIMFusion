@@ -224,7 +224,7 @@ internal static class RoomLineMerger
             : null;
     }
 
-    // 09 и 10: длинная перекрывает короткую с допуском CollinearGapMm, |Δperp| ≤ perpMaxMm,
+    // 09 и 11: длинная перекрывает короткую с допуском CollinearGapMm, |Δperp| ≤ perpMaxMm,
     // стены между не закрывают короткую. sameDirection — нормали в одну сторону, иначе друг на друга.
     internal static bool IsNestedSpan(
         MergeFrame pair,
@@ -273,7 +273,7 @@ internal static class RoomLineMerger
         return built with { WallGapMm = RoomHoleGridReach.AxisGapMm(built.Span, walls) };
     }
 
-    // minGapMm: 08 — MergeMinWallGapMm (зазор новой оси и запас сдвига). null — зазор не проверяется (11).
+    // minGapMm: 08 — MergeMinWallGapMm (зазор новой оси и запас сдвига). null — зазор не проверяется (10).
     // Встречные нормали — нормаль сдвига в сторону большего WallGapMm, равенство — нормаль рамы.
     internal static DimLine? TryBuildAwayFromWall(
         MergeFrame pair, double perpOffset, IReadOnlyList<RoomHoleGridReach.Axis> walls, double? minGapMm)

@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Services;
 
 // До оси строго перпендикулярной цели. Стена в пределе важнее Grid; ровно порог берётся.
 // Одна стена гасит Grid другого конца. Квадрат ElementId — на оси цели, не на конце.
-// Вложение попутных и вложение встречных: параллельные стены между линиями закрывают короткую.
+// Вложение попутных и выбор победителя: параллельные стены между линиями закрывают короткую.
 internal static class RoomHoleGridReach
 {
     // |DotProduct| < AlmostEqualTolerance.
@@ -136,7 +136,7 @@ internal static class RoomHoleGridReach
         => ShortIsPastParallelWall(frame, itemAlongMin, itemAlongMax, itemPerp, walls)
             || (sameLength && ShortIsPastParallelWall(item, frameAlongMin, frameAlongMax, framePerp, walls));
 
-    // Вложение попутных и вложение встречных: параллельные стены между линиями вместе закрывают короткую.
+    // Вложение попутных и выбор победителя: параллельные стены между линиями вместе закрывают короткую.
     // Зазор между стенами и выступ торца — не больше CollinearGapMm. Ось стены ближе короткой.
     internal static bool ShortIsPastParallelWall(
         RoomLineCornerJoin.AxisSpan longer,
