@@ -281,8 +281,10 @@ internal sealed class DimensionAlgorithmSettings
         }
     }
 
-    // 4 — Дотягивание концов последнее в группе плана; 3 — оно и Слияние попутных поменялись местами; 2 — Слияние попутных до Встречных. Нет Order — ещё старше.
-    private const int StepOrderVersion = 4;
+    // 5 — Встречные вложенные перед Продолжением вдоль; 4 — Дотягивание концов последнее в группе плана; 3 — оно и Слияние попутных поменялись местами; 2 — Слияние попутных до Встречных. Нет Order — ещё старше.
+    private const int StepOrderVersion = 5;
+
+    private const int ExtendLastVersion = 4;
 
     private const int SwapExtendAndCrossMergeVersion = 3;
 
@@ -322,6 +324,19 @@ internal sealed class DimensionAlgorithmSettings
         DimStepState moved = steps[extend];
         steps[extend] = steps[cross];
         steps[cross] = moved;
+    }
+
+    // Старый файл держал Продолжение вдоль раньше Встречных: один раз меняем местами.
+    private static void SwapOppositeBeforeContinue(List<DimStepState> steps)
+    {
+        int continueIndex = steps.FindIndex(static state => state.Step == DimStep.Continue);
+        int opposite = steps.FindIndex(static state => state.Step == DimStep.Opposite);
+        if (continueIndex < 0 || opposite < 0 || opposite < continueIndex)
+        {
+            return;
+        }
+
+        (steps[continueIndex], steps[opposite]) = (steps[opposite], steps[continueIndex]);
     }
 
     // Старый файл держал Дотягивание концов раньше конца группы плана: один раз ставим последним.
@@ -410,17 +425,22 @@ internal sealed class DimensionAlgorithmSettings
             SwapExtendAndCrossMerge(read);
         }
 
-        // Продолжение вдоль раньше было началом Встречных: в старом файле встаёт сразу перед ними и берёт их включение.
-        if (read.All(static state => state.Step != DimStep.Continue))
+        if (order < ExtendLastVersion)
         {
-            int opposite = read.FindIndex(static state => state.Step == DimStep.Opposite);
-            bool enabled = opposite >= 0 && read[opposite].Enabled;
-            read.Insert(opposite >= 0 ? opposite : read.Count, new DimStepState(DimStep.Continue, enabled));
+            MoveExtendLast(read);
         }
 
         if (order < StepOrderVersion)
         {
-            MoveExtendLast(read);
+            SwapOppositeBeforeContinue(read);
+        }
+
+        // Продолжение вдоль раньше было началом Встречных: в старом файле без шага встаёт сразу за ними и берёт их включение.
+        if (read.All(static state => state.Step != DimStep.Continue))
+        {
+            int opposite = read.FindIndex(static state => state.Step == DimStep.Opposite);
+            bool enabled = opposite >= 0 && read[opposite].Enabled;
+            read.Insert(opposite >= 0 ? opposite + 1 : read.Count, new DimStepState(DimStep.Continue, enabled));
         }
 
         // Группа комнаты всегда перед планом.

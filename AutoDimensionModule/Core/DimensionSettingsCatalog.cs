@@ -13,8 +13,8 @@ internal enum DimStep
     Offset = 6,
     CrossMerge = 7,
     Nested = 8,
-    Continue = 9,
-    Opposite = 10,
+    Opposite = 9,
+    Continue = 10,
     Extend = 11,
     Dimensions = 14,
     Text = 15,
@@ -61,8 +61,8 @@ internal static class DimensionSettingsCatalog
     [
         DimStep.CrossMerge,
         DimStep.Nested,
-        DimStep.Continue,
         DimStep.Opposite,
+        DimStep.Continue,
         DimStep.Extend,
     ];
 
@@ -173,7 +173,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.SameRoomMergePerpExtraMm), "Δperp: одно помещение", Mm, [DimStep.CrossMerge], "Добавка к поперечному допуску, если у пары есть общее помещение."),
         new(nameof(DimensionThresholds.MergeMinWallGapMm), "Min зазор до стены склейки", Mm, [DimStep.CrossMerge], "Слияние попутных: пара склеивается, только если зазор до стены новой линии не меньше порога."),
 
-        // 08 Nested, 09 Continue, 10 Opposite
+        // 08 Nested, 09 Opposite, 10 Continue
         new(nameof(DimensionThresholds.DimLineScoreTieShare), "Ничья по среднему", Share, [DimStep.Opposite], "Среднее трёх параметров. Меньше порога — остаются обе.") { Max = 1 },
         new(nameof(DimensionThresholds.ContinueCollinearPerpMm), "Δperp продолжения прямой", Mm, [DimStep.Continue], "Ближе порога поперёк. Общее помещение — порог ×2. Нормали в одну сторону — одна ось посередине. Встречные нормали — тоже одна ось посередине."),
         new(nameof(DimensionThresholds.FilterPairMaxPerpMm), "Max Δperp вложенной", Mm, [DimStep.Nested, DimStep.Opposite], "Зазор вдоль нормали сдвига между длинной и вложенной. На встречных нормали смотрят друг на друга. Без общего элемента порог втрое меньше."),

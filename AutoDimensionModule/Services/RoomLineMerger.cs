@@ -221,7 +221,7 @@ internal static class RoomLineMerger
             : null;
     }
 
-    // 08 и 10: длинная перекрывает короткую с допуском CollinearGapMm, |Δperp| ≤ perpMaxMm,
+    // 08 и 09: длинная перекрывает короткую с допуском CollinearGapMm, |Δperp| ≤ perpMaxMm,
     // стены между не закрывают короткую. sameDirection — нормали в одну сторону, иначе друг на друга.
     internal static bool IsNestedSpan(
         MergeFrame pair,
