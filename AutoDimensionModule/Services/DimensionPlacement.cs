@@ -30,6 +30,9 @@ internal static class DimensionPlacement
         public bool Gives { get; init; }
 
         public double Density { get; init; }
+
+        // Id линии без грани в размере и причина. Пусто у счётчика references.
+        public Dictionary<long, string> Miss { get; init; } = [];
     }
 
     // Candidates[i].RequestIndex == i: периметр, затем помещения.
@@ -76,6 +79,7 @@ internal static class DimensionPlacement
             DimensionPlacementRequest request = batch.Requests[placement.RequestIndex];
             bool[] keep = Kept(batch, placement, landed);
             List<Reference> references = [.. placement.Faces.Where((_, k) => keep[k]).Select(static face => face.Reference)];
+            string miss = MissText(placement, keep);
             if (PlanLineDimensioner.TryCreateDimension(view, request.DimensionLine, references, request.Type) is Dimension dimension)
             {
                 if (owns[placement.RequestIndex])
@@ -87,7 +91,11 @@ internal static class DimensionPlacement
 
                 layout.Remember(dimension, request.Layout);
                 created.Add((request.Source, dimension));
-                DimLineJournal.NoteDimension(request.Source, ElementIdHelper.GetRaw(dimension.Id));
+                DimLineJournal.NoteDimension(request.Source, ElementIdHelper.GetRaw(dimension.Id), miss);
+            }
+            else if (request.Source.TraceId != 0)
+            {
+                DimLineJournal.Note(DimLineJournal.Dimensions, "#" + request.Source.TraceId + " nodim" + miss);
             }
         }
 
@@ -150,7 +158,12 @@ internal static class DimensionPlacement
         => [.. batch.Candidates.Select(candidate =>
         {
             DimensionPlacementRequest request = batch.Requests[candidate.RequestIndex];
-            return candidate with { Faces = PlanLineDimensioner.CollectReferences(view, request.Line, request.Ids, cache) };
+            var miss = new Dictionary<long, string>();
+            return candidate with
+            {
+                Faces = PlanLineDimensioner.CollectReferences(view, request.Line, request.Ids, cache, miss),
+                Miss = miss,
+            };
         })];
 
     // Общая грань — у одной цепочки (ReferenceLedger). Факты — как у шага 16 Анализ, подписи — шириной рамки раскладки.
@@ -213,6 +226,35 @@ internal static class DimensionPlacement
         }
 
         return keep;
+    }
+
+    // Грань не дошла до NewDimension. ledger — отдана другой цепочке и там встала.
+    private static string MissText(PlacementCandidate placement, bool[] keep)
+    {
+        var parts = new SortedDictionary<long, string>(placement.Miss);
+        var keptHosts = new HashSet<long>();
+        for (int index = 0; index < placement.Faces.Count; index++)
+        {
+            long hostId = placement.Faces[index].HostId;
+            if (hostId == 0)
+            {
+                continue;
+            }
+
+            if (keep[index])
+            {
+                _ = keptHosts.Add(hostId);
+                _ = parts.Remove(hostId);
+            }
+            else if (placement.Owners[index] is not null && !keptHosts.Contains(hostId) && !parts.ContainsKey(hostId))
+            {
+                parts[hostId] = "ledger";
+            }
+        }
+
+        return parts.Count == 0
+            ? string.Empty
+            : " miss " + string.Join(" ", parts.Select(static pair => pair.Key + "=" + pair.Value));
     }
 
     // Leave-one-out снял одну грань: какие именно дошли — по стабильной ссылке.

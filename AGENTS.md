@@ -60,3 +60,17 @@ Revit add-in 2019–2026: экспорт, WorkerBridge, авторазмеры. 
 - Переименование — только `rename`, не find-and-replace.
 - Ресурсы: `gitnexus://repo/RevitBIMFusion/{context,clusters,processes,process/{name}}`.
 <!-- gitnexus:end -->
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues for Yerkebulan777/RevitBIMFusion. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Five default roles: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: root `CONTEXT.md` and `docs/adr/`. See `docs/agents/domain.md`.

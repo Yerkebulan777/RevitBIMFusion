@@ -111,6 +111,9 @@ public static class PlanDimensionCoordinator
         (List<DimLine> roomLines, perimeterLines) = DimensionRunProfile.Time(
             "RoomBoundaryPipeline",
             () => RoomBoundaryPipeline.Build(view, hosts, algorithm, perimeterLines, geometry));
+        (roomLines, perimeterLines) = DimensionRunProfile.Time(
+            "DupRef",
+            () => SharedReferenceDuplicateStage.Mark(view, roomLines, perimeterLines, geometry));
         if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
             {
                 DimLineJournal.Draw(doc, view, roomLines);

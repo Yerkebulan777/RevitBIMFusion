@@ -142,8 +142,9 @@ internal static class PerimeterContour
     {
         var lines = new List<DimLine>(edges.Count);
         var probe = new RoomBoundaryElementProbe.Probe(hosts);
+        var pending = new List<(int Index, string Kind, IReadOnlyList<long> Ids)>();
 
-        foreach ((WallContourEdge edge, XYZ outward, IReadOnlyList<long> layerIds) in edges)
+        foreach ((WallContourEdge edge, XYZ outward, IReadOnlyList<long> layerIds, IReadOnlyList<long> behind) in edges)
         {
             if (!IsParallelToWall(edge))
             {
@@ -153,11 +154,31 @@ internal static class PerimeterContour
             if (TryCreateLine(edge.Start, edge.End, elevation, shortCurveTolerance, out Line? line))
             {
                 RoomLineCornerJoin.AxisSpan span = SpanOf(edge.Start, edge.End, outward);
-                lines.Add(ToDimLine(line!, span, edge, layerIds, view, probe));
+                (DimLine dimLine, long[] probeSkip) = ToDimLine(line!, span, edge, layerIds, behind, view, probe);
+                lines.Add(dimLine);
+                if (behind.Count > 0)
+                {
+                    pending.Add((lines.Count - 1, "behind", behind));
+                }
+
+                if (probeSkip.Length > 0)
+                {
+                    pending.Add((lines.Count - 1, "probe-skip", probeSkip));
+                }
             }
         }
 
         AdoptCornerIds(lines, probe, view, elevation);
+        foreach ((int index, string kind, IReadOnlyList<long> ids) in pending)
+        {
+            DimLine noted = lines[index];
+            long[] left = [.. ids.Where(id => !noted.Adopted.ContainsKey(id))];
+            if (left.Length > 0)
+            {
+                DimLineJournal.Note(DimLineStyles.Contour, "#" + noted.TraceId + " " + kind + " " + string.Join(",", left));
+            }
+        }
+
         return lines;
     }
 
@@ -233,11 +254,12 @@ internal static class PerimeterContour
     }
 
     // Те же части хорды, что у помещения. Уникальные Id — Adopted. SourceId остаётся хостом, если его вес не хуже.
-    private static DimLine ToDimLine(
+    private static (DimLine Line, long[] ProbeSkip) ToDimLine(
         Line line,
         RoomLineCornerJoin.AxisSpan span,
         WallContourEdge edge,
         IReadOnlyList<long> layerIds,
+        IReadOnlyList<long> behind,
         View view,
         RoomBoundaryElementProbe.Probe probe)
     {
@@ -253,7 +275,8 @@ internal static class PerimeterContour
             }
         }
 
-        foreach ((XYZ _, XYZ _, ElementId id) in probe.Pieces(line.GetEndPoint(0), line.GetEndPoint(1)))
+        List<(XYZ Start, XYZ End, ElementId Id)> pieces = probe.Pieces(line.GetEndPoint(0), line.GetEndPoint(1));
+        foreach ((XYZ _, XYZ _, ElementId id) in pieces)
         {
             if (id != ElementId.InvalidElementId)
             {
@@ -261,7 +284,21 @@ internal static class PerimeterContour
             }
         }
 
-        return new DimLine(
+        var seen = new HashSet<long>(behind);
+        var skip = new SortedSet<long>();
+        foreach ((XYZ start, XYZ end, _) in pieces)
+        {
+            foreach (ElementId id in probe.Intersecting((start + end) * 0.5, [start, end]))
+            {
+                long raw = ElementIdHelper.GetRaw(id);
+                if (raw != 0 && !adopted.ContainsKey(raw) && seen.Add(raw))
+                {
+                    _ = skip.Add(raw);
+                }
+            }
+        }
+
+        return (new DimLine(
             span.Direction,
             span.ShiftNormal,
             span.AlongMin,
@@ -274,7 +311,7 @@ internal static class PerimeterContour
             Adopted = adopted,
             DimensionElementIds = [.. adopted.Keys.OrderBy(static raw => raw)],
             TraceId = DimLineJournal.NextId(),
-        }.WithBoundaryWeight(view);
+        }.WithBoundaryWeight(view), [.. skip]);
 
         void Take(long raw, string reason)
         {

@@ -14,6 +14,9 @@ internal static class PlanLineDimensioner
 {
     private const double Epsilon = 1e-9;
     private const int NewDimensionAttempts = 3;
+    private const int RejectZ = 1;
+    private const int RejectClip = 2;
+    private const int RejectCoplanar = 4;
 
     private static readonly ILogger _logger = CommonUtils.Logging.LoggerFactory.CreateLogger(nameof(PlanLineDimensioner));
 
@@ -79,7 +82,13 @@ internal static class PlanLineDimensioner
     }
 
     // Тот же набор идёт в NewDimension и в счёт DimLineScore.
-    internal static List<PickedFace> CollectReferences(View view, Line line, IReadOnlyList<long> elementIds, GeometryCache cache)
+    // miss — Id линии, у которого не осталось грани: gone, level, skip, curtain, skew, grid, z, clip, coplanar, noface, near, ends.
+    internal static List<PickedFace> CollectReferences(
+        View view,
+        Line line,
+        IReadOnlyList<long> elementIds,
+        GeometryCache cache,
+        Dictionary<long, string>? miss = null)
     {
         if (elementIds is null || elementIds.Count == 0)
         {
@@ -87,6 +96,7 @@ internal static class PlanLineDimensioner
         }
 
         var faces = new List<(PickedFace Face, DimensionFacePick Pick)>();
+        var rawOfFace = miss is null ? null : new List<long>();
 
         foreach (long rawId in elementIds)
         {
@@ -95,25 +105,78 @@ internal static class PlanLineDimensioner
                 continue;
             }
 
-            ElementId elementId = ElementIdHelper.Create(rawId);
-            Element? element = view.Document.GetElement(elementId);
-            if (element is null)
+            int before = faces.Count;
+            string? skip = Witness(view, line, cache, rawId, faces);
+            if (faces.Count == before)
             {
-                continue;
+                if (miss is not null && skip is not null)
+                {
+                    miss[rawId] = skip;
+                }
             }
-
-            if (element is Wall wall && IsOnPlanLevel(wall, view))
+            else if (rawOfFace is not null)
             {
-                AppendWitnesses(wall, line, cache, faces);
-            }
-            else if (element is Grid grid)
-            {
-                AppendGrid(grid, line, view, faces);
+                while (rawOfFace.Count < faces.Count)
+                {
+                    rawOfFace.Add(rawId);
+                }
             }
         }
 
         IReadOnlyList<DimensionFacePick> picks = [.. faces.Select(item => item.Pick)];
-        return [.. DimensionFacePick.Select(picks, DimensionThresholds.NearbyParallelFaceMm).Select(index => faces[index].Face)];
+        string?[]? dropped = miss is null ? null : new string?[faces.Count];
+        IReadOnlyList<int> kept = DimensionFacePick.Select(picks, DimensionThresholds.NearbyParallelFaceMm, dropped);
+        if (miss is not null && rawOfFace is not null)
+        {
+            var keptHosts = new HashSet<long>();
+            foreach (int index in kept)
+            {
+                _ = keptHosts.Add(rawOfFace[index]);
+            }
+
+            for (int index = 0; index < rawOfFace.Count; index++)
+            {
+                long rawId = rawOfFace[index];
+                if (keptHosts.Contains(rawId))
+                {
+                    continue;
+                }
+
+                string reason = dropped![index]!;
+                if (!miss.TryGetValue(rawId, out string? previous) || (reason == "ends" && previous != "ends"))
+                {
+                    miss[rawId] = reason;
+                }
+            }
+        }
+
+        return [.. kept.Select(index => faces[index].Face)];
+    }
+
+    private static string? Witness(
+        View view,
+        Line line,
+        GeometryCache cache,
+        long rawId,
+        List<(PickedFace Face, DimensionFacePick Pick)> faces)
+    {
+        Element? element = view.Document.GetElement(ElementIdHelper.Create(rawId));
+        if (element is null)
+        {
+            return "gone";
+        }
+
+        if (element is Wall wall)
+        {
+            return IsOnPlanLevel(wall, view) ? AppendWitnesses(wall, line, cache, faces) : "level";
+        }
+
+        if (element is Grid grid)
+        {
+            return AppendGrid(grid, line, view, faces) ? null : "grid";
+        }
+
+        return "skip";
     }
 
     // Меньше двух references — размера нет.
@@ -225,7 +288,8 @@ internal static class PlanLineDimensioner
         }
     }
 
-    private static void AppendWitnesses(
+    // null — грань добавлена. Иначе почему стена не дала ни одной.
+    private static string? AppendWitnesses(
         Wall wall,
         Line line,
         GeometryCache cache,
@@ -233,7 +297,7 @@ internal static class PlanLineDimensioner
     {
         if (BoundaryWeightResolver.IsCurtain(wall))
         {
-            return;
+            return "curtain";
         }
 
         // Непрямая стена — свидетель без классификации оси.
@@ -243,17 +307,36 @@ internal static class PlanLineDimensioner
             LineDimensionWitnessKind kind = LineDimensionWitness.Classify(line.Direction, locationLine.Direction);
             if (kind == LineDimensionWitnessKind.Skew)
             {
-                return;
+                return "skew";
             }
 
             host = LineDimensionWitness.Host(kind);
         }
 
-        AppendWallFaces(wall, host, line.Direction, line, cache, faces);
+        int flags = 0;
+        int before = faces.Count;
+        AppendWallFaces(wall, host, line.Direction, line, cache, faces, ref flags);
+        if (faces.Count > before)
+        {
+            return null;
+        }
+
+        if ((flags & RejectCoplanar) != 0)
+        {
+            return "coplanar";
+        }
+
+        if ((flags & RejectClip) != 0)
+        {
+            return "clip";
+        }
+
+        return (flags & RejectZ) != 0 ? "z" : "noface";
     }
 
     // Ось перпендикулярна размерной линии. Положение вдоль — как у грани, в тех же целых мм.
-    private static void AppendGrid(
+    // false — ось не перпендикулярна, без ссылки или вне полосы.
+    private static bool AppendGrid(
         Grid grid,
         Line line,
         View view,
@@ -265,7 +348,7 @@ internal static class PlanLineDimensioner
             || LineDimensionWitness.Classify(line.Direction, axis.Direction) != LineDimensionWitnessKind.Crossing
             || !TryGridReference(grid, view, out Reference reference))
         {
-            return;
+            return false;
         }
 
         XYZ origin = line.GetEndPoint(0);
@@ -286,7 +369,7 @@ internal static class PlanLineDimensioner
                 clipLength,
                 UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetMm)))
         {
-            return;
+            return false;
         }
 
         long gridId = ElementIdHelper.GetRaw(grid.Id);
@@ -298,6 +381,7 @@ internal static class PlanLineDimensioner
                 Along: UnitManager.FootToWholeMm(DimensionFaceClip.AlongForPick(alongMin, alongMax, clipLength)),
                 HostId: gridId,
                 IsGrid: true)));
+        return true;
 
         void Accumulate(XYZ corner)
         {
@@ -354,7 +438,8 @@ internal static class PlanLineDimensioner
         XYZ targetNormal,
         Line clipTo,
         GeometryCache cache,
-        List<(PickedFace Face, DimensionFacePick Pick)> faces)
+        List<(PickedFace Face, DimensionFacePick Pick)> faces,
+        ref int flags)
     {
         if (targetNormal.IsZeroLength())
         {
@@ -365,7 +450,7 @@ internal static class PlanLineDimensioner
         var planes = new List<(XYZ Origin, XYZ Normal)>();
         foreach (CachedFace face in cache.SideFaces(wall).Concat(cache.SolidFaces(wall)))
         {
-            TryAddCachedFace(face, host, normal, clipTo, planes, faces);
+            TryAddCachedFace(face, host, normal, clipTo, planes, faces, ref flags);
         }
     }
 
@@ -425,13 +510,18 @@ internal static class PlanLineDimensioner
         XYZ normal,
         Line clipTo,
         List<(XYZ Origin, XYZ Normal)> planes,
-        List<(PickedFace Face, DimensionFacePick Pick)> faces)
+        List<(PickedFace Face, DimensionFacePick Pick)> faces,
+        ref int flags)
     {
         double cutZ = PlanDimensionSettings.CutZ;
-        if (!VectorHelper.IsParallel(face.Normal, normal)
-            || face.ZMax < cutZ - Epsilon
-            || face.ZMin > cutZ + Epsilon)
+        if (!VectorHelper.IsParallel(face.Normal, normal))
         {
+            return;
+        }
+
+        if (face.ZMax < cutZ - Epsilon || face.ZMin > cutZ + Epsilon)
+        {
+            flags |= RejectZ;
             return;
         }
 
@@ -453,9 +543,15 @@ internal static class PlanLineDimensioner
                 perpMin,
                 perpMax,
                 clipLength,
-                UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetMm))
-            || IsCoplanarAdded(planes, face.Center))
+                UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetMm)))
         {
+            flags |= RejectClip;
+            return;
+        }
+
+        if (IsCoplanarAdded(planes, face.Center))
+        {
+            flags |= RejectCoplanar;
             return;
         }
 

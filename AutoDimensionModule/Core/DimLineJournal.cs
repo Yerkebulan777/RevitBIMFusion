@@ -72,7 +72,7 @@ internal static class DimLineJournal
 
     internal static void Note(string section, string line) => _log.Add((section, line));
 
-    internal static void NoteDimension(DimLine line, long dimensionId)
+    internal static void NoteDimension(DimLine line, long dimensionId, string miss)
     {
         if (line.TraceId == 0)
         {
@@ -80,7 +80,7 @@ internal static class DimLineJournal
         }
 
         string hosts = Hosts(line);
-        _log.Add((Dimensions, "#" + line.TraceId + " dimension=" + dimensionId + (hosts.Length == 0 ? string.Empty : " " + hosts)));
+        _log.Add((Dimensions, "#" + line.TraceId + " dimension=" + dimensionId + (hosts.Length == 0 ? string.Empty : " " + hosts) + miss));
     }
 
     // Стены, чьи грани реально идут в размер. Свой Id перекрывает подпись принятого.
@@ -329,6 +329,11 @@ internal static class DimLineJournal
             text += " witnesses=" + string.Join(",", line.DimensionElementIds);
         }
 
+        if (line.DuplicateFaces > 0)
+        {
+            text += " dup=" + line.DuplicateFaces;
+        }
+
         return text;
     }
 
@@ -351,6 +356,11 @@ internal static class DimLineJournal
         if (previous.Weight != line.Weight)
         {
             parts.Add(previous.Weight + "→" + line.Weight);
+        }
+
+        if (previous.DuplicateFaces != line.DuplicateFaces)
+        {
+            parts.Add("dup=" + line.DuplicateFaces);
         }
 
         return string.Join(" ", parts);

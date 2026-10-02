@@ -18,7 +18,11 @@ internal static class PerimeterEdgeOuterFace
     // Знак решается большинством.
     private const int MaxOutwardSamples = 16;
 
-    internal readonly record struct OuterEdge(WallContourEdge Edge, XYZ Outward, IReadOnlyList<long> LayerIds);
+    internal readonly record struct OuterEdge(
+        WallContourEdge Edge,
+        XYZ Outward,
+        IReadOnlyList<long> LayerIds,
+        IReadOnlyList<long> Behind);
 
     private readonly record struct OutwardSide(GridFloodFill? Grid, double Reach, XYZ Centroid);
 
@@ -82,28 +86,31 @@ internal static class PerimeterEdgeOuterFace
         double length = delta.GetLength();
         if (length <= Tolerance)
         {
-            return new OuterEdge(edge, XYZ.Zero, []);
+            return new OuterEdge(edge, XYZ.Zero, [], []);
         }
 
         XYZ direction = delta / length;
         XYZ perpendicular = XYZ.BasisZ.CrossProduct(direction);
         XYZ outward = ResolveOutward(edge.Start, edge.End, perpendicular, side);
-        List<PackLayer> pack = DropBehindBearing(
-            [.. walls.Where(wall =>
+        List<PackLayer> overlapping =
+        [
+            .. walls.Where(wall =>
                 VectorHelper.IsParallel(direction, wall.Direction)
-                && Overlaps(edge.Start, edge.End, direction, wall, maxPerpendicularGap))],
-            edge.Start,
-            outward);
+                && Overlaps(edge.Start, edge.End, direction, wall, maxPerpendicularGap)),
+        ];
+        List<PackLayer> pack = DropBehindBearing(overlapping, edge.Start, outward);
 
         // Пробник видит только ближайший слой: остальные Id стороны — отсюда.
         long[] layerIds = [.. pack.Select(static wall => wall.Id).Distinct()];
+        var kept = new HashSet<long>(layerIds);
+        long[] behind = [.. overlapping.Select(static wall => wall.Id).Where(id => !kept.Contains(id)).Distinct()];
         if (OuterFaceShift(edge.Start, outward, pack.Where(static wall => wall.IsFace)) is not double shift)
         {
-            return new OuterEdge(edge, outward, layerIds);
+            return new OuterEdge(edge, outward, layerIds, behind);
         }
 
         XYZ offset = outward * shift;
-        return new OuterEdge(edge with { Start = edge.Start + offset, End = edge.End + offset }, outward, layerIds);
+        return new OuterEdge(edge with { Start = edge.Start + offset, End = edge.End + offset }, outward, layerIds, behind);
     }
 
     // Самая наружная толстая стена оставляет себя и слои снаружи; всё глубже в здании отбрасывается.

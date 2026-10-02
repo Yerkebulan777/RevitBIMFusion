@@ -38,6 +38,9 @@ internal sealed record DimLine(
     // Номер в логе прогона. Склейка линий получает новый; родителей помнит DimLineJournal.
     public int TraceId { get; init; }
 
+    // Грани размера, которые есть ещё у линии с общим BoundaryElementId. Шаг 12, в логе dup=.
+    internal int DuplicateFaces { get; init; }
+
     internal double Length => AlongMax - AlongMin;
 
     internal bool IsPerimeter => Rooms.Count == 0;

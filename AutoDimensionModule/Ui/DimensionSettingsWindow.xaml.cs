@@ -86,6 +86,7 @@ public partial class DimensionSettingsWindow : Window
             string section = DimensionSettingsCatalog.IsRoomStep(state.Step) ? RoomSection : PlanSection;
             _steps.Add(new StepRow(state.Step, section) { Enabled = state.Enabled, Shown = settings.Shown[state.Step] });
         }
+        AddFixed(DimStep.DupRef, DimensionsSection, settings);
         AddFixed(DimStep.Dimensions, DimensionsSection, settings);
         AddFixed(DimStep.Text, DimensionsSection, settings);
         _steps.Add(new StepRow(DimStep.Analysis, DimensionsSection) { Enabled = settings.AnalysisEnabled });

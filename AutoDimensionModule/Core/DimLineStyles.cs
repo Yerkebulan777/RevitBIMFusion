@@ -18,6 +18,7 @@ public static class DimLineStyles
     public const string Opposite = "09 DIM Opposite";
     public const string Continue = "10 DIM Continue";
     public const string Extend = "11 DIM Extend";
+    public const string DupRef = "12 DIM DupRef";
     public const string Text = "15 DIM Text";
 
     internal static readonly string[] LineSnapshots =
@@ -33,6 +34,7 @@ public static class DimLineStyles
         Opposite,
         Continue,
         Extend,
+        DupRef,
     ];
 
     public static readonly string[] All = [.. LineSnapshots, Text];
@@ -112,6 +114,7 @@ public static class DimLineStyles
             DimStep.CrossMerge => CrossMerge,
             DimStep.Nested => Nested,
             DimStep.Extend => Extend,
+            DimStep.DupRef => DupRef,
             DimStep.Continue => Continue,
             DimStep.Opposite => Opposite,
             DimStep.Text => Text,
@@ -128,6 +131,7 @@ public static class DimLineStyles
             RoomMerge => new Color(0, 110, 0),
             Offset => new Color(230, 120, 0),
             Extend => new Color(140, 40, 190),
+            DupRef => new Color(40, 90, 140),
             Continue => new Color(110, 70, 20),
             CrossMerge => new Color(190, 0, 120),
             Opposite => new Color(160, 150, 0),
