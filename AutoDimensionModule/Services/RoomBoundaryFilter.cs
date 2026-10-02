@@ -81,7 +81,7 @@ internal static class RoomBoundaryFilter
         int loser)
     {
         HashSet<ElementId> takenIds = facts[loser].Line.BoundaryElementIds;
-        facts[winner].Line = facts[winner].Line.WithAdoptedBoundaryElementIds(
+        facts[winner].Line = facts[winner].Line.WithAdopted(
             takenIds,
             DimLineLogText.OppositeWhy(facts[loser].Line.Rooms.Select(static room => ElementIdHelper.GetRaw(room.Id))));
         foreach (ElementId id in takenIds)

@@ -325,8 +325,7 @@ internal static class RoomLineMerger
             TraceId = DimLineJournal.NextId(frame.TraceId, item.TraceId),
             Chords = [.. frame.Chords, .. item.Chords],
             OwnBoundaryElementIds = [.. frame.OwnBoundaryElementIds.Union(item.OwnBoundaryElementIds)],
-            AdoptedBoundaryElementIds = DimLine.UnionAdoptedAndDimensionIds(lines),
-            AdoptedWhy = DimLine.UnionAdoptedWhy(lines),
+            Adopted = DimLine.UnionAdopted(lines),
         };
     }
 

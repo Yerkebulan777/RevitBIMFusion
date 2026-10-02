@@ -187,7 +187,7 @@ internal static class PerimeterContour
                 continue;
             }
 
-            DimLine adopted = lines[index].WithAdoptedBoundaryElementIds(cornerIds[index], "corner");
+            DimLine adopted = lines[index].WithAdopted(cornerIds[index], "corner");
             if (ReferenceEquals(adopted, lines[index]))
             {
                 continue;
@@ -241,8 +241,7 @@ internal static class PerimeterContour
     {
         long source = edge.Kind == WallContourEdgeKind.GapConnector ? 0 : edge.SourceId;
         // Перемычка разрыва своей стены не имеет.
-        var ids = new HashSet<ElementId>();
-        var why = new Dictionary<long, string>();
+        var adopted = new Dictionary<long, string>();
         if (source != 0)
         {
             Take(source, "contour");
@@ -270,21 +269,18 @@ internal static class PerimeterContour
         {
             Weight = BoundaryWeight.Auxiliary,
             HostId = source,
-            AdoptedBoundaryElementIds = [.. ids],
-            AdoptedWhy = why,
-            DimensionElementIds = [.. ids.Select(ElementIdHelper.GetRaw).OrderBy(static raw => raw)],
+            Adopted = adopted,
+            DimensionElementIds = [.. adopted.Keys.OrderBy(static raw => raw)],
             Geometry = line,
             TraceId = DimLineJournal.NextId(),
         }.WithBoundaryWeight(view);
 
         void Take(long raw, string reason)
         {
-            if (raw == 0 || !ids.Add(ElementIdHelper.Create(raw)))
+            if (raw != 0 && !adopted.ContainsKey(raw))
             {
-                return;
+                adopted.Add(raw, reason);
             }
-
-            why[raw] = reason;
         }
     }
 

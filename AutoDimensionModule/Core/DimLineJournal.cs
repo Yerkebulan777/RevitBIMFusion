@@ -87,7 +87,7 @@ internal static class DimLineJournal
         var parts = new List<string>();
         foreach (long id in RoomLineDimensionIdCollector.CollectBoundElementIds(line))
         {
-            line.AdoptedWhy.TryGetValue(id, out string? adopted);
+            line.Adopted.TryGetValue(id, out string? adopted);
             parts.Add(id + "=" + DimLineLogText.HostWhy(own.Contains(id), adopted));
         }
 

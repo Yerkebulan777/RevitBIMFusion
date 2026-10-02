@@ -107,7 +107,7 @@ internal static class RoomLineWallExtender
             return line;
         }
 
-        DimLine adopted = line.WithAdoptedBoundaryElementIds(elementIds, "reach");
+        DimLine adopted = line.WithAdopted(elementIds, "reach");
         return witnesses.Count == line.DimensionElementIds.Count
             ? adopted
             : adopted with { DimensionElementIds = [.. witnesses] };

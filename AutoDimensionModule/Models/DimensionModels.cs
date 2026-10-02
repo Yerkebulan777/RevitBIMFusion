@@ -50,17 +50,15 @@ internal sealed record DimLine(
     // Id частей хорды. Их вес уже в Weight (проём знает только сбор), WithBoundaryWeight их не переразрешает.
     internal IReadOnlyList<ElementId> OwnBoundaryElementIds { get; init; } = [];
 
-    // Не свои: цели дотягивания, Id Встречных, пробник угла; у периметра — все.
-    internal IReadOnlyList<ElementId> AdoptedBoundaryElementIds { get; init; } = [];
+    // Принятый Id → причина для лога размера (`reach`, `corner`, `contour`, `probe`, `opposite`; пусто — «?»).
+    // Не свои: цели дотягивания, Id Встречных, пробник угла; у периметра — все. Порядок — порядок приёма.
+    internal IReadOnlyDictionary<long, string> Adopted { get; init; } = _emptyAdopted;
 
-    // Причина Adopted Id. В логе размера свой Id её перекрывает.
-    internal IReadOnlyDictionary<long, string> AdoptedWhy { get; init; } = _emptyAdoptedWhy;
-
-    internal static readonly IReadOnlyDictionary<long, string> _emptyAdoptedWhy = new Dictionary<long, string>();
+    private static readonly IReadOnlyDictionary<long, string> _emptyAdopted = new Dictionary<long, string>();
 
     internal HashSet<ElementId> BoundaryElementIds
         => [.. OwnBoundaryElementIds
-            .Concat(AdoptedBoundaryElementIds)
+            .Concat(Adopted.Keys.Select(ElementIdHelper.Create))
             .Where(static id => id != ElementId.InvalidElementId)];
 
     // Свои Id не переразрешаются. Комната начинает со своего веса, периметр — только с Id.
@@ -72,20 +70,14 @@ internal sealed record DimLine(
         BoundaryWeight best = Weight;
         long host = chosen ? HostId : 0;
         string why = chosen ? WeightWhy : string.Empty;
-        foreach (ElementId id in AdoptedBoundaryElementIds)
+        foreach (long raw in Adopted.Keys)
         {
-            if (id == ElementId.InvalidElementId)
+            if (!known.Add(raw))
             {
                 continue;
             }
 
-            long raw = ElementIdHelper.GetRaw(id);
-            if (raw == 0 || !known.Add(raw))
-            {
-                continue;
-            }
-
-            (BoundaryWeight weight, string reason) = BoundaryWeightResolver.ResolveWithWhy(view.Document.GetElement(id), view);
+            (BoundaryWeight weight, string reason) = BoundaryWeightResolver.ResolveWithWhy(view.Document.GetElement(ElementIdHelper.Create(raw)), view);
             BoundaryWeight combined = chosen ? best.Combine(weight) : weight;
             if (!chosen || combined != best
                 || (weight == best && (host == 0 || raw == HostId || (host != HostId && raw < host))))
@@ -118,79 +110,42 @@ internal sealed record DimLine(
         return UnitManager.FootToWholeMm(Math.Abs(projected - frame.PerpOffset));
     }
 
-    internal DimLine WithAdoptedBoundaryElementIds(HashSet<ElementId> otherIds, string why)
+    // Свои и уже принятые Id не дописываются.
+    internal DimLine WithAdopted(IEnumerable<ElementId> ids, string why)
     {
-        HashSet<ElementId> own = BoundaryElementIds;
-        var adopted = new List<ElementId>(AdoptedBoundaryElementIds);
-        Dictionary<long, string>? reasons = null;
-        foreach (ElementId id in otherIds)
+        HashSet<ElementId> known = BoundaryElementIds;
+        Dictionary<long, string>? adopted = null;
+        foreach (ElementId id in ids)
         {
-            if (!own.Add(id))
+            if (Accepts(id) && known.Add(id))
             {
-                continue;
+                adopted ??= Adopted.ToDictionary(static pair => pair.Key, static pair => pair.Value);
+                adopted[ElementIdHelper.GetRaw(id)] = why;
             }
-
-            adopted.Add(id);
-            if (reasons is null)
-            {
-                reasons = new Dictionary<long, string>();
-                foreach (KeyValuePair<long, string> pair in AdoptedWhy)
-                {
-                    reasons.Add(pair.Key, pair.Value);
-                }
-            }
-
-            reasons[ElementIdHelper.GetRaw(id)] = why;
         }
 
-        return reasons is null
-            ? this
-            : this with { AdoptedBoundaryElementIds = adopted, AdoptedWhy = reasons };
+        return adopted is null ? this : this with { Adopted = adopted };
     }
 
-    // Склейка и Nested теряют init-поле, если его не перенести.
-    internal static IReadOnlyList<ElementId> UnionAdoptedBoundaryElementIds(IReadOnlyList<DimLine> lines)
-        => [.. lines.SelectMany(static line => line.AdoptedBoundaryElementIds).Distinct()];
-
-    // Привязки переживают склейку: Attach комнат читает их из принятых Id.
-    internal static IReadOnlyList<ElementId> UnionAdoptedAndDimensionIds(IReadOnlyList<DimLine> lines)
+    // Склейка: принятые обеих, первая подпись побеждает. Свидетели (привязки периметра, дотягивание)
+    // переживают склейку как принятые без причины: Attach комнат читает их отсюда.
+    internal static Dictionary<long, string> UnionAdopted(IReadOnlyList<DimLine> lines)
     {
-        List<ElementId> adopted = [.. UnionAdoptedBoundaryElementIds(lines)];
-        var known = new HashSet<ElementId>(adopted);
-        foreach (long raw in UnionDimensionElementIds(lines))
+        var adopted = new Dictionary<long, string>();
+        IEnumerable<KeyValuePair<long, string>> witnesses = UnionDimensionElementIds(lines)
+            .Select(static raw => new KeyValuePair<long, string>(raw, string.Empty));
+        foreach (KeyValuePair<long, string> pair in lines.SelectMany(static line => line.Adopted).Concat(witnesses))
         {
-            if (raw == 0)
+            if (pair.Key > 0 && !adopted.ContainsKey(pair.Key))
             {
-                continue;
-            }
-
-            ElementId id = ElementIdHelper.Create(raw);
-            if (known.Add(id))
-            {
-                adopted.Add(id);
+                adopted.Add(pair.Key, pair.Value);
             }
         }
 
         return adopted;
     }
 
-    // Первая подпись побеждает. Без причины в логе размера — «?».
-    internal static Dictionary<long, string> UnionAdoptedWhy(IReadOnlyList<DimLine> lines)
-    {
-        var why = new Dictionary<long, string>();
-        foreach (DimLine line in lines)
-        {
-            foreach (KeyValuePair<long, string> pair in line.AdoptedWhy)
-            {
-                if (!why.ContainsKey(pair.Key))
-                {
-                    why.Add(pair.Key, pair.Value);
-                }
-            }
-        }
-
-        return why;
-    }
+    private static bool Accepts(ElementId id) => ElementIdHelper.GetRaw(id) > 0;
 
     internal static long[] UnionDimensionElementIds(IReadOnlyList<DimLine> lines)
         => [.. lines.SelectMany(static line => line.DimensionElementIds).Distinct().OrderBy(static id => id)];
