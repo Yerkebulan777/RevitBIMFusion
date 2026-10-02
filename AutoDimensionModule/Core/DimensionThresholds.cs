@@ -21,7 +21,7 @@ internal static class DimensionThresholds
     public static double PerimeterContourGuideMinLengthMm { get; set; } = 1000.0;
     public static double ContourCollinearPerpMm { get; set; } = 500.0;
     // Along-gap склейки коллинеарных: периметр и комнаты.
-    public static double CollinearGapMm { get; set; } = 500.0;
+    public static double CollinearGapMm { get; set; } = 1000.0;
     public static double ContourRayMaxExtensionMm { get; set; } = 1500.0;
     public static double ContourFacadeExtendMaxMm { get; set; } = 5000.0;
     public static double ContourMinTurnSin { get; set; } = 0.5;

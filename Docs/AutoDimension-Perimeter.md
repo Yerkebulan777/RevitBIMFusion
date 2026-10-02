@@ -45,7 +45,7 @@
 |---|---|---|
 | Дуга | на контуре есть дуга | `WallContourCurveBoxer` ставит касательную или хорду |
 | Тонкий слой | толщина < `PerimeterContourGuideMinWidthMm` (30 мм), угол осей ≤ `ContourParallelToleranceDeg` (2°) | ось выравнивается по стене не тоньше 30 мм |
-| Слияние осей | поперёк ≤ `ContourCollinearPerpMm` (500 мм) и вдоль ≤ `CollinearGapMm` (500 мм) | участки становятся одной осью |
+| Слияние осей | поперёк ≤ `ContourCollinearPerpMm` (500 мм) и вдоль ≤ `CollinearGapMm` (1000 мм) | участки становятся одной осью |
 | Угол | \|sin поворота\| ≥ `ContourMinTurnSin` (0,5) | лучи смежных сторон, вылет до `ContourRayMaxExtensionMm` (1500 мм) |
 | Короткий участок | угол к более длинной почти параллельной оси ≤ `ContourParallelStubMaxDeg` (10°) и \|Δperp\| ≤ 500 мм | участок снимается |
 | Дыра в контуре | контур разомкнулся | сначала вылет до `ContourFacadeExtendMaxMm` (5000 мм) по стенам стороны, затем до 1500 мм по оставшимся участкам |

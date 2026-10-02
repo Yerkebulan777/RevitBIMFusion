@@ -1,3 +1,4 @@
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Services;
 using RevitUtils.Helpers;
 using Xunit;
@@ -350,11 +351,11 @@ public class RoomHoleGridReachTests
     [Fact]
     public void EqualLengthBlocksWhenEitherLineIsPastTheWall()
     {
-        // Стена закрывает 0..4000. Линия A целиком за ней, B выступает на 1000 мм.
+        // Стена закрывает 0..4000. Линия A целиком за ней, B выступает на 1500 мм — больше CollinearGapMm.
         double yWall = UnitManager.MmToFoot(400);
         var wall = new RoomHoleGridReach.Axis(new XYZ(0, yWall, 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(4000), 0);
         RoomLineCornerJoin.AxisSpan covered = Line(alongMax: UnitManager.MmToFoot(4000));
-        RoomLineCornerJoin.AxisSpan stickingOut = Line(alongMin: UnitManager.MmToFoot(1000), alongMax: UnitManager.MmToFoot(5000), perpOffset: UnitManager.MmToFoot(1200));
+        RoomLineCornerJoin.AxisSpan stickingOut = Line(alongMin: UnitManager.MmToFoot(1000), alongMax: UnitManager.MmToFoot(5500), perpOffset: UnitManager.MmToFoot(1200));
         bool past = RoomHoleGridReach.BlocksNested(
             covered, stickingOut.AlongMin, stickingOut.AlongMax, stickingOut.PerpOffset,
             stickingOut, covered.AlongMin, covered.AlongMax, covered.PerpOffset,
@@ -387,7 +388,7 @@ public class RoomHoleGridReachTests
     [Fact]
     public void PartialWallBetweenLinesDoesNotHideTheShortOne()
     {
-        // Стена между линиями, выступ короткой больше 500 мм.
+        // Стена между линиями, выступ короткой больше CollinearGapMm.
         double yShort = UnitManager.MmToFoot(1200);
         var partial = new RoomHoleGridReach.Axis(
             new XYZ(UnitManager.MmToFoot(2000), UnitManager.MmToFoot(400), 0),
@@ -408,15 +409,17 @@ public class RoomHoleGridReachTests
     public void OverhangOfCollinearGapStillHidesTheShortLine()
     {
         double yShort = UnitManager.MmToFoot(1200);
+        double gap = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
+        double alongMax = UnitManager.MmToFoot(2000);
         var wall = new RoomHoleGridReach.Axis(
-            new XYZ(UnitManager.MmToFoot(500), UnitManager.MmToFoot(400), 0),
+            new XYZ(gap, UnitManager.MmToFoot(400), 0),
             new XYZ(1, 0, 0),
-            UnitManager.MmToFoot(1500),
+            alongMax - gap,
             0);
         bool past = RoomHoleGridReach.ShortIsPastParallelWall(
-            Line(alongMax: UnitManager.MmToFoot(2000)),
+            Line(alongMax: alongMax),
             0,
-            UnitManager.MmToFoot(2000),
+            alongMax,
             yShort,
             [wall]);
 
@@ -451,7 +454,7 @@ public class RoomHoleGridReachTests
         RoomHoleGridReach.Axis[] walls =
         [
             new(new XYZ(0, y, 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(1500), 0),
-            new(new XYZ(UnitManager.MmToFoot(2300), y, 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(1700), 0),
+            new(new XYZ(UnitManager.MmToFoot(2600), y, 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(1400), 0),
         ];
         bool past = RoomHoleGridReach.ShortIsPastParallelWall(
             Line(alongMax: UnitManager.MmToFoot(4000)),
