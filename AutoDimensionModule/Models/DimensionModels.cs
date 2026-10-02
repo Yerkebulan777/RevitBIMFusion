@@ -7,7 +7,8 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Models;
 
 // Снимок без сырой S: offset/фильтр читают только IsoperimetricAreaFtSq.
-internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFtSq);
+// Center — центроид внешнего контура на CutZ; правила этапов читают его отсюда.
+internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFtSq, XYZ Center);
 
 // Куда линия отодвигается от грани: комната — внутрь, периметр — наружу здания.
 // PerpOffset растёт вдоль неё. Совпадение векторов — «в одну сторону», больший PerpOffset — «дальше».

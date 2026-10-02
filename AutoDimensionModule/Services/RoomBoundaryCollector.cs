@@ -134,10 +134,6 @@ internal static class RoomBoundaryCollector
     // Разрывы закрываются до ElementId. Внешняя петля — max |area|. Хорда делится на части; без Id — Invisible.
     private static void ProcessRoom(CollectState state, Room room, SpatialElementBoundaryOptions boundaryOptions)
     {
-        var roomRef = new RoomRef(
-            room.Id,
-            RoomIsoperimetricArea.From(room.Area, room.Perimeter));
-
         IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, boundaryOptions, cleanCurves: true) ?? Array.Empty<CurveLoop>();
 
         var loopBuffers = new List<(List<IList<XYZ>> Curves, List<XYZ> Polygon, double AbsArea)>(curveLoops.Count);
@@ -169,6 +165,14 @@ internal static class RoomBoundaryCollector
                 outerIndex = idx;
             }
         }
+
+        XYZ center = loopBuffers.Count == 0 || loopBuffers[outerIndex].Polygon.Count < 3
+            ? ((LocationPoint)room.Location).Point
+            : PlanarMath.Centroid(loopBuffers[outerIndex].Polygon);
+        var roomRef = new RoomRef(
+            room.Id,
+            RoomIsoperimetricArea.From(room.Area, room.Perimeter),
+            new XYZ(center.X, center.Y, state.CutElevation));
 
         // Полигон регистрируется до привязки ElementId: winding задаёт внутреннюю нормаль finish-линий.
         List<List<XYZ>> polygonLoops = [.. loopBuffers.Select(static loop => loop.Polygon).Where(static polygon => polygon.Count >= 3)];
@@ -257,7 +261,6 @@ internal static class RoomBoundaryCollector
         polygon.Count < 3
             ? 0
             : Math.Abs(PlanarMath.SignedArea(polygon));
-
 
     // Точки петли для полигона комнаты: последняя точка кривой — первая точка следующей, дубли стыка
     // схлопываются (та же нормализация, что в GeometryHelper.TessellateBoundaryLoop).

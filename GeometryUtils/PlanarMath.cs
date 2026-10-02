@@ -80,6 +80,48 @@ public static class PlanarMath
         return twiceArea * 0.5;
     }
 
+    /// <summary>Центроид площади замкнутого контура (XY). Меньше 3 точек или нулевая площадь — среднее вершин. Z — у первой точки.</summary>
+    public static XYZ Centroid(IReadOnlyList<XYZ> polygon)
+    {
+        if (polygon.Count < 3)
+        {
+            return VectorHelper.CalculateCentroid(polygon);
+        }
+
+        double twiceArea = 0;
+        double sumX = 0;
+        double sumY = 0;
+
+        for (int index = 0; index < polygon.Count; index++)
+        {
+            XYZ current = polygon[index];
+            XYZ next = polygon[(index + 1) % polygon.Count];
+            double cross = (current.X * next.Y) - (next.X * current.Y);
+            twiceArea += cross;
+            sumX += (current.X + next.X) * cross;
+            sumY += (current.Y + next.Y) * cross;
+        }
+
+        if (Math.Abs(twiceArea) < 1e-12)
+        {
+            return VectorHelper.CalculateCentroid(polygon);
+        }
+
+        double factor = 1.0 / (3.0 * twiceArea);
+        return new XYZ(sumX * factor, sumY * factor, polygon[0].Z);
+    }
+
+    /// <summary>
+    /// Поперечный зазор средних точек двух наборов: только проекция на <paramref name="normal"/>.
+    /// Сдвиг вдоль линии не входит. Нормаль единичная. Пустой набор — <see cref="XYZ.Zero"/>.
+    /// </summary>
+    public static double MeanPerpSeparation(IEnumerable<XYZ> left, IEnumerable<XYZ> right, XYZ normal)
+    {
+        XYZ leftMean = VectorHelper.CalculateCentroid(left);
+        XYZ rightMean = VectorHelper.CalculateCentroid(right);
+        return Math.Abs((leftMean - rightMean).DotProduct(normal));
+    }
+
     /// <summary>Точка внутри замкнутого полигона (луч в XY, правило чётности).</summary>
     public static bool IsPointInsidePolygon(XYZ point, IReadOnlyList<XYZ> polygon)
     {
