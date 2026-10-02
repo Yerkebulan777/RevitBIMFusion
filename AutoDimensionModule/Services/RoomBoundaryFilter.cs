@@ -18,7 +18,8 @@ internal static class RoomBoundaryFilter
         => [.. lines.Where(static line => line.Weight != BoundaryWeight.Invisible
             && UnitManager.FootToWholeMm(line.Length) >= line.Weight.MinLengthMm(DimLineLogText.IsCardinal(line.Direction)))];
 
-    // Общий BoundaryElementId и вложенный охват, нормали сдвига друг на друга.
+    // Вложенный охват, нормали сдвига друг на друга.
+    // Общий BoundaryElementId — полный поперечный порог; без него — втрое меньше.
     // Зазор меряется здесь: перестановка 07–11 иначе оставляет периметру WallGapMm = 0.
     public static List<DimLine> DropOpposite(
         IReadOnlyList<DimLine> lines,
@@ -32,9 +33,10 @@ internal static class RoomBoundaryFilter
         LineFacts[] facts = Snapshot(measured, references.ScoreOf);
         var drop = new bool[facts.Length];
         Dictionary<ElementId, List<int>> byBoundaryElement = BuildBoundaryElementIndex(facts);
+        int[][] unshared = UnsharedClose(facts);
         OppositePass.Run(
             facts.Length,
-            lineIndex => Shared(byBoundaryElement, facts[lineIndex].Line, lineIndex),
+            lineIndex => Candidates(byBoundaryElement, facts[lineIndex].Line, lineIndex, unshared[lineIndex]),
             (lineIndex, siblingIndex) => IsOppositePair(facts[lineIndex].Line, facts[siblingIndex].Line, walls),
             (lineIndex, siblingIndex) =>
             {
@@ -135,6 +137,68 @@ internal static class RoomBoundaryFilter
         }
     }
 
+    private static List<int> Candidates(
+        Dictionary<ElementId, List<int>> byBoundaryElement,
+        DimLine line,
+        int lineIndex,
+        int[] unshared)
+    {
+        List<int> siblings = Shared(byBoundaryElement, line, lineIndex);
+        foreach (int other in unshared)
+        {
+            if (!siblings.Contains(other))
+            {
+                siblings.Add(other);
+            }
+        }
+
+        return siblings;
+    }
+
+    // Без общего Id и уже внутри урезанного порога. После чужих Id полный порог даёт Shared.
+    private static int[][] UnsharedClose(LineFacts[] facts)
+    {
+        double perpMax = UnitManager.MmToFoot(DimensionThresholds.OppositeUnsharedPerpMm);
+        var near = new List<int>[facts.Length];
+        for (int index = 0; index < facts.Length; index++)
+        {
+            near[index] = [];
+        }
+
+        for (int index = 0; index < facts.Length; index++)
+        {
+            DimLine line = facts[index].Line;
+            for (int other = index + 1; other < facts.Length; other++)
+            {
+                DimLine sibling = facts[other].Line;
+                if (SharesBoundaryElement(line, sibling)
+                    || !RoomLineMerger.MergeFrame.Of(line, sibling).OppositeShiftWithin(perpMax))
+                {
+                    continue;
+                }
+
+                near[index].Add(other);
+                near[other].Add(index);
+            }
+        }
+
+        return [.. near.Select(static list => list.ToArray())];
+    }
+
+    private static bool SharesBoundaryElement(DimLine line, DimLine other)
+    {
+        HashSet<ElementId> ids = line.BoundaryElementIds;
+        foreach (ElementId id in other.BoundaryElementIds)
+        {
+            if (ids.Contains(id))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static List<int> Shared(
         Dictionary<ElementId, List<int>> byBoundaryElement,
         DimLine line,
@@ -161,7 +225,13 @@ internal static class RoomBoundaryFilter
     }
 
     private static bool IsOppositePair(DimLine line, DimLine other, IReadOnlyList<RoomHoleGridReach.Axis> walls)
-        => RoomLineMerger.IsNestedSpan(RoomLineMerger.MergeFrame.Of(line, other), walls, sameDirection: false);
+    {
+        double perpMm = SharesBoundaryElement(line, other)
+            ? DimensionThresholds.FilterPairMaxPerpMm
+            : DimensionThresholds.OppositeUnsharedPerpMm;
+        return RoomLineMerger.IsNestedSpan(
+            RoomLineMerger.MergeFrame.Of(line, other), walls, sameDirection: false, perpMm);
+    }
 
     // Score — снимок до снятий. Line после TakeFrom уже с чужими Id, счёт от этого не меняется.
     private sealed class LineFacts(DimLine line, DimLineScore score)

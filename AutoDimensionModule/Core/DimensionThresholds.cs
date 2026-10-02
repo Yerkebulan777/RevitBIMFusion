@@ -142,6 +142,9 @@ internal static class DimensionThresholds
     // 08 и 10: |Δperp| вложенной. На 08 нормали в одну сторону, на 10 — друг на друга.
     public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
 
+    // 10: нет общего BoundaryElementId — тот же поперечный порог втрое меньше.
+    public static double OppositeUnsharedPerpMm => FilterPairMaxPerpMm / 3.0;
+
     // Вынос каждого конца перед NewDimension. Merge, отсев линий и Id не меняет.
     public static double DimensionLineOverhangMm { get; set; } = 150.0;
     // Близкие параллельные грани: тоньше, при равенстве длиннее. Grid в том же зазоре проигрывает стене.

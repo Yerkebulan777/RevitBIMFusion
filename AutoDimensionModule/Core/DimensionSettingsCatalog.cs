@@ -103,7 +103,7 @@ internal static class DimensionSettingsCatalog
             DimStep.Extend => "Конец тянется к стене впереди, иначе к оси Grid. Нет цели — стоит.",
             DimStep.CrossMerge => "Разрыв, нормали в одну сторону. Ось — самая дальняя. Ближе порога к стене пара не склеивается.",
             DimStep.Continue => "Почти одна прямая. Сначала нормали в одну сторону, потом встречные — ось посередине.",
-            DimStep.Opposite => "Нормали друг на друга, общий элемент, вложенность как у попутных. Лучшая по счёту снимает другую, ось не двигается.",
+            DimStep.Opposite => "Нормали друг на друга, вложенность как у попутных. Без общего элемента поперечный порог втрое меньше. Лучшая по счёту снимает другую, ось не двигается.",
             DimStep.Nested => "Нормали в одну сторону. Длинная поглощает короткую, если перекрывает её вдоль. Ось — середина. Короткая за стеной остаётся.",
             DimStep.Dimensions => "Размеры по граням и ElementId линии.",
             DimStep.Text => "Зелёный контур выбранного эталона там, куда установлен текст.",
@@ -176,7 +176,7 @@ internal static class DimensionSettingsCatalog
         // 08 Nested, 09 Continue, 10 Opposite
         new(nameof(DimensionThresholds.DimLineScoreTieShare), "Ничья по среднему", Share, [DimStep.Opposite], "Среднее трёх параметров. Меньше порога — остаются обе.") { Max = 1 },
         new(nameof(DimensionThresholds.ContinueCollinearPerpMm), "Δperp продолжения прямой", Mm, [DimStep.Continue], "Ближе порога поперёк. Общее помещение — порог ×2. Нормали в одну сторону — одна ось посередине. Встречные нормали — тоже одна ось посередине."),
-        new(nameof(DimensionThresholds.FilterPairMaxPerpMm), "Max Δperp вложенной", Mm, [DimStep.Nested, DimStep.Opposite], "Зазор вдоль нормали сдвига между длинной и вложенной. На встречных нормали смотрят друг на друга."),
+        new(nameof(DimensionThresholds.FilterPairMaxPerpMm), "Max Δperp вложенной", Mm, [DimStep.Nested, DimStep.Opposite], "Зазор вдоль нормали сдвига между длинной и вложенной. На встречных нормали смотрят друг на друга. Без общего элемента порог втрое меньше."),
 
         // 11 Extend
         new(nameof(DimensionThresholds.ReachMinWidthMm), "Стена-цель не тоньше", Mm, [DimStep.Extend], "Ровно порог берётся."),
