@@ -15,7 +15,7 @@ internal enum WitnessHost
 internal readonly record struct WitnessFact(double AlongMm, double PerpMinMm, double PerpMaxMm, long HostId, WitnessHost Host)
 {
     internal bool Spans(double perpMm)
-        => PerpMinMm - DimensionAnalysis.SamePositionMm <= perpMm && perpMm <= PerpMaxMm + DimensionAnalysis.SamePositionMm;
+        => PerpMinMm - DimensionThresholds.CornerJoinMm <= perpMm && perpMm <= PerpMaxMm + DimensionThresholds.CornerJoinMm;
 }
 
 // Подпись сегмента после раскладки, мм.
@@ -82,9 +82,6 @@ internal sealed record ChainVerdict(
 /// </summary>
 internal static class DimensionAnalysis
 {
-    // Совпадение положений граней и допуск касания.
-    internal const double SamePositionMm = 2;
-
     // Дубль ищется только у соседей: через одну стену или в одном помещении.
     // ponytail: постоянный порог; если данные покажут ложные пары — брать зазор до стены между линиями.
     internal const double AdjacentPerpMm = 2000;
@@ -120,7 +117,7 @@ internal static class DimensionAnalysis
                     continue;
                 }
 
-                if (AlongOverlapMm(chain, other) <= SamePositionMm)
+                if (AlongOverlapMm(chain, other) <= DimensionThresholds.CornerJoinMm)
                 {
                     continue;
                 }
@@ -214,7 +211,7 @@ internal static class DimensionAnalysis
     internal static bool AreNeighbours(ChainFact chain, ChainFact other)
         => Math.Abs(chain.PerpMm - other.PerpMm) <= AdjacentPerpMm
             && IsParallel(chain, other)
-            && AlongOverlapMm(chain, other) > SamePositionMm;
+            && AlongOverlapMm(chain, other) > DimensionThresholds.CornerJoinMm;
 
     // Общая перпендикулярная стена: грань тянется поперёк через обе линии — не дубль.
     internal static bool CrossesBoth(WitnessFact witness, ChainFact chain, ChainFact other)
@@ -283,7 +280,7 @@ internal static class DimensionAnalysis
     internal static bool IsEnd(ChainFact chain, WitnessFact witness) => IsEnd(witness, chain.AlongMinMm, chain.AlongMaxMm);
 
     internal static bool IsEnd(WitnessFact witness, double alongMinMm, double alongMaxMm)
-        => witness.AlongMm - alongMinMm <= SamePositionMm || alongMaxMm - witness.AlongMm <= SamePositionMm;
+        => witness.AlongMm - alongMinMm <= DimensionThresholds.CornerJoinMm || alongMaxMm - witness.AlongMm <= DimensionThresholds.CornerJoinMm;
 
     private static bool HasWitness(ChainFact chain, double alongMm, long hostId) => WitnessIndex(chain, alongMm, hostId) >= 0;
 
@@ -293,7 +290,7 @@ internal static class DimensionAnalysis
         for (int k = 0; k < chain.Witnesses.Count; k++)
         {
             WitnessFact witness = chain.Witnesses[k];
-            if (witness.HostId == hostId && Math.Abs(witness.AlongMm - alongMm) <= SamePositionMm)
+            if (witness.HostId == hostId && Math.Abs(witness.AlongMm - alongMm) <= DimensionThresholds.CornerJoinMm)
             {
                 return k;
             }
@@ -306,7 +303,7 @@ internal static class DimensionAnalysis
     {
         foreach (WitnessFact witness in chain.Witnesses)
         {
-            if (Math.Abs(witness.AlongMm - alongMm) <= SamePositionMm)
+            if (Math.Abs(witness.AlongMm - alongMm) <= DimensionThresholds.CornerJoinMm)
             {
                 return witness;
             }
@@ -333,7 +330,7 @@ internal static class DimensionAnalysis
             }
 
             double end = Math.Min(Math.Max(other.PerpMm, witness.PerpMinMm), witness.PerpMaxMm);
-            if (Math.Abs(end - other.PerpMm) > SamePositionMm
+            if (Math.Abs(end - other.PerpMm) > DimensionThresholds.CornerJoinMm
                 && Crosses(segment, (Point(other, witness.AlongMm, other.PerpMm), Point(other, witness.AlongMm, end))))
             {
                 crossings++;
@@ -355,7 +352,7 @@ internal static class DimensionAnalysis
     private static (double X, double Y) Point(ChainFact chain, double along, double perp)
         => ((along * chain.Dx) - (perp * chain.Dy), (along * chain.Dy) + (perp * chain.Dx));
 
-    // Пересечение внутри обоих отрезков; касание ближе SamePositionMm не считается.
+    // Пересечение внутри обоих отрезков; касание ближе CornerJoinMm не считается.
     private static bool Crosses(
         ((double X, double Y) Start, (double X, double Y) End) first,
         ((double X, double Y) Start, (double X, double Y) End) second)
@@ -367,7 +364,7 @@ internal static class DimensionAnalysis
         double firstLength = Math.Sqrt((rx * rx) + (ry * ry));
         double secondLength = Math.Sqrt((sx * sx) + (sy * sy));
         double denominator = (rx * sy) - (ry * sx);
-        if (firstLength <= SamePositionMm || secondLength <= SamePositionMm || Math.Abs(denominator) < 1e-9 * firstLength * secondLength)
+        if (firstLength <= DimensionThresholds.CornerJoinMm || secondLength <= DimensionThresholds.CornerJoinMm || Math.Abs(denominator) < 1e-9 * firstLength * secondLength)
         {
             return false;
         }
@@ -376,8 +373,8 @@ internal static class DimensionAnalysis
         double qy = second.Start.Y - first.Start.Y;
         double t = ((qx * sy) - (qy * sx)) / denominator;
         double u = ((qx * ry) - (qy * rx)) / denominator;
-        double firstPad = SamePositionMm / firstLength;
-        double secondPad = SamePositionMm / secondLength;
+        double firstPad = DimensionThresholds.CornerJoinMm / firstLength;
+        double secondPad = DimensionThresholds.CornerJoinMm / secondLength;
         return t > firstPad && t < 1 - firstPad && u > secondPad && u < 1 - secondPad;
     }
 }

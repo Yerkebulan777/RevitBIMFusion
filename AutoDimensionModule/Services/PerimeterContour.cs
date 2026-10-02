@@ -13,10 +13,10 @@ internal static class PerimeterContour
     private static double MinTurnSin => DimensionThresholds.ContourMinTurnSin;
     private static double CollinearGap => UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
     private static double CollinearPerp => UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm);
-    private static double MaxExtension => UnitManager.MmToFoot(DimensionThresholds.ContourRayMaxExtensionMm);
+    private static double MaxExtension => UnitManager.MmToFoot(DimensionThresholds.ReachToWallMaxMm);
     private static double FacadeExtendMax => UnitManager.MmToFoot(DimensionThresholds.ContourFacadeExtendMaxMm);
     private static double MaxParallelStubSin => Math.Sin(DimensionThresholds.ContourParallelStubMaxDeg * Math.PI / 180.0);
-    private static double ParallelMaxSin => Math.Sin(DimensionThresholds.ContourParallelToleranceDeg * Math.PI / 180.0);
+    private static double ParallelMaxSin => Math.Sin(VectorHelper.ParallelAngle);
     private static double GuideMinWidth => UnitManager.MmToFoot(DimensionThresholds.PerimeterContourGuideMinWidthMm);
     private static double GuideMinLength => UnitManager.MmToFoot(DimensionThresholds.PerimeterContourGuideMinLengthMm);
 

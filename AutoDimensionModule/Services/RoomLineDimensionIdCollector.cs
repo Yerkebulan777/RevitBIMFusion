@@ -8,7 +8,7 @@ namespace AutoDimensionModule.Services;
 // BoundId, пробник угла и Outline-полоса.
 internal static class RoomLineDimensionIdCollector
 {
-    private static double PadFt => UnitManager.MmToFoot(DimensionThresholds.DimensionIdOutlineMm);
+    private static double PadFt => UnitManager.MmToFoot(DimensionThresholds.ElementSearchMm);
 
     // По finish-хордам до шагов плана. Id стыка получают обе выжившие линии; снятая хорда соседу свой Id не отдаёт.
     public static List<DimLine> Attach(
@@ -78,7 +78,7 @@ internal static class RoomLineDimensionIdCollector
             });
         }
 
-        // Две стороны одного угла ближе 1 мм. Второй Resolve читает тот же Id.
+        // Ключ — целые мм. Второй Resolve той же точки читает тот же Id.
         ElementId ProbeAt(XYZ point, DimensionLineIds.BoundSegment segment)
         {
             var key = ((long)Math.Round(UnitManager.FootToMm(point.X)), (long)Math.Round(UnitManager.FootToMm(point.Y)));

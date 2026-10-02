@@ -282,6 +282,7 @@ internal static class RoomBoundaryCollector
 
 
     private const double IfcLoopIntersectionEpsilon = 1e-7;
+    // Уже стык и минимальная длина ребра. CornerJoinMm сюда не ставить: короче порога ребро выбрасывается.
     private static readonly double _ifcConnectedFt = UnitManager.MmToFoot(0.5);
     private static double IfcGapLimitFt => UnitManager.MmToFoot(DimensionThresholds.IfcLoopGapMm);
     private static double IfcCollinearPerpFt => UnitManager.MmToFoot(DimensionThresholds.IfcLoopCollinearPerpMm);

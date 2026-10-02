@@ -1,3 +1,4 @@
+using AutoDimensionModule.Core;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services.TextLayout;
@@ -30,8 +31,8 @@ internal static class LabelLayoutConfig
     internal const double SpatialCellHeightFactor = 8;
     internal const double ApplyToleranceFt = 1e-4;
 
-    // Длины ближе 0,5 мм показывают одно значение.
-    internal const double SameValueToleranceFt = 0.5 / 304.8;
+    // Длины ближе CornerJoinMm показывают одно значение.
+    internal const double SameValueToleranceFt = DimensionThresholds.CornerJoinMm / 304.8;
 
     internal static double SpatialCellSize(double labelHeight) => labelHeight * SpatialCellHeightFactor;
 

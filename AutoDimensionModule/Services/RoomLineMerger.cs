@@ -18,7 +18,7 @@ internal static class RoomLineMerger
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(roomLines);
         List<DimLine> localMerged = MergeGreedy(
             visibleLines,
-            UnitManager.MmToFoot(DimensionThresholds.RoomMergePerpMm),
+            UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm),
             TryMergeInside);
         localMerged.AddRange(invisibleLines);
         return localMerged;
@@ -208,7 +208,7 @@ internal static class RoomLineMerger
     private static DimLine? TryMergeInside(DimLine left, DimLine right)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
-        return pair.SameShiftWithin(UnitManager.MmToFoot(DimensionThresholds.RoomMergePerpMm)) && pair.AlongConnected(0)
+        return pair.SameShiftWithin(UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm)) && pair.AlongConnected(0)
             ? Build(pair, pair.SpanAt(pair.MidPerpOffset))
             : null;
     }
@@ -263,11 +263,10 @@ internal static class RoomLineMerger
         return built with { WallGapMm = RoomHoleGridReach.AxisGapMm(built.Span, walls) };
     }
 
-    // minGapMm: 07 — MergeMinWallGapMm (зазор новой оси и запас сдвига), 10 — 0. Встречные нормали (только 10) —
-    // нормаль сдвига в сторону большего WallGapMm, равенство — нормаль рамы. Луч видит стены только впереди,
-    // поэтому сдвиг каждой линии проверяется отдельно.
+    // minGapMm: 07 — MergeMinWallGapMm (зазор новой оси и запас сдвига). null — зазор не проверяется (10).
+    // Встречные нормали — нормаль сдвига в сторону большего WallGapMm, равенство — нормаль рамы.
     internal static DimLine? TryBuildAwayFromWall(
-        MergeFrame pair, double perpOffset, IReadOnlyList<RoomHoleGridReach.Axis> walls, double minGapMm)
+        MergeFrame pair, double perpOffset, IReadOnlyList<RoomHoleGridReach.Axis> walls, double? minGapMm)
     {
         RoomLineCornerJoin.AxisSpan axis = pair.SpanAt(perpOffset);
         int wallGapMm = RoomHoleGridReach.AxisGapMm(axis, walls);
@@ -276,9 +275,10 @@ internal static class RoomLineMerger
             (axis, wallGapMm) = (axis.Reversed, backGapMm);
         }
 
-        return wallGapMm < minGapMm
-            || !StaysBeforeWall(pair.Frame.Span, perpOffset - pair.Frame.PerpOffset, walls, minGapMm)
-            || !StaysBeforeWall(pair.ItemSpan, perpOffset - pair.ItemPerpOffset, walls, minGapMm)
+        return minGapMm is double gap
+            && (wallGapMm < gap
+                || !StaysBeforeWall(pair.Frame.Span, perpOffset - pair.Frame.PerpOffset, walls, gap)
+                || !StaysBeforeWall(pair.ItemSpan, perpOffset - pair.ItemPerpOffset, walls, gap))
             ? null
             : Build(pair, axis) with { WallGapMm = wallGapMm };
     }

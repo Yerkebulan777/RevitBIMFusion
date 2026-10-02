@@ -49,7 +49,7 @@ internal static class RoomBoundaryFilter
         return Kept(facts, drop);
     }
 
-    // Сначала однонаправленные, потом и встречные — в одну ось посередине. Сдвиг линии к середине стену не перескакивает.
+    // Сначала однонаправленные, потом и встречные — в одну ось посередине. Зазор до стены пару не решает.
     public static List<DimLine> MergeContinuations(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         double padFt = UnitManager.MmToFoot(Math.Max(
@@ -63,7 +63,7 @@ internal static class RoomBoundaryFilter
     {
         RoomLineMerger.MergeFrame pair = RoomLineMerger.MergeFrame.Of(left, right);
         return IsContinuation(pair) && (allowOpposite || !pair.Item.ShiftOpposes(pair.Frame))
-            ? RoomLineMerger.TryBuildAwayFromWall(pair, pair.MidPerpOffset, walls, 0)
+            ? RoomLineMerger.TryBuildAwayFromWall(pair, pair.MidPerpOffset, walls, minGapMm: null)
             : null;
     }
 

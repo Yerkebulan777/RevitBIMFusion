@@ -14,9 +14,9 @@ internal static class RoomLineWallExtender
     {
         double minHalfWidth = UnitManager.MmToFoot(DimensionThresholds.ReachMinWidthMm) / 2.0;
         double maxReach = UnitManager.MmToFoot(DimensionThresholds.ReachMaxMm);
-        double wallMaxReach = UnitManager.MmToFoot(DimensionThresholds.ReachWallMaxMm);
+        double wallMaxReach = UnitManager.MmToFoot(DimensionThresholds.ReachToWallMaxMm);
         double pastWall = UnitManager.MmToFoot(DimensionThresholds.ReachPastWallMm);
-        double halfSquare = UnitManager.MmToFoot(DimensionThresholds.BoundaryIdPlanProbeSizeMm) * 0.5;
+        double halfSquare = UnitManager.MmToFoot(DimensionThresholds.ElementSearchMm) * 0.5;
         var targets = new RoomHoleGridReach.HoleTargets(holeTargets.Grids, wallAxes);
         var extended = new List<DimLine>(lines.Count);
 

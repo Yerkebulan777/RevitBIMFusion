@@ -102,7 +102,7 @@ internal static class DimensionSettingsCatalog
             DimStep.Offset => "Сдвиг внутрь вдоль нормали: база по стороне и одна ступень, если площадь и зазор до стены оба выше порога.",
             DimStep.Extend => "Конец тянется к стене впереди, иначе к оси Grid. Нет цели — стоит.",
             DimStep.CrossMerge => "Разрыв, нормали в одну сторону. Ось — самая дальняя. Ближе порога к стене пара не склеивается.",
-            DimStep.Continue => "Почти одна прямая. Сначала нормали в одну сторону, потом встречные — ось посередине. Сдвиг к середине стену не перескакивает.",
+            DimStep.Continue => "Почти одна прямая. Сначала нормали в одну сторону, потом встречные — ось посередине.",
             DimStep.Opposite => "Нормали друг на друга, общий элемент, вложенность как у попутных. Лучшая по счёту снимает другую, ось не двигается.",
             DimStep.Nested => "Нормали в одну сторону. Длинная поглощает короткую, если перекрывает её вдоль. Ось — середина. Короткая за стеной остаётся.",
             DimStep.Dimensions => "Размеры по граням и ElementId линии.",
@@ -121,12 +121,11 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.PerimeterBearingWallMinMm), "Толщина несущей стены", Mm, [DimStep.Contour], "Стена не тоньше порога — несущая: утеплитель берётся только снаружи от неё, слои и стены внутри здания периметр не берёт."),
         new(nameof(DimensionThresholds.PerimeterContourGuideMinWidthMm), "Мин. толщина стены контура", Mm, [DimStep.Contour], "Контур — наружная грань самой крайней наружу стены не тоньше порога. Тоньше (обшивка) грань не задаёт и выравнивается по стене."),
         new(nameof(DimensionThresholds.PerimeterContourGuideMinLengthMm), "Мин. длина крайней стены контура", Mm, [DimStep.Contour], "Крайняя наружу стена задаёт грань, если не короче порога. Все короче — грань самой длинной."),
-        new(nameof(DimensionThresholds.ContourCollinearPerpMm), "Допуск коллинеарности контура", Mm, [DimStep.Contour], "Поперечное смещение, при котором участки контура считаются коллинеарными."),
+        new(nameof(DimensionThresholds.ContourCollinearPerpMm), "Допуск коллинеарности", Mm, [DimStep.Contour, DimStep.RoomMerge], "Поперечное смещение, при котором участки считаются одной осью. Контур — коллинеарные стороны. Склейка линий — |Δperp| одной комнаты, ось посередине."),
         new(nameof(DimensionThresholds.CollinearGapMm), "Зазор склейки вдоль оси", Mm, [DimStep.Contour, DimStep.CrossMerge, DimStep.Nested, DimStep.Continue, DimStep.Opposite], "Допустимый зазор вдоль оси. Перекрытие (зазор < 0) склеивается. На слиянии попутных и продолжении вдоль вес не влияет. На попутных и встречных вложенных длинная перекрывает короткую с тем же допуском; там же — зазор между стенами и выступ торца короткой."),
-        new(nameof(DimensionThresholds.ContourRayMaxExtensionMm), "Макс. удлинение луча", Mm, [DimStep.Contour], "Насколько контур может дотянуться лучом до соседнего участка."),
+        new(nameof(DimensionThresholds.ReachToWallMaxMm), "Макс. дотяг до стены", Mm, [DimStep.Contour, DimStep.Extend], "Дальше порога линия до стены не тянется. Контур — луч до соседнего участка. Дотягивание концов — до оси стены. Ровно порог берётся."),
         new(nameof(DimensionThresholds.ContourFacadeExtendMaxMm), "Макс. удлинение фасада", Mm, [DimStep.Contour], "Предел дотяга фасадного участка при сшивке."),
         new(nameof(DimensionThresholds.ContourMinTurnSin), "Мин. синус поворота", Share, [DimStep.Contour], "Меньший поворот контура считается прямым продолжением.") { Max = 1 },
-        new(nameof(DimensionThresholds.ContourParallelToleranceDeg), "Допуск параллельности", Deg, [DimStep.Contour], "Угол, при котором участки контура считаются параллельными.") { Max = 45 },
         new(nameof(DimensionThresholds.ContourParallelStubMaxDeg), "Макс. угол короткого участка", Deg, [DimStep.Contour], "Короткий параллельный участок с меньшим углом схлопывается.") { Max = 45 },
         new(nameof(DimensionThresholds.ColumnAxisMinAspectRatio), "Мин. вытянутость колонны", Times, [DimStep.Contour], "Отношение сторон, с которого у колонны есть ось.") { Min = 1 },
         new(nameof(DimensionThresholds.InsulationByWidthMaxMm), "Утеплитель: толщина до", Mm, [DimStep.Contour, DimStep.Finish], "Вес стены: ≤ порога и не составная → Insulation. Толще порога, если слой не задал вес: пустой параметр или «кладка» → Brickwork, «бетон» → Auxiliary."),
@@ -137,8 +136,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.PerimeterOffsetMm), "Смещение размерной линии периметра", Mm, [DimStep.Perim, DimStep.Dimensions], "Отступ размерной линии наружу от периметра."),
 
         // 03 Finish
-        new(nameof(DimensionThresholds.BoundaryIdPlanProbeSizeMm), "Пробник ElementId", Mm, [DimStep.Contour, DimStep.Finish, DimStep.Extend], "Сторона квадрата на секущей. Середина части хорды — ближайшая стена или колонна. Угол контура — все, чей габарит пересекает квадрат. Дотягивание концов — квадрат на оси стены или Grid, не на конце линии.") { Min = 1 },
-        new(nameof(DimensionThresholds.FinishProbeStepMm), "Шаг пробника вдоль грани", Mm, [DimStep.Finish], "Длинная грань делится на равные части около этой длины. Квадрат — в середине каждой части.") { Min = 1 },
+        new(nameof(DimensionThresholds.ElementSearchMm), "Дальность поиска элемента", Mm, [DimStep.Contour, DimStep.Finish, DimStep.Extend, DimStep.Dimensions], "На этом расстоянии от точки или линии ищутся стена и колонна. Отделка, угол контура и дотягивание концов — сторона квадрата. Размер — ширина полосы вокруг линии.") { Min = 1 },
         new(nameof(DimensionThresholds.IfcLoopGapMm), "Разрыв IFC-петли", Mm, [DimStep.Finish], "Больше порога — вставить ребро; меньше — коллинеарные на середину зазора."),
         new(nameof(DimensionThresholds.IfcLoopCollinearPerpMm), "Коллинеарность рёбер IFC", Mm, [DimStep.Finish], "Max |Δperp| соседних рёбер, чтобы считать их коллинеарными."),
         new(nameof(DimensionThresholds.RoomInteriorStepMm), "Шаг поиска точки внутри", Mm, [DimStep.Finish], "Шаг, с которым ищется точка внутри помещения.") { Min = 1 },
@@ -150,8 +148,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.BrickworkMinLengthMm), "Ось: Brickwork", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
         new(nameof(DimensionThresholds.AuxiliaryMinLengthMm), "Ось: Auxiliary", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
 
-        // 05. Вдоль порога нет.
-        new(nameof(DimensionThresholds.RoomMergePerpMm), "Δperp склейки линий", Mm, [DimStep.RoomMerge], "Параллельные одной комнаты, нормаль сдвига в одну сторону. |Δperp| — расстояние между осями вдоль этой нормали; не больше порога — одна линия, ось посередине."),
+        // 05. |Δperp| — ContourCollinearPerpMm. Вдоль порога нет.
 
         // 06 Offset
         new(nameof(DimensionThresholds.RoomOffsetBaseRightOrBelowMm), "Сдвиг по нормали: правая / нижняя грань", Mm, [DimStep.Offset, DimStep.CrossMerge], "Базовый сдвиг внутрь помещения."),
@@ -166,12 +163,11 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.RoomOffsetFarGapMm), "Сдвиг по нормали: зазор 3-й ступени от", Mm, [DimStep.Offset], "Ровно порог в ступень не входит."),
         new(nameof(DimensionThresholds.RoomOffsetFarGapCorrectionMm), "Сдвиг по нормали: поправка 3-й ступени", Mm, [DimStep.Offset], "Старшая ступень её заменяет."),
         new(nameof(DimensionThresholds.WallReachMinWidthMm), "Стены-цели: толщина больше", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Continue, DimStep.Nested], "Стены в целях отверстия и зазора до стены. Ровно порог не берётся. Витраж входит в зазор, только если виден на виде."),
-        new(nameof(DimensionThresholds.WallGapSampleStepMm), "Шаг проб зазора до стены", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Continue, DimStep.Nested], "Линия делится на равные части около этой длины. Пробы на стыках; пока частей не больше двух — середина.") { Min = 10 },
+        new(nameof(DimensionThresholds.WallGapSampleStepMm), "Шаг проб вдоль линии", Mm, [DimStep.Finish, DimStep.Offset, DimStep.CrossMerge, DimStep.Continue, DimStep.Nested], "Линия делится на равные части около этой длины. Отделка — квадрат в середине каждой части. Зазор до стены — пробы на стыках; пока частей не больше двух — середина.") { Min = 10 },
 
         // 09 Extend
         new(nameof(DimensionThresholds.ReachMinWidthMm), "Стена-цель не тоньше", Mm, [DimStep.Extend], "Ровно порог берётся."),
         new(nameof(DimensionThresholds.ReachMaxMm), "Макс. до оси Grid", Mm, [DimStep.Extend], "Дальше ось не берётся. Берётся один ближайший конец. Конец останавливается на оси."),
-        new(nameof(DimensionThresholds.ReachWallMaxMm), "Макс. до оси стены", Mm, [DimStep.Extend], "Дальше стена не берётся. Ровно порог берётся."),
         new(nameof(DimensionThresholds.ReachPastWallMm), "За ось стены", Mm, [DimStep.Extend], "Конец заходит за ось взятой стены на эту величину."),
 
         // 07. Вдоль — CollinearGapMm, Δperp по весу.
@@ -189,7 +185,6 @@ internal static class DimensionSettingsCatalog
 
         // 14 Dimensions
         new(nameof(DimensionThresholds.DimensionLineOverhangMm), "Вынос размерной линии", Mm, [DimStep.Dimensions], "Каждый конец удлиняется перед созданием размера."),
-        new(nameof(DimensionThresholds.DimensionIdOutlineMm), "Полоса поиска Id", Mm, [DimStep.Contour, DimStep.Dimensions], "Outline вокруг размерной линии для колонн и стен."),
         new(nameof(DimensionThresholds.NearbyParallelFaceMm), "Близкие параллельные грани", Mm, [DimStep.Dimensions], "Грани ближе порога — остаётся одна по приоритету. Ось Grid в том же зазоре снимается, если рядом стена."),
         new(nameof(DimensionThresholds.FaceOffsetReachFactor), "Дальность грани", Times, [DimStep.Dimensions], "Поперечная дальность грани = множитель × смещение периметра."),
     ];

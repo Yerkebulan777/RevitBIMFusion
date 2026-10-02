@@ -22,12 +22,10 @@ internal static class DimensionThresholds
     public static double ContourCollinearPerpMm { get; set; } = 500.0;
     // Along-gap склейки коллинеарных: периметр и комнаты.
     public static double CollinearGapMm { get; set; } = 1000.0;
-    public static double ContourRayMaxExtensionMm { get; set; } = 1500.0;
     public static double ContourFacadeExtendMaxMm { get; set; } = 5000.0;
     public static double ContourMinTurnSin { get; set; } = 0.5;
-    // Параллельность контура периметра, не room-конвейер.
-    public static double ContourParallelToleranceDeg { get; set; } = 2.0;
-    public static double ContourParallelStubMaxDeg { get; set; } = 10.0;
+    // Короткий обрубок контура. Параллельность сторон — VectorHelper.ParallelAngle, 0,1°.
+    public static double ContourParallelStubMaxDeg { get; set; } = 15.0;
     public static double ColumnAxisMinAspectRatio { get; set; } = 2.0;
 
     // Вес стены, первое совпадение (BoundaryWeightResolver): составная ≥ Insulation → Brickwork;
@@ -39,11 +37,9 @@ internal static class DimensionThresholds
     public static double BrickworkByWidthMaxMm { get; set; } = 300.0;
 
     // Концы ближе порога — один угол после round-trip. Периметр и стыки Id.
-    public const double CornerJoinMm = 1.0;
-    // Квадрат ElementId на секущей. Середина части — ближайший хост; угол — все хосты квадрата.
-    public static double BoundaryIdPlanProbeSizeMm { get; set; } = 150.0;
-    // Длинная хорда IFC делится на равные части около этой длины.
-    public static double FinishProbeStepMm { get; set; } = 1000.0;
+    public const double CornerJoinMm = 3.0;
+    // Квадрат на точке и полоса вокруг линии: на этом расстоянии ищутся стена и колонна.
+    public static double ElementSearchMm { get; set; } = 150.0;
 
     internal static int FinishProbePieceCount(double lengthMm, double stepMm)
     {
@@ -68,9 +64,6 @@ internal static class DimensionThresholds
     public static double BrickworkMinLengthMm { get; set; } = 200.0;
     public static double AuxiliaryMinLengthMm { get; set; } = 300.0;
 
-    // |Δperp| одной комнаты. Вдоль шаг не ограничивает.
-    public static double RoomMergePerpMm { get; set; } = 400.0;
-
     public static double RoomOffsetBaseRightOrBelowMm { get; set; } = 500.0;
     public static double RoomOffsetBaseLeftOrAboveMm { get; set; } = 250.0;
     public static double RoomOffsetSmallAreaM2 { get; set; } = 5.0;
@@ -83,8 +76,8 @@ internal static class DimensionThresholds
     public static double RoomOffsetFarGapMm { get; set; } = 5000.0;
     public static double RoomOffsetFarGapCorrectionMm { get; set; } = 150.0;
     // Стены целей отверстия и WallGapMm строго толще порога.
-    public static double WallReachMinWidthMm { get; set; } = 15.0;
-    // Число частей — как у пробника грани: длина части ближе всего к шагу.
+    public static double WallReachMinWidthMm { get; set; } = 30.0;
+    // Хорда отделки и зазор до стены: линия делится на равные части около этой длины.
     public static double WallGapSampleStepMm { get; set; } = 1000.0;
 
     public static double ResolveRoomOffsetMm(double inwardNormalX, double inwardNormalY)
@@ -123,8 +116,8 @@ internal static class DimensionThresholds
     public static double ReachMinWidthMm { get; set; } = 50.0;
     // Дальше ось Grid не берётся. Конец останавливается на оси.
     public static double ReachMaxMm { get; set; } = 3000.0;
-    // Дальше стена не берётся. За ось — ReachPastWallMm.
-    public static double ReachWallMaxMm { get; set; } = 1500.0;
+    // Дальше стена не берётся: луч контура и дотягивание конца. За ось — ReachPastWallMm.
+    public static double ReachToWallMaxMm { get; set; } = 1500.0;
     // Нет стены в пределе — конец не удлиняется.
     public static double ReachPastWallMm { get; set; } = 150.0;
 
@@ -134,7 +127,7 @@ internal static class DimensionThresholds
     public static double BrickworkMergePerpMm { get; set; } = 850.0;
     public static double AuxiliaryMergePerpMm { get; set; } = 600.0;
     public static double SameRoomMergePerpExtraMm { get; set; } = 600.0;
-    // 07, 10: склейка, только если WallGapMm новой оси ≥ порога.
+    // 07: склейка, только если WallGapMm новой оси ≥ порога.
     public static double MergeMinWallGapMm { get; set; } = 1000.0;
 
     public static double MaxMergePerpMm => Math.Max(
@@ -151,8 +144,6 @@ internal static class DimensionThresholds
 
     // Вынос каждого конца перед NewDimension. Merge, отсев линий и Id не меняет.
     public static double DimensionLineOverhangMm { get; set; } = 150.0;
-    // Outline вокруг линии. Колонна — Intersects; стена ещё параллельна или перпендикулярна линии.
-    public static double DimensionIdOutlineMm { get; set; } = 150.0;
     // Близкие параллельные грани: тоньше, при равенстве длиннее. Grid в том же зазоре проигрывает стене.
     // Выемка той же стены: Δalong + порог < max(Thickness). Два торца короче Thickness + порог снимаются оба.
     public static double NearbyParallelFaceMm { get; set; } = 30.0;

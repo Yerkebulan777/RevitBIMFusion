@@ -18,7 +18,7 @@ public static class SegmentMergePredicate
 
     /// <summary>
     /// Параллельность осей: |sin угла| &lt; parallelTolerance. Направления нормализованы.
-    /// По умолчанию — AlmostEqualTolerance. Контур периметра передаёт sin(3°).
+    /// По умолчанию — AlmostEqualTolerance. Контур периметра передаёт sin(<see cref="VectorHelper.ParallelAngle"/>), 0,1°.
     /// </summary>
     public static bool AreParallel(XYZ directionA, XYZ directionB, double parallelTolerance = AlmostEqualTolerance) =>
         Math.Abs(PlanarMath.CrossZ(directionA, directionB)) < parallelTolerance;

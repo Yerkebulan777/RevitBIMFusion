@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Services;
 // Угол — пробник в вершине, не чужой BoundaryElementId.
 internal static class DimensionLineIds
 {
-    // IFC уже считает концы соединёнными при зазоре ≤ 0,5 мм.
+    // Стык угла: концы ближе CornerJoinMm.
     private const double EndpointJoin = DimensionThresholds.CornerJoinMm / 304.8;
 
     internal readonly record struct BoundSegment(XYZ Start, XYZ End);

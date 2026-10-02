@@ -327,7 +327,13 @@ internal sealed class DimensionAlgorithmSettings
         => name == "Shared" ? nameof(DimStep.Opposite) : name ?? string.Empty;
 
     private static string LegacyThresholdName(string? name)
-        => name == "OppositeCollinearPerpMm" ? nameof(DimensionThresholds.ContinueCollinearPerpMm) : name ?? string.Empty;
+        => name switch
+        {
+            "OppositeCollinearPerpMm" => nameof(DimensionThresholds.ContinueCollinearPerpMm),
+            "ContourRayMaxExtensionMm" or "ReachWallMaxMm" => nameof(DimensionThresholds.ReachToWallMaxMm),
+            "BoundaryIdPlanProbeSizeMm" or "DimensionIdOutlineMm" => nameof(DimensionThresholds.ElementSearchMm),
+            _ => name ?? string.Empty,
+        };
 
     // Нет Вложенных — сразу за Дотягиванием концов. Прочий новый шаг включён и в конце, до разделения групп.
     private static List<DimStepState>? ReadSteps(XElement? element)
