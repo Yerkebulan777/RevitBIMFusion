@@ -40,17 +40,12 @@ internal static class RoomBoundaryPipeline
                 continue;
             }
 
-            bool drawPerimeter = step.Step is DimStep.Extend or DimStep.Nested or DimStep.CrossMerge or DimStep.Opposite;
             (lines, perimeter) = DimensionRunProfile.Time(
                 step.Step.ToString(),
                 () => Apply(step.Step, lines, perimeter, wallAxes, holeTargets, references));
             lines = Weigh(lines, view);
-            if (drawPerimeter)
-            {
-                perimeter = Weigh(perimeter, view);
-            }
-
-            DimLineJournal.Snap(DimLineStyles.Of(step.Step), lines, drawPerimeter ? perimeter : null);
+            perimeter = Weigh(perimeter, view);
+            DimLineJournal.Snap(DimLineStyles.Of(step.Step), lines, perimeter);
         }
 
         List<DimLine> roomLines = DimensionRunProfile.Time(
@@ -63,7 +58,7 @@ internal static class RoomBoundaryPipeline
     private static List<DimLine> Weigh(List<DimLine> lines, View view)
         => [.. lines.Select(line => line.WithBoundaryWeight(view))];
 
-    // Слияние попутных, вложенные, дотягивание и встречные трогают периметр. Отсев линий и сдвиг по нормали — только комнаты.
+    // План 07–11 кладёт периметр в тот же список, что и комнаты. Дотягивание идёт по обоим спискам.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) Apply(
         DimStep step,
         List<DimLine> lines,
@@ -77,13 +72,13 @@ internal static class RoomBoundaryPipeline
                 RoomLineWallExtender.Extend(lines, wallAxes, holeTargets),
                 RoomLineWallExtender.Extend(perimeter, wallAxes, holeTargets)),
             DimStep.Nested => SplitPerimeter(RoomBoundaryFilter.MergeNested([.. lines, .. perimeter], holeTargets.Walls)),
-            DimStep.Continue => (RoomBoundaryFilter.MergeContinuations(lines, holeTargets.Walls), perimeter),
+            DimStep.Continue => SplitPerimeter(RoomBoundaryFilter.MergeContinuations([.. lines, .. perimeter], holeTargets.Walls)),
             DimStep.Opposite => SplitPerimeter(RoomBoundaryFilter.DropOpposite([.. lines, .. perimeter], references, holeTargets.Walls)),
             DimStep.CrossMerge => SplitPerimeter(RoomLineMerger.Merge([.. lines, .. perimeter], holeTargets.Walls)),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы плана."),
         };
 
-    // Периметр входит в Слияние попутных 07, в попутные вложенные 08 и во встречные вложенные 10. Линия без помещений остаётся периметром.
+    // Периметр входит в 07, 08, 09 и 10. Линия без помещений остаётся периметром.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) SplitPerimeter(IEnumerable<DimLine> merged)
     {
         var rooms = new List<DimLine>();

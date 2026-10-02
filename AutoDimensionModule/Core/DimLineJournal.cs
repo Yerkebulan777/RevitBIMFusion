@@ -317,7 +317,7 @@ internal static class DimLineJournal
         string text = line.Weight + " " + length;
         if (line.Rooms.Count > 0)
         {
-            text += " room=" + ElementIdHelper.GetRaw(line.Rooms[0].Id);
+            text += " room=" + string.Join(",", line.Rooms.Select(static room => ElementIdHelper.GetRaw(room.Id)));
             if (line.HostId > 0)
             {
                 text += " host=" + line.HostId;

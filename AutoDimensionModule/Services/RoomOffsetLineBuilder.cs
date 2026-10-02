@@ -27,7 +27,9 @@ internal static class RoomOffsetLineBuilder
 
     internal static double OffsetMm(DimLine line)
     {
-        double maxIsoperimetricAreaFtSq = line.Rooms.Max(static room => room.IsoperimetricAreaFtSq);
+        double maxIsoperimetricAreaFtSq = line.Rooms.Count == 0
+            ? 0
+            : line.Rooms.Max(static room => room.IsoperimetricAreaFtSq);
         double isoperimetricAreaM2 = UnitManager.FootSqToMeterSq(maxIsoperimetricAreaFtSq);
         XYZ shiftNormal = line.ShiftNormal;
         return DimensionThresholds.ResolveRoomOffsetMm(shiftNormal.X, shiftNormal.Y)
