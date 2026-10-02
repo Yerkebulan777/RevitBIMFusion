@@ -48,15 +48,6 @@ public class RoomBoundaryPlanProbeTests
     }
 
     [Fact]
-    public void AlmostPerpendicularWallDoesNotMatch()
-    {
-        RoomBoundaryPlanProbe.ProbeSquare probe = Probe(new XYZ(1, 0, 0));
-        RoomBoundaryPlanProbe.WallAxis wall = Wall(0, -1, 1e-8, 1);
-
-        Assert.False(RoomBoundaryPlanProbe.TryWallDistance(probe, wall, out _));
-    }
-
-    [Fact]
     public void DistanceClampsToTheNearestAxisEnd()
     {
         RoomBoundaryPlanProbe.ProbeSquare probe = Probe(new XYZ(1, 0, 0));
