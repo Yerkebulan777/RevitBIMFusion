@@ -71,6 +71,32 @@ internal sealed class PlanXyIndex(double cellSize)
         }
     }
 
+    internal void Remove(int id)
+    {
+        if (!_boxes.TryGetValue(id, out XyBox box))
+        {
+            return;
+        }
+
+        _boxes.Remove(id);
+        if (_oversized.Remove(id))
+        {
+            return;
+        }
+
+        (long cellMinX, long cellMinY, long cellMaxX, long cellMaxY) = Cells(box);
+        for (long x = cellMinX; x <= cellMaxX; x++)
+        {
+            for (long y = cellMinY; y <= cellMaxY; y++)
+            {
+                if (_cells.TryGetValue((x, y), out List<int>? items) && items.Remove(id) && items.Count == 0)
+                {
+                    _cells.Remove((x, y));
+                }
+            }
+        }
+    }
+
     internal void Visit(XyBox query, Action<int> visitor) =>
         _ = Visit(query, id =>
         {

@@ -4,7 +4,7 @@ namespace AutoDimensionModule.Services.TextLayout;
 
 internal static class LabelBatchLayout
 {
-    private readonly record struct StackColumn(LabelCandidate Locked, int MaxRow);
+    private readonly record struct StackColumn(LabelCandidate Locked, int MaxRow, int LockedIndex);
 
     private sealed class Batch(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles)
     {
@@ -128,6 +128,11 @@ internal static class LabelBatchLayout
         for (int n = 0; n < order.Length; n++)
         {
             int i = order[n];
+            if (TrySwapColumn(batch, i, placed))
+            {
+                continue;
+            }
+
             PlaceLabel(batch, i, placed);
             if (batch.Placements[i] is { } chosen)
             {
@@ -208,6 +213,49 @@ internal static class LabelBatchLayout
         return candidates;
     }
 
+    // Столбик из двух: выноски не дают второму встать выше первого, потому что он дальше по сдвигу.
+    // Второй занимает ряд первого, первый — ряд выше (ряд выше, чем у соседа, выносками не пересекается).
+    private static bool TrySwapColumn(Batch batch, int i, PlanXyIndex placed)
+    {
+        int group = batch.Roles[i].StackGroupId;
+        if (group == 0
+            || !batch.StackColumns.TryGetValue(group, out StackColumn column)
+            || column.Locked.Row < 1
+            || column.MaxRow != column.Locked.Row
+            || column.MaxRow >= LabelLayoutConfig.MaxRows
+            || ColumnCandidates(batch, i).Any(candidate => IsFree(batch, i, candidate, placed)))
+        {
+            return false;
+        }
+
+        int j = column.LockedIndex;
+        LabelCandidate old = column.Locked;
+        LabelCandidate near = LabelCandidates.ColumnCandidate(batch.Labels[i], old, old.Row);
+        LabelCandidate far = LabelCandidates.ColumnCandidate(batch.Labels[j], old, old.Row + 1);
+        placed.Remove(j);
+        if (near.OutOfRoom <= old.OutOfRoom && far.OutOfRoom <= old.OutOfRoom && IsFree(batch, i, near, placed))
+        {
+            placed.Add(i, near.Envelope.ToXy());
+            batch.Placements[i] = near;
+            if (IsFree(batch, j, far, placed))
+            {
+                placed.Add(j, far.Envelope.ToXy());
+                batch.Placements[j] = far;
+                batch.StackColumns[group] = new StackColumn(near, far.Row, i);
+                return true;
+            }
+
+            placed.Remove(i);
+            batch.Placements[i] = null;
+        }
+
+        placed.Add(j, old.Envelope.ToXy());
+        return false;
+    }
+
+    private static bool IsFree(Batch batch, int i, LabelCandidate candidate, PlanXyIndex placed) =>
+        IsObstacleClear(batch, i, candidate) && PlacedBlocker(batch, candidate, placed) < 0;
+
     private static void RememberColumn(Batch batch, int i, LabelCandidate chosen)
     {
         int group = batch.Roles[i].StackGroupId;
@@ -218,7 +266,7 @@ internal static class LabelBatchLayout
 
         if (!batch.StackColumns.TryGetValue(group, out StackColumn column))
         {
-            batch.StackColumns[group] = new StackColumn(chosen, chosen.Row);
+            batch.StackColumns[group] = new StackColumn(chosen, chosen.Row, i);
             return;
         }
 

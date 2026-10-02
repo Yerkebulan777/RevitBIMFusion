@@ -227,6 +227,38 @@ public sealed class LabelStackColumnTests
         Assert.True(follower.Row != free.Placements[2]!.Row || Math.Abs(follower.AlongShift - leader.AlongShift) > LabelLayoutConfig.GeometryToleranceFt);
     }
 
+    // Реальная цепочка 300, 250, 50, 50, 375: 375 занимает ряд 1 по ходу, и 50/50 уходят назад.
+    // Нижний 50 должен получить ближний ряд, верхний — ряд выше, иначе выноски пересекаются.
+    [Fact]
+    public void SameCharPairBlockedAheadStacksAgainstTheGroupDirection()
+    {
+        double[] lengths = [10, 1.9, 1.6, 0.3, 0.3, 2.4, 10];
+        int[] chars = [0, 3, 3, 2, 2, 3, 0];
+        var chain = new LayoutLabel[lengths.Length];
+        double x = 0;
+        for (int i = 0; i < chain.Length; i++)
+        {
+            double middle = x + (lengths[i] / 2);
+            x += lengths[i];
+            chain[i] = new LayoutLabel(i, 0, i, lengths[i], new LabelPoint(middle, 0), new LabelPoint(middle, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), chars[i] == 2 ? 2 : 3, 1, ChainKey: "c", CharCount: chars[i]);
+        }
+
+        LabelLayoutResult result = Run(chain);
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelCandidate lower = result.Placements[3]!;
+        LabelCandidate upper = result.Placements[4]!;
+        Assert.Equal(lower.Side, upper.Side);
+        Assert.Equal(lower.AlongShift, upper.AlongShift, 6);
+        Assert.Equal(lower.Row + 1, upper.Row);
+        for (int i = 0; i < result.Placements.Length; i++)
+        {
+            for (int j = 0; j < i; j++)
+            {
+                Assert.False(LabelGeometry.Conflicts(result.Placements[i]!, result.Placements[j]!));
+            }
+        }
+    }
+
     private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels)
     {
         IReadOnlyList<LabelQuad> empty = [];

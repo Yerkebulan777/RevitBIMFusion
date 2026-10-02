@@ -36,6 +36,22 @@ public class PlanXyIndexTests
         }
     }
 
+    [Theory]
+    [InlineData(3)]
+    [InlineData(100000)]
+    public void RemovedBoxIsNotVisitedAndCanBeAddedAgain(double size)
+    {
+        var index = new PlanXyIndex(10);
+        var box = new XyBox(0, 0, size, size);
+        index.Add(7, box);
+        index.Remove(7);
+        index.Remove(7);
+        Assert.True(index.Visit(box, _ => false));
+
+        index.Add(7, box);
+        Assert.False(index.Visit(box, id => id != 7));
+    }
+
     [Fact]
     public void OversizedBoxIsStillVisited()
     {
