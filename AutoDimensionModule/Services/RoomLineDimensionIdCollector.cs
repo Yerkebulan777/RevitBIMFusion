@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
@@ -11,7 +10,7 @@ internal static class RoomLineDimensionIdCollector
 {
     private static double PadFt => UnitManager.MmToFoot(DimensionThresholds.DimensionIdOutlineMm);
 
-    // По сегментам отделки до шагов плана. Id стыка получают обе выжившие линии; снятый сегмент соседу свой Id не отдаёт.
+    // По finish-хордам до шагов плана. Id стыка получают обе выжившие линии; снятая хорда соседу свой Id не отдаёт.
     public static List<DimLine> Attach(
         IReadOnlyList<DimLine> lines,
         IReadOnlyList<DimLine> joinSources,
@@ -48,11 +47,7 @@ internal static class RoomLineDimensionIdCollector
                 line = line.WithAdoptedBoundaryElementIds(cornerIds[index], "corner");
             }
 
-            var ids = new SortedSet<long>(DimensionLineIds.CollectRoom(
-                line.Span,
-                BoundSegments(line, hosts.CutElevation),
-                PadFt,
-                hosts.CollectOutlineIds));
+            var ids = new SortedSet<long>(hosts.CollectOutlineIds(line.Span, PadFt));
             ids.UnionWith(line.BoundaryElementIds.Select(ElementIdHelper.GetRaw));
             result.Add(line with { DimensionElementIds = [.. ids] });
         }
@@ -98,53 +93,39 @@ internal static class RoomLineDimensionIdCollector
         }
     }
 
-    // Уникальные BoundaryElementId линии (сегменты, Id угла и Id, забранные Shared), без Outline.
+    // Уникальные BoundaryElementId линии (свои, Id угла и Id, забранные Shared), без Outline.
     internal static IReadOnlyList<long> CollectBoundElementIds(DimLine line)
         => [.. new SortedSet<long>(line.BoundaryElementIds.Select(ElementIdHelper.GetRaw))];
 
     private readonly record struct Source(DimensionLineIds.BoundSegment Segment, int Line);
 
+    // Хорда — объект Revit: склейка переносит ту же ссылку, по ней и владелец.
     private static Source[] Sources(IReadOnlyList<DimLine> lines, IReadOnlyList<DimLine> joinSources, double cutZ)
     {
-        var owner = new Dictionary<RoomBoundarySegment, int>(SegmentIdentity.Instance);
+        var owner = new Dictionary<Line, int>(ChordIdentity.Instance);
         for (int lineIndex = 0; lineIndex < lines.Count; lineIndex++)
         {
-            foreach (RoomBoundarySegment segment in lines[lineIndex].Segments)
+            foreach (Line chord in lines[lineIndex].Chords)
             {
-                owner[segment] = lineIndex;
+                owner[chord] = lineIndex;
             }
         }
 
-        var sources = new List<Source>();
-        foreach (DimLine source in joinSources)
-        {
-            foreach (RoomBoundarySegment segment in source.Segments)
-            {
-                int line = owner.TryGetValue(segment, out int lineIndex) ? lineIndex : -1;
-                sources.Add(new Source(Bound(segment, cutZ), line));
-            }
-        }
-
-        return [.. sources];
+        return [.. joinSources
+            .SelectMany(static source => source.Chords)
+            .Select(chord => new Source(
+                new(AtCut(chord.GetEndPoint(0), cutZ), AtCut(chord.GetEndPoint(1), cutZ)),
+                owner.TryGetValue(chord, out int lineIndex) ? lineIndex : -1))];
     }
-
-    private static List<DimensionLineIds.BoundSegment> BoundSegments(DimLine line, double cutZ)
-        => [.. line.Segments.Select(segment => Bound(segment, cutZ))];
-
-    private static DimensionLineIds.BoundSegment Bound(RoomBoundarySegment segment, double cutZ)
-        => new(
-            AtCut(segment.Segment.GetEndPoint(0), cutZ),
-            AtCut(segment.Segment.GetEndPoint(1), cutZ),
-            segment.BoundaryElementId == ElementId.InvalidElementId ? 0 : ElementIdHelper.GetRaw(segment.BoundaryElementId));
 
     private static XYZ AtCut(XYZ point, double cutZ) => new(point.X, point.Y, cutZ);
 
-    private sealed class SegmentIdentity : IEqualityComparer<RoomBoundarySegment>
+    private sealed class ChordIdentity : IEqualityComparer<Line>
     {
-        internal static readonly SegmentIdentity Instance = new();
+        internal static readonly ChordIdentity Instance = new();
 
-        public bool Equals(RoomBoundarySegment? left, RoomBoundarySegment? right) => ReferenceEquals(left, right);
+        public bool Equals(Line? left, Line? right) => ReferenceEquals(left, right);
 
-        public int GetHashCode(RoomBoundarySegment segment) => RuntimeHelpers.GetHashCode(segment);
+        public int GetHashCode(Line chord) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(chord);
     }
 }

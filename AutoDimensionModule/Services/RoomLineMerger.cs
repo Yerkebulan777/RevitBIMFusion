@@ -310,18 +310,21 @@ internal static class RoomLineMerger
             target.AlongMin,
             target.AlongMax,
             target.PerpOffset);
-        var segments = new List<RoomBoundarySegment>(frame.Segments.Count + item.Segments.Count);
-        segments.AddRange(frame.Segments);
-        segments.AddRange(item.Segments);
         DimLine[] lines = [frame, item];
-        return new DimLine(direction, shiftNormal, alongMin, alongMax, perp, segments)
+        DimLine weightSource = frame.Weight.Combine(item.Weight) == frame.Weight ? frame : item;
+        IReadOnlyList<RoomRef> rooms = [.. frame.Rooms.Concat(item.Rooms).Distinct()];
+        return new DimLine(direction, shiftNormal, alongMin, alongMax, perp, rooms)
         {
-            Weight = frame.Weight.Combine(item.Weight),
+            Weight = weightSource.Weight,
+            HostId = weightSource.HostId,
+            WeightWhy = weightSource.WeightWhy,
             DimensionElementIds = DimLine.UnionDimensionElementIds(lines),
-            Geometry = segments.Count == 0 && frame.Geometry is Line geometry
+            Geometry = rooms.Count == 0 && frame.Geometry is Line geometry
                 ? CanonicalLineBuilder.Build(direction, shiftNormal, alongMin, alongMax, perp, geometry.GetEndPoint(0).Z)
                 : null,
             TraceId = DimLineJournal.NextId(frame.TraceId, item.TraceId),
+            Chords = [.. frame.Chords, .. item.Chords],
+            OwnBoundaryElementIds = [.. frame.OwnBoundaryElementIds.Union(item.OwnBoundaryElementIds)],
             AdoptedBoundaryElementIds = DimLine.UnionAdoptedAndDimensionIds(lines),
             AdoptedWhy = DimLine.UnionAdoptedWhy(lines),
         };

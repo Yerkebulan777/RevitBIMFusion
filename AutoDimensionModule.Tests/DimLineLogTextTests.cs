@@ -58,11 +58,11 @@ public class DimLineLogTextTests
     }
 
     [Fact]
-    public void HostWhyPrefersSegmentRoomOverAdoptedReason()
+    public void HostWhyPrefersOwnIdOverAdoptedReason()
     {
-        Assert.Equal("segment:10+5164125", DimLineLogText.HostWhy([5164125, 0, 10], "reach"));
-        Assert.Equal("reach", DimLineLogText.HostWhy([0], "reach"));
-        Assert.Equal("?", DimLineLogText.HostWhy([], null));
+        Assert.Equal("segment", DimLineLogText.HostWhy(own: true, "reach"));
+        Assert.Equal("reach", DimLineLogText.HostWhy(own: false, "reach"));
+        Assert.Equal("?", DimLineLogText.HostWhy(own: false, null));
         Assert.Equal("opposite:5164125", DimLineLogText.OppositeWhy([0, 5164125, 5164125]));
         Assert.Equal("opposite", DimLineLogText.OppositeWhy([]));
     }

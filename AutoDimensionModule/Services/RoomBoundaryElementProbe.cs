@@ -17,7 +17,7 @@ internal static class RoomBoundaryElementProbe
     {
         private readonly double _cutElevation = snapshot.CutElevation;
 
-        // Те же части, что у хорды отделки. Периметр забирает уникальные Id без сегментов.
+        // Те же части, что у хорды отделки. Части не хранятся: линия забирает их уникальные Id.
         internal List<(XYZ Start, XYZ End, ElementId Id)> Pieces(XYZ start, XYZ end)
         {
             double lengthFt = start.DistanceTo(end);

@@ -24,7 +24,7 @@ internal static class RoomBoundaryCollector
         public readonly DimStepState[] Steps = steps;
         public readonly RoomHoleGridReach.HoleTargets HoleTargets = holeTargets;
 
-        public readonly List<List<RoomBoundarySegment>> Chords = new(100);
+        public readonly List<DimLine> Chords = new(100);
         public readonly List<DimLine> Finish = new(100);
         public readonly Dictionary<DimStep, List<DimLine>> ByStep = [];
         public readonly List<DimLine> Result = new(100);
@@ -122,7 +122,7 @@ internal static class RoomBoundaryCollector
         state.Chords.Clear();
         ProcessRoom(state, room, boundaryOptions);
 
-        List<DimLine> lines = RoomOffsetLineBuilder.Build(state.Chords, room, state.CutElevation);
+        List<DimLine> lines = [.. state.Chords];
         state.Finish.AddRange(lines);
         foreach (DimStepState step in state.Steps)
         {
@@ -198,40 +198,51 @@ internal static class RoomBoundaryCollector
             {
                 for (int pointIndex = 0; pointIndex < points.Count - 1; pointIndex++)
                 {
-                    List<RoomBoundarySegment> pieces = ProbeChord(
-                        state, roomRef, points[pointIndex], points[pointIndex + 1], isHole, minChord);
-                    if (pieces.Count > 0)
+                    if (ProbeChord(state, room, roomRef, points[pointIndex], points[pointIndex + 1], isHole, minChord) is DimLine line)
                     {
-                        state.Chords.Add(pieces);
+                        state.Chords.Add(line);
                     }
                 }
             }
         }
     }
 
-    // Одна хорда — одна линия. Части несут свои ElementId; вес линии берёт лучший.
-    private static List<RoomBoundarySegment> ProbeChord(
+    // Одна хорда — одна линия. Id частей — свои Id линии; вес — лучший, хост — первая часть этого веса.
+    private static DimLine? ProbeChord(
         CollectState state,
-        RoomRef room,
+        Room room,
+        RoomRef roomRef,
         XYZ start,
         XYZ end,
         bool isHole,
         double minChord)
     {
-        double lengthFt = start.DistanceTo(end);
-        if (lengthFt < minChord)
+        if (start.DistanceTo(end) < minChord)
         {
-            return [];
+            return null;
         }
 
-        var pieces = new List<RoomBoundarySegment>();
-        foreach ((XYZ pieceStart, XYZ pieceEnd, ElementId resolvedId) in state.Probe.Pieces(start, end))
+        var pieces = new List<(ElementId Id, BoundaryWeight Weight, string Why)>();
+        foreach ((XYZ _, XYZ _, ElementId resolvedId) in state.Probe.Pieces(start, end))
         {
             (BoundaryWeight weight, string why) = ResolveWeight(state, resolvedId, isHole);
-            pieces.Add(new RoomBoundarySegment(room, resolvedId, weight, Line.CreateBound(pieceStart, pieceEnd), why));
+            pieces.Add((resolvedId, weight, why));
         }
 
-        return pieces;
+        if (pieces.Count == 0)
+        {
+            return null;
+        }
+
+        BoundaryWeight combined = pieces.Select(static piece => piece.Weight).Combine();
+        (ElementId host, _, string hostWhy) = pieces.First(piece => piece.Weight == combined);
+        return RoomOffsetLineBuilder.BuildFinishLine(Line.CreateBound(start, end), room, roomRef, state.CutElevation) with
+        {
+            Weight = combined,
+            HostId = host == ElementId.InvalidElementId ? 0 : ElementIdHelper.GetRaw(host),
+            WeightWhy = hostWhy,
+            OwnBoundaryElementIds = [.. pieces.Select(static piece => piece.Id).Distinct()],
+        };
     }
 
     // Дыра: скрыт/разделитель → Invisible; Auxiliary (колонна, бетон) остаётся; иначе RoomHole.

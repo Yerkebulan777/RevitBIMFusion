@@ -2,7 +2,7 @@ using AutoDimensionModule.Core;
 
 namespace AutoDimensionModule.Models;
 
-// Меньше — выше приоритет. Сегмент не переразрешается. RoomHole остаётся, только если все сегменты — проём.
+// Меньше — выше приоритет. Свой Id линии не переразрешается. RoomHole остаётся, только если все части — проём.
 internal enum BoundaryWeight
 {
     Insulation = 1,

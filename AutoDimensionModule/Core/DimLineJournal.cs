@@ -80,29 +80,15 @@ internal static class DimLineJournal
         _log.Add("#" + line.TraceId + " dimension=" + dimensionId + (hosts.Length == 0 ? string.Empty : " " + hosts));
     }
 
-    // Стены, чьи грани реально идут в размер. Сегмент перекрывает подпись принятого Id.
+    // Стены, чьи грани реально идут в размер. Свой Id перекрывает подпись принятого.
     private static string Hosts(DimLine line)
     {
+        var own = new HashSet<long>(line.OwnBoundaryElementIds.Select(ElementIdHelper.GetRaw));
         var parts = new List<string>();
         foreach (long id in RoomLineDimensionIdCollector.CollectBoundElementIds(line))
         {
-            var rooms = new List<long>();
-            foreach (RoomBoundarySegment segment in line.Segments)
-            {
-                if (ElementIdHelper.GetRaw(segment.BoundaryElementId) != id)
-                {
-                    continue;
-                }
-
-                long room = ElementIdHelper.GetRaw(segment.Room.Id);
-                if (room > 0)
-                {
-                    rooms.Add(room);
-                }
-            }
-
             line.AdoptedWhy.TryGetValue(id, out string? adopted);
-            parts.Add(id + "=" + DimLineLogText.HostWhy(rooms, adopted));
+            parts.Add(id + "=" + DimLineLogText.HostWhy(own.Contains(id), adopted));
         }
 
         return parts.Count == 0 ? string.Empty : "hosts " + string.Join(" ", parts);
@@ -195,7 +181,7 @@ internal static class DimLineJournal
                     _log.Add(Format(line, batch.Style, change) + " detail=" + detail);
                 }
 
-                NoteWeight(doc, view, line);
+                NoteWeight(doc, line);
                 _last[line.TraceId] = line;
             }
         }
@@ -228,52 +214,17 @@ internal static class DimLineJournal
     }
 
     // Имя типа хоста и причина веса — один раз на комбинацию (хост, вес, причина).
-    private static void NoteWeight(Document doc, ViewPlan view, DimLine line)
+    private static void NoteWeight(Document doc, DimLine line)
     {
-        if (line.IsPerimeter && line.PerimeterHostId == 0)
+        if (line.HostId > 0)
+        {
+            Element? element = doc.GetElement(ElementIdHelper.Create(line.HostId));
+            _ = _weightNotes.Add($"host={line.HostId} '{BoundaryWeightResolver.TypeName(element)}' {line.Weight} ({line.WeightWhy})");
+        }
+        else if (line.IsPerimeter)
         {
             _ = _weightNotes.Add("замыкание разрыва → Auxiliary (нет стены)");
-            return;
         }
-
-        long host;
-        string why;
-        Element? element;
-        if (line.IsPerimeter)
-        {
-            host = line.PerimeterHostId;
-            element = doc.GetElement(ElementIdHelper.Create(host));
-            why = BoundaryWeightResolver.ResolveWithWhy(element, view).Why;
-        }
-        else
-        {
-            // Причина — от сегмента с весом линии, иначе от самого лёгкого (вес дал дописанный Id).
-            // IsPerimeter — это пустые Segments, ветка сюда с пустыми не заходит.
-            RoomBoundarySegment lightest = line.Segments[0];
-            for (int i = 1; i < line.Segments.Count && lightest.Weight != line.Weight; i++)
-            {
-                if (line.Segments[i].Weight == line.Weight || line.Segments[i].Weight < lightest.Weight)
-                {
-                    lightest = line.Segments[i];
-                }
-            }
-
-            host = ElementIdHelper.GetRaw(lightest.BoundaryElementId);
-            if (host <= 0)
-            {
-                return;
-            }
-
-            element = doc.GetElement(ElementIdHelper.Create(host));
-            why = lightest.WeightWhy;
-        }
-
-        if (host <= 0)
-        {
-            return;
-        }
-
-        _ = _weightNotes.Add($"host={host} '{BoundaryWeightResolver.TypeName(element)}' {line.Weight} ({why})");
     }
 
     private static string ToElementId(Match match)
@@ -354,12 +305,10 @@ internal static class DimLineJournal
         string text = line.Weight + " " + length;
         if (line.Rooms.Count > 0)
         {
-            long roomId = ElementIdHelper.GetRaw(line.Dominant.Room.Id);
-            text += " room=" + roomId;
-            ElementId host = line.Dominant.BoundaryElementId;
-            if (host != ElementId.InvalidElementId)
+            text += " room=" + ElementIdHelper.GetRaw(line.Rooms[0].Id);
+            if (line.HostId > 0)
             {
-                text += " host=" + ElementIdHelper.GetRaw(host);
+                text += " host=" + line.HostId;
             }
         }
 

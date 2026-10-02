@@ -169,7 +169,7 @@ internal static class PerimeterContour
         for (int index = 0; index < lines.Count; index++)
         {
             Line geometry = lines[index].RequireGeometry();
-            segments[index] = new(geometry.GetEndPoint(0), geometry.GetEndPoint(1), 0);
+            segments[index] = new(geometry.GetEndPoint(0), geometry.GetEndPoint(1));
             cornerIds[index] = [];
         }
 
@@ -269,7 +269,7 @@ internal static class PerimeterContour
             [])
         {
             Weight = BoundaryWeight.Auxiliary,
-            PerimeterHostId = source,
+            HostId = source,
             AdoptedBoundaryElementIds = [.. ids],
             AdoptedWhy = why,
             DimensionElementIds = [.. ids.Select(ElementIdHelper.GetRaw).OrderBy(static raw => raw)],

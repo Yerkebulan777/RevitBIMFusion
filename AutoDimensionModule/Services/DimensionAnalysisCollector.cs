@@ -90,7 +90,7 @@ internal static class DimensionAnalysisCollector
             return ("периметр", 0);
         }
 
-        if (doc.GetElement(line.Dominant.Room.Id) is not Room room)
+        if (doc.GetElement(line.Rooms[0].Id) is not Room room)
         {
             return ("—", 0);
         }

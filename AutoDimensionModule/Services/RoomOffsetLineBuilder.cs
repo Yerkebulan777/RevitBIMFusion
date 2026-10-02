@@ -9,15 +9,6 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomOffsetLineBuilder
 {
-    // Части хорды остаются на одной линии. Отсева нет: дыра в ряду — разрыв, склейка его не всегда закрывает.
-    public static List<DimLine> Build(
-        IReadOnlyList<IReadOnlyList<RoomBoundarySegment>> chords,
-        Room room,
-        double cutZ)
-    {
-        return [.. chords.Select(chord => BuildFinishLine(chord, room, cutZ))];
-    }
-
     // Поправка читает зазор до сдвига. На линии остаётся зазор уже сдвинутой оси.
     public static List<DimLine> ApplyOffset(
         IReadOnlyList<DimLine> lines,
@@ -43,13 +34,14 @@ internal static class RoomOffsetLineBuilder
             + DimensionThresholds.ResolveRoomOffsetGapCorrectionMm(isoperimetricAreaM2, line.WallGapMm);
     }
 
-    private static DimLine BuildFinishLine(
-        IReadOnlyList<RoomBoundarySegment> pieces,
+    // Части хорды остаются на одной линии. Отсева нет: дыра в ряду — разрыв, склейка его не всегда закрывает.
+    // Вес и Id задаёт сбор.
+    internal static DimLine BuildFinishLine(
+        Line finish,
         Room room,
+        RoomRef roomRef,
         double cutZ)
     {
-        Line finish = Line.CreateBound(pieces[0].Segment.GetEndPoint(0), pieces[^1].Segment.GetEndPoint(1));
-
         XYZ startPoint = finish.GetEndPoint(0);
         XYZ endPoint = finish.GetEndPoint(1);
 
@@ -74,9 +66,9 @@ internal static class RoomOffsetLineBuilder
             span.AlongMin,
             span.AlongMax,
             span.PerpOffset,
-            pieces)
+            [roomRef])
         {
-            Weight = pieces.Select(static segment => segment.Weight).Combine(),
+            Chords = [finish],
             TraceId = DimLineJournal.NextId(),
         };
     }

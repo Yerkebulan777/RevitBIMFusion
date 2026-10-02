@@ -9,23 +9,24 @@ namespace AutoDimensionModule.Models;
 // Снимок без сырой S: offset/фильтр читают только IsoperimetricAreaFtSq.
 internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFtSq);
 
-internal sealed record RoomBoundarySegment(RoomRef Room, ElementId BoundaryElementId, BoundaryWeight Weight, Line Segment, string WeightWhy = "");
-
 // Куда линия отодвигается от грани: комната — внутрь, периметр — наружу здания.
 // PerpOffset растёт вдоль неё. Совпадение векторов — «в одну сторону», больший PerpOffset — «дальше».
+// Rooms пусты — периметр. Первая комната — та, из чьей хорды линия выросла (у склейки — рамы).
 internal sealed record DimLine(
     XYZ Direction,
     XYZ ShiftNormal,
     double AlongMin,
     double AlongMax,
     double PerpOffset,
-    IReadOnlyList<RoomBoundarySegment> Segments)
+    IReadOnlyList<RoomRef> Rooms)
 {
-    // При создании — из сегментов; дописанные Id меняет WithBoundaryWeight.
+    // При создании — из частей хорды; дописанные Id меняет WithBoundaryWeight.
     public BoundaryWeight Weight { get; init; }
 
-    // Стена этого веса у периметра. 0 — замыкание без хоста.
-    public long PerimeterHostId { get; init; }
+    // Элемент веса линии и причина веса — для лога. 0 — без хоста (замыкание периметра, часть без Id).
+    public long HostId { get; init; }
+
+    public string WeightWhy { get; init; } = string.Empty;
 
     // BoundId и пробник угла ∪ Outline-полоса. До привязки пусто.
     public IReadOnlyList<long> DimensionElementIds { get; init; } = Array.Empty<long>();
@@ -41,44 +42,36 @@ internal sealed record DimLine(
 
     internal double Length => AlongMax - AlongMin;
 
-    internal bool IsPerimeter => Segments.Count == 0;
+    internal bool IsPerimeter => Rooms.Count == 0;
 
-    public RoomBoundarySegment Dominant => ResolveDominant(Segments);
-    public IReadOnlyList<RoomRef> Rooms => IsPerimeter ? [] : ResolveRooms(Segments, Dominant);
+    // Finish-хорды комнат, из которых линия выросла: по их концам Attach ищет углы. У периметра пусто.
+    internal IReadOnlyList<Line> Chords { get; init; } = [];
 
-    // Вне сегментов: цели дотягивания, Id Встречных и пробник угла.
+    // Id частей хорды. Их вес уже в Weight (проём знает только сбор), WithBoundaryWeight их не переразрешает.
+    internal IReadOnlyList<ElementId> OwnBoundaryElementIds { get; init; } = [];
+
+    // Не свои: цели дотягивания, Id Встречных, пробник угла; у периметра — все.
     internal IReadOnlyList<ElementId> AdoptedBoundaryElementIds { get; init; } = [];
 
-    // Причина Adopted Id. В логе размера сегмент её перекрывает.
+    // Причина Adopted Id. В логе размера свой Id её перекрывает.
     internal IReadOnlyDictionary<long, string> AdoptedWhy { get; init; } = _emptyAdoptedWhy;
 
     internal static readonly IReadOnlyDictionary<long, string> _emptyAdoptedWhy = new Dictionary<long, string>();
 
     internal HashSet<ElementId> BoundaryElementIds
-        => [.. Segments.Select(static segment => segment.BoundaryElementId)
+        => [.. OwnBoundaryElementIds
             .Concat(AdoptedBoundaryElementIds)
             .Where(static id => id != ElementId.InvalidElementId)];
 
-    // Сегменты не переразрешаются — только дописанные Id. При равенстве у периметра остаётся PerimeterHostId, иначе меньший Id.
+    // Свои Id не переразрешаются. Комната начинает со своего веса, периметр — только с Id.
+    // При равенстве остаётся прежний HostId, иначе меньший Id.
     internal DimLine WithBoundaryWeight(View view)
     {
-        var known = new HashSet<long>();
-        BoundaryWeight best = BoundaryWeight.Invisible;
-        long host = 0;
-        bool chosen = false;
-        if (!IsPerimeter)
-        {
-            Take(Weight, 0);
-        }
-
-        foreach (RoomBoundarySegment segment in Segments)
-        {
-            if (segment.BoundaryElementId != ElementId.InvalidElementId)
-            {
-                known.Add(ElementIdHelper.GetRaw(segment.BoundaryElementId));
-            }
-        }
-
+        var known = new HashSet<long>(OwnBoundaryElementIds.Select(ElementIdHelper.GetRaw));
+        bool chosen = !IsPerimeter;
+        BoundaryWeight best = Weight;
+        long host = chosen ? HostId : 0;
+        string why = chosen ? WeightWhy : string.Empty;
         foreach (ElementId id in AdoptedBoundaryElementIds)
         {
             if (id == ElementId.InvalidElementId)
@@ -92,35 +85,21 @@ internal sealed record DimLine(
                 continue;
             }
 
-            Take(BoundaryWeightResolver.ResolveWithWhy(view.Document.GetElement(id), view).Weight, raw);
-        }
-
-        if (!chosen)
-        {
-            return this;
-        }
-
-        long perimeterHost = IsPerimeter ? host : PerimeterHostId;
-        return Weight == best && PerimeterHostId == perimeterHost
-            ? this
-            : this with { Weight = best, PerimeterHostId = perimeterHost };
-
-        void Take(BoundaryWeight weight, long raw)
-        {
+            (BoundaryWeight weight, string reason) = BoundaryWeightResolver.ResolveWithWhy(view.Document.GetElement(id), view);
             BoundaryWeight combined = chosen ? best.Combine(weight) : weight;
-            if (!chosen || combined != best)
+            if (!chosen || combined != best
+                || (weight == best && (host == 0 || raw == HostId || (host != HostId && raw < host))))
             {
                 chosen = true;
                 best = combined;
                 host = raw;
-                return;
-            }
-
-            if (weight == best && raw != 0 && (host == 0 || raw == PerimeterHostId || (host != PerimeterHostId && raw < host)))
-            {
-                host = raw;
+                why = reason;
             }
         }
+
+        return !chosen || (Weight == best && HostId == host && WeightWhy == why)
+            ? this
+            : this with { Weight = best, HostId = host, WeightWhy = why };
     }
 
     internal RoomLineCornerJoin.AxisSpan Span => new(Direction, ShiftNormal, AlongMin, AlongMax, PerpOffset);
@@ -238,26 +217,5 @@ internal sealed record DimLine(
         return span < 1e-9
             ? null
             : CanonicalLineBuilder.Build(Direction, ShiftNormal, AlongMin, AlongMax, PerpOffset, cutZ);
-    }
-
-    // При равной длине остаётся первый.
-    private static RoomBoundarySegment ResolveDominant(IReadOnlyList<RoomBoundarySegment> segments)
-        => segments.Aggregate((dominant, segment) =>
-            segment.Segment.ApproximateLength > dominant.Segment.ApproximateLength ? segment : dominant);
-
-    private static IReadOnlyList<RoomRef> ResolveRooms(IReadOnlyList<RoomBoundarySegment> segments, RoomBoundarySegment dominant)
-    {
-        var rooms = new List<RoomRef>(segments.Count) { dominant.Room };
-        var knownRoomIds = new HashSet<ElementId> { dominant.Room.Id };
-
-        foreach (RoomBoundarySegment segment in segments)
-        {
-            if (knownRoomIds.Add(segment.Room.Id))
-            {
-                rooms.Add(segment.Room);
-            }
-        }
-
-        return rooms;
     }
 }

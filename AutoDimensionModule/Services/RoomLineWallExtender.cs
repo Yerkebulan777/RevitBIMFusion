@@ -45,8 +45,8 @@ internal static class RoomLineWallExtender
             if (minPoint is not null || maxPoint is not null)
             {
                 RoomHoleGridReach.AppendEndHosts(
-                    minPoint ?? maxPoint,
-                    maxPoint ?? minPoint,
+                    (minPoint ?? maxPoint)!,
+                    (maxPoint ?? minPoint)!,
                     halfSquare,
                     targets,
                     minHalfWidth,

@@ -4,13 +4,13 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
-// Угол — пробник в вершине, не чужой BoundaryElementId. Outline комнат остаётся в DimensionElementIds.
+// Угол — пробник в вершине, не чужой BoundaryElementId.
 internal static class DimensionLineIds
 {
     // IFC уже считает концы соединёнными при зазоре ≤ 0,5 мм.
     private const double EndpointJoin = DimensionThresholds.CornerJoinMm / 304.8;
 
-    internal readonly record struct BoundSegment(XYZ Start, XYZ End, long Id);
+    internal readonly record struct BoundSegment(XYZ Start, XYZ End);
 
     internal sealed class NeighborEndIndex
     {
@@ -35,22 +35,6 @@ internal static class DimensionLineIds
 
         internal void CollectNear(XYZ point, Action<int> visitor) =>
             _index.Visit(XyBox.Around(point.X, point.Y, EndpointJoin), visitor);
-    }
-
-    // BoundId ∪ outline-port. Id угла сюда не копируется: его ставит пробник на стыке.
-    internal static IReadOnlyList<long> CollectRoom(
-        RoomLineCornerJoin.AxisSpan line,
-        IReadOnlyList<BoundSegment> ownSegments,
-        double pad,
-        Func<RoomLineCornerJoin.AxisSpan, double, IReadOnlyList<long>>? outlineIds = null)
-    {
-        var ids = new SortedSet<long>(ownSegments.Select(static own => own.Id).Where(static id => id != 0));
-        if (outlineIds is not null)
-        {
-            ids.UnionWith(outlineIds(line, pad));
-        }
-
-        return [.. ids];
     }
 
     internal static bool IsCornerAt(BoundSegment own, BoundSegment neighbor, XYZ point)

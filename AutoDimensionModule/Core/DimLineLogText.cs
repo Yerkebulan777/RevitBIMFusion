@@ -67,17 +67,9 @@ internal static class DimLineLogText
 
     private static string WholeMm(double feet) => UnitManager.FootToWholeMm(feet).ToString("0");
 
-    // Сегмент линии важнее принятого Id: стена уже принадлежит комнате этой грани.
-    internal static string HostWhy(IEnumerable<long> segmentRooms, string? adopted)
-    {
-        string rooms = JoinIds(segmentRooms);
-        if (rooms.Length > 0)
-        {
-            return "segment:" + rooms;
-        }
-
-        return adopted is { Length: > 0 } why ? why : "?";
-    }
+    // Свой Id линии важнее принятого: стена уже принадлежит комнате этой грани.
+    internal static string HostWhy(bool own, string? adopted)
+        => own ? "segment" : adopted is { Length: > 0 } why ? why : "?";
 
     internal static string OppositeWhy(IEnumerable<long> roomIds)
     {
