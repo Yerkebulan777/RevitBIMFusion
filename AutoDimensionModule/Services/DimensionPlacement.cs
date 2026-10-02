@@ -209,7 +209,7 @@ internal static class DimensionPlacement
         DimLine source = batch.Requests[placement.RequestIndex].Source;
         if (owners.Count > 0 && source.TraceId != 0)
         {
-            DimLineJournal.Note("#" + source.TraceId + " ledger gave " + keep.Count(static kept => !kept) + " to " + string.Join(" ", owners.Select(static id => "#" + id)));
+            DimLineJournal.Note(DimLineJournal.Dimensions, "#" + source.TraceId + " ledger gave " + keep.Count(static kept => !kept) + " to " + string.Join(" ", owners.Select(static id => "#" + id)));
         }
 
         return keep;

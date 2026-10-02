@@ -13,6 +13,7 @@ internal static class LabelBatchLayout
         internal readonly LabelCandidate[] Defaults = new LabelCandidate[labels.Count];
         internal readonly LabelCandidate? [] Placements = new LabelCandidate? [labels.Count];
         internal LabelRole[] Roles = [];
+        internal readonly LabelTrace[] Traces = [.. labels.Select(static _ => new LabelTrace())];
         internal readonly IReadOnlyList<LabelBox>[] ObstacleRejected = new IReadOnlyList<LabelBox>[labels.Count];
         internal readonly Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex> Indexes = [];
         internal readonly Dictionary<string, LabelCandidate>[] Created = new Dictionary<string, LabelCandidate>[labels.Count];
@@ -46,6 +47,11 @@ internal static class LabelBatchLayout
         }
 
         batch.Roles = LabelClassifier.Classify(batch.Labels);
+        for (int i = 0; i < batch.Roles.Length; i++)
+        {
+            batch.Traces[i].Role = batch.Roles[i];
+        }
+
         BuildObstacleIndexes(batch);
     }
 
@@ -225,29 +231,35 @@ internal static class LabelBatchLayout
 
     private static bool TryAccept(Batch batch, int i, LabelCandidate candidate, PlanXyIndex placed, List<LabelBox> rejected)
     {
-        if (IsObstacleClear(batch, i, candidate))
+        LabelTrace trace = batch.Traces[i];
+        if (!IsObstacleClear(batch, i, candidate))
         {
-            if (IsPlacementClear(batch, candidate, placed))
+            if (rejected.Count < 8)
             {
-                batch.Placements[i] = candidate;
-                return true;
+                rejected.Add(candidate.Box);
             }
 
+            trace.Reject(candidate, -1);
             return false;
         }
 
-        if (rejected.Count < 8)
+        int blocker = PlacedBlocker(batch, candidate, placed);
+        if (blocker >= 0)
         {
-            rejected.Add(candidate.Box);
+            trace.Reject(candidate, blocker);
+            return false;
         }
 
-        return false;
+        batch.Placements[i] = candidate;
+        return true;
     }
 
-    private static bool IsPlacementClear(Batch batch, LabelCandidate candidate, PlanXyIndex placed)
+    // Id уже стоящей подписи, с которой конфликтует место, иначе −1.
+    private static int PlacedBlocker(Batch batch, LabelCandidate candidate, PlanXyIndex placed)
     {
         LabelBox reach = candidate.Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt);
-        return placed.Visit(reach.ToXy(), id =>
+        int blocker = -1;
+        placed.Visit(reach.ToXy(), id =>
         {
             if (!batch.Placements[id]!.Envelope.Intersects(reach))
             {
@@ -255,8 +267,15 @@ internal static class LabelBatchLayout
             }
 
             batch.PlacedConflictChecks++;
-            return !LabelGeometry.Conflicts(candidate, batch.Placements[id]!);
+            if (!LabelGeometry.Conflicts(candidate, batch.Placements[id]!))
+            {
+                return true;
+            }
+
+            blocker = id;
+            return false;
         });
+        return blocker;
     }
 
     private static LabelLayoutResult BuildResult(Batch batch)
@@ -297,6 +316,6 @@ internal static class LabelBatchLayout
 
         int candidateCount = batch.Created.Sum(static created => created?.Count ?? 0);
 
-        return new LabelLayoutResult(batch.Placements, unresolved, components, batch.Checks, candidateCount, batch.PlacedConflictChecks, batch.OversizedObstacleCount);
+        return new LabelLayoutResult(batch.Placements, unresolved, components, batch.Checks, candidateCount, batch.PlacedConflictChecks, batch.OversizedObstacleCount, batch.Traces);
     }
 }

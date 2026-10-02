@@ -139,6 +139,35 @@ internal sealed record LabelApplyComponentResult(
 
 internal sealed record LabelViewApplyResult(bool Succeeded, bool Partial, bool AbortTransaction, int UnresolvedCount, string Message, IReadOnlyList<LabelApplyComponentResult> Components);
 
+// Почему подпись встала именно сюда: сколько мест отклонено и чем первые.
+// Blocker −1 — препятствие (стена, колонна, закреплённый текст, размер), иначе Id уже стоящей подписи.
+internal sealed class LabelTrace
+{
+    internal const int MaxRejected = 8;
+
+    internal LabelRole Role;
+    internal int ByObstacle;
+    internal int ByPlaced;
+    internal readonly List<(LabelCandidate Candidate, int Blocker)> Rejected = [];
+
+    internal void Reject(LabelCandidate candidate, int blocker)
+    {
+        if (blocker < 0)
+        {
+            ByObstacle++;
+        }
+        else
+        {
+            ByPlaced++;
+        }
+
+        if (Rejected.Count < MaxRejected)
+        {
+            Rejected.Add((candidate, blocker));
+        }
+    }
+}
+
 internal sealed record LabelLayoutResult(
     LabelCandidate? [] Placements,
     int UnresolvedCount,
@@ -146,7 +175,8 @@ internal sealed record LabelLayoutResult(
     long ObstacleChecks = 0,
     int CandidateCount = 0,
     long PlacedConflictChecks = 0,
-    int OversizedObstacleCount = 0)
+    int OversizedObstacleCount = 0,
+    IReadOnlyList<LabelTrace>? Traces = null)
 {
     internal IReadOnlyList<LabelComponentPlan> Plans => Components ?? [];
 }

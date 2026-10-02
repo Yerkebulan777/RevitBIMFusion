@@ -130,9 +130,45 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             ? "Раскладка: " + _pending.Count + " текстов."
             : "Раскладка: " + _pending.Count + " текстов. " + layout.Message;
         message += DescribeStationary(result, layout);
-        LogManager.ResolveLogger().Write(DateTime.Now, layout.Succeeded ? LogLevel.Information : LogLevel.Warning, nameof(DimensionTextLayoutSession), message, null);
+        LogManager.ResolveLogger().Write(
+            DateTime.Now,
+            layout.Succeeded ? LogLevel.Information : LogLevel.Warning,
+            nameof(DimensionTextLayoutSession),
+            "## Раскладка текста (" + _pending.Count + ")\n" + string.Join("\n", [message, .. TraceLines(result)]),
+            null);
         return layout;
     }
+
+    // По строке на короткий текст: роль, выбранное место, чем отклонены первые места. Без места — первыми.
+    private IEnumerable<string> TraceLines(LabelLayoutResult result)
+    {
+        if (result.Traces is not { } traces)
+        {
+            return [];
+        }
+
+        return Enumerable.Range(0, Math.Min(_pending.Count, traces.Count))
+            .Where(i => !LabelClassifier.IsFit(_pending[i].Label))
+            .OrderBy(i => result.Placements[i] is null ? 0 : 1)
+            .Select(i => DescribeTrace(i, result.Placements[i], traces[i]));
+    }
+
+    private string DescribeTrace(int i, LabelCandidate? chosen, LabelTrace trace)
+    {
+        LayoutLabel label = _pending[i].Label;
+        string role = $"{trace.Role.Kind} к={trace.Role.AlongPreference}" + (trace.Role.StackGroupId > 0 ? $" столбик={trace.Role.StackGroupId}" : string.Empty);
+        string place = chosen is null ? "места нет, штатная позиция" : DescribeSlot(chosen);
+        string rejected = trace.Rejected.Count == 0
+            ? string.Empty
+            : "; отказы: " + string.Join(", ", trace.Rejected.ConvertAll(item => $"{DescribeSlot(item.Candidate)} {(item.Blocker < 0 ? "препятствие" : "текст " + Describe(item.Blocker))}"));
+        return $"Текст {Describe(i)} {UnitManager.FootToMm(label.Length):0}мм {label.CharCount}зн {role}: {place}; отклонено: препятствие {trace.ByObstacle}, текст {trace.ByPlaced}{rejected}";
+    }
+
+    // «размер[номер в цепочке]».
+    private string Describe(int pendingIndex) => $"{_pending[pendingIndex].Dimension.Id}[{_pending[pendingIndex].Label.Sequence}]";
+
+    private static string DescribeSlot(LabelCandidate candidate) =>
+        $"ряд{candidate.Row} шаг{candidate.Step} {(candidate.Side > 0 ? "своя" : "обратная")} сдвиг {UnitManager.FootToMm(candidate.AlongShift):+0;-0;0}мм";
 
     private string DescribeStationary(LabelLayoutResult result, LabelViewApplyResult layout)
     {

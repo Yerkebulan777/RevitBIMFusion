@@ -36,7 +36,7 @@ internal static class DimensionRunProfile
     public static void Write()
     {
         double totalMs = _total is null ? 0 : _total.Elapsed.TotalMilliseconds;
-        string message = "Стадии: " + string.Join(" | ", Lines) + " | всего " + totalMs.ToString("F1") + " мс";
+        string message = "## Стадии\n" + string.Join("\n", Lines) + "\nвсего " + totalMs.ToString("F1") + " мс";
         LogManager.ResolveLogger().Write(
             DateTime.Now,
             LogLevel.Information,

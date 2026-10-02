@@ -11,11 +11,14 @@ namespace AutoDimensionModule.Core;
 // В логе линия — ElementId последней DetailLine. #TraceId остаётся только у нерисованной.
 internal static class DimLineJournal
 {
+    internal const string Dimensions = "Размеры";
+
     // Штрих от середины — по нормали сдвига, от грани к размерной линии.
     private const double DirectionMarkMm = 50;
     private static int _nextId = 1;
     private static readonly List<StageBatch> _batches = [];
-    private static readonly List<string> _log = [];
+    // Строка лога с секцией: слой 01…11 (DimLineStyles) или Dimensions.
+    private static readonly List<(string Section, string Line)> _log = [];
     private static readonly Dictionary<int, DimLine> _last = [];
     // Прошлый снимок каждого вида: [0] комнаты, [1] периметр. Снимок сверяет только виды, которые рисует.
     private static readonly HashSet<int>[] _previousIds = [[], []];
@@ -67,7 +70,7 @@ internal static class DimLineJournal
         }
     }
 
-    internal static void Note(string line) => _log.Add(line);
+    internal static void Note(string section, string line) => _log.Add((section, line));
 
     internal static void NoteDimension(DimLine line, long dimensionId)
     {
@@ -77,7 +80,7 @@ internal static class DimLineJournal
         }
 
         string hosts = Hosts(line);
-        _log.Add("#" + line.TraceId + " dimension=" + dimensionId + (hosts.Length == 0 ? string.Empty : " " + hosts));
+        _log.Add((Dimensions, "#" + line.TraceId + " dimension=" + dimensionId + (hosts.Length == 0 ? string.Empty : " " + hosts)));
     }
 
     // Стены, чьи грани реально идут в размер. Свой Id перекрывает подпись принятого.
@@ -107,7 +110,7 @@ internal static class DimLineJournal
 
             if (same.Count > 0)
             {
-                _log.Add(batch.Style + " same: " + string.Join(" ", same));
+                _log.Add((batch.Style, batch.Style + " same: " + string.Join(" ", same)));
             }
 
             // Поглощённые склейкой уже названы в её строке; здесь — только снятые без следа.
@@ -127,7 +130,7 @@ internal static class DimLineJournal
 
             if (dropped.Count > 0)
             {
-                _log.Add(batch.Style + " drop: " + string.Join(" ", dropped));
+                _log.Add((batch.Style, batch.Style + " drop: " + string.Join(" ", dropped)));
             }
 
             HideStage(view, appearance);
@@ -178,7 +181,7 @@ internal static class DimLineJournal
                 }
                 else
                 {
-                    _log.Add(Format(line, batch.Style, change) + " detail=" + detail);
+                    _log.Add((batch.Style, Format(line, batch.Style, change) + " detail=" + detail));
                 }
 
                 NoteWeight(doc, line);
@@ -190,11 +193,12 @@ internal static class DimLineJournal
         {
             if (line.TraceId != 0 && line.DimensionElementIds.Count > 0)
             {
-                _log.Add("#" + line.TraceId + " witnesses=" + string.Join(",", line.DimensionElementIds));
+                _log.Add((Dimensions, "#" + line.TraceId + " witnesses=" + string.Join(",", line.DimensionElementIds)));
             }
         }
     }
 
+    // Одна запись на секцию, заголовок «## <секция> (<строк>)»: grep "## 03" находит этап. Порядок — по слоям, «Размеры» последними.
     internal static void Write()
     {
         if (_log.Count == 0)
@@ -202,14 +206,27 @@ internal static class DimLineJournal
             return;
         }
 
+        if (_weightNotes.Count > 0)
+        {
+            WriteSection("Веса", _weightNotes);
+        }
+
+        foreach (IGrouping<string, (string Section, string Line)> section in _log
+            .GroupBy(static entry => entry.Section)
+            .OrderBy(static group => group.Key == Dimensions ? int.MaxValue : Array.IndexOf(DimLineStyles.LineSnapshots, group.Key)))
+        {
+            WriteSection(section.Key, section.Select(static entry => entry.Line));
+        }
+    }
+
+    private static void WriteSection(string title, IEnumerable<string> lines)
+    {
+        string[] body = [.. lines];
         LogManager.ResolveLogger().Write(
             DateTime.Now,
             LogLevel.Information,
             nameof(DimLineJournal),
-            TraceToken.Replace(
-                (_weightNotes.Count == 0 ? string.Empty : "Веса:\n" + string.Join("\n", _weightNotes) + "\n")
-                + string.Join("\n", _log),
-                ToElementId),
+            TraceToken.Replace("## " + title + " (" + body.Length + ")\n" + string.Join("\n", body), ToElementId),
             null);
     }
 

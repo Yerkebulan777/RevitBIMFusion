@@ -97,6 +97,18 @@ public sealed class LabelLineShortTests
         Assert.True(Math.Abs(lone.AlongShift) <= labels[1].Width);
     }
 
+    [Fact]
+    public void TraceCountsRejectedSlotsByBlocker()
+    {
+        LayoutLabel label = Short(0, 0);
+        LabelBox staff = LabelCandidates.Default(label).Box;
+        LabelBox wall = new(staff.MinX - 1, staff.MinY - 1, staff.MaxX + 1, staff.MaxY + 1);
+        LabelLayoutResult result = LabelBatchLayout.Run([label], [[LabelQuad.FromBox(wall)]]);
+        LabelTrace trace = result.Traces![0];
+        Assert.True(trace.ByObstacle > 0);
+        Assert.All(trace.Rejected, item => Assert.Equal(-1, item.Blocker));
+    }
+
     private static List<LabelCandidate> OnLine(IReadOnlyList<LabelCandidate> candidates) => [.. candidates.Where(candidate => candidate.Row == 0)];
 
     private static IReadOnlyList<LabelCandidate> Build(LayoutLabel label) => LabelCandidates.Build(label, LabelClassifier.Classify([label])[0]);
