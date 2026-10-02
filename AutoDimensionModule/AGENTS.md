@@ -2,7 +2,7 @@
 
 > Алгоритм — [`AutoDimension.md`](../Docs/AutoDimension.md) · [Perimeter](../Docs/AutoDimension-Perimeter.md) · [Rooms](../Docs/AutoDimension-Rooms.md) · [TextLayout](../Docs/AutoDimension-TextLayout.md) · [Analysis](../Docs/AutoDimension-Analysis.md). Геометрия — [`GeometryUtils`](../GeometryUtils/AGENTS.md). Хелперы Revit, которые зовёт этот модуль, правятся вместе с ним ([frozen zone](../RevitUtils/AGENTS.md#frozen-zone)).
 
-Лента **AUTODIM** (pulldown, как EXPORT): **Run** — весь прогон (размеры, снимки `01`…`13`, `15 DIM Text`); **Settings** — `DimensionSettingsWindow` ([настройки](../Docs/AutoDimension.md#настройки-алгоритма-settings)). Снимки `01`…`13` после прогона скрыты; размеры и эталон `15 DIM Text` видны; видимость — флажки Settings, снятие старых слоёв — [видимость](../Docs/AutoDimension.md#видимость-слоёв). Правка ленты, `DimStyleToggle` или `DimLineJournal.HideStage` эти правила сохраняет. Лог — `Logs/DIM/{RevitFileName} DIM.log` ([формат](../Docs/AutoDimension-Rooms.md#поля)).
+Лента **AUTODIM** (pulldown, как EXPORT): **Run** — весь прогон (размеры, снимки `01`…`13`, `15 DIM Text`); **Settings** — `DimensionSettingsWindow` ([настройки](../Docs/AutoDimension.md#настройки-алгоритма-settings)). Снимки `01`…`13` после прогона скрыты; размеры и эталон `15 DIM Text` видны; видимость — флажки Settings, снятие старых слоёв — [видимость](../Docs/AutoDimension.md#видимость-слоёв). Правка ленты, `DimStyleToggle` или `DimLineJournal.HideStage` эти правила сохраняет. Лог — `Logs/DIM/{RevitFileName} DIM.log`.
 
 | Зона | Точки входа |
 |------|-------------|

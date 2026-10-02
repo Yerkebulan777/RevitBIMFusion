@@ -193,6 +193,6 @@ internal static class DimensionSettingsCatalog
         // 14 Dimensions
         new(nameof(DimensionThresholds.DimensionLineOverhangMm), "Вынос размерной линии", Mm, [DimStep.Dimensions], "Каждый конец удлиняется перед созданием размера."),
         new(nameof(DimensionThresholds.NearbyParallelFaceMm), "Близкие параллельные грани", Mm, [DimStep.Dimensions], "Грани ближе порога — остаётся одна по приоритету. Ось Grid в том же зазоре снимается, если рядом стена."),
-        new(nameof(DimensionThresholds.ParallelWallAxisMm), "От оси стены", Mm, [DimStep.Perim, DimStep.RoomMerge, DimStep.Offset, DimStep.CrossMerge, DimStep.Nested, DimStep.Continue, DimStep.Dimensions], "Поперечный сдвиг размерной линии дальше порога от оси параллельной стены не делается. Сдвиг в помещение не ограничен. Грань размера дальше порога от линии не берётся."),
+        new(nameof(DimensionThresholds.ParallelWallAxisMm), "От оси стены", Mm, [DimStep.Perim, DimStep.RoomMerge, DimStep.Offset, DimStep.CrossMerge, DimStep.Nested, DimStep.Continue, DimStep.Dimensions], "Поперечный сдвиг размерной линии дальше порога от оси параллельной стены не делается. Сдвиг комнаты не ограничен: порог читает периметр. Грань размера дальше порога от линии не берётся."),
     ];
 }

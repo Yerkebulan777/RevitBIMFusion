@@ -135,7 +135,7 @@ internal static class DimensionThresholds
         Math.Max(BrickworkMergePerpMm, AuxiliaryMergePerpMm)) + SameRoomMergePerpExtraMm;
 
     // |среднее| DimLineScore меньше доли — ничья, остаются обе.
-    public static double DimLineScoreTieShare { get; set; } = 0.02;
+    public static double DimLineScoreTieShare { get; set; } = 0.05;
     // Ближе порога поперёк — одна ось посередине. Общее помещение — потолок ×2. Разный вес — порог вдвое.
     public static double ContinueCollinearPerpMm { get; set; } = 1000.0;
     public static double MaxContinueCollinearPerpMm => ContinueCollinearPerpMm * 2;
@@ -150,7 +150,7 @@ internal static class DimensionThresholds
     // Близкие параллельные грани: тоньше, при равенстве длиннее. Grid в том же зазоре проигрывает стене.
     // Выемка той же стены: Δalong + порог < max(Thickness). Два торца короче Thickness + порог снимаются оба.
     public static double NearbyParallelFaceMm { get; set; } = 30.0;
-    // Грань и поперечный сдвиг размерной линии: не дальше оси параллельной стены. Сдвиг в помещение не ограничен.
+    // Грань и поперечный сдвиг размерной линии: не дальше оси параллельной стены. Сдвиг комнаты не ограничен.
     public static double ParallelWallAxisMm { get; set; } = 3000.0;
 
     internal static bool IsBearingWallWidth(double widthFeet) =>
