@@ -73,9 +73,12 @@ internal static class RoomBoundaryFilter
     {
         DimLine frame = pair.Frame;
         DimLine item = pair.Item;
-        double perpMm = RoomLineMerger.SharesRoom(frame, item)
-            ? DimensionThresholds.MaxContinueCollinearPerpMm
-            : DimensionThresholds.ContinueCollinearPerpMm;
+        double perpMm = BoundaryWeightExtensions.JoinPerpMm(
+            RoomLineMerger.SharesRoom(frame, item)
+                ? DimensionThresholds.MaxContinueCollinearPerpMm
+                : DimensionThresholds.ContinueCollinearPerpMm,
+            frame.Weight,
+            item.Weight);
 
         return VectorHelper.IsParallel(frame.Direction, item.Direction)
             && UnitManager.FootToWholeMm(Math.Abs(frame.PerpOffset - pair.ItemPerpOffset)) < perpMm
@@ -226,9 +229,12 @@ internal static class RoomBoundaryFilter
 
     private static bool IsOppositePair(DimLine line, DimLine other, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
-        double perpMm = SharesBoundaryElement(line, other)
-            ? DimensionThresholds.FilterPairMaxPerpMm
-            : DimensionThresholds.OppositeUnsharedPerpMm;
+        double perpMm = BoundaryWeightExtensions.JoinPerpMm(
+            SharesBoundaryElement(line, other)
+                ? DimensionThresholds.FilterPairMaxPerpMm
+                : DimensionThresholds.OppositeUnsharedPerpMm,
+            line.Weight,
+            other.Weight);
         return RoomLineMerger.IsNestedSpan(
             RoomLineMerger.MergeFrame.Of(line, other), walls, sameDirection: false, perpMm);
     }

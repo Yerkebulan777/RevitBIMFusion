@@ -124,7 +124,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.PerimeterBearingWallMinMm), "Толщина несущей стены", Mm, [DimStep.Contour], "Стена не тоньше порога — несущая: утеплитель берётся только снаружи от неё, слои и стены внутри здания периметр не берёт."),
         new(nameof(DimensionThresholds.PerimeterContourGuideMinWidthMm), "Мин. толщина стены контура", Mm, [DimStep.Contour], "Контур — наружная грань самой крайней наружу стены не тоньше порога. Тоньше (обшивка) грань не задаёт и выравнивается по стене."),
         new(nameof(DimensionThresholds.PerimeterContourGuideMinLengthMm), "Мин. длина крайней стены контура", Mm, [DimStep.Contour], "Крайняя наружу стена задаёт грань, если не короче порога. Все короче — грань самой длинной."),
-        new(nameof(DimensionThresholds.ContourCollinearPerpMm), "Допуск коллинеарности", Mm, [DimStep.Contour, DimStep.RoomMerge], "Поперечное смещение, при котором участки считаются одной осью. Контур — коллинеарные стороны. Склейка линий — |Δperp| одной комнаты, ось посередине."),
+        new(nameof(DimensionThresholds.ContourCollinearPerpMm), "Допуск коллинеарности", Mm, [DimStep.Contour, DimStep.RoomMerge], "Поперечное смещение, при котором участки считаются одной осью. Контур — коллинеарные стороны. Склейка линий — |Δperp| одной комнаты, ось посередине. Разный вес на склейке — порог вдвое."),
         new(nameof(DimensionThresholds.CollinearGapMm), "Зазор склейки вдоль оси", Mm, [DimStep.Contour, DimStep.CrossMerge, DimStep.Nested, DimStep.Continue, DimStep.Opposite], "Допустимый зазор вдоль оси. Перекрытие (зазор < 0) склеивается. На слиянии попутных и продолжении вдоль вес не влияет. На попутных и встречных вложенных длинная перекрывает короткую с тем же допуском; там же — зазор между стенами и выступ торца короткой."),
         new(nameof(DimensionThresholds.ReachToWallMaxMm), "Макс. дотяг до стены", Mm, [DimStep.Contour, DimStep.Extend], "Дальше порога линия до стены не тянется. Контур — луч до соседнего участка. Дотягивание концов — до оси стены. Ровно порог берётся."),
         new(nameof(DimensionThresholds.ContourFacadeExtendMaxMm), "Макс. удлинение фасада", Mm, [DimStep.Contour], "Предел дотяга фасадного участка при сшивке."),
@@ -178,8 +178,8 @@ internal static class DimensionSettingsCatalog
 
         // 08 Nested, 09 Opposite, 10 Continue
         new(nameof(DimensionThresholds.DimLineScoreTieShare), "Ничья по среднему", Share, [DimStep.Opposite], "Среднее трёх параметров. Меньше порога — остаются обе.") { Max = 1 },
-        new(nameof(DimensionThresholds.ContinueCollinearPerpMm), "Δperp продолжения прямой", Mm, [DimStep.Continue], "Ближе порога поперёк. Общее помещение — порог ×2. Нормали в одну сторону — одна ось посередине. Встречные нормали — тоже одна ось посередине."),
-        new(nameof(DimensionThresholds.FilterPairMaxPerpMm), "Max Δperp вложенной", Mm, [DimStep.Nested, DimStep.Opposite], "Зазор вдоль нормали сдвига между длинной и вложенной. На встречных нормали смотрят друг на друга. Без общего элемента порог втрое меньше."),
+        new(nameof(DimensionThresholds.ContinueCollinearPerpMm), "Δperp продолжения прямой", Mm, [DimStep.Continue], "Ближе порога поперёк. Общее помещение — порог ×2. Разный вес — порог вдвое. Нормали в одну сторону — одна ось посередине. Встречные нормали — тоже одна ось посередине."),
+        new(nameof(DimensionThresholds.FilterPairMaxPerpMm), "Max Δperp вложенной", Mm, [DimStep.Nested, DimStep.Opposite], "Зазор вдоль нормали сдвига между длинной и вложенной. На встречных нормали смотрят друг на друга. Без общего элемента порог втрое меньше. Разный вес — порог вдвое."),
 
         // 11 Extend
         new(nameof(DimensionThresholds.ReachMinWidthMm), "Стена-цель не тоньше", Mm, [DimStep.Extend], "Ровно порог берётся."),

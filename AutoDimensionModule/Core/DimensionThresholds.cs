@@ -136,10 +136,10 @@ internal static class DimensionThresholds
 
     // |среднее| DimLineScore меньше доли — ничья, остаются обе.
     public static double DimLineScoreTieShare { get; set; } = 0.02;
-    // Ближе порога поперёк — одна ось посередине. Общее помещение — потолок ×2.
+    // Ближе порога поперёк — одна ось посередине. Общее помещение — потолок ×2. Разный вес — порог вдвое.
     public static double ContinueCollinearPerpMm { get; set; } = 1000.0;
     public static double MaxContinueCollinearPerpMm => ContinueCollinearPerpMm * 2;
-    // 08 и 09: |Δperp| вложенной. На 08 нормали в одну сторону, на 09 — друг на друга.
+    // 08 и 09: |Δperp| вложенной. На 08 нормали в одну сторону, на 09 — друг на друга. Разный вес — порог вдвое.
     public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
 
     // 09: нет общего BoundaryElementId — тот же поперечный порог втрое меньше.

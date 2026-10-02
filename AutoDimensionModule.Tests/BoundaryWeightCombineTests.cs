@@ -22,6 +22,15 @@ public sealed class BoundaryWeightCombineTests
         Assert.Equal((BoundaryWeight)expected, r.Combine(l));
     }
 
+    [Theory]
+    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, 1500, 1500)]
+    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, 1500, 750)]
+    [InlineData((int)BoundaryWeight.Auxiliary, (int)BoundaryWeight.RoomHole, 500, 250)]
+    public void DifferentWeightHalvesJoinPerp(int left, int right, double threshold, double expected)
+    {
+        Assert.Equal(expected, BoundaryWeightExtensions.JoinPerpMm(threshold, (BoundaryWeight)left, (BoundaryWeight)right));
+    }
+
     [Fact]
     public void ListDoesNotDependOnOrder()
     {

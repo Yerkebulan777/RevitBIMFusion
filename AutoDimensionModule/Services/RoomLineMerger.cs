@@ -208,7 +208,9 @@ internal static class RoomLineMerger
     private static DimLine? TryMergeInside(DimLine left, DimLine right)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
-        return pair.SameShiftWithin(UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm)) && pair.AlongConnected(0)
+        double perpMm = BoundaryWeightExtensions.JoinPerpMm(
+            DimensionThresholds.ContourCollinearPerpMm, left.Weight, right.Weight);
+        return pair.SameShiftWithin(UnitManager.MmToFoot(perpMm)) && pair.AlongConnected(0)
             ? Build(pair, pair.SpanAt(pair.MidPerpOffset))
             : null;
     }
@@ -256,7 +258,9 @@ internal static class RoomLineMerger
     {
         MergeFrame pair = MergeFrame.Of(left, right);
         double mid = pair.MidPerpOffset;
-        if (!IsNestedSpan(pair, walls, sameDirection: true, DimensionThresholds.FilterPairMaxPerpMm)
+        double perpMm = BoundaryWeightExtensions.JoinPerpMm(
+            DimensionThresholds.FilterPairMaxPerpMm, left.Weight, right.Weight);
+        if (!IsNestedSpan(pair, walls, sameDirection: true, perpMm)
             || !ShiftAllowed(mid - pair.ItemPerpOffset, RoomHoleGridReach.AxisGapMm(pair.ItemSpan, walls), 0)
             || !ShiftAllowed(mid - pair.Frame.PerpOffset, RoomHoleGridReach.AxisGapMm(pair.Frame.Span, walls), 0))
         {
