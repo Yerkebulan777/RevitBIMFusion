@@ -89,7 +89,7 @@
 | Толщина ≤ `InsulationLayersByWidthMaxMm` (100 мм) и ровно один слой-прослойка | `Insulation` |
 | Толщина ≤ `BrickworkByWidthMaxMm` (300 мм) и слоёв ≥ 2 | `Brickwork` |
 | Толще 50 мм, пустой `STRUCTURAL_MATERIAL_PARAM` или «кладка» | `Brickwork` |
-| Толще 50 мм и «бетон» | `Auxiliary` |
+| Толще 50 мм и `STRUCTURAL_MATERIAL_PARAM` «бетон» | `Auxiliary` |
 | Иначе | `Auxiliary` |
 
 ---
