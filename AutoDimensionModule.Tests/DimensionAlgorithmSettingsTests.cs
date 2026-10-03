@@ -8,23 +8,14 @@ namespace AutoDimensionModule.Tests;
 public sealed class DimensionAlgorithmSettingsTests
 {
     [Fact]
-    public void DefaultOrderRunsCrossMergeBeforeOpposite()
+    public void DefaultOrderRunsCrossMergeThenWinnerThenExtend()
     {
         DimStep[] steps = [.. DimensionAlgorithmSettings.CreateDefault().Steps.Select(static state => state.Step)];
 
         Assert.Equal(Array.IndexOf(steps, DimStep.Offset) + 1, Array.IndexOf(steps, DimStep.Faces));
-        Assert.True(Array.IndexOf(steps, DimStep.CrossMerge) < Array.IndexOf(steps, DimStep.Continue));
-        Assert.Equal(Array.IndexOf(steps, DimStep.Nested) + 1, Array.IndexOf(steps, DimStep.Continue));
+        Assert.Equal(Array.IndexOf(steps, DimStep.Faces) + 1, Array.IndexOf(steps, DimStep.CrossMerge));
+        Assert.Equal(Array.IndexOf(steps, DimStep.CrossMerge) + 1, Array.IndexOf(steps, DimStep.Winner));
         Assert.Equal(Array.IndexOf(steps, DimStep.Winner) + 1, Array.IndexOf(steps, DimStep.Extend));
-    }
-
-    [Fact]
-    public void DefaultOrderRunsCrossMergeBeforeNestedAndExtend()
-    {
-        DimStep[] steps = [.. DimensionAlgorithmSettings.CreateDefault().Steps.Select(static state => state.Step)];
-
-        Assert.True(Array.IndexOf(steps, DimStep.CrossMerge) < Array.IndexOf(steps, DimStep.Nested));
-        Assert.True(Array.IndexOf(steps, DimStep.Continue) < Array.IndexOf(steps, DimStep.Winner));
         Assert.Equal(steps.Length - 1, Array.IndexOf(steps, DimStep.Extend));
     }
 
@@ -153,35 +144,15 @@ public sealed class DimensionAlgorithmSettingsTests
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
 
-        // Файл без Order: Встречные переезжают за Слияние попутных, Продолжение вдоль — сразу за ними, Выбор победителя — перед Дотягиванием и с их включением. Nested из файла выключен.
-        DimStep[] expected = [DimStep.RoomMerge, DimStep.Weight, DimStep.Offset, DimStep.Faces, DimStep.Nested, DimStep.CrossMerge, DimStep.Continue, DimStep.Winner, DimStep.Extend];
+        // Файл без Order: Встречные переезжают за Жадную склейку и становятся Выбором победителя с их включением. Снятый Nested пропускается.
+        DimStep[] expected = [DimStep.RoomMerge, DimStep.Weight, DimStep.Offset, DimStep.Faces, DimStep.CrossMerge, DimStep.Winner, DimStep.Extend];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
-        Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Continue).Enabled);
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Winner).Enabled);
-        Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Nested).Enabled);
         Assert.Equal(12.5, loaded.Values[nameof(DimensionThresholds.PerimeterOffsetMm)]);
         Assert.Equal(defaults.Values[nameof(DimensionThresholds.PerimeterGridCellMm)], loaded.Values[nameof(DimensionThresholds.PerimeterGridCellMm)]);
         Assert.Equal(defaults.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)], loaded.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)]);
         Assert.Equal(defaults.Values[nameof(DimensionThresholds.CollinearGapMm)], loaded.Values[nameof(DimensionThresholds.CollinearGapMm)]);
         Assert.False(loaded.Values.ContainsKey("Unknown"));
-    }
-
-    [Fact]
-    public void LoadMapsLegacyContinuePerpThreshold()
-    {
-        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
-        File.WriteAllText(path, """
-            <AutoDimensionAlgorithm>
-              <Thresholds>
-                <Threshold Name="OppositeCollinearPerpMm" Value="80"/>
-              </Thresholds>
-            </AutoDimensionAlgorithm>
-            """);
-
-        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-
-        Assert.Equal(80, loaded.Values[nameof(DimensionThresholds.ContinueCollinearPerpMm)]);
-        Assert.False(loaded.Values.ContainsKey("OppositeCollinearPerpMm"));
     }
 
     [Fact]
@@ -203,7 +174,7 @@ public sealed class DimensionAlgorithmSettingsTests
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Faces, DimStep.CrossMerge, DimStep.Nested, DimStep.Continue, DimStep.Winner, DimStep.Extend];
+        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Faces, DimStep.CrossMerge, DimStep.Winner, DimStep.Extend];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Extend).Enabled);
     }
@@ -284,7 +255,7 @@ public sealed class DimensionAlgorithmSettingsTests
     }
 
     [Fact]
-    public void LoadSwapsContinueAndOppositeInVersionFourFile()
+    public void LoadDropsRetiredNestedAndContinue()
     {
         string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
         File.WriteAllText(path, """
@@ -305,7 +276,7 @@ public sealed class DimensionAlgorithmSettingsTests
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
         Assert.Equal(DimensionAlgorithmSettings.CreateDefault().Steps.Select(static state => state.Step), loaded.Steps.Select(static state => state.Step));
-        Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Continue).Enabled);
+        Assert.All(loaded.Steps, static state => Assert.True(state.Enabled));
     }
 
     [Fact]

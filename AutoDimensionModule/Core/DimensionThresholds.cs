@@ -127,22 +127,23 @@ internal static class DimensionThresholds
     public static double BrickworkMergePerpMm { get; set; } = 750.0;
     public static double AuxiliaryMergePerpMm { get; set; } = 500.0;
     public static double SameRoomMergePerpExtraMm { get; set; } = 600.0;
-    // 08: склейка, только если WallGapMm новой оси ≥ порога.
+    // 08: склейка, только если WallGapMm новой оси ≥ порога и сдвиг каждой линии не ближе порога к стене.
     public static double MergeMinWallGapMm { get; set; } = 1000.0;
 
     public static double MaxMergePerpMm => Math.Max(
         Math.Max(InsulationMergePerpMm, RoomHoleMergePerpMm),
         Math.Max(BrickworkMergePerpMm, AuxiliaryMergePerpMm)) + SameRoomMergePerpExtraMm;
 
-    // |среднее| DimLineScore меньше доли — ничья по трём, тогда то же для соотношения длин.
+    // Выбор победителя: |разность сумм DimLineScore| меньше порога — ничья, тогда то же для доли длин.
     public static double DimLineScoreTieShare { get; set; } = 0.05;
-    // Ближе порога поперёк — одна ось посередине. Общее помещение — потолок ×2. Разный вес — порог вдвое.
-    public static double ContinueCollinearPerpMm { get; set; } = 1000.0;
-    public static double MaxContinueCollinearPerpMm => ContinueCollinearPerpMm * 2;
-    // 09 и 10: |Δperp| вложенной. На 09 нормали в одну сторону, на 10 — друг на друга. Разный вес — порог вдвое.
+    // Плотность граней DimLineScore: лучший шаг между гранями. Плотнее или реже — коэффициент меньше.
+    public static double ReferenceBestSpacingMm { get; set; } = 1000.0;
+    // 08: средний шаг граней не больше порога — линия плотная, жадная склейка её не берёт и не продолжает.
+    public static double ReferenceCriticalSpacingMm { get; set; } = 300.0;
+    // 11: |Δperp| вложенной, нормали друг на друга. Разный вес — порог вдвое.
     public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
 
-    // 10: нет общего BoundaryElementId — тот же поперечный порог втрое меньше.
+    // 11: нет общего BoundaryElementId — тот же поперечный порог втрое меньше.
     public static double OppositeUnsharedPerpMm => FilterPairMaxPerpMm / 3.0;
 
     // Вынос каждого конца перед NewDimension. Merge, отсев линий и Id не меняет.

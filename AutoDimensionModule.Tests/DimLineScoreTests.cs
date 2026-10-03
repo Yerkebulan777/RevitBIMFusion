@@ -7,79 +7,90 @@ namespace AutoDimensionModule.Tests;
 
 public class DimLineScoreTests
 {
-    private static readonly DimLineScore Base = new(500, 1, 3000, 20);
+    private static readonly DimLineScore Base = new(0.5, 0.5, 0.5, 0.5, 3, 3000);
+
+    private static double SquareIsoFtSq(double areaM2) => Math.PI / 4 * areaM2 / UnitManager.FootSqToMeterSq(1);
+
+    private static DimLineScore Of(int wallGapMm = 500, double[]? isoFtSq = null, double[]? centerMm = null, int references = 3, double lengthMm = 3000)
+        => DimLineScore.Of(1, wallGapMm, isoFtSq ?? [], centerMm ?? [], references, lengthMm);
+
+    [Theory]
+    [InlineData((int)BoundaryWeight.Insulation, 1)]
+    [InlineData((int)BoundaryWeight.Brickwork, 0.5)]
+    [InlineData((int)BoundaryWeight.Invisible, 0)]
+    public void WeightShareRunsFromInsulationToInvisible(int weight, double expected) =>
+        Assert.Equal(expected, DimLineScore.WeightShare((BoundaryWeight)weight));
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(500, 0)]
+    [InlineData(2750, 0.5)]
+    [InlineData(5000, 1)]
+    [InlineData(9000, 1)]
+    [InlineData(int.MaxValue, 1)]
+    public void GapRampsFrom500To5000(int wallGapMm, double expected) =>
+        Assert.Equal(expected, Of(wallGapMm).Gap, 9);
 
     [Fact]
-    public void EqualLinesTie() =>
-        Assert.Equal(0, DimLineScore.Compare(Base, Base));
-
-    [Fact]
-    public void HigherIdDensityWins() =>
-        Assert.Equal(1, DimLineScore.Compare(Base with { References = 2 }, Base));
-
-    [Fact]
-    public void SameDensityThenLongerLineWins() =>
-        Assert.Equal(1, DimLineScore.Compare(Base with { References = 2, LengthMm = 6000 }, Base));
-
-    [Fact]
-    public void LengthWithinTieShareStaysTie() =>
-        Assert.Equal(0, DimLineScore.Compare(new DimLineScore(500, 21, 4200, 20), new DimLineScore(500, 20, 4000, 20)));
-
-    [Fact]
-    public void MissingWallCountsAsFiveMetres()
+    public void AreaRampsBetweenSquaresAndIsHalfWithoutRooms()
     {
-        DimLineScore noWall = Base with { WallGapMm = DimLineScore.GapMm(int.MaxValue) };
-        Assert.Equal(DimLineScore.MissingWallGapMm, noWall.WallGapMm);
-        Assert.Equal(1, DimLineScore.Compare(noWall, Base));
-        Assert.Equal(-1, DimLineScore.Compare(Base, noWall));
-        Assert.Equal(0, DimLineScore.Compare(noWall, noWall));
+        Assert.Equal(0.5, Of().Area);
+        Assert.Equal(0, Of(isoFtSq: [SquareIsoFtSq(2.5)]).Area, 9);
+        Assert.Equal(1, Of(isoFtSq: [SquareIsoFtSq(25)]).Area, 9);
+        Assert.Equal(0, Of(isoFtSq: [SquareIsoFtSq(25), SquareIsoFtSq(1)]).Area, 9);
     }
 
     [Fact]
-    public void WiderWallGapBeatsMissingWall() =>
-        Assert.Equal(1, DimLineScore.Compare(Base with { WallGapMm = 6000 }, Base with { WallGapMm = DimLineScore.MissingWallGapMm }));
+    public void CenterAveragesRoomsAndIsHalfWithoutRooms()
+    {
+        Assert.Equal(0.5, Of().Center);
+        Assert.Equal(1, Of(centerMm: [0]).Center);
+        Assert.Equal(0, Of(centerMm: [7000]).Center);
+        Assert.Equal(0.5, Of(centerMm: [0, 5000]).Center);
+    }
+
+    [Theory]
+    [InlineData(3, 3000, 1)]
+    [InlineData(6, 3000, 0.5)]
+    [InlineData(1, 2000, 0.5)]
+    [InlineData(0, 3000, 0)]
+    [InlineData(1, 0, 0)]
+    public void DensityPeaksAtBestSpacing(int references, double lengthMm, double expected) =>
+        Assert.Equal(expected, Of(references: references, lengthMm: lengthMm).Density, 9);
 
     [Fact]
-    public void MissingRoomAreaIsSquareOfFiveSquareMetres()
+    public void CriticalFromCriticalSpacing()
     {
-        double squareM2 = UnitManager.FootSqToMeterSq(RoomIsoperimetricArea.MissingSquareFtSq);
-        Assert.Equal(Math.PI / 4.0 * 5.0, squareM2, precision: 6);
+        Assert.True(Of(references: 11, lengthMm: 3000).Critical);
+        Assert.False(Of(references: 9, lengthMm: 3000).Critical);
+        Assert.False(Of(references: 0, lengthMm: 0).Critical);
     }
 
     [Fact]
-    public void ScoreOfSubstitutesMissingWallAndMissingRoom()
+    public void TotalSumsFiveShares() =>
+        Assert.Equal(0.5 * 4 + 1, Base.Total, 9);
+
+    [Fact]
+    public void HigherTotalWins()
     {
-        DimLineScore scored = DimLineScore.Of(int.MaxValue, 1, 3000, hasRooms: false, minIsoFtSq: 99);
-        Assert.Equal(DimLineScore.MissingWallGapMm, scored.WallGapMm);
-        Assert.Equal(RoomIsoperimetricArea.MissingSquareFtSq, scored.MinIsoFtSq);
-        DimLineScore kept = DimLineScore.Of(400, 1, 3000, hasRooms: true, minIsoFtSq: 12);
-        Assert.Equal(400, kept.WallGapMm);
-        Assert.Equal(12, kept.MinIsoFtSq);
+        Assert.Equal(1, DimLineScore.Compare(Base with { Gap = 0.6 }, Base));
+        Assert.Equal(-1, DimLineScore.Compare(Base, Base with { Gap = 0.6 }));
+    }
+
+    // Без граней плотность 0 при любой длине: сумму меняет только Gap.
+    [Fact]
+    public void TotalTieFallsBackToLength()
+    {
+        DimLineScore bare = Base with { References = 0 };
+        Assert.Equal(0, DimLineScore.Compare(bare, bare));
+        Assert.Equal(1, DimLineScore.Compare(bare with { Gap = 0.52, LengthMm = 6000 }, bare));
+        Assert.Equal(-1, DimLineScore.Compare(bare with { LengthMm = 300 }, bare));
+        Assert.Equal(0, DimLineScore.Compare(bare with { LengthMm = 3100 }, bare));
     }
 
     [Fact]
-    public void LongerLineLosesDensity() =>
-        Assert.Equal(-1, DimLineScore.Compare(Base with { LengthMm = 6000 }, Base));
-
-    [Fact]
-    public void ShortLineHasHigherRealDensity() =>
-        Assert.Equal(1, DimLineScore.Compare(Base with { LengthMm = 300 }, Base with { LengthMm = 1000 }));
-
-    [Fact]
-    public void CombinedParametersOutweighSingleLoss()
-    {
-        DimLineScore denserLargerRoom = Base with { WallGapMm = 250, References = 3, MinIsoFtSq = 40 };
-        Assert.Equal(1, DimLineScore.Compare(denserLargerRoom, Base));
-        Assert.Equal(-1, DimLineScore.Compare(Base, denserLargerRoom));
-    }
-
-    [Fact]
-    public void ZeroParametersDoNotBreakScore() =>
-        Assert.Equal(1, DimLineScore.Compare(Base with { References = 0, WallGapMm = 0, MinIsoFtSq = 40 }, Base with { References = 0, WallGapMm = 0 }));
-
-    [Fact]
-    public void TraceShowsEachShareAndTheMean() =>
+    public void TraceShowsVerdictSharesAndLength() =>
         Assert.Equal(
-            "#3<#8 opposite gap 500/500 0 ref/m 0.17/0.33 -0.50 area 1.9/1.9 0 len 6000/3000 +0.50 mean -0.17",
-            DimLineScore.Trace(3, 8, "opposite", Base with { LengthMm = 6000 }, Base));
+            "#3<#8 winner 2.6 (w0.5 g0.6 a0.5 c0.5 d0.5 ref/m 0.5) / 3 (w0.5 g0.5 a0.5 c0.5 d1 ref/m 1) len 6000/3000",
+            DimLineScore.Trace(3, 8, "winner", Base with { Gap = 0.6, LengthMm = 6000 }, Base));
 }

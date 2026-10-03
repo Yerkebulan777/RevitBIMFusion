@@ -8,29 +8,22 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryFilter
 {
-    public static List<DimLine> MergeNested(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
-        => RoomLineMerger.MergeGreedy(
-            lines.Select(line => line.WithWallAxis(walls)).ToList(),
-            UnitManager.MmToFoot(DimensionThresholds.FilterPairMaxPerpMm),
-            (left, right) => RoomLineMerger.TryMergeNested(left, right, walls));
-
     public static List<DimLine> DropShort(IReadOnlyList<DimLine> lines)
         => [.. lines.Where(static line => line.Weight != BoundaryWeight.Invisible
             && UnitManager.FootToWholeMm(line.Length) >= line.Weight.MinLengthMm(DimLineLogText.IsCardinal(line.Direction)))];
 
     // Вложенный охват, нормали сдвига друг на друга.
     // Общий BoundaryElementId — полный поперечный порог; без него — втрое меньше.
-    // Зазор меряется здесь: перестановка 08–12 иначе оставляет периметру WallGapMm = 0.
+    // Зазор и счёт меряются здесь: перестановка 07–12 иначе оставляет периметру WallGapMm = 0.
     public static List<DimLine> DropOpposite(
         IReadOnlyList<DimLine> lines,
         DimensionReferenceCounter references,
         IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
-        DimLine[] measured = [.. lines.Select(line => line with
+        LineFacts[] facts = [.. lines.Select(line => new LineFacts(references.Scored(line with
         {
             WallGapMm = RoomHoleGridReach.AxisGapMm(line.Span, walls),
-        })];
-        LineFacts[] facts = Snapshot(measured, references.ScoreOf);
+        })))];
         var drop = new bool[facts.Length];
         Dictionary<ElementId, List<int>> byBoundaryElement = BuildBoundaryElementIndex(facts);
         int[][] unshared = UnsharedClose(facts);
@@ -51,41 +44,6 @@ internal static class RoomBoundaryFilter
         return Kept(facts, drop);
     }
 
-    // Сначала однонаправленные, потом и встречные — в одну ось посередине. Зазор до стены пару не решает.
-    public static List<DimLine> MergeContinuations(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
-    {
-        double padFt = UnitManager.MmToFoot(Math.Max(
-            DimensionThresholds.CollinearGapMm,
-            DimensionThresholds.MaxContinueCollinearPerpMm));
-        List<DimLine> stamped = [.. lines.Select(line => line.WithWallAxis(walls))];
-        List<DimLine> sameShift = RoomLineMerger.MergeGreedy(stamped, padFt, (left, right) => TryContinue(left, right, walls, allowOpposite: false));
-        return RoomLineMerger.MergeGreedy(sameShift, padFt, (left, right) => TryContinue(left, right, walls, allowOpposite: true));
-    }
-
-    private static DimLine? TryContinue(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls, bool allowOpposite)
-    {
-        RoomLineMerger.MergeFrame pair = RoomLineMerger.MergeFrame.Of(left, right);
-        return IsContinuation(pair) && (allowOpposite || !pair.Item.ShiftOpposes(pair.Frame))
-            ? RoomLineMerger.TryBuildAwayFromWall(pair, pair.MidPerpOffset, walls, minGapMm: null)
-            : null;
-    }
-
-    private static bool IsContinuation(RoomLineMerger.MergeFrame pair)
-    {
-        DimLine frame = pair.Frame;
-        DimLine item = pair.Item;
-        double perpMm = BoundaryWeightExtensions.JoinPerpMm(
-            RoomLineMerger.SharesRoom(frame, item)
-                ? DimensionThresholds.MaxContinueCollinearPerpMm
-                : DimensionThresholds.ContinueCollinearPerpMm,
-            frame.Weight,
-            item.Weight);
-
-        return VectorHelper.IsParallel(frame.Direction, item.Direction)
-            && UnitManager.FootToWholeMm(Math.Abs(frame.PerpOffset - pair.ItemPerpOffset)) < perpMm
-            && pair.AlongConnected(UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm));
-    }
-
     private static void TakeFrom(
         LineFacts[] facts,
         Dictionary<ElementId, List<int>> index,
@@ -104,9 +62,6 @@ internal static class RoomBoundaryFilter
 
     private static List<DimLine> Kept(LineFacts[] facts, bool[] drop)
         => [.. facts.Where((_, index) => !drop[index]).Select(static fact => fact.Line)];
-
-    private static LineFacts[] Snapshot(IReadOnlyList<DimLine> lines, Func<DimLine, DimLineScore> score)
-        => [.. lines.Select(line => new LineFacts(line, score(line)))];
 
     private static Dictionary<ElementId, List<int>> BuildBoundaryElementIndex(LineFacts[] facts)
     {
@@ -236,14 +191,13 @@ internal static class RoomBoundaryFilter
                 : DimensionThresholds.OppositeUnsharedPerpMm,
             line.Weight,
             other.Weight);
-        return RoomLineMerger.IsNestedSpan(
-            RoomLineMerger.MergeFrame.Of(line, other), walls, sameDirection: false, perpMm);
+        return RoomLineMerger.IsNestedSpan(RoomLineMerger.MergeFrame.Of(line, other), walls, perpMm);
     }
 
     // Score — снимок до снятий. Line после TakeFrom уже с чужими Id, счёт от этого не меняется.
-    private sealed class LineFacts(DimLine line, DimLineScore score)
+    private sealed class LineFacts(DimLine scored)
     {
-        public DimLine Line { get; internal set; } = line;
-        public DimLineScore Score { get; } = score;
+        public DimLine Line { get; internal set; } = scored;
+        public DimLineScore Score { get; } = scored.Score!.Value;
     }
 }

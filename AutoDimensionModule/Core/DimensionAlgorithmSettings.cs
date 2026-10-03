@@ -288,8 +288,6 @@ internal sealed class DimensionAlgorithmSettings
 
     private const int FacesAfterOffsetVersion = 6;
 
-    private const int ContinueAfterOppositeVersion = 5;
-
     private const int ExtendLastVersion = 4;
 
     private const int SwapExtendAndCrossMergeVersion = 3;
@@ -332,19 +330,6 @@ internal sealed class DimensionAlgorithmSettings
         steps[cross] = moved;
     }
 
-    // Старый файл держал Продолжение вдоль раньше Встречных: один раз меняем местами.
-    private static void SwapOppositeBeforeContinue(List<DimStepState> steps)
-    {
-        int continueIndex = steps.FindIndex(static state => state.Step == DimStep.Continue);
-        int opposite = steps.FindIndex(static state => state.Step == DimStep.Opposite);
-        if (continueIndex < 0 || opposite < 0 || opposite < continueIndex)
-        {
-            return;
-        }
-
-        (steps[continueIndex], steps[opposite]) = (steps[opposite], steps[continueIndex]);
-    }
-
     // Старый файл держал выбор победителя на месте Встречных: один раз ставим сразу перед Дотягиванием.
     private static void MoveWinnerBeforeExtend(List<DimStepState> steps)
     {
@@ -374,20 +359,19 @@ internal sealed class DimensionAlgorithmSettings
         steps.Add(moved);
     }
 
-    // Shared — старое имя Встречных. OppositeCollinearPerpMm — порог продолжения вдоль до отдельного шага.
+    // Shared — старое имя Встречных.
     private static string LegacyStepName(string? name)
         => name == "Shared" ? nameof(DimStep.Opposite) : name ?? string.Empty;
 
     private static string LegacyThresholdName(string? name)
         => name switch
         {
-            "OppositeCollinearPerpMm" => nameof(DimensionThresholds.ContinueCollinearPerpMm),
             "ContourRayMaxExtensionMm" or "ReachWallMaxMm" => nameof(DimensionThresholds.ReachToWallMaxMm),
             "BoundaryIdPlanProbeSizeMm" or "DimensionIdOutlineMm" => nameof(DimensionThresholds.ElementSearchMm),
             _ => name ?? string.Empty,
         };
 
-    // Нет Вложенных — сразу за Дотягиванием концов. Прочий новый шаг включён и в конце, до разделения групп.
+    // Nested и Continue — снятые шаги, вошли в Жадную склейку. Новый шаг включён и в конце, до разделения групп.
     private static List<DimStepState>? ReadSteps(XElement? element)
     {
         if (element is null)
@@ -424,15 +408,12 @@ internal sealed class DimensionAlgorithmSettings
 
         foreach (DimStep step in DefaultOrder())
         {
-            if (step is DimStep.Continue or DimStep.Winner || read.Any(state => state.Step == step))
+            if (step is DimStep.Winner || read.Any(state => state.Step == step))
             {
                 continue;
             }
 
-            int extend = step == DimStep.Nested
-                ? read.FindIndex(static state => state.Step == DimStep.Extend)
-                : -1;
-            read.Insert(extend >= 0 ? extend + 1 : read.Count, new DimStepState(step, Enabled: true));
+            read.Add(new DimStepState(step, Enabled: true));
         }
 
         int order = OrderVersion(element);
@@ -449,19 +430,6 @@ internal sealed class DimensionAlgorithmSettings
         if (order < ExtendLastVersion)
         {
             MoveExtendLast(read);
-        }
-
-        if (order < ContinueAfterOppositeVersion)
-        {
-            SwapOppositeBeforeContinue(read);
-        }
-
-        // Продолжение вдоль раньше было началом Встречных: в старом файле без шага встаёт сразу за ними и берёт их включение.
-        if (read.All(static state => state.Step != DimStep.Continue))
-        {
-            int opposite = read.FindIndex(static state => state.Step == DimStep.Opposite);
-            bool enabled = opposite >= 0 && read[opposite].Enabled;
-            read.Insert(opposite >= 0 ? opposite + 1 : read.Count, new DimStepState(DimStep.Continue, enabled));
         }
 
         // Выбор победителя раньше снимал линию внутри Встречных. Включение то же, место — перед Дотягиванием.

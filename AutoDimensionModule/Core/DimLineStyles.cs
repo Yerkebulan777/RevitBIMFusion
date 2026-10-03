@@ -15,9 +15,7 @@ public static class DimLineStyles
     public const string Offset = "06 DIM Offset";
     public const string Faces = "07 DIM Faces";
     public const string CrossMerge = "08 DIM CrossMerge";
-    public const string Nested = "09 DIM Nested";
     public const string Opposite = "10 DIM Opposite";
-    public const string Continue = "10 DIM Continue";
     public const string Winner = "11 DIM Winner";
     public const string Extend = "12 DIM Extend";
     public const string DupRef = "13 DIM DupRef";
@@ -33,8 +31,6 @@ public static class DimLineStyles
         Offset,
         Faces,
         CrossMerge,
-        Nested,
-        Continue,
         Winner,
         Extend,
         DupRef,
@@ -46,6 +42,7 @@ public static class DimLineStyles
     private static readonly string[] _former =
     [
         "04 DIM Gap",
+        "10 DIM Continue",
         "06 DIM Extend",
         "07 DIM Offset",
         "08 DIM Weight",
@@ -121,10 +118,8 @@ public static class DimLineStyles
             DimStep.Offset => Offset,
             DimStep.Faces => Faces,
             DimStep.CrossMerge => CrossMerge,
-            DimStep.Nested => Nested,
             DimStep.Extend => Extend,
             DimStep.DupRef => DupRef,
-            DimStep.Continue => Continue,
             DimStep.Opposite => Opposite,
             DimStep.Winner => Winner,
             DimStep.Text => Text,
@@ -143,10 +138,8 @@ public static class DimLineStyles
             Faces => new Color(80, 70, 170),
             Extend => new Color(140, 40, 190),
             DupRef => new Color(40, 90, 140),
-            Continue => new Color(110, 70, 20),
             CrossMerge => new Color(190, 0, 120),
             Winner => new Color(140, 60, 20),
-            Nested => new Color(0, 120, 160),
             Text => new Color(0, 255, 0),
             _ => new Color(200, 0, 0),
         };

@@ -44,6 +44,14 @@ internal sealed record DimLine(
     // Грани размера, которые есть ещё у линии с общим BoundaryElementId. Шаг 12, в логе dup=.
     internal int DuplicateFaces { get; init; }
 
+    // Последний счёт: жадная склейка и выбор победителя. null — ещё не считали. В логе score=.
+    internal DimLineScore? Score { get; init; }
+
+    // Коэффициент веса склейки — среднее родителей. null — линия не склеена, коэффициент её веса.
+    internal double? MeanWeightShare { get; init; }
+
+    internal double WeightShare => MeanWeightShare ?? DimLineScore.WeightShare(Weight);
+
     internal double Length => AlongMax - AlongMin;
 
     internal bool IsPerimeter => Rooms.Count == 0;
@@ -166,12 +174,20 @@ internal sealed record DimLine(
     internal static long[] UnionDimensionElementIds(IReadOnlyList<DimLine> lines)
         => [.. lines.SelectMany(static line => line.DimensionElementIds).Distinct().OrderBy(static id => id)];
 
-    internal DimLineScore ScoreOf(int references) => DimLineScore.Of(
-        WallGapMm,
-        references,
-        UnitManager.FootToWholeMm(Length),
-        Rooms.Count > 0,
-        Rooms.Count == 0 ? 0 : Rooms.Min(static room => room.IsoperimetricAreaFtSq));
+    // references — грани, которые уйдут в NewDimension. Площадь и центр — по всем помещениям линии.
+    internal DimLine WithScore(int references) => this with
+    {
+        Score = DimLineScore.Of(
+            WeightShare,
+            WallGapMm,
+            [.. Rooms.Select(static room => room.IsoperimetricAreaFtSq)],
+            [.. Rooms.Select(room => CenterGapMm(room.Center))],
+            references,
+            UnitManager.FootToWholeMm(Length)),
+    };
+
+    // Поперёк оси, перпендикуляр к её продолжению: |центр·нормаль − PerpOffset|.
+    private double CenterGapMm(XYZ center) => UnitManager.FootToWholeMm(Math.Abs(center.DotProduct(ShiftNormal) - PerpOffset));
 
     // Чертёж и размер у комнат и периметра — из оси. Нулевой пролёт — null.
     internal Line? TryToLine(double cutZ)
