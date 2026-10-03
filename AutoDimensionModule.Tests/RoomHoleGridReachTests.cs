@@ -675,6 +675,21 @@ public class RoomHoleGridReachTests
     }
 
     [Fact]
+    public void OppositeShiftStopsCloserToTheWallAxis()
+    {
+        double[] axes = [0];
+        double same = UnitManager.MmToFoot(DimensionThresholds.SameShiftWallAxisMm);
+        double opposite = UnitManager.MmToFoot(DimensionThresholds.OppositeShiftWallAxisMm);
+        double one = UnitManager.MmToFoot(1);
+
+        Assert.True(RoomHoleGridReach.WithinMergeWallAxes(axes, same, oppositeShift: false));
+        Assert.False(RoomHoleGridReach.WithinMergeWallAxes(axes, same + one, oppositeShift: false));
+        Assert.True(RoomHoleGridReach.WithinMergeWallAxes(axes, opposite, oppositeShift: true));
+        Assert.False(RoomHoleGridReach.WithinMergeWallAxes(axes, opposite + one, oppositeShift: true));
+        Assert.False(RoomHoleGridReach.WithinMergeWallAxes(axes, same, oppositeShift: true));
+    }
+
+    [Fact]
     public void PerpShiftPastParallelWallAxisIsForbidden()
     {
         RoomLineCornerJoin.AxisSpan line = Line();

@@ -268,19 +268,28 @@ internal static class RoomLineMerger
     }
 
     // Ось — середина. Разрыв вдоль закрывает жадная склейка, не этот шаг.
+    // Вес — меньший приоритет (большее значение). HostId и причина — у этой линии.
     private static DimLine? TryMergeInside(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
-        double perpMm = BoundaryWeightExtensions.JoinPerpMm(
-            DimensionThresholds.ContourCollinearPerpMm, left.Weight, right.Weight);
-        return pair.SameShiftWithin(UnitManager.MmToFoot(perpMm)) && pair.AlongConnected(0)
-            && KeepsParallelWall(pair, pair.MidPerpOffset)
-            ? Build(pair, pair.SpanAt(pair.MidPerpOffset))
-            : null;
+        if (!pair.SameShiftWithin(UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm))
+            || !pair.AlongConnected(0)
+            || !KeepsParallelWall(pair, pair.MidPerpOffset))
+        {
+            return null;
+        }
+
+        DimLine source = pair.Frame.Weight >= pair.Item.Weight ? pair.Frame : pair.Item;
+        return Build(pair, pair.SpanAt(pair.MidPerpOffset)) with
+        {
+            Weight = source.Weight,
+            HostId = source.HostId,
+            WeightWhy = source.WeightWhy,
+        };
     }
 
     // Пороги слияния попутных у всех вариантов: пара (IsMergePair), зазор новой оси и запас сдвига — MergeMinWallGapMm,
-    // 3000 мм от оси стены. Вдоль, в базисе рамы: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение,
+    // от оси стены — SameShiftWallAxisMm или OppositeShiftWallAxisMm. Вдоль, в базисе рамы: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение,
     // стык без перекрытия — продолжение (обе — ось посередине); перекрытие с большим выступом — слияние (ось самая дальняя).
     // Вложенная за стенами остаётся. Merge — признак слияния для лога и оси.
     private static (DimLine Line, bool Merge)? TryJoin(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
@@ -360,8 +369,11 @@ internal static class RoomLineMerger
             : ShiftAllowed(-shiftFt, RoomHoleGridReach.AxisGapMm(span.Reversed, walls), marginMm);
 
     private static bool KeepsParallelWall(MergeFrame pair, double newPerp)
-        => RoomHoleGridReach.WithinWallAxes(AxesIn(pair.Frame, pair.Frame.Direction, pair.Frame.ShiftNormal), newPerp)
-            && RoomHoleGridReach.WithinWallAxes(AxesIn(pair.Item, pair.Frame.Direction, pair.Frame.ShiftNormal), newPerp);
+    {
+        bool opposite = pair.Frame.ShiftOpposes(pair.Item);
+        return RoomHoleGridReach.WithinMergeWallAxes(AxesIn(pair.Frame, pair.Frame.Direction, pair.Frame.ShiftNormal), newPerp, opposite)
+            && RoomHoleGridReach.WithinMergeWallAxes(AxesIn(pair.Item, pair.Frame.Direction, pair.Frame.ShiftNormal), newPerp, opposite);
+    }
 
     private static List<DimLine> Stamp(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
         => [.. lines.Select(line => line.WithWallAxis(walls))];

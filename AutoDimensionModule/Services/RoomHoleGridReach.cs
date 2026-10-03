@@ -215,12 +215,15 @@ internal static class RoomHoleGridReach
             && UnitManager.FootToWholeMm(shortAlongMax - wallMax) <= slackMm;
     }
 
-    // Пустой список — стены нет, сдвиг не запрещён.
+    // Пустой список — стены нет, сдвиг не запрещён. limitMm — свой порог склейки; без него ParallelWallAxisMm.
     internal static bool WithinWallAxes(IReadOnlyList<double> axes, double newPerp)
+        => WithinWallAxes(axes, newPerp, DimensionThresholds.ParallelWallAxisMm);
+
+    internal static bool WithinWallAxes(IReadOnlyList<double> axes, double newPerp, double limitMm)
     {
         foreach (double axis in axes)
         {
-            if (!WithinWallAxis(Math.Abs(newPerp - axis)))
+            if (UnitManager.FootToWholeMm(Math.Abs(newPerp - axis)) > limitMm)
             {
                 return false;
             }
@@ -228,6 +231,13 @@ internal static class RoomHoleGridReach
 
         return true;
     }
+
+    // Склейка: попутные нормали — SameShiftWallAxisMm, встречные — OppositeShiftWallAxisMm.
+    internal static bool WithinMergeWallAxes(IReadOnlyList<double> axes, double newPerp, bool oppositeShift)
+        => WithinWallAxes(
+            axes,
+            newPerp,
+            oppositeShift ? DimensionThresholds.OppositeShiftWallAxisMm : DimensionThresholds.SameShiftWallAxisMm);
 
     internal static bool WithinWallAxis(double perpDistance) =>
         UnitManager.FootToWholeMm(perpDistance) <= DimensionThresholds.ParallelWallAxisMm;

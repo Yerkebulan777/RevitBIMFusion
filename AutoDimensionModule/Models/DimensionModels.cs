@@ -123,7 +123,7 @@ internal sealed record DimLine(
         return UnitManager.FootToWholeMm(Math.Abs(projected - frame.PerpOffset));
     }
 
-    // Один раз. Дальше проверка 3000 мм читает числа, список стен не обходит.
+    // Один раз. Дальше проверка от оси стены читает числа, список стен не обходит.
     internal DimLine WithWallAxis(IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         if (WallAxes is not null)
