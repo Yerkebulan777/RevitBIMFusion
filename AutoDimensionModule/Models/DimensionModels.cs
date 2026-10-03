@@ -47,6 +47,9 @@ internal sealed record DimLine(
     // Последний счёт: жадная склейка и выбор победителя. null — ещё не считали. В логе score=.
     internal DimLineScore? Score { get; init; }
 
+    // Плотность уникальных граней, грани на метр: среднее по длине. Считается вместе со Score. В логе refs/m=.
+    internal double ReferencesPerMetre { get; init; }
+
     // Коэффициент веса в счёте: у склейки — среднее родителей. null — коэффициент Weight.
     internal double? WeightShare { get; init; }
 
@@ -177,16 +180,17 @@ internal sealed record DimLine(
         => [.. lines.SelectMany(static line => line.DimensionElementIds).Distinct().OrderBy(static id => id)];
 
     // references — грани, которые уйдут в NewDimension. Площадь и центр — по всем помещениям линии.
-    internal DimLine WithScore(int references) => this with
+    internal DimLine WithScore(int references)
     {
-        Score = DimLineScore.Of(
+        DimLineScore score = DimLineScore.Of(
             WeightShare ?? DimLineScore.WeightShare(Weight),
             WallGapMm,
             Rooms.Count == 0 ? null : Rooms.Min(static room => room.IsoperimetricAreaFtSq),
             Rooms.Count == 0 ? null : Rooms.Min(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
             references,
-            UnitManager.FootToWholeMm(Length)),
-    };
+            UnitManager.FootToWholeMm(Length));
+        return this with { Score = score, ReferencesPerMetre = score.RefsPerMetre };
+    }
 
     // Поперёк оси, перпендикуляр к её продолжению: |центр·нормаль − PerpOffset|.
     private double CenterGapMm(XYZ center) => UnitManager.FootToWholeMm(Math.Abs(center.DotProduct(ShiftNormal) - PerpOffset));

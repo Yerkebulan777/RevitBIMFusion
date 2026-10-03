@@ -136,7 +136,7 @@ internal static class DimensionThresholds
 
     // Выбор победителя: |разность сумм DimLineScore| меньше порога — ничья, тогда то же для доли длин.
     public static double DimLineScoreTieShare { get; set; } = 0.05;
-    // Плотность граней DimLineScore: лучший шаг между гранями. Плотнее или реже — коэффициент меньше.
+    // Плотность граней DimLineScore: лучший шаг между гранями. Такой шаг и реже — коэффициент 1, в 10 раз плотнее — 0.
     public static double ReferenceBestSpacingMm { get; set; } = 1000.0;
     // 08: средний шаг граней не больше порога — линия плотная, жадная склейка её не берёт и не продолжает.
     public static double ReferenceCriticalSpacingMm { get; set; } = 300.0;

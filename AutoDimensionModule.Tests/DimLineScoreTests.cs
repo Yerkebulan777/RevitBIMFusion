@@ -40,7 +40,7 @@ public class DimLineScoreTests
     }
 
     [Fact]
-    public void CenterAveragesRoomsAndIsHalfWithoutRooms()
+    public void CenterRampsFromZeroToFiveMetresAndIsHalfWithoutRooms()
     {
         Assert.Equal(0.5, Of().Center);
         Assert.Equal(1, Of(centerMm: 0).Center);
@@ -49,11 +49,14 @@ public class DimLineScoreTests
 
     [Theory]
     [InlineData(3, 3000, 1)]
-    [InlineData(6, 3000, 0.5)]
-    [InlineData(1, 2000, 0.5)]
-    [InlineData(0, 3000, 0)]
-    [InlineData(1, 0, 0)]
-    public void DensityPeaksAtBestSpacing(int references, double lengthMm, double expected) =>
+    [InlineData(1, 2000, 1)]
+    [InlineData(0, 3000, 1)]
+    [InlineData(1, 0, 1)]
+    [InlineData(6, 3000, 8d / 9)]
+    [InlineData(5, 1000, 5d / 9)]
+    [InlineData(30, 3000, 0)]
+    [InlineData(60, 3000, 0)]
+    public void DensityIsOneUpToBestSpacingAndZeroTenTimesDenser(int references, double lengthMm, double expected) =>
         Assert.Equal(expected, Of(references: references, lengthMm: lengthMm).Density, 9);
 
     [Fact]
@@ -75,7 +78,7 @@ public class DimLineScoreTests
         Assert.Equal(-1, DimLineScore.Compare(Base, Base with { Gap = 0.6 }));
     }
 
-    // Без граней плотность 0 при любой длине: сумму меняет только Gap.
+    // Без граней плотность 1 у обеих: сумму меняет только Gap.
     [Fact]
     public void TotalTieFallsBackToLength()
     {
@@ -89,6 +92,6 @@ public class DimLineScoreTests
     [Fact]
     public void TraceShowsVerdictSharesAndLength() =>
         Assert.Equal(
-            "#3<#8 winner 2.6 (w0.5 g0.6 a0.5 c0.5 d0.5 ref/m 0.5) / 3 (w0.5 g0.5 a0.5 c0.5 d1 ref/m 1) len 6000/3000",
+            "#3>#8 winner 3.1 (w0.5 g0.6 a0.5 c0.5 d1 ref/m 0.5) / 3 (w0.5 g0.5 a0.5 c0.5 d1 ref/m 1) len 6000/3000",
             DimLineScore.Trace(3, 8, "winner", Base with { Gap = 0.6, LengthMm = 6000 }, Base));
 }

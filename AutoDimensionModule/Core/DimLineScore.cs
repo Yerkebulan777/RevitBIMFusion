@@ -22,6 +22,7 @@ internal readonly record struct DimLineScore(
     private const double MaxSquareM2 = 25;
     // Помещений нет — середина шкалы площади и центра.
     private const double NoRooms = 0.5;
+    private const double WorstDensityFactor = 10;
 
     public double Density => DensityShare(RefsPerMetre);
 
@@ -58,11 +59,11 @@ internal readonly record struct DimLineScore(
     internal static double WeightShare(BoundaryWeight weight)
         => (double)(BoundaryWeight.Invisible - weight) / (BoundaryWeight.Invisible - BoundaryWeight.Insulation);
 
-    // Лучшая плотность — одна грань на ReferenceBestSpacingMm. Плотнее или реже — отношение меньшей к большей. Граней нет — 0.
+    // Плотность не больше лучшей (шаг ReferenceBestSpacingMm и реже, граней нет) — 1; в WorstDensityFactor раз плотнее — 0.
     private static double DensityShare(double refsPerMetre)
     {
         double best = DimensionReferenceDensity.OfSpacing(DimensionThresholds.ReferenceBestSpacingMm);
-        return refsPerMetre <= 0 ? 0 : Math.Min(refsPerMetre / best, best / refsPerMetre);
+        return 1 - Ramp(refsPerMetre, best, best * WorstDensityFactor);
     }
 
     private static double AreaShare(double isoFtSq)

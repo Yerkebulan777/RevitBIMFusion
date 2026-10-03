@@ -173,7 +173,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.AuxiliaryMergePerpMm), "Δperp: вспомогательная", Mm, [DimStep.CrossMerge], "Поперечный допуск пары с весом вспомогательной. Разный вес — среднее двух порогов."),
         new(nameof(DimensionThresholds.SameRoomMergePerpExtraMm), "Δperp: одно помещение", Mm, [DimStep.CrossMerge], "Добавка к поперечному допуску, если у пары есть общее помещение."),
         new(nameof(DimensionThresholds.MergeMinWallGapMm), "Min зазор до стены склейки", Mm, [DimStep.CrossMerge], "Пара склеивается, только если зазор до стены новой линии не меньше порога и сдвиг каждой линии оставляет до стены не меньше порога."),
-        new(nameof(DimensionThresholds.ReferenceBestSpacingMm), "Лучший шаг граней", Mm, [DimStep.CrossMerge, DimStep.Winner], "Коэффициент плотности DimLineScore: 1 при одной грани на этот шаг, плотнее или реже — меньше.") { Min = 1 },
+        new(nameof(DimensionThresholds.ReferenceBestSpacingMm), "Лучший шаг граней", Mm, [DimStep.CrossMerge, DimStep.Winner], "Коэффициент плотности DimLineScore: 1 при таком шаге между гранями и реже, 0 при плотности в 10 раз выше, между ними линейно.") { Min = 1 },
         new(nameof(DimensionThresholds.ReferenceCriticalSpacingMm), "Критический шаг граней", Mm, [DimStep.CrossMerge], "Средний шаг граней линии не больше порога — линия плотная: жадная склейка её не берёт и дальше не склеивает.") { Min = 100 },
 
         // 11 Winner
