@@ -12,7 +12,6 @@ internal enum DimStep
     RoomMerge = 5,
     Offset = 6,
     Faces = 7,
-    // 9 и 10 свободны: Вложение и Продолжение вошли в Жадную склейку.
     CrossMerge = 8,
     Winner = 9,
     Extend = 10,
