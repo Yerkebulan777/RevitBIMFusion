@@ -1,7 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
-using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -14,16 +13,12 @@ internal static class RoomBoundaryFilter
 
     // Вложенный охват, нормали сдвига друг на друга.
     // Общий BoundaryElementId — полный поперечный порог; без него — втрое меньше.
-    // Зазор и счёт меряются здесь: перестановка 07–12 иначе оставляет периметру WallGapMm = 0.
     public static List<DimLine> DropOpposite(
         IReadOnlyList<DimLine> lines,
         DimensionReferenceCounter references,
         IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
-        LineFacts[] facts = [.. lines.Select(line => new LineFacts(references.Scored(line with
-        {
-            WallGapMm = RoomHoleGridReach.AxisGapMm(line.Span, walls),
-        })))];
+        LineFacts[] facts = [.. lines.Select(line => new LineFacts(references.Scored(line.WithWallGap(walls))))];
         var drop = new bool[facts.Length];
         Dictionary<ElementId, List<int>> byBoundaryElement = BuildBoundaryElementIndex(facts);
         int[][] unshared = UnsharedClose(facts);

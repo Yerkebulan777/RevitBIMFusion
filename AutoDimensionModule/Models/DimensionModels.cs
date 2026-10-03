@@ -134,6 +134,10 @@ internal sealed record DimLine(
         return this with { WallAxes = axis is double value ? [value] : [] };
     }
 
+    // Шаги 07–12 переставляются, до сдвига WallGapMm = 0: склейка и выбор победителя меряют зазор заново.
+    internal DimLine WithWallGap(IReadOnlyList<RoomHoleGridReach.Axis> walls)
+        => this with { WallGapMm = RoomHoleGridReach.AxisGapMm(Span, walls) };
+
     // Свои и уже принятые Id не дописываются.
     internal DimLine WithAdopted(IEnumerable<ElementId> ids, string why)
     {

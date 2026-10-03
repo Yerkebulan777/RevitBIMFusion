@@ -13,7 +13,7 @@ internal static class RoomLineMerger
         DimensionThresholds.CollinearGapMm,
         DimensionThresholds.MaxMergePerpMm));
 
-    internal enum JoinKind
+    private enum JoinKind
     {
         Continue,
         Nested,
@@ -31,29 +31,20 @@ internal static class RoomLineMerger
         return localMerged;
     }
 
-    // 08: продолжение, вложение и слияние одним жадным проходом. Зазор и счёт — у всех линий до прохода.
+    // 08: продолжение, вложение и слияние одним жадным проходом. Зазор и счёт — у всех видимых линий до прохода.
+    // Очередь — по плотности граней, менее плотные первыми. Голова берёт соседа, чья склейка даёт больший DimLineScore;
+    // склейка встаёт в конец очереди. Нет пары — линия остаётся, её ещё может взять другая.
+    // Invisible и плотные (Critical) в проход не входят; плотная склейка дальше не склеивается.
     public static List<DimLine> Merge(
         IReadOnlyList<DimLine> rawLines,
         IReadOnlyList<RoomHoleGridReach.Axis> walls,
         DimensionReferenceCounter references)
-        => MergeGreedy(
-            [.. Stamp(rawLines, walls).Select(line => references.Scored(line with
-            {
-                WallGapMm = RoomHoleGridReach.AxisGapMm(line.Span, walls),
-            }))],
-            walls,
-            references);
-
-    // Очередь — по плотности граней, менее плотные первыми. Голова берёт соседа, чья склейка даёт больший DimLineScore;
-    // склейка встаёт в конец очереди. Нет пары — линия остаётся, её ещё может взять другая.
-    // Invisible и плотные (Critical) в проход не входят; плотная склейка дальше не склеивается.
-    internal static List<DimLine> MergeGreedy(
-        IReadOnlyList<DimLine> scoredLines,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls,
-        DimensionReferenceCounter references)
     {
+        (List<DimLine> visible, List<DimLine> invisible) = SeparateInvisible(Stamp(rawLines, walls));
         double padFt = MergeEnvelopeFt;
-        List<DimLine> lines = [.. scoredLines.OrderBy(static line => line.Score!.Value.RefsPerMetre)];
+        List<DimLine> lines = [.. visible
+            .Select(line => references.Scored(line.WithWallGap(walls)))
+            .OrderBy(static line => line.Score!.Value.RefsPerMetre)];
         var alive = new List<bool>(lines.Count);
         var index = new PlanXyIndex(padFt);
         var queue = new Queue<int>();
@@ -72,28 +63,24 @@ internal static class RoomLineMerger
                 continue;
             }
 
-            near.Clear();
-            index.Visit(Envelope(lines[head], padFt), candidate =>
-            {
-                if (candidate != head && alive[candidate])
-                {
-                    near.Add(candidate);
-                }
-            });
-            near.Sort();
-
+            Near(index, Envelope(lines[head], padFt), candidate => candidate != head && alive[candidate], near);
             DimLine? best = null;
+            double bestTotal = double.NegativeInfinity;
             JoinKind bestKind = default;
             int partner = -1;
             foreach (int candidate in near)
             {
-                if (TryJoin(lines[head], lines[candidate], walls) is (DimLine joined, JoinKind kind))
+                if (TryJoin(lines[head], lines[candidate], walls) is not (DimLine joined, JoinKind kind)
+                    || joined.WithScore(0).Score!.Value.Total + 1 <= bestTotal)
                 {
-                    DimLine scored = references.Scored(joined);
-                    if (best is null || scored.Score!.Value.Total > best.Score!.Value.Total)
-                    {
-                        (best, bestKind, partner) = (scored, kind, candidate);
-                    }
+                    // Плотность ≤ 1: без граней склейка уже не обгонит лучшую — грани Revit не читаются.
+                    continue;
+                }
+
+                DimLine scored = references.Scored(joined);
+                if (scored.Score!.Value.Total > bestTotal)
+                {
+                    (best, bestTotal, bestKind, partner) = (scored, scored.Score.Value.Total, kind, candidate);
                 }
             }
 
@@ -114,11 +101,11 @@ internal static class RoomLineMerger
             Enlist(lines.Count - 1);
         }
 
-        return [.. lines.Where((_, i) => alive[i])];
+        return [.. lines.Where((_, i) => alive[i]), .. invisible.Select(line => line.WithWallGap(walls))];
 
         void Enlist(int i)
         {
-            if (lines[i].Weight != BoundaryWeight.Invisible && !lines[i].Score!.Value.Critical)
+            if (!lines[i].Score!.Value.Critical)
             {
                 index.Add(i, Envelope(lines[i], padFt));
                 queue.Enqueue(i);
@@ -127,7 +114,7 @@ internal static class RoomLineMerger
     }
 
     // 05: до неподвижной точки, idx поглощает кандидатов с other > last. null — пара не склеивается.
-    internal static List<DimLine> MergeFixedPoint(
+    private static List<DimLine> MergeFixedPoint(
         IReadOnlyList<DimLine> rawLines,
         double padFt,
         Func<DimLine, DimLine, DimLine?> tryMerge)
@@ -159,7 +146,7 @@ internal static class RoomLineMerger
                 int last = idx;
                 while (Take(index, idx, last, out int other) is DimLine merged)
                 {
-                    lines[idx] = merged;
+                    lines[idx] = merged with { TraceId = DimLineJournal.NextId(lines[idx].TraceId, lines[other].TraceId) };
                     alive[other] = false;
                     mergedAny = true;
                     last = other;
@@ -171,15 +158,7 @@ internal static class RoomLineMerger
 
         DimLine? Take(PlanXyIndex index, int idx, int last, out int other)
         {
-            near.Clear();
-            index.Visit(Envelope(lines[idx], padFt), candidate =>
-            {
-                if (candidate > idx && alive[candidate])
-                {
-                    near.Add(candidate);
-                }
-            });
-            near.Sort();
+            Near(index, Envelope(lines[idx], padFt), candidate => candidate > idx && alive[candidate], near);
             foreach (int candidate in near)
             {
                 if (candidate > last && alive[candidate] && tryMerge(lines[idx], lines[candidate]) is DimLine result)
@@ -194,7 +173,21 @@ internal static class RoomLineMerger
         }
     }
 
-    internal static XyBox Envelope(DimLine line, double padFt) => RoomLineCornerJoin.PaddedEnvelope(line.Span, padFt);
+    // Кандидаты в конверте по возрастанию номера.
+    private static void Near(PlanXyIndex index, XyBox box, Func<int, bool> keep, List<int> into)
+    {
+        into.Clear();
+        index.Visit(box, candidate =>
+        {
+            if (keep(candidate))
+            {
+                into.Add(candidate);
+            }
+        });
+        into.Sort();
+    }
+
+    private static XyBox Envelope(DimLine line, double padFt) => RoomLineCornerJoin.PaddedEnvelope(line.Span, padFt);
 
     // Invisible — все грани Invisible.
     private static (List<DimLine> Visible, List<DimLine> Invisible) SeparateInvisible(IReadOnlyList<DimLine> lines)
@@ -238,20 +231,11 @@ internal static class RoomLineMerger
             => VectorHelper.IsParallel(Frame.Direction, Item.Direction)
                 && SegmentMergePredicate.WithinPerpGap(Frame.PerpOffset, ItemPerpOffset, perpMaxFt);
 
-        // Параллельны, нормали сдвига в одну сторону, |Δperp| ≤ perpMaxFt. Вдоль проверяет вызывающий.
-        public bool SameShiftWithin(double perpMaxFt) => AlignedWithin(perpMaxFt, sameDirection: true);
+        // То же, нормали сдвига в одну сторону.
+        public bool SameShiftWithin(double perpMaxFt) => ParallelWithin(perpMaxFt) && Frame.ShiftNormal.DotProduct(Item.ShiftNormal) > 0;
 
         // То же, нормали сдвига друг на друга.
-        public bool OppositeShiftWithin(double perpMaxFt) => AlignedWithin(perpMaxFt, sameDirection: false);
-
-        private bool AlignedWithin(double perpMaxFt, bool sameDirection)
-        {
-            double dot = Frame.ShiftNormal.DotProduct(Item.ShiftNormal);
-            return VectorHelper.IsParallel(Frame.Direction, Item.Direction)
-                && VectorHelper.IsParallel(Frame.ShiftNormal, Item.ShiftNormal)
-                && (sameDirection ? dot > 0 : dot < 0)
-                && SegmentMergePredicate.WithinPerpGap(Frame.PerpOffset, ItemPerpOffset, perpMaxFt);
-        }
+        public bool OppositeShiftWithin(double perpMaxFt) => ParallelWithin(perpMaxFt) && Frame.ShiftNormal.DotProduct(Item.ShiftNormal) < 0;
 
         public bool AlongConnected(double gapFt)
             => SegmentMergePredicate.AlongConnected(Frame.AlongMin, Frame.AlongMax, ItemAlongMin, ItemAlongMax, gapFt);
@@ -278,7 +262,7 @@ internal static class RoomLineMerger
     }
 
     // Обе без помещения добавку не получают.
-    internal static bool SharesRoom(DimLine left, DimLine right)
+    private static bool SharesRoom(DimLine left, DimLine right)
     {
         IReadOnlyList<RoomRef> leftRooms = left.Rooms;
         IReadOnlyList<RoomRef> rightRooms = right.Rooms;
@@ -304,13 +288,13 @@ internal static class RoomLineMerger
             DimensionThresholds.ContourCollinearPerpMm, left.Weight, right.Weight);
         return pair.SameShiftWithin(UnitManager.MmToFoot(perpMm)) && pair.AlongConnected(0)
             && KeepsParallelWall(pair, pair.MidPerpOffset)
-            ? Build(pair, pair.SpanAt(pair.MidPerpOffset)) with { TraceId = DimLineJournal.NextId(pair.Frame.TraceId, pair.Item.TraceId) }
+            ? Build(pair, pair.SpanAt(pair.MidPerpOffset))
             : null;
     }
 
     // Вдоль, в базисе рамы: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение; без перекрытия — продолжение;
     // перекрытие с большим выступом — слияние. Одна пара — один вариант.
-    internal static JoinKind KindOf(double frameMin, double frameMax, double itemMin, double itemMax)
+    private static JoinKind KindOf(double frameMin, double frameMax, double itemMin, double itemMax)
         => RoomHoleGridReach.CoversShortLine(frameMin, frameMax, itemMin, itemMax, DimensionThresholds.CollinearGapMm) ? JoinKind.Nested
             : itemMax <= frameMin || itemMin >= frameMax ? JoinKind.Continue
             : JoinKind.Merge;
@@ -426,7 +410,7 @@ internal static class RoomLineMerger
 
     // Направление — биссектриса. Отрезок прежней оси переносится в этот базис, положение середины сохраняется.
     // target — новая ось в базисе рамы, нормаль сдвига берётся с её стороны.
-    // Помещения, хорды и Id — уникальные обеих; коэффициент веса — среднее двух. TraceId ставит вызывающий.
+    // Помещения, хорды и Id — уникальные обеих; коэффициент веса — среднее двух. TraceId ставит принявший склейку.
     private static DimLine Build(MergeFrame pair, RoomLineCornerJoin.AxisSpan target)
     {
         DimLine frame = pair.Frame;

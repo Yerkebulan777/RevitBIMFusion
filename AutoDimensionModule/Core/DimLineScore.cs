@@ -56,7 +56,7 @@ internal readonly record struct DimLineScore(
         => (double)(BoundaryWeight.Invisible - weight) / (BoundaryWeight.Invisible - BoundaryWeight.Insulation);
 
     // Лучшая плотность — одна грань на ReferenceBestSpacingMm. Плотнее или реже — отношение меньшей к большей. Граней нет — 0.
-    internal static double DensityShare(double refsPerMetre)
+    private static double DensityShare(double refsPerMetre)
     {
         double best = 1000 / DimensionThresholds.ReferenceBestSpacingMm;
         return refsPerMetre <= 0 ? 0 : Math.Min(refsPerMetre / best, best / refsPerMetre);
