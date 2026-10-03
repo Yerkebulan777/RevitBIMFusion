@@ -11,8 +11,8 @@ public class DimLineScoreTests
 
     private static double SquareIsoFtSq(double areaM2) => Math.PI / 4 * areaM2 / UnitManager.FootSqToMeterSq(1);
 
-    private static DimLineScore Of(int wallGapMm = 500, double[]? isoFtSq = null, double[]? centerMm = null, int references = 3, double lengthMm = 3000)
-        => DimLineScore.Of(1, wallGapMm, isoFtSq ?? [], centerMm ?? [], references, lengthMm);
+    private static DimLineScore Of(int wallGapMm = 500, double? minIsoFtSq = null, double? centerMm = null, int references = 3, double lengthMm = 3000)
+        => DimLineScore.Of(1, wallGapMm, minIsoFtSq, centerMm is double mm ? DimLineScore.CenterShare(mm) : null, references, lengthMm);
 
     [Theory]
     [InlineData((int)BoundaryWeight.Insulation, 1)]
@@ -35,18 +35,16 @@ public class DimLineScoreTests
     public void AreaRampsBetweenSquaresAndIsHalfWithoutRooms()
     {
         Assert.Equal(0.5, Of().Area);
-        Assert.Equal(0, Of(isoFtSq: [SquareIsoFtSq(2.5)]).Area, 9);
-        Assert.Equal(1, Of(isoFtSq: [SquareIsoFtSq(25)]).Area, 9);
-        Assert.Equal(0, Of(isoFtSq: [SquareIsoFtSq(25), SquareIsoFtSq(1)]).Area, 9);
+        Assert.Equal(0, Of(minIsoFtSq: SquareIsoFtSq(2.5)).Area, 9);
+        Assert.Equal(1, Of(minIsoFtSq: SquareIsoFtSq(25)).Area, 9);
     }
 
     [Fact]
     public void CenterAveragesRoomsAndIsHalfWithoutRooms()
     {
         Assert.Equal(0.5, Of().Center);
-        Assert.Equal(1, Of(centerMm: [0]).Center);
-        Assert.Equal(0, Of(centerMm: [7000]).Center);
-        Assert.Equal(0.5, Of(centerMm: [0, 5000]).Center);
+        Assert.Equal(1, Of(centerMm: 0).Center);
+        Assert.Equal(0, Of(centerMm: 7000).Center);
     }
 
     [Theory]

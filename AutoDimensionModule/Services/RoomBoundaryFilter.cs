@@ -31,8 +31,8 @@ internal static class RoomBoundaryFilter
                 LineFacts line = facts[lineIndex];
                 LineFacts sibling = facts[siblingIndex];
                 DimLineJournal.Note(DimLineStyles.Winner, DimLineScore.Trace(
-                    sibling.Line.TraceId, line.Line.TraceId, "winner", sibling.Score, line.Score));
-                return DimLineScore.Compare(sibling.Score, line.Score);
+                    sibling.Line.TraceId, line.Line.TraceId, "winner", sibling.Line.Score!.Value, line.Line.Score!.Value));
+                return DimLineScore.Compare(sibling.Line.Score!.Value, line.Line.Score!.Value);
             },
             (winner, loser) => TakeFrom(facts, byBoundaryElement, winner, loser),
             drop);
@@ -189,10 +189,9 @@ internal static class RoomBoundaryFilter
         return RoomLineMerger.IsNestedSpan(RoomLineMerger.MergeFrame.Of(line, other), walls, perpMm);
     }
 
-    // Score — снимок до снятий. Line после TakeFrom уже с чужими Id, счёт от этого не меняется.
+    // Line.Score — снимок до снятий: TakeFrom дописывает чужие Id, счёт от этого не меняется.
     private sealed class LineFacts(DimLine scored)
     {
         public DimLine Line { get; internal set; } = scored;
-        public DimLineScore Score { get; } = scored.Score!.Value;
     }
 }

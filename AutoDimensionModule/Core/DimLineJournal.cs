@@ -368,11 +368,6 @@ internal static class DimLineJournal
             parts.Add("dup=" + line.DuplicateFaces);
         }
 
-        if (previous.Score != line.Score && line.Score is DimLineScore score)
-        {
-            parts.Add("score=" + score);
-        }
-
         return string.Join(" ", parts);
     }
 }

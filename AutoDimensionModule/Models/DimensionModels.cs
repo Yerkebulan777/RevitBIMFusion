@@ -47,10 +47,8 @@ internal sealed record DimLine(
     // Последний счёт: жадная склейка и выбор победителя. null — ещё не считали. В логе score=.
     internal DimLineScore? Score { get; init; }
 
-    // Коэффициент веса склейки — среднее родителей. null — линия не склеена, коэффициент её веса.
-    internal double? MeanWeightShare { get; init; }
-
-    internal double WeightShare => MeanWeightShare ?? DimLineScore.WeightShare(Weight);
+    // Коэффициент веса в счёте: у склейки — среднее родителей. null — коэффициент Weight.
+    internal double? WeightShare { get; init; }
 
     internal double Length => AlongMax - AlongMin;
 
@@ -182,10 +180,10 @@ internal sealed record DimLine(
     internal DimLine WithScore(int references) => this with
     {
         Score = DimLineScore.Of(
-            WeightShare,
+            WeightShare ?? DimLineScore.WeightShare(Weight),
             WallGapMm,
-            [.. Rooms.Select(static room => room.IsoperimetricAreaFtSq)],
-            [.. Rooms.Select(room => CenterGapMm(room.Center))],
+            Rooms.Count == 0 ? null : Rooms.Min(static room => room.IsoperimetricAreaFtSq),
+            Rooms.Count == 0 ? null : Rooms.Average(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
             references,
             UnitManager.FootToWholeMm(Length)),
     };

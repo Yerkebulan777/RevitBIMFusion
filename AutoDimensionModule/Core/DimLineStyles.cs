@@ -15,7 +15,6 @@ public static class DimLineStyles
     public const string Offset = "06 DIM Offset";
     public const string Faces = "07 DIM Faces";
     public const string CrossMerge = "08 DIM CrossMerge";
-    public const string Opposite = "10 DIM Opposite";
     public const string Winner = "11 DIM Winner";
     public const string Extend = "12 DIM Extend";
     public const string DupRef = "13 DIM DupRef";
@@ -120,7 +119,6 @@ public static class DimLineStyles
             DimStep.CrossMerge => CrossMerge,
             DimStep.Extend => Extend,
             DimStep.DupRef => DupRef,
-            DimStep.Opposite => Opposite,
             DimStep.Winner => Winner,
             DimStep.Text => Text,
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг без слоя."),

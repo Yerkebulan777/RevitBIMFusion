@@ -13,13 +13,6 @@ internal static class RoomLineMerger
         DimensionThresholds.CollinearGapMm,
         DimensionThresholds.MaxMergePerpMm));
 
-    private enum JoinKind
-    {
-        Continue,
-        Nested,
-        Merge,
-    }
-
     public static List<DimLine> MergeInsideRoom(IReadOnlyList<DimLine> roomLines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(Stamp(roomLines, walls));
@@ -66,21 +59,15 @@ internal static class RoomLineMerger
             Near(index, Envelope(lines[head], padFt), candidate => candidate != head && alive[candidate], near);
             DimLine? best = null;
             double bestTotal = double.NegativeInfinity;
-            JoinKind bestKind = default;
+            bool bestMerge = false;
             int partner = -1;
             foreach (int candidate in near)
             {
-                if (TryJoin(lines[head], lines[candidate], walls) is not (DimLine joined, JoinKind kind)
-                    || joined.WithScore(0).Score!.Value.Total + 1 <= bestTotal)
+                if (TryJoin(lines[head], lines[candidate], walls) is (DimLine joined, bool merge)
+                    && references.Scored(joined) is DimLine scored
+                    && scored.Score!.Value.Total > bestTotal)
                 {
-                    // Плотность ≤ 1: без граней склейка уже не обгонит лучшую — грани Revit не читаются.
-                    continue;
-                }
-
-                DimLine scored = references.Scored(joined);
-                if (scored.Score!.Value.Total > bestTotal)
-                {
-                    (best, bestTotal, bestKind, partner) = (scored, scored.Score.Value.Total, kind, candidate);
+                    (best, bestTotal, bestMerge, partner) = (scored, scored.Score.Value.Total, merge, candidate);
                 }
             }
 
@@ -91,7 +78,7 @@ internal static class RoomLineMerger
 
             best = best with { TraceId = DimLineJournal.NextId(lines[head].TraceId, lines[partner].TraceId) };
             DimLineJournal.Note(DimLineStyles.CrossMerge, "#" + lines[head].TraceId + "+#" + lines[partner].TraceId
-                + "→#" + best.TraceId + " " + bestKind + " score " + best.Score);
+                + "→#" + best.TraceId + (bestMerge ? " merge" : " join") + " score " + best.Score);
             alive[head] = false;
             alive[partner] = false;
             index.Remove(head);
@@ -292,16 +279,11 @@ internal static class RoomLineMerger
             : null;
     }
 
-    // Вдоль, в базисе рамы: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение; без перекрытия — продолжение;
-    // перекрытие с большим выступом — слияние. Одна пара — один вариант.
-    private static JoinKind KindOf(double frameMin, double frameMax, double itemMin, double itemMax)
-        => RoomHoleGridReach.CoversShortLine(frameMin, frameMax, itemMin, itemMax, DimensionThresholds.CollinearGapMm) ? JoinKind.Nested
-            : itemMax <= frameMin || itemMin >= frameMax ? JoinKind.Continue
-            : JoinKind.Merge;
-
     // Пороги слияния попутных у всех вариантов: пара (IsMergePair), зазор новой оси и запас сдвига — MergeMinWallGapMm,
-    // 3000 мм от оси стены. Ось: слияние — самая дальняя, вложение и продолжение — середина. Вложенная за стенами остаётся.
-    private static (DimLine Line, JoinKind Kind)? TryJoin(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    // 3000 мм от оси стены. Вдоль, в базисе рамы: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение,
+    // стык без перекрытия — продолжение (обе — ось посередине); перекрытие с большим выступом — слияние (ось самая дальняя).
+    // Вложенная за стенами остаётся. Merge — признак слияния для лога и оси.
+    private static (DimLine Line, bool Merge)? TryJoin(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
         if (!IsMergePair(pair))
@@ -309,14 +291,16 @@ internal static class RoomLineMerger
             return null;
         }
 
-        JoinKind kind = KindOf(pair.Frame.AlongMin, pair.Frame.AlongMax, pair.ItemAlongMin, pair.ItemAlongMax);
-        if (kind == JoinKind.Nested && BehindWalls(pair, walls))
+        bool nested = RoomHoleGridReach.CoversShortLine(
+            pair.Frame.AlongMin, pair.Frame.AlongMax, pair.ItemAlongMin, pair.ItemAlongMax, DimensionThresholds.CollinearGapMm);
+        if (nested && BehindWalls(pair, walls))
         {
             return null;
         }
 
-        double perp = kind == JoinKind.Merge ? pair.FarthestPerpOffset : pair.MidPerpOffset;
-        return TryBuildAwayFromWall(pair, perp, walls) is DimLine built ? (built, kind) : null;
+        bool merge = !nested && pair.ItemAlongMax > pair.Frame.AlongMin && pair.ItemAlongMin < pair.Frame.AlongMax;
+        double perp = merge ? pair.FarthestPerpOffset : pair.MidPerpOffset;
+        return TryBuildAwayFromWall(pair, perp, walls) is DimLine built ? (built, merge) : null;
     }
 
     // 11: длинная перекрывает короткую с допуском CollinearGapMm, нормали друг на друга, |Δperp| ≤ perpMaxMm,
@@ -411,6 +395,8 @@ internal static class RoomLineMerger
     // Направление — биссектриса. Отрезок прежней оси переносится в этот базис, положение середины сохраняется.
     // target — новая ось в базисе рамы, нормаль сдвига берётся с её стороны.
     // Помещения, хорды и Id — уникальные обеих; коэффициент веса — среднее двух. TraceId ставит принявший склейку.
+    private static double ShareOf(DimLine line) => line.WeightShare ?? DimLineScore.WeightShare(line.Weight);
+
     private static DimLine Build(MergeFrame pair, RoomLineCornerJoin.AxisSpan target)
     {
         DimLine frame = pair.Frame;
@@ -438,7 +424,7 @@ internal static class RoomLineMerger
             Chords = [.. frame.Chords, .. item.Chords],
             OwnBoundaryElementIds = [.. frame.OwnBoundaryElementIds.Union(item.OwnBoundaryElementIds)],
             Adopted = DimLine.UnionAdopted(lines),
-            MeanWeightShare = (frame.WeightShare + item.WeightShare) / 2,
+            WeightShare = (ShareOf(frame) + ShareOf(item)) / 2,
         };
     }
 

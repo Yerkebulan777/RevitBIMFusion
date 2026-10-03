@@ -217,7 +217,7 @@ internal static class DimensionAnalysis
     internal static bool CrossesBoth(WitnessFact witness, ChainFact chain, ChainFact other)
         => witness.Spans(chain.PerpMm) && witness.Spans(other.PerpMm);
 
-    private static double Share(double value, double other)
+    internal static double Share(double value, double other)
     {
         double max = Math.Max(value, other);
         return max <= 0 ? 0 : (value - other) / max;

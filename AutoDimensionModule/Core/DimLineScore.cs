@@ -30,26 +30,29 @@ internal readonly record struct DimLineScore(
     public double RefsPerMetre => DimensionReferenceDensity.PerMetre(References, LengthMm);
 
     // Шаг граней не больше ReferenceCriticalSpacingMm: линия уже плотная, жадная склейка её не трогает.
-    public bool Critical => RefsPerMetre >= 1000 / DimensionThresholds.ReferenceCriticalSpacingMm;
+    public bool Critical => RefsPerMetre >= DimensionReferenceDensity.OfSpacing(DimensionThresholds.ReferenceCriticalSpacingMm);
 
     // int.MaxValue — стены по лучу нет.
     internal static int GapMm(int wallGapMm) => wallGapMm == int.MaxValue ? MissingWallGapMm : wallGapMm;
 
-    // weight — коэффициент веса (у склейки — среднее родителей). isoFtSq и centerMm — по помещениям линии.
+    // weight — коэффициент веса (у склейки — среднее родителей). minIsoFtSq и meanCenterShare — по помещениям линии, null — их нет.
     internal static DimLineScore Of(
         double weight,
         int wallGapMm,
-        IReadOnlyCollection<double> isoFtSq,
-        IReadOnlyCollection<double> centerMm,
+        double? minIsoFtSq,
+        double? meanCenterShare,
         int references,
         double lengthMm)
         => new(
             weight,
             Ramp(GapMm(wallGapMm), MinGapMm, MissingWallGapMm),
-            isoFtSq.Count == 0 ? NoRooms : AreaShare(isoFtSq.Min()),
-            centerMm.Count == 0 ? NoRooms : centerMm.Average(static mm => 1 - Ramp(mm, 0, MaxCenterMm)),
+            minIsoFtSq is double iso ? AreaShare(iso) : NoRooms,
+            meanCenterShare ?? NoRooms,
             references,
             lengthMm);
+
+    // Расстояние от центра помещения до линии: 0 мм — 1, MaxCenterMm и дальше — 0.
+    internal static double CenterShare(double centerMm) => 1 - Ramp(centerMm, 0, MaxCenterMm);
 
     // Insulation — 1, Invisible — 0.
     internal static double WeightShare(BoundaryWeight weight)
@@ -58,7 +61,7 @@ internal readonly record struct DimLineScore(
     // Лучшая плотность — одна грань на ReferenceBestSpacingMm. Плотнее или реже — отношение меньшей к большей. Граней нет — 0.
     private static double DensityShare(double refsPerMetre)
     {
-        double best = 1000 / DimensionThresholds.ReferenceBestSpacingMm;
+        double best = DimensionReferenceDensity.OfSpacing(DimensionThresholds.ReferenceBestSpacingMm);
         return refsPerMetre <= 0 ? 0 : Math.Min(refsPerMetre / best, best / refsPerMetre);
     }
 
@@ -77,17 +80,11 @@ internal readonly record struct DimLineScore(
             return Math.Sign(total);
         }
 
-        double length = LengthShare(left.LengthMm, right.LengthMm);
+        double length = DimensionAnalysis.Share(left.LengthMm, right.LengthMm);
         return Tied(length) ? 0 : Math.Sign(length);
     }
 
     private static bool Tied(double share) => Math.Abs(share) < DimensionThresholds.DimLineScoreTieShare;
-
-    private static double LengthShare(double left, double right)
-    {
-        double max = Math.Max(left, right);
-        return max <= 0 ? 0 : (left - right) / max;
-    }
 
     // DIM.log: сумма и пять коэффициентов.
     public override string ToString()
