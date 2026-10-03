@@ -154,13 +154,14 @@ internal sealed class DimensionAlgorithmSettings
         }
 
         var shown = new XElement("Shown");
-        foreach (DimStep step in Enum.GetValues(typeof(DimStep)))
+        foreach (KeyValuePair<DimStep, bool> pair in Shown)
         {
-            bool visible = Shown[step];
-            if (visible != DefaultLayerShown(step))
+            if (pair.Value == DefaultLayerShown(pair.Key))
             {
-                shown.Add(new XElement("Layer", new XAttribute("Name", step), new XAttribute("Value", visible)));
+                continue;
             }
+
+            shown.Add(new XElement("Layer", new XAttribute("Name", pair.Key), new XAttribute("Value", pair.Value)));
         }
 
         if (!RoomsShown)
@@ -220,7 +221,9 @@ internal sealed class DimensionAlgorithmSettings
     private static List<DimStepState> DefaultSteps() => [.. DefaultOrder().Select(static step => new DimStepState(step, Enabled: true))];
 
     private static Dictionary<DimStep, bool> DefaultShown()
-        => Enum.GetValues(typeof(DimStep)).Cast<DimStep>().ToDictionary(static step => step, DefaultLayerShown);
+        => Enum.GetValues(typeof(DimStep)).Cast<DimStep>()
+            .Where(static step => step != DimStep.Opposite)
+            .ToDictionary(static step => step, DefaultLayerShown);
 
     private static void ReadShown(XElement? element, DimensionAlgorithmSettings settings)
     {
