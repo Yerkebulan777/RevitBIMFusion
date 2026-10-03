@@ -223,7 +223,7 @@ internal static class RoomHoleGridReach
     {
         foreach (double axis in axes)
         {
-            if (UnitManager.FootToWholeMm(Math.Abs(newPerp - axis)) > limitMm)
+            if (!WithinWallAxis(Math.Abs(newPerp - axis), limitMm))
             {
                 return false;
             }
@@ -232,15 +232,17 @@ internal static class RoomHoleGridReach
         return true;
     }
 
-    // Склейка: попутные нормали — SameShiftWallAxisMm, встречные — OppositeShiftWallAxisMm.
-    internal static bool WithinMergeWallAxes(IReadOnlyList<double> axes, double newPerp, bool oppositeShift)
-        => WithinWallAxes(
-            axes,
-            newPerp,
-            oppositeShift ? DimensionThresholds.OppositeShiftWallAxisMm : DimensionThresholds.SameShiftWallAxisMm);
+    // Ось, от которой линия уже дальше порога, — не её стена: склейку не держит.
+    // Близкая ось держит: новая ось дальше порога от неё — пара не склеивается.
+    internal static bool KeepsMergeWall(double linePerp, double axisPerp, double newPerp, double limitMm)
+        => !WithinWallAxis(Math.Abs(linePerp - axisPerp), limitMm)
+            || WithinWallAxis(Math.Abs(newPerp - axisPerp), limitMm);
+
+    internal static bool WithinWallAxis(double perpDistance, double limitMm) =>
+        UnitManager.FootToWholeMm(perpDistance) <= limitMm;
 
     internal static bool WithinWallAxis(double perpDistance) =>
-        UnitManager.FootToWholeMm(perpDistance) <= DimensionThresholds.ParallelWallAxisMm;
+        WithinWallAxis(perpDistance, DimensionThresholds.ParallelWallAxisMm);
 
     internal static bool WithinParallelWallAxis(RoomLineCornerJoin.AxisSpan line, double newPerp, IReadOnlyList<Axis> walls)
     {

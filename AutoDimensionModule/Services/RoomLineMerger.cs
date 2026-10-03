@@ -19,7 +19,7 @@ internal static class RoomLineMerger
         List<DimLine> localMerged = MergeFixedPoint(
             visibleLines,
             UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm),
-            (left, right) => TryMergeInside(left, right, walls));
+            (left, right) => TryMergeInside(left, right));
         localMerged.AddRange(invisibleLines);
         return localMerged;
     }
@@ -269,12 +269,11 @@ internal static class RoomLineMerger
 
     // Ось — середина. Разрыв вдоль закрывает жадная склейка, не этот шаг.
     // Вес — меньший приоритет (большее значение). HostId и причина — у этой линии.
-    private static DimLine? TryMergeInside(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    private static DimLine? TryMergeInside(DimLine left, DimLine right)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
         if (!pair.SameShiftWithin(UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm))
-            || !pair.AlongConnected(0)
-            || !KeepsParallelWall(pair, pair.MidPerpOffset))
+            || !pair.AlongConnected(0))
         {
             return null;
         }
@@ -368,11 +367,28 @@ internal static class RoomLineMerger
             ? ShiftAllowed(shiftFt, RoomHoleGridReach.AxisGapMm(span, walls), marginMm)
             : ShiftAllowed(-shiftFt, RoomHoleGridReach.AxisGapMm(span.Reversed, walls), marginMm);
 
+    // Позже: порог и то, какая ось держит пару, неверные. Док — жадная склейка в AutoDimension-Rooms.md.
     private static bool KeepsParallelWall(MergeFrame pair, double newPerp)
     {
         bool opposite = pair.Frame.ShiftOpposes(pair.Item);
-        return RoomHoleGridReach.WithinMergeWallAxes(AxesIn(pair.Frame, pair.Frame.Direction, pair.Frame.ShiftNormal), newPerp, opposite)
-            && RoomHoleGridReach.WithinMergeWallAxes(AxesIn(pair.Item, pair.Frame.Direction, pair.Frame.ShiftNormal), newPerp, opposite);
+        double limitMm = opposite
+            ? DimensionThresholds.OppositeShiftWallAxisMm
+            : DimensionThresholds.SameShiftWallAxisMm;
+        return HonorsWall(pair.Frame, pair.Frame.Direction, pair.Frame.ShiftNormal, pair.Frame.PerpOffset, newPerp, limitMm)
+            && HonorsWall(pair.Item, pair.Frame.Direction, pair.Frame.ShiftNormal, pair.ItemPerpOffset, newPerp, limitMm);
+    }
+
+    private static bool HonorsWall(DimLine line, XYZ direction, XYZ shiftNormal, double linePerp, double newPerp, double limitMm)
+    {
+        foreach (double axis in AxesIn(line, direction, shiftNormal))
+        {
+            if (!RoomHoleGridReach.KeepsMergeWall(linePerp, axis, newPerp, limitMm))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static List<DimLine> Stamp(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)

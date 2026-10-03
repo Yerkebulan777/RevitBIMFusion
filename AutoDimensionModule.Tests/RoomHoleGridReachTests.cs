@@ -675,18 +675,34 @@ public class RoomHoleGridReachTests
     }
 
     [Fact]
+    public void WallAlreadyBeyondTheLimitDoesNotHoldTheMerge()
+    {
+        double limit = DimensionThresholds.SameShiftWallAxisMm;
+        double line = UnitManager.MmToFoot(limit + 320);
+        double axis = 0;
+        double stayed = line;
+        double jumped = UnitManager.MmToFoot(limit - 100);
+
+        Assert.True(RoomHoleGridReach.KeepsMergeWall(line, axis, stayed, limit));
+        Assert.True(RoomHoleGridReach.KeepsMergeWall(0, axis, UnitManager.MmToFoot(limit), limit));
+        Assert.False(RoomHoleGridReach.KeepsMergeWall(0, axis, UnitManager.MmToFoot(limit + 1), limit));
+        Assert.True(RoomHoleGridReach.KeepsMergeWall(jumped, axis, jumped, limit));
+    }
+
+    [Fact]
     public void OppositeShiftStopsCloserToTheWallAxis()
     {
-        double[] axes = [0];
         double same = UnitManager.MmToFoot(DimensionThresholds.SameShiftWallAxisMm);
         double opposite = UnitManager.MmToFoot(DimensionThresholds.OppositeShiftWallAxisMm);
         double one = UnitManager.MmToFoot(1);
+        double sameLimit = DimensionThresholds.SameShiftWallAxisMm;
+        double oppositeLimit = DimensionThresholds.OppositeShiftWallAxisMm;
 
-        Assert.True(RoomHoleGridReach.WithinMergeWallAxes(axes, same, oppositeShift: false));
-        Assert.False(RoomHoleGridReach.WithinMergeWallAxes(axes, same + one, oppositeShift: false));
-        Assert.True(RoomHoleGridReach.WithinMergeWallAxes(axes, opposite, oppositeShift: true));
-        Assert.False(RoomHoleGridReach.WithinMergeWallAxes(axes, opposite + one, oppositeShift: true));
-        Assert.False(RoomHoleGridReach.WithinMergeWallAxes(axes, same, oppositeShift: true));
+        Assert.True(RoomHoleGridReach.KeepsMergeWall(0, 0, same, sameLimit));
+        Assert.False(RoomHoleGridReach.KeepsMergeWall(0, 0, same + one, sameLimit));
+        Assert.True(RoomHoleGridReach.KeepsMergeWall(0, 0, opposite, oppositeLimit));
+        Assert.False(RoomHoleGridReach.KeepsMergeWall(0, 0, opposite + one, oppositeLimit));
+        Assert.False(RoomHoleGridReach.KeepsMergeWall(0, 0, same, oppositeLimit));
     }
 
     [Fact]
