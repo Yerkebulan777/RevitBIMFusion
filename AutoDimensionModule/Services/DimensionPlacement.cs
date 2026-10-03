@@ -38,7 +38,7 @@ internal static class DimensionPlacement
     // Candidates[i].RequestIndex == i: периметр, затем помещения.
     private sealed record Batch(IReadOnlyList<PlacementCandidate> Candidates, IReadOnlyList<DimensionPlacementRequest> Requests);
 
-    // Созданные размеры и их линии — для шага 16 Анализ.
+    // Созданные размеры и их линии — для шага 12 Анализ.
     internal static List<(DimLine Source, Dimension Dimension)> CreateDimensionsInOrder(
         View view,
         DimensionTextLayoutSession layout,
@@ -166,7 +166,7 @@ internal static class DimensionPlacement
             };
         })];
 
-    // Общая грань — у одной цепочки (ReferenceLedger). Факты — как у шага 16 Анализ, подписи — шириной рамки раскладки.
+    // Общая грань — у одной цепочки (ReferenceLedger). Факты — как у шага 12 Анализ, подписи — шириной рамки раскладки.
     private static List<PlacementCandidate> WithOwners(DimensionTextLayoutSession layout, Batch batch, List<PlacementCandidate> candidates)
     {
         LedgerOwner?[][] owners = ReferenceLedger.Assign([.. candidates.Select(candidate => Fact(layout, batch.Requests[candidate.RequestIndex], candidate))]);

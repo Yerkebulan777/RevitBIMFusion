@@ -14,13 +14,14 @@ internal enum DimStep
     Faces = 7,
     // 9 и 10 свободны: Вложение и Продолжение вошли в Жадную склейку.
     CrossMerge = 8,
-    Winner = 11,
-    Extend = 12,
-    DupRef = 13,
-    Dimensions = 14,
-    Text = 15,
-    Analysis = 16,
-    Opposite = 17,
+    Winner = 9,
+    Extend = 10,
+    DupRef = 11,
+    Dimensions = 12,
+    Text = 13,
+    Analysis = 14,
+    // Снятый шаг: только имя в старых настройках.
+    Opposite = 15,
 }
 
 /// <summary>Параметр окна настроек: свойство <see cref="DimensionThresholds"/> и шаги, на которые оно влияет.</summary>
@@ -176,16 +177,16 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.ReferenceBestSpacingMm), "Лучший шаг граней", Mm, [DimStep.CrossMerge, DimStep.Winner], "Коэффициент плотности DimLineScore: 1 при таком шаге между гранями и реже, 0 при плотности в 10 раз выше, между ними линейно.") { Min = 1 },
         new(nameof(DimensionThresholds.ReferenceCriticalSpacingMm), "Критический шаг граней", Mm, [DimStep.CrossMerge], "Средний шаг граней линии не больше порога — линия плотная: жадная склейка её не берёт и дальше не склеивает.") { Min = 100 },
 
-        // 11 Winner
+        // 09 Winner
         new(nameof(DimensionThresholds.DimLineScoreTieShare), "Ничья по счёту", Share, [DimStep.Winner], "Разность сумм DimLineScore меньше порога — ничья, тогда решает доля длин. И она меньше порога — остаются обе.") { Max = 1 },
         new(nameof(DimensionThresholds.FilterPairMaxPerpMm), "Max Δperp вложенной", Mm, [DimStep.Winner], "Зазор вдоль нормали сдвига между длинной и вложенной, нормали друг на друга. Без общего элемента порог втрое меньше. Разный вес — порог вдвое."),
 
-        // 12 Extend
+        // 10 Extend
         new(nameof(DimensionThresholds.ReachMinWidthMm), "Стена-цель не тоньше", Mm, [DimStep.Extend], "Ровно порог берётся."),
         new(nameof(DimensionThresholds.ReachMaxMm), "Макс. до оси Grid", Mm, [DimStep.Extend], "Дальше ось не берётся. Берётся один ближайший конец. Конец останавливается на оси."),
         new(nameof(DimensionThresholds.ReachPastWallMm), "За ось стены", Mm, [DimStep.Extend], "Конец заходит за ось взятой стены на эту величину."),
 
-        // 14 Dimensions
+        // 12 Dimensions
         new(nameof(DimensionThresholds.DimensionLineOverhangMm), "Вынос размерной линии", Mm, [DimStep.Dimensions], "Каждый конец удлиняется перед созданием размера."),
         new(nameof(DimensionThresholds.NearbyParallelFaceMm), "Близкие параллельные грани", Mm, [DimStep.Dimensions], "Грани ближе порога — остаётся одна по приоритету. Ось Grid в том же зазоре снимается, если рядом стена."),
         new(nameof(DimensionThresholds.ParallelWallAxisMm), "От оси стены", Mm, [DimStep.Perim, DimStep.RoomMerge, DimStep.Offset, DimStep.CrossMerge, DimStep.Dimensions], "Поперечный сдвиг размерной линии дальше порога от оси параллельной стены не делается. Сдвиг комнаты не ограничен: порог читает периметр. Грань размера дальше порога от линии не берётся."),

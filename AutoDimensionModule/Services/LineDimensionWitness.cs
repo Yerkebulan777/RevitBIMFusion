@@ -28,7 +28,7 @@ internal static class LineDimensionWitness
             : VectorHelper.IsPerpendicular(line, wall) ? LineDimensionWitnessKind.Crossing : LineDimensionWitnessKind.Skew;
     }
 
-    // Факт грани шага 16 и ReferenceLedger. Skew — Other.
+    // Факт грани шага 14 и ReferenceLedger. Skew — Other.
     internal static WitnessHost Host(LineDimensionWitnessKind kind) => kind switch
     {
         LineDimensionWitnessKind.Along => WitnessHost.Along,

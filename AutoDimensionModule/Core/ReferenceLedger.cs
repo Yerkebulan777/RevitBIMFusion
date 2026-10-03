@@ -6,7 +6,7 @@ namespace AutoDimensionModule.Core;
 internal readonly record struct LedgerOwner(int Chain, int Witness);
 
 /// <summary>
-/// Позиция грани — у одной цепочки. До NewDimension, по правилам дублей шага 16 (Docs/AutoDimension-Analysis.md#дубли-привязок).
+/// Позиция грани — у одной цепочки. До NewDimension, по правилам дублей шага 14 (Docs/AutoDimension-Analysis.md#дубли-привязок).
 /// Торцы цепочки остаются у неё — габарит помещения не теряется. Периметр комнате не отдаёт: проёмы наружных стен — за ним.
 /// Иначе общая внутренняя грань уходит к цепочке, у которой она торец, затем — где тексту больше места (DimensionAnalysis.Weaker).
 /// Грань через обе линии остаётся у обеих.
