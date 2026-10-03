@@ -35,19 +35,19 @@ internal readonly record struct DimLineScore(
     // int.MaxValue — стены по лучу нет.
     internal static int GapMm(int wallGapMm) => wallGapMm == int.MaxValue ? MissingWallGapMm : wallGapMm;
 
-    // weight — коэффициент веса (у склейки — среднее родителей). minIsoFtSq и meanCenterShare — по помещениям линии, null — их нет.
+    // weight — коэффициент веса (у склейки — среднее родителей). minIsoFtSq и worstCenterShare — худшие по помещениям линии (наименьшая площадь, самый дальний центр), null — помещений нет.
     internal static DimLineScore Of(
         double weight,
         int wallGapMm,
         double? minIsoFtSq,
-        double? meanCenterShare,
+        double? worstCenterShare,
         int references,
         double lengthMm)
         => new(
             weight,
             Ramp(GapMm(wallGapMm), MinGapMm, MissingWallGapMm),
             minIsoFtSq is double iso ? AreaShare(iso) : NoRooms,
-            meanCenterShare ?? NoRooms,
+            worstCenterShare ?? NoRooms,
             references,
             lengthMm);
 

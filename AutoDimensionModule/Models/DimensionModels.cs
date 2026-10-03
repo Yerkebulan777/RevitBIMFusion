@@ -183,7 +183,7 @@ internal sealed record DimLine(
             WeightShare ?? DimLineScore.WeightShare(Weight),
             WallGapMm,
             Rooms.Count == 0 ? null : Rooms.Min(static room => room.IsoperimetricAreaFtSq),
-            Rooms.Count == 0 ? null : Rooms.Average(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
+            Rooms.Count == 0 ? null : Rooms.Min(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
             references,
             UnitManager.FootToWholeMm(Length)),
     };
