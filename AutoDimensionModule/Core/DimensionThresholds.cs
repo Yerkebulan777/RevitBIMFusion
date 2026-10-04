@@ -127,8 +127,8 @@ internal static class DimensionThresholds
     public static double BrickworkMergePerpMm { get; set; } = 1250.0;
     public static double AuxiliaryMergePerpMm { get; set; } = 1500.0;
     public static double SameRoomMergePerpExtraMm { get; set; } = 500.0;
-    // 08: новая ось не ближе порога к оси параллельной стены, вложенной в её длину.
-    // Стена уже ближе порога к одной из линий — новая ось не ближе того зазора. Сторона и «своя» не важны.
+    // 08: сдвинутая линия пары не ближе порога к оси параллельной стены, перекрывающей её прежний отрезок.
+    // Эта линия уже была ближе с той же стороны — не ближе её зазора. Сторона, длина и «своя» не важны.
     public static double MergeNestedWallGapMm { get; set; } = 500.0;
 
     public static double MaxMergePerpMm => Math.Max(

@@ -448,7 +448,7 @@ internal static class RoomLineMerger
     }
 
     // Пороги слияния попутных у всех вариантов: пара (PairMiss),
-    // до вложенной параллельной стены — MergeNestedWallGapMm; стена уже ближе порога к линии пары — не ближе того зазора,
+    // сдвинутая линия пары до параллельной стены у её отрезка — MergeNestedWallGapMm; эта линия уже была ближе с той же стороны — не ближе её зазора,
     // от своих стен — SameShiftWallAxisMm или OppositeShiftWallAxisMm. Вдоль, в базисе рамы: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение,
     // стык без перекрытия — продолжение, перекрытие с большим выступом — слияние. У всех трёх ось самая дальняя,
     // не прошла правила оси (стены, плотность) — средняя. Правила — по порядку, первое нарушенное — в Why.
@@ -525,7 +525,9 @@ internal static class RoomLineMerger
             itemPerp = -itemPerp;
         }
 
-        if (RoomHoleGridReach.BlockingNestedWall(axis, framePerp, itemPerp, walls, limitMm) is RoomHoleGridReach.NestedWallBlock block)
+        RoomLineCornerJoin.AxisSpan frameBefore = axis with { AlongMin = pair.Frame.AlongMin, AlongMax = pair.Frame.AlongMax, PerpOffset = framePerp };
+        RoomLineCornerJoin.AxisSpan itemBefore = axis with { AlongMin = pair.ItemAlongMin, AlongMax = pair.ItemAlongMax, PerpOffset = itemPerp };
+        if (RoomHoleGridReach.BlockingNestedWall(axis, frameBefore, itemBefore, walls, limitMm) is RoomHoleGridReach.NestedWallBlock block)
         {
             return Join.Miss("near-wall " + block.Wall.HostId + " " + WholeMm(block.Gap) + "<" + block.BoundMm);
         }
