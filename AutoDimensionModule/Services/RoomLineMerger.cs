@@ -382,7 +382,7 @@ internal static class RoomLineMerger
         }
     }
 
-    // Δperp по весу (разный — среднее), одно помещение — плюс добавка. Вдоль вес не влияет. Нормали сдвига любые.
+    // Δperp по весу (разный — среднее), одно помещение — плюс добавка, друг на друга — порог вдвое. Вдоль вес не влияет.
     // null — пара; иначе нарушенный порог. Параллельность проверяет вызывающий.
     private static string? PairMiss(MergeFrame pair)
     {
@@ -390,6 +390,11 @@ internal static class RoomLineMerger
         if (SharesRoom(pair.Frame, pair.Item))
         {
             perpMm += DimensionThresholds.SameRoomMergePerpExtraMm;
+        }
+
+        if (pair.Frame.ShiftOpposes(pair.Item))
+        {
+            perpMm /= 2.0;
         }
 
         if (!pair.ParallelWithin(UnitManager.MmToFoot(perpMm)))
