@@ -632,43 +632,6 @@ public class RoomHoleGridReachTests
     }
 
     [Fact]
-    public void NestedWallIsTheCloserParallelInsideTheLine()
-    {
-        double alongMax = UnitManager.MmToFoot(3000);
-        var inside = new RoomHoleGridReach.Axis(
-            new XYZ(UnitManager.MmToFoot(500), UnitManager.MmToFoot(400), 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(2000), 0, 7);
-        var sticking = new RoomHoleGridReach.Axis(
-            new XYZ(UnitManager.MmToFoot(-2000), UnitManager.MmToFoot(100), 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(8000), 0, 9);
-        RoomHoleGridReach.Axis end = VerticalAxis(UnitManager.MmToFoot(1500), hostId: 3);
-
-        (RoomHoleGridReach.Axis Wall, double Gap)? found = RoomHoleGridReach.NearestNestedWall(
-            Line(alongMax: alongMax), [sticking, end, inside]);
-
-        Assert.Equal(7, found?.Wall.HostId);
-        Assert.Equal(400, UnitManager.FootToWholeMm(found!.Value.Gap));
-    }
-
-    [Fact]
-    public void WallPastCollinearGapIsNotNested()
-    {
-        double alongMax = UnitManager.MmToFoot(3000);
-        double past = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm + 1);
-        var wall = new RoomHoleGridReach.Axis(new XYZ(-past, 1, 0), new XYZ(1, 0, 0), alongMax + (2 * past), 0, 7);
-
-        Assert.Null(RoomHoleGridReach.NearestNestedWall(Line(alongMax: alongMax), [wall]));
-    }
-
-    [Fact]
-    public void WallAtCollinearGapIsNested()
-    {
-        double alongMax = UnitManager.MmToFoot(3000);
-        double gap = UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
-        var wall = new RoomHoleGridReach.Axis(new XYZ(alongMax + gap, 1, 0), new XYZ(-1, 0, 0), alongMax + (2 * gap), 0, 7);
-
-        Assert.Equal(7, RoomHoleGridReach.NearestNestedWall(Line(alongMax: alongMax), [wall])?.Wall.HostId);
-    }
-
-    [Fact]
     public void MovedLineKeepsItsOwnCloserGapWhenMovingAway()
     {
         RoomHoleGridReach.Axis wall = NestedWall(-40);

@@ -200,29 +200,12 @@ internal static class RoomHoleGridReach
     internal static bool WithinWallAxis(double perpDistance) =>
         WithinWallAxis(perpDistance, DimensionThresholds.ParallelWallAxisMm);
 
-    // Ближайшая по |Δperp| параллельная стена, вложенная в длину линии. Вложена — выступ каждого торца стены ≤ CollinearGapMm.
-    internal static (Axis Wall, double Gap)? NearestNestedWall(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
-    {
-        (Axis Wall, double Gap)? nearest = null;
-        foreach (Axis wall in walls)
-        {
-            if (NestedGap(line, wall) is not double gap || (nearest is not null && gap >= nearest.Value.Gap))
-            {
-                continue;
-            }
-
-            nearest = (wall, gap);
-        }
-
-        return nearest;
-    }
-
     // Стена — любая параллельная, длина и сторона не важны. Проверяется каждая линия пары, которая сдвигается,
     // и только стены, которые перекрывают вдоль её прежний отрезок: новая ось не ближе порога к оси такой стены.
     // Линия уже стояла ближе порога с той же стороны — новая ось не ближе её прежнего зазора. Зазор другой линии не в счёт.
     // Перешла через ось стены — полный порог. Линия на месте не проверяется.
     // BoundMm — нарушенная граница. Ровно порог и ровно прежний зазор не запрещают. null — ось можно.
-    // before и other — прежние отрезки в базисе axis.
+    // before и other — прежние отрезки в базисе axis. Сторона нормали базиса на ответ не влияет.
     internal readonly record struct NestedWallBlock(Axis Wall, double Gap, int BoundMm);
 
     internal static NestedWallBlock? BlockingNestedWall(
@@ -232,6 +215,14 @@ internal static class RoomHoleGridReach
         IReadOnlyList<Axis> walls,
         double limitMm)
     {
+        bool beforeMoved = Moved(axis, before);
+        bool otherMoved = Moved(axis, other);
+        if (!beforeMoved && !otherMoved)
+        {
+            return null;
+        }
+
+        int limitBound = (int)Math.Round(limitMm, MidpointRounding.AwayFromZero);
         NestedWallBlock? blocking = null;
         foreach (Axis wall in walls)
         {
@@ -248,9 +239,10 @@ internal static class RoomHoleGridReach
                 continue;
             }
 
+            (double wallMin, double wallMax) = WallAlong(axis, wall);
             int boundMm = Math.Max(
-                MovedLineBoundMm(axis, before, wall, wallPerp, limitMm),
-                MovedLineBoundMm(axis, other, wall, wallPerp, limitMm));
+                beforeMoved ? MovedLineBoundMm(axis, before, wallMin, wallMax, wallPerp, limitBound) : 0,
+                otherMoved ? MovedLineBoundMm(axis, other, wallMin, wallMax, wallPerp, limitBound) : 0);
             if (gapMm < boundMm)
             {
                 blocking = new NestedWallBlock(wall, gap, boundMm);
@@ -260,16 +252,18 @@ internal static class RoomHoleGridReach
         return blocking;
     }
 
-    // 0 — линия не сдвигается или стена не перекрывает её отрезок вдоль.
+    private static bool Moved(RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line)
+        => UnitManager.FootToWholeMm(Math.Abs(axis.PerpOffset - line.PerpOffset)) > 0;
+
+    // 0 — стена не перекрывает отрезок линии вдоль хотя бы на целый мм.
     private static int MovedLineBoundMm(
-        RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line, Axis wall, double wallPerp, double limitMm)
+        RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line, double wallMin, double wallMax, double wallPerp, int limitBound)
     {
-        if (UnitManager.FootToWholeMm(Math.Abs(axis.PerpOffset - line.PerpOffset)) == 0 || !OverlapsAlong(line, wall))
+        if (UnitManager.FootToWholeMm(Math.Min(wallMax, line.AlongMax) - Math.Max(wallMin, line.AlongMin)) <= 0)
         {
             return 0;
         }
 
-        int limitBound = (int)Math.Round(limitMm, MidpointRounding.AwayFromZero);
         double priorOffset = line.PerpOffset - wallPerp;
         if (Math.Sign(priorOffset) != Math.Sign(axis.PerpOffset - wallPerp))
         {
@@ -279,36 +273,12 @@ internal static class RoomHoleGridReach
         return Math.Min((int)UnitManager.FootToWholeMm(Math.Abs(priorOffset)), limitBound);
     }
 
-    // Общая часть вдоль — хотя бы целый мм.
-    private static bool OverlapsAlong(RoomLineCornerJoin.AxisSpan line, Axis wall)
+    // Отрезок оси стены вдоль line.Direction, концы по возрастанию.
+    private static (double Min, double Max) WallAlong(RoomLineCornerJoin.AxisSpan line, Axis wall)
     {
         double along0 = wall.Start.DotProduct(line.Direction);
         double along1 = along0 + (wall.Length * wall.Direction.DotProduct(line.Direction));
-        double overlap = Math.Min(Math.Max(along0, along1), line.AlongMax) - Math.Max(Math.Min(along0, along1), line.AlongMin);
-        return UnitManager.FootToWholeMm(overlap) > 0;
-    }
-
-    // null — стена не параллельна или не вложена в длину линии.
-    private static double? NestedGap(RoomLineCornerJoin.AxisSpan line, Axis wall)
-    {
-        if (!SegmentMergePredicate.ArePerpendicular(line.ShiftNormal, wall.Direction))
-        {
-            return null;
-        }
-
-        double along0 = wall.Start.DotProduct(line.Direction);
-        double along1 = along0 + (wall.Length * wall.Direction.DotProduct(line.Direction));
-        if (!CoversShortLine(
-            line.AlongMin,
-            line.AlongMax,
-            Math.Min(along0, along1),
-            Math.Max(along0, along1),
-            DimensionThresholds.CollinearGapMm))
-        {
-            return null;
-        }
-
-        return Math.Abs(wall.Start.DotProduct(line.ShiftNormal) - line.PerpOffset);
+        return (Math.Min(along0, along1), Math.Max(along0, along1));
     }
 
     internal static double? NearestParallelAxisPerp(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
@@ -329,9 +299,8 @@ internal static class RoomHoleGridReach
                 continue;
             }
 
-            double along0 = wall.Start.DotProduct(line.Direction);
-            double along1 = along0 + (wall.Length * wall.Direction.DotProduct(line.Direction));
-            if (Math.Max(along0, along1) < line.AlongMin || Math.Min(along0, along1) > line.AlongMax)
+            (double wallMin, double wallMax) = WallAlong(line, wall);
+            if (wallMax < line.AlongMin || wallMin > line.AlongMax)
             {
                 continue;
             }

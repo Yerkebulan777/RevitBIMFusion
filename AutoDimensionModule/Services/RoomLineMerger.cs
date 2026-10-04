@@ -360,6 +360,10 @@ internal static class RoomLineMerger
         public RoomLineCornerJoin.AxisSpan SpanAt(double perpOffset)
             => new(Frame.Direction, Frame.ShiftNormal, AlongMin, AlongMax, perpOffset);
 
+        // Короткая до склейки, в базисе рамы.
+        public RoomLineCornerJoin.AxisSpan ItemSpan
+            => new(Frame.Direction, Frame.ShiftNormal, ItemAlongMin, ItemAlongMax, ItemPerpOffset);
+
         // Параллельны, |Δperp| ≤ perpMaxFt, нормали сдвига любые. Вдоль проверяет вызывающий.
         public bool ParallelWithin(double perpMaxFt)
             => VectorHelper.IsParallel(Frame.Direction, Item.Direction)
@@ -509,27 +513,18 @@ internal static class RoomLineMerger
             return Join.Miss(axisMiss);
         }
 
+        // Стены у сдвинутых линий — в базисе рамы, до выбора стороны нормали: сторона на ответ не влияет.
         RoomLineCornerJoin.AxisSpan axis = pair.SpanAt(perpOffset);
+        if (RoomHoleGridReach.BlockingNestedWall(axis, pair.Frame.Span, pair.ItemSpan, walls, DimensionThresholds.MergeNestedWallGapMm)
+            is RoomHoleGridReach.NestedWallBlock block)
+        {
+            return Join.Miss("near-wall " + block.Wall.HostId + " " + WholeMm(block.Gap) + "<" + block.BoundMm);
+        }
+
         int wallGapMm = RoomHoleGridReach.AxisGapMm(axis, walls);
         if (pair.Item.ShiftOpposes(pair.Frame) && RoomHoleGridReach.AxisGapMm(axis.Reversed, walls) is int backGapMm && backGapMm > wallGapMm)
         {
             (axis, wallGapMm) = (axis.Reversed, backGapMm);
-        }
-
-        double limitMm = DimensionThresholds.MergeNestedWallGapMm;
-        double framePerp = pair.Frame.PerpOffset;
-        double itemPerp = pair.ItemPerpOffset;
-        if (axis.ShiftNormal.DotProduct(pair.Frame.ShiftNormal) < 0)
-        {
-            framePerp = -framePerp;
-            itemPerp = -itemPerp;
-        }
-
-        RoomLineCornerJoin.AxisSpan frameBefore = axis with { AlongMin = pair.Frame.AlongMin, AlongMax = pair.Frame.AlongMax, PerpOffset = framePerp };
-        RoomLineCornerJoin.AxisSpan itemBefore = axis with { AlongMin = pair.ItemAlongMin, AlongMax = pair.ItemAlongMax, PerpOffset = itemPerp };
-        if (RoomHoleGridReach.BlockingNestedWall(axis, frameBefore, itemBefore, walls, limitMm) is RoomHoleGridReach.NestedWallBlock block)
-        {
-            return Join.Miss("near-wall " + block.Wall.HostId + " " + WholeMm(block.Gap) + "<" + block.BoundMm);
         }
 
         DimLine joined = references.Scored(
