@@ -127,8 +127,8 @@ internal static class DimensionThresholds
     public static double BrickworkMergePerpMm { get; set; } = 750.0;
     public static double AuxiliaryMergePerpMm { get; set; } = 500.0;
     public static double SameRoomMergePerpExtraMm { get; set; } = 600.0;
-    // 08: склейка, только если зазор новой оси до чужой параллельной стены ≥ порога.
-    public static double MergeMinWallGapMm { get; set; } = 1000.0;
+    // 08: новая ось не ближе порога к оси любой параллельной стены, вложенной в её длину. Сторона и «своя» не важны.
+    public static double MergeNestedWallGapMm { get; set; } = 500.0;
 
     public static double MaxMergePerpMm => Math.Max(
         Math.Max(InsulationMergePerpMm, RoomHoleMergePerpMm),

@@ -82,7 +82,7 @@ internal static class RoomLineMerger
                 Join join = TryJoin(lines[head], lines[candidate], walls, own);
                 if (join.Line is DimLine joined)
                 {
-                    options.Add(new JoinOption(candidate, references.Scored(joined), join.Kind, 0));
+                    options.Add(new JoinOption(candidate, PairScore(lines[head], lines[candidate], references.Scored(joined)), join.Kind, 0));
                 }
                 else if (join.Why.Length > 0)
                 {
@@ -143,6 +143,14 @@ internal static class RoomLineMerger
     private readonly record struct Join(DimLine? Line, string Kind, string Why)
     {
         public static Join Miss(string why) => new(null, string.Empty, why);
+    }
+
+    // Reach этот счёт не читает.
+    private static DimLine PairScore(DimLine left, DimLine right, DimLine joined)
+    {
+        MergeFrame pair = MergeFrame.Of(left, right);
+        double gapMm = UnitManager.FootToWholeMm(Math.Abs(pair.ItemPerpOffset - pair.Frame.PerpOffset));
+        return joined with { Score = joined.Score!.Value.WithPair(gapMm, !left.ShiftOpposes(right)) };
     }
 
     // Line — склейка головы с Partner, уже со счётом. Reach — охват.
@@ -399,7 +407,8 @@ internal static class RoomLineMerger
         };
     }
 
-    // Пороги слияния попутных у всех вариантов: пара (PairMiss), зазор новой оси до чужой стены — MergeMinWallGapMm,
+    // Пороги слияния попутных у всех вариантов: пара (PairMiss),
+    // до вложенной параллельной стены — MergeNestedWallGapMm,
     // от своих стен — SameShiftWallAxisMm или OppositeShiftWallAxisMm. Вдоль, в базисе рамы: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение,
     // стык без перекрытия — продолжение, перекрытие с большим выступом — слияние. У всех трёх ось самая дальняя,
     // не прошла правила стен — средняя. Вложенная за стенами остаётся. Правила — по порядку, первое нарушенное — в Why.
@@ -462,7 +471,6 @@ internal static class RoomLineMerger
     }
 
     // Встречные: нормаль в сторону большего WallGapMm до любой стены, равенство — нормаль рамы.
-    // Порог MergeMinWallGapMm — до чужой стены на выбранной стороне.
     private static Join TryBuildAwayFromWall(
         MergeFrame pair,
         double perpOffset,
@@ -482,20 +490,13 @@ internal static class RoomLineMerger
             (axis, wallGapMm) = (axis.Reversed, backGapMm);
         }
 
-        // Чужие — часть всех стен, зазор до них не меньше: луч без своих стен нужен, только если до любой стены мало.
-        double gap = DimensionThresholds.MergeMinWallGapMm;
-        int foreignGapMm = wallGapMm >= gap ? wallGapMm : RoomHoleGridReach.AxisGapMm(axis, ForeignWalls(walls, pair));
-        return foreignGapMm < gap
-            ? Join.Miss("wallgap " + foreignGapMm + "<" + Mm(gap))
-            : new Join(Build(pair, axis) with { WallGapMm = wallGapMm }, kind, string.Empty);
-    }
+        double limitMm = DimensionThresholds.MergeNestedWallGapMm;
+        if (RoomHoleGridReach.NearestNestedWall(axis, walls) is var (wall, gap) && UnitManager.FootToWholeMm(gap) < limitMm)
+        {
+            return Join.Miss("near-wall " + wall.HostId + " " + WholeMm(gap) + "<" + Mm(limitMm));
+        }
 
-    // Стены зазора без своих стен пары (BoundaryElementId обеих линий).
-    private static List<RoomHoleGridReach.Axis> ForeignWalls(IReadOnlyList<RoomHoleGridReach.Axis> walls, MergeFrame pair)
-    {
-        var mine = new HashSet<long>(RoomLineDimensionIdCollector.CollectBoundElementIds(pair.Frame)
-            .Concat(RoomLineDimensionIdCollector.CollectBoundElementIds(pair.Item)));
-        return [.. walls.Where(wall => !mine.Contains(wall.HostId))];
+        return new Join(Build(pair, axis) with { WallGapMm = wallGapMm }, kind, string.Empty);
     }
 
     // Свои стены — стены BoundaryElementId каждой линии пары. Новая ось не дальше порога от каждой своей параллельной стены.

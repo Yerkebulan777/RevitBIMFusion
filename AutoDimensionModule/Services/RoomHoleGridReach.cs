@@ -247,6 +247,39 @@ internal static class RoomHoleGridReach
     internal static bool WithinWallAxis(double perpDistance) =>
         WithinWallAxis(perpDistance, DimensionThresholds.ParallelWallAxisMm);
 
+    // Ближайшая по |Δperp| параллельная стена, вложенная в длину линии. Вложена — выступ каждого торца стены ≤ CollinearGapMm.
+    internal static (Axis Wall, double Gap)? NearestNestedWall(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
+    {
+        (Axis Wall, double Gap)? nearest = null;
+        foreach (Axis wall in walls)
+        {
+            if (!SegmentMergePredicate.ArePerpendicular(line.ShiftNormal, wall.Direction))
+            {
+                continue;
+            }
+
+            double along0 = wall.Start.DotProduct(line.Direction);
+            double along1 = along0 + (wall.Length * wall.Direction.DotProduct(line.Direction));
+            if (!CoversShortLine(
+                line.AlongMin,
+                line.AlongMax,
+                Math.Min(along0, along1),
+                Math.Max(along0, along1),
+                DimensionThresholds.CollinearGapMm))
+            {
+                continue;
+            }
+
+            double gap = Math.Abs(wall.Start.DotProduct(line.ShiftNormal) - line.PerpOffset);
+            if (nearest is null || gap < nearest.Value.Gap)
+            {
+                nearest = (wall, gap);
+            }
+        }
+
+        return nearest;
+    }
+
     internal static double? NearestParallelAxisPerp(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
         double? bestGap = null;

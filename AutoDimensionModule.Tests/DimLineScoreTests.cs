@@ -67,6 +67,30 @@ public class DimLineScoreTests
         Assert.False(Of(references: 0, lengthMm: 0).Critical);
     }
 
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(750, 0.5)]
+    [InlineData(1500, 0)]
+    [InlineData(2000, 0)]
+    [InlineData(-750, 0.5)]
+    public void ProximityRampsFromZeroTo1500(double gapMm, double expected) =>
+        Assert.Equal(expected, DimLineScore.ProximityShare(gapMm), 9);
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 0)]
+    public void ShiftIsOneWhenNormalsAgree(bool sameDirection, double expected) =>
+        Assert.Equal(expected, Base.WithPair(0, sameDirection).Shift);
+
+    [Fact]
+    public void WithPairWritesProximityAndShiftIntoTotal()
+    {
+        DimLineScore paired = Base.WithPair(0, true);
+        Assert.Equal(1, paired.Proximity);
+        Assert.Equal(1, paired.Shift);
+        Assert.Equal(Base.Total + 2, paired.Total, 9);
+    }
+
     [Fact]
     public void TotalSumsFiveShares() =>
         Assert.Equal(0.5 * 4 + 1, Base.Total, 9);
@@ -92,6 +116,6 @@ public class DimLineScoreTests
     [Fact]
     public void TraceShowsVerdictSharesAndLength() =>
         Assert.Equal(
-            "#3>#8 winner 3.1 (w0.5 g0.6 a0.5 c0.5 d1 ref/m 0.5) / 3 (w0.5 g0.5 a0.5 c0.5 d1 ref/m 1) len 6000/3000",
+            "#3>#8 winner 3.1 (w0.5 g0.6 a0.5 c0.5 d1 p0 n0 ref/m 0.5) / 3 (w0.5 g0.5 a0.5 c0.5 d1 p0 n0 ref/m 1) len 6000/3000",
             DimLineScore.Trace(3, 8, "winner", Base with { Gap = 0.6, LengthMm = 6000 }, Base));
 }
