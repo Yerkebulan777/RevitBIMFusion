@@ -253,32 +253,82 @@ internal static class RoomHoleGridReach
         (Axis Wall, double Gap)? nearest = null;
         foreach (Axis wall in walls)
         {
-            if (!SegmentMergePredicate.ArePerpendicular(line.ShiftNormal, wall.Direction))
+            if (NestedGap(line, wall) is not double gap || (nearest is not null && gap >= nearest.Value.Gap))
             {
                 continue;
             }
 
-            double along0 = wall.Start.DotProduct(line.Direction);
-            double along1 = along0 + (wall.Length * wall.Direction.DotProduct(line.Direction));
-            if (!CoversShortLine(
-                line.AlongMin,
-                line.AlongMax,
-                Math.Min(along0, along1),
-                Math.Max(along0, along1),
-                DimensionThresholds.CollinearGapMm))
-            {
-                continue;
-            }
-
-            double gap = Math.Abs(wall.Start.DotProduct(line.ShiftNormal) - line.PerpOffset);
-            if (nearest is null || gap < nearest.Value.Gap)
-            {
-                nearest = (wall, gap);
-            }
+            nearest = (wall, gap);
         }
 
         return nearest;
     }
+
+    // Стена ближе порога запрещает ось, только если до сдвига она не была уже так близко.
+    // До сдвига — меньший |Δperp| двух прежних осей. Он уже меньше порога, и новая ось не ближе него — можно.
+    // BoundMm — этот зазор, иначе порог. Ровно порог и ровно прежний зазор не запрещают. null — ось можно.
+    internal readonly record struct NestedWallBlock(Axis Wall, double Gap, int BoundMm);
+
+    internal static NestedWallBlock? BlockingNestedWall(
+        RoomLineCornerJoin.AxisSpan axis,
+        double beforePerp,
+        double otherPerp,
+        IReadOnlyList<Axis> walls,
+        double limitMm)
+    {
+        NestedWallBlock? blocking = null;
+        int limitBound = (int)Math.Round(limitMm, MidpointRounding.AwayFromZero);
+        foreach (Axis wall in walls)
+        {
+            if (NestedGap(axis, wall) is not double gap)
+            {
+                continue;
+            }
+
+            int gapMm = (int)UnitManager.FootToWholeMm(gap);
+            if (gapMm >= limitMm)
+            {
+                continue;
+            }
+
+            int priorMm = Math.Min(WholePerpMm(axis, wall, beforePerp), WholePerpMm(axis, wall, otherPerp));
+            int boundMm = priorMm < limitMm ? priorMm : limitBound;
+            if (gapMm >= boundMm || (blocking is not null && gap >= blocking.Value.Gap))
+            {
+                continue;
+            }
+
+            blocking = new NestedWallBlock(wall, gap, boundMm);
+        }
+
+        return blocking;
+    }
+
+    // null — стена не параллельна или не вложена в длину линии.
+    private static double? NestedGap(RoomLineCornerJoin.AxisSpan line, Axis wall)
+    {
+        if (!SegmentMergePredicate.ArePerpendicular(line.ShiftNormal, wall.Direction))
+        {
+            return null;
+        }
+
+        double along0 = wall.Start.DotProduct(line.Direction);
+        double along1 = along0 + (wall.Length * wall.Direction.DotProduct(line.Direction));
+        if (!CoversShortLine(
+            line.AlongMin,
+            line.AlongMax,
+            Math.Min(along0, along1),
+            Math.Max(along0, along1),
+            DimensionThresholds.CollinearGapMm))
+        {
+            return null;
+        }
+
+        return Math.Abs(wall.Start.DotProduct(line.ShiftNormal) - line.PerpOffset);
+    }
+
+    private static int WholePerpMm(RoomLineCornerJoin.AxisSpan axis, Axis wall, double perp)
+        => (int)UnitManager.FootToWholeMm(Math.Abs(wall.Start.DotProduct(axis.ShiftNormal) - perp));
 
     internal static double? NearestParallelAxisPerp(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {

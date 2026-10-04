@@ -9,7 +9,8 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// В логе линия — ElementId последней DetailLine. #TraceId остаётся только у нерисованной.
+// В секции линия — ElementId её DetailLine на этом слое. Нет линии слоя — ElementId последней DetailLine.
+// #TraceId остаётся только у нерисованной.
 internal static class DimLineJournal
 {
     internal const string Dimensions = "Размеры";
@@ -24,6 +25,8 @@ internal static class DimLineJournal
     // Прошлый снимок каждого вида: [0] комнаты, [1] периметр. Снимок сверяет только виды, которые рисует.
     private static readonly HashSet<int>[] _previousIds = [[], []];
     private static readonly Dictionary<int, long> _lastDetail = [];
+    // Слой снимка → TraceId → DetailLine этого слоя. Подстановка # в секции слоя.
+    private static readonly Dictionary<string, Dictionary<int, long>> _drawn = [];
     private static readonly Regex TraceToken = new(@"#(\d+)", RegexOptions.CultureInvariant);
     // Расшифровка веса: один хост — одна строка (блок «Веса» в начале лога).
     private static readonly HashSet<string> _weightNotes = [];
@@ -53,6 +56,7 @@ internal static class DimLineJournal
         _previousIds[0] = [];
         _previousIds[1] = [];
         _lastDetail.Clear();
+        _drawn.Clear();
         _weightNotes.Clear();
         _from.Clear();
     }
@@ -172,17 +176,19 @@ internal static class DimLineJournal
                 {
                     long raw = ElementIdHelper.GetRaw(detailId);
                     _lastDetail[line.TraceId] = raw;
+                    Drawn(batch.Style)[line.TraceId] = raw;
                     detail = raw.ToString();
                 }
 
                 string change = Change(line, absorbed);
                 if (change.Length == 0)
                 {
-                    same.Add("#" + line.TraceId + "=" + detail);
+                    same.Add(detailId is null ? "#" + line.TraceId + "=nodraw" : detail);
                 }
                 else
                 {
-                    _log.Add((batch.Style, Format(line, batch.Style, change) + " detail=" + detail));
+                    string nodraw = detailId is null ? " detail=nodraw" : string.Empty;
+                    _log.Add((batch.Style, Format(line, batch.Style, change) + nodraw));
                 }
 
                 NoteWeight(doc, line);
@@ -223,12 +229,24 @@ internal static class DimLineJournal
     private static void WriteSection(string title, IEnumerable<string> lines)
     {
         string[] body = [.. lines];
+        _drawn.TryGetValue(title, out Dictionary<int, long>? drawn);
         LogManager.ResolveLogger().Write(
             DateTime.Now,
             LogLevel.Information,
             nameof(DimLineJournal),
-            TraceToken.Replace("## " + title + " (" + body.Length + ")\n" + string.Join("\n", body), ToElementId),
+            TraceToken.Replace("## " + title + " (" + body.Length + ")\n" + string.Join("\n", body), match => ToElementId(match, drawn)),
             null);
+    }
+
+    private static Dictionary<int, long> Drawn(string style)
+    {
+        if (!_drawn.TryGetValue(style, out Dictionary<int, long>? drawn))
+        {
+            drawn = [];
+            _drawn[style] = drawn;
+        }
+
+        return drawn;
     }
 
     // Имя типа хоста и причина веса — один раз на комбинацию (хост, вес, причина).
@@ -245,10 +263,16 @@ internal static class DimLineJournal
         }
     }
 
-    private static string ToElementId(Match match)
-        => _lastDetail.TryGetValue(int.Parse(match.Groups[1].Value), out long detail)
-            ? detail.ToString()
-            : match.Value;
+    private static string ToElementId(Match match, Dictionary<int, long>? drawn)
+    {
+        int trace = int.Parse(match.Groups[1].Value);
+        if (drawn != null && drawn.TryGetValue(trace, out long detail))
+        {
+            return detail.ToString();
+        }
+
+        return _lastDetail.TryGetValue(trace, out long last) ? last.ToString() : match.Value;
+    }
 
     private static OverrideGraphicSettings Paint(BoundaryWeight weight)
         => new OverrideGraphicSettings()

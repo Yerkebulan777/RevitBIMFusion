@@ -796,6 +796,62 @@ public class RoomHoleGridReachTests
         Assert.Equal(7, RoomHoleGridReach.NearestNestedWall(Line(alongMax: alongMax), [wall])?.Wall.HostId);
     }
 
+    [Fact]
+    public void NestedWallAlreadyNearerStaysWhenShiftDoesNotApproach()
+    {
+        double alongMax = UnitManager.MmToFoot(3000);
+        RoomLineCornerJoin.AxisSpan axis = Line(alongMax: alongMax, perpOffset: UnitManager.MmToFoot(100));
+        RoomHoleGridReach.Axis wall = NestedWall(40);
+
+        Assert.Null(RoomHoleGridReach.BlockingNestedWall(axis, 0, UnitManager.MmToFoot(200), [wall], 500));
+    }
+
+    [Fact]
+    public void NestedWallBlocksWhenShiftGetsCloserThanBefore()
+    {
+        double alongMax = UnitManager.MmToFoot(3000);
+        RoomLineCornerJoin.AxisSpan axis = Line(alongMax: alongMax, perpOffset: UnitManager.MmToFoot(20));
+        RoomHoleGridReach.Axis wall = NestedWall(40);
+
+        RoomHoleGridReach.NestedWallBlock? block = RoomHoleGridReach.BlockingNestedWall(
+            axis, 0, UnitManager.MmToFoot(200), [wall], 500);
+
+        Assert.Equal(7, block?.Wall.HostId);
+        Assert.Equal(40, block?.BoundMm);
+        Assert.Equal(20, UnitManager.FootToWholeMm(block!.Value.Gap));
+    }
+
+    [Fact]
+    public void NestedWallAtPreviousGapIsAllowed()
+    {
+        double alongMax = UnitManager.MmToFoot(3000);
+        RoomHoleGridReach.Axis wall = NestedWall(40);
+
+        Assert.Null(RoomHoleGridReach.BlockingNestedWall(Line(alongMax: alongMax), 0, UnitManager.MmToFoot(200), [wall], 500));
+    }
+
+    [Fact]
+    public void NestedWallOutsideTheOldBandStillBlocksInsideTheLimit()
+    {
+        double alongMax = UnitManager.MmToFoot(3000);
+        RoomLineCornerJoin.AxisSpan axis = Line(alongMax: alongMax, perpOffset: UnitManager.MmToFoot(400));
+        RoomHoleGridReach.Axis wall = NestedWall(800);
+
+        RoomHoleGridReach.NestedWallBlock? block = RoomHoleGridReach.BlockingNestedWall(
+            axis, 0, UnitManager.MmToFoot(100), [wall], 500);
+
+        Assert.Equal(7, block?.Wall.HostId);
+        Assert.Equal(500, block?.BoundMm);
+    }
+
+    private static RoomHoleGridReach.Axis NestedWall(double perpMm) =>
+        new(
+            new XYZ(UnitManager.MmToFoot(500), UnitManager.MmToFoot(perpMm), 0),
+            new XYZ(1, 0, 0),
+            UnitManager.MmToFoot(2000),
+            0,
+            7);
+
     private static RoomHoleGridReach.Axis HorizontalWall(double y, double halfWidth = 0) =>
         new(new XYZ(-10, y, 0), new XYZ(1, 0, 0), 40, halfWidth);
 }

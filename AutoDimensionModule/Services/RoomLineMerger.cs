@@ -30,7 +30,8 @@ internal static class RoomLineMerger
     // сколько других её допустимых соседей склейка ещё возьмёт; так склейка не отрезает соседей, которых голова взяла бы сама.
     // Равный охват — больший DimLineScore. Склейка встаёт в конец очереди. Нет пары — линия остаётся, её ещё может взять другая.
     // Invisible и плотные (Critical) в проход не входят; плотная склейка дальше не склеивается и охвата не имеет.
-    // Лог: у каждой головы — выбор, другие допустимые склейки и первое нарушенное правило каждого параллельного соседа.
+    // Лог: у каждой головы — выбор и другие допустимые склейки. Отказ стены — в строке; perp/along, если отказа стены нет.
+    // Иначе perp/along — счётчик: они не причина, по которой близкая пара осталась.
     // walls — стены зазора; ownWalls — все стены вида для правила своих стен, по HostId.
     public static List<DimLine> Merge(
         IReadOnlyList<DimLine> rawLines,
@@ -210,7 +211,38 @@ internal static class RoomLineMerger
         return alternatives.Length == 0 ? string.Empty : " | alt " + string.Join(", ", alternatives);
     }
 
-    private static string MissText(List<string> misses) => misses.Count == 0 ? string.Empty : " | miss " + string.Join(", ", misses);
+    // Отказ стены — целиком и раньше. Один только зазор — прежний список. И зазор, и стена — стена и счётчик perp/along.
+    private static string MissText(List<string> misses)
+    {
+        if (misses.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var held = new List<string>();
+        int gap = 0;
+        foreach (string miss in misses)
+        {
+            int space = miss.IndexOf(' ');
+            string why = space < 0 ? string.Empty : miss.Substring(space + 1);
+            if (why.StartsWith("perp ", StringComparison.Ordinal) || why.StartsWith("along ", StringComparison.Ordinal))
+            {
+                gap++;
+            }
+            else
+            {
+                held.Add(miss);
+            }
+        }
+
+        if (held.Count == 0)
+        {
+            return " | miss " + string.Join(", ", misses);
+        }
+
+        string text = " | " + string.Join(", ", held);
+        return gap == 0 ? text : text + " | perp/along " + gap;
+    }
 
     private static string WholeMm(double ft) => UnitManager.FootToWholeMm(Math.Abs(ft)).ToString("0", CultureInfo.InvariantCulture);
 
@@ -408,7 +440,7 @@ internal static class RoomLineMerger
     }
 
     // Пороги слияния попутных у всех вариантов: пара (PairMiss),
-    // до вложенной параллельной стены — MergeNestedWallGapMm,
+    // до вложенной параллельной стены — MergeNestedWallGapMm; стена уже ближе порога к линии пары — не ближе того зазора,
     // от своих стен — SameShiftWallAxisMm или OppositeShiftWallAxisMm. Вдоль, в базисе рамы: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение,
     // стык без перекрытия — продолжение, перекрытие с большим выступом — слияние. У всех трёх ось самая дальняя,
     // не прошла правила стен — средняя. Вложенная за стенами остаётся. Правила — по порядку, первое нарушенное — в Why.
@@ -491,9 +523,17 @@ internal static class RoomLineMerger
         }
 
         double limitMm = DimensionThresholds.MergeNestedWallGapMm;
-        if (RoomHoleGridReach.NearestNestedWall(axis, walls) is var (wall, gap) && UnitManager.FootToWholeMm(gap) < limitMm)
+        double framePerp = pair.Frame.PerpOffset;
+        double itemPerp = pair.ItemPerpOffset;
+        if (axis.ShiftNormal.DotProduct(pair.Frame.ShiftNormal) < 0)
         {
-            return Join.Miss("near-wall " + wall.HostId + " " + WholeMm(gap) + "<" + Mm(limitMm));
+            framePerp = -framePerp;
+            itemPerp = -itemPerp;
+        }
+
+        if (RoomHoleGridReach.BlockingNestedWall(axis, framePerp, itemPerp, walls, limitMm) is RoomHoleGridReach.NestedWallBlock block)
+        {
+            return Join.Miss("near-wall " + block.Wall.HostId + " " + WholeMm(block.Gap) + "<" + block.BoundMm);
         }
 
         return new Join(Build(pair, axis) with { WallGapMm = wallGapMm }, kind, string.Empty);
