@@ -26,12 +26,14 @@ internal readonly record struct DimLineScore(
     // Помещений нет — середина шкалы площади и центра.
     private const double NoRooms = 0.5;
     private const double WorstDensityFactor = 10;
+    // Короче метра — плотность как у метровой линии: короткая не становится плотной (Critical) и не выпадает из жадной склейки.
+    private const double MinDensityLengthMm = 1000;
 
     public double Density => DensityShare(RefsPerMetre);
 
     public double Total => Weight + Gap + Area + Center + Density + Proximity;
 
-    public double RefsPerMetre => DimensionReferenceDensity.PerMetre(References, LengthMm);
+    public double RefsPerMetre => DimensionReferenceDensity.PerMetre(References, Math.Max(LengthMm, MinDensityLengthMm));
 
     // Шаг граней не больше ReferenceCriticalSpacingMm: линия уже плотная, жадная склейка её не трогает.
     public bool Critical => RefsPerMetre >= DimensionReferenceDensity.OfSpacing(DimensionThresholds.ReferenceCriticalSpacingMm);

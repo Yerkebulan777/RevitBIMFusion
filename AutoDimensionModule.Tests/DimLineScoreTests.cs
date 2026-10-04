@@ -54,6 +54,8 @@ public class DimLineScoreTests
     [InlineData(1, 0, 1)]
     [InlineData(6, 3000, 8d / 9)]
     [InlineData(5, 1000, 5d / 9)]
+    [InlineData(3, 500, 7d / 9)]
+    [InlineData(1, 300, 1)]
     [InlineData(30, 3000, 0)]
     [InlineData(60, 3000, 0)]
     public void DensityIsOneUpToBestSpacingAndZeroTenTimesDenser(int references, double lengthMm, double expected) =>
@@ -65,6 +67,8 @@ public class DimLineScoreTests
         Assert.True(Of(references: 11, lengthMm: 3000).Critical);
         Assert.False(Of(references: 9, lengthMm: 3000).Critical);
         Assert.False(Of(references: 0, lengthMm: 0).Critical);
+        Assert.False(Of(references: 3, lengthMm: 500).Critical);
+        Assert.True(Of(references: 4, lengthMm: 500).Critical);
     }
 
     [Theory]
