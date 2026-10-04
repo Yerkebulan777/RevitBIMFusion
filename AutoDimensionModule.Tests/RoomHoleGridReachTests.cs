@@ -494,7 +494,7 @@ public class RoomHoleGridReachTests
         Assert.Equal(1829, gapMm);
     }
 
-    // Стену позади оси луч не видит: на этом держится запрет склейки через стену (RoomLineMerger.StaysBeforeWall).
+    // Стену позади оси луч не видит: на этом держится запрет склейки через стену (RoomLineMerger.ShiftMiss).
     [Fact]
     public void AxisGapMmIgnoresWallBehindAxis()
     {
