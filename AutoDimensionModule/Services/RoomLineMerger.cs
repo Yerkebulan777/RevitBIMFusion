@@ -14,9 +14,9 @@ internal static class RoomLineMerger
         DimensionThresholds.CollinearGapMm,
         DimensionThresholds.MaxMergePerpMm));
 
-    public static List<DimLine> MergeInsideRoom(IReadOnlyList<DimLine> roomLines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    public static List<DimLine> MergeInsideRoom(IReadOnlyList<DimLine> roomLines)
     {
-        (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(Stamp(roomLines, walls));
+        (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(roomLines);
         List<DimLine> localMerged = MergeFixedPoint(
             visibleLines,
             UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm),
@@ -31,12 +31,15 @@ internal static class RoomLineMerger
     // Равный охват — больший DimLineScore. Склейка встаёт в конец очереди. Нет пары — линия остаётся, её ещё может взять другая.
     // Invisible и плотные (Critical) в проход не входят; плотная склейка дальше не склеивается и охвата не имеет.
     // Лог: у каждой головы — выбор, другие допустимые склейки и первое нарушенное правило каждого параллельного соседа.
+    // walls — стены зазора; ownWalls — все стены вида для правила своих стен, по HostId.
     public static List<DimLine> Merge(
         IReadOnlyList<DimLine> rawLines,
         IReadOnlyList<RoomHoleGridReach.Axis> walls,
+        IReadOnlyList<RoomHoleGridReach.Axis> ownWalls,
         DimensionReferenceCounter references)
     {
-        (List<DimLine> visible, List<DimLine> invisible) = SeparateInvisible(Stamp(rawLines, walls));
+        ILookup<long, RoomHoleGridReach.Axis> own = ownWalls.ToLookup(static wall => wall.HostId);
+        (List<DimLine> visible, List<DimLine> invisible) = SeparateInvisible(rawLines);
         double padFt = MergeEnvelopeFt;
         List<DimLine> lines = [.. visible
             .Select(line => references.Scored(line.WithWallGap(walls)))
@@ -76,7 +79,7 @@ internal static class RoomLineMerger
             misses.Clear();
             foreach (int candidate in near)
             {
-                Join join = TryJoin(lines[head], lines[candidate], walls);
+                Join join = TryJoin(lines[head], lines[candidate], walls, own);
                 if (join.Line is DimLine joined)
                 {
                     options.Add(new JoinOption(candidate, references.Scored(joined), join.Kind, 0));
@@ -87,7 +90,7 @@ internal static class RoomLineMerger
                 }
             }
 
-            if (Best(options, lines, walls) is not JoinOption best)
+            if (Best(options, lines, walls, own) is not JoinOption best)
             {
                 if (misses.Count == 0)
                 {
@@ -146,12 +149,13 @@ internal static class RoomLineMerger
     private readonly record struct JoinOption(int Partner, DimLine Line, string Kind, int Reach);
 
     // Больший охват, затем больший счёт; равенство — раньше найденный. Охват пишется в options для лога.
-    private static JoinOption? Best(List<JoinOption> options, List<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    private static JoinOption? Best(
+        List<JoinOption> options, List<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls, ILookup<long, RoomHoleGridReach.Axis> own)
     {
         JoinOption? best = null;
         for (int i = 0; i < options.Count; i++)
         {
-            JoinOption option = options[i] with { Reach = Reach(options[i], options, lines, walls) };
+            JoinOption option = options[i] with { Reach = Reach(options[i], options, lines, walls, own) };
             options[i] = option;
             if (best is not JoinOption have
                 || option.Reach > have.Reach
@@ -166,7 +170,11 @@ internal static class RoomLineMerger
 
     // Сколько других допустимых соседей головы склейка ещё возьмёт. Плотная не берёт никого.
     private static int Reach(
-        JoinOption option, List<JoinOption> options, List<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+        JoinOption option,
+        List<JoinOption> options,
+        List<DimLine> lines,
+        IReadOnlyList<RoomHoleGridReach.Axis> walls,
+        ILookup<long, RoomHoleGridReach.Axis> own)
     {
         if (options.Count < 2 || option.Line.Score!.Value.Critical)
         {
@@ -176,7 +184,7 @@ internal static class RoomLineMerger
         int reach = 0;
         foreach (JoinOption other in options)
         {
-            if (other.Partner != option.Partner && TryJoin(option.Line, lines[other.Partner], walls).Line is not null)
+            if (other.Partner != option.Partner && TryJoin(option.Line, lines[other.Partner], walls, own).Line is not null)
             {
                 reach++;
             }
@@ -396,10 +404,11 @@ internal static class RoomLineMerger
     }
 
     // Пороги слияния попутных у всех вариантов: пара (PairMiss), зазор новой оси и запас сдвига — MergeMinWallGapMm,
-    // от оси стены — SameShiftWallAxisMm или OppositeShiftWallAxisMm. Вдоль, в базисе рамы: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение,
+    // от своих стен — SameShiftWallAxisMm или OppositeShiftWallAxisMm. Вдоль, в базисе рамы: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение,
     // стык без перекрытия — продолжение (обе — ось посередине); перекрытие с большим выступом — слияние: ось самая дальняя,
     // не прошла правила стен — средняя. Вложенная за стенами остаётся. Правила — по порядку, первое нарушенное — в Why.
-    private static Join TryJoin(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    private static Join TryJoin(
+        DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls, ILookup<long, RoomHoleGridReach.Axis> own)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
         if (!VectorHelper.IsParallel(pair.Frame.Direction, pair.Item.Direction))
@@ -422,16 +431,16 @@ internal static class RoomLineMerger
         bool merge = !nested && pair.ItemAlongMax > pair.Frame.AlongMin && pair.ItemAlongMin < pair.Frame.AlongMax;
         if (!merge)
         {
-            return TryBuildAwayFromWall(pair, pair.MidPerpOffset, walls, "join");
+            return TryBuildAwayFromWall(pair, pair.MidPerpOffset, walls, own, "join");
         }
 
-        Join farthest = TryBuildAwayFromWall(pair, pair.FarthestPerpOffset, walls, "merge");
+        Join farthest = TryBuildAwayFromWall(pair, pair.FarthestPerpOffset, walls, own, "merge");
         if (farthest.Line is not null)
         {
             return farthest;
         }
 
-        Join middle = TryBuildAwayFromWall(pair, pair.MidPerpOffset, walls, "merge-mid");
+        Join middle = TryBuildAwayFromWall(pair, pair.MidPerpOffset, walls, own, "merge-mid");
         return middle.Line is null ? Join.Miss("far " + farthest.Why + " mid " + middle.Why) : middle;
     }
 
@@ -463,9 +472,13 @@ internal static class RoomLineMerger
     // Зазор новой оси и запас сдвига каждой линии — MergeMinWallGapMm.
     // Встречные нормали — нормаль сдвига в сторону большего WallGapMm, равенство — нормаль рамы.
     private static Join TryBuildAwayFromWall(
-        MergeFrame pair, double perpOffset, IReadOnlyList<RoomHoleGridReach.Axis> walls, string kind)
+        MergeFrame pair,
+        double perpOffset,
+        IReadOnlyList<RoomHoleGridReach.Axis> walls,
+        ILookup<long, RoomHoleGridReach.Axis> own,
+        string kind)
     {
-        if (ParallelWallMiss(pair, perpOffset) is string axisMiss)
+        if (OwnWallMiss(pair, perpOffset, own) is string axisMiss)
         {
             return Join.Miss(axisMiss);
         }
@@ -502,32 +515,29 @@ internal static class RoomLineMerger
             : "shift #" + line.TraceId + " " + Mm(shiftMm) + ">" + wallGapMm + "-" + Mm(marginMm);
     }
 
-    // Позже: порог и то, какая ось держит пару, неверные. Док — жадная склейка в AutoDimension-Rooms.md. null — ось держит.
-    private static string? ParallelWallMiss(MergeFrame pair, double newPerp)
+    // Свои стены — стены BoundaryElementId каждой линии пары. Новая ось не дальше порога от каждой своей параллельной стены.
+    // Порог: нормали в одну сторону — SameShiftWallAxisMm, друг на друга — OppositeShiftWallAxisMm. null — стены держат.
+    private static string? OwnWallMiss(MergeFrame pair, double newPerp, ILookup<long, RoomHoleGridReach.Axis> own)
     {
-        bool opposite = pair.Frame.ShiftOpposes(pair.Item);
-        double limitMm = opposite
+        double limitMm = pair.Frame.ShiftOpposes(pair.Item)
             ? DimensionThresholds.OppositeShiftWallAxisMm
             : DimensionThresholds.SameShiftWallAxisMm;
-        return WallAxisMiss(pair.Frame, pair.Frame.Direction, pair.Frame.ShiftNormal, pair.Frame.PerpOffset, newPerp, limitMm)
-            ?? WallAxisMiss(pair.Item, pair.Frame.Direction, pair.Frame.ShiftNormal, pair.ItemPerpOffset, newPerp, limitMm);
+        return OwnWallMiss(pair.Frame, pair.Frame.ShiftNormal, newPerp, own, limitMm)
+            ?? OwnWallMiss(pair.Item, pair.Frame.ShiftNormal, newPerp, own, limitMm);
     }
 
-    private static string? WallAxisMiss(DimLine line, XYZ direction, XYZ shiftNormal, double linePerp, double newPerp, double limitMm)
+    private static string? OwnWallMiss(
+        DimLine line, XYZ shiftNormal, double newPerp, ILookup<long, RoomHoleGridReach.Axis> own, double limitMm)
     {
-        foreach (double axis in AxesIn(line, direction, shiftNormal))
-        {
-            if (!RoomHoleGridReach.KeepsMergeWall(linePerp, axis, newPerp, limitMm))
-            {
-                return "wall-axis #" + line.TraceId + " " + WholeMm(newPerp - axis) + ">" + Mm(limitMm);
-            }
-        }
-
-        return null;
+        IEnumerable<RoomHoleGridReach.Axis> walls = line.OwnBoundaryElementIds
+            .Select(ElementIdHelper.GetRaw)
+            .Concat(line.Adopted.Keys)
+            .SelectMany(id => own[id]);
+        return RoomHoleGridReach.FarOwnWall(walls, shiftNormal, newPerp, limitMm) is RoomHoleGridReach.Axis far
+            ? "wall-axis #" + line.TraceId + " " + far.HostId + " "
+                + WholeMm(newPerp - far.Start.DotProduct(shiftNormal)) + ">" + Mm(limitMm)
+            : null;
     }
-
-    private static List<DimLine> Stamp(IReadOnlyList<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
-        => [.. lines.Select(line => line.WithWallAxis(walls))];
 
     private static IReadOnlyList<double> AxesIn(DimLine line, XYZ direction, XYZ shiftNormal)
     {
@@ -579,7 +589,10 @@ internal static class RoomLineMerger
             HostId = weightSource.HostId,
             WeightWhy = weightSource.WeightWhy,
             DimensionElementIds = DimLine.UnionDimensionElementIds(lines),
-            WallAxes = [.. AxesIn(frame, direction, shiftNormal).Concat(AxesIn(item, direction, shiftNormal))],
+            // Записанная ось периметра нужна его сдвигу 06: склейка 05 её переносит. Не записана ни у одной — не ищется.
+            WallAxes = frame.WallAxes is null && item.WallAxes is null
+                ? null
+                : [.. AxesIn(frame, direction, shiftNormal).Concat(AxesIn(item, direction, shiftNormal))],
             Chords = [.. frame.Chords, .. item.Chords],
             OwnBoundaryElementIds = [.. frame.OwnBoundaryElementIds.Union(item.OwnBoundaryElementIds)],
             Adopted = DimLine.UnionAdopted(lines),

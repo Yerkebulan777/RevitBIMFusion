@@ -104,7 +104,7 @@ internal static class RoomBoundaryCollector
         {
             DimStep.Weight => RoomBoundaryFilter.DropShort(lines),
             // Только коллинеарная склейка: перпендикулярные углы не дотягиваются.
-            DimStep.RoomMerge => RoomLineMerger.MergeInsideRoom(lines, state.HoleTargets.Walls),
+            DimStep.RoomMerge => RoomLineMerger.MergeInsideRoom(lines),
             DimStep.Offset => RoomOffsetLineBuilder.ApplyOffset(lines, state.HoleTargets.Walls),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы комнаты."),
         };

@@ -232,11 +232,21 @@ internal static class RoomHoleGridReach
         return true;
     }
 
-    // Ось, от которой линия уже дальше порога, — не её стена: склейку не держит.
-    // Близкая ось держит: новая ось дальше порога от неё — пара не склеивается.
-    internal static bool KeepsMergeWall(double linePerp, double axisPerp, double newPerp, double limitMm)
-        => !WithinWallAxis(Math.Abs(linePerp - axisPerp), limitMm)
-            || WithinWallAxis(Math.Abs(newPerp - axisPerp), limitMm);
+    // Свои стены — стены BoundaryElementId линии. Держит каждая параллельная: новая ось не дальше limitMm от её оси.
+    // Первая стена дальше порога; null — все в пороге или параллельных нет. Перпендикулярные не читаются.
+    internal static Axis? FarOwnWall(IEnumerable<Axis> ownWalls, XYZ shiftNormal, double newPerp, double limitMm)
+    {
+        foreach (Axis wall in ownWalls)
+        {
+            if (SegmentMergePredicate.ArePerpendicular(shiftNormal, wall.Direction)
+                && !WithinWallAxis(Math.Abs(newPerp - wall.Start.DotProduct(shiftNormal)), limitMm))
+            {
+                return wall;
+            }
+        }
+
+        return null;
+    }
 
     internal static bool WithinWallAxis(double perpDistance, double limitMm) =>
         UnitManager.FootToWholeMm(perpDistance) <= limitMm;

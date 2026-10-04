@@ -20,6 +20,8 @@ internal static class RoomBoundaryPipeline
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
         DimStepState[] roomSteps = [.. settings.StepsOf(roomScope: true)];
         List<RoomHoleGridReach.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);
+        // Свои стены жадной склейки — любая стена вида. Витража в wallAxes нет; у толстых он с полутолщиной 0.
+        List<RoomHoleGridReach.Axis> ownWalls = [.. wallAxes, .. thickWalls.Where(static wall => wall.HalfWidth == 0)];
         var holeTargets = new RoomHoleGridReach.HoleTargets(
             RoomHoleTargetCollector.CollectGridAxes(view, hosts.CutElevation),
             thickWalls);
@@ -51,7 +53,7 @@ internal static class RoomBoundaryPipeline
                         return (lines, perimeter);
                     }
 
-                    return Apply(step.Step, lines, perimeter, wallAxes, holeTargets, references);
+                    return Apply(step.Step, lines, perimeter, wallAxes, ownWalls, holeTargets, references);
                 });
             lines = Weigh(lines, view);
             perimeter = Weigh(perimeter, view);
@@ -74,6 +76,7 @@ internal static class RoomBoundaryPipeline
         List<DimLine> lines,
         List<DimLine> perimeter,
         IReadOnlyList<RoomHoleGridReach.Axis> wallAxes,
+        IReadOnlyList<RoomHoleGridReach.Axis> ownWalls,
         RoomHoleGridReach.HoleTargets holeTargets,
         DimensionReferenceCounter references)
         => step switch
@@ -82,7 +85,7 @@ internal static class RoomBoundaryPipeline
                 RoomLineWallExtender.Extend(lines, wallAxes, holeTargets),
                 RoomLineWallExtender.Extend(perimeter, wallAxes, holeTargets)),
             DimStep.Winner => SplitPerimeter(RoomBoundaryFilter.DropOpposite([.. lines, .. perimeter], references, holeTargets.Walls)),
-            DimStep.CrossMerge => SplitPerimeter(RoomLineMerger.Merge([.. lines, .. perimeter], holeTargets.Walls, references)),
+            DimStep.CrossMerge => SplitPerimeter(RoomLineMerger.Merge([.. lines, .. perimeter], holeTargets.Walls, ownWalls, references)),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы плана."),
         };
 

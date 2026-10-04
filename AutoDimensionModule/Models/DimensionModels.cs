@@ -35,7 +35,7 @@ internal sealed record DimLine(
     // Поперечный зазор до оси стены, целые мм. Нет стены по лучу — int.MaxValue.
     public int WallGapMm { get; init; }
 
-    // null — ось параллельной стены ещё не искали. Пусто — стены нет, сдвиг не запрещён.
+    // Только периметр: отступ и сдвиг 06. null — ось параллельной стены ещё не искали. Пусто — стены нет, сдвиг не запрещён.
     internal IReadOnlyList<double>? WallAxes { get; init; }
 
     // Номер в логе прогона. Склейка в помещение получает новый; родителей помнит DimLineJournal.
@@ -116,7 +116,7 @@ internal sealed record DimLine(
     // Скалярное произведение < 0. Ноль и совпадение — не пара.
     internal bool ShiftOpposes(DimLine other) => ShiftNormal.DotProduct(other.ShiftNormal) < 0;
 
-    // Один раз. Дальше проверка от оси стены читает числа, список стен не обходит.
+    // Один раз. Дальше отступ и сдвиг периметра читают числа, список стен не обходят.
     internal DimLine WithWallAxis(IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         if (WallAxes is not null)

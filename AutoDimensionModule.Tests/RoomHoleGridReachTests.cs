@@ -675,34 +675,45 @@ public class RoomHoleGridReachTests
     }
 
     [Fact]
-    public void WallAlreadyBeyondTheLimitDoesNotHoldTheMerge()
+    public void OwnParallelWallHoldsNewAxisWithinTheLimit()
     {
         double limit = DimensionThresholds.SameShiftWallAxisMm;
-        double line = UnitManager.MmToFoot(limit + 320);
-        double axis = 0;
-        double stayed = line;
-        double jumped = UnitManager.MmToFoot(limit - 100);
+        RoomHoleGridReach.Axis wall = HorizontalWall(0);
+        XYZ normal = Line().ShiftNormal;
 
-        Assert.True(RoomHoleGridReach.KeepsMergeWall(line, axis, stayed, limit));
-        Assert.True(RoomHoleGridReach.KeepsMergeWall(0, axis, UnitManager.MmToFoot(limit), limit));
-        Assert.False(RoomHoleGridReach.KeepsMergeWall(0, axis, UnitManager.MmToFoot(limit + 1), limit));
-        Assert.True(RoomHoleGridReach.KeepsMergeWall(jumped, axis, jumped, limit));
+        Assert.Null(RoomHoleGridReach.FarOwnWall([wall], normal, UnitManager.MmToFoot(limit), limit));
+        Assert.Null(RoomHoleGridReach.FarOwnWall([wall], normal, -UnitManager.MmToFoot(limit), limit));
+        Assert.Equal(wall, RoomHoleGridReach.FarOwnWall([wall], normal, UnitManager.MmToFoot(limit + 1), limit));
     }
 
     [Fact]
-    public void OppositeShiftStopsCloserToTheWallAxis()
+    public void EveryOwnParallelWallHolds()
     {
-        double same = UnitManager.MmToFoot(DimensionThresholds.SameShiftWallAxisMm);
-        double opposite = UnitManager.MmToFoot(DimensionThresholds.OppositeShiftWallAxisMm);
-        double one = UnitManager.MmToFoot(1);
-        double sameLimit = DimensionThresholds.SameShiftWallAxisMm;
-        double oppositeLimit = DimensionThresholds.OppositeShiftWallAxisMm;
+        double limit = DimensionThresholds.SameShiftWallAxisMm;
+        RoomHoleGridReach.Axis near = HorizontalWall(0);
+        RoomHoleGridReach.Axis opposite = HorizontalWall(UnitManager.MmToFoot(limit + 500));
 
-        Assert.True(RoomHoleGridReach.KeepsMergeWall(0, 0, same, sameLimit));
-        Assert.False(RoomHoleGridReach.KeepsMergeWall(0, 0, same + one, sameLimit));
-        Assert.True(RoomHoleGridReach.KeepsMergeWall(0, 0, opposite, oppositeLimit));
-        Assert.False(RoomHoleGridReach.KeepsMergeWall(0, 0, opposite + one, oppositeLimit));
-        Assert.False(RoomHoleGridReach.KeepsMergeWall(0, 0, same, oppositeLimit));
+        Assert.Equal(opposite, RoomHoleGridReach.FarOwnWall([near, opposite], Line().ShiftNormal, 0, limit));
+    }
+
+    [Fact]
+    public void PerpendicularOwnWallDoesNotHold()
+    {
+        RoomHoleGridReach.Axis end = VerticalAxis(x: 1000);
+
+        Assert.Null(RoomHoleGridReach.FarOwnWall([end], Line().ShiftNormal, 500, DimensionThresholds.SameShiftWallAxisMm));
+        Assert.Null(RoomHoleGridReach.FarOwnWall([], Line().ShiftNormal, 500, DimensionThresholds.SameShiftWallAxisMm));
+    }
+
+    [Fact]
+    public void OppositeShiftStopsCloserToOwnWall()
+    {
+        RoomHoleGridReach.Axis wall = HorizontalWall(0);
+        XYZ normal = Line().ShiftNormal;
+        double same = UnitManager.MmToFoot(DimensionThresholds.SameShiftWallAxisMm);
+
+        Assert.Null(RoomHoleGridReach.FarOwnWall([wall], normal, same, DimensionThresholds.SameShiftWallAxisMm));
+        Assert.Equal(wall, RoomHoleGridReach.FarOwnWall([wall], normal, same, DimensionThresholds.OppositeShiftWallAxisMm));
     }
 
     [Fact]
