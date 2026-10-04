@@ -399,7 +399,7 @@ internal static class RoomLineMerger
         };
     }
 
-    // Пороги слияния попутных у всех вариантов: пара (PairMiss), зазор новой оси — MergeMinWallGapMm,
+    // Пороги слияния попутных у всех вариантов: пара (PairMiss), зазор новой оси до чужой стены — MergeMinWallGapMm,
     // от своих стен — SameShiftWallAxisMm или OppositeShiftWallAxisMm. Вдоль, в базисе рамы: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение,
     // стык без перекрытия — продолжение, перекрытие с большим выступом — слияние. У всех трёх ось самая дальняя,
     // не прошла правила стен — средняя. Вложенная за стенами остаётся. Правила — по порядку, первое нарушенное — в Why.
@@ -426,13 +426,14 @@ internal static class RoomLineMerger
 
         bool merge = !nested && pair.ItemAlongMax > pair.Frame.AlongMin && pair.ItemAlongMin < pair.Frame.AlongMax;
         string kind = nested ? "nest" : merge ? "merge" : "join";
-        Join farthest = TryBuildAwayFromWall(pair, pair.FarthestPerpOffset, walls, own, kind);
+        IReadOnlyList<RoomHoleGridReach.Axis> foreign = ForeignWalls(walls, pair);
+        Join farthest = TryBuildAwayFromWall(pair, pair.FarthestPerpOffset, walls, foreign, own, kind);
         if (farthest.Line is not null || pair.FarthestPerpOffset == pair.MidPerpOffset)
         {
             return farthest;
         }
 
-        Join middle = TryBuildAwayFromWall(pair, pair.MidPerpOffset, walls, own, kind + "-mid");
+        Join middle = TryBuildAwayFromWall(pair, pair.MidPerpOffset, walls, foreign, own, kind + "-mid");
         return middle.Line is null ? Join.Miss("far " + farthest.Why + " mid " + middle.Why) : middle;
     }
 
@@ -462,10 +463,12 @@ internal static class RoomLineMerger
     }
 
     // Встречные нормали — нормаль сдвига в сторону большего WallGapMm, равенство — нормаль рамы.
+    // Порог и выбор нормали — по зазору до чужой стены (foreign). На линии — WallGapMm до любой стены, как у остальных линий.
     private static Join TryBuildAwayFromWall(
         MergeFrame pair,
         double perpOffset,
         IReadOnlyList<RoomHoleGridReach.Axis> walls,
+        IReadOnlyList<RoomHoleGridReach.Axis> foreign,
         ILookup<long, RoomHoleGridReach.Axis> own,
         string kind)
     {
@@ -475,16 +478,29 @@ internal static class RoomLineMerger
         }
 
         RoomLineCornerJoin.AxisSpan axis = pair.SpanAt(perpOffset);
-        int wallGapMm = RoomHoleGridReach.AxisGapMm(axis, walls);
-        if (pair.Item.ShiftOpposes(pair.Frame) && RoomHoleGridReach.AxisGapMm(axis.Reversed, walls) is int backGapMm && backGapMm > wallGapMm)
+        int foreignGapMm = RoomHoleGridReach.AxisGapMm(axis, foreign);
+        if (pair.Item.ShiftOpposes(pair.Frame) && RoomHoleGridReach.AxisGapMm(axis.Reversed, foreign) is int backGapMm && backGapMm > foreignGapMm)
         {
-            (axis, wallGapMm) = (axis.Reversed, backGapMm);
+            (axis, foreignGapMm) = (axis.Reversed, backGapMm);
         }
 
         double gap = DimensionThresholds.MergeMinWallGapMm;
-        return wallGapMm < gap
-            ? Join.Miss("wallgap " + wallGapMm + "<" + Mm(gap))
-            : new Join(Build(pair, axis) with { WallGapMm = wallGapMm }, kind, string.Empty);
+        if (foreignGapMm < gap)
+        {
+            return Join.Miss("wallgap " + foreignGapMm + "<" + Mm(gap));
+        }
+
+        int wallGapMm = ReferenceEquals(foreign, walls) ? foreignGapMm : RoomHoleGridReach.AxisGapMm(axis, walls);
+        return new Join(Build(pair, axis) with { WallGapMm = wallGapMm }, kind, string.Empty);
+    }
+
+    // Стены зазора без своих стен пары (BoundaryElementId обеих линий). Своих среди них нет — тот же список.
+    private static IReadOnlyList<RoomHoleGridReach.Axis> ForeignWalls(IReadOnlyList<RoomHoleGridReach.Axis> walls, MergeFrame pair)
+    {
+        var mine = new HashSet<long>(pair.Frame.BoundaryElementIds.Concat(pair.Item.BoundaryElementIds).Select(ElementIdHelper.GetRaw));
+        return walls.Any(wall => mine.Contains(wall.HostId))
+            ? [.. walls.Where(wall => !mine.Contains(wall.HostId))]
+            : walls;
     }
 
     // Свои стены — стены BoundaryElementId каждой линии пары. Новая ось не дальше порога от каждой своей параллельной стены.
