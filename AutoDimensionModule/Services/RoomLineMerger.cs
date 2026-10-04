@@ -317,10 +317,6 @@ internal static class RoomLineMerger
         public RoomLineCornerJoin.AxisSpan SpanAt(double perpOffset)
             => new(Frame.Direction, Frame.ShiftNormal, AlongMin, AlongMax, perpOffset);
 
-        // У встречных её нормаль сдвига смотрит назад: базис — рамы.
-        public RoomLineCornerJoin.AxisSpan ItemSpan
-            => new(Frame.Direction, Frame.ShiftNormal, ItemAlongMin, ItemAlongMax, ItemPerpOffset);
-
         // Параллельны, |Δperp| ≤ perpMaxFt, нормали сдвига любые. Вдоль проверяет вызывающий.
         public bool ParallelWithin(double perpMaxFt)
             => VectorHelper.IsParallel(Frame.Direction, Item.Direction)
@@ -403,7 +399,7 @@ internal static class RoomLineMerger
         };
     }
 
-    // Пороги слияния попутных у всех вариантов: пара (PairMiss), зазор новой оси и запас сдвига — MergeMinWallGapMm,
+    // Пороги слияния попутных у всех вариантов: пара (PairMiss), зазор новой оси — MergeMinWallGapMm,
     // от своих стен — SameShiftWallAxisMm или OppositeShiftWallAxisMm. Вдоль, в базисе рамы: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение,
     // стык без перекрытия — продолжение (обе — ось посередине); перекрытие с большим выступом — слияние: ось самая дальняя,
     // не прошла правила стен — средняя. Вложенная за стенами остаётся. Правила — по порядку, первое нарушенное — в Why.
@@ -469,7 +465,6 @@ internal static class RoomLineMerger
             sameLength, walls);
     }
 
-    // Зазор новой оси и запас сдвига каждой линии — MergeMinWallGapMm.
     // Встречные нормали — нормаль сдвига в сторону большего WallGapMm, равенство — нормаль рамы.
     private static Join TryBuildAwayFromWall(
         MergeFrame pair,
@@ -491,28 +486,9 @@ internal static class RoomLineMerger
         }
 
         double gap = DimensionThresholds.MergeMinWallGapMm;
-        if (wallGapMm < gap)
-        {
-            return Join.Miss("wallgap " + wallGapMm + "<" + Mm(gap));
-        }
-
-        string? shiftMiss = ShiftMiss(pair.Frame, pair.Frame.Span, perpOffset - pair.Frame.PerpOffset, walls, gap)
-            ?? ShiftMiss(pair.Item, pair.ItemSpan, perpOffset - pair.ItemPerpOffset, walls, gap);
-        return shiftMiss is null
-            ? new Join(Build(pair, axis) with { WallGapMm = wallGapMm }, kind, string.Empty)
-            : Join.Miss(shiftMiss);
-    }
-
-    // До сдвига WallGapMm = 0, а шаги 07–12 переставляются — зазор меряется здесь. Луч — в сторону сдвига, вперёд или назад.
-    // Сдвиг ≤ WallGapMm − marginMm, иначе ось перескочит стену. null — сдвиг допустим.
-    private static string? ShiftMiss(
-        DimLine line, RoomLineCornerJoin.AxisSpan span, double shiftFt, IReadOnlyList<RoomHoleGridReach.Axis> walls, double marginMm)
-    {
-        int wallGapMm = RoomHoleGridReach.AxisGapMm(shiftFt >= 0 ? span : span.Reversed, walls);
-        double shiftMm = UnitManager.FootToWholeMm(Math.Abs(shiftFt));
-        return shiftMm <= wallGapMm - marginMm
-            ? null
-            : "shift #" + line.TraceId + " " + Mm(shiftMm) + ">" + wallGapMm + "-" + Mm(marginMm);
+        return wallGapMm < gap
+            ? Join.Miss("wallgap " + wallGapMm + "<" + Mm(gap))
+            : new Join(Build(pair, axis) with { WallGapMm = wallGapMm }, kind, string.Empty);
     }
 
     // Свои стены — стены BoundaryElementId каждой линии пары. Новая ось не дальше порога от каждой своей параллельной стены.
