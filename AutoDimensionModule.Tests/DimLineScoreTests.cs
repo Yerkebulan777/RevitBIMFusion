@@ -77,9 +77,9 @@ public class DimLineScoreTests
         Assert.Equal(expected, DimLineScore.ProximityShare(gapMm), 9);
 
     [Theory]
-    [InlineData(true, 1)]
-    [InlineData(false, 0)]
-    public void ShiftIsOneWhenNormalsAgree(bool sameDirection, double expected) =>
+    [InlineData(true, 0.5)]
+    [InlineData(false, 0.3)]
+    public void ShiftIsHalfSameAndThreeTenthsOpposite(bool sameDirection, double expected) =>
         Assert.Equal(expected, Base.WithPair(0, sameDirection).Shift);
 
     [Fact]
@@ -87,8 +87,8 @@ public class DimLineScoreTests
     {
         DimLineScore paired = Base.WithPair(0, true);
         Assert.Equal(1, paired.Proximity);
-        Assert.Equal(1, paired.Shift);
-        Assert.Equal(Base.Total + 2, paired.Total, 9);
+        Assert.Equal(0.5, paired.Shift);
+        Assert.Equal(Base.Total + 1.5, paired.Total, 9);
     }
 
     [Fact]

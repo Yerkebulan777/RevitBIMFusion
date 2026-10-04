@@ -4,7 +4,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// Счёт линии: сумма семи коэффициентов ∈ [0; 1], больше — лучше. Total ∈ [0; 7].
+// Счёт линии: сумма семи коэффициентов, больше — лучше. Шесть ∈ [0; 1]; нормаль пары — 0,5 или 0,3.
 // Жадная склейка выбирает соседа, выбор победителя — линию пары. Длина — только ничья выбора победителя.
 // Близость и нормаль — у склейки пары; линия без пары имеет 0 и 0.
 internal readonly record struct DimLineScore(
@@ -21,6 +21,9 @@ internal readonly record struct DimLineScore(
     private const double MinGapMm = 500;
     private const double MaxCenterMm = 5000;
     private const double MaxPairGapMm = 1500;
+    // Нормаль сдвига пары слабо отличает стороны: в одну — 0,5, встречная — 0,3.
+    private const double SameShift = 0.5;
+    private const double OppositeShift = 0.3;
     // Изопериметрическая площадь квадрата πS/4: 2,5 м² — 0, 25 м² — 1.
     private const double MinSquareM2 = 2.5;
     private const double MaxSquareM2 = 25;
@@ -67,7 +70,7 @@ internal readonly record struct DimLineScore(
     internal static double ProximityShare(double gapMm) => 1 - Ramp(Math.Abs(gapMm), 0, MaxPairGapMm);
 
     internal DimLineScore WithPair(double gapMm, bool sameDirection)
-        => this with { Proximity = ProximityShare(gapMm), Shift = sameDirection ? 1 : 0 };
+        => this with { Proximity = ProximityShare(gapMm), Shift = sameDirection ? SameShift : OppositeShift };
 
     // Плотность не больше лучшей (шаг ReferenceBestSpacingMm и реже, граней нет) — 1; в WorstDensityFactor раз плотнее — 0.
     private static double DensityShare(double refsPerMetre)
