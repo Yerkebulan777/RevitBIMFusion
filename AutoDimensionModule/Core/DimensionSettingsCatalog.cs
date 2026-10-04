@@ -99,7 +99,7 @@ internal static class DimensionSettingsCatalog
             DimStep.Perim => "Размерная линия периметра со смещением наружу.",
             DimStep.Finish => "Чистовая граница помещения и привязка ElementId.",
             DimStep.Weight => "Короче порога своего веса снимается, равная остаётся. Диагональ — вдвое длиннее. Invisible — всегда.",
-            DimStep.RoomMerge => "Одна комната и отдельно периметр: нормали в одну сторону, перекрытие или стык — одна линия. Ось — середина. Вес — меньший приоритет.",
+            DimStep.RoomMerge => "Одна комната и отдельно периметр: нормали в одну сторону, перекрытие, стык или зазор между торцами до допуска коллинеарности — одна линия. Ось — середина. Вес — меньший приоритет.",
             DimStep.Offset => "Сдвиг вдоль нормали: база по стороне и одна ступень, если площадь и зазор до стены оба выше порога. Периметр — только база.",
             DimStep.Faces => "Боковые и solid-грани всех стен вида читаются один раз в кэш. Линии не меняет.",
             DimStep.Extend => "Конец тянется к стене впереди, иначе к оси Grid. Нет цели — стоит.",
@@ -122,7 +122,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.PerimeterBearingWallMinMm), "Толщина несущей стены", Mm, [DimStep.Contour], "Стена не тоньше порога — несущая: утеплитель берётся только снаружи от неё, слои и стены внутри здания периметр не берёт."),
         new(nameof(DimensionThresholds.PerimeterContourGuideMinWidthMm), "Мин. толщина стены контура", Mm, [DimStep.Contour], "Контур — наружная грань самой крайней наружу стены не тоньше порога. Тоньше (обшивка) грань не задаёт и выравнивается по стене."),
         new(nameof(DimensionThresholds.PerimeterContourGuideMinLengthMm), "Мин. длина крайней стены контура", Mm, [DimStep.Contour], "Крайняя наружу стена задаёт грань, если не короче порога. Все короче — грань самой длинной."),
-        new(nameof(DimensionThresholds.ContourCollinearPerpMm), "Допуск коллинеарности", Mm, [DimStep.Contour, DimStep.RoomMerge], "Поперечное смещение, при котором участки считаются одной осью. Контур — коллинеарные стороны. Склейка в помещение — |Δperp| одной комнаты, ось посередине. Вес на склейке порог не меняет."),
+        new(nameof(DimensionThresholds.ContourCollinearPerpMm), "Допуск коллинеарности", Mm, [DimStep.Contour, DimStep.RoomMerge], "Поперечное смещение, при котором участки считаются одной осью. Контур — коллинеарные стороны. Склейка в помещение — |Δperp| и зазор между торцами одной комнаты, ось посередине. Ровно порог берётся. Вес на склейке порог не меняет."),
         new(nameof(DimensionThresholds.CollinearGapMm), "Зазор склейки вдоль оси", Mm, [DimStep.Contour, DimStep.CrossMerge, DimStep.Winner], "Допустимый зазор вдоль оси. Перекрытие (зазор < 0) склеивается, вес не влияет. Вложение и выбор победителя: выступ торца короткой за длинную и зазор между стенами — тот же допуск."),
         new(nameof(DimensionThresholds.ReachToWallMaxMm), "Макс. дотяг до стены", Mm, [DimStep.Contour, DimStep.Extend], "Дальше порога линия до стены не тянется. Контур — луч до соседнего участка. Дотягивание концов — до оси стены. Ровно порог берётся."),
         new(nameof(DimensionThresholds.ContourFacadeExtendMaxMm), "Макс. удлинение фасада", Mm, [DimStep.Contour], "Предел дотяга фасадного участка при сшивке."),
@@ -149,7 +149,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.BrickworkMinLengthMm), "Ось: Brickwork", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
         new(nameof(DimensionThresholds.AuxiliaryMinLengthMm), "Ось: Auxiliary", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
 
-        // 05. |Δperp| — ContourCollinearPerpMm. Вдоль порога нет.
+        // 05. |Δperp| и зазор между торцами — ContourCollinearPerpMm.
 
         // 06 Offset
         new(nameof(DimensionThresholds.RoomOffsetBaseRightOrBelowMm), "Сдвиг в помещение: правая / нижняя грань", Mm, [DimStep.Offset, DimStep.CrossMerge], "База вдоль нормали. У помещения — внутрь, у периметра — наружу, поверх смещения периметра."),

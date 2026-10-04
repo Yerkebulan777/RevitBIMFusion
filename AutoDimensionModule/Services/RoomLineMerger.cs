@@ -267,13 +267,13 @@ internal static class RoomLineMerger
         return false;
     }
 
-    // Ось — середина. Разрыв вдоль закрывает жадная склейка, не этот шаг.
+    // Ось — середина. Зазор между торцами — тот же допуск, что и |Δperp|.
     // Вес — меньший приоритет (большее значение). HostId и причина — у этой линии.
     private static DimLine? TryMergeInside(DimLine left, DimLine right)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
-        if (!pair.SameShiftWithin(UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm))
-            || !pair.AlongConnected(0))
+        double collinearFt = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm);
+        if (!pair.SameShiftWithin(collinearFt) || !pair.AlongConnected(collinearFt))
         {
             return null;
         }
