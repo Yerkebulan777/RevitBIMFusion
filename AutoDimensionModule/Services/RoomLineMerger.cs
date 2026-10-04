@@ -463,7 +463,7 @@ internal static class RoomLineMerger
     }
 
     // Встречные нормали — нормаль сдвига в сторону большего WallGapMm, равенство — нормаль рамы.
-    // Порог и выбор нормали — по зазору до чужой стены (foreign). На линии — WallGapMm до любой стены, как у остальных линий.
+    // Нормаль встречных и WallGapMm — по любой стене; порог MergeMinWallGapMm — по чужой (foreign) на выбранной стороне.
     private static Join TryBuildAwayFromWall(
         MergeFrame pair,
         double perpOffset,
@@ -478,20 +478,17 @@ internal static class RoomLineMerger
         }
 
         RoomLineCornerJoin.AxisSpan axis = pair.SpanAt(perpOffset);
-        int foreignGapMm = RoomHoleGridReach.AxisGapMm(axis, foreign);
-        if (pair.Item.ShiftOpposes(pair.Frame) && RoomHoleGridReach.AxisGapMm(axis.Reversed, foreign) is int backGapMm && backGapMm > foreignGapMm)
+        int wallGapMm = RoomHoleGridReach.AxisGapMm(axis, walls);
+        if (pair.Item.ShiftOpposes(pair.Frame) && RoomHoleGridReach.AxisGapMm(axis.Reversed, walls) is int backGapMm && backGapMm > wallGapMm)
         {
-            (axis, foreignGapMm) = (axis.Reversed, backGapMm);
+            (axis, wallGapMm) = (axis.Reversed, backGapMm);
         }
 
+        int foreignGapMm = ReferenceEquals(foreign, walls) ? wallGapMm : RoomHoleGridReach.AxisGapMm(axis, foreign);
         double gap = DimensionThresholds.MergeMinWallGapMm;
-        if (foreignGapMm < gap)
-        {
-            return Join.Miss("wallgap " + foreignGapMm + "<" + Mm(gap));
-        }
-
-        int wallGapMm = ReferenceEquals(foreign, walls) ? foreignGapMm : RoomHoleGridReach.AxisGapMm(axis, walls);
-        return new Join(Build(pair, axis) with { WallGapMm = wallGapMm }, kind, string.Empty);
+        return foreignGapMm < gap
+            ? Join.Miss("wallgap " + foreignGapMm + "<" + Mm(gap))
+            : new Join(Build(pair, axis) with { WallGapMm = wallGapMm }, kind, string.Empty);
     }
 
     // Стены зазора без своих стен пары (BoundaryElementId обеих линий). Своих среди них нет — тот же список.
