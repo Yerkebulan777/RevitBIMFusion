@@ -138,13 +138,13 @@ internal static class DimensionThresholds
     // Выбор победителя: |разность сумм DimLineScore| меньше порога — ничья, тогда то же для доли длин.
     public static double DimLineScoreTieShare { get; set; } = 0.05;
     // Плотность граней DimLineScore: лучший шаг между гранями. Такой шаг и реже — коэффициент 1, в 10 раз плотнее — 0.
-    public static double ReferenceBestSpacingMm { get; set; } = 1000.0;
-    // 08: средний шаг граней не больше порога — линия плотная, жадная склейка её не берёт и не продолжает.
-    public static double ReferenceCriticalSpacingMm { get; set; } = 300.0;
-    // 11: |Δperp| вложенной, нормали друг на друга. Разный вес — порог вдвое.
+    public static double ReferenceBestSpacingMm { get; set; } = 1500.0;
+    // 08: средний шаг граней не больше порога — линия плотная, жадная склейка её не берёт и такой не создаёт.
+    public static double ReferenceCriticalSpacingMm { get; set; } = 150.0;
+    // 09: |Δperp| вложенной, нормали друг на друга. Разный вес — порог вдвое.
     public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
 
-    // 11: нет общего BoundaryElementId — тот же поперечный порог втрое меньше.
+    // 09: нет общего BoundaryElementId — тот же поперечный порог втрое меньше.
     public static double OppositeUnsharedPerpMm => FilterPairMaxPerpMm / 3.0;
 
     // Вынос каждого конца перед NewDimension. Merge, отсев линий и Id не меняет.

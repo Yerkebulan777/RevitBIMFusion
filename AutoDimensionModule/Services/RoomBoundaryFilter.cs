@@ -25,7 +25,7 @@ internal static class RoomBoundaryFilter
         OppositePass.Run(
             facts.Length,
             lineIndex => Candidates(byBoundaryElement, facts[lineIndex].Line, lineIndex, unshared[lineIndex]),
-            (lineIndex, siblingIndex) => IsOppositePair(facts[lineIndex].Line, facts[siblingIndex].Line, walls),
+            (lineIndex, siblingIndex) => IsOppositePair(facts[lineIndex].Line, facts[siblingIndex].Line),
             (lineIndex, siblingIndex) =>
             {
                 LineFacts line = facts[lineIndex];
@@ -178,7 +178,7 @@ internal static class RoomBoundaryFilter
         return [.. siblings];
     }
 
-    private static bool IsOppositePair(DimLine line, DimLine other, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    private static bool IsOppositePair(DimLine line, DimLine other)
     {
         double perpMm = BoundaryWeightExtensions.JoinPerpMm(
             SharesBoundaryElement(line, other)
@@ -186,7 +186,7 @@ internal static class RoomBoundaryFilter
                 : DimensionThresholds.OppositeUnsharedPerpMm,
             line.Weight,
             other.Weight);
-        return RoomLineMerger.IsNestedSpan(RoomLineMerger.MergeFrame.Of(line, other), walls, perpMm);
+        return RoomLineMerger.IsNestedSpan(RoomLineMerger.MergeFrame.Of(line, other), perpMm);
     }
 
     // Line.Score — снимок до снятий: TakeFrom дописывает чужие Id, счёт от этого не меняется.

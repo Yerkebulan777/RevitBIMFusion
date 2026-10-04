@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Tests;
 
 public class DimLineScoreTests
 {
-    private static readonly DimLineScore Base = new(0.5, 0.5, 0.5, 0.5, 3, 3000);
+    private static readonly DimLineScore Base = new(0.5, 0.5, 0.5, 0.5, 2, 3000);
 
     private static double SquareIsoFtSq(double areaM2) => Math.PI / 4 * areaM2 / UnitManager.FootSqToMeterSq(1);
 
@@ -48,14 +48,14 @@ public class DimLineScoreTests
     }
 
     [Theory]
-    [InlineData(3, 3000, 1)]
+    [InlineData(2, 3000, 1)]
     [InlineData(1, 2000, 1)]
     [InlineData(0, 3000, 1)]
-    [InlineData(1, 0, 1)]
-    [InlineData(6, 3000, 8d / 9)]
-    [InlineData(5, 1000, 5d / 9)]
-    [InlineData(3, 500, 7d / 9)]
-    [InlineData(1, 300, 1)]
+    [InlineData(1, 0, 17d / 18)]
+    [InlineData(6, 3000, 7d / 9)]
+    [InlineData(5, 1000, 5d / 18)]
+    [InlineData(3, 500, 11d / 18)]
+    [InlineData(1, 300, 17d / 18)]
     [InlineData(30, 3000, 0)]
     [InlineData(60, 3000, 0)]
     public void DensityIsOneUpToBestSpacingAndZeroTenTimesDenser(int references, double lengthMm, double expected) =>
@@ -64,11 +64,11 @@ public class DimLineScoreTests
     [Fact]
     public void CriticalFromCriticalSpacing()
     {
-        Assert.True(Of(references: 11, lengthMm: 3000).Critical);
-        Assert.False(Of(references: 9, lengthMm: 3000).Critical);
+        Assert.True(Of(references: 21, lengthMm: 3000).Critical);
+        Assert.False(Of(references: 19, lengthMm: 3000).Critical);
         Assert.False(Of(references: 0, lengthMm: 0).Critical);
-        Assert.False(Of(references: 3, lengthMm: 500).Critical);
-        Assert.True(Of(references: 4, lengthMm: 500).Critical);
+        Assert.False(Of(references: 6, lengthMm: 500).Critical);
+        Assert.True(Of(references: 7, lengthMm: 500).Critical);
     }
 
     [Theory]
@@ -113,6 +113,6 @@ public class DimLineScoreTests
     [Fact]
     public void TraceShowsVerdictSharesAndLength() =>
         Assert.Equal(
-            "#3>#8 winner 3.1 (w0.5 g0.6 a0.5 c0.5 d1 p0 ref/m 0.5) / 3 (w0.5 g0.5 a0.5 c0.5 d1 p0 ref/m 1) len 6000/3000",
+            "#3>#8 winner 3.1 (w0.5 g0.6 a0.5 c0.5 d1 p0 ref/m 0.33) / 3 (w0.5 g0.5 a0.5 c0.5 d1 p0 ref/m 0.67) len 6000/3000",
             DimLineScore.Trace(3, 8, "winner", Base with { Gap = 0.6, LengthMm = 6000 }, Base));
 }
