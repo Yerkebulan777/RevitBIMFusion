@@ -21,7 +21,7 @@ internal sealed class ElementDataExporter(ILogger logger)
             _ = Directory.CreateDirectory(directory);
         }
 
-        ICollection<ElementId> filterableCategoryIds = ParameterFilterElement.GetAllFilterableCategories();
+        ICollection<ElementId> filterableCategoryIds = ParameterFilterUtilities.GetAllFilterableCategories();
         var categoryFilter = new ElementMulticategoryFilter(filterableCategoryIds);
 
         var typeNameCache = new Dictionary<ElementId, string?>();
