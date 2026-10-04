@@ -122,12 +122,13 @@ internal static class DimensionThresholds
     public static double ReachPastWallMm { get; set; } = 150.0;
 
     // |Δperp| по весу. Разный вес — среднее; одно помещение — плюс добавка.
-    public static double InsulationMergePerpMm { get; set; } = 1500.0;
+    public static double InsulationMergePerpMm { get; set; } = 500.0;
     public static double RoomHoleMergePerpMm { get; set; } = 1000.0;
-    public static double BrickworkMergePerpMm { get; set; } = 750.0;
-    public static double AuxiliaryMergePerpMm { get; set; } = 500.0;
+    public static double BrickworkMergePerpMm { get; set; } = 1250.0;
+    public static double AuxiliaryMergePerpMm { get; set; } = 1500.0;
     public static double SameRoomMergePerpExtraMm { get; set; } = 600.0;
-    // 08: новая ось не ближе порога к оси любой параллельной стены, вложенной в её длину. Сторона и «своя» не важны.
+    // 08: новая ось не ближе порога к оси параллельной стены, вложенной в её длину.
+    // Стена уже ближе порога к одной из линий — новая ось не ближе того зазора. Сторона и «своя» не важны.
     public static double MergeNestedWallGapMm { get; set; } = 500.0;
 
     public static double MaxMergePerpMm => Math.Max(
