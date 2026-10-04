@@ -116,6 +116,45 @@ internal static class RoomHoleGridReach
         }
     }
 
+    // Ось стены пересекает отрезок линии: перпендикулярна ей, не тоньше порога. Ровно порог берётся.
+    // Торцы стены удлинены на полутолщину, как у луча дотягивания.
+    internal static void AppendCrossingWallHosts(
+        RoomLineCornerJoin.AxisSpan line,
+        IReadOnlyList<Axis> walls,
+        double minWallHalfWidth,
+        List<long> hosts)
+    {
+        XYZ origin = RoomLineCornerJoin.PointAt(line, line.AlongMin);
+        double length = line.Length;
+
+        foreach (Axis wall in walls)
+        {
+            if (wall.HostId == 0 || wall.HalfWidth < minWallHalfWidth || hosts.Contains(wall.HostId))
+            {
+                continue;
+            }
+
+            if (!SegmentMergePredicate.ArePerpendicular(line.Direction, wall.Direction))
+            {
+                continue;
+            }
+
+            if (PlanarMath.RayHitDistance(
+                    origin,
+                    line.Direction,
+                    wall.Start,
+                    wall.Direction,
+                    wall.Length,
+                    ParallelEpsilon,
+                    wall.HalfWidth,
+                    includeOrigin: true) is double distance
+                && distance <= length)
+            {
+                hosts.Add(wall.HostId);
+            }
+        }
+    }
+
     // Луч из точки на оси по перпендикуляру, расстояние до оси стены.
     internal static double? NearestAxisHit(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, IReadOnlyList<Axis> targets)
         => NearestAlongRay(line, along, rayDirection, targets, minHalfWidth: null, padEnds: false)?.Distance;

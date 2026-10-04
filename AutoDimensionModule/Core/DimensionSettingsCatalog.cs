@@ -13,8 +13,8 @@ internal enum DimStep
     Offset = 6,
     Faces = 7,
     CrossMerge = 8,
-    Winner = 9,
-    Extend = 10,
+    Extend = 9,
+    Winner = 10,
     DupRef = 11,
     Dimensions = 12,
     Text = 13,
@@ -63,8 +63,8 @@ internal static class DimensionSettingsCatalog
     [
         DimStep.Faces,
         DimStep.CrossMerge,
-        DimStep.Winner,
         DimStep.Extend,
+        DimStep.Winner,
     ];
 
     public static bool IsMovable(DimStep step) => Array.IndexOf(RoomSteps, step) >= 0 || Array.IndexOf(PlanSteps, step) >= 0;
@@ -102,7 +102,7 @@ internal static class DimensionSettingsCatalog
             DimStep.RoomMerge => "Одна комната и отдельно периметр: нормали в одну сторону, перекрытие, стык или зазор между торцами до допуска коллинеарности — одна линия. Ось — середина. Вес — меньший приоритет.",
             DimStep.Offset => "Сдвиг вдоль нормали: база по стороне и одна ступень, если площадь и зазор до стены оба выше порога. Периметр — только база.",
             DimStep.Faces => "Боковые и solid-грани всех стен вида читаются один раз в кэш. Линии не меняет.",
-            DimStep.Extend => "Конец тянется к стене впереди, иначе к оси Grid. Нет цели — стоит.",
+            DimStep.Extend => "Конец тянется к стене впереди, иначе к оси Grid. Нет цели — стоит. Пересекаемые перпендикулярные стены не тоньше порога — в Id.",
             DimStep.Winner => "Лучшая по DimLineScore снимает другую и забирает её Id. Ось не двигается. Ничья — обе.",
             DimStep.DupRef => "Сколько граней размера есть ещё у линии с общим BoundaryElementId. В логе dup=. Линии не меняет.",
             DimStep.CrossMerge => "Продолжение, вложение и слияние одним проходом: линия берёт соседа, с которым DimLineScore больше. Менее плотные первыми, плотные не склеиваются.",
@@ -179,14 +179,14 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.ReferenceCriticalSpacingMm), "Критический шаг граней", Mm, [DimStep.CrossMerge], "Шаг граней в самом плотном окне линии не больше порога — линия плотная: жадная склейка её не берёт и такой не создаёт.") { Min = 100 },
         new(nameof(DimensionThresholds.ReferenceDensityWindowMm), "Окно плотности граней", Mm, [DimStep.CrossMerge, DimStep.Winner, DimStep.Dimensions], "Плотность граней — по самому плотному участку этой длины, а не по всей линии: плотный кусок длинной линии её не разбавляет. Отрезок между гранями, попавший в окно частично, считается долей длины. Линия короче окна — все её отрезки на длину окна. Порядок создания размеров — по той же плотности.") { Min = 100 },
 
-        // 09 Winner
-        new(nameof(DimensionThresholds.DimLineScoreTieShare), "Ничья по счёту", Share, [DimStep.Winner], "Разность сумм DimLineScore меньше порога — ничья, тогда решает доля длин. И она меньше порога — остаются обе.") { Max = 1 },
-        new(nameof(DimensionThresholds.FilterPairMaxPerpMm), "Max Δperp вложенной", Mm, [DimStep.Winner], "Зазор вдоль нормали сдвига между длинной и вложенной, нормали друг на друга. Без общего элемента порог втрое меньше. Разный вес — порог вдвое."),
-
-        // 10 Extend
-        new(nameof(DimensionThresholds.ReachMinWidthMm), "Стена-цель не тоньше", Mm, [DimStep.Extend], "Ровно порог берётся."),
+        // 09 Extend
+        new(nameof(DimensionThresholds.ReachMinWidthMm), "Стена-цель не тоньше", Mm, [DimStep.Extend], "Ровно порог берётся. Цель на конце и пересекаемая перпендикулярная стена на отрезке линии."),
         new(nameof(DimensionThresholds.ReachMaxMm), "Макс. до оси Grid", Mm, [DimStep.Extend], "Дальше ось не берётся. Берётся один ближайший конец. Конец останавливается на оси."),
         new(nameof(DimensionThresholds.ReachPastWallMm), "За ось стены", Mm, [DimStep.Extend], "Конец заходит за ось взятой стены на эту величину."),
+
+        // 10 Winner
+        new(nameof(DimensionThresholds.DimLineScoreTieShare), "Ничья по счёту", Share, [DimStep.Winner], "Разность сумм DimLineScore меньше порога — ничья, тогда решает доля длин. И она меньше порога — остаются обе.") { Max = 1 },
+        new(nameof(DimensionThresholds.FilterPairMaxPerpMm), "Max Δperp вложенной", Mm, [DimStep.Winner], "Зазор вдоль нормали сдвига между длинной и вложенной, нормали друг на друга. Без общего элемента порог втрое меньше. Разный вес — порог вдвое."),
 
         // 12 Dimensions
         new(nameof(DimensionThresholds.DimensionLineOverhangMm), "Вынос размерной линии", Mm, [DimStep.Dimensions], "Каждый конец удлиняется перед созданием размера."),

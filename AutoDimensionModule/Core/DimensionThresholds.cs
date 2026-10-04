@@ -143,10 +143,10 @@ internal static class DimensionThresholds
     public static double ReferenceCriticalSpacingMm { get; set; } = 150.0;
     // Окно плотности граней: пик — самый плотный участок такой длины, не среднее по линии. Короче окна — все отрезки на окно.
     public static double ReferenceDensityWindowMm { get; set; } = 1000.0;
-    // 09: |Δperp| вложенной, нормали друг на друга. Разный вес — порог вдвое.
+    // 10: |Δperp| вложенной, нормали друг на друга. Разный вес — порог вдвое.
     public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
 
-    // 09: нет общего BoundaryElementId — тот же поперечный порог втрое меньше.
+    // 10: нет общего BoundaryElementId — тот же поперечный порог втрое меньше.
     public static double OppositeUnsharedPerpMm => FilterPairMaxPerpMm / 3.0;
 
     // Вынос каждого конца перед NewDimension. Merge, отсев линий и Id не меняет.

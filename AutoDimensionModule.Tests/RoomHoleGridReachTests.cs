@@ -508,6 +508,45 @@ public class RoomHoleGridReachTests
     }
 
     [Fact]
+    public void CrossingWallOnSpanIsCollected()
+    {
+        var hosts = new List<long>();
+        RoomHoleGridReach.AppendCrossingWallHosts(Line(), [ThickWall(5, hostId: 7), ThickWall(0, hostId: 8)], MinHalf, hosts);
+
+        Assert.Equal([7L, 8L], hosts);
+    }
+
+    [Fact]
+    public void CrossingTakesWallAtMinWidthAndAtFarEnd()
+    {
+        var hosts = new List<long>();
+        RoomHoleGridReach.AppendCrossingWallHosts(
+            Line(),
+            [VerticalAxis(10, halfWidth: MinHalf, hostId: 9)],
+            MinHalf,
+            hosts);
+
+        Assert.Equal([9L], hosts);
+    }
+
+    [Fact]
+    public void CrossingSkipsThinParallelAndOutside()
+    {
+        var hosts = new List<long>();
+        RoomHoleGridReach.AppendCrossingWallHosts(
+            Line(),
+            [
+                VerticalAxis(5, halfWidth: 0.05, hostId: 1),
+                new RoomHoleGridReach.Axis(new XYZ(-10, 0, 0), new XYZ(1, 0, 0), 40, 0.2, 2),
+                ThickWall(15, hostId: 3),
+            ],
+            MinHalf,
+            hosts);
+
+        Assert.Empty(hosts);
+    }
+
+    [Fact]
     public void OwnParallelWallHoldsNewAxisWithinTheLimit()
     {
         double limit = DimensionThresholds.SameShiftWallAxisMm;

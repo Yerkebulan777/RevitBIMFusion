@@ -40,6 +40,7 @@ internal static class RoomLineWallExtender
                 wallMaxReach);
             DimLine moved = MoveEnds(line, Shift(min), Shift(max), holeTargets.Walls);
             var hosts = new List<long>();
+            RoomHoleGridReach.AppendCrossingWallHosts(moved.Span, wallAxes, minHalfWidth, hosts);
             XYZ? minPoint = Probe(min, line.AlongMin, -1);
             XYZ? maxPoint = Probe(max, line.AlongMax, +1);
             if (minPoint is not null || maxPoint is not null)

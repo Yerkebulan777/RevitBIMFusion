@@ -388,10 +388,21 @@ internal sealed class DimensionAlgorithmSettings
             read[retired] = read[retired] with { Step = DimStep.Winner };
         }
 
+        // Дотягивание концов раньше шло после выбора победителя.
+        int winnerAt = read.FindIndex(static state => state.Step == DimStep.Winner);
+        int extendAt = read.FindIndex(static state => state.Step == DimStep.Extend);
+        if (winnerAt >= 0 && extendAt >= 0 && winnerAt < extendAt)
+        {
+            DimStepState winner = read[winnerAt];
+            read.RemoveAt(winnerAt);
+            // winnerAt < extendAt: после RemoveAt индекс Extend сдвинулся на −1, старый extendAt = место сразу после него.
+            read.Insert(extendAt, winner);
+        }
+
         if (read.All(static state => state.Step != DimStep.Winner))
         {
             int extend = read.FindIndex(static state => state.Step == DimStep.Extend);
-            read.Insert(extend >= 0 ? extend : read.Count, new DimStepState(DimStep.Winner, Enabled: true));
+            read.Insert(extend >= 0 ? extend + 1 : read.Count, new DimStepState(DimStep.Winner, Enabled: true));
         }
 
         // Группа комнаты всегда перед планом. Порядок внутри группы — как в файле.

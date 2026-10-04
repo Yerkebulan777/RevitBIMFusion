@@ -70,7 +70,7 @@ internal static class RoomBoundaryPipeline
     private static List<DimLine> Weigh(List<DimLine> lines, View view)
         => [.. lines.Select(line => line.WithBoundaryWeight(view))];
 
-    // 08 и 11 кладут периметр в тот же список. Дотягивание (10) идёт по обоим.
+    // 08 и 10 кладут периметр в тот же список. Дотягивание (09) идёт по обоим.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) Apply(
         DimStep step,
         List<DimLine> lines,

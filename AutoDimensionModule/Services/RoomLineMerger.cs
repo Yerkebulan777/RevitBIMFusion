@@ -484,7 +484,7 @@ internal static class RoomLineMerger
         return middle.Line is null ? Join.Miss("far " + farthest.Why + " mid " + middle.Why) : middle;
     }
 
-    // 09: длинная перекрывает короткую с допуском CollinearGapMm, нормали друг на друга, |Δperp| ≤ perpMaxMm.
+    // Вложение: длинная перекрывает короткую с допуском CollinearGapMm, нормали друг на друга, |Δperp| ≤ perpMaxMm.
     internal static bool IsNestedSpan(MergeFrame pair, double perpMaxMm)
         => pair.OppositeShiftWithin(UnitManager.MmToFoot(perpMaxMm))
             && RoomHoleGridReach.CoversShortLine(
