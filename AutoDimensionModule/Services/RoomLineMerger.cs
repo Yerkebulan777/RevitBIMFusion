@@ -79,7 +79,7 @@ internal static class RoomLineMerger
                 Join join = TryJoin(lines[head], lines[candidate], walls);
                 if (join.Line is DimLine joined)
                 {
-                    options.Add(new JoinOption(candidate, references.Scored(joined), join.Merge, 0));
+                    options.Add(new JoinOption(candidate, references.Scored(joined), join.Kind, 0));
                 }
                 else if (join.Why.Length > 0)
                 {
@@ -111,7 +111,7 @@ internal static class RoomLineMerger
             alive.Add(true);
             bool enlisted = Enlist(lines.Count - 1);
             DimLineJournal.Note(DimLineStyles.CrossMerge, "#" + lines[head].TraceId + "+#" + lines[partner].TraceId
-                + "→#" + merged.TraceId + (best.Merge ? " merge" : " join") + " reach " + best.Reach + " score " + merged.Score
+                + "→#" + merged.TraceId + " " + best.Kind + " reach " + best.Reach + " score " + merged.Score
                 + AlternativesText(options, partner, lines) + MissText(misses) + (enlisted ? string.Empty : " | dense, stops"));
         }
 
@@ -135,15 +135,15 @@ internal static class RoomLineMerger
         }
     }
 
-    // Line — склейка; null — пара не склеилась, Why — первое нарушенное правило с числами в мм. Пусто — не параллельны:
-    // это не пара, в лог не идёт.
-    private readonly record struct Join(DimLine? Line, bool Merge, string Why)
+    // Line — склейка, Kind — её вид для лога: join (вложение, продолжение), merge (слияние, дальняя ось), merge-mid (слияние, средняя ось).
+    // null — пара не склеилась, Why — первое нарушенное правило с числами в мм. Пусто — не параллельны: это не пара, в лог не идёт.
+    private readonly record struct Join(DimLine? Line, string Kind, string Why)
     {
-        public static Join Miss(string why) => new(null, false, why);
+        public static Join Miss(string why) => new(null, string.Empty, why);
     }
 
     // Line — склейка головы с Partner, уже со счётом. Reach — охват.
-    private readonly record struct JoinOption(int Partner, DimLine Line, bool Merge, int Reach);
+    private readonly record struct JoinOption(int Partner, DimLine Line, string Kind, int Reach);
 
     // Больший охват, затем больший счёт; равенство — раньше найденный. Охват пишется в options для лога.
     private static JoinOption? Best(List<JoinOption> options, List<DimLine> lines, IReadOnlyList<RoomHoleGridReach.Axis> walls)
@@ -189,7 +189,7 @@ internal static class RoomLineMerger
     {
         string[] alternatives = [.. options
             .Where(option => option.Partner != partner)
-            .Select(option => "#" + lines[option.Partner].TraceId + (option.Merge ? " merge" : " join")
+            .Select(option => "#" + lines[option.Partner].TraceId + " " + option.Kind
                 + " reach " + option.Reach + " score " + option.Line.Score!.Value.Total.ToString("0.##", CultureInfo.InvariantCulture))];
         return alternatives.Length == 0 ? string.Empty : " | alt " + string.Join(", ", alternatives);
     }
@@ -395,10 +395,10 @@ internal static class RoomLineMerger
         };
     }
 
-    // Пороги слияния попутных у всех вариантов: пара (IsMergePair), зазор новой оси и запас сдвига — MergeMinWallGapMm,
+    // Пороги слияния попутных у всех вариантов: пара (PairMiss), зазор новой оси и запас сдвига — MergeMinWallGapMm,
     // от оси стены — SameShiftWallAxisMm или OppositeShiftWallAxisMm. Вдоль, в базисе рамы: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение,
-    // стык без перекрытия — продолжение (обе — ось посередине); перекрытие с большим выступом — слияние (ось самая дальняя).
-    // Вложенная за стенами остаётся. Merge — признак слияния для лога и оси. Правила — по порядку, первое нарушенное — в Why.
+    // стык без перекрытия — продолжение (обе — ось посередине); перекрытие с большим выступом — слияние: ось самая дальняя,
+    // не прошла правила стен — средняя. Вложенная за стенами остаётся. Правила — по порядку, первое нарушенное — в Why.
     private static Join TryJoin(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
@@ -420,8 +420,19 @@ internal static class RoomLineMerger
         }
 
         bool merge = !nested && pair.ItemAlongMax > pair.Frame.AlongMin && pair.ItemAlongMin < pair.Frame.AlongMax;
-        double perp = merge ? pair.FarthestPerpOffset : pair.MidPerpOffset;
-        return TryBuildAwayFromWall(pair, perp, walls, merge);
+        if (!merge)
+        {
+            return TryBuildAwayFromWall(pair, pair.MidPerpOffset, walls, "join");
+        }
+
+        Join farthest = TryBuildAwayFromWall(pair, pair.FarthestPerpOffset, walls, "merge");
+        if (farthest.Line is not null)
+        {
+            return farthest;
+        }
+
+        Join middle = TryBuildAwayFromWall(pair, pair.MidPerpOffset, walls, "merge-mid");
+        return middle.Line is null ? Join.Miss("far " + farthest.Why + " mid " + middle.Why) : middle;
     }
 
     // 11: длинная перекрывает короткую с допуском CollinearGapMm, нормали друг на друга, |Δperp| ≤ perpMaxMm,
@@ -452,7 +463,7 @@ internal static class RoomLineMerger
     // Зазор новой оси и запас сдвига каждой линии — MergeMinWallGapMm.
     // Встречные нормали — нормаль сдвига в сторону большего WallGapMm, равенство — нормаль рамы.
     private static Join TryBuildAwayFromWall(
-        MergeFrame pair, double perpOffset, IReadOnlyList<RoomHoleGridReach.Axis> walls, bool merge)
+        MergeFrame pair, double perpOffset, IReadOnlyList<RoomHoleGridReach.Axis> walls, string kind)
     {
         if (ParallelWallMiss(pair, perpOffset) is string axisMiss)
         {
@@ -475,7 +486,7 @@ internal static class RoomLineMerger
         string? shiftMiss = ShiftMiss(pair.Frame, pair.Frame.Span, perpOffset - pair.Frame.PerpOffset, walls, gap)
             ?? ShiftMiss(pair.Item, pair.ItemSpan, perpOffset - pair.ItemPerpOffset, walls, gap);
         return shiftMiss is null
-            ? new Join(Build(pair, axis) with { WallGapMm = wallGapMm }, merge, string.Empty)
+            ? new Join(Build(pair, axis) with { WallGapMm = wallGapMm }, kind, string.Empty)
             : Join.Miss(shiftMiss);
     }
 
