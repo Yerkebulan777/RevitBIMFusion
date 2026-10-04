@@ -20,7 +20,7 @@ internal readonly record struct DimensionPlacementRequest(
 // Create только TryCreateDimension. Транзакция, политика и раскладка — у координатора.
 internal static class DimensionPlacement
 {
-    private sealed record PlacementCandidate(XYZ Direction, double Length, int RequestIndex)
+    private sealed record PlacementCandidate(XYZ Direction, int RequestIndex)
     {
         public List<PlanLineDimensioner.PickedFace> Faces { get; init; } = [];
 
@@ -111,7 +111,7 @@ internal static class DimensionPlacement
         {
             if (line.TryToLine(PlanDimensionSettings.CutZ) is Line geometry)
             {
-                Append(placements, requests, line, geometry, line.Length);
+                Append(placements, requests, line, geometry);
             }
         }
 
@@ -123,14 +123,12 @@ internal static class DimensionPlacement
         List<PlacementCandidate> placements,
         List<DimensionPlacementRequest> requests,
         DimLine line,
-        Line geometry,
-        double length)
+        Line geometry)
     {
         IReadOnlyList<long> bound = RoomLineDimensionIdCollector.CollectBoundElementIds(line);
         XYZ direction = geometry.Direction;
         placements.Add(new PlacementCandidate(
             new XYZ(direction.X, direction.Y, 0),
-            length,
             requests.Count));
         requests.Add(new DimensionPlacementRequest(
             geometry,
@@ -167,14 +165,18 @@ internal static class DimensionPlacement
         })];
 
     // Общая грань — у одной цепочки (ReferenceLedger). Факты — как у шага 12 Анализ, подписи — шириной рамки раскладки.
+    // Плотность — пик по окну ReferenceDensityWindowMm у своих граней (не отданных), как у DimLineScore.
     private static List<PlacementCandidate> WithOwners(DimensionTextLayoutSession layout, Batch batch, List<PlacementCandidate> candidates)
     {
-        LedgerOwner?[][] owners = ReferenceLedger.Assign([.. candidates.Select(candidate => Fact(layout, batch.Requests[candidate.RequestIndex], candidate))]);
+        ChainFact[] facts = [.. candidates.Select(candidate => Fact(layout, batch.Requests[candidate.RequestIndex], candidate))];
+        LedgerOwner?[][] owners = ReferenceLedger.Assign(facts);
         return [.. candidates.Select((candidate, i) => candidate with
         {
             Owners = owners[i],
             Gives = owners[i].Any(static owner => owner is not null),
-            Density = DimensionReferenceDensity.PerMetre(owners[i].Count(static owner => owner is null), UnitManager.FootToWholeMm(candidate.Length)),
+            Density = DimensionReferenceDensity.PeakPerMetre(
+                [.. facts[i].Witnesses.Where((_, k) => owners[i][k] is null).Select(static witness => witness.AlongMm)],
+                DimensionThresholds.ReferenceDensityWindowMm),
         })];
     }
 

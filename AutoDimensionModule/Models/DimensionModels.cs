@@ -50,7 +50,7 @@ internal sealed record DimLine(
     // Последний счёт: жадная склейка и выбор победителя. null — ещё не считали. В логе score=.
     internal DimLineScore? Score { get; init; }
 
-    // Плотность уникальных граней, грани на метр: среднее по длине. Считается вместе со Score. В логе refs/m=.
+    // Плотность граней, отрезки на метр: пик по окну ReferenceDensityWindowMm. Считается вместе со Score. В логе refs/m=.
     internal double ReferencesPerMetre { get; init; }
 
     // Коэффициент веса в счёте: у склейки — среднее родителей. null — коэффициент Weight.
@@ -179,15 +179,15 @@ internal sealed record DimLine(
     internal static long[] UnionDimensionElementIds(IReadOnlyList<DimLine> lines)
         => [.. lines.SelectMany(static line => line.DimensionElementIds).Distinct().OrderBy(static id => id)];
 
-    // references — грани, которые уйдут в NewDimension. Площадь и центр — по всем помещениям линии.
-    internal DimLine WithScore(int references)
+    // referenceAlongMm — положения вдоль линии граней, которые уйдут в NewDimension. Площадь и центр — по всем помещениям линии.
+    internal DimLine WithScore(IReadOnlyList<double> referenceAlongMm)
     {
         DimLineScore score = DimLineScore.Of(
             WeightShare ?? DimLineScore.WeightShare(Weight),
             ScoreGapMm,
             Rooms.Count == 0 ? null : Rooms.Min(static room => room.IsoperimetricAreaFtSq),
             Rooms.Count == 0 ? null : Rooms.Min(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
-            references,
+            DimensionReferenceDensity.PeakPerMetre(referenceAlongMm, DimensionThresholds.ReferenceDensityWindowMm),
             UnitManager.FootToWholeMm(Length));
         return this with { Score = score, ReferencesPerMetre = score.RefsPerMetre };
     }

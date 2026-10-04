@@ -139,8 +139,10 @@ internal static class DimensionThresholds
     public static double DimLineScoreTieShare { get; set; } = 0.05;
     // Плотность граней DimLineScore: лучший шаг между гранями. Такой шаг и реже — коэффициент 1, в 10 раз плотнее — 0.
     public static double ReferenceBestSpacingMm { get; set; } = 1500.0;
-    // 08: средний шаг граней не больше порога — линия плотная, жадная склейка её не берёт и такой не создаёт.
+    // 08: шаг граней в самом плотном окне не больше порога — линия плотная, жадная склейка её не берёт и такой не создаёт.
     public static double ReferenceCriticalSpacingMm { get; set; } = 150.0;
+    // Окно плотности граней: пик — самый плотный участок такой длины, не среднее по линии. Короче окна — все отрезки на окно.
+    public static double ReferenceDensityWindowMm { get; set; } = 1000.0;
     // 09: |Δperp| вложенной, нормали друг на друга. Разный вес — порог вдвое.
     public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
 

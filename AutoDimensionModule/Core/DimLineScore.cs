@@ -12,7 +12,7 @@ internal readonly record struct DimLineScore(
     double Gap,
     double Area,
     double Center,
-    int References,
+    double RefsPerMetre,
     double LengthMm,
     double Proximity = 0)
 {
@@ -26,35 +26,33 @@ internal readonly record struct DimLineScore(
     // Помещений нет — середина шкалы площади и центра.
     private const double NoRooms = 0.5;
     private const double WorstDensityFactor = 10;
-    // Короче метра — плотность как у метровой линии: короткая не становится плотной (Critical) и не выпадает из жадной склейки.
-    private const double MinDensityLengthMm = 1000;
 
     public double Density => DensityShare(RefsPerMetre);
 
     public double Total => Weight + Gap + Area + Center + Density + Proximity;
 
-    public double RefsPerMetre => DimensionReferenceDensity.PerMetre(References, Math.Max(LengthMm, MinDensityLengthMm));
-
-    // Шаг граней не больше ReferenceCriticalSpacingMm: линия уже плотная, жадная склейка её не трогает.
+    // RefsPerMetre — пик DimensionReferenceDensity: самое плотное окно ReferenceDensityWindowMm, не среднее по длине.
+    // Шаг граней в окне не больше ReferenceCriticalSpacingMm: линия уже плотная, жадная склейка её не трогает.
     public bool Critical => RefsPerMetre >= DimensionReferenceDensity.OfSpacing(DimensionThresholds.ReferenceCriticalSpacingMm);
 
     // int.MaxValue — стены по лучу нет.
     internal static int GapMm(int wallGapMm) => wallGapMm == int.MaxValue ? MissingWallGapMm : wallGapMm;
 
     // weight — коэффициент веса (у склейки — среднее родителей). minIsoFtSq и worstCenterShare — худшие по помещениям линии (наименьшая площадь, самый дальний центр), null — помещений нет.
+    // refsPerMetre — пик плотности граней (DimensionReferenceDensity.PeakPerMetre).
     internal static DimLineScore Of(
         double weight,
         int wallGapMm,
         double? minIsoFtSq,
         double? worstCenterShare,
-        int references,
+        double refsPerMetre,
         double lengthMm)
         => new(
             weight,
             Ramp(GapMm(wallGapMm), MinGapMm, MissingWallGapMm),
             minIsoFtSq is double iso ? AreaShare(iso) : NoRooms,
             worstCenterShare ?? NoRooms,
-            references,
+            refsPerMetre,
             lengthMm);
 
     // Расстояние от центра помещения до линии: 0 мм — 1, MaxCenterMm и дальше — 0.
