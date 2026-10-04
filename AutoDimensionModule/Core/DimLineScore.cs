@@ -4,9 +4,9 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// Счёт линии: сумма шести коэффициентов ∈ [0; 1], больше — лучше.
+// Счёт линии: сумма семи коэффициентов ∈ [0; 1], больше — лучше.
 // Жадная склейка выбирает соседа, выбор победителя — линию пары. Длина — только ничья выбора победителя.
-// Близость — у склейки пары; линия без пары имеет 0.
+// Близость и помещения — у склейки пары; линия без пары имеет 0.
 internal readonly record struct DimLineScore(
     double Weight,
     double Gap,
@@ -14,7 +14,8 @@ internal readonly record struct DimLineScore(
     double Center,
     double RefsPerMetre,
     double LengthMm,
-    double Proximity = 0)
+    double Proximity = 0,
+    double Rooms = 0)
 {
     internal const int MissingWallGapMm = 5000;
     private const double MinGapMm = 500;
@@ -29,7 +30,7 @@ internal readonly record struct DimLineScore(
 
     public double Density => DensityShare(RefsPerMetre);
 
-    public double Total => Weight + Gap + Area + Center + Density + Proximity;
+    public double Total => Weight + Gap + Area + Center + Density + Proximity + Rooms;
 
     // RefsPerMetre — пик DimensionReferenceDensity: самое плотное окно ReferenceDensityWindowMm, не среднее по длине.
     // Шаг граней в окне не больше ReferenceCriticalSpacingMm: линия уже плотная, жадная склейка её не трогает.
@@ -65,8 +66,12 @@ internal readonly record struct DimLineScore(
     // |Δperp| пары: 0 мм — 1, MaxPairGapMm и дальше — 0.
     internal static double ProximityShare(double gapMm) => 1 - Ramp(Math.Abs(gapMm), 0, MaxPairGapMm);
 
-    internal DimLineScore WithPair(double gapMm)
-        => this with { Proximity = ProximityShare(gapMm) };
+    // Пара: 0 — у любой линии нет помещения; 1 — общее; 0,5 — разные.
+    internal static double RoomsShare(bool leftHasRoom, bool rightHasRoom, bool sharesRoom)
+        => !leftHasRoom || !rightHasRoom ? 0 : sharesRoom ? 1 : 0.5;
+
+    internal DimLineScore WithPair(double gapMm, double rooms = 0)
+        => this with { Proximity = ProximityShare(gapMm), Rooms = rooms };
 
     // Плотность не больше лучшей (шаг ReferenceBestSpacingMm и реже, граней нет) — 1; в WorstDensityFactor раз плотнее — 0.
     private static double DensityShare(double refsPerMetre)
@@ -96,11 +101,11 @@ internal readonly record struct DimLineScore(
 
     private static bool Tied(double share) => Math.Abs(share) < DimensionThresholds.DimLineScoreTieShare;
 
-    // DIM.log: сумма и шесть коэффициентов.
+    // DIM.log: сумма и семь коэффициентов.
     public override string ToString()
         => Format(Total) + " (w" + Format(Weight) + " g" + Format(Gap) + " a" + Format(Area)
             + " c" + Format(Center) + " d" + Format(Density) + " p" + Format(Proximity)
-            + " ref/m " + Format(RefsPerMetre) + ")";
+            + " r" + Format(Rooms) + " ref/m " + Format(RefsPerMetre) + ")";
 
     internal static string Trace(int leftId, int rightId, string pass, DimLineScore left, DimLineScore right)
     {

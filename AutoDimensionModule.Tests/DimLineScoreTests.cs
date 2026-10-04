@@ -109,12 +109,22 @@ public class DimLineScoreTests
     public void ProximityRampsFromZeroTo1500(double gapMm, double expected) =>
         Assert.Equal(expected, DimLineScore.ProximityShare(gapMm), 9);
 
+    [Theory]
+    [InlineData(false, false, false, 0)]
+    [InlineData(true, false, false, 0)]
+    [InlineData(false, true, false, 0)]
+    [InlineData(true, true, false, 0.5)]
+    [InlineData(true, true, true, 1)]
+    public void RoomsShareByPairRooms(bool leftHasRoom, bool rightHasRoom, bool sharesRoom, double expected) =>
+        Assert.Equal(expected, DimLineScore.RoomsShare(leftHasRoom, rightHasRoom, sharesRoom));
+
     [Fact]
-    public void WithPairWritesProximityIntoTotal()
+    public void WithPairWritesProximityAndRoomsIntoTotal()
     {
-        DimLineScore paired = Base.WithPair(0);
+        DimLineScore paired = Base.WithPair(0, rooms: 1);
         Assert.Equal(1, paired.Proximity);
-        Assert.Equal(Base.Total + 1, paired.Total, 9);
+        Assert.Equal(1, paired.Rooms);
+        Assert.Equal(Base.Total + 2, paired.Total, 9);
     }
 
     [Fact]
@@ -142,6 +152,6 @@ public class DimLineScoreTests
     [Fact]
     public void TraceShowsVerdictSharesAndLength() =>
         Assert.Equal(
-            "#3>#8 winner 3.1 (w0.5 g0.6 a0.5 c0.5 d1 p0 ref/m 0.5) / 3 (w0.5 g0.5 a0.5 c0.5 d1 p0 ref/m 0.5) len 6000/3000",
+            "#3>#8 winner 3.1 (w0.5 g0.6 a0.5 c0.5 d1 p0 r0 ref/m 0.5) / 3 (w0.5 g0.5 a0.5 c0.5 d1 p0 r0 ref/m 0.5) len 6000/3000",
             DimLineScore.Trace(3, 8, "winner", Base with { Gap = 0.6, LengthMm = 6000 }, Base));
 }

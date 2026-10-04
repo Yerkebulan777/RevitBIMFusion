@@ -148,7 +148,8 @@ internal static class RoomLineMerger
     {
         MergeFrame pair = MergeFrame.Of(left, right);
         double gapMm = UnitManager.FootToWholeMm(Math.Abs(pair.ItemPerpOffset - pair.Frame.PerpOffset));
-        return joined with { Score = joined.Score!.Value.WithPair(gapMm) };
+        double rooms = DimLineScore.RoomsShare(left.Rooms.Count > 0, right.Rooms.Count > 0, SharesRoom(left, right));
+        return joined with { Score = joined.Score!.Value.WithPair(gapMm, rooms) };
     }
 
     // Line — склейка головы с Partner, уже со счётом. Reach — охват.
