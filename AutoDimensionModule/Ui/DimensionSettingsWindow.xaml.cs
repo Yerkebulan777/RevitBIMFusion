@@ -256,6 +256,14 @@ public partial class DimensionSettingsWindow : Window
             return;
         }
 
+        var horizontal = ComboHorizontal.SelectedItem as DimensionType;
+        var vertical = ComboVertical.SelectedItem as DimensionType;
+        if (ComboHorizontal.IsEnabled && (horizontal is null || vertical is null))
+        {
+            _ = MessageBox.Show(this, "Выберите типы горизонтальных и вертикальных размеров.", Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
         settings.Steps.Clear();
         foreach (StepRow step in _steps)
@@ -284,12 +292,9 @@ public partial class DimensionSettingsWindow : Window
             return;
         }
 
-        if (ComboHorizontal.IsEnabled
-            && (ComboHorizontal.SelectedItem is not DimensionType horizontal
-                || ComboVertical.SelectedItem is not DimensionType vertical
-                || !PlanDimensionTypePreferences.TrySave(
-                    PlanDimensionTypePreferences.FilePath,
-                    new PlanDimensionTypeNames(horizontal.Name, vertical.Name))))
+        if (horizontal is not null
+            && vertical is not null
+            && !PlanDimensionTypePreferences.TrySave(PlanDimensionTypePreferences.FilePath, new PlanDimensionTypeNames(horizontal.Name, vertical.Name)))
         {
             _ = MessageBox.Show(this, "Не удалось записать типы размеров:\n" + PlanDimensionTypePreferences.FilePath, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
             return;

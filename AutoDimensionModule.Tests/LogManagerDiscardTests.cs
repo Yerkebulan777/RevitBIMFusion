@@ -40,6 +40,13 @@ public class LogManagerDiscardTests
             {
                 File.Delete(expected);
             }
+
+            // Папка теста лежит в настоящих Documents\RevitBIMFusion\Logs: пустую не оставлять.
+            string folder = Path.GetDirectoryName(expected)!;
+            if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
+            {
+                Directory.Delete(folder);
+            }
         }
     }
 

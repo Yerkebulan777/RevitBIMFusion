@@ -89,7 +89,7 @@ public class DimLineScoreTests
     }
 
     [Fact]
-    public void TotalSumsFiveShares() =>
+    public void TotalSumsAllSharesWithoutPair() =>
         Assert.Equal(0.5 * 4 + 1, Base.Total, 9);
 
     [Fact]

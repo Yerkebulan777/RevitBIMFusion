@@ -31,9 +31,10 @@ internal static class PerimeterElementFinder
         }
 
         GridFloodFill grid = BuildGrid(footprints, GridCellSize, cutZ);
-        (HashSet<ElementId> candidates, Dictionary<ElementId, int> wallOutsideSides) = CollectFloodCandidates(footprints, grid);
-        ExpandFacadePack(footprints, candidates, wallOutsideSides, cutZ);
-        IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, candidates, wallOutsideSides, grid, cutZ);
+        HashSet<ElementId> candidates = CollectFloodCandidates(footprints, grid);
+        IReadOnlyList<PerimeterFacadePack.Capsule> capsules = ToCapsules(footprints, cutZ);
+        ExpandFacadePack(capsules, candidates);
+        IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, capsules, candidates, grid, cutZ);
         IReadOnlyList<WallContourSourceSegment> columnAxisSegments = CollectColumnAxisSegments(elements, candidates, cutZ);
 
         // Merge коллинеарных участков перенесён в PerimeterContour — здесь только сырые оси.
@@ -98,9 +99,7 @@ internal static class PerimeterElementFinder
         return grid;
     }
 
-    private static (HashSet<ElementId> Candidates, Dictionary<ElementId, int> WallOutsideSides) CollectFloodCandidates(
-        IReadOnlyList<Footprint> footprints,
-        GridFloodFill grid)
+    private static HashSet<ElementId> CollectFloodCandidates(IReadOnlyList<Footprint> footprints, GridFloodFill grid)
     {
         var candidates = new HashSet<ElementId>();
         var evidence = new Dictionary<ElementId, (double Plus, double Minus, double Axis)>();
@@ -137,45 +136,25 @@ internal static class PerimeterElementFinder
                 total.Axis + axis);
         }
 
-        var wallOutsideSides = new Dictionary<ElementId, int>();
-
         foreach (KeyValuePair<ElementId, (double Plus, double Minus, double Axis)> pair in evidence)
         {
             (double plus, double minus, double axis) = pair.Value;
-            bool plusExposed = IsExposedEnough(plus, axis);
-            bool minusExposed = IsExposedEnough(minus, axis);
-
-            if (plusExposed || minusExposed)
+            if (IsExposedEnough(plus, axis) || IsExposedEnough(minus, axis))
             {
                 _ = candidates.Add(pair.Key);
-                wallOutsideSides[pair.Key] = plus >= minus ? 1 : -1;
             }
         }
 
-        return (candidates, wallOutsideSides);
+        return candidates;
     }
 
     // Несущая и обшивка: flood видит только наружную кожу; до N слоёв по касанию капсул.
-    private static void ExpandFacadePack(
-        IReadOnlyList<Footprint> footprints,
-        HashSet<ElementId> candidates,
-        Dictionary<ElementId, int> wallOutsideSides,
-        double cutZ)
+    private static void ExpandFacadePack(IReadOnlyList<PerimeterFacadePack.Capsule> capsules, HashSet<ElementId> candidates)
     {
         HashSet<long> exposedRaw = [.. candidates.Select(ElementIdHelper.GetRaw)];
-        foreach ((long id, long exposedId) in PerimeterFacadePack.CollectTouching(
-                     ToCapsules(footprints, cutZ),
-                     exposedRaw,
-                     GridCellSize))
+        foreach ((long id, _) in PerimeterFacadePack.CollectTouching(capsules, exposedRaw, GridCellSize))
         {
-            ElementId elementId = ElementIdHelper.Create(id);
-            if (!candidates.Add(elementId))
-            {
-                continue;
-            }
-
-            ElementId seedId = ElementIdHelper.Create(exposedId);
-            wallOutsideSides[elementId] = wallOutsideSides.TryGetValue(seedId, out int side) ? side : 1;
+            _ = candidates.Add(ElementIdHelper.Create(id));
         }
     }
 
@@ -219,18 +198,14 @@ internal static class PerimeterElementFinder
 
     private static bool IsExposedEnough(double outside, double extent) => outside >= Math.Min(MinFacadeLength, extent);
 
-    private static IReadOnlyList<WallContourSourceSegment> CollectWallContourSegments(IReadOnlyList<Footprint> footprints, HashSet<ElementId> perimeterIds, IReadOnlyDictionary<ElementId, int> wallOutsideSides, GridFloodFill grid, double cutZ)
+    private static IReadOnlyList<WallContourSourceSegment> CollectWallContourSegments(IReadOnlyList<Footprint> footprints, IReadOnlyList<PerimeterFacadePack.Capsule> capsules, HashSet<ElementId> perimeterIds, GridFloodFill grid, double cutZ)
     {
         var segments = new List<WallContourSourceSegment>();
-        IReadOnlyList<PerimeterFacadePack.Capsule> capsules = ToCapsules(footprints, cutZ);
-
         HashSet<long> packRaw = [.. perimeterIds.Select(ElementIdHelper.GetRaw)];
 
         foreach (Footprint footprint in footprints)
         {
-            if (footprint.Element is not Wall
-                || !perimeterIds.Contains(footprint.Element.Id)
-                || !wallOutsideSides.ContainsKey(footprint.Element.Id))
+            if (footprint.Element is not Wall || !perimeterIds.Contains(footprint.Element.Id))
             {
                 continue;
             }

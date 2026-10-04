@@ -3,7 +3,7 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-public sealed class IfcProbeSplitTests
+public sealed class FinishProbePieceCountTests
 {
     [Theory]
     [InlineData(2210, 1000, 2)]

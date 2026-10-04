@@ -4,8 +4,12 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-public class AppLoggerTests
+public sealed class AppLoggerTests : IDisposable
 {
+    private readonly TempDirectory _temp = new();
+
+    public void Dispose() => _temp.Dispose();
+
     [Theory]
     [InlineData(LogLevel.Information)]
     [InlineData(LogLevel.Warning)]
@@ -26,10 +30,5 @@ public class AppLoggerTests
         Assert.True(logger.HadError);
     }
 
-    private static string TempLogPath()
-    {
-        string dir = Path.Combine(Path.GetTempPath(), $"RBF-LogTests-{Guid.NewGuid():N}");
-        _ = Directory.CreateDirectory(dir);
-        return Path.Combine(dir, "task.log");
-    }
+    private string TempLogPath() => Path.Combine(_temp.Create(), "task.log");
 }

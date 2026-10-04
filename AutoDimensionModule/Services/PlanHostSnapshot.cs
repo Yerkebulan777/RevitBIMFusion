@@ -177,7 +177,8 @@ internal sealed class PlanHostSnapshot
         var spans = new List<(double A, double B)>();
         double minUp = double.PositiveInfinity;
         double maxUp = double.NegativeInfinity;
-        using GeometryElement? geometry = wall.get_Geometry(new Options());
+        using var options = new Options();
+        using GeometryElement? geometry = wall.get_Geometry(options);
         foreach (Solid solid in geometry?.OfType<Solid>() ?? [])
         {
             foreach (Face face in solid.Faces)

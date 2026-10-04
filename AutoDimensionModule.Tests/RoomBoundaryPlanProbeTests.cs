@@ -30,12 +30,13 @@ public class RoomBoundaryPlanProbeTests
     }
 
     [Fact]
-    public void PerpendicularWallMatches()
+    public void PerpendicularWallReportsDistanceToItsAxis()
     {
         RoomBoundaryPlanProbe.ProbeSquare probe = Probe(new XYZ(1, 0, 0));
-        RoomBoundaryPlanProbe.WallAxis wall = Wall(0, -1, 0, 1);
+        RoomBoundaryPlanProbe.WallAxis wall = Wall(0.4, -1, 0.4, 1);
 
-        Assert.True(RoomBoundaryPlanProbe.TryWallDistance(probe, wall, out _));
+        Assert.True(RoomBoundaryPlanProbe.TryWallDistance(probe, wall, out double distance));
+        Assert.Equal(0.4, distance, 6);
     }
 
     [Fact]

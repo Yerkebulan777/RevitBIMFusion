@@ -97,10 +97,11 @@ internal static class RoomBoundaryFilter
         int lineIndex,
         int[] unshared)
     {
-        List<int> siblings = Shared(byBoundaryElement, line, lineIndex);
+        SortedSet<int> seen = Shared(byBoundaryElement, line, lineIndex);
+        List<int> siblings = [.. seen];
         foreach (int other in unshared)
         {
-            if (!siblings.Contains(other))
+            if (seen.Add(other))
             {
                 siblings.Add(other);
             }
@@ -114,9 +115,12 @@ internal static class RoomBoundaryFilter
     {
         double perpMax = UnitManager.MmToFoot(DimensionThresholds.OppositeUnsharedPerpMm);
         var near = new List<int>[facts.Length];
+        // До прохода Id не меняются: множество каждой линии строится один раз, а не на каждую пару.
+        var ids = new HashSet<ElementId>[facts.Length];
         for (int index = 0; index < facts.Length; index++)
         {
             near[index] = [];
+            ids[index] = facts[index].Line.BoundaryElementIds;
         }
 
         for (int index = 0; index < facts.Length; index++)
@@ -125,7 +129,7 @@ internal static class RoomBoundaryFilter
             for (int other = index + 1; other < facts.Length; other++)
             {
                 DimLine sibling = facts[other].Line;
-                if (SharesBoundaryElement(line, sibling)
+                if (ids[index].Overlaps(ids[other])
                     || !RoomLineMerger.MergeFrame.Of(line, sibling).OppositeShiftWithin(perpMax))
                 {
                     continue;
@@ -139,21 +143,7 @@ internal static class RoomBoundaryFilter
         return [.. near.Select(static list => list.ToArray())];
     }
 
-    private static bool SharesBoundaryElement(DimLine line, DimLine other)
-    {
-        HashSet<ElementId> ids = line.BoundaryElementIds;
-        foreach (ElementId id in other.BoundaryElementIds)
-        {
-            if (ids.Contains(id))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static List<int> Shared(
+    private static SortedSet<int> Shared(
         Dictionary<ElementId, List<int>> byBoundaryElement,
         DimLine line,
         int lineIndex)
@@ -175,13 +165,13 @@ internal static class RoomBoundaryFilter
             }
         }
 
-        return [.. siblings];
+        return siblings;
     }
 
     private static bool IsOppositePair(DimLine line, DimLine other)
     {
         double perpMm = BoundaryWeightExtensions.JoinPerpMm(
-            SharesBoundaryElement(line, other)
+            line.BoundaryElementIds.Overlaps(other.BoundaryElementIds)
                 ? DimensionThresholds.FilterPairMaxPerpMm
                 : DimensionThresholds.OppositeUnsharedPerpMm,
             line.Weight,

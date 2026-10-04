@@ -58,12 +58,15 @@ public sealed class DimensionTextOffsetTests
         var role = new LabelRole(LabelKind.LineShort, AlongDirection.Both);
         var original = LabelCandidates.Build(label, role);
         var shifted = LabelCandidates.Build(label with { TextOffset = 0.4 }, role);
+        Assert.NotEmpty(original);
         Assert.Equal(original.Count, shifted.Count);
         for (int i = 0; i < original.Count; i++)
         {
             Assert.Equal(original[i].Position, shifted[i].Position);
             Assert.Equal(original[i].End, shifted[i].End);
             Assert.Equal(original[i].Elbow, shifted[i].Elbow);
+            Assert.Equal(original[i].Box.MinX, shifted[i].Box.MinX, 9);
+            Assert.Equal(original[i].Box.MaxX, shifted[i].Box.MaxX, 9);
             Assert.Equal(original[i].Box.MinY + 0.4, shifted[i].Box.MinY, 9);
             Assert.Equal(original[i].Box.MaxY + 0.4, shifted[i].Box.MaxY, 9);
         }

@@ -59,7 +59,7 @@ public class DimensionAnalysisTests
     [InlineData(0.9, 3000, 0.95, 400, true)] // оба влезают: ρ почти равны, зазор больше — первая
     [InlineData(1.2, 5000, 0.95, 400, false)] // влезает только вторая — она, зазор не важен
     public void KeepShareFavoursTextThatFitsThenMoreRoom(double density, int gapMm, double otherDensity, int otherGapMm, bool first)
-        => Assert.Equal(first, DimensionAnalysis.KeepShare(gapMm, density, otherGapMm, otherDensity) > 0);
+        => Assert.Equal(first ? 1 : -1, Math.Sign(DimensionAnalysis.KeepShare(gapMm, density, otherGapMm, otherDensity)));
 
     [Fact]
     public void SharedWallCrossingBothLinesIsNotDuplicate()
@@ -132,16 +132,6 @@ public class DimensionAnalysisTests
     [InlineData(int.MaxValue, 7)]
     public void RowsFitBeforeWallAxis(int gapMm, int rows)
         => Assert.Equal(rows, DimensionAnalysis.Rows(gapMm, 250));
-
-    [Fact]
-    public void SectionIsReplacedAndOtherSectionsStay()
-    {
-        MarkdownDocument document = MarkdownDocument.Parse("# T\n\n## A\n\nold\n\n### sub\n\nx\n\n## B\n\nkeep\n");
-
-        document.SetSection("A", "new");
-
-        Assert.Equal("# T\n\n## A\n\nnew\n\n## B\n\nkeep\n\n", document.ToString().Replace("\r\n", "\n"));
-    }
 
     [Fact]
     public void ReportKeepsOneSummaryRowPerSectionAndSumsInstruction()

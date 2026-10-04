@@ -5,8 +5,12 @@ using Xunit;
 namespace AutoDimensionModule.Tests;
 
 // Apply не вызывается: он пишет в общие статические пороги, а тесты идут параллельно.
-public sealed class DimensionAlgorithmSettingsTests
+public sealed class DimensionAlgorithmSettingsTests : IDisposable
 {
+    private readonly TempDirectory _temp = new();
+
+    public void Dispose() => _temp.Dispose();
+
     [Fact]
     public void DefaultOrderRunsCrossMergeThenWinnerThenExtend()
     {
@@ -41,7 +45,7 @@ public sealed class DimensionAlgorithmSettingsTests
     [Fact]
     public void SaveThenLoadRoundtripsOrderEnabledAndValues()
     {
-        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
         int planStart = settings.Steps.FindIndex(static state => !DimensionSettingsCatalog.IsRoomStep(state.Step));
         settings.Steps.Reverse(planStart, settings.Steps.Count - planStart);
@@ -82,7 +86,7 @@ public sealed class DimensionAlgorithmSettingsTests
     [Fact]
     public void SaveWritesOnlyChangedThresholds()
     {
-        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
         settings.Values[nameof(DimensionThresholds.PerimeterOffsetMm)] = 12;
 
@@ -98,7 +102,7 @@ public sealed class DimensionAlgorithmSettingsTests
     [Fact]
     public void SaveThenLoadRoundtripsLayerAndRoomVisibility()
     {
-        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
         settings.Shown[DimStep.Contour] = true;
         settings.Shown[DimStep.Dimensions] = false;
@@ -119,7 +123,7 @@ public sealed class DimensionAlgorithmSettingsTests
     [Fact]
     public void LoadSkipsUnknownInvalidAndFixedEntries()
     {
-        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
         File.WriteAllText(path, """
             <AutoDimensionAlgorithm>
               <Steps>
@@ -158,7 +162,7 @@ public sealed class DimensionAlgorithmSettingsTests
     [Fact]
     public void LoadSplitsSavedExtendAndOffsetIntoTheirGroups()
     {
-        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
         File.WriteAllText(path, """
             <AutoDimensionAlgorithm>
               <Steps>
@@ -182,7 +186,7 @@ public sealed class DimensionAlgorithmSettingsTests
     [Fact]
     public void LoadKeepsExtendBeforeCrossMerge()
     {
-        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
         File.WriteAllText(path, """
             <AutoDimensionAlgorithm>
               <Steps Order="2">
@@ -209,7 +213,7 @@ public sealed class DimensionAlgorithmSettingsTests
     [InlineData(" Order=\"1\"")]
     public void LoadKeepsOppositeWhereTheFilePutsIt(string orderAttribute)
     {
-        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
         File.WriteAllText(path, $"""
             <AutoDimensionAlgorithm>
               <Steps{orderAttribute}>
@@ -234,7 +238,7 @@ public sealed class DimensionAlgorithmSettingsTests
     [Fact]
     public void LoadKeepsExtendBeforeTheEnd()
     {
-        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
         File.WriteAllText(path, """
             <AutoDimensionAlgorithm>
               <Steps>
@@ -260,7 +264,7 @@ public sealed class DimensionAlgorithmSettingsTests
     [Fact]
     public void LoadDropsRetiredNestedAndContinue()
     {
-        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
         File.WriteAllText(path, """
             <AutoDimensionAlgorithm>
               <Steps>
@@ -286,7 +290,7 @@ public sealed class DimensionAlgorithmSettingsTests
     [Fact]
     public void LoadKeepsSavedExtendBeforeWinner()
     {
-        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
         int winner = settings.Steps.FindIndex(static state => state.Step == DimStep.Winner);
         settings.Steps.Reverse(winner, 2);
@@ -300,7 +304,7 @@ public sealed class DimensionAlgorithmSettingsTests
     [Fact]
     public void LoadKeepsWeightEnabledWhenLegacyGapIsOff()
     {
-        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
         File.WriteAllText(path, """
             <AutoDimensionAlgorithm>
               <Steps>
@@ -325,7 +329,7 @@ public sealed class DimensionAlgorithmSettingsTests
     [Fact]
     public void LoadKeepsSavedOppositeBeforeCrossMerge()
     {
-        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimensionAlgorithm.xml");
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
         int cross = settings.Steps.FindIndex(static state => state.Step == DimStep.CrossMerge);
         settings.Steps.Reverse(cross, 2);
@@ -339,7 +343,7 @@ public sealed class DimensionAlgorithmSettingsTests
     [Fact]
     public void LoadReturnsDefaultsForMissingOrCorruptFile()
     {
-        string directory = CreateTemporaryDirectory();
+        string directory = _temp.Create();
         string corrupt = Path.Combine(directory, "corrupt.xml");
         File.WriteAllText(corrupt, "<not-xml");
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
@@ -379,12 +383,5 @@ public sealed class DimensionAlgorithmSettingsTests
         Assert.IsType<int>(boxed);
         Assert.Equal(3, boxed);
         Assert.IsType<double>(DimensionAlgorithmSettings.TypedValue(typeof(double), 2.6));
-    }
-
-    private static string CreateTemporaryDirectory()
-    {
-        string directory = Path.Combine(Path.GetTempPath(), $"RBF-DimAlgo-{Guid.NewGuid():N}");
-        _ = Directory.CreateDirectory(directory);
-        return directory;
     }
 }

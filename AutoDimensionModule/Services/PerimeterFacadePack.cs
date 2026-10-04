@@ -26,11 +26,12 @@ internal static class PerimeterFacadePack
         var pack = new HashSet<long>(exposedIds);
         var depth = new Dictionary<long, int>(exposedIds.Count);
         var queue = new Queue<long>(exposedIds.Count);
+        ILookup<long, Capsule> byId = capsules.ToLookup(static capsule => capsule.Id);
 
         foreach (long exposedId in exposedIds)
         {
             depth[exposedId] = 1;
-            if (IsColumnOnly(exposedId, capsules) || IsBearing(exposedId, capsules))
+            if (IsColumnOnly(byId[exposedId]) || IsBearing(byId[exposedId]))
             {
                 continue;
             }
@@ -46,16 +47,13 @@ internal static class PerimeterFacadePack
                 continue;
             }
 
+            IEnumerable<Capsule> seeds = byId[seedId];
             foreach (Capsule candidate in capsules)
             {
                 if (candidate.Length <= ParallelEpsilon
                     || candidate.IsColumn
-                    || pack.Contains(candidate.Id))
-                {
-                    continue;
-                }
-
-                if (!capsules.Any(seed => seed.Id == seedId && Touches(candidate, seed, cellSize)))
+                    || pack.Contains(candidate.Id)
+                    || !seeds.Any(seed => Touches(candidate, seed, cellSize)))
                 {
                     continue;
                 }
@@ -63,7 +61,7 @@ internal static class PerimeterFacadePack
                 _ = pack.Add(candidate.Id);
                 depth[candidate.Id] = depth[seedId] + 1;
                 added.Add((candidate.Id, seedId));
-                if (!IsBearing(candidate.Id, capsules))
+                if (!IsBearing(byId[candidate.Id]))
                 {
                     queue.Enqueue(candidate.Id);
                 }
@@ -144,14 +142,25 @@ internal static class PerimeterFacadePack
     }
 
     // Толстая стена пакет вглубь не распространяет: за ней — внутренние стены.
-    private static bool IsBearing(long id, IReadOnlyList<Capsule> capsules)
-        => capsules.Any(capsule => capsule.Id == id
-            && !capsule.IsColumn
-            && DimensionThresholds.IsBearingWallWidth(capsule.HalfWidth * 2));
+    // parts — все капсулы одного элемента.
+    private static bool IsBearing(IEnumerable<Capsule> parts)
+        => parts.Any(static capsule => !capsule.IsColumn && DimensionThresholds.IsBearingWallWidth(capsule.HalfWidth * 2));
 
-    private static bool IsColumnOnly(long id, IReadOnlyList<Capsule> capsules)
-        => capsules.Any(capsule => capsule.Id == id)
-            && capsules.All(capsule => capsule.Id != id || capsule.IsColumn);
+    private static bool IsColumnOnly(IEnumerable<Capsule> parts)
+    {
+        bool any = false;
+        foreach (Capsule capsule in parts)
+        {
+            if (!capsule.IsColumn)
+            {
+                return false;
+            }
+
+            any = true;
+        }
+
+        return any;
+    }
 
     private static bool Touches(Capsule candidate, Capsule seed, double cellSize)
     {

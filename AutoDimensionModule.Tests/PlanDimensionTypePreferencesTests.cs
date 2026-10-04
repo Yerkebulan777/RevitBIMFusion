@@ -4,19 +4,23 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-public sealed class PlanDimensionTypePreferencesTests
+public sealed class PlanDimensionTypePreferencesTests : IDisposable
 {
+    private readonly TempDirectory _temp = new();
+
+    public void Dispose() => _temp.Dispose();
+
     [Fact]
     public void TryLoadReturnsNullWhenFileIsMissing()
     {
-        string path = Path.Combine(CreateTemporaryDirectory(), "missing.xml");
+        string path = Path.Combine(_temp.Create(), "missing.xml");
         Assert.Null(PlanDimensionTypePreferences.TryLoad(path));
     }
 
     [Fact]
     public void SaveThenLoadRoundtripsTypeNames()
     {
-        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimension.xml");
+        string path = Path.Combine(_temp.Create(), "AutoDimension.xml");
         var names = new PlanDimensionTypeNames("H-Linear", "V-Linear");
 
         Assert.True(PlanDimensionTypePreferences.TrySave(path, names));
@@ -30,7 +34,7 @@ public sealed class PlanDimensionTypePreferencesTests
     [Fact]
     public void TryLoadReturnsNullWhenXmlIsCorrupt()
     {
-        string directory = CreateTemporaryDirectory();
+        string directory = _temp.Create();
         string path = Path.Combine(directory, "AutoDimension.xml");
         File.WriteAllText(path, "<not-xml");
 
@@ -56,19 +60,12 @@ public sealed class PlanDimensionTypePreferencesTests
     [Fact]
     public void SavedXmlUsesExpectedElementNames()
     {
-        string path = Path.Combine(CreateTemporaryDirectory(), "AutoDimension.xml");
+        string path = Path.Combine(_temp.Create(), "AutoDimension.xml");
         Assert.True(PlanDimensionTypePreferences.TrySave(path, new PlanDimensionTypeNames("Hor", "Ver")));
 
         XDocument document = XDocument.Load(path);
         Assert.Equal("AutoDimension", document.Root?.Name.LocalName);
         Assert.Equal("Hor", document.Root?.Element("HorizontalType")?.Value);
         Assert.Equal("Ver", document.Root?.Element("VerticalType")?.Value);
-    }
-
-    private static string CreateTemporaryDirectory()
-    {
-        string directory = Path.Combine(Path.GetTempPath(), $"RBF-DimPref-{Guid.NewGuid():N}");
-        _ = Directory.CreateDirectory(directory);
-        return directory;
     }
 }

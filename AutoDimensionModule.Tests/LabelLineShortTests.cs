@@ -24,8 +24,12 @@ public sealed class LabelLineShortTests
         LabelRole[] roles = LabelClassifier.Classify(labels);
         Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Negative), roles[0]);
         Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Positive), roles[1]);
-        Assert.All(OnLine(LabelCandidates.Build(labels[0], roles[0])), candidate => Assert.True(candidate.AlongShift < 0));
-        Assert.All(OnLine(LabelCandidates.Build(labels[1], roles[1])), candidate => Assert.True(candidate.AlongShift > 0));
+        List<LabelCandidate> first = OnLine(LabelCandidates.Build(labels[0], roles[0]));
+        List<LabelCandidate> last = OnLine(LabelCandidates.Build(labels[1], roles[1]));
+        Assert.NotEmpty(first);
+        Assert.NotEmpty(last);
+        Assert.All(first, candidate => Assert.True(candidate.AlongShift < 0));
+        Assert.All(last, candidate => Assert.True(candidate.AlongShift > 0));
     }
 
     [Fact]
@@ -106,6 +110,7 @@ public sealed class LabelLineShortTests
         LabelLayoutResult result = LabelBatchLayout.Run([label], [[LabelQuad.FromBox(wall)]]);
         LabelTrace trace = result.Traces![0];
         Assert.True(trace.ByObstacle > 0);
+        Assert.NotEmpty(trace.Rejected);
         Assert.All(trace.Rejected, item => Assert.Equal(-1, item.Blocker));
     }
 

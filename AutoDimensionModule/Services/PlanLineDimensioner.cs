@@ -39,6 +39,19 @@ internal static class PlanLineDimensioner
         private readonly Options _options = new() { ComputeReferences = true, DetailLevel = ViewDetailLevel.Fine };
         private readonly Dictionary<ElementId, IReadOnlyList<CachedFace>> _sideFaces = [];
         private readonly Dictionary<ElementId, IReadOnlyList<CachedFace>> _solidFaces = [];
+        private readonly Dictionary<ElementId, Reference?> _gridReferences = [];
+
+        // Ось вида читается один раз за прогон: счёт граней в склейке и выборе победителя спрашивает её на каждую пару.
+        internal Reference? GridReference(Grid grid, View view)
+        {
+            if (!_gridReferences.TryGetValue(grid.Id, out Reference? reference))
+            {
+                reference = ReadGridReference(grid, view);
+                _gridReferences[grid.Id] = reference;
+            }
+
+            return reference;
+        }
 
         internal IReadOnlyList<CachedFace> SideFaces(Wall wall)
         {
@@ -186,7 +199,7 @@ internal static class PlanLineDimensioner
 
         if (element is Grid grid)
         {
-            return AppendGrid(grid, line, view, faces) ? null : "grid";
+            return AppendGrid(grid, line, view, cache, faces) ? null : "grid";
         }
 
         return "skip";
@@ -262,6 +275,7 @@ internal static class PlanLineDimensioner
 
             if (HasNonPositiveValue(created))
             {
+                failureLogger?.LogInformation("NewDimension on {Count} references has a non-positive segment, rolled back", references.Count);
                 return null;
             }
 
@@ -353,13 +367,14 @@ internal static class PlanLineDimensioner
         Grid grid,
         Line line,
         View view,
+        GeometryCache cache,
         List<(PickedFace Face, DimensionFacePick Pick)> faces)
     {
         if (grid.Curve is not Line axis
             || !axis.IsBound
             || line.Direction.IsZeroLength()
             || LineDimensionWitness.Classify(line.Direction, axis.Direction) != LineDimensionWitnessKind.Crossing
-            || !TryGridReference(grid, view, out Reference reference))
+            || cache.GridReference(grid, view) is not Reference reference)
         {
             return false;
         }
@@ -386,9 +401,8 @@ internal static class PlanLineDimensioner
         return true;
     }
 
-    private static bool TryGridReference(Grid grid, View view, out Reference reference)
+    private static Reference? ReadGridReference(Grid grid, View view)
     {
-        reference = null!;
         using Options options = new()
         {
             ComputeReferences = true,
@@ -401,26 +415,26 @@ internal static class PlanLineDimensioner
         {
             geometry = grid.get_Geometry(options);
         }
-        catch (Autodesk.Revit.Exceptions.ApplicationException)
+        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            return false;
+            _logger.LogWarning(ex, "Grid {GridId}: geometry unavailable, axis skipped as witness", grid.Id);
+            return null;
         }
 
         if (geometry is null)
         {
-            return false;
+            return null;
         }
 
         foreach (GeometryObject geometryObject in geometry)
         {
             if (geometryObject is Line { Reference: { } lineReference })
             {
-                reference = lineReference;
-                return true;
+                return lineReference;
             }
         }
 
-        return false;
+        return null;
     }
 
     private static void AppendWallFaces(
@@ -552,8 +566,9 @@ internal static class PlanLineDimensioner
                 result.AddRange(HostObjectUtils.GetSideFaces(wall, layer)?.OfType<Reference>() ?? []);
             }
         }
-        catch (Autodesk.Revit.Exceptions.ApplicationException)
+        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
+            _logger.LogWarning(ex, "Wall {WallId}: side faces read partially ({Count})", wall.Id, result.Count);
         }
 
         return result;
