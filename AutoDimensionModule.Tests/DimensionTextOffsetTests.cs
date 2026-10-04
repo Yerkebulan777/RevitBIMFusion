@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
+using RevitUtils.Helpers;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -15,8 +16,8 @@ public sealed class DimensionTextOffsetTests
     [InlineData(100, 0, -1)]
     public void TypeOffsetRaisesBothBoxesWithoutMovingDragPoint(int scale, double x, double y)
     {
-        double height = LabelLayoutConfig.SheetMmToModelFt(2.5, scale);
-        double offset = LabelLayoutConfig.SheetMmToModelFt(0.8, scale);
+        double height = UnitManager.MmToFoot(2.5 * scale);
+        double offset = UnitManager.MmToFoot(0.8 * scale);
         var metrics = new TextGlyphMetrics(3, height) { TextOffset = offset };
         var point = new XYZ(10, 20, 0);
         TextOutline outline = metrics.CreateProxyOutline(point, new XYZ(x, y, 0));

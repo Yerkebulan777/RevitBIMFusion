@@ -13,7 +13,7 @@ internal static class PerimeterEdgeOuterFace
     private const double Tolerance = 1e-9;
 
     // Общая угловая точка после round-trip.
-    private const double CornerJoinTolerance = DimensionThresholds.CornerJoinMm / 304.8;
+    private static double CornerJoinTolerance => UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
 
     // Знак решается большинством.
     private const int MaxOutwardSamples = 16;

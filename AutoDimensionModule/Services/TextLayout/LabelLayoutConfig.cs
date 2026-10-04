@@ -32,7 +32,7 @@ internal static class LabelLayoutConfig
     internal const double ApplyToleranceFt = 1e-4;
 
     // Длины ближе CornerJoinMm показывают одно значение.
-    internal const double SameValueToleranceFt = DimensionThresholds.CornerJoinMm / 304.8;
+    internal static double SameValueToleranceFt => UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
 
     internal static double SpatialCellSize(double labelHeight) => labelHeight * SpatialCellHeightFactor;
 
@@ -40,8 +40,6 @@ internal static class LabelLayoutConfig
     internal const int MaxRows = 7;
     internal const int RaisedAlongSteps = 5;
     internal const int MaxCandidatesPerLabel = 96;
-
-    internal static double SheetMmToModelFt(double sheetMm, int viewScale) => UnitManager.MmToFoot(sheetMm * viewScale);
 
     internal static double DefaultAlongPitch(double proxyWidth) => proxyWidth * AlongPitchWidthFactor;
 

@@ -1,5 +1,6 @@
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
+using RevitUtils.Helpers;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -148,7 +149,7 @@ public sealed class LabelLayoutMetricsTests
     [InlineData(100, 5)]
     public void DefaultPitchesAreHalfWidthAlongAndOneAndHalfHeightAcross(int viewScale, double textSizeMm)
     {
-        double glyphHeight = LabelLayoutConfig.SheetMmToModelFt(textSizeMm, viewScale);
+        double glyphHeight = UnitManager.MmToFoot(textSizeMm * viewScale);
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight);
         var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height);
         var origin = new LabelPoint(0, 0);

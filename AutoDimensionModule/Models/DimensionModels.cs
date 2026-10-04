@@ -116,13 +116,6 @@ internal sealed record DimLine(
     // Скалярное произведение < 0. Ноль и совпадение — не пара.
     internal bool ShiftOpposes(DimLine other) => ShiftNormal.DotProduct(other.ShiftNormal) < 0;
 
-    // |Δperp| в базисе frame, целые мм. Рама задаёт, кто проецируется.
-    internal double PerpGapMm(DimLine frame)
-    {
-        (_, _, double projected) = ProjectInto(frame);
-        return UnitManager.FootToWholeMm(Math.Abs(projected - frame.PerpOffset));
-    }
-
     // Один раз. Дальше проверка от оси стены читает числа, список стен не обходит.
     internal DimLine WithWallAxis(IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {

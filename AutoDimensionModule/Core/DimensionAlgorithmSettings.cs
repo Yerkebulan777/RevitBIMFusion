@@ -137,7 +137,7 @@ internal sealed class DimensionAlgorithmSettings
 
     public bool TrySave(string path)
     {
-        var steps = new XElement("Steps", new XAttribute("Order", StepOrderVersion));
+        var steps = new XElement("Steps");
         foreach (DimStepState state in Steps)
         {
             steps.Add(new XElement("Step", new XAttribute("Name", state.Step), new XAttribute("Enabled", state.Enabled)));
@@ -284,84 +284,6 @@ internal sealed class DimensionAlgorithmSettings
         }
     }
 
-    // 7 — Выбор победителя сразу перед Дотягиванием и берёт включение Встречных; 6 — Грани стен первые в группе плана; 5 — Встречные вложенные перед Продолжением вдоль; 4 — Дотягивание концов последнее в группе плана; 3 — оно и Слияние попутных поменялись местами; 2 — Слияние попутных до Встречных. Нет Order — ещё старше.
-    private const int StepOrderVersion = 7;
-
-    private const int WinnerBeforeExtendVersion = 7;
-
-    private const int FacesAfterOffsetVersion = 6;
-
-    private const int ExtendLastVersion = 4;
-
-    private const int SwapExtendAndCrossMergeVersion = 3;
-
-    private const int OppositeAfterCrossMergeVersion = 2;
-
-    // Нет атрибута — 0.
-    private static int OrderVersion(XElement steps)
-        => int.TryParse((string?)steps.Attribute("Order"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int order)
-            ? order
-            : 0;
-
-    // Старый файл держал Встречные до Слияния попутных: один раз ставим их сразу за ним.
-    private static void MoveOppositeAfterCrossMerge(List<DimStepState> steps)
-    {
-        int opposite = steps.FindIndex(static state => state.Step == DimStep.Opposite);
-        int cross = steps.FindIndex(static state => state.Step == DimStep.CrossMerge);
-        if (opposite < 0 || cross < 0 || opposite > cross)
-        {
-            return;
-        }
-
-        DimStepState moved = steps[opposite];
-        steps.RemoveAt(opposite);
-        steps.Insert(cross, moved);
-    }
-
-    // Старый файл держал Дотягивание концов до Слияния попутных: один раз меняем местами.
-    private static void SwapExtendAndCrossMerge(List<DimStepState> steps)
-    {
-        int extend = steps.FindIndex(static state => state.Step == DimStep.Extend);
-        int cross = steps.FindIndex(static state => state.Step == DimStep.CrossMerge);
-        if (extend < 0 || cross < 0 || extend > cross)
-        {
-            return;
-        }
-
-        DimStepState moved = steps[extend];
-        steps[extend] = steps[cross];
-        steps[cross] = moved;
-    }
-
-    // Старый файл держал выбор победителя на месте Встречных: один раз ставим сразу перед Дотягиванием.
-    private static void MoveWinnerBeforeExtend(List<DimStepState> steps)
-    {
-        int winner = steps.FindIndex(static state => state.Step == DimStep.Winner);
-        int extend = steps.FindIndex(static state => state.Step == DimStep.Extend);
-        if (winner < 0 || extend < 0 || winner + 1 == extend)
-        {
-            return;
-        }
-
-        DimStepState moved = steps[winner];
-        steps.RemoveAt(winner);
-        steps.Insert(steps.FindIndex(static state => state.Step == DimStep.Extend), moved);
-    }
-
-    // Старый файл держал Дотягивание концов раньше конца группы плана: один раз ставим последним.
-    private static void MoveExtendLast(List<DimStepState> steps)
-    {
-        int extend = steps.FindIndex(static state => state.Step == DimStep.Extend);
-        if (extend < 0 || extend == steps.Count - 1)
-        {
-            return;
-        }
-
-        DimStepState moved = steps[extend];
-        steps.RemoveAt(extend);
-        steps.Add(moved);
-    }
-
     // Shared — старое имя Встречных.
     private static string LegacyStepName(string? name)
         => name == "Shared" ? nameof(DimStep.Opposite) : name ?? string.Empty;
@@ -419,23 +341,7 @@ internal sealed class DimensionAlgorithmSettings
             read.Add(new DimStepState(step, Enabled: true));
         }
 
-        int order = OrderVersion(element);
-        if (order < OppositeAfterCrossMergeVersion)
-        {
-            MoveOppositeAfterCrossMerge(read);
-        }
-
-        if (order < SwapExtendAndCrossMergeVersion)
-        {
-            SwapExtendAndCrossMerge(read);
-        }
-
-        if (order < ExtendLastVersion)
-        {
-            MoveExtendLast(read);
-        }
-
-        // Выбор победителя раньше снимал линию внутри Встречных. Включение то же, место — перед Дотягиванием.
+        // Выбор победителя раньше снимал линию внутри Встречных. Включение то же, место — как у Встречных в файле.
         int retired = read.FindIndex(static state => state.Step == DimStep.Opposite);
         if (retired >= 0)
         {
@@ -448,37 +354,12 @@ internal sealed class DimensionAlgorithmSettings
             read.Insert(extend >= 0 ? extend : read.Count, new DimStepState(DimStep.Winner, Enabled: true));
         }
 
-        if (order < WinnerBeforeExtendVersion)
-        {
-            MoveWinnerBeforeExtend(read);
-        }
-
-        // Группа комнаты всегда перед планом. Старый файл без Граней стен ставит их сразу за комнатой.
-        List<DimStepState> ordered =
+        // Группа комнаты всегда перед планом. Порядок внутри группы — как в файле.
+        return
         [
             .. read.Where(static state => DimensionSettingsCatalog.IsRoomStep(state.Step)),
             .. read.Where(static state => !DimensionSettingsCatalog.IsRoomStep(state.Step)),
         ];
-        if (order < FacesAfterOffsetVersion)
-        {
-            PlaceFacesFirstInPlan(ordered);
-        }
-
-        return ordered;
-    }
-
-    private static void PlaceFacesFirstInPlan(List<DimStepState> steps)
-    {
-        int faces = steps.FindIndex(static state => state.Step == DimStep.Faces);
-        int plan = steps.FindIndex(static state => !DimensionSettingsCatalog.IsRoomStep(state.Step));
-        if (faces < 0 || plan < 0 || faces == plan)
-        {
-            return;
-        }
-
-        DimStepState moved = steps[faces];
-        steps.RemoveAt(faces);
-        steps.Insert(plan, moved);
     }
 
     private static bool StepEnabled(XElement step)

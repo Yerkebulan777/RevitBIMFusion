@@ -366,20 +366,9 @@ internal static class PlanLineDimensioner
 
         XYZ origin = line.GetEndPoint(0);
         XYZ direction = line.Direction.Normalize();
-        double alongMin = double.PositiveInfinity;
-        double alongMax = double.NegativeInfinity;
-        double perpMin = double.PositiveInfinity;
-        double perpMax = double.NegativeInfinity;
-        Accumulate(axis.GetEndPoint(0));
-        Accumulate(axis.GetEndPoint(1));
-
-        double clipLength = line.IsBound ? line.Length : alongMax;
-        if (!DimensionFaceClip.Hits(
-                alongMin,
-                alongMax,
-                perpMin,
-                perpMax,
-                clipLength))
+        DimensionFaceClip.ClipSpan span = DimensionFaceClip.Of(origin, direction, [axis.GetEndPoint(0), axis.GetEndPoint(1)]);
+        double clipLength = line.IsBound ? line.Length : span.AlongMax;
+        if (!DimensionFaceClip.Hits(span, clipLength))
         {
             return false;
         }
@@ -390,21 +379,10 @@ internal static class PlanLineDimensioner
             new DimensionFacePick(
                 Thickness: 0,
                 FaceLength: UnitManager.FootToWholeMm(axis.ApproximateLength),
-                Along: UnitManager.FootToWholeMm(DimensionFaceClip.AlongForPick(alongMin, alongMax, clipLength)),
+                Along: UnitManager.FootToWholeMm(DimensionFaceClip.AlongForPick(span, clipLength)),
                 HostId: gridId,
                 IsGrid: true)));
         return true;
-
-        void Accumulate(XYZ corner)
-        {
-            XYZ offset = corner - origin;
-            double along = offset.DotProduct(direction);
-            double perp = PlanarMath.CrossZ(offset, direction);
-            alongMin = Math.Min(alongMin, along);
-            alongMax = Math.Max(alongMax, along);
-            perpMin = Math.Min(perpMin, perp);
-            perpMax = Math.Max(perpMax, perp);
-        }
     }
 
     private static bool TryGridReference(Grid grid, View view, out Reference reference)
@@ -538,23 +516,9 @@ internal static class PlanLineDimensioner
         }
 
         XYZ origin = clipTo.GetEndPoint(0);
-        XYZ direction = clipTo.Direction;
-        double alongMin = double.PositiveInfinity;
-        double alongMax = double.NegativeInfinity;
-        double perpMin = double.PositiveInfinity;
-        double perpMax = double.NegativeInfinity;
-        foreach (XYZ corner in face.Corners)
-        {
-            Accumulate(corner);
-        }
-
-        double clipLength = clipTo.IsBound ? clipTo.Length : alongMax;
-        if (!DimensionFaceClip.Hits(
-                alongMin,
-                alongMax,
-                perpMin,
-                perpMax,
-                clipLength))
+        DimensionFaceClip.ClipSpan span = DimensionFaceClip.Of(origin, clipTo.Direction, face.Corners);
+        double clipLength = clipTo.IsBound ? clipTo.Length : span.AlongMax;
+        if (!DimensionFaceClip.Hits(span, clipLength))
         {
             flags |= RejectClip;
             return;
@@ -572,19 +536,8 @@ internal static class PlanLineDimensioner
             new DimensionFacePick(
                 face.ThicknessMm,
                 face.LengthMm,
-                UnitManager.FootToWholeMm(DimensionFaceClip.AlongForPick(alongMin, alongMax, clipLength)),
+                UnitManager.FootToWholeMm(DimensionFaceClip.AlongForPick(span, clipLength)),
                 face.HostId)));
-
-        void Accumulate(XYZ corner)
-        {
-            XYZ offset = corner - origin;
-            double along = offset.DotProduct(direction);
-            double perp = PlanarMath.CrossZ(offset, direction);
-            alongMin = Math.Min(alongMin, along);
-            alongMax = Math.Max(alongMax, along);
-            perpMin = Math.Min(perpMin, perp);
-            perpMax = Math.Max(perpMax, perp);
-        }
     }
 
     // Исключение на внутреннем слое оставляет уже собранный наружный.

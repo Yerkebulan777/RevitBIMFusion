@@ -244,12 +244,6 @@ internal static class RoomHoleGridReach
     internal static bool WithinWallAxis(double perpDistance) =>
         WithinWallAxis(perpDistance, DimensionThresholds.ParallelWallAxisMm);
 
-    internal static bool WithinParallelWallAxis(RoomLineCornerJoin.AxisSpan line, double newPerp, IReadOnlyList<Axis> walls)
-    {
-        double? axis = NearestParallelAxisPerp(line, walls);
-        return axis is null || WithinWallAxis(Math.Abs(newPerp - axis.Value));
-    }
-
     internal static double? NearestParallelAxisPerp(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
         double? bestGap = null;

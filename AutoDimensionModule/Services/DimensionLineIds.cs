@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using GeometryUtils;
+using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
@@ -8,7 +9,7 @@ namespace AutoDimensionModule.Services;
 internal static class DimensionLineIds
 {
     // Стык угла: концы ближе CornerJoinMm.
-    private const double EndpointJoin = DimensionThresholds.CornerJoinMm / 304.8;
+    private static double EndpointJoin => UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
 
     internal readonly record struct BoundSegment(XYZ Start, XYZ End);
 

@@ -9,7 +9,7 @@ public class PerimeterEdgeOuterFaceTests
 {
     private const double MinWidth = 0.15;
     private const double MaxPerp = 2.0;
-    private const double MinLength = 1000 / 304.8;
+    private static double MinLength => UnitManager.MmToFoot(1000);
 
     [Fact]
     public void ThinCladdingDoesNotSetTheFace()
@@ -29,9 +29,9 @@ public class PerimeterEdgeOuterFaceTests
     [Fact]
     public void FloodGridResolvesOutwardBeyondTheWallStamp()
     {
-        const double cell = 100 / 304.8;
+        double cell = UnitManager.MmToFoot(100);
         const double half = 0.2;
-        GridFloodFill grid = GridFloodFill.Build(new XYZ(0, 0, 0), new XYZ(10, 10, 0), cell, 1000 / 304.8);
+        GridFloodFill grid = GridFloodFill.Build(new XYZ(0, 0, 0), new XYZ(10, 10, 0), cell, UnitManager.MmToFoot(1000));
         grid.MarkRectOccupied(new XYZ(0, 0, 0), new XYZ(10, 0, 0), half);
         grid.MarkRectOccupied(new XYZ(10, 0, 0), new XYZ(10, 10, 0), half);
         grid.MarkRectOccupied(new XYZ(10, 10, 0), new XYZ(0, 10, 0), half);
