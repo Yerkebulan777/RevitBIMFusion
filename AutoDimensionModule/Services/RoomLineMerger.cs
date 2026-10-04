@@ -138,7 +138,7 @@ internal static class RoomLineMerger
         }
     }
 
-    // Line — склейка, Kind — её вид для лога: join (вложение, продолжение), merge (слияние, дальняя ось), merge-mid (слияние, средняя ось).
+    // Line — склейка, Kind — её вид для лога: nest (вложение), join (продолжение), merge (слияние); суффикс -mid — средняя ось.
     // null — пара не склеилась, Why — первое нарушенное правило с числами в мм. Пусто — не параллельны: это не пара, в лог не идёт.
     private readonly record struct Join(DimLine? Line, string Kind, string Why)
     {
@@ -401,7 +401,7 @@ internal static class RoomLineMerger
 
     // Пороги слияния попутных у всех вариантов: пара (PairMiss), зазор новой оси — MergeMinWallGapMm,
     // от своих стен — SameShiftWallAxisMm или OppositeShiftWallAxisMm. Вдоль, в базисе рамы: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение,
-    // стык без перекрытия — продолжение (обе — ось посередине); перекрытие с большим выступом — слияние: ось самая дальняя,
+    // стык без перекрытия — продолжение, перекрытие с большим выступом — слияние. У всех трёх ось самая дальняя,
     // не прошла правила стен — средняя. Вложенная за стенами остаётся. Правила — по порядку, первое нарушенное — в Why.
     private static Join TryJoin(
         DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls, ILookup<long, RoomHoleGridReach.Axis> own)
@@ -425,18 +425,14 @@ internal static class RoomLineMerger
         }
 
         bool merge = !nested && pair.ItemAlongMax > pair.Frame.AlongMin && pair.ItemAlongMin < pair.Frame.AlongMax;
-        if (!merge)
-        {
-            return TryBuildAwayFromWall(pair, pair.MidPerpOffset, walls, own, "join");
-        }
-
-        Join farthest = TryBuildAwayFromWall(pair, pair.FarthestPerpOffset, walls, own, "merge");
+        string kind = nested ? "nest" : merge ? "merge" : "join";
+        Join farthest = TryBuildAwayFromWall(pair, pair.FarthestPerpOffset, walls, own, kind);
         if (farthest.Line is not null)
         {
             return farthest;
         }
 
-        Join middle = TryBuildAwayFromWall(pair, pair.MidPerpOffset, walls, own, "merge-mid");
+        Join middle = TryBuildAwayFromWall(pair, pair.MidPerpOffset, walls, own, kind + "-mid");
         return middle.Line is null ? Join.Miss("far " + farthest.Why + " mid " + middle.Why) : middle;
     }
 
