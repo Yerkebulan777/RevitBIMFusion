@@ -683,7 +683,7 @@ public class RoomHoleGridReachTests
 
         Assert.Null(RoomHoleGridReach.FarOwnWall([wall], normal, UnitManager.MmToFoot(limit), limit));
         Assert.Null(RoomHoleGridReach.FarOwnWall([wall], normal, -UnitManager.MmToFoot(limit), limit));
-        Assert.Equal(wall, RoomHoleGridReach.FarOwnWall([wall], normal, UnitManager.MmToFoot(limit + 1), limit));
+        Assert.Equal(wall, RoomHoleGridReach.FarOwnWall([wall], normal, UnitManager.MmToFoot(limit + 1), limit)?.Wall);
     }
 
     [Fact]
@@ -693,7 +693,7 @@ public class RoomHoleGridReachTests
         RoomHoleGridReach.Axis near = HorizontalWall(0);
         RoomHoleGridReach.Axis opposite = HorizontalWall(UnitManager.MmToFoot(limit + 500));
 
-        Assert.Equal(opposite, RoomHoleGridReach.FarOwnWall([near, opposite], Line().ShiftNormal, 0, limit));
+        Assert.Equal(opposite, RoomHoleGridReach.FarOwnWall([near, opposite], Line().ShiftNormal, 0, limit)?.Wall);
     }
 
     [Fact]
@@ -713,7 +713,7 @@ public class RoomHoleGridReachTests
         double same = UnitManager.MmToFoot(DimensionThresholds.SameShiftWallAxisMm);
 
         Assert.Null(RoomHoleGridReach.FarOwnWall([wall], normal, same, DimensionThresholds.SameShiftWallAxisMm));
-        Assert.Equal(wall, RoomHoleGridReach.FarOwnWall([wall], normal, same, DimensionThresholds.OppositeShiftWallAxisMm));
+        Assert.Equal(wall, RoomHoleGridReach.FarOwnWall([wall], normal, same, DimensionThresholds.OppositeShiftWallAxisMm)?.Wall);
     }
 
     [Fact]

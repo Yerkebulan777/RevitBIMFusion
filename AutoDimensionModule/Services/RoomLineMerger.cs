@@ -427,7 +427,7 @@ internal static class RoomLineMerger
         bool merge = !nested && pair.ItemAlongMax > pair.Frame.AlongMin && pair.ItemAlongMin < pair.Frame.AlongMax;
         string kind = nested ? "nest" : merge ? "merge" : "join";
         Join farthest = TryBuildAwayFromWall(pair, pair.FarthestPerpOffset, walls, own, kind);
-        if (farthest.Line is not null)
+        if (farthest.Line is not null || pair.FarthestPerpOffset == pair.MidPerpOffset)
         {
             return farthest;
         }
@@ -501,13 +501,9 @@ internal static class RoomLineMerger
     private static string? OwnWallMiss(
         DimLine line, XYZ shiftNormal, double newPerp, ILookup<long, RoomHoleGridReach.Axis> own, double limitMm)
     {
-        IEnumerable<RoomHoleGridReach.Axis> walls = line.OwnBoundaryElementIds
-            .Select(ElementIdHelper.GetRaw)
-            .Concat(line.Adopted.Keys)
-            .SelectMany(id => own[id]);
-        return RoomHoleGridReach.FarOwnWall(walls, shiftNormal, newPerp, limitMm) is RoomHoleGridReach.Axis far
-            ? "wall-axis #" + line.TraceId + " " + far.HostId + " "
-                + WholeMm(newPerp - far.Start.DotProduct(shiftNormal)) + ">" + Mm(limitMm)
+        IEnumerable<RoomHoleGridReach.Axis> walls = line.BoundaryElementIds.SelectMany(id => own[ElementIdHelper.GetRaw(id)]);
+        return RoomHoleGridReach.FarOwnWall(walls, shiftNormal, newPerp, limitMm) is var (wall, gap)
+            ? "wall-axis #" + line.TraceId + " " + wall.HostId + " " + WholeMm(gap) + ">" + Mm(limitMm)
             : null;
     }
 

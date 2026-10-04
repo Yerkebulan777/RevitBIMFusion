@@ -215,33 +215,26 @@ internal static class RoomHoleGridReach
             && UnitManager.FootToWholeMm(shortAlongMax - wallMax) <= slackMm;
     }
 
-    // Пустой список — стены нет, сдвиг не запрещён. limitMm — свой порог склейки; без него ParallelWallAxisMm.
+    // Отступ и сдвиг периметра: ParallelWallAxisMm от каждой записанной оси. Пустой список — стены нет, сдвиг не запрещён.
     internal static bool WithinWallAxes(IReadOnlyList<double> axes, double newPerp)
-        => WithinWallAxes(axes, newPerp, DimensionThresholds.ParallelWallAxisMm);
-
-    internal static bool WithinWallAxes(IReadOnlyList<double> axes, double newPerp, double limitMm)
-    {
-        foreach (double axis in axes)
-        {
-            if (!WithinWallAxis(Math.Abs(newPerp - axis), limitMm))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+        => axes.All(axis => WithinWallAxis(Math.Abs(newPerp - axis)));
 
     // Свои стены — стены BoundaryElementId линии. Держит каждая параллельная: новая ось не дальше limitMm от её оси.
-    // Первая стена дальше порога; null — все в пороге или параллельных нет. Перпендикулярные не читаются.
-    internal static Axis? FarOwnWall(IEnumerable<Axis> ownWalls, XYZ shiftNormal, double newPerp, double limitMm)
+    // Первая стена дальше порога и её поперечное расстояние до новой оси; null — все в пороге или параллельных нет.
+    // Перпендикулярные не читаются.
+    internal static (Axis Wall, double Gap)? FarOwnWall(IEnumerable<Axis> ownWalls, XYZ shiftNormal, double newPerp, double limitMm)
     {
         foreach (Axis wall in ownWalls)
         {
-            if (SegmentMergePredicate.ArePerpendicular(shiftNormal, wall.Direction)
-                && !WithinWallAxis(Math.Abs(newPerp - wall.Start.DotProduct(shiftNormal)), limitMm))
+            if (!SegmentMergePredicate.ArePerpendicular(shiftNormal, wall.Direction))
             {
-                return wall;
+                continue;
+            }
+
+            double gap = Math.Abs(newPerp - wall.Start.DotProduct(shiftNormal));
+            if (!WithinWallAxis(gap, limitMm))
+            {
+                return (wall, gap);
             }
         }
 
