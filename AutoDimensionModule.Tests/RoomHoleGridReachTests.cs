@@ -711,7 +711,9 @@ public class RoomHoleGridReachTests
         RoomLineCornerJoin.AxisSpan line = Line();
         RoomHoleGridReach.Axis wall = HorizontalWall(0);
         double limit = UnitManager.MmToFoot(DimensionThresholds.ParallelWallAxisMm);
-        double axis = RoomHoleGridReach.NearestParallelAxisPerp(line, [wall]) ?? double.NaN;
+        double? found = RoomHoleGridReach.NearestParallelAxisPerp(line, [wall]);
+        Assert.NotNull(found);
+        double axis = found.Value;
 
         Assert.True(RoomHoleGridReach.WithinWallAxis(Math.Abs(limit - axis)));
         Assert.False(RoomHoleGridReach.WithinWallAxis(Math.Abs(limit + UnitManager.MmToFoot(1) - axis)));
@@ -730,7 +732,9 @@ public class RoomHoleGridReachTests
         var line = new RoomLineCornerJoin.AxisSpan(new XYZ(-1, 0, 0), new XYZ(0, -1, 0), 0, 10, 0);
         RoomHoleGridReach.Axis wall = new(new XYZ(-20, 0, 0), new XYZ(1, 0, 0), 40, 0.1);
         double limit = UnitManager.MmToFoot(DimensionThresholds.ParallelWallAxisMm);
-        double axis = RoomHoleGridReach.NearestParallelAxisPerp(line, [wall]) ?? double.NaN;
+        double? found = RoomHoleGridReach.NearestParallelAxisPerp(line, [wall]);
+        Assert.NotNull(found);
+        double axis = found.Value;
 
         Assert.True(RoomHoleGridReach.WithinWallAxis(Math.Abs(limit - axis)));
         Assert.False(RoomHoleGridReach.WithinWallAxis(Math.Abs(limit + UnitManager.MmToFoot(1) - axis)));

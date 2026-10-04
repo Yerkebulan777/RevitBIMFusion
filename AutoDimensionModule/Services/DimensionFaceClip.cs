@@ -11,7 +11,7 @@ internal static class DimensionFaceClip
 
     internal readonly record struct ClipSpan(double AlongMin, double AlongMax, double PerpMin, double PerpMax);
 
-    internal static ClipSpan Of(XYZ origin, XYZ direction, IEnumerable<XYZ> corners)
+    internal static ClipSpan Of(XYZ origin, XYZ direction, XYZ[] corners)
     {
         double alongMin = double.PositiveInfinity;
         double alongMax = double.NegativeInfinity;

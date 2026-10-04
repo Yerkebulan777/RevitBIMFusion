@@ -305,17 +305,16 @@ internal sealed class DimensionAlgorithmSettings
         }
 
         // Gap — снятые Короткие. Есть Weight — Отсев линий встаёт на место Gap, включение остаётся у Weight.
-        bool weightInFile = element.Elements("Step").Any(static step => (string?)step.Attribute("Name") == nameof(DimStep.Weight));
         XElement? weightStep = element.Elements("Step").FirstOrDefault(static step => (string?)step.Attribute("Name") == nameof(DimStep.Weight));
         var read = new List<DimStepState>();
         foreach (XElement stepElement in element.Elements("Step"))
         {
             string raw = (string?)stepElement.Attribute("Name") ?? string.Empty;
-            if (raw == "Gap" && weightInFile)
+            if (raw == "Gap" && weightStep is not null)
             {
                 if (read.All(static state => state.Step != DimStep.Weight))
                 {
-                    read.Add(new DimStepState(DimStep.Weight, StepEnabled(weightStep!)));
+                    read.Add(new DimStepState(DimStep.Weight, StepEnabled(weightStep)));
                 }
 
                 continue;

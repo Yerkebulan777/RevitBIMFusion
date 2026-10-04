@@ -366,7 +366,8 @@ internal static class PlanLineDimensioner
 
         XYZ origin = line.GetEndPoint(0);
         XYZ direction = line.Direction.Normalize();
-        DimensionFaceClip.ClipSpan span = DimensionFaceClip.Of(origin, direction, [axis.GetEndPoint(0), axis.GetEndPoint(1)]);
+        XYZ[] ends = [axis.GetEndPoint(0), axis.GetEndPoint(1)];
+        DimensionFaceClip.ClipSpan span = DimensionFaceClip.Of(origin, direction, ends);
         double clipLength = line.IsBound ? line.Length : span.AlongMax;
         if (!DimensionFaceClip.Hits(span, clipLength))
         {
@@ -375,7 +376,7 @@ internal static class PlanLineDimensioner
 
         long gridId = ElementIdHelper.GetRaw(grid.Id);
         faces.Add((
-            new PickedFace(reference, [axis.GetEndPoint(0), axis.GetEndPoint(1)], gridId, WitnessHost.Grid),
+            new PickedFace(reference, ends, gridId, WitnessHost.Grid),
             new DimensionFacePick(
                 Thickness: 0,
                 FaceLength: UnitManager.FootToWholeMm(axis.ApproximateLength),
