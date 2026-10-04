@@ -13,7 +13,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
     private readonly List<CreatedChain> _created = [];
     private readonly List<PendingText> _pending = [];
     private readonly Dictionary<LabelPoint, IReadOnlyList<LabelQuad>> _obstacles = [];
-    private readonly Dictionary<ElementId, TextGlyphMetrics> _types = [];
+    private readonly Dictionary<ElementId, LabelMetrics> _types = [];
     private readonly Dictionary<string, PendingText> _byKey = [];
     private readonly Dictionary<LabelPoint, ElementId?> _roomAtPoint = [];
     private sealed record CreatedChain(Dimension Dimension, TextLayoutChainAxes Layout);
@@ -225,7 +225,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         {
             int index = order[sequence];
             DimensionSegment? segment = handles[index];
-            TextGlyphMetrics metrics = Resolve(dimension).ForText(layoutSegments[index].Text);
+            LabelMetrics metrics = Resolve(dimension).ForText(layoutSegments[index].Text);
             XYZ origin = segment is null ? dimension.Origin : segment.Origin;
             ElementId? home = RoomAt(document, centers[index]);
             var label = new LayoutLabel(
@@ -274,17 +274,17 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         return id;
     }
 
-    private TextGlyphMetrics Resolve(Dimension dimension) => Glyphs(dimension.DimensionType);
+    private LabelMetrics Resolve(Dimension dimension) => Glyphs(dimension.DimensionType);
 
     // Тот же кэш читает ReferenceLedger до NewDimension.
-    internal TextGlyphMetrics Glyphs(DimensionType type)
+    internal LabelMetrics Glyphs(DimensionType type)
     {
-        if (_types.TryGetValue(type.Id, out TextGlyphMetrics cached))
+        if (_types.TryGetValue(type.Id, out LabelMetrics cached))
         {
             return cached;
         }
 
-        TextGlyphMetrics metrics = DimensionTextGlyphs.FromType(type, viewScale);
+        LabelMetrics metrics = DimensionTextMetrics.FromDimensionType(type, viewScale);
         _types.Add(type.Id, metrics);
         return metrics;
     }

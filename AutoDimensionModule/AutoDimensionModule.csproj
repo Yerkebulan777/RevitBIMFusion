@@ -14,7 +14,6 @@
         <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All"/>
         <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" PrivateAssets="All"/>
         <PackageReference Include="Nice3point.Revit.Api.RevitAPIIFC" PrivateAssets="All"/>
-        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions"/>
     </ItemGroup>
 
     <ItemGroup>

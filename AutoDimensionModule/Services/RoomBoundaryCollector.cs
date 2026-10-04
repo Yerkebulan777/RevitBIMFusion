@@ -304,4 +304,5 @@ internal static class RoomBoundaryCollector
 
         XYZ AtCut(XYZ point) => new(point.X, point.Y, cutZ);
     }
+
 }

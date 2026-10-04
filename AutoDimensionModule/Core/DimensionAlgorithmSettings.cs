@@ -19,6 +19,12 @@ internal sealed class DimensionAlgorithmSettings
         "RevitBIMFusion",
         "AutoDimensionAlgorithm.xml");
 
+    // Старый файл только для чтения при миграции.
+    internal static readonly string LegacyTypesFilePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+        "RevitBIMFusion",
+        "AutoDimension.xml");
+
     private const string RootName = "AutoDimensionAlgorithm";
 
     private static readonly Dictionary<string, PropertyInfo> _properties = typeof(DimensionThresholds)
@@ -47,6 +53,28 @@ internal sealed class DimensionAlgorithmSettings
     {
         get => Shown[DimStep.Dimensions];
         set => Shown[DimStep.Dimensions] = value;
+    }
+
+    public string HorizontalTypeName { get; set; } = string.Empty;
+
+    public string VerticalTypeName { get; set; } = string.Empty;
+
+    internal static int IndexOfName(IReadOnlyList<string> typeNames, string? savedName)
+    {
+        if (string.IsNullOrEmpty(savedName))
+        {
+            return 0;
+        }
+
+        for (int i = 0; i < typeNames.Count; i++)
+        {
+            if (string.Equals(typeNames[i], savedName, StringComparison.Ordinal))
+            {
+                return i;
+            }
+        }
+
+        return 0;
     }
 
     private DimensionAlgorithmSettings(
@@ -132,6 +160,13 @@ internal sealed class DimensionAlgorithmSettings
 
         ReadShown(root.Element("Shown"), settings);
         settings.AnalysisEnabled = root.Element("Analysis") is not XElement analysis || StepEnabled(analysis);
+        settings.HorizontalTypeName = root.Element("HorizontalType")?.Value ?? string.Empty;
+        settings.VerticalTypeName = root.Element("VerticalType")?.Value ?? string.Empty;
+        if (string.IsNullOrEmpty(settings.HorizontalTypeName))
+        {
+            ReadLegacyTypes(settings);
+        }
+
         return settings;
     }
 
@@ -185,6 +220,12 @@ internal sealed class DimensionAlgorithmSettings
         if (!AnalysisEnabled)
         {
             root.Add(new XElement("Analysis", new XAttribute("Enabled", false)));
+        }
+
+        if (!string.IsNullOrEmpty(HorizontalTypeName) && !string.IsNullOrEmpty(VerticalTypeName))
+        {
+            root.Add(new XElement("HorizontalType", HorizontalTypeName));
+            root.Add(new XElement("VerticalType", VerticalTypeName));
         }
 
         var document = new XDocument(new XDeclaration("1.0", "utf-8", null), root);
@@ -363,4 +404,16 @@ internal sealed class DimensionAlgorithmSettings
 
     private static bool StepEnabled(XElement step)
         => !string.Equals((string?)step.Attribute("Enabled"), "false", StringComparison.OrdinalIgnoreCase);
+
+    private static void ReadLegacyTypes(DimensionAlgorithmSettings settings)
+    {
+        XElement? root = TryReadRoot(LegacyTypesFilePath);
+        if (root is null || root.Name.LocalName != "AutoDimension")
+        {
+            return;
+        }
+
+        settings.HorizontalTypeName = root.Element("HorizontalType")?.Value ?? string.Empty;
+        settings.VerticalTypeName = root.Element("VerticalType")?.Value ?? string.Empty;
+    }
 }

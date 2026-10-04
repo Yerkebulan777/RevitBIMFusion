@@ -13,8 +13,8 @@ namespace AutoDimensionModule.Ui;
 
 /// <summary>
 /// Окно AUTODIM → Settings: типы H/V, порядок и включение шагов 04–12, пороги <see cref="DimensionThresholds"/>.
-/// «Применить» пишет алгоритм в <see cref="DimensionAlgorithmSettings.FilePath"/> и имена типов в
-/// <see cref="PlanDimensionTypePreferences.FilePath"/>. Хост повторяет Run, если изменены порядок, шаги или пороги.
+/// «Применить» пишет алгоритм и типы H/V в <see cref="DimensionAlgorithmSettings.FilePath"/>.
+/// Хост повторяет Run, если изменены порядок, шаги или пороги.
 /// </summary>
 public partial class DimensionSettingsWindow : Window
 {
@@ -57,9 +57,9 @@ public partial class DimensionSettingsWindow : Window
         }
 
         string[] names = [.. types.Select(static type => type.Name)];
-        PlanDimensionTypeNames? saved = PlanDimensionTypePreferences.TryLoad(PlanDimensionTypePreferences.FilePath);
-        BindTypeCombo(ComboHorizontal, types, names, saved?.Horizontal);
-        BindTypeCombo(ComboVertical, types, names, saved?.Vertical);
+        DimensionAlgorithmSettings savedTypes = DimensionAlgorithmSettings.Load(DimensionAlgorithmSettings.FilePath);
+        BindTypeCombo(ComboHorizontal, types, names, savedTypes.HorizontalTypeName);
+        BindTypeCombo(ComboVertical, types, names, savedTypes.VerticalTypeName);
         Closed += (_, _) =>
         {
             ComboHorizontal.ItemsSource = null;
@@ -72,7 +72,7 @@ public partial class DimensionSettingsWindow : Window
         combo.IsEnabled = true;
         combo.ItemsSource = types;
         combo.DisplayMemberPath = nameof(Element.Name);
-        combo.SelectedIndex = PlanDimensionTypePreferences.IndexOfName(names, savedName);
+        combo.SelectedIndex = DimensionAlgorithmSettings.IndexOfName(names, savedName);
     }
 
     private void BindSteps(DimensionAlgorithmSettings settings)
@@ -286,17 +286,15 @@ public partial class DimensionSettingsWindow : Window
             settings.Values[row.Info.Name] = row.Value;
         }
 
+        if (horizontal is not null && vertical is not null)
+        {
+            settings.HorizontalTypeName = horizontal.Name;
+            settings.VerticalTypeName = vertical.Name;
+        }
+
         if (!settings.TrySave(DimensionAlgorithmSettings.FilePath))
         {
             _ = MessageBox.Show(this, "Не удалось записать файл настроек:\n" + DimensionAlgorithmSettings.FilePath, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-
-        if (horizontal is not null
-            && vertical is not null
-            && !PlanDimensionTypePreferences.TrySave(PlanDimensionTypePreferences.FilePath, new PlanDimensionTypeNames(horizontal.Name, vertical.Name)))
-        {
-            _ = MessageBox.Show(this, "Не удалось записать типы размеров:\n" + PlanDimensionTypePreferences.FilePath, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 

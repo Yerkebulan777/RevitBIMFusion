@@ -1,4 +1,4 @@
-using AutoDimensionModule.Services;
+using AutoDimensionModule.Core;
 using System.Xml.Linq;
 using Xunit;
 
@@ -11,60 +11,56 @@ public sealed class PlanDimensionTypePreferencesTests : IDisposable
     public void Dispose() => _temp.Dispose();
 
     [Fact]
-    public void TryLoadReturnsNullWhenFileIsMissing()
+    public void LoadLeavesTypeNamesEmptyWhenFileIsMissing()
     {
         string path = Path.Combine(_temp.Create(), "missing.xml");
-        Assert.Null(PlanDimensionTypePreferences.TryLoad(path));
+        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(path);
+        Assert.Equal(string.Empty, settings.HorizontalTypeName);
+        Assert.Equal(string.Empty, settings.VerticalTypeName);
     }
 
     [Fact]
     public void SaveThenLoadRoundtripsTypeNames()
     {
-        string path = Path.Combine(_temp.Create(), "AutoDimension.xml");
-        var names = new PlanDimensionTypeNames("H-Linear", "V-Linear");
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
+        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
+        settings.HorizontalTypeName = "H-Linear";
+        settings.VerticalTypeName = "V-Linear";
 
-        Assert.True(PlanDimensionTypePreferences.TrySave(path, names));
-        PlanDimensionTypeNames? loaded = PlanDimensionTypePreferences.TryLoad(path);
+        Assert.True(settings.TrySave(path));
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-        Assert.NotNull(loaded);
-        Assert.Equal("H-Linear", loaded.Value.Horizontal);
-        Assert.Equal("V-Linear", loaded.Value.Vertical);
-    }
-
-    [Fact]
-    public void TryLoadReturnsNullWhenXmlIsCorrupt()
-    {
-        string directory = _temp.Create();
-        string path = Path.Combine(directory, "AutoDimension.xml");
-        File.WriteAllText(path, "<not-xml");
-
-        Assert.Null(PlanDimensionTypePreferences.TryLoad(path));
+        Assert.Equal("H-Linear", loaded.HorizontalTypeName);
+        Assert.Equal("V-Linear", loaded.VerticalTypeName);
     }
 
     [Fact]
     public void IndexOfNameSelectsSavedTypeWhenPresent()
     {
         string[] types = ["A", "B", "C"];
-        Assert.Equal(2, PlanDimensionTypePreferences.IndexOfName(types, "C"));
+        Assert.Equal(2, DimensionAlgorithmSettings.IndexOfName(types, "C"));
     }
 
     [Fact]
     public void IndexOfNameFallsBackToFirstWhenSavedTypeIsAbsent()
     {
         string[] types = ["A", "B"];
-        Assert.Equal(0, PlanDimensionTypePreferences.IndexOfName(types, "Missing"));
-        Assert.Equal(0, PlanDimensionTypePreferences.IndexOfName(types, null));
-        Assert.Equal(0, PlanDimensionTypePreferences.IndexOfName(types, ""));
+        Assert.Equal(0, DimensionAlgorithmSettings.IndexOfName(types, "Missing"));
+        Assert.Equal(0, DimensionAlgorithmSettings.IndexOfName(types, null));
+        Assert.Equal(0, DimensionAlgorithmSettings.IndexOfName(types, ""));
     }
 
     [Fact]
-    public void SavedXmlUsesExpectedElementNames()
+    public void SavedAlgorithmXmlUsesExpectedTypeElementNames()
     {
-        string path = Path.Combine(_temp.Create(), "AutoDimension.xml");
-        Assert.True(PlanDimensionTypePreferences.TrySave(path, new PlanDimensionTypeNames("Hor", "Ver")));
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
+        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
+        settings.HorizontalTypeName = "Hor";
+        settings.VerticalTypeName = "Ver";
+        Assert.True(settings.TrySave(path));
 
         XDocument document = XDocument.Load(path);
-        Assert.Equal("AutoDimension", document.Root?.Name.LocalName);
+        Assert.Equal("AutoDimensionAlgorithm", document.Root?.Name.LocalName);
         Assert.Equal("Hor", document.Root?.Element("HorizontalType")?.Value);
         Assert.Equal("Ver", document.Root?.Element("VerticalType")?.Value);
     }

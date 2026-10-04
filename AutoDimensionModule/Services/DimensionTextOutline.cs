@@ -4,19 +4,32 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
+internal static class LabelMetricsExtensions
+{
+    internal static LabelMetrics ForText(this LabelMetrics metrics, VisibleText text) =>
+        metrics with { Width = LabelLayoutConfig.ReferenceWidth(metrics.Width, text, metrics.BottomOffset) };
+
+    internal static TextOutline CreateProxyOutline(this LabelMetrics metrics, XYZ textPoint, XYZ along)
+    {
+        XYZ axis = VectorHelper.CanonicalPlanAxis(along);
+        return new TextOutline(textPoint, axis, metrics.Width, metrics.Height, metrics.BottomOffset) { TextOffset = metrics.TextOffset };
+    }
+}
+
+// Тесты и старые call site: ширина/высота в порядке W,H; внутри — LabelMetrics (H,W).
 internal readonly record struct TextGlyphMetrics(double Width, double Height, double BottomOffset = 0)
 {
     internal double TextOffset { get; init; }
 
-    // WHY: только для эталона FromType: запас BottomOffset добавляется к W.
-    internal TextGlyphMetrics ForText(VisibleText text) =>
-        new(LabelLayoutConfig.ReferenceWidth(Width, text, BottomOffset), Height, BottomOffset) { TextOffset = TextOffset };
+    private LabelMetrics Label => new(Height, Width, BottomOffset) { TextOffset = TextOffset };
 
-    internal TextOutline CreateProxyOutline(XYZ textPoint, XYZ along)
+    internal TextGlyphMetrics ForText(VisibleText text)
     {
-        XYZ axis = VectorHelper.CanonicalPlanAxis(along);
-        return new TextOutline(textPoint, axis, Width, Height, BottomOffset) { TextOffset = TextOffset };
+        LabelMetrics adapted = Label.ForText(text);
+        return new TextGlyphMetrics(adapted.Width, adapted.Height, adapted.BottomOffset) { TextOffset = adapted.TextOffset };
     }
+
+    internal TextOutline CreateProxyOutline(XYZ textPoint, XYZ along) => Label.CreateProxyOutline(textPoint, along);
 }
 
 internal readonly record struct TextOutline(XYZ TextPoint, XYZ Along, double Width, double Height, double BottomOffset = 0)

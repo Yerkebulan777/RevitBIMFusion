@@ -63,7 +63,7 @@ internal static class RoomBoundaryElementProbe
 
         private void Visit(XYZ midpoint, IList<XYZ> points, Action<ElementId, double> accept)
         {
-            if (!TryCreateSquare(midpoint, points, out RoomBoundaryPlanProbe.ProbeSquare square))
+            if (!TryCreateSquare(midpoint, points, out RoomBoundaryWallProbe.ProbeSquare square))
             {
                 return;
             }
@@ -95,9 +95,9 @@ internal static class RoomBoundaryElementProbe
         }
     }
 
-    private static bool TryCreateSquare(XYZ midpoint, IList<XYZ> points, out RoomBoundaryPlanProbe.ProbeSquare square)
+    private static bool TryCreateSquare(XYZ midpoint, IList<XYZ> points, out RoomBoundaryWallProbe.ProbeSquare square)
     {
-        square = new RoomBoundaryPlanProbe.ProbeSquare(XYZ.Zero, XYZ.BasisX);
+        square = new RoomBoundaryWallProbe.ProbeSquare(XYZ.Zero, XYZ.BasisX);
         int middle = (points.Count - 1) / 2;
         if (points.Count < 2
             || points[0].IsAlmostEqualTo(points[^1])
@@ -113,12 +113,12 @@ internal static class RoomBoundaryElementProbe
             return false;
         }
 
-        square = new RoomBoundaryPlanProbe.ProbeSquare(midpoint, direction);
+        square = new RoomBoundaryWallProbe.ProbeSquare(midpoint, direction);
         return true;
     }
 
-    private static double WallDistance(RoomBoundaryPlanProbe.ProbeSquare square, IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> axes)
-        => axes.Select(axis => RoomBoundaryPlanProbe.TryWallDistance(square, axis, out double distance) ? distance : double.PositiveInfinity)
+    private static double WallDistance(RoomBoundaryWallProbe.ProbeSquare square, IReadOnlyList<RoomBoundaryWallProbe.WallAxis> axes)
+        => axes.Select(axis => RoomBoundaryWallProbe.TryWallDistance(square, axis, out double distance) ? distance : double.PositiveInfinity)
             .DefaultIfEmpty(double.PositiveInfinity)
             .Min();
 

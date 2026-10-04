@@ -185,7 +185,7 @@ internal static class DimensionPlacement
         XYZ along = VectorHelper.CanonicalPlanAxis(new XYZ(direction.X, direction.Y, 0));
         XYZ normal = XYZ.BasisZ.CrossProduct(along);
         List<WitnessFact> witnesses = [.. candidate.Faces.Select(face => DimensionAnalysisCollector.Fact(face.Corners, along, normal, face.HostId, face.Host))];
-        TextGlyphMetrics glyph = layout.Glyphs(request.Type);
+        LabelMetrics glyph = layout.Glyphs(request.Type);
         List<LabelFact> labels = ReferenceLedger.Labels(
             witnesses,
             chars => UnitManager.FootToMm(glyph.ForText(new VisibleText(chars, Overridden: false)).Width),

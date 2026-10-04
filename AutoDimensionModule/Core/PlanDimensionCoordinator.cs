@@ -26,7 +26,9 @@ public static class PlanDimensionCoordinator
             return DimensionResult.Failure("Не удалось найти ни одного типа для линейных размеров.");
         }
 
-        if (FindSavedTypes(dimensionTypes) is not (DimensionType horizontalType, DimensionType verticalType))
+        // Файл читается на каждом прогоне: правка в окне Settings действует без перезапуска Revit.
+        DimensionAlgorithmSettings algorithm = DimensionAlgorithmSettings.Load(DimensionAlgorithmSettings.FilePath);
+        if (FindSavedTypes(dimensionTypes, algorithm) is not (DimensionType horizontalType, DimensionType verticalType))
         {
             return DimensionResult.Failure("Выберите типы размеров: AUTODIM → Settings.");
         }
@@ -34,9 +36,6 @@ public static class PlanDimensionCoordinator
         PlanDimensionSettings.HorizontalType = horizontalType;
         PlanDimensionSettings.VerticalType = verticalType;
         PlanDimensionSettings.CutZ = LevelHelper.GetCutPlaneElevation(view);
-
-        // Файл читается на каждом прогоне: правка в окне Settings действует без перезапуска Revit.
-        DimensionAlgorithmSettings algorithm = DimensionAlgorithmSettings.Load(DimensionAlgorithmSettings.FilePath);
         algorithm.Apply();
 
         try
@@ -60,16 +59,53 @@ public static class PlanDimensionCoordinator
         }
     }
 
-    private static (DimensionType Horizontal, DimensionType Vertical)? FindSavedTypes(List<DimensionType> types)
+    private static (DimensionType Horizontal, DimensionType Vertical)? FindSavedTypes(
+        List<DimensionType> types,
+        DimensionAlgorithmSettings algorithm)
     {
-        if (PlanDimensionTypePreferences.TryLoad(PlanDimensionTypePreferences.FilePath) is not PlanDimensionTypeNames names)
+        if (string.IsNullOrEmpty(algorithm.HorizontalTypeName) || string.IsNullOrEmpty(algorithm.VerticalTypeName))
         {
             return null;
         }
 
-        DimensionType? horizontal = types.FirstOrDefault(type => type.Name == names.Horizontal);
-        DimensionType? vertical = types.FirstOrDefault(type => type.Name == names.Vertical);
+        DimensionType? horizontal = types.FirstOrDefault(type => type.Name == algorithm.HorizontalTypeName);
+        DimensionType? vertical = types.FirstOrDefault(type => type.Name == algorithm.VerticalTypeName);
         return horizontal is not null && vertical is not null ? (horizontal, vertical) : null;
+    }
+
+    private static (List<DimLine> Rooms, List<DimLine> Perimeter) MarkDuplicateReferences(
+        View view,
+        List<DimLine> rooms,
+        List<DimLine> perimeter,
+        PlanLineDimensioner.GeometryCache cache)
+    {
+        DimLine[] lines = [.. rooms, .. perimeter];
+        var references = new DimensionReferenceCounter(view, cache);
+        var ids = new long[lines.Length][];
+        var faces = new string[lines.Length][];
+        for (int i = 0; i < lines.Length; i++)
+        {
+            ids[i] = [.. RoomLineDimensionIdCollector.CollectBoundElementIds(lines[i])];
+            faces[i] = [.. references.Faces(lines[i]).Select(face => face.Reference.ConvertToStableRepresentation(view.Document))];
+        }
+
+        int[] counts = SharedReferenceDuplicates.Count(ids, faces);
+        List<DimLine> markedRooms = ApplyDuplicateCounts(rooms, counts, 0);
+        List<DimLine> markedPerimeter = ApplyDuplicateCounts(perimeter, counts, rooms.Count);
+        DimLineJournal.Snap(DimLineStyles.DupRef, markedRooms, markedPerimeter);
+        return (markedRooms, markedPerimeter);
+    }
+
+    private static List<DimLine> ApplyDuplicateCounts(List<DimLine> lines, int[] counts, int offset)
+    {
+        var marked = new List<DimLine>(lines.Count);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            int count = counts[offset + i];
+            marked.Add(count == 0 ? lines[i] : lines[i] with { DuplicateFaces = count });
+        }
+
+        return marked;
     }
 
     // Линии и размеры прошлого прогона фиксируются до конвейера.
@@ -114,7 +150,7 @@ public static class PlanDimensionCoordinator
             () => RoomBoundaryPipeline.Build(view, hosts, algorithm, perimeterLines, geometry, thickWalls));
         (roomLines, perimeterLines) = DimensionRunProfile.Time(
             "DupRef",
-            () => SharedReferenceDuplicateStage.Mark(view, roomLines, perimeterLines, geometry));
+            () => MarkDuplicateReferences(view, roomLines, perimeterLines, geometry));
         if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
             {
                 DimLineJournal.Draw(doc, view, roomLines);

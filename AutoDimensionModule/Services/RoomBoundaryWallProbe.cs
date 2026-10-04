@@ -2,13 +2,12 @@ using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Services;
 
-internal static class RoomBoundaryPlanProbe
+internal static class RoomBoundaryWallProbe
 {
     internal readonly record struct ProbeSquare(XYZ Center, XYZ SegmentDirection);
 
     internal readonly record struct WallAxis(XYZ Start, XYZ End);
 
-    // Ориентация и дистанция до оси. Пересечение квадрата с хостом — Outline.Intersects на виде.
     internal static bool TryWallDistance(ProbeSquare probe, WallAxis wall, out double distance)
     {
         distance = double.PositiveInfinity;

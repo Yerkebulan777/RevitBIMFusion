@@ -3,9 +3,9 @@ using AutoDimensionModule.Services.TextLayout;
 
 namespace AutoDimensionModule.Services;
 
-internal static class DimensionTextGlyphs
+internal static class DimensionTextMetrics
 {
-    internal static TextGlyphMetrics FromType(DimensionType dimensionType, int viewScale)
+    internal static LabelMetrics FromDimensionType(DimensionType dimensionType, int viewScale)
     {
         double glyphHeight = (dimensionType.get_Parameter(BuiltInParameter.TEXT_SIZE)?.AsDouble() ?? 0) * viewScale;
         Parameter widthParameter = dimensionType.get_Parameter(BuiltInParameter.TEXT_WIDTH_SCALE)
@@ -13,10 +13,7 @@ internal static class DimensionTextGlyphs
         try
         {
             LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight, widthParameter.AsDouble());
-            return new TextGlyphMetrics(metrics.Width, metrics.Height, metrics.BottomOffset)
-            {
-                TextOffset = glyphHeight * LabelLayoutConfig.TextLineGapHeightFactor,
-            };
+            return metrics with { TextOffset = glyphHeight * LabelLayoutConfig.TextLineGapHeightFactor };
         }
         catch (InvalidOperationException ex)
         {

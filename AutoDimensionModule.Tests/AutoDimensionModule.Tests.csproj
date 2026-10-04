@@ -35,14 +35,14 @@
         <Compile Include="..\WorkerBridge\Core\XmlIo.cs" Link="WorkerBridge\XmlIo.cs" />
         <Compile Include="..\RevitUtils\Models\SheetBrowserSorter.cs" Link="RevitUtils\SheetBrowserSorter.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomLineCornerJoin.cs" Link="Services\RoomLineCornerJoin.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\RoomBoundaryPlanProbe.cs" Link="Services\RoomBoundaryPlanProbe.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\LineDimensionWitness.cs" Link="Services\LineDimensionWitness.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomHoleGridReach.cs" Link="Services\RoomHoleGridReach.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionLineIds.cs" Link="Services\DimensionLineIds.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PlanXyIndex.cs" Link="Services\PlanXyIndex.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PerimeterFacadePack.cs" Link="Services\PerimeterFacadePack.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PerimeterEdgeOuterFace.cs" Link="Services\PerimeterEdgeOuterFace.cs" />
         <Compile Include="..\RevitUtils\Helpers\GridFloodFill.cs" Link="RevitUtils\GridFloodFill.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\LineDimensionWitness.cs" Link="Services\LineDimensionWitness.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\RoomBoundaryWallProbe.cs" Link="Services\RoomBoundaryWallProbe.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionLineOverhang.cs" Link="Services\DimensionLineOverhang.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionFacePick.cs" Link="Services\DimensionFacePick.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionFaceClip.cs" Link="Services\DimensionFaceClip.cs" />
@@ -51,7 +51,6 @@
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextOutline.cs" Link="Services\DimensionTextOutline.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PlanOutline.cs" Link="Services\PlanOutline.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionResult.cs" Link="Core\DimensionResult.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\PlanDimensionTypePreferences.cs" Link="Services\PlanDimensionTypePreferences.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionThresholds.cs" Link="Core\DimensionThresholds.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionSettingsCatalog.cs" Link="Core\DimensionSettingsCatalog.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionAlgorithmSettings.cs" Link="Core\DimensionAlgorithmSettings.cs" />

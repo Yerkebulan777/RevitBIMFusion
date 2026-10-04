@@ -12,7 +12,7 @@ internal static class ExistingLinearDimensionPolicy
     {
         var keptOutlines = new List<TextOutline>();
         var deleteIds = new List<ElementId>();
-        var metrics = new Dictionary<ElementId, TextGlyphMetrics>();
+        var metrics = new Dictionary<ElementId, LabelMetrics>();
         using FilteredElementCollector collector = view.Document.CollectElements(view.Id);
         foreach (Dimension dimension in collector
                      .OfClass(typeof(Dimension))
@@ -32,11 +32,11 @@ internal static class ExistingLinearDimensionPolicy
         return keptOutlines;
     }
 
-    private static void CollectOutlines(Dimension dimension, int viewScale, Dictionary<ElementId, TextGlyphMetrics> metrics, List<TextOutline> outlines)
+    private static void CollectOutlines(Dimension dimension, int viewScale, Dictionary<ElementId, LabelMetrics> metrics, List<TextOutline> outlines)
     {
         XYZ along = dimension.Curve is Line curve ? new XYZ(curve.Direction.X, curve.Direction.Y, 0) : XYZ.BasisX;
         XYZ outlineAlong = VectorHelper.CanonicalPlanAxis(along);
-        TextGlyphMetrics glyphMetrics = Resolve(dimension, viewScale, metrics);
+        LabelMetrics glyphMetrics = Resolve(dimension, viewScale, metrics);
         bool anySegment = false;
         foreach (DimensionSegment segment in dimension.Segments)
         {
@@ -70,15 +70,15 @@ internal static class ExistingLinearDimensionPolicy
         // В окружение входят только proxy-box; вымышленный elbow не строить.
     }
 
-    private static TextGlyphMetrics Resolve(Dimension dimension, int viewScale, Dictionary<ElementId, TextGlyphMetrics> metrics)
+    private static LabelMetrics Resolve(Dimension dimension, int viewScale, Dictionary<ElementId, LabelMetrics> metrics)
     {
         DimensionType type = dimension.DimensionType;
-        if (metrics.TryGetValue(type.Id, out TextGlyphMetrics cached))
+        if (metrics.TryGetValue(type.Id, out LabelMetrics cached))
         {
             return cached;
         }
 
-        TextGlyphMetrics glyph = DimensionTextGlyphs.FromType(type, viewScale);
+        LabelMetrics glyph = DimensionTextMetrics.FromDimensionType(type, viewScale);
         metrics.Add(type.Id, glyph);
         return glyph;
     }

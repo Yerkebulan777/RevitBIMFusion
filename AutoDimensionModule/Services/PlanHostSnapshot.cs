@@ -19,7 +19,7 @@ internal sealed class PlanHostSnapshot
         ElementId Id,
         BoundingBoxXYZ ViewBox,
         Outline Section,
-        IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> WallAxes,
+        IReadOnlyList<RoomBoundaryWallProbe.WallAxis> WallAxes,
         Curve? LocationCurve,
         XYZ? LocationPoint,
         bool IsWall);
@@ -55,7 +55,7 @@ internal sealed class PlanHostSnapshot
 
             Curve? locationCurve = (element.Location as LocationCurve)?.Curve;
             bool isWall = element is Wall;
-            IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> axes = element switch
+            IReadOnlyList<RoomBoundaryWallProbe.WallAxis> axes = element switch
             {
                 Wall => CollectCurveAxes(locationCurve, shortCurveTolerance, cutElevation),
                 FamilyInstance column => CollectColumnAxes(column, locationCurve, shortCurveTolerance, cutElevation),
@@ -314,13 +314,13 @@ internal sealed class PlanHostSnapshot
     private static bool Participates(Host host, XYZ dimensionDirection)
         => host.WallAxes.Any(axis => LineDimensionWitness.IncludesHost(dimensionDirection, axis.End - axis.Start));
 
-    private static IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> CollectColumnAxes(
+    private static IReadOnlyList<RoomBoundaryWallProbe.WallAxis> CollectColumnAxes(
         FamilyInstance column,
         Curve? locationCurve,
         double shortCurveTolerance,
         double cutElevation)
     {
-        IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> fromCurve = CollectCurveAxes(locationCurve, shortCurveTolerance, cutElevation);
+        IReadOnlyList<RoomBoundaryWallProbe.WallAxis> fromCurve = CollectCurveAxes(locationCurve, shortCurveTolerance, cutElevation);
         if (fromCurve.Count > 0)
         {
             return fromCurve;
@@ -328,13 +328,13 @@ internal sealed class PlanHostSnapshot
 
         Transform transform = column.GetTransform();
         XYZ origin = new(transform.Origin.X, transform.Origin.Y, cutElevation);
-        var axes = new List<RoomBoundaryPlanProbe.WallAxis>(2);
+        var axes = new List<RoomBoundaryWallProbe.WallAxis>(2);
         AddPlanAxis(axes, origin, transform.BasisX);
         AddPlanAxis(axes, origin, transform.BasisY);
         return axes;
     }
 
-    private static IReadOnlyList<RoomBoundaryPlanProbe.WallAxis> CollectCurveAxes(
+    private static IReadOnlyList<RoomBoundaryWallProbe.WallAxis> CollectCurveAxes(
         Curve? locationCurve,
         double shortCurveTolerance,
         double cutElevation)
@@ -345,13 +345,13 @@ internal sealed class PlanHostSnapshot
         }
 
         return [.. CurveHelper.TessellateSegments(locationCurve, shortCurveTolerance)
-            .Select(segment => new RoomBoundaryPlanProbe.WallAxis(
+            .Select(segment => new RoomBoundaryWallProbe.WallAxis(
                 new XYZ(segment.Start.X, segment.Start.Y, cutElevation),
                 new XYZ(segment.End.X, segment.End.Y, cutElevation)))];
     }
 
     private static void AddPlanAxis(
-        List<RoomBoundaryPlanProbe.WallAxis> axes,
+        List<RoomBoundaryWallProbe.WallAxis> axes,
         XYZ origin,
         XYZ basis)
     {
@@ -362,6 +362,6 @@ internal sealed class PlanHostSnapshot
         }
 
         XYZ end = origin + direction.Normalize();
-        axes.Add(new RoomBoundaryPlanProbe.WallAxis(origin, end));
+        axes.Add(new RoomBoundaryWallProbe.WallAxis(origin, end));
     }
 }
