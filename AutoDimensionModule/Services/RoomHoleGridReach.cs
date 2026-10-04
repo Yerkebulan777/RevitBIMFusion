@@ -205,25 +205,25 @@ internal static class RoomHoleGridReach
     // Линия уже стояла ближе порога с той же стороны — новая ось не ближе её прежнего зазора. Зазор другой линии не в счёт.
     // Перешла через ось стены — полный порог. Линия на месте не проверяется.
     // BoundMm — нарушенная граница. Ровно порог и ровно прежний зазор не запрещают. null — ось можно.
-    // before и other — прежние отрезки в базисе axis. Сторона нормали базиса на ответ не влияет.
-    internal readonly record struct NestedWallBlock(Axis Wall, double Gap, int BoundMm);
+    // frame и item — прежние отрезки линий пары в базисе axis. Сторона нормали базиса на ответ не влияет.
+    internal readonly record struct ParallelWallBlock(Axis Wall, double Gap, int BoundMm);
 
-    internal static NestedWallBlock? BlockingNestedWall(
+    internal static ParallelWallBlock? BlockingParallelWall(
         RoomLineCornerJoin.AxisSpan axis,
-        RoomLineCornerJoin.AxisSpan before,
-        RoomLineCornerJoin.AxisSpan other,
+        RoomLineCornerJoin.AxisSpan frame,
+        RoomLineCornerJoin.AxisSpan item,
         IReadOnlyList<Axis> walls,
         double limitMm)
     {
-        bool beforeMoved = Moved(axis, before);
-        bool otherMoved = Moved(axis, other);
-        if (!beforeMoved && !otherMoved)
+        bool frameMoved = Moved(axis, frame);
+        bool itemMoved = Moved(axis, item);
+        if (!frameMoved && !itemMoved)
         {
             return null;
         }
 
         int limitBound = (int)Math.Round(limitMm, MidpointRounding.AwayFromZero);
-        NestedWallBlock? blocking = null;
+        ParallelWallBlock? blocking = null;
         foreach (Axis wall in walls)
         {
             if (!SegmentMergePredicate.ArePerpendicular(axis.ShiftNormal, wall.Direction))
@@ -241,11 +241,11 @@ internal static class RoomHoleGridReach
 
             (double wallMin, double wallMax) = WallAlong(axis, wall);
             int boundMm = Math.Max(
-                beforeMoved ? MovedLineBoundMm(axis, before, wallMin, wallMax, wallPerp, limitBound) : 0,
-                otherMoved ? MovedLineBoundMm(axis, other, wallMin, wallMax, wallPerp, limitBound) : 0);
+                frameMoved ? MovedLineBoundMm(axis, frame, wallMin, wallMax, wallPerp, limitBound) : 0,
+                itemMoved ? MovedLineBoundMm(axis, item, wallMin, wallMax, wallPerp, limitBound) : 0);
             if (gapMm < boundMm)
             {
-                blocking = new NestedWallBlock(wall, gap, boundMm);
+                blocking = new ParallelWallBlock(wall, gap, boundMm);
             }
         }
 

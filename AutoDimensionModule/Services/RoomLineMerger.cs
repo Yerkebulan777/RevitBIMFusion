@@ -515,8 +515,8 @@ internal static class RoomLineMerger
 
         // Стены у сдвинутых линий — в базисе рамы, до выбора стороны нормали: сторона на ответ не влияет.
         RoomLineCornerJoin.AxisSpan axis = pair.SpanAt(perpOffset);
-        if (RoomHoleGridReach.BlockingNestedWall(axis, pair.Frame.Span, pair.ItemSpan, walls, DimensionThresholds.MergeNestedWallGapMm)
-            is RoomHoleGridReach.NestedWallBlock block)
+        if (RoomHoleGridReach.BlockingParallelWall(axis, pair.Frame.Span, pair.ItemSpan, walls, DimensionThresholds.MergeNestedWallGapMm)
+            is RoomHoleGridReach.ParallelWallBlock block)
         {
             return Join.Miss("near-wall " + block.Wall.HostId + " " + WholeMm(block.Gap) + "<" + block.BoundMm);
         }
