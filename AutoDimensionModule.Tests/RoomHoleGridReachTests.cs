@@ -549,34 +549,32 @@ public class RoomHoleGridReachTests
         Assert.Equal(int.MaxValue, gapMm);
     }
 
-    // 10 футов ≈ 3048 мм → три части, пробы в серединах. Ось на 2 футах, полутолщина 0,5 — грань на 1,5 футах.
+    // Линия y = 0, нормаль +Y. Вперёд — грань на 1,5 футах (457 мм), назад — на 3,5 футах (1067 мм). Среднее сторон.
     [Fact]
-    public void FaceGapMmMeasuresToNearFace()
+    public void FaceGapMmAveragesBothSidesToNearFace()
     {
-        int gapMm = RoomHoleGridReach.FaceGapMm(Line(), [HorizontalWall(2, halfWidth: 0.5)]);
+        int gapMm = RoomHoleGridReach.FaceGapMm(Line(), [HorizontalWall(2, halfWidth: 0.5), HorizontalWall(-4, halfWidth: 0.5)]);
 
-        Assert.Equal(457, gapMm);
+        Assert.Equal(762, gapMm);
     }
 
-    // Простенок перед средней пробой занимает треть длины, а не всю линию: (1829 × 2 + 305) / 3.
+    // 10 футов ≈ 3048 мм → три части, пробы в серединах. Простенок перед средней пробой — минимум стороны: (305 + 5000) / 2.
     [Fact]
-    public void FaceGapMmAveragesProbesOverLength()
+    public void FaceGapMmTakesMinimumProbePerSide()
     {
         RoomHoleGridReach.Axis pier = new(new XYZ(4.5, 1, 0), new XYZ(1, 0, 0), 1, 0);
 
         int gapMm = RoomHoleGridReach.FaceGapMm(Line(), [HorizontalWall(6), pier]);
 
-        Assert.Equal(1321, gapMm);
+        Assert.Equal(2652, gapMm);
     }
 
     [Fact]
     public void FaceGapMmCountsMissAndFarWallAsCap()
     {
-        RoomHoleGridReach.Axis pier = new(new XYZ(4.5, 1, 0), new XYZ(1, 0, 0), 1, 0);
-
         Assert.Equal(DimLineScore.MissingWallGapMm, RoomHoleGridReach.FaceGapMm(Line(), []));
-        Assert.Equal(DimLineScore.MissingWallGapMm, RoomHoleGridReach.FaceGapMm(Line(), [HorizontalWall(30)]));
-        Assert.Equal(3435, RoomHoleGridReach.FaceGapMm(Line(), [pier]));
+        Assert.Equal(DimLineScore.MissingWallGapMm, RoomHoleGridReach.FaceGapMm(Line(), [HorizontalWall(30), HorizontalWall(-30)]));
+        Assert.Equal(2805, RoomHoleGridReach.FaceGapMm(Line(), [HorizontalWall(2)]));
     }
 
     [Fact]

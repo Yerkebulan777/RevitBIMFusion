@@ -388,8 +388,9 @@ internal static class RoomHoleGridReach
         return nearest is null ? int.MaxValue : (int)UnitManager.FootToWholeMm(nearest.Value);
     }
 
-    // Счёт DimLineScore: целые мм, среднее по серединам равных частей около WallGapSampleStepMm — каждая проба за свою долю длины.
-    // Проба — до ближней грани стены (ось − полутолщина), не дальше MissingWallGapMm; стены нет — MissingWallGapMm.
+    // Счёт DimLineScore: целые мм. Пробы в серединах равных частей около WallGapSampleStepMm, лучи по нормали сдвига и против неё.
+    // У каждой стороны — минимум по пробам до ближней грани стены (ось − полутолщина), не дальше MissingWallGapMm; стены нет — MissingWallGapMm.
+    // Итог — среднее двух сторон.
     internal static int FaceGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
         double lengthFt = line.Length;
@@ -398,31 +399,36 @@ internal static class RoomHoleGridReach
             DimensionThresholds.WallGapSampleStepMm);
         double pieceFt = lengthFt / pieces;
         double capMm = DimLineScore.MissingWallGapMm;
-        double sumMm = 0;
+        double frontMm = capMm;
+        double backMm = capMm;
 
         for (int index = 0; index < pieces; index++)
         {
-            double? face = NearestFace(line, line.AlongMin + ((index + 0.5) * pieceFt), walls);
-            sumMm += face is double ft ? Math.Min(UnitManager.FootToMm(ft), capMm) : capMm;
+            double along = line.AlongMin + ((index + 0.5) * pieceFt);
+            frontMm = Math.Min(frontMm, FaceMm(line, along, line.ShiftNormal, walls, capMm));
+            backMm = Math.Min(backMm, FaceMm(line, along, line.ShiftNormal.Negate(), walls, capMm));
         }
 
-        return (int)Math.Round(sumMm / pieces, MidpointRounding.AwayFromZero);
+        return (int)Math.Round((frontMm + backMm) / 2, MidpointRounding.AwayFromZero);
     }
 
+    private static double FaceMm(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, IReadOnlyList<Axis> walls, double capMm)
+        => NearestFace(line, along, rayDirection, walls) is double ft ? Math.Min(UnitManager.FootToMm(ft), capMm) : capMm;
+
     // Ось ближе полутолщины — луч начался в стене, грань 0.
-    private static double? NearestFace(RoomLineCornerJoin.AxisSpan line, double along, IReadOnlyList<Axis> walls)
+    private static double? NearestFace(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, IReadOnlyList<Axis> walls)
     {
         XYZ rayOrigin = RoomLineCornerJoin.PointAt(line, along);
         double? nearest = null;
 
         foreach (Axis wall in walls)
         {
-            if (!SegmentMergePredicate.ArePerpendicular(line.ShiftNormal, wall.Direction))
+            if (!SegmentMergePredicate.ArePerpendicular(rayDirection, wall.Direction))
             {
                 continue;
             }
 
-            if (PlanarMath.RayHitDistance(rayOrigin, line.ShiftNormal, wall.Start, wall.Direction, wall.Length, ParallelEpsilon) is not double distance)
+            if (PlanarMath.RayHitDistance(rayOrigin, rayDirection, wall.Start, wall.Direction, wall.Length, ParallelEpsilon) is not double distance)
             {
                 continue;
             }
