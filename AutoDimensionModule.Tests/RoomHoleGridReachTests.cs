@@ -549,6 +549,36 @@ public class RoomHoleGridReachTests
         Assert.Equal(int.MaxValue, gapMm);
     }
 
+    // 10 футов ≈ 3048 мм → три части, пробы в серединах. Ось на 2 футах, полутолщина 0,5 — грань на 1,5 футах.
+    [Fact]
+    public void FaceGapMmMeasuresToNearFace()
+    {
+        int gapMm = RoomHoleGridReach.FaceGapMm(Line(), [HorizontalWall(2, halfWidth: 0.5)]);
+
+        Assert.Equal(457, gapMm);
+    }
+
+    // Простенок перед средней пробой занимает треть длины, а не всю линию: (1829 × 2 + 305) / 3.
+    [Fact]
+    public void FaceGapMmAveragesProbesOverLength()
+    {
+        RoomHoleGridReach.Axis pier = new(new XYZ(4.5, 1, 0), new XYZ(1, 0, 0), 1, 0);
+
+        int gapMm = RoomHoleGridReach.FaceGapMm(Line(), [HorizontalWall(6), pier]);
+
+        Assert.Equal(1321, gapMm);
+    }
+
+    [Fact]
+    public void FaceGapMmCountsMissAndFarWallAsCap()
+    {
+        RoomHoleGridReach.Axis pier = new(new XYZ(4.5, 1, 0), new XYZ(1, 0, 0), 1, 0);
+
+        Assert.Equal(DimLineScore.MissingWallGapMm, RoomHoleGridReach.FaceGapMm(Line(), []));
+        Assert.Equal(DimLineScore.MissingWallGapMm, RoomHoleGridReach.FaceGapMm(Line(), [HorizontalWall(30)]));
+        Assert.Equal(3435, RoomHoleGridReach.FaceGapMm(Line(), [pier]));
+    }
+
     [Fact]
     public void WallPastMaxReachesGridWithinMax()
     {

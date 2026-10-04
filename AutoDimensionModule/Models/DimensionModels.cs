@@ -35,6 +35,9 @@ internal sealed record DimLine(
     // Поперечный зазор до оси стены, целые мм. Нет стены по лучу — int.MaxValue.
     public int WallGapMm { get; init; }
 
+    // Зазор для счёта: среднее по длине до грани стены, не больше MissingWallGapMm. Ставится вместе с WallGapMm перед счётом.
+    internal int ScoreGapMm { get; init; }
+
     // Только периметр: отступ и сдвиг 06. null — ось параллельной стены ещё не искали. Пусто — стены нет, сдвиг не запрещён.
     internal IReadOnlyList<double>? WallAxes { get; init; }
 
@@ -130,7 +133,11 @@ internal sealed record DimLine(
 
     // Шаги 07–12 переставляются, до сдвига WallGapMm = 0: склейка и выбор победителя меряют зазор заново.
     internal DimLine WithWallGap(IReadOnlyList<RoomHoleGridReach.Axis> walls)
-        => this with { WallGapMm = RoomHoleGridReach.AxisGapMm(Span, walls) };
+        => this with
+        {
+            WallGapMm = RoomHoleGridReach.AxisGapMm(Span, walls),
+            ScoreGapMm = RoomHoleGridReach.FaceGapMm(Span, walls),
+        };
 
     // Свои и уже принятые Id не дописываются.
     internal DimLine WithAdopted(IEnumerable<ElementId> ids, string why)
@@ -177,7 +184,7 @@ internal sealed record DimLine(
     {
         DimLineScore score = DimLineScore.Of(
             WeightShare ?? DimLineScore.WeightShare(Weight),
-            WallGapMm,
+            ScoreGapMm,
             Rooms.Count == 0 ? null : Rooms.Min(static room => room.IsoperimetricAreaFtSq),
             Rooms.Count == 0 ? null : Rooms.Min(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
             references,

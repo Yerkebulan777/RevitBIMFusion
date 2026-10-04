@@ -388,6 +388,55 @@ internal static class RoomHoleGridReach
         return nearest is null ? int.MaxValue : (int)UnitManager.FootToWholeMm(nearest.Value);
     }
 
+    // Счёт DimLineScore: целые мм, среднее по серединам равных частей около WallGapSampleStepMm — каждая проба за свою долю длины.
+    // Проба — до ближней грани стены (ось − полутолщина), не дальше MissingWallGapMm; стены нет — MissingWallGapMm.
+    internal static int FaceGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
+    {
+        double lengthFt = line.Length;
+        int pieces = DimensionThresholds.FinishProbePieceCount(
+            UnitManager.FootToMm(lengthFt),
+            DimensionThresholds.WallGapSampleStepMm);
+        double pieceFt = lengthFt / pieces;
+        double capMm = DimLineScore.MissingWallGapMm;
+        double sumMm = 0;
+
+        for (int index = 0; index < pieces; index++)
+        {
+            double? face = NearestFace(line, line.AlongMin + ((index + 0.5) * pieceFt), walls);
+            sumMm += face is double ft ? Math.Min(UnitManager.FootToMm(ft), capMm) : capMm;
+        }
+
+        return (int)Math.Round(sumMm / pieces, MidpointRounding.AwayFromZero);
+    }
+
+    // Ось ближе полутолщины — луч начался в стене, грань 0.
+    private static double? NearestFace(RoomLineCornerJoin.AxisSpan line, double along, IReadOnlyList<Axis> walls)
+    {
+        XYZ rayOrigin = RoomLineCornerJoin.PointAt(line, along);
+        double? nearest = null;
+
+        foreach (Axis wall in walls)
+        {
+            if (!SegmentMergePredicate.ArePerpendicular(line.ShiftNormal, wall.Direction))
+            {
+                continue;
+            }
+
+            if (PlanarMath.RayHitDistance(rayOrigin, line.ShiftNormal, wall.Start, wall.Direction, wall.Length, ParallelEpsilon) is not double distance)
+            {
+                continue;
+            }
+
+            double face = Math.Max(0, distance - wall.HalfWidth);
+            if (nearest is null || face < nearest.Value)
+            {
+                nearest = face;
+            }
+        }
+
+        return nearest;
+    }
+
     private static AxisHit? NearestAlongRay(
         RoomLineCornerJoin.AxisSpan line,
         double along,

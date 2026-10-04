@@ -536,7 +536,10 @@ internal static class RoomLineMerger
             return Join.Miss("near-wall " + block.Wall.HostId + " " + WholeMm(block.Gap) + "<" + block.BoundMm);
         }
 
-        return new Join(Build(pair, axis) with { WallGapMm = wallGapMm }, kind, string.Empty);
+        return new Join(
+            Build(pair, axis) with { WallGapMm = wallGapMm, ScoreGapMm = RoomHoleGridReach.FaceGapMm(axis, walls) },
+            kind,
+            string.Empty);
     }
 
     // Свои стены — стены BoundaryElementId каждой линии пары. Новая ось не дальше порога от каждой своей параллельной стены.
