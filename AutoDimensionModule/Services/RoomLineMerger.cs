@@ -430,9 +430,6 @@ internal static class RoomLineMerger
         // То же, нормали сдвига в одну сторону.
         public bool SameShiftWithin(double perpMaxFt) => ParallelWithin(perpMaxFt) && Frame.ShiftNormal.DotProduct(Item.ShiftNormal) > 0;
 
-        // То же, нормали сдвига друг на друга.
-        public bool OppositeShiftWithin(double perpMaxFt) => ParallelWithin(perpMaxFt) && Frame.ShiftNormal.DotProduct(Item.ShiftNormal) < 0;
-
         public bool AlongConnected(double gapFt)
             => SegmentMergePredicate.AlongConnected(Frame.AlongMin, Frame.AlongMax, ItemAlongMin, ItemAlongMax, gapFt);
 
@@ -574,9 +571,9 @@ internal static class RoomLineMerger
         return middle.Line is null ? Join.Miss("far " + farthest.Why + " mid " + middle.Why) : middle;
     }
 
-    // Вложение: длинная перекрывает короткую с допуском CollinearGapMm, нормали друг на друга, |Δperp| ≤ perpMaxMm.
+    // Вложение: длинная перекрывает короткую с допуском CollinearGapMm, |Δperp| ≤ perpMaxMm. Нормали сдвига любые.
     internal static bool IsNestedSpan(MergeFrame pair, double perpMaxMm)
-        => pair.OppositeShiftWithin(UnitManager.MmToFoot(perpMaxMm))
+        => pair.ParallelWithin(UnitManager.MmToFoot(perpMaxMm))
             && RoomHoleGridReach.CoversShortLine(
                 pair.Frame.AlongMin,
                 pair.Frame.AlongMax,

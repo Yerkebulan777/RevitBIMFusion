@@ -146,7 +146,7 @@ internal static class DimensionThresholds
     public static double ReferenceCriticalSpacingMm { get; set; } = 150.0;
     // Окно плотности граней: пик — самый плотный участок такой длины, не среднее по линии. Короче окна — все отрезки на окно.
     public static double ReferenceDensityWindowMm { get; set; } = 1000.0;
-    // 11: |Δperp| вложенной, нормали друг на друга. Разный вес — порог вдвое.
+    // 11: |Δperp| вложенной. Нормали сдвига любые. Разный вес — порог вдвое.
     public static double WinnerNestedMaxPerpMm { get; set; } = 1500.0;
 
     // 11: нет общего BoundaryElementId — тот же поперечный порог втрое меньше.

@@ -11,7 +11,7 @@ internal static class RoomBoundaryFilter
         => [.. lines.Where(static line => line.Weight != BoundaryWeight.Invisible
             && UnitManager.FootToWholeMm(line.Length) >= line.Weight.MinLengthMm(DimLineLogText.IsCardinal(line.Direction)))];
 
-    // Вложенный охват, нормали сдвига друг на друга.
+    // Вложенный охват. Нормали сдвига любые.
     // Общий BoundaryElementId — полный поперечный порог; без него — втрое меньше.
     public static List<DimLine> DropOpposite(
         IReadOnlyList<DimLine> lines,
@@ -143,7 +143,7 @@ internal static class RoomBoundaryFilter
             {
                 DimLine sibling = facts[other].Line;
                 if (ids[index].Overlaps(ids[other])
-                    || !RoomLineMerger.MergeFrame.Of(line, sibling).OppositeShiftWithin(perpMax))
+                    || !RoomLineMerger.MergeFrame.Of(line, sibling).ParallelWithin(perpMax))
                 {
                     continue;
                 }

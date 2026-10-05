@@ -189,7 +189,7 @@ internal static class DimensionSettingsCatalog
 
         // 11 Winner
         new(nameof(DimensionThresholds.DimLineScoreTieShare), "Ничья по счёту", Share, [DimStep.Winner], "Разность сумм DimLineScore меньше порога — ничья, тогда решает доля длин. И она меньше порога — остаются обе.") { Max = 1 },
-        new(nameof(DimensionThresholds.WinnerNestedMaxPerpMm), "Max Δperp вложенной", Mm, [DimStep.Winner], "Зазор вдоль нормали сдвига между длинной и вложенной, нормали друг на друга. Без общего элемента порог втрое меньше. Разный вес — порог вдвое."),
+        new(nameof(DimensionThresholds.WinnerNestedMaxPerpMm), "Max Δperp вложенной", Mm, [DimStep.Winner], "Зазор вдоль нормали сдвига между длинной и вложенной. Нормали сдвига любые. Без общего элемента порог втрое меньше. Разный вес — порог вдвое."),
 
         // 13 Dimensions
         new(nameof(DimensionThresholds.DimensionLineOverhangMm), "Вынос размерной линии", Mm, [DimStep.Dimensions], "Каждый конец удлиняется перед созданием размера."),
