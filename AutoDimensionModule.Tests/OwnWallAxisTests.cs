@@ -1,0 +1,58 @@
+using System.Globalization;
+using AutoDimensionModule.Core;
+using AutoDimensionModule.Services;
+using RevitUtils.Helpers;
+using Xunit;
+
+namespace AutoDimensionModule.Tests;
+
+public sealed class OwnWallAxisTests
+{
+    private static readonly XYZ North = new(0, 1, 0);
+
+    [Fact]
+    public void KeptAxisFarFromTheOtherLineWallMissesWhileTheMiddleStillHolds()
+    {
+        double limit = DimensionThresholds.SameShiftOwnWallMaxMm;
+        double farMm = limit + 1000;
+        RoomHoleGridReach.Axis near = Wall(0, hostId: 1);
+        RoomHoleGridReach.Axis far = Wall(farMm, hostId: 2);
+        double farPerp = UnitManager.MmToFoot(farMm);
+
+        string? atKept = OwnWallAxis.Miss([near], [far], North, newPerp: 0, shiftOpposes: false, frameTraceId: 10, itemTraceId: 11);
+        string? atMiddle = OwnWallAxis.Miss([near], [far], North, farPerp / 2, shiftOpposes: false, frameTraceId: 10, itemTraceId: 11);
+
+        Assert.Null(atMiddle);
+        Assert.Equal("wall-axis #11 2 " + Gap(farPerp) + ">" + Mm(limit), atKept);
+    }
+
+    [Fact]
+    public void OppositeNormalsStopCloserThanSameDirection()
+    {
+        double same = DimensionThresholds.SameShiftOwnWallMaxMm;
+        RoomHoleGridReach.Axis wall = Wall(0, hostId: 4);
+        double perp = UnitManager.MmToFoot(same);
+
+        Assert.Null(OwnWallAxis.Miss([wall], [], North, perp, shiftOpposes: false, frameTraceId: 3, itemTraceId: 4));
+        Assert.Equal(
+            "wall-axis #3 4 " + Gap(perp) + ">" + Mm(DimensionThresholds.OppositeShiftOwnWallMaxMm),
+            OwnWallAxis.Miss([wall], [], North, perp, shiftOpposes: true, frameTraceId: 3, itemTraceId: 4));
+    }
+
+    [Fact]
+    public void NoParallelOwnWallDoesNotBlock()
+    {
+        RoomHoleGridReach.Axis end = new(new XYZ(0, 0, 0), new XYZ(0, 1, 0), 10, 0, HostId: 8);
+
+        Assert.Null(OwnWallAxis.Miss([end], [], North, newPerp: 500, shiftOpposes: false, frameTraceId: 1, itemTraceId: 2));
+        Assert.Null(OwnWallAxis.Miss([], [], North, newPerp: 500, shiftOpposes: true, frameTraceId: 1, itemTraceId: 2));
+    }
+
+    private static RoomHoleGridReach.Axis Wall(double yMm, long hostId) =>
+        new(new XYZ(0, UnitManager.MmToFoot(yMm), 0), new XYZ(1, 0, 0), 10, 0, hostId);
+
+    private static string Gap(double feet) =>
+        UnitManager.FootToWholeMm(Math.Abs(feet)).ToString("0", CultureInfo.InvariantCulture);
+
+    private static string Mm(double mm) => mm.ToString("0", CultureInfo.InvariantCulture);
+}

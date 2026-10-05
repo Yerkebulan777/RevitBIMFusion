@@ -20,7 +20,7 @@ internal static class RoomBoundaryPipeline
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
         DimStepState[] roomSteps = [.. settings.StepsOf(roomScope: true)];
         List<RoomHoleGridReach.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);
-        // Свои стены жадной склейки — любая стена вида. Витража в wallAxes нет; у толстых он с полутолщиной 0.
+        // Свои стены склейки и выбора победителя — любая стена вида. Витража в wallAxes нет; у толстых он с полутолщиной 0.
         List<RoomHoleGridReach.Axis> ownWalls = [.. wallAxes, .. thickWalls.Where(static wall => wall.HalfWidth == 0)];
         var holeTargets = new RoomHoleGridReach.HoleTargets(
             RoomHoleTargetCollector.CollectGridAxes(view, hosts.CutElevation),
@@ -86,7 +86,7 @@ internal static class RoomBoundaryPipeline
                 RoomLineWallExtender.Extend(lines, wallAxes, holeTargets, view, references),
                 RoomLineWallExtender.Extend(perimeter, wallAxes, holeTargets, view, references)),
             DimStep.Winner => SplitPerimeter(RoomBoundaryFilter.DropOpposite(
-                [.. lines, .. perimeter], references, holeTargets.Walls, view)),
+                [.. lines, .. perimeter], references, holeTargets.Walls, ownWalls, view)),
             DimStep.LongMerge => SplitPerimeter(RoomLineMerger.MergeLong([.. lines, .. perimeter], holeTargets.Walls, ownWalls, references)),
             DimStep.CrossMerge => SplitPerimeter(RoomLineMerger.Merge([.. lines, .. perimeter], holeTargets.Walls, ownWalls, references)),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы плана."),
