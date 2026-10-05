@@ -350,7 +350,7 @@ internal sealed class DimensionAlgorithmSettings
             _ => name ?? string.Empty,
         };
 
-    // Nested и Continue — снятые шаги, вошли в Жадную склейку. Новый шаг включён и в конце, до разделения групп.
+    // Nested и Continue — снятые шаги, вошли в Жадную склейку. Нет шага в файле — в конец группы, кроме коллинеарной склейки: она встаёт перед жадной.
     private static List<DimStepState>? ReadSteps(XElement? element)
     {
         if (element is null)
@@ -386,7 +386,7 @@ internal sealed class DimensionAlgorithmSettings
 
         foreach (DimStep step in DefaultOrder())
         {
-            if (step is DimStep.Winner || read.Any(state => state.Step == step))
+            if (step is DimStep.Winner or DimStep.LongMerge || read.Any(state => state.Step == step))
             {
                 continue;
             }
@@ -416,6 +416,13 @@ internal sealed class DimensionAlgorithmSettings
         {
             int extend = read.FindIndex(static state => state.Step == DimStep.Extend);
             read.Insert(extend >= 0 ? extend + 1 : read.Count, new DimStepState(DimStep.Winner, Enabled: true));
+        }
+
+        // Коллинеарная склейка длинных — сразу перед жадной, даже в старом файле.
+        if (read.All(static state => state.Step != DimStep.LongMerge))
+        {
+            int cross = read.FindIndex(static state => state.Step == DimStep.CrossMerge);
+            read.Insert(cross >= 0 ? cross : read.Count, new DimStepState(DimStep.LongMerge, Enabled: true));
         }
 
         // Группа комнаты всегда перед планом. Порядок внутри группы — как в файле.

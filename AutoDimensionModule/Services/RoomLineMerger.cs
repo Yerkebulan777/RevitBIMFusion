@@ -25,7 +25,57 @@ internal static class RoomLineMerger
         return localMerged;
     }
 
-    // 08: продолжение, вложение и слияние одним жадным проходом. Зазор и счёт — у всех видимых линий до прохода.
+    // 08: только коллинеарные, нормали сдвига в одну сторону, обе не короче порога.
+    // Ось, стены и плотность — те же правила, что у жадной. Короткие, плотные и Invisible остаются.
+    public static List<DimLine> MergeLong(
+        IReadOnlyList<DimLine> rawLines,
+        IReadOnlyList<RoomHoleGridReach.Axis> walls,
+        IReadOnlyList<RoomHoleGridReach.Axis> ownWalls,
+        DimensionReferenceCounter references)
+    {
+        ILookup<long, RoomHoleGridReach.Axis> own = ownWalls.ToLookup(static wall => wall.HostId);
+        (List<DimLine> visible, List<DimLine> invisible) = SeparateInvisible(rawLines);
+        var longs = new List<DimLine>();
+        var rest = new List<DimLine>();
+        var dense = new List<string>();
+        foreach (DimLine line in visible)
+        {
+            if (UnitManager.FootToWholeMm(line.Length) < DimensionThresholds.CollinearMergeMinLengthMm)
+            {
+                rest.Add(line);
+                continue;
+            }
+
+            DimLine scored = references.Scored(line.WithWallAxisGap(walls));
+            if (scored.Score!.Value.Critical)
+            {
+                dense.Add("#" + line.TraceId);
+                rest.Add(scored);
+            }
+            else
+            {
+                longs.Add(scored);
+            }
+        }
+
+        if (dense.Count > 0)
+        {
+            DimLineJournal.Note(DimLineStyles.LongMerge, "dense, out of pass: " + string.Join(" ", dense));
+        }
+
+        double padFt = UnitManager.MmToFoot(Math.Max(
+            DimensionThresholds.CollinearGapMm,
+            DimensionThresholds.ContourCollinearPerpMm));
+        List<DimLine> merged = MergeFixedPoint(
+            longs,
+            padFt,
+            (left, right) => TryMergeLong(left, right, walls, own, references));
+        merged.AddRange(rest);
+        merged.AddRange(invisible);
+        return merged;
+    }
+
+    // 09: продолжение, вложение и слияние одним жадным проходом. Зазор и счёт — у всех видимых линий до прохода.
     // Очередь — по плотности граней, менее плотные первыми. Голова пробует всех соседей и берёт склейку с большим охватом —
     // сколько других её допустимых соседей склейка ещё возьмёт; так склейка не отрезает соседей, которых голова взяла бы сама.
     // Равный охват — больший DimLineScore. Склейка встаёт в конец очереди. Нет пары — линия остаётся, её ещё может взять другая.
@@ -449,6 +499,31 @@ internal static class RoomLineMerger
             HostId = source.HostId,
             WeightWhy = source.WeightWhy,
         };
+    }
+
+    // Коллинеарны и нормали в одну сторону — дальше те же стены и плотность, что у жадной склейки.
+    private static DimLine? TryMergeLong(
+        DimLine left,
+        DimLine right,
+        IReadOnlyList<RoomHoleGridReach.Axis> walls,
+        ILookup<long, RoomHoleGridReach.Axis> own,
+        DimensionReferenceCounter references)
+    {
+        MergeFrame pair = MergeFrame.Of(left, right);
+        if (!pair.SameShiftWithin(UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm))
+            || !pair.AlongConnected(UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm)))
+        {
+            return null;
+        }
+
+        Join join = TryJoin(left, right, walls, own, references);
+        if (join.Line is not DimLine joined)
+        {
+            return null;
+        }
+
+        DimLineJournal.Note(DimLineStyles.LongMerge, "#" + left.TraceId + "+#" + right.TraceId + " " + join.Kind);
+        return joined;
     }
 
     // Пороги слияния попутных у всех вариантов: пара (PairMiss),

@@ -14,11 +14,12 @@ public static class DimLineStyles
     public const string RoomMerge = "05 DIM RoomMerge";
     public const string Offset = "06 DIM Offset";
     public const string Faces = "07 DIM Faces";
-    public const string CrossMerge = "08 DIM CrossMerge";
-    public const string Extend = "09 DIM Extend";
-    public const string Winner = "10 DIM Winner";
-    public const string DupRef = "11 DIM DupRef";
-    public const string Text = "13 DIM Text";
+    public const string LongMerge = "08 DIM LongMerge";
+    public const string CrossMerge = "09 DIM CrossMerge";
+    public const string Extend = "10 DIM Extend";
+    public const string Winner = "11 DIM Winner";
+    public const string DupRef = "12 DIM DupRef";
+    public const string Text = "14 DIM Text";
 
     internal static readonly string[] LineSnapshots =
     [
@@ -29,6 +30,7 @@ public static class DimLineStyles
         RoomMerge,
         Offset,
         Faces,
+        LongMerge,
         CrossMerge,
         Extend,
         Winner,
@@ -40,6 +42,10 @@ public static class DimLineStyles
     // Старые имена слоёв. Previous снимает их вместе с All; повтор имени безвреден.
     private static readonly string[] _former =
     [
+        "09 DIM Extend",
+        "10 DIM Winner",
+        "11 DIM DupRef",
+        "13 DIM Text",
         "04 DIM Gap",
         "10 DIM Continue",
         "06 DIM Extend",
@@ -120,6 +126,7 @@ public static class DimLineStyles
             DimStep.RoomMerge => RoomMerge,
             DimStep.Offset => Offset,
             DimStep.Faces => Faces,
+            DimStep.LongMerge => LongMerge,
             DimStep.CrossMerge => CrossMerge,
             DimStep.Extend => Extend,
             DimStep.DupRef => DupRef,
@@ -138,6 +145,7 @@ public static class DimLineStyles
             RoomMerge => new Color(0, 110, 0),
             Offset => new Color(230, 120, 0),
             Faces => new Color(80, 70, 170),
+            LongMerge => new Color(210, 90, 40),
             Extend => new Color(140, 40, 190),
             DupRef => new Color(40, 90, 140),
             CrossMerge => new Color(190, 0, 120),

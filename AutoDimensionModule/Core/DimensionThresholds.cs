@@ -127,7 +127,7 @@ internal static class DimensionThresholds
     public static double BrickworkMergePerpMm { get; set; } = 1250.0;
     public static double AuxiliaryMergePerpMm { get; set; } = 1500.0;
     public static double SameRoomMergePerpExtraMm { get; set; } = 500.0;
-    // 08: сдвинутая линия пары не ближе порога к оси параллельной стены, перекрывающей её прежний отрезок.
+    // 09: сдвинутая линия пары не ближе порога к оси параллельной стены, перекрывающей её прежний отрезок.
     // Эта линия уже была ближе с той же стороны — не ближе её зазора. Сторона, длина и «своя» не важны.
     public static double MergeWallAxisMinMm { get; set; } = 500.0;
 
@@ -139,14 +139,17 @@ internal static class DimensionThresholds
     public static double DimLineScoreTieShare { get; set; } = 0.05;
     // Плотность граней DimLineScore: лучший шаг между гранями. Такой шаг и реже — коэффициент 1, в 10 раз плотнее — 0.
     public static double ReferenceBestSpacingMm { get; set; } = 1500.0;
-    // 08: шаг граней в самом плотном окне не больше порога — линия плотная, жадная склейка её не берёт и такой не создаёт.
+    // 08: коллинеарная склейка. Короче порога линия не склеивается, равная берётся.
+    public static double CollinearMergeMinLengthMm { get; set; } = 3000.0;
+
+    // 08 и 09: шаг граней в самом плотном окне не больше порога — линия плотная, склейка её не берёт и такой не создаёт.
     public static double ReferenceCriticalSpacingMm { get; set; } = 150.0;
     // Окно плотности граней: пик — самый плотный участок такой длины, не среднее по линии. Короче окна — все отрезки на окно.
     public static double ReferenceDensityWindowMm { get; set; } = 1000.0;
-    // 10: |Δperp| вложенной, нормали друг на друга. Разный вес — порог вдвое.
+    // 11: |Δperp| вложенной, нормали друг на друга. Разный вес — порог вдвое.
     public static double WinnerNestedMaxPerpMm { get; set; } = 1500.0;
 
-    // 10: нет общего BoundaryElementId — тот же поперечный порог втрое меньше.
+    // 11: нет общего BoundaryElementId — тот же поперечный порог втрое меньше.
     public static double WinnerUnsharedMaxPerpMm => WinnerNestedMaxPerpMm / 3.0;
 
     // Вынос каждого конца перед NewDimension. Merge, отсев линий и Id не меняет.
@@ -154,10 +157,10 @@ internal static class DimensionThresholds
     // Близкие параллельные грани: тоньше, при равенстве длиннее. Grid в том же зазоре проигрывает стене.
     // Выемка той же стены: Δalong + порог < max(Thickness). Два торца короче Thickness + порог снимаются оба.
     public static double NearbyParallelFaceMm { get; set; } = 30.0;
-    // 08: склейка, нормали сдвига в одну сторону. Новая ось не дальше оси параллельной стены. 05 порог не читает.
+    // 09: склейка, нормали сдвига в одну сторону. Новая ось не дальше оси параллельной стены. 05 и 08 порог не читают.
     public static double SameShiftOwnWallMaxMm { get; set; } = 3000.0;
 
-    // 08: склейка, нормали сдвига друг на друга. Тот же предел, свой порог.
+    // 09: склейка, нормали сдвига друг на друга. Тот же предел, свой порог.
     public static double OppositeShiftOwnWallMaxMm { get; set; } = 1500.0;
 
     // Грань и поперечный сдвиг размерной линии: не дальше оси параллельной стены. Сдвиг комнаты не ограничен.
