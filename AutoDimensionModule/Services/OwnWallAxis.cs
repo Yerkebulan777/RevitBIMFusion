@@ -15,13 +15,10 @@ internal static class OwnWallAxis
         IEnumerable<RoomHoleGridReach.Axis> itemWalls,
         XYZ shiftNormal,
         double newPerp,
-        bool shiftOpposes,
         int frameTraceId,
         int itemTraceId)
     {
-        double limitMm = shiftOpposes
-            ? DimensionThresholds.OppositeShiftOwnWallMaxMm
-            : DimensionThresholds.SameShiftOwnWallMaxMm;
+        double limitMm = DimensionThresholds.OwnWallMaxMm;
         return MissOne(frameWalls, shiftNormal, newPerp, limitMm, frameTraceId)
             ?? MissOne(itemWalls, shiftNormal, newPerp, limitMm, itemTraceId);
     }

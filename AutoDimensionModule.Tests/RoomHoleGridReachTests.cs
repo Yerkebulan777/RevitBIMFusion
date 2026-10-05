@@ -549,7 +549,7 @@ public class RoomHoleGridReachTests
     [Fact]
     public void OwnParallelWallHoldsNewAxisWithinTheLimit()
     {
-        double limit = DimensionThresholds.SameShiftOwnWallMaxMm;
+        double limit = DimensionThresholds.OwnWallMaxMm;
         RoomHoleGridReach.Axis wall = HorizontalWall(0);
         XYZ normal = Line().ShiftNormal;
 
@@ -561,7 +561,7 @@ public class RoomHoleGridReachTests
     [Fact]
     public void EveryOwnParallelWallHolds()
     {
-        double limit = DimensionThresholds.SameShiftOwnWallMaxMm;
+        double limit = DimensionThresholds.OwnWallMaxMm;
         RoomHoleGridReach.Axis near = HorizontalWall(0);
         RoomHoleGridReach.Axis opposite = HorizontalWall(UnitManager.MmToFoot(limit + 500));
 
@@ -573,19 +573,8 @@ public class RoomHoleGridReachTests
     {
         RoomHoleGridReach.Axis end = VerticalAxis(x: 1000);
 
-        Assert.Null(RoomHoleGridReach.FarOwnWall([end], Line().ShiftNormal, 500, DimensionThresholds.SameShiftOwnWallMaxMm));
-        Assert.Null(RoomHoleGridReach.FarOwnWall([], Line().ShiftNormal, 500, DimensionThresholds.SameShiftOwnWallMaxMm));
-    }
-
-    [Fact]
-    public void OppositeShiftStopsCloserToOwnWall()
-    {
-        RoomHoleGridReach.Axis wall = HorizontalWall(0);
-        XYZ normal = Line().ShiftNormal;
-        double same = UnitManager.MmToFoot(DimensionThresholds.SameShiftOwnWallMaxMm);
-
-        Assert.Null(RoomHoleGridReach.FarOwnWall([wall], normal, same, DimensionThresholds.SameShiftOwnWallMaxMm));
-        Assert.Equal(wall, RoomHoleGridReach.FarOwnWall([wall], normal, same, DimensionThresholds.OppositeShiftOwnWallMaxMm)?.Wall);
+        Assert.Null(RoomHoleGridReach.FarOwnWall([end], Line().ShiftNormal, 500, DimensionThresholds.OwnWallMaxMm));
+        Assert.Null(RoomHoleGridReach.FarOwnWall([], Line().ShiftNormal, 500, DimensionThresholds.OwnWallMaxMm));
     }
 
     [Fact]
