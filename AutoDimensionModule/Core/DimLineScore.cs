@@ -28,7 +28,7 @@ internal readonly record struct DimLineScore(
     // Изопериметрическая площадь квадрата πS/4: 2,5 м² — 0, 25 м² — 1.
     private const double MinSquareM2 = 2.5;
     private const double MaxSquareM2 = 25;
-    // Помещений нет — середина шкалы площади и центра.
+    // Помещений нет — середина шкалы площади. Центр — 0.
     private const double NoRooms = 0.5;
 
     // Шаг плотности: критический S = CriticalDensityStepMm и меньше — 0, средний 3S и больше — 1.
@@ -62,7 +62,7 @@ internal readonly record struct DimLineScore(
             weight,
             Ramp(GapMm(wallGapMm), MinGapMm, MissingFaceGapMm),
             minIsoFtSq is double iso ? AreaShare(iso) : NoRooms,
-            worstCenterShare ?? NoRooms,
+            worstCenterShare ?? 0,
             densityStepMm,
             lengthMm);
 

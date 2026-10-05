@@ -49,7 +49,7 @@ public class DimLineScoreTests
     [Fact]
     public void CenterIsOneUpTo500AndZeroAtFiveMetres()
     {
-        Assert.Equal(0.5, Of().Center);
+        Assert.Equal(0, Of().Center);
         Assert.Equal(1, Of(centerMm: 0).Center);
         Assert.Equal(1, Of(centerMm: 500).Center);
         Assert.Equal(0.5, Of(centerMm: 2750).Center, 9);
