@@ -16,16 +16,11 @@ internal static class RoomOffsetLineBuilder
     {
         return [.. lines.Select(line =>
         {
-            DimLine measured = (line.IsPerimeter ? line.WithWallAxis(walls) : line) with
+            DimLine measured = line with
             {
                 WallAxisGapMm = RoomHoleGridReach.AxisGapMm(line.Span, walls),
             };
             double next = measured.PerpOffset + UnitManager.MmToFoot(OffsetMm(measured));
-            if (line.IsPerimeter && !RoomHoleGridReach.WithinWallAxes(measured.WallAxes ?? [], next))
-            {
-                return measured;
-            }
-
             DimLine shifted = measured with { PerpOffset = next };
             return shifted with { WallAxisGapMm = RoomHoleGridReach.AxisGapMm(shifted.Span, walls) };
         })];
@@ -33,9 +28,7 @@ internal static class RoomOffsetLineBuilder
 
     internal static double OffsetMm(DimLine line)
     {
-        double maxIsoperimetricAreaFtSq = line.Rooms.Count == 0
-            ? 0
-            : line.Rooms.Max(static room => room.IsoperimetricAreaFtSq);
+        double maxIsoperimetricAreaFtSq = line.Rooms.Max(static room => room.IsoperimetricAreaFtSq);
         double isoperimetricAreaM2 = UnitManager.FootSqToMeterSq(maxIsoperimetricAreaFtSq);
         XYZ shiftNormal = line.ShiftNormal;
         return DimensionThresholds.ResolveRoomOffsetMm(shiftNormal.X, shiftNormal.Y)

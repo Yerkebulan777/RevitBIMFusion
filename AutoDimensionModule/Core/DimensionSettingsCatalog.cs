@@ -98,10 +98,10 @@ internal static class DimensionSettingsCatalog
         {
             DimStep.Contour => "Наружная грань периметра. В вершине квадрат пробника собирает стены и колонны в размер.",
             DimStep.Perim => "Размерная линия периметра со смещением наружу.",
-            DimStep.Finish => "Чистовая граница помещения и привязка ElementId.",
-            DimStep.Weight => "Короче порога своего веса снимается, равная остаётся. Диагональ — вдвое длиннее. Invisible — всегда.",
-            DimStep.RoomMerge => "Одна комната и отдельно периметр: нормали в одну сторону, перекрытие, стык или зазор между торцами до допуска коллинеарности — одна линия. Ось — середина. Вес — меньший приоритет.",
-            DimStep.Offset => "Сдвиг вдоль нормали: база по стороне и одна ступень, если площадь и зазор до стены оба выше порога. Периметр — только база.",
+            DimStep.Finish => "Для каждого помещения отдельно, по его контуру: чистовая граница и привязка ElementId. Периметр и другие помещения в проход не входят.",
+            DimStep.Weight => "Для каждого помещения отдельно, по его линиям. Короче порога своего веса снимается, равная остаётся. Диагональ — вдвое длиннее. Invisible — всегда. Периметр и линии других помещений в список не попадают.",
+            DimStep.RoomMerge => "Для каждого помещения отдельно, только его линии: нормали в одну сторону, перекрытие, стык или зазор между торцами до допуска коллинеарности — одна линия. Ось — середина. Вес — меньший приоритет. Периметр и линии других помещений в пару не входят.",
+            DimStep.Offset => "Для каждого помещения отдельно, внутрь по его линиям: база по стороне и одна ступень, если площадь и зазор до стены оба выше порога. Периметр и линии других помещений шаг не читает.",
             DimStep.Faces => "Боковые и solid-грани всех стен вида читаются один раз в кэш. Линии не меняет.",
             DimStep.LongMerge => "Только коллинеарные, нормали сдвига в одну сторону, обе не короче порога. Ось и стены — как у жадной склейки. Плотнее критической не берётся.",
             DimStep.Extend => "Конец тянется к стене впереди, иначе к оси Grid. Нет цели — стоит. Пересекаемые перпендикулярные стены не тоньше порога — в Id. Счёт и плотность пишутся сразу.",
@@ -136,7 +136,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.BrickworkByWidthMaxMm), "Кладка: толщина до", Mm, [DimStep.Contour, DimStep.Finish], "≤ порога и слоёв ≥ 2 → Brickwork."),
 
         // 02 Perim
-        new(nameof(DimensionThresholds.PerimeterOffsetMm), "Смещение размерной линии периметра", Mm, [DimStep.Perim, DimStep.Dimensions], "Отступ наружу на шаге Периметр. Сдвиг в помещение добавляет к нему базу по стороне."),
+        new(nameof(DimensionThresholds.PerimeterOffsetMm), "Смещение размерной линии периметра", Mm, [DimStep.Perim, DimStep.Dimensions], "Отступ наружу на шаге Периметр."),
 
         // 03 Finish
         new(nameof(DimensionThresholds.ElementSearchMm), "Дальность поиска элемента", Mm, [DimStep.Contour, DimStep.Finish, DimStep.Extend, DimStep.Dimensions], "На этом расстоянии от точки или линии ищутся стена и колонна. Сегменты помещений, угол контура и дотягивание концов — сторона квадрата. Размер — ширина полосы вокруг линии.") { Min = 1 },
@@ -154,8 +154,8 @@ internal static class DimensionSettingsCatalog
         // 05. |Δperp| и зазор между торцами — ContourCollinearPerpMm.
 
         // 06 Offset
-        new(nameof(DimensionThresholds.RoomOffsetBaseRightOrBelowMm), "Сдвиг в помещение: правая / нижняя грань", Mm, [DimStep.Offset, DimStep.CrossMerge], "База вдоль нормали. У помещения — внутрь, у периметра — наружу, поверх смещения периметра."),
-        new(nameof(DimensionThresholds.RoomOffsetBaseLeftOrAboveMm), "Сдвиг в помещение: левая / верхняя грань", Mm, [DimStep.Offset, DimStep.CrossMerge], "База вдоль нормали. У помещения — внутрь, у периметра — наружу, поверх смещения периметра."),
+        new(nameof(DimensionThresholds.RoomOffsetBaseRightOrBelowMm), "Сдвиг в помещение: правая / нижняя грань", Mm, [DimStep.Offset, DimStep.CrossMerge], "База вдоль нормали внутрь комнаты."),
+        new(nameof(DimensionThresholds.RoomOffsetBaseLeftOrAboveMm), "Сдвиг в помещение: левая / верхняя грань", Mm, [DimStep.Offset, DimStep.CrossMerge], "База вдоль нормали внутрь комнаты."),
         new(nameof(DimensionThresholds.RoomOffsetSmallAreaM2), "Сдвиг в помещение: площадь 1-й ступени от", M2, [DimStep.Offset], "Ровно порог в ступень не входит."),
         new(nameof(DimensionThresholds.RoomOffsetMediumAreaM2), "Сдвиг в помещение: площадь 2-й ступени от", M2, [DimStep.Offset], "Ровно порог в ступень не входит."),
         new(nameof(DimensionThresholds.RoomOffsetLargeAreaM2), "Сдвиг в помещение: площадь 3-й ступени от", M2, [DimStep.Offset], "Ровно порог в ступень не входит."),
@@ -194,6 +194,6 @@ internal static class DimensionSettingsCatalog
         // 13 Dimensions
         new(nameof(DimensionThresholds.DimensionLineOverhangMm), "Вынос размерной линии", Mm, [DimStep.Dimensions], "Каждый конец удлиняется перед созданием размера."),
         new(nameof(DimensionThresholds.NearbyParallelFaceMm), "Близкие параллельные грани", Mm, [DimStep.Dimensions], "Грани ближе порога — остаётся одна по приоритету. Ось Grid в том же зазоре снимается, если рядом стена."),
-        new(nameof(DimensionThresholds.ParallelWallAxisMaxMm), "Макс. от оси параллельной стены", Mm, [DimStep.Perim, DimStep.Offset, DimStep.Dimensions], "Поперечный сдвиг размерной линии дальше порога от оси параллельной стены не делается. Сдвиг комнаты не ограничен: порог читает периметр. Грань размера дальше порога от линии не берётся. Склейку ограничивают попутные и встречные пороги."),
+        new(nameof(DimensionThresholds.ParallelWallAxisMaxMm), "Макс. от оси параллельной стены", Mm, [DimStep.Perim, DimStep.Dimensions], "Поперечный отступ периметра дальше порога от оси параллельной стены не делается. Грань размера дальше порога от линии не берётся. Склейку ограничивают попутные и встречные пороги."),
     ];
 }

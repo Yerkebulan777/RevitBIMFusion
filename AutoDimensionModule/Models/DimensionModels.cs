@@ -38,7 +38,7 @@ internal sealed record DimLine(
     // Зазор для счёта: среднее двух сторон (по нормали и против), у каждой — минимум до грани стены, не больше MissingFaceGapMm. Ставится вместе с WallAxisGapMm.
     internal int ScoreGapMm { get; init; }
 
-    // Только периметр: отступ и сдвиг 06. null — ось параллельной стены ещё не искали. Пусто — стены нет, сдвиг не запрещён.
+    // Только периметр: отступ и склейка 08/09. null — ось параллельной стены ещё не искали. Пусто — стены нет, отступ не запрещён.
     internal IReadOnlyList<double>? WallAxes { get; init; }
 
     // Номер в логе прогона. Склейка в помещение получает новый; родителей помнит DimLineJournal.
@@ -119,7 +119,7 @@ internal sealed record DimLine(
     // Скалярное произведение < 0. Ноль и совпадение — не пара.
     internal bool ShiftOpposes(DimLine other) => ShiftNormal.DotProduct(other.ShiftNormal) < 0;
 
-    // Один раз. Дальше отступ и сдвиг периметра читают числа, список стен не обходят.
+    // Один раз. Дальше отступ периметра и склейка 08/09 читают числа, список стен не обходят.
     internal DimLine WithWallAxis(IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         if (WallAxes is not null)

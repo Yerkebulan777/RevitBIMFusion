@@ -168,7 +168,7 @@ internal static class RoomHoleGridReach
             && UnitManager.FootToWholeMm(shortAlongMax - wallMax) <= slackMm;
     }
 
-    // Отступ и сдвиг периметра: ParallelWallAxisMaxMm от каждой записанной оси. Пустой список — стены нет, сдвиг не запрещён.
+    // Отступ периметра: ParallelWallAxisMaxMm от каждой записанной оси. Пустой список — стены нет, отступ не запрещён.
     internal static bool WithinWallAxes(IReadOnlyList<double> axes, double newPerp)
         => axes.All(axis => WithinWallAxis(Math.Abs(newPerp - axis)));
 

@@ -53,7 +53,7 @@ internal static class RoomBoundaryCollector
     }
 
 
-    // Каждый включённый шаг комнаты снимается отдельно и тем же шагом проходит периметр.
+    // Шаги 04–06 проходят внутри каждой комнаты. Периметр на этих слоях только рисуется.
     public static (List<DimLine> Rooms, List<DimLine> Perimeter) CollectBoundaryLines(
         IEnumerable<Room> rooms,
         ViewPlan view,
@@ -83,7 +83,6 @@ internal static class RoomBoundaryCollector
             CollectOneRoom(state, room, boundaryOptions);
         }
 
-        List<DimLine> drawnPerimeter = perimeter;
         DimLineJournal.Snap(DimLineStyles.Finish, state.Finish);
         foreach (DimStepState step in steps)
         {
@@ -92,11 +91,10 @@ internal static class RoomBoundaryCollector
                 continue;
             }
 
-            drawnPerimeter = ApplyRoom(step.Step, drawnPerimeter, state);
-            DimLineJournal.Snap(DimLineStyles.Of(step.Step), state.ByStep[step.Step], drawnPerimeter);
+            DimLineJournal.Snap(DimLineStyles.Of(step.Step), state.ByStep[step.Step], perimeter);
         }
 
-        return (state.Result, drawnPerimeter);
+        return (state.Result, perimeter);
     }
 
     private static List<DimLine> ApplyRoom(DimStep step, List<DimLine> lines, CollectState state)
