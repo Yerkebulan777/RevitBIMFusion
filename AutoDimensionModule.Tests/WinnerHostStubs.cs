@@ -1,0 +1,40 @@
+using Autodesk.Revit.DB;
+using AutoDimensionModule.Models;
+
+namespace AutoDimensionModule.Core
+{
+    internal static class DimLineStyles
+    {
+        internal const string LongMerge = "08 DIM LongMerge";
+
+        internal const string CrossMerge = "09 DIM CrossMerge";
+
+        internal const string Winner = "11 DIM Winner";
+    }
+
+    internal static class DimLineJournal
+    {
+        internal static List<string> Lines { get; } = [];
+
+        internal static void Note(string section, string line) => Lines.Add(section + " " + line);
+
+        internal static int NextId(params int[] from) => 0;
+    }
+}
+
+namespace AutoDimensionModule.Services
+{
+    // Граней размера в тесте нет. Пустой список — тот же WithScore, что у счётчика без граней.
+    internal sealed class DimensionReferenceCounter
+    {
+        private readonly bool _noFaces = true;
+
+    internal DimLine Scored(DimLine line) => line.WithScore(_noFaces ? [] : []);
+    }
+
+    internal static class BoundaryWeightResolver
+    {
+        public static (BoundaryWeight Weight, string Why) ResolveWithWhy(Element? element, View view)
+            => (BoundaryWeight.Invisible, "скрыт на виде");
+    }
+}
