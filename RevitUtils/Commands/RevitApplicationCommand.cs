@@ -11,10 +11,23 @@ public abstract class RevitApplicationCommand<THandler> : IExternalCommand where
 {
     public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
     {
+#if REVIT2019
+        // В Toolkit 2019 нет BeginAssemblyResolveScope: тот же обработчик подписан на время команды.
+        AppDomain.CurrentDomain.AssemblyResolve += ResolveHelper.ResolveAssembly;
+        try
+        {
+            return ExecuteCore(commandData, ref message);
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.AssemblyResolve -= ResolveHelper.ResolveAssembly;
+        }
+#else
         using (ResolveHelper.BeginAssemblyResolveScope(GetType()))
         {
             return ExecuteCore(commandData, ref message);
         }
+#endif
     }
 
     private static Result ExecuteCore(ExternalCommandData commandData, ref string message)
