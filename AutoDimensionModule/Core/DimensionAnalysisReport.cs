@@ -18,10 +18,26 @@ internal static class DimensionAnalysisReport
 
     private const string Title = "# Анализ авторазмеров";
 
-    private const string Legend = "Инструкция — по всем файлам; ниже сводка и секция на «файл — вид» (повторный Run её заменяет). "
-        + "[A]…[D] — шаги предложения в Docs/AutoDimension-Analysis.md (RevitBIMFusion). ρ — Σ ширин текста / длина цепочки.";
+    private const string Legend = """
+        <details><summary>Обозначения</summary>
+
+        - Секция — «файл — вид»; повторный Run её заменяет. [A]…[D] — шаги в Docs/AutoDimension-Analysis.md.
+        - ρ — Σ ширин текста / длина цепочки; больше 1 — в один ряд не помещается.
+        - Линия — #TraceId в DIM.log. refs/m — пик плотности граней на метр.
+        - Счёт — DimLineScore: Σ и коэффициенты 0…1. В DIM.log: Вес w, Зазор g, Площ. a, Центр c, Плотн. d, Длина l, Пара p, Пом. r.
+        - Коллизии — места, отклонённые раскладкой подписи: всего / макс на подпись.
+
+        </details>
+        """;
 
     private const int MaxExamples = 3;
+
+    private static readonly string[] ScoreColumns =
+        ["Размер", "Линия", "Помещение", "refs/m", "Σ", "Вес", "Зазор", "Площ.", "Центр", "Плотн.", "Длина", "Пара", "Пом.", "Коллизии"];
+
+    // Выравнивание колонок: L — текст влево, R — числа вправо.
+    private const string SummaryAlign = "LLRRRRRRRRRRRR";
+    private const string ScoreAlign = "LLLRRRRRRRRRRR";
 
     // Порядок = колонки сводки после «Файл — вид» и «Прогон». Сумма по строкам — инструкция по всем файлам.
     private enum Metric
@@ -71,16 +87,18 @@ internal static class DimensionAnalysisReport
         }
 
         var builder = new StringBuilder();
-        _ = builder.AppendLine(Title).AppendLine().AppendLine(Legend).AppendLine();
-        _ = builder.AppendLine("**Что исправить — все файлы и виды (" + rows.Count + ")**").AppendLine();
-        AppendInstructions(builder, total, examples: null);
-        _ = builder.AppendLine();
-        MarkdownTable.AppendHeader(builder, SummaryColumns);
+        // Сводка — первая таблица преамбулы: SummaryRows читает её строки.
+        _ = builder.AppendLine(Title).AppendLine();
+        _ = builder.AppendLine("**Сводка — файлов и видов: " + rows.Count + "**").AppendLine();
+        AppendHeader(builder, SummaryAlign, SummaryColumns);
         foreach (string row in rows)
         {
             _ = builder.AppendLine(row);
         }
 
+        _ = builder.AppendLine().AppendLine("**Что исправить — все файлы и виды**").AppendLine();
+        AppendInstructions(builder, total, examples: null);
+        _ = builder.AppendLine().Append(Legend);
         return builder.ToString();
     }
 
@@ -89,7 +107,8 @@ internal static class DimensionAnalysisReport
     {
         List<string> rows = [.. preamble.Split('\n')
             .Select(static line => line.TrimEnd('\r'))
-            .Where(static line => line.StartsWith("|", StringComparison.Ordinal))
+            .SkipWhile(static line => !line.StartsWith("|", StringComparison.Ordinal))
+            .TakeWhile(static line => line.StartsWith("|", StringComparison.Ordinal))
             .Skip(2)];
         string key = MarkdownTable.Row(heading);
         int index = rows.FindIndex(line => line.StartsWith(key, StringComparison.Ordinal));
@@ -109,27 +128,32 @@ internal static class DimensionAnalysisReport
     {
         double[] density = [.. verdicts.Select(static verdict => verdict.Density).OrderBy(static value => value)];
         var builder = new StringBuilder();
-        _ = builder.AppendLine("Прогон " + runAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
-            + ", масштаб 1:" + viewScale + ". Цепочек " + verdicts.Count
-            + " (периметр " + verdicts.Count(static verdict => verdict.Chain.IsPerimeter) + "), подписей " + counts[(int)Metric.Labels]
-            + ". ρ: медиана " + Ratio(Percentile(density, 0.5)) + ", p90 " + Ratio(Percentile(density, 0.9))
-            + ", макс " + Ratio(density.Length == 0 ? 0 : density[^1]) + ".");
+        _ = builder.AppendLine("**Прогон** " + runAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+            + " · масштаб 1:" + viewScale
+            + " · цепочек " + verdicts.Count + " (периметр " + verdicts.Count(static verdict => verdict.Chain.IsPerimeter) + ")"
+            + " · подписей " + counts[(int)Metric.Labels]
+            + " · ρ медиана " + Ratio(Percentile(density, 0.5)) + ", p90 " + Ratio(Percentile(density, 0.9))
+            + ", макс " + Ratio(density.Length == 0 ? 0 : density[^1]));
         _ = builder.AppendLine();
         _ = builder.AppendLine("### Что исправить");
         _ = builder.AppendLine();
         AppendInstructions(builder, counts, predicate => Examples(verdicts, predicate));
 
+        // Критично: текст не встал ни в одно место. Остальные проблемные — в «Счёт проблемных линий»; цепочка — в одной из двух.
+        AppendScores(builder, "Критично: текст не разложен", verdicts.Where(static verdict => verdict.Chain.UnresolvedCount > 0));
+
         List<ChainVerdict> flagged = [.. verdicts
-            .Where(static verdict => DimensionAnalysis.Advice(verdict) != "—")
+            .Where(static verdict => verdict.HasIssue)
             .OrderByDescending(static verdict => verdict.Density)];
         if (flagged.Count > 0)
         {
             _ = builder.AppendLine();
             _ = builder.AppendLine("### Цепочки с замечаниями");
             _ = builder.AppendLine();
-            MarkdownTable.AppendHeader(
+            AppendHeader(
                 builder,
-                "Размер", "Помещение", "S, м²", "L, мм", "ρ", "Рядов нужно / есть / за стеной", "× выносная", "Дубли", "Совет");
+                "LLRRRRRLL",
+                "Размер", "Помещение", "S, м²", "L, мм", "ρ", "Ряды: нужно / есть / за стеной", "× выносная", "Дубли", "Совет");
             foreach (ChainVerdict verdict in flagged)
             {
                 ChainFact chain = verdict.Chain;
@@ -142,14 +166,66 @@ internal static class DimensionAnalysisReport
                     Ratio(verdict.Density),
                     verdict.RowsNeeded + " / " + verdict.RowsFree + " / " + verdict.RowsBeyond,
                     verdict.WitnessCrossings,
-                    string.Join(", ", verdict.Duplicates.Select(Duplicate)),
-                    DimensionAnalysis.Advice(verdict));
+                    Lines(verdict.Duplicates.Select(Duplicate)),
+                    Lines(DimensionAnalysis.Advice(verdict)));
             }
         }
 
+        AppendScores(
+            builder,
+            "Счёт проблемных линий",
+            verdicts.Where(static verdict => verdict.Chain.UnresolvedCount == 0 && (verdict.HasIssue || verdict.HeavyLayout)));
         AppendCrowdedRooms(builder, verdicts);
         return builder.ToString();
     }
+
+    // DimLineScore по коэффициентам — для сверки с DIM.log по #TraceId.
+    private static void AppendScores(StringBuilder builder, string heading, IEnumerable<ChainVerdict> verdicts)
+    {
+        ChainFact[] chains = [.. verdicts.Select(static verdict => verdict.Chain).OrderBy(static chain => chain.DimensionId)];
+        if (chains.Length == 0)
+        {
+            return;
+        }
+
+        _ = builder.AppendLine();
+        _ = builder.AppendLine("### " + heading);
+        _ = builder.AppendLine();
+        AppendHeader(builder, ScoreAlign, ScoreColumns);
+        foreach (ChainFact chain in chains)
+        {
+            double?[] values = chain.Score is DimLineScore score
+                ? [score.RefsPerMetre, score.Total, score.Weight, score.Gap, score.Area, score.Center, score.Density, score.Length, score.Proximity, score.Rooms]
+                : new double?[ScoreColumns.Length - 4];
+            MarkdownTable.AppendRow(builder, [chain.DimensionId, Line(chain), chain.Room, .. values.Select(Score), Collisions(chain)]);
+        }
+    }
+
+    private static string Line(ChainFact chain) => chain.TraceId == 0 ? "—" : "#" + chain.TraceId;
+
+    private static string Score(double? value) => value is double known ? Ratio(known) : "—";
+
+    // Пункт на строку ячейки; пусто — «—».
+    private static string Lines(IEnumerable<string> items)
+    {
+        string text = string.Join("<br>", items);
+        return text.Length == 0 ? "—" : text;
+    }
+
+    // Заголовок таблицы с выравниванием: align — по букве на колонку, R — вправо.
+    private static void AppendHeader(StringBuilder builder, string align, params string[] columns)
+    {
+        if (align.Length != columns.Length)
+        {
+            throw new ArgumentException("Выравнивание: " + align.Length + " букв на " + columns.Length + " колонок.", nameof(align));
+        }
+
+        MarkdownTable.AppendRow(builder, columns);
+        _ = builder.AppendLine("|" + string.Concat(align.Select(static side => side == 'R' ? "---:|" : "---|")));
+    }
+
+    private static string Collisions(ChainFact chain)
+        => chain.Labels.Count == 0 ? "—" : chain.Labels.Sum(static label => label.Collisions) + " / " + chain.Labels.Max(static label => label.Collisions);
 
     // Порядок — по влиянию на чертёж. Как исправить — только в инструкции по всем файлам; в секции — ссылка и примеры.
     private static void AppendInstructions(StringBuilder builder, int[] counts, Func<Func<ChainVerdict, bool>, string>? examples)
@@ -169,7 +245,7 @@ internal static class DimensionAnalysisReport
                 "Текст не помещается: ρ > 1 — " + Of(Metric.Over) + ", не разложено — " + Of(Metric.Unresolved),
                 "сдвиги вдоль линии — PAVA (точный 1D), плотный участок — шахматкой в два ряда; отступ линии = база + нужно рядов × шаг ряда",
                 "[B] [C.3]",
-                static verdict => verdict.Density > 1 || verdict.Chain.Labels.Any(static label => label.Unresolved)),
+                static verdict => verdict.Density > 1 || verdict.Chain.UnresolvedCount > 0),
             (Of(Metric.MoveOut),
                 "Вынести за стену: " + Of(Metric.MoveOut),
                 "в помещении рядов не хватает, за стеной хватает — линию на сторону общей стены с большим запасом, грани фиксировать до переноса",
@@ -206,9 +282,9 @@ internal static class DimensionAnalysisReport
             }
 
             number++;
-            _ = builder.AppendLine(examples is null
-                ? number + ". **" + problem + "** — " + fix + " " + reference + "."
-                : number + ". **" + problem + "** → " + reference + "." + examples(chains));
+            _ = examples is null
+                ? builder.AppendLine(number + ". **" + problem + "** " + reference).AppendLine("   - Как: " + fix + ".")
+                : builder.AppendLine(number + ". **" + problem + "** → " + reference + "." + examples(chains));
         }
 
         if (number == 0)
@@ -241,7 +317,7 @@ internal static class DimensionAnalysisReport
         _ = builder.AppendLine();
         _ = builder.AppendLine("### Помещения с ρ > 1");
         _ = builder.AppendLine();
-        MarkdownTable.AppendHeader(builder, "Помещение", "S, м²", "Цепочек", "ρ");
+        AppendHeader(builder, "LRRR", "Помещение", "S, м²", "Цепочек", "ρ");
         foreach (var room in rooms)
         {
             MarkdownTable.AppendRow(builder, room.Name, room.Area.ToString("0.#", CultureInfo.InvariantCulture), room.Chains, Ratio(room.Density));
@@ -257,7 +333,7 @@ internal static class DimensionAnalysisReport
         counts[(int)Metric.Chains] = verdicts.Count;
         counts[(int)Metric.Labels] = labels.Length;
         counts[(int)Metric.Over] = verdicts.Count(static verdict => verdict.Density > 1);
-        counts[(int)Metric.Unresolved] = labels.Count(static label => label.Unresolved);
+        counts[(int)Metric.Unresolved] = verdicts.Sum(static verdict => verdict.Chain.UnresolvedCount);
         counts[(int)Metric.Opening] = yielded.Count(static duplicate => duplicate.Kind == DuplicateKind.Opening);
         counts[(int)Metric.Full] = yielded.Count(static duplicate => duplicate.Kind == DuplicateKind.Full);
         counts[(int)Metric.Partial] = yielded.Count(static duplicate => duplicate.Kind == DuplicateKind.Partial);

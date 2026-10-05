@@ -19,7 +19,7 @@ internal static class RoomBoundaryFilter
         IReadOnlyList<RoomHoleGridReach.Axis> walls,
         View view)
     {
-        LineFacts[] facts = [.. lines.Select(line => new LineFacts(references.Scored(line.WithWallAxisGap(walls))))];
+        LineFacts[] facts = [.. lines.Select(line => new LineFacts(line.WithFresh(view, references, walls)))];
         var drop = new bool[facts.Length];
         Dictionary<ElementId, List<int>> byBoundaryElement = BuildBoundaryElementIndex(facts);
         int[][] unshared = UnsharedClose(facts);
@@ -62,7 +62,7 @@ internal static class RoomBoundaryFilter
             DimLineLogText.OppositeWhy(lost.Rooms.Select(static room => ElementIdHelper.GetRaw(room.Id))));
         taken = taken.WithAdopted(lost.DimensionElementIds.Select(ElementIdHelper.Create), string.Empty);
         facts[winner].Line = taken.WithFresh(view, references, walls);
-        foreach (ElementId id in takenIds)
+        foreach (ElementId id in facts[winner].Line.BoundaryElementIds)
         {
             AddBoundaryIndex(index, id, winner);
         }

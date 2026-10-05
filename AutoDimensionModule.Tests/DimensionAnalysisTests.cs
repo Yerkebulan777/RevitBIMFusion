@@ -92,7 +92,7 @@ public class DimensionAnalysisTests
         ChainDuplicate duplicate = Assert.Single(verdicts[1].Duplicates);
         Assert.Equal(DuplicateKind.Full, duplicate.Kind);
         Assert.True(duplicate.Yields);
-        Assert.StartsWith("оставить габарит: дубль 1", DimensionAnalysis.Advice(verdicts[1]));
+        Assert.StartsWith("оставить габарит: дубль 1", DimensionAnalysis.Advice(verdicts[1])[0]);
     }
 
     [Fact]
@@ -151,6 +151,28 @@ public class DimensionAnalysisTests
         Assert.Contains("1. **Дубли привязок: 2 (проём 2", reloaded.Preamble);
         Assert.Contains("1. **Дубли привязок: 1 (проём 1, полных 0, частичных 0)** → [A].", reloaded.Sections[0].Value);
         Assert.Contains("Размеры: 1.", reloaded.Sections[0].Value);
+    }
+
+    [Fact]
+    public void ReportListsUnresolvedChainAsCriticalWithLineScoreAndCollisions()
+    {
+        var document = new MarkdownDocument();
+        ChainFact[] chains = OpeningPair();
+        chains[0] = chains[0] with
+        {
+            TraceId = 17,
+            Score = new DimLineScore(1, 0.5, 0.25, 1, 0, 3000),
+            Labels = [new LabelFact(2000, 250, true, 40), new LabelFact(500, 250, false, 3)],
+        };
+        chains[1] = chains[1] with { Labels = [new LabelFact(500, 250, false, 15)] };
+
+        DimensionAnalysisReport.Upsert(document, "house — L1", new DateTime(2026, 10, 1), 100, DimensionAnalysis.Analyze(chains));
+        string section = document.Sections[0].Value;
+
+        Assert.Contains("### Критично: текст не разложен", section);
+        const string row = "| 1 | #17 | 1 | 0.00 | 4.31 | 1.00 | 0.50 | 0.25 | 1.00 | 1.00 | 0.56 | 0.00 | 0.00 | 43 / 40 |";
+        Assert.Single(section.Split('\n'), line => line.StartsWith(row, StringComparison.Ordinal));
+        Assert.DoesNotContain("### Счёт проблемных линий", section);
     }
 
     // Маленькое помещение (плотный текст) и большое через общую стену с проёмом 1000…2000.

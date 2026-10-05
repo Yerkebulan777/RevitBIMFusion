@@ -20,7 +20,7 @@
 | **12 Дубли граней** | `12 DIM DupRef` | после привязки Id, до размеров: сколько граней размера есть ещё у линии с общим `BoundaryElementId`. В логе `dup=`. Геометрия не меняется |
 | **13 Размеры** | — | категория «Размеры». Перед созданием общая грань соседних цепочек остаётся у одной ([отбор общей грани](AutoDimension-Rooms.md#отбор-общей-грани)) |
 | **14 Эталон** | `14 DIM Text` | рамка выбранного места, куда установлен текст |
-| **15 Анализ** | — | плотность текста, дубли привязок, пересечения → `AutoDimensionAnalysis.md`; модель не меняет ([анализ](AutoDimension-Analysis.md)) |
+| **15 Анализ** | — | выключен; флажок в Settings — до закрытия Revit, в XML не пишется; плотность текста, дубли привязок, пересечения → `AutoDimensionAnalysis.md`; модель не меняет ([анализ](AutoDimension-Analysis.md)) |
 
 Таблица — порядок по умолчанию и правило одним взглядом. Полные условия — таблицы в [помещениях](AutoDimension-Rooms.md#жизненный-цикл-dimline) и [периметре](AutoDimension-Perimeter.md#правила-контура). Столбец «Слой» — имя подкатегории снимка в Revit. Старые имена слоёв снимает `DimLineStyles.Previous`. Имена этапов — `DimensionSettingsCatalog.Title`. Пороги — свойства `DimensionThresholds`; подпись и привязка к шагу — `DimensionSettingsCatalog.Items`. Правила помещений — [`AutoDimension-Rooms.md`](AutoDimension-Rooms.md), периметр — [`AutoDimension-Perimeter.md`](AutoDimension-Perimeter.md), раскладка — [`AutoDimension-TextLayout.md`](AutoDimension-TextLayout.md), анализ — [`AutoDimension-Analysis.md`](AutoDimension-Analysis.md).
 
@@ -63,7 +63,7 @@
    └── TX Apply Dimension Text: TextPosition, затем контур эталона по установленному тексту
    └── Assimilate
 6. TX DIM visibility: флажки «Размеры» и «Помещения»
-7. Анализ (флажок): размеры и раскладка → AutoDimensionAnalysis.md, вне транзакций
+7. Анализ (флажок на сессию Revit, в XML не пишется): размеры и раскладка → AutoDimensionAnalysis.md, вне транзакций
 ```
 
 Привязка Id — [два списка](AutoDimension-Rooms.md#привязка-id): в размер идут `BoundaryElementId`, полоса Outline только в лог комнаты. Общая грань соседних цепочек остаётся у одной перед `NewDimension` ([отбор](AutoDimension-Rooms.md#отбор-общей-грани)).

@@ -183,7 +183,7 @@ public static class PlanDimensionCoordinator
                     }));
 
                 LabelLayoutResult solved = DimensionRunProfile.Time("text.Solve", layout.Solve);
-                labels = layout.LabelFacts(solved);
+                labels = algorithm.AnalysisEnabled ? layout.LabelFacts(solved) : [];
                 layoutResult = DimensionRunProfile.Time(
                     "text.Apply",
                     () => TransactionHelper.CreateTransaction(doc, "Apply Dimension Text", () =>

@@ -135,6 +135,8 @@ internal sealed class LabelTrace
     internal int ByPlaced;
     internal readonly List<(LabelCandidate Candidate, int Blocker)> Rejected = [];
 
+    internal int RejectedCount => ByObstacle + ByPlaced;
+
     internal void Reject(LabelCandidate candidate, int blocker)
     {
         if (blocker < 0)

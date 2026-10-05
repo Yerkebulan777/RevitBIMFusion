@@ -43,6 +43,20 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         }
     }
 
+    // Флажок анализа живёт только в сессии: в файл не пишется.
+    [Fact]
+    public void AnalysisIsOffByDefaultAndNeverSaved()
+    {
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
+        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
+        Assert.False(settings.AnalysisEnabled);
+
+        settings.AnalysisEnabled = true;
+        Assert.True(settings.TrySave(path));
+        Assert.DoesNotContain("Analysis", File.ReadAllText(path));
+        Assert.False(DimensionAlgorithmSettings.Load(path).AnalysisEnabled);
+    }
+
     [Fact]
     public void SaveThenLoadRoundtripsOrderEnabledAndValues()
     {

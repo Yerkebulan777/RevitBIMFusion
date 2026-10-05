@@ -41,7 +41,11 @@ internal sealed class DimensionAlgorithmSettings
     public bool RoomsShown { get; set; }
 
     // Отчёт в AutoDimensionAnalysis.md после раскладки. Прогон не повторяет: алгоритм не меняется.
-    public bool AnalysisEnabled { get; set; } = true;
+    // В файл не пишется: включает пользователь в Settings, держится до закрытия Revit (AnalysisThisSession).
+    public bool AnalysisEnabled { get; set; } = AnalysisThisSession;
+
+    // Флажок «Анализ» из Settings на эту сессию Revit. Любые настройки (файл, умолчание, сброс) начинают с него.
+    public static bool AnalysisThisSession { get; set; }
 
     public bool DimensionsShown
     {
@@ -153,7 +157,6 @@ internal sealed class DimensionAlgorithmSettings
         }
 
         ReadShown(root.Element("Shown"), settings);
-        settings.AnalysisEnabled = root.Element("Analysis") is not XElement analysis || StepEnabled(analysis);
         settings.HorizontalTypeName = root.Element("HorizontalType")?.Value ?? string.Empty;
         settings.VerticalTypeName = root.Element("VerticalType")?.Value ?? string.Empty;
 
@@ -205,11 +208,6 @@ internal sealed class DimensionAlgorithmSettings
         if (shown.HasElements)
         {
             root.Add(shown);
-        }
-
-        if (!AnalysisEnabled)
-        {
-            root.Add(new XElement("Analysis", new XAttribute("Enabled", false)));
         }
 
         if (!string.IsNullOrEmpty(HorizontalTypeName) && !string.IsNullOrEmpty(VerticalTypeName))

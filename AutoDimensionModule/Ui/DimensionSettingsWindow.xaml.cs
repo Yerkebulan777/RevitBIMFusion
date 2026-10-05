@@ -298,6 +298,7 @@ public partial class DimensionSettingsWindow : Window
             return;
         }
 
+        DimensionAlgorithmSettings.AnalysisThisSession = settings.AnalysisEnabled;
         AlgorithmChanged = !settings.SameAlgorithm(_loaded);
         DialogResult = true;
     }

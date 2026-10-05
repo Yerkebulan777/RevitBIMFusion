@@ -77,7 +77,9 @@ internal static class DimensionAnalysisCollector
                 backGap,
                 beyondGap,
                 room,
-                area));
+                area,
+                source.TraceId,
+                source.Score));
         }
 
         return chains;

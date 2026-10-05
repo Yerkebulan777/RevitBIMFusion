@@ -18,12 +18,12 @@ internal readonly record struct WitnessFact(double AlongMm, double PerpMinMm, do
         => PerpMinMm - DimensionThresholds.CornerJoinMm <= perpMm && perpMm <= PerpMaxMm + DimensionThresholds.CornerJoinMm;
 }
 
-// Подпись сегмента после раскладки, мм.
-internal readonly record struct LabelFact(double WidthMm, double HeightMm, bool Unresolved);
+// Подпись сегмента после раскладки, мм. Collisions — места, отклонённые раскладкой (препятствие или подпись).
+internal readonly record struct LabelFact(double WidthMm, double HeightMm, bool Unresolved, int Collisions = 0);
 
 // Созданная цепочка. Базис: d = (Dx, Dy) — каноническая ось, n = (−Dy, Dx); Along = P·d, Perp = P·n, мм.
 // Зазоры — до оси стены, минимум по пробам: Front — по нормали сдвига, Back — против, Beyond — от стены сзади до следующей.
-// int.MaxValue — стены нет.
+// int.MaxValue — стены нет. TraceId и Score — DimLine из DIM.log; null — линию не считали.
 internal sealed record ChainFact(
     long DimensionId,
     bool IsPerimeter,
@@ -36,7 +36,9 @@ internal sealed record ChainFact(
     int BackGapMm,
     int BeyondGapMm,
     string Room,
-    double RoomAreaM2)
+    double RoomAreaM2,
+    int TraceId = 0,
+    DimLineScore? Score = null)
 {
     internal double AlongMinMm => Witnesses.Count == 0 ? 0 : Witnesses.Min(static witness => witness.AlongMm);
 
@@ -45,6 +47,8 @@ internal sealed record ChainFact(
     internal double LengthMm => AlongMaxMm - AlongMinMm;
 
     internal double TextHeightMm => Labels.Count == 0 ? 0 : Labels.Max(static label => label.HeightMm);
+
+    internal int UnresolvedCount => Labels.Count(static label => label.Unresolved);
 
     // Σ ширин рамок / длина цепочки. Больше 1 — текст в один ряд не помещается.
     internal double Density => LengthMm <= 0 ? 0 : Labels.Sum(static label => label.WidthMm) / LengthMm;
@@ -74,6 +78,12 @@ internal sealed record ChainVerdict(
     internal bool Crowded => RowsNeeded > RowsFree;
 
     internal bool MoveOut => Crowded && !Chain.IsPerimeter && RowsBeyond >= RowsNeeded;
+
+    // Есть совет — правило одно, в DimensionAnalysis.Advice.
+    internal bool HasIssue => DimensionAnalysis.Advice(this).Count > 0;
+
+    // Подпись перебрала не меньше HeavyCollisions мест.
+    internal bool HeavyLayout => Chain.Labels.Any(static label => label.Collisions >= DimensionAnalysis.HeavyCollisions);
 }
 
 /// <summary>
@@ -85,6 +95,10 @@ internal static class DimensionAnalysis
     // Дубль ищется только у соседей: через одну стену или в одном помещении.
     // ponytail: постоянный порог; если данные покажут ложные пары — брать зазор до стены между линиями.
     internal const double AdjacentPerpMm = 2000;
+
+    // Раскладка тяжёлая: подпись отклонила 1/6 предела перебора LabelLayoutConfig.MaxCandidatesPerLabel.
+    // ponytail: постоянная доля; подстроить по отчётам, если таблица счёта пустая или шумная.
+    internal const int HeavyCollisions = LabelLayoutConfig.MaxCandidatesPerLabel / 6;
 
     // sin 0,1° — допуск параллельности Revit.
     private const double ParallelSin = 0.00175;
@@ -150,7 +164,8 @@ internal static class DimensionAnalysis
         return verdicts;
     }
 
-    internal static string Advice(ChainVerdict verdict)
+    // Советы по цепочке, каждый отдельно; пусто — замечаний нет.
+    internal static List<string> Advice(ChainVerdict verdict)
     {
         var parts = new List<string>();
         foreach (ChainDuplicate duplicate in verdict.Duplicates.Where(static duplicate => duplicate.Yields))
@@ -169,13 +184,13 @@ internal static class DimensionAnalysis
             parts.Add("тесно: рядов нужно " + verdict.RowsNeeded + ", есть " + verdict.RowsFree);
         }
 
-        int unresolved = verdict.Chain.Labels.Count(static label => label.Unresolved);
+        int unresolved = verdict.Chain.UnresolvedCount;
         if (unresolved > 0)
         {
             parts.Add("не разложено " + unresolved);
         }
 
-        return parts.Count == 0 ? "—" : string.Join("; ", parts);
+        return parts;
     }
 
     // Лишние ряды сверх линии: ρ 1,2 → 1, ρ 2,5 → 2.

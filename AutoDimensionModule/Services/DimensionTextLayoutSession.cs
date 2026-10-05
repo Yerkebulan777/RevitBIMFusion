@@ -97,7 +97,8 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             chain.Add(new LabelFact(
                 UnitManager.FootToMm(pending.Label.Width),
                 UnitManager.FootToMm(pending.Label.Height),
-                chosen is null));
+                chosen is null,
+                result.Traces is { } traces && i < traces.Count ? traces[i].RejectedCount : 0));
         }
 
         return facts;

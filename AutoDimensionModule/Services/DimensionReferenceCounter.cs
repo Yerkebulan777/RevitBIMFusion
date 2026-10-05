@@ -34,11 +34,6 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
     // Грань перпендикулярна линии: углы (у Grid — концы оси) на одном месте вдоль неё, берётся среднее.
     private static double AlongMm(XYZ[] corners, XYZ origin, XYZ direction)
     {
-        if (corners.Length == 0)
-        {
-            throw new InvalidOperationException("Sequence contains no elements");
-        }
-
         double sum = 0;
         for (int i = 0; i < corners.Length; i++)
         {
