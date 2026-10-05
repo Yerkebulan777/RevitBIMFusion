@@ -487,7 +487,7 @@ internal static class RoomLineMerger
         return false;
     }
 
-    // Ось — середина. Зазор между торцами — тот же допуск, что и |Δperp|.
+    // Ось — крайняя по нормали сдвига. Зазор между торцами — тот же допуск, что и |Δperp|.
     // Вес — меньший приоритет (большее значение). HostId и причина — у этой линии.
     private static DimLine? TryMergeInside(
         DimLine left,
@@ -502,7 +502,7 @@ internal static class RoomLineMerger
         }
 
         DimLine source = pair.Frame.Weight >= pair.Item.Weight ? pair.Frame : pair.Item;
-        return Measured(Build(pair, pair.SpanAt(pair.MidPerpOffset)) with
+        return Measured(Build(pair, pair.SpanAt(Math.Max(pair.Frame.PerpOffset, pair.ItemPerpOffset))) with
         {
             Weight = source.Weight,
             HostId = source.HostId,
