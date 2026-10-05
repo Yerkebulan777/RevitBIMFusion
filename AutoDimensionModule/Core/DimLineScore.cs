@@ -4,8 +4,8 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// Счёт линии: сумма семи коэффициентов ∈ [0; 1], больше — лучше.
-// Жадная склейка выбирает соседа, выбор победителя — линию пары. Длина — только ничья выбора победителя.
+// Счёт линии: сумма восьми коэффициентов ∈ [0; 1], больше — лучше.
+// Жадная склейка выбирает соседа, выбор победителя — линию пары.
 // Близость и помещения — у склейки пары; линия без пары имеет 0.
 internal readonly record struct DimLineScore(
     double Weight,
@@ -21,6 +21,8 @@ internal readonly record struct DimLineScore(
     private const double MinGapMm = 500;
     private const double BestCenterMm = 500;
     private const double MaxCenterMm = 5000;
+    private const double ShortLengthMm = 500;
+    private const double LongLengthMm = 5000;
     private const double BestPairGapMm = 15;
     private const double MaxPairGapMm = 1500;
     // Изопериметрическая площадь квадрата πS/4: 2,5 м² — 0, 25 м² — 1.
@@ -32,7 +34,9 @@ internal readonly record struct DimLineScore(
 
     public double Density => DensityShare(RefsPerMetre);
 
-    public double Total => Weight + Gap + Area + Center + Density + Proximity + Rooms;
+    public double Length => Ramp(LengthMm, ShortLengthMm, LongLengthMm);
+
+    public double Total => Weight + Gap + Area + Center + Density + Length + Proximity + Rooms;
 
     // RefsPerMetre — пик DimensionReferenceDensity: самое плотное окно ReferenceDensityWindowMm, не среднее по длине.
     // Шаг граней в окне не больше ReferenceCriticalSpacingMm: линия уже плотная, жадная склейка её не трогает.
@@ -88,32 +92,25 @@ internal readonly record struct DimLineScore(
     private static double Ramp(double value, double zeroAt, double oneAt)
         => Math.Max(0, Math.Min(1, (value - zeroAt) / (oneAt - zeroAt)));
 
-    // > 0 — left, < 0 — right, 0 — ничья. |разность сумм| < DimLineScoreTieShare — решает доля длин, тот же порог.
+    // > 0 — left, < 0 — right, 0 — ничья: |разность сумм| < DimLineScoreTieShare, остаются обе.
     public static int Compare(DimLineScore left, DimLineScore right)
     {
         double total = left.Total - right.Total;
-        if (!Tied(total))
-        {
-            return Math.Sign(total);
-        }
-
-        double length = DimensionAnalysis.Share(left.LengthMm, right.LengthMm);
-        return Tied(length) ? 0 : Math.Sign(length);
+        return Math.Abs(total) < DimensionThresholds.DimLineScoreTieShare ? 0 : Math.Sign(total);
     }
 
-    private static bool Tied(double share) => Math.Abs(share) < DimensionThresholds.DimLineScoreTieShare;
-
-    // DIM.log: сумма и семь коэффициентов.
+    // DIM.log: сумма и восемь коэффициентов.
     public override string ToString()
         => Format(Total) + " (w" + Format(Weight) + " g" + Format(Gap) + " a" + Format(Area)
-            + " c" + Format(Center) + " d" + Format(Density) + " p" + Format(Proximity)
+            + " c" + Format(Center) + " d" + Format(Density) + " l" + Format(Length) + " p" + Format(Proximity)
             + " r" + Format(Rooms) + " ref/m " + Format(RefsPerMetre) + ")";
 
     internal static string Trace(int leftId, int rightId, string pass, DimLineScore left, DimLineScore right)
     {
         int sign = Compare(left, right);
         char verdict = sign > 0 ? '>' : sign < 0 ? '<' : '=';
-        return "#" + leftId + verdict + "#" + rightId + " " + pass + " " + left + " / " + right
+        string tie = sign == 0 ? " tie Δ" + Format(Math.Abs(left.Total - right.Total)) : "";
+        return "#" + leftId + verdict + "#" + rightId + " " + pass + tie + " " + left + " / " + right
             + " len " + Format(left.LengthMm) + "/" + Format(right.LengthMm);
     }
 

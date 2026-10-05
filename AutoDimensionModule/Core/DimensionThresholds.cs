@@ -135,7 +135,7 @@ internal static class DimensionThresholds
         Math.Max(InsulationMergePerpMm, RoomHoleMergePerpMm),
         Math.Max(BrickworkMergePerpMm, AuxiliaryMergePerpMm)) + SameRoomMergePerpExtraMm;
 
-    // Выбор победителя: |разность сумм DimLineScore| меньше порога — ничья, тогда то же для доли длин.
+    // Выбор победителя: |разность сумм DimLineScore| меньше порога — ничья, остаются обе. В логе tie.
     public static double DimLineScoreTieShare { get; set; } = 0.05;
     // Плотность граней DimLineScore: лучший шаг между гранями. Такой шаг и реже — коэффициент 1, в 10 раз плотнее — 0.
     public static double ReferenceBestSpacingMm { get; set; } = 1500.0;

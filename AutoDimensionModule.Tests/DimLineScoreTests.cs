@@ -104,6 +104,15 @@ public class DimLineScoreTests
     }
 
     [Theory]
+    [InlineData(0, 0)]
+    [InlineData(500, 0)]
+    [InlineData(2750, 0.5)]
+    [InlineData(5000, 1)]
+    [InlineData(9000, 1)]
+    public void LengthIsZeroUpTo500AndOneFrom5000(double lengthMm, double expected) =>
+        Assert.Equal(expected, Of(lengthMm: lengthMm).Length, 9);
+
+    [Theory]
     [InlineData(0, 1)]
     [InlineData(15, 1)]
     [InlineData(757.5, 0.5)]
@@ -133,7 +142,7 @@ public class DimLineScoreTests
 
     [Fact]
     public void TotalSumsAllSharesWithoutPair() =>
-        Assert.Equal(0.5 * 4 + 1, Base.Total, 9);
+        Assert.Equal(0.5 * 4 + 1 + ((3000d - 500) / 4500), Base.Total, 9);
 
     [Fact]
     public void HigherTotalWins()
@@ -142,13 +151,15 @@ public class DimLineScoreTests
         Assert.Equal(-1, DimLineScore.Compare(Base, Base with { Gap = 0.6 }));
     }
 
-    // Без граней плотность 1 у обеих: сумму меняет только Gap.
+    // |разность| < 0,05 — обе. Длина уже в сумме: 5000 против 3000 выбирает, 3100 против 3000 — ничья.
     [Fact]
-    public void TotalTieFallsBackToLength()
+    public void TieShareKeepsBoth()
     {
         DimLineScore bare = Base with { RefsPerMetre = 0 };
         Assert.Equal(0, DimLineScore.Compare(bare, bare));
-        Assert.Equal(1, DimLineScore.Compare(bare with { Gap = 0.52, LengthMm = 6000 }, bare));
+        Assert.Equal(1, DimLineScore.Compare(bare with { Gap = 0.56 }, bare));
+        Assert.Equal(0, DimLineScore.Compare(bare with { Gap = 0.54 }, bare));
+        Assert.Equal(1, DimLineScore.Compare(bare with { LengthMm = 5000 }, bare));
         Assert.Equal(-1, DimLineScore.Compare(bare with { LengthMm = 300 }, bare));
         Assert.Equal(0, DimLineScore.Compare(bare with { LengthMm = 3100 }, bare));
     }
@@ -156,6 +167,12 @@ public class DimLineScoreTests
     [Fact]
     public void TraceShowsVerdictSharesAndLength() =>
         Assert.Equal(
-            "#3>#8 winner 3.1 (w0.5 g0.6 a0.5 c0.5 d1 p0 r0 ref/m 0.5) / 3 (w0.5 g0.5 a0.5 c0.5 d1 p0 r0 ref/m 0.5) len 6000/3000",
+            "#3>#8 winner 4.1 (w0.5 g0.6 a0.5 c0.5 d1 l1 p0 r0 ref/m 0.5) / 3.56 (w0.5 g0.5 a0.5 c0.5 d1 l0.56 p0 r0 ref/m 0.5) len 6000/3000",
             DimLineScore.Trace(3, 8, "winner", Base with { Gap = 0.6, LengthMm = 6000 }, Base));
+
+    [Fact]
+    public void TraceMarksTie() =>
+        Assert.Equal(
+            "#3=#8 winner tie Δ0 3.56 (w0.5 g0.5 a0.5 c0.5 d1 l0.56 p0 r0 ref/m 0.5) / 3.56 (w0.5 g0.5 a0.5 c0.5 d1 l0.56 p0 r0 ref/m 0.5) len 3000/3000",
+            DimLineScore.Trace(3, 8, "winner", Base, Base));
 }

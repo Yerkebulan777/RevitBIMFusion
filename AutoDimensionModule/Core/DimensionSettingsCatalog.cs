@@ -188,7 +188,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.ReachPastWallMm), "За ось стены", Mm, [DimStep.Extend], "Конец заходит за ось взятой стены на эту величину."),
 
         // 11 Winner
-        new(nameof(DimensionThresholds.DimLineScoreTieShare), "Ничья по счёту", Share, [DimStep.Winner], "Разность сумм DimLineScore меньше порога — ничья, тогда решает доля длин. И она меньше порога — остаются обе.") { Max = 1 },
+        new(nameof(DimensionThresholds.DimLineScoreTieShare), "Ничья по счёту", Share, [DimStep.Winner], "Разность сумм DimLineScore меньше порога — ничья, остаются обе. В логе tie.") { Max = 1 },
         new(nameof(DimensionThresholds.WinnerNestedMaxPerpMm), "Max Δperp вложенной", Mm, [DimStep.Winner], "Зазор вдоль нормали сдвига между длинной и вложенной. Нормали сдвига любые. Без общего элемента порог втрое меньше. Разный вес — порог вдвое."),
 
         // 13 Dimensions
