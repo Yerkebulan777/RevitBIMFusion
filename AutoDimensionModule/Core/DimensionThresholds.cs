@@ -140,7 +140,7 @@ internal static class DimensionThresholds
     // Плотность граней DimLineScore: лучший шаг между гранями. Такой шаг и реже — коэффициент 1, в 10 раз плотнее — 0.
     public static double ReferenceBestSpacingMm { get; set; } = 1500.0;
     // 08: коллинеарная склейка. Короче порога линия не склеивается, равная берётся.
-    public static double CollinearMergeMinLengthMm { get; set; } = 3000.0;
+    public static double CollinearMergeMinLengthMm { get; set; } = 1500.0;
 
     // 08 и 09: шаг граней в самом плотном окне не больше порога — линия плотная, склейка её не берёт и такой не создаёт.
     public static double ReferenceCriticalSpacingMm { get; set; } = 150.0;
