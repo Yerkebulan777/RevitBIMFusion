@@ -252,6 +252,35 @@ internal static class RoomHoleGridReach
         return blocking;
     }
 
+    // Стена между новой осью и прежней осью сдвинутой линии: параллельная, строго между ними (целые мм) и перекрывает вдоль
+    // прежний отрезок линии хотя бы на целый мм. Линия на месте — null (lo = hi). Расстояние до стены не важно: сдвиг через стену запрещён.
+    internal static Axis? WallBetween(RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
+    {
+        double lo = Math.Min(axis.PerpOffset, line.PerpOffset);
+        double hi = Math.Max(axis.PerpOffset, line.PerpOffset);
+        foreach (Axis wall in walls)
+        {
+            if (!SegmentMergePredicate.ArePerpendicular(axis.ShiftNormal, wall.Direction))
+            {
+                continue;
+            }
+
+            double wallPerp = wall.Start.DotProduct(axis.ShiftNormal);
+            (double wallMin, double wallMax) = WallAlong(axis, wall);
+            if (UnitManager.FootToWholeMm(wallPerp - lo) > 0
+                && UnitManager.FootToWholeMm(hi - wallPerp) > 0
+                && OverlapsAlong(line, wallMin, wallMax))
+            {
+                return wall;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool OverlapsAlong(RoomLineCornerJoin.AxisSpan line, double wallMin, double wallMax)
+        => UnitManager.FootToWholeMm(Math.Min(wallMax, line.AlongMax) - Math.Max(wallMin, line.AlongMin)) > 0;
+
     private static bool Moved(RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line)
         => UnitManager.FootToWholeMm(Math.Abs(axis.PerpOffset - line.PerpOffset)) > 0;
 
@@ -259,7 +288,7 @@ internal static class RoomHoleGridReach
     private static int MovedLineBoundMm(
         RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line, double wallMin, double wallMax, double wallPerp, int limitBound)
     {
-        if (UnitManager.FootToWholeMm(Math.Min(wallMax, line.AlongMax) - Math.Max(wallMin, line.AlongMin)) <= 0)
+        if (!OverlapsAlong(line, wallMin, wallMax))
         {
             return 0;
         }

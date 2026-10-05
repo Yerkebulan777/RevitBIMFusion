@@ -709,6 +709,28 @@ public class RoomHoleGridReachTests
         Assert.Equal(500, block?.BoundMm);
     }
 
+    [Fact]
+    public void WallBetweenAxisAndMovedLineBlocksFarFromAxis()
+    {
+        // Ось на y = 0, линия уходит с 1200: стена на y = 600 в 600 мм от оси (дальше порога) всё равно между ними.
+        Assert.Equal(7, RoomHoleGridReach.WallBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(600)])?.HostId);
+    }
+
+    [Fact]
+    public void WallBetweenIgnoresWallBesideOrWithoutOverlapOrUnmovedLine()
+    {
+        Assert.Null(RoomHoleGridReach.WallBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(-300)]));
+        Assert.Null(RoomHoleGridReach.WallBetween(Span(0, 3000, 0), Span(2600, 5000, 1200), [ParallelWall(600)]));
+        Assert.Null(RoomHoleGridReach.WallBetween(Span(0, 3000, 0), Span(0, 3000, 0), [ParallelWall(0)]));
+    }
+
+    [Fact]
+    public void WallBetweenIsStrict()
+    {
+        Assert.Null(RoomHoleGridReach.WallBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(0)]));
+        Assert.Null(RoomHoleGridReach.WallBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(1200)]));
+    }
+
     private static RoomLineCornerJoin.AxisSpan Span(double alongMinMm, double alongMaxMm, double perpMm) =>
         Line(UnitManager.MmToFoot(alongMinMm), UnitManager.MmToFoot(alongMaxMm), UnitManager.MmToFoot(perpMm));
 
