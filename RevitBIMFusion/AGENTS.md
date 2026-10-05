@@ -11,7 +11,7 @@ Infrastructure/Ui/             RibbonPanelBuilder, ExportAvailability
 
 `OnStartup`: `AssemblyResolver.Install()` → `AbortOnIncompleteDeploy()` → `AppServices.Initialize()` → ribbon → env? → ExternalEvent.
 
-- `AssemblyResolver` — до логов; Commands в `ToolkitResolveScope` (R23+); LoadFrom из папки add-in (`itextsharp` и др.).
+- `AssemblyResolver` — до логов; Commands в `ResolveHelper.BeginAssemblyResolveScope` (R23+); LoadFrom из папки add-in (`itextsharp` и др.).
 - `AbortOnIncompleteDeploy`: нет неподписанных DLL → Critical + kill. Интерактив — `TaskDialog`; headless — `ResultFile.Failed` в `task.ResultFilePath` (иначе очередь висит). Единственный интерактивный kill — контракт §Kill-семантика.
 - Headless: `Idling` только Raise ExternalEvent, работа — в `WorkerEventHandler` (иначе `ActiveView` нельзя).
 - Сбой: лог + flush; headless → `CloseRevitApplication`, интерактив — Revit жив.

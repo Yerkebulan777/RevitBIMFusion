@@ -14,7 +14,7 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
     public void IndependentShortsStopAtFirstCandidate(int count)
     {
         LayoutLabel[] labels = Enumerable.Range(0, count).Select(i => Label(i, i * 40, 0, false)).ToArray();
-        IReadOnlyList<LabelBox> walls = Enumerable.Range(0, count).Select(i => new LabelBox(i * 40, 100, i * 40 + 10, 110)).ToArray();
+        IReadOnlyList<XyBox> walls = Enumerable.Range(0, count).Select(i => new XyBox(i * 40, 100, i * 40 + 10, 110)).ToArray();
         var watch = Stopwatch.StartNew();
         LabelLayoutResult result = Run(labels, walls);
         output.WriteLine($"labels={count} elapsed={watch.Elapsed.TotalMilliseconds:F1}ms candidates={result.CandidateCount} static={result.ObstacleChecks} placed={result.PlacedConflictChecks} oversized={result.OversizedObstacleCount}");
@@ -29,9 +29,9 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
     {
         const int count = 4000;
         LayoutLabel[] labels = Enumerable.Range(0, count).Select(i => Label(i, i * 40, 0, true)).ToArray();
-        IReadOnlyList<LabelBox> walls = Enumerable.Range(0, count)
-            .Select(i => new LabelBox(i * 40, 100, i * 40 + 10, 110))
-            .Append(new LabelBox(-100000, 1000, 100000, 2000)).ToArray();
+        IReadOnlyList<XyBox> walls = Enumerable.Range(0, count)
+            .Select(i => new XyBox(i * 40, 100, i * 40 + 10, 110))
+            .Append(new XyBox(-100000, 1000, 100000, 2000)).ToArray();
         var watch = Stopwatch.StartNew();
         LabelLayoutResult result = Run(labels, walls);
         output.WriteLine($"FIT labels={count} elapsed={watch.Elapsed.TotalMilliseconds:F1}ms created={result.CandidateCount} static={result.ObstacleChecks} placed={result.PlacedConflictChecks}");
@@ -59,7 +59,7 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
             };
             LabelCandidate candidate = LabelCandidates.Build(label, new LabelRole(LabelKind.RowShort, AlongDirection.None))[i % 20];
             var found = new HashSet<int>();
-            _ = index.Visit(candidate.Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt).ToXy(), id =>
+            _ = index.Visit(candidate.Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt), id =>
             {
                 Assert.True(found.Add(id));
                 return true;
@@ -71,7 +71,7 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
                     Assert.Contains(j, found);
                 }
             }
-            index.Add(i, candidate.Envelope.ToXy());
+            index.Add(i, candidate.Envelope);
             placed.Add(candidate);
         }
         Assert.True(index.OversizedCount > 0);
@@ -89,17 +89,17 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
                 Along = i / 8 % 2 == 0 ? new LabelPoint(1, 0) : new LabelPoint(0, 1),
                 Normal = i / 8 % 2 == 0 ? new LabelPoint(0, 1) : new LabelPoint(-1, 0)
             }).ToArray();
-            IReadOnlyList<LabelBox> walls = Enumerable.Range(0, 15).Select(_ =>
+            IReadOnlyList<XyBox> walls = Enumerable.Range(0, 15).Select(_ =>
             {
                 double x = random.Next(25) * 3;
                 double y = random.Next(8) * 5;
-                return new LabelBox(x, y, x + 1, y + 4);
+                return new XyBox(x, y, x + 1, y + 4);
             }).ToArray();
             Assert.Equal(Reference(labels, walls), Run(labels, walls).Placements);
         }
     }
 
-    private static LabelCandidate?[] Reference(LayoutLabel[] labels, IReadOnlyList<LabelBox> walls)
+    private static LabelCandidate?[] Reference(LayoutLabel[] labels, IReadOnlyList<XyBox> walls)
     {
         LabelQuad[] quads = [.. walls.Select(LabelQuad.FromBox)];
         LabelRole[] roles = LabelClassifier.Classify(labels);
@@ -137,7 +137,7 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
         return result;
     }
 
-    private static LabelLayoutResult Run(LayoutLabel[] labels, IReadOnlyList<LabelBox> walls)
+    private static LabelLayoutResult Run(LayoutLabel[] labels, IReadOnlyList<XyBox> walls)
     {
         IReadOnlyList<LabelQuad> quads = [.. walls.Select(LabelQuad.FromBox)];
         return LabelBatchLayout.Run(labels, Enumerable.Repeat(quads, labels.Length).ToArray());

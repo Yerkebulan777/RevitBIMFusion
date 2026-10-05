@@ -149,10 +149,9 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
 
-        // Shared становится Выбором победителя; если он раньше дотягивания — сдвигается после него. Недостающие шаги дописываются в конец своей группы.
         DimStep[] expected = [DimStep.RoomMerge, DimStep.Weight, DimStep.Offset, DimStep.Faces, DimStep.LongMerge, DimStep.CrossMerge, DimStep.Extend, DimStep.Winner];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
-        Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Winner).Enabled);
+        Assert.True(loaded.Steps.Single(static state => state.Step == DimStep.Winner).Enabled);
         Assert.Equal(12.5, loaded.Values[nameof(DimensionThresholds.PerimeterOffsetMm)]);
         Assert.Equal(defaults.Values[nameof(DimensionThresholds.PerimeterGridCellMm)], loaded.Values[nameof(DimensionThresholds.PerimeterGridCellMm)]);
         Assert.Equal(defaults.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)], loaded.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)]);
@@ -179,117 +178,13 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Extend, DimStep.LongMerge, DimStep.CrossMerge, DimStep.Winner, DimStep.Faces];
+        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Extend, DimStep.CrossMerge, DimStep.Faces, DimStep.LongMerge, DimStep.Winner];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Extend).Enabled);
     }
 
     [Fact]
-    public void LoadKeepsExtendBeforeCrossMerge()
-    {
-        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
-        File.WriteAllText(path, """
-            <AutoDimensionAlgorithm>
-              <Steps Order="2">
-                <Step Name="Weight"/>
-                <Step Name="RoomMerge"/>
-                <Step Name="Offset"/>
-                <Step Name="Extend" Enabled="false"/>
-                <Step Name="Nested"/>
-                <Step Name="CrossMerge"/>
-                <Step Name="Opposite"/>
-              </Steps>
-            </AutoDimensionAlgorithm>
-            """);
-
-        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-
-        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Extend, DimStep.LongMerge, DimStep.CrossMerge, DimStep.Winner, DimStep.Faces];
-        Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
-        Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Extend).Enabled);
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData(" Order=\"1\"")]
-    public void LoadKeepsOppositeWhereTheFilePutsIt(string orderAttribute)
-    {
-        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
-        File.WriteAllText(path, $"""
-            <AutoDimensionAlgorithm>
-              <Steps{orderAttribute}>
-                <Step Name="Gap"/>
-                <Step Name="RoomMerge"/>
-                <Step Name="Offset"/>
-                <Step Name="Extend"/>
-                <Step Name="Weight"/>
-                <Step Name="Opposite" Enabled="false"/>
-                <Step Name="CrossMerge"/>
-              </Steps>
-            </AutoDimensionAlgorithm>
-            """);
-
-        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-
-        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Extend, DimStep.Winner, DimStep.LongMerge, DimStep.CrossMerge, DimStep.Faces];
-        Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
-        Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Winner).Enabled);
-    }
-
-    [Fact]
-    public void LoadKeepsExtendBeforeTheEnd()
-    {
-        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
-        File.WriteAllText(path, """
-            <AutoDimensionAlgorithm>
-              <Steps>
-                <Step Name="Weight"/>
-                <Step Name="RoomMerge"/>
-                <Step Name="Offset"/>
-                <Step Name="CrossMerge"/>
-                <Step Name="Nested"/>
-                <Step Name="Extend" Enabled="false"/>
-                <Step Name="Continue"/>
-                <Step Name="Opposite"/>
-              </Steps>
-            </AutoDimensionAlgorithm>
-            """);
-
-        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-
-        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.LongMerge, DimStep.CrossMerge, DimStep.Extend, DimStep.Winner, DimStep.Faces];
-        Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
-        Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Extend).Enabled);
-    }
-
-    [Fact]
-    public void LoadDropsRetiredNestedAndContinue()
-    {
-        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
-        File.WriteAllText(path, """
-            <AutoDimensionAlgorithm>
-              <Steps>
-                <Step Name="Weight"/>
-                <Step Name="RoomMerge"/>
-                <Step Name="Offset"/>
-                <Step Name="CrossMerge"/>
-                <Step Name="Nested"/>
-                <Step Name="Continue" Enabled="false"/>
-                <Step Name="Opposite"/>
-                <Step Name="Extend"/>
-              </Steps>
-            </AutoDimensionAlgorithm>
-            """);
-
-        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-
-        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.LongMerge, DimStep.CrossMerge, DimStep.Extend, DimStep.Winner, DimStep.Faces];
-        Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
-        Assert.All(loaded.Steps, static state => Assert.True(state.Enabled));
-    }
-
-    [Fact]
-    public void LoadMovesWinnerAfterExtendWhenSavedBefore()
+    public void LoadKeepsSavedWinnerBeforeExtend()
     {
         string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
@@ -299,33 +194,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.True(settings.TrySave(path));
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-        Assert.True(loaded.Steps.FindIndex(static state => state.Step == DimStep.Extend)
-            < loaded.Steps.FindIndex(static state => state.Step == DimStep.Winner));
-    }
-
-    [Fact]
-    public void LoadKeepsWeightEnabledWhenLegacyGapIsOff()
-    {
-        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
-        File.WriteAllText(path, """
-            <AutoDimensionAlgorithm>
-              <Steps>
-                <Step Name="Gap" Enabled="false"/>
-                <Step Name="RoomMerge"/>
-                <Step Name="Weight" Enabled="true"/>
-              </Steps>
-              <Shown>
-                <Layer Name="Gap" Value="false"/>
-                <Layer Name="Weight" Value="true"/>
-              </Shown>
-            </AutoDimensionAlgorithm>
-            """);
-
-        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-
-        Assert.Equal(DimStep.Weight, loaded.Steps[0].Step);
-        Assert.True(loaded.Steps.Single(static state => state.Step == DimStep.Weight).Enabled);
-        Assert.True(loaded.Shown[DimStep.Weight]);
+        Assert.Equal(settings.Steps, loaded.Steps);
     }
 
     [Fact]
@@ -375,47 +244,6 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         {
             Assert.Equal(value, actual);
         }
-    }
-
-    [Fact]
-    public void LoadReadsFormerWallAxisThresholdNames()
-    {
-        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
-        File.WriteAllText(path, """
-            <AutoDimensionAlgorithm>
-              <Thresholds>
-                <Threshold Name="RoomOffsetWideGapMm" Value="1600"/>
-                <Threshold Name="RoomOffsetWideGapCorrectionMm" Value="60"/>
-                <Threshold Name="RoomOffsetMidGapMm" Value="3100"/>
-                <Threshold Name="RoomOffsetMidGapCorrectionMm" Value="110"/>
-                <Threshold Name="RoomOffsetFarGapMm" Value="5100"/>
-                <Threshold Name="RoomOffsetFarGapCorrectionMm" Value="160"/>
-                <Threshold Name="WallReachMinWidthMm" Value="40"/>
-                <Threshold Name="WallGapSampleStepMm" Value="800"/>
-                <Threshold Name="MergeNestedWallGapMm" Value="400"/>
-                <Threshold Name="SameShiftWallAxisMm" Value="2500"/>
-                <Threshold Name="OppositeShiftWallAxisMm" Value="1200"/>
-                <Threshold Name="FilterPairMaxPerpMm" Value="900"/>
-                <Threshold Name="ParallelWallAxisMm" Value="2000"/>
-              </Thresholds>
-            </AutoDimensionAlgorithm>
-            """);
-
-        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-
-        Assert.Equal(1600, loaded.Values[nameof(DimensionThresholds.RoomOffsetSmallAxisGapMm)]);
-        Assert.Equal(60, loaded.Values[nameof(DimensionThresholds.RoomOffsetSmallAxisGapCorrectionMm)]);
-        Assert.Equal(3100, loaded.Values[nameof(DimensionThresholds.RoomOffsetMediumAxisGapMm)]);
-        Assert.Equal(110, loaded.Values[nameof(DimensionThresholds.RoomOffsetMediumAxisGapCorrectionMm)]);
-        Assert.Equal(5100, loaded.Values[nameof(DimensionThresholds.RoomOffsetLargeAxisGapMm)]);
-        Assert.Equal(160, loaded.Values[nameof(DimensionThresholds.RoomOffsetLargeAxisGapCorrectionMm)]);
-        Assert.Equal(40, loaded.Values[nameof(DimensionThresholds.WallAxisMinWidthMm)]);
-        Assert.Equal(800, loaded.Values[nameof(DimensionThresholds.AlongProbeStepMm)]);
-        Assert.Equal(400, loaded.Values[nameof(DimensionThresholds.MergeWallAxisMinMm)]);
-        Assert.Equal(2500, loaded.Values[nameof(DimensionThresholds.SameShiftOwnWallMaxMm)]);
-        Assert.Equal(1200, loaded.Values[nameof(DimensionThresholds.OppositeShiftOwnWallMaxMm)]);
-        Assert.Equal(900, loaded.Values[nameof(DimensionThresholds.WinnerNestedMaxPerpMm)]);
-        Assert.Equal(2000, loaded.Values[nameof(DimensionThresholds.ParallelWallAxisMaxMm)]);
     }
 
     [Fact]

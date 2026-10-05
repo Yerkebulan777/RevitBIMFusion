@@ -16,22 +16,6 @@ internal static class LabelMetricsExtensions
     }
 }
 
-// Тесты и старые call site: ширина/высота в порядке W,H; внутри — LabelMetrics (H,W).
-internal readonly record struct TextGlyphMetrics(double Width, double Height, double BottomOffset = 0)
-{
-    internal double TextOffset { get; init; }
-
-    private LabelMetrics Label => new(Height, Width, BottomOffset) { TextOffset = TextOffset };
-
-    internal TextGlyphMetrics ForText(VisibleText text)
-    {
-        LabelMetrics adapted = Label.ForText(text);
-        return new TextGlyphMetrics(adapted.Width, adapted.Height, adapted.BottomOffset) { TextOffset = adapted.TextOffset };
-    }
-
-    internal TextOutline CreateProxyOutline(XYZ textPoint, XYZ along) => Label.CreateProxyOutline(textPoint, along);
-}
-
 internal readonly record struct TextOutline(XYZ TextPoint, XYZ Along, double Width, double Height, double BottomOffset = 0)
 {
     internal double TextOffset { get; init; }

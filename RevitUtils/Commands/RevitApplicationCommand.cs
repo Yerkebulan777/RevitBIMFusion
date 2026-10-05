@@ -1,8 +1,8 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.Commands;
+using Nice3point.Revit.Toolkit.Helpers;
 using RevitUtils.Helpers;
-using System.Reflection;
 
 namespace RevitUtils.Commands;
 
@@ -11,7 +11,7 @@ public abstract class RevitApplicationCommand<THandler> : IExternalCommand where
 {
     public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
     {
-        using (ToolkitResolveScope.Enter(GetType()))
+        using (ResolveHelper.BeginAssemblyResolveScope(GetType()))
         {
             return ExecuteCore(commandData, ref message);
         }
@@ -28,47 +28,5 @@ public abstract class RevitApplicationCommand<THandler> : IExternalCommand where
         {
             return CommandExecutionHelper.HandleCommandFailure<THandler>(ex, ref message);
         }
-    }
-}
-
-/// <summary>Рефлективный мост к Nice3point.Revit.Toolkit для резолва сборок.</summary>
-internal static class ToolkitResolveScope
-{
-    private static readonly MethodInfo? _beginScopeMethod = ResolveBeginScopeMethod();
-
-    public static IDisposable Enter(Type commandType)
-    {
-        if (_beginScopeMethod is null)
-        {
-            return NoOpDisposable._instance;
-        }
-
-        try
-        {
-            return (_beginScopeMethod.Invoke(null, new object[] { commandType }) as IDisposable) ?? NoOpDisposable._instance;
-        }
-        catch
-        {
-            return NoOpDisposable._instance;
-        }
-    }
-
-    private static MethodInfo? ResolveBeginScopeMethod()
-    {
-        try
-        {
-            var helperType = Type.GetType("Nice3point.Revit.Toolkit.Helpers.ResolveHelper, Nice3point.Revit.Toolkit");
-            return helperType?.GetMethod("BeginAssemblyResolveScope", new[] { typeof(Type) });
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    private sealed class NoOpDisposable : IDisposable
-    {
-        public static readonly NoOpDisposable _instance = new();
-        public void Dispose() { }
     }
 }

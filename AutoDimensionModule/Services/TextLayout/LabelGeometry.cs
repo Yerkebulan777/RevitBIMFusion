@@ -1,3 +1,5 @@
+using AutoDimensionModule.Services;
+
 namespace AutoDimensionModule.Services.TextLayout;
 
 internal static class LabelGeometry
@@ -30,7 +32,8 @@ internal static class LabelGeometry
 
     internal static bool SegmentsIntersect(LabelPoint firstStart, LabelPoint firstEnd, LabelPoint secondStart, LabelPoint secondEnd)
     {
-        if (!LabelBox.Between(firstStart, firstEnd).Expand(Tolerance).BoundsOverlap(LabelBox.Between(secondStart, secondEnd)))
+        if (!XyBox.FromCorners(firstStart.X, firstStart.Y, firstEnd.X, firstEnd.Y).Expand(Tolerance)
+            .Overlaps(XyBox.FromCorners(secondStart.X, secondStart.Y, secondEnd.X, secondEnd.Y).Expand(Tolerance)))
         {
             return false;
         }

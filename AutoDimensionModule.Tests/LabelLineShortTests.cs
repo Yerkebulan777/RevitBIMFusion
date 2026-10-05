@@ -1,3 +1,4 @@
+using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
 using Xunit;
 
@@ -60,18 +61,18 @@ public sealed class LabelLineShortTests
     public void BlockedLineUsesRows()
     {
         LayoutLabel label = Short(0, 0);
-        LabelBox staff = LabelCandidates.Default(label).Box;
+        XyBox staff = LabelCandidates.Default(label).Box;
         double midX = (staff.MinX + staff.MaxX) * 0.5;
         double midY = (staff.MinY + staff.MaxY) * 0.5;
         // WHY: маленькая дыра в штатной рамке, чтобы короткий не закрепился, но лидеры в рядах не пересекли препятствие.
-        var blocked = new List<LabelBox>
+        var blocked = new List<XyBox>
         {
             new(midX - 0.1, midY - 0.1, midX + 0.1, midY + 0.1),
         };
         foreach (LabelCandidate onLine in OnLine(Build(label)))
         {
-            LabelBox box = onLine.Box;
-            blocked.Add(new LabelBox(box.MinX + 0.2, box.MinY + 0.2, box.MaxX - 0.2, box.MaxY - 0.2));
+            XyBox box = onLine.Box;
+            blocked.Add(new XyBox(box.MinX + 0.2, box.MinY + 0.2, box.MaxX - 0.2, box.MaxY - 0.2));
         }
 
         LabelLayoutResult result = LabelBatchLayout.Run([label], [blocked.ConvertAll(LabelQuad.FromBox)]);
@@ -105,8 +106,8 @@ public sealed class LabelLineShortTests
     public void TraceCountsRejectedSlotsByBlocker()
     {
         LayoutLabel label = Short(0, 0);
-        LabelBox staff = LabelCandidates.Default(label).Box;
-        LabelBox wall = new(staff.MinX - 1, staff.MinY - 1, staff.MaxX + 1, staff.MaxY + 1);
+        XyBox staff = LabelCandidates.Default(label).Box;
+        XyBox wall = new(staff.MinX - 1, staff.MinY - 1, staff.MaxX + 1, staff.MaxY + 1);
         LabelLayoutResult result = LabelBatchLayout.Run([label], [[LabelQuad.FromBox(wall)]]);
         LabelTrace trace = result.Traces![0];
         Assert.True(trace.ByObstacle > 0);

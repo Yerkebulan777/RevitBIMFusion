@@ -18,10 +18,10 @@ public sealed class DimensionTextOffsetTests
     {
         double height = UnitManager.MmToFoot(2.5 * scale);
         double offset = UnitManager.MmToFoot(0.8 * scale);
-        var metrics = new TextGlyphMetrics(3, height) { TextOffset = offset };
+        var metrics = new LabelMetrics(height, 3) { TextOffset = offset };
         var point = new XYZ(10, 20, 0);
         TextOutline outline = metrics.CreateProxyOutline(point, new XYZ(x, y, 0));
-        LabelBox box = outline.ToQuad().Bounds;
+        XyBox box = outline.ToQuad().Bounds;
         var position = new LabelPoint(point.X, point.Y);
         var along = new LabelPoint(outline.Axis.X, outline.Axis.Y);
         var normal = new LabelPoint(-along.Y, along.X);

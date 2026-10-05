@@ -28,6 +28,19 @@ internal readonly record struct XyBox(double MinX, double MinY, double MaxX, dou
 
     internal bool Overlaps(XyBox other) =>
         MinX <= other.MaxX && MaxX >= other.MinX && MinY <= other.MaxY && MaxY >= other.MinY;
+
+    internal XyBox Expand(double margin) => new(MinX - margin, MinY - margin, MaxX + margin, MaxY + margin);
+
+    internal XyBox Union(XyBox other) => new(
+        Math.Min(MinX, other.MinX),
+        Math.Min(MinY, other.MinY),
+        Math.Max(MaxX, other.MaxX),
+        Math.Max(MaxY, other.MaxY));
+
+    // gap > 0: касание ближе зазора — не пересечение. 1e-9 — допуск раскладки текста.
+    internal bool Intersects(XyBox other, double gap = 1e-9) =>
+        MinX + gap < other.MaxX && MaxX - gap > other.MinX
+        && MinY + gap < other.MaxY && MaxY - gap > other.MinY;
 }
 
 // Равномерная сетка AABB: Visit возвращает только ячейки, которые могут пересечься с запросом.

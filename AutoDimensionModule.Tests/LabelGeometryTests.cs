@@ -1,3 +1,4 @@
+using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
 using Xunit;
 
@@ -27,8 +28,8 @@ public sealed class LabelGeometryTests
     [InlineData(0, 1.0005, 1, 2, false)]
     public void AxisFramesMatchBoxIntersects(double minX, double minY, double maxX, double maxY, bool expected)
     {
-        var box = new LabelBox(0, 0, 1, 1);
-        var other = new LabelBox(minX, minY, maxX, maxY);
+        var box = new XyBox(0, 0, 1, 1);
+        var other = new XyBox(minX, minY, maxX, maxY);
         Assert.Equal(expected, box.Intersects(other));
         Assert.Equal(expected, LabelQuad.FromBox(box).Intersects(LabelQuad.FromBox(other)));
     }
@@ -49,7 +50,7 @@ public sealed class LabelGeometryTests
 
     private static LabelCandidate Box(double minX, double minY, double maxX, double maxY)
     {
-        var box = new LabelBox(minX, minY, maxX, maxY);
+        var box = new XyBox(minX, minY, maxX, maxY);
         var position = new LabelPoint((minX + maxX) * 0.5, (minY + maxY) * 0.5);
         return new LabelCandidate(position, LabelQuad.FromBox(box), position, position, position, false, 0, 0);
     }

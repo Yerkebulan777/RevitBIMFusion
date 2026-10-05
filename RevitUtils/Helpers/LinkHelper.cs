@@ -180,7 +180,7 @@ public static class LinkHelper
 
     private static void HandleUnloadedLink(Document doc, RevitLinkType linkType, ILogger? logger)
     {
-        if (!LinkCleanupPolicy.ShouldDelete(RevitLinkType.IsLoaded(doc, linkType.Id)))
+        if (RevitLinkType.IsLoaded(doc, linkType.Id))
         {
             return;
         }

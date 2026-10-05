@@ -1,3 +1,4 @@
+using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
 using Xunit;
 
@@ -83,7 +84,7 @@ public sealed class LabelAlongPreferenceTests
     [Fact]
     public void LoneShortBlockedTowardTheLongerTakesTheNearerOppositeStep()
     {
-        LabelCandidate lone = RunLone(new LabelBox(7.5, 0.4, 8.5, 0.6));
+        LabelCandidate lone = RunLone(new XyBox(7.5, 0.4, 8.5, 0.6));
         Assert.Equal(0, lone.Row);
         Assert.Equal(1, lone.Step);
         Assert.True(lone.AlongShift > 0);
@@ -92,7 +93,7 @@ public sealed class LabelAlongPreferenceTests
     [Fact]
     public void LoneShortEqualFreeStepsKeepTheLongerSide()
     {
-        LabelCandidate lone = RunLone(new LabelBox(7.5, 0.4, 8.5, 0.6), new LabelBox(12, 0.4, 13, 0.6));
+        LabelCandidate lone = RunLone(new XyBox(7.5, 0.4, 8.5, 0.6), new XyBox(12, 0.4, 13, 0.6));
         Assert.Equal(0, lone.Row);
         Assert.Equal(2, lone.Step);
         Assert.True(lone.AlongShift < 0);
@@ -212,7 +213,7 @@ public sealed class LabelAlongPreferenceTests
     private static LayoutLabel Label(int id, int sequence, double x, double length) =>
         new(id, 0, sequence, length, new LabelPoint(x, 0), new LabelPoint(x, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "c");
 
-    private static LabelCandidate RunLone(params LabelBox[] obstacles)
+    private static LabelCandidate RunLone(params XyBox[] obstacles)
     {
         LayoutLabel[] chain =
         [

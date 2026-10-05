@@ -1,3 +1,4 @@
+using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
 using Xunit;
 
@@ -115,9 +116,9 @@ public sealed class LabelQuadRotationTests
 
         LabelQuad[] walls =
         [
-            LabelQuad.FromBox(new LabelBox(9.5, 1.3, 10.5, 3)),
-            LabelQuad.FromBox(new LabelBox(24, -3, 25, -0.3)),
-            LabelQuad.FromBox(new LabelBox(35, 2.5, 60, 3)),
+            LabelQuad.FromBox(new XyBox(9.5, 1.3, 10.5, 3)),
+            LabelQuad.FromBox(new XyBox(24, -3, 25, -0.3)),
+            LabelQuad.FromBox(new XyBox(35, 2.5, 60, 3)),
         ];
         return (labels, walls);
     }

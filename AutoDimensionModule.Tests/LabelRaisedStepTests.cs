@@ -1,3 +1,4 @@
+using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
 using Xunit;
 
@@ -13,7 +14,7 @@ public sealed class LabelRaisedStepTests
     {
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
-        LabelBox[] obstacles =
+        XyBox[] obstacles =
         [
             new(-0.1, 0.4, 0.1, 0.6),
             new(-20, 0.1, -1.6, 0.2),
@@ -57,7 +58,7 @@ public sealed class LabelRaisedStepTests
     {
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
-        LabelBox[] obstacles =
+        XyBox[] obstacles =
         [
             new(-1, 0.15, 1, 0.85),
             new(-20, -0.1, -1.4, 1.1),
@@ -75,7 +76,7 @@ public sealed class LabelRaisedStepTests
         var origin = new LabelPoint(0, 0);
         LayoutLabel fit = new(0, 0, 0, 10, origin, new LabelPoint(-8, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "c");
         LayoutLabel terminal = new(1, 0, 1, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "c");
-        LabelBox[] obstacles =
+        XyBox[] obstacles =
         [
             new(-1, 0.15, 1, 0.85),
             new(1.4, -0.1, 20, 1.1),
@@ -86,7 +87,7 @@ public sealed class LabelRaisedStepTests
         AssertOppositeInner(result, 1, obstacles);
     }
 
-    private static void AssertOppositeInner(LabelLayoutResult result, int index, LabelBox[] obstacles)
+    private static void AssertOppositeInner(LabelLayoutResult result, int index, XyBox[] obstacles)
     {
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[index]);

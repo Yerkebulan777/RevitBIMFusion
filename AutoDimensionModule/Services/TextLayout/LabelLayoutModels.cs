@@ -15,39 +15,22 @@ internal readonly record struct LabelPoint(double X, double Y)
     public static LabelPoint operator *(LabelPoint point, double scale) => new(point.X * scale, point.Y * scale);
 }
 
-internal readonly record struct LabelBox(double MinX, double MinY, double MaxX, double MaxY)
-{
-    internal XyBox ToXy() => new(MinX, MinY, MaxX, MaxY);
-
-    internal bool Intersects(LabelBox other) =>
-        MinX + LabelLayoutConfig.GeometryToleranceFt < other.MaxX
-        && MaxX - LabelLayoutConfig.GeometryToleranceFt > other.MinX
-        && MinY + LabelLayoutConfig.GeometryToleranceFt < other.MaxY
-        && MaxY - LabelLayoutConfig.GeometryToleranceFt > other.MinY;
-
-    internal bool BoundsOverlap(LabelBox other) => MinX <= other.MaxX && MaxX >= other.MinX && MinY <= other.MaxY && MaxY >= other.MinY;
-
-    internal LabelBox Union(LabelBox other) => new(Math.Min(MinX, other.MinX), Math.Min(MinY, other.MinY), Math.Max(MaxX, other.MaxX), Math.Max(MaxY, other.MaxY));
-    internal LabelBox Expand(double margin) => new(MinX - margin, MinY - margin, MaxX + margin, MaxY + margin);
-    internal static LabelBox Between(LabelPoint first, LabelPoint second) => new(Math.Min(first.X, second.X), Math.Min(first.Y, second.Y), Math.Max(first.X, second.X), Math.Max(first.Y, second.Y));
-}
-
 // Axis — ось ширины, Up — верх глифа. AABB только для индекса; занятость — SAT.
 internal readonly record struct LabelQuad(LabelPoint Center, LabelPoint Axis, double HalfWidth, double HalfHeight)
 {
     internal LabelPoint Up => new(-Axis.Y, Axis.X);
 
-    internal LabelBox Bounds
+    internal XyBox Bounds
     {
         get
         {
             double extentX = (Math.Abs(Axis.X) * HalfWidth) + (Math.Abs(Axis.Y) * HalfHeight);
             double extentY = (Math.Abs(Axis.Y) * HalfWidth) + (Math.Abs(Axis.X) * HalfHeight);
-            return new LabelBox(Center.X - extentX, Center.Y - extentY, Center.X + extentX, Center.Y + extentY);
+            return new XyBox(Center.X - extentX, Center.Y - extentY, Center.X + extentX, Center.Y + extentY);
         }
     }
 
-    internal static LabelQuad FromBox(LabelBox box) =>
+    internal static LabelQuad FromBox(XyBox box) =>
         new(new LabelPoint((box.MinX + box.MaxX) / 2, (box.MinY + box.MaxY) / 2), new LabelPoint(1, 0), (box.MaxX - box.MinX) / 2, (box.MaxY - box.MinY) / 2);
 
     // Касание до допуска — свободно.
@@ -97,8 +80,10 @@ internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Len
 
 internal sealed record LabelCandidate(LabelPoint Position, LabelQuad Frame, LabelPoint Origin, LabelPoint Elbow, LabelPoint End, bool HasLeader, double AlongShift, int Row, int Step = 0, int Side = 1, string TextKey = "", string CandidateKey = "", double DistanceFromDefault = 0, int AgainstPreferred = 0, int OutOfRoom = 0)
 {
-    internal LabelBox Box => Frame.Bounds;
-    internal LabelBox Envelope => HasLeader ? Box.Union(LabelBox.Between(Origin, Elbow)).Union(LabelBox.Between(Elbow, End)) : Box;
+    internal XyBox Box => Frame.Bounds;
+    internal XyBox Envelope => HasLeader
+        ? Box.Union(XyBox.FromCorners(Origin.X, Origin.Y, Elbow.X, Elbow.Y)).Union(XyBox.FromCorners(Elbow.X, Elbow.Y, End.X, End.Y))
+        : Box;
     internal double LeaderLength => HasLeader ? (Elbow - Origin).Length + (End - Elbow).Length : 0;
 }
 
@@ -129,7 +114,7 @@ internal sealed record LabelComponentPlan(
     IReadOnlyList<LabelCandidate?> Chosen,
     LabelSolveStatus SearchStatus,
     LabelRejectReason RejectReason = LabelRejectReason.None,
-    IReadOnlyList<LabelBox>? RejectedBoxes = null);
+    IReadOnlyList<XyBox>? RejectedBoxes = null);
 
 internal sealed record LabelApplyComponentResult(
     LabelApplyStatus Status,

@@ -19,12 +19,6 @@ internal sealed class DimensionAlgorithmSettings
         "RevitBIMFusion",
         "AutoDimensionAlgorithm.xml");
 
-    // Старый файл только для чтения при миграции.
-    internal static readonly string LegacyTypesFilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-        "RevitBIMFusion",
-        "AutoDimension.xml");
-
     private const string RootName = "AutoDimensionAlgorithm";
 
     private static readonly Dictionary<string, PropertyInfo> _properties = typeof(DimensionThresholds)
@@ -143,7 +137,7 @@ internal sealed class DimensionAlgorithmSettings
 
         foreach (XElement element in root.Element("Thresholds")?.Elements("Threshold") ?? [])
         {
-            string name = LegacyThresholdName((string?)element.Attribute("Name"));
+            string name = (string?)element.Attribute("Name") ?? string.Empty;
             string text = (string?)element.Attribute("Value") ?? string.Empty;
             if (_infos.TryGetValue(name, out ThresholdInfo? info) && info.TryParse(text, out double value))
             {
@@ -162,10 +156,6 @@ internal sealed class DimensionAlgorithmSettings
         settings.AnalysisEnabled = root.Element("Analysis") is not XElement analysis || StepEnabled(analysis);
         settings.HorizontalTypeName = root.Element("HorizontalType")?.Value ?? string.Empty;
         settings.VerticalTypeName = root.Element("VerticalType")?.Value ?? string.Empty;
-        if (string.IsNullOrEmpty(settings.HorizontalTypeName))
-        {
-            ReadLegacyTypes(settings);
-        }
 
         return settings;
     }
@@ -262,9 +252,7 @@ internal sealed class DimensionAlgorithmSettings
     private static List<DimStepState> DefaultSteps() => [.. DefaultOrder().Select(static step => new DimStepState(step, Enabled: true))];
 
     private static Dictionary<DimStep, bool> DefaultShown()
-        => Enum.GetValues(typeof(DimStep)).Cast<DimStep>()
-            .Where(static step => step != DimStep.Opposite)
-            .ToDictionary(static step => step, DefaultLayerShown);
+        => Enum.GetValues(typeof(DimStep)).Cast<DimStep>().ToDictionary(static step => step, DefaultLayerShown);
 
     private static void ReadShown(XElement? element, DimensionAlgorithmSettings settings)
     {
@@ -273,17 +261,10 @@ internal sealed class DimensionAlgorithmSettings
             return;
         }
 
-        bool weightLayer = element.Elements("Layer").Any(static layer => (string?)layer.Attribute("Name") == nameof(DimStep.Weight));
         foreach (XElement layer in element.Elements("Layer"))
         {
             string raw = (string?)layer.Attribute("Name") ?? string.Empty;
-            if (raw == "Gap" && weightLayer)
-            {
-                continue;
-            }
-
-            string layerName = raw == "Gap" ? nameof(DimStep.Weight) : LegacyStepName(raw);
-            if (Enum.TryParse(layerName, out DimStep step) && settings.Shown.ContainsKey(step))
+            if (Enum.TryParse(raw, out DimStep step) && settings.Shown.ContainsKey(step))
             {
                 settings.Shown[step] = !string.Equals((string?)layer.Attribute("Value"), "false", StringComparison.OrdinalIgnoreCase);
             }
@@ -325,32 +306,7 @@ internal sealed class DimensionAlgorithmSettings
         }
     }
 
-    // Shared — старое имя Встречных.
-    private static string LegacyStepName(string? name)
-        => name == "Shared" ? nameof(DimStep.Opposite) : name ?? string.Empty;
-
-    private static string LegacyThresholdName(string? name)
-        => name switch
-        {
-            "RoomOffsetWideGapMm" => nameof(DimensionThresholds.RoomOffsetSmallAxisGapMm),
-            "RoomOffsetWideGapCorrectionMm" => nameof(DimensionThresholds.RoomOffsetSmallAxisGapCorrectionMm),
-            "RoomOffsetMidGapMm" => nameof(DimensionThresholds.RoomOffsetMediumAxisGapMm),
-            "RoomOffsetMidGapCorrectionMm" => nameof(DimensionThresholds.RoomOffsetMediumAxisGapCorrectionMm),
-            "RoomOffsetFarGapMm" => nameof(DimensionThresholds.RoomOffsetLargeAxisGapMm),
-            "RoomOffsetFarGapCorrectionMm" => nameof(DimensionThresholds.RoomOffsetLargeAxisGapCorrectionMm),
-            "WallReachMinWidthMm" => nameof(DimensionThresholds.WallAxisMinWidthMm),
-            "WallGapSampleStepMm" => nameof(DimensionThresholds.AlongProbeStepMm),
-            "MergeNestedWallGapMm" => nameof(DimensionThresholds.MergeWallAxisMinMm),
-            "SameShiftWallAxisMm" => nameof(DimensionThresholds.SameShiftOwnWallMaxMm),
-            "OppositeShiftWallAxisMm" => nameof(DimensionThresholds.OppositeShiftOwnWallMaxMm),
-            "FilterPairMaxPerpMm" => nameof(DimensionThresholds.WinnerNestedMaxPerpMm),
-            "ParallelWallAxisMm" => nameof(DimensionThresholds.ParallelWallAxisMaxMm),
-            "ContourRayMaxExtensionMm" or "ReachWallMaxMm" => nameof(DimensionThresholds.ReachToWallMaxMm),
-            "BoundaryIdPlanProbeSizeMm" or "DimensionIdOutlineMm" => nameof(DimensionThresholds.ElementSearchMm),
-            _ => name ?? string.Empty,
-        };
-
-    // Nested и Continue — снятые шаги, вошли в Жадную склейку. Нет шага в файле — в конец группы, кроме коллинеарной склейки: она встаёт перед жадной.
+    // Неизвестное имя пропускается. Нет шага — в конец группы, включённым. Комната остаётся перед планом.
     private static List<DimStepState>? ReadSteps(XElement? element)
     {
         if (element is null)
@@ -358,27 +314,13 @@ internal sealed class DimensionAlgorithmSettings
             return null;
         }
 
-        // Gap — снятые Короткие. Есть Weight — Отсев линий встаёт на место Gap, включение остаётся у Weight.
-        XElement? weightStep = element.Elements("Step").FirstOrDefault(static step => (string?)step.Attribute("Name") == nameof(DimStep.Weight));
         var read = new List<DimStepState>();
         foreach (XElement stepElement in element.Elements("Step"))
         {
-            string raw = (string?)stepElement.Attribute("Name") ?? string.Empty;
-            if (raw == "Gap" && weightStep is not null)
-            {
-                if (read.All(static state => state.Step != DimStep.Weight))
-                {
-                    read.Add(new DimStepState(DimStep.Weight, StepEnabled(weightStep)));
-                }
-
-                continue;
-            }
-
-            string name = raw == "Gap" ? nameof(DimStep.Weight) : LegacyStepName(raw);
-            bool known = Enum.TryParse(name, out DimStep step)
-                && (step == DimStep.Opposite || DimensionSettingsCatalog.IsMovable(step))
-                && read.All(state => state.Step != step);
-            if (known)
+            string name = (string?)stepElement.Attribute("Name") ?? string.Empty;
+            if (Enum.TryParse(name, out DimStep step)
+                && DimensionSettingsCatalog.IsMovable(step)
+                && read.All(state => state.Step != step))
             {
                 read.Add(new DimStepState(step, StepEnabled(stepElement)));
             }
@@ -386,46 +328,12 @@ internal sealed class DimensionAlgorithmSettings
 
         foreach (DimStep step in DefaultOrder())
         {
-            if (step is DimStep.Winner or DimStep.LongMerge || read.Any(state => state.Step == step))
+            if (read.All(state => state.Step != step))
             {
-                continue;
+                read.Add(new DimStepState(step, Enabled: true));
             }
-
-            read.Add(new DimStepState(step, Enabled: true));
         }
 
-        // Выбор победителя раньше снимал линию внутри Встречных. Включение то же, место — как у Встречных в файле.
-        int retired = read.FindIndex(static state => state.Step == DimStep.Opposite);
-        if (retired >= 0)
-        {
-            read[retired] = read[retired] with { Step = DimStep.Winner };
-        }
-
-        // Дотягивание концов раньше шло после выбора победителя.
-        int winnerAt = read.FindIndex(static state => state.Step == DimStep.Winner);
-        int extendAt = read.FindIndex(static state => state.Step == DimStep.Extend);
-        if (winnerAt >= 0 && extendAt >= 0 && winnerAt < extendAt)
-        {
-            DimStepState winner = read[winnerAt];
-            read.RemoveAt(winnerAt);
-            // winnerAt < extendAt: после RemoveAt индекс Extend сдвинулся на −1, старый extendAt = место сразу после него.
-            read.Insert(extendAt, winner);
-        }
-
-        if (read.All(static state => state.Step != DimStep.Winner))
-        {
-            int extend = read.FindIndex(static state => state.Step == DimStep.Extend);
-            read.Insert(extend >= 0 ? extend + 1 : read.Count, new DimStepState(DimStep.Winner, Enabled: true));
-        }
-
-        // Коллинеарная склейка длинных — сразу перед жадной, даже в старом файле.
-        if (read.All(static state => state.Step != DimStep.LongMerge))
-        {
-            int cross = read.FindIndex(static state => state.Step == DimStep.CrossMerge);
-            read.Insert(cross >= 0 ? cross : read.Count, new DimStepState(DimStep.LongMerge, Enabled: true));
-        }
-
-        // Группа комнаты всегда перед планом. Порядок внутри группы — как в файле.
         return
         [
             .. read.Where(static state => DimensionSettingsCatalog.IsRoomStep(state.Step)),
@@ -435,16 +343,4 @@ internal sealed class DimensionAlgorithmSettings
 
     private static bool StepEnabled(XElement step)
         => !string.Equals((string?)step.Attribute("Enabled"), "false", StringComparison.OrdinalIgnoreCase);
-
-    private static void ReadLegacyTypes(DimensionAlgorithmSettings settings)
-    {
-        XElement? root = TryReadRoot(LegacyTypesFilePath);
-        if (root is null || root.Name.LocalName != "AutoDimension")
-        {
-            return;
-        }
-
-        settings.HorizontalTypeName = root.Element("HorizontalType")?.Value ?? string.Empty;
-        settings.VerticalTypeName = root.Element("VerticalType")?.Value ?? string.Empty;
-    }
 }

@@ -245,7 +245,7 @@ internal sealed class PlanHostSnapshot
     private static LabelQuad Footprint(Host host, View view)
     {
         Outline section = host.Section;
-        LabelQuad bounds = LabelQuad.FromBox(new LabelBox(section.MinimumPoint.X, section.MinimumPoint.Y, section.MaximumPoint.X, section.MaximumPoint.Y));
+        LabelQuad bounds = LabelQuad.FromBox(new XyBox(section.MinimumPoint.X, section.MinimumPoint.Y, section.MaximumPoint.X, section.MaximumPoint.Y));
         Element element = view.Document.GetElement(host.Id);
         XYZ? direction = element switch
         {

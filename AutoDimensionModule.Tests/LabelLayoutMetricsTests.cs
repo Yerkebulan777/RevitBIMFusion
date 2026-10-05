@@ -32,14 +32,13 @@ public sealed class LabelLayoutMetricsTests
     [InlineData(12, true, 12)]
     public void ReferenceWidthAdaptsToValueLength(int charCount, bool overridden, double sampleChars)
     {
-        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 2);
-        var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height, metrics.BottomOffset) { TextOffset = 0.6 };
+        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 2) with { TextOffset = 0.6 };
         var text = new VisibleText(charCount, overridden);
-        TextGlyphMetrics adapted = glyphs.ForText(text);
+        LabelMetrics adapted = metrics.ForText(text);
         Assert.Equal(sampleChars, LabelLayoutConfig.SampleChars(text), 9);
         Assert.Equal((2 * LabelLayoutConfig.FontAspectRatio * sampleChars) + (2 * metrics.BottomOffset), adapted.Width, 9);
-        Assert.Equal(glyphs.Height, adapted.Height, 9);
-        Assert.Equal(glyphs.TextOffset, adapted.TextOffset, 9);
+        Assert.Equal(metrics.Height, adapted.Height, 9);
+        Assert.Equal(metrics.TextOffset, adapted.TextOffset, 9);
     }
 
     [Theory]
@@ -49,12 +48,11 @@ public sealed class LabelLayoutMetricsTests
     public void PaddedReferenceSitsMidWidthOnTextPoint(int charCount, bool overridden)
     {
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 4);
-        var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height, metrics.BottomOffset);
-        TextGlyphMetrics adapted = glyphs.ForText(new VisibleText(charCount, overridden));
+        LabelMetrics adapted = metrics.ForText(new VisibleText(charCount, overridden));
         var textPoint = new LabelPoint(10, 20);
         var label = new LayoutLabel(0, 0, 0, 0, textPoint, textPoint, new LabelPoint(1, 0), new LabelPoint(0, 1), adapted.Width, adapted.Height, adapted.BottomOffset);
 
-        LabelBox box = LabelCandidates.Default(label).Box;
+        XyBox box = LabelCandidates.Default(label).Box;
         Assert.Equal(adapted.Width, box.MaxX - box.MinX, 9);
         Assert.Equal(textPoint.X - box.MinX, box.MaxX - textPoint.X, 9);
     }
@@ -91,9 +89,8 @@ public sealed class LabelLayoutMetricsTests
     {
         XYZ textPoint = new(10, 20, 0);
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 4);
-        var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height, metrics.BottomOffset);
 
-        TextOutline outline = glyphs.CreateProxyOutline(textPoint, new XYZ(alongX, alongY, 0));
+        TextOutline outline = metrics.CreateProxyOutline(textPoint, new XYZ(alongX, alongY, 0));
         Assert.Equal(textPoint, outline.TextPoint);
         Assert.Equal(metrics.BottomOffset, outline.BottomOffset, 9);
         Assert.Equal(metrics.Width, outline.Width, 9);
@@ -118,8 +115,7 @@ public sealed class LabelLayoutMetricsTests
     public void ToQuadDoesNotInflateClearanceAgain()
     {
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 4);
-        var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height, metrics.BottomOffset);
-        LabelBox box = glyphs.CreateProxyOutline(new XYZ(10, 20, 0), XYZ.BasisX).ToQuad().Bounds;
+        XyBox box = metrics.CreateProxyOutline(new XYZ(10, 20, 0), XYZ.BasisX).ToQuad().Bounds;
 
         Assert.Equal(10 - (metrics.Width / 2), box.MinX, 9);
         Assert.Equal(20 - metrics.BottomOffset, box.MinY, 9);
@@ -151,24 +147,23 @@ public sealed class LabelLayoutMetricsTests
     {
         double glyphHeight = UnitManager.MmToFoot(textSizeMm * viewScale);
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight);
-        var glyphs = new TextGlyphMetrics(metrics.Width, metrics.Height);
         var origin = new LabelPoint(0, 0);
-        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), glyphs.Width, glyphs.Height, glyphs.BottomOffset);
-        Assert.Equal(0.5 * glyphs.Width, label.AlongPitch, 9);
-        Assert.Equal(1.5 * glyphs.Height, label.RowPitch, 9);
+        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), metrics.Width, metrics.Height, metrics.BottomOffset);
+        Assert.Equal(0.5 * metrics.Width, label.AlongPitch, 9);
+        Assert.Equal(1.5 * metrics.Height, label.RowPitch, 9);
         var terminalRole = new LabelRole(LabelKind.LineShort, AlongDirection.Positive);
         IReadOnlyList<LabelCandidate> terminals = LabelCandidates.Build(label, terminalRole);
         LabelCandidate staff = Assert.Single(terminals, candidate => candidate.Row == 0 && candidate.Step == 1);
         LabelCandidate raised = Assert.Single(terminals, candidate => candidate.Row == 1 && candidate.Step == 1 && candidate.Side > 0);
         LabelCandidate raisedNext = Assert.Single(terminals, candidate => candidate.Row == 2 && candidate.Step == 1 && candidate.Side > 0);
-        Assert.Equal(glyphs.Width, staff.Position.X, 9);
-        Assert.Equal(glyphs.Width, raised.Position.X, 9);
+        Assert.Equal(metrics.Width, staff.Position.X, 9);
+        Assert.Equal(metrics.Width, raised.Position.X, 9);
         Assert.Equal(label.RowPitch, raised.Position.Y, 9);
         Assert.Equal(LabelLayoutConfig.RowOffset(2, label.RowPitch), raisedNext.Position.Y, 9);
 
         var innerRole = new LabelRole(LabelKind.RowShort, AlongDirection.None);
         IReadOnlyList<LabelCandidate> inners = LabelCandidates.Build(label, innerRole);
         LabelCandidate shifted = Assert.Single(inners, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 1 && candidate.AlongShift > 0);
-        Assert.Equal(glyphs.Width, shifted.Position.X, 9);
+        Assert.Equal(metrics.Width, shifted.Position.X, 9);
     }
 }

@@ -20,8 +20,6 @@ internal enum DimStep
     Dimensions = 13,
     Text = 14,
     Analysis = 15,
-    // Снятый шаг: только имя в старых настройках.
-    Opposite = 16,
 }
 
 /// <summary>Параметр окна настроек: свойство <see cref="DimensionThresholds"/> и шаги, на которые оно влияет.</summary>
