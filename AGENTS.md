@@ -44,7 +44,7 @@ Revit add-in 2019–2026: экспорт, WorkerBridge, авторазмеры. 
 - Смена public API, контракта или архитектуры — документация в том же коммите (stale docs = bug).
 - Конфиг: `Directory.{Version,Build,Packages}.props`, `Directory.Build.targets`, `RevitBIMFusion.addin`. Релиз: [`CHANGELOG.md`](CHANGELOG.md), [`CONTRIBUTING.md`](CONTRIBUTING.md#release-versioning--process).
 - Git: коммит и push прямо в `master`, без веток и PR, если пользователь не попросил иное. Force-push в `master` запрещён.
-- Stop-хук [`.claude/hooks/auto-merge-master.sh`](.claude/hooks/auto-merge-master.sh) (`.claude/settings.json`): на любой ветке, кроме `master`/`main` и `pr/*`, в конце хода вливает её в `master` (или `main`); нужен PR — назовите ветку `pr/<тема>` и откройте его вручную — merge без rebase, push без force. Незакоммиченные правки или конфликт — хук возвращает сообщение агенту: закоммитить / разрешить конфликт.
+- Глобальный Stop-хук `~/.claude/hooks/auto-merge-master.sh` (`~/.claude/settings.json`, для всех репозиториев; в проекте его нет): на любой ветке, кроме `master`/`main` и `pr/*`, в конце хода вливает её в `master` (или `main`); нужен PR — назовите ветку `pr/<тема>` и откройте его вручную — merge без rebase, push без force. Незакоммиченные правки или конфликт — хук возвращает сообщение агенту: закоммитить / разрешить конфликт.
 - PR: не подписываться на события (`subscribe_pr_activity`) и не планировать проверки (`send_later`, триггеры) — CI и ревью пользователь смотрит сам.
 - Реализованное не откатывать без подтверждения пользователя; критичную ошибку — сначала объяснить.
 
