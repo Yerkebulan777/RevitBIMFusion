@@ -3,7 +3,6 @@ using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
-using System.Globalization;
 using System.Text.RegularExpressions;
 using RevitUtils.Helpers;
 
@@ -361,7 +360,7 @@ internal static class DimLineJournal
 
         if (line.Score is DimLineScore score)
         {
-            text += " refs/m=" + line.ReferencesPerMetre.ToString("0.##", CultureInfo.InvariantCulture) + " score=" + score;
+            text += " score=" + score;
         }
 
         return text;

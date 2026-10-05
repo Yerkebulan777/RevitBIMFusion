@@ -7,19 +7,19 @@ namespace AutoDimensionModule.Tests;
 
 public class DimLineScoreTests
 {
-    private static readonly DimLineScore Base = new(0.5, 0.5, 0.5, 0.5, 0.5, 3000);
+    private static readonly DimLineScore Base = new(0.5, 0.5, 0.5, 0.5, double.PositiveInfinity, 3000);
 
     private static double SquareIsoFtSq(double areaM2) => Math.PI / 4 * areaM2 / UnitManager.FootSqToMeterSq(1);
 
-    private static DimLineScore Of(int wallGapMm = 500, double? minIsoFtSq = null, double? centerMm = null, double refsPerMetre = 1, double lengthMm = 3000)
-        => DimLineScore.Of(1, wallGapMm, minIsoFtSq, centerMm is double mm ? DimLineScore.CenterShare(mm) : null, refsPerMetre, lengthMm);
+    private static DimLineScore Of(int wallGapMm = 500, double? minIsoFtSq = null, double? centerMm = null, double densityStepMm = double.PositiveInfinity, double lengthMm = 3000)
+        => DimLineScore.Of(1, wallGapMm, minIsoFtSq, centerMm is double mm ? DimLineScore.CenterShare(mm) : null, densityStepMm, lengthMm);
 
     // Грани с шагом stepMm от startMm, count штук.
     private static IEnumerable<double> Row(double startMm, double stepMm, int count)
         => Enumerable.Range(0, count).Select(i => startMm + (i * stepMm));
 
     private static DimLineScore OfFaces(IEnumerable<double> alongMm, double lengthMm)
-        => Of(refsPerMetre: DimensionReferenceDensity.PeakPerMetre([.. alongMm], DimensionThresholds.ReferenceDensityWindowMm), lengthMm: lengthMm);
+        => Of(densityStepMm: DimensionReferenceDensity.StepMm([.. alongMm]), lengthMm: lengthMm);
 
     [Theory]
     [InlineData((int)BoundaryWeight.Insulation, 1)]
@@ -57,50 +57,55 @@ public class DimLineScoreTests
         Assert.Equal(0, Of(centerMm: 7000).Center);
     }
 
+    // Шаг плотности: критический 50 мм и меньше — 0, средний 150 мм (3 · 50) и больше — 1, между — линейно.
     [Theory]
-    [InlineData(0, 1)]
-    [InlineData(0.5, 1)]
-    [InlineData(2d / 3, 1)]
-    [InlineData(1, 17d / 18)]
-    [InlineData(5, 5d / 18)]
-    [InlineData(20d / 3, 0)]
-    [InlineData(20, 0)]
-    public void DensityIsOneUpToBestSpacingAndZeroTenTimesDenser(double refsPerMetre, double expected) =>
-        Assert.Equal(expected, Of(refsPerMetre: refsPerMetre).Density, 9);
+    [InlineData(double.PositiveInfinity, 1)]
+    [InlineData(400, 1)]
+    [InlineData(150, 1)]
+    [InlineData(100, 0.5)]
+    [InlineData(50, 0)]
+    [InlineData(10, 0)]
+    public void DensityIsOneFromMediumAndZeroAtCritical(double densityStepMm, double expected) =>
+        Assert.Equal(expected, Of(densityStepMm: densityStepMm).Density, 9);
 
     [Fact]
-    public void CriticalFromCriticalSpacing()
+    public void CriticallyDenseUpToCriticalStep()
     {
-        Assert.True(Of(refsPerMetre: 20d / 3).Critical);
-        Assert.True(Of(refsPerMetre: 7).Critical);
-        Assert.False(Of(refsPerMetre: 6.5).Critical);
-        Assert.False(Of(refsPerMetre: 0, lengthMm: 0).Critical);
+        Assert.True(Of(densityStepMm: 49.9).IsCriticallyDense);
+        Assert.True(Of(densityStepMm: 50).IsCriticallyDense);
+        Assert.False(Of(densityStepMm: 50.1).IsCriticallyDense);
+        Assert.False(Of().IsCriticallyDense);
     }
 
-    // Десять рядов с шагом 100 мм в начале 12-метровой линии: в среднем 12 граней на 12 м, но участок плотный.
+    // Стена ровно 150 мм: грани из футов Revit с округлением до 0,001 мм — три подряд ≤ 150 при любом положении на плане.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(402.9405)]
+    [InlineData(31407.4495)]
+    [InlineData(-28638.4565)]
+    public void BoundaryHoldsAfterFeetRoundTrip(double startMm)
+    {
+        double[] along = [.. new[] { 0d, 150, 270, 420 }.Select(mm => UnitManager.FootToMm(UnitManager.MmToFoot(startMm + mm)))];
+        Assert.True(OfFaces(along, 420).IsCriticallyDense);
+    }
+
+    // Три размера по 100 мм в середине 12-метровой линии: длина линии плотность не разбавляет.
     [Fact]
     public void DenseClusterOnLongLineIsCritical()
     {
-        DimLineScore score = OfFaces(Row(0, 100, 10).Append(6000).Append(12000), 12000);
-        Assert.True(score.Critical);
+        DimLineScore score = OfFaces(Row(6000, 100, 4).Prepend(0).Append(12000), 12000);
+        Assert.True(score.IsCriticallyDense);
         Assert.Equal(0, score.Density, 9);
     }
 
-    // Те же 12 граней поровну по 12 м: шаг ~1090 мм, редкая линия.
+    // Три размера по 300 мм (шаг 100, d = 0,5) — одни и между длинными по 5 м: длинные размеры шаг не меняют.
     [Fact]
-    public void SameCountSpreadEvenlyIsNotDense()
+    public void LongTailsDoNotChangeDensity()
     {
-        DimLineScore score = OfFaces(Row(0, 12000d / 11, 12), 12000);
-        Assert.False(score.Critical);
-        Assert.True(score.Density > 0.95);
-    }
-
-    // Короткая линия — все отрезки на окно 1000 мм: шесть отрезков на 500 мм не плотные, семь — плотные.
-    [Fact]
-    public void ShortLineCountsAgainstWholeWindow()
-    {
-        Assert.False(OfFaces(Row(0, 500d / 6, 7), 500).Critical);
-        Assert.True(OfFaces(Row(0, 500d / 7, 8), 500).Critical);
+        DimLineScore alone = OfFaces(Row(0, 300, 4), 900);
+        DimLineScore tails = OfFaces(Row(0, 300, 4).Prepend(-5000).Append(5900), 10900);
+        Assert.Equal(0.5, alone.Density, 9);
+        Assert.Equal(alone.Density, tails.Density, 9);
     }
 
     [Theory]
@@ -155,24 +160,23 @@ public class DimLineScoreTests
     [Fact]
     public void TieShareKeepsBoth()
     {
-        DimLineScore bare = Base with { RefsPerMetre = 0 };
-        Assert.Equal(0, DimLineScore.Compare(bare, bare));
-        Assert.Equal(1, DimLineScore.Compare(bare with { Gap = 0.56 }, bare));
-        Assert.Equal(0, DimLineScore.Compare(bare with { Gap = 0.54 }, bare));
-        Assert.Equal(1, DimLineScore.Compare(bare with { LengthMm = 5000 }, bare));
-        Assert.Equal(-1, DimLineScore.Compare(bare with { LengthMm = 300 }, bare));
-        Assert.Equal(0, DimLineScore.Compare(bare with { LengthMm = 3100 }, bare));
+        Assert.Equal(0, DimLineScore.Compare(Base, Base));
+        Assert.Equal(1, DimLineScore.Compare(Base with { Gap = 0.56 }, Base));
+        Assert.Equal(0, DimLineScore.Compare(Base with { Gap = 0.54 }, Base));
+        Assert.Equal(1, DimLineScore.Compare(Base with { LengthMm = 5000 }, Base));
+        Assert.Equal(-1, DimLineScore.Compare(Base with { LengthMm = 300 }, Base));
+        Assert.Equal(0, DimLineScore.Compare(Base with { LengthMm = 3100 }, Base));
     }
 
     [Fact]
     public void TraceShowsVerdictSharesAndLength() =>
         Assert.Equal(
-            "#3>#8 winner 4.1 (w0.5 g0.6 a0.5 c0.5 d1 l1 p0 r0 ref/m 0.5) / 3.56 (w0.5 g0.5 a0.5 c0.5 d1 l0.56 p0 r0 ref/m 0.5) len 6000/3000",
+            "#3>#8 winner 4.1 (w0.5 g0.6 a0.5 c0.5 d1 l1 p0 r0 densityStep ∞) / 3.56 (w0.5 g0.5 a0.5 c0.5 d1 l0.56 p0 r0 densityStep ∞) len 6000/3000",
             DimLineScore.Trace(3, 8, "winner", Base with { Gap = 0.6, LengthMm = 6000 }, Base));
 
     [Fact]
     public void TraceMarksTie() =>
         Assert.Equal(
-            "#3=#8 winner tie Δ0 3.56 (w0.5 g0.5 a0.5 c0.5 d1 l0.56 p0 r0 ref/m 0.5) / 3.56 (w0.5 g0.5 a0.5 c0.5 d1 l0.56 p0 r0 ref/m 0.5) len 3000/3000",
+            "#3=#8 winner tie Δ0 3.56 (w0.5 g0.5 a0.5 c0.5 d1 l0.56 p0 r0 densityStep ∞) / 3.56 (w0.5 g0.5 a0.5 c0.5 d1 l0.56 p0 r0 densityStep ∞) len 3000/3000",
             DimLineScore.Trace(3, 8, "winner", Base, Base));
 }

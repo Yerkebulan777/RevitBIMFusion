@@ -23,7 +23,7 @@ internal static class DimensionAnalysisReport
 
         - Секция — «файл — вид»; повторный Run её заменяет. [A]…[D] — шаги в Docs/AutoDimension-Analysis.md.
         - ρ — Σ ширин текста / длина цепочки; больше 1 — в один ряд не помещается.
-        - Линия — #TraceId в DIM.log. refs/m — пик плотности граней на метр.
+        - Линия — #TraceId в DIM.log. Шаг пл. — шаг плотности, мм: для n = 1…5 размеров подряд самый длинный / n, наименьший по линии; не больше CriticalDensityStepMm — плотная, размеров нет — ∞.
         - Счёт — DimLineScore: Σ и коэффициенты 0…1. В DIM.log: Вес w, Зазор g, Площ. a, Центр c, Плотн. d, Длина l, Пара p, Пом. r.
         - Коллизии — места, отклонённые раскладкой подписи: всего / макс на подпись.
 
@@ -33,7 +33,7 @@ internal static class DimensionAnalysisReport
     private const int MaxExamples = 3;
 
     private static readonly string[] ScoreColumns =
-        ["Размер", "Линия", "Помещение", "refs/m", "Σ", "Вес", "Зазор", "Площ.", "Центр", "Плотн.", "Длина", "Пара", "Пом.", "Коллизии"];
+        ["Размер", "Линия", "Помещение", "Шаг пл.", "Σ", "Вес", "Зазор", "Площ.", "Центр", "Плотн.", "Длина", "Пара", "Пом.", "Коллизии"];
 
     // Выравнивание колонок: L — текст влево, R — числа вправо.
     private const string SummaryAlign = "LLRRRRRRRRRRRR";
@@ -194,16 +194,14 @@ internal static class DimensionAnalysisReport
         AppendHeader(builder, ScoreAlign, ScoreColumns);
         foreach (ChainFact chain in chains)
         {
-            double?[] values = chain.Score is DimLineScore score
-                ? [score.RefsPerMetre, score.Total, score.Weight, score.Gap, score.Area, score.Center, score.Density, score.Length, score.Proximity, score.Rooms]
-                : new double?[ScoreColumns.Length - 4];
-            MarkdownTable.AppendRow(builder, [chain.DimensionId, Line(chain), chain.Room, .. values.Select(Score), Collisions(chain)]);
+            string[] score = chain.Score is DimLineScore known
+                ? [DimensionReferenceDensity.FormatMm(known.DensityStepMm), .. new[] { known.Total, known.Weight, known.Gap, known.Area, known.Center, known.Density, known.Length, known.Proximity, known.Rooms }.Select(Ratio)]
+                : [.. Enumerable.Repeat("—", ScoreColumns.Length - 4)];
+            MarkdownTable.AppendRow(builder, [chain.DimensionId, Line(chain), chain.Room, .. score, Collisions(chain)]);
         }
     }
 
     private static string Line(ChainFact chain) => chain.TraceId == 0 ? "—" : "#" + chain.TraceId;
-
-    private static string Score(double? value) => value is double known ? Ratio(known) : "—";
 
     // Пункт на строку ячейки; пусто — «—».
     private static string Lines(IEnumerable<string> items)

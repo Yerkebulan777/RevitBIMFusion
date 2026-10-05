@@ -5,14 +5,14 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Core;
 
 // Счёт линии: сумма восьми коэффициентов ∈ [0; 1], больше — лучше.
-// Жадная склейка выбирает соседа, выбор победителя — линию пары.
+// Коллинеарная и жадная склейка выбирают соседа, выбор победителя — линию пары.
 // Близость и помещения — у склейки пары; линия без пары имеет 0.
 internal readonly record struct DimLineScore(
     double Weight,
     double Gap,
     double Area,
     double Center,
-    double RefsPerMetre,
+    double DensityStepMm,
     double LengthMm,
     double Proximity = 0,
     double Rooms = 0)
@@ -30,36 +30,40 @@ internal readonly record struct DimLineScore(
     private const double MaxSquareM2 = 25;
     // Помещений нет — середина шкалы площади и центра.
     private const double NoRooms = 0.5;
-    private const double WorstDensityFactor = 10;
 
-    public double Density => DensityShare(RefsPerMetre);
+    // Шаг плотности: критический S = CriticalDensityStepMm и меньше — 0, средний 3S и больше — 1.
+    // Средняя — тот же расчёт с 3S: n подряд не длиннее n · 3S.
+    public double Density => Ramp(
+        DensityStepMm,
+        DimensionThresholds.CriticalDensityStepMm,
+        DimensionThresholds.CriticalDensityStepMm * 3);
 
     public double Length => Ramp(LengthMm, ShortLengthMm, LongLengthMm);
 
     public double Total => Weight + Gap + Area + Center + Density + Length + Proximity + Rooms;
 
-    // RefsPerMetre — пик DimensionReferenceDensity: самое плотное окно ReferenceDensityWindowMm, не среднее по длине.
-    // Шаг граней в окне не больше ReferenceCriticalSpacingMm: линия уже плотная, жадная склейка её не трогает.
-    public bool Critical => RefsPerMetre >= DimensionReferenceDensity.OfSpacing(DimensionThresholds.ReferenceCriticalSpacingMm);
+    // DensityStepMm — DimensionReferenceDensity.StepMm. Не больше CriticalDensityStepMm (n ≤ 5 размеров подряд
+    // каждый не длиннее n · S: один ≤ S, два ≤ 2S, …): коллинеарная и жадная склейка линию не трогают.
+    public bool IsCriticallyDense => DensityStepMm <= DimensionThresholds.CriticalDensityStepMm;
 
     // int.MaxValue — стены по лучу нет.
     internal static int GapMm(int wallGapMm) => wallGapMm == int.MaxValue ? MissingFaceGapMm : wallGapMm;
 
     // weight — коэффициент веса (у склейки — среднее родителей). minIsoFtSq и worstCenterShare — худшие по помещениям линии (наименьшая площадь, самый дальний центр), null — помещений нет.
-    // refsPerMetre — пик плотности граней (DimensionReferenceDensity.PeakPerMetre).
+    // densityStepMm — шаг плотности граней (DimensionReferenceDensity.StepMm).
     internal static DimLineScore Of(
         double weight,
         int wallGapMm,
         double? minIsoFtSq,
         double? worstCenterShare,
-        double refsPerMetre,
+        double densityStepMm,
         double lengthMm)
         => new(
             weight,
             Ramp(GapMm(wallGapMm), MinGapMm, MissingFaceGapMm),
             minIsoFtSq is double iso ? AreaShare(iso) : NoRooms,
             worstCenterShare ?? NoRooms,
-            refsPerMetre,
+            densityStepMm,
             lengthMm);
 
     // Расстояние от центра помещения до линии: BestCenterMm и ближе — 1, MaxCenterMm и дальше — 0.
@@ -79,13 +83,6 @@ internal readonly record struct DimLineScore(
     internal DimLineScore WithPair(double gapMm, double rooms = 0)
         => this with { Proximity = ProximityShare(gapMm), Rooms = rooms };
 
-    // Плотность не больше лучшей (шаг ReferenceBestSpacingMm и реже, граней нет) — 1; в WorstDensityFactor раз плотнее — 0.
-    private static double DensityShare(double refsPerMetre)
-    {
-        double best = DimensionReferenceDensity.OfSpacing(DimensionThresholds.ReferenceBestSpacingMm);
-        return 1 - Ramp(refsPerMetre, best, best * WorstDensityFactor);
-    }
-
     private static double AreaShare(double isoFtSq)
         => Ramp(UnitManager.FootSqToMeterSq(isoFtSq), Math.PI / 4 * MinSquareM2, Math.PI / 4 * MaxSquareM2);
 
@@ -103,7 +100,7 @@ internal readonly record struct DimLineScore(
     public override string ToString()
         => Format(Total) + " (w" + Format(Weight) + " g" + Format(Gap) + " a" + Format(Area)
             + " c" + Format(Center) + " d" + Format(Density) + " l" + Format(Length) + " p" + Format(Proximity)
-            + " r" + Format(Rooms) + " ref/m " + Format(RefsPerMetre) + ")";
+            + " r" + Format(Rooms) + " densityStep " + DimensionReferenceDensity.FormatMm(DensityStepMm) + ")";
 
     internal static string Trace(int leftId, int rightId, string pass, DimLineScore left, DimLineScore right)
     {

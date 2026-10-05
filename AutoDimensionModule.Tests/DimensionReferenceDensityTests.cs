@@ -5,53 +5,65 @@ namespace AutoDimensionModule.Tests;
 
 public class DimensionReferenceDensityTests
 {
-    private const double Window = 1000;
-
-    [Fact]
-    public void SpacingGivesSegmentsPerMetre() =>
-        Assert.Equal(1000d / 150, DimensionReferenceDensity.OfSpacing(150), 9);
-
-    [Fact]
-    public void EvenRowGivesOneOverSpacing() =>
-        Assert.Equal(0.5, DimensionReferenceDensity.PeakPerMetre([0, 2000, 4000, 6000], Window), 9);
-
-    // Ровный шаг меньше окна: окно на любом месте покрывает одно число отрезков — без ошибки «столбов и пролётов».
-    [Fact]
-    public void EvenFineRowIsExactlyOneOverSpacing() =>
-        Assert.Equal(1000d / 160, DimensionReferenceDensity.PeakPerMetre([.. Enumerable.Range(0, 30).Select(static i => i * 160d)], Window), 9);
-
-    // Пять отрезков по 100 мм в середине 10 м: среднее ~0,8 на метр, пик — пять отрезков и доля соседнего на окно.
-    [Fact]
-    public void PeakFindsDenseClusterInsideLongLine()
+    // Грани по длинам отрезков от 0.
+    private static double StepOf(params double[] segmentsMm)
     {
-        double[] along = [0, 5000, 5100, 5200, 5300, 5400, 5500, 10000];
-        double expected = 5 + (500d / 4500);
-        Assert.Equal(expected, DimensionReferenceDensity.PeakPerMetre(along, Window), 9);
+        var along = new List<double> { 0 };
+        foreach (double segment in segmentsMm)
+        {
+            along.Add(along[^1] + segment);
+        }
+
+        return DimensionReferenceDensity.StepMm(along);
     }
+
+    // Ряд из трёх — самый длинный / 3: 140 / 3.
+    [Fact]
+    public void ThreeInRowGiveLongestOverThree() => Assert.Equal(140d / 3, StepOf(2000, 140, 120, 140, 2000), 9);
+
+    // Пять по 240 мм — 48: плотнее, чем любые три из них (80).
+    [Fact]
+    public void LongerRunLowersStep() => Assert.Equal(48, StepOf(9000, 240, 240, 240, 240, 240, 9000), 9);
+
+    // Больше пяти размеров подряд не считается: восемь по 240 мм — тоже 48 (240 / 5), не 30 (240 / 8).
+    [Fact]
+    public void RunLongerThanFiveDoesNotCount() => Assert.Equal(48, StepOf(240, 240, 240, 240, 240, 240, 240, 240), 9);
+
+    // Один короткий — ряд из одного: 40 мм.
+    [Fact]
+    public void SingleShortSegmentIsRun() => Assert.Equal(40, StepOf(2000, 40, 2000), 9);
+
+    // Два по 90 мм — 45: плотнее одиночных 90.
+    [Fact]
+    public void TwoInRowGiveLongestOverTwo() => Assert.Equal(45, StepOf(2000, 90, 90, 2000), 9);
+
+    // Редкая линия: ряд из трёх 3000 / 3 = 1000 — далеко от среднего 150.
+    [Fact]
+    public void SparseLineGivesLargeStep() => Assert.Equal(1000, StepOf(2000, 1500, 3000), 9);
+
+    // Размер — целые мм: 150,4 и 149,6 — оба 150, шаг ровно 50.
+    [Fact]
+    public void SegmentsRoundToWholeMm() => Assert.Equal(50, StepOf(150.4, 120, 149.6), 9);
 
     [Fact]
     public void OrderOfFacesDoesNotMatter() =>
         Assert.Equal(
-            DimensionReferenceDensity.PeakPerMetre([0, 5000, 5100, 5200, 10000], Window),
-            DimensionReferenceDensity.PeakPerMetre([5200, 10000, 0, 5100, 5000], Window),
-            9);
-
-    // Грани укладываются в окно — все отрезки на длину окна, не на длину линии.
-    [Fact]
-    public void ShortSpanCountsAgainstWindow() =>
-        Assert.Equal(2, DimensionReferenceDensity.PeakPerMetre([0, 100, 400], Window), 9);
+            DimensionReferenceDensity.StepMm([0, 5000, 5100, 5200, 5300, 10000]),
+            DimensionReferenceDensity.StepMm([5200, 10000, 0, 5300, 5100, 5000]));
 
     [Fact]
-    public void CoincidentFacesCountAsSegment() =>
-        Assert.Equal(4d / 3, DimensionReferenceDensity.PeakPerMetre([3000, 3000, 6000, 9000, 12000], Window), 9);
+    public void CoincidentFacesAreZeroSegments() => Assert.Equal(0, DimensionReferenceDensity.StepMm([0, 0, 0, 0]));
 
     [Theory]
     [InlineData(new double[0])]
     [InlineData(new[] { 1500d })]
-    public void FewerThanTwoFacesGiveZero(double[] along) =>
-        Assert.Equal(0, DimensionReferenceDensity.PeakPerMetre(along, Window));
+    public void FewerThanTwoFacesGiveInfinity(double[] along) =>
+        Assert.True(double.IsPositiveInfinity(DimensionReferenceDensity.StepMm(along)));
 
     [Fact]
-    public void NonPositiveWindowGivesZero() =>
-        Assert.Equal(0, DimensionReferenceDensity.PeakPerMetre([0, 100], 0));
+    public void FormatMmIsWholeMmOrInfinity()
+    {
+        Assert.Equal("47", DimensionReferenceDensity.FormatMm(140d / 3));
+        Assert.Equal("∞", DimensionReferenceDensity.FormatMm(double.PositiveInfinity));
+    }
 }

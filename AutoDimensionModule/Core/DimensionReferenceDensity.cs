@@ -1,57 +1,38 @@
+using System.Globalization;
+
 namespace AutoDimensionModule.Core;
 
-// Плотность граней NewDimension, отрезки на погонный метр: отрезок между соседними гранями размазан по своей длине (1 / шаг).
-// Пик — самое плотное окно вдоль линии: плотный участок длинной линии не тонет в её длине.
+// Шаг плотности линии. Размер — отрезок между соседними гранями NewDimension (сегмент будущей цепочки).
+// Для каждых n = 1…MaxDimensionsInRow размеров подряд — самый длинный из них / n; шаг плотности — наименьшее такое число.
+// Порог S: «n размеров подряд, каждый не длиннее n · S» — это шаг плотности ≤ S.
+// Длина линии и редкие участки шаг не меняют; больше MaxDimensionsInRow размеров подряд не считается.
 internal static class DimensionReferenceDensity
 {
-    internal static double OfSpacing(double spacingMm) => 1000 / spacingMm;
+    private const int MaxDimensionsInRow = 5;
 
-    // alongMm — положения граней вдоль линии, порядок любой. Окно — windowMm, частичный отрезок входит долей длины.
-    // Грани укладываются в окно — все отрезки на окно: короткая линия не плотнее окна. Меньше двух граней или окно ≤ 0 — 0.
-    internal static double PeakPerMetre(IReadOnlyList<double> alongMm, double windowMm)
+    // alongMm — положения граней вдоль линии, порядок любой. Совпавшие грани — размер нулевой длины.
+    // Размер — целые мм, как его показывает Revit: футы дают 149,9999… и 150,0001… для стены 150 мм.
+    // Меньше двух граней — +∞ (размеров нет).
+    internal static double StepMm(IReadOnlyList<double> alongMm)
     {
-        if (alongMm.Count < 2 || windowMm <= 0)
+        double[] along = [.. alongMm];
+        Array.Sort(along);
+        int segments = along.Length - 1;
+        double step = double.PositiveInfinity;
+        for (int start = 0; start < segments; start++)
         {
-            return 0;
-        }
-
-        double[] along = [.. alongMm.OrderBy(static value => value)];
-        double first = along[0];
-        double last = along[^1];
-        if (last - first <= windowMm)
-        {
-            return (along.Length - 1) * 1000 / windowMm;
-        }
-
-        // Покрытие кусочно-линейно по началу окна: максимум — когда край окна на грани.
-        double peak = 0;
-        foreach (double edge in along)
-        {
-            peak = Math.Max(peak, Segments(along, Math.Min(edge, last - windowMm), windowMm));
-            peak = Math.Max(peak, Segments(along, Math.Max(edge - windowMm, first), windowMm));
-        }
-
-        return peak * 1000 / windowMm;
-    }
-
-    // Сколько отрезков в [start; start + windowMm]. Отрезок нулевой длины (совпавшие грани) — целиком, если внутри.
-    private static double Segments(double[] along, double start, double windowMm)
-    {
-        double end = start + windowMm;
-        double count = 0;
-        for (int i = 0; i + 1 < along.Length; i++)
-        {
-            double left = along[i];
-            double right = along[i + 1];
-            if (right < start || left > end)
+            double longest = 0;
+            for (int end = start; end < Math.Min(segments, start + MaxDimensionsInRow); end++)
             {
-                continue;
+                longest = Math.Max(longest, Math.Round(along[end + 1] - along[end], MidpointRounding.AwayFromZero));
+                step = Math.Min(step, longest / (end - start + 1));
             }
-
-            double length = right - left;
-            count += length <= 0 ? 1 : (Math.Min(right, end) - Math.Max(left, start)) / length;
         }
 
-        return count;
+        return step;
     }
+
+    // Лог и отчёт: целые мм, размеров нет — ∞.
+    internal static string FormatMm(double stepMm)
+        => double.IsPositiveInfinity(stepMm) ? "∞" : stepMm.ToString("0", CultureInfo.InvariantCulture);
 }

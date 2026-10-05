@@ -29,7 +29,7 @@ internal static class DimensionPlacement
 
         public bool Gives { get; init; }
 
-        public double Density { get; init; }
+        public double DensityStepMm { get; init; }
 
         // Id линии без грани в размере и причина. Пусто у счётчика references.
         public Dictionary<long, string> Miss { get; init; } = [];
@@ -165,7 +165,7 @@ internal static class DimensionPlacement
         })];
 
     // Общая грань — у одной цепочки (ReferenceLedger). Факты — как у шага 15 Анализ, подписи — шириной рамки раскладки.
-    // Плотность — пик по окну ReferenceDensityWindowMm у своих граней (не отданных), как у DimLineScore.
+    // Плотность — шаг плотности DimensionReferenceDensity своих граней (не отданных), как у DimLineScore.
     private static List<PlacementCandidate> WithOwners(DimensionTextLayoutSession layout, Batch batch, List<PlacementCandidate> candidates)
     {
         ChainFact[] facts = [.. candidates.Select(candidate => Fact(layout, batch.Requests[candidate.RequestIndex], candidate))];
@@ -174,9 +174,8 @@ internal static class DimensionPlacement
         {
             Owners = owners[i],
             Gives = owners[i].Any(static owner => owner is not null),
-            Density = DimensionReferenceDensity.PeakPerMetre(
-                [.. facts[i].Witnesses.Where((_, k) => owners[i][k] is null).Select(static witness => witness.AlongMm)],
-                DimensionThresholds.ReferenceDensityWindowMm),
+            DensityStepMm = DimensionReferenceDensity.StepMm(
+                [.. facts[i].Witnesses.Where((_, k) => owners[i][k] is null).Select(static witness => witness.AlongMm)]),
         })];
     }
 
@@ -266,7 +265,7 @@ internal static class DimensionPlacement
         return [.. faces.Select((face, k) => keep[k] && references.Contains(face.Reference.ConvertToStableRepresentation(doc)))];
     }
 
-    // Отдающие — после владельцев, иначе отдать нечего. Дальше плотнее на метр — раньше; при равенстве — порядок в Batch.
+    // Отдающие — после владельцев, иначе отдать нечего. Дальше плотнее (меньше шаг плотности) — раньше; при равенстве — порядок в Batch.
     private static int Denser(PlacementCandidate first, PlacementCandidate second)
     {
         int gives = first.Gives.CompareTo(second.Gives);
@@ -275,7 +274,7 @@ internal static class DimensionPlacement
             return gives;
         }
 
-        int compared = second.Density.CompareTo(first.Density);
+        int compared = first.DensityStepMm.CompareTo(second.DensityStepMm);
         return compared != 0 ? compared : first.RequestIndex.CompareTo(second.RequestIndex);
     }
 

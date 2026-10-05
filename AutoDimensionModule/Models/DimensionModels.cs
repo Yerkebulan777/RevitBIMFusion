@@ -50,9 +50,6 @@ internal sealed record DimLine(
     // Последний собственный счёт: склейка 08 и 09, дотягивание, выбор победителя после забранных Id. null — ещё не считали. В логе score=.
     internal DimLineScore? Score { get; init; }
 
-    // Плотность граней, отрезки на метр: пик по окну ReferenceDensityWindowMm. Считается вместе со Score. В логе refs/m=.
-    internal double ReferencesPerMetre { get; init; }
-
     // Коэффициент веса в счёте: у склейки — среднее родителей. null — коэффициент Weight.
     internal double? WeightShare { get; init; }
 
@@ -187,9 +184,9 @@ internal sealed record DimLine(
             ScoreGapMm,
             Rooms.Count == 0 ? null : Rooms.Min(static room => room.IsoperimetricAreaFtSq),
             Rooms.Count == 0 ? null : Rooms.Min(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
-            DimensionReferenceDensity.PeakPerMetre(referenceAlongMm, DimensionThresholds.ReferenceDensityWindowMm),
+            DimensionReferenceDensity.StepMm(referenceAlongMm),
             UnitManager.FootToWholeMm(Length));
-        return this with { Score = score, ReferencesPerMetre = score.RefsPerMetre };
+        return this with { Score = score };
     }
 
     // Шаги 10 и 11: следующий этап читает уже эту линию. Склейка сюда не входит.
