@@ -256,26 +256,82 @@ internal static class RoomHoleGridReach
     // прежний отрезок линии хотя бы на целый мм. Линия на месте — null (lo = hi). Расстояние до стены не важно: сдвиг через стену запрещён.
     internal static Axis? WallBetween(RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
-        double lo = Math.Min(axis.PerpOffset, line.PerpOffset);
-        double hi = Math.Max(axis.PerpOffset, line.PerpOffset);
-        foreach (Axis wall in walls)
+        foreach ((Axis wall, double wallMin, double wallMax) in WallsBetween(axis, line, walls))
         {
-            if (!SegmentMergePredicate.ArePerpendicular(axis.ShiftNormal, wall.Direction))
-            {
-                continue;
-            }
-
-            double wallPerp = wall.Start.DotProduct(axis.ShiftNormal);
-            (double wallMin, double wallMax) = WallAlong(axis, wall);
-            if (UnitManager.FootToWholeMm(wallPerp - lo) > 0
-                && UnitManager.FootToWholeMm(hi - wallPerp) > 0
-                && OverlapsAlong(line, wallMin, wallMax))
+            if (OverlapsAlong(line, wallMin, wallMax))
             {
                 return wall;
             }
         }
 
         return null;
+    }
+
+    // Стены, чья ось строго между осями a и b (целые мм), с отрезком вдоль a.Direction. Одно правило для WallBetween и WallBetweenCoverage.
+    private static IEnumerable<(Axis Wall, double Min, double Max)> WallsBetween(
+        RoomLineCornerJoin.AxisSpan a, RoomLineCornerJoin.AxisSpan b, IReadOnlyList<Axis> walls)
+    {
+        double lo = Math.Min(a.PerpOffset, b.PerpOffset);
+        double hi = Math.Max(a.PerpOffset, b.PerpOffset);
+        foreach (Axis wall in walls)
+        {
+            if (!SegmentMergePredicate.ArePerpendicular(a.ShiftNormal, wall.Direction))
+            {
+                continue;
+            }
+
+            double wallPerp = wall.Start.DotProduct(a.ShiftNormal);
+            if (UnitManager.FootToWholeMm(wallPerp - lo) > 0 && UnitManager.FootToWholeMm(hi - wallPerp) > 0)
+            {
+                (double min, double max) = WallAlong(a, wall);
+                yield return (wall, min, max);
+            }
+        }
+    }
+
+    // Счёт пары: наибольшая доля отрезка одной из двух линий, которую перекрывают параллельные стены строго между их осями (целые мм).
+    // Стены считаются вместе: перекрытые вдоль куски не складываются дважды. 1 — не перекрыт хотя бы целый мм остатка; 0 — стен между линиями нет.
+    internal static double WallBetweenCoverage(RoomLineCornerJoin.AxisSpan frame, RoomLineCornerJoin.AxisSpan item, IReadOnlyList<Axis> walls)
+    {
+        List<(double Min, double Max)>? between = null;
+        foreach ((_, double min, double max) in WallsBetween(frame, item, walls))
+        {
+            (between ??= new List<(double Min, double Max)>()).Add((min, max));
+        }
+
+        if (between is null)
+        {
+            return 0;
+        }
+
+        between.Sort(static (left, right) => left.Min.CompareTo(right.Min));
+        double framed = CoveredShare(frame, between);
+        return framed >= 1 ? 1 : Math.Max(framed, CoveredShare(item, between));
+    }
+
+    // walls по возрастанию начала.
+    private static double CoveredShare(RoomLineCornerJoin.AxisSpan line, List<(double Min, double Max)> walls)
+    {
+        double length = line.AlongMax - line.AlongMin;
+        if (length <= 1e-9)
+        {
+            return 0;
+        }
+
+        double covered = 0;
+        double reached = line.AlongMin;
+        foreach ((double min, double max) in walls)
+        {
+            double start = Math.Max(Math.Max(min, line.AlongMin), reached);
+            double end = Math.Min(max, line.AlongMax);
+            if (end > start)
+            {
+                covered += end - start;
+                reached = end;
+            }
+        }
+
+        return UnitManager.FootToWholeMm(length - covered) <= 0 ? 1 : covered / length;
     }
 
     private static bool OverlapsAlong(RoomLineCornerJoin.AxisSpan line, double wallMin, double wallMax)

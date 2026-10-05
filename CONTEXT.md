@@ -9,7 +9,7 @@
 | **Perimeter** | Наружная оболочка: flood → грань → offset. [`AutoDimension-Perimeter.md`](Docs/AutoDimension-Perimeter.md) |
 | **Room boundary** / `RoomBoundaryPipeline` | IFC finish → вес → offset → жадная склейка → победитель → Id. `Build(view, hosts, stop) → DimLine[]` |
 | **`DimLine`** | Общая линия плана (`DimensionModels`): комнаты — ось/сегменты, периметр — `Geometry` |
-| **`DimLineScore`** | Сумма восьми коэффициентов 0…1 (вес, зазор до грани стены, площадь, центр помещения, плотность граней, длина, близость пары, помещения пары). Жадная склейка берёт соседа с большей суммой, выбор победителя сравнивает линии: \|разность\| < 0,05 — ничья, обе остаются, в логе `tie`. [`AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md#счёт-dimlinescore) |
+| **`DimLineScore`** | Сумма девяти коэффициентов 0…1 (вес, зазор до грани стены, площадь, центр помещения, плотность граней, длина, близость пары, помещения пары, параллельная стена между линиями пары). Жадная склейка берёт соседа с большей суммой, выбор победителя сравнивает линии: \|разность\| < 0,05 — ничья, обе остаются, в логе `tie`. [`AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md#счёт-dimlinescore) |
 | **`DimensionLineIds`** | Bound ∪ стыки Г ∪ Outline |
 | **Placement** / `DimensionPlacement` | Порядок (плотность references) + TryCreateDimension; snapshot/solve/Apply — сессия |
 | **`ExistingLinearDimensionPolicy`** | locked / Grid>прочих оставить |
