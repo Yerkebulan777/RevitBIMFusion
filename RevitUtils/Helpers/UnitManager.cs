@@ -27,5 +27,10 @@ public static class UnitManager
     public static double FootToWholeMm(double lengthFoot) =>
         Math.Round(lengthFoot * MillimetersPerFoot, MidpointRounding.AwayFromZero);
 
+    // |a−b| по целым мм каждой координаты. Ровно порог берётся: разность футов чуть больше MmToFoot(порог)
+    // иначе отсекает пару, чьи координаты в логе стоят ровно на границе.
+    public static bool WholeMmWithin(double aFoot, double bFoot, double limitMm) =>
+        Math.Abs(FootToWholeMm(aFoot) - FootToWholeMm(bFoot)) <= limitMm;
+
 
 }

@@ -24,9 +24,10 @@ internal static class RoomLineMerger
         IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(roomLines);
+        // +1 мм: сосед, чьи целые мм ровно на пороге, иначе вне конверта.
         List<DimLine> localMerged = MergeFixedPoint(
             visibleLines,
-            UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm),
+            UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm + 1),
             (left, right) => TryMergeInside(left, right, walls));
         localMerged.AddRange(invisibleLines);
         return localMerged;
@@ -417,13 +418,13 @@ internal static class RoomLineMerger
         public RoomLineCornerJoin.AxisSpan ItemSpan
             => new(Frame.Direction, Frame.ShiftNormal, ItemAlongMin, ItemAlongMax, ItemPerpOffset);
 
-        // Параллельны, |Δperp| ≤ perpMaxFt, нормали сдвига любые. Вдоль проверяет вызывающий.
-        public bool ParallelWithin(double perpMaxFt)
+        // Параллельны, |Δperp| в целых мм ≤ порога, ровно порог берётся. Нормали сдвига любые. Вдоль проверяет вызывающий.
+        public bool ParallelWithin(double perpMaxMm)
             => VectorHelper.IsParallel(Frame.Direction, Item.Direction)
-                && SegmentMergePredicate.WithinPerpGap(Frame.PerpOffset, ItemPerpOffset, perpMaxFt);
+                && UnitManager.WholeMmWithin(Frame.PerpOffset, ItemPerpOffset, perpMaxMm);
 
         // То же, нормали сдвига в одну сторону.
-        public bool SameShiftWithin(double perpMaxFt) => ParallelWithin(perpMaxFt) && Frame.ShiftNormal.DotProduct(Item.ShiftNormal) > 0;
+        public bool SameShiftWithin(double perpMaxMm) => ParallelWithin(perpMaxMm) && Frame.ShiftNormal.DotProduct(Item.ShiftNormal) > 0;
 
         public bool AlongConnected(double gapFt)
             => SegmentMergePredicate.AlongConnected(Frame.AlongMin, Frame.AlongMax, ItemAlongMin, ItemAlongMax, gapFt);
@@ -458,7 +459,7 @@ internal static class RoomLineMerger
     private static string? GapMiss(MergeFrame pair, double perpMm)
     {
         double gapMm = DimensionThresholds.CollinearGapMm;
-        if (!pair.ParallelWithin(UnitManager.MmToFoot(perpMm)))
+        if (!pair.ParallelWithin(perpMm))
         {
             return "perp " + WholeMm(pair.ItemPerpOffset - pair.Frame.PerpOffset) + ">" + Mm(perpMm);
         }
@@ -496,7 +497,7 @@ internal static class RoomLineMerger
     {
         MergeFrame pair = MergeFrame.Of(left, right);
         double collinearFt = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm);
-        if (!pair.SameShiftWithin(collinearFt) || !pair.AlongConnected(collinearFt))
+        if (!pair.SameShiftWithin(DimensionThresholds.ContourCollinearPerpMm) || !pair.AlongConnected(collinearFt))
         {
             return null;
         }
@@ -568,7 +569,7 @@ internal static class RoomLineMerger
 
     // Вложение: длинная перекрывает короткую с допуском CollinearGapMm, |Δperp| ≤ perpMaxMm. Нормали сдвига любые.
     internal static bool IsNestedSpan(MergeFrame pair, double perpMaxMm)
-        => pair.ParallelWithin(UnitManager.MmToFoot(perpMaxMm))
+        => pair.ParallelWithin(perpMaxMm)
             && RoomHoleGridReach.CoversShortLine(
                 pair.Frame.AlongMin,
                 pair.Frame.AlongMax,

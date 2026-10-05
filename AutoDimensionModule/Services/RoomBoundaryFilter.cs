@@ -126,7 +126,7 @@ internal static class RoomBoundaryFilter
     // Без общего Id и уже внутри урезанного порога. После чужих Id полный порог даёт Shared.
     private static int[][] UnsharedClose(LineFacts[] facts)
     {
-        double perpMax = UnitManager.MmToFoot(DimensionThresholds.WinnerUnsharedMaxPerpMm);
+        double perpMax = DimensionThresholds.WinnerUnsharedMaxPerpMm;
         var near = new List<int>[facts.Length];
         // До прохода Id не меняются: множество каждой линии строится один раз, а не на каждую пару.
         var ids = new HashSet<ElementId>[facts.Length];

@@ -109,12 +109,14 @@ internal static class DimLineJournal
         {
             DebugLineHelper.PlanDebugLineAppearance appearance = StageAppearance(view, batch.Style);
             var absorbed = new HashSet<int>();
-            var same = new List<string>();
+            var same = new List<(string Detail, string Rooms)>();
             HashSet<int>?[] seen = [Visit(batch.Rooms), Visit(batch.Perimeter)];
 
-            if (same.Count > 0)
+            // Неизменённые линии одного помещения — одна строка. Периметр без комнаты остаётся «same:».
+            foreach (IGrouping<string, (string Detail, string Rooms)> group in same.GroupBy(static item => item.Rooms))
             {
-                _log.Add((batch.Style, batch.Style + " same: " + string.Join(" ", same)));
+                string rooms = group.Key.Length == 0 ? string.Empty : " room=" + group.Key;
+                _log.Add((batch.Style, batch.Style + " same" + rooms + ": " + string.Join(" ", group.Select(static item => item.Detail))));
             }
 
             // Поглощённые склейкой уже названы в её строке; здесь — только снятые без следа.
@@ -182,7 +184,7 @@ internal static class DimLineJournal
                 string change = Change(line, absorbed);
                 if (change.Length == 0)
                 {
-                    same.Add(detailId is null ? "#" + line.TraceId + "=nodraw" : detail);
+                    same.Add((detailId is null ? "#" + line.TraceId + "=nodraw" : detail, Rooms(line)));
                 }
                 else
                 {
@@ -335,13 +337,20 @@ internal static class DimLineJournal
         }
     }
 
+    // Пусто — периметр. Несколько помещений — через запятую, как в строке склейки.
+    private static string Rooms(DimLine line)
+        => line.Rooms.Count == 0
+            ? string.Empty
+            : string.Join(",", line.Rooms.Select(static room => ElementIdHelper.GetRaw(room.Id)));
+
     private static string Facts(DimLine line)
     {
         string length = UnitManager.FootToWholeMm(line.Length).ToString("0") + "мм";
         string text = line.Weight + " " + length;
-        if (line.Rooms.Count > 0)
+        string rooms = Rooms(line);
+        if (rooms.Length > 0)
         {
-            text += " room=" + string.Join(",", line.Rooms.Select(static room => ElementIdHelper.GetRaw(room.Id)));
+            text += " room=" + rooms;
             if (line.HostId > 0)
             {
                 text += " host=" + line.HostId;
