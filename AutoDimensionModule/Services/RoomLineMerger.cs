@@ -89,8 +89,7 @@ internal static class RoomLineMerger
     // сколько других её допустимых соседей склейка ещё возьмёт; так склейка не отрезает соседей, которых голова взяла бы сама.
     // Равный охват — больший DimLineScore. Склейка встаёт в конец очереди. Нет пары — линия остаётся, её ещё может взять другая.
     // Плотные (IsCriticallyDense) в проход не входят; склейка плотнее критической — правило tryJoin.
-    // Лог: у каждой головы — выбор и другие допустимые склейки. Отказ стены — в строке; perp/along, если отказа стены нет.
-    // Иначе perp/along — счётчик: они не причина, по которой близкая пара осталась.
+    // Лог: у каждой головы — выбор и другие допустимые склейки. Отказ стены — в строке, затем каждый perp/along с номером линии.
     private static List<DimLine> Greedy(
         IEnumerable<DimLine> scored,
         double padFt,
@@ -269,7 +268,7 @@ internal static class RoomLineMerger
         return alternatives.Length == 0 ? string.Empty : " | alt " + string.Join(", ", alternatives);
     }
 
-    // Отказ стены — целиком и раньше. Один только зазор — прежний список. И зазор, и стена — стена и счётчик perp/along.
+    // Отказ стены — целиком и раньше. Зазоры следом, каждый со своим номером: счётчик прячет пару, которую ищут в логе.
     private static string MissText(List<string> misses)
     {
         if (misses.Count == 0)
@@ -278,14 +277,14 @@ internal static class RoomLineMerger
         }
 
         var held = new List<string>();
-        int gap = 0;
+        var gap = new List<string>();
         foreach (string miss in misses)
         {
             int space = miss.IndexOf(' ');
             string why = space < 0 ? string.Empty : miss.Substring(space + 1);
             if (why.StartsWith("perp ", StringComparison.Ordinal) || why.StartsWith("along ", StringComparison.Ordinal))
             {
-                gap++;
+                gap.Add(miss);
             }
             else
             {
@@ -299,7 +298,7 @@ internal static class RoomLineMerger
         }
 
         string text = " | " + string.Join(", ", held);
-        return gap == 0 ? text : text + " | perp/along " + gap;
+        return gap.Count == 0 ? text : text + " | miss " + string.Join(", ", gap);
     }
 
     private static string WholeMm(double ft) => UnitManager.FootToWholeMm(Math.Abs(ft)).ToString("0", CultureInfo.InvariantCulture);
