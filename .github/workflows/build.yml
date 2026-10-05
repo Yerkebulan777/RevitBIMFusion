@@ -41,7 +41,7 @@ jobs:
             ".vs/",
             ".idea/",
             ".gitnexus/",
-            ".claude/",
+            ".claude/*",
             ".omo/",
             "*.binlog",
             "packages.lock.json",
