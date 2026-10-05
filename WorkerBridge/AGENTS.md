@@ -4,16 +4,7 @@
 
 Headless-адаптер `TaskFile`/`ResultFile`; команда — `IWorkerCommand` по `commandText`. Лента XML не пишет.
 
-```
-Commands/WorkerCommandHandler.cs  резолв IWorkerCommand, ResultFile
-Commands/ExportWorkerCommand.cs   fresh-skip → TEMP RVT → TaskExecutor
-Commands/ResaveWorkerCommand.cs   RESAVE, без fresh-skip
-Services/TaskExecutor.cs          detach, LinkHelper, SaveAs TEMP, ExportCoordinator
-Services/DocumentResaver.cs       detach + RevitFileHelper.SaveAs
-Services/ResultFileMapper.cs      ExportResult → ResultFile (и лента)
-Services/TaskFilePathResolver.cs  REVITBIMFUSION_TASK_FILE
-Core/Contracts.cs, IWorkerCommand.cs, XmlIo.cs
-```
+- `WorkerCommandHandler` резолвит `IWorkerCommand` и пишет `ResultFile`. `ExportWorkerCommand`: fresh-skip → TEMP RVT → `TaskExecutor` (detach, `LinkHelper`, SaveAs TEMP, `ExportCoordinator`). `ResaveWorkerCommand` (RESAVE): без fresh-skip, `DocumentResaver` = detach + `RevitFileHelper.SaveAs`. `ResultFileMapper`: `ExportResult` → `ResultFile` (и лента). `TaskFilePathResolver`: `REVITBIMFUSION_TASK_FILE`.
 
 Поток: env → `OnStartup` → `Idling` → `ExternalEvent` → `Execute(isHeadless: true)` → ResultFile → удалить TaskFile → `ShutdownAndDiscardIfClean` → закрыть Revit. ExternalEvent — потому что `Idling` не меняет `ActiveView` ([хост](../RevitBIMFusion/AGENTS.md)). Папка лога — `CommandText` найденной команды (`UNSUPPORTED`, если неизвестна), не сырой XML.
 

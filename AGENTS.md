@@ -4,7 +4,7 @@ Revit add-in 2019–2026: экспорт, WorkerBridge, авторазмеры. 
 
 ## Build
 
-**Собираются все цели.** Рабочая — **Revit 2023** (`Debug.R23`, локально и pre-commit); CI (`build.yml`) — R19 / R23 / R26 с `-warnaserror`; раннер — облачный или свой ([`CONTRIBUTING.md`](CONTRIBUTING.md#ci-runner)).
+Собираются все цели. Рабочая — **Revit 2023** (`Debug.R23`, локально и pre-commit). CI (`build.yml`) — R19 / R23 / R26 с `-warnaserror` и SDK 10: код на C# 14, на SDK 8 R19/R23 не собираются. Раннер облачный или свой ([`CONTRIBUTING.md`](CONTRIBUTING.md#ci-runner)).
 
 | Конфигурация | Revit | TFM |
 |---|---|---|
@@ -15,8 +15,8 @@ Revit add-in 2019–2026: экспорт, WorkerBridge, авторазмеры. 
 `Debug|Release.Rxx` задаёт `REVIT20xx`. Сборка: `dotnet build -c "Debug.R23"`.
 
 - `#if NET5_0_OR_GREATER` — только для API фреймворка, не для синтаксиса C#.
-- PolySharp 1.16.0 даёт новый синтаксис на net4x. При CS0518/CS0656 синтаксис не переписывать; `System.Index` / `System.Range` в `Directory.Build.targets` не исключать.
-- В AddIns (`%APPDATA%\Autodesk\Revit\Addins\<year>\`) деплоит только хост: `dotnet build RevitBIMFusion/RevitBIMFusion.csproj -c "Debug.R23"` (`<DeployAddin>true</DeployAddin>`), Revit перезапустить. Модули кладут DLL в `bin\`.
+- PolySharp 1.16.0 даёт новый синтаксис на net4x; при CS0518/CS0656 синтаксис не переписывать, `System.Index`/`System.Range` в `Directory.Build.targets` не исключать.
+- В AddIns (`%APPDATA%\Autodesk\Revit\Addins\<year>\`) деплоит только хост: `dotnet build RevitBIMFusion/RevitBIMFusion.csproj -c "Debug.R23"` (`<DeployAddin>true</DeployAddin>`), Revit перезапустить.
 - MSI — [`Installer/AGENTS.md`](Installer/AGENTS.md).
 
 ## Tests
@@ -43,10 +43,9 @@ Revit add-in 2019–2026: экспорт, WorkerBridge, авторазмеры. 
 
 - Смена public API, контракта или архитектуры — документация в том же коммите (stale docs = bug).
 - Конфиг: `Directory.{Version,Build,Packages}.props`, `Directory.Build.targets`, `RevitBIMFusion.addin`. Релиз: [`CHANGELOG.md`](CHANGELOG.md), [`CONTRIBUTING.md`](CONTRIBUTING.md#release-versioning--process).
-- Git: коммит и push прямо в `master`, без веток и PR, если пользователь не попросил иное. Force-push в `master` запрещён.
-- Глобальный Stop-хук `~/.claude/hooks/auto-merge-master.sh` (`~/.claude/settings.json`, для всех репозиториев; в проекте его нет): на любой ветке, кроме `master`/`main` и `pr/*`, в конце хода вливает её в `master` (или `main`), саму ветку на origin не создаёт, а уже существующую удаляет после слияния; нужен PR — назовите ветку `pr/<тема>` и откройте его вручную — merge без rebase, push без force. Незакоммиченные правки или конфликт — хук возвращает сообщение агенту: закоммитить / разрешить конфликт.
-- PR: не подписываться на события (`subscribe_pr_activity`) и не планировать проверки (`send_later`, триггеры) — CI и ревью пользователь смотрит сам.
-- Реализованное не откатывать без подтверждения пользователя; критичную ошибку — сначала объяснить.
+- Git: коммит и push прямо в `master` допустимы; ветка (кроме `pr/*`) в конце хода вливается в `master` глобальным Stop-хуком `~/.claude/hooks/auto-merge-master.sh` — незакоммиченное или конфликт хук вернёт агенту. Нужен PR — ветка `pr/<тема>`. Force-push в `master` запрещён.
+- PR: не подписываться на события (`subscribe_pr_activity`) и не планировать проверки (`send_later`) — CI и ревью смотрит пользователь.
+- Реализованное не откатывать без подтверждения; критичную ошибку — сначала объяснить.
 
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
@@ -84,14 +83,6 @@ This project is indexed by GitNexus as **RevitBIMFusion** (3718 symbols, 10907 r
 
 ## Agent skills
 
-### Issue tracker
-
-Issues live in GitHub Issues for Yerkebulan777/RevitBIMFusion. See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-Five default roles: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Single-context: root `CONTEXT.md` and `docs/adr/`. See `docs/agents/domain.md`.
+- Issues — GitHub Issues Yerkebulan777/RevitBIMFusion: `docs/agents/issue-tracker.md`.
+- Triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`): `docs/agents/triage-labels.md`.
+- Domain docs (single-context, root `CONTEXT.md` и `docs/adr/`): `docs/agents/domain.md`.
