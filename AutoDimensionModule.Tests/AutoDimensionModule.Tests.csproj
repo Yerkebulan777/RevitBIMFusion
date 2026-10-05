@@ -37,6 +37,12 @@
         <Compile Include="..\AutoDimensionModule\Services\RoomLineCornerJoin.cs" Link="Services\RoomLineCornerJoin.cs" />
         <Compile Include="..\AutoDimensionModule\Services\LineDimensionWitness.cs" Link="Services\LineDimensionWitness.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomHoleGridReach.cs" Link="Services\RoomHoleGridReach.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\OwnWallAxis.cs" Link="Services\OwnWallAxis.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\RoomBoundaryFilter.cs" Link="Services\RoomBoundaryFilter.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\RoomLineMerger.cs" Link="Services\RoomLineMerger.cs" />
+        <Compile Include="..\AutoDimensionModule\Models\DimensionModels.cs" Link="Models\DimensionModels.cs" />
+        <Compile Include="..\RevitUtils\Helpers\ElementIdHelper.cs" Link="RevitUtils\ElementIdHelper.cs" />
+        <Compile Include="..\RevitUtils\Helpers\CanonicalLineBuilder.cs" Link="RevitUtils\CanonicalLineBuilder.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionLineIds.cs" Link="Services\DimensionLineIds.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PlanXyIndex.cs" Link="Services\PlanXyIndex.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PerimeterFacadePack.cs" Link="Services\PerimeterFacadePack.cs" />

@@ -154,11 +154,8 @@ internal static class DimensionThresholds
     // Близкие параллельные грани: тоньше, при равенстве длиннее. Grid в том же зазоре проигрывает стене.
     // Выемка той же стены: Δalong + порог < max(Thickness). Два торца короче Thickness + порог снимаются оба.
     public static double NearbyParallelFaceMm { get; set; } = 30.0;
-    // 09: склейка, нормали сдвига в одну сторону. Новая ось не дальше оси параллельной стены. 05 и 08 порог не читают.
-    public static double SameShiftOwnWallMaxMm { get; set; } = 3000.0;
-
-    // 09: склейка, нормали сдвига друг на друга. Тот же предел, свой порог.
-    public static double OppositeShiftOwnWallMaxMm { get; set; } = 1500.0;
+    // 08, 09 и 11. Ось не дальше своей параллельной стены. Нормали сдвига не важны. У победителя это ось линии, которая останется, до сравнения счёта. 05 порог не читает.
+    public static double OwnWallMaxMm { get; set; } = 3000.0;
 
     // Грань и поперечный сдвиг размерной линии: не дальше оси параллельной стены. Сдвиг комнаты не ограничен.
     public static double ParallelWallAxisMaxMm { get; set; } = 3000.0;
