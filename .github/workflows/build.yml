@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Validate .gitignore
-        shell: powershell
+        shell: pwsh
         run: |
           $requiredPatterns = @(
             ".vs/",
@@ -57,7 +57,7 @@ jobs:
           }
 
       - name: Ensure ignored files are not tracked
-        shell: powershell
+        shell: pwsh
         run: |
           $trackedIgnored = git ls-files -c -i --exclude-standard
 
@@ -69,7 +69,7 @@ jobs:
       # Ловит невалидные выражения ${{ }}, неизвестные ключи и битые ссылки на actions.
       # PowerShell внутри run: не разбирает — синтаксис самих скриптов остаётся на ревью.
       - name: Lint workflows
-        shell: powershell
+        shell: pwsh
         run: |
           $version = "1.7.7"
           $expected = "7f12f1801bca3d480d67aaf7774f4c2a6359a3ca8eebe382c95c10c9704aa731"
