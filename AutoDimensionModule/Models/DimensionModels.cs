@@ -47,7 +47,7 @@ internal sealed record DimLine(
     // Грани размера, которые есть ещё у линии с общим BoundaryElementId. Шаг 12, в логе dup=.
     internal int DuplicateFaces { get; init; }
 
-    // Последний счёт: жадная склейка и выбор победителя. null — ещё не считали. В логе score=.
+    // Последний собственный счёт: склейка 08 и 09, дотягивание, выбор победителя после забранных Id. null — ещё не считали. В логе score=.
     internal DimLineScore? Score { get; init; }
 
     // Плотность граней, отрезки на метр: пик по окну ReferenceDensityWindowMm. Считается вместе со Score. В логе refs/m=.
@@ -190,6 +190,33 @@ internal sealed record DimLine(
             DimensionReferenceDensity.PeakPerMetre(referenceAlongMm, DimensionThresholds.ReferenceDensityWindowMm),
             UnitManager.FootToWholeMm(Length));
         return this with { Score = score, ReferencesPerMetre = score.RefsPerMetre };
+    }
+
+    // Шаги 10 и 11: следующий этап читает уже эту линию. Склейка сюда не входит.
+    // В счёте вес — доля склейки, если она задана, иначе вес по текущим Id. Оба зазора — по оси.
+    // Ось стены склейки пишет Measured: здесь WallAxes не сбрасывается.
+    internal DimLine WithFresh(View view, DimensionReferenceCounter references, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+        => references.Scored(WithBoundaryWeight(view).WithWallAxisGap(walls));
+
+    // Без повторов по Id. Первое вхождение остаётся: у склейки — рама, у победителя — его прежний список.
+    internal static List<RoomRef> UnionRooms(DimLine left, DimLine right)
+    {
+        var seen = new HashSet<long>();
+        var rooms = new List<RoomRef>();
+        Add(left);
+        Add(right);
+        return rooms;
+
+        void Add(DimLine line)
+        {
+            foreach (RoomRef room in line.Rooms)
+            {
+                if (seen.Add(ElementIdHelper.GetRaw(room.Id)))
+                {
+                    rooms.Add(room);
+                }
+            }
+        }
     }
 
     // Поперёк оси, перпендикуляр к её продолжению: |центр·нормаль − PerpOffset|.

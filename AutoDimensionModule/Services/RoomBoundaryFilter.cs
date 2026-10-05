@@ -16,7 +16,8 @@ internal static class RoomBoundaryFilter
     public static List<DimLine> DropOpposite(
         IReadOnlyList<DimLine> lines,
         DimensionReferenceCounter references,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls)
+        IReadOnlyList<RoomHoleGridReach.Axis> walls,
+        View view)
     {
         LineFacts[] facts = [.. lines.Select(line => new LineFacts(references.Scored(line.WithWallAxisGap(walls))))];
         var drop = new bool[facts.Length];
@@ -34,7 +35,7 @@ internal static class RoomBoundaryFilter
                     sibling.Line.TraceId, line.Line.TraceId, "winner", sibling.Line.Score!.Value, line.Line.Score!.Value));
                 return DimLineScore.Compare(sibling.Line.Score!.Value, line.Line.Score!.Value);
             },
-            (winner, loser) => TakeFrom(facts, byBoundaryElement, winner, loser),
+            (winner, loser) => TakeFrom(facts, byBoundaryElement, winner, loser, view, references, walls),
             drop);
         return Kept(facts, drop);
     }
@@ -43,12 +44,24 @@ internal static class RoomBoundaryFilter
         LineFacts[] facts,
         Dictionary<ElementId, List<int>> index,
         int winner,
-        int loser)
+        int loser,
+        View view,
+        DimensionReferenceCounter references,
+        IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
-        HashSet<ElementId> takenIds = facts[loser].Line.BoundaryElementIds;
-        facts[winner].Line = facts[winner].Line.WithAdopted(
+        DimLine won = facts[winner].Line;
+        DimLine lost = facts[loser].Line;
+        HashSet<ElementId> takenIds = lost.BoundaryElementIds;
+        DimLine taken = won with
+        {
+            Rooms = DimLine.UnionRooms(won, lost),
+            DimensionElementIds = DimLine.UnionDimensionElementIds([won, lost]),
+        };
+        taken = taken.WithAdopted(
             takenIds,
-            DimLineLogText.OppositeWhy(facts[loser].Line.Rooms.Select(static room => ElementIdHelper.GetRaw(room.Id))));
+            DimLineLogText.OppositeWhy(lost.Rooms.Select(static room => ElementIdHelper.GetRaw(room.Id))));
+        taken = taken.WithAdopted(lost.DimensionElementIds.Select(ElementIdHelper.Create), string.Empty);
+        facts[winner].Line = taken.WithFresh(view, references, walls);
         foreach (ElementId id in takenIds)
         {
             AddBoundaryIndex(index, id, winner);
@@ -179,7 +192,7 @@ internal static class RoomBoundaryFilter
         return RoomLineMerger.IsNestedSpan(RoomLineMerger.MergeFrame.Of(line, other), perpMm);
     }
 
-    // Line.Score — снимок до снятий: TakeFrom дописывает чужие Id, счёт от этого не меняется.
+    // После TakeFrom Score — уже с забранными помещениями и Id: следующая пара читает его.
     private sealed class LineFacts(DimLine scored)
     {
         public DimLine Line { get; internal set; } = scored;

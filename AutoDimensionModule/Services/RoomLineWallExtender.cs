@@ -10,7 +10,9 @@ internal static class RoomLineWallExtender
     public static List<DimLine> Extend(
         IReadOnlyList<DimLine> lines,
         IReadOnlyList<RoomHoleGridReach.Axis> wallAxes,
-        RoomHoleGridReach.HoleTargets holeTargets)
+        RoomHoleGridReach.HoleTargets holeTargets,
+        View view,
+        DimensionReferenceCounter references)
     {
         double minHalfWidth = UnitManager.MmToFoot(DimensionThresholds.ReachMinWidthMm) / 2.0;
         double maxReach = UnitManager.MmToFoot(DimensionThresholds.ReachMaxMm);
@@ -38,7 +40,11 @@ internal static class RoomLineWallExtender
                 minHalfWidth,
                 maxReach,
                 wallMaxReach);
-            DimLine moved = MoveEnds(line, Shift(min), Shift(max), holeTargets.Walls);
+            DimLine moved = line with
+            {
+                AlongMin = line.AlongMin - Shift(min),
+                AlongMax = line.AlongMax + Shift(max),
+            };
             var hosts = new List<long>();
             RoomHoleGridReach.AppendCrossingWallHosts(moved.Span, wallAxes, minHalfWidth, hosts);
             XYZ? minPoint = Probe(min, line.AlongMin, -1);
@@ -54,7 +60,8 @@ internal static class RoomLineWallExtender
                     hosts);
             }
 
-            extended.Add(WithReachHosts(moved, hosts));
+            // Концы сдвинули пробы зазора и список Id: вес, зазоры, счёт и плотность — сразу, до следующего этапа.
+            extended.Add(WithReachHosts(moved, hosts).WithFresh(view, references, holeTargets.Walls));
 
             double Shift(RoomHoleGridReach.Reach reach)
                 => reach.Distance + (reach.Target == RoomHoleGridReach.ReachTarget.Wall ? pastWall : 0);
@@ -66,20 +73,6 @@ internal static class RoomLineWallExtender
         }
 
         return extended;
-    }
-
-    // Пробы WallAxisGapMm стоят на стыках равных частей около шага, поэтому любое дотягивание концов их сдвигает.
-    private static DimLine MoveEnds(
-        DimLine line, double minReach, double maxReach, IReadOnlyList<RoomHoleGridReach.Axis> walls)
-    {
-        double alongMin = line.AlongMin - minReach;
-        double alongMax = line.AlongMax + maxReach;
-        DimLine moved = line with
-        {
-            AlongMin = alongMin,
-            AlongMax = alongMax,
-        };
-        return moved with { WallAxisGapMm = RoomHoleGridReach.AxisGapMm(moved.Span, walls) };
     }
 
     // Квадрат на оси цели — в уникальные BoundaryElementId. Reference читает этот список.

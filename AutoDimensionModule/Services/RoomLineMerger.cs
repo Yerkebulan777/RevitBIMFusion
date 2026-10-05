@@ -671,18 +671,39 @@ internal static class RoomLineMerger
             target.PerpOffset);
         DimLine[] lines = [frame, item];
         DimLine weightSource = frame.Weight.Combine(item.Weight) == frame.Weight ? frame : item;
-        IReadOnlyList<RoomRef> rooms = [.. frame.Rooms.Concat(item.Rooms).Distinct()];
-        return new DimLine(direction, shiftNormal, alongMin, alongMax, perp, rooms)
+        IReadOnlyList<ElementId> own = [.. frame.OwnBoundaryElementIds.Union(item.OwnBoundaryElementIds)];
+        // Свой Id не остаётся в принятых: подпись своего перекрывает чужую.
+        Dictionary<long, string> adopted = DimLine.UnionAdopted(lines);
+        foreach (ElementId id in own)
+        {
+            adopted.Remove(ElementIdHelper.GetRaw(id));
+        }
+
+        return new DimLine(direction, shiftNormal, alongMin, alongMax, perp, DimLine.UnionRooms(frame, item))
         {
             Weight = weightSource.Weight,
             HostId = weightSource.HostId,
             WeightWhy = weightSource.WeightWhy,
             DimensionElementIds = DimLine.UnionDimensionElementIds(lines),
-            Chords = [.. frame.Chords, .. item.Chords],
-            OwnBoundaryElementIds = [.. frame.OwnBoundaryElementIds.Union(item.OwnBoundaryElementIds)],
-            Adopted = DimLine.UnionAdopted(lines),
+            Chords = DistinctChords(frame.Chords, item.Chords),
+            OwnBoundaryElementIds = own,
+            Adopted = adopted,
             WeightShare = (ShareOf(frame) + ShareOf(item)) / 2,
         };
     }
 
+    // Та же ссылка хорды не пишется дважды: Attach узнаёт владельца по объекту Revit.
+    private static List<Line> DistinctChords(IReadOnlyList<Line> left, IReadOnlyList<Line> right)
+    {
+        var chords = new List<Line>(left);
+        foreach (Line chord in right)
+        {
+            if (!chords.Exists(have => ReferenceEquals(have, chord)))
+            {
+                chords.Add(chord);
+            }
+        }
+
+        return chords;
+    }
 }

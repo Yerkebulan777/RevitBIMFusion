@@ -53,7 +53,7 @@ internal static class RoomBoundaryPipeline
                         return (lines, perimeter);
                     }
 
-                    return Apply(step.Step, lines, perimeter, wallAxes, ownWalls, holeTargets, references);
+                    return Apply(step.Step, lines, perimeter, wallAxes, ownWalls, holeTargets, references, view);
                 });
             lines = Weigh(lines, view);
             perimeter = Weigh(perimeter, view);
@@ -78,13 +78,15 @@ internal static class RoomBoundaryPipeline
         IReadOnlyList<RoomHoleGridReach.Axis> wallAxes,
         IReadOnlyList<RoomHoleGridReach.Axis> ownWalls,
         RoomHoleGridReach.HoleTargets holeTargets,
-        DimensionReferenceCounter references)
+        DimensionReferenceCounter references,
+        View view)
         => step switch
         {
             DimStep.Extend => (
-                RoomLineWallExtender.Extend(lines, wallAxes, holeTargets),
-                RoomLineWallExtender.Extend(perimeter, wallAxes, holeTargets)),
-            DimStep.Winner => SplitPerimeter(RoomBoundaryFilter.DropOpposite([.. lines, .. perimeter], references, holeTargets.Walls)),
+                RoomLineWallExtender.Extend(lines, wallAxes, holeTargets, view, references),
+                RoomLineWallExtender.Extend(perimeter, wallAxes, holeTargets, view, references)),
+            DimStep.Winner => SplitPerimeter(RoomBoundaryFilter.DropOpposite(
+                [.. lines, .. perimeter], references, holeTargets.Walls, view)),
             DimStep.LongMerge => SplitPerimeter(RoomLineMerger.MergeLong([.. lines, .. perimeter], holeTargets.Walls, ownWalls, references)),
             DimStep.CrossMerge => SplitPerimeter(RoomLineMerger.Merge([.. lines, .. perimeter], holeTargets.Walls, ownWalls, references)),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы плана."),
