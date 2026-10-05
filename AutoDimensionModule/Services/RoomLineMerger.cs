@@ -60,6 +60,7 @@ internal static class RoomLineMerger
             pass,
             LongMergeEnvelopeFt,
             (left, right) => TryMergeLong(left, right, walls, own, references),
+            walls,
             DimLineStyles.LongMerge);
         merged.AddRange(rest);
         merged.AddRange(invisible);
@@ -80,6 +81,7 @@ internal static class RoomLineMerger
             visible.Select(line => references.Scored(line.WithWallAxisGap(walls))),
             MergeEnvelopeFt,
             (left, right) => TryJoin(left, right, walls, own, references),
+            walls,
             DimLineStyles.CrossMerge);
         return [.. merged, .. invisible.Select(line => line.WithWallAxisGap(walls))];
     }
@@ -95,6 +97,7 @@ internal static class RoomLineMerger
         IEnumerable<DimLine> scored,
         double padFt,
         Func<DimLine, DimLine, Join> tryJoin,
+        IReadOnlyList<RoomHoleGridReach.Axis> walls,
         string style)
     {
         List<DimLine> lines = [.. scored.OrderByDescending(static line => line.Score!.Value.DensityStepMm)];
@@ -145,7 +148,7 @@ internal static class RoomLineMerger
                         joined,
                         join.Kind,
                         0,
-                        PairScore(lines[head], lines[candidate], joined).Score!.Value));
+                        PairScore(lines[head], lines[candidate], joined, walls).Score!.Value));
                 }
                 else if (join.Why.Length > 0)
                 {
@@ -202,12 +205,13 @@ internal static class RoomLineMerger
         public static Join Miss(string why) => new(null, string.Empty, why);
     }
 
-    private static DimLine PairScore(DimLine left, DimLine right, DimLine joined)
+    private static DimLine PairScore(DimLine left, DimLine right, DimLine joined, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
         double gapMm = UnitManager.FootToWholeMm(Math.Abs(pair.ItemPerpOffset - pair.Frame.PerpOffset));
         double rooms = DimLineScore.RoomsShare(left.Rooms.Count > 0, right.Rooms.Count > 0, SharesRoom(left, right));
-        return joined with { Score = joined.Score!.Value.WithPair(gapMm, rooms) };
+        double between = DimLineScore.BetweenShare(RoomHoleGridReach.WallBetweenCoverage(pair.Frame.Span, pair.ItemSpan, walls));
+        return joined with { Score = joined.Score!.Value.WithPair(gapMm, rooms, between) };
     }
 
     // Line — склейка со своими замерами. Decision — тот же счёт плюс близость и помещения пары, только для выбора и лога.
@@ -676,7 +680,7 @@ internal static class RoomLineMerger
     private static double ShareOf(DimLine line) => line.WeightShare ?? DimLineScore.WeightShare(line.Weight);
 
     // Периметр: ближайшая ось стены новой линии. Комната ось стены не носит.
-    // Счёт и оба зазора — по уже построенной линии, без близости и помещений пары.
+    // Счёт и оба зазора — по уже построенной линии, без близости, помещений и стены между линиями пары.
     // До сдвига (склейка в помещение) зазор не пишется: его меряет следующий шаг.
     private static DimLine Measured(DimLine line, IReadOnlyList<RoomHoleGridReach.Axis> walls, DimensionReferenceCounter? references)
     {

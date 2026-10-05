@@ -278,6 +278,54 @@ internal static class RoomHoleGridReach
         return null;
     }
 
+    // Счёт пары: наибольшая доля отрезка одной из двух линий, которую перекрывают параллельные стены строго между их осями (целые мм).
+    // Стены считаются вместе: перекрытые вдоль куски не складываются дважды. 1 — не перекрыт хотя бы целый мм остатка; 0 — стен между линиями нет.
+    internal static double WallBetweenCoverage(RoomLineCornerJoin.AxisSpan frame, RoomLineCornerJoin.AxisSpan item, IReadOnlyList<Axis> walls)
+    {
+        double lo = Math.Min(frame.PerpOffset, item.PerpOffset);
+        double hi = Math.Max(frame.PerpOffset, item.PerpOffset);
+        var between = new List<(double Min, double Max)>();
+        foreach (Axis wall in walls)
+        {
+            if (!SegmentMergePredicate.ArePerpendicular(frame.ShiftNormal, wall.Direction))
+            {
+                continue;
+            }
+
+            double wallPerp = wall.Start.DotProduct(frame.ShiftNormal);
+            if (UnitManager.FootToWholeMm(wallPerp - lo) > 0 && UnitManager.FootToWholeMm(hi - wallPerp) > 0)
+            {
+                between.Add(WallAlong(frame, wall));
+            }
+        }
+
+        return between.Count == 0 ? 0 : Math.Max(CoveredShare(frame, between), CoveredShare(item, between));
+    }
+
+    private static double CoveredShare(RoomLineCornerJoin.AxisSpan line, List<(double Min, double Max)> walls)
+    {
+        double length = line.AlongMax - line.AlongMin;
+        if (length <= 1e-9)
+        {
+            return 0;
+        }
+
+        double covered = 0;
+        double reached = line.AlongMin;
+        foreach ((double min, double max) in walls.OrderBy(static wall => wall.Min))
+        {
+            double start = Math.Max(Math.Max(min, line.AlongMin), reached);
+            double end = Math.Min(max, line.AlongMax);
+            if (end > start)
+            {
+                covered += end - start;
+                reached = end;
+            }
+        }
+
+        return UnitManager.FootToWholeMm(length - covered) <= 0 ? 1 : covered / length;
+    }
+
     private static bool OverlapsAlong(RoomLineCornerJoin.AxisSpan line, double wallMin, double wallMax)
         => UnitManager.FootToWholeMm(Math.Min(wallMax, line.AlongMax) - Math.Max(wallMin, line.AlongMin)) > 0;
 

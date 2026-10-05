@@ -4,9 +4,9 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// Счёт линии: сумма восьми коэффициентов ∈ [0; 1], больше — лучше.
+// Счёт линии: сумма девяти коэффициентов ∈ [0; 1], больше — лучше.
 // Коллинеарная и жадная склейка выбирают соседа, выбор победителя — линию пары.
-// Близость и помещения — у склейки пары; линия без пары имеет 0.
+// Близость, помещения и стена между — у склейки пары; линия без пары имеет 0.
 internal readonly record struct DimLineScore(
     double Weight,
     double Gap,
@@ -15,7 +15,8 @@ internal readonly record struct DimLineScore(
     double DensityStepMm,
     double LengthMm,
     double Proximity = 0,
-    double Rooms = 0)
+    double Rooms = 0,
+    double Between = 0)
 {
     internal const int MissingFaceGapMm = 5000;
     private const double MinGapMm = 500;
@@ -40,7 +41,7 @@ internal readonly record struct DimLineScore(
 
     public double Length => Ramp(LengthMm, ShortLengthMm, LongLengthMm);
 
-    public double Total => Weight + Gap + Area + Center + Density + Length + Proximity + Rooms;
+    public double Total => Weight + Gap + Area + Center + Density + Length + Proximity + Rooms + Between;
 
     // DensityStepMm — DimensionReferenceDensity.StepMm. Не больше CriticalDensityStepMm (n ≤ 5 размеров подряд
     // каждый не длиннее n · S: один ≤ S, два ≤ 2S, …): коллинеарная и жадная склейка линию не трогают.
@@ -80,8 +81,12 @@ internal readonly record struct DimLineScore(
     internal static double RoomsShare(bool leftHasRoom, bool rightHasRoom, bool sharesRoom)
         => !leftHasRoom || !rightHasRoom ? 0 : sharesRoom ? 1 : 0.5;
 
-    internal DimLineScore WithPair(double gapMm, double rooms = 0)
-        => this with { Proximity = ProximityShare(gapMm), Rooms = rooms };
+    // Параллельная стена между линиями пары. coverage — наибольшая доля отрезка одной из линий под стенами
+    // (RoomHoleGridReach.WallBetweenCoverage). Полностью — 0; от половины и до полного — 0,5; меньше половины или стен нет — 1.
+    internal static double BetweenShare(double coverage) => coverage >= 1 ? 0 : coverage >= 0.5 ? 0.5 : 1;
+
+    internal DimLineScore WithPair(double gapMm, double rooms, double between)
+        => this with { Proximity = ProximityShare(gapMm), Rooms = rooms, Between = between };
 
     private static double AreaShare(double isoFtSq)
         => Ramp(UnitManager.FootSqToMeterSq(isoFtSq), Math.PI / 4 * MinSquareM2, Math.PI / 4 * MaxSquareM2);
@@ -96,11 +101,11 @@ internal readonly record struct DimLineScore(
         return Math.Abs(total) < DimensionThresholds.DimLineScoreTieShare ? 0 : Math.Sign(total);
     }
 
-    // DIM.log: сумма и восемь коэффициентов.
+    // DIM.log: сумма и девять коэффициентов.
     public override string ToString()
         => Format(Total) + " (w" + Format(Weight) + " g" + Format(Gap) + " a" + Format(Area)
             + " c" + Format(Center) + " d" + Format(Density) + " l" + Format(Length) + " p" + Format(Proximity)
-            + " r" + Format(Rooms) + " densityStep " + DimensionReferenceDensity.FormatMm(DensityStepMm) + ")";
+            + " r" + Format(Rooms) + " b" + Format(Between) + " densityStep " + DimensionReferenceDensity.FormatMm(DensityStepMm) + ")";
 
     internal static string Trace(int leftId, int rightId, string pass, DimLineScore left, DimLineScore right)
     {
