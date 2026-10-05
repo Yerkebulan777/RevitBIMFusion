@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Stop hook: on a claude/* branch, merges the branch into the default branch
-# (master, else main) and pushes both. Replaces PR merge while GitHub is blocked.
+# Stop hook: on any feature branch, merges it into the default branch
+# (master, else main) and pushes both. Skipped on master/main and on pr/*:
+# name a branch pr/<topic> to keep it out of the auto-merge and open a PR by hand.
 # Exit 2 returns stderr to Claude once (stop_hook_active guards the loop).
 set -uo pipefail
 
@@ -13,8 +14,7 @@ cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
 
 branch=$(git symbolic-ref --quiet --short HEAD) || exit 0
 case "$branch" in
-  claude/*) ;;
-  *) exit 0 ;;
+  master | main | pr/*) exit 0 ;;
 esac
 
 log() { echo "[auto-merge] $*" >&2; }
