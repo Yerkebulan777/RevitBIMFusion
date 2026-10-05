@@ -110,7 +110,8 @@ jobs:
         env:
           DOTNET_INSTALL_DIR: ${{ runner.environment == 'self-hosted' && format('{0}/dotnet', runner.tool_cache) || '' }}
         with:
-          dotnet-version: '8.0.x'
+          # LangVersion=latest: код использует C# 14 (неявное Span -> ReadOnlySpan), SDK 8 его не компилирует.
+          dotnet-version: '10.0.x'
 
       # На self-hosted ~/.nuget/packages и так живёт между запусками.
       - name: Cache NuGet
