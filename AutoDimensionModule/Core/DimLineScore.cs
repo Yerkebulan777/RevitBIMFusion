@@ -17,7 +17,7 @@ internal readonly record struct DimLineScore(
     double Proximity = 0,
     double Rooms = 0)
 {
-    internal const int MissingWallGapMm = 5000;
+    internal const int MissingFaceGapMm = 5000;
     private const double MinGapMm = 500;
     private const double MaxCenterMm = 5000;
     private const double MaxPairGapMm = 1500;
@@ -37,7 +37,7 @@ internal readonly record struct DimLineScore(
     public bool Critical => RefsPerMetre >= DimensionReferenceDensity.OfSpacing(DimensionThresholds.ReferenceCriticalSpacingMm);
 
     // int.MaxValue — стены по лучу нет.
-    internal static int GapMm(int wallGapMm) => wallGapMm == int.MaxValue ? MissingWallGapMm : wallGapMm;
+    internal static int GapMm(int wallGapMm) => wallGapMm == int.MaxValue ? MissingFaceGapMm : wallGapMm;
 
     // weight — коэффициент веса (у склейки — среднее родителей). minIsoFtSq и worstCenterShare — худшие по помещениям линии (наименьшая площадь, самый дальний центр), null — помещений нет.
     // refsPerMetre — пик плотности граней (DimensionReferenceDensity.PeakPerMetre).
@@ -50,7 +50,7 @@ internal readonly record struct DimLineScore(
         double lengthMm)
         => new(
             weight,
-            Ramp(GapMm(wallGapMm), MinGapMm, MissingWallGapMm),
+            Ramp(GapMm(wallGapMm), MinGapMm, MissingFaceGapMm),
             minIsoFtSq is double iso ? AreaShare(iso) : NoRooms,
             worstCenterShare ?? NoRooms,
             refsPerMetre,

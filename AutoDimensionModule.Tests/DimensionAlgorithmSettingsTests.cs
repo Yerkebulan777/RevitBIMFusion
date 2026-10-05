@@ -377,6 +377,47 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     }
 
     [Fact]
+    public void LoadReadsFormerWallAxisThresholdNames()
+    {
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Thresholds>
+                <Threshold Name="RoomOffsetWideGapMm" Value="1600"/>
+                <Threshold Name="RoomOffsetWideGapCorrectionMm" Value="60"/>
+                <Threshold Name="RoomOffsetMidGapMm" Value="3100"/>
+                <Threshold Name="RoomOffsetMidGapCorrectionMm" Value="110"/>
+                <Threshold Name="RoomOffsetFarGapMm" Value="5100"/>
+                <Threshold Name="RoomOffsetFarGapCorrectionMm" Value="160"/>
+                <Threshold Name="WallReachMinWidthMm" Value="40"/>
+                <Threshold Name="WallGapSampleStepMm" Value="800"/>
+                <Threshold Name="MergeNestedWallGapMm" Value="400"/>
+                <Threshold Name="SameShiftWallAxisMm" Value="2500"/>
+                <Threshold Name="OppositeShiftWallAxisMm" Value="1200"/>
+                <Threshold Name="FilterPairMaxPerpMm" Value="900"/>
+                <Threshold Name="ParallelWallAxisMm" Value="2000"/>
+              </Thresholds>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+
+        Assert.Equal(1600, loaded.Values[nameof(DimensionThresholds.RoomOffsetSmallAxisGapMm)]);
+        Assert.Equal(60, loaded.Values[nameof(DimensionThresholds.RoomOffsetSmallAxisGapCorrectionMm)]);
+        Assert.Equal(3100, loaded.Values[nameof(DimensionThresholds.RoomOffsetMediumAxisGapMm)]);
+        Assert.Equal(110, loaded.Values[nameof(DimensionThresholds.RoomOffsetMediumAxisGapCorrectionMm)]);
+        Assert.Equal(5100, loaded.Values[nameof(DimensionThresholds.RoomOffsetLargeAxisGapMm)]);
+        Assert.Equal(160, loaded.Values[nameof(DimensionThresholds.RoomOffsetLargeAxisGapCorrectionMm)]);
+        Assert.Equal(40, loaded.Values[nameof(DimensionThresholds.WallAxisMinWidthMm)]);
+        Assert.Equal(800, loaded.Values[nameof(DimensionThresholds.AlongProbeStepMm)]);
+        Assert.Equal(400, loaded.Values[nameof(DimensionThresholds.MergeWallAxisMinMm)]);
+        Assert.Equal(2500, loaded.Values[nameof(DimensionThresholds.SameShiftOwnWallMaxMm)]);
+        Assert.Equal(1200, loaded.Values[nameof(DimensionThresholds.OppositeShiftOwnWallMaxMm)]);
+        Assert.Equal(900, loaded.Values[nameof(DimensionThresholds.WinnerNestedMaxPerpMm)]);
+        Assert.Equal(2000, loaded.Values[nameof(DimensionThresholds.ParallelWallAxisMaxMm)]);
+    }
+
+    [Fact]
     public void IntThresholdIsBoxedAsInt32()
     {
         object boxed = DimensionAlgorithmSettings.TypedValue(typeof(int), 2.6);

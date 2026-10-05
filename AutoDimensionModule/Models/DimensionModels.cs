@@ -33,9 +33,9 @@ internal sealed record DimLine(
     public IReadOnlyList<long> DimensionElementIds { get; init; } = Array.Empty<long>();
 
     // Поперечный зазор до оси стены, целые мм. Нет стены по лучу — int.MaxValue.
-    public int WallGapMm { get; init; }
+    public int WallAxisGapMm { get; init; }
 
-    // Зазор для счёта: среднее двух сторон (по нормали и против), у каждой — минимум до грани стены, не больше MissingWallGapMm. Ставится вместе с WallGapMm.
+    // Зазор для счёта: среднее двух сторон (по нормали и против), у каждой — минимум до грани стены, не больше MissingFaceGapMm. Ставится вместе с WallAxisGapMm.
     internal int ScoreGapMm { get; init; }
 
     // Только периметр: отступ и сдвиг 06. null — ось параллельной стены ещё не искали. Пусто — стены нет, сдвиг не запрещён.
@@ -131,11 +131,11 @@ internal sealed record DimLine(
         return this with { WallAxes = axis is double value ? [value] : [] };
     }
 
-    // Шаги 07–12 переставляются, до сдвига WallGapMm = 0: склейка и выбор победителя меряют зазор заново.
-    internal DimLine WithWallGap(IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    // Шаги 07–12 переставляются, до сдвига WallAxisGapMm = 0: склейка и выбор победителя меряют зазор заново.
+    internal DimLine WithWallAxisGap(IReadOnlyList<RoomHoleGridReach.Axis> walls)
         => this with
         {
-            WallGapMm = RoomHoleGridReach.AxisGapMm(Span, walls),
+            WallAxisGapMm = RoomHoleGridReach.AxisGapMm(Span, walls),
             ScoreGapMm = RoomHoleGridReach.FaceGapMm(Span, walls),
         };
 

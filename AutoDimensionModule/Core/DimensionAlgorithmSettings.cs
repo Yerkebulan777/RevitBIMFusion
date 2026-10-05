@@ -332,6 +332,19 @@ internal sealed class DimensionAlgorithmSettings
     private static string LegacyThresholdName(string? name)
         => name switch
         {
+            "RoomOffsetWideGapMm" => nameof(DimensionThresholds.RoomOffsetSmallAxisGapMm),
+            "RoomOffsetWideGapCorrectionMm" => nameof(DimensionThresholds.RoomOffsetSmallAxisGapCorrectionMm),
+            "RoomOffsetMidGapMm" => nameof(DimensionThresholds.RoomOffsetMediumAxisGapMm),
+            "RoomOffsetMidGapCorrectionMm" => nameof(DimensionThresholds.RoomOffsetMediumAxisGapCorrectionMm),
+            "RoomOffsetFarGapMm" => nameof(DimensionThresholds.RoomOffsetLargeAxisGapMm),
+            "RoomOffsetFarGapCorrectionMm" => nameof(DimensionThresholds.RoomOffsetLargeAxisGapCorrectionMm),
+            "WallReachMinWidthMm" => nameof(DimensionThresholds.WallAxisMinWidthMm),
+            "WallGapSampleStepMm" => nameof(DimensionThresholds.AlongProbeStepMm),
+            "MergeNestedWallGapMm" => nameof(DimensionThresholds.MergeWallAxisMinMm),
+            "SameShiftWallAxisMm" => nameof(DimensionThresholds.SameShiftOwnWallMaxMm),
+            "OppositeShiftWallAxisMm" => nameof(DimensionThresholds.OppositeShiftOwnWallMaxMm),
+            "FilterPairMaxPerpMm" => nameof(DimensionThresholds.WinnerNestedMaxPerpMm),
+            "ParallelWallAxisMm" => nameof(DimensionThresholds.ParallelWallAxisMaxMm),
             "ContourRayMaxExtensionMm" or "ReachWallMaxMm" => nameof(DimensionThresholds.ReachToWallMaxMm),
             "BoundaryIdPlanProbeSizeMm" or "DimensionIdOutlineMm" => nameof(DimensionThresholds.ElementSearchMm),
             _ => name ?? string.Empty,

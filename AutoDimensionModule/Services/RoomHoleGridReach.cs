@@ -168,7 +168,7 @@ internal static class RoomHoleGridReach
             && UnitManager.FootToWholeMm(shortAlongMax - wallMax) <= slackMm;
     }
 
-    // Отступ и сдвиг периметра: ParallelWallAxisMm от каждой записанной оси. Пустой список — стены нет, сдвиг не запрещён.
+    // Отступ и сдвиг периметра: ParallelWallAxisMaxMm от каждой записанной оси. Пустой список — стены нет, сдвиг не запрещён.
     internal static bool WithinWallAxes(IReadOnlyList<double> axes, double newPerp)
         => axes.All(axis => WithinWallAxis(Math.Abs(newPerp - axis)));
 
@@ -198,7 +198,7 @@ internal static class RoomHoleGridReach
         UnitManager.FootToWholeMm(perpDistance) <= limitMm;
 
     internal static bool WithinWallAxis(double perpDistance) =>
-        WithinWallAxis(perpDistance, DimensionThresholds.ParallelWallAxisMm);
+        WithinWallAxis(perpDistance, DimensionThresholds.ParallelWallAxisMaxMm);
 
     // Стена — любая параллельная, длина и сторона не важны. Проверяется каждая линия пары, которая сдвигается,
     // и только стены, которые перекрывают вдоль её прежний отрезок: новая ось не ближе порога к оси такой стены.
@@ -312,14 +312,14 @@ internal static class RoomHoleGridReach
         return bestPerp;
     }
 
-    // Целые мм: минимум по стыкам равных частей около WallGapSampleStepMm.
+    // Целые мм: минимум по стыкам равных частей около AlongProbeStepMm.
     // Начало и конец не пробуются. Пока частей не больше двух — середина. Нет попадания — int.MaxValue.
     internal static int AxisGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
         double lengthFt = line.Length;
         int pieces = DimensionThresholds.FinishProbePieceCount(
             UnitManager.FootToMm(lengthFt),
-            DimensionThresholds.WallGapSampleStepMm);
+            DimensionThresholds.AlongProbeStepMm);
         int stations = Math.Max(pieces, 2);
         double pieceFt = lengthFt / stations;
         double? nearest = null;
@@ -338,17 +338,17 @@ internal static class RoomHoleGridReach
         return nearest is null ? int.MaxValue : (int)UnitManager.FootToWholeMm(nearest.Value);
     }
 
-    // Счёт DimLineScore: целые мм. Пробы в серединах равных частей около WallGapSampleStepMm, лучи по нормали сдвига и против неё.
-    // У каждой стороны — минимум по пробам до ближней грани стены (ось − полутолщина), не дальше MissingWallGapMm; стены нет — MissingWallGapMm.
+    // Счёт DimLineScore: целые мм. Пробы в серединах равных частей около AlongProbeStepMm, лучи по нормали сдвига и против неё.
+    // У каждой стороны — минимум по пробам до ближней грани стены (ось − полутолщина), не дальше MissingFaceGapMm; стены нет — MissingFaceGapMm.
     // Итог — среднее двух сторон.
     internal static int FaceGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
         double lengthFt = line.Length;
         int pieces = DimensionThresholds.FinishProbePieceCount(
             UnitManager.FootToMm(lengthFt),
-            DimensionThresholds.WallGapSampleStepMm);
+            DimensionThresholds.AlongProbeStepMm);
         double pieceFt = lengthFt / pieces;
-        double capMm = DimLineScore.MissingWallGapMm;
+        double capMm = DimLineScore.MissingFaceGapMm;
         double frontMm = capMm;
         double backMm = capMm;
 

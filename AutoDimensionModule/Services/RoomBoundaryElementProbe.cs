@@ -23,7 +23,7 @@ internal static class RoomBoundaryElementProbe
             double lengthFt = start.DistanceTo(end);
             int count = DimensionThresholds.FinishProbePieceCount(
                 UnitManager.FootToMm(lengthFt),
-                DimensionThresholds.WallGapSampleStepMm);
+                DimensionThresholds.AlongProbeStepMm);
             var pieces = new List<(XYZ Start, XYZ End, ElementId Id)>(count);
             XYZ delta = end - start;
             for (int index = 0; index < count; index++)

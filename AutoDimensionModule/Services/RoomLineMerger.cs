@@ -43,7 +43,7 @@ internal static class RoomLineMerger
         (List<DimLine> visible, List<DimLine> invisible) = SeparateInvisible(rawLines);
         double padFt = MergeEnvelopeFt;
         List<DimLine> lines = [.. visible
-            .Select(line => references.Scored(line.WithWallGap(walls)))
+            .Select(line => references.Scored(line.WithWallAxisGap(walls)))
             .OrderBy(static line => line.Score!.Value.RefsPerMetre)];
         var alive = new List<bool>(lines.Count);
         var index = new PlanXyIndex(padFt);
@@ -128,7 +128,7 @@ internal static class RoomLineMerger
             DimLineJournal.Note(DimLineStyles.CrossMerge, "no parallel neighbours: " + string.Join(" ", lonely));
         }
 
-        return [.. lines.Where((_, i) => alive[i]), .. invisible.Select(line => line.WithWallGap(walls))];
+        return [.. lines.Where((_, i) => alive[i]), .. invisible.Select(line => line.WithWallAxisGap(walls))];
 
         void Enlist(int i)
         {
@@ -452,8 +452,8 @@ internal static class RoomLineMerger
     }
 
     // Пороги слияния попутных у всех вариантов: пара (PairMiss),
-    // сдвинутая линия пары до параллельной стены у её отрезка — MergeNestedWallGapMm; эта линия уже была ближе с той же стороны — не ближе её зазора,
-    // от своих стен — SameShiftWallAxisMm или OppositeShiftWallAxisMm. Вдоль, в базисе рамы: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение,
+    // сдвинутая линия пары до параллельной стены у её отрезка — MergeWallAxisMinMm; эта линия уже была ближе с той же стороны — не ближе её зазора,
+    // от своих стен — SameShiftOwnWallMaxMm или OppositeShiftOwnWallMaxMm. Вдоль, в базисе рамы: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение,
     // стык без перекрытия — продолжение, перекрытие с большим выступом — слияние. У всех трёх ось самая дальняя,
     // не прошла правила оси (стены, плотность) — средняя. Правила — по порядку, первое нарушенное — в Why.
     private static Join TryJoin(
@@ -498,7 +498,7 @@ internal static class RoomLineMerger
                 pair.ItemAlongMax,
                 DimensionThresholds.CollinearGapMm);
 
-    // Встречные: нормаль в сторону большего WallGapMm до любой стены, равенство — нормаль рамы.
+    // Встречные: нормаль в сторону большего WallAxisGapMm до любой стены, равенство — нормаль рамы.
     // Последнее правило: склеенная линия не плотнее критической (ReferenceCriticalSpacingMm).
     private static Join TryBuildAwayFromWall(
         MergeFrame pair,
@@ -515,7 +515,7 @@ internal static class RoomLineMerger
 
         // Стены у сдвинутых линий — в базисе рамы, до выбора стороны нормали: сторона на ответ не влияет.
         RoomLineCornerJoin.AxisSpan axis = pair.SpanAt(perpOffset);
-        if (RoomHoleGridReach.BlockingParallelWall(axis, pair.Frame.Span, pair.ItemSpan, walls, DimensionThresholds.MergeNestedWallGapMm)
+        if (RoomHoleGridReach.BlockingParallelWall(axis, pair.Frame.Span, pair.ItemSpan, walls, DimensionThresholds.MergeWallAxisMinMm)
             is RoomHoleGridReach.ParallelWallBlock block)
         {
             return Join.Miss("near-wall " + block.Wall.HostId + " " + WholeMm(block.Gap) + "<" + block.BoundMm);
@@ -528,7 +528,7 @@ internal static class RoomLineMerger
         }
 
         DimLine joined = references.Scored(
-            Build(pair, axis) with { WallGapMm = wallGapMm, ScoreGapMm = RoomHoleGridReach.FaceGapMm(axis, walls) });
+            Build(pair, axis) with { WallAxisGapMm = wallGapMm, ScoreGapMm = RoomHoleGridReach.FaceGapMm(axis, walls) });
         DimLineScore score = joined.Score!.Value;
         return score.Critical
             ? Join.Miss("dense " + score.RefsPerMetre.ToString("0.##", CultureInfo.InvariantCulture) + " refs/m")
@@ -536,12 +536,12 @@ internal static class RoomLineMerger
     }
 
     // Свои стены — стены BoundaryElementId каждой линии пары. Новая ось не дальше порога от каждой своей параллельной стены.
-    // Порог: нормали в одну сторону — SameShiftWallAxisMm, друг на друга — OppositeShiftWallAxisMm. null — стены держат.
+    // Порог: нормали в одну сторону — SameShiftOwnWallMaxMm, друг на друга — OppositeShiftOwnWallMaxMm. null — стены держат.
     private static string? OwnWallMiss(MergeFrame pair, double newPerp, ILookup<long, RoomHoleGridReach.Axis> own)
     {
         double limitMm = pair.Frame.ShiftOpposes(pair.Item)
-            ? DimensionThresholds.OppositeShiftWallAxisMm
-            : DimensionThresholds.SameShiftWallAxisMm;
+            ? DimensionThresholds.OppositeShiftOwnWallMaxMm
+            : DimensionThresholds.SameShiftOwnWallMaxMm;
         return OwnWallMiss(pair.Frame, pair.Frame.ShiftNormal, newPerp, own, limitMm)
             ?? OwnWallMiss(pair.Item, pair.Frame.ShiftNormal, newPerp, own, limitMm);
     }

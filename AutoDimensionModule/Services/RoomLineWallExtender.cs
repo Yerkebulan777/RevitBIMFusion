@@ -68,7 +68,7 @@ internal static class RoomLineWallExtender
         return extended;
     }
 
-    // Пробы WallGapMm стоят на стыках равных частей около шага, поэтому любое дотягивание концов их сдвигает.
+    // Пробы WallAxisGapMm стоят на стыках равных частей около шага, поэтому любое дотягивание концов их сдвигает.
     private static DimLine MoveEnds(
         DimLine line, double minReach, double maxReach, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
@@ -79,7 +79,7 @@ internal static class RoomLineWallExtender
             AlongMin = alongMin,
             AlongMax = alongMax,
         };
-        return moved with { WallGapMm = RoomHoleGridReach.AxisGapMm(moved.Span, walls) };
+        return moved with { WallAxisGapMm = RoomHoleGridReach.AxisGapMm(moved.Span, walls) };
     }
 
     // Квадрат на оси цели — в уникальные BoundaryElementId. Reference читает этот список.

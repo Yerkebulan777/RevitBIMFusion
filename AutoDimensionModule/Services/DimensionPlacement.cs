@@ -180,7 +180,7 @@ internal static class DimensionPlacement
         })];
     }
 
-    // DimensionId — RequestIndex: при равенстве уступает поздняя. Зазор спереди — WallGapMm линии.
+    // DimensionId — RequestIndex: при равенстве уступает поздняя. Зазор спереди — WallAxisGapMm линии.
     private static ChainFact Fact(DimensionTextLayoutSession layout, DimensionPlacementRequest request, PlacementCandidate candidate)
     {
         XYZ direction = request.Line.Direction;
@@ -200,7 +200,7 @@ internal static class DimensionPlacement
             UnitManager.FootToMm(request.Line.Origin.DotProduct(normal)),
             witnesses,
             labels,
-            request.Source.WallGapMm,
+            request.Source.WallAxisGapMm,
             BackGapMm: 0,
             BeyondGapMm: 0,
             Room: string.Empty,

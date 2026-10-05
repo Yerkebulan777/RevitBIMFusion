@@ -8,7 +8,7 @@ namespace AutoDimensionModule.Services;
 // У витража нет Width, полутолщина 0. Зазор до оси его берёт. Дотягивание концов этот список не читает.
 internal static class RoomHoleTargetCollector
 {
-    private static double MinWallWidthFt => UnitManager.MmToFoot(DimensionThresholds.WallReachMinWidthMm);
+    private static double MinWallWidthFt => UnitManager.MmToFoot(DimensionThresholds.WallAxisMinWidthMm);
 
     public static List<RoomHoleGridReach.Axis> CollectGridAxes(View view, double cutZ)
     {

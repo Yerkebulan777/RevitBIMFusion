@@ -18,7 +18,7 @@ internal static class RoomOffsetLineBuilder
         {
             DimLine measured = (line.IsPerimeter ? line.WithWallAxis(walls) : line) with
             {
-                WallGapMm = RoomHoleGridReach.AxisGapMm(line.Span, walls),
+                WallAxisGapMm = RoomHoleGridReach.AxisGapMm(line.Span, walls),
             };
             double next = measured.PerpOffset + UnitManager.MmToFoot(OffsetMm(measured));
             if (line.IsPerimeter && !RoomHoleGridReach.WithinWallAxes(measured.WallAxes ?? [], next))
@@ -27,7 +27,7 @@ internal static class RoomOffsetLineBuilder
             }
 
             DimLine shifted = measured with { PerpOffset = next };
-            return shifted with { WallGapMm = RoomHoleGridReach.AxisGapMm(shifted.Span, walls) };
+            return shifted with { WallAxisGapMm = RoomHoleGridReach.AxisGapMm(shifted.Span, walls) };
         })];
     }
 
@@ -39,7 +39,7 @@ internal static class RoomOffsetLineBuilder
         double isoperimetricAreaM2 = UnitManager.FootSqToMeterSq(maxIsoperimetricAreaFtSq);
         XYZ shiftNormal = line.ShiftNormal;
         return DimensionThresholds.ResolveRoomOffsetMm(shiftNormal.X, shiftNormal.Y)
-            + DimensionThresholds.ResolveRoomOffsetGapCorrectionMm(isoperimetricAreaM2, line.WallGapMm);
+            + DimensionThresholds.ResolveRoomOffsetGapCorrectionMm(isoperimetricAreaM2, line.WallAxisGapMm);
     }
 
     // Части хорды остаются на одной линии. Отсева линий нет: дыра в ряду — разрыв, склейка его не всегда закрывает.

@@ -18,7 +18,7 @@ internal static class RoomBoundaryFilter
         DimensionReferenceCounter references,
         IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
-        LineFacts[] facts = [.. lines.Select(line => new LineFacts(references.Scored(line.WithWallGap(walls))))];
+        LineFacts[] facts = [.. lines.Select(line => new LineFacts(references.Scored(line.WithWallAxisGap(walls))))];
         var drop = new bool[facts.Length];
         Dictionary<ElementId, List<int>> byBoundaryElement = BuildBoundaryElementIndex(facts);
         int[][] unshared = UnsharedClose(facts);
@@ -113,7 +113,7 @@ internal static class RoomBoundaryFilter
     // Без общего Id и уже внутри урезанного порога. После чужих Id полный порог даёт Shared.
     private static int[][] UnsharedClose(LineFacts[] facts)
     {
-        double perpMax = UnitManager.MmToFoot(DimensionThresholds.OppositeUnsharedPerpMm);
+        double perpMax = UnitManager.MmToFoot(DimensionThresholds.WinnerUnsharedMaxPerpMm);
         var near = new List<int>[facts.Length];
         // До прохода Id не меняются: множество каждой линии строится один раз, а не на каждую пару.
         var ids = new HashSet<ElementId>[facts.Length];
@@ -172,8 +172,8 @@ internal static class RoomBoundaryFilter
     {
         double perpMm = BoundaryWeightExtensions.JoinPerpMm(
             line.BoundaryElementIds.Overlaps(other.BoundaryElementIds)
-                ? DimensionThresholds.FilterPairMaxPerpMm
-                : DimensionThresholds.OppositeUnsharedPerpMm,
+                ? DimensionThresholds.WinnerNestedMaxPerpMm
+                : DimensionThresholds.WinnerUnsharedMaxPerpMm,
             line.Weight,
             other.Weight);
         return RoomLineMerger.IsNestedSpan(RoomLineMerger.MergeFrame.Of(line, other), perpMm);

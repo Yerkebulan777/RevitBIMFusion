@@ -69,16 +69,16 @@ internal static class DimensionThresholds
     public static double RoomOffsetSmallAreaM2 { get; set; } = 5.0;
     public static double RoomOffsetMediumAreaM2 { get; set; } = 10.0;
     public static double RoomOffsetLargeAreaM2 { get; set; } = 15.0;
-    public static double RoomOffsetWideGapMm { get; set; } = 1500.0;
-    public static double RoomOffsetWideGapCorrectionMm { get; set; } = 50.0;
-    public static double RoomOffsetMidGapMm { get; set; } = 3000.0;
-    public static double RoomOffsetMidGapCorrectionMm { get; set; } = 100.0;
-    public static double RoomOffsetFarGapMm { get; set; } = 5000.0;
-    public static double RoomOffsetFarGapCorrectionMm { get; set; } = 150.0;
-    // Стены целей отверстия и WallGapMm строго толще порога.
-    public static double WallReachMinWidthMm { get; set; } = 30.0;
-    // Хорда отделки и зазор до стены: линия делится на равные части около этой длины.
-    public static double WallGapSampleStepMm { get; set; } = 1000.0;
+    public static double RoomOffsetSmallAxisGapMm { get; set; } = 1500.0;
+    public static double RoomOffsetSmallAxisGapCorrectionMm { get; set; } = 50.0;
+    public static double RoomOffsetMediumAxisGapMm { get; set; } = 3000.0;
+    public static double RoomOffsetMediumAxisGapCorrectionMm { get; set; } = 100.0;
+    public static double RoomOffsetLargeAxisGapMm { get; set; } = 5000.0;
+    public static double RoomOffsetLargeAxisGapCorrectionMm { get; set; } = 150.0;
+    // Стены целей отверстия и WallAxisGapMm строго толще порога.
+    public static double WallAxisMinWidthMm { get; set; } = 30.0;
+    // Хорда отделки, зазор до оси и зазор до грани: линия делится на равные части около этой длины.
+    public static double AlongProbeStepMm { get; set; } = 1000.0;
 
     public static double ResolveRoomOffsetMm(double inwardNormalX, double inwardNormalY)
     {
@@ -87,26 +87,26 @@ internal static class DimensionThresholds
     }
 
     // Старшая подходящая ступень, не сумма. int.MaxValue — стены нет.
-    public static double ResolveRoomOffsetGapCorrectionMm(double isoperimetricAreaM2, int wallGapMm)
+    public static double ResolveRoomOffsetGapCorrectionMm(double isoperimetricAreaM2, int wallAxisGapMm)
     {
-        if (wallGapMm == int.MaxValue)
+        if (wallAxisGapMm == int.MaxValue)
         {
             return 0;
         }
 
-        if (isoperimetricAreaM2 > RoomOffsetLargeAreaM2 && wallGapMm > RoomOffsetFarGapMm)
+        if (isoperimetricAreaM2 > RoomOffsetLargeAreaM2 && wallAxisGapMm > RoomOffsetLargeAxisGapMm)
         {
-            return RoomOffsetFarGapCorrectionMm;
+            return RoomOffsetLargeAxisGapCorrectionMm;
         }
 
-        if (isoperimetricAreaM2 > RoomOffsetMediumAreaM2 && wallGapMm > RoomOffsetMidGapMm)
+        if (isoperimetricAreaM2 > RoomOffsetMediumAreaM2 && wallAxisGapMm > RoomOffsetMediumAxisGapMm)
         {
-            return RoomOffsetMidGapCorrectionMm;
+            return RoomOffsetMediumAxisGapCorrectionMm;
         }
 
-        if (isoperimetricAreaM2 > RoomOffsetSmallAreaM2 && wallGapMm > RoomOffsetWideGapMm)
+        if (isoperimetricAreaM2 > RoomOffsetSmallAreaM2 && wallAxisGapMm > RoomOffsetSmallAxisGapMm)
         {
-            return RoomOffsetWideGapCorrectionMm;
+            return RoomOffsetSmallAxisGapCorrectionMm;
         }
 
         return 0;
@@ -129,7 +129,7 @@ internal static class DimensionThresholds
     public static double SameRoomMergePerpExtraMm { get; set; } = 500.0;
     // 08: сдвинутая линия пары не ближе порога к оси параллельной стены, перекрывающей её прежний отрезок.
     // Эта линия уже была ближе с той же стороны — не ближе её зазора. Сторона, длина и «своя» не важны.
-    public static double MergeNestedWallGapMm { get; set; } = 500.0;
+    public static double MergeWallAxisMinMm { get; set; } = 500.0;
 
     public static double MaxMergePerpMm => Math.Max(
         Math.Max(InsulationMergePerpMm, RoomHoleMergePerpMm),
@@ -144,10 +144,10 @@ internal static class DimensionThresholds
     // Окно плотности граней: пик — самый плотный участок такой длины, не среднее по линии. Короче окна — все отрезки на окно.
     public static double ReferenceDensityWindowMm { get; set; } = 1000.0;
     // 10: |Δperp| вложенной, нормали друг на друга. Разный вес — порог вдвое.
-    public static double FilterPairMaxPerpMm { get; set; } = 1500.0;
+    public static double WinnerNestedMaxPerpMm { get; set; } = 1500.0;
 
     // 10: нет общего BoundaryElementId — тот же поперечный порог втрое меньше.
-    public static double OppositeUnsharedPerpMm => FilterPairMaxPerpMm / 3.0;
+    public static double WinnerUnsharedMaxPerpMm => WinnerNestedMaxPerpMm / 3.0;
 
     // Вынос каждого конца перед NewDimension. Merge, отсев линий и Id не меняет.
     public static double DimensionLineOverhangMm { get; set; } = 150.0;
@@ -155,13 +155,13 @@ internal static class DimensionThresholds
     // Выемка той же стены: Δalong + порог < max(Thickness). Два торца короче Thickness + порог снимаются оба.
     public static double NearbyParallelFaceMm { get; set; } = 30.0;
     // 08: склейка, нормали сдвига в одну сторону. Новая ось не дальше оси параллельной стены. 05 порог не читает.
-    public static double SameShiftWallAxisMm { get; set; } = 3000.0;
+    public static double SameShiftOwnWallMaxMm { get; set; } = 3000.0;
 
     // 08: склейка, нормали сдвига друг на друга. Тот же предел, свой порог.
-    public static double OppositeShiftWallAxisMm { get; set; } = 1500.0;
+    public static double OppositeShiftOwnWallMaxMm { get; set; } = 1500.0;
 
     // Грань и поперечный сдвиг размерной линии: не дальше оси параллельной стены. Сдвиг комнаты не ограничен.
-    public static double ParallelWallAxisMm { get; set; } = 3000.0;
+    public static double ParallelWallAxisMaxMm { get; set; } = 3000.0;
 
     internal static bool IsBearingWallWidth(double widthFeet) =>
         widthFeet >= UnitManager.MmToFoot(PerimeterBearingWallMinMm) - 1e-9;
