@@ -1,7 +1,8 @@
 namespace AutoDimensionModule.Core;
 
-// Один обход по индексу. Снятая линия больше не ищет. Выжившая, которая забрала Id у более поздней,
-// смотрит новых соседей сразу. Если Id забрала более ранняя, она встаёт в очередь ещё раз.
+// Один обход по индексу. Снятая линия больше не ищет. Выжившая после захвата смотрит соседей заново:
+// счёт и вес уже другие, ничья и отказ «не пара» не остаются. Новых соседей более поздней смотрит сразу.
+// Если Id забрала более ранняя, она встаёт в очередь ещё раз.
 internal static class OppositePass
 {
     internal static void Run(
@@ -40,10 +41,15 @@ internal static class OppositePass
                     continue;
                 }
 
+                if (!isPair(lineIndex, siblingIndex))
+                {
+                    continue;
+                }
+
                 (int left, int right) = lineIndex < siblingIndex
                     ? (lineIndex, siblingIndex)
                     : (siblingIndex, lineIndex);
-                if (!judged.Add((left, right)) || !isPair(lineIndex, siblingIndex))
+                if (!judged.Add((left, right)))
                 {
                     continue;
                 }
@@ -53,6 +59,7 @@ internal static class OppositePass
                 {
                     takeFrom(siblingIndex, lineIndex);
                     drop[lineIndex] = true;
+                    Release(siblingIndex);
                     if (siblingIndex < lineIndex)
                     {
                         retry.Enqueue(siblingIndex);
@@ -65,11 +72,15 @@ internal static class OppositePass
                 {
                     takeFrom(lineIndex, siblingIndex);
                     drop[siblingIndex] = true;
+                    Release(lineIndex);
                     return true;
                 }
             }
 
             return false;
         }
+
+        // Захват меняет счёт и вес. Прежняя ничья и отказ по порогу с этой линией судятся снова.
+        void Release(int winner) => judged.RemoveWhere(pair => pair.Left == winner || pair.Right == winner);
     }
 }

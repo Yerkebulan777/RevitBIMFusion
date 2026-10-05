@@ -3,7 +3,7 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-public class OppositePassTests
+public sealed class OppositePassTests
 {
     [Fact]
     public void EarlierWinnerIsRevisitedAfterItAdoptsIds()
@@ -50,6 +50,46 @@ public class OppositePassTests
             (int left, int right) = line < sibling ? (line, sibling) : (sibling, line);
             return (left, right) is not ((0, 3) or (1, 2) or (1, 3));
         }
+    }
+
+    [Fact]
+    public void TieIsRejudgedAfterTheSurvivorTakesAnotherLine()
+    {
+        int[] score = [0, 0, -1];
+        int[][] neighbors = [[1, 2], [0], [0]];
+        var drop = new bool[3];
+
+        OppositePass.Run(
+            3,
+            index => neighbors[index],
+            (_, _) => true,
+            (line, sibling) => score[sibling].CompareTo(score[line]),
+            (winner, _) => score[winner] = 2,
+            drop);
+
+        Assert.False(drop[0]);
+        Assert.True(drop[1]);
+        Assert.True(drop[2]);
+    }
+
+    [Fact]
+    public void PairOutsideTheOldThresholdIsRejudgedAfterTheWeightChanges()
+    {
+        bool wide = false;
+        int[][] neighbors = [[1, 2], [0], [0]];
+        var drop = new bool[3];
+
+        OppositePass.Run(
+            3,
+            index => neighbors[index],
+            (line, sibling) => wide || line == 2 || sibling == 2,
+            (line, _) => line == 2 ? 1 : -1,
+            (winner, _) => wide = winner == 0,
+            drop);
+
+        Assert.False(drop[0]);
+        Assert.True(drop[1]);
+        Assert.True(drop[2]);
     }
 
     [Fact]

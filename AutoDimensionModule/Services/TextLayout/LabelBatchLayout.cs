@@ -166,7 +166,7 @@ internal static class LabelBatchLayout
     // Столбик встаёт перед своими того же уровня: внутри помещения раньше, чем снаружи.
     private static IEnumerable<LabelCandidate> RoomFirst(List<LabelCandidate> column, IEnumerable<LabelCandidate> own)
     {
-        foreach (LabelCandidate candidate in column.Where(candidate => candidate.OutOfRoom == 0))
+        foreach (LabelCandidate candidate in ColumnSide(column, outside: false))
         {
             yield return candidate;
         }
@@ -177,7 +177,7 @@ internal static class LabelBatchLayout
             if (!outside && candidate.OutOfRoom != 0)
             {
                 outside = true;
-                foreach (LabelCandidate stacked in column.Where(stacked => stacked.OutOfRoom != 0))
+                foreach (LabelCandidate stacked in ColumnSide(column, outside: true))
                 {
                     yield return stacked;
                 }
@@ -188,9 +188,20 @@ internal static class LabelBatchLayout
 
         if (!outside)
         {
-            foreach (LabelCandidate candidate in column.Where(candidate => candidate.OutOfRoom != 0))
+            foreach (LabelCandidate stacked in ColumnSide(column, outside: true))
             {
-                yield return candidate;
+                yield return stacked;
+            }
+        }
+    }
+
+    private static IEnumerable<LabelCandidate> ColumnSide(List<LabelCandidate> column, bool outside)
+    {
+        for (int i = 0; i < column.Count; i++)
+        {
+            if ((column[i].OutOfRoom != 0) == outside)
+            {
+                yield return column[i];
             }
         }
     }

@@ -16,23 +16,48 @@ internal static class ReferenceLedger
     // owners[i][k] — кому цепочка i отдаёт грань k; null — оставляет.
     internal static LedgerOwner?[][] Assign(IReadOnlyList<ChainFact> chains)
     {
-        // ρ и торцы — LINQ по граням и подписям: один раз на цепочку, не на каждую пару граней.
-        double[] density = [.. chains.Select(static chain => chain.Density)];
-        double[] alongMin = [.. chains.Select(static chain => chain.AlongMinMm)];
-        double[] alongMax = [.. chains.Select(static chain => chain.AlongMaxMm)];
-        var owners = new LedgerOwner?[chains.Count][];
-        for (int i = 0; i < chains.Count; i++)
+        // Плотность и торцы — один раз на цепочку, не на каждую пару граней.
+        int count = chains.Count;
+        var density = new double[count];
+        var alongMin = new double[count];
+        var alongMax = new double[count];
+        for (int i = 0; i < count; i++)
         {
             ChainFact chain = chains[i];
-            int[] neighbours = [.. Enumerable.Range(0, chains.Count).Where(j => j != i && DimensionAnalysis.AreNeighbours(chain, chains[j]))];
-            owners[i] = [.. chain.Witnesses.Select(witness => IsEnd(i, witness) ? null : OwnerOf(i, neighbours, witness))];
+            density[i] = chain.Density;
+            alongMin[i] = chain.AlongMinMm;
+            alongMax[i] = chain.AlongMaxMm;
+        }
+
+        var owners = new LedgerOwner?[count][];
+        for (int i = 0; i < count; i++)
+        {
+            ChainFact chain = chains[i];
+            var neighbours = new List<int>();
+            for (int j = 0; j < count; j++)
+            {
+                if (j != i && DimensionAnalysis.AreNeighbours(chain, chains[j]))
+                {
+                    neighbours.Add(j);
+                }
+            }
+
+            IReadOnlyList<WitnessFact> witnesses = chain.Witnesses;
+            var row = new LedgerOwner?[witnesses.Count];
+            for (int k = 0; k < witnesses.Count; k++)
+            {
+                WitnessFact witness = witnesses[k];
+                row[k] = IsEnd(i, witness) ? null : OwnerOf(i, neighbours, witness);
+            }
+
+            owners[i] = row;
         }
 
         return owners;
 
         bool IsEnd(int chain, WitnessFact witness) => DimensionAnalysis.IsEnd(witness, alongMin[chain], alongMax[chain]);
 
-        LedgerOwner? OwnerOf(int i, int[] neighbours, WitnessFact witness)
+        LedgerOwner? OwnerOf(int i, List<int> neighbours, WitnessFact witness)
         {
             ChainFact chain = chains[i];
             LedgerOwner? owner = null;

@@ -92,19 +92,47 @@ internal static class PerimeterEdgeOuterFace
         XYZ direction = delta / length;
         XYZ perpendicular = XYZ.BasisZ.CrossProduct(direction);
         XYZ outward = ResolveOutward(edge.Start, edge.End, perpendicular, side);
-        List<PackLayer> overlapping =
-        [
-            .. walls.Where(wall =>
-                VectorHelper.IsParallel(direction, wall.Direction)
-                && Overlaps(edge.Start, edge.End, direction, wall, maxPerpendicularGap)),
-        ];
+        var overlapping = new List<PackLayer>(walls.Count);
+        foreach (PackLayer wall in walls)
+        {
+            if (VectorHelper.IsParallel(direction, wall.Direction)
+                && Overlaps(edge.Start, edge.End, direction, wall, maxPerpendicularGap))
+            {
+                overlapping.Add(wall);
+            }
+        }
+
         List<PackLayer> pack = DropBehindBearing(overlapping, edge.Start, outward);
 
         // Пробник видит только ближайший слой: остальные Id стороны — отсюда.
-        long[] layerIds = [.. pack.Select(static wall => wall.Id).Distinct()];
-        var kept = new HashSet<long>(layerIds);
-        long[] behind = [.. overlapping.Select(static wall => wall.Id).Where(id => !kept.Contains(id)).Distinct()];
-        if (OuterFaceShift(edge.Start, outward, pack.Where(static wall => wall.IsFace)) is not double shift)
+        // Первое вхождение Id, как у Distinct: повтор сегмента той же стены не добавляет Id.
+        var layerIds = new List<long>();
+        var kept = new HashSet<long>();
+        var faces = new List<PackLayer>();
+        foreach (PackLayer wall in pack)
+        {
+            if (kept.Add(wall.Id))
+            {
+                layerIds.Add(wall.Id);
+            }
+
+            if (wall.IsFace)
+            {
+                faces.Add(wall);
+            }
+        }
+
+        var behind = new List<long>();
+        var behindSeen = new HashSet<long>();
+        foreach (PackLayer wall in overlapping)
+        {
+            if (!kept.Contains(wall.Id) && behindSeen.Add(wall.Id))
+            {
+                behind.Add(wall.Id);
+            }
+        }
+
+        if (OuterFaceShift(edge.Start, outward, faces) is not double shift)
         {
             return new OuterEdge(edge, outward, layerIds, behind);
         }
@@ -117,18 +145,30 @@ internal static class PerimeterEdgeOuterFace
     // Пакет глобален по Id стены и без направления «наружу»; здесь — отсечка для конкретной стороны.
     private static List<PackLayer> DropBehindBearing(List<PackLayer> pack, XYZ origin, XYZ outward)
     {
-        double Along(PackLayer wall) => (wall.Start - origin).DotProduct(outward);
+        var along = new double[pack.Count];
+        double limit = double.NegativeInfinity;
+        for (int i = 0; i < pack.Count; i++)
+        {
+            along[i] = (pack[i].Start - origin).DotProduct(outward);
+            if (DimensionThresholds.IsBearingWallWidth(pack[i].HalfWidth * 2))
+            {
+                limit = Math.Max(limit, along[i]);
+            }
+        }
 
-        double limit = pack
-            .Where(static wall => DimensionThresholds.IsBearingWallWidth(wall.HalfWidth * 2))
-            .Select(Along)
-            .DefaultIfEmpty(double.NegativeInfinity)
-            .Max();
+        var kept = new List<PackLayer>(pack.Count);
+        for (int i = 0; i < pack.Count; i++)
+        {
+            if (along[i] >= limit - Tolerance)
+            {
+                kept.Add(pack[i]);
+            }
+        }
 
-        return [.. pack.Where(wall => Along(wall) >= limit - Tolerance)];
+        return kept;
     }
 
-    private static double? OuterFaceShift(XYZ origin, XYZ outward, IEnumerable<PackLayer> walls)
+    private static double? OuterFaceShift(XYZ origin, XYZ outward, List<PackLayer> walls)
     {
         double? outermostFace = null;
         double? longestFace = null;
@@ -178,7 +218,14 @@ internal static class PerimeterEdgeOuterFace
             return 0;
         }
 
-        double maxHalfWidth = walls.Where(static wall => wall.IsFace).Select(static wall => wall.HalfWidth).DefaultIfEmpty(0).Max();
+        double maxHalfWidth = 0;
+        foreach (PackLayer wall in walls)
+        {
+            if (wall.IsFace)
+            {
+                maxHalfWidth = Math.Max(maxHalfWidth, wall.HalfWidth);
+            }
+        }
         return maxPerpendicularGap + floodGrid.ProbeOffset(maxHalfWidth);
     }
 
