@@ -19,7 +19,9 @@ internal readonly record struct DimLineScore(
 {
     internal const int MissingFaceGapMm = 5000;
     private const double MinGapMm = 500;
+    private const double BestCenterMm = 500;
     private const double MaxCenterMm = 5000;
+    private const double BestPairGapMm = 15;
     private const double MaxPairGapMm = 1500;
     // Изопериметрическая площадь квадрата πS/4: 2,5 м² — 0, 25 м² — 1.
     private const double MinSquareM2 = 2.5;
@@ -56,15 +58,15 @@ internal readonly record struct DimLineScore(
             refsPerMetre,
             lengthMm);
 
-    // Расстояние от центра помещения до линии: 0 мм — 1, MaxCenterMm и дальше — 0.
-    internal static double CenterShare(double centerMm) => 1 - Ramp(centerMm, 0, MaxCenterMm);
+    // Расстояние от центра помещения до линии: BestCenterMm и ближе — 1, MaxCenterMm и дальше — 0.
+    internal static double CenterShare(double centerMm) => 1 - Ramp(centerMm, BestCenterMm, MaxCenterMm);
 
     // Insulation — 1, Invisible — 0.
     internal static double WeightShare(BoundaryWeight weight)
         => (double)(BoundaryWeight.Invisible - weight) / (BoundaryWeight.Invisible - BoundaryWeight.Insulation);
 
-    // |Δperp| пары: 0 мм — 1, MaxPairGapMm и дальше — 0.
-    internal static double ProximityShare(double gapMm) => 1 - Ramp(Math.Abs(gapMm), 0, MaxPairGapMm);
+    // |Δperp| пары: BestPairGapMm и ближе — 1, MaxPairGapMm и дальше — 0.
+    internal static double ProximityShare(double gapMm) => 1 - Ramp(Math.Abs(gapMm), BestPairGapMm, MaxPairGapMm);
 
     // Пара: 0 — у любой линии нет помещения; 1 — общее; 0,5 — разные.
     internal static double RoomsShare(bool leftHasRoom, bool rightHasRoom, bool sharesRoom)

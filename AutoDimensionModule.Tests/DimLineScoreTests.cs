@@ -47,10 +47,13 @@ public class DimLineScoreTests
     }
 
     [Fact]
-    public void CenterRampsFromZeroToFiveMetresAndIsHalfWithoutRooms()
+    public void CenterIsOneUpTo500AndZeroAtFiveMetres()
     {
         Assert.Equal(0.5, Of().Center);
         Assert.Equal(1, Of(centerMm: 0).Center);
+        Assert.Equal(1, Of(centerMm: 500).Center);
+        Assert.Equal(0.5, Of(centerMm: 2750).Center, 9);
+        Assert.Equal(0, Of(centerMm: 5000).Center);
         Assert.Equal(0, Of(centerMm: 7000).Center);
     }
 
@@ -102,11 +105,12 @@ public class DimLineScoreTests
 
     [Theory]
     [InlineData(0, 1)]
-    [InlineData(750, 0.5)]
+    [InlineData(15, 1)]
+    [InlineData(757.5, 0.5)]
     [InlineData(1500, 0)]
     [InlineData(2000, 0)]
-    [InlineData(-750, 0.5)]
-    public void ProximityRampsFromZeroTo1500(double gapMm, double expected) =>
+    [InlineData(-15, 1)]
+    public void ProximityIsOneUpTo15AndZeroAt1500(double gapMm, double expected) =>
         Assert.Equal(expected, DimLineScore.ProximityShare(gapMm), 9);
 
     [Theory]
