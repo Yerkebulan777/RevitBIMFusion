@@ -11,8 +11,9 @@ internal static class RoomBoundaryFilter
         => [.. lines.Where(static line => line.Weight != BoundaryWeight.Invisible
             && UnitManager.FootToWholeMm(line.Length) >= line.Weight.MinLengthMm(DimLineLogText.IsCardinal(line.Direction)))];
 
-    // Вложенный охват. Нормали сдвига любые.
+    // Вложенный охват и свои стены — условия пары. Нормали сдвига любые.
     // Общий BoundaryElementId — полный поперечный порог; без него — втрое меньше.
+    // Свои стены смотрят ось линии с большим счётом до сравнения. Дальше порога пары нет.
     public static List<DimLine> DropOpposite(
         IReadOnlyList<DimLine> lines,
         DimensionReferenceCounter references,
@@ -28,30 +29,22 @@ internal static class RoomBoundaryFilter
         OppositePass.Run(
             facts.Length,
             lineIndex => Candidates(byBoundaryElement, facts[lineIndex].Line, lineIndex, unshared[lineIndex]),
-            (lineIndex, siblingIndex) => IsOppositePair(facts[lineIndex].Line, facts[siblingIndex].Line),
-            (lineIndex, siblingIndex) => Judge(facts[lineIndex].Line, facts[siblingIndex].Line, own),
+            (lineIndex, siblingIndex) => IsOppositePair(facts[lineIndex].Line, facts[siblingIndex].Line, own),
+            (lineIndex, siblingIndex) => Judge(facts[lineIndex].Line, facts[siblingIndex].Line),
             (winner, loser) => TakeFrom(facts, byBoundaryElement, winner, loser, view, references, walls),
             drop);
         return Kept(facts, drop);
     }
 
-    // Счёт решает, кто остаётся. Ось победителя должна быть рядом со своими стенами обеих линий — то же, что у склейки.
-    // Далеко — 0: пару не снимаем. Ничья до стен не доходит: снимать некого.
-    private static int Judge(DimLine line, DimLine sibling, ILookup<long, RoomHoleGridReach.Axis> own)
+    // Свои стены уже пропустили пару. Здесь только счёт: кто снимает кого.
+    private static int Judge(DimLine line, DimLine sibling)
     {
-        int compare = DimLineScore.Compare(sibling.Score!.Value, line.Score!.Value);
-        if (compare != 0 && KeptAxisMiss(line, sibling, compare > 0 ? sibling : line, own) is string miss)
-        {
-            DimLineJournal.Note(DimLineStyles.Winner, "#" + sibling.TraceId + "+#" + line.TraceId + " " + miss);
-            return 0;
-        }
-
         DimLineJournal.Note(DimLineStyles.Winner, DimLineScore.Trace(
             sibling.TraceId, line.TraceId, "winner", sibling.Score!.Value, line.Score!.Value));
-        return compare;
+        return DimLineScore.Compare(sibling.Score!.Value, line.Score!.Value);
     }
 
-    // Ось не двигается, порог меряем от оси победителя в базисе рамы.
+    // Ось не двигается, порог меряем от оси линии, которая останется, в базисе рамы.
     // ItemPerpOffset уже там: сырой PerpOffset при встречных нормалях смотрит в другую сторону.
     private static string? KeptAxisMiss(
         DimLine line, DimLine sibling, DimLine winner, ILookup<long, RoomHoleGridReach.Axis> own)
@@ -202,15 +195,34 @@ internal static class RoomBoundaryFilter
         return siblings;
     }
 
-    private static bool IsOppositePair(DimLine line, DimLine other)
+    // Пара: вложенность и свои стены. Стены смотрят ось линии с большим счётом — ось не двигается.
+    // Дальше порога пары нет: сравнение и снятие не вызываются. Ничья оставляемой оси не имеет и идёт в сравнение.
+    private static bool IsOppositePair(DimLine line, DimLine sibling, ILookup<long, RoomHoleGridReach.Axis> own)
     {
         double perpMm = BoundaryWeightExtensions.JoinPerpMm(
-            line.BoundaryElementIds.Overlaps(other.BoundaryElementIds)
+            line.BoundaryElementIds.Overlaps(sibling.BoundaryElementIds)
                 ? DimensionThresholds.WinnerNestedMaxPerpMm
                 : DimensionThresholds.WinnerUnsharedMaxPerpMm,
             line.Weight,
-            other.Weight);
-        return RoomLineMerger.IsNestedSpan(RoomLineMerger.MergeFrame.Of(line, other), perpMm);
+            sibling.Weight);
+        if (!RoomLineMerger.IsNestedSpan(RoomLineMerger.MergeFrame.Of(line, sibling), perpMm))
+        {
+            return false;
+        }
+
+        int compare = DimLineScore.Compare(sibling.Score!.Value, line.Score!.Value);
+        if (compare == 0)
+        {
+            return true;
+        }
+
+        if (KeptAxisMiss(line, sibling, compare > 0 ? sibling : line, own) is string miss)
+        {
+            DimLineJournal.Note(DimLineStyles.Winner, "#" + sibling.TraceId + "+#" + line.TraceId + " " + miss);
+            return false;
+        }
+
+        return true;
     }
 
     // После TakeFrom Score — уже с забранными помещениями и Id: следующая пара читает его.

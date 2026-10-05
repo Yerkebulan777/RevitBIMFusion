@@ -27,6 +27,7 @@ public sealed class DropOppositeOwnWallTests
         Assert.Equal([LoserTrace, WinnerTrace], kept.Select(static line => line.TraceId));
         Assert.DoesNotContain(LoserHost, Ids(kept.Single(static line => line.TraceId == WinnerTrace)));
         Assert.Contains(DimLineJournal.Lines, static line => line.Contains("wall-axis", StringComparison.Ordinal));
+        Assert.DoesNotContain(DimLineJournal.Lines, static line => line.Contains(" winner ", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -41,6 +42,7 @@ public sealed class DropOppositeOwnWallTests
         Assert.Contains(WinnerHost, Ids(winner));
         Assert.Contains(SharedHost, Ids(winner));
         Assert.Contains(LoserHost, Ids(winner));
+        Assert.Contains(DimLineJournal.Lines, static line => line.Contains(" winner ", StringComparison.Ordinal));
         Assert.DoesNotContain(DimLineJournal.Lines, static line => line.Contains("wall-axis", StringComparison.Ordinal));
     }
 

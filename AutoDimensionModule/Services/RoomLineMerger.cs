@@ -658,7 +658,7 @@ internal static class RoomLineMerger
 
     // Свои стены — стены BoundaryElementId каждой линии пары. Ось не дальше порога от каждой своей параллельной стены.
     // Порог: нормали в одну сторону — SameShiftOwnWallMaxMm, друг на друга — OppositeShiftOwnWallMaxMm. null — стены держат.
-    // Выбор победителя зовёт то же: его ось не двигается, поэтому newPerp — ось победителя в базисе рамы.
+    // Выбор победителя зовёт то же до сравнения счёта: ось не двигается, newPerp — ось линии, которая останется, в базисе рамы.
     internal static string? OwnWallMiss(MergeFrame pair, double newPerp, ILookup<long, RoomHoleGridReach.Axis> own)
         => OwnWallAxis.Miss(
             WallsOf(pair.Frame, own),
