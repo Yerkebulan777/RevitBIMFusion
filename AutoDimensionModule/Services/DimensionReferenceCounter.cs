@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
 using RevitUtils.Helpers;
@@ -9,11 +10,17 @@ namespace AutoDimensionModule.Services;
 internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.GeometryCache cache)
 {
     // Плотность — по положениям граней вдоль линии, не по их числу.
-    internal DimLine Scored(DimLine line)
+    internal DimLine Scored(DimLine line) => line.WithScore(AlongMm(line));
+
+    // Только плотность, без счёта: грани зависят от оси и Id линии, не от зазоров до стен.
+    internal DimensionReferenceDensity.Profile Density(DimLine line) => DimensionReferenceDensity.Measure(AlongMm(line));
+
+    // Положения граней вдоль линии, мм. Линии нет — граней нет.
+    private double[] AlongMm(DimLine line)
     {
         if (line.TryToLine(PlanDimensionSettings.CutZ) is not Line geometry)
         {
-            return line.WithScore([]);
+            return [];
         }
 
         XYZ origin = geometry.GetEndPoint(0);
@@ -26,7 +33,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
             alongMm[i] = UnitManager.FootToMm((VectorHelper.CalculateCentroid(faces[i].Corners) - origin).DotProduct(direction));
         }
 
-        return line.WithScore(alongMm);
+        return alongMm;
     }
 
     internal List<PlanLineDimensioner.PickedFace> Faces(DimLine line)

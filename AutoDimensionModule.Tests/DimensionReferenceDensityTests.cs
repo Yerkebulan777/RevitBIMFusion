@@ -32,9 +32,15 @@ public class DimensionReferenceDensityTests
     // Тесные и шаг одного расчёта при S = 50.
     private static DimensionReferenceDensity.Profile ProfileOf(params double[] segmentsMm) => DimensionReferenceDensity.Measure(Faces(segmentsMm), S);
 
-    // Правило 10 — RoomLineMerger.DenseWhy по счёту новой линии склейки: null — склейка берётся, иначе причина отказа.
+    // Правило 10 — RoomLineMerger.DenseWhy новой линии склейки: null — склейка берётся, иначе причина отказа.
+    // По счёту (склейка головы) и по плотности без счёта (охват, Reach) ответ один.
     private static string? DenseWhy(double[] joinedAlongMm)
-        => RoomLineMerger.DenseWhy(DimLineScore.Of(1, 500, null, null, DimensionReferenceDensity.Measure(joinedAlongMm, S), 3000));
+    {
+        DimensionReferenceDensity.Profile density = DimensionReferenceDensity.Measure(joinedAlongMm, S);
+        string? why = RoomLineMerger.DenseWhy(density);
+        Assert.Equal(why, RoomLineMerger.DenseWhy(DimLineScore.Of(1, 500, null, null, density, 3000)));
+        return why;
+    }
 
     private static double[] RoundTrip(double startMm, params double[] alongMm)
         => [.. alongMm.Select(mm => UnitManager.FootToMm(UnitManager.MmToFoot(startMm + mm)))];
