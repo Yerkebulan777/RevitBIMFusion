@@ -138,8 +138,8 @@ public class DimLineScoreTests
 
     // Правило пары 10: общий счёт склейки меньше порога (MergeMinScore) — пары нет, ровно порог берётся. Нулевой порог (09) не отказывает.
     [Theory]
-    [InlineData(2.99, 3, "score 2.99<3 w2.99 g0 a0 c0 d0 l0 p0 r0 b0 s0")]
-    [InlineData(0, 3, "score 0<3 w0 g0 a0 c0 d0 l0 p0 r0 b0 s0")]
+    [InlineData(2.99, 3, "score 2.99<3 w2.99 g0 a0 c0 d0 l0 p0 r0 b0 s0 o0")]
+    [InlineData(0, 3, "score 0<3 w0 g0 a0 c0 d0 l0 p0 r0 b0 s0 o0")]
     [InlineData(3, 3, null)]
     [InlineData(7.5, 3, null)]
     [InlineData(0, 0, null)]
@@ -148,6 +148,17 @@ public class DimLineScoreTests
         DimLineScore score = new(total, 0, 0, 0, 0, 50, CrowdedCount: 1);
         Assert.Equal(why, RoomLineMerger.ScoreMiss(score, minScore));
     }
+
+    // Среднее до своих параллельных стен: ≤ 300 мм — 1, ≥ 3000 мм — 0. Своих нет — 0,5.
+    [Theory]
+    [InlineData(null, 0.5)]
+    [InlineData(0, 1)]
+    [InlineData(300, 1)]
+    [InlineData(1650, 0.5)]
+    [InlineData(3000, 0)]
+    [InlineData(5000, 0)]
+    public void OwnWallIsOneUpTo300AndZeroAt3000(int? meanMm, double expected) =>
+        Assert.Equal(expected, DimLineScore.OwnWallShare(meanMm), 9);
 
     // Нормали сдвига пары: в одну сторону — 1, встречные — 0.
     [Theory]
@@ -192,12 +203,12 @@ public class DimLineScoreTests
     [Fact]
     public void TraceShowsVerdictSharesAndLength() =>
         Assert.Equal(
-            "#3>#8 winner 4.1 (w0.5 g0.6 a0.5 c0.5 d1 l1 p0 r0 b0 s0 densityStep ∞) / 3.6 (w0.5 g0.5 a0.5 c0.5 d1 l0.6 p0 r0 b0 s0 densityStep ∞) len 6000/3000",
+            "#3>#8 winner 4.1 (w0.5 g0.6 a0.5 c0.5 d1 l1 p0 r0 b0 s0 o0 densityStep ∞) / 3.6 (w0.5 g0.5 a0.5 c0.5 d1 l0.6 p0 r0 b0 s0 o0 densityStep ∞) len 6000/3000",
             DimLineScore.Trace(3, 8, "winner", Base with { Gap = 0.6, LengthMm = 6000 }, Base));
 
     [Fact]
     public void TraceMarksTie() =>
         Assert.Equal(
-            "#3=#8 winner tie Δ0 3.6 (w0.5 g0.5 a0.5 c0.5 d1 l0.6 p0 r0 b0 s0 densityStep ∞) / 3.6 (w0.5 g0.5 a0.5 c0.5 d1 l0.6 p0 r0 b0 s0 densityStep ∞) len 3000/3000",
+            "#3=#8 winner tie Δ0 3.6 (w0.5 g0.5 a0.5 c0.5 d1 l0.6 p0 r0 b0 s0 o0 densityStep ∞) / 3.6 (w0.5 g0.5 a0.5 c0.5 d1 l0.6 p0 r0 b0 s0 o0 densityStep ∞) len 3000/3000",
             DimLineScore.Trace(3, 8, "winner", Base, Base));
 }

@@ -170,7 +170,7 @@ public class DimensionAnalysisTests
         string section = document.Sections[0].Value;
 
         Assert.Contains("### Критично: текст не разложен", section);
-        const string row = "| 1 | #17 | 1 | ∞ | 4.35 | 1.00 | 0.50 | 0.25 | 1.00 | 1.00 | 0.60 | 0.00 | 0.00 | 0.00 | 43 / 40 |";
+        const string row = "| 1 | #17 | 1 | ∞ | 4.35 | 1.00 | 0.50 | 0.25 | 1.00 | 1.00 | 0.60 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 43 / 40 |";
         Assert.Single(section.Split('\n'), line => line.StartsWith(row, StringComparison.Ordinal));
         Assert.DoesNotContain("### Счёт проблемных линий", section);
     }

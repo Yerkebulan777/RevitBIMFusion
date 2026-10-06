@@ -20,6 +20,10 @@ internal static class RoomLineWallExtender
         double pastWall = UnitManager.MmToFoot(DimensionThresholds.ReachPastWallMm);
         double halfSquare = UnitManager.MmToFoot(DimensionThresholds.ElementSearchMm) * 0.5;
         var targets = new RoomHoleGridReach.HoleTargets(holeTargets.Grids, wallAxes);
+        // Как у плана: оси дотягивания + прямой витраж (полутолщина 0) из списка зазора.
+        ILookup<long, RoomHoleGridReach.Axis> own = wallAxes
+            .Concat(holeTargets.Walls.Where(static wall => wall.HalfWidth == 0))
+            .ToLookup(static wall => wall.HostId);
         var extended = new List<DimLine>(lines.Count);
 
         foreach (DimLine line in lines)
@@ -60,8 +64,8 @@ internal static class RoomLineWallExtender
                     hosts);
             }
 
-            // Концы сдвинули пробы зазора и список Id: вес, зазоры, счёт и плотность — сразу, до следующего этапа.
-            extended.Add(WithReachHosts(moved, hosts).WithFresh(view, references, holeTargets.Walls));
+            // Концы сдвинули пробы зазора и список Id: вес, зазоры, свои стены, счёт и плотность — сразу, до следующего этапа.
+            extended.Add(WithReachHosts(moved, hosts).WithFresh(view, references, holeTargets.Walls, own));
 
             double Shift(RoomHoleGridReach.Reach reach)
                 => reach.Distance + (reach.Target == RoomHoleGridReach.ReachTarget.Wall ? pastWall : 0);

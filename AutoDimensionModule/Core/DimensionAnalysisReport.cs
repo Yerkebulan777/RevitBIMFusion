@@ -24,7 +24,7 @@ internal static class DimensionAnalysisReport
         - Секция — «файл — вид»; повторный Run её заменяет. [A]…[D] — шаги в Docs/AutoDimension-Analysis.md.
         - ρ — Σ ширин текста / длина цепочки; больше 1 — в один ряд не помещается.
         - Линия — #TraceId в DIM.log. Шаг пл. — шаг плотности, мм: наименьшее по рядам размеров подряд среднее / n; меньше CriticalDensityStepMm — плотная, размеров нет — ∞.
-        - Счёт — DimLineScore: Σ и коэффициенты 0…1. В DIM.log: Вес w, Зазор g, Площ. a, Центр c, Плотн. d, Длина l, Пара p, Пом. r, Меж. b.
+        - Счёт — DimLineScore: Σ и коэффициенты 0…1. В DIM.log: Вес w, Зазор g, Площ. a, Центр c, Плотн. d, Длина l, Пара p, Пом. r, Меж. b, Сдвиг s, Свои o.
         - Коллизии — места, отклонённые раскладкой подписи: всего / макс на подпись.
 
         </details>
@@ -33,11 +33,11 @@ internal static class DimensionAnalysisReport
     private const int MaxExamples = 3;
 
     private static readonly string[] ScoreColumns =
-        ["Размер", "Линия", "Помещение", "Шаг пл.", "Σ", "Вес", "Зазор", "Площ.", "Центр", "Плотн.", "Длина", "Пара", "Пом.", "Меж.", "Коллизии"];
+        ["Размер", "Линия", "Помещение", "Шаг пл.", "Σ", "Вес", "Зазор", "Площ.", "Центр", "Плотн.", "Длина", "Пара", "Пом.", "Меж.", "Сдвиг", "Свои", "Коллизии"];
 
     // Выравнивание колонок: L — текст влево, R — числа вправо.
     private const string SummaryAlign = "LLRRRRRRRRRRRR";
-    private const string ScoreAlign = "LLLRRRRRRRRRRRR";
+    private const string ScoreAlign = "LLLRRRRRRRRRRRRRR";
 
     // Порядок = колонки сводки после «Файл — вид» и «Прогон». Сумма по строкам — инструкция по всем файлам.
     private enum Metric
@@ -195,7 +195,7 @@ internal static class DimensionAnalysisReport
         foreach (ChainFact chain in chains)
         {
             string[] score = chain.Score is DimLineScore known
-                ? [DimensionReferenceDensity.FormatMm(known.DensityStepMm), .. new[] { known.Total, known.Weight, known.Gap, known.Area, known.Center, known.Density, known.Length, known.Proximity, known.Rooms, known.Between }.Select(Ratio)]
+                ? [DimensionReferenceDensity.FormatMm(known.DensityStepMm), .. new[] { known.Total, known.Weight, known.Gap, known.Area, known.Center, known.Density, known.Length, known.Proximity, known.Rooms, known.Between, known.Shift, known.OwnWall }.Select(Ratio)]
                 : [.. Enumerable.Repeat("—", ScoreColumns.Length - 4)];
             MarkdownTable.AppendRow(builder, [chain.DimensionId, Line(chain), chain.Room, .. score, Collisions(chain)]);
         }

@@ -22,7 +22,7 @@ internal static class RoomBoundaryFilter
         View view)
     {
         ILookup<long, RoomHoleGridReach.Axis> own = ownWalls.ToLookup(static wall => wall.HostId);
-        LineFacts[] facts = [.. lines.Select(line => new LineFacts(line.WithFresh(view, references, walls)))];
+        LineFacts[] facts = [.. lines.Select(line => new LineFacts(line.WithFresh(view, references, walls, own)))];
         var drop = new bool[facts.Length];
         Dictionary<ElementId, List<int>> byBoundaryElement = BuildBoundaryElementIndex(facts);
         int[][] unshared = UnsharedClose(facts);
@@ -31,7 +31,7 @@ internal static class RoomBoundaryFilter
             lineIndex => Candidates(byBoundaryElement, facts[lineIndex].Line, lineIndex, unshared[lineIndex]),
             (lineIndex, siblingIndex) => IsOppositePair(facts[lineIndex].Line, facts[siblingIndex].Line, own),
             (lineIndex, siblingIndex) => Judge(facts[lineIndex].Line, facts[siblingIndex].Line),
-            (winner, loser) => TakeFrom(facts, byBoundaryElement, winner, loser, view, references, walls),
+            (winner, loser) => TakeFrom(facts, byBoundaryElement, winner, loser, view, references, walls, own),
             drop);
         return Kept(facts, drop);
     }
@@ -61,7 +61,8 @@ internal static class RoomBoundaryFilter
         int loser,
         View view,
         DimensionReferenceCounter references,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls)
+        IReadOnlyList<RoomHoleGridReach.Axis> walls,
+        ILookup<long, RoomHoleGridReach.Axis> own)
     {
         DimLine won = facts[winner].Line;
         DimLine lost = facts[loser].Line;
@@ -75,7 +76,7 @@ internal static class RoomBoundaryFilter
             takenIds,
             DimLineLogText.OppositeWhy(lost.Rooms.Select(static room => ElementIdHelper.GetRaw(room.Id))));
         taken = taken.WithAdopted(lost.DimensionElementIds.Select(ElementIdHelper.Create), string.Empty);
-        facts[winner].Line = taken.WithFresh(view, references, walls);
+        facts[winner].Line = taken.WithFresh(view, references, walls, own);
         foreach (ElementId id in facts[winner].Line.BoundaryElementIds)
         {
             AddBoundaryIndex(index, id, winner);

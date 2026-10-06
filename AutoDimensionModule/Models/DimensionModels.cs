@@ -38,6 +38,9 @@ internal sealed record DimLine(
     // Зазор для счёта: среднее двух сторон (по нормали и против), у каждой — минимум до грани стены, не больше MissingFaceGapMm. Ставится вместе с WallAxisGapMm.
     internal int ScoreGapMm { get; init; }
 
+    // Среднее до своих параллельных стен, целые мм. null — своих параллельных нет (коэффициент o = 0,5). Пишет WithOwnWallMean.
+    internal int? OwnWallMeanMm { get; init; }
+
     // Только периметр: отступ и склейка 09/10. null — ось параллельной стены ещё не искали. Пусто — стены нет, отступ не запрещён.
     internal IReadOnlyList<double>? WallAxes { get; init; }
 
@@ -140,6 +143,15 @@ internal sealed record DimLine(
             ScoreGapMm = RoomHoleGridReach.FaceGapMm(Span, walls),
         };
 
+    // Свои стены — по BoundaryElementId из own (HostId). Счёт o. null в OwnWallMeanMm — параллельных нет.
+    internal DimLine WithOwnWallMean(ILookup<long, RoomHoleGridReach.Axis> own)
+        => this with
+        {
+            OwnWallMeanMm = RoomHoleGridReach.MeanOwnWallMm(
+                Span,
+                BoundaryElementIds.SelectMany(id => own[ElementIdHelper.GetRaw(id)])),
+        };
+
     // Свои и уже принятые Id не дописываются.
     internal DimLine WithAdopted(IEnumerable<ElementId> ids, string why)
     {
@@ -189,15 +201,20 @@ internal sealed record DimLine(
             MeanIsoperimetricAreaFtSq(),
             Rooms.Count == 0 ? 0 : Rooms.Average(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
             DimensionReferenceDensity.Measure(alongMm),
-            UnitManager.FootToWholeMm(Length));
+            UnitManager.FootToWholeMm(Length),
+            OwnWallMeanMm);
         return this with { Score = score };
     }
 
     // Шаги 07 и 11: следующий этап читает уже эту линию. Склейка сюда не входит.
-    // В счёте вес — доля склейки, если она задана, иначе вес по текущим Id. Оба зазора — по оси.
+    // В счёте вес — доля склейки, если она задана, иначе вес по текущим Id. Оба зазора и свои стены — по оси.
     // Ось стены склейки пишет Measured: здесь WallAxes не сбрасывается.
-    internal DimLine WithFresh(View view, DimensionReferenceCounter references, IReadOnlyList<RoomHoleGridReach.Axis> walls)
-        => references.Scored(WithBoundaryWeight(view).WithWallAxisGap(walls));
+    internal DimLine WithFresh(
+        View view,
+        DimensionReferenceCounter references,
+        IReadOnlyList<RoomHoleGridReach.Axis> walls,
+        ILookup<long, RoomHoleGridReach.Axis> own)
+        => references.Scored(WithBoundaryWeight(view).WithWallAxisGap(walls).WithOwnWallMean(own));
 
     // Без повторов по Id. Первое вхождение остаётся: у склейки — рама, у победителя — его прежний список.
     internal static List<RoomRef> UnionRooms(DimLine left, DimLine right)
