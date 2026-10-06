@@ -99,11 +99,11 @@ public class DimLineScoreTests
 
     [Theory]
     [InlineData(0, 0)]
-    [InlineData(500, 0)]
-    [InlineData(2750, 0.5)]
+    [InlineData(50, 0)]
+    [InlineData(2525, 0.5)]
     [InlineData(5000, 1)]
     [InlineData(9000, 1)]
-    public void LengthIsZeroUpTo500AndOneFrom5000(double lengthMm, double expected) =>
+    public void LengthIsZeroUpTo50AndOneFrom5000(double lengthMm, double expected) =>
         Assert.Equal(expected, Of(lengthMm: lengthMm).Length, 9);
 
     [Theory]
@@ -165,7 +165,7 @@ public class DimLineScoreTests
 
     [Fact]
     public void TotalSumsAllSharesWithoutPair() =>
-        Assert.Equal(0.5 * 4 + 1 + ((3000d - 500) / 4500), Base.Total, 9);
+        Assert.Equal(0.5 * 4 + 1 + ((3000d - 50) / 4950), Base.Total, 9);
 
     [Fact]
     public void HigherTotalWins()
@@ -189,12 +189,12 @@ public class DimLineScoreTests
     [Fact]
     public void TraceShowsVerdictSharesAndLength() =>
         Assert.Equal(
-            "#3>#8 winner 4.1 (w0.5 g0.6 a0.5 c0.5 d1 l1 p0 r0 b0 s0 densityStep ∞) / 3.56 (w0.5 g0.5 a0.5 c0.5 d1 l0.56 p0 r0 b0 s0 densityStep ∞) len 6000/3000",
+            "#3>#8 winner 4.1 (w0.5 g0.6 a0.5 c0.5 d1 l1 p0 r0 b0 s0 densityStep ∞) / 3.6 (w0.5 g0.5 a0.5 c0.5 d1 l0.6 p0 r0 b0 s0 densityStep ∞) len 6000/3000",
             DimLineScore.Trace(3, 8, "winner", Base with { Gap = 0.6, LengthMm = 6000 }, Base));
 
     [Fact]
     public void TraceMarksTie() =>
         Assert.Equal(
-            "#3=#8 winner tie Δ0 3.56 (w0.5 g0.5 a0.5 c0.5 d1 l0.56 p0 r0 b0 s0 densityStep ∞) / 3.56 (w0.5 g0.5 a0.5 c0.5 d1 l0.56 p0 r0 b0 s0 densityStep ∞) len 3000/3000",
+            "#3=#8 winner tie Δ0 3.6 (w0.5 g0.5 a0.5 c0.5 d1 l0.6 p0 r0 b0 s0 densityStep ∞) / 3.6 (w0.5 g0.5 a0.5 c0.5 d1 l0.6 p0 r0 b0 s0 densityStep ∞) len 3000/3000",
             DimLineScore.Trace(3, 8, "winner", Base, Base));
 }

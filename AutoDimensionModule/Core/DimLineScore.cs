@@ -25,7 +25,7 @@ internal readonly record struct DimLineScore(
     private const double MinGapMm = 500;
     private const double BestCenterMm = 500;
     private const double MaxCenterMm = 5000;
-    private const double ShortLengthMm = 500;
+    private const double ShortLengthMm = 50;
     private const double LongLengthMm = 5000;
     private const double BestPairGapMm = 15;
     private const double MaxPairGapMm = 1500;
