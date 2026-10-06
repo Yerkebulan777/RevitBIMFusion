@@ -83,6 +83,17 @@ public class DimensionReferenceDensityTests
         Assert.Equal(4, CrowdedOf(40, 1000, 100, 100, 100));
     }
 
+    // Внутренний ряд 120, 100, 80, 100, 120 — среднее 104 < 250: тесные все пять, края не нужны.
+    // 1500 по краям не тесные: шесть подряд в среднем 337 ≥ 300, семь — 503 ≥ 350.
+    [Fact]
+    public void InnerRowIsCrowdedWithoutLongEnds()
+    {
+        IReadOnlyCollection<string> crowded = CrowdedSet(Faces(1500, 120, 100, 80, 100, 120, 1500));
+        Assert.Equal(5, crowded.Count);
+        Assert.DoesNotContain("0|1500", crowded);
+        Assert.DoesNotContain("2020|3520", crowded);
+    }
+
     // Длинный размер рядом с плотным рядом тесным не становится.
     [Fact]
     public void LongNeighbourIsNotCrowded() => Assert.Equal(3, CrowdedOf(2000, 140, 120, 140, 2000));
