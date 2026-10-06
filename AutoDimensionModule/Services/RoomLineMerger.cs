@@ -594,12 +594,12 @@ internal static class RoomLineMerger
         return new Join(Measured(Build(pair, axis), walls, references), kind, string.Empty);
     }
 
-    // Последнее правило жадной: смотрим только новую линию склейки. Критически плотная (хоть один тесный размер) —
-    // склейки нет, в логе dense <тесных>. Линии пары не пересчитываются. Коллинеарная не проверяет.
+    // Последнее правило жадной: смотрим только новую линию склейки. Линии пары не пересчитываются. Коллинеарная не проверяет.
     private static Join DenseMiss(Join join)
-        => join.Line is DimLine joined && joined.Score!.Value.CrowdedCount is int crowded and > 0
-            ? Join.Miss("dense " + crowded)
-            : join;
+        => join.Line is DimLine joined && DenseWhy(joined.Score!.Value) is string why ? Join.Miss(why) : join;
+
+    // Счёт новой линии склейки: критически плотная (хоть один тесный размер) — причина отказа для лога, иначе null.
+    internal static string? DenseWhy(DimLineScore joined) => joined.IsCritical ? "dense " + joined.CrowdedCount : null;
 
     // Ось по одной из линий: рама, потом короткая. Сдвигаемая не переходит через стену, которая её перекрывает вдоль.
     // null — обе нельзя; crossed — первая стена между линиями, из-за которой отказала ось (для лога).

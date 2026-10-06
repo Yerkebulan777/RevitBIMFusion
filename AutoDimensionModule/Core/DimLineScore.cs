@@ -43,6 +43,9 @@ internal readonly record struct DimLineScore(
 
     public double Length => Ramp(LengthMm, ShortLengthMm, LongLengthMm);
 
+    // Линия критически плотная (DimensionReferenceDensity): жадная склейка такую склейку отбрасывает.
+    public bool IsCritical => DimensionReferenceDensity.IsCriticalCount(CrowdedCount);
+
     public double Total => Weight + Gap + Area + Center + Density + Length + Proximity + Rooms + Between;
 
     // int.MaxValue — стены по лучу нет.
@@ -105,7 +108,7 @@ internal readonly record struct DimLineScore(
         => Format(Total) + " (w" + Format(Weight) + " g" + Format(Gap) + " a" + Format(Area)
             + " c" + Format(Center) + " d" + Format(Density) + " l" + Format(Length) + " p" + Format(Proximity)
             + " r" + Format(Rooms) + " b" + Format(Between) + " densityStep " + DimensionReferenceDensity.FormatMm(DensityStepMm)
-            + (CrowdedCount > 0 ? " crowded " + CrowdedCount : "") + ")";
+            + (IsCritical ? " crowded " + CrowdedCount : "") + ")";
 
     internal static string Trace(int leftId, int rightId, string pass, DimLineScore left, DimLineScore right)
     {

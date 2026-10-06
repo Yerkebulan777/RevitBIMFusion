@@ -1,6 +1,6 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -22,7 +22,8 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         var alongMm = new double[faces.Count];
         for (int i = 0; i < faces.Count; i++)
         {
-            alongMm[i] = UnitManager.FootToMm((Center(faces[i].Corners) - origin).DotProduct(direction));
+            // Грань перпендикулярна линии: углы (у Grid — концы оси) на одном месте вдоль неё; положение — по центру углов.
+            alongMm[i] = UnitManager.FootToMm((VectorHelper.CalculateCentroid(faces[i].Corners) - origin).DotProduct(direction));
         }
 
         return line.WithScore(alongMm);
@@ -30,18 +31,6 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
 
     internal List<PlanLineDimensioner.PickedFace> Faces(DimLine line)
         => line.TryToLine(PlanDimensionSettings.CutZ) is Line geometry ? Faces(line, geometry) : [];
-
-    // Грань перпендикулярна линии: углы (у Grid — концы оси) на одном месте вдоль неё; положение — по центру углов.
-    private static XYZ Center(XYZ[] corners)
-    {
-        XYZ sum = XYZ.Zero;
-        foreach (XYZ corner in corners)
-        {
-            sum += corner;
-        }
-
-        return sum / corners.Length;
-    }
 
     private List<PlanLineDimensioner.PickedFace> Faces(DimLine line, Line geometry)
         => PlanLineDimensioner.CollectReferences(view, geometry, RoomLineDimensionIdCollector.CollectBoundElementIds(line), cache);

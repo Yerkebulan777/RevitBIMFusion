@@ -1,4 +1,5 @@
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Services;
 using RevitUtils.Helpers;
 using Xunit;
 
@@ -6,6 +7,9 @@ namespace AutoDimensionModule.Tests;
 
 public class DimensionReferenceDensityTests
 {
+    // Критический шаг S, как по умолчанию.
+    private const double S = 50;
+
     // Грани по длинам отрезков от 0.
     private static List<double> Faces(params double[] segmentsMm)
     {
@@ -23,13 +27,14 @@ public class DimensionReferenceDensityTests
     // Порог S = 50, как по умолчанию.
     private static int CrowdedOf(params double[] segmentsMm) => CrowdedAt(Faces(segmentsMm));
 
-    private static int CrowdedAt(IReadOnlyList<double> alongMm) => DimensionReferenceDensity.Measure(alongMm, 50).CrowdedCount;
+    private static int CrowdedAt(IReadOnlyList<double> alongMm) => DimensionReferenceDensity.Measure(alongMm, S).CrowdedCount;
 
     // Тесные и шаг одного расчёта при S = 50.
-    private static DimensionReferenceDensity.Profile ProfileOf(params double[] segmentsMm) => DimensionReferenceDensity.Measure(Faces(segmentsMm), 50);
+    private static DimensionReferenceDensity.Profile ProfileOf(params double[] segmentsMm) => DimensionReferenceDensity.Measure(Faces(segmentsMm), S);
 
-    // Правило 10 — то же, что в RoomLineMerger.DenseMiss: смотрим только новую линию склейки, тесный есть — склейки нет.
-    private static bool JoinTaken(double[] joined) => CrowdedAt(joined) == 0;
+    // Правило 10 — RoomLineMerger.DenseWhy по счёту новой линии склейки: null — склейка берётся, иначе причина отказа.
+    private static string? DenseWhy(double[] joinedAlongMm)
+        => RoomLineMerger.DenseWhy(DimLineScore.Of(1, 500, null, null, DimensionReferenceDensity.Measure(joinedAlongMm, S), 3000));
 
     private static double[] RoundTrip(double startMm, params double[] alongMm)
         => [.. alongMm.Select(mm => UnitManager.FootToMm(UnitManager.MmToFoot(startMm + mm)))];
@@ -63,8 +68,8 @@ public class DimensionReferenceDensityTests
     [InlineData(new[] { 300d, 300, 300 })]
     public void StepBelowCriticalMeansCrowded(double[] segmentsMm)
     {
-        DimensionReferenceDensity.Profile profile = DimensionReferenceDensity.Measure(Faces(segmentsMm), 50);
-        Assert.Equal(profile.StepMm < 50, profile.CrowdedCount > 0);
+        DimensionReferenceDensity.Profile profile = ProfileOf(segmentsMm);
+        Assert.Equal(profile.StepMm < S, profile.IsCritical);
     }
 
     // Два плотных участка, разделённые длинным: 40 и три по 100 — четыре тесных; 2000 не тесный.
@@ -101,30 +106,19 @@ public class DimensionReferenceDensityTests
         Assert.Equal(3, CrowdedAt(RoundTrip(startMm, 0, 150, 299, 449)));
     }
 
-    // 10 смотрит только новую линию: критически плотная — склейки нет, как бы ни были плотны линии пары.
-    // Общая стена в торце: верхняя 2000, 120, 100, 80 и нижняя 80, 100, 120, 2000 — по 3 тесных.
-    // Склейка 2000, 120, 100, 80, 100, 120, 2000 — 5 тесных: плотная, склейки нет.
-    [Fact]
-    public void JoinOfDenseLinesIsRefused()
-    {
-        double[] top = [0, 2000, 2120, 2220, 2300];
-        double[] bottom = [2220, 2300, 2400, 2520, 4520];
-        double[] joined = [0, 2000, 2120, 2220, 2300, 2400, 2520, 4520];
-        Assert.Equal((3, 3, 5), (CrowdedAt(top), CrowdedAt(bottom), CrowdedAt(joined)));
-        Assert.False(JoinTaken(joined));
-    }
-
-    // Две не плотные — 2000, 120, 100 и 80, 120, 2000 — дают склейку с рядом 120, 100, 80, 120 (среднее 105 < 200): плотная, склейки нет.
-    [Fact]
-    public void JoinBecomingDenseIsRefused()
-    {
-        double[] head = [0, 2000, 2120, 2220];
-        double[] tail = [2220, 2300, 2420, 4420];
-        double[] joined = [0, 2000, 2120, 2220, 2300, 2420, 4420];
-        Assert.Equal((0, 0), (CrowdedAt(head), CrowdedAt(tail)));
-        Assert.Equal(4, CrowdedAt(joined));
-        Assert.False(JoinTaken(joined));
-    }
+    // 10 смотрит только новую линию склейки: критически плотная — склейки нет, линии пары не читаются.
+    // Две плотные через общую стену: 2000, 120, 100, 80 и 80, 100, 120, 2000 (по 3 тесных) → склейка с 5 тесными, «нет».
+    // Две не плотные: 2000, 120, 100 и 80, 120, 2000 → ряд 120, 100, 80, 120 (среднее 105 < 200), «нет».
+    // Две не плотные: 900, 140, 140 и 140, 900 → три по 140, «нет»; 900, 140, 130 и 130, 120, 900 → 140, 130, 120, «нет».
+    // 900, 150, 150 и 150, 150, 900 → три по 150: среднее ровно 150 — не плотная, «да».
+    [Theory]
+    [InlineData(new[] { 0d, 2000, 2120, 2220, 2300, 2400, 2520, 4520 }, "dense 5")]
+    [InlineData(new[] { 0d, 2000, 2120, 2220, 2300, 2420, 4420 }, "dense 4")]
+    [InlineData(new[] { 0d, 900, 1040, 1180, 1320, 2220 }, "dense 3")]
+    [InlineData(new[] { 0d, 900, 1040, 1170, 1290, 2190 }, "dense 3")]
+    [InlineData(new[] { 0d, 900, 1050, 1200, 1350, 2250 }, null)]
+    public void GreedyJoinIsRefusedOnlyWhenJoinedLineIsCritical(double[] joinedAlongMm, string? why)
+        => Assert.Equal(why, DenseWhy(joinedAlongMm));
 
     // Место ряда на линии не важно: тот же плотный ряд один, в начале, в середине и в конце среди 1500 — те же тесные и шаг.
     // 120, 100, 80, 100, 120 (среднее 104 < 250) — тесные пять; 1500 рядом не тесные: шесть подряд в среднем 337 ≥ 300, семь — 503 ≥ 350.
@@ -167,7 +161,7 @@ public class DimensionReferenceDensityTests
                 {
                     double mean = segments.Skip(start).Take(n).Average();
                     step = Math.Min(step, mean / n);
-                    if (mean < n * 50)
+                    if (mean < n * S)
                     {
                         crowded.UnionWith(Enumerable.Range(start, n));
                     }
@@ -183,20 +177,6 @@ public class DimensionReferenceDensityTests
                 Assert.Fail(string.Join(", ", segments));
             }
         }
-    }
-
-    // До склейки обе не плотные — после склейки плотной быть не должна, иначе склейки нет.
-    // 900, 140, 140 и 140, 900 → три по 140: плотная, «нет».
-    // Общая стена в торце: 900, 140, 130 и 130, 120, 900 → 140, 130, 120: плотная, «нет».
-    // Общая стена в торце: 900, 150, 150 и 150, 150, 900 → три по 150: среднее ровно 150 — не плотная, «да».
-    [Theory]
-    [InlineData(new[] { 0d, 900, 1040, 1180 }, new[] { 1180d, 1320, 2220 }, new[] { 0d, 900, 1040, 1180, 1320, 2220 }, false)]
-    [InlineData(new[] { 0d, 900, 1040, 1170 }, new[] { 1040d, 1170, 1290, 2190 }, new[] { 0d, 900, 1040, 1170, 1290, 2190 }, false)]
-    [InlineData(new[] { 0d, 900, 1050, 1200 }, new[] { 1050d, 1200, 1350, 2250 }, new[] { 0d, 900, 1050, 1200, 1350, 2250 }, true)]
-    public void SparsePairMustStaySparse(double[] left, double[] right, double[] joined, bool taken)
-    {
-        Assert.Equal(0, CrowdedAt(left) + CrowdedAt(right));
-        Assert.Equal(taken, JoinTaken(joined));
     }
 
     // Порог из параметра: при S = 40 те же 149, 120, 149 (среднее 139 ≥ 120) уже не плотные.
@@ -254,7 +234,7 @@ public class DimensionReferenceDensityTests
     [InlineData(new[] { 1500d })]
     public void FewerThanTwoFacesGiveInfinity(double[] along)
     {
-        DimensionReferenceDensity.Profile profile = DimensionReferenceDensity.Measure(along, 50);
+        DimensionReferenceDensity.Profile profile = DimensionReferenceDensity.Measure(along, S);
         Assert.True(double.IsPositiveInfinity(profile.StepMm));
         Assert.Equal(0, profile.CrowdedCount);
     }

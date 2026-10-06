@@ -13,10 +13,7 @@ public class DimLineScoreTests
 
     // Граней нет: шаг ∞, тесных нет.
     private static DimLineScore Of(int wallGapMm = 500, double? minIsoFtSq = null, double? centerMm = null, double lengthMm = 3000)
-        => DimLineScore.Of(1, wallGapMm, minIsoFtSq, centerMm is double mm ? DimLineScore.CenterShare(mm) : null, Density([]), lengthMm);
-
-    private static DimensionReferenceDensity.Profile Density(IReadOnlyList<double> alongMm)
-        => DimensionReferenceDensity.Measure(alongMm, DimensionThresholds.CriticalDensityStepMm);
+        => DimLineScore.Of(1, wallGapMm, minIsoFtSq, centerMm is double mm ? DimLineScore.CenterShare(mm) : null, DimensionReferenceDensity.Measure([]), lengthMm);
 
     // Грани с шагом stepMm от startMm, count штук.
     private static IEnumerable<double> Row(double startMm, double stepMm, int count)
@@ -24,7 +21,7 @@ public class DimLineScoreTests
 
     // Шаг и тесные — из одних граней, как у DimLine.WithScore.
     private static DimLineScore OfFaces(IEnumerable<double> alongMm, double lengthMm)
-        => DimLineScore.Of(1, 500, null, null, Density([.. alongMm]), lengthMm);
+        => DimLineScore.Of(1, 500, null, null, DimensionReferenceDensity.Measure([.. alongMm]), lengthMm);
 
     [Theory]
     [InlineData((int)BoundaryWeight.Insulation, 1)]
