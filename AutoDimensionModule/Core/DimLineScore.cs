@@ -30,8 +30,8 @@ internal readonly record struct DimLineScore(
     private const double LongLengthMm = 5000;
     private const double BestPairGapMm = 15;
     private const double MaxPairGapMm = 1500;
-    private const double BestOwnWallMm = 300;
-    private const double MaxOwnWallMm = 3000;
+    private const double BestOwnWallMm = 150;
+    private const double MaxOwnWallMm = 1500;
     // Изопериметрическая площадь квадрата πS/4: 2,5 м² — 0, 25 м² — 1.
     private const double MinSquareM2 = 2.5;
     private const double MaxSquareM2 = 25;

@@ -149,15 +149,15 @@ public class DimLineScoreTests
         Assert.Equal(why, RoomLineMerger.ScoreMiss(score, minScore));
     }
 
-    // Среднее до своих параллельных стен: ≤ 300 мм — 1, ≥ 3000 мм — 0. Своих нет — 0,5.
+    // Среднее до своих параллельных стен: ≤ 150 мм — 1, ≥ 1500 мм — 0. Своих нет — 0,5.
     [Theory]
     [InlineData(null, 0.5)]
     [InlineData(0, 1)]
-    [InlineData(300, 1)]
-    [InlineData(1650, 0.5)]
+    [InlineData(150, 1)]
+    [InlineData(825, 0.5)]
+    [InlineData(1500, 0)]
     [InlineData(3000, 0)]
-    [InlineData(5000, 0)]
-    public void OwnWallIsOneUpTo300AndZeroAt3000(int? meanMm, double expected) =>
+    public void OwnWallIsOneUpTo150AndZeroAt1500(int? meanMm, double expected) =>
         Assert.Equal(expected, DimLineScore.OwnWallShare(meanMm), 9);
 
     // Нормали сдвига пары: в одну сторону — 1, встречные — 0.
