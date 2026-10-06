@@ -30,6 +30,18 @@ public sealed class LabelRoomStayTests
         Assert.Equal(1, constrained.Placements[0]!.OutOfRoom);
     }
 
+    // Ряд 1: позиция текста y = 1,5, центр рамки y = 2. Помещение — по центру рамки.
+    [Fact]
+    public void RoomIsCheckedAtTheTextFrameCenter()
+    {
+        LayoutLabel label = Short(0) with { StaysInRoom = point => point.Y > 1.8 && point.Y < 2.2 };
+        LabelLayoutResult result = Run([label]);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.Equal(0, result.Placements[0]!.OutOfRoom);
+        Assert.Equal(1, result.Placements[0]!.Row);
+        Assert.Equal(1, result.Placements[0]!.Side);
+    }
+
     [Fact]
     public void OppositeSideInsideBeatsSameSideOutside()
     {
@@ -40,7 +52,7 @@ public sealed class LabelRoomStayTests
         Assert.Equal(0, result.Placements[0]!.OutOfRoom);
     }
 
-    // Столбик «175»/«175»: колонка S1 внутри помещения, её ряд выше — снаружи. S2 ищет своё место в помещении, а не в столбик.
+    // Столбик над краевым «200»: ряд S2 внутри помещения, ряд S1 выше — снаружи. S1 ищет своё место в помещении, а не в столбик.
     [Fact]
     public void ColumnOutsideTheRoomYieldsToOwnSlotInside()
     {
@@ -52,8 +64,8 @@ public sealed class LabelRoomStayTests
             Chain(2, 2, 11.05, 0.7) with { StaysInRoom = Room },
             Chain(3, 3, 11.8, 0.8),
         ];
-        LabelLayoutResult unconstrained = Run([.. chain.Select(label => label with { StaysInRoom = null })]);
-        Assert.True(unconstrained.Placements[2]!.Row > unconstrained.Placements[1]!.Row);
+        LabelLayoutResult unconstrained = Run([.. chain.Select(label => label with { StaysInRoom = LayoutLabel.AnyPoint })]);
+        Assert.True(unconstrained.Placements[1]!.Row > unconstrained.Placements[2]!.Row);
         Assert.Equal(unconstrained.Placements[1]!.Side, unconstrained.Placements[2]!.Side);
 
         LabelLayoutResult result = Run(chain);

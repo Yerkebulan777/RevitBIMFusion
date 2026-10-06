@@ -16,6 +16,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
     private readonly Dictionary<ElementId, LabelMetrics> _types = [];
     private readonly Dictionary<string, PendingText> _byKey = [];
     private readonly Dictionary<LabelPoint, ElementId?> _roomAtPoint = [];
+    private bool? _hasRooms;
     private sealed record CreatedChain(Dimension Dimension, TextLayoutChainAxes Layout);
     private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, IReadOnlyList<LabelQuad> Obstacles, LabelCandidate Snapshot)
     {
@@ -245,7 +246,9 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
                 layoutSegments[index].Text.CharCount)
             {
                 TextOffset = metrics.TextOffset,
-                StaysInRoom = home is null ? null : point => RoomAt(document, point) == home,
+                StaysInRoom = home is not null ? point => RoomAt(document, point) == home
+                    : HasRooms(document) ? null
+                    : LayoutLabel.AnyPoint,
             };
             LabelCandidate snapshot = LabelCandidates.Default(label);
             var pending = new PendingText(dimension, segment, label, obstacles, snapshot) { Contour = snapshot.Frame };
@@ -253,6 +256,14 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             _byKey[snapshot.TextKey] = pending;
         }
     }
+
+    // В модели нет размещённых помещений — правила помещений не действуют.
+    private bool HasRooms(Document document) =>
+        _hasRooms ??= new FilteredElementCollector(document)
+            .OfCategory(BuiltInCategory.OST_Rooms)
+            .WhereElementIsNotElementType()
+            .OfType<SpatialElement>()
+            .Any(static room => room.Area > 0);
 
     private ElementId? RoomAt(Document document, LabelPoint point)
     {

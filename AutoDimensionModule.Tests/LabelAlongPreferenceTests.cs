@@ -184,10 +184,9 @@ public sealed class LabelAlongPreferenceTests
         Assert.Equal(groupAtEnd, placed.AlongShift > 0);
     }
 
-    // «2750» · «175» · «175» · «200» · край цепочки: средний «175» — к такому же «175» и встаёт с ним столбиком,
-    // хотя группа у края цепочки и «200» совпадает по числу символов.
+    // «2750» · «175» · «175» · «200» · край цепочки: по три символа и плотно — оба «175» встают столбиком над краевым «200».
     [Fact]
-    public void MiddleOfOddGroupStacksWithTheSameValueNeighborBeforeTheChainEdge()
+    public void SameCharGroupStacksOverTheChainEdge()
     {
         LayoutLabel[] chain =
         [
@@ -197,17 +196,23 @@ public sealed class LabelAlongPreferenceTests
             Label(3, 3, 11.8, 0.8) with { CharCount = 3 },
         ];
         LabelRole[] roles = LabelClassifier.Classify(chain);
-        Assert.Equal(AlongDirection.Negative, roles[2].AlongPreference);
-        Assert.True(roles[2].StackGroupId > 0);
+        Assert.Equal(AlongDirection.Positive, roles[1].AlongPreference);
+        Assert.Equal(AlongDirection.Positive, roles[2].AlongPreference);
+        Assert.True(roles[3].StackGroupId > 0);
         Assert.Equal(roles[1].StackGroupId, roles[2].StackGroupId);
-        Assert.Equal(0, roles[3].StackGroupId);
+        Assert.Equal(roles[2].StackGroupId, roles[3].StackGroupId);
 
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
-        LabelCandidate leader = result.Placements[1]!;
-        LabelCandidate stacked = result.Placements[2]!;
-        Assert.Equal(leader.Side, stacked.Side);
-        Assert.Equal(leader.Row + 1, stacked.Row);
+        LabelCandidate leader = result.Placements[3]!;
+        Assert.Equal(0, leader.Row);
+        for (int row = 1; row <= 2; row++)
+        {
+            LabelCandidate stacked = result.Placements[3 - row]!;
+            Assert.Equal(leader.Side, stacked.Side);
+            Assert.Equal(leader.AlongShift, stacked.AlongShift, 9);
+            Assert.Equal(row, stacked.Row);
+        }
     }
 
     private static LayoutLabel Label(int id, int sequence, double x, double length) =>

@@ -11,13 +11,12 @@ public sealed class LabelCandidatesPoolTests
     [InlineData("LineShort", 1)]
     [InlineData("LineShort", 2)]
     [InlineData("LineShort", 3)]
-    public void BuildDoesNotExceedCap(string kindName, int escapeValue)
+    public void BuildIsSortedByPreference(string kindName, int escapeValue)
     {
         LabelKind kind = kindName == "Fit" ? LabelKind.Fit : kindName == "RowShort" ? LabelKind.RowShort : LabelKind.LineShort;
         var escape = (AlongDirection)escapeValue;
         LayoutLabel label = Label(kind);
         IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(label, new LabelRole(kind, escape));
-        Assert.True(pool.Count <= LabelLayoutConfig.MaxCandidatesPerLabel);
         for (int i = 1; i < pool.Count; i++)
         {
             Assert.True(LabelCandidates.ComparePreference(pool[i - 1], pool[i]) <= 0);
@@ -36,6 +35,14 @@ public sealed class LabelCandidatesPoolTests
         LabelCandidate away = Assert.Single(pool, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 1 && candidate.AgainstPreferred == 1);
         Assert.Equal(towardPositive, toward.AlongShift > 0);
         Assert.True(LabelCandidates.ComparePreference(toward, away) < 0);
+    }
+
+    [Fact]
+    public void OppositeSideHasAllRows()
+    {
+        var role = new LabelRole(LabelKind.LineShort, AlongDirection.Both);
+        IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(Label(LabelKind.LineShort), role);
+        Assert.Equal(LabelLayoutConfig.MaxRows * LabelLayoutConfig.RaisedAlongSteps * 2, pool.Count(candidate => candidate.Side == -1));
     }
 
     [Fact]

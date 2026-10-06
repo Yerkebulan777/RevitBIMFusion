@@ -152,8 +152,7 @@ internal static class LabelBatchLayout
 
         var rejected = new List<XyBox>(8);
         batch.ObstacleRejected[i] = rejected;
-        IEnumerable<LabelCandidate> own = LabelCandidates.Enumerate(batch.Labels[i], batch.Roles[i], batch.Created[i])
-            .Take(LabelLayoutConfig.MaxCandidatesPerLabel);
+        IEnumerable<LabelCandidate> own = LabelCandidates.Enumerate(batch.Labels[i], batch.Roles[i], batch.Created[i]);
         foreach (LabelCandidate candidate in RoomFirst(ColumnCandidates(batch, i), own))
         {
             if (TryAccept(batch, i, candidate, placed, rejected))

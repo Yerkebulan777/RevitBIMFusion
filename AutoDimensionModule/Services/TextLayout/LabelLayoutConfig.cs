@@ -27,6 +27,12 @@ internal static class LabelLayoutConfig
     internal const double AlongPitchWidthFactor = 0.5;
     internal const double RowPitchHeightFactor = 1.5;
 
+    // Столбик — только при плотном тексте: засечки соседей ближе этой доли ширины рамки…
+    internal const double DenseSpacingWidthFactor = 0.5;
+
+    // …или оба с этим числом символов (двузначные) — при любом шаге.
+    internal const int DenseCharCount = 2;
+
     // Запас 0,05×TEXT_SIZE сверху и снизу глифа.
     internal const double ReferencePadFactor = 0.05;
     internal const double ReferenceHeightFactor = 1 + (2 * ReferencePadFactor);
@@ -43,7 +49,6 @@ internal static class LabelLayoutConfig
     internal const int MaxLineSteps = 2;
     internal const int MaxRows = 7;
     internal const int RaisedAlongSteps = 5;
-    internal const int MaxCandidatesPerLabel = 96;
 
     internal static double DefaultAlongPitch(double proxyWidth) => proxyWidth * AlongPitchWidthFactor;
 

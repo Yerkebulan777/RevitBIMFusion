@@ -46,7 +46,6 @@ public sealed class LabelLayoutAuditTests
     {
         LayoutLabel label = Short(0, 0, 0);
         IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(label, new LabelRole(LabelKind.LineShort, AlongDirection.Both));
-        Assert.True(pool.Count <= LabelLayoutConfig.MaxCandidatesPerLabel);
         Assert.Contains(pool, candidate => candidate.AlongShift < 0 && candidate.Row == 0);
         Assert.Contains(pool, candidate => candidate.AlongShift > 0 && candidate.Row == 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side > 0);
@@ -73,7 +72,6 @@ public sealed class LabelLayoutAuditTests
         Assert.Equal(1, result.UnresolvedCount);
         Assert.Equal(LabelRejectReason.ObstacleBlocked, Assert.Single(result.Plans).RejectReason);
         Assert.NotEmpty(Assert.Single(result.Plans).RejectedBoxes ?? []);
-        Assert.True(result.CandidateCount <= 1 + LabelLayoutConfig.MaxCandidatesPerLabel);
     }
 
     private static LayoutLabel Fit(int id, double x) =>

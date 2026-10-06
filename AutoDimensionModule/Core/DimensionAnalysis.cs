@@ -96,9 +96,9 @@ internal static class DimensionAnalysis
     // ponytail: постоянный порог; если данные покажут ложные пары — брать зазор до стены между линиями.
     internal const double AdjacentPerpMm = 2000;
 
-    // Раскладка тяжёлая: подпись отклонила 1/6 предела перебора LabelLayoutConfig.MaxCandidatesPerLabel.
-    // ponytail: постоянная доля; подстроить по отчётам, если таблица счёта пустая или шумная.
-    internal const int HeavyCollisions = LabelLayoutConfig.MaxCandidatesPerLabel / 6;
+    // Раскладка тяжёлая: подпись отклонила столько мест.
+    // ponytail: постоянный порог; подстроить по отчётам, если таблица счёта пустая или шумная.
+    internal const int HeavyCollisions = 16;
 
     // sin 0,1° — допуск параллельности Revit.
     private const double ParallelSin = 0.00175;

@@ -62,6 +62,30 @@ public sealed class LabelClassifierTests
         Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Positive), roles[4]);
     }
 
+    // Вне помещения: группа не делится пополам — оба к ближнему (первому) концу; одиночный — к ближнему концу,
+    // а не к более длинному соседу; край цепочки на линии — наружу, как в помещении.
+    [Fact]
+    public void RoomlessShortsPreferTheNearerChainEnd()
+    {
+        LayoutLabel[] chain =
+        [
+            Label(0, sequence: 0, length: 1) with { StaysInRoom = null },
+            Label(1, sequence: 1, length: 10),
+            Label(2, sequence: 2, length: 1) with { StaysInRoom = null },
+            Label(3, sequence: 3, length: 1) with { StaysInRoom = null },
+            Label(4, sequence: 4, length: 10),
+            Label(5, sequence: 5, length: 10),
+            Label(6, sequence: 6, length: 20),
+            Label(7, sequence: 7, length: 1) with { StaysInRoom = null },
+            Label(8, sequence: 8, length: 10),
+        ];
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Negative), roles[0]);
+        Assert.Equal(AlongDirection.Negative, roles[2].Preferred);
+        Assert.Equal(AlongDirection.Negative, roles[3].Preferred);
+        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Both, AlongDirection.Positive), roles[7]);
+    }
+
     private static LayoutLabel Label(int id, double length, double width = 3, int sequence = 0, double x = double.NaN) =>
         Label(id, chainId: 0, sequence, length, width, x);
 

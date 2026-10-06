@@ -31,7 +31,7 @@ internal static class LabelCandidates
     }
 
     internal static IReadOnlyList<LabelCandidate> Build(LayoutLabel label, LabelRole role) =>
-        [.. Enumerate(label, role, created: null).Take(LabelLayoutConfig.MaxCandidatesPerLabel)];
+        [.. Enumerate(label, role, created: null)];
 
     internal static IEnumerable<LabelCandidate> Enumerate(LayoutLabel label, LabelRole role, Dictionary<string, LabelCandidate>? created)
     {
@@ -167,8 +167,12 @@ internal static class LabelCandidates
             Key(slot.Side, slot.Row, slot.Step, alongShift));
     }
 
+    // Помещение проверяется по центру рамки текста, не по точке на линии.
     private static int OutOfRoom(LayoutLabel label, LabelPoint position) =>
-        label.StaysInRoom is { } stays && !stays(position) ? 1 : 0;
+        label.StaysInRoom is { } stays && !stays(FrameCenter(label, position)) ? 1 : 0;
+
+    private static LabelPoint FrameCenter(LayoutLabel label, LabelPoint position) =>
+        position + (label.Along.Perp * (label.TextOffset - label.BottomOffset + (label.Height / 2)));
 
     private static int AgainstPreferred(int sign, AlongDirection preferred)
     {
@@ -207,9 +211,8 @@ internal static class LabelCandidates
 
     private static LabelCandidate Create(LayoutLabel label, string textKey, LabelPoint position, int row, int step, int side, int sign = 0, AlongDirection preferred = AlongDirection.None, int outOfRoom = 0)
     {
-        var up = new LabelPoint(-label.Along.Y, label.Along.X);
         Shelf(label, position, out LabelPoint elbow, out LabelPoint end);
-        var center = position + (up * (label.TextOffset - label.BottomOffset + (label.Height / 2)));
+        var center = FrameCenter(label, position);
         var frame = new LabelQuad(center, label.Along, label.Width / 2, label.Height / 2);
         var displacement = position - label.DefaultPosition;
         var alongShift = displacement.Dot(label.Along);

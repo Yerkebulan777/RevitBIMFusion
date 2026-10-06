@@ -112,7 +112,7 @@
 - `HasLeader` (Revit 2020+) — экземпляр. У цепочки (`NumberOfSegments > 1`) setter бросает: свойство не вызываем. На одиночном размере после `DIM_LEADER = 1` ставим `HasLeader = true`. В Revit 2019 свойства нет.
 - Пока выноска на типе выключена, Revit возвращает off-line `TextPosition` на линию.
 - Во время Apply прочие параметры типа не меняются. Перед каждым off-line сегментом повторяется `DIM_LEADER = 1`: ядро может сбросить флаг.
-- Create и Apply — отдельные TX внутри `TransactionGroup`. Поиск между ними, без открытой TX и без `Document.Regenerate`. Потолок слотов — `LabelLayoutConfig.MaxCandidatesPerLabel`. Сбой записи откатывает группу. Неразрешимые остаются на штатной позиции. `Succeeded` — только `AppliedValidated` всех целей.
+- Create и Apply — отдельные TX внутри `TransactionGroup`. Поиск между ними, без открытой TX и без `Document.Regenerate`. Сбой записи откатывает группу. Неразрешимые остаются на штатной позиции. `Succeeded` — только `AppliedValidated` всех целей.
 
 Порядок записи: `DIM_LEADER = 1` → `HasLeader = true`, если сегментов ≤ 1 и не Revit 2019 → `TextPosition`.
 

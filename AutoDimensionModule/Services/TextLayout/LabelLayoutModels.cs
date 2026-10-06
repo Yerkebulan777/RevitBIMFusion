@@ -10,6 +10,9 @@ internal readonly record struct LabelPoint(double X, double Y)
     internal double Length => Math.Sqrt((X * X) + (Y * Y));
 
     internal double Dot(LabelPoint other) => (X * other.X) + (Y * other.Y);
+
+    // Поворот на +90°.
+    internal LabelPoint Perp => new(-Y, X);
     public static LabelPoint operator +(LabelPoint left, LabelPoint right) => new(left.X + right.X, left.Y + right.Y);
     public static LabelPoint operator -(LabelPoint left, LabelPoint right) => new(left.X - right.X, left.Y - right.Y);
     public static LabelPoint operator *(LabelPoint point, double scale) => new(point.X * scale, point.Y * scale);
@@ -18,7 +21,7 @@ internal readonly record struct LabelPoint(double X, double Y)
 // Axis — ось ширины, Up — верх глифа. AABB только для индекса; занятость — SAT.
 internal readonly record struct LabelQuad(LabelPoint Center, LabelPoint Axis, double HalfWidth, double HalfHeight)
 {
-    internal LabelPoint Up => new(-Axis.Y, Axis.X);
+    internal LabelPoint Up => Axis.Perp;
 
     internal XyBox Bounds
     {
@@ -68,7 +71,12 @@ internal readonly record struct LabelRole(LabelKind Kind, AlongDirection Directi
 internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Length, LabelPoint Origin, LabelPoint DefaultPosition, LabelPoint Along, LabelPoint Normal, double Width, double Height, double BottomOffset = 0, string ChainKey = "", int CharCount = 0)
 {
     internal double TextOffset { get; init; }
-    internal Func<LabelPoint, bool>? StaysInRoom { get; init; }
+    // Точка в помещении размера. AnyPoint — помещения не учитываются; null — центр сегмента вне помещения.
+    internal Func<LabelPoint, bool>? StaysInRoom { get; init; } = AnyPoint;
+
+    internal bool Roomless => StaysInRoom is null;
+
+    internal static readonly Func<LabelPoint, bool> AnyPoint = static _ => true;
 
     // Pitch — по рамке; Override > 0 — только для тестов с нештатным шагом.
     internal double RowPitchOverride { get; init; }

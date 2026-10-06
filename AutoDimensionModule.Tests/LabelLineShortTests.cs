@@ -50,7 +50,8 @@ public sealed class LabelLineShortTests
     [Fact]
     public void ChainEndRaisesInsideTheRoomBeforeLeavingItAlong()
     {
-        LayoutLabel end = Short(1, 0.7, 1) with { StaysInRoom = point => point.X > 0.7 && point.Y > 0.1 };
+        // Центр рамки на линии — y = 0,5 (снаружи), в ряду 1 — y = 2 (внутри).
+        LayoutLabel end = Short(1, 0.7, 1) with { StaysInRoom = point => point.X > 0.7 && point.Y > 1 };
         LabelLayoutResult result = Run([Short(0, 0, 0), end]);
         Assert.Equal(0, result.UnresolvedCount);
         Assert.True(result.Placements[1]!.Row >= 1);
