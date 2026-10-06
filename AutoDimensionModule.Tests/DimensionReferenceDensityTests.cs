@@ -6,7 +6,7 @@ namespace AutoDimensionModule.Tests;
 public class DimensionReferenceDensityTests
 {
     // Грани по длинам отрезков от 0.
-    private static double StepOf(params double[] segmentsMm)
+    private static List<double> Faces(params double[] segmentsMm)
     {
         var along = new List<double> { 0 };
         foreach (double segment in segmentsMm)
@@ -14,8 +14,62 @@ public class DimensionReferenceDensityTests
             along.Add(along[^1] + segment);
         }
 
-        return DimensionReferenceDensity.StepMm(along);
+        return along;
     }
+
+    private static double StepOf(params double[] segmentsMm) => DimensionReferenceDensity.StepMm(Faces(segmentsMm));
+
+    // Порог S = 50, как по умолчанию.
+    private static int CrowdedOf(params double[] segmentsMm) => DimensionReferenceDensity.Measure(Faces(segmentsMm), 50).CrowdedCount;
+
+    // Плотный ряд — n размеров подряд, каждый короче n · 50: один < 50, два < 100, три < 150, четыре < 200, пять < 250.
+    // Ровно на границе — не плотный. Тесные — размеры плотных рядов.
+    [Theory]
+    [InlineData(new[] { 2000d, 49, 2000 }, 1)]
+    [InlineData(new[] { 2000d, 50, 2000 }, 0)]
+    [InlineData(new[] { 2000d, 99, 99, 2000 }, 2)]
+    [InlineData(new[] { 2000d, 100, 100, 2000 }, 0)]
+    [InlineData(new[] { 2000d, 149, 120, 149, 2000 }, 3)]
+    [InlineData(new[] { 2000d, 150, 120, 150, 2000 }, 0)]
+    [InlineData(new[] { 2000d, 150, 150, 150, 2000 }, 0)]
+    [InlineData(new[] { 2000d, 199, 199, 199, 199, 2000 }, 4)]
+    [InlineData(new[] { 2000d, 249, 249, 249, 249, 249, 2000 }, 5)]
+    [InlineData(new[] { 2000d, 250, 250, 250, 250, 250, 2000 }, 0)]
+    public void RowIsDenseOnlyBelowNTimesCriticalStep(double[] segmentsMm, int crowded) =>
+        Assert.Equal(crowded, CrowdedOf(segmentsMm));
+
+    // Шаг < S ⇔ есть тесные: оба из одного расчёта.
+    [Theory]
+    [InlineData(new[] { 2000d, 149, 120, 149, 2000 })]
+    [InlineData(new[] { 2000d, 150, 120, 150, 2000 })]
+    [InlineData(new[] { 40d })]
+    [InlineData(new[] { 300d, 300, 300 })]
+    public void StepBelowCriticalMeansCrowded(double[] segmentsMm)
+    {
+        DimensionReferenceDensity.Profile profile = DimensionReferenceDensity.Measure(Faces(segmentsMm), 50);
+        Assert.Equal(profile.StepMm < 50, profile.CrowdedCount > 0);
+    }
+
+    // Перекрытые плотные ряды — каждый размер один раз: 120, 100, 80 и 100, 80, 100, 120 дают пять тесных, не семь.
+    [Fact]
+    public void OverlappingRowsCountEachDimensionOnce() => Assert.Equal(5, CrowdedOf(900, 120, 100, 80, 100, 120, 900));
+
+    // Два плотных участка, разделённые длинным: 40 и три по 100 — четыре тесных; 900 не тесный.
+    [Fact]
+    public void SeparateDenseRowsAdd() => Assert.Equal(4, CrowdedOf(40, 900, 100, 100, 100, 900));
+
+    // Длинный размер рядом с плотным рядом тесным не становится.
+    [Fact]
+    public void LongNeighbourIsNotCrowded() => Assert.Equal(3, CrowdedOf(2000, 140, 120, 140, 2000));
+
+    // Восемь по 240 мм: каждое окно из пяти плотное — тесные все восемь.
+    [Fact]
+    public void SlidingRowsCoverWholeDenseStretch() => Assert.Equal(8, CrowdedOf(240, 240, 240, 240, 240, 240, 240, 240));
+
+    // Порог из параметра: при S = 40 те же 149, 120, 149 уже не плотные.
+    [Fact]
+    public void CrowdedFollowsCriticalStep() =>
+        Assert.Equal(0, DimensionReferenceDensity.Measure(Faces(2000, 149, 120, 149, 2000), 40).CrowdedCount);
 
     // Ряд из трёх — самый длинный / 3: 140 / 3.
     [Fact]
@@ -52,13 +106,21 @@ public class DimensionReferenceDensityTests
             DimensionReferenceDensity.StepMm([5200, 10000, 0, 5300, 5100, 5000]));
 
     [Fact]
-    public void CoincidentFacesAreZeroSegments() => Assert.Equal(0, DimensionReferenceDensity.StepMm([0, 0, 0, 0]));
+    public void CoincidentFacesAreZeroSegments()
+    {
+        Assert.Equal(0, DimensionReferenceDensity.StepMm([0, 0, 0, 0]));
+        Assert.Equal(3, DimensionReferenceDensity.Measure([0, 0, 0, 0], 50).CrowdedCount);
+    }
 
     [Theory]
     [InlineData(new double[0])]
     [InlineData(new[] { 1500d })]
-    public void FewerThanTwoFacesGiveInfinity(double[] along) =>
-        Assert.True(double.IsPositiveInfinity(DimensionReferenceDensity.StepMm(along)));
+    public void FewerThanTwoFacesGiveInfinity(double[] along)
+    {
+        DimensionReferenceDensity.Profile profile = DimensionReferenceDensity.Measure(along, 50);
+        Assert.True(double.IsPositiveInfinity(profile.StepMm));
+        Assert.Equal(0, profile.CrowdedCount);
+    }
 
     [Fact]
     public void FormatMmIsWholeMmOrInfinity()

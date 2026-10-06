@@ -179,13 +179,15 @@ internal sealed record DimLine(
     // referenceAlongMm — положения вдоль линии граней, которые уйдут в NewDimension. Площадь и центр — по всем помещениям линии.
     internal DimLine WithScore(IReadOnlyList<double> referenceAlongMm)
     {
+        DimensionReferenceDensity.Profile density = DimensionReferenceDensity.Measure(referenceAlongMm);
         DimLineScore score = DimLineScore.Of(
             WeightShare ?? DimLineScore.WeightShare(Weight),
             ScoreGapMm,
             Rooms.Count == 0 ? null : Rooms.Min(static room => room.IsoperimetricAreaFtSq),
             Rooms.Count == 0 ? null : Rooms.Min(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
-            DimensionReferenceDensity.StepMm(referenceAlongMm),
-            UnitManager.FootToWholeMm(Length));
+            density.StepMm,
+            UnitManager.FootToWholeMm(Length),
+            density.CrowdedCount);
         return this with { Score = score };
     }
 

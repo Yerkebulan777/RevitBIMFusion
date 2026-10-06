@@ -570,8 +570,8 @@ internal static class RoomLineMerger
                 DimensionThresholds.CollinearGapMm);
 
     // Встречные: нормаль в сторону большего WallAxisGapMm до любой стены, равенство — нормаль рамы.
-    // Последнее правило жадной: шаг плотности склейки не меньше JoinDensityBoundMm — склейка не становится критической
-    // и не плотнее худшей из пары. Общая стена в торце даёт склейке меньше граней, чем у пары. Коллинеарная его не проверяет.
+    // Последнее правило жадной: тесных размеров у склейки не больше, чем у пары вместе (DimLineScore.WorsensDensity).
+    // Коллинеарная его не проверяет.
     private static Join TryBuildAwayFromWall(
         MergeFrame pair,
         IReadOnlyList<RoomHoleGridReach.Axis> walls,
@@ -606,10 +606,10 @@ internal static class RoomLineMerger
         }
 
         DimLine joined = Measured(Build(pair, axis), walls, references);
-        double stepMm = joined.Score!.Value.DensityStepMm;
-        double boundMm = DimLineScore.JoinDensityBoundMm(pair.Frame.Score, pair.Item.Score);
-        return rejectDense && stepMm < boundMm
-            ? Join.Miss("dense " + DimensionReferenceDensity.FormatMm(stepMm) + "<" + DimensionReferenceDensity.FormatMm(boundMm))
+        DimLineScore score = joined.Score!.Value;
+        return rejectDense && DimLineScore.WorsensDensity(score, pair.Frame.Score, pair.Item.Score)
+            ? Join.Miss("dense " + score.CrowdedCount + ">"
+                + ((pair.Frame.Score?.CrowdedCount ?? 0) + (pair.Item.Score?.CrowdedCount ?? 0)))
             : new Join(joined, kind, string.Empty);
     }
 
