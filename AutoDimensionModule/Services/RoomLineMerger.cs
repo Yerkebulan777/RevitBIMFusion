@@ -70,7 +70,7 @@ internal static class RoomLineMerger
             MergeEnvelopeFt,
             (left, right) => TryJoin(left, right, walls, own),
             (join, left, right) => DenseMiss(Measure(join, walls, references), left, right, references),
-            (left, right, built) => DenseWhy(references.Density(built), ParentCritical(left), ParentCritical(right)) is null,
+            (left, right, built) => DensePairWhy(built, left, right, references) is null,
             walls,
             DimLineStyles.CrossMerge);
         return [.. merged, .. invisible.Select(line => line.WithWallAxisGap(walls))];
@@ -621,11 +621,30 @@ internal static class RoomLineMerger
     // Критическая плотность склейки — отказ, только если её не было ни у одной линии пары.
     // Уже была у одной — те же тесные склейка не создаёт, пара берётся.
     private static Join DenseMiss(Join join, DimLine left, DimLine right, DimensionReferenceCounter references)
-        => join.Line is DimLine joined && DenseWhy(references.Density(joined), ParentCritical(left), ParentCritical(right)) is string why
+        => join.Line is DimLine joined && DensePairWhy(joined, left, right, references) is string why
             ? Join.Miss(why)
             : join;
 
-    private static bool ParentCritical(DimLine line) => line.Score!.Value.IsCritical;
+    // Порог S пары: нормали встречные — строже (OpposedShiftDensityStepMm), иначе обычный. Не ниже обычного.
+    internal static double DenseStepMm(DimLine left, DimLine right)
+        => left.ShiftOpposes(right)
+            ? Math.Max(DimensionThresholds.OpposedShiftDensityStepMm, DimensionThresholds.CriticalDensityStepMm)
+            : DimensionThresholds.CriticalDensityStepMm;
+
+    // Склейка и обе родительские линии мерятся одним порогом пары: при строгом S линия, плотная по нему, уже была плотной.
+    private static string? DensePairWhy(DimLine joined, DimLine left, DimLine right, DimensionReferenceCounter references)
+    {
+        double stepMm = DenseStepMm(left, right);
+        DimensionReferenceDensity.Profile profile = references.Density(joined, stepMm);
+        return profile.IsCritical
+            ? DenseWhy(profile, ParentCritical(left, stepMm, references), ParentCritical(right, stepMm, references))
+            : null;
+    }
+
+    // Счёт линии считан обычным S; строгий S плотнее обычного, поэтому критическая по обычному — критическая и по нему.
+    private static bool ParentCritical(DimLine line, double stepMm, DimensionReferenceCounter references)
+        => line.Score!.Value.IsCritical
+            || (stepMm > DimensionThresholds.CriticalDensityStepMm && references.Density(line, stepMm).IsCritical);
 
     // Отказ и охват читают одну плотность граней.
     internal static string? DenseWhy(DimensionReferenceDensity.Profile joined, bool leftCritical, bool rightCritical)

@@ -269,6 +269,29 @@ public class DimensionReferenceDensityTests
         Assert.Equal([1, 4, 7, 2, 5, 3, 6], order);
     }
 
+    // Правило 10: встречные нормали сдвига — порог плотности строже, в одну сторону — обычный.
+    [Fact]
+    public void OpposedShiftPairUsesStricterDensityStep()
+    {
+        DimLine up = new(XYZ.BasisX, XYZ.BasisY, 0, 1, 0, []);
+        DimLine alsoUp = new(XYZ.BasisX, XYZ.BasisY, 2, 3, 0, []);
+        DimLine down = new(XYZ.BasisX, -XYZ.BasisY, 2, 3, 0, []);
+
+        Assert.Equal(DimensionThresholds.CriticalDensityStepMm, RoomLineMerger.DenseStepMm(up, alsoUp));
+        Assert.Equal(DimensionThresholds.OpposedShiftDensityStepMm, RoomLineMerger.DenseStepMm(up, down));
+        Assert.True(DimensionThresholds.OpposedShiftDensityStepMm > DimensionThresholds.CriticalDensityStepMm);
+    }
+
+    // 900, 120, 120, 900: два по 120 в среднем 120 ≥ 2 · 50 — при S = 50 не плотный, при строгом S = 100 (120 < 2 · 100) плотный.
+    [Fact]
+    public void StricterStepCatchesRowThatDefaultStepAllows()
+    {
+        List<double> faces = Faces(900, 120, 120, 900);
+
+        Assert.Equal(0, DimensionReferenceDensity.Measure(faces, S).CrowdedCount);
+        Assert.Equal(2, DimensionReferenceDensity.Measure(faces, DimensionThresholds.OpposedShiftDensityStepMm).CrowdedCount);
+    }
+
     private static DimLine Queued(int trace, double stepMm, params double[] isoFtSq)
     {
         RoomRef[] rooms = [.. isoFtSq.Select((area, i) => new RoomRef(new ElementId(i + 1), area, XYZ.Zero))];

@@ -146,6 +146,9 @@ internal static class DimensionThresholds
     // 10: склейка критически плотная (тесных > 0) — отказ, только если ни одна линия пары ещё не была. Уже плотная — не в счёт.
     // 09 порог не режет. Тот же расчёт с 3 · S — средняя: коэффициент плотности DimLineScore 1.
     public static double CriticalDensityStepMm { get; set; } = 50.0;
+    // 10: тот же расчёт плотности для пары, у которой нормали сдвига встречные (не в одну сторону): порог S строже, размеры не должны становиться непонятными.
+    // Меньше CriticalDensityStepMm не действует: порог пары — не ниже обычного.
+    public static double OpposedShiftDensityStepMm { get; set; } = 100.0;
     // 11: |Δperp| вложенной. Нормали сдвига любые. Разный вес — порог вдвое.
     public static double WinnerNestedMaxPerpMm { get; set; } = 1500.0;
 
