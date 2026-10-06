@@ -1,5 +1,6 @@
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using AutoDimensionModule.Services;
 using RevitUtils.Helpers;
 using Xunit;
 
@@ -134,6 +135,15 @@ public class DimLineScoreTests
         Assert.Equal(1, paired.Shift);
         Assert.Equal(Base.Total + 3.5, paired.Total, 9);
     }
+
+    // Правило пары 09/10: общий счёт склейки меньше MergeMinScore (3) — пары нет, ровно порог берётся.
+    [Theory]
+    [InlineData(2.99, "score 2.99<3")]
+    [InlineData(0, "score 0<3")]
+    [InlineData(3, null)]
+    [InlineData(7.5, null)]
+    public void MergeScoreBelowMinimumIsRefused(double total, string? why) =>
+        Assert.Equal(why, RoomLineMerger.ScoreMiss(total));
 
     // Нормали сдвига пары: в одну сторону — 1, встречные — 0.
     [Theory]

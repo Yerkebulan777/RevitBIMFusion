@@ -84,6 +84,7 @@ internal static class RoomLineMerger
     // pair — правила пары и оси, склейка без замеров; finish — замеры и счёт склейки (у жадной ещё плотность).
     // admits — без замеров: возьмёт ли finish эту склейку; по нему считается охват (Reach), счёт там не нужен.
     // Плотность: склейка критически плотная — отказ, только если ни одна линия пары ещё не была. Уже плотная — её тесные не в счёт.
+    // Счёт: общий счёт склейки меньше MergeMinScore — отказ (ScoreMiss), у обоих проходов; в options попадают только прошедшие.
     // Лог: у каждой головы — выбор и другие допустимые склейки. Отказ стены — в строке, затем каждый perp/along с номером линии.
     private static List<DimLine> Greedy(
         IEnumerable<DimLine> scored,
@@ -124,12 +125,15 @@ internal static class RoomLineMerger
                 Join join = finish(pair(lines[head], lines[candidate]), lines[head], lines[candidate]);
                 if (join.Line is DimLine joined)
                 {
-                    options.Add(new JoinOption(
-                        candidate,
-                        joined,
-                        join.Kind,
-                        0,
-                        PairScore(lines[head], lines[candidate], joined, walls).Score!.Value));
+                    DimLineScore decision = PairScore(lines[head], lines[candidate], joined, walls).Score!.Value;
+                    if (ScoreMiss(decision.Total) is string scoreMiss)
+                    {
+                        misses.Add("#" + lines[candidate].TraceId + " " + scoreMiss);
+                    }
+                    else
+                    {
+                        options.Add(new JoinOption(candidate, joined, join.Kind, 0, decision));
+                    }
                 }
                 else if (join.Why.Length > 0)
                 {
@@ -183,6 +187,13 @@ internal static class RoomLineMerger
         => scored
             .OrderByDescending(static line => line.Rooms.Count == 0 ? 0 : line.Rooms.Min(static room => room.IsoperimetricAreaFtSq))
             .ThenByDescending(static line => line.Score!.Value.DensityStepMm);
+
+    // Последнее правило пары, общее для 09 и 10: общий счёт склейки (сумма DimLineScore пары, с близостью, помещениями, стеной между и нормалями)
+    // меньше MergeMinScore — пары нет. Ровно порог берётся. Охват (Reach) счёт не мерит: он считает соседей, уже прошедших это правило.
+    internal static string? ScoreMiss(double total)
+        => total < DimensionThresholds.MergeMinScore
+            ? "score " + total.ToString("0.##", CultureInfo.InvariantCulture) + "<" + DimensionThresholds.MergeMinScore.ToString("0.##", CultureInfo.InvariantCulture)
+            : null;
 
     // Line — склейка со счётом, Kind — её вид для лога: nest (вложение), join (продолжение), merge (слияние).
     // null — пара не склеилась, Why — первое нарушенное правило с числами в мм. Пусто — не параллельны: это не пара, в лог не идёт.
