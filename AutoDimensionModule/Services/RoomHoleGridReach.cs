@@ -200,9 +200,10 @@ internal static class RoomHoleGridReach
     internal static bool WithinWallAxis(double perpDistance) =>
         WithinWallAxis(perpDistance, DimensionThresholds.ParallelWallAxisMaxMm);
 
-    // Сдвигаемая линия и параллельная стена вдоль её прежнего отрезка. Линия на месте не проверяется.
-    // От стены — можно, даже ближе порога. К стене: уже ближе порога — не ближе своего прежнего зазора, иначе не ближе порога. Зазор соседней не в счёт.
-    // Через ось стены — полный порог. Ровно порог и ровно прежний зазор не запрещают. null — ось можно.
+    // Сдвигаемая линия и параллельная стена вдоль её прежнего отрезка. Обе линии пары на месте — не проверяется.
+    // От стены — можно. К стене: граница — ближайший прежний зазор пары с той же стороны > 0 (и на месте), но не больше порога.
+    // Уже ближе порога — новая ось не ближе этого зазора; иначе не ближе порога. На оси стены prior не ослабляет порог.
+    // Через ось стены сдвинутой линией — полный порог. Ровно порог и ровно прежний зазор не запрещают. null — ось можно.
     // BoundMm — нарушенная граница. frame и item — прежние отрезки в базисе axis. Сторона нормали на ответ не влияет.
     internal readonly record struct ParallelWallBlock(Axis Wall, double Gap, int BoundMm);
 
@@ -238,9 +239,7 @@ internal static class RoomHoleGridReach
             }
 
             (double wallMin, double wallMax) = WallAlong(axis, wall);
-            int boundMm = Math.Max(
-                frameMoved ? MovedLineBoundMm(axis, frame, wallMin, wallMax, wallPerp, limitBound) : 0,
-                itemMoved ? MovedLineBoundMm(axis, item, wallMin, wallMax, wallPerp, limitBound) : 0);
+            int boundMm = PairWallBoundMm(axis, frame, item, frameMoved, itemMoved, wallMin, wallMax, wallPerp, limitBound);
             if (gapMm < boundMm)
             {
                 blocking = new ParallelWallBlock(wall, gap, boundMm);
@@ -338,22 +337,54 @@ internal static class RoomHoleGridReach
     private static bool Moved(RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line)
         => UnitManager.FootToWholeMm(Math.Abs(axis.PerpOffset - line.PerpOffset)) > 0;
 
-    // 0 — стена не перекрывает отрезок линии вдоль хотя бы на целый мм.
-    private static int MovedLineBoundMm(
-        RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line, double wallMin, double wallMax, double wallPerp, int limitBound)
+    // 0 — стена не перекрывает ни одну линию пары вдоль. Сдвинутая через ось стены — полный порог.
+    // Иначе min(порог, ближайший прежний зазор пары с той же стороны > 0); линия на месте тоже задаёт зазор.
+    // Prior 0 (на оси стены) порог не ослабляет. Ноль знака — не крест (уход с оси / посадка на ось).
+    private static int PairWallBoundMm(
+        RoomLineCornerJoin.AxisSpan axis,
+        RoomLineCornerJoin.AxisSpan frame,
+        RoomLineCornerJoin.AxisSpan item,
+        bool frameMoved,
+        bool itemMoved,
+        double wallMin,
+        double wallMax,
+        double wallPerp,
+        int limitBound)
     {
-        if (!OverlapsAlong(line, wallMin, wallMax))
+        int? closestPriorMm = null;
+        for (int i = 0; i < 2; i++)
         {
-            return 0;
+            RoomLineCornerJoin.AxisSpan line = i == 0 ? frame : item;
+            bool moved = i == 0 ? frameMoved : itemMoved;
+            if (!OverlapsAlong(line, wallMin, wallMax))
+            {
+                continue;
+            }
+
+            double priorOffset = line.PerpOffset - wallPerp;
+            double newOffset = axis.PerpOffset - wallPerp;
+            int priorSign = Math.Sign(priorOffset);
+            int newSign = Math.Sign(newOffset);
+            if (priorSign != 0 && newSign != 0 && priorSign != newSign)
+            {
+                if (moved)
+                {
+                    return limitBound;
+                }
+
+                continue;
+            }
+
+            int priorMm = (int)UnitManager.FootToWholeMm(Math.Abs(priorOffset));
+            if (priorMm == 0 || (closestPriorMm is int have && priorMm >= have))
+            {
+                continue;
+            }
+
+            closestPriorMm = priorMm;
         }
 
-        double priorOffset = line.PerpOffset - wallPerp;
-        if (Math.Sign(priorOffset) != Math.Sign(axis.PerpOffset - wallPerp))
-        {
-            return limitBound;
-        }
-
-        return Math.Min((int)UnitManager.FootToWholeMm(Math.Abs(priorOffset)), limitBound);
+        return closestPriorMm is int prior ? Math.Min(prior, limitBound) : 0;
     }
 
     // Отрезок оси стены вдоль line.Direction, концы по возрастанию.

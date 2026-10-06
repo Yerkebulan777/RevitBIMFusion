@@ -629,10 +629,11 @@ public class RoomHoleGridReachTests
     }
 
     [Fact]
-    public void MovingCloserThanOwnGapIsBlockedEvenInsideTheLimit()
+    public void MovingCloserThanPairPriorIsBlockedEvenInsideTheLimit()
     {
+        // Обе были в 200 мм — к стене до 100 мм нельзя: ближе прежнего зазора пары.
         RoomHoleGridReach.ParallelWallBlock? block = RoomHoleGridReach.BlockingParallelWall(
-            Span(0, 3000, 100), Span(0, 3000, 200), Span(0, 3000, 100), [ParallelWall(0)], 500);
+            Span(0, 3000, 100), Span(0, 3000, 200), Span(0, 3000, 200), [ParallelWall(0)], 500);
 
         Assert.Equal(7, block?.Wall.HostId);
         Assert.Equal(200, block?.BoundMm);
@@ -640,24 +641,46 @@ public class RoomHoleGridReachTests
     }
 
     [Fact]
-    public void OtherLineCloserGapDoesNotLetMovedLineApproach()
+    public void PartnerAlreadyAtNewGapAllowsMovedLineInsideTheLimit()
     {
+        // Сосед уже в 300 мм (< 500), стена перекрывает обе; сдвиг на его ось не ближе — можно.
+        Assert.Null(RoomHoleGridReach.BlockingParallelWall(
+            Span(0, 5000, 0), Span(0, 3000, 600), Span(3000, 5000, 0), [LongParallelWall(-300)], 500));
+    }
+
+    [Fact]
+    public void PartnerAlreadyCloserDoesNotAllowCloserThanThatGap()
+    {
+        // Сосед в 300 мм; новая ось в 200 мм — ближе прежнего зазора пары.
         RoomHoleGridReach.ParallelWallBlock? block = RoomHoleGridReach.BlockingParallelWall(
-            Span(0, 5000, 0), Span(0, 3000, 600), Span(3000, 5000, 0), [ParallelWall(-300)], 500);
+            Span(0, 5000, -100), Span(0, 3000, 600), Span(3000, 5000, 0), [LongParallelWall(-300)], 500);
+
+        Assert.Equal(7, block?.Wall.HostId);
+        Assert.Equal(300, block?.BoundMm);
+        Assert.Equal(200, UnitManager.FootToWholeMm(block!.Value.Gap));
+    }
+
+    [Fact]
+    public void PartnerOnWallAxisDoesNotZeroTheLimit()
+    {
+        // Сосед на оси стены (prior 0) порог не ослабляет — к стене до 100 мм нельзя.
+        RoomHoleGridReach.ParallelWallBlock? block = RoomHoleGridReach.BlockingParallelWall(
+            Span(0, 5000, 100), Span(0, 3000, 600), Span(3000, 5000, 0), [LongParallelWall(0)], 500);
 
         Assert.Equal(7, block?.Wall.HostId);
         Assert.Equal(500, block?.BoundMm);
-        Assert.Equal(300, UnitManager.FootToWholeMm(block!.Value.Gap));
+        Assert.Equal(100, UnitManager.FootToWholeMm(block!.Value.Gap));
     }
 
     [Fact]
     public void WallLongerThanLineStillBlocks()
     {
+        // Обе уходили с 600 мм — длинная стена не отменяет порог.
         var wall = new RoomHoleGridReach.Axis(
             new XYZ(UnitManager.MmToFoot(-5000), UnitManager.MmToFoot(-300), 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(13000), 0, 9);
 
         RoomHoleGridReach.ParallelWallBlock? block = RoomHoleGridReach.BlockingParallelWall(
-            Span(0, 3000, 0), Span(0, 3000, 600), Span(0, 3000, 0), [wall], 500);
+            Span(0, 3000, 0), Span(0, 3000, 600), Span(0, 3000, 600), [wall], 500);
 
         Assert.Equal(9, block?.Wall.HostId);
         Assert.Equal(500, block?.BoundMm);
@@ -773,6 +796,14 @@ public class RoomHoleGridReachTests
             new XYZ(UnitManager.MmToFoot(500), UnitManager.MmToFoot(perpMm), 0),
             new XYZ(1, 0, 0),
             UnitManager.MmToFoot(2000),
+            0,
+            7);
+
+    private static RoomHoleGridReach.Axis LongParallelWall(double perpMm) =>
+        new(
+            new XYZ(UnitManager.MmToFoot(-1000), UnitManager.MmToFoot(perpMm), 0),
+            new XYZ(1, 0, 0),
+            UnitManager.MmToFoot(8000),
             0,
             7);
 
