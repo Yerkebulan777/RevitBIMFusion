@@ -14,10 +14,10 @@ internal static class RoomLineMerger
         DimensionThresholds.CollinearGapMm,
         DimensionThresholds.MaxMergePerpMm));
 
-    // 09: тот же охват по своему поперечному порогу.
+    // 09: охват по большему из двух поперечных порогов, иначе пара в одну сторону не попадёт в кандидаты.
     private static double LongMergeEnvelopeFt => UnitManager.MmToFoot(Math.Max(
         DimensionThresholds.CollinearGapMm,
-        DimensionThresholds.CollinearMergePerpMm));
+        Math.Max(DimensionThresholds.CollinearMergePerpMm, DimensionThresholds.CollinearMergeSameShiftPerpMm)));
 
     public static List<DimLine> MergeInsideRoom(
         IReadOnlyList<DimLine> roomLines,
@@ -33,8 +33,8 @@ internal static class RoomLineMerger
         return localMerged;
     }
 
-    // 09: только коллинеарные, обе не короче порога. Нормали сдвига любые.
-    // Ось и стены — как у жадной. Плотность не режет: ни вход, ни склейку. Короткие и Invisible в проход не входят.
+    // 09: только коллинеарные, длина не режет. Нормали в одну сторону — поперечный порог шире.
+    // Ось и стены — как у жадной. Плотность не режет: ни вход, ни склейку. Invisible в проход не входит.
     public static List<DimLine> MergeLong(
         IReadOnlyList<DimLine> rawLines,
         IReadOnlyList<RoomHoleGridReach.Axis> walls,
@@ -43,26 +43,12 @@ internal static class RoomLineMerger
     {
         ILookup<long, RoomHoleGridReach.Axis> own = ownWalls.ToLookup(static wall => wall.HostId);
         (List<DimLine> visible, List<DimLine> invisible) = SeparateInvisible(rawLines);
-        var pass = new List<DimLine>();
-        var rest = new List<DimLine>();
-        foreach (DimLine line in visible)
-        {
-            if (UnitManager.FootToWholeMm(line.Length) < DimensionThresholds.CollinearMergeMinLengthMm)
-            {
-                rest.Add(line);
-                continue;
-            }
-
-            pass.Add(references.Scored(line.WithWallAxisGap(walls)));
-        }
-
         List<DimLine> merged = Greedy(
-            pass,
+            visible.Select(line => references.Scored(line.WithWallAxisGap(walls))),
             LongMergeEnvelopeFt,
             (left, right) => TryMergeLong(left, right, walls, own, references),
             walls,
             DimLineStyles.LongMerge);
-        merged.AddRange(rest);
         merged.AddRange(invisible);
         return merged;
     }
@@ -501,7 +487,8 @@ internal static class RoomLineMerger
         }, walls, references: null);
     }
 
-    // Свой жадный проход. Поперёк только CollinearMergePerpMm: вес, общее помещение и порог жадной не читаются. Плотность не режет. Стены — как у жадной.
+    // Свой жадный проход. Поперёк — CollinearMergePerpMm, нормали в одну сторону — CollinearMergeSameShiftPerpMm.
+    // Вес, общее помещение и порог жадной не читаются. Плотность не режет. Стены — как у жадной.
     private static Join TryMergeLong(
         DimLine left,
         DimLine right,
@@ -515,7 +502,10 @@ internal static class RoomLineMerger
             return Join.Miss(string.Empty);
         }
 
-        return GapMiss(pair, DimensionThresholds.CollinearMergePerpMm) is string miss
+        double perpMm = pair.Frame.ShiftNormal.DotProduct(pair.Item.ShiftNormal) > 0
+            ? DimensionThresholds.CollinearMergeSameShiftPerpMm
+            : DimensionThresholds.CollinearMergePerpMm;
+        return GapMiss(pair, perpMm) is string miss
             ? Join.Miss(miss)
             : TryJoin(pair, walls, own, references, weightPerp: false);
     }

@@ -137,10 +137,10 @@ internal static class DimensionThresholds
 
     // Выбор победителя: |разность сумм DimLineScore| меньше порога — ничья, остаются обе. В логе tie.
     public static double DimLineScoreTieShare { get; set; } = 0.05;
-    // 09: |Δperp| коллинеарной склейки. Ровно порог берётся. Вес и общее помещение не расширяют.
+    // 09: |Δperp| коллинеарной склейки, нормали сдвига не в одну сторону. Ровно порог берётся. Вес и общее помещение не расширяют.
     public static double CollinearMergePerpMm { get; set; } = 300.0;
-    // 09: коллинеарная склейка. Короче порога линия не склеивается, равная берётся.
-    public static double CollinearMergeMinLengthMm { get; set; } = 1500.0;
+    // 09: |Δperp|, когда нормали сдвига в одну сторону. Иначе CollinearMergePerpMm.
+    public static double CollinearMergeSameShiftPerpMm { get; set; } = 500.0;
 
     // Критический шаг плотности S: n ≤ 5 размеров подряд, каждый короче n · S (один < S, два < 2S, три < 3S, …) — линия плотная.
     // Ровно n · S (три по 150 мм) — не плотная. 10 склеивает и плотные, если тесных размеров (в плотных рядах) у склейки
