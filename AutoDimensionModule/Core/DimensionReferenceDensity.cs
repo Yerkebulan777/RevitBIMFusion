@@ -3,55 +3,60 @@ using System.Globalization;
 namespace AutoDimensionModule.Core;
 
 // Плотность ряда размеров. Размер — отрезок между соседними гранями NewDimension (сегмент будущей цепочки).
-// Плотный ряд: n = 1…MaxDimensionsInRow размеров подряд, каждый короче n · S (один < S, два < 2S, три < 3S, …).
-// Ровно n · S — не плотный: три по 150 мм при S = 50.
-// Шаг — для каждого ряда самый длинный / n, наименьший по линии: шаг < S ⇔ есть плотный ряд.
+// Ряд растёт от каждого размера: n = 1, 2, … MaxDimensionsInRow размеров подряд.
+// Плотный ряд — средняя длина короче n · S (один < S, два в среднем < 2S, три < 3S, …, семь < 7S):
+// 150, 100, 150 — среднее 133 < 150, плотный. Ровно n · S — не плотный: три по 150 мм при S = 50.
+// Длинный размер входит в ряд и поднимает среднее: 40, 1000, 100, 100, 100 — 268, ряд из пяти не плотный.
+// Шаг — для каждого ряда среднее / n, наименьший по линии: шаг < S ⇔ есть плотный ряд.
 // Тесные — размеры, попавшие хоть в один плотный ряд: столько подписей не помещается. Каждый считается один раз.
+// Тесных больше нуля — линия критически плотная: жадная склейка (10) такую склейку отбрасывает.
 // Длина линии и редкие участки не влияют; больше MaxDimensionsInRow размеров подряд не считается.
 internal static class DimensionReferenceDensity
 {
-    private const int MaxDimensionsInRow = 5;
+    internal const int MaxDimensionsInRow = 7;
 
-    // Key — одна и та же грань у разных линий (у грани Revit — хост и центр, DimensionReferenceCounter).
-    internal readonly record struct Face(double AlongMm, string Key);
-
-    // Crowded — ключи тесных размеров: пара ключей граней, порядок граней не важен.
-    internal readonly record struct Profile(double StepMm, IReadOnlyCollection<string> Crowded)
+    // CrowdedCount — тесные размеры линии. IsCritical — линия критически плотная: тесные есть ⇔ StepMm < S.
+    internal readonly record struct Profile(double StepMm, int CrowdedCount)
     {
-        public int CrowdedCount => Crowded.Count;
+        public bool IsCritical => IsCriticalCount(CrowdedCount);
     }
 
-    // Порядок любой. Совпавшие грани — размер нулевой длины.
+    // Единственное определение «критически плотная» по числу тесных: Profile и DimLineScore.
+    internal static bool IsCriticalCount(int crowdedCount) => crowdedCount > 0;
+
+    // alongMm — положения граней вдоль линии, порядок любой. Совпавшие грани — размер нулевой длины.
     // Размер — целые мм, как его показывает Revit: футы дают 149,9999… и 150,0001… для стены 150 мм.
     // Меньше двух граней — шаг +∞, тесных нет.
-    internal static Profile Measure(IReadOnlyList<Face> faces, double criticalStepMm)
+    internal static Profile Measure(IReadOnlyList<double> alongMm, double criticalStepMm)
     {
-        var crowded = new HashSet<string>(StringComparer.Ordinal);
-        if (faces.Count < 2)
+        if (alongMm.Count < 2)
         {
-            return new Profile(double.PositiveInfinity, crowded);
+            return new Profile(double.PositiveInfinity, 0);
         }
 
-        Face[] sorted = [.. faces];
-        Array.Sort(sorted, static (a, b) => a.AlongMm.CompareTo(b.AlongMm));
+        double[] sorted = [.. alongMm];
+        Array.Sort(sorted);
         int segments = sorted.Length - 1;
         var sizes = new double[segments];
         for (int i = 0; i < segments; i++)
         {
-            sizes[i] = Math.Round(sorted[i + 1].AlongMm - sorted[i].AlongMm, MidpointRounding.AwayFromZero);
+            sizes[i] = Math.Round(sorted[i + 1] - sorted[i], MidpointRounding.AwayFromZero);
         }
 
         double step = double.PositiveInfinity;
-        // Последний уже записанный тесный: ряды с большим началом не пишут его ещё раз.
+        int crowded = 0;
+        // Последний уже посчитанный тесный: ряды с большим началом не считают его ещё раз.
         int countedTo = -1;
         for (int start = 0; start < segments; start++)
         {
-            double longest = 0;
+            double total = 0;
             int denseTo = -1;
             for (int end = start; end < Math.Min(segments, start + MaxDimensionsInRow); end++)
             {
-                longest = Math.Max(longest, sizes[end]);
-                double rowStep = longest / (end - start + 1);
+                total += sizes[end];
+                int count = end - start + 1;
+                // Среднее / n < S — средняя длина < n · S.
+                double rowStep = total / (count * count);
                 step = Math.Min(step, rowStep);
                 if (rowStep < criticalStepMm)
                 {
@@ -60,44 +65,18 @@ internal static class DimensionReferenceDensity
             }
 
             // Ряд start…denseTo плотный целиком: тесные в нём все, новые — после countedTo.
-            for (int i = Math.Max(start, countedTo + 1); i <= denseTo; i++)
-            {
-                crowded.Add(SegmentKey(sorted[i].Key, sorted[i + 1].Key));
-            }
-
+            crowded += Math.Max(0, denseTo - Math.Max(start, countedTo + 1) + 1);
             countedTo = Math.Max(countedTo, denseTo);
         }
 
         return new Profile(step, crowded);
     }
 
-    internal static Profile Measure(IReadOnlyList<Face> faces) => Measure(faces, DimensionThresholds.CriticalDensityStepMm);
+    internal static Profile Measure(IReadOnlyList<double> alongMm) => Measure(alongMm, DimensionThresholds.CriticalDensityStepMm);
 
-    // Без граней Revit: ключ грани — её положение вдоль линии.
-    internal static Profile Measure(IReadOnlyList<double> alongMm, double criticalStepMm)
-        => Measure([.. alongMm.Select(static along => new Face(along, along.ToString("R", CultureInfo.InvariantCulture)))], criticalStepMm);
-
-    internal static double StepMm(IReadOnlyList<double> alongMm) => Measure(alongMm, DimensionThresholds.CriticalDensityStepMm).StepMm;
-
-    // 10: склейка хуже пары, если тесных у неё больше, чем разных тесных у пары. Общий тесный размер пары — один раз:
-    // сумма посчитала бы его дважды и пропустила бы новые тесные. pairCrowded — разных тесных у пары, для лога.
-    internal static bool Worsens(
-        IReadOnlyCollection<string> joined,
-        IReadOnlyCollection<string> left,
-        IReadOnlyCollection<string> right,
-        out int pairCrowded)
-    {
-        var pair = new HashSet<string>(left, StringComparer.Ordinal);
-        pair.UnionWith(right);
-        pairCrowded = pair.Count;
-        return joined.Count > pairCrowded;
-    }
+    internal static double StepMm(IReadOnlyList<double> alongMm) => Measure(alongMm).StepMm;
 
     // Лог и отчёт: целые мм, размеров нет — ∞.
     internal static string FormatMm(double stepMm)
         => double.IsPositiveInfinity(stepMm) ? "∞" : stepMm.ToString("0", CultureInfo.InvariantCulture);
-
-    // Линия склейки может идти в обратную сторону: пара ключей не зависит от порядка граней.
-    private static string SegmentKey(string first, string second)
-        => string.CompareOrdinal(first, second) <= 0 ? first + "|" + second : second + "|" + first;
 }
