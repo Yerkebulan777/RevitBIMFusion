@@ -144,7 +144,7 @@ internal static class DimensionThresholds
 
     // Критический шаг плотности S: ряд размеров подряд со средней длиной короче n · S — плотный (правило — DimensionReferenceDensity).
     // 10: склейка критически плотная (тесных > 0) — отказ, только если ни одна линия пары ещё не была. Уже плотная — не в счёт.
-    // 09 порог не режет. Тот же расчёт с 3 · S — средняя: коэффициент плотности DimLineScore 1.
+    // 09 порог не режет. Коэффициент плотности DimLineScore: критическая — 0, иначе 1.
     public static double CriticalDensityStepMm { get; set; } = 50.0;
     // 11: |Δperp| вложенной. Нормали сдвига любые. Разный вес — порог вдвое.
     public static double WinnerNestedMaxPerpMm { get; set; } = 1500.0;

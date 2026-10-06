@@ -35,12 +35,8 @@ internal readonly record struct DimLineScore(
     // Помещений нет — середина шкалы площади. Центр — 0.
     private const double NoRooms = 0.5;
 
-    // Шаг плотности: S = CriticalDensityStepMm и меньше — 0, средний 3S и больше — 1. Критический — строго меньше S.
-    // Средняя — тот же расчёт с 3S: у n подряд средняя длина не меньше n · 3S.
-    public double Density => Ramp(
-        DensityStepMm,
-        DimensionThresholds.CriticalDensityStepMm,
-        DimensionThresholds.CriticalDensityStepMm * 3);
+    // Шаг плотности: только 0 или 1. Критический (строго меньше S = CriticalDensityStepMm, тесные есть) — 0, иначе 1. Промежуточных значений нет.
+    public double Density => DensityStepMm < DimensionThresholds.CriticalDensityStepMm ? 0 : 1;
 
     public double Length => Ramp(LengthMm, ShortLengthMm, LongLengthMm);
 

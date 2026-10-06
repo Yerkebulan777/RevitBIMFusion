@@ -59,16 +59,17 @@ public class DimLineScoreTests
         Assert.Equal(0, Of(centerMm: 7000).Center);
     }
 
-    // Шаг плотности: 50 мм и меньше — 0, 150 мм (3 · 50) и больше — 1, между — линейно.
+    // Шаг плотности: только 0 или 1. Меньше 50 мм (критический, тесные есть) — 0, 50 мм и больше — 1, без промежуточных значений.
     // Грани: три размера по 3 · шаг — шаг ровно такой; ∞ — граней нет. Меньше 50 — плотная, тесных три.
     [Theory]
     [InlineData(double.PositiveInfinity, 1)]
     [InlineData(400, 1)]
     [InlineData(150, 1)]
-    [InlineData(100, 0.5)]
-    [InlineData(50, 0)]
+    [InlineData(100, 1)]
+    [InlineData(50, 1)]
+    [InlineData(49, 0)]
     [InlineData(10, 0)]
-    public void DensityIsOneFromMediumAndZeroAtCritical(double densityStepMm, double expected)
+    public void DensityIsZeroOnlyWhenCritical(double densityStepMm, double expected)
     {
         DimLineScore score = double.IsPositiveInfinity(densityStepMm) ? Of() : OfFaces(Row(0, 3 * densityStepMm, 4), 9 * densityStepMm);
         Assert.Equal(densityStepMm, score.DensityStepMm);
@@ -85,13 +86,13 @@ public class DimLineScoreTests
         Assert.Equal(0, score.Density, 9);
     }
 
-    // Три размера по 300 мм (шаг 100, d = 0,5) — одни и между длинными по 5 м: длинные размеры шаг не меняют.
+    // Три размера по 300 мм (шаг 100, d = 1) — одни и между длинными по 5 м: длинные размеры шаг не меняют.
     [Fact]
     public void LongTailsDoNotChangeDensity()
     {
         DimLineScore alone = OfFaces(Row(0, 300, 4), 900);
         DimLineScore tails = OfFaces(Row(0, 300, 4).Prepend(-5000).Append(5900), 10900);
-        Assert.Equal(0.5, alone.Density, 9);
+        Assert.Equal(1, alone.Density, 9);
         Assert.Equal(alone.Density, tails.Density, 9);
     }
 
