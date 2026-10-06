@@ -67,7 +67,7 @@ public class DimensionReferenceDensityTests
     public void StepBelowCriticalMeansCrowded(double[] segmentsMm)
     {
         DimensionReferenceDensity.Profile profile = ProfileOf(segmentsMm);
-        Assert.Equal(profile.StepMm < S, profile.IsCritical);
+        Assert.Equal(profile.StepMm < S, profile.CrowdedCount > 0);
     }
 
     // Два плотных участка, разделённые длинным: 40 и три по 100 — четыре тесных; 2000 не тесный.

@@ -41,7 +41,7 @@ internal readonly record struct DimLineScore(
     public double Length => Ramp(LengthMm, ShortLengthMm, LongLengthMm);
 
     // Линия критически плотная (DimensionReferenceDensity): коэффициент плотности d = 0.
-    public bool IsCritical => DimensionReferenceDensity.IsCriticalCount(CrowdedCount);
+    public bool IsCritical => CrowdedCount > 0;
 
     public double Total => Weight + Gap + Area + Center + Density + Length + Proximity + Rooms + Between + Shift;
 

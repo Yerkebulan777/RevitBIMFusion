@@ -15,15 +15,8 @@ internal static class DimensionReferenceDensity
 {
     internal const int MaxDimensionsInRow = 7;
 
-    // CrowdedCount — тесные размеры линии.
-    // IsCritical — линия критически плотная: тесные есть ⇔ StepMm < S.
-    internal readonly record struct Profile(double StepMm, int CrowdedCount)
-    {
-        public bool IsCritical => IsCriticalCount(CrowdedCount);
-    }
-
-    // Единственное определение «критически плотная» по числу тесных: Profile и DimLineScore.
-    internal static bool IsCriticalCount(int crowdedCount) => crowdedCount > 0;
+    // CrowdedCount — тесные размеры линии; больше нуля — линия критически плотная (DimLineScore.IsCritical).
+    internal readonly record struct Profile(double StepMm, int CrowdedCount);
 
     // alongMm — положения граней вдоль линии, порядок любой. Совпавшие грани — размер нулевой длины.
     // Размер — целые мм, как его показывает Revit: футы дают 149,9999… и 150,0001… для стены 150 мм.
