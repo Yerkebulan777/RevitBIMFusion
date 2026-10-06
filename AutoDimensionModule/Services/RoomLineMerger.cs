@@ -70,8 +70,8 @@ internal static class RoomLineMerger
             visible.Select(line => references.Scored(line.WithWallAxisGap(walls))),
             MergeEnvelopeFt,
             (left, right) => TryJoin(left, right, walls, own),
-            (join, left, right) => DenseMiss(Measure(join, walls, references), left, right, references),
-            (left, right, built) => DenseWhy(references.Density(built), ParentCritical(left), ParentCritical(right)) is null,
+            (join, _, _) => Measure(join, walls, references),
+            static (_, _, _) => true,
             walls,
             DimLineStyles.CrossMerge,
             DimensionThresholds.MergeMinScore);
@@ -82,10 +82,9 @@ internal static class RoomLineMerger
     // Голова пробует всех соседей и берёт склейку с большим охватом —
     // сколько других её допустимых соседей склейка ещё возьмёт; так склейка не отрезает соседей, которых голова взяла бы сама.
     // Равный охват — больший DimLineScore. Склейка встаёт в конец очереди. Нет пары — линия остаётся, её ещё может взять другая.
-    // Плотные входят в проход наравне. Плотность склейки — в finish жадной (DenseMiss); у коллинеарной её нет.
-    // pair — правила пары и оси, склейка без замеров; finish — замеры и счёт склейки (у жадной ещё плотность).
+    // Плотные входят в проход наравне; плотность — коэффициент d счёта (0 или 1), отдельного отказа нет.
+    // pair — правила пары и оси, склейка без замеров; finish — замеры и счёт склейки.
     // admits — без замеров: возьмёт ли finish эту склейку; по нему считается охват (Reach), счёт там не нужен.
-    // Плотность: склейка критически плотная — отказ, только если ни одна линия пары ещё не была. Уже плотная — её тесные не в счёт.
     // Счёт: общий счёт склейки меньше minScore — отказ (ScoreMiss); у 09 порога нет. В options попадают только прошедшие.
     // Лог: у каждой головы — выбор и другие допустимые склейки. Отказ стены — в строке, затем каждый perp/along с номером линии.
     private static List<DimLine> Greedy(
@@ -554,7 +553,7 @@ internal static class RoomLineMerger
     // Стены — BlockingParallelWall и OwnWallMaxMm. Вдоль: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение,
     // стык без перекрытия — продолжение, перекрытие с большим выступом — слияние. Поперечный сдвиг — AxisPerp.
     // На одной оси положение то же. Правила оси (стены) — у этой оси. Первое нарушенное — в Why.
-    // Склейка без замеров: замеры и счёт — Measure, плотность — DenseMiss после.
+    // Склейка без замеров: замеры и счёт — Measure; общий счёт пары — ScoreMiss в проходе.
     private static Join TryJoin(
         DimLine left,
         DimLine right,
@@ -634,20 +633,6 @@ internal static class RoomLineMerger
     // Замеры и счёт склейки: ось стены, зазоры, DimLineScore.
     private static Join Measure(Join join, IReadOnlyList<RoomHoleGridReach.Axis> walls, DimensionReferenceCounter references)
         => join.Line is DimLine built ? join with { Line = Measured(built, walls, references) } : join;
-
-    // Последнее правило жадной. Коллинеарная не проверяет.
-    // Критическая плотность склейки — отказ, только если её не было ни у одной линии пары.
-    // Уже была у одной — те же тесные склейка не создаёт, пара берётся.
-    private static Join DenseMiss(Join join, DimLine left, DimLine right, DimensionReferenceCounter references)
-        => join.Line is DimLine joined && DenseWhy(references.Density(joined), ParentCritical(left), ParentCritical(right)) is string why
-            ? Join.Miss(why)
-            : join;
-
-    private static bool ParentCritical(DimLine line) => line.Score!.Value.IsCritical;
-
-    // Отказ и охват читают одну плотность граней.
-    internal static string? DenseWhy(DimensionReferenceDensity.Profile joined, bool leftCritical, bool rightCritical)
-        => joined.IsCritical && !leftCritical && !rightCritical ? "dense " + joined.Rows : null;
 
     // Ось по одной из линий: сначала дальняя по нормали рамы, потом другая. Стена между осями запрещает запасную ось, расстояние не важно.
     // null — обе нельзя; crossed — первая стена между линиями, из-за которой отказала ось (для лога).

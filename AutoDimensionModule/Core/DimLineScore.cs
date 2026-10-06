@@ -35,12 +35,12 @@ internal readonly record struct DimLineScore(
     // Помещений нет — середина шкалы площади. Центр — 0.
     private const double NoRooms = 0.5;
 
-    // Плотность граней: только 0 или 1, тот же расчёт, что у жадной склейки. Критически плотная (IsCritical — тесные размеры есть) — 0, иначе 1.
+    // Плотность граней: только 0 или 1. Критически плотная (IsCritical — тесные размеры есть) — 0, иначе 1.
     public double Density => IsCritical ? 0 : 1;
 
     public double Length => Ramp(LengthMm, ShortLengthMm, LongLengthMm);
 
-    // Линия критически плотная (DimensionReferenceDensity). Жадная склейка отбрасывает результат, который стал таким, хотя ни одна линия пары ещё не была.
+    // Линия критически плотная (DimensionReferenceDensity): коэффициент плотности d = 0.
     public bool IsCritical => DimensionReferenceDensity.IsCriticalCount(CrowdedCount);
 
     public double Total => Weight + Gap + Area + Center + Density + Length + Proximity + Rooms + Between + Shift;

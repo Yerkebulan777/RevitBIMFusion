@@ -12,9 +12,6 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
     // Плотность — по положениям граней вдоль линии, не по их числу.
     internal DimLine Scored(DimLine line) => line.WithScore(AlongMm(line));
 
-    // Только плотность, без счёта: грани зависят от оси и Id линии, не от зазоров до стен.
-    internal DimensionReferenceDensity.Profile Density(DimLine line) => DimensionReferenceDensity.Measure(AlongMm(line));
-
     // Положения граней вдоль линии, мм. Линии нет — граней нет.
     private double[] AlongMm(DimLine line)
     {

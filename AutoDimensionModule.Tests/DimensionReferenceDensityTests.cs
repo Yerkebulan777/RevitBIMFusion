@@ -34,11 +34,6 @@ public class DimensionReferenceDensityTests
     // Тесные и шаг одного расчёта при S = 50.
     private static DimensionReferenceDensity.Profile ProfileOf(params double[] segmentsMm) => DimensionReferenceDensity.Measure(Faces(segmentsMm), S);
 
-    // Правило 10 — RoomLineMerger.DenseWhy: null — склейка берётся, иначе причина отказа.
-    // Отказ, только если склейка критически плотная, а ни одна линия пары ещё не была.
-    private static string? DenseWhy(double[] joinedAlongMm, bool leftCritical, bool rightCritical)
-        => RoomLineMerger.DenseWhy(DimensionReferenceDensity.Measure(joinedAlongMm, S), leftCritical, rightCritical);
-
     private static double[] RoundTrip(double startMm, params double[] alongMm)
         => [.. alongMm.Select(mm => UnitManager.FootToMm(UnitManager.MmToFoot(startMm + mm)))];
 
@@ -108,24 +103,6 @@ public class DimensionReferenceDensityTests
         Assert.Equal(0, CrowdedAt(RoundTrip(startMm, 0, 150, 300, 450)));
         Assert.Equal(3, CrowdedAt(RoundTrip(startMm, 0, 150, 299, 449)));
     }
-
-    // 10 отбрасывает склейку, только если критическая плотность появилась у неё.
-    // Уже была у линии пары — не в счёт: две плотные (по 3 тесных) → склейка с 5, «да»; плотная и редкая → 4 тесных, «да».
-    // Две не плотные: 2000, 120, 100 и 80, 120, 2000 → ряд 120, 100, 80, 120, «нет», dense (120, 100, 80, 120).
-    // Два сплошных ряда через длинный: 40 и 100, 100, 100 → dense (40) (100, 100, 100).
-    // Две не плотные: 900, 140, 140 и 140, 900 → три по 140, «нет»; 900, 140, 130 и 130, 120, 900 → 140, 130, 120, «нет».
-    // 900, 150, 150 и 150, 150, 900 → три по 150: среднее ровно 150 — не плотная, «да».
-    [Theory]
-    [InlineData(new[] { 0d, 2000, 2120, 2220, 2300, 2400, 2520, 4520 }, true, true, null)]
-    [InlineData(new[] { 0d, 2000, 2120, 2220, 2300, 2400, 2520, 4520 }, true, false, null)]
-    [InlineData(new[] { 0d, 2000, 2120, 2220, 2300, 2420, 4420 }, true, false, null)]
-    [InlineData(new[] { 0d, 2000, 2120, 2220, 2300, 2420, 4420 }, false, false, "dense (120, 100, 80, 120)")]
-    [InlineData(new[] { 0d, 40, 2040, 2140, 2240, 2340 }, false, false, "dense (40) (100, 100, 100)")]
-    [InlineData(new[] { 0d, 900, 1040, 1180, 1320, 2220 }, false, false, "dense (140, 140, 140)")]
-    [InlineData(new[] { 0d, 900, 1040, 1170, 1290, 2190 }, false, false, "dense (140, 130, 120)")]
-    [InlineData(new[] { 0d, 900, 1050, 1200, 1350, 2250 }, false, false, null)]
-    public void GreedyJoinRefusesDensityOnlyWhenItAppears(double[] joinedAlongMm, bool leftCritical, bool rightCritical, string? why)
-        => Assert.Equal(why, DenseWhy(joinedAlongMm, leftCritical, rightCritical));
 
     // Место ряда на линии не важно: тот же плотный ряд один, в начале, в середине и в конце среди 1500 — те же тесные и шаг.
     // 120, 100, 80, 100, 120 (среднее 104 < 250) — тесные пять; 1500 рядом не тесные: шесть подряд в среднем 337 ≥ 300, семь — 503 ≥ 350.
