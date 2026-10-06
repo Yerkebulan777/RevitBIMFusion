@@ -44,7 +44,7 @@ internal readonly record struct DimLineScore(
     public double Total => Weight + Gap + Area + Center + Density + Length + Proximity + Rooms + Between;
 
     // DensityStepMm — DimensionReferenceDensity.StepMm. Не больше CriticalDensityStepMm (n ≤ 5 размеров подряд
-    // каждый не длиннее n · S: один ≤ S, два ≤ 2S, …): коллинеарная и жадная склейка линию не трогают.
+    // каждый не длиннее n · S: один ≤ S, два ≤ 2S, …): жадная склейка линию не берёт и такую не создаёт. Коллинеарная порог не режет.
     public bool IsCriticallyDense => DensityStepMm <= DimensionThresholds.CriticalDensityStepMm;
 
     // int.MaxValue — стены по лучу нет.
