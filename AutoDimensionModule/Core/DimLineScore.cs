@@ -48,20 +48,20 @@ internal readonly record struct DimLineScore(
     // int.MaxValue — стены по лучу нет.
     internal static int GapMm(int wallGapMm) => wallGapMm == int.MaxValue ? MissingFaceGapMm : wallGapMm;
 
-    // weight — коэффициент веса (у склейки — среднее родителей). minIsoFtSq и worstCenterShare — худшие по помещениям линии (наименьшая площадь, самый дальний центр), null — помещений нет.
+    // weight — коэффициент веса (у склейки — среднее родителей). isoFtSq — средняя изопериметрическая площадь, null — помещений нет. centerShare — средний коэффициент центра, 0 если помещений нет.
     // density — шаг и тесные размеры граней (DimensionReferenceDensity.Measure).
     internal static DimLineScore Of(
         double weight,
         int wallGapMm,
-        double? minIsoFtSq,
-        double? worstCenterShare,
+        double? isoFtSq,
+        double centerShare,
         DimensionReferenceDensity.Profile density,
         double lengthMm)
         => new(
             weight,
             Ramp(GapMm(wallGapMm), MinGapMm, MissingFaceGapMm),
-            minIsoFtSq is double iso ? AreaShare(iso) : NoRooms,
-            worstCenterShare ?? 0,
+            isoFtSq is double iso ? AreaShare(iso) : NoRooms,
+            centerShare,
             density.StepMm,
             lengthMm,
             CrowdedCount: density.CrowdedCount);
@@ -105,10 +105,14 @@ internal readonly record struct DimLineScore(
 
     // DIM.log: сумма, десять коэффициентов, шаг плотности; тесные — если есть.
     public override string ToString()
-        => Format(Total) + " (w" + Format(Weight) + " g" + Format(Gap) + " a" + Format(Area)
-            + " c" + Format(Center) + " d" + Format(Density) + " l" + Format(Length) + " p" + Format(Proximity)
-            + " r" + Format(Rooms) + " b" + Format(Between) + " s" + Format(Shift) + " densityStep " + DimensionReferenceDensity.FormatMm(DensityStepMm)
+        => Format(Total) + " (" + Factors() + " densityStep " + DimensionReferenceDensity.FormatMm(DensityStepMm)
             + (IsCritical ? " crowded " + CrowdedCount : "") + ")";
+
+    // Отказ по порогу: те же десять букв, без шага плотности.
+    internal string Factors()
+        => "w" + Format(Weight) + " g" + Format(Gap) + " a" + Format(Area)
+            + " c" + Format(Center) + " d" + Format(Density) + " l" + Format(Length) + " p" + Format(Proximity)
+            + " r" + Format(Rooms) + " b" + Format(Between) + " s" + Format(Shift);
 
     internal static string Trace(int leftId, int rightId, string pass, DimLineScore left, DimLineScore right)
     {

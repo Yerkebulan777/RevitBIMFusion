@@ -13,8 +13,8 @@ public class DimLineScoreTests
     private static double SquareIsoFtSq(double areaM2) => Math.PI / 4 * areaM2 / UnitManager.FootSqToMeterSq(1);
 
     // Граней нет: шаг ∞, тесных нет.
-    private static DimLineScore Of(int wallGapMm = 500, double? minIsoFtSq = null, double? centerMm = null, double lengthMm = 3000)
-        => DimLineScore.Of(1, wallGapMm, minIsoFtSq, centerMm is double mm ? DimLineScore.CenterShare(mm) : null, DimensionReferenceDensity.Measure([]), lengthMm);
+    private static DimLineScore Of(int wallGapMm = 500, double? isoFtSq = null, double? centerMm = null, double lengthMm = 3000)
+        => DimLineScore.Of(1, wallGapMm, isoFtSq, centerMm is double mm ? DimLineScore.CenterShare(mm) : 0, DimensionReferenceDensity.Measure([]), lengthMm);
 
     // Грани с шагом stepMm от startMm, count штук.
     private static IEnumerable<double> Row(double startMm, double stepMm, int count)
@@ -22,7 +22,7 @@ public class DimLineScoreTests
 
     // Шаг и тесные — из одних граней, как у DimLine.WithScore.
     private static DimLineScore OfFaces(IEnumerable<double> alongMm, double lengthMm)
-        => DimLineScore.Of(1, 500, null, null, DimensionReferenceDensity.Measure([.. alongMm]), lengthMm);
+        => DimLineScore.Of(1, 500, null, 0, DimensionReferenceDensity.Measure([.. alongMm]), lengthMm);
 
     [Theory]
     [InlineData((int)BoundaryWeight.Insulation, 1)]
@@ -45,8 +45,8 @@ public class DimLineScoreTests
     public void AreaRampsBetweenSquaresAndIsHalfWithoutRooms()
     {
         Assert.Equal(0.5, Of().Area);
-        Assert.Equal(0, Of(minIsoFtSq: SquareIsoFtSq(2.5)).Area, 9);
-        Assert.Equal(1, Of(minIsoFtSq: SquareIsoFtSq(25)).Area, 9);
+        Assert.Equal(0, Of(isoFtSq: SquareIsoFtSq(2.5)).Area, 9);
+        Assert.Equal(1, Of(isoFtSq: SquareIsoFtSq(25)).Area, 9);
     }
 
     [Fact]
@@ -136,15 +136,18 @@ public class DimLineScoreTests
         Assert.Equal(Base.Total + 3.5, paired.Total, 9);
     }
 
-    // Правило пары 10: общий счёт склейки меньше порога (MergeMinScore, 3) — пары нет, ровно порог берётся. Нулевой порог (09) не отказывает.
+    // Правило пары 10: общий счёт склейки меньше порога (MergeMinScore) — пары нет, ровно порог берётся. Нулевой порог (09) не отказывает.
     [Theory]
-    [InlineData(2.99, 3, "score 2.99<3")]
-    [InlineData(0, 3, "score 0<3")]
+    [InlineData(2.99, 3, "score 2.99<3 w2.99 g0 a0 c0 d0 l0 p0 r0 b0 s0")]
+    [InlineData(0, 3, "score 0<3 w0 g0 a0 c0 d0 l0 p0 r0 b0 s0")]
     [InlineData(3, 3, null)]
     [InlineData(7.5, 3, null)]
     [InlineData(0, 0, null)]
-    public void MergeScoreBelowMinimumIsRefused(double total, double minScore, string? why) =>
-        Assert.Equal(why, RoomLineMerger.ScoreMiss(total, minScore));
+    public void MergeScoreBelowMinimumIsRefused(double total, double minScore, string? why)
+    {
+        DimLineScore score = new(total, 0, 0, 0, 0, 50, CrowdedCount: 1);
+        Assert.Equal(why, RoomLineMerger.ScoreMiss(score, minScore));
+    }
 
     // Нормали сдвига пары: в одну сторону — 1, встречные — 0.
     [Theory]

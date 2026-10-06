@@ -243,7 +243,8 @@ public class DimensionReferenceDensityTests
 
         int[] order = [.. RoomLineMerger.QueueOrder([dense, small, none, large, mixed, noneLater, largeDense]).Select(static line => line.TraceId)];
 
-        Assert.Equal([1, 4, 7, 2, 5, 3, 6], order);
+        // mixed: комнаты 500 и 5, ключ — среднее 252.5, между 400 и 10.
+        Assert.Equal([1, 4, 7, 5, 2, 3, 6], order);
     }
 
     private static DimLine Queued(int trace, double stepMm, params double[] isoFtSq)

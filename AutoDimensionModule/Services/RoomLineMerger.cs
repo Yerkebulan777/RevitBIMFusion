@@ -76,7 +76,7 @@ internal static class RoomLineMerger
         return [.. merged, .. invisible.Select(line => line.WithWallAxisGap(walls))];
     }
 
-    // Очередь — большая изопериметрическая площадь первыми (наименьшая по помещениям, нет помещений — 0); при равной площади — менее плотные. Дальше порядок входа.
+    // Очередь — большая изопериметрическая площадь первыми (средняя по помещениям, нет помещений — 0); при равной площади — менее плотные. Дальше порядок входа.
     // Голова пробует всех соседей и берёт склейку с большим охватом —
     // сколько других её допустимых соседей склейка ещё возьмёт; так склейка не отрезает соседей, которых голова взяла бы сама.
     // Равный охват — больший DimLineScore. Склейка встаёт в конец очереди. Нет пары — линия остаётся, её ещё может взять другая.
@@ -124,7 +124,7 @@ internal static class RoomLineMerger
                 if (join.Line is DimLine joined)
                 {
                     DimLineScore decision = PairScore(lines[head], lines[candidate], joined, walls).Score!.Value;
-                    if (ScoreMiss(decision.Total, minScore) is string scoreMiss)
+                    if (ScoreMiss(decision, minScore) is string scoreMiss)
                     {
                         misses.Add("#" + lines[candidate].TraceId + " " + scoreMiss);
                     }
@@ -183,7 +183,7 @@ internal static class RoomLineMerger
 
     internal static IEnumerable<DimLine> QueueOrder(IEnumerable<DimLine> scored)
         => scored
-            .OrderByDescending(static line => line.Rooms.Count == 0 ? 0 : line.Rooms.Min(static room => room.IsoperimetricAreaFtSq))
+            .OrderByDescending(static line => line.MeanIsoperimetricAreaFtSq() ?? 0)
             .ThenByDescending(static line => line.Score!.Value.DensityStepMm);
 
     // 09 общий счёт не режет: нулевой порог никогда не отказывает.
@@ -191,9 +191,9 @@ internal static class RoomLineMerger
 
     // Последнее правило пары, только 10: общий счёт склейки (сумма DimLineScore пары, с близостью, помещениями, стеной между и нормалями)
     // меньше minScore (MergeMinScore) — пары нет. Ровно порог берётся. Охват (Reach) счёт не перепроверяет: соседи в нём прошли правило как пара с головой, а не как склейка с ней.
-    internal static string? ScoreMiss(double total, double minScore)
-        => total < minScore
-            ? "score " + DimLineScore.Format(total) + "<" + DimLineScore.Format(minScore)
+    internal static string? ScoreMiss(DimLineScore score, double minScore)
+        => score.Total < minScore
+            ? "score " + DimLineScore.Format(score.Total) + "<" + DimLineScore.Format(minScore) + " " + score.Factors()
             : null;
 
     // Line — склейка со счётом, Kind — её вид для лога: nest (вложение), join (продолжение), merge (слияние).
