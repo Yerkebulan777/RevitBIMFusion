@@ -127,7 +127,7 @@ internal static class DimensionThresholds
     public static double BrickworkMergePerpMm { get; set; } = 2000.0;
     public static double AuxiliaryMergePerpMm { get; set; } = 3000.0;
     public static double SameRoomMergePerpExtraMm { get; set; } = 500.0;
-    // 09: сдвинутая линия пары не ближе порога к оси параллельной стены, перекрывающей её прежний отрезок.
+    // 10: сдвинутая линия пары не ближе порога к оси параллельной стены, перекрывающей её прежний отрезок.
     // Эта линия уже была ближе с той же стороны — не ближе её зазора. Сторона, длина и «своя» не важны.
     public static double MergeWallAxisMinMm { get; set; } = 500.0;
 
@@ -137,11 +137,11 @@ internal static class DimensionThresholds
 
     // Выбор победителя: |разность сумм DimLineScore| меньше порога — ничья, остаются обе. В логе tie.
     public static double DimLineScoreTieShare { get; set; } = 0.05;
-    // 08: коллинеарная склейка. Короче порога линия не склеивается, равная берётся.
+    // 09: коллинеарная склейка. Короче порога линия не склеивается, равная берётся.
     public static double CollinearMergeMinLengthMm { get; set; } = 1500.0;
 
     // Критический шаг плотности S: n ≤ 5 размеров подряд, каждый не длиннее n · S (один ≤ S, два ≤ 2S, …) — линия плотная,
-    // 08 и 09 её не берут и такую не создают. Тот же расчёт с 3 · S — средняя: коэффициент плотности DimLineScore 1.
+    // 09 и 10 её не берут и такую не создают. Тот же расчёт с 3 · S — средняя: коэффициент плотности DimLineScore 1.
     public static double CriticalDensityStepMm { get; set; } = 50.0;
     // 11: |Δperp| вложенной. Нормали сдвига любые. Разный вес — порог вдвое.
     public static double WinnerNestedMaxPerpMm { get; set; } = 1500.0;
@@ -154,7 +154,7 @@ internal static class DimensionThresholds
     // Близкие параллельные грани: тоньше, при равенстве длиннее. Grid в том же зазоре проигрывает стене.
     // Выемка той же стены: Δalong + порог < max(Thickness). Два торца короче Thickness + порог снимаются оба.
     public static double NearbyParallelFaceMm { get; set; } = 30.0;
-    // 08, 09 и 11. Ось не дальше своей параллельной стены. Нормали сдвига не важны. У победителя это ось линии, которая останется, до сравнения счёта. 05 порог не читает.
+    // 09, 10 и 11. Ось не дальше своей параллельной стены. Нормали сдвига не важны. У победителя это ось линии, которая останется, до сравнения счёта. 05 порог не читает.
     public static double OwnWallMaxMm { get; set; } = 3000.0;
 
     // Грань и поперечный сдвиг размерной линии: не дальше оси параллельной стены. Сдвиг комнаты не ограничен.

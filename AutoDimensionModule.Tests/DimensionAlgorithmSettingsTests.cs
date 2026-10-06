@@ -12,15 +12,15 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     public void Dispose() => _temp.Dispose();
 
     [Fact]
-    public void DefaultOrderRunsCrossMergeThenExtendThenWinner()
+    public void DefaultOrderRunsOffsetThenExtendThenFaces()
     {
         DimStep[] steps = [.. DimensionAlgorithmSettings.CreateDefault().Steps.Select(static state => state.Step)];
 
-        Assert.Equal(Array.IndexOf(steps, DimStep.Offset) + 1, Array.IndexOf(steps, DimStep.Faces));
+        Assert.Equal(Array.IndexOf(steps, DimStep.Offset) + 1, Array.IndexOf(steps, DimStep.Extend));
+        Assert.Equal(Array.IndexOf(steps, DimStep.Extend) + 1, Array.IndexOf(steps, DimStep.Faces));
         Assert.Equal(Array.IndexOf(steps, DimStep.Faces) + 1, Array.IndexOf(steps, DimStep.LongMerge));
         Assert.Equal(Array.IndexOf(steps, DimStep.LongMerge) + 1, Array.IndexOf(steps, DimStep.CrossMerge));
-        Assert.Equal(Array.IndexOf(steps, DimStep.CrossMerge) + 1, Array.IndexOf(steps, DimStep.Extend));
-        Assert.Equal(Array.IndexOf(steps, DimStep.Extend) + 1, Array.IndexOf(steps, DimStep.Winner));
+        Assert.Equal(Array.IndexOf(steps, DimStep.CrossMerge) + 1, Array.IndexOf(steps, DimStep.Winner));
         Assert.Equal(steps.Length - 1, Array.IndexOf(steps, DimStep.Winner));
     }
 
@@ -163,7 +163,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
 
-        DimStep[] expected = [DimStep.RoomMerge, DimStep.Weight, DimStep.Offset, DimStep.Faces, DimStep.LongMerge, DimStep.CrossMerge, DimStep.Extend, DimStep.Winner];
+        DimStep[] expected = [DimStep.RoomMerge, DimStep.Weight, DimStep.Offset, DimStep.Extend, DimStep.Faces, DimStep.LongMerge, DimStep.CrossMerge, DimStep.Winner];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.True(loaded.Steps.Single(static state => state.Step == DimStep.Winner).Enabled);
         Assert.Equal(12.5, loaded.Values[nameof(DimensionThresholds.PerimeterOffsetMm)]);
@@ -174,7 +174,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     }
 
     [Fact]
-    public void LoadSplitsSavedExtendAndOffsetIntoTheirGroups()
+    public void LoadMovesSavedPlanExtendAfterOffset()
     {
         string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
         File.WriteAllText(path, """
@@ -182,28 +182,30 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
               <Steps>
                 <Step Name="Weight"/>
                 <Step Name="RoomMerge"/>
-                <Step Name="Extend" Enabled="false"/>
                 <Step Name="Offset"/>
+                <Step Name="Faces"/>
+                <Step Name="LongMerge"/>
                 <Step Name="CrossMerge"/>
-                <Step Name="Opposite"/>
+                <Step Name="Extend" Enabled="false"/>
+                <Step Name="Winner"/>
               </Steps>
             </AutoDimensionAlgorithm>
             """);
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Extend, DimStep.CrossMerge, DimStep.Faces, DimStep.LongMerge, DimStep.Winner];
+        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Extend, DimStep.Faces, DimStep.LongMerge, DimStep.CrossMerge, DimStep.Winner];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Extend).Enabled);
     }
 
     [Fact]
-    public void LoadKeepsSavedWinnerBeforeExtend()
+    public void LoadKeepsSavedExtendBeforeOffset()
     {
         string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
-        int extend = settings.Steps.FindIndex(static state => state.Step == DimStep.Extend);
-        settings.Steps.Reverse(extend, 2);
+        int offset = settings.Steps.FindIndex(static state => state.Step == DimStep.Offset);
+        settings.Steps.Reverse(offset, 2);
 
         Assert.True(settings.TrySave(path));
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);

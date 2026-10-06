@@ -16,13 +16,17 @@ internal static class RoomBoundaryCollector
         RoomBoundaryElementProbe.Probe probe,
         double cutElevation,
         DimStepState[] steps,
-        RoomHoleGridReach.HoleTargets holeTargets)
+        RoomHoleGridReach.HoleTargets holeTargets,
+        IReadOnlyList<RoomHoleGridReach.Axis> wallAxes,
+        DimensionReferenceCounter references)
     {
         public readonly ViewPlan View = view;
         public readonly RoomBoundaryElementProbe.Probe Probe = probe;
         public readonly double CutElevation = cutElevation;
         public readonly DimStepState[] Steps = steps;
         public readonly RoomHoleGridReach.HoleTargets HoleTargets = holeTargets;
+        public readonly IReadOnlyList<RoomHoleGridReach.Axis> WallAxes = wallAxes;
+        public readonly DimensionReferenceCounter References = references;
 
         public readonly List<DimLine> Chords = new(100);
         public readonly List<DimLine> Finish = new(100);
@@ -53,14 +57,16 @@ internal static class RoomBoundaryCollector
     }
 
 
-    // Шаги 04–06 проходят внутри каждой комнаты. Периметр на этих слоях только рисуется.
+    // Шаги комнаты, включая дотягивание концов, проходят внутри каждой комнаты. Периметр на этих слоях только рисуется.
     public static (List<DimLine> Rooms, List<DimLine> Perimeter) CollectBoundaryLines(
         IEnumerable<Room> rooms,
         ViewPlan view,
         PlanHostSnapshot hosts,
         DimStepState[] steps,
         List<DimLine> perimeter,
-        RoomHoleGridReach.HoleTargets holeTargets)
+        RoomHoleGridReach.HoleTargets holeTargets,
+        IReadOnlyList<RoomHoleGridReach.Axis> wallAxes,
+        DimensionReferenceCounter references)
     {
         using SpatialElementBoundaryOptions boundaryOptions = new()
         {
@@ -72,7 +78,9 @@ internal static class RoomBoundaryCollector
             new RoomBoundaryElementProbe.Probe(hosts),
             hosts.CutElevation,
             steps,
-            holeTargets);
+            holeTargets,
+            wallAxes,
+            references);
         foreach (DimStepState step in steps)
         {
             state.ByStep[step.Step] = new List<DimLine>(100);
@@ -104,6 +112,7 @@ internal static class RoomBoundaryCollector
             // Только коллинеарная склейка: перпендикулярные углы не дотягиваются.
             DimStep.RoomMerge => RoomLineMerger.MergeInsideRoom(lines, state.HoleTargets.Walls),
             DimStep.Offset => RoomOffsetLineBuilder.ApplyOffset(lines, state.HoleTargets.Walls),
+            DimStep.Extend => RoomLineWallExtender.Extend(lines, state.WallAxes, state.HoleTargets, state.View, state.References),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы комнаты."),
         };
 

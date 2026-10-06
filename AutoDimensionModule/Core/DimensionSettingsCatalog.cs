@@ -11,10 +11,10 @@ internal enum DimStep
     Weight = 4,
     RoomMerge = 5,
     Offset = 6,
-    Faces = 7,
-    LongMerge = 8,
-    CrossMerge = 9,
-    Extend = 10,
+    Extend = 7,
+    Faces = 8,
+    LongMerge = 9,
+    CrossMerge = 10,
     Winner = 11,
     DupRef = 12,
     Dimensions = 13,
@@ -56,14 +56,13 @@ internal static class DimensionSettingsCatalog
     private const string Count = "шт";
 
     // Шаги, которые можно выключить и переставить. Остальные — опорные: только параметры.
-    public static readonly DimStep[] RoomSteps = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset];
+    public static readonly DimStep[] RoomSteps = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Extend];
 
     public static readonly DimStep[] PlanSteps =
     [
         DimStep.Faces,
         DimStep.LongMerge,
         DimStep.CrossMerge,
-        DimStep.Extend,
         DimStep.Winner,
     ];
 
@@ -104,7 +103,7 @@ internal static class DimensionSettingsCatalog
             DimStep.Offset => "Для каждого помещения отдельно, внутрь по его линиям: база по стороне и одна ступень, если площадь и зазор до стены оба выше порога. Периметр и линии других помещений шаг не читает.",
             DimStep.Faces => "Боковые и solid-грани всех стен вида читаются один раз в кэш. Линии не меняет.",
             DimStep.LongMerge => "Только коллинеарные, нормали сдвига любые, обе не короче порога. Сосед — с большим охватом, затем счёт; менее плотные первыми. Поперечный сдвиг — ось посередине. Стены — как у жадной склейки. Плотнее критической не берётся.",
-            DimStep.Extend => "Конец тянется к стене впереди, иначе к оси Grid. Нет цели — стоит. Пересекаемые перпендикулярные стены не тоньше порога — в Id. Счёт и плотность пишутся сразу.",
+            DimStep.Extend => "Для каждого помещения отдельно, только его линии. Конец тянется к стене впереди, иначе к оси Grid. Нет цели — стоит. Пересекаемые перпендикулярные стены не тоньше порога — в Id. Счёт и плотность пишутся сразу. Периметр и линии других помещений в проход не входят.",
             DimStep.Winner => "Пара вложенных линий: ось той, что останется, рядом со своими стенами обеих линий. Ось не двигается. Такая пара: лучшая по счёту снимает другую и забирает её помещения и Id. Далёкая своя стена — пары нет, обе остаются. Ничья — обе остаются. Счёт и плотность пишутся сразу.",
             DimStep.DupRef => "Сколько граней размера есть ещё у линии с общим BoundaryElementId. В логе dup=. Линии не меняет.",
             DimStep.CrossMerge => "Продолжение, вложение и слияние одним проходом. Сосед — с большим охватом, затем счёт; менее плотные первыми, плотные не склеиваются. Поперечный сдвиг — ось посередине.",
@@ -168,7 +167,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.WallAxisMinWidthMm), "Стены зазора до оси: толщина больше", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Winner], "Стены в целях отверстия и зазора до оси. Ровно порог не берётся. Витраж входит в зазор, только если виден на виде."),
         new(nameof(DimensionThresholds.AlongProbeStepMm), "Шаг проб вдоль линии", Mm, [DimStep.Finish, DimStep.Offset, DimStep.CrossMerge, DimStep.Winner], "Линия делится на равные части около этой длины. Сегменты помещений — квадрат в середине каждой части. Зазор до оси — пробы на стыках; пока частей не больше двух — середина. Зазор для счёта — середины тех же частей.") { Min = 10 },
 
-        // 09. Вдоль — CollinearGapMm, Δperp по весу. Друг на друга — порог вдвое.
+        // 10. Вдоль — CollinearGapMm, Δperp по весу. Друг на друга — порог вдвое.
         new(nameof(DimensionThresholds.InsulationMergePerpMm), "Δperp: утеплитель", Mm, [DimStep.CrossMerge], "Поперечный допуск пары с весом утеплителя. Разный вес — среднее двух порогов. Нормали друг на друга — порог вдвое."),
         new(nameof(DimensionThresholds.RoomHoleMergePerpMm), "Δperp: отверстие", Mm, [DimStep.CrossMerge], "Поперечный допуск пары с весом отверстия. Разный вес — среднее двух порогов. Нормали друг на друга — порог вдвое."),
         new(nameof(DimensionThresholds.BrickworkMergePerpMm), "Δperp: кладка", Mm, [DimStep.CrossMerge], "Поперечный допуск пары с весом кладки. Разный вес — среднее двух порогов. Нормали друг на друга — порог вдвое."),
@@ -179,7 +178,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.CollinearMergeMinLengthMm), "Мин. длина коллинеарной склейки", Mm, [DimStep.LongMerge], "Коллинеарная склейка берёт линию не короче порога, равная берётся. Короче остаётся до жадной."),
         new(nameof(DimensionThresholds.CriticalDensityStepMm), "Критический шаг плотности", Mm, [DimStep.LongMerge, DimStep.CrossMerge, DimStep.Winner, DimStep.Dimensions], "Линия плотная, если n размеров подряд (n от 1 до 5) каждый не длиннее n × порог: один не длиннее порога, два подряд — 2 × порог и так до пяти; длина линии не важна. Плотную коллинеарная и жадная склейка не берут и такую не создают. Тот же расчёт с 3 × порог — средняя плотность: коэффициент плотности DimLineScore 1, у плотной 0, между — линейно. Очередь склейки — менее плотные первыми, порядок создания размеров — плотные первыми.") { Min = 1 },
 
-        // 10 Extend
+        // 07 Extend
         new(nameof(DimensionThresholds.ReachMinWidthMm), "Стена-цель не тоньше", Mm, [DimStep.Extend], "Ровно порог берётся. Цель на конце и пересекаемая перпендикулярная стена на отрезке линии."),
         new(nameof(DimensionThresholds.ReachMaxMm), "Макс. до оси Grid", Mm, [DimStep.Extend], "Дальше ось не берётся. Берётся один ближайший конец. Конец останавливается на оси."),
         new(nameof(DimensionThresholds.ReachPastWallMm), "За ось стены", Mm, [DimStep.Extend], "Конец заходит за ось взятой стены на эту величину."),

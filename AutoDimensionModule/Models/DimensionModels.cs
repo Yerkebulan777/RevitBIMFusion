@@ -38,7 +38,7 @@ internal sealed record DimLine(
     // Зазор для счёта: среднее двух сторон (по нормали и против), у каждой — минимум до грани стены, не больше MissingFaceGapMm. Ставится вместе с WallAxisGapMm.
     internal int ScoreGapMm { get; init; }
 
-    // Только периметр: отступ и склейка 08/09. null — ось параллельной стены ещё не искали. Пусто — стены нет, отступ не запрещён.
+    // Только периметр: отступ и склейка 09/10. null — ось параллельной стены ещё не искали. Пусто — стены нет, отступ не запрещён.
     internal IReadOnlyList<double>? WallAxes { get; init; }
 
     // Номер в логе прогона. Склейка в помещение получает новый; родителей помнит DimLineJournal.
@@ -47,7 +47,7 @@ internal sealed record DimLine(
     // Грани размера, которые есть ещё у линии с общим BoundaryElementId. Шаг 12, в логе dup=.
     internal int DuplicateFaces { get; init; }
 
-    // Последний собственный счёт: склейка 08 и 09, дотягивание, выбор победителя после забранных Id. null — ещё не считали. В логе score=.
+    // Последний собственный счёт: дотягивание 07, склейка 09 и 10, выбор победителя после забранных Id. null — ещё не считали. В логе score=.
     internal DimLineScore? Score { get; init; }
 
     // Коэффициент веса в счёте: у склейки — среднее родителей. null — коэффициент Weight.
@@ -116,7 +116,7 @@ internal sealed record DimLine(
     // Скалярное произведение < 0. Ноль и совпадение — не пара.
     internal bool ShiftOpposes(DimLine other) => ShiftNormal.DotProduct(other.ShiftNormal) < 0;
 
-    // Один раз. Дальше отступ периметра и склейка 08/09 читают числа, список стен не обходят.
+    // Один раз. Дальше отступ периметра и склейка 09/10 читают числа, список стен не обходят.
     internal DimLine WithWallAxis(IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         if (WallAxes is not null)
@@ -128,7 +128,7 @@ internal sealed record DimLine(
         return this with { WallAxes = axis is double value ? [value] : [] };
     }
 
-    // Шаги 07–12 переставляются, до сдвига WallAxisGapMm = 0: склейка и выбор победителя меряют зазор заново.
+    // Шаги 04–11 переставляются, до сдвига WallAxisGapMm = 0: склейка и выбор победителя меряют зазор заново.
     internal DimLine WithWallAxisGap(IReadOnlyList<RoomHoleGridReach.Axis> walls)
         => this with
         {
@@ -189,7 +189,7 @@ internal sealed record DimLine(
         return this with { Score = score };
     }
 
-    // Шаги 10 и 11: следующий этап читает уже эту линию. Склейка сюда не входит.
+    // Шаги 07 и 11: следующий этап читает уже эту линию. Склейка сюда не входит.
     // В счёте вес — доля склейки, если она задана, иначе вес по текущим Id. Оба зазора — по оси.
     // Ось стены склейки пишет Measured: здесь WallAxes не сбрасывается.
     internal DimLine WithFresh(View view, DimensionReferenceCounter references, IReadOnlyList<RoomHoleGridReach.Axis> walls)

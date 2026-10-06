@@ -14,7 +14,7 @@ internal static class RoomLineMerger
         DimensionThresholds.CollinearGapMm,
         DimensionThresholds.MaxMergePerpMm));
 
-    // 08: тот же охват по своему поперечному порогу.
+    // 09: тот же охват по своему поперечному порогу.
     private static double LongMergeEnvelopeFt => UnitManager.MmToFoot(Math.Max(
         DimensionThresholds.CollinearGapMm,
         DimensionThresholds.ContourCollinearPerpMm));
@@ -33,7 +33,7 @@ internal static class RoomLineMerger
         return localMerged;
     }
 
-    // 08: только коллинеарные, обе не короче порога. Нормали сдвига любые.
+    // 09: только коллинеарные, обе не короче порога. Нормали сдвига любые.
     // Ось, стены и плотность — те же правила, что у жадной. Короткие и Invisible в проход не входят.
     public static List<DimLine> MergeLong(
         IReadOnlyList<DimLine> rawLines,
@@ -67,7 +67,7 @@ internal static class RoomLineMerger
         return merged;
     }
 
-    // 09: продолжение, вложение и слияние. Зазор и счёт — у всех видимых линий до прохода.
+    // 10: продолжение, вложение и слияние. Зазор и счёт — у всех видимых линий до прохода.
     // walls — стены зазора; ownWalls — все стены вида для правила своих стен, по HostId.
     public static List<DimLine> Merge(
         IReadOnlyList<DimLine> rawLines,
