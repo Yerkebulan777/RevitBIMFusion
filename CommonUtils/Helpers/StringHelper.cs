@@ -5,9 +5,7 @@ namespace CommonUtils.Helpers;
 public static class StringHelper
 {
     private const int DefaultMaxNameLength = 100;
-    // Запрещённые в имени файла Windows (Path.GetInvalidFileNameChars() на Windows; управляющие режет char.IsControl).
-    // Явно, а не от ОС: файлы экспорта — для Windows, имя не должно зависеть от того, где оно собрано.
-    private static readonly HashSet<char> _invalidFileNameChars = ['"', '<', '>', '|', ':', '*', '?', '\\', '/'];
+    private static readonly HashSet<char> _invalidFileNameChars = [.. Path.GetInvalidFileNameChars()];
 
 
     /// <summary>Формирует безопасное имя листа для экспорта PDF/DWG.</summary>

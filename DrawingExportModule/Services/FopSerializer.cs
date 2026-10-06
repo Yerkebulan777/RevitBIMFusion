@@ -7,9 +7,6 @@ internal static class FopSerializer
 {
     internal static readonly Encoding FileEncoding = Encoding.Unicode;
 
-    // Файл общих параметров Revit — виндовый: строки через CRLF, где бы он ни собирался.
-    private const string NewLine = "\r\n";
-
     public static string Serialize(IReadOnlyCollection<SharedParameterDefinition> definitions)
     {
         if (definitions is null)
@@ -25,18 +22,18 @@ internal static class FopSerializer
             .ToDictionary(group => group.name, group => group.Id, StringComparer.Ordinal);
 
         var content = new StringBuilder();
-        _ = content.Append("# This is a Revit shared parameter file.").Append(NewLine);
-        _ = content.Append("# Do not edit manually.").Append(NewLine);
-        _ = content.Append("*META\tVERSION\tMINVERSION").Append(NewLine);
-        _ = content.Append("META\t2\t1").Append(NewLine);
-        _ = content.Append("*GROUP\tID\tNAME").Append(NewLine);
+        _ = content.AppendLine("# This is a Revit shared parameter file.");
+        _ = content.AppendLine("# Do not edit manually.");
+        _ = content.AppendLine("*META\tVERSION\tMINVERSION");
+        _ = content.AppendLine("META\t2\t1");
+        _ = content.AppendLine("*GROUP\tID\tNAME");
 
         foreach (KeyValuePair<string, int> group in groupIds.OrderBy(pair => pair.Value))
         {
-            _ = content.Append("GROUP\t").Append(group.Value).Append('\t').Append(Escape(group.Key)).Append(NewLine);
+            _ = content.Append("GROUP\t").Append(group.Value).Append('\t').Append(Escape(group.Key)).AppendLine();
         }
 
-        _ = content.Append("*PARAM\tGUID\tNAME\tDATATYPE\tDATACATEGORY\tGROUP\tVISIBLE\tDESCRIPTION\tUSERMODIFIABLE\tHIDEWHENNOVALUE").Append(NewLine);
+        _ = content.AppendLine("*PARAM\tGUID\tNAME\tDATATYPE\tDATACATEGORY\tGROUP\tVISIBLE\tDESCRIPTION\tUSERMODIFIABLE\tHIDEWHENNOVALUE");
 
         foreach (SharedParameterDefinition definition in definitions
             .OrderBy(definition => definition.GroupName, StringComparer.Ordinal)
@@ -53,7 +50,7 @@ internal static class FopSerializer
                 .Append('\t').Append(Escape(definition.Description))
                 .Append('\t').Append(definition.UserModifiable ? 1 : 0)
                 .Append('\t').Append(definition.HideWhenNoValue ? 1 : 0)
-                .Append(NewLine);
+                .AppendLine();
         }
 
         return content.ToString();
