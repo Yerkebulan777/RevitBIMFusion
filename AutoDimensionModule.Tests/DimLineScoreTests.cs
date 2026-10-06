@@ -68,16 +68,31 @@ public class DimLineScoreTests
     public void DensityIsOneFromMediumAndZeroAtCritical(double densityStepMm, double expected) =>
         Assert.Equal(expected, Of(densityStepMm: densityStepMm).Density, 9);
 
+    // Критическая — строго меньше порога: ровно 50 уже нет.
     [Fact]
-    public void CriticallyDenseUpToCriticalStep()
+    public void CriticallyDenseBelowCriticalStep()
     {
         Assert.True(Of(densityStepMm: 49.9).IsCriticallyDense);
-        Assert.True(Of(densityStepMm: 50).IsCriticallyDense);
+        Assert.False(Of(densityStepMm: 50).IsCriticallyDense);
         Assert.False(Of(densityStepMm: 50.1).IsCriticallyDense);
         Assert.False(Of().IsCriticallyDense);
     }
 
-    // Стена ровно 150 мм: грани из футов Revit с округлением до 0,001 мм — три подряд ≤ 150 при любом положении на плане.
+    // Три размера подряд: все меньше 150 мм — критическая; хоть один ровно 150 (стена 150 мм) — нет.
+    [Theory]
+    [InlineData(149, 120, 149, true)]
+    [InlineData(100, 100, 100, true)]
+    [InlineData(150, 120, 150, false)]
+    [InlineData(150, 150, 150, false)]
+    [InlineData(200, 150, 200, false)]
+    public void ThreeInRowCriticalOnlyBelow150(double first, double second, double third, bool critical)
+    {
+        double[] along = [0, 2000, 2000 + first, 2000 + first + second, 2000 + first + second + third, 6000 + first + second + third];
+        Assert.Equal(critical, OfFaces(along, along[^1]).IsCriticallyDense);
+    }
+
+    // Стена ровно 150 мм: грани из футов Revit с округлением до 0,001 мм — три подряд 150, 120, 150 не критичны при любом положении на плане,
+    // 149, 120, 149 — критичны.
     [Theory]
     [InlineData(0)]
     [InlineData(402.9405)]
@@ -85,8 +100,37 @@ public class DimLineScoreTests
     [InlineData(-28638.4565)]
     public void BoundaryHoldsAfterFeetRoundTrip(double startMm)
     {
-        double[] along = [.. new[] { 0d, 150, 270, 420 }.Select(mm => UnitManager.FootToMm(UnitManager.MmToFoot(startMm + mm)))];
-        Assert.True(OfFaces(along, 420).IsCriticallyDense);
+        Assert.False(OfFaces(RoundTrip(startMm, 0, 150, 270, 420), 420).IsCriticallyDense);
+        Assert.True(OfFaces(RoundTrip(startMm, 0, 149, 269, 418), 418).IsCriticallyDense);
+    }
+
+    private static double[] RoundTrip(double startMm, params double[] alongMm)
+        => [.. alongMm.Select(mm => UnitManager.FootToMm(UnitManager.MmToFoot(startMm + mm)))];
+
+    // 10: склейка не становится критической — порог 50; одна из пары уже критическая — не плотнее неё.
+    [Fact]
+    public void JoinDensityBoundIsCriticalStepOrWorseOfPair()
+    {
+        Assert.Equal(50, DimLineScore.JoinDensityBoundMm(Of(densityStepMm: 300), Of()), 9);
+        Assert.Equal(50, DimLineScore.JoinDensityBoundMm(Of(densityStepMm: 50), Of(densityStepMm: 80)), 9);
+        Assert.Equal(40, DimLineScore.JoinDensityBoundMm(Of(densityStepMm: 40), Of(densityStepMm: 300)), 9);
+        Assert.Equal(25, DimLineScore.JoinDensityBoundMm(Of(densityStepMm: 40), Of(densityStepMm: 25)), 9);
+        Assert.Equal(50, DimLineScore.JoinDensityBoundMm(null, null), 9);
+    }
+
+    // Общая стена в торце: верхняя 900, 120, 100, 80 — шаг 40 (120 / 3), критическая; нижняя 100, 80, 900 — шаг 50.
+    // Грани стены у склейки общие: 900, 120, 100, 80, 900 — шаг 40, не хуже худшей из пары — склейка берётся.
+    // Ещё 120 мм за стеной дали бы четыре подряд 120, 100, 80, 120 — шаг 30, хуже — «нет».
+    [Fact]
+    public void SharedWallEndJoinKeepsCriticalLineIfNotWorse()
+    {
+        DimLineScore top = OfFaces([0, 900, 1020, 1120, 1200], 1200);
+        DimLineScore bottom = OfFaces([1020, 1120, 1200, 2100], 1080);
+        double bound = DimLineScore.JoinDensityBoundMm(top, bottom);
+        Assert.True(top.IsCriticallyDense);
+        Assert.Equal(40, bound, 9);
+        Assert.True(OfFaces([0, 900, 1020, 1120, 1200, 2100], 2100).DensityStepMm >= bound);
+        Assert.True(OfFaces([0, 900, 1020, 1120, 1200, 1320, 2220], 2220).DensityStepMm < bound);
     }
 
     // Три размера по 100 мм в середине 12-метровой линии: длина линии плотность не разбавляет.

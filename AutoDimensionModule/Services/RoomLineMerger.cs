@@ -61,8 +61,7 @@ internal static class RoomLineMerger
             LongMergeEnvelopeFt,
             (left, right) => TryMergeLong(left, right, walls, own, references),
             walls,
-            DimLineStyles.LongMerge,
-            rejectDense: false);
+            DimLineStyles.LongMerge);
         merged.AddRange(rest);
         merged.AddRange(invisible);
         return merged;
@@ -91,37 +90,23 @@ internal static class RoomLineMerger
     // Голова пробует всех соседей и берёт склейку с большим охватом —
     // сколько других её допустимых соседей склейка ещё возьмёт; так склейка не отрезает соседей, которых голова взяла бы сама.
     // Равный охват — больший DimLineScore. Склейка встаёт в конец очереди. Нет пары — линия остаётся, её ещё может взять другая.
-    // rejectDense: плотные (IsCriticallyDense) в проход не входят. Склейка плотнее критической — в tryJoin; у коллинеарной его нет.
+    // Плотные (IsCriticallyDense) входят в проход наравне — встают последними. Плотность склейки — в tryJoin; у коллинеарной её нет.
     // Лог: у каждой головы — выбор и другие допустимые склейки. Отказ стены — в строке, затем каждый perp/along с номером линии.
     private static List<DimLine> Greedy(
         IEnumerable<DimLine> scored,
         double padFt,
         Func<DimLine, DimLine, Join> tryJoin,
         IReadOnlyList<RoomHoleGridReach.Axis> walls,
-        string style,
-        bool rejectDense = true)
+        string style)
     {
         List<DimLine> lines = [.. scored.OrderByDescending(static line => line.Score!.Value.DensityStepMm)];
         var alive = new List<bool>(lines.Count);
         var index = new PlanXyIndex(padFt);
         var queue = new Queue<int>();
-        var dense = new List<string>();
         for (int i = 0; i < lines.Count; i++)
         {
             alive.Add(true);
-            if (rejectDense && lines[i].Score!.Value.IsCriticallyDense)
-            {
-                dense.Add("#" + lines[i].TraceId);
-            }
-            else
-            {
-                Enlist(i);
-            }
-        }
-
-        if (dense.Count > 0)
-        {
-            DimLineJournal.Note(style, "dense skip " + string.Join(" ", dense));
+            Enlist(i);
         }
 
         var near = new List<int>();
@@ -585,7 +570,8 @@ internal static class RoomLineMerger
                 DimensionThresholds.CollinearGapMm);
 
     // Встречные: нормаль в сторону большего WallAxisGapMm до любой стены, равенство — нормаль рамы.
-    // Последнее правило жадной: склеенная линия не критической плотности. Коллинеарная его не проверяет.
+    // Последнее правило жадной: шаг плотности склейки не меньше JoinDensityBoundMm — склейка не становится критической
+    // и не плотнее худшей из пары. Общая стена в торце даёт склейке меньше граней, чем у пары. Коллинеарная его не проверяет.
     private static Join TryBuildAwayFromWall(
         MergeFrame pair,
         IReadOnlyList<RoomHoleGridReach.Axis> walls,
@@ -620,9 +606,10 @@ internal static class RoomLineMerger
         }
 
         DimLine joined = Measured(Build(pair, axis), walls, references);
-        DimLineScore score = joined.Score!.Value;
-        return rejectDense && score.IsCriticallyDense
-            ? Join.Miss("dense " + DimensionReferenceDensity.FormatMm(score.DensityStepMm) + "<=" + Mm(DimensionThresholds.CriticalDensityStepMm))
+        double stepMm = joined.Score!.Value.DensityStepMm;
+        double boundMm = DimLineScore.JoinDensityBoundMm(pair.Frame.Score, pair.Item.Score);
+        return rejectDense && stepMm < boundMm
+            ? Join.Miss("dense " + DimensionReferenceDensity.FormatMm(stepMm) + "<" + DimensionReferenceDensity.FormatMm(boundMm))
             : new Join(joined, kind, string.Empty);
     }
 

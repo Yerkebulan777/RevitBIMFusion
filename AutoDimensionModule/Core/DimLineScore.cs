@@ -32,7 +32,7 @@ internal readonly record struct DimLineScore(
     // Помещений нет — середина шкалы площади. Центр — 0.
     private const double NoRooms = 0.5;
 
-    // Шаг плотности: критический S = CriticalDensityStepMm и меньше — 0, средний 3S и больше — 1.
+    // Шаг плотности: S = CriticalDensityStepMm и меньше — 0, средний 3S и больше — 1. Критический — строго меньше S.
     // Средняя — тот же расчёт с 3S: n подряд не длиннее n · 3S.
     public double Density => Ramp(
         DensityStepMm,
@@ -43,9 +43,18 @@ internal readonly record struct DimLineScore(
 
     public double Total => Weight + Gap + Area + Center + Density + Length + Proximity + Rooms + Between;
 
-    // DensityStepMm — DimensionReferenceDensity.StepMm. Не больше CriticalDensityStepMm (n ≤ 5 размеров подряд
-    // каждый не длиннее n · S: один ≤ S, два ≤ 2S, …): жадная склейка линию не берёт и такую не создаёт. Коллинеарная порог не режет.
-    public bool IsCriticallyDense => DensityStepMm <= DimensionThresholds.CriticalDensityStepMm;
+    // DensityStepMm — DimensionReferenceDensity.StepMm. Меньше CriticalDensityStepMm (n ≤ 5 размеров подряд
+    // каждый короче n · S: один < S, два < 2S, три < 3S, …) — критическая; ровно n · S (три по 150 мм) — нет.
+    // Жадная склейка не делает плотность критической или хуже худшей из пары. Коллинеарная порог не режет.
+    public bool IsCriticallyDense => DensityStepMm < DimensionThresholds.CriticalDensityStepMm;
+
+    // 10: наименьший допустимый шаг плотности склейки пары — CriticalDensityStepMm, а если одна из пары уже критическая — её шаг.
+    // Склейка не становится критической и не плотнее худшей из пары: общая стена в торце даёт склейке меньше граней, чем у пары.
+    // Счёта нет — линия шаг не ограничивает.
+    internal static double JoinDensityBoundMm(DimLineScore? left, DimLineScore? right)
+        => Math.Min(
+            DimensionThresholds.CriticalDensityStepMm,
+            Math.Min(left?.DensityStepMm ?? double.PositiveInfinity, right?.DensityStepMm ?? double.PositiveInfinity));
 
     // int.MaxValue — стены по лучу нет.
     internal static int GapMm(int wallGapMm) => wallGapMm == int.MaxValue ? MissingFaceGapMm : wallGapMm;
