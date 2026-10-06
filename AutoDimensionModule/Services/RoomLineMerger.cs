@@ -66,7 +66,7 @@ internal static class RoomLineMerger
         List<DimLine> merged = Greedy(
             visible.Select(line => references.Scored(line.WithWallAxisGap(walls))),
             MergeEnvelopeFt,
-            (left, right) => DenseMiss(TryJoin(left, right, walls, own, references), left, right),
+            (left, right) => DenseMiss(TryJoin(left, right, walls, own, references)),
             walls,
             DimLineStyles.CrossMerge);
         return [.. merged, .. invisible.Select(line => line.WithWallAxisGap(walls))];
@@ -594,24 +594,12 @@ internal static class RoomLineMerger
         return new Join(Measured(Build(pair, axis), walls, references), kind, string.Empty);
     }
 
-    // Последнее правило жадной (DimensionReferenceDensity.Worsens): тесных у склейки не больше, чем разных тесных у пары.
-    // Обе не плотные (тесных 0) — склейка не должна стать плотной: хоть один тесный — склейки нет, в логе dense <n>>0.
-    // Хоть одна плотная — склеиваем, если тесных не прибавилось: общая стена в торце — одни грани, ряды пары сливаются.
-    // Коллинеарная не проверяет.
-    private static Join DenseMiss(Join join, DimLine left, DimLine right)
-    {
-        if (join.Line is not DimLine joined)
-        {
-            return join;
-        }
-
-        IReadOnlyCollection<string> crowded = joined.Score!.Value.Crowded ?? Array.Empty<string>();
-        IReadOnlyCollection<string> leftCrowded = left.Score!.Value.Crowded ?? Array.Empty<string>();
-        IReadOnlyCollection<string> rightCrowded = right.Score!.Value.Crowded ?? Array.Empty<string>();
-        return DimensionReferenceDensity.Worsens(crowded, leftCrowded, rightCrowded, out int pairCrowded)
-            ? Join.Miss("dense " + crowded.Count + ">" + pairCrowded)
+    // Последнее правило жадной: смотрим только новую линию склейки. Критически плотная (хоть один тесный размер) —
+    // склейки нет, в логе dense <тесных>. Линии пары не пересчитываются. Коллинеарная не проверяет.
+    private static Join DenseMiss(Join join)
+        => join.Line is DimLine joined && joined.Score!.Value.CrowdedCount is int crowded and > 0
+            ? Join.Miss("dense " + crowded)
             : join;
-    }
 
     // Ось по одной из линий: рама, потом короткая. Сдвигаемая не переходит через стену, которая её перекрывает вдоль.
     // null — обе нельзя; crossed — первая стена между линиями, из-за которой отказала ось (для лога).

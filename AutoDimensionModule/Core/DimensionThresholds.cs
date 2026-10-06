@@ -143,7 +143,7 @@ internal static class DimensionThresholds
     public static double CollinearMergeSameShiftPerpMm { get; set; } = 500.0;
 
     // Критический шаг плотности S: ряд размеров подряд со средней длиной короче n · S — плотный (правило — DimensionReferenceDensity).
-    // 10 склеивает и плотные, если тесных размеров у склейки не больше, чем разных тесных у пары (общие — один раз).
+    // 10 смотрит только новую линию склейки: критически плотная (тесных > 0) — склейки нет.
     // 09 порог не режет. Тот же расчёт с 3 · S — средняя: коэффициент плотности DimLineScore 1.
     public static double CriticalDensityStepMm { get; set; } = 50.0;
     // 11: |Δperp| вложенной. Нормали сдвига любые. Разный вес — порог вдвое.

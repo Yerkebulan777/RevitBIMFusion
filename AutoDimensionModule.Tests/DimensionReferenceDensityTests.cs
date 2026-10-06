@@ -23,17 +23,13 @@ public class DimensionReferenceDensityTests
     // Порог S = 50, как по умолчанию.
     private static int CrowdedOf(params double[] segmentsMm) => CrowdedAt(Faces(segmentsMm));
 
-    private static int CrowdedAt(IReadOnlyList<double> alongMm) => CrowdedSet(alongMm).Count;
+    private static int CrowdedAt(IReadOnlyList<double> alongMm) => DimensionReferenceDensity.Measure(alongMm, 50).CrowdedCount;
 
     // Тесные и шаг одного расчёта при S = 50.
     private static DimensionReferenceDensity.Profile ProfileOf(params double[] segmentsMm) => DimensionReferenceDensity.Measure(Faces(segmentsMm), 50);
 
-    private static IReadOnlyCollection<string> CrowdedSet(IReadOnlyList<double> alongMm) => DimensionReferenceDensity.Measure(alongMm, 50).Crowded;
-
-    // Правило 10 — то же, что зовёт RoomLineMerger.DenseMiss: тесных у склейки не больше, чем разных тесных у пары.
-    // Ключ грани — её положение: общая грань пары — одно число.
-    private static bool JoinTaken(double[] left, double[] right, double[] joined)
-        => !DimensionReferenceDensity.Worsens(CrowdedSet(joined), CrowdedSet(left), CrowdedSet(right), out _);
+    // Правило 10 — то же, что в RoomLineMerger.DenseMiss: смотрим только новую линию склейки, тесный есть — склейки нет.
+    private static bool JoinTaken(double[] joined) => CrowdedAt(joined) == 0;
 
     private static double[] RoundTrip(double startMm, params double[] alongMm)
         => [.. alongMm.Select(mm => UnitManager.FootToMm(UnitManager.MmToFoot(startMm + mm)))];
@@ -105,55 +101,29 @@ public class DimensionReferenceDensityTests
         Assert.Equal(3, CrowdedAt(RoundTrip(startMm, 0, 150, 299, 449)));
     }
 
-    // 10 склеивает, если тесных у склейки не больше, чем разных тесных у пары.
-    // Рисунок: общая стена в торце. Верхняя 2000, 120, 100, 80 и нижняя 80, 100, 120, 2000 — по 3 тесных, 80 у стены общий:
-    // разных у пары 5. Склейка 2000, 120, 100, 80, 100, 120, 2000 — 5 ≤ 5 (перекрытые ряды — каждый размер один раз), берётся. Шаг при этом хуже (21 против 33), поэтому сравниваются тесные.
+    // 10 смотрит только новую линию: критически плотная — склейки нет, как бы ни были плотны линии пары.
+    // Общая стена в торце: верхняя 2000, 120, 100, 80 и нижняя 80, 100, 120, 2000 — по 3 тесных.
+    // Склейка 2000, 120, 100, 80, 100, 120, 2000 — 5 тесных: плотная, склейки нет.
     [Fact]
-    public void SharedWallEndJoinOfDenseLinesAddsNoCrowded()
+    public void JoinOfDenseLinesIsRefused()
     {
         double[] top = [0, 2000, 2120, 2220, 2300];
         double[] bottom = [2220, 2300, 2400, 2520, 4520];
         double[] joined = [0, 2000, 2120, 2220, 2300, 2400, 2520, 4520];
         Assert.Equal((3, 3, 5), (CrowdedAt(top), CrowdedAt(bottom), CrowdedAt(joined)));
-        Assert.True(JoinTaken(top, bottom, joined));
-        Assert.True(DimensionReferenceDensity.StepMm(joined) < DimensionReferenceDensity.StepMm(top));
+        Assert.False(JoinTaken(joined));
     }
 
-    // Плотная + 120 мм за стеной: ряд 120, 100, 80, 120 — 4 тесных > 3, склейки нет.
+    // Две не плотные — 2000, 120, 100 и 80, 120, 2000 — дают склейку с рядом 120, 100, 80, 120 (среднее 105 < 200): плотная, склейки нет.
     [Fact]
-    public void JoinAddingCrowdedIsRefused()
+    public void JoinBecomingDenseIsRefused()
     {
-        double[] top = [0, 2000, 2120, 2220, 2300];
-        double[] tail = [2300, 2420, 4420];
+        double[] head = [0, 2000, 2120, 2220];
+        double[] tail = [2220, 2300, 2420, 4420];
         double[] joined = [0, 2000, 2120, 2220, 2300, 2420, 4420];
-        Assert.Equal((3, 0, 4), (CrowdedAt(top), CrowdedAt(tail), CrowdedAt(joined)));
-        Assert.False(JoinTaken(top, tail, joined));
-    }
-
-    // Общие тесные пары считаются один раз. Вложенная линия с теми же тремя тесными, склейка добавила ещё три в другом месте:
-    // по сумме 6 ≤ 3 + 3 прошла бы, разных у пары 3 — 6 > 3, склейки нет.
-    [Fact]
-    public void SharedCrowdedOfPairCountOnce()
-    {
-        double[] outer = [0, 2000, 2120, 2220, 2300, 4300];
-        double[] nested = [2000, 2120, 2220, 2300, 4300];
-        double[] joined = [0, 2000, 2120, 2220, 2300, 4300, 4420, 4520, 4600, 6600];
-        Assert.Equal((3, 3, 6), (CrowdedAt(outer), CrowdedAt(nested), CrowdedAt(joined)));
-        Assert.True(DimensionReferenceDensity.Worsens(CrowdedSet(joined), CrowdedSet(outer), CrowdedSet(nested), out int pairCrowded));
-        Assert.Equal(3, pairCrowded);
-    }
-
-    // Склейка может идти в обратную сторону: те же грани — те же тесные.
-    [Fact]
-    public void CrowdedKeysIgnoreLineDirection()
-    {
-        string[] keys = ["a", "b", "c", "d", "e"];
-        double[] along = [0, 900, 1020, 1120, 1200];
-        DimensionReferenceDensity.Face[] forward = [.. keys.Select((key, i) => new DimensionReferenceDensity.Face(along[i], key))];
-        DimensionReferenceDensity.Face[] backward = [.. keys.Select((key, i) => new DimensionReferenceDensity.Face(-along[i], key))];
-        IReadOnlyCollection<string> crowded = DimensionReferenceDensity.Measure(forward, 50).Crowded;
-        Assert.Equal(3, crowded.Count);
-        Assert.Equal(crowded.OrderBy(static key => key), DimensionReferenceDensity.Measure(backward, 50).Crowded.OrderBy(static key => key));
+        Assert.Equal((0, 0), (CrowdedAt(head), CrowdedAt(tail)));
+        Assert.Equal(4, CrowdedAt(joined));
+        Assert.False(JoinTaken(joined));
     }
 
     // Место ряда на линии не важно: тот же плотный ряд один, в начале, в середине и в конце среди 1500 — те же тесные и шаг.
@@ -226,8 +196,7 @@ public class DimensionReferenceDensityTests
     public void SparsePairMustStaySparse(double[] left, double[] right, double[] joined, bool taken)
     {
         Assert.Equal(0, CrowdedAt(left) + CrowdedAt(right));
-        Assert.Equal(!taken, CrowdedAt(joined) > 0);
-        Assert.Equal(taken, JoinTaken(left, right, joined));
+        Assert.Equal(taken, JoinTaken(joined));
     }
 
     // Порог из параметра: при S = 40 те же 149, 120, 149 (среднее 139 ≥ 120) уже не плотные.
@@ -277,8 +246,7 @@ public class DimensionReferenceDensityTests
     public void CoincidentFacesAreZeroSegments()
     {
         Assert.Equal(0, DimensionReferenceDensity.StepMm([0, 0, 0, 0]));
-        DimensionReferenceDensity.Face[] faces = [.. new[] { "a", "b", "c", "d" }.Select(static key => new DimensionReferenceDensity.Face(0, key))];
-        Assert.Equal(3, DimensionReferenceDensity.Measure(faces, 50).CrowdedCount);
+        Assert.Equal(3, CrowdedAt([0, 0, 0, 0]));
     }
 
     [Theory]

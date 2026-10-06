@@ -19,14 +19,13 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         XYZ origin = geometry.GetEndPoint(0);
         XYZ direction = geometry.Direction;
         List<PlanLineDimensioner.PickedFace> faces = Faces(line, geometry);
-        var density = new DimensionReferenceDensity.Face[faces.Count];
+        var alongMm = new double[faces.Count];
         for (int i = 0; i < faces.Count; i++)
         {
-            XYZ center = Center(faces[i].Corners);
-            density[i] = new DimensionReferenceDensity.Face(UnitManager.FootToMm((center - origin).DotProduct(direction)), Key(faces[i].HostId, center));
+            alongMm[i] = UnitManager.FootToMm((Center(faces[i].Corners) - origin).DotProduct(direction));
         }
 
-        return line.WithScore(density);
+        return line.WithScore(alongMm);
     }
 
     internal List<PlanLineDimensioner.PickedFace> Faces(DimLine line)
@@ -43,11 +42,6 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
 
         return sum / corners.Length;
     }
-
-    // Одна и та же грань у разных линий: углы — вся грань из кэша геометрии, от линии не зависят. Хост и центр в целых мм.
-    private static string Key(long hostId, XYZ center)
-        => FormattableString.Invariant(
-            $"{hostId}:{UnitManager.FootToWholeMm(center.X)}:{UnitManager.FootToWholeMm(center.Y)}:{UnitManager.FootToWholeMm(center.Z)}");
 
     private List<PlanLineDimensioner.PickedFace> Faces(DimLine line, Line geometry)
         => PlanLineDimensioner.CollectReferences(view, geometry, RoomLineDimensionIdCollector.CollectBoundElementIds(line), cache);
