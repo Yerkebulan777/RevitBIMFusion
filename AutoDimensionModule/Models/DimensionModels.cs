@@ -147,9 +147,7 @@ internal sealed record DimLine(
     internal DimLine WithOwnWallMean(ILookup<long, RoomHoleGridReach.Axis> own)
         => this with
         {
-            OwnWallMeanMm = RoomHoleGridReach.MeanOwnWallMm(
-                Span,
-                BoundaryElementIds.SelectMany(id => own[ElementIdHelper.GetRaw(id)])),
+            OwnWallMeanMm = RoomHoleGridReach.MeanOwnWallMm(Span, BoundaryElementIds.SelectMany(id => own[ElementIdHelper.GetRaw(id)])),
         };
 
     // Свои и уже принятые Id не дописываются.
