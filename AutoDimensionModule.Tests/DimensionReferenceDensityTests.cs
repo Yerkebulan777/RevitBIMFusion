@@ -35,7 +35,7 @@ public class DimensionReferenceDensityTests
     private static double[] RoundTrip(double startMm, params double[] alongMm)
         => [.. alongMm.Select(mm => UnitManager.FootToMm(UnitManager.MmToFoot(startMm + mm)))];
 
-    // Плотный ряд — n размеров подряд, средняя длина короче n · 50: один < 50, два < 100, три < 150, четыре < 200, пять < 250.
+    // Плотный ряд — n размеров подряд, средняя длина короче n · 50: один < 50, два < 100, три < 150, … семь < 350.
     // Ровно на границе — не плотный. Тесные — размеры плотных рядов. 150, 100, 150 — среднее 133 < 150.
     [Theory]
     [InlineData(new[] { 2000d, 49, 2000 }, 1)]
@@ -50,6 +50,10 @@ public class DimensionReferenceDensityTests
     [InlineData(new[] { 2000d, 199, 199, 199, 199, 2000 }, 4)]
     [InlineData(new[] { 2000d, 249, 249, 249, 249, 249, 2000 }, 5)]
     [InlineData(new[] { 2000d, 250, 250, 250, 250, 250, 2000 }, 0)]
+    [InlineData(new[] { 2000d, 299, 299, 299, 299, 299, 299, 2000 }, 6)]
+    [InlineData(new[] { 2000d, 300, 300, 300, 300, 300, 300, 2000 }, 0)]
+    [InlineData(new[] { 2000d, 349, 349, 349, 349, 349, 349, 349, 2000 }, 7)]
+    [InlineData(new[] { 2000d, 350, 350, 350, 350, 350, 350, 350, 2000 }, 0)]
     public void RowIsDenseOnlyWhenAverageBelowNTimesCriticalStep(double[] segmentsMm, int crowded) =>
         Assert.Equal(crowded, CrowdedOf(segmentsMm));
 
@@ -67,23 +71,23 @@ public class DimensionReferenceDensityTests
     }
 
     // Два плотных участка, разделённые длинным: 40 и три по 100 — четыре тесных. 900 не тесный:
-    // среднее 40, 900, 100, 100, 100 — 248 < 250, но 900 не короткий (≥ 5 · 50) и в ряд не входит.
+    // среднее 40, 900, 100, 100, 100 — 248 < 250, но 900 не короткий (≥ 7 · 50) и в ряд не входит.
     [Fact]
     public void SeparateDenseRowsAdd() => Assert.Equal(4, CrowdedOf(40, 900, 100, 100, 100, 900));
 
-    // Короткий — короче 5 · 50: 249 входит в ряд с четырьмя по 10, 250 — нет.
+    // Короткий — короче 7 · 50: 349 входит в ряд с четырьмя по 10, 350 — нет.
     [Fact]
     public void OnlyShortDimensionsEnterRow()
     {
-        Assert.Equal(5, CrowdedOf(249, 10, 10, 10, 10));
-        Assert.Equal(4, CrowdedOf(250, 10, 10, 10, 10));
+        Assert.Equal(5, CrowdedOf(349, 10, 10, 10, 10));
+        Assert.Equal(4, CrowdedOf(350, 10, 10, 10, 10));
     }
 
     // Длинный размер рядом с плотным рядом тесным не становится.
     [Fact]
     public void LongNeighbourIsNotCrowded() => Assert.Equal(3, CrowdedOf(2000, 140, 120, 140, 2000));
 
-    // Восемь по 240 мм: каждое окно из пяти плотное — тесные все восемь.
+    // Восемь по 240 мм: каждое окно из семи плотное — тесные все восемь.
     [Fact]
     public void SlidingRowsCoverWholeDenseStretch() => Assert.Equal(8, CrowdedOf(240, 240, 240, 240, 240, 240, 240, 240));
 
@@ -102,7 +106,7 @@ public class DimensionReferenceDensityTests
 
     // 10 склеивает, если тесных у склейки не больше, чем разных тесных у пары.
     // Рисунок: общая стена в торце. Верхняя 900, 120, 100, 80 и нижняя 80, 100, 120, 900 — по 3 тесных, 80 у стены общий:
-    // разных у пары 5. Склейка 900, 120, 100, 80, 100, 120, 900 — 5 ≤ 5 (перекрытые ряды — каждый размер один раз), берётся. Шаг при этом хуже (24 против 33), поэтому сравниваются тесные.
+    // разных у пары 5. Склейка 900, 120, 100, 80, 100, 120, 900 — 5 ≤ 5 (перекрытые ряды — каждый размер один раз), берётся. Шаг при этом хуже (21 против 33), поэтому сравниваются тесные.
     [Fact]
     public void SharedWallEndJoinOfDenseLinesAddsNoCrowded()
     {
@@ -179,9 +183,9 @@ public class DimensionReferenceDensityTests
     [Fact]
     public void LongerRunLowersStep() => Assert.Equal(48, StepOf(9000, 240, 240, 240, 240, 240, 9000), 9);
 
-    // Больше пяти размеров подряд не считается: восемь по 240 мм — тоже 48 (240 / 5), не 30 (240 / 8).
+    // Больше семи размеров подряд не считается: восемь по 240 мм — 240 / 7, не 30 (240 / 8).
     [Fact]
-    public void RunLongerThanFiveDoesNotCount() => Assert.Equal(48, StepOf(240, 240, 240, 240, 240, 240, 240, 240), 9);
+    public void RunLongerThanSevenDoesNotCount() => Assert.Equal(240d / 7, StepOf(240, 240, 240, 240, 240, 240, 240, 240), 9);
 
     // Один короткий — ряд из одного: 40 мм.
     [Fact]
@@ -195,7 +199,7 @@ public class DimensionReferenceDensityTests
         Assert.Equal(45, StepOf(2000, 60, 120, 2000), 9);
     }
 
-    // Редкая линия: ряд из трёх — max(среднее / 3, самый длинный / 5) = max(6500 / 9, 3000 / 5) = 722 — далеко от 150.
+    // Редкая линия: ряд из трёх — max(среднее / 3, самый длинный / 7) = max(6500 / 9, 3000 / 7) = 722 — далеко от 150.
     [Fact]
     public void SparseLineGivesLargeStep() => Assert.Equal(6500d / 9, StepOf(2000, 1500, 3000), 9);
 

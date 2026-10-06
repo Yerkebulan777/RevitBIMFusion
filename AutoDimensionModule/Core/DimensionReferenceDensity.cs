@@ -4,7 +4,7 @@ namespace AutoDimensionModule.Core;
 
 // Плотность ряда размеров. Размер — отрезок между соседними гранями NewDimension (сегмент будущей цепочки).
 // Плотный ряд: n = 1…MaxDimensionsInRow коротких размеров подряд, средняя длина короче n · S
-// (один < S, два в среднем < 2S, три < 3S, …): 150, 100, 150 — среднее 133 < 150, плотный.
+// (один < S, два в среднем < 2S, три < 3S, …, семь < 7S): 150, 100, 150 — среднее 133 < 150, плотный.
 // Ровно n · S — не плотный: три по 150 мм при S = 50. Короткий — короче MaxDimensionsInRow · S:
 // длинный размер в ряд не входит и не тянет среднее (40, 900, 100, 100, 100 — 900 не тесный).
 // Шаг — для каждого ряда max(среднее / n, самый длинный / MaxDimensionsInRow), наименьший по линии: шаг < S ⇔ есть плотный ряд.
@@ -12,7 +12,7 @@ namespace AutoDimensionModule.Core;
 // Длина линии и редкие участки не влияют; больше MaxDimensionsInRow размеров подряд не считается.
 internal static class DimensionReferenceDensity
 {
-    private const int MaxDimensionsInRow = 5;
+    private const int MaxDimensionsInRow = 7;
 
     // Key — одна и та же грань у разных линий (у грани Revit — хост и центр, DimensionReferenceCounter).
     internal readonly record struct Face(double AlongMm, string Key);
@@ -56,7 +56,7 @@ internal static class DimensionReferenceDensity
                 total += sizes[end];
                 longest = Math.Max(longest, sizes[end]);
                 int count = end - start + 1;
-                // Среднее / n < S — средняя длина < n · S; самый длинный / 5 < S — все короткие.
+                // Среднее / n < S — средняя длина < n · S; самый длинный / 7 < S — все короткие.
                 double rowStep = Math.Max(total / (count * count), longest / MaxDimensionsInRow);
                 step = Math.Min(step, rowStep);
                 if (rowStep < criticalStepMm)
