@@ -3,11 +3,11 @@ using System.Globalization;
 namespace AutoDimensionModule.Core;
 
 // Плотность ряда размеров. Размер — отрезок между соседними гранями NewDimension (сегмент будущей цепочки).
-// Плотный ряд: n = 1…MaxDimensionsInRow коротких размеров подряд, средняя длина короче n · S
-// (один < S, два в среднем < 2S, три < 3S, …, семь < 7S): 150, 100, 150 — среднее 133 < 150, плотный.
-// Ровно n · S — не плотный: три по 150 мм при S = 50. Короткий — короче MaxDimensionsInRow · S:
-// длинный размер в ряд не входит и не тянет среднее (40, 900, 100, 100, 100 — 900 не тесный).
-// Шаг — для каждого ряда max(среднее / n, самый длинный / MaxDimensionsInRow), наименьший по линии: шаг < S ⇔ есть плотный ряд.
+// Ряд растёт от каждого размера: n = 1, 2, … MaxDimensionsInRow размеров подряд.
+// Плотный ряд — средняя длина короче n · S (один < S, два в среднем < 2S, три < 3S, …, семь < 7S):
+// 150, 100, 150 — среднее 133 < 150, плотный. Ровно n · S — не плотный: три по 150 мм при S = 50.
+// Длинный размер входит в ряд и поднимает среднее: 2000, 140, 120, 140 — не плотный.
+// Шаг — для каждого ряда среднее / n, наименьший по линии: шаг < S ⇔ есть плотный ряд.
 // Тесные — размеры, попавшие хоть в один плотный ряд: столько подписей не помещается. Каждый считается один раз.
 // Длина линии и редкие участки не влияют; больше MaxDimensionsInRow размеров подряд не считается.
 internal static class DimensionReferenceDensity
@@ -49,15 +49,13 @@ internal static class DimensionReferenceDensity
         for (int start = 0; start < segments; start++)
         {
             double total = 0;
-            double longest = 0;
             int denseTo = -1;
             for (int end = start; end < Math.Min(segments, start + MaxDimensionsInRow); end++)
             {
                 total += sizes[end];
-                longest = Math.Max(longest, sizes[end]);
                 int count = end - start + 1;
-                // Среднее / n < S — средняя длина < n · S; самый длинный / 7 < S — все короткие.
-                double rowStep = Math.Max(total / (count * count), longest / MaxDimensionsInRow);
+                // Среднее / n < S — средняя длина < n · S.
+                double rowStep = total / (count * count);
                 step = Math.Min(step, rowStep);
                 if (rowStep < criticalStepMm)
                 {

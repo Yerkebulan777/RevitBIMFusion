@@ -70,17 +70,17 @@ public class DimensionReferenceDensityTests
         Assert.Equal(profile.StepMm < 50, profile.CrowdedCount > 0);
     }
 
-    // Два плотных участка, разделённые длинным: 40 и три по 100 — четыре тесных. 900 не тесный:
-    // среднее 40, 900, 100, 100, 100 — 248 < 250, но 900 не короткий (≥ 7 · 50) и в ряд не входит.
+    // Два плотных участка, разделённые длинным: 40 и три по 100 — четыре тесных; 2000 не тесный.
     [Fact]
-    public void SeparateDenseRowsAdd() => Assert.Equal(4, CrowdedOf(40, 900, 100, 100, 100, 900));
+    public void SeparateDenseRowsAdd() => Assert.Equal(4, CrowdedOf(40, 2000, 100, 100, 100, 2000));
 
-    // Короткий — короче 7 · 50: 349 входит в ряд с четырьмя по 10, 350 — нет.
+    // Длинный размер входит в ряд и поднимает среднее. 40, 900, 100, 100, 100 — среднее 248 < 250: плотный, 900 тоже тесный.
+    // 40, 1000, 100, 100, 100 — 268: ряд из пяти не плотный, тесные — 40 и три по 100.
     [Fact]
-    public void OnlyShortDimensionsEnterRow()
+    public void LongDimensionRaisesAverage()
     {
-        Assert.Equal(5, CrowdedOf(349, 10, 10, 10, 10));
-        Assert.Equal(4, CrowdedOf(350, 10, 10, 10, 10));
+        Assert.Equal(5, CrowdedOf(40, 900, 100, 100, 100));
+        Assert.Equal(4, CrowdedOf(40, 1000, 100, 100, 100));
     }
 
     // Длинный размер рядом с плотным рядом тесным не становится.
@@ -105,14 +105,14 @@ public class DimensionReferenceDensityTests
     }
 
     // 10 склеивает, если тесных у склейки не больше, чем разных тесных у пары.
-    // Рисунок: общая стена в торце. Верхняя 900, 120, 100, 80 и нижняя 80, 100, 120, 900 — по 3 тесных, 80 у стены общий:
-    // разных у пары 5. Склейка 900, 120, 100, 80, 100, 120, 900 — 5 ≤ 5 (перекрытые ряды — каждый размер один раз), берётся. Шаг при этом хуже (21 против 33), поэтому сравниваются тесные.
+    // Рисунок: общая стена в торце. Верхняя 2000, 120, 100, 80 и нижняя 80, 100, 120, 2000 — по 3 тесных, 80 у стены общий:
+    // разных у пары 5. Склейка 2000, 120, 100, 80, 100, 120, 2000 — 5 ≤ 5 (перекрытые ряды — каждый размер один раз), берётся. Шаг при этом хуже (21 против 33), поэтому сравниваются тесные.
     [Fact]
     public void SharedWallEndJoinOfDenseLinesAddsNoCrowded()
     {
-        double[] top = [0, 900, 1020, 1120, 1200];
-        double[] bottom = [1120, 1200, 1300, 1420, 2320];
-        double[] joined = [0, 900, 1020, 1120, 1200, 1300, 1420, 2320];
+        double[] top = [0, 2000, 2120, 2220, 2300];
+        double[] bottom = [2220, 2300, 2400, 2520, 4520];
+        double[] joined = [0, 2000, 2120, 2220, 2300, 2400, 2520, 4520];
         Assert.Equal((3, 3, 5), (CrowdedAt(top), CrowdedAt(bottom), CrowdedAt(joined)));
         Assert.True(JoinTaken(top, bottom, joined));
         Assert.True(DimensionReferenceDensity.StepMm(joined) < DimensionReferenceDensity.StepMm(top));
@@ -122,9 +122,9 @@ public class DimensionReferenceDensityTests
     [Fact]
     public void JoinAddingCrowdedIsRefused()
     {
-        double[] top = [0, 900, 1020, 1120, 1200];
-        double[] tail = [1200, 1320, 2220];
-        double[] joined = [0, 900, 1020, 1120, 1200, 1320, 2220];
+        double[] top = [0, 2000, 2120, 2220, 2300];
+        double[] tail = [2300, 2420, 4420];
+        double[] joined = [0, 2000, 2120, 2220, 2300, 2420, 4420];
         Assert.Equal((3, 0, 4), (CrowdedAt(top), CrowdedAt(tail), CrowdedAt(joined)));
         Assert.False(JoinTaken(top, tail, joined));
     }
@@ -134,9 +134,9 @@ public class DimensionReferenceDensityTests
     [Fact]
     public void SharedCrowdedOfPairCountOnce()
     {
-        double[] outer = [0, 900, 1020, 1120, 1200, 2100];
-        double[] nested = [900, 1020, 1120, 1200, 2100];
-        double[] joined = [0, 900, 1020, 1120, 1200, 2100, 2220, 2320, 2400, 3300];
+        double[] outer = [0, 2000, 2120, 2220, 2300, 4300];
+        double[] nested = [2000, 2120, 2220, 2300, 4300];
+        double[] joined = [0, 2000, 2120, 2220, 2300, 4300, 4420, 4520, 4600, 6600];
         Assert.Equal((3, 3, 6), (CrowdedAt(outer), CrowdedAt(nested), CrowdedAt(joined)));
         Assert.True(DimensionReferenceDensity.Worsens(CrowdedSet(joined), CrowdedSet(outer), CrowdedSet(nested), out int pairCrowded));
         Assert.Equal(3, pairCrowded);
@@ -199,7 +199,7 @@ public class DimensionReferenceDensityTests
         Assert.Equal(45, StepOf(2000, 60, 120, 2000), 9);
     }
 
-    // Редкая линия: ряд из трёх — max(среднее / 3, самый длинный / 7) = max(6500 / 9, 3000 / 7) = 722 — далеко от 150.
+    // Редкая линия: ряд из трёх — среднее / 3 = 6500 / 9 = 722 — далеко от 150.
     [Fact]
     public void SparseLineGivesLargeStep() => Assert.Equal(6500d / 9, StepOf(2000, 1500, 3000), 9);
 
