@@ -137,14 +137,15 @@ internal static class DimensionThresholds
 
     // Выбор победителя: |разность сумм DimLineScore| меньше порога — ничья, остаются обе. В логе tie.
     public static double DimLineScoreTieShare { get; set; } = 0.05;
+    // 10: общий счёт склейки (DimLineScore пары, сумма до 10) меньше порога — пары нет. Ровно порог берётся. 09 счёт не режет.
+    public static double MergeMinScore { get; set; } = 3.0;
     // 09: |Δperp| коллинеарной склейки, нормали сдвига не в одну сторону. Ровно порог берётся. Вес и общее помещение не расширяют.
     public static double CollinearMergePerpMm { get; set; } = 300.0;
     // 09: |Δperp|, когда нормали сдвига в одну сторону. Иначе CollinearMergePerpMm.
     public static double CollinearMergeSameShiftPerpMm { get; set; } = 500.0;
 
     // Критический шаг плотности S: ряд размеров подряд со средней длиной короче n · S — плотный (правило — DimensionReferenceDensity).
-    // 10: склейка критически плотная (тесных > 0) — отказ, только если ни одна линия пары ещё не была. Уже плотная — не в счёт.
-    // 09 порог не режет. Тот же расчёт с 3 · S — средняя: коэффициент плотности DimLineScore 1.
+    // Склейки 09 и 10 плотность не режет: критическая линия (тесных > 0) только получает коэффициент плотности DimLineScore 0, иначе 1.
     public static double CriticalDensityStepMm { get; set; } = 50.0;
     // 11: |Δperp| вложенной. Нормали сдвига любые. Разный вес — порог вдвое.
     public static double WinnerNestedMaxPerpMm { get; set; } = 1500.0;

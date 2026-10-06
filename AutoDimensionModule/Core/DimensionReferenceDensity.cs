@@ -9,21 +9,14 @@ namespace AutoDimensionModule.Core;
 // Длинный размер входит в ряд и поднимает среднее: 40, 1000, 100, 100, 100 — 268, ряд из пяти не плотный.
 // Шаг — для каждого ряда среднее / n, наименьший по линии: шаг < S ⇔ есть плотный ряд.
 // Тесные — размеры, попавшие хоть в один плотный ряд: столько подписей не помещается. Каждый считается один раз.
-// Тесных больше нуля — линия критически плотная. Жадная склейка (10) отбрасывает склейку, которая стала такой, хотя ни одна линия пары ещё не была.
+// Тесных больше нуля — линия критически плотная: коэффициент плотности DimLineScore 0.
 // Длина линии и редкие участки не влияют; больше MaxDimensionsInRow размеров подряд не считается.
 internal static class DimensionReferenceDensity
 {
     internal const int MaxDimensionsInRow = 7;
 
-    // CrowdedCount — тесные размеры линии. Rows — их длины сплошными рядами: «(150, 100) (40)».
-    // IsCritical — линия критически плотная: тесные есть ⇔ StepMm < S.
-    internal readonly record struct Profile(double StepMm, int CrowdedCount, string Rows = "")
-    {
-        public bool IsCritical => IsCriticalCount(CrowdedCount);
-    }
-
-    // Единственное определение «критически плотная» по числу тесных: Profile и DimLineScore.
-    internal static bool IsCriticalCount(int crowdedCount) => crowdedCount > 0;
+    // CrowdedCount — тесные размеры линии; больше нуля — линия критически плотная (DimLineScore.IsCritical).
+    internal readonly record struct Profile(double StepMm, int CrowdedCount);
 
     // alongMm — положения граней вдоль линии, порядок любой. Совпавшие грани — размер нулевой длины.
     // Размер — целые мм, как его показывает Revit: футы дают 149,9999… и 150,0001… для стены 150 мм.
@@ -76,39 +69,7 @@ internal static class DimensionReferenceDensity
             }
         }
 
-        return new Profile(step, crowdedCount, RowsOf(sizes, crowded));
-    }
-
-    // Сплошные ряды тесных, через пробел: «(150, 100, 150) (40)». Длинный размер между рядами в скобки не входит.
-    private static string RowsOf(double[] sizes, bool[] crowded)
-    {
-        string text = "";
-        int i = 0;
-        while (i < crowded.Length)
-        {
-            if (!crowded[i])
-            {
-                i++;
-                continue;
-            }
-
-            if (text.Length > 0)
-            {
-                text += " ";
-            }
-
-            text += "(" + FormatMm(sizes[i]);
-            i++;
-            while (i < crowded.Length && crowded[i])
-            {
-                text += ", " + FormatMm(sizes[i]);
-                i++;
-            }
-
-            text += ")";
-        }
-
-        return text;
+        return new Profile(step, crowdedCount);
     }
 
     internal static Profile Measure(IReadOnlyList<double> alongMm) => Measure(alongMm, DimensionThresholds.CriticalDensityStepMm);

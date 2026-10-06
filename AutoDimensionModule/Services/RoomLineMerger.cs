@@ -47,10 +47,10 @@ internal static class RoomLineMerger
             visible.Select(line => references.Scored(line.WithWallAxisGap(walls))),
             LongMergeEnvelopeFt,
             (left, right) => TryMergeLong(left, right, walls, own),
-            (join, _, _) => Measure(join, walls, references),
-            static (_, _, _) => true,
+            references,
             walls,
-            DimLineStyles.LongMerge);
+            DimLineStyles.LongMerge,
+            NoMinScore);
         merged.AddRange(invisible);
         return merged;
     }
@@ -69,10 +69,10 @@ internal static class RoomLineMerger
             visible.Select(line => references.Scored(line.WithWallAxisGap(walls))),
             MergeEnvelopeFt,
             (left, right) => TryJoin(left, right, walls, own),
-            (join, left, right) => DenseMiss(Measure(join, walls, references), left, right, references),
-            (left, right, built) => DenseWhy(references.Density(built), ParentCritical(left), ParentCritical(right)) is null,
+            references,
             walls,
-            DimLineStyles.CrossMerge);
+            DimLineStyles.CrossMerge,
+            DimensionThresholds.MergeMinScore);
         return [.. merged, .. invisible.Select(line => line.WithWallAxisGap(walls))];
     }
 
@@ -80,19 +80,18 @@ internal static class RoomLineMerger
     // Голова пробует всех соседей и берёт склейку с большим охватом —
     // сколько других её допустимых соседей склейка ещё возьмёт; так склейка не отрезает соседей, которых голова взяла бы сама.
     // Равный охват — больший DimLineScore. Склейка встаёт в конец очереди. Нет пары — линия остаётся, её ещё может взять другая.
-    // Плотные входят в проход наравне. Плотность склейки — в finish жадной (DenseMiss); у коллинеарной её нет.
-    // pair — правила пары и оси, склейка без замеров; finish — замеры и счёт склейки (у жадной ещё плотность).
-    // admits — без замеров: возьмёт ли finish эту склейку; по нему считается охват (Reach), счёт там не нужен.
-    // Плотность: склейка критически плотная — отказ, только если ни одна линия пары ещё не была. Уже плотная — её тесные не в счёт.
+    // Плотные входят в проход наравне; плотность — коэффициент d счёта (0 или 1), отдельного отказа нет.
+    // pair — правила пары и оси, склейка без замеров; замеры и счёт склейки — Measure в проходе. Охват (Reach) только спрашивает pair: склейка не меряется и не считается.
+    // Счёт: общий счёт склейки меньше minScore — отказ (ScoreMiss); у 09 порога нет. В options попадают только прошедшие.
     // Лог: у каждой головы — выбор и другие допустимые склейки. Отказ стены — в строке, затем каждый perp/along с номером линии.
     private static List<DimLine> Greedy(
         IEnumerable<DimLine> scored,
         double padFt,
         Func<DimLine, DimLine, Join> pair,
-        Func<Join, DimLine, DimLine, Join> finish,
-        Func<DimLine, DimLine, DimLine, bool> admits,
+        DimensionReferenceCounter references,
         IReadOnlyList<RoomHoleGridReach.Axis> walls,
-        string style)
+        string style,
+        double minScore)
     {
         List<DimLine> lines = [.. QueueOrder(scored)];
         var alive = new List<bool>(lines.Count);
@@ -121,15 +120,18 @@ internal static class RoomLineMerger
             misses.Clear();
             foreach (int candidate in near)
             {
-                Join join = finish(pair(lines[head], lines[candidate]), lines[head], lines[candidate]);
+                Join join = Measure(pair(lines[head], lines[candidate]), walls, references);
                 if (join.Line is DimLine joined)
                 {
-                    options.Add(new JoinOption(
-                        candidate,
-                        joined,
-                        join.Kind,
-                        0,
-                        PairScore(lines[head], lines[candidate], joined, walls).Score!.Value));
+                    DimLineScore decision = PairScore(lines[head], lines[candidate], joined, walls).Score!.Value;
+                    if (ScoreMiss(decision.Total, minScore) is string scoreMiss)
+                    {
+                        misses.Add("#" + lines[candidate].TraceId + " " + scoreMiss);
+                    }
+                    else
+                    {
+                        options.Add(new JoinOption(candidate, joined, join.Kind, 0, decision));
+                    }
                 }
                 else if (join.Why.Length > 0)
                 {
@@ -137,7 +139,7 @@ internal static class RoomLineMerger
                 }
             }
 
-            if (Best(options, lines, pair, admits) is not JoinOption best)
+            if (Best(options, lines, pair) is not JoinOption best)
             {
                 if (misses.Count == 0)
                 {
@@ -184,6 +186,16 @@ internal static class RoomLineMerger
             .OrderByDescending(static line => line.Rooms.Count == 0 ? 0 : line.Rooms.Min(static room => room.IsoperimetricAreaFtSq))
             .ThenByDescending(static line => line.Score!.Value.DensityStepMm);
 
+    // 09 общий счёт не режет: нулевой порог никогда не отказывает.
+    private const double NoMinScore = 0;
+
+    // Последнее правило пары, только 10: общий счёт склейки (сумма DimLineScore пары, с близостью, помещениями, стеной между и нормалями)
+    // меньше minScore (MergeMinScore) — пары нет. Ровно порог берётся. Охват (Reach) счёт не перепроверяет: соседи в нём прошли правило как пара с головой, а не как склейка с ней.
+    internal static string? ScoreMiss(double total, double minScore)
+        => total < minScore
+            ? "score " + DimLineScore.Format(total) + "<" + DimLineScore.Format(minScore)
+            : null;
+
     // Line — склейка со счётом, Kind — её вид для лога: nest (вложение), join (продолжение), merge (слияние).
     // null — пара не склеилась, Why — первое нарушенное правило с числами в мм. Пусто — не параллельны: это не пара, в лог не идёт.
     private readonly record struct Join(DimLine? Line, string Kind, string Why)
@@ -197,7 +209,8 @@ internal static class RoomLineMerger
         double gapMm = UnitManager.FootToWholeMm(Math.Abs(pair.ItemPerpOffset - pair.Frame.PerpOffset));
         double rooms = DimLineScore.RoomsShare(left.Rooms.Count > 0, right.Rooms.Count > 0, SharesRoom(left, right));
         double between = DimLineScore.BetweenShare(RoomHoleGridReach.WallBetweenCoverage(pair.Frame.Span, pair.ItemSpan, walls));
-        return joined with { Score = joined.Score!.Value.WithPair(gapMm, rooms, between) };
+        double shift = DimLineScore.ShiftShare(left.ShiftOpposes(right));
+        return joined with { Score = joined.Score!.Value.WithPair(gapMm, rooms, between, shift) };
     }
 
     // Line — склейка со своими замерами. Decision — тот же счёт плюс близость и помещения пары, только для выбора и лога.
@@ -208,13 +221,12 @@ internal static class RoomLineMerger
     private static JoinOption? Best(
         List<JoinOption> options,
         List<DimLine> lines,
-        Func<DimLine, DimLine, Join> pair,
-        Func<DimLine, DimLine, DimLine, bool> admits)
+        Func<DimLine, DimLine, Join> pair)
     {
         JoinOption? best = null;
         for (int i = 0; i < options.Count; i++)
         {
-            JoinOption option = options[i] with { Reach = Reach(options[i], options, lines, pair, admits) };
+            JoinOption option = options[i] with { Reach = Reach(options[i], options, lines, pair) };
             options[i] = option;
             if (best is not JoinOption have
                 || option.Reach > have.Reach
@@ -232,8 +244,7 @@ internal static class RoomLineMerger
         JoinOption option,
         List<JoinOption> options,
         List<DimLine> lines,
-        Func<DimLine, DimLine, Join> pair,
-        Func<DimLine, DimLine, DimLine, bool> admits)
+        Func<DimLine, DimLine, Join> pair)
     {
         if (options.Count < 2)
         {
@@ -244,8 +255,7 @@ internal static class RoomLineMerger
         foreach (JoinOption other in options)
         {
             if (other.Partner != option.Partner
-                && pair(option.Line, lines[other.Partner]).Line is DimLine built
-                && admits(option.Line, lines[other.Partner], built))
+                && pair(option.Line, lines[other.Partner]).Line is not null)
             {
                 reach++;
             }
@@ -259,11 +269,11 @@ internal static class RoomLineMerger
         string[] alternatives = [.. options
             .Where(option => option.Partner != partner)
             .Select(option => "#" + lines[option.Partner].TraceId + " " + option.Kind
-                + " reach " + option.Reach + " score " + option.Decision.Total.ToString("0.##", CultureInfo.InvariantCulture))];
+                + " reach " + option.Reach + " score " + DimLineScore.Format(option.Decision.Total))];
         return alternatives.Length == 0 ? string.Empty : " | alt " + string.Join(", ", alternatives);
     }
 
-    // Слева от gap — правило (стена, плотность). Справа — пара просто далеко: perp/along, факт>порог.
+    // Слева от gap — правило (стена, счёт). Справа — пара просто далеко: perp/along, факт>порог.
     private static string MissText(List<string> misses)
     {
         if (misses.Count == 0)
@@ -536,7 +546,7 @@ internal static class RoomLineMerger
     // Стены — BlockingParallelWall и OwnWallMaxMm. Вдоль: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение,
     // стык без перекрытия — продолжение, перекрытие с большим выступом — слияние. Поперечный сдвиг — AxisPerp.
     // На одной оси положение то же. Правила оси (стены) — у этой оси. Первое нарушенное — в Why.
-    // Склейка без замеров: замеры и счёт — Measure, плотность — DenseMiss после.
+    // Склейка без замеров: замеры и счёт — Measure; общий счёт пары — ScoreMiss в проходе.
     private static Join TryJoin(
         DimLine left,
         DimLine right,
@@ -616,20 +626,6 @@ internal static class RoomLineMerger
     // Замеры и счёт склейки: ось стены, зазоры, DimLineScore.
     private static Join Measure(Join join, IReadOnlyList<RoomHoleGridReach.Axis> walls, DimensionReferenceCounter references)
         => join.Line is DimLine built ? join with { Line = Measured(built, walls, references) } : join;
-
-    // Последнее правило жадной. Коллинеарная не проверяет.
-    // Критическая плотность склейки — отказ, только если её не было ни у одной линии пары.
-    // Уже была у одной — те же тесные склейка не создаёт, пара берётся.
-    private static Join DenseMiss(Join join, DimLine left, DimLine right, DimensionReferenceCounter references)
-        => join.Line is DimLine joined && DenseWhy(references.Density(joined), ParentCritical(left), ParentCritical(right)) is string why
-            ? Join.Miss(why)
-            : join;
-
-    private static bool ParentCritical(DimLine line) => line.Score!.Value.IsCritical;
-
-    // Отказ и охват читают одну плотность граней.
-    internal static string? DenseWhy(DimensionReferenceDensity.Profile joined, bool leftCritical, bool rightCritical)
-        => joined.IsCritical && !leftCritical && !rightCritical ? "dense " + joined.Rows : null;
 
     // Ось по одной из линий: сначала дальняя по нормали рамы, потом другая. Стена между осями запрещает запасную ось, расстояние не важно.
     // null — обе нельзя; crossed — первая стена между линиями, из-за которой отказала ось (для лога).

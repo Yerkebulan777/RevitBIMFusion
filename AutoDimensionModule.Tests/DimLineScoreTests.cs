@@ -1,5 +1,6 @@
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using AutoDimensionModule.Services;
 using RevitUtils.Helpers;
 using Xunit;
 
@@ -59,16 +60,17 @@ public class DimLineScoreTests
         Assert.Equal(0, Of(centerMm: 7000).Center);
     }
 
-    // Шаг плотности: 50 мм и меньше — 0, 150 мм (3 · 50) и больше — 1, между — линейно.
+    // Шаг плотности: только 0 или 1. Меньше 50 мм (критический, тесные есть) — 0, 50 мм и больше — 1, без промежуточных значений.
     // Грани: три размера по 3 · шаг — шаг ровно такой; ∞ — граней нет. Меньше 50 — плотная, тесных три.
     [Theory]
     [InlineData(double.PositiveInfinity, 1)]
     [InlineData(400, 1)]
     [InlineData(150, 1)]
-    [InlineData(100, 0.5)]
-    [InlineData(50, 0)]
+    [InlineData(100, 1)]
+    [InlineData(50, 1)]
+    [InlineData(49, 0)]
     [InlineData(10, 0)]
-    public void DensityIsOneFromMediumAndZeroAtCritical(double densityStepMm, double expected)
+    public void DensityIsZeroOnlyWhenCritical(double densityStepMm, double expected)
     {
         DimLineScore score = double.IsPositiveInfinity(densityStepMm) ? Of() : OfFaces(Row(0, 3 * densityStepMm, 4), 9 * densityStepMm);
         Assert.Equal(densityStepMm, score.DensityStepMm);
@@ -85,23 +87,23 @@ public class DimLineScoreTests
         Assert.Equal(0, score.Density, 9);
     }
 
-    // Три размера по 300 мм (шаг 100, d = 0,5) — одни и между длинными по 5 м: длинные размеры шаг не меняют.
+    // Три размера по 300 мм (шаг 100, d = 1) — одни и между длинными по 5 м: длинные размеры шаг не меняют.
     [Fact]
     public void LongTailsDoNotChangeDensity()
     {
         DimLineScore alone = OfFaces(Row(0, 300, 4), 900);
         DimLineScore tails = OfFaces(Row(0, 300, 4).Prepend(-5000).Append(5900), 10900);
-        Assert.Equal(0.5, alone.Density, 9);
+        Assert.Equal(1, alone.Density, 9);
         Assert.Equal(alone.Density, tails.Density, 9);
     }
 
     [Theory]
     [InlineData(0, 0)]
-    [InlineData(500, 0)]
-    [InlineData(2750, 0.5)]
+    [InlineData(50, 0)]
+    [InlineData(2525, 0.5)]
     [InlineData(5000, 1)]
     [InlineData(9000, 1)]
-    public void LengthIsZeroUpTo500AndOneFrom5000(double lengthMm, double expected) =>
+    public void LengthIsZeroUpTo50AndOneFrom5000(double lengthMm, double expected) =>
         Assert.Equal(expected, Of(lengthMm: lengthMm).Length, 9);
 
     [Theory]
@@ -126,12 +128,30 @@ public class DimLineScoreTests
     [Fact]
     public void WithPairWritesProximityAndRoomsIntoTotal()
     {
-        DimLineScore paired = Base.WithPair(0, rooms: 1, between: 0.5);
+        DimLineScore paired = Base.WithPair(0, rooms: 1, between: 0.5, shift: 1);
         Assert.Equal(1, paired.Proximity);
         Assert.Equal(1, paired.Rooms);
         Assert.Equal(0.5, paired.Between);
-        Assert.Equal(Base.Total + 2.5, paired.Total, 9);
+        Assert.Equal(1, paired.Shift);
+        Assert.Equal(Base.Total + 3.5, paired.Total, 9);
     }
+
+    // Правило пары 10: общий счёт склейки меньше порога (MergeMinScore, 3) — пары нет, ровно порог берётся. Нулевой порог (09) не отказывает.
+    [Theory]
+    [InlineData(2.99, 3, "score 2.99<3")]
+    [InlineData(0, 3, "score 0<3")]
+    [InlineData(3, 3, null)]
+    [InlineData(7.5, 3, null)]
+    [InlineData(0, 0, null)]
+    public void MergeScoreBelowMinimumIsRefused(double total, double minScore, string? why) =>
+        Assert.Equal(why, RoomLineMerger.ScoreMiss(total, minScore));
+
+    // Нормали сдвига пары: в одну сторону — 1, встречные — 0.
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public void ShiftShareIsOneForSameDirectionAndZeroForOpposed(bool opposes, double expected) =>
+        Assert.Equal(expected, DimLineScore.ShiftShare(opposes));
 
     // Стена между линиями: полностью перекрывает любую — 0; частично (от половины) — 0,5; меньше половины или стен нет — 1.
     [Theory]
@@ -145,7 +165,7 @@ public class DimLineScoreTests
 
     [Fact]
     public void TotalSumsAllSharesWithoutPair() =>
-        Assert.Equal(0.5 * 4 + 1 + ((3000d - 500) / 4500), Base.Total, 9);
+        Assert.Equal(0.5 * 4 + 1 + ((3000d - 50) / 4950), Base.Total, 9);
 
     [Fact]
     public void HigherTotalWins()
@@ -169,12 +189,12 @@ public class DimLineScoreTests
     [Fact]
     public void TraceShowsVerdictSharesAndLength() =>
         Assert.Equal(
-            "#3>#8 winner 4.1 (w0.5 g0.6 a0.5 c0.5 d1 l1 p0 r0 b0 densityStep ∞) / 3.56 (w0.5 g0.5 a0.5 c0.5 d1 l0.56 p0 r0 b0 densityStep ∞) len 6000/3000",
+            "#3>#8 winner 4.1 (w0.5 g0.6 a0.5 c0.5 d1 l1 p0 r0 b0 s0 densityStep ∞) / 3.6 (w0.5 g0.5 a0.5 c0.5 d1 l0.6 p0 r0 b0 s0 densityStep ∞) len 6000/3000",
             DimLineScore.Trace(3, 8, "winner", Base with { Gap = 0.6, LengthMm = 6000 }, Base));
 
     [Fact]
     public void TraceMarksTie() =>
         Assert.Equal(
-            "#3=#8 winner tie Δ0 3.56 (w0.5 g0.5 a0.5 c0.5 d1 l0.56 p0 r0 b0 densityStep ∞) / 3.56 (w0.5 g0.5 a0.5 c0.5 d1 l0.56 p0 r0 b0 densityStep ∞) len 3000/3000",
+            "#3=#8 winner tie Δ0 3.6 (w0.5 g0.5 a0.5 c0.5 d1 l0.6 p0 r0 b0 s0 densityStep ∞) / 3.6 (w0.5 g0.5 a0.5 c0.5 d1 l0.6 p0 r0 b0 s0 densityStep ∞) len 3000/3000",
             DimLineScore.Trace(3, 8, "winner", Base, Base));
 }
