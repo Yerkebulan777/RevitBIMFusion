@@ -25,6 +25,9 @@ public class DimensionReferenceDensityTests
 
     private static int CrowdedAt(IReadOnlyList<double> alongMm) => DimensionReferenceDensity.Measure(alongMm, 50).CrowdedCount;
 
+    // Правило 10 (RoomLineMerger.DenseMiss): склейка берётся, если тесных у неё не больше, чем у пары вместе.
+    private static bool JoinTaken(double[] left, double[] right, double[] joined) => CrowdedAt(joined) <= CrowdedAt(left) + CrowdedAt(right);
+
     private static double[] RoundTrip(double startMm, params double[] alongMm)
         => [.. alongMm.Select(mm => UnitManager.FootToMm(UnitManager.MmToFoot(startMm + mm)))];
 
@@ -91,18 +94,34 @@ public class DimensionReferenceDensityTests
         double[] bottom = [1120, 1200, 1300, 1420, 2320];
         double[] joined = [0, 900, 1020, 1120, 1200, 1300, 1420, 2320];
         Assert.Equal((3, 3, 5), (CrowdedAt(top), CrowdedAt(bottom), CrowdedAt(joined)));
+        Assert.True(JoinTaken(top, bottom, joined));
         Assert.True(DimensionReferenceDensity.StepMm(joined) < DimensionReferenceDensity.StepMm(top));
     }
 
     // Плотная + 120 мм за стеной: ряд 120, 100, 80, 120 — 4 тесных > 3 + 0, склейки нет.
-    // Две не плотные 900, 140, 140 и 140, 900: склейка — три по 140, 3 тесных > 0, склейки нет.
-    [Theory]
-    [InlineData(new[] { 0d, 900, 1020, 1120, 1200 }, new[] { 1200d, 1320, 2220 }, new[] { 0d, 900, 1020, 1120, 1200, 1320, 2220 }, 3, 4)]
-    [InlineData(new[] { 0d, 900, 1040, 1180 }, new[] { 1180d, 1320, 2220 }, new[] { 0d, 900, 1040, 1180, 1320, 2220 }, 0, 3)]
-    public void JoinAddingCrowdedIsRefused(double[] left, double[] right, double[] joined, int pairCrowded, int joinedCrowded)
+    [Fact]
+    public void JoinAddingCrowdedIsRefused()
     {
-        Assert.Equal(pairCrowded, CrowdedAt(left) + CrowdedAt(right));
-        Assert.Equal(joinedCrowded, CrowdedAt(joined));
+        double[] top = [0, 900, 1020, 1120, 1200];
+        double[] tail = [1200, 1320, 2220];
+        double[] joined = [0, 900, 1020, 1120, 1200, 1320, 2220];
+        Assert.Equal((3, 0, 4), (CrowdedAt(top), CrowdedAt(tail), CrowdedAt(joined)));
+        Assert.False(JoinTaken(top, tail, joined));
+    }
+
+    // До склейки обе не плотные — после склейки плотной быть не должна, иначе склейки нет.
+    // 900, 140, 140 и 140, 900 → три по 140: плотная, «нет».
+    // Общая стена в торце: 900, 140, 130 и 130, 120, 900 → 140, 130, 120: плотная, «нет».
+    // Общая стена в торце: 900, 150, 140 и 140, 100, 900 → 150, 140, 100: ровно 150 / 3 — не плотная, «да».
+    [Theory]
+    [InlineData(new[] { 0d, 900, 1040, 1180 }, new[] { 1180d, 1320, 2220 }, new[] { 0d, 900, 1040, 1180, 1320, 2220 }, false)]
+    [InlineData(new[] { 0d, 900, 1040, 1170 }, new[] { 1040d, 1170, 1290, 2190 }, new[] { 0d, 900, 1040, 1170, 1290, 2190 }, false)]
+    [InlineData(new[] { 0d, 900, 1050, 1190 }, new[] { 1050d, 1190, 1290, 2190 }, new[] { 0d, 900, 1050, 1190, 1290, 2190 }, true)]
+    public void SparsePairMustStaySparse(double[] left, double[] right, double[] joined, bool taken)
+    {
+        Assert.Equal(0, CrowdedAt(left) + CrowdedAt(right));
+        Assert.Equal(!taken, CrowdedAt(joined) > 0);
+        Assert.Equal(taken, JoinTaken(left, right, joined));
     }
 
     // Порог из параметра: при S = 40 те же 149, 120, 149 уже не плотные.

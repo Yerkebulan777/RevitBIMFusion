@@ -50,7 +50,7 @@ Revit add-in 2019–2026: экспорт, WorkerBridge, авторазмеры. 
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **RevitBIMFusion** (3718 symbols, 10907 relationships, 309 execution flows).
+This project is indexed by GitNexus as **RevitBIMFusion** (3823 symbols, 11337 relationships, 318 execution flows).
 
 > Index stale? Run `node .gitnexus/run.cjs analyze --index-only` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? Bootstrap with `npx`, `bunx`, or `pnpm dlx` — e.g. `bunx gitnexus@latest analyze` (npm 11 npx crash; #1939).
 
