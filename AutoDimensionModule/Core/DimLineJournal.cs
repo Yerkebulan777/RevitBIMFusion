@@ -101,13 +101,16 @@ internal static class DimLineJournal
         return parts.Count == 0 ? string.Empty : "hosts " + string.Join(" ", parts);
     }
 
-    internal static void Draw(Document doc, ViewPlan view, IReadOnlyList<DimLine> witnesses)
+    internal static void Draw(Document doc, ViewPlan view, IReadOnlyList<DimLine> witnesses, bool drawLines)
     {
-        DimLineStyles.EnsureAll(doc);
+        if (drawLines)
+        {
+            DimLineStyles.EnsureAll(doc);
+        }
 
         foreach (StageBatch batch in _batches)
         {
-            DebugLineHelper.PlanDebugLineAppearance appearance = StageAppearance(view, batch.Style);
+            DebugLineHelper.PlanDebugLineAppearance appearance = drawLines ? StageAppearance(view, batch.Style) : default;
             var absorbed = new HashSet<int>();
             var same = new List<(string Detail, string Rooms)>();
             HashSet<int>?[] seen = [Visit(batch.Rooms), Visit(batch.Perimeter)];
@@ -139,7 +142,10 @@ internal static class DimLineJournal
                 _log.Add((batch.Style, batch.Style + " drop: " + string.Join(" ", dropped)));
             }
 
-            HideStage(view, appearance);
+            if (drawLines)
+            {
+                HideStage(view, appearance);
+            }
 
             HashSet<int>? Visit(DimLine[]? lines)
             {
@@ -165,7 +171,7 @@ internal static class DimLineJournal
             {
                 Line? geometry = line.TryToLine(PlanDimensionSettings.CutZ);
                 ElementId? detailId = null;
-                if (geometry is not null)
+                if (drawLines && geometry is not null)
                 {
                     OverrideGraphicSettings paint = Paint(line.Weight);
                     detailId = DebugLineHelper.TryDraw(doc, view, geometry, paint, appearance.LineStyle);

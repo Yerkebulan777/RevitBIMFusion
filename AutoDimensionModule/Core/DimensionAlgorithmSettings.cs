@@ -35,9 +35,11 @@ internal sealed class DimensionAlgorithmSettings
 
     public Dictionary<string, double> Values { get; }
 
-    // Видимость после прогона: слой шага, «Размеры», «Помещения».
+    // Видимость после прогона: слой шага и «Размеры».
     public Dictionary<DimStep, bool> Shown { get; }
 
+    // Режим отладки: видимость категории «Помещения» и создание линий этапов и эталона.
+    // Видимость линий и размеров — Shown у этапов.
     public bool RoomsShown { get; set; }
 
     // Отчёт в AutoDimensionAnalysis.md после раскладки. Прогон не повторяет: алгоритм не меняется.
@@ -95,7 +97,7 @@ internal sealed class DimensionAlgorithmSettings
             DefaultSteps(),
             new Dictionary<string, double>(_defaults, StringComparer.Ordinal),
             DefaultShown(),
-            roomsShown: true);
+            roomsShown: false);
     }
 
     public static double DefaultOf(string name) => _defaults[name];
@@ -192,9 +194,9 @@ internal sealed class DimensionAlgorithmSettings
             shown.Add(new XElement("Layer", new XAttribute("Name", pair.Key), new XAttribute("Value", pair.Value)));
         }
 
-        if (!RoomsShown)
+        if (RoomsShown)
         {
-            shown.Add(new XElement("Rooms", new XAttribute("Value", false)));
+            shown.Add(new XElement("Rooms", new XAttribute("Value", true)));
         }
 
         // Порядок по умолчанию не пишется: файл без <Steps> берёт будущее умолчание.

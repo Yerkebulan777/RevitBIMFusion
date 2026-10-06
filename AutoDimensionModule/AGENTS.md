@@ -2,7 +2,7 @@
 
 > Алгоритм — [`AutoDimension.md`](../Docs/AutoDimension.md) · [Perimeter](../Docs/AutoDimension-Perimeter.md) · [Rooms](../Docs/AutoDimension-Rooms.md) · [TextLayout](../Docs/AutoDimension-TextLayout.md) · [Analysis](../Docs/AutoDimension-Analysis.md). Геометрия — [`GeometryUtils`](../GeometryUtils/AGENTS.md). Хелперы Revit, которые зовёт модуль, правятся вместе с ним ([frozen zone](../RevitUtils/AGENTS.md#frozen-zone)).
 
-Лента **AUTODIM** (pulldown, как EXPORT): **Run** — весь прогон (размеры, снимки `01`…`12`, `14 DIM Text`); **Settings** — `DimensionSettingsWindow` ([настройки](../Docs/AutoDimension.md#настройки-алгоритма-settings)). После прогона снимки `01`…`12` скрыты, размеры и эталон `14 DIM Text` видны; видимость — флажки Settings, снятие старых слоёв — [видимость](../Docs/AutoDimension.md#видимость-слоёв). Правка ленты, `DimStyleToggle`, `DimLineJournal.HideStage` это сохраняет. Лог — `Logs/DIM/{RevitFileName} DIM.log`.
+Лента **AUTODIM** (pulldown, как EXPORT): **Run** — весь прогон (размеры; снимки `01`…`12` и `14 DIM Text` — только при «Режим отладки»); **Settings** — `DimensionSettingsWindow` ([настройки](../Docs/AutoDimension.md#настройки-алгоритма-settings)). «Режим отладки» выключен по умолчанию: линии не создаются, категория «Помещения» скрыта. Видимость линий и размеров — галочки этапов. После прогона с отладкой снимки `01`…`12` скрыты, размеры и эталон `14 DIM Text` видны; снятие старых слоёв — [видимость](../Docs/AutoDimension.md#видимость-слоёв). Правка ленты, `DimStyleToggle`, `DimLineJournal.HideStage` это сохраняет. Лог — `Logs/DIM/{RevitFileName} DIM.log`.
 
 | Зона | Точки входа |
 |------|-------------|

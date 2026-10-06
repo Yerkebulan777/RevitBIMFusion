@@ -153,7 +153,7 @@ public static class PlanDimensionCoordinator
             () => MarkDuplicateReferences(view, roomLines, perimeterLines, geometry));
         if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
             {
-                DimLineJournal.Draw(doc, view, roomLines);
+                DimLineJournal.Draw(doc, view, roomLines, algorithm.RoomsShown);
                 DimStyleToggle.ShowLayers(doc, view, algorithm.Shown);
             }))
         {
@@ -189,8 +189,12 @@ public static class PlanDimensionCoordinator
                     () => TransactionHelper.CreateTransaction(doc, "Apply Dimension Text", () =>
                     {
                         LabelViewApplyResult applied = layout.Apply(solved);
-                        DebugLineHelper.PlanDebugLineAppearance text = DimLineJournal.StageAppearance(view, DimLineStyles.Text);
-                        layout.DrawTextContours(view, text);
+                        if (algorithm.RoomsShown)
+                        {
+                            DebugLineHelper.PlanDebugLineAppearance text = DimLineJournal.StageAppearance(view, DimLineStyles.Text);
+                            layout.DrawTextContours(view, text);
+                        }
+
                         return applied;
                     }));
                 return !layoutResult.AbortTransaction;

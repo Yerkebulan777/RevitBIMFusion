@@ -82,7 +82,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         DimensionAlgorithmSettings visibility = DimensionAlgorithmSettings.CreateDefault();
         visibility.Shown[DimStep.Offset] = true;
-        visibility.RoomsShown = false;
+        visibility.RoomsShown = true;
         Assert.True(baseline.SameAlgorithm(visibility));
 
         DimensionAlgorithmSettings order = DimensionAlgorithmSettings.CreateDefault();
@@ -122,7 +122,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         settings.Shown[DimStep.Contour] = true;
         settings.Shown[DimStep.Dimensions] = false;
         settings.Shown[DimStep.Text] = false;
-        settings.RoomsShown = false;
+        settings.RoomsShown = true;
 
         Assert.True(settings.TrySave(path));
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
@@ -131,7 +131,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.False(loaded.Shown[DimStep.Weight]);
         Assert.False(loaded.Shown[DimStep.Dimensions]);
         Assert.False(loaded.Shown[DimStep.Text]);
-        Assert.False(loaded.RoomsShown);
+        Assert.True(loaded.RoomsShown);
         Assert.False(File.Exists(path + ".tmp"));
     }
 
