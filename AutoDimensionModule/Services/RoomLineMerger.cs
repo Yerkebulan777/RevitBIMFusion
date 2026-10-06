@@ -47,8 +47,7 @@ internal static class RoomLineMerger
             visible.Select(line => references.Scored(line.WithWallAxisGap(walls))),
             LongMergeEnvelopeFt,
             (left, right) => TryMergeLong(left, right, walls, own),
-            (join, _, _) => Measure(join, walls, references),
-            static (_, _, _) => true,
+            references,
             walls,
             DimLineStyles.LongMerge,
             NoMinScore);
@@ -70,8 +69,7 @@ internal static class RoomLineMerger
             visible.Select(line => references.Scored(line.WithWallAxisGap(walls))),
             MergeEnvelopeFt,
             (left, right) => TryJoin(left, right, walls, own),
-            (join, _, _) => Measure(join, walls, references),
-            static (_, _, _) => true,
+            references,
             walls,
             DimLineStyles.CrossMerge,
             DimensionThresholds.MergeMinScore);
@@ -83,16 +81,14 @@ internal static class RoomLineMerger
     // сколько других её допустимых соседей склейка ещё возьмёт; так склейка не отрезает соседей, которых голова взяла бы сама.
     // Равный охват — больший DimLineScore. Склейка встаёт в конец очереди. Нет пары — линия остаётся, её ещё может взять другая.
     // Плотные входят в проход наравне; плотность — коэффициент d счёта (0 или 1), отдельного отказа нет.
-    // pair — правила пары и оси, склейка без замеров; finish — замеры и счёт склейки.
-    // admits — без замеров: возьмёт ли finish эту склейку; по нему считается охват (Reach), счёт там не нужен.
+    // pair — правила пары и оси, склейка без замеров; замеры и счёт склейки — Measure в проходе. Охват (Reach) только спрашивает pair: склейка не меряется и не считается.
     // Счёт: общий счёт склейки меньше minScore — отказ (ScoreMiss); у 09 порога нет. В options попадают только прошедшие.
     // Лог: у каждой головы — выбор и другие допустимые склейки. Отказ стены — в строке, затем каждый perp/along с номером линии.
     private static List<DimLine> Greedy(
         IEnumerable<DimLine> scored,
         double padFt,
         Func<DimLine, DimLine, Join> pair,
-        Func<Join, DimLine, DimLine, Join> finish,
-        Func<DimLine, DimLine, DimLine, bool> admits,
+        DimensionReferenceCounter references,
         IReadOnlyList<RoomHoleGridReach.Axis> walls,
         string style,
         double minScore)
@@ -124,7 +120,7 @@ internal static class RoomLineMerger
             misses.Clear();
             foreach (int candidate in near)
             {
-                Join join = finish(pair(lines[head], lines[candidate]), lines[head], lines[candidate]);
+                Join join = Measure(pair(lines[head], lines[candidate]), walls, references);
                 if (join.Line is DimLine joined)
                 {
                     DimLineScore decision = PairScore(lines[head], lines[candidate], joined, walls).Score!.Value;
@@ -143,7 +139,7 @@ internal static class RoomLineMerger
                 }
             }
 
-            if (Best(options, lines, pair, admits) is not JoinOption best)
+            if (Best(options, lines, pair) is not JoinOption best)
             {
                 if (misses.Count == 0)
                 {
@@ -225,13 +221,12 @@ internal static class RoomLineMerger
     private static JoinOption? Best(
         List<JoinOption> options,
         List<DimLine> lines,
-        Func<DimLine, DimLine, Join> pair,
-        Func<DimLine, DimLine, DimLine, bool> admits)
+        Func<DimLine, DimLine, Join> pair)
     {
         JoinOption? best = null;
         for (int i = 0; i < options.Count; i++)
         {
-            JoinOption option = options[i] with { Reach = Reach(options[i], options, lines, pair, admits) };
+            JoinOption option = options[i] with { Reach = Reach(options[i], options, lines, pair) };
             options[i] = option;
             if (best is not JoinOption have
                 || option.Reach > have.Reach
@@ -249,8 +244,7 @@ internal static class RoomLineMerger
         JoinOption option,
         List<JoinOption> options,
         List<DimLine> lines,
-        Func<DimLine, DimLine, Join> pair,
-        Func<DimLine, DimLine, DimLine, bool> admits)
+        Func<DimLine, DimLine, Join> pair)
     {
         if (options.Count < 2)
         {
@@ -261,8 +255,7 @@ internal static class RoomLineMerger
         foreach (JoinOption other in options)
         {
             if (other.Partner != option.Partner
-                && pair(option.Line, lines[other.Partner]).Line is DimLine built
-                && admits(option.Line, lines[other.Partner], built))
+                && pair(option.Line, lines[other.Partner]).Line is not null)
             {
                 reach++;
             }
@@ -280,7 +273,7 @@ internal static class RoomLineMerger
         return alternatives.Length == 0 ? string.Empty : " | alt " + string.Join(", ", alternatives);
     }
 
-    // Слева от gap — правило (стена, плотность). Справа — пара просто далеко: perp/along, факт>порог.
+    // Слева от gap — правило (стена, счёт). Справа — пара просто далеко: perp/along, факт>порог.
     private static string MissText(List<string> misses)
     {
         if (misses.Count == 0)

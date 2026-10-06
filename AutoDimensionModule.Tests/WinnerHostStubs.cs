@@ -31,8 +31,6 @@ namespace AutoDimensionModule.Services
         private readonly bool _noFaces = true;
 
     internal DimLine Scored(DimLine line) => line.WithScore(_noFaces ? [] : []);
-
-    internal DimensionReferenceDensity.Profile Density(DimLine line) => DimensionReferenceDensity.Measure(_noFaces ? [] : []);
     }
 
     internal static class BoundaryWeightResolver
