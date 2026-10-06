@@ -254,7 +254,7 @@ public class DimensionReferenceDensityTests
     }
 
     [Fact]
-    public void QueuePutsLessDenseThenLargerAreaFirst()
+    public void QueuePutsLargerAreaThenLessDenseFirst()
     {
         DimLine dense = Queued(1, 10, 500);
         DimLine small = Queued(2, 100, 10);
@@ -262,10 +262,11 @@ public class DimensionReferenceDensityTests
         DimLine large = Queued(4, 100, 400);
         DimLine mixed = Queued(5, 100, 500, 5);
         DimLine noneLater = Queued(6, 100);
+        DimLine largeDense = Queued(7, 10, 400);
 
-        int[] order = [.. RoomLineMerger.QueueOrder([dense, small, none, large, mixed, noneLater]).Select(static line => line.TraceId)];
+        int[] order = [.. RoomLineMerger.QueueOrder([dense, small, none, large, mixed, noneLater, largeDense]).Select(static line => line.TraceId)];
 
-        Assert.Equal([4, 2, 5, 3, 6, 1], order);
+        Assert.Equal([1, 4, 7, 2, 5, 3, 6], order);
     }
 
     private static DimLine Queued(int trace, double stepMm, params double[] isoFtSq)

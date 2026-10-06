@@ -76,11 +76,11 @@ internal static class RoomLineMerger
         return [.. merged, .. invisible.Select(line => line.WithWallAxisGap(walls))];
     }
 
-    // Очередь — менее плотные первыми; при равном шаге — большая изопериметрическая площадь (наименьшая по помещениям, нет помещений — 0). Дальше порядок входа.
+    // Очередь — большая изопериметрическая площадь первыми (наименьшая по помещениям, нет помещений — 0); при равной площади — менее плотные. Дальше порядок входа.
     // Голова пробует всех соседей и берёт склейку с большим охватом —
     // сколько других её допустимых соседей склейка ещё возьмёт; так склейка не отрезает соседей, которых голова взяла бы сама.
     // Равный охват — больший DimLineScore. Склейка встаёт в конец очереди. Нет пары — линия остаётся, её ещё может взять другая.
-    // Плотные входят в проход наравне — встают последними. Плотность склейки — в finish жадной (DenseMiss); у коллинеарной её нет.
+    // Плотные входят в проход наравне. Плотность склейки — в finish жадной (DenseMiss); у коллинеарной её нет.
     // pair — правила пары и оси, склейка без замеров; finish — замеры и счёт склейки (у жадной ещё плотность).
     // admits — без замеров: возьмёт ли finish эту склейку; по нему считается охват (Reach), счёт там не нужен.
     // Плотность: склейка критически плотная — отказ, только если ни одна линия пары ещё не была. Уже плотная — её тесные не в счёт.
@@ -181,8 +181,8 @@ internal static class RoomLineMerger
 
     internal static IEnumerable<DimLine> QueueOrder(IEnumerable<DimLine> scored)
         => scored
-            .OrderByDescending(static line => line.Score!.Value.DensityStepMm)
-            .ThenByDescending(static line => line.Rooms.Count == 0 ? 0 : line.Rooms.Min(static room => room.IsoperimetricAreaFtSq));
+            .OrderByDescending(static line => line.Rooms.Count == 0 ? 0 : line.Rooms.Min(static room => room.IsoperimetricAreaFtSq))
+            .ThenByDescending(static line => line.Score!.Value.DensityStepMm);
 
     // Line — склейка со счётом, Kind — её вид для лога: nest (вложение), join (продолжение), merge (слияние).
     // null — пара не склеилась, Why — первое нарушенное правило с числами в мм. Пусто — не параллельны: это не пара, в лог не идёт.
