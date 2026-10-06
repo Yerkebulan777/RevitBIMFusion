@@ -604,7 +604,7 @@ internal static class RoomLineMerger
         return new Join(Measured(Build(pair, axis), walls, references), kind, string.Empty);
     }
 
-    // Последнее правило жадной: тесных размеров у склейки не больше, чем у пары вместе.
+    // Последнее правило жадной (DimensionReferenceDensity.Worsens): тесных у склейки не больше, чем разных тесных у пары.
     // Обе не плотные (тесных 0) — склейка не должна стать плотной: хоть один тесный — склейки нет, в логе dense <n>>0.
     // Хоть одна плотная — склеиваем, если тесных не прибавилось: общая стена в торце — одни грани, ряды пары сливаются.
     // Коллинеарная не проверяет.
@@ -615,9 +615,12 @@ internal static class RoomLineMerger
             return join;
         }
 
-        int crowded = joined.Score!.Value.CrowdedCount;
-        int pairCrowded = left.Score!.Value.CrowdedCount + right.Score!.Value.CrowdedCount;
-        return crowded > pairCrowded ? Join.Miss("dense " + crowded + ">" + pairCrowded) : join;
+        IReadOnlyCollection<string> crowded = joined.Score!.Value.Crowded ?? Array.Empty<string>();
+        IReadOnlyCollection<string> leftCrowded = left.Score!.Value.Crowded ?? Array.Empty<string>();
+        IReadOnlyCollection<string> rightCrowded = right.Score!.Value.Crowded ?? Array.Empty<string>();
+        return DimensionReferenceDensity.Worsens(crowded, leftCrowded, rightCrowded, out int pairCrowded)
+            ? Join.Miss("dense " + crowded.Count + ">" + pairCrowded)
+            : join;
     }
 
     // Ось по одной из линий: рама, потом короткая. Сдвигаемая не переходит через стену, которая её перекрывает вдоль.

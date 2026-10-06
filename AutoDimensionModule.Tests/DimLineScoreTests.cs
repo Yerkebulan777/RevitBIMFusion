@@ -11,15 +11,20 @@ public class DimLineScoreTests
 
     private static double SquareIsoFtSq(double areaM2) => Math.PI / 4 * areaM2 / UnitManager.FootSqToMeterSq(1);
 
-    private static DimLineScore Of(int wallGapMm = 500, double? minIsoFtSq = null, double? centerMm = null, double densityStepMm = double.PositiveInfinity, double lengthMm = 3000)
-        => DimLineScore.Of(1, wallGapMm, minIsoFtSq, centerMm is double mm ? DimLineScore.CenterShare(mm) : null, new(densityStepMm, 0), lengthMm);
+    // Граней нет: шаг ∞, тесных нет.
+    private static DimLineScore Of(int wallGapMm = 500, double? minIsoFtSq = null, double? centerMm = null, double lengthMm = 3000)
+        => DimLineScore.Of(1, wallGapMm, minIsoFtSq, centerMm is double mm ? DimLineScore.CenterShare(mm) : null, Density([]), lengthMm);
+
+    private static DimensionReferenceDensity.Profile Density(IReadOnlyList<double> alongMm)
+        => DimensionReferenceDensity.Measure(alongMm, DimensionThresholds.CriticalDensityStepMm);
 
     // Грани с шагом stepMm от startMm, count штук.
     private static IEnumerable<double> Row(double startMm, double stepMm, int count)
         => Enumerable.Range(0, count).Select(i => startMm + (i * stepMm));
 
+    // Шаг и тесные — из одних граней, как у DimLine.WithScore.
     private static DimLineScore OfFaces(IEnumerable<double> alongMm, double lengthMm)
-        => DimLineScore.Of(1, 500, null, null, DimensionReferenceDensity.Measure([.. alongMm]), lengthMm);
+        => DimLineScore.Of(1, 500, null, null, Density([.. alongMm]), lengthMm);
 
     [Theory]
     [InlineData((int)BoundaryWeight.Insulation, 1)]
@@ -58,6 +63,7 @@ public class DimLineScoreTests
     }
 
     // Шаг плотности: 50 мм и меньше — 0, 150 мм (3 · 50) и больше — 1, между — линейно.
+    // Грани: три размера по 3 · шаг — шаг ровно такой; ∞ — граней нет. Меньше 50 — плотная, тесных три.
     [Theory]
     [InlineData(double.PositiveInfinity, 1)]
     [InlineData(400, 1)]
@@ -65,8 +71,13 @@ public class DimLineScoreTests
     [InlineData(100, 0.5)]
     [InlineData(50, 0)]
     [InlineData(10, 0)]
-    public void DensityIsOneFromMediumAndZeroAtCritical(double densityStepMm, double expected) =>
-        Assert.Equal(expected, Of(densityStepMm: densityStepMm).Density, 9);
+    public void DensityIsOneFromMediumAndZeroAtCritical(double densityStepMm, double expected)
+    {
+        DimLineScore score = double.IsPositiveInfinity(densityStepMm) ? Of() : OfFaces(Row(0, 3 * densityStepMm, 4), 9 * densityStepMm);
+        Assert.Equal(densityStepMm, score.DensityStepMm);
+        Assert.Equal(expected, score.Density, 9);
+        Assert.Equal(densityStepMm < 50 ? 3 : 0, score.CrowdedCount);
+    }
 
     // Три размера по 100 мм в середине 12-метровой линии: длина линии плотность не разбавляет.
     [Fact]
