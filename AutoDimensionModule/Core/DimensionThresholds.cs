@@ -122,10 +122,10 @@ internal static class DimensionThresholds
     public static double ReachPastWallMm { get; set; } = 150.0;
 
     // |Δperp| по весу. Разный вес — среднее; одно помещение — плюс добавка; друг на друга — порог вдвое.
-    public static double InsulationMergePerpMm { get; set; } = 500.0;
-    public static double RoomHoleMergePerpMm { get; set; } = 1000.0;
-    public static double BrickworkMergePerpMm { get; set; } = 1250.0;
-    public static double AuxiliaryMergePerpMm { get; set; } = 1500.0;
+    public static double InsulationMergePerpMm { get; set; } = 1000.0;
+    public static double RoomHoleMergePerpMm { get; set; } = 1500.0;
+    public static double BrickworkMergePerpMm { get; set; } = 2000.0;
+    public static double AuxiliaryMergePerpMm { get; set; } = 3000.0;
     public static double SameRoomMergePerpExtraMm { get; set; } = 500.0;
     // 09: сдвинутая линия пары не ближе порога к оси параллельной стены, перекрывающей её прежний отрезок.
     // Эта линия уже была ближе с той же стороны — не ближе её зазора. Сторона, длина и «своя» не важны.
