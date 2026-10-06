@@ -12,14 +12,14 @@ public class DimLineScoreTests
     private static double SquareIsoFtSq(double areaM2) => Math.PI / 4 * areaM2 / UnitManager.FootSqToMeterSq(1);
 
     private static DimLineScore Of(int wallGapMm = 500, double? minIsoFtSq = null, double? centerMm = null, double densityStepMm = double.PositiveInfinity, double lengthMm = 3000)
-        => DimLineScore.Of(1, wallGapMm, minIsoFtSq, centerMm is double mm ? DimLineScore.CenterShare(mm) : null, densityStepMm, lengthMm);
+        => DimLineScore.Of(1, wallGapMm, minIsoFtSq, centerMm is double mm ? DimLineScore.CenterShare(mm) : null, new(densityStepMm, 0), lengthMm);
 
     // Грани с шагом stepMm от startMm, count штук.
     private static IEnumerable<double> Row(double startMm, double stepMm, int count)
         => Enumerable.Range(0, count).Select(i => startMm + (i * stepMm));
 
     private static DimLineScore OfFaces(IEnumerable<double> alongMm, double lengthMm)
-        => Of(densityStepMm: DimensionReferenceDensity.StepMm([.. alongMm]), lengthMm: lengthMm);
+        => DimLineScore.Of(1, 500, null, null, DimensionReferenceDensity.Measure([.. alongMm]), lengthMm);
 
     [Theory]
     [InlineData((int)BoundaryWeight.Insulation, 1)]
@@ -68,92 +68,12 @@ public class DimLineScoreTests
     public void DensityIsOneFromMediumAndZeroAtCritical(double densityStepMm, double expected) =>
         Assert.Equal(expected, Of(densityStepMm: densityStepMm).Density, 9);
 
-    // Критическая — строго меньше порога: ровно 50 уже нет.
-    [Fact]
-    public void CriticallyDenseBelowCriticalStep()
-    {
-        Assert.True(Of(densityStepMm: 49.9).IsCriticallyDense);
-        Assert.False(Of(densityStepMm: 50).IsCriticallyDense);
-        Assert.False(Of(densityStepMm: 50.1).IsCriticallyDense);
-        Assert.False(Of().IsCriticallyDense);
-    }
-
-    // Стена ровно 150 мм: грани из футов Revit с округлением до 0,001 мм — три подряд 150, 120, 150 не критичны при любом положении на плане,
-    // 149, 120, 149 — критичны.
-    [Theory]
-    [InlineData(0)]
-    [InlineData(402.9405)]
-    [InlineData(31407.4495)]
-    [InlineData(-28638.4565)]
-    public void BoundaryHoldsAfterFeetRoundTrip(double startMm)
-    {
-        Assert.False(OfFaces(RoundTrip(startMm, 0, 150, 270, 420), 420).IsCriticallyDense);
-        Assert.True(OfFaces(RoundTrip(startMm, 0, 149, 269, 418), 418).IsCriticallyDense);
-    }
-
-    private static double[] RoundTrip(double startMm, params double[] alongMm)
-        => [.. alongMm.Select(mm => UnitManager.FootToMm(UnitManager.MmToFoot(startMm + mm)))];
-
-    // Счёт по граням, порог по умолчанию 50: шаг и тесные — из одного расчёта.
-    private static DimLineScore Joinable(params double[] alongMm)
-    {
-        DimensionReferenceDensity.Profile density = DimensionReferenceDensity.Measure(alongMm);
-        return Of(densityStepMm: density.StepMm) with { CrowdedCount = density.CrowdedCount };
-    }
-
-    // Рисунок: две плотные линии с общей стеной в торце. Верхняя 900, 120, 100, 80 и нижняя 80, 100, 120, 900 —
-    // по три тесных. Грани стены общие: 900, 120, 100, 80, 100, 120, 900 — пять тесных на одной линии вместо шести на двух.
-    // Шаг склейки (24) хуже, чем у каждой (40), но тесных подписей меньше — склейка берётся.
-    [Fact]
-    public void SharedWallEndJoinOfDenseLinesIsTaken()
-    {
-        DimLineScore top = Joinable(0, 900, 1020, 1120, 1200);
-        DimLineScore bottom = Joinable(1120, 1200, 1300, 1420, 2320);
-        DimLineScore joined = Joinable(0, 900, 1020, 1120, 1200, 1300, 1420, 2320);
-        Assert.True(top.IsCriticallyDense);
-        Assert.True(bottom.IsCriticallyDense);
-        Assert.Equal((3, 3, 5), (top.CrowdedCount, bottom.CrowdedCount, joined.CrowdedCount));
-        Assert.False(DimLineScore.WorsensDensity(joined, top, bottom));
-    }
-
-    // Плотная + 120 мм за стеной: ряд удлиняется до 120, 100, 80, 120 — четыре тесных против трёх, «нет».
-    [Fact]
-    public void JoinAddingCrowdedDimensionIsRefused()
-    {
-        DimLineScore top = Joinable(0, 900, 1020, 1120, 1200);
-        DimLineScore tail = Joinable(1200, 1320, 2220);
-        DimLineScore joined = Joinable(0, 900, 1020, 1120, 1200, 1320, 2220);
-        Assert.Equal((3, 0, 4), (top.CrowdedCount, tail.CrowdedCount, joined.CrowdedCount));
-        Assert.True(DimLineScore.WorsensDensity(joined, top, tail));
-    }
-
-    // Две не плотные: 900, 140, 140 и 140, 900 сливаются в три по 140 — склейка стала бы плотной, «нет».
-    [Fact]
-    public void JoinOfSparseLinesMustStaySparse()
-    {
-        DimLineScore top = Joinable(0, 900, 1040, 1180);
-        DimLineScore bottom = Joinable(1180, 1320, 2220);
-        DimLineScore joined = Joinable(0, 900, 1040, 1180, 1320, 2220);
-        Assert.False(top.IsCriticallyDense);
-        Assert.False(bottom.IsCriticallyDense);
-        Assert.True(joined.IsCriticallyDense);
-        Assert.True(DimLineScore.WorsensDensity(joined, top, bottom));
-    }
-
-    // Счёта у линии нет — тесных у неё 0.
-    [Fact]
-    public void MissingScoreCountsNoCrowded()
-    {
-        Assert.False(DimLineScore.WorsensDensity(Base, null, null));
-        Assert.True(DimLineScore.WorsensDensity(Base with { CrowdedCount = 1 }, null, null));
-    }
-
     // Три размера по 100 мм в середине 12-метровой линии: длина линии плотность не разбавляет.
     [Fact]
     public void DenseClusterOnLongLineIsCritical()
     {
         DimLineScore score = OfFaces(Row(6000, 100, 4).Prepend(0).Append(12000), 12000);
-        Assert.True(score.IsCriticallyDense);
+        Assert.Equal(3, score.CrowdedCount);
         Assert.Equal(0, score.Density, 9);
     }
 

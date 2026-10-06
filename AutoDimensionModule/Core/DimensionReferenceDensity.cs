@@ -12,10 +12,7 @@ internal static class DimensionReferenceDensity
 {
     private const int MaxDimensionsInRow = 5;
 
-    internal readonly record struct Profile(double StepMm, int CrowdedCount)
-    {
-        public static Profile Empty => new(double.PositiveInfinity, 0);
-    }
+    internal readonly record struct Profile(double StepMm, int CrowdedCount);
 
     // alongMm — положения граней вдоль линии, порядок любой. Совпавшие грани — размер нулевой длины.
     // Размер — целые мм, как его показывает Revit: футы дают 149,9999… и 150,0001… для стены 150 мм.
@@ -24,7 +21,7 @@ internal static class DimensionReferenceDensity
     {
         if (alongMm.Count < 2)
         {
-            return Profile.Empty;
+            return new Profile(double.PositiveInfinity, 0);
         }
 
         double[] along = [.. alongMm];

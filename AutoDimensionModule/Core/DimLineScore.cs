@@ -44,36 +44,26 @@ internal readonly record struct DimLineScore(
 
     public double Total => Weight + Gap + Area + Center + Density + Length + Proximity + Rooms + Between;
 
-    // DimensionReferenceDensity: шаг < CriticalDensityStepMm — есть плотный ряд (n ≤ 5 размеров подряд, каждый короче n · S);
-    // ровно n · S (три по 150 мм) — нет. CrowdedCount — тесные размеры, в плотных рядах.
-    public bool IsCriticallyDense => DensityStepMm < DimensionThresholds.CriticalDensityStepMm;
-
-    // 10: склейка ухудшает плотность, если тесных у неё больше, чем у пары вместе. Общая стена в торце — одни грани:
-    // ряды пары сливаются, тесных не прибавляется, линия вместо двух. Две не плотные — склейка без тесных. Коллинеарная не проверяет.
-    internal static bool WorsensDensity(DimLineScore joined, DimLineScore? left, DimLineScore? right)
-        => joined.CrowdedCount > (left?.CrowdedCount ?? 0) + (right?.CrowdedCount ?? 0);
-
     // int.MaxValue — стены по лучу нет.
     internal static int GapMm(int wallGapMm) => wallGapMm == int.MaxValue ? MissingFaceGapMm : wallGapMm;
 
     // weight — коэффициент веса (у склейки — среднее родителей). minIsoFtSq и worstCenterShare — худшие по помещениям линии (наименьшая площадь, самый дальний центр), null — помещений нет.
-    // densityStepMm и crowdedCount — шаг и тесные размеры граней (DimensionReferenceDensity.Measure).
+    // density — шаг и тесные размеры граней (DimensionReferenceDensity.Measure): CrowdedCount — размеры в плотных рядах.
     internal static DimLineScore Of(
         double weight,
         int wallGapMm,
         double? minIsoFtSq,
         double? worstCenterShare,
-        double densityStepMm,
-        double lengthMm,
-        int crowdedCount = 0)
+        DimensionReferenceDensity.Profile density,
+        double lengthMm)
         => new(
             weight,
             Ramp(GapMm(wallGapMm), MinGapMm, MissingFaceGapMm),
             minIsoFtSq is double iso ? AreaShare(iso) : NoRooms,
             worstCenterShare ?? 0,
-            densityStepMm,
+            density.StepMm,
             lengthMm,
-            CrowdedCount: crowdedCount);
+            CrowdedCount: density.CrowdedCount);
 
     // Расстояние от центра помещения до линии: BestCenterMm и ближе — 1, MaxCenterMm и дальше — 0.
     internal static double CenterShare(double centerMm) => 1 - Ramp(centerMm, BestCenterMm, MaxCenterMm);

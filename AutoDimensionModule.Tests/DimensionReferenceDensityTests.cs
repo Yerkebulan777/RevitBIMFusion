@@ -1,4 +1,5 @@
 using AutoDimensionModule.Core;
+using RevitUtils.Helpers;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -20,7 +21,12 @@ public class DimensionReferenceDensityTests
     private static double StepOf(params double[] segmentsMm) => DimensionReferenceDensity.StepMm(Faces(segmentsMm));
 
     // Порог S = 50, как по умолчанию.
-    private static int CrowdedOf(params double[] segmentsMm) => DimensionReferenceDensity.Measure(Faces(segmentsMm), 50).CrowdedCount;
+    private static int CrowdedOf(params double[] segmentsMm) => CrowdedAt(Faces(segmentsMm));
+
+    private static int CrowdedAt(IReadOnlyList<double> alongMm) => DimensionReferenceDensity.Measure(alongMm, 50).CrowdedCount;
+
+    private static double[] RoundTrip(double startMm, params double[] alongMm)
+        => [.. alongMm.Select(mm => UnitManager.FootToMm(UnitManager.MmToFoot(startMm + mm)))];
 
     // Плотный ряд — n размеров подряд, каждый короче n · 50: один < 50, два < 100, три < 150, четыре < 200, пять < 250.
     // Ровно на границе — не плотный. Тесные — размеры плотных рядов.
@@ -50,10 +56,6 @@ public class DimensionReferenceDensityTests
         Assert.Equal(profile.StepMm < 50, profile.CrowdedCount > 0);
     }
 
-    // Перекрытые плотные ряды — каждый размер один раз: 120, 100, 80 и 100, 80, 100, 120 дают пять тесных, не семь.
-    [Fact]
-    public void OverlappingRowsCountEachDimensionOnce() => Assert.Equal(5, CrowdedOf(900, 120, 100, 80, 100, 120, 900));
-
     // Два плотных участка, разделённые длинным: 40 и три по 100 — четыре тесных; 900 не тесный.
     [Fact]
     public void SeparateDenseRowsAdd() => Assert.Equal(4, CrowdedOf(40, 900, 100, 100, 100, 900));
@@ -65,6 +67,43 @@ public class DimensionReferenceDensityTests
     // Восемь по 240 мм: каждое окно из пяти плотное — тесные все восемь.
     [Fact]
     public void SlidingRowsCoverWholeDenseStretch() => Assert.Equal(8, CrowdedOf(240, 240, 240, 240, 240, 240, 240, 240));
+
+    // Стена ровно 150 мм: грани из футов Revit с округлением до 0,001 мм. 150, 120, 150 не плотные при любом положении на плане,
+    // 149, 120, 149 — плотные.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(402.9405)]
+    [InlineData(31407.4495)]
+    [InlineData(-28638.4565)]
+    public void BoundaryHoldsAfterFeetRoundTrip(double startMm)
+    {
+        Assert.Equal(0, CrowdedAt(RoundTrip(startMm, 0, 150, 270, 420)));
+        Assert.Equal(3, CrowdedAt(RoundTrip(startMm, 0, 149, 269, 418)));
+    }
+
+    // 10 склеивает, если тесных у склейки не больше, чем у пары вместе.
+    // Рисунок: общая стена в торце. Верхняя 900, 120, 100, 80 и нижняя 80, 100, 120, 900 — по 3 тесных; грани стены общие:
+    // склейка 900, 120, 100, 80, 100, 120, 900 — 5 ≤ 6 (перекрытые ряды — каждый размер один раз), берётся. Шаг при этом хуже (24 против 40), поэтому сравниваются тесные.
+    [Fact]
+    public void SharedWallEndJoinOfDenseLinesAddsNoCrowded()
+    {
+        double[] top = [0, 900, 1020, 1120, 1200];
+        double[] bottom = [1120, 1200, 1300, 1420, 2320];
+        double[] joined = [0, 900, 1020, 1120, 1200, 1300, 1420, 2320];
+        Assert.Equal((3, 3, 5), (CrowdedAt(top), CrowdedAt(bottom), CrowdedAt(joined)));
+        Assert.True(DimensionReferenceDensity.StepMm(joined) < DimensionReferenceDensity.StepMm(top));
+    }
+
+    // Плотная + 120 мм за стеной: ряд 120, 100, 80, 120 — 4 тесных > 3 + 0, склейки нет.
+    // Две не плотные 900, 140, 140 и 140, 900: склейка — три по 140, 3 тесных > 0, склейки нет.
+    [Theory]
+    [InlineData(new[] { 0d, 900, 1020, 1120, 1200 }, new[] { 1200d, 1320, 2220 }, new[] { 0d, 900, 1020, 1120, 1200, 1320, 2220 }, 3, 4)]
+    [InlineData(new[] { 0d, 900, 1040, 1180 }, new[] { 1180d, 1320, 2220 }, new[] { 0d, 900, 1040, 1180, 1320, 2220 }, 0, 3)]
+    public void JoinAddingCrowdedIsRefused(double[] left, double[] right, double[] joined, int pairCrowded, int joinedCrowded)
+    {
+        Assert.Equal(pairCrowded, CrowdedAt(left) + CrowdedAt(right));
+        Assert.Equal(joinedCrowded, CrowdedAt(joined));
+    }
 
     // Порог из параметра: при S = 40 те же 149, 120, 149 уже не плотные.
     [Fact]
