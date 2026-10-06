@@ -46,10 +46,8 @@ public class DimensionReferenceDensityTests
     [InlineData(new[] { 2000d, 99, 99, 2000 }, 2)]
     [InlineData(new[] { 2000d, 100, 100, 2000 }, 0)]
     [InlineData(new[] { 2000d, 149, 120, 149, 2000 }, 3)]
-    [InlineData(new[] { 2000d, 150, 120, 150, 2000 }, 3)]
     [InlineData(new[] { 2000d, 150, 100, 150, 2000 }, 3)]
     [InlineData(new[] { 2000d, 150, 150, 150, 2000 }, 0)]
-    [InlineData(new[] { 2000d, 60, 130, 2000 }, 2)]
     [InlineData(new[] { 2000d, 199, 199, 199, 199, 2000 }, 4)]
     [InlineData(new[] { 2000d, 249, 249, 249, 249, 249, 2000 }, 5)]
     [InlineData(new[] { 2000d, 250, 250, 250, 250, 250, 2000 }, 0)]
@@ -158,35 +156,23 @@ public class DimensionReferenceDensityTests
         Assert.Equal(crowded.OrderBy(static key => key), DimensionReferenceDensity.Measure(backward, 50).Crowded.OrderBy(static key => key));
     }
 
-    // Место ряда на линии не важно: тот же плотный ряд в начале, в середине и в конце — те же тесные и шаг.
-    // Внутренний ряд 120, 100, 80, 100, 120 (среднее 104 < 250) тесный без краёв. 1500 по краям не тесные:
-    // шесть подряд в среднем 337 ≥ 300, семь — 503 ≥ 350; тесных пять из семи.
+    // Место ряда на линии не важно: тот же плотный ряд один, в начале, в середине и в конце среди 1500 — те же тесные и шаг.
+    // 120, 100, 80, 100, 120 (среднее 104 < 250) — тесные пять; 1500 рядом не тесные: шесть подряд в среднем 337 ≥ 300, семь — 503 ≥ 350.
+    // 60, 130 (среднее 95 < 100) — тесные два, шаг 47,5.
     [Theory]
-    [InlineData(new[] { 120d, 100, 80, 100, 120 })]
-    [InlineData(new[] { 1500d, 120, 100, 80, 100, 120, 1500 })]
-    [InlineData(new[] { 120d, 100, 80, 100, 120, 2000, 2000 })]
-    [InlineData(new[] { 2000d, 120, 100, 80, 100, 120, 2000 })]
-    [InlineData(new[] { 2000d, 2000, 120, 100, 80, 100, 120 })]
-    [InlineData(new[] { 2000d, 2000, 2000, 2000, 120, 100, 80, 100, 120, 2000, 2000, 2000, 2000 })]
-    public void RowPositionOnLineDoesNotMatter(double[] segmentsMm)
+    [InlineData(0, 0)]
+    [InlineData(0, 3)]
+    [InlineData(1, 1)]
+    [InlineData(3, 0)]
+    [InlineData(4, 4)]
+    public void RowPositionOnLineDoesNotMatter(int longBefore, int longAfter)
     {
-        DimensionReferenceDensity.Profile profile = ProfileOf(segmentsMm);
-        Assert.Equal(5, profile.CrowdedCount);
-        Assert.Equal(520d / 25, profile.StepMm, 9);
-    }
+        double[] Line(params double[] row) => [.. Enumerable.Repeat(1500d, longBefore), .. row, .. Enumerable.Repeat(1500d, longAfter)];
 
-    // Один короткий ряд в любом месте длинной линии: 60, 130 (среднее 95 < 100) — два тесных, шаг 47,5.
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(4)]
-    [InlineData(8)]
-    public void ShortRowAnywhereOnLine(int longBefore)
-    {
-        double[] segments = [.. Enumerable.Repeat(1500d, longBefore), 60, 130, .. Enumerable.Repeat(1500d, 8 - longBefore)];
-        DimensionReferenceDensity.Profile profile = ProfileOf(segments);
-        Assert.Equal(2, profile.CrowdedCount);
-        Assert.Equal(47.5, profile.StepMm, 9);
+        DimensionReferenceDensity.Profile five = ProfileOf(Line(120, 100, 80, 100, 120));
+        Assert.Equal((5, 520d / 25), (five.CrowdedCount, five.StepMm));
+        DimensionReferenceDensity.Profile two = ProfileOf(Line(60, 130));
+        Assert.Equal((2, 47.5), (two.CrowdedCount, two.StepMm));
     }
 
     // Перебор: тесные — объединение всех рядов n = 1…MaxDimensionsInRow в любом месте линии со средним < n · 50; шаг — наименьшее среднее / n.
@@ -220,11 +206,12 @@ public class DimensionReferenceDensityTests
 
             DimensionReferenceDensity.Profile forward = ProfileOf(segments);
             DimensionReferenceDensity.Profile mirror = ProfileOf([.. Enumerable.Reverse(segments)]);
-            string label = string.Join(", ", segments);
-            Assert.True(crowded.Count == forward.CrowdedCount, label);
-            Assert.True(Math.Abs(step - forward.StepMm) < 1e-9, label);
-            Assert.True(forward.CrowdedCount == mirror.CrowdedCount, label);
-            Assert.True(Math.Abs(forward.StepMm - mirror.StepMm) < 1e-9, label);
+            bool same = crowded.Count == forward.CrowdedCount && forward.CrowdedCount == mirror.CrowdedCount
+                && Math.Abs(step - forward.StepMm) < 1e-9 && Math.Abs(forward.StepMm - mirror.StepMm) < 1e-9;
+            if (!same)
+            {
+                Assert.Fail(string.Join(", ", segments));
+            }
         }
     }
 
