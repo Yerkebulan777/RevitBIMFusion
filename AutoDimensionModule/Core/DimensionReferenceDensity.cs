@@ -9,14 +9,15 @@ namespace AutoDimensionModule.Core;
 // Длинный размер входит в ряд и поднимает среднее: 40, 1000, 100, 100, 100 — 268, ряд из пяти не плотный.
 // Шаг — для каждого ряда среднее / n, наименьший по линии: шаг < S ⇔ есть плотный ряд.
 // Тесные — размеры, попавшие хоть в один плотный ряд: столько подписей не помещается. Каждый считается один раз.
-// Тесных больше нуля — линия критически плотная: жадная склейка (10) такую склейку отбрасывает.
+// Тесных больше нуля — линия критически плотная. Жадная склейка (10) отбрасывает склейку, которая стала такой, хотя ни одна линия пары ещё не была.
 // Длина линии и редкие участки не влияют; больше MaxDimensionsInRow размеров подряд не считается.
 internal static class DimensionReferenceDensity
 {
     internal const int MaxDimensionsInRow = 7;
 
-    // CrowdedCount — тесные размеры линии. IsCritical — линия критически плотная: тесные есть ⇔ StepMm < S.
-    internal readonly record struct Profile(double StepMm, int CrowdedCount)
+    // CrowdedCount — тесные размеры линии. Rows — их длины сплошными рядами: «(150, 100) (40)».
+    // IsCritical — линия критически плотная: тесные есть ⇔ StepMm < S.
+    internal readonly record struct Profile(double StepMm, int CrowdedCount, string Rows = "")
     {
         public bool IsCritical => IsCriticalCount(CrowdedCount);
     }
@@ -44,9 +45,8 @@ internal static class DimensionReferenceDensity
         }
 
         double step = double.PositiveInfinity;
-        int crowded = 0;
-        // Последний уже посчитанный тесный: ряды с большим началом не считают его ещё раз.
-        int countedTo = -1;
+        var crowded = new bool[segments];
+        int crowdedCount = 0;
         for (int start = 0; start < segments; start++)
         {
             double total = 0;
@@ -64,12 +64,51 @@ internal static class DimensionReferenceDensity
                 }
             }
 
-            // Ряд start…denseTo плотный целиком: тесные в нём все, новые — после countedTo.
-            crowded += Math.Max(0, denseTo - Math.Max(start, countedTo + 1) + 1);
-            countedTo = Math.Max(countedTo, denseTo);
+            for (int i = start; i <= denseTo; i++)
+            {
+                if (crowded[i])
+                {
+                    continue;
+                }
+
+                crowded[i] = true;
+                crowdedCount++;
+            }
         }
 
-        return new Profile(step, crowded);
+        return new Profile(step, crowdedCount, RowsOf(sizes, crowded));
+    }
+
+    // Сплошные ряды тесных, через пробел: «(150, 100, 150) (40)». Длинный размер между рядами в скобки не входит.
+    private static string RowsOf(double[] sizes, bool[] crowded)
+    {
+        string text = "";
+        int i = 0;
+        while (i < crowded.Length)
+        {
+            if (!crowded[i])
+            {
+                i++;
+                continue;
+            }
+
+            if (text.Length > 0)
+            {
+                text += " ";
+            }
+
+            text += "(" + FormatMm(sizes[i]);
+            i++;
+            while (i < crowded.Length && crowded[i])
+            {
+                text += ", " + FormatMm(sizes[i]);
+                i++;
+            }
+
+            text += ")";
+        }
+
+        return text;
     }
 
     internal static Profile Measure(IReadOnlyList<double> alongMm) => Measure(alongMm, DimensionThresholds.CriticalDensityStepMm);

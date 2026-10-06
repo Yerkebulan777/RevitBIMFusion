@@ -43,7 +43,7 @@ internal readonly record struct DimLineScore(
 
     public double Length => Ramp(LengthMm, ShortLengthMm, LongLengthMm);
 
-    // Линия критически плотная (DimensionReferenceDensity): жадная склейка такую склейку отбрасывает.
+    // Линия критически плотная (DimensionReferenceDensity). Жадная склейка отбрасывает результат, который стал таким, хотя ни одна линия пары ещё не была.
     public bool IsCritical => DimensionReferenceDensity.IsCriticalCount(CrowdedCount);
 
     public double Total => Weight + Gap + Area + Center + Density + Length + Proximity + Rooms + Between;
