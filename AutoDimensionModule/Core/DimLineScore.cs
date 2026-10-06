@@ -119,5 +119,5 @@ internal readonly record struct DimLineScore(
             + " len " + Format(left.LengthMm) + "/" + Format(right.LengthMm);
     }
 
-    private static string Format(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+    internal static string Format(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 }

@@ -195,10 +195,10 @@ internal static class RoomLineMerger
     private const double NoMinScore = 0;
 
     // Последнее правило пары, только 10: общий счёт склейки (сумма DimLineScore пары, с близостью, помещениями, стеной между и нормалями)
-    // меньше minScore (MergeMinScore) — пары нет. Ровно порог берётся. Охват (Reach) счёт не мерит: он считает соседей, уже прошедших это правило.
+    // меньше minScore (MergeMinScore) — пары нет. Ровно порог берётся. Охват (Reach) счёт не перепроверяет: соседи в нём прошли правило как пара с головой, а не как склейка с ней.
     internal static string? ScoreMiss(double total, double minScore)
         => total < minScore
-            ? "score " + total.ToString("0.##", CultureInfo.InvariantCulture) + "<" + minScore.ToString("0.##", CultureInfo.InvariantCulture)
+            ? "score " + DimLineScore.Format(total) + "<" + DimLineScore.Format(minScore)
             : null;
 
     // Line — склейка со счётом, Kind — её вид для лога: nest (вложение), join (продолжение), merge (слияние).
@@ -277,7 +277,7 @@ internal static class RoomLineMerger
         string[] alternatives = [.. options
             .Where(option => option.Partner != partner)
             .Select(option => "#" + lines[option.Partner].TraceId + " " + option.Kind
-                + " reach " + option.Reach + " score " + option.Decision.Total.ToString("0.##", CultureInfo.InvariantCulture))];
+                + " reach " + option.Reach + " score " + DimLineScore.Format(option.Decision.Total))];
         return alternatives.Length == 0 ? string.Empty : " | alt " + string.Join(", ", alternatives);
     }
 
