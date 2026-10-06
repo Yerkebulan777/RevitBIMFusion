@@ -136,14 +136,15 @@ public class DimLineScoreTests
         Assert.Equal(Base.Total + 3.5, paired.Total, 9);
     }
 
-    // Правило пары 09/10: общий счёт склейки меньше MergeMinScore (3) — пары нет, ровно порог берётся.
+    // Правило пары 10: общий счёт склейки меньше порога (MergeMinScore, 3) — пары нет, ровно порог берётся. Нулевой порог (09) не отказывает.
     [Theory]
-    [InlineData(2.99, "score 2.99<3")]
-    [InlineData(0, "score 0<3")]
-    [InlineData(3, null)]
-    [InlineData(7.5, null)]
-    public void MergeScoreBelowMinimumIsRefused(double total, string? why) =>
-        Assert.Equal(why, RoomLineMerger.ScoreMiss(total));
+    [InlineData(2.99, 3, "score 2.99<3")]
+    [InlineData(0, 3, "score 0<3")]
+    [InlineData(3, 3, null)]
+    [InlineData(7.5, 3, null)]
+    [InlineData(0, 0, null)]
+    public void MergeScoreBelowMinimumIsRefused(double total, double minScore, string? why) =>
+        Assert.Equal(why, RoomLineMerger.ScoreMiss(total, minScore));
 
     // Нормали сдвига пары: в одну сторону — 1, встречные — 0.
     [Theory]

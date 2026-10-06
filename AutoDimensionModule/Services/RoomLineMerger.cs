@@ -50,7 +50,8 @@ internal static class RoomLineMerger
             (join, _, _) => Measure(join, walls, references),
             static (_, _, _) => true,
             walls,
-            DimLineStyles.LongMerge);
+            DimLineStyles.LongMerge,
+            NoMinScore);
         merged.AddRange(invisible);
         return merged;
     }
@@ -72,7 +73,8 @@ internal static class RoomLineMerger
             (join, left, right) => DenseMiss(Measure(join, walls, references), left, right, references),
             (left, right, built) => DenseWhy(references.Density(built), ParentCritical(left), ParentCritical(right)) is null,
             walls,
-            DimLineStyles.CrossMerge);
+            DimLineStyles.CrossMerge,
+            DimensionThresholds.MergeMinScore);
         return [.. merged, .. invisible.Select(line => line.WithWallAxisGap(walls))];
     }
 
@@ -84,7 +86,7 @@ internal static class RoomLineMerger
     // pair — правила пары и оси, склейка без замеров; finish — замеры и счёт склейки (у жадной ещё плотность).
     // admits — без замеров: возьмёт ли finish эту склейку; по нему считается охват (Reach), счёт там не нужен.
     // Плотность: склейка критически плотная — отказ, только если ни одна линия пары ещё не была. Уже плотная — её тесные не в счёт.
-    // Счёт: общий счёт склейки меньше MergeMinScore — отказ (ScoreMiss), у обоих проходов; в options попадают только прошедшие.
+    // Счёт: общий счёт склейки меньше minScore — отказ (ScoreMiss); у 09 порога нет. В options попадают только прошедшие.
     // Лог: у каждой головы — выбор и другие допустимые склейки. Отказ стены — в строке, затем каждый perp/along с номером линии.
     private static List<DimLine> Greedy(
         IEnumerable<DimLine> scored,
@@ -93,7 +95,8 @@ internal static class RoomLineMerger
         Func<Join, DimLine, DimLine, Join> finish,
         Func<DimLine, DimLine, DimLine, bool> admits,
         IReadOnlyList<RoomHoleGridReach.Axis> walls,
-        string style)
+        string style,
+        double minScore)
     {
         List<DimLine> lines = [.. QueueOrder(scored)];
         var alive = new List<bool>(lines.Count);
@@ -126,7 +129,7 @@ internal static class RoomLineMerger
                 if (join.Line is DimLine joined)
                 {
                     DimLineScore decision = PairScore(lines[head], lines[candidate], joined, walls).Score!.Value;
-                    if (ScoreMiss(decision.Total) is string scoreMiss)
+                    if (ScoreMiss(decision.Total, minScore) is string scoreMiss)
                     {
                         misses.Add("#" + lines[candidate].TraceId + " " + scoreMiss);
                     }
@@ -188,11 +191,14 @@ internal static class RoomLineMerger
             .OrderByDescending(static line => line.Rooms.Count == 0 ? 0 : line.Rooms.Min(static room => room.IsoperimetricAreaFtSq))
             .ThenByDescending(static line => line.Score!.Value.DensityStepMm);
 
-    // Последнее правило пары, общее для 09 и 10: общий счёт склейки (сумма DimLineScore пары, с близостью, помещениями, стеной между и нормалями)
-    // меньше MergeMinScore — пары нет. Ровно порог берётся. Охват (Reach) счёт не мерит: он считает соседей, уже прошедших это правило.
-    internal static string? ScoreMiss(double total)
-        => total < DimensionThresholds.MergeMinScore
-            ? "score " + total.ToString("0.##", CultureInfo.InvariantCulture) + "<" + DimensionThresholds.MergeMinScore.ToString("0.##", CultureInfo.InvariantCulture)
+    // 09 общий счёт не режет: нулевой порог никогда не отказывает.
+    private const double NoMinScore = 0;
+
+    // Последнее правило пары, только 10: общий счёт склейки (сумма DimLineScore пары, с близостью, помещениями, стеной между и нормалями)
+    // меньше minScore (MergeMinScore) — пары нет. Ровно порог берётся. Охват (Reach) счёт не мерит: он считает соседей, уже прошедших это правило.
+    internal static string? ScoreMiss(double total, double minScore)
+        => total < minScore
+            ? "score " + total.ToString("0.##", CultureInfo.InvariantCulture) + "<" + minScore.ToString("0.##", CultureInfo.InvariantCulture)
             : null;
 
     // Line — склейка со счётом, Kind — её вид для лога: nest (вложение), join (продолжение), merge (слияние).
