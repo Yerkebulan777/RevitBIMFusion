@@ -11,15 +11,20 @@ public class DimLineScoreTests
 
     private static double SquareIsoFtSq(double areaM2) => Math.PI / 4 * areaM2 / UnitManager.FootSqToMeterSq(1);
 
-    private static DimLineScore Of(int wallGapMm = 500, double? minIsoFtSq = null, double? centerMm = null, double densityStepMm = double.PositiveInfinity, double lengthMm = 3000)
-        => DimLineScore.Of(1, wallGapMm, minIsoFtSq, centerMm is double mm ? DimLineScore.CenterShare(mm) : null, densityStepMm, lengthMm);
+    // Граней нет: шаг ∞, тесных нет.
+    private static DimLineScore Of(int wallGapMm = 500, double? minIsoFtSq = null, double? centerMm = null, double lengthMm = 3000)
+        => DimLineScore.Of(1, wallGapMm, minIsoFtSq, centerMm is double mm ? DimLineScore.CenterShare(mm) : null, Density([]), lengthMm);
+
+    private static DimensionReferenceDensity.Profile Density(IReadOnlyList<double> alongMm)
+        => DimensionReferenceDensity.Measure(alongMm, DimensionThresholds.CriticalDensityStepMm);
 
     // Грани с шагом stepMm от startMm, count штук.
     private static IEnumerable<double> Row(double startMm, double stepMm, int count)
         => Enumerable.Range(0, count).Select(i => startMm + (i * stepMm));
 
+    // Шаг и тесные — из одних граней, как у DimLine.WithScore.
     private static DimLineScore OfFaces(IEnumerable<double> alongMm, double lengthMm)
-        => Of(densityStepMm: DimensionReferenceDensity.StepMm([.. alongMm]), lengthMm: lengthMm);
+        => DimLineScore.Of(1, 500, null, null, Density([.. alongMm]), lengthMm);
 
     [Theory]
     [InlineData((int)BoundaryWeight.Insulation, 1)]
@@ -57,7 +62,8 @@ public class DimLineScoreTests
         Assert.Equal(0, Of(centerMm: 7000).Center);
     }
 
-    // Шаг плотности: критический 50 мм и меньше — 0, средний 150 мм (3 · 50) и больше — 1, между — линейно.
+    // Шаг плотности: 50 мм и меньше — 0, 150 мм (3 · 50) и больше — 1, между — линейно.
+    // Грани: три размера по 3 · шаг — шаг ровно такой; ∞ — граней нет. Меньше 50 — плотная, тесных три.
     [Theory]
     [InlineData(double.PositiveInfinity, 1)]
     [InlineData(400, 1)]
@@ -65,28 +71,12 @@ public class DimLineScoreTests
     [InlineData(100, 0.5)]
     [InlineData(50, 0)]
     [InlineData(10, 0)]
-    public void DensityIsOneFromMediumAndZeroAtCritical(double densityStepMm, double expected) =>
-        Assert.Equal(expected, Of(densityStepMm: densityStepMm).Density, 9);
-
-    [Fact]
-    public void CriticallyDenseUpToCriticalStep()
+    public void DensityIsOneFromMediumAndZeroAtCritical(double densityStepMm, double expected)
     {
-        Assert.True(Of(densityStepMm: 49.9).IsCriticallyDense);
-        Assert.True(Of(densityStepMm: 50).IsCriticallyDense);
-        Assert.False(Of(densityStepMm: 50.1).IsCriticallyDense);
-        Assert.False(Of().IsCriticallyDense);
-    }
-
-    // Стена ровно 150 мм: грани из футов Revit с округлением до 0,001 мм — три подряд ≤ 150 при любом положении на плане.
-    [Theory]
-    [InlineData(0)]
-    [InlineData(402.9405)]
-    [InlineData(31407.4495)]
-    [InlineData(-28638.4565)]
-    public void BoundaryHoldsAfterFeetRoundTrip(double startMm)
-    {
-        double[] along = [.. new[] { 0d, 150, 270, 420 }.Select(mm => UnitManager.FootToMm(UnitManager.MmToFoot(startMm + mm)))];
-        Assert.True(OfFaces(along, 420).IsCriticallyDense);
+        DimLineScore score = double.IsPositiveInfinity(densityStepMm) ? Of() : OfFaces(Row(0, 3 * densityStepMm, 4), 9 * densityStepMm);
+        Assert.Equal(densityStepMm, score.DensityStepMm);
+        Assert.Equal(expected, score.Density, 9);
+        Assert.Equal(densityStepMm < 50 ? 3 : 0, score.CrowdedCount);
     }
 
     // Три размера по 100 мм в середине 12-метровой линии: длина линии плотность не разбавляет.
@@ -94,7 +84,7 @@ public class DimLineScoreTests
     public void DenseClusterOnLongLineIsCritical()
     {
         DimLineScore score = OfFaces(Row(6000, 100, 4).Prepend(0).Append(12000), 12000);
-        Assert.True(score.IsCriticallyDense);
+        Assert.Equal(3, score.CrowdedCount);
         Assert.Equal(0, score.Density, 9);
     }
 

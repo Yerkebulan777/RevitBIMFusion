@@ -1,4 +1,5 @@
 using AutoDimensionModule.Core;
+using RevitUtils.Helpers;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -6,7 +7,7 @@ namespace AutoDimensionModule.Tests;
 public class DimensionReferenceDensityTests
 {
     // Грани по длинам отрезков от 0.
-    private static double StepOf(params double[] segmentsMm)
+    private static List<double> Faces(params double[] segmentsMm)
     {
         var along = new List<double> { 0 };
         foreach (double segment in segmentsMm)
@@ -14,8 +15,149 @@ public class DimensionReferenceDensityTests
             along.Add(along[^1] + segment);
         }
 
-        return DimensionReferenceDensity.StepMm(along);
+        return along;
     }
+
+    private static double StepOf(params double[] segmentsMm) => DimensionReferenceDensity.StepMm(Faces(segmentsMm));
+
+    // Порог S = 50, как по умолчанию.
+    private static int CrowdedOf(params double[] segmentsMm) => CrowdedAt(Faces(segmentsMm));
+
+    private static int CrowdedAt(IReadOnlyList<double> alongMm) => CrowdedSet(alongMm).Count;
+
+    private static IReadOnlyCollection<string> CrowdedSet(IReadOnlyList<double> alongMm) => DimensionReferenceDensity.Measure(alongMm, 50).Crowded;
+
+    // Правило 10 — то же, что зовёт RoomLineMerger.DenseMiss: тесных у склейки не больше, чем разных тесных у пары.
+    // Ключ грани — её положение: общая грань пары — одно число.
+    private static bool JoinTaken(double[] left, double[] right, double[] joined)
+        => !DimensionReferenceDensity.Worsens(CrowdedSet(joined), CrowdedSet(left), CrowdedSet(right), out _);
+
+    private static double[] RoundTrip(double startMm, params double[] alongMm)
+        => [.. alongMm.Select(mm => UnitManager.FootToMm(UnitManager.MmToFoot(startMm + mm)))];
+
+    // Плотный ряд — n размеров подряд, каждый короче n · 50: один < 50, два < 100, три < 150, четыре < 200, пять < 250.
+    // Ровно на границе — не плотный. Тесные — размеры плотных рядов.
+    [Theory]
+    [InlineData(new[] { 2000d, 49, 2000 }, 1)]
+    [InlineData(new[] { 2000d, 50, 2000 }, 0)]
+    [InlineData(new[] { 2000d, 99, 99, 2000 }, 2)]
+    [InlineData(new[] { 2000d, 100, 100, 2000 }, 0)]
+    [InlineData(new[] { 2000d, 149, 120, 149, 2000 }, 3)]
+    [InlineData(new[] { 2000d, 150, 120, 150, 2000 }, 0)]
+    [InlineData(new[] { 2000d, 150, 150, 150, 2000 }, 0)]
+    [InlineData(new[] { 2000d, 199, 199, 199, 199, 2000 }, 4)]
+    [InlineData(new[] { 2000d, 249, 249, 249, 249, 249, 2000 }, 5)]
+    [InlineData(new[] { 2000d, 250, 250, 250, 250, 250, 2000 }, 0)]
+    public void RowIsDenseOnlyBelowNTimesCriticalStep(double[] segmentsMm, int crowded) =>
+        Assert.Equal(crowded, CrowdedOf(segmentsMm));
+
+    // Шаг < S ⇔ есть тесные: оба из одного расчёта.
+    [Theory]
+    [InlineData(new[] { 2000d, 149, 120, 149, 2000 })]
+    [InlineData(new[] { 2000d, 150, 120, 150, 2000 })]
+    [InlineData(new[] { 40d })]
+    [InlineData(new[] { 300d, 300, 300 })]
+    public void StepBelowCriticalMeansCrowded(double[] segmentsMm)
+    {
+        DimensionReferenceDensity.Profile profile = DimensionReferenceDensity.Measure(Faces(segmentsMm), 50);
+        Assert.Equal(profile.StepMm < 50, profile.CrowdedCount > 0);
+    }
+
+    // Два плотных участка, разделённые длинным: 40 и три по 100 — четыре тесных; 900 не тесный.
+    [Fact]
+    public void SeparateDenseRowsAdd() => Assert.Equal(4, CrowdedOf(40, 900, 100, 100, 100, 900));
+
+    // Длинный размер рядом с плотным рядом тесным не становится.
+    [Fact]
+    public void LongNeighbourIsNotCrowded() => Assert.Equal(3, CrowdedOf(2000, 140, 120, 140, 2000));
+
+    // Восемь по 240 мм: каждое окно из пяти плотное — тесные все восемь.
+    [Fact]
+    public void SlidingRowsCoverWholeDenseStretch() => Assert.Equal(8, CrowdedOf(240, 240, 240, 240, 240, 240, 240, 240));
+
+    // Стена ровно 150 мм: грани из футов Revit с округлением до 0,001 мм. 150, 120, 150 не плотные при любом положении на плане,
+    // 149, 120, 149 — плотные.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(402.9405)]
+    [InlineData(31407.4495)]
+    [InlineData(-28638.4565)]
+    public void BoundaryHoldsAfterFeetRoundTrip(double startMm)
+    {
+        Assert.Equal(0, CrowdedAt(RoundTrip(startMm, 0, 150, 270, 420)));
+        Assert.Equal(3, CrowdedAt(RoundTrip(startMm, 0, 149, 269, 418)));
+    }
+
+    // 10 склеивает, если тесных у склейки не больше, чем разных тесных у пары.
+    // Рисунок: общая стена в торце. Верхняя 900, 120, 100, 80 и нижняя 80, 100, 120, 900 — по 3 тесных, 80 у стены общий:
+    // разных у пары 5. Склейка 900, 120, 100, 80, 100, 120, 900 — 5 ≤ 5 (перекрытые ряды — каждый размер один раз), берётся. Шаг при этом хуже (24 против 40), поэтому сравниваются тесные.
+    [Fact]
+    public void SharedWallEndJoinOfDenseLinesAddsNoCrowded()
+    {
+        double[] top = [0, 900, 1020, 1120, 1200];
+        double[] bottom = [1120, 1200, 1300, 1420, 2320];
+        double[] joined = [0, 900, 1020, 1120, 1200, 1300, 1420, 2320];
+        Assert.Equal((3, 3, 5), (CrowdedAt(top), CrowdedAt(bottom), CrowdedAt(joined)));
+        Assert.True(JoinTaken(top, bottom, joined));
+        Assert.True(DimensionReferenceDensity.StepMm(joined) < DimensionReferenceDensity.StepMm(top));
+    }
+
+    // Плотная + 120 мм за стеной: ряд 120, 100, 80, 120 — 4 тесных > 3, склейки нет.
+    [Fact]
+    public void JoinAddingCrowdedIsRefused()
+    {
+        double[] top = [0, 900, 1020, 1120, 1200];
+        double[] tail = [1200, 1320, 2220];
+        double[] joined = [0, 900, 1020, 1120, 1200, 1320, 2220];
+        Assert.Equal((3, 0, 4), (CrowdedAt(top), CrowdedAt(tail), CrowdedAt(joined)));
+        Assert.False(JoinTaken(top, tail, joined));
+    }
+
+    // Общие тесные пары считаются один раз. Вложенная линия с теми же тремя тесными, склейка добавила ещё три в другом месте:
+    // по сумме 6 ≤ 3 + 3 прошла бы, разных у пары 3 — 6 > 3, склейки нет.
+    [Fact]
+    public void SharedCrowdedOfPairCountOnce()
+    {
+        double[] outer = [0, 900, 1020, 1120, 1200, 2100];
+        double[] nested = [900, 1020, 1120, 1200, 2100];
+        double[] joined = [0, 900, 1020, 1120, 1200, 2100, 2220, 2320, 2400, 3300];
+        Assert.Equal((3, 3, 6), (CrowdedAt(outer), CrowdedAt(nested), CrowdedAt(joined)));
+        Assert.True(DimensionReferenceDensity.Worsens(CrowdedSet(joined), CrowdedSet(outer), CrowdedSet(nested), out int pairCrowded));
+        Assert.Equal(3, pairCrowded);
+    }
+
+    // Склейка может идти в обратную сторону: те же грани — те же тесные.
+    [Fact]
+    public void CrowdedKeysIgnoreLineDirection()
+    {
+        string[] keys = ["a", "b", "c", "d", "e"];
+        double[] along = [0, 900, 1020, 1120, 1200];
+        DimensionReferenceDensity.Face[] forward = [.. keys.Select((key, i) => new DimensionReferenceDensity.Face(along[i], key))];
+        DimensionReferenceDensity.Face[] backward = [.. keys.Select((key, i) => new DimensionReferenceDensity.Face(-along[i], key))];
+        IReadOnlyCollection<string> crowded = DimensionReferenceDensity.Measure(forward, 50).Crowded;
+        Assert.Equal(3, crowded.Count);
+        Assert.Equal(crowded.OrderBy(static key => key), DimensionReferenceDensity.Measure(backward, 50).Crowded.OrderBy(static key => key));
+    }
+
+    // До склейки обе не плотные — после склейки плотной быть не должна, иначе склейки нет.
+    // 900, 140, 140 и 140, 900 → три по 140: плотная, «нет».
+    // Общая стена в торце: 900, 140, 130 и 130, 120, 900 → 140, 130, 120: плотная, «нет».
+    // Общая стена в торце: 900, 150, 140 и 140, 100, 900 → 150, 140, 100: ровно 150 / 3 — не плотная, «да».
+    [Theory]
+    [InlineData(new[] { 0d, 900, 1040, 1180 }, new[] { 1180d, 1320, 2220 }, new[] { 0d, 900, 1040, 1180, 1320, 2220 }, false)]
+    [InlineData(new[] { 0d, 900, 1040, 1170 }, new[] { 1040d, 1170, 1290, 2190 }, new[] { 0d, 900, 1040, 1170, 1290, 2190 }, false)]
+    [InlineData(new[] { 0d, 900, 1050, 1190 }, new[] { 1050d, 1190, 1290, 2190 }, new[] { 0d, 900, 1050, 1190, 1290, 2190 }, true)]
+    public void SparsePairMustStaySparse(double[] left, double[] right, double[] joined, bool taken)
+    {
+        Assert.Equal(0, CrowdedAt(left) + CrowdedAt(right));
+        Assert.Equal(!taken, CrowdedAt(joined) > 0);
+        Assert.Equal(taken, JoinTaken(left, right, joined));
+    }
+
+    // Порог из параметра: при S = 40 те же 149, 120, 149 уже не плотные.
+    [Fact]
+    public void CrowdedFollowsCriticalStep() =>
+        Assert.Equal(0, DimensionReferenceDensity.Measure(Faces(2000, 149, 120, 149, 2000), 40).CrowdedCount);
 
     // Ряд из трёх — самый длинный / 3: 140 / 3.
     [Fact]
@@ -52,13 +194,22 @@ public class DimensionReferenceDensityTests
             DimensionReferenceDensity.StepMm([5200, 10000, 0, 5300, 5100, 5000]));
 
     [Fact]
-    public void CoincidentFacesAreZeroSegments() => Assert.Equal(0, DimensionReferenceDensity.StepMm([0, 0, 0, 0]));
+    public void CoincidentFacesAreZeroSegments()
+    {
+        Assert.Equal(0, DimensionReferenceDensity.StepMm([0, 0, 0, 0]));
+        DimensionReferenceDensity.Face[] faces = [.. new[] { "a", "b", "c", "d" }.Select(static key => new DimensionReferenceDensity.Face(0, key))];
+        Assert.Equal(3, DimensionReferenceDensity.Measure(faces, 50).CrowdedCount);
+    }
 
     [Theory]
     [InlineData(new double[0])]
     [InlineData(new[] { 1500d })]
-    public void FewerThanTwoFacesGiveInfinity(double[] along) =>
-        Assert.True(double.IsPositiveInfinity(DimensionReferenceDensity.StepMm(along)));
+    public void FewerThanTwoFacesGiveInfinity(double[] along)
+    {
+        DimensionReferenceDensity.Profile profile = DimensionReferenceDensity.Measure(along, 50);
+        Assert.True(double.IsPositiveInfinity(profile.StepMm));
+        Assert.Equal(0, profile.CrowdedCount);
+    }
 
     [Fact]
     public void FormatMmIsWholeMmOrInfinity()

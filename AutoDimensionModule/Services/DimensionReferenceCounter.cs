@@ -19,29 +19,35 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         XYZ origin = geometry.GetEndPoint(0);
         XYZ direction = geometry.Direction;
         List<PlanLineDimensioner.PickedFace> faces = Faces(line, geometry);
-        var alongMm = new double[faces.Count];
+        var density = new DimensionReferenceDensity.Face[faces.Count];
         for (int i = 0; i < faces.Count; i++)
         {
-            alongMm[i] = AlongMm(faces[i].Corners, origin, direction);
+            XYZ center = Center(faces[i].Corners);
+            density[i] = new DimensionReferenceDensity.Face(UnitManager.FootToMm((center - origin).DotProduct(direction)), Key(faces[i].HostId, center));
         }
 
-        return line.WithScore(alongMm);
+        return line.WithScore(density);
     }
 
     internal List<PlanLineDimensioner.PickedFace> Faces(DimLine line)
         => line.TryToLine(PlanDimensionSettings.CutZ) is Line geometry ? Faces(line, geometry) : [];
 
-    // Грань перпендикулярна линии: углы (у Grid — концы оси) на одном месте вдоль неё, берётся среднее.
-    private static double AlongMm(XYZ[] corners, XYZ origin, XYZ direction)
+    // Грань перпендикулярна линии: углы (у Grid — концы оси) на одном месте вдоль неё; положение — по центру углов.
+    private static XYZ Center(XYZ[] corners)
     {
-        double sum = 0;
-        for (int i = 0; i < corners.Length; i++)
+        XYZ sum = XYZ.Zero;
+        foreach (XYZ corner in corners)
         {
-            sum += (corners[i] - origin).DotProduct(direction);
+            sum += corner;
         }
 
-        return UnitManager.FootToMm(sum / corners.Length);
+        return sum / corners.Length;
     }
+
+    // Одна и та же грань у разных линий: углы — вся грань из кэша геометрии, от линии не зависят. Хост и центр в целых мм.
+    private static string Key(long hostId, XYZ center)
+        => FormattableString.Invariant(
+            $"{hostId}:{UnitManager.FootToWholeMm(center.X)}:{UnitManager.FootToWholeMm(center.Y)}:{UnitManager.FootToWholeMm(center.Z)}");
 
     private List<PlanLineDimensioner.PickedFace> Faces(DimLine line, Line geometry)
         => PlanLineDimensioner.CollectReferences(view, geometry, RoomLineDimensionIdCollector.CollectBoundElementIds(line), cache);

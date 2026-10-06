@@ -176,15 +176,15 @@ internal sealed record DimLine(
     internal static long[] UnionDimensionElementIds(IReadOnlyList<DimLine> lines)
         => [.. lines.SelectMany(static line => line.DimensionElementIds).Distinct().OrderBy(static id => id)];
 
-    // referenceAlongMm — положения вдоль линии граней, которые уйдут в NewDimension. Площадь и центр — по всем помещениям линии.
-    internal DimLine WithScore(IReadOnlyList<double> referenceAlongMm)
+    // faces — грани, которые уйдут в NewDimension: положение вдоль линии и ключ грани. Площадь и центр — по всем помещениям линии.
+    internal DimLine WithScore(IReadOnlyList<DimensionReferenceDensity.Face> faces)
     {
         DimLineScore score = DimLineScore.Of(
             WeightShare ?? DimLineScore.WeightShare(Weight),
             ScoreGapMm,
             Rooms.Count == 0 ? null : Rooms.Min(static room => room.IsoperimetricAreaFtSq),
             Rooms.Count == 0 ? null : Rooms.Min(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
-            DimensionReferenceDensity.StepMm(referenceAlongMm),
+            DimensionReferenceDensity.Measure(faces),
             UnitManager.FootToWholeMm(Length));
         return this with { Score = score };
     }

@@ -16,7 +16,8 @@ internal readonly record struct DimLineScore(
     double LengthMm,
     double Proximity = 0,
     double Rooms = 0,
-    double Between = 0)
+    double Between = 0,
+    IReadOnlyCollection<string>? Crowded = null)
 {
     internal const int MissingFaceGapMm = 5000;
     private const double MinGapMm = 500;
@@ -32,7 +33,7 @@ internal readonly record struct DimLineScore(
     // Помещений нет — середина шкалы площади. Центр — 0.
     private const double NoRooms = 0.5;
 
-    // Шаг плотности: критический S = CriticalDensityStepMm и меньше — 0, средний 3S и больше — 1.
+    // Шаг плотности: S = CriticalDensityStepMm и меньше — 0, средний 3S и больше — 1. Критический — строго меньше S.
     // Средняя — тот же расчёт с 3S: n подряд не длиннее n · 3S.
     public double Density => Ramp(
         DensityStepMm,
@@ -43,29 +44,29 @@ internal readonly record struct DimLineScore(
 
     public double Total => Weight + Gap + Area + Center + Density + Length + Proximity + Rooms + Between;
 
-    // DensityStepMm — DimensionReferenceDensity.StepMm. Не больше CriticalDensityStepMm (n ≤ 5 размеров подряд
-    // каждый не длиннее n · S: один ≤ S, два ≤ 2S, …): жадная склейка линию не берёт и такую не создаёт. Коллинеарная порог не режет.
-    public bool IsCriticallyDense => DensityStepMm <= DimensionThresholds.CriticalDensityStepMm;
+    // Тесные размеры — в плотных рядах (DimensionReferenceDensity). Счёт без граней — нет.
+    public int CrowdedCount => Crowded?.Count ?? 0;
 
     // int.MaxValue — стены по лучу нет.
     internal static int GapMm(int wallGapMm) => wallGapMm == int.MaxValue ? MissingFaceGapMm : wallGapMm;
 
     // weight — коэффициент веса (у склейки — среднее родителей). minIsoFtSq и worstCenterShare — худшие по помещениям линии (наименьшая площадь, самый дальний центр), null — помещений нет.
-    // densityStepMm — шаг плотности граней (DimensionReferenceDensity.StepMm).
+    // density — шаг и тесные размеры граней (DimensionReferenceDensity.Measure).
     internal static DimLineScore Of(
         double weight,
         int wallGapMm,
         double? minIsoFtSq,
         double? worstCenterShare,
-        double densityStepMm,
+        DimensionReferenceDensity.Profile density,
         double lengthMm)
         => new(
             weight,
             Ramp(GapMm(wallGapMm), MinGapMm, MissingFaceGapMm),
             minIsoFtSq is double iso ? AreaShare(iso) : NoRooms,
             worstCenterShare ?? 0,
-            densityStepMm,
-            lengthMm);
+            density.StepMm,
+            lengthMm,
+            Crowded: density.Crowded);
 
     // Расстояние от центра помещения до линии: BestCenterMm и ближе — 1, MaxCenterMm и дальше — 0.
     internal static double CenterShare(double centerMm) => 1 - Ramp(centerMm, BestCenterMm, MaxCenterMm);
@@ -101,11 +102,12 @@ internal readonly record struct DimLineScore(
         return Math.Abs(total) < DimensionThresholds.DimLineScoreTieShare ? 0 : Math.Sign(total);
     }
 
-    // DIM.log: сумма и девять коэффициентов.
+    // DIM.log: сумма, девять коэффициентов, шаг плотности; тесные — если есть.
     public override string ToString()
         => Format(Total) + " (w" + Format(Weight) + " g" + Format(Gap) + " a" + Format(Area)
             + " c" + Format(Center) + " d" + Format(Density) + " l" + Format(Length) + " p" + Format(Proximity)
-            + " r" + Format(Rooms) + " b" + Format(Between) + " densityStep " + DimensionReferenceDensity.FormatMm(DensityStepMm) + ")";
+            + " r" + Format(Rooms) + " b" + Format(Between) + " densityStep " + DimensionReferenceDensity.FormatMm(DensityStepMm)
+            + (CrowdedCount > 0 ? " crowded " + CrowdedCount : "") + ")";
 
     internal static string Trace(int leftId, int rightId, string pass, DimLineScore left, DimLineScore right)
     {
