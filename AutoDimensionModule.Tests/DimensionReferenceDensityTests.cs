@@ -166,6 +166,75 @@ public class DimensionReferenceDensityTests
         Assert.Equal(crowded.OrderBy(static key => key), DimensionReferenceDensity.Measure(backward, 50).Crowded.OrderBy(static key => key));
     }
 
+    // Место ряда на линии не важно: тот же плотный ряд в начале, в середине и в конце — те же тесные и шаг.
+    [Theory]
+    [InlineData(new[] { 120d, 100, 80, 100, 120 })]
+    [InlineData(new[] { 120d, 100, 80, 100, 120, 2000, 2000 })]
+    [InlineData(new[] { 2000d, 120, 100, 80, 100, 120, 2000 })]
+    [InlineData(new[] { 2000d, 2000, 120, 100, 80, 100, 120 })]
+    [InlineData(new[] { 2000d, 2000, 2000, 2000, 120, 100, 80, 100, 120, 2000, 2000, 2000, 2000 })]
+    public void RowPositionOnLineDoesNotMatter(double[] segmentsMm)
+    {
+        DimensionReferenceDensity.Profile profile = DimensionReferenceDensity.Measure(Faces(segmentsMm), 50);
+        Assert.Equal(5, profile.CrowdedCount);
+        Assert.Equal(520d / 25, profile.StepMm, 9);
+    }
+
+    // Один короткий ряд в любом месте длинной линии: 60, 130 (среднее 95 < 100) — два тесных, шаг 47,5.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(4)]
+    [InlineData(8)]
+    public void ShortRowAnywhereOnLine(int longBefore)
+    {
+        double[] segments = [.. Enumerable.Repeat(1500d, longBefore), 60, 130, .. Enumerable.Repeat(1500d, 8 - longBefore)];
+        DimensionReferenceDensity.Profile profile = DimensionReferenceDensity.Measure(Faces(segments), 50);
+        Assert.Equal(2, profile.CrowdedCount);
+        Assert.Equal(47.5, profile.StepMm, 9);
+    }
+
+    // Перебор: тесные — объединение всех рядов n = 1…7 в любом месте линии со средним < n · 50; шаг — наименьшее среднее / n.
+    // Зеркальная линия (ряды справа налево) даёт те же тесные и шаг.
+    [Fact]
+    public void MatchesBruteForceOverEveryRowAndMirror()
+    {
+        var random = new Random(20261006);
+        for (int line = 0; line < 2000; line++)
+        {
+            double[] segments = new double[random.Next(1, 16)];
+            for (int i = 0; i < segments.Length; i++)
+            {
+                segments[i] = random.Next(4) == 0 ? random.Next(500, 3000) : random.Next(0, 400);
+            }
+
+            var crowded = new HashSet<int>();
+            double step = double.PositiveInfinity;
+            for (int start = 0; start < segments.Length; start++)
+            {
+                double total = 0;
+                for (int end = start; end < Math.Min(segments.Length, start + 7); end++)
+                {
+                    total += segments[end];
+                    int count = end - start + 1;
+                    step = Math.Min(step, total / (count * count));
+                    if (total / count < count * 50)
+                    {
+                        crowded.UnionWith(Enumerable.Range(start, count));
+                    }
+                }
+            }
+
+            DimensionReferenceDensity.Profile forward = DimensionReferenceDensity.Measure(Faces(segments), 50);
+            DimensionReferenceDensity.Profile mirror = DimensionReferenceDensity.Measure(Faces([.. Enumerable.Reverse(segments)]), 50);
+            string label = string.Join(", ", segments);
+            Assert.True(crowded.Count == forward.CrowdedCount, label);
+            Assert.True(Math.Abs(step - forward.StepMm) < 1e-9, label);
+            Assert.True(forward.CrowdedCount == mirror.CrowdedCount, label);
+            Assert.True(Math.Abs(forward.StepMm - mirror.StepMm) < 1e-9, label);
+        }
+    }
+
     // До склейки обе не плотные — после склейки плотной быть не должна, иначе склейки нет.
     // 900, 140, 140 и 140, 900 → три по 140: плотная, «нет».
     // Общая стена в торце: 900, 140, 130 и 130, 120, 900 → 140, 130, 120: плотная, «нет».
