@@ -126,12 +126,20 @@ public class DimLineScoreTests
     [Fact]
     public void WithPairWritesProximityAndRoomsIntoTotal()
     {
-        DimLineScore paired = Base.WithPair(0, rooms: 1, between: 0.5);
+        DimLineScore paired = Base.WithPair(0, rooms: 1, between: 0.5, shift: 1);
         Assert.Equal(1, paired.Proximity);
         Assert.Equal(1, paired.Rooms);
         Assert.Equal(0.5, paired.Between);
-        Assert.Equal(Base.Total + 2.5, paired.Total, 9);
+        Assert.Equal(1, paired.Shift);
+        Assert.Equal(Base.Total + 3.5, paired.Total, 9);
     }
+
+    // Нормали сдвига пары: в одну сторону — 1, встречные — 0.
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public void ShiftShareIsOneForSameDirectionAndZeroForOpposed(bool opposes, double expected) =>
+        Assert.Equal(expected, DimLineScore.ShiftShare(opposes));
 
     // Стена между линиями: полностью перекрывает любую — 0; частично (от половины) — 0,5; меньше половины или стен нет — 1.
     [Theory]
@@ -169,12 +177,12 @@ public class DimLineScoreTests
     [Fact]
     public void TraceShowsVerdictSharesAndLength() =>
         Assert.Equal(
-            "#3>#8 winner 4.1 (w0.5 g0.6 a0.5 c0.5 d1 l1 p0 r0 b0 densityStep ∞) / 3.56 (w0.5 g0.5 a0.5 c0.5 d1 l0.56 p0 r0 b0 densityStep ∞) len 6000/3000",
+            "#3>#8 winner 4.1 (w0.5 g0.6 a0.5 c0.5 d1 l1 p0 r0 b0 s0 densityStep ∞) / 3.56 (w0.5 g0.5 a0.5 c0.5 d1 l0.56 p0 r0 b0 s0 densityStep ∞) len 6000/3000",
             DimLineScore.Trace(3, 8, "winner", Base with { Gap = 0.6, LengthMm = 6000 }, Base));
 
     [Fact]
     public void TraceMarksTie() =>
         Assert.Equal(
-            "#3=#8 winner tie Δ0 3.56 (w0.5 g0.5 a0.5 c0.5 d1 l0.56 p0 r0 b0 densityStep ∞) / 3.56 (w0.5 g0.5 a0.5 c0.5 d1 l0.56 p0 r0 b0 densityStep ∞) len 3000/3000",
+            "#3=#8 winner tie Δ0 3.56 (w0.5 g0.5 a0.5 c0.5 d1 l0.56 p0 r0 b0 s0 densityStep ∞) / 3.56 (w0.5 g0.5 a0.5 c0.5 d1 l0.56 p0 r0 b0 s0 densityStep ∞) len 3000/3000",
             DimLineScore.Trace(3, 8, "winner", Base, Base));
 }

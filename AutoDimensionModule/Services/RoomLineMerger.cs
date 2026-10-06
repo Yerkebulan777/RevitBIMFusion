@@ -197,7 +197,8 @@ internal static class RoomLineMerger
         double gapMm = UnitManager.FootToWholeMm(Math.Abs(pair.ItemPerpOffset - pair.Frame.PerpOffset));
         double rooms = DimLineScore.RoomsShare(left.Rooms.Count > 0, right.Rooms.Count > 0, SharesRoom(left, right));
         double between = DimLineScore.BetweenShare(RoomHoleGridReach.WallBetweenCoverage(pair.Frame.Span, pair.ItemSpan, walls));
-        return joined with { Score = joined.Score!.Value.WithPair(gapMm, rooms, between) };
+        double shift = DimLineScore.ShiftShare(left.ShiftOpposes(right));
+        return joined with { Score = joined.Score!.Value.WithPair(gapMm, rooms, between, shift) };
     }
 
     // Line — склейка со своими замерами. Decision — тот же счёт плюс близость и помещения пары, только для выбора и лога.
