@@ -76,7 +76,7 @@ internal static class RoomLineMerger
         return [.. merged, .. invisible.Select(line => line.WithWallAxisGap(walls))];
     }
 
-    // Очередь — по плотности граней, менее плотные первыми; при равной плотности остаётся порядок входа.
+    // Очередь — менее плотные первыми; при равном шаге — большая изопериметрическая площадь (наименьшая по помещениям, нет помещений — 0). Дальше порядок входа.
     // Голова пробует всех соседей и берёт склейку с большим охватом —
     // сколько других её допустимых соседей склейка ещё возьмёт; так склейка не отрезает соседей, которых голова взяла бы сама.
     // Равный охват — больший DimLineScore. Склейка встаёт в конец очереди. Нет пары — линия остаётся, её ещё может взять другая.
@@ -94,7 +94,7 @@ internal static class RoomLineMerger
         IReadOnlyList<RoomHoleGridReach.Axis> walls,
         string style)
     {
-        List<DimLine> lines = [.. scored.OrderByDescending(static line => line.Score!.Value.DensityStepMm)];
+        List<DimLine> lines = [.. QueueOrder(scored)];
         var alive = new List<bool>(lines.Count);
         var index = new PlanXyIndex(padFt);
         var queue = new Queue<int>();
@@ -178,6 +178,11 @@ internal static class RoomLineMerger
             queue.Enqueue(i);
         }
     }
+
+    internal static IEnumerable<DimLine> QueueOrder(IEnumerable<DimLine> scored)
+        => scored
+            .OrderByDescending(static line => line.Score!.Value.DensityStepMm)
+            .ThenByDescending(static line => line.Rooms.Count == 0 ? 0 : line.Rooms.Min(static room => room.IsoperimetricAreaFtSq));
 
     // Line — склейка со счётом, Kind — её вид для лога: nest (вложение), join (продолжение), merge (слияние).
     // null — пара не склеилась, Why — первое нарушенное правило с числами в мм. Пусто — не параллельны: это не пара, в лог не идёт.
@@ -400,6 +405,11 @@ internal static class RoomLineMerger
         public double AlongMax => Math.Max(Frame.AlongMax, ItemAlongMax);
         public double MidPerpOffset => (Frame.PerpOffset + ItemPerpOffset) / 2.0;
 
+        // Нормали в одну сторону — дальняя по нормали рамы. Встречные — середина.
+        public double AxisPerp => Item.ShiftOpposes(Frame)
+            ? MidPerpOffset
+            : Math.Max(Frame.PerpOffset, ItemPerpOffset);
+
         public RoomLineCornerJoin.AxisSpan SpanAt(double perpOffset)
             => new(Frame.Direction, Frame.ShiftNormal, AlongMin, AlongMax, perpOffset);
 
@@ -492,7 +502,7 @@ internal static class RoomLineMerger
         }
 
         DimLine source = pair.Frame.Weight >= pair.Item.Weight ? pair.Frame : pair.Item;
-        return Measured(Build(pair, pair.SpanAt(Math.Max(pair.Frame.PerpOffset, pair.ItemPerpOffset))) with
+        return Measured(Build(pair, pair.SpanAt(pair.AxisPerp)) with
         {
             Weight = source.Weight,
             HostId = source.HostId,
@@ -523,10 +533,9 @@ internal static class RoomLineMerger
     }
 
     // Жадная: пара (PairMiss). Коллинеарная PairMiss не зовёт — свой поперёк уже проверен.
-    // Дальше у обеих: сдвинутая линия до параллельной стены у её отрезка — MergeWallAxisMinMm; уже была ближе с той же стороны — не ближе её зазора,
-    // от своих стен — OwnWallMaxMm, нормали сдвига не важны. Вдоль, в базисе рамы: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение,
-    // стык без перекрытия — продолжение, перекрытие с большим выступом — слияние. Поперечный сдвиг — ось посередине,
-    // на одной оси положение то же. Правила оси (стены) — у этой оси. Первое нарушенное — в Why.
+    // Стены — BlockingParallelWall и OwnWallMaxMm. Вдоль: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение,
+    // стык без перекрытия — продолжение, перекрытие с большим выступом — слияние. Поперечный сдвиг — AxisPerp.
+    // На одной оси положение то же. Правила оси (стены) — у этой оси. Первое нарушенное — в Why.
     // Склейка без замеров: замеры и счёт — Measure, плотность — DenseMiss после.
     private static Join TryJoin(
         DimLine left,
@@ -576,16 +585,16 @@ internal static class RoomLineMerger
         ILookup<long, RoomHoleGridReach.Axis> own,
         string kind)
     {
-        if (OwnWallMiss(pair, pair.MidPerpOffset, own) is string axisMiss)
+        if (OwnWallMiss(pair, pair.AxisPerp, own) is string axisMiss)
         {
             return Join.Miss(axisMiss);
         }
 
         // Стены у сдвинутых линий — в базисе рамы, до выбора стороны нормали: сторона на ответ не влияет.
-        RoomLineCornerJoin.AxisSpan axis = pair.SpanAt(pair.MidPerpOffset);
+        RoomLineCornerJoin.AxisSpan axis = pair.SpanAt(pair.AxisPerp);
         if (NearWallBlock(pair, axis, walls) is RoomHoleGridReach.ParallelWallBlock block)
         {
-            // Середину держит стена — ось по одной из линий (рама, потом короткая): на месте остаётся она, сдвигается вторая.
+            // Выбранную ось держит стена — ось по одной из линий, сначала дальняя по нормали: на месте остаётся она, сдвигается вторая.
             if (AxisOnLine(pair, walls, own, out RoomHoleGridReach.Axis? crossed) is not RoomLineCornerJoin.AxisSpan onLine)
             {
                 string nearWall = "near-wall " + block.Wall.HostId + " " + WholeMm(block.Gap) + "<" + block.BoundMm;
@@ -622,7 +631,7 @@ internal static class RoomLineMerger
     internal static string? DenseWhy(DimensionReferenceDensity.Profile joined, bool leftCritical, bool rightCritical)
         => joined.IsCritical && !leftCritical && !rightCritical ? "dense " + joined.Rows : null;
 
-    // Ось по одной из линий: рама, потом короткая. Сдвигаемая не переходит через стену, которая её перекрывает вдоль.
+    // Ось по одной из линий: сначала дальняя по нормали рамы, потом другая. Стена между осями запрещает запасную ось, расстояние не важно.
     // null — обе нельзя; crossed — первая стена между линиями, из-за которой отказала ось (для лога).
     private static RoomLineCornerJoin.AxisSpan? AxisOnLine(
         MergeFrame pair,
@@ -631,8 +640,9 @@ internal static class RoomLineMerger
         out RoomHoleGridReach.Axis? crossed)
     {
         crossed = null;
-        (double Perp, RoomLineCornerJoin.AxisSpan Moved)[] candidates =
-            [(pair.Frame.PerpOffset, pair.ItemSpan), (pair.ItemPerpOffset, pair.Frame.Span)];
+        (double Perp, RoomLineCornerJoin.AxisSpan Moved)[] candidates = pair.Frame.PerpOffset >= pair.ItemPerpOffset
+            ? [(pair.Frame.PerpOffset, pair.ItemSpan), (pair.ItemPerpOffset, pair.Frame.Span)]
+            : [(pair.ItemPerpOffset, pair.Frame.Span), (pair.Frame.PerpOffset, pair.ItemSpan)];
         foreach ((double perp, RoomLineCornerJoin.AxisSpan moved) in candidates)
         {
             RoomLineCornerJoin.AxisSpan axis = pair.SpanAt(perp);

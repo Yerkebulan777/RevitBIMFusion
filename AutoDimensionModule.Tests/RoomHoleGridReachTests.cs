@@ -1,4 +1,5 @@
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using RevitUtils.Helpers;
 using Xunit;
@@ -621,23 +622,21 @@ public class RoomHoleGridReachTests
     }
 
     [Fact]
-    public void MovedLineKeepsItsOwnCloserGapWhenMovingAway()
+    public void MovingAwayIsAllowedEvenInsideTheLimit()
     {
-        RoomHoleGridReach.Axis wall = ParallelWall(-40);
-
         Assert.Null(RoomHoleGridReach.BlockingParallelWall(
-            Span(0, 5000, 0), Span(0, 3000, -20), Span(3000, 5000, 200), [wall], 500));
+            Span(0, 3000, 400), Span(0, 3000, 200), Span(0, 3000, 400), [ParallelWall(0)], 500));
     }
 
     [Fact]
-    public void MovedLineBlocksWhenItGetsCloserThanItsOwnGap()
+    public void MovingCloserThanOwnGapIsBlockedEvenInsideTheLimit()
     {
         RoomHoleGridReach.ParallelWallBlock? block = RoomHoleGridReach.BlockingParallelWall(
-            Span(0, 3000, 20), Span(0, 3000, 0), Span(0, 3000, 20), [ParallelWall(40)], 500);
+            Span(0, 3000, 100), Span(0, 3000, 200), Span(0, 3000, 100), [ParallelWall(0)], 500);
 
         Assert.Equal(7, block?.Wall.HostId);
-        Assert.Equal(40, block?.BoundMm);
-        Assert.Equal(20, UnitManager.FootToWholeMm(block!.Value.Gap));
+        Assert.Equal(200, block?.BoundMm);
+        Assert.Equal(100, UnitManager.FootToWholeMm(block!.Value.Gap));
     }
 
     [Fact]
@@ -665,13 +664,35 @@ public class RoomHoleGridReachTests
     }
 
     [Fact]
+    public void SameShiftMergeAxisIsTheFartherLine()
+    {
+        DimLine far = ShiftLine(XYZ.BasisY, 600, 5);
+        DimLine near = ShiftLine(XYZ.BasisY, 0, 20);
+        RoomLineMerger.MergeFrame pair = RoomLineMerger.MergeFrame.Of(near, far);
+
+        Assert.Equal(pair.ItemPerpOffset, pair.AxisPerp);
+        Assert.NotEqual(pair.Frame.PerpOffset, pair.AxisPerp);
+    }
+
+    [Fact]
+    public void OpposingShiftMergeAxisIsTheMiddle()
+    {
+        RoomLineMerger.MergeFrame pair = RoomLineMerger.MergeFrame.Of(ShiftLine(XYZ.BasisY, 0), ShiftLine(XYZ.BasisY.Negate(), 600));
+
+        Assert.Equal(pair.MidPerpOffset, pair.AxisPerp);
+    }
+
+    private static DimLine ShiftLine(XYZ normal, double perpMm, double lengthFt = 10) =>
+        new(XYZ.BasisX, normal, 0, lengthFt, UnitManager.MmToFoot(perpMm), []);
+
+    [Fact]
     public void CrossingWallAxisTakesFullLimit()
     {
         RoomHoleGridReach.ParallelWallBlock? block = RoomHoleGridReach.BlockingParallelWall(
-            Span(0, 3000, 200), Span(0, 3000, 0), Span(0, 3000, 200), [ParallelWall(100)], 500);
+            Span(0, 3000, -400), Span(0, 3000, 200), Span(0, 3000, -400), [ParallelWall(0)], 500);
 
         Assert.Equal(500, block?.BoundMm);
-        Assert.Equal(100, UnitManager.FootToWholeMm(block!.Value.Gap));
+        Assert.Equal(400, UnitManager.FootToWholeMm(block!.Value.Gap));
     }
 
     [Fact]
