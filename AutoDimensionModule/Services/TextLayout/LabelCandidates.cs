@@ -38,7 +38,7 @@ internal static class LabelCandidates
     internal static IEnumerable<LabelCandidate> Enumerate(LayoutLabel label, LabelRole role, Dictionary<string, LabelCandidate>? created)
     {
         var slots = new List<Slot>();
-        CollectSlots(slots, role);
+        CollectSlots(slots, label, role);
         string textKey = TextKey(label);
         AlongDirection preferred = role.AlongPreference;
         var order = new int[slots.Count];
@@ -105,7 +105,7 @@ internal static class LabelCandidates
     private static SlotScore Score(LabelCandidate candidate) =>
         SlotScore.Of(candidate.Side, candidate.OutOfRoom, candidate.Row, candidate.Step, candidate.AgainstPreferred, candidate.DistanceFromDefault, candidate.LeaderLength, candidate.AlongShift, candidate.CandidateKey);
 
-    private static void CollectSlots(List<Slot> slots, LabelRole role)
+    private static void CollectSlots(List<Slot> slots, LayoutLabel label, LabelRole role)
     {
         if (role.Kind == LabelKind.Fit)
         {
@@ -115,7 +115,9 @@ internal static class LabelCandidates
 
         if (role.Kind == LabelKind.LineShort)
         {
-            AddLine(slots, role.Directions);
+            // RoomAlong: больше шагов на линии, чтобы выехать из стены без ряда.
+            int lineSteps = label.HasRoomAlong ? LabelLayoutConfig.RaisedAlongSteps : LabelLayoutConfig.MaxLineSteps;
+            AddLine(slots, role.Directions, lineSteps);
             AddRaised(slots, role.Directions, 1);
         }
         else
@@ -126,9 +128,8 @@ internal static class LabelCandidates
         AddRaised(slots, AlongDirection.Both, -1);
     }
 
-    // Ряд 0 — сама размерная линия, шаги 1…MaxLineSteps.
-    private static void AddLine(List<Slot> slots, AlongDirection directions) =>
-        AddRow(slots, directions, 0, LabelLayoutConfig.MaxLineSteps, 1);
+    private static void AddLine(List<Slot> slots, AlongDirection directions, int maxStep) =>
+        AddRow(slots, directions, 0, maxStep, 1);
 
     // Ряды 1…MaxRows по сторону side, шаги 1…RaisedAlongSteps.
     private static void AddRaised(List<Slot> slots, AlongDirection directions, int side)

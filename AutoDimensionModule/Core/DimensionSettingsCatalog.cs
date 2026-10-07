@@ -139,7 +139,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.PerimeterOffsetMm), "Смещение размерной линии периметра", Mm, [DimStep.Perim, DimStep.Dimensions], "Отступ наружу на шаге Периметр."),
 
         // 03 Finish
-        new(nameof(DimensionThresholds.ElementSearchMm), "Дальность поиска элемента", Mm, [DimStep.Contour, DimStep.Finish, DimStep.Extend, DimStep.Dimensions], "На этом расстоянии от точки или линии ищутся стена и колонна. Сегменты помещений, угол контура и дотягивание концов — сторона квадрата. Размер — ширина полосы вокруг линии.") { Min = 1 },
+        new(nameof(DimensionThresholds.ElementSearchMm), "Дальность поиска элемента", Mm, [DimStep.Contour, DimStep.Finish, DimStep.Extend, DimStep.Dimensions], "На этом расстоянии от точки или линии ищутся стена и колонна. Сегменты помещений, угол контура и дотягивание концов — сторона квадрата. Размер — ширина полосы вокруг линии. Раскладка текста — шаг пробы ближайшего помещения вдоль, если центр сегмента вне помещений.") { Min = 1 },
         new(nameof(DimensionThresholds.IfcLoopGapMm), "Разрыв IFC-петли", Mm, [DimStep.Finish], "Больше порога — вставить ребро; меньше — коллинеарные на середину зазора."),
         new(nameof(DimensionThresholds.IfcLoopCollinearPerpMm), "Коллинеарность рёбер IFC", Mm, [DimStep.Finish], "Max |Δperp| соседних рёбер, чтобы считать их коллинеарными."),
         new(nameof(DimensionThresholds.RoomInteriorStepMm), "Шаг поиска точки внутри", Mm, [DimStep.Finish], "Шаг, с которым ищется точка внутри помещения.") { Min = 1 },
@@ -166,7 +166,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.RoomOffsetLargeAxisGapMm), "Сдвиг в помещение: зазор до оси 3-й ступени от", Mm, [DimStep.Offset], "Зазор до оси стены, снятый до сдвига. Ровно порог в ступень не входит."),
         new(nameof(DimensionThresholds.RoomOffsetLargeAxisGapCorrectionMm), "Сдвиг в помещение: поправка 3-й ступени", Mm, [DimStep.Offset], "Старшая ступень её заменяет."),
         new(nameof(DimensionThresholds.WallAxisMinWidthMm), "Стены зазора до оси: толщина больше", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Winner], "Стены в целях отверстия и зазора до оси. Ровно порог не берётся. Витраж входит в зазор, только если виден на виде."),
-        new(nameof(DimensionThresholds.AlongProbeStepMm), "Шаг проб вдоль линии", Mm, [DimStep.Finish, DimStep.Offset, DimStep.CrossMerge, DimStep.Winner], "Линия делится на равные части около этой длины. Сегменты помещений — квадрат в середине каждой части. Зазор до оси — пробы на стыках; пока частей не больше двух — середина. Зазор для счёта — середины тех же частей.") { Min = 10 },
+        new(nameof(DimensionThresholds.AlongProbeStepMm), "Шаг проб вдоль линии", Mm, [DimStep.Finish, DimStep.Offset, DimStep.CrossMerge, DimStep.Winner, DimStep.Dimensions], "Линия делится на равные части около этой длины. Сегменты помещений — квадрат в середине каждой части. Зазор до оси — пробы на стыках; пока частей не больше двух — середина. Зазор для счёта — середины тех же частей. Раскладка текста — даль пробы помещения вдоль: MaxAlongProbeMultiples × порог (не ниже шага ElementSearchMm).") { Min = 10 },
 
         // 10. Вдоль — CollinearGapMm, Δperp по весу. Друг на друга — порог вдвое.
         new(nameof(DimensionThresholds.InsulationMergePerpMm), "Δperp: утеплитель", Mm, [DimStep.CrossMerge], "Поперечный допуск пары с весом утеплителя. Разный вес — среднее двух порогов. Нормали друг на друга — порог вдвое."),

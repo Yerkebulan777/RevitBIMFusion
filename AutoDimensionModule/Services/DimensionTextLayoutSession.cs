@@ -231,6 +231,17 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             LabelMetrics metrics = Resolve(dimension).ForText(layoutSegments[index].Text);
             XYZ origin = segment is null ? dimension.Origin : segment.Origin;
             ElementId? home = RoomAt(document, centers[index]);
+            AlongDirection roomAlong = AlongDirection.None;
+            if (home is null && HasRooms(document))
+            {
+                (home, roomAlong) = LabelRoomAlongProbe.TryNearest(
+                    centers[index],
+                    alongPoint,
+                    UnitManager.MmToFoot(DimensionThresholds.ElementSearchMm),
+                    UnitManager.MmToFoot(DimensionThresholds.AlongProbeStepMm) * LabelRoomAlongProbe.MaxAlongProbeMultiples,
+                    point => RoomAt(document, point));
+            }
+
             var label = new LayoutLabel(
                 _pending.Count,
                 chainId,
@@ -247,6 +258,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
                 layoutSegments[index].Text.CharCount)
             {
                 TextOffset = metrics.TextOffset,
+                RoomAlong = roomAlong,
                 StaysInRoom = home is not null ? point => RoomAt(document, point) == home
                     : HasRooms(document) ? null
                     : LayoutLabel.AnyPoint,

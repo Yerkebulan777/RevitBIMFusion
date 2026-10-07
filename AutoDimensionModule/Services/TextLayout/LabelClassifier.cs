@@ -84,20 +84,25 @@ internal static class LabelClassifier
 
     private static void ClassifyGroup(IReadOnlyList<LayoutLabel> labels, int[] order, LabelRole[] roles, Span chain, Span group)
     {
-        AlongDirection edge = SoleChainEdge(chain, group);
-        Span edgeColumn = EdgeColumn(labels, order, group, edge);
+        // sole — геометрия колонки п.3; edge — предпочтение (RoomAlong у края, иначе наружу).
+        AlongDirection sole = SoleChainEdge(chain, group);
+        AlongDirection edge = sole == AlongDirection.None
+            ? sole
+            : labels[order[sole == AlongDirection.Negative ? group.First : group.Last - 1]] is { HasRoomAlong: true } edgeLabel
+                ? edgeLabel.RoomAlong
+                : sole;
+        Span edgeColumn = EdgeColumn(labels, order, group, sole);
         for (int pos = group.First; pos < group.Last; pos++)
         {
             int idx = order[pos];
             bool chainStart = pos == chain.First;
             bool chainEnd = pos == chain.Last - 1;
-            if (chainStart && chainEnd)
+            if (chainStart || chainEnd)
             {
-                roles[idx] = new LabelRole(LabelKind.LineShort, AlongDirection.Both);
-            }
-            else if (chainStart || chainEnd)
-            {
-                roles[idx] = new LabelRole(LabelKind.LineShort, chainStart ? AlongDirection.Negative : AlongDirection.Positive);
+                bool soleSegment = chainStart && chainEnd;
+                AlongDirection outward = chainStart ? AlongDirection.Negative : AlongDirection.Positive;
+                AlongDirection dirs = labels[idx].HasRoomAlong || soleSegment ? AlongDirection.Both : outward;
+                roles[idx] = new LabelRole(LabelKind.LineShort, dirs, labels[idx].RoomAlong);
             }
             else if (group.Count == 1)
             {
@@ -126,6 +131,11 @@ internal static class LabelClassifier
         {
             AlongDirection half = group.HalfOf(pos);
             return half != AlongDirection.None ? half : OddMiddleToward(labels, order, pos, chain, edge);
+        }
+
+        if (labels[order[pos]].HasRoomAlong)
+        {
+            return labels[order[pos]].RoomAlong;
         }
 
         if (labels[order[pos]].Roomless)

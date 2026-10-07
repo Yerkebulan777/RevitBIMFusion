@@ -74,6 +74,11 @@ internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Len
     // Точка в помещении размера. AnyPoint — помещения не учитываются; null — центр сегмента вне помещения.
     internal Func<LabelPoint, bool>? StaysInRoom { get; init; } = AnyPoint;
 
+    // Сторона к home после пробы вдоль (центр сегмента был вне помещений): Negative / Positive; иначе None.
+    internal AlongDirection RoomAlong { get; init; }
+
+    internal bool HasRoomAlong => RoomAlong is AlongDirection.Negative or AlongDirection.Positive;
+
     internal bool Roomless => StaysInRoom is null;
 
     internal static readonly Func<LabelPoint, bool> AnyPoint = static _ => true;
