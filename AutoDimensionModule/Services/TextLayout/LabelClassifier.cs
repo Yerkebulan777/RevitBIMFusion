@@ -128,8 +128,33 @@ internal static class LabelClassifier
             return LoneToward(labels, order, pos, chain);
         }
 
+        // Трёхзначный Stackable-run не режем половинами (двузначные по-прежнему HalfOf / EdgeColumn).
+        Span run = StackableRun(labels, order, group, pos);
+        if (run.Count > 1 && LabelLayoutConfig.UsesHerringbone(labels[order[pos]].CharCount))
+        {
+            return edge != AlongDirection.None ? edge : AwayFromChainCenter(chain, (run.First + run.Last - 1) / 2);
+        }
+
         AlongDirection half = group.HalfOf(pos);
         return half != AlongDirection.None ? half : OddMiddleToward(labels, order, pos, chain, edge);
+    }
+
+    // Подряд Stackable вокруг pos внутри группы.
+    private static Span StackableRun(IReadOnlyList<LayoutLabel> labels, int[] order, Span group, int pos)
+    {
+        int first = pos;
+        while (first > group.First && Stackable(labels[order[first - 1]], labels[order[first]]))
+        {
+            first--;
+        }
+
+        int last = pos + 1;
+        while (last < group.Last && Stackable(labels[order[last - 1]], labels[order[last]]))
+        {
+            last++;
+        }
+
+        return new Span(first, last);
     }
 
     // Группа касается ровно одного края цепочки — к нему; иначе None.
@@ -209,10 +234,11 @@ internal static class LabelClassifier
     private static bool SameValue(LayoutLabel left, LayoutLabel right) =>
         SameChars(left, right) && Math.Abs(left.Length - right.Length) <= LabelLayoutConfig.SameValueToleranceFt;
 
-    // Плотные соседи: одно число символов и оба двузначные либо центры сегментов не дальше доли ширины рамки.
+    // Плотные соседи: одно число символов и (двузначные / ёлочка CharCount / центры не дальше доли ширины рамки).
     private static bool Stackable(LayoutLabel near, LayoutLabel label) =>
         SameChars(near, label)
         && (label.CharCount == LabelLayoutConfig.DenseCharCount
+            || LabelLayoutConfig.UsesHerringbone(label.CharCount)
             || Math.Abs((label.Origin - near.Origin).Dot(label.Along)) <= LabelLayoutConfig.DenseSpacingWidthFactor * label.Width);
 
     // Подряд плотные соседи одной группы с одним направлением; в столбике не больше MaxRows + 1 (ряды 0…MaxRows).

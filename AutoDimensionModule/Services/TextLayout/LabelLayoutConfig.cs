@@ -27,11 +27,16 @@ internal static class LabelLayoutConfig
     internal const double AlongPitchWidthFactor = 0.5;
     internal const double RowPitchHeightFactor = 1.5;
 
-    // Столбик — только при плотном тексте: засечки соседей ближе этой доли ширины рамки…
+    // Столбик: засечки соседей ближе этой доли ширины рамки…
     internal const double DenseSpacingWidthFactor = 0.5;
 
-    // …или оба с этим числом символов (двузначные) — при любом шаге.
+    // …или оба двузначные / оба с CharCount ≥ HerringboneMinCharCount — при любом шаге.
     internal const int DenseCharCount = 2;
+
+    // С CharCount ≥ этого — Stackable без плотности и размещение ёлочкой (± AlongPitch).
+    internal const int HerringboneMinCharCount = 3;
+
+    internal static bool UsesHerringbone(int charCount) => charCount >= HerringboneMinCharCount;
 
     // Запас 0,05×TEXT_SIZE сверху и снизу глифа.
     internal const double ReferencePadFactor = 0.05;

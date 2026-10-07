@@ -217,7 +217,14 @@ internal static class LabelBatchLayout
         var candidates = new List<LabelCandidate>();
         for (int row = column.MaxRow + 1; row <= LabelLayoutConfig.MaxRows; row++)
         {
-            candidates.Add(LabelCandidates.ColumnCandidate(label, column.Locked, row));
+            if (LabelLayoutConfig.UsesHerringbone(label.CharCount))
+            {
+                candidates.AddRange(LabelCandidates.HerringboneCandidates(label, column.Locked, row));
+            }
+            else
+            {
+                candidates.Add(LabelCandidates.ColumnCandidate(label, column.Locked, row));
+            }
         }
 
         return candidates;
@@ -225,10 +232,12 @@ internal static class LabelBatchLayout
 
     // Столбик из двух: выноски не дают второму встать выше первого, потому что он дальше по сдвигу.
     // Второй занимает ряд первого, первый — ряд выше (ряд выше, чем у соседа, выносками не пересекается).
+    // Ёлочка — без swap.
     private static bool TrySwapColumn(Batch batch, int i, PlanXyIndex placed)
     {
         int group = batch.Roles[i].StackGroupId;
         if (group == 0
+            || LabelLayoutConfig.UsesHerringbone(batch.Labels[i].CharCount)
             || !batch.StackColumns.TryGetValue(group, out StackColumn column)
             || column.Locked.Row < 1
             || column.MaxRow != column.Locked.Row
@@ -280,8 +289,13 @@ internal static class LabelBatchLayout
             return;
         }
 
+        // Колонка — тот же сдвиг; ёлочка — в пределах одного шага AlongPitch.
+        LayoutLabel label = batch.Labels[i];
+        double alongSlack = LabelLayoutConfig.UsesHerringbone(label.CharCount)
+            ? label.AlongPitch + LabelLayoutConfig.GeometryToleranceFt
+            : LabelLayoutConfig.GeometryToleranceFt;
         if (column.Locked.Side == chosen.Side
-            && Math.Abs(column.Locked.AlongShift - chosen.AlongShift) <= LabelLayoutConfig.GeometryToleranceFt)
+            && Math.Abs(column.Locked.AlongShift - chosen.AlongShift) <= alongSlack)
         {
             batch.StackColumns[group] = column with { MaxRow = Math.Max(column.MaxRow, chosen.Row) };
         }

@@ -46,9 +46,9 @@ public sealed class LabelStackColumnTests
         Assert.Equal(AlongDirection.Positive, roles[2].Preferred);
     }
 
-    // Длинный · «300» · «300» край: соседи на 0,7 ширины рамки — текст не плотный, столбика нет, «300» уходит от края.
+    // Длинный · «300» · «300» край: CharCount ≥ 3 — Stackable без плотности, столбик/ёлочка к краю.
     [Fact]
-    public void EdgeColumnNeedsDenseText()
+    public void ThreeDigitEdgePairStacksWithoutDenseSpacing()
     {
         LayoutLabel[] chain =
         [
@@ -57,20 +57,23 @@ public sealed class LabelStackColumnTests
             Label(2, 9.15, 2, 2.1, charCount: 3),
         ];
         LabelRole[] roles = LabelClassifier.Classify(chain);
-        Assert.Equal(AlongDirection.Negative, roles[1].Preferred);
-        Assert.Equal(0, roles[1].StackGroupId);
+        Assert.Equal(AlongDirection.Positive, roles[1].AlongPreference);
+        Assert.Equal(AlongDirection.Positive, roles[2].AlongPreference);
+        Assert.True(roles[1].StackGroupId > 0);
+        Assert.Equal(roles[1].StackGroupId, roles[2].StackGroupId);
 
-        // Двузначные на том же шаге — столбик.
-        LayoutLabel[] twoDigit = [.. chain.Select(label => label.CharCount == 3 ? label with { CharCount = 2 } : label)];
-        LabelRole[] stacked = LabelClassifier.Classify(twoDigit);
-        Assert.Equal(AlongDirection.Positive, stacked[1].Preferred);
-        Assert.True(stacked[1].StackGroupId > 0);
-        Assert.Equal(stacked[1].StackGroupId, stacked[2].StackGroupId);
+        LabelLayoutResult result = Run(chain);
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelCandidate leader = Assert.IsType<LabelCandidate>(result.Placements[2]);
+        LabelCandidate stacked = Assert.IsType<LabelCandidate>(result.Placements[1]);
+        Assert.Equal(leader.Side, stacked.Side);
+        Assert.True(stacked.Row > leader.Row);
+        Assert.True(Math.Abs(stacked.AlongShift - leader.AlongShift) <= chain[1].AlongPitch + LabelLayoutConfig.GeometryToleranceFt);
     }
 
-    // Длинный · «300» · «300» · «300» край, редко: средний к краю, но столбика нет — текст не плотный.
+    // Длинный · «300» · «300» · «300» край: трёхзначные в один Stackable-run к краю.
     [Fact]
-    public void SparseOddGroupAtChainEdgeDoesNotStack()
+    public void SparseThreeDigitGroupAtChainEdgeStacks()
     {
         LayoutLabel[] chain =
         [
@@ -80,8 +83,38 @@ public sealed class LabelStackColumnTests
             Label(3, 11.25, 3, 2.1, charCount: 3),
         ];
         LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.Equal(AlongDirection.Positive, roles[1].Preferred);
         Assert.Equal(AlongDirection.Positive, roles[2].Preferred);
-        Assert.All(roles, role => Assert.Equal(0, role.StackGroupId));
+        Assert.True(roles[1].StackGroupId > 0);
+        Assert.Equal(roles[1].StackGroupId, roles[2].StackGroupId);
+        Assert.Equal(roles[2].StackGroupId, roles[3].StackGroupId);
+    }
+
+    // Fit · «250» · «300» · Fit: общая колонка/ёлочка, без разъезда в разные концы.
+    [Fact]
+    public void MiddleThreeDigitPairStacksAsHerringbone()
+    {
+        LayoutLabel[] chain =
+        [
+            Fit(0, 0, 10),
+            Label(1, 8, 1, 0.7, charCount: 3),
+            Label(2, 9, 2, 0.7, charCount: 3),
+            Fit(3, 20, 10),
+        ];
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.Equal(roles[1].AlongPreference, roles[2].AlongPreference);
+        Assert.True(roles[1].StackGroupId > 0);
+        Assert.Equal(roles[1].StackGroupId, roles[2].StackGroupId);
+
+        LabelLayoutResult result = Run(chain);
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelCandidate first = Assert.IsType<LabelCandidate>(result.Placements[1]);
+        LabelCandidate second = Assert.IsType<LabelCandidate>(result.Placements[2]);
+        Assert.Equal(first.Side, second.Side);
+        Assert.True(Math.Abs(first.AlongShift - second.AlongShift) <= chain[1].AlongPitch + LabelLayoutConfig.GeometryToleranceFt);
+        Assert.True(Math.Abs(first.Row - second.Row) >= 1);
+        Assert.False(first.AlongShift < 0 && second.AlongShift > 0);
+        Assert.False(first.AlongShift > 0 && second.AlongShift < 0);
     }
 
     // Край цепочки «50» · «50» · «50» · «75» · длинный: по половинам третий «50» ушёл бы к длинному,

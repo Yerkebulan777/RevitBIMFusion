@@ -21,25 +21,45 @@ public sealed class LabelAlongPreferenceTests
         Assert.True(result.Placements[1]!.AlongShift > 0);
     }
 
+    // Разные CharCount — не Stackable, половины разъезжаются от центра группы.
     [Fact]
-    public void MiddleGroupSplitsFromItsCenter()
+    public void MiddleGroupSplitsFromItsCenterWhenCharsDiffer()
     {
         LayoutLabel[] chain =
         [
             Label(0, 0, 0, 10),
-            Label(1, 1, 8, 0.7),
-            Label(2, 2, 9, 0.7),
+            Label(1, 1, 8, 0.7) with { CharCount = 2 },
+            Label(2, 2, 9, 0.7) with { CharCount = 3 },
             Label(3, 3, 20, 10),
         ];
         LabelRole[] roles = LabelClassifier.Classify(chain);
         Assert.Equal(AlongDirection.Negative, roles[1].AlongPreference);
         Assert.Equal(AlongDirection.Positive, roles[2].AlongPreference);
+        Assert.Equal(0, roles[1].StackGroupId);
+        Assert.Equal(0, roles[2].StackGroupId);
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
         Assert.True(result.Placements[1]!.AlongShift < 0);
         Assert.True(result.Placements[2]!.AlongShift > 0);
         Assert.True(result.Placements[1]!.Row >= 1);
         Assert.True(result.Placements[2]!.Row >= 1);
+    }
+
+    // Одинаковые CharCount ≥ 3 — Stackable-run, одно направление, без разъезда.
+    [Fact]
+    public void MiddleSameCharThreeDigitPairSharesPreference()
+    {
+        LayoutLabel[] chain =
+        [
+            Label(0, 0, 0, 10),
+            Label(1, 1, 8, 0.7) with { CharCount = 3 },
+            Label(2, 2, 9, 0.7) with { CharCount = 3 },
+            Label(3, 3, 20, 10),
+        ];
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.Equal(roles[1].AlongPreference, roles[2].AlongPreference);
+        Assert.True(roles[1].StackGroupId > 0);
+        Assert.Equal(roles[1].StackGroupId, roles[2].StackGroupId);
     }
 
     [Theory]
@@ -150,7 +170,7 @@ public sealed class LabelAlongPreferenceTests
         Assert.True(stacked.Row > leader.Row);
     }
 
-    // Длинный · «300» · «250» · «50» · край цепочки: средний «250» — к краю, а не столбиком над «300».
+    // Длинный · «300» · «250» · «50» · край: оба трёхзначных — Stackable-run к краю; «50» на краю.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -172,10 +192,14 @@ public sealed class LabelAlongPreferenceTests
         }
 
         int middle = groupAtEnd ? 2 : 1;
+        int otherThree = groupAtEnd ? 1 : 2;
         LabelRole[] roles = LabelClassifier.Classify(chain);
-        Assert.Equal(groupAtEnd ? AlongDirection.Positive : AlongDirection.Negative, roles[middle].AlongPreference);
+        AlongDirection edge = groupAtEnd ? AlongDirection.Positive : AlongDirection.Negative;
+        Assert.Equal(edge, roles[middle].AlongPreference);
+        Assert.Equal(edge, roles[otherThree].AlongPreference);
         Assert.Equal(LabelKind.LineShort, roles[groupAtEnd ? 3 : 0].Kind);
-        Assert.All(roles, role => Assert.Equal(0, role.StackGroupId));
+        Assert.True(roles[middle].StackGroupId > 0);
+        Assert.Equal(roles[middle].StackGroupId, roles[otherThree].StackGroupId);
 
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
@@ -210,6 +234,7 @@ public sealed class LabelAlongPreferenceTests
         {
             LabelCandidate stacked = result.Placements[3 - row]!;
             Assert.Equal(leader.Side, stacked.Side);
+            // Свободная колонка — сначала locked, не уход к |shift|→0.
             Assert.Equal(leader.AlongShift, stacked.AlongShift, 9);
             Assert.Equal(row, stacked.Row);
         }

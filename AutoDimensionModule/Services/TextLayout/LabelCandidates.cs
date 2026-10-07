@@ -62,12 +62,14 @@ internal static class LabelCandidates
     internal static LabelCandidate Default(LayoutLabel label) => Create(label, TextKey(label), label.DefaultPosition, 0, 0, 1);
 
     // WHY: колонка — тот же сдвиг вдоль, что у первого в столбике, ряд выше.
-    internal static LabelCandidate ColumnCandidate(LayoutLabel label, LabelCandidate locked, int row)
+    // alongShift: null — как у locked; иначе ёлочка (± шаг от колонки).
+    internal static LabelCandidate ColumnCandidate(LayoutLabel label, LabelCandidate locked, int row, double? alongShift = null)
     {
+        double shift = alongShift ?? locked.AlongShift;
         LabelPoint position = label.DefaultPosition
-            + (label.Along * locked.AlongShift)
+            + (label.Along * shift)
             + (label.Normal * (locked.Side * LabelLayoutConfig.RowOffset(row, label.RowPitch)));
-        int sign = locked.AlongShift < -LabelLayoutConfig.GeometryToleranceFt ? -1 : 1;
+        int sign = shift < -LabelLayoutConfig.GeometryToleranceFt ? -1 : Math.Abs(shift) <= LabelLayoutConfig.GeometryToleranceFt ? 0 : 1;
         return Create(
             label,
             TextKey(label),
@@ -79,6 +81,22 @@ internal static class LabelCandidates
             AlongDirection.None,
             OutOfRoom(label, position));
     }
+
+    // Ёлочка: сначала колонка (как locked), затем ± AlongPitch — раньше тот, что ближе к Origin.
+    internal static IEnumerable<LabelCandidate> HerringboneCandidates(LayoutLabel label, LabelCandidate locked, int row)
+    {
+        yield return ColumnCandidate(label, locked, row);
+
+        double pitch = label.AlongPitch;
+        double positive = locked.AlongShift + pitch;
+        double negative = locked.AlongShift - pitch;
+        bool preferPositive = AlongFromOrigin(label, positive) <= AlongFromOrigin(label, negative);
+        yield return ColumnCandidate(label, locked, row, preferPositive ? positive : negative);
+        yield return ColumnCandidate(label, locked, row, preferPositive ? negative : positive);
+    }
+
+    private static double AlongFromOrigin(LayoutLabel label, double alongShift) =>
+        Math.Abs((label.DefaultPosition + (label.Along * alongShift) - label.Origin).Dot(label.Along));
 
     internal static int ComparePreference(LabelCandidate left, LabelCandidate right) => Score(left).CompareTo(Score(right));
 
