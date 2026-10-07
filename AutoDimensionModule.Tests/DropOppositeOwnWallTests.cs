@@ -47,6 +47,20 @@ public sealed class DropOppositeOwnWallTests
         Assert.DoesNotContain(DimLineJournal.Lines, static line => line.Contains("wall-axis", StringComparison.Ordinal));
     }
 
+    // Победитель с пометкой PerpendicularOnly забирает обычную линию: пометка снимается, как у склейки.
+    [Fact]
+    public void WinnerTakingOrdinaryLineLosesPerpendicularOnly()
+    {
+        DimLineJournal.Lines.Clear();
+        DimLine loser = Line(LoserTrace, yMm: 0, along0: 0, along1: 4000, BoundaryWeight.Auxiliary, [SharedHost, LoserHost], LoserRoom);
+        DimLine winner = Line(WinnerTrace, yMm: 400, along0: 1000, along1: 3000, BoundaryWeight.Insulation, [SharedHost, WinnerHost], WinnerRoom) with { PerpendicularOnly = true };
+        RoomHoleGridReach.Axis[] ownWalls = [Wall(400, SharedHost), Wall(400, WinnerHost), Wall(0, LoserHost)];
+
+        List<DimLine> kept = RoomBoundaryFilter.DropOpposite([loser, winner], new DimensionReferenceCounter(), [], ownWalls, new View());
+
+        Assert.False(Assert.Single(kept).PerpendicularOnly);
+    }
+
     // Короткая линия — утеплитель на y = 400, длинная — вспомогательная на y = 0.
     // Счёт оставляет короткую, поэтому свои стены меряются от y = 400, не от середины.
     private static List<DimLine> Drop(double loserWallYmm)

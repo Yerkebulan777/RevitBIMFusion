@@ -77,18 +77,7 @@ internal static class RoomBoundaryFilter
         ILookup<long, RoomHoleGridReach.Axis> own = extendAxes
             .Concat(gapWalls.Where(static wall => wall.HalfWidth == 0))
             .ToLookup(static wall => wall.HostId);
-        var wallsById = new Dictionary<long, List<RoomHoleGridReach.Axis>>();
-        foreach (RoomHoleGridReach.Axis wall in extendAxes.Concat(gapWalls))
-        {
-            if (wallsById.TryGetValue(wall.HostId, out List<RoomHoleGridReach.Axis>? known))
-            {
-                known.Add(wall);
-            }
-            else
-            {
-                wallsById.Add(wall.HostId, [wall]);
-            }
-        }
+        ILookup<long, RoomHoleGridReach.Axis> wallsById = extendAxes.Concat(gapWalls).ToLookup(static wall => wall.HostId);
 
         LineFacts[] facts = [.. lines.Select(line => new LineFacts(line.WithFresh(view, references, gapWalls, own)))];
         var drop = new bool[facts.Length];
@@ -139,20 +128,9 @@ internal static class RoomBoundaryFilter
         IReadOnlyList<RoomHoleGridReach.Axis> gapWalls,
         IReadOnlyList<RoomHoleGridReach.Axis> extendAxes,
         ILookup<long, RoomHoleGridReach.Axis> own,
-        Dictionary<long, List<RoomHoleGridReach.Axis>> wallsById)
+        ILookup<long, RoomHoleGridReach.Axis> wallsById)
     {
-        DimLine won = facts[winner].Line;
-        DimLine lost = facts[loser].Line;
-        HashSet<ElementId> takenIds = lost.BoundaryElementIds;
-        DimLine taken = won with
-        {
-            Rooms = DimLine.UnionRooms(won, lost),
-            DimensionElementIds = DimLine.UnionDimensionElementIds([won, lost]),
-        };
-        taken = taken.WithAdopted(
-            takenIds,
-            DimLineLogText.OppositeWhy(lost.Rooms.Select(static room => ElementIdHelper.GetRaw(room.Id))));
-        taken = taken.WithAdopted(lost.DimensionElementIds.Select(ElementIdHelper.Create), string.Empty);
+        DimLine taken = Absorb(facts[winner].Line, facts[loser].Line);
         // Перпендикулярные стены, до которых дотянулось бы 08: у линии после снятия параллельных иначе нет Id.
         taken = taken.WithAdopted(
             RoomLineReach.Hosts(taken, extendAxes).Select(ElementIdHelper.Create),
@@ -167,11 +145,24 @@ internal static class RoomBoundaryFilter
         facts[winner].Line = (filtered with { PerpendicularOnly = true }).WithFresh(view, references, gapWalls, own);
     }
 
+    // Победитель забирает помещения, Id и свидетелей проигравшего. Счёт и вес пересчитывает вызывающий.
+    private static DimLine Absorb(DimLine won, DimLine lost)
+    {
+        DimLine taken = won with
+        {
+            Rooms = DimLine.UnionRooms(won, lost),
+            DimensionElementIds = DimLine.UnionDimensionElementIds([won, lost]),
+        };
+        taken = taken.WithAdopted(
+            lost.BoundaryElementIds,
+            DimLineLogText.OppositeWhy(lost.Rooms.Select(static room => ElementIdHelper.GetRaw(room.Id))));
+        return taken.WithAdopted(lost.DimensionElementIds.Select(ElementIdHelper.Create), string.Empty);
+    }
+
     // В Id победителя остаются только стены, перпендикулярные его линии. У стены бывает несколько осей
     // (Г-образная): хватает одной перпендикулярной. Неизвестный Id снимается.
-    private static DimLine KeepOnlyPerpendicular(DimLine line, Dictionary<long, List<RoomHoleGridReach.Axis>> wallsById)
-        => line.KeepBoundaryIds(raw => wallsById.TryGetValue(raw, out List<RoomHoleGridReach.Axis>? walls)
-            && walls.Any(wall => SegmentMergePredicate.ArePerpendicular(line.Direction, wall.Direction)));
+    private static DimLine KeepOnlyPerpendicular(DimLine line, ILookup<long, RoomHoleGridReach.Axis> wallsById)
+        => line.KeepBoundaryIds(raw => wallsById[raw].Any(wall => SegmentMergePredicate.ArePerpendicular(line.Direction, wall.Direction)));
 
     // Свои стены уже пропустили пару. Здесь только счёт: кто снимает кого.
     private static int Judge(DimLine line, DimLine sibling)
@@ -203,16 +194,8 @@ internal static class RoomBoundaryFilter
     {
         DimLine won = facts[winner].Line;
         DimLine lost = facts[loser].Line;
-        HashSet<ElementId> takenIds = lost.BoundaryElementIds;
-        DimLine taken = won with
-        {
-            Rooms = DimLine.UnionRooms(won, lost),
-            DimensionElementIds = DimLine.UnionDimensionElementIds([won, lost]),
-        };
-        taken = taken.WithAdopted(
-            takenIds,
-            DimLineLogText.OppositeWhy(lost.Rooms.Select(static room => ElementIdHelper.GetRaw(room.Id))));
-        taken = taken.WithAdopted(lost.DimensionElementIds.Select(ElementIdHelper.Create), string.Empty);
+        // Как у склейки: параллельные стены обычной линии победитель забирает законно, Attach их не снимает.
+        DimLine taken = Absorb(won, lost) with { PerpendicularOnly = won.PerpendicularOnly && lost.PerpendicularOnly };
         facts[winner].Line = taken.WithFresh(view, references, walls, own);
         foreach (ElementId id in facts[winner].Line.BoundaryElementIds)
         {

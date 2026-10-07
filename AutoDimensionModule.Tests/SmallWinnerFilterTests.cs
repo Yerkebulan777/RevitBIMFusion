@@ -58,16 +58,27 @@ public sealed class SmallWinnerFilterTests
         Assert.True(winner.PerpendicularOnly);
 
         DimLine attached = winner.WithAdopted([new ElementId(WinnerHost), new ElementId(PerpHost)], "corner");
-        DimLine cleaned = attached.WithoutParallel(raw => raw == PerpHost ? new XYZ(0, 1, 0) : new XYZ(1, 0, 0));
+        DimLine cleaned = attached.WithPerpendicularWallsOnly(raw => raw == PerpHost ? new XYZ(0, 1, 0) : new XYZ(1, 0, 0));
 
         Assert.Equal([PerpHost], Ids(cleaned));
     }
 
     [Fact]
-    public void WithoutParallelKeepsIdsWithoutAxis()
+    public void PerpendicularWallsOnlyDropsObliqueWall()
     {
         DimLine winner = Assert.Single(Drop(smallRoom: true, loserNormalY: -1, winnerYMm: 1000));
-        DimLine cleaned = winner.WithoutParallel(static _ => null);
+        DimLine attached = winner.WithAdopted([new ElementId(WinnerHost), new ElementId(PerpHost)], "corner");
+
+        DimLine cleaned = attached.WithPerpendicularWallsOnly(raw => raw == PerpHost ? new XYZ(0, 1, 0) : new XYZ(1, 1, 0).Normalize());
+
+        Assert.Equal([PerpHost], Ids(cleaned));
+    }
+
+    [Fact]
+    public void PerpendicularWallsOnlyKeepsIdsWithoutAxis()
+    {
+        DimLine winner = Assert.Single(Drop(smallRoom: true, loserNormalY: -1, winnerYMm: 1000));
+        DimLine cleaned = winner.WithPerpendicularWallsOnly(static _ => null);
 
         Assert.Same(winner, cleaned);
     }

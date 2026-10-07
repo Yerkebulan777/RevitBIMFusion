@@ -38,7 +38,7 @@ internal static class RoomLineDimensionIdCollector
             AdoptCorner(own, own.Segment.End);
         }
 
-        Dictionary<long, XYZ>? wallDirections = lines.Any(static line => line.PerpendicularOnly) ? WallDirections(hosts) : null;
+        Dictionary<long, XYZ>? wallDirections = null;
         var result = new List<DimLine>(lines.Count);
         for (int index = 0; index < lines.Count; index++)
         {
@@ -48,9 +48,10 @@ internal static class RoomLineDimensionIdCollector
                 line = line.WithAdopted(cornerIds[index], "corner");
             }
 
-            if (line.PerpendicularOnly && wallDirections is not null)
+            if (line.PerpendicularOnly)
             {
-                line = line.WithoutParallel(raw => wallDirections.TryGetValue(raw, out XYZ? direction) ? direction : null);
+                Dictionary<long, XYZ> directions = wallDirections ??= WallDirections(hosts);
+                line = line.WithPerpendicularWallsOnly(raw => directions.TryGetValue(raw, out XYZ? direction) ? direction : null);
             }
 
             var ids = new SortedSet<long>(hosts.CollectOutlineIds(line.Span, PadFt));

@@ -337,10 +337,8 @@ internal sealed class DimensionAlgorithmSettings
             }
 
             // После последнего сохранённого шага, что стоит левее по умолчанию (так SmallWinner не уходит за Extend);
-            // таких нет — перед первым, что правее; сохранённых нет совсем — в конец.
-            int after = read.FindLastIndex(state => Array.IndexOf(order, state.Step) < i);
-            int at = after >= 0 ? after + 1 : read.FindIndex(state => Array.IndexOf(order, state.Step) > i);
-            read.Insert(at < 0 ? read.Count : at, new DimStepState(step, Enabled: true));
+            // левее никого — в начало: правее по умолчанию стоят только сохранённые.
+            read.Insert(read.FindLastIndex(state => Array.IndexOf(order, state.Step) < i) + 1, new DimStepState(step, Enabled: true));
         }
 
         return

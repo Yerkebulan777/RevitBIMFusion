@@ -71,7 +71,7 @@ internal sealed record DimLine(
     internal IReadOnlyList<ElementId> OwnBoundaryElementIds { get; init; } = [];
 
     // Победитель малого помещения (07): размер идёт только между перпендикулярными стенами. Параллельная стена
-    // в размер приносит торцы у проёмов, поэтому Attach после угла и пробы снимает её Id снова (WithoutParallel).
+    // в размер приносит торцы у проёмов, поэтому Attach после угла и пробы снимает её Id снова (WithPerpendicularWallsOnly).
     internal bool PerpendicularOnly { get; init; }
 
     // Принятый Id → причина для лога размера (`reach`, `corner`, `contour`, `probe`, `opposite`; пусто — «?»).
@@ -166,9 +166,10 @@ internal sealed record DimLine(
             : this with { OwnBoundaryElementIds = ownKept, Adopted = adopted };
     }
 
-    // directionOf — ось стены по Id. Нет оси (колонна, не стена) — Id остаётся.
-    internal DimLine WithoutParallel(Func<long, XYZ?> directionOf)
-        => KeepBoundaryIds(raw => directionOf(raw) is not XYZ direction || !VectorHelper.IsParallel(Direction, direction));
+    // directionOf — ось прямой стены по Id; тот же допуск, что у шага 07. Параллельная и косая стена снимаются.
+    // Нет оси (колонна, дуга, элемент не из снимка вида) — Id остаётся.
+    internal DimLine WithPerpendicularWallsOnly(Func<long, XYZ?> directionOf)
+        => KeepBoundaryIds(raw => directionOf(raw) is not XYZ direction || SegmentMergePredicate.ArePerpendicular(Direction, direction));
 
     // Свои и уже принятые Id не дописываются.
     internal DimLine WithAdopted(IEnumerable<ElementId> ids, string why)

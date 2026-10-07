@@ -211,7 +211,7 @@ internal static class PlanLineDimensioner
         Line dimensionLine,
         List<Reference> references,
         DimensionType type,
-        int traceId = 0)
+        int traceId)
     {
         if (references.Count < 2)
         {
