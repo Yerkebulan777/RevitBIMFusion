@@ -64,25 +64,45 @@ public sealed class LabelAlongPreferenceTests
     }
 
     // Fit · 250 · 295 · 2750 · 305 · 250 · 320 · Fit — концы коротких рядов к 2750.
+    // Вне помещения раньше половины тянули оба конца к центру ряда (Roomless → AwayFromChainCenter).
     [Fact]
     public void ShortGroupEndsNextToLongShiftTowardThatLong()
     {
-        LayoutLabel[] chain =
-        [
-            Label(0, 0, 0, 10),
-            Label(1, 1, 8, 0.7) with { CharCount = 3 },
-            Label(2, 2, 8.7, 0.7) with { CharCount = 3 },
-            Label(3, 3, 14, 10),
-            Label(4, 4, 19.3, 0.7) with { CharCount = 3 },
-            Label(5, 5, 20, 0.7) with { CharCount = 3 },
-            Label(6, 6, 20.7, 0.7) with { CharCount = 3 },
-            Label(7, 7, 30, 10),
-        ];
+        LayoutLabel[] chain = RoomlessShortsAroundLong();
         LabelRole[] roles = LabelClassifier.Classify(chain);
         Assert.Equal(AlongDirection.Negative, roles[1].AlongPreference);
         Assert.Equal(AlongDirection.Positive, roles[2].AlongPreference);
         Assert.Equal(AlongDirection.Negative, roles[4].AlongPreference);
         Assert.Equal(AlongDirection.Positive, roles[6].AlongPreference);
+    }
+
+    [Fact]
+    public void ShortGroupEndsNextToLongPlaceTowardThatLongWhenRoomless()
+    {
+        LabelLayoutResult result = Run(RoomlessShortsAroundLong());
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.True(result.Placements[2]!.AlongShift > 0);
+        Assert.True(result.Placements[4]!.AlongShift < 0);
+    }
+
+    // Roomless-группа из 3: середина — OddMiddleToward (к соседу с тем же CharCount), не AwayFromChainCenter.
+    [Fact]
+    public void RoomlessOddMiddleStacksWithSameCharNeighbor()
+    {
+        LayoutLabel[] chain =
+        [
+            Label(0, 0, 0, 10),
+            Roomless(Label(1, 1, 8, 0.7) with { CharCount = 3 }),
+            Roomless(Label(2, 2, 8.7, 0.7) with { CharCount = 2 }),
+            Roomless(Label(3, 3, 9.4, 0.7) with { CharCount = 2 }),
+            Label(4, 4, 20, 10),
+        ];
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.Equal(AlongDirection.Negative, roles[1].AlongPreference);
+        Assert.Equal(AlongDirection.Positive, roles[2].AlongPreference);
+        Assert.Equal(AlongDirection.Positive, roles[3].AlongPreference);
+        Assert.True(roles[2].StackGroupId > 0);
+        Assert.Equal(roles[2].StackGroupId, roles[3].StackGroupId);
     }
 
     [Theory]
@@ -263,6 +283,20 @@ public sealed class LabelAlongPreferenceTests
 
     private static LayoutLabel Label(int id, int sequence, double x, double length) =>
         new(id, 0, sequence, length, new LabelPoint(x, 0), new LabelPoint(x, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "c");
+
+    private static LayoutLabel Roomless(LayoutLabel label) => label with { StaysInRoom = null };
+
+    private static LayoutLabel[] RoomlessShortsAroundLong() =>
+    [
+        Label(0, 0, 0, 10),
+        Roomless(Label(1, 1, 8, 0.7) with { CharCount = 3 }),
+        Roomless(Label(2, 2, 8.7, 0.7) with { CharCount = 3 }),
+        Label(3, 3, 14, 10),
+        Roomless(Label(4, 4, 19.3, 0.7) with { CharCount = 3 }),
+        Roomless(Label(5, 5, 20, 0.7) with { CharCount = 3 }),
+        Roomless(Label(6, 6, 20.7, 0.7) with { CharCount = 3 }),
+        Label(7, 7, 30, 10),
+    ];
 
     private static LabelCandidate RunLone(params XyBox[] obstacles)
     {

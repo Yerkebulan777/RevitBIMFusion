@@ -119,19 +119,21 @@ internal static class LabelClassifier
             return edge;
         }
 
+        // Группа ≥ 2: половины к концам (к соседним длинным), в том числе вне помещения —
+        // иначе Roomless → AwayFromChainCenter даёт обоим один знак (к ближнему концу цепочки),
+        // и крайние уезжают от длинного к центру ряда (ShortGroupEndsNextToLongShiftTowardThatLong).
+        if (group.Count >= 2)
+        {
+            AlongDirection half = group.HalfOf(pos);
+            return half != AlongDirection.None ? half : OddMiddleToward(labels, order, pos, chain, edge);
+        }
+
         if (labels[order[pos]].Roomless)
         {
             return AwayFromChainCenter(chain, pos);
         }
 
-        if (group.Count == 1)
-        {
-            return LoneToward(labels, order, pos, chain);
-        }
-
-        // П.6–7: половины к концам группы (к соседним длинным); середина нечётной — OddMiddleToward.
-        AlongDirection half = group.HalfOf(pos);
-        return half != AlongDirection.None ? half : OddMiddleToward(labels, order, pos, chain, edge);
+        return LoneToward(labels, order, pos, chain);
     }
 
     // Группа касается ровно одного края цепочки — к нему; иначе None.

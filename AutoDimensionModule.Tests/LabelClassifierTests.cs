@@ -62,10 +62,10 @@ public sealed class LabelClassifierTests
         Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Positive), roles[4]);
     }
 
-    // Вне помещения: группа не делится пополам — оба к ближнему (первому) концу; одиночный — к ближнему концу,
+    // Вне помещения: группа половинами к соседним длинным; одиночный — к ближнему концу цепочки,
     // а не к более длинному соседу; край цепочки на линии — наружу, как в помещении.
     [Fact]
-    public void RoomlessShortsPreferTheNearerChainEnd()
+    public void RoomlessGroupHalvesAndLonePrefersNearerChainEnd()
     {
         LayoutLabel[] chain =
         [
@@ -82,7 +82,7 @@ public sealed class LabelClassifierTests
         LabelRole[] roles = LabelClassifier.Classify(chain);
         Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Negative), roles[0]);
         Assert.Equal(AlongDirection.Negative, roles[2].Preferred);
-        Assert.Equal(AlongDirection.Negative, roles[3].Preferred);
+        Assert.Equal(AlongDirection.Positive, roles[3].Preferred);
         Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Both, AlongDirection.Positive), roles[7]);
     }
 
