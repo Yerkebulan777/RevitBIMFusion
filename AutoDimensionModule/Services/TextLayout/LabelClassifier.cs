@@ -234,11 +234,10 @@ internal static class LabelClassifier
     private static bool SameValue(LayoutLabel left, LayoutLabel right) =>
         SameChars(left, right) && Math.Abs(left.Length - right.Length) <= LabelLayoutConfig.SameValueToleranceFt;
 
-    // Плотные соседи: одно число символов и (двузначные / ёлочка CharCount / центры не дальше доли ширины рамки).
+    // Плотные соседи: одно число символов и (CharCount ≥ DenseCharCount / центры не дальше доли ширины рамки).
     private static bool Stackable(LayoutLabel near, LayoutLabel label) =>
         SameChars(near, label)
-        && (label.CharCount == LabelLayoutConfig.DenseCharCount
-            || LabelLayoutConfig.UsesHerringbone(label.CharCount)
+        && (label.CharCount >= LabelLayoutConfig.DenseCharCount
             || Math.Abs((label.Origin - near.Origin).Dot(label.Along)) <= LabelLayoutConfig.DenseSpacingWidthFactor * label.Width);
 
     // Подряд плотные соседи одной группы с одним направлением; в столбике не больше MaxRows + 1 (ряды 0…MaxRows).

@@ -30,10 +30,10 @@ internal static class LabelLayoutConfig
     // Столбик: засечки соседей ближе этой доли ширины рамки…
     internal const double DenseSpacingWidthFactor = 0.5;
 
-    // …или оба двузначные / оба с CharCount ≥ HerringboneMinCharCount — при любом шаге.
+    // Мин. CharCount для Stackable без порога плотности (двузначные и длиннее).
     internal const int DenseCharCount = 2;
 
-    // С CharCount ≥ этого — Stackable без плотности и размещение ёлочкой (± AlongPitch).
+    // Размещение ёлочкой (± AlongPitch); с DenseCharCount не смешивать.
     internal const int HerringboneMinCharCount = 3;
 
     internal static bool UsesHerringbone(int charCount) => charCount >= HerringboneMinCharCount;

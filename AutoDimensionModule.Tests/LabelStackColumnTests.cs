@@ -71,7 +71,7 @@ public sealed class LabelStackColumnTests
         Assert.True(Math.Abs(stacked.AlongShift - leader.AlongShift) <= chain[1].AlongPitch + LabelLayoutConfig.GeometryToleranceFt);
     }
 
-    // Длинный · «300» · «300» · «300» край: трёхзначные в один Stackable-run к краю.
+    // Длинный · «300» · «300» · «300» край: CharCount≥3 в один Stackable-run; край на линии, выше — ёлочка.
     [Fact]
     public void SparseThreeDigitGroupAtChainEdgeStacks()
     {
@@ -88,6 +88,44 @@ public sealed class LabelStackColumnTests
         Assert.True(roles[1].StackGroupId > 0);
         Assert.Equal(roles[1].StackGroupId, roles[2].StackGroupId);
         Assert.Equal(roles[2].StackGroupId, roles[3].StackGroupId);
+
+        LabelLayoutResult result = Run(chain);
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelCandidate leader = Assert.IsType<LabelCandidate>(result.Placements[3]);
+        Assert.Equal(0, leader.Row);
+        double pitch = chain[3].AlongPitch;
+        for (int i = 1; i <= 2; i++)
+        {
+            LabelCandidate stacked = Assert.IsType<LabelCandidate>(result.Placements[3 - i]);
+            Assert.Equal(leader.Side, stacked.Side);
+            Assert.True(Math.Abs(stacked.AlongShift - leader.AlongShift) <= pitch + LabelLayoutConfig.GeometryToleranceFt);
+            Assert.Equal(i, stacked.Row);
+        }
+    }
+
+    // Та же геометрия, CharCount==2: sparse двузначные всё ещё EdgeColumn/столбик (точное совпадение AlongShift).
+    [Fact]
+    public void SparseTwoDigitEdgePairStillStacksAsColumn()
+    {
+        LayoutLabel[] chain =
+        [
+            Fit(0, 0, 10),
+            Label(1, 7.05, 1, 2.1, charCount: 2),
+            Label(2, 9.15, 2, 2.1, charCount: 2),
+        ];
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.Equal(AlongDirection.Positive, roles[1].AlongPreference);
+        Assert.True(roles[1].StackGroupId > 0);
+        Assert.Equal(roles[1].StackGroupId, roles[2].StackGroupId);
+
+        LabelLayoutResult result = Run(chain);
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelCandidate leader = Assert.IsType<LabelCandidate>(result.Placements[2]);
+        LabelCandidate stacked = Assert.IsType<LabelCandidate>(result.Placements[1]);
+        Assert.Equal(0, leader.Row);
+        Assert.Equal(leader.AlongShift, stacked.AlongShift, 9);
+        Assert.Equal(leader.Side, stacked.Side);
+        Assert.True(stacked.Row > leader.Row);
     }
 
     // Fit · «250» · «300» · Fit: общая колонка/ёлочка, без разъезда в разные концы.
@@ -348,6 +386,29 @@ public sealed class LabelStackColumnTests
         Assert.Equal(leader.Position, result.Placements[3]!.Position);
         LabelCandidate follower = Assert.IsType<LabelCandidate>(result.Placements[2]);
         Assert.True(follower.Row != free.Placements[2]!.Row || Math.Abs(follower.AlongShift - leader.AlongShift) > LabelLayoutConfig.GeometryToleranceFt);
+    }
+
+    // Origin ≠ DefaultPosition: после колонки ±pitch раньше тот, что ближе к засечке.
+    [Fact]
+    public void HerringbonePrefersAlongStepTowardDisplacedOrigin()
+    {
+        var label = new LayoutLabel(
+            0, 0, 0, 0.7,
+            Origin: new LabelPoint(5, 0),
+            DefaultPosition: new LabelPoint(0, 0),
+            Along: new LabelPoint(1, 0),
+            Normal: new LabelPoint(0, 1),
+            Width: 3,
+            Height: 1,
+            ChainKey: "c",
+            CharCount: 3);
+        LabelCandidate locked = LabelCandidates.Default(label);
+        LabelCandidate[] herringbone = [.. LabelCandidates.HerringboneCandidates(label, locked, row: 1)];
+        Assert.Equal(3, herringbone.Length);
+        Assert.Equal(locked.AlongShift, herringbone[0].AlongShift, 9);
+        double pitch = label.AlongPitch;
+        Assert.Equal(locked.AlongShift + pitch, herringbone[1].AlongShift, 9);
+        Assert.Equal(locked.AlongShift - pitch, herringbone[2].AlongShift, 9);
     }
 
     // Реальная цепочка 300, 250, 50, 50, 375: 375 занимает ряд 1 по ходу, и 50/50 уходят назад.
