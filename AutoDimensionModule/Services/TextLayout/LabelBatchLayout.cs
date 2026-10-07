@@ -232,12 +232,11 @@ internal static class LabelBatchLayout
 
     // Столбик из двух: выноски не дают второму встать выше первого, потому что он дальше по сдвигу.
     // Второй занимает ряд первого, первый — ряд выше (ряд выше, чем у соседа, выносками не пересекается).
-    // Ёлочка — без swap.
+    // Ёлочка: те же ряды, сдвиг — колонка или ±AlongPitch (как HerringboneCandidates).
     private static bool TrySwapColumn(Batch batch, int i, PlanXyIndex placed)
     {
         int group = batch.Roles[i].StackGroupId;
         if (group == 0
-            || LabelLayoutConfig.UsesHerringbone(batch.Labels[i].CharCount)
             || !batch.StackColumns.TryGetValue(group, out StackColumn column)
             || column.Locked.Row < 1
             || column.MaxRow != column.Locked.Row
@@ -249,11 +248,15 @@ internal static class LabelBatchLayout
 
         int j = column.LockedIndex;
         LabelCandidate old = column.Locked;
-        LabelCandidate near = LabelCandidates.ColumnCandidate(batch.Labels[i], old, old.Row);
-        LabelCandidate far = LabelCandidates.ColumnCandidate(batch.Labels[j], old, old.Row + 1);
         placed.Remove(j);
-        if (near.OutOfRoom <= old.OutOfRoom && far.OutOfRoom <= old.OutOfRoom && IsFree(batch, i, near, placed))
+        foreach (LabelCandidate near in SwapNear(batch.Labels[i], old))
         {
+            LabelCandidate far = LabelCandidates.ColumnCandidate(batch.Labels[j], near, old.Row + 1);
+            if (near.OutOfRoom > old.OutOfRoom || far.OutOfRoom > old.OutOfRoom || !IsFree(batch, i, near, placed))
+            {
+                continue;
+            }
+
             placed.Add(i, near.Envelope);
             batch.Placements[i] = near;
             if (IsFree(batch, j, far, placed))
@@ -261,6 +264,8 @@ internal static class LabelBatchLayout
                 placed.Add(j, far.Envelope);
                 batch.Placements[j] = far;
                 batch.StackColumns[group] = new StackColumn(near, far.Row, i);
+                batch.Traces[i].SwappedWith = j;
+                batch.Traces[j].SwappedWith = i;
                 return true;
             }
 
@@ -271,6 +276,11 @@ internal static class LabelBatchLayout
         placed.Add(j, old.Envelope);
         return false;
     }
+
+    private static IEnumerable<LabelCandidate> SwapNear(LayoutLabel label, LabelCandidate locked) =>
+        LabelLayoutConfig.UsesHerringbone(label.CharCount)
+            ? LabelCandidates.HerringboneCandidates(label, locked, locked.Row)
+            : [LabelCandidates.ColumnCandidate(label, locked, locked.Row)];
 
     private static bool IsFree(Batch batch, int i, LabelCandidate candidate, PlanXyIndex placed) =>
         IsObstacleClear(batch, i, candidate) && PlacedBlocker(batch, candidate, placed) < 0;

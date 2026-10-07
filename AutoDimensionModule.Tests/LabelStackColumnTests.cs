@@ -415,6 +415,38 @@ public sealed class LabelStackColumnTests
         Assert.Equal(locked.AlongShift - pitch, herringbone[2].AlongShift, 9);
     }
 
+    // Fit · «300» · «250» · «50» · «50» край: 50 заняли +вдоль; 300/250 — разные ряды (ёлочка/столбик), не один ряд вдоль.
+    [Fact]
+    public void ThreeDigitPairBlockedByEdgeFiftiesStacksInColumnNotAlong()
+    {
+        double[] lengths = [10, 0.984, 0.820, 0.164, 0.164];
+        int[] chars = [0, 3, 3, 2, 2];
+        var chain = new LayoutLabel[lengths.Length];
+        double x = 0;
+        for (int i = 0; i < chain.Length; i++)
+        {
+            double middle = x + (lengths[i] / 2);
+            x += lengths[i];
+            chain[i] = new LayoutLabel(
+                i, 0, i, lengths[i],
+                new LabelPoint(middle, 0), new LabelPoint(middle, 0),
+                new LabelPoint(1, 0), new LabelPoint(0, 1),
+                chars[i] == 2 ? 2 : 3, 1, ChainKey: "c", CharCount: chars[i]);
+        }
+
+        LabelLayoutResult result = Run(chain);
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelCandidate threeHundred = Assert.IsType<LabelCandidate>(result.Placements[1]);
+        LabelCandidate twoFifty = Assert.IsType<LabelCandidate>(result.Placements[2]);
+        Assert.Equal(threeHundred.Side, twoFifty.Side);
+        Assert.True(Math.Abs(threeHundred.Row - twoFifty.Row) >= 1);
+        Assert.True(Math.Abs(threeHundred.AlongShift - twoFifty.AlongShift) <= chain[1].AlongPitch + LabelLayoutConfig.GeometryToleranceFt);
+        Assert.False(LabelGeometry.Conflicts(threeHundred, twoFifty));
+        Assert.NotNull(result.Traces);
+        Assert.Equal(2, result.Traces![1].SwappedWith);
+        Assert.Equal(1, result.Traces[2].SwappedWith);
+    }
+
     // Реальная цепочка 300, 250, 50, 50, 375: 375 занимает ряд 1 по ходу, и 50/50 уходят назад.
     // Нижний 50 должен получить ближний ряд, верхний — ряд выше, иначе выноски пересекаются.
     [Fact]

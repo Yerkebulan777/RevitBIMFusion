@@ -134,6 +134,7 @@ internal sealed record LabelViewApplyResult(bool Succeeded, bool Partial, bool A
 
 // Почему подпись встала именно сюда: сколько мест отклонено и чем первые.
 // Blocker −1 — препятствие (стена, колонна, закреплённый текст, размер), иначе Id уже стоящей подписи.
+// SwappedWith ≥ 0 — ряды в столбике поменяли с этой подписью (TrySwapColumn).
 internal sealed class LabelTrace
 {
     internal const int MaxRejected = 8;
@@ -141,6 +142,7 @@ internal sealed class LabelTrace
     internal LabelRole Role;
     internal int ByObstacle;
     internal int ByPlaced;
+    internal int SwappedWith = -1;
     internal readonly List<(LabelCandidate Candidate, int Blocker)> Rejected = [];
 
     internal int RejectedCount => ByObstacle + ByPlaced;

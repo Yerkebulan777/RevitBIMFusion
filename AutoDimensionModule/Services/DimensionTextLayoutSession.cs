@@ -160,10 +160,11 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         LayoutLabel label = _pending[i].Label;
         string role = $"{trace.Role.Kind} к={trace.Role.AlongPreference}" + (trace.Role.StackGroupId > 0 ? $" столбик={trace.Role.StackGroupId}" : string.Empty);
         string place = chosen is null ? "места нет, штатная позиция" : DescribeSlot(chosen);
+        string swap = trace.SwappedWith < 0 ? string.Empty : $"; обмен с {Describe(trace.SwappedWith)}";
         string rejected = trace.Rejected.Count == 0
             ? string.Empty
             : "; отказы: " + string.Join(", ", trace.Rejected.ConvertAll(item => $"{DescribeSlot(item.Candidate)} {(item.Blocker < 0 ? "препятствие" : "текст " + Describe(item.Blocker))}"));
-        return $"Текст {Describe(i)} {UnitManager.FootToMm(label.Length):0}мм {label.CharCount}зн {role}: {place}; отклонено: препятствие {trace.ByObstacle}, текст {trace.ByPlaced}{rejected}";
+        return $"Текст {Describe(i)} {UnitManager.FootToMm(label.Length):0}мм {label.CharCount}зн {role}: {place}{swap}; отклонено: препятствие {trace.ByObstacle}, текст {trace.ByPlaced}{rejected}";
     }
 
     // «размер[номер в цепочке]».
