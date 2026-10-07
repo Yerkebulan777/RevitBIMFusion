@@ -58,9 +58,10 @@ public sealed class SmallWinnerFilterTests
         Assert.True(winner.PerpendicularOnly);
 
         DimLine attached = winner.WithAdopted([new ElementId(WinnerHost), new ElementId(PerpHost)], "corner");
-        DimLine cleaned = attached.WithPerpendicularWallsOnly(raw => raw == PerpHost ? new XYZ(0, 1, 0) : new XYZ(1, 0, 0));
+        DimLine cleaned = attached.WithPerpendicularWallsOnly(raw => [raw == PerpHost ? new XYZ(0, 1, 0) : new XYZ(1, 0, 0)]);
 
         Assert.Equal([PerpHost], Ids(cleaned));
+        Assert.Contains(WinnerHost, cleaned.StrippedIds);
     }
 
     [Fact]
@@ -69,16 +70,30 @@ public sealed class SmallWinnerFilterTests
         DimLine winner = Assert.Single(Drop(smallRoom: true, loserNormalY: -1, winnerYMm: 1000));
         DimLine attached = winner.WithAdopted([new ElementId(WinnerHost), new ElementId(PerpHost)], "corner");
 
-        DimLine cleaned = attached.WithPerpendicularWallsOnly(raw => raw == PerpHost ? new XYZ(0, 1, 0) : new XYZ(1, 1, 0).Normalize());
+        DimLine cleaned = attached.WithPerpendicularWallsOnly(raw => [raw == PerpHost ? new XYZ(0, 1, 0) : new XYZ(1, 1, 0).Normalize()]);
 
         Assert.Equal([PerpHost], Ids(cleaned));
+    }
+
+    // WithFresh снимает параллельную стену, принятую после шага 07 (reach, склейка, победитель 12), до счёта.
+    [Fact]
+    public void WithFreshStripsParallelWallForPerpendicularOnlyLine()
+    {
+        DimLine winner = Assert.Single(Drop(smallRoom: true, loserNormalY: -1, winnerYMm: 1000));
+        ILookup<long, RoomHoleGridReach.Axis> own = new[] { Wall(1000, WinnerHost), PerpWall(2000, PerpHost, 100) }.ToLookup(static axis => axis.HostId);
+        DimLine adopted = winner.WithAdopted([new ElementId(WinnerHost)], "reach");
+
+        DimLine fresh = adopted.WithFresh(new View(), new DimensionReferenceCounter(), [], own);
+
+        Assert.DoesNotContain(WinnerHost, Ids(fresh));
+        Assert.Contains(WinnerHost, fresh.StrippedIds);
     }
 
     [Fact]
     public void PerpendicularWallsOnlyKeepsIdsWithoutAxis()
     {
         DimLine winner = Assert.Single(Drop(smallRoom: true, loserNormalY: -1, winnerYMm: 1000));
-        DimLine cleaned = winner.WithPerpendicularWallsOnly(static _ => null);
+        DimLine cleaned = winner.WithPerpendicularWallsOnly(static _ => []);
 
         Assert.Same(winner, cleaned);
     }
@@ -124,7 +139,7 @@ public sealed class SmallWinnerFilterTests
             Wall(winnerYMm, WinnerHost),
             PerpWall(2000, PerpHost, perpHalfWidthMm),
         ];
-        return RoomBoundaryFilter.DropSmallOpposite([loser, winner], new View(), new DimensionReferenceCounter(), [], extendAxes);
+        return RoomBoundaryFilter.DropSmallOpposite([loser, winner], new View(), new DimensionReferenceCounter(), new RoomBoundaryFilter.SmallRoomWalls(extendAxes, []));
     }
 
     private static DimLine Line(

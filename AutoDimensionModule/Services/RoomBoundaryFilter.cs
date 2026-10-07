@@ -48,8 +48,7 @@ internal static class RoomBoundaryFilter
         IReadOnlyList<DimLine> lines,
         View view,
         DimensionReferenceCounter references,
-        IReadOnlyList<RoomHoleGridReach.Axis> gapWalls,
-        IReadOnlyList<RoomHoleGridReach.Axis> extendAxes)
+        SmallRoomWalls walls)
     {
         double maxM2 = lines
             .SelectMany(static line => line.Rooms)
@@ -74,21 +73,33 @@ internal static class RoomBoundaryFilter
             return [.. lines];
         }
 
-        ILookup<long, RoomHoleGridReach.Axis> own = extendAxes
-            .Concat(gapWalls.Where(static wall => wall.HalfWidth == 0))
-            .ToLookup(static wall => wall.HostId);
-        ILookup<long, RoomHoleGridReach.Axis> wallsById = extendAxes.Concat(gapWalls).ToLookup(static wall => wall.HostId);
-
-        LineFacts[] facts = [.. lines.Select(line => new LineFacts(line.WithFresh(view, references, gapWalls, own)))];
+        LineFacts[] facts = [.. lines.Select(line => new LineFacts(line.WithFresh(view, references, walls.GapWalls, walls.Own)))];
         var drop = new bool[facts.Length];
         OppositePass.Run(
             facts.Length,
             lineIndex => Others(lineIndex, facts.Length),
             (lineIndex, siblingIndex) => IsSmallPair(facts[lineIndex].Line, facts[siblingIndex].Line),
             (lineIndex, siblingIndex) => JudgeSmall(facts[lineIndex].Line, facts[siblingIndex].Line),
-            (winner, loser) => TakeSmallFrom(facts, winner, loser, view, references, gapWalls, extendAxes, own, wallsById),
+            TakeSmall,
             drop);
         return Kept(facts, drop);
+
+        void TakeSmall(int winner, int loser)
+        {
+            DimLine taken = Absorb(facts[winner].Line, facts[loser].Line);
+            // Перпендикулярные стены, до которых дотянулось бы 08: у линии после снятия параллельных иначе нет Id.
+            taken = taken.WithAdopted(
+                RoomLineReach.Hosts(taken, walls.ExtendAxes).Select(ElementIdHelper.Create),
+                "reach");
+            DimLine filtered = KeepOnlyPerpendicular(taken, walls.ById);
+            if (!ReferenceEquals(filtered, taken))
+            {
+                DimLineJournal.Note(DimLineStyles.SmallWinner, "#" + filtered.TraceId + " perp "
+                    + string.Join(",", filtered.BoundaryElementIds.Select(ElementIdHelper.GetRaw).OrderBy(static id => id)));
+            }
+
+            facts[winner].Line = (filtered with { PerpendicularOnly = true }).WithFresh(view, references, walls.GapWalls, walls.Own);
+        }
     }
 
     private static List<int> Others(int lineIndex, int count)
@@ -117,32 +128,6 @@ internal static class RoomBoundaryFilter
         DimLineJournal.Note(DimLineStyles.SmallWinner, DimLineScore.Trace(
             sibling.TraceId, line.TraceId, "small-winner", sibling.Score!.Value, line.Score!.Value));
         return DimLineScore.Compare(sibling.Score!.Value, line.Score!.Value);
-    }
-
-    private static void TakeSmallFrom(
-        LineFacts[] facts,
-        int winner,
-        int loser,
-        View view,
-        DimensionReferenceCounter references,
-        IReadOnlyList<RoomHoleGridReach.Axis> gapWalls,
-        IReadOnlyList<RoomHoleGridReach.Axis> extendAxes,
-        ILookup<long, RoomHoleGridReach.Axis> own,
-        ILookup<long, RoomHoleGridReach.Axis> wallsById)
-    {
-        DimLine taken = Absorb(facts[winner].Line, facts[loser].Line);
-        // Перпендикулярные стены, до которых дотянулось бы 08: у линии после снятия параллельных иначе нет Id.
-        taken = taken.WithAdopted(
-            RoomLineReach.Hosts(taken, extendAxes).Select(ElementIdHelper.Create),
-            "reach");
-        DimLine filtered = KeepOnlyPerpendicular(taken, wallsById);
-        if (!ReferenceEquals(filtered, taken))
-        {
-            DimLineJournal.Note(DimLineStyles.SmallWinner, "#" + filtered.TraceId + " perp "
-                + string.Join(",", filtered.BoundaryElementIds.Select(ElementIdHelper.GetRaw).OrderBy(static id => id)));
-        }
-
-        facts[winner].Line = (filtered with { PerpendicularOnly = true }).WithFresh(view, references, gapWalls, own);
     }
 
     // Победитель забирает помещения, Id и свидетелей проигравшего. Счёт и вес пересчитывает вызывающий.
@@ -344,6 +329,23 @@ internal static class RoomBoundaryFilter
         }
 
         return true;
+    }
+
+    // Оси стен для прохода 07: общие на прогон, строятся один раз, а не на каждое малое помещение.
+    // Own — свои стены (как у шагов 08 и 12), ById — любые оси стены по Id, ExtendAxes — цели дотягивания.
+    internal sealed class SmallRoomWalls(IReadOnlyList<RoomHoleGridReach.Axis> extendAxes, IReadOnlyList<RoomHoleGridReach.Axis> gapWalls)
+    {
+        public IReadOnlyList<RoomHoleGridReach.Axis> ExtendAxes { get; } = extendAxes;
+
+        public IReadOnlyList<RoomHoleGridReach.Axis> GapWalls { get; } = gapWalls;
+
+        public ILookup<long, RoomHoleGridReach.Axis> Own { get; } = extendAxes
+            .Concat(gapWalls.Where(static wall => wall.HalfWidth == 0))
+            .ToLookup(static wall => wall.HostId);
+
+        public ILookup<long, RoomHoleGridReach.Axis> ById { get; } = extendAxes
+            .Concat(gapWalls)
+            .ToLookup(static wall => wall.HostId);
     }
 
     // После TakeFrom Score — уже с забранными помещениями и Id: следующая пара читает его.

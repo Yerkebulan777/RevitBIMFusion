@@ -74,6 +74,9 @@ internal sealed record DimLine(
     // в размер приносит торцы у проёмов, поэтому Attach после угла и пробы снимает её Id снова (WithPerpendicularWallsOnly).
     internal bool PerpendicularOnly { get; init; }
 
+    // Id, снятые у PerpendicularOnly-линии. Запасной вариант размещения: меньше двух граней — размер строится и по ним.
+    internal IReadOnlyList<long> StrippedIds { get; init; } = [];
+
     // Принятый Id → причина для лога размера (`reach`, `corner`, `contour`, `probe`, `opposite`; пусто — «?»).
     // Не свои: цели дотягивания, Id выбора победителя, пробник угла; у периметра — все. Порядок — порядок приёма.
     internal IReadOnlyDictionary<long, string> Adopted { get; init; } = _emptyAdopted;
@@ -156,20 +159,32 @@ internal sealed record DimLine(
         };
     }
 
-    // Остаются свои и принятые Id, для которых keep истинно. Вес и HostId не пересчитываются (вес липкий).
+    // Остаются свои и принятые Id, для которых keep истинно; снятые пишутся в StrippedIds. Вес и HostId не пересчитываются (вес липкий).
     internal DimLine KeepBoundaryIds(Func<long, bool> keep)
     {
         ElementId[] ownKept = [.. OwnBoundaryElementIds.Where(id => keep(ElementIdHelper.GetRaw(id)))];
         Dictionary<long, string> adopted = Adopted.Where(pair => keep(pair.Key)).ToDictionary(static pair => pair.Key, static pair => pair.Value);
-        return ownKept.Length == OwnBoundaryElementIds.Count && adopted.Count == Adopted.Count
-            ? this
-            : this with { OwnBoundaryElementIds = ownKept, Adopted = adopted };
+        if (ownKept.Length == OwnBoundaryElementIds.Count && adopted.Count == Adopted.Count)
+        {
+            return this;
+        }
+
+        // Снятые Id остаются в StrippedIds: размер без них может не набрать двух граней.
+        long[] removed = [.. OwnBoundaryElementIds.Select(ElementIdHelper.GetRaw).Concat(Adopted.Keys).Where(raw => !keep(raw))];
+        return this with { OwnBoundaryElementIds = ownKept, Adopted = adopted, StrippedIds = [.. StrippedIds.Union(removed)] };
     }
 
-    // directionOf — ось прямой стены по Id; тот же допуск, что у шага 07. Параллельная и косая стена снимаются.
-    // Нет оси (колонна, дуга, элемент не из снимка вида) — Id остаётся.
-    internal DimLine WithPerpendicularWallsOnly(Func<long, XYZ?> directionOf)
-        => KeepBoundaryIds(raw => directionOf(raw) is not XYZ direction || SegmentMergePredicate.ArePerpendicular(Direction, direction));
+    // axesOf — оси стены по Id (у Г-образной их несколько); тот же допуск, что у шага 07: хватает одной перпендикулярной.
+    // Параллельная и косая стена снимаются, снятые Id пишутся в StrippedIds. Нет осей (колонна, дуга,
+    // элемент не из снимка вида) — Id остаётся.
+    internal DimLine WithPerpendicularWallsOnly(Func<long, IEnumerable<XYZ>> axesOf)
+    {
+        return KeepBoundaryIds(raw =>
+        {
+            XYZ[] axes = [.. axesOf(raw)];
+            return axes.Length == 0 || axes.Any(axis => SegmentMergePredicate.ArePerpendicular(Direction, axis));
+        });
+    }
 
     // Свои и уже принятые Id не дописываются.
     internal DimLine WithAdopted(IEnumerable<ElementId> ids, string why)
@@ -234,7 +249,13 @@ internal sealed record DimLine(
         DimensionReferenceCounter references,
         IReadOnlyList<RoomHoleGridReach.Axis> walls,
         ILookup<long, RoomHoleGridReach.Axis> own)
-        => references.Scored(WithBoundaryWeight(view).WithWallAxisGap(walls).WithOwnWallMean(own));
+    {
+        // Параллельную стену, принятую после шага 07, снимаем до счёта: он видит те же Id, что дойдут до размера.
+        DimLine clean = PerpendicularOnly
+            ? WithPerpendicularWallsOnly(raw => own[raw].Select(static axis => axis.Direction))
+            : this;
+        return references.Scored(clean.WithBoundaryWeight(view).WithWallAxisGap(walls).WithOwnWallMean(own));
+    }
 
     // Без повторов по Id. Первое вхождение остаётся: у склейки — рама, у победителя — его прежний список.
     internal static List<RoomRef> UnionRooms(DimLine left, DimLine right)

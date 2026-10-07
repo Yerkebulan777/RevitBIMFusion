@@ -51,7 +51,7 @@ internal static class RoomLineDimensionIdCollector
             if (line.PerpendicularOnly)
             {
                 Dictionary<long, XYZ> directions = wallDirections ??= WallDirections(hosts);
-                line = line.WithPerpendicularWallsOnly(raw => directions.TryGetValue(raw, out XYZ? direction) ? direction : null);
+                line = line.WithPerpendicularWallsOnly(raw => directions.TryGetValue(raw, out XYZ? direction) ? [direction] : []);
             }
 
             var ids = new SortedSet<long>(hosts.CollectOutlineIds(line.Span, PadFt));

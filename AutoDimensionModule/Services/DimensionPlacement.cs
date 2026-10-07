@@ -157,9 +157,18 @@ internal static class DimensionPlacement
         {
             DimensionPlacementRequest request = batch.Requests[candidate.RequestIndex];
             var miss = new Dictionary<long, string>();
+            List<PlanLineDimensioner.PickedFace> faces = PlanLineDimensioner.CollectReferences(view, request.Line, request.Ids, cache, miss);
+            if (faces.Count < 2 && request.Source.StrippedIds.Count > 0)
+            {
+                // Только перпендикулярные стены не дали двух граней (проём на конце): размер лучше торцов параллельной стены, чем никакого.
+                long[] withParallel = [.. request.Ids.Union(request.Source.StrippedIds)];
+                faces = PlanLineDimensioner.CollectReferences(view, request.Line, withParallel, cache, miss);
+                DimLineJournal.Note(DimLineJournal.Dimensions, "#" + request.Source.TraceId + " parallel-fallback " + faces.Count);
+            }
+
             return candidate with
             {
-                Faces = PlanLineDimensioner.CollectReferences(view, request.Line, request.Ids, cache, miss),
+                Faces = faces,
                 Miss = miss,
             };
         })];

@@ -336,9 +336,9 @@ internal sealed class DimensionAlgorithmSettings
                 continue;
             }
 
-            // После последнего сохранённого шага, что стоит левее по умолчанию (так SmallWinner не уходит за Extend);
-            // левее никого — в начало: правее по умолчанию стоят только сохранённые.
-            read.Insert(read.FindLastIndex(state => Array.IndexOf(order, state.Step) < i) + 1, new DimStepState(step, Enabled: true));
+            // Сразу после своего предшественника по умолчанию (он уже есть: порядок идёт слева направо), у первого — в начало.
+            // Так SmallWinner не уходит за Extend, а в переставленном порядке новый шаг остаётся рядом с соседом.
+            read.Insert(i == 0 ? 0 : read.FindIndex(state => state.Step == order[i - 1]) + 1, new DimStepState(step, Enabled: true));
         }
 
         return

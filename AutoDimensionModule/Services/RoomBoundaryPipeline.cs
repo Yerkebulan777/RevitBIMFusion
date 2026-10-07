@@ -22,6 +22,7 @@ internal static class RoomBoundaryPipeline
         List<RoomHoleGridReach.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);
         // Свои стены склейки и выбора победителя — любая стена вида. Витража в wallAxes нет; у толстых он с полутолщиной 0.
         List<RoomHoleGridReach.Axis> ownWalls = [.. wallAxes, .. thickWalls.Where(static wall => wall.HalfWidth == 0)];
+        ILookup<long, RoomHoleGridReach.Axis> ownLookup = ownWalls.ToLookup(static wall => wall.HostId);
         var holeTargets = new RoomHoleGridReach.HoleTargets(
             RoomHoleTargetCollector.CollectGridAxes(view, hosts.CutElevation),
             thickWalls);
@@ -57,8 +58,8 @@ internal static class RoomBoundaryPipeline
 
                     return Apply(step.Step, lines, perimeter, ownWalls, holeTargets, references, view);
                 });
-            lines = Weigh(lines, view);
-            perimeter = Weigh(perimeter, view);
+            lines = Weigh(lines, view, ownLookup);
+            perimeter = Weigh(perimeter, view, ownLookup);
             DimLineJournal.Snap(DimLineStyles.Of(step.Step), lines, perimeter);
         }
 
@@ -68,9 +69,11 @@ internal static class RoomBoundaryPipeline
         return (roomLines, perimeter);
     }
 
-    // Только дописанные Id. Сдвиг в помещение список не меняет.
-    private static List<DimLine> Weigh(List<DimLine> lines, View view)
-        => [.. lines.Select(line => line.WithBoundaryWeight(view))];
+    // Дописанные Id: вес и, у победителя малого помещения (07), снятие параллельных стен, которые вернула склейка.
+    private static List<DimLine> Weigh(List<DimLine> lines, View view, ILookup<long, RoomHoleGridReach.Axis> own)
+        => [.. lines.Select(line => (line.PerpendicularOnly
+            ? line.WithPerpendicularWallsOnly(raw => own[raw].Select(static axis => axis.Direction))
+            : line).WithBoundaryWeight(view))];
 
     // 10, 11 и 12 кладут периметр в тот же список. Дотягивание (08) — шаг комнаты, до плана.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) Apply(

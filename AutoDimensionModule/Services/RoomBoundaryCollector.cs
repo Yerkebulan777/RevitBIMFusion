@@ -28,6 +28,11 @@ internal static class RoomBoundaryCollector
         public readonly IReadOnlyList<RoomHoleGridReach.Axis> WallAxes = wallAxes;
         public readonly DimensionReferenceCounter References = references;
 
+        // Для шага 07: оси стен одни на прогон, строятся при первом малом помещении.
+        private RoomBoundaryFilter.SmallRoomWalls? _smallWalls;
+
+        public RoomBoundaryFilter.SmallRoomWalls SmallWalls => _smallWalls ??= new(WallAxes, HoleTargets.Walls);
+
         public readonly List<DimLine> Chords = new(100);
         public readonly List<DimLine> Finish = new(100);
         public readonly Dictionary<DimStep, List<DimLine>> ByStep = [];
@@ -112,7 +117,7 @@ internal static class RoomBoundaryCollector
             // Только коллинеарная склейка: перпендикулярные углы не дотягиваются.
             DimStep.RoomMerge => RoomLineMerger.MergeInsideRoom(lines, state.HoleTargets.Walls),
             DimStep.Offset => RoomOffsetLineBuilder.ApplyOffset(lines, state.HoleTargets.Walls),
-            DimStep.SmallWinner => RoomBoundaryFilter.DropSmallOpposite(lines, state.View, state.References, state.HoleTargets.Walls, state.WallAxes),
+            DimStep.SmallWinner => RoomBoundaryFilter.DropSmallOpposite(lines, state.View, state.References, state.SmallWalls),
             DimStep.Extend => RoomLineWallExtender.Extend(lines, state.WallAxes, state.HoleTargets, state.View, state.References),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы комнаты."),
         };
