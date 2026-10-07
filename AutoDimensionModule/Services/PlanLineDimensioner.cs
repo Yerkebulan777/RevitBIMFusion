@@ -205,12 +205,13 @@ internal static class PlanLineDimensioner
         return "skip";
     }
 
-    // Меньше двух references — размера нет.
+    // Меньше двух references — размера нет. traceId — только для предупреждения: чей запрос не создался.
     internal static Dimension? TryCreateDimension(
         View view,
         Line dimensionLine,
         List<Reference> references,
-        DimensionType type)
+        DimensionType type,
+        int traceId = 0)
     {
         if (references.Count < 2)
         {
@@ -232,7 +233,8 @@ internal static class PlanLineDimensioner
         }
 
         _logger.LogWarning(
-            "NewDimension could not create a chain after {Attempts} attempts on {Count} references ({Hosts}) and leave-one-out",
+            "NewDimension could not create a chain #{Trace} after {Attempts} attempts on {Count} references ({Hosts}) and leave-one-out",
+            traceId,
             NewDimensionAttempts,
             references.Count,
             FailureService.DescribeReferences(view.Document, references));

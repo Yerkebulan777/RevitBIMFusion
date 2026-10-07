@@ -143,7 +143,7 @@ public static class PlanDimensionCoordinator
             return DimensionResult.Failure("No exterior perimeter elements found.");
         }
 
-        // Кэш заполняет 07 Грани стен. Счёт встречных, дубли и размер читают его; пропуск шага читает грань при первом запросе.
+        // Кэш заполняет 09 Грани стен. Счёт встречных, дубли и размер читают его; пропуск шага читает грань при первом запросе.
         using var geometry = new PlanLineDimensioner.GeometryCache();
         (List<DimLine> roomLines, perimeterLines) = DimensionRunProfile.Time(
             "RoomBoundaryPipeline",

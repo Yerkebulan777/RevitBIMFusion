@@ -164,7 +164,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
 
-        DimStep[] expected = [DimStep.RoomMerge, DimStep.Weight, DimStep.Offset, DimStep.SmallWinner, DimStep.Extend, DimStep.Faces, DimStep.LongMerge, DimStep.CrossMerge, DimStep.Winner];
+        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.SmallWinner, DimStep.Extend, DimStep.Faces, DimStep.LongMerge, DimStep.CrossMerge, DimStep.Winner];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.True(loaded.Steps.Single(static state => state.Step == DimStep.Winner).Enabled);
         Assert.Equal(12.5, loaded.Values[nameof(DimensionThresholds.PerimeterOffsetMm)]);
@@ -195,9 +195,21 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Extend, DimStep.SmallWinner, DimStep.Faces, DimStep.LongMerge, DimStep.CrossMerge, DimStep.Winner];
+        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.SmallWinner, DimStep.Extend, DimStep.Faces, DimStep.LongMerge, DimStep.CrossMerge, DimStep.Winner];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Extend).Enabled);
+    }
+
+    [Fact]
+    public void LoadPlacesSeveralMissingStepsInDefaultOrder()
+    {
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
+        File.WriteAllText(path, "<AutoDimensionAlgorithm><Steps><Step Name=\"Winner\" Enabled=\"false\"/></Steps></AutoDimensionAlgorithm>");
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+
+        Assert.Equal(DimensionAlgorithmSettings.CreateDefault().Steps.Select(static state => state.Step), loaded.Steps.Select(static state => state.Step));
+        Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Winner).Enabled);
     }
 
     [Fact]

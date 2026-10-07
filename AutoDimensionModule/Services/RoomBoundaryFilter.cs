@@ -40,9 +40,10 @@ internal static class RoomBoundaryFilter
     // Проход в малом помещении, до дотягивания концов. Комната одна: её линии уже отобраны вызывающим.
     // Большая площадь — линии без изменений. Пара — только встречные по нормали сдвига, вложенные
     // с фиксированным WinnerNestedMaxPerpMm (вес и общий Id порог не меняют). Счёт — как у выбора победителя.
-    // Проверки своих стен (OwnWallMaxMm), в отличие от 11, нет: оси ещё до дотягивания концов.
+    // Проверки своих стен (OwnWallMaxMm), в отличие от 12, нет: оси ещё до дотягивания концов.
     // Победитель забирает помещения и Id проигравшего, затем в BoundaryElementId остаются только
-    // перпендикулярные стены линии. Вес при этом липкий: снятые параллельные Id его не понижают.
+    // перпендикулярные стены линии. Вес при этом липкий: WithBoundaryWeight только повышает его по принятым Id,
+    // а снятые параллельные Id (они часто и задают вес) его не понижают.
     public static List<DimLine> DropSmallOpposite(
         IReadOnlyList<DimLine> lines,
         View view,
@@ -50,17 +51,25 @@ internal static class RoomBoundaryFilter
         IReadOnlyList<RoomHoleGridReach.Axis> gapWalls,
         IReadOnlyList<RoomHoleGridReach.Axis> extendAxes)
     {
-        if (lines.Count < 2)
-        {
-            return [.. lines];
-        }
-
         double maxM2 = lines
             .SelectMany(static line => line.Rooms)
             .Select(static room => UnitManager.FootSqToMeterSq(room.IsoperimetricAreaFtSq))
             .DefaultIfEmpty(double.MaxValue)
             .Max();
         if (maxM2 > DimensionThresholds.SmallRoomWinnerMaxAreaM2)
+        {
+            return [.. lines];
+        }
+
+        long[] roomIds = [.. lines
+            .SelectMany(static line => line.Rooms)
+            .Select(static room => ElementIdHelper.GetRaw(room.Id))
+            .Distinct()
+            .OrderBy(static id => id)];
+        string areaM2 = maxM2.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        DimLineJournal.Note(DimLineStyles.SmallWinner, "small-room " + string.Join(",", roomIds) + " " + areaM2 + "м²");
+
+        if (lines.Count < 2)
         {
             return [.. lines];
         }

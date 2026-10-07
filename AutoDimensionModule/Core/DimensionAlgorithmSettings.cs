@@ -306,7 +306,8 @@ internal sealed class DimensionAlgorithmSettings
         }
     }
 
-    // Неизвестное имя пропускается. Нет шага — в конец группы, включённым. Комната остаётся перед планом.
+    // Неизвестное имя пропускается. Нет шага — включённым, рядом с сохранёнными соседями по порядку по умолчанию.
+    // Комната остаётся перед планом.
     private static List<DimStepState>? ReadSteps(XElement? element)
     {
         if (element is null)
@@ -326,12 +327,20 @@ internal sealed class DimensionAlgorithmSettings
             }
         }
 
-        foreach (DimStep step in DefaultOrder())
+        DimStep[] order = DefaultOrder();
+        for (int i = 0; i < order.Length; i++)
         {
-            if (read.All(state => state.Step != step))
+            DimStep step = order[i];
+            if (read.Any(state => state.Step == step))
             {
-                read.Add(new DimStepState(step, Enabled: true));
+                continue;
             }
+
+            // После последнего сохранённого шага, что стоит левее по умолчанию (так SmallWinner не уходит за Extend);
+            // таких нет — перед первым, что правее; сохранённых нет совсем — в конец.
+            int after = read.FindLastIndex(state => Array.IndexOf(order, state.Step) < i);
+            int at = after >= 0 ? after + 1 : read.FindIndex(state => Array.IndexOf(order, state.Step) > i);
+            read.Insert(at < 0 ? read.Count : at, new DimStepState(step, Enabled: true));
         }
 
         return

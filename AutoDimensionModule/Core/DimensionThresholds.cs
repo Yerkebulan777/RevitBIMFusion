@@ -127,7 +127,7 @@ internal static class DimensionThresholds
     public static double BrickworkMergePerpMm { get; set; } = 2000.0;
     public static double AuxiliaryMergePerpMm { get; set; } = 3000.0;
     public static double SameRoomMergePerpExtraMm { get; set; } = 500.0;
-    // 10: сдвинутая линия пары не ближе порога к оси параллельной стены, перекрывающей прежний отрезок.
+    // 11: сдвинутая линия пары не ближе порога к оси параллельной стены, перекрывающей прежний отрезок.
     // Граница — ближайший прежний зазор пары с той же стороны > 0 (и на месте), но не больше порога.
     // Сторона, длина и «своя» не важны.
     public static double MergeWallAxisMinMm { get; set; } = 500.0;
@@ -138,31 +138,31 @@ internal static class DimensionThresholds
 
     // Выбор победителя: |разность сумм DimLineScore| меньше порога — ничья, остаются обе. В логе tie.
     public static double DimLineScoreTieShare { get; set; } = 0.05;
-    // 10: общий счёт склейки (DimLineScore пары, сумма до 11) меньше порога — пары нет. Ровно порог берётся. 09 счёт не режет.
+    // 11: общий счёт склейки (DimLineScore пары, сумма до 11) меньше порога — пары нет. Ровно порог берётся. 10 счёт не режет.
     public static double MergeMinScore { get; set; } = 5;
-    // 09: |Δperp| коллинеарной склейки, нормали сдвига не в одну сторону. Ровно порог берётся. Вес и общее помещение не расширяют.
+    // 10: |Δperp| коллинеарной склейки, нормали сдвига не в одну сторону. Ровно порог берётся. Вес и общее помещение не расширяют.
     public static double CollinearMergePerpMm { get; set; } = 300.0;
-    // 09: |Δperp|, когда нормали сдвига в одну сторону. Иначе CollinearMergePerpMm.
+    // 10: |Δperp|, когда нормали сдвига в одну сторону. Иначе CollinearMergePerpMm.
     public static double CollinearMergeSameShiftPerpMm { get; set; } = 500.0;
 
     // Критический шаг плотности S: ряд размеров подряд со средней длиной короче n · S — плотный (правило — DimensionReferenceDensity).
-    // Склейки 09 и 10 плотность не режет: критическая линия (тесных > 0) только получает коэффициент плотности DimLineScore 0, иначе 1.
+    // Склейки 10 и 11 плотность не режет: критическая линия (тесных > 0) только получает коэффициент плотности DimLineScore 0, иначе 1.
     public static double CriticalDensityStepMm { get; set; } = 50.0;
-    // 11: |Δperp| вложенной. Нормали сдвига любые. Разный вес — порог вдвое.
+    // 12: |Δperp| вложенной. Нормали сдвига любые. Разный вес — порог вдвое.
     public static double WinnerNestedMaxPerpMm { get; set; } = 1500.0;
 
-    // 11: нет общего BoundaryElementId — тот же поперечный порог втрое меньше.
+    // 12: нет общего BoundaryElementId — тот же поперечный порог втрое меньше.
     public static double WinnerUnsharedMaxPerpMm => WinnerNestedMaxPerpMm / 3.0;
 
     // Проход в малом помещении: изопериметрическая площадь помещения не больше порога — ровно порог берётся.
-    public static double SmallRoomWinnerMaxAreaM2 { get; set; } = 2.5;
+    public static double SmallRoomWinnerMaxAreaM2 { get; set; } = 3.0;
 
     // Вынос каждого конца перед NewDimension. Merge, отсев линий и Id не меняет.
     public static double DimensionLineOverhangMm { get; set; } = 150.0;
     // Близкие параллельные грани: тоньше, при равенстве длиннее. Grid в том же зазоре проигрывает стене.
     // Выемка той же стены: Δalong + порог < max(Thickness). Два торца короче Thickness + порог снимаются оба.
     public static double NearbyParallelFaceMm { get; set; } = 30.0;
-    // 09, 10 и 11. Ось не дальше своей параллельной стены. Нормали сдвига не важны. У победителя это ось линии, которая останется, до сравнения счёта. 05 порог не читает.
+    // 10, 11 и 12. Ось не дальше своей параллельной стены. Нормали сдвига не важны. У победителя это ось линии, которая останется, до сравнения счёта. 05 порог не читает.
     public static double OwnWallMaxMm { get; set; } = 1500.0;
 
     // Грань и поперечный сдвиг размерной линии: не дальше оси параллельной стены. Сдвиг комнаты не ограничен.

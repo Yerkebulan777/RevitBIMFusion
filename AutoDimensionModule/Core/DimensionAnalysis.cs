@@ -87,7 +87,7 @@ internal sealed record ChainVerdict(
 }
 
 /// <summary>
-/// Шаг 15 Анализ: плотность текста, дубли привязок, пересечения. Только читает факты — линии и размеры не меняет.
+/// Шаг 16 Анализ: плотность текста, дубли привязок, пересечения. Только читает факты — линии и размеры не меняет.
 /// Правила — Docs/AutoDimension-Analysis.md.
 /// </summary>
 internal static class DimensionAnalysis

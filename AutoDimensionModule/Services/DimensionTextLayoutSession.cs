@@ -81,7 +81,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         return LabelBatchLayout.Run(labels, obstacles);
     }
 
-    // Шаг 15 Анализ: подписи по размерам. Placements идут в порядке _pending.
+    // Шаг 16 Анализ: подписи по размерам. Placements идут в порядке _pending.
     internal Dictionary<ElementId, List<LabelFact>> LabelFacts(LabelLayoutResult result)
     {
         var facts = new Dictionary<ElementId, List<LabelFact>>();

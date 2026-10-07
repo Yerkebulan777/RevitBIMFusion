@@ -13,14 +13,14 @@ public static class DimLineStyles
     public const string Weight = "04 DIM Weight";
     public const string RoomMerge = "05 DIM RoomMerge";
     public const string Offset = "06 DIM Offset";
-    public const string Extend = "07 DIM Extend";
-    public const string Faces = "08 DIM Faces";
-    public const string LongMerge = "09 DIM LongMerge";
-    public const string CrossMerge = "10 DIM CrossMerge";
-    public const string Winner = "11 DIM Winner";
-    public const string DupRef = "12 DIM DupRef";
-    public const string Text = "14 DIM Text";
-    public const string SmallWinner = "16 DIM SmallWinner";
+    public const string SmallWinner = "07 DIM SmallWinner";
+    public const string Extend = "08 DIM Extend";
+    public const string Faces = "09 DIM Faces";
+    public const string LongMerge = "10 DIM LongMerge";
+    public const string CrossMerge = "11 DIM CrossMerge";
+    public const string Winner = "12 DIM Winner";
+    public const string DupRef = "13 DIM DupRef";
+    public const string Text = "15 DIM Text";
 
     internal static readonly string[] LineSnapshots =
     [
@@ -95,6 +95,9 @@ public static class DimLineStyles
         "12 DIM Extend",
         "13 DIM DupRef",
         "15 DIM Text",
+        "08 DIM Faces",
+        "09 DIM LongMerge",
+        "16 DIM SmallWinner",
     ];
 
     internal static readonly string[] Previous = [.. All, .. _former];
