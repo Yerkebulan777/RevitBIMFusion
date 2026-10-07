@@ -143,8 +143,14 @@ internal static class RoomBoundaryFilter
             takenIds,
             DimLineLogText.OppositeWhy(lost.Rooms.Select(static room => ElementIdHelper.GetRaw(room.Id))));
         taken = taken.WithAdopted(lost.DimensionElementIds.Select(ElementIdHelper.Create), string.Empty);
-        taken = KeepOnlyPerpendicular(taken, wallsById);
-        facts[winner].Line = taken.WithFresh(view, references, gapWalls, own);
+        DimLine filtered = KeepOnlyPerpendicular(taken, wallsById);
+        if (!ReferenceEquals(filtered, taken))
+        {
+            DimLineJournal.Note(DimLineStyles.SmallWinner, "#" + filtered.TraceId + " perp "
+                + string.Join(",", filtered.BoundaryElementIds.Select(ElementIdHelper.GetRaw).OrderBy(static id => id)));
+        }
+
+        facts[winner].Line = filtered.WithFresh(view, references, gapWalls, own);
     }
 
     // В Id победителя остаются только стены, перпендикулярные его линии. У стены бывает несколько осей
