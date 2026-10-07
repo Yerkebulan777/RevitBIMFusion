@@ -145,10 +145,12 @@ internal sealed record DimLine(
 
     // Свои стены — по BoundaryElementId из own (HostId). Счёт o. null в OwnWallMeanMm — параллельных нет.
     internal DimLine WithOwnWallMean(ILookup<long, RoomHoleGridReach.Axis> own)
-        => this with
+    {
+        return this with
         {
             OwnWallMeanMm = RoomHoleGridReach.MeanOwnWallMm(Span, BoundaryElementIds.SelectMany(id => own[ElementIdHelper.GetRaw(id)])),
         };
+    }
 
     // Свои и уже принятые Id не дописываются.
     internal DimLine WithAdopted(IEnumerable<ElementId> ids, string why)
