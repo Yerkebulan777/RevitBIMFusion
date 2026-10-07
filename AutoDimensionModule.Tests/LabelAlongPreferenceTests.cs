@@ -45,9 +45,9 @@ public sealed class LabelAlongPreferenceTests
         Assert.True(result.Placements[2]!.Row >= 1);
     }
 
-    // Одинаковые CharCount ≥ 3 — Stackable-run, одно направление, без разъезда.
+    // Одинаковые CharCount ≥ 3 между длинными — половины: концы группы к соседним Fit.
     [Fact]
-    public void MiddleSameCharThreeDigitPairSharesPreference()
+    public void MiddleSameCharThreeDigitPairSplitsTowardLongNeighbors()
     {
         LayoutLabel[] chain =
         [
@@ -57,9 +57,32 @@ public sealed class LabelAlongPreferenceTests
             Label(3, 3, 20, 10),
         ];
         LabelRole[] roles = LabelClassifier.Classify(chain);
-        Assert.Equal(roles[1].AlongPreference, roles[2].AlongPreference);
-        Assert.True(roles[1].StackGroupId > 0);
-        Assert.Equal(roles[1].StackGroupId, roles[2].StackGroupId);
+        Assert.Equal(AlongDirection.Negative, roles[1].AlongPreference);
+        Assert.Equal(AlongDirection.Positive, roles[2].AlongPreference);
+        Assert.Equal(0, roles[1].StackGroupId);
+        Assert.Equal(0, roles[2].StackGroupId);
+    }
+
+    // Fit · 250 · 295 · 2750 · 305 · 250 · 320 · Fit — концы коротких рядов к 2750.
+    [Fact]
+    public void ShortGroupEndsNextToLongShiftTowardThatLong()
+    {
+        LayoutLabel[] chain =
+        [
+            Label(0, 0, 0, 10),
+            Label(1, 1, 8, 0.7) with { CharCount = 3 },
+            Label(2, 2, 8.7, 0.7) with { CharCount = 3 },
+            Label(3, 3, 14, 10),
+            Label(4, 4, 19.3, 0.7) with { CharCount = 3 },
+            Label(5, 5, 20, 0.7) with { CharCount = 3 },
+            Label(6, 6, 20.7, 0.7) with { CharCount = 3 },
+            Label(7, 7, 30, 10),
+        ];
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.Equal(AlongDirection.Negative, roles[1].AlongPreference);
+        Assert.Equal(AlongDirection.Positive, roles[2].AlongPreference);
+        Assert.Equal(AlongDirection.Negative, roles[4].AlongPreference);
+        Assert.Equal(AlongDirection.Positive, roles[6].AlongPreference);
     }
 
     [Theory]
@@ -170,11 +193,11 @@ public sealed class LabelAlongPreferenceTests
         Assert.True(stacked.Row > leader.Row);
     }
 
-    // Длинный · «300» · «250» · «50» · край: оба трёхзначных — Stackable-run к краю; «50» на краю.
+    // Длинный · «300» · «250» · «50» · край: «300» к длинному (половины), средний — к краю; «50» на краю.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void MiddleOfOddGroupAtTheChainEdgeGoesTowardTheEdge(bool groupAtEnd)
+    public void OddGroupAtChainEdgeSendsFitNeighborTowardFit(bool groupAtEnd)
     {
         (double Length, int Chars)[] segments = [(10, 0), (0.9, 3), (0.75, 3), (0.15, 2)];
         if (!groupAtEnd)
@@ -191,21 +214,19 @@ public sealed class LabelAlongPreferenceTests
             start += length;
         }
 
+        int towardFit = groupAtEnd ? 1 : 2;
         int middle = groupAtEnd ? 2 : 1;
-        int otherThree = groupAtEnd ? 1 : 2;
         LabelRole[] roles = LabelClassifier.Classify(chain);
-        AlongDirection edge = groupAtEnd ? AlongDirection.Positive : AlongDirection.Negative;
-        Assert.Equal(edge, roles[middle].AlongPreference);
-        Assert.Equal(edge, roles[otherThree].AlongPreference);
+        AlongDirection toFit = groupAtEnd ? AlongDirection.Negative : AlongDirection.Positive;
+        AlongDirection toEdge = groupAtEnd ? AlongDirection.Positive : AlongDirection.Negative;
+        Assert.Equal(toFit, roles[towardFit].AlongPreference);
+        Assert.Equal(toEdge, roles[middle].AlongPreference);
         Assert.Equal(LabelKind.LineShort, roles[groupAtEnd ? 3 : 0].Kind);
-        Assert.True(roles[middle].StackGroupId > 0);
-        Assert.Equal(roles[middle].StackGroupId, roles[otherThree].StackGroupId);
+        Assert.Equal(0, roles[towardFit].StackGroupId);
 
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
-        LabelCandidate placed = result.Placements[middle]!;
-        Assert.True(placed.Row >= 1);
-        Assert.Equal(groupAtEnd, placed.AlongShift > 0);
+        Assert.Equal(groupAtEnd, result.Placements[towardFit]!.AlongShift < 0);
     }
 
     // «2750» · «175» · «175» · «200» · край цепочки: по три символа и плотно — оба «175» встают столбиком над краевым «200».

@@ -129,33 +129,9 @@ internal static class LabelClassifier
             return LoneToward(labels, order, pos, chain);
         }
 
-        // Трёхзначный Stackable-run не режем половинами (двузначные по-прежнему HalfOf / EdgeColumn).
-        Span run = StackableRun(labels, order, group, pos);
-        if (run.Count > 1 && LabelLayoutConfig.UsesHerringbone(labels[order[pos]].CharCount))
-        {
-            return edge != AlongDirection.None ? edge : AwayFromChainCenter(chain, (run.First + run.Last - 1) / 2);
-        }
-
+        // Первая половина — к началу группы (к соседнему длинному), вторая — к концу.
         AlongDirection half = group.HalfOf(pos);
         return half != AlongDirection.None ? half : OddMiddleToward(labels, order, pos, chain, edge);
-    }
-
-    // Подряд Stackable вокруг pos внутри группы.
-    private static Span StackableRun(IReadOnlyList<LayoutLabel> labels, int[] order, Span group, int pos)
-    {
-        int first = pos;
-        while (first > group.First && Stackable(labels[order[first - 1]], labels[order[first]]))
-        {
-            first--;
-        }
-
-        int last = pos + 1;
-        while (last < group.Last && Stackable(labels[order[last - 1]], labels[order[last]]))
-        {
-            last++;
-        }
-
-        return new Span(first, last);
     }
 
     // Группа касается ровно одного края цепочки — к нему; иначе None.
