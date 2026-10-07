@@ -20,6 +20,7 @@ public static class DimLineStyles
     public const string Winner = "11 DIM Winner";
     public const string DupRef = "12 DIM DupRef";
     public const string Text = "14 DIM Text";
+    public const string SmallWinner = "16 DIM SmallWinner";
 
     internal static readonly string[] LineSnapshots =
     [
@@ -29,6 +30,7 @@ public static class DimLineStyles
         Weight,
         RoomMerge,
         Offset,
+        SmallWinner,
         Extend,
         Faces,
         LongMerge,
@@ -127,6 +129,7 @@ public static class DimLineStyles
             DimStep.Weight => Weight,
             DimStep.RoomMerge => RoomMerge,
             DimStep.Offset => Offset,
+            DimStep.SmallWinner => SmallWinner,
             DimStep.Faces => Faces,
             DimStep.LongMerge => LongMerge,
             DimStep.CrossMerge => CrossMerge,
@@ -152,6 +155,7 @@ public static class DimLineStyles
             DupRef => new Color(40, 90, 140),
             CrossMerge => new Color(190, 0, 120),
             Winner => new Color(140, 60, 20),
+            SmallWinner => new Color(70, 130, 180),
             Text => new Color(0, 255, 0),
             _ => new Color(200, 0, 0),
         };

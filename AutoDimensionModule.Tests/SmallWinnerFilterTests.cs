@@ -1,0 +1,115 @@
+using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
+using AutoDimensionModule.Services;
+using RevitUtils.Helpers;
+using Xunit;
+
+namespace AutoDimensionModule.Tests;
+
+// Проход в малом помещении: та же сигнатура, что у шага, — gapWalls для зазора, extendAxes для своих стен и перпендикуляров.
+[Xunit.Collection("DimLineJournal")]
+public sealed class SmallWinnerFilterTests
+{
+    private const long WinnerHost = 1;
+    private const long LoserHost = 2;
+    private const long PerpHost = 3;
+    private const long Room = 10;
+    private const int WinnerTrace = 11;
+    private const int LoserTrace = 22;
+
+    // Изопериметрическая площадь в кв. футах: 20 ≈ 1,86 м² (малое), 100 ≈ 9,29 м² (большое).
+    private const double SmallIsoFtSq = 20;
+    private const double BigIsoFtSq = 100;
+
+    [Fact]
+    public void OppositePairKeepsWinnerWithOnlyPerpendicularIds()
+    {
+        DimLineJournal.Lines.Clear();
+        List<DimLine> kept = Drop(smallRoom: true, loserNormalY: -1, winnerYMm: 1000);
+
+        DimLine winner = Assert.Single(kept);
+        Assert.Equal(WinnerTrace, winner.TraceId);
+        Assert.Equal([Room], winner.Rooms.Select(static room => room.Id.Value));
+        Assert.Contains(PerpHost, Ids(winner));
+        Assert.DoesNotContain(WinnerHost, Ids(winner));
+        Assert.DoesNotContain(LoserHost, Ids(winner));
+        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("small-winner", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void BigRoomLeavesLinesUntouched()
+    {
+        DimLineJournal.Lines.Clear();
+        List<DimLine> kept = Drop(smallRoom: false, loserNormalY: -1, winnerYMm: 1000);
+
+        Assert.Equal(2, kept.Count);
+        Assert.DoesNotContain(DimLineJournal.Lines, static line => line.Contains("small-winner", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SameShiftNormalsKeepBoth()
+    {
+        DimLineJournal.Lines.Clear();
+        List<DimLine> kept = Drop(smallRoom: true, loserNormalY: 1, winnerYMm: 1000);
+
+        Assert.Equal(2, kept.Count);
+    }
+
+    [Fact]
+    public void FarPerpKeepsBoth()
+    {
+        DimLineJournal.Lines.Clear();
+        List<DimLine> kept = Drop(smallRoom: true, loserNormalY: -1, winnerYMm: 2000);
+
+        Assert.Equal(2, kept.Count);
+    }
+
+    // Короткая линия — утеплитель на y победителя, длинная — вспомогательная на y = 0.
+    // Δperp = 1000 мм при разном весе и без общего Id: делённый порог (750/500) пару бы отклонил.
+    private static List<DimLine> Drop(bool smallRoom, int loserNormalY, double winnerYMm)
+    {
+        double iso = smallRoom ? SmallIsoFtSq : BigIsoFtSq;
+        DimLine loser = Line(LoserTrace, yMm: 0, normalY: loserNormalY, along0: 0, along1: 4000, BoundaryWeight.Auxiliary, [LoserHost], iso);
+        DimLine winner = Line(WinnerTrace, yMm: winnerYMm, normalY: 1, along0: 1000, along1: 3000, BoundaryWeight.Insulation, [WinnerHost, PerpHost], iso);
+        RoomHoleGridReach.Axis[] extendAxes =
+        [
+            Wall(0, LoserHost),
+            Wall(winnerYMm, WinnerHost),
+            PerpWall(2000, PerpHost),
+        ];
+        return RoomBoundaryFilter.DropSmallOpposite([loser, winner], new View(), new DimensionReferenceCounter(), [], extendAxes);
+    }
+
+    private static DimLine Line(
+        int trace,
+        double yMm,
+        int normalY,
+        double along0,
+        double along1,
+        BoundaryWeight weight,
+        long[] hosts,
+        double isoFtSq)
+        => new(
+            new XYZ(1, 0, 0),
+            new XYZ(0, normalY, 0),
+            Mm(along0),
+            Mm(along1),
+            Mm(yMm),
+            [new RoomRef(new ElementId(Room), isoFtSq, new XYZ(Mm(2000), Mm(500), 0))])
+        {
+            Weight = weight,
+            TraceId = trace,
+            OwnBoundaryElementIds = [.. hosts.Select(static host => new ElementId(host))],
+        };
+
+    private static RoomHoleGridReach.Axis Wall(double yMm, long hostId) =>
+        new(new XYZ(0, Mm(yMm), 0), new XYZ(1, 0, 0), 10, 0, hostId);
+
+    private static RoomHoleGridReach.Axis PerpWall(double xMm, long hostId) =>
+        new(new XYZ(Mm(xMm), 0, 0), new XYZ(0, 1, 0), 10, 0, hostId);
+
+    private static List<long> Ids(DimLine line) => [.. line.BoundaryElementIds.Select(ElementIdHelper.GetRaw)];
+
+    private static double Mm(double millimeters) => UnitManager.MmToFoot(millimeters);
+}

@@ -2,6 +2,13 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 
+namespace AutoDimensionModule.Tests
+{
+    // Журнал общий для всех тестов: классы, которые его читают, идут последовательно.
+    [Xunit.CollectionDefinition("DimLineJournal", DisableParallelization = true)]
+    public sealed class DimLineJournalCollection;
+}
+
 namespace AutoDimensionModule.Core
 {
     internal static class DimLineStyles
@@ -11,6 +18,8 @@ namespace AutoDimensionModule.Core
         internal const string CrossMerge = "10 DIM CrossMerge";
 
         internal const string Winner = "11 DIM Winner";
+
+        internal const string SmallWinner = "16 DIM SmallWinner";
     }
 
     internal static class DimLineJournal

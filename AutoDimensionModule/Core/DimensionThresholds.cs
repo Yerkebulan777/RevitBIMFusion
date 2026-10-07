@@ -154,6 +154,9 @@ internal static class DimensionThresholds
     // 11: нет общего BoundaryElementId — тот же поперечный порог втрое меньше.
     public static double WinnerUnsharedMaxPerpMm => WinnerNestedMaxPerpMm / 3.0;
 
+    // Проход в малом помещении: изопериметрическая площадь помещения не больше порога — ровно порог берётся.
+    public static double SmallRoomWinnerMaxAreaM2 { get; set; } = 2.5;
+
     // Вынос каждого конца перед NewDimension. Merge, отсев линий и Id не меняет.
     public static double DimensionLineOverhangMm { get; set; } = 150.0;
     // Близкие параллельные грани: тоньше, при равенстве длиннее. Grid в том же зазоре проигрывает стене.

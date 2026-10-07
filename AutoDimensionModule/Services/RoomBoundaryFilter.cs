@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -34,6 +35,140 @@ internal static class RoomBoundaryFilter
             (winner, loser) => TakeFrom(facts, byBoundaryElement, winner, loser, view, references, walls, own),
             drop);
         return Kept(facts, drop);
+    }
+
+    // Проход в малом помещении, до дотягивания концов. Комната одна: её линии уже отобраны вызывающим.
+    // Большая площадь — линии без изменений. Пара — только встречные по нормали сдвига, вложенные
+    // с фиксированным WinnerNestedMaxPerpMm (вес и общий Id порог не меняют). Счёт — как у выбора победителя.
+    // Проверки своих стен (OwnWallMaxMm), в отличие от 11, нет: оси ещё до дотягивания концов.
+    // Победитель забирает помещения и Id проигравшего, затем в BoundaryElementId остаются только
+    // перпендикулярные стены линии. Вес при этом липкий: снятые параллельные Id его не понижают.
+    public static List<DimLine> DropSmallOpposite(
+        IReadOnlyList<DimLine> lines,
+        View view,
+        DimensionReferenceCounter references,
+        IReadOnlyList<RoomHoleGridReach.Axis> gapWalls,
+        IReadOnlyList<RoomHoleGridReach.Axis> extendAxes)
+    {
+        if (lines.Count < 2)
+        {
+            return [.. lines];
+        }
+
+        double maxM2 = lines
+            .SelectMany(static line => line.Rooms)
+            .Select(static room => UnitManager.FootSqToMeterSq(room.IsoperimetricAreaFtSq))
+            .DefaultIfEmpty(double.MaxValue)
+            .Max();
+        if (maxM2 > DimensionThresholds.SmallRoomWinnerMaxAreaM2)
+        {
+            return [.. lines];
+        }
+
+        ILookup<long, RoomHoleGridReach.Axis> own = extendAxes
+            .Concat(gapWalls.Where(static wall => wall.HalfWidth == 0))
+            .ToLookup(static wall => wall.HostId);
+        var wallsById = new Dictionary<long, List<RoomHoleGridReach.Axis>>();
+        foreach (RoomHoleGridReach.Axis wall in extendAxes.Concat(gapWalls))
+        {
+            if (wallsById.TryGetValue(wall.HostId, out List<RoomHoleGridReach.Axis>? known))
+            {
+                known.Add(wall);
+            }
+            else
+            {
+                wallsById.Add(wall.HostId, [wall]);
+            }
+        }
+
+        LineFacts[] facts = [.. lines.Select(line => new LineFacts(line.WithFresh(view, references, gapWalls, own)))];
+        var drop = new bool[facts.Length];
+        OppositePass.Run(
+            facts.Length,
+            lineIndex => Others(lineIndex, facts.Length),
+            (lineIndex, siblingIndex) => IsSmallPair(facts[lineIndex].Line, facts[siblingIndex].Line),
+            (lineIndex, siblingIndex) => JudgeSmall(facts[lineIndex].Line, facts[siblingIndex].Line),
+            (winner, loser) => TakeSmallFrom(facts, winner, loser, view, references, gapWalls, own, wallsById),
+            drop);
+        return Kept(facts, drop);
+    }
+
+    private static List<int> Others(int lineIndex, int count)
+    {
+        var others = new List<int>(count - 1);
+        for (int other = 0; other < count; other++)
+        {
+            if (other != lineIndex)
+            {
+                others.Add(other);
+            }
+        }
+
+        return others;
+    }
+
+    // Только встречные по нормали сдвига. Поперёк — фиксированный порог выбора победителя.
+    private static bool IsSmallPair(DimLine line, DimLine sibling)
+        => line.ShiftOpposes(sibling)
+            && RoomLineMerger.IsNestedSpan(
+                RoomLineMerger.MergeFrame.Of(line, sibling),
+                DimensionThresholds.WinnerNestedMaxPerpMm);
+
+    private static int JudgeSmall(DimLine line, DimLine sibling)
+    {
+        DimLineJournal.Note(DimLineStyles.SmallWinner, DimLineScore.Trace(
+            sibling.TraceId, line.TraceId, "small-winner", sibling.Score!.Value, line.Score!.Value));
+        return DimLineScore.Compare(sibling.Score!.Value, line.Score!.Value);
+    }
+
+    private static void TakeSmallFrom(
+        LineFacts[] facts,
+        int winner,
+        int loser,
+        View view,
+        DimensionReferenceCounter references,
+        IReadOnlyList<RoomHoleGridReach.Axis> gapWalls,
+        ILookup<long, RoomHoleGridReach.Axis> own,
+        Dictionary<long, List<RoomHoleGridReach.Axis>> wallsById)
+    {
+        DimLine won = facts[winner].Line;
+        DimLine lost = facts[loser].Line;
+        HashSet<ElementId> takenIds = lost.BoundaryElementIds;
+        DimLine taken = won with
+        {
+            Rooms = DimLine.UnionRooms(won, lost),
+            DimensionElementIds = DimLine.UnionDimensionElementIds([won, lost]),
+        };
+        taken = taken.WithAdopted(
+            takenIds,
+            DimLineLogText.OppositeWhy(lost.Rooms.Select(static room => ElementIdHelper.GetRaw(room.Id))));
+        taken = taken.WithAdopted(lost.DimensionElementIds.Select(ElementIdHelper.Create), string.Empty);
+        taken = KeepOnlyPerpendicular(taken, wallsById);
+        facts[winner].Line = taken.WithFresh(view, references, gapWalls, own);
+    }
+
+    // В Id победителя остаются только стены, перпендикулярные его линии. У стены бывает несколько осей
+    // (Г-образная): хватает одной перпендикулярной. Неизвестный Id снимается.
+    private static DimLine KeepOnlyPerpendicular(DimLine line, Dictionary<long, List<RoomHoleGridReach.Axis>> wallsById)
+    {
+        bool Keep(ElementId id)
+            => wallsById.TryGetValue(ElementIdHelper.GetRaw(id), out List<RoomHoleGridReach.Axis>? walls)
+                && walls.Any(wall => SegmentMergePredicate.ArePerpendicular(line.Direction, wall.Direction));
+        ElementId[] ownKept = [.. line.OwnBoundaryElementIds.Where(Keep)];
+        Dictionary<long, string>? adopted = null;
+        foreach (KeyValuePair<long, string> pair in line.Adopted)
+        {
+            if (wallsById.TryGetValue(pair.Key, out List<RoomHoleGridReach.Axis>? walls)
+                && walls.Any(wall => SegmentMergePredicate.ArePerpendicular(line.Direction, wall.Direction)))
+            {
+                (adopted ??= new Dictionary<long, string>()).Add(pair.Key, pair.Value);
+            }
+        }
+
+        adopted ??= new Dictionary<long, string>();
+        return ownKept.Length == line.OwnBoundaryElementIds.Count && adopted.Count == line.Adopted.Count
+            ? line
+            : line with { OwnBoundaryElementIds = ownKept, Adopted = adopted };
     }
 
     // Свои стены уже пропустили пару. Здесь только счёт: кто снимает кого.

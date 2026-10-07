@@ -8,6 +8,7 @@ using Xunit;
 namespace AutoDimensionModule.Tests;
 
 // Сквозной DropOpposite: тот же вызов, что у шага Winner — walls для зазора, ownWalls по HostId.
+[Xunit.Collection("DimLineJournal")]
 public sealed class DropOppositeOwnWallTests
 {
     private const long SharedHost = 7;
