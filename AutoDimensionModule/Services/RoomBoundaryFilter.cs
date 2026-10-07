@@ -148,6 +148,7 @@ internal static class RoomBoundaryFilter
         {
             DimLineJournal.Note(DimLineStyles.SmallWinner, "#" + filtered.TraceId + " perp "
                 + string.Join(",", filtered.BoundaryElementIds.Select(ElementIdHelper.GetRaw).OrderBy(static id => id)));
+            DebugNoteRemoved(taken, filtered, wallsById);
         }
 
         facts[winner].Line = filtered.WithFresh(view, references, gapWalls, own);
@@ -175,6 +176,31 @@ internal static class RoomBoundaryFilter
         return ownKept.Length == line.OwnBoundaryElementIds.Count && adopted.Count == line.Adopted.Count
             ? line
             : line with { OwnBoundaryElementIds = ownKept, Adopted = adopted };
+    }
+
+    // Временная диагностика: что именно снял фильтр и почему. Тег для чистки в конце.
+    private static void DebugNoteRemoved(
+        DimLine taken,
+        DimLine filtered,
+        Dictionary<long, List<RoomHoleGridReach.Axis>> wallsById)
+    {
+        var kept = new HashSet<long>(filtered.BoundaryElementIds.Select(ElementIdHelper.GetRaw));
+        foreach (long raw in taken.BoundaryElementIds.Select(ElementIdHelper.GetRaw).OrderBy(static id => id))
+        {
+            if (kept.Contains(raw))
+            {
+                continue;
+            }
+
+            string why = "unknown";
+            if (wallsById.TryGetValue(raw, out List<RoomHoleGridReach.Axis>? walls))
+            {
+                double dot = walls.Min(wall => Math.Abs(taken.Direction.DotProduct(wall.Direction)));
+                why = "dot=" + dot.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            DimLineJournal.Note(DimLineStyles.SmallWinner, "[DEBUG-SW1] #" + taken.TraceId + " drop " + raw + " " + why);
+        }
     }
 
     // Свои стены уже пропустили пару. Здесь только счёт: кто снимает кого.
