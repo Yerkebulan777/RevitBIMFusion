@@ -6,22 +6,27 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class LabelRaisedStepTests
 {
-    // Линия и штатная рамка заняты; в ряду 1 столбы закрывают шаги ближе нужного с обеих сторон.
+    // Линия и штатная рамка заняты; в ряду 1 столбы закрывают шаги ближе нужного (своя; при шаге 5 — и обратная).
     [Theory]
-    [InlineData(3.3, 3.7, 3, 6)]
-    [InlineData(1.9, 6.2, 5, 9)]
-    public void BlockedNearRaisedStepsUseTheNextFree(double postInner, double postOuter, int step, double shift)
+    [InlineData(3.3, 3.7, 3, 6, false)]
+    [InlineData(1.9, 6.2, 5, 9, true)]
+    public void BlockedNearRaisedStepsUseTheNextFree(double postInner, double postOuter, int step, double shift, bool blockOpposite)
     {
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
-        XyBox[] obstacles =
-        [
+        var obstacles = new List<XyBox>
+        {
             new(-0.1, 0.4, 0.1, 0.6),
             new(-20, 0.1, -1.6, 0.2),
             new(1.6, 0.1, 20, 0.2),
             new(-postOuter, 1.1, -postInner, 20),
             new(postInner, 1.1, postOuter, 20),
-        ];
+        };
+        if (blockOpposite)
+        {
+            obstacles.Add(new(-postOuter, -20, -postInner, -1.1));
+            obstacles.Add(new(postInner, -20, postOuter, -1.1));
+        }
 
         LabelLayoutResult result = LabelBatchLayout.Run([label], [[.. obstacles.Select(LabelQuad.FromBox)]]);
 
@@ -30,6 +35,29 @@ public sealed class LabelRaisedStepTests
         Assert.Equal(1, chosen.Row);
         Assert.Equal(step, chosen.Step);
         Assert.Equal(shift, Math.Abs(chosen.AlongShift), 9);
+        Assert.All(obstacles, obstacle => Assert.False(chosen.Box.Intersects(obstacle)));
+    }
+
+    // Только своя сторона закрыта на шагах 1…4 — шаг 5 на своей хуже ближней обратной.
+    [Fact]
+    public void FarOwnRaisedLosesToNearOppositeSide()
+    {
+        var origin = new LabelPoint(0, 0);
+        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
+        XyBox[] obstacles =
+        [
+            new(-0.1, 0.4, 0.1, 0.6),
+            new(-20, 0.1, -1.6, 0.2),
+            new(1.6, 0.1, 20, 0.2),
+            new(-20, 1.1, 7.5, 20),
+        ];
+
+        LabelLayoutResult result = LabelBatchLayout.Run([label], [[.. obstacles.Select(LabelQuad.FromBox)]]);
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[0]);
+        Assert.Equal(-1, chosen.Side);
+        Assert.Equal(1, chosen.Row);
+        Assert.Equal(1, chosen.Step);
         Assert.All(obstacles, obstacle => Assert.False(chosen.Box.Intersects(obstacle)));
     }
 

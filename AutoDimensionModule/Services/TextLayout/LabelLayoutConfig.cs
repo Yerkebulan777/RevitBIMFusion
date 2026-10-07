@@ -55,6 +55,9 @@ internal static class LabelLayoutConfig
     internal const int MaxRows = 7;
     internal const int RaisedAlongSteps = 5;
 
+    // Шаги 1…PreferOwnSideMaxStep на своей раньше обратной; дальше — ближняя обратная раньше.
+    internal const int PreferOwnSideMaxStep = RaisedAlongSteps - 1;
+
     internal static double DefaultAlongPitch(double proxyWidth) => proxyWidth * AlongPitchWidthFactor;
 
     internal static double AlongOffset(int step, double width, double alongPitch) =>

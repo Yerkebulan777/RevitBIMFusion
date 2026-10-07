@@ -7,14 +7,16 @@ internal static class LabelCandidates
     private readonly record struct Slot(int Row, int Step, int Sign, int Side);
 
     // Сначала внутри помещения. У LineShort линия раньше рядов. Шаг, не Distance: ← и → равны лишь до округления.
-    private readonly record struct SlotScore(int OutOfRoom, int OppositeSide, int OffLine, int Row, int LineStep, int AgainstPreferred, double Distance, double LeaderLength, double AlongShift, string CandidateKey) : IComparable<SlotScore>
+    // В том же (или более близком) ряду дальний шаг на своей хуже ближнего на обратной; далёкий ряд не бьёт свой step 5.
+    private readonly record struct SlotScore(int OutOfRoom, int OffLine, int Row, int FarAlong, int OppositeSide, int LineStep, int AgainstPreferred, double Distance, double LeaderLength, double AlongShift, string CandidateKey) : IComparable<SlotScore>
     {
         internal static SlotScore Of(int side, int outOfRoom, int row, int step, int againstPreferred, double distance, double leaderLength, double alongShift, string candidateKey) =>
             new(
                 outOfRoom,
-                side < 0 ? 1 : 0,
                 row > 0 ? 1 : 0,
                 row,
+                step > LabelLayoutConfig.PreferOwnSideMaxStep ? 1 : 0,
+                side < 0 ? 1 : 0,
                 row == 0 ? step : 0,
                 againstPreferred,
                 distance,
@@ -24,8 +26,8 @@ internal static class LabelCandidates
 
         public int CompareTo(SlotScore other)
         {
-            int order = (OutOfRoom, OppositeSide, OffLine, Row, LineStep, AgainstPreferred, Distance, LeaderLength, AlongShift)
-                .CompareTo((other.OutOfRoom, other.OppositeSide, other.OffLine, other.Row, other.LineStep, other.AgainstPreferred, other.Distance, other.LeaderLength, other.AlongShift));
+            int order = (OutOfRoom, OffLine, Row, FarAlong, OppositeSide, LineStep, AgainstPreferred, Distance, LeaderLength, AlongShift)
+                .CompareTo((other.OutOfRoom, other.OffLine, other.Row, other.FarAlong, other.OppositeSide, other.LineStep, other.AgainstPreferred, other.Distance, other.LeaderLength, other.AlongShift));
             return order != 0 ? order : string.CompareOrdinal(CandidateKey, other.CandidateKey);
         }
     }

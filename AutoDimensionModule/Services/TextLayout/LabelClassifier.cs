@@ -113,14 +113,15 @@ internal static class LabelClassifier
     // Направление внутреннего короткого — первое подошедшее правило таблицы «Кто куда ищет».
     private static AlongDirection Toward(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, Span chain, Span group, AlongDirection edge, Span edgeColumn)
     {
-        if (labels[order[pos]].Roomless)
-        {
-            return AwayFromChainCenter(chain, pos);
-        }
-
+        // Плотные от края — к краю и вне помещения (иначе половины рвут столбик).
         if (edgeColumn.Contains(pos))
         {
             return edge;
+        }
+
+        if (labels[order[pos]].Roomless)
+        {
+            return AwayFromChainCenter(chain, pos);
         }
 
         if (group.Count == 1)

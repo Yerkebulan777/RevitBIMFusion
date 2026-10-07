@@ -385,7 +385,11 @@ public sealed class LabelStackColumnTests
         Assert.Equal(0, result.Placements[3]!.Row);
         Assert.Equal(leader.Position, result.Placements[3]!.Position);
         LabelCandidate follower = Assert.IsType<LabelCandidate>(result.Placements[2]);
-        Assert.True(follower.Row != free.Placements[2]!.Row || Math.Abs(follower.AlongShift - leader.AlongShift) > LabelLayoutConfig.GeometryToleranceFt);
+        LabelCandidate freeFollower = Assert.IsType<LabelCandidate>(free.Placements[2]);
+        // Колонка на своей занята — ближняя обратная раньше дальнего сдвига на своей.
+        Assert.True(follower.Side != freeFollower.Side
+            || follower.Row != freeFollower.Row
+            || Math.Abs(follower.AlongShift - freeFollower.AlongShift) > LabelLayoutConfig.GeometryToleranceFt);
     }
 
     // Origin ≠ DefaultPosition: после колонки ±pitch раньше тот, что ближе к засечке.
