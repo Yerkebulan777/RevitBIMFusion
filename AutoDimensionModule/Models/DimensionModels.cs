@@ -172,8 +172,8 @@ internal sealed record DimLine(
     internal static Dictionary<long, string> UnionAdopted(IReadOnlyList<DimLine> lines)
     {
         var adopted = new Dictionary<long, string>();
-        IEnumerable<KeyValuePair<long, string>> witnesses = UnionDimensionElementIds(lines)
-            .Select(static raw => new KeyValuePair<long, string>(raw, string.Empty));
+        IEnumerable<KeyValuePair<long, string>> witnesses = UnionDimensionElementIds(lines).Select(static raw => new KeyValuePair<long, string>(raw, string.Empty));
+
         foreach (KeyValuePair<long, string> pair in lines.SelectMany(static line => line.Adopted).Concat(witnesses))
         {
             if (pair.Key > 0 && !adopted.ContainsKey(pair.Key))
