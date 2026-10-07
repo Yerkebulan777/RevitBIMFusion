@@ -41,8 +41,8 @@ internal static class RoomBoundaryFilter
     // Большая площадь — линии без изменений. Пара — только встречные по нормали сдвига, вложенные
     // с фиксированным WinnerNestedMaxPerpMm (вес и общий Id порог не меняют). Счёт — как у выбора победителя.
     // Проверки своих стен (OwnWallMaxMm), в отличие от 12, нет: оси ещё до дотягивания концов.
-    // Победитель забирает помещения и Id проигравшего, затем в BoundaryElementId остаются только
-    // перпендикулярные стены линии. Вес при этом липкий: WithBoundaryWeight только повышает его по принятым Id,
+    // Победитель забирает помещения и Id проигравшего, получает перпендикулярные стены дотягивания (reach),
+    // затем в BoundaryElementId остаются только перпендикулярные стены линии. Вес при этом липкий: WithBoundaryWeight только повышает его по принятым Id,
     // а снятые параллельные Id (они часто и задают вес) его не понижают.
     public static List<DimLine> DropSmallOpposite(
         IReadOnlyList<DimLine> lines,
@@ -97,7 +97,7 @@ internal static class RoomBoundaryFilter
             lineIndex => Others(lineIndex, facts.Length),
             (lineIndex, siblingIndex) => IsSmallPair(facts[lineIndex].Line, facts[siblingIndex].Line),
             (lineIndex, siblingIndex) => JudgeSmall(facts[lineIndex].Line, facts[siblingIndex].Line),
-            (winner, loser) => TakeSmallFrom(facts, winner, loser, view, references, gapWalls, own, wallsById),
+            (winner, loser) => TakeSmallFrom(facts, winner, loser, view, references, gapWalls, extendAxes, own, wallsById),
             drop);
         return Kept(facts, drop);
     }
@@ -137,6 +137,7 @@ internal static class RoomBoundaryFilter
         View view,
         DimensionReferenceCounter references,
         IReadOnlyList<RoomHoleGridReach.Axis> gapWalls,
+        IReadOnlyList<RoomHoleGridReach.Axis> extendAxes,
         ILookup<long, RoomHoleGridReach.Axis> own,
         Dictionary<long, List<RoomHoleGridReach.Axis>> wallsById)
     {
@@ -152,65 +153,25 @@ internal static class RoomBoundaryFilter
             takenIds,
             DimLineLogText.OppositeWhy(lost.Rooms.Select(static room => ElementIdHelper.GetRaw(room.Id))));
         taken = taken.WithAdopted(lost.DimensionElementIds.Select(ElementIdHelper.Create), string.Empty);
+        // Перпендикулярные стены, до которых дотянулось бы 08: у линии после снятия параллельных иначе нет Id.
+        taken = taken.WithAdopted(
+            RoomLineReach.Hosts(taken, extendAxes).Select(ElementIdHelper.Create),
+            "reach");
         DimLine filtered = KeepOnlyPerpendicular(taken, wallsById);
         if (!ReferenceEquals(filtered, taken))
         {
             DimLineJournal.Note(DimLineStyles.SmallWinner, "#" + filtered.TraceId + " perp "
                 + string.Join(",", filtered.BoundaryElementIds.Select(ElementIdHelper.GetRaw).OrderBy(static id => id)));
-            DebugNoteRemoved(taken, filtered, wallsById);
         }
 
-        facts[winner].Line = filtered.WithFresh(view, references, gapWalls, own);
+        facts[winner].Line = (filtered with { PerpendicularOnly = true }).WithFresh(view, references, gapWalls, own);
     }
 
     // В Id победителя остаются только стены, перпендикулярные его линии. У стены бывает несколько осей
     // (Г-образная): хватает одной перпендикулярной. Неизвестный Id снимается.
     private static DimLine KeepOnlyPerpendicular(DimLine line, Dictionary<long, List<RoomHoleGridReach.Axis>> wallsById)
-    {
-        bool Keep(ElementId id)
-            => wallsById.TryGetValue(ElementIdHelper.GetRaw(id), out List<RoomHoleGridReach.Axis>? walls)
-                && walls.Any(wall => SegmentMergePredicate.ArePerpendicular(line.Direction, wall.Direction));
-        ElementId[] ownKept = [.. line.OwnBoundaryElementIds.Where(Keep)];
-        Dictionary<long, string>? adopted = null;
-        foreach (KeyValuePair<long, string> pair in line.Adopted)
-        {
-            if (wallsById.TryGetValue(pair.Key, out List<RoomHoleGridReach.Axis>? walls)
-                && walls.Any(wall => SegmentMergePredicate.ArePerpendicular(line.Direction, wall.Direction)))
-            {
-                (adopted ??= new Dictionary<long, string>()).Add(pair.Key, pair.Value);
-            }
-        }
-
-        adopted ??= new Dictionary<long, string>();
-        return ownKept.Length == line.OwnBoundaryElementIds.Count && adopted.Count == line.Adopted.Count
-            ? line
-            : line with { OwnBoundaryElementIds = ownKept, Adopted = adopted };
-    }
-
-    // Временная диагностика: что именно снял фильтр и почему. Тег для чистки в конце.
-    private static void DebugNoteRemoved(
-        DimLine taken,
-        DimLine filtered,
-        Dictionary<long, List<RoomHoleGridReach.Axis>> wallsById)
-    {
-        var kept = new HashSet<long>(filtered.BoundaryElementIds.Select(ElementIdHelper.GetRaw));
-        foreach (long raw in taken.BoundaryElementIds.Select(ElementIdHelper.GetRaw).OrderBy(static id => id))
-        {
-            if (kept.Contains(raw))
-            {
-                continue;
-            }
-
-            string why = "unknown";
-            if (wallsById.TryGetValue(raw, out List<RoomHoleGridReach.Axis>? walls))
-            {
-                double dot = walls.Min(wall => Math.Abs(taken.Direction.DotProduct(wall.Direction)));
-                why = "dot=" + dot.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
-            }
-
-            DimLineJournal.Note(DimLineStyles.SmallWinner, "[DEBUG-SW1] #" + taken.TraceId + " drop " + raw + " " + why);
-        }
-    }
+        => line.KeepBoundaryIds(raw => wallsById.TryGetValue(raw, out List<RoomHoleGridReach.Axis>? walls)
+            && walls.Any(wall => SegmentMergePredicate.ArePerpendicular(line.Direction, wall.Direction)));
 
     // Свои стены уже пропустили пару. Здесь только счёт: кто снимает кого.
     private static int Judge(DimLine line, DimLine sibling)

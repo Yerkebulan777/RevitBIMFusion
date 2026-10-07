@@ -14,11 +14,7 @@ internal static class RoomLineWallExtender
         View view,
         DimensionReferenceCounter references)
     {
-        double minHalfWidth = UnitManager.MmToFoot(DimensionThresholds.ReachMinWidthMm) / 2.0;
-        double maxReach = UnitManager.MmToFoot(DimensionThresholds.ReachMaxMm);
-        double wallMaxReach = UnitManager.MmToFoot(DimensionThresholds.ReachToWallMaxMm);
-        double pastWall = UnitManager.MmToFoot(DimensionThresholds.ReachPastWallMm);
-        double halfSquare = UnitManager.MmToFoot(DimensionThresholds.ElementSearchMm) * 0.5;
+        RoomLineReach.Limits limits = RoomLineReach.Limits.Current();
         var targets = new RoomHoleGridReach.HoleTargets(holeTargets.Grids, wallAxes);
         // Как у плана: оси дотягивания + прямой витраж (полутолщина 0) из списка зазора.
         ILookup<long, RoomHoleGridReach.Axis> own = wallAxes
@@ -28,52 +24,16 @@ internal static class RoomLineWallExtender
 
         foreach (DimLine line in lines)
         {
-            if (line.Weight is not (
-                BoundaryWeight.RoomHole
-                or BoundaryWeight.Insulation
-                or BoundaryWeight.Brickwork
-                or BoundaryWeight.Auxiliary))
+            if (!RoomLineReach.Reaches(line))
             {
                 extended.Add(line);
                 continue;
             }
 
-            (RoomHoleGridReach.Reach min, RoomHoleGridReach.Reach max) = RoomHoleGridReach.ResolveEnds(
-                line.Span,
-                targets,
-                minHalfWidth,
-                maxReach,
-                wallMaxReach);
-            DimLine moved = line with
-            {
-                AlongMin = line.AlongMin - Shift(min),
-                AlongMax = line.AlongMax + Shift(max),
-            };
-            var hosts = new List<long>();
-            RoomHoleGridReach.AppendCrossingWallHosts(moved.Span, wallAxes, minHalfWidth, hosts);
-            XYZ? minPoint = Probe(min, line.AlongMin, -1);
-            XYZ? maxPoint = Probe(max, line.AlongMax, +1);
-            if (minPoint is not null || maxPoint is not null)
-            {
-                RoomHoleGridReach.AppendEndHosts(
-                    (minPoint ?? maxPoint)!,
-                    (maxPoint ?? minPoint)!,
-                    halfSquare,
-                    targets,
-                    minHalfWidth,
-                    hosts);
-            }
+            (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(line, targets, wallAxes, limits);
 
             // Концы сдвинули пробы зазора и список Id: вес, зазоры, свои стены, счёт и плотность — сразу, до следующего этапа.
             extended.Add(WithReachHosts(moved, hosts).WithFresh(view, references, holeTargets.Walls, own));
-
-            double Shift(RoomHoleGridReach.Reach reach)
-                => reach.Distance + (reach.Target == RoomHoleGridReach.ReachTarget.Wall ? pastWall : 0);
-
-            XYZ? Probe(RoomHoleGridReach.Reach reach, double along, int sign)
-                => reach.Target == RoomHoleGridReach.ReachTarget.None
-                    ? null
-                    : RoomLineCornerJoin.PointAt(line.Span, along + (sign * reach.Distance));
         }
 
         return extended;

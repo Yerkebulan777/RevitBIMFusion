@@ -70,6 +70,10 @@ internal sealed record DimLine(
     // Id частей хорды. Их вес уже в Weight (проём знает только сбор), WithBoundaryWeight их не переразрешает.
     internal IReadOnlyList<ElementId> OwnBoundaryElementIds { get; init; } = [];
 
+    // Победитель малого помещения (07): размер идёт только между перпендикулярными стенами. Параллельная стена
+    // в размер приносит торцы у проёмов, поэтому Attach после угла и пробы снимает её Id снова (WithoutParallel).
+    internal bool PerpendicularOnly { get; init; }
+
     // Принятый Id → причина для лога размера (`reach`, `corner`, `contour`, `probe`, `opposite`; пусто — «?»).
     // Не свои: цели дотягивания, Id выбора победителя, пробник угла; у периметра — все. Порядок — порядок приёма.
     internal IReadOnlyDictionary<long, string> Adopted { get; init; } = _emptyAdopted;
@@ -151,6 +155,20 @@ internal sealed record DimLine(
             OwnWallMeanMm = RoomHoleGridReach.MeanOwnWallMm(Span, BoundaryElementIds.SelectMany(id => own[ElementIdHelper.GetRaw(id)])),
         };
     }
+
+    // Остаются свои и принятые Id, для которых keep истинно. Вес и HostId не пересчитываются (вес липкий).
+    internal DimLine KeepBoundaryIds(Func<long, bool> keep)
+    {
+        ElementId[] ownKept = [.. OwnBoundaryElementIds.Where(id => keep(ElementIdHelper.GetRaw(id)))];
+        Dictionary<long, string> adopted = Adopted.Where(pair => keep(pair.Key)).ToDictionary(static pair => pair.Key, static pair => pair.Value);
+        return ownKept.Length == OwnBoundaryElementIds.Count && adopted.Count == Adopted.Count
+            ? this
+            : this with { OwnBoundaryElementIds = ownKept, Adopted = adopted };
+    }
+
+    // directionOf — ось стены по Id. Нет оси (колонна, не стена) — Id остаётся.
+    internal DimLine WithoutParallel(Func<long, XYZ?> directionOf)
+        => KeepBoundaryIds(raw => directionOf(raw) is not XYZ direction || !VectorHelper.IsParallel(Direction, direction));
 
     // Свои и уже принятые Id не дописываются.
     internal DimLine WithAdopted(IEnumerable<ElementId> ids, string why)

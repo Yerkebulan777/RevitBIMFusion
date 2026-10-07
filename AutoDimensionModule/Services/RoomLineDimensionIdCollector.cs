@@ -38,6 +38,7 @@ internal static class RoomLineDimensionIdCollector
             AdoptCorner(own, own.Segment.End);
         }
 
+        Dictionary<long, XYZ>? wallDirections = lines.Any(static line => line.PerpendicularOnly) ? WallDirections(hosts) : null;
         var result = new List<DimLine>(lines.Count);
         for (int index = 0; index < lines.Count; index++)
         {
@@ -45,6 +46,11 @@ internal static class RoomLineDimensionIdCollector
             if (cornerIds[index].Count > 0)
             {
                 line = line.WithAdopted(cornerIds[index], "corner");
+            }
+
+            if (line.PerpendicularOnly && wallDirections is not null)
+            {
+                line = line.WithoutParallel(raw => wallDirections.TryGetValue(raw, out XYZ? direction) ? direction : null);
             }
 
             var ids = new SortedSet<long>(hosts.CollectOutlineIds(line.Span, PadFt));
@@ -91,6 +97,21 @@ internal static class RoomLineDimensionIdCollector
             probed[key] = id;
             return id;
         }
+    }
+
+    // Ось прямых стен вида по Id. Дуга и колонна сюда не входят: их Id остаётся.
+    private static Dictionary<long, XYZ> WallDirections(PlanHostSnapshot hosts)
+    {
+        var directions = new Dictionary<long, XYZ>();
+        foreach (PlanHostSnapshot.Host host in hosts.Hosts)
+        {
+            if (host.IsWall && host.LocationCurve is Line axis)
+            {
+                _ = directions.TryAdd(ElementIdHelper.GetRaw(host.Id), axis.Direction);
+            }
+        }
+
+        return directions;
     }
 
     // Уникальные BoundaryElementId линии (свои, Id угла и Id, забранные Shared), без Outline.
