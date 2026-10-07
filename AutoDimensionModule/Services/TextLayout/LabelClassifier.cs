@@ -129,7 +129,7 @@ internal static class LabelClassifier
             return LoneToward(labels, order, pos, chain);
         }
 
-        // Первая половина — к началу группы (к соседнему длинному), вторая — к концу.
+        // П.6–7: половины к концам группы (к соседним длинным); середина нечётной — OddMiddleToward.
         AlongDirection half = group.HalfOf(pos);
         return half != AlongDirection.None ? half : OddMiddleToward(labels, order, pos, chain, edge);
     }
