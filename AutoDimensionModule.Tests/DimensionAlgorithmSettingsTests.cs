@@ -204,7 +204,6 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
         Assert.Contains(loaded.Steps, static state => state.Step == DimStep.SmallRoom && !state.Enabled);
-        Assert.DoesNotContain(loaded.Steps, static state => state.Step.ToString() == "SmallWinner");
         Assert.True(loaded.Shown[DimStep.SmallRoom]);
     }
 

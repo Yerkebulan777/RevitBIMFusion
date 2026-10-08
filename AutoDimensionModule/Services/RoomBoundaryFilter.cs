@@ -40,7 +40,6 @@ internal static class RoomBoundaryFilter
     // Проход в малом помещении, до дотягивания концов. Комната одна: её линии уже отобраны вызывающим.
     // > KeepIdsMax — без изменений. ≤ MaxArea — полный: середина, reach, только перпендикулярные Id.
     // MaxArea < площадь ≤ KeepIdsMax — победитель и середина, параллельные Id остаются.
-    // Пара — параллельные, концы в CollinearGapMm; нормаль сдвига и порог поперёк не важны.
     // Своих стен (OwnWallMaxMm) нет: оси ещё до дотягивания. Вес липкий.
     public static List<DimLine> DropSmallOpposite(
         IReadOnlyList<DimLine> lines,
@@ -122,7 +121,7 @@ internal static class RoomBoundaryFilter
     private static int JudgeSmall(DimLine line, DimLine sibling)
     {
         DimLineJournal.Note(DimLineStyles.SmallRoom, DimLineScore.Trace(
-            sibling.TraceId, line.TraceId, "small-winner", sibling.Score!.Value, line.Score!.Value));
+            sibling.TraceId, line.TraceId, "small-room", sibling.Score!.Value, line.Score!.Value));
         return DimLineScore.Compare(sibling.Score!.Value, line.Score!.Value);
     }
 

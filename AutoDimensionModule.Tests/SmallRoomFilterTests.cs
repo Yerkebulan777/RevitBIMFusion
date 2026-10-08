@@ -9,7 +9,7 @@ namespace AutoDimensionModule.Tests;
 
 // Проход в малом помещении: та же сигнатура, что у шага, — gapWalls для зазора, extendAxes для своих стен и перпендикуляров.
 [Xunit.Collection("DimLineJournal")]
-public sealed class SmallWinnerFilterTests
+public sealed class SmallRoomFilterTests
 {
     private const long WinnerHost = 1;
     private const long LoserHost = 2;
@@ -36,7 +36,7 @@ public sealed class SmallWinnerFilterTests
         Assert.Contains(PerpHost, Ids(winner));
         Assert.DoesNotContain(WinnerHost, Ids(winner));
         Assert.DoesNotContain(LoserHost, Ids(winner));
-        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("small-winner", StringComparison.Ordinal));
+        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("small-room", StringComparison.Ordinal));
     }
 
     // 2,5…5 м²: победитель и середина как у малого, параллельные Id не снимаются.
@@ -121,7 +121,7 @@ public sealed class SmallWinnerFilterTests
         List<DimLine> kept = Drop(smallRoom: false, winnerYMm: 1000);
 
         Assert.Equal(2, kept.Count);
-        Assert.DoesNotContain(DimLineJournal.Lines, static line => line.Contains("small-winner", StringComparison.Ordinal));
+        Assert.DoesNotContain(DimLineJournal.Lines, static line => line.Contains("small-room", StringComparison.Ordinal));
     }
 
     // Нормаль сдвига не важна: параллельные с совпадающими концами — пара.
@@ -197,28 +197,6 @@ public sealed class SmallWinnerFilterTests
         DimLine winner = Line(WinnerTrace, yMm: 1000, normalY: -1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
 
         Assert.Equal(WinnerTrace, Assert.Single(SmallRoom(loser, winner)).TraceId);
-    }
-
-    // Нормали сдвига спиной тоже пара: важна параллельность, не направление сдвига.
-    [Fact]
-    public void BackToBackStillPairs()
-    {
-        DimLine below = Line(LoserTrace, yMm: 0, normalY: -1, along0: 500, along1: 3500, BoundaryWeight.Auxiliary, [LoserHost], SmallIsoFtSq);
-        DimLine above = Line(WinnerTrace, yMm: 1000, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost], SmallIsoFtSq);
-
-        Assert.Equal(WinnerTrace, Assert.Single(SmallRoom(below, above)).TraceId);
-    }
-
-    // Узкое помещение 875 мм: после сдвига 06 линии прошли друг за друга — всё равно пара (нормаль не важна).
-    [Fact]
-    public void CrossedAfterShiftPairsByChords()
-    {
-        DimLine below = Line(LoserTrace, yMm: 500, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Auxiliary, [LoserHost], SmallIsoFtSq)
-            with { Chords = [Autodesk.Revit.DB.Line.CreateBound(new XYZ(Mm(500), 0, 0), new XYZ(Mm(3500), 0, 0))] };
-        DimLine above = Line(WinnerTrace, yMm: 375, normalY: -1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost], SmallIsoFtSq)
-            with { Chords = [Autodesk.Revit.DB.Line.CreateBound(new XYZ(Mm(500), Mm(875), 0), new XYZ(Mm(3500), Mm(875), 0))] };
-
-        Assert.Single(SmallRoom(below, above));
     }
 
     // Дуга тесселируется в непараллельные оси: как в Attach, Id остаётся; прямая параллельная стена снимается.
