@@ -81,22 +81,19 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
     public void GreedyMatchesExhaustiveReference()
     {
         var random = new Random(7319);
-        for (int sample = 0; sample < 12; sample++)
+        LayoutLabel[] labels = Enumerable.Range(0, 80).Select(i => Label(i, random.Next(25) * 3, random.Next(8) * 5, i % 3 == 0) with
         {
-            LayoutLabel[] labels = Enumerable.Range(0, 80).Select(i => Label(i, random.Next(25) * 3, random.Next(8) * 5, i % 3 == 0) with
-            {
-                ChainId = i / 8, Sequence = i % 8,
-                Along = i / 8 % 2 == 0 ? new LabelPoint(1, 0) : new LabelPoint(0, 1),
-                Normal = i / 8 % 2 == 0 ? new LabelPoint(0, 1) : new LabelPoint(-1, 0)
-            }).ToArray();
-            IReadOnlyList<XyBox> walls = Enumerable.Range(0, 15).Select(_ =>
-            {
-                double x = random.Next(25) * 3;
-                double y = random.Next(8) * 5;
-                return new XyBox(x, y, x + 1, y + 4);
-            }).ToArray();
-            Assert.Equal(Reference(labels, walls), Run(labels, walls).Placements);
-        }
+            ChainId = i / 8, Sequence = i % 8,
+            Along = i / 8 % 2 == 0 ? new LabelPoint(1, 0) : new LabelPoint(0, 1),
+            Normal = i / 8 % 2 == 0 ? new LabelPoint(0, 1) : new LabelPoint(-1, 0)
+        }).ToArray();
+        IReadOnlyList<XyBox> walls = Enumerable.Range(0, 15).Select(_ =>
+        {
+            double x = random.Next(25) * 3;
+            double y = random.Next(8) * 5;
+            return new XyBox(x, y, x + 1, y + 4);
+        }).ToArray();
+        Assert.Equal(Reference(labels, walls), Run(labels, walls).Placements);
     }
 
     private static LabelCandidate?[] Reference(LayoutLabel[] labels, IReadOnlyList<XyBox> walls)

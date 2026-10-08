@@ -76,24 +76,4 @@ public sealed class LabelLayoutAuditTests
         Assert.Equal(LabelRejectReason.ObstacleBlocked, Assert.Single(result.Plans).RejectReason);
         Assert.NotEmpty(Assert.Single(result.Plans).RejectedBoxes ?? []);
     }
-
-    private static LayoutLabel Fit(int id, double x) =>
-        new(id, id, 0, 10, new LabelPoint(x, 0), new LabelPoint(x, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: $"f{id}");
-
-    private static LayoutLabel Short(int id, double x, int sequence) =>
-        new(id, 0, sequence, 0.7, new LabelPoint(x, 0), new LabelPoint(x, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "s");
-
-    private static Dictionary<string, string> Keys(LabelLayoutResult result) =>
-        result.Placements.Where(candidate => candidate is not null).ToDictionary(candidate => candidate!.TextKey, candidate => candidate!.CandidateKey, StringComparer.Ordinal);
-
-    private static void AssertClear(LabelLayoutResult result)
-    {
-        for (int i = 0; i < result.Placements.Length; i++)
-        {
-            for (int j = 0; j < i; j++)
-            {
-                Assert.False(LabelGeometry.Conflicts(result.Placements[i]!, result.Placements[j]!));
-            }
-        }
-    }
 }

@@ -31,7 +31,6 @@
     <PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" />
     <!-- Polyfills (net4x) -->
     <PackageVersion Include="PolySharp" Version="1.16.0" />
-    <PackageVersion Include="System.Memory" Version="4.6.3" />
     <PackageVersion Include="WixToolset.Heat" Version="4.0.6" />
     <PackageVersion Include="WixToolset.Util.wixext" Version="4.0.6" />
   </ItemGroup>
