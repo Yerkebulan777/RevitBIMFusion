@@ -133,7 +133,7 @@ internal static class RoomLineMerger
                     }
                     else
                     {
-                        options.Add(new JoinOption(candidate, joined, join.Kind, 0, decision));
+                        options.Add(new JoinOption(candidate, joined, join.Kind, 0, decision, join.Oppose));
                     }
                 }
                 else if (join.Why.Length > 0)
@@ -166,7 +166,9 @@ internal static class RoomLineMerger
             alive.Add(true);
             Enlist(lines.Count - 1);
             DimLineJournal.Note(style, "#" + lines[head].TraceId + "+#" + lines[partner].TraceId
-                + "→#" + merged.TraceId + " " + best.Kind + " reach " + best.Reach + " score " + best.Decision
+                + "→#" + merged.TraceId + " " + best.Kind
+                + (best.Oppose is { Length: > 0 } opp ? " oppose=" + opp : string.Empty)
+                + " reach " + best.Reach + " score " + best.Decision
                 + AlternativesText(options, partner, lines) + MissText(misses));
         }
 
@@ -201,7 +203,7 @@ internal static class RoomLineMerger
 
     // Line — склейка со счётом, Kind — её вид для лога: nest (вложение), join (продолжение), merge (слияние).
     // null — пара не склеилась, Why — первое нарушенное правило с числами в мм. Пусто — не параллельны: это не пара, в лог не идёт.
-    private readonly record struct Join(DimLine? Line, string Kind, string Why)
+    private readonly record struct Join(DimLine? Line, string Kind, string Why, string? Oppose = null)
     {
         public static Join Miss(string why) => new(null, string.Empty, why);
     }
@@ -218,7 +220,7 @@ internal static class RoomLineMerger
 
     // Line — склейка со своими замерами. Decision — тот же счёт плюс близость и помещения пары, только для выбора и лога.
     // Reach — сколько ещё соседей головы эта склейка возьмёт.
-    private readonly record struct JoinOption(int Partner, DimLine Line, string Kind, int Reach, DimLineScore Decision);
+    private readonly record struct JoinOption(int Partner, DimLine Line, string Kind, int Reach, DimLineScore Decision, string? Oppose = null);
 
     // Больший охват, затем больший счёт; равенство — раньше найденный. Охват пишется в options для лога.
     private static JoinOption? Best(
@@ -272,6 +274,7 @@ internal static class RoomLineMerger
         string[] alternatives = [.. options
             .Where(option => option.Partner != partner)
             .Select(option => "#" + lines[option.Partner].TraceId + " " + option.Kind
+                + (option.Oppose is { Length: > 0 } opp ? " oppose=" + opp : string.Empty)
                 + " reach " + option.Reach + " score " + DimLineScore.Format(option.Decision.Total))];
         return alternatives.Length == 0 ? string.Empty : " | alt " + string.Join(", ", alternatives);
     }
@@ -618,13 +621,28 @@ internal static class RoomLineMerger
         }
 
         int wallGapMm = RoomHoleGridReach.AxisGapMm(axis, walls);
-        if (pair.Item.ShiftOpposes(pair.Frame) && RoomHoleGridReach.AxisGapMm(axis.Reversed, walls) is int backGapMm && backGapMm > wallGapMm)
+        string? oppose = null;
+        if (pair.Item.ShiftOpposes(pair.Frame))
         {
-            axis = axis.Reversed;
+            int backGapMm = RoomHoleGridReach.AxisGapMm(axis.Reversed, walls);
+            if (backGapMm > wallGapMm)
+            {
+                oppose = OpposeNote(axis.ShiftNormal, wallGapMm, axis.Reversed.ShiftNormal, backGapMm, "<");
+                axis = axis.Reversed;
+            }
+            else
+            {
+                oppose = OpposeNote(axis.Reversed.ShiftNormal, backGapMm, axis.ShiftNormal, wallGapMm, "<=");
+            }
         }
 
-        return new Join(Build(pair, axis), kind, string.Empty);
+        return new Join(Build(pair, axis, oppose), kind, string.Empty, oppose);
     }
+
+    private static string OpposeNote(XYZ loser, int loserGap, XYZ winner, int winnerGap, string cmp)
+        => DimLineLogText.NormalLabel(loser) + ":" + FormatGap(loserGap) + cmp + DimLineLogText.NormalLabel(winner) + ":" + FormatGap(winnerGap);
+
+    private static string FormatGap(int gapMm) => gapMm == int.MaxValue ? "max" : gapMm.ToString();
 
     // Замеры и счёт склейки: ось стены, зазоры, свои стены, DimLineScore.
     private static Join Measure(
@@ -710,7 +728,7 @@ internal static class RoomLineMerger
     // Направление — биссектриса. Отрезок прежней оси переносится в этот базис, положение середины сохраняется.
     // target — новая ось в базисе рамы, нормаль сдвига берётся с её стороны.
     // Помещения, хорды и Id — уникальные обеих; коэффициент веса — среднее двух. Замеры оси ставит Measured.
-    private static DimLine Build(MergeFrame pair, RoomLineCornerJoin.AxisSpan target)
+    private static DimLine Build(MergeFrame pair, RoomLineCornerJoin.AxisSpan target, string? oppose = null)
     {
         DimLine frame = pair.Frame;
         DimLine item = pair.Item;
@@ -746,6 +764,7 @@ internal static class RoomLineMerger
             WeightShare = (ShareOf(frame) + ShareOf(item)) / 2,
             PerpendicularOnly = frame.PerpendicularOnly && item.PerpendicularOnly,
             StrippedIds = [.. frame.StrippedIds.Union(item.StrippedIds)],
+            Oppose = oppose ?? (frame.Oppose ?? item.Oppose),
         };
     }
 

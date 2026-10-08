@@ -66,4 +66,13 @@ public class DimLineLogTextTests
         Assert.Equal("opposite:5164125", DimLineLogText.OppositeWhy([0, 5164125, 5164125]));
         Assert.Equal("opposite", DimLineLogText.OppositeWhy([]));
     }
+
+    [Fact]
+    public void NormalLabelIdentifiesCardinals()
+    {
+        Assert.Equal("+X", DimLineLogText.NormalLabel(XYZ.BasisX));
+        Assert.Equal("-X", DimLineLogText.NormalLabel(XYZ.BasisX.Negate()));
+        Assert.Equal("+Y", DimLineLogText.NormalLabel(XYZ.BasisY));
+        Assert.Equal("-Y", DimLineLogText.NormalLabel(XYZ.BasisY.Negate()));
+    }
 }

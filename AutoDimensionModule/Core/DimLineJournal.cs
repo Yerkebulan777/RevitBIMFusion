@@ -399,6 +399,11 @@ internal static class DimLineJournal
             text += " score=" + score;
         }
 
+        if (line.Oppose is { Length: > 0 } oppose)
+        {
+            text += " oppose=" + oppose;
+        }
+
         return text;
     }
 
@@ -426,6 +431,11 @@ internal static class DimLineJournal
         if (previous.DuplicateFaces != line.DuplicateFaces)
         {
             parts.Add("dup=" + line.DuplicateFaces);
+        }
+
+        if (previous.Oppose != line.Oppose && line.Oppose is { Length: > 0 } opp)
+        {
+            parts.Add("oppose=" + opp);
         }
 
         return string.Join(" ", parts);

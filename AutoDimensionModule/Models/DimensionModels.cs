@@ -53,6 +53,9 @@ internal sealed record DimLine(
     // Последний собственный счёт: проход в малом помещении 07, дотягивание 08, склейка 10 и 11, выбор победителя 12 после забранных Id. null — ещё не считали. В логе score=.
     internal DimLineScore? Score { get; init; }
 
+    // Исход сравнения встречных нормалей при склейке: loser:gap<=winner:gap. В логе oppose=.
+    internal string? Oppose { get; init; }
+
     // Коэффициент веса в счёте: у склейки — среднее родителей. null — коэффициент Weight.
     internal double? WeightShare { get; init; }
 

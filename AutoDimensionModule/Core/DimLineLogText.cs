@@ -22,6 +22,8 @@ internal static class DimLineLogText
     // ±X / ±Y. Тот же разбор, что подпись H/V в позе: иначе диагональ.
     internal static bool IsCardinal(XYZ vector) => CardinalIndex(vector) >= 0;
 
+    internal static string NormalLabel(XYZ vector) => Label(vector, "+X", "-X", "+Y", "-Y");
+
     private static string Label(XYZ vector, string plusX, string minusX, string plusY, string minusY)
         => CardinalIndex(vector) switch
         {
