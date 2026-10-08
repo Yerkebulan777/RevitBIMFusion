@@ -23,7 +23,7 @@ public class RoomOffsetTests
     }
 
     [Theory]
-    [InlineData(999, -100)]
+    [InlineData(999, -150)]
     [InlineData(1000, 0)]
     [InlineData(1500, 0)]
     public void ShortLineShiftsLessOnlyBelowThreshold(double lengthMm, double expectedMm)

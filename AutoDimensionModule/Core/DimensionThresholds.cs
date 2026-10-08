@@ -82,7 +82,7 @@ internal static class DimensionThresholds
     public static double RoomOffsetLargeAxisGapMm { get; set; } = 5000.0;
     public static double RoomOffsetLargeAxisGapCorrectionMm { get; set; } = 150.0;
     public static double RoomOffsetShortLineMm { get; set; } = 1000.0;
-    public static double RoomOffsetShortLineCorrectionMm { get; set; } = 100.0;
+    public static double RoomOffsetShortLineCorrectionMm { get; set; } = 150.0;
     // Стены целей отверстия и WallAxisGapMm строго толще порога.
     public static double WallAxisMinWidthMm { get; set; } = 30.0;
     // Хорда отделки, зазор до оси и зазор до грани: линия делится на равные части около этой длины.
@@ -175,7 +175,7 @@ internal static class DimensionThresholds
     // Тот же проход пар и склейка торцами до этого порога; параллельные Id остаются (полоса после SmallRoomWinnerMaxAreaM2).
     public static double SmallRoomWinnerKeepIdsMaxAreaM2 { get; set; } = 7.0;
 
-    // 07: |Δperp| пары и склейки торцами. Нормали сдвига любые у пары; у торцов — в одну сторону.
+    // 07: |Δperp| пары и склейки торцами. Нормали в одну сторону — порог целиком, встречные — половина.
     public static double SmallRoomCollinearPerpMm { get; set; } = 3000.0;
 
     // Вынос каждого конца перед NewDimension. Merge, отсев линий по весу и Id не меняет.
