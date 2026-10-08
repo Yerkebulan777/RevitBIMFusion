@@ -117,22 +117,41 @@ public sealed class SmallWinnerFilterTests
         Assert.Equal(2, kept.Count);
     }
 
+    // Порога поперёк нет: встречные линии вытянутого малого помещения (3120×875) — тоже пара.
     [Fact]
-    public void FarPerpKeepsBoth()
+    public void FarPerpStillPairs()
     {
         DimLineJournal.Lines.Clear();
-        List<DimLine> kept = Drop(smallRoom: true, loserNormalY: -1, winnerYMm: 2000);
+        DimLine winner = Assert.Single(Drop(smallRoom: true, loserNormalY: -1, winnerYMm: 1600));
+
+        Assert.True(winner.PerpendicularOnly);
+        Assert.DoesNotContain(WinnerHost, Ids(winner));
+    }
+
+    // Конец ровно на CollinearGapMm (1000 мм) от конца соседки: порог берётся, пара.
+    [Fact]
+    public void EndAtGapStillPairs()
+    {
+        DimLineJournal.Lines.Clear();
+        Assert.Single(Drop(smallRoom: true, loserNormalY: -1, winnerYMm: 1000, winnerAlong1: 3000));
+    }
+
+    // Конец короче соседки больше чем на CollinearGapMm (1000 мм): линии разные, не пара.
+    [Fact]
+    public void UnequalLengthsKeepBoth()
+    {
+        DimLineJournal.Lines.Clear();
+        List<DimLine> kept = Drop(smallRoom: true, loserNormalY: -1, winnerYMm: 1000, winnerAlong1: 2900);
 
         Assert.Equal(2, kept.Count);
     }
 
     // Короткая линия — утеплитель на y победителя, длинная — вспомогательная на y = 0.
-    // Δperp = 1000 мм при разном весе и без общего Id: делённый порог (750/500) пару бы отклонил.
-    private static List<DimLine> Drop(bool smallRoom, int loserNormalY, double winnerYMm, long[]? winnerHosts = null, double perpHalfWidthMm = 0)
+    private static List<DimLine> Drop(bool smallRoom, int loserNormalY, double winnerYMm, long[]? winnerHosts = null, double perpHalfWidthMm = 0, double winnerAlong1 = 3500)
     {
         double iso = smallRoom ? SmallIsoFtSq : BigIsoFtSq;
         DimLine loser = Line(LoserTrace, yMm: 0, normalY: loserNormalY, along0: 0, along1: 4000, BoundaryWeight.Auxiliary, [LoserHost], iso);
-        DimLine winner = Line(WinnerTrace, yMm: winnerYMm, normalY: 1, along0: 1000, along1: 3000, BoundaryWeight.Insulation, winnerHosts ?? [WinnerHost, PerpHost], iso);
+        DimLine winner = Line(WinnerTrace, yMm: winnerYMm, normalY: 1, along0: 500, along1: winnerAlong1, BoundaryWeight.Insulation, winnerHosts ?? [WinnerHost, PerpHost], iso);
         RoomHoleGridReach.Axis[] extendAxes =
         [
             Wall(0, LoserHost),

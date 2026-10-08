@@ -38,8 +38,8 @@ internal static class RoomBoundaryFilter
     }
 
     // Проход в малом помещении, до дотягивания концов. Комната одна: её линии уже отобраны вызывающим.
-    // Большая площадь — линии без изменений. Пара — только встречные по нормали сдвига, вложенные
-    // с фиксированным WinnerNestedMaxPerpMm (вес и общий Id порог не меняют). Счёт — как у выбора победителя.
+    // Большая площадь — линии без изменений. Пара — только встречные по нормали сдвига, концы совпадают
+    // в пределах CollinearGapMm; порога поперёк нет (3120×875: линии на 875 стоят в 2370 мм). Счёт — как у выбора победителя.
     // Проверки своих стен (OwnWallMaxMm), в отличие от 12, нет: оси ещё до дотягивания концов.
     // Победитель забирает помещения и Id проигравшего, получает перпендикулярные стены дотягивания (reach),
     // затем в BoundaryElementId остаются только перпендикулярные стены линии. Вес при этом липкий: WithBoundaryWeight только повышает его по принятым Id,
@@ -116,12 +116,20 @@ internal static class RoomBoundaryFilter
         return others;
     }
 
-    // Только встречные по нормали сдвига. Поперёк — фиксированный порог выбора победителя.
+    // Только встречные по нормали сдвига, примерно одинаковые: каждый конец не дальше CollinearGapMm от конца соседки.
+    // Поперёк порога нет: помещение малое, встречные линии — его противоположные стены.
     private static bool IsSmallPair(DimLine line, DimLine sibling)
-        => line.ShiftOpposes(sibling)
-            && RoomLineMerger.IsNestedSpan(
-                RoomLineMerger.MergeFrame.Of(line, sibling),
-                DimensionThresholds.WinnerNestedMaxPerpMm);
+    {
+        if (!line.ShiftOpposes(sibling) || !VectorHelper.IsParallel(line.Direction, sibling.Direction))
+        {
+            return false;
+        }
+
+        RoomLineMerger.MergeFrame pair = RoomLineMerger.MergeFrame.Of(line, sibling);
+        double gapMm = DimensionThresholds.CollinearGapMm;
+        return UnitManager.WholeMmWithin(pair.Frame.AlongMin, pair.ItemAlongMin, gapMm)
+            && UnitManager.WholeMmWithin(pair.Frame.AlongMax, pair.ItemAlongMax, gapMm);
+    }
 
     private static int JudgeSmall(DimLine line, DimLine sibling)
     {
