@@ -12,7 +12,7 @@ public static class DimStyleToggle
         bool committed = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
         {
             ShowLayers(doc, view, settings.Shown);
-            SetDimensionsAndRooms(doc, view, settings.DimensionsShown, settings.RoomsShown);
+            SetDimensionsAndRooms(doc, view, settings.Shown);
         });
         message = committed ? string.Empty : "Не удалось переключить видимость слоя.";
         return committed ? Result.Succeeded : Result.Failed;
@@ -27,6 +27,12 @@ public static class DimStyleToggle
             if (pair.Key is DimStep.Dimensions or DimStep.Analysis)
             {
                 continue;
+            }
+
+            // 03: слой снимка и категория «Помещения» — одна галочка.
+            if (pair.Key == DimStep.Finish)
+            {
+                SetTree(view, Rooms(doc), pair.Value);
             }
 
             Category? category = LineStyle(doc, DimLineStyles.Of(pair.Key));
@@ -45,10 +51,11 @@ public static class DimStyleToggle
         }
     }
 
-    internal static void SetDimensionsAndRooms(Document doc, View view, bool dimensionsShown, bool roomsShown)
+    // Размеры и помещения (этап 03) из Shown — после прогона и при «Применить» только видимость.
+    internal static void SetDimensionsAndRooms(Document doc, View view, IReadOnlyDictionary<DimStep, bool> shown)
     {
-        SetShown(view, Dimensions(doc), dimensionsShown);
-        SetTree(view, Rooms(doc), roomsShown);
+        SetShown(view, Dimensions(doc), shown[DimStep.Dimensions]);
+        SetTree(view, Rooms(doc), shown[DimStep.Finish]);
     }
 
     public static Category Dimensions(Document doc)

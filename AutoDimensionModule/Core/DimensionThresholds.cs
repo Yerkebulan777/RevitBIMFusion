@@ -157,7 +157,7 @@ internal static class DimensionThresholds
     // Проход в малом помещении: изопериметрическая площадь помещения не больше порога — ровно порог берётся.
     public static double SmallRoomWinnerMaxAreaM2 { get; set; } = 3.0;
 
-    // Вынос каждого конца перед NewDimension. Merge, отсев линий и Id не меняет.
+    // Вынос каждого конца перед NewDimension. Merge, отсев линий по весу и Id не меняет.
     public static double DimensionLineOverhangMm { get; set; } = 150.0;
     // Близкие параллельные грани: тоньше, при равенстве длиннее. Grid в том же зазоре проигрывает стене.
     // Выемка той же стены: Δalong + порог < max(Thickness). Два торца короче Thickness + порог снимаются оба.

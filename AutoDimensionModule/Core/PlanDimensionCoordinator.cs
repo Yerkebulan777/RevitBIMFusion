@@ -201,7 +201,7 @@ public static class PlanDimensionCoordinator
             }))
         {
             _ = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
-                DimStyleToggle.SetDimensionsAndRooms(doc, view, algorithm.DimensionsShown, algorithm.RoomsShown));
+                DimStyleToggle.SetDimensionsAndRooms(doc, view, algorithm.Shown));
             if (algorithm.AnalysisEnabled)
             {
                 DimensionRunProfile.Time("analysis", () => DimensionAnalysisCollector.Write(view, created, labels));

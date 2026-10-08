@@ -34,7 +34,7 @@ internal static class RoomLineMerger
     }
 
     // 10: только коллинеарные, длина не режет. Нормали в одну сторону — поперечный порог шире.
-    // Ось и стены — как у жадной. Плотность не режет: ни вход, ни склейку. Invisible в проход не входит.
+    // Ось и стены — как у комбинированной. Плотность не режет: ни вход, ни склейку. Invisible в проход не входит.
     public static List<DimLine> MergeLong(
         IReadOnlyList<DimLine> rawLines,
         IReadOnlyList<RoomHoleGridReach.Axis> walls,
@@ -524,7 +524,7 @@ internal static class RoomLineMerger
     }
 
     // Свой жадный проход. Поперёк — CollinearMergePerpMm, нормали в одну сторону — CollinearMergeSameShiftPerpMm.
-    // Вес, общее помещение и порог жадной не читаются. Плотность не режет. Стены — как у жадной.
+    // Вес, общее помещение и порог комбинированной не читаются. Плотность не режет. Стены — как у комбинированной.
     private static Join TryMergeLong(
         DimLine left,
         DimLine right,
@@ -545,7 +545,7 @@ internal static class RoomLineMerger
             : TryJoin(pair, walls, own, weightPerp: false);
     }
 
-    // Жадная: пара (PairMiss). Коллинеарная PairMiss не зовёт — свой поперёк уже проверен.
+    // Комбинированная: пара (PairMiss). Коллинеарная PairMiss не зовёт — свой поперёк уже проверен.
     // Стены — BlockingParallelWall и OwnWallMaxMm. Вдоль: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение,
     // стык без перекрытия — продолжение, перекрытие с большим выступом — слияние. Поперечный сдвиг — AxisPerp.
     // На одной оси положение то же. Правила оси (стены) — у этой оси. Первое нарушенное — в Why.

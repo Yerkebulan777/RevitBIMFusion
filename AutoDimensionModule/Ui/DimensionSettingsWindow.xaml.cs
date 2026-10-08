@@ -12,7 +12,7 @@ using System.Windows.Media;
 namespace AutoDimensionModule.Ui;
 
 /// <summary>
-/// Окно AUTODIM → Settings: типы H/V, порядок и включение шагов 04–12, пороги <see cref="DimensionThresholds"/>.
+/// Окно AUTODIM → Settings: типы H/V, порядок и включение шагов 04–12, видимость слоёв (03 — ещё «Помещения»), пороги <see cref="DimensionThresholds"/>.
 /// «Применить» пишет алгоритм и типы H/V в <see cref="DimensionAlgorithmSettings.FilePath"/>.
 /// Хост повторяет Run, если изменены порядок, шаги или пороги.
 /// </summary>
@@ -168,14 +168,14 @@ public partial class DimensionSettingsWindow : Window
     {
         DimStep? selected = SelectedStep?.Step;
         var shown = _steps.ToDictionary(static step => step.Step, static step => step.Shown);
-        bool rooms = RoomsShownBox.IsChecked == true;
+        bool debug = RoomsShownBox.IsChecked == true;
         BindSteps(DimensionAlgorithmSettings.CreateDefault());
         foreach (StepRow step in _steps)
         {
             step.Shown = shown[step.Step];
         }
 
-        RoomsShownBox.IsChecked = rooms;
+        RoomsShownBox.IsChecked = debug;
         Reselect(selected);
     }
 
