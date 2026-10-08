@@ -41,9 +41,10 @@ internal static class RoomBoundaryFilter
     // Большая площадь — линии без изменений. Пара — только встречные по нормали сдвига, концы совпадают
     // в пределах CollinearGapMm; порога поперёк нет (3120×875: линии на 875 стоят в 2370 мм). Счёт — как у выбора победителя.
     // Проверки своих стен (OwnWallMaxMm), в отличие от 12, нет: оси ещё до дотягивания концов.
-    // Победитель забирает помещения и Id проигравшего. Каждая оставшаяся линия малого помещения, с парой или без,
-    // получает перпендикулярные стены дотягивания (reach), затем в BoundaryElementId остаются только перпендикулярные стены линии.
-    // Вес при этом липкий: WithBoundaryWeight только повышает его по принятым Id, а снятые параллельные Id (они часто и задают вес) его не понижают.
+    // Победитель встаёт посередине между парой, забирает помещения и Id проигравшего. Каждая оставшаяся линия малого помещения,
+    // с парой или без, получает перпендикулярные стены дотягивания (reach), затем в BoundaryElementId остаются только
+    // перпендикулярные стены линии. Вес липкий: WithBoundaryWeight только повышает его по принятым Id, а снятые
+    // параллельные Id (они часто и задают вес) его не понижают.
     public static List<DimLine> DropSmallOpposite(
         IReadOnlyList<DimLine> lines,
         View view,
@@ -75,7 +76,7 @@ internal static class RoomBoundaryFilter
             lineIndex => [.. Enumerable.Range(0, facts.Length).Where(other => other != lineIndex)],
             (lineIndex, siblingIndex) => IsSmallPair(facts[lineIndex].Line, facts[siblingIndex].Line),
             (lineIndex, siblingIndex) => JudgeSmall(facts[lineIndex].Line, facts[siblingIndex].Line),
-            (winner, loser) => facts[winner].Line = ToPerpendicularOnly(Absorb(facts[winner].Line, facts[loser].Line)),
+            (winner, loser) => facts[winner].Line = ToPerpendicularOnly(AbsorbMid(facts[winner].Line, facts[loser].Line)),
             drop);
         // Линия без пары (одна, вложенная короткая, ничья) иначе осталась бы со своей параллельной стеной.
         return [.. Kept(facts, drop).Select(line => line.PerpendicularOnly ? line : ToPerpendicularOnly(line))];
@@ -143,6 +144,13 @@ internal static class RoomBoundaryFilter
             lost.BoundaryElementIds,
             DimLineLogText.OppositeWhy(lost.Rooms.Select(static room => ElementIdHelper.GetRaw(room.Id))));
         return taken.WithAdopted(lost.DimensionElementIds.Select(ElementIdHelper.Create), string.Empty);
+    }
+
+    // Середина в базисе победителя (не длиннее — MergeFrame.Of сюда не подходит).
+    private static DimLine AbsorbMid(DimLine won, DimLine lost)
+    {
+        (_, _, double lostPerp) = lost.ProjectInto(won);
+        return Absorb(won, lost) with { PerpOffset = (won.PerpOffset + lostPerp) / 2.0 };
     }
 
     // В Id победителя остаются только стены, перпендикулярные его линии. У стены бывает несколько осей

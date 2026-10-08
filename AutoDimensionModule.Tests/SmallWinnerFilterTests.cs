@@ -18,8 +18,9 @@ public sealed class SmallWinnerFilterTests
     private const int WinnerTrace = 11;
     private const int LoserTrace = 22;
 
-    // Изопериметрическая площадь в кв. футах: 20 ≈ 1,86 м² (малое), 100 ≈ 9,29 м² (большое).
+    // Изопериметрическая площадь в кв. футах: 20 ≈ 1,86 м² (≤3), 43 ≈ 4 м² (3…5), 100 ≈ 9,29 м² (>5).
     private const double SmallIsoFtSq = 20;
+    private const double MidIsoFtSq = 43;
     private const double BigIsoFtSq = 100;
 
     [Fact]
@@ -30,11 +31,26 @@ public sealed class SmallWinnerFilterTests
 
         DimLine winner = Assert.Single(kept);
         Assert.Equal(WinnerTrace, winner.TraceId);
+        Assert.Equal(Mm(-500), winner.PerpOffset, 1e-9);
         Assert.Equal([Room], winner.Rooms.Select(static room => room.Id.Value));
         Assert.Contains(PerpHost, Ids(winner));
         Assert.DoesNotContain(WinnerHost, Ids(winner));
         Assert.DoesNotContain(LoserHost, Ids(winner));
         Assert.Contains(DimLineJournal.Lines, static line => line.Contains("small-winner", StringComparison.Ordinal));
+    }
+
+    // 3…5 м²: победитель и середина как у малого, параллельные Id не снимаются.
+    [Fact]
+    public void MidAreaWinnerKeepsParallelIdsAtMiddle()
+    {
+        DimLine kept = Assert.Single(DropAt(MidIsoFtSq, winnerYMm: 1000));
+
+        Assert.Equal(WinnerTrace, kept.TraceId);
+        Assert.Equal(Mm(-500), kept.PerpOffset, 1e-9);
+        Assert.False(kept.PerpendicularOnly);
+        Assert.Contains(WinnerHost, Ids(kept));
+        Assert.Contains(LoserHost, Ids(kept));
+        Assert.Contains(PerpHost, Ids(kept));
     }
 
     // Своих перпендикулярных Id у победителя нет: стена, чья ось пересекает его отрезок, приходит из зоны дотягивания.
@@ -244,10 +260,12 @@ public sealed class SmallWinnerFilterTests
 
     // Короткая линия — утеплитель на y победителя, длинная — вспомогательная на y = 0.
     private static List<DimLine> Drop(bool smallRoom, double winnerYMm, long[]? winnerHosts = null, double perpHalfWidthMm = 0, double winnerAlong1 = 3500)
+        => DropAt(smallRoom ? SmallIsoFtSq : BigIsoFtSq, winnerYMm, winnerHosts, perpHalfWidthMm, winnerAlong1);
+
+    private static List<DimLine> DropAt(double isoFtSq, double winnerYMm, long[]? winnerHosts = null, double perpHalfWidthMm = 0, double winnerAlong1 = 3500)
     {
-        double iso = smallRoom ? SmallIsoFtSq : BigIsoFtSq;
-        DimLine loser = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.Auxiliary, [LoserHost], iso);
-        DimLine winner = Line(WinnerTrace, yMm: winnerYMm, normalY: -1, along0: 500, along1: winnerAlong1, BoundaryWeight.Insulation, winnerHosts ?? [WinnerHost, PerpHost], iso);
+        DimLine loser = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.Auxiliary, [LoserHost], isoFtSq);
+        DimLine winner = Line(WinnerTrace, yMm: winnerYMm, normalY: -1, along0: 500, along1: winnerAlong1, BoundaryWeight.Insulation, winnerHosts ?? [WinnerHost, PerpHost], isoFtSq);
         RoomHoleGridReach.Axis[] extendAxes =
         [
             Wall(0, LoserHost),
