@@ -108,7 +108,7 @@ internal static class RoomLineDimensionIdCollector
         {
             if (host.IsWall && host.LocationCurve is Line axis)
             {
-                _ = directions.TryAdd(ElementIdHelper.GetRaw(host.Id), axis.Direction);
+                directions[ElementIdHelper.GetRaw(host.Id)] = axis.Direction;
             }
         }
 
