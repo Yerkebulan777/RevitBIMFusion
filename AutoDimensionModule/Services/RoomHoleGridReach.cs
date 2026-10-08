@@ -351,12 +351,16 @@ internal static class RoomHoleGridReach
     private static bool OverlapsAlong(RoomLineCornerJoin.AxisSpan line, double wallMin, double wallMax)
         => UnitManager.FootToWholeMm(Math.Min(wallMax, line.AlongMax) - Math.Max(wallMin, line.AlongMin)) > 0;
 
-    // Стена перекрывает вдоль хотя бы одну линию пары — то же условие, что у пола. Направление у рамы и сдвинутой оси одно.
-    internal static bool FacesPair(RoomLineCornerJoin.AxisSpan frame, RoomLineCornerJoin.AxisSpan item, Axis wall)
+    // Стена перекрывает вдоль линию (больше 0 мм, как у пола). Направление у линий пары одно.
+    internal static bool FacesLine(RoomLineCornerJoin.AxisSpan line, Axis wall)
     {
-        (double wallMin, double wallMax) = WallAlong(frame, wall);
-        return OverlapsAnyLine(frame, item, wallMin, wallMax);
+        (double wallMin, double wallMax) = WallAlong(line, wall);
+        return OverlapsAlong(line, wallMin, wallMax);
     }
+
+    // Стена перекрывает вдоль хотя бы одну линию пары — то же условие, что у пола.
+    internal static bool FacesPair(RoomLineCornerJoin.AxisSpan frame, RoomLineCornerJoin.AxisSpan item, Axis wall)
+        => FacesLine(frame, wall) || FacesLine(item, wall);
 
     private static bool OverlapsAnyLine(RoomLineCornerJoin.AxisSpan frame, RoomLineCornerJoin.AxisSpan item, double wallMin, double wallMax)
         => OverlapsAlong(frame, wallMin, wallMax) || OverlapsAlong(item, wallMin, wallMax);

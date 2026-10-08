@@ -786,10 +786,11 @@ internal static class RoomLineMerger
         MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<RoomHoleGridReach.Axis> walls)
         => RoomHoleGridReach.BlockingParallelWall(axis, pair.Frame.Span, pair.ItemSpan, walls, DimensionThresholds.MergeWallAxisMinMm, DimensionThresholds.MergeWallAxisHardMinMm);
 
-    // Пол: ось ближе MergeWallAxisHardMinMm к стене. Линия на (пол; 500) мм — ось этой линии, без сдвига.
-    // Линия ближе 500 мм — ось ставится на 300 мм от стены, на сторону пары. Новая ось проходит те же правила, что любая другая,
-    // и NearOtherParallelWall. why — причина отказа для лога; null, если сдвига не было или он прошёл.
-    private static RoomLineCornerJoin.AxisSpan? ShiftFromWall(
+    // Пол: ось ближе MergeWallAxisHardMinMm к стене. Линия в полосе (пол; 500) мм, которую стена перекрывает вдоль, — ось этой линии, без сдвига.
+    // Линия ближе 500 мм, которую стена перекрывает вдоль, — ось ставится на 300 мм от стены. Сторона: для попутных — сторона пары,
+    // для встречных — куда до параллельной стены дальше. Новая ось проходит те же правила, что любая другая, и NearOtherParallelWall.
+    // why — причина отказа для лога; null, если сдвига не было или он прошёл.
+    internal static RoomLineCornerJoin.AxisSpan? ShiftFromWall(
         MergeFrame pair,
         RoomHoleGridReach.ParallelWallBlock block,
         IReadOnlyList<RoomHoleGridReach.Axis> walls,
@@ -805,15 +806,21 @@ internal static class RoomLineMerger
         double wallPerp = block.Wall.Start.DotProduct(pair.Frame.ShiftNormal);
         double frameMm = UnitManager.FootToWholeMm(Math.Abs(pair.Frame.PerpOffset - wallPerp));
         double itemMm = UnitManager.FootToWholeMm(Math.Abs(pair.ItemPerpOffset - wallPerp));
+        bool frameFaces = RoomHoleGridReach.FacesLine(pair.Frame.Span, block.Wall);
+        bool itemFaces = RoomHoleGridReach.FacesLine(pair.ItemSpan, block.Wall);
+        bool frameNear = frameFaces && frameMm < DimensionThresholds.MergeWallAxisMinMm;
+        bool itemNear = itemFaces && itemMm < DimensionThresholds.MergeWallAxisMinMm;
 
-        // Линия на (пол; 500) мм — склейка по её оси, сдвига нет: эту ось уже проверила AxisOnLine.
-        // Обе линии не ближе 500 мм — сдвига нет (ровно 500 — уже нет).
-        if (InBand(frameMm) || InBand(itemMm) || Math.Min(frameMm, itemMm) >= DimensionThresholds.MergeWallAxisMinMm)
+        // Линия в полосе, которую стена перекрывает вдоль, — склейка по её оси, сдвига нет: эту ось уже проверила AxisOnLine.
+        // Линия, которой стена вдоль не идёт, в полосе и в «ближе 500» не считается. Сдвига нет, если ни одна перекрытая линия не ближе 500 мм.
+        if ((frameFaces && InBand(frameMm)) || (itemFaces && InBand(itemMm)) || !(frameNear || itemNear))
         {
             return null;
         }
 
-        double side = pair.MidPerpOffset < wallPerp ? -1 : 1;
+        int side = pair.Item.ShiftOpposes(pair.Frame)
+            ? OpposeShiftSide(pair, walls)
+            : pair.MidPerpOffset < wallPerp ? -1 : 1;
         double shiftedPerp = wallPerp + side * UnitManager.MmToFoot(DimensionThresholds.MergeWallAxisHardMinMm);
         RoomLineCornerJoin.AxisSpan shifted = pair.SpanAt(shiftedPerp);
         why = AxisMiss(pair, shifted, walls, own);
@@ -829,6 +836,13 @@ internal static class RoomLineMerger
         }
 
         return shifted;
+    }
+
+    // Встречные: сторона сдвига — куда до параллельной стены дальше (WallAxisGapMm от средней оси, как у выбора нормали). Равенство — нормаль рамы.
+    private static int OpposeShiftSide(MergeFrame pair, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    {
+        RoomLineCornerJoin.AxisSpan mid = pair.SpanAt(pair.AxisPerp);
+        return RoomHoleGridReach.AxisGapMm(mid.Reversed, walls) > RoomHoleGridReach.AxisGapMm(mid, walls) ? -1 : 1;
     }
 
     // Почему ось не годится: свои стены, стена у оси или стена между ней и линиями пары. null — годится.

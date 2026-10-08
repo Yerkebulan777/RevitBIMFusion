@@ -200,6 +200,35 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(400d, UnitManager.FootToWholeMm(line.PerpOffset));
     }
 
+    // Линия в полосе (300; 500) мм, которую стена вдоль не перекрывает, сдвиг не блокирует: сдвиг ставит ось на 300 мм по второй линии.
+    [Fact]
+    public void BandLineNotFacingWallDoesNotBlockShift()
+    {
+        DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 400, normalY: 1);
+        DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 160, normalY: 1);
+        RoomHoleGridReach.Axis wall = new(new XYZ(Mm(1000), 0, 0), new XYZ(1, 0, 0), Mm(1000), 0, 1);
+
+        RoomLineCornerJoin.AxisSpan? shifted = RoomLineMerger.ShiftFromWall(
+            RoomLineMerger.MergeFrame.Of(first, second), new RoomHoleGridReach.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn(), out _);
+
+        Assert.True(shifted.HasValue);
+        Assert.Equal(300d, UnitManager.FootToWholeMm(shifted.Value.PerpOffset));
+    }
+
+    // Та же полоса, но стена вдоль перекрывает и линию в полосе: её ось уже проверена, сдвиг не даём.
+    [Fact]
+    public void BandLineFacingWallBlocksShift()
+    {
+        DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 400, normalY: 1);
+        DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 160, normalY: 1);
+        RoomHoleGridReach.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(2000), 0, 1);
+
+        Assert.False(RoomLineMerger.ShiftFromWall(
+            RoomLineMerger.MergeFrame.Of(first, second), new RoomHoleGridReach.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn(), out _).HasValue);
+    }
+
+    private static ILookup<long, RoomHoleGridReach.Axis> NoOwn() => Array.Empty<RoomHoleGridReach.Axis>().ToLookup(static wall => wall.HostId);
+
     // Стена 0 — та, от которой ушли: сдвинутая ось на 300 мм от неё, на сторону линий. Параллельная стена с другой стороны стены 0 перекрывает пару вдоль:
     // ближе 500 мм к сдвинутой оси — сдвиг не проходит; ровно 500 мм — проходит.
     [Theory]
