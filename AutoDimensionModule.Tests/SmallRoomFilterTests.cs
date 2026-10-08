@@ -31,7 +31,7 @@ public sealed class SmallRoomFilterTests
 
         DimLine winner = Assert.Single(kept);
         Assert.Equal(WinnerTrace, winner.TraceId);
-        Assert.Equal(Mm(-500), winner.PerpOffset, 1e-9);
+        Assert.Equal(0, winner.PerpOffset, 1e-9);
         Assert.Equal([Room], winner.Rooms.Select(static room => room.Id.Value));
         Assert.Contains(PerpHost, Ids(winner));
         Assert.DoesNotContain(WinnerHost, Ids(winner));
@@ -39,14 +39,14 @@ public sealed class SmallRoomFilterTests
         Assert.Contains(DimLineJournal.Lines, static line => line.Contains("small-room", StringComparison.Ordinal));
     }
 
-    // 2,5…5 м²: победитель и середина как у малого, параллельные Id не снимаются.
+    // 2,5…5 м²: победитель и ось на проигравшем как у малого, параллельные Id не снимаются.
     [Fact]
-    public void MidAreaWinnerKeepsParallelIdsAtMiddle()
+    public void MidAreaWinnerKeepsParallelIdsOnLoserAxis()
     {
         DimLine kept = Assert.Single(DropAt(MidIsoFtSq, winnerYMm: 1000));
 
         Assert.Equal(WinnerTrace, kept.TraceId);
-        Assert.Equal(Mm(-500), kept.PerpOffset, 1e-9);
+        Assert.Equal(0, kept.PerpOffset, 1e-9);
         Assert.False(kept.PerpendicularOnly);
         Assert.Contains(WinnerHost, Ids(kept));
         Assert.Contains(LoserHost, Ids(kept));

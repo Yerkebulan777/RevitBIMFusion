@@ -38,9 +38,9 @@ internal static class RoomBoundaryFilter
     }
 
     // Проход в малом помещении, до дотягивания концов. Комната одна: её линии уже отобраны вызывающим.
-    // > KeepIdsMax — без изменений. ≤ MaxArea — полный: середина, reach, только перпендикулярные Id.
-    // MaxArea < площадь ≤ KeepIdsMax — победитель и середина, параллельные Id остаются.
-    // Своих стен (OwnWallMaxMm) нет: оси ещё до дотягивания. Вес липкий.
+    // > KeepIdsMax — без изменений. ≤ MaxArea — полный: ось на проигравшем, reach, только перпендикулярные Id.
+    // MaxArea < площадь ≤ KeepIdsMax — победитель и ось на проигравшем, параллельные Id остаются.
+    // Ось на проигравшей стороне — для обеих полос площади. Своих стен (OwnWallMaxMm) нет: оси ещё до дотягивания. Вес липкий.
     public static List<DimLine> DropSmallOpposite(
         IReadOnlyList<DimLine> lines,
         View view,
@@ -74,8 +74,8 @@ internal static class RoomBoundaryFilter
             (lineIndex, siblingIndex) => IsSmallPair(facts[lineIndex].Line, facts[siblingIndex].Line),
             (lineIndex, siblingIndex) => JudgeSmall(facts[lineIndex].Line, facts[siblingIndex].Line),
             (winner, loser) => facts[winner].Line = stripParallel
-                ? ToPerpendicularOnly(AbsorbMid(facts[winner].Line, facts[loser].Line))
-                : AbsorbMid(facts[winner].Line, facts[loser].Line).WithFresh(view, references, walls.GapWalls, walls.Own),
+                ? ToPerpendicularOnly(AbsorbOnLoser(facts[winner].Line, facts[loser].Line))
+                : AbsorbOnLoser(facts[winner].Line, facts[loser].Line).WithFresh(view, references, walls.GapWalls, walls.Own),
             drop);
         if (!stripParallel)
         {
@@ -140,11 +140,11 @@ internal static class RoomBoundaryFilter
         return taken.WithAdopted(lost.DimensionElementIds.Select(ElementIdHelper.Create), string.Empty);
     }
 
-    // Середина в базисе победителя (не длиннее — MergeFrame.Of сюда не подходит).
-    private static DimLine AbsorbMid(DimLine won, DimLine lost)
+    // Ось на стороне проигравшего, в базисе победителя (не длиннее — MergeFrame.Of сюда не подходит).
+    private static DimLine AbsorbOnLoser(DimLine won, DimLine lost)
     {
         (_, _, double lostPerp) = lost.ProjectInto(won);
-        return Absorb(won, lost) with { PerpOffset = (won.PerpOffset + lostPerp) / 2.0 };
+        return Absorb(won, lost) with { PerpOffset = lostPerp };
     }
 
     // В Id победителя остаются только стены, перпендикулярные его линии. У стены бывает несколько осей

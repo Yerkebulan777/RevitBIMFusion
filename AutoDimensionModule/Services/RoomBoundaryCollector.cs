@@ -116,7 +116,11 @@ internal static class RoomBoundaryCollector
             // Только коллинеарная склейка: перпендикулярные углы не дотягиваются.
             DimStep.RoomMerge => RoomLineMerger.MergeInsideRoom(lines, state.HoleTargets.Walls),
             DimStep.Offset => RoomOffsetLineBuilder.ApplyOffset(lines, state.HoleTargets.Walls),
-            DimStep.SmallRoom => RoomBoundaryFilter.DropSmallOpposite(lines, state.View, state.References, state.SmallWalls),
+            // Склейка торцами — всегда; проход пар внутри DropSmallOpposite — по площади.
+            DimStep.SmallRoom => RoomLineMerger.MergeInsideRoom(
+                RoomBoundaryFilter.DropSmallOpposite(lines, state.View, state.References, state.SmallWalls),
+                state.HoleTargets.Walls,
+                alongGapMm: DimensionThresholds.CollinearGapMm),
             DimStep.Extend => RoomLineWallExtender.Extend(lines, state.WallAxes, state.HoleTargets, state.View, state.References),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы комнаты."),
         };

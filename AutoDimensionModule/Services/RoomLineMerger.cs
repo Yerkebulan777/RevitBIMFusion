@@ -19,16 +19,21 @@ internal static class RoomLineMerger
         DimensionThresholds.CollinearGapMm,
         Math.Max(DimensionThresholds.CollinearMergePerpMm, DimensionThresholds.CollinearMergeSameShiftPerpMm)));
 
+    // 05: along и perp по умолчанию — ContourCollinearPerpMm. 07: along = CollinearGapMm, perp тот же.
     public static List<DimLine> MergeInsideRoom(
         IReadOnlyList<DimLine> roomLines,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls)
+        IReadOnlyList<RoomHoleGridReach.Axis> walls,
+        double? alongGapMm = null,
+        double? perpMm = null)
     {
+        double along = alongGapMm ?? DimensionThresholds.ContourCollinearPerpMm;
+        double perp = perpMm ?? DimensionThresholds.ContourCollinearPerpMm;
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(roomLines);
-        // +1 мм: сосед, чьи целые мм ровно на пороге, иначе вне конверта.
+        // +1 мм: сосед, чьи целые мм ровно на пороге, иначе вне конверта. Конверт — больший из порогов.
         List<DimLine> localMerged = MergeFixedPoint(
             visibleLines,
-            UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm + 1),
-            (left, right) => TryMergeInside(left, right, walls));
+            UnitManager.MmToFoot(Math.Max(along, perp) + 1),
+            (left, right) => TryMergeInside(left, right, walls, along, perp));
         localMerged.AddRange(invisibleLines);
         return localMerged;
     }
@@ -503,16 +508,16 @@ internal static class RoomLineMerger
         return false;
     }
 
-    // Ось — крайняя по нормали сдвига. Зазор между торцами — тот же допуск, что и |Δperp|.
-    // Вес — меньший приоритет (большее значение). HostId и причина — у этой линии.
+    // Ось — крайняя по нормали сдвига. Вес — меньший приоритет (большее значение). HostId и причина — у этой линии.
     private static DimLine? TryMergeInside(
         DimLine left,
         DimLine right,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls)
+        IReadOnlyList<RoomHoleGridReach.Axis> walls,
+        double alongGapMm,
+        double perpMm)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
-        double collinearFt = UnitManager.MmToFoot(DimensionThresholds.ContourCollinearPerpMm);
-        if (!pair.SameShiftWithin(DimensionThresholds.ContourCollinearPerpMm) || !pair.AlongConnected(collinearFt))
+        if (!pair.SameShiftWithin(perpMm) || !pair.AlongConnected(UnitManager.MmToFoot(alongGapMm)))
         {
             return null;
         }
