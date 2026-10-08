@@ -72,7 +72,8 @@ internal static class RoomBoundaryFilter
             walls.GapWalls,
             DimensionThresholds.CollinearGapMm,
             DimensionThresholds.SmallRoomCollinearPerpMm,
-            opposeHalfPerp: true)
+            opposeHalfPerp: true,
+            own: walls.Own)
             .Select(line => line.WithFresh(view, references, walls.GapWalls, walls.Own))];
     }
 
@@ -89,7 +90,7 @@ internal static class RoomBoundaryFilter
         OppositePass.Run(
             facts.Length,
             lineIndex => [.. Enumerable.Range(0, facts.Length).Where(other => other != lineIndex)],
-            (lineIndex, siblingIndex) => IsSmallPair(facts[lineIndex].Line, facts[siblingIndex].Line),
+            (lineIndex, siblingIndex) => IsSmallPair(facts[lineIndex].Line, facts[siblingIndex].Line, walls.Own),
             (lineIndex, siblingIndex) => JudgeSmall(facts[lineIndex].Line, facts[siblingIndex].Line),
             (winner, loser) => facts[winner].Line = stripParallel
                 ? ToPerpendicularOnly(AbsorbOnLoser(facts[winner].Line, facts[loser].Line))
@@ -120,21 +121,39 @@ internal static class RoomBoundaryFilter
     }
 
     // Параллельны, |Δperp| ≤ SmallRoomCollinearPerpMm (встречные нормали — вдвое меньше), примерно одинаковой длины:
-    // каждый конец не дальше CollinearGapMm от конца соседки.
-    private static bool IsSmallPair(DimLine line, DimLine sibling)
+    // каждый конец не дальше CollinearGapMm от конца соседки. Ось остаётся у проигравшей — её свои стены, как у выбора победителя.
+    private static bool IsSmallPair(DimLine line, DimLine sibling, ILookup<long, RoomHoleGridReach.Axis> own)
     {
         RoomLineMerger.MergeFrame pair = RoomLineMerger.MergeFrame.Of(line, sibling);
-        return pair.ParallelWithinByShift(DimensionThresholds.SmallRoomCollinearPerpMm)
-            && RoomHoleGridReach.CoversShortLine(
+        if (!pair.ParallelWithinByShift(DimensionThresholds.SmallRoomCollinearPerpMm)
+            || !RoomHoleGridReach.CoversShortLine(
                 pair.Frame.AlongMin, pair.Frame.AlongMax, pair.ItemAlongMin, pair.ItemAlongMax, DimensionThresholds.CollinearGapMm)
-            && RoomHoleGridReach.CoversShortLine(
-                pair.ItemAlongMin, pair.ItemAlongMax, pair.Frame.AlongMin, pair.Frame.AlongMax, DimensionThresholds.CollinearGapMm);
+            || !RoomHoleGridReach.CoversShortLine(
+                pair.ItemAlongMin, pair.ItemAlongMax, pair.Frame.AlongMin, pair.Frame.AlongMax, DimensionThresholds.CollinearGapMm))
+        {
+            return false;
+        }
+
+        DimLine loser = SmallCompare(line, sibling) > 0 ? line : sibling;
+        if (KeptAxisMiss(line, sibling, loser, own) is not string miss)
+        {
+            return true;
+        }
+
+        DimLineJournal.Note(DimLineStyles.SmallRoom, "#" + sibling.TraceId + "+#" + line.TraceId + " " + miss);
+        return false;
     }
 
     private static int JudgeSmall(DimLine line, DimLine sibling)
     {
         DimLineJournal.Note(DimLineStyles.SmallRoom, DimLineScore.Trace(
             sibling.TraceId, line.TraceId, "small-room", sibling.Score!.Value, line.Score!.Value));
+        return SmallCompare(line, sibling);
+    }
+
+    // Больше — sibling побеждает. Без записи в лог: его читают и пара, и судья.
+    private static int SmallCompare(DimLine line, DimLine sibling)
+    {
         int byScore = DimLineScore.Compare(sibling.Score!.Value, line.Score!.Value);
         if (byScore != 0)
         {
@@ -190,13 +209,13 @@ internal static class RoomBoundaryFilter
         return DimLineScore.Compare(sibling.Score!.Value, line.Score!.Value);
     }
 
-    // Ось не двигается, порог меряем от оси линии, которая останется, в базисе рамы.
+    // Порог меряем от оси линии kept — той, что останется: у выбора победителя ось не двигается, у 07 — ось проигравшей. В базисе рамы.
     // ItemPerpOffset уже там: сырой PerpOffset при встречных нормалях смотрит в другую сторону.
     private static string? KeptAxisMiss(
-        DimLine line, DimLine sibling, DimLine winner, ILookup<long, RoomHoleGridReach.Axis> own)
+        DimLine line, DimLine sibling, DimLine kept, ILookup<long, RoomHoleGridReach.Axis> own)
     {
         RoomLineMerger.MergeFrame pair = RoomLineMerger.MergeFrame.Of(line, sibling);
-        double keptPerp = ReferenceEquals(winner, pair.Frame) ? pair.Frame.PerpOffset : pair.ItemPerpOffset;
+        double keptPerp = ReferenceEquals(kept, pair.Frame) ? pair.Frame.PerpOffset : pair.ItemPerpOffset;
         return RoomLineMerger.OwnWallMiss(pair, keptPerp, own);
     }
 

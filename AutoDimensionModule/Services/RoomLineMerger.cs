@@ -21,19 +21,21 @@ internal static class RoomLineMerger
 
     // alongGapMm / perpMm — явные лимиты вызывающего (05: ContourCollinearPerpMm оба; 07: CollinearGapMm + SmallRoomCollinearPerpMm).
     // opposeHalfPerp (07): попутные нормали — perpMm, встречные — perpMm/2; иначе встречные не склеиваются (05).
+    // own (07) — свои стены: ось склейки не дальше OwnWallMaxMm от своих стен; null (05) — не проверяется.
     public static List<DimLine> MergeInsideRoom(
         IReadOnlyList<DimLine> roomLines,
         IReadOnlyList<RoomHoleGridReach.Axis> walls,
         double alongGapMm,
         double perpMm,
-        bool opposeHalfPerp = false)
+        bool opposeHalfPerp = false,
+        ILookup<long, RoomHoleGridReach.Axis>? own = null)
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(roomLines);
         // +1 мм: сосед, чьи целые мм ровно на пороге, иначе вне конверта. Конверт — больший из порогов.
         List<DimLine> localMerged = MergeFixedPoint(
             visibleLines,
             UnitManager.MmToFoot(Math.Max(alongGapMm, perpMm) + 1),
-            (left, right) => TryMergeInside(left, right, walls, alongGapMm, perpMm, opposeHalfPerp));
+            (left, right) => TryMergeInside(left, right, walls, alongGapMm, perpMm, opposeHalfPerp, own));
         localMerged.AddRange(invisibleLines);
         return localMerged;
     }
@@ -519,11 +521,17 @@ internal static class RoomLineMerger
         IReadOnlyList<RoomHoleGridReach.Axis> walls,
         double alongGapMm,
         double perpMm,
-        bool opposeHalfPerp)
+        bool opposeHalfPerp,
+        ILookup<long, RoomHoleGridReach.Axis>? own)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
         bool perpOk = opposeHalfPerp ? pair.ParallelWithinByShift(perpMm) : pair.SameShiftWithin(perpMm);
         if (!perpOk || !pair.AlongConnected(UnitManager.MmToFoot(alongGapMm)))
+        {
+            return null;
+        }
+
+        if (own is not null && OwnWallMiss(pair, pair.AxisPerp, own) is not null)
         {
             return null;
         }

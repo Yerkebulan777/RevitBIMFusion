@@ -7,7 +7,7 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-// Проход в малом помещении: та же сигнатура, что у шага, — gapWalls для зазора, extendAxes для своих стен и перпендикуляров.
+// Проход пар в помещении: та же сигнатура, что у шага, — gapWalls для зазора, extendAxes для своих стен и перпендикуляров.
 [Xunit.Collection("DimLineJournal")]
 public sealed class SmallRoomFilterTests
 {
@@ -18,7 +18,7 @@ public sealed class SmallRoomFilterTests
     private const int WinnerTrace = 11;
     private const int LoserTrace = 22;
 
-    // Изопериметрическая площадь в кв. футах: 20 ≈ 1,86 м² (≤2,5), 43 ≈ 4 м² (2,5…10), 120 ≈ 11,1 м² (>10).
+    // Изопериметрическая площадь в кв. футах: 20 ≈ 1,86 м² (≤3), 43 ≈ 4 м² (3…7), 120 ≈ 11,1 м² (>7).
     private const double SmallIsoFtSq = 20;
     private const double MidIsoFtSq = 43;
     private const double BigIsoFtSq = 120;
@@ -41,7 +41,7 @@ public sealed class SmallRoomFilterTests
         Assert.Contains(DimLineJournal.Lines, static line => line.Contains("small-room", StringComparison.Ordinal));
     }
 
-    // 2,5…10 м²: победитель и ось на проигравшем как у малого, параллельные Id не снимаются.
+    // 3…7 м²: победитель и ось на проигравшем как у малого, параллельные Id не снимаются.
     [Fact]
     public void MidAreaWinnerKeepsParallelIdsOnLoserAxis()
     {
@@ -283,6 +283,21 @@ public sealed class SmallRoomFilterTests
 
         Assert.Equal(WinnerTrace, kept.TraceId);
         Assert.Contains(99L, kept.StrippedIds);
+    }
+
+    // Обе оси пары (y = 0 и y = 1000) дальше порога от своей стены: у проигравшей — стена победителя на y = 3000.
+    // Полоса 3…7 м²: Id не снимаются, стена победителя остаётся у линии.
+    [Fact]
+    public void PairRefusedWhenKeptAxisIsFarFromOwnWall()
+    {
+        DimLine loser = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.Auxiliary, [LoserHost], MidIsoFtSq);
+        DimLine winner = Line(WinnerTrace, yMm: 1000, normalY: -1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], MidIsoFtSq);
+        RoomHoleGridReach.Axis[] extendAxes = [Wall(0, LoserHost), Wall(3000, WinnerHost), PerpWall(2000, PerpHost, 0)];
+
+        List<DimLine> kept = RoomBoundaryFilter.ApplySmallRoom(
+            [loser, winner], new View(), new DimensionReferenceCounter(), new RoomBoundaryFilter.SmallRoomWalls(extendAxes, []));
+
+        Assert.Equal(2, kept.Count);
     }
 
     private static List<DimLine> SmallRoom(params DimLine[] lines)

@@ -94,6 +94,23 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(merges, merged.Count == 1);
     }
 
+    // Встречные: ось — середина, 500 мм. Своя стена на 2600 мм — дальше OwnWallMaxMm (1500), склейки нет.
+    // yMm — смещение по нормали: вторая с normalY −1 и yMm −1000 стоит на y = +1000.
+    [Fact]
+    public void FarOwnWallBlocksSmallRoomEndMerge()
+    {
+        RoomHoleGridReach.Axis ownWall = new(new XYZ(0, Mm(2600), 0), new XYZ(1, 0, 0), 10, 0, 1);
+        List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
+            [Segment(1, along0: 0, along1: 1000, yMm: 0, normalY: 1), Segment(2, along0: 0, along1: 1000, yMm: -1000, normalY: -1)],
+            walls: [],
+            DimensionThresholds.CollinearGapMm,
+            DimensionThresholds.SmallRoomCollinearPerpMm,
+            opposeHalfPerp: true,
+            own: new[] { ownWall }.ToLookup(static wall => wall.HostId));
+
+        Assert.Equal(2, merged.Count);
+    }
+
     private static DimLine Segment(int trace, double along0, double along1, double yMm = 0, int normalY = 1)
         => new(
             new XYZ(1, 0, 0),

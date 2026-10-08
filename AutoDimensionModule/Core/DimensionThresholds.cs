@@ -163,11 +163,11 @@ internal static class DimensionThresholds
     // 12: нет общего BoundaryElementId — тот же поперечный порог втрое меньше.
     public static double WinnerUnsharedMaxPerpMm => WinnerNestedMaxPerpMm / 3.0;
 
-    // Проход в малом помещении: ≤ порога — победитель, ось на проигравшем и снятие параллельных Id; ровно порог берётся.
-    public static double SmallRoomWinnerMaxAreaM2 { get; set; } = 2.5;
+    // Проход пар в помещении: ≤ порога — победитель, ось на проигравшем и снятие параллельных Id; ровно порог берётся.
+    public static double SmallRoomWinnerMaxAreaM2 { get; set; } = 3.0;
 
     // Тот же проход пар и склейка торцами до этого порога; параллельные Id остаются (полоса после SmallRoomWinnerMaxAreaM2).
-    public static double SmallRoomWinnerKeepIdsMaxAreaM2 { get; set; } = 10.0;
+    public static double SmallRoomWinnerKeepIdsMaxAreaM2 { get; set; } = 7.0;
 
     // 07: |Δperp| пары и склейки торцами. Нормали сдвига любые у пары; у торцов — в одну сторону.
     public static double SmallRoomCollinearPerpMm { get; set; } = 3000.0;
