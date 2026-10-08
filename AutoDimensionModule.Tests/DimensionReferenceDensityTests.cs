@@ -253,7 +253,7 @@ public class DimensionReferenceDensityTests
         return new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 1, 0, rooms)
         {
             TraceId = trace,
-            Score = new DimLineScore(0, 0, 0, 0, stepMm, 0),
+            Score = new DimLineScore(0, 0, 0, 0, stepMm),
         };
     }
 }

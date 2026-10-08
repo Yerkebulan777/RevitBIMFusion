@@ -161,7 +161,7 @@ public class DimensionAnalysisTests
         chains[0] = chains[0] with
         {
             TraceId = 17,
-            Score = new DimLineScore(1, 0.5, 0.25, 1, double.PositiveInfinity, 3000),
+            Score = new DimLineScore(1, 0.5, 0.25, 1, double.PositiveInfinity),
             Labels = [new LabelFact(2000, 250, true, 40), new LabelFact(500, 250, false, 3)],
         };
         chains[1] = chains[1] with { Labels = [new LabelFact(500, 250, false, 15)] };
@@ -170,7 +170,7 @@ public class DimensionAnalysisTests
         string section = document.Sections[0].Value;
 
         Assert.Contains("### Критично: текст не разложен", section);
-        const string row = "| 1 | #17 | 1 | ∞ | 4.35 | 1.00 | 0.50 | 0.25 | 1.00 | 1.00 | 0.60 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 43 / 40 |";
+        const string row = "| 1 | #17 | 1 | ∞ | 3.75 | 1.00 | 0.50 | 0.25 | 1.00 | 1.00 | 0.00 | 43 / 40 |";
         Assert.Single(section.Split('\n'), line => line.StartsWith(row, StringComparison.Ordinal));
         Assert.DoesNotContain("### Счёт проблемных линий", section);
     }

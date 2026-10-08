@@ -50,7 +50,7 @@ internal sealed record DimLine(
     // Грани размера, которые есть ещё у линии с общим BoundaryElementId. Шаг 13, в логе dup=.
     internal int DuplicateFaces { get; init; }
 
-    // Последний собственный счёт: проход пар в помещении 07, склейка 09 и 10, дотягивание 11, выбор победителя 12 после забранных Id. null — ещё не считали. В логе score=.
+    // Последний счёт одной линии (DimLineScore; счёт пары DimPairScore сюда не пишется): проход пар в помещении 07, склейка 09 и 10, дотягивание 11, выбор победителя 12 после забранных Id. null — ещё не считали. В логе score=.
     internal DimLineScore? Score { get; init; }
 
     // Исход сравнения встречных нормалей при склейке: loser:gap<=winner:gap. В логе oppose=.
@@ -247,7 +247,6 @@ internal sealed record DimLine(
             MeanIsoperimetricAreaFtSq(),
             Rooms.Count == 0 ? 0 : Rooms.Average(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
             DimensionReferenceDensity.Measure(alongMm),
-            UnitManager.FootToWholeMm(Length),
             OwnWallMeanMm);
         return this with { Score = score };
     }

@@ -93,7 +93,7 @@ internal static class RoomLineMerger
     // Очередь — большая изопериметрическая площадь первыми (средняя по помещениям, нет помещений — 0); при равной площади — менее плотные. Дальше порядок входа.
     // Голова пробует всех соседей и берёт склейку с большим охватом —
     // сколько других её допустимых соседей склейка ещё возьмёт; так склейка не отрезает соседей, которых голова взяла бы сама.
-    // Равный охват — больший DimLineScore. Склейка встаёт в конец очереди. Нет пары — линия остаётся, её ещё может взять другая.
+    // Равный охват — больший счёт склейки (DimLineScore склейки + DimPairScore пары). Склейка встаёт в конец очереди. Нет пары — линия остаётся, её ещё может взять другая.
     // Плотные входят в проход наравне; плотность — коэффициент d счёта (0 или 1), отдельного отказа нет.
     // pair — правила пары и оси, склейка без замеров; замеры и счёт склейки — Measure в проходе. Охват (Reach) только спрашивает pair: склейка не меряется и не считается.
     // Счёт: общий счёт склейки меньше minScore — отказ (ScoreMiss); у 09 порога нет. В options попадают только прошедшие.
@@ -143,14 +143,14 @@ internal static class RoomLineMerger
                     Join join = Measure(pair(lines[head], lines[candidate], shift), walls, own, references);
                     if (join.Line is DimLine joined)
                     {
-                        DimLineScore decision = PairScore(lines[head], lines[candidate], joined, walls).Score!.Value;
-                        if (ScoreMiss(decision, minScore) is string scoreMiss)
+                        DimPairScore pairScore = PairScore(lines[head], lines[candidate], joined, walls);
+                        if (ScoreMiss(joined.Score!.Value, pairScore, minScore) is string scoreMiss)
                         {
                             misses.Add("#" + lines[candidate].TraceId + " " + scoreMiss);
                         }
                         else
                         {
-                            options.Add(new JoinOption(candidate, joined, join.Kind, 0, decision, join.Oppose));
+                            options.Add(new JoinOption(candidate, joined, join.Kind, 0, pairScore, join.Oppose));
                         }
                     }
                     else if (join.Why.Length > 0)
@@ -192,7 +192,7 @@ internal static class RoomLineMerger
             DimLineJournal.Note(style, "#" + lines[head].TraceId + "+#" + lines[partner].TraceId
                 + "→#" + merged.TraceId + " " + best.Kind
                 + (best.Oppose is { Length: > 0 } opp ? " oppose=" + opp : string.Empty)
-                + " reach " + best.Reach + " score " + best.Decision
+                + " reach " + best.Reach + " score " + DimLineScore.Format(best.Total) + " (" + best.Line.Score + " + " + best.Pair + ")"
                 + AlternativesText(options, partner, lines) + MissText(misses));
         }
 
@@ -218,11 +218,11 @@ internal static class RoomLineMerger
     // 09 общий счёт не режет: нулевой порог никогда не отказывает.
     private const double NoMinScore = 0;
 
-    // Последнее правило пары, только 10: общий счёт склейки (сумма DimLineScore пары, с близостью, помещениями, стеной между и нормалями)
+    // Последнее правило пары, только 10: счёт склейки (DimLineScore склейки + DimPairScore пары)
     // меньше minScore (MergeMinScore) — пары нет. Ровно порог берётся. Охват (Reach) счёт не перепроверяет: соседи в нём прошли правило как пара с головой, а не как склейка с ней.
-    internal static string? ScoreMiss(DimLineScore score, double minScore)
-        => score.Total < minScore
-            ? "score " + DimLineScore.Format(score.Total) + "<" + DimLineScore.Format(minScore) + " " + score.Factors()
+    internal static string? ScoreMiss(DimLineScore line, DimPairScore pair, double minScore)
+        => line.Total + pair.Total < minScore
+            ? "score " + DimLineScore.Format(line.Total + pair.Total) + "<" + DimLineScore.Format(minScore) + " " + line.Factors() + " " + pair.Factors()
             : null;
 
     // Line — склейка со счётом, Kind — её вид для лога: nest (вложение), join (продолжение), merge (слияние).
@@ -232,19 +232,23 @@ internal static class RoomLineMerger
         public static Join Miss(string why) => new(null, string.Empty, why);
     }
 
-    private static DimLine PairScore(DimLine left, DimLine right, DimLine joined, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    // Пара left и right, длина — у их общей линии joined.
+    private static DimPairScore PairScore(DimLine left, DimLine right, DimLine joined, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
         double gapMm = UnitManager.FootToWholeMm(Math.Abs(pair.ItemPerpOffset - pair.Frame.PerpOffset));
-        double rooms = DimLineScore.RoomsShare(left.Rooms.Count > 0, right.Rooms.Count > 0, SharesRoom(left, right));
-        double between = DimLineScore.BetweenShare(RoomHoleGridReach.WallBetweenCoverage(pair.Frame.Span, pair.ItemSpan, walls));
-        double shift = DimLineScore.ShiftShare(left.ShiftOpposes(right));
-        return joined with { Score = joined.Score!.Value.WithPair(gapMm, rooms, between, shift) };
+        double rooms = DimPairScore.RoomsShare(left.Rooms.Count > 0, right.Rooms.Count > 0, SharesRoom(left, right));
+        double between = DimPairScore.BetweenShare(RoomHoleGridReach.WallBetweenCoverage(pair.Frame.Span, pair.ItemSpan, walls));
+        double shift = DimPairScore.ShiftShare(left.ShiftOpposes(right));
+        return DimPairScore.Of(gapMm, rooms, between, shift, UnitManager.FootToWholeMm(joined.Length));
     }
 
-    // Line — склейка со своими замерами. Decision — тот же счёт плюс близость и помещения пары, только для выбора и лога.
+    // Line — склейка со своими замерами и счётом линии. Pair — счёт пары, только для выбора и лога. Total — счёт склейки.
     // Reach — сколько ещё соседей головы эта склейка возьмёт.
-    private readonly record struct JoinOption(int Partner, DimLine Line, string Kind, int Reach, DimLineScore Decision, string? Oppose = null);
+    private readonly record struct JoinOption(int Partner, DimLine Line, string Kind, int Reach, DimPairScore Pair, string? Oppose = null)
+    {
+        public double Total => Line.Score!.Value.Total + Pair.Total;
+    }
 
     // Больший охват, затем больший счёт; равенство — раньше найденный. Охват пишется в options для лога.
     private static JoinOption? Best(
@@ -260,7 +264,7 @@ internal static class RoomLineMerger
             options[i] = option;
             if (best is not JoinOption have
                 || option.Reach > have.Reach
-                || (option.Reach == have.Reach && option.Decision.Total > have.Decision.Total))
+                || (option.Reach == have.Reach && option.Total > have.Total))
             {
                 best = option;
             }
@@ -301,7 +305,7 @@ internal static class RoomLineMerger
             .Where(option => option.Partner != partner)
             .Select(option => "#" + lines[option.Partner].TraceId + " " + option.Kind
                 + (option.Oppose is { Length: > 0 } opp ? " oppose=" + opp : string.Empty)
-                + " reach " + option.Reach + " score " + DimLineScore.Format(option.Decision.Total))];
+                + " reach " + option.Reach + " score " + DimLineScore.Format(option.Total))];
         return alternatives.Length == 0 ? string.Empty : " | alt " + string.Join(", ", alternatives);
     }
 
@@ -597,7 +601,7 @@ internal static class RoomLineMerger
             return null;
         }
 
-        // Новая линия берёт нормаль оси этапа (у встречных — проигравшего). Ось, которую дала стена или AxisOnLine, строится в нормали рамы; переворачиваем, позиция та же.
+        // Новая линия берёт нормаль оси этапа (у встречных — проигравшего). Ось, которую дала стена или AxisOnLine, строится в нормали рамы: переворачиваем, позиция та же.
         RoomLineCornerJoin.AxisSpan axis = chosen.ShiftNormal.DotProduct(preferred.ShiftNormal) < 0 ? chosen.Reversed : chosen;
 
         DimLine source = pair.Frame.Weight >= pair.Item.Weight ? pair.Frame : pair.Item;

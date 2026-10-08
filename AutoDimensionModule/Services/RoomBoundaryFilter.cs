@@ -148,7 +148,8 @@ internal static class RoomBoundaryFilter
     private static int JudgeSmall(DimLine line, DimLine sibling)
     {
         DimLineJournal.Note(DimLineStyles.SmallRoom, DimLineScore.Trace(
-            sibling.TraceId, line.TraceId, "small-room", sibling.Score!.Value, line.Score!.Value));
+            sibling.TraceId, line.TraceId, "small-room", sibling.Score!.Value, line.Score!.Value,
+            UnitManager.FootToWholeMm(sibling.Length), UnitManager.FootToWholeMm(line.Length)));
         return RoomLineMerger.SmallCompare(line, sibling);
     }
 
@@ -192,7 +193,8 @@ internal static class RoomBoundaryFilter
     private static int Judge(DimLine line, DimLine sibling)
     {
         DimLineJournal.Note(DimLineStyles.Winner, DimLineScore.Trace(
-            sibling.TraceId, line.TraceId, "winner", sibling.Score!.Value, line.Score!.Value));
+            sibling.TraceId, line.TraceId, "winner", sibling.Score!.Value, line.Score!.Value,
+            UnitManager.FootToWholeMm(sibling.Length), UnitManager.FootToWholeMm(line.Length)));
         return DimLineScore.Compare(sibling.Score!.Value, line.Score!.Value);
     }
 

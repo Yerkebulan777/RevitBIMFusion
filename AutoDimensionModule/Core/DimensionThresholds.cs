@@ -164,7 +164,7 @@ internal static class DimensionThresholds
 
     // Выбор победителя: |разность сумм DimLineScore| меньше порога — ничья, остаются обе. В логе tie.
     public static double DimLineScoreTieShare { get; set; } = 0.05;
-    // 10: общий счёт склейки (DimLineScore пары, сумма до 10) меньше порога — пары нет. Ровно порог берётся. 09 счёт не режет.
+    // 10: счёт склейки (DimLineScore склейки + DimPairScore пары, сумма до 11) меньше порога — пары нет. Ровно порог берётся. 09 счёт не режет.
     public static double MergeMinScore { get; set; } = 5;
     // 09: |Δperp| коллинеарной склейки, нормали сдвига не в одну сторону. Ровно порог берётся. Вес и общее помещение не расширяют.
     public static double CollinearMergePerpMm { get; set; } = 300.0;
