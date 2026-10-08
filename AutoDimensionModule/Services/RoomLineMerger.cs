@@ -592,10 +592,13 @@ internal static class RoomLineMerger
             ? pair.LoserAxis().Span
             : pair.SpanAt(pair.AxisPerp);
         (RoomLineCornerJoin.AxisSpan? walled, _, _) = WallRuledAxis(pair, preferred, walls, own ?? NoOwnWalls, allowShift: true);
-        if (walled is not RoomLineCornerJoin.AxisSpan axis)
+        if (walled is not RoomLineCornerJoin.AxisSpan chosen)
         {
             return null;
         }
+
+        // Новая линия берёт нормаль оси этапа (у встречных — проигравшего). Ось, которую дала стена или AxisOnLine, строится в нормали рамы; переворачиваем, позиция та же.
+        RoomLineCornerJoin.AxisSpan axis = chosen.ShiftNormal.DotProduct(preferred.ShiftNormal) < 0 ? chosen.Reversed : chosen;
 
         DimLine source = pair.Frame.Weight >= pair.Item.Weight ? pair.Frame : pair.Item;
         DimLine merged = Measured(Build(pair, axis) with

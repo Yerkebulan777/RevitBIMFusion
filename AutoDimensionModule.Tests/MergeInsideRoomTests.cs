@@ -200,6 +200,22 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset));
     }
 
+    // Шаг 07, встречные: новая линия берёт нормаль проигравшего (здесь вторая, по TraceId). Ось, которую дала стена, строится в нормали рамы,
+    // и её надо перевернуть: иначе линия смотрит на победителя.
+    [Fact]
+    public void OpposedInsideRoomMergeKeepsLoserNormal()
+    {
+        DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
+        DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: -260, normalY: -1);
+        RoomHoleGridReach.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
+
+        List<DimLine> merged = RoomLineMerger.MergeInsideRoom([first, second], [nearWall], 1000, 500, opposeHalfPerp: true);
+
+        DimLine line = Assert.Single(merged);
+        Assert.True(line.ShiftNormal.Y < 0);
+        Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset * line.ShiftNormal.Y));
+    }
+
     // Шаг 06: стена между линиями, которая покрывает больше половины одной из них, — пары нет, как у 09 и 10.
     [Theory]
     [InlineData(500, 1)]
