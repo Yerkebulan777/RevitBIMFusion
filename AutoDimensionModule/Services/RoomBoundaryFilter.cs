@@ -41,9 +41,9 @@ internal static class RoomBoundaryFilter
     // Большая площадь — линии без изменений. Пара — только встречные по нормали сдвига, концы совпадают
     // в пределах CollinearGapMm; порога поперёк нет (3120×875: линии на 875 стоят в 2370 мм). Счёт — как у выбора победителя.
     // Проверки своих стен (OwnWallMaxMm), в отличие от 12, нет: оси ещё до дотягивания концов.
-    // Победитель забирает помещения и Id проигравшего, получает перпендикулярные стены дотягивания (reach),
-    // затем в BoundaryElementId остаются только перпендикулярные стены линии. Вес при этом липкий: WithBoundaryWeight только повышает его по принятым Id,
-    // а снятые параллельные Id (они часто и задают вес) его не понижают.
+    // Победитель забирает помещения и Id проигравшего. Каждая оставшаяся линия малого помещения, с парой или без,
+    // получает перпендикулярные стены дотягивания (reach), затем в BoundaryElementId остаются только перпендикулярные стены линии.
+    // Вес при этом липкий: WithBoundaryWeight только повышает его по принятым Id, а снятые параллельные Id (они часто и задают вес) его не понижают.
     public static List<DimLine> DropSmallOpposite(
         IReadOnlyList<DimLine> lines,
         View view,
@@ -68,68 +68,60 @@ internal static class RoomBoundaryFilter
         string areaM2 = maxM2.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
         DimLineJournal.Note(DimLineStyles.SmallWinner, "small-room " + string.Join(",", roomIds) + " " + areaM2 + "м²");
 
-        if (lines.Count < 2)
-        {
-            return [.. lines];
-        }
-
         LineFacts[] facts = [.. lines.Select(line => new LineFacts(line.WithFresh(view, references, walls.GapWalls, walls.Own)))];
         var drop = new bool[facts.Length];
         OppositePass.Run(
             facts.Length,
-            lineIndex => Others(lineIndex, facts.Length),
+            lineIndex => [.. Enumerable.Range(0, facts.Length).Where(other => other != lineIndex)],
             (lineIndex, siblingIndex) => IsSmallPair(facts[lineIndex].Line, facts[siblingIndex].Line),
             (lineIndex, siblingIndex) => JudgeSmall(facts[lineIndex].Line, facts[siblingIndex].Line),
-            TakeSmall,
+            (winner, loser) => facts[winner].Line = ToPerpendicularOnly(Absorb(facts[winner].Line, facts[loser].Line)),
             drop);
-        return Kept(facts, drop);
+        // Линия без пары (одна, вложенная короткая, ничья) иначе осталась бы со своей параллельной стеной.
+        return [.. Kept(facts, drop).Select(line => line.PerpendicularOnly ? line : ToPerpendicularOnly(line))];
 
-        void TakeSmall(int winner, int loser)
+        DimLine ToPerpendicularOnly(DimLine line)
         {
-            DimLine taken = Absorb(facts[winner].Line, facts[loser].Line);
             // Перпендикулярные стены, до которых дотянулось бы 08: у линии после снятия параллельных иначе нет Id.
-            taken = taken.WithAdopted(
-                RoomLineReach.Hosts(taken, walls.ExtendAxes).Select(ElementIdHelper.Create),
+            DimLine reached = line.WithAdopted(
+                RoomLineReach.Hosts(line, walls.ExtendAxes).Select(ElementIdHelper.Create),
                 "reach");
-            DimLine filtered = KeepOnlyPerpendicular(taken, walls.ById);
-            if (!ReferenceEquals(filtered, taken))
+            DimLine filtered = KeepOnlyPerpendicular(reached, walls.ById);
+            if (!ReferenceEquals(filtered, reached))
             {
                 DimLineJournal.Note(DimLineStyles.SmallWinner, "#" + filtered.TraceId + " perp "
                     + string.Join(",", filtered.BoundaryElementIds.Select(ElementIdHelper.GetRaw).OrderBy(static id => id)));
             }
 
-            facts[winner].Line = (filtered with { PerpendicularOnly = true }).WithFresh(view, references, walls.GapWalls, walls.Own);
+            return (filtered with { PerpendicularOnly = true }).WithFresh(view, references, walls.GapWalls, walls.Own);
         }
     }
 
-    private static List<int> Others(int lineIndex, int count)
-    {
-        var others = new List<int>(count - 1);
-        for (int other = 0; other < count; other++)
-        {
-            if (other != lineIndex)
-            {
-                others.Add(other);
-            }
-        }
-
-        return others;
-    }
-
-    // Только встречные по нормали сдвига, примерно одинаковые: каждый конец не дальше CollinearGapMm от конца соседки.
+    // Только встречные по нормали сдвига, перекрытые вдоль и примерно одинаковые: каждый конец не дальше CollinearGapMm от конца соседки.
     // Поперёк порога нет: помещение малое, встречные линии — его противоположные стены.
     private static bool IsSmallPair(DimLine line, DimLine sibling)
     {
-        if (!line.ShiftOpposes(sibling) || !VectorHelper.IsParallel(line.Direction, sibling.Direction))
+        if (!line.ShiftOpposes(sibling) || !VectorHelper.IsParallel(line.Direction, sibling.Direction) || !IsFacing(line, sibling))
         {
             return false;
         }
 
+        // Каждая покрывает другую с выступом торца ≤ порога: концы совпадают в пределах CollinearGapMm, перекрытие есть.
         RoomLineMerger.MergeFrame pair = RoomLineMerger.MergeFrame.Of(line, sibling);
-        double gapMm = DimensionThresholds.CollinearGapMm;
-        return UnitManager.WholeMmWithin(pair.Frame.AlongMin, pair.ItemAlongMin, gapMm)
-            && UnitManager.WholeMmWithin(pair.Frame.AlongMax, pair.ItemAlongMax, gapMm);
+        return RoomHoleGridReach.CoversShortLine(
+                pair.Frame.AlongMin, pair.Frame.AlongMax, pair.ItemAlongMin, pair.ItemAlongMax, DimensionThresholds.CollinearGapMm)
+            && RoomHoleGridReach.CoversShortLine(
+                pair.ItemAlongMin, pair.ItemAlongMax, pair.Frame.AlongMin, pair.Frame.AlongMax, DimensionThresholds.CollinearGapMm);
     }
+
+    // Нормали сдвига смотрят друг на друга: соседка впереди по нормали линии. Меряем по хордам, до сдвига 06:
+    // в узком помещении сдвинутые линии уже прошли друг за друга (875 мм: 24925 и 24800). Две стороны короба — спиной, не пара.
+    private static bool IsFacing(DimLine line, DimLine sibling)
+        => BasePerp(sibling, line.ShiftNormal) > BasePerp(line, line.ShiftNormal);
+
+    // Положение вдоль normal: середины Finish-хорд. Хорды есть у каждой линии помещения, нет только у периметра — он сюда не приходит.
+    private static double BasePerp(DimLine line, XYZ normal)
+        => line.Chords.Average(chord => (chord.GetEndPoint(0) + chord.GetEndPoint(1)).DotProduct(normal) / 2.0);
 
     private static int JudgeSmall(DimLine line, DimLine sibling)
     {
@@ -138,13 +130,14 @@ internal static class RoomBoundaryFilter
         return DimLineScore.Compare(sibling.Score!.Value, line.Score!.Value);
     }
 
-    // Победитель забирает помещения, Id и свидетелей проигравшего. Счёт и вес пересчитывает вызывающий.
+    // Победитель забирает помещения, Id, свидетелей и снятые Id проигравшего. Счёт и вес пересчитывает вызывающий.
     private static DimLine Absorb(DimLine won, DimLine lost)
     {
         DimLine taken = won with
         {
             Rooms = DimLine.UnionRooms(won, lost),
             DimensionElementIds = DimLine.UnionDimensionElementIds([won, lost]),
+            StrippedIds = [.. won.StrippedIds.Union(lost.StrippedIds)],
         };
         taken = taken.WithAdopted(
             lost.BoundaryElementIds,

@@ -177,13 +177,21 @@ internal sealed record DimLine(
     // axesOf — оси стены по Id (у Г-образной их несколько); тот же допуск, что у шага 07: хватает одной перпендикулярной.
     // Параллельная и косая стена снимаются, снятые Id пишутся в StrippedIds. Нет осей (колонна, дуга,
     // элемент не из снимка вида) — Id остаётся.
-    internal DimLine WithPerpendicularWallsOnly(Func<long, IEnumerable<XYZ>> axesOf)
+    internal DimLine WithPerpendicularWallsOnly(Func<long, XYZ[]> axesOf)
+        => KeepBoundaryIds(raw => IsPerpendicularOrAxisless(axesOf(raw)));
+
+    // PerpendicularOnly-линия по осям стен вида (own): то же снятие, что в Attach. Обычная линия — без изменений.
+    internal DimLine WithoutParallelWalls(ILookup<long, RoomHoleGridReach.Axis> own)
+        => PerpendicularOnly ? WithPerpendicularWallsOnly(raw => StraightAxes(own[raw])) : this;
+
+    private bool IsPerpendicularOrAxisless(XYZ[] axes)
+        => axes.Length == 0 || axes.Any(axis => SegmentMergePredicate.ArePerpendicular(Direction, axis));
+
+    // Дуга тесселируется в непараллельные оси: как в Attach (там у дуги нет LocationCurve-линии), оси у неё нет, Id остаётся.
+    private static XYZ[] StraightAxes(IEnumerable<RoomHoleGridReach.Axis> axes)
     {
-        return KeepBoundaryIds(raw =>
-        {
-            XYZ[] axes = [.. axesOf(raw)];
-            return axes.Length == 0 || axes.Any(axis => SegmentMergePredicate.ArePerpendicular(Direction, axis));
-        });
+        XYZ[] directions = [.. axes.Select(static axis => axis.Direction)];
+        return directions.All(direction => VectorHelper.IsParallel(directions[0], direction)) ? directions : [];
     }
 
     // Свои и уже принятые Id не дописываются.
@@ -251,9 +259,7 @@ internal sealed record DimLine(
         ILookup<long, RoomHoleGridReach.Axis> own)
     {
         // Параллельную стену, принятую после шага 07, снимаем до счёта: он видит те же Id, что дойдут до размера.
-        DimLine clean = PerpendicularOnly
-            ? WithPerpendicularWallsOnly(raw => own[raw].Select(static axis => axis.Direction))
-            : this;
+        DimLine clean = WithoutParallelWalls(own);
         return references.Scored(clean.WithBoundaryWeight(view).WithWallAxisGap(walls).WithOwnWallMean(own));
     }
 

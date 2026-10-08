@@ -158,7 +158,8 @@ internal static class DimensionPlacement
             DimensionPlacementRequest request = batch.Requests[candidate.RequestIndex];
             var miss = new Dictionary<long, string>();
             List<PlanLineDimensioner.PickedFace> faces = PlanLineDimensioner.CollectReferences(view, request.Line, request.Ids, cache, miss);
-            if (faces.Count < 2 && request.Source.StrippedIds.Count > 0)
+            // Снятые Id — только у PerpendicularOnly: после склейки с обычной линией (10–12) пометки нет, чужие снятые Id не берём.
+            if (faces.Count < 2 && request.Source.PerpendicularOnly && request.Source.StrippedIds.Count > 0)
             {
                 // Только перпендикулярные стены не дали двух граней (проём на конце): размер лучше торцов параллельной стены, чем никакого.
                 long[] withParallel = [.. request.Ids.Union(request.Source.StrippedIds)];

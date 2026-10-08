@@ -58,8 +58,8 @@ internal static class RoomBoundaryPipeline
 
                     return Apply(step.Step, lines, perimeter, ownWalls, holeTargets, references, view);
                 });
-            lines = Weigh(lines, view, ownLookup);
-            perimeter = Weigh(perimeter, view, ownLookup);
+            lines = StripParallelAndWeigh(lines, view, ownLookup);
+            perimeter = StripParallelAndWeigh(perimeter, view, ownLookup);
             DimLineJournal.Snap(DimLineStyles.Of(step.Step), lines, perimeter);
         }
 
@@ -70,10 +70,8 @@ internal static class RoomBoundaryPipeline
     }
 
     // Дописанные Id: вес и, у победителя малого помещения (07), снятие параллельных стен, которые вернула склейка.
-    private static List<DimLine> Weigh(List<DimLine> lines, View view, ILookup<long, RoomHoleGridReach.Axis> own)
-        => [.. lines.Select(line => (line.PerpendicularOnly
-            ? line.WithPerpendicularWallsOnly(raw => own[raw].Select(static axis => axis.Direction))
-            : line).WithBoundaryWeight(view))];
+    private static List<DimLine> StripParallelAndWeigh(List<DimLine> lines, View view, ILookup<long, RoomHoleGridReach.Axis> own)
+        => [.. lines.Select(line => line.WithoutParallelWalls(own).WithBoundaryWeight(view))];
 
     // 10, 11 и 12 кладут периметр в тот же список. Дотягивание (08) — шаг комнаты, до плана.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) Apply(

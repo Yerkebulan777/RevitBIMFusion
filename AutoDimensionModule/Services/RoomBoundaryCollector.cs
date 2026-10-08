@@ -27,16 +27,15 @@ internal static class RoomBoundaryCollector
         public readonly RoomHoleGridReach.HoleTargets HoleTargets = holeTargets;
         public readonly IReadOnlyList<RoomHoleGridReach.Axis> WallAxes = wallAxes;
         public readonly DimensionReferenceCounter References = references;
+        public readonly List<DimLine> Chords = new(100);
+        public readonly List<DimLine> Finish = new(100);
+        public readonly Dictionary<DimStep, List<DimLine>> ByStep = [];
+        public readonly List<DimLine> Result = new(100);
 
         // Для шага 07: оси стен одни на прогон, строятся при первом малом помещении.
         private RoomBoundaryFilter.SmallRoomWalls? _smallWalls;
 
         public RoomBoundaryFilter.SmallRoomWalls SmallWalls => _smallWalls ??= new(WallAxes, HoleTargets.Walls);
-
-        public readonly List<DimLine> Chords = new(100);
-        public readonly List<DimLine> Finish = new(100);
-        public readonly Dictionary<DimStep, List<DimLine>> ByStep = [];
-        public readonly List<DimLine> Result = new(100);
     }
 
     public static List<Room> GetRoomsOnLevel(ViewPlan view)

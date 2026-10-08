@@ -745,6 +745,7 @@ internal static class RoomLineMerger
             Adopted = adopted,
             WeightShare = (ShareOf(frame) + ShareOf(item)) / 2,
             PerpendicularOnly = frame.PerpendicularOnly && item.PerpendicularOnly,
+            StrippedIds = [.. frame.StrippedIds.Union(item.StrippedIds)],
         };
     }
 
