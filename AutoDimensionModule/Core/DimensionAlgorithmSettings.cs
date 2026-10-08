@@ -258,7 +258,7 @@ internal sealed class DimensionAlgorithmSettings
         foreach (XElement layer in element.Elements("Layer"))
         {
             string raw = (string?)layer.Attribute("Name") ?? string.Empty;
-            if (Enum.TryParse(raw, out DimStep step) && settings.Shown.ContainsKey(step))
+            if (TryParseStep(raw, out DimStep step) && settings.Shown.ContainsKey(step))
             {
                 settings.Shown[step] = !string.Equals((string?)layer.Attribute("Value"), "false", StringComparison.OrdinalIgnoreCase);
             }
@@ -313,7 +313,7 @@ internal sealed class DimensionAlgorithmSettings
         foreach (XElement stepElement in element.Elements("Step"))
         {
             string name = (string?)stepElement.Attribute("Name") ?? string.Empty;
-            if (Enum.TryParse(name, out DimStep step)
+            if (TryParseStep(name, out DimStep step)
                 && DimensionSettingsCatalog.IsMovable(step)
                 && read.All(state => state.Step != step))
             {
@@ -331,7 +331,7 @@ internal sealed class DimensionAlgorithmSettings
             }
 
             // Сразу после своего предшественника по умолчанию (он уже есть: порядок идёт слева направо), у первого — в начало.
-            // Так SmallWinner не уходит за Extend, а в переставленном порядке новый шаг остаётся рядом с соседом.
+            // Так SmallRoom не уходит за Extend, а в переставленном порядке новый шаг остаётся рядом с соседом.
             int at = i == 0 ? 0 : read.FindIndex(state => state.Step == order[i - 1]) + 1;
             read.Insert(at, new DimStepState(step, Enabled: true));
         }
@@ -345,4 +345,22 @@ internal sealed class DimensionAlgorithmSettings
 
     private static bool StepEnabled(XElement step)
         => !string.Equals((string?)step.Attribute("Enabled"), "false", StringComparison.OrdinalIgnoreCase);
+
+    // Старое имя шага 07 в XML — SmallWinner.
+    private static bool TryParseStep(string name, out DimStep step)
+    {
+        if (Enum.TryParse(name, out step))
+        {
+            return true;
+        }
+
+        if (string.Equals(name, "SmallWinner", StringComparison.Ordinal))
+        {
+            step = DimStep.SmallRoom;
+            return true;
+        }
+
+        step = default;
+        return false;
+    }
 }

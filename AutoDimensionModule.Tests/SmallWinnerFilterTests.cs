@@ -124,13 +124,14 @@ public sealed class SmallWinnerFilterTests
         Assert.DoesNotContain(DimLineJournal.Lines, static line => line.Contains("small-winner", StringComparison.Ordinal));
     }
 
+    // Нормаль сдвига не важна: параллельные с совпадающими концами — пара.
     [Fact]
-    public void SameShiftNormalsKeepBoth()
+    public void SameShiftNormalsStillPairs()
     {
         DimLine loser = Line(LoserTrace, yMm: 0, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.Auxiliary, [LoserHost], SmallIsoFtSq);
         DimLine winner = Line(WinnerTrace, yMm: 1000, normalY: -1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
 
-        Assert.Equal(2, SmallRoom(loser, winner).Count);
+        Assert.Equal(WinnerTrace, Assert.Single(SmallRoom(loser, winner)).TraceId);
     }
 
     // Порога поперёк нет: встречные линии вытянутого малого помещения (3120×875) — тоже пара.
@@ -198,17 +199,17 @@ public sealed class SmallWinnerFilterTests
         Assert.Equal(WinnerTrace, Assert.Single(SmallRoom(loser, winner)).TraceId);
     }
 
-    // Нормали сдвига спиной (две стороны короба): соседка позади по нормали, не пара.
+    // Нормали сдвига спиной тоже пара: важна параллельность, не направление сдвига.
     [Fact]
-    public void BackToBackKeepsBoth()
+    public void BackToBackStillPairs()
     {
         DimLine below = Line(LoserTrace, yMm: 0, normalY: -1, along0: 500, along1: 3500, BoundaryWeight.Auxiliary, [LoserHost], SmallIsoFtSq);
         DimLine above = Line(WinnerTrace, yMm: 1000, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost], SmallIsoFtSq);
 
-        Assert.Equal(2, SmallRoom(below, above).Count);
+        Assert.Equal(WinnerTrace, Assert.Single(SmallRoom(below, above)).TraceId);
     }
 
-    // Узкое помещение 875 мм: после сдвига 06 линии прошли друг за друга, но хорды (стены) смотрят друг на друга — пара.
+    // Узкое помещение 875 мм: после сдвига 06 линии прошли друг за друга — всё равно пара (нормаль не важна).
     [Fact]
     public void CrossedAfterShiftPairsByChords()
     {

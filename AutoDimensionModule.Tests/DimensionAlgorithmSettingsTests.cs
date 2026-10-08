@@ -12,12 +12,12 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     public void Dispose() => _temp.Dispose();
 
     [Fact]
-    public void DefaultOrderRunsOffsetThenSmallWinnerThenExtendThenFaces()
+    public void DefaultOrderRunsOffsetThenSmallRoomThenExtendThenFaces()
     {
         DimStep[] steps = [.. DimensionAlgorithmSettings.CreateDefault().Steps.Select(static state => state.Step)];
 
-        Assert.Equal(Array.IndexOf(steps, DimStep.Offset) + 1, Array.IndexOf(steps, DimStep.SmallWinner));
-        Assert.Equal(Array.IndexOf(steps, DimStep.SmallWinner) + 1, Array.IndexOf(steps, DimStep.Extend));
+        Assert.Equal(Array.IndexOf(steps, DimStep.Offset) + 1, Array.IndexOf(steps, DimStep.SmallRoom));
+        Assert.Equal(Array.IndexOf(steps, DimStep.SmallRoom) + 1, Array.IndexOf(steps, DimStep.Extend));
         Assert.Equal(Array.IndexOf(steps, DimStep.Extend) + 1, Array.IndexOf(steps, DimStep.Faces));
         Assert.Equal(Array.IndexOf(steps, DimStep.Faces) + 1, Array.IndexOf(steps, DimStep.LongMerge));
         Assert.Equal(Array.IndexOf(steps, DimStep.LongMerge) + 1, Array.IndexOf(steps, DimStep.CrossMerge));
@@ -141,7 +141,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
 
-        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.SmallWinner, DimStep.Extend, DimStep.Faces, DimStep.LongMerge, DimStep.CrossMerge, DimStep.Winner];
+        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.SmallRoom, DimStep.Extend, DimStep.Faces, DimStep.LongMerge, DimStep.CrossMerge, DimStep.Winner];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.True(loaded.Steps.Single(static state => state.Step == DimStep.Winner).Enabled);
         Assert.Equal(12.5, loaded.Values[nameof(DimensionThresholds.PerimeterOffsetMm)]);
@@ -172,9 +172,40 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.SmallWinner, DimStep.Extend, DimStep.Faces, DimStep.LongMerge, DimStep.CrossMerge, DimStep.Winner];
+        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.SmallRoom, DimStep.Extend, DimStep.Faces, DimStep.LongMerge, DimStep.CrossMerge, DimStep.Winner];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Extend).Enabled);
+    }
+
+    // Старое имя шага 07 в XML читается как SmallRoom.
+    [Fact]
+    public void LoadMapsLegacySmallWinnerStepName()
+    {
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Steps>
+                <Step Name="Weight"/>
+                <Step Name="RoomMerge"/>
+                <Step Name="Offset"/>
+                <Step Name="SmallWinner" Enabled="false"/>
+                <Step Name="Extend"/>
+                <Step Name="Faces"/>
+                <Step Name="LongMerge"/>
+                <Step Name="CrossMerge"/>
+                <Step Name="Winner"/>
+              </Steps>
+              <Shown>
+                <Layer Name="SmallWinner" Value="true"/>
+              </Shown>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+
+        Assert.Contains(loaded.Steps, static state => state.Step == DimStep.SmallRoom && !state.Enabled);
+        Assert.DoesNotContain(loaded.Steps, static state => state.Step.ToString() == "SmallWinner");
+        Assert.True(loaded.Shown[DimStep.SmallRoom]);
     }
 
     [Fact]

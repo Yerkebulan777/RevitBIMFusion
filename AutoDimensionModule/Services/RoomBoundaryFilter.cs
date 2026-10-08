@@ -40,7 +40,7 @@ internal static class RoomBoundaryFilter
     // Проход в малом помещении, до дотягивания концов. Комната одна: её линии уже отобраны вызывающим.
     // > KeepIdsMax — без изменений. ≤ MaxArea — полный: середина, reach, только перпендикулярные Id.
     // MaxArea < площадь ≤ KeepIdsMax — победитель и середина, параллельные Id остаются.
-    // Пара — только встречные по нормали сдвига, концы в CollinearGapMm; порога поперёк нет.
+    // Пара — параллельные, концы в CollinearGapMm; нормаль сдвига и порог поперёк не важны.
     // Своих стен (OwnWallMaxMm) нет: оси ещё до дотягивания. Вес липкий.
     public static List<DimLine> DropSmallOpposite(
         IReadOnlyList<DimLine> lines,
@@ -65,7 +65,7 @@ internal static class RoomBoundaryFilter
             .Distinct()
             .OrderBy(static id => id)];
         string areaM2 = maxM2.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-        DimLineJournal.Note(DimLineStyles.SmallWinner, "small-room " + string.Join(",", roomIds) + " " + areaM2 + "м²");
+        DimLineJournal.Note(DimLineStyles.SmallRoom, "small-room " + string.Join(",", roomIds) + " " + areaM2 + "м²");
 
         LineFacts[] facts = [.. lines.Select(line => new LineFacts(line.WithFresh(view, references, walls.GapWalls, walls.Own)))];
         var drop = new bool[facts.Length];
@@ -95,7 +95,7 @@ internal static class RoomBoundaryFilter
             DimLine filtered = KeepOnlyPerpendicular(reached, walls.ById);
             if (!ReferenceEquals(filtered, reached))
             {
-                DimLineJournal.Note(DimLineStyles.SmallWinner, "#" + filtered.TraceId + " perp "
+                DimLineJournal.Note(DimLineStyles.SmallRoom, "#" + filtered.TraceId + " perp "
                     + string.Join(",", filtered.BoundaryElementIds.Select(ElementIdHelper.GetRaw).OrderBy(static id => id)));
             }
 
@@ -103,16 +103,15 @@ internal static class RoomBoundaryFilter
         }
     }
 
-    // Только встречные по нормали сдвига, перекрытые вдоль и примерно одинаковые: каждый конец не дальше CollinearGapMm от конца соседки.
-    // Поперёк порога нет: помещение малое, встречные линии — его противоположные стены.
+    // Параллельны и примерно одинаковой длины: каждый конец не дальше CollinearGapMm от конца соседки.
+    // Нормаль сдвига не важна. Поперёк порога нет.
     private static bool IsSmallPair(DimLine line, DimLine sibling)
     {
-        if (!line.ShiftOpposes(sibling) || !VectorHelper.IsParallel(line.Direction, sibling.Direction) || !IsFacing(line, sibling))
+        if (!VectorHelper.IsParallel(line.Direction, sibling.Direction))
         {
             return false;
         }
 
-        // Каждая покрывает другую с выступом торца ≤ порога: концы совпадают в пределах CollinearGapMm, перекрытие есть.
         RoomLineMerger.MergeFrame pair = RoomLineMerger.MergeFrame.Of(line, sibling);
         return RoomHoleGridReach.CoversShortLine(
                 pair.Frame.AlongMin, pair.Frame.AlongMax, pair.ItemAlongMin, pair.ItemAlongMax, DimensionThresholds.CollinearGapMm)
@@ -120,18 +119,9 @@ internal static class RoomBoundaryFilter
                 pair.ItemAlongMin, pair.ItemAlongMax, pair.Frame.AlongMin, pair.Frame.AlongMax, DimensionThresholds.CollinearGapMm);
     }
 
-    // Нормали сдвига смотрят друг на друга: соседка впереди по нормали линии. Меряем по хордам, до сдвига 06:
-    // в узком помещении сдвинутые линии уже прошли друг за друга (875 мм: 24925 и 24800). Две стороны короба — спиной, не пара.
-    private static bool IsFacing(DimLine line, DimLine sibling)
-        => BasePerp(sibling, line.ShiftNormal) > BasePerp(line, line.ShiftNormal);
-
-    // Положение вдоль normal: середины Finish-хорд. Хорды есть у каждой линии помещения, нет только у периметра — он сюда не приходит.
-    private static double BasePerp(DimLine line, XYZ normal)
-        => line.Chords.Average(chord => (chord.GetEndPoint(0) + chord.GetEndPoint(1)).DotProduct(normal) / 2.0);
-
     private static int JudgeSmall(DimLine line, DimLine sibling)
     {
-        DimLineJournal.Note(DimLineStyles.SmallWinner, DimLineScore.Trace(
+        DimLineJournal.Note(DimLineStyles.SmallRoom, DimLineScore.Trace(
             sibling.TraceId, line.TraceId, "small-winner", sibling.Score!.Value, line.Score!.Value));
         return DimLineScore.Compare(sibling.Score!.Value, line.Score!.Value);
     }

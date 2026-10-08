@@ -19,7 +19,7 @@ namespace AutoDimensionModule.Core
 
         internal const string Winner = "12 DIM Winner";
 
-        internal const string SmallWinner = "07 DIM SmallWinner";
+        internal const string SmallRoom = "07 DIM SmallRoom";
     }
 
     internal static class DimLineJournal

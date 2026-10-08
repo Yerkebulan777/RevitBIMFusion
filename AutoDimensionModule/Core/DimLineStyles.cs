@@ -13,7 +13,7 @@ public static class DimLineStyles
     public const string Weight = "04 DIM Weight";
     public const string RoomMerge = "05 DIM RoomMerge";
     public const string Offset = "06 DIM Offset";
-    public const string SmallWinner = "07 DIM SmallWinner";
+    public const string SmallRoom = "07 DIM SmallRoom";
     public const string Extend = "08 DIM Extend";
     public const string Faces = "09 DIM Faces";
     public const string LongMerge = "10 DIM LongMerge";
@@ -30,7 +30,7 @@ public static class DimLineStyles
         Weight,
         RoomMerge,
         Offset,
-        SmallWinner,
+        SmallRoom,
         Extend,
         Faces,
         LongMerge,
@@ -98,6 +98,7 @@ public static class DimLineStyles
         "08 DIM Faces",
         "09 DIM LongMerge",
         "16 DIM SmallWinner",
+        "07 DIM SmallWinner",
     ];
 
     internal static readonly string[] Previous = [.. All, .. _former];
@@ -132,7 +133,7 @@ public static class DimLineStyles
             DimStep.Weight => Weight,
             DimStep.RoomMerge => RoomMerge,
             DimStep.Offset => Offset,
-            DimStep.SmallWinner => SmallWinner,
+            DimStep.SmallRoom => SmallRoom,
             DimStep.Faces => Faces,
             DimStep.LongMerge => LongMerge,
             DimStep.CrossMerge => CrossMerge,
@@ -158,7 +159,7 @@ public static class DimLineStyles
             DupRef => new Color(40, 90, 140),
             CrossMerge => new Color(190, 0, 120),
             Winner => new Color(140, 60, 20),
-            SmallWinner => new Color(70, 130, 180),
+            SmallRoom => new Color(70, 130, 180),
             Text => new Color(0, 255, 0),
             _ => new Color(200, 0, 0),
         };
