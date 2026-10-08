@@ -36,6 +36,7 @@ internal static class RoomBoundaryPipeline
                 [.. perimeterLines],
                 holeTargets,
                 wallAxes,
+                ownLookup,
                 references));
         List<DimLine> joinSources = lines;
 

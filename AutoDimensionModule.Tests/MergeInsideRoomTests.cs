@@ -186,6 +186,35 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset));
     }
 
+    // Шаг 06 (склейка в помещение): стеновые правила те же, что у 09 и 10 — пол 300 мм и сдвиг до 300 мм.
+    [Fact]
+    public void InsideRoomMergeShiftsAxisToFloorLikeLongMerge()
+    {
+        DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
+        DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 260, normalY: 1);
+        RoomHoleGridReach.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
+
+        List<DimLine> merged = RoomLineMerger.MergeInsideRoom([first, second], [nearWall], 1000, 500);
+
+        DimLine line = Assert.Single(merged);
+        Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset));
+    }
+
+    // Шаг 06: стена между линиями, которая покрывает больше половины одной из них, — пары нет, как у 09 и 10.
+    [Theory]
+    [InlineData(500, 1)]
+    [InlineData(600, 2)]
+    public void InsideRoomMergeBlocksPairWhenWallCoversMoreThanHalf(int wallLengthMm, int expectedCount)
+    {
+        DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 250, normalY: 1);
+        DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: -250, normalY: 1);
+        RoomHoleGridReach.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(wallLengthMm), 0, 1);
+
+        List<DimLine> merged = RoomLineMerger.MergeInsideRoom([first, second], [wall], 1000, 500);
+
+        Assert.Equal(expectedCount, merged.Count);
+    }
+
     // Линия на 400 мм (между полом и 500) и линия на 160 мм: склейка идёт по оси линии на 400, а не сдвигается до 300.
     [Fact]
     public void PairWithLineInBandMergesOnItsAxis()

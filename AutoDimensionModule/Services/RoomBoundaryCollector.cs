@@ -18,6 +18,7 @@ internal static class RoomBoundaryCollector
         DimStepState[] steps,
         RoomHoleGridReach.HoleTargets holeTargets,
         IReadOnlyList<RoomHoleGridReach.Axis> wallAxes,
+        ILookup<long, RoomHoleGridReach.Axis> ownLookup,
         DimensionReferenceCounter references)
     {
         public readonly ViewPlan View = view;
@@ -26,6 +27,7 @@ internal static class RoomBoundaryCollector
         public readonly DimStepState[] Steps = steps;
         public readonly RoomHoleGridReach.HoleTargets HoleTargets = holeTargets;
         public readonly IReadOnlyList<RoomHoleGridReach.Axis> WallAxes = wallAxes;
+        public readonly ILookup<long, RoomHoleGridReach.Axis> OwnLookup = ownLookup;
         public readonly DimensionReferenceCounter References = references;
         public readonly List<DimLine> Chords = new(100);
         public readonly List<DimLine> Finish = new(100);
@@ -70,6 +72,7 @@ internal static class RoomBoundaryCollector
         List<DimLine> perimeter,
         RoomHoleGridReach.HoleTargets holeTargets,
         IReadOnlyList<RoomHoleGridReach.Axis> wallAxes,
+        ILookup<long, RoomHoleGridReach.Axis> ownLookup,
         DimensionReferenceCounter references)
     {
         using SpatialElementBoundaryOptions boundaryOptions = new()
@@ -84,6 +87,7 @@ internal static class RoomBoundaryCollector
             steps,
             holeTargets,
             wallAxes,
+            ownLookup,
             references);
         foreach (DimStepState step in steps)
         {
@@ -118,7 +122,8 @@ internal static class RoomBoundaryCollector
                 lines,
                 state.HoleTargets.Walls,
                 DimensionThresholds.ContourCollinearPerpMm,
-                DimensionThresholds.ContourCollinearPerpMm),
+                DimensionThresholds.ContourCollinearPerpMm,
+                own: state.OwnLookup),
             DimStep.Offset => RoomOffsetLineBuilder.ApplyOffset(lines, state.HoleTargets.Walls),
             DimStep.SmallRoom => RoomBoundaryFilter.ApplySmallRoom(lines, state.View, state.References, state.SmallWalls),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы комнаты."),

@@ -567,6 +567,9 @@ internal static class RoomLineMerger
     }
 
     // Ось — крайняя по нормали сдвига; встречные (07) — ось проигравшего по счёту. Вес — меньший приоритет (большее значение). HostId и причина — у этой линии.
+    // Пустой набор своих стен: 06 их не передаёт, правило «свои стены» при этом не мешает.
+    private static readonly ILookup<long, RoomHoleGridReach.Axis> NoOwnWalls = Array.Empty<RoomHoleGridReach.Axis>().ToLookup(static wall => wall.HostId);
+
     private static DimLine? TryMergeInside(
         DimLine left,
         DimLine right,
@@ -584,21 +587,12 @@ internal static class RoomLineMerger
             return null;
         }
 
-        // Счёт читается только при встречных: в 05/06 его нет.
-        bool opposes = pair.Item.ShiftOpposes(pair.Frame);
-        double axisPerp;
-        RoomLineCornerJoin.AxisSpan axis;
-        if (opposes)
-        {
-            (axisPerp, axis) = pair.LoserAxis();
-        }
-        else
-        {
-            axisPerp = pair.AxisPerp;
-            axis = pair.SpanAt(axisPerp);
-        }
-
-        if (own is not null && OwnWallMiss(pair, axisPerp, own) is not null)
+        // Ось этапа: встречные — ось проигравшего, попутные — дальняя по нормали. Стеновые правила — те же, что у 09 и 10 (WallRuledAxis).
+        RoomLineCornerJoin.AxisSpan preferred = pair.Item.ShiftOpposes(pair.Frame)
+            ? pair.LoserAxis().Span
+            : pair.SpanAt(pair.AxisPerp);
+        (RoomLineCornerJoin.AxisSpan? walled, _, _) = WallRuledAxis(pair, preferred, walls, own ?? NoOwnWalls, allowShift: true);
+        if (walled is not RoomLineCornerJoin.AxisSpan axis)
         {
             return null;
         }
@@ -694,41 +688,16 @@ internal static class RoomLineMerger
         string kind,
         bool allowShift)
     {
-        // Стена между линиями, которая покрывает больше половины одной из них: пары нет при любой оси, в том числе на самой стене.
-        // Для коллинеарных пар тоже: правило «в любом случае».
-        if ((RoomHoleGridReach.WallBetween(pair.Frame.Span, pair.ItemSpan, walls)
-                ?? RoomHoleGridReach.WallBetween(pair.ItemSpan, pair.Frame.Span, walls)) is RoomHoleGridReach.Axis between)
-        {
-            return Join.Miss(WallBetweenText(between));
-        }
-
-        bool sameLine = pair.ParallelWithin(CollinearSameLineMm);
-        if (!sameLine && OwnWallMiss(pair, pair.AxisPerp, own) is string axisMiss)
-        {
-            return Join.Miss(axisMiss);
-        }
-
         // Стены у сдвинутых линий — в базисе рамы, до выбора стороны нормали: сторона на ответ не влияет.
-        RoomLineCornerJoin.AxisSpan axis = pair.SpanAt(pair.AxisPerp);
-        if (!sameLine && NearWallBlock(pair, axis, walls) is RoomHoleGridReach.ParallelWallBlock block)
+        (RoomLineCornerJoin.AxisSpan? walled, bool shifted, string why) = WallRuledAxis(pair, pair.SpanAt(pair.AxisPerp), walls, own, allowShift);
+        if (walled is not RoomLineCornerJoin.AxisSpan axis)
         {
-            // Выбранную ось держит стена — ось по одной из линий, сначала дальняя по нормали: на месте остаётся она, сдвигается вторая.
-            // Ни одна не подходит — сдвиг (ShiftFromWall), если он разрешён и линия пары ближе 500 мм.
-            string? shiftWhy = null;
-            if (AxisOnLine(pair, walls, own) is RoomLineCornerJoin.AxisSpan onLine)
-            {
-                axis = onLine;
-            }
-            else if (allowShift && ShiftFromWall(pair, block, walls, own, out shiftWhy) is RoomLineCornerJoin.AxisSpan shifted)
-            {
-                axis = shifted;
-                kind += " shift";
-            }
-            else
-            {
-                string text = NearWallText(block);
-                return Join.Miss(shiftWhy is null ? text : text + ", shift " + shiftWhy);
-            }
+            return Join.Miss(why);
+        }
+
+        if (shifted)
+        {
+            kind += " shift";
         }
 
         int wallGapMm = RoomHoleGridReach.AxisGapMm(axis, walls);
@@ -748,6 +717,56 @@ internal static class RoomLineMerger
         }
 
         return new Join(Build(pair, axis, oppose), kind, string.Empty, oppose);
+    }
+
+    // Стеновые правила одни для всех склеек (06, 07, 09, 10): стена между линиями, свои стены, пол 300 мм, ось на линии, сдвиг.
+    // preferred — ось этапа: для 09 и 10 — по нормали рамы, для 06 и 07 — ось проигравшего или середина. Возвращает ось (сдвинута ли) или причину отказа.
+    internal static (RoomLineCornerJoin.AxisSpan? Axis, bool Shifted, string Why) WallRuledAxis(
+        MergeFrame pair,
+        RoomLineCornerJoin.AxisSpan preferred,
+        IReadOnlyList<RoomHoleGridReach.Axis> walls,
+        ILookup<long, RoomHoleGridReach.Axis> own,
+        bool allowShift)
+    {
+        // Стена между линиями, которая покрывает больше половины одной из них: пары нет при любой оси, в том числе на самой стене.
+        // Для коллинеарных пар тоже: правило «в любом случае».
+        if ((RoomHoleGridReach.WallBetween(pair.Frame.Span, pair.ItemSpan, walls)
+                ?? RoomHoleGridReach.WallBetween(pair.ItemSpan, pair.Frame.Span, walls)) is RoomHoleGridReach.Axis between)
+        {
+            return (null, false, WallBetweenText(between));
+        }
+
+        // Коллинеарные в пределах 50 мм: ось не сдвигается, свои стены и пол не проверяются.
+        if (pair.ParallelWithin(CollinearSameLineMm))
+        {
+            return (preferred, false, string.Empty);
+        }
+
+        if (OwnWallMiss(pair, preferred.PerpOffset, own) is string ownMiss)
+        {
+            return (null, false, ownMiss);
+        }
+
+        if (NearWallBlock(pair, preferred, walls) is not RoomHoleGridReach.ParallelWallBlock block)
+        {
+            return (preferred, false, string.Empty);
+        }
+
+        // Ось держит стена — ось по одной из линий, сначала дальняя по нормали: на месте остаётся она, сдвигается вторая.
+        if (AxisOnLine(pair, walls, own) is RoomLineCornerJoin.AxisSpan onLine)
+        {
+            return (onLine, false, string.Empty);
+        }
+
+        // Ни одна ось линии не подходит — сдвиг до 300 мм от стены, если он разрешён и линия пары ближе 500 мм.
+        string? shiftWhy = null;
+        if (allowShift && ShiftFromWall(pair, block, walls, own, out shiftWhy) is RoomLineCornerJoin.AxisSpan shifted)
+        {
+            return (shifted, true, string.Empty);
+        }
+
+        string text = NearWallText(block);
+        return (null, false, shiftWhy is null ? text : text + ", shift " + shiftWhy);
     }
 
     private static string OpposeNote(XYZ loser, int loserGap, XYZ winner, int winnerGap, string cmp)
