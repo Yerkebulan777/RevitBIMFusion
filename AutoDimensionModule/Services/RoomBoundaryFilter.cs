@@ -71,7 +71,8 @@ internal static class RoomBoundaryFilter
             afterPairs,
             walls.GapWalls,
             DimensionThresholds.CollinearGapMm,
-            DimensionThresholds.SmallRoomCollinearPerpMm)
+            DimensionThresholds.SmallRoomCollinearPerpMm,
+            opposeHalfPerp: true)
             .Select(line => line.WithFresh(view, references, walls.GapWalls, walls.Own))];
     }
 
@@ -118,12 +119,12 @@ internal static class RoomBoundaryFilter
         }
     }
 
-    // Параллельны, |Δperp| ≤ SmallRoomCollinearPerpMm, примерно одинаковой длины:
-    // каждый конец не дальше CollinearGapMm от конца соседки. Нормаль сдвига не важна.
+    // Параллельны, |Δperp| ≤ SmallRoomCollinearPerpMm (встречные нормали — вдвое меньше), примерно одинаковой длины:
+    // каждый конец не дальше CollinearGapMm от конца соседки.
     private static bool IsSmallPair(DimLine line, DimLine sibling)
     {
         RoomLineMerger.MergeFrame pair = RoomLineMerger.MergeFrame.Of(line, sibling);
-        return pair.ParallelWithin(DimensionThresholds.SmallRoomCollinearPerpMm)
+        return pair.ParallelWithinByShift(DimensionThresholds.SmallRoomCollinearPerpMm)
             && RoomHoleGridReach.CoversShortLine(
                 pair.Frame.AlongMin, pair.Frame.AlongMax, pair.ItemAlongMin, pair.ItemAlongMax, DimensionThresholds.CollinearGapMm)
             && RoomHoleGridReach.CoversShortLine(
@@ -134,7 +135,15 @@ internal static class RoomBoundaryFilter
     {
         DimLineJournal.Note(DimLineStyles.SmallRoom, DimLineScore.Trace(
             sibling.TraceId, line.TraceId, "small-room", sibling.Score!.Value, line.Score!.Value));
-        return DimLineScore.Compare(sibling.Score!.Value, line.Score!.Value);
+        int byScore = DimLineScore.Compare(sibling.Score!.Value, line.Score!.Value);
+        if (byScore != 0)
+        {
+            return byScore;
+        }
+
+        // Ничьей в паре 07 нет: длиннее (целые мм), затем меньший TraceId.
+        int byLength = UnitManager.FootToWholeMm(sibling.Length).CompareTo(UnitManager.FootToWholeMm(line.Length));
+        return byLength != 0 ? byLength : line.TraceId.CompareTo(sibling.TraceId);
     }
 
     // Победитель забирает помещения, Id, свидетелей и снятые Id проигравшего. Счёт и вес пересчитывает вызывающий.

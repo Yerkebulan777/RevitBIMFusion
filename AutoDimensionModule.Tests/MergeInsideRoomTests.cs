@@ -76,10 +76,28 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(2, merged.Count);
     }
 
-    private static DimLine Segment(int trace, double along0, double along1, double yMm = 0)
+    [Theory]
+    [InlineData(1500, 1, true)]
+    [InlineData(1501, 1, false)]
+    [InlineData(3000, -1, true)]
+    [InlineData(3001, -1, false)]
+    public void OpposeHalfPerpMergesOpposingAtHalfAndSameShiftAtFull(double yMm, int sign, bool merges)
+    {
+        // sign 1 — вторая линия смотрит навстречу (встречные), -1 — в ту же сторону (попутные).
+        List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
+            [Segment(1, 0, 1000, 0), Segment(2, 0, 1000, yMm, normalY: -sign)],
+            walls: [],
+            DimensionThresholds.CollinearGapMm,
+            DimensionThresholds.SmallRoomCollinearPerpMm,
+            opposeHalfPerp: true);
+
+        Assert.Equal(merges, merged.Count == 1);
+    }
+
+    private static DimLine Segment(int trace, double along0, double along1, double yMm = 0, int normalY = 1)
         => new(
             new XYZ(1, 0, 0),
-            new XYZ(0, 1, 0),
+            new XYZ(0, normalY, 0),
             Mm(along0),
             Mm(along1),
             Mm(yMm),

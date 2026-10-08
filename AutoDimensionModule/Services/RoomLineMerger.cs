@@ -20,18 +20,20 @@ internal static class RoomLineMerger
         Math.Max(DimensionThresholds.CollinearMergePerpMm, DimensionThresholds.CollinearMergeSameShiftPerpMm)));
 
     // alongGapMm / perpMm — явные лимиты вызывающего (05: ContourCollinearPerpMm оба; 07: CollinearGapMm + SmallRoomCollinearPerpMm).
+    // opposeHalfPerp (07): попутные нормали — perpMm, встречные — perpMm/2; иначе встречные не склеиваются (05).
     public static List<DimLine> MergeInsideRoom(
         IReadOnlyList<DimLine> roomLines,
         IReadOnlyList<RoomHoleGridReach.Axis> walls,
         double alongGapMm,
-        double perpMm)
+        double perpMm,
+        bool opposeHalfPerp = false)
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(roomLines);
         // +1 мм: сосед, чьи целые мм ровно на пороге, иначе вне конверта. Конверт — больший из порогов.
         List<DimLine> localMerged = MergeFixedPoint(
             visibleLines,
             UnitManager.MmToFoot(Math.Max(alongGapMm, perpMm) + 1),
-            (left, right) => TryMergeInside(left, right, walls, alongGapMm, perpMm));
+            (left, right) => TryMergeInside(left, right, walls, alongGapMm, perpMm, opposeHalfPerp));
         localMerged.AddRange(invisibleLines);
         return localMerged;
     }
@@ -444,6 +446,10 @@ internal static class RoomLineMerger
         // То же, нормали сдвига в одну сторону.
         public bool SameShiftWithin(double perpMaxMm) => ParallelWithin(perpMaxMm) && Frame.ShiftNormal.DotProduct(Item.ShiftNormal) > 0;
 
+        // Попутные нормали — полный порог, встречные — половина (как в PairMiss).
+        public bool ParallelWithinByShift(double sameShiftMm)
+            => ParallelWithin(Item.ShiftOpposes(Frame) ? sameShiftMm / 2.0 : sameShiftMm);
+
         public bool AlongConnected(double gapFt)
             => SegmentMergePredicate.AlongConnected(Frame.AlongMin, Frame.AlongMax, ItemAlongMin, ItemAlongMax, gapFt);
 
@@ -512,10 +518,12 @@ internal static class RoomLineMerger
         DimLine right,
         IReadOnlyList<RoomHoleGridReach.Axis> walls,
         double alongGapMm,
-        double perpMm)
+        double perpMm,
+        bool opposeHalfPerp)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
-        if (!pair.SameShiftWithin(perpMm) || !pair.AlongConnected(UnitManager.MmToFoot(alongGapMm)))
+        bool perpOk = opposeHalfPerp ? pair.ParallelWithinByShift(perpMm) : pair.SameShiftWithin(perpMm);
+        if (!perpOk || !pair.AlongConnected(UnitManager.MmToFoot(alongGapMm)))
         {
             return null;
         }

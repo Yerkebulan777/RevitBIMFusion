@@ -136,21 +136,50 @@ public sealed class SmallRoomFilterTests
         Assert.Equal(WinnerTrace, Assert.Single(SmallRoom(loser, winner)).TraceId);
     }
 
-    // |Δperp| ровно на SmallRoomCollinearPerpMm (3000) — порог берётся, пара.
+    // Попутные нормали: |Δperp| ровно на SmallRoomCollinearPerpMm (3000) — порог берётся, пара.
     [Fact]
     public void FarPerpAtThresholdStillPairs()
     {
+        DimLine loser = Line(LoserTrace, yMm: 0, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.Auxiliary, [LoserHost], SmallIsoFtSq);
+        DimLine winner = Line(WinnerTrace, yMm: 3000, normalY: -1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
+
+        Assert.Single(SmallRoom(loser, winner));
+    }
+
+    // Равный счёт и длина — не ничья: остаётся одна, с меньшим TraceId.
+    [Fact]
+    public void TieInPairPassKeepsOne()
+    {
+        DimLine first = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.Insulation, [LoserHost], SmallIsoFtSq);
+        DimLine second = Line(WinnerTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.Insulation, [LoserHost], SmallIsoFtSq);
+
+        Assert.Equal(Math.Min(LoserTrace, WinnerTrace), Assert.Single(SmallRoom(first, second)).TraceId);
+    }
+
+    [Fact]
+    public void SameShiftPerpBeyondThresholdKeepsBoth()
+    {
+        DimLine loser = Line(LoserTrace, yMm: 0, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.Auxiliary, [LoserHost], SmallIsoFtSq);
+        DimLine winner = Line(WinnerTrace, yMm: 3001, normalY: -1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
+
+        Assert.Equal(2, SmallRoom(loser, winner).Count);
+    }
+
+    // Встречные нормали: порог вдвое меньше — 1500 берётся, 1501 нет.
+    [Fact]
+    public void OpposingPerpAtHalfThresholdStillPairs()
+    {
         DimLineJournal.Lines.Clear();
-        DimLine winner = Assert.Single(Drop(smallRoom: true, winnerYMm: 3000));
+        DimLine winner = Assert.Single(Drop(smallRoom: true, winnerYMm: 1500));
 
         Assert.True(winner.PerpendicularOnly);
         Assert.DoesNotContain(WinnerHost, Ids(winner));
     }
 
     [Fact]
-    public void PerpBeyondSmallRoomThresholdKeepsBoth()
+    public void OpposingPerpBeyondHalfThresholdKeepsBoth()
     {
-        List<DimLine> kept = Drop(smallRoom: true, winnerYMm: 3001);
+        List<DimLine> kept = Drop(smallRoom: true, winnerYMm: 1501);
 
         Assert.Equal(2, kept.Count);
     }
@@ -181,7 +210,7 @@ public sealed class SmallRoomFilterTests
     public void SideBySideShortLinesKeepBoth()
     {
         DimLine left = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 875, BoundaryWeight.Auxiliary, [LoserHost], SmallIsoFtSq);
-        DimLine right = Line(WinnerTrace, yMm: 1000, normalY: -1, along0: 900, along1: 1775, BoundaryWeight.Insulation, [WinnerHost], SmallIsoFtSq);
+        DimLine right = Line(WinnerTrace, yMm: 2000, normalY: -1, along0: 900, along1: 1775, BoundaryWeight.Insulation, [WinnerHost], SmallIsoFtSq);
 
         Assert.Equal(2, SmallRoom(left, right).Count);
     }
@@ -191,7 +220,7 @@ public sealed class SmallRoomFilterTests
     public void UnequalLengthsKeepBoth()
     {
         DimLineJournal.Lines.Clear();
-        List<DimLine> kept = Drop(smallRoom: true, winnerYMm: 1000, winnerAlong1: 2900);
+        List<DimLine> kept = Drop(smallRoom: true, winnerYMm: 2000, winnerAlong1: 2900);
 
         Assert.Equal(2, kept.Count);
         // Без пары — те же перпендикулярные стены: своя параллельная стена снята у обеих.
