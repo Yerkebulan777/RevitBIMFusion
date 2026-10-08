@@ -18,7 +18,7 @@ public sealed class SmallWinnerFilterTests
     private const int WinnerTrace = 11;
     private const int LoserTrace = 22;
 
-    // Изопериметрическая площадь в кв. футах: 20 ≈ 1,86 м² (≤3), 43 ≈ 4 м² (3…5), 100 ≈ 9,29 м² (>5).
+    // Изопериметрическая площадь в кв. футах: 20 ≈ 1,86 м² (≤2,5), 43 ≈ 4 м² (2,5…5), 100 ≈ 9,29 м² (>5).
     private const double SmallIsoFtSq = 20;
     private const double MidIsoFtSq = 43;
     private const double BigIsoFtSq = 100;
@@ -39,7 +39,7 @@ public sealed class SmallWinnerFilterTests
         Assert.Contains(DimLineJournal.Lines, static line => line.Contains("small-winner", StringComparison.Ordinal));
     }
 
-    // 3…5 м²: победитель и середина как у малого, параллельные Id не снимаются.
+    // 2,5…5 м²: победитель и середина как у малого, параллельные Id не снимаются.
     [Fact]
     public void MidAreaWinnerKeepsParallelIdsAtMiddle()
     {

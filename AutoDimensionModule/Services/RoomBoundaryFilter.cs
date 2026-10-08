@@ -38,13 +38,10 @@ internal static class RoomBoundaryFilter
     }
 
     // Проход в малом помещении, до дотягивания концов. Комната одна: её линии уже отобраны вызывающим.
-    // Большая площадь — линии без изменений. Пара — только встречные по нормали сдвига, концы совпадают
-    // в пределах CollinearGapMm; порога поперёк нет (3120×875: линии на 875 стоят в 2370 мм). Счёт — как у выбора победителя.
-    // Проверки своих стен (OwnWallMaxMm), в отличие от 12, нет: оси ещё до дотягивания концов.
-    // Победитель встаёт посередине между парой, забирает помещения и Id проигравшего. Каждая оставшаяся линия малого помещения,
-    // с парой или без, получает перпендикулярные стены дотягивания (reach), затем в BoundaryElementId остаются только
-    // перпендикулярные стены линии. Вес липкий: WithBoundaryWeight только повышает его по принятым Id, а снятые
-    // параллельные Id (они часто и задают вес) его не понижают.
+    // > KeepIdsMax — без изменений. ≤ MaxArea — полный: середина, reach, только перпендикулярные Id.
+    // MaxArea < площадь ≤ KeepIdsMax — победитель и середина, параллельные Id остаются.
+    // Пара — только встречные по нормали сдвига, концы в CollinearGapMm; порога поперёк нет.
+    // Своих стен (OwnWallMaxMm) нет: оси ещё до дотягивания. Вес липкий.
     public static List<DimLine> DropSmallOpposite(
         IReadOnlyList<DimLine> lines,
         View view,
@@ -56,11 +53,12 @@ internal static class RoomBoundaryFilter
             .Select(static room => UnitManager.FootSqToMeterSq(room.IsoperimetricAreaFtSq))
             .DefaultIfEmpty(double.MaxValue)
             .Max();
-        if (maxM2 > DimensionThresholds.SmallRoomWinnerMaxAreaM2)
+        if (maxM2 > DimensionThresholds.SmallRoomWinnerKeepIdsMaxAreaM2)
         {
             return [.. lines];
         }
 
+        bool stripParallel = maxM2 <= DimensionThresholds.SmallRoomWinnerMaxAreaM2;
         long[] roomIds = [.. lines
             .SelectMany(static line => line.Rooms)
             .Select(static room => ElementIdHelper.GetRaw(room.Id))
@@ -76,8 +74,15 @@ internal static class RoomBoundaryFilter
             lineIndex => [.. Enumerable.Range(0, facts.Length).Where(other => other != lineIndex)],
             (lineIndex, siblingIndex) => IsSmallPair(facts[lineIndex].Line, facts[siblingIndex].Line),
             (lineIndex, siblingIndex) => JudgeSmall(facts[lineIndex].Line, facts[siblingIndex].Line),
-            (winner, loser) => facts[winner].Line = ToPerpendicularOnly(AbsorbMid(facts[winner].Line, facts[loser].Line)),
+            (winner, loser) => facts[winner].Line = stripParallel
+                ? ToPerpendicularOnly(AbsorbMid(facts[winner].Line, facts[loser].Line))
+                : AbsorbMid(facts[winner].Line, facts[loser].Line).WithFresh(view, references, walls.GapWalls, walls.Own),
             drop);
+        if (!stripParallel)
+        {
+            return Kept(facts, drop);
+        }
+
         // Линия без пары (одна, вложенная короткая, ничья) иначе осталась бы со своей параллельной стеной.
         return [.. Kept(facts, drop).Select(line => line.PerpendicularOnly ? line : ToPerpendicularOnly(line))];
 
