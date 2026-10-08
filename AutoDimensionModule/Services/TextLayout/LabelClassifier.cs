@@ -183,7 +183,7 @@ internal static class LabelClassifier
     {
         double before = labels[order[pos - 1]].Length;
         double after = labels[order[pos + 1]].Length;
-        if (Math.Abs(before - after) <= LabelLayoutConfig.GeometryToleranceFt)
+        if (Math.Abs(before - after) <= LabelLayoutConfig.GeometryTolerance)
         {
             return AwayFromChainCenter(chain, pos);
         }
@@ -224,7 +224,7 @@ internal static class LabelClassifier
     private static bool SameChars(LayoutLabel left, LayoutLabel right) => left.CharCount > 0 && left.CharCount == right.CharCount;
 
     private static bool SameValue(LayoutLabel left, LayoutLabel right) =>
-        SameChars(left, right) && Math.Abs(left.Length - right.Length) <= LabelLayoutConfig.SameValueToleranceFt;
+        SameChars(left, right) && Math.Abs(left.Length - right.Length) <= LabelLayoutConfig.SameValueTolerance;
 
     // Плотные соседи: одно число символов и (CharCount ≥ DenseCharCount / центры не дальше доли ширины рамки).
     private static bool Stackable(LayoutLabel near, LayoutLabel label) =>

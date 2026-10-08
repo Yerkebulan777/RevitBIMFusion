@@ -41,7 +41,7 @@ internal readonly record struct LabelQuad(LabelPoint Center, LabelPoint Axis, do
         Overlaps(other, Axis) && Overlaps(other, Up) && Overlaps(other, other.Axis) && Overlaps(other, other.Up);
 
     private bool Overlaps(LabelQuad other, LabelPoint axis) =>
-        Math.Abs((other.Center - Center).Dot(axis)) + LabelLayoutConfig.GeometryToleranceFt < Radius(axis) + other.Radius(axis);
+        Math.Abs((other.Center - Center).Dot(axis)) + LabelLayoutConfig.GeometryTolerance < Radius(axis) + other.Radius(axis);
 
     private double Radius(LabelPoint axis) => (HalfWidth * Math.Abs(Axis.Dot(axis))) + (HalfHeight * Math.Abs(Up.Dot(axis)));
 }

@@ -39,6 +39,7 @@ public static class PlanDimensionCoordinator
         PlanDimensionSettings.VerticalType = verticalType;
         PlanDimensionSettings.CutZ = LevelHelper.GetCutPlaneElevation(view);
         algorithm.Apply();
+        DimensionThresholds.ShortCurveTolerance = doc.Application.ShortCurveTolerance;
         // Режим отладки — полный лог (DBG+); иначе INF/WRN/ERR/FTL, без журнала этапов.
         LogManager.MinimumLevel = algorithm.RoomsShown ? LogLevel.Debug : LogLevel.Information;
 
@@ -60,6 +61,7 @@ public static class PlanDimensionCoordinator
             DimLineJournal.Reset();
             GeometryHelper.ClearRoomPolygonCache();
             PlanDimensionSettings.Clear();
+            DimensionThresholds.ShortCurveTolerance = 0;
             LogManager.MinimumLevel = LogLevel.Information;
         }
     }

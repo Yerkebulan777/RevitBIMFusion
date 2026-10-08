@@ -210,7 +210,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
                 LabelCandidate? candidate = plan.Chosen[i];
                 double shift = candidate is null ? 0 : (candidate.Position - pending.Snapshot.Position).Length;
                 if (!layout.AbortTransaction && applied.Status == LabelApplyStatus.AppliedValidated
-                    && candidate is { HasLeader: true } && shift > LabelLayoutConfig.ApplyToleranceFt)
+                    && candidate is { HasLeader: true } && shift > LabelLayoutConfig.ApplyTolerance)
                 {
                     writes++;
                 }
@@ -355,7 +355,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         {
             LabelCandidate candidate = plan.Chosen[i]!;
             if (candidate.HasLeader
-                && (candidate.Position - pendingItems[i].Snapshot.Position).Length > LabelLayoutConfig.ApplyToleranceFt)
+                && (candidate.Position - pendingItems[i].Snapshot.Position).Length > LabelLayoutConfig.ApplyTolerance)
             {
                 XYZ position = new(candidate.Position.X, candidate.Position.Y, hosts.CutElevation);
                 if (!TextShiftHelper.TrySetTextPosition(pendingItems[i].Dimension, pendingItems[i].Segment, position, requiresLeader: true))

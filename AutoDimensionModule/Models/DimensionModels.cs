@@ -163,7 +163,7 @@ internal sealed record DimLine(
     internal DimLine KeepBoundaryIds(Func<long, bool> keep)
     {
         ElementId[] ownKept = [.. OwnBoundaryElementIds.Where(id => keep(ElementIdHelper.GetRaw(id)))];
-        Dictionary<long, string> adopted = Adopted.Where(pair => keep(pair.Key)).ToDictionary(static pair => pair.Key, static pair => pair.Value);
+        var adopted = Adopted.Where(pair => keep(pair.Key)).ToDictionary(static pair => pair.Key, static pair => pair.Value);
         if (ownKept.Length == OwnBoundaryElementIds.Count && adopted.Count == Adopted.Count)
         {
             return this;
@@ -238,7 +238,7 @@ internal sealed record DimLine(
     // alongMm — грани, которые уйдут в NewDimension: положение вдоль линии. Площадь и центр — средние по помещениям.
     internal DimLine WithScore(IReadOnlyList<double> alongMm)
     {
-        DimLineScore score = DimLineScore.Of(
+        var score = DimLineScore.Of(
             WeightShare ?? DimLineScore.WeightShare(Weight),
             ScoreGapMm,
             MeanIsoperimetricAreaFtSq(),
@@ -287,12 +287,11 @@ internal sealed record DimLine(
     // Поперёк оси, перпендикуляр к её продолжению: |центр·нормаль − PerpOffset|.
     private double CenterGapMm(XYZ center) => UnitManager.FootToWholeMm(Math.Abs(center.DotProduct(ShiftNormal) - PerpOffset));
 
-    // Чертёж и размер у комнат и периметра — из оси. Нулевой пролёт — null.
+    // Чертёж и размер у комнат и периметра — из оси.
     internal Line? TryToLine(double cutZ)
     {
         double span = Length;
-        return span < 1e-9
-            ? null
+        return span < DimensionThresholds.ShortCurveTolerance ? null
             : CanonicalLineBuilder.Build(Direction, ShiftNormal, AlongMin, AlongMax, PerpOffset, cutZ);
     }
 }

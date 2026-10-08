@@ -5,6 +5,12 @@ namespace AutoDimensionModule.Core;
 // Умолчания. Settings перезаписывает их из AutoDimensionAlgorithm.xml в начале прогона.
 internal static class DimensionThresholds
 {
+    // Application.ShortCurveTolerance на прогоне (Line.CreateBound).
+    internal static double ShortCurveTolerance { get; set; }
+
+    // Сравнение толщин после MmToFoot.
+    private const double WidthEpsilon = 1e-9;
+
     public static double PerimeterGridMarginMm { get; set; } = 1000.0;
     public static double PerimeterGridCellMm { get; set; } = 100.0;
     public static double PerimeterMinFacadeLengthMm { get; set; } = 300.0;
@@ -168,6 +174,6 @@ internal static class DimensionThresholds
     // Грань и поперечный сдвиг размерной линии: не дальше оси параллельной стены. Сдвиг комнаты не ограничен.
     public static double ParallelWallAxisMaxMm { get; set; } = 3000.0;
 
-    internal static bool IsBearingWallWidth(double widthFeet) =>
-        widthFeet >= UnitManager.MmToFoot(PerimeterBearingWallMinMm) - 1e-9;
+    internal static bool IsBearingWallWidth(double width) =>
+        width >= UnitManager.MmToFoot(PerimeterBearingWallMinMm) - WidthEpsilon;
 }

@@ -69,7 +69,7 @@ public sealed class LabelStackColumnTests
         LabelCandidate stacked = Assert.IsType<LabelCandidate>(result.Placements[1]);
         Assert.Equal(leader.Side, stacked.Side);
         Assert.True(stacked.Row > leader.Row);
-        Assert.True(Math.Abs(stacked.AlongShift - leader.AlongShift) <= chain[1].AlongPitch + LabelLayoutConfig.GeometryToleranceFt);
+        Assert.True(Math.Abs(stacked.AlongShift - leader.AlongShift) <= chain[1].AlongPitch + LabelLayoutConfig.GeometryTolerance);
     }
 
     // Длинный · «300» · «300» · «300» край: CharCount≥3 в один Stackable-run; край на линии, выше — ёлочка.
@@ -99,7 +99,7 @@ public sealed class LabelStackColumnTests
         {
             LabelCandidate stacked = Assert.IsType<LabelCandidate>(result.Placements[3 - i]);
             Assert.Equal(leader.Side, stacked.Side);
-            Assert.True(Math.Abs(stacked.AlongShift - leader.AlongShift) <= pitch + LabelLayoutConfig.GeometryToleranceFt);
+            Assert.True(Math.Abs(stacked.AlongShift - leader.AlongShift) <= pitch + LabelLayoutConfig.GeometryTolerance);
             Assert.Equal(i, stacked.Row);
         }
     }
@@ -351,7 +351,7 @@ public sealed class LabelStackColumnTests
         Assert.Equal(0, blocked.UnresolvedCount);
         LabelCandidate moved = Assert.IsType<LabelCandidate>(blocked.Placements[2]);
         Assert.False(moved.Frame.Intersects(block));
-        Assert.True(moved.Row != stacked.Row || Math.Abs(moved.AlongShift - stacked.AlongShift) > LabelLayoutConfig.GeometryToleranceFt);
+        Assert.True(moved.Row != stacked.Row || Math.Abs(moved.AlongShift - stacked.AlongShift) > LabelLayoutConfig.GeometryTolerance);
         Assert.Equal(leader.Position, blocked.Placements[3]!.Position);
     }
 
@@ -374,7 +374,7 @@ public sealed class LabelStackColumnTests
                 .Where(candidate =>
                     candidate.Side == leader.Side
                     && candidate.Row > leader.Row
-                    && Math.Abs(candidate.AlongShift - leader.AlongShift) <= LabelLayoutConfig.GeometryToleranceFt)
+                    && Math.Abs(candidate.AlongShift - leader.AlongShift) <= LabelLayoutConfig.GeometryTolerance)
                 .Select(candidate => candidate.Frame)
         ];
         Assert.NotEmpty(blocks);
@@ -388,7 +388,7 @@ public sealed class LabelStackColumnTests
         // Колонка на своей занята — ближняя обратная раньше дальнего сдвига на своей.
         Assert.True(follower.Side != freeFollower.Side
             || follower.Row != freeFollower.Row
-            || Math.Abs(follower.AlongShift - freeFollower.AlongShift) > LabelLayoutConfig.GeometryToleranceFt);
+            || Math.Abs(follower.AlongShift - freeFollower.AlongShift) > LabelLayoutConfig.GeometryTolerance);
     }
 
     // Origin ≠ DefaultPosition: после колонки ±pitch раньше тот, что ближе к засечке.
@@ -445,7 +445,7 @@ public sealed class LabelStackColumnTests
         Assert.True(twoFifty.AlongShift < 0);
         Assert.Equal(threeHundred.Side, twoFifty.Side);
         Assert.True(Math.Abs(threeHundred.Row - twoFifty.Row) >= 1);
-        Assert.True(Math.Abs(threeHundred.AlongShift - twoFifty.AlongShift) <= chain[1].AlongPitch + LabelLayoutConfig.GeometryToleranceFt);
+        Assert.True(Math.Abs(threeHundred.AlongShift - twoFifty.AlongShift) <= chain[1].AlongPitch + LabelLayoutConfig.GeometryTolerance);
         Assert.False(LabelGeometry.Conflicts(threeHundred, twoFifty));
     }
 

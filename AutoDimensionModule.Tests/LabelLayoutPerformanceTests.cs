@@ -59,7 +59,7 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
             };
             LabelCandidate candidate = LabelCandidates.Build(label, new LabelRole(LabelKind.RowShort, AlongDirection.None))[i % 20];
             var found = new HashSet<int>();
-            _ = index.Visit(candidate.Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt), id =>
+            _ = index.Visit(candidate.Envelope.Expand(LabelLayoutConfig.GeometryTolerance), id =>
             {
                 Assert.True(found.Add(id));
                 return true;

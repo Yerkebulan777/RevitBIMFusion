@@ -19,7 +19,7 @@ internal static class LabelRoomAlongProbe
         }
 
         maxFt = Math.Max(maxFt, stepFt);
-        for (double dist = stepFt; dist <= maxFt + LabelLayoutConfig.GeometryToleranceFt; dist += stepFt)
+        for (double dist = stepFt; dist <= maxFt + LabelLayoutConfig.GeometryTolerance; dist += stepFt)
         {
             T? negative = atPoint(center - (along * dist));
             if (negative is not null)

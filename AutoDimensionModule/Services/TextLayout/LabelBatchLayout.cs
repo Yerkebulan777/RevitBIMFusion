@@ -308,8 +308,8 @@ internal static class LabelBatchLayout
         // Колонка — тот же сдвиг; ёлочка — в пределах одного шага AlongPitch.
         LayoutLabel label = batch.Labels[i];
         double alongSlack = LabelLayoutConfig.UsesHerringbone(label.CharCount)
-            ? label.AlongPitch + LabelLayoutConfig.GeometryToleranceFt
-            : LabelLayoutConfig.GeometryToleranceFt;
+            ? label.AlongPitch + LabelLayoutConfig.GeometryTolerance
+            : LabelLayoutConfig.GeometryTolerance;
         if (column.Locked.Side == chosen.Side
             && Math.Abs(column.Locked.AlongShift - chosen.AlongShift) <= alongSlack)
         {
@@ -345,7 +345,7 @@ internal static class LabelBatchLayout
     // Id уже стоящей подписи, с которой конфликтует место, иначе −1.
     private static int PlacedBlocker(Batch batch, LabelCandidate candidate, PlanXyIndex placed)
     {
-        XyBox reach = candidate.Envelope.Expand(LabelLayoutConfig.GeometryToleranceFt);
+        XyBox reach = candidate.Envelope.Expand(LabelLayoutConfig.GeometryTolerance);
         int blocker = -1;
         placed.Visit(reach, id =>
         {

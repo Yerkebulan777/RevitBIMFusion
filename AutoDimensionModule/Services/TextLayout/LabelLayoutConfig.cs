@@ -42,12 +42,12 @@ internal static class LabelLayoutConfig
     internal const double ReferencePadFactor = 0.05;
     internal const double ReferenceHeightFactor = 1 + (2 * ReferencePadFactor);
 
-    internal const double GeometryToleranceFt = 1e-9;
+    internal const double GeometryTolerance = 1e-9;
     internal const double SpatialCellHeightFactor = 8;
-    internal const double ApplyToleranceFt = 1e-4;
+    internal const double ApplyTolerance = 1e-4;
 
     // Длины ближе CornerJoinMm показывают одно значение.
-    internal static double SameValueToleranceFt => UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
+    internal static double SameValueTolerance => UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
 
     internal static double SpatialCellSize(double labelHeight) => labelHeight * SpatialCellHeightFactor;
 
@@ -70,8 +70,8 @@ internal static class LabelLayoutConfig
 
     internal static double DistanceFromDefault(double alongShift, double rowShift, double alongPitch, double rowPitch)
     {
-        double alongNorm = alongPitch > GeometryToleranceFt ? Math.Abs(alongShift) / alongPitch : 0;
-        double rowNorm = rowPitch > GeometryToleranceFt ? Math.Abs(rowShift) / rowPitch : 0;
+        double alongNorm = alongPitch > GeometryTolerance ? Math.Abs(alongShift) / alongPitch : 0;
+        double rowNorm = rowPitch > GeometryTolerance ? Math.Abs(rowShift) / rowPitch : 0;
         return Math.Max(alongNorm, rowNorm);
     }
 

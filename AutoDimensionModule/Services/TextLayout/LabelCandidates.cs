@@ -71,7 +71,7 @@ internal static class LabelCandidates
         LabelPoint position = label.DefaultPosition
             + (label.Along * shift)
             + (label.Normal * (locked.Side * LabelLayoutConfig.RowOffset(row, label.RowPitch)));
-        int sign = shift < -LabelLayoutConfig.GeometryToleranceFt ? -1 : Math.Abs(shift) <= LabelLayoutConfig.GeometryToleranceFt ? 0 : 1;
+        int sign = shift < -LabelLayoutConfig.GeometryTolerance ? -1 : Math.Abs(shift) <= LabelLayoutConfig.GeometryTolerance ? 0 : 1;
         return Create(
             label,
             TextKey(label),
@@ -175,7 +175,7 @@ internal static class LabelCandidates
         LabelPoint position = Place(label, slot);
         double alongShift = (position - label.DefaultPosition).Dot(label.Along);
         double offset = Math.Abs((position - label.DefaultPosition).Dot(label.Normal));
-        bool moved = offset > LabelLayoutConfig.GeometryToleranceFt || Math.Abs(alongShift) > LabelLayoutConfig.GeometryToleranceFt;
+        bool moved = offset > LabelLayoutConfig.GeometryTolerance || Math.Abs(alongShift) > LabelLayoutConfig.GeometryTolerance;
         return SlotScore.Of(
             slot.Side,
             OutOfRoom(label, position),
@@ -238,7 +238,7 @@ internal static class LabelCandidates
         var displacement = position - label.DefaultPosition;
         var alongShift = displacement.Dot(label.Along);
         var offset = Math.Abs(displacement.Dot(label.Normal));
-        bool moved = offset > LabelLayoutConfig.GeometryToleranceFt || Math.Abs(alongShift) > LabelLayoutConfig.GeometryToleranceFt;
+        bool moved = offset > LabelLayoutConfig.GeometryTolerance || Math.Abs(alongShift) > LabelLayoutConfig.GeometryTolerance;
         string candidateKey = Key(side, row, step, alongShift);
         double distance = LabelLayoutConfig.DistanceFromDefault(alongShift, offset, label.AlongPitch, label.RowPitch);
         return new LabelCandidate(position, frame, label.Origin, elbow, end, moved, alongShift, row, step, side, textKey, candidateKey, DistanceFromDefault: distance, AgainstPreferred: AgainstPreferred(sign, preferred), OutOfRoom: outOfRoom);
