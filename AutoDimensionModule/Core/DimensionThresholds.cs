@@ -133,10 +133,13 @@ internal static class DimensionThresholds
     public static double BrickworkMergePerpMm { get; set; } = 2000.0;
     public static double AuxiliaryMergePerpMm { get; set; } = 3000.0;
     public static double SameRoomMergePerpExtraMm { get; set; } = 500.0;
-    // 11: сдвинутая линия пары не ближе порога к оси параллельной стены, перекрывающей прежний отрезок.
+    // 10 и 11: сдвинутая линия пары не ближе порога к оси параллельной стены, перекрывающей прежний отрезок.
     // Граница — ближайший прежний зазор пары с той же стороны > 0 (и на месте), но не больше порога.
     // Сторона, длина и «своя» не важны.
     public static double MergeWallAxisMinMm { get; set; } = 500.0;
+    // 10 и 11: жёсткий пол. Новая ось склейки не ближе порога к оси параллельной стены, перекрывающей вдоль хоть одну линию пары.
+    // Прежний зазор пары и сторона сдвига его не ослабляют: линия, уже стоявшая у стены, на таком месте склейку не держит.
+    public static double MergeWallAxisHardMinMm { get; set; } = 300.0;
 
     public static double MaxMergePerpMm => Math.Max(
         Math.Max(InsulationMergePerpMm, RoomHoleMergePerpMm),

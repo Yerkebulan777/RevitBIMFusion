@@ -221,9 +221,11 @@ internal static class RoomHoleGridReach
         WithinWallAxis(perpDistance, DimensionThresholds.ParallelWallAxisMaxMm);
 
     // Сдвигаемая линия и параллельная стена вдоль её прежнего отрезка. Обе линии пары на месте — не проверяется.
-    // От стены — можно. К стене: граница — ближайший прежний зазор пары с той же стороны > 0 (и на месте), но не больше порога.
+    // От стены — можно (но не ближе жёсткого пола). К стене: граница — ближайший прежний зазор пары с той же стороны > 0 (и на месте), но не больше порога.
     // Уже ближе порога — новая ось не ближе этого зазора; иначе не ближе порога. На оси стены prior не ослабляет порог.
     // Через ось стены сдвинутой линией — полный порог. Ровно порог и ровно прежний зазор не запрещают. null — ось можно.
+    // hardMinMm — жёсткий пол: стена перекрывает вдоль хоть одну линию пары — ось не ближе пола; прежний зазор и сторона сдвига его не ослабляют.
+    // Обе линии на месте — пол, как и остальное, не проверяется.
     // BoundMm — нарушенная граница. frame и item — прежние отрезки в базисе axis. Сторона нормали на ответ не влияет.
     internal readonly record struct ParallelWallBlock(Axis Wall, double Gap, int BoundMm);
 
@@ -232,7 +234,8 @@ internal static class RoomHoleGridReach
         RoomLineCornerJoin.AxisSpan frame,
         RoomLineCornerJoin.AxisSpan item,
         IReadOnlyList<Axis> walls,
-        double limitMm)
+        double limitMm,
+        double hardMinMm = 0)
     {
         bool frameMoved = Moved(axis, frame);
         bool itemMoved = Moved(axis, item);
@@ -242,6 +245,8 @@ internal static class RoomHoleGridReach
         }
 
         int limitBound = (int)Math.Round(limitMm, MidpointRounding.AwayFromZero);
+        int hardBound = (int)Math.Round(hardMinMm, MidpointRounding.AwayFromZero);
+        int reachBound = Math.Max(limitBound, hardBound);
         ParallelWallBlock? blocking = null;
         foreach (Axis wall in walls)
         {
@@ -253,13 +258,18 @@ internal static class RoomHoleGridReach
             double wallPerp = wall.Start.DotProduct(axis.ShiftNormal);
             double gap = Math.Abs(wallPerp - axis.PerpOffset);
             int gapMm = (int)UnitManager.FootToWholeMm(gap);
-            if (gapMm >= limitMm || (blocking is not null && gap >= blocking.Value.Gap))
+            if (gapMm >= reachBound || (blocking is not null && gap >= blocking.Value.Gap))
             {
                 continue;
             }
 
             (double wallMin, double wallMax) = WallAlong(axis, wall);
             int boundMm = PairWallBoundMm(axis, frame, item, frameMoved, itemMoved, wallMin, wallMax, wallPerp, limitBound);
+            if (OverlapsAlong(frame, wallMin, wallMax) || OverlapsAlong(item, wallMin, wallMax))
+            {
+                boundMm = Math.Max(boundMm, hardBound);
+            }
+
             if (gapMm < boundMm)
             {
                 blocking = new ParallelWallBlock(wall, gap, boundMm);

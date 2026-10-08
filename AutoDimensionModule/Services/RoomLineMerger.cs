@@ -668,7 +668,7 @@ internal static class RoomLineMerger
 
     private static RoomHoleGridReach.ParallelWallBlock? NearWallBlock(
         MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<RoomHoleGridReach.Axis> walls)
-        => RoomHoleGridReach.BlockingParallelWall(axis, pair.Frame.Span, pair.ItemSpan, walls, DimensionThresholds.MergeWallAxisMinMm);
+        => RoomHoleGridReach.BlockingParallelWall(axis, pair.Frame.Span, pair.ItemSpan, walls, DimensionThresholds.MergeWallAxisMinMm, DimensionThresholds.MergeWallAxisHardMinMm);
 
     // Свои стены — стены BoundaryElementId каждой линии пары. Ось не дальше OwnWallMaxMm от каждой своей параллельной стены.
     // Нормали сдвига не важны. null — стены держат.

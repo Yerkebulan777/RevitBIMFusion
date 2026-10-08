@@ -673,6 +673,64 @@ public class RoomHoleGridReachTests
     }
 
     [Fact]
+    public void HardFloorBlocksAxisWhereLineAlreadyStood()
+    {
+        // Сосед уже в 100 мм от стены, ось на его месте: без пола — можно, с полом 300 мм — нельзя.
+        Assert.Null(RoomHoleGridReach.BlockingParallelWall(
+            Span(0, 5000, 100), Span(0, 3000, 600), Span(3000, 5000, 100), [LongParallelWall(0)], 500));
+
+        RoomHoleGridReach.ParallelWallBlock? block = RoomHoleGridReach.BlockingParallelWall(
+            Span(0, 5000, 100), Span(0, 3000, 600), Span(3000, 5000, 100), [LongParallelWall(0)], 500, 300);
+
+        Assert.Equal(7, block?.Wall.HostId);
+        Assert.Equal(300, block?.BoundMm);
+        Assert.Equal(100, UnitManager.FootToWholeMm(block!.Value.Gap));
+    }
+
+    [Fact]
+    public void HardFloorAllowsExactlyTheFloor()
+    {
+        Assert.Null(RoomHoleGridReach.BlockingParallelWall(
+            Span(0, 5000, 300), Span(0, 3000, 600), Span(3000, 5000, 300), [LongParallelWall(0)], 500, 300));
+    }
+
+    [Fact]
+    public void HardFloorIgnoresWallWithoutOverlap()
+    {
+        Assert.Null(RoomHoleGridReach.BlockingParallelWall(
+            Span(0, 5000, 100), Span(0, 3000, 600), Span(3000, 5000, 100), [Wall(100000, 2000, 0)], 500, 300));
+    }
+
+    [Fact]
+    public void HardFloorBlocksMovingAwayThatStaysInsideTheFloor()
+    {
+        // Обе линии уходят от стены (100 и 150 мм), но ось на 150 мм всё ещё ближе пола.
+        RoomHoleGridReach.ParallelWallBlock? block = RoomHoleGridReach.BlockingParallelWall(
+            Span(0, 5000, 150), Span(0, 3000, 100), Span(3000, 5000, 150), [LongParallelWall(0)], 500, 300);
+
+        Assert.Equal(300, block?.BoundMm);
+        Assert.Equal(150, UnitManager.FootToWholeMm(block!.Value.Gap));
+    }
+
+    [Fact]
+    public void FloorAboveLimitRaisesTheBoundAndTheCrossingBound()
+    {
+        // Пол 700 мм выше порога 500 мм: ось на 600 мм от стены уже не проходит, переход через ось стены — тоже 700.
+        Assert.Equal(700, RoomHoleGridReach.BlockingParallelWall(
+            Span(0, 3000, 600), Span(0, 3000, 900), Span(0, 3000, 600), [ParallelWall(0)], 500, 700)?.BoundMm);
+        Assert.Equal(700, RoomHoleGridReach.BlockingParallelWall(
+            Span(0, 3000, -600), Span(0, 3000, 200), Span(0, 3000, -600), [ParallelWall(0)], 500, 700)?.BoundMm);
+    }
+
+    [Fact]
+    public void HardFloorIsNotCheckedWhenNothingMoves()
+    {
+        // Обе линии на месте на 100 мм от стены: склейка ничего не двигает, пол не читается.
+        Assert.Null(RoomHoleGridReach.BlockingParallelWall(
+            Span(0, 5000, 100), Span(0, 3000, 100), Span(3000, 5000, 100), [LongParallelWall(0)], 500, 300));
+    }
+
+    [Fact]
     public void WallLongerThanLineStillBlocks()
     {
         // Обе уходили с 600 мм — длинная стена не отменяет порог.
@@ -790,6 +848,14 @@ public class RoomHoleGridReachTests
 
     private static RoomLineCornerJoin.AxisSpan Span(double alongMinMm, double alongMaxMm, double perpMm) =>
         Line(UnitManager.MmToFoot(alongMinMm), UnitManager.MmToFoot(alongMaxMm), UnitManager.MmToFoot(perpMm));
+
+    private static RoomHoleGridReach.Axis Wall(double alongMm, double lengthMm, double perpMm) =>
+        new(
+            new XYZ(UnitManager.MmToFoot(alongMm), UnitManager.MmToFoot(perpMm), 0),
+            new XYZ(1, 0, 0),
+            UnitManager.MmToFoot(lengthMm),
+            0,
+            7);
 
     private static RoomHoleGridReach.Axis ParallelWall(double perpMm) =>
         new(

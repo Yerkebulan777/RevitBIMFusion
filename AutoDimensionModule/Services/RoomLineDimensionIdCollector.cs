@@ -77,8 +77,15 @@ internal static class RoomLineDimensionIdCollector
                     return;
                 }
 
-                cornerIds[own.Line].Add(id);
-                if (neighbor.Line >= 0)
+                // Линия получает поперечную стену — хост соседней хорды. Свой параллельный хост (его мог снять шаг 07)
+                // и чужой хост квадрата угол не возвращает: иначе размер встаёт в его проём.
+                long raw = ElementIdHelper.GetRaw(id);
+                if (neighbor.Hosts.Contains(raw))
+                {
+                    cornerIds[own.Line].Add(id);
+                }
+
+                if (neighbor.Line >= 0 && own.Hosts.Contains(raw))
                 {
                     cornerIds[neighbor.Line].Add(id);
                 }
@@ -119,7 +126,7 @@ internal static class RoomLineDimensionIdCollector
     internal static IReadOnlyList<long> CollectBoundElementIds(DimLine line)
         => [.. new SortedSet<long>(line.BoundaryElementIds.Select(ElementIdHelper.GetRaw))];
 
-    private readonly record struct Source(DimensionLineIds.BoundSegment Segment, int Line);
+    private readonly record struct Source(DimensionLineIds.BoundSegment Segment, int Line, HashSet<long> Hosts);
 
     // Хорда — объект Revit: склейка переносит ту же ссылку, по ней и владелец.
     private static Source[] Sources(IReadOnlyList<DimLine> lines, IReadOnlyList<DimLine> joinSources, double cutZ)
@@ -133,11 +140,16 @@ internal static class RoomLineDimensionIdCollector
             }
         }
 
-        return [.. joinSources
-            .SelectMany(static source => source.Chords)
-            .Select(chord => new Source(
+        return [.. joinSources.SelectMany(source =>
+        {
+            // Хосты линии хорды: свои и снятые шагом 07.
+            var hosts = new HashSet<long>(source.OwnBoundaryElementIds.Select(ElementIdHelper.GetRaw));
+            hosts.UnionWith(source.StrippedIds);
+            return source.Chords.Select(chord => new Source(
                 new(AtCut(chord.GetEndPoint(0), cutZ), AtCut(chord.GetEndPoint(1), cutZ)),
-                owner.TryGetValue(chord, out int lineIndex) ? lineIndex : -1))];
+                owner.TryGetValue(chord, out int lineIndex) ? lineIndex : -1,
+                hosts));
+        })];
     }
 
     private static XYZ AtCut(XYZ point, double cutZ) => new(point.X, point.Y, cutZ);
