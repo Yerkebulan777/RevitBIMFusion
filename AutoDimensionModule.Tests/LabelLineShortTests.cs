@@ -1,6 +1,7 @@
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
 using Xunit;
+using static AutoDimensionModule.Tests.LabelLayoutTestKit;
 
 namespace AutoDimensionModule.Tests;
 
@@ -56,6 +57,18 @@ public sealed class LabelLineShortTests
         Assert.Equal(0, result.UnresolvedCount);
         Assert.True(result.Placements[1]!.Row >= 1);
         Assert.Equal(0, result.Placements[1]!.OutOfRoom);
+    }
+
+    // Центр края вне помещения (RoomAlong): помещение его не держит — линия наружу.
+    // Помещение то же, что в тесте выше: линия снаружи, ряды внутри — без правила край ушёл бы в ряд.
+    [Fact]
+    public void ChainEdgeOutsideTheRoomStaysOnTheLineOutward()
+    {
+        LayoutLabel end = Short(1, 0.7, 1) with { StaysInRoom = point => point.X > 0.7 && point.Y > 1, RoomAlong = AlongDirection.Negative };
+        LabelLayoutResult result = Run([Short(0, 0, 0), end]);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.Equal(0, result.Placements[1]!.Row);
+        Assert.True(result.Placements[1]!.AlongShift > 0);
     }
 
     [Fact]
@@ -119,12 +132,6 @@ public sealed class LabelLineShortTests
     private static List<LabelCandidate> OnLine(IReadOnlyList<LabelCandidate> candidates) => [.. candidates.Where(candidate => candidate.Row == 0)];
 
     private static IReadOnlyList<LabelCandidate> Build(LayoutLabel label) => LabelCandidates.Build(label, LabelClassifier.Classify([label])[0]);
-
-    private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels)
-    {
-        IReadOnlyList<LabelQuad> empty = [];
-        return LabelBatchLayout.Run(labels, Enumerable.Repeat(empty, labels.Count).ToArray());
-    }
 
     private static LayoutLabel Short(int id, double x, int sequence = 0) =>
         new(id, 0, sequence, 0.7, new LabelPoint(x, 0), new LabelPoint(x, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);

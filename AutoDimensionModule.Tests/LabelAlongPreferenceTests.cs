@@ -1,6 +1,7 @@
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
 using Xunit;
+using static AutoDimensionModule.Tests.LabelLayoutTestKit;
 
 namespace AutoDimensionModule.Tests;
 
@@ -310,11 +311,5 @@ public sealed class LabelAlongPreferenceTests
         LabelLayoutResult result = LabelBatchLayout.Run(chain, [empty, [.. obstacles.Select(LabelQuad.FromBox)], empty]);
         Assert.Equal(0, result.UnresolvedCount);
         return result.Placements[1]!;
-    }
-
-    private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels)
-    {
-        IReadOnlyList<LabelQuad> empty = [];
-        return LabelBatchLayout.Run(labels, Enumerable.Repeat(empty, labels.Count).ToArray());
     }
 }

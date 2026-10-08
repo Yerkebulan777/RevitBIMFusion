@@ -6,13 +6,13 @@ internal static class LabelBatchLayout
 {
     private readonly record struct StackColumn(LabelCandidate Locked, int MaxRow, int LockedIndex);
 
-    private sealed class Batch(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles)
+    private sealed class Batch(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles, LabelRole[] roles)
     {
         internal readonly IReadOnlyList<LayoutLabel> Labels = labels;
         internal readonly IReadOnlyList<IReadOnlyList<LabelQuad>> Obstacles = obstacles;
         internal readonly LabelCandidate[] Defaults = new LabelCandidate[labels.Count];
         internal readonly LabelCandidate? [] Placements = new LabelCandidate? [labels.Count];
-        internal LabelRole[] Roles = [];
+        internal readonly LabelRole[] Roles = roles;
         internal readonly LabelTrace[] Traces = [.. labels.Select(static _ => new LabelTrace())];
         internal readonly IReadOnlyList<XyBox>[] ObstacleRejected = new IReadOnlyList<XyBox>[labels.Count];
         internal readonly Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex> Indexes = [];
@@ -25,18 +25,20 @@ internal static class LabelBatchLayout
 
     internal static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles)
     {
-        var batch = new Batch(labels, obstacles);
         if (labels.Count == 0)
         {
-            return new LabelLayoutResult(batch.Placements, 0, []);
+            return new LabelLayoutResult([], 0, []);
         }
 
-        Classify(batch);
+        LabelRole[] roles = LabelClassifier.Classify(labels);
+        LayoutLabel[] released = [.. labels.Select((label, i) => roles[i].IgnoresRoom ? label with { StaysInRoom = LayoutLabel.AnyPoint } : label)];
+        var batch = new Batch(released, obstacles, roles);
+        Prepare(batch);
         Place(batch);
         return BuildResult(batch);
     }
 
-    private static void Classify(Batch batch)
+    private static void Prepare(Batch batch)
     {
         for (var i = 0; i < batch.Labels.Count; i++)
         {
@@ -44,11 +46,6 @@ internal static class LabelBatchLayout
             batch.Defaults[i] = staff;
             batch.Created[i] = new Dictionary<string, LabelCandidate> { { staff.CandidateKey, staff } };
             batch.ObstacleRejected[i] = [];
-        }
-
-        batch.Roles = LabelClassifier.Classify(batch.Labels);
-        for (int i = 0; i < batch.Roles.Length; i++)
-        {
             batch.Traces[i].Role = batch.Roles[i];
         }
 
@@ -101,6 +98,15 @@ internal static class LabelBatchLayout
             if (fit != 0)
             {
                 return fit;
+            }
+
+            // Края вне помещения всех цепочек — раньше остальных коротких: при коллизии место наружу за краем.
+            // Колонка края — RowShort, поэтому LineShort с IgnoresRoom — сам край.
+            LabelRole l = batch.Roles[left], r = batch.Roles[right];
+            int edge = (r.IgnoresRoom && r.Kind == LabelKind.LineShort).CompareTo(l.IgnoresRoom && l.Kind == LabelKind.LineShort);
+            if (edge != 0)
+            {
+                return edge;
             }
 
             int chain = batch.Labels[left].ChainId.CompareTo(batch.Labels[right].ChainId);

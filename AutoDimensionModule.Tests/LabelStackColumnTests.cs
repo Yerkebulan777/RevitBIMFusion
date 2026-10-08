@@ -1,5 +1,6 @@
 using AutoDimensionModule.Services.TextLayout;
 using Xunit;
+using static AutoDimensionModule.Tests.LabelLayoutTestKit;
 
 namespace AutoDimensionModule.Tests;
 
@@ -478,12 +479,6 @@ public sealed class LabelStackColumnTests
                 Assert.False(LabelGeometry.Conflicts(result.Placements[i]!, result.Placements[j]!));
             }
         }
-    }
-
-    private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels)
-    {
-        IReadOnlyList<LabelQuad> empty = [];
-        return LabelBatchLayout.Run(labels, Enumerable.Repeat(empty, labels.Count).ToArray());
     }
 
     private static LayoutLabel Fit(int id, double x, double length) =>

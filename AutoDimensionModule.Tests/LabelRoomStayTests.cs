@@ -1,5 +1,6 @@
 using AutoDimensionModule.Services.TextLayout;
 using Xunit;
+using static AutoDimensionModule.Tests.LabelLayoutTestKit;
 
 namespace AutoDimensionModule.Tests;
 
@@ -79,10 +80,4 @@ public sealed class LabelRoomStayTests
 
     private static LayoutLabel Chain(int id, int sequence, double x, double length) =>
         new(id, 0, sequence, length, new LabelPoint(x, 0), new LabelPoint(x, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "c", CharCount: 3);
-
-    private static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels)
-    {
-        IReadOnlyList<LabelQuad> empty = [];
-        return LabelBatchLayout.Run(labels, Enumerable.Repeat(empty, labels.Count).ToArray());
-    }
 }

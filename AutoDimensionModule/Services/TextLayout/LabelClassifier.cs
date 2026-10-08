@@ -84,25 +84,25 @@ internal static class LabelClassifier
 
     private static void ClassifyGroup(IReadOnlyList<LayoutLabel> labels, int[] order, LabelRole[] roles, Span chain, Span group)
     {
-        // sole — геометрия колонки п.3; edge — предпочтение (RoomAlong у края, иначе наружу).
-        AlongDirection sole = SoleChainEdge(chain, group);
-        AlongDirection edge = sole == AlongDirection.None
-            ? sole
-            : labels[order[sole == AlongDirection.Negative ? group.First : group.Last - 1]] is { HasRoomAlong: true } edgeLabel
-                ? edgeLabel.RoomAlong
-                : sole;
-        Span edgeColumn = EdgeColumn(labels, order, group, sole);
+        // Край цепочки и его колонка п.3 — наружу. Край вне помещения (RoomAlong) и соседи колонки,
+        // тоже вне помещения, помещением не держатся: край — на линии, колонка — над ним.
+        AlongDirection edge = SoleChainEdge(chain, group);
+        Span edgeColumn = EdgeColumn(labels, order, group, edge);
+        bool edgeOutsideRoom = edge != AlongDirection.None
+            && labels[order[edge == AlongDirection.Negative ? group.First : group.Last - 1]].HasRoomAlong;
         for (int pos = group.First; pos < group.Last; pos++)
         {
             int idx = order[pos];
             bool chainStart = pos == chain.First;
             bool chainEnd = pos == chain.Last - 1;
-            if (chainStart || chainEnd)
+            if (chainStart && chainEnd)
             {
-                bool soleSegment = chainStart && chainEnd;
+                roles[idx] = new LabelRole(LabelKind.LineShort, AlongDirection.Both, labels[idx].RoomAlong);
+            }
+            else if (chainStart || chainEnd)
+            {
                 AlongDirection outward = chainStart ? AlongDirection.Negative : AlongDirection.Positive;
-                AlongDirection dirs = labels[idx].HasRoomAlong || soleSegment ? AlongDirection.Both : outward;
-                roles[idx] = new LabelRole(LabelKind.LineShort, dirs, labels[idx].RoomAlong);
+                roles[idx] = new LabelRole(LabelKind.LineShort, outward) { IgnoresRoom = labels[idx].HasRoomAlong };
             }
             else if (group.Count == 1)
             {
@@ -110,7 +110,10 @@ internal static class LabelClassifier
             }
             else
             {
-                roles[idx] = new LabelRole(LabelKind.RowShort, AlongDirection.None, Toward(labels, order, pos, chain, group, edge, edgeColumn));
+                roles[idx] = new LabelRole(LabelKind.RowShort, AlongDirection.None, Toward(labels, order, pos, chain, group, edge, edgeColumn))
+                {
+                    IgnoresRoom = edgeOutsideRoom && edgeColumn.Contains(pos) && labels[idx].HasRoomAlong,
+                };
             }
         }
     }
