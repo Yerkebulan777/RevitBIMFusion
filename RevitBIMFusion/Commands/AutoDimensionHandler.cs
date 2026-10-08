@@ -72,9 +72,8 @@ public sealed class AutoDimensionHandler : IApplicationCommandHandler
 }
 
 /// <summary>
-/// Окно настроек AUTODIM: шаги, пороги и типы H/V. «Применить»: изменён алгоритм — Run заново
-/// (он сам снимает прошлые линии и размеры); изменены только видимость или типы — без прогона,
-/// видимость выставляется на активном виде.
+/// Окно настроек AUTODIM: шаги, пороги и типы H/V. «Применить» пишет XML;
+/// на активном виде выставляет видимость слоёв. Прогон — только по Run.
 /// </summary>
 public sealed class AutoDimensionSettingsHandler : IApplicationCommandHandler
 {
@@ -88,11 +87,6 @@ public sealed class AutoDimensionSettingsHandler : IApplicationCommandHandler
         if (!saved)
         {
             return Result.Cancelled;
-        }
-
-        if (window.AlgorithmChanged)
-        {
-            return new AutoDimensionHandler().Execute(commandData, out message);
         }
 
         if (uidoc?.ActiveView is View view)

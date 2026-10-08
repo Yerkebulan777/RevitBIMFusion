@@ -51,7 +51,7 @@ public static class DimStyleToggle
         }
     }
 
-    // Размеры и помещения (этап 03) из Shown — после прогона и при «Применить» только видимость.
+    // Размеры и помещения (этап 03) из Shown — после прогона и при «Применить».
     internal static void SetDimensionsAndRooms(Document doc, View view, IReadOnlyDictionary<DimStep, bool> shown)
     {
         SetShown(view, Dimensions(doc), shown[DimStep.Dimensions]);

@@ -14,7 +14,6 @@ namespace AutoDimensionModule.Ui;
 /// <summary>
 /// Окно AUTODIM → Settings: типы H/V, порядок и включение шагов 04–12, видимость слоёв (03 — ещё «Помещения»), пороги <see cref="DimensionThresholds"/>.
 /// «Применить» пишет алгоритм и типы H/V в <see cref="DimensionAlgorithmSettings.FilePath"/>.
-/// Хост повторяет Run, если изменены порядок, шаги или пороги.
 /// </summary>
 public partial class DimensionSettingsWindow : Window
 {
@@ -25,7 +24,6 @@ public partial class DimensionSettingsWindow : Window
 
     private readonly ObservableCollection<StepRow> _steps = [];
     private readonly List<ThresholdRow> _rows = [];
-    private readonly DimensionAlgorithmSettings _loaded;
 
     public DimensionSettingsWindow(Document? document)
     {
@@ -33,7 +31,6 @@ public partial class DimensionSettingsWindow : Window
         BindDimensionTypes(document);
 
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(DimensionAlgorithmSettings.FilePath);
-        _loaded = settings;
         foreach (ThresholdInfo info in DimensionSettingsCatalog.Items)
         {
             var row = new ThresholdRow(info, settings.Values[info.Name]);
@@ -95,9 +92,6 @@ public partial class DimensionSettingsWindow : Window
 
     private void AddFixed(DimStep step, string section, DimensionAlgorithmSettings settings)
         => _steps.Add(new StepRow(step, section) { Shown = settings.Shown[step] });
-
-    // Порядок, включение шагов или пороги отличаются от файла на момент открытия окна.
-    public bool AlgorithmChanged { get; private set; }
 
     private StepRow? SelectedStep => StepList.SelectedItem as StepRow;
 
@@ -299,7 +293,6 @@ public partial class DimensionSettingsWindow : Window
         }
 
         DimensionAlgorithmSettings.AnalysisThisSession = settings.AnalysisEnabled;
-        AlgorithmChanged = !settings.SameAlgorithm(_loaded);
         DialogResult = true;
     }
 

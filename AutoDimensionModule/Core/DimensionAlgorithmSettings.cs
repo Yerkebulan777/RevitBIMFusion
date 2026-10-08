@@ -42,8 +42,8 @@ internal sealed class DimensionAlgorithmSettings
     // «Помещения» (этап 03) — Shown у этапов.
     public bool RoomsShown { get; set; }
 
-    // Отчёт в AutoDimensionAnalysis.md после раскладки. Прогон не повторяет: алгоритм не меняется.
-    // В файл не пишется: включает пользователь в Settings, держится до закрытия Revit (AnalysisThisSession).
+    // Отчёт в AutoDimensionAnalysis.md после раскладки. В файл не пишется: включает пользователь
+    // в Settings, держится до закрытия Revit (AnalysisThisSession).
     public bool AnalysisEnabled { get; set; } = AnalysisThisSession;
 
     // Флажок «Анализ» из Settings на эту сессию Revit. Любые настройки (файл, умолчание, сброс) начинают с него.
@@ -112,12 +112,6 @@ internal sealed class DimensionAlgorithmSettings
 
         return value;
     }
-
-    // Порядок, включение и пороги. Видимость меняют без нового прогона.
-    public bool SameAlgorithm(DimensionAlgorithmSettings other)
-        => Steps.SequenceEqual(other.Steps)
-            && Values.Count == other.Values.Count
-            && Values.All(pair => other.Values.TryGetValue(pair.Key, out double value) && value == pair.Value);
 
     public IEnumerable<DimStepState> StepsOf(bool roomScope)
         => Steps.Where(state => DimensionSettingsCatalog.IsRoomStep(state.Step) == roomScope);
