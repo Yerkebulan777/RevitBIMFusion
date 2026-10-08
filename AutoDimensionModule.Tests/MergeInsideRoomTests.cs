@@ -18,7 +18,8 @@ public sealed class MergeInsideRoomTests
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
             [Segment(1, along0: 0, along1: 1000), Segment(2, along0: 1700, along1: 2700)],
             walls: [],
-            alongGapMm: DimensionThresholds.CollinearGapMm);
+            DimensionThresholds.CollinearGapMm,
+            DimensionThresholds.ContourCollinearPerpMm);
 
         DimLine line = Assert.Single(merged);
         Assert.Equal(0, UnitManager.FootToWholeMm(line.AlongMin));
@@ -31,28 +32,57 @@ public sealed class MergeInsideRoomTests
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
             [Segment(1, along0: 0, along1: 1000), Segment(2, along0: 2100, along1: 3100)],
             walls: [],
-            alongGapMm: DimensionThresholds.CollinearGapMm);
+            DimensionThresholds.CollinearGapMm,
+            DimensionThresholds.ContourCollinearPerpMm);
 
         Assert.Equal(2, merged.Count);
     }
 
     [Fact]
-    public void DefaultAlongLikeRoomMergeDoesNotMergeGap700Mm()
+    public void RoomMergeThresholdsDoNotMergeGap700Mm()
     {
+        double roomMergeMm = DimensionThresholds.ContourCollinearPerpMm;
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
             [Segment(1, along0: 0, along1: 1000), Segment(2, along0: 1700, along1: 2700)],
-            walls: []);
+            walls: [],
+            roomMergeMm,
+            roomMergeMm);
 
         Assert.Equal(2, merged.Count);
     }
 
-    private static DimLine Segment(int trace, double along0, double along1)
+    [Fact]
+    public void SmallRoomPerp2000MmMergesWithSmallRoomThreshold()
+    {
+        List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
+            [Segment(1, along0: 0, along1: 1000, yMm: 0), Segment(2, along0: 0, along1: 1000, yMm: 2000)],
+            walls: [],
+            DimensionThresholds.CollinearGapMm,
+            DimensionThresholds.SmallRoomCollinearPerpMm);
+
+        Assert.Single(merged);
+    }
+
+    [Fact]
+    public void SmallRoomPerp2000MmDoesNotMergeWithRoomMergePerp()
+    {
+        double roomMergeMm = DimensionThresholds.ContourCollinearPerpMm;
+        List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
+            [Segment(1, along0: 0, along1: 1000, yMm: 0), Segment(2, along0: 0, along1: 1000, yMm: 2000)],
+            walls: [],
+            roomMergeMm,
+            roomMergeMm);
+
+        Assert.Equal(2, merged.Count);
+    }
+
+    private static DimLine Segment(int trace, double along0, double along1, double yMm = 0)
         => new(
             new XYZ(1, 0, 0),
             new XYZ(0, 1, 0),
             Mm(along0),
             Mm(along1),
-            Mm(0),
+            Mm(yMm),
             [new RoomRef(new ElementId(Room), 20, new XYZ(Mm(1000), Mm(500), 0))])
         {
             Weight = BoundaryWeight.Brickwork,

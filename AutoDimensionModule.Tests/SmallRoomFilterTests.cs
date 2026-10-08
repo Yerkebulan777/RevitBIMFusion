@@ -18,10 +18,10 @@ public sealed class SmallRoomFilterTests
     private const int WinnerTrace = 11;
     private const int LoserTrace = 22;
 
-    // Изопериметрическая площадь в кв. футах: 20 ≈ 1,86 м² (≤2,5), 43 ≈ 4 м² (2,5…5), 100 ≈ 9,29 м² (>5).
+    // Изопериметрическая площадь в кв. футах: 20 ≈ 1,86 м² (≤2,5), 43 ≈ 4 м² (2,5…10), 120 ≈ 11,1 м² (>10).
     private const double SmallIsoFtSq = 20;
     private const double MidIsoFtSq = 43;
-    private const double BigIsoFtSq = 100;
+    private const double BigIsoFtSq = 120;
 
     [Fact]
     public void OppositePairKeepsWinnerWithOnlyPerpendicularIds()
@@ -32,6 +32,8 @@ public sealed class SmallRoomFilterTests
         DimLine winner = Assert.Single(kept);
         Assert.Equal(WinnerTrace, winner.TraceId);
         Assert.Equal(0, winner.PerpOffset, 1e-9);
+        Assert.Equal(1, winner.ShiftNormal.Y, 1e-9); // в комнату с оси проигравшего (было −Y у победителя)
+        Assert.NotNull(winner.Score);
         Assert.Equal([Room], winner.Rooms.Select(static room => room.Id.Value));
         Assert.Contains(PerpHost, Ids(winner));
         Assert.DoesNotContain(WinnerHost, Ids(winner));
@@ -39,7 +41,7 @@ public sealed class SmallRoomFilterTests
         Assert.Contains(DimLineJournal.Lines, static line => line.Contains("small-room", StringComparison.Ordinal));
     }
 
-    // 2,5…5 м²: победитель и ось на проигравшем как у малого, параллельные Id не снимаются.
+    // 2,5…10 м²: победитель и ось на проигравшем как у малого, параллельные Id не снимаются.
     [Fact]
     public void MidAreaWinnerKeepsParallelIdsOnLoserAxis()
     {
@@ -134,15 +136,36 @@ public sealed class SmallRoomFilterTests
         Assert.Equal(WinnerTrace, Assert.Single(SmallRoom(loser, winner)).TraceId);
     }
 
-    // Порога поперёк нет: встречные линии вытянутого малого помещения (3120×875) — тоже пара.
+    // |Δperp| ровно на SmallRoomCollinearPerpMm (3000) — порог берётся, пара.
     [Fact]
-    public void FarPerpStillPairs()
+    public void FarPerpAtThresholdStillPairs()
     {
         DimLineJournal.Lines.Clear();
-        DimLine winner = Assert.Single(Drop(smallRoom: true, winnerYMm: 1600));
+        DimLine winner = Assert.Single(Drop(smallRoom: true, winnerYMm: 3000));
 
         Assert.True(winner.PerpendicularOnly);
         Assert.DoesNotContain(WinnerHost, Ids(winner));
+    }
+
+    [Fact]
+    public void PerpBeyondSmallRoomThresholdKeepsBoth()
+    {
+        List<DimLine> kept = Drop(smallRoom: true, winnerYMm: 3001);
+
+        Assert.Equal(2, kept.Count);
+    }
+
+    // После прохода пар (нет пары) склейка торцами закрывает зазор 700 мм при |Δperp| в пороге.
+    [Fact]
+    public void EndMergeJoinsCollinearGapAfterPairPass()
+    {
+        DimLine left = Line(1, yMm: 0, normalY: 1, along0: 0, along1: 1000, BoundaryWeight.Brickwork, [LoserHost], SmallIsoFtSq);
+        DimLine right = Line(2, yMm: 0, normalY: 1, along0: 1700, along1: 2700, BoundaryWeight.Brickwork, [WinnerHost], SmallIsoFtSq);
+
+        DimLine merged = Assert.Single(SmallRoom(left, right));
+
+        Assert.Equal(0, UnitManager.FootToWholeMm(merged.AlongMin));
+        Assert.Equal(2700, UnitManager.FootToWholeMm(merged.AlongMax));
     }
 
     // Конец ровно на CollinearGapMm (1000 мм) от конца соседки: порог берётся, пара.
@@ -234,7 +257,7 @@ public sealed class SmallRoomFilterTests
     }
 
     private static List<DimLine> SmallRoom(params DimLine[] lines)
-        => RoomBoundaryFilter.DropSmallOpposite(
+        => RoomBoundaryFilter.ApplySmallRoom(
             lines, new View(), new DimensionReferenceCounter(), new RoomBoundaryFilter.SmallRoomWalls([Wall(0, LoserHost), Wall(1000, WinnerHost), PerpWall(2000, PerpHost, 0)], []));
 
     // Короткая линия — утеплитель на y победителя, длинная — вспомогательная на y = 0.
@@ -251,7 +274,7 @@ public sealed class SmallRoomFilterTests
             Wall(winnerYMm, WinnerHost),
             PerpWall(2000, PerpHost, perpHalfWidthMm),
         ];
-        return RoomBoundaryFilter.DropSmallOpposite([loser, winner], new View(), new DimensionReferenceCounter(), new RoomBoundaryFilter.SmallRoomWalls(extendAxes, []));
+        return RoomBoundaryFilter.ApplySmallRoom([loser, winner], new View(), new DimensionReferenceCounter(), new RoomBoundaryFilter.SmallRoomWalls(extendAxes, []));
     }
 
     private static DimLine Line(

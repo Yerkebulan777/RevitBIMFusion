@@ -19,21 +19,19 @@ internal static class RoomLineMerger
         DimensionThresholds.CollinearGapMm,
         Math.Max(DimensionThresholds.CollinearMergePerpMm, DimensionThresholds.CollinearMergeSameShiftPerpMm)));
 
-    // 05: along и perp по умолчанию — ContourCollinearPerpMm. 07: along = CollinearGapMm, perp тот же.
+    // alongGapMm / perpMm — явные лимиты вызывающего (05: ContourCollinearPerpMm оба; 07: CollinearGapMm + SmallRoomCollinearPerpMm).
     public static List<DimLine> MergeInsideRoom(
         IReadOnlyList<DimLine> roomLines,
         IReadOnlyList<RoomHoleGridReach.Axis> walls,
-        double? alongGapMm = null,
-        double? perpMm = null)
+        double alongGapMm,
+        double perpMm)
     {
-        double along = alongGapMm ?? DimensionThresholds.ContourCollinearPerpMm;
-        double perp = perpMm ?? DimensionThresholds.ContourCollinearPerpMm;
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(roomLines);
         // +1 мм: сосед, чьи целые мм ровно на пороге, иначе вне конверта. Конверт — больший из порогов.
         List<DimLine> localMerged = MergeFixedPoint(
             visibleLines,
-            UnitManager.MmToFoot(Math.Max(along, perp) + 1),
-            (left, right) => TryMergeInside(left, right, walls, along, perp));
+            UnitManager.MmToFoot(Math.Max(alongGapMm, perpMm) + 1),
+            (left, right) => TryMergeInside(left, right, walls, alongGapMm, perpMm));
         localMerged.AddRange(invisibleLines);
         return localMerged;
     }

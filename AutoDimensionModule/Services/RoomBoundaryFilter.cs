@@ -37,11 +37,10 @@ internal static class RoomBoundaryFilter
         return Kept(facts, drop);
     }
 
-    // Проход в малом помещении, до дотягивания концов. Комната одна: её линии уже отобраны вызывающим.
-    // > KeepIdsMax — без изменений. ≤ MaxArea — полный: ось на проигравшем, reach, только перпендикулярные Id.
-    // MaxArea < площадь ≤ KeepIdsMax — победитель и ось на проигравшем, параллельные Id остаются.
-    // Ось на проигравшей стороне — для обеих полос площади. Своих стен (OwnWallMaxMm) нет: оси ещё до дотягивания. Вес липкий.
-    public static List<DimLine> DropSmallOpposite(
+    // Этап 07: проход пар, затем склейка торцами. Комната одна; > KeepIdsMax — без изменений.
+    // ≤ MaxArea — полный проход пар (ось на проигравшем, reach, только перпендикулярные Id).
+    // MaxArea < площадь ≤ KeepIdsMax — проход пар без чистки Id. Своих стен нет до 08. Вес липкий.
+    public static List<DimLine> ApplySmallRoom(
         IReadOnlyList<DimLine> lines,
         View view,
         DimensionReferenceCounter references,
@@ -66,6 +65,24 @@ internal static class RoomBoundaryFilter
         string areaM2 = maxM2.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
         DimLineJournal.Note(DimLineStyles.SmallRoom, "small-room " + string.Join(",", roomIds) + " " + areaM2 + "м²");
 
+        List<DimLine> afterPairs = DropSmallPairs(lines, view, references, walls, stripParallel);
+        // Счёт и зазоры после торцов — как после пары (жизненный цикл Score на 07).
+        return [.. RoomLineMerger.MergeInsideRoom(
+            afterPairs,
+            walls.GapWalls,
+            DimensionThresholds.CollinearGapMm,
+            DimensionThresholds.SmallRoomCollinearPerpMm)
+            .Select(line => line.WithFresh(view, references, walls.GapWalls, walls.Own))];
+    }
+
+    // Проход пар: параллельные с совпадающими концами, |Δperp| ≤ SmallRoomCollinearPerpMm. Нормали любые.
+    private static List<DimLine> DropSmallPairs(
+        IReadOnlyList<DimLine> lines,
+        View view,
+        DimensionReferenceCounter references,
+        SmallRoomWalls walls,
+        bool stripParallel)
+    {
         LineFacts[] facts = [.. lines.Select(line => new LineFacts(line.WithFresh(view, references, walls.GapWalls, walls.Own)))];
         var drop = new bool[facts.Length];
         OppositePass.Run(
@@ -82,12 +99,11 @@ internal static class RoomBoundaryFilter
             return Kept(facts, drop);
         }
 
-        // Линия без пары (одна, вложенная короткая, ничья) иначе осталась бы со своей параллельной стеной.
+        // Линия без пары иначе осталась бы со своей параллельной стеной.
         return [.. Kept(facts, drop).Select(line => line.PerpendicularOnly ? line : ToPerpendicularOnly(line))];
 
         DimLine ToPerpendicularOnly(DimLine line)
         {
-            // Перпендикулярные стены, до которых дотянулось бы 08: у линии после снятия параллельных иначе нет Id.
             DimLine reached = line.WithAdopted(
                 RoomLineReach.Hosts(line, walls.ExtendAxes).Select(ElementIdHelper.Create),
                 "reach");
@@ -102,17 +118,13 @@ internal static class RoomBoundaryFilter
         }
     }
 
-    // Параллельны и примерно одинаковой длины: каждый конец не дальше CollinearGapMm от конца соседки.
-    // Нормаль сдвига не важна. Поперёк порога нет.
+    // Параллельны, |Δperp| ≤ SmallRoomCollinearPerpMm, примерно одинаковой длины:
+    // каждый конец не дальше CollinearGapMm от конца соседки. Нормаль сдвига не важна.
     private static bool IsSmallPair(DimLine line, DimLine sibling)
     {
-        if (!VectorHelper.IsParallel(line.Direction, sibling.Direction))
-        {
-            return false;
-        }
-
         RoomLineMerger.MergeFrame pair = RoomLineMerger.MergeFrame.Of(line, sibling);
-        return RoomHoleGridReach.CoversShortLine(
+        return pair.ParallelWithin(DimensionThresholds.SmallRoomCollinearPerpMm)
+            && RoomHoleGridReach.CoversShortLine(
                 pair.Frame.AlongMin, pair.Frame.AlongMax, pair.ItemAlongMin, pair.ItemAlongMax, DimensionThresholds.CollinearGapMm)
             && RoomHoleGridReach.CoversShortLine(
                 pair.ItemAlongMin, pair.ItemAlongMax, pair.Frame.AlongMin, pair.Frame.AlongMax, DimensionThresholds.CollinearGapMm);
@@ -140,11 +152,20 @@ internal static class RoomBoundaryFilter
         return taken.WithAdopted(lost.DimensionElementIds.Select(ElementIdHelper.Create), string.Empty);
     }
 
-    // Ось на стороне проигравшего, в базисе победителя (не длиннее — MergeFrame.Of сюда не подходит).
+    // Ось на стороне проигравшего. Встречные нормали: развернуть ShiftNormal в комнату (иначе с оси
+    // проигравшего победитель смотрит наружу — ломает зазор и сторону текста).
     private static DimLine AbsorbOnLoser(DimLine won, DimLine lost)
     {
         (_, _, double lostPerp) = lost.ProjectInto(won);
-        return Absorb(won, lost) with { PerpOffset = lostPerp };
+        XYZ shift = won.ShiftNormal;
+        double perp = lostPerp;
+        if (won.ShiftOpposes(lost))
+        {
+            shift = shift.Negate();
+            perp = -perp;
+        }
+
+        return Absorb(won, lost) with { ShiftNormal = shift, PerpOffset = perp };
     }
 
     // В Id победителя остаются только стены, перпендикулярные его линии. У стены бывает несколько осей
