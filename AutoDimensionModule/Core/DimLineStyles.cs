@@ -11,8 +11,8 @@ public static class DimLineStyles
     public const string Perim = "02 DIM Perim";
     public const string Finish = "03 DIM Finish";
     public const string Weight = "04 DIM Weight";
-    public const string RoomMerge = "05 DIM RoomMerge";
-    public const string Offset = "06 DIM Offset";
+    public const string Offset = "05 DIM Offset";
+    public const string RoomMerge = "06 DIM RoomMerge";
     public const string SmallRoom = "07 DIM SmallRoom";
     public const string Extend = "08 DIM Extend";
     public const string Faces = "09 DIM Faces";
@@ -28,8 +28,8 @@ public static class DimLineStyles
         Perim,
         Finish,
         Weight,
-        RoomMerge,
         Offset,
+        RoomMerge,
         SmallRoom,
         Extend,
         Faces,
@@ -99,6 +99,8 @@ public static class DimLineStyles
         "09 DIM LongMerge",
         "16 DIM SmallWinner",
         "07 DIM SmallWinner",
+        "05 DIM RoomMerge",
+        "06 DIM Offset",
     ];
 
     internal static readonly string[] Previous = [.. All, .. _former];

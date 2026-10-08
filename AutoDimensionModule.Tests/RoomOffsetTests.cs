@@ -22,6 +22,15 @@ public class RoomOffsetTests
         Assert.Equal(expectedMm, DimensionThresholds.ResolveRoomOffsetGapCorrectionMm(areaM2, wallGapMm));
     }
 
+    [Theory]
+    [InlineData(999, -100)]
+    [InlineData(1000, 0)]
+    [InlineData(1500, 0)]
+    public void ShortLineShiftsLessOnlyBelowThreshold(double lengthMm, double expectedMm)
+    {
+        Assert.Equal(expectedMm, DimensionThresholds.ResolveRoomOffsetShortLineMm(lengthMm));
+    }
+
     [Fact]
     public void BaseOffsetDependsOnlyOnSide()
     {

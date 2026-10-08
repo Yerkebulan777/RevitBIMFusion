@@ -81,6 +81,8 @@ internal static class DimensionThresholds
     public static double RoomOffsetMediumAxisGapCorrectionMm { get; set; } = 100.0;
     public static double RoomOffsetLargeAxisGapMm { get; set; } = 5000.0;
     public static double RoomOffsetLargeAxisGapCorrectionMm { get; set; } = 150.0;
+    public static double RoomOffsetShortLineMm { get; set; } = 1000.0;
+    public static double RoomOffsetShortLineCorrectionMm { get; set; } = 100.0;
     // Стены целей отверстия и WallAxisGapMm строго толще порога.
     public static double WallAxisMinWidthMm { get; set; } = 30.0;
     // Хорда отделки, зазор до оси и зазор до грани: линия делится на равные части около этой длины.
@@ -91,6 +93,10 @@ internal static class DimensionThresholds
         bool rightOrBelow = inwardNormalX > 0 || inwardNormalY < 0;
         return rightOrBelow ? RoomOffsetBaseRightOrBelowMm : RoomOffsetBaseLeftOrAboveMm;
     }
+
+    // Короче порога — поправка вычитается из сдвига. Ровно порог — без поправки.
+    public static double ResolveRoomOffsetShortLineMm(double lengthMm)
+        => lengthMm < RoomOffsetShortLineMm ? -RoomOffsetShortLineCorrectionMm : 0;
 
     // Старшая подходящая ступень, не сумма. int.MaxValue — стены нет.
     public static double ResolveRoomOffsetGapCorrectionMm(double isoperimetricAreaM2, int wallAxisGapMm)

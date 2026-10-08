@@ -32,7 +32,8 @@ internal static class RoomOffsetLineBuilder
         double isoperimetricAreaM2 = UnitManager.FootSqToMeterSq(maxIsoperimetricAreaFtSq);
         XYZ shiftNormal = line.ShiftNormal;
         return DimensionThresholds.ResolveRoomOffsetMm(shiftNormal.X, shiftNormal.Y)
-            + DimensionThresholds.ResolveRoomOffsetGapCorrectionMm(isoperimetricAreaM2, line.WallAxisGapMm);
+            + DimensionThresholds.ResolveRoomOffsetGapCorrectionMm(isoperimetricAreaM2, line.WallAxisGapMm)
+            + DimensionThresholds.ResolveRoomOffsetShortLineMm(UnitManager.FootToWholeMm(line.Length));
     }
 
     // Части хорды остаются на одной линии. Отсева линий по весу нет: дыра в ряду — разрыв, склейка его не всегда закрывает.
