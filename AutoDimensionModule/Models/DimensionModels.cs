@@ -41,7 +41,7 @@ internal sealed record DimLine(
     // Среднее до своих параллельных стен, целые мм. null — своих параллельных нет (коэффициент o = 0,5). Пишет WithOwnWallMean.
     internal int? OwnWallMeanMm { get; init; }
 
-    // Только периметр: отступ и склейка 10/11. null — ось параллельной стены ещё не искали. Пусто — стены нет, отступ не запрещён.
+    // Только периметр: отступ и склейка 09/10. null — ось параллельной стены ещё не искали. Пусто — стены нет, отступ не запрещён.
     internal IReadOnlyList<double>? WallAxes { get; init; }
 
     // Номер в логе прогона. Склейка в помещение получает новый; родителей помнит DimLineJournal.
@@ -50,7 +50,7 @@ internal sealed record DimLine(
     // Грани размера, которые есть ещё у линии с общим BoundaryElementId. Шаг 13, в логе dup=.
     internal int DuplicateFaces { get; init; }
 
-    // Последний собственный счёт: проход пар в помещении 07, дотягивание 08, склейка 10 и 11, выбор победителя 12 после забранных Id. null — ещё не считали. В логе score=.
+    // Последний собственный счёт: проход пар в помещении 07, склейка 09 и 10, дотягивание 11, выбор победителя 12 после забранных Id. null — ещё не считали. В логе score=.
     internal DimLineScore? Score { get; init; }
 
     // Исход сравнения встречных нормалей при склейке: loser:gap<=winner:gap. В логе oppose=.
@@ -133,7 +133,7 @@ internal sealed record DimLine(
     // Скалярное произведение < 0. Ноль и совпадение — не пара.
     internal bool ShiftOpposes(DimLine other) => ShiftNormal.DotProduct(other.ShiftNormal) < 0;
 
-    // Один раз. Дальше отступ периметра и склейка 10/11 читают числа, список стен не обходят.
+    // Один раз. Дальше отступ периметра и склейка 09/10 читают числа, список стен не обходят.
     internal DimLine WithWallAxis(IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         if (WallAxes is not null)
@@ -252,7 +252,7 @@ internal sealed record DimLine(
         return this with { Score = score };
     }
 
-    // Шаги 07, 08 и 12: следующий этап читает уже эту линию. Склейка сюда не входит.
+    // Шаги 07, 11 и 12: следующий этап читает уже эту линию. Склейка сюда не входит.
     // В счёте вес — доля склейки, если она задана, иначе вес по текущим Id. Оба зазора и свои стены — по оси.
     // Ось стены склейки пишет Measured: здесь WallAxes не сбрасывается.
     internal DimLine WithFresh(

@@ -56,7 +56,7 @@ internal static class RoomBoundaryPipeline
                         return (lines, perimeter);
                     }
 
-                    return Apply(step.Step, lines, perimeter, ownWalls, holeTargets, references, view);
+                    return Apply(step.Step, lines, perimeter, wallAxes, ownWalls, holeTargets, references, view);
                 });
             lines = StripParallelAndWeigh(lines, view, ownLookup);
             perimeter = StripParallelAndWeigh(perimeter, view, ownLookup);
@@ -73,11 +73,12 @@ internal static class RoomBoundaryPipeline
     private static List<DimLine> StripParallelAndWeigh(List<DimLine> lines, View view, ILookup<long, RoomHoleGridReach.Axis> own)
         => [.. lines.Select(line => line.WithoutParallelWalls(own).WithBoundaryWeight(view))];
 
-    // 10, 11 и 12 кладут периметр в тот же список. Дотягивание (08) — шаг комнаты, до плана.
+    // 09, 10 и 12 кладут периметр в тот же список. Дотягивание (11) тянет только линии помещений, периметр проходит мимо.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) Apply(
         DimStep step,
         List<DimLine> lines,
         List<DimLine> perimeter,
+        IReadOnlyList<RoomHoleGridReach.Axis> wallAxes,
         IReadOnlyList<RoomHoleGridReach.Axis> ownWalls,
         RoomHoleGridReach.HoleTargets holeTargets,
         DimensionReferenceCounter references,
@@ -88,10 +89,11 @@ internal static class RoomBoundaryPipeline
                 [.. lines, .. perimeter], references, holeTargets.Walls, ownWalls, view)),
             DimStep.LongMerge => SplitPerimeter(RoomLineMerger.MergeLong([.. lines, .. perimeter], holeTargets.Walls, ownWalls, references)),
             DimStep.CrossMerge => SplitPerimeter(RoomLineMerger.Merge([.. lines, .. perimeter], holeTargets.Walls, ownWalls, references)),
+            DimStep.Extend => (RoomLineWallExtender.Extend(lines, wallAxes, holeTargets, view, references), perimeter),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы плана."),
         };
 
-    // Периметр входит в 10, 11 и 12. Линия без помещений остаётся периметром.
+    // Периметр входит в 09, 10 и 12. Линия без помещений остаётся периметром.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) SplitPerimeter(IEnumerable<DimLine> merged)
     {
         var rooms = new List<DimLine>();

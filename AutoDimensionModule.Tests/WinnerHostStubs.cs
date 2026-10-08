@@ -13,9 +13,9 @@ namespace AutoDimensionModule.Core
 {
     internal static class DimLineStyles
     {
-        internal const string LongMerge = "10 DIM LongMerge";
+        internal const string LongMerge = "09 DIM LongMerge";
 
-        internal const string CrossMerge = "11 DIM CrossMerge";
+        internal const string CrossMerge = "10 DIM CrossMerge";
 
         internal const string Winner = "12 DIM Winner";
 

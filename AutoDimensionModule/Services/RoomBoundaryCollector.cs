@@ -61,7 +61,7 @@ internal static class RoomBoundaryCollector
     }
 
 
-    // Шаги комнаты, включая дотягивание концов, проходят внутри каждой комнаты. Периметр на этих слоях только рисуется.
+    // Шаги комнаты проходят внутри каждой комнаты. Периметр на этих слоях только рисуется.
     public static (List<DimLine> Rooms, List<DimLine> Perimeter) CollectBoundaryLines(
         IEnumerable<Room> rooms,
         ViewPlan view,
@@ -121,7 +121,6 @@ internal static class RoomBoundaryCollector
                 DimensionThresholds.ContourCollinearPerpMm),
             DimStep.Offset => RoomOffsetLineBuilder.ApplyOffset(lines, state.HoleTargets.Walls),
             DimStep.SmallRoom => RoomBoundaryFilter.ApplySmallRoom(lines, state.View, state.References, state.SmallWalls),
-            DimStep.Extend => RoomLineWallExtender.Extend(lines, state.WallAxes, state.HoleTargets, state.View, state.References),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы комнаты."),
         };
 

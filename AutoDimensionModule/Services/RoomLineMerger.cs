@@ -17,7 +17,7 @@ internal static class RoomLineMerger
         DimensionThresholds.CollinearGapMm,
         DimensionThresholds.MaxMergePerpMm));
 
-    // 10: охват по большему из двух поперечных порогов, иначе пара в одну сторону не попадёт в кандидаты.
+    // 09: охват по большему из двух поперечных порогов, иначе пара в одну сторону не попадёт в кандидаты.
     private static double LongMergeEnvelopeFt => UnitManager.MmToFoot(Math.Max(
         DimensionThresholds.CollinearGapMm,
         Math.Max(DimensionThresholds.CollinearMergePerpMm, DimensionThresholds.CollinearMergeSameShiftPerpMm)));
@@ -45,7 +45,7 @@ internal static class RoomLineMerger
         return localMerged;
     }
 
-    // 10: только коллинеарные, длина не режет. Нормали в одну сторону — поперечный порог шире.
+    // 09: только коллинеарные, длина не режет. Нормали в одну сторону — поперечный порог шире.
     // Ось и стены — как у комбинированной. Плотность не режет: ни вход, ни склейку. Invisible в проход не входит.
     public static List<DimLine> MergeLong(
         IReadOnlyList<DimLine> rawLines,
@@ -68,7 +68,7 @@ internal static class RoomLineMerger
         return merged;
     }
 
-    // 11: продолжение, вложение и слияние. Зазор и счёт — у всех видимых линий до прохода.
+    // 10: продолжение, вложение и слияние. Зазор и счёт — у всех видимых линий до прохода.
     // walls — стены зазора; ownWalls — все стены вида для правила своих стен, по HostId.
     public static List<DimLine> Merge(
         IReadOnlyList<DimLine> rawLines,
@@ -96,7 +96,7 @@ internal static class RoomLineMerger
     // Равный охват — больший DimLineScore. Склейка встаёт в конец очереди. Нет пары — линия остаётся, её ещё может взять другая.
     // Плотные входят в проход наравне; плотность — коэффициент d счёта (0 или 1), отдельного отказа нет.
     // pair — правила пары и оси, склейка без замеров; замеры и счёт склейки — Measure в проходе. Охват (Reach) только спрашивает pair: склейка не меряется и не считается.
-    // Счёт: общий счёт склейки меньше minScore — отказ (ScoreMiss); у 10 порога нет. В options попадают только прошедшие.
+    // Счёт: общий счёт склейки меньше minScore — отказ (ScoreMiss); у 09 порога нет. В options попадают только прошедшие.
     // Лог: у каждой головы — выбор и другие допустимые склейки. Отказ стены — в строке, затем каждый perp/along с номером линии.
     private static List<DimLine> Greedy(
         IEnumerable<DimLine> scored,
@@ -203,10 +203,10 @@ internal static class RoomLineMerger
             .OrderByDescending(static line => line.MeanIsoperimetricAreaFtSq() ?? 0)
             .ThenByDescending(static line => line.Score!.Value.DensityStepMm);
 
-    // 10 общий счёт не режет: нулевой порог никогда не отказывает.
+    // 09 общий счёт не режет: нулевой порог никогда не отказывает.
     private const double NoMinScore = 0;
 
-    // Последнее правило пары, только 11: общий счёт склейки (сумма DimLineScore пары, с близостью, помещениями, стеной между и нормалями)
+    // Последнее правило пары, только 10: общий счёт склейки (сумма DimLineScore пары, с близостью, помещениями, стеной между и нормалями)
     // меньше minScore (MergeMinScore) — пары нет. Ровно порог берётся. Охват (Reach) счёт не перепроверяет: соседи в нём прошли правило как пара с головой, а не как склейка с ней.
     internal static string? ScoreMiss(DimLineScore score, double minScore)
         => score.Total < minScore
@@ -447,7 +447,7 @@ internal static class RoomLineMerger
         public double AlongMax => Math.Max(Frame.AlongMax, ItemAlongMax);
         public double MidPerpOffset => (Frame.PerpOffset + ItemPerpOffset) / 2.0;
 
-        // Нормали в одну сторону — дальняя по нормали рамы. Встречные — середина (06/10/11; 07 берёт LoserAxis).
+        // Нормали в одну сторону — дальняя по нормали рамы. Встречные — середина (06/09/10; 07 берёт LoserAxis).
         public double AxisPerp => Item.ShiftOpposes(Frame)
             ? MidPerpOffset
             : Math.Max(Frame.PerpOffset, ItemPerpOffset);

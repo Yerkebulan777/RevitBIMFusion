@@ -39,7 +39,7 @@ internal static class RoomBoundaryFilter
 
     // Этап 07: проход пар, затем склейка торцами. Комната одна; > KeepIdsMax — без изменений.
     // ≤ MaxArea — полный проход пар (ось на проигравшем, reach, только перпендикулярные Id).
-    // MaxArea < площадь ≤ KeepIdsMax — проход пар без чистки Id. Своих стен нет до 08. Вес липкий.
+    // MaxArea < площадь ≤ KeepIdsMax — проход пар без чистки Id. Своих стен нет до дотягивания (11). Вес липкий.
     public static List<DimLine> ApplySmallRoom(
         IReadOnlyList<DimLine> lines,
         View view,
@@ -371,7 +371,7 @@ internal static class RoomBoundaryFilter
     }
 
     // Оси стен для прохода 07: общие на прогон, строятся один раз, а не на каждое малое помещение.
-    // Own — свои стены (как у шагов 08 и 12), ById — любые оси стены по Id, ExtendAxes — цели дотягивания.
+    // Own — свои стены (как у шагов 11 и 12), ById — любые оси стены по Id, ExtendAxes — цели дотягивания.
     internal sealed class SmallRoomWalls(IReadOnlyList<RoomHoleGridReach.Axis> extendAxes, IReadOnlyList<RoomHoleGridReach.Axis> gapWalls)
     {
         public IReadOnlyList<RoomHoleGridReach.Axis> ExtendAxes { get; } = extendAxes;

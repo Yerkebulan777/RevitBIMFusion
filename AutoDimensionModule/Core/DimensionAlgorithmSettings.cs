@@ -331,7 +331,7 @@ internal sealed class DimensionAlgorithmSettings
             }
 
             // Сразу после своего предшественника по умолчанию (он уже есть: порядок идёт слева направо), у первого — в начало.
-            // Так SmallRoom не уходит за Extend, а в переставленном порядке новый шаг остаётся рядом с соседом.
+            // Так SmallRoom не уходит за Faces, а в переставленном порядке новый шаг остаётся рядом с соседом.
             int at = i == 0 ? 0 : read.FindIndex(state => state.Step == order[i - 1]) + 1;
             read.Insert(at, new DimStepState(step, Enabled: true));
         }
