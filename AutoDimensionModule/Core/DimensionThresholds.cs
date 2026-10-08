@@ -145,6 +145,7 @@ internal static class DimensionThresholds
     public static double MergeWallAxisMinMm { get; set; } = 500.0;
     // 10 и 11: жёсткий пол. Новая ось склейки не ближе порога к оси параллельной стены, перекрывающей вдоль хоть одну линию пары.
     // Прежний зазор пары и сторона сдвига его не ослабляют: линия, уже стоявшая у стены, на таком месте склейку не держит.
+    // Коллинеарные в пределах RoomLineMerger.CollinearSameLineMm (50 мм) пол не проверяют: ось не сдвигается.
     public static double MergeWallAxisHardMinMm { get; set; } = 300.0;
 
     public static double MaxMergePerpMm => Math.Max(
@@ -173,7 +174,7 @@ internal static class DimensionThresholds
     public static double SmallRoomWinnerMaxAreaM2 { get; set; } = 3.0;
 
     // Тот же проход пар и склейка торцами до этого порога; параллельные Id остаются (полоса после SmallRoomWinnerMaxAreaM2).
-    public static double SmallRoomWinnerKeepIdsMaxAreaM2 { get; set; } = 7.0;
+    public static double SmallRoomWinnerKeepIdsMaxAreaM2 { get; set; } = 9.0;
 
     // 07: |Δperp| пары и склейки торцами. Нормали в одну сторону — порог целиком, встречные — половина.
     public static double SmallRoomCollinearPerpMm { get; set; } = 3000.0;

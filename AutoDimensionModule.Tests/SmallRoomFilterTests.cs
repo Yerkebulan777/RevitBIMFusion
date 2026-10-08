@@ -18,7 +18,7 @@ public sealed class SmallRoomFilterTests
     private const int WinnerTrace = 11;
     private const int LoserTrace = 22;
 
-    // Изопериметрическая площадь в кв. футах: 20 ≈ 1,86 м² (≤3), 43 ≈ 4 м² (3…7), 120 ≈ 11,1 м² (>7).
+    // Изопериметрическая площадь в кв. футах: 20 ≈ 1,86 м² (≤3), 43 ≈ 4 м² (3…9), 120 ≈ 11,1 м² (>9).
     private const double SmallIsoFtSq = 20;
     private const double MidIsoFtSq = 43;
     private const double BigIsoFtSq = 120;
@@ -41,7 +41,7 @@ public sealed class SmallRoomFilterTests
         Assert.Contains(DimLineJournal.Lines, static line => line.Contains("small-room", StringComparison.Ordinal));
     }
 
-    // 3…7 м²: победитель и ось на проигравшем как у малого, параллельные Id не снимаются.
+    // 3…9 м²: победитель и ось на проигравшем как у малого, параллельные Id не снимаются.
     [Fact]
     public void MidAreaWinnerKeepsParallelIdsOnLoserAxis()
     {
@@ -286,7 +286,7 @@ public sealed class SmallRoomFilterTests
     }
 
     // Обе оси пары (y = 0 и y = 1000) дальше порога от своей стены: у проигравшей — стена победителя на y = 3000.
-    // Полоса 3…7 м²: Id не снимаются, стена победителя остаётся у линии.
+    // Полоса 3…9 м²: Id не снимаются, стена победителя остаётся у линии.
     [Fact]
     public void PairRefusedWhenKeptAxisIsFarFromOwnWall()
     {

@@ -73,7 +73,8 @@ internal static class RoomBoundaryFilter
             DimensionThresholds.CollinearGapMm,
             DimensionThresholds.SmallRoomCollinearPerpMm,
             opposeHalfPerp: true,
-            own: walls.Own)
+            own: walls.Own,
+            score: references.Scored)
             .Select(line => line.WithFresh(view, references, walls.GapWalls, walls.Own))];
     }
 
@@ -134,7 +135,7 @@ internal static class RoomBoundaryFilter
             return false;
         }
 
-        DimLine loser = SmallCompare(line, sibling) > 0 ? line : sibling;
+        DimLine loser = RoomLineMerger.SmallCompare(line, sibling) > 0 ? line : sibling;
         if (KeptAxisMiss(line, sibling, loser, own) is not string miss)
         {
             return true;
@@ -148,21 +149,7 @@ internal static class RoomBoundaryFilter
     {
         DimLineJournal.Note(DimLineStyles.SmallRoom, DimLineScore.Trace(
             sibling.TraceId, line.TraceId, "small-room", sibling.Score!.Value, line.Score!.Value));
-        return SmallCompare(line, sibling);
-    }
-
-    // Больше — sibling побеждает. Без записи в лог: его читают и пара, и судья.
-    private static int SmallCompare(DimLine line, DimLine sibling)
-    {
-        int byScore = DimLineScore.Compare(sibling.Score!.Value, line.Score!.Value);
-        if (byScore != 0)
-        {
-            return byScore;
-        }
-
-        // Ничьей в паре 07 нет: длиннее (целые мм), затем меньший TraceId.
-        int byLength = UnitManager.FootToWholeMm(sibling.Length).CompareTo(UnitManager.FootToWholeMm(line.Length));
-        return byLength != 0 ? byLength : line.TraceId.CompareTo(sibling.TraceId);
+        return RoomLineMerger.SmallCompare(line, sibling);
     }
 
     // Победитель забирает помещения, Id, свидетелей и снятые Id проигравшего. Счёт и вес пересчитывает вызывающий.
