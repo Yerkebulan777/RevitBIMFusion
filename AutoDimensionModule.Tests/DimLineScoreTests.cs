@@ -167,13 +167,11 @@ public class DimLineScoreTests
     public void ShiftShareIsOneForSameDirectionAndZeroForOpposed(bool opposes, double expected) =>
         Assert.Equal(expected, DimLineScore.ShiftShare(opposes));
 
-    // Стена между линиями: полностью перекрывает любую — 0; частично (от половины) — 0,5; меньше половины или стен нет — 1.
+    // Стена между линиями: ровно половина — 0,5; меньше половины или стен нет — 1. Больше половины пару отсекает «через стену» до счёта.
     [Theory]
     [InlineData(0, 1)]
     [InlineData(0.49, 1)]
     [InlineData(0.5, 0.5)]
-    [InlineData(0.99, 0.5)]
-    [InlineData(1, 0)]
     public void BetweenShareByWallCoverage(double coverage, double expected) =>
         Assert.Equal(expected, DimLineScore.BetweenShare(coverage));
 

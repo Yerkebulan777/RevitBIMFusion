@@ -144,9 +144,13 @@ internal static class DimensionThresholds
     // Сторона, длина и «своя» не важны.
     public static double MergeWallAxisMinMm { get; set; } = 500.0;
     // 09 и 10: жёсткий пол. Новая ось склейки не ближе порога к оси параллельной стены, перекрывающей вдоль хоть одну линию пары.
-    // Прежний зазор пары и сторона сдвига его не ослабляют: линия, уже стоявшая у стены, на таком месте склейку не держит.
+    // Ближе — сначала пробуем ось линии, затем сдвиг до порога (см. RoomLineMerger.ShiftFromWall и Docs/AutoDimension-Rooms.md). Не вышло — отказ near-wall.
+    // Прежний зазор пары и сторона сдвига его не ослабляют.
     // Коллинеарные в пределах RoomLineMerger.CollinearSameLineMm (50 мм) пол не проверяют: ось не сдвигается.
     public static double MergeWallAxisHardMinMm { get; set; } = 300.0;
+    // Стены между линиями пары или между новой осью и линией, которые покрывают вдоль больше этой доли длины линии (от каждой линии отдельно),
+    // — пары нет при любой оси, включая ось на самой стене. Ровно половина и меньше — не блокирует, остаётся только счёт.
+    public const double WallBetweenMaxShare = 0.5;
 
     public static double MaxMergePerpMm => Math.Max(
         Math.Max(InsulationMergePerpMm, RoomHoleMergePerpMm),

@@ -149,6 +149,26 @@ public static class DimLineStyles
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг без слоя."),
         };
 
+    // Имя этапа в логе — подпись из Settings, без номера слоя. Не слой этапа («Размеры», «Веса») — как есть.
+    internal static string StageName(string section)
+    {
+        foreach (DimStep step in Enum.GetValues(typeof(DimStep)).Cast<DimStep>())
+        {
+            // Dimensions и Analysis — без слоя, Of их не знает.
+            if (step is DimStep.Dimensions or DimStep.Analysis)
+            {
+                continue;
+            }
+
+            if (Of(step) == section)
+            {
+                return DimensionSettingsCatalog.Title(step);
+            }
+        }
+
+        return section;
+    }
+
     internal static Color ColorOf(string style)
         => style switch
         {

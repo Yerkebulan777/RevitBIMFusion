@@ -18,7 +18,7 @@ internal static class DimLineJournal
     private const double DirectionMarkMm = 50;
     private static int _nextId = 1;
     private static readonly List<StageBatch> _batches = [];
-    // Строка лога с секцией: слой 01…13 и 15 (DimLineStyles) или Dimensions.
+    // Строка лога с секцией: слой этапа (DimLineStyles) или Dimensions. В заголовке и строках — имя этапа.
     private static readonly List<(string Section, string Line)> _log = [];
     private static readonly Dictionary<int, DimLine> _last = [];
     // Прошлый снимок каждого вида: [0] комнаты, [1] периметр. Снимок сверяет только виды, которые рисует.
@@ -134,6 +134,7 @@ internal static class DimLineJournal
             // 03 Finish — только журнал, без DetailLine.
             bool draw = drawLines && batch.Style != DimLineStyles.Finish;
             DebugLineHelper.PlanDebugLineAppearance appearance = draw ? StageAppearance(view, batch.Style) : default;
+            string stage = DimLineStyles.StageName(batch.Style);
             var absorbed = new HashSet<int>();
             var same = new List<(string Detail, string Rooms)>();
             HashSet<int>?[] seen = [Visit(batch.Rooms), Visit(batch.Perimeter)];
@@ -142,7 +143,7 @@ internal static class DimLineJournal
             foreach (IGrouping<string, (string Detail, string Rooms)> group in same.GroupBy(static item => item.Rooms))
             {
                 string rooms = group.Key.Length == 0 ? string.Empty : " room=" + group.Key;
-                _log.Add((batch.Style, batch.Style + " same" + rooms + ": " + string.Join(" ", group.Select(static item => item.Detail))));
+                _log.Add((batch.Style, stage + " same" + rooms + ": " + string.Join(" ", group.Select(static item => item.Detail))));
             }
 
             // Поглощённые склейкой уже названы в её строке; здесь — только снятые без следа.
@@ -162,7 +163,7 @@ internal static class DimLineJournal
 
             if (dropped.Count > 0)
             {
-                _log.Add((batch.Style, batch.Style + " drop: " + string.Join(" ", dropped)));
+                _log.Add((batch.Style, stage + " drop: " + string.Join(" ", dropped)));
             }
 
             if (draw)
@@ -218,7 +219,7 @@ internal static class DimLineJournal
                 else
                 {
                     string nodraw = detailId is null ? " detail=nodraw" : string.Empty;
-                    _log.Add((batch.Style, Format(line, batch.Style, change) + nodraw));
+                    _log.Add((batch.Style, Format(line, stage, change) + nodraw));
                 }
 
                 NoteWeight(doc, line);
@@ -235,7 +236,7 @@ internal static class DimLineJournal
         }
     }
 
-    // Одна запись на секцию, заголовок «## <секция> (<строк>)»: grep "## 03" находит этап. Порядок — по слоям, «Размеры» последними.
+    // Одна запись на секцию, заголовок «## <этап> (<строк>)»: grep по имени этапа находит его. Порядок — по слоям, «Размеры» последними.
     internal static void Write()
     {
         if (_log.Count == 0 || !LogManager.IsEnabled(LogLevel.Debug))
@@ -256,15 +257,15 @@ internal static class DimLineJournal
         }
     }
 
-    private static void WriteSection(string title, IEnumerable<string> lines)
+    private static void WriteSection(string section, IEnumerable<string> lines)
     {
         string[] body = [.. lines];
-        _drawn.TryGetValue(title, out Dictionary<int, long>? drawn);
+        _drawn.TryGetValue(section, out Dictionary<int, long>? drawn);
         LogManager.ResolveLogger().Write(
             DateTime.Now,
             LogLevel.Debug,
             nameof(DimLineJournal),
-            TraceToken.Replace("## " + title + " (" + body.Length + ")\n" + string.Join("\n", body), match => ToElementId(match, drawn)),
+            TraceToken.Replace("## " + DimLineStyles.StageName(section) + " (" + body.Length + ")\n" + string.Join("\n", body), match => ToElementId(match, drawn)),
             null);
     }
 
@@ -328,8 +329,8 @@ internal static class DimLineJournal
         _ = DebugLineHelper.TryDraw(doc, view, Line.CreateBound(middle, tip), paint, lineStyle);
     }
 
-    private static string Format(DimLine line, string style, string change)
-        => "#" + line.TraceId + " " + style + change + " "
+    private static string Format(DimLine line, string stage, string change)
+        => "#" + line.TraceId + " " + stage + change + " "
             + DimLineLogText.Pose(line.Direction, line.ShiftNormal, line.AlongMin, line.AlongMax, line.PerpOffset);
 
     // Пусто — линия не изменилась. Склейка линий перечисляет исходные линии прошлых снимков, минуя промежуточные.
