@@ -42,7 +42,7 @@ public sealed class LabelCandidatesPoolTests
     {
         var role = new LabelRole(LabelKind.LineShort, AlongDirection.Both);
         IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(Label(LabelKind.LineShort), role);
-        Assert.Equal(LabelLayoutConfig.MaxRows * LabelLayoutConfig.RaisedAlongSteps * 2, pool.Count(candidate => candidate.Side == -1));
+        Assert.Equal(LabelLayoutConfig.MaxRows * LabelLayoutConfig.MaxAlongSteps * 2, pool.Count(candidate => candidate.Side == -1));
     }
 
     [Fact]

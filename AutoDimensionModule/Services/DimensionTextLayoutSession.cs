@@ -154,7 +154,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         return layout;
     }
 
-    // По строке на короткий текст: роль, выбранное место, чем отклонены первые места. Без места — первыми.
+    // По строке на текст: роль, выбранное место, чем отклонены первые места. Без места — первыми.
     private IEnumerable<string> TraceLines(LabelLayoutResult result)
     {
         if (result.Traces is not { } traces)
@@ -163,7 +163,6 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         }
 
         return Enumerable.Range(0, Math.Min(_pending.Count, traces.Count))
-            .Where(i => !LabelClassifier.IsFit(_pending[i].Label))
             .OrderBy(i => result.Placements[i] is null ? 0 : 1)
             .Select(i => DescribeTrace(i, result.Placements[i], traces[i]));
     }
@@ -201,13 +200,12 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
                     continue;
                 }
 
-                if (LabelClassifier.IsFit(pending.Label))
+                LabelCandidate? candidate = plan.Chosen[i];
+                if (LabelClassifier.IsFit(pending.Label) && candidate is not null)
                 {
                     fit++;
-                    continue;
                 }
 
-                LabelCandidate? candidate = plan.Chosen[i];
                 double shift = candidate is null ? 0 : (candidate.Position - pending.Snapshot.Position).Length;
                 if (!layout.AbortTransaction && applied.Status == LabelApplyStatus.AppliedValidated
                     && candidate is { HasLeader: true } && shift > LabelLayoutConfig.ApplyTolerance)

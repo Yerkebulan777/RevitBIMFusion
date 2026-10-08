@@ -150,21 +150,25 @@ internal static class LabelBatchLayout
 
     private static void PlaceLabel(Batch batch, int i, PlanXyIndex placed)
     {
-        if (LabelClassifier.IsFit(batch.Labels[i]))
-        {
-            batch.Placements[i] = batch.Defaults[i];
-            return;
-        }
-
         var rejected = new List<XyBox>(8);
         batch.ObstacleRejected[i] = rejected;
-        IEnumerable<LabelCandidate> own = LabelCandidates.Enumerate(batch.Labels[i], batch.Roles[i], batch.Created[i]);
-        foreach (LabelCandidate candidate in RoomFirst(ColumnCandidates(batch, i), own))
+        LayoutLabel label = batch.Labels[i];
+        IEnumerable<LabelCandidate> own = LabelCandidates.Enumerate(label, batch.Roles[i], batch.Created[i]);
+        IEnumerable<LabelCandidate> candidates = LabelClassifier.IsFit(label)
+            ? own
+            : RoomFirst(ColumnCandidates(batch, i), own);
+        foreach (LabelCandidate candidate in candidates)
         {
             if (TryAccept(batch, i, candidate, placed, rejected))
             {
                 return;
             }
+        }
+
+        // Fit: вдоль занято — штатная всё равно в модели; держим её препятствием для следующих.
+        if (LabelClassifier.IsFit(label))
+        {
+            batch.Placements[i] = batch.Defaults[i];
         }
     }
 

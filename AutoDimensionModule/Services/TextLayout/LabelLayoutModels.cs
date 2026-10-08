@@ -46,7 +46,7 @@ internal readonly record struct LabelQuad(LabelPoint Center, LabelPoint Axis, do
     private double Radius(LabelPoint axis) => (HalfWidth * Math.Abs(Axis.Dot(axis))) + (HalfHeight * Math.Abs(Up.Dot(axis)));
 }
 
-// Fit — на месте. LineShort — сперва на линии. RowShort — сразу ряды.
+// Fit — на линии в пределах сегмента. LineShort — сперва на линии. RowShort — сразу ряды.
 internal enum LabelKind
 {
     Fit,

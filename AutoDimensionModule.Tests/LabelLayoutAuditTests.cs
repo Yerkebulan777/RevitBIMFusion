@@ -8,15 +8,17 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelLayoutAuditTests
 {
     [Fact]
-    public void FitStaysAtStaffWhenObstacleCoversDefault()
+    public void FitSlidesAlongWhenObstacleCoversDefault()
     {
         LayoutLabel label = Fit(0, 0);
         LabelCandidate staff = LabelCandidates.Default(label);
         XyBox staffInterior = new(staff.Box.MinX + 0.2, staff.Box.MinY + 0.2, staff.Box.MaxX - 0.2, staff.Box.MaxY - 0.2);
         LabelLayoutResult result = LabelBatchLayout.Run([label], [[LabelQuad.FromBox(staffInterior)]]);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(staff.CandidateKey, result.Placements[0]!.CandidateKey);
-        Assert.False(result.Placements[0]!.HasLeader);
+        Assert.NotEqual(staff.CandidateKey, result.Placements[0]!.CandidateKey);
+        Assert.True(result.Placements[0]!.HasLeader);
+        Assert.Equal(0, result.Placements[0]!.Row);
+        Assert.False(result.Placements[0]!.Frame.Intersects(LabelQuad.FromBox(staffInterior)));
     }
 
     [Fact]

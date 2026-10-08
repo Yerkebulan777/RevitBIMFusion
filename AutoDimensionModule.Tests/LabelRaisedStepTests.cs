@@ -6,10 +6,10 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class LabelRaisedStepTests
 {
-    // Линия и штатная рамка заняты; в ряду 1 столбы закрывают шаги ближе нужного (своя; при шаге 5 — и обратная).
+    // Линия и штатная рамка заняты; в ряду 1 столбы закрывают шаги ближе нужного (своя; при дальнем — и обратная).
     [Theory]
-    [InlineData(3.3, 3.7, 3, 6, false)]
-    [InlineData(1.9, 6.2, 5, 9, true)]
+    [InlineData(3.3, 3.7, 4, 5.25, false)]
+    [InlineData(1.9, 6.2, 8, 8.25, true)]
     public void BlockedNearRaisedStepsUseTheNextFree(double postInner, double postOuter, int step, double shift, bool blockOpposite)
     {
         var origin = new LabelPoint(0, 0);
@@ -38,7 +38,7 @@ public sealed class LabelRaisedStepTests
         Assert.All(obstacles, obstacle => Assert.False(chosen.Box.Intersects(obstacle)));
     }
 
-    // Только своя сторона закрыта на шагах 1…4 — шаг 5 на своей хуже ближней обратной.
+    // Только своя сторона закрыта до дальнего шага — дальний на своей хуже ближней обратной.
     [Fact]
     public void FarOwnRaisedLosesToNearOppositeSide()
     {
@@ -64,7 +64,7 @@ public sealed class LabelRaisedStepTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void RaisedPoolIncludesFiveStepsInBothAlongDirections(bool terminal)
+    public void RaisedPoolIncludesMaxAlongStepsInBothAlongDirections(bool terminal)
     {
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
@@ -78,7 +78,9 @@ public sealed class LabelRaisedStepTests
             Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == -shift);
             Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == shift);
         }
-        Assert.All(candidates.Where(candidate => candidate.Row > 0), candidate => Assert.InRange(candidate.Step, 1, 5));
+        Assert.All(
+            candidates.Where(candidate => candidate.Row > 0),
+            candidate => Assert.InRange(candidate.Step, 1, LabelLayoutConfig.MaxAlongSteps));
     }
 
     [Fact]

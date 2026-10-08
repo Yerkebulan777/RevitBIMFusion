@@ -128,8 +128,8 @@ public sealed class LabelRoomAlongTests
         Assert.Equal(0, result.Placements[1]!.Row);
         Assert.True(result.Placements[0]!.AlongShift < 0);
         Assert.True(result.Placements[1]!.AlongShift > 0);
-        Assert.True(result.Placements[0]!.Step > LabelLayoutConfig.MaxLineSteps);
-        Assert.True(result.Placements[1]!.Step > LabelLayoutConfig.MaxLineSteps);
+        Assert.True(result.Placements[0]!.Step > 0);
+        Assert.True(result.Placements[1]!.Step > 0);
         Assert.Equal(0, result.Placements[0]!.OutOfRoom);
         Assert.Equal(0, result.Placements[1]!.OutOfRoom);
     }

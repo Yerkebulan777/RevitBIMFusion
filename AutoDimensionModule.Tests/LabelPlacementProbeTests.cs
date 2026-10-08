@@ -10,10 +10,10 @@ public sealed class LabelPlacementProbeTests
     [InlineData(3, 0.5)]
     [InlineData(3, 2)]
     [InlineData(6, 1)]
-    public void EveryMovedCandidateUsesFullWidthThenHalfWidthPitch(double width, double height)
+    public void EveryMovedCandidateUsesFullWidthThenQuarterWidthPitch(double width, double height)
     {
         var label = Label() with { Width = width, Height = height };
-        Assert.Equal(width / 2, label.AlongPitch, 9);
+        Assert.Equal(width * LabelLayoutConfig.AlongPitchWidthFactor, label.AlongPitch, 9);
         foreach (LabelKind kind in new[] { LabelKind.RowShort, LabelKind.LineShort })
         {
             IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, new LabelRole(kind, AlongDirection.Both));

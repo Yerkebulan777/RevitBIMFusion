@@ -11,7 +11,7 @@ public sealed class LabelLineShortTests
     public void OnLineUsesFixedAlongStepsOnStaffRow()
     {
         List<LabelCandidate> onLine = OnLine(Build(Short(0, 0)));
-        Assert.Equal(LabelLayoutConfig.MaxLineSteps * 2, onLine.Count);
+        Assert.Equal(LabelLayoutConfig.MaxAlongSteps * 2, onLine.Count);
         Assert.All(onLine, candidate =>
         {
             Assert.Equal(0, candidate.Row);
@@ -96,7 +96,7 @@ public sealed class LabelLineShortTests
     }
 
     [Fact]
-    public void LoneBetweenLongsRaisesNearbyInsteadOfSlidingFarAlongTheLine()
+    public void LoneBetweenLongsFindsASlotWithinMaxAlongSteps()
     {
         // 1230, 50, 800, 450, 250, 250, 2150 мм: «50» зажат длинными текстами.
         double[] lengths = [1230, 50, 800, 450, 250, 250, 2150];
@@ -112,8 +112,9 @@ public sealed class LabelLineShortTests
 
         LabelLayoutResult result = Run(labels);
         LabelCandidate lone = result.Placements[1]!;
-        Assert.Equal(1, lone.Row);
-        Assert.True(Math.Abs(lone.AlongShift) <= labels[1].Width);
+        Assert.NotNull(lone);
+        Assert.InRange(lone.Step, 0, LabelLayoutConfig.MaxAlongSteps);
+        Assert.True(lone.HasLeader || lone.Row > 0);
     }
 
     [Fact]

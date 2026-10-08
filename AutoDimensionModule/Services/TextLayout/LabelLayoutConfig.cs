@@ -24,7 +24,7 @@ internal static class LabelLayoutConfig
 
     // TEXT_DIST_TO_LINE уже в TextPosition.
     internal const double TextLineGapHeightFactor = 0.3;
-    internal const double AlongPitchWidthFactor = 0.5;
+    internal const double AlongPitchWidthFactor = 0.25;
     internal const double RowPitchHeightFactor = 1.5;
 
     // Столбик: засечки соседей ближе этой доли ширины рамки…
@@ -38,8 +38,8 @@ internal static class LabelLayoutConfig
 
     internal static bool UsesHerringbone(int charCount) => charCount >= HerringboneMinCharCount;
 
-    // Запас 0,05×TEXT_SIZE сверху и снизу глифа.
-    internal const double ReferencePadFactor = 0.05;
+    // Запас 0,025×TEXT_SIZE сверху и снизу глифа.
+    internal const double ReferencePadFactor = 0.025;
     internal const double ReferenceHeightFactor = 1 + (2 * ReferencePadFactor);
 
     internal const double GeometryTolerance = 1e-9;
@@ -51,17 +51,28 @@ internal static class LabelLayoutConfig
 
     internal static double SpatialCellSize(double labelHeight) => labelHeight * SpatialCellHeightFactor;
 
-    internal const int MaxLineSteps = 2;
+    internal const int MaxAlongSteps = 9;
     internal const int MaxRows = 7;
-    internal const int RaisedAlongSteps = 5;
-
-    // Шаги 1…PreferOwnSideMaxStep на своей раньше обратной; дальше — ближняя обратная раньше.
-    internal const int PreferOwnSideMaxStep = RaisedAlongSteps - 1;
 
     internal static double DefaultAlongPitch(double proxyWidth) => proxyWidth * AlongPitchWidthFactor;
 
     internal static double AlongOffset(int step, double width, double alongPitch) =>
         step <= 0 ? 0 : width + ((step - 1) * alongPitch);
+
+    // Сколько шагов 1…MaxAlongSteps умещается в |сдвиг| ≤ maxShift.
+    internal static int MaxStepsWithin(double maxShift, double width, double alongPitch)
+    {
+        double pitch = Math.Max(alongPitch, GeometryTolerance);
+        for (int step = 1; step <= MaxAlongSteps; step++)
+        {
+            if (AlongOffset(step, width, pitch) > maxShift + GeometryTolerance)
+            {
+                return step - 1;
+            }
+        }
+
+        return MaxAlongSteps;
+    }
 
     internal static double RowOffset(int row, double rowPitch) =>
         row <= 0 ? 0 : row * rowPitch;

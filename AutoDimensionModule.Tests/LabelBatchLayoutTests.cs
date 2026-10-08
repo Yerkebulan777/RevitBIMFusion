@@ -8,12 +8,56 @@ namespace AutoDimensionModule.Tests;
 public class LabelBatchLayoutTests
 {
     [Fact]
-    public void FitPoolIsOnlyStaffWithoutLeader()
+    public void FitPoolIsStaffThenAlongWithinSegmentNoRows()
     {
         var label = Label(0, 0, 0, 10);
         var candidates = LabelCandidates.Build(label, new LabelRole(LabelKind.Fit, AlongDirection.None));
-        Assert.Equal(LabelCandidates.Default(label), Assert.Single(candidates));
+        Assert.Equal(LabelCandidates.Default(label), candidates[0]);
         Assert.False(candidates[0].HasLeader);
+        double maxShift = label.Length * 0.5;
+        Assert.All(candidates, c =>
+        {
+            Assert.Equal(0, c.Row);
+            Assert.Equal(1, c.Side);
+            Assert.True(Math.Abs(c.AlongShift) <= maxShift + LabelLayoutConfig.GeometryTolerance);
+        });
+        Assert.Contains(candidates, c => c.AlongShift < 0);
+        Assert.Contains(candidates, c => c.AlongShift > 0);
+    }
+
+    [Fact]
+    public void FitSlidesAlongWhenStaffCollidesWithEarlierText()
+    {
+        LayoutLabel first = Label(0, 0, 0, 10);
+        LayoutLabel second = Label(1, 0, 0, 10);
+        LabelLayoutResult result = Run([first, second]);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.Equal(LabelCandidates.Default(first), result.Placements[0]);
+        Assert.NotNull(result.Placements[1]);
+        Assert.True(result.Placements[1]!.HasLeader);
+        Assert.Equal(0, result.Placements[1]!.Row);
+        Assert.True(Math.Abs(result.Placements[1]!.AlongShift) > LabelLayoutConfig.GeometryTolerance);
+        Assert.False(LabelGeometry.Conflicts(result.Placements[0]!, result.Placements[1]!));
+    }
+
+    [Fact]
+    public void FitStaysStaffWhenClear()
+    {
+        LabelLayoutResult result = Run([Label(0, 0, 0, 10)]);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.Equal(LabelCandidates.Default(Label(0, 0, 0, 10)), result.Placements[0]);
+        Assert.False(result.Placements[0]!.HasLeader);
+    }
+
+    [Fact]
+    public void FitPinsStaffWhenAlongFullyBlocked()
+    {
+        LayoutLabel fit = Label(0, 0, 0, 10);
+        var wall = LabelQuad.FromBox(new XyBox(-500, -500, 500, 500));
+        LabelLayoutResult result = LabelBatchLayout.Run([fit], [[wall]]);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.Equal(LabelCandidates.Default(fit), result.Placements[0]);
+        Assert.False(result.Placements[0]!.HasLeader);
     }
 
     [Fact]

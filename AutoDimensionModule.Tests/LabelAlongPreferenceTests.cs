@@ -143,8 +143,8 @@ public sealed class LabelAlongPreferenceTests
         Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Both, AlongDirection.Negative), roles[1]);
     }
 
-    // Одиночный у x = 10,35, к более длинному (←). Рамка 3, шаги вдоль: 3; 4,5; …
-    // ← шаг 1 — [5,85; 8,85], ← шаг 2 — [4,35; 7,35]; → шаг 1 — [11,85; 14,85], → шаг 2 — [13,35; 16,35].
+    // Одиночный у x = 10,35, к более длинному (←). Рамка 3, шаги вдоль: 3; 3,75; 4,5; …
+    // ← шаг 1 — [5,85; 8,85], ← шаг 3 — [4,35; 7,35]; → шаг 1 — [11,85; 14,85].
     [Fact]
     public void LoneShortBlockedTowardTheLongerTakesTheNearerOppositeStep()
     {
@@ -159,7 +159,7 @@ public sealed class LabelAlongPreferenceTests
     {
         LabelCandidate lone = RunLone(new XyBox(7.5, 0.4, 8.5, 0.6), new XyBox(12, 0.4, 13, 0.6));
         Assert.Equal(0, lone.Row);
-        Assert.Equal(2, lone.Step);
+        Assert.Equal(3, lone.Step);
         Assert.True(lone.AlongShift < 0);
     }
 

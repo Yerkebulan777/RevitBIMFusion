@@ -7,7 +7,7 @@ internal static class LabelCandidates
     private readonly record struct Slot(int Row, int Step, int Sign, int Side);
 
     // Сначала внутри помещения. У LineShort линия раньше рядов. Шаг, не Distance: ← и → равны лишь до округления.
-    // В том же (или более близком) ряду дальний шаг на своей хуже ближнего на обратной; далёкий ряд не бьёт свой step 5.
+    // Последний шаг (MaxAlongSteps) на своей хуже ближнего на обратной; далёкий ряд не бьёт свой последний шаг.
     private readonly record struct SlotScore(int OutOfRoom, int OffLine, int Row, int FarAlong, int OppositeSide, int LineStep, int AgainstPreferred, double Distance, double LeaderLength, double AlongShift, string CandidateKey) : IComparable<SlotScore>
     {
         internal static SlotScore Of(int side, int outOfRoom, int row, int step, int againstPreferred, double distance, double leaderLength, double alongShift, string candidateKey) =>
@@ -15,7 +15,7 @@ internal static class LabelCandidates
                 outOfRoom,
                 row > 0 ? 1 : 0,
                 row,
-                step > LabelLayoutConfig.PreferOwnSideMaxStep ? 1 : 0,
+                step >= LabelLayoutConfig.MaxAlongSteps ? 1 : 0,
                 side < 0 ? 1 : 0,
                 row == 0 ? step : 0,
                 againstPreferred,
@@ -110,14 +110,14 @@ internal static class LabelCandidates
         if (role.Kind == LabelKind.Fit)
         {
             slots.Add(new Slot(0, 0, 0, 1));
+            int maxStep = LabelLayoutConfig.MaxStepsWithin(label.Length * 0.5, label.Width, label.AlongPitch);
+            AddRow(slots, AlongDirection.Both, 0, maxStep, 1);
             return;
         }
 
         if (role.Kind == LabelKind.LineShort)
         {
-            // RoomAlong: больше шагов на линии, чтобы выехать из стены без ряда.
-            int lineSteps = label.HasRoomAlong ? LabelLayoutConfig.RaisedAlongSteps : LabelLayoutConfig.MaxLineSteps;
-            AddLine(slots, role.Directions, lineSteps);
+            AddRow(slots, role.Directions, 0, LabelLayoutConfig.MaxAlongSteps, 1);
             AddRaised(slots, role.Directions, 1);
         }
         else
@@ -128,15 +128,11 @@ internal static class LabelCandidates
         AddRaised(slots, AlongDirection.Both, -1);
     }
 
-    private static void AddLine(List<Slot> slots, AlongDirection directions, int maxStep) =>
-        AddRow(slots, directions, 0, maxStep, 1);
-
-    // Ряды 1…MaxRows по сторону side, шаги 1…RaisedAlongSteps.
     private static void AddRaised(List<Slot> slots, AlongDirection directions, int side)
     {
         for (int row = 1; row <= LabelLayoutConfig.MaxRows; row++)
         {
-            AddRow(slots, directions, row, LabelLayoutConfig.RaisedAlongSteps, side);
+            AddRow(slots, directions, row, LabelLayoutConfig.MaxAlongSteps, side);
         }
     }
 

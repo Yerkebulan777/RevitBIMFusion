@@ -143,13 +143,13 @@ public sealed class LabelLayoutMetricsTests
     [InlineData(50, 2.5)]
     [InlineData(100, 2.5)]
     [InlineData(100, 5)]
-    public void DefaultPitchesAreHalfWidthAlongAndOneAndHalfHeightAcross(int viewScale, double textSizeMm)
+    public void DefaultPitchesAreQuarterWidthAlongAndOneAndHalfHeightAcross(int viewScale, double textSizeMm)
     {
         double glyphHeight = UnitManager.MmToFoot(textSizeMm * viewScale);
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight);
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), metrics.Width, metrics.Height, metrics.BottomOffset);
-        Assert.Equal(0.5 * metrics.Width, label.AlongPitch, 9);
+        Assert.Equal(LabelLayoutConfig.AlongPitchWidthFactor * metrics.Width, label.AlongPitch, 9);
         Assert.Equal(1.5 * metrics.Height, label.RowPitch, 9);
         var terminalRole = new LabelRole(LabelKind.LineShort, AlongDirection.Positive);
         IReadOnlyList<LabelCandidate> terminals = LabelCandidates.Build(label, terminalRole);

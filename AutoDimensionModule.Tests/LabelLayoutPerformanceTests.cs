@@ -115,18 +115,16 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
         var result = new LabelCandidate?[labels.Length];
         foreach (int i in order)
         {
-            if (LabelClassifier.IsFit(labels[i]))
-            {
-                result[i] = defaults[i];
-                placed.Add(defaults[i]);
-                continue;
-            }
-
             var cache = new Dictionary<string, LabelCandidate> { [defaults[i].CandidateKey] = defaults[i] };
             LabelCandidate? chosen = LabelCandidates.Enumerate(labels[i], roles[i], cache)
                 .FirstOrDefault(candidate =>
                     !quads.Any(wall => candidate.Frame.Intersects(wall))
                     && !placed.Any(other => LabelGeometry.Conflicts(candidate, other)));
+            if (chosen is null && LabelClassifier.IsFit(labels[i]))
+            {
+                chosen = defaults[i];
+            }
+
             result[i] = chosen;
             if (chosen is not null)
             {

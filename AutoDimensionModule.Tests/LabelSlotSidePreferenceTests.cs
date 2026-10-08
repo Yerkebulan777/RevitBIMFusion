@@ -13,7 +13,7 @@ public sealed class LabelSlotSidePreferenceTests
         var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive);
         List<LabelCandidate> slots = [.. LabelCandidates.Build(label, role)];
 
-        LabelCandidate ownFar = slots.First(c => c.Side > 0 && c.Row == 1 && c.Step == LabelLayoutConfig.RaisedAlongSteps && c.AlongShift > 0);
+        LabelCandidate ownFar = slots.First(c => c.Side > 0 && c.Row == 1 && c.Step == LabelLayoutConfig.MaxAlongSteps && c.AlongShift > 0);
         LabelCandidate oppositeNear = slots.First(c => c.Side < 0 && c.Row == 1 && c.Step == 1 && c.AlongShift > 0);
         Assert.True(LabelCandidates.ComparePreference(oppositeNear, ownFar) < 0);
         Assert.True(slots.IndexOf(oppositeNear) < slots.IndexOf(ownFar));
@@ -40,7 +40,7 @@ public sealed class LabelSlotSidePreferenceTests
         var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive);
         IReadOnlyList<LabelCandidate> slots = LabelCandidates.Build(label, role);
 
-        LabelCandidate ownFar = slots.First(c => c.Side > 0 && c.Row == 1 && c.Step == LabelLayoutConfig.RaisedAlongSteps && c.AlongShift > 0);
+        LabelCandidate ownFar = slots.First(c => c.Side > 0 && c.Row == 1 && c.Step == LabelLayoutConfig.MaxAlongSteps && c.AlongShift > 0);
         LabelCandidate oppositeHigh = slots.First(c => c.Side < 0 && c.Row == LabelLayoutConfig.MaxRows && c.Step == 1 && c.AlongShift > 0);
         Assert.True(LabelCandidates.ComparePreference(ownFar, oppositeHigh) < 0);
     }
