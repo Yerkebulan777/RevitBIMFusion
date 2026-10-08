@@ -26,9 +26,14 @@ public sealed class AppLogger : IDisposable
         _ = DirectoryLocator.EnsureCreated(Path.GetDirectoryName(directory) ?? string.Empty);
     }
 
-    /// <summary>Потокобезопасно записывает сообщение на диск.</summary>
+    /// <summary>Потокобезопасно записывает сообщение на диск. Ниже LogManager.MinimumLevel — тишина.</summary>
     public void Write(DateTime timestamp, LogLevel level, string logger, string message, Exception? exception)
     {
+        if (!LogManager.IsEnabled(level))
+        {
+            return;
+        }
+
         if (level is LogLevel.Error or LogLevel.Critical)
         {
             HadError = true;

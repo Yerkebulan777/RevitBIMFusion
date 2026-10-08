@@ -61,7 +61,14 @@ internal static class DimLineJournal
     }
 
     internal static void Snap(string style, IReadOnlyList<DimLine>? rooms, IReadOnlyList<DimLine>? perimeter = null)
-        => _batches.Add(new StageBatch(style, rooms?.ToArray(), perimeter?.ToArray()));
+    {
+        if (!LogManager.IsEnabled(LogLevel.Debug))
+        {
+            return;
+        }
+
+        _batches.Add(new StageBatch(style, rooms?.ToArray(), perimeter?.ToArray()));
+    }
 
     internal static DebugLineHelper.PlanDebugLineAppearance StageAppearance(View view, string style)
         => DebugLineHelper.CreateAppearance(view, style, DimLineStyles.ColorOf(style), lineWeight: 5, showCategory: false);
@@ -74,11 +81,20 @@ internal static class DimLineJournal
         }
     }
 
-    internal static void Note(string section, string line) => _log.Add((section, line));
+    // Полный журнал этапов — только Debug (Режим отладки).
+    internal static void Note(string section, string line)
+    {
+        if (!LogManager.IsEnabled(LogLevel.Debug))
+        {
+            return;
+        }
+
+        _log.Add((section, line));
+    }
 
     internal static void NoteDimension(DimLine line, long dimensionId, string miss)
     {
-        if (line.TraceId == 0)
+        if (line.TraceId == 0 || !LogManager.IsEnabled(LogLevel.Debug))
         {
             return;
         }
@@ -103,6 +119,11 @@ internal static class DimLineJournal
 
     internal static void Draw(Document doc, ViewPlan view, IReadOnlyList<DimLine> witnesses, bool drawLines)
     {
+        if (!LogManager.IsEnabled(LogLevel.Debug))
+        {
+            return;
+        }
+
         if (drawLines)
         {
             DimLineStyles.EnsureAll(doc);
@@ -215,7 +236,7 @@ internal static class DimLineJournal
     // Одна запись на секцию, заголовок «## <секция> (<строк>)»: grep "## 03" находит этап. Порядок — по слоям, «Размеры» последними.
     internal static void Write()
     {
-        if (_log.Count == 0)
+        if (_log.Count == 0 || !LogManager.IsEnabled(LogLevel.Debug))
         {
             return;
         }
@@ -239,7 +260,7 @@ internal static class DimLineJournal
         _drawn.TryGetValue(title, out Dictionary<int, long>? drawn);
         LogManager.ResolveLogger().Write(
             DateTime.Now,
-            LogLevel.Information,
+            LogLevel.Debug,
             nameof(DimLineJournal),
             TraceToken.Replace("## " + title + " (" + body.Length + ")\n" + string.Join("\n", body), match => ToElementId(match, drawn)),
             null);

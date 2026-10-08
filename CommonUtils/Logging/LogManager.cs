@@ -1,5 +1,6 @@
 using CommonUtils.FileSystem;
 using CommonUtils.Helpers;
+using Microsoft.Extensions.Logging;
 
 namespace CommonUtils.Logging;
 
@@ -11,6 +12,11 @@ public static class LogManager
     public static string LogsDirectory { get; } = Path.Combine(_basePath, "Logs");
     private static AppLogger? _logger;
 
+    // Порог записи: Information — INF/WRN/ERR/FTL; Debug — ещё DBG (журнал этапов).
+    public static LogLevel MinimumLevel { get; set; } = LogLevel.Information;
+
+    public static bool IsEnabled(LogLevel level)
+        => level != LogLevel.None && level >= MinimumLevel;
 
     public static AppLogger ResolveLogger() => LazyInitializer.EnsureInitialized(ref _logger, () => new AppLogger(Path.Combine(_basePath, "RevitBIMFusion.log")))!;
 
@@ -24,6 +30,7 @@ public static class LogManager
         string logPath = Path.Combine(logFolder, safeName + ".log");
 
         _ = DirectoryLocator.EnsureCreated(logFolder);
+        MinimumLevel = LogLevel.Information;
         AppLogger? previous = Interlocked.Exchange(ref _logger, new AppLogger(logPath));
         previous?.Dispose();
     }

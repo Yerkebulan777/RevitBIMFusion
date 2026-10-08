@@ -130,13 +130,19 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         LabelViewApplyResult layout = LabelApply.Summarize(componentResults, abort);
         string message = layout.Message.Length == 0
             ? "Раскладка: " + _pending.Count + " текстов."
-            : "Раскладка: " + _pending.Count + " текстов. " + layout.Message;
+            : "Раскладка: " + _pending.Count + "текст. " + layout.Message;
         message += DescribeStationary(result, layout);
+        string body = "## Раскладка текста (" + _pending.Count + ")\n" + message;
+        if (LogManager.IsEnabled(LogLevel.Debug))
+        {
+            body += "\n" + string.Join("\n", TraceLines(result));
+        }
+
         LogManager.ResolveLogger().Write(
             DateTime.Now,
-            layout.Succeeded ? LogLevel.Information : LogLevel.Warning,
+            layout.Succeeded ? LogLevel.Information : LogLevel.Error,
             nameof(DimensionTextLayoutSession),
-            "## Раскладка текста (" + _pending.Count + ")\n" + string.Join("\n", [message, .. TraceLines(result)]),
+            body,
             null);
         return layout;
     }

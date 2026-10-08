@@ -26,6 +26,7 @@ public class LogManagerDiscardTests
         const string command = "TESTDISCARD";
         string expected = ExpectedPath(model, command);
 
+        LogLevel previous = LogManager.MinimumLevel;
         try
         {
             LogManager.Initialize(model, command);
@@ -36,6 +37,7 @@ public class LogManagerDiscardTests
         finally
         {
             LogManager.Shutdown();
+            LogManager.MinimumLevel = previous;
             if (File.Exists(expected))
             {
                 File.Delete(expected);

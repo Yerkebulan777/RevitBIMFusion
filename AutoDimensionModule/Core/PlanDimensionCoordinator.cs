@@ -3,6 +3,8 @@ using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
 using CommonUtils.Helpers;
+using CommonUtils.Logging;
+using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
@@ -37,6 +39,8 @@ public static class PlanDimensionCoordinator
         PlanDimensionSettings.VerticalType = verticalType;
         PlanDimensionSettings.CutZ = LevelHelper.GetCutPlaneElevation(view);
         algorithm.Apply();
+        // Режим отладки — полный лог (DBG+); иначе INF/WRN/ERR/FTL, без журнала этапов.
+        LogManager.MinimumLevel = algorithm.RoomsShown ? LogLevel.Debug : LogLevel.Information;
 
         try
         {
@@ -56,6 +60,7 @@ public static class PlanDimensionCoordinator
             DimLineJournal.Reset();
             GeometryHelper.ClearRoomPolygonCache();
             PlanDimensionSettings.Clear();
+            LogManager.MinimumLevel = LogLevel.Information;
         }
     }
 
