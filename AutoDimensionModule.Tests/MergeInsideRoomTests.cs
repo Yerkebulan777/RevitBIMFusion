@@ -168,28 +168,19 @@ public sealed class MergeInsideRoomTests
     }
 
     // Линии в 160 и 260 мм от стены, обе ближе 500 мм: ось на любой из линий закрыта полом 300, ось уходит от стены до 300 — склейка со сдвигом.
-    [Fact]
-    public void NearWallPairShiftsAxisToFloor()
+    // Одно правило для 09 (коллинеарная, combined = false) и 10 (комбинированная, combined = true): стена и сдвиг общие.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NearWallPairShiftsAxisToFloor(bool combined)
     {
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 260, normalY: 1);
         RoomHoleGridReach.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
 
-        List<DimLine> merged = RoomLineMerger.MergeLong([first, second], [nearWall], [], new DimensionReferenceCounter());
-
-        DimLine line = Assert.Single(merged);
-        Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset));
-    }
-
-    // Тот же случай, что и для 09, но шаг 10 (Комбинированная): стена и сдвиг те же, только счёт пары читает он.
-    [Fact]
-    public void CombinedMergeNearWallPairShiftsAxisToFloor()
-    {
-        DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
-        DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 260, normalY: 1);
-        RoomHoleGridReach.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
-
-        List<DimLine> merged = RoomLineMerger.Merge([first, second], [nearWall], [], new DimensionReferenceCounter());
+        List<DimLine> merged = combined
+            ? RoomLineMerger.Merge([first, second], [nearWall], [], new DimensionReferenceCounter())
+            : RoomLineMerger.MergeLong([first, second], [nearWall], [], new DimensionReferenceCounter());
 
         DimLine line = Assert.Single(merged);
         Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset));
@@ -260,14 +251,15 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset));
     }
 
-    // Стена на той же линии (y = 0), что и отброшенная, только дальше вдоль: это та же стена, другая её часть, и сдвиг не запрещает.
+    // Вторая стена на той же линии (y = 0), что и отброшенная, перекрывает пару вдоль (от −500): это та же стена, от которой ушли,
+    // и сдвиг она не запрещает. Без исключения по линии она бы стояла в 300 мм от оси и запретила сдвиг.
     [Fact]
     public void NearWallShiftIgnoresWallOnSameLine()
     {
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 260, normalY: 1);
         RoomHoleGridReach.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
-        RoomHoleGridReach.Axis sameLine = new(new XYZ(Mm(5000), 0, 0), new XYZ(1, 0, 0), 77, 0, 2);
+        RoomHoleGridReach.Axis sameLine = new(new XYZ(Mm(-500), 0, 0), new XYZ(1, 0, 0), 77, 0, 2);
 
         List<DimLine> merged = RoomLineMerger.MergeLong([first, second], [nearWall, sameLine], [], new DimensionReferenceCounter());
 

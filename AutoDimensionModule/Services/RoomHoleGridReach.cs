@@ -265,7 +265,7 @@ internal static class RoomHoleGridReach
 
             (double wallMin, double wallMax) = WallAlong(axis, wall);
             int boundMm = PairWallBoundMm(axis, frame, item, frameMoved, itemMoved, wallMin, wallMax, wallPerp, limitBound);
-            if (OverlapsAlong(frame, wallMin, wallMax) || OverlapsAlong(item, wallMin, wallMax))
+            if (OverlapsAnyLine(frame, item, wallMin, wallMax))
             {
                 boundMm = Math.Max(boundMm, hardBound);
             }
@@ -279,38 +279,18 @@ internal static class RoomHoleGridReach
         return blocking;
     }
 
-    // Ровно половина — не больше, с запасом на ошибку плавающей точки.
-    private const double ShareEpsilon = 1e-9;
-
     // Стены строго между осью и прежним отрезком линии, которые вместе покрывают вдоль больше WallBetweenMaxShare её длины.
     // Линия на месте — null (между нет стен). Расстояние до стены не важно. Возвращает первую такую стену для лога.
+    // Пара целиком: WallBetween(frame, item) ?? WallBetween(item, frame) — те же стены, та же доля, что у WallBetweenCoverage.
     internal static Axis? WallBetween(RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
         List<(Axis Wall, double Min, double Max)> between = WallsBetween(axis, line, walls).ToList();
-        if (between.Count == 0)
+        if (CoveredShare(line, between.Select(static w => (w.Min, w.Max))) <= DimensionThresholds.WallBetweenMaxShare + DimensionThresholds.WallBetweenShareTolerance)
         {
             return null;
         }
 
-        between.Sort(static (left, right) => left.Min.CompareTo(right.Min));
-        double share = CoveredShare(line, between.ConvertAll(static w => (w.Min, w.Max)));
-        return share > DimensionThresholds.WallBetweenMaxShare + ShareEpsilon
-            ? between.First(w => OverlapsAlong(line, w.Min, w.Max)).Wall
-            : null;
-    }
-
-    // Пара: стены строго между линиями, которые покрывают больше WallBetweenMaxShare одной из них (как доля для счёта). Первая такая стена — для лога.
-    internal static Axis? PairWallBetween(RoomLineCornerJoin.AxisSpan frame, RoomLineCornerJoin.AxisSpan item, IReadOnlyList<Axis> walls)
-    {
-        if (WallBetweenCoverage(frame, item, walls) <= DimensionThresholds.WallBetweenMaxShare + ShareEpsilon)
-        {
-            return null;
-        }
-
-        return WallsBetween(frame, item, walls)
-            .Where(w => OverlapsAlong(frame, w.Min, w.Max) || OverlapsAlong(item, w.Min, w.Max))
-            .Select(w => (Axis?)w.Wall)
-            .FirstOrDefault();
+        return between.Where(w => OverlapsAlong(line, w.Min, w.Max)).Select(static w => (Axis?)w.Wall).FirstOrDefault();
     }
 
     // Стены, чья ось строго между осями a и b (целые мм), с отрезком вдоль a.Direction. Одно правило для WallBetween и WallBetweenCoverage.
@@ -339,24 +319,12 @@ internal static class RoomHoleGridReach
     // Стены считаются вместе: перекрытые вдоль куски не складываются дважды. 1 — не перекрыт хотя бы целый мм остатка; 0 — стен между линиями нет.
     internal static double WallBetweenCoverage(RoomLineCornerJoin.AxisSpan frame, RoomLineCornerJoin.AxisSpan item, IReadOnlyList<Axis> walls)
     {
-        List<(double Min, double Max)>? between = null;
-        foreach ((_, double min, double max) in WallsBetween(frame, item, walls))
-        {
-            (between ??= new List<(double Min, double Max)>()).Add((min, max));
-        }
-
-        if (between is null)
-        {
-            return 0;
-        }
-
-        between.Sort(static (left, right) => left.Min.CompareTo(right.Min));
-        double framed = CoveredShare(frame, between);
-        return framed >= 1 ? 1 : Math.Max(framed, CoveredShare(item, between));
+        List<(double Min, double Max)> between = WallsBetween(frame, item, walls).Select(static w => (w.Min, w.Max)).ToList();
+        return between.Count == 0 ? 0 : Math.Max(CoveredShare(frame, between), CoveredShare(item, between));
     }
 
-    // walls по возрастанию начала.
-    private static double CoveredShare(RoomLineCornerJoin.AxisSpan line, List<(double Min, double Max)> walls)
+    // Доля длины линии, которую покрывают отрезки стен (объединение, без двойного счёта). 1 — покрыта полностью с остатком меньше 1 мм.
+    private static double CoveredShare(RoomLineCornerJoin.AxisSpan line, IEnumerable<(double Min, double Max)> walls)
     {
         double length = line.AlongMax - line.AlongMin;
         if (length <= 1e-9)
@@ -366,7 +334,7 @@ internal static class RoomHoleGridReach
 
         double covered = 0;
         double reached = line.AlongMin;
-        foreach ((double min, double max) in walls)
+        foreach ((double min, double max) in walls.OrderBy(static w => w.Min))
         {
             double start = Math.Max(Math.Max(min, line.AlongMin), reached);
             double end = Math.Min(max, line.AlongMax);
@@ -383,12 +351,15 @@ internal static class RoomHoleGridReach
     private static bool OverlapsAlong(RoomLineCornerJoin.AxisSpan line, double wallMin, double wallMax)
         => UnitManager.FootToWholeMm(Math.Min(wallMax, line.AlongMax) - Math.Max(wallMin, line.AlongMin)) > 0;
 
-    // Стена перекрывает вдоль хотя бы одну линию пары — то же условие, что у пола. axis — ось, по которой берётся длина стены.
-    internal static bool FacesPair(RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan frame, RoomLineCornerJoin.AxisSpan item, Axis wall)
+    // Стена перекрывает вдоль хотя бы одну линию пары — то же условие, что у пола. Направление у рамы и сдвинутой оси одно.
+    internal static bool FacesPair(RoomLineCornerJoin.AxisSpan frame, RoomLineCornerJoin.AxisSpan item, Axis wall)
     {
-        (double wallMin, double wallMax) = WallAlong(axis, wall);
-        return OverlapsAlong(frame, wallMin, wallMax) || OverlapsAlong(item, wallMin, wallMax);
+        (double wallMin, double wallMax) = WallAlong(frame, wall);
+        return OverlapsAnyLine(frame, item, wallMin, wallMax);
     }
+
+    private static bool OverlapsAnyLine(RoomLineCornerJoin.AxisSpan frame, RoomLineCornerJoin.AxisSpan item, double wallMin, double wallMax)
+        => OverlapsAlong(frame, wallMin, wallMax) || OverlapsAlong(item, wallMin, wallMax);
 
     private static bool Moved(RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line)
         => UnitManager.FootToWholeMm(Math.Abs(axis.PerpOffset - line.PerpOffset)) > 0;
