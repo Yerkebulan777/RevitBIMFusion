@@ -1,3 +1,4 @@
+using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
@@ -90,7 +91,9 @@ internal static class DimensionThresholds
 
     public static double ResolveRoomOffsetMm(double inwardNormalX, double inwardNormalY)
     {
-        bool rightOrBelow = inwardNormalX > 0 || inwardNormalY < 0;
+        // Нормаль почти по оси несёт шум (у нормали вдоль X компонента Y ≈ 1e-9): без допуска её знак переключал базу 250 ↔ 500.
+        bool rightOrBelow = inwardNormalX > SegmentMergePredicate.AlmostEqualTolerance
+            || inwardNormalY < -SegmentMergePredicate.AlmostEqualTolerance;
         return rightOrBelow ? RoomOffsetBaseRightOrBelowMm : RoomOffsetBaseLeftOrAboveMm;
     }
 

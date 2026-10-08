@@ -1,4 +1,6 @@
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
+using GeometryUtils;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -37,5 +39,31 @@ public class RoomOffsetTests
         Assert.Equal(500, DimensionThresholds.ResolveRoomOffsetMm(inwardNormalX: 1, inwardNormalY: 0));
         Assert.Equal(500, DimensionThresholds.ResolveRoomOffsetMm(inwardNormalX: 0, inwardNormalY: -1));
         Assert.Equal(250, DimensionThresholds.ResolveRoomOffsetMm(inwardNormalX: -1, inwardNormalY: 0));
+    }
+
+    [Theory]
+    [InlineData(-1, -1e-9, 250)]
+    [InlineData(1e-9, 1, 250)]
+    [InlineData(-1, -5e-6, 250)]
+    [InlineData(2e-5, 1, 500)]
+    [InlineData(-1, -1e-3, 500)]
+    [InlineData(0.7071, 0.7071, 500)]
+    [InlineData(-0.7071, 0.7071, 250)]
+    [InlineData(-0.7071, -0.7071, 500)]
+    [InlineData(0.7071, -0.7071, 500)]
+    public void SideFollowsNormalAndIgnoresNoiseBelowTolerance(double x, double y, double expectedMm)
+    {
+        Assert.Equal(expectedMm, DimensionThresholds.ResolveRoomOffsetMm(x, y));
+    }
+
+    // Тот же путь, что у хорды отделки: направление с шумом по X и нормаль сдвига из него. Нормаль (-1, -1e-9) — левая грань.
+    [Fact]
+    public void FinishLineNoiseKeepsLeftFaceBase()
+    {
+        XYZ direction = VectorHelper.CanonicalGridDirection(new XYZ(-1e-9, 1, 0));
+        XYZ normal = VectorHelper.ShiftToward(direction, new XYZ(-1, 0, 0));
+
+        Assert.True(normal.Y < 0);
+        Assert.Equal(250, DimensionThresholds.ResolveRoomOffsetMm(normal.X, normal.Y));
     }
 }

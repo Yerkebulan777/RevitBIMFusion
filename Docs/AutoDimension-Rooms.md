@@ -159,7 +159,7 @@
 
 | Грань | Нормаль сдвига | База |
 |---|---|---|
-| Правая или нижняя | X > 0 или Y < 0 | `RoomOffsetBaseRightOrBelowMm` (500 мм) |
+| Правая или нижняя | X > 1e-5 или Y < −1e-5 (допуск `SegmentMergePredicate.AlmostEqualTolerance`) | `RoomOffsetBaseRightOrBelowMm` (500 мм) |
 | Левая или верхняя | иначе | `RoomOffsetBaseLeftOrAboveMm` (250 мм) |
 
 | Ступень | Площадь больше | Зазор до оси больше | Поправка |
