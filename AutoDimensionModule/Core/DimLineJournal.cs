@@ -131,7 +131,9 @@ internal static class DimLineJournal
 
         foreach (StageBatch batch in _batches)
         {
-            DebugLineHelper.PlanDebugLineAppearance appearance = drawLines ? StageAppearance(view, batch.Style) : default;
+            // 03 Finish — только журнал, без DetailLine.
+            bool draw = drawLines && batch.Style != DimLineStyles.Finish;
+            DebugLineHelper.PlanDebugLineAppearance appearance = draw ? StageAppearance(view, batch.Style) : default;
             var absorbed = new HashSet<int>();
             var same = new List<(string Detail, string Rooms)>();
             HashSet<int>?[] seen = [Visit(batch.Rooms), Visit(batch.Perimeter)];
@@ -163,7 +165,7 @@ internal static class DimLineJournal
                 _log.Add((batch.Style, batch.Style + " drop: " + string.Join(" ", dropped)));
             }
 
-            if (drawLines)
+            if (draw)
             {
                 HideStage(view, appearance);
             }
@@ -192,7 +194,7 @@ internal static class DimLineJournal
             {
                 Line? geometry = line.TryToLine(PlanDimensionSettings.CutZ);
                 ElementId? detailId = null;
-                if (drawLines && geometry is not null)
+                if (draw && geometry is not null)
                 {
                     OverrideGraphicSettings paint = Paint(line.Weight);
                     detailId = DebugLineHelper.TryDraw(doc, view, geometry, paint, appearance.LineStyle);

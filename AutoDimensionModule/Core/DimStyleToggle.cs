@@ -29,7 +29,7 @@ public static class DimStyleToggle
                 continue;
             }
 
-            // 03: слой снимка и категория «Помещения» — одна галочка.
+            // 03: категория «Помещения» — одна галочка.
             if (pair.Key == DimStep.Finish)
             {
                 SetTree(view, Rooms(doc), pair.Value);
