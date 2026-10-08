@@ -138,9 +138,16 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             body += "\n" + string.Join("\n", TraceLines(result));
         }
 
+        // Error — сбой записи TextPosition / ApplyFailure; Partial («места нет») — Warning, не HadError.
+        LogLevel level = layout.Succeeded
+            ? LogLevel.Information
+            : layout.AbortTransaction
+                || layout.Components.Any(static c => c.Status == LabelApplyStatus.ApplyFailure)
+                ? LogLevel.Error
+                : LogLevel.Warning;
         LogManager.ResolveLogger().Write(
             DateTime.Now,
-            layout.Succeeded ? LogLevel.Information : LogLevel.Error,
+            level,
             nameof(DimensionTextLayoutSession),
             body,
             null);

@@ -38,6 +38,7 @@ public static class LogManager
 
     public static void Shutdown()
     {
+        MinimumLevel = LogLevel.Information;
         AppLogger? previous = Interlocked.Exchange(ref _logger, null);
         previous?.Dispose();
     }
@@ -48,6 +49,7 @@ public static class LogManager
         AppLogger? previous = Interlocked.Exchange(ref _logger, null);
         if (previous is null)
         {
+            MinimumLevel = LogLevel.Information;
             return;
         }
 
@@ -71,6 +73,8 @@ public static class LogManager
         {
             // Очистка лога не должна мешать записи результата и завершению процесса.
         }
+
+        MinimumLevel = LogLevel.Information;
     }
 
 
