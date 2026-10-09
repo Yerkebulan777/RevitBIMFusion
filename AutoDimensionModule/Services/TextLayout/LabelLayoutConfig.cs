@@ -7,6 +7,13 @@ namespace AutoDimensionModule.Services.TextLayout;
 internal readonly record struct LabelMetrics(double Height, double Width, double BottomOffset = 0)
 {
     internal double TextOffset { get; init; }
+
+    internal LabelMetrics WithTextOffset(double typeOffset)
+    {
+        double nonNegativeTypeOffset = Math.Max(0, typeOffset);
+        double textOffset = Math.Max(TextOffset, nonNegativeTypeOffset);
+        return this with { TextOffset = textOffset };
+    }
 }
 
 

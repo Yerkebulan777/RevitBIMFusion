@@ -66,11 +66,11 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
     {
         if (line.ReferenceAlongFt.Count < 2)
         {
-            return new(0, 1, 1);
+            return default;
         }
 
-        bool horizontal = Math.Abs(line.Direction.X) >= Math.Abs(line.Direction.Y);
-        DimensionType type = horizontal ? PlanDimensionSettings.HorizontalType : PlanDimensionSettings.VerticalType;
+        DimensionType type = DimensionPlacement.ForDirection(line.Direction);
+        bool horizontal = type.Id == PlanDimensionSettings.HorizontalType.Id;
         LabelMetrics metrics = horizontal
             ? (_horizontalMetrics ??= PackingMetrics(type))
             : (_verticalMetrics ??= PackingMetrics(type));
@@ -78,7 +78,14 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         var normal = new LabelPoint(line.ShiftNormal.X, line.ShiftNormal.Y);
         var frame = new PairTextPacking.Frame(along, normal, line.PerpOffset);
         PrepareCharacters(line.ReferenceAlongFt, type);
-        PairTextPacking.Result? result = null;
+        // Ряды общие для всех помещений; их границы проверяются ниже.
+        PairTextPacking.Result packing = scorer.Evaluate(line.ReferenceAlongFt, frame, metrics, [], _textCharacters);
+        if (packing.Rows == 0)
+        {
+            return default;
+        }
+
+        double? buffer = null;
         foreach (RoomRef room in line.Rooms)
         {
             if (!_roomBoundaries.TryGetValue(room.Id, out PairTextPacking.Segment[]? boundary))
@@ -86,14 +93,12 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
                 continue;
             }
 
-            PairTextPacking.Result current = scorer.Evaluate(line.ReferenceAlongFt, frame, metrics, boundary, _textCharacters);
-            double previousBuffer = result?.WallBuffer ?? 1;
-            double wallBuffer = Math.Min(previousBuffer, current.WallBuffer);
-            result = current with { WallBuffer = wallBuffer };
+            double current = scorer.WallBuffer(frame, metrics, boundary, packing.Rows);
+            buffer = Math.Min(buffer ?? 1, current);
         }
 
-        PairTextPacking.Result packing = result ?? scorer.Evaluate(line.ReferenceAlongFt, frame, metrics, fallback, _textCharacters);
-        return packing;
+        double wallBuffer = buffer ?? scorer.WallBuffer(frame, metrics, fallback, packing.Rows);
+        return packing with { WallBuffer = wallBuffer };
     }
 
     internal List<PlanLineDimensioner.PickedFace> Faces(DimLine line)
@@ -108,8 +113,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         LabelMetrics metrics = DimensionTextMetrics.FromDimensionType(type, view.Scale);
         using Parameter? parameter = type.get_Parameter(BuiltInParameter.TEXT_DIST_TO_LINE);
         double offset = (parameter?.AsDouble() ?? 0) * view.Scale;
-        double textOffset = metrics.TextOffset + Math.Max(0, offset);
-        return metrics with { TextOffset = textOffset };
+        return metrics.WithTextOffset(offset);
     }
 
     private void PrepareCharacters(IReadOnlyList<double> references, DimensionType type)
@@ -127,7 +131,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         {
             double right = references[i];
             double length = right - left;
-            if (length <= LabelLayoutConfig.GeometryTolerance)
+            if (length <= PairTextPacking.Tolerance)
             {
                 continue;
             }

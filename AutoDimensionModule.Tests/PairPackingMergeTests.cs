@@ -50,6 +50,33 @@ public class PairPackingMergeTests
             Assert.Contains("#1+#3", DimLineJournal.Lines.First(text => text.Contains("→")));
         }
     }
+    [Fact]
+    public void MergeAcrossRoomsKeepsWallBonusWhenPartitionIsBetweenTexts()
+    {
+        var first = Line(1, 0, 304.8) with { Rooms = [new(new ElementId(101), 100, XYZ.Zero)] };
+        var second = Line(2, 304.8, 3048) with { Rooms = [new(new ElementId(102), 100, XYZ.Zero)] };
+        var partition = new PairTextPacking.Segment(new(1, -0.5), new(1, 10));
+        PairTextPacking.Segment[] firstBoundary = [partition, new(new(0, -0.5), new(0, 10)), new(new(0, -0.5), new(1, -0.5))];
+        PairTextPacking.Segment[] secondBoundary = [partition, new(new(10, -0.5), new(10, 10)), new(new(1, -0.5), new(10, -0.5))];
+        var metrics = new LabelMetrics(0.1, 0.3) { TextOffset = 0.03 };
+        var references = new DimensionReferenceCounter
+        {
+            PackingResult = line =>
+            {
+                var frame = new PairTextPacking.Frame(new(line.Direction.X, line.Direction.Y), new(line.ShiftNormal.X, line.ShiftNormal.Y), line.PerpOffset);
+                var scorer = new PairTextPacking();
+                var packing = scorer.Pack([line.AlongMin, 1, line.AlongMax], frame, metrics, [3, 3]);
+                double firstBuffer = scorer.WallBuffer(frame, metrics, firstBoundary, packing.Rows);
+                double secondBuffer = scorer.WallBuffer(frame, metrics, secondBoundary, packing.Rows);
+                return packing with { WallBuffer = Math.Min(firstBuffer, secondBuffer) };
+            },
+        };
+        DimLineJournal.Lines.Clear();
+        List<DimLine> merged = RoomLineMerger.MergeLong([first, second], [], [], references);
+        DimLine mergedLine = Assert.Single(merged);
+        Assert.Equal(2, mergedLine.Rooms.Count);
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" t1 f1)"));
+    }
     private static DimLine Line(int id, double from, double to)
     {
         double alongMin = UnitManager.MmToFoot(from);

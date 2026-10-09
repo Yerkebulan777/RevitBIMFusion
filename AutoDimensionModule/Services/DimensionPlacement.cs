@@ -139,7 +139,7 @@ internal static class DimensionPlacement
             line));
     }
 
-    private static DimensionType ForDirection(XYZ direction)
+    internal static DimensionType ForDirection(XYZ direction)
         => IsHorizontal(direction)
             ? PlanDimensionSettings.HorizontalType
             : PlanDimensionSettings.VerticalType;
