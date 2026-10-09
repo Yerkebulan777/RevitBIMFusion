@@ -198,6 +198,7 @@ internal static class DimensionThresholds
 
     // Вынос каждого конца перед NewDimension. Merge, отсев линий по весу и Id не меняет.
     public static double DimensionLineOverhangMm { get; set; } = 150.0;
+    public static double TextLineMinNeighborLengthMm { get; set; } = 3000.0;
     // Близкие параллельные грани: тоньше, при равенстве длиннее. Grid в том же зазоре проигрывает стене.
     // Выемка той же стены: Δalong + порог < max(Thickness). Два торца короче Thickness + порог снимаются оба.
     public static double NearbyParallelFaceMm { get; set; } = 30.0;

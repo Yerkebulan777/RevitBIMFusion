@@ -55,6 +55,7 @@ internal static class LabelLayoutConfig
 
     // Длины ближе CornerJoinMm показывают одно значение.
     internal static double SameValueTolerance => UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
+    internal static double MinLineNeighborLength => UnitManager.MmToFoot(DimensionThresholds.TextLineMinNeighborLengthMm);
 
     internal static double SpatialCellSize(double labelHeight) => labelHeight * SpatialCellHeightFactor;
 

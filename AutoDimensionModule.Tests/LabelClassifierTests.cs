@@ -75,15 +75,15 @@ public sealed class LabelClassifierTests
             Label(3, sequence: 3, length: 1) with { StaysInRoom = null },
             Label(4, sequence: 4, length: 10),
             Label(5, sequence: 5, length: 10),
-            Label(6, sequence: 6, length: 20),
+            Label(6, sequence: 6, length: 8),
             Label(7, sequence: 7, length: 1) with { StaysInRoom = null },
-            Label(8, sequence: 8, length: 10),
+            Label(8, sequence: 8, length: 6),
         ];
         LabelRole[] roles = LabelClassifier.Classify(chain);
         Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Negative), roles[0]);
         Assert.Equal(AlongDirection.Negative, roles[2].Preferred);
         Assert.Equal(AlongDirection.Positive, roles[3].Preferred);
-        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Both, AlongDirection.Positive), roles[7]);
+        Assert.Equal(new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive), roles[7]);
     }
 
     private static LayoutLabel Label(int id, double length, double width = 3, int sequence = 0, double x = double.NaN) =>

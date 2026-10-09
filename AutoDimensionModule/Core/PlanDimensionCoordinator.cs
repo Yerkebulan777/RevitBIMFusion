@@ -11,6 +11,7 @@ namespace AutoDimensionModule.Core;
 
 public static class PlanDimensionCoordinator
 {
+    private static readonly ILogger _logger = CommonUtils.Logging.LoggerFactory.CreateLogger(nameof(PlanDimensionCoordinator));
     private static readonly BuiltInCategory[] _collectCategories =
     [
         BuiltInCategory.OST_Walls,
@@ -21,18 +22,19 @@ public static class PlanDimensionCoordinator
     public static DimensionResult Execute(ViewPlan view)
     {
         Document doc = view.Document;
+        _logger.LogInformation("Вид {ViewId}: «{ViewName}», масштаб 1:{Scale}.", view.Id, view.Name, view.Scale);
         List<DimensionType> dimensionTypes = CollectLinearDimensionTypes(doc);
 
         if (dimensionTypes.Count == 0)
         {
-            return DimensionResult.Failure("Не удалось найти ни одного типа для линейных размеров.");
+            return Failure("Не удалось найти ни одного типа для линейных размеров.");
         }
 
         // Файл читается на каждом прогоне: правка в окне Settings действует без перезапуска Revit.
         DimensionAlgorithmSettings algorithm = DimensionAlgorithmSettings.Load(DimensionAlgorithmSettings.FilePath);
         if (FindSavedTypes(dimensionTypes, algorithm) is not (DimensionType horizontalType, DimensionType verticalType))
         {
-            return DimensionResult.Failure("Выберите типы размеров: AUTODIM → Settings.");
+            return Failure("Выберите типы размеров: AUTODIM → Settings.");
         }
 
         PlanDimensionSettings.HorizontalType = horizontalType;
@@ -52,7 +54,7 @@ public static class PlanDimensionCoordinator
         }
         catch (InvalidOperationException ex)
         {
-            return DimensionResult.Failure(ex.Message);
+            return Failure(ex.Message, ex);
         }
         finally
         {
@@ -126,7 +128,7 @@ public static class PlanDimensionCoordinator
     private static (PlanHostSnapshot Hosts, List<TextOutline> LockedOutlines) PreparePlan(Document doc, ViewPlan view)
     {
         List<TextOutline> lockedOutlines = DimensionRunProfile.Time(
-            "Delete Previous AUTODIM",
+            "Удаление прошлых авторазмеров",
             () => TransactionHelper.CreateTransaction(
                 doc,
                 "Delete Previous AUTODIM",
@@ -136,7 +138,7 @@ public static class PlanDimensionCoordinator
                     return ExistingLinearDimensionPolicy.Apply(view);
                 }));
         PlanHostSnapshot hosts = DimensionRunProfile.Time(
-            "PlanHostSnapshot",
+            "Геометрия плана",
             () => PlanHostSnapshot.Collect(view, PlanDimensionSettings.CutZ));
         return (hosts, lockedOutlines);
     }
@@ -146,24 +148,24 @@ public static class PlanDimensionCoordinator
         Document doc = view.Document;
         (PlanHostSnapshot hosts, List<TextOutline> lockedOutlines) = PreparePlan(doc, view);
         IList<Element> collected = DimensionRunProfile.Time(
-            "collection",
+            "Сбор элементов вида",
             () => ViewHelper.CollectVisibleElements(doc, view, _collectCategories));
         List<RoomHoleGridReach.Axis> thickWalls = RoomHoleTargetCollector.CollectThickWallAxes(view, hosts.CutElevation);
         List<DimLine> perimeterLines = DimensionRunProfile.Time(
-            "perimeter",
+            "Периметр",
             () => BuildPerimeter(view, collected, hosts, thickWalls).ToList());
         if (perimeterLines.Count == 0)
         {
-            return DimensionResult.Failure("No exterior perimeter elements found.");
+            return Failure("Не найден наружный периметр.");
         }
 
         // Кэш заполняет 08 Грани стен. Счёт встречных, дубли и размер читают его; пропуск шага читает грань при первом запросе.
         using var geometry = new PlanLineDimensioner.GeometryCache();
         (List<DimLine> roomLines, perimeterLines) = DimensionRunProfile.Time(
-            "RoomBoundaryPipeline",
+            "Обработка линий помещений",
             () => RoomBoundaryPipeline.Build(view, hosts, algorithm, perimeterLines, geometry, thickWalls));
         (roomLines, perimeterLines) = DimensionRunProfile.Time(
-            "DupRef",
+            "Дубли граней",
             () => MarkDuplicateReferences(view, roomLines, perimeterLines, geometry));
         if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
             {
@@ -171,7 +173,7 @@ public static class PlanDimensionCoordinator
                 DimStyleToggle.ShowLayers(doc, view, algorithm.Shown);
             }))
         {
-            return DimensionResult.Failure("Не удалось зафиксировать линии этапов.");
+            return Failure("Не удалось зафиксировать линии этапов.");
         }
 
         LabelViewApplyResult layoutResult = LabelApply.Summarize([], abortTransaction: false);
@@ -181,7 +183,7 @@ public static class PlanDimensionCoordinator
         if (TransactionHelper.TryTransactionGroup(doc, "AUTODIM", () =>
             {
                 DimensionTextLayoutSession layout = DimensionRunProfile.Time(
-                    "dimension creation",
+                    "Создание размеров",
                     () => TransactionHelper.CreateTransaction(doc, "Create Dimensions", () =>
                     {
                         DimStyleToggle.SetShown(view, DimStyleToggle.Dimensions(doc), shown: true);
@@ -194,20 +196,20 @@ public static class PlanDimensionCoordinator
                             lockedOutlines,
                             logLayoutDetail: DimLineJournal.IsShown(DimStep.Dimensions));
                         created = DimensionRunProfile.Time(
-                            "PlanLineDimensioner",
+                            "Размерные цепочки",
                             () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines, geometry));
-                        DimensionRunProfile.Time("text.Snapshot", session.Snapshot);
+                        DimensionRunProfile.Time("Чтение размерного текста", session.Snapshot);
                         return session;
                     }));
 
-                LabelLayoutResult solved = DimensionRunProfile.Time("text.Solve", layout.Solve);
+                LabelLayoutResult solved = DimensionRunProfile.Time("Поиск позиций текста", layout.Solve);
                 labels = algorithm.AnalysisEnabled ? layout.LabelFacts(solved) : [];
                 layoutResult = DimensionRunProfile.Time(
-                    "text.Apply",
+                    "Применение позиций текста",
                     () => TransactionHelper.CreateTransaction(doc, "Apply Dimension Text", () =>
                     {
                         LabelViewApplyResult applied = layout.Apply(solved);
-                        if (algorithm.RoomsShown)
+                        if (algorithm.RoomsShown && algorithm.Shown[DimStep.Text])
                         {
                             DebugLineHelper.PlanDebugLineAppearance text = DimLineJournal.StageAppearance(view, DimLineStyles.Text);
                             layout.DrawTextContours(view, text);
@@ -222,13 +224,21 @@ public static class PlanDimensionCoordinator
                 DimStyleToggle.SetDimensionsAndRooms(doc, view, algorithm.Shown));
             if (algorithm.AnalysisEnabled)
             {
-                DimensionRunProfile.Time("analysis", () => DimensionAnalysisCollector.Write(view, created, labels));
+                DimensionRunProfile.Time("Анализ размеров", () => DimensionAnalysisCollector.Write(view, created, labels));
             }
 
             return ToDimensionResult(layoutResult);
         }
 
-        return DimensionResult.Failure("Не удалось зафиксировать транзакцию размеров.");
+        const string failure = "Не удалось зафиксировать транзакцию размеров.";
+        // Сбой записи текста уже записан в Apply; повторную Error не создаём.
+        return layoutResult.AbortTransaction ? DimensionResult.Failure(failure) : Failure(failure);
+    }
+
+    private static DimensionResult Failure(string message, Exception? exception = null)
+    {
+        _logger.LogError(exception, "{Reason}", message);
+        return DimensionResult.Failure(message);
     }
 
     // Finder → Contour (сдвиг на наружную грань + замыкание углов + Id по Outline) → Offset;
@@ -242,7 +252,7 @@ public static class PlanDimensionCoordinator
         (IReadOnlyList<ElementId>? elementIds, IReadOnlyList<GeometryUtils.WallContourSourceSegment>? rawWallSegments, IReadOnlyList<GeometryUtils.WallContourSourceSegment>? columnAxisSegments, GridFloodFill? floodGrid) = PerimeterElementFinder.FindPerimeterElements(collected, hosts.CutElevation);
         if (floodGrid is not null)
         {
-            DimensionRunProfile.Note("GridFloodFill.size " + floodGrid.Cols + "x" + floodGrid.Rows);
+            DimensionRunProfile.Note("Сетка: " + floodGrid.Cols + "×" + floodGrid.Rows + " ячеек");
         }
 
         if (elementIds.Count == 0)

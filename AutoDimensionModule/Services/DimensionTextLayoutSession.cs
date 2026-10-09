@@ -146,10 +146,11 @@ internal sealed class DimensionTextLayoutSession(
             return layout;
         }
 
-        string message = layout.Message.Length == 0
-            ? "Раскладка: " + _pending.Count + " текстов."
-            : "Раскладка: " + _pending.Count + "текст. " + layout.Message;
-        message += DescribeStationary(result, layout);
+        string message = DescribeStationary(result, layout);
+        if (layout.Message.Length > 0)
+        {
+            message += " " + layout.Message;
+        }
         string body = "## Раскладка текста (" + _pending.Count + ")\n" + message;
         if (logLayoutDetail && LogManager.IsEnabled(LogLevel.Debug))
         {
@@ -243,7 +244,6 @@ internal sealed class DimensionTextLayoutSession(
 
     private string DescribeStationary(LabelLayoutResult result, LabelViewApplyResult layout)
     {
-        int fit = 0;
         int writes = 0;
         for (int p = 0; p < result.Plans.Count; p++)
         {
@@ -257,11 +257,6 @@ internal sealed class DimensionTextLayoutSession(
                 }
 
                 LabelCandidate? candidate = plan.Chosen[i];
-                if (LabelClassifier.IsFit(pending.Label) && candidate is not null)
-                {
-                    fit++;
-                }
-
                 double shift = candidate is null ? 0 : (candidate.Position - pending.Snapshot.Position).Length;
                 if (!layout.AbortTransaction && applied.Status == LabelApplyStatus.AppliedValidated
                     && candidate is { HasLeader: true } && shift > LabelLayoutConfig.ApplyTolerance)
@@ -271,7 +266,7 @@ internal sealed class DimensionTextLayoutSession(
             }
         }
 
-        return $" Помещаются={fit}; короткие={_pending.Count - fit}; записан сдвиг={writes}.";
+        return $"Перемещено: {writes}; не размещено: {layout.UnresolvedCount}.";
     }
 
     private void Place(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)

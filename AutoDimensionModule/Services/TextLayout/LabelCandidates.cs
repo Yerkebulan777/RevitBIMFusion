@@ -117,7 +117,7 @@ internal static class LabelCandidates
 
         if (role.Kind == LabelKind.LineShort)
         {
-            AddRow(slots, role.Directions, 0, LabelLayoutConfig.MaxAlongSteps, 1);
+            AddRow(slots, role.LineDirections, 0, LabelLayoutConfig.MaxAlongSteps, 1);
             AddRaised(slots, role.Directions, 1);
         }
         else

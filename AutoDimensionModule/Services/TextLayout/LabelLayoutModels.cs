@@ -65,6 +65,8 @@ internal enum AlongDirection
 
 internal readonly record struct LabelRole(LabelKind Kind, AlongDirection Directions, AlongDirection Preferred = AlongDirection.None, int StackGroupId = 0)
 {
+    internal AlongDirection LineDirections { get; init; } = Directions;
+
     internal AlongDirection AlongPreference => Preferred == AlongDirection.None ? Directions : Preferred;
 
     // Край цепочки вне помещения и его колонка (тоже вне помещения): место вне помещения не хуже, чем внутри.

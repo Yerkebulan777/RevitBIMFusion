@@ -3,7 +3,6 @@ using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using CommonUtils.FileSystem;
-using CommonUtils.Logging;
 using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
@@ -26,11 +25,12 @@ internal static class DimensionAnalysisCollector
             MarkdownDocument report = MarkdownDocument.Load(DimensionAnalysisReport.FilePath);
             DimensionAnalysisReport.Upsert(report, Heading(view), DateTime.Now, view.Scale, verdicts);
             report.Save(DimensionAnalysisReport.FilePath);
-            DimensionRunProfile.Note("analysis " + verdicts.Count + " → " + DimensionAnalysisReport.FilePath);
+            DimensionRunProfile.Note("Отчёт анализа: " + verdicts.Count + " цепочек → " + DimensionAnalysisReport.FilePath);
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
         {
-            LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Warning, nameof(DimensionAnalysisCollector), "Анализ не записан: " + ex.Message, null);
+            CommonUtils.Logging.LoggerFactory.CreateLogger(nameof(DimensionAnalysisCollector))
+                .LogWarning(ex, "Анализ не записан: {Path}", DimensionAnalysisReport.FilePath);
         }
     }
 

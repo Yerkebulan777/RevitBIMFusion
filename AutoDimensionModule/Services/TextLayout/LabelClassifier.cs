@@ -106,7 +106,19 @@ internal static class LabelClassifier
             }
             else if (group.Count == 1)
             {
-                roles[idx] = new LabelRole(LabelKind.LineShort, AlongDirection.Both, Toward(labels, order, pos, chain, group, edge, edgeColumn));
+                double before = labels[order[pos - 1]].Length;
+                double after = labels[order[pos + 1]].Length;
+                if (Math.Max(before, after) >= LabelLayoutConfig.MinLineNeighborLength)
+                {
+                    AlongDirection toward = before == after ? AwayFromChainCenter(chain, pos)
+                        : before > after ? AlongDirection.Negative : AlongDirection.Positive;
+                    AlongDirection preferred = Toward(labels, order, pos, chain, group, edge, edgeColumn);
+                    roles[idx] = new LabelRole(LabelKind.LineShort, AlongDirection.Both, preferred) { LineDirections = toward };
+                }
+                else
+                {
+                    roles[idx] = new LabelRole(LabelKind.RowShort, AlongDirection.None, Toward(labels, order, pos, chain, group, edge, edgeColumn));
+                }
             }
             else
             {

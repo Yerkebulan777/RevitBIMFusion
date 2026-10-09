@@ -31,8 +31,10 @@ public static class LogManager
 
         _ = DirectoryLocator.EnsureCreated(logFolder);
         MinimumLevel = LogLevel.Information;
-        AppLogger? previous = Interlocked.Exchange(ref _logger, new AppLogger(logPath));
+        // Старый writer закрывается до удаления файла в конструкторе AppLogger.
+        AppLogger? previous = Interlocked.Exchange(ref _logger, null);
         previous?.Dispose();
+        _ = Interlocked.Exchange(ref _logger, new AppLogger(logPath));
     }
 
 

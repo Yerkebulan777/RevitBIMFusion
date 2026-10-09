@@ -233,7 +233,7 @@ internal static class PlanLineDimensioner
         }
 
         _logger.LogWarning(
-            "NewDimension could not create a chain #{Trace} after {Attempts} attempts on {Count} references ({Hosts}) and leave-one-out",
+            "Цепочка #{Trace} не создана: {Attempts} попыток и исключение каждой привязки. Привязок: {Count} ({Hosts}).",
             traceId,
             NewDimensionAttempts,
             references.Count,
@@ -277,7 +277,7 @@ internal static class PlanLineDimensioner
 
             if (HasNonPositiveValue(created))
             {
-                failureLogger?.LogInformation("NewDimension on {Count} references has a non-positive segment, rolled back", references.Count);
+                failureLogger?.LogDebug("Попытка отклонена: нулевой или отрицательный размер. Привязок: {Count}.", references.Count);
                 return null;
             }
 
@@ -417,7 +417,7 @@ internal static class PlanLineDimensioner
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            _logger.LogWarning(ex, "Grid {GridId}: geometry unavailable, axis skipped as witness", grid.Id);
+            _logger.LogWarning(ex, "Ось {GridId} пропущена: геометрия недоступна.", grid.Id);
             return null;
         }
 
@@ -568,7 +568,7 @@ internal static class PlanLineDimensioner
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            _logger.LogWarning(ex, "Wall {WallId}: side faces read partially ({Count})", wall.Id, result.Count);
+            _logger.LogWarning(ex, "Стена {WallId}: грани прочитаны частично. Привязок: {Count}.", wall.Id, result.Count);
         }
 
         return result;
