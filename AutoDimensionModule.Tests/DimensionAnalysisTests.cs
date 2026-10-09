@@ -161,7 +161,7 @@ public class DimensionAnalysisTests
         chains[0] = chains[0] with
         {
             TraceId = 17,
-            Score = new DimLineScore(1, 0.5, 0.25, 1, double.PositiveInfinity, LengthMm: 0),
+            Score = new DimLineScore(1, 0.5, 0.25, 1, double.PositiveInfinity, LengthMm: 5000),
             Labels = [new LabelFact(2000, 250, true, 40), new LabelFact(500, 250, false, 3)],
         };
         chains[1] = chains[1] with { Labels = [new LabelFact(500, 250, false, 15)] };
