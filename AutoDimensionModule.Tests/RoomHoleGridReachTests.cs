@@ -749,7 +749,7 @@ public class RoomHoleGridReachTests
     {
         DimLine far = ShiftLine(XYZ.BasisY, 600, 5);
         DimLine near = ShiftLine(XYZ.BasisY, 0, 20);
-        RoomLineMerger.MergeFrame pair = RoomLineMerger.MergeFrame.Of(near, far);
+        MergeFrame pair = MergeFrame.Of(near, far);
 
         Assert.Equal(pair.ItemPerpOffset, pair.AxisPerp);
         Assert.NotEqual(pair.Frame.PerpOffset, pair.AxisPerp);
@@ -758,7 +758,7 @@ public class RoomHoleGridReachTests
     [Fact]
     public void OpposingShiftMergeAxisIsTheMiddle()
     {
-        RoomLineMerger.MergeFrame pair = RoomLineMerger.MergeFrame.Of(ShiftLine(XYZ.BasisY, 0), ShiftLine(XYZ.BasisY.Negate(), 600));
+        MergeFrame pair = MergeFrame.Of(ShiftLine(XYZ.BasisY, 0), ShiftLine(XYZ.BasisY.Negate(), 600));
 
         Assert.Equal(pair.MidPerpOffset, pair.AxisPerp);
     }

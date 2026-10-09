@@ -19,8 +19,8 @@ public sealed class OwnWallAxisTests
         RoomHoleGridReach.Axis far = Wall(farMm, hostId: 2);
         double farPerp = UnitManager.MmToFoot(farMm);
 
-        string? atKept = RoomLineMerger.OwnWallAxisMiss([near], [far], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11);
-        string? atMiddle = RoomLineMerger.OwnWallAxisMiss([near], [far], North, farPerp / 2, frameTraceId: 10, itemTraceId: 11);
+        string? atKept = RoomMergePair.OwnWallAxisMiss([near], [far], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11);
+        string? atMiddle = RoomMergePair.OwnWallAxisMiss([near], [far], North, farPerp / 2, frameTraceId: 10, itemTraceId: 11);
 
         Assert.Null(atMiddle);
         Assert.Equal("wall-axis #11 2 " + Gap(farPerp) + ">" + Mm(limit), atKept);
@@ -33,7 +33,7 @@ public sealed class OwnWallAxisTests
         RoomHoleGridReach.Axis wall = Wall(0, hostId: 4);
         double perp = UnitManager.MmToFoot(limit);
 
-        Assert.Null(RoomLineMerger.OwnWallAxisMiss([wall], [], North, perp, frameTraceId: 3, itemTraceId: 4));
+        Assert.Null(RoomMergePair.OwnWallAxisMiss([wall], [], North, perp, frameTraceId: 3, itemTraceId: 4));
     }
 
     [Fact]
@@ -41,8 +41,8 @@ public sealed class OwnWallAxisTests
     {
         RoomHoleGridReach.Axis end = new(new XYZ(0, 0, 0), new XYZ(0, 1, 0), 10, 0, HostId: 8);
 
-        Assert.Null(RoomLineMerger.OwnWallAxisMiss([end], [], North, newPerp: 500, frameTraceId: 1, itemTraceId: 2));
-        Assert.Null(RoomLineMerger.OwnWallAxisMiss([], [], North, newPerp: 500, frameTraceId: 1, itemTraceId: 2));
+        Assert.Null(RoomMergePair.OwnWallAxisMiss([end], [], North, newPerp: 500, frameTraceId: 1, itemTraceId: 2));
+        Assert.Null(RoomMergePair.OwnWallAxisMiss([], [], North, newPerp: 500, frameTraceId: 1, itemTraceId: 2));
     }
 
     // Среднее до своих параллельных: две стены 0 и 600 мм → 300. Перпендикулярная и пустой список — null.

@@ -409,7 +409,7 @@
 
 В логе `wall-axis #<линия> <Id стены> <зазор>><порог>`: зазор дальше порога. У выбора победителя то же, в `12 DIM Winner`, и перед фразой номера пары: `#<одна>+#<другая>`. Сравнения по счёту в этой строке нет.
 
-В коде — `OwnWallAxis.Miss` (`DimensionThresholds.OwnWallMaxMm`). Склейка зовёт его из `RoomLineMerger.OwnWallMiss`, выбор победителя — из `DropOpposite`, 07 — из `RoomBoundaryFilter.KeptAxisMiss` (проход пар) и `RoomLineMerger.TryMergeInside` (торцы).
+В коде — `RoomMergePair.OwnWallMiss` / `OwnWallAxisMiss` (`DimensionThresholds.OwnWallMaxMm`). Склейка и стеновые правила пары — `RoomMergePair.WallRuledAxis`; выбор победителя — `DropOpposite` → `KeptAxisMiss`; 07 — `RoomBoundaryFilter.KeptAxisMiss` (проход пар) и торцы через `RoomLineMerger.TryMergeInside` → тот же `WallRuledAxis`.
 
 **Ещё открыто.** Меряется ли порог от грани стены, а не от оси.
 

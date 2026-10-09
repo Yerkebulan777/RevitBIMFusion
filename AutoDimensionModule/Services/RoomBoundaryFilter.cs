@@ -125,7 +125,7 @@ internal static class RoomBoundaryFilter
     // каждый конец не дальше CollinearGapMm от конца соседки. Ось остаётся у проигравшей — её свои стены, как у выбора победителя.
     private static bool IsSmallPair(DimLine line, DimLine sibling, ILookup<long, RoomHoleGridReach.Axis> own)
     {
-        RoomLineMerger.MergeFrame pair = RoomLineMerger.MergeFrame.Of(line, sibling);
+        MergeFrame pair = MergeFrame.Of(line, sibling);
         if (!pair.ParallelWithinByShift(DimensionThresholds.SmallRoomCollinearPerpMm)
             || !RoomHoleGridReach.CoversShortLine(
                 pair.Frame.AlongMin, pair.Frame.AlongMax, pair.ItemAlongMin, pair.ItemAlongMax, DimensionThresholds.CollinearGapMm)
@@ -135,7 +135,7 @@ internal static class RoomBoundaryFilter
             return false;
         }
 
-        DimLine loser = RoomLineMerger.SmallCompare(line, sibling) > 0 ? line : sibling;
+        DimLine loser = RoomMergePair.SmallCompare(line, sibling) > 0 ? line : sibling;
         if (KeptAxisMiss(line, sibling, loser, own) is not string miss)
         {
             return true;
@@ -150,7 +150,7 @@ internal static class RoomBoundaryFilter
         DimLineJournal.Note(DimLineStyles.SmallRoom, DimLineScore.Trace(
             sibling.TraceId, line.TraceId, "small-room", sibling.Score!.Value, line.Score!.Value,
             UnitManager.FootToWholeMm(sibling.Length), UnitManager.FootToWholeMm(line.Length)));
-        return RoomLineMerger.SmallCompare(line, sibling);
+        return RoomMergePair.SmallCompare(line, sibling);
     }
 
     // Победитель забирает помещения, Id, свидетелей и снятые Id проигравшего. Счёт и вес пересчитывает вызывающий.
@@ -203,9 +203,9 @@ internal static class RoomBoundaryFilter
     private static string? KeptAxisMiss(
         DimLine line, DimLine sibling, DimLine kept, ILookup<long, RoomHoleGridReach.Axis> own)
     {
-        RoomLineMerger.MergeFrame pair = RoomLineMerger.MergeFrame.Of(line, sibling);
+        MergeFrame pair = MergeFrame.Of(line, sibling);
         double keptPerp = ReferenceEquals(kept, pair.Frame) ? pair.Frame.PerpOffset : pair.ItemPerpOffset;
-        return RoomLineMerger.OwnWallMiss(pair, keptPerp, own);
+        return RoomMergePair.OwnWallMiss(pair, keptPerp, own);
     }
 
     private static void TakeFrom(
@@ -304,7 +304,7 @@ internal static class RoomBoundaryFilter
             {
                 DimLine sibling = facts[other].Line;
                 if (ids[index].Overlaps(ids[other])
-                    || !RoomLineMerger.MergeFrame.Of(line, sibling).ParallelWithin(perpMax))
+                    || !MergeFrame.Of(line, sibling).ParallelWithin(perpMax))
                 {
                     continue;
                 }
@@ -352,7 +352,7 @@ internal static class RoomBoundaryFilter
                 : DimensionThresholds.WinnerUnsharedMaxPerpMm,
             line.Weight,
             sibling.Weight);
-        if (!RoomLineMerger.IsNestedSpan(RoomLineMerger.MergeFrame.Of(line, sibling), perpMm))
+        if (!RoomMergePair.IsNestedSpan(MergeFrame.Of(line, sibling), perpMm))
         {
             return false;
         }

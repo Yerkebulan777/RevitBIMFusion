@@ -120,7 +120,7 @@ public sealed class MergeInsideRoomTests
     {
         DimLine first = Segment(firstTrace, along0: 0, along1: 1000, yMm: 0, normalY: 1);
         DimLine second = Segment(secondTrace, along0: 0, along1: 1000, yMm: -1000, normalY: -1);
-        DimLine loser = RoomLineMerger.SmallCompare(first, second) > 0 ? first : second;
+        DimLine loser = RoomMergePair.SmallCompare(first, second) > 0 ? first : second;
 
         DimLine merged = Assert.Single(RoomLineMerger.MergeInsideRoom(
             [first, second],
@@ -254,8 +254,8 @@ public sealed class MergeInsideRoomTests
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 160, normalY: 1);
         RoomHoleGridReach.Axis wall = new(new XYZ(Mm(1000), 0, 0), new XYZ(1, 0, 0), Mm(1000), 0, 1);
 
-        RoomLineCornerJoin.AxisSpan? shifted = RoomLineMerger.ShiftFromWall(
-            RoomLineMerger.MergeFrame.Of(first, second), new RoomHoleGridReach.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn()).Axis;
+        RoomLineCornerJoin.AxisSpan? shifted = RoomMergePair.ShiftFromWall(
+            MergeFrame.Of(first, second), new RoomHoleGridReach.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn()).Axis;
 
         Assert.True(shifted.HasValue);
         Assert.Equal(300d, UnitManager.FootToWholeMm(shifted.Value.PerpOffset));
@@ -269,8 +269,8 @@ public sealed class MergeInsideRoomTests
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 160, normalY: 1);
         RoomHoleGridReach.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(2000), 0, 1);
 
-        Assert.False(RoomLineMerger.ShiftFromWall(
-            RoomLineMerger.MergeFrame.Of(first, second), new RoomHoleGridReach.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn()).Axis.HasValue);
+        Assert.False(RoomMergePair.ShiftFromWall(
+            MergeFrame.Of(first, second), new RoomHoleGridReach.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn()).Axis.HasValue);
     }
 
     private static ILookup<long, RoomHoleGridReach.Axis> NoOwn() => Array.Empty<RoomHoleGridReach.Axis>().ToLookup(static wall => wall.HostId);
