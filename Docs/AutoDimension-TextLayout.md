@@ -6,6 +6,8 @@
 TX Create → Snapshot → LabelBatchLayout → TX Apply (TextPosition, контур эталона)
 ```
 
+На этапах 09/10 [оценка склейки](AutoDimension-Rooms.md#счёт-dimlinescore) заранее считает ряды текста (`t`) и запас до стен (`f`). Фактическая раскладка выполняется после создания размеров и учитывает препятствия на виде.
+
 Поиск вне транзакции. Сбой записи откатывает набор. Коэффициенты — `LabelLayoutConfig`. Выноска — [`AutoDimension.md`](AutoDimension.md#критично-revit-api-раскладки-текста).
 
 | Лог | Когда |
