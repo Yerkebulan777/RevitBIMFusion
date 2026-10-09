@@ -150,8 +150,8 @@ TX Create → Snapshot → LabelBatchLayout → TX Apply (TextPosition, конт
 
 | Часть | Правило |
 |---|---|
-| Высота | `ReferenceHeightFactor` × высота шрифта × масштаб; вниз на `ReferencePadFactor` высоты |
-| Ширина | N символов (`FontAspectRatio`, `TEXT_WIDTH_SCALE`) + pad спереди/сзади; центр — `TextPosition` |
+| Высота | `ReferenceHeightFactor` × высота шрифта × масштаб; вниз на `ReferenceVerticalPadFactor` высоты |
+| Ширина | N символов (`FontAspectRatio`, `TEXT_WIDTH_SCALE`) + `ReferencePadFactor` спереди/сзади; центр — `TextPosition` |
 | N | `ValueString` или `ValueOverride` + Prefix/Suffix; без override — 2…5; с override — точная длина |
 | Пустой текст | рамки нет: не раскладывается и не препятствие |
 | Низ глифа | `TextLineGapHeightFactor` × высота выше точки перетаскивания |

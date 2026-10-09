@@ -7,6 +7,7 @@ namespace AutoDimensionModule.Services.TextLayout;
 internal readonly record struct LabelMetrics(double Height, double Width, double BottomOffset = 0)
 {
     internal double TextOffset { get; init; }
+    internal double SidePad { get; init; }
 
     internal LabelMetrics WithTextOffset(double typeOffset)
     {
@@ -45,9 +46,10 @@ internal static class LabelLayoutConfig
 
     internal static bool UsesHerringbone(int charCount) => charCount >= HerringboneMinCharCount;
 
-    // Запас 0,025×TEXT_SIZE сверху и снизу глифа.
-    internal const double ReferencePadFactor = 0.025;
-    internal const double ReferenceHeightFactor = 1 + (2 * ReferencePadFactor);
+    // По бокам глифа — ReferencePadFactor; сверху и снизу — ReferenceVerticalPadFactor.
+    internal const double ReferencePadFactor = 0.01;
+    internal const double ReferenceVerticalPadFactor = 0.15;
+    internal const double ReferenceHeightFactor = 1 + (2 * ReferenceVerticalPadFactor);
 
     internal const double GeometryTolerance = 1e-9;
     internal const double SpatialCellHeightFactor = 8;
@@ -122,8 +124,9 @@ internal static class LabelLayoutConfig
             throw new InvalidOperationException("Не читается TEXT_WIDTH_SCALE (или ≤ 0).");
         }
 
-        double pad = glyphHeight * ReferencePadFactor;
-        return new LabelMetrics(glyphHeight + (2 * pad), glyphHeight * FontAspectRatio * SampleCharCount * widthFactor, pad);
+        double side = glyphHeight * ReferencePadFactor;
+        double vertical = glyphHeight * ReferenceVerticalPadFactor;
+        return new LabelMetrics(glyphHeight + (2 * vertical), glyphHeight * FontAspectRatio * SampleCharCount * widthFactor, vertical) { SidePad = side };
     }
 
 }
