@@ -3,7 +3,6 @@ using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
 using RevitUtils.Helpers;
-using System.Globalization;
 
 namespace AutoDimensionModule.Services;
 
@@ -402,10 +401,6 @@ internal static class RoomLineMerger
         return gap.Count == 0 ? text : text + " | gap " + string.Join(", ", gap);
     }
 
-    private static string WholeMm(double ft) => UnitManager.FootToWholeMm(Math.Abs(ft)).ToString("0", CultureInfo.InvariantCulture);
-
-    private static string Mm(double mm) => mm.ToString("0", CultureInfo.InvariantCulture);
-
     // 05: до неподвижной точки, idx поглощает кандидатов с other > last. null — пара не склеивается.
     private static List<DimLine> MergeFixedPoint(
         IReadOnlyList<DimLine> rawLines,
@@ -526,12 +521,12 @@ internal static class RoomLineMerger
         double gapMm = DimensionThresholds.CollinearGapMm;
         if (!pair.ParallelWithin(perpMm))
         {
-            return "perp " + WholeMm(pair.ItemPerpOffset - pair.Frame.PerpOffset) + ">" + Mm(perpMm);
+            return "perp " + DimLineLogText.WholeMm(Math.Abs(pair.ItemPerpOffset - pair.Frame.PerpOffset)) + ">" + DimLineLogText.Mm(perpMm);
         }
 
         return pair.AlongConnected(UnitManager.MmToFoot(gapMm))
             ? null
-            : "along " + WholeMm(Math.Max(pair.ItemAlongMin - pair.Frame.AlongMax, pair.Frame.AlongMin - pair.ItemAlongMax)) + ">" + Mm(gapMm);
+            : "along " + DimLineLogText.WholeMm(Math.Abs(Math.Max(pair.ItemAlongMin - pair.Frame.AlongMax, pair.Frame.AlongMin - pair.ItemAlongMax))) + ">" + DimLineLogText.Mm(gapMm);
     }
 
     // Обе без помещения добавку не получают.

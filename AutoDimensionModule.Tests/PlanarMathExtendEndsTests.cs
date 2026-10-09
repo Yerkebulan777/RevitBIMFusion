@@ -1,9 +1,9 @@
-using AutoDimensionModule.Services;
+using GeometryUtils;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-public class DimensionLineOverhangTests
+public class PlanarMathExtendEndsTests
 {
     [Fact]
     public void ExtendsDiagonalByLengthOnEachEnd()
@@ -11,8 +11,7 @@ public class DimensionLineOverhangTests
         var start = new XYZ(0, 0, 0);
         var end = new XYZ(3, 4, 0);
 
-        (XYZ extendedStart, XYZ extendedEnd) =
-            DimensionLineOverhang.Extend(start, end, overhang: 1);
+        (XYZ extendedStart, XYZ extendedEnd) = PlanarMath.ExtendEnds(start, end, overhang: 1);
 
         Assert.Equal(-0.6, extendedStart.X, precision: 9);
         Assert.Equal(-0.8, extendedStart.Y, precision: 9);
@@ -25,7 +24,7 @@ public class DimensionLineOverhangTests
     public void DegenerateSegmentStaysUnchanged()
     {
         var point = new XYZ(1, 2, 0);
-        (XYZ start, XYZ end) = DimensionLineOverhang.Extend(point, point, overhang: 50);
+        (XYZ start, XYZ end) = PlanarMath.ExtendEnds(point, point, overhang: 50);
         Assert.Equal(point, start);
         Assert.Equal(point, end);
     }

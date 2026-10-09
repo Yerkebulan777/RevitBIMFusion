@@ -298,7 +298,7 @@ internal static class DimensionPlacement
         double overhangFt = UnitManager.MmToFoot(DimensionThresholds.DimensionLineOverhangMm);
         XYZ startPoint = line.GetEndPoint(0);
         XYZ endPoint = line.GetEndPoint(1);
-        (XYZ start, XYZ end) = DimensionLineOverhang.Extend(startPoint, endPoint, overhangFt);
+        (XYZ start, XYZ end) = PlanarMath.ExtendEnds(startPoint, endPoint, overhangFt);
         XYZ overhangStart = new(start.X, start.Y, startPoint.Z);
         XYZ overhangEnd = new(end.X, end.Y, endPoint.Z);
         return Line.CreateBound(overhangStart, overhangEnd);

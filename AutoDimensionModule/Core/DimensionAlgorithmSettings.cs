@@ -49,32 +49,19 @@ internal sealed class DimensionAlgorithmSettings
     // Флажок «Анализ» из Settings на эту сессию Revit. Любые настройки (файл, умолчание, сброс) начинают с него.
     public static bool AnalysisThisSession { get; set; }
 
-    public bool DimensionsShown
-    {
-        get => Shown[DimStep.Dimensions];
-        set => Shown[DimStep.Dimensions] = value;
-    }
-
     public string HorizontalTypeName { get; set; } = string.Empty;
 
     public string VerticalTypeName { get; set; } = string.Empty;
 
-    internal static int IndexOfName(IReadOnlyList<string> typeNames, string? savedName)
+    internal static int IndexOfName(string[] typeNames, string? savedName)
     {
         if (string.IsNullOrEmpty(savedName))
         {
             return 0;
         }
 
-        for (int i = 0; i < typeNames.Count; i++)
-        {
-            if (string.Equals(typeNames[i], savedName, StringComparison.Ordinal))
-            {
-                return i;
-            }
-        }
-
-        return 0;
+        int index = Array.IndexOf(typeNames, savedName);
+        return index < 0 ? 0 : index;
     }
 
     private DimensionAlgorithmSettings(

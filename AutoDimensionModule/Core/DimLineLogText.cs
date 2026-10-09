@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using RevitUtils.Helpers;
+using System.Globalization;
 
 namespace AutoDimensionModule.Core;
 
@@ -67,7 +68,10 @@ internal static class DimLineLogText
         return -1;
     }
 
-    private static string WholeMm(double feet) => UnitManager.FootToWholeMm(feet).ToString("0");
+    internal static string WholeMm(double feet)
+        => UnitManager.FootToWholeMm(feet).ToString("0", CultureInfo.InvariantCulture);
+
+    internal static string Mm(double mm) => mm.ToString("0", CultureInfo.InvariantCulture);
 
     // Свой Id линии важнее принятого: стена уже принадлежит комнате этой грани.
     internal static string HostWhy(bool own, string? adopted)

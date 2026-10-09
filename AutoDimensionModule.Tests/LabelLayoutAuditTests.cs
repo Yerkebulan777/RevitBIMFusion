@@ -74,6 +74,5 @@ public sealed class LabelLayoutAuditTests
         LabelLayoutResult result = LabelBatchLayout.Run([Short(0, 0, 0)], [[LabelQuad.FromBox(new XyBox(-1000, -1000, 1000, 1000))]]);
         Assert.Equal(1, result.UnresolvedCount);
         Assert.Equal(LabelRejectReason.ObstacleBlocked, Assert.Single(result.Plans).RejectReason);
-        Assert.NotEmpty(Assert.Single(result.Plans).RejectedBoxes ?? []);
     }
 }

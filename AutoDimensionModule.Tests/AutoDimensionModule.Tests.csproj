@@ -50,7 +50,6 @@
         <Compile Include="..\AutoDimensionModule\Services\PerimeterEdgeOuterFace.cs" Link="Services\PerimeterEdgeOuterFace.cs" />
         <Compile Include="..\RevitUtils\Helpers\GridFloodFill.cs" Link="RevitUtils\GridFloodFill.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomBoundaryWallProbe.cs" Link="Services\RoomBoundaryWallProbe.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\DimensionLineOverhang.cs" Link="Services\DimensionLineOverhang.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionFacePick.cs" Link="Services\DimensionFacePick.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionFaceClip.cs" Link="Services\DimensionFaceClip.cs" />
         <Compile Include="..\RevitUtils\Helpers\UnitManager.cs" Link="RevitUtils\UnitManager.cs" />

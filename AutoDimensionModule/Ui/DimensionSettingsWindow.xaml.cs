@@ -28,9 +28,9 @@ public partial class DimensionSettingsWindow : Window
     public DimensionSettingsWindow(Document? document)
     {
         InitializeComponent();
-        BindDimensionTypes(document);
-
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(DimensionAlgorithmSettings.FilePath);
+        BindDimensionTypes(document, settings);
+
         foreach (ThresholdInfo info in DimensionSettingsCatalog.Items)
         {
             var row = new ThresholdRow(info, settings.Values[info.Name]);
@@ -45,7 +45,7 @@ public partial class DimensionSettingsWindow : Window
         RefreshStatus();
     }
 
-    private void BindDimensionTypes(Document? document)
+    private void BindDimensionTypes(Document? document, DimensionAlgorithmSettings settings)
     {
         List<DimensionType> types = document is null ? [] : PlanDimensionCoordinator.CollectLinearDimensionTypes(document);
         if (types.Count == 0)
@@ -54,9 +54,8 @@ public partial class DimensionSettingsWindow : Window
         }
 
         string[] names = [.. types.Select(static type => type.Name)];
-        DimensionAlgorithmSettings savedTypes = DimensionAlgorithmSettings.Load(DimensionAlgorithmSettings.FilePath);
-        BindTypeCombo(ComboHorizontal, types, names, savedTypes.HorizontalTypeName);
-        BindTypeCombo(ComboVertical, types, names, savedTypes.VerticalTypeName);
+        BindTypeCombo(ComboHorizontal, types, names, settings.HorizontalTypeName);
+        BindTypeCombo(ComboVertical, types, names, settings.VerticalTypeName);
         Closed += (_, _) =>
         {
             ComboHorizontal.ItemsSource = null;
@@ -64,7 +63,7 @@ public partial class DimensionSettingsWindow : Window
         };
     }
 
-    private static void BindTypeCombo(ComboBox combo, IReadOnlyList<DimensionType> types, IReadOnlyList<string> names, string? savedName)
+    private static void BindTypeCombo(ComboBox combo, IReadOnlyList<DimensionType> types, string[] names, string? savedName)
     {
         combo.IsEnabled = true;
         combo.ItemsSource = types;

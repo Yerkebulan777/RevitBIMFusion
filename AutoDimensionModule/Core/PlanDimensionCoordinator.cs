@@ -282,7 +282,7 @@ public static class PlanDimensionCoordinator
             .ToList();
 
     private static DimensionResult ToDimensionResult(LabelViewApplyResult layout)
-        => layout.Succeeded ? DimensionResult.Success()
-            : layout.Partial ? DimensionResult.Partial(layout.Message)
+        => layout.Succeeded || layout.Partial
+            ? DimensionResult.Success(layout.Message)
             : DimensionResult.Failure(layout.Message);
 }

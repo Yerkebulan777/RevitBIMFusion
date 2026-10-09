@@ -11,6 +11,19 @@ public static class PlanarMath
     /// <summary>2D-cross XY (без аллокации <c>CrossProduct</c>).</summary>
     public static double CrossZ(XYZ left, XYZ right) => (left.X * right.Y) - (left.Y * right.X);
 
+    /// <summary>Удлиняет оба конца отрезка на <paramref name="overhang"/> вдоль направления; нулевая длина — без изменений.</summary>
+    public static (XYZ Start, XYZ End) ExtendEnds(XYZ start, XYZ end, double overhang)
+    {
+        XYZ delta = end - start;
+        if (delta.IsZeroLength())
+        {
+            return (start, end);
+        }
+
+        XYZ shift = delta.Normalize() * overhang;
+        return (start - shift, end + shift);
+    }
+
     /// <summary>Расстояние от точки до бесконечной прямой (направление должно быть нормализовано).</summary>
     public static double DistanceToLine(XYZ point, XYZ origin, XYZ direction) => Math.Abs(CrossZ(point - origin, direction));
 

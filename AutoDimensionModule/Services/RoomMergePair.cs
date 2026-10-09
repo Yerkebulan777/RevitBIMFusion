@@ -3,7 +3,6 @@ using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
 using RevitUtils.Helpers;
-using System.Globalization;
 
 namespace AutoDimensionModule.Services;
 
@@ -236,7 +235,7 @@ internal static class RoomMergePair
     private static string? OwnWallAxisMissOne(
         IEnumerable<RoomHoleGridReach.Axis> walls, XYZ shiftNormal, double newPerp, double limitMm, int traceId)
         => RoomHoleGridReach.FarOwnWall(walls, shiftNormal, newPerp, limitMm) is var (wall, gap)
-            ? "wall-axis #" + traceId + " " + wall.HostId + " " + WholeMm(gap) + ">" + Mm(limitMm)
+            ? "wall-axis #" + traceId + " " + wall.HostId + " " + DimLineLogText.WholeMm(Math.Abs(gap)) + ">" + DimLineLogText.Mm(limitMm)
             : null;
 
     private static IEnumerable<RoomHoleGridReach.Axis> WallsOf(DimLine line, ILookup<long, RoomHoleGridReach.Axis> own)
@@ -293,7 +292,7 @@ internal static class RoomMergePair
     }
 
     private static string NearWallText(RoomHoleGridReach.ParallelWallBlock block)
-        => "near-wall " + block.Wall.HostId + " " + WholeMm(block.Gap) + "<" + block.BoundMm;
+        => "near-wall " + block.Wall.HostId + " " + DimLineLogText.WholeMm(Math.Abs(block.Gap)) + "<" + block.BoundMm;
 
     // Есть ли параллельная стена ближе MergeWallAxisMinMm (500 мм) к новой оси, которая перекрывает линии пары вдоль (как пол).
     // Стена на той же линии, что и отброшенная (wallPerp), не считается: это та же стена, от которой ушли.
@@ -331,7 +330,4 @@ internal static class RoomMergePair
     private static bool InBand(double gapMm)
         => gapMm > DimensionThresholds.MergeWallAxisHardMinMm && gapMm < DimensionThresholds.MergeWallAxisMinMm;
 
-    private static string WholeMm(double ft) => UnitManager.FootToWholeMm(Math.Abs(ft)).ToString("0", CultureInfo.InvariantCulture);
-
-    private static string Mm(double mm) => mm.ToString("0", CultureInfo.InvariantCulture);
 }

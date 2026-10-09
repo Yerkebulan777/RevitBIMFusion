@@ -131,8 +131,7 @@ internal sealed record LabelComponentPlan(
     IReadOnlyList<string> TextKeys,
     IReadOnlyList<LabelCandidate?> Chosen,
     LabelSolveStatus SearchStatus,
-    LabelRejectReason RejectReason = LabelRejectReason.None,
-    IReadOnlyList<XyBox>? RejectedBoxes = null);
+    LabelRejectReason RejectReason = LabelRejectReason.None);
 
 internal sealed record LabelApplyComponentResult(
     LabelApplyStatus Status,
