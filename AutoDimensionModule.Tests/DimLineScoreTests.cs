@@ -8,8 +8,8 @@ namespace AutoDimensionModule.Tests;
 
 public class DimLineScoreTests
 {
-    // LengthMm: 0 — явная l = 1, чтобы Total (4) не зависел от умолчания.
-    private static readonly DimLineScore Base = new(0.5, 0.5, 0.5, 0.5, double.PositiveInfinity, LengthMm: 0);
+    // LengthMm: 5000 — явная l = 1, чтобы Total (4) не зависел от умолчания.
+    private static readonly DimLineScore Base = new(0.5, 0.5, 0.5, 0.5, double.PositiveInfinity, LengthMm: 5000);
 
     private static double SquareIsoFtSq(double areaM2) => Math.PI / 4 * areaM2 / UnitManager.FootSqToMeterSq(1);
 
@@ -98,14 +98,14 @@ public class DimLineScoreTests
         Assert.Equal(alone.Density, tails.Density, 9);
     }
 
-    // Длина линии: короткая склеивается первой — ≤ 500 мм — 1, ≥ 5000 мм — 0.
+    // Длина линии: длиннее — лучше — ≤ 500 мм — 0, ≥ 5000 мм — 1.
     [Theory]
-    [InlineData(0, 1)]
-    [InlineData(500, 1)]
+    [InlineData(0, 0)]
+    [InlineData(500, 0)]
     [InlineData(2750, 0.5)]
-    [InlineData(5000, 0)]
-    [InlineData(9000, 0)]
-    public void LineLengthIsOneUpTo500AndZeroFrom5000(double lengthMm, double expected) =>
+    [InlineData(5000, 1)]
+    [InlineData(9000, 1)]
+    public void LineLengthIsZeroUpTo500AndOneFrom5000(double lengthMm, double expected) =>
         Assert.Equal(expected, Of(lengthMm: lengthMm).Length, 9);
 
     [Theory]
@@ -157,7 +157,7 @@ public class DimLineScoreTests
     [InlineData(0, 0, 0, null)]
     public void MergeScoreBelowMinimumIsRefused(double line, double pair, double minScore, string? why)
     {
-        DimLineScore score = new(line, 0, 0, 0, 0, CrowdedCount: 1, LengthMm: 5000);
+        DimLineScore score = new(line, 0, 0, 0, 0, CrowdedCount: 1, LengthMm: 0);
         Assert.Equal(why, RoomLineMerger.ScoreMiss(score, Pair(proximity: pair), minScore));
     }
 

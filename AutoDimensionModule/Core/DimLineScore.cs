@@ -23,7 +23,7 @@ internal readonly record struct DimLineScore(
     private const double MaxCenterMm = 5000;
     private const double BestOwnWallMm = 150;
     private const double MaxOwnWallMm = 1500;
-    // Длина линии: короткая склеивается первой, поэтому наоборот — 500 мм и короче — 1, 5000 мм и длиннее — 0.
+    // Длина линии: длиннее — лучше. 500 мм и короче — 0, 5000 мм и длиннее — 1.
     private const double ShortLineMm = 500;
     private const double LongLineMm = 5000;
     // Изопериметрическая площадь квадрата πS/4: 2,5 м² — 0, 25 м² — 1.
@@ -39,8 +39,8 @@ internal readonly record struct DimLineScore(
     // Линия критически плотная (DimensionReferenceDensity): коэффициент плотности d = 0.
     public bool IsCritical => CrowdedCount > 0;
 
-    // Длина линии: ShortLineMm и короче — 1, LongLineMm и длиннее — 0.
-    public double Length => 1 - Ramp(LengthMm, ShortLineMm, LongLineMm);
+    // Длина линии: ShortLineMm и короче — 0, LongLineMm и длиннее — 1.
+    public double Length => Ramp(LengthMm, ShortLineMm, LongLineMm);
 
     public double Total => Weight + Gap + Area + Center + Density + OwnWall + Length;
 
