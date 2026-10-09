@@ -164,7 +164,7 @@ internal static class RoomLineMerger
                     if (join.Line is DimLine joined)
                     {
                         PairTextPacking.Result text = references.Packing(joined, packing, boundary);
-                        DimPairScore pairScore = PairScore(lines[head], lines[candidate], joined, walls) with
+                        DimPairScore pairScore = PairScore(lines[head], lines[candidate], walls) with
                         {
                             DensityRows = text.DensityRows,
                             WallBuffer = text.WallBuffer,
@@ -257,15 +257,16 @@ internal static class RoomLineMerger
         public static Join Miss(string why) => new(null, string.Empty, why);
     }
 
-    // Пара left и right, длина — у их общей линии joined.
-    private static DimPairScore PairScore(DimLine left, DimLine right, DimLine joined, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    // Пара left и right: вес совпадает — 1, разный — 0.
+    private static DimPairScore PairScore(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
         double gapMm = UnitManager.FootToWholeMm(Math.Abs(pair.ItemPerpOffset - pair.Frame.PerpOffset));
         double rooms = DimPairScore.RoomsShare(left.Rooms.Count > 0, right.Rooms.Count > 0, SharesRoom(left, right));
         double between = DimPairScore.BetweenShare(RoomHoleGridReach.WallBetweenCoverage(pair.Frame.Span, pair.ItemSpan, walls));
         double shift = DimPairScore.ShiftShare(left.ShiftOpposes(right));
-        return DimPairScore.Of(gapMm, rooms, between, shift, UnitManager.FootToWholeMm(joined.Length));
+        double weight = DimPairScore.WeightShare(left.Weight, right.Weight);
+        return DimPairScore.Of(gapMm, rooms, between, shift, weight);
     }
 
     // Line — склейка со своими замерами и счётом линии. Pair — счёт пары, только для выбора и лога. Total — счёт склейки.

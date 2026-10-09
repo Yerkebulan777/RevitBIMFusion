@@ -120,7 +120,7 @@ public class PairTextPackingTests
     [Fact]
     public void NewFactorsAreAdditiveAndVisibleInPairLog()
     {
-        var pair = DimPairScore.Of(0, 1, 1, 1, 5000) with { DensityRows = 0.5, WallBuffer = 0.25 };
+        var pair = DimPairScore.Of(0, 1, 1, 1, 1) with { DensityRows = 0.5, WallBuffer = 0.25 };
         Assert.Equal(5.75, pair.Total);
         Assert.Contains("t0.5 f0.25", pair.Factors());
     }
