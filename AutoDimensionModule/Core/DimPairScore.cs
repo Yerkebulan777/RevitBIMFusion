@@ -31,9 +31,8 @@ internal readonly record struct DimPairScore(
     internal static double RoomsShare(bool leftHasRoom, bool rightHasRoom, bool sharesRoom)
         => !leftHasRoom || !rightHasRoom ? 0 : sharesRoom ? 1 : 0.5;
 
-    // Параллельная стена между линиями пары. coverage — наибольшая доля отрезка одной из линий под стенами
-    // (RoomHoleGridReach.WallBetweenCoverage). Ровно половина — 0,5; меньше половины или стен нет — 1.
-    // Больше половины сюда не доходит: пару отсекает RoomHoleGridReach.WallBetween («через стену») до расчёта счёта.
+    // Параллельная стена между линиями пары. coverage — WallBetweenCoverage; ≥½ → 0,5, иначе 1.
+    // Шлюз мм — у WallBetween / WallBetweenMaxMm, не здесь.
     internal static double BetweenShare(double coverage) =>
         coverage >= DimensionThresholds.WallBetweenMaxShare - DimensionThresholds.WallBetweenShareTolerance ? 0.5 : 1;
 

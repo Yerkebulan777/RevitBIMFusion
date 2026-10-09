@@ -279,13 +279,13 @@ internal static class RoomHoleGridReach
         return blocking;
     }
 
-    // Стены строго между осью и прежним отрезком линии, которые вместе покрывают вдоль больше WallBetweenMaxShare её длины.
+    // Стены строго между осью и прежним отрезком линии, которые вместе перекрывают её вдоль больше WallBetweenMaxMm (целые мм).
     // Линия на месте — null (между нет стен). Расстояние до стены не важно. Возвращает первую такую стену для лога.
-    // Пара целиком: WallBetween(frame, item) ?? WallBetween(item, frame) — те же стены, та же доля, что у WallBetweenCoverage.
+    // Пара целиком: WallBetween(frame, item) ?? WallBetween(item, frame) — те же стены, что у WallBetweenCoverage.
     internal static Axis? WallBetween(RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
         List<(Axis Wall, double Min, double Max)> between = WallsBetween(axis, line, walls).ToList();
-        if (CoveredShare(line, between.Select(static w => (w.Min, w.Max))) <= DimensionThresholds.WallBetweenMaxShare + DimensionThresholds.WallBetweenShareTolerance)
+        if (UnitManager.FootToWholeMm(CoveredFt(line, between.Select(static w => (w.Min, w.Max)))) <= DimensionThresholds.WallBetweenMaxMm)
         {
             return null;
         }
@@ -323,15 +323,9 @@ internal static class RoomHoleGridReach
         return between.Count == 0 ? 0 : Math.Max(CoveredShare(frame, between), CoveredShare(item, between));
     }
 
-    // Доля длины линии, которую покрывают отрезки стен (объединение, без двойного счёта). 1 — покрыта полностью с остатком меньше 1 мм.
-    private static double CoveredShare(RoomLineCornerJoin.AxisSpan line, IEnumerable<(double Min, double Max)> walls)
+    // Длина отрезка линии, покрытая стенами вдоль (объединение, без двойного счёта), в футах.
+    private static double CoveredFt(RoomLineCornerJoin.AxisSpan line, IEnumerable<(double Min, double Max)> walls)
     {
-        double length = line.AlongMax - line.AlongMin;
-        if (length <= 1e-9)
-        {
-            return 0;
-        }
-
         double covered = 0;
         double reached = line.AlongMin;
         foreach ((double min, double max) in walls.OrderBy(static w => w.Min))
@@ -345,6 +339,19 @@ internal static class RoomHoleGridReach
             }
         }
 
+        return covered;
+    }
+
+    // Доля CoveredFt / длина линии. 1 — покрыта полностью (остаток < 1 мм).
+    private static double CoveredShare(RoomLineCornerJoin.AxisSpan line, IEnumerable<(double Min, double Max)> walls)
+    {
+        double length = line.AlongMax - line.AlongMin;
+        if (length <= 1e-9)
+        {
+            return 0;
+        }
+
+        double covered = CoveredFt(line, walls);
         return UnitManager.FootToWholeMm(length - covered) <= 0 ? 1 : covered / length;
     }
 

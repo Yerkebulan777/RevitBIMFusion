@@ -216,14 +216,15 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset * line.ShiftNormal.Y));
     }
 
-    // Шаг 06: стена между линиями, которая покрывает больше половины одной из них, — пары нет, как у 09 и 10.
+    // Шаг 06: стена между линиями, которая перекрывает линию вдоль больше WallBetweenMaxMm (1000 мм), — пары нет, как у 09 и 10.
     [Theory]
     [InlineData(500, 1)]
-    [InlineData(600, 2)]
-    public void InsideRoomMergeBlocksPairWhenWallCoversMoreThanHalf(int wallLengthMm, int expectedCount)
+    [InlineData(1000, 1)]
+    [InlineData(1500, 2)]
+    public void InsideRoomMergeBlocksPairWhenWallCoversAboveMaxMm(int wallLengthMm, int expectedCount)
     {
-        DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 250, normalY: 1);
-        DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: -250, normalY: 1);
+        DimLine first = Segment(1, along0: 0, along1: 3000, yMm: 250, normalY: 1);
+        DimLine second = Segment(2, along0: 3000, along1: 4000, yMm: -250, normalY: 1);
         RoomHoleGridReach.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(wallLengthMm), 0, 1);
 
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom([first, second], [wall], 1000, 500);
@@ -254,7 +255,7 @@ public sealed class MergeInsideRoomTests
         RoomHoleGridReach.Axis wall = new(new XYZ(Mm(1000), 0, 0), new XYZ(1, 0, 0), Mm(1000), 0, 1);
 
         RoomLineCornerJoin.AxisSpan? shifted = RoomLineMerger.ShiftFromWall(
-            RoomLineMerger.MergeFrame.Of(first, second), new RoomHoleGridReach.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn(), out _);
+            RoomLineMerger.MergeFrame.Of(first, second), new RoomHoleGridReach.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn()).Axis;
 
         Assert.True(shifted.HasValue);
         Assert.Equal(300d, UnitManager.FootToWholeMm(shifted.Value.PerpOffset));
@@ -269,7 +270,7 @@ public sealed class MergeInsideRoomTests
         RoomHoleGridReach.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(2000), 0, 1);
 
         Assert.False(RoomLineMerger.ShiftFromWall(
-            RoomLineMerger.MergeFrame.Of(first, second), new RoomHoleGridReach.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn(), out _).HasValue);
+            RoomLineMerger.MergeFrame.Of(first, second), new RoomHoleGridReach.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn()).Axis.HasValue);
     }
 
     private static ILookup<long, RoomHoleGridReach.Axis> NoOwn() => Array.Empty<RoomHoleGridReach.Axis>().ToLookup(static wall => wall.HostId);
@@ -292,17 +293,18 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(expectedCount, merged.Count);
     }
 
-    // Линии по разные стороны стены (y = 0): первая на +250 мм, вторая на −250 мм, обе нормалями вверх. Стена идёт вдоль первой линии
-    // на wallLengthMm (первая линия 0..1000). Покрытие больше половины — пары нет при любой оси; ровно половина и меньше — не блокирует.
+    // Линии по разные стороны стены (y = 0): первая на +250 мм (0…3000), вторая на −250 мм (3000…4000), обе нормалями вверх.
+    // Стена идёт вдоль первой линии на wallLengthMm. Перекрытие больше WallBetweenMaxMm (1000 мм) — пары нет при любой оси;
+    // 1000 мм и меньше — склейка идёт (ось уезжает от стены до 300 мм).
     [Theory]
-    [InlineData(300, 1)]
     [InlineData(500, 1)]
-    [InlineData(600, 2)]
-    [InlineData(1000, 2)]
-    public void WallBetweenPairBlocksOnlyAboveHalfOfLine(int wallLengthMm, int expectedCount)
+    [InlineData(1000, 1)]
+    [InlineData(1500, 2)]
+    [InlineData(3000, 2)]
+    public void WallBetweenPairBlocksOnlyAboveMaxMm(int wallLengthMm, int expectedCount)
     {
-        DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 250, normalY: 1);
-        DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: -250, normalY: 1);
+        DimLine first = Segment(1, along0: 0, along1: 3000, yMm: 250, normalY: 1);
+        DimLine second = Segment(2, along0: 3000, along1: 4000, yMm: -250, normalY: 1);
         RoomHoleGridReach.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(wallLengthMm), 0, 1);
 
         List<DimLine> merged = RoomLineMerger.MergeLong([first, second], [wall], [], new DimensionReferenceCounter());

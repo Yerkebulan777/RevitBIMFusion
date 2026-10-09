@@ -846,21 +846,21 @@ public class RoomHoleGridReachTests
         Assert.Equal(1, RoomHoleGridReach.WallBetweenCoverage(Span(500, 2500, 0), Span(500, 2500, 1200), overlapping));
     }
 
-    // Порог «больше половины» одной линии 0…3000: треть и ровно половина не блокируют, больше половины — блокирует, полностью — тоже.
+    // Порог WallBetweenMaxMm (1000 мм): перекрытие 1000 мм и меньше не блокирует, больше — блокирует.
     [Theory]
+    [InlineData(500, false)]
     [InlineData(1000, false)]
-    [InlineData(1500, false)]
-    [InlineData(1600, true)]
+    [InlineData(1100, true)]
     [InlineData(3000, true)]
-    public void WallBetweenBlocksOnlyAboveHalfOfLine(double wallLengthMm, bool blocked) =>
+    public void WallBetweenBlocksOnlyAboveMaxMm(double wallLengthMm, bool blocked) =>
         Assert.Equal(blocked, RoomHoleGridReach.WallBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, wallLengthMm, 600)]) is not null);
 
-    // Стены считаются вместе, перекрытое дважды не складывается: две стены по 1000 мм со сдвигом 500 покрывают 1500 — ровно половина.
+    // Стены считаются вместе, перекрытое дважды не складывается: две стены по 600 мм со сдвигом 400 покрывают 1000 — ровно порог, не блокирует.
     [Fact]
     public void WallBetweenCountsOverlappingWallsOnce()
     {
-        Assert.Null(RoomHoleGridReach.WallBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, 1000, 600), Wall(500, 1000, 600)]));
-        Assert.NotNull(RoomHoleGridReach.WallBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, 1000, 600), Wall(500, 1100, 600)]));
+        Assert.Null(RoomHoleGridReach.WallBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, 600, 600), Wall(400, 600, 600)]));
+        Assert.NotNull(RoomHoleGridReach.WallBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, 600, 600), Wall(400, 700, 600)]));
     }
 
     private static RoomLineCornerJoin.AxisSpan Span(double alongMinMm, double alongMaxMm, double perpMm) =>

@@ -171,7 +171,7 @@ public class DimLineScoreTests
     public void ShiftShareIsOneForSameDirectionAndZeroForOpposed(bool opposes, double expected) =>
         Assert.Equal(expected, DimPairScore.ShiftShare(opposes));
 
-    // Стена между линиями: ровно половина — 0,5; меньше половины или стен нет — 1. Больше половины пару отсекает «через стену» до счёта.
+    // Стена между линиями: ровно половина — 0,5; меньше половины или стен нет — 1. Перекрытие вдоль больше WallBetweenMaxMm пару отсекает «через стену» до счёта.
     [Theory]
     [InlineData(0, 1)]
     [InlineData(0.49, 1)]

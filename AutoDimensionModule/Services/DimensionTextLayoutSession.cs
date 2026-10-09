@@ -162,28 +162,73 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
             return [];
         }
 
+        LabelCandidate?[] placements = result.Placements;
         return Enumerable.Range(0, Math.Min(_pending.Count, traces.Count))
-            .OrderBy(i => result.Placements[i] is null ? 0 : 1)
-            .Select(i => DescribeTrace(i, result.Placements[i], traces[i]));
+            .OrderBy(i => placements[i] is null ? 0 : 1)
+            .Select(i => DescribeTrace(i, placements[i], traces[i], placements));
     }
 
-    private string DescribeTrace(int i, LabelCandidate? chosen, LabelTrace trace)
+    private string DescribeTrace(int i, LabelCandidate? chosen, LabelTrace trace, LabelCandidate?[] placements)
     {
         LayoutLabel label = _pending[i].Label;
+        double segMm = UnitManager.FootToMm(label.Length);
+        double widthMm = UnitManager.FootToMm(label.Width);
         string role = $"{trace.Role.Kind} к={trace.Role.AlongPreference}" + (trace.Role.StackGroupId > 0 ? $" столбик={trace.Role.StackGroupId}" : string.Empty);
-        string place = chosen is null ? "места нет, штатная позиция" : DescribeSlot(chosen);
+        // У коротких пометки «уехал вдоль» нет — только Fit.
+        bool fitAlong = LabelClassifier.IsFit(label)
+            && chosen is not null
+            && Math.Abs(chosen.AlongShift) > LabelLayoutConfig.GeometryTolerance;
+        string place = chosen is null
+            ? "места нет, штатная позиция"
+            : DescribeSlot(chosen) + (fitAlong ? " уехал вдоль" : string.Empty);
+        string neighbors = fitAlong ? DescribeNeighbors(i, placements) : string.Empty;
         string swap = trace.SwappedWith < 0 ? string.Empty : $"; обмен с {Describe(trace.SwappedWith)}";
-        string rejected = trace.Rejected.Count == 0
-            ? string.Empty
-            : "; отказы: " + string.Join(", ", trace.Rejected.ConvertAll(item => $"{DescribeSlot(item.Candidate)} {(item.Blocker < 0 ? "препятствие" : "текст " + Describe(item.Blocker))}"));
-        return $"Текст {Describe(i)} {UnitManager.FootToMm(label.Length):0}мм {label.CharCount}зн {role}: {place}{swap}; отклонено: препятствие {trace.ByObstacle}, текст {trace.ByPlaced}{rejected}";
+        string rejected = string.Empty;
+        if (trace.Rejected.Count > 0)
+        {
+            string shown = trace.RejectedCount > trace.Rejected.Count
+                ? $" ({trace.Rejected.Count}/{trace.RejectedCount})"
+                : string.Empty;
+            rejected = $"; отказы{shown}: " + string.Join(", ", trace.Rejected.ConvertAll(item => $"{DescribeSlot(item.Candidate)} {(item.Blocker < 0 ? "препятствие" : "текст " + Describe(item.Blocker))}"));
+        }
+
+        return $"Текст {Describe(i)} {segMm:0}мм шир{widthMm:0}мм {label.CharCount}зн {role}: {place}{neighbors}{swap}; отклонено: препятствие {trace.ByObstacle}, текст {trace.ByPlaced}{rejected}";
     }
 
     // «размер[номер в цепочке]».
     private string Describe(int pendingIndex) => $"{_pending[pendingIndex].Dimension.Id}[{_pending[pendingIndex].Label.Sequence}]";
 
+    private static string DescribeAlongShift(LabelCandidate candidate) =>
+        $"сдвиг {UnitManager.FootToMm(candidate.AlongShift):+0;-0;0}мм";
+
     private static string DescribeSlot(LabelCandidate candidate) =>
-        $"ряд{candidate.Row} шаг{candidate.Step} {(candidate.Side > 0 ? "своя" : "обратная")} сдвиг {UnitManager.FootToMm(candidate.AlongShift):+0;-0;0}мм";
+        $"ряд{candidate.Row} шаг{candidate.Step} {(candidate.Side > 0 ? "своя" : "обратная")} {DescribeAlongShift(candidate)}";
+
+    private string DescribeNeighbors(int i, LabelCandidate?[] placements)
+    {
+        PendingText me = _pending[i];
+        int seq = me.Label.Sequence;
+        var parts = new List<string>(2);
+        for (int j = 0; j < _pending.Count; j++)
+        {
+            if (j == i || _pending[j].Dimension.Id != me.Dimension.Id)
+            {
+                continue;
+            }
+
+            int neighbor = _pending[j].Label.Sequence;
+            if (neighbor != seq - 1 && neighbor != seq + 1)
+            {
+                continue;
+            }
+
+            LabelCandidate? slot = j < placements.Length ? placements[j] : null;
+            string shift = slot is null ? "нет места" : DescribeAlongShift(slot);
+            parts.Add($"[{neighbor}] {UnitManager.FootToMm(_pending[j].Label.Length):0}мм {shift}");
+        }
+
+        return parts.Count == 0 ? string.Empty : "; соседи: " + string.Join(", ", parts);
+    }
 
     private string DescribeStationary(LabelLayoutResult result, LabelViewApplyResult layout)
     {
