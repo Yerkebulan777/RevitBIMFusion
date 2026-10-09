@@ -65,7 +65,7 @@ public class PairPackingMergeTests
             {
                 var frame = new PairTextPacking.Frame(new(line.Direction.X, line.Direction.Y), new(line.ShiftNormal.X, line.ShiftNormal.Y), line.PerpOffset);
                 var scorer = new PairTextPacking();
-                var packing = scorer.Pack([line.AlongMin, 1, line.AlongMax], frame, metrics, [3, 3]);
+                var packing = scorer.Evaluate([line.AlongMin, 1, line.AlongMax], frame, metrics, [], [3, 3]);
                 double firstBuffer = scorer.WallBuffer(frame, metrics, firstBoundary, packing.Rows);
                 double secondBuffer = scorer.WallBuffer(frame, metrics, secondBoundary, packing.Rows);
                 return packing with { WallBuffer = Math.Min(firstBuffer, secondBuffer) };

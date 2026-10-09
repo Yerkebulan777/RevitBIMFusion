@@ -41,7 +41,7 @@ public static class DimLineStyles
 
     public static readonly string[] All = [.. LineSnapshots, Text];
 
-    // Старые имена слоёв. Previous снимает их вместе с All; повтор имени безвреден.
+    // Старые имена слоёв (не из All). Previous снимает их вместе с All.
     private static readonly string[] _former =
     [
         "07 DIM Faces",
@@ -58,7 +58,6 @@ public static class DimLineStyles
         "08 DIM CrossMerge",
         "09 DIM Continue",
         "10 DIM Nested",
-        "10 DIM CrossMerge",
         "07 DIM Extend",
         "09 DIM CrossMerge",
         "07 DIM CrossMerge",
@@ -82,7 +81,6 @@ public static class DimLineStyles
         "08 DIM Nested",
         "09 DIM Opposite",
         "11 DIM Continue",
-        "11 DIM Extend",
         "12 DIM DupRef",
         "12 DIM Shared",
         "12 DIM Extra",
@@ -93,10 +91,6 @@ public static class DimLineStyles
         "10 DIM Extend",
         "11 DIM Winner",
         "12 DIM Extend",
-        "13 DIM DupRef",
-        "15 DIM Text",
-        "08 DIM Faces",
-        "09 DIM LongMerge",
         "16 DIM SmallWinner",
         "07 DIM SmallWinner",
         "05 DIM RoomMerge",
@@ -106,8 +100,7 @@ public static class DimLineStyles
         "11 DIM CrossMerge",
     ];
 
-    // Distinct: «15 DIM Text» и пр. уже в All; повтор в _former безвреден, но не раздувает Previous.
-    internal static readonly string[] Previous = [.. All.Concat(_former).Distinct(StringComparer.Ordinal)];
+    internal static readonly string[] Previous = [.. All, .. _former];
 
     internal static void EnsureAll(Document doc)
     {

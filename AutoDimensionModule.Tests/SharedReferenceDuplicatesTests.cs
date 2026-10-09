@@ -8,7 +8,7 @@ public class SharedReferenceDuplicatesTests
     [Fact]
     public void SharedFaceOnSharedElementCountsOnBothLines()
     {
-        int[] counts = SharedReferenceDuplicates.Count(
+        int[] counts = ReferenceLedger.CountSharedDuplicates(
             [[1, 2], [2]],
             [["face-a", "face-b"], ["face-b", "face-c"]]);
 
@@ -18,7 +18,7 @@ public class SharedReferenceDuplicatesTests
     [Fact]
     public void SameFaceWithoutSharedElementIsNotADuplicate()
     {
-        int[] counts = SharedReferenceDuplicates.Count(
+        int[] counts = ReferenceLedger.CountSharedDuplicates(
             [[1], [2]],
             [["face-a"], ["face-a"]]);
 
@@ -28,7 +28,7 @@ public class SharedReferenceDuplicatesTests
     [Fact]
     public void EachSharedFaceCountsOnce()
     {
-        int[] counts = SharedReferenceDuplicates.Count(
+        int[] counts = ReferenceLedger.CountSharedDuplicates(
             [[7], [7]],
             [["a", "a", "b"], ["a", "b"]]);
 
@@ -38,7 +38,7 @@ public class SharedReferenceDuplicatesTests
     [Fact]
     public void ThirdLineWithoutTheSharedElementStaysClear()
     {
-        int[] counts = SharedReferenceDuplicates.Count(
+        int[] counts = ReferenceLedger.CountSharedDuplicates(
             [[1], [1], [9]],
             [["face"], ["face"], ["face"]]);
 

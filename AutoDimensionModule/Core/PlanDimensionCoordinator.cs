@@ -96,7 +96,7 @@ public static class PlanDimensionCoordinator
             faces[i] = [.. references.Faces(lines[i]).Select(face => face.Reference.ConvertToStableRepresentation(view.Document))];
         }
 
-        int[] counts = SharedReferenceDuplicates.Count(ids, faces);
+        int[] counts = ReferenceLedger.CountSharedDuplicates(ids, faces);
         List<DimLine> markedRooms = ApplyDuplicateCounts(rooms, counts, 0);
         List<DimLine> markedPerimeter = ApplyDuplicateCounts(perimeter, counts, rooms.Count);
         DimLineJournal.Snap(DimLineStyles.DupRef, markedRooms, markedPerimeter);
@@ -241,7 +241,15 @@ public static class PlanDimensionCoordinator
 
         IReadOnlyList<DimLine> contour = PerimeterContour.Build(rawWallSegments, columnAxisSegments, view, hosts, floodGrid);
         DimLineJournal.Snap(DimLineStyles.Contour, rooms: null, contour);
-        IReadOnlyList<DimLine> offset = PerimeterContourOffset.Apply(contour, thickWalls);
+        double offsetFt = UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetMm);
+        IReadOnlyList<DimLine> offset = [.. contour.Select(line =>
+        {
+            DimLine known = line.WithWallAxis(thickWalls);
+            double next = known.PerpOffset + offsetFt;
+            return RoomHoleGridReach.WithinWallAxes(known.WallAxes ?? [], next)
+                ? known with { PerpOffset = next }
+                : known;
+        })];
         DimLineJournal.Snap(DimLineStyles.Perim, rooms: null, offset);
         return offset;
     }

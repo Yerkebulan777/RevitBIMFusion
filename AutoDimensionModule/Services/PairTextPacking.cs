@@ -27,7 +27,7 @@ internal sealed class PairTextPacking
         return packing with { WallBuffer = wallBuffer };
     }
 
-    internal Result Pack(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<int> textCharacters)
+    private Result Pack(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<int> textCharacters)
     {
         _textCount = 0;
         _stripCount = 0;

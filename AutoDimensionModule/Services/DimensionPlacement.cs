@@ -184,8 +184,8 @@ internal static class DimensionPlacement
         {
             Owners = owners[i],
             Gives = owners[i].Any(static owner => owner is not null),
-            DensityStepMm = DimensionReferenceDensity.StepMm(
-                [.. facts[i].Witnesses.Where((_, k) => owners[i][k] is null).Select(static witness => witness.AlongMm)]),
+            DensityStepMm = DimensionReferenceDensity.Measure(
+                [.. facts[i].Witnesses.Where((_, k) => owners[i][k] is null).Select(static witness => witness.AlongMm)]).StepMm,
         })];
     }
 

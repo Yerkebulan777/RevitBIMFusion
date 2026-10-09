@@ -15,8 +15,6 @@ internal static class DimensionLineOverhang
 
         XYZ direction = delta.Normalize();
         XYZ startOverhang = direction * overhang;
-        XYZ extendedStart = start - startOverhang;
-        XYZ extendedEnd = end + startOverhang;
-        return (extendedStart, extendedEnd);
+        return (start - startOverhang, end + startOverhang);
     }
 }

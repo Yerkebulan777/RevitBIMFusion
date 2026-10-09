@@ -261,7 +261,7 @@ public class PairTextPackingTests
     public void PackedChainCanCheckSeveralRoomBoundaries()
     {
         var scorer = new PairTextPacking();
-        var packing = scorer.Pack([0, 1, 10], Frame, Metrics, [3, 3]);
+        var packing = scorer.Evaluate([0, 1, 10], Frame, Metrics, [], [3, 3]);
         var partition = new PairTextPacking.Segment(new(1, -1), new(1, 10));
         double openRoom = scorer.WallBuffer(Frame, Metrics, [partition, Wall(-0.5)], packing.Rows);
         double wallY = 0.18 + 750 / 304.8;
@@ -276,9 +276,9 @@ public class PairTextPackingTests
     public void InvalidFrameClearsPreviousPacking()
     {
         var scorer = new PairTextPacking();
-        scorer.Pack([0, 10], Frame, Metrics, [3]);
+        _ = scorer.Evaluate([0, 10], Frame, Metrics, [], [3]);
         var invalid = new PairTextPacking.Frame(default, Frame.Normal, 0);
-        var packing = scorer.Pack([0, 10], invalid, Metrics, [3]);
+        var packing = scorer.Evaluate([0, 10], invalid, Metrics, [], [3]);
         Assert.Equal(default, packing);
         Assert.Equal(0, scorer.WallBuffer(Frame, Metrics, [], packing.Rows));
     }
