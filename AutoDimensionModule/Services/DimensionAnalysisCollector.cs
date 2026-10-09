@@ -178,6 +178,6 @@ internal static class DimensionAnalysisCollector
 
     private static WitnessHost HostOf(Element host, XYZ along)
         => host is Wall { Location: LocationCurve { Curve: Line axis } }
-            ? LineDimensionWitness.Host(LineDimensionWitness.Classify(along, axis.Direction))
+            ? LineDimensionWitness.Classify(along, axis.Direction)
             : WitnessHost.Other;
 }

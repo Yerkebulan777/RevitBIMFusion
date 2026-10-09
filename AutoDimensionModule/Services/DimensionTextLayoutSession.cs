@@ -278,7 +278,7 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         List<LabelPoint> centers = layoutSegments.ConvertAll(segment => new LabelPoint(segment.Center.X, segment.Center.Y));
 
         int[] order = LabelChainKeys.OrderByAlong(centers, alongPoint);
-        string chainKey = LabelChainKeys.FromSource(dimension.UniqueId, alongPoint, centers);
+        string chainKey = LabelChainKeys.FromSource(dimension.UniqueId, alongPoint, centers, order);
         Document document = dimension.Document;
         for (int sequence = 0; sequence < order.Length; sequence++)
         {

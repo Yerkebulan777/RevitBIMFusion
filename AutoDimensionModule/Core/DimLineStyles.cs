@@ -106,7 +106,8 @@ public static class DimLineStyles
         "11 DIM CrossMerge",
     ];
 
-    internal static readonly string[] Previous = [.. All, .. _former];
+    // Distinct: «15 DIM Text» и пр. уже в All; повтор в _former безвреден, но не раздувает Previous.
+    internal static readonly string[] Previous = [.. All.Concat(_former).Distinct(StringComparer.Ordinal)];
 
     internal static void EnsureAll(Document doc)
     {

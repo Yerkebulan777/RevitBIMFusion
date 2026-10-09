@@ -137,8 +137,15 @@ internal static class LabelChainKeys
             .ThenBy(index => index)];
 
     internal static string FromSource(string sourceUniqueId, LabelPoint along, IReadOnlyList<LabelPoint> centers)
+        => FromSource(sourceUniqueId, along, centers, OrderByAlong(centers, along));
+
+    // order — уже OrderByAlong; иначе пересчёт.
+    internal static string FromSource(
+        string sourceUniqueId,
+        LabelPoint along,
+        IReadOnlyList<LabelPoint> centers,
+        IReadOnlyList<int> order)
     {
-        int[] order = OrderByAlong(centers, along);
         LabelPoint first = centers[order[0]];
         LabelPoint last = centers[order[^1]];
         return string.Join(":",
@@ -149,6 +156,6 @@ internal static class LabelChainKeys
             first.Y.ToString("G17", CultureInfo.InvariantCulture),
             last.X.ToString("G17", CultureInfo.InvariantCulture),
             last.Y.ToString("G17", CultureInfo.InvariantCulture),
-            order.Length.ToString(CultureInfo.InvariantCulture));
+            order.Count.ToString(CultureInfo.InvariantCulture));
     }
 }

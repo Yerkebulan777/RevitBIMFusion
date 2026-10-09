@@ -333,13 +333,11 @@ internal static class PlanLineDimensioner
         WitnessHost host = WitnessHost.Other;
         if (wall.Location is LocationCurve { Curve: Line locationLine })
         {
-            LineDimensionWitnessKind kind = LineDimensionWitness.Classify(line.Direction, locationLine.Direction);
-            if (kind == LineDimensionWitnessKind.Skew)
+            host = LineDimensionWitness.Classify(line.Direction, locationLine.Direction);
+            if (host == WitnessHost.Other)
             {
                 return "skew";
             }
-
-            host = LineDimensionWitness.Host(kind);
         }
 
         int flags = 0;
@@ -375,7 +373,7 @@ internal static class PlanLineDimensioner
         if (grid.Curve is not Line axis
             || !axis.IsBound
             || line.Direction.IsZeroLength()
-            || LineDimensionWitness.Classify(line.Direction, axis.Direction) != LineDimensionWitnessKind.Crossing
+            || LineDimensionWitness.Classify(line.Direction, axis.Direction) != WitnessHost.Crossing
             || cache.GridReference(grid, view) is not Reference reference)
         {
             return false;

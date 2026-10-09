@@ -1,3 +1,4 @@
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Services;
 using GeometryUtils;
 using Xunit;
@@ -11,7 +12,7 @@ public class RevitParallelToleranceTests
     {
         Assert.True(VectorHelper.IsParallel(Dir(54), Dir(54.05)));
         Assert.True(VectorHelper.IsParallel(Dir(54), Dir(54 + 180)));
-        Assert.Equal(LineDimensionWitnessKind.Along, LineDimensionWitness.Classify(Dir(54), Dir(54.05)));
+        Assert.Equal(WitnessHost.Along, LineDimensionWitness.Classify(Dir(54), Dir(54.05)));
     }
 
     [Fact]
@@ -28,7 +29,7 @@ public class RevitParallelToleranceTests
     public void AngleOutsideRevitToleranceIsNotParallel()
     {
         Assert.False(VectorHelper.IsParallel(Dir(54), Dir(54.2)));
-        Assert.Equal(LineDimensionWitnessKind.Skew, LineDimensionWitness.Classify(Dir(54), Dir(54.2)));
+        Assert.Equal(WitnessHost.Other, LineDimensionWitness.Classify(Dir(54), Dir(54.2)));
     }
 
     private static XYZ Dir(double degrees)
