@@ -2,6 +2,75 @@ namespace AutoDimensionModule.Services.TextLayout;
 
 internal static class LabelApply
 {
+    internal static LabelViewApplyResult Run(
+        IReadOnlyList<LabelComponentPlan> plans,
+        Func<string, LabelCandidate?> getSnapshot,
+        Func<string, LabelCandidate, bool> tryWrite)
+    {
+        var components = new List<LabelApplyComponentResult>(plans.Count);
+        bool abort = false;
+        foreach (LabelComponentPlan plan in plans)
+        {
+            if (abort)
+            {
+                components.Add(new LabelApplyComponentResult(LabelApplyStatus.NotApplied, false, plan.TextKeys));
+                continue;
+            }
+
+            LabelApplyComponentResult component = ApplyComponent(plan, getSnapshot, tryWrite);
+            components.Add(component);
+            abort = component.AbortGroup;
+        }
+
+        return Summarize(components, abort);
+    }
+
+    private static LabelApplyComponentResult ApplyComponent(
+        LabelComponentPlan plan,
+        Func<string, LabelCandidate?> getSnapshot,
+        Func<string, LabelCandidate, bool> tryWrite)
+    {
+        if (plan.Chosen.Count != plan.TextKeys.Count)
+        {
+            return new LabelApplyComponentResult(LabelApplyStatus.ApplyFailure, false, plan.TextKeys, LabelRejectReason.ApplyMismatch);
+        }
+
+        var snapshots = new LabelCandidate[plan.TextKeys.Count];
+        for (int i = 0; i < plan.TextKeys.Count; i++)
+        {
+            LabelCandidate? snapshot = getSnapshot(plan.TextKeys[i]);
+            if (snapshot is null)
+            {
+                return new LabelApplyComponentResult(LabelApplyStatus.ApplyFailure, false, plan.TextKeys, LabelRejectReason.ApplyMismatch);
+            }
+
+            snapshots[i] = snapshot;
+        }
+
+        List<string> unresolved = [.. plan.TextKeys.Where((_, i) => plan.Chosen[i] is null)];
+        if (unresolved.Count > 0)
+        {
+            return new LabelApplyComponentResult(
+                LabelApplyStatus.NotApplied,
+                false,
+                unresolved,
+                RejectReason: plan.RejectReason == LabelRejectReason.None ? LabelRejectReason.NoCandidate : plan.RejectReason);
+        }
+
+        for (int i = 0; i < plan.Chosen.Count; i++)
+        {
+            LabelCandidate candidate = plan.Chosen[i]!;
+            if (candidate.HasLeader
+                && (candidate.Position - snapshots[i].Position).Length > LabelLayoutConfig.ApplyTolerance
+                && !tryWrite(plan.TextKeys[i], candidate))
+            {
+                return new LabelApplyComponentResult(LabelApplyStatus.ApplyFailure, true, plan.TextKeys, LabelRejectReason.RevitWriteFailure);
+            }
+        }
+
+        return new LabelApplyComponentResult(LabelApplyStatus.AppliedValidated, false, []);
+    }
+
     internal static LabelViewApplyResult Summarize(IReadOnlyList<LabelApplyComponentResult> components, bool abortTransaction)
     {
         int unresolved = 0;

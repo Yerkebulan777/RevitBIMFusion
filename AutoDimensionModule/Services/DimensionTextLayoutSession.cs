@@ -117,22 +117,7 @@ internal sealed class DimensionTextLayoutSession(
             return LabelApply.Summarize([], abortTransaction: false);
         }
 
-        var componentResults = new List<LabelApplyComponentResult>(result.Plans.Count);
-        bool abort = false;
-        foreach (LabelComponentPlan plan in result.Plans)
-        {
-            if (abort)
-            {
-                componentResults.Add(new LabelApplyComponentResult(LabelApplyStatus.NotApplied, false, plan.TextKeys));
-                continue;
-            }
-
-            LabelApplyComponentResult component = ApplyComponent(plan);
-            componentResults.Add(component);
-            abort = component.AbortGroup;
-        }
-
-        LabelViewApplyResult layout = LabelApply.Summarize(componentResults, abort);
+        LabelViewApplyResult layout = LabelApply.Run(result.Plans, GetSnapshot, TryWriteTextPosition);
 
         // Error — сбой записи TextPosition / ApplyFailure; Partial («места нет») — Warning, не HadError.
         LogLevel level = layout.Succeeded
@@ -376,47 +361,19 @@ internal sealed class DimensionTextLayoutSession(
         return metrics;
     }
 
-    private LabelApplyComponentResult ApplyComponent(LabelComponentPlan plan)
+    private LabelCandidate? GetSnapshot(string key) => _byKey.TryGetValue(key, out PendingText? pending) ? pending.Snapshot : null;
+
+    private bool TryWriteTextPosition(string key, LabelCandidate candidate)
     {
-        var pendingItems = new PendingText[plan.TextKeys.Count];
-        for (int i = 0; i < plan.TextKeys.Count; i++)
+        PendingText pending = _byKey[key];
+        XYZ position = new(candidate.Position.X, candidate.Position.Y, hosts.CutElevation);
+        if (!TextShiftHelper.TrySetTextPosition(pending.Dimension, pending.Segment, position, requiresLeader: true))
         {
-            if (!_byKey.TryGetValue(plan.TextKeys[i], out PendingText? pending))
-            {
-                return new LabelApplyComponentResult(LabelApplyStatus.ApplyFailure, false, plan.TextKeys, LabelRejectReason.ApplyMismatch);
-            }
-
-            pendingItems[i] = pending;
+            return false;
         }
 
-        List<string> unresolved = [.. plan.TextKeys.Where((_, i) => plan.Chosen[i] is null)];
-
-        if (unresolved.Count > 0)
-        {
-            return new LabelApplyComponentResult(
-                LabelApplyStatus.NotApplied,
-                false,
-                unresolved,
-                RejectReason: plan.RejectReason == LabelRejectReason.None ? LabelRejectReason.NoCandidate : plan.RejectReason);
-        }
-
-        for (int i = 0; i < plan.Chosen.Count; i++)
-        {
-            LabelCandidate candidate = plan.Chosen[i]!;
-            if (candidate.HasLeader
-                && (candidate.Position - pendingItems[i].Snapshot.Position).Length > LabelLayoutConfig.ApplyTolerance)
-            {
-                XYZ position = new(candidate.Position.X, candidate.Position.Y, hosts.CutElevation);
-                if (!TextShiftHelper.TrySetTextPosition(pendingItems[i].Dimension, pendingItems[i].Segment, position, requiresLeader: true))
-                {
-                    return new LabelApplyComponentResult(LabelApplyStatus.ApplyFailure, true, plan.TextKeys, LabelRejectReason.RevitWriteFailure);
-                }
-
-                pendingItems[i].Contour = candidate.Frame;
-            }
-        }
-
-        return new LabelApplyComponentResult(LabelApplyStatus.AppliedValidated, false, []);
+        pending.Contour = candidate.Frame;
+        return true;
     }
 
     private IReadOnlyList<LabelQuad> CollectObstacles(XYZ along)
