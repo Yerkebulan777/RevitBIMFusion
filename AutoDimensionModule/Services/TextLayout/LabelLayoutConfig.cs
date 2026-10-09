@@ -8,6 +8,7 @@ internal readonly record struct LabelMetrics(double Height, double Width, double
 {
     internal double TextOffset { get; init; }
     internal double SidePad { get; init; }
+    internal double TopPad { get; init; }
 
     internal LabelMetrics WithTextOffset(double typeOffset)
     {
@@ -46,10 +47,11 @@ internal static class LabelLayoutConfig
 
     internal static bool UsesHerringbone(int charCount) => charCount >= HerringboneMinCharCount;
 
-    // По бокам глифа — ReferencePadFactor (с запасом на якорь повёрнутого текста); сверху и снизу — ReferenceVerticalPadFactor.
-    internal const double ReferencePadFactor = 0.025;
+    // По бокам — ReferencePadFactor; снизу глифа — ReferenceVerticalPadFactor, сверху — ReferenceTopPadFactor.
+    internal const double ReferencePadFactor = 0.015;
+    internal const double ReferenceTopPadFactor = 0.015;
     internal const double ReferenceVerticalPadFactor = 0.15;
-    internal const double ReferenceHeightFactor = 1 + (2 * ReferenceVerticalPadFactor);
+    internal const double ReferenceHeightFactor = 1 + ReferenceTopPadFactor + ReferenceVerticalPadFactor;
 
     internal const double GeometryTolerance = 1e-9;
     internal const double SpatialCellHeightFactor = 8;
@@ -125,8 +127,9 @@ internal static class LabelLayoutConfig
         }
 
         double side = glyphHeight * ReferencePadFactor;
-        double vertical = glyphHeight * ReferenceVerticalPadFactor;
-        return new LabelMetrics(glyphHeight + (2 * vertical), glyphHeight * FontAspectRatio * SampleCharCount * widthFactor, vertical) { SidePad = side };
+        double top = glyphHeight * ReferenceTopPadFactor;
+        double bottom = glyphHeight * ReferenceVerticalPadFactor;
+        return new LabelMetrics(glyphHeight + top + bottom, glyphHeight * FontAspectRatio * SampleCharCount * widthFactor, bottom) { SidePad = side, TopPad = top };
     }
 
 }

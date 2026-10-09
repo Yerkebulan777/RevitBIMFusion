@@ -17,6 +17,7 @@ public sealed class LabelLayoutMetricsTests
         Assert.Equal(2 * LabelLayoutConfig.FontAspectRatio * 3 * widthFactor, metrics.Width, 9);
         Assert.Equal(2 * LabelLayoutConfig.ReferenceHeightFactor, metrics.Height, 9);
         Assert.Equal(2 * LabelLayoutConfig.ReferenceVerticalPadFactor, metrics.BottomOffset, 9);
+        Assert.Equal(2 * LabelLayoutConfig.ReferenceTopPadFactor, metrics.TopPad, 9);
         Assert.Equal(2 * LabelLayoutConfig.ReferencePadFactor, metrics.SidePad, 9);
     }
 
@@ -98,16 +99,16 @@ public sealed class LabelLayoutMetricsTests
         Assert.Equal(metrics.Height, outline.Height, 9);
         Assert.Equal(4, outline.GlyphHeight, 9);
 
-        double half = outline.GlyphHeight / 2;
+        double shift = (metrics.Height / 2) - metrics.BottomOffset;
         bool horizontal = Math.Abs(alongX) >= Math.Abs(alongY);
         if (horizontal)
         {
             Assert.Equal(10, outline.Center.X, 9);
-            Assert.Equal(20 + half, outline.Center.Y, 9);
+            Assert.Equal(20 + shift, outline.Center.Y, 9);
         }
         else
         {
-            Assert.Equal(10 - half, outline.Center.X, 9);
+            Assert.Equal(10 - shift, outline.Center.X, 9);
             Assert.Equal(20, outline.Center.Y, 9);
         }
     }
