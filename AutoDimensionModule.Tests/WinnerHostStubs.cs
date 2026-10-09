@@ -39,7 +39,15 @@ namespace AutoDimensionModule.Services
     {
         private readonly bool _noFaces = true;
 
-    internal DimLine Scored(DimLine line) => line.WithScore(_noFaces ? [] : []);
+        internal DimLine Scored(DimLine line) => line.WithScore(_noFaces ? [] : []);
+
+        internal Func<DimLine, PairTextPacking.Result>? PackingResult { get; init; }
+
+        internal PairTextPacking.Result Packing(DimLine line, PairTextPacking scorer, IReadOnlyList<PairTextPacking.Segment> boundary)
+        {
+            PairTextPacking.Result result = PackingResult?.Invoke(line) ?? new(0, 1, 1);
+            return result;
+        }
     }
 
     internal static class BoundaryWeightResolver

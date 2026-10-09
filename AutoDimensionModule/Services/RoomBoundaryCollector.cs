@@ -196,6 +196,7 @@ internal static class RoomBoundaryCollector
 
         // Полигон регистрируется до привязки ElementId: winding задаёт внутреннюю нормаль finish-линий.
         List<List<XYZ>> polygonLoops = [.. loopBuffers.Select(static loop => loop.Polygon).Where(static polygon => polygon.Count >= 3)];
+        state.References.RegisterRoomBoundary(room.Id, polygonLoops);
 
         if (polygonLoops.Count > 0)
         {

@@ -122,6 +122,8 @@ internal static class RoomLineMerger
         var options = new List<JoinOption>();
         var misses = new List<string>();
         var lonely = new List<string>();
+        var packing = new PairTextPacking();
+        PairTextPacking.Segment[] boundary = PackingBoundary(walls);
         while (queue.Count > 0)
         {
             int head = queue.Dequeue();
@@ -143,7 +145,12 @@ internal static class RoomLineMerger
                     Join join = Measure(pair(lines[head], lines[candidate], shift), walls, own, references);
                     if (join.Line is DimLine joined)
                     {
-                        DimPairScore pairScore = PairScore(lines[head], lines[candidate], joined, walls);
+                        PairTextPacking.Result text = references.Packing(joined, packing, boundary);
+                        DimPairScore pairScore = PairScore(lines[head], lines[candidate], joined, walls) with
+                        {
+                            DensityRows = text.DensityRows,
+                            WallBuffer = text.WallBuffer,
+                        };
                         if (ScoreMiss(joined.Score!.Value, pairScore, minScore) is string scoreMiss)
                         {
                             misses.Add("#" + lines[candidate].TraceId + " " + scoreMiss);
@@ -250,27 +257,61 @@ internal static class RoomLineMerger
         public double Total => Line.Score!.Value.Total + Pair.Total;
     }
 
-    // Больший охват, затем больший счёт; равенство — раньше найденный. Охват пишется в options для лога.
+    // Больший охват, затем больший счёт; в допуске от максимума — меньший TraceId соседа. Охват пишется в options для лога.
     private static JoinOption? Best(
         List<JoinOption> options,
         List<DimLine> lines,
         Func<DimLine, DimLine, bool, Join> pair,
         bool shift)
     {
-        JoinOption? best = null;
+        int maxReach = -1;
+        double maxScore = double.NegativeInfinity;
         for (int i = 0; i < options.Count; i++)
         {
             JoinOption option = options[i] with { Reach = Reach(options[i], options, lines, pair, shift) };
             options[i] = option;
-            if (best is not JoinOption have
-                || option.Reach > have.Reach
-                || (option.Reach == have.Reach && option.Total > have.Total))
+            if (option.Reach > maxReach)
+            {
+                maxReach = option.Reach;
+                maxScore = option.Total;
+            }
+            else if (option.Reach == maxReach)
+            {
+                maxScore = Math.Max(maxScore, option.Total);
+            }
+        }
+
+        JoinOption? best = null;
+        foreach (JoinOption option in options)
+        {
+            if (option.Reach == maxReach && maxScore - option.Total <= 1e-9
+                && (best is not JoinOption have
+                    || lines[option.Partner].TraceId < lines[have.Partner].TraceId))
             {
                 best = option;
             }
         }
 
         return best;
+    }
+
+    private static PairTextPacking.Segment[] PackingBoundary(IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    {
+        var boundary = new List<PairTextPacking.Segment>(walls.Count * 4);
+        foreach (RoomHoleGridReach.Axis wall in walls)
+        {
+            XYZ end = wall.Start + wall.Direction * wall.Length;
+            XYZ side = XYZ.BasisZ.CrossProduct(wall.Direction) * wall.HalfWidth;
+            XYZ[] corners = [wall.Start + side, end + side, end - side, wall.Start - side];
+            for (int i = 0; i < corners.Length; i++)
+            {
+                XYZ start = corners[i];
+                XYZ next = corners[(i + 1) % corners.Length];
+                boundary.Add(new(new(start.X, start.Y), new(next.X, next.Y)));
+            }
+        }
+
+        return [.. boundary];
     }
 
     // Сколько других допустимых соседей головы склейка ещё возьмёт. Только да/нет: склейка не меряется и не считается.

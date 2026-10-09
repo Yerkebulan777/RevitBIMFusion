@@ -1,0 +1,64 @@
+using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
+using AutoDimensionModule.Services;
+using AutoDimensionModule.Services.TextLayout;
+using RevitUtils.Helpers;
+using Xunit;
+
+namespace AutoDimensionModule.Tests;
+
+[Collection("DimLineJournal")]
+public class PairPackingMergeTests
+{
+    [Fact]
+    public void MergeLogIncludesPackingBonuses()
+    {
+        DimLineJournal.Lines.Clear();
+        RoomLineMerger.MergeLong([Line(1, 0, 1000), Line(2, 1000, 2000)], [], [], new DimensionReferenceCounter());
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" t1 f1)"));
+    }
+
+    [Fact]
+    public void EqualOptionsChooseSmallerTraceIdInBothInputOrders()
+    {
+        foreach (int[] neighbors in new[] { new[] { 3, 2 }, new[] { 2, 3 } })
+        {
+            DimLineJournal.Lines.Clear();
+            RoomLineMerger.MergeLong([Line(1, 0, 1000), .. neighbors.Select(id => Line(id, 0, 1000))], [], [], new DimensionReferenceCounter());
+            Assert.Contains("#1+#2", DimLineJournal.Lines.First(text => text.Contains("→")));
+        }
+    }
+
+    [Fact]
+    public void NearlyEqualOptionsChooseAgainstMaximumScoreInEveryInputOrder()
+    {
+        int[][] orders = [[2, 3, 4], [2, 4, 3], [3, 2, 4], [3, 4, 2], [4, 2, 3], [4, 3, 2]];
+        foreach (int[] neighbors in orders)
+        {
+            var references = new DimensionReferenceCounter
+            {
+                PackingResult = line =>
+                {
+                    long maxId = line.OwnBoundaryElementIds.Max(id => id.Value);
+                    double density = (maxId - 2) * 0.75e-9;
+                    return new(1, density, 1);
+                },
+            };
+            DimLineJournal.Lines.Clear();
+            RoomLineMerger.MergeLong([Line(1, 0, 1000), .. neighbors.Select(id => Line(id, 0, 1000))], [], [], references);
+            Assert.Contains("#1+#3", DimLineJournal.Lines.First(text => text.Contains("→")));
+        }
+    }
+    private static DimLine Line(int id, double from, double to)
+    {
+        double alongMin = UnitManager.MmToFoot(from);
+        double alongMax = UnitManager.MmToFoot(to);
+        return new(new XYZ(1, 0, 0), new XYZ(0, 1, 0), alongMin, alongMax, 0, [])
+        {
+            TraceId = id,
+            Weight = BoundaryWeight.Brickwork,
+            OwnBoundaryElementIds = [new ElementId(id)],
+        };
+    }
+}

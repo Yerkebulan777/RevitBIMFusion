@@ -53,6 +53,9 @@ internal sealed record DimLine(
     // Последний счёт одной линии (DimLineScore; счёт пары DimPairScore сюда не пишется): проход пар в помещении 07, склейка 09 и 10, дотягивание 11, выбор победителя 12 после забранных Id. null — ещё не считали. В логе score=.
     internal DimLineScore? Score { get; init; }
 
+    // Мировые проекции граней на Direction, по возрастанию; обновляются вместе со счётом.
+    internal IReadOnlyList<double> ReferenceAlongFt { get; init; } = [];
+
     // Исход сравнения встречных нормалей при склейке: loser:gap<=winner:gap. В логе oppose=.
     internal string? Oppose { get; init; }
 

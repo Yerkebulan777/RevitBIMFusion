@@ -133,14 +133,14 @@ public class DimLineScoreTests
         Assert.Equal(1, pair.Proximity);
         Assert.Equal(1, pair.Length);
         Assert.Equal(4.5, pair.Total, 9);
-        Assert.Equal("4.5 (p1 r1 b0.5 s1 l1)", pair.ToString());
+        Assert.Equal("4.5 (p1 r1 b0.5 s1 l1 t0 f0)", pair.ToString());
     }
 
     // Правило пары 10: счёт склейки (линия + пара) меньше порога (MergeMinScore) — пары нет, ровно порог берётся. Нулевой порог (09) не отказывает.
     [Theory]
-    [InlineData(2.99, 0, 3, "score 2.99<3 w2.99 g0 a0 c0 d0 o0 p0 r0 b0 s0 l0")]
-    [InlineData(1.5, 1.49, 3, "score 2.99<3 w1.5 g0 a0 c0 d0 o0 p1.49 r0 b0 s0 l0")]
-    [InlineData(0, 0, 3, "score 0<3 w0 g0 a0 c0 d0 o0 p0 r0 b0 s0 l0")]
+    [InlineData(2.99, 0, 3, "score 2.99<3 w2.99 g0 a0 c0 d0 o0 p0 r0 b0 s0 l0 t0 f0")]
+    [InlineData(1.5, 1.49, 3, "score 2.99<3 w1.5 g0 a0 c0 d0 o0 p1.49 r0 b0 s0 l0 t0 f0")]
+    [InlineData(0, 0, 3, "score 0<3 w0 g0 a0 c0 d0 o0 p0 r0 b0 s0 l0 t0 f0")]
     [InlineData(1.5, 1.5, 3, null)]
     [InlineData(7.5, 0, 3, null)]
     [InlineData(0, 0, 0, null)]
