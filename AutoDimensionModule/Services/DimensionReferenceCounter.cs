@@ -27,7 +27,8 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
 
         XYZ origin = geometry.GetEndPoint(0);
         XYZ direction = geometry.Direction;
-        List<PlanLineDimensioner.PickedFace> faces = Faces(line, geometry);
+        List<PlanLineDimensioner.PickedFace> faces = PlanLineDimensioner.CollectReferences(
+            view, geometry, RoomLineDimensionIdCollector.CollectBoundElementIds(line), cache);
         var alongMm = new double[faces.Count];
         var alongFt = new double[faces.Count];
         for (int i = 0; i < faces.Count; i++)
@@ -102,10 +103,13 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
     }
 
     internal List<PlanLineDimensioner.PickedFace> Faces(DimLine line)
+        => Faces(line, RoomLineDimensionIdCollector.CollectBoundElementIds(line));
+
+    // ids — уже собранные BoundElementId (DupRef не собирает их второй раз).
+    internal List<PlanLineDimensioner.PickedFace> Faces(DimLine line, IReadOnlyList<long> ids)
     {
         using Line? geometry = line.TryToLine(PlanDimensionSettings.CutZ);
-        List<PlanLineDimensioner.PickedFace> faces = geometry is null ? [] : Faces(line, geometry);
-        return faces;
+        return geometry is null ? [] : PlanLineDimensioner.CollectReferences(view, geometry, ids, cache);
     }
 
     private LabelMetrics PackingMetrics(DimensionType type)
@@ -167,9 +171,4 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         return characters;
     }
 
-    private List<PlanLineDimensioner.PickedFace> Faces(DimLine line, Line geometry)
-    {
-        IReadOnlyList<long> ids = RoomLineDimensionIdCollector.CollectBoundElementIds(line);
-        return PlanLineDimensioner.CollectReferences(view, geometry, ids, cache);
-    }
 }

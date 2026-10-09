@@ -8,7 +8,12 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot hosts, List<TextOutline> placedTextOutlines)
+// logLayoutDetail — галочка этапа 14: Information и debug-trace. Warning/Error всегда.
+internal sealed class DimensionTextLayoutSession(
+    int viewScale,
+    PlanHostSnapshot hosts,
+    List<TextOutline> placedTextOutlines,
+    bool logLayoutDetail)
 {
     private readonly List<CreatedChain> _created = [];
     private readonly List<PendingText> _pending = [];
@@ -128,15 +133,6 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
         }
 
         LabelViewApplyResult layout = LabelApply.Summarize(componentResults, abort);
-        string message = layout.Message.Length == 0
-            ? "Раскладка: " + _pending.Count + " текстов."
-            : "Раскладка: " + _pending.Count + "текст. " + layout.Message;
-        message += DescribeStationary(result, layout);
-        string body = "## Раскладка текста (" + _pending.Count + ")\n" + message;
-        if (LogManager.IsEnabled(LogLevel.Debug))
-        {
-            body += "\n" + string.Join("\n", TraceLines(result));
-        }
 
         // Error — сбой записи TextPosition / ApplyFailure; Partial («места нет») — Warning, не HadError.
         LogLevel level = layout.Succeeded
@@ -145,6 +141,21 @@ internal sealed class DimensionTextLayoutSession(int viewScale, PlanHostSnapshot
                 || layout.Components.Any(static c => c.Status == LabelApplyStatus.ApplyFailure)
                 ? LogLevel.Error
                 : LogLevel.Warning;
+        if (level == LogLevel.Information && !logLayoutDetail)
+        {
+            return layout;
+        }
+
+        string message = layout.Message.Length == 0
+            ? "Раскладка: " + _pending.Count + " текстов."
+            : "Раскладка: " + _pending.Count + "текст. " + layout.Message;
+        message += DescribeStationary(result, layout);
+        string body = "## Раскладка текста (" + _pending.Count + ")\n" + message;
+        if (logLayoutDetail && LogManager.IsEnabled(LogLevel.Debug))
+        {
+            body += "\n" + string.Join("\n", TraceLines(result));
+        }
+
         LogManager.ResolveLogger().Write(
             DateTime.Now,
             level,

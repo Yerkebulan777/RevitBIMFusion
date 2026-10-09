@@ -32,6 +32,9 @@ internal static class DimLineJournal
     // Родители склеек, включая промежуточные, которые ни на одном снимке не появились.
     private static readonly Dictionary<int, int[]> _from = [];
 
+    // null — фильтр выключен (конец прогона / тесты).
+    private static IReadOnlyDictionary<DimStep, bool>? _shown;
+
     // null — вид на этом снимке не рисуется (и не снимается).
     private readonly record struct StageBatch(string Style, DimLine[]? Rooms, DimLine[]? Perimeter);
 
@@ -46,7 +49,7 @@ internal static class DimLineJournal
         return id;
     }
 
-    internal static void Reset()
+    internal static void Reset(IReadOnlyDictionary<DimStep, bool>? shown = null)
     {
         _nextId = 1;
         _batches.Clear();
@@ -58,7 +61,10 @@ internal static class DimLineJournal
         _drawn.Clear();
         _weightNotes.Clear();
         _from.Clear();
+        _shown = shown;
     }
+
+    internal static bool IsShown(DimStep step) => DimensionAlgorithmSettings.LayerShown(_shown, step);
 
     internal static void Snap(string style, IReadOnlyList<DimLine>? rooms, IReadOnlyList<DimLine>? perimeter = null)
     {
@@ -84,7 +90,7 @@ internal static class DimLineJournal
     // Полный журнал этапов — только Debug (Режим отладки).
     internal static void Note(string section, string line)
     {
-        if (!LogManager.IsEnabled(LogLevel.Debug))
+        if (!LogManager.IsEnabled(LogLevel.Debug) || !SectionShown(section))
         {
             return;
         }
@@ -94,7 +100,7 @@ internal static class DimLineJournal
 
     internal static void NoteDimension(DimLine line, long dimensionId, string miss)
     {
-        if (line.TraceId == 0 || !LogManager.IsEnabled(LogLevel.Debug))
+        if (line.TraceId == 0 || !LogManager.IsEnabled(LogLevel.Debug) || !IsShown(DimStep.Dimensions))
         {
             return;
         }
@@ -131,19 +137,23 @@ internal static class DimLineJournal
 
         foreach (StageBatch batch in _batches)
         {
-            // 03 Finish — только журнал, без DetailLine.
-            bool draw = drawLines && batch.Style != DimLineStyles.Finish;
+            // 03 Finish — только журнал, без DetailLine. Скрытый этап — без DetailLine и без строк лога.
+            bool logBatch = SectionShown(batch.Style);
+            bool draw = drawLines && logBatch && batch.Style != DimLineStyles.Finish;
             DebugLineHelper.PlanDebugLineAppearance appearance = draw ? StageAppearance(view, batch.Style) : default;
             string stage = DimLineStyles.StageName(batch.Style);
             var absorbed = new HashSet<int>();
             var same = new List<(string Detail, string Rooms)>();
             HashSet<int>?[] seen = [Visit(batch.Rooms), Visit(batch.Perimeter)];
 
-            // Неизменённые линии одного помещения — одна строка. Периметр без комнаты остаётся «same:».
-            foreach (IGrouping<string, (string Detail, string Rooms)> group in same.GroupBy(static item => item.Rooms))
+            if (logBatch)
             {
-                string rooms = group.Key.Length == 0 ? string.Empty : " room=" + group.Key;
-                _log.Add((batch.Style, stage + " same" + rooms + ": " + string.Join(" ", group.Select(static item => item.Detail))));
+                // Неизменённые линии одного помещения — одна строка. Периметр без комнаты остаётся «same:».
+                foreach (IGrouping<string, (string Detail, string Rooms)> group in same.GroupBy(static item => item.Rooms))
+                {
+                    string rooms = group.Key.Length == 0 ? string.Empty : " room=" + group.Key;
+                    _log.Add((batch.Style, stage + " same" + rooms + ": " + string.Join(" ", group.Select(static item => item.Detail))));
+                }
             }
 
             // Поглощённые склейкой уже названы в её строке; здесь — только снятые без следа.
@@ -155,13 +165,17 @@ internal static class DimLineJournal
                     continue;
                 }
 
-                dropped.AddRange(_previousIds[kind]
-                    .Where(id => !ids.Contains(id) && !absorbed.Contains(id))
-                    .Select(static id => "#" + id));
+                if (logBatch)
+                {
+                    dropped.AddRange(_previousIds[kind]
+                        .Where(id => !ids.Contains(id) && !absorbed.Contains(id))
+                        .Select(static id => "#" + id));
+                }
+
                 _previousIds[kind] = ids;
             }
 
-            if (dropped.Count > 0)
+            if (logBatch && dropped.Count > 0)
             {
                 _log.Add((batch.Style, stage + " drop: " + string.Join(" ", dropped)));
             }
@@ -212,26 +226,33 @@ internal static class DimLineJournal
                 }
 
                 string change = Change(line, absorbed);
-                if (change.Length == 0)
+                if (logBatch)
                 {
-                    same.Add((detailId is null ? "#" + line.TraceId + "=nodraw" : detail, Rooms(line)));
-                }
-                else
-                {
-                    string nodraw = detailId is null ? " detail=nodraw" : string.Empty;
-                    _log.Add((batch.Style, Format(line, stage, change) + nodraw));
+                    if (change.Length == 0)
+                    {
+                        same.Add((detailId is null ? "#" + line.TraceId + "=nodraw" : detail, Rooms(line)));
+                    }
+                    else
+                    {
+                        string nodraw = detailId is null ? " detail=nodraw" : string.Empty;
+                        _log.Add((batch.Style, Format(line, stage, change) + nodraw));
+                    }
+
+                    NoteWeight(doc, line);
                 }
 
-                NoteWeight(doc, line);
                 _last[line.TraceId] = line;
             }
         }
 
-        foreach (DimLine line in witnesses)
+        if (IsShown(DimStep.Dimensions))
         {
-            if (line.TraceId != 0 && line.DimensionElementIds.Count > 0)
+            foreach (DimLine line in witnesses)
             {
-                _log.Add((Dimensions, "#" + line.TraceId + " witnesses=" + string.Join(",", line.DimensionElementIds)));
+                if (line.TraceId != 0 && line.DimensionElementIds.Count > 0)
+                {
+                    _log.Add((Dimensions, "#" + line.TraceId + " witnesses=" + string.Join(",", line.DimensionElementIds)));
+                }
             }
         }
     }
@@ -244,7 +265,7 @@ internal static class DimLineJournal
             return;
         }
 
-        if (_weightNotes.Count > 0)
+        if (_weightNotes.Count > 0 && IsShown(DimStep.Weight))
         {
             WriteSection("Веса", _weightNotes);
         }
@@ -253,9 +274,19 @@ internal static class DimLineJournal
             .GroupBy(static entry => entry.Section)
             .OrderBy(static group => group.Key == Dimensions ? int.MaxValue : Array.IndexOf(DimLineStyles.LineSnapshots, group.Key)))
         {
+            if (!SectionShown(section.Key))
+            {
+                continue;
+            }
+
             WriteSection(section.Key, section.Select(static entry => entry.Line));
         }
     }
+
+    private static bool SectionShown(string section)
+        => section == Dimensions
+            ? IsShown(DimStep.Dimensions)
+            : !DimLineStyles.TryGetStep(section, out DimStep step) || IsShown(step);
 
     private static void WriteSection(string section, IEnumerable<string> lines)
     {
@@ -283,6 +314,11 @@ internal static class DimLineJournal
     // Имя типа хоста и причина веса — один раз на комбинацию (хост, вес, причина).
     private static void NoteWeight(Document doc, DimLine line)
     {
+        if (!IsShown(DimStep.Weight))
+        {
+            return;
+        }
+
         if (line.HostId > 0)
         {
             Element? element = doc.GetElement(ElementIdHelper.Create(line.HostId));
@@ -367,6 +403,12 @@ internal static class DimLineJournal
         }
     }
 
+    // Партнёры шага 13: " #12,#34".
+    private static string DupWith(DimLine line)
+        => line.DuplicateWith.Count == 0
+            ? string.Empty
+            : " " + string.Join(",", line.DuplicateWith.Select(static id => "#" + id));
+
     // Пусто — периметр. Несколько помещений — через запятую, как в строке склейки.
     private static string Rooms(DimLine line)
         => line.Rooms.Count == 0
@@ -394,7 +436,7 @@ internal static class DimLineJournal
 
         if (line.DuplicateFaces > 0)
         {
-            text += " dup=" + line.DuplicateFaces;
+            text += " dup=" + line.DuplicateFaces + DupWith(line);
         }
 
         if (line.Score is DimLineScore score)
@@ -433,7 +475,7 @@ internal static class DimLineJournal
 
         if (previous.DuplicateFaces != line.DuplicateFaces)
         {
-            parts.Add("dup=" + line.DuplicateFaces);
+            parts.Add("dup=" + line.DuplicateFaces + DupWith(line));
         }
 
         if (previous.Oppose != line.Oppose && line.Oppose is { Length: > 0 } opp)

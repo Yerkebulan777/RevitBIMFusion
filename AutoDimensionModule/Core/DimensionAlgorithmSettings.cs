@@ -91,6 +91,10 @@ internal sealed class DimensionAlgorithmSettings
 
     public static bool DefaultLayerShown(DimStep step) => step is DimStep.Dimensions or DimStep.Text;
 
+    // null shown — всё видно (как DimLineJournal без Bind). Нет ключа — скрыт.
+    internal static bool LayerShown(IReadOnlyDictionary<DimStep, bool>? shown, DimStep step)
+        => shown is null || (shown.TryGetValue(step, out bool value) && value);
+
     public static DimensionAlgorithmSettings CreateDefault()
     {
         return new DimensionAlgorithmSettings(

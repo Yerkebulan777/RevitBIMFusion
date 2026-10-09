@@ -104,8 +104,10 @@ internal static class ReferenceLedger
     }
 
     // counts[i] — сколько различных граней линии i есть ещё хотя бы у одной линии с общим Id.
-    // Ключ грани — stable representation.
-    internal static int[] CountSharedDuplicates(IReadOnlyList<long[]> ids, IReadOnlyList<string[]> faces)
+    // partners[i] — индексы таких линий без повторов. Ключ грани — stable representation.
+    internal static (int[] Counts, int[][] Partners) CountSharedDuplicates(
+        IReadOnlyList<long[]> ids,
+        IReadOnlyList<string[]> faces)
     {
         var byFace = new Dictionary<string, List<int>>();
         for (int i = 0; i < faces.Count; i++)
@@ -129,6 +131,7 @@ internal static class ReferenceLedger
 
         HashSet<long>[] sets = [.. ids.Select(static row => new HashSet<long>(row))];
         var counts = new int[faces.Count];
+        var partnerSets = new HashSet<int>?[faces.Count];
         for (int i = 0; i < faces.Count; i++)
         {
             foreach (string key in faces[i].Distinct())
@@ -138,17 +141,24 @@ internal static class ReferenceLedger
                     continue;
                 }
 
+                bool shared = false;
                 foreach (int other in owners)
                 {
                     if (other != i && sets[i].Overlaps(sets[other]))
                     {
-                        counts[i]++;
-                        break;
+                        HashSet<int> partners = partnerSets[i] ??= [];
+                        _ = partners.Add(other);
+                        shared = true;
                     }
+                }
+
+                if (shared)
+                {
+                    counts[i]++;
                 }
             }
         }
 
-        return counts;
+        return (counts, [.. partnerSets.Select(static set => set is null ? [] : set.ToArray())]);
     }
 }

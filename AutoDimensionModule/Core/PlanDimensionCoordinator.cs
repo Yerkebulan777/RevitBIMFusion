@@ -46,7 +46,7 @@ public static class PlanDimensionCoordinator
         try
         {
             DimensionRunProfile.Reset();
-            DimLineJournal.Reset();
+            DimLineJournal.Reset(algorithm.Shown);
             GeometryHelper.ClearRoomPolygonCache();
             return ExecuteFull(view, algorithm);
         }
@@ -86,6 +86,12 @@ public static class PlanDimensionCoordinator
         List<DimLine> perimeter,
         PlanLineDimensioner.GeometryCache cache)
     {
+        // DupRef только журнал/снимок — без Debug или без видимости этапа Faces не считаем.
+        if (!LogManager.IsEnabled(LogLevel.Debug) || !DimLineJournal.IsShown(DimStep.DupRef))
+        {
+            return (rooms, perimeter);
+        }
+
         DimLine[] lines = [.. rooms, .. perimeter];
         var references = new DimensionReferenceCounter(view, cache);
         var ids = new long[lines.Length][];
@@ -93,26 +99,27 @@ public static class PlanDimensionCoordinator
         for (int i = 0; i < lines.Length; i++)
         {
             ids[i] = [.. RoomLineDimensionIdCollector.CollectBoundElementIds(lines[i])];
-            faces[i] = [.. references.Faces(lines[i]).Select(face => face.Reference.ConvertToStableRepresentation(view.Document))];
+            faces[i] = [.. references.Faces(lines[i], ids[i]).Select(face => face.Reference.ConvertToStableRepresentation(view.Document))];
         }
 
-        int[] counts = ReferenceLedger.CountSharedDuplicates(ids, faces);
-        List<DimLine> markedRooms = ApplyDuplicateCounts(rooms, counts, 0);
-        List<DimLine> markedPerimeter = ApplyDuplicateCounts(perimeter, counts, rooms.Count);
+        (int[] counts, int[][] partners) = ReferenceLedger.CountSharedDuplicates(ids, faces);
+        var marked = new DimLine[lines.Length];
+        for (int i = 0; i < lines.Length; i++)
+        {
+            int count = counts[i];
+            marked[i] = count == 0
+                ? lines[i]
+                : lines[i] with
+                {
+                    DuplicateFaces = count,
+                    DuplicateWith = [.. partners[i].Select(index => lines[index].TraceId).OrderBy(static id => id)],
+                };
+        }
+
+        List<DimLine> markedRooms = [.. marked.Take(rooms.Count)];
+        List<DimLine> markedPerimeter = [.. marked.Skip(rooms.Count)];
         DimLineJournal.Snap(DimLineStyles.DupRef, markedRooms, markedPerimeter);
         return (markedRooms, markedPerimeter);
-    }
-
-    private static List<DimLine> ApplyDuplicateCounts(List<DimLine> lines, int[] counts, int offset)
-    {
-        var marked = new List<DimLine>(lines.Count);
-        for (int i = 0; i < lines.Count; i++)
-        {
-            int count = counts[offset + i];
-            marked.Add(count == 0 ? lines[i] : lines[i] with { DuplicateFaces = count });
-        }
-
-        return marked;
     }
 
     // Линии и размеры прошлого прогона фиксируются до конвейера.
@@ -181,7 +188,11 @@ public static class PlanDimensionCoordinator
                         _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.HorizontalType);
                         _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.VerticalType);
 
-                        var session = new DimensionTextLayoutSession(view.Scale, hosts, lockedOutlines);
+                        var session = new DimensionTextLayoutSession(
+                            view.Scale,
+                            hosts,
+                            lockedOutlines,
+                            logLayoutDetail: DimLineJournal.IsShown(DimStep.Dimensions));
                         created = DimensionRunProfile.Time(
                             "PlanLineDimensioner",
                             () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines, geometry));

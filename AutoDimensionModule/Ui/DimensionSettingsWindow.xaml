@@ -119,7 +119,7 @@
       </ListBox>
 
       <CheckBox x:Name="RoomsShownBox" Margin="4,6,0,0"
-                Content="Режим отладки" ToolTip="Включён — прогон рисует линии этапов и эталона. Видимость линий, размеров и категории «Помещения» — галочки на этапах (помещения — у 03)."/>
+                Content="Режим отладки" ToolTip="Включён — прогон рисует линии этапов и эталона (скрытый этап — без DetailLine и без строк в DIM.log). Видимость линий, размеров и категории «Помещения» — галочки на этапах (помещения — у 03)."/>
 
       <DockPanel Margin="0,6,0,0" LastChildFill="False">
         <Button x:Name="ButtonUp" Style="{StaticResource IconButton}" Content="▲" Click="Up_Click"

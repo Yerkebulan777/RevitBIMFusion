@@ -113,6 +113,20 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.False(File.Exists(path + ".tmp"));
     }
 
+    // null — всё видно (журнал без Bind); нет ключа или false — скрыт.
+    [Fact]
+    public void LayerShownTreatsNullAsAllVisibleAndMissingKeyAsHidden()
+    {
+        Assert.True(DimensionAlgorithmSettings.LayerShown(null, DimStep.DupRef));
+
+        var shown = new Dictionary<DimStep, bool> { [DimStep.DupRef] = true };
+        Assert.True(DimensionAlgorithmSettings.LayerShown(shown, DimStep.DupRef));
+        Assert.False(DimensionAlgorithmSettings.LayerShown(shown, DimStep.Weight));
+
+        shown[DimStep.DupRef] = false;
+        Assert.False(DimensionAlgorithmSettings.LayerShown(shown, DimStep.DupRef));
+    }
+
     [Fact]
     public void LoadSkipsUnknownInvalidAndFixedEntries()
     {
