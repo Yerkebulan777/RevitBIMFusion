@@ -137,9 +137,9 @@ internal static class DimLineJournal
 
         foreach (StageBatch batch in _batches)
         {
-            // 03 Finish — только журнал, без DetailLine. Скрытый этап — без DetailLine и без строк лога.
+            // 03 Finish и 08 Faces — только журнал. Скрытый этап — без DetailLine и без строк лога.
             bool logBatch = SectionShown(batch.Style);
-            bool draw = drawLines && logBatch && batch.Style != DimLineStyles.Finish;
+            bool draw = drawLines && logBatch && batch.Style is not (DimLineStyles.Finish or DimLineStyles.Faces);
             DebugLineHelper.PlanDebugLineAppearance appearance = draw ? StageAppearance(view, batch.Style) : default;
             string stage = DimLineStyles.StageName(batch.Style);
             var absorbed = new HashSet<int>();
@@ -207,9 +207,8 @@ internal static class DimLineJournal
 
             void DrawLine(DimLine line)
             {
-                Line? geometry = line.TryToLine(PlanDimensionSettings.CutZ);
                 ElementId? detailId = null;
-                if (draw && geometry is not null)
+                if (draw && line.TryToLine(PlanDimensionSettings.CutZ) is Line geometry)
                 {
                     OverrideGraphicSettings paint = Paint(line.Weight);
                     detailId = DebugLineHelper.TryDraw(doc, view, geometry, paint, appearance.LineStyle);
