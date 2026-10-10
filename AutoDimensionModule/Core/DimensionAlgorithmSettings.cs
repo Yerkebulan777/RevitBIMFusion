@@ -186,7 +186,7 @@ internal sealed class DimensionAlgorithmSettings
             shown.Add(new XElement("Rooms", new XAttribute("Value", true)));
         }
 
-        // Слой 03 включён — категорию пишем явно: иначе старое чтение Finish=true сделало бы её видимой снова.
+        // Слой 03 включён — категорию пишем явно: без неё файл прочтётся как старый и перенесёт Finish в категорию.
         if (RoomCategoryShown || Shown[DimStep.Finish])
         {
             shown.Add(new XElement("RoomCategory", new XAttribute("Value", RoomCategoryShown)));
@@ -269,9 +269,17 @@ internal sealed class DimensionAlgorithmSettings
             settings.RoomsShown = FlagOn(rooms);
         }
 
-        // Файлы до своей галочки «Помещения» держали её вместе со слоем 03. Сохранённый файл пишет значение явно.
+        // Файлы до своей галочки «Помещения»: Finish=true означал категорию, слоя 03 тогда не рисовалось.
         XElement? roomCategory = element.Element("RoomCategory");
-        settings.RoomCategoryShown = roomCategory is null ? settings.Shown[DimStep.Finish] : FlagOn(roomCategory);
+        if (roomCategory is null)
+        {
+            settings.RoomCategoryShown = settings.Shown[DimStep.Finish];
+            settings.Shown[DimStep.Finish] = DefaultLayerShown(DimStep.Finish);
+        }
+        else
+        {
+            settings.RoomCategoryShown = FlagOn(roomCategory);
+        }
     }
 
     private static bool FlagOn(XElement element, string attribute = "Value")

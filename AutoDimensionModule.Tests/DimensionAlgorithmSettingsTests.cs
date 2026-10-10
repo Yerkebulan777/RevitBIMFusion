@@ -131,6 +131,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         Assert.True(loaded.RoomCategoryShown);
+        Assert.False(loaded.Shown[DimStep.Finish]);
 
         loaded.RoomCategoryShown = false;
         Assert.True(loaded.TrySave(path));
