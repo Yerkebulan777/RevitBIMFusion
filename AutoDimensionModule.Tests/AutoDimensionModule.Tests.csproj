@@ -62,6 +62,7 @@
         <Compile Include="..\AutoDimensionModule\Core\DimensionAlgorithmSettings.cs" Link="Core\DimensionAlgorithmSettings.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimLineLogText.cs" Link="Core\DimLineLogText.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimLineScore.cs" Link="Core\DimLineScore.cs" />
+        <Compile Include="..\AutoDimensionModule\Core\DimLineChange.cs" Link="Core\DimLineChange.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PairTextPacking.cs" Link="Services\PairTextPacking.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimPairScore.cs" Link="Core\DimPairScore.cs" />
         <Compile Include="..\AutoDimensionModule\Core\OppositePass.cs" Link="Core\OppositePass.cs" />

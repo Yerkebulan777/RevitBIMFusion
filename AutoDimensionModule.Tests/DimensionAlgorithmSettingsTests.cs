@@ -100,17 +100,42 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         settings.Shown[DimStep.Contour] = true;
         settings.Shown[DimStep.Dimensions] = false;
         settings.Shown[DimStep.Text] = false;
+        settings.Shown[DimStep.Finish] = true;
         settings.RoomsShown = true;
+        settings.RoomCategoryShown = true;
 
         Assert.True(settings.TrySave(path));
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
         Assert.True(loaded.Shown[DimStep.Contour]);
+        Assert.True(loaded.Shown[DimStep.Finish]);
         Assert.False(loaded.Shown[DimStep.Weight]);
         Assert.False(loaded.Shown[DimStep.Dimensions]);
         Assert.False(loaded.Shown[DimStep.Text]);
         Assert.True(loaded.RoomsShown);
+        Assert.True(loaded.RoomCategoryShown);
         Assert.False(File.Exists(path + ".tmp"));
+    }
+
+    [Fact]
+    public void LegacyFinishLayerKeepsRoomCategoryUntilSaved()
+    {
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Shown>
+                <Layer Name="Finish" Value="true"/>
+              </Shown>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+        Assert.True(loaded.RoomCategoryShown);
+        Assert.False(loaded.Shown[DimStep.Finish]);
+
+        loaded.RoomCategoryShown = false;
+        Assert.True(loaded.TrySave(path));
+        Assert.False(DimensionAlgorithmSettings.Load(path).RoomCategoryShown);
     }
 
     // null — всё видно (журнал без Bind); нет ключа или false — скрыт.

@@ -170,7 +170,7 @@ public static class PlanDimensionCoordinator
         if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
             {
                 DimLineJournal.Draw(doc, view, roomLines, algorithm.RoomsShown);
-                DimStyleToggle.ShowLayers(doc, view, algorithm.Shown);
+                DimStyleToggle.ShowLayers(doc, view, algorithm);
             }))
         {
             return Failure("Не удалось зафиксировать линии этапов.");
@@ -221,7 +221,7 @@ public static class PlanDimensionCoordinator
             }))
         {
             _ = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
-                DimStyleToggle.SetDimensionsAndRooms(doc, view, algorithm.Shown));
+                DimStyleToggle.SetDimensions(doc, view, algorithm.Shown[DimStep.Dimensions]));
             if (algorithm.AnalysisEnabled)
             {
                 DimensionRunProfile.Time("Анализ размеров", () => DimensionAnalysisCollector.Write(view, created, labels));

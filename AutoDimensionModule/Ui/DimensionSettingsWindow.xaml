@@ -62,7 +62,7 @@
     <StackPanel>
       <TextBlock Text="Этапы" FontSize="14" FontWeight="SemiBold"/>
       <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,6" TextWrapping="Wrap"
-                 Text="Первый флажок — выполнять шаг (серый снять нельзя). Второй — показать после прогона слой или размеры; у 03 Границы помещений — ещё категорию «Помещения». Номер — слой снимка, ▲ ▼ его не меняют: двигают строку внутри группы."/>
+                 Text="Первый флажок — выполнять шаг (серый снять нельзя). Второй — показать после прогона слой или размеры. Номер — слой снимка, ▲ ▼ его не меняют: двигают строку внутри группы."/>
 
       <ListBox x:Name="StepList" ItemsSource="{Binding Source={StaticResource StepsView}}"
                SelectionChanged="StepList_SelectionChanged" BorderBrush="{StaticResource LineBrush}"
@@ -118,8 +118,12 @@
         </ListBox.ItemTemplate>
       </ListBox>
 
-      <CheckBox x:Name="RoomsShownBox" Margin="4,6,0,0"
-                Content="Режим отладки" ToolTip="Включён — прогон рисует линии этапов и эталона (скрытый этап — без DetailLine и без строк в DIM.log). Видимость линий, размеров и категории «Помещения» — галочки на этапах (помещения — у 03)."/>
+      <StackPanel Orientation="Horizontal" Margin="4,6,0,0">
+        <CheckBox x:Name="RoomsShownBox" Content="Режим отладки"
+                  ToolTip="Включён — прогон рисует линии этапов и эталона (скрытый этап — без DetailLine и без строк в DIM.log). Видимость линий и размеров — галочки на этапах."/>
+        <CheckBox x:Name="RoomCategoryBox" Content="Помещения" Margin="16,0,0,0"
+                  ToolTip="Показать категорию «Помещения» после прогона. Слой «Границы помещений» — отдельная галочка этапа 03."/>
+      </StackPanel>
 
       <DockPanel Margin="0,6,0,0" LastChildFill="False">
         <Button x:Name="ButtonUp" Style="{StaticResource IconButton}" Content="▲" Click="Up_Click"

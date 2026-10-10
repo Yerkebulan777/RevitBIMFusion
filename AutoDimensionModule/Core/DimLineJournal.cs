@@ -68,7 +68,8 @@ internal static class DimLineJournal
 
     internal static void Snap(string style, IReadOnlyList<DimLine>? rooms, IReadOnlyList<DimLine>? perimeter = null)
     {
-        if (!LogManager.IsEnabled(LogLevel.Debug))
+        // Скрытый этап — как отключённый: снимка нет, база сравнения не сдвигается.
+        if (!LogManager.IsEnabled(LogLevel.Debug) || !SectionShown(style))
         {
             return;
         }
@@ -137,23 +138,21 @@ internal static class DimLineJournal
 
         foreach (StageBatch batch in _batches)
         {
-            // 03 Finish и 08 Faces — только журнал. Скрытый этап — без DetailLine и без строк лога.
-            bool logBatch = SectionShown(batch.Style);
-            bool draw = drawLines && logBatch && batch.Style is not (DimLineStyles.Finish or DimLineStyles.Faces);
+            // 08 Faces — только журнал: линии не меняет.
+            bool draw = drawLines && batch.Style != DimLineStyles.Faces;
+            // Слой рисует только линии, изменённые с прошлого снимка. 04 лишь удаляет — рисует все оставшиеся.
+            bool allLines = batch.Style == DimLineStyles.Weight;
             DebugLineHelper.PlanDebugLineAppearance appearance = draw ? StageAppearance(view, batch.Style) : default;
             string stage = DimLineStyles.StageName(batch.Style);
             var absorbed = new HashSet<int>();
             var same = new List<(string Detail, string Rooms)>();
             HashSet<int>?[] seen = [Visit(batch.Rooms), Visit(batch.Perimeter)];
 
-            if (logBatch)
+            // Неизменённые линии одного помещения — одна строка. Периметр без комнаты остаётся «same:».
+            foreach (IGrouping<string, (string Detail, string Rooms)> group in same.GroupBy(static item => item.Rooms))
             {
-                // Неизменённые линии одного помещения — одна строка. Периметр без комнаты остаётся «same:».
-                foreach (IGrouping<string, (string Detail, string Rooms)> group in same.GroupBy(static item => item.Rooms))
-                {
-                    string rooms = group.Key.Length == 0 ? string.Empty : " room=" + group.Key;
-                    _log.Add((batch.Style, stage + " same" + rooms + ": " + string.Join(" ", group.Select(static item => item.Detail))));
-                }
+                string rooms = group.Key.Length == 0 ? string.Empty : " room=" + group.Key;
+                _log.Add((batch.Style, stage + " same" + rooms + ": " + string.Join(" ", group.Select(static item => item.Detail))));
             }
 
             // Поглощённые склейкой уже названы в её строке; здесь — только снятые без следа.
@@ -165,17 +164,13 @@ internal static class DimLineJournal
                     continue;
                 }
 
-                if (logBatch)
-                {
-                    dropped.AddRange(_previousIds[kind]
-                        .Where(id => !ids.Contains(id) && !absorbed.Contains(id))
-                        .Select(static id => "#" + id));
-                }
-
+                dropped.AddRange(_previousIds[kind]
+                    .Where(id => !ids.Contains(id) && !absorbed.Contains(id))
+                    .Select(static id => "#" + id));
                 _previousIds[kind] = ids;
             }
 
-            if (logBatch && dropped.Count > 0)
+            if (dropped.Count > 0)
             {
                 _log.Add((batch.Style, stage + " drop: " + string.Join(" ", dropped)));
             }
@@ -207,8 +202,10 @@ internal static class DimLineJournal
 
             void DrawLine(DimLine line)
             {
+                // Change — единственный источник «изменилась»: тот же текст идёт в лог.
+                string change = Change(line, absorbed);
                 ElementId? detailId = null;
-                if (draw && line.TryToLine(PlanDimensionSettings.CutZ) is Line geometry)
+                if (draw && (allLines || change.Length > 0) && line.TryToLine(PlanDimensionSettings.CutZ) is Line geometry)
                 {
                     OverrideGraphicSettings paint = Paint(line.Weight);
                     detailId = DebugLineHelper.TryDraw(doc, view, geometry, paint, appearance.LineStyle);
@@ -224,22 +221,17 @@ internal static class DimLineJournal
                     detail = raw.ToString();
                 }
 
-                string change = Change(line, absorbed);
-                if (logBatch)
+                if (change.Length == 0)
                 {
-                    if (change.Length == 0)
-                    {
-                        same.Add((detailId is null ? "#" + line.TraceId + "=nodraw" : detail, Rooms(line)));
-                    }
-                    else
-                    {
-                        string nodraw = detailId is null ? " detail=nodraw" : string.Empty;
-                        _log.Add((batch.Style, Format(line, stage, change) + nodraw));
-                    }
-
-                    NoteWeight(doc, line);
+                    same.Add((detailId is null ? "#" + line.TraceId + "=nodraw" : detail, Rooms(line)));
+                }
+                else
+                {
+                    string nodraw = detailId is null ? " detail=nodraw" : string.Empty;
+                    _log.Add((batch.Style, Format(line, stage, change) + nodraw));
                 }
 
+                NoteWeight(doc, line);
                 _last[line.TraceId] = line;
             }
         }
@@ -455,14 +447,14 @@ internal static class DimLineJournal
     {
         var parts = new List<string>();
         double perpMm = UnitManager.FootToWholeMm(line.PerpOffset - previous.PerpOffset);
-        if (Math.Abs(perpMm) >= 1)
+        if (DimLineChange.Large(perpMm))
         {
             parts.Add("Δperp=" + perpMm.ToString("+0;-0") + "мм");
         }
 
         double minMm = UnitManager.FootToWholeMm(line.AlongMin - previous.AlongMin);
         double maxMm = UnitManager.FootToWholeMm(line.AlongMax - previous.AlongMax);
-        if (Math.Abs(minMm) >= 1 || Math.Abs(maxMm) >= 1)
+        if (DimLineChange.Large(minMm) || DimLineChange.Large(maxMm))
         {
             parts.Add("Δalong=" + minMm.ToString("+0;-0") + "/" + maxMm.ToString("+0;-0") + "мм");
         }
@@ -480,6 +472,11 @@ internal static class DimLineJournal
         if (previous.Oppose != line.Oppose && line.Oppose is { Length: > 0 } opp)
         {
             parts.Add("oppose=" + opp);
+        }
+
+        if (!previous.ShiftNormal.IsAlmostEqualTo(line.ShiftNormal))
+        {
+            parts.Add("Δnormal");
         }
 
         return string.Join(" ", parts);
