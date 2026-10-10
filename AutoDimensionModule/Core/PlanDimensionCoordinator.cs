@@ -86,7 +86,8 @@ public static class PlanDimensionCoordinator
         View view,
         List<DimLine> rooms,
         List<DimLine> perimeter,
-        PlanLineDimensioner.GeometryCache cache)
+        PlanLineDimensioner.GeometryCache cache,
+        PlanHostSnapshot hosts)
     {
         // DupRef только журнал/снимок — без Debug или без видимости этапа Faces не считаем.
         if (!LogManager.IsEnabled(LogLevel.Debug) || !DimLineJournal.IsShown(DimStep.DupRef))
@@ -95,7 +96,7 @@ public static class PlanDimensionCoordinator
         }
 
         DimLine[] lines = [.. rooms, .. perimeter];
-        var references = new DimensionReferenceCounter(view, cache);
+        var references = new DimensionReferenceCounter(view, cache, hosts);
         var ids = new long[lines.Length][];
         var faces = new string[lines.Length][];
         for (int i = 0; i < lines.Length; i++)
@@ -166,7 +167,7 @@ public static class PlanDimensionCoordinator
             () => RoomBoundaryPipeline.Build(view, hosts, algorithm, perimeterLines, geometry, thickWalls));
         (roomLines, perimeterLines) = DimensionRunProfile.Time(
             "Дубли граней",
-            () => MarkDuplicateReferences(view, roomLines, perimeterLines, geometry));
+            () => MarkDuplicateReferences(view, roomLines, perimeterLines, geometry, hosts));
         if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
             {
                 DimLineJournal.Draw(doc, view, roomLines, algorithm.RoomsShown);

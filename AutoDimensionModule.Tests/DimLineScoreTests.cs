@@ -8,14 +8,14 @@ namespace AutoDimensionModule.Tests;
 
 public class DimLineScoreTests
 {
-    // LengthMm: 5000 — явная l = 1, чтобы Total (4) не зависел от умолчания.
+    // LengthMm: 5000 — явная l = 1, чтобы Total (5) не зависел от умолчания. Коллизий нет — k = 1.
     private static readonly DimLineScore Base = new(0.5, 0.5, 0.5, 0.5, double.PositiveInfinity, LengthMm: 5000);
 
     private static double SquareIsoFtSq(double areaM2) => Math.PI / 4 * areaM2 / UnitManager.FootSqToMeterSq(1);
 
     // Граней нет: шаг ∞, тесных нет.
-    private static DimLineScore Of(int wallGapMm = 500, double? isoFtSq = null, double? centerMm = null, double lengthMm = 0)
-        => DimLineScore.Of(1, wallGapMm, isoFtSq, centerMm is double mm ? DimLineScore.CenterShare(mm) : 0, DimensionReferenceDensity.Measure([]), lengthMm);
+    private static DimLineScore Of(int wallGapMm = 500, double? isoFtSq = null, double? centerMm = null, double lengthMm = 0, int collisions = 0)
+        => DimLineScore.Of(1, wallGapMm, isoFtSq, centerMm is double mm ? DimLineScore.CenterShare(mm) : 0, DimensionReferenceDensity.Measure([]), lengthMm, collisionCount: collisions);
 
     // Грани с шагом stepMm от startMm, count штук.
     private static IEnumerable<double> Row(double startMm, double stepMm, int count)
@@ -108,6 +108,16 @@ public class DimLineScoreTests
     public void LineLengthIsZeroUpTo500AndOneFrom5000(double lengthMm, double expected) =>
         Assert.Equal(expected, Of(lengthMm: lengthMm).Length, 9);
 
+    // Коллизии (стены и колонны, которые режет линия): 1 — до 1 включительно, 0 — от 10, между — линейно.
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 1)]
+    [InlineData(5, 5.0 / 9)]
+    [InlineData(10, 0)]
+    [InlineData(12, 0)]
+    public void CollisionIsOneUpTo1AndZeroFrom10(int collisions, double expected) =>
+        Assert.Equal(expected, Of(collisions: collisions).Collision, 9);
+
     [Theory]
     [InlineData(0, 1)]
     [InlineData(15, 1)]
@@ -149,15 +159,16 @@ public class DimLineScoreTests
 
     // Правило пары 10: счёт склейки (линия + пара) меньше порога (MergeMinScore) — пары нет, ровно порог берётся. Нулевой порог (09) не отказывает.
     [Theory]
-    [InlineData(2.99, 0, 3, "score 2.99<3 w2.99 g0 a0 c0 d0 o0 l0 p0 r0 b0 s0 e0 t0 f0")]
-    [InlineData(1.5, 1.49, 3, "score 2.99<3 w1.5 g0 a0 c0 d0 o0 l0 p1.49 r0 b0 s0 e0 t0 f0")]
-    [InlineData(0, 0, 3, "score 0<3 w0 g0 a0 c0 d0 o0 l0 p0 r0 b0 s0 e0 t0 f0")]
+    [InlineData(2.99, 0, 3, "score 2.99<3 w2.99 g0 a0 c0 d0 o0 l0 k0 p0 r0 b0 s0 e0 t0 f0")]
+    [InlineData(1.5, 1.49, 3, "score 2.99<3 w1.5 g0 a0 c0 d0 o0 l0 k0 p1.49 r0 b0 s0 e0 t0 f0")]
+    [InlineData(0, 0, 3, "score 0<3 w0 g0 a0 c0 d0 o0 l0 k0 p0 r0 b0 s0 e0 t0 f0")]
     [InlineData(1.5, 1.5, 3, null)]
     [InlineData(7.5, 0, 3, null)]
     [InlineData(0, 0, 0, null)]
     public void MergeScoreBelowMinimumIsRefused(double line, double pair, double minScore, string? why)
     {
-        DimLineScore score = new(line, 0, 0, 0, 0, CrowdedCount: 1, LengthMm: 0);
+        // CollisionCount: 10 — k = 0, сумма линии как раньше.
+        DimLineScore score = new(line, 0, 0, 0, 0, CrowdedCount: 1, LengthMm: 0, CollisionCount: 10);
         Assert.Equal(why, RoomLineMerger.ScoreMiss(score, Pair(proximity: pair), minScore));
     }
 
@@ -192,7 +203,7 @@ public class DimLineScoreTests
 
     [Fact]
     public void LineTotalSumsOnlyLineShares() =>
-        Assert.Equal(0.5 * 4 + 1 + 1, Base.Total, 9);
+        Assert.Equal(0.5 * 4 + 1 + 1 + 1, Base.Total, 9);
 
     [Fact]
     public void HigherTotalWins()
@@ -213,12 +224,12 @@ public class DimLineScoreTests
     [Fact]
     public void TraceShowsVerdictSharesAndLength() =>
         Assert.Equal(
-            "#3>#8 winner 4.1 (w0.5 g0.6 a0.5 c0.5 d1 o0 l1 densityStep ∞) / 4 (w0.5 g0.5 a0.5 c0.5 d1 o0 l1 densityStep ∞) len 6000/3000",
+            "#3>#8 winner 5.1 (w0.5 g0.6 a0.5 c0.5 d1 o0 l1 k1 densityStep ∞) / 5 (w0.5 g0.5 a0.5 c0.5 d1 o0 l1 k1 densityStep ∞) len 6000/3000",
             DimLineScore.Trace(3, 8, "winner", Base with { Gap = 0.6 }, Base, 6000, 3000));
 
     [Fact]
     public void TraceMarksTie() =>
         Assert.Equal(
-            "#3=#8 winner tie Δ0 4 (w0.5 g0.5 a0.5 c0.5 d1 o0 l1 densityStep ∞) / 4 (w0.5 g0.5 a0.5 c0.5 d1 o0 l1 densityStep ∞) len 3000/3000",
+            "#3=#8 winner tie Δ0 5 (w0.5 g0.5 a0.5 c0.5 d1 o0 l1 k1 densityStep ∞) / 5 (w0.5 g0.5 a0.5 c0.5 d1 o0 l1 k1 densityStep ∞) len 3000/3000",
             DimLineScore.Trace(3, 8, "winner", Base, Base, 3000, 3000));
 }

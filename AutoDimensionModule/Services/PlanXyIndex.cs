@@ -41,6 +41,53 @@ internal readonly record struct XyBox(double MinX, double MinY, double MaxX, dou
     internal bool Intersects(XyBox other, double gap = 1e-9) =>
         MinX + gap < other.MaxX && MaxX - gap > other.MinX
         && MinY + gap < other.MaxY && MaxY - gap > other.MinY;
+
+    // Отрезок (ax, ay)–(bx, by) внутри рамки дольше minLength (та же единица). Касание краем — нет.
+    internal bool Crossed(double ax, double ay, double bx, double by, double minLength)
+    {
+        double dx = bx - ax;
+        double dy = by - ay;
+        double enter = 0;
+        double leave = 1;
+        if (!Clip(-dx, ax - MinX, ref enter, ref leave) || !Clip(dx, MaxX - ax, ref enter, ref leave)
+            || !Clip(-dy, ay - MinY, ref enter, ref leave) || !Clip(dy, MaxY - ay, ref enter, ref leave))
+        {
+            return false;
+        }
+
+        return (leave - enter) * Math.Sqrt((dx * dx) + (dy * dy)) > minLength;
+    }
+
+    // Liang–Barsky: сужает доли [enter; leave] по одной границе. Условие p·t ≤ q.
+    private static bool Clip(double p, double q, ref double enter, ref double leave)
+    {
+        if (p == 0)
+        {
+            return q >= 0;
+        }
+
+        double t = q / p;
+        if (p < 0)
+        {
+            if (t > leave)
+            {
+                return false;
+            }
+
+            enter = Math.Max(enter, t);
+        }
+        else
+        {
+            if (t < enter)
+            {
+                return false;
+            }
+
+            leave = Math.Min(leave, t);
+        }
+
+        return true;
+    }
 }
 
 // Равномерная сетка AABB: Visit возвращает только ячейки, которые могут пересечься с запросом.
