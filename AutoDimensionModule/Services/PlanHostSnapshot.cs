@@ -6,7 +6,7 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 // Видимые стены и колонны вида: Id и препятствия текста. Стена ещё параллельна или перпендикулярна линии.
-internal sealed class PlanHostSnapshot
+internal sealed class PlanHostSnapshot : IDisposable
 {
     private static readonly BuiltInCategory[] HostCategories =
     [
@@ -28,6 +28,9 @@ internal sealed class PlanHostSnapshot
     private readonly PlanXyIndex _index;
     private readonly View _view;
     private readonly LabelQuad[]?[] _footprints;
+    // Тела хоста — по требованию; их геометрия живёт в _owned, пока жив снимок (Dispose).
+    private readonly Solid[]?[] _solids;
+    private readonly List<GeometryElement> _owned = [];
 
     private PlanHostSnapshot(IReadOnlyList<Host> hosts, double cutElevation, PlanXyIndex index, View view)
     {
@@ -36,11 +39,20 @@ internal sealed class PlanHostSnapshot
         _index = index;
         _view = view;
         _footprints = new LabelQuad[hosts.Count][];
+        _solids = new Solid[hosts.Count][];
     }
 
     internal IReadOnlyList<Host> Hosts { get; }
 
     internal double CutElevation { get; }
+
+    public void Dispose()
+    {
+        foreach (GeometryElement geometry in _owned)
+        {
+            geometry.Dispose();
+        }
+    }
 
     internal static PlanHostSnapshot Collect(ViewPlan view, double cutElevation)
     {
@@ -118,24 +130,86 @@ internal sealed class PlanHostSnapshot
         return [.. ids];
     }
 
-    // Коллизии линии: стены и колонны, которые отрезок режет дольше CornerJoinMm. Касание торцом — нет.
-    // Контур — тот же, что у препятствий раскладки (Footprints): проём в стене коллизией не считается.
+    // Коллизии линии: стены и колонны, в телах которых отрезок на плоскости сечения лежит дольше CornerJoinMm. Касание торцом — нет.
+    // Тело режется по своей геометрии (IntersectWithCurve): проёмы, криволинейные стены и наклонные колонны учтены.
     internal int CollisionCount(XYZ start, XYZ end)
     {
         double minOverlap = UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
-        var from = new LabelPoint(start.X, start.Y);
-        var to = new LabelPoint(end.X, end.Y);
-        int count = 0;
-        _index.Visit(XyBox.FromUnordered(start.X, start.Y, end.X, end.Y), index =>
+        XYZ flatStart = new(start.X, start.Y, CutElevation);
+        XYZ flatEnd = new(end.X, end.Y, CutElevation);
+        if (flatStart.DistanceTo(flatEnd) <= minOverlap)
         {
-            _footprints[index] ??= Footprints(Hosts[index]);
-            if (_footprints[index]!.Any(quad => quad.CrossedBy(from, to, minOverlap)))
+            return 0;
+        }
+
+        int count = 0;
+        _index.Visit(XyBox.FromUnordered(flatStart.X, flatStart.Y, flatEnd.X, flatEnd.Y), index =>
+        {
+            if (InsideLength(index, flatStart, flatEnd) > minOverlap)
             {
                 count++;
             }
         });
 
         return count;
+    }
+
+    // Длина отрезка внутри тел хоста, сумма по телам.
+    private double InsideLength(int index, XYZ start, XYZ end)
+    {
+        using Line segment = Line.CreateBound(start, end);
+        using var options = new SolidCurveIntersectionOptions { ResultType = SolidCurveIntersectionMode.CurveSegmentsInside };
+        double length = 0;
+        foreach (Solid solid in SolidsOf(index))
+        {
+            using SolidCurveIntersection hits = solid.IntersectWithCurve(segment, options);
+            for (int i = 0; i < hits.SegmentCount; i++)
+            {
+                using Curve part = hits.GetCurveSegment(i);
+                length += part.Length;
+            }
+        }
+
+        return length;
+    }
+
+    // Тела хоста: геометрия элемента, экземпляр семейства — через GetInstanceGeometry. Кэш на снимок.
+    private Solid[] SolidsOf(int index)
+    {
+        if (_solids[index] is Solid[] known)
+        {
+            return known;
+        }
+
+        var solids = new List<Solid>();
+        using var options = new Options();
+        GeometryElement? geometry = _view.Document.GetElement(Hosts[index].Id).get_Geometry(options);
+        if (geometry is not null)
+        {
+            _owned.Add(geometry);
+            CollectSolids(geometry, solids);
+        }
+
+        _solids[index] = [.. solids];
+        return _solids[index]!;
+    }
+
+    private void CollectSolids(GeometryElement geometry, List<Solid> solids)
+    {
+        foreach (GeometryObject item in geometry)
+        {
+            switch (item)
+            {
+                case Solid solid when solid.Volume > 0:
+                    solids.Add(solid);
+                    break;
+                case GeometryInstance instance:
+                    GeometryElement inner = instance.GetInstanceGeometry();
+                    _owned.Add(inner);
+                    CollectSolids(inner, solids);
+                    break;
+            }
+        }
     }
 
     internal void VisitIntersecting(Outline area, Func<Host, bool> visitor)

@@ -148,6 +148,8 @@ public static class PlanDimensionCoordinator
     {
         Document doc = view.Document;
         (PlanHostSnapshot hosts, List<TextOutline> lockedOutlines) = PreparePlan(doc, view);
+        // Геометрия тел хостов живёт до конца прогона: снимок освобождает её здесь.
+        using PlanHostSnapshot snapshot = hosts;
         IList<Element> collected = DimensionRunProfile.Time(
             "Сбор элементов вида",
             () => ViewHelper.CollectVisibleElements(doc, view, _collectCategories));

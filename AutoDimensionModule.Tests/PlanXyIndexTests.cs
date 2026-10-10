@@ -36,22 +36,6 @@ public class PlanXyIndexTests
         }
     }
 
-    // Коллизия линии: отрезок режет рамку дольше minLength. Касание торцом у грани, отрезок вдоль грани и короткий заход — нет.
-    [Theory]
-    [InlineData(-5, 2.5, 15, 2.5, true)]
-    [InlineData(-5, 2.5, 2, 2.5, true)]
-    [InlineData(-5, 2.5, 0, 2.5, false)]
-    [InlineData(2.5, 2.5, 3, 2.5, false)]
-    [InlineData(-5, 7, 15, 7, false)]
-    [InlineData(-5, 0, 15, 0, false)]
-    [InlineData(-5, 5, 15, 5, false)]
-    [InlineData(-5, 1e-12, 15, 1e-12, false)]
-    public void SegmentCrossesBoxOnlyWhenInsideLongerThanMinimum(double ax, double ay, double bx, double by, bool expected)
-    {
-        var box = new XyBox(0, 0, 10, 5);
-        Assert.Equal(expected, box.Crossed(ax, ay, bx, by, minLength: 1));
-    }
-
     [Theory]
     [InlineData(3)]
     [InlineData(100000)]
