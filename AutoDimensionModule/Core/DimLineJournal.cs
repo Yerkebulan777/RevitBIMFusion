@@ -232,7 +232,11 @@ internal static class DimLineJournal
                 }
 
                 NoteWeight(doc, line);
-                _last[line.TraceId] = line;
+                // База сравнения — последнее заметное изменение: мелкий дрейф копится, пока не даст порог.
+                if (change.Length > 0)
+                {
+                    _last[line.TraceId] = line;
+                }
             }
         }
 

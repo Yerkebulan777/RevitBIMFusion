@@ -22,7 +22,8 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         using Line? geometry = line.TryToLine(PlanDimensionSettings.CutZ);
         if (geometry is null)
         {
-            return line.WithScore([]) with { ReferenceAlongFt = [] };
+            // Геометрии нет — коллизии неизвестны, считаем худшими: линия не получает лучший балл k.
+            return line.WithScore([], DimLineScore.WorstCollisions) with { ReferenceAlongFt = [] };
         }
 
         XYZ origin = geometry.GetEndPoint(0);

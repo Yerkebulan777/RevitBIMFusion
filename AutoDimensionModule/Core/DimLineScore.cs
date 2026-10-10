@@ -35,7 +35,7 @@ internal readonly record struct DimLineScore(
     private const double NoOwnWalls = 0.5;
     // Коллизии — стены и колонны, которые линия режет. BestCollisions и меньше — 1, WorstCollisions и больше — 0.
     private const int BestCollisions = 1;
-    private const int WorstCollisions = 10;
+    internal const int WorstCollisions = 10;
 
     // Плотность граней: только 0 или 1. Критически плотная (IsCritical — тесные размеры есть) — 0, иначе 1.
     public double Density => IsCritical ? 0 : 1;

@@ -133,9 +133,26 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.True(loaded.RoomCategoryShown);
         Assert.False(loaded.Shown[DimStep.Finish]);
 
-        loaded.RoomCategoryShown = false;
+        // После сохранения файл уже новый: категория читается из своей галочки и не теряется.
         Assert.True(loaded.TrySave(path));
-        Assert.False(DimensionAlgorithmSettings.Load(path).RoomCategoryShown);
+        DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
+        Assert.True(reloaded.RoomCategoryShown);
+        Assert.False(reloaded.Shown[DimStep.Finish]);
+    }
+
+    // Категория без слоя 03: своя галочка переживает сохранение, слой 03 остаётся выключенным.
+    [Fact]
+    public void RoomCategoryAloneRoundTripsWithLayerOff()
+    {
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
+        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
+        settings.RoomCategoryShown = true;
+
+        Assert.True(settings.TrySave(path));
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+
+        Assert.True(loaded.RoomCategoryShown);
+        Assert.False(loaded.Shown[DimStep.Finish]);
     }
 
     // null — всё видно (журнал без Bind); нет ключа или false — скрыт.

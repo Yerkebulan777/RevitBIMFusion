@@ -119,20 +119,21 @@ internal sealed class PlanHostSnapshot
     }
 
     // Коллизии линии: стены и колонны, которые отрезок режет дольше CornerJoinMm. Касание торцом — нет.
-    // ponytail: AABB сечения, не контур стены; косая стена режется по своей рамке.
+    // Контур — тот же, что у препятствий раскладки (Footprints): проём в стене коллизией не считается.
     internal int CollisionCount(XYZ start, XYZ end)
     {
         double minOverlap = UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
+        var from = new LabelPoint(start.X, start.Y);
+        var to = new LabelPoint(end.X, end.Y);
         int count = 0;
-        foreach (Host host in Hosts)
+        _index.Visit(XyBox.FromUnordered(start.X, start.Y, end.X, end.Y), index =>
         {
-            Outline section = host.Section;
-            XyBox box = XyBox.FromCorners(section.MinimumPoint.X, section.MinimumPoint.Y, section.MaximumPoint.X, section.MaximumPoint.Y);
-            if (box.Crossed(start.X, start.Y, end.X, end.Y, minOverlap))
+            _footprints[index] ??= Footprints(Hosts[index]);
+            if (_footprints[index]!.Any(quad => quad.CrossedBy(from, to, minOverlap)))
             {
                 count++;
             }
-        }
+        });
 
         return count;
     }

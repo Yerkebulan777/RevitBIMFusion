@@ -40,6 +40,17 @@ internal readonly record struct LabelQuad(LabelPoint Center, LabelPoint Axis, do
     internal bool Intersects(LabelQuad other) =>
         Overlaps(other, Axis) && Overlaps(other, Up) && Overlaps(other, other.Axis) && Overlaps(other, other.Up);
 
+    // Отрезок a–b режет рамку дольше minLength. В осях рамки она — прямоугольник, поэтому работает XyBox.Crossed.
+    internal bool CrossedBy(LabelPoint a, LabelPoint b, double minLength)
+    {
+        LabelPoint local1 = Local(a);
+        LabelPoint local2 = Local(b);
+        return new XyBox(-HalfWidth, -HalfHeight, HalfWidth, HalfHeight).Crossed(local1.X, local1.Y, local2.X, local2.Y, minLength);
+    }
+
+    // X — вдоль Axis, Y — вдоль Up (Axis единичный).
+    private LabelPoint Local(LabelPoint point) => new((point - Center).Dot(Axis), (point - Center).Dot(Up));
+
     private bool Overlaps(LabelQuad other, LabelPoint axis) =>
         Math.Abs((other.Center - Center).Dot(axis)) + LabelLayoutConfig.GeometryTolerance < Radius(axis) + other.Radius(axis);
 

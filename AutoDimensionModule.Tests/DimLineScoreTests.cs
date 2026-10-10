@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -200,6 +201,16 @@ public class DimLineScoreTests
     [InlineData(0.5, 0.5)]
     public void BetweenShareByWallCoverage(double coverage, double expected) =>
         Assert.Equal(expected, DimPairScore.BetweenShare(coverage));
+
+    // Счёт коллизий доходит из WithScore в DimLine.Score: без граней, только k.
+    [Fact]
+    public void WithScoreCarriesCollisionCountIntoTheScore()
+    {
+        var line = new DimLine(new XYZ(1, 0, 0), new XYZ(0, 1, 0), 0, 1, 0, []);
+        DimLineScore score = line.WithScore([], collisionCount: 10).Score!.Value;
+        Assert.Equal(10, score.CollisionCount);
+        Assert.Equal(0, score.Collision, 9);
+    }
 
     [Fact]
     public void LineTotalSumsOnlyLineShares() =>

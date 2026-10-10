@@ -58,12 +58,15 @@ internal readonly record struct XyBox(double MinX, double MinY, double MaxX, dou
         return (leave - enter) * Math.Sqrt((dx * dx) + (dy * dy)) > minLength;
     }
 
+    // Допуск — футы (внутренние единицы Revit). Отрезок на грани (p ≈ 0, q ≈ 0) — не внутри.
+    private const double ClipTolerance = 1e-9;
+
     // Liang–Barsky: сужает доли [enter; leave] по одной границе. Условие p·t ≤ q.
     private static bool Clip(double p, double q, ref double enter, ref double leave)
     {
-        if (p == 0)
+        if (Math.Abs(p) <= ClipTolerance)
         {
-            return q >= 0;
+            return q > ClipTolerance;
         }
 
         double t = q / p;
