@@ -244,7 +244,8 @@ internal sealed record DimLine(
         => [.. lines.SelectMany(static line => line.DimensionElementIds).Distinct().OrderBy(static id => id)];
 
     // alongMm — грани, которые уйдут в NewDimension: положение вдоль линии. Площадь и центр — средние по помещениям.
-    internal DimLine WithScore(IReadOnlyList<double> alongMm)
+    // collisionCount — стены и колонны, которые режет линия.
+    internal DimLine WithScore(IReadOnlyList<double> alongMm, int collisionCount)
     {
         var score = DimLineScore.Of(
             WeightShare ?? DimLineScore.WeightShare(Weight),
@@ -253,7 +254,7 @@ internal sealed record DimLine(
             Rooms.Count == 0 ? 0 : Rooms.Average(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
             DimensionReferenceDensity.Measure(alongMm),
             UnitManager.FootToWholeMm(Length),
-            OwnWallMeanMm);
+            OwnWallMeanMm) with { CollisionCount = collisionCount };
         return this with { Score = score };
     }
 

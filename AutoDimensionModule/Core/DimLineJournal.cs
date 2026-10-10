@@ -20,6 +20,8 @@ internal static class DimLineJournal
     private static readonly List<StageBatch> _batches = [];
     // Строка лога с секцией: слой этапа (DimLineStyles) или Dimensions. В заголовке и строках — имя этапа.
     private static readonly List<(string Section, string Line)> _log = [];
+    // Сдвиг или растяжение линии, мм, с которого линия считается изменённой между снимками. Не настраивается в Settings.
+    private const double ChangeMinMm = 3;
     private static readonly Dictionary<int, DimLine> _last = [];
     // Прошлый снимок каждого вида: [0] комнаты, [1] периметр. Снимок сверяет только виды, которые рисует.
     private static readonly HashSet<int>[] _previousIds = [[], []];
@@ -232,7 +234,11 @@ internal static class DimLineJournal
                 }
 
                 NoteWeight(doc, line);
-                _last[line.TraceId] = line;
+                // База сравнения — последнее заметное изменение: мелкий дрейф копится, пока не даст порог.
+                if (change.Length > 0)
+                {
+                    _last[line.TraceId] = line;
+                }
             }
         }
 
@@ -447,14 +453,14 @@ internal static class DimLineJournal
     {
         var parts = new List<string>();
         double perpMm = UnitManager.FootToWholeMm(line.PerpOffset - previous.PerpOffset);
-        if (DimLineChange.Large(perpMm))
+        if (Math.Abs(perpMm) >= ChangeMinMm)
         {
             parts.Add("Δperp=" + perpMm.ToString("+0;-0") + "мм");
         }
 
         double minMm = UnitManager.FootToWholeMm(line.AlongMin - previous.AlongMin);
         double maxMm = UnitManager.FootToWholeMm(line.AlongMax - previous.AlongMax);
-        if (DimLineChange.Large(minMm) || DimLineChange.Large(maxMm))
+        if (Math.Abs(minMm) >= ChangeMinMm || Math.Abs(maxMm) >= ChangeMinMm)
         {
             parts.Add("Δalong=" + minMm.ToString("+0;-0") + "/" + maxMm.ToString("+0;-0") + "мм");
         }

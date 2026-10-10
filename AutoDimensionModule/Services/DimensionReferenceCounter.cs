@@ -8,7 +8,7 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 // Те же грани, что уйдут в NewDimension.
-internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.GeometryCache cache)
+internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.GeometryCache cache, PlanHostSnapshot hosts)
 {
     private readonly Dictionary<ElementId, PairTextPacking.Segment[]> _roomBoundaries = [];
     private readonly Dictionary<(ElementId Type, double Length), int> _formattedCharacters = [];
@@ -22,7 +22,8 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         using Line? geometry = line.TryToLine(PlanDimensionSettings.CutZ);
         if (geometry is null)
         {
-            return line.WithScore([]) with { ReferenceAlongFt = [] };
+            // Геометрии нет — коллизии неизвестны, считаем худшими: линия не получает лучший балл k.
+            return line.WithScore([], DimLineScore.WorstCollisions) with { ReferenceAlongFt = [] };
         }
 
         XYZ origin = geometry.GetEndPoint(0);
@@ -42,7 +43,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         }
 
         Array.Sort(alongFt);
-        return line.WithScore(alongMm) with { ReferenceAlongFt = alongFt };
+        return line.WithScore(alongMm, hosts.CollisionCount(origin, geometry.GetEndPoint(1))) with { ReferenceAlongFt = alongFt };
     }
 
     internal void RegisterRoomBoundary(ElementId room, IReadOnlyList<List<XYZ>> loops)

@@ -12,7 +12,7 @@ public static class DimStyleToggle
         bool committed = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
         {
             ShowLayers(doc, view, settings);
-            SetDimensions(doc, view, settings.Shown[DimStep.Dimensions]);
+            SetShown(view, Dimensions(doc), settings.Shown[DimStep.Dimensions]);
         });
         message = committed ? string.Empty : "Не удалось переключить видимость слоя.";
         return committed ? Result.Succeeded : Result.Failed;
@@ -48,8 +48,6 @@ public static class DimStyleToggle
 
     public static Category Dimensions(Document doc)
         => doc.Settings.Categories.get_Item(BuiltInCategory.OST_Dimensions);
-
-    internal static void SetDimensions(Document doc, View view, bool shown) => SetShown(view, Dimensions(doc), shown);
 
     internal static void SetShown(View view, Category category, bool shown)
         => TrySet(VisibilityOwner(view, category.Id), category.Id, hide: !shown);

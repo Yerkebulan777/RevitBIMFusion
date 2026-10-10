@@ -1,11 +1,12 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Services.TextLayout;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
 // Видимые стены и колонны вида: Id и препятствия текста. Стена ещё параллельна или перпендикулярна линии.
-internal sealed class PlanHostSnapshot
+internal sealed class PlanHostSnapshot : IDisposable
 {
     private static readonly BuiltInCategory[] HostCategories =
     [
@@ -27,6 +28,9 @@ internal sealed class PlanHostSnapshot
     private readonly PlanXyIndex _index;
     private readonly View _view;
     private readonly LabelQuad[]?[] _footprints;
+    // Тела хоста — по требованию; их геометрия живёт в _owned, пока жив снимок (Dispose).
+    private readonly Solid[]?[] _solids;
+    private readonly List<GeometryElement> _owned = [];
 
     private PlanHostSnapshot(IReadOnlyList<Host> hosts, double cutElevation, PlanXyIndex index, View view)
     {
@@ -35,11 +39,20 @@ internal sealed class PlanHostSnapshot
         _index = index;
         _view = view;
         _footprints = new LabelQuad[hosts.Count][];
+        _solids = new Solid[hosts.Count][];
     }
 
     internal IReadOnlyList<Host> Hosts { get; }
 
     internal double CutElevation { get; }
+
+    public void Dispose()
+    {
+        foreach (GeometryElement geometry in _owned)
+        {
+            geometry.Dispose();
+        }
+    }
 
     internal static PlanHostSnapshot Collect(ViewPlan view, double cutElevation)
     {
@@ -117,6 +130,87 @@ internal sealed class PlanHostSnapshot
         return [.. ids];
     }
 
+    // Коллизии линии: стены и колонны, в телах которых отрезок на плоскости сечения лежит дольше CornerJoinMm. Касание торцом — нет.
+    // Тело режется по своей геометрии (IntersectWithCurve): проёмы, криволинейные стены и наклонные колонны учтены.
+    internal int CollisionCount(XYZ start, XYZ end)
+    {
+        double minOverlap = UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
+        if (start.DistanceTo(end) <= minOverlap)
+        {
+            return 0;
+        }
+
+        int count = 0;
+        using Line segment = Line.CreateBound(start, end);
+        using var options = new SolidCurveIntersectionOptions { ResultType = SolidCurveIntersectionMode.CurveSegmentsInside };
+        _index.Visit(XyBox.FromUnordered(start.X, start.Y, end.X, end.Y), index =>
+        {
+            if (Crosses(index, segment, options, minOverlap))
+            {
+                count++;
+            }
+        });
+
+        return count;
+    }
+
+    // Отрезок внутри тел хоста дольше minOverlap. Тела — по очереди; как только набралось, дальше не считаем.
+    private bool Crosses(int index, Line segment, SolidCurveIntersectionOptions options, double minOverlap)
+    {
+        double length = 0;
+        foreach (Solid solid in SolidsOf(index))
+        {
+            using SolidCurveIntersection hits = solid.IntersectWithCurve(segment, options);
+            for (int i = 0; i < hits.SegmentCount; i++)
+            {
+                using Curve part = hits.GetCurveSegment(i);
+                length += part.Length;
+            }
+
+            if (length > minOverlap)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Тела хоста: геометрия элемента, экземпляр семейства — через GetInstanceGeometry. Кэш на снимок.
+    private Solid[] SolidsOf(int index) => _solids[index] ??= LoadSolids(index);
+
+    private Solid[] LoadSolids(int index)
+    {
+        var solids = new List<Solid>();
+        using var options = new Options();
+        GeometryElement? geometry = _view.Document.GetElement(Hosts[index].Id).get_Geometry(options);
+        if (geometry is not null)
+        {
+            _owned.Add(geometry);
+            CollectSolids(geometry, solids);
+        }
+
+        return [.. solids];
+    }
+
+    private void CollectSolids(GeometryElement geometry, List<Solid> solids)
+    {
+        foreach (GeometryObject item in geometry)
+        {
+            switch (item)
+            {
+                case Solid solid when solid.Volume > 0:
+                    solids.Add(solid);
+                    break;
+                case GeometryInstance instance:
+                    GeometryElement inner = instance.GetInstanceGeometry();
+                    _owned.Add(inner);
+                    CollectSolids(inner, solids);
+                    break;
+            }
+        }
+    }
+
     internal void VisitIntersecting(Outline area, Func<Host, bool> visitor)
     {
         XYZ min = area.MinimumPoint;
@@ -138,7 +232,7 @@ internal sealed class PlanHostSnapshot
             }
 
             // Рамки по геометрии вида — один раз на хост, только для препятствий раскладки.
-            _footprints[i] ??= Footprints(host);
+            _footprints[i] ??= Footprints(i);
             quads.AddRange(_footprints[i]!);
         }
 
@@ -147,11 +241,12 @@ internal sealed class PlanHostSnapshot
 
     // Стена: рамка на каждый непрерывный участок сечения на CutZ — проём в сечении не препятствие.
     // Не режется плоскостью (ниже/выше CutZ) или не прямая — одна рамка по виду.
-    private LabelQuad[] Footprints(Host host)
+    private LabelQuad[] Footprints(int index)
     {
-        if (host.IsWall && host.LocationCurve is Line line && _view.Document.GetElement(host.Id) is Wall wall)
+        Host host = Hosts[index];
+        if (host.IsWall && host.LocationCurve is Line line)
         {
-            LabelQuad[] section = SectionQuads(wall, line);
+            LabelQuad[] section = SectionQuads(index, line);
             if (section.Length > 0)
             {
                 return section;
@@ -163,7 +258,7 @@ internal sealed class PlanHostSnapshot
 
     // Боковые грани (нормаль ⟂ оси стены) триангулируются и режутся плоскостью CutZ: отрезки на оси — интервалы
     // стены на CutZ. Без булевых операций; проём — разрыв между интервалами. Поперёк — габарит боковых граней.
-    private LabelQuad[] SectionQuads(Wall wall, Line line)
+    private LabelQuad[] SectionQuads(int index, Line line)
     {
         const double gap = 0.005;
         XYZ planar = new(line.Direction.X, line.Direction.Y, 0);
@@ -177,9 +272,7 @@ internal sealed class PlanHostSnapshot
         var spans = new List<(double A, double B)>();
         double minUp = double.PositiveInfinity;
         double maxUp = double.NegativeInfinity;
-        using var options = new Options();
-        using GeometryElement? geometry = wall.get_Geometry(options);
-        foreach (Solid solid in geometry?.OfType<Solid>() ?? [])
+        foreach (Solid solid in SolidsOf(index))
         {
             foreach (Face face in solid.Faces)
             {

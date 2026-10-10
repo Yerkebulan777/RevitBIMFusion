@@ -39,6 +39,7 @@ public partial class DimensionSettingsWindow : Window
         }
 
         BindSteps(settings);
+        BindFlags(settings);
         ((CollectionViewSource)Resources["StepsView"]).Source = _steps;
         FileText.Text = DimensionAlgorithmSettings.FilePath;
         StepList.SelectedIndex = 0;
@@ -86,6 +87,11 @@ public partial class DimensionSettingsWindow : Window
         AddFixed(DimStep.Dimensions, DimensionsSection, settings);
         AddFixed(DimStep.Text, DimensionsSection, settings);
         _steps.Add(new StepRow(DimStep.Analysis, DimensionsSection) { Enabled = settings.AnalysisEnabled });
+    }
+
+    // Общие флажки окна — не шаги: порядок шагов их не трогает.
+    private void BindFlags(DimensionAlgorithmSettings settings)
+    {
         RoomsShownBox.IsChecked = settings.RoomsShown;
         RoomCategoryBox.IsChecked = settings.RoomCategoryShown;
     }
@@ -154,7 +160,9 @@ public partial class DimensionSettingsWindow : Window
         }
 
         DimStep? selected = SelectedStep?.Step;
-        BindSteps(DimensionAlgorithmSettings.CreateDefault());
+        DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
+        BindSteps(defaults);
+        BindFlags(defaults);
         Reselect(selected);
     }
 
@@ -162,16 +170,12 @@ public partial class DimensionSettingsWindow : Window
     {
         DimStep? selected = SelectedStep?.Step;
         var shown = _steps.ToDictionary(static step => step.Step, static step => step.Shown);
-        bool debug = RoomsShownBox.IsChecked == true;
-        bool rooms = RoomCategoryBox.IsChecked == true;
         BindSteps(DimensionAlgorithmSettings.CreateDefault());
         foreach (StepRow step in _steps)
         {
             step.Shown = shown[step.Step];
         }
 
-        RoomsShownBox.IsChecked = debug;
-        RoomCategoryBox.IsChecked = rooms;
         Reselect(selected);
     }
 

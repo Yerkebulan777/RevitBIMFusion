@@ -149,7 +149,7 @@ public sealed class MergeInsideRoomTests
             DimensionThresholds.CollinearGapMm,
             DimensionThresholds.SmallRoomCollinearPerpMm,
             opposeHalfPerp: true,
-            score: static line => line.WithScore([]));
+            score: static line => line.WithScore([], 0));
 
         Assert.Single(merged);
     }
@@ -355,7 +355,7 @@ public sealed class MergeInsideRoomTests
             Weight = BoundaryWeight.Brickwork,
             TraceId = trace,
             OwnBoundaryElementIds = [new ElementId(trace)],
-        }.WithScore([]);
+        }.WithScore([], 0);
 
     private static double Mm(double millimeters) => UnitManager.MmToFoot(millimeters);
 }
