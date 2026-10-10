@@ -11,28 +11,23 @@ public static class DimStyleToggle
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(DimensionAlgorithmSettings.FilePath);
         bool committed = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
         {
-            ShowLayers(doc, view, settings.Shown);
-            SetDimensionsAndRooms(doc, view, settings.Shown);
+            ShowLayers(doc, view, settings);
+            SetDimensions(doc, view, settings.Shown[DimStep.Dimensions]);
         });
         message = committed ? string.Empty : "Не удалось переключить видимость слоя.";
         return committed ? Result.Succeeded : Result.Failed;
     }
 
-    internal static void ShowLayers(Document doc, View view, IReadOnlyDictionary<DimStep, bool> shown)
+    internal static void ShowLayers(Document doc, View view, DimensionAlgorithmSettings settings)
     {
         DimLineStyles.EnsureAll(doc);
+        SetTree(view, Rooms(doc), settings.RoomCategoryShown);
         bool any = false;
-        foreach (KeyValuePair<DimStep, bool> pair in shown)
+        foreach (KeyValuePair<DimStep, bool> pair in settings.Shown)
         {
             if (pair.Key is DimStep.Dimensions or DimStep.Analysis)
             {
                 continue;
-            }
-
-            // 03: категория «Помещения» — одна галочка.
-            if (pair.Key == DimStep.Finish)
-            {
-                SetTree(view, Rooms(doc), pair.Value);
             }
 
             Category? category = LineStyle(doc, DimLineStyles.Of(pair.Key));
@@ -51,15 +46,10 @@ public static class DimStyleToggle
         }
     }
 
-    // Размеры и помещения (этап 03) из Shown — после прогона и при «Применить».
-    internal static void SetDimensionsAndRooms(Document doc, View view, IReadOnlyDictionary<DimStep, bool> shown)
-    {
-        SetShown(view, Dimensions(doc), shown[DimStep.Dimensions]);
-        SetTree(view, Rooms(doc), shown[DimStep.Finish]);
-    }
-
     public static Category Dimensions(Document doc)
         => doc.Settings.Categories.get_Item(BuiltInCategory.OST_Dimensions);
+
+    internal static void SetDimensions(Document doc, View view, bool shown) => SetShown(view, Dimensions(doc), shown);
 
     internal static void SetShown(View view, Category category, bool shown)
         => TrySet(VisibilityOwner(view, category.Id), category.Id, hide: !shown);

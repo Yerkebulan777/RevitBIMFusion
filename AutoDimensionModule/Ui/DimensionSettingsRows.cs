@@ -29,7 +29,6 @@ public sealed class StepRow : INotifyPropertyChanged
 
     public string ShownTip => Step switch
     {
-        DimStep.Finish => "Показывать категорию «Помещения» после прогона",
         DimStep.Dimensions => "Показывать размеры после прогона",
         DimStep.Text => "Показывать зелёный контур выбранного эталона там, куда установлен текст",
         _ => "Показывать слой после прогона",

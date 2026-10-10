@@ -38,9 +38,11 @@ internal sealed class DimensionAlgorithmSettings
     // Видимость после прогона: слой шага и «Размеры».
     public Dictionary<DimStep, bool> Shown { get; }
 
-    // Режим отладки: создание линий этапов и эталона. Видимость линий, размеров и категории
-    // «Помещения» (этап 03) — Shown у этапов.
+    // Режим отладки: создание линий этапов и эталона. Видимость линий и размеров — Shown у этапов.
     public bool RoomsShown { get; set; }
+
+    // Категория «Помещения» после прогона и при «Применить». Не связана со слоем этапа 03 (Shown[Finish]).
+    public bool RoomCategoryShown { get; set; }
 
     // Отчёт в AutoDimensionAnalysis.md после раскладки. В файл не пишется: включает пользователь
     // в Settings, держится до закрытия Revit (AnalysisThisSession).
@@ -184,6 +186,12 @@ internal sealed class DimensionAlgorithmSettings
             shown.Add(new XElement("Rooms", new XAttribute("Value", true)));
         }
 
+        // Слой 03 включён — категорию пишем явно: иначе старое чтение Finish=true сделало бы её видимой снова.
+        if (RoomCategoryShown || Shown[DimStep.Finish])
+        {
+            shown.Add(new XElement("RoomCategory", new XAttribute("Value", RoomCategoryShown)));
+        }
+
         // Порядок по умолчанию не пишется: файл без <Steps> берёт будущее умолчание.
         var root = new XElement(RootName);
         if (!Steps.SequenceEqual(DefaultSteps()))
@@ -251,16 +259,23 @@ internal sealed class DimensionAlgorithmSettings
             string raw = (string?)layer.Attribute("Name") ?? string.Empty;
             if (TryParseStep(raw, out DimStep step) && settings.Shown.ContainsKey(step))
             {
-                settings.Shown[step] = !string.Equals((string?)layer.Attribute("Value"), "false", StringComparison.OrdinalIgnoreCase);
+                settings.Shown[step] = FlagOn(layer);
             }
         }
 
         XElement? rooms = element.Element("Rooms");
         if (rooms is not null)
         {
-            settings.RoomsShown = !string.Equals((string?)rooms.Attribute("Value"), "false", StringComparison.OrdinalIgnoreCase);
+            settings.RoomsShown = FlagOn(rooms);
         }
+
+        // Файлы до своей галочки «Помещения» держали её вместе со слоем 03. Сохранённый файл пишет значение явно.
+        XElement? roomCategory = element.Element("RoomCategory");
+        settings.RoomCategoryShown = roomCategory is null ? settings.Shown[DimStep.Finish] : FlagOn(roomCategory);
     }
+
+    private static bool FlagOn(XElement element, string attribute = "Value")
+        => !string.Equals((string?)element.Attribute(attribute), "false", StringComparison.OrdinalIgnoreCase);
 
     private static void TryDelete(string path)
     {
@@ -308,7 +323,7 @@ internal sealed class DimensionAlgorithmSettings
                 && DimensionSettingsCatalog.IsMovable(step)
                 && read.All(state => state.Step != step))
             {
-                read.Add(new DimStepState(step, StepEnabled(stepElement)));
+                read.Add(new DimStepState(step, FlagOn(stepElement, "Enabled")));
             }
         }
 
@@ -333,9 +348,6 @@ internal sealed class DimensionAlgorithmSettings
             .. read.Where(static state => !DimensionSettingsCatalog.IsRoomStep(state.Step)),
         ];
     }
-
-    private static bool StepEnabled(XElement step)
-        => !string.Equals((string?)step.Attribute("Enabled"), "false", StringComparison.OrdinalIgnoreCase);
 
     // Старое имя шага 07 в XML — SmallWinner.
     private static bool TryParseStep(string name, out DimStep step)

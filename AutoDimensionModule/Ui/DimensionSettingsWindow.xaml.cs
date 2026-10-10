@@ -12,7 +12,7 @@ using System.Windows.Media;
 namespace AutoDimensionModule.Ui;
 
 /// <summary>
-/// Окно AUTODIM → Settings: типы H/V, порядок и включение шагов 04–12, видимость слоёв (03 — ещё «Помещения»), пороги <see cref="DimensionThresholds"/>.
+/// Окно AUTODIM → Settings: типы H/V, порядок и включение шагов 04–12, видимость слоёв и категории «Помещения», пороги <see cref="DimensionThresholds"/>.
 /// «Применить» пишет алгоритм и типы H/V в <see cref="DimensionAlgorithmSettings.FilePath"/>.
 /// </summary>
 public partial class DimensionSettingsWindow : Window
@@ -87,6 +87,7 @@ public partial class DimensionSettingsWindow : Window
         AddFixed(DimStep.Text, DimensionsSection, settings);
         _steps.Add(new StepRow(DimStep.Analysis, DimensionsSection) { Enabled = settings.AnalysisEnabled });
         RoomsShownBox.IsChecked = settings.RoomsShown;
+        RoomCategoryBox.IsChecked = settings.RoomCategoryShown;
     }
 
     private void AddFixed(DimStep step, string section, DimensionAlgorithmSettings settings)
@@ -162,6 +163,7 @@ public partial class DimensionSettingsWindow : Window
         DimStep? selected = SelectedStep?.Step;
         var shown = _steps.ToDictionary(static step => step.Step, static step => step.Shown);
         bool debug = RoomsShownBox.IsChecked == true;
+        bool rooms = RoomCategoryBox.IsChecked == true;
         BindSteps(DimensionAlgorithmSettings.CreateDefault());
         foreach (StepRow step in _steps)
         {
@@ -169,6 +171,7 @@ public partial class DimensionSettingsWindow : Window
         }
 
         RoomsShownBox.IsChecked = debug;
+        RoomCategoryBox.IsChecked = rooms;
         Reselect(selected);
     }
 
@@ -273,6 +276,7 @@ public partial class DimensionSettingsWindow : Window
         }
 
         settings.RoomsShown = RoomsShownBox.IsChecked == true;
+        settings.RoomCategoryShown = RoomCategoryBox.IsChecked == true;
 
         foreach (ThresholdRow row in _rows)
         {
