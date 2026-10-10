@@ -38,7 +38,8 @@ internal static class DimensionAnalysisReport
 
     // Выравнивание колонок: L — текст влево, R — числа вправо.
     private const string SummaryAlign = "LLRRRRRRRRRRRR";
-    private const string ScoreAlign = "LLLRRRRRRRRRRR";
+    // Три текстовые колонки (размер, линия, помещение), остальные — числа.
+    private static readonly string ScoreAlign = "LLL" + new string('R', ScoreColumns.Length - 3);
 
     // Порядок = колонки сводки после «Файл — вид» и «Прогон». Сумма по строкам — инструкция по всем файлам.
     private enum Metric

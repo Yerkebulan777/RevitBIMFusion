@@ -59,7 +59,7 @@ public sealed class RoomMergePairTests
             Weight = BoundaryWeight.Brickwork,
             TraceId = trace,
             OwnBoundaryElementIds = [new ElementId(trace)],
-        }.WithScore([]);
+        }.WithScore([], 0);
 
     private static double Mm(double millimeters) => UnitManager.MmToFoot(millimeters);
 }

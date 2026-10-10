@@ -39,7 +39,7 @@ namespace AutoDimensionModule.Services
     {
         private readonly bool _noFaces = true;
 
-        internal DimLine Scored(DimLine line) => line.WithScore(_noFaces ? [] : []);
+        internal DimLine Scored(DimLine line) => line.WithScore(_noFaces ? [] : [], 0);
 
         internal Func<DimLine, PairTextPacking.Result>? PackingResult { get; init; }
 

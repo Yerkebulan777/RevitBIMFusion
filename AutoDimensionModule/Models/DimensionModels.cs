@@ -245,7 +245,7 @@ internal sealed record DimLine(
 
     // alongMm — грани, которые уйдут в NewDimension: положение вдоль линии. Площадь и центр — средние по помещениям.
     // collisionCount — стены и колонны, которые режет линия.
-    internal DimLine WithScore(IReadOnlyList<double> alongMm, int collisionCount = 0)
+    internal DimLine WithScore(IReadOnlyList<double> alongMm, int collisionCount)
     {
         var score = DimLineScore.Of(
             WeightShare ?? DimLineScore.WeightShare(Weight),

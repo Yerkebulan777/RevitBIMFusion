@@ -31,6 +31,8 @@ internal sealed class PlanHostSnapshot : IDisposable
     // Тела хоста — по требованию; их геометрия живёт в _owned, пока жив снимок (Dispose).
     private readonly Solid[]?[] _solids;
     private readonly List<GeometryElement> _owned = [];
+    // Коллизии по концам отрезка на плоскости сечения: один и тот же отрезок в разных проходах склейки.
+    private readonly Dictionary<(long, long, long, long), int> _collisions = [];
 
     private PlanHostSnapshot(IReadOnlyList<Host> hosts, double cutElevation, PlanXyIndex index, View view)
     {
@@ -142,23 +144,34 @@ internal sealed class PlanHostSnapshot : IDisposable
             return 0;
         }
 
+        // Концы на плоскости сечения: по XY ключ однозначен.
+        var key = (Key(flatStart.X), Key(flatStart.Y), Key(flatEnd.X), Key(flatEnd.Y));
+        if (_collisions.TryGetValue(key, out int known))
+        {
+            return known;
+        }
+
         int count = 0;
+        using Line segment = Line.CreateBound(flatStart, flatEnd);
+        using var options = new SolidCurveIntersectionOptions { ResultType = SolidCurveIntersectionMode.CurveSegmentsInside };
         _index.Visit(XyBox.FromUnordered(flatStart.X, flatStart.Y, flatEnd.X, flatEnd.Y), index =>
         {
-            if (InsideLength(index, flatStart, flatEnd) > minOverlap)
+            if (Crosses(index, segment, options, minOverlap))
             {
                 count++;
             }
         });
 
+        _collisions.Add(key, count);
         return count;
     }
 
-    // Длина отрезка внутри тел хоста, сумма по телам.
-    private double InsideLength(int index, XYZ start, XYZ end)
+    // Миллионные футов: ключ памяти без ошибки округления.
+    private static long Key(double feet) => (long)Math.Round(feet * 1e6);
+
+    // Отрезок внутри тел хоста дольше minOverlap. Тела — по очереди; как только набралось, дальше не считаем.
+    private bool Crosses(int index, Line segment, SolidCurveIntersectionOptions options, double minOverlap)
     {
-        using Line segment = Line.CreateBound(start, end);
-        using var options = new SolidCurveIntersectionOptions { ResultType = SolidCurveIntersectionMode.CurveSegmentsInside };
         double length = 0;
         foreach (Solid solid in SolidsOf(index))
         {
@@ -168,19 +181,21 @@ internal sealed class PlanHostSnapshot : IDisposable
                 using Curve part = hits.GetCurveSegment(i);
                 length += part.Length;
             }
+
+            if (length > minOverlap)
+            {
+                return true;
+            }
         }
 
-        return length;
+        return false;
     }
 
     // Тела хоста: геометрия элемента, экземпляр семейства — через GetInstanceGeometry. Кэш на снимок.
-    private Solid[] SolidsOf(int index)
-    {
-        if (_solids[index] is Solid[] known)
-        {
-            return known;
-        }
+    private Solid[] SolidsOf(int index) => _solids[index] ??= LoadSolids(index);
 
+    private Solid[] LoadSolids(int index)
+    {
         var solids = new List<Solid>();
         using var options = new Options();
         GeometryElement? geometry = _view.Document.GetElement(Hosts[index].Id).get_Geometry(options);
@@ -190,8 +205,7 @@ internal sealed class PlanHostSnapshot : IDisposable
             CollectSolids(geometry, solids);
         }
 
-        _solids[index] = [.. solids];
-        return _solids[index]!;
+        return [.. solids];
     }
 
     private void CollectSolids(GeometryElement geometry, List<Solid> solids)
@@ -233,7 +247,7 @@ internal sealed class PlanHostSnapshot : IDisposable
             }
 
             // Рамки по геометрии вида — один раз на хост, только для препятствий раскладки.
-            _footprints[i] ??= Footprints(host);
+            _footprints[i] ??= Footprints(i);
             quads.AddRange(_footprints[i]!);
         }
 
@@ -242,11 +256,12 @@ internal sealed class PlanHostSnapshot : IDisposable
 
     // Стена: рамка на каждый непрерывный участок сечения на CutZ — проём в сечении не препятствие.
     // Не режется плоскостью (ниже/выше CutZ) или не прямая — одна рамка по виду.
-    private LabelQuad[] Footprints(Host host)
+    private LabelQuad[] Footprints(int index)
     {
-        if (host.IsWall && host.LocationCurve is Line line && _view.Document.GetElement(host.Id) is Wall wall)
+        Host host = Hosts[index];
+        if (host.IsWall && host.LocationCurve is Line line)
         {
-            LabelQuad[] section = SectionQuads(wall, line);
+            LabelQuad[] section = SectionQuads(index, line);
             if (section.Length > 0)
             {
                 return section;
@@ -258,7 +273,7 @@ internal sealed class PlanHostSnapshot : IDisposable
 
     // Боковые грани (нормаль ⟂ оси стены) триангулируются и режутся плоскостью CutZ: отрезки на оси — интервалы
     // стены на CutZ. Без булевых операций; проём — разрыв между интервалами. Поперёк — габарит боковых граней.
-    private LabelQuad[] SectionQuads(Wall wall, Line line)
+    private LabelQuad[] SectionQuads(int index, Line line)
     {
         const double gap = 0.005;
         XYZ planar = new(line.Direction.X, line.Direction.Y, 0);
@@ -272,9 +287,7 @@ internal sealed class PlanHostSnapshot : IDisposable
         var spans = new List<(double A, double B)>();
         double minUp = double.PositiveInfinity;
         double maxUp = double.NegativeInfinity;
-        using var options = new Options();
-        using GeometryElement? geometry = wall.get_Geometry(options);
-        foreach (Solid solid in geometry?.OfType<Solid>() ?? [])
+        foreach (Solid solid in SolidsOf(index))
         {
             foreach (Face face in solid.Faces)
             {
