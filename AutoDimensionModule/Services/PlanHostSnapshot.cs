@@ -31,8 +31,6 @@ internal sealed class PlanHostSnapshot : IDisposable
     // Тела хоста — по требованию; их геометрия живёт в _owned, пока жив снимок (Dispose).
     private readonly Solid[]?[] _solids;
     private readonly List<GeometryElement> _owned = [];
-    // Коллизии по концам отрезка на плоскости сечения: один и тот же отрезок в разных проходах склейки.
-    private readonly Dictionary<(long, long, long, long), int> _collisions = [];
 
     private PlanHostSnapshot(IReadOnlyList<Host> hosts, double cutElevation, PlanXyIndex index, View view)
     {
@@ -137,24 +135,15 @@ internal sealed class PlanHostSnapshot : IDisposable
     internal int CollisionCount(XYZ start, XYZ end)
     {
         double minOverlap = UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
-        XYZ flatStart = new(start.X, start.Y, CutElevation);
-        XYZ flatEnd = new(end.X, end.Y, CutElevation);
-        if (flatStart.DistanceTo(flatEnd) <= minOverlap)
+        if (start.DistanceTo(end) <= minOverlap)
         {
             return 0;
         }
 
-        // Концы на плоскости сечения: по XY ключ однозначен.
-        var key = (Key(flatStart.X), Key(flatStart.Y), Key(flatEnd.X), Key(flatEnd.Y));
-        if (_collisions.TryGetValue(key, out int known))
-        {
-            return known;
-        }
-
         int count = 0;
-        using Line segment = Line.CreateBound(flatStart, flatEnd);
+        using Line segment = Line.CreateBound(start, end);
         using var options = new SolidCurveIntersectionOptions { ResultType = SolidCurveIntersectionMode.CurveSegmentsInside };
-        _index.Visit(XyBox.FromUnordered(flatStart.X, flatStart.Y, flatEnd.X, flatEnd.Y), index =>
+        _index.Visit(XyBox.FromUnordered(start.X, start.Y, end.X, end.Y), index =>
         {
             if (Crosses(index, segment, options, minOverlap))
             {
@@ -162,12 +151,8 @@ internal sealed class PlanHostSnapshot : IDisposable
             }
         });
 
-        _collisions.Add(key, count);
         return count;
     }
-
-    // Миллионные футов: ключ памяти без ошибки округления.
-    private static long Key(double feet) => (long)Math.Round(feet * 1e6);
 
     // Отрезок внутри тел хоста дольше minOverlap. Тела — по очереди; как только набралось, дальше не считаем.
     private bool Crosses(int index, Line segment, SolidCurveIntersectionOptions options, double minOverlap)

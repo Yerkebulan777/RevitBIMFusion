@@ -254,8 +254,7 @@ internal sealed record DimLine(
             Rooms.Count == 0 ? 0 : Rooms.Average(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
             DimensionReferenceDensity.Measure(alongMm),
             UnitManager.FootToWholeMm(Length),
-            OwnWallMeanMm,
-            collisionCount);
+            OwnWallMeanMm) with { CollisionCount = collisionCount };
         return this with { Score = score };
     }
 

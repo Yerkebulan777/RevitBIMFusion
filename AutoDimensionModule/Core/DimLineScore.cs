@@ -33,8 +33,7 @@ internal readonly record struct DimLineScore(
     // Помещений нет — середина шкалы площади. Центр — 0. Своих параллельных стен нет — середина шкалы o.
     private const double NoRooms = 0.5;
     private const double NoOwnWalls = 0.5;
-    // Коллизии — стены и колонны, которые линия режет. BestCollisions и меньше — 1, WorstCollisions и больше — 0.
-    private const int BestCollisions = 1;
+    // Коллизии — стены и колонны, которые линия режет: 1 при 1 и меньше, 0 при WorstCollisions и больше.
     internal const int WorstCollisions = 10;
 
     // Плотность граней: только 0 или 1. Критически плотная (IsCritical — тесные размеры есть) — 0, иначе 1.
@@ -46,8 +45,8 @@ internal readonly record struct DimLineScore(
     // Длина линии: ShortLineMm и короче — 0, LongLineMm и длиннее — 1.
     public double Length => Ramp(LengthMm, ShortLineMm, LongLineMm);
 
-    // Коллизии: 1 при BestCollisions и меньше, 0 при WorstCollisions и больше, между — линейно.
-    public double Collision => 1 - Ramp(CollisionCount, BestCollisions, WorstCollisions);
+    // Коллизии: 1 при 1 и меньше, 0 при WorstCollisions и больше, между — линейно.
+    public double Collision => 1 - Ramp(CollisionCount, 1, WorstCollisions);
 
     public double Total => Weight + Gap + Area + Center + Density + OwnWall + Length + Collision;
 
@@ -56,7 +55,6 @@ internal readonly record struct DimLineScore(
 
     // weight — коэффициент веса (у склейки — среднее родителей). isoFtSq — средняя изопериметрическая площадь, null — помещений нет. centerShare — средний коэффициент центра, 0 если помещений нет.
     // density — шаг и тесные размеры граней (DimensionReferenceDensity.Measure). lengthMm — длина линии. ownWallMeanMm — среднее до своих параллельных стен, null — своих нет.
-    // collisionCount — стены и колонны, которые режет линия (PlanHostSnapshot.CollisionCount).
     internal static DimLineScore Of(
         double weight,
         int wallGapMm,
@@ -64,8 +62,7 @@ internal readonly record struct DimLineScore(
         double centerShare,
         DimensionReferenceDensity.Profile density,
         double lengthMm,
-        int? ownWallMeanMm = null,
-        int collisionCount = 0)
+        int? ownWallMeanMm = null)
         => new(
             weight,
             Ramp(GapMm(wallGapMm), MinGapMm, MissingFaceGapMm),
@@ -74,8 +71,7 @@ internal readonly record struct DimLineScore(
             density.StepMm,
             OwnWall: OwnWallShare(ownWallMeanMm),
             CrowdedCount: density.CrowdedCount,
-            LengthMm: lengthMm,
-            CollisionCount: collisionCount);
+            LengthMm: lengthMm);
 
     // Расстояние от центра помещения до линии: BestCenterMm и ближе — 1, MaxCenterMm и дальше — 0.
     internal static double CenterShare(double centerMm) => 1 - Ramp(centerMm, BestCenterMm, MaxCenterMm);

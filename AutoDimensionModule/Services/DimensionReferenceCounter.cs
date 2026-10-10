@@ -28,7 +28,6 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
 
         XYZ origin = geometry.GetEndPoint(0);
         XYZ direction = geometry.Direction;
-        int collisions = hosts.CollisionCount(origin, geometry.GetEndPoint(1));
         List<PlanLineDimensioner.PickedFace> faces = PlanLineDimensioner.CollectReferences(
             view, geometry, RoomLineDimensionIdCollector.CollectBoundElementIds(line), cache);
         var alongMm = new double[faces.Count];
@@ -44,7 +43,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         }
 
         Array.Sort(alongFt);
-        return line.WithScore(alongMm, collisions) with { ReferenceAlongFt = alongFt };
+        return line.WithScore(alongMm, hosts.CollisionCount(origin, geometry.GetEndPoint(1))) with { ReferenceAlongFt = alongFt };
     }
 
     internal void RegisterRoomBoundary(ElementId room, IReadOnlyList<List<XYZ>> loops)
