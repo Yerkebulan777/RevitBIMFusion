@@ -1,5 +1,6 @@
 # Dependencies
 packages/
+node_modules/
 bin/
 obj/
 
