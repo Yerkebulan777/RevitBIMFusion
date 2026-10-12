@@ -61,18 +61,19 @@ public sealed class LabelRoomStayTests
         LayoutLabel[] chain =
         [
             Chain(0, 0, 5, 10),
-            Chain(1, 1, 10.35, 0.7) with { StaysInRoom = Room },
-            Chain(2, 2, 11.05, 0.7) with { StaysInRoom = Room },
-            Chain(3, 3, 11.8, 0.8),
+            Chain(1, 1, 9.65, 0.7),
+            Chain(2, 2, 10.35, 0.7) with { StaysInRoom = Room },
+            Chain(3, 3, 11.05, 0.7) with { StaysInRoom = Room },
+            Chain(4, 4, 11.8, 0.8),
         ];
         LabelLayoutResult unconstrained = Run([.. chain.Select(label => label with { StaysInRoom = LayoutLabel.AnyPoint })]);
-        Assert.True(unconstrained.Placements[1]!.Row > unconstrained.Placements[2]!.Row);
-        Assert.Equal(unconstrained.Placements[1]!.Side, unconstrained.Placements[2]!.Side);
+        Assert.True(unconstrained.Placements[2]!.Row > unconstrained.Placements[3]!.Row);
+        Assert.Equal(unconstrained.Placements[2]!.Side, unconstrained.Placements[3]!.Side);
 
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(0, result.Placements[1]!.OutOfRoom);
         Assert.Equal(0, result.Placements[2]!.OutOfRoom);
+        Assert.Equal(0, result.Placements[3]!.OutOfRoom);
     }
 
     private static LayoutLabel Short(int id) =>
