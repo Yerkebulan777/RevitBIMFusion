@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
+using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -130,7 +131,7 @@ internal static class RoomBoundaryElementProbe
         }
 
         XYZ target = point ?? ((box.Min + box.Max) * 0.5);
-        return Hypot(target.X - probe.X, target.Y - probe.Y);
+        return PlanarMath.DistanceXy(target, probe);
     }
 
     private static double DistanceToCurveXy(XYZ probe, Curve curve)
@@ -142,12 +143,9 @@ internal static class RoomBoundaryElementProbe
             return double.PositiveInfinity;
         }
 
-        XYZ point = projection.XYZPoint;
-        return Hypot(point.X - probe.X, point.Y - probe.Y);
+        return PlanarMath.DistanceXy(projection.XYZPoint, probe);
     }
 
     private static bool IsLowerId(ElementId candidate, ElementId current) =>
         current == ElementId.InvalidElementId || ElementIdHelper.GetRaw(candidate) < ElementIdHelper.GetRaw(current);
-
-    private static double Hypot(double dx, double dy) => Math.Sqrt((dx * dx) + (dy * dy));
 }

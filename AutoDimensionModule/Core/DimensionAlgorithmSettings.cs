@@ -60,15 +60,7 @@ internal sealed class DimensionAlgorithmSettings
     public string VerticalTypeName { get; set; } = string.Empty;
 
     internal static int IndexOfName(string[] typeNames, string? savedName)
-    {
-        if (string.IsNullOrEmpty(savedName))
-        {
-            return 0;
-        }
-
-        int index = Array.IndexOf(typeNames, savedName);
-        return index < 0 ? 0 : index;
-    }
+        => string.IsNullOrEmpty(savedName) ? 0 : Math.Max(0, Array.IndexOf(typeNames, savedName));
 
     private DimensionAlgorithmSettings(List<DimStepState> steps, Dictionary<string, double> values, Dictionary<DimStep, bool> shown)
     {
@@ -99,14 +91,7 @@ internal sealed class DimensionAlgorithmSettings
 
     // Тернарник с double боксится в double: SetValue не запишет int.
     internal static object TypedValue(Type type, double value)
-    {
-        if (type == typeof(int))
-        {
-            return (int)Math.Round(value);
-        }
-
-        return value;
-    }
+        => type == typeof(int) ? (int)Math.Round(value) : (object)value;
 
     public IEnumerable<DimStepState> StepsOf(bool roomScope)
         => Steps.Where(state => DimensionSettingsCatalog.IsRoomStep(state.Step) == roomScope);

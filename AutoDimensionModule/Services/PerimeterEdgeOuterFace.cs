@@ -270,7 +270,7 @@ internal static class PerimeterEdgeOuterFace
             {
                 XYZ firstTip = a == 0 ? original[first].Start : original[first].End;
                 XYZ secondTip = b == 0 ? original[second].Start : original[second].End;
-                if (Distance2d(firstTip, secondTip) > CornerJoinTolerance)
+                if (PlanarMath.DistanceXy(firstTip, secondTip) > CornerJoinTolerance)
                 {
                     continue;
                 }
@@ -335,12 +335,5 @@ internal static class PerimeterEdgeOuterFace
 
         double count = edges.Count * 2;
         return new XYZ(sumX / count, sumY / count, 0);
-    }
-
-    private static double Distance2d(XYZ left, XYZ right)
-    {
-        double dx = left.X - right.X;
-        double dy = left.Y - right.Y;
-        return Math.Sqrt((dx * dx) + (dy * dy));
     }
 }

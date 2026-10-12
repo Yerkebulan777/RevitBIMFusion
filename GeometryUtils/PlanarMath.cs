@@ -24,6 +24,14 @@ public static class PlanarMath
         return (start - shift, end + shift);
     }
 
+    /// <summary>Расстояние между точками в плане (Z не учитывается).</summary>
+    public static double DistanceXy(XYZ left, XYZ right)
+    {
+        double dx = left.X - right.X;
+        double dy = left.Y - right.Y;
+        return Math.Sqrt((dx * dx) + (dy * dy));
+    }
+
     /// <summary>Расстояние от точки до бесконечной прямой (направление должно быть нормализовано).</summary>
     public static double DistanceToLine(XYZ point, XYZ origin, XYZ direction) => Math.Abs(CrossZ(point - origin, direction));
 

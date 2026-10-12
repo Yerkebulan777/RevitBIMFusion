@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
@@ -28,9 +29,7 @@ internal static class RoomBoundaryWallProbe
         double projectedAlong = fromStart.DotProduct(wallDirection);
         double along = Math.Max(0, Math.Min(projectedAlong, wallLength));
         XYZ closest = wall.Start + (wallDirection * along);
-        double dx = probe.Center.X - closest.X;
-        double dy = probe.Center.Y - closest.Y;
-        distance = Math.Sqrt((dx * dx) + (dy * dy));
+        distance = PlanarMath.DistanceXy(probe.Center, closest);
         return true;
     }
 }
