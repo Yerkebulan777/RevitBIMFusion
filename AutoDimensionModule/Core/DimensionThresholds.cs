@@ -20,7 +20,7 @@ internal static class DimensionThresholds
     // Толстая (несущая) стена ≥ порога: слои за ней вглубь здания не берутся ни в пакет, ни в Id стороны.
     public static double PerimeterBearingWallMinMm { get; set; } = 200.0;
 
-    public static double PerimeterOffsetMm { get; set; } = 750.0;
+    public static double PerimeterOffsetMm { get; set; } = 900.0;
     // Контур — наружная грань крайней стены ≥ порога; тоньше грань не задаёт.
     // Тот же порог — несущая для выравнивания обшивки и слияния осей.
     public static double PerimeterContourGuideMinWidthMm { get; set; } = 30.0;
