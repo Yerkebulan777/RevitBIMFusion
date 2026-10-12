@@ -49,3 +49,21 @@ internal static class BoundaryWeightExtensions
     public static BoundaryWeight Combine(this IEnumerable<BoundaryWeight> weights)
         => weights.Aggregate(Combine);
 }
+
+internal readonly record struct BoundaryWeightSelection(BoundaryWeight Weight, long HostId, string Why)
+{
+    // Один выбор для обычного пересчёта и очистки: прежний хост выигрывает равный вес, иначе меньший Id.
+    internal static BoundaryWeightSelection Choose(BoundaryWeightSelection? current, BoundaryWeightSelection candidate, long preferredHostId)
+    {
+        if (current is not { } selected)
+        {
+            return candidate;
+        }
+
+        BoundaryWeight combined = selected.Weight.Combine(candidate.Weight);
+        bool preferHost = candidate.Weight == selected.Weight
+            && (selected.HostId == 0 || candidate.HostId == preferredHostId
+                || (selected.HostId != preferredHostId && candidate.HostId < selected.HostId));
+        return combined != selected.Weight || preferHost ? candidate with { Weight = combined } : selected;
+    }
+}

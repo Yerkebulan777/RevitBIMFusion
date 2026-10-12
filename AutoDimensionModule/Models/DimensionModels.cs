@@ -101,10 +101,7 @@ internal sealed record DimLine(
     internal DimLine WithBoundaryWeight(View view)
     {
         var known = new HashSet<long>(OwnBoundaryElementIds.Select(ElementIdHelper.GetRaw));
-        bool chosen = !IsPerimeter;
-        BoundaryWeight best = Weight;
-        long host = chosen ? HostId : 0;
-        string why = chosen ? WeightWhy : string.Empty;
+        BoundaryWeightSelection? selection = IsPerimeter ? null : new(Weight, HostId, WeightWhy);
         foreach (long raw in Adopted.Keys)
         {
             if (!known.Add(raw))
@@ -113,20 +110,13 @@ internal sealed record DimLine(
             }
 
             (BoundaryWeight weight, string reason) = BoundaryWeightResolver.ResolveWithWhy(view.Document.GetElement(ElementIdHelper.Create(raw)), view);
-            BoundaryWeight combined = chosen ? best.Combine(weight) : weight;
-            if (!chosen || combined != best
-                || (weight == best && (host == 0 || raw == HostId || (host != HostId && raw < host))))
-            {
-                chosen = true;
-                best = combined;
-                host = raw;
-                why = reason;
-            }
+            var candidate = new BoundaryWeightSelection(weight, raw, reason);
+            selection = BoundaryWeightSelection.Choose(selection, candidate, HostId);
         }
 
-        return !chosen || (Weight == best && HostId == host && WeightWhy == why)
+        return selection is not { } selected || (Weight == selected.Weight && HostId == selected.HostId && WeightWhy == selected.Why)
             ? this
-            : this with { Weight = best, HostId = host, WeightWhy = why };
+            : this with { Weight = selected.Weight, HostId = selected.HostId, WeightWhy = selected.Why };
     }
 
     internal RoomLineCornerJoin.AxisSpan Span => new(Direction, ShiftNormal, AlongMin, AlongMax, PerpOffset);

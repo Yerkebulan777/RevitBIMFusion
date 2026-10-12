@@ -53,6 +53,15 @@ namespace AutoDimensionModule.Services
     internal static class BoundaryWeightResolver
     {
         public static (BoundaryWeight Weight, string Why) ResolveWithWhy(Element? element, View view)
-            => (BoundaryWeight.Invisible, "скрыт на виде");
+            => element is WeightedBoundaryElement weighted
+                ? (weighted.Weight, weighted.Why)
+                : (BoundaryWeight.Invisible, "скрыт на виде");
+    }
+
+    internal sealed class WeightedBoundaryElement(BoundaryWeight weight, string why) : Element
+    {
+        internal BoundaryWeight Weight { get; } = weight;
+
+        internal string Why { get; } = why;
     }
 }

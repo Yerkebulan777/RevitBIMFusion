@@ -37,7 +37,7 @@ internal static class RoomBoundaryFilter
         return Kept(facts, drop);
     }
 
-    // Этап 07: проход пар, затем склейка торцами. Комната одна; > KeepIdsMax — без изменений.
+    // Этап 07: проход пар, затем склейка торцами. Комната одна; > KeepIdsMax — снятие Id утеплителя.
     // ≤ MaxArea — полный проход пар (ось на проигравшем, reach, только перпендикулярные Id).
     // MaxArea < площадь ≤ KeepIdsMax — проход пар без чистки Id. Своих стен нет до дотягивания (11). Вес липкий.
     public static List<DimLine> ApplySmallRoom(
@@ -53,7 +53,20 @@ internal static class RoomBoundaryFilter
             .Max();
         if (maxM2 > DimensionThresholds.SmallRoomWinnerKeepIdsMaxAreaM2)
         {
-            return [.. lines];
+            var cleaned = new List<DimLine>(lines.Count);
+            foreach (DimLine line in lines)
+            {
+                if (line.IsPerimeter || line.Weight != BoundaryWeight.Insulation)
+                {
+                    cleaned.Add(line);
+                    continue;
+                }
+
+                DimLine withoutInsulation = WithoutInsulation(line, view);
+                cleaned.Add(withoutInsulation.WithFresh(view, references, walls.GapWalls, walls.Own));
+            }
+
+            return cleaned;
         }
 
         bool stripParallel = maxM2 <= DimensionThresholds.SmallRoomWinnerMaxAreaM2;
@@ -76,6 +89,41 @@ internal static class RoomBoundaryFilter
             own: walls.Own,
             score: references.Scored)
             .Select(line => line.WithFresh(view, references, walls.GapWalls, walls.Own))];
+    }
+
+    // В отличие от малого помещения, снятые Id должны понизить вес и не участвовать в запасном размере.
+    private static DimLine WithoutInsulation(DimLine line, View view)
+    {
+        var removed = new HashSet<long>();
+        BoundaryWeightSelection? selection = null;
+        foreach (ElementId id in line.BoundaryElementIds)
+        {
+            long raw = ElementIdHelper.GetRaw(id);
+            (BoundaryWeight weight, string reason) = BoundaryWeightResolver.ResolveWithWhy(view.Document.GetElement(id), view);
+            if (weight == BoundaryWeight.Insulation)
+            {
+                removed.Add(raw);
+                continue;
+            }
+
+            var candidate = new BoundaryWeightSelection(weight, raw, reason);
+            selection = BoundaryWeightSelection.Choose(selection, candidate, line.HostId);
+        }
+
+        BoundaryWeightSelection selected = selection ?? new(BoundaryWeight.Invisible, 0, string.Empty);
+        DimLineJournal.Note(DimLineStyles.SmallRoom, "#" + line.TraceId + " insulation "
+            + string.Join(",", removed.OrderBy(static id => id)) + " weight=" + selected.Weight);
+        return line with
+        {
+            OwnBoundaryElementIds = [.. line.OwnBoundaryElementIds.Where(id => !removed.Contains(ElementIdHelper.GetRaw(id)))],
+            Adopted = line.Adopted.Where(pair => !removed.Contains(pair.Key)).ToDictionary(static pair => pair.Key, static pair => pair.Value),
+            DimensionElementIds = [.. line.DimensionElementIds.Where(id => !removed.Contains(id))],
+            StrippedIds = [.. line.StrippedIds.Where(id => !removed.Contains(id))],
+            Weight = selected.Weight,
+            HostId = selected.HostId,
+            WeightWhy = selected.Why,
+            WeightShare = null,
+        };
     }
 
     // Проход пар: параллельные с совпадающими концами, |Δperp| ≤ SmallRoomCollinearPerpMm. Нормали любые.

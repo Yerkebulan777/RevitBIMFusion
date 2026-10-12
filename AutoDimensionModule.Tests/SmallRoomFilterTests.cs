@@ -120,9 +120,13 @@ public sealed class SmallRoomFilterTests
     public void BigRoomLeavesLinesUntouched()
     {
         DimLineJournal.Lines.Clear();
-        List<DimLine> kept = Drop(smallRoom: false, winnerYMm: 1000);
+        DimLine first = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.Auxiliary, [LoserHost], BigIsoFtSq);
+        DimLine second = Line(WinnerTrace, yMm: 1000, normalY: -1, along0: 500, along1: 3500, BoundaryWeight.Brickwork, [WinnerHost, PerpHost], BigIsoFtSq);
+        List<DimLine> kept = SmallRoom(first, second);
 
         Assert.Equal(2, kept.Count);
+        Assert.Same(first, kept[0]);
+        Assert.Same(second, kept[1]);
         Assert.DoesNotContain(DimLineJournal.Lines, static line => line.Contains("small-room", StringComparison.Ordinal));
     }
 
