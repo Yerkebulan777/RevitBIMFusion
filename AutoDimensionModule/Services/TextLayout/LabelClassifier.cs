@@ -123,7 +123,12 @@ internal static class LabelClassifier
             else if (pos == group.First || pos == group.Last - 1)
             {
                 AlongDirection outward = pos == group.First ? AlongDirection.Negative : AlongDirection.Positive;
-                roles[idx] = new LabelRole(LabelKind.LineShort, AlongDirection.Both, outward) { LineDirections = outward };
+                int neighbor = order[pos == group.First ? pos - 1 : pos + 1];
+                roles[idx] = new LabelRole(LabelKind.RowShort, AlongDirection.None, outward)
+                {
+                    LineDirections = labels[neighbor].Length >= LabelLayoutConfig.MinLineNeighborLength ? outward : AlongDirection.None,
+                    LineNeighborIndex = neighbor,
+                };
             }
             else
             {

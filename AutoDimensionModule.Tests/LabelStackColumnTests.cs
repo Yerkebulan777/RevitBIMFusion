@@ -40,9 +40,9 @@ public sealed class LabelStackColumnTests
         Assert.Equal(0, roles[1].StackGroupId);
         Assert.True(roles[2].StackGroupId > 0);
         Assert.Equal(roles[2].StackGroupId, roles[3].StackGroupId);
-        Assert.Equal(LabelKind.LineShort, roles[1].Kind);
+        Assert.Equal(LabelKind.RowShort, roles[1].Kind);
         Assert.Equal(AlongDirection.Negative, roles[1].LineDirections);
-        Assert.Equal(AlongDirection.Both, roles[1].Directions);
+        Assert.Equal(AlongDirection.None, roles[1].Directions);
         Assert.Equal(LabelKind.RowShort, roles[2].Kind);
         Assert.Equal(LabelKind.LineShort, roles[3].Kind);
         Assert.Equal(AlongDirection.Negative, roles[1].Preferred);
@@ -99,7 +99,7 @@ public sealed class LabelStackColumnTests
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate leader = Assert.IsType<LabelCandidate>(result.Placements[3]);
         Assert.Equal(0, leader.Row);
-        Assert.Equal(0, result.Placements[1]!.Row);
+        Assert.Equal(1, result.Placements[1]!.Row);
         Assert.True(result.Placements[1]!.AlongShift < 0);
         double pitch = chain[3].AlongPitch;
         LabelCandidate stacked = Assert.IsType<LabelCandidate>(result.Placements[2]);
@@ -256,7 +256,7 @@ public sealed class LabelStackColumnTests
         Assert.True(roles[0].StackGroupId > 0);
         Assert.Equal(roles[0].StackGroupId, roles[1].StackGroupId);
         Assert.Equal(0, roles[2].StackGroupId);
-        Assert.Equal(LabelKind.LineShort, roles[2].Kind);
+        Assert.Equal(LabelKind.RowShort, roles[2].Kind);
         Assert.Equal(AlongDirection.Positive, roles[2].LineDirections);
         Assert.Equal(AlongDirection.Positive, roles[2].Preferred);
 
@@ -265,7 +265,7 @@ public sealed class LabelStackColumnTests
         LabelCandidate leader = Assert.IsType<LabelCandidate>(result.Placements[0]);
         Assert.Equal(0, leader.Row);
         Assert.True(leader.AlongShift < 0);
-        Assert.Equal(0, result.Placements[2]!.Row);
+        Assert.Equal(1, result.Placements[2]!.Row);
         Assert.True(result.Placements[2]!.AlongShift > 0);
         LabelCandidate stacked = Assert.IsType<LabelCandidate>(result.Placements[1]);
         Assert.Equal(leader.AlongShift, stacked.AlongShift, 9);
@@ -337,7 +337,7 @@ public sealed class LabelStackColumnTests
         Assert.Equal(leader.Side, stacked.Side);
         Assert.True(stacked.Row > leader.Row);
         Assert.True(result.Placements[1]!.AlongShift < 0);
-        Assert.Equal(0, result.Placements[1]!.Row);
+        Assert.Equal(1, result.Placements[1]!.Row);
     }
 
     [Fact]

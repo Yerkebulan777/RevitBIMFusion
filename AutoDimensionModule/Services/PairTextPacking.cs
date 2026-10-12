@@ -110,7 +110,7 @@ internal sealed class PairTextPacking
 
         _textCount = 0;
         _stripCount = 0;
-        _halfPitch = LabelLayoutConfig.DefaultAlongPitch(metrics.Width) / 2;
+        _halfPitch = LabelLayoutConfig.DefaultAlongPitch(metrics.Height) / 2;
         if (references.Count == 0)
         {
             return;

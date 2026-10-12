@@ -33,7 +33,9 @@ internal static class LabelLayoutConfig
 
     // TEXT_DIST_TO_LINE уже в TextPosition.
     internal const double TextLineGapHeightFactor = 0.3;
-    internal const double AlongPitchWidthFactor = 0.25;
+    internal const double FirstAlongHeightFactor = 1.5;
+    internal const double AlongPitchHeightFactor = 0.5;
+    internal const double SegmentEndGapHeightFactor = 0.5;
     internal const double RowPitchHeightFactor = 1.5;
 
     // Столбик: засечки соседей ближе этой доли ширины рамки…
@@ -66,25 +68,10 @@ internal static class LabelLayoutConfig
     internal const int MaxAlongSteps = 9;
     internal const int MaxRows = 7;
 
-    internal static double DefaultAlongPitch(double proxyWidth) => proxyWidth * AlongPitchWidthFactor;
+    internal static double DefaultAlongPitch(double proxyHeight) => proxyHeight * AlongPitchHeightFactor;
 
-    internal static double AlongOffset(int step, double width, double alongPitch) =>
-        step <= 0 ? 0 : width + ((step - 1) * alongPitch);
-
-    // Сколько шагов 1…MaxAlongSteps умещается в |сдвиг| ≤ maxShift.
-    internal static int MaxStepsWithin(double maxShift, double width, double alongPitch)
-    {
-        double pitch = Math.Max(alongPitch, GeometryTolerance);
-        for (int step = 1; step <= MaxAlongSteps; step++)
-        {
-            if (AlongOffset(step, width, pitch) > maxShift + GeometryTolerance)
-            {
-                return step - 1;
-            }
-        }
-
-        return MaxAlongSteps;
-    }
+    internal static double AlongOffset(int step, double height, double alongPitch) =>
+        step <= 0 ? 0 : (height * FirstAlongHeightFactor) + ((step - 1) * alongPitch);
 
     internal static double RowOffset(int row, double rowPitch) =>
         row <= 0 ? 0 : row * rowPitch;

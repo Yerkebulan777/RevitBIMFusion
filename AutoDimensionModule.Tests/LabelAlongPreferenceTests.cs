@@ -42,8 +42,8 @@ public sealed class LabelAlongPreferenceTests
         Assert.Equal(0, result.UnresolvedCount);
         Assert.True(result.Placements[1]!.AlongShift < 0);
         Assert.True(result.Placements[2]!.AlongShift > 0);
-        Assert.Equal(0, result.Placements[1]!.Row);
-        Assert.Equal(0, result.Placements[2]!.Row);
+        Assert.Equal(1, result.Placements[1]!.Row);
+        Assert.Equal(1, result.Placements[2]!.Row);
     }
 
     // Одинаковые CharCount ≥ 3 между длинными — половины: концы группы к соседним Fit.
@@ -150,8 +150,8 @@ public sealed class LabelAlongPreferenceTests
     {
         LabelCandidate lone = RunLone(new XyBox(7.5, 0.4, 8.5, 0.6), new XyBox(12, 0.4, 13, 0.6));
         Assert.Equal(0, lone.Row);
-        Assert.Equal(3, lone.Step);
-        Assert.True(lone.AlongShift < 0);
+        Assert.Equal(7, lone.Step);
+        Assert.Equal(-4.5, lone.AlongShift, 9);
     }
 
     [Theory]
@@ -253,9 +253,9 @@ public sealed class LabelAlongPreferenceTests
             Label(3, 3, 11.8, 0.8) with { CharCount = 3 },
         ];
         LabelRole[] roles = LabelClassifier.Classify(chain);
-        Assert.Equal(LabelKind.LineShort, roles[1].Kind);
+        Assert.Equal(LabelKind.RowShort, roles[1].Kind);
         Assert.Equal(AlongDirection.Negative, roles[1].LineDirections);
-        Assert.Equal(AlongDirection.Both, roles[1].Directions);
+        Assert.Equal(AlongDirection.None, roles[1].Directions);
         Assert.Equal(AlongDirection.Negative, roles[1].AlongPreference);
         Assert.Equal(AlongDirection.Positive, roles[2].AlongPreference);
         Assert.True(roles[3].StackGroupId > 0);
@@ -266,7 +266,7 @@ public sealed class LabelAlongPreferenceTests
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate leader = result.Placements[3]!;
         Assert.Equal(0, leader.Row);
-        Assert.Equal(0, result.Placements[1]!.Row);
+        Assert.Equal(1, result.Placements[1]!.Row);
         Assert.True(result.Placements[1]!.AlongShift < 0);
         LabelCandidate stacked = result.Placements[2]!;
         Assert.Equal(leader.Side, stacked.Side);

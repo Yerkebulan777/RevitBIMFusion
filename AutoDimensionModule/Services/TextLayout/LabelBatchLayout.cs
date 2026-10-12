@@ -324,6 +324,19 @@ internal static class LabelBatchLayout
     private static bool TryAccept(Batch batch, int i, LabelCandidate candidate, PlanXyIndex placed, List<XyBox> rejected)
     {
         LabelTrace trace = batch.Traces[i];
+        LabelRole role = batch.Roles[i];
+        if (candidate.Row == 0 && role.LineNeighborIndex >= 0 && batch.Placements[role.LineNeighborIndex] is { } neighbor)
+        {
+            double direction = role.LineDirections == AlongDirection.Positive ? 1 : -1;
+            double gap = (neighbor.Frame.Center - candidate.Frame.Center).Dot(batch.Labels[i].Along) * direction;
+            // WHY: свободная рамка за длинным соседом всё равно перепрыгивает через его размер.
+            if (gap + LabelLayoutConfig.GeometryTolerance < candidate.Frame.HalfWidth + neighbor.Frame.HalfWidth)
+            {
+                trace.Reject(candidate, role.LineNeighborIndex);
+                return false;
+            }
+        }
+
         if (!IsObstacleClear(batch, i, candidate))
         {
             if (rejected.Count < 8)

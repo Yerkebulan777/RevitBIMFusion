@@ -62,7 +62,7 @@ public sealed class LabelSlotSidePreferenceTests
         Assert.True(roles[0].StackGroupId > 0);
         Assert.Equal(roles[0].StackGroupId, roles[1].StackGroupId);
         Assert.Equal(AlongDirection.Positive, roles[2].AlongPreference);
-        Assert.Equal(LabelKind.LineShort, roles[2].Kind);
+        Assert.Equal(LabelKind.RowShort, roles[2].Kind);
         Assert.Equal(0, roles[2].StackGroupId);
     }
 

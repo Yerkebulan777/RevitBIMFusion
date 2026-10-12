@@ -10,22 +10,73 @@ public sealed class LabelPlacementProbeTests
     [InlineData(3, 0.5)]
     [InlineData(3, 2)]
     [InlineData(6, 1)]
-    public void EveryMovedCandidateUsesFullWidthThenQuarterWidthPitch(double width, double height)
+    public void EveryMovedCandidateStartsAtOneAndHalfHeightThenHalfHeightPitch(double width, double height)
     {
-        var label = Label() with { Width = width, Height = height };
-        Assert.Equal(width * LabelLayoutConfig.AlongPitchWidthFactor, label.AlongPitch, 9);
-        foreach (LabelKind kind in new[] { LabelKind.RowShort, LabelKind.LineShort })
+        var label = Label() with { Width = width, Height = height, Length = 4 * (width + height) };
+        Assert.Equal(0.5 * height, label.AlongPitch, 9);
+        foreach (LabelKind kind in new[] { LabelKind.Fit, LabelKind.RowShort, LabelKind.LineShort })
         {
             IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, new LabelRole(kind, AlongDirection.Both));
             Assert.All(
                 candidates.Where(candidate => candidate.Step > 0),
                 candidate => Assert.Equal(
-                    LabelLayoutConfig.AlongOffset(candidate.Step, label.Width, label.AlongPitch),
+                    (1.5 * height) + ((candidate.Step - 1) * height * 0.5),
                     Math.Abs(candidate.AlongShift),
                     9));
-            Assert.Contains(candidates, candidate => candidate.AlongShift == -label.Width);
-            Assert.Contains(candidates, candidate => candidate.AlongShift == label.Width);
+            Assert.Contains(candidates, candidate => candidate.AlongShift == -1.5 * height);
+            Assert.Contains(candidates, candidate => candidate.AlongShift == 1.5 * height);
         }
+    }
+
+    [Theory]
+    [InlineData(3, 3, 1, 0)]
+    [InlineData(10, 3, 1, 4)]
+    [InlineData(10, 3, 0.5, 9)]
+    [InlineData(3, 3, 2, 0)]
+    [InlineData(40, 3, 1, 9)]
+    [InlineData(7, 3, 1, 1)]
+    [InlineData(6.999, 3, 1, 0)]
+    [InlineData(10, 6, 1, 1)]
+    public void FitSearchLimitUsesHeightBasedFirstShift(double length, double width, double height, int expectedMaxStep)
+    {
+        var label = Label() with { Length = length, Width = width, Height = height };
+        IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, new LabelRole(LabelKind.Fit, AlongDirection.None));
+        Assert.Equal(expectedMaxStep, candidates.Max(candidate => candidate.Step));
+        Assert.Equal(1 + (2 * expectedMaxStep), candidates.Count);
+        Assert.All(candidates.Where(candidate => candidate.Step > 0), candidate =>
+            Assert.True(Math.Abs(candidate.AlongShift) + (width / 2) + (0.5 * height) <= (length / 2) + 1e-9));
+        Assert.Equal(label.DefaultPosition, Assert.Single(candidates, candidate => candidate.Step == 0).Position);
+    }
+
+    [Theory]
+    [InlineData(0, 2)]
+    [InlineData(90, -2)]
+    [InlineData(37, 5)]
+    [InlineData(37, -5)]
+    public void ShiftedFitFramesKeepHalfHeightFromBothSegmentEnds(double angleDegrees, double initialAlong)
+    {
+        double radians = angleDegrees * Math.PI / 180;
+        var along = new LabelPoint(Math.Cos(radians), Math.Sin(radians));
+        var origin = new LabelPoint(10, 20);
+        var label = Label() with
+        {
+            Length = 10,
+            Origin = origin,
+            Along = along,
+            Normal = along.Perp,
+            DefaultPosition = origin + (along * initialAlong) + along.Perp,
+        };
+        IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, new LabelRole(LabelKind.Fit, AlongDirection.None));
+        LabelCandidate[] moved = [.. candidates.Where(candidate => candidate.Step > 0)];
+        Assert.NotEmpty(moved);
+        Assert.All(moved, candidate =>
+        {
+            double centerAlong = (candidate.Frame.Center - origin).Dot(along);
+            double nearEndGap = (label.Length / 2) - Math.Abs(centerAlong) - candidate.Frame.HalfWidth;
+            Assert.True(nearEndGap >= (0.5 * label.Height) - 1e-9);
+            Assert.Equal(0, candidate.Row);
+        });
+        Assert.Equal(label.DefaultPosition, Assert.Single(candidates, candidate => candidate.Step == 0).Position);
     }
 
     [Fact]

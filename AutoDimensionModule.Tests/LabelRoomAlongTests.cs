@@ -100,28 +100,28 @@ public sealed class LabelRoomAlongTests
         Assert.Equal(AlongDirection.Negative, roles[1].AlongPreference);
         Assert.Equal(AlongDirection.Positive, roles[2].AlongPreference);
         Assert.Equal(AlongDirection.Positive, roles[3].AlongPreference);
-        Assert.Equal(LabelKind.LineShort, roles[1].Kind);
+        Assert.Equal(LabelKind.RowShort, roles[1].Kind);
         Assert.Equal(LabelKind.RowShort, roles[2].Kind);
         Assert.Equal(0, roles[1].StackGroupId);
         Assert.True(roles[2].StackGroupId > 0);
         Assert.Equal(roles[2].StackGroupId, roles[3].StackGroupId);
     }
 
-    // Стена шире MaxLineSteps=2; с RoomAlong на линии хватает RaisedAlongSteps — без ряда.
+    // Широкую стену обходит расширенный поиск RoomAlong на линии — без перехода в ряд.
     [Fact]
     public void RoomAlongEdgeClearsWallOnTheLineTowardRoom()
     {
         LayoutLabel left = Short(0, 0, -0.35) with
         {
             RoomAlong = AlongDirection.Negative,
-            StaysInRoom = point => point.X < -6,
+            StaysInRoom = point => point.X < -4.5,
         };
         LayoutLabel right = Short(1, 1, 0.35) with
         {
             RoomAlong = AlongDirection.Positive,
-            StaysInRoom = point => point.X > 6,
+            StaysInRoom = point => point.X > 4.5,
         };
-        var wall = LabelQuad.FromBox(new XyBox(-5, -0.6, 5, 0.6));
+        var wall = LabelQuad.FromBox(new XyBox(-3.5, -0.6, 3.5, 0.6));
         LabelLayoutResult result = LabelBatchLayout.Run([left, right], [[wall], [wall]]);
         Assert.Equal(0, result.UnresolvedCount);
         Assert.Equal(0, result.Placements[0]!.Row);

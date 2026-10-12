@@ -46,7 +46,7 @@ internal readonly record struct LabelQuad(LabelPoint Center, LabelPoint Axis, do
     private double Radius(LabelPoint axis) => (HalfWidth * Math.Abs(Axis.Dot(axis))) + (HalfHeight * Math.Abs(Up.Dot(axis)));
 }
 
-// Fit — на линии в пределах сегмента. LineShort — сперва на линии. RowShort — сразу ряды.
+// Fit — на линии в пределах сегмента. LineShort — сперва на линии. RowShort — ряды, затем разрешённая линия.
 internal enum LabelKind
 {
     Fit,
@@ -66,6 +66,8 @@ internal enum AlongDirection
 internal readonly record struct LabelRole(LabelKind Kind, AlongDirection Directions, AlongDirection Preferred = AlongDirection.None, int StackGroupId = 0)
 {
     internal AlongDirection LineDirections { get; init; } = Directions;
+
+    internal int LineNeighborIndex { get; init; } = -1;
 
     internal AlongDirection AlongPreference => Preferred == AlongDirection.None ? Directions : Preferred;
 
@@ -93,11 +95,15 @@ internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Len
     internal double AlongPitchOverride { get; init; }
 
     internal double RowPitch => RowPitchOverride > 0 ? RowPitchOverride : LabelLayoutConfig.DefaultRowPitch(Height);
-    internal double AlongPitch => AlongPitchOverride > 0 ? AlongPitchOverride : LabelLayoutConfig.DefaultAlongPitch(Width);
+    internal double AlongPitch => AlongPitchOverride > 0 ? AlongPitchOverride : LabelLayoutConfig.DefaultAlongPitch(Height);
 }
 
 internal sealed record LabelCandidate(LabelPoint Position, LabelQuad Frame, LabelPoint Origin, LabelPoint Elbow, LabelPoint End, bool HasLeader, double AlongShift, int Row, int Step = 0, int Side = 1, string TextKey = "", string CandidateKey = "", double DistanceFromDefault = 0, int AgainstPreferred = 0, int OutOfRoom = 0)
 {
+    internal bool IsLineFallback { get; init; }
+
+    internal bool IsPrimaryLine { get; init; }
+
     internal XyBox Box => Frame.Bounds;
     internal XyBox Envelope => HasLeader
         ? Box.Union(XyBox.FromCorners(Origin.X, Origin.Y, Elbow.X, Elbow.Y)).Union(XyBox.FromCorners(Elbow.X, Elbow.Y, End.X, End.Y))

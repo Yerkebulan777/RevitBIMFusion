@@ -8,8 +8,8 @@ public sealed class LabelRaisedStepTests
 {
     // Линия и штатная рамка заняты; в ряду 1 столбы закрывают шаги ближе нужного (своя; при дальнем — и обратная).
     [Theory]
-    [InlineData(3.3, 3.7, 4, 5.25, false)]
-    [InlineData(1.9, 6.2, 8, 8.25, true)]
+    [InlineData(1.8, 2.2, 6, 4, false)]
+    [InlineData(0.4, 3.2, 8, 5, true)]
     public void BlockedNearRaisedStepsUseTheNextFree(double postInner, double postOuter, int step, double shift, bool blockOpposite)
     {
         var origin = new LabelPoint(0, 0);
@@ -49,8 +49,13 @@ public sealed class LabelRaisedStepTests
             new(-0.1, 0.4, 0.1, 0.6),
             new(-20, 0.1, -1.6, 0.2),
             new(1.6, 0.1, 20, 0.2),
-            new(-20, 1.1, 7.5, 20),
+            new(-20, 1.1, 3.7, 20),
         ];
+
+        var role = new LabelRole(LabelKind.LineShort, AlongDirection.Both);
+        IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, role);
+        LabelCandidate farOwn = Assert.Single(candidates, candidate => candidate.Row == 1 && candidate.Side == 1 && candidate.Step == 9 && candidate.AlongShift > 0);
+        Assert.All(obstacles, obstacle => Assert.False(farOwn.Box.Intersects(obstacle)));
 
         LabelLayoutResult result = LabelBatchLayout.Run([label], [[.. obstacles.Select(LabelQuad.FromBox)]]);
         Assert.Equal(0, result.UnresolvedCount);
@@ -73,7 +78,7 @@ public sealed class LabelRaisedStepTests
 
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, role);
 
-        foreach (double shift in new[] { 6.0, 9.0 })
+        foreach (double shift in new[] { 1.5, 5.5 })
         {
             Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == -shift);
             Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == shift);

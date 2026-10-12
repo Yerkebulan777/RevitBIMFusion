@@ -145,27 +145,27 @@ public sealed class LabelLayoutMetricsTests
     [InlineData(50, 2.5)]
     [InlineData(100, 2.5)]
     [InlineData(100, 5)]
-    public void DefaultPitchesAreQuarterWidthAlongAndOneAndHalfHeightAcross(int viewScale, double textSizeMm)
+    public void DefaultPitchesAreHalfHeightAlongAndOneAndHalfHeightAcross(int viewScale, double textSizeMm)
     {
         double glyphHeight = UnitManager.MmToFoot(textSizeMm * viewScale);
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight);
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), metrics.Width, metrics.Height, metrics.BottomOffset);
-        Assert.Equal(LabelLayoutConfig.AlongPitchWidthFactor * metrics.Width, label.AlongPitch, 9);
+        Assert.Equal(0.5 * metrics.Height, label.AlongPitch, 9);
         Assert.Equal(1.5 * metrics.Height, label.RowPitch, 9);
         var terminalRole = new LabelRole(LabelKind.LineShort, AlongDirection.Positive);
         IReadOnlyList<LabelCandidate> terminals = LabelCandidates.Build(label, terminalRole);
         LabelCandidate staff = Assert.Single(terminals, candidate => candidate.Row == 0 && candidate.Step == 1);
         LabelCandidate raised = Assert.Single(terminals, candidate => candidate.Row == 1 && candidate.Step == 1 && candidate.Side > 0);
         LabelCandidate raisedNext = Assert.Single(terminals, candidate => candidate.Row == 2 && candidate.Step == 1 && candidate.Side > 0);
-        Assert.Equal(metrics.Width, staff.Position.X, 9);
-        Assert.Equal(metrics.Width, raised.Position.X, 9);
+        Assert.Equal(1.5 * metrics.Height, staff.Position.X, 9);
+        Assert.Equal(1.5 * metrics.Height, raised.Position.X, 9);
         Assert.Equal(label.RowPitch, raised.Position.Y, 9);
         Assert.Equal(LabelLayoutConfig.RowOffset(2, label.RowPitch), raisedNext.Position.Y, 9);
 
         var innerRole = new LabelRole(LabelKind.RowShort, AlongDirection.None);
         IReadOnlyList<LabelCandidate> inners = LabelCandidates.Build(label, innerRole);
         LabelCandidate shifted = Assert.Single(inners, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 1 && candidate.AlongShift > 0);
-        Assert.Equal(metrics.Width, shifted.Position.X, 9);
+        Assert.Equal(1.5 * metrics.Height, shifted.Position.X, 9);
     }
 }

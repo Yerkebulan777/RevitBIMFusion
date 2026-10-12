@@ -36,7 +36,7 @@ public sealed class LabelRoomStayTests
     public void RoomIsCheckedAtTheTextFrameCenter()
     {
         LayoutLabel label = Short(0) with { StaysInRoom = point => point.Y > 1.8 && point.Y < 2.2 };
-        LabelLayoutResult result = Run([label]);
+        LabelLayoutResult result = RunWithBlockedLine(label);
         Assert.Equal(0, result.UnresolvedCount);
         Assert.Equal(0, result.Placements[0]!.OutOfRoom);
         Assert.Equal(1, result.Placements[0]!.Row);
@@ -47,7 +47,7 @@ public sealed class LabelRoomStayTests
     public void OppositeSideInsideBeatsSameSideOutside()
     {
         LayoutLabel label = Short(0) with { StaysInRoom = point => point.Y < 0 && Math.Abs(point.X) <= 4 };
-        LabelLayoutResult result = Run([label]);
+        LabelLayoutResult result = RunWithBlockedLine(label);
         Assert.Equal(0, result.UnresolvedCount);
         Assert.Equal(-1, result.Placements[0]!.Side);
         Assert.Equal(0, result.Placements[0]!.OutOfRoom);
@@ -78,6 +78,13 @@ public sealed class LabelRoomStayTests
 
     private static LayoutLabel Short(int id) =>
         new(id, 0, 0, 0.7, new LabelPoint(0, 0), new LabelPoint(0, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: $"s{id}");
+
+    private static LabelLayoutResult RunWithBlockedLine(LayoutLabel label)
+    {
+        LabelRole role = LabelClassifier.Classify([label])[0];
+        LabelQuad[] blocked = [.. LabelCandidates.Build(label, role).Where(candidate => candidate.Row == 0).Select(candidate => candidate.Frame)];
+        return LabelBatchLayout.Run([label], [blocked]);
+    }
 
     private static LayoutLabel Chain(int id, int sequence, double x, double length) =>
         new(id, 0, sequence, length, new LabelPoint(x, 0), new LabelPoint(x, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "c", CharCount: 3);

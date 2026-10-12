@@ -27,7 +27,7 @@ public sealed class LabelInteriorShortTests
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[1]);
         Assert.Equal(1, chosen.Row);
         Assert.Equal(1, chosen.Step);
-        Assert.Equal(305, Math.Abs(UnitManager.FootToMm(chosen.AlongShift)), 6);
+        Assert.Equal(352.5, Math.Abs(UnitManager.FootToMm(chosen.AlongShift)), 6);
         AssertClear(result);
     }
 
@@ -84,7 +84,7 @@ public sealed class LabelInteriorShortTests
 
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[1]);
         Assert.Equal(0, chosen.Row);
-        Assert.Equal(4, chosen.Step);
+        Assert.Equal(3, chosen.Step);
         Assert.True(chosen.AlongShift < 0);
     }
 
@@ -94,7 +94,7 @@ public sealed class LabelInteriorShortTests
         LayoutLabel[] chain = Chain(4000, 3000);
         LayoutLabel middle = chain[1];
         XyBox staff = LabelCandidates.Default(middle).Box;
-        var blocked = new XyBox(-3.5 * middle.Width, staff.MinY, -0.5 * middle.Width, staff.MaxY);
+        var blocked = new XyBox(-7 * middle.Width, staff.MinY, -0.5 * middle.Width, staff.MaxY);
         IReadOnlyList<LabelQuad> empty = [];
 
         LabelLayoutResult result = LabelBatchLayout.Run(chain, [empty, [LabelQuad.FromBox(blocked)], empty]);
@@ -113,7 +113,7 @@ public sealed class LabelInteriorShortTests
         LayoutLabel[] chain = largerOnRight ? Chain(3000, 4000) : Chain(4000, 3000);
         double direction = largerOnRight ? 1 : -1;
         double nearX = UnitManager.MmToFoot(150);
-        double farX = UnitManager.MmToFoot(1100);
+        double farX = UnitManager.MmToFoot(1700);
         double bottomY = UnitManager.MmToFoot(-100);
         double topY = UnitManager.MmToFoot(3000);
         double lineTopY = UnitManager.MmToFoot(200);
@@ -135,7 +135,7 @@ public sealed class LabelInteriorShortTests
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[1]);
         Assert.Equal(1, chosen.Row);
         Assert.Equal(1, chosen.Side);
-        Assert.Equal(-direction * 305, UnitManager.FootToMm(chosen.AlongShift), 6);
+        Assert.Equal(-direction * 352.5, UnitManager.FootToMm(chosen.AlongShift), 6);
         Assert.All(obstacles, obstacle => Assert.False(obstacle.Intersects(chosen.Frame)));
         AssertClear(result);
     }

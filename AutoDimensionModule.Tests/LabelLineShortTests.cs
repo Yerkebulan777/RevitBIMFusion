@@ -48,15 +48,53 @@ public sealed class LabelLineShortTests
         Assert.True(result.Placements[1]!.AlongShift > 0);
     }
 
-    [Fact]
-    public void ChainEndRaisesInsideTheRoomBeforeLeavingItAlong()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void ChainEndUsesTheFreeLineBeforeAnInsideRoomRow(bool mirrored, bool inGroup)
     {
-        // Центр рамки на линии — y = 0,5 (снаружи), в ряду 1 — y = 2 (внутри).
-        LayoutLabel end = Short(1, 0.7, 1) with { StaysInRoom = point => point.X > 0.7 && point.Y > 1 };
-        LabelLayoutResult result = Run([Short(0, 0, 0), end]);
+        LayoutLabel[] chain = EndChain(mirrored, inGroup);
+        int endIndex = mirrored ? chain.Length - 1 : 0;
+        chain[endIndex] = chain[endIndex] with { StaysInRoom = point => point.Y > 1 };
+        LabelRole role = LabelClassifier.Classify(chain)[endIndex];
+        LabelCandidate[] pool = [.. LabelCandidates.Build(chain[endIndex], role)];
+        LabelCandidate line = pool.First(candidate => candidate.Row == 0);
+        LabelCandidate row = pool.First(candidate => candidate.Row > 0 && candidate.OutOfRoom == 0);
+        Assert.True(LabelCandidates.ComparePreference(line, row) < 0);
+
+        LabelLayoutResult result = Run(chain);
+
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.True(result.Placements[1]!.Row >= 1);
-        Assert.Equal(0, result.Placements[1]!.OutOfRoom);
+        LabelCandidate end = Assert.IsType<LabelCandidate>(result.Placements[endIndex]);
+        Assert.Equal(0, end.Row);
+        Assert.Equal(1, end.OutOfRoom);
+        Assert.Equal(mirrored, end.AlongShift > 0);
+        AssertClear(result);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void ChainEndUsesRowsOnlyAfterAllLineSlotsAreBlocked(bool mirrored, bool inGroup)
+    {
+        LayoutLabel[] chain = EndChain(mirrored, inGroup);
+        int endIndex = mirrored ? chain.Length - 1 : 0;
+        chain[endIndex] = chain[endIndex] with { StaysInRoom = point => point.Y > 1 };
+        LabelRole role = LabelClassifier.Classify(chain)[endIndex];
+        IReadOnlyList<LabelQuad>[] obstacles = [.. chain.Select(_ => (IReadOnlyList<LabelQuad>)Array.Empty<LabelQuad>())];
+        obstacles[endIndex] = [.. LabelCandidates.Build(chain[endIndex], role).Where(candidate => candidate.Row == 0).Select(candidate => candidate.Frame)];
+
+        LabelLayoutResult result = LabelBatchLayout.Run(chain, obstacles);
+
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelCandidate end = Assert.IsType<LabelCandidate>(result.Placements[endIndex]);
+        Assert.True(end.Row > 0);
+        Assert.Equal(0, end.OutOfRoom);
+        AssertClear(result);
     }
 
     // Центр края вне помещения (RoomAlong): помещение его не держит — линия наружу.
@@ -133,6 +171,23 @@ public sealed class LabelLineShortTests
     private static List<LabelCandidate> OnLine(IReadOnlyList<LabelCandidate> candidates) => [.. candidates.Where(candidate => candidate.Row == 0)];
 
     private static IReadOnlyList<LabelCandidate> Build(LayoutLabel label) => LabelCandidates.Build(label, LabelClassifier.Classify([label])[0]);
+
+    private static LayoutLabel[] EndChain(bool mirrored, bool inGroup)
+    {
+        LayoutLabel fit = Short(2, 10, inGroup ? 2 : 1) with { Length = 10 };
+        LayoutLabel[] chain = inGroup ? [Short(0, 0, 0), Short(1, 0.7, 1), fit] : [Short(0, 0, 0), fit];
+        if (mirrored)
+        {
+            chain = [.. Enumerable.Reverse(chain).Select((label, sequence) => label with
+            {
+                Sequence = sequence,
+                Origin = new LabelPoint(-label.Origin.X, label.Origin.Y),
+                DefaultPosition = new LabelPoint(-label.DefaultPosition.X, label.DefaultPosition.Y),
+            })];
+        }
+
+        return chain;
+    }
 
     private static LayoutLabel Short(int id, double x, int sequence = 0) =>
         new(id, 0, sequence, 0.7, new LabelPoint(x, 0), new LabelPoint(x, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
