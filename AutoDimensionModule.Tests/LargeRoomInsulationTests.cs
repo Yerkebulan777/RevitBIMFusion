@@ -77,6 +77,38 @@ public sealed class LargeRoomInsulationTests
         Assert.NotNull(cleaned.Score);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void CleanupPreservesGridIdsWithoutUsingTheirWeight(bool ownGrid, bool keepWall)
+    {
+        View view = WeightedView();
+        var gridId = new ElementId(41);
+        view.Document.Elements[gridId] = new Grid();
+        view.Document.Elements[new ElementId(3)] = new WeightedBoundaryElement(BoundaryWeight.RoomHole, "отверстие");
+        DimLine line = RoomLine(10) with
+        {
+            OwnBoundaryElementIds = ownGrid ? [new ElementId(1), gridId] : [new ElementId(1)],
+            Adopted = ownGrid ? new Dictionary<long, string>() : new Dictionary<long, string> { [41] = "reach" },
+            DimensionElementIds = [1, 41],
+        };
+        if (keepWall)
+        {
+            line = line.WithAdopted([new ElementId(3)], "probe");
+        }
+
+        DimLine cleaned = Apply(line, view);
+
+        Assert.Contains(gridId, cleaned.BoundaryElementIds);
+        Assert.Contains(41L, cleaned.DimensionElementIds);
+        Assert.DoesNotContain(new ElementId(1), cleaned.BoundaryElementIds);
+        Assert.Equal(keepWall ? BoundaryWeight.RoomHole : BoundaryWeight.Invisible, cleaned.Weight);
+        Assert.Equal(keepWall ? 3L : 0L, cleaned.HostId);
+        Assert.Equal(keepWall ? "отверстие" : string.Empty, cleaned.WeightWhy);
+    }
+
     [Fact]
     public void DoesNotCleanAtNineSquareMeters()
     {
@@ -125,7 +157,7 @@ public sealed class LargeRoomInsulationTests
     public void CleanupKeepsPreviousHostAtEqualWeight(bool reverseIds)
     {
         View view = WeightedView();
-        view.Document.Elements[5] = new WeightedBoundaryElement(BoundaryWeight.Brickwork, "кладка 5");
+        view.Document.Elements[new ElementId(5)] = new WeightedBoundaryElement(BoundaryWeight.Brickwork, "кладка 5");
         long[] ids = reverseIds ? [5, 3, 1] : [1, 3, 5];
         DimLine line = RoomLine(10) with
         {
@@ -146,7 +178,7 @@ public sealed class LargeRoomInsulationTests
     public void CleanupChoosesLowestHostWhenPreviousHostIsRemoved(bool reverseIds)
     {
         View view = WeightedView();
-        view.Document.Elements[5] = new WeightedBoundaryElement(BoundaryWeight.Brickwork, "кладка 5");
+        view.Document.Elements[new ElementId(5)] = new WeightedBoundaryElement(BoundaryWeight.Brickwork, "кладка 5");
         long[] ids = reverseIds ? [5, 3, 1] : [1, 3, 5];
         DimLine line = RoomLine(10) with { OwnBoundaryElementIds = [.. ids.Select(static id => new ElementId(id))] };
 
@@ -165,7 +197,7 @@ public sealed class LargeRoomInsulationTests
     public void OrdinaryReweightUsesSameHostTieBreak(bool reverseIds, long previousHost, long expectedHost)
     {
         View view = WeightedView();
-        view.Document.Elements[5] = new WeightedBoundaryElement(BoundaryWeight.Brickwork, "кладка 5");
+        view.Document.Elements[new ElementId(5)] = new WeightedBoundaryElement(BoundaryWeight.Brickwork, "кладка 5");
         long[] ids = reverseIds ? [5, 3] : [3, 5];
         DimLine line = RoomLine(10) with
         {
@@ -216,10 +248,10 @@ public sealed class LargeRoomInsulationTests
     private static View WeightedView()
     {
         var view = new View();
-        view.Document.Elements[1] = new WeightedBoundaryElement(BoundaryWeight.Insulation, "прослойка");
-        view.Document.Elements[2] = new WeightedBoundaryElement(BoundaryWeight.Insulation, "толщина");
-        view.Document.Elements[3] = new WeightedBoundaryElement(BoundaryWeight.Brickwork, "кладка");
-        view.Document.Elements[4] = new WeightedBoundaryElement(BoundaryWeight.Auxiliary, "бетон");
+        view.Document.Elements[new ElementId(1)] = new WeightedBoundaryElement(BoundaryWeight.Insulation, "прослойка");
+        view.Document.Elements[new ElementId(2)] = new WeightedBoundaryElement(BoundaryWeight.Insulation, "толщина");
+        view.Document.Elements[new ElementId(3)] = new WeightedBoundaryElement(BoundaryWeight.Brickwork, "кладка");
+        view.Document.Elements[new ElementId(4)] = new WeightedBoundaryElement(BoundaryWeight.Auxiliary, "бетон");
         return view;
     }
 

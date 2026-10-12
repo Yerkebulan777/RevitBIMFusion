@@ -101,6 +101,7 @@ internal sealed record DimLine(
             .Where(static id => id != ElementId.InvalidElementId)];
 
     // Свои Id не переразрешаются. Комната начинает со своего веса, периметр — только с Id.
+    // Grid нужен размеру, но веса не имеет и хостом веса не становится.
     // При равенстве остаётся прежний HostId, иначе меньший Id.
     internal DimLine WithBoundaryWeight(View view)
     {
@@ -113,7 +114,13 @@ internal sealed record DimLine(
                 continue;
             }
 
-            (BoundaryWeight weight, string reason) = BoundaryWeightResolver.ResolveWithWhy(view.Document.GetElement(ElementIdHelper.Create(raw)), view);
+            Element? element = view.Document.GetElement(ElementIdHelper.Create(raw));
+            if (element is Grid)
+            {
+                continue;
+            }
+
+            (BoundaryWeight weight, string reason) = BoundaryWeightResolver.ResolveWithWhy(element, view);
             var candidate = new BoundaryWeightSelection(weight, raw, reason);
             selection = BoundaryWeightSelection.Choose(selection, candidate, HostId);
         }

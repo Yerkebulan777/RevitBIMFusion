@@ -99,7 +99,13 @@ internal static class RoomBoundaryFilter
         foreach (ElementId id in line.BoundaryElementIds)
         {
             long raw = ElementIdHelper.GetRaw(id);
-            (BoundaryWeight weight, string reason) = BoundaryWeightResolver.ResolveWithWhy(view.Document.GetElement(id), view);
+            Element? element = view.Document.GetElement(id);
+            if (element is Grid)
+            {
+                continue;
+            }
+
+            (BoundaryWeight weight, string reason) = BoundaryWeightResolver.ResolveWithWhy(element, view);
             if (weight == BoundaryWeight.Insulation)
             {
                 removed.Add(raw);
