@@ -77,7 +77,8 @@ public class PairPackingMergeTests
         Assert.Equal(2, mergedLine.Rooms.Count);
         Assert.Contains(DimLineJournal.Lines, text => text.Contains(" t1 f1)"));
     }
-    // Склейка 09 меряется полностью: параллельные стены PerpendicularOnly сняты до счёта, а не только после этапа.
+
+    // Склейка 09 меряется полностью: параллельные стены PerpendicularOnly сняты внутри этапа (Fresh), а не только Settle после него. Порядок внутри Fresh — DimLineContextTests.
     [Fact]
     public void LongMergeScoresMergedLineAfterParallelStrip()
     {

@@ -137,6 +137,7 @@ public static class PlanDimensionCoordinator
             string[] faces = [.. selected.Faces
                 .Select(face => face.Reference.ConvertToStableRepresentation(view.Document))
                 .Distinct()];
+            // Счёт гарантирует выход RoomBoundaryPipeline (DimLineContext.EnsureScored).
             double score = line.Score!.Value.Total;
             candidates[i] = new DuplicateLineFilter.Candidate(ids, faces, score, line.TraceId);
         }

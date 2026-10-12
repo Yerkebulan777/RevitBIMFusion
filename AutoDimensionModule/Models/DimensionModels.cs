@@ -259,7 +259,6 @@ internal sealed record DimLine(
         return this with { Score = score };
     }
 
-
     // Без повторов по Id. Первое вхождение остаётся: у склейки — рама, у победителя — его прежний список.
     internal static List<RoomRef> UnionRooms(DimLine left, DimLine right)
     {

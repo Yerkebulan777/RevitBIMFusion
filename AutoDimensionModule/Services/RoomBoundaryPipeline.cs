@@ -20,7 +20,6 @@ internal static class RoomBoundaryPipeline
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
         DimStepState[] roomSteps = [.. settings.StepsOf(roomScope: true)];
         List<RoomHoleGridReach.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);
-        // Свои стены склейки и выбора победителя — любая стена вида. Витража в wallAxes нет; у толстых он с полутолщиной 0.
         var context = new DimLineContext(view, references, wallAxes, thickWalls);
         List<RoomHoleGridReach.Axis> grids = RoomHoleTargetCollector.CollectGridAxes(view, hosts.CutElevation);
         (List<DimLine> lines, List<DimLine> perimeter) = DimensionRunProfile.Time(

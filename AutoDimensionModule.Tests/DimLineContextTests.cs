@@ -27,7 +27,7 @@ public class DimLineContextTests
         Assert.True(context.ById.Contains(ThickHost));
     }
 
-    // Снятие параллельной стены идёт до счёта: Fresh видит те же Id, что Settle, и пишет счёт.
+    // Снятие параллельной стены идёт до замеров: своих параллельных у линии уже нет (OwnWallMeanMm null, иначе ~500 мм).
     [Fact]
     public void FreshStripsParallelWallBeforeScore()
     {
@@ -41,6 +41,7 @@ public class DimLineContextTests
         Assert.Null(settled.Score);
         Assert.Equal([PerpHost], Ids(fresh));
         Assert.Contains(ParallelHost, fresh.StrippedIds);
+        Assert.Null(fresh.OwnWallMeanMm);
         Assert.NotNull(fresh.Score);
     }
 

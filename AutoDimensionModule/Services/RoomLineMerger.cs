@@ -54,7 +54,6 @@ internal static class RoomLineMerger
             scoreInvisible: false);
 
     // 10: продолжение, вложение и слияние. Зазор и счёт — у всех видимых линий до прохода.
-    // Стены зазора и свои стены — из context.
     public static List<DimLine> Merge(IReadOnlyList<DimLine> rawLines, DimLineContext context)
         => MergeVisible(
             rawLines,
@@ -696,7 +695,7 @@ internal static class RoomLineMerger
 
     // Направление — биссектриса. Отрезок прежней оси переносится в этот базис, положение середины сохраняется.
     // target — новая ось в базисе рамы, нормаль сдвига берётся с её стороны.
-    // Помещения, хорды и Id — уникальные обеих; коэффициент веса — среднее двух. Замеры оси ставит Measure.
+    // Помещения, хорды и Id — уникальные обеих; коэффициент веса — среднее двух. Ось стены ставит Placed.
     private static DimLine Build(MergeFrame pair, RoomLineCornerJoin.AxisSpan target, string? oppose = null)
     {
         DimLine frame = pair.Frame;

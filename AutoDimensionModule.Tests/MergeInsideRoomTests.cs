@@ -162,7 +162,7 @@ public sealed class MergeInsideRoomTests
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 3, normalY: 1);
         RoomHoleGridReach.Axis nearWall = new(new XYZ(0, Mm(90), 0), new XYZ(1, 0, 0), 77, 0, 1);
 
-        List<DimLine> merged = RoomLineMerger.MergeLong([first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), [], [nearWall]));
+        List<DimLine> merged = RoomLineMerger.MergeLong([first, second], GapWallsOnly(nearWall));
 
         Assert.Single(merged);
     }
@@ -179,8 +179,8 @@ public sealed class MergeInsideRoomTests
         RoomHoleGridReach.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
 
         List<DimLine> merged = combined
-            ? RoomLineMerger.Merge([first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), [], [nearWall]))
-            : RoomLineMerger.MergeLong([first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), [], [nearWall]));
+            ? RoomLineMerger.Merge([first, second], GapWallsOnly(nearWall))
+            : RoomLineMerger.MergeLong([first, second], GapWallsOnly(nearWall));
 
         DimLine line = Assert.Single(merged);
         Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset));
@@ -240,7 +240,7 @@ public sealed class MergeInsideRoomTests
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: -400, normalY: -1);
         RoomHoleGridReach.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
 
-        List<DimLine> merged = RoomLineMerger.MergeLong([first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), [], [nearWall]));
+        List<DimLine> merged = RoomLineMerger.MergeLong([first, second], GapWallsOnly(nearWall));
 
         DimLine line = Assert.Single(merged);
         Assert.Equal(400d, UnitManager.FootToWholeMm(line.PerpOffset));
@@ -273,6 +273,10 @@ public sealed class MergeInsideRoomTests
             MergeFrame.Of(first, second), new RoomHoleGridReach.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn()).Axis.HasValue);
     }
 
+    // Стены только зазора, как до DimLineContext: хост вне Id линий, правило своих стен их не видит.
+    private static DimLineContext GapWallsOnly(params RoomHoleGridReach.Axis[] walls)
+        => new(new View(), new DimensionReferenceCounter(), [], [.. walls.Select(static wall => wall with { HostId = wall.HostId + 1000 })]);
+
     private static ILookup<long, RoomHoleGridReach.Axis> NoOwn() => Array.Empty<RoomHoleGridReach.Axis>().ToLookup(static wall => wall.HostId);
 
     // Стена 0 — та, от которой ушли: сдвинутая ось на 300 мм от неё, на сторону линий. Параллельная стена с другой стороны стены 0 перекрывает пару вдоль:
@@ -288,7 +292,7 @@ public sealed class MergeInsideRoomTests
         RoomHoleGridReach.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
         RoomHoleGridReach.Axis otherWall = new(new XYZ(0, Mm(otherWallMm), 0), new XYZ(1, 0, 0), 77, 0, 2);
 
-        List<DimLine> merged = RoomLineMerger.MergeLong([first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), [], [nearWall, otherWall]));
+        List<DimLine> merged = RoomLineMerger.MergeLong([first, second], GapWallsOnly(nearWall, otherWall));
 
         Assert.Equal(expectedCount, merged.Count);
     }
@@ -307,7 +311,7 @@ public sealed class MergeInsideRoomTests
         DimLine second = Segment(2, along0: 3000, along1: 4000, yMm: -250, normalY: 1);
         RoomHoleGridReach.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(wallLengthMm), 0, 1);
 
-        List<DimLine> merged = RoomLineMerger.MergeLong([first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), [], [wall]));
+        List<DimLine> merged = RoomLineMerger.MergeLong([first, second], GapWallsOnly(wall));
 
         Assert.Equal(expectedCount, merged.Count);
     }
@@ -321,7 +325,7 @@ public sealed class MergeInsideRoomTests
         RoomHoleGridReach.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
         RoomHoleGridReach.Axis farWall = new(new XYZ(Mm(5000), Mm(350), 0), new XYZ(1, 0, 0), 77, 0, 2);
 
-        List<DimLine> merged = RoomLineMerger.MergeLong([first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), [], [nearWall, farWall]));
+        List<DimLine> merged = RoomLineMerger.MergeLong([first, second], GapWallsOnly(nearWall, farWall));
 
         DimLine line = Assert.Single(merged);
         Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset));
@@ -337,7 +341,7 @@ public sealed class MergeInsideRoomTests
         RoomHoleGridReach.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
         RoomHoleGridReach.Axis sameLine = new(new XYZ(Mm(-500), 0, 0), new XYZ(1, 0, 0), 77, 0, 2);
 
-        List<DimLine> merged = RoomLineMerger.MergeLong([first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), [], [nearWall, sameLine]));
+        List<DimLine> merged = RoomLineMerger.MergeLong([first, second], GapWallsOnly(nearWall, sameLine));
 
         DimLine line = Assert.Single(merged);
         Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset));
