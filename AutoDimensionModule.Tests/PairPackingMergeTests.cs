@@ -77,6 +77,23 @@ public class PairPackingMergeTests
         Assert.Equal(2, mergedLine.Rooms.Count);
         Assert.Contains(DimLineJournal.Lines, text => text.Contains(" t1 f1)"));
     }
+    // Склейка 09 меряется полностью: параллельные стены PerpendicularOnly сняты до счёта, а не только после этапа.
+    [Fact]
+    public void LongMergeScoresMergedLineAfterParallelStrip()
+    {
+        RoomHoleGridReach.Axis Parallel(long host) => new(new XYZ(0, UnitManager.MmToFoot(500), 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(2000), 0, host);
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [Parallel(1), Parallel(2)], []);
+        DimLine first = Line(1, 0, 1000) with { PerpendicularOnly = true };
+        DimLine second = Line(2, 1000, 2000) with { PerpendicularOnly = true };
+
+        DimLineJournal.Lines.Clear();
+        DimLine merged = Assert.Single(RoomLineMerger.MergeLong([first, second], context));
+
+        Assert.Empty(merged.BoundaryElementIds);
+        Assert.Equal([1L, 2L], merged.StrippedIds.OrderBy(static id => id));
+        Assert.NotNull(merged.Score);
+    }
+
     private static DimLineContext Context(DimensionReferenceCounter references) => new(new View(), references, [], []);
 
     private static DimLine Line(int id, double from, double to)

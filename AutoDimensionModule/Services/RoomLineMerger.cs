@@ -76,7 +76,7 @@ internal static class RoomLineMerger
     {
         (List<DimLine> visible, List<DimLine> invisible) = SeparateInvisible(rawLines);
         List<DimLine> merged = Greedy(
-            visible.Select(context.Rescore),
+            visible.Select(context.Fresh),
             padFt,
             (left, right, shift) => pair(left, right, context.GapWalls, context.Own, shift),
             context,
@@ -682,9 +682,9 @@ internal static class RoomLineMerger
 
     private static string FormatGap(int gapMm) => gapMm == int.MaxValue ? "max" : gapMm.ToString();
 
-    // Замеры и счёт склейки: ось стены, затем зазоры, свои стены и DimLineScore — без близости, помещений и стены между линиями пары.
+    // Замеры и счёт склейки: ось стены, затем полный замер (снятие стен, вес, зазоры, свои стены, DimLineScore) — без близости, помещений и стены между линиями пары.
     private static Join Measure(Join join, DimLineContext context)
-        => join.Line is DimLine built ? join with { Line = context.Rescore(Placed(built, context.GapWalls)) } : join;
+        => join.Line is DimLine built ? join with { Line = context.Fresh(Placed(built, context.GapWalls)) } : join;
 
     // Периметр: ближайшая ось стены новой линии. Комната ось стены не носит.
     // До сдвига (склейка в помещение) зазор не пишется: его меряет следующий шаг.
