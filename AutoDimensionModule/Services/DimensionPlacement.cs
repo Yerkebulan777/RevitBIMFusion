@@ -44,9 +44,10 @@ internal static class DimensionPlacement
         DimensionTextLayoutSession layout,
         IReadOnlyList<DimLine> perimeterLines,
         IReadOnlyList<DimLine> roomLines,
-        PlanLineDimensioner.GeometryCache cache)
+        PlanLineDimensioner.GeometryCache cache,
+        PlanViewRun run)
     {
-        Batch batch = Build(perimeterLines, roomLines);
+        Batch batch = Build(perimeterLines, roomLines, run);
         List<PlacementCandidate> candidates = WithOwners(layout, batch, WithReferences(view, cache, batch));
         var perimeter = new List<PlacementCandidate>();
         var horizontal = new List<PlacementCandidate>();
@@ -54,7 +55,7 @@ internal static class DimensionPlacement
         foreach (PlacementCandidate candidate in candidates)
         {
             (batch.Requests[candidate.RequestIndex].Source.IsPerimeter ? perimeter
-                : IsHorizontal(candidate.Direction) ? horizontal
+                : PlanViewRun.IsHorizontal(candidate.Direction) ? horizontal
                 : vertical).Add(candidate);
         }
 
@@ -102,16 +103,16 @@ internal static class DimensionPlacement
         return created;
     }
 
-    private static Batch Build(IReadOnlyList<DimLine> perimeterLines, IReadOnlyList<DimLine> roomLines)
+    private static Batch Build(IReadOnlyList<DimLine> perimeterLines, IReadOnlyList<DimLine> roomLines, PlanViewRun run)
     {
         var placements = new List<PlacementCandidate>(perimeterLines.Count + roomLines.Count);
         var requests = new List<DimensionPlacementRequest>(perimeterLines.Count + roomLines.Count);
 
         foreach (DimLine line in perimeterLines.Concat(roomLines))
         {
-            if (line.TryToLine(PlanDimensionSettings.CutZ) is Line geometry)
+            if (run.ToLine(line) is Line geometry)
             {
-                Append(placements, requests, line, geometry);
+                Append(placements, requests, line, geometry, run);
             }
         }
 
@@ -123,7 +124,8 @@ internal static class DimensionPlacement
         List<PlacementCandidate> placements,
         List<DimensionPlacementRequest> requests,
         DimLine line,
-        Line geometry)
+        Line geometry,
+        PlanViewRun run)
     {
         IReadOnlyList<long> bound = RoomLineDimensionIdCollector.CollectBoundElementIds(line);
         XYZ direction = geometry.Direction;
@@ -133,22 +135,10 @@ internal static class DimensionPlacement
         requests.Add(new DimensionPlacementRequest(
             geometry,
             bound,
-            ForDirection(direction),
+            run.TypeFor(direction),
             new TextLayoutChainAxes(direction, line.ShiftNormal),
             WithOverhang(geometry),
             line));
-    }
-
-    internal static DimensionType ForDirection(XYZ direction)
-        => IsHorizontal(direction)
-            ? PlanDimensionSettings.HorizontalType
-            : PlanDimensionSettings.VerticalType;
-
-    private static bool IsHorizontal(XYZ direction)
-    {
-        double absX = Math.Abs(direction.X);
-        double absY = Math.Abs(direction.Y);
-        return absX >= absY;
     }
 
     // Один раз: и порядок размещения, и сам размер.

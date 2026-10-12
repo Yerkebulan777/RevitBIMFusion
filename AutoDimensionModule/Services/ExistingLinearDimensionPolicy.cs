@@ -8,7 +8,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class ExistingLinearDimensionPolicy
 {
-    internal static List<TextOutline> Apply(View view)
+    internal static List<TextOutline> Apply(View view, double cutZ)
     {
         var keptOutlines = new List<TextOutline>();
         var deleteIds = new List<ElementId>();
@@ -21,7 +21,7 @@ internal static class ExistingLinearDimensionPolicy
         {
             if (TryReadLocked(dimension) || HasMoreGridReferences(dimension))
             {
-                CollectOutlines(dimension, view.Scale, metrics, keptOutlines);
+                CollectOutlines(dimension, view.Scale, cutZ, metrics, keptOutlines);
                 continue;
             }
 
@@ -32,7 +32,7 @@ internal static class ExistingLinearDimensionPolicy
         return keptOutlines;
     }
 
-    private static void CollectOutlines(Dimension dimension, int viewScale, Dictionary<ElementId, LabelMetrics> metrics, List<TextOutline> outlines)
+    private static void CollectOutlines(Dimension dimension, int viewScale, double cutZ, Dictionary<ElementId, LabelMetrics> metrics, List<TextOutline> outlines)
     {
         XYZ along = dimension.Curve is Line curve ? new XYZ(curve.Direction.X, curve.Direction.Y, 0) : XYZ.BasisX;
         XYZ outlineAlong = VectorHelper.CanonicalPlanAxis(along);
@@ -62,7 +62,7 @@ internal static class ExistingLinearDimensionPolicy
                 return;
             }
 
-            XYZ point = new(position.X, position.Y, PlanDimensionSettings.CutZ);
+            XYZ point = new(position.X, position.Y, cutZ);
             outlines.Add(glyphMetrics.ForText(text).CreateProxyOutline(point, outlineAlong));
         }
 

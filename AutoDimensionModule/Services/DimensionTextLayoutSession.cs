@@ -55,7 +55,7 @@ internal sealed class DimensionTextLayoutSession(
             CreatedChain chain = _created[i];
             layoutSegments.Clear();
             handles.Clear();
-            bool readable = DimensionTextPositions.TryReadLayoutSegments(chain.Dimension, layoutSegments, handles);
+            bool readable = DimensionTextPositions.TryReadLayoutSegments(chain.Dimension, layoutSegments, handles, hosts.CutElevation);
             int expected = Math.Max(1, chain.Dimension.NumberOfSegments);
             if (layoutSegments.Count < expected)
             {

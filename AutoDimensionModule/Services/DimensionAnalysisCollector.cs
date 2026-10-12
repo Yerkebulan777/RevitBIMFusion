@@ -17,11 +17,12 @@ internal static class DimensionAnalysisCollector
     internal static void Write(
         ViewPlan view,
         IReadOnlyList<(DimLine Source, Dimension Dimension)> created,
-        IReadOnlyDictionary<ElementId, List<LabelFact>> labels)
+        IReadOnlyDictionary<ElementId, List<LabelFact>> labels,
+        double cutZ)
     {
         try
         {
-            List<ChainVerdict> verdicts = DimensionAnalysis.Analyze(Collect(view, created, labels));
+            List<ChainVerdict> verdicts = DimensionAnalysis.Analyze(Collect(view, created, labels, cutZ));
             MarkdownDocument report = MarkdownDocument.Load(DimensionAnalysisReport.FilePath);
             DimensionAnalysisReport.Upsert(report, Heading(view), DateTime.Now, view.Scale, verdicts);
             report.Save(DimensionAnalysisReport.FilePath);
@@ -44,10 +45,11 @@ internal static class DimensionAnalysisCollector
     private static List<ChainFact> Collect(
         ViewPlan view,
         IReadOnlyList<(DimLine Source, Dimension Dimension)> created,
-        IReadOnlyDictionary<ElementId, List<LabelFact>> labels)
+        IReadOnlyDictionary<ElementId, List<LabelFact>> labels,
+        double cutZ)
     {
         Document doc = view.Document;
-        List<RoomHoleGridReach.Axis> walls = RoomHoleTargetCollector.CollectThickWallAxes(view, PlanDimensionSettings.CutZ);
+        List<RoomHoleGridReach.Axis> walls = RoomHoleTargetCollector.CollectThickWallAxes(view, cutZ);
         var chains = new List<ChainFact>(created.Count);
         foreach ((DimLine source, Dimension dimension) in created)
         {

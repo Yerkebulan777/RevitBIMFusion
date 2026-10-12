@@ -284,10 +284,11 @@ internal sealed record DimLine(
     private double CenterGapMm(XYZ center) => UnitManager.FootToWholeMm(Math.Abs(center.DotProduct(ShiftNormal) - PerpOffset));
 
     // Чертёж и размер у комнат и периметра — из оси.
-    internal Line? TryToLine(double cutZ)
+    // minLength — Application.ShortCurveTolerance (Line.CreateBound).
+    internal Line? TryToLine(double cutZ, double minLength)
     {
         double span = Length;
-        return span < DimensionThresholds.ShortCurveTolerance ? null
+        return span < minLength ? null
             : CanonicalLineBuilder.Build(Direction, ShiftNormal, AlongMin, AlongMax, PerpOffset, cutZ);
     }
 }

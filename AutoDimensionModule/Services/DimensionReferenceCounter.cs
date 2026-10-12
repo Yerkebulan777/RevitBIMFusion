@@ -8,7 +8,7 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 // Те же грани, что уйдут в NewDimension.
-internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.GeometryCache cache, PlanHostSnapshot hosts)
+internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.GeometryCache cache, PlanHostSnapshot hosts, PlanViewRun run)
 {
     private readonly Dictionary<ElementId, PairTextPacking.Segment[]> _roomBoundaries = [];
     private readonly Dictionary<(ElementId Type, double Length), int> _formattedCharacters = [];
@@ -19,7 +19,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
     // Плотность — по положениям граней вдоль линии, не по их числу.
     internal DimLine Scored(DimLine line, IReadOnlyList<PlanLineDimensioner.PickedFace>? faces = null)
     {
-        using Line? geometry = line.TryToLine(PlanDimensionSettings.CutZ);
+        using Line? geometry = run.ToLine(line);
         if (geometry is null)
         {
             // Геометрии нет — коллизии неизвестны, считаем худшими: линия не получает лучший балл k.
@@ -71,8 +71,8 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
             return default;
         }
 
-        DimensionType type = DimensionPlacement.ForDirection(line.Direction);
-        bool horizontal = type.Id == PlanDimensionSettings.HorizontalType.Id;
+        DimensionType type = run.TypeFor(line.Direction);
+        bool horizontal = type.Id == run.HorizontalType.Id;
         LabelMetrics metrics = horizontal
             ? (_horizontalMetrics ??= PackingMetrics(type))
             : (_verticalMetrics ??= PackingMetrics(type));
@@ -109,7 +109,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
     // ids — уже собранные BoundElementId (DupRef не собирает их второй раз).
     internal List<PlanLineDimensioner.PickedFace> Faces(DimLine line, IReadOnlyList<long> ids)
     {
-        using Line? geometry = line.TryToLine(PlanDimensionSettings.CutZ);
+        using Line? geometry = run.ToLine(line);
         return geometry is null ? [] : PlanLineDimensioner.CollectReferences(view, geometry, ids, cache);
     }
 

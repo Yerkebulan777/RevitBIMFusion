@@ -15,9 +15,10 @@ internal static class RoomBoundaryPipeline
         IReadOnlyList<DimLine> perimeterLines,
         PlanLineDimensioner.GeometryCache geometry,
         IReadOnlyList<RoomHoleGridReach.Axis> thickWalls,
-        TraceIds traceIds)
+        TraceIds traceIds,
+        PlanViewRun run)
     {
-        var references = new DimensionReferenceCounter(view, geometry, hosts);
+        var references = new DimensionReferenceCounter(view, geometry, hosts, run);
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
         DimStepState[] roomSteps = [.. settings.StepsOf(roomScope: true)];
         List<RoomHoleGridReach.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);

@@ -111,7 +111,7 @@ internal static class DimLineJournal
     }
 
     // traceIds — родители склеек прогона: строка «#a+#b→» называет исходные линии прошлых снимков.
-    internal static void Draw(Document doc, ViewPlan view, IReadOnlyList<DimLine> witnesses, TraceIds traceIds)
+    internal static void Draw(Document doc, ViewPlan view, IReadOnlyList<DimLine> witnesses, TraceIds traceIds, PlanViewRun run)
     {
         if (!LogManager.IsEnabled(LogLevel.Debug))
         {
@@ -191,7 +191,7 @@ internal static class DimLineJournal
                 string change = Change(line, absorbed, traceIds);
                 ElementId? detailId = null;
                 bool selected = !duplicateStage || line.AllFacesDuplicated;
-                if (draw && selected && (allLines || change.Length > 0) && line.TryToLine(PlanDimensionSettings.CutZ) is Line geometry)
+                if (draw && selected && (allLines || change.Length > 0) && run.ToLine(line) is Line geometry)
                 {
                     OverrideGraphicSettings paint = Paint(line.Weight);
                     detailId = DebugLineHelper.TryDraw(doc, view, geometry, paint, appearance.LineStyle);

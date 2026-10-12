@@ -6,9 +6,6 @@ namespace AutoDimensionModule.Core;
 // Умолчания. Settings перезаписывает их из AutoDimensionAlgorithm.xml в начале прогона.
 internal static class DimensionThresholds
 {
-    // Application.ShortCurveTolerance на прогоне (Line.CreateBound).
-    internal static double ShortCurveTolerance { get; set; }
-
     // Сравнение толщин после MmToFoot.
     private const double WidthEpsilon = 1e-9;
 

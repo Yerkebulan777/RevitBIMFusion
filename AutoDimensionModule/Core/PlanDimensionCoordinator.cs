@@ -38,11 +38,12 @@ public static class PlanDimensionCoordinator
             return Failure("Выберите типы размеров: AUTODIM → Settings.");
         }
 
-        PlanDimensionSettings.HorizontalType = horizontalType;
-        PlanDimensionSettings.VerticalType = verticalType;
-        PlanDimensionSettings.CutZ = LevelHelper.GetCutPlaneElevation(view);
+        var run = new PlanViewRun(
+            LevelHelper.GetCutPlaneElevation(view),
+            horizontalType,
+            verticalType,
+            doc.Application.ShortCurveTolerance);
         algorithm.Apply();
-        DimensionThresholds.ShortCurveTolerance = doc.Application.ShortCurveTolerance;
         // DBG доступен при отладке хотя бы одного этапа; журнал фильтрует этапы отдельно.
         LogManager.MinimumLevel = algorithm.AnyDebugEnabled ? LogLevel.Debug : LogLevel.Information;
 
@@ -51,7 +52,7 @@ public static class PlanDimensionCoordinator
             DimensionRunProfile.Reset();
             DimLineJournal.Reset(algorithm.DebugEnabled);
             GeometryHelper.ClearRoomPolygonCache();
-            return ExecuteFull(view, algorithm);
+            return ExecuteFull(view, algorithm, run);
         }
         catch (InvalidOperationException ex)
         {
@@ -63,8 +64,6 @@ public static class PlanDimensionCoordinator
             DimLineJournal.Write();
             DimLineJournal.Reset();
             GeometryHelper.ClearRoomPolygonCache();
-            PlanDimensionSettings.Clear();
-            DimensionThresholds.ShortCurveTolerance = 0;
             LogManager.MinimumLevel = LogLevel.Information;
         }
     }
@@ -88,10 +87,11 @@ public static class PlanDimensionCoordinator
         List<DimLine> rooms,
         List<DimLine> perimeter,
         PlanLineDimensioner.GeometryCache cache,
-        PlanHostSnapshot hosts)
+        PlanHostSnapshot hosts,
+        PlanViewRun run)
     {
         DimLine[] lines = [.. rooms, .. perimeter];
-        DuplicateLineFilter.Candidate[] candidates = CollectDuplicateCandidates(view, lines, cache, hosts);
+        DuplicateLineFilter.Candidate[] candidates = CollectDuplicateCandidates(view, lines, cache, hosts, run);
         DuplicateLineFilter.CandidateDecision[] decisions = DuplicateLineFilter.Apply(candidates);
         var marked = new DimLine[lines.Length];
         var keptRooms = new List<DimLine>();
@@ -122,9 +122,10 @@ public static class PlanDimensionCoordinator
         return (keptRooms, keptPerimeter);
     }
 
-    private static DuplicateLineFilter.Candidate[] CollectDuplicateCandidates(View view, DimLine[] lines, PlanLineDimensioner.GeometryCache cache, PlanHostSnapshot hosts)
+    private static DuplicateLineFilter.Candidate[] CollectDuplicateCandidates(
+        View view, DimLine[] lines, PlanLineDimensioner.GeometryCache cache, PlanHostSnapshot hosts, PlanViewRun run)
     {
-        var references = new DimensionReferenceCounter(view, cache, hosts);
+        var references = new DimensionReferenceCounter(view, cache, hosts, run);
         var candidates = new DuplicateLineFilter.Candidate[lines.Length];
         for (int i = 0; i < lines.Length; i++)
         {
@@ -165,7 +166,7 @@ public static class PlanDimensionCoordinator
     }
 
     // Линии и размеры прошлого прогона фиксируются до конвейера.
-    private static (PlanHostSnapshot Hosts, List<TextOutline> LockedOutlines) PreparePlan(Document doc, ViewPlan view)
+    private static (PlanHostSnapshot Hosts, List<TextOutline> LockedOutlines) PreparePlan(Document doc, ViewPlan view, double cutZ)
     {
         List<TextOutline> lockedOutlines = DimensionRunProfile.Time(
             "Удаление прошлых авторазмеров",
@@ -175,18 +176,18 @@ public static class PlanDimensionCoordinator
                 () =>
                 {
                     DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: DimLineStyles.Previous);
-                    return ExistingLinearDimensionPolicy.Apply(view);
+                    return ExistingLinearDimensionPolicy.Apply(view, cutZ);
                 }));
         PlanHostSnapshot hosts = DimensionRunProfile.Time(
             "Геометрия плана",
-            () => PlanHostSnapshot.Collect(view, PlanDimensionSettings.CutZ));
+            () => PlanHostSnapshot.Collect(view, cutZ));
         return (hosts, lockedOutlines);
     }
 
-    private static DimensionResult ExecuteFull(ViewPlan view, DimensionAlgorithmSettings algorithm)
+    private static DimensionResult ExecuteFull(ViewPlan view, DimensionAlgorithmSettings algorithm, PlanViewRun run)
     {
         Document doc = view.Document;
-        (PlanHostSnapshot hosts, List<TextOutline> lockedOutlines) = PreparePlan(doc, view);
+        (PlanHostSnapshot hosts, List<TextOutline> lockedOutlines) = PreparePlan(doc, view, run.CutZ);
         // Геометрия тел хостов живёт до конца прогона: снимок освобождает её здесь.
         using PlanHostSnapshot snapshot = hosts;
         IList<Element> collected = DimensionRunProfile.Time(
@@ -204,18 +205,18 @@ public static class PlanDimensionCoordinator
         }
 
         // Кэш заполняет 08 Грани стен. Счёт встречных, дубли и размер читают его; пропуск шага читает грань при первом запросе.
-        using var geometry = new PlanLineDimensioner.GeometryCache();
+        using var geometry = new PlanLineDimensioner.GeometryCache(run.CutZ);
         (List<DimLine> roomLines, perimeterLines) = DimensionRunProfile.Time(
             "Обработка линий помещений",
-            () => RoomBoundaryPipeline.Build(view, hosts, algorithm, perimeterLines, geometry, thickWalls, traceIds));
+            () => RoomBoundaryPipeline.Build(view, hosts, algorithm, perimeterLines, geometry, thickWalls, traceIds, run));
         (roomLines, perimeterLines) = DimensionRunProfile.Time(
             "Дубли граней",
-            () => ApplyDuplicateLineFilter(view, roomLines, perimeterLines, geometry, hosts));
+            () => ApplyDuplicateLineFilter(view, roomLines, perimeterLines, geometry, hosts, run));
         // Скоринг считал тела последним: сброс до транзакций, свежие хендлы — по запросу.
         hosts.DropSolids();
         if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
             {
-                DimLineJournal.Draw(doc, view, roomLines, traceIds);
+                DimLineJournal.Draw(doc, view, roomLines, traceIds, run);
                 DimStyleToggle.ShowLayers(doc, view, algorithm);
             }))
         {
@@ -234,8 +235,8 @@ public static class PlanDimensionCoordinator
                     () => TransactionHelper.CreateTransaction(doc, "Create Dimensions", () =>
                     {
                         DimStyleToggle.SetShown(view, DimStyleToggle.Dimensions(doc), shown: true);
-                        _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.HorizontalType);
-                        _ = TextShiftHelper.TryEnableTypeLeader(PlanDimensionSettings.VerticalType);
+                        _ = TextShiftHelper.TryEnableTypeLeader(run.HorizontalType);
+                        _ = TextShiftHelper.TryEnableTypeLeader(run.VerticalType);
 
                         var session = new DimensionTextLayoutSession(
                             view.Scale,
@@ -244,7 +245,7 @@ public static class PlanDimensionCoordinator
                             logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Dimensions));
                         created = DimensionRunProfile.Time(
                             "Размерные цепочки",
-                            () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines, geometry));
+                            () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines, geometry, run));
                         DimensionRunProfile.Time("Чтение размерного текста", session.Snapshot);
                         return session;
                     }));
@@ -276,7 +277,7 @@ public static class PlanDimensionCoordinator
                 DimStyleToggle.SetShown(view, DimStyleToggle.Dimensions(doc), algorithm.Shown[DimStep.Dimensions]));
             if (algorithm.AnalysisEnabled)
             {
-                DimensionRunProfile.Time("Анализ размеров", () => DimensionAnalysisCollector.Write(view, created, labels));
+                DimensionRunProfile.Time("Анализ размеров", () => DimensionAnalysisCollector.Write(view, created, labels, run.CutZ));
             }
 
             return ToDimensionResult(layoutResult);

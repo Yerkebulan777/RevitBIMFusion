@@ -34,12 +34,15 @@ internal static class PlanLineDimensioner
     // Грань, ушедшая в размер: углы — для фактов цепочки (Grid — концы оси), HostId — как у DimensionFacePick.
     internal readonly record struct PickedFace(Reference Reference, XYZ[] Corners, long HostId, WitnessHost Host);
 
-    internal sealed class GeometryCache : IDisposable
+    // cutZ — секущая вида: грани стен, которые её не пересекают, в размер не идут.
+    internal sealed class GeometryCache(double cutZ) : IDisposable
     {
         private readonly Options _options = new() { ComputeReferences = true, DetailLevel = ViewDetailLevel.Fine };
         private readonly Dictionary<ElementId, IReadOnlyList<CachedFace>> _sideFaces = [];
         private readonly Dictionary<ElementId, IReadOnlyList<CachedFace>> _solidFaces = [];
         private readonly Dictionary<ElementId, Reference?> _gridReferences = [];
+
+        internal double CutZ { get; } = cutZ;
 
         // Ось вида читается один раз за прогон: счёт граней в склейке и выборе победителя спрашивает её на каждую пару.
         internal Reference? GridReference(Grid grid, View view)
@@ -459,7 +462,7 @@ internal static class PlanLineDimensioner
         var planes = new List<(XYZ Origin, XYZ Normal)>();
         foreach (CachedFace face in cache.SideFaces(wall).Concat(cache.SolidFaces(wall)))
         {
-            TryAddCachedFace(face, host, normal, clipTo, planes, faces, ref flags);
+            TryAddCachedFace(face, host, normal, clipTo, cache.CutZ, planes, faces, ref flags);
         }
     }
 
@@ -518,11 +521,11 @@ internal static class PlanLineDimensioner
         WitnessHost host,
         XYZ normal,
         Line clipTo,
+        double cutZ,
         List<(XYZ Origin, XYZ Normal)> planes,
         List<(PickedFace Face, DimensionFacePick Pick)> faces,
         ref int flags)
     {
-        double cutZ = PlanDimensionSettings.CutZ;
         if (!VectorHelper.IsParallel(face.Normal, normal))
         {
             return;

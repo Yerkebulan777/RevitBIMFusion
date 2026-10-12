@@ -24,9 +24,9 @@ internal static class DimensionTextPositions
     internal static bool TryReadLayoutSegments(
         Dimension dimension,
         List<TextLayoutSegment> segments,
-        List<DimensionSegment?> handles)
+        List<DimensionSegment?> handles,
+        double cutZ)
     {
-        double cutZ = PlanDimensionSettings.CutZ;
         bool anySegment = false;
         foreach (DimensionSegment segment in dimension.Segments)
         {
