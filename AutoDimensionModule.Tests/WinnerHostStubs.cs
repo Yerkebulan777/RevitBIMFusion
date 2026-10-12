@@ -52,7 +52,10 @@ namespace AutoDimensionModule.Services
 
     internal static class BoundaryWeightResolver
     {
+        // Видимый не-Wall попадает в Auxiliary, как в настоящем резолвере, даже если это Grid.
         public static (BoundaryWeight Weight, string Why) ResolveWithWhy(Element? element, View view)
-            => (BoundaryWeight.Invisible, "скрыт на виде");
+            => element is null
+                ? (BoundaryWeight.Invisible, "скрыт на виде")
+                : (BoundaryWeight.Auxiliary, "не стена: " + element.GetType().Name);
     }
 }
