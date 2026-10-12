@@ -174,10 +174,7 @@ internal static class RoomBoundaryFilter
     {
         MergeFrame pair = MergeFrame.Of(line, sibling);
         if (!pair.ParallelWithinByShift(DimensionThresholds.SmallRoomCollinearPerpMm)
-            || !RoomHoleGridReach.CoversShortLine(
-                pair.Frame.AlongMin, pair.Frame.AlongMax, pair.ItemAlongMin, pair.ItemAlongMax, DimensionThresholds.CollinearGapMm)
-            || !RoomHoleGridReach.CoversShortLine(
-                pair.ItemAlongMin, pair.ItemAlongMax, pair.Frame.AlongMin, pair.Frame.AlongMax, DimensionThresholds.CollinearGapMm))
+            || !pair.SameEnds(DimensionThresholds.CollinearGapMm))
         {
             return false;
         }

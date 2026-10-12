@@ -492,12 +492,7 @@ internal static class RoomLineMerger
             perpMm += DimensionThresholds.SameRoomMergePerpExtraMm;
         }
 
-        if (pair.Frame.ShiftOpposes(pair.Item))
-        {
-            perpMm /= 2.0;
-        }
-
-        return GapMiss(pair, perpMm);
+        return GapMiss(pair, pair.ByShift(perpMm));
     }
 
     // null — оба зазора в пороге (вдоль — CollinearGapMm). Иначе первое нарушенное: поперёк, затем вдоль.
@@ -631,8 +626,7 @@ internal static class RoomLineMerger
             return Join.Miss(pairMiss);
         }
 
-        bool nested = RoomHoleGridReach.CoversShortLine(
-            pair.Frame.AlongMin, pair.Frame.AlongMax, pair.ItemAlongMin, pair.ItemAlongMax, DimensionThresholds.CollinearGapMm);
+        bool nested = pair.CoversItem(DimensionThresholds.CollinearGapMm);
         bool merge = !nested && pair.ItemAlongMax > pair.Frame.AlongMin && pair.ItemAlongMin < pair.Frame.AlongMax;
         string kind = nested ? "nest" : merge ? "merge" : "join";
         return TryBuildAwayFromWall(pair, walls, own, kind, shift);

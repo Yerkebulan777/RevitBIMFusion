@@ -52,9 +52,18 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
     // То же, нормали сдвига в одну сторону.
     public bool SameShiftWithin(double perpMaxMm) => ParallelWithin(perpMaxMm) && Frame.ShiftNormal.DotProduct(Item.ShiftNormal) > 0;
 
-    // Попутные нормали — полный порог, встречные — половина (как в PairMiss).
-    public bool ParallelWithinByShift(double sameShiftMm)
-        => ParallelWithin(Item.ShiftOpposes(Frame) ? sameShiftMm / 2.0 : sameShiftMm);
+    // Попутные нормали — полный порог, встречные — половина (07 и 10).
+    public double ByShift(double sameShiftMm) => Item.ShiftOpposes(Frame) ? sameShiftMm / 2.0 : sameShiftMm;
+
+    public bool ParallelWithinByShift(double sameShiftMm) => ParallelWithin(ByShift(sameShiftMm));
+
+    // Короткая внутри длинной: выступ каждого торца ≤ slackMm. Поперёк не проверяет.
+    public bool CoversItem(double slackMm)
+        => RoomHoleGridReach.CoversShortLine(Frame.AlongMin, Frame.AlongMax, ItemAlongMin, ItemAlongMax, slackMm);
+
+    // Концы совпадают: каждая лежит в другой с выступом ≤ slackMm (07, пары).
+    public bool SameEnds(double slackMm)
+        => CoversItem(slackMm) && RoomHoleGridReach.CoversShortLine(ItemAlongMin, ItemAlongMax, Frame.AlongMin, Frame.AlongMax, slackMm);
 
     public bool AlongConnected(double gapFt)
         => SegmentMergePredicate.AlongConnected(Frame.AlongMin, Frame.AlongMax, ItemAlongMin, ItemAlongMax, gapFt);
@@ -96,13 +105,7 @@ internal static class RoomMergePair
 
     // Вложение: длинная перекрывает короткую с допуском CollinearGapMm, |Δperp| ≤ perpMaxMm. Нормали сдвига любые.
     internal static bool IsNestedSpan(MergeFrame pair, double perpMaxMm)
-        => pair.ParallelWithin(perpMaxMm)
-            && RoomHoleGridReach.CoversShortLine(
-                pair.Frame.AlongMin,
-                pair.Frame.AlongMax,
-                pair.ItemAlongMin,
-                pair.ItemAlongMax,
-                DimensionThresholds.CollinearGapMm);
+        => pair.ParallelWithin(perpMaxMm) && pair.CoversItem(DimensionThresholds.CollinearGapMm);
 
     // Стеновые правила одни для всех склеек (06, 07, 09, 10): стена между линиями, свои стены, пол 300 мм, ось на линии, сдвиг.
     // preferred — ось этапа (PreferredInside / PreferredPlan). Возвращает ось (сдвинута ли) или причину отказа.
