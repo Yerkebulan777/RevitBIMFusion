@@ -18,4 +18,5 @@
 | Настройки | `DimensionSettingsCatalog` → `DimensionAlgorithmSettings` (XML, `Apply` в начале прогона) → `Ui/DimensionSettingsWindow` |
 
 - IFC finish — `Nice3point.Revit.Api.RevitAPIIFC`. Новый параметр — через `PlanDimensionCoordinator.Execute`.
+- Новый или перенумерованный этап — значение `DimStep`, строка `DimensionSettingsCatalog.Stages` (тест `StagesCoverEveryStepInEnumOrder`), слой и цвет в `DimLineStyles` (старое имя слоя — в `_former`), ветка запуска в `RoomBoundaryCollector.ApplyRoom` или `RoomBoundaryPipeline.Apply`.
 - Новый порог — свойство `DimensionThresholds` + строка `DimensionSettingsCatalog.Items` (тест `CatalogCoversEveryThresholdPropertyOnce`). Производное от порога — вычисляемое свойство, не `static readonly`, иначе Settings не применится.
