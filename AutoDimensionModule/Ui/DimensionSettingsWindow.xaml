@@ -62,7 +62,7 @@
     <StackPanel>
       <TextBlock Text="Этапы" FontSize="14" FontWeight="SemiBold"/>
       <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,6" TextWrapping="Wrap"
-                 Text="Первый флажок — выполнять шаг (серый снять нельзя). Второй — показать после прогона слой или размеры. Номер — слой снимка, ▲ ▼ его не меняют: двигают строку внутри группы."/>
+                 Text="Флажки слева: выполнять шаг, режим отладки (линии и лог этапа), видимость. Без отладки видимость 01–13 выключена и заблокирована; 14–15 независимы. Скрытые линии тоже рисуются при отладке. ▲ ▼ двигают строку внутри группы, номер слоя не меняется."/>
 
       <ListBox x:Name="StepList" ItemsSource="{Binding Source={StaticResource StepsView}}"
                SelectionChanged="StepList_SelectionChanged" BorderBrush="{StaticResource LineBrush}"
@@ -89,21 +89,26 @@
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="22"/>
                 <ColumnDefinition Width="22"/>
+                <ColumnDefinition Width="22"/>
                 <ColumnDefinition Width="32"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="12"/>
               </Grid.ColumnDefinitions>
               <CheckBox IsChecked="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}"
                         IsEnabled="{Binding CanToggle}" VerticalAlignment="Center" ToolTip="Выполнять шаг"/>
-              <CheckBox Grid.Column="1" IsChecked="{Binding Shown, UpdateSourceTrigger=PropertyChanged}"
+              <CheckBox Grid.Column="1" IsChecked="{Binding DebugEnabled, UpdateSourceTrigger=PropertyChanged}"
                         Visibility="{Binding HasLayer, Converter={StaticResource Visible}}"
+                        VerticalAlignment="Center" ToolTip="Режим отладки этапа: рисовать диагностические линии и писать подробный лог независимо от видимости"/>
+              <CheckBox Grid.Column="2" IsChecked="{Binding Shown, UpdateSourceTrigger=PropertyChanged}"
+                        Visibility="{Binding HasLayer, Converter={StaticResource Visible}}"
+                        IsEnabled="{Binding CanShow}"
                         VerticalAlignment="Center" ToolTip="{Binding ShownTip}"/>
-              <TextBox x:Name="StepNumber" Grid.Column="2" Text="{Binding Order, Mode=OneWay}" IsEnabled="False"
+              <TextBox x:Name="StepNumber" Grid.Column="3" Text="{Binding Order, Mode=OneWay}" IsEnabled="False"
                        IsTabStop="False" Focusable="False" BorderThickness="0" Background="Transparent"
                        Padding="0" VerticalContentAlignment="Center" ToolTip="Номер слоя снимка"/>
-              <TextBlock x:Name="StepName" Grid.Column="3" Text="{Binding Name}" VerticalAlignment="Center"
+              <TextBlock x:Name="StepName" Grid.Column="4" Text="{Binding Name}" VerticalAlignment="Center"
                          TextTrimming="CharacterEllipsis"/>
-              <Ellipse Grid.Column="4" Width="6" Height="6" Fill="{StaticResource AccentBrush}"
+              <Ellipse Grid.Column="5" Width="6" Height="6" Fill="{StaticResource AccentBrush}"
                        VerticalAlignment="Center" ToolTip="Есть изменённые параметры"
                        Visibility="{Binding HasModified, Converter={StaticResource Visible}}"/>
             </Grid>
@@ -119,9 +124,7 @@
       </ListBox>
 
       <StackPanel Orientation="Horizontal" Margin="4,6,0,0">
-        <CheckBox x:Name="RoomsShownBox" Content="Режим отладки"
-                  ToolTip="Включён — прогон рисует линии этапов и эталона (скрытый этап — без DetailLine и без строк в DIM.log). Видимость линий и размеров — галочки на этапах."/>
-        <CheckBox x:Name="RoomCategoryBox" Content="Помещения" Margin="16,0,0,0"
+        <CheckBox x:Name="RoomCategoryBox" Content="Помещения"
                   ToolTip="Показать категорию «Помещения» после прогона. Слой «Границы помещений» — отдельная галочка этапа 03."/>
       </StackPanel>
 

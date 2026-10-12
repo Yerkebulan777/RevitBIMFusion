@@ -277,7 +277,11 @@ internal static class PlanLineDimensioner
 
             if (HasNonPositiveValue(created))
             {
-                failureLogger?.LogDebug("Попытка отклонена: нулевой или отрицательный размер. Привязок: {Count}.", references.Count);
+                if (DimLineJournal.IsDebugEnabled(DimStep.Dimensions))
+                {
+                    failureLogger?.LogDebug("Попытка отклонена: нулевой или отрицательный размер. Привязок: {Count}.", references.Count);
+                }
+
                 return null;
             }
 

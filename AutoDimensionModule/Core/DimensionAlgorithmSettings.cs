@@ -38,8 +38,12 @@ internal sealed class DimensionAlgorithmSettings
     // Видимость после прогона: слой шага и «Размеры».
     public Dictionary<DimStep, bool> Shown { get; }
 
-    // Режим отладки: создание линий этапов и эталона. Видимость линий и размеров — Shown у этапов.
-    public bool RoomsShown { get; set; }
+    public Dictionary<DimStep, bool> DebugEnabled { get; } = Enum.GetValues(typeof(DimStep))
+        .Cast<DimStep>()
+        .Where(static step => step != DimStep.Analysis)
+        .ToDictionary(static step => step, static _ => false);
+
+    public bool AnyDebugEnabled => DebugEnabled.Values.Any(static enabled => enabled);
 
     // Категория «Помещения» после прогона и при «Применить». Не связана со слоем этапа 03 (Shown[Finish]).
     public bool RoomCategoryShown { get; set; }
@@ -66,19 +70,17 @@ internal sealed class DimensionAlgorithmSettings
         return index < 0 ? 0 : index;
     }
 
-    private DimensionAlgorithmSettings(
-        List<DimStepState> steps,
-        Dictionary<string, double> values,
-        Dictionary<DimStep, bool> shown,
-        bool roomsShown)
+    private DimensionAlgorithmSettings(List<DimStepState> steps, Dictionary<string, double> values, Dictionary<DimStep, bool> shown)
     {
         Steps = steps;
         Values = values;
         Shown = shown;
-        RoomsShown = roomsShown;
     }
 
     public static bool DefaultLayerShown(DimStep step) => step is DimStep.Dimensions or DimStep.Text;
+
+    internal static bool CanShowLayer(DimStep step, bool debugEnabled)
+        => step != DimStep.Analysis && (debugEnabled || step is DimStep.Dimensions or DimStep.Text);
 
     // null shown — всё видно (как DimLineJournal без Bind). Нет ключа — скрыт.
     internal static bool LayerShown(IReadOnlyDictionary<DimStep, bool>? shown, DimStep step)
@@ -89,8 +91,7 @@ internal sealed class DimensionAlgorithmSettings
         return new DimensionAlgorithmSettings(
             DefaultSteps(),
             new Dictionary<string, double>(_defaults, StringComparer.Ordinal),
-            DefaultShown(),
-            roomsShown: false);
+            DefaultShown());
     }
 
     public static double DefaultOf(string name) => _defaults[name];
@@ -146,6 +147,8 @@ internal sealed class DimensionAlgorithmSettings
         }
 
         ReadShown(root.Element("Shown"), settings);
+        ReadDebug(root, settings);
+        settings.NormalizeVisibility();
         settings.HorizontalTypeName = root.Element("HorizontalType")?.Value ?? string.Empty;
         settings.VerticalTypeName = root.Element("VerticalType")?.Value ?? string.Empty;
 
@@ -154,6 +157,7 @@ internal sealed class DimensionAlgorithmSettings
 
     public bool TrySave(string path)
     {
+        NormalizeVisibility();
         var steps = new XElement("Steps");
         foreach (DimStepState state in Steps)
         {
@@ -181,9 +185,13 @@ internal sealed class DimensionAlgorithmSettings
             shown.Add(new XElement("Layer", new XAttribute("Name", pair.Key), new XAttribute("Value", pair.Value)));
         }
 
-        if (RoomsShown)
+        var debug = new XElement("Debug");
+        foreach (KeyValuePair<DimStep, bool> pair in DebugEnabled)
         {
-            shown.Add(new XElement("Rooms", new XAttribute("Value", true)));
+            if (pair.Value)
+            {
+                debug.Add(new XElement("Step", new XAttribute("Name", pair.Key), new XAttribute("Value", true)));
+            }
         }
 
         // Слой 03 включён — категорию пишем явно: без неё файл прочтётся как старый и перенесёт Finish в категорию.
@@ -200,6 +208,8 @@ internal sealed class DimensionAlgorithmSettings
         }
 
         root.Add(thresholds);
+        // Пустой элемент отличает новую настройку от старого общего режима отладки.
+        root.Add(debug);
         if (shown.HasElements)
         {
             root.Add(shown);
@@ -247,6 +257,46 @@ internal sealed class DimensionAlgorithmSettings
     private static Dictionary<DimStep, bool> DefaultShown()
         => Enum.GetValues(typeof(DimStep)).Cast<DimStep>().ToDictionary(static step => step, DefaultLayerShown);
 
+    private void NormalizeVisibility()
+    {
+        foreach (DimStep step in Shown.Keys.ToArray())
+        {
+            bool debugEnabled = DebugEnabled.TryGetValue(step, out bool enabled) && enabled;
+            if (!CanShowLayer(step, debugEnabled))
+            {
+                Shown[step] = false;
+            }
+        }
+    }
+
+    private static void ReadDebug(XElement root, DimensionAlgorithmSettings settings)
+    {
+        XElement? debug = root.Element("Debug");
+        if (debug is null)
+        {
+            // В старом формате общий режим создавал снимки только видимых этапов.
+            XElement? rooms = root.Element("Shown")?.Element("Rooms");
+            if (rooms is not null && FlagOn(rooms))
+            {
+                foreach (DimStep step in settings.DebugEnabled.Keys.ToArray())
+                {
+                    settings.DebugEnabled[step] = settings.Shown[step];
+                }
+            }
+
+            return;
+        }
+
+        foreach (XElement element in debug.Elements("Step"))
+        {
+            string name = (string?)element.Attribute("Name") ?? string.Empty;
+            if (TryParseStep(name, out DimStep step) && settings.DebugEnabled.ContainsKey(step))
+            {
+                settings.DebugEnabled[step] = FlagOn(element);
+            }
+        }
+    }
+
     private static void ReadShown(XElement? element, DimensionAlgorithmSettings settings)
     {
         if (element is null)
@@ -261,12 +311,6 @@ internal sealed class DimensionAlgorithmSettings
             {
                 settings.Shown[step] = FlagOn(layer);
             }
-        }
-
-        XElement? rooms = element.Element("Rooms");
-        if (rooms is not null)
-        {
-            settings.RoomsShown = FlagOn(rooms);
         }
 
         // Файлы до своей галочки «Помещения»: Finish=true означал категорию, слоя 03 тогда не рисовалось.

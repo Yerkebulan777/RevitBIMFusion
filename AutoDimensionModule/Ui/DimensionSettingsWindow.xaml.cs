@@ -81,7 +81,12 @@ public partial class DimensionSettingsWindow : Window
         foreach (DimStepState state in settings.Steps)
         {
             string section = DimensionSettingsCatalog.IsRoomStep(state.Step) ? RoomSection : PlanSection;
-            _steps.Add(new StepRow(state.Step, section) { Enabled = state.Enabled, Shown = settings.Shown[state.Step] });
+            _steps.Add(new StepRow(state.Step, section)
+            {
+                Enabled = state.Enabled,
+                DebugEnabled = settings.DebugEnabled[state.Step],
+                Shown = settings.Shown[state.Step],
+            });
         }
         AddFixed(DimStep.DupRef, DimensionsSection, settings);
         AddFixed(DimStep.Dimensions, DimensionsSection, settings);
@@ -92,12 +97,11 @@ public partial class DimensionSettingsWindow : Window
     // Общие флажки окна — не шаги: порядок шагов их не трогает.
     private void BindFlags(DimensionAlgorithmSettings settings)
     {
-        RoomsShownBox.IsChecked = settings.RoomsShown;
         RoomCategoryBox.IsChecked = settings.RoomCategoryShown;
     }
 
     private void AddFixed(DimStep step, string section, DimensionAlgorithmSettings settings)
-        => _steps.Add(new StepRow(step, section) { Shown = settings.Shown[step] });
+        => _steps.Add(new StepRow(step, section) { DebugEnabled = settings.DebugEnabled[step], Shown = settings.Shown[step] });
 
     private StepRow? SelectedStep => StepList.SelectedItem as StepRow;
 
@@ -169,11 +173,12 @@ public partial class DimensionSettingsWindow : Window
     private void DefaultOrder_Click(object sender, RoutedEventArgs e)
     {
         DimStep? selected = SelectedStep?.Step;
-        var shown = _steps.ToDictionary(static step => step.Step, static step => step.Shown);
+        var flags = _steps.ToDictionary(static step => step.Step, static step => (step.Shown, step.DebugEnabled));
         BindSteps(DimensionAlgorithmSettings.CreateDefault());
         foreach (StepRow step in _steps)
         {
-            step.Shown = shown[step.Step];
+            step.DebugEnabled = flags[step.Step].DebugEnabled;
+            step.Shown = flags[step.Step].Shown;
         }
 
         Reselect(selected);
@@ -269,6 +274,11 @@ public partial class DimensionSettingsWindow : Window
         foreach (StepRow step in _steps)
         {
             settings.Shown[step.Step] = step.Shown;
+            if (step.HasLayer)
+            {
+                settings.DebugEnabled[step.Step] = step.DebugEnabled;
+            }
+
             if (step.IsMovable)
             {
                 settings.Steps.Add(new DimStepState(step.Step, step.Enabled));
@@ -279,7 +289,6 @@ public partial class DimensionSettingsWindow : Window
             }
         }
 
-        settings.RoomsShown = RoomsShownBox.IsChecked == true;
         settings.RoomCategoryShown = RoomCategoryBox.IsChecked == true;
 
         foreach (ThresholdRow row in _rows)

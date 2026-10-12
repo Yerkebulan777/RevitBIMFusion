@@ -8,6 +8,7 @@ public sealed class StepRow : INotifyPropertyChanged
 {
     private bool _enabled = true;
     private bool _shown;
+    private bool _debugEnabled;
     private bool _hasModified;
 
     internal StepRow(DimStep step, string section)
@@ -44,6 +45,24 @@ public sealed class StepRow : INotifyPropertyChanged
     // У анализа нет слоя.
     public bool HasLayer => Step != DimStep.Analysis;
 
+    public bool CanShow => DimensionAlgorithmSettings.CanShowLayer(Step, DebugEnabled);
+
+    public bool DebugEnabled
+    {
+        get => _debugEnabled;
+        set
+        {
+            _debugEnabled = value;
+            if (!CanShow)
+            {
+                Shown = false;
+            }
+
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DebugEnabled)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanShow)));
+        }
+    }
+
     public bool Enabled
     {
         get => _enabled;
@@ -64,7 +83,7 @@ public sealed class StepRow : INotifyPropertyChanged
         get => _shown;
         set
         {
-            _shown = value;
+            _shown = value && CanShow;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Shown)));
         }
     }

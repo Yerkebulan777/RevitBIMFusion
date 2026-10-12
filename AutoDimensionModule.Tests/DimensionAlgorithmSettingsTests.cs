@@ -101,7 +101,9 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         settings.Shown[DimStep.Dimensions] = false;
         settings.Shown[DimStep.Text] = false;
         settings.Shown[DimStep.Finish] = true;
-        settings.RoomsShown = true;
+        settings.DebugEnabled[DimStep.Contour] = true;
+        settings.DebugEnabled[DimStep.Weight] = true;
+        settings.DebugEnabled[DimStep.Finish] = true;
         settings.RoomCategoryShown = true;
 
         Assert.True(settings.TrySave(path));
@@ -112,7 +114,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.False(loaded.Shown[DimStep.Weight]);
         Assert.False(loaded.Shown[DimStep.Dimensions]);
         Assert.False(loaded.Shown[DimStep.Text]);
-        Assert.True(loaded.RoomsShown);
+        Assert.Equal(settings.DebugEnabled, loaded.DebugEnabled);
         Assert.True(loaded.RoomCategoryShown);
         Assert.False(File.Exists(path + ".tmp"));
     }
@@ -254,6 +256,9 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
               <Shown>
                 <Layer Name="SmallWinner" Value="true"/>
               </Shown>
+              <Debug>
+                <Step Name="SmallWinner" Value="true"/>
+              </Debug>
             </AutoDimensionAlgorithm>
             """);
 

@@ -35,7 +35,7 @@ internal static class DimLineJournal
     private static readonly Dictionary<int, int[]> _from = [];
 
     // null — фильтр выключен (конец прогона / тесты).
-    private static IReadOnlyDictionary<DimStep, bool>? _shown;
+    private static IReadOnlyDictionary<DimStep, bool>? _debugEnabled;
 
     // null — вид на этом снимке не рисуется (и не снимается).
     private readonly record struct StageBatch(string Style, DimLine[]? Rooms, DimLine[]? Perimeter);
@@ -51,7 +51,7 @@ internal static class DimLineJournal
         return id;
     }
 
-    internal static void Reset(IReadOnlyDictionary<DimStep, bool>? shown = null)
+    internal static void Reset(IReadOnlyDictionary<DimStep, bool>? debugEnabled = null)
     {
         _nextId = 1;
         _batches.Clear();
@@ -63,15 +63,15 @@ internal static class DimLineJournal
         _drawn.Clear();
         _weightNotes.Clear();
         _from.Clear();
-        _shown = shown;
+        _debugEnabled = debugEnabled;
     }
 
-    internal static bool IsShown(DimStep step) => DimensionAlgorithmSettings.LayerShown(_shown, step);
+    internal static bool IsDebugEnabled(DimStep step) => DimensionAlgorithmSettings.LayerShown(_debugEnabled, step);
 
     internal static void Snap(string style, IReadOnlyList<DimLine>? rooms, IReadOnlyList<DimLine>? perimeter = null)
     {
-        // Скрытый этап — как отключённый: снимка нет, база сравнения не сдвигается.
-        if (!LogManager.IsEnabled(LogLevel.Debug) || !SectionShown(style))
+        // Этап без отладки не сдвигает базу сравнения, видимость слоя на снимок не влияет.
+        if (!LogManager.IsEnabled(LogLevel.Debug) || !SectionDebugEnabled(style))
         {
             return;
         }
@@ -93,7 +93,7 @@ internal static class DimLineJournal
     // Полный журнал этапов — только Debug (Режим отладки).
     internal static void Note(string section, string line)
     {
-        if (!LogManager.IsEnabled(LogLevel.Debug) || !SectionShown(section))
+        if (!LogManager.IsEnabled(LogLevel.Debug) || !SectionDebugEnabled(section))
         {
             return;
         }
@@ -103,7 +103,7 @@ internal static class DimLineJournal
 
     internal static void NoteDimension(DimLine line, long dimensionId, string miss)
     {
-        if (line.TraceId == 0 || !LogManager.IsEnabled(LogLevel.Debug) || !IsShown(DimStep.Dimensions))
+        if (line.TraceId == 0 || !LogManager.IsEnabled(LogLevel.Debug) || !IsDebugEnabled(DimStep.Dimensions))
         {
             return;
         }
@@ -126,22 +126,19 @@ internal static class DimLineJournal
         return parts.Count == 0 ? string.Empty : "hosts " + string.Join(" ", parts);
     }
 
-    internal static void Draw(Document doc, ViewPlan view, IReadOnlyList<DimLine> witnesses, bool drawLines)
+    internal static void Draw(Document doc, ViewPlan view, IReadOnlyList<DimLine> witnesses)
     {
         if (!LogManager.IsEnabled(LogLevel.Debug))
         {
             return;
         }
 
-        if (drawLines)
-        {
-            DimLineStyles.EnsureAll(doc);
-        }
+        DimLineStyles.EnsureAll(doc);
 
         foreach (StageBatch batch in _batches)
         {
             // 08 Faces — только журнал: линии не меняет.
-            bool draw = drawLines && batch.Style != DimLineStyles.Faces;
+            bool draw = batch.Style != DimLineStyles.Faces;
             // Слой рисует только линии, изменённые с прошлого снимка. 04 лишь удаляет — рисует все оставшиеся.
             bool allLines = batch.Style == DimLineStyles.Weight;
             DebugLineHelper.PlanDebugLineAppearance appearance = draw ? StageAppearance(view, batch.Style) : default;
@@ -242,7 +239,7 @@ internal static class DimLineJournal
             }
         }
 
-        if (IsShown(DimStep.Dimensions))
+        if (IsDebugEnabled(DimStep.Dimensions))
         {
             foreach (DimLine line in witnesses)
             {
@@ -262,16 +259,16 @@ internal static class DimLineJournal
             return;
         }
 
-        if (_weightNotes.Count > 0 && IsShown(DimStep.Weight))
+        if (_weightNotes.Count > 0 && IsDebugEnabled(DimStep.Weight))
         {
             WriteSection("Веса", _weightNotes);
         }
 
         foreach (IGrouping<string, (string Section, string Line)> section in _log
             .GroupBy(static entry => entry.Section)
-            .OrderBy(static group => group.Key == Dimensions ? int.MaxValue : Array.IndexOf(DimLineStyles.LineSnapshots, group.Key)))
+            .OrderBy(static group => group.Key == Dimensions ? int.MaxValue : Array.IndexOf(DimLineStyles.All, group.Key)))
         {
-            if (!SectionShown(section.Key))
+            if (!SectionDebugEnabled(section.Key))
             {
                 continue;
             }
@@ -280,10 +277,10 @@ internal static class DimLineJournal
         }
     }
 
-    private static bool SectionShown(string section)
+    private static bool SectionDebugEnabled(string section)
         => section == Dimensions
-            ? IsShown(DimStep.Dimensions)
-            : !DimLineStyles.TryGetStep(section, out DimStep step) || IsShown(step);
+            ? IsDebugEnabled(DimStep.Dimensions)
+            : !DimLineStyles.TryGetStep(section, out DimStep step) || IsDebugEnabled(step);
 
     private static void WriteSection(string section, IEnumerable<string> lines)
     {
@@ -311,7 +308,7 @@ internal static class DimLineJournal
     // Имя типа хоста и причина веса — один раз на комбинацию (хост, вес, причина).
     private static void NoteWeight(Document doc, DimLine line)
     {
-        if (!IsShown(DimStep.Weight))
+        if (!IsDebugEnabled(DimStep.Weight))
         {
             return;
         }

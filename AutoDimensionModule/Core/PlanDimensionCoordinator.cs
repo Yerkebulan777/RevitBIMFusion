@@ -42,13 +42,13 @@ public static class PlanDimensionCoordinator
         PlanDimensionSettings.CutZ = LevelHelper.GetCutPlaneElevation(view);
         algorithm.Apply();
         DimensionThresholds.ShortCurveTolerance = doc.Application.ShortCurveTolerance;
-        // Режим отладки — полный лог (DBG+); иначе INF/WRN/ERR/FTL, без журнала этапов.
-        LogManager.MinimumLevel = algorithm.RoomsShown ? LogLevel.Debug : LogLevel.Information;
+        // DBG доступен при отладке хотя бы одного этапа; журнал фильтрует этапы отдельно.
+        LogManager.MinimumLevel = algorithm.AnyDebugEnabled ? LogLevel.Debug : LogLevel.Information;
 
         try
         {
             DimensionRunProfile.Reset();
-            DimLineJournal.Reset(algorithm.Shown);
+            DimLineJournal.Reset(algorithm.DebugEnabled);
             GeometryHelper.ClearRoomPolygonCache();
             return ExecuteFull(view, algorithm);
         }
@@ -89,8 +89,8 @@ public static class PlanDimensionCoordinator
         PlanLineDimensioner.GeometryCache cache,
         PlanHostSnapshot hosts)
     {
-        // DupRef только журнал/снимок — без Debug или без видимости этапа Faces не считаем.
-        if (!LogManager.IsEnabled(LogLevel.Debug) || !DimLineJournal.IsShown(DimStep.DupRef))
+        // DupRef только журнал/снимок — без отладки этапа не считаем.
+        if (!LogManager.IsEnabled(LogLevel.Debug) || !DimLineJournal.IsDebugEnabled(DimStep.DupRef))
         {
             return (rooms, perimeter);
         }
@@ -174,7 +174,7 @@ public static class PlanDimensionCoordinator
         hosts.DropSolids();
         if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
             {
-                DimLineJournal.Draw(doc, view, roomLines, algorithm.RoomsShown);
+                DimLineJournal.Draw(doc, view, roomLines);
                 DimStyleToggle.ShowLayers(doc, view, algorithm);
             }))
         {
@@ -184,6 +184,7 @@ public static class PlanDimensionCoordinator
         LabelViewApplyResult layoutResult = LabelApply.Summarize([], abortTransaction: false);
         List<(DimLine Source, Dimension Dimension)> created = [];
         Dictionary<ElementId, List<LabelFact>> labels = [];
+        int textContourLineCount = 0;
 
         if (TransactionHelper.TryTransactionGroup(doc, "AUTODIM", () =>
             {
@@ -199,7 +200,7 @@ public static class PlanDimensionCoordinator
                             view.Scale,
                             hosts,
                             lockedOutlines,
-                            logLayoutDetail: DimLineJournal.IsShown(DimStep.Dimensions));
+                            logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Dimensions));
                         created = DimensionRunProfile.Time(
                             "Размерные цепочки",
                             () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines, geometry));
@@ -214,10 +215,10 @@ public static class PlanDimensionCoordinator
                     () => TransactionHelper.CreateTransaction(doc, "Apply Dimension Text", () =>
                     {
                         LabelViewApplyResult applied = layout.Apply(solved);
-                        if (algorithm.RoomsShown && algorithm.Shown[DimStep.Text])
+                        if (algorithm.DebugEnabled[DimStep.Text])
                         {
                             DebugLineHelper.PlanDebugLineAppearance text = DimLineJournal.StageAppearance(view, DimLineStyles.Text);
-                            layout.DrawTextContours(view, text);
+                            textContourLineCount = layout.DrawTextContours(view, text);
                         }
 
                         return applied;
@@ -225,6 +226,11 @@ public static class PlanDimensionCoordinator
                 return !layoutResult.AbortTransaction;
             }))
         {
+            if (textContourLineCount > 0)
+            {
+                DimLineJournal.Note(DimLineStyles.Text, "Созданы линии контуров эталона: " + textContourLineCount + ".");
+            }
+
             _ = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
                 DimStyleToggle.SetShown(view, DimStyleToggle.Dimensions(doc), algorithm.Shown[DimStep.Dimensions]));
             if (algorithm.AnalysisEnabled)

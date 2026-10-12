@@ -30,15 +30,18 @@ internal sealed class DimensionTextLayoutSession(
 
     internal void Remember(Dimension dimension, TextLayoutChainAxes layout) => _created.Add(new CreatedChain(dimension, layout));
 
-    internal void DrawTextContours(ViewPlan view, DebugLineHelper.PlanDebugLineAppearance appearance)
+    internal int DrawTextContours(ViewPlan view, DebugLineHelper.PlanDebugLineAppearance appearance)
     {
         Document doc = view.Document;
         double cutZ = hosts.CutElevation;
         double minLength = doc.Application.ShortCurveTolerance;
+        int createdLines = 0;
         for (int i = 0; i < _pending.Count; i++)
         {
-            DrawFrame(doc, view, _pending[i].Contour, cutZ, minLength, appearance);
+            createdLines += DrawFrame(doc, view, _pending[i].Contour, cutZ, minLength, appearance);
         }
+
+        return createdLines;
     }
 
     internal void Snapshot()
@@ -391,7 +394,7 @@ internal sealed class DimensionTextLayoutSession(
     }
 
     // Рисует ту же повёрнутую рамку, по которой раскладка проверяет занятость.
-    private static void DrawFrame(Document doc, ViewPlan view, LabelQuad frame, double cutZ, double minLength, DebugLineHelper.PlanDebugLineAppearance appearance)
+    private static int DrawFrame(Document doc, ViewPlan view, LabelQuad frame, double cutZ, double minLength, DebugLineHelper.PlanDebugLineAppearance appearance)
     {
         LabelPoint width = frame.Axis * frame.HalfWidth;
         LabelPoint height = frame.Up * frame.HalfHeight;
@@ -399,21 +402,25 @@ internal sealed class DimensionTextLayoutSession(
         XYZ right = Corner(frame.Center + width - height);
         XYZ topRight = Corner(frame.Center + width + height);
         XYZ topLeft = Corner(frame.Center - width + height);
-        DrawSegment(doc, view, left, right, minLength, appearance);
-        DrawSegment(doc, view, right, topRight, minLength, appearance);
-        DrawSegment(doc, view, topRight, topLeft, minLength, appearance);
-        DrawSegment(doc, view, topLeft, left, minLength, appearance);
+        int createdLines = DrawSegment(doc, view, left, right, minLength, appearance);
+        createdLines += DrawSegment(doc, view, right, topRight, minLength, appearance);
+        createdLines += DrawSegment(doc, view, topRight, topLeft, minLength, appearance);
+        createdLines += DrawSegment(doc, view, topLeft, left, minLength, appearance);
+        return createdLines;
 
         XYZ Corner(LabelPoint point) => new(point.X, point.Y, cutZ);
     }
 
-    private static void DrawSegment(Document doc, ViewPlan view, XYZ start, XYZ end, double minLength, DebugLineHelper.PlanDebugLineAppearance appearance)
+    private static int DrawSegment(Document doc, ViewPlan view, XYZ start, XYZ end, double minLength, DebugLineHelper.PlanDebugLineAppearance appearance)
     {
         if (start.DistanceTo(end) < minLength)
         {
-            return;
+            return 0;
         }
 
-        DebugLineHelper.TryDraw(doc, view, Line.CreateBound(start, end), appearance);
+        Line geometry = Line.CreateBound(start, end);
+        ElementId? id = DebugLineHelper.TryDraw(doc, view, geometry, appearance);
+        int createdLines = id is null ? 0 : 1;
+        return createdLines;
     }
 }
