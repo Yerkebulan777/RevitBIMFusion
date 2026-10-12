@@ -9,7 +9,7 @@ public sealed class DimensionStepRowTests
     [Fact]
     public void SnapshotVisibilityRequiresDebugAndClearsWhenDebugIsDisabled()
     {
-        foreach (DimStep step in Enum.GetValues<DimStep>().Where(static step => step < DimStep.Dimensions && step != DimStep.Faces))
+        foreach (DimStep step in Enum.GetValues<DimStep>().Where(static step => step < DimStep.Dimensions))
         {
             var row = new StepRow(step, string.Empty);
             var notifications = new List<string?>();
@@ -36,29 +36,6 @@ public sealed class DimensionStepRowTests
             row.DebugEnabled = true;
             Assert.False(row.Shown);
         }
-    }
-
-    [Theory]
-    [InlineData((int)DimStep.Faces)]
-    public void JournalOnlyStageKeepsDebugButNeverAllowsVisibility(int stageNumber)
-    {
-        var row = new StepRow((DimStep)stageNumber, string.Empty);
-
-        Assert.True(row.HasLayer);
-        Assert.False(row.CanShow);
-        row.DebugEnabled = true;
-        row.Shown = true;
-
-        Assert.True(row.DebugEnabled);
-        Assert.False(row.CanShow);
-        Assert.False(row.Shown);
-        Assert.Contains("подробный лог", row.DebugTip);
-        Assert.Contains("не рисуются", row.DebugTip);
-        Assert.Contains("Недоступно", row.ShownTip);
-
-        row.DebugEnabled = false;
-        Assert.False(row.CanShow);
-        Assert.False(row.Shown);
     }
 
     [Fact]

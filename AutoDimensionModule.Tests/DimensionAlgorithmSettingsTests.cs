@@ -121,7 +121,8 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
     [Theory]
     [InlineData((int)DimStep.Faces)]
-    public void JournalOnlyStageClearsSavedVisibilityButPreservesDebug(int stageNumber)
+    [InlineData((int)DimStep.DupRef)]
+    public void SnapshotStagesPreserveSavedVisibilityWithDebug(int stageNumber)
     {
         string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
         var step = (DimStep)stageNumber;
@@ -135,39 +136,13 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         File.WriteAllText(path, xml);
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-
         Assert.True(loaded.DebugEnabled[step]);
-        Assert.False(loaded.Shown[step]);
-        Assert.False(DimensionAlgorithmSettings.CanShowLayer(step, debugEnabled: true));
-        loaded.Shown[step] = true;
+        Assert.True(loaded.Shown[step]);
         Assert.True(loaded.TrySave(path));
-        Assert.False(loaded.Shown[step]);
 
         DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
         Assert.True(reloaded.DebugEnabled[step]);
-        Assert.False(reloaded.Shown[step]);
-    }
-
-    [Fact]
-    public void DuplicateStagePreservesSavedVisibilityWithDebug()
-    {
-        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
-        string xml = """
-            <AutoDimensionAlgorithm>
-              <Debug><Step Name="DupRef" Value="true"/></Debug>
-              <Shown><Layer Name="DupRef" Value="true"/></Shown>
-            </AutoDimensionAlgorithm>
-            """;
-        File.WriteAllText(path, xml);
-
-        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-        Assert.True(loaded.DebugEnabled[DimStep.DupRef]);
-        Assert.True(loaded.Shown[DimStep.DupRef]);
-        Assert.True(loaded.TrySave(path));
-
-        DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
-        Assert.True(reloaded.DebugEnabled[DimStep.DupRef]);
-        Assert.True(reloaded.Shown[DimStep.DupRef]);
+        Assert.True(reloaded.Shown[step]);
     }
 
     // Категория без слоя 03: своя галочка переживает сохранение, слой 03 остаётся выключенным.
