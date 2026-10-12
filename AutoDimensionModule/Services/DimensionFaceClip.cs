@@ -49,7 +49,7 @@ internal static class DimensionFaceClip
             return false;
         }
 
-        return RoomHoleGridReach.WithinWallAxis(DistanceToClip(signedPerpMin, signedPerpMax));
+        return PlanWallAxes.WithinWallAxis(DistanceToClip(signedPerpMin, signedPerpMax));
     }
 
     internal static double DistanceToClip(double signedPerpMin, double signedPerpMax)

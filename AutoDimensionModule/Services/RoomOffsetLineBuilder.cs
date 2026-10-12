@@ -12,17 +12,17 @@ internal static class RoomOffsetLineBuilder
     // Поправка читает зазор до сдвига. На линии остаётся зазор уже сдвинутой оси.
     public static List<DimLine> ApplyOffset(
         IReadOnlyList<DimLine> lines,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls)
+        IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         return [.. lines.Select(line =>
         {
             DimLine measured = line with
             {
-                WallAxisGapMm = RoomHoleGridReach.AxisGapMm(line.Span, walls),
+                WallAxisGapMm = PlanWallAxes.AxisGapMm(line.Span, walls),
             };
             double next = measured.PerpOffset + UnitManager.MmToFoot(OffsetMm(measured));
             DimLine shifted = measured with { PerpOffset = next };
-            return shifted with { WallAxisGapMm = RoomHoleGridReach.AxisGapMm(shifted.Span, walls) };
+            return shifted with { WallAxisGapMm = PlanWallAxes.AxisGapMm(shifted.Span, walls) };
         })];
     }
 

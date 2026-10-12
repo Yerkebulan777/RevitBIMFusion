@@ -15,8 +15,8 @@ public sealed class OwnWallAxisTests
     {
         double limit = DimensionThresholds.OwnWallMaxMm;
         double farMm = limit + 1000;
-        RoomHoleGridReach.Axis near = Wall(0, hostId: 1);
-        RoomHoleGridReach.Axis far = Wall(farMm, hostId: 2);
+        PlanWallAxes.Axis near = Wall(0, hostId: 1);
+        PlanWallAxes.Axis far = Wall(farMm, hostId: 2);
         double farPerp = UnitManager.MmToFoot(farMm);
 
         string? atKept = RoomMergePair.OwnWallAxisMiss([near], [far], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11);
@@ -30,7 +30,7 @@ public sealed class OwnWallAxisTests
     public void AxisAtTheLimitHolds()
     {
         double limit = DimensionThresholds.OwnWallMaxMm;
-        RoomHoleGridReach.Axis wall = Wall(0, hostId: 4);
+        PlanWallAxes.Axis wall = Wall(0, hostId: 4);
         double perp = UnitManager.MmToFoot(limit);
 
         Assert.Null(RoomMergePair.OwnWallAxisMiss([wall], [], North, perp, frameTraceId: 3, itemTraceId: 4));
@@ -39,7 +39,7 @@ public sealed class OwnWallAxisTests
     [Fact]
     public void NoParallelOwnWallDoesNotBlock()
     {
-        RoomHoleGridReach.Axis end = new(new XYZ(0, 0, 0), new XYZ(0, 1, 0), 10, 0, HostId: 8);
+        PlanWallAxes.Axis end = new(new XYZ(0, 0, 0), new XYZ(0, 1, 0), 10, 0, HostId: 8);
 
         Assert.Null(RoomMergePair.OwnWallAxisMiss([end], [], North, newPerp: 500, frameTraceId: 1, itemTraceId: 2));
         Assert.Null(RoomMergePair.OwnWallAxisMiss([], [], North, newPerp: 500, frameTraceId: 1, itemTraceId: 2));
@@ -50,16 +50,16 @@ public sealed class OwnWallAxisTests
     public void MeanOwnWallMmAveragesParallelOnly()
     {
         RoomLineCornerJoin.AxisSpan line = new(new XYZ(1, 0, 0), North, 0, 10, 0);
-        RoomHoleGridReach.Axis near = Wall(0, hostId: 1);
-        RoomHoleGridReach.Axis far = Wall(600, hostId: 2);
-        RoomHoleGridReach.Axis end = new(new XYZ(0, 0, 0), North, 10, 0, HostId: 3);
+        PlanWallAxes.Axis near = Wall(0, hostId: 1);
+        PlanWallAxes.Axis far = Wall(600, hostId: 2);
+        PlanWallAxes.Axis end = new(new XYZ(0, 0, 0), North, 10, 0, HostId: 3);
 
-        Assert.Equal(300, RoomHoleGridReach.MeanOwnWallMm(line, [near, far]));
-        Assert.Null(RoomHoleGridReach.MeanOwnWallMm(line, [end]));
-        Assert.Null(RoomHoleGridReach.MeanOwnWallMm(line, []));
+        Assert.Equal(300, PlanWallAxes.MeanOwnWallMm(line, [near, far]));
+        Assert.Null(PlanWallAxes.MeanOwnWallMm(line, [end]));
+        Assert.Null(PlanWallAxes.MeanOwnWallMm(line, []));
     }
 
-    private static RoomHoleGridReach.Axis Wall(double yMm, long hostId) =>
+    private static PlanWallAxes.Axis Wall(double yMm, long hostId) =>
         new(new XYZ(0, UnitManager.MmToFoot(yMm), 0), new XYZ(1, 0, 0), 10, 0, hostId);
 
     private static string Gap(double feet) =>

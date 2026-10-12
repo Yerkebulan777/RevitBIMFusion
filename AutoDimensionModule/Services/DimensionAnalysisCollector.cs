@@ -49,7 +49,7 @@ internal static class DimensionAnalysisCollector
         double cutZ)
     {
         Document doc = view.Document;
-        List<RoomHoleGridReach.Axis> walls = RoomHoleTargetCollector.CollectThickWallAxes(view, cutZ);
+        List<PlanWallAxes.Axis> walls = RoomHoleTargetCollector.CollectThickWallAxes(view, cutZ);
         var chains = new List<ChainFact>(created.Count);
         foreach ((DimLine source, Dimension dimension) in created)
         {
@@ -62,10 +62,10 @@ internal static class DimensionAnalysisCollector
             XYZ normal = XYZ.BasisZ.CrossProduct(along);
             RoomLineCornerJoin.AxisSpan front = source.Span;
             RoomLineCornerJoin.AxisSpan back = front.Reversed;
-            int backGap = RoomHoleGridReach.AxisGapMm(back, walls);
+            int backGap = PlanWallAxes.AxisGapMm(back, walls);
             int beyondGap = backGap == int.MaxValue
                 ? int.MaxValue
-                : RoomHoleGridReach.AxisGapMm(back with { PerpOffset = back.PerpOffset + UnitManager.MmToFoot(backGap + 1) }, walls);
+                : PlanWallAxes.AxisGapMm(back with { PerpOffset = back.PerpOffset + UnitManager.MmToFoot(backGap + 1) }, walls);
             (string room, double area) = RoomOf(doc, source);
             chains.Add(new ChainFact(
                 ElementIdHelper.GetRaw(dimension.Id),
@@ -75,7 +75,7 @@ internal static class DimensionAnalysisCollector
                 UnitManager.FootToMm(curve.Origin.DotProduct(normal)),
                 Witnesses(doc, dimension, along, normal),
                 labels.TryGetValue(dimension.Id, out List<LabelFact>? chainLabels) ? chainLabels : [],
-                RoomHoleGridReach.AxisGapMm(front, walls),
+                PlanWallAxes.AxisGapMm(front, walls),
                 backGap,
                 beyondGap,
                 room,

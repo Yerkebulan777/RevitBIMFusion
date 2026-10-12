@@ -193,7 +193,7 @@ public static class PlanDimensionCoordinator
         IList<Element> collected = DimensionRunProfile.Time(
             "Сбор элементов вида",
             () => ViewHelper.CollectVisibleElements(doc, view, _collectCategories));
-        List<RoomHoleGridReach.Axis> thickWalls = RoomHoleTargetCollector.CollectThickWallAxes(view, hosts.CutElevation);
+        List<PlanWallAxes.Axis> thickWalls = RoomHoleTargetCollector.CollectThickWallAxes(view, hosts.CutElevation);
         // Номера по порядку создания решают ничьи: периметр получает их первым.
         var traceIds = new TraceIds();
         List<DimLine> perimeterLines = DimensionRunProfile.Time(
@@ -300,7 +300,7 @@ public static class PlanDimensionCoordinator
         View view,
         IList<Element> collected,
         PlanHostSnapshot hosts,
-        IReadOnlyList<RoomHoleGridReach.Axis> thickWalls,
+        IReadOnlyList<PlanWallAxes.Axis> thickWalls,
         TraceIds traceIds)
     {
         (IReadOnlyList<ElementId>? elementIds, IReadOnlyList<GeometryUtils.WallContourSourceSegment>? rawWallSegments, IReadOnlyList<GeometryUtils.WallContourSourceSegment>? columnAxisSegments, GridFloodFill? floodGrid) = PerimeterElementFinder.FindPerimeterElements(collected, hosts.CutElevation);
@@ -321,7 +321,7 @@ public static class PlanDimensionCoordinator
         {
             DimLine known = line.WithWallAxis(thickWalls);
             double next = known.PerpOffset + offsetFt;
-            return RoomHoleGridReach.WithinWallAxes(known.WallAxes ?? [], next)
+            return PlanWallAxes.WithinWallAxes(known.WallAxes ?? [], next)
                 ? known with { PerpOffset = next }
                 : known;
         })];

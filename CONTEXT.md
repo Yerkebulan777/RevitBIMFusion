@@ -20,7 +20,7 @@
 | **Text layout** | Snapshot → greedy → Apply. [`AutoDimension-TextLayout.md`](Docs/AutoDimension-TextLayout.md) |
 | **CollectReferences** / **TryCreateDimension** | [`AutoDimension.md` → создание размера](Docs/AutoDimension.md#создание-размера-planlinedimensioner) |
 
-Не швы (не возвращать): `DimensionClassSpans`, `TextLayoutEngine` / `LayoutShortGroups`, `LabelGroupSolver` / `LabelLayoutGroups`, `DimensionCreator`, таблица допуска пары по этапам (правила 06/07/09/10/12 разные; сводка — [`AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md#условия-пары-и-куда-встаёт-ось), общие куски — методы `MergeFrame`).
+Не швы (не возвращать): `DimensionClassSpans`, `TextLayoutEngine` / `LayoutShortGroups`, `LabelGroupSolver` / `LabelLayoutGroups`, `DimensionCreator`, таблица допуска пары по этапам (правила 06/07/09/10/12 разные; сводка — [`AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md#условия-пары-и-куда-встаёт-ось), общие куски — методы `MergeFrame`), объект «стены плана» с методами (запросы `PlanWallAxes` — чистые функции по 1–3 вызывающих; какие стены — `DimLineContext`).
 
 ## Foundation
 

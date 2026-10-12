@@ -57,13 +57,13 @@ public class DimLineContextTests
         Assert.Same(scored, context.EnsureScored(scored));
     }
 
-    private static DimLineContext Context(RoomHoleGridReach.Axis[] wallAxes, RoomHoleGridReach.Axis[] gapWalls)
+    private static DimLineContext Context(PlanWallAxes.Axis[] wallAxes, PlanWallAxes.Axis[] gapWalls)
         => new(new View(), new DimensionReferenceCounter(), wallAxes, gapWalls, new TraceIds());
 
-    private static RoomHoleGridReach.Axis Wall(long host)
+    private static PlanWallAxes.Axis Wall(long host)
         => new(new XYZ(0, UnitManager.MmToFoot(500), 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(3000), 0, host);
 
-    private static RoomHoleGridReach.Axis PerpWall(long host)
+    private static PlanWallAxes.Axis PerpWall(long host)
         => new(new XYZ(UnitManager.MmToFoot(1000), 0, 0), new XYZ(0, 1, 0), UnitManager.MmToFoot(3000), 0, host);
 
     private static DimLine PerpendicularOnlyLine()

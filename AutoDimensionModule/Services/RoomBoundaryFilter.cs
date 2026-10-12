@@ -19,7 +19,7 @@ internal static class RoomBoundaryFilter
         IReadOnlyList<DimLine> lines,
         DimLineContext context)
     {
-        ILookup<long, RoomHoleGridReach.Axis> own = context.Own;
+        ILookup<long, PlanWallAxes.Axis> own = context.Own;
         LineFacts[] facts = [.. lines.Select(line => new LineFacts(context.Fresh(line)))];
         var drop = new bool[facts.Length];
         Dictionary<ElementId, List<int>> byBoundaryElement = BuildBoundaryElementIndex(facts);
@@ -170,7 +170,7 @@ internal static class RoomBoundaryFilter
 
     // Параллельны, |Δperp| ≤ SmallRoomCollinearPerpMm (встречные нормали — вдвое меньше), примерно одинаковой длины:
     // каждый конец не дальше CollinearGapMm от конца соседки. Ось остаётся у проигравшей — её свои стены, как у выбора победителя.
-    private static bool IsSmallPair(DimLine line, DimLine sibling, ILookup<long, RoomHoleGridReach.Axis> own)
+    private static bool IsSmallPair(DimLine line, DimLine sibling, ILookup<long, PlanWallAxes.Axis> own)
     {
         MergeFrame pair = MergeFrame.Of(line, sibling);
         if (!pair.ParallelWithinByShift(DimensionThresholds.SmallRoomCollinearPerpMm)
@@ -230,7 +230,7 @@ internal static class RoomBoundaryFilter
 
     // В Id победителя остаются только стены, перпендикулярные его линии. У стены бывает несколько осей
     // (Г-образная): хватает одной перпендикулярной. Неизвестный Id снимается.
-    private static DimLine KeepOnlyPerpendicular(DimLine line, ILookup<long, RoomHoleGridReach.Axis> wallsById)
+    private static DimLine KeepOnlyPerpendicular(DimLine line, ILookup<long, PlanWallAxes.Axis> wallsById)
         => line.KeepBoundaryIds(raw => wallsById[raw].Any(wall => SegmentMergePredicate.ArePerpendicular(line.Direction, wall.Direction)));
 
     // Свои стены уже пропустили пару. Здесь только счёт: кто снимает кого.
@@ -245,7 +245,7 @@ internal static class RoomBoundaryFilter
     // Порог меряем от оси линии kept — той, что останется: у выбора победителя ось не двигается, у 07 — ось проигравшей. В базисе рамы.
     // ItemPerpOffset уже там: сырой PerpOffset при встречных нормалях смотрит в другую сторону.
     private static string? KeptAxisMiss(
-        DimLine line, DimLine sibling, DimLine kept, ILookup<long, RoomHoleGridReach.Axis> own)
+        DimLine line, DimLine sibling, DimLine kept, ILookup<long, PlanWallAxes.Axis> own)
     {
         MergeFrame pair = MergeFrame.Of(line, sibling);
         double keptPerp = ReferenceEquals(kept, pair.Frame) ? pair.Frame.PerpOffset : pair.ItemPerpOffset;
@@ -385,7 +385,7 @@ internal static class RoomBoundaryFilter
 
     // Пара: вложенность и свои стены. Стены смотрят ось линии с большим счётом — ось не двигается.
     // Дальше порога пары нет: сравнение и снятие не вызываются. Ничья оставляемой оси не имеет и идёт в сравнение.
-    private static bool IsOppositePair(DimLine line, DimLine sibling, ILookup<long, RoomHoleGridReach.Axis> own)
+    private static bool IsOppositePair(DimLine line, DimLine sibling, ILookup<long, PlanWallAxes.Axis> own)
     {
         double perpMm = BoundaryWeightExtensions.JoinPerpMm(
             line.BoundaryElementIds.Overlaps(sibling.BoundaryElementIds)

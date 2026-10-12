@@ -140,31 +140,31 @@ internal sealed record DimLine(
     internal bool ShiftOpposes(DimLine other) => ShiftNormal.DotProduct(other.ShiftNormal) < 0;
 
     // Один раз. Дальше отступ периметра и склейка 09/10 читают числа, список стен не обходят.
-    internal DimLine WithWallAxis(IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    internal DimLine WithWallAxis(IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         if (WallAxes is not null)
         {
             return this;
         }
 
-        double? axis = RoomHoleGridReach.NearestParallelAxisPerp(Span, walls);
+        double? axis = PlanWallAxes.NearestParallelAxisPerp(Span, walls);
         return this with { WallAxes = axis is double value ? [value] : [] };
     }
 
     // Шаги 04–12 переставляются, до сдвига WallAxisGapMm = 0: склейка и выбор победителя меряют зазор заново.
-    internal DimLine WithWallAxisGap(IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    internal DimLine WithWallAxisGap(IReadOnlyList<PlanWallAxes.Axis> walls)
         => this with
         {
-            WallAxisGapMm = RoomHoleGridReach.AxisGapMm(Span, walls),
-            ScoreGapMm = RoomHoleGridReach.FaceGapMm(Span, walls),
+            WallAxisGapMm = PlanWallAxes.AxisGapMm(Span, walls),
+            ScoreGapMm = PlanWallAxes.FaceGapMm(Span, walls),
         };
 
     // Свои стены — по BoundaryElementId из own (HostId). Счёт o. null в OwnWallMeanMm — параллельных нет.
-    internal DimLine WithOwnWallMean(ILookup<long, RoomHoleGridReach.Axis> own)
+    internal DimLine WithOwnWallMean(ILookup<long, PlanWallAxes.Axis> own)
     {
         return this with
         {
-            OwnWallMeanMm = RoomHoleGridReach.MeanOwnWallMm(Span, BoundaryElementIds.SelectMany(id => own[ElementIdHelper.GetRaw(id)])),
+            OwnWallMeanMm = PlanWallAxes.MeanOwnWallMm(Span, BoundaryElementIds.SelectMany(id => own[ElementIdHelper.GetRaw(id)])),
         };
     }
 
@@ -190,14 +190,14 @@ internal sealed record DimLine(
         => KeepBoundaryIds(raw => IsPerpendicularOrAxisless(axesOf(raw)));
 
     // PerpendicularOnly-линия по осям стен вида (own): то же снятие, что в Attach. Обычная линия — без изменений.
-    internal DimLine WithoutParallelWalls(ILookup<long, RoomHoleGridReach.Axis> own)
+    internal DimLine WithoutParallelWalls(ILookup<long, PlanWallAxes.Axis> own)
         => PerpendicularOnly ? WithPerpendicularWallsOnly(raw => StraightAxes(own[raw])) : this;
 
     private bool IsPerpendicularOrAxisless(XYZ[] axes)
         => axes.Length == 0 || axes.Any(axis => SegmentMergePredicate.ArePerpendicular(Direction, axis));
 
     // Дуга тесселируется в непараллельные оси: как в Attach (там у дуги нет LocationCurve-линии), оси у неё нет, Id остаётся.
-    private static XYZ[] StraightAxes(IEnumerable<RoomHoleGridReach.Axis> axes)
+    private static XYZ[] StraightAxes(IEnumerable<PlanWallAxes.Axis> axes)
     {
         XYZ[] directions = [.. axes.Select(static axis => axis.Direction)];
         return directions.All(direction => VectorHelper.IsParallel(directions[0], direction)) ? directions : [];

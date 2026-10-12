@@ -262,11 +262,11 @@ public sealed class SmallRoomFilterTests
         const long ArcHost = 5;
         DimLine line = Line(WinnerTrace, yMm: 1000, normalY: -1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, ArcHost], SmallIsoFtSq)
             with { PerpendicularOnly = true };
-        ILookup<long, RoomHoleGridReach.Axis> own = new[]
+        ILookup<long, PlanWallAxes.Axis> own = new[]
         {
             Wall(1000, WinnerHost),
             Wall(900, ArcHost),
-            new RoomHoleGridReach.Axis(new XYZ(0, Mm(900), 0), new XYZ(1, 1, 0).Normalize(), 10, 0, ArcHost),
+            new PlanWallAxes.Axis(new XYZ(0, Mm(900), 0), new XYZ(1, 1, 0).Normalize(), 10, 0, ArcHost),
         }.ToLookup(static axis => axis.HostId);
 
         DimLine clean = line.WithoutParallelWalls(own);
@@ -296,7 +296,7 @@ public sealed class SmallRoomFilterTests
     {
         DimLine loser = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.Auxiliary, [LoserHost], MidIsoFtSq);
         DimLine winner = Line(WinnerTrace, yMm: 1000, normalY: -1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], MidIsoFtSq);
-        RoomHoleGridReach.Axis[] extendAxes = [Wall(0, LoserHost), Wall(3000, WinnerHost), PerpWall(2000, PerpHost, 0)];
+        PlanWallAxes.Axis[] extendAxes = [Wall(0, LoserHost), Wall(3000, WinnerHost), PerpWall(2000, PerpHost, 0)];
 
         List<DimLine> kept = RoomBoundaryFilter.ApplySmallRoom(
             [loser, winner], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, [], new TraceIds()));
@@ -316,7 +316,7 @@ public sealed class SmallRoomFilterTests
     {
         DimLine loser = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.Auxiliary, [LoserHost], isoFtSq);
         DimLine winner = Line(WinnerTrace, yMm: winnerYMm, normalY: -1, along0: 500, along1: winnerAlong1, BoundaryWeight.Insulation, winnerHosts ?? [WinnerHost, PerpHost], isoFtSq);
-        RoomHoleGridReach.Axis[] extendAxes =
+        PlanWallAxes.Axis[] extendAxes =
         [
             Wall(0, LoserHost),
             Wall(winnerYMm, WinnerHost),
@@ -349,10 +349,10 @@ public sealed class SmallRoomFilterTests
             Chords = [Autodesk.Revit.DB.Line.CreateBound(new XYZ(Mm(along0) * directionX, Mm(yMm), 0), new XYZ(Mm(along1) * directionX, Mm(yMm), 0))],
         };
 
-    private static RoomHoleGridReach.Axis Wall(double yMm, long hostId) =>
+    private static PlanWallAxes.Axis Wall(double yMm, long hostId) =>
         new(new XYZ(0, Mm(yMm), 0), new XYZ(1, 0, 0), 10, 0, hostId);
 
-    private static RoomHoleGridReach.Axis PerpWall(double xMm, long hostId, double halfWidthMm) =>
+    private static PlanWallAxes.Axis PerpWall(double xMm, long hostId, double halfWidthMm) =>
         new(new XYZ(Mm(xMm), 0, 0), new XYZ(0, 1, 0), 10, Mm(halfWidthMm), hostId);
 
     private static List<long> Ids(DimLine line) => [.. line.BoundaryElementIds.Select(ElementIdHelper.GetRaw)];

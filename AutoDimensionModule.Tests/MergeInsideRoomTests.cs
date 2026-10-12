@@ -126,7 +126,7 @@ public sealed class MergeInsideRoomTests
     [Fact]
     public void FarOwnWallBlocksSmallRoomEndMerge()
     {
-        RoomHoleGridReach.Axis ownWall = new(new XYZ(0, Mm(2600), 0), new XYZ(1, 0, 0), 10, 0, 1);
+        PlanWallAxes.Axis ownWall = new(new XYZ(0, Mm(2600), 0), new XYZ(1, 0, 0), 10, 0, 1);
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
             [Segment(1, along0: 0, along1: 1000, yMm: 0, normalY: 1), Segment(2, along0: 0, along1: 1000, yMm: -1000, normalY: -1)],
             new TraceIds(),
@@ -190,7 +190,7 @@ public sealed class MergeInsideRoomTests
     {
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 0, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 3, normalY: 1);
-        RoomHoleGridReach.Axis nearWall = new(new XYZ(0, Mm(90), 0), new XYZ(1, 0, 0), 77, 0, 1);
+        PlanWallAxes.Axis nearWall = new(new XYZ(0, Mm(90), 0), new XYZ(1, 0, 0), 77, 0, 1);
 
         List<DimLine> merged = RoomLineMerger.MergeLong([first, second], GapWallsOnly(nearWall));
 
@@ -206,7 +206,7 @@ public sealed class MergeInsideRoomTests
     {
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 260, normalY: 1);
-        RoomHoleGridReach.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
+        PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
 
         List<DimLine> merged = combined
             ? RoomLineMerger.Merge([first, second], GapWallsOnly(nearWall))
@@ -222,7 +222,7 @@ public sealed class MergeInsideRoomTests
     {
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 260, normalY: 1);
-        RoomHoleGridReach.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
+        PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
 
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom([first, second], new TraceIds(), [nearWall], 1000, 500);
 
@@ -237,7 +237,7 @@ public sealed class MergeInsideRoomTests
     {
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: -260, normalY: -1);
-        RoomHoleGridReach.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
+        PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
 
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom([first, second], new TraceIds(), [nearWall], 1000, 500, opposeHalfPerp: true);
 
@@ -255,7 +255,7 @@ public sealed class MergeInsideRoomTests
     {
         DimLine first = Segment(1, along0: 0, along1: 3000, yMm: 250, normalY: 1);
         DimLine second = Segment(2, along0: 3000, along1: 4000, yMm: -250, normalY: 1);
-        RoomHoleGridReach.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(wallLengthMm), 0, 1);
+        PlanWallAxes.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(wallLengthMm), 0, 1);
 
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom([first, second], new TraceIds(), [wall], 1000, 500);
 
@@ -268,7 +268,7 @@ public sealed class MergeInsideRoomTests
     {
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: -400, normalY: -1);
-        RoomHoleGridReach.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
+        PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
 
         List<DimLine> merged = RoomLineMerger.MergeLong([first, second], GapWallsOnly(nearWall));
 
@@ -282,10 +282,10 @@ public sealed class MergeInsideRoomTests
     {
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 400, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 160, normalY: 1);
-        RoomHoleGridReach.Axis wall = new(new XYZ(Mm(1000), 0, 0), new XYZ(1, 0, 0), Mm(1000), 0, 1);
+        PlanWallAxes.Axis wall = new(new XYZ(Mm(1000), 0, 0), new XYZ(1, 0, 0), Mm(1000), 0, 1);
 
         RoomLineCornerJoin.AxisSpan? shifted = RoomMergePair.ShiftFromWall(
-            MergeFrame.Of(first, second), new RoomHoleGridReach.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn()).Axis;
+            MergeFrame.Of(first, second), new PlanWallAxes.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn()).Axis;
 
         Assert.True(shifted.HasValue);
         Assert.Equal(300d, UnitManager.FootToWholeMm(shifted.Value.PerpOffset));
@@ -297,17 +297,17 @@ public sealed class MergeInsideRoomTests
     {
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 400, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 160, normalY: 1);
-        RoomHoleGridReach.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(2000), 0, 1);
+        PlanWallAxes.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(2000), 0, 1);
 
         Assert.False(RoomMergePair.ShiftFromWall(
-            MergeFrame.Of(first, second), new RoomHoleGridReach.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn()).Axis.HasValue);
+            MergeFrame.Of(first, second), new PlanWallAxes.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn()).Axis.HasValue);
     }
 
     // Стены только зазора, как до DimLineContext: хост вне Id линий, правило своих стен их не видит.
-    private static DimLineContext GapWallsOnly(params RoomHoleGridReach.Axis[] walls)
+    private static DimLineContext GapWallsOnly(params PlanWallAxes.Axis[] walls)
         => new(new View(), new DimensionReferenceCounter(), [], [.. walls.Select(static wall => wall with { HostId = wall.HostId + 1000 })], new TraceIds());
 
-    private static ILookup<long, RoomHoleGridReach.Axis> NoOwn() => Array.Empty<RoomHoleGridReach.Axis>().ToLookup(static wall => wall.HostId);
+    private static ILookup<long, PlanWallAxes.Axis> NoOwn() => Array.Empty<PlanWallAxes.Axis>().ToLookup(static wall => wall.HostId);
 
     // Стена 0 — та, от которой ушли: сдвинутая ось на 300 мм от неё, на сторону линий. Параллельная стена с другой стороны стены 0 перекрывает пару вдоль:
     // ближе 500 мм к сдвинутой оси — сдвиг не проходит; ровно 500 мм — проходит.
@@ -319,8 +319,8 @@ public sealed class MergeInsideRoomTests
     {
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 260, normalY: 1);
-        RoomHoleGridReach.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
-        RoomHoleGridReach.Axis otherWall = new(new XYZ(0, Mm(otherWallMm), 0), new XYZ(1, 0, 0), 77, 0, 2);
+        PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
+        PlanWallAxes.Axis otherWall = new(new XYZ(0, Mm(otherWallMm), 0), new XYZ(1, 0, 0), 77, 0, 2);
 
         List<DimLine> merged = RoomLineMerger.MergeLong([first, second], GapWallsOnly(nearWall, otherWall));
 
@@ -339,7 +339,7 @@ public sealed class MergeInsideRoomTests
     {
         DimLine first = Segment(1, along0: 0, along1: 3000, yMm: 250, normalY: 1);
         DimLine second = Segment(2, along0: 3000, along1: 4000, yMm: -250, normalY: 1);
-        RoomHoleGridReach.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(wallLengthMm), 0, 1);
+        PlanWallAxes.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(wallLengthMm), 0, 1);
 
         List<DimLine> merged = RoomLineMerger.MergeLong([first, second], GapWallsOnly(wall));
 
@@ -352,8 +352,8 @@ public sealed class MergeInsideRoomTests
     {
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 260, normalY: 1);
-        RoomHoleGridReach.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
-        RoomHoleGridReach.Axis farWall = new(new XYZ(Mm(5000), Mm(350), 0), new XYZ(1, 0, 0), 77, 0, 2);
+        PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
+        PlanWallAxes.Axis farWall = new(new XYZ(Mm(5000), Mm(350), 0), new XYZ(1, 0, 0), 77, 0, 2);
 
         List<DimLine> merged = RoomLineMerger.MergeLong([first, second], GapWallsOnly(nearWall, farWall));
 
@@ -368,8 +368,8 @@ public sealed class MergeInsideRoomTests
     {
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 260, normalY: 1);
-        RoomHoleGridReach.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
-        RoomHoleGridReach.Axis sameLine = new(new XYZ(Mm(-500), 0, 0), new XYZ(1, 0, 0), 77, 0, 2);
+        PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
+        PlanWallAxes.Axis sameLine = new(new XYZ(Mm(-500), 0, 0), new XYZ(1, 0, 0), 77, 0, 2);
 
         List<DimLine> merged = RoomLineMerger.MergeLong([first, second], GapWallsOnly(nearWall, sameLine));
 

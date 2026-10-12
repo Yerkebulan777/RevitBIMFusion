@@ -55,7 +55,7 @@ public sealed class DropOppositeOwnWallTests
         DimLine loser = Line(LoserTrace, yMm: 0, along0: 0, along1: 4000, BoundaryWeight.Auxiliary, [SharedHost, LoserHost], LoserRoom);
         DimLine winner = Line(WinnerTrace, yMm: 400, along0: 1000, along1: 3000, BoundaryWeight.Insulation, [SharedHost, WinnerHost], WinnerRoom) with { PerpendicularOnly = true };
         // Id победителя — перпендикулярные стены: Fresh снимает у PerpendicularOnly только параллельные.
-        RoomHoleGridReach.Axis[] ownWalls = [PerpWall(SharedHost), PerpWall(WinnerHost), Wall(0, LoserHost)];
+        PlanWallAxes.Axis[] ownWalls = [PerpWall(SharedHost), PerpWall(WinnerHost), Wall(0, LoserHost)];
 
         List<DimLine> kept = RoomBoundaryFilter.DropOpposite([loser, winner], new DimLineContext(new View(), new DimensionReferenceCounter(), ownWalls, [], new TraceIds()));
 
@@ -68,7 +68,7 @@ public sealed class DropOppositeOwnWallTests
     {
         DimLine loser = Line(LoserTrace, yMm: 0, along0: 0, along1: 4000, BoundaryWeight.Auxiliary, [SharedHost, LoserHost], LoserRoom);
         DimLine winner = Line(WinnerTrace, yMm: 400, along0: 1000, along1: 3000, BoundaryWeight.Insulation, [SharedHost, WinnerHost], WinnerRoom);
-        RoomHoleGridReach.Axis[] ownWalls =
+        PlanWallAxes.Axis[] ownWalls =
         [
             Wall(400, SharedHost),
             Wall(400, WinnerHost),
@@ -98,10 +98,10 @@ public sealed class DropOppositeOwnWallTests
             OwnBoundaryElementIds = [.. hosts.Select(static host => new ElementId(host))],
         };
 
-    private static RoomHoleGridReach.Axis Wall(double yMm, long hostId) =>
+    private static PlanWallAxes.Axis Wall(double yMm, long hostId) =>
         new(new XYZ(0, Mm(yMm), 0), new XYZ(1, 0, 0), 10, 0, hostId);
 
-    private static RoomHoleGridReach.Axis PerpWall(long hostId) =>
+    private static PlanWallAxes.Axis PerpWall(long hostId) =>
         new(new XYZ(Mm(2000), 0, 0), new XYZ(0, 1, 0), 10, 0, hostId);
 
     private static List<long> Ids(DimLine line) => [.. line.BoundaryElementIds.Select(ElementIdHelper.GetRaw)];

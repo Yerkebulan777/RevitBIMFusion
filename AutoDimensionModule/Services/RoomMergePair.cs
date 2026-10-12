@@ -59,14 +59,23 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
 
     // Короткая внутри длинной: выступ каждого торца ≤ slackMm. Поперёк не проверяет.
     public bool CoversItem(double slackMm)
-        => RoomHoleGridReach.CoversShortLine(Frame.AlongMin, Frame.AlongMax, ItemAlongMin, ItemAlongMax, slackMm);
+        => CoversShortLine(Frame.AlongMin, Frame.AlongMax, ItemAlongMin, ItemAlongMax, slackMm);
 
     // Концы совпадают: каждая лежит в другой с выступом ≤ slackMm (07, пары).
     public bool SameEnds(double slackMm)
-        => CoversItem(slackMm) && RoomHoleGridReach.CoversShortLine(ItemAlongMin, ItemAlongMax, Frame.AlongMin, Frame.AlongMax, slackMm);
+        => CoversItem(slackMm) && CoversShortLine(ItemAlongMin, ItemAlongMax, Frame.AlongMin, Frame.AlongMax, slackMm);
 
     public bool AlongConnected(double gapFt)
         => SegmentMergePredicate.AlongConnected(Frame.AlongMin, Frame.AlongMax, ItemAlongMin, ItemAlongMax, gapFt);
+
+    // Выступ каждого торца короткой ≤ slackMm. Ровно порог закрывает. Перекрытия нет — нет.
+    private static bool CoversShortLine(double wallMin, double wallMax, double shortAlongMin, double shortAlongMax, double slackMm)
+    {
+        double overlap = Math.Min(shortAlongMax, wallMax) - Math.Max(shortAlongMin, wallMin);
+        return overlap > 0
+            && UnitManager.FootToWholeMm(wallMin - shortAlongMin) <= slackMm
+            && UnitManager.FootToWholeMm(shortAlongMax - wallMax) <= slackMm;
+    }
 
     public static MergeFrame Of(DimLine left, DimLine right)
     {
@@ -112,14 +121,14 @@ internal static class RoomMergePair
     internal static (RoomLineCornerJoin.AxisSpan? Axis, bool Shifted, string Why) WallRuledAxis(
         MergeFrame pair,
         RoomLineCornerJoin.AxisSpan preferred,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls,
-        ILookup<long, RoomHoleGridReach.Axis> own,
+        IReadOnlyList<PlanWallAxes.Axis> walls,
+        ILookup<long, PlanWallAxes.Axis> own,
         bool allowShift)
     {
         // Стена между линиями, которая перекрывает линию вдоль больше WallBetweenMaxMm: пары нет при любой оси, в том числе на самой стене.
         // Для коллинеарных пар тоже: правило «в любом случае».
-        if ((RoomHoleGridReach.WallBetween(pair.Frame.Span, pair.ItemSpan, walls)
-                ?? RoomHoleGridReach.WallBetween(pair.ItemSpan, pair.Frame.Span, walls)) is RoomHoleGridReach.Axis between)
+        if ((PlanWallAxes.WallBetween(pair.Frame.Span, pair.ItemSpan, walls)
+                ?? PlanWallAxes.WallBetween(pair.ItemSpan, pair.Frame.Span, walls)) is PlanWallAxes.Axis between)
         {
             return (null, false, "wall-between " + between.HostId);
         }
@@ -135,7 +144,7 @@ internal static class RoomMergePair
             return (null, false, ownMiss);
         }
 
-        if (NearWallBlock(pair, preferred, walls) is not RoomHoleGridReach.ParallelWallBlock block)
+        if (NearWallBlock(pair, preferred, walls) is not PlanWallAxes.ParallelWallBlock block)
         {
             return (preferred, false, string.Empty);
         }
@@ -165,9 +174,9 @@ internal static class RoomMergePair
     // why — причина отказа для лога; null, если сдвига не было или он прошёл.
     internal static (RoomLineCornerJoin.AxisSpan? Axis, string? Why) ShiftFromWall(
         MergeFrame pair,
-        RoomHoleGridReach.ParallelWallBlock block,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls,
-        ILookup<long, RoomHoleGridReach.Axis> own)
+        PlanWallAxes.ParallelWallBlock block,
+        IReadOnlyList<PlanWallAxes.Axis> walls,
+        ILookup<long, PlanWallAxes.Axis> own)
     {
         if (UnitManager.FootToWholeMm(block.Gap) >= DimensionThresholds.MergeWallAxisHardMinMm)
         {
@@ -177,8 +186,8 @@ internal static class RoomMergePair
         double wallPerp = block.Wall.Start.DotProduct(pair.Frame.ShiftNormal);
         double frameMm = UnitManager.FootToWholeMm(Math.Abs(pair.Frame.PerpOffset - wallPerp));
         double itemMm = UnitManager.FootToWholeMm(Math.Abs(pair.ItemPerpOffset - wallPerp));
-        bool frameFaces = RoomHoleGridReach.FacesLine(pair.Frame.Span, block.Wall);
-        bool itemFaces = RoomHoleGridReach.FacesLine(pair.ItemSpan, block.Wall);
+        bool frameFaces = PlanWallAxes.FacesLine(pair.Frame.Span, block.Wall);
+        bool itemFaces = PlanWallAxes.FacesLine(pair.ItemSpan, block.Wall);
         bool frameNear = frameFaces && frameMm < DimensionThresholds.MergeWallAxisMinMm;
         bool itemNear = itemFaces && itemMm < DimensionThresholds.MergeWallAxisMinMm;
 
@@ -200,7 +209,7 @@ internal static class RoomMergePair
             return (null, axisWhy);
         }
 
-        if (NearOtherParallelWall(shifted, pair.Frame.Span, pair.ItemSpan, wallPerp, walls) is RoomHoleGridReach.Axis other)
+        if (NearOtherParallelWall(shifted, pair.Frame.Span, pair.ItemSpan, wallPerp, walls) is PlanWallAxes.Axis other)
         {
             return (null, "other-wall " + other.HostId);
         }
@@ -211,7 +220,7 @@ internal static class RoomMergePair
     // Свои стены — стены BoundaryElementId каждой линии пары. Ось не дальше OwnWallMaxMm от каждой своей параллельной стены.
     // Нормали сдвига не важны. null — стены держат.
     // Выбор победителя зовёт то же до сравнения счёта: ось не двигается, newPerp — ось линии, которая останется, в базисе рамы.
-    internal static string? OwnWallMiss(MergeFrame pair, double newPerp, ILookup<long, RoomHoleGridReach.Axis> own)
+    internal static string? OwnWallMiss(MergeFrame pair, double newPerp, ILookup<long, PlanWallAxes.Axis> own)
         => OwnWallAxisMiss(
             WallsOf(pair.Frame, own),
             WallsOf(pair.Item, own),
@@ -223,8 +232,8 @@ internal static class RoomMergePair
     // null — ось не дальше порога от каждой своей параллельной стены обеих линий.
     // Иначе первое нарушение: сначала рама, потом вторая линия.
     internal static string? OwnWallAxisMiss(
-        IEnumerable<RoomHoleGridReach.Axis> frameWalls,
-        IEnumerable<RoomHoleGridReach.Axis> itemWalls,
+        IEnumerable<PlanWallAxes.Axis> frameWalls,
+        IEnumerable<PlanWallAxes.Axis> itemWalls,
         XYZ shiftNormal,
         double newPerp,
         int frameTraceId,
@@ -236,77 +245,77 @@ internal static class RoomMergePair
     }
 
     private static string? OwnWallAxisMissOne(
-        IEnumerable<RoomHoleGridReach.Axis> walls, XYZ shiftNormal, double newPerp, double limitMm, int traceId)
-        => RoomHoleGridReach.FarOwnWall(walls, shiftNormal, newPerp, limitMm) is var (wall, gap)
+        IEnumerable<PlanWallAxes.Axis> walls, XYZ shiftNormal, double newPerp, double limitMm, int traceId)
+        => PlanWallAxes.FarOwnWall(walls, shiftNormal, newPerp, limitMm) is var (wall, gap)
             ? "wall-axis #" + traceId + " " + wall.HostId + " " + DimLineLogText.WholeMm(Math.Abs(gap)) + ">" + DimLineLogText.Mm(limitMm)
             : null;
 
-    private static IEnumerable<RoomHoleGridReach.Axis> WallsOf(DimLine line, ILookup<long, RoomHoleGridReach.Axis> own)
+    private static IEnumerable<PlanWallAxes.Axis> WallsOf(DimLine line, ILookup<long, PlanWallAxes.Axis> own)
         => line.BoundaryElementIds.SelectMany(id => own[ElementIdHelper.GetRaw(id)]);
 
     // Ось по одной из линий: сначала дальняя по нормали рамы, потом другая. null — обе нельзя.
     // Стену между линиями здесь не ищем: пара целиком уже проверена в WallRuledAxis, а между осью на линии и самой линией стен нет.
     private static RoomLineCornerJoin.AxisSpan? AxisOnLine(
         MergeFrame pair,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls,
-        ILookup<long, RoomHoleGridReach.Axis> own)
+        IReadOnlyList<PlanWallAxes.Axis> walls,
+        ILookup<long, PlanWallAxes.Axis> own)
         => AxisIfFree(pair, Math.Max(pair.Frame.PerpOffset, pair.ItemPerpOffset), walls, own)
             ?? AxisIfFree(pair, Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset), walls, own);
 
     private static RoomLineCornerJoin.AxisSpan? AxisIfFree(
         MergeFrame pair,
         double perp,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls,
-        ILookup<long, RoomHoleGridReach.Axis> own)
+        IReadOnlyList<PlanWallAxes.Axis> walls,
+        ILookup<long, PlanWallAxes.Axis> own)
     {
         RoomLineCornerJoin.AxisSpan axis = pair.SpanAt(perp);
         return AxisMiss(pair, axis, walls, own) is null ? axis : null;
     }
 
-    private static RoomHoleGridReach.ParallelWallBlock? NearWallBlock(
-        MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<RoomHoleGridReach.Axis> walls)
-        => RoomHoleGridReach.BlockingParallelWall(axis, pair.Frame.Span, pair.ItemSpan, walls, DimensionThresholds.MergeWallAxisMinMm, DimensionThresholds.MergeWallAxisHardMinMm);
+    private static PlanWallAxes.ParallelWallBlock? NearWallBlock(
+        MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls)
+        => PlanWallAxes.BlockingParallelWall(axis, pair.Frame.Span, pair.ItemSpan, walls, DimensionThresholds.MergeWallAxisMinMm, DimensionThresholds.MergeWallAxisHardMinMm);
 
     // Встречные: сторона сдвига — куда до параллельной стены дальше (WallAxisGapMm от средней оси, как у выбора нормали). Равенство — нормаль рамы.
-    private static int OpposeShiftSide(MergeFrame pair, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    private static int OpposeShiftSide(MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         RoomLineCornerJoin.AxisSpan mid = pair.SpanAt(pair.AxisPerp);
-        return RoomHoleGridReach.AxisGapMm(mid.Reversed, walls) > RoomHoleGridReach.AxisGapMm(mid, walls) ? -1 : 1;
+        return PlanWallAxes.AxisGapMm(mid.Reversed, walls) > PlanWallAxes.AxisGapMm(mid, walls) ? -1 : 1;
     }
 
     // Почему ось не годится: свои стены, стена у оси или стена между ней и линиями пары. null — годится.
     // Стена между осью и линией проверяется для любой оси, но на осях линий пара уже отсечена; здесь её видит только сдвинутая ось.
-    private static string? AxisMiss(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<RoomHoleGridReach.Axis> walls, ILookup<long, RoomHoleGridReach.Axis> own)
+    private static string? AxisMiss(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls, ILookup<long, PlanWallAxes.Axis> own)
     {
         if (OwnWallMiss(pair, axis.PerpOffset, own) is string ownMiss)
         {
             return ownMiss;
         }
 
-        if (NearWallBlock(pair, axis, walls) is RoomHoleGridReach.ParallelWallBlock block)
+        if (NearWallBlock(pair, axis, walls) is PlanWallAxes.ParallelWallBlock block)
         {
             return NearWallText(block);
         }
 
         // Стена между новой осью и линией, которая не на этой оси: у линии на оси диапазон пустой, поэтому проверяем обе.
-        RoomHoleGridReach.Axis? direct = RoomHoleGridReach.WallBetween(axis, pair.Frame.Span, walls)
-            ?? RoomHoleGridReach.WallBetween(axis, pair.ItemSpan, walls);
+        PlanWallAxes.Axis? direct = PlanWallAxes.WallBetween(axis, pair.Frame.Span, walls)
+            ?? PlanWallAxes.WallBetween(axis, pair.ItemSpan, walls);
         return direct is null ? null : "wall-between " + direct.Value.HostId;
     }
 
-    private static string NearWallText(RoomHoleGridReach.ParallelWallBlock block)
+    private static string NearWallText(PlanWallAxes.ParallelWallBlock block)
         => "near-wall " + block.Wall.HostId + " " + DimLineLogText.WholeMm(Math.Abs(block.Gap)) + "<" + block.BoundMm;
 
     // Есть ли параллельная стена ближе MergeWallAxisMinMm (500 мм) к новой оси, которая перекрывает линии пары вдоль (как пол).
     // Стена на той же линии, что и отброшенная (wallPerp), не считается: это та же стена, от которой ушли.
-    private static RoomHoleGridReach.Axis? NearOtherParallelWall(
+    private static PlanWallAxes.Axis? NearOtherParallelWall(
         RoomLineCornerJoin.AxisSpan shifted,
         RoomLineCornerJoin.AxisSpan frame,
         RoomLineCornerJoin.AxisSpan item,
         double wallPerp,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls)
+        IReadOnlyList<PlanWallAxes.Axis> walls)
     {
-        foreach (RoomHoleGridReach.Axis wall in walls)
+        foreach (PlanWallAxes.Axis wall in walls)
         {
             if (!SegmentMergePredicate.ArePerpendicular(shifted.ShiftNormal, wall.Direction))
             {
@@ -320,7 +329,7 @@ internal static class RoomMergePair
             }
 
             if (UnitManager.FootToWholeMm(Math.Abs(perp - shifted.PerpOffset)) < DimensionThresholds.MergeWallAxisMinMm
-                && RoomHoleGridReach.FacesPair(frame, item, wall))
+                && PlanWallAxes.FacesPair(frame, item, wall))
             {
                 return wall;
             }

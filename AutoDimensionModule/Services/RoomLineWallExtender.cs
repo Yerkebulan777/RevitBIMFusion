@@ -9,11 +9,11 @@ internal static class RoomLineWallExtender
 {
     public static List<DimLine> Extend(
         IReadOnlyList<DimLine> lines,
-        IReadOnlyList<RoomHoleGridReach.Axis> grids,
+        IReadOnlyList<PlanWallAxes.Axis> grids,
         DimLineContext context)
     {
         RoomLineReach.Limits limits = RoomLineReach.Limits.Current();
-        var targets = new RoomHoleGridReach.HoleTargets(grids, context.WallAxes);
+        var targets = new RoomLineReach.HoleTargets(grids, context.WallAxes);
         var extended = new List<DimLine>(lines.Count);
 
         foreach (DimLine line in lines)
@@ -58,9 +58,9 @@ internal static class RoomLineWallExtender
 
     // Оси стен активного вида для дотягивания: любая LocationCurve тесселируется (дуга — несколько осей).
     // Толщину коллектор не фильтрует: дотягивание само берёт стену не тоньше ReachMinWidthMm.
-    internal static List<RoomHoleGridReach.Axis> CollectWallAxes(View view, double cutZ)
+    internal static List<PlanWallAxes.Axis> CollectWallAxes(View view, double cutZ)
     {
-        var axes = new List<RoomHoleGridReach.Axis>();
+        var axes = new List<PlanWallAxes.Axis>();
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
 
         foreach (Element element in ViewHelper.CollectInView(view, [BuiltInCategory.OST_Walls]))
@@ -79,7 +79,7 @@ internal static class RoomLineWallExtender
             {
                 var segment = Line.CreateBound(start, end);
                 if (RoomHoleTargetCollector.TryCreate(
-                    segment, halfWidth, cutZ, ElementIdHelper.GetRaw(wall.Id), out RoomHoleGridReach.Axis target))
+                    segment, halfWidth, cutZ, ElementIdHelper.GetRaw(wall.Id), out PlanWallAxes.Axis target))
                 {
                     axes.Add(target);
                 }

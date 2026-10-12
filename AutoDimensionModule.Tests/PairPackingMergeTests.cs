@@ -82,7 +82,7 @@ public class PairPackingMergeTests
     [Fact]
     public void LongMergeScoresMergedLineAfterParallelStrip()
     {
-        RoomHoleGridReach.Axis Parallel(long host) => new(new XYZ(0, UnitManager.MmToFoot(500), 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(2000), 0, host);
+        PlanWallAxes.Axis Parallel(long host) => new(new XYZ(0, UnitManager.MmToFoot(500), 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(2000), 0, host);
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [Parallel(1), Parallel(2)], [], new TraceIds());
         DimLine first = Line(1, 0, 1000) with { PerpendicularOnly = true };
         DimLine second = Line(2, 1000, 2000) with { PerpendicularOnly = true };

@@ -5,168 +5,20 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// До оси строго перпендикулярной цели. Стена в пределе важнее Grid; ровно порог берётся.
-// Одна стена гасит Grid другого конца. Квадрат ElementId — на оси цели, не на конце.
-internal static class RoomHoleGridReach
+// Оси стен плана и запросы к ним: зазор до стены и до грани, стена между линиями, прижим, свои стены, ближайшая ось.
+// Чистая геометрия; данные прогона (какие стены) — DimLineContext. Дотягивание концов — RoomLineReach.
+internal static class PlanWallAxes
 {
     // |DotProduct| < AlmostEqualTolerance.
-    private const double ParallelEpsilon = 1e-9;
+    internal const double ParallelEpsilon = 1e-9;
 
     internal readonly record struct Axis(XYZ Start, XYZ Direction, double Length, double HalfWidth, long HostId = 0);
 
-    internal readonly record struct HoleTargets(IReadOnlyList<Axis> Grids, IReadOnlyList<Axis> Walls);
-
-    internal enum ReachTarget
-    {
-        None = 0,
-        Grid,
-        Wall,
-    }
-
-    internal readonly record struct Reach(double Distance, ReachTarget Target, long HostId = 0);
-
-    private readonly record struct AxisHit(double Distance, long HostId);
-
-    internal static (Reach Min, Reach Max) ResolveEnds(
-        RoomLineCornerJoin.AxisSpan line,
-        HoleTargets targets,
-        double minWallHalfWidth,
-        double maxReach,
-        double wallMaxReach)
-    {
-        Reach min = WallOrGridReach(
-            line, line.AlongMin, line.Direction.Negate(), targets.Walls, targets.Grids, minWallHalfWidth, maxReach, wallMaxReach);
-        Reach max = WallOrGridReach(
-            line, line.AlongMax, line.Direction, targets.Walls, targets.Grids, minWallHalfWidth, maxReach, wallMaxReach);
-        return KeepEnough(min, max);
-    }
-
-    private static (Reach Min, Reach Max) KeepEnough(Reach min, Reach max)
-    {
-        if (min.Target == ReachTarget.Wall || max.Target == ReachTarget.Wall)
-        {
-            return (
-                min.Target == ReachTarget.Wall ? min : default,
-                max.Target == ReachTarget.Wall ? max : default);
-        }
-
-        if (min.Target == ReachTarget.Grid && max.Target == ReachTarget.Grid)
-        {
-            return min.Distance > max.Distance ? (default, max) : (min, default);
-        }
-
-        return (min, max);
-    }
-
-    private static Reach WallOrGridReach(
-        RoomLineCornerJoin.AxisSpan line,
-        double along,
-        XYZ rayDirection,
-        IReadOnlyList<Axis> walls,
-        IReadOnlyList<Axis> grids,
-        double minHalfWidth,
-        double maxReach,
-        double wallMaxReach)
-    {
-        AxisHit? wall = NearestAlongRay(line, along, rayDirection, walls, minHalfWidth, padEnds: true, includeOrigin: true);
-        if (wall is { } hitWall && hitWall.Distance <= wallMaxReach)
-        {
-            return new Reach(hitWall.Distance, ReachTarget.Wall, hitWall.HostId);
-        }
-
-        AxisHit? grid = NearestAlongRay(line, along, rayDirection, grids, minHalfWidth: null, padEnds: true, includeOrigin: true);
-        if (grid is { } hitGrid && hitGrid.Distance <= maxReach)
-        {
-            return new Reach(hitGrid.Distance, ReachTarget.Grid, hitGrid.HostId);
-        }
-
-        return new Reach(0, ReachTarget.None);
-    }
-
-    // Оба конца: сначала стены, потом оси Grid. Стена пишется раньше Grid.
-    internal static void AppendEndHosts(
-        XYZ minEnd,
-        XYZ maxEnd,
-        double halfSize,
-        HoleTargets targets,
-        double minWallHalfWidth,
-        List<long> hosts)
-    {
-        foreach (Axis wall in targets.Walls)
-        {
-            if (wall.HalfWidth >= minWallHalfWidth)
-            {
-                TryAdd(wall);
-            }
-        }
-
-        foreach (Axis grid in targets.Grids)
-        {
-            TryAdd(grid);
-        }
-
-        void TryAdd(Axis axis)
-        {
-            if (axis.HostId != 0
-                && !hosts.Contains(axis.HostId)
-                && (OverlapsSquare(axis, minEnd, halfSize) || OverlapsSquare(axis, maxEnd, halfSize)))
-            {
-                hosts.Add(axis.HostId);
-            }
-        }
-    }
-
-    // Ось стены пересекает отрезок линии: перпендикулярна ей, не тоньше порога. Ровно порог берётся.
-    // Торцы стены удлинены на полутолщину, как у луча дотягивания.
-    internal static void AppendCrossingWallHosts(
-        RoomLineCornerJoin.AxisSpan line,
-        IReadOnlyList<Axis> walls,
-        double minWallHalfWidth,
-        List<long> hosts)
-    {
-        XYZ origin = RoomLineCornerJoin.PointAt(line, line.AlongMin);
-        double length = line.Length;
-
-        foreach (Axis wall in walls)
-        {
-            if (wall.HostId == 0 || wall.HalfWidth < minWallHalfWidth || hosts.Contains(wall.HostId))
-            {
-                continue;
-            }
-
-            if (!SegmentMergePredicate.ArePerpendicular(line.Direction, wall.Direction))
-            {
-                continue;
-            }
-
-            if (PlanarMath.RayHitDistance(
-                    origin,
-                    line.Direction,
-                    wall.Start,
-                    wall.Direction,
-                    wall.Length,
-                    ParallelEpsilon,
-                    wall.HalfWidth,
-                    includeOrigin: true) is double distance
-                && distance <= length)
-            {
-                hosts.Add(wall.HostId);
-            }
-        }
-    }
+    internal readonly record struct AxisHit(double Distance, long HostId);
 
     // Луч из точки на оси по перпендикуляру, расстояние до оси стены.
     internal static double? NearestAxisHit(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, IReadOnlyList<Axis> targets)
         => NearestAlongRay(line, along, rayDirection, targets, minHalfWidth: null, padEnds: false)?.Distance;
-
-    // Выступ каждого торца короткой ≤ slackMm. Ровно порог закрывает. Перекрытия нет — нет.
-    internal static bool CoversShortLine(double wallMin, double wallMax, double shortAlongMin, double shortAlongMax, double slackMm)
-    {
-        double overlap = Math.Min(shortAlongMax, wallMax) - Math.Max(shortAlongMin, wallMin);
-        return overlap > 0
-            && UnitManager.FootToWholeMm(wallMin - shortAlongMin) <= slackMm
-            && UnitManager.FootToWholeMm(shortAlongMax - wallMax) <= slackMm;
-    }
 
     // Отступ периметра: ParallelWallAxisMaxMm от каждой записанной оси. Пустой список — стены нет, отступ не запрещён.
     internal static bool WithinWallAxes(IReadOnlyList<double> axes, double newPerp)
@@ -545,7 +397,7 @@ internal static class RoomHoleGridReach
         return nearest;
     }
 
-    private static AxisHit? NearestAlongRay(
+    internal static AxisHit? NearestAlongRay(
         RoomLineCornerJoin.AxisSpan line,
         double along,
         XYZ rayDirection,
@@ -588,28 +440,5 @@ internal static class RoomHoleGridReach
         }
 
         return nearest;
-    }
-
-    // Торцы удлинены на полутолщину: луч дотягивания ловит торец так же, и конец садится на эту ось.
-    private static bool OverlapsSquare(Axis axis, XYZ squareCenter, double halfSize)
-    {
-        if (axis.Length <= 1e-9)
-        {
-            return false;
-        }
-
-        XYZ dir = axis.Direction;
-        XYZ perp = new(-dir.Y, dir.X, 0);
-        double halfAlong = (axis.Length * 0.5) + axis.HalfWidth;
-        XYZ center = axis.Start + (dir * (axis.Length * 0.5));
-        return !Separated(dir) && !Separated(perp) && !Separated(XYZ.BasisX) && !Separated(XYZ.BasisY);
-
-        bool Separated(XYZ probe)
-        {
-            double wallRadius = (Math.Abs(probe.DotProduct(dir)) * halfAlong) + (Math.Abs(probe.DotProduct(perp)) * axis.HalfWidth);
-            double squareRadius = (Math.Abs(probe.X) + Math.Abs(probe.Y)) * halfSize;
-            double distance = Math.Abs(((center.X - squareCenter.X) * probe.X) + ((center.Y - squareCenter.Y) * probe.Y));
-            return distance > wallRadius + squareRadius;
-        }
     }
 }

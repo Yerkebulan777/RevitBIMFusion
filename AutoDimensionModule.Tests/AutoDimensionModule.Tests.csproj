@@ -36,7 +36,7 @@
         <Compile Include="..\RevitUtils\Models\SheetBrowserSorter.cs" Link="RevitUtils\SheetBrowserSorter.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomLineCornerJoin.cs" Link="Services\RoomLineCornerJoin.cs" />
         <Compile Include="..\AutoDimensionModule\Services\LineDimensionWitness.cs" Link="Services\LineDimensionWitness.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\RoomHoleGridReach.cs" Link="Services\RoomHoleGridReach.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\PlanWallAxes.cs" Link="Services\PlanWallAxes.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomLineReach.cs" Link="Services\RoomLineReach.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomBoundaryFilter.cs" Link="Services\RoomBoundaryFilter.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomMergePair.cs" Link="Services\RoomMergePair.cs" />

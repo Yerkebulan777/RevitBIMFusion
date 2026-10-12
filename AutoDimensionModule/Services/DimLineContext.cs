@@ -9,11 +9,11 @@ namespace AutoDimensionModule.Services;
 internal sealed class DimLineContext(
     View view,
     DimensionReferenceCounter references,
-    IReadOnlyList<RoomHoleGridReach.Axis> wallAxes,
-    IReadOnlyList<RoomHoleGridReach.Axis> gapWalls,
+    IReadOnlyList<PlanWallAxes.Axis> wallAxes,
+    IReadOnlyList<PlanWallAxes.Axis> gapWalls,
     TraceIds traceIds)
 {
-    private ILookup<long, RoomHoleGridReach.Axis>? _byId;
+    private ILookup<long, PlanWallAxes.Axis>? _byId;
 
     internal View View { get; } = view;
 
@@ -22,16 +22,16 @@ internal sealed class DimLineContext(
     // Номера новых линий: хорды отделки и склейки 06–10.
     internal TraceIds TraceIds { get; } = traceIds;
 
-    internal IReadOnlyList<RoomHoleGridReach.Axis> WallAxes { get; } = wallAxes;
+    internal IReadOnlyList<PlanWallAxes.Axis> WallAxes { get; } = wallAxes;
 
-    internal IReadOnlyList<RoomHoleGridReach.Axis> GapWalls { get; } = gapWalls;
+    internal IReadOnlyList<PlanWallAxes.Axis> GapWalls { get; } = gapWalls;
 
-    internal ILookup<long, RoomHoleGridReach.Axis> Own { get; } = wallAxes
+    internal ILookup<long, PlanWallAxes.Axis> Own { get; } = wallAxes
         .Concat(gapWalls.Where(static wall => wall.HalfWidth == 0))
         .ToLookup(static wall => wall.HostId);
 
     // Любые оси стены по Id (07: только перпендикулярные Id). Строится при первом малом помещении.
-    internal ILookup<long, RoomHoleGridReach.Axis> ById => _byId ??= WallAxes
+    internal ILookup<long, PlanWallAxes.Axis> ById => _byId ??= WallAxes
         .Concat(GapWalls)
         .ToLookup(static wall => wall.HostId);
 

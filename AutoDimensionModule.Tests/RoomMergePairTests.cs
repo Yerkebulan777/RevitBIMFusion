@@ -17,7 +17,7 @@ public sealed class RoomMergePairTests
     {
         DimLine first = Segment(1, along0: 0, along1: 3000, yMm: 250);
         DimLine second = Segment(2, along0: 3000, along1: 4000, yMm: -250);
-        RoomHoleGridReach.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(1500), 0, 1);
+        PlanWallAxes.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(1500), 0, 1);
         MergeFrame pair = MergeFrame.Of(first, second);
 
         (RoomLineCornerJoin.AxisSpan? axis, bool shifted, string why) = RoomMergePair.WallRuledAxis(
@@ -44,8 +44,8 @@ public sealed class RoomMergePairTests
         Assert.Equal(loserPosition, preferredPosition, 6);
     }
 
-    private static ILookup<long, RoomHoleGridReach.Axis> NoOwn()
-        => Array.Empty<RoomHoleGridReach.Axis>().ToLookup(static wall => wall.HostId);
+    private static ILookup<long, PlanWallAxes.Axis> NoOwn()
+        => Array.Empty<PlanWallAxes.Axis>().ToLookup(static wall => wall.HostId);
 
     private static DimLine Segment(int trace, double along0, double along1, double yMm = 0, int normalY = 1)
         => new DimLine(

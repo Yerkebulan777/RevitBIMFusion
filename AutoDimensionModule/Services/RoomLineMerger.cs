@@ -25,11 +25,11 @@ internal static class RoomLineMerger
     public static List<DimLine> MergeInsideRoom(
         IReadOnlyList<DimLine> roomLines,
         TraceIds traceIds,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls,
+        IReadOnlyList<PlanWallAxes.Axis> walls,
         double alongGapMm,
         double perpMm,
         bool opposeHalfPerp = false,
-        ILookup<long, RoomHoleGridReach.Axis>? own = null,
+        ILookup<long, PlanWallAxes.Axis>? own = null,
         Func<DimLine, DimLine>? score = null)
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(roomLines);
@@ -70,7 +70,7 @@ internal static class RoomLineMerger
         IReadOnlyList<DimLine> rawLines,
         DimLineContext context,
         double padFt,
-        Func<DimLine, DimLine, IReadOnlyList<RoomHoleGridReach.Axis>, ILookup<long, RoomHoleGridReach.Axis>, bool, Join> pair,
+        Func<DimLine, DimLine, IReadOnlyList<PlanWallAxes.Axis>, ILookup<long, PlanWallAxes.Axis>, bool, Join> pair,
         string style,
         double minScore,
         bool scoreInvisible)
@@ -108,7 +108,7 @@ internal static class RoomLineMerger
         string style,
         double minScore)
     {
-        IReadOnlyList<RoomHoleGridReach.Axis> walls = context.GapWalls;
+        IReadOnlyList<PlanWallAxes.Axis> walls = context.GapWalls;
         List<DimLine> lines = [.. QueueOrder(scored)];
         var alive = new List<bool>(lines.Count);
         var index = new PlanXyIndex(padFt);
@@ -241,12 +241,12 @@ internal static class RoomLineMerger
     }
 
     // Пара left и right: вес совпадает — 1, разный — 0.
-    private static DimPairScore PairScore(DimLine left, DimLine right, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    private static DimPairScore PairScore(DimLine left, DimLine right, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
         double gapMm = UnitManager.FootToWholeMm(Math.Abs(pair.ItemPerpOffset - pair.Frame.PerpOffset));
         double rooms = DimPairScore.RoomsShare(left.Rooms.Count > 0, right.Rooms.Count > 0, SharesRoom(left, right));
-        double between = DimPairScore.BetweenShare(RoomHoleGridReach.WallBetweenCoverage(pair.Frame.Span, pair.ItemSpan, walls));
+        double between = DimPairScore.BetweenShare(PlanWallAxes.WallBetweenCoverage(pair.Frame.Span, pair.ItemSpan, walls));
         double shift = DimPairScore.ShiftShare(left.ShiftOpposes(right));
         double weight = DimPairScore.WeightShare(left.Weight, right.Weight);
         return DimPairScore.Of(gapMm, rooms, between, shift, weight);
@@ -297,10 +297,10 @@ internal static class RoomLineMerger
         return best;
     }
 
-    private static PairTextPacking.Segment[] PackingBoundary(IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    private static PairTextPacking.Segment[] PackingBoundary(IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         var boundary = new List<PairTextPacking.Segment>(walls.Count * 4);
-        foreach (RoomHoleGridReach.Axis wall in walls)
+        foreach (PlanWallAxes.Axis wall in walls)
         {
             XYZ end = wall.Start + wall.Direction * wall.Length;
             XYZ side = XYZ.BasisZ.CrossProduct(wall.Direction) * wall.HalfWidth;
@@ -530,16 +530,16 @@ internal static class RoomLineMerger
 
     // Ось — крайняя по нормали сдвига; встречные (07) — ось проигравшего по счёту. Вес — меньший приоритет (большее значение). HostId и причина — у этой линии.
     // Пустой набор своих стен: 06 их не передаёт, правило «свои стены» при этом не мешает.
-    private static readonly ILookup<long, RoomHoleGridReach.Axis> NoOwnWalls = Array.Empty<RoomHoleGridReach.Axis>().ToLookup(static wall => wall.HostId);
+    private static readonly ILookup<long, PlanWallAxes.Axis> NoOwnWalls = Array.Empty<PlanWallAxes.Axis>().ToLookup(static wall => wall.HostId);
 
     private static DimLine? TryMergeInside(
         DimLine left,
         DimLine right,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls,
+        IReadOnlyList<PlanWallAxes.Axis> walls,
         double alongGapMm,
         double perpMm,
         bool opposeHalfPerp,
-        ILookup<long, RoomHoleGridReach.Axis>? own,
+        ILookup<long, PlanWallAxes.Axis>? own,
         Func<DimLine, DimLine>? score)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
@@ -577,8 +577,8 @@ internal static class RoomLineMerger
     private static Join TryMergeLong(
         DimLine left,
         DimLine right,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls,
-        ILookup<long, RoomHoleGridReach.Axis> own,
+        IReadOnlyList<PlanWallAxes.Axis> walls,
+        ILookup<long, PlanWallAxes.Axis> own,
         bool shift)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
@@ -603,8 +603,8 @@ internal static class RoomLineMerger
     private static Join TryJoin(
         DimLine left,
         DimLine right,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls,
-        ILookup<long, RoomHoleGridReach.Axis> own,
+        IReadOnlyList<PlanWallAxes.Axis> walls,
+        ILookup<long, PlanWallAxes.Axis> own,
         bool shift)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
@@ -616,8 +616,8 @@ internal static class RoomLineMerger
     // Пара уже параллельна.
     private static Join TryJoin(
         MergeFrame pair,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls,
-        ILookup<long, RoomHoleGridReach.Axis> own,
+        IReadOnlyList<PlanWallAxes.Axis> walls,
+        ILookup<long, PlanWallAxes.Axis> own,
         bool shift,
         bool weightPerp = true)
     {
@@ -636,8 +636,8 @@ internal static class RoomLineMerger
     // Коллинеарные в пределах RoomMergePair.CollinearSameLineMm: ось не сдвигается, свои стены и пол до стены не применяются.
     private static Join TryBuildAwayFromWall(
         MergeFrame pair,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls,
-        ILookup<long, RoomHoleGridReach.Axis> own,
+        IReadOnlyList<PlanWallAxes.Axis> walls,
+        ILookup<long, PlanWallAxes.Axis> own,
         string kind,
         bool allowShift)
     {
@@ -654,11 +654,11 @@ internal static class RoomLineMerger
             kind += " shift";
         }
 
-        int wallGapMm = RoomHoleGridReach.AxisGapMm(axis, walls);
+        int wallGapMm = PlanWallAxes.AxisGapMm(axis, walls);
         string? oppose = null;
         if (pair.Item.ShiftOpposes(pair.Frame))
         {
-            int backGapMm = RoomHoleGridReach.AxisGapMm(axis.Reversed, walls);
+            int backGapMm = PlanWallAxes.AxisGapMm(axis.Reversed, walls);
             if (backGapMm > wallGapMm)
             {
                 oppose = OpposeNote(axis.ShiftNormal, wallGapMm, axis.Reversed.ShiftNormal, backGapMm, "<");
@@ -684,7 +684,7 @@ internal static class RoomLineMerger
 
     // Периметр: ближайшая ось стены новой линии. Комната ось стены не носит.
     // До сдвига (склейка в помещение) зазор не пишется: его меряет следующий шаг.
-    private static DimLine Placed(DimLine line, IReadOnlyList<RoomHoleGridReach.Axis> walls)
+    private static DimLine Placed(DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         DimLine bare = line with { WallAxes = null };
         return line.IsPerimeter ? bare.WithWallAxis(walls) : bare;
