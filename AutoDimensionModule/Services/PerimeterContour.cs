@@ -25,7 +25,8 @@ internal static class PerimeterContour
         IReadOnlyList<WallContourSourceSegment> rawColumnAxisSegments,
         View view,
         PlanHostSnapshot hosts,
-        GridFloodFill? floodGrid)
+        GridFloodFill? floodGrid,
+        TraceIds traceIds)
     {
         // Дуги → прямые стороны, чтобы слиться с примыкающими стенами.
         IReadOnlyList<WallContourSourceSegment> boxedWallSegments = WallContourCurveBoxer.BoxCurvedRuns(
@@ -84,7 +85,7 @@ internal static class PerimeterContour
         double elevation = hosts.CutElevation;
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
 
-        return ToRevitDimLines(outerEdges, view, hosts, elevation, shortCurveTolerance);
+        return ToRevitDimLines(outerEdges, view, hosts, elevation, shortCurveTolerance, traceIds);
     }
 
     private static WallContourBuildResult? TryStitchFallback(
@@ -138,7 +139,8 @@ internal static class PerimeterContour
         View view,
         PlanHostSnapshot hosts,
         double elevation,
-        double shortCurveTolerance)
+        double shortCurveTolerance,
+        TraceIds traceIds)
     {
         var lines = new List<DimLine>(edges.Count);
         var probe = new RoomBoundaryElementProbe.Probe(hosts);
@@ -154,7 +156,7 @@ internal static class PerimeterContour
             if (TryCreateLine(edge.Start, edge.End, elevation, shortCurveTolerance, out Line? line))
             {
                 RoomLineCornerJoin.AxisSpan span = SpanOf(edge.Start, edge.End, outward);
-                (DimLine dimLine, long[] probeSkip) = ToDimLine(line!, span, edge, layerIds, behind, view, probe);
+                (DimLine dimLine, long[] probeSkip) = ToDimLine(line!, span, edge, layerIds, behind, view, probe, traceIds);
                 lines.Add(dimLine);
                 if (behind.Count > 0)
                 {
@@ -261,7 +263,8 @@ internal static class PerimeterContour
         IReadOnlyList<long> layerIds,
         IReadOnlyList<long> behind,
         View view,
-        RoomBoundaryElementProbe.Probe probe)
+        RoomBoundaryElementProbe.Probe probe,
+        TraceIds traceIds)
     {
         long source = edge.Kind == WallContourEdgeKind.GapConnector ? 0 : edge.SourceId;
         // Перемычка разрыва своей стены не имеет.
@@ -310,7 +313,7 @@ internal static class PerimeterContour
             HostId = source,
             Adopted = adopted,
             DimensionElementIds = [.. adopted.Keys.OrderBy(static raw => raw)],
-            TraceId = DimLineJournal.NextId(),
+            TraceId = traceIds.Next(),
         }.WithBoundaryWeight(view), [.. skip]);
 
         void Take(long raw, string reason)

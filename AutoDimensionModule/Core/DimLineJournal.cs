@@ -16,7 +16,6 @@ internal static class DimLineJournal
 
     // Штрих от середины — по нормали сдвига, от грани к размерной линии.
     private const double DirectionMarkMm = 50;
-    private static int _nextId = 1;
     private static readonly List<StageBatch> _batches = [];
     // Строка лога с секцией: слой этапа (DimLineStyles) или Dimensions. В заголовке и строках — имя этапа.
     private static readonly List<(string Section, string Line)> _log = [];
@@ -31,8 +30,6 @@ internal static class DimLineJournal
     private static readonly Regex TraceToken = new(@"#(\d+)", RegexOptions.CultureInvariant);
     // Расшифровка веса: один хост — одна строка (блок «Веса» в начале лога).
     private static readonly HashSet<string> _weightNotes = [];
-    // Родители склеек, включая промежуточные, которые ни на одном снимке не появились.
-    private static readonly Dictionary<int, int[]> _from = [];
 
     // null — фильтр выключен (конец прогона / тесты).
     private static IReadOnlyDictionary<DimStep, bool>? _debugEnabled;
@@ -40,20 +37,8 @@ internal static class DimLineJournal
     // null — вид на этом снимке не рисуется (и не снимается).
     private readonly record struct StageBatch(string Style, DimLine[]? Rooms, DimLine[]? Perimeter);
 
-    internal static int NextId(params int[] from)
-    {
-        int id = _nextId++;
-        if (from.Length > 0)
-        {
-            _from[id] = from;
-        }
-
-        return id;
-    }
-
     internal static void Reset(IReadOnlyDictionary<DimStep, bool>? debugEnabled = null)
     {
-        _nextId = 1;
         _batches.Clear();
         _log.Clear();
         _last.Clear();
@@ -62,7 +47,6 @@ internal static class DimLineJournal
         _lastDetail.Clear();
         _drawn.Clear();
         _weightNotes.Clear();
-        _from.Clear();
         _debugEnabled = debugEnabled;
     }
 
@@ -126,7 +110,8 @@ internal static class DimLineJournal
         return parts.Count == 0 ? string.Empty : "hosts " + string.Join(" ", parts);
     }
 
-    internal static void Draw(Document doc, ViewPlan view, IReadOnlyList<DimLine> witnesses)
+    // traceIds — родители склеек прогона: строка «#a+#b→» называет исходные линии прошлых снимков.
+    internal static void Draw(Document doc, ViewPlan view, IReadOnlyList<DimLine> witnesses, TraceIds traceIds)
     {
         if (!LogManager.IsEnabled(LogLevel.Debug))
         {
@@ -203,7 +188,7 @@ internal static class DimLineJournal
             void DrawLine(DimLine line)
             {
                 // Change — единственный источник «изменилась»: тот же текст идёт в лог.
-                string change = Change(line, absorbed);
+                string change = Change(line, absorbed, traceIds);
                 ElementId? detailId = null;
                 bool selected = !duplicateStage || line.AllFacesDuplicated;
                 if (draw && selected && (allLines || change.Length > 0) && line.TryToLine(PlanDimensionSettings.CutZ) is Line geometry)
@@ -366,17 +351,17 @@ internal static class DimLineJournal
             + DimLineLogText.Pose(line.Direction, line.ShiftNormal, line.AlongMin, line.AlongMax, line.PerpOffset);
 
     // Пусто — линия не изменилась. Склейка линий перечисляет исходные линии прошлых снимков, минуя промежуточные.
-    private static string Change(DimLine line, HashSet<int> absorbed)
+    private static string Change(DimLine line, HashSet<int> absorbed, TraceIds traceIds)
     {
         if (!_last.TryGetValue(line.TraceId, out DimLine? previous))
         {
-            if (!_from.ContainsKey(line.TraceId))
+            if (!traceIds.TryGetParents(line.TraceId, out _))
             {
                 return " + " + Facts(line);
             }
 
             var sources = new SortedSet<int>();
-            CollectSources(line.TraceId, sources);
+            CollectSources(line.TraceId, sources, traceIds);
             absorbed.UnionWith(sources);
             return " " + string.Join("+", sources.Select(static id => "#" + id)) + "→ " + Facts(line);
         }
@@ -385,9 +370,9 @@ internal static class DimLineJournal
         return delta.Length == 0 ? string.Empty : " " + delta;
     }
 
-    private static void CollectSources(int id, ISet<int> sources)
+    private static void CollectSources(int id, ISet<int> sources, TraceIds traceIds)
     {
-        if (_last.ContainsKey(id) || !_from.TryGetValue(id, out int[]? parents))
+        if (_last.ContainsKey(id) || !traceIds.TryGetParents(id, out int[] parents))
         {
             _ = sources.Add(id);
             return;
@@ -395,7 +380,7 @@ internal static class DimLineJournal
 
         foreach (int parent in parents)
         {
-            CollectSources(parent, sources);
+            CollectSources(parent, sources, traceIds);
         }
     }
 

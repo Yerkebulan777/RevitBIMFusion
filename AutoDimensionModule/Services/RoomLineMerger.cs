@@ -24,6 +24,7 @@ internal static class RoomLineMerger
     // score (07) — счёт склеенной линии: встречные читают проигравшего по счёту, а у склейки его нет.
     public static List<DimLine> MergeInsideRoom(
         IReadOnlyList<DimLine> roomLines,
+        TraceIds traceIds,
         IReadOnlyList<RoomHoleGridReach.Axis> walls,
         double alongGapMm,
         double perpMm,
@@ -35,6 +36,7 @@ internal static class RoomLineMerger
         // +1 мм: сосед, чьи целые мм ровно на пороге, иначе вне конверта. Конверт — больший из порогов.
         List<DimLine> localMerged = MergeFixedPoint(
             visibleLines,
+            traceIds,
             UnitManager.MmToFoot(Math.Max(alongGapMm, perpMm) + 1),
             (left, right) => TryMergeInside(left, right, walls, alongGapMm, perpMm, opposeHalfPerp, own, score));
         localMerged.AddRange(invisibleLines);
@@ -187,7 +189,7 @@ internal static class RoomLineMerger
             }
 
             int partner = best.Partner;
-            DimLine merged = best.Line with { TraceId = DimLineJournal.NextId(lines[head].TraceId, lines[partner].TraceId) };
+            DimLine merged = best.Line with { TraceId = context.TraceIds.Next(lines[head].TraceId, lines[partner].TraceId) };
             alive[head] = false;
             alive[partner] = false;
             index.Remove(head);
@@ -386,6 +388,7 @@ internal static class RoomLineMerger
     // 05: до неподвижной точки, idx поглощает кандидатов с other > last. null — пара не склеивается.
     private static List<DimLine> MergeFixedPoint(
         IReadOnlyList<DimLine> rawLines,
+        TraceIds traceIds,
         double padFt,
         Func<DimLine, DimLine, DimLine?> tryMerge)
     {
@@ -416,7 +419,7 @@ internal static class RoomLineMerger
                 int last = idx;
                 while (Take(index, idx, last, out int other) is DimLine merged)
                 {
-                    lines[idx] = merged with { TraceId = DimLineJournal.NextId(lines[idx].TraceId, lines[other].TraceId) };
+                    lines[idx] = merged with { TraceId = traceIds.Next(lines[idx].TraceId, lines[other].TraceId) };
                     alive[other] = false;
                     mergedAny = true;
                     last = other;

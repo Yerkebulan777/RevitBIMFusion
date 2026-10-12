@@ -42,7 +42,8 @@ internal static class RoomOffsetLineBuilder
         Line finish,
         Room room,
         RoomRef roomRef,
-        double cutZ)
+        double cutZ,
+        TraceIds traceIds)
     {
         XYZ startPoint = finish.GetEndPoint(0);
         XYZ endPoint = finish.GetEndPoint(1);
@@ -71,7 +72,7 @@ internal static class RoomOffsetLineBuilder
             [roomRef])
         {
             Chords = [finish],
-            TraceId = DimLineJournal.NextId(),
+            TraceId = traceIds.Next(),
         };
     }
 }

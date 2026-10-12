@@ -14,13 +14,14 @@ internal static class RoomBoundaryPipeline
         DimensionAlgorithmSettings settings,
         IReadOnlyList<DimLine> perimeterLines,
         PlanLineDimensioner.GeometryCache geometry,
-        IReadOnlyList<RoomHoleGridReach.Axis> thickWalls)
+        IReadOnlyList<RoomHoleGridReach.Axis> thickWalls,
+        TraceIds traceIds)
     {
         var references = new DimensionReferenceCounter(view, geometry, hosts);
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
         DimStepState[] roomSteps = [.. settings.StepsOf(roomScope: true)];
         List<RoomHoleGridReach.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);
-        var context = new DimLineContext(view, references, wallAxes, thickWalls);
+        var context = new DimLineContext(view, references, wallAxes, thickWalls, traceIds);
         List<RoomHoleGridReach.Axis> grids = RoomHoleTargetCollector.CollectGridAxes(view, hosts.CutElevation);
         (List<DimLine> lines, List<DimLine> perimeter) = DimensionRunProfile.Time(
             "Границы помещений",

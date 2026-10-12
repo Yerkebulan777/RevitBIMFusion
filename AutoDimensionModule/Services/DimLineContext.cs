@@ -10,13 +10,17 @@ internal sealed class DimLineContext(
     View view,
     DimensionReferenceCounter references,
     IReadOnlyList<RoomHoleGridReach.Axis> wallAxes,
-    IReadOnlyList<RoomHoleGridReach.Axis> gapWalls)
+    IReadOnlyList<RoomHoleGridReach.Axis> gapWalls,
+    TraceIds traceIds)
 {
     private ILookup<long, RoomHoleGridReach.Axis>? _byId;
 
     internal View View { get; } = view;
 
     internal DimensionReferenceCounter References { get; } = references;
+
+    // Номера новых линий: хорды отделки и склейки 06–10.
+    internal TraceIds TraceIds { get; } = traceIds;
 
     internal IReadOnlyList<RoomHoleGridReach.Axis> WallAxes { get; } = wallAxes;
 

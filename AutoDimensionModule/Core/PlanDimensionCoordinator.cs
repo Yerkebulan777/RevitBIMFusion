@@ -193,9 +193,11 @@ public static class PlanDimensionCoordinator
             "Сбор элементов вида",
             () => ViewHelper.CollectVisibleElements(doc, view, _collectCategories));
         List<RoomHoleGridReach.Axis> thickWalls = RoomHoleTargetCollector.CollectThickWallAxes(view, hosts.CutElevation);
+        // Номера по порядку создания решают ничьи: периметр получает их первым.
+        var traceIds = new TraceIds();
         List<DimLine> perimeterLines = DimensionRunProfile.Time(
             "Периметр",
-            () => BuildPerimeter(view, collected, hosts, thickWalls).ToList());
+            () => BuildPerimeter(view, collected, hosts, thickWalls, traceIds).ToList());
         if (perimeterLines.Count == 0)
         {
             return Failure("Не найден наружный периметр.");
@@ -205,7 +207,7 @@ public static class PlanDimensionCoordinator
         using var geometry = new PlanLineDimensioner.GeometryCache();
         (List<DimLine> roomLines, perimeterLines) = DimensionRunProfile.Time(
             "Обработка линий помещений",
-            () => RoomBoundaryPipeline.Build(view, hosts, algorithm, perimeterLines, geometry, thickWalls));
+            () => RoomBoundaryPipeline.Build(view, hosts, algorithm, perimeterLines, geometry, thickWalls, traceIds));
         (roomLines, perimeterLines) = DimensionRunProfile.Time(
             "Дубли граней",
             () => ApplyDuplicateLineFilter(view, roomLines, perimeterLines, geometry, hosts));
@@ -213,7 +215,7 @@ public static class PlanDimensionCoordinator
         hosts.DropSolids();
         if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
             {
-                DimLineJournal.Draw(doc, view, roomLines);
+                DimLineJournal.Draw(doc, view, roomLines, traceIds);
                 DimStyleToggle.ShowLayers(doc, view, algorithm);
             }))
         {
@@ -297,7 +299,8 @@ public static class PlanDimensionCoordinator
         View view,
         IList<Element> collected,
         PlanHostSnapshot hosts,
-        IReadOnlyList<RoomHoleGridReach.Axis> thickWalls)
+        IReadOnlyList<RoomHoleGridReach.Axis> thickWalls,
+        TraceIds traceIds)
     {
         (IReadOnlyList<ElementId>? elementIds, IReadOnlyList<GeometryUtils.WallContourSourceSegment>? rawWallSegments, IReadOnlyList<GeometryUtils.WallContourSourceSegment>? columnAxisSegments, GridFloodFill? floodGrid) = PerimeterElementFinder.FindPerimeterElements(collected, hosts.CutElevation);
         if (floodGrid is not null)
@@ -310,7 +313,7 @@ public static class PlanDimensionCoordinator
             return [];
         }
 
-        IReadOnlyList<DimLine> contour = PerimeterContour.Build(rawWallSegments, columnAxisSegments, view, hosts, floodGrid);
+        IReadOnlyList<DimLine> contour = PerimeterContour.Build(rawWallSegments, columnAxisSegments, view, hosts, floodGrid, traceIds);
         DimLineJournal.Snap(DimLineStyles.Contour, rooms: null, contour);
         double offsetFt = UnitManager.MmToFoot(DimensionThresholds.PerimeterOffsetMm);
         IReadOnlyList<DimLine> offset = [.. contour.Select(line =>

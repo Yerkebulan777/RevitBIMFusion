@@ -103,6 +103,7 @@ internal static class RoomBoundaryCollector
             // Только коллинеарная склейка: перпендикулярные углы не дотягиваются.
             DimStep.RoomMerge => RoomLineMerger.MergeInsideRoom(
                 lines,
+                state.Context.TraceIds,
                 state.Context.GapWalls,
                 DimensionThresholds.ContourCollinearPerpMm,
                 DimensionThresholds.ContourCollinearPerpMm,
@@ -236,7 +237,7 @@ internal static class RoomBoundaryCollector
 
         BoundaryWeight combined = pieces.Select(static piece => piece.Weight).Combine();
         (ElementId host, _, string hostWhy) = pieces.First(piece => piece.Weight == combined);
-        return RoomOffsetLineBuilder.BuildFinishLine(Line.CreateBound(start, end), room, roomRef, state.CutElevation) with
+        return RoomOffsetLineBuilder.BuildFinishLine(Line.CreateBound(start, end), room, roomRef, state.CutElevation, state.Context.TraceIds) with
         {
             Weight = combined,
             HostId = host == ElementId.InvalidElementId ? 0 : ElementIdHelper.GetRaw(host),

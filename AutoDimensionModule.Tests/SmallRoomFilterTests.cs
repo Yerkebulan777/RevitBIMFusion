@@ -98,7 +98,7 @@ public sealed class SmallRoomFilterTests
     public void FreshStripsParallelWallForPerpendicularOnlyLine()
     {
         DimLine winner = Assert.Single(Drop(smallRoom: true, winnerYMm: 1000));
-        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [Wall(1000, WinnerHost), PerpWall(2000, PerpHost, 100)], []);
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [Wall(1000, WinnerHost), PerpWall(2000, PerpHost, 100)], [], new TraceIds());
         DimLine adopted = winner.WithAdopted([new ElementId(WinnerHost)], "reach");
 
         DimLine fresh = context.Fresh(adopted);
@@ -299,14 +299,14 @@ public sealed class SmallRoomFilterTests
         RoomHoleGridReach.Axis[] extendAxes = [Wall(0, LoserHost), Wall(3000, WinnerHost), PerpWall(2000, PerpHost, 0)];
 
         List<DimLine> kept = RoomBoundaryFilter.ApplySmallRoom(
-            [loser, winner], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, []));
+            [loser, winner], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, [], new TraceIds()));
 
         Assert.Equal(2, kept.Count);
     }
 
     private static List<DimLine> SmallRoom(params DimLine[] lines)
         => RoomBoundaryFilter.ApplySmallRoom(
-            lines, new DimLineContext(new View(), new DimensionReferenceCounter(), [Wall(0, LoserHost), Wall(1000, WinnerHost), PerpWall(2000, PerpHost, 0)], []));
+            lines, new DimLineContext(new View(), new DimensionReferenceCounter(), [Wall(0, LoserHost), Wall(1000, WinnerHost), PerpWall(2000, PerpHost, 0)], [], new TraceIds()));
 
     // Короткая линия — утеплитель на y победителя, длинная — вспомогательная на y = 0.
     private static List<DimLine> Drop(bool smallRoom, double winnerYMm, long[]? winnerHosts = null, double perpHalfWidthMm = 0, double winnerAlong1 = 3500)
@@ -322,7 +322,7 @@ public sealed class SmallRoomFilterTests
             Wall(winnerYMm, WinnerHost),
             PerpWall(2000, PerpHost, perpHalfWidthMm),
         ];
-        return RoomBoundaryFilter.ApplySmallRoom([loser, winner], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, []));
+        return RoomBoundaryFilter.ApplySmallRoom([loser, winner], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, [], new TraceIds()));
     }
 
     private static DimLine Line(

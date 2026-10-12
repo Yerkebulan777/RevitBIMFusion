@@ -76,6 +76,7 @@ internal static class RoomBoundaryFilter
         // Счёт и зазоры после торцов — как после пары (жизненный цикл Score на 07).
         return [.. RoomLineMerger.MergeInsideRoom(
             afterPairs,
+            context.TraceIds,
             context.GapWalls,
             DimensionThresholds.CollinearGapMm,
             DimensionThresholds.SmallRoomCollinearPerpMm,

@@ -58,7 +58,7 @@ public class DimLineContextTests
     }
 
     private static DimLineContext Context(RoomHoleGridReach.Axis[] wallAxes, RoomHoleGridReach.Axis[] gapWalls)
-        => new(new View(), new DimensionReferenceCounter(), wallAxes, gapWalls);
+        => new(new View(), new DimensionReferenceCounter(), wallAxes, gapWalls, new TraceIds());
 
     private static RoomHoleGridReach.Axis Wall(long host)
         => new(new XYZ(0, UnitManager.MmToFoot(500), 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(3000), 0, host);
