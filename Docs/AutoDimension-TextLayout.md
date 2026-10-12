@@ -98,7 +98,7 @@ TX Create → Snapshot → LabelBatchLayout → TX Apply (TextPosition, конт
 
 | Хост | Как строится препятствие |
 |---|---|
-| Прямая стена | сечение CutZ (`PlanHostSnapshot.SectionQuads`): грани → интервалы вдоль оси → рамка на каждый; проём = разрыв |
+| Прямая стена | ось + `Wall.Width`, проёмы из `FindInserts` (`PlanHostSnapshot.SectionQuads`): интервалы вдоль оси → рамка на каждый; проём = разрыв. Тела (`Solid.Faces`) — только fallback. Рамки считаются до первой транзакции (`PrewarmFootprints`): живые `Solid` регенерацию не переживают |
 | Ниже/выше CutZ, дуга, осевая | одна рамка по `BoundingBox` вида |
 | Колонна | по `BasisX` (наклонная — `BoundingBox` вида) |
 | Размеры | геометрия вида |

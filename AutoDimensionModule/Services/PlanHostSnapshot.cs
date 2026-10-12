@@ -16,6 +16,9 @@ internal sealed class PlanHostSnapshot : IDisposable
 
     private const double HostCellFt = 10;
 
+    // Сшивка соседних интервалов сечения вдоль оси, футы.
+    private const double SectionGapFt = 0.005;
+
     internal readonly record struct Host(
         ElementId Id,
         BoundingBoxXYZ ViewBox,
@@ -98,8 +101,17 @@ internal sealed class PlanHostSnapshot : IDisposable
                     section.MaximumPoint.Y));
         }
 
-        return new PlanHostSnapshot(hosts, cutElevation, index, view);
+        var snapshot = new PlanHostSnapshot(hosts, cutElevation, index, view);
+        for (int i = 0; i < hosts.Count; i++)
+        {
+            snapshot._footprints[i] ??= snapshot.Footprints(i);
+        }
+
+        return snapshot;
     }
+
+    // Рамки считаются до первой модифицирующей транзакции: живые Solid через неё
+    // не переживают (регенерация → InternalException на get_Faces), а LabelQuad — value data.
 
     // Id: пересечение Outline-полосы 150 мм во все стороны. Колонна — только Outline;
     // стена ещё параллельна или перпендикулярна линии. SortedSet. Периметр (до offset) и Id размеров.
@@ -155,16 +167,24 @@ internal sealed class PlanHostSnapshot : IDisposable
     }
 
     // Отрезок внутри тел хоста дольше minOverlap. Тела — по очереди; как только набралось, дальше не считаем.
+    // Битое тело пропускается (InternalException геометрии), а не роняет скоринг.
     private bool Crosses(int index, Line segment, SolidCurveIntersectionOptions options, double minOverlap)
     {
         double length = 0;
         foreach (Solid solid in SolidsOf(index))
         {
-            using SolidCurveIntersection hits = solid.IntersectWithCurve(segment, options);
-            for (int i = 0; i < hits.SegmentCount; i++)
+            try
             {
-                using Curve part = hits.GetCurveSegment(i);
-                length += part.Length;
+                using SolidCurveIntersection hits = solid.IntersectWithCurve(segment, options);
+                for (int i = 0; i < hits.SegmentCount; i++)
+                {
+                    using Curve part = hits.GetCurveSegment(i);
+                    length += part.Length;
+                }
+            }
+            catch (Exception ex) when (IsDeadGeometry(ex))
+            {
+                continue;
             }
 
             if (length > minOverlap)
@@ -179,11 +199,24 @@ internal sealed class PlanHostSnapshot : IDisposable
     // Тела хоста: геометрия элемента, экземпляр семейства — через GetInstanceGeometry. Кэш на снимок.
     private Solid[] SolidsOf(int index) => _solids[index] ??= LoadSolids(index);
 
+    // Скоринг закончился: тела сбрасываются до первой транзакции, чтобы никто после
+    // регенерации не прочитал протухшие хендлы (InternalException). Рамки уже посчитаны.
+    internal void DropSolids()
+    {
+        foreach (GeometryElement geometry in _owned)
+        {
+            geometry.Dispose();
+        }
+
+        _owned.Clear();
+        Array.Clear(_solids, 0, _solids.Length);
+    }
+
     private Solid[] LoadSolids(int index)
     {
         var solids = new List<Solid>();
         using var options = new Options();
-        GeometryElement? geometry = _view.Document.GetElement(Hosts[index].Id).get_Geometry(options);
+        GeometryElement? geometry = _view.Document.GetElement(Hosts[index].Id)?.get_Geometry(options);
         if (geometry is not null)
         {
             _owned.Add(geometry);
@@ -199,11 +232,31 @@ internal sealed class PlanHostSnapshot : IDisposable
         {
             switch (item)
             {
-                case Solid solid when solid.Volume > 0:
-                    solids.Add(solid);
+                case Solid solid:
+                    try
+                    {
+                        if (solid.Volume > 0)
+                        {
+                            solids.Add(solid);
+                        }
+                    }
+                    catch (Exception ex) when (IsDeadGeometry(ex))
+                    {
+                        // Битое тело — пропуск, покрывается рамкой по виду.
+                    }
+
                     break;
                 case GeometryInstance instance:
-                    GeometryElement inner = instance.GetInstanceGeometry();
+                    GeometryElement inner;
+                    try
+                    {
+                        inner = instance.GetInstanceGeometry();
+                    }
+                    catch (Exception ex) when (IsDeadGeometry(ex))
+                    {
+                        break;
+                    }
+
                     _owned.Add(inner);
                     CollectSolids(inner, solids);
                     break;
@@ -256,25 +309,150 @@ internal sealed class PlanHostSnapshot : IDisposable
         return [Footprint(host, _view)];
     }
 
-    // Боковые грани (нормаль ⟂ оси стены) триангулируются и режутся плоскостью CutZ: отрезки на оси — интервалы
-    // стены на CutZ. Без булевых операций; проём — разрыв между интервалами. Поперёк — габарит боковых граней.
+    // Стена: сначала ось+ширина из параметров (без Solid.Faces — нечему кидать
+    // InternalException); тела — только fallback для витража и составных стен.
     private LabelQuad[] SectionQuads(int index, Line line)
     {
-        const double gap = 0.005;
-        XYZ planar = new(line.Direction.X, line.Direction.Y, 0);
-        if (planar.GetLength() < 1e-9)
+        Host host = Hosts[index];
+        if (CutElevation < host.ViewBox.Min.Z || CutElevation > host.ViewBox.Max.Z)
         {
             return [];
         }
 
-        XYZ axis = planar.Normalize();
-        XYZ up = new(-axis.Y, axis.X, 0);
+        if (_view.Document.GetElement(host.Id) is not Wall wall)
+        {
+            return SolidSectionQuads(index, line);
+        }
+
+        return WallSectionQuads(wall, line) ?? SolidSectionQuads(index, line);
+    }
+
+    // Ось стены + Wall.Width + вычитание проёмов на CutZ (FindInserts → проекция bbox на ось).
+    // Витраж, составная стена или стена без ширины — null, caller идёт в тела или рамку по виду.
+    private LabelQuad[]? WallSectionQuads(Wall wall, Line line)
+    {
+        if (!wall.IsValidObject || wall.IsStackedWall || BoundaryWeightResolver.IsCurtain(wall))
+        {
+            return null;
+        }
+
+        double width;
+        try
+        {
+            width = wall.Width;
+        }
+        catch (Exception ex) when (IsDeadGeometry(ex))
+        {
+            return null;
+        }
+
+        if (width <= 1e-9)
+        {
+            return null;
+        }
+
+        if (!TryPlanBasis(line.Direction, out XYZ axis, out XYZ up))
+        {
+            return null;
+        }
+
+        double from = Math.Min(line.GetEndPoint(0).DotProduct(axis), line.GetEndPoint(1).DotProduct(axis));
+        double to = Math.Max(line.GetEndPoint(0).DotProduct(axis), line.GetEndPoint(1).DotProduct(axis));
+        if (to - from <= 1e-9)
+        {
+            return null;
+        }
+
+        double across = (line.GetEndPoint(0).DotProduct(up) + line.GetEndPoint(1).DotProduct(up)) / 2;
+        double halfWidth = width / 2;
+        var spans = new List<(double A, double B)> { (from, to) };
+        try
+        {
+            // addRectOpenings — с прямоугольными проёмами; тени и вложенные не нужны.
+            foreach (ElementId insertId in wall.FindInserts(addRectOpenings: true, includeShadows: false, includeEmbeddedWalls: false, includeSharedEmbeddedInserts: false))
+            {
+                Element? insert = _view.Document.GetElement(insertId);
+                BoundingBoxXYZ? box = insert?.get_BoundingBox(_view);
+                // WHY: проём вне CutZ в сечении отсутствует — вычитать нечего.
+                if (box is null || box.Max.Z < CutElevation || box.Min.Z > CutElevation)
+                {
+                    continue;
+                }
+
+                double gapFrom = Math.Min(box.Min.DotProduct(axis), box.Max.DotProduct(axis)) - SectionGapFt;
+                double gapTo = Math.Max(box.Min.DotProduct(axis), box.Max.DotProduct(axis)) + SectionGapFt;
+                var kept = new List<(double A, double B)>(spans.Count + 1);
+                foreach ((double A, double B) in spans)
+                {
+                    if (gapTo <= A || gapFrom >= B)
+                    {
+                        kept.Add((A, B));
+                        continue;
+                    }
+
+                    if (gapFrom > A)
+                    {
+                        kept.Add((A, gapFrom));
+                    }
+
+                    if (gapTo < B)
+                    {
+                        kept.Add((gapTo, B));
+                    }
+                }
+
+                spans = kept;
+                if (spans.Count == 0)
+                {
+                    break;
+                }
+            }
+        }
+        catch (Exception ex) when (IsDeadGeometry(ex))
+        {
+            // Проёмы не вычлись — отдаём цельный интервал, а не падаем.
+            spans = [(from, to)];
+        }
+
+        var result = new List<LabelQuad>(spans.Count);
+        foreach ((double A, double B) in spans)
+        {
+            if (B - A <= 1e-6)
+            {
+                continue;
+            }
+
+            XYZ center = (axis * ((A + B) / 2)) + (up * across);
+            result.Add(new LabelQuad(new LabelPoint(center.X, center.Y), new LabelPoint(axis.X, axis.Y), (B - A) / 2, halfWidth));
+        }
+
+        return result.Count == 0 ? null : [.. result];
+    }
+
+    // Fallback для витража и составных стен: боковые грани триангулируются и режутся
+    // CutZ. Битое тело пропускается, а не роняет прогон.
+    private LabelQuad[] SolidSectionQuads(int index, Line line)
+    {
+        if (!TryPlanBasis(line.Direction, out XYZ axis, out XYZ up))
+        {
+            return [];
+        }
         var spans = new List<(double A, double B)>();
         double minUp = double.PositiveInfinity;
         double maxUp = double.NegativeInfinity;
         foreach (Solid solid in SolidsOf(index))
         {
-            foreach (Face face in solid.Faces)
+            FaceArray faces;
+            try
+            {
+                faces = solid.Faces;
+            }
+            catch (Exception ex) when (IsDeadGeometry(ex))
+            {
+                continue;
+            }
+
+            foreach (Face face in faces)
             {
                 if (face is not PlanarFace { FaceNormal: { } normal }
                     || Math.Abs(normal.Z) > 1e-6
@@ -283,36 +461,43 @@ internal sealed class PlanHostSnapshot : IDisposable
                     continue;
                 }
 
-                using Mesh mesh = face.Triangulate();
-                for (int t = 0; t < mesh.NumTriangles; t++)
+                try
                 {
-                    MeshTriangle triangle = mesh.get_Triangle(t);
-                    double minAlong = double.PositiveInfinity;
-                    double maxAlong = double.NegativeInfinity;
-                    for (int i = 0; i < 3; i++)
+                    using Mesh mesh = face.Triangulate();
+                    for (int t = 0; t < mesh.NumTriangles; t++)
                     {
-                        XYZ p = triangle.get_Vertex(i);
-                        XYZ q = triangle.get_Vertex((i + 1) % 3);
-                        double dp = p.Z - CutElevation;
-                        double dq = q.Z - CutElevation;
-                        if (dp * dq > 0 || dp == dq)
+                        MeshTriangle triangle = mesh.get_Triangle(t);
+                        double minAlong = double.PositiveInfinity;
+                        double maxAlong = double.NegativeInfinity;
+                        for (int i = 0; i < 3; i++)
                         {
-                            continue;
+                            XYZ p = triangle.get_Vertex(i);
+                            XYZ q = triangle.get_Vertex((i + 1) % 3);
+                            double dp = p.Z - CutElevation;
+                            double dq = q.Z - CutElevation;
+                            if (dp * dq > 0 || dp == dq)
+                            {
+                                continue;
+                            }
+
+                            XYZ hit = p + ((q - p) * (dp / (dp - dq)));
+                            double along = hit.DotProduct(axis);
+                            minAlong = Math.Min(minAlong, along);
+                            maxAlong = Math.Max(maxAlong, along);
+                            double across = hit.DotProduct(up);
+                            minUp = Math.Min(minUp, across);
+                            maxUp = Math.Max(maxUp, across);
                         }
 
-                        XYZ hit = p + ((q - p) * (dp / (dp - dq)));
-                        double along = hit.DotProduct(axis);
-                        minAlong = Math.Min(minAlong, along);
-                        maxAlong = Math.Max(maxAlong, along);
-                        double across = hit.DotProduct(up);
-                        minUp = Math.Min(minUp, across);
-                        maxUp = Math.Max(maxUp, across);
+                        if (maxAlong - minAlong > 1e-6)
+                        {
+                            spans.Add((minAlong, maxAlong));
+                        }
                     }
-
-                    if (maxAlong - minAlong > 1e-6)
-                    {
-                        spans.Add((minAlong, maxAlong));
-                    }
+                }
+                catch (Exception ex) when (IsDeadGeometry(ex))
+                {
+                    continue;
                 }
             }
         }
@@ -322,7 +507,7 @@ internal sealed class PlanHostSnapshot : IDisposable
         for (int i = 0; i < spans.Count;)
         {
             (double from, double to) = spans[i++];
-            while (i < spans.Count && spans[i].A <= to + gap)
+            while (i < spans.Count && spans[i].A <= to + SectionGapFt)
             {
                 to = Math.Max(to, spans[i++].B);
             }
@@ -403,6 +588,24 @@ internal sealed class PlanHostSnapshot : IDisposable
 
     private static bool Hits(Host host, Outline area, XYZ lineDirection) =>
         host.Section.Intersects(area, 0) && (!host.IsWall || Participates(host, lineDirection));
+
+    // Битое тело Revit (InternalException — тоже ApplicationException) или наш протухший хендл.
+    private static bool IsDeadGeometry(Exception ex)
+        => ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException;
+
+    // Ось стены и поперечник в плане. Непланарное направление — false.
+    private static bool TryPlanBasis(XYZ direction, out XYZ axis, out XYZ up)    {
+        axis = new XYZ(direction.X, direction.Y, 0);
+        if (axis.GetLength() < 1e-9)
+        {
+            up = axis;
+            return false;
+        }
+
+        axis = axis.Normalize();
+        up = new XYZ(-axis.Y, axis.X, 0);
+        return true;
+    }
 
     private static bool Participates(Host host, XYZ dimensionDirection)
         => host.WallAxes.Any(axis => LineDimensionWitness.IncludesHost(dimensionDirection, axis.End - axis.Start));

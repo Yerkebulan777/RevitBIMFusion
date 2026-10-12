@@ -170,6 +170,8 @@ public static class PlanDimensionCoordinator
         (roomLines, perimeterLines) = DimensionRunProfile.Time(
             "Дубли граней",
             () => MarkDuplicateReferences(view, roomLines, perimeterLines, geometry, hosts));
+        // Скоринг считал тела последним: сброс до транзакций, свежие хендлы — по запросу.
+        hosts.DropSolids();
         if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
             {
                 DimLineJournal.Draw(doc, view, roomLines, algorithm.RoomsShown);
