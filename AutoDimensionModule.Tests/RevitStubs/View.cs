@@ -7,10 +7,9 @@ public class Element
 
 public class Document
 {
-    // Вызов как у Revit API: instance-метод. Статикой его не сделать — сборка теста тогда не видит вызов.
-#pragma warning disable CA1822
-    public Element? GetElement(ElementId id) => null;
-#pragma warning restore CA1822
+    public Dictionary<long, Element> Elements { get; } = [];
+
+    public Element? GetElement(ElementId id) => Elements.GetValueOrDefault(id.Value);
 }
 
 public class View

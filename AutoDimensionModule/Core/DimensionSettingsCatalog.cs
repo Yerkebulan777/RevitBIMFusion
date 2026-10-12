@@ -176,7 +176,7 @@ internal static class DimensionSettingsCatalog
 
         // 07 SmallRoom (до дотягивания концов)
         new(nameof(DimensionThresholds.SmallRoomWinnerMaxAreaM2), "Малое помещение: площадь до", M2, [DimStep.SmallRoom], "До этого порога включительно — полный проход пар: победитель, ось на проигравшем, из Id убираются параллельные стены."),
-        new(nameof(DimensionThresholds.SmallRoomWinnerKeepIdsMaxAreaM2), "Малое помещение: пара до", M2, [DimStep.SmallRoom], "До этого порога включительно — проход пар и склейка торцами. Выше «площадь до» — без чистки Id. Выше «пара до» — шаг ничего не делает."),
+        new(nameof(DimensionThresholds.SmallRoomWinnerKeepIdsMaxAreaM2), "Малое помещение: пара до", M2, [DimStep.SmallRoom], "До этого порога включительно — проход пар и склейка торцами. Выше «площадь до» — без чистки Id. Выше «пара до» — у линий Insulation снимаются Id утеплителя, вес и счёт пересчитываются."),
         new(nameof(DimensionThresholds.SmallRoomCollinearPerpMm), "Δperp: малое помещение", Mm, [DimStep.SmallRoom], "Макс. |Δperp| для прохода пар и склейки торцами на 07. Ровно порог берётся. Попутные нормали сдвига — порог, встречные — половина порога."),
 
         // 10. Вдоль — CollinearGapMm, Δperp по весу. Друг на друга — порог вдвое.
