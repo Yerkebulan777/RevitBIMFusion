@@ -18,27 +18,24 @@ internal static class RoomLineMerger
         DimensionThresholds.CollinearGapMm,
         Math.Max(DimensionThresholds.CollinearMergePerpMm, DimensionThresholds.CollinearMergeSameShiftPerpMm)));
 
-    // alongGapMm / perpMm — явные лимиты вызывающего (05: ContourCollinearPerpMm оба; 07: CollinearGapMm + SmallRoomCollinearPerpMm).
-    // opposeHalfPerp (07): попутные нормали — perpMm, встречные — perpMm/2; иначе встречные не склеиваются (05).
-    // own (07) — свои стены: ось склейки не дальше OwnWallMaxMm от своих стен; null (05) — не проверяется.
-    // score (07) — счёт склеенной линии: встречные читают проигравшего по счёту, а у склейки его нет.
+    // alongGapMm / perpMm — явные лимиты вызывающего (06: ContourCollinearPerpMm оба; 07: CollinearGapMm + SmallRoomCollinearPerpMm).
+    // Стены зазора и свои стены — context: ось склейки не дальше OwnWallMaxMm от своих стен.
+    // smallRoom (07, торцы): попутные нормали — perpMm, встречные — perpMm/2, и склейка сразу получает счёт:
+    // встречные читают проигравшего по счёту. Иначе (06) встречные не склеиваются, счёта нет.
     public static List<DimLine> MergeInsideRoom(
         IReadOnlyList<DimLine> roomLines,
-        TraceIds traceIds,
-        IReadOnlyList<PlanWallAxes.Axis> walls,
+        DimLineContext context,
         double alongGapMm,
         double perpMm,
-        bool opposeHalfPerp = false,
-        ILookup<long, PlanWallAxes.Axis>? own = null,
-        Func<DimLine, DimLine>? score = null)
+        bool smallRoom = false)
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(roomLines);
         // +1 мм: сосед, чьи целые мм ровно на пороге, иначе вне конверта. Конверт — больший из порогов.
         List<DimLine> localMerged = MergeFixedPoint(
             visibleLines,
-            traceIds,
+            context.TraceIds,
             UnitManager.MmToFoot(Math.Max(alongGapMm, perpMm) + 1),
-            (left, right) => TryMergeInside(left, right, walls, alongGapMm, perpMm, opposeHalfPerp, own, score));
+            (left, right) => TryMergeInside(left, right, context, alongGapMm, perpMm, smallRoom));
         localMerged.AddRange(invisibleLines);
         return localMerged;
     }
@@ -385,7 +382,7 @@ internal static class RoomLineMerger
         return gap.Count == 0 ? text : text + " | gap " + string.Join(", ", gap);
     }
 
-    // 05: до неподвижной точки, idx поглощает кандидатов с other > last. null — пара не склеивается.
+    // 06 и торцы 07: до неподвижной точки, idx поглощает кандидатов с other > last. null — пара не склеивается.
     private static List<DimLine> MergeFixedPoint(
         IReadOnlyList<DimLine> rawLines,
         TraceIds traceIds,
@@ -529,21 +526,17 @@ internal static class RoomLineMerger
     }
 
     // Ось — крайняя по нормали сдвига; встречные (07) — ось проигравшего по счёту. Вес — меньший приоритет (большее значение). HostId и причина — у этой линии.
-    // Пустой набор своих стен: 06 их не передаёт, правило «свои стены» при этом не мешает.
-    private static readonly ILookup<long, PlanWallAxes.Axis> NoOwnWalls = Array.Empty<PlanWallAxes.Axis>().ToLookup(static wall => wall.HostId);
-
     private static DimLine? TryMergeInside(
         DimLine left,
         DimLine right,
-        IReadOnlyList<PlanWallAxes.Axis> walls,
+        DimLineContext context,
         double alongGapMm,
         double perpMm,
-        bool opposeHalfPerp,
-        ILookup<long, PlanWallAxes.Axis>? own,
-        Func<DimLine, DimLine>? score)
+        bool smallRoom)
     {
+        IReadOnlyList<PlanWallAxes.Axis> walls = context.GapWalls;
         MergeFrame pair = MergeFrame.Of(left, right);
-        bool perpOk = opposeHalfPerp ? pair.ParallelWithinByShift(perpMm) : pair.SameShiftWithin(perpMm);
+        bool perpOk = smallRoom ? pair.ParallelWithinByShift(perpMm) : pair.SameShiftWithin(perpMm);
         if (!perpOk || !pair.AlongConnected(UnitManager.MmToFoot(alongGapMm)))
         {
             return null;
@@ -552,7 +545,7 @@ internal static class RoomLineMerger
         // Ось этапа и стеновые правила — RoomMergePair (те же, что у 09 и 10).
         RoomLineCornerJoin.AxisSpan preferred = RoomMergePair.PreferredInside(pair);
         (RoomLineCornerJoin.AxisSpan? walled, _, _) = RoomMergePair.WallRuledAxis(
-            pair, preferred, walls, own ?? NoOwnWalls, allowShift: true);
+            pair, preferred, walls, context.Own, allowShift: true);
         if (walled is not RoomLineCornerJoin.AxisSpan chosen)
         {
             return null;
@@ -568,8 +561,7 @@ internal static class RoomLineMerger
             HostId = source.HostId,
             WeightWhy = source.WeightWhy,
         }, walls);
-        DimLine scored = score?.Invoke(merged) ?? merged;
-        return scored;
+        return smallRoom ? context.References.Scored(merged) : merged;
     }
 
     // Свой жадный проход. Поперёк — CollinearMergePerpMm, нормали в одну сторону — CollinearMergeSameShiftPerpMm.

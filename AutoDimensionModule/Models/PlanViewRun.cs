@@ -3,7 +3,8 @@ using Autodesk.Revit.DB;
 namespace AutoDimensionModule.Models;
 
 // Параметры вида на прогон: секущая, типы H/V из AutoDimensionAlgorithm.xml, ShortCurveTolerance документа.
-// Строятся один раз в PlanDimensionCoordinator.Execute и передаются значением.
+// Строятся один раз в PlanDimensionCoordinator.Execute: превращают DimLine в Line и выбирают тип размера.
+// Та же секущая у геометрии хостов — PlanHostSnapshot.CutElevation; ShortCurveTolerance прочий код читает из документа.
 internal sealed record PlanViewRun(double CutZ, DimensionType HorizontalType, DimensionType VerticalType, double ShortCurveTolerance)
 {
     // Ближе к X — горизонтальный тип, ближе к Y — вертикальный; диагональ — горизонтальный.

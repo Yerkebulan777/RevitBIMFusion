@@ -263,6 +263,28 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Extend).Enabled);
     }
 
+    // Enum.TryParse берёт числа и списки через запятую: такой шаг не из таблицы пропускается, а не роняет Load.
+    [Fact]
+    public void LoadSkipsNumericAndCombinedStepNames()
+    {
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Steps>
+                <Step Name="17" Enabled="false"/>
+                <Step Name="0"/>
+                <Step Name="Analysis, Contour"/>
+                <Step Name="Winner" Enabled="false"/>
+              </Steps>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+
+        Assert.Equal(DimensionAlgorithmSettings.CreateDefault().Steps.Select(static state => state.Step), loaded.Steps.Select(static state => state.Step));
+        Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Winner).Enabled);
+    }
+
     [Fact]
     public void LoadPlacesSeveralMissingStepsInDefaultOrder()
     {

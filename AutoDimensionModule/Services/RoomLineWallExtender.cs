@@ -13,7 +13,7 @@ internal static class RoomLineWallExtender
         DimLineContext context)
     {
         RoomLineReach.Limits limits = RoomLineReach.Limits.Current();
-        var targets = new RoomLineReach.HoleTargets(grids, context.WallAxes);
+        var targets = new RoomLineReach.ReachTargets(grids, context.WallAxes);
         var extended = new List<DimLine>(lines.Count);
 
         foreach (DimLine line in lines)
@@ -24,7 +24,7 @@ internal static class RoomLineWallExtender
                 continue;
             }
 
-            (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(line, targets, context.WallAxes, limits);
+            (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(line, targets, limits);
 
             // Концы сдвинули пробы зазора и список Id: вес, зазоры, свои стены, счёт и плотность — сразу, до следующего этапа.
             extended.Add(context.Fresh(WithReachHosts(moved, hosts)));

@@ -193,7 +193,7 @@ public static class PlanDimensionCoordinator
         IList<Element> collected = DimensionRunProfile.Time(
             "Сбор элементов вида",
             () => ViewHelper.CollectVisibleElements(doc, view, _collectCategories));
-        List<PlanWallAxes.Axis> thickWalls = RoomHoleTargetCollector.CollectThickWallAxes(view, hosts.CutElevation);
+        List<PlanWallAxes.Axis> thickWalls = RoomHoleTargetCollector.CollectThickWallAxes(view, run.CutZ);
         // Номера по порядку создания решают ничьи: периметр получает их первым.
         var traceIds = new TraceIds();
         List<DimLine> perimeterLines = DimensionRunProfile.Time(

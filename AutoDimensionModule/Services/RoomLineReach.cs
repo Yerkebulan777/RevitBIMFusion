@@ -15,10 +15,69 @@ internal static class RoomLineReach
     // победитель малого помещения не остаётся без Id после снятия параллельных стен. Оси Grid не нужны: у стены приоритет.
     internal static List<long> Hosts(DimLine line, IReadOnlyList<PlanWallAxes.Axis> wallAxes)
         => Reaches(line)
-            ? Resolve(line, new HoleTargets([], wallAxes), wallAxes, Limits.Current()).Hosts
+            ? Resolve(line, new ReachTargets([], wallAxes), Limits.Current()).Hosts
             : [];
 
-    internal readonly record struct HoleTargets(IReadOnlyList<PlanWallAxes.Axis> Grids, IReadOnlyList<PlanWallAxes.Axis> Walls);
+    internal static bool Reaches(DimLine line)
+        => line.Weight is BoundaryWeight.RoomHole
+            or BoundaryWeight.Insulation
+            or BoundaryWeight.Brickwork
+            or BoundaryWeight.Auxiliary;
+
+    internal readonly record struct Limits(double MinHalfWidth, double MaxReach, double WallMaxReach, double PastWall, double HalfSquare)
+    {
+        public static Limits Current() => new(
+            UnitManager.MmToFoot(DimensionThresholds.ReachMinWidthMm) / 2.0,
+            UnitManager.MmToFoot(DimensionThresholds.ReachMaxMm),
+            UnitManager.MmToFoot(DimensionThresholds.ReachToWallMaxMm),
+            UnitManager.MmToFoot(DimensionThresholds.ReachPastWallMm),
+            UnitManager.MmToFoot(DimensionThresholds.ElementSearchMm) * 0.5);
+    }
+
+    internal static (DimLine Moved, List<long> Hosts) Resolve(
+        DimLine line,
+        ReachTargets targets,
+        Limits limits)
+    {
+        (Reach min, Reach max) = ResolveEnds(
+            line.Span,
+            targets,
+            limits.MinHalfWidth,
+            limits.MaxReach,
+            limits.WallMaxReach);
+        DimLine moved = line with
+        {
+            AlongMin = line.AlongMin - Shift(min),
+            AlongMax = line.AlongMax + Shift(max),
+        };
+        var hosts = new List<long>();
+        AppendCrossingWallHosts(moved.Span, targets.Walls, limits.MinHalfWidth, hosts);
+        XYZ? minPoint = Probe(min, line.AlongMin, -1);
+        XYZ? maxPoint = Probe(max, line.AlongMax, +1);
+        if (minPoint is not null || maxPoint is not null)
+        {
+            AppendEndHosts(
+                (minPoint ?? maxPoint)!,
+                (maxPoint ?? minPoint)!,
+                limits.HalfSquare,
+                targets,
+                limits.MinHalfWidth,
+                hosts);
+        }
+
+        return (moved, hosts);
+
+        double Shift(Reach reach)
+            => reach.Distance + (reach.Target == ReachTarget.Wall ? limits.PastWall : 0);
+
+        XYZ? Probe(Reach reach, double along, int sign)
+            => reach.Target == ReachTarget.None
+                ? null
+                : RoomLineCornerJoin.PointAt(line.Span, along + (sign * reach.Distance));
+    }
+
+    // Цели дотягивания: оси Grid и оси стен (они же — пересекаемые стены для Id).
+    internal readonly record struct ReachTargets(IReadOnlyList<PlanWallAxes.Axis> Grids, IReadOnlyList<PlanWallAxes.Axis> Walls);
 
     internal enum ReachTarget
     {
@@ -31,7 +90,7 @@ internal static class RoomLineReach
 
     internal static (Reach Min, Reach Max) ResolveEnds(
         RoomLineCornerJoin.AxisSpan line,
-        HoleTargets targets,
+        ReachTargets targets,
         double minWallHalfWidth,
         double maxReach,
         double wallMaxReach)
@@ -90,7 +149,7 @@ internal static class RoomLineReach
         XYZ minEnd,
         XYZ maxEnd,
         double halfSize,
-        HoleTargets targets,
+        ReachTargets targets,
         double minWallHalfWidth,
         List<long> hosts)
     {
@@ -178,64 +237,5 @@ internal static class RoomLineReach
             double distance = Math.Abs(((center.X - squareCenter.X) * probe.X) + ((center.Y - squareCenter.Y) * probe.Y));
             return distance > wallRadius + squareRadius;
         }
-    }
-
-    internal static bool Reaches(DimLine line)
-        => line.Weight is BoundaryWeight.RoomHole
-            or BoundaryWeight.Insulation
-            or BoundaryWeight.Brickwork
-            or BoundaryWeight.Auxiliary;
-
-    internal readonly record struct Limits(double MinHalfWidth, double MaxReach, double WallMaxReach, double PastWall, double HalfSquare)
-    {
-        public static Limits Current() => new(
-            UnitManager.MmToFoot(DimensionThresholds.ReachMinWidthMm) / 2.0,
-            UnitManager.MmToFoot(DimensionThresholds.ReachMaxMm),
-            UnitManager.MmToFoot(DimensionThresholds.ReachToWallMaxMm),
-            UnitManager.MmToFoot(DimensionThresholds.ReachPastWallMm),
-            UnitManager.MmToFoot(DimensionThresholds.ElementSearchMm) * 0.5);
-    }
-
-    internal static (DimLine Moved, List<long> Hosts) Resolve(
-        DimLine line,
-        HoleTargets targets,
-        IReadOnlyList<PlanWallAxes.Axis> wallAxes,
-        Limits limits)
-    {
-        (Reach min, Reach max) = ResolveEnds(
-            line.Span,
-            targets,
-            limits.MinHalfWidth,
-            limits.MaxReach,
-            limits.WallMaxReach);
-        DimLine moved = line with
-        {
-            AlongMin = line.AlongMin - Shift(min),
-            AlongMax = line.AlongMax + Shift(max),
-        };
-        var hosts = new List<long>();
-        AppendCrossingWallHosts(moved.Span, wallAxes, limits.MinHalfWidth, hosts);
-        XYZ? minPoint = Probe(min, line.AlongMin, -1);
-        XYZ? maxPoint = Probe(max, line.AlongMax, +1);
-        if (minPoint is not null || maxPoint is not null)
-        {
-            AppendEndHosts(
-                (minPoint ?? maxPoint)!,
-                (maxPoint ?? minPoint)!,
-                limits.HalfSquare,
-                targets,
-                limits.MinHalfWidth,
-                hosts);
-        }
-
-        return (moved, hosts);
-
-        double Shift(Reach reach)
-            => reach.Distance + (reach.Target == ReachTarget.Wall ? limits.PastWall : 0);
-
-        XYZ? Probe(Reach reach, double along, int sign)
-            => reach.Target == ReachTarget.None
-                ? null
-                : RoomLineCornerJoin.PointAt(line.Span, along + (sign * reach.Distance));
     }
 }

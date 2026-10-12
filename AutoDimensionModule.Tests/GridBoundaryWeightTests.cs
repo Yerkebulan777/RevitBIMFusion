@@ -21,9 +21,9 @@ public class GridBoundaryWeightTests
         double finalLength = UnitManager.MmToFoot(finalLengthMm);
         DimLine line = RoomLine(BoundaryWeight.RoomHole) with { AlongMax = initialLength };
         var grid = new PlanWallAxes.Axis(new XYZ(finalLength, -1, 0), XYZ.BasisY, 2, 0, gridId.Value);
-        var targets = new RoomLineReach.HoleTargets([grid], []);
+        var targets = new RoomLineReach.ReachTargets([grid], []);
 
-        (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(line, targets, [], RoomLineReach.Limits.Current());
+        (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(line, targets, RoomLineReach.Limits.Current());
         DimLine adopted = moved.WithAdopted(hosts.Select(ElementIdHelper.Create), "reach");
         DimLine fresh = new DimLineContext(view, new DimensionReferenceCounter(), [], [], new TraceIds()).Fresh(adopted);
 

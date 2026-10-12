@@ -45,6 +45,19 @@ public class DimLineContextTests
         Assert.NotNull(fresh.Score);
     }
 
+    // Зазор меряется по стенам зазора: ось дотягивания на том же месте зазора не даёт.
+    [Fact]
+    public void FreshMeasuresGapAgainstGapWallsOnly()
+    {
+        DimLine line = PerpendicularOnlyLine() with { PerpendicularOnly = false, OwnBoundaryElementIds = [] };
+
+        DimLine reachOnly = Context(wallAxes: [Wall(ParallelHost)], gapWalls: []).Fresh(line);
+        DimLine gapWall = Context(wallAxes: [], gapWalls: [Wall(ParallelHost)]).Fresh(line);
+
+        Assert.Equal(int.MaxValue, reachOnly.WallAxisGapMm);
+        Assert.Equal(500, gapWall.WallAxisGapMm);
+    }
+
     // Выход конвейера: без счёта — считается, готовый счёт не пересчитывается.
     [Fact]
     public void EnsureScoredFillsMissingScoreOnly()

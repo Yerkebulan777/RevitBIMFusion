@@ -17,6 +17,7 @@ public class DimensionStageTableTests
         Assert.Equal(steps.Length, DimensionSettingsCatalog.Stages.Select(static stage => stage.Title).Distinct().Count());
     }
 
+    // Порядок по умолчанию: файл без <Steps> берёт его, перестановка строк таблицы меняет прогон у всех.
     [Fact]
     public void GroupsKeepDefaultOrder()
     {

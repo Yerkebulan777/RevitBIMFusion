@@ -32,10 +32,7 @@ internal enum StageGroup
 }
 
 // JournalOnly: этап не меняет линии, видимость слоя всегда выключена.
-internal sealed record StageInfo(DimStep Step, string Title, StageGroup Group, string Description)
-{
-    public bool JournalOnly { get; init; }
-}
+internal sealed record StageInfo(DimStep Step, string Title, StageGroup Group, string Description, bool JournalOnly = false);
 
 /// <summary>Параметр окна настроек: свойство <see cref="DimensionThresholds"/> и шаги, на которые оно влияет.</summary>
 internal sealed record ThresholdInfo(string Name, string Label, string Unit, DimStep[] Steps, string Hint)
@@ -90,7 +87,7 @@ internal static class DimensionSettingsCatalog
         new(DimStep.SmallRoom, "Проход пар в помещении", StageGroup.Room,
             "Для комнаты отдельно, до дотягивания концов. До «пара до»: проход пар (совпадающие концы, |Δperp| ≤ «Δperp: малое помещение») — лучшая на оси проигравшей; ≤ «площадь до» ещё убирает параллельные Id; ничья — обе остаются. Затем склейка торцами: вдоль до «зазор склейки вдоль оси», поперёк тот же Δperp (встречные нормали — вдвое меньше). Выше «пара до» — ничего."),
         new(DimStep.Faces, "Грани стен", StageGroup.Plan,
-            "Боковые и solid-грани всех стен вида читаются один раз в кэш. Линии не меняет — только журнал.") { JournalOnly = true },
+            "Боковые и solid-грани всех стен вида читаются один раз в кэш. Линии не меняет — только журнал.", JournalOnly: true),
         new(DimStep.LongMerge, "Коллинеарная склейка", StageGroup.Plan,
             "Свой жадный проход, отдельно от комбинированной склейки. Только коллинеарные, длина не режет. Поперёк — свой допуск, в одну сторону нормалей — шире. Сосед — с большим охватом, затем счёт; большая изопериметрическая площадь первыми (средняя по помещениям, нет помещений — 0), при равной площади — менее плотные. Поперечный сдвиг — дальняя ось, если нормали в одну сторону, иначе середина. Стены — как у комбинированной склейки. Плотность не режет."),
         new(DimStep.CrossMerge, "Комбинированная склейка", StageGroup.Plan,
@@ -118,16 +115,18 @@ internal static class DimensionSettingsCatalog
 
     public static StageInfo Stage(DimStep step) => _byStep[step];
 
-    public static bool IsMovable(DimStep step) => Stage(step).Group != StageGroup.Fixed;
+    // Число из XML (Enum.TryParse берёт «17») — не этап таблицы: не переставляется, ReadSteps его пропускает.
+    public static bool IsMovable(DimStep step) => _byStep.TryGetValue(step, out StageInfo? stage) && stage.Group != StageGroup.Fixed;
 
-    public static bool IsRoomStep(DimStep step) => Stage(step).Group == StageGroup.Room;
+    public static bool IsRoomStep(DimStep step) => _byStep.TryGetValue(step, out StageInfo? stage) && stage.Group == StageGroup.Room;
+
+    internal static bool IsJournalOnly(DimStep step) => Stage(step).JournalOnly;
 
     public static string Title(DimStep step) => Stage(step).Title;
 
     public static string Description(DimStep step) => Stage(step).Description;
 
     private static DimStep[] Of(StageGroup group) => [.. Stages.Where(stage => stage.Group == group).Select(static stage => stage.Step)];
-
 
     public static readonly ThresholdInfo[] Items =
     [
@@ -225,6 +224,4 @@ internal static class DimensionSettingsCatalog
         // 15 Text
         new(nameof(DimensionThresholds.TextLineMinNeighborLengthMm), "Текст на линии: мин. длина соседа", Mm, [DimStep.Text], "Одиночный короткий между длинными ищет на линии только при соседе не короче порога и только к большему соседу. Иначе — сразу ряды."),
     ];
-
-    internal static bool IsJournalOnly(DimStep step) => Stage(step).JournalOnly;
 }

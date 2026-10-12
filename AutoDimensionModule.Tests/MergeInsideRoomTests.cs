@@ -22,8 +22,7 @@ public sealed class MergeInsideRoomTests
 
         DimLine line = Assert.Single(RoomLineMerger.MergeInsideRoom(
             [Segment(first, along0: 0, along1: 1000), Segment(second, along0: 1700, along1: 2700)],
-            traceIds,
-            walls: [],
+            new DimLineContext(new View(), new DimensionReferenceCounter(), [], [], traceIds),
             DimensionThresholds.CollinearGapMm,
             DimensionThresholds.ContourCollinearPerpMm));
 
@@ -33,13 +32,34 @@ public sealed class MergeInsideRoomTests
         Assert.False(traceIds.TryGetParents(first, out _));
     }
 
+    // Промежуточная склейка ни на один снимок не попадает: родословная через неё ведёт к исходным линиям.
+    [Fact]
+    public void ChainedMergeKeepsIntermediateParents()
+    {
+        var traceIds = new TraceIds();
+        int first = traceIds.Next();
+        int second = traceIds.Next();
+        int third = traceIds.Next();
+
+        DimLine line = Assert.Single(RoomLineMerger.MergeInsideRoom(
+            [Segment(first, along0: 0, along1: 1000), Segment(second, along0: 1700, along1: 2700), Segment(third, along0: 3400, along1: 4400)],
+            new DimLineContext(new View(), new DimensionReferenceCounter(), [], [], traceIds),
+            DimensionThresholds.CollinearGapMm,
+            DimensionThresholds.ContourCollinearPerpMm));
+
+        Assert.True(traceIds.TryGetParents(line.TraceId, out int[] parents));
+        int intermediate = Assert.Single(parents, static id => id > 3);
+        Assert.Equal([intermediate, third], parents);
+        Assert.True(traceIds.TryGetParents(intermediate, out int[] sources));
+        Assert.Equal([first, second], sources);
+    }
+
     [Fact]
     public void CollinearGap700MmMergesWhenAlongIsCollinearGap()
     {
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
             [Segment(1, along0: 0, along1: 1000), Segment(2, along0: 1700, along1: 2700)],
-            new TraceIds(),
-            walls: [],
+            NoWalls(),
             DimensionThresholds.CollinearGapMm,
             DimensionThresholds.ContourCollinearPerpMm);
 
@@ -53,8 +73,7 @@ public sealed class MergeInsideRoomTests
     {
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
             [Segment(1, along0: 0, along1: 1000), Segment(2, along0: 2100, along1: 3100)],
-            new TraceIds(),
-            walls: [],
+            NoWalls(),
             DimensionThresholds.CollinearGapMm,
             DimensionThresholds.ContourCollinearPerpMm);
 
@@ -67,8 +86,7 @@ public sealed class MergeInsideRoomTests
         double roomMergeMm = DimensionThresholds.ContourCollinearPerpMm;
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
             [Segment(1, along0: 0, along1: 1000), Segment(2, along0: 1700, along1: 2700)],
-            new TraceIds(),
-            walls: [],
+            NoWalls(),
             roomMergeMm,
             roomMergeMm);
 
@@ -80,8 +98,7 @@ public sealed class MergeInsideRoomTests
     {
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
             [Segment(1, along0: 0, along1: 1000, yMm: 0), Segment(2, along0: 0, along1: 1000, yMm: 2000)],
-            new TraceIds(),
-            walls: [],
+            NoWalls(),
             DimensionThresholds.CollinearGapMm,
             DimensionThresholds.SmallRoomCollinearPerpMm);
 
@@ -94,8 +111,7 @@ public sealed class MergeInsideRoomTests
         double roomMergeMm = DimensionThresholds.ContourCollinearPerpMm;
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
             [Segment(1, along0: 0, along1: 1000, yMm: 0), Segment(2, along0: 0, along1: 1000, yMm: 2000)],
-            new TraceIds(),
-            walls: [],
+            NoWalls(),
             roomMergeMm,
             roomMergeMm);
 
@@ -112,11 +128,10 @@ public sealed class MergeInsideRoomTests
         // sign 1 — вторая линия смотрит навстречу (встречные), -1 — в ту же сторону (попутные).
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
             [Segment(1, 0, 1000, 0), Segment(2, 0, 1000, yMm, normalY: -sign)],
-            new TraceIds(),
-            walls: [],
+            NoWalls(),
             DimensionThresholds.CollinearGapMm,
             DimensionThresholds.SmallRoomCollinearPerpMm,
-            opposeHalfPerp: true);
+            smallRoom: true);
 
         Assert.Equal(merges, merged.Count == 1);
     }
@@ -129,12 +144,10 @@ public sealed class MergeInsideRoomTests
         PlanWallAxes.Axis ownWall = new(new XYZ(0, Mm(2600), 0), new XYZ(1, 0, 0), 10, 0, 1);
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
             [Segment(1, along0: 0, along1: 1000, yMm: 0, normalY: 1), Segment(2, along0: 0, along1: 1000, yMm: -1000, normalY: -1)],
-            new TraceIds(),
-            walls: [],
+            new DimLineContext(new View(), new DimensionReferenceCounter(), [ownWall], [], new TraceIds()),
             DimensionThresholds.CollinearGapMm,
             DimensionThresholds.SmallRoomCollinearPerpMm,
-            opposeHalfPerp: true,
-            own: new[] { ownWall }.ToLookup(static wall => wall.HostId));
+            smallRoom: true);
 
         Assert.Equal(2, merged.Count);
     }
@@ -152,11 +165,10 @@ public sealed class MergeInsideRoomTests
 
         DimLine merged = Assert.Single(RoomLineMerger.MergeInsideRoom(
             [first, second],
-            new TraceIds(),
-            walls: [],
+            NoWalls(),
             DimensionThresholds.CollinearGapMm,
             DimensionThresholds.SmallRoomCollinearPerpMm,
-            opposeHalfPerp: true));
+            smallRoom: true));
 
         double loserPosition = loser.ShiftNormal.Y * loser.PerpOffset;
         double mergedPosition = merged.ShiftNormal.Y * merged.PerpOffset;
@@ -174,12 +186,10 @@ public sealed class MergeInsideRoomTests
 
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
             [first, second, opposing],
-            new TraceIds(),
-            walls: [],
+            NoWalls(),
             DimensionThresholds.CollinearGapMm,
             DimensionThresholds.SmallRoomCollinearPerpMm,
-            opposeHalfPerp: true,
-            score: static line => line.WithScore([], 0));
+            smallRoom: true);
 
         Assert.Single(merged);
     }
@@ -224,7 +234,7 @@ public sealed class MergeInsideRoomTests
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 260, normalY: 1);
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
 
-        List<DimLine> merged = RoomLineMerger.MergeInsideRoom([first, second], new TraceIds(), [nearWall], 1000, 500);
+        List<DimLine> merged = RoomLineMerger.MergeInsideRoom([first, second], GapWallsOnly(nearWall), 1000, 500);
 
         DimLine line = Assert.Single(merged);
         Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset));
@@ -239,7 +249,7 @@ public sealed class MergeInsideRoomTests
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: -260, normalY: -1);
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
 
-        List<DimLine> merged = RoomLineMerger.MergeInsideRoom([first, second], new TraceIds(), [nearWall], 1000, 500, opposeHalfPerp: true);
+        List<DimLine> merged = RoomLineMerger.MergeInsideRoom([first, second], GapWallsOnly(nearWall), 1000, 500, smallRoom: true);
 
         DimLine line = Assert.Single(merged);
         Assert.True(line.ShiftNormal.Y < 0);
@@ -257,7 +267,7 @@ public sealed class MergeInsideRoomTests
         DimLine second = Segment(2, along0: 3000, along1: 4000, yMm: -250, normalY: 1);
         PlanWallAxes.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(wallLengthMm), 0, 1);
 
-        List<DimLine> merged = RoomLineMerger.MergeInsideRoom([first, second], new TraceIds(), [wall], 1000, 500);
+        List<DimLine> merged = RoomLineMerger.MergeInsideRoom([first, second], GapWallsOnly(wall), 1000, 500);
 
         Assert.Equal(expectedCount, merged.Count);
     }
@@ -302,6 +312,8 @@ public sealed class MergeInsideRoomTests
         Assert.False(RoomMergePair.ShiftFromWall(
             MergeFrame.Of(first, second), new PlanWallAxes.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn()).Axis.HasValue);
     }
+
+    private static DimLineContext NoWalls() => new(new View(), new DimensionReferenceCounter(), [], [], new TraceIds());
 
     // Стены только зазора, как до DimLineContext: хост вне Id линий, правило своих стен их не видит.
     private static DimLineContext GapWallsOnly(params PlanWallAxes.Axis[] walls)
