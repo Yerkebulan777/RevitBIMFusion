@@ -9,7 +9,7 @@ public sealed class DimensionStepRowTests
     [Fact]
     public void SnapshotVisibilityRequiresDebugAndClearsWhenDebugIsDisabled()
     {
-        foreach (DimStep step in Enum.GetValues<DimStep>().Where(static step => step < DimStep.Dimensions && step is not (DimStep.Faces or DimStep.DupRef)))
+        foreach (DimStep step in Enum.GetValues<DimStep>().Where(static step => step < DimStep.Dimensions && step != DimStep.Faces))
         {
             var row = new StepRow(step, string.Empty);
             var notifications = new List<string?>();
@@ -39,8 +39,7 @@ public sealed class DimensionStepRowTests
     }
 
     [Theory]
-    [InlineData(8)]
-    [InlineData(13)]
+    [InlineData((int)DimStep.Faces)]
     public void JournalOnlyStageKeepsDebugButNeverAllowsVisibility(int stageNumber)
     {
         var row = new StepRow((DimStep)stageNumber, string.Empty);
@@ -60,6 +59,27 @@ public sealed class DimensionStepRowTests
         row.DebugEnabled = false;
         Assert.False(row.CanShow);
         Assert.False(row.Shown);
+    }
+
+    [Fact]
+    public void DuplicateStageExplainsFullyDuplicatedLinesAndAllowsVisibilityWithDebug()
+    {
+        var row = new StepRow(DimStep.DupRef, string.Empty);
+
+        Assert.False(row.CanShow);
+        row.DebugEnabled = true;
+        Assert.True(row.CanShow);
+        Assert.False(row.Shown);
+        row.Shown = true;
+        Assert.True(row.Shown);
+        Assert.Contains("все размерные грани", row.DebugTip);
+        Assert.Contains("все размерные грани", row.ShownTip);
+        Assert.Contains("причины удаления", row.DebugTip);
+        Assert.Contains("при равенстве остаются обе", row.Description);
+        Assert.Contains("Удаление не зависит от отладки", row.Description);
+        row.DebugEnabled = false;
+        Assert.False(row.Shown);
+        Assert.False(row.CanShow);
     }
 
     [Fact]

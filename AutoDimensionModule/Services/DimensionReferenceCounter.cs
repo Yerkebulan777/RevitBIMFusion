@@ -17,7 +17,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
     private int[] _textCharacters = [];
 
     // Плотность — по положениям граней вдоль линии, не по их числу.
-    internal DimLine Scored(DimLine line)
+    internal DimLine Scored(DimLine line, IReadOnlyList<PlanLineDimensioner.PickedFace>? faces = null)
     {
         using Line? geometry = line.TryToLine(PlanDimensionSettings.CutZ);
         if (geometry is null)
@@ -28,7 +28,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
 
         XYZ origin = geometry.GetEndPoint(0);
         XYZ direction = geometry.Direction;
-        List<PlanLineDimensioner.PickedFace> faces = PlanLineDimensioner.CollectReferences(
+        faces ??= PlanLineDimensioner.CollectReferences(
             view, geometry, RoomLineDimensionIdCollector.CollectBoundElementIds(line), cache);
         var alongMm = new double[faces.Count];
         var alongFt = new double[faces.Count];

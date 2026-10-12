@@ -157,19 +157,16 @@ internal static class DimensionPlacement
         {
             DimensionPlacementRequest request = batch.Requests[candidate.RequestIndex];
             var miss = new Dictionary<long, string>();
-            List<PlanLineDimensioner.PickedFace> faces = PlanLineDimensioner.CollectReferences(view, request.Line, request.Ids, cache, miss);
-            // Снятые Id — только у PerpendicularOnly: после склейки с обычной линией (10–12) пометки нет, чужие снятые Id не берём.
-            if (faces.Count < 2 && request.Source.PerpendicularOnly && request.Source.StrippedIds.Count > 0)
+            DimensionReferenceSelection.Result<PlanLineDimensioner.PickedFace> selected = DimensionReferenceSelection.Collect(
+                request.Source, request.Ids, ids => PlanLineDimensioner.CollectReferences(view, request.Line, ids, cache, miss));
+            if (selected.UsesParallelFallback)
             {
-                // Только перпендикулярные стены не дали двух граней (проём на конце): размер лучше торцов параллельной стены, чем никакого.
-                long[] withParallel = [.. request.Ids.Union(request.Source.StrippedIds)];
-                faces = PlanLineDimensioner.CollectReferences(view, request.Line, withParallel, cache, miss);
-                DimLineJournal.Note(DimLineJournal.Dimensions, "#" + request.Source.TraceId + " parallel-fallback " + faces.Count);
+                DimLineJournal.Note(DimLineJournal.Dimensions, "#" + request.Source.TraceId + " parallel-fallback " + selected.Faces.Count);
             }
 
             return candidate with
             {
-                Faces = faces,
+                Faces = selected.Faces,
                 Miss = miss,
             };
         })];

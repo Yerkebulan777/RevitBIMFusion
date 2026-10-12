@@ -6,6 +6,7 @@ using CommonUtils.Helpers;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
+using System.Globalization;
 
 namespace AutoDimensionModule.Core;
 
@@ -82,47 +83,91 @@ public static class PlanDimensionCoordinator
         return horizontal is not null && vertical is not null ? (horizontal, vertical) : null;
     }
 
-    private static (List<DimLine> Rooms, List<DimLine> Perimeter) MarkDuplicateReferences(
+    private static (List<DimLine> Rooms, List<DimLine> Perimeter) ApplyDuplicateLineFilter(
         View view,
         List<DimLine> rooms,
         List<DimLine> perimeter,
         PlanLineDimensioner.GeometryCache cache,
         PlanHostSnapshot hosts)
     {
-        // DupRef только журнал/снимок — без отладки этапа не считаем.
-        if (!LogManager.IsEnabled(LogLevel.Debug) || !DimLineJournal.IsDebugEnabled(DimStep.DupRef))
-        {
-            return (rooms, perimeter);
-        }
-
         DimLine[] lines = [.. rooms, .. perimeter];
-        var references = new DimensionReferenceCounter(view, cache, hosts);
-        var ids = new long[lines.Length][];
-        var faces = new string[lines.Length][];
-        for (int i = 0; i < lines.Length; i++)
-        {
-            ids[i] = [.. RoomLineDimensionIdCollector.CollectBoundElementIds(lines[i])];
-            faces[i] = [.. references.Faces(lines[i], ids[i]).Select(face => face.Reference.ConvertToStableRepresentation(view.Document))];
-        }
-
-        (int[] counts, int[][] partners) = ReferenceLedger.CountSharedDuplicates(ids, faces);
+        DuplicateLineFilter.Candidate[] candidates = CollectDuplicateCandidates(view, lines, cache, hosts);
+        DuplicateLineFilter.CandidateDecision[] decisions = DuplicateLineFilter.Apply(candidates);
         var marked = new DimLine[lines.Length];
+        var keptRooms = new List<DimLine>();
+        var keptPerimeter = new List<DimLine>();
         for (int i = 0; i < lines.Length; i++)
         {
-            int count = counts[i];
-            marked[i] = count == 0
-                ? lines[i]
-                : lines[i] with
-                {
-                    DuplicateFaces = count,
-                    DuplicateWith = [.. partners[i].Select(index => lines[index].TraceId).OrderBy(static id => id)],
-                };
+            DuplicateLineFilter.CandidateDecision decision = decisions[i];
+            marked[i] = lines[i] with
+            {
+                DuplicateFaces = decision.DuplicateCount,
+                ReferenceFaceCount = decision.ReferenceFaceCount,
+                DuplicateWith = [.. decision.Partners.Select(index => lines[index].TraceId).OrderBy(static id => id)],
+            };
+            if (decision.Removal is DuplicateLineFilter.Removal removal)
+            {
+                NoteDuplicateRemoval(lines, i, removal);
+            }
+            else
+            {
+                (i < rooms.Count ? keptRooms : keptPerimeter).Add(marked[i]);
+            }
         }
 
+        // Снимок сохраняет удалённые линии; в размеры идут только оставшиеся.
         List<DimLine> markedRooms = [.. marked.Take(rooms.Count)];
         List<DimLine> markedPerimeter = [.. marked.Skip(rooms.Count)];
         DimLineJournal.Snap(DimLineStyles.DupRef, markedRooms, markedPerimeter);
-        return (markedRooms, markedPerimeter);
+        return (keptRooms, keptPerimeter);
+    }
+
+    private static DuplicateLineFilter.Candidate[] CollectDuplicateCandidates(View view, DimLine[] lines, PlanLineDimensioner.GeometryCache cache, PlanHostSnapshot hosts)
+    {
+        var references = new DimensionReferenceCounter(view, cache, hosts);
+        var candidates = new DuplicateLineFilter.Candidate[lines.Length];
+        for (int i = 0; i < lines.Length; i++)
+        {
+            DimLine line = lines[i];
+            IReadOnlyList<long> bound = RoomLineDimensionIdCollector.CollectBoundElementIds(line);
+            List<PlanLineDimensioner.PickedFace> primaryFaces = references.Faces(line, bound);
+            // Пропущенные шаги могли оставить линию без счёта; уже собранные грани читаем повторно без Revit-обхода.
+            if (line.Score is null)
+            {
+                line = references.Scored(line, primaryFaces);
+                lines[i] = line;
+            }
+
+            DimensionReferenceSelection.Result<PlanLineDimensioner.PickedFace> selected = DimensionReferenceSelection.Collect(
+                line, bound, requested => references.Faces(line, requested), primaryFaces);
+            long[] ids = [.. selected.Ids];
+            string[] faces = [.. selected.Faces
+                .Select(face => face.Reference.ConvertToStableRepresentation(view.Document))
+                .Distinct()];
+            double score = line.Score!.Value.Total;
+            candidates[i] = new DuplicateLineFilter.Candidate(ids, faces, score, line.TraceId);
+        }
+
+        return candidates;
+    }
+
+    private static void NoteDuplicateRemoval(DimLine[] lines, int index, DuplicateLineFilter.Removal removal)
+    {
+        if (!DimLineJournal.IsDebugEnabled(DimStep.DupRef))
+        {
+            return;
+        }
+
+        string reason = removal.SameFaces ? "одинаковые грани, меньший общий счёт" : "грани покрыты частями нескольких линий";
+        string total = lines[index].Score!.Value.Total.ToString("G17", CultureInfo.InvariantCulture);
+        string covering = string.Join("; ", removal.CoveringLines.Select(CoveringLine));
+        DimLineJournal.Note(DimLineStyles.DupRef, "#" + lines[index].TraceId + " remove: " + reason + " L=" + total + "; " + covering);
+
+        string CoveringLine(int other)
+        {
+            string score = lines[other].Score!.Value.Total.ToString("G17", CultureInfo.InvariantCulture);
+            return "#" + lines[other].TraceId + " L=" + score;
+        }
     }
 
     // Линии и размеры прошлого прогона фиксируются до конвейера.
@@ -169,7 +214,7 @@ public static class PlanDimensionCoordinator
             () => RoomBoundaryPipeline.Build(view, hosts, algorithm, perimeterLines, geometry, thickWalls));
         (roomLines, perimeterLines) = DimensionRunProfile.Time(
             "Дубли граней",
-            () => MarkDuplicateReferences(view, roomLines, perimeterLines, geometry, hosts));
+            () => ApplyDuplicateLineFilter(view, roomLines, perimeterLines, geometry, hosts));
         // Скоринг считал тела последним: сброс до транзакций, свежие хендлы — по запросу.
         hosts.DropSolids();
         if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>

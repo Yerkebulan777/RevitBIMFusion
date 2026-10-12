@@ -120,18 +120,19 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Faces", 8)]
-    [InlineData("DupRef", 13)]
-    public void JournalOnlyStageClearsSavedVisibilityButPreservesDebug(string name, int stageNumber)
+    [InlineData((int)DimStep.Faces)]
+    public void JournalOnlyStageClearsSavedVisibilityButPreservesDebug(int stageNumber)
     {
         string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
-        File.WriteAllText(path, $"""
+        var step = (DimStep)stageNumber;
+        string name = step.ToString();
+        string xml = $"""
             <AutoDimensionAlgorithm>
               <Debug><Step Name="{name}" Value="true"/></Debug>
               <Shown><Layer Name="{name}" Value="true"/></Shown>
             </AutoDimensionAlgorithm>
-            """);
-        var step = (DimStep)stageNumber;
+            """;
+        File.WriteAllText(path, xml);
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
@@ -145,6 +146,28 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
         Assert.True(reloaded.DebugEnabled[step]);
         Assert.False(reloaded.Shown[step]);
+    }
+
+    [Fact]
+    public void DuplicateStagePreservesSavedVisibilityWithDebug()
+    {
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
+        string xml = """
+            <AutoDimensionAlgorithm>
+              <Debug><Step Name="DupRef" Value="true"/></Debug>
+              <Shown><Layer Name="DupRef" Value="true"/></Shown>
+            </AutoDimensionAlgorithm>
+            """;
+        File.WriteAllText(path, xml);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+        Assert.True(loaded.DebugEnabled[DimStep.DupRef]);
+        Assert.True(loaded.Shown[DimStep.DupRef]);
+        Assert.True(loaded.TrySave(path));
+
+        DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
+        Assert.True(reloaded.DebugEnabled[DimStep.DupRef]);
+        Assert.True(reloaded.Shown[DimStep.DupRef]);
     }
 
     [Fact]

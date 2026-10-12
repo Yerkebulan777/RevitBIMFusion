@@ -28,13 +28,17 @@ public sealed class StepRow : INotifyPropertyChanged
 
     public string Name => DimensionSettingsCatalog.Title(Step);
 
-    public string DebugTip => DimensionSettingsCatalog.IsJournalOnly(Step)
-        ? "Режим отладки этапа: писать подробный лог. Диагностические линии не рисуются"
-        : "Режим отладки этапа: рисовать диагностические линии и писать подробный лог независимо от видимости";
+    public string DebugTip => Step switch
+    {
+        _ when DimensionSettingsCatalog.IsJournalOnly(Step) => "Режим отладки этапа: писать подробный лог. Диагностические линии не рисуются",
+        DimStep.DupRef => "Режим отладки этапа: рисовать линии, у которых все размерные грани повторяются у других линий, включая удаляемые, и писать причины удаления. Отбор работает и без отладки",
+        _ => "Режим отладки этапа: рисовать диагностические линии и писать подробный лог независимо от видимости",
+    };
 
     public string ShownTip => Step switch
     {
         _ when DimensionSettingsCatalog.IsJournalOnly(Step) => "Недоступно: этап пишет только журнал, диагностические линии не рисуются",
+        DimStep.DupRef => "Показывать линии, у которых все размерные грани повторяются у других линий, включая удалённые",
         DimStep.Dimensions => "Показывать размеры после прогона",
         DimStep.Text => "Показывать зелёный контур выбранного эталона там, куда установлен текст",
         _ => "Показывать слой после прогона",

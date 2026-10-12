@@ -74,7 +74,7 @@ internal static class RoomBoundaryFilter
             DimensionThresholds.SmallRoomCollinearPerpMm,
             opposeHalfPerp: true,
             own: walls.Own,
-            score: references.Scored)
+            score: line => references.Scored(line))
             .Select(line => line.WithFresh(view, references, walls.GapWalls, walls.Own))];
     }
 

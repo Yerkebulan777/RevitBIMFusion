@@ -70,6 +70,7 @@
         <Compile Include="..\AutoDimensionModule\Core\DimensionAnalysis.cs" Link="Core\DimensionAnalysis.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionAnalysisReport.cs" Link="Core\DimensionAnalysisReport.cs" />
         <Compile Include="..\AutoDimensionModule\Core\ReferenceLedger.cs" Link="Core\ReferenceLedger.cs" />
+        <Compile Include="..\AutoDimensionModule\Core\DuplicateLineFilter.cs" Link="Core\DuplicateLineFilter.cs" />
         <Compile Include="..\CommonUtils\Helpers\MarkdownTable.cs" Link="CommonUtils\MarkdownTable.cs" />
         <Compile Include="..\CommonUtils\FileSystem\MarkdownDocument.cs" Link="CommonUtils\MarkdownDocument.cs" />
         <Compile Include="..\AutoDimensionModule\Models\RoomIsoperimetricArea.cs" Link="Models\RoomIsoperimetricArea.cs" />
@@ -79,6 +80,7 @@
         <Compile Include="..\DrawingExportModule\Models\SharedParameterDefinition.cs" Link="DrawingExportModule\SharedParameterDefinition.cs" />
         <Compile Include="..\DrawingExportModule\Services\FopSerializer.cs" Link="DrawingExportModule\FopSerializer.cs" />
         <Compile Include="..\DrawingExportModule\Services\FamilyTypeDataCategoryReader.cs" Link="DrawingExportModule\FamilyTypeDataCategoryReader.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\DimensionReferenceSelection.cs" Link="Services\DimensionReferenceSelection.cs" />
     </ItemGroup>
 
 </Project>

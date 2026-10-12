@@ -139,8 +139,9 @@ internal static class DimLineJournal
         {
             // Этапы только журнала не рисуют даже при отсутствии предыдущего снимка.
             bool draw = !DimLineStyles.TryGetStep(batch.Style, out DimStep step) || !DimensionSettingsCatalog.IsJournalOnly(step);
-            // Слой рисует только линии, изменённые с прошлого снимка. 04 лишь удаляет — рисует все оставшиеся.
-            bool allLines = batch.Style == DimLineStyles.Weight;
+            bool duplicateStage = batch.Style == DimLineStyles.DupRef;
+            // 04 рисует все оставшиеся, 13 — все полностью дублированные, независимо от прошлого снимка.
+            bool allLines = batch.Style == DimLineStyles.Weight || duplicateStage;
             DebugLineHelper.PlanDebugLineAppearance appearance = draw ? StageAppearance(view, batch.Style) : default;
             string stage = DimLineStyles.StageName(batch.Style);
             var absorbed = new HashSet<int>();
@@ -204,7 +205,8 @@ internal static class DimLineJournal
                 // Change — единственный источник «изменилась»: тот же текст идёт в лог.
                 string change = Change(line, absorbed);
                 ElementId? detailId = null;
-                if (draw && (allLines || change.Length > 0) && line.TryToLine(PlanDimensionSettings.CutZ) is Line geometry)
+                bool selected = !duplicateStage || line.AllFacesDuplicated;
+                if (draw && selected && (allLines || change.Length > 0) && line.TryToLine(PlanDimensionSettings.CutZ) is Line geometry)
                 {
                     OverrideGraphicSettings paint = Paint(line.Weight);
                     detailId = DebugLineHelper.TryDraw(doc, view, geometry, paint, appearance.LineStyle);
