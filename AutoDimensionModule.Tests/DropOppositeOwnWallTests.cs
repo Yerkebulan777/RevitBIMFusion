@@ -54,10 +54,10 @@ public sealed class DropOppositeOwnWallTests
         DimLineJournal.Lines.Clear();
         DimLine loser = Line(LoserTrace, yMm: 0, along0: 0, along1: 4000, BoundaryWeight.Auxiliary, [SharedHost, LoserHost], LoserRoom);
         DimLine winner = Line(WinnerTrace, yMm: 400, along0: 1000, along1: 3000, BoundaryWeight.Insulation, [SharedHost, WinnerHost], WinnerRoom) with { PerpendicularOnly = true };
-        // Id победителя — перпендикулярные стены: WithFresh снимает у PerpendicularOnly только параллельные.
+        // Id победителя — перпендикулярные стены: Fresh снимает у PerpendicularOnly только параллельные.
         RoomHoleGridReach.Axis[] ownWalls = [PerpWall(SharedHost), PerpWall(WinnerHost), Wall(0, LoserHost)];
 
-        List<DimLine> kept = RoomBoundaryFilter.DropOpposite([loser, winner], new DimensionReferenceCounter(), [], ownWalls, new View());
+        List<DimLine> kept = RoomBoundaryFilter.DropOpposite([loser, winner], new DimLineContext(new View(), new DimensionReferenceCounter(), ownWalls, []));
 
         Assert.False(Assert.Single(kept).PerpendicularOnly);
     }
@@ -74,7 +74,7 @@ public sealed class DropOppositeOwnWallTests
             Wall(400, WinnerHost),
             Wall(loserWallYmm, LoserHost),
         ];
-        return RoomBoundaryFilter.DropOpposite([loser, winner], new DimensionReferenceCounter(), [], ownWalls, new View());
+        return RoomBoundaryFilter.DropOpposite([loser, winner], new DimLineContext(new View(), new DimensionReferenceCounter(), ownWalls, []));
     }
 
     private static DimLine Line(

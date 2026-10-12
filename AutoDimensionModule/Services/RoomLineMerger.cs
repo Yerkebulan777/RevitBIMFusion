@@ -43,16 +43,10 @@ internal static class RoomLineMerger
 
     // 09: только коллинеарные, длина не режет. Нормали в одну сторону — поперечный порог шире.
     // Ось и стены — как у комбинированной. Плотность не режет: ни вход, ни склейку. Invisible в проход не входит.
-    public static List<DimLine> MergeLong(
-        IReadOnlyList<DimLine> rawLines,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls,
-        IReadOnlyList<RoomHoleGridReach.Axis> ownWalls,
-        DimensionReferenceCounter references)
+    public static List<DimLine> MergeLong(IReadOnlyList<DimLine> rawLines, DimLineContext context)
         => MergeVisible(
             rawLines,
-            walls,
-            ownWalls,
-            references,
+            context,
             LongMergeEnvelopeFt,
             TryMergeLong,
             DimLineStyles.LongMerge,
@@ -60,17 +54,11 @@ internal static class RoomLineMerger
             scoreInvisible: false);
 
     // 10: продолжение, вложение и слияние. Зазор и счёт — у всех видимых линий до прохода.
-    // walls — стены зазора; ownWalls — все стены вида для правила своих стен, по HostId.
-    public static List<DimLine> Merge(
-        IReadOnlyList<DimLine> rawLines,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls,
-        IReadOnlyList<RoomHoleGridReach.Axis> ownWalls,
-        DimensionReferenceCounter references)
+    // Стены зазора и свои стены — из context.
+    public static List<DimLine> Merge(IReadOnlyList<DimLine> rawLines, DimLineContext context)
         => MergeVisible(
             rawLines,
-            walls,
-            ownWalls,
-            references,
+            context,
             MergeEnvelopeFt,
             TryJoin,
             DimLineStyles.CrossMerge,
@@ -79,29 +67,24 @@ internal static class RoomLineMerger
 
     private static List<DimLine> MergeVisible(
         IReadOnlyList<DimLine> rawLines,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls,
-        IReadOnlyList<RoomHoleGridReach.Axis> ownWalls,
-        DimensionReferenceCounter references,
+        DimLineContext context,
         double padFt,
         Func<DimLine, DimLine, IReadOnlyList<RoomHoleGridReach.Axis>, ILookup<long, RoomHoleGridReach.Axis>, bool, Join> pair,
         string style,
         double minScore,
         bool scoreInvisible)
     {
-        ILookup<long, RoomHoleGridReach.Axis> own = ownWalls.ToLookup(static wall => wall.HostId);
         (List<DimLine> visible, List<DimLine> invisible) = SeparateInvisible(rawLines);
         List<DimLine> merged = Greedy(
-            visible.Select(line => references.Scored(line.WithWallAxisGap(walls).WithOwnWallMean(own))),
+            visible.Select(context.Rescore),
             padFt,
-            (left, right, shift) => pair(left, right, walls, own, shift),
-            references,
-            walls,
-            own,
+            (left, right, shift) => pair(left, right, context.GapWalls, context.Own, shift),
+            context,
             style,
             minScore);
         if (scoreInvisible)
         {
-            return [.. merged, .. invisible.Select(line => line.WithWallAxisGap(walls))];
+            return [.. merged, .. invisible.Select(line => line.WithWallAxisGap(context.GapWalls))];
         }
 
         merged.AddRange(invisible);
@@ -120,12 +103,11 @@ internal static class RoomLineMerger
         IEnumerable<DimLine> scored,
         double padFt,
         Func<DimLine, DimLine, bool, Join> pair,
-        DimensionReferenceCounter references,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls,
-        ILookup<long, RoomHoleGridReach.Axis> own,
+        DimLineContext context,
         string style,
         double minScore)
     {
+        IReadOnlyList<RoomHoleGridReach.Axis> walls = context.GapWalls;
         List<DimLine> lines = [.. QueueOrder(scored)];
         var alive = new List<bool>(lines.Count);
         var index = new PlanXyIndex(padFt);
@@ -160,10 +142,10 @@ internal static class RoomLineMerger
                 misses.Clear();
                 foreach (int candidate in near)
                 {
-                    Join join = Measure(pair(lines[head], lines[candidate], shift), walls, own, references);
+                    Join join = Measure(pair(lines[head], lines[candidate], shift), context);
                     if (join.Line is DimLine joined)
                     {
-                        PairTextPacking.Result text = references.Packing(joined, packing, boundary);
+                        PairTextPacking.Result text = context.References.Packing(joined, packing, boundary);
                         DimPairScore pairScore = PairScore(lines[head], lines[candidate], walls) with
                         {
                             DensityRows = text.DensityRows,
@@ -583,12 +565,12 @@ internal static class RoomLineMerger
         RoomLineCornerJoin.AxisSpan axis = chosen.ShiftNormal.DotProduct(preferred.ShiftNormal) < 0 ? chosen.Reversed : chosen;
 
         DimLine source = pair.Frame.Weight >= pair.Item.Weight ? pair.Frame : pair.Item;
-        DimLine merged = Measured(Build(pair, axis) with
+        DimLine merged = Placed(Build(pair, axis) with
         {
             Weight = source.Weight,
             HostId = source.HostId,
             WeightWhy = source.WeightWhy,
-        }, walls, own: null, references: null);
+        }, walls);
         DimLine scored = score?.Invoke(merged) ?? merged;
         return scored;
     }
@@ -700,33 +682,21 @@ internal static class RoomLineMerger
 
     private static string FormatGap(int gapMm) => gapMm == int.MaxValue ? "max" : gapMm.ToString();
 
-    // Замеры и счёт склейки: ось стены, зазоры, свои стены, DimLineScore.
-    private static Join Measure(Join join, IReadOnlyList<RoomHoleGridReach.Axis> walls, ILookup<long, RoomHoleGridReach.Axis> own, DimensionReferenceCounter references)
-        => join.Line is DimLine built ? join with { Line = Measured(built, walls, own, references) } : join;
+    // Замеры и счёт склейки: ось стены, затем зазоры, свои стены и DimLineScore — без близости, помещений и стены между линиями пары.
+    private static Join Measure(Join join, DimLineContext context)
+        => join.Line is DimLine built ? join with { Line = context.Rescore(Placed(built, context.GapWalls)) } : join;
 
     // Периметр: ближайшая ось стены новой линии. Комната ось стены не носит.
-    // Счёт, оба зазора и свои стены — по уже построенной линии, без близости, помещений и стены между линиями пары.
-    // До сдвига (склейка в помещение) зазор не пишется: его меряет следующий шаг. own null — счёт не пишет o (references null).
-    private static DimLine Measured(
-        DimLine line,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls,
-        ILookup<long, RoomHoleGridReach.Axis>? own,
-        DimensionReferenceCounter? references)
+    // До сдвига (склейка в помещение) зазор не пишется: его меряет следующий шаг.
+    private static DimLine Placed(DimLine line, IReadOnlyList<RoomHoleGridReach.Axis> walls)
     {
         DimLine bare = line with { WallAxes = null };
-        DimLine placed = line.IsPerimeter ? bare.WithWallAxis(walls) : bare;
-        if (references is null)
-        {
-            return placed;
-        }
-
-        DimLine gapped = placed.WithWallAxisGap(walls);
-        return references.Scored(own is null ? gapped : gapped.WithOwnWallMean(own));
+        return line.IsPerimeter ? bare.WithWallAxis(walls) : bare;
     }
 
     // Направление — биссектриса. Отрезок прежней оси переносится в этот базис, положение середины сохраняется.
     // target — новая ось в базисе рамы, нормаль сдвига берётся с её стороны.
-    // Помещения, хорды и Id — уникальные обеих; коэффициент веса — среднее двух. Замеры оси ставит Measured.
+    // Помещения, хорды и Id — уникальные обеих; коэффициент веса — среднее двух. Замеры оси ставит Measure.
     private static DimLine Build(MergeFrame pair, RoomLineCornerJoin.AxisSpan target, string? oppose = null)
     {
         DimLine frame = pair.Frame;

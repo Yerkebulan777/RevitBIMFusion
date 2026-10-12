@@ -16,28 +16,17 @@ internal static class RoomBoundaryCollector
         RoomBoundaryElementProbe.Probe probe,
         double cutElevation,
         DimStepState[] steps,
-        RoomHoleGridReach.HoleTargets holeTargets,
-        IReadOnlyList<RoomHoleGridReach.Axis> wallAxes,
-        ILookup<long, RoomHoleGridReach.Axis> ownLookup,
-        DimensionReferenceCounter references)
+        DimLineContext context)
     {
         public readonly ViewPlan View = view;
         public readonly RoomBoundaryElementProbe.Probe Probe = probe;
         public readonly double CutElevation = cutElevation;
         public readonly DimStepState[] Steps = steps;
-        public readonly RoomHoleGridReach.HoleTargets HoleTargets = holeTargets;
-        public readonly IReadOnlyList<RoomHoleGridReach.Axis> WallAxes = wallAxes;
-        public readonly ILookup<long, RoomHoleGridReach.Axis> OwnLookup = ownLookup;
-        public readonly DimensionReferenceCounter References = references;
+        public readonly DimLineContext Context = context;
         public readonly List<DimLine> Chords = new(100);
         public readonly List<DimLine> Finish = new(100);
         public readonly Dictionary<DimStep, List<DimLine>> ByStep = [];
         public readonly List<DimLine> Result = new(100);
-
-        // Для шага 07: оси стен одни на прогон, строятся при первом малом помещении.
-        private RoomBoundaryFilter.SmallRoomWalls? _smallWalls;
-
-        public RoomBoundaryFilter.SmallRoomWalls SmallWalls => _smallWalls ??= new(WallAxes, HoleTargets.Walls);
     }
 
     public static List<Room> GetRoomsOnLevel(ViewPlan view)
@@ -70,10 +59,7 @@ internal static class RoomBoundaryCollector
         PlanHostSnapshot hosts,
         DimStepState[] steps,
         List<DimLine> perimeter,
-        RoomHoleGridReach.HoleTargets holeTargets,
-        IReadOnlyList<RoomHoleGridReach.Axis> wallAxes,
-        ILookup<long, RoomHoleGridReach.Axis> ownLookup,
-        DimensionReferenceCounter references)
+        DimLineContext context)
     {
         using SpatialElementBoundaryOptions boundaryOptions = new()
         {
@@ -85,10 +71,7 @@ internal static class RoomBoundaryCollector
             new RoomBoundaryElementProbe.Probe(hosts),
             hosts.CutElevation,
             steps,
-            holeTargets,
-            wallAxes,
-            ownLookup,
-            references);
+            context);
         foreach (DimStepState step in steps)
         {
             state.ByStep[step.Step] = new List<DimLine>(100);
@@ -120,12 +103,12 @@ internal static class RoomBoundaryCollector
             // Только коллинеарная склейка: перпендикулярные углы не дотягиваются.
             DimStep.RoomMerge => RoomLineMerger.MergeInsideRoom(
                 lines,
-                state.HoleTargets.Walls,
+                state.Context.GapWalls,
                 DimensionThresholds.ContourCollinearPerpMm,
                 DimensionThresholds.ContourCollinearPerpMm,
-                own: state.OwnLookup),
-            DimStep.Offset => RoomOffsetLineBuilder.ApplyOffset(lines, state.HoleTargets.Walls),
-            DimStep.SmallRoom => RoomBoundaryFilter.ApplySmallRoom(lines, state.View, state.References, state.SmallWalls),
+                own: state.Context.Own),
+            DimStep.Offset => RoomOffsetLineBuilder.ApplyOffset(lines, state.Context.GapWalls),
+            DimStep.SmallRoom => RoomBoundaryFilter.ApplySmallRoom(lines, state.Context),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы комнаты."),
         };
 
@@ -196,7 +179,7 @@ internal static class RoomBoundaryCollector
 
         // Полигон регистрируется до привязки ElementId: winding задаёт внутреннюю нормаль finish-линий.
         List<List<XYZ>> polygonLoops = [.. loopBuffers.Select(static loop => loop.Polygon).Where(static polygon => polygon.Count >= 3)];
-        state.References.RegisterRoomBoundary(room.Id, polygonLoops);
+        state.Context.References.RegisterRoomBoundary(room.Id, polygonLoops);
 
         if (polygonLoops.Count > 0)
         {

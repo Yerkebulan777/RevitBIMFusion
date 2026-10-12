@@ -15,7 +15,7 @@ public class PairPackingMergeTests
     public void MergeLogIncludesPackingBonuses()
     {
         DimLineJournal.Lines.Clear();
-        RoomLineMerger.MergeLong([Line(1, 0, 1000), Line(2, 1000, 2000)], [], [], new DimensionReferenceCounter());
+        RoomLineMerger.MergeLong([Line(1, 0, 1000), Line(2, 1000, 2000)], Context(new DimensionReferenceCounter()));
         Assert.Contains(DimLineJournal.Lines, text => text.Contains(" t1 f1)"));
     }
 
@@ -25,7 +25,7 @@ public class PairPackingMergeTests
         foreach (int[] neighbors in new[] { new[] { 3, 2 }, new[] { 2, 3 } })
         {
             DimLineJournal.Lines.Clear();
-            RoomLineMerger.MergeLong([Line(1, 0, 1000), .. neighbors.Select(id => Line(id, 0, 1000))], [], [], new DimensionReferenceCounter());
+            RoomLineMerger.MergeLong([Line(1, 0, 1000), .. neighbors.Select(id => Line(id, 0, 1000))], Context(new DimensionReferenceCounter()));
             Assert.Contains("#1+#2", DimLineJournal.Lines.First(text => text.Contains("→")));
         }
     }
@@ -46,7 +46,7 @@ public class PairPackingMergeTests
                 },
             };
             DimLineJournal.Lines.Clear();
-            RoomLineMerger.MergeLong([Line(1, 0, 1000), .. neighbors.Select(id => Line(id, 0, 1000))], [], [], references);
+            RoomLineMerger.MergeLong([Line(1, 0, 1000), .. neighbors.Select(id => Line(id, 0, 1000))], Context(references));
             Assert.Contains("#1+#3", DimLineJournal.Lines.First(text => text.Contains("→")));
         }
     }
@@ -72,11 +72,13 @@ public class PairPackingMergeTests
             },
         };
         DimLineJournal.Lines.Clear();
-        List<DimLine> merged = RoomLineMerger.MergeLong([first, second], [], [], references);
+        List<DimLine> merged = RoomLineMerger.MergeLong([first, second], Context(references));
         DimLine mergedLine = Assert.Single(merged);
         Assert.Equal(2, mergedLine.Rooms.Count);
         Assert.Contains(DimLineJournal.Lines, text => text.Contains(" t1 f1)"));
     }
+    private static DimLineContext Context(DimensionReferenceCounter references) => new(new View(), references, [], []);
+
     private static DimLine Line(int id, double from, double to)
     {
         double alongMin = UnitManager.MmToFoot(from);

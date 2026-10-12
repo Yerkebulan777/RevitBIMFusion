@@ -41,6 +41,7 @@
         <Compile Include="..\AutoDimensionModule\Services\RoomBoundaryFilter.cs" Link="Services\RoomBoundaryFilter.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomMergePair.cs" Link="Services\RoomMergePair.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomLineMerger.cs" Link="Services\RoomLineMerger.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\DimLineContext.cs" Link="Services\DimLineContext.cs" />
         <Compile Include="..\AutoDimensionModule\Models\DimensionModels.cs" Link="Models\DimensionModels.cs" />
         <Compile Include="..\RevitUtils\Helpers\ElementIdHelper.cs" Link="RevitUtils\ElementIdHelper.cs" />
         <Compile Include="..\RevitUtils\Helpers\CanonicalLineBuilder.cs" Link="RevitUtils\CanonicalLineBuilder.cs" />

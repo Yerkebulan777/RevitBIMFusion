@@ -25,8 +25,7 @@ public class GridBoundaryWeightTests
 
         (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(line, targets, [], RoomLineReach.Limits.Current());
         DimLine adopted = moved.WithAdopted(hosts.Select(ElementIdHelper.Create), "reach");
-        ILookup<long, RoomHoleGridReach.Axis> own = Array.Empty<RoomHoleGridReach.Axis>().ToLookup(axis => axis.HostId);
-        DimLine fresh = adopted.WithFresh(view, new DimensionReferenceCounter(), [], own);
+        DimLine fresh = new DimLineContext(view, new DimensionReferenceCounter(), [], []).Fresh(adopted);
 
         Assert.Equal(finalLength, fresh.Length, 6);
         Assert.Equal(line.Weight, fresh.Weight);

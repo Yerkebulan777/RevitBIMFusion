@@ -131,13 +131,6 @@ public static class PlanDimensionCoordinator
             DimLine line = lines[i];
             IReadOnlyList<long> bound = RoomLineDimensionIdCollector.CollectBoundElementIds(line);
             List<PlanLineDimensioner.PickedFace> primaryFaces = references.Faces(line, bound);
-            // Пропущенные шаги могли оставить линию без счёта; уже собранные грани читаем повторно без Revit-обхода.
-            if (line.Score is null)
-            {
-                line = references.Scored(line, primaryFaces);
-                lines[i] = line;
-            }
-
             DimensionReferenceSelection.Result<PlanLineDimensioner.PickedFace> selected = DimensionReferenceSelection.Collect(
                 line, bound, requested => references.Faces(line, requested), primaryFaces);
             long[] ids = [.. selected.Ids];

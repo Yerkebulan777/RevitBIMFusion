@@ -93,15 +93,15 @@ public sealed class SmallRoomFilterTests
         Assert.Equal([PerpHost], Ids(cleaned));
     }
 
-    // WithFresh снимает параллельную стену, принятую после шага 07 (reach, склейка, победитель 12), до счёта.
+    // Fresh снимает параллельную стену, принятую после шага 07 (reach, склейка, победитель 12), до счёта.
     [Fact]
-    public void WithFreshStripsParallelWallForPerpendicularOnlyLine()
+    public void FreshStripsParallelWallForPerpendicularOnlyLine()
     {
         DimLine winner = Assert.Single(Drop(smallRoom: true, winnerYMm: 1000));
-        ILookup<long, RoomHoleGridReach.Axis> own = new[] { Wall(1000, WinnerHost), PerpWall(2000, PerpHost, 100) }.ToLookup(static axis => axis.HostId);
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [Wall(1000, WinnerHost), PerpWall(2000, PerpHost, 100)], []);
         DimLine adopted = winner.WithAdopted([new ElementId(WinnerHost)], "reach");
 
-        DimLine fresh = adopted.WithFresh(new View(), new DimensionReferenceCounter(), [], own);
+        DimLine fresh = context.Fresh(adopted);
 
         Assert.DoesNotContain(WinnerHost, Ids(fresh));
         Assert.Contains(WinnerHost, fresh.StrippedIds);
@@ -299,14 +299,14 @@ public sealed class SmallRoomFilterTests
         RoomHoleGridReach.Axis[] extendAxes = [Wall(0, LoserHost), Wall(3000, WinnerHost), PerpWall(2000, PerpHost, 0)];
 
         List<DimLine> kept = RoomBoundaryFilter.ApplySmallRoom(
-            [loser, winner], new View(), new DimensionReferenceCounter(), new RoomBoundaryFilter.SmallRoomWalls(extendAxes, []));
+            [loser, winner], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, []));
 
         Assert.Equal(2, kept.Count);
     }
 
     private static List<DimLine> SmallRoom(params DimLine[] lines)
         => RoomBoundaryFilter.ApplySmallRoom(
-            lines, new View(), new DimensionReferenceCounter(), new RoomBoundaryFilter.SmallRoomWalls([Wall(0, LoserHost), Wall(1000, WinnerHost), PerpWall(2000, PerpHost, 0)], []));
+            lines, new DimLineContext(new View(), new DimensionReferenceCounter(), [Wall(0, LoserHost), Wall(1000, WinnerHost), PerpWall(2000, PerpHost, 0)], []));
 
     // Короткая линия — утеплитель на y победителя, длинная — вспомогательная на y = 0.
     private static List<DimLine> Drop(bool smallRoom, double winnerYMm, long[]? winnerHosts = null, double perpHalfWidthMm = 0, double winnerAlong1 = 3500)
@@ -322,7 +322,7 @@ public sealed class SmallRoomFilterTests
             Wall(winnerYMm, WinnerHost),
             PerpWall(2000, PerpHost, perpHalfWidthMm),
         ];
-        return RoomBoundaryFilter.ApplySmallRoom([loser, winner], new View(), new DimensionReferenceCounter(), new RoomBoundaryFilter.SmallRoomWalls(extendAxes, []));
+        return RoomBoundaryFilter.ApplySmallRoom([loser, winner], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, []));
     }
 
     private static DimLine Line(

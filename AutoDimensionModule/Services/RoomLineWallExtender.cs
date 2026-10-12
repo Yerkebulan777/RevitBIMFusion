@@ -9,17 +9,11 @@ internal static class RoomLineWallExtender
 {
     public static List<DimLine> Extend(
         IReadOnlyList<DimLine> lines,
-        IReadOnlyList<RoomHoleGridReach.Axis> wallAxes,
-        RoomHoleGridReach.HoleTargets holeTargets,
-        View view,
-        DimensionReferenceCounter references)
+        IReadOnlyList<RoomHoleGridReach.Axis> grids,
+        DimLineContext context)
     {
         RoomLineReach.Limits limits = RoomLineReach.Limits.Current();
-        var targets = new RoomHoleGridReach.HoleTargets(holeTargets.Grids, wallAxes);
-        // Как у плана: оси дотягивания + прямой витраж (полутолщина 0) из списка зазора.
-        ILookup<long, RoomHoleGridReach.Axis> own = wallAxes
-            .Concat(holeTargets.Walls.Where(static wall => wall.HalfWidth == 0))
-            .ToLookup(static wall => wall.HostId);
+        var targets = new RoomHoleGridReach.HoleTargets(grids, context.WallAxes);
         var extended = new List<DimLine>(lines.Count);
 
         foreach (DimLine line in lines)
@@ -30,10 +24,10 @@ internal static class RoomLineWallExtender
                 continue;
             }
 
-            (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(line, targets, wallAxes, limits);
+            (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(line, targets, context.WallAxes, limits);
 
             // Концы сдвинули пробы зазора и список Id: вес, зазоры, свои стены, счёт и плотность — сразу, до следующего этапа.
-            extended.Add(WithReachHosts(moved, hosts).WithFresh(view, references, holeTargets.Walls, own));
+            extended.Add(context.Fresh(WithReachHosts(moved, hosts)));
         }
 
         return extended;

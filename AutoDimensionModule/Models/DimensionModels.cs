@@ -259,19 +259,6 @@ internal sealed record DimLine(
         return this with { Score = score };
     }
 
-    // Шаги 07, 11 и 12: следующий этап читает уже эту линию. Склейка сюда не входит.
-    // В счёте вес — доля склейки, если она задана, иначе вес по текущим Id. Оба зазора и свои стены — по оси.
-    // Ось стены склейки пишет Measured: здесь WallAxes не сбрасывается.
-    internal DimLine WithFresh(
-        View view,
-        DimensionReferenceCounter references,
-        IReadOnlyList<RoomHoleGridReach.Axis> walls,
-        ILookup<long, RoomHoleGridReach.Axis> own)
-    {
-        // Параллельную стену, принятую после шага 07, снимаем до счёта: он видит те же Id, что дойдут до размера.
-        DimLine clean = WithoutParallelWalls(own);
-        return references.Scored(clean.WithBoundaryWeight(view).WithWallAxisGap(walls).WithOwnWallMean(own));
-    }
 
     // Без повторов по Id. Первое вхождение остаётся: у склейки — рама, у победителя — его прежний список.
     internal static List<RoomRef> UnionRooms(DimLine left, DimLine right)
