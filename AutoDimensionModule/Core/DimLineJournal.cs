@@ -137,8 +137,8 @@ internal static class DimLineJournal
 
         foreach (StageBatch batch in _batches)
         {
-            // 08 Faces — только журнал: линии не меняет.
-            bool draw = batch.Style != DimLineStyles.Faces;
+            // Этапы только журнала не рисуют даже при отсутствии предыдущего снимка.
+            bool draw = !DimLineStyles.TryGetStep(batch.Style, out DimStep step) || !DimensionSettingsCatalog.IsJournalOnly(step);
             // Слой рисует только линии, изменённые с прошлого снимка. 04 лишь удаляет — рисует все оставшиеся.
             bool allLines = batch.Style == DimLineStyles.Weight;
             DebugLineHelper.PlanDebugLineAppearance appearance = draw ? StageAppearance(view, batch.Style) : default;

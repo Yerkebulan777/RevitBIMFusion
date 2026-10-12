@@ -80,7 +80,8 @@ internal sealed class DimensionAlgorithmSettings
     public static bool DefaultLayerShown(DimStep step) => step is DimStep.Dimensions or DimStep.Text;
 
     internal static bool CanShowLayer(DimStep step, bool debugEnabled)
-        => step != DimStep.Analysis && (debugEnabled || step is DimStep.Dimensions or DimStep.Text);
+        => step != DimStep.Analysis && !DimensionSettingsCatalog.IsJournalOnly(step)
+            && (debugEnabled || step is DimStep.Dimensions or DimStep.Text);
 
     // null shown — всё видно (как DimLineJournal без Bind). Нет ключа — скрыт.
     internal static bool LayerShown(IReadOnlyDictionary<DimStep, bool>? shown, DimStep step)

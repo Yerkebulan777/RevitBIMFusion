@@ -119,6 +119,34 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.False(File.Exists(path + ".tmp"));
     }
 
+    [Theory]
+    [InlineData("Faces", 8)]
+    [InlineData("DupRef", 13)]
+    public void JournalOnlyStageClearsSavedVisibilityButPreservesDebug(string name, int stageNumber)
+    {
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
+        File.WriteAllText(path, $"""
+            <AutoDimensionAlgorithm>
+              <Debug><Step Name="{name}" Value="true"/></Debug>
+              <Shown><Layer Name="{name}" Value="true"/></Shown>
+            </AutoDimensionAlgorithm>
+            """);
+        var step = (DimStep)stageNumber;
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+
+        Assert.True(loaded.DebugEnabled[step]);
+        Assert.False(loaded.Shown[step]);
+        Assert.False(DimensionAlgorithmSettings.CanShowLayer(step, debugEnabled: true));
+        loaded.Shown[step] = true;
+        Assert.True(loaded.TrySave(path));
+        Assert.False(loaded.Shown[step]);
+
+        DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
+        Assert.True(reloaded.DebugEnabled[step]);
+        Assert.False(reloaded.Shown[step]);
+    }
+
     [Fact]
     public void LegacyFinishLayerKeepsRoomCategoryUntilSaved()
     {

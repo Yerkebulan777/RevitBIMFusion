@@ -62,7 +62,7 @@
     <StackPanel>
       <TextBlock Text="Этапы" FontSize="14" FontWeight="SemiBold"/>
       <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,6" TextWrapping="Wrap"
-                 Text="Флажки слева: выполнять шаг, режим отладки (линии и лог этапа), видимость. Без отладки видимость 01–13 выключена и заблокирована; 14–15 независимы. Скрытые линии тоже рисуются при отладке. ▲ ▼ двигают строку внутри группы, номер слоя не меняется."/>
+                 Text="Флажки слева: выполнять шаг, режим отладки (линии и лог этапа), видимость. 08 «Грани стен» и 13 «Дубли граней» — только лог, видимость заблокирована. Без отладки видимость остальных этапов 01–13 заблокирована; 14–15 независимы. Скрытые линии тоже рисуются при отладке. ▲ ▼ двигают строку внутри группы, номер слоя не меняется."/>
 
       <ListBox x:Name="StepList" ItemsSource="{Binding Source={StaticResource StepsView}}"
                SelectionChanged="StepList_SelectionChanged" BorderBrush="{StaticResource LineBrush}"
@@ -98,10 +98,10 @@
                         IsEnabled="{Binding CanToggle}" VerticalAlignment="Center" ToolTip="Выполнять шаг"/>
               <CheckBox Grid.Column="1" IsChecked="{Binding DebugEnabled, UpdateSourceTrigger=PropertyChanged}"
                         Visibility="{Binding HasLayer, Converter={StaticResource Visible}}"
-                        VerticalAlignment="Center" ToolTip="Режим отладки этапа: рисовать диагностические линии и писать подробный лог независимо от видимости"/>
+                        VerticalAlignment="Center" ToolTip="{Binding DebugTip}"/>
               <CheckBox Grid.Column="2" IsChecked="{Binding Shown, UpdateSourceTrigger=PropertyChanged}"
                         Visibility="{Binding HasLayer, Converter={StaticResource Visible}}"
-                        IsEnabled="{Binding CanShow}"
+                        IsEnabled="{Binding CanShow}" ToolTipService.ShowOnDisabled="True"
                         VerticalAlignment="Center" ToolTip="{Binding ShownTip}"/>
               <TextBox x:Name="StepNumber" Grid.Column="3" Text="{Binding Order, Mode=OneWay}" IsEnabled="False"
                        IsTabStop="False" Focusable="False" BorderThickness="0" Background="Transparent"
