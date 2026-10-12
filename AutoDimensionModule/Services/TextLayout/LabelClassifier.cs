@@ -120,6 +120,11 @@ internal static class LabelClassifier
                     roles[idx] = new LabelRole(LabelKind.RowShort, AlongDirection.None, Toward(labels, order, pos, chain, group, edge, edgeColumn));
                 }
             }
+            else if (pos == group.First || pos == group.Last - 1)
+            {
+                AlongDirection outward = pos == group.First ? AlongDirection.Negative : AlongDirection.Positive;
+                roles[idx] = new LabelRole(LabelKind.LineShort, AlongDirection.Both, outward) { LineDirections = outward };
+            }
             else
             {
                 roles[idx] = new LabelRole(LabelKind.RowShort, AlongDirection.None, Toward(labels, order, pos, chain, group, edge, edgeColumn))
@@ -169,7 +174,7 @@ internal static class LabelClassifier
         return atStart == atEnd ? AlongDirection.None : atStart ? AlongDirection.Negative : AlongDirection.Positive;
     }
 
-    // От края внутрь, пока соседи Stackable, не больше MaxRows. Края нет — пусто.
+    // От края внутрь, не захватывая край группы у длинного соседа.
     private static Span EdgeColumn(IReadOnlyList<LayoutLabel> labels, int[] order, Span group, AlongDirection edge)
     {
         if (edge == AlongDirection.None)
@@ -181,6 +186,7 @@ internal static class LabelClassifier
         int edgePos = step > 0 ? group.First : group.Last - 1;
         int pos = edgePos + step;
         while (group.Contains(pos)
+            && pos != (step > 0 ? group.Last - 1 : group.First)
             && Math.Abs(pos - edgePos) <= LabelLayoutConfig.MaxRows
             && Stackable(labels[order[pos - step]], labels[order[pos]]))
         {

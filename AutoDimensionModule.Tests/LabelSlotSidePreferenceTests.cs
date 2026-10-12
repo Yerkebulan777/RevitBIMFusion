@@ -53,13 +53,17 @@ public sealed class LabelSlotSidePreferenceTests
         [
             Short(0, 0.0, 0) with { StaysInRoom = null },
             Short(1, 0.7, 1) with { StaysInRoom = null },
-            Fit(2, 5.0, 10),
+            Short(2, 1.4, 2) with { StaysInRoom = null },
+            Fit(3, 5.0, 10),
         ];
         LabelRole[] roles = LabelClassifier.Classify(chain);
         Assert.Equal(AlongDirection.Negative, roles[0].AlongPreference);
         Assert.Equal(AlongDirection.Negative, roles[1].AlongPreference);
         Assert.True(roles[0].StackGroupId > 0);
         Assert.Equal(roles[0].StackGroupId, roles[1].StackGroupId);
+        Assert.Equal(AlongDirection.Positive, roles[2].AlongPreference);
+        Assert.Equal(LabelKind.LineShort, roles[2].Kind);
+        Assert.Equal(0, roles[2].StackGroupId);
     }
 
     private static LayoutLabel RowShortLabel() =>

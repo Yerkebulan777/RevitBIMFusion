@@ -42,8 +42,8 @@ public sealed class LabelAlongPreferenceTests
         Assert.Equal(0, result.UnresolvedCount);
         Assert.True(result.Placements[1]!.AlongShift < 0);
         Assert.True(result.Placements[2]!.AlongShift > 0);
-        Assert.True(result.Placements[1]!.Row >= 1);
-        Assert.True(result.Placements[2]!.Row >= 1);
+        Assert.Equal(0, result.Placements[1]!.Row);
+        Assert.Equal(0, result.Placements[2]!.Row);
     }
 
     // Одинаковые CharCount ≥ 3 между длинными — половины: концы группы к соседним Fit.
@@ -241,7 +241,7 @@ public sealed class LabelAlongPreferenceTests
         Assert.Equal(groupAtEnd, result.Placements[towardFit]!.AlongShift < 0);
     }
 
-    // «2750» · «175» · «175» · «200» · край цепочки: по три символа и плотно — оба «175» встают столбиком над краевым «200».
+    // Сосед Fit исключён из краевой колонки даже при одинаковом CharCount.
     [Fact]
     public void SameCharGroupStacksOverTheChainEdge()
     {
@@ -253,24 +253,26 @@ public sealed class LabelAlongPreferenceTests
             Label(3, 3, 11.8, 0.8) with { CharCount = 3 },
         ];
         LabelRole[] roles = LabelClassifier.Classify(chain);
-        Assert.Equal(AlongDirection.Positive, roles[1].AlongPreference);
+        Assert.Equal(LabelKind.LineShort, roles[1].Kind);
+        Assert.Equal(AlongDirection.Negative, roles[1].LineDirections);
+        Assert.Equal(AlongDirection.Both, roles[1].Directions);
+        Assert.Equal(AlongDirection.Negative, roles[1].AlongPreference);
         Assert.Equal(AlongDirection.Positive, roles[2].AlongPreference);
         Assert.True(roles[3].StackGroupId > 0);
-        Assert.Equal(roles[1].StackGroupId, roles[2].StackGroupId);
+        Assert.Equal(0, roles[1].StackGroupId);
         Assert.Equal(roles[2].StackGroupId, roles[3].StackGroupId);
 
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate leader = result.Placements[3]!;
         Assert.Equal(0, leader.Row);
-        for (int row = 1; row <= 2; row++)
-        {
-            LabelCandidate stacked = result.Placements[3 - row]!;
-            Assert.Equal(leader.Side, stacked.Side);
-            // Свободная колонка — сначала locked, не уход к |shift|→0.
-            Assert.Equal(leader.AlongShift, stacked.AlongShift, 9);
-            Assert.Equal(row, stacked.Row);
-        }
+        Assert.Equal(0, result.Placements[1]!.Row);
+        Assert.True(result.Placements[1]!.AlongShift < 0);
+        LabelCandidate stacked = result.Placements[2]!;
+        Assert.Equal(leader.Side, stacked.Side);
+        // Свободная колонка — сначала locked, не уход к |shift|→0.
+        Assert.Equal(leader.AlongShift, stacked.AlongShift, 9);
+        Assert.Equal(1, stacked.Row);
     }
 
     private static LayoutLabel Label(int id, int sequence, double x, double length) =>

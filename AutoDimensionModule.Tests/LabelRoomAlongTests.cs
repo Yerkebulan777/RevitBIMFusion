@@ -22,8 +22,7 @@ public sealed class LabelRoomAlongTests
         Assert.Equal(LabelKind.LineShort, roles[0].Kind);
     }
 
-    // Короткий, короткий, длинный; оба коротких в стене, комната справа.
-    // Край — на линии наружу, сосед — столбиком над ним, хотя там нет помещения.
+    // Сосед края остаётся в столбике вне помещения; край группы у Fit ищет отдельно.
     [Fact]
     public void ChainEdgeOutsideTheRoomTakesOutwardLineAndNeighbourStacksOverIt()
     {
@@ -31,7 +30,8 @@ public sealed class LabelRoomAlongTests
         [
             Short(0, 0, 0) with { StaysInRoom = RightRoom, RoomAlong = AlongDirection.Positive },
             Short(1, 1, 0.7) with { StaysInRoom = RightRoom, RoomAlong = AlongDirection.Positive },
-            Fit(2, 2, 6) with { StaysInRoom = RightRoom },
+            Short(2, 2, 1.4) with { StaysInRoom = RightRoom, RoomAlong = AlongDirection.Positive },
+            Fit(3, 3, 6) with { StaysInRoom = RightRoom },
         ];
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.Placements[0]!.Row);
@@ -85,7 +85,7 @@ public sealed class LabelRoomAlongTests
         Assert.True(result.Placements[1]!.AlongShift < 0);
     }
 
-    // RoomAlong у края внутрь — колонка п.3 всё равно наружу вместе с краем, столбик целый.
+    // RoomAlong не разворачивает столбик; край группы у Fit в столбик не входит.
     [Fact]
     public void EdgeColumnGoesOutwardDespiteRoomAlong()
     {
@@ -97,13 +97,13 @@ public sealed class LabelRoomAlongTests
             Short(3, 3, 11.8) with { CharCount = 3, RoomAlong = AlongDirection.Negative },
         ];
         LabelRole[] roles = LabelClassifier.Classify(chain);
-        Assert.Equal(AlongDirection.Positive, roles[1].AlongPreference);
+        Assert.Equal(AlongDirection.Negative, roles[1].AlongPreference);
         Assert.Equal(AlongDirection.Positive, roles[2].AlongPreference);
         Assert.Equal(AlongDirection.Positive, roles[3].AlongPreference);
-        Assert.Equal(LabelKind.RowShort, roles[1].Kind);
+        Assert.Equal(LabelKind.LineShort, roles[1].Kind);
         Assert.Equal(LabelKind.RowShort, roles[2].Kind);
-        Assert.True(roles[1].StackGroupId > 0);
-        Assert.Equal(roles[1].StackGroupId, roles[2].StackGroupId);
+        Assert.Equal(0, roles[1].StackGroupId);
+        Assert.True(roles[2].StackGroupId > 0);
         Assert.Equal(roles[2].StackGroupId, roles[3].StackGroupId);
     }
 
