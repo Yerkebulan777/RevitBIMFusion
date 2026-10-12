@@ -133,7 +133,7 @@ internal sealed class DimensionAlgorithmSettings
         }
 
         ReadShown(root.Element("Shown"), settings);
-        ReadDebug(root, settings);
+        ReadDebug(root.Element("Debug"), settings);
         settings.NormalizeVisibility();
         settings.HorizontalTypeName = root.Element("HorizontalType")?.Value ?? string.Empty;
         settings.VerticalTypeName = root.Element("VerticalType")?.Value ?? string.Empty;
@@ -180,10 +180,9 @@ internal sealed class DimensionAlgorithmSettings
             }
         }
 
-        // Слой 03 включён — категорию пишем явно: без неё файл прочтётся как старый и перенесёт Finish в категорию.
-        if (RoomCategoryShown || Shown[DimStep.Finish])
+        if (RoomCategoryShown)
         {
-            shown.Add(new XElement("RoomCategory", new XAttribute("Value", RoomCategoryShown)));
+            shown.Add(new XElement("RoomCategory", new XAttribute("Value", true)));
         }
 
         // Порядок по умолчанию не пишется: файл без <Steps> берёт будущее умолчание.
@@ -194,8 +193,11 @@ internal sealed class DimensionAlgorithmSettings
         }
 
         root.Add(thresholds);
-        // Пустой элемент отличает новую настройку от старого общего режима отладки.
-        root.Add(debug);
+        if (debug.HasElements)
+        {
+            root.Add(debug);
+        }
+
         if (shown.HasElements)
         {
             root.Add(shown);
@@ -255,28 +257,12 @@ internal sealed class DimensionAlgorithmSettings
         }
     }
 
-    private static void ReadDebug(XElement root, DimensionAlgorithmSettings settings)
+    private static void ReadDebug(XElement? debug, DimensionAlgorithmSettings settings)
     {
-        XElement? debug = root.Element("Debug");
-        if (debug is null)
-        {
-            // В старом формате общий режим создавал снимки только видимых этапов.
-            XElement? rooms = root.Element("Shown")?.Element("Rooms");
-            if (rooms is not null && FlagOn(rooms))
-            {
-                foreach (DimStep step in settings.DebugEnabled.Keys.ToArray())
-                {
-                    settings.DebugEnabled[step] = settings.Shown[step];
-                }
-            }
-
-            return;
-        }
-
-        foreach (XElement element in debug.Elements("Step"))
+        foreach (XElement element in debug?.Elements("Step") ?? [])
         {
             string name = (string?)element.Attribute("Name") ?? string.Empty;
-            if (TryParseStep(name, out DimStep step) && settings.DebugEnabled.ContainsKey(step))
+            if (Enum.TryParse(name, out DimStep step) && settings.DebugEnabled.ContainsKey(step))
             {
                 settings.DebugEnabled[step] = FlagOn(element);
             }
@@ -293,23 +279,14 @@ internal sealed class DimensionAlgorithmSettings
         foreach (XElement layer in element.Elements("Layer"))
         {
             string raw = (string?)layer.Attribute("Name") ?? string.Empty;
-            if (TryParseStep(raw, out DimStep step) && settings.Shown.ContainsKey(step))
+            if (Enum.TryParse(raw, out DimStep step) && settings.Shown.ContainsKey(step))
             {
                 settings.Shown[step] = FlagOn(layer);
             }
         }
 
-        // Файлы до своей галочки «Помещения»: Finish=true означал категорию, слоя 03 тогда не рисовалось.
         XElement? roomCategory = element.Element("RoomCategory");
-        if (roomCategory is null)
-        {
-            settings.RoomCategoryShown = settings.Shown[DimStep.Finish];
-            settings.Shown[DimStep.Finish] = DefaultLayerShown(DimStep.Finish);
-        }
-        else
-        {
-            settings.RoomCategoryShown = FlagOn(roomCategory);
-        }
+        settings.RoomCategoryShown = roomCategory is not null && FlagOn(roomCategory);
     }
 
     private static bool FlagOn(XElement element, string attribute = "Value")
@@ -357,7 +334,7 @@ internal sealed class DimensionAlgorithmSettings
         foreach (XElement stepElement in element.Elements("Step"))
         {
             string name = (string?)stepElement.Attribute("Name") ?? string.Empty;
-            if (TryParseStep(name, out DimStep step)
+            if (Enum.TryParse(name, out DimStep step)
                 && DimensionSettingsCatalog.IsMovable(step)
                 && read.All(state => state.Step != step))
             {
@@ -385,23 +362,5 @@ internal sealed class DimensionAlgorithmSettings
             .. read.Where(static state => DimensionSettingsCatalog.IsRoomStep(state.Step)),
             .. read.Where(static state => !DimensionSettingsCatalog.IsRoomStep(state.Step)),
         ];
-    }
-
-    // Старое имя шага 07 в XML — SmallWinner.
-    private static bool TryParseStep(string name, out DimStep step)
-    {
-        if (Enum.TryParse(name, out step))
-        {
-            return true;
-        }
-
-        if (string.Equals(name, "SmallWinner", StringComparison.Ordinal))
-        {
-            step = DimStep.SmallRoom;
-            return true;
-        }
-
-        step = default;
-        return false;
     }
 }

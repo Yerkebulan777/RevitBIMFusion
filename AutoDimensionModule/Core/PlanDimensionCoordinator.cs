@@ -288,13 +288,13 @@ public static class PlanDimensionCoordinator
 
         const string failure = "Не удалось зафиксировать транзакцию размеров.";
         // Сбой записи текста уже записан в Apply; повторную Error не создаём.
-        return layoutResult.AbortTransaction ? DimensionResult.Failure(failure) : Failure(failure);
+        return layoutResult.AbortTransaction ? new DimensionResult(false, failure) : Failure(failure);
     }
 
     private static DimensionResult Failure(string message, Exception? exception = null)
     {
         _logger.LogError(exception, "{Reason}", message);
-        return DimensionResult.Failure(message);
+        return new DimensionResult(false, message);
     }
 
     // Finder → Contour (сдвиг на наружную грань + замыкание углов + Id по Outline) → Offset;
@@ -338,7 +338,5 @@ public static class PlanDimensionCoordinator
             .ToList();
 
     private static DimensionResult ToDimensionResult(LabelViewApplyResult layout)
-        => layout.Succeeded || layout.Partial
-            ? DimensionResult.Success(layout.Message)
-            : DimensionResult.Failure(layout.Message);
+        => new(layout.Succeeded || layout.Partial, layout.Message);
 }

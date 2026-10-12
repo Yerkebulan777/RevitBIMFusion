@@ -55,59 +55,6 @@ public sealed class DimensionStageDebugTests : IDisposable
         }
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void LegacyGlobalDebugMigratesPreviouslyShownStages(bool globalDebug)
-    {
-        string path = Path.Combine(_temp.Create(), "settings.xml");
-        File.WriteAllText(path, $"""
-            <AutoDimensionAlgorithm>
-              <Shown>
-                <Rooms Value="{globalDebug}"/>
-                <Layer Name="Contour" Value="true"/>
-                <Layer Name="Text" Value="false"/>
-              </Shown>
-            </AutoDimensionAlgorithm>
-            """);
-
-        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-
-        Assert.Equal(globalDebug, loaded.DebugEnabled[DimStep.Contour]);
-        Assert.Equal(globalDebug, loaded.DebugEnabled[DimStep.Dimensions]);
-        Assert.Equal(globalDebug, loaded.Shown[DimStep.Contour]);
-        Assert.False(loaded.DebugEnabled[DimStep.Text]);
-        Assert.False(loaded.DebugEnabled[DimStep.Weight]);
-        Assert.False(loaded.Shown[DimStep.Text]);
-        Assert.True(loaded.Shown[DimStep.Dimensions]);
-
-        Assert.True(loaded.TrySave(path));
-        Assert.Null(XDocument.Load(path).Root?.Element("Shown")?.Element("Rooms"));
-        Assert.Equal(loaded.DebugEnabled, DimensionAlgorithmSettings.Load(path).DebugEnabled);
-    }
-
-    [Fact]
-    public void EmptyDebugMarkerOverridesLegacyGlobalFlag()
-    {
-        string path = Path.Combine(_temp.Create(), "settings.xml");
-        File.WriteAllText(path, """
-            <AutoDimensionAlgorithm>
-              <Shown>
-                <Rooms Value="true"/>
-                <Layer Name="Contour" Value="true"/>
-              </Shown>
-              <Debug/>
-            </AutoDimensionAlgorithm>
-            """);
-
-        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-
-        Assert.False(loaded.AnyDebugEnabled);
-        Assert.False(loaded.Shown[DimStep.Contour]);
-        Assert.True(loaded.Shown[DimStep.Dimensions]);
-        Assert.True(loaded.Shown[DimStep.Text]);
-    }
-
     [Fact]
     public void DebugEntriesIgnoreUnknownAndAnalysisAndHonorFalse()
     {
@@ -119,7 +66,7 @@ public sealed class DimensionStageDebugTests : IDisposable
                 <Step Name="999" Value="true"/>
                 <Step Name="Analysis" Value="true"/>
                 <Step Name="Contour" Value="false"/>
-                <Step Name="SmallWinner" Value="true"/>
+                <Step Name="SmallRoom" Value="true"/>
               </Debug>
             </AutoDimensionAlgorithm>
             """);
@@ -134,16 +81,14 @@ public sealed class DimensionStageDebugTests : IDisposable
     }
 
     [Fact]
-    public void DefaultSaveWritesEmptyDebugMarker()
+    public void DefaultSaveOmitsDebug()
     {
         string path = Path.Combine(_temp.Create(), "settings.xml");
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
 
         Assert.True(settings.TrySave(path));
-        XElement? debug = XDocument.Load(path).Root?.Element("Debug");
 
-        Assert.NotNull(debug);
-        Assert.Empty(debug.Elements());
+        Assert.Null(XDocument.Load(path).Root?.Element("Debug"));
         Assert.False(DimensionAlgorithmSettings.Load(path).AnyDebugEnabled);
     }
 }

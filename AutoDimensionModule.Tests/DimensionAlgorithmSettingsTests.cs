@@ -170,29 +170,6 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.True(reloaded.Shown[DimStep.DupRef]);
     }
 
-    [Fact]
-    public void LegacyFinishLayerKeepsRoomCategoryUntilSaved()
-    {
-        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
-        File.WriteAllText(path, """
-            <AutoDimensionAlgorithm>
-              <Shown>
-                <Layer Name="Finish" Value="true"/>
-              </Shown>
-            </AutoDimensionAlgorithm>
-            """);
-
-        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-        Assert.True(loaded.RoomCategoryShown);
-        Assert.False(loaded.Shown[DimStep.Finish]);
-
-        // После сохранения файл уже новый: категория читается из своей галочки и не теряется.
-        Assert.True(loaded.TrySave(path));
-        DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
-        Assert.True(reloaded.RoomCategoryShown);
-        Assert.False(reloaded.Shown[DimStep.Finish]);
-    }
-
     // Категория без слоя 03: своя галочка переживает сохранение, слой 03 остаётся выключенным.
     [Fact]
     public void RoomCategoryAloneRoundTripsWithLayerOff()
@@ -284,39 +261,6 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.SmallRoom, DimStep.Offset, DimStep.Faces, DimStep.LongMerge, DimStep.CrossMerge, DimStep.Extend, DimStep.Winner];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Extend).Enabled);
-    }
-
-    // Старое имя шага 07 в XML читается как SmallRoom.
-    [Fact]
-    public void LoadMapsLegacySmallWinnerStepName()
-    {
-        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
-        File.WriteAllText(path, """
-            <AutoDimensionAlgorithm>
-              <Steps>
-                <Step Name="Weight"/>
-                <Step Name="RoomMerge"/>
-                <Step Name="Offset"/>
-                <Step Name="SmallWinner" Enabled="false"/>
-                <Step Name="Extend"/>
-                <Step Name="Faces"/>
-                <Step Name="LongMerge"/>
-                <Step Name="CrossMerge"/>
-                <Step Name="Winner"/>
-              </Steps>
-              <Shown>
-                <Layer Name="SmallWinner" Value="true"/>
-              </Shown>
-              <Debug>
-                <Step Name="SmallWinner" Value="true"/>
-              </Debug>
-            </AutoDimensionAlgorithm>
-            """);
-
-        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-
-        Assert.Contains(loaded.Steps, static state => state.Step == DimStep.SmallRoom && !state.Enabled);
-        Assert.True(loaded.Shown[DimStep.SmallRoom]);
     }
 
     [Fact]
