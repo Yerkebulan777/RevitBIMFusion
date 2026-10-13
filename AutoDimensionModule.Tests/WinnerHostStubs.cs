@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using AutoDimensionModule.Services.TextLayout;
 
 namespace AutoDimensionModule.Tests
 {
@@ -30,19 +31,44 @@ namespace AutoDimensionModule.Core
 
 namespace AutoDimensionModule.Services
 {
-    // Граней размера в тесте нет. Пустой список — тот же WithScore, что у счётчика без граней.
+    // Граней размера в тесте нет, поэтому опоры — концы отрезка: упаковке текста есть что считать.
+    // Вес и плотность — тот же WithScore, что у счётчика без граней.
     internal sealed class DimensionReferenceCounter
     {
         private readonly bool _noFaces = true;
 
-        internal DimLine Scored(DimLine line) => line.WithScore(_noFaces ? [] : [], 0);
+        internal DimLine Scored(DimLine line)
+            => line.WithScore(_noFaces ? [] : [], 0) with
+            {
+                ReferenceAlongFt = line.AlongMax - line.AlongMin > PairTextPacking.Tolerance
+                    ? [line.AlongMin, line.AlongMax]
+                    : [],
+            };
 
         internal Func<DimLine, PairTextPacking.Result>? PackingResult { get; init; }
 
         internal PairTextPacking.Result Packing(DimLine line, PairTextPacking scorer, IReadOnlyList<PairTextPacking.Segment> boundary)
         {
-            PairTextPacking.Result result = PackingResult?.Invoke(line) ?? new(0, 1, 1);
-            return result;
+            if (PackingResult is not null)
+            {
+                return PackingResult(line);
+            }
+
+            if (line.ReferenceAlongFt.Count < 2)
+            {
+                return new(0, 1, 1);
+            }
+
+            var frame = new PairTextPacking.Frame(
+                new(line.Direction.X, line.Direction.Y),
+                new(line.ShiftNormal.X, line.ShiftNormal.Y),
+                line.PerpOffset);
+            var metrics = new LabelMetrics(0.1, 0.3) { TextOffset = 0.03 };
+            int[] characters = Enumerable.Repeat(3, line.ReferenceAlongFt.Count - 1).ToArray();
+            PairTextPacking.Result packing = scorer.Evaluate(line.ReferenceAlongFt, frame, metrics, [], characters);
+            return packing.Rows == 0
+                ? new(0, 1, 1)
+                : packing with { WallBuffer = scorer.WallBuffer(frame, metrics, boundary, packing.Rows) };
         }
     }
 

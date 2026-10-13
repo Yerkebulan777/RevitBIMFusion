@@ -26,7 +26,7 @@ internal static class RoomLineWallExtender
 
             (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(line, targets, limits);
 
-            // Концы сдвинули пробы зазора и список Id: вес, зазоры, свои стены, счёт и плотность — сразу, до следующего этапа.
+            // Концы сдвинули пробы зазора и список Id: вес, зазоры, счёт и плотность — сразу, до следующего этапа.
             extended.Add(context.Fresh(WithReachHosts(moved, hosts)));
         }
 

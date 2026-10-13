@@ -38,9 +38,6 @@ internal sealed record DimLine(
     // Зазор для счёта: среднее двух сторон (по нормали и против), у каждой — минимум до грани стены, не больше MissingFaceGapMm. Ставится вместе с WallAxisGapMm.
     internal int ScoreGapMm { get; init; }
 
-    // Среднее до своих параллельных стен, целые мм. null — своих параллельных нет (коэффициент o = 0,5). Пишет WithOwnWallMean.
-    internal int? OwnWallMeanMm { get; init; }
-
     // Только периметр: отступ и склейка 09. null — ось параллельной стены ещё не искали. Пусто — стены нет, отступ не запрещён.
     internal IReadOnlyList<double>? WallAxes { get; init; }
 
@@ -100,6 +97,12 @@ internal sealed record DimLine(
             .Concat(Adopted.Keys.Select(ElementIdHelper.Create))
             .Where(static id => id != ElementId.InvalidElementId)];
 
+    // Свои и принятые Id сырыми long. Читает запас текста: свои стены склейки
+    // исключаются из запасной границы (мягкий f); жёсткие правила стен это
+    // исключение не читают и видят полные стены.
+    internal HashSet<long> BoundaryRawIds
+        => [.. OwnBoundaryElementIds.Select(ElementIdHelper.GetRaw), .. Adopted.Keys];
+
     // Свои Id не переразрешаются. Комната начинает со своего веса, периметр — только с Id.
     // Grid нужен размеру, но веса не имеет и хостом веса не становится.
     // При равенстве остаётся прежний HostId, иначе меньший Id.
@@ -158,15 +161,6 @@ internal sealed record DimLine(
             WallAxisGapMm = PlanWallAxes.AxisGapMm(Span, walls),
             ScoreGapMm = PlanWallAxes.FaceGapMm(Span, walls),
         };
-
-    // Свои стены — по BoundaryElementId из own (HostId). Счёт o. null в OwnWallMeanMm — параллельных нет.
-    internal DimLine WithOwnWallMean(ILookup<long, PlanWallAxes.Axis> own)
-    {
-        return this with
-        {
-            OwnWallMeanMm = PlanWallAxes.MeanOwnWallMm(Span, BoundaryElementIds.SelectMany(id => own[ElementIdHelper.GetRaw(id)])),
-        };
-    }
 
     // Остаются свои и принятые Id, для которых keep истинно; снятые пишутся в StrippedIds. Вес и HostId не пересчитываются (вес липкий).
     internal DimLine KeepBoundaryIds(Func<long, bool> keep)
@@ -254,8 +248,7 @@ internal sealed record DimLine(
             MeanIsoperimetricAreaFtSq(),
             Rooms.Count == 0 ? 0 : Rooms.Average(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
             DimensionReferenceDensity.Measure(alongMm),
-            UnitManager.FootToWholeMm(Length),
-            OwnWallMeanMm) with { CollisionCount = collisionCount };
+            UnitManager.FootToWholeMm(Length)) with { CollisionCount = collisionCount };
         return this with { Score = score };
     }
 

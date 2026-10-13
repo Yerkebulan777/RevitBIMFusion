@@ -45,20 +45,6 @@ public sealed class OwnWallAxisTests
         Assert.Null(RoomMergePair.OwnWallAxisMiss([], [], North, newPerp: 500, frameTraceId: 1, itemTraceId: 2));
     }
 
-    // Среднее до своих параллельных: две стены 0 и 600 мм → 300. Перпендикулярная и пустой список — null.
-    [Fact]
-    public void MeanOwnWallMmAveragesParallelOnly()
-    {
-        RoomLineCornerJoin.AxisSpan line = new(new XYZ(1, 0, 0), North, 0, 10, 0);
-        PlanWallAxes.Axis near = Wall(0, hostId: 1);
-        PlanWallAxes.Axis far = Wall(600, hostId: 2);
-        PlanWallAxes.Axis end = new(new XYZ(0, 0, 0), North, 10, 0, HostId: 3);
-
-        Assert.Equal(300, PlanWallAxes.MeanOwnWallMm(line, [near, far]));
-        Assert.Null(PlanWallAxes.MeanOwnWallMm(line, [end]));
-        Assert.Null(PlanWallAxes.MeanOwnWallMm(line, []));
-    }
-
     private static PlanWallAxes.Axis Wall(double yMm, long hostId) =>
         new(new XYZ(0, UnitManager.MmToFoot(yMm), 0), new XYZ(1, 0, 0), 10, 0, hostId);
 

@@ -4,7 +4,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// Счёт одной линии: сумма восьми коэффициентов ∈ [0; 1] (w g a c d o l k), больше — лучше.
+// Счёт одной линии: сумма семи коэффициентов ∈ [0; 1] (w g a c d l k), больше — лучше.
 // Пишется в DimLine.Score; 07 и выбор победителя сравнивают его у двух линий. Пару двух линий оценивает DimPairScore.
 // CrowdedCount — тесные размеры (DimensionReferenceDensity), больше нуля — линия критически плотная. Счёт без граней — 0.
 internal readonly record struct DimLineScore(
@@ -13,7 +13,6 @@ internal readonly record struct DimLineScore(
     double Area,
     double Center,
     double DensityStepMm,
-    double OwnWall = 0,
     int CrowdedCount = 0,
     double LengthMm = 0,
     int CollisionCount = 0)
@@ -22,17 +21,14 @@ internal readonly record struct DimLineScore(
     private const double MinGapMm = 500;
     private const double BestCenterMm = 500;
     private const double MaxCenterMm = 5000;
-    private const double BestOwnWallMm = 150;
-    private const double MaxOwnWallMm = 1500;
     // Длина линии: длиннее — лучше. 500 мм и короче — 0, 5000 мм и длиннее — 1.
     private const double ShortLineMm = 500;
     private const double LongLineMm = 5000;
     // Изопериметрическая площадь квадрата πS/4: 2,5 м² — 0, 25 м² — 1.
     private const double MinSquareM2 = 2.5;
     private const double MaxSquareM2 = 25;
-    // Помещений нет — середина шкалы площади. Центр — 0. Своих параллельных стен нет — середина шкалы o.
+    // Помещений нет — середина шкалы площади. Центр — 0.
     private const double NoRooms = 0.5;
-    private const double NoOwnWalls = 0.5;
     // Коллизии — стены и колонны, которые линия режет: 1 при 1 и меньше, 0 при WorstCollisions и больше.
     internal const int WorstCollisions = 10;
 
@@ -48,37 +44,31 @@ internal readonly record struct DimLineScore(
     // Коллизии: 1 при 1 и меньше, 0 при WorstCollisions и больше, между — линейно.
     public double Collision => 1 - Ramp(CollisionCount, 1, WorstCollisions);
 
-    public double Total => Weight + Gap + Area + Center + Density + OwnWall + Length + Collision;
+    public double Total => Weight + Gap + Area + Center + Density + Length + Collision;
 
     // int.MaxValue — стены по лучу нет.
     internal static int GapMm(int wallGapMm) => wallGapMm == int.MaxValue ? MissingFaceGapMm : wallGapMm;
 
     // weight — коэффициент веса (у склейки — среднее родителей). isoFtSq — средняя изопериметрическая площадь, null — помещений нет. centerShare — средний коэффициент центра, 0 если помещений нет.
-    // density — шаг и тесные размеры граней (DimensionReferenceDensity.Measure). lengthMm — длина линии. ownWallMeanMm — среднее до своих параллельных стен, null — своих нет.
+    // density — шаг и тесные размеры граней (DimensionReferenceDensity.Measure). lengthMm — длина линии.
     internal static DimLineScore Of(
         double weight,
         int wallGapMm,
         double? isoFtSq,
         double centerShare,
         DimensionReferenceDensity.Profile density,
-        double lengthMm,
-        int? ownWallMeanMm = null)
+        double lengthMm)
         => new(
             weight,
             Ramp(GapMm(wallGapMm), MinGapMm, MissingFaceGapMm),
             isoFtSq is double iso ? AreaShare(iso) : NoRooms,
             centerShare,
             density.StepMm,
-            OwnWall: OwnWallShare(ownWallMeanMm),
             CrowdedCount: density.CrowdedCount,
             LengthMm: lengthMm);
 
     // Расстояние от центра помещения до линии: BestCenterMm и ближе — 1, MaxCenterMm и дальше — 0.
     internal static double CenterShare(double centerMm) => 1 - Ramp(centerMm, BestCenterMm, MaxCenterMm);
-
-    // Среднее до своих параллельных стен: BestOwnWallMm и ближе — 1, MaxOwnWallMm и дальше — 0. Своих нет — NoOwnWalls.
-    internal static double OwnWallShare(int? meanMm)
-        => meanMm is int mm ? 1 - Ramp(mm, BestOwnWallMm, MaxOwnWallMm) : NoOwnWalls;
 
     // Insulation — 1, Invisible — 0.
     internal static double WeightShare(BoundaryWeight weight)
@@ -97,15 +87,15 @@ internal readonly record struct DimLineScore(
         return Math.Abs(total) < DimensionThresholds.DimLineScoreTieShare ? 0 : Math.Sign(total);
     }
 
-    // DIM.log: сумма, восемь коэффициентов, шаг плотности; тесные — если есть.
+    // DIM.log: сумма, семь коэффициентов, шаг плотности; тесные — если есть.
     public override string ToString()
         => Format(Total) + " (" + Factors() + " densityStep " + DimensionReferenceDensity.FormatMm(DensityStepMm)
             + (IsCritical ? " crowded " + CrowdedCount : "") + ")";
 
-    // Отказ по порогу склейки: те же восемь букв, без шага плотности.
+    // Отказ по порогу склейки: те же семь букв, без шага плотности.
     internal string Factors()
         => "w" + Format(Weight) + " g" + Format(Gap) + " a" + Format(Area)
-            + " c" + Format(Center) + " d" + Format(Density) + " o" + Format(OwnWall) + " l" + Format(Length)
+            + " c" + Format(Center) + " d" + Format(Density) + " l" + Format(Length)
             + " k" + Format(Collision);
 
     // Длины в логе — для сверки: длина в счёт одной линии входит (l).

@@ -36,10 +36,10 @@ internal sealed class DimLineContext(
         .ToLookup(static wall => wall.HostId);
 
     // Шаги 07, 09–11: следующий этап и соседняя пара читают уже эту линию.
-    // В счёте вес — доля склейки, если она задана, иначе вес по текущим Id. Оба зазора и свои стены — по оси.
+    // В счёте вес — доля склейки, если она задана, иначе вес по текущим Id. Оба зазора — по оси.
     // Параллельную стену, принятую после шага 07, снимаем до счёта: он видит те же Id, что дойдут до размера.
     internal DimLine Fresh(DimLine line)
-        => References.Scored(Settle(line).WithWallAxisGap(GapWalls).WithOwnWallMean(Own));
+        => References.Scored(Settle(line).WithWallAxisGap(GapWalls));
 
     // После каждого шага плана: дописанные Id — вес и снятие параллельных стен у PerpendicularOnly. Счёт не трогает.
     internal DimLine Settle(DimLine line)

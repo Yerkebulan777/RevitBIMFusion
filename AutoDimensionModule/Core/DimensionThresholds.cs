@@ -168,7 +168,7 @@ internal static class DimensionThresholds
 
     public static double PairWallBufferMaxMm { get; set; } = 1000;
 
-    // 09: счёт склейки (DimLineScore склейки + DimPairScore пары, сумма до 15) меньше порога — пары нет. Ровно порог берётся. Коллинеарные пары проходят без порога счёта.
+    // 09: счёт склейки (DimLineScore склейки + DimPairScore пары, сумма до 14) меньше порога — пары нет. Ровно порог берётся. Коллинеарные пары проходят без порога счёта.
     public static double MergeMinScore { get; set; } = 5;
 
     // Критический шаг плотности S: ряд размеров подряд со средней длиной короче n · S — плотный (правило — DimensionReferenceDensity).

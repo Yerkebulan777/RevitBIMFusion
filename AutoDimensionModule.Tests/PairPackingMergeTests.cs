@@ -95,6 +95,22 @@ public class PairPackingMergeTests
         Assert.NotNull(merged.Score);
     }
 
+    // Проводка Greedy: свои стены склейки исключаются из запасной границы.
+    // Без исключения ящик своей стены спереди давал f = 0 (линия без помещений).
+    [Fact]
+    public void MergeExcludesOwnWallsFromTextBufferFallback()
+    {
+        PlanWallAxes.Axis Box(long host) => new(
+            new XYZ(0, 0, 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(2000), UnitManager.MmToFoot(100), host);
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [Box(1), Box(2)], new TraceIds());
+
+        DimLineJournal.Lines.Clear();
+        List<DimLine> merged = RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000, 2000)], context);
+
+        Assert.Single(merged);
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" f1)"));
+    }
+
     private static DimLineContext Context(DimensionReferenceCounter references) => new(new View(), references, [], [], new TraceIds());
 
     private static DimLine Line(int id, double from, double to)

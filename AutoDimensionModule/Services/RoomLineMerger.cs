@@ -74,7 +74,6 @@ internal static class RoomLineMerger
         var misses = new List<string>();
         var lonely = new List<string>();
         var packing = new PairTextPacking();
-        PairTextPacking.Segment[] boundary = PackingBoundary(walls);
         while (queue.Count > 0)
         {
             int head = queue.Dequeue();
@@ -96,7 +95,11 @@ internal static class RoomLineMerger
                     Join join = Measure(pair(lines[head], lines[candidate], shift), context);
                     if (join.Line is DimLine joined)
                     {
-                        PairTextPacking.Result text = context.References.Packing(joined, packing, boundary);
+                        // Свои стены склейки из запасной границы убираем: линия стоит на них,
+                        // их ящик спереди на полутолщине давал ложный f = 0 при пустых контурах.
+                        // Жёсткие правила (стена между, свои стены, прижим) пару уже проверили
+                        // по полным стенам выше — здесь только мягкий запас текста.
+                        PairTextPacking.Result text = context.References.Packing(joined, packing, PackingBoundary(walls, joined.BoundaryRawIds));
                         DimPairScore pairScore = PairScore(lines[head], lines[candidate], walls) with
                         {
                             DensityRows = text.DensityRows,
@@ -244,11 +247,19 @@ internal static class RoomLineMerger
         return best;
     }
 
-    private static PairTextPacking.Segment[] PackingBoundary(IReadOnlyList<PlanWallAxes.Axis> walls)
+    // Запасная граница для запаса текста: ящики стен по осям и полутолщине.
+    // Исключение своих Id обязательно: грань своего ящика спереди на полутолщине —
+    // ложный f = 0, линия стоит на этой стене. Чужие стены не исключаем никогда.
+    private static PairTextPacking.Segment[] PackingBoundary(IReadOnlyList<PlanWallAxes.Axis> walls, HashSet<long> excludeIds)
     {
         var boundary = new List<PairTextPacking.Segment>(walls.Count * 4);
         foreach (PlanWallAxes.Axis wall in walls)
         {
+            if (excludeIds.Contains(wall.HostId))
+            {
+                continue;
+            }
+
             XYZ end = wall.Start + wall.Direction * wall.Length;
             XYZ side = XYZ.BasisZ.CrossProduct(wall.Direction) * wall.HalfWidth;
             XYZ[] corners = [wall.Start + side, end + side, end - side, wall.Start - side];
@@ -585,7 +596,7 @@ internal static class RoomLineMerger
 
     private static string FormatGap(int gapMm) => gapMm == int.MaxValue ? "max" : gapMm.ToString();
 
-    // Замеры и счёт склейки: ось стены, затем полный замер (снятие стен, вес, зазоры, свои стены, DimLineScore) — без близости, помещений и стены между линиями пары.
+    // Замеры и счёт склейки: ось стены, затем полный замер (снятие стен, вес, зазоры, DimLineScore) — без близости, помещений и стены между линиями пары.
     private static Join Measure(Join join, DimLineContext context)
         => join.Line is DimLine built ? join with { Line = context.Fresh(Placed(built, context.GapWalls)) } : join;
 

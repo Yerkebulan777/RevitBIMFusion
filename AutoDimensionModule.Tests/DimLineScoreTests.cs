@@ -160,9 +160,9 @@ public class DimLineScoreTests
 
     // Правило пары 10: счёт склейки (линия + пара) меньше порога (MergeMinScore) — пары нет, ровно порог берётся. Нулевой порог (09) не отказывает.
     [Theory]
-    [InlineData(2.99, 0, 3, "score 2.99<3 w2.99 g0 a0 c0 d0 o0 l0 k0 p0 r0 b0 s0 e0 t0 f0")]
-    [InlineData(1.5, 1.49, 3, "score 2.99<3 w1.5 g0 a0 c0 d0 o0 l0 k0 p1.49 r0 b0 s0 e0 t0 f0")]
-    [InlineData(0, 0, 3, "score 0<3 w0 g0 a0 c0 d0 o0 l0 k0 p0 r0 b0 s0 e0 t0 f0")]
+    [InlineData(2.99, 0, 3, "score 2.99<3 w2.99 g0 a0 c0 d0 l0 k0 p0 r0 b0 s0 e0 t0 f0")]
+    [InlineData(1.5, 1.49, 3, "score 2.99<3 w1.5 g0 a0 c0 d0 l0 k0 p1.49 r0 b0 s0 e0 t0 f0")]
+    [InlineData(0, 0, 3, "score 0<3 w0 g0 a0 c0 d0 l0 k0 p0 r0 b0 s0 e0 t0 f0")]
     [InlineData(1.5, 1.5, 3, null)]
     [InlineData(7.5, 0, 3, null)]
     [InlineData(0, 0, 0, null)]
@@ -175,17 +175,6 @@ public class DimLineScoreTests
 
     // Пара без коэффициентов: все 0, вес разный — e = 0.
     private static DimPairScore Pair(double proximity = 0, double weight = 0) => new(proximity, 0, 0, 0, weight);
-
-    // Среднее до своих параллельных стен: ≤ 150 мм — 1, ≥ 1500 мм — 0. Своих нет — 0,5.
-    [Theory]
-    [InlineData(null, 0.5)]
-    [InlineData(0, 1)]
-    [InlineData(150, 1)]
-    [InlineData(825, 0.5)]
-    [InlineData(1500, 0)]
-    [InlineData(3000, 0)]
-    public void OwnWallIsOneUpTo150AndZeroAt1500(int? meanMm, double expected) =>
-        Assert.Equal(expected, DimLineScore.OwnWallShare(meanMm), 9);
 
     // Нормали сдвига пары: в одну сторону — 1, встречные — 0.
     [Theory]
@@ -235,12 +224,12 @@ public class DimLineScoreTests
     [Fact]
     public void TraceShowsVerdictSharesAndLength() =>
         Assert.Equal(
-            "#3>#8 winner 5.1 (w0.5 g0.6 a0.5 c0.5 d1 o0 l1 k1 densityStep ∞) / 5 (w0.5 g0.5 a0.5 c0.5 d1 o0 l1 k1 densityStep ∞) len 6000/3000",
+            "#3>#8 winner 5.1 (w0.5 g0.6 a0.5 c0.5 d1 l1 k1 densityStep ∞) / 5 (w0.5 g0.5 a0.5 c0.5 d1 l1 k1 densityStep ∞) len 6000/3000",
             DimLineScore.Trace(3, 8, "winner", Base with { Gap = 0.6 }, Base, 6000, 3000));
 
     [Fact]
     public void TraceMarksTie() =>
         Assert.Equal(
-            "#3=#8 winner tie Δ0 5 (w0.5 g0.5 a0.5 c0.5 d1 o0 l1 k1 densityStep ∞) / 5 (w0.5 g0.5 a0.5 c0.5 d1 o0 l1 k1 densityStep ∞) len 3000/3000",
+            "#3=#8 winner tie Δ0 5 (w0.5 g0.5 a0.5 c0.5 d1 l1 k1 densityStep ∞) / 5 (w0.5 g0.5 a0.5 c0.5 d1 l1 k1 densityStep ∞) len 3000/3000",
             DimLineScore.Trace(3, 8, "winner", Base, Base, 3000, 3000));
 }

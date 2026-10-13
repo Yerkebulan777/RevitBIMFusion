@@ -46,26 +46,6 @@ internal static class PlanWallAxes
         return null;
     }
 
-    // Среднее поперечное расстояние оси линии до своих параллельных стен, целые мм. Нет таких стен — null.
-    // Перпендикулярные не читаются. Счёт DimLineScore (o).
-    internal static int? MeanOwnWallMm(RoomLineCornerJoin.AxisSpan line, IEnumerable<Axis> ownWalls)
-    {
-        double sum = 0;
-        int count = 0;
-        foreach (Axis wall in ownWalls)
-        {
-            if (!SegmentMergePredicate.ArePerpendicular(line.ShiftNormal, wall.Direction))
-            {
-                continue;
-            }
-
-            sum += Math.Abs(line.PerpOffset - wall.Start.DotProduct(line.ShiftNormal));
-            count++;
-        }
-
-        return count == 0 ? null : (int)UnitManager.FootToWholeMm(sum / count);
-    }
-
     internal static bool WithinWallAxis(double perpDistance, double limitMm) =>
         UnitManager.FootToWholeMm(perpDistance) <= limitMm;
 
