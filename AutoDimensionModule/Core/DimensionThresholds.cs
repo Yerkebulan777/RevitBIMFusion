@@ -44,6 +44,9 @@ internal static class DimensionThresholds
     public const double CornerJoinMm = 3.0;
     // Квадрат на точке и полоса вокруг линии: на этом расстоянии ищутся стена и колонна.
     public static double ElementSearchMm { get; set; } = 150.0;
+    // Сторона квадрата пробы хоста и дотягивания: линии помещений и периметральный контур.
+    public static double RoomSquareMm { get; set; } = 100.0;
+    public static double PerimeterSquareMm { get; set; } = 300.0;
 
     internal static int FinishProbePieceCount(double lengthMm, double stepMm)
     {

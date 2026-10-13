@@ -16,7 +16,7 @@ internal static class RoomLineDimensionIdCollector
         IReadOnlyList<DimLine> joinSources,
         PlanHostSnapshot hosts)
     {
-        var probe = new RoomBoundaryElementProbe.Probe(hosts);
+        var probe = new RoomBoundaryElementProbe.Probe(hosts, DimensionThresholds.RoomSquareMm);
         var probed = new Dictionary<(long X, long Y), ElementId>();
         Source[] sources = Sources(lines, joinSources, hosts.CutElevation);
         DimensionLineIds.NeighborEndIndex neighbors = new([.. sources.Select(static source => source.Segment)]);

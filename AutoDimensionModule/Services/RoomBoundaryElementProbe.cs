@@ -9,14 +9,12 @@ namespace AutoDimensionModule.Services;
 // Стена ещё параллельна или перпендикулярна сегменту.
 internal static class RoomBoundaryElementProbe
 {
-    private static double HalfSizeFt =>
-        UnitManager.MmToFoot(DimensionThresholds.ElementSearchMm) * 0.5;
-
     private const double BoxEpsilonFt = 1e-6;
 
-    internal sealed class Probe(PlanHostSnapshot snapshot)
+    internal sealed class Probe(PlanHostSnapshot snapshot, double squareMm)
     {
         private readonly double _cutElevation = snapshot.CutElevation;
+        private readonly double _halfSizeFt = UnitManager.MmToFoot(squareMm) * 0.5;
 
         // Те же части, что у хорды отделки. Части не хранятся: линия забирает их уникальные Id.
         internal List<(XYZ Start, XYZ End, ElementId Id)> Pieces(XYZ start, XYZ end)
@@ -70,10 +68,10 @@ internal static class RoomBoundaryElementProbe
             }
 
             Outline probeBox = PlanOutline.FromXy(
-                midpoint.X - HalfSizeFt,
-                midpoint.Y - HalfSizeFt,
-                midpoint.X + HalfSizeFt,
-                midpoint.Y + HalfSizeFt,
+                midpoint.X - _halfSizeFt,
+                midpoint.Y - _halfSizeFt,
+                midpoint.X + _halfSizeFt,
+                midpoint.Y + _halfSizeFt,
                 _cutElevation);
 
             snapshot.VisitIntersecting(probeBox, host =>

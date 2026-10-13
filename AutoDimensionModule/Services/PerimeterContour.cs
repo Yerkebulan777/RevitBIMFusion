@@ -143,7 +143,7 @@ internal static class PerimeterContour
         TraceIds traceIds)
     {
         var lines = new List<DimLine>(edges.Count);
-        var probe = new RoomBoundaryElementProbe.Probe(hosts);
+        var probe = new RoomBoundaryElementProbe.Probe(hosts, DimensionThresholds.PerimeterSquareMm);
         var pending = new List<(int Index, string Kind, IReadOnlyList<long> Ids)>();
 
         foreach ((WallContourEdge edge, XYZ outward, IReadOnlyList<long> layerIds, IReadOnlyList<long> behind) in edges)

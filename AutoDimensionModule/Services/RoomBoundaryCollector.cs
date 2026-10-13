@@ -68,7 +68,7 @@ internal static class RoomBoundaryCollector
         };
         var state = new CollectState(
             view,
-            new RoomBoundaryElementProbe.Probe(hosts),
+            new RoomBoundaryElementProbe.Probe(hosts, DimensionThresholds.RoomSquareMm),
             hosts.CutElevation,
             steps,
             context);

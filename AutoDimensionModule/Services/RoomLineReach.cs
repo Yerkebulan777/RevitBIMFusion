@@ -25,14 +25,15 @@ internal static class RoomLineReach
             or BoundaryWeight.Brickwork
             or BoundaryWeight.Auxiliary;
 
-    internal readonly record struct Limits(double MinHalfWidth, double MaxReach, double WallMaxReach, double PastWall, double HalfSquare)
+    internal readonly record struct Limits(double MinHalfWidth, double MaxReach, double WallMaxReach, double PastWall, double HalfSquare, double PerimeterHalfSquare)
     {
         public static Limits Current() => new(
             UnitManager.MmToFoot(DimensionThresholds.ReachMinWidthMm) / 2.0,
             UnitManager.MmToFoot(DimensionThresholds.ReachMaxMm),
             UnitManager.MmToFoot(DimensionThresholds.ReachToWallMaxMm),
             UnitManager.MmToFoot(DimensionThresholds.ReachPastWallMm),
-            UnitManager.MmToFoot(DimensionThresholds.ElementSearchMm) * 0.5);
+            UnitManager.MmToFoot(DimensionThresholds.RoomSquareMm) * 0.5,
+            UnitManager.MmToFoot(DimensionThresholds.PerimeterSquareMm) * 0.5);
     }
 
     internal static (DimLine Moved, List<long> Hosts) Resolve(
@@ -71,7 +72,7 @@ internal static class RoomLineReach
             AppendEndHosts(
                 (minPoint ?? maxPoint)!,
                 (maxPoint ?? minPoint)!,
-                limits.HalfSquare,
+                line.IsPerimeter ? limits.PerimeterHalfSquare : limits.HalfSquare,
                 targets,
                 limits.MinHalfWidth,
                 hosts);
