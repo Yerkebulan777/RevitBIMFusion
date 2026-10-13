@@ -4,7 +4,7 @@ Revit add-in 2019–2026: экспорт, WorkerBridge, авторазмеры. 
 
 ## Build
 
-Собираются все цели. Рабочая — **Revit 2023** (`Debug.R23`, локально и pre-commit). CI (`build.yml`) — R19 / R23 / R26 с `-warnaserror` и SDK 10: код на C# 14, на SDK 8 R19/R23 не собираются. Раннер облачный или свой ([`CONTRIBUTING.md`](CONTRIBUTING.md#ci-runner)).
+Собираются все цели. Рабочая — **Revit 2023** (`Debug.R23`, локально и в `npm run typecheck`). CI (`build.yml`) — R19 / R23 / R26 с `-warnaserror` и SDK 10: код на C# 14, на SDK 8 R19/R23 не собираются. Раннер облачный или свой ([`CONTRIBUTING.md`](CONTRIBUTING.md#ci-runner)).
 
 | Конфигурация | Revit | TFM |
 |---|---|---|

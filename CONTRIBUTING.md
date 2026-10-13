@@ -45,21 +45,18 @@ rg "File\.Move|Context\.UiApplication|NET5_0_OR_GREATER|REVIT20" -g "*.cs"
 4. Правки WorkerBridge — сверка с `Docs/BimPluginContract.md` и XSD.
 5. Пользовательские изменения — [`CHANGELOG.md`](CHANGELOG.md) в `[Unreleased]`.
 
-## Pre-commit
+## Проверки перед коммитом
 
-Для настройки хуков нужен Node.js 22.22.1 или новее, npm, .NET SDK 10 и targeting packs .NET Framework 4.7/4.8. После клонирования выполните в корне репозитория:
+Git-хуков в репозитории нет. Для локальной проверки нужны Node.js 22.22.1 или новее, npm, .NET SDK 10 и targeting packs .NET Framework 4.7/4.8. Из корня репозитория:
 
 ```powershell
 npm ci
+npm run typecheck
+npm test
 ```
 
-Скрипт `prepare` подключает Husky. Перед каждым коммитом хук выполняет:
-
-1. `npx lint-staged`: Prettier форматирует подготовленные к коммиту файлы поддерживаемых типов; C# пропускается.
-2. `npm run typecheck`: сборка решения в `Debug.R23` с `-warnaserror`, без запуска и деплоя Revit.
-3. `npm test`: все тесты `AutoDimensionModule.Tests`.
-
-Любая ошибка останавливает коммит. Те же команды можно запускать вручную.
+1. `npm run typecheck`: сборка решения в `Debug.R23` с `-warnaserror`, без запуска и деплоя Revit.
+2. `npm test`: все тесты `AutoDimensionModule.Tests`.
 
 ## CI Runner
 
