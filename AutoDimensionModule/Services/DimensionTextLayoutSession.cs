@@ -18,12 +18,13 @@ internal sealed class DimensionTextLayoutSession(
     private readonly List<CreatedChain> _created = [];
     private readonly List<PendingText> _pending = [];
     private readonly Dictionary<LabelPoint, IReadOnlyList<LabelQuad>> _obstacles = [];
+    private readonly Dictionary<LabelPoint, IReadOnlyList<string>> _obstacleSources = [];
     private readonly Dictionary<ElementId, LabelMetrics> _types = [];
     private readonly Dictionary<string, PendingText> _byKey = [];
     private readonly Dictionary<LabelPoint, ElementId?> _roomAtPoint = [];
     private bool? _hasRooms;
     private sealed record CreatedChain(Dimension Dimension, TextLayoutChainAxes Layout);
-    private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, IReadOnlyList<LabelQuad> Obstacles, LabelCandidate Snapshot)
+    private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, IReadOnlyList<LabelQuad> Obstacles, IReadOnlyList<string> ObstacleSources, LabelCandidate Snapshot)
     {
         internal LabelQuad Contour { get; set; }
     }
@@ -189,7 +190,14 @@ internal sealed class DimensionTextLayoutSession(
             string shown = trace.RejectedCount > trace.Rejected.Count
                 ? $" ({trace.Rejected.Count}/{trace.RejectedCount})"
                 : string.Empty;
-            rejected = $"; отказы{shown}: " + string.Join(", ", trace.Rejected.ConvertAll(item => $"{DescribeSlot(item.Candidate)} {(item.Blocker < 0 ? "препятствие" : "текст " + Describe(item.Blocker))}"));
+            PendingText pending = _pending[i];
+            rejected = $"; отказы{shown}: " + string.Join(", ", trace.Rejected.ConvertAll(item =>
+            {
+                string blocker = item.Blocker < 0
+                    ? "препятствие " + LabelTrace.DescribeObstacles(item.Candidate.Frame, pending.Obstacles, pending.ObstacleSources)
+                    : "текст " + Describe(item.Blocker);
+                return $"{DescribeSlot(item.Candidate)} {blocker}";
+            }));
         }
 
         return $"Текст {Describe(i)} {segMm:0}мм шир{widthMm:0}мм {label.CharCount}зн {role}: {place}{neighbors}{swap}; отклонено: препятствие {trace.ByObstacle}, текст {trace.ByPlaced}{rejected}";
@@ -280,12 +288,13 @@ internal sealed class DimensionTextLayoutSession(
             DimensionSegment? segment = handles[index];
             LabelMetrics metrics = Resolve(dimension).ForText(layoutSegments[index].Text);
             XYZ origin = segment is null ? dimension.Origin : segment.Origin;
-            ElementId? home = RoomAt(document, centers[index]);
+            var segmentCenter = new LabelPoint(origin.X, origin.Y);
+            ElementId? home = RoomAt(document, segmentCenter);
             AlongDirection roomAlong = AlongDirection.None;
             if (home is null && HasRooms(document))
             {
                 (home, roomAlong) = LabelRoomAlongProbe.TryNearest(
-                    centers[index],
+                    segmentCenter,
                     alongPoint,
                     UnitManager.MmToFoot(DimensionThresholds.ElementSearchMm),
                     UnitManager.MmToFoot(DimensionThresholds.AlongProbeStepMm) * LabelRoomAlongProbe.MaxAlongProbeMultiples,
@@ -314,7 +323,7 @@ internal sealed class DimensionTextLayoutSession(
                     : LayoutLabel.AnyPoint,
             };
             LabelCandidate snapshot = LabelCandidates.Default(label);
-            var pending = new PendingText(dimension, segment, label, obstacles, snapshot) { Contour = snapshot.Frame };
+            var pending = new PendingText(dimension, segment, label, obstacles, _obstacleSources[alongPoint], snapshot) { Contour = snapshot.Frame };
             _pending.Add(pending);
             _byKey[snapshot.TextKey] = pending;
         }
@@ -387,9 +396,15 @@ internal sealed class DimensionTextLayoutSession(
             return cached;
         }
 
-        List<LabelQuad> quads = hosts.CollectObstacles(along);
-        quads.AddRange(placedTextOutlines.ConvertAll(outline => outline.ToQuad()));
+        var sources = new List<string>();
+        List<LabelQuad> quads = hosts.CollectObstacles(along, sources);
+        foreach (TextOutline outline in placedTextOutlines)
+        {
+            quads.Add(outline.ToQuad());
+            sources.Add($"сохранённый текст размера ElementId={outline.DimensionId}");
+        }
         _obstacles.Add(key, quads);
+        _obstacleSources.Add(key, sources);
         return quads;
     }
 

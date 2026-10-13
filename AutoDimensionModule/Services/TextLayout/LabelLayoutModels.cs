@@ -161,6 +161,12 @@ internal sealed class LabelTrace
 
     internal int RejectedCount => ByObstacle + ByPlaced;
 
+    internal static string DescribeObstacles(LabelQuad frame, IReadOnlyList<LabelQuad> obstacles, IReadOnlyList<string> sources) =>
+        string.Join(" / ", Enumerable.Range(0, obstacles.Count)
+            .Where(i => obstacles[i].Intersects(frame))
+            .Select(i => sources[i])
+            .Distinct());
+
     internal void Reject(LabelCandidate candidate, int blocker)
     {
         if (blocker < 0)

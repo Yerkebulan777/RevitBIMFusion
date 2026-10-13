@@ -293,7 +293,7 @@ internal sealed class PlanHostSnapshot : IDisposable
             index => visitor(Hosts[index]));
     }
 
-    internal List<LabelQuad> CollectObstacles(XYZ dimensionDirection)
+    internal List<LabelQuad> CollectObstacles(XYZ dimensionDirection, List<string> sources)
     {
         var quads = new List<LabelQuad>();
         for (int i = 0; i < Hosts.Count; i++)
@@ -307,6 +307,8 @@ internal sealed class PlanHostSnapshot : IDisposable
             // Рамки по геометрии вида — один раз на хост, только для препятствий раскладки.
             _footprints[i] ??= Footprints(i);
             quads.AddRange(_footprints[i]!);
+            string source = $"{(host.IsWall ? "стена" : "колонна")} ElementId={host.Id}";
+            sources.AddRange(_footprints[i]!.Select(_ => source));
         }
 
         return quads;
@@ -319,8 +321,8 @@ internal sealed class PlanHostSnapshot : IDisposable
         Host host = Hosts[index];
         if (host.IsWall && host.LocationCurve is Line line)
         {
-            LabelQuad[] section = SectionQuads(index, line);
-            if (section.Length > 0)
+            LabelQuad[]? section = SectionQuads(index, line);
+            if (section is not null)
             {
                 return section;
             }
@@ -331,20 +333,26 @@ internal sealed class PlanHostSnapshot : IDisposable
 
     // Стена: сначала ось+ширина из параметров (без Solid.Faces — нечему кидать
     // InternalException); тела — только fallback для витража и составных стен.
-    private LabelQuad[] SectionQuads(int index, Line line)
+    // null — сечение недоступно; пустой массив — проёмы заняли всю стену на CutZ.
+    private LabelQuad[]? SectionQuads(int index, Line line)
     {
         Host host = Hosts[index];
         if (CutElevation < host.ViewBox.Min.Z || CutElevation > host.ViewBox.Max.Z)
         {
-            return [];
+            return null;
         }
 
-        if (_view.Document.GetElement(host.Id) is not Wall wall)
+        if (_view.Document.GetElement(host.Id) is Wall wall)
         {
-            return SolidSectionQuads(index, line);
+            LabelQuad[]? wallSection = WallSectionQuads(wall, line);
+            if (wallSection is not null)
+            {
+                return wallSection;
+            }
         }
 
-        return WallSectionQuads(wall, line) ?? SolidSectionQuads(index, line);
+        LabelQuad[] solidSection = SolidSectionQuads(index, line);
+        return solidSection.Length > 0 ? solidSection : null;
     }
 
     // Ось стены + Wall.Width + вычитание проёмов на CutZ (FindInserts → проекция bbox на ось).
@@ -399,29 +407,9 @@ internal sealed class PlanHostSnapshot : IDisposable
                     continue;
                 }
 
-                double gapFrom = Math.Min(box.Min.DotProduct(axis), box.Max.DotProduct(axis)) - SectionGapFt;
-                double gapTo = Math.Max(box.Min.DotProduct(axis), box.Max.DotProduct(axis)) + SectionGapFt;
-                var kept = new List<(double A, double B)>(spans.Count + 1);
-                foreach ((double A, double B) in spans)
-                {
-                    if (gapTo <= A || gapFrom >= B)
-                    {
-                        kept.Add((A, B));
-                        continue;
-                    }
-
-                    if (gapFrom > A)
-                    {
-                        kept.Add((A, gapFrom));
-                    }
-
-                    if (gapTo < B)
-                    {
-                        kept.Add((gapTo, B));
-                    }
-                }
-
-                spans = kept;
+                var opening = new XyBox(box.Min.X, box.Min.Y, box.Max.X, box.Max.Y);
+                var planAxis = new LabelPoint(axis.X, axis.Y);
+                spans = LabelWallSection.SubtractOpening(spans, opening, planAxis, SectionGapFt);
                 if (spans.Count == 0)
                 {
                     break;
@@ -446,7 +434,7 @@ internal sealed class PlanHostSnapshot : IDisposable
             result.Add(new LabelQuad(new LabelPoint(center.X, center.Y), new LabelPoint(axis.X, axis.Y), (B - A) / 2, halfWidth));
         }
 
-        return result.Count == 0 ? null : [.. result];
+        return [.. result];
     }
 
     // Fallback для витража и составных стен: боковые грани триангулируются и режутся

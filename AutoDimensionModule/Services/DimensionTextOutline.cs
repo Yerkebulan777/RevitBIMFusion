@@ -18,6 +18,8 @@ internal static class LabelMetricsExtensions
 
 internal readonly record struct TextOutline(XYZ TextPoint, XYZ Along, double Width, double Height, double BottomOffset = 0)
 {
+    internal ElementId? DimensionId { get; init; }
+
     internal double TextOffset { get; init; }
 
     internal double TopPad { get; init; }

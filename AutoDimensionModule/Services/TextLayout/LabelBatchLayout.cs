@@ -145,6 +145,11 @@ internal static class LabelBatchLayout
                 placed.Add(i, chosen.Envelope);
                 RememberColumn(batch, i, chosen);
             }
+            else
+            {
+                // Неразмещённая подпись остаётся на штатном месте в Revit.
+                placed.Add(i, batch.Defaults[i].Envelope);
+            }
         }
     }
 
@@ -366,13 +371,14 @@ internal static class LabelBatchLayout
         int blocker = -1;
         placed.Visit(reach, id =>
         {
-            if (!batch.Placements[id]!.Envelope.Intersects(reach))
+            LabelCandidate occupied = batch.Placements[id] ?? batch.Defaults[id];
+            if (!occupied.Envelope.Intersects(reach))
             {
                 return true;
             }
 
             batch.PlacedConflictChecks++;
-            if (!LabelGeometry.Conflicts(candidate, batch.Placements[id]!))
+            if (!LabelGeometry.Conflicts(candidate, occupied))
             {
                 return true;
             }

@@ -63,7 +63,7 @@ internal static class ExistingLinearDimensionPolicy
             }
 
             XYZ point = new(position.X, position.Y, cutZ);
-            outlines.Add(glyphMetrics.ForText(text).CreateProxyOutline(point, outlineAlong));
+            outlines.Add(glyphMetrics.ForText(text).CreateProxyOutline(point, outlineAlong) with { DimensionId = dimension.Id });
         }
 
         // WHY: путь выноски locked-цепочки API не отдаёт (HasLeader/полка на цепочке не подтверждены).
