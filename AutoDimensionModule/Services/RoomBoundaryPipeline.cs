@@ -62,11 +62,11 @@ internal static class RoomBoundaryPipeline
         List<DimLine> roomLines = DimensionRunProfile.Time(
             "Привязка граней к линиям",
             () => RoomLineDimensionIdCollector.Attach(lines, joinSources, hosts));
-        // На выходе конвейера счёт есть у каждой линии: 13 и размеры его читают.
+        // На выходе конвейера счёт есть у каждой линии: 12 и размеры его читают.
         return ([.. roomLines.Select(context.EnsureScored)], [.. perimeter.Select(context.EnsureScored)]);
     }
 
-    // 09, 10 и 12 кладут периметр в тот же список. Дотягивание (11) тянет только линии помещений, периметр проходит мимо.
+    // 09 и 11 кладут периметр в тот же список. Дотягивание (10) тянет только линии помещений, периметр проходит мимо.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) Apply(
         DimStep step,
         List<DimLine> lines,
@@ -76,13 +76,12 @@ internal static class RoomBoundaryPipeline
         => step switch
         {
             DimStep.Winner => SplitPerimeter(RoomBoundaryFilter.DropOpposite([.. lines, .. perimeter], context)),
-            DimStep.LongMerge => SplitPerimeter(RoomLineMerger.MergeLong([.. lines, .. perimeter], context)),
             DimStep.CrossMerge => SplitPerimeter(RoomLineMerger.Merge([.. lines, .. perimeter], context)),
             DimStep.Extend => (RoomLineWallExtender.Extend(lines, grids, context), perimeter),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы плана."),
         };
 
-    // Периметр входит в 09, 10 и 12. Линия без помещений остаётся периметром.
+    // Периметр входит в 09 и 11. Линия без помещений остаётся периметром.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) SplitPerimeter(IEnumerable<DimLine> merged)
     {
         var rooms = new List<DimLine>();

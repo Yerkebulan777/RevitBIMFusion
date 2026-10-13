@@ -41,13 +41,13 @@ internal sealed record DimLine(
     // Среднее до своих параллельных стен, целые мм. null — своих параллельных нет (коэффициент o = 0,5). Пишет WithOwnWallMean.
     internal int? OwnWallMeanMm { get; init; }
 
-    // Только периметр: отступ и склейка 09/10. null — ось параллельной стены ещё не искали. Пусто — стены нет, отступ не запрещён.
+    // Только периметр: отступ и склейка 09. null — ось параллельной стены ещё не искали. Пусто — стены нет, отступ не запрещён.
     internal IReadOnlyList<double>? WallAxes { get; init; }
 
     // Номер в логе прогона. Склейка в помещение получает новый; родителей помнит DimLineJournal.
     public int TraceId { get; init; }
 
-    // Шаг 13: число общих граней и TraceId партнёров; в логе dup=N #партнёры.
+    // Шаг 12: число общих граней и TraceId партнёров; в логе dup=N #партнёры.
     internal int DuplicateFaces { get; init; }
 
     internal int ReferenceFaceCount { get; init; }
@@ -56,7 +56,7 @@ internal sealed record DimLine(
 
     internal bool AllFacesDuplicated => DuplicateFaces > 0 && DuplicateFaces == ReferenceFaceCount;
 
-    // Последний счёт одной линии (DimLineScore; счёт пары DimPairScore сюда не пишется): проход пар в помещении 07, склейка 09 и 10, дотягивание 11, выбор победителя 12 после забранных Id. null — ещё не считали. В логе score=.
+    // Последний счёт одной линии (DimLineScore; счёт пары DimPairScore сюда не пишется): проход пар в помещении 07, склейка 09, дотягивание 10, выбор победителя 11 после забранных Id. null — ещё не считали. В логе score=.
     internal DimLineScore? Score { get; init; }
 
     // Мировые проекции граней на Direction, по возрастанию; обновляются вместе со счётом.
@@ -139,7 +139,7 @@ internal sealed record DimLine(
     // Скалярное произведение < 0. Ноль и совпадение — не пара.
     internal bool ShiftOpposes(DimLine other) => ShiftNormal.DotProduct(other.ShiftNormal) < 0;
 
-    // Один раз. Дальше отступ периметра и склейка 09/10 читают числа, список стен не обходят.
+    // Один раз. Дальше отступ периметра и склейка 09 читают числа, список стен не обходят.
     internal DimLine WithWallAxis(IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         if (WallAxes is not null)
@@ -151,7 +151,7 @@ internal sealed record DimLine(
         return this with { WallAxes = axis is double value ? [value] : [] };
     }
 
-    // Шаги 04–12 переставляются, до сдвига WallAxisGapMm = 0: склейка и выбор победителя меряют зазор заново.
+    // Шаги 04–11 переставляются, до сдвига WallAxisGapMm = 0: склейка и выбор победителя меряют зазор заново.
     internal DimLine WithWallAxisGap(IReadOnlyList<PlanWallAxes.Axis> walls)
         => this with
         {

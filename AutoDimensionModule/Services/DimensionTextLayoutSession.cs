@@ -8,7 +8,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// logLayoutDetail — галочка этапа 14: Information и debug-trace. Warning/Error всегда.
+// logLayoutDetail — галочка этапа 13: Information и debug-trace. Warning/Error всегда.
 internal sealed class DimensionTextLayoutSession(
     int viewScale,
     PlanHostSnapshot hosts,
@@ -89,7 +89,7 @@ internal sealed class DimensionTextLayoutSession(
         return LabelBatchLayout.Run(labels, obstacles);
     }
 
-    // Шаг 16 Анализ: подписи по размерам. Placements идут в порядке _pending.
+    // Шаг 15 Анализ: подписи по размерам. Placements идут в порядке _pending.
     internal Dictionary<ElementId, List<LabelFact>> LabelFacts(LabelLayoutResult result)
     {
         var facts = new Dictionary<ElementId, List<LabelFact>>();

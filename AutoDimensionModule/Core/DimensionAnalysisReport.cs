@@ -268,7 +268,7 @@ internal static class DimensionAnalysisReport
                 static verdict => verdict.Tight > 0),
             (Of(Metric.DimensionCrossings),
                 "Размерные линии пересекаются: " + Of(Metric.DimensionCrossings),
-                "проверить концы после 11 Дотягивание концов (заход за ось стены) и порядок треков",
+                "проверить концы после 10 Дотягивание концов (заход за ось стены) и порядок треков",
                 "[C.2]",
                 static verdict => verdict.DimensionCrossings > 0),
         ];

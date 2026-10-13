@@ -19,7 +19,7 @@ internal sealed class DimLineContext(
 
     internal DimensionReferenceCounter References { get; } = references;
 
-    // Номера новых линий: хорды отделки и склейки 06–10.
+    // Номера новых линий: хорды отделки и склейки 06–09.
     internal TraceIds TraceIds { get; } = traceIds;
 
     internal IReadOnlyList<PlanWallAxes.Axis> WallAxes { get; } = wallAxes;
@@ -35,7 +35,7 @@ internal sealed class DimLineContext(
         .Concat(GapWalls)
         .ToLookup(static wall => wall.HostId);
 
-    // Шаги 07, 09–12: следующий этап и соседняя пара читают уже эту линию.
+    // Шаги 07, 09–11: следующий этап и соседняя пара читают уже эту линию.
     // В счёте вес — доля склейки, если она задана, иначе вес по текущим Id. Оба зазора и свои стены — по оси.
     // Параллельную стену, принятую после шага 07, снимаем до счёта: он видит те же Id, что дойдут до размера.
     internal DimLine Fresh(DimLine line)

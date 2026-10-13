@@ -38,7 +38,7 @@ internal static class DimensionPlacement
     // Candidates[i].RequestIndex == i: периметр, затем помещения.
     private sealed record Batch(IReadOnlyList<PlacementCandidate> Candidates, IReadOnlyList<DimensionPlacementRequest> Requests);
 
-    // Созданные размеры и их линии — для шага 16 Анализ.
+    // Созданные размеры и их линии — для шага 15 Анализ.
     internal static List<(DimLine Source, Dimension Dimension)> CreateDimensionsInOrder(
         View view,
         DimensionTextLayoutSession layout,
@@ -161,7 +161,7 @@ internal static class DimensionPlacement
             };
         })];
 
-    // Общая грань — у одной цепочки (ReferenceLedger). Факты — как у шага 16 Анализ, подписи — шириной рамки раскладки.
+    // Общая грань — у одной цепочки (ReferenceLedger). Факты — как у шага 15 Анализ, подписи — шириной рамки раскладки.
     // Плотность — шаг плотности DimensionReferenceDensity своих граней (не отданных), как у DimLineScore.
     private static List<PlacementCandidate> WithOwners(DimensionTextLayoutSession layout, Batch batch, List<PlacementCandidate> candidates)
     {

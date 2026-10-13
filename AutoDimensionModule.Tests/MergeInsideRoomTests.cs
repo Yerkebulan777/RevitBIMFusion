@@ -202,31 +202,26 @@ public sealed class MergeInsideRoomTests
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 3, normalY: 1);
         PlanWallAxes.Axis nearWall = new(new XYZ(0, Mm(90), 0), new XYZ(1, 0, 0), 77, 0, 1);
 
-        List<DimLine> merged = RoomLineMerger.MergeLong([first, second], GapWallsOnly(nearWall));
+        List<DimLine> merged = RoomLineMerger.Merge([first, second], GapWallsOnly(nearWall));
 
         Assert.Single(merged);
     }
 
     // Линии в 160 и 260 мм от стены, обе ближе 500 мм: ось на любой из линий закрыта полом 300, ось уходит от стены до 300 — склейка со сдвигом.
-    // Одно правило для 09 (коллинеарная, combined = false) и 10 (комбинированная, combined = true): стена и сдвиг общие.
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void NearWallPairShiftsAxisToFloor(bool combined)
+    [Fact]
+    public void NearWallPairShiftsAxisToFloor()
     {
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 260, normalY: 1);
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
 
-        List<DimLine> merged = combined
-            ? RoomLineMerger.Merge([first, second], GapWallsOnly(nearWall))
-            : RoomLineMerger.MergeLong([first, second], GapWallsOnly(nearWall));
+        List<DimLine> merged = RoomLineMerger.Merge([first, second], GapWallsOnly(nearWall));
 
         DimLine line = Assert.Single(merged);
         Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset));
     }
 
-    // Шаг 06 (склейка в помещение): стеновые правила те же, что у 09 и 10 — пол 300 мм и сдвиг до 300 мм.
+    // Шаг 06 (склейка в помещение): стеновые правила те же, что у 10 — пол 300 мм и сдвиг до 300 мм.
     [Fact]
     public void InsideRoomMergeShiftsAxisToFloorLikeLongMerge()
     {
@@ -256,7 +251,7 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset * line.ShiftNormal.Y));
     }
 
-    // Шаг 06: стена между линиями, которая перекрывает линию вдоль больше WallBetweenMaxMm (1000 мм), — пары нет, как у 09 и 10.
+    // Шаг 06: стена между линиями, которая перекрывает линию вдоль больше WallBetweenMaxMm (1000 мм), — пары нет, как у 10.
     [Theory]
     [InlineData(500, 1)]
     [InlineData(1000, 1)]
@@ -280,7 +275,7 @@ public sealed class MergeInsideRoomTests
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: -400, normalY: -1);
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
 
-        List<DimLine> merged = RoomLineMerger.MergeLong([first, second], GapWallsOnly(nearWall));
+        List<DimLine> merged = RoomLineMerger.Merge([first, second], GapWallsOnly(nearWall));
 
         DimLine line = Assert.Single(merged);
         Assert.Equal(400d, UnitManager.FootToWholeMm(line.PerpOffset));
@@ -334,7 +329,7 @@ public sealed class MergeInsideRoomTests
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
         PlanWallAxes.Axis otherWall = new(new XYZ(0, Mm(otherWallMm), 0), new XYZ(1, 0, 0), 77, 0, 2);
 
-        List<DimLine> merged = RoomLineMerger.MergeLong([first, second], GapWallsOnly(nearWall, otherWall));
+        List<DimLine> merged = RoomLineMerger.Merge([first, second], GapWallsOnly(nearWall, otherWall));
 
         Assert.Equal(expectedCount, merged.Count);
     }
@@ -353,7 +348,7 @@ public sealed class MergeInsideRoomTests
         DimLine second = Segment(2, along0: 3000, along1: 4000, yMm: -250, normalY: 1);
         PlanWallAxes.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(wallLengthMm), 0, 1);
 
-        List<DimLine> merged = RoomLineMerger.MergeLong([first, second], GapWallsOnly(wall));
+        List<DimLine> merged = RoomLineMerger.Merge([first, second], GapWallsOnly(wall));
 
         Assert.Equal(expectedCount, merged.Count);
     }
@@ -367,7 +362,7 @@ public sealed class MergeInsideRoomTests
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
         PlanWallAxes.Axis farWall = new(new XYZ(Mm(5000), Mm(350), 0), new XYZ(1, 0, 0), 77, 0, 2);
 
-        List<DimLine> merged = RoomLineMerger.MergeLong([first, second], GapWallsOnly(nearWall, farWall));
+        List<DimLine> merged = RoomLineMerger.Merge([first, second], GapWallsOnly(nearWall, farWall));
 
         DimLine line = Assert.Single(merged);
         Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset));
@@ -383,7 +378,7 @@ public sealed class MergeInsideRoomTests
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
         PlanWallAxes.Axis sameLine = new(new XYZ(Mm(-500), 0, 0), new XYZ(1, 0, 0), 77, 0, 2);
 
-        List<DimLine> merged = RoomLineMerger.MergeLong([first, second], GapWallsOnly(nearWall, sameLine));
+        List<DimLine> merged = RoomLineMerger.Merge([first, second], GapWallsOnly(nearWall, sameLine));
 
         DimLine line = Assert.Single(merged);
         Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset));

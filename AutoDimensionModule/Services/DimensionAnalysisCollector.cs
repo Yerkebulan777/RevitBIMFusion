@@ -10,7 +10,7 @@ using System.IO;
 
 namespace AutoDimensionModule.Services;
 
-// Шаг 16 Анализ: созданные размеры → факты → секция AutoDimensionAnalysis.md. Модель только читается.
+// Шаг 15 Анализ: созданные размеры → факты → секция AutoDimensionAnalysis.md. Модель только читается.
 internal static class DimensionAnalysisCollector
 {
     // Сбой анализа прогон не валит: размеры уже закоммичены. Шаг необязательный и только читает — ловится всё, кроме фатального.

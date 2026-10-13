@@ -15,12 +15,11 @@ public static class DimLineStyles
     public const string RoomMerge = "06 DIM RoomMerge";
     public const string SmallRoom = "07 DIM SmallRoom";
     public const string Faces = "08 DIM Faces";
-    public const string LongMerge = "09 DIM LongMerge";
-    public const string CrossMerge = "10 DIM CrossMerge";
-    public const string Extend = "11 DIM Extend";
-    public const string Winner = "12 DIM Winner";
-    public const string DupRef = "13 DIM DupRef";
-    public const string Text = "15 DIM Text";
+    public const string CrossMerge = "09 DIM CrossMerge";
+    public const string Extend = "10 DIM Extend";
+    public const string Winner = "11 DIM Winner";
+    public const string DupRef = "12 DIM DupRef";
+    public const string Text = "14 DIM Text";
 
     internal static readonly string[] LineSnapshots =
     [
@@ -32,7 +31,6 @@ public static class DimLineStyles
         RoomMerge,
         SmallRoom,
         Faces,
-        LongMerge,
         CrossMerge,
         Extend,
         Winner,
@@ -46,6 +44,12 @@ public static class DimLineStyles
     [
         "07 DIM Faces",
         "08 DIM LongMerge",
+        "09 DIM LongMerge",
+        "10 DIM CrossMerge",
+        "11 DIM Extend",
+        "12 DIM Winner",
+        "13 DIM DupRef",
+        "15 DIM Text",
         "09 DIM Extend",
         "10 DIM Winner",
         "11 DIM DupRef",
@@ -59,7 +63,6 @@ public static class DimLineStyles
         "09 DIM Continue",
         "10 DIM Nested",
         "07 DIM Extend",
-        "09 DIM CrossMerge",
         "07 DIM CrossMerge",
         "10 DIM Opposite",
         "08 DIM Extend",
@@ -81,15 +84,11 @@ public static class DimLineStyles
         "08 DIM Nested",
         "09 DIM Opposite",
         "11 DIM Continue",
-        "12 DIM DupRef",
         "12 DIM Shared",
         "12 DIM Extra",
         "13 DIM Extra",
         "13 DIM Cull",
-        "14 DIM Text",
         "09 DIM Winner",
-        "10 DIM Extend",
-        "11 DIM Winner",
         "12 DIM Extend",
         "16 DIM SmallWinner",
         "07 DIM SmallWinner",
@@ -134,7 +133,6 @@ public static class DimLineStyles
             DimStep.Offset => Offset,
             DimStep.SmallRoom => SmallRoom,
             DimStep.Faces => Faces,
-            DimStep.LongMerge => LongMerge,
             DimStep.CrossMerge => CrossMerge,
             DimStep.Extend => Extend,
             DimStep.DupRef => DupRef,
@@ -178,7 +176,6 @@ public static class DimLineStyles
             RoomMerge => new Color(0, 110, 0),
             Offset => new Color(230, 120, 0),
             Faces => new Color(80, 70, 170),
-            LongMerge => new Color(210, 90, 40),
             Extend => new Color(140, 40, 190),
             DupRef => new Color(40, 90, 140),
             CrossMerge => new Color(190, 0, 120),

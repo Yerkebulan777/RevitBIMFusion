@@ -11,12 +11,7 @@ internal static class RoomLineMerger
     // Иначе пара с широким Δperp или along-gap не попадёт в кандидаты.
     private static double MergeEnvelopeFt => UnitManager.MmToFoot(Math.Max(
         DimensionThresholds.CollinearGapMm,
-        DimensionThresholds.MaxMergePerpMm));
-
-    // 09: охват по большему из двух поперечных порогов, иначе пара в одну сторону не попадёт в кандидаты.
-    private static double LongMergeEnvelopeFt => UnitManager.MmToFoot(Math.Max(
-        DimensionThresholds.CollinearGapMm,
-        Math.Max(DimensionThresholds.CollinearMergePerpMm, DimensionThresholds.CollinearMergeSameShiftPerpMm)));
+        DimensionThresholds.MaxMergePerpMm) + 1);
 
     // alongGapMm / perpMm — явные лимиты вызывающего (06: ContourCollinearPerpMm оба; 07: CollinearGapMm + SmallRoomCollinearPerpMm).
     // Стены зазора и свои стены — context: ось склейки не дальше OwnWallMaxMm от своих стен.
@@ -40,53 +35,16 @@ internal static class RoomLineMerger
         return localMerged;
     }
 
-    // 09: только коллинеарные, длина не режет. Нормали в одну сторону — поперечный порог шире.
-    // Ось и стены — как у комбинированной. Плотность не режет: ни вход, ни склейку. Invisible в проход не входит.
-    public static List<DimLine> MergeLong(IReadOnlyList<DimLine> rawLines, DimLineContext context)
-        => MergeVisible(
-            rawLines,
-            context,
-            LongMergeEnvelopeFt,
-            TryMergeLong,
-            DimLineStyles.LongMerge,
-            NoMinScore,
-            scoreInvisible: false);
-
-    // 10: продолжение, вложение и слияние. Зазор и счёт — у всех видимых линий до прохода.
+    // 09: коллинеарные и более широкие пары в одной очереди. Invisible в проход не входит.
     public static List<DimLine> Merge(IReadOnlyList<DimLine> rawLines, DimLineContext context)
-        => MergeVisible(
-            rawLines,
-            context,
-            MergeEnvelopeFt,
-            TryJoin,
-            DimLineStyles.CrossMerge,
-            DimensionThresholds.MergeMinScore,
-            scoreInvisible: true);
-
-    private static List<DimLine> MergeVisible(
-        IReadOnlyList<DimLine> rawLines,
-        DimLineContext context,
-        double padFt,
-        Func<DimLine, DimLine, IReadOnlyList<PlanWallAxes.Axis>, ILookup<long, PlanWallAxes.Axis>, bool, Join> pair,
-        string style,
-        double minScore,
-        bool scoreInvisible)
     {
         (List<DimLine> visible, List<DimLine> invisible) = SeparateInvisible(rawLines);
         List<DimLine> merged = Greedy(
             visible.Select(context.Fresh),
-            padFt,
-            (left, right, shift) => pair(left, right, context.GapWalls, context.Own, shift),
-            context,
-            style,
-            minScore);
-        if (scoreInvisible)
-        {
-            return [.. merged, .. invisible.Select(line => line.WithWallAxisGap(context.GapWalls))];
-        }
-
-        merged.AddRange(invisible);
-        return merged;
+            MergeEnvelopeFt,
+            (left, right, shift) => TryJoin(left, right, context.GapWalls, context.Own, shift),
+            context);
+        return [.. merged, .. invisible.Select(line => line.WithWallAxisGap(context.GapWalls))];
     }
 
     // Очередь — большая изопериметрическая площадь первыми (средняя по помещениям, нет помещений — 0); при равной площади — менее плотные. Дальше порядок входа.
@@ -95,17 +53,12 @@ internal static class RoomLineMerger
     // Равный охват — больший счёт склейки (DimLineScore склейки + DimPairScore пары). Склейка встаёт в конец очереди. Нет пары — линия остаётся, её ещё может взять другая.
     // Плотные входят в проход наравне; плотность — коэффициент d счёта (0 или 1), отдельного отказа нет.
     // pair — правила пары и оси, склейка без замеров; замеры и счёт склейки — Measure в проходе. Охват (Reach) только спрашивает pair: склейка не меряется и не считается.
-    // Счёт: общий счёт склейки меньше minScore — отказ (ScoreMiss); у 09 порога нет. В options попадают только прошедшие.
+    // Счёт: общий счёт неколлинеарной пары меньше MergeMinScore — отказ (ScoreMiss). В options попадают только прошедшие.
     // Лог: у каждой головы — выбор и другие допустимые склейки. Отказ стены — в строке, затем каждый perp/along с номером линии.
-    private static List<DimLine> Greedy(
-        IEnumerable<DimLine> scored,
-        double padFt,
-        Func<DimLine, DimLine, bool, Join> pair,
-        DimLineContext context,
-        string style,
-        double minScore)
+    private static List<DimLine> Greedy(IEnumerable<DimLine> scored, double padFt, Func<DimLine, DimLine, bool, Join> pair, DimLineContext context)
     {
         IReadOnlyList<PlanWallAxes.Axis> walls = context.GapWalls;
+        const string style = DimLineStyles.CrossMerge;
         List<DimLine> lines = [.. QueueOrder(scored)];
         var alive = new List<bool>(lines.Count);
         var index = new PlanXyIndex(padFt);
@@ -149,7 +102,7 @@ internal static class RoomLineMerger
                             DensityRows = text.DensityRows,
                             WallBuffer = text.WallBuffer,
                         };
-                        if (ScoreMiss(joined.Score!.Value, pairScore, minScore) is string scoreMiss)
+                        if (!join.Collinear && ScoreMiss(joined.Score!.Value, pairScore, DimensionThresholds.MergeMinScore) is string scoreMiss)
                         {
                             misses.Add("#" + lines[candidate].TraceId + " " + scoreMiss);
                         }
@@ -220,10 +173,7 @@ internal static class RoomLineMerger
             .OrderByDescending(static line => line.MeanIsoperimetricAreaFtSq() ?? 0)
             .ThenByDescending(static line => line.Score!.Value.DensityStepMm);
 
-    // 09 общий счёт не режет: нулевой порог никогда не отказывает.
-    private const double NoMinScore = 0;
-
-    // Последнее правило пары, только 10: счёт склейки (DimLineScore склейки + DimPairScore пары)
+    // Последнее правило неколлинеарной пары на 09: счёт склейки (DimLineScore склейки + DimPairScore пары)
     // меньше minScore (MergeMinScore) — пары нет. Ровно порог берётся. Охват (Reach) счёт не перепроверяет: соседи в нём прошли правило как пара с головой, а не как склейка с ней.
     internal static string? ScoreMiss(DimLineScore line, DimPairScore pair, double minScore)
         => line.Total + pair.Total < minScore
@@ -232,7 +182,7 @@ internal static class RoomLineMerger
 
     // Line — склейка со счётом, Kind — её вид для лога: nest (вложение), join (продолжение), merge (слияние).
     // null — пара не склеилась, Why — первое нарушенное правило с числами в мм. Пусто — не параллельны: это не пара, в лог не идёт.
-    private readonly record struct Join(DimLine? Line, string Kind, string Why, string? Oppose = null)
+    private readonly record struct Join(DimLine? Line, string Kind, string Why, string? Oppose = null, bool Collinear = false)
     {
         public static Join Miss(string why) => new(null, string.Empty, why);
     }
@@ -479,17 +429,18 @@ internal static class RoomLineMerger
     }
 
 
-    // Δperp по весу (разный — среднее), одно помещение — плюс добавка, друг на друга — порог вдвое. Вдоль вес не влияет.
+    // Δperp по весу; общая комната или обе без комнат — добавка; встречные и коллинеарные — каждое правило делит на 2.
     // null — пара; иначе нарушенный порог. Параллельность проверяет вызывающий.
-    private static string? PairMiss(MergeFrame pair)
+    private static string? PairMiss(MergeFrame pair, bool collinear = false)
     {
         double perpMm = BoundaryWeightExtensions.MergePerpGapMm(pair.Frame.Weight, pair.Item.Weight);
-        if (SharesRoom(pair.Frame, pair.Item))
+        if (SharesRoom(pair.Frame, pair.Item) || (pair.Frame.Rooms.Count == 0 && pair.Item.Rooms.Count == 0))
         {
             perpMm += DimensionThresholds.SameRoomMergePerpExtraMm;
         }
 
-        return GapMiss(pair, pair.ByShift(perpMm));
+        double limitMm = pair.ByShift(perpMm);
+        return GapMiss(pair, collinear ? limitMm / 2.0 : limitMm);
     }
 
     // null — оба зазора в пороге (вдоль — CollinearGapMm). Иначе первое нарушенное: поперёк, затем вдоль.
@@ -506,7 +457,6 @@ internal static class RoomLineMerger
             : "along " + DimLineLogText.WholeMm(Math.Abs(Math.Max(pair.ItemAlongMin - pair.Frame.AlongMax, pair.Frame.AlongMin - pair.ItemAlongMax))) + ">" + DimLineLogText.Mm(gapMm);
     }
 
-    // Обе без помещения добавку не получают.
     private static bool SharesRoom(DimLine left, DimLine right)
     {
         IReadOnlyList<RoomRef> leftRooms = left.Rooms;
@@ -542,7 +492,7 @@ internal static class RoomLineMerger
             return null;
         }
 
-        // Ось этапа и стеновые правила — RoomMergePair (те же, что у 09 и 10).
+        // Ось этапа и стеновые правила — RoomMergePair (те же, что у 09).
         RoomLineCornerJoin.AxisSpan preferred = RoomMergePair.PreferredInside(pair);
         (RoomLineCornerJoin.AxisSpan? walled, _, _) = RoomMergePair.WallRuledAxis(
             pair, preferred, walls, context.Own, allowShift: true);
@@ -564,14 +514,12 @@ internal static class RoomLineMerger
         return smallRoom ? context.References.Scored(merged) : merged;
     }
 
-    // Свой жадный проход. Поперёк — CollinearMergePerpMm, нормали в одну сторону — CollinearMergeSameShiftPerpMm.
-    // Вес, общее помещение и порог комбинированной не читаются. Плотность не режет. Стены — как у комбинированной.
-    private static Join TryMergeLong(
-        DimLine left,
-        DimLine right,
-        IReadOnlyList<PlanWallAxes.Axis> walls,
-        ILookup<long, PlanWallAxes.Axis> own,
-        bool shift)
+    // Коллинеарные проходят по половине общего допуска без порога счёта; остальные — по полному допуску и счёту.
+    // Стены — BlockingParallelWall и OwnWallMaxMm. Вдоль: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение,
+    // стык без перекрытия — продолжение, перекрытие с большим выступом — слияние. Поперечный сдвиг — AxisPerp.
+    // На одной оси положение то же. Правила оси (стены) — у этой оси. Первое нарушенное — в Why.
+    // Склейка без замеров: замеры и счёт — Measure; общий счёт пары — ScoreMiss в проходе.
+    private static Join TryJoin(DimLine left, DimLine right, IReadOnlyList<PlanWallAxes.Axis> walls, ILookup<long, PlanWallAxes.Axis> own, bool shift)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
         if (!VectorHelper.IsParallel(pair.Frame.Direction, pair.Item.Direction))
@@ -579,41 +527,8 @@ internal static class RoomLineMerger
             return Join.Miss(string.Empty);
         }
 
-        double perpMm = pair.Frame.ShiftNormal.DotProduct(pair.Item.ShiftNormal) > 0
-            ? DimensionThresholds.CollinearMergeSameShiftPerpMm
-            : DimensionThresholds.CollinearMergePerpMm;
-        return GapMiss(pair, perpMm) is string miss
-            ? Join.Miss(miss)
-            : TryJoin(pair, walls, own, shift, weightPerp: false);
-    }
-
-    // Комбинированная: пара (PairMiss). Коллинеарная PairMiss не зовёт — свой поперёк уже проверен.
-    // Стены — BlockingParallelWall и OwnWallMaxMm. Вдоль: короткая внутри длинной с выступом торца ≤ CollinearGapMm — вложение,
-    // стык без перекрытия — продолжение, перекрытие с большим выступом — слияние. Поперечный сдвиг — AxisPerp.
-    // На одной оси положение то же. Правила оси (стены) — у этой оси. Первое нарушенное — в Why.
-    // Склейка без замеров: замеры и счёт — Measure; общий счёт пары — ScoreMiss в проходе.
-    private static Join TryJoin(
-        DimLine left,
-        DimLine right,
-        IReadOnlyList<PlanWallAxes.Axis> walls,
-        ILookup<long, PlanWallAxes.Axis> own,
-        bool shift)
-    {
-        MergeFrame pair = MergeFrame.Of(left, right);
-        return VectorHelper.IsParallel(pair.Frame.Direction, pair.Item.Direction)
-            ? TryJoin(pair, walls, own, shift)
-            : Join.Miss(string.Empty);
-    }
-
-    // Пара уже параллельна.
-    private static Join TryJoin(
-        MergeFrame pair,
-        IReadOnlyList<PlanWallAxes.Axis> walls,
-        ILookup<long, PlanWallAxes.Axis> own,
-        bool shift,
-        bool weightPerp = true)
-    {
-        if (weightPerp && PairMiss(pair) is string pairMiss)
+        bool collinear = PairMiss(pair, collinear: true) is null;
+        if (!collinear && PairMiss(pair) is string pairMiss)
         {
             return Join.Miss(pairMiss);
         }
@@ -621,7 +536,7 @@ internal static class RoomLineMerger
         bool nested = pair.CoversItem(DimensionThresholds.CollinearGapMm);
         bool merge = !nested && pair.ItemAlongMax > pair.Frame.AlongMin && pair.ItemAlongMin < pair.Frame.AlongMax;
         string kind = nested ? "nest" : merge ? "merge" : "join";
-        return TryBuildAwayFromWall(pair, walls, own, kind, shift);
+        return TryBuildAwayFromWall(pair, walls, own, kind, shift) with { Collinear = collinear };
     }
 
     // Встречные: нормаль в сторону большего WallAxisGapMm до любой стены, равенство — нормаль рамы.
