@@ -103,11 +103,13 @@ public sealed class LabelSlotSidePreferenceTests
         Assert.Equal(expected, LabelRoomAlongProbe.RoomNearby(inRoom, [0, 1, 2], sequence));
     }
 
-    // Цепочка из одного сегмента соседей не имеет: помещение ищется пробой вдоль, как раньше.
-    [Fact]
-    public void SingleSegmentChainAlwaysProbesForRoom()
+    // Одиночный размер — цепочка из одного сегмента: то же правило, соседей нет.
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void SingleSegmentChainFollowsTheSameNeighbourRule(bool inRoom, bool expected)
     {
-        Assert.True(LabelRoomAlongProbe.RoomNearby([false], [0], 0));
+        Assert.Equal(expected, LabelRoomAlongProbe.RoomNearby([inRoom], [0], 0));
     }
 
     // Плотные у края вне помещения — к краю (столбик), а не от центра цепочки.

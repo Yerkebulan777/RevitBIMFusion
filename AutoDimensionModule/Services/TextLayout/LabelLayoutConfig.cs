@@ -162,10 +162,8 @@ internal static class LabelRoomAlongProbe
     internal const int MaxAlongProbeMultiples = 5;
 
     // Центр самого сегмента или одного из двух его соседей по цепочке (order — порядок вдоль) в помещении.
-    // Цепочка из одного сегмента соседей не имеет: проба вдоль работает как раньше.
     internal static bool RoomNearby(IReadOnlyList<bool> inRoomBySegment, IReadOnlyList<int> order, int sequence) =>
-        order.Count == 1
-        || inRoomBySegment[order[sequence]]
+        inRoomBySegment[order[sequence]]
         || (sequence > 0 && inRoomBySegment[order[sequence - 1]])
         || (sequence + 1 < order.Count && inRoomBySegment[order[sequence + 1]]);
 
