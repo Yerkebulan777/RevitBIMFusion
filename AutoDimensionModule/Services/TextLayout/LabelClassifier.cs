@@ -74,8 +74,10 @@ internal static class LabelClassifier
                 }
 
                 var group = new Span(groupFirst, groupLast);
-                ClassifyGroup(labels, order, roles, new Span(chainFirst, chainLast), group);
+                var chain = new Span(chainFirst, chainLast);
+                ClassifyGroup(labels, order, roles, chain, group);
                 AssignStackColumns(labels, order, roles, group, ref stackGroup);
+                MarkEdgeColumns(labels, order, roles, chain, group);
             }
         }
 
@@ -254,6 +256,24 @@ internal static class LabelClassifier
         SameChars(near, label)
         && (label.CharCount >= LabelLayoutConfig.DenseCharCount
             || Math.Abs((label.Origin - near.Origin).Dot(label.Along)) <= LabelLayoutConfig.DenseSpacingWidthFactor * label.Width);
+
+    // Остальные RowShort столбика, в который входит край цепочки, идут к краю раньше помещения.
+    // Только если помещение учитывается: без него (AnyPoint, null) и при IgnoresRoom ключ ничего не решает.
+    private static void MarkEdgeColumns(IReadOnlyList<LayoutLabel> labels, int[] order, LabelRole[] roles, Span chain, Span group)
+    {
+        int first = group.Contains(chain.First) ? roles[order[chain.First]].StackGroupId : 0;
+        int last = group.Contains(chain.Last - 1) ? roles[order[chain.Last - 1]].StackGroupId : 0;
+        for (int pos = group.First; pos < group.Last; pos++)
+        {
+            int idx = order[pos];
+            int id = roles[idx].StackGroupId;
+            if (roles[idx].Kind == LabelKind.RowShort && !roles[idx].IgnoresRoom && id != 0 && (id == first || id == last)
+                && labels[idx].StaysInRoom is { } stays && stays != LayoutLabel.AnyPoint)
+            {
+                roles[idx] = roles[idx] with { DirectionFirst = true };
+            }
+        }
+    }
 
     // Подряд плотные соседи одной группы с одним направлением; в столбике не больше MaxRows + 1 (ряды 0…MaxRows).
     private static void AssignStackColumns(IReadOnlyList<LayoutLabel> labels, int[] order, LabelRole[] roles, Span group, ref int stackGroup)

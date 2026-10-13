@@ -9,11 +9,12 @@ internal static class LabelCandidates
     // Линия края цепочки — до помещения и рядов; запасная линия края группы — после всех рядов.
     // Шаг, не Distance: ← и → равны лишь до округления.
     // Последний шаг (MaxAlongSteps) на своей хуже ближнего на обратной; далёкий ряд не бьёт свой последний шаг.
-    private readonly record struct SlotScore(int LineFallback, int OutOfRoom, int OffLine, int Row, int FarAlong, int OppositeSide, int LineStep, int AgainstPreferred, double Distance, double LeaderLength, double AlongShift, string CandidateKey) : IComparable<SlotScore>
+    private readonly record struct SlotScore(int LineFallback, int DirectionFirst, int OutOfRoom, int OffLine, int Row, int FarAlong, int OppositeSide, int LineStep, int AgainstPreferred, double Distance, double LeaderLength, double AlongShift, string CandidateKey) : IComparable<SlotScore>
     {
-        internal static SlotScore Of(int side, int outOfRoom, int row, int step, int againstPreferred, double distance, double leaderLength, double alongShift, string candidateKey, bool isLineFallback = false, bool isPrimaryLine = false) =>
+        internal static SlotScore Of(int side, int outOfRoom, int row, int step, int againstPreferred, double distance, double leaderLength, double alongShift, string candidateKey, bool isLineFallback = false, bool isPrimaryLine = false, bool directionFirst = false) =>
             new(
                 isLineFallback ? 1 : isPrimaryLine ? -1 : 0,
+                directionFirst ? againstPreferred : 0,
                 outOfRoom,
                 row > 0 ? 1 : 0,
                 row,
@@ -28,8 +29,8 @@ internal static class LabelCandidates
 
         public int CompareTo(SlotScore other)
         {
-            int order = (LineFallback, OutOfRoom, OffLine, Row, FarAlong, OppositeSide, LineStep, AgainstPreferred, Distance, LeaderLength, AlongShift)
-                .CompareTo((other.LineFallback, other.OutOfRoom, other.OffLine, other.Row, other.FarAlong, other.OppositeSide, other.LineStep, other.AgainstPreferred, other.Distance, other.LeaderLength, other.AlongShift));
+            int order = (LineFallback, DirectionFirst, OutOfRoom, OffLine, Row, FarAlong, OppositeSide, LineStep, AgainstPreferred, Distance, LeaderLength, AlongShift)
+                .CompareTo((other.LineFallback, other.DirectionFirst, other.OutOfRoom, other.OffLine, other.Row, other.FarAlong, other.OppositeSide, other.LineStep, other.AgainstPreferred, other.Distance, other.LeaderLength, other.AlongShift));
             return order != 0 ? order : string.CompareOrdinal(CandidateKey, other.CandidateKey);
         }
     }
@@ -201,7 +202,8 @@ internal static class LabelCandidates
             Key(slot.Side, slot.Row, slot.Step, alongShift),
             role.Kind == LabelKind.RowShort && slot.Row == 0,
             // Края цепочки, включая единственный сегмент: направления линии и своих рядов совпадают.
-            role.Kind == LabelKind.LineShort && role.LineDirections == role.Directions && slot.Row == 0);
+            role.Kind == LabelKind.LineShort && role.LineDirections == role.Directions && slot.Row == 0,
+            role.DirectionFirst);
     }
 
     // Помещение проверяется по центру рамки текста, не по точке на линии.

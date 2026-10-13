@@ -56,6 +56,31 @@ public sealed class LabelRoomAlongTests
         Assert.Equal(0, result.Placements[1]!.OutOfRoom);
     }
 
+    // Центры в помещении (RoomAlong нет), но сдвиг к краю выводит за комнату: столбик края сначала пробует сторону края, а не вглубь.
+    [Fact]
+    public void EdgeStackTriesEdgeSideBeforeTheRoom()
+    {
+        LayoutLabel[] chain =
+        [
+            Short(0, 0, 1) with { StaysInRoom = RightRoom },
+            Short(1, 1, 1.7) with { StaysInRoom = RightRoom },
+            Short(2, 2, 2.4) with { StaysInRoom = RightRoom },
+            Short(3, 3, 3.1) with { StaysInRoom = RightRoom },
+        ];
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.True(roles[1].DirectionFirst);
+        LabelCandidate first = LabelCandidates.Build(chain[1], roles[1])[0];
+        Assert.True(first.AlongShift < 0);
+        Assert.Equal(1, first.OutOfRoom);
+    }
+
+    [Fact]
+    public void RoomlessChainEdgeStackKeepsRoomOrderingFlagOff()
+    {
+        LayoutLabel[] chain = [Short(0, 0, 1), Short(1, 1, 1.7), Short(2, 2, 2.4), Short(3, 3, 3.1)];
+        Assert.All(LabelClassifier.Classify(chain), role => Assert.False(role.DirectionFirst));
+    }
+
     [Fact]
     public void RoomlessLonePrefersRoomAlongOverChainEnd()
     {
