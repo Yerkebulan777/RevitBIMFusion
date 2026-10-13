@@ -11,6 +11,7 @@ internal sealed class PairTextPacking
     internal readonly record struct Result(int Rows, double DensityRows, double WallBuffer);
 
     internal const double Tolerance = LabelLayoutConfig.GeometryTolerance;
+    private const int PenaltyRows = 5;
     private readonly double[] _rowEnds = new double[LabelLayoutConfig.MaxRows];
     private double[] _starts = [];
     private double[] _ends = [];
@@ -44,11 +45,8 @@ internal sealed class PairTextPacking
         }
 
         BuildStrips();
-        int rowsBeyondFirst = rows - 1;
-        int maxExtraRows = LabelLayoutConfig.MaxRows - 1;
-        int extraRows = Math.Max(rowsBeyondFirst, 0);
-        int cappedRows = Math.Min(extraRows, maxExtraRows);
-        double density = 1 - cappedRows / (double)maxExtraRows;
+        // 1 ряд — 1, 4 ряда — 0 (линейно), ≥ 5 рядов — штраф -1.
+        double density = rows < PenaltyRows ? 1 - (rows - 1) / (double)(PenaltyRows - 2) : -1;
         return new Result(rows, density, 0);
     }
 
@@ -79,7 +77,7 @@ internal sealed class PairTextPacking
                 clearance = Math.Min(clearance, current);
                 if (clearance <= Tolerance)
                 {
-                    return 0;
+                    return -1;
                 }
             }
         }
@@ -87,11 +85,11 @@ internal sealed class PairTextPacking
         double gap = clearance - height;
         if (gap <= minGap)
         {
-            return 0;
+            return -1;
         }
 
-        double factor = maxGap <= minGap ? 1 : DimLineScore.Ramp(gap, minGap, maxGap);
-        return factor;
+        // ≤ min — -1, середина — 0, ≥ max — 1.
+        return maxGap <= minGap ? 1 : 2 * DimLineScore.Ramp(gap, minGap, maxGap) - 1;
     }
 
     private void BuildIntervals(IReadOnlyList<double> references, LabelMetrics metrics, IReadOnlyList<int> textCharacters)

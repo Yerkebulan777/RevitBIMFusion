@@ -164,9 +164,9 @@ internal static class DimensionThresholds
 
     // Проход пар 07: |разность сумм DimLineScore| меньше порога — сравниваем длину, затем TraceId.
     public static double DimLineScoreTieShare { get; set; } = 0.05;
-    public static double PairWallBufferMinMm { get; set; } = 500;
+    public static double PairWallBufferMinMm { get; set; } = 250;
 
-    public static double PairWallBufferMaxMm { get; set; } = 1000;
+    public static double PairWallBufferMaxMm { get; set; } = 750;
 
     // 10: счёт склейки (DimLineScore склейки + DimPairScore пары, сумма до 14) меньше порога — пары нет. Ровно порог берётся. Коллинеарные пары проходят без порога счёта.
     public static double MergeMinScore { get; set; } = 5;

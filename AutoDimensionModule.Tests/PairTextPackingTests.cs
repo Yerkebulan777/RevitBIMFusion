@@ -26,7 +26,7 @@ public class PairTextPackingTests
         double[] refs = [.. Enumerable.Range(0, 10).Select(i => i * 0.001)];
         var result = Evaluate(new PairTextPacking(), refs, Frame, Metrics, []);
         Assert.Equal(8, result.Rows);
-        Assert.Equal(0, result.DensityRows);
+        Assert.Equal(-1, result.DensityRows);
     }
 
     [Fact]
@@ -50,9 +50,10 @@ public class PairTextPackingTests
     }
 
     [Theory]
+    [InlineData(250, -1)]
+    [InlineData(375, -0.5)]
     [InlineData(500, 0)]
-    [InlineData(750, 0.5)]
-    [InlineData(1000, 1)]
+    [InlineData(750, 1)]
     public void WallBonusUsesGapAfterTextStack(double gapMm, double expected)
     {
         double y = Metrics.TextOffset + LabelLayoutConfig.DefaultRowPitch(Metrics.Height) + gapMm / 304.8;
@@ -73,7 +74,7 @@ public class PairTextPackingTests
     {
         var crossing = new PairTextPacking.Segment(new(5, -1), new(5, 1));
         var result = Evaluate(new PairTextPacking(), [0, 10], Frame, Metrics, [crossing]);
-        Assert.Equal(0, result.WallBuffer);
+        Assert.Equal(-1, result.WallBuffer);
     }
 
     [Fact]
@@ -98,13 +99,13 @@ public class PairTextPackingTests
         var along = new LabelPoint(alongX, alongY);
         LabelPoint normal = along.Perp;
         var frame = new PairTextPacking.Frame(along, normal, 8);
-        double y = 8 + Metrics.TextOffset + LabelLayoutConfig.DefaultRowPitch(Metrics.Height) + 750 / 304.8;
+        double y = 8 + Metrics.TextOffset + LabelLayoutConfig.DefaultRowPitch(Metrics.Height) + 500 / 304.8;
         LabelPoint start = along * -10 + normal * y;
         LabelPoint end = along * 30 + normal * y;
         var wall = new PairTextPacking.Segment(start, end);
         var result = Evaluate(new PairTextPacking(), [0, 10, 20], frame, Metrics, [wall]);
         Assert.Equal(1, result.DensityRows);
-        Assert.Equal(0.5, result.WallBuffer, 9);
+        Assert.Equal(0, result.WallBuffer, 9);
     }
 
     [Fact]
@@ -138,7 +139,7 @@ public class PairTextPackingTests
         double[] refs = [.. Enumerable.Range(0, referenceCount).Select(i => i * 0.01)];
         var result = Evaluate(new PairTextPacking(), refs, Frame, Metrics, []);
         Assert.Equal(rows, result.Rows);
-        double expected = 1 - (rows - 1) / 6d;
+        double expected = rows >= 5 ? -1 : 1 - (rows - 1) / 3d;
         Assert.Equal(expected, result.DensityRows, 9);
     }
 
@@ -178,7 +179,7 @@ public class PairTextPackingTests
             DimensionThresholds.PairWallBufferMaxMm = 0;
             double y = Metrics.TextOffset + LabelLayoutConfig.DefaultRowPitch(Metrics.Height);
             var result = Evaluate(new PairTextPacking(), [0, 10], Frame, Metrics, [Wall(y)]);
-            Assert.Equal(0, result.WallBuffer);
+            Assert.Equal(-1, result.WallBuffer);
         }
         finally
         {
@@ -198,7 +199,7 @@ public class PairTextPackingTests
         double end = 2 * length;
         var result = new PairTextPacking().Evaluate([0, length, end], Frame, metrics, [], [characters, characters]);
         Assert.Equal(expectedRows, result.Rows);
-        double expected = 1 - (expectedRows - 1) / 6d;
+        double expected = expectedRows >= 5 ? -1 : 1 - (expectedRows - 1) / 3d;
         Assert.Equal(expected, result.DensityRows, 9);
     }
 
@@ -213,12 +214,12 @@ public class PairTextPackingTests
         var shortText = scorer.Evaluate([0, length], Frame, metrics, [wall], [3]);
         var formattedText = scorer.Evaluate([0, length], Frame, metrics, [wall], [5]);
         Assert.Equal(1, shortText.WallBuffer);
-        Assert.Equal(0, formattedText.WallBuffer);
+        Assert.Equal(-1, formattedText.WallBuffer);
     }
 
     [Theory]
     [InlineData(1, 1)]
-    [InlineData(5.5, 0)]
+    [InlineData(5.5, -1)]
     public void PartitionOnlyBlocksWhenItCrossesText(double along, double expected)
     {
         var partition = new PairTextPacking.Segment(new(along, -1), new(along, 1));
@@ -252,9 +253,9 @@ public class PairTextPackingTests
     {
         LabelMetrics metrics = Metrics.WithTextOffset(typeOffset);
         Assert.Equal(expectedOffset, metrics.TextOffset, 9);
-        double wallY = expectedOffset + 0.15 + 750 / 304.8;
+        double wallY = expectedOffset + 0.15 + 500 / 304.8;
         var result = Evaluate(new PairTextPacking(), [0, 10], Frame, metrics, [Wall(wallY)]);
-        Assert.Equal(0.5, result.WallBuffer, 9);
+        Assert.Equal(0, result.WallBuffer, 9);
     }
 
     [Fact]
@@ -264,12 +265,12 @@ public class PairTextPackingTests
         var packing = scorer.Evaluate([0, 1, 10], Frame, Metrics, [], [3, 3]);
         var partition = new PairTextPacking.Segment(new(1, -1), new(1, 10));
         double openRoom = scorer.WallBuffer(Frame, Metrics, [partition, Wall(-0.5)], packing.Rows);
-        double wallY = 0.18 + 750 / 304.8;
+        double wallY = 0.18 + 500 / 304.8;
         double limitedRoom = scorer.WallBuffer(Frame, Metrics, [partition, Wall(wallY)], packing.Rows);
         Assert.Equal(1, packing.Rows);
         Assert.Equal(1, packing.DensityRows);
         Assert.Equal(1, openRoom);
-        Assert.Equal(0.5, limitedRoom, 9);
+        Assert.Equal(0, limitedRoom, 9);
     }
 
     [Fact]

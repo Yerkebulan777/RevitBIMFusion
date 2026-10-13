@@ -138,11 +138,12 @@ public class DimLineScoreTests
     public void RoomsShareByPairRooms(bool leftHasRoom, bool rightHasRoom, bool sharesRoom, double expected) =>
         Assert.Equal(expected, DimPairScore.RoomsShare(leftHasRoom, rightHasRoom, sharesRoom));
 
-    // Вес линий пары: совпадает — 1, разный — 0.
+    // Вес линий пары: совпадает — 1, разный — 0, Insulation с любым другим — -1.
     [Theory]
     [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Insulation, 1)]
     [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, 1)]
-    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, 0)]
+    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, -1)]
+    [InlineData((int)BoundaryWeight.Auxiliary, (int)BoundaryWeight.Insulation, -1)]
     [InlineData((int)BoundaryWeight.RoomHole, (int)BoundaryWeight.Auxiliary, 0)]
     public void PairWeightIsOneWhenEqual(int left, int right, double expected) =>
         Assert.Equal(expected, DimPairScore.WeightShare((BoundaryWeight)left, (BoundaryWeight)right));
@@ -177,11 +178,11 @@ public class DimLineScoreTests
     // Пара без коэффициентов: все 0, вес разный — e = 0.
     private static DimPairScore Pair(double proximity = 0, double weight = 0) => new(proximity, 0, 0, 0, weight);
 
-    // Нормали сдвига пары: в одну сторону — 1, встречные — 0.
+    // Нормали сдвига пары: в одну сторону — 1, встречные — -1.
     [Theory]
     [InlineData(false, 1)]
-    [InlineData(true, 0)]
-    public void ShiftShareIsOneForSameDirectionAndZeroForOpposed(bool opposes, double expected) =>
+    [InlineData(true, -1)]
+    public void ShiftShareIsOneForSameDirectionAndMinusOneForOpposed(bool opposes, double expected) =>
         Assert.Equal(expected, DimPairScore.ShiftShare(opposes));
 
     // Стена между линиями: ровно половина — 0,5; меньше половины или стен нет — 1. Перекрытие вдоль больше WallBetweenMaxMm пару отсекает «через стену» до счёта.

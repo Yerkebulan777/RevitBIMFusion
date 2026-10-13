@@ -2,7 +2,7 @@ using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Core;
 
-// Счёт пары двух линий: сумма семи коэффициентов ∈ [0; 1] (p r b s e t f), больше — лучше.
+// Счёт пары двух линий: сумма семи коэффициентов (p r b s e t f; s ∈ {-1; 1}, остальные ∈ [0; 1]), больше — лучше.
 // Только склейка 10: пара двух линий. На DimLine не пишется.
 // Счёт склейки = DimLineScore склейки + DimPairScore пары, до 14.
 internal readonly record struct DimPairScore(
@@ -37,11 +37,13 @@ internal readonly record struct DimPairScore(
     internal static double BetweenShare(double coverage) =>
         coverage >= DimensionThresholds.WallBetweenMaxShare - DimensionThresholds.WallBetweenShareTolerance ? 0.5 : 1;
 
-    // Нормали сдвига пары: в одну сторону — 1, встречные — 0.
-    internal static double ShiftShare(bool opposes) => opposes ? 0 : 1;
+    // Нормали сдвига пары: в одну сторону — 1, встречные — -1 (нуля нет).
+    internal static double ShiftShare(bool opposes) => !opposes ? 1 : -1;
 
-    // Вес линий пары: совпадает — 1, разный — 0.
-    internal static double WeightShare(BoundaryWeight left, BoundaryWeight right) => left == right ? 1 : 0;
+    // Вес линий пары: совпадает — 1, разный — 0, Insulation с любым другим весом — -1.
+    internal static double WeightShare(BoundaryWeight left, BoundaryWeight right)
+        => left == right ? 1
+            : left != BoundaryWeight.Insulation && right != BoundaryWeight.Insulation ? 0 : -1;
 
     // Счёт склейки ниже minScore — отказ: те же буквы, сначала линия, затем пара.
     internal string Factors()
