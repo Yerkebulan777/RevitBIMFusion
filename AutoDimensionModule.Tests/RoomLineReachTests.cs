@@ -175,7 +175,7 @@ public class RoomLineReachTests
         var outside = new PlanWallAxes.Axis(direction * (minEnd ? -4 : 14) - normal * 20, normal, 40, 0, 42);
 
         (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(
-            line, new([inside, inside, outside], []), new(MinHalf, 5, 5, 0.5, 0.1));
+            line, new([inside, inside, outside], []), new(MinHalf, 5, 5, 0.5, 0.1, 0.1));
         DimLine adopted = moved.WithAdopted(hosts.Select(ElementIdHelper.Create), "reach");
 
         Assert.Equal(line, moved);
@@ -192,7 +192,7 @@ public class RoomLineReachTests
 
         (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(
             line, new([VerticalAxis(insideX, hostId: 41), VerticalAxis(12, hostId: 42)], []),
-            new(MinHalf, 5, 5, 0.5, 0.1));
+            new(MinHalf, 5, 5, 0.5, 0.1, 0.1));
 
         Assert.Equal(0, moved.AlongMin);
         Assert.Equal(12, moved.AlongMax);
@@ -206,7 +206,7 @@ public class RoomLineReachTests
 
         (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(
             line, new([VerticalAxis(9, hostId: 41), VerticalAxis(14, hostId: 42)], [ThickWall(12, hostId: 7)]),
-            new(MinHalf, 5, 5, 0.5, 0.1));
+            new(MinHalf, 5, 5, 0.5, 0.1, 0.1));
 
         Assert.Equal(0, moved.AlongMin);
         Assert.Equal(12.5, moved.AlongMax);
@@ -220,7 +220,7 @@ public class RoomLineReachTests
 
         (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(
             line, new([VerticalAxis(5, hostId: 41), VerticalAxis(-6, hostId: 42), VerticalAxis(16, hostId: 43)], []),
-            new(MinHalf, 10, 5, 0.5, 0.1));
+            new(MinHalf, 10, 5, 0.5, 0.1, 0.1));
 
         Assert.Equal(line, moved);
         Assert.Equal(new[] { 41L }, hosts);
