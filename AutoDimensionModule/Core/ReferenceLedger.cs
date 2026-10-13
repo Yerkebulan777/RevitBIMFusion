@@ -47,7 +47,7 @@ internal static class ReferenceLedger
 
             Order = [.. Enumerable.Range(0, chains.Count)
                 .OrderBy(i => chains[i].IsPerimeter ? 0 : Math.Abs(chains[i].Dx) >= Math.Abs(chains[i].Dy) ? 1 : 2)
-                .ThenBy(i => gives[i]).ThenBy(i => density[i]).ThenBy(static i => i)];
+                .ThenBy(i => gives[i]).ThenBy(i => density[i])];
         }
 
         internal bool IsOwner(int chain) => _owns[chain];

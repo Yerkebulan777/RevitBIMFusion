@@ -28,9 +28,6 @@ internal static class DimensionPlacement
     {
         public List<PlanLineDimensioner.PickedFace> Faces { get; init; } = [];
 
-        // Кому отдана грань Faces[k]: Chain — RequestIndex владельца, Witness — номер его грани. null — своя.
-        public LedgerOwner?[] Owners { get; init; } = [];
-
         // Id линии без грани в размере и причина. Пусто у счётчика references.
         public Dictionary<long, string> Miss { get; init; } = [];
     }
@@ -55,10 +52,10 @@ internal static class DimensionPlacement
         var created = new List<(DimLine Source, Dimension Dimension)>();
         foreach (int index in ledger.Order)
         {
-            PlacementCandidate placement = candidates[index] with { Owners = ledger.Owners[index] };
+            PlacementCandidate placement = candidates[index];
             DimensionPlacementRequest request = batch.Requests[placement.RequestIndex];
             bool[] keep = ledger.Keep(index);
-            NoteGiven(batch, placement, keep);
+            NoteGiven(batch, placement, keep, ledger.Owners[index]);
             List<Reference> references = [.. placement.Faces.Where((_, k) => keep[k]).Select(static face => face.Reference)];
             string miss = MissText(placement, keep);
             if (PlanLineDimensioner.TryCreateDimension(view, request.DimensionLine, references, request.Type, request.Source.TraceId) is Dimension dimension)
@@ -167,14 +164,14 @@ internal static class DimensionPlacement
             RoomAreaM2: 0);
     }
 
-    private static void NoteGiven(Batch batch, PlacementCandidate placement, bool[] keep)
+    private static void NoteGiven(Batch batch, PlacementCandidate placement, bool[] keep, LedgerOwner?[] assignedOwners)
     {
         var owners = new SortedSet<int>();
         for (int k = 0; k < keep.Length; k++)
         {
             if (!keep[k])
             {
-                owners.Add(batch.Requests[placement.Owners[k]!.Value.Chain].Source.TraceId);
+                owners.Add(batch.Requests[assignedOwners[k]!.Value.Chain].Source.TraceId);
             }
         }
 
@@ -203,7 +200,7 @@ internal static class DimensionPlacement
                 _ = keptHosts.Add(hostId);
                 _ = parts.Remove(hostId);
             }
-            else if (placement.Owners[index] is not null && !keptHosts.Contains(hostId) && !parts.ContainsKey(hostId))
+            else if (!keptHosts.Contains(hostId) && !parts.ContainsKey(hostId))
             {
                 parts[hostId] = "ledger";
             }
