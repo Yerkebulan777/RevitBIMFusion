@@ -76,6 +76,9 @@ internal readonly record struct LabelRole(LabelKind Kind, AlongDirection Directi
 
     // Колонка над краем цепочки: направление к краю важнее помещения, иначе подпись уезжает на другую сторону.
     internal bool DirectionFirst { get; init; }
+
+    // Внутренняя подпись группы: направление к своему концу важнее помещения в пределах кольца (ближнее кольцо по-прежнему раньше).
+    internal bool DirectionOverRoom { get; init; }
 }
 
 internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Length, LabelPoint Origin, LabelPoint DefaultPosition, LabelPoint Along, LabelPoint Normal, double Width, double Height, double BottomOffset = 0, string ChainKey = "", int CharCount = 0)

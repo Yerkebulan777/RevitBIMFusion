@@ -134,9 +134,12 @@ internal static class LabelClassifier
             }
             else
             {
+                bool ignoresRoom = edgeOutsideRoom && edgeColumn.Contains(pos) && labels[idx].HasRoomAlong;
                 roles[idx] = new LabelRole(LabelKind.RowShort, AlongDirection.None, Toward(labels, order, pos, chain, group, edge, edgeColumn))
                 {
-                    IgnoresRoom = edgeOutsideRoom && edgeColumn.Contains(pos) && labels[idx].HasRoomAlong,
+                    IgnoresRoom = ignoresRoom,
+                    // Половины группы идут к своим концам: помещение не разворачивает одну половину на другую (иначе «50 50» рядом на одной стороне).
+                    DirectionOverRoom = !ignoresRoom && labels[idx].StaysInRoom is { } stays && stays != LayoutLabel.AnyPoint,
                 };
             }
         }

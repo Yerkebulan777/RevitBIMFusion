@@ -64,7 +64,7 @@ internal static class LabelCandidates
 
         foreach (int slot in order)
         {
-            yield return GetOrCreate(label, textKey, slots[slot], created, preferred, scores[slot].Reach, scores[slot].LineFallback > 0, scores[slot].LineFallback < 0);
+            yield return GetOrCreate(label, textKey, slots[slot], created, preferred, scores[slot].Reach, scores[slot].LineFallback > 0, scores[slot].LineFallback < 0, role.DirectionOverRoom);
         }
     }
 
@@ -174,7 +174,7 @@ internal static class LabelCandidates
         }
     }
 
-    private static LabelCandidate GetOrCreate(LayoutLabel label, string textKey, Slot slot, Dictionary<string, LabelCandidate>? created, AlongDirection preferred, double reach, bool isLineFallback, bool isPrimaryLine)
+    private static LabelCandidate GetOrCreate(LayoutLabel label, string textKey, Slot slot, Dictionary<string, LabelCandidate>? created, AlongDirection preferred, double reach, bool isLineFallback, bool isPrimaryLine, bool directionOverRoom)
     {
         LabelPoint position = Place(label, slot);
         string key = Key(slot.Side, slot.Row, slot.Step, (position - label.DefaultPosition).Dot(label.Along));
@@ -183,7 +183,7 @@ internal static class LabelCandidates
             return cached;
         }
 
-        LabelCandidate candidate = Create(label, textKey, position, slot.Row, slot.Step, slot.Side, slot.Sign, preferred, OutOfRoom(label, position), reach) with { IsLineFallback = isLineFallback, IsPrimaryLine = isPrimaryLine };
+        LabelCandidate candidate = Create(label, textKey, position, slot.Row, slot.Step, slot.Side, slot.Sign, preferred, OutOfRoom(label, position), reach) with { IsLineFallback = isLineFallback, IsPrimaryLine = isPrimaryLine, DirectionOverRoom = label.HasRoomAlong || directionOverRoom };
         created?.Add(candidate.CandidateKey, candidate);
         return candidate;
     }
@@ -209,7 +209,7 @@ internal static class LabelCandidates
             // Края цепочки, включая единственный сегмент: направления линии и своих рядов совпадают.
             role.Kind == LabelKind.LineShort && role.LineDirections == role.Directions && slot.Row == 0,
             role.DirectionFirst,
-            label.HasRoomAlong);
+            label.HasRoomAlong || role.DirectionOverRoom);
     }
 
     // Удаление от середины размера в RowPitch: сдвиг вдоль от Origin и номер ряда (не расстояние до линии: штатный текст

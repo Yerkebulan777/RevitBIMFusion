@@ -74,6 +74,33 @@ public sealed class LabelRoomAlongTests
         Assert.Equal(1, first.OutOfRoom);
     }
 
+    // Внутренние половины группы между длинными идут к своим концам: помещение не разворачивает одну на другую («50 50» рядом).
+    [Fact]
+    public void InnerGroupHalvesKeepDirectionOverRoom()
+    {
+        // Комната кончается правее второй половины: место справа от неё вне помещения, слева — внутри.
+        static bool LeftRoom(LabelPoint point) => point.X < 12.5;
+        LayoutLabel[] chain =
+        [
+            Fit(0, 0, 0) with { StaysInRoom = LeftRoom },
+            Short(1, 1, 10) with { StaysInRoom = LeftRoom },
+            Short(2, 2, 10.7) with { StaysInRoom = LeftRoom, CharCount = 2 },
+            Short(3, 3, 11.4) with { StaysInRoom = LeftRoom, CharCount = 2 },
+            Short(4, 4, 12.1) with { StaysInRoom = LeftRoom },
+            Fit(5, 5, 20) with { StaysInRoom = LeftRoom },
+        ];
+        LabelRole[] roles = LabelClassifier.Classify(chain);
+        Assert.Equal(AlongDirection.Negative, roles[2].AlongPreference);
+        Assert.Equal(AlongDirection.Positive, roles[3].AlongPreference);
+        Assert.True(roles[2].DirectionOverRoom);
+        Assert.True(roles[3].DirectionOverRoom);
+
+        LabelLayoutResult result = Run(chain);
+        AssertClear(result);
+        Assert.True(result.Placements[2]!.AlongShift < 0);
+        Assert.True(result.Placements[3]!.AlongShift > 0);
+    }
+
     [Fact]
     public void RoomlessChainEdgeStackKeepsRoomOrderingFlagOff()
     {
