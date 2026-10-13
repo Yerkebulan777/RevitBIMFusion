@@ -130,6 +130,7 @@ internal static class LabelClassifier
                 {
                     LineDirections = labels[neighbor].Length >= LabelLayoutConfig.MinLineNeighborLength ? outward : AlongDirection.None,
                     LineNeighborIndex = neighbor,
+                    GroupEdge = true,
                 };
             }
             else
@@ -142,6 +143,15 @@ internal static class LabelClassifier
                     DirectionOverRoom = !ignoresRoom && labels[idx].StaysInRoom is { } stays && stays != LayoutLabel.AnyPoint,
                 };
             }
+        }
+
+        // Пара: каждый знает второго, в том числе край цепочки (LineShort).
+        if (group.Count == 2)
+        {
+            int first = order[group.First];
+            int second = order[group.First + 1];
+            roles[first] = roles[first] with { GroupPartnerIndex = second };
+            roles[second] = roles[second] with { GroupPartnerIndex = first };
         }
     }
 

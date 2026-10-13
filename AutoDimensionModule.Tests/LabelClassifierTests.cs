@@ -36,11 +36,11 @@ public sealed class LabelClassifierTests
             Label(4, sequence: 4, length: 1),
         ];
         LabelRole[] roles = LabelClassifier.Classify(chain);
-        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Negative), roles[0]);
-        Assert.Equal(new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive) { LineDirections = AlongDirection.Positive, LineNeighborIndex = 2 }, roles[1]);
+        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Negative) { GroupPartnerIndex = 1 }, roles[0]);
+        Assert.Equal(new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive) { LineDirections = AlongDirection.Positive, LineNeighborIndex = 2, GroupEdge = true, GroupPartnerIndex = 0 }, roles[1]);
         Assert.Equal(new LabelRole(LabelKind.Fit, AlongDirection.None), roles[2]);
-        Assert.Equal(new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Negative) { LineDirections = AlongDirection.Negative, LineNeighborIndex = 2 }, roles[3]);
-        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Positive), roles[4]);
+        Assert.Equal(new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Negative) { LineDirections = AlongDirection.Negative, LineNeighborIndex = 2, GroupEdge = true, GroupPartnerIndex = 4 }, roles[3]);
+        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Positive) { GroupPartnerIndex = 3 }, roles[4]);
     }
 
     [Fact]

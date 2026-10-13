@@ -79,6 +79,12 @@ internal readonly record struct LabelRole(LabelKind Kind, AlongDirection Directi
 
     // Внутренняя подпись группы: направление к своему концу важнее помещения в пределах кольца (ближнее кольцо по-прежнему раньше).
     internal bool DirectionOverRoom { get; init; }
+
+    // Край группы коротких у длинного соседа: места идут строго по порядку LabelCandidates.CollectEdgeSlots, без SlotScore.
+    internal bool GroupEdge { get; init; }
+
+    // Второй край группы из двух (индекс в списке подписей); иначе −1.
+    internal int GroupPartnerIndex { get; init; } = -1;
 }
 
 internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Length, LabelPoint Origin, LabelPoint DefaultPosition, LabelPoint Along, LabelPoint Normal, double Width, double Height, double BottomOffset = 0, string ChainKey = "", int CharCount = 0)

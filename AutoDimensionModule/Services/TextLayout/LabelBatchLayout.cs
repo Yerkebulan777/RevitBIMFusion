@@ -131,26 +131,78 @@ internal static class LabelBatchLayout
         });
 
         var placed = new PlanXyIndex(LabelLayoutConfig.SpatialCellSize(batch.Labels[0].Height));
-        for (int n = 0; n < order.Length; n++)
+        var done = new bool[order.Length];
+        foreach (int first in order)
         {
-            int i = order[n];
-            if (TrySwapColumn(batch, i, placed))
+            // Пара коротких: длинный текст — первым; остальной порядок не трогаем.
+            int partner = batch.Roles[first].GroupPartnerIndex;
+            if (partner >= 0 && !done[partner] && batch.Labels[partner].Length > batch.Labels[first].Length)
             {
-                continue;
+                PlaceOne(batch, partner, placed, done);
             }
 
-            PlaceLabel(batch, i, placed);
-            if (batch.Placements[i] is { } chosen)
+            PlaceOne(batch, first, placed, done);
+        }
+    }
+
+    private static void PlaceOne(Batch batch, int i, PlanXyIndex placed, bool[] done)
+    {
+        if (done[i])
+        {
+            return;
+        }
+
+        done[i] = true;
+        if (TrySwapColumn(batch, i, placed))
+        {
+            return;
+        }
+
+        PlaceLabel(batch, i, placed);
+        int partner = batch.Roles[i].GroupPartnerIndex;
+        bool partnerDone = partner >= 0 && done[partner];
+        if (batch.Placements[i] is { } chosen)
+        {
+            placed.Add(i, chosen.Envelope);
+            RememberColumn(batch, i, chosen);
+            // Напарник из пары не нашёл места раньше — пробуем над только что поставленным.
+            if (partnerDone && batch.Placements[partner] is null)
             {
-                placed.Add(i, chosen.Envelope);
-                RememberColumn(batch, i, chosen);
-            }
-            else
-            {
-                // Неразмещённая подпись остаётся на штатном месте в Revit.
-                placed.Add(i, batch.Defaults[i].Envelope);
+                placed.Remove(partner);
+                if (!TryBeside(batch, partner, chosen, placed))
+                {
+                    placed.Add(partner, batch.Defaults[partner].Envelope);
+                }
             }
         }
+        else if (!(partnerDone && batch.Placements[partner] is { } anchor && TryBeside(batch, i, anchor, placed)))
+        {
+            // Неразмещённая подпись остаётся на штатном месте в Revit.
+            placed.Add(i, batch.Defaults[i].Envelope);
+        }
+    }
+
+    // Над уже стоящим напарником: столбик или ёлочка выше его ряда, до MaxRows. Не хуже напарника по помещению, как в TrySwapColumn.
+    private static bool TryBeside(Batch batch, int i, LabelCandidate anchor, PlanXyIndex placed)
+    {
+        LayoutLabel label = batch.Labels[i];
+        List<XyBox> rejected = batch.ObstacleRejected[i] as List<XyBox> ?? [];
+        for (int row = Math.Max(1, anchor.Row + 1); row <= LabelLayoutConfig.MaxRows; row++)
+        {
+            IEnumerable<LabelCandidate> candidates = LabelLayoutConfig.UsesHerringbone(label.CharCount)
+                ? LabelCandidates.HerringboneCandidates(label, anchor, row)
+                : [LabelCandidates.ColumnCandidate(label, anchor, row)];
+            foreach (LabelCandidate candidate in candidates)
+            {
+                if (candidate.OutOfRoom <= anchor.OutOfRoom && TryAccept(batch, i, candidate, placed, rejected))
+                {
+                    placed.Add(i, candidate.Envelope);
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static void PlaceLabel(Batch batch, int i, PlanXyIndex placed)

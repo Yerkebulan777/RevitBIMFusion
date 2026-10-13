@@ -24,8 +24,8 @@ public sealed class LabelLineShortTests
     {
         LayoutLabel[] labels = [Short(0, 0, 0), Short(1, 0.7, 1)];
         LabelRole[] roles = LabelClassifier.Classify(labels);
-        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Negative), roles[0]);
-        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Positive), roles[1]);
+        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Negative) { GroupPartnerIndex = 1 }, roles[0]);
+        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Positive) { GroupPartnerIndex = 0 }, roles[1]);
         List<LabelCandidate> first = OnLine(LabelCandidates.Build(labels[0], roles[0]));
         List<LabelCandidate> last = OnLine(LabelCandidates.Build(labels[1], roles[1]));
         Assert.NotEmpty(first);

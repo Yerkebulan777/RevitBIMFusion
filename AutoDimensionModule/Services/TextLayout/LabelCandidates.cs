@@ -53,18 +53,27 @@ internal static class LabelCandidates
         for (int i = 0; i < slots.Count; i++)
         {
             order[i] = i;
-            scores[i] = Score(label, slots[i], preferred, role);
         }
 
-        Array.Sort(order, (left, right) =>
+        // Край группы идёт в порядке CollectEdgeSlots: сортировка по SlotScore его перемешала бы, поэтому счёт считается по ходу, только для проверяемых мест.
+        if (!role.GroupEdge)
         {
-            int prefer = scores[left].CompareTo(scores[right]);
-            return prefer != 0 ? prefer : left.CompareTo(right);
-        });
+            for (int i = 0; i < slots.Count; i++)
+            {
+                scores[i] = Score(label, slots[i], preferred, role);
+            }
+
+            Array.Sort(order, (left, right) =>
+            {
+                int prefer = scores[left].CompareTo(scores[right]);
+                return prefer != 0 ? prefer : left.CompareTo(right);
+            });
+        }
 
         foreach (int slot in order)
         {
-            yield return GetOrCreate(label, textKey, slots[slot], created, preferred, scores[slot].Reach, scores[slot].LineFallback > 0, scores[slot].LineFallback < 0, role.DirectionOverRoom);
+            SlotScore score = role.GroupEdge ? Score(label, slots[slot], preferred, role) : scores[slot];
+            yield return GetOrCreate(label, textKey, slots[slot], created, preferred, score.Reach, score.LineFallback > 0, score.LineFallback < 0, role.DirectionOverRoom);
         }
     }
 
@@ -137,6 +146,12 @@ internal static class LabelCandidates
             return;
         }
 
+        if (role.GroupEdge)
+        {
+            CollectEdgeSlots(slots, role);
+            return;
+        }
+
         AddRow(slots, role.LineDirections, 0, LabelLayoutConfig.MaxAlongSteps, 1);
         if (role.Kind == LabelKind.LineShort)
         {
@@ -148,6 +163,31 @@ internal static class LabelCandidates
         }
 
         AddRaised(slots, AlongDirection.Both, -1);
+    }
+
+    // Только наружу (role.Preferred), по EdgeAlongSteps в ряду. Длинный сосед ≥ порога: ряд 1, затем линия к нему — и всё.
+    // Иначе: ряды 1…EdgeNearRows своей стороны, те же на обратной, затем остальные ряды своей и обратной.
+    private static void CollectEdgeSlots(List<Slot> slots, LabelRole role)
+    {
+        AlongDirection outward = role.Preferred;
+        if (role.LineDirections != AlongDirection.None)
+        {
+            AddRow(slots, outward, 1, LabelLayoutConfig.EdgeAlongSteps, 1);
+            AddRow(slots, role.LineDirections, 0, LabelLayoutConfig.EdgeLineSteps, 1);
+            return;
+        }
+
+        int near = LabelLayoutConfig.EdgeNearRows;
+        foreach ((int first, int last) in new[] { (1, near), (near + 1, LabelLayoutConfig.MaxRows) })
+        {
+            foreach (int side in new[] { 1, -1 })
+            {
+                for (int row = first; row <= last; row++)
+                {
+                    AddRow(slots, outward, row, LabelLayoutConfig.EdgeAlongSteps, side);
+                }
+            }
+        }
     }
 
     private static void AddRaised(List<Slot> slots, AlongDirection directions, int side)

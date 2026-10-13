@@ -71,6 +71,11 @@ internal static class LabelLayoutConfig
     internal const int MaxAlongSteps = 9;
     internal const int MaxRows = 7;
 
+    // Край группы у длинного: шагов вдоль в каждом ряду, рядов до обратной стороны, шагов на линии к длинному.
+    internal const int EdgeAlongSteps = 5;
+    internal const int EdgeNearRows = 3;
+    internal const int EdgeLineSteps = 3;
+
     internal static double DefaultAlongPitch(double proxyHeight) => proxyHeight * AlongPitchHeightFactor;
 
     internal static double AlongOffset(int step, double height, double alongPitch) =>
