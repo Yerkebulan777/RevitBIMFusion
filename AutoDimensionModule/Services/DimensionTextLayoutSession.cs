@@ -286,11 +286,13 @@ internal sealed class DimensionTextLayoutSession(
         int[] order = LabelChainKeys.OrderByAlong(centers, alongPoint);
         string chainKey = LabelChainKeys.FromSource(dimension.UniqueId, alongPoint, centers, order);
         Document document = dimension.Document;
-        bool InRoom(int index)
+        // Помещение центра каждого сегмента — один запрос на сегмент.
+        ElementId?[] homes = [.. handles.ConvertAll(handle =>
         {
-            XYZ at = handles[index] is { } handle ? handle.Origin : dimension.Origin;
-            return RoomAt(document, new LabelPoint(at.X, at.Y)) is not null;
-        }
+            XYZ at = handle is null ? dimension.Origin : handle.Origin;
+            return RoomAt(document, new LabelPoint(at.X, at.Y));
+        })];
+        bool[] inRoom = [.. homes.Select(static home => home is not null)];
 
         for (int sequence = 0; sequence < order.Length; sequence++)
         {
@@ -299,13 +301,10 @@ internal sealed class DimensionTextLayoutSession(
             LabelMetrics metrics = Resolve(dimension).ForText(layoutSegments[index].Text);
             XYZ origin = segment is null ? dimension.Origin : segment.Origin;
             var segmentCenter = new LabelPoint(origin.X, origin.Y);
-            ElementId? home = RoomAt(document, segmentCenter);
+            ElementId? home = homes[index];
             AlongDirection roomAlong = AlongDirection.None;
-            // Центры сегмента и двух его соседей по цепочке вне помещений: помещение на раскладку не влияет (ни проба вдоль, ни OutOfRoom).
-            bool roomNearby = home is not null
-                || (sequence > 0 && InRoom(order[sequence - 1]))
-                || (sequence + 1 < order.Length && InRoom(order[sequence + 1]));
-            if (home is null && roomNearby && HasRooms(document))
+            // Центр сегмента и центры двух его соседей по цепочке вне помещений: подпись «без помещения» (StaysInRoom = null) — пробы вдоль нет.
+            if (home is null && HasRooms(document) && LabelRoomAlongProbe.RoomNearby(inRoom, order, sequence))
             {
                 (home, roomAlong) = LabelRoomAlongProbe.TryNearest(
                     segmentCenter,

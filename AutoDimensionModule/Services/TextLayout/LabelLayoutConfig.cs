@@ -161,6 +161,12 @@ internal static class LabelRoomAlongProbe
 {
     internal const int MaxAlongProbeMultiples = 5;
 
+    // Центр самого сегмента или одного из двух его соседей по цепочке (order — порядок вдоль) в помещении.
+    internal static bool RoomNearby(IReadOnlyList<bool> inRoomBySegment, IReadOnlyList<int> order, int sequence) =>
+        inRoomBySegment[order[sequence]]
+        || (sequence > 0 && inRoomBySegment[order[sequence - 1]])
+        || (sequence + 1 < order.Count && inRoomBySegment[order[sequence + 1]]);
+
     // На одном кольце сначала Negative. maxFt не ниже stepFt — иначе цикл пуст.
     internal static (T? Home, AlongDirection Along) TryNearest<T>(
         LabelPoint center,

@@ -73,7 +73,7 @@ public sealed class LabelSlotSidePreferenceTests
         Assert.True(LabelCandidates.ComparePreference(nearOutside, lastInside) < 0);
     }
 
-    // Центр размера вне помещения (найдено пробой вдоль): направление важнее помещения. Центр в помещении: помещение важнее.
+    // Помещение найдено пробой вдоль (центр сегмента вне него): направление важнее помещения. Центр в помещении: помещение важнее.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -89,6 +89,18 @@ public sealed class LabelSlotSidePreferenceTests
         Assert.Equal(0, otherInside.OutOfRoom);
         Assert.Equal(preferredOutside.Reach, otherInside.Reach);
         Assert.Equal(segmentCenterOutsideRoom, LabelCandidates.ComparePreference(preferredOutside, otherInside) < 0);
+    }
+
+    // Проба помещения вдоль: центр сегмента или одного из двух соседей по цепочке в помещении.
+    [Theory]
+    [InlineData(new[] { false, false, false }, 1, false)]
+    [InlineData(new[] { true, false, false }, 1, true)]
+    [InlineData(new[] { false, false, true }, 1, true)]
+    [InlineData(new[] { true, false, false }, 2, false)]
+    [InlineData(new[] { false, true, false }, 0, true)]
+    public void RoomNearbyChecksSegmentAndChainNeighbours(bool[] inRoom, int sequence, bool expected)
+    {
+        Assert.Equal(expected, LabelRoomAlongProbe.RoomNearby(inRoom, [0, 1, 2], sequence));
     }
 
     // Плотные у края вне помещения — к краю (столбик), а не от центра цепочки.

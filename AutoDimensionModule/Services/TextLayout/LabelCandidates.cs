@@ -20,6 +20,7 @@ internal static class LabelCandidates
                 row > 0 ? 1 : 0,
                 (int)reach,
                 step >= LabelLayoutConfig.MaxAlongSteps ? 1 : 0,
+                // Старший разряд — направление (если важнее помещения), младший — помещение; оба 0 или 1.
                 directionOverRoom ? (againstPreferred * 2) + outOfRoom : outOfRoom,
                 reach,
                 side < 0 ? 1 : 0,
