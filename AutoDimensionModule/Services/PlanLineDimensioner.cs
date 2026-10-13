@@ -128,7 +128,7 @@ internal static class PlanLineDimensioner
         return ResolveReferences(candidates, kept, dropped, miss);
     }
 
-    // Без конкуренции близких граней: шаг 12 сначала снимает общие грани непересекающих линий.
+    // Без конкуренции близких граней: шаг 11 сначала снимает общие грани непересекающих линий.
     internal static List<FaceCandidate> CollectCandidates(
         View view, Line line, IReadOnlyList<long> elementIds, GeometryCache cache, Dictionary<long, string>? miss = null)
     {

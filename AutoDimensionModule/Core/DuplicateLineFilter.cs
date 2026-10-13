@@ -105,7 +105,7 @@ internal static class DuplicateLineFilter
         var orderedPartners = partners.OrderBy(i => candidates[i].TraceId).ThenBy(i => i);
         foreach (int partner in orderedPartners)
         {
-            if (removals[partner] is not null)
+            if (removals[partner] is not null || faces[partner].Count <= faces[index].Count)
             {
                 continue;
             }

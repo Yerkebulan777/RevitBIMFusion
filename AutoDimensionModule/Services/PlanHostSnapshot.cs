@@ -293,9 +293,9 @@ internal sealed class PlanHostSnapshot : IDisposable
             index => visitor(Hosts[index]));
     }
 
-    internal List<LabelQuad> CollectObstacles(XYZ dimensionDirection, List<string> sources)
+    internal List<LabelObstacle> CollectObstacles(XYZ dimensionDirection)
     {
-        var quads = new List<LabelQuad>();
+        var obstacles = new List<LabelObstacle>();
         for (int i = 0; i < Hosts.Count; i++)
         {
             Host host = Hosts[i];
@@ -306,12 +306,14 @@ internal sealed class PlanHostSnapshot : IDisposable
 
             // Рамки по геометрии вида — один раз на хост, только для препятствий раскладки.
             _footprints[i] ??= Footprints(i);
-            quads.AddRange(_footprints[i]!);
             string source = $"{(host.IsWall ? "стена" : "колонна")} ElementId={host.Id}";
-            sources.AddRange(_footprints[i]!.Select(_ => source));
+            foreach (LabelQuad frame in _footprints[i]!)
+            {
+                obstacles.Add(new LabelObstacle(frame, source));
+            }
         }
 
-        return quads;
+        return obstacles;
     }
 
     // Стена: рамка на каждый непрерывный участок сечения на CutZ — проём в сечении не препятствие.

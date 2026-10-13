@@ -262,9 +262,14 @@ internal sealed class DimensionAlgorithmSettings
         foreach (XElement element in debug?.Elements("Step") ?? [])
         {
             string name = (string?)element.Attribute("Name") ?? string.Empty;
+            if (name == "Winner")
+            {
+                name = nameof(DimStep.DupRef);
+            }
             if (Enum.TryParse(name, out DimStep step) && settings.DebugEnabled.ContainsKey(step))
             {
-                settings.DebugEnabled[step] = FlagOn(element);
+                settings.DebugEnabled[step] = FlagOn(element)
+                    || (step == DimStep.DupRef && settings.DebugEnabled[step]);
             }
         }
     }
@@ -279,9 +284,14 @@ internal sealed class DimensionAlgorithmSettings
         foreach (XElement layer in element.Elements("Layer"))
         {
             string raw = (string?)layer.Attribute("Name") ?? string.Empty;
+            if (raw == "Winner")
+            {
+                raw = nameof(DimStep.DupRef);
+            }
             if (Enum.TryParse(raw, out DimStep step) && settings.Shown.ContainsKey(step))
             {
-                settings.Shown[step] = FlagOn(layer);
+                settings.Shown[step] = FlagOn(layer)
+                    || (step == DimStep.DupRef && settings.Shown[step]);
             }
         }
 

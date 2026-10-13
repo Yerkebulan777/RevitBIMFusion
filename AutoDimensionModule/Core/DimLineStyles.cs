@@ -17,9 +17,8 @@ public static class DimLineStyles
     public const string Faces = "08 DIM Faces";
     public const string CrossMerge = "10 DIM CrossMerge";
     public const string Extend = "09 DIM Extend";
-    public const string Winner = "11 DIM Winner";
-    public const string DupRef = "12 DIM DupRef";
-    public const string Text = "14 DIM Text";
+    public const string DupRef = "11 DIM LineSelection";
+    public const string Text = "13 DIM Text";
 
     internal static readonly string[] LineSnapshots =
     [
@@ -33,7 +32,6 @@ public static class DimLineStyles
         Faces,
         Extend,
         CrossMerge,
-        Winner,
         DupRef,
     ];
 
@@ -42,6 +40,9 @@ public static class DimLineStyles
     // Старые имена слоёв (не из All). Previous снимает их вместе с All.
     private static readonly string[] _former =
     [
+        "11 DIM Winner",
+        "12 DIM DupRef",
+        "14 DIM Text",
         "07 DIM Faces",
         "08 DIM LongMerge",
         "09 DIM LongMerge",
@@ -53,7 +54,6 @@ public static class DimLineStyles
         "10 DIM Extend",
         "10 DIM Winner",
         "11 DIM DupRef",
-        "13 DIM Text",
         "04 DIM Gap",
         "10 DIM Continue",
         "06 DIM Extend",
@@ -136,7 +136,6 @@ public static class DimLineStyles
             DimStep.CrossMerge => CrossMerge,
             DimStep.Extend => Extend,
             DimStep.DupRef => DupRef,
-            DimStep.Winner => Winner,
             DimStep.Text => Text,
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг без слоя."),
         };
@@ -179,7 +178,6 @@ public static class DimLineStyles
             Extend => new Color(140, 40, 190),
             DupRef => new Color(40, 90, 140),
             CrossMerge => new Color(190, 0, 120),
-            Winner => new Color(140, 60, 20),
             SmallRoom => new Color(70, 130, 180),
             Text => new Color(0, 255, 0),
             _ => new Color(200, 0, 0),

@@ -8,7 +8,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// logLayoutDetail — галочка этапа 13: Information и debug-trace. Warning/Error всегда.
+// logLayoutDetail — галочка этапа 12: Information и debug-trace. Warning/Error всегда.
 internal sealed class DimensionTextLayoutSession(
     int viewScale,
     PlanHostSnapshot hosts,
@@ -17,14 +17,13 @@ internal sealed class DimensionTextLayoutSession(
 {
     private readonly List<CreatedChain> _created = [];
     private readonly List<PendingText> _pending = [];
-    private readonly Dictionary<LabelPoint, IReadOnlyList<LabelQuad>> _obstacles = [];
-    private readonly Dictionary<LabelPoint, IReadOnlyList<string>> _obstacleSources = [];
+    private readonly Dictionary<LabelPoint, LabelObstacles> _obstacles = [];
     private readonly Dictionary<ElementId, LabelMetrics> _types = [];
     private readonly Dictionary<string, PendingText> _byKey = [];
     private readonly Dictionary<LabelPoint, ElementId?> _roomAtPoint = [];
     private bool? _hasRooms;
     private sealed record CreatedChain(Dimension Dimension, TextLayoutChainAxes Layout);
-    private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, IReadOnlyList<LabelQuad> Obstacles, IReadOnlyList<string> ObstacleSources, LabelCandidate Snapshot)
+    private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, LabelObstacles Obstacles, LabelCandidate Snapshot)
     {
         internal LabelQuad Contour { get; set; }
     }
@@ -86,11 +85,11 @@ internal sealed class DimensionTextLayoutSession(
         }
 
         IReadOnlyList<LayoutLabel> labels = _pending.ConvertAll(item => item.Label);
-        IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles = _pending.ConvertAll(item => item.Obstacles);
+        IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles = _pending.ConvertAll(item => item.Obstacles.Frames);
         return LabelBatchLayout.Run(labels, obstacles);
     }
 
-    // Шаг 15 Анализ: подписи по размерам. Placements идут в порядке _pending.
+    // Шаг 14 Анализ: подписи по размерам. Placements идут в порядке _pending.
     internal Dictionary<ElementId, List<LabelFact>> LabelFacts(LabelLayoutResult result)
     {
         var facts = new Dictionary<ElementId, List<LabelFact>>();
@@ -194,7 +193,7 @@ internal sealed class DimensionTextLayoutSession(
             rejected = $"; отказы{shown}: " + string.Join(", ", trace.Rejected.ConvertAll(item =>
             {
                 string blocker = item.Blocker < 0
-                    ? "препятствие " + LabelTrace.DescribeObstacles(item.Candidate.Frame, pending.Obstacles, pending.ObstacleSources)
+                    ? "препятствие " + LabelTrace.DescribeObstacles(item.Candidate.Frame, pending.Obstacles.Entries)
                     : "текст " + Describe(item.Blocker);
                 return $"{DescribeSlot(item.Candidate)} {blocker}";
             }));
@@ -274,7 +273,7 @@ internal sealed class DimensionTextLayoutSession(
 
         XYZ along = VectorHelper.CanonicalPlanAxis(context.Along);
         XYZ normal = context.ShiftNormal.IsZeroLength() ? XYZ.BasisZ.CrossProduct(along) : context.ShiftNormal.Normalize();
-        IReadOnlyList<LabelQuad> obstacles = CollectObstacles(along);
+        LabelObstacles obstacles = CollectObstacles(along);
         int chainId = _pending.Count == 0 ? 0 : _pending[^1].Label.ChainId + 1;
         var alongPoint = new LabelPoint(along.X, along.Y);
         List<LabelPoint> centers = layoutSegments.ConvertAll(segment => new LabelPoint(segment.Center.X, segment.Center.Y));
@@ -323,7 +322,7 @@ internal sealed class DimensionTextLayoutSession(
                     : LayoutLabel.AnyPoint,
             };
             LabelCandidate snapshot = LabelCandidates.Default(label);
-            var pending = new PendingText(dimension, segment, label, obstacles, _obstacleSources[alongPoint], snapshot) { Contour = snapshot.Frame };
+            var pending = new PendingText(dimension, segment, label, obstacles, snapshot) { Contour = snapshot.Frame };
             _pending.Add(pending);
             _byKey[snapshot.TextKey] = pending;
         }
@@ -388,24 +387,22 @@ internal sealed class DimensionTextLayoutSession(
         return true;
     }
 
-    private IReadOnlyList<LabelQuad> CollectObstacles(XYZ along)
+    private LabelObstacles CollectObstacles(XYZ along)
     {
         var key = new LabelPoint(along.X, along.Y);
-        if (_obstacles.TryGetValue(key, out IReadOnlyList<LabelQuad>? cached))
+        if (_obstacles.TryGetValue(key, out LabelObstacles? cached))
         {
             return cached;
         }
 
-        var sources = new List<string>();
-        List<LabelQuad> quads = hosts.CollectObstacles(along, sources);
+        List<LabelObstacle> entries = hosts.CollectObstacles(along);
         foreach (TextOutline outline in placedTextOutlines)
         {
-            quads.Add(outline.ToQuad());
-            sources.Add($"сохранённый текст размера ElementId={outline.DimensionId}");
+            entries.Add(new LabelObstacle(outline.ToQuad(), $"сохранённый текст размера ElementId={outline.DimensionId}"));
         }
-        _obstacles.Add(key, quads);
-        _obstacleSources.Add(key, sources);
-        return quads;
+        var obstacles = new LabelObstacles(entries);
+        _obstacles.Add(key, obstacles);
+        return obstacles;
     }
 
     // Рисует ту же повёрнутую рамку, по которой раскладка проверяет занятость.

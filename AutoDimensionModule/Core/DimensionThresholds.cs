@@ -162,7 +162,7 @@ internal static class DimensionThresholds
         Math.Max(InsulationMergePerpMm, RoomHoleMergePerpMm),
         Math.Max(BrickworkMergePerpMm, AuxiliaryMergePerpMm)) + SameRoomMergePerpExtraMm;
 
-    // Выбор победителя: |разность сумм DimLineScore| меньше порога — ничья, остаются обе. В логе tie.
+    // Проход пар 07: |разность сумм DimLineScore| меньше порога — сравниваем длину, затем TraceId.
     public static double DimLineScoreTieShare { get; set; } = 0.05;
     public static double PairWallBufferMinMm { get; set; } = 500;
 
@@ -177,12 +177,6 @@ internal static class DimensionThresholds
     // Критический шаг плотности S: ряд размеров подряд со средней длиной короче n · S — плотный (правило — DimensionReferenceDensity).
     // Склейки 10 плотность не режет: критическая линия (тесных > 0) только получает коэффициент плотности DimLineScore 0, иначе 1.
     public static double CriticalDensityStepMm { get; set; } = 50.0;
-    // 11: |Δperp| вложенной. Нормали сдвига любые. Разный вес — порог вдвое.
-    public static double WinnerNestedMaxPerpMm { get; set; } = 1500.0;
-
-    // 11: нет общего BoundaryElementId — тот же поперечный порог втрое меньше.
-    public static double WinnerUnsharedMaxPerpMm => WinnerNestedMaxPerpMm / 3.0;
-
     // Проход пар в помещении: ≤ порога — победитель, ось на проигравшем и снятие параллельных Id; ровно порог берётся.
     public static double SmallRoomWinnerMaxAreaM2 { get; set; } = 3.0;
 
@@ -198,7 +192,7 @@ internal static class DimensionThresholds
     // Близкие параллельные грани: тоньше, при равенстве длиннее. Grid в том же зазоре проигрывает стене.
     // Выемка той же стены: Δalong + порог < max(Thickness). Два торца короче Thickness + порог снимаются оба.
     public static double NearbyParallelFaceMm { get; set; } = 30.0;
-    // 10 и 11. Ось не дальше своей параллельной стены. Нормали сдвига не важны. У победителя это ось линии, которая останется, до сравнения счёта. 05 порог не читает.
+    // 06/07/10: новая ось склейки или ось проигравшей пары 07 — не дальше своих параллельных стен обеих линий.
     public static double OwnWallMaxMm { get; set; } = 1500.0;
 
     // Грань и поперечный сдвиг размерной линии: не дальше оси параллельной стены. Сдвиг комнаты не ограничен.

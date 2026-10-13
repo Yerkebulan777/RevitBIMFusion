@@ -52,8 +52,8 @@ public sealed class DimensionStepRowTests
         Assert.Contains("все размерные грани", row.DebugTip);
         Assert.Contains("все размерные грани", row.ShownTip);
         Assert.Contains("причины удаления", row.DebugTip);
-        Assert.Contains("при равенстве остаются обе", row.Description);
-        Assert.Contains("Удаление не зависит от отладки", row.Description);
+        Assert.Contains("при точном равенстве — обе", row.Description);
+        Assert.Contains("Отбор работает без отладки", row.Description);
         row.DebugEnabled = false;
         Assert.False(row.Shown);
         Assert.False(row.CanShow);

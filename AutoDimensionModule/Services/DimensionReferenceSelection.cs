@@ -24,13 +24,15 @@ internal static class DimensionReferenceSelection
         {
             Input input = inputs[i];
             Decision reference = references[i];
-            string[] faces = [.. reference.Selected.Faces.Select(index => input.Faces[index].Key).Distinct()];
+            string[] faces = [.. reference.Selected.Faces.Where(index => !input.Faces[index].Pick.IsGrid)
+                .Select(index => input.Faces[index].Key).Distinct()];
             candidates[i] = new DuplicateLineFilter.Candidate([.. reference.Selected.Ids], faces, input.Line.Score!.Value.Total, input.Line.TraceId)
             {
                 CrossingFaces = reference.CrossingFaces,
             };
             originalIds[i] = [.. reference.Original.Ids];
-            originalFaces[i] = [.. reference.Original.Faces.Select(index => input.Faces[index].Key).Distinct()];
+            originalFaces[i] = [.. reference.Original.Faces.Where(index => !input.Faces[index].Pick.IsGrid)
+                .Select(index => input.Faces[index].Key).Distinct()];
         }
 
         DuplicateLineFilter.CandidateDecision[] decisions = DuplicateLineFilter.Apply(candidates);

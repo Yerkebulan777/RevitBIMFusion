@@ -15,7 +15,7 @@ public sealed class DimensionStageDebugTests : IDisposable
     {
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
 
-        Assert.Equal(14, settings.DebugEnabled.Count);
+        Assert.Equal(13, settings.DebugEnabled.Count);
         Assert.All(settings.DebugEnabled.Values, Assert.False);
         Assert.False(settings.DebugEnabled.ContainsKey(DimStep.Analysis));
         Assert.False(settings.AnyDebugEnabled);
@@ -73,7 +73,7 @@ public sealed class DimensionStageDebugTests : IDisposable
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-        Assert.Equal(14, loaded.DebugEnabled.Count);
+        Assert.Equal(13, loaded.DebugEnabled.Count);
         Assert.True(loaded.DebugEnabled[DimStep.SmallRoom]);
         Assert.True(loaded.AnyDebugEnabled);
         Assert.False(loaded.DebugEnabled[DimStep.Contour]);

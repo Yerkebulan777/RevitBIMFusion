@@ -323,6 +323,84 @@ public sealed class DimensionReferenceSelectionTests
         Assert.Equal(expectedFaces, decisions[3].Selected.Faces.Select(index => inputs[3].Faces[index].Key));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GridDoesNotAffectIdenticalFaceWinnerOrDiagnostics(bool sameGrid)
+    {
+        var score = new DimLineScore(0, 0, 0, 0, 0, 0, 0);
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []) { Score = score, TraceId = 1 };
+        var firstGrid = Candidate("grid", 3, 2000) with { Pick = new DimensionFacePick(0, 1000, 2000, 3, IsGrid: true) };
+        var secondGrid = Candidate(sameGrid ? "grid" : "other-grid", 4, 3000) with { Pick = new DimensionFacePick(0, 1000, 3000, 4, IsGrid: true) };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(line, [1, 2, 3], [Candidate("a", 1, 0), Candidate("b", 2, 1000), firstGrid]),
+            new(line with { TraceId = 2, Score = score with { Weight = 1 } }, [1, 2, 4],
+                [Candidate("a", 1, 0), Candidate("b", 2, 1000), secondGrid]),
+        ];
+
+        var result = DimensionReferenceSelection.Evaluate(inputs);
+
+        Assert.NotNull(result[0].Removal);
+        Assert.Null(result[1].Removal);
+        Assert.All(result, decision =>
+        {
+            Assert.Equal(2, decision.ReferenceFaceCount);
+            Assert.Equal(2, decision.DuplicateFaces);
+            Assert.Equal(3, decision.References.Selected.Faces.Count);
+        });
+
+    }
+
+    [Fact]
+    public void GridOnlyLinesStayAndAreNotFullDuplicates()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            TraceId = 1,
+            Score = new DimLineScore(0, 0, 0, 0, 0, 0, 0),
+        };
+        var grid = Candidate("grid", 1, 0) with { Pick = new DimensionFacePick(0, 1000, 0, 1, IsGrid: true) };
+        DimensionReferenceSelection.Input[] inputs =
+            [new(line, [1], [grid]), new(line with { TraceId = 2, Score = line.Score.Value with { Weight = 1 } }, [1], [grid])];
+
+        var result = DimensionReferenceSelection.Evaluate(inputs);
+
+        Assert.All(result, decision =>
+        {
+            Assert.Null(decision.Removal);
+            Assert.Equal(0, decision.ReferenceFaceCount);
+            Assert.Equal(0, decision.DuplicateFaces);
+            Assert.Empty(decision.DuplicateWith);
+            Assert.Single(decision.References.Selected.Faces);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GridCannotMakeCoveringLinesRicher(bool extraIsGrid)
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            TraceId = 1,
+            Score = new DimLineScore(0, 0, 0, 0, 0, 0, 0),
+        };
+        var extra = Candidate("extra", 2, 3000) with { Pick = new DimensionFacePick(100, 1000, 3000, 2, IsGrid: extraIsGrid) };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(line, [1], [Candidate("a", 1, 0), Candidate("b", 1, 1000)]),
+            new(line with { TraceId = 2 }, [1, 2], [Candidate("a", 1, 0), Candidate("x", 1, 2000), extra]),
+            new(line with { TraceId = 3 }, [1, 2], [Candidate("b", 1, 1000), Candidate("y", 1, 4000), extra]),
+        ];
+
+        var result = DimensionReferenceSelection.Evaluate(inputs);
+
+        Assert.Equal(!extraIsGrid, result[0].Removal is not null);
+        Assert.Null(result[1].Removal);
+        Assert.Null(result[2].Removal);
+    }
+
     private static DimensionReferenceSelection.Face Candidate(string key, long id, double along, bool crosses = false, double thickness = 100)
     {
         var pick = new DimensionFacePick(thickness, 1000, along, id);

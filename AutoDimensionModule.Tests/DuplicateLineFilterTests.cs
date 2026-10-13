@@ -83,16 +83,12 @@ public sealed class DuplicateLineFilterTests
     }
 
     [Fact]
-    public void FullUnionRemovesAggregateRegardlessOfScore()
+    public void CoverageBySmallerLinesKeepsAggregateRegardlessOfScore()
     {
         DuplicateLineFilter.Candidate[] candidates =
             [Line(1, 100, "a", "b", "c"), Line(2, 1, "a", "b"), Line(3, 1, "b", "c")];
         var result = DuplicateLineFilter.Apply(candidates);
-        var removal = Assert.IsType<DuplicateLineFilter.Removal>(result[0].Removal);
-        Assert.False(removal.SameFaces);
-        Assert.Equal([1, 2], removal.CoveringLines);
-        Assert.Null(result[1].Removal);
-        Assert.Null(result[2].Removal);
+        Assert.All(result, decision => Assert.Null(decision.Removal));
     }
 
     [Fact]
@@ -113,14 +109,12 @@ public sealed class DuplicateLineFilterTests
     }
 
     [Fact]
-    public void CycleKeepsUnionAndDoesNotReuseRemovedSupporter()
+    public void CoverageByEqualSizeLinesKeepsAllLines()
     {
         DuplicateLineFilter.Candidate[] candidates =
             [Line(1, 1, "a", "b"), Line(2, 1, "b", "c"), Line(3, 1, "a", "c")];
         var result = DuplicateLineFilter.Apply(candidates);
-        Assert.NotNull(result[0].Removal);
-        Assert.Null(result[1].Removal);
-        Assert.Null(result[2].Removal);
+        Assert.All(result, decision => Assert.Null(decision.Removal));
         var keptFaces = new HashSet<string>();
         for (int i = 0; i < candidates.Length; i++)
         {
@@ -137,7 +131,7 @@ public sealed class DuplicateLineFilterTests
     public void PermutationsPreserveDecisionsByTraceId()
     {
         DuplicateLineFilter.Candidate[] original =
-            [Line(3, 1, "a", "c"), Line(1, 1, "a", "b"), Line(2, 1, "b", "c")];
+            [Line(3, 1, "b", "z", "t"), Line(1, 100, "a", "b"), Line(2, 1, "a", "x", "y")];
         int[][] permutations = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
         foreach (int[] permutation in permutations)
         {
@@ -219,6 +213,32 @@ public sealed class DuplicateLineFilterTests
         string[][] excluded = DuplicateLineFilter.CrossingExclusions(candidates, owners);
         Assert.Equal(["a"], excluded[0]);
         Assert.Null(result[1].Removal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CoverageRequiresEverySupporterToHaveStrictlyMoreFaces(bool smaller)
+    {
+        DuplicateLineFilter.Candidate[] candidates =
+            [Line(1, 100, "a", "b"), Line(2, 1, "a", "x", "y"),
+             smaller ? Line(3, 1, "b") : Line(3, 1, "b", "z")];
+
+        var result = DuplicateLineFilter.Apply(candidates);
+
+        Assert.Null(result[0].Removal);
+    }
+
+    [Fact]
+    public void PartialCoverageByLargerLinesKeepsUniqueFace()
+    {
+        DuplicateLineFilter.Candidate[] candidates =
+            [Line(1, 100, "a", "b", "unique"), Line(2, 1, "a", "x", "y", "z"),
+             Line(3, 1, "b", "u", "v", "w")];
+
+        var result = DuplicateLineFilter.Apply(candidates);
+
+        Assert.All(result, decision => Assert.Null(decision.Removal));
     }
 
     private static DuplicateLineFilter.Candidate Line(int traceId, double score, params string[] faces)

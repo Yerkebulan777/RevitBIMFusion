@@ -146,6 +146,21 @@ internal sealed record LabelApplyComponentResult(
 
 internal sealed record LabelViewApplyResult(bool Succeeded, bool Partial, bool AbortTransaction, int UnresolvedCount, string Message, IReadOnlyList<LabelApplyComponentResult> Components);
 
+internal readonly record struct LabelObstacle(LabelQuad Frame, string Source);
+
+internal sealed class LabelObstacles
+{
+    internal LabelObstacles(IReadOnlyList<LabelObstacle> entries)
+    {
+        Entries = [.. entries];
+        Frames = [.. Entries.Select(static obstacle => obstacle.Frame)];
+    }
+
+    internal IReadOnlyList<LabelObstacle> Entries { get; }
+
+    internal IReadOnlyList<LabelQuad> Frames { get; }
+}
+
 // Почему подпись встала именно сюда: сколько мест отклонено и чем первые.
 // Blocker −1 — препятствие (стена, колонна, закреплённый текст, размер), иначе Id уже стоящей подписи.
 // SwappedWith ≥ 0 — ряды в столбике поменяли с этой подписью (TrySwapColumn).
@@ -161,10 +176,10 @@ internal sealed class LabelTrace
 
     internal int RejectedCount => ByObstacle + ByPlaced;
 
-    internal static string DescribeObstacles(LabelQuad frame, IReadOnlyList<LabelQuad> obstacles, IReadOnlyList<string> sources) =>
-        string.Join(" / ", Enumerable.Range(0, obstacles.Count)
-            .Where(i => obstacles[i].Intersects(frame))
-            .Select(i => sources[i])
+    internal static string DescribeObstacles(LabelQuad frame, IReadOnlyList<LabelObstacle> obstacles) =>
+        string.Join(" / ", obstacles
+            .Where(obstacle => obstacle.Frame.Intersects(frame))
+            .Select(static obstacle => obstacle.Source)
             .Distinct());
 
     internal void Reject(LabelCandidate candidate, int blocker)

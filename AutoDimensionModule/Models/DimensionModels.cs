@@ -44,19 +44,19 @@ internal sealed record DimLine(
     // Номер в логе прогона. Склейка в помещение получает новый; родителей помнит DimLineJournal.
     public int TraceId { get; init; }
 
-    // Шаг 12: число общих граней и TraceId партнёров; в логе dup=N #партнёры.
+    // Шаг 11: число общих граней и TraceId партнёров; в логе dup=N #партнёры.
     internal int DuplicateFaces { get; init; }
 
     internal int ReferenceFaceCount { get; init; }
 
     internal IReadOnlyList<int> DuplicateWith { get; init; } = [];
 
-    // Stable references шага 12: грани пересекаемых элементов, которые ledger не отдаёт.
+    // Stable references шага 11: грани пересекаемых элементов, которые ledger не отдаёт.
     internal IReadOnlyList<string> CrossingFaceReferences { get; init; } = [];
 
     internal bool AllFacesDuplicated => DuplicateFaces > 0 && DuplicateFaces == ReferenceFaceCount;
 
-    // Последний счёт одной линии (DimLineScore; счёт пары DimPairScore сюда не пишется): проход пар в помещении 07, склейка 10, дотягивание 09, выбор победителя 11 после забранных Id. null — ещё не считали. В логе score=.
+    // Последний счёт одной линии (DimLineScore; счёт пары DimPairScore сюда не пишется): проход пар в помещении 07, склейка 10, дотягивание 09. null — ещё не считали. В логе score=.
     internal DimLineScore? Score { get; init; }
 
     // Мировые проекции граней на Direction, по возрастанию; обновляются вместе со счётом.
@@ -90,7 +90,7 @@ internal sealed record DimLine(
     internal IReadOnlyList<long> StrippedIds { get; init; } = [];
 
     // Принятый Id → причина для лога размера (`reach`, `corner`, `contour`, `probe`, `opposite`; пусто — «?»).
-    // Не свои: цели дотягивания, Id выбора победителя, пробник угла; у периметра — все. Порядок — порядок приёма.
+    // Не свои: цели дотягивания, Id прохода пар 07, пробник угла; у периметра — все. Порядок — порядок приёма.
     internal IReadOnlyDictionary<long, string> Adopted { get; init; } = _emptyAdopted;
 
     private static readonly IReadOnlyDictionary<long, string> _emptyAdopted = new Dictionary<long, string>();
@@ -157,7 +157,7 @@ internal sealed record DimLine(
         return this with { WallAxes = axis is double value ? [value] : [] };
     }
 
-    // Шаги 04–11 переставляются, до сдвига WallAxisGapMm = 0: склейка и выбор победителя меряют зазор заново.
+    // Шаги 04–10 переставляются, до сдвига WallAxisGapMm = 0: склейка и проход пар меряют зазор заново.
     internal DimLine WithWallAxisGap(IReadOnlyList<PlanWallAxes.Axis> walls)
         => this with
         {

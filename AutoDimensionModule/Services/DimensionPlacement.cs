@@ -35,7 +35,7 @@ internal static class DimensionPlacement
     // Candidates[i].RequestIndex == i: периметр, затем помещения.
     private sealed record Batch(IReadOnlyList<PlacementCandidate> Candidates, IReadOnlyList<DimensionPlacementRequest> Requests);
 
-    // Созданные размеры и их линии — для шага 15 Анализ.
+    // Созданные размеры и их линии — для шага 14 Анализ.
     internal static List<(DimLine Source, Dimension Dimension)> CreateDimensionsInOrder(
         View view,
         DimensionTextLayoutSession layout,

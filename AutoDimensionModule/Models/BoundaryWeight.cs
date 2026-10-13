@@ -26,7 +26,7 @@ internal static class BoundaryWeightExtensions
 
     public static double MergePerpGapMm(BoundaryWeight left, BoundaryWeight right) => (MergePerpMm(left) + MergePerpMm(right)) / 2.0;
 
-    // Вложенные и выбор победителя: разный вес — порог вдвое.
+    // Вложенные пары склейки: разный вес — порог вдвое.
     // Слияние попутных порог уже берёт по весу и этот метод не зовёт.
     public static double JoinPerpMm(double thresholdMm, BoundaryWeight left, BoundaryWeight right)
         => left == right ? thresholdMm : thresholdMm / 2.0;

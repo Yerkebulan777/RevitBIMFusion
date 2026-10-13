@@ -62,11 +62,11 @@ internal static class RoomBoundaryPipeline
         List<DimLine> roomLines = DimensionRunProfile.Time(
             "Привязка граней к линиям",
             () => RoomLineDimensionIdCollector.Attach(lines, joinSources, hosts));
-        // На выходе конвейера счёт есть у каждой линии: 12 и размеры его читают.
+        // На выходе конвейера счёт есть у каждой линии: отбор граней и размеры его читают.
         return ([.. roomLines.Select(context.EnsureScored)], [.. perimeter.Select(context.EnsureScored)]);
     }
 
-    // 09, 10 и 11 кладут периметр в тот же список.
+    // 09 и 10 кладут периметр в тот же список.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) Apply(
         DimStep step,
         List<DimLine> lines,
@@ -75,7 +75,6 @@ internal static class RoomBoundaryPipeline
         DimLineContext context)
         => step switch
         {
-            DimStep.Winner => SplitPerimeter(RoomBoundaryFilter.DropOpposite([.. lines, .. perimeter], context)),
             DimStep.CrossMerge => SplitPerimeter(RoomLineMerger.Merge([.. lines, .. perimeter], context)),
             DimStep.Extend => SplitPerimeter(RoomLineWallExtender.Extend([.. lines, .. perimeter], grids, context)),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы плана."),

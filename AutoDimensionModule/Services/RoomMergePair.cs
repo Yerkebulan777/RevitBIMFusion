@@ -112,10 +112,6 @@ internal static class RoomMergePair
             ? pair.LoserAxis().Span
             : pair.SpanAt(pair.AxisPerp);
 
-    // Вложение: длинная перекрывает короткую с допуском CollinearGapMm, |Δperp| ≤ perpMaxMm. Нормали сдвига любые.
-    internal static bool IsNestedSpan(MergeFrame pair, double perpMaxMm)
-        => pair.ParallelWithin(perpMaxMm) && pair.CoversItem(DimensionThresholds.CollinearGapMm);
-
     // Стеновые правила одни для всех склеек (06, 07, 10): стена между линиями, свои стены, пол 300 мм, ось на линии, сдвиг.
     // preferred — ось этапа (PreferredInside / PreferredPlan). Возвращает ось (сдвинута ли) или причину отказа.
     internal static (RoomLineCornerJoin.AxisSpan? Axis, bool Shifted, string Why) WallRuledAxis(
@@ -219,7 +215,7 @@ internal static class RoomMergePair
 
     // Свои стены — стены BoundaryElementId каждой линии пары. Ось не дальше OwnWallMaxMm от каждой своей параллельной стены.
     // Нормали сдвига не важны. null — стены держат.
-    // Выбор победителя зовёт то же до сравнения счёта: ось не двигается, newPerp — ось линии, которая останется, в базисе рамы.
+    // Проход пар 07 проверяет ось проигравшей до сравнения счёта: newPerp — в базисе рамы.
     internal static string? OwnWallMiss(MergeFrame pair, double newPerp, ILookup<long, PlanWallAxes.Axis> own)
         => OwnWallAxisMiss(
             WallsOf(pair.Frame, own),
