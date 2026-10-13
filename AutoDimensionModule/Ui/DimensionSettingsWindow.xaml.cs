@@ -88,7 +88,7 @@ public partial class DimensionSettingsWindow : Window
                 Shown = settings.Shown[state.Step],
             });
         }
-        AddFixed(DimStep.DupRef, DimensionsSection, settings);
+        AddFixed(DimStep.DupRef, PlanSection, settings);
         AddFixed(DimStep.Dimensions, DimensionsSection, settings);
         AddFixed(DimStep.Text, DimensionsSection, settings);
         _steps.Add(new StepRow(DimStep.Analysis, DimensionsSection) { Enabled = settings.AnalysisEnabled });

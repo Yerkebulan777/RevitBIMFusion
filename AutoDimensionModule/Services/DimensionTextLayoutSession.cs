@@ -209,7 +209,7 @@ internal sealed class DimensionTextLayoutSession(
         $"сдвиг {UnitManager.FootToMm(candidate.AlongShift):+0;-0;0}мм";
 
     private static string DescribeSlot(LabelCandidate candidate) =>
-        $"ряд{candidate.Row} шаг{candidate.Step} {(candidate.Side > 0 ? "своя" : "обратная")} {DescribeAlongShift(candidate)}";
+        $"ряд{candidate.Row} шаг{candidate.Step} {(candidate.Side > 0 ? "своя" : "обратная")} {DescribeAlongShift(candidate)}{(candidate.OutOfRoom != 0 ? " вне помещения" : string.Empty)}";
 
     private string DescribeNeighbors(int i, LabelCandidate?[] placements)
     {
