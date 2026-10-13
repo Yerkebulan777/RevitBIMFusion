@@ -6,9 +6,10 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class LabelRaisedStepTests
 {
-    // Линия и штатная рамка заняты; в ряду 1 столбы закрывают шаги ближе нужного (своя; при дальнем — и обратная).
+    // Линия и штатная рамка заняты; в ряду 1 столбы закрывают шаги ближе нужного. Обратная сторона закрыта тоже:
+    // свободный ближний шаг обратной (ближе к середине) раньше дальнего шага своей.
     [Theory]
-    [InlineData(1.8, 2.2, 6, 4, false)]
+    [InlineData(1.8, 2.2, 6, 4, true)]
     [InlineData(0.4, 3.2, 8, 5, true)]
     public void BlockedNearRaisedStepsUseTheNextFree(double postInner, double postOuter, int step, double shift, bool blockOpposite)
     {

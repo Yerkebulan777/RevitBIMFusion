@@ -97,7 +97,7 @@ internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Len
     internal double AlongPitch => LabelLayoutConfig.DefaultAlongPitch(Height);
 }
 
-internal sealed record LabelCandidate(LabelPoint Position, LabelQuad Frame, LabelPoint Origin, LabelPoint Elbow, LabelPoint End, bool HasLeader, double AlongShift, int Row, int Step = 0, int Side = 1, string TextKey = "", string CandidateKey = "", double DistanceFromDefault = 0, int AgainstPreferred = 0, int OutOfRoom = 0)
+internal sealed record LabelCandidate(LabelPoint Position, LabelQuad Frame, LabelPoint Origin, LabelPoint Elbow, LabelPoint End, bool HasLeader, double AlongShift, int Row, int Step = 0, int Side = 1, string TextKey = "", string CandidateKey = "", double DistanceFromDefault = 0, int AgainstPreferred = 0, int OutOfRoom = 0, double Reach = 0)
 {
     internal bool IsLineFallback { get; init; }
 

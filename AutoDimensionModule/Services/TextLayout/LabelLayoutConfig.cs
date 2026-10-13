@@ -55,6 +55,9 @@ internal static class LabelLayoutConfig
     internal const double ReferenceVerticalPadFactor = 0.15;
     internal const double ReferenceHeightFactor = 1 + ReferenceTopPadFactor + ReferenceVerticalPadFactor;
 
+    // Центр рамки считается в помещении, если оно ближе этого расстояния (проба по кругу).
+    internal const double RoomProbeMm = 150;
+
     internal const double GeometryTolerance = 1e-9;
     internal const double SpatialCellHeightFactor = 8;
     internal const double ApplyTolerance = 1e-4;

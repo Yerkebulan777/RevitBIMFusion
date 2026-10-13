@@ -22,6 +22,11 @@ internal sealed class DimensionTextLayoutSession(
     private readonly Dictionary<string, PendingText> _byKey = [];
     private readonly Dictionary<LabelPoint, ElementId?> _roomAtPoint = [];
     private bool? _hasRooms;
+
+    // 8 направлений пробы на RoomProbeMm.
+    private static readonly (double X, double Y)[] RoomProbes = [.. Enumerable.Range(0, 8).Select(static i =>
+        (Math.Cos(Math.PI / 4 * i), Math.Sin(Math.PI / 4 * i)))];
+
     private sealed record CreatedChain(Dimension Dimension, TextLayoutChainAxes Layout);
     private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, LabelObstacles Obstacles, LabelCandidate Snapshot)
     {
@@ -317,7 +322,7 @@ internal sealed class DimensionTextLayoutSession(
             {
                 TextOffset = metrics.TextOffset,
                 RoomAlong = roomAlong,
-                StaysInRoom = home is not null ? point => RoomAt(document, point) == home
+                StaysInRoom = home is not null ? point => NearRoom(document, point, home)
                     : HasRooms(document) ? null
                     : LayoutLabel.AnyPoint,
             };
@@ -335,6 +340,26 @@ internal sealed class DimensionTextLayoutSession(
             .WhereElementIsNotElementType()
             .OfType<SpatialElement>()
             .Any(static room => room.Area > 0);
+
+    // В помещении: центр рамки в нём или помещение ближе RoomProbeMm (проба по кругу).
+    private bool NearRoom(Document document, LabelPoint point, ElementId home)
+    {
+        if (RoomAt(document, point) == home)
+        {
+            return true;
+        }
+
+        double reach = UnitManager.MmToFoot(LabelLayoutConfig.RoomProbeMm);
+        foreach ((double x, double y) in RoomProbes)
+        {
+            if (RoomAt(document, new LabelPoint(point.X + (reach * x), point.Y + (reach * y))) == home)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private ElementId? RoomAt(Document document, LabelPoint point)
     {

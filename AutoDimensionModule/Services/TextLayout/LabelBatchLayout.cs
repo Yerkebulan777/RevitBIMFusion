@@ -177,7 +177,8 @@ internal static class LabelBatchLayout
         }
     }
 
-    // Столбик встаёт перед своими того же уровня: внутри помещения раньше, чем снаружи.
+    // Столбик встаёт перед своими того же уровня: внутри помещения раньше, чем снаружи. Свои места упорядочены по кольцу,
+    // поэтому ближнее место вне помещения может стоять раньше дальнего внутри; столбик снаружи — перед первым таким местом.
     private static IEnumerable<LabelCandidate> RoomFirst(List<LabelCandidate> column, IEnumerable<LabelCandidate> own)
     {
         foreach (LabelCandidate candidate in ColumnSide(column, outside: false))

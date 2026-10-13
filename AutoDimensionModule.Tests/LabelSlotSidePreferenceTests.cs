@@ -32,6 +32,19 @@ public sealed class LabelSlotSidePreferenceTests
         Assert.True(LabelCandidates.ComparePreference(own, opposite) < 0);
     }
 
+    // Штатный текст стоит над линией: обратный ряд 1 физически ближе к линии, но своя сторона всё равно раньше.
+    [Fact]
+    public void OwnSideBeatsOppositeWhenDefaultTextSitsOffTheLine()
+    {
+        LayoutLabel label = RowShortLabel() with { DefaultPosition = new LabelPoint(0, 0.5) };
+        var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive);
+        IReadOnlyList<LabelCandidate> slots = LabelCandidates.Build(label, role);
+
+        LabelCandidate own = slots.First(c => c.Side > 0 && c.Row == 1 && c.Step == 1 && c.AlongShift > 0);
+        LabelCandidate opposite = slots.First(c => c.Side < 0 && c.Row == 1 && c.Step == 1 && c.AlongShift > 0);
+        Assert.True(LabelCandidates.ComparePreference(own, opposite) < 0);
+    }
+
     // Дальний ряд на обратной не бьёт свой step 5 в ряду 1.
     [Fact]
     public void OwnFarStepBeatsOppositeNearStepInFartherRow()
@@ -43,6 +56,21 @@ public sealed class LabelSlotSidePreferenceTests
         LabelCandidate ownFar = slots.First(c => c.Side > 0 && c.Row == 1 && c.Step == LabelLayoutConfig.MaxAlongSteps && c.AlongShift > 0);
         LabelCandidate oppositeHigh = slots.First(c => c.Side < 0 && c.Row == LabelLayoutConfig.MaxRows && c.Step == 1 && c.AlongShift > 0);
         Assert.True(LabelCandidates.ComparePreference(ownFar, oppositeHigh) < 0);
+    }
+
+    // Близкое место чуть вне помещения лучше самого дальнего шага внутри.
+    [Fact]
+    public void NearOutsideBeatsLastStepInside()
+    {
+        LayoutLabel label = RowShortLabel() with { StaysInRoom = point => Math.Abs(point.X) > 3 };
+        var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive);
+        IReadOnlyList<LabelCandidate> slots = LabelCandidates.Build(label, role);
+
+        LabelCandidate nearOutside = slots.First(c => c.Side > 0 && c.Row == 1 && c.Step == 2 && c.AlongShift > 0);
+        LabelCandidate lastInside = slots.First(c => c.Side > 0 && c.Row == 1 && c.Step == LabelLayoutConfig.MaxAlongSteps && c.AlongShift > 0);
+        Assert.Equal(1, nearOutside.OutOfRoom);
+        Assert.Equal(0, lastInside.OutOfRoom);
+        Assert.True(LabelCandidates.ComparePreference(nearOutside, lastInside) < 0);
     }
 
     // Плотные у края вне помещения — к краю (столбик), а не от центра цепочки.

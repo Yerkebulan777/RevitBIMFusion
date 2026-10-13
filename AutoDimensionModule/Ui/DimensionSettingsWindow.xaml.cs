@@ -92,12 +92,36 @@ public partial class DimensionSettingsWindow : Window
         AddFixed(DimStep.Dimensions, DimensionsSection, settings);
         AddFixed(DimStep.Text, DimensionsSection, settings);
         _steps.Add(new StepRow(DimStep.Analysis, DimensionsSection) { Enabled = settings.AnalysisEnabled });
+        foreach (StepRow row in _steps)
+        {
+            row.PropertyChanged += Step_PropertyChanged;
+        }
+    }
+
+    private void Step_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(StepRow.DebugEnabled))
+        {
+            UpdateRoomCategoryLock();
+        }
+    }
+
+    // Как у слоёв этапов: без отладки хотя бы одного этапа галочка выключена и заблокирована.
+    private void UpdateRoomCategoryLock()
+    {
+        bool canShow = DimensionAlgorithmSettings.AnyDebug(_steps.Where(static step => step.HasLayer).Select(static step => step.DebugEnabled));
+        RoomCategoryBox.IsEnabled = canShow;
+        if (!canShow)
+        {
+            RoomCategoryBox.IsChecked = false;
+        }
     }
 
     // Общие флажки окна — не шаги: порядок шагов их не трогает.
     private void BindFlags(DimensionAlgorithmSettings settings)
     {
         RoomCategoryBox.IsChecked = settings.RoomCategoryShown;
+        UpdateRoomCategoryLock();
     }
 
     private void AddFixed(DimStep step, string section, DimensionAlgorithmSettings settings)
@@ -174,12 +198,15 @@ public partial class DimensionSettingsWindow : Window
     {
         DimStep? selected = SelectedStep?.Step;
         var flags = _steps.ToDictionary(static step => step.Step, static step => (step.Shown, step.DebugEnabled));
+        bool roomCategory = RoomCategoryBox.IsChecked == true;
         BindSteps(DimensionAlgorithmSettings.CreateDefault());
         foreach (StepRow step in _steps)
         {
             step.DebugEnabled = flags[step.Step].DebugEnabled;
             step.Shown = flags[step.Step].Shown;
         }
+
+        RoomCategoryBox.IsChecked = roomCategory && RoomCategoryBox.IsEnabled;
 
         Reselect(selected);
     }

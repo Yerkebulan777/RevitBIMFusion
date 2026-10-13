@@ -196,13 +196,14 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.True(reloaded.Shown[step]);
     }
 
-    // Категория без слоя 03: своя галочка переживает сохранение, слой 03 остаётся выключенным.
+    // Категория без слоя 03 (но с отладкой другого этапа): своя галочка переживает сохранение, слой 03 остаётся выключенным.
     [Fact]
     public void RoomCategoryAloneRoundTripsWithLayerOff()
     {
         string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
         settings.RoomCategoryShown = true;
+        settings.DebugEnabled[DimStep.Contour] = true;
 
         Assert.True(settings.TrySave(path));
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);

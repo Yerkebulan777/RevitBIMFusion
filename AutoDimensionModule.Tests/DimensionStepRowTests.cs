@@ -9,7 +9,7 @@ public sealed class DimensionStepRowTests
     [Fact]
     public void SnapshotVisibilityRequiresDebugAndClearsWhenDebugIsDisabled()
     {
-        foreach (DimStep step in Enum.GetValues<DimStep>().Where(static step => step < DimStep.Dimensions))
+        foreach (DimStep step in Enum.GetValues<DimStep>().Where(static step => step <= DimStep.Text))
         {
             var row = new StepRow(step, string.Empty);
             var notifications = new List<string?>();
@@ -57,22 +57,6 @@ public sealed class DimensionStepRowTests
         row.DebugEnabled = false;
         Assert.False(row.Shown);
         Assert.False(row.CanShow);
-    }
-
-    [Fact]
-    public void DimensionsAndTextVisibilityRemainIndependentFromDebug()
-    {
-        foreach (DimStep step in new[] { DimStep.Dimensions, DimStep.Text })
-        {
-            var row = new StepRow(step, string.Empty) { Shown = true };
-
-            Assert.True(row.CanShow);
-            Assert.True(row.Shown);
-            row.DebugEnabled = true;
-            row.DebugEnabled = false;
-            Assert.True(row.Shown);
-            Assert.True(row.CanShow);
-        }
     }
 
     [Fact]

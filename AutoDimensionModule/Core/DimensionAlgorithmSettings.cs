@@ -43,7 +43,10 @@ internal sealed class DimensionAlgorithmSettings
         .Where(static step => step != DimStep.Analysis)
         .ToDictionary(static step => step, static _ => false);
 
-    public bool AnyDebugEnabled => DebugEnabled.Values.Any(static enabled => enabled);
+    public bool AnyDebugEnabled => AnyDebug(DebugEnabled.Values);
+
+    // Одно правило для Core и окна: «Помещения» доступны, пока включена отладка хотя бы одного этапа.
+    internal static bool AnyDebug(IEnumerable<bool> stageFlags) => stageFlags.Any(static enabled => enabled);
 
     // Категория «Помещения» после прогона и при «Применить». Не связана со слоем этапа 03 (Shown[Finish]).
     public bool RoomCategoryShown { get; set; }
@@ -69,11 +72,9 @@ internal sealed class DimensionAlgorithmSettings
         Shown = shown;
     }
 
-    public static bool DefaultLayerShown(DimStep step) => step is DimStep.Dimensions or DimStep.Text;
-
     internal static bool CanShowLayer(DimStep step, bool debugEnabled)
         => step != DimStep.Analysis && !DimensionSettingsCatalog.IsJournalOnly(step)
-            && (debugEnabled || step is DimStep.Dimensions or DimStep.Text);
+            && debugEnabled;
 
     // null shown — всё видно (как DimLineJournal без Bind). Нет ключа — скрыт.
     internal static bool LayerShown(IReadOnlyDictionary<DimStep, bool>? shown, DimStep step)
@@ -163,7 +164,7 @@ internal sealed class DimensionAlgorithmSettings
         var shown = new XElement("Shown");
         foreach (KeyValuePair<DimStep, bool> pair in Shown)
         {
-            if (pair.Value == DefaultLayerShown(pair.Key))
+            if (!pair.Value)
             {
                 continue;
             }
@@ -243,10 +244,15 @@ internal sealed class DimensionAlgorithmSettings
     private static List<DimStepState> DefaultSteps() => [.. DefaultOrder().Select(static step => new DimStepState(step, Enabled: true))];
 
     private static Dictionary<DimStep, bool> DefaultShown()
-        => Enum.GetValues(typeof(DimStep)).Cast<DimStep>().ToDictionary(static step => step, DefaultLayerShown);
+        => Enum.GetValues(typeof(DimStep)).Cast<DimStep>().ToDictionary(static step => step, static _ => false);
 
     private void NormalizeVisibility()
     {
+        if (!AnyDebugEnabled)
+        {
+            RoomCategoryShown = false;
+        }
+
         foreach (DimStep step in Shown.Keys.ToArray())
         {
             bool debugEnabled = DebugEnabled.TryGetValue(step, out bool enabled) && enabled;

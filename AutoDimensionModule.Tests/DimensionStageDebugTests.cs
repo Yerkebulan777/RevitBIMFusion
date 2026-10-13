@@ -11,7 +11,7 @@ public sealed class DimensionStageDebugTests : IDisposable
     public void Dispose() => _temp.Dispose();
 
     [Fact]
-    public void DefaultsDisableDebugForEveryStageButKeepDimensionsAndTextVisible()
+    public void DefaultsDisableDebugAndHideEveryLayer()
     {
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
 
@@ -21,7 +21,7 @@ public sealed class DimensionStageDebugTests : IDisposable
         Assert.False(settings.AnyDebugEnabled);
         foreach (KeyValuePair<DimStep, bool> pair in settings.Shown)
         {
-            Assert.Equal(pair.Key is DimStep.Dimensions or DimStep.Text, pair.Value);
+            Assert.False(pair.Value);
         }
     }
 
@@ -53,6 +53,21 @@ public sealed class DimensionStageDebugTests : IDisposable
             Assert.Equal(expectedShown, loaded.Shown[step]);
             Assert.All(loaded.DebugEnabled.Where(pair => pair.Key != step), pair => Assert.False(pair.Value));
         }
+    }
+
+    // Категория «Помещения» без отладки хотя бы одного этапа не показывается.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void RoomCategoryNeedsDebug(bool debugEnabled, bool expectedShown)
+    {
+        string path = Path.Combine(_temp.Create(), "settings.xml");
+        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
+        settings.RoomCategoryShown = true;
+        settings.DebugEnabled[DimStep.Contour] = debugEnabled;
+        Assert.True(settings.TrySave(path));
+
+        Assert.Equal(expectedShown, DimensionAlgorithmSettings.Load(path).RoomCategoryShown);
     }
 
     [Fact]

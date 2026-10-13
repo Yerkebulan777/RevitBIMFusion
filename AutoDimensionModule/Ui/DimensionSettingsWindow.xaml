@@ -125,7 +125,7 @@
 
       <StackPanel Orientation="Horizontal" Margin="4,6,0,0">
         <CheckBox x:Name="RoomCategoryBox" Content="Помещения"
-                  ToolTip="Показать категорию «Помещения» после прогона. Слой «Границы помещений» — отдельная галочка этапа 03."/>
+                  ToolTip="Показать категорию «Помещения» после прогона. Доступно только при включённом режиме отладки хотя бы одного этапа. Слой «Границы помещений» — отдельная галочка этапа 03." ToolTipService.ShowOnDisabled="True"/>
       </StackPanel>
 
       <DockPanel Margin="0,6,0,0" LastChildFill="False">
