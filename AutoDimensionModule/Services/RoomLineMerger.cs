@@ -1,3 +1,4 @@
+using System.Globalization;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
@@ -325,7 +326,9 @@ internal static class RoomLineMerger
         return alternatives.Length == 0 ? string.Empty : " | alt " + string.Join(", ", alternatives);
     }
 
-    // Слева от gap — правило (стена, счёт). Справа — пара просто далеко: perp/along, факт>порог.
+    private static readonly string[] GapPrefixes = ["perp ", "along ", "par "];
+
+    // Слева от gap — правило (стена, счёт). Справа — пара просто далеко: perp/along/par, факт>порог.
     private static string MissText(List<string> misses)
     {
         if (misses.Count == 0)
@@ -339,7 +342,7 @@ internal static class RoomLineMerger
         {
             int space = miss.IndexOf(' ');
             string why = space < 0 ? string.Empty : miss.Substring(space + 1);
-            if (new[] { "perp ", "along ", "par " }.Any(prefix => why.StartsWith(prefix, StringComparison.Ordinal)))
+            if (GapPrefixes.Any(prefix => why.StartsWith(prefix, StringComparison.Ordinal)))
             {
                 gap.Add(miss);
             }
@@ -551,7 +554,7 @@ internal static class RoomLineMerger
         if (!VectorHelper.IsParallel(pair.Frame.Direction, pair.Item.Direction))
         {
             double cos = Math.Min(1, Math.Abs(pair.Frame.Direction.DotProduct(pair.Item.Direction)));
-            return Join.Miss("par " + (Math.Acos(cos) * 180 / Math.PI).ToString("0.#") + "°");
+            return Join.Miss("par " + (Math.Acos(cos) * 180 / Math.PI).ToString("0.#", CultureInfo.InvariantCulture) + "deg");
         }
 
         bool collinear = PairMiss(pair, collinear: true) is null;
