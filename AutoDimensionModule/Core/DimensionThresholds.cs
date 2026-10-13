@@ -126,7 +126,7 @@ internal static class DimensionThresholds
 
     // Ровно порог берётся. Стена в пределе важнее Grid.
     public static double ReachMinWidthMm { get; set; } = 50.0;
-    // Дальше ось Grid не берётся. Конец останавливается на оси.
+    // Grid не дальше порога: ближняя пересекающая — только Id, иначе конец на оси впереди.
     public static double ReachMaxMm { get; set; } = 3000.0;
     // Дальше стена не берётся: луч контура и дотягивание конца. За ось — ReachPastWallMm.
     public static double ReachToWallMaxMm { get; set; } = 1500.0;
