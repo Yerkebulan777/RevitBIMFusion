@@ -179,7 +179,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.RoomOffsetLargeAxisGapCorrectionMm), "Сдвиг в помещение: поправка 3-й ступени", Mm, [DimStep.Offset], "Старшая ступень её заменяет."),
         new(nameof(DimensionThresholds.RoomOffsetShortLineMm), "Сдвиг в помещение: линия короче", Mm, [DimStep.Offset], "Линия короче порога — сдвиг оси меньше на поправку. Ровно порог поправки не даёт."),
         new(nameof(DimensionThresholds.RoomOffsetShortLineCorrectionMm), "Сдвиг в помещение: поправка короткой линии", Mm, [DimStep.Offset], "Вычитается из сдвига оси, если линия короче порога."),
-        new(nameof(DimensionThresholds.WallAxisMinWidthMm), "Стены зазора до оси: толщина больше", Mm, [DimStep.Offset, DimStep.CrossMerge, DimStep.Winner], "Стены в целях отверстия и зазора до оси. Ровно порог не берётся. Витраж входит в зазор, только если виден на виде."),
+        new(nameof(DimensionThresholds.WallAxisMinWidthMm), "Мин. толщина стены зазора и сбора Id", Mm, [DimStep.Offset, DimStep.SmallRoom, DimStep.CrossMerge, DimStep.Extend, DimStep.Winner], "Для целей отверстия и зазора до оси — строго больше порога. Для пересекающих линию перпендикулярных стен в Id — не меньше порога. Витраж входит в зазор, только если виден на виде."),
         new(nameof(DimensionThresholds.AlongProbeStepMm), "Шаг проб вдоль линии", Mm, [DimStep.Finish, DimStep.Offset, DimStep.CrossMerge, DimStep.Winner, DimStep.Dimensions], "Линия делится на равные части около этой длины. Границы помещений — квадрат в середине каждой части. Зазор до оси — пробы на стыках; пока частей не больше двух — середина. Зазор для счёта — середины тех же частей. Раскладка текста — даль пробы помещения вдоль: MaxAlongProbeMultiples × порог (не ниже шага ElementSearchMm).") { Min = 10 },
 
         // 06. |Δperp| и зазор между торцами — ContourCollinearPerpMm.
@@ -208,7 +208,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.PairWallBufferMaxMm), "Полный запас за текстом", Mm, [DimStep.LongMerge, DimStep.CrossMerge], "Остаток до границы после высоты рядов текста: от этого зазора коэффициент f равен 1. Между порогами — линейно. Проверяются обе стороны размерной линии."),
 
         // 11 Extend
-        new(nameof(DimensionThresholds.ReachMinWidthMm), "Стена-цель не тоньше", Mm, [DimStep.Extend], "Ровно порог берётся. Цель на конце и пересекаемая перпендикулярная стена на отрезке линии."),
+        new(nameof(DimensionThresholds.ReachMinWidthMm), "Стена-цель не тоньше", Mm, [DimStep.Extend], "Ровно порог берётся. Цель дотягивания на конце и стены в квадрате цели."),
         new(nameof(DimensionThresholds.ReachMaxMm), "Макс. до оси Grid", Mm, [DimStep.Extend], "Дальше ось не берётся. Каждый конец дотягивается независимо. Конец останавливается на оси."),
         new(nameof(DimensionThresholds.ReachPastWallMm), "За ось стены", Mm, [DimStep.Extend], "Конец заходит за ось взятой стены на эту величину."),
 

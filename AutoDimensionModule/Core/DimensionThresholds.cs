@@ -81,7 +81,7 @@ internal static class DimensionThresholds
     public static double RoomOffsetLargeAxisGapCorrectionMm { get; set; } = 150.0;
     public static double RoomOffsetShortLineMm { get; set; } = 1000.0;
     public static double RoomOffsetShortLineCorrectionMm { get; set; } = 150.0;
-    // Стены целей отверстия и WallAxisGapMm строго толще порога.
+    // Цели отверстия и WallAxisGapMm — строго толще; пересекающие линию стены в Id (07/11) — не тоньше.
     public static double WallAxisMinWidthMm { get; set; } = 30.0;
     // Хорда отделки, зазор до оси и зазор до грани: линия делится на равные части около этой длины.
     public static double AlongProbeStepMm { get; set; } = 1000.0;

@@ -51,7 +51,8 @@ internal static class RoomLineReach
             AlongMax = line.AlongMax + Shift(max),
         };
         var hosts = new List<long>();
-        AppendCrossingWallHosts(moved.Span, targets.Walls, limits.MinHalfWidth, hosts);
+        AppendCrossingWallHosts(
+            moved.Span, targets.Walls, UnitManager.MmToFoot(DimensionThresholds.WallAxisMinWidthMm) / 2.0, hosts);
         XYZ? minPoint = Probe(min, line.AlongMin, -1);
         XYZ? maxPoint = Probe(max, line.AlongMax, +1);
         if (minPoint is not null || maxPoint is not null)

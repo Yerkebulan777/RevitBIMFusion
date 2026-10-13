@@ -405,6 +405,41 @@ public class RoomLineReachTests
         Assert.Equal([7L], hosts);
     }
 
+    [Theory]
+    [InlineData(29.9, false)]
+    [InlineData(30.0, true)]
+    [InlineData(40.0, true)]
+    [InlineData(50.0, true)]
+    public void ResolveCollectsCrossingWallsFromThirtyMillimetres(double widthMm, bool expected)
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
+        PlanWallAxes.Axis wall = VerticalAxis(5, UnitManager.MmToFoot(widthMm) / 2, hostId: 9);
+
+        (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(
+            line, new([], [wall, wall]), RoomLineReach.Limits.Current());
+        DimLine adopted = moved.WithAdopted(hosts.Select(ElementIdHelper.Create), "reach");
+
+        Assert.Equal(line.AlongMin, moved.AlongMin);
+        Assert.Equal(line.AlongMax, moved.AlongMax);
+        Assert.Equal(expected ? new[] { 9L } : [], hosts);
+        Assert.Equal(expected ? 1 : 0, adopted.BoundaryElementIds.Count);
+    }
+
+    [Theory]
+    [InlineData(30.0)]
+    [InlineData(40.0)]
+    public void ThinWallAheadStillDoesNotExtendEnds(double widthMm)
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
+        PlanWallAxes.Axis wall = VerticalAxis(12, UnitManager.MmToFoot(widthMm) / 2, hostId: 9);
+
+        (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(
+            line, new([], [wall]), RoomLineReach.Limits.Current());
+
+        Assert.Equal(line, moved);
+        Assert.Empty(hosts);
+    }
+
     [Fact]
     public void CrossingWallOnSpanIsCollected()
     {
