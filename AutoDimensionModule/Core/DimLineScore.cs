@@ -27,7 +27,7 @@ internal readonly record struct DimLineScore(
     // Изопериметрическая площадь квадрата πS/4: 2,5 м² — 0, 25 м² — 1.
     private const double MinSquareM2 = 2.5;
     private const double MaxSquareM2 = 25;
-    // Помещений нет — середина шкалы площади. Центр — 0.
+    // Помещений нет — середина шкалы площади.
     private const double NoRooms = 0.5;
     // Коллизии — стены и колонны, которые линия режет: 1 при 1 и меньше, 0 при WorstCollisions и больше.
     internal const int WorstCollisions = 10;
@@ -49,7 +49,7 @@ internal readonly record struct DimLineScore(
     // int.MaxValue — стены по лучу нет.
     internal static int GapMm(int wallGapMm) => wallGapMm == int.MaxValue ? MissingFaceGapMm : wallGapMm;
 
-    // weight — коэффициент веса (у склейки — среднее родителей). isoFtSq — средняя изопериметрическая площадь, null — помещений нет. centerShare — средний коэффициент центра, 0 если помещений нет.
+    // weight — коэффициент веса (у склейки — среднее родителей). isoFtSq — средняя изопериметрическая площадь, null — помещений нет. centerShare — средний коэффициент центра, 0,5 если помещений нет.
     // density — шаг и тесные размеры граней (DimensionReferenceDensity.Measure). lengthMm — длина линии.
     internal static DimLineScore Of(
         double weight,

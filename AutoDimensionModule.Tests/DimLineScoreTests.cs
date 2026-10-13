@@ -16,7 +16,7 @@ public class DimLineScoreTests
 
     // Граней нет: шаг ∞, тесных нет.
     private static DimLineScore Of(int wallGapMm = 500, double? isoFtSq = null, double? centerMm = null, double lengthMm = 0, int collisions = 0)
-        => DimLineScore.Of(1, wallGapMm, isoFtSq, centerMm is double mm ? DimLineScore.CenterShare(mm) : 0, DimensionReferenceDensity.Measure([]), lengthMm) with { CollisionCount = collisions };
+        => DimLineScore.Of(1, wallGapMm, isoFtSq, centerMm is double mm ? DimLineScore.CenterShare(mm) : 0.5, DimensionReferenceDensity.Measure([]), lengthMm) with { CollisionCount = collisions };
 
     // Грани с шагом stepMm от startMm, count штук.
     private static IEnumerable<double> Row(double startMm, double stepMm, int count)
@@ -24,7 +24,7 @@ public class DimLineScoreTests
 
     // Шаг и тесные — из одних граней, как у DimLine.WithScore.
     private static DimLineScore OfFaces(IEnumerable<double> alongMm, double lengthMm = 0)
-        => DimLineScore.Of(1, 500, null, 0, DimensionReferenceDensity.Measure([.. alongMm]), lengthMm);
+        => DimLineScore.Of(1, 500, null, 0.5, DimensionReferenceDensity.Measure([.. alongMm]), lengthMm);
 
     [Theory]
     [InlineData((int)BoundaryWeight.Insulation, 1)]
@@ -54,7 +54,7 @@ public class DimLineScoreTests
     [Fact]
     public void CenterIsOneUpTo500AndZeroAtFiveMetres()
     {
-        Assert.Equal(0, Of().Center);
+        Assert.Equal(0.5, Of().Center);
         Assert.Equal(1, Of(centerMm: 0).Center);
         Assert.Equal(1, Of(centerMm: 500).Center);
         Assert.Equal(0.5, Of(centerMm: 2750).Center, 9);
@@ -158,14 +158,15 @@ public class DimLineScoreTests
         Assert.Equal("4.5 (p1 r1 b0.5 s1 e1 t0 f0)", pair.ToString());
     }
 
-    // Правило пары 10: счёт склейки (линия + пара) меньше порога (MergeMinScore) — пары нет, ровно порог берётся. Нулевой порог (09) не отказывает.
+    // Каждый счёт проходит минимум 3 отдельно; затем проверяется общий порог склейки.
     [Theory]
-    [InlineData(2.99, 0, 3, "score 2.99<3 w2.99 g0 a0 c0 d0 l0 k0 p0 r0 b0 s0 e0 t0 f0")]
-    [InlineData(1.5, 1.49, 3, "score 2.99<3 w1.5 g0 a0 c0 d0 l0 k0 p1.49 r0 b0 s0 e0 t0 f0")]
-    [InlineData(0, 0, 3, "score 0<3 w0 g0 a0 c0 d0 l0 k0 p0 r0 b0 s0 e0 t0 f0")]
-    [InlineData(1.5, 1.5, 3, null)]
-    [InlineData(7.5, 0, 3, null)]
-    [InlineData(0, 0, 0, null)]
+    [InlineData(2.99, 7, 5, "line-score 2.99<3 w2.99 g0 a0 c0 d0 l0 k0")]
+    [InlineData(7, 2.99, 5, "pair-score 2.99<3 p2.99 r0 b0 s0 e0 t0 f0")]
+    [InlineData(0, 7, 0, "line-score 0<3 w0 g0 a0 c0 d0 l0 k0")]
+    [InlineData(7, 0, 0, "pair-score 0<3 p0 r0 b0 s0 e0 t0 f0")]
+    [InlineData(3, 3, 5, null)]
+    [InlineData(3, 3, 6, null)]
+    [InlineData(3, 3, 6.01, "score 6<6.01 w3 g0 a0 c0 d0 l0 k0 p3 r0 b0 s0 e0 t0 f0")]
     public void MergeScoreBelowMinimumIsRefused(double line, double pair, double minScore, string? why)
     {
         // CollisionCount: 10 — k = 0, сумма линии как раньше.
@@ -192,6 +193,13 @@ public class DimLineScoreTests
         Assert.Equal(expected, DimPairScore.BetweenShare(coverage));
 
     // Счёт коллизий доходит из WithScore в DimLine.Score: без граней, только k.
+    [Fact]
+    public void WithScoreWithoutRoomsUsesHalfCenterShare()
+    {
+        var line = new DimLine(new XYZ(1, 0, 0), new XYZ(0, 1, 0), 0, 1, 0, []);
+        Assert.Equal(0.5, line.WithScore([], collisionCount: 0).Score!.Value.Center);
+    }
+
     [Fact]
     public void WithScoreCarriesCollisionCountIntoTheScore()
     {

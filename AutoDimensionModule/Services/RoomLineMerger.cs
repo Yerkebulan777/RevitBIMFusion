@@ -53,7 +53,7 @@ internal static class RoomLineMerger
     // Равный охват — больший счёт склейки (DimLineScore склейки + DimPairScore пары). Склейка встаёт в конец очереди. Нет пары — линия остаётся, её ещё может взять другая.
     // Плотные входят в проход наравне; плотность — коэффициент d счёта (0 или 1), отдельного отказа нет.
     // pair — правила пары и оси, склейка без замеров; замеры и счёт склейки — Measure в проходе. Охват (Reach) только спрашивает pair: склейка не меряется и не считается.
-    // Счёт: общий счёт неколлинеарной пары меньше MergeMinScore — отказ (ScoreMiss). В options попадают только прошедшие.
+    // Счёт: каждый отдельно ≥ MergeComponentMinScore, сумма ≥ MergeMinScore. В options попадают только прошедшие.
     // Лог: у каждой головы — выбор и другие допустимые склейки. Отказ стены — в строке, затем каждый perp/along с номером линии.
     private static List<DimLine> Greedy(IEnumerable<DimLine> scored, double padFt, Func<DimLine, DimLine, bool, Join> pair, DimLineContext context)
     {
@@ -176,12 +176,25 @@ internal static class RoomLineMerger
             .OrderByDescending(static line => line.MeanIsoperimetricAreaFtSq() ?? 0)
             .ThenByDescending(static line => line.Score!.Value.DensityStepMm);
 
-    // Последнее правило неколлинеарной пары на 09: счёт склейки (DimLineScore склейки + DimPairScore пары)
-    // меньше minScore (MergeMinScore) — пары нет. Ровно порог берётся. Охват (Reach) счёт не перепроверяет: соседи в нём прошли правило как пара с головой, а не как склейка с ней.
+    // Каждый счёт неколлинеарной пары на 09 проходит минимум отдельно; затем сумма — minScore.
+    // Ровно порог берётся. Охват (Reach) счёт не перепроверяет: соседи прошли правило как пара с головой.
     internal static string? ScoreMiss(DimLineScore line, DimPairScore pair, double minScore)
-        => line.Total + pair.Total < minScore
+    {
+        double componentMin = DimensionThresholds.MergeComponentMinScore;
+        if (line.Total < componentMin)
+        {
+            return "line-score " + DimLineScore.Format(line.Total) + "<" + DimLineScore.Format(componentMin) + " " + line.Factors();
+        }
+
+        if (pair.Total < componentMin)
+        {
+            return "pair-score " + DimLineScore.Format(pair.Total) + "<" + DimLineScore.Format(componentMin) + " " + pair.Factors();
+        }
+
+        return line.Total + pair.Total < minScore
             ? "score " + DimLineScore.Format(line.Total + pair.Total) + "<" + DimLineScore.Format(minScore) + " " + line.Factors() + " " + pair.Factors()
             : null;
+    }
 
     // Line — склейка со счётом, Kind — её вид для лога: nest (вложение), join (продолжение), merge (слияние).
     // null — пара не склеилась, Why — первое нарушенное правило с числами в мм. Пусто — не параллельны: это не пара, в лог не идёт.

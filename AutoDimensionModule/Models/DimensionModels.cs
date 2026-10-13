@@ -246,7 +246,7 @@ internal sealed record DimLine(
             WeightShare ?? DimLineScore.WeightShare(Weight),
             ScoreGapMm,
             MeanIsoperimetricAreaFtSq(),
-            Rooms.Count == 0 ? 0 : Rooms.Average(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
+            Rooms.Count == 0 ? 0.5 : Rooms.Average(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
             DimensionReferenceDensity.Measure(alongMm),
             UnitManager.FootToWholeMm(Length)) with { CollisionCount = collisionCount };
         return this with { Score = score };
