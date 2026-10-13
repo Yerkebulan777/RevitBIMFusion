@@ -103,16 +103,6 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         return packing with { WallBuffer = wallBuffer };
     }
 
-    internal List<PlanLineDimensioner.PickedFace> Faces(DimLine line)
-        => Faces(line, RoomLineDimensionIdCollector.CollectBoundElementIds(line));
-
-    // ids — уже собранные BoundElementId (DupRef не собирает их второй раз).
-    internal List<PlanLineDimensioner.PickedFace> Faces(DimLine line, IReadOnlyList<long> ids)
-    {
-        using Line? geometry = run.ToLine(line);
-        return geometry is null ? [] : PlanLineDimensioner.CollectReferences(view, geometry, ids, cache);
-    }
-
     private LabelMetrics PackingMetrics(DimensionType type)
     {
         LabelMetrics metrics = DimensionTextMetrics.FromDimensionType(type, view.Scale);

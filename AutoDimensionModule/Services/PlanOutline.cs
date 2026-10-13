@@ -19,31 +19,12 @@ internal static class PlanOutline
         XYZ across = XYZ.BasisZ.CrossProduct(along);
         double centerX = (start.X + end.X) * 0.5;
         double centerY = (start.Y + end.Y) * 0.5;
-        XYZ center = new(centerX, centerY, cutZ);
         double halfAlongLength = (delta.GetLength() + (alongMargin * 2)) * 0.5;
         XYZ halfAlong = along * halfAlongLength;
         XYZ halfAcross = across * perpendicularMargin;
-        XYZ[] corners =
-        [
-            center + halfAlong + halfAcross,
-            center + halfAlong - halfAcross,
-            center - halfAlong + halfAcross,
-            center - halfAlong - halfAcross,
-        ];
-
-        double minX = corners[0].X;
-        double maxX = corners[0].X;
-        double minY = corners[0].Y;
-        double maxY = corners[0].Y;
-        for (int i = 1; i < corners.Length; i++)
-        {
-            minX = Math.Min(minX, corners[i].X);
-            maxX = Math.Max(maxX, corners[i].X);
-            minY = Math.Min(minY, corners[i].Y);
-            maxY = Math.Max(maxY, corners[i].Y);
-        }
-
-        return FromXy(minX, minY, maxX, maxY, cutZ);
+        double extentX = Math.Abs(halfAlong.X) + Math.Abs(halfAcross.X);
+        double extentY = Math.Abs(halfAlong.Y) + Math.Abs(halfAcross.Y);
+        return FromXy(centerX - extentX, centerY - extentY, centerX + extentX, centerY + extentY, cutZ);
     }
 
     internal static Outline FromXy(double minX, double minY, double maxX, double maxY, double cutZ)

@@ -93,12 +93,8 @@ internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Len
 
     internal static readonly Func<LabelPoint, bool> AnyPoint = static _ => true;
 
-    // Pitch — по рамке; Override > 0 — только для тестов с нештатным шагом.
-    internal double RowPitchOverride { get; init; }
-    internal double AlongPitchOverride { get; init; }
-
-    internal double RowPitch => RowPitchOverride > 0 ? RowPitchOverride : LabelLayoutConfig.DefaultRowPitch(Height);
-    internal double AlongPitch => AlongPitchOverride > 0 ? AlongPitchOverride : LabelLayoutConfig.DefaultAlongPitch(Height);
+    internal double RowPitch => LabelLayoutConfig.DefaultRowPitch(Height);
+    internal double AlongPitch => LabelLayoutConfig.DefaultAlongPitch(Height);
 }
 
 internal sealed record LabelCandidate(LabelPoint Position, LabelQuad Frame, LabelPoint Origin, LabelPoint Elbow, LabelPoint End, bool HasLeader, double AlongShift, int Row, int Step = 0, int Side = 1, string TextKey = "", string CandidateKey = "", double DistanceFromDefault = 0, int AgainstPreferred = 0, int OutOfRoom = 0)
