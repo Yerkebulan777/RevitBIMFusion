@@ -73,6 +73,24 @@ public sealed class LabelSlotSidePreferenceTests
         Assert.True(LabelCandidates.ComparePreference(nearOutside, lastInside) < 0);
     }
 
+    // Центр размера вне помещения (найдено пробой вдоль): направление важнее помещения. Центр в помещении: помещение важнее.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PreferredDirectionVersusRoom(bool segmentCenterOutsideRoom)
+    {
+        LayoutLabel label = RowShortLabel() with { StaysInRoom = point => point.X > 0, RoomAlong = segmentCenterOutsideRoom ? AlongDirection.Positive : AlongDirection.None };
+        var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Negative);
+        IReadOnlyList<LabelCandidate> slots = LabelCandidates.Build(label, role);
+
+        LabelCandidate preferredOutside = slots.First(c => !c.IsLineFallback && c.Side > 0 && c.Row == 1 && c.Step == 1 && c.AlongShift < 0);
+        LabelCandidate otherInside = slots.First(c => !c.IsLineFallback && c.Side > 0 && c.Row == 1 && c.Step == 1 && c.AlongShift > 0);
+        Assert.Equal(1, preferredOutside.OutOfRoom);
+        Assert.Equal(0, otherInside.OutOfRoom);
+        Assert.Equal(preferredOutside.Reach, otherInside.Reach);
+        Assert.Equal(segmentCenterOutsideRoom, LabelCandidates.ComparePreference(preferredOutside, otherInside) < 0);
+    }
+
     // Плотные у края вне помещения — к краю (столбик), а не от центра цепочки.
     [Fact]
     public void RoomlessDensePairAtChainStartStacksTowardTheEdge()

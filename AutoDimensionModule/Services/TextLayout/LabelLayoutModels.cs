@@ -103,6 +103,9 @@ internal sealed record LabelCandidate(LabelPoint Position, LabelQuad Frame, Labe
 
     internal bool IsPrimaryLine { get; init; }
 
+    // Центр размера вне помещения (помещение найдено пробой вдоль): направление вдоль важнее помещения.
+    internal bool DirectionOverRoom { get; init; }
+
     internal XyBox Box => Frame.Bounds;
     internal XyBox Envelope => HasLeader
         ? Box.Union(XyBox.FromCorners(Origin.X, Origin.Y, Elbow.X, Elbow.Y)).Union(XyBox.FromCorners(Elbow.X, Elbow.Y, End.X, End.Y))

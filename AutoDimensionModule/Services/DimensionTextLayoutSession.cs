@@ -286,6 +286,12 @@ internal sealed class DimensionTextLayoutSession(
         int[] order = LabelChainKeys.OrderByAlong(centers, alongPoint);
         string chainKey = LabelChainKeys.FromSource(dimension.UniqueId, alongPoint, centers, order);
         Document document = dimension.Document;
+        bool InRoom(int index)
+        {
+            XYZ at = handles[index] is { } handle ? handle.Origin : dimension.Origin;
+            return RoomAt(document, new LabelPoint(at.X, at.Y)) is not null;
+        }
+
         for (int sequence = 0; sequence < order.Length; sequence++)
         {
             int index = order[sequence];
@@ -295,7 +301,11 @@ internal sealed class DimensionTextLayoutSession(
             var segmentCenter = new LabelPoint(origin.X, origin.Y);
             ElementId? home = RoomAt(document, segmentCenter);
             AlongDirection roomAlong = AlongDirection.None;
-            if (home is null && HasRooms(document))
+            // Центры сегмента и двух его соседей по цепочке вне помещений: помещение на раскладку не влияет (ни проба вдоль, ни OutOfRoom).
+            bool roomNearby = home is not null
+                || (sequence > 0 && InRoom(order[sequence - 1]))
+                || (sequence + 1 < order.Length && InRoom(order[sequence + 1]));
+            if (home is null && roomNearby && HasRooms(document))
             {
                 (home, roomAlong) = LabelRoomAlongProbe.TryNearest(
                     segmentCenter,
