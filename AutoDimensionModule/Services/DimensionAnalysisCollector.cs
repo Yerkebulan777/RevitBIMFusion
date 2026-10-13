@@ -73,7 +73,7 @@ internal static class DimensionAnalysisCollector
                 along.X,
                 along.Y,
                 UnitManager.FootToMm(curve.Origin.DotProduct(normal)),
-                Witnesses(doc, dimension, along, normal),
+                Witnesses(doc, dimension, along, normal, source.CrossingFaceReferences),
                 labels.TryGetValue(dimension.Id, out List<LabelFact>? chainLabels) ? chainLabels : [],
                 PlanWallAxes.AxisGapMm(front, walls),
                 backGap,
@@ -104,7 +104,7 @@ internal static class DimensionAnalysisCollector
     }
 
     // Положение — по грани (или оси Grid), а не по сегментам: так видно, чья это привязка.
-    private static List<WitnessFact> Witnesses(Document doc, Dimension dimension, XYZ along, XYZ normal)
+    private static List<WitnessFact> Witnesses(Document doc, Dimension dimension, XYZ along, XYZ normal, IReadOnlyList<string> crossingReferences)
     {
         var witnesses = new List<WitnessFact>();
         foreach (Reference reference in dimension.References)
@@ -122,7 +122,9 @@ internal static class DimensionAnalysisCollector
             }
             else if (host is not null && FaceCorners(host, reference) is XYZ[] corners)
             {
-                witnesses.Add(Fact(corners, along, normal, ElementIdHelper.GetRaw(host.Id), HostOf(host, along)));
+                WitnessFact fact = Fact(corners, along, normal, ElementIdHelper.GetRaw(host.Id), HostOf(host, along));
+                string key = reference.ConvertToStableRepresentation(doc);
+                witnesses.Add(fact with { CrossesLine = crossingReferences.Contains(key) });
             }
         }
 

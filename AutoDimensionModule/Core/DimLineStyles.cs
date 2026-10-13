@@ -15,8 +15,8 @@ public static class DimLineStyles
     public const string RoomMerge = "06 DIM RoomMerge";
     public const string SmallRoom = "07 DIM SmallRoom";
     public const string Faces = "08 DIM Faces";
-    public const string CrossMerge = "09 DIM CrossMerge";
-    public const string Extend = "10 DIM Extend";
+    public const string CrossMerge = "10 DIM CrossMerge";
+    public const string Extend = "09 DIM Extend";
     public const string Winner = "11 DIM Winner";
     public const string DupRef = "12 DIM DupRef";
     public const string Text = "14 DIM Text";
@@ -31,8 +31,8 @@ public static class DimLineStyles
         RoomMerge,
         SmallRoom,
         Faces,
-        CrossMerge,
         Extend,
+        CrossMerge,
         Winner,
         DupRef,
     ];
@@ -45,12 +45,12 @@ public static class DimLineStyles
         "07 DIM Faces",
         "08 DIM LongMerge",
         "09 DIM LongMerge",
-        "10 DIM CrossMerge",
+        "09 DIM CrossMerge",
         "11 DIM Extend",
         "12 DIM Winner",
         "13 DIM DupRef",
         "15 DIM Text",
-        "09 DIM Extend",
+        "10 DIM Extend",
         "10 DIM Winner",
         "11 DIM DupRef",
         "13 DIM Text",

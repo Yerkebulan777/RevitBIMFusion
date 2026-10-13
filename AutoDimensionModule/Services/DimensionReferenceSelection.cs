@@ -9,14 +9,14 @@ internal static class DimensionReferenceSelection
     internal static Result<T> Collect<T>(DimLine line, IReadOnlyList<long> ids, Func<IReadOnlyList<long>, List<T>> collect, List<T>? primaryFaces = null)
     {
         List<T> faces = primaryFaces ?? collect(ids);
-        if (faces.Count >= 2 || !line.PerpendicularOnly || line.StrippedIds.Count == 0)
+        bool usesFallback = faces.Count < 2 && line.PerpendicularOnly && line.StrippedIds.Count > 0;
+        if (usesFallback)
         {
-            return new Result<T>(ids, faces, false);
+            // Проём на конце: грани снятой параллельной стены лучше отсутствующего размера.
+            ids = [.. ids.Union(line.StrippedIds)];
+            faces = collect(ids);
         }
 
-        // Проём на конце: грани снятой параллельной стены лучше отсутствующего размера.
-        long[] withParallel = [.. ids.Union(line.StrippedIds)];
-        List<T> fallbackFaces = collect(withParallel);
-        return new Result<T>(withParallel, fallbackFaces, true);
+        return new Result<T>(ids, faces, usesFallback);
     }
 }

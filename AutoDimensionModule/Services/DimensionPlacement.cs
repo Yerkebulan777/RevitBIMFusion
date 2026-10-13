@@ -9,9 +9,13 @@ namespace AutoDimensionModule.Services;
 
 internal readonly record struct TextLayoutChainAxes(XYZ Along, XYZ ShiftNormal);
 
+internal sealed record PreparedDimensionReferences(
+    List<PlanLineDimensioner.PickedFace> Faces,
+    Dictionary<long, string> Miss,
+    bool UsesParallelFallback);
+
 internal readonly record struct DimensionPlacementRequest(
     Line Line,
-    IReadOnlyList<long> Ids,
     DimensionType Type,
     TextLayoutChainAxes Layout,
     Line DimensionLine,
@@ -44,12 +48,12 @@ internal static class DimensionPlacement
         DimensionTextLayoutSession layout,
         IReadOnlyList<DimLine> perimeterLines,
         IReadOnlyList<DimLine> roomLines,
-        PlanLineDimensioner.GeometryCache cache,
+        IReadOnlyDictionary<int, PreparedDimensionReferences> prepared,
         PlanViewRun run)
     {
         DimLineJournal.Note(DimLineJournal.Dimensions, "miss: gone=нет элемента, level=не на GenLevel, skip=не стена и не ось, curtain=витраж, skew=ось не ||/⊥, grid=ось мимо, z=грань мимо CutZ, clip=проекция мимо отрезка, coplanar=та же плоскость, noface=нет граней, near=задавлена соседней гранью (порог NearbyParallelFaceMm), ends=оба торца, ledger=отдана другой цепочке");
         Batch batch = Build(perimeterLines, roomLines, run);
-        List<PlacementCandidate> candidates = WithOwners(layout, batch, WithReferences(view, cache, batch));
+        List<PlacementCandidate> candidates = WithOwners(view.Document, layout, batch, WithReferences(prepared, batch));
         var perimeter = new List<PlacementCandidate>();
         var horizontal = new List<PlacementCandidate>();
         var vertical = new List<PlacementCandidate>();
@@ -128,14 +132,12 @@ internal static class DimensionPlacement
         Line geometry,
         PlanViewRun run)
     {
-        IReadOnlyList<long> bound = RoomLineDimensionIdCollector.CollectBoundElementIds(line);
         XYZ direction = geometry.Direction;
         placements.Add(new PlacementCandidate(
             new XYZ(direction.X, direction.Y, 0),
             requests.Count));
         requests.Add(new DimensionPlacementRequest(
             geometry,
-            bound,
             run.TypeFor(direction),
             new TextLayoutChainAxes(direction, line.ShiftNormal),
             WithOverhang(geometry),
@@ -143,13 +145,11 @@ internal static class DimensionPlacement
     }
 
     // Один раз: и порядок размещения, и сам размер.
-    private static List<PlacementCandidate> WithReferences(View view, PlanLineDimensioner.GeometryCache cache, Batch batch)
+    private static List<PlacementCandidate> WithReferences(IReadOnlyDictionary<int, PreparedDimensionReferences> prepared, Batch batch)
         => [.. batch.Candidates.Select(candidate =>
         {
             DimensionPlacementRequest request = batch.Requests[candidate.RequestIndex];
-            var miss = new Dictionary<long, string>();
-            DimensionReferenceSelection.Result<PlanLineDimensioner.PickedFace> selected = DimensionReferenceSelection.Collect(
-                request.Source, request.Ids, ids => PlanLineDimensioner.CollectReferences(view, request.Line, ids, cache, miss));
+            PreparedDimensionReferences selected = prepared[request.Source.TraceId];
             if (selected.UsesParallelFallback)
             {
                 DimLineJournal.Note(DimLineJournal.Dimensions, "#" + request.Source.TraceId + " parallel-fallback " + selected.Faces.Count);
@@ -158,15 +158,15 @@ internal static class DimensionPlacement
             return candidate with
             {
                 Faces = selected.Faces,
-                Miss = miss,
+                Miss = selected.Miss,
             };
         })];
 
     // Общая грань — у одной цепочки (ReferenceLedger). Факты — как у шага 15 Анализ, подписи — шириной рамки раскладки.
     // Плотность — шаг плотности DimensionReferenceDensity своих граней (не отданных), как у DimLineScore.
-    private static List<PlacementCandidate> WithOwners(DimensionTextLayoutSession layout, Batch batch, List<PlacementCandidate> candidates)
+    private static List<PlacementCandidate> WithOwners(Document doc, DimensionTextLayoutSession layout, Batch batch, List<PlacementCandidate> candidates)
     {
-        ChainFact[] facts = [.. candidates.Select(candidate => Fact(layout, batch.Requests[candidate.RequestIndex], candidate))];
+        ChainFact[] facts = [.. candidates.Select(candidate => Fact(doc, layout, batch.Requests[candidate.RequestIndex], candidate))];
         LedgerOwner?[][] owners = ReferenceLedger.Assign(facts);
         return [.. candidates.Select((candidate, i) => candidate with
         {
@@ -178,12 +178,17 @@ internal static class DimensionPlacement
     }
 
     // DimensionId — RequestIndex: при равенстве уступает поздняя. Зазор спереди — WallAxisGapMm линии.
-    private static ChainFact Fact(DimensionTextLayoutSession layout, DimensionPlacementRequest request, PlacementCandidate candidate)
+    private static ChainFact Fact(Document doc, DimensionTextLayoutSession layout, DimensionPlacementRequest request, PlacementCandidate candidate)
     {
         XYZ direction = request.Line.Direction;
         XYZ along = VectorHelper.CanonicalPlanAxis(new XYZ(direction.X, direction.Y, 0));
         XYZ normal = XYZ.BasisZ.CrossProduct(along);
-        List<WitnessFact> witnesses = [.. candidate.Faces.Select(face => DimensionAnalysisCollector.Fact(face.Corners, along, normal, face.HostId, face.Host))];
+        List<WitnessFact> witnesses = [.. candidate.Faces.Select(face =>
+        {
+            WitnessFact fact = DimensionAnalysisCollector.Fact(face.Corners, along, normal, face.HostId, face.Host);
+            string key = face.Reference.ConvertToStableRepresentation(doc);
+            return fact with { CrossesLine = request.Source.CrossingFaceReferences.Contains(key) };
+        })];
         LabelMetrics glyph = layout.Glyphs(request.Type);
         List<LabelFact> labels = ReferenceLedger.Labels(
             witnesses,

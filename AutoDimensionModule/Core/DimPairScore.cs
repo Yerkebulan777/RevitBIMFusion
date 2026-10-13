@@ -3,7 +3,7 @@ using AutoDimensionModule.Models;
 namespace AutoDimensionModule.Core;
 
 // Счёт пары двух линий: сумма семи коэффициентов ∈ [0; 1] (p r b s e t f), больше — лучше.
-// Только склейка 09: пара двух линий. На DimLine не пишется.
+// Только склейка 10: пара двух линий. На DimLine не пишется.
 // Счёт склейки = DimLineScore склейки + DimPairScore пары, до 14.
 internal readonly record struct DimPairScore(
     double Proximity,

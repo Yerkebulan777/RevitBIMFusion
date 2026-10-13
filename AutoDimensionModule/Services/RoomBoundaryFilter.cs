@@ -36,7 +36,7 @@ internal static class RoomBoundaryFilter
 
     // Этап 07: проход пар, затем склейка торцами. Комната одна; > KeepIdsMax — снятие Id утеплителя.
     // ≤ MaxArea — полный проход пар (ось на проигравшем, reach, только перпендикулярные Id).
-    // MaxArea < площадь ≤ KeepIdsMax — проход пар без чистки Id. Своих стен нет до дотягивания (10). Вес липкий.
+    // MaxArea < площадь ≤ KeepIdsMax — проход пар без чистки Id. Своих стен нет до дотягивания (09). Вес липкий.
     public static List<DimLine> ApplySmallRoom(
         IReadOnlyList<DimLine> lines,
         DimLineContext context)

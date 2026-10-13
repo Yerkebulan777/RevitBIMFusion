@@ -9,7 +9,7 @@ internal readonly record struct LedgerOwner(int Chain, int Witness);
 /// Позиция грани — у одной цепочки. До NewDimension, по правилам дублей шага 15 (Docs/AutoDimension-Analysis.md#дубли-привязок).
 /// Торцы цепочки остаются у неё — габарит помещения не теряется. Периметр комнате не отдаёт: проёмы наружных стен — за ним.
 /// Иначе общая внутренняя грань уходит к цепочке, у которой она торец, затем — где тексту больше места (DimensionAnalysis.Weaker).
-/// Грань через обе линии остаётся у обеих.
+/// Грани пересекаемого элемента остаются у своей линии; грань через обе линии — у обеих.
 /// </summary>
 internal static class ReferenceLedger
 {
@@ -47,7 +47,7 @@ internal static class ReferenceLedger
             for (int k = 0; k < witnesses.Count; k++)
             {
                 WitnessFact witness = witnesses[k];
-                row[k] = IsEnd(i, witness) ? null : OwnerOf(i, neighbours, witness);
+                row[k] = witness.CrossesLine || IsEnd(i, witness) ? null : OwnerOf(i, neighbours, witness);
             }
 
             owners[i] = row;

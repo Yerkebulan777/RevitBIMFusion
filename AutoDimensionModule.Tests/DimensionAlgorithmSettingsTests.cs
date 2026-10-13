@@ -39,15 +39,15 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.DoesNotContain("LongMerge", File.ReadAllText(path));
     }
     [Fact]
-    public void DefaultOrderRunsRoomStepsThenPlanWithExtendBeforeWinner()
+    public void DefaultOrderRunsRoomStepsThenPlanWithExtendBeforeMerge()
     {
         DimStep[] steps = [.. DimensionAlgorithmSettings.CreateDefault().Steps.Select(static state => state.Step)];
 
         Assert.Equal(Array.IndexOf(steps, DimStep.RoomMerge) + 1, Array.IndexOf(steps, DimStep.SmallRoom));
         Assert.Equal(Array.IndexOf(steps, DimStep.SmallRoom) + 1, Array.IndexOf(steps, DimStep.Faces));
-        Assert.Equal(Array.IndexOf(steps, DimStep.Faces) + 1, Array.IndexOf(steps, DimStep.CrossMerge));
-        Assert.Equal(Array.IndexOf(steps, DimStep.CrossMerge) + 1, Array.IndexOf(steps, DimStep.Extend));
-        Assert.Equal(Array.IndexOf(steps, DimStep.Extend) + 1, Array.IndexOf(steps, DimStep.Winner));
+        Assert.Equal(Array.IndexOf(steps, DimStep.Faces) + 1, Array.IndexOf(steps, DimStep.Extend));
+        Assert.Equal(Array.IndexOf(steps, DimStep.Extend) + 1, Array.IndexOf(steps, DimStep.CrossMerge));
+        Assert.Equal(Array.IndexOf(steps, DimStep.CrossMerge) + 1, Array.IndexOf(steps, DimStep.Winner));
         Assert.Equal(steps.Length - 1, Array.IndexOf(steps, DimStep.Winner));
     }
 
@@ -228,7 +228,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
 
-        DimStep[] expected = [DimStep.Weight, DimStep.Offset, DimStep.RoomMerge, DimStep.SmallRoom, DimStep.Faces, DimStep.CrossMerge, DimStep.Extend, DimStep.Winner];
+        DimStep[] expected = [DimStep.Weight, DimStep.Offset, DimStep.RoomMerge, DimStep.SmallRoom, DimStep.Faces, DimStep.Extend, DimStep.CrossMerge, DimStep.Winner];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.True(loaded.Steps.Single(static state => state.Step == DimStep.Winner).Enabled);
         Assert.Equal(12.5, loaded.Values[nameof(DimensionThresholds.PerimeterOffsetMm)]);

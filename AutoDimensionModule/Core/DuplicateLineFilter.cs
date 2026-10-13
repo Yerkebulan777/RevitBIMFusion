@@ -2,9 +2,32 @@ namespace AutoDimensionModule.Core;
 
 internal static class DuplicateLineFilter
 {
-    internal readonly record struct Candidate(long[] Ids, string[] Faces, double Score, int TraceId);
+    internal readonly record struct Candidate(long[] Ids, string[] Faces, double Score, int TraceId)
+    {
+        internal string[] CrossingFaces { get; init; } = [];
+    }
     internal readonly record struct Removal(bool SameFaces, int[] CoveringLines);
-    internal readonly record struct CandidateDecision(int ReferenceFaceCount, int DuplicateCount, int[] Partners, Removal? Removal);
+    internal readonly record struct CandidateDecision(int ReferenceFaceCount, int DuplicateCount, int[] Partners, Removal? Removal)
+    {
+        internal string[] ExcludedFaces { get; init; } = [];
+    }
+
+    // Все возможные грани, включая запасные: исключение выполняется до выбора близких граней.
+    internal static string[][] CrossingExclusions(IReadOnlyList<Candidate> candidates)
+    {
+        long[][] ids = [.. candidates.Select(static candidate => candidate.Ids)];
+        string[][] faces = [.. candidates.Select(static candidate => candidate.Faces)];
+        var diagnostics = ReferenceLedger.CountSharedDuplicates(ids, faces);
+        var excluded = new string[candidates.Count][];
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            excluded[i] = [.. faces[i].Distinct().Where(face =>
+                !candidates[i].CrossingFaces.Contains(face)
+                && diagnostics.Partners[i].Any(partner => candidates[partner].CrossingFaces.Contains(face)))];
+        }
+
+        return excluded;
+    }
 
     internal static CandidateDecision[] Apply(IReadOnlyList<Candidate> candidates)
     {
@@ -24,6 +47,14 @@ internal static class DuplicateLineFilter
         }
 
         var diagnostics = ReferenceLedger.CountSharedDuplicates(ids, faces);
+        string[][] excluded = CrossingExclusions(candidates);
+        for (int i = 0; i < count; i++)
+        {
+            faceSets[i].ExceptWith(excluded[i]);
+            // Пересекаемые элементы остаются у каждой пересекающей линии, даже при полном дубле.
+            protectedTies[i] = candidates[i].CrossingFaces.Any(faceSets[i].Contains);
+        }
+
         var indices = Enumerable.Range(0, count);
         var scorePriority = indices.OrderByDescending(i => candidates[i].Score).ThenBy(i => candidates[i].TraceId);
         int[] scoreOrder = [.. scorePriority.ThenBy(i => i)];
@@ -41,7 +72,7 @@ internal static class DuplicateLineFilter
                     continue;
                 }
 
-                if (candidates[i].Score > candidates[partner].Score)
+                if (!protectedTies[partner] && candidates[i].Score > candidates[partner].Score)
                 {
                     removals[partner] = new Removal(true, [i]);
                 }
@@ -71,7 +102,10 @@ internal static class DuplicateLineFilter
         var decisions = new CandidateDecision[count];
         for (int i = 0; i < count; i++)
         {
-            decisions[i] = new CandidateDecision(faceSets[i].Count, diagnostics.Counts[i], diagnostics.Partners[i], removals[i]);
+            decisions[i] = new CandidateDecision(faces[i].Length, diagnostics.Counts[i], diagnostics.Partners[i], removals[i])
+            {
+                ExcludedFaces = excluded[i],
+            };
         }
 
         return decisions;

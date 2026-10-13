@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- AutoDIM: «Дотягивание концов» теперь **09** (сразу после «Граней стен»), «Комбинированная склейка» — **10**; слои `09 DIM Extend` и `10 DIM CrossMerge`. Дотягивание тянет и линии периметра.
 - AutoDIM **`DimLineScore`**: коэффициент `o` (свои стены) удалён — счёт линии теперь `w g a c d l k`, до 7; счёт склейки — до 14. Расстояние до своих стен продолжает держать жёсткое правило `wall-axis` (`OwnWallMaxMm`): из счёта убран только мягкий балл, дублировавший запас до стены. `MergeMinScore` не менялся (5). Читают 07, 09, 10, 11, 12 и анализ. Details: [`Docs/AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md#счёт-dimlinescore).
 - AutoDIM **запас до стены `f`**: свои стены склейки (свои и принятые Id) исключены из запасной границы (ящики стен по осям и полутолщине, когда у линии нет сохранённых контуров): линия стоит на них, и их ящик спереди на полутолщине давал ложный `f = 0`. Описание `PairWallBufferMaxMm` исправлено: проверяется только сторона сдвига в полосах текста, а не обе стороны. Details: [`Docs/AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md#счёт-dimlinescore).
 

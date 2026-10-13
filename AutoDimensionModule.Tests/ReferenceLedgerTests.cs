@@ -58,6 +58,19 @@ public class ReferenceLedgerTests
     }
 
     [Fact]
+    public void CrossingElementFacesAreNotGivenAwayByTextDensity()
+    {
+        WitnessFact first = Jamb(200) with { CrossesLine = true };
+        WitnessFact second = Jamb(400) with { CrossesLine = true };
+        ChainFact corridor = Horizontal(0, -500, Cross(0, -3000, -100, 1), first, second, Cross(625, -3000, -100, 2));
+        ChainFact room = Horizontal(1, 500, Cross(-1000, 100, 3000, 3), first, second, Cross(3000, 100, 3000, 4));
+
+        LedgerOwner?[][] owners = ReferenceLedger.Assign([corridor, room]);
+
+        Assert.All(owners.SelectMany(static chain => chain), static owner => Assert.Null(owner));
+    }
+
+    [Fact]
     public void LabelsTakeWidthFromDigitsOfSegmentValue()
     {
         List<LabelFact> labels = ReferenceLedger.Labels([Jamb(12400), Jamb(0), Jamb(625), Jamb(625)], Width, 250);

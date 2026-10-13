@@ -166,6 +166,26 @@ internal sealed class PlanHostSnapshot : IDisposable
         return count;
     }
 
+    // Конечный отрезок на CutZ пересекает тело, как в счёте коллизий; касание до CornerJoinMm не считается.
+    internal HashSet<long> CrossingIds(Line segment)
+    {
+        var ids = new HashSet<long>();
+        double minOverlap = UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
+        using var options = new SolidCurveIntersectionOptions { ResultType = SolidCurveIntersectionMode.CurveSegmentsInside };
+        XYZ start = segment.GetEndPoint(0);
+        XYZ end = segment.GetEndPoint(1);
+        XyBox area = XyBox.FromUnordered(start.X, start.Y, end.X, end.Y);
+        _index.Visit(area, index =>
+        {
+            if (Crosses(index, segment, options, minOverlap))
+            {
+                ids.Add(ElementIdHelper.GetRaw(Hosts[index].Id));
+            }
+        });
+
+        return ids;
+    }
+
     // Отрезок внутри тел хоста дольше minOverlap. Тела — по очереди; как только набралось, дальше не считаем.
     // Битое тело пропускается (InternalException геометрии), а не роняет скоринг.
     private bool Crosses(int index, Line segment, SolidCurveIntersectionOptions options, double minOverlap)

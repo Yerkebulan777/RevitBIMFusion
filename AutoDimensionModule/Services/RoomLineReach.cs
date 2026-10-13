@@ -6,7 +6,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Куда дотягивание (10) тянет концы линии и какие стены берёт в Id. Чистая геометрия: отдельно от сбора осей.
+// Куда дотягивание (09) тянет концы линии и какие стены берёт в Id. Чистая геометрия: отдельно от сбора осей.
 // До оси строго перпендикулярной цели. Стена в пределе важнее Grid; ровно порог берётся.
 // Концы дотягиваются независимо. Квадрат ElementId — на оси цели, не на конце.
 internal static class RoomLineReach
@@ -19,7 +19,8 @@ internal static class RoomLineReach
             : [];
 
     internal static bool Reaches(DimLine line)
-        => line.Weight is BoundaryWeight.RoomHole
+        => line.IsPerimeter
+            || line.Weight is BoundaryWeight.RoomHole
             or BoundaryWeight.Insulation
             or BoundaryWeight.Brickwork
             or BoundaryWeight.Auxiliary;

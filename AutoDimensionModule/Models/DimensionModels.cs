@@ -51,9 +51,12 @@ internal sealed record DimLine(
 
     internal IReadOnlyList<int> DuplicateWith { get; init; } = [];
 
+    // Stable references шага 12: грани пересекаемых элементов, которые ledger не отдаёт.
+    internal IReadOnlyList<string> CrossingFaceReferences { get; init; } = [];
+
     internal bool AllFacesDuplicated => DuplicateFaces > 0 && DuplicateFaces == ReferenceFaceCount;
 
-    // Последний счёт одной линии (DimLineScore; счёт пары DimPairScore сюда не пишется): проход пар в помещении 07, склейка 09, дотягивание 10, выбор победителя 11 после забранных Id. null — ещё не считали. В логе score=.
+    // Последний счёт одной линии (DimLineScore; счёт пары DimPairScore сюда не пишется): проход пар в помещении 07, склейка 10, дотягивание 09, выбор победителя 11 после забранных Id. null — ещё не считали. В логе score=.
     internal DimLineScore? Score { get; init; }
 
     // Мировые проекции граней на Direction, по возрастанию; обновляются вместе со счётом.
@@ -142,7 +145,7 @@ internal sealed record DimLine(
     // Скалярное произведение < 0. Ноль и совпадение — не пара.
     internal bool ShiftOpposes(DimLine other) => ShiftNormal.DotProduct(other.ShiftNormal) < 0;
 
-    // Один раз. Дальше отступ периметра и склейка 09 читают числа, список стен не обходят.
+    // Один раз. Дальше отступ периметра и склейка 10 читают числа, список стен не обходят.
     internal DimLine WithWallAxis(IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         if (WallAxes is not null)

@@ -157,6 +157,66 @@ public sealed class DuplicateLineFilterTests
         }
     }
 
+    [Fact]
+    public void SharedFaceStaysOnlyWithCrossingLineRegardlessOfScore()
+    {
+        DuplicateLineFilter.Candidate[] candidates =
+            [Line(1, 100, "a", "b"), Line(2, 1, "a", "c") with { CrossingFaces = ["a"] }];
+
+        var result = DuplicateLineFilter.Apply(candidates);
+
+        Assert.Equal(["a"], result[0].ExcludedFaces);
+        Assert.Empty(result[1].ExcludedFaces);
+        Assert.All(result, decision => Assert.Null(decision.Removal));
+        Assert.Equal(2, result[0].ReferenceFaceCount);
+        Assert.Equal(1, result[0].DuplicateCount);
+    }
+
+    [Fact]
+    public void AllCrossingLinesKeepSharedFacesDespiteDifferentScoresAndUnionCoverage()
+    {
+        DuplicateLineFilter.Candidate[] candidates =
+            [Line(1, 100, "a", "b") with { CrossingFaces = ["a", "b"] },
+             Line(2, 1, "a", "b") with { CrossingFaces = ["a", "b"] },
+             Line(3, 1, "a") with { CrossingFaces = ["a"] },
+             Line(4, 1, "b") with { CrossingFaces = ["b"] },
+             Line(5, 200, "a", "b")];
+
+        var result = DuplicateLineFilter.Apply(candidates);
+
+        Assert.All(result.Take(4), decision =>
+        {
+            Assert.Empty(decision.ExcludedFaces);
+            Assert.Null(decision.Removal);
+        });
+        Assert.Equal(["a", "b"], result[4].ExcludedFaces.OrderBy(face => face));
+    }
+
+    [Fact]
+    public void CrossingUnrelatedFaceDoesNotSuppressSharedFaceOrUniqueReferences()
+    {
+        DuplicateLineFilter.Candidate[] candidates =
+            [Line(1, 1, "a", "unique") with { CrossingFaces = ["unique"] },
+             Line(2, 2, "a", "b") with { CrossingFaces = ["b"] },
+             new DuplicateLineFilter.Candidate([2], ["unique"], 3, 3) { CrossingFaces = ["unique"] }];
+
+        var result = DuplicateLineFilter.Apply(candidates);
+
+        Assert.All(result, decision => Assert.Empty(decision.ExcludedFaces));
+    }
+
+    [Fact]
+    public void NonCrossingHigherScoreCannotDeleteCrossingOwnerAfterFiltering()
+    {
+        DuplicateLineFilter.Candidate[] candidates =
+            [Line(1, 100, "a", "b", "c"), Line(2, 1, "a", "b") with { CrossingFaces = ["a"] }];
+
+        var result = DuplicateLineFilter.Apply(candidates);
+
+        Assert.Equal(["a"], result[0].ExcludedFaces);
+        Assert.Null(result[1].Removal);
+    }
+
     private static DuplicateLineFilter.Candidate Line(int traceId, double score, params string[] faces)
     {
         return new DuplicateLineFilter.Candidate([1], faces, score, traceId);

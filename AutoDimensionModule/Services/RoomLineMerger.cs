@@ -35,7 +35,7 @@ internal static class RoomLineMerger
         return localMerged;
     }
 
-    // 09: коллинеарные и более широкие пары в одной очереди. Invisible в проход не входит.
+    // 10: коллинеарные и более широкие пары в одной очереди. Invisible в проход не входит.
     public static List<DimLine> Merge(IReadOnlyList<DimLine> rawLines, DimLineContext context)
     {
         (List<DimLine> visible, List<DimLine> invisible) = SeparateInvisible(rawLines);
@@ -176,7 +176,7 @@ internal static class RoomLineMerger
             .OrderByDescending(static line => line.MeanIsoperimetricAreaFtSq() ?? 0)
             .ThenByDescending(static line => line.Score!.Value.DensityStepMm);
 
-    // Каждый счёт неколлинеарной пары на 09 проходит минимум отдельно; затем сумма — minScore.
+    // Каждый счёт неколлинеарной пары на 10 проходит минимум отдельно; затем сумма — minScore.
     // Ровно порог берётся. Охват (Reach) счёт не перепроверяет: соседи прошли правило как пара с головой.
     internal static string? ScoreMiss(DimLineScore line, DimPairScore pair, double minScore)
     {
@@ -516,7 +516,7 @@ internal static class RoomLineMerger
             return null;
         }
 
-        // Ось этапа и стеновые правила — RoomMergePair (те же, что у 09).
+        // Ось этапа и стеновые правила — RoomMergePair (те же, что у 10).
         RoomLineCornerJoin.AxisSpan preferred = RoomMergePair.PreferredInside(pair);
         (RoomLineCornerJoin.AxisSpan? walled, _, _) = RoomMergePair.WallRuledAxis(
             pair, preferred, walls, context.Own, allowShift: true);

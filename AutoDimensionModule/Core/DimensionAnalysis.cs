@@ -14,6 +14,8 @@ internal enum WitnessHost
 // Грань-свидетель в базисе цепочки, мм. Along — положение вдоль; PerpMin..PerpMax — протяжённость грани поперёк.
 internal readonly record struct WitnessFact(double AlongMm, double PerpMinMm, double PerpMaxMm, long HostId, WitnessHost Host)
 {
+    internal bool CrossesLine { get; init; }
+
     internal bool Spans(double perpMm)
         => PerpMinMm - DimensionThresholds.CornerJoinMm <= perpMm && perpMm <= PerpMaxMm + DimensionThresholds.CornerJoinMm;
 }
@@ -269,7 +271,7 @@ internal static class DimensionAnalysis
         foreach (WitnessFact witness in chain.Witnesses)
         {
             bool sharedWitness = HasWitness(other, witness.AlongMm, witness.HostId);
-            if (IsEnd(chain, witness) || (sharedWitness && CrossesBoth(witness, chain, other)))
+            if (witness.CrossesLine || IsEnd(chain, witness) || (sharedWitness && CrossesBoth(witness, chain, other)))
             {
                 continue;
             }

@@ -138,6 +138,88 @@ public sealed class DimensionReferenceSelectionTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExcludedDuplicateFacesCannotReturnThroughPrimaryOrFallbackCollection(bool fallback)
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 1, 0, [])
+        {
+            PerpendicularOnly = fallback,
+            StrippedIds = [2],
+        };
+        Face[] faces = [new("shared", 1, 0), new("unique", 1, 1000)];
+        int calls = 0;
+        List<string> Collect(IReadOnlyList<long> ids)
+        {
+            calls++;
+            return Select(faces, ids, ["shared"]);
+        }
+
+        var selected = DimensionReferenceSelection.Collect(line, [1], Collect);
+
+        Assert.Equal(["unique"], selected.Faces);
+        Assert.Equal(fallback, selected.UsesParallelFallback);
+        Assert.Equal(fallback ? 2 : 1, calls);
+    }
+
+    [Fact]
+    public void ExcludingSharedPrimaryFaceAllowsFallbackToRecoverSecondUniqueReference()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 1, 0, [])
+        {
+            PerpendicularOnly = true,
+            StrippedIds = [2],
+        };
+        Face[] faces = [new("shared", 1, 0), new("unique", 1, 1000), new("fallback-unique", 2, 2000)];
+        List<string> Collect(IReadOnlyList<long> ids)
+            => Select(faces, ids, ["shared"]);
+
+        var selected = DimensionReferenceSelection.Collect(line, [1], Collect);
+
+        Assert.True(selected.UsesParallelFallback);
+        Assert.Equal(["unique", "fallback-unique"], selected.Faces);
+        Assert.Equal([1, 2], selected.Ids);
+    }
+
+    [Fact]
+    public void FallbackUsesCrossingExclusionsAndProtectionOfAllCollectedFaces()
+    {
+        Face[] faces = [new("x", 1, 0), new("u", 2, 1000), new("y", 3, 2000), new("z", 4, 3000)];
+        DuplicateLineFilter.Candidate[] raw =
+        [
+            new([1, 2, 3, 4], ["x", "u", "y", "z"], 1, 1) { CrossingFaces = ["z"] },
+            new([1, 5], ["x", "b"], 1, 2) { CrossingFaces = ["x"] },
+            new([3, 6], ["y", "c"], 1, 3) { CrossingFaces = ["y"] },
+        ];
+        string[][] excluded = DuplicateLineFilter.CrossingExclusions(raw);
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            PerpendicularOnly = true,
+            StrippedIds = [3, 4],
+        };
+        List<string> Collect(IReadOnlyList<long> ids) => Select(faces, ids, excluded[0]);
+
+        var selected = DimensionReferenceSelection.Collect(line, [1, 2], Collect);
+        string[] crossing = [.. selected.Faces.Where(raw[0].CrossingFaces.Contains)];
+
+        Assert.Equal(["x", "y"], excluded[0]);
+        Assert.True(selected.UsesParallelFallback);
+        Assert.Equal(["u", "z"], selected.Faces);
+        Assert.Equal(["z"], crossing);
+    }
+
+    private readonly record struct Face(string Key, long Id, double Along);
+
+    private static List<string> Select(Face[] faces, IReadOnlyList<long> ids, IReadOnlyList<string> excluded)
+    {
+        Face[] requested = [.. faces.Where(face => ids.Contains(face.Id))];
+        DimensionFacePick[] picks = [.. requested.Select(static face => new DimensionFacePick(100, 1000, face.Along, face.Id))];
+        bool[] mask = [.. requested.Select(face => excluded.Contains(face.Key))];
+        IReadOnlyList<int> kept = DimensionFacePick.Select(picks, 30, excluded: mask);
+        return [.. kept.Select(index => requested[index].Key)];
+    }
+
     [Fact]
     public void SuppliedEmptyFacesWithoutFallbackStayEmptyWithoutCollection()
     {

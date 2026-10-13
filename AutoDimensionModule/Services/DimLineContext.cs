@@ -19,7 +19,7 @@ internal sealed class DimLineContext(
 
     internal DimensionReferenceCounter References { get; } = references;
 
-    // Номера новых линий: хорды отделки и склейки 06–09.
+    // Номера новых линий: хорды отделки и склейки 06, 07, 10.
     internal TraceIds TraceIds { get; } = traceIds;
 
     internal IReadOnlyList<PlanWallAxes.Axis> WallAxes { get; } = wallAxes;

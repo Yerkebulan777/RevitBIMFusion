@@ -34,6 +34,8 @@ internal static class PlanLineDimensioner
     // Грань, ушедшая в размер: углы — для фактов цепочки (Grid — концы оси), HostId — как у DimensionFacePick.
     internal readonly record struct PickedFace(Reference Reference, XYZ[] Corners, long HostId, WitnessHost Host);
 
+    internal readonly record struct FaceCandidate(PickedFace Face, DimensionFacePick Pick, long RawId);
+
     // cutZ — секущая вида: грани стен, которые её не пересекают, в размер не идут.
     internal sealed class GeometryCache(double cutZ) : IDisposable
     {
@@ -119,13 +121,21 @@ internal static class PlanLineDimensioner
         GeometryCache cache,
         Dictionary<long, string>? miss = null)
     {
+        List<FaceCandidate> candidates = CollectCandidates(view, line, elementIds, cache, miss);
+        return SelectReferences(candidates, miss);
+    }
+
+    // Без конкуренции близких граней: шаг 12 сначала снимает общие грани непересекающих линий.
+    internal static List<FaceCandidate> CollectCandidates(
+        View view, Line line, IReadOnlyList<long> elementIds, GeometryCache cache, Dictionary<long, string>? miss = null)
+    {
         if (elementIds is null || elementIds.Count == 0)
         {
             return [];
         }
 
         var faces = new List<(PickedFace Face, DimensionFacePick Pick)>();
-        var rawOfFace = miss is null ? null : new List<long>();
+        var candidates = new List<FaceCandidate>();
 
         foreach (long rawId in elementIds)
         {
@@ -143,29 +153,36 @@ internal static class PlanLineDimensioner
                     miss[rawId] = skip;
                 }
             }
-            else if (rawOfFace is not null)
+            else
             {
-                while (rawOfFace.Count < faces.Count)
+                for (int index = before; index < faces.Count; index++)
                 {
-                    rawOfFace.Add(rawId);
+                    candidates.Add(new FaceCandidate(faces[index].Face, faces[index].Pick, rawId));
                 }
             }
         }
 
-        IReadOnlyList<DimensionFacePick> picks = [.. faces.Select(item => item.Pick)];
-        string?[]? dropped = miss is null ? null : new string?[faces.Count];
-        IReadOnlyList<int> kept = DimensionFacePick.Select(picks, DimensionThresholds.NearbyParallelFaceMm, dropped);
-        if (miss is not null && rawOfFace is not null)
+        return candidates;
+    }
+
+    internal static List<PickedFace> SelectReferences(
+        IReadOnlyList<FaceCandidate> candidates, Dictionary<long, string>? miss = null, bool[]? excluded = null)
+    {
+        IReadOnlyList<DimensionFacePick> picks = [.. candidates.Select(item => item.Pick)];
+        string?[]? dropped = miss is null ? null : new string?[candidates.Count];
+        IReadOnlyList<int> kept = DimensionFacePick.Select(picks, DimensionThresholds.NearbyParallelFaceMm, dropped, excluded);
+        if (miss is not null)
         {
             var keptHosts = new HashSet<long>();
             foreach (int index in kept)
             {
-                _ = keptHosts.Add(rawOfFace[index]);
+                _ = keptHosts.Add(candidates[index].RawId);
+                _ = miss.Remove(candidates[index].RawId);
             }
 
-            for (int index = 0; index < rawOfFace.Count; index++)
+            for (int index = 0; index < candidates.Count; index++)
             {
-                long rawId = rawOfFace[index];
+                long rawId = candidates[index].RawId;
                 if (keptHosts.Contains(rawId))
                 {
                     continue;
@@ -179,7 +196,7 @@ internal static class PlanLineDimensioner
             }
         }
 
-        return [.. kept.Select(index => faces[index].Face)];
+        return [.. kept.Select(index => candidates[index].Face)];
     }
 
     private static string? Witness(

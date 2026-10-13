@@ -38,4 +38,23 @@ public class DimensionFacePickTests
         Assert.Equal("ends", dropped[0]);
         Assert.Equal("ends", dropped[1]);
     }
+
+    [Fact]
+    public void ExcludedThinFaceCannotSuppressUsableNeighbour()
+    {
+        DimensionFacePick[] faces =
+        [
+            new(100, 1000, 0, HostId: 1),
+            new(200, 1000, 10, HostId: 2),
+            new(200, 1000, 1000, HostId: 3),
+        ];
+        var dropped = new string?[faces.Length];
+
+        IReadOnlyList<int> kept = DimensionFacePick.Select(faces, 30, dropped, excluded: [true, false, false]);
+
+        Assert.Equal([1, 2], kept);
+        Assert.Equal("crossing", dropped[0]);
+        Assert.Null(dropped[1]);
+        Assert.Null(dropped[2]);
+    }
 }

@@ -10,14 +10,28 @@ internal readonly record struct DimensionFacePick(
     bool IsGrid = false)
 {
     // dropped[i] — почему грань i снята: near (близкая параллельная) или ends (оба торца). null — осталась.
-    internal static IReadOnlyList<int> Select(IReadOnlyList<DimensionFacePick> faces, double maxGap, string?[]? dropped = null)
+    internal static IReadOnlyList<int> Select(IReadOnlyList<DimensionFacePick> faces, double maxGap, string?[]? dropped = null, bool[]? excluded = null)
     {
         if (faces.Count == 0)
         {
             return [];
         }
 
-        List<int> order = [.. Enumerable.Range(0, faces.Count)];
+        var order = new List<int>(faces.Count);
+        for (int index = 0; index < faces.Count; index++)
+        {
+            if (excluded?[index] == true)
+            {
+                if (dropped is not null)
+                {
+                    dropped[index] = "crossing";
+                }
+            }
+            else
+            {
+                order.Add(index);
+            }
+        }
         order.Sort((left, right) =>
         {
             int along = faces[left].Along.CompareTo(faces[right].Along);

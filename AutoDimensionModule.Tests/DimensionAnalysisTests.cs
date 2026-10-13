@@ -75,6 +75,19 @@ public class DimensionAnalysisTests
     }
 
     [Fact]
+    public void ElementCrossingLineKeepsFacesOutsideTheirProjectedExtent()
+    {
+        ChainFact[] chains = [.. OpeningPair().Select(chain => chain with
+        {
+            Witnesses = [.. chain.Witnesses.Select(witness => witness with { CrossesLine = true })],
+        })];
+
+        List<ChainVerdict> verdicts = DimensionAnalysis.Analyze(chains);
+
+        Assert.All(verdicts, verdict => Assert.Empty(verdict.Duplicates));
+    }
+
+    [Fact]
     public void SubsetChainKeepsItsOverallAndPartnerYieldsThoseFaces()
     {
         // Торцы — габарит помещения, не дубль. Их же внутри другой цепочки уступает она, даже если свободнее.
