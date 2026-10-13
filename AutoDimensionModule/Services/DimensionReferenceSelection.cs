@@ -11,6 +11,35 @@ internal static class DimensionReferenceSelection
     internal sealed record Input(DimLine Line, IReadOnlyList<long> BoundIds, Face[] Faces);
     internal sealed record Decision(Result<int> Original, Result<int> Selected, string[] CrossingFaces, string[] ExcludedFaces, string?[] Dropped);
 
+    internal sealed record LineDecision(Decision References, DuplicateLineFilter.Removal? Removal, int ReferenceFaceCount, int DuplicateFaces, int[] DuplicateWith);
+
+    // Удаление читает выбранные грани, диагностика — исходный снимок до исключений.
+    internal static LineDecision[] Evaluate(IReadOnlyList<Input> inputs)
+    {
+        Decision[] references = Prepare(inputs);
+        var candidates = new DuplicateLineFilter.Candidate[inputs.Count];
+        var originalIds = new long[inputs.Count][];
+        var originalFaces = new string[inputs.Count][];
+        for (int i = 0; i < inputs.Count; i++)
+        {
+            Input input = inputs[i];
+            Decision reference = references[i];
+            string[] faces = [.. reference.Selected.Faces.Select(index => input.Faces[index].Key).Distinct()];
+            candidates[i] = new DuplicateLineFilter.Candidate([.. reference.Selected.Ids], faces, input.Line.Score!.Value.Total, input.Line.TraceId)
+            {
+                CrossingFaces = reference.CrossingFaces,
+            };
+            originalIds[i] = [.. reference.Original.Ids];
+            originalFaces[i] = [.. reference.Original.Faces.Select(index => input.Faces[index].Key).Distinct()];
+        }
+
+        DuplicateLineFilter.CandidateDecision[] decisions = DuplicateLineFilter.Apply(candidates);
+        var diagnostics = ReferenceLedger.CountSharedDuplicates(originalIds, originalFaces);
+        return [.. Enumerable.Range(0, inputs.Count).Select(i => new LineDecision(
+            references[i], decisions[i].Removal, originalFaces[i].Length, diagnostics.Counts[i],
+            [.. diagnostics.Partners[i].Select(index => inputs[index].Line.TraceId).OrderBy(static id => id)]))];
+    }
+
     internal static Decision[] Prepare(IReadOnlyList<Input> inputs)
     {
         int count = inputs.Count;

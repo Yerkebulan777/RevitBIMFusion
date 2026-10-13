@@ -13,6 +13,60 @@ internal readonly record struct LedgerOwner(int Chain, int Witness);
 /// </summary>
 internal static class ReferenceLedger
 {
+    // Один цикл размещения: назначение ещё не означает, что грань встала у владельца.
+    internal sealed class Placement
+    {
+        private readonly bool[]?[] _landed;
+        private readonly bool[] _owns;
+
+        internal LedgerOwner?[][] Owners { get; }
+
+        internal int[] Order { get; }
+
+        internal Placement(IReadOnlyList<ChainFact> chains)
+        {
+            Owners = Assign(chains);
+            _landed = new bool[]?[chains.Count];
+            _owns = new bool[chains.Count];
+            var gives = new bool[chains.Count];
+            var density = new double[chains.Count];
+            for (int i = 0; i < chains.Count; i++)
+            {
+                foreach (LedgerOwner? owner in Owners[i])
+                {
+                    if (owner is LedgerOwner found)
+                    {
+                        gives[i] = true;
+                        _owns[found.Chain] = true;
+                    }
+                }
+
+                density[i] = DimensionReferenceDensity.Measure(
+                    [.. chains[i].Witnesses.Where((_, k) => Owners[i][k] is null).Select(static witness => witness.AlongMm)]).StepMm;
+            }
+
+            Order = [.. Enumerable.Range(0, chains.Count)
+                .OrderBy(i => chains[i].IsPerimeter ? 0 : Math.Abs(chains[i].Dx) >= Math.Abs(chains[i].Dy) ? 1 : 2)
+                .ThenBy(i => gives[i]).ThenBy(i => density[i]).ThenBy(static i => i)];
+        }
+
+        internal bool IsOwner(int chain) => _owns[chain];
+
+        // Без подтверждения владельца грань остаётся: дубль лучше потери.
+        internal bool[] Keep(int chain)
+            => [.. Owners[chain].Select(owner => owner is not LedgerOwner found || _landed[found.Chain]?[found.Witness] != true)];
+
+        internal void Confirm(int chain, bool[] landed)
+        {
+            if (landed.Length != Owners[chain].Length)
+            {
+                throw new ArgumentException("Число подтверждений не совпадает с числом граней цепочки.", nameof(landed));
+            }
+
+            _landed[chain] = (bool[])landed.Clone();
+        }
+    }
+
     // owners[i][k] — кому цепочка i отдаёт грань k; null — оставляет.
     internal static LedgerOwner?[][] Assign(IReadOnlyList<ChainFact> chains)
     {

@@ -24,16 +24,12 @@ internal readonly record struct DimensionPlacementRequest(
 // Create только TryCreateDimension. Транзакция, политика и раскладка — у координатора.
 internal static class DimensionPlacement
 {
-    private sealed record PlacementCandidate(XYZ Direction, int RequestIndex)
+    private sealed record PlacementCandidate(int RequestIndex)
     {
         public List<PlanLineDimensioner.PickedFace> Faces { get; init; } = [];
 
         // Кому отдана грань Faces[k]: Chain — RequestIndex владельца, Witness — номер его грани. null — своя.
         public LedgerOwner?[] Owners { get; init; } = [];
-
-        public bool Gives { get; init; }
-
-        public double DensityStepMm { get; init; }
 
         // Id линии без грани в размере и причина. Пусто у счётчика references.
         public Dictionary<long, string> Miss { get; init; } = [];
@@ -53,46 +49,25 @@ internal static class DimensionPlacement
     {
         DimLineJournal.Note(DimLineJournal.Dimensions, "miss: gone=нет элемента, level=не на GenLevel, skip=не стена и не ось, curtain=витраж, skew=ось не ||/⊥, grid=ось мимо, z=грань мимо CutZ, clip=проекция мимо отрезка, coplanar=та же плоскость, noface=нет граней, near=задавлена соседней гранью (порог NearbyParallelFaceMm), ends=оба торца, ledger=отдана другой цепочке");
         Batch batch = Build(perimeterLines, roomLines, run);
-        List<PlacementCandidate> candidates = WithOwners(view.Document, layout, batch, WithReferences(prepared, batch));
-        var perimeter = new List<PlacementCandidate>();
-        var horizontal = new List<PlacementCandidate>();
-        var vertical = new List<PlacementCandidate>();
-        foreach (PlacementCandidate candidate in candidates)
-        {
-            (batch.Requests[candidate.RequestIndex].Source.IsPerimeter ? perimeter
-                : PlanViewRun.IsHorizontal(candidate.Direction) ? horizontal
-                : vertical).Add(candidate);
-        }
-
-        perimeter.Sort(Denser);
-        horizontal.Sort(Denser);
-        vertical.Sort(Denser);
-
-        bool[] owns = new bool[candidates.Count];
-        foreach (LedgerOwner? owner in candidates.SelectMany(static candidate => candidate.Owners))
-        {
-            if (owner is LedgerOwner found)
-            {
-                owns[found.Chain] = true;
-            }
-        }
-
-        // landed[i][k] — грань k владельца i стоит в его созданном размере.
-        var landed = new bool[]?[candidates.Count];
+        List<PlacementCandidate> candidates = WithReferences(prepared, batch);
+        ChainFact[] facts = [.. candidates.Select(candidate => Fact(view.Document, layout, batch.Requests[candidate.RequestIndex], candidate))];
+        var ledger = new ReferenceLedger.Placement(facts);
         var created = new List<(DimLine Source, Dimension Dimension)>();
-        foreach (PlacementCandidate placement in perimeter.Concat(horizontal).Concat(vertical))
+        foreach (int index in ledger.Order)
         {
+            PlacementCandidate placement = candidates[index] with { Owners = ledger.Owners[index] };
             DimensionPlacementRequest request = batch.Requests[placement.RequestIndex];
-            bool[] keep = Kept(batch, placement, landed);
+            bool[] keep = ledger.Keep(index);
+            NoteGiven(batch, placement, keep);
             List<Reference> references = [.. placement.Faces.Where((_, k) => keep[k]).Select(static face => face.Reference)];
             string miss = MissText(placement, keep);
             if (PlanLineDimensioner.TryCreateDimension(view, request.DimensionLine, references, request.Type, request.Source.TraceId) is Dimension dimension)
             {
-                if (owns[placement.RequestIndex])
+                if (ledger.IsOwner(index))
                 {
-                    landed[placement.RequestIndex] = dimension.References.Size == references.Count
+                    ledger.Confirm(index, dimension.References.Size == references.Count
                         ? keep
-                        : Landed(view.Document, placement.Faces, keep, dimension);
+                        : Landed(view.Document, placement.Faces, keep, dimension));
                 }
 
                 layout.Remember(dimension, request.Layout);
@@ -133,9 +108,7 @@ internal static class DimensionPlacement
         PlanViewRun run)
     {
         XYZ direction = geometry.Direction;
-        placements.Add(new PlacementCandidate(
-            new XYZ(direction.X, direction.Y, 0),
-            requests.Count));
+        placements.Add(new PlacementCandidate(requests.Count));
         requests.Add(new DimensionPlacementRequest(
             geometry,
             run.TypeFor(direction),
@@ -161,21 +134,6 @@ internal static class DimensionPlacement
                 Miss = selected.Miss,
             };
         })];
-
-    // Общая грань — у одной цепочки (ReferenceLedger). Факты — как у шага 15 Анализ, подписи — шириной рамки раскладки.
-    // Плотность — шаг плотности DimensionReferenceDensity своих граней (не отданных), как у DimLineScore.
-    private static List<PlacementCandidate> WithOwners(Document doc, DimensionTextLayoutSession layout, Batch batch, List<PlacementCandidate> candidates)
-    {
-        ChainFact[] facts = [.. candidates.Select(candidate => Fact(doc, layout, batch.Requests[candidate.RequestIndex], candidate))];
-        LedgerOwner?[][] owners = ReferenceLedger.Assign(facts);
-        return [.. candidates.Select((candidate, i) => candidate with
-        {
-            Owners = owners[i],
-            Gives = owners[i].Any(static owner => owner is not null),
-            DensityStepMm = DimensionReferenceDensity.Measure(
-                [.. facts[i].Witnesses.Where((_, k) => owners[i][k] is null).Select(static witness => witness.AlongMm)]).StepMm,
-        })];
-    }
 
     // DimensionId — RequestIndex: при равенстве уступает поздняя. Зазор спереди — WallAxisGapMm линии.
     private static ChainFact Fact(Document doc, DimensionTextLayoutSession layout, DimensionPlacementRequest request, PlacementCandidate candidate)
@@ -209,14 +167,11 @@ internal static class DimensionPlacement
             RoomAreaM2: 0);
     }
 
-    // Грань отдаётся, только если уже стоит в созданном размере владельца: иначе остаётся — дубль лучше потери.
-    private static bool[] Kept(Batch batch, PlacementCandidate placement, bool[]?[] landed)
+    private static void NoteGiven(Batch batch, PlacementCandidate placement, bool[] keep)
     {
-        bool[] keep = new bool[placement.Faces.Count];
         var owners = new SortedSet<int>();
         for (int k = 0; k < keep.Length; k++)
         {
-            keep[k] = placement.Owners[k] is not LedgerOwner owner || landed[owner.Chain]?[owner.Witness] != true;
             if (!keep[k])
             {
                 owners.Add(batch.Requests[placement.Owners[k]!.Value.Chain].Source.TraceId);
@@ -228,8 +183,6 @@ internal static class DimensionPlacement
         {
             DimLineJournal.Note(DimLineJournal.Dimensions, "#" + source.TraceId + " ledger gave " + keep.Count(static kept => !kept) + " to " + string.Join(" ", owners.Select(static id => "#" + id)));
         }
-
-        return keep;
     }
 
     // Грань не дошла до NewDimension. ledger — отдана другой цепочке и там встала.
@@ -266,19 +219,6 @@ internal static class DimensionPlacement
     {
         HashSet<string> references = [.. dimension.References.Cast<Reference>().Select(reference => reference.ConvertToStableRepresentation(doc))];
         return [.. faces.Select((face, k) => keep[k] && references.Contains(face.Reference.ConvertToStableRepresentation(doc)))];
-    }
-
-    // Отдающие — после владельцев, иначе отдать нечего. Дальше плотнее (меньше шаг плотности) — раньше; при равенстве — порядок в Batch.
-    private static int Denser(PlacementCandidate first, PlacementCandidate second)
-    {
-        int gives = first.Gives.CompareTo(second.Gives);
-        if (gives != 0)
-        {
-            return gives;
-        }
-
-        int compared = first.DensityStepMm.CompareTo(second.DensityStepMm);
-        return compared != 0 ? compared : first.RequestIndex.CompareTo(second.RequestIndex);
     }
 
     private static Line WithOverhang(Line line)

@@ -78,6 +78,89 @@ public class ReferenceLedgerTests
         Assert.Equal([300.0, 500.0], labels.Select(static label => label.WidthMm));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DonorKeepsFacesUntilOwnerConfirmsActualWitnesses(bool partial)
+    {
+        ChainFact corridor = Horizontal(0, -500, Cross(0, -3000, -100, 1), Jamb(200), Jamb(400), Cross(625, -3000, -100, 2));
+        ChainFact room = Horizontal(1, 500, Cross(-1000, 100, 3000, 3), Jamb(200), Jamb(400), Cross(3000, 100, 3000, 4));
+        var placement = new ReferenceLedger.Placement([corridor, room]);
+
+        Assert.Equal([1, 0], placement.Order);
+        Assert.False(placement.IsOwner(0));
+        Assert.True(placement.IsOwner(1));
+        Assert.Equal([true, true, true, true], placement.Keep(0));
+        placement.Confirm(1, partial ? [true, true, false, true] : [true, true, true, true]);
+
+        bool[] expected = partial ? [true, false, true, true] : [true, false, false, true];
+        Assert.Equal(expected, placement.Keep(0));
+        Assert.Equal([true, true, true, true], placement.Keep(1));
+    }
+
+    [Fact]
+    public void FailedOwnerLeavesAllDonorReferencesAvailable()
+    {
+        ChainFact corridor = Horizontal(0, -500, Cross(0, -3000, -100, 1), Jamb(200), Jamb(400), Cross(625, -3000, -100, 2));
+        ChainFact room = Horizontal(1, 500, Cross(-1000, 100, 3000, 3), Jamb(200), Jamb(400), Cross(3000, 100, 3000, 4));
+        var placement = new ReferenceLedger.Placement([corridor, room]);
+
+        foreach (int chain in placement.Order)
+        {
+            Assert.Equal([true, true, true, true], placement.Keep(chain));
+            if (chain == 0)
+            {
+                placement.Confirm(chain, [true, true, true, true]);
+            }
+        }
+    }
+
+    [Fact]
+    public void PlacementKeepsPerimeterThenHorizontalThenVerticalEvenWhenPerimeterGives()
+    {
+        ChainFact room = Horizontal(0, -500, Cross(0, -3000, -100, 1), Jamb(1000), Jamb(2000), Cross(4000, -3000, -100, 2));
+        ChainFact perimeter = Horizontal(1, 500, Jamb(1000), Jamb(2000), Cross(2300, 100, 3000, 3)) with { IsPerimeter = true };
+        ChainFact vertical = Horizontal(2, 10000, Jamb(0), Jamb(5000)) with { Dx = 0, Dy = 1 };
+        var placement = new ReferenceLedger.Placement([room, perimeter, vertical]);
+
+        Assert.Equal([1, 0, 2], placement.Order);
+        Assert.Equal([true, true, true], placement.Keep(1));
+    }
+
+    [Fact]
+    public void PlacementOrdersDenserChainsFirstAndBreaksTiesByInputIndex()
+    {
+        ChainFact sparse = Horizontal(0, 0, Cross(0, -100, 100, 1), Cross(4000, -100, 100, 2));
+        ChainFact dense = Horizontal(1, 10000, Cross(0, -100, 100, 3), Cross(500, -100, 100, 4));
+        ChainFact sameDensity = dense with { DimensionId = 2, PerpMm = 20000 };
+        var placement = new ReferenceLedger.Placement([sparse, dense, sameDensity]);
+
+        Assert.Equal([1, 2, 0], placement.Order);
+    }
+    [Fact]
+    public void ConfirmationRejectsWrongWitnessCountWithoutReleasingDonor()
+    {
+        ChainFact corridor = Horizontal(0, -500, Cross(0, -3000, -100, 1), Jamb(200), Jamb(400), Cross(625, -3000, -100, 2));
+        ChainFact room = Horizontal(1, 500, Cross(-1000, 100, 3000, 3), Jamb(200), Jamb(400), Cross(3000, 100, 3000, 4));
+        var placement = new ReferenceLedger.Placement([corridor, room]);
+
+        Assert.Throws<ArgumentException>(() => placement.Confirm(1, [true]));
+        Assert.Equal([true, true, true, true], placement.Keep(0));
+    }
+
+    [Fact]
+    public void ConfirmationDoesNotFollowLaterChangesToAdapterMask()
+    {
+        ChainFact corridor = Horizontal(0, -500, Cross(0, -3000, -100, 1), Jamb(200), Jamb(400), Cross(625, -3000, -100, 2));
+        ChainFact room = Horizontal(1, 500, Cross(-1000, 100, 3000, 3), Jamb(200), Jamb(400), Cross(3000, 100, 3000, 4));
+        var placement = new ReferenceLedger.Placement([corridor, room]);
+        bool[] landed = [true, true, false, true];
+
+        placement.Confirm(1, landed);
+        landed[2] = true;
+
+        Assert.Equal([true, false, true, true], placement.Keep(0));
+    }
     // Подписи по числу цифр: 100 мм на символ.
     private static double Width(int chars) => chars * 100;
 

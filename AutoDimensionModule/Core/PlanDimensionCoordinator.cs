@@ -94,44 +94,28 @@ public static class PlanDimensionCoordinator
         DimLine[] lines = [.. rooms, .. perimeter];
         CollectedReferences[] collected = CollectDuplicateCandidates(view, lines, cache, hosts, run);
         DimensionReferenceSelection.Input[] inputs = [.. collected.Select(static item => item.Input)];
-        DimensionReferenceSelection.Decision[] references = DimensionReferenceSelection.Prepare(inputs);
-        var candidates = new DuplicateLineFilter.Candidate[lines.Length];
-        for (int i = 0; i < lines.Length; i++)
-        {
-            CollectedReferences item = collected[i];
-            DimensionReferenceSelection.Decision reference = references[i];
-            var miss = item.Miss.Where(pair => reference.Selected.Ids.Contains(pair.Key)).ToDictionary(static pair => pair.Key, static pair => pair.Value);
-            List<PlanLineDimensioner.PickedFace> selected = PlanLineDimensioner.ResolveReferences(item.Faces, reference.Selected.Faces, reference.Dropped, miss);
-            string[] faces = [.. reference.Selected.Faces.Select(index => item.Input.Faces[index].Key).Distinct()];
-            long[] ids = [.. reference.Selected.Ids];
-            double score = lines[i].Score!.Value.Total;
-            candidates[i] = new DuplicateLineFilter.Candidate(ids, faces, score, lines[i].TraceId)
-            {
-                CrossingFaces = reference.CrossingFaces,
-            };
-            prepared[lines[i].TraceId] = new PreparedDimensionReferences(selected, miss, reference.Selected.UsesParallelFallback);
-        }
-
-        DuplicateLineFilter.CandidateDecision[] decisions = DuplicateLineFilter.Apply(candidates);
-        long[][] originalIds = [.. references.Select(static item => item.Original.Ids.ToArray())];
-        string[][] originalFaces = [.. references.Select((item, i) => item.Original.Faces.Select(index => inputs[i].Faces[index].Key).Distinct().ToArray())];
-        var diagnostics = ReferenceLedger.CountSharedDuplicates(originalIds, originalFaces);
+        DimensionReferenceSelection.LineDecision[] decisions = DimensionReferenceSelection.Evaluate(inputs);
         var marked = new DimLine[lines.Length];
         var keptRooms = new List<DimLine>();
         var keptPerimeter = new List<DimLine>();
         for (int i = 0; i < lines.Length; i++)
         {
-            DuplicateLineFilter.CandidateDecision decision = decisions[i];
+            DimensionReferenceSelection.LineDecision decision = decisions[i];
+            CollectedReferences item = collected[i];
+            DimensionReferenceSelection.Decision reference = decision.References;
+            var miss = item.Miss.Where(pair => reference.Selected.Ids.Contains(pair.Key)).ToDictionary(static pair => pair.Key, static pair => pair.Value);
+            List<PlanLineDimensioner.PickedFace> selected = PlanLineDimensioner.ResolveReferences(item.Faces, reference.Selected.Faces, reference.Dropped, miss);
+            prepared[lines[i].TraceId] = new PreparedDimensionReferences(selected, miss, reference.Selected.UsesParallelFallback);
             marked[i] = lines[i] with
             {
-                DuplicateFaces = diagnostics.Counts[i],
-                ReferenceFaceCount = originalFaces[i].Length,
-                DuplicateWith = [.. diagnostics.Partners[i].Select(index => lines[index].TraceId).OrderBy(static id => id)],
-                CrossingFaceReferences = candidates[i].CrossingFaces,
+                DuplicateFaces = decision.DuplicateFaces,
+                ReferenceFaceCount = decision.ReferenceFaceCount,
+                DuplicateWith = decision.DuplicateWith,
+                CrossingFaceReferences = decision.References.CrossingFaces,
             };
-            if (references[i].ExcludedFaces.Length > 0)
+            if (decision.References.ExcludedFaces.Length > 0)
             {
-                DimLineJournal.Note(DimLineStyles.DupRef, "#" + lines[i].TraceId + " crossing: исключено кандидатов граней " + references[i].ExcludedFaces.Length);
+                DimLineJournal.Note(DimLineStyles.DupRef, "#" + lines[i].TraceId + " crossing: исключено кандидатов граней " + decision.References.ExcludedFaces.Length);
             }
 
             if (decision.Removal is DuplicateLineFilter.Removal removal)

@@ -210,6 +210,60 @@ public sealed class DimensionReferenceSelectionTests
         Assert.Equal(["z"], crossing);
     }
 
+    [Fact]
+    public void EvaluationRemovesWeakerFallbackDuplicateAndKeepsOriginalDiagnostics()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            TraceId = 20,
+            PerpendicularOnly = true,
+            StrippedIds = [2],
+            Score = new DimLineScore(0, 0, 0, 0, 1000),
+        };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(line, [1], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
+            new(line with { TraceId = 10, StrippedIds = [], Score = new DimLineScore(1, 0, 0, 0, 1000) },
+                [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
+        ];
+
+        var decisions = DimensionReferenceSelection.Evaluate(inputs);
+
+        Assert.True(decisions[0].References.Selected.UsesParallelFallback);
+        Assert.Equal([0, 1], decisions[0].References.Selected.Faces);
+        var removal = Assert.IsType<DuplicateLineFilter.Removal>(decisions[0].Removal);
+        Assert.Equal([1], removal.CoveringLines);
+        Assert.Null(decisions[1].Removal);
+        Assert.All(decisions, decision => Assert.Equal(2, decision.ReferenceFaceCount));
+        Assert.All(decisions, decision => Assert.Equal(2, decision.DuplicateFaces));
+        Assert.Equal([10], decisions[0].DuplicateWith);
+        Assert.Equal([20], decisions[1].DuplicateWith);
+    }
+
+    [Fact]
+    public void EvaluationKeepsOriginalDuplicatesAfterCrossingExclusion()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            TraceId = 1,
+            Score = new DimLineScore(0, 0, 0, 0, 1000),
+        };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(line, [1, 2], [Candidate("shared", 1, 0), Candidate("own", 2, 1000)]),
+            new(line with { TraceId = 2 }, [1, 3], [Candidate("shared", 1, 0, true), Candidate("cross", 3, 2000)]),
+        ];
+
+        var decisions = DimensionReferenceSelection.Evaluate(inputs);
+
+        Assert.Equal([1], decisions[0].References.Selected.Faces);
+        Assert.Equal(["shared"], decisions[0].References.ExcludedFaces);
+        Assert.Equal(["shared"], decisions[1].References.CrossingFaces);
+        Assert.All(decisions, decision => Assert.Null(decision.Removal));
+        Assert.All(decisions, decision => Assert.Equal(2, decision.ReferenceFaceCount));
+        Assert.All(decisions, decision => Assert.Equal(1, decision.DuplicateFaces));
+        Assert.Equal([2], decisions[0].DuplicateWith);
+    }
     private readonly record struct Face(string Key, long Id, double Along);
 
     [Theory]
