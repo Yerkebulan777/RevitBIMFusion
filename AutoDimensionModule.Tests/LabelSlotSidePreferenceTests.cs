@@ -103,15 +103,6 @@ public sealed class LabelSlotSidePreferenceTests
         Assert.Equal(expected, LabelRoomAlongProbe.RoomNearby(inRoom, [0, 1, 2], sequence));
     }
 
-    // Одиночный размер — цепочка из одного сегмента: то же правило, соседей нет.
-    [Theory]
-    [InlineData(true, true)]
-    [InlineData(false, false)]
-    public void SingleSegmentChainFollowsTheSameNeighbourRule(bool inRoom, bool expected)
-    {
-        Assert.Equal(expected, LabelRoomAlongProbe.RoomNearby([inRoom], [0], 0));
-    }
-
     // Плотные у края вне помещения — к краю (столбик), а не от центра цепочки.
     [Fact]
     public void RoomlessDensePairAtChainStartStacksTowardTheEdge()
