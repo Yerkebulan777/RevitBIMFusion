@@ -57,4 +57,23 @@ public class DimensionFacePickTests
         Assert.Null(dropped[1]);
         Assert.Null(dropped[2]);
     }
+
+    [Fact]
+    public void SelectedCrossingFaceStaysWhenExclusionRevealsAnotherShortEnd()
+    {
+        DimensionFacePick[] faces =
+        [
+            new(200, 200, 0, HostId: 1),
+            new(50, 1000, 40, HostId: 2),
+            new(200, 200, 40, HostId: 1),
+            new(200, 1000, 1000, HostId: 3),
+        ];
+        IReadOnlyList<int> original = DimensionFacePick.Select(faces, 30);
+        Assert.Equal([0, 1, 3], original);
+
+        IReadOnlyList<int> selected = DimensionFacePick.Select(faces, 30,
+            excluded: [false, true, false, false], protectedFaces: [true, false, false, false]);
+
+        Assert.Equal([0, 3], selected);
+    }
 }

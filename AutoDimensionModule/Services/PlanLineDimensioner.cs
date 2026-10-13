@@ -122,7 +122,10 @@ internal static class PlanLineDimensioner
         Dictionary<long, string>? miss = null)
     {
         List<FaceCandidate> candidates = CollectCandidates(view, line, elementIds, cache, miss);
-        return SelectReferences(candidates, miss);
+        IReadOnlyList<DimensionFacePick> picks = [.. candidates.Select(item => item.Pick)];
+        string?[]? dropped = miss is null ? null : new string?[candidates.Count];
+        IReadOnlyList<int> kept = DimensionFacePick.Select(picks, DimensionThresholds.NearbyParallelFaceMm, dropped);
+        return ResolveReferences(candidates, kept, dropped, miss);
     }
 
     // Без конкуренции близких граней: шаг 12 сначала снимает общие грани непересекающих линий.
@@ -165,12 +168,9 @@ internal static class PlanLineDimensioner
         return candidates;
     }
 
-    internal static List<PickedFace> SelectReferences(
-        IReadOnlyList<FaceCandidate> candidates, Dictionary<long, string>? miss = null, bool[]? excluded = null)
+    internal static List<PickedFace> ResolveReferences(
+        IReadOnlyList<FaceCandidate> candidates, IReadOnlyList<int> kept, string?[]? dropped, Dictionary<long, string>? miss)
     {
-        IReadOnlyList<DimensionFacePick> picks = [.. candidates.Select(item => item.Pick)];
-        string?[]? dropped = miss is null ? null : new string?[candidates.Count];
-        IReadOnlyList<int> kept = DimensionFacePick.Select(picks, DimensionThresholds.NearbyParallelFaceMm, dropped, excluded);
         if (miss is not null)
         {
             var keptHosts = new HashSet<long>();
@@ -188,7 +188,11 @@ internal static class PlanLineDimensioner
                     continue;
                 }
 
-                string reason = dropped![index]!;
+                string? reason = dropped?[index];
+                if (reason is null)
+                {
+                    continue;
+                }
                 if (!miss.TryGetValue(rawId, out string? previous) || (reason == "ends" && previous != "ends"))
                 {
                     miss[rawId] = reason;

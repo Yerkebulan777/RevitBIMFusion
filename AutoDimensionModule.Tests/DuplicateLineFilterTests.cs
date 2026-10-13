@@ -165,8 +165,10 @@ public sealed class DuplicateLineFilterTests
 
         var result = DuplicateLineFilter.Apply(candidates);
 
-        Assert.Equal(["a"], result[0].ExcludedFaces);
-        Assert.Empty(result[1].ExcludedFaces);
+        string[][] owners = [.. candidates.Select(static candidate => candidate.CrossingFaces)];
+        string[][] excluded = DuplicateLineFilter.CrossingExclusions(candidates, owners);
+        Assert.Equal(["a"], excluded[0]);
+        Assert.Empty(excluded[1]);
         Assert.All(result, decision => Assert.Null(decision.Removal));
         Assert.Equal(2, result[0].ReferenceFaceCount);
         Assert.Equal(1, result[0].DuplicateCount);
@@ -184,12 +186,11 @@ public sealed class DuplicateLineFilterTests
 
         var result = DuplicateLineFilter.Apply(candidates);
 
-        Assert.All(result.Take(4), decision =>
-        {
-            Assert.Empty(decision.ExcludedFaces);
-            Assert.Null(decision.Removal);
-        });
-        Assert.Equal(["a", "b"], result[4].ExcludedFaces.OrderBy(face => face));
+        Assert.All(result.Take(4), decision => Assert.Null(decision.Removal));
+        string[][] owners = [.. candidates.Select(static candidate => candidate.CrossingFaces)];
+        string[][] excluded = DuplicateLineFilter.CrossingExclusions(candidates, owners);
+        Assert.All(excluded.Take(4), faces => Assert.Empty(faces));
+        Assert.Equal(["a", "b"], excluded[4].OrderBy(face => face));
     }
 
     [Fact]
@@ -200,9 +201,10 @@ public sealed class DuplicateLineFilterTests
              Line(2, 2, "a", "b") with { CrossingFaces = ["b"] },
              new DuplicateLineFilter.Candidate([2], ["unique"], 3, 3) { CrossingFaces = ["unique"] }];
 
-        var result = DuplicateLineFilter.Apply(candidates);
+        string[][] owners = [.. candidates.Select(static candidate => candidate.CrossingFaces)];
+        string[][] excluded = DuplicateLineFilter.CrossingExclusions(candidates, owners);
 
-        Assert.All(result, decision => Assert.Empty(decision.ExcludedFaces));
+        Assert.All(excluded, faces => Assert.Empty(faces));
     }
 
     [Fact]
@@ -213,7 +215,9 @@ public sealed class DuplicateLineFilterTests
 
         var result = DuplicateLineFilter.Apply(candidates);
 
-        Assert.Equal(["a"], result[0].ExcludedFaces);
+        string[][] owners = [.. candidates.Select(static candidate => candidate.CrossingFaces)];
+        string[][] excluded = DuplicateLineFilter.CrossingExclusions(candidates, owners);
+        Assert.Equal(["a"], excluded[0]);
         Assert.Null(result[1].Removal);
     }
 

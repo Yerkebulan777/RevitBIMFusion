@@ -93,32 +93,28 @@ public static class PlanDimensionCoordinator
     {
         DimLine[] lines = [.. rooms, .. perimeter];
         CollectedReferences[] collected = CollectDuplicateCandidates(view, lines, cache, hosts, run);
-        DuplicateLineFilter.Candidate[] raw = [.. collected.Select(static item => item.Raw)];
-        string[][] excluded = DuplicateLineFilter.CrossingExclusions(raw);
+        DimensionReferenceSelection.Input[] inputs = [.. collected.Select(static item => item.Input)];
+        DimensionReferenceSelection.Decision[] references = DimensionReferenceSelection.Prepare(inputs);
         var candidates = new DuplicateLineFilter.Candidate[lines.Length];
         for (int i = 0; i < lines.Length; i++)
         {
             CollectedReferences item = collected[i];
-            string[] excludedFaces = excluded[i];
-            var miss = new Dictionary<long, string>(item.Miss);
-            DimensionReferenceSelection.Result<PlanLineDimensioner.PickedFace> selected = DimensionReferenceSelection.Collect(
-                lines[i], item.BoundIds, Select);
-            string[] faces = [.. selected.Faces.Select(face => face.Reference.ConvertToStableRepresentation(view.Document)).Distinct()];
-            string[] crossing = [.. faces.Where(item.Raw.CrossingFaces.Contains)];
-            candidates[i] = item.Raw with { Ids = [.. selected.Ids], Faces = faces, CrossingFaces = crossing };
-            prepared[lines[i].TraceId] = new PreparedDimensionReferences(selected.Faces, miss, selected.UsesParallelFallback);
-
-            List<PlanLineDimensioner.PickedFace> Select(IReadOnlyList<long> ids)
+            DimensionReferenceSelection.Decision reference = references[i];
+            var miss = item.Miss.Where(pair => reference.Selected.Ids.Contains(pair.Key)).ToDictionary(static pair => pair.Key, static pair => pair.Value);
+            List<PlanLineDimensioner.PickedFace> selected = PlanLineDimensioner.ResolveReferences(item.Faces, reference.Selected.Faces, reference.Dropped, miss);
+            string[] faces = [.. reference.Selected.Faces.Select(index => item.Input.Faces[index].Key).Distinct()];
+            long[] ids = [.. reference.Selected.Ids];
+            double score = lines[i].Score!.Value.Total;
+            candidates[i] = new DuplicateLineFilter.Candidate(ids, faces, score, lines[i].TraceId)
             {
-                List<PlanLineDimensioner.FaceCandidate> requested = [.. item.Faces.Where(face => ids.Contains(face.RawId))];
-                bool[] mask = [.. requested.Select(face => excludedFaces.Contains(face.Face.Reference.ConvertToStableRepresentation(view.Document)))];
-                return PlanLineDimensioner.SelectReferences(requested, miss, mask);
-            }
+                CrossingFaces = reference.CrossingFaces,
+            };
+            prepared[lines[i].TraceId] = new PreparedDimensionReferences(selected, miss, reference.Selected.UsesParallelFallback);
         }
 
         DuplicateLineFilter.CandidateDecision[] decisions = DuplicateLineFilter.Apply(candidates);
-        long[][] originalIds = [.. collected.Select(static item => item.Original.Ids)];
-        string[][] originalFaces = [.. collected.Select(static item => item.Original.Faces)];
+        long[][] originalIds = [.. references.Select(static item => item.Original.Ids.ToArray())];
+        string[][] originalFaces = [.. references.Select((item, i) => item.Original.Faces.Select(index => inputs[i].Faces[index].Key).Distinct().ToArray())];
         var diagnostics = ReferenceLedger.CountSharedDuplicates(originalIds, originalFaces);
         var marked = new DimLine[lines.Length];
         var keptRooms = new List<DimLine>();
@@ -133,9 +129,9 @@ public static class PlanDimensionCoordinator
                 DuplicateWith = [.. diagnostics.Partners[i].Select(index => lines[index].TraceId).OrderBy(static id => id)],
                 CrossingFaceReferences = candidates[i].CrossingFaces,
             };
-            if (excluded[i].Length > 0)
+            if (references[i].ExcludedFaces.Length > 0)
             {
-                DimLineJournal.Note(DimLineStyles.DupRef, "#" + lines[i].TraceId + " crossing: снято общих граней " + excluded[i].Length);
+                DimLineJournal.Note(DimLineStyles.DupRef, "#" + lines[i].TraceId + " crossing: исключено кандидатов граней " + references[i].ExcludedFaces.Length);
             }
 
             if (decision.Removal is DuplicateLineFilter.Removal removal)
@@ -156,11 +152,9 @@ public static class PlanDimensionCoordinator
     }
 
     private sealed record CollectedReferences(
-        IReadOnlyList<long> BoundIds,
+        DimensionReferenceSelection.Input Input,
         List<PlanLineDimensioner.FaceCandidate> Faces,
-        Dictionary<long, string> Miss,
-        DuplicateLineFilter.Candidate Raw,
-        DuplicateLineFilter.Candidate Original);
+        Dictionary<long, string> Miss);
 
     private static CollectedReferences[] CollectDuplicateCandidates(
         View view, DimLine[] lines, PlanLineDimensioner.GeometryCache cache, PlanHostSnapshot hosts, PlanViewRun run)
@@ -177,30 +171,14 @@ public static class PlanDimensionCoordinator
                 ? []
                 : PlanLineDimensioner.CollectCandidates(view, segment, ids, cache, miss);
             HashSet<long> crossingIds = segment is null ? [] : hosts.CrossingIds(segment);
-            string[] crossingFaces = [.. all
-                .Where(face => crossingIds.Contains(face.Face.HostId))
-                .Select(face => face.Face.Reference.ConvertToStableRepresentation(view.Document))
-                .Distinct()];
-            string[] faces = [.. all
-                .Select(face => face.Face.Reference.ConvertToStableRepresentation(view.Document))
-                .Distinct()];
-            // Счёт гарантирует выход RoomBoundaryPipeline (DimLineContext.EnsureScored).
-            double score = line.Score!.Value.Total;
-            var raw = new DuplicateLineFilter.Candidate(ids, faces, score, line.TraceId)
+            DimensionReferenceSelection.Face[] faces = [.. all.Select(face =>
             {
-                CrossingFaces = crossingFaces,
-            };
-            // Исходный подбор нужен только диагностике; Revit повторно не обходится.
-            DimensionReferenceSelection.Result<PlanLineDimensioner.PickedFace> original = DimensionReferenceSelection.Collect(line, bound, Select);
-            string[] originalFaces = [.. original.Faces.Select(face => face.Reference.ConvertToStableRepresentation(view.Document)).Distinct()];
-            DuplicateLineFilter.Candidate originalCandidate = raw with { Ids = [.. original.Ids], Faces = originalFaces };
-            collected[i] = new CollectedReferences(bound, all, miss, raw, originalCandidate);
-
-            List<PlanLineDimensioner.PickedFace> Select(IReadOnlyList<long> requestedIds)
-            {
-                List<PlanLineDimensioner.FaceCandidate> requested = [.. all.Where(face => requestedIds.Contains(face.RawId))];
-                return PlanLineDimensioner.SelectReferences(requested);
-            }
+                string key = face.Face.Reference.ConvertToStableRepresentation(view.Document);
+                bool crosses = crossingIds.Contains(face.Face.HostId);
+                return new DimensionReferenceSelection.Face(key, face.RawId, face.Pick, crosses);
+            })];
+            var input = new DimensionReferenceSelection.Input(line, bound, faces);
+            collected[i] = new CollectedReferences(input, all, miss);
         }
 
         return collected;

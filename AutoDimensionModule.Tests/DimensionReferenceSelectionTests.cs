@@ -192,7 +192,8 @@ public sealed class DimensionReferenceSelectionTests
             new([1, 5], ["x", "b"], 1, 2) { CrossingFaces = ["x"] },
             new([3, 6], ["y", "c"], 1, 3) { CrossingFaces = ["y"] },
         ];
-        string[][] excluded = DuplicateLineFilter.CrossingExclusions(raw);
+        string[][] owners = [.. raw.Select(static candidate => candidate.CrossingFaces)];
+        string[][] excluded = DuplicateLineFilter.CrossingExclusions(raw, owners);
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {
             PerpendicularOnly = true,
@@ -210,6 +211,69 @@ public sealed class DimensionReferenceSelectionTests
     }
 
     private readonly record struct Face(string Key, long Id, double Along);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UnselectedCrossingFaceCannotTakeReferenceFromOtherLine(bool suppressedByNearFace)
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            PerpendicularOnly = true,
+            StrippedIds = suppressedByNearFace ? [] : [1],
+        };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(line with { StrippedIds = [] }, [1, 2], [Candidate("f", 1, 0), Candidate("u", 2, 1000)]),
+            suppressedByNearFace
+                ? new(line, [1, 3, 4], [Candidate("f", 1, 0, true), Candidate("p", 3, 10, thickness: 50), Candidate("q", 4, 1000)])
+                : new(line, [3, 4], [Candidate("f", 1, 0, true), Candidate("p", 3, 1000), Candidate("q", 4, 2000)]),
+        ];
+
+        DimensionReferenceSelection.Decision[] decisions = DimensionReferenceSelection.Prepare(inputs);
+
+        Assert.Equal(2, decisions.Length);
+        Assert.Equal(["f", "u"], decisions[0].Selected.Faces.Select(index => inputs[0].Faces[index].Key));
+        Assert.Empty(decisions[0].ExcludedFaces);
+        Assert.Empty(decisions[1].CrossingFaces);
+        Assert.False(decisions[1].Selected.UsesParallelFallback);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NewlySelectedFallbackCrossingFaceBecomesOwnerForOtherLines(bool otherCrosses)
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            PerpendicularOnly = true,
+            StrippedIds = [3, 4],
+        };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(line, [1, 2], [Candidate("x", 1, 0), Candidate("u", 2, 1000), Candidate("y", 3, 2000), Candidate("z", 4, 3000, true)]),
+            new(line with { StrippedIds = [] }, [1, 5], [Candidate("x", 1, 0, true), Candidate("b", 5, 4000)]),
+            new(line with { StrippedIds = [] }, [3, 6], [Candidate("y", 3, 2000, true), Candidate("c", 6, 5000)]),
+            new(line with { StrippedIds = [] }, [4, 7], [Candidate("z", 4, 3000, otherCrosses), Candidate("d", 7, 6000)]),
+        ];
+
+        DimensionReferenceSelection.Decision[] decisions = DimensionReferenceSelection.Prepare(inputs);
+
+        Assert.Equal(4, decisions.Length);
+        Assert.Equal(["u", "z"], decisions[0].Selected.Faces.Select(index => inputs[0].Faces[index].Key));
+        Assert.True(decisions[0].Selected.UsesParallelFallback);
+        Assert.Equal(["z"], decisions[0].CrossingFaces);
+        string[] expectedExcluded = otherCrosses ? [] : ["z"];
+        string[] expectedFaces = otherCrosses ? ["z", "d"] : ["d"];
+        Assert.Equal(expectedExcluded, decisions[3].ExcludedFaces);
+        Assert.Equal(expectedFaces, decisions[3].Selected.Faces.Select(index => inputs[3].Faces[index].Key));
+    }
+
+    private static DimensionReferenceSelection.Face Candidate(string key, long id, double along, bool crosses = false, double thickness = 100)
+    {
+        var pick = new DimensionFacePick(thickness, 1000, along, id);
+        return new DimensionReferenceSelection.Face(key, id, pick, crosses);
+    }
 
     private static List<string> Select(Face[] faces, IReadOnlyList<long> ids, IReadOnlyList<string> excluded)
     {

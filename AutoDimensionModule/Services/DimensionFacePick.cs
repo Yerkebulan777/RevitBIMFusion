@@ -10,7 +10,7 @@ internal readonly record struct DimensionFacePick(
     bool IsGrid = false)
 {
     // dropped[i] — почему грань i снята: near (близкая параллельная) или ends (оба торца). null — осталась.
-    internal static IReadOnlyList<int> Select(IReadOnlyList<DimensionFacePick> faces, double maxGap, string?[]? dropped = null, bool[]? excluded = null)
+    internal static IReadOnlyList<int> Select(IReadOnlyList<DimensionFacePick> faces, double maxGap, string?[]? dropped = null, bool[]? excluded = null, bool[]? protectedFaces = null)
     {
         if (faces.Count == 0)
         {
@@ -53,7 +53,15 @@ internal readonly record struct DimensionFacePick(
                 continue;
             }
 
-            if (sameHost && IsEndFace(first, maxGap) && IsEndFace(second, maxGap))
+            bool firstProtected = protectedFaces?[order[i]] == true;
+            bool secondProtected = protectedFaces?[order[i + 1]] == true;
+            if (firstProtected && secondProtected)
+            {
+                i++;
+                continue;
+            }
+
+            if (!firstProtected && !secondProtected && sameHost && IsEndFace(first, maxGap) && IsEndFace(second, maxGap))
             {
                 Mark(i, "ends");
                 Mark(i + 1, "ends");
@@ -67,7 +75,8 @@ internal readonly record struct DimensionFacePick(
                 continue;
             }
 
-            int drop = Beats(first, second) ? i + 1 : i;
+            bool keepFirst = firstProtected || (!secondProtected && Beats(first, second));
+            int drop = keepFirst ? i + 1 : i;
             Mark(drop, "near");
             order.RemoveAt(drop);
             if (i > 0)
