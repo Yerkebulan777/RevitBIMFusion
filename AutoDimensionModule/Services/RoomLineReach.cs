@@ -8,7 +8,7 @@ namespace AutoDimensionModule.Services;
 
 // Куда дотягивание (11) тянет концы линии и какие стены берёт в Id. Чистая геометрия: отдельно от сбора осей.
 // До оси строго перпендикулярной цели. Стена в пределе важнее Grid; ровно порог берётся.
-// Одна стена гасит Grid другого конца. Квадрат ElementId — на оси цели, не на конце.
+// Концы дотягиваются независимо. Квадрат ElementId — на оси цели, не на конце.
 internal static class RoomLineReach
 {
     // Id стен, которые дотягивание записало бы линии, но сама линия остаётся на месте. Шаг 07 берёт их заранее:
@@ -99,23 +99,6 @@ internal static class RoomLineReach
             line, line.AlongMin, line.Direction.Negate(), targets.Walls, targets.Grids, minWallHalfWidth, maxReach, wallMaxReach);
         Reach max = WallOrGridReach(
             line, line.AlongMax, line.Direction, targets.Walls, targets.Grids, minWallHalfWidth, maxReach, wallMaxReach);
-        return KeepEnough(min, max);
-    }
-
-    private static (Reach Min, Reach Max) KeepEnough(Reach min, Reach max)
-    {
-        if (min.Target == ReachTarget.Wall || max.Target == ReachTarget.Wall)
-        {
-            return (
-                min.Target == ReachTarget.Wall ? min : default,
-                max.Target == ReachTarget.Wall ? max : default);
-        }
-
-        if (min.Target == ReachTarget.Grid && max.Target == ReachTarget.Grid)
-        {
-            return min.Distance > max.Distance ? (default, max) : (min, default);
-        }
-
         return (min, max);
     }
 

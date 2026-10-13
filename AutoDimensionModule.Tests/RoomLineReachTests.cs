@@ -9,8 +9,8 @@ namespace AutoDimensionModule.Tests;
 // Правила дотяга конца (RoomLineReach).
 // Линия — вдоль X, интервал [0, 10]; Max-конец — x = 10, луч +X, Min-конец — −X.
 // Стена не тоньше MinHalf (полутолщина ≥ 0.1). Расстояние — до оси.
-// Стена в своём пределе закрывает ось Grid. Стена с любой стороны гасит Grid другого конца.
-// Две оси Grid — ближайший конец; равная дальность — AlongMin. Нет цели — конец стоит.
+// Стена в своём пределе закрывает ось Grid только на том же конце.
+// Каждый конец дотягивается независимо. Нет цели — конец стоит.
 public class RoomLineReachTests
 {
     private const double MinHalf = 0.1;
@@ -172,13 +172,13 @@ public class RoomLineReachTests
             wallMaxReach: double.PositiveInfinity);
 
         Assert.Equal(2.0, min.Distance, 6);
-        Assert.Equal(0.0, max.Distance, 6);
+        Assert.Equal(4.0, max.Distance, 6);
         Assert.Equal(RoomLineReach.ReachTarget.Grid, min.Target);
-        Assert.Equal(RoomLineReach.ReachTarget.None, max.Target);
+        Assert.Equal(RoomLineReach.ReachTarget.Grid, max.Target);
     }
 
     [Fact]
-    public void EqualGridKeepsMinEnd()
+    public void EqualGridsReachBothEnds()
     {
         (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.ResolveEnds(
             Line(),
@@ -188,13 +188,13 @@ public class RoomLineReachTests
             wallMaxReach: double.PositiveInfinity);
 
         Assert.Equal(2.0, min.Distance, 6);
-        Assert.Equal(0.0, max.Distance, 6);
+        Assert.Equal(2.0, max.Distance, 6);
         Assert.Equal(RoomLineReach.ReachTarget.Grid, min.Target);
-        Assert.Equal(RoomLineReach.ReachTarget.None, max.Target);
+        Assert.Equal(RoomLineReach.ReachTarget.Grid, max.Target);
     }
 
     [Fact]
-    public void NearerGridEndWins()
+    public void UnequalGridsReachBothEnds()
     {
         (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.ResolveEnds(
             Line(),
@@ -203,14 +203,14 @@ public class RoomLineReachTests
             maxReach: double.PositiveInfinity,
             wallMaxReach: double.PositiveInfinity);
 
-        Assert.Equal(0.0, min.Distance, 6);
+        Assert.Equal(4.0, min.Distance, 6);
         Assert.Equal(2.0, max.Distance, 6);
-        Assert.Equal(RoomLineReach.ReachTarget.None, min.Target);
+        Assert.Equal(RoomLineReach.ReachTarget.Grid, min.Target);
         Assert.Equal(RoomLineReach.ReachTarget.Grid, max.Target);
     }
 
     [Fact]
-    public void WallOnEitherEndDropsOppositeGrid()
+    public void WallOnOneEndKeepsOppositeGrid()
     {
         (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.ResolveEnds(
             Line(),
@@ -220,13 +220,13 @@ public class RoomLineReachTests
             wallMaxReach: 5);
 
         Assert.Equal(1.0, min.Distance, 6);
-        Assert.Equal(0.0, max.Distance, 6);
+        Assert.Equal(1.0, max.Distance, 6);
         Assert.Equal(RoomLineReach.ReachTarget.Wall, min.Target);
-        Assert.Equal(RoomLineReach.ReachTarget.None, max.Target);
+        Assert.Equal(RoomLineReach.ReachTarget.Grid, max.Target);
     }
 
     [Fact]
-    public void FartherWallBeatsNearerOppositeGrid()
+    public void FartherWallKeepsNearerOppositeGrid()
     {
         (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.ResolveEnds(
             Line(),
@@ -236,10 +236,10 @@ public class RoomLineReachTests
             wallMaxReach: 5);
 
         Assert.Equal(4.0, min.Distance, 6);
-        Assert.Equal(0.0, max.Distance, 6);
+        Assert.Equal(1.0, max.Distance, 6);
         Assert.Equal(RoomLineReach.ReachTarget.Wall, min.Target);
         Assert.Equal(7, min.HostId);
-        Assert.Equal(RoomLineReach.ReachTarget.None, max.Target);
+        Assert.Equal(RoomLineReach.ReachTarget.Grid, max.Target);
     }
 
     [Fact]
