@@ -135,7 +135,9 @@ internal static class RoomLineMerger
                 }
                 else
                 {
-                    DimLineJournal.Note(style, "#" + lines[head].TraceId + " stay" + MissText(misses));
+                    DimLine h = lines[head];
+                    DimLineJournal.Note(style, "#" + h.TraceId + " stay " + near.Count + " near "
+                        + DimLineLogText.Pose(h.Direction, h.ShiftNormal, h.AlongMin, h.AlongMax, h.PerpOffset) + MissText(misses));
                 }
 
                 continue;
@@ -159,7 +161,7 @@ internal static class RoomLineMerger
 
         if (lonely.Count > 0)
         {
-            DimLineJournal.Note(style, "no neighbour " + string.Join(" ", lonely));
+            DimLineJournal.Note(style, "no candidates in envelope " + string.Join(" ", lonely));
         }
 
         return [.. lines.Where((_, i) => alive[i])];
@@ -337,7 +339,7 @@ internal static class RoomLineMerger
         {
             int space = miss.IndexOf(' ');
             string why = space < 0 ? string.Empty : miss.Substring(space + 1);
-            if (why.StartsWith("perp ", StringComparison.Ordinal) || why.StartsWith("along ", StringComparison.Ordinal))
+            if (new[] { "perp ", "along ", "par " }.Any(prefix => why.StartsWith(prefix, StringComparison.Ordinal)))
             {
                 gap.Add(miss);
             }
@@ -548,7 +550,8 @@ internal static class RoomLineMerger
         MergeFrame pair = MergeFrame.Of(left, right);
         if (!VectorHelper.IsParallel(pair.Frame.Direction, pair.Item.Direction))
         {
-            return Join.Miss(string.Empty);
+            double cos = Math.Min(1, Math.Abs(pair.Frame.Direction.DotProduct(pair.Item.Direction)));
+            return Join.Miss("par " + (Math.Acos(cos) * 180 / Math.PI).ToString("0.#") + "°");
         }
 
         bool collinear = PairMiss(pair, collinear: true) is null;
