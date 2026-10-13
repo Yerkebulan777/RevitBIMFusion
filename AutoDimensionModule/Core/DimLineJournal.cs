@@ -99,12 +99,11 @@ internal static class DimLineJournal
     // Стены, чьи грани реально идут в размер. Свой Id перекрывает подпись принятого.
     private static string Hosts(DimLine line)
     {
-        var own = new HashSet<long>(line.OwnBoundaryElementIds.Select(ElementIdHelper.GetRaw));
+        HashSet<long> own = DimLineLogText.OwnIds(line);
         var parts = new List<string>();
         foreach (long id in RoomLineDimensionIdCollector.CollectBoundElementIds(line))
         {
-            line.Adopted.TryGetValue(id, out string? adopted);
-            parts.Add(id + "=" + DimLineLogText.HostWhy(own.Contains(id), adopted));
+            parts.Add(DimLineLogText.Tag(line, own, id));
         }
 
         return parts.Count == 0 ? string.Empty : "hosts " + string.Join(" ", parts);
@@ -430,6 +429,12 @@ internal static class DimLineJournal
             text += " oppose=" + oppose;
         }
 
+        string ids = DimLineLogText.Ids(line);
+        if (ids.Length > 0)
+        {
+            text += " " + ids;
+        }
+
         return text;
     }
 
@@ -467,6 +472,12 @@ internal static class DimLineJournal
         if (!previous.ShiftNormal.IsAlmostEqualTo(line.ShiftNormal))
         {
             parts.Add("Δnormal");
+        }
+
+        string ids = DimLineLogText.IdDelta(previous, line);
+        if (ids.Length > 0)
+        {
+            parts.Add(ids);
         }
 
         return string.Join(" ", parts);

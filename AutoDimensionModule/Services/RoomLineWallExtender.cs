@@ -20,17 +20,28 @@ internal static class RoomLineWallExtender
         {
             if (!RoomLineReach.Reaches(line))
             {
+                NoteReach(line, "none noweight " + line.Weight);
                 extended.Add(line);
                 continue;
             }
 
             (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(line, targets, limits);
+            NoteReach(line, hosts.Count == 0 ? "none nomatch" : "+" + string.Join(",", hosts.OrderBy(static id => id)));
 
             // Концы сдвинули пробы зазора и список Id: вес, зазоры, счёт и плотность — сразу, до следующего этапа.
             extended.Add(context.Fresh(WithReachHosts(moved, hosts)));
         }
 
         return extended;
+    }
+
+    // Исход дотягивания — в секцию этапа: какой Id конец подобрал и почему пусто.
+    private static void NoteReach(DimLine line, string outcome)
+    {
+        if (line.TraceId != 0)
+        {
+            DimLineJournal.Note(DimLineStyles.Extend, "#" + line.TraceId + " reach " + outcome);
+        }
     }
 
     // Квадрат на оси цели — в уникальные BoundaryElementId. Reference читает этот список.

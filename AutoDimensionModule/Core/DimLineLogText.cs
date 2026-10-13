@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Models;
 using RevitUtils.Helpers;
 using System.Globalization;
 
@@ -76,6 +77,41 @@ internal static class DimLineLogText
     // Свой Id линии важнее принятого: стена уже принадлежит комнате этой грани.
     internal static string HostWhy(bool own, string? adopted)
         => own ? "segment" : adopted is { Length: > 0 } why ? why : "?";
+
+    // Набор Id линии для снимков этапов: свои — segment, принятые — с причиной.
+    internal static string Ids(DimLine line)
+    {
+        HashSet<long> own = OwnIds(line);
+        string ids = string.Join(",", line.BoundaryRawIds.OrderBy(static id => id).Select(raw => Tag(line, own, raw)));
+        return ids.Length == 0 ? string.Empty : "ids=" + ids;
+    }
+
+    // Изменение набора Id между снимками: +id:why — принят, -id — снят.
+    internal static string IdDelta(DimLine previous, DimLine line)
+    {
+        var before = new HashSet<long>(previous.BoundaryRawIds);
+        var after = new HashSet<long>(line.BoundaryRawIds);
+        HashSet<long> own = OwnIds(line);
+        List<string> parts =
+        [
+            .. after
+                .Where(raw => !before.Contains(raw))
+                .OrderBy(static id => id)
+                .Select(raw => "+" + Tag(line, own, raw)),
+            .. before
+                .Where(raw => !after.Contains(raw))
+                .OrderBy(static id => id)
+                .Select(static raw => "-" + raw),
+        ];
+        return parts.Count == 0 ? string.Empty : "Δids=" + string.Join(" ", parts);
+    }
+
+    internal static HashSet<long> OwnIds(DimLine line)
+        => [.. line.OwnBoundaryElementIds.Select(ElementIdHelper.GetRaw)];
+
+    // Id с причиной одним куском: свои — segment, принятые — их подпись, без неё — ?.
+    internal static string Tag(DimLine line, HashSet<long> own, long raw)
+        => raw + ":" + HostWhy(own.Contains(raw), line.Adopted.TryGetValue(raw, out string? why) ? why : null);
 
     internal static string OppositeWhy(IEnumerable<long> roomIds)
     {

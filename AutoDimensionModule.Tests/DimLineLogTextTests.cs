@@ -1,4 +1,5 @@
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
 using RevitUtils.Helpers;
 using Xunit;
 
@@ -74,5 +75,57 @@ public class DimLineLogTextTests
         Assert.Equal("-X", DimLineLogText.NormalLabel(XYZ.BasisX.Negate()));
         Assert.Equal("+Y", DimLineLogText.NormalLabel(XYZ.BasisY));
         Assert.Equal("-Y", DimLineLogText.NormalLabel(XYZ.BasisY.Negate()));
+    }
+
+    [Fact]
+    public void IdsListsOwnAndAdoptedSorted()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 1, 0, [])
+        {
+            OwnBoundaryElementIds = [new ElementId(202)],
+        }.WithAdopted([new ElementId(101)], "reach");
+
+        Assert.Equal("ids=101:reach,202:segment", DimLineLogText.Ids(line));
+    }
+
+    [Fact]
+    public void IdsEmptyWithoutHosts()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 1, 0, []);
+
+        Assert.Equal(string.Empty, DimLineLogText.Ids(line));
+    }
+
+    [Fact]
+    public void IdDeltaShowsAddedAndRemoved()
+    {
+        var before = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 1, 0, [])
+        {
+            OwnBoundaryElementIds = [new ElementId(101)],
+        };
+        var after = before.WithAdopted([new ElementId(202)], "reach") with
+        {
+            OwnBoundaryElementIds = [],
+        };
+
+        Assert.Equal("Δids=+202:reach -101", DimLineLogText.IdDelta(before, after));
+        Assert.Equal(string.Empty, DimLineLogText.IdDelta(before, before));
+    }
+
+    [Fact]
+    public void IdsMarksReasonlessAdoptedAsUnknown()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 1, 0, []).WithAdopted([new ElementId(101)], string.Empty);
+
+        Assert.Equal("ids=101:?", DimLineLogText.Ids(line));
+    }
+
+    [Fact]
+    public void IdDeltaLabelsAddedByNewOwnSet()
+    {
+        var before = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 1, 0, []);
+        var after = before with { OwnBoundaryElementIds = [new ElementId(303)] };
+
+        Assert.Equal("Δids=+303:segment", DimLineLogText.IdDelta(before, after));
     }
 }

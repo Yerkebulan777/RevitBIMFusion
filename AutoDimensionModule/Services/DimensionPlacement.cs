@@ -47,6 +47,7 @@ internal static class DimensionPlacement
         PlanLineDimensioner.GeometryCache cache,
         PlanViewRun run)
     {
+        DimLineJournal.Note(DimLineJournal.Dimensions, "miss: gone=нет элемента, level=не на GenLevel, skip=не стена и не ось, curtain=витраж, skew=ось не ||/⊥, grid=ось мимо, z=грань мимо CutZ, clip=проекция мимо отрезка, coplanar=та же плоскость, noface=нет граней, near=задавлена соседней гранью (порог NearbyParallelFaceMm), ends=оба торца, ledger=отдана другой цепочке");
         Batch batch = Build(perimeterLines, roomLines, run);
         List<PlacementCandidate> candidates = WithOwners(layout, batch, WithReferences(view, cache, batch));
         var perimeter = new List<PlacementCandidate>();
