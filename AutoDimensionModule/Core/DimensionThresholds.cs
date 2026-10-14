@@ -86,7 +86,7 @@ internal static class DimensionThresholds
     public static double RoomOffsetShortLineCorrectionMm { get; set; } = 150.0;
     public static double RoomOffsetShapeComplexityMin { get; set; } = 0.05;
     public static double RoomOffsetShapeCorrectionMm { get; set; } = 100.0;
-    // Цели отверстия и WallAxisGapMm — строго толще; пересекающие линию стены в Id (08/07) — не тоньше.
+    // Цели отверстия и WallAxisGapMm — строго толще; пересекающие линию стены в Id (09/08) — не тоньше.
     public static double WallAxisMinWidthMm { get; set; } = 30.0;
     // Хорда отделки, зазор до оси и зазор до грани: линия делится на равные части около этой длины.
     public static double AlongProbeStepMm { get; set; } = 1000.0;
@@ -166,7 +166,7 @@ internal static class DimensionThresholds
     public const double WallBetweenMaxShare = 0.5;
     // Допуск к половине для счёта b: ровно половина даёт 0,5, даже с ошибкой плавающей точки.
     public const double WallBetweenShareTolerance = 1e-9;
-    // 06, 08, 10: стена строго между осями пары блокирует склейку,
+    // 07, 09, 10: стена строго между осями пары блокирует склейку,
     // только если перекрывает линию вдоль больше порога (целые мм, от каждой линии отдельно).
     // Ровно порог и меньше — не блокирует; тогда доля всё ещё может дать b = 0,5 (в т.ч. на короткой линии).
     public static double WallBetweenMaxMm { get; set; } = 1000.0;
@@ -175,7 +175,7 @@ internal static class DimensionThresholds
         Math.Max(InsulationMergePerpMm, RoomHoleMergePerpMm),
         Math.Max(BrickworkMergePerpMm, AuxiliaryMergePerpMm)) + SameRoomMergePerpExtraMm;
 
-    // Проход пар 08: |разность сумм DimLineScore| меньше порога — сравниваем длину, затем TraceId.
+    // Проход пар 09: |разность сумм DimLineScore| меньше порога — сравниваем длину, затем TraceId.
     public static double DimLineScoreTieShare { get; set; } = 0.05;
     public static double PairWallBufferMinMm { get; set; } = 250;
 
@@ -196,7 +196,7 @@ internal static class DimensionThresholds
     // Тот же проход пар и склейка торцами до этого порога; параллельные Id остаются (полоса после SmallRoomWinnerMaxAreaM2).
     public static double SmallRoomWinnerKeepIdsMaxAreaM2 { get; set; } = 9.0;
 
-    // 08: |Δperp| пары и склейки торцами. Нормали в одну сторону — порог целиком, встречные — половина.
+    // 09: |Δperp| пары и склейки торцами. Нормали в одну сторону — порог целиком, встречные — половина.
     public static double SmallRoomCollinearPerpMm { get; set; } = 3000.0;
 
     // Вынос каждого конца перед NewDimension. Merge, отсев линий по весу и Id не меняет.
@@ -205,7 +205,7 @@ internal static class DimensionThresholds
     // Близкие параллельные грани: тоньше, при равенстве длиннее. Grid в том же зазоре проигрывает стене.
     // Выемка той же стены: Δalong + порог < max(Thickness). Два торца короче Thickness + порог снимаются оба.
     public static double NearbyParallelFaceMm { get; set; } = 30.0;
-    // 06/08/10: новая ось склейки или ось проигравшей пары 08 — не дальше своих параллельных стен обеих линий.
+    // 07/09/10: новая ось склейки или ось проигравшей пары 09 — не дальше своих параллельных стен обеих линий.
     public static double OwnWallMaxMm { get; set; } = 1500.0;
 
     // Грань и поперечный сдвиг размерной линии: не дальше оси параллельной стены. Сдвиг комнаты не ограничен.

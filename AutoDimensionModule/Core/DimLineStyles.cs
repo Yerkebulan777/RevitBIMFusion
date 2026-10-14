@@ -9,13 +9,13 @@ public static class DimLineStyles
 {
     public const string Contour = "01 DIM Contour";
     public const string Perim = "02 DIM Perim";
-    public const string Finish = "03 DIM Finish";
-    public const string Weight = "04 DIM Weight";
-    public const string Offset = "05 DIM Offset";
-    public const string RoomMerge = "06 DIM RoomMerge";
-    public const string Extend = "07 DIM Extend";
-    public const string SmallRoom = "08 DIM SmallRoom";
-    public const string Faces = "09 DIM Faces";
+    public const string Finish = "04 DIM Finish";
+    public const string Weight = "05 DIM Weight";
+    public const string Offset = "06 DIM Offset";
+    public const string RoomMerge = "07 DIM RoomMerge";
+    public const string Extend = "08 DIM Extend";
+    public const string SmallRoom = "09 DIM SmallRoom";
+    public const string Faces = "03 DIM Faces";
     public const string CrossMerge = "10 DIM CrossMerge";
     public const string DupRef = "11 DIM LineSelection";
     public const string Text = "13 DIM Text";
@@ -24,13 +24,13 @@ public static class DimLineStyles
     [
         Contour,
         Perim,
+        Faces,
         Finish,
         Weight,
         Offset,
         RoomMerge,
         Extend,
         SmallRoom,
-        Faces,
         CrossMerge,
         DupRef,
     ];
@@ -40,6 +40,13 @@ public static class DimLineStyles
     // Старые имена слоёв (не из All). Previous снимает их вместе с All.
     private static readonly string[] _former =
     [
+        "03 DIM Finish",
+        "04 DIM Weight",
+        "05 DIM Offset",
+        "06 DIM RoomMerge",
+        "07 DIM Extend",
+        "08 DIM SmallRoom",
+        "09 DIM Faces",
         "07 DIM SmallRoom",
         "08 DIM Faces",
         "09 DIM Extend",
@@ -67,7 +74,6 @@ public static class DimLineStyles
         "10 DIM Nested",
         "07 DIM CrossMerge",
         "10 DIM Opposite",
-        "08 DIM Extend",
         "09 DIM Nested",
         "11 DIM Opposite",
         "09 DIM Holes",
@@ -95,7 +101,6 @@ public static class DimLineStyles
         "16 DIM SmallWinner",
         "07 DIM SmallWinner",
         "05 DIM RoomMerge",
-        "06 DIM Offset",
         "10 DIM LongMerge",
         "11 DIM CrossMerge",
     ];

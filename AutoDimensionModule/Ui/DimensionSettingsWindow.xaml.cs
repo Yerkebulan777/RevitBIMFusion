@@ -12,12 +12,12 @@ using System.Windows.Media;
 namespace AutoDimensionModule.Ui;
 
 /// <summary>
-/// Окно AUTODIM → Settings: типы H/V, порядок и включение шагов 04–10, видимость слоёв и категории «Помещения», пороги <see cref="DimensionThresholds"/>.
+/// Окно AUTODIM → Settings: типы H/V, порядок и включение шагов 03, 05–10, видимость слоёв и категории «Помещения», пороги <see cref="DimensionThresholds"/>.
 /// «Применить» пишет алгоритм и типы H/V в <see cref="DimensionAlgorithmSettings.FilePath"/>.
 /// </summary>
 public partial class DimensionSettingsWindow : Window
 {
-    private const string PerimeterSection = "ПЕРИМЕТР";
+    private const string PerimeterSection = "ПЕРИМЕТР И ГРАНИ";
     private const string RoomSection = "ПОМЕЩЕНИЕ · каждая комната";
     private const string PlanSection = "ПЛАН · все помещения";
     private const string DimensionsSection = "РАЗМЕРЫ";
@@ -77,17 +77,10 @@ public partial class DimensionSettingsWindow : Window
         _steps.Clear();
         AddFixed(DimStep.Contour, PerimeterSection, settings);
         AddFixed(DimStep.Perim, PerimeterSection, settings);
+        AddSteps(StageGroup.Preparation, PerimeterSection, settings);
         AddFixed(DimStep.Finish, RoomSection, settings);
-        foreach (DimStepState state in settings.Steps)
-        {
-            string section = DimensionSettingsCatalog.IsRoomStep(state.Step) ? RoomSection : PlanSection;
-            _steps.Add(new StepRow(state.Step, section)
-            {
-                Enabled = state.Enabled,
-                DebugEnabled = settings.DebugEnabled[state.Step],
-                Shown = settings.Shown[state.Step],
-            });
-        }
+        AddSteps(StageGroup.Room, RoomSection, settings);
+        AddSteps(StageGroup.Plan, PlanSection, settings);
         AddFixed(DimStep.DupRef, PlanSection, settings);
         AddFixed(DimStep.Dimensions, DimensionsSection, settings);
         AddFixed(DimStep.Text, DimensionsSection, settings);
@@ -95,6 +88,19 @@ public partial class DimensionSettingsWindow : Window
         foreach (StepRow row in _steps)
         {
             row.PropertyChanged += Step_PropertyChanged;
+        }
+    }
+
+    private void AddSteps(StageGroup group, string section, DimensionAlgorithmSettings settings)
+    {
+        foreach (DimStepState state in settings.StepsOf(group))
+        {
+            _steps.Add(new StepRow(state.Step, section)
+            {
+                Enabled = state.Enabled,
+                DebugEnabled = settings.DebugEnabled[state.Step],
+                Shown = settings.Shown[state.Step],
+            });
         }
     }
 

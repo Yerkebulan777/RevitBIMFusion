@@ -6,7 +6,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Models;
 
-// Снимок без сырой S: offset/фильтр читают IsoperimetricAreaFtSq, шаг 05 — ещё непрямоугольность.
+// Снимок без сырой S: offset/фильтр читают IsoperimetricAreaFtSq, шаг 06 — ещё непрямоугольность.
 // Center этапы не читают.
 internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFtSq, XYZ Center)
 {
@@ -59,7 +59,7 @@ internal sealed record DimLine(
 
     internal bool AllFacesDuplicated => DuplicateFaces > 0 && DuplicateFaces == ReferenceFaceCount;
 
-    // Последний счёт одной линии (DimLineScore; счёт пары DimPairScore сюда не пишется): проход пар в помещении 08, склейка 10, дотягивание 07. null — ещё не считали. В логе score=.
+    // Последний счёт одной линии (DimLineScore; счёт пары DimPairScore сюда не пишется): проход пар в помещении 09, склейка 10, дотягивание 08. null — ещё не считали. В логе score=.
     internal DimLineScore? Score { get; init; }
 
     // Мировые проекции граней на Direction, по возрастанию; обновляются вместе со счётом.
@@ -85,7 +85,7 @@ internal sealed record DimLine(
     // Id частей хорды. Их вес уже в Weight (проём знает только сбор), WithBoundaryWeight их не переразрешает.
     internal IReadOnlyList<ElementId> OwnBoundaryElementIds { get; init; } = [];
 
-    // Победитель малого помещения (08): размер идёт только между перпендикулярными стенами. Параллельная стена
+    // Победитель малого помещения (09): размер идёт только между перпендикулярными стенами. Параллельная стена
     // в размер приносит торцы у проёмов, поэтому Attach после угла и пробы снимает её Id снова (WithPerpendicularWallsOnly).
     internal bool PerpendicularOnly { get; init; }
 
@@ -93,7 +93,7 @@ internal sealed record DimLine(
     internal IReadOnlyList<long> StrippedIds { get; init; } = [];
 
     // Принятый Id → причина для лога размера (`reach`, `corner`, `contour`, `probe`, `opposite`; пусто — «?»).
-    // Не свои: цели дотягивания, Id прохода пар 08, пробник угла; у периметра — все. Порядок — порядок приёма.
+    // Не свои: цели дотягивания, Id прохода пар 09, пробник угла; у периметра — все. Порядок — порядок приёма.
     internal IReadOnlyDictionary<long, string> Adopted { get; init; } = _emptyAdopted;
 
     private static readonly IReadOnlyDictionary<long, string> _emptyAdopted = new Dictionary<long, string>();
@@ -160,7 +160,7 @@ internal sealed record DimLine(
         return this with { WallAxes = axis is double value ? [value] : [] };
     }
 
-    // Шаги 04–10 переставляются, до сдвига WallAxisGapMm = 0: склейка и проход пар меряют зазор заново.
+    // Шаги 05–10 переставляются, до сдвига WallAxisGapMm = 0: склейка и проход пар меряют зазор заново.
     internal DimLine WithWallAxisGap(IReadOnlyList<PlanWallAxes.Axis> walls)
         => this with
         {
@@ -183,7 +183,7 @@ internal sealed record DimLine(
         return this with { OwnBoundaryElementIds = ownKept, Adopted = adopted, StrippedIds = [.. StrippedIds.Union(removed)] };
     }
 
-    // axesOf — оси стены по Id (у Г-образной их несколько); тот же допуск, что у шага 08: хватает одной перпендикулярной.
+    // axesOf — оси стены по Id (у Г-образной их несколько); тот же допуск, что у шага 09: хватает одной перпендикулярной.
     // Параллельная и косая стена снимаются, снятые Id пишутся в StrippedIds. Нет осей (колонна, дуга,
     // элемент не из снимка вида) — Id остаётся.
     internal DimLine WithPerpendicularWallsOnly(Func<long, XYZ[]> axesOf)

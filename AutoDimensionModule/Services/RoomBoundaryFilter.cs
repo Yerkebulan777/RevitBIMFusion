@@ -12,9 +12,9 @@ internal static class RoomBoundaryFilter
         => [.. lines.Where(static line => line.Weight != BoundaryWeight.Invisible
             && UnitManager.FootToWholeMm(line.Length) >= line.Weight.MinLengthMm(DimLineLogText.IsCardinal(line.Direction)))];
 
-    // Этап 08: проход пар, затем склейка торцами. Комната одна; > KeepIdsMax — снятие Id утеплителя.
+    // Этап 09: проход пар, затем склейка торцами. Комната одна; > KeepIdsMax — снятие Id утеплителя.
     // ≤ MaxArea — полный проход пар (ось на проигравшем, reach, только перпендикулярные Id).
-    // MaxArea < площадь ≤ KeepIdsMax — проход пар без чистки Id. Дотягивание (07) уже собрало свои стены. Вес липкий.
+    // MaxArea < площадь ≤ KeepIdsMax — проход пар без чистки Id. Дотягивание (08) уже собрало свои стены. Вес липкий.
     public static List<DimLine> ApplySmallRoom(
         IReadOnlyList<DimLine> lines,
         DimLineContext context)
@@ -26,6 +26,12 @@ internal static class RoomBoundaryFilter
             .Max();
         if (maxM2 > DimensionThresholds.SmallRoomWinnerKeepIdsMaxAreaM2)
         {
+            if (maxM2 < double.MaxValue)
+            {
+                string skipM2 = maxM2.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                DimLineJournal.Note(DimLineStyles.SmallRoom, "skip-pairs " + skipM2 + "м²");
+            }
+
             var cleaned = new List<DimLine>(lines.Count);
             foreach (DimLine line in lines)
             {
@@ -51,7 +57,7 @@ internal static class RoomBoundaryFilter
         DimLineJournal.Note(DimLineStyles.SmallRoom, "small-room " + string.Join(",", roomIds) + " " + areaM2 + "м²");
 
         List<DimLine> afterPairs = DropSmallPairs(lines, context, stripParallel);
-        // Счёт и зазоры после торцов — как после пары (жизненный цикл Score на 08).
+        // Счёт и зазоры после торцов — как после пары (жизненный цикл Score на 09).
         return [.. RoomLineMerger.MergeInsideRoom(
             afterPairs,
             context,
@@ -111,17 +117,7 @@ internal static class RoomBoundaryFilter
         LineFacts[] facts = [.. lines.Select(line => new LineFacts(context.Fresh(line)))];
         var drop = new bool[facts.Length];
         IReadOnlyList<int> Shared(int lineIndex) => [.. Enumerable.Range(0, facts.Length).Where(other => other != lineIndex)];
-        // Предпроход: встречные дубликаты проёмов просто удаляются. Обе линии RoomHole, поперёк —
-        // полный SmallRoomCollinearPerpMm (дубликат сидит на двух гранях толстой стены/колонны).
-        // Победитель по счёту, ничья — меньший TraceId; длина не участвует (после дотягивания врёт).
-        OppositePass.Run(
-            facts.Length,
-            Shared,
-            (lineIndex, siblingIndex) => IsRoomHoleOppositePair(facts[lineIndex].Line, facts[siblingIndex].Line, context.Own),
-            (lineIndex, siblingIndex) => RoomHoleCompare(facts[lineIndex].Line, facts[siblingIndex].Line),
-            (winner, loser) => DimLineJournal.Note(DimLineStyles.SmallRoom,
-                "#" + facts[loser].Line.TraceId + "→#" + facts[winner].Line.TraceId + " roomhole-dup"),
-            drop);
+        DropRoomHoleDuplicates(facts, drop, context.Own);
         OppositePass.Run(
             facts.Length,
             Shared,
@@ -155,55 +151,123 @@ internal static class RoomBoundaryFilter
         }
     }
 
+    // Предпроход: встречные дубликаты проёмов просто удаляются. Чистое удаление без захвата Id —
+    // достаточно обычного цикла: счёт и вес не меняются, повторное судейство OppositePass не требуется.
+    // Каждая неупорядоченная пара смотрится один раз, отказ — одной строкой roomhole-skip с первой причиной.
+    private static void DropRoomHoleDuplicates(LineFacts[] facts, bool[] drop, ILookup<long, PlanWallAxes.Axis> own)
+    {
+        for (int lineIndex = 0; lineIndex < facts.Length; lineIndex++)
+        {
+            for (int siblingIndex = lineIndex + 1; siblingIndex < facts.Length; siblingIndex++)
+            {
+                if (drop[lineIndex] || drop[siblingIndex])
+                {
+                    continue;
+                }
+
+                DimLine line = facts[lineIndex].Line;
+                DimLine sibling = facts[siblingIndex].Line;
+                if (RoomHolePairMiss(line, sibling, own) is string miss)
+                {
+                    if (line.Weight == BoundaryWeight.RoomHole || sibling.Weight == BoundaryWeight.RoomHole)
+                    {
+                        (int first, int second) = line.TraceId < sibling.TraceId ? (lineIndex, siblingIndex) : (siblingIndex, lineIndex);
+                        DimLineJournal.Note(DimLineStyles.SmallRoom,
+                            "#" + facts[first].Line.TraceId + "+#" + facts[second].Line.TraceId + " roomhole-skip " + miss);
+                    }
+
+                    continue;
+                }
+
+                int compare = RoomHoleCompare(line, sibling);
+                if (compare == 0)
+                {
+                    continue;
+                }
+
+                int loser = compare > 0 ? lineIndex : siblingIndex;
+                int winner = compare > 0 ? siblingIndex : lineIndex;
+                drop[loser] = true;
+                DimLineJournal.Note(DimLineStyles.SmallRoom,
+                    "#" + facts[loser].Line.TraceId + "→#" + facts[winner].Line.TraceId + " roomhole-dup");
+            }
+        }
+    }
+
     // Параллельны, |Δperp| ≤ SmallRoomCollinearPerpMm (встречные нормали — вдвое меньше), примерно одинаковой длины:
     // каждый конец не дальше CollinearGapMm от конца соседки. Ось остаётся у проигравшей — проверяются её свои стены.
     private static bool IsSmallPair(DimLine line, DimLine sibling, ILookup<long, PlanWallAxes.Axis> own)
     {
         MergeFrame pair = MergeFrame.Of(line, sibling);
-        if (!pair.ParallelWithinByShift(DimensionThresholds.SmallRoomCollinearPerpMm)
-            || !pair.SameEnds(DimensionThresholds.CollinearGapMm))
+        if (FramePairMiss(pair, pair.ByShift(DimensionThresholds.SmallRoomCollinearPerpMm), DimensionThresholds.CollinearGapMm) is not null)
         {
             return false;
         }
 
         DimLine loser = RoomMergePair.SmallCompare(line, sibling) > 0 ? line : sibling;
-        return WallsKeep(line, sibling, loser, own);
+        if (WallsKeepMiss(pair, loser, own) is string miss)
+        {
+            int firstTrace = Math.Min(line.TraceId, sibling.TraceId);
+            int secondTrace = Math.Max(line.TraceId, sibling.TraceId);
+            DimLineJournal.Note(DimLineStyles.SmallRoom, "#" + firstTrace + "+#" + secondTrace + " " + miss);
+            return false;
+        }
+
+        return true;
     }
 
     // Встречные дубликаты проёма: обе RoomHole, поперёк — полный SmallRoomCollinearPerpMm без половины
     // за встречность, концы совпадают. Свои стены проверяются на оси проигравшего по счёту/TraceId.
-    private static bool IsRoomHoleOppositePair(DimLine line, DimLine sibling, ILookup<long, PlanWallAxes.Axis> own)
+    // Null — пара; иначе первая причина отказа для roomhole-skip.
+    private static string? RoomHolePairMiss(DimLine line, DimLine sibling, ILookup<long, PlanWallAxes.Axis> own)
     {
-        if (line.Weight != BoundaryWeight.RoomHole || sibling.Weight != BoundaryWeight.RoomHole
-            || !line.ShiftOpposes(sibling))
+        if (line.Weight != BoundaryWeight.RoomHole || sibling.Weight != BoundaryWeight.RoomHole)
         {
-            return false;
+            return "weight=" + line.Weight + "/" + sibling.Weight;
+        }
+
+        if (!line.ShiftOpposes(sibling))
+        {
+            return "normals";
         }
 
         MergeFrame pair = MergeFrame.Of(line, sibling);
-        if (!pair.ParallelWithin(DimensionThresholds.SmallRoomCollinearPerpMm)
-            || !pair.SameEnds(DimensionThresholds.CollinearGapMm))
+        if (FramePairMiss(pair, DimensionThresholds.SmallRoomCollinearPerpMm, DimensionThresholds.CollinearGapMm) is string miss)
         {
-            return false;
+            return miss;
         }
 
         DimLine loser = RoomHoleCompare(line, sibling) > 0 ? line : sibling;
-        return WallsKeep(line, sibling, loser, own);
+        return WallsKeepMiss(pair, loser, own);
     }
 
-    // Свои стены держат ось проигравшего, иначе пары нет. Общая концовка обоих предикатов пар.
-    private static bool WallsKeep(DimLine line, DimLine sibling, DimLine loser, ILookup<long, PlanWallAxes.Axis> own)
+    // Общая геометрия пары: направления, поперёк в целых мм, концы. Null — сошлась.
+    private static string? FramePairMiss(MergeFrame pair, double perpMm, double endsMm)
     {
-        if (KeptAxisMiss(line, sibling, loser, own) is not string miss)
+        if (!VectorHelper.IsParallel(pair.Frame.Direction, pair.Item.Direction))
         {
-            return true;
+            return "angle";
         }
 
-        DimLineJournal.Note(DimLineStyles.SmallRoom, "#" + sibling.TraceId + "+#" + line.TraceId + " " + miss);
-        return false;
+        if (!pair.ParallelWithin(perpMm))
+        {
+            return "perp " + DimLineLogText.WholeMm(Math.Abs(pair.Frame.PerpOffset - pair.ItemPerpOffset)) + ">" + DimLineLogText.Mm(perpMm);
+        }
+
+        return pair.SameEnds(endsMm) ? null : "ends";
     }
 
-    // Счёт решает; ничья (|Δ| < 0,05) — меньший TraceId (раньше создана), длина пропущена.
+    // Свои стены держат ось проигравшего, иначе причина отказа. Рама уже построена вызывающим.
+    // ItemPerpOffset уже в базисе рамы: сырой PerpOffset при встречных нормалях смотрит в другую сторону.
+    private static string? WallsKeepMiss(MergeFrame pair, DimLine loser, ILookup<long, PlanWallAxes.Axis> own)
+    {
+        // Ссылки те же, что передали в MergeFrame.Of: рама — одна из двух линий.
+        double keptPerp = ReferenceEquals(loser, pair.Frame) ? pair.Frame.PerpOffset : pair.ItemPerpOffset;
+        return RoomMergePair.OwnWallMiss(pair, keptPerp, own);
+    }
+
+    // Счёт решает; ничья (|Δ| < 0,05) — меньший TraceId (раньше создана). Длина не участвует:
+    // тождество дубликата задают совпадающие концы, а не длина.
     private static int RoomHoleCompare(DimLine line, DimLine sibling)
     {
         int byScore = DimLineScore.Compare(sibling.Score!.Value, line.Score!.Value);
@@ -253,16 +317,6 @@ internal static class RoomBoundaryFilter
     // (Г-образная): хватает одной перпендикулярной. Неизвестный Id снимается.
     private static DimLine KeepOnlyPerpendicular(DimLine line, ILookup<long, PlanWallAxes.Axis> wallsById)
         => line.KeepBoundaryIds(raw => wallsById[raw].Any(wall => SegmentMergePredicate.ArePerpendicular(line.Direction, wall.Direction)));
-
-    // Порог меряем от оси проигравшей: на 08 она останется. В базисе рамы.
-    // ItemPerpOffset уже там: сырой PerpOffset при встречных нормалях смотрит в другую сторону.
-    private static string? KeptAxisMiss(
-        DimLine line, DimLine sibling, DimLine kept, ILookup<long, PlanWallAxes.Axis> own)
-    {
-        MergeFrame pair = MergeFrame.Of(line, sibling);
-        double keptPerp = ReferenceEquals(kept, pair.Frame) ? pair.Frame.PerpOffset : pair.ItemPerpOffset;
-        return RoomMergePair.OwnWallMiss(pair, keptPerp, own);
-    }
 
     private static List<DimLine> Kept(LineFacts[] facts, bool[] drop)
         => [.. facts.Where((_, index) => !drop[index]).Select(static fact => fact.Line)];

@@ -124,7 +124,7 @@ internal static class DimLineJournal
             // Этапы только журнала не рисуют даже при отсутствии предыдущего снимка.
             bool draw = !DimLineStyles.TryGetStep(batch.Style, out DimStep step) || !DimensionSettingsCatalog.IsJournalOnly(step);
             bool duplicateStage = batch.Style == DimLineStyles.DupRef;
-            // 04 и 09 рисуют все оставшиеся, 11 — все полные дубли, независимо от прошлого снимка.
+            // 05 и 03 рисуют все оставшиеся, 11 — все полные дубли, независимо от прошлого снимка.
             bool allLines = batch.Style is DimLineStyles.Weight or DimLineStyles.Faces || duplicateStage;
             DebugLineHelper.PlanDebugLineAppearance appearance = draw ? StageAppearance(view, batch.Style) : default;
             string stage = DimLineStyles.StageName(batch.Style);

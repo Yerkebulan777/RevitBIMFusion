@@ -20,7 +20,7 @@ internal static class RoomBoundaryPipeline
     {
         var references = new DimensionReferenceCounter(view, geometry, hosts, run);
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
-        DimStepState[] roomSteps = [.. settings.StepsOf(roomScope: true)];
+        DimStepState[] roomSteps = [.. settings.StepsOf(StageGroup.Room)];
         List<PlanWallAxes.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);
         var context = new DimLineContext(view, references, wallAxes, thickWalls, traceIds);
         (List<DimLine> lines, List<DimLine> perimeter) = DimensionRunProfile.Time(
@@ -34,7 +34,7 @@ internal static class RoomBoundaryPipeline
                 context));
         List<DimLine> joinSources = lines;
 
-        foreach (DimStepState step in settings.StepsOf(roomScope: false))
+        foreach (DimStepState step in settings.StepsOf(StageGroup.Plan))
         {
             if (!step.Enabled)
             {
@@ -45,13 +45,9 @@ internal static class RoomBoundaryPipeline
                 DimensionSettingsCatalog.Title(step.Step),
                 () =>
                 {
-                    if (step.Step == DimStep.Faces)
-                    {
-                        geometry.LoadWalls(view.Document, hosts);
-                        return (lines, perimeter);
-                    }
-
-                    return Apply(step.Step, lines, perimeter, context);
+                    return step.Step == DimStep.CrossMerge
+                        ? SplitPerimeter(RoomLineMerger.Merge([.. lines, .. perimeter], context))
+                        : throw new ArgumentOutOfRangeException(nameof(settings), step, "Шаг не из группы плана.");
                 });
             lines = [.. lines.Select(context.Settle)];
             perimeter = [.. perimeter.Select(context.Settle)];
@@ -64,18 +60,6 @@ internal static class RoomBoundaryPipeline
         // На выходе конвейера счёт есть у каждой линии: отбор граней и размеры его читают.
         return ([.. roomLines.Select(context.EnsureScored)], [.. perimeter.Select(context.EnsureScored)]);
     }
-
-    // 10 кладёт периметр в тот же список.
-    private static (List<DimLine> Rooms, List<DimLine> Perimeter) Apply(
-        DimStep step,
-        List<DimLine> lines,
-        List<DimLine> perimeter,
-        DimLineContext context)
-        => step switch
-        {
-            DimStep.CrossMerge => SplitPerimeter(RoomLineMerger.Merge([.. lines, .. perimeter], context)),
-            _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы плана."),
-        };
 
     // Периметр входит в 10 и 11. Линия без помещений остаётся периметром.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) SplitPerimeter(IEnumerable<DimLine> merged)

@@ -71,9 +71,40 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         Assert.Equal(Array.IndexOf(steps, DimStep.RoomMerge) + 1, Array.IndexOf(steps, DimStep.Extend));
         Assert.Equal(Array.IndexOf(steps, DimStep.Extend) + 1, Array.IndexOf(steps, DimStep.SmallRoom));
-        Assert.Equal(Array.IndexOf(steps, DimStep.SmallRoom) + 1, Array.IndexOf(steps, DimStep.Faces));
-        Assert.Equal(Array.IndexOf(steps, DimStep.Faces) + 1, Array.IndexOf(steps, DimStep.CrossMerge));
+        Assert.Equal(DimStep.Faces, steps[0]);
+        Assert.Equal(Array.IndexOf(steps, DimStep.SmallRoom) + 1, Array.IndexOf(steps, DimStep.CrossMerge));
         Assert.Equal(steps.Length - 1, Array.IndexOf(steps, DimStep.CrossMerge));
+    }
+
+    [Fact]
+    public void LegacyFacesMoveBeforeRoomsAndKeepFlagsAndRoomOrder()
+    {
+        string path = Path.Combine(_temp.Create(), "faces.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Steps>
+                <Step Name="Offset" Enabled="false"/>
+                <Step Name="Weight"/>
+                <Step Name="RoomMerge"/>
+                <Step Name="Extend" Scope="Room"/>
+                <Step Name="SmallRoom"/>
+                <Step Name="CrossMerge" Enabled="false"/>
+                <Step Name="Faces" Enabled="false"/>
+              </Steps>
+              <Debug><Step Name="Faces" Value="true"/></Debug>
+              <Shown><Layer Name="Faces" Value="true"/></Shown>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+        Assert.Equal(new DimStepState(DimStep.Faces, false), loaded.Steps[0]);
+        Assert.Equal(DimStep.Offset, loaded.Steps[1].Step);
+        Assert.False(loaded.Steps[1].Enabled);
+        Assert.Equal(new DimStepState(DimStep.CrossMerge, false), loaded.Steps[^1]);
+        Assert.True(loaded.DebugEnabled[DimStep.Faces]);
+        Assert.True(loaded.Shown[DimStep.Faces]);
+        Assert.True(loaded.TrySave(path));
+        Assert.Equal(loaded.Steps, DimensionAlgorithmSettings.Load(path).Steps);
     }
 
     [Fact]
@@ -114,9 +145,9 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     {
         string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
-        int planStart = settings.Steps.FindIndex(static state => !DimensionSettingsCatalog.IsRoomStep(state.Step));
-        settings.Steps.Reverse(0, planStart);
-        settings.Steps[0] = settings.Steps[0] with { Enabled = false };
+        int roomStart = settings.Steps.FindIndex(static state => DimensionSettingsCatalog.IsRoomStep(state.Step));
+        settings.Steps.Reverse(roomStart, DimensionSettingsCatalog.RoomSteps.Length);
+        settings.Steps[roomStart] = settings.Steps[roomStart] with { Enabled = false };
         settings.Values[nameof(DimensionThresholds.CollinearGapMm)] = 750.5;
         settings.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)] = 3;
 
@@ -196,7 +227,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.True(reloaded.Shown[step]);
     }
 
-    // Категория без слоя 03 (но с отладкой другого этапа): своя галочка переживает сохранение, слой 03 остаётся выключенным.
+    // Категория без слоя 03 (но с отладкой другого этапа): своя галочка переживает сохранение, слой 04 остаётся выключенным.
     [Fact]
     public void RoomCategoryAloneRoundTripsWithLayerOff()
     {
@@ -254,7 +285,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
 
-        DimStep[] expected = [DimStep.Weight, DimStep.Offset, DimStep.RoomMerge, DimStep.Extend, DimStep.SmallRoom, DimStep.Faces, DimStep.CrossMerge];
+        DimStep[] expected = [DimStep.Faces, DimStep.Weight, DimStep.Offset, DimStep.RoomMerge, DimStep.Extend, DimStep.SmallRoom, DimStep.CrossMerge];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.DoesNotContain(loaded.Steps, static state => state.Step == DimStep.DupRef);
         Assert.Equal(12.5, loaded.Values[nameof(DimensionThresholds.PerimeterOffsetMm)]);
@@ -285,7 +316,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-        DimStep[] expected = [DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Extend, DimStep.SmallRoom, DimStep.Faces, DimStep.CrossMerge];
+        DimStep[] expected = [DimStep.Faces, DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Extend, DimStep.SmallRoom, DimStep.CrossMerge];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Extend).Enabled);
     }
@@ -310,8 +341,8 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-        Assert.Equal(DimensionSettingsCatalog.RoomSteps, loaded.StepsOf(roomScope: true).Select(static state => state.Step));
-        Assert.Equal(DimensionSettingsCatalog.PlanSteps, loaded.StepsOf(roomScope: false).Select(static state => state.Step));
+        Assert.Equal(DimensionSettingsCatalog.RoomSteps, loaded.StepsOf(StageGroup.Room).Select(static state => state.Step));
+        Assert.Equal(DimensionSettingsCatalog.PlanSteps, loaded.StepsOf(StageGroup.Plan).Select(static state => state.Step));
     }
 
     [Fact]
@@ -321,14 +352,14 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
         DimStepState extend = settings.Steps.Single(static state => state.Step == DimStep.Extend);
         settings.Steps.Remove(extend);
-        settings.Steps.Insert(0, extend);
+        settings.Steps.Insert(1, extend);
 
         Assert.True(settings.TrySave(path));
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
         Assert.Equal(settings.Steps, loaded.Steps);
-        Assert.Equal(DimStep.Extend, loaded.StepsOf(roomScope: true).First().Step);
-        Assert.DoesNotContain(loaded.StepsOf(roomScope: false), static state => state.Step == DimStep.Extend);
+        Assert.Equal(DimStep.Extend, loaded.StepsOf(StageGroup.Room).First().Step);
+        Assert.DoesNotContain(loaded.StepsOf(StageGroup.Plan), static state => state.Step == DimStep.Extend);
     }
 
     // Enum.TryParse берёт числа и списки через запятую: такой шаг не из таблицы пропускается, а не роняет Load.
@@ -390,7 +421,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.True(settings.TrySave(path));
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-        Assert.Equal(settings.Steps, loaded.Steps);
+        Assert.Equal(DimensionAlgorithmSettings.CreateDefault().Steps, loaded.Steps);
     }
 
     [Fact]

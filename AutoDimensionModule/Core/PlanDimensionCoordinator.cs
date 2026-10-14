@@ -226,15 +226,27 @@ public static class PlanDimensionCoordinator
             return Failure("Не найден наружный периметр.");
         }
 
-        // Кэш заполняет 09 Грани стен. Счёт встречных, дубли и размер читают его; пропуск шага читает грань при первом запросе.
-        using var geometry = new PlanLineDimensioner.GeometryCache(run.CutZ);
-        (List<DimLine> roomLines, perimeterLines) = DimensionRunProfile.Time(
-            "Обработка линий помещений",
-            () => RoomBoundaryPipeline.Build(view, hosts, algorithm, perimeterLines, geometry, thickWalls, traceIds, run));
+        List<DimLine> roomLines;
         var prepared = new Dictionary<int, PreparedDimensionReferences>();
-        (roomLines, perimeterLines) = DimensionRunProfile.Time(
-            DimensionSettingsCatalog.Title(DimStep.DupRef),
-            () => ApplyDuplicateLineFilter(view, roomLines, perimeterLines, geometry, hosts, run, prepared));
+        // После отбора остаются только выбранные привязки; полный кэш не нужен размерам и тексту.
+        using (var geometry = new PlanLineDimensioner.GeometryCache(run.CutZ))
+        {
+            foreach (DimStepState step in algorithm.StepsOf(StageGroup.Preparation))
+            {
+                if (step.Enabled)
+                {
+                    DimensionRunProfile.Time(DimensionSettingsCatalog.Title(step.Step), () => geometry.LoadWalls(doc, hosts));
+                    DimLineJournal.Snap(DimLineStyles.Faces, rooms: null, perimeterLines);
+                }
+            }
+
+            (roomLines, perimeterLines) = DimensionRunProfile.Time(
+                "Обработка линий помещений",
+                () => RoomBoundaryPipeline.Build(view, hosts, algorithm, perimeterLines, geometry, thickWalls, traceIds, run));
+            (roomLines, perimeterLines) = DimensionRunProfile.Time(
+                DimensionSettingsCatalog.Title(DimStep.DupRef),
+                () => ApplyDuplicateLineFilter(view, roomLines, perimeterLines, geometry, hosts, run, prepared));
+        }
         // Скоринг считал тела последним: сброс до транзакций, свежие хендлы — по запросу.
         hosts.DropSolids();
         if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>

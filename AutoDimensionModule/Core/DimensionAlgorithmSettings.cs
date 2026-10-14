@@ -21,6 +21,8 @@ internal sealed class DimensionAlgorithmSettings
 
     private const string RootName = "AutoDimensionAlgorithm";
 
+    private const string RoomScope = "Room";
+
     private static readonly Dictionary<string, PropertyInfo> _properties = typeof(DimensionThresholds)
         .GetProperties(BindingFlags.Public | BindingFlags.Static)
         .ToDictionary(static property => property.Name, StringComparer.Ordinal);
@@ -48,7 +50,7 @@ internal sealed class DimensionAlgorithmSettings
     // Одно правило для Core и окна: «Помещения» доступны, пока включена отладка хотя бы одного этапа.
     internal static bool AnyDebug(IEnumerable<bool> stageFlags) => stageFlags.Any(static enabled => enabled);
 
-    // Категория «Помещения» после прогона и при «Применить». Не связана со слоем этапа 03 (Shown[Finish]).
+    // Категория «Помещения» после прогона и при «Применить». Не связана со слоем этапа 04 (Shown[Finish]).
     public bool RoomCategoryShown { get; set; }
 
     // Отчёт в AutoDimensionAnalysis.md после раскладки. В файл не пишется: включает пользователь
@@ -94,8 +96,8 @@ internal sealed class DimensionAlgorithmSettings
     internal static object TypedValue(Type type, double value)
         => type == typeof(int) ? (int)Math.Round(value) : (object)value;
 
-    public IEnumerable<DimStepState> StepsOf(bool roomScope)
-        => Steps.Where(state => DimensionSettingsCatalog.IsRoomStep(state.Step) == roomScope);
+    public IEnumerable<DimStepState> StepsOf(StageGroup group)
+        => Steps.Where(state => DimensionSettingsCatalog.Stage(state.Step).Group == group);
 
     public void Apply()
     {
@@ -151,7 +153,7 @@ internal sealed class DimensionAlgorithmSettings
             var step = new XElement("Step", new XAttribute("Name", state.Step), new XAttribute("Enabled", state.Enabled));
             if (state.Step == DimStep.Extend)
             {
-                step.Add(new XAttribute("Scope", "Room"));
+                step.Add(new XAttribute("Scope", RoomScope));
             }
             steps.Add(step);
         }
@@ -244,7 +246,7 @@ internal sealed class DimensionAlgorithmSettings
         }
     }
 
-    private static DimStep[] DefaultOrder() => [.. DimensionSettingsCatalog.RoomSteps, .. DimensionSettingsCatalog.PlanSteps];
+    private static DimStep[] DefaultOrder() => [.. DimensionSettingsCatalog.PreparationSteps, .. DimensionSettingsCatalog.RoomSteps, .. DimensionSettingsCatalog.PlanSteps];
 
     private static List<DimStepState> DefaultSteps() => [.. DefaultOrder().Select(static step => new DimStepState(step, Enabled: true))];
 
@@ -343,7 +345,7 @@ internal sealed class DimensionAlgorithmSettings
     }
 
     // Неизвестное имя пропускается. Нет шага — включённым, рядом с сохранёнными соседями по порядку по умолчанию.
-    // Комната остаётся перед планом.
+    // Подготовка остаётся перед комнатой, комната — перед планом.
     private static List<DimStepState>? ReadSteps(XElement? element)
     {
         if (element is null)
@@ -365,7 +367,7 @@ internal sealed class DimensionAlgorithmSettings
 
         bool extendWasOnPlan = element.Elements("Step").Any(static step =>
             (string?)step.Attribute("Name") == nameof(DimStep.Extend)
-            && (string?)step.Attribute("Scope") != "Room");
+            && (string?)step.Attribute("Scope") != RoomScope);
 
         DimStep[] order = DefaultOrder();
         for (int i = 0; i < order.Length; i++)
@@ -377,7 +379,7 @@ internal sealed class DimensionAlgorithmSettings
             }
 
             // Сразу после своего предшественника по умолчанию (он уже есть: порядок идёт слева направо), у первого — в начало.
-            // Так SmallRoom не уходит за Faces, а в переставленном порядке новый шаг остаётся рядом с соседом.
+            // В переставленном порядке новый шаг остаётся рядом с соседом своей группы.
             int at = i == 0 ? 0 : read.FindIndex(state => state.Step == order[i - 1]) + 1;
             read.Insert(at, new DimStepState(step, Enabled: true));
         }
@@ -393,8 +395,9 @@ internal sealed class DimensionAlgorithmSettings
 
         return
         [
+            .. read.Where(static state => DimensionSettingsCatalog.Stage(state.Step).Group == StageGroup.Preparation),
             .. read.Where(static state => DimensionSettingsCatalog.IsRoomStep(state.Step)),
-            .. read.Where(static state => !DimensionSettingsCatalog.IsRoomStep(state.Step)),
+            .. read.Where(static state => DimensionSettingsCatalog.Stage(state.Step).Group == StageGroup.Plan),
         ];
     }
 }

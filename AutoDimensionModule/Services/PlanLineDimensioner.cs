@@ -109,7 +109,13 @@ internal static class PlanLineDimensioner
             }
         }
 
-        public void Dispose() => _options.Dispose();
+        public void Dispose()
+        {
+            _sideFaces.Clear();
+            _solidFaces.Clear();
+            _gridReferences.Clear();
+            _options.Dispose();
+        }
     }
 
     // Тот же набор идёт в NewDimension и в счёт DimLineScore.

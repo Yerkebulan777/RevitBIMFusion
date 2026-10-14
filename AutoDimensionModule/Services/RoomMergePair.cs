@@ -13,12 +13,12 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
     public double AlongMax => Math.Max(Frame.AlongMax, ItemAlongMax);
     public double MidPerpOffset => (Frame.PerpOffset + ItemPerpOffset) / 2.0;
 
-    // Нормали в одну сторону — дальняя по нормали рамы. Встречные — середина (06/10; 08 берёт LoserAxis).
+    // Нормали в одну сторону — дальняя по нормали рамы. Встречные — середина (07/10; 09 берёт LoserAxis).
     public double AxisPerp => Item.ShiftOpposes(Frame)
         ? MidPerpOffset
         : Math.Max(Frame.PerpOffset, ItemPerpOffset);
 
-    // Встречные (08): ось проигравшего по счёту, как в проходе пар. Позиция — в базисе рамы.
+    // Встречные (09): ось проигравшего по счёту, как в проходе пар. Позиция — в базисе рамы.
     // Ось берётся с нормалью проигравшего: иначе новая линия смотрит на победителя.
     public (double Perp, RoomLineCornerJoin.AxisSpan Span) LoserAxis()
     {
@@ -52,7 +52,7 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
     // То же, нормали сдвига в одну сторону.
     public bool SameShiftWithin(double perpMaxMm) => ParallelWithin(perpMaxMm) && Frame.ShiftNormal.DotProduct(Item.ShiftNormal) > 0;
 
-    // Попутные нормали — полный порог, встречные — половина (08 и 10).
+    // Попутные нормали — полный порог, встречные — половина (09 и 10).
     public double ByShift(double sameShiftMm) => Item.ShiftOpposes(Frame) ? sameShiftMm / 2.0 : sameShiftMm;
 
     public bool ParallelWithinByShift(double sameShiftMm) => ParallelWithin(ByShift(sameShiftMm));
@@ -61,7 +61,7 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
     public bool CoversItem(double slackMm)
         => CoversShortLine(Frame.AlongMin, Frame.AlongMax, ItemAlongMin, ItemAlongMax, slackMm);
 
-    // Концы совпадают: каждая лежит в другой с выступом ≤ slackMm (08, пары).
+    // Концы совпадают: каждая лежит в другой с выступом ≤ slackMm (09, пары).
     public bool SameEnds(double slackMm)
         => CoversItem(slackMm) && CoversShortLine(ItemAlongMin, ItemAlongMax, Frame.AlongMin, Frame.AlongMax, slackMm);
 
@@ -85,14 +85,14 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
     }
 }
 
-// Политика пары: рама, ось этапа 06/08, стены, SmallCompare, nested (06–10 и проходы 08/11).
+// Политика пары: рама, ось этапа 07/09, стены, SmallCompare, nested (07–10 и проходы 09/11).
 // Оркестрация очередей — RoomLineMerger; Filter зовёт тот же module, не internals merger.
 internal static class RoomMergePair
 {
     // Допуск замера: линии в этом пределе уже на одной оси, склейка её не сдвигает и порогов стен не ждёт.
     internal const double CollinearSameLineMm = 50;
 
-    // Больше — sibling побеждает (08: пара и судья). Без записи в лог: его читают и пара, и судья.
+    // Больше — sibling побеждает (09: пара и судья). Без записи в лог: его читают и пара, и судья.
     internal static int SmallCompare(DimLine line, DimLine sibling)
     {
         int byScore = DimLineScore.Compare(sibling.Score!.Value, line.Score!.Value);
@@ -101,18 +101,18 @@ internal static class RoomMergePair
             return byScore;
         }
 
-        // Ничьей в паре 08 нет: длиннее (целые мм), затем меньший TraceId.
+        // Ничьей в паре 09 нет: длиннее (целые мм), затем меньший TraceId.
         int byLength = UnitManager.FootToWholeMm(sibling.Length).CompareTo(UnitManager.FootToWholeMm(line.Length));
         return byLength != 0 ? byLength : line.TraceId.CompareTo(sibling.TraceId);
     }
 
-    // Ось этапа 06/08: встречные — проигравший, попутные — дальняя по нормали. На 10 — pair.SpanAt(pair.AxisPerp).
+    // Ось этапа 07/09: встречные — проигравший, попутные — дальняя по нормали. На 10 — pair.SpanAt(pair.AxisPerp).
     internal static RoomLineCornerJoin.AxisSpan PreferredInside(MergeFrame pair)
         => pair.Item.ShiftOpposes(pair.Frame)
             ? pair.LoserAxis().Span
             : pair.SpanAt(pair.AxisPerp);
 
-    // Стеновые правила одни для всех склеек (06, 08, 10): стена между линиями, свои стены, пол 300 мм, ось на линии, сдвиг.
+    // Стеновые правила одни для всех склеек (07, 09, 10): стена между линиями, свои стены, пол 300 мм, ось на линии, сдвиг.
     // preferred — ось этапа (PreferredInside / PreferredPlan). Возвращает ось (сдвинута ли) или причину отказа.
     internal static (RoomLineCornerJoin.AxisSpan? Axis, bool Shifted, string Why) WallRuledAxis(
         MergeFrame pair,
@@ -215,7 +215,7 @@ internal static class RoomMergePair
 
     // Свои стены — стены BoundaryElementId каждой линии пары. Ось не дальше OwnWallMaxMm от каждой своей параллельной стены.
     // Нормали сдвига не важны. null — стены держат.
-    // Проход пар 08 проверяет ось проигравшей до сравнения счёта: newPerp — в базисе рамы.
+    // Проход пар 09 проверяет ось проигравшей до сравнения счёта: newPerp — в базисе рамы.
     internal static string? OwnWallMiss(MergeFrame pair, double newPerp, ILookup<long, PlanWallAxes.Axis> own)
         => OwnWallAxisMiss(
             WallsOf(pair.Frame, own),
