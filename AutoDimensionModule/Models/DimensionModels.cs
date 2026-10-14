@@ -267,8 +267,7 @@ internal sealed record DimLine(
             ScoreGapMm,
             MeanIsoperimetricAreaFtSq(),
             Rooms.Count == 0 ? 0.5 : Rooms.Average(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
-            DimensionReferenceDensity.Measure(alongMm),
-            UnitManager.FootToWholeMm(Length)) with { CollisionCount = collisionCount };
+            DimensionReferenceDensity.Measure(alongMm)) with { CollisionCount = collisionCount };
         return this with { Score = score };
     }
 

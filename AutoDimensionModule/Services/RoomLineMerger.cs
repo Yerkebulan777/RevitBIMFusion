@@ -107,12 +107,14 @@ internal static class RoomLineMerger
                             DensityRows = text.DensityRows,
                             WallBuffer = text.WallBuffer,
                         };
-                        // Бонусы h и u — только если линия сама проходит минимум: иначе ScoreMiss откажет по line-score раньше.
+                        // Бонусы l, h и u — только если линия сама проходит минимум: иначе ScoreMiss откажет по line-score раньше.
                         if (join.Collinear || joined.Score!.Value.Total >= DimensionThresholds.MergeComponentMinScore)
                         {
+                            double lengthMm = UnitManager.FootToWholeMm(joined.Length);
                             pairScore = pairScore with
                             {
-                                Proportion = DimPairScore.ProportionShare(joined.Score!.Value.LengthMm, joined.TransverseSpanMm(walls)),
+                                Length = DimPairScore.LengthShare(lengthMm),
+                                Proportion = DimPairScore.ProportionShare(lengthMm, joined.TransverseSpanMm(walls)),
                                 Unique = faceUsage.UniqueShare(joined.ReferenceFaces, lines[head].ReferenceFaces, lines[candidate].ReferenceFaces),
                             };
                         }

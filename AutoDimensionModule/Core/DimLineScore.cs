@@ -4,7 +4,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// Счёт одной линии: сумма семи коэффициентов ∈ [0; 1] (w g a c d l k), больше — лучше.
+// Счёт одной линии: сумма шести коэффициентов ∈ [0; 1] (w g a c d k), больше — лучше.
 // Пишется в DimLine.Score; 09 сравнивает линии; 11 — только одинаковые наборы граней по точному Total. Пару двух линий оценивает DimPairScore.
 // CrowdedCount — тесные размеры (DimensionReferenceDensity), больше нуля — линия критически плотная. Счёт без граней — 0.
 internal readonly record struct DimLineScore(
@@ -14,16 +14,12 @@ internal readonly record struct DimLineScore(
     double Center,
     double DensityStepMm,
     int CrowdedCount = 0,
-    double LengthMm = 0,
     int CollisionCount = 0)
 {
     internal const int MissingFaceGapMm = 5000;
     private const double MinGapMm = 500;
     private const double BestCenterMm = 500;
     private const double MaxCenterMm = 5000;
-    // Длина линии: длиннее — лучше. 500 мм и короче — 0, 5000 мм и длиннее — 1.
-    private const double ShortLineMm = 500;
-    private const double LongLineMm = 5000;
     // Изопериметрическая площадь квадрата πS/4: 2,5 м² — 0, 25 м² — 1.
     private const double MinSquareM2 = 2.5;
     private const double MaxSquareM2 = 25;
@@ -38,34 +34,29 @@ internal readonly record struct DimLineScore(
     // Линия критически плотная (DimensionReferenceDensity): коэффициент плотности d = 0.
     public bool IsCritical => CrowdedCount > 0;
 
-    // Длина линии: ShortLineMm и короче — 0, LongLineMm и длиннее — 1.
-    public double Length => Ramp(LengthMm, ShortLineMm, LongLineMm);
-
     // Коллизии: 1 при 1 и меньше, 0 при WorstCollisions и больше, между — линейно.
     public double Collision => 1 - Ramp(CollisionCount, 1, WorstCollisions);
 
-    public double Total => Weight + Gap + Area + Center + Density + Length + Collision;
+    public double Total => Weight + Gap + Area + Center + Density + Collision;
 
     // int.MaxValue — стены по лучу нет.
     internal static int GapMm(int wallGapMm) => wallGapMm == int.MaxValue ? MissingFaceGapMm : wallGapMm;
 
     // weight — коэффициент веса (у склейки — среднее родителей). isoFtSq — средняя изопериметрическая площадь, null — помещений нет. centerShare — средний коэффициент центра, 0,5 если помещений нет.
-    // density — шаг и тесные размеры граней (DimensionReferenceDensity.Measure). lengthMm — длина линии.
+    // density — шаг и тесные размеры граней (DimensionReferenceDensity.Measure).
     internal static DimLineScore Of(
         double weight,
         int wallGapMm,
         double? isoFtSq,
         double centerShare,
-        DimensionReferenceDensity.Profile density,
-        double lengthMm)
+        DimensionReferenceDensity.Profile density)
         => new(
             weight,
             Ramp(GapMm(wallGapMm), MinGapMm, MissingFaceGapMm),
             isoFtSq is double iso ? AreaShare(iso) : NoRooms,
             centerShare,
             density.StepMm,
-            CrowdedCount: density.CrowdedCount,
-            LengthMm: lengthMm);
+            CrowdedCount: density.CrowdedCount);
 
     // Расстояние от центра помещения до линии: BestCenterMm и ближе — 1, MaxCenterMm и дальше — 0.
     internal static double CenterShare(double centerMm) => 1 - Ramp(centerMm, BestCenterMm, MaxCenterMm);
@@ -92,10 +83,10 @@ internal readonly record struct DimLineScore(
         => Format(Total) + " (" + Factors() + " densityStep " + DimensionReferenceDensity.FormatMm(DensityStepMm)
             + (IsCritical ? " crowded " + CrowdedCount : "") + ")";
 
-    // Отказ по порогу склейки: те же семь букв, без шага плотности.
+    // Отказ по порогу склейки: те же шесть букв, без шага плотности.
     internal string Factors()
         => "w" + Format(Weight) + " g" + Format(Gap) + " a" + Format(Area)
-            + " c" + Format(Center) + " d" + Format(Density) + " l" + Format(Length)
+            + " c" + Format(Center) + " d" + Format(Density)
             + " k" + Format(Collision);
 
     // Длины в логе — для сверки: длина в счёт одной линии входит (l).
