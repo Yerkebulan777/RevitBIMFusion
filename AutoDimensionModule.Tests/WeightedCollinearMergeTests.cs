@@ -11,7 +11,8 @@ namespace AutoDimensionModule.Tests;
 public sealed class WeightedCollinearMergeTests : IDisposable
 {
     private readonly double _savedScore = DimensionThresholds.MergeMinScore;
-    private readonly double _savedComponent = DimensionThresholds.MergeComponentMinScore;
+    private readonly double _savedLine = DimensionThresholds.MergeLineMinScore;
+    private readonly double _savedPair = DimensionThresholds.MergePairMinScore;
     private readonly double _savedInsulation = DimensionThresholds.InsulationMergePerpMm;
 
     public WeightedCollinearMergeTests() => DimensionThresholds.MergeMinScore = 100;
@@ -19,7 +20,8 @@ public sealed class WeightedCollinearMergeTests : IDisposable
     public void Dispose()
     {
         DimensionThresholds.MergeMinScore = _savedScore;
-        DimensionThresholds.MergeComponentMinScore = _savedComponent;
+        DimensionThresholds.MergeLineMinScore = _savedLine;
+        DimensionThresholds.MergePairMinScore = _savedPair;
         DimensionThresholds.InsulationMergePerpMm = _savedInsulation;
     }
 
@@ -93,7 +95,8 @@ public sealed class WeightedCollinearMergeTests : IDisposable
     {
         // Проверяется только предел |Δperp|: счёт (сумма и минимум пары) отключён.
         DimensionThresholds.MergeMinScore = 0;
-        DimensionThresholds.MergeComponentMinScore = 0;
+        DimensionThresholds.MergeLineMinScore = 0;
+        DimensionThresholds.MergePairMinScore = 0;
         Assert.Equal(count, Merge(Line(1, BoundaryWeight.Brickwork) with { Rooms = [] }, Line(2, BoundaryWeight.Brickwork, offsetMm, normal) with { Rooms = [] }).Count);
     }
     [Theory]

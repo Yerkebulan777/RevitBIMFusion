@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- AutoDIM: порог `MergeComponentMinScore` разделён на `MergeLineMinScore` (счёт линии склейки, по умолчанию 2,5, в Settings 2–5) и `MergePairMinScore` (счёт пары, по умолчанию 5, в Settings 3–10). Раньше оба были 3: порог линии снижен (после удаления `w` линия набирает на 0–1 меньше), порог пары повышен — пары с низким счётом склеиваются реже. Сохранённое значение `MergeComponentMinScore` больше не читается — при необходимости задайте новые пороги в Settings. `MergeMinScore` (4) перекрыт суммой минимумов (≥ 7,5) и действует только выше 7,5.
 - AutoDIM **`DimPairScore`**: порядок коэффициентов в логе и документации — сначала без штрафа, со штрафом позже: `r h u o s l e p t f` (раньше `r h u o s l p e t f`). Значения и сумма не меняются.
 - AutoDIM **`DimPairScore`**, коэффициент `e` (вес линий пары): штраф −1 для `Insulation` с любым другим весом убран как избыточный — разный вес даёт 0, совпадающий 1. Пара до 10 не меняется, нижняя граница выше на 1; такие пары проходят пороги `MergeComponentMinScore` и `MergeMinScore` на 1 легче. Details: [`Docs/AutoDimension-Model.md`](Docs/AutoDimension-Model.md#счёт-dimlinescore).
 - AutoDIM **`DimPairScore`**, коэффициент `p` (близость параллельных линий пары): полный балл 1 теперь при \|Δperp\| ≤ 150 мм (раньше ≤ 15 мм); 0 при 1500 мм и штраф −1 от 3000 мм не менялись. Пары с зазором 15–150 мм получают до +1 к счёту. Details: [`Docs/AutoDimension-Model.md`](Docs/AutoDimension-Model.md#счёт-dimlinescore).

@@ -179,8 +179,11 @@ internal static class DimensionThresholds
     // 10: счёт склейки (DimLineScore склейки + DimPairScore пары, сумма до 15) меньше порога — пары нет. Ровно порог берётся. Коллинеарные пары проходят без порога счёта.
     public static double MergeMinScore { get; set; } = 4;
 
-    // 10: каждый счёт отдельно проходит минимум, высокий счёт не компенсирует низкий.
-    public static double MergeComponentMinScore { get; set; } = 3;
+    // 10: счёт линии склейки (до 5) отдельно проходит минимум, высокий счёт пары его не компенсирует.
+    public static double MergeLineMinScore { get; set; } = 2.5;
+
+    // 10: счёт пары (до 10) отдельно проходит минимум, высокий счёт линии его не компенсирует.
+    public static double MergePairMinScore { get; set; } = 5;
 
     // Критический шаг плотности S: ряд размеров подряд со средней длиной короче n · S — плотный (правило — DimensionReferenceDensity).
     // Склейки 10 плотность не режет: критическая линия (тесных > 0) только получает коэффициент плотности DimLineScore 0, иначе 1.

@@ -54,7 +54,7 @@ internal static class RoomLineMerger
     // Равный охват — больший счёт склейки (DimLineScore склейки + DimPairScore пары). Склейка встаёт в конец очереди. Нет пары — линия остаётся, её ещё может взять другая.
     // Плотные входят в проход наравне; плотность — коэффициент d счёта (0 или 1), отдельного отказа нет.
     // pair — правила пары и оси, склейка без замеров; замеры и счёт склейки — Measure в проходе. Охват (Reach) только спрашивает pair: склейка не меряется и не считается.
-    // Счёт: каждый отдельно ≥ MergeComponentMinScore, сумма ≥ MergeMinScore. В options попадают только прошедшие.
+    // Счёт: линия ≥ MergeLineMinScore, пара ≥ MergePairMinScore, сумма ≥ MergeMinScore. В options попадают только прошедшие.
     // Лог: у каждой головы — выбор и другие допустимые склейки. Отказ стены — в строке, затем каждый perp/along с номером линии.
     private static List<DimLine> Greedy(IEnumerable<DimLine> scored, double padFt, Func<DimLine, DimLine, bool, Join> pair, DimLineContext context)
     {
@@ -108,7 +108,7 @@ internal static class RoomLineMerger
                             WallBuffer = text.WallBuffer,
                         };
                         // Бонусы l, h и u — только если линия сама проходит минимум: иначе ScoreMiss откажет по line-score раньше.
-                        if (join.Collinear || joined.Score!.Value.Total >= DimensionThresholds.MergeComponentMinScore)
+                        if (join.Collinear || joined.Score!.Value.Total >= DimensionThresholds.MergeLineMinScore)
                         {
                             double lengthMm = UnitManager.FootToWholeMm(joined.Length);
                             pairScore = pairScore with
@@ -195,19 +195,20 @@ internal static class RoomLineMerger
             .OrderByDescending(static line => line.MeanIsoperimetricAreaFtSq() ?? 0)
             .ThenByDescending(static line => line.Score!.Value.DensityStepMm);
 
-    // Каждый счёт неколлинеарной пары на 10 проходит минимум отдельно; затем сумма — minScore.
+    // Линия и пара неколлинеарной склейки на 10 проходят свои минимумы отдельно; затем сумма — minScore.
     // Ровно порог берётся. Охват (Reach) счёт не перепроверяет: соседи прошли правило как пара с головой.
     internal static string? ScoreMiss(DimLineScore line, DimPairScore pair, double minScore)
     {
-        double componentMin = DimensionThresholds.MergeComponentMinScore;
-        if (line.Total < componentMin)
+        double lineMin = DimensionThresholds.MergeLineMinScore;
+        if (line.Total < lineMin)
         {
-            return "line-score " + DimLineScore.Format(line.Total) + "<" + DimLineScore.Format(componentMin) + " " + line.Factors();
+            return "line-score " + DimLineScore.Format(line.Total) + "<" + DimLineScore.Format(lineMin) + " " + line.Factors();
         }
 
-        if (pair.Total < componentMin)
+        double pairMin = DimensionThresholds.MergePairMinScore;
+        if (pair.Total < pairMin)
         {
-            return "pair-score " + DimLineScore.Format(pair.Total) + "<" + DimLineScore.Format(componentMin) + " " + pair.Factors();
+            return "pair-score " + DimLineScore.Format(pair.Total) + "<" + DimLineScore.Format(pairMin) + " " + pair.Factors();
         }
 
         return line.Total + pair.Total < minScore

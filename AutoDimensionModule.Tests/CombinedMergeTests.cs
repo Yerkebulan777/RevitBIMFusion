@@ -31,9 +31,13 @@ public sealed class CombinedMergeTests
     public void CollinearAndWiderPairsCompeteInTheSameQueue()
     {
         double saved = DimensionThresholds.MergeMinScore;
+        double savedLineMin = DimensionThresholds.MergeLineMinScore;
+        double savedPairMin = DimensionThresholds.MergePairMinScore;
         try
         {
             DimensionThresholds.MergeMinScore = 0;
+            DimensionThresholds.MergeLineMinScore = 0;
+            DimensionThresholds.MergePairMinScore = 0;
             var references = new DimensionReferenceCounter
             {
                 PackingResult = line => line.OwnBoundaryElementIds.Any(id => id.Value == 3) ? new(1, 1, 1) : new(7, 0, 0),
@@ -47,6 +51,8 @@ public sealed class CombinedMergeTests
         finally
         {
             DimensionThresholds.MergeMinScore = saved;
+            DimensionThresholds.MergeLineMinScore = savedLineMin;
+            DimensionThresholds.MergePairMinScore = savedPairMin;
         }
     }
 
@@ -56,11 +62,13 @@ public sealed class CombinedMergeTests
     public void StackedNeighbourBeatsEndToEndNeighbourByOverlap()
     {
         double savedMin = DimensionThresholds.MergeMinScore;
-        double savedComponent = DimensionThresholds.MergeComponentMinScore;
+        double savedLine = DimensionThresholds.MergeLineMinScore;
+        double savedPair = DimensionThresholds.MergePairMinScore;
         try
         {
             DimensionThresholds.MergeMinScore = 0;
-            DimensionThresholds.MergeComponentMinScore = 0;
+            DimensionThresholds.MergeLineMinScore = 0;
+            DimensionThresholds.MergePairMinScore = 0;
             DimLineJournal.Lines.Clear();
             RoomLineMerger.Merge([Line(1, 0, 4000), Line(2, 4000, 8000, 500), Line(3, 0, 4000, 500)], Context());
             Assert.Contains("#1+#3", DimLineJournal.Lines.First(text => text.Contains("→")));
@@ -68,7 +76,33 @@ public sealed class CombinedMergeTests
         finally
         {
             DimensionThresholds.MergeMinScore = savedMin;
-            DimensionThresholds.MergeComponentMinScore = savedComponent;
+            DimensionThresholds.MergeLineMinScore = savedLine;
+            DimensionThresholds.MergePairMinScore = savedPair;
+        }
+    }
+
+    // Пороги линии и пары независимы: линия 2,5 отказывает при пороге линии 3 и проходит при 2, порог пары остаётся 3.
+    [Fact]
+    public void LineAndPairMinimumsAreIndependent()
+    {
+        double savedLine = DimensionThresholds.MergeLineMinScore;
+        double savedPair = DimensionThresholds.MergePairMinScore;
+        try
+        {
+            var line = new DimLineScore(1, 1, 0.5, double.PositiveInfinity, CrowdedCount: 1, CollisionCount: 10);
+            var pair = new DimPairScore(1, 1, 1, 0);
+            DimensionThresholds.MergeLineMinScore = 3;
+            DimensionThresholds.MergePairMinScore = 3;
+            Assert.StartsWith("line-score 2.5<3", RoomLineMerger.ScoreMiss(line, pair, 0));
+            DimensionThresholds.MergeLineMinScore = 2;
+            Assert.Null(RoomLineMerger.ScoreMiss(line, pair, 0));
+            DimensionThresholds.MergePairMinScore = 4;
+            Assert.StartsWith("pair-score 3<4", RoomLineMerger.ScoreMiss(line, pair, 0));
+        }
+        finally
+        {
+            DimensionThresholds.MergeLineMinScore = savedLine;
+            DimensionThresholds.MergePairMinScore = savedPair;
         }
     }
 
