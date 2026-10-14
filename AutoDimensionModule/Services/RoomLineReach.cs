@@ -18,6 +18,47 @@ internal static class RoomLineReach
             ? Resolve(line, new ReachTargets([], wallAxes), Limits.Current()).Hosts
             : [];
 
+    // Хвост дотяга — участок между старым и новым концом. Помещение, внутрь которого вошла середина хвоста, попадает в EnteredRooms:
+    // оно влияет только на счёт (a, c), а Rooms (владельцы) остаётся прежним. Периметр (Rooms пуст) помещений не получает.
+    internal static (DimLine Line, IReadOnlyList<RoomRef> Entered) WithEnteredRooms(DimLine line, DimLine moved, IReadOnlyList<RoomOutline> outlines)
+    {
+        if (line.Rooms.Count == 0 || outlines.Count == 0)
+        {
+            return (moved, []);
+        }
+
+        List<RoomRef> entered = [];
+        foreach (double along in TailMiddles(line, moved))
+        {
+            XYZ point = RoomLineCornerJoin.PointAt(moved.Span, along);
+            foreach (RoomOutline outline in outlines)
+            {
+                RoomRef room = outline.Room;
+                if (line.Rooms.All(own => own.Id != room.Id)
+                    && entered.All(known => known.Id != room.Id)
+                    && outline.Contains(point))
+                {
+                    entered.Add(room);
+                }
+            }
+        }
+
+        return entered.Count == 0 ? (moved, []) : (moved with { EnteredRooms = [.. line.EnteredRooms, .. entered] }, entered);
+    }
+
+    private static IEnumerable<double> TailMiddles(DimLine line, DimLine moved)
+    {
+        if (moved.AlongMin < line.AlongMin)
+        {
+            yield return (moved.AlongMin + line.AlongMin) / 2;
+        }
+
+        if (moved.AlongMax > line.AlongMax)
+        {
+            yield return (line.AlongMax + moved.AlongMax) / 2;
+        }
+    }
+
     internal static bool Reaches(DimLine line)
         => line.IsPerimeter
             || line.Weight is BoundaryWeight.RoomHole

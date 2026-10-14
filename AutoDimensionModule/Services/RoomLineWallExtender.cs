@@ -27,8 +27,13 @@ internal static class RoomLineWallExtender
 
             (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(line, targets, limits);
             NoteReach(line, hosts.Count == 0 ? "none nomatch" : "+" + string.Join(",", hosts.OrderBy(static id => id)));
+            (moved, IReadOnlyList<RoomRef> entered) = RoomLineReach.WithEnteredRooms(line, moved, context.RoomOutlines);
+            if (entered.Count > 0)
+            {
+                NoteReach(line, "tail room +" + string.Join(",", entered.Select(static room => ElementIdHelper.GetRaw(room.Id))));
+            }
 
-            // Концы сдвинули пробы зазора и список Id: вес, зазоры, счёт и плотность — сразу, до следующего этапа.
+            // Концы сдвинули пробы зазора, список Id и помещения счёта: вес, зазоры, счёт и плотность — сразу, до следующего этапа.
             extended.Add(context.Fresh(WithReachHosts(moved, hosts)));
         }
 

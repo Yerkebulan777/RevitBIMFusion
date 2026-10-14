@@ -78,9 +78,11 @@ internal static class RoomBoundaryCollector
             state.ByStep[step.Step] = new List<DimLine>(100);
         }
 
-        foreach (Room room in rooms)
+        // Сначала контуры всех помещений (в том числе в RoomOutlines), потом шаги: хвост дотяга находит соседа при любом порядке площадей.
+        List<RoomShape> shapes = [.. rooms.Select(room => PrepareRoom(state, room, boundaryOptions))];
+        foreach (RoomShape shape in shapes)
         {
-            CollectOneRoom(state, room, boundaryOptions);
+            CollectOneRoom(state, shape);
         }
 
         DimLineJournal.Snap(DimLineStyles.Finish, state.Finish);
@@ -113,10 +115,10 @@ internal static class RoomBoundaryCollector
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы комнаты."),
         };
 
-    private static void CollectOneRoom(CollectState state, Room room, SpatialElementBoundaryOptions boundaryOptions)
+    private static void CollectOneRoom(CollectState state, RoomShape shape)
     {
         state.Chords.Clear();
-        ProcessRoom(state, room, boundaryOptions);
+        ProbeRoom(state, shape);
 
         List<DimLine> lines = [.. state.Chords];
         state.Finish.AddRange(lines);
@@ -135,8 +137,11 @@ internal static class RoomBoundaryCollector
         state.Result.AddRange(lines);
     }
 
-    // Разрывы закрываются до ElementId. Внешняя петля — max |area|. Хорда делится на части; без Id — Invisible.
-    private static void ProcessRoom(CollectState state, Room room, SpatialElementBoundaryOptions boundaryOptions)
+    // Петли помещения после закрытия разрывов: кривые, полигон и |площадь| каждой; внешняя — max |площадь|.
+    private readonly record struct RoomShape(Room Room, RoomRef Ref, List<(List<IList<XYZ>> Curves, List<XYZ> Polygon, double AbsArea)> Loops, int OuterIndex);
+
+    // Петли, RoomRef и регистрация контура помещения: полигон до привязки ElementId, внешний контур — в RoomOutlines.
+    private static RoomShape PrepareRoom(CollectState state, Room room, SpatialElementBoundaryOptions boundaryOptions)
     {
         IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, boundaryOptions, cleanCurves: true) ?? Array.Empty<CurveLoop>();
 
@@ -190,6 +195,18 @@ internal static class RoomBoundaryCollector
             GeometryHelper.RegisterRoomPolygon(room, polygonLoops);
         }
 
+        if (loopBuffers.Count > 0 && loopBuffers[outerIndex].Polygon.Count >= 3)
+        {
+            state.Context.RoomOutlines.Add(new RoomOutline(roomRef, loopBuffers[outerIndex].Polygon));
+        }
+
+        return new RoomShape(room, roomRef, loopBuffers, outerIndex);
+    }
+
+    // Хорда делится на части; без Id — Invisible. Петли кроме внешней — дыры (проёмы).
+    private static void ProbeRoom(CollectState state, RoomShape shape)
+    {
+        (Room room, RoomRef roomRef, var loopBuffers, int outerIndex) = shape;
         double minChord = state.View.Document.Application.ShortCurveTolerance;
 
         for (int idx = 0; idx < loopBuffers.Count; idx++)

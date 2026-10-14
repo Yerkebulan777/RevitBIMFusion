@@ -104,9 +104,9 @@ internal static class RoomMergePair
             return byScore;
         }
 
-        // Ничьей в паре 09 нет: длиннее (целые мм), затем меньший TraceId.
+        // Ничьей в паре 09 нет: длиннее (целые мм), затем нормаль вверх/влево, затем меньший TraceId.
         int byLength = UnitManager.FootToWholeMm(sibling.Length).CompareTo(UnitManager.FootToWholeMm(line.Length));
-        return byLength != 0 ? byLength : line.TraceId.CompareTo(sibling.TraceId);
+        return byLength != 0 ? byLength : DimLine.CompareTieBreak(line, sibling);
     }
 
     // Ось этапа 07/09: встречные — проигравший, попутные — дальняя по нормали. На 10 — pair.SpanAt(pair.AxisPerp).
@@ -275,7 +275,7 @@ internal static class RoomMergePair
         MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls)
         => PlanWallAxes.BlockingParallelWall(axis, pair.Frame.Span, pair.ItemSpan, walls, DimensionThresholds.MergeWallAxisMinMm, DimensionThresholds.MergeWallAxisHardMinMm);
 
-    // Встречные: сторона сдвига — куда до параллельной стены дальше (WallAxisGapMm от средней оси, как у выбора нормали). Равенство — нормаль рамы.
+    // Встречные: сторона сдвига — куда до параллельной стены дальше (WallAxisGapMm от средней оси). Равенство — нормаль рамы.
     private static int OpposeShiftSide(MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         RoomLineCornerJoin.AxisSpan mid = pair.SpanAt(pair.AxisPerp);

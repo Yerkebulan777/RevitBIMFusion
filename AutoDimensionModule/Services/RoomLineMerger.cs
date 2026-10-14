@@ -241,7 +241,7 @@ internal static class RoomLineMerger
         public double Total => Line.Score!.Value.Total + Pair.Total;
     }
 
-    // Больший охват, затем больший счёт; в допуске от максимума — меньший TraceId соседа. Охват пишется в options для лога.
+    // Больший охват, затем больший счёт; в допуске от максимума — сосед с нормалью вверх/влево, затем меньший TraceId. Охват пишется в options для лога.
     private static JoinOption? Best(
         List<JoinOption> options,
         List<DimLine> lines,
@@ -270,7 +270,7 @@ internal static class RoomLineMerger
         {
             if (option.Reach == maxReach && maxScore - option.Total <= 1e-9
                 && (best is not JoinOption have
-                    || lines[option.Partner].TraceId < lines[have.Partner].TraceId))
+                    || DimLine.CompareTieBreak(lines[have.Partner], lines[option.Partner]) > 0))
             {
                 best = option;
             }
@@ -585,7 +585,7 @@ internal static class RoomLineMerger
         return TryBuildAwayFromWall(pair, walls, own, kind, shift) with { Collinear = collinear };
     }
 
-    // Встречные: нормаль в сторону большего WallAxisGapMm до любой стены, равенство — нормаль рамы.
+    // Встречные: приоритет вверх/влево при достаточной глубине; иначе больший WallAxisGapMm, равенство — нормаль рамы.
     // Коллинеарные в пределах RoomMergePair.CollinearSameLineMm: ось не сдвигается, свои стены и пол до стены не применяются.
     private static Join TryBuildAwayFromWall(
         MergeFrame pair,
@@ -612,14 +612,17 @@ internal static class RoomLineMerger
         if (pair.Item.ShiftOpposes(pair.Frame))
         {
             int backGapMm = PlanWallAxes.AxisGapMm(axis.Reversed, walls);
-            if (backGapMm > wallGapMm)
+            int byDirection = DimLine.CompareShiftDirection(pair.Frame, pair.Item);
+            int preferredGapMm = byDirection > 0 ? backGapMm : wallGapMm;
+            bool priority = byDirection != 0 && preferredGapMm >= DimensionThresholds.MergePreferredNormalMinDepthMm;
+            if (priority ? byDirection > 0 : backGapMm > wallGapMm)
             {
-                oppose = OpposeNote(axis.ShiftNormal, wallGapMm, axis.Reversed.ShiftNormal, backGapMm, "<");
+                oppose = OpposeNote(axis.ShiftNormal, wallGapMm, axis.Reversed.ShiftNormal, backGapMm, priority ? " priority-> " : "<");
                 axis = axis.Reversed;
             }
             else
             {
-                oppose = OpposeNote(axis.Reversed.ShiftNormal, backGapMm, axis.ShiftNormal, wallGapMm, "<=");
+                oppose = OpposeNote(axis.Reversed.ShiftNormal, backGapMm, axis.ShiftNormal, wallGapMm, priority ? " priority-> " : "<=");
             }
         }
 
@@ -675,6 +678,7 @@ internal static class RoomLineMerger
             Weight = weightSource.Weight,
             HostId = weightSource.HostId,
             WeightWhy = weightSource.WeightWhy,
+            EnteredRooms = DimLine.UnionEnteredRooms(frame, item),
             DimensionElementIds = DimLine.UnionDimensionElementIds(lines),
             Chords = DistinctChords(frame.Chords, item.Chords),
             OwnBoundaryElementIds = own,

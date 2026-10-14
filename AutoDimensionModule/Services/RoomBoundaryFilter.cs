@@ -277,12 +277,12 @@ internal static class RoomBoundaryFilter
         return RoomMergePair.OwnWallMiss(pair, keptPerp, own);
     }
 
-    // Счёт решает; ничья (|Δ| < 0,05) — меньший TraceId (раньше создана). Длина не участвует:
+    // Счёт решает; ничья (|Δ| < 0,05) — нормаль вверх/влево, затем меньший TraceId (раньше создана). Длина не участвует:
     // тождество дубликата задают совпадающие концы, а не длина.
     private static int RoomHoleCompare(DimLine line, DimLine sibling)
     {
         int byScore = DimLineScore.Compare(sibling.Score!.Value, line.Score!.Value);
-        return byScore != 0 ? byScore : line.TraceId.CompareTo(sibling.TraceId);
+        return byScore != 0 ? byScore : DimLine.CompareTieBreak(line, sibling);
     }
 
     private static int JudgeSmall(DimLine line, DimLine sibling)
@@ -299,6 +299,7 @@ internal static class RoomBoundaryFilter
         DimLine taken = won with
         {
             Rooms = DimLine.UnionRooms(won, lost),
+            EnteredRooms = DimLine.UnionEnteredRooms(won, lost),
             DimensionElementIds = DimLine.UnionDimensionElementIds([won, lost]),
             StrippedIds = [.. won.StrippedIds.Union(lost.StrippedIds)],
         };

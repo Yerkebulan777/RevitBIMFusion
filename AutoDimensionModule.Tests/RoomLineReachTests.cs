@@ -564,4 +564,116 @@ public class RoomLineReachTests
 
         Assert.Empty(hosts);
     }
+
+    // Линия вдоль X: [0, 10] → [0, 14]; хвост [10, 14], середина x = 12 (y = perp).
+    private static DimLine ReachLine(RoomRef own, double perp = 0) => new(new XYZ(1, 0, 0), new XYZ(0, 1, 0), 0, 10, perp, [own]);
+
+    private static RoomRef Room(int id) => new(new ElementId(id), 10, XYZ.Zero);
+
+    private static RoomOutline Box(RoomRef room, double x0, double x1, double y0 = -5, double y1 = 5) =>
+        new(room, [new XYZ(x0, y0, 0), new XYZ(x1, y0, 0), new XYZ(x1, y1, 0), new XYZ(x0, y1, 0)]);
+
+    private static long[] Ids(IEnumerable<RoomRef> rooms) => [.. rooms.Select(static room => ElementIdHelper.GetRaw(room.Id))];
+
+    [Fact]
+    public void TailMiddleInsideAnotherRoomIsEnteredNotOwned()
+    {
+        RoomRef own = Room(1);
+        RoomRef other = Room(2);
+        DimLine line = ReachLine(own);
+
+        (DimLine result, IReadOnlyList<RoomRef> entered) = RoomLineReach.WithEnteredRooms(
+            line, line with { AlongMax = 14 }, [Box(own, -1, 11), Box(other, 11, 20)]);
+
+        Assert.Equal([1L], Ids(result.Rooms));
+        Assert.Equal([2L], Ids(result.EnteredRooms));
+        Assert.Equal([2L], Ids(entered));
+    }
+
+    [Fact]
+    public void RoomTouchedOnlyAtTheEndIsNotEntered()
+    {
+        RoomRef own = Room(1);
+        DimLine line = ReachLine(own);
+
+        // Контур начинается за серединой хвоста (x = 12): внутри только конец хвоста (x = 14).
+        (DimLine result, IReadOnlyList<RoomRef> entered) = RoomLineReach.WithEnteredRooms(
+            line, line with { AlongMax = 14 }, [Box(own, -1, 11), Box(Room(2), 13, 20)]);
+
+        Assert.Empty(result.EnteredRooms);
+        Assert.Empty(entered);
+    }
+
+    [Fact]
+    public void LineWithoutTailKeepsItself()
+    {
+        DimLine line = ReachLine(Room(1));
+
+        (DimLine result, IReadOnlyList<RoomRef> entered) = RoomLineReach.WithEnteredRooms(line, line, [Box(Room(2), -1, 20)]);
+
+        Assert.Same(line, result);
+        Assert.Empty(entered);
+    }
+
+    [Fact]
+    public void PerimeterLineEntersNoRooms()
+    {
+        DimLine perimeter = ReachLine(Room(1)) with { Rooms = [] };
+        DimLine moved = perimeter with { AlongMax = 14 };
+
+        (DimLine result, IReadOnlyList<RoomRef> entered) = RoomLineReach.WithEnteredRooms(perimeter, moved, [Box(Room(2), -1, 20)]);
+
+        Assert.Same(moved, result);
+        Assert.Empty(entered);
+    }
+
+    [Fact]
+    public void MinTailAndMaxTailEachFindTheirRoom()
+    {
+        DimLine line = ReachLine(Room(1));
+
+        (DimLine result, _) = RoomLineReach.WithEnteredRooms(
+            line, line with { AlongMin = -4, AlongMax = 14 }, [Box(Room(2), -20, -1), Box(Room(3), 11, 20)]);
+
+        Assert.Equal([2L, 3L], Ids(result.EnteredRooms));
+    }
+
+    // Оба хвоста внутри одного соседа — он записывается один раз.
+    [Fact]
+    public void RoomEnteredByBothTailsIsAddedOnce()
+    {
+        DimLine line = ReachLine(Room(1));
+
+        (DimLine result, IReadOnlyList<RoomRef> entered) = RoomLineReach.WithEnteredRooms(
+            line, line with { AlongMin = -4, AlongMax = 14 }, [Box(Room(2), -20, 20)]);
+
+        Assert.Equal([2L], Ids(result.EnteredRooms));
+        Assert.Equal([2L], Ids(entered));
+    }
+
+    // Контур собственного помещения линии не считается «вошедшим», даже если хвост внутри него.
+    [Fact]
+    public void OwnRoomOutlineIsSkipped()
+    {
+        RoomRef own = Room(1);
+        DimLine line = ReachLine(own);
+
+        (DimLine result, IReadOnlyList<RoomRef> entered) = RoomLineReach.WithEnteredRooms(line, line with { AlongMax = 14 }, [Box(own, -1, 20)]);
+
+        Assert.Empty(result.EnteredRooms);
+        Assert.Empty(entered);
+    }
+
+    // Линия сдвинута на perp = 3 по нормали: точка хвоста — (12, 3). Контур y ∈ [2, 4] содержит её, y ∈ [-1, 1] (точка (12, 0) была бы внутри) — нет.
+    [Theory]
+    [InlineData(2, 4, true)]
+    [InlineData(-1, 1, false)]
+    public void ProbePointFollowsPerpOffset(double y0, double y1, bool expected)
+    {
+        DimLine line = ReachLine(Room(1), perp: 3);
+
+        (_, IReadOnlyList<RoomRef> entered) = RoomLineReach.WithEnteredRooms(line, line with { AlongMax = 14 }, [Box(Room(2), 11, 20, y0, y1)]);
+
+        Assert.Equal(expected, entered.Count == 1);
+    }
 }

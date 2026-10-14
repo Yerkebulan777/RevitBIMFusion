@@ -44,6 +44,50 @@ public sealed class RoomMergePairTests
         Assert.Equal(loserPosition, preferredPosition, 6);
     }
 
+    // Счёт и длина равны: выигрывает нормаль вверх (+Y), порядок TraceId не важен.
+    [Fact]
+    public void ScoreTiePrefersShiftNormalUp()
+    {
+        DimLine down = Segment(1, 0, 3000, normalY: -1);
+        DimLine up = Segment(2, 0, 3000, normalY: 1);
+
+        Assert.True(RoomMergePair.SmallCompare(down, up) > 0);
+        Assert.True(RoomMergePair.SmallCompare(up, down) < 0);
+    }
+
+    [Fact]
+    public void ScoreTiePrefersShiftNormalLeft()
+    {
+        DimLine left = Segment(1, 0, 3000) with { Direction = XYZ.BasisY, ShiftNormal = new XYZ(-1, 0, 0) };
+        DimLine right = left with { TraceId = 2, ShiftNormal = new XYZ(1, 0, 0) };
+
+        Assert.True(RoomMergePair.SmallCompare(left, right) < 0);
+        Assert.True(RoomMergePair.SmallCompare(right, left) > 0);
+    }
+
+    // Нормали в одну сторону: направление ничего не решает, дальше длиннее, затем меньший TraceId.
+    [Fact]
+    public void SameNormalFallsBackToLengthThenTraceId()
+    {
+        DimLine longer = Segment(2, 0, 4000);
+        DimLine shorter = Segment(1, 0, 3000);
+
+        Assert.True(RoomMergePair.SmallCompare(shorter, longer) > 0);
+        Assert.True(RoomMergePair.SmallCompare(Segment(1, 0, 3000), Segment(2, 0, 3000)) < 0);
+    }
+
+    // Общая развязка ничьей: нормаль вверх/влево сильнее TraceId; при одной стороне решает меньший TraceId.
+    [Fact]
+    public void TieBreakPrefersDirectionOverTraceId()
+    {
+        DimLine downEarly = Segment(1, 0, 3000, normalY: -1);
+        DimLine upLate = Segment(9, 0, 3000, normalY: 1);
+
+        Assert.True(DimLine.CompareTieBreak(downEarly, upLate) > 0);
+        Assert.True(DimLine.CompareTieBreak(upLate, downEarly) < 0);
+        Assert.True(DimLine.CompareTieBreak(Segment(1, 0, 3000), Segment(9, 0, 3000)) < 0);
+    }
+
     private static ILookup<long, PlanWallAxes.Axis> NoOwn()
         => Array.Empty<PlanWallAxes.Axis>().ToLookup(static wall => wall.HostId);
 

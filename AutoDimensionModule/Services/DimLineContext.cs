@@ -26,6 +26,9 @@ internal sealed class DimLineContext(
 
     internal IReadOnlyList<PlanWallAxes.Axis> GapWalls { get; } = gapWalls;
 
+    // Контуры всех помещений плана. RoomBoundaryCollector заполняет их до шагов первой комнаты: хвост дотяга находит соседа в любом порядке обработки.
+    internal List<RoomOutline> RoomOutlines { get; } = [];
+
     internal ILookup<long, PlanWallAxes.Axis> Own { get; } = wallAxes
         .Concat(gapWalls.Where(static wall => wall.HalfWidth == 0))
         .ToLookup(static wall => wall.HostId);

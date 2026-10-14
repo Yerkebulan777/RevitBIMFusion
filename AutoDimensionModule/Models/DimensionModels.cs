@@ -82,6 +82,9 @@ internal sealed record DimLine(
 
     internal bool IsPerimeter => Rooms.Count == 0;
 
+    // Помещения, в которые вошёл хвост дотяга (08). Только для счёта a и c: шаги, сдвиг и раскладка читают Rooms.
+    internal IReadOnlyList<RoomRef> EnteredRooms { get; init; } = [];
+
     // Finish-хорды комнат, из которых линия выросла: по их концам Attach ищет углы. У периметра пусто.
     internal IReadOnlyList<Line> Chords { get; init; } = [];
 
@@ -255,14 +258,15 @@ internal sealed record DimLine(
     internal static long[] UnionDimensionElementIds(IReadOnlyList<DimLine> lines)
         => [.. lines.SelectMany(static line => line.DimensionElementIds).Distinct().OrderBy(static id => id)];
 
-    // alongMm — грани, которые уйдут в NewDimension: положение вдоль линии. Площадь и центр — средние по помещениям.
+    // alongMm — грани, которые уйдут в NewDimension: положение вдоль линии. Площадь и центр — средние по Rooms и EnteredRooms.
     // collisionCount — стены и колонны, которые режет линия.
     internal DimLine WithScore(IReadOnlyList<double> alongMm, int collisionCount)
     {
+        IReadOnlyList<RoomRef> scored = EnteredRooms.Count == 0 ? Rooms : DistinctRooms(Rooms.Concat(EnteredRooms));
         var score = DimLineScore.Of(
             ScoreGapMm,
-            MeanIsoperimetricAreaFtSq(),
-            Rooms.Count == 0 ? DimLineScore.Neutral : Rooms.Average(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
+            scored.Count == 0 ? null : scored.Average(static room => room.IsoperimetricAreaFtSq),
+            scored.Count == 0 ? DimLineScore.Neutral : scored.Average(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
             DimensionReferenceDensity.Measure(alongMm)) with { CollisionCount = collisionCount };
         return this with { Score = score };
     }
@@ -286,6 +290,31 @@ internal sealed record DimLine(
                 }
             }
         }
+    }
+
+    internal static List<RoomRef> UnionEnteredRooms(DimLine left, DimLine right)
+        => DistinctRooms(left.EnteredRooms.Concat(right.EnteredRooms));
+
+    // Приоритет у нормали сдвига вверх (+Y) или влево (−X). У наклонной — разность Y − X.
+    // > 0 — sibling предпочтительнее line, < 0 — line, 0 — нормали в одну сторону.
+    internal static int CompareShiftDirection(DimLine line, DimLine sibling)
+    {
+        double difference = (sibling.ShiftNormal.Y - sibling.ShiftNormal.X) - (line.ShiftNormal.Y - line.ShiftNormal.X);
+        return Math.Abs(difference) < SegmentMergePredicate.AlmostEqualTolerance ? 0 : Math.Sign(difference);
+    }
+
+    // Общая развязка ничьей счёта (07, 09, 10): нормаль вверх/влево, затем меньший TraceId (раньше создана). > 0 — sibling побеждает.
+    internal static int CompareTieBreak(DimLine line, DimLine sibling)
+    {
+        int byDirection = CompareShiftDirection(line, sibling);
+        return byDirection != 0 ? byDirection : line.TraceId.CompareTo(sibling.TraceId);
+    }
+
+    // Без повторов по Id, первое вхождение остаётся.
+    private static List<RoomRef> DistinctRooms(IEnumerable<RoomRef> rooms)
+    {
+        var seen = new HashSet<long>();
+        return [.. rooms.Where(room => seen.Add(ElementIdHelper.GetRaw(room.Id)))];
     }
 
     // Поперёк оси, перпендикуляр к её продолжению: |центр·нормаль − PerpOffset|.

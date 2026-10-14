@@ -247,6 +247,24 @@ public class DimLineScoreTests
     }
 
     // Счёт коллизий доходит из WithScore в DimLine.Score: без граней, только k.
+    // a и c усредняются по Rooms и EnteredRooms; MeanIsoperimetricAreaFtSq (порядок склейки) остаётся по владельцам.
+    [Fact]
+    public void WithScoreAveragesOwnedAndEnteredRooms()
+    {
+        RoomRef small = new(new ElementId(1), 10, XYZ.Zero);
+        RoomRef big = new(new ElementId(2), 1000, new XYZ(0, 20, 0));
+        DimLine owned = new(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [small]);
+        DimLine entered = owned with { EnteredRooms = [big] };
+        DimLine both = owned with { Rooms = [small, big] };
+
+        DimLineScore scoreEntered = entered.WithScore([], 0).Score!.Value;
+        DimLineScore scoreBoth = both.WithScore([], 0).Score!.Value;
+
+        Assert.Equal(scoreBoth.Area, scoreEntered.Area, 9);
+        Assert.Equal(scoreBoth.Center, scoreEntered.Center, 9);
+        Assert.Equal(10, entered.MeanIsoperimetricAreaFtSq());
+    }
+
     [Fact]
     public void WithScoreWithoutRoomsUsesHalfCenterShare()
     {
