@@ -36,6 +36,7 @@ internal static class RoomBoundaryFilter
             // Дубли проёмов отсеиваются при любой площади. Судят только линии RoomHole: счёт (Fresh) нужен лишь им,
             // а без двух таких линий предпроход не запускается.
             int[] holes = [.. Enumerable.Range(0, lines.Count).Where(index => lines[index].Weight == BoundaryWeight.RoomHole)];
+            DimLine[] keptLines = [.. lines];
             var dropped = new bool[lines.Count];
             if (holes.Length >= 2)
             {
@@ -45,10 +46,11 @@ internal static class RoomBoundaryFilter
                 for (int hole = 0; hole < holes.Length; hole++)
                 {
                     dropped[holes[hole]] = holeDrop[hole];
+                    keptLines[holes[hole]] = lines[holes[hole]] with { Oppose = facts[hole].Line.Oppose };
                 }
             }
 
-            return [.. lines
+            return [.. keptLines
                 .Where((_, index) => !dropped[index])
                 .Select(line => line.IsPerimeter || line.Weight != BoundaryWeight.Insulation
                     ? line
@@ -195,6 +197,8 @@ internal static class RoomBoundaryFilter
                 int loser = compare > 0 ? lineIndex : siblingIndex;
                 int winner = compare > 0 ? siblingIndex : lineIndex;
                 drop[loser] = true;
+                // Ось и Id не меняются; исход пары нужен снимку, чтобы нарисовать победителя.
+                facts[winner].Line = facts[winner].Line with { Oppose = "roomhole-dup #" + facts[loser].Line.TraceId };
                 DimLineJournal.Note(DimLineStyles.SmallRoom,
                     "#" + facts[loser].Line.TraceId + "→#" + facts[winner].Line.TraceId + " roomhole-dup");
             }

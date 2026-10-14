@@ -177,6 +177,7 @@ public sealed class SmallRoomFilterTests
 
         Assert.Equal(11, winner.TraceId);
         Assert.Equal([LoserHost], Ids(winner));
+        Assert.Equal("roomhole-dup #22", winner.Oppose);
         Assert.Contains(DimLineJournal.Lines, static line => line.Contains("roomhole-dup", StringComparison.Ordinal));
     }
 
@@ -194,7 +195,10 @@ public sealed class SmallRoomFilterTests
             [first, second, other], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, [], new TraceIds()));
 
         Assert.Equal(2, kept.Count);
-        Assert.Same(first, kept[0]);
+        Assert.Equal(first.TraceId, kept[0].TraceId);
+        Assert.Equal(first.PerpOffset, kept[0].PerpOffset);
+        Assert.Equal(Ids(first), Ids(kept[0]));
+        Assert.Equal("roomhole-dup #22", kept[0].Oppose);
         Assert.Same(other, kept[1]);
         Assert.Contains(DimLineJournal.Lines, static line => line.Contains("roomhole-dup", StringComparison.Ordinal));
     }
