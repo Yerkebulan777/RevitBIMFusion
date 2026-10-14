@@ -174,7 +174,10 @@ internal static class RoomBoundaryCollector
         var roomRef = new RoomRef(
             room.Id,
             RoomIsoperimetricArea.From(room.Area, room.Perimeter),
-            new XYZ(center.X, center.Y, state.CutElevation));
+            new XYZ(center.X, center.Y, state.CutElevation))
+        {
+            ShapeComplexity = RoomShapeComplexity.From([.. loopBuffers.Select(static loop => loop.Polygon)]),
+        };
 
         // Полигон регистрируется до привязки ElementId: winding задаёт внутреннюю нормаль finish-линий.
         List<List<XYZ>> polygonLoops = [.. loopBuffers.Select(static loop => loop.Polygon).Where(static polygon => polygon.Count >= 3)];

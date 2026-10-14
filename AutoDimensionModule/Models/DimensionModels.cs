@@ -6,9 +6,12 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Models;
 
-// Снимок без сырой S: offset/фильтр читают только IsoperimetricAreaFtSq.
+// Снимок без сырой S: offset/фильтр читают IsoperimetricAreaFtSq, шаг 05 — ещё непрямоугольность.
 // Center этапы не читают.
-internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFtSq, XYZ Center);
+internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFtSq, XYZ Center)
+{
+    public double ShapeComplexity { get; init; }
+}
 
 // Куда линия отодвигается от грани: комната — внутрь, периметр — наружу здания.
 // PerpOffset растёт вдоль неё. Совпадение векторов — «в одну сторону», больший PerpOffset — «дальше».

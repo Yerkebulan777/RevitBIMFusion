@@ -76,7 +76,7 @@ internal static class DimensionThresholds
     public static double RoomOffsetSmallAreaM2 { get; set; } = 5.0;
     public static double RoomOffsetMediumAreaM2 { get; set; } = 10.0;
     public static double RoomOffsetLargeAreaM2 { get; set; } = 15.0;
-    public static double RoomOffsetSmallAxisGapMm { get; set; } = 1500.0;
+    public static double RoomOffsetSmallAxisGapMm { get; set; } = 3000.0;
     public static double RoomOffsetSmallAxisGapCorrectionMm { get; set; } = 50.0;
     public static double RoomOffsetMediumAxisGapMm { get; set; } = 3000.0;
     public static double RoomOffsetMediumAxisGapCorrectionMm { get; set; } = 100.0;
@@ -84,6 +84,8 @@ internal static class DimensionThresholds
     public static double RoomOffsetLargeAxisGapCorrectionMm { get; set; } = 150.0;
     public static double RoomOffsetShortLineMm { get; set; } = 1000.0;
     public static double RoomOffsetShortLineCorrectionMm { get; set; } = 150.0;
+    public static double RoomOffsetShapeComplexityMin { get; set; } = 0.05;
+    public static double RoomOffsetShapeCorrectionMm { get; set; } = 100.0;
     // Цели отверстия и WallAxisGapMm — строго толще; пересекающие линию стены в Id (07/09) — не тоньше.
     public static double WallAxisMinWidthMm { get; set; } = 30.0;
     // Хорда отделки, зазор до оси и зазор до грани: линия делится на равные части около этой длины.
@@ -100,6 +102,14 @@ internal static class DimensionThresholds
     // Короче порога — поправка вычитается из сдвига. Ровно порог — без поправки.
     public static double ResolveRoomOffsetShortLineMm(double lengthMm)
         => lengthMm < RoomOffsetShortLineMm ? -RoomOffsetShortLineCorrectionMm : 0;
+
+    // Площадь строго выше первой ступени, зазор и непрямоугольность включают равенство. Стены нет — без поправки.
+    public static double ResolveRoomOffsetShapeCorrectionMm(double isoperimetricAreaM2, int wallAxisGapMm, double shapeComplexity)
+        => wallAxisGapMm != int.MaxValue
+            && isoperimetricAreaM2 > RoomOffsetSmallAreaM2
+            && wallAxisGapMm >= RoomOffsetSmallAxisGapMm
+            && shapeComplexity >= RoomOffsetShapeComplexityMin
+                ? RoomOffsetShapeCorrectionMm : 0;
 
     // Старшая подходящая ступень, не сумма. int.MaxValue — стены нет.
     public static double ResolveRoomOffsetGapCorrectionMm(double isoperimetricAreaM2, int wallAxisGapMm)

@@ -33,6 +33,8 @@ internal static class RoomOffsetLineBuilder
         XYZ shiftNormal = line.ShiftNormal;
         return DimensionThresholds.ResolveRoomOffsetMm(shiftNormal.X, shiftNormal.Y)
             + DimensionThresholds.ResolveRoomOffsetGapCorrectionMm(isoperimetricAreaM2, line.WallAxisGapMm)
+            + line.Rooms.Max(room => DimensionThresholds.ResolveRoomOffsetShapeCorrectionMm(
+                UnitManager.FootSqToMeterSq(room.IsoperimetricAreaFtSq), line.WallAxisGapMm, room.ShapeComplexity))
             + DimensionThresholds.ResolveRoomOffsetShortLineMm(UnitManager.FootToWholeMm(line.Length));
     }
 
