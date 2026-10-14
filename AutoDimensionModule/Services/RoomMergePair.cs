@@ -252,6 +252,23 @@ internal static class RoomMergePair
     private static IEnumerable<PlanWallAxes.Axis> WallsOf(DimLine line, ILookup<long, PlanWallAxes.Axis> own)
         => line.BoundaryElementIds.SelectMany(id => own[ElementIdHelper.GetRaw(id)]);
 
+    internal static double OwnWallScore(DimLine line, ILookup<long, PlanWallAxes.Axis> own)
+    {
+        double? farthest = null;
+        foreach (PlanWallAxes.Axis wall in WallsOf(line, own))
+        {
+            if (!SegmentMergePredicate.ArePerpendicular(line.ShiftNormal, wall.Direction))
+            {
+                continue;
+            }
+
+            double gap = Math.Abs(line.PerpOffset - wall.Start.DotProduct(line.ShiftNormal));
+            farthest = Math.Max(farthest ?? 0, gap);
+        }
+
+        return farthest is double distance ? DimPairScore.OwnWallShare(UnitManager.FootToWholeMm(distance)) : 0;
+    }
+
     // Ось по одной из линий: сначала дальняя по нормали рамы, потом другая. null — обе нельзя.
     // Стену между линиями здесь не ищем: пара целиком уже проверена в WallRuledAxis, а между осью на линии и самой линией стен нет.
     private static RoomLineCornerJoin.AxisSpan? AxisOnLine(

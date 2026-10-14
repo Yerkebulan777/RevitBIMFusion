@@ -1,0 +1,93 @@
+using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
+using AutoDimensionModule.Services;
+using RevitUtils.Helpers;
+using Xunit;
+
+namespace AutoDimensionModule.Tests;
+
+[Collection("DimLineJournal")]
+public sealed class OwnWallScoreTests
+{
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(300, 1)]
+    [InlineData(975, 0.5)]
+    [InlineData(1650, 0)]
+    [InlineData(2325, -0.5)]
+    [InlineData(3000, -1)]
+    [InlineData(5000, -1)]
+    public void DistanceFallsLinearlyBetweenLimits(double gapMm, double expected)
+        => Assert.Equal(expected, DimPairScore.OwnWallShare(gapMm), 9);
+
+    [Fact]
+    public void OnlyOwnParallelAxesCountAndTheFarthestWins()
+    {
+        DimLine line = new(XYZ.BasisX, XYZ.BasisY, 0, 10, Mm(300), [])
+        {
+            OwnBoundaryElementIds = [new ElementId(1), new ElementId(2)],
+            Adopted = new Dictionary<long, string> { [3] = "reach" },
+        };
+        PlanWallAxes.Axis[] walls =
+        [
+            new(XYZ.Zero, XYZ.BasisX, 10, Mm(200), 1),
+            new(new XYZ(0, Mm(1950), 0), new XYZ(-1, 0, 0), 10, 0, 3),
+            new(new XYZ(0, Mm(10000), 0), XYZ.BasisY, 10, 0, 2),
+            new(new XYZ(0, Mm(10000), 0), XYZ.BasisX, 10, 0, 4),
+        ];
+        Assert.Equal(0, RoomMergePair.OwnWallScore(line, walls.ToLookup(wall => wall.HostId)), 9);
+        Assert.Equal(0, RoomMergePair.OwnWallScore(line, walls.Where(wall => wall.HostId == 2).ToLookup(wall => wall.HostId)), 9);
+        Assert.Equal(0, RoomMergePair.OwnWallScore(line, Array.Empty<PlanWallAxes.Axis>().ToLookup(wall => wall.HostId)), 9);
+        DimLine flipped = line with { ShiftNormal = new XYZ(0, -1, 0), PerpOffset = -line.PerpOffset };
+        Assert.Equal(0, RoomMergePair.OwnWallScore(flipped, walls.ToLookup(wall => wall.HostId)), 9);
+    }
+
+    [Fact]
+    public void PairIncludesOwnWallInTotalAndLog()
+    {
+        DimPairScore pair = new(1, 1, 1, 1) { OwnWall = -0.5 };
+        Assert.Equal(3.5, pair.Total, 9);
+        Assert.Contains(" w-0.5 ", pair.Factors());
+    }
+
+    [Fact]
+    public void MergeUsesTheFinalAxisForOwnWallBonus()
+    {
+        DimLine first = new(XYZ.BasisX, XYZ.BasisY, 0, Mm(1000), 0, [])
+        {
+            TraceId = 1,
+            Weight = BoundaryWeight.Brickwork,
+            OwnBoundaryElementIds = [new ElementId(1)],
+        };
+        DimLine second = first with { TraceId = 2, AlongMin = Mm(1000), AlongMax = Mm(2000) };
+        PlanWallAxes.Axis wall = new(new XYZ(0, Mm(300), 0), XYZ.BasisX, Mm(2000), 0, 1);
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [wall], [], new TraceIds());
+        DimLineJournal.Lines.Clear();
+
+        Assert.Single(RoomLineMerger.Merge([first, second], context));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" w1 t"));
+    }
+    [Theory]
+    [InlineData(600, 6000, 3300, 0)]
+    [InlineData(600, 600, 600, 1)]
+    [InlineData(600, 600, 601, -1)]
+    [InlineData(600, 300, 601, -1)]
+    public void DistanceUsesSettingsAndHandlesCollapsedRange(double best, double penalty, double gap, double expected)
+    {
+        double oldBest = DimensionThresholds.PairOwnWallBestGapMm;
+        double oldPenalty = DimensionThresholds.PairOwnWallPenaltyGapMm;
+        try
+        {
+            DimensionThresholds.PairOwnWallBestGapMm = best;
+            DimensionThresholds.PairOwnWallPenaltyGapMm = penalty;
+            Assert.Equal(expected, DimPairScore.OwnWallShare(gap), 9);
+        }
+        finally
+        {
+            DimensionThresholds.PairOwnWallBestGapMm = oldBest;
+            DimensionThresholds.PairOwnWallPenaltyGapMm = oldPenalty;
+        }
+    }
+    private static double Mm(double mm) => UnitManager.MmToFoot(mm);
+}

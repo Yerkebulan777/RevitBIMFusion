@@ -12,7 +12,7 @@ internal sealed class FaceUsage
 
     internal void Remove(IReadOnlyList<FaceKey> faces) => Shift(faces, -1);
 
-    // Доля граней faces, которых нет ни у одной живой линии, кроме left и right (родителей склейки): 1 — все свои, 0 — все уже есть у других. Граней нет — 0.
+    // Уникальность среди живых линий без родителей left/right: 1 — все свои, −1 — все повторяются. Граней нет — 0.
     internal double UniqueShare(IReadOnlyList<FaceKey> faces, IReadOnlyList<FaceKey> left, IReadOnlyList<FaceKey> right)
     {
         int unique = 0;
@@ -24,7 +24,7 @@ internal sealed class FaceUsage
             }
         }
 
-        return faces.Count == 0 ? 0 : (double)unique / faces.Count;
+        return faces.Count == 0 ? 0 : 2.0 * unique / faces.Count - 1;
     }
 
     private void Shift(IReadOnlyList<FaceKey> faces, int delta)

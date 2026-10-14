@@ -182,6 +182,7 @@ internal static class RoomLineMerger
         {
             DensityRows = text.DensityRows,
             WallBuffer = text.WallBuffer,
+            OwnWall = RoomMergePair.OwnWallScore(joined, context.Own),
         };
         // Бонусы l, h и u — только если линия сама проходит минимум: иначе ScoreMiss откажет по line-score раньше.
         if (join.Collinear || joined.Score!.Value.Total >= DimensionThresholds.MergeLineMinScore)

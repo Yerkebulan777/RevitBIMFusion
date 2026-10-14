@@ -2,9 +2,9 @@ using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Core;
 
-// Счёт пары двух линий: сумма десяти коэффициентов (r h u o s l e p t f; p, t, f ∈ [-1; 1], остальные ∈ [0; 1]; со штрафом — позже), больше — лучше.
+// Счёт пары двух линий: сумма одиннадцати коэффициентов (r h u o s l e p w t f; u, p, w, t, f ∈ [-1; 1], остальные ∈ [0; 1]), больше — лучше.
 // Только склейка 10: пара двух линий. На DimLine не пишется.
-// Счёт склейки = DimLineScore склейки + DimPairScore пары, до 15.
+// Счёт склейки = DimLineScore склейки + DimPairScore пары, до 16.
 internal readonly record struct DimPairScore(
     double Proximity,
     double Rooms,
@@ -25,7 +25,7 @@ internal readonly record struct DimPairScore(
     // h (harmony): пропорция линии склейки к поперечному просвету между стенами (ProportionShare).
     internal double Proportion { get; init; }
 
-    // u (unique): доля граней склейки, которых нет у других линий: 1 — все свои, 0 — все уже есть у других (FaceUsage.UniqueShare).
+    // u (unique): 1 — все грани свои, −1 — все уже есть у других, между ними линейно (FaceUsage.UniqueShare).
     internal double Unique { get; init; }
 
     // o (overlap): какая часть короткой линии лежит над длинной вдоль (OverlapShare): 1 — целиком, 0 — не перекрываются.
@@ -38,7 +38,9 @@ internal readonly record struct DimPairScore(
 
     internal double WallBuffer { get; init; }
 
-    public double Total => Proximity + Rooms + Shift + WeightMatch + DensityRows + WallBuffer + Proportion + Unique + Overlap + Length;
+    internal double OwnWall { get; init; }
+
+    public double Total => Proximity + Rooms + Shift + WeightMatch + DensityRows + WallBuffer + Proportion + Unique + Overlap + Length + OwnWall;
 
     // gapMm — |Δperp| пары, weight — совпадение веса линий (WeightShare).
     internal static DimPairScore Of(double gapMm, double rooms, double shift, double weight)
@@ -47,6 +49,13 @@ internal readonly record struct DimPairScore(
     // |Δperp| пары: BestPairGapMm и ближе — 1, MaxPairGapMm — 0, PenaltyPairGapMm и дальше — штраф −1.
     internal static double ProximityShare(double gapMm)
         => Math.Abs(gapMm) >= PenaltyPairGapMm ? -1 : 1 - DimLineScore.Ramp(Math.Abs(gapMm), BestPairGapMm, MaxPairGapMm);
+
+    internal static double OwnWallShare(double gapMm)
+    {
+        double best = DimensionThresholds.PairOwnWallBestGapMm;
+        double penalty = DimensionThresholds.PairOwnWallPenaltyGapMm;
+        return penalty <= best ? gapMm <= best ? 1 : -1 : 1 - 2 * DimLineScore.Ramp(gapMm, best, penalty);
+    }
 
     // 0 — у любой линии нет помещения; 1 — общее; 0,5 — разные.
     internal static double RoomsShare(bool leftHasRoom, bool rightHasRoom, bool sharesRoom)
@@ -91,6 +100,7 @@ internal readonly record struct DimPairScore(
             + " h" + DimLineScore.Format(Proportion) + " u" + DimLineScore.Format(Unique) + " o" + DimLineScore.Format(Overlap)
             + " s" + DimLineScore.Format(Shift) + " l" + DimLineScore.Format(Length) + " e" + DimLineScore.Format(WeightMatch)
             + " p" + DimLineScore.Format(Proximity)
+            + " w" + DimLineScore.Format(OwnWall)
             + " t" + DimLineScore.Format(DensityRows) + " f" + DimLineScore.Format(WallBuffer);
 
     public override string ToString() => DimLineScore.Format(Total) + " (" + Factors() + ")";
