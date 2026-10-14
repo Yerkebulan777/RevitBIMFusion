@@ -110,9 +110,9 @@ public sealed class LargeRoomInsulationTests
     }
 
     [Fact]
-    public void DoesNotCleanAtNineSquareMeters()
+    public void DoesNotCleanAtKeepIdsMaxArea()
     {
-        DimLine line = RoomLine(9) with { OwnBoundaryElementIds = [new ElementId(1), new ElementId(3)] };
+        DimLine line = RoomLine(DimensionThresholds.SmallRoomWinnerKeepIdsMaxAreaM2) with { OwnBoundaryElementIds = [new ElementId(1), new ElementId(3)] };
 
         DimLine kept = Apply(line, WeightedView());
 
@@ -121,9 +121,9 @@ public sealed class LargeRoomInsulationTests
     }
 
     [Fact]
-    public void CleansImmediatelyAboveNineSquareMeters()
+    public void CleansImmediatelyAboveKeepIdsMaxArea()
     {
-        DimLine line = RoomLine(9.001) with { OwnBoundaryElementIds = [new ElementId(1), new ElementId(3)] };
+        DimLine line = RoomLine(DimensionThresholds.SmallRoomWinnerKeepIdsMaxAreaM2 + 0.001) with { OwnBoundaryElementIds = [new ElementId(1), new ElementId(3)] };
 
         DimLine cleaned = Apply(line, WeightedView());
 

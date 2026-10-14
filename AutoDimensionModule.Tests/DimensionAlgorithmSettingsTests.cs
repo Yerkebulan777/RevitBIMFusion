@@ -102,7 +102,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.False(loaded.Steps[1].Enabled);
         Assert.Equal(new DimStepState(DimStep.CrossMerge, false), loaded.Steps[^1]);
         Assert.True(loaded.DebugEnabled[DimStep.Faces]);
-        Assert.True(loaded.Shown[DimStep.Faces]);
+        Assert.False(loaded.Shown[DimStep.Faces]);
         Assert.True(loaded.TrySave(path));
         Assert.Equal(loaded.Steps, DimensionAlgorithmSettings.Load(path).Steps);
     }
@@ -202,9 +202,9 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     }
 
     [Theory]
-    [InlineData((int)DimStep.Faces)]
-    [InlineData((int)DimStep.DupRef)]
-    public void SnapshotStagesPreserveSavedVisibilityWithDebug(int stageNumber)
+    [InlineData((int)DimStep.Faces, false)]
+    [InlineData((int)DimStep.DupRef, true)]
+    public void StageVisibilityHonorsJournalOnlyWithDebug(int stageNumber, bool expectedShown)
     {
         string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
         var step = (DimStep)stageNumber;
@@ -219,12 +219,12 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         Assert.True(loaded.DebugEnabled[step]);
-        Assert.True(loaded.Shown[step]);
+        Assert.Equal(expectedShown, loaded.Shown[step]);
         Assert.True(loaded.TrySave(path));
 
         DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
         Assert.True(reloaded.DebugEnabled[step]);
-        Assert.True(reloaded.Shown[step]);
+        Assert.Equal(expectedShown, reloaded.Shown[step]);
     }
 
     // Категория без слоя 03 (но с отладкой другого этапа): своя галочка переживает сохранение, слой 04 остаётся выключенным.

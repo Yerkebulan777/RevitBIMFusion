@@ -18,7 +18,7 @@ public sealed class SmallRoomFilterTests
     private const int WinnerTrace = 11;
     private const int LoserTrace = 22;
 
-    // Изопериметрическая площадь в кв. футах: 20 ≈ 1,86 м² (≤3), 43 ≈ 4 м² (3…9), 120 ≈ 11,1 м² (>9).
+    // Изопериметрическая площадь в кв. футах: 20 ≈ 1,86 м² (≤3), 43 ≈ 4 м² (3…7), 120 ≈ 11,1 м² (>7).
     private const double SmallIsoFtSq = 20;
     private const double MidIsoFtSq = 43;
     private const double BigIsoFtSq = 120;
@@ -41,7 +41,7 @@ public sealed class SmallRoomFilterTests
         Assert.Contains(DimLineJournal.Lines, static line => line.Contains("small-room", StringComparison.Ordinal));
     }
 
-    // 3…9 м²: победитель и ось на проигравшем как у малого, параллельные Id не снимаются.
+    // 3…7 м²: победитель и ось на проигравшем как у малого, параллельные Id не снимаются.
     [Fact]
     public void MidAreaWinnerKeepsParallelIdsOnLoserAxis()
     {
@@ -178,6 +178,41 @@ public sealed class SmallRoomFilterTests
         Assert.Equal(11, winner.TraceId);
         Assert.Equal([LoserHost], Ids(winner));
         Assert.Contains(DimLineJournal.Lines, static line => line.Contains("roomhole-dup", StringComparison.Ordinal));
+    }
+
+    // Большое помещение (пропуск прохода пар): дубль проёма всё равно отсеивается, остальные линии не трогаются.
+    [Fact]
+    public void RoomHoleOppositeDropsInBigRoomToo()
+    {
+        DimLineJournal.Lines.Clear();
+        DimLine first = Line(11, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [LoserHost], BigIsoFtSq);
+        DimLine second = Line(22, yMm: 1000, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [WinnerHost], BigIsoFtSq);
+        DimLine other = Line(33, yMm: 500, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.Brickwork, [PerpHost], BigIsoFtSq);
+        PlanWallAxes.Axis[] extendAxes = [Wall(0, LoserHost), Wall(1000, WinnerHost), PerpWall(2000, PerpHost, 0)];
+
+        List<DimLine> kept = RoomBoundaryFilter.ApplySmallRoom(
+            [first, second, other], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, [], new TraceIds()));
+
+        Assert.Equal(2, kept.Count);
+        Assert.Same(first, kept[0]);
+        Assert.Same(other, kept[1]);
+        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("roomhole-dup", StringComparison.Ordinal));
+    }
+
+    // Большое помещение: проём против кладки не пишет roomhole-skip (в малом пишет — см. RoomHoleAgainstBrickworkOppositeKeepsBoth).
+    [Fact]
+    public void BigRoomMixedWeightsWriteNoRoomHoleSkip()
+    {
+        DimLineJournal.Lines.Clear();
+        DimLine hole = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [LoserHost], BigIsoFtSq);
+        DimLine brick = Line(WinnerTrace, yMm: 2000, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.Brickwork, [WinnerHost], BigIsoFtSq);
+        DimLine hole2 = Line(33, yMm: 5000, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [PerpHost], BigIsoFtSq);
+
+        List<DimLine> kept = SmallRoom(hole, brick, hole2);
+
+        Assert.Equal(3, kept.Count);
+        Assert.DoesNotContain(DimLineJournal.Lines, static line => line.Contains("roomhole-skip", StringComparison.Ordinal)
+            && line.Contains("weight", StringComparison.Ordinal));
     }
 
     // Встречный RoomHole за половиной обычного порога (2000 > 1500): предпроход видит, общий проход — нет.
@@ -466,7 +501,7 @@ public sealed class SmallRoomFilterTests
     }
 
     // Обе оси пары (y = 0 и y = 1000) дальше порога от своей стены: у проигравшей — стена победителя на y = 3000.
-    // Полоса 3…9 м²: Id не снимаются, стена победителя остаётся у линии.
+    // Полоса 3…7 м²: Id не снимаются, стена победителя остаётся у линии.
     [Fact]
     public void PairRefusedWhenKeptAxisIsFarFromOwnWall()
     {

@@ -12,7 +12,8 @@ internal static class RoomBoundaryFilter
         => [.. lines.Where(static line => line.Weight != BoundaryWeight.Invisible
             && UnitManager.FootToWholeMm(line.Length) >= line.Weight.MinLengthMm(DimLineLogText.IsCardinal(line.Direction)))];
 
-    // Этап 09: проход пар, затем склейка торцами. Комната одна; > KeepIdsMax — снятие Id утеплителя.
+    // Этап 09: проход пар, затем склейка торцами. Комната одна; > KeepIdsMax — снятие Id утеплителя
+    // и только предпроход дубликатов проёмов (без общего прохода пар).
     // ≤ MaxArea — полный проход пар (ось на проигравшем, reach, только перпендикулярные Id).
     // MaxArea < площадь ≤ KeepIdsMax — проход пар без чистки Id. Дотягивание (08) уже собрало свои стены. Вес липкий.
     public static List<DimLine> ApplySmallRoom(
@@ -32,19 +33,26 @@ internal static class RoomBoundaryFilter
                 DimLineJournal.Note(DimLineStyles.SmallRoom, "skip-pairs " + skipM2 + "м²");
             }
 
-            var cleaned = new List<DimLine>(lines.Count);
-            foreach (DimLine line in lines)
+            // Дубли проёмов отсеиваются при любой площади. Судят только линии RoomHole: счёт (Fresh) нужен лишь им,
+            // а без двух таких линий предпроход не запускается.
+            int[] holes = [.. Enumerable.Range(0, lines.Count).Where(index => lines[index].Weight == BoundaryWeight.RoomHole)];
+            var dropped = new bool[lines.Count];
+            if (holes.Length >= 2)
             {
-                if (line.IsPerimeter || line.Weight != BoundaryWeight.Insulation)
+                LineFacts[] facts = [.. holes.Select(index => new LineFacts(context.Fresh(lines[index])))];
+                var holeDrop = new bool[holes.Length];
+                DropRoomHoleDuplicates(facts, holeDrop, context.Own);
+                for (int hole = 0; hole < holes.Length; hole++)
                 {
-                    cleaned.Add(line);
-                    continue;
+                    dropped[holes[hole]] = holeDrop[hole];
                 }
-
-                cleaned.Add(context.Fresh(WithoutInsulation(line, context.View)));
             }
 
-            return cleaned;
+            return [.. lines
+                .Where((_, index) => !dropped[index])
+                .Select(line => line.IsPerimeter || line.Weight != BoundaryWeight.Insulation
+                    ? line
+                    : context.Fresh(WithoutInsulation(line, context.View)))];
         }
 
         bool stripParallel = maxM2 <= DimensionThresholds.SmallRoomWinnerMaxAreaM2;

@@ -27,7 +27,7 @@ public class DimensionStageTableTests
         Assert.Equal([DimStep.CrossMerge], DimensionSettingsCatalog.PlanSteps);
         Assert.Equal(3, (int)DimStep.Faces);
         Assert.Equal(4, (int)DimStep.Finish);
-        Assert.False(DimensionSettingsCatalog.IsJournalOnly(DimStep.Faces));
+        Assert.True(DimensionSettingsCatalog.IsJournalOnly(DimStep.Faces));
         Assert.False(DimensionSettingsCatalog.IsMovable(DimStep.DupRef));
     }
 }

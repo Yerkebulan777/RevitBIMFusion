@@ -20,10 +20,10 @@ public sealed class DimensionStepRowTests
             Assert.False(row.Shown);
 
             row.DebugEnabled = true;
-            Assert.True(row.CanShow);
+            Assert.Equal(step != DimStep.Faces, row.CanShow);
             Assert.False(row.Shown);
             row.Shown = true;
-            Assert.True(row.Shown);
+            Assert.Equal(step != DimStep.Faces, row.Shown);
 
             notifications.Clear();
             row.DebugEnabled = false;

@@ -194,7 +194,7 @@ internal static class DimensionThresholds
     public static double SmallRoomWinnerMaxAreaM2 { get; set; } = 3.0;
 
     // Тот же проход пар и склейка торцами до этого порога; параллельные Id остаются (полоса после SmallRoomWinnerMaxAreaM2).
-    public static double SmallRoomWinnerKeepIdsMaxAreaM2 { get; set; } = 9.0;
+    public static double SmallRoomWinnerKeepIdsMaxAreaM2 { get; set; } = 7.0;
 
     // 09: |Δperp| пары и склейки торцами. Нормали в одну сторону — порог целиком, встречные — половина.
     public static double SmallRoomCollinearPerpMm { get; set; } = 3000.0;
