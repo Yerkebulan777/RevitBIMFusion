@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- AutoDIM **08 Проход пар в помещении**: предпроход встречных дубликатов проёмов — обе линии `RoomHole` с встречными нормалями, |Δperp| ≤ полного `SmallRoomCollinearPerpMm` (3000 мм, без половины за встречность), концы совпадают. Победитель по `DimLineScore`, ничья — меньший `TraceId`, длина не сравнивается; проигравшая просто удаляется без передачи Id. В журнале `roomhole-dup`. Подробнее: [`Docs/AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md#08-проход-пар-в-помещении).
 - AutoDIM **`DimPairScore`**, коэффициент `e` (вес линий пары): если одна из линий `Insulation`, а другая любого иного веса — штраф −1 (раньше 0). Одинаковый вес — 1, прочие разные — 0. Details: [`Docs/AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md#счёт-dimlinescore).
 - AutoDIM **`DimPairScore`**, коэффициент `f` (остаток до границы после высоты рядов текста): ≤ 250 мм — штраф −1, 500 мм — 0, ≥ 750 мм — 1, между линейно. Умолчания `PairWallBufferMinMm`/`PairWallBufferMaxMm` теперь 250/750 (были 500/1000; сохранённые значения не меняются). Details: [`Docs/AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md#счёт-dimlinescore).
 - AutoDIM **`DimPairScore`**, коэффициент `t` (ряды подписей итоговой цепочки): ≥ 5 рядов — штраф −1; 1 ряд — 1, 2–4 ряда линейно `1 − (rows − 1) / 3` (4 ряда — 0). Раньше шкала шла до 0 на 7 рядах. Details: [`Docs/AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md#счёт-dimlinescore).

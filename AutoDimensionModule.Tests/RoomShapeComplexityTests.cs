@@ -51,11 +51,11 @@ public class RoomShapeComplexityTests
     }
 
     [Theory]
-    [InlineData(5, 3000, 0.25, 0)]
-    [InlineData(5.01, 2999, 0.25, 0)]
-    [InlineData(5.01, 3000, 0.049, 0)]
-    [InlineData(5.01, 3000, 0.05, 100)]
-    [InlineData(5.01, 3001, 0.25, 100)]
+    [InlineData(5, 1500, 0.25, 0)]
+    [InlineData(5.01, 1499, 0.25, 0)]
+    [InlineData(5.01, 1500, 0.049, 0)]
+    [InlineData(5.01, 1500, 0.05, 100)]
+    [InlineData(5.01, 1501, 0.25, 100)]
     [InlineData(20, int.MaxValue, 0.25, 0)]
     public void ShapeCorrectionRequiresAreaGapAndComplexity(double area, int gap, double complexity, double expected)
     {

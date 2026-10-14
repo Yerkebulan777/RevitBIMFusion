@@ -76,7 +76,7 @@ internal static class DimensionThresholds
     public static double RoomOffsetSmallAreaM2 { get; set; } = 5.0;
     public static double RoomOffsetMediumAreaM2 { get; set; } = 10.0;
     public static double RoomOffsetLargeAreaM2 { get; set; } = 15.0;
-    public static double RoomOffsetSmallAxisGapMm { get; set; } = 3000.0;
+    public static double RoomOffsetSmallAxisGapMm { get; set; } = 1500.0;
     public static double RoomOffsetSmallAxisGapCorrectionMm { get; set; } = 50.0;
     public static double RoomOffsetMediumAxisGapMm { get; set; } = 3000.0;
     public static double RoomOffsetMediumAxisGapCorrectionMm { get; set; } = 100.0;
