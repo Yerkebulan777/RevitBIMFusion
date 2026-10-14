@@ -153,18 +153,18 @@ public class DimLineScoreTests
         Assert.Equal(1, pair.Proximity);
         Assert.Equal(1, pair.WeightMatch);
         Assert.Equal(4, pair.Total, 9);
-        Assert.Equal("4 (r1 h0 u0 o0 s1 l0 p1 e1 t0 f0)", pair.ToString());
+        Assert.Equal("4 (r1 h0 u0 o0 s1 l0 e1 p1 t0 f0)", pair.ToString());
     }
 
     // Каждый счёт проходит минимум 3 отдельно; затем проверяется общий порог склейки.
     [Theory]
     [InlineData(2.99, 7, 5, "line-score 2.99<3 g2.99 a0 c0 d0 k0")]
-    [InlineData(7, 2.99, 5, "pair-score 2.99<3 r0 h0 u0 o0 s0 l0 p2.99 e0 t0 f0")]
+    [InlineData(7, 2.99, 5, "pair-score 2.99<3 r0 h0 u0 o0 s0 l0 e0 p2.99 t0 f0")]
     [InlineData(0, 7, 0, "line-score 0<3 g0 a0 c0 d0 k0")]
-    [InlineData(7, 0, 0, "pair-score 0<3 r0 h0 u0 o0 s0 l0 p0 e0 t0 f0")]
+    [InlineData(7, 0, 0, "pair-score 0<3 r0 h0 u0 o0 s0 l0 e0 p0 t0 f0")]
     [InlineData(3, 3, 5, null)]
     [InlineData(3, 3, 6, null)]
-    [InlineData(3, 3, 6.01, "score 6<6.01 g3 a0 c0 d0 k0 r0 h0 u0 o0 s0 l0 p3 e0 t0 f0")]
+    [InlineData(3, 3, 6.01, "score 6<6.01 g3 a0 c0 d0 k0 r0 h0 u0 o0 s0 l0 e0 p3 t0 f0")]
     public void MergeScoreBelowMinimumIsRefused(double line, double pair, double minScore, string? why)
     {
         // CollisionCount: 10 — k = 0, сумма линии как раньше.
@@ -201,7 +201,7 @@ public class DimLineScoreTests
     {
         DimPairScore pair = DimPairScore.Of(0, rooms: 1, shift: 1, weight: 1) with { Proportion = 0.5, Unique = 0.25, Length = 0.5 };
         Assert.Equal(5.25, pair.Total, 9);
-        Assert.Equal("5.25 (r1 h0.5 u0.25 o0 s1 l0.5 p1 e1 t0 f0)", pair.ToString());
+        Assert.Equal("5.25 (r1 h0.5 u0.25 o0 s1 l0.5 e1 p1 t0 f0)", pair.ToString());
     }
 
     // Доля короткой линии над длинной: целиком — 1, половина — 0,5, не перекрываются или зазор вдоль — 0.

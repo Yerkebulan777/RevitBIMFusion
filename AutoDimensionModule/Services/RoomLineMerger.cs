@@ -230,9 +230,7 @@ internal static class RoomLineMerger
         double rooms = DimPairScore.RoomsShare(left.Rooms.Count > 0, right.Rooms.Count > 0, SharesRoom(left, right));
         double shift = DimPairScore.ShiftShare(left.ShiftOpposes(right));
         double weight = DimPairScore.WeightShare(left.Weight, right.Weight);
-        double overlap = Math.Min(pair.Frame.AlongMax, pair.ItemAlongMax) - Math.Max(pair.Frame.AlongMin, pair.ItemAlongMin);
-        double itemLength = pair.ItemAlongMax - pair.ItemAlongMin;
-        return DimPairScore.Of(gapMm, rooms, shift, weight) with { Overlap = DimPairScore.OverlapShare(overlap, itemLength) };
+        return DimPairScore.Of(gapMm, rooms, shift, weight) with { Overlap = DimPairScore.OverlapShare(pair.AlongOverlap, pair.ItemLength) };
     }
 
     // Line — склейка со своими замерами и счётом линии. Pair — счёт пары, только для выбора и лога. Total — счёт склейки.

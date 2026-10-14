@@ -2,7 +2,7 @@ using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Core;
 
-// Счёт пары двух линий: сумма десяти коэффициентов (r h u o s l p e t f; p, t, f ∈ [-1; 1], остальные ∈ [0; 1]), больше — лучше.
+// Счёт пары двух линий: сумма десяти коэффициентов (r h u o s l e p t f; p, t, f ∈ [-1; 1], остальные ∈ [0; 1]; со штрафом — позже), больше — лучше.
 // Только склейка 10: пара двух линий. На DimLine не пишется.
 // Счёт склейки = DimLineScore склейки + DimPairScore пары, до 15.
 internal readonly record struct DimPairScore(
@@ -89,8 +89,8 @@ internal readonly record struct DimPairScore(
     internal string Factors()
         => "r" + DimLineScore.Format(Rooms)
             + " h" + DimLineScore.Format(Proportion) + " u" + DimLineScore.Format(Unique) + " o" + DimLineScore.Format(Overlap)
-            + " s" + DimLineScore.Format(Shift) + " l" + DimLineScore.Format(Length) + " p" + DimLineScore.Format(Proximity)
-            + " e" + DimLineScore.Format(WeightMatch)
+            + " s" + DimLineScore.Format(Shift) + " l" + DimLineScore.Format(Length) + " e" + DimLineScore.Format(WeightMatch)
+            + " p" + DimLineScore.Format(Proximity)
             + " t" + DimLineScore.Format(DensityRows) + " f" + DimLineScore.Format(WallBuffer);
 
     public override string ToString() => DimLineScore.Format(Total) + " (" + Factors() + ")";

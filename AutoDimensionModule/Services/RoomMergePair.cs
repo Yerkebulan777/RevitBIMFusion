@@ -11,6 +11,9 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
 {
     public double AlongMin => Math.Min(Frame.AlongMin, ItemAlongMin);
     public double AlongMax => Math.Max(Frame.AlongMax, ItemAlongMax);
+    // Перекрытие вдоль рамы и короткой линии до склейки: отрицательное — между ними зазор.
+    public double AlongOverlap => Math.Min(Frame.AlongMax, ItemAlongMax) - Math.Max(Frame.AlongMin, ItemAlongMin);
+    public double ItemLength => ItemAlongMax - ItemAlongMin;
     public double MidPerpOffset => (Frame.PerpOffset + ItemPerpOffset) / 2.0;
 
     // Нормали в одну сторону — дальняя по нормали рамы. Встречные — середина (07/10; 09 берёт LoserAxis).
