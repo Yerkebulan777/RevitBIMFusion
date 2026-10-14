@@ -2,9 +2,9 @@ using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Core;
 
-// Счёт пары двух линий: сумма девяти коэффициентов (r h u s l p e t f; p, e, t, f ∈ [-1; 1], остальные ∈ [0; 1]), больше — лучше.
+// Счёт пары двух линий: сумма десяти коэффициентов (r h u o s l p e t f; p, e, t, f ∈ [-1; 1], остальные ∈ [0; 1]), больше — лучше.
 // Только склейка 10: пара двух линий. На DimLine не пишется.
-// Счёт склейки = DimLineScore склейки + DimPairScore пары, до 15.
+// Счёт склейки = DimLineScore склейки + DimPairScore пары, до 16.
 internal readonly record struct DimPairScore(
     double Proximity,
     double Rooms,
@@ -28,6 +28,9 @@ internal readonly record struct DimPairScore(
     // u (unique): доля граней склейки, которых нет у других линий: 1 — все свои, 0 — все уже есть у других (FaceUsage.UniqueShare).
     internal double Unique { get; init; }
 
+    // o (overlap): какая часть короткой линии лежит над длинной вдоль (OverlapShare): 1 — целиком, 0 — не перекрываются.
+    internal double Overlap { get; init; }
+
     // l (length): длина линии склейки (LengthShare).
     internal double Length { get; init; }
 
@@ -35,7 +38,7 @@ internal readonly record struct DimPairScore(
 
     internal double WallBuffer { get; init; }
 
-    public double Total => Proximity + Rooms + Shift + WeightMatch + DensityRows + WallBuffer + Proportion + Unique + Length;
+    public double Total => Proximity + Rooms + Shift + WeightMatch + DensityRows + WallBuffer + Proportion + Unique + Overlap + Length;
 
     // gapMm — |Δperp| пары, weight — совпадение веса линий (WeightShare).
     internal static DimPairScore Of(double gapMm, double rooms, double shift, double weight)
@@ -56,6 +59,10 @@ internal readonly record struct DimPairScore(
     internal static double WeightShare(BoundaryWeight left, BoundaryWeight right)
         => left == right ? 1
             : left != BoundaryWeight.Insulation && right != BoundaryWeight.Insulation ? 0 : -1;
+
+    // Доля короткой линии, лежащая над длинной вдоль: overlap / shortLength. Перекрытия нет или длина 0 — 0.
+    internal static double OverlapShare(double overlap, double shortLength)
+        => shortLength <= 0 ? 0 : DimLineScore.Ramp(overlap, 0, shortLength);
 
     // Длина линии склейки: длиннее — лучше. ShortLineMm и короче — 0, LongLineMm и длиннее — 1.
     internal static double LengthShare(double lengthMm) => DimLineScore.Ramp(lengthMm, ShortLineMm, LongLineMm);
@@ -82,7 +89,7 @@ internal readonly record struct DimPairScore(
     // Счёт склейки ниже minScore — отказ: те же буквы, сначала линия, затем пара.
     internal string Factors()
         => "r" + DimLineScore.Format(Rooms)
-            + " h" + DimLineScore.Format(Proportion) + " u" + DimLineScore.Format(Unique)
+            + " h" + DimLineScore.Format(Proportion) + " u" + DimLineScore.Format(Unique) + " o" + DimLineScore.Format(Overlap)
             + " s" + DimLineScore.Format(Shift) + " l" + DimLineScore.Format(Length) + " p" + DimLineScore.Format(Proximity)
             + " e" + DimLineScore.Format(WeightMatch)
             + " t" + DimLineScore.Format(DensityRows) + " f" + DimLineScore.Format(WallBuffer);
