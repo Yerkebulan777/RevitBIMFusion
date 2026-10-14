@@ -50,6 +50,28 @@ public sealed class CombinedMergeTests
         }
     }
 
+    // Коэффициент o: два соседа с одинаковым охватом, у соседа с меньшим TraceId (#2) линия лишь стыкуется торцом, у #3 лежит над головой.
+    // Без o счёт равный и победил бы #2 (меньший TraceId); с o побеждает #3.
+    [Fact]
+    public void StackedNeighbourBeatsEndToEndNeighbourByOverlap()
+    {
+        double savedMin = DimensionThresholds.MergeMinScore;
+        double savedComponent = DimensionThresholds.MergeComponentMinScore;
+        try
+        {
+            DimensionThresholds.MergeMinScore = 0;
+            DimensionThresholds.MergeComponentMinScore = 0;
+            DimLineJournal.Lines.Clear();
+            RoomLineMerger.Merge([Line(1, 0, 4000), Line(2, 4000, 8000, 500), Line(3, 0, 4000, 500)], Context());
+            Assert.Contains("#1+#3", DimLineJournal.Lines.First(text => text.Contains("→")));
+        }
+        finally
+        {
+            DimensionThresholds.MergeMinScore = savedMin;
+            DimensionThresholds.MergeComponentMinScore = savedComponent;
+        }
+    }
+
     private static DimLineContext Context(DimensionReferenceCounter? references = null) => new(new View(), references ?? new(), [], [], new TraceIds());
 
     private static DimLine Line(int id, double from, double to, double offsetMm = 0) => new(new XYZ(1, 0, 0), new XYZ(0, 1, 0), UnitManager.MmToFoot(from), UnitManager.MmToFoot(to), UnitManager.MmToFoot(offsetMm), [])
