@@ -301,9 +301,9 @@ internal static class PlanWallAxes
     }
 
     // Счёт DimLineScore: целые мм. Пробы в серединах равных частей около AlongProbeStepMm, лучи только вперёд по нормали сдвига.
-    // Глубина пробы — до ближней грани стены (ось − полутолщина), не дальше MissingFaceGapMm; проба без стены — MissingFaceGapMm.
+    // Глубина пробы — до ближней грани стены (ось − полутолщина), не дальше MaxFaceGapMm; проба без стены — MaxFaceGapMm.
     // Итог — полусумма минимума и среднего по пробам: минимум держит линию у стены, среднее награждает ровный просторный фронт.
-    // Ни одна проба стены не нашла — int.MaxValue (в счёте g = NoWall).
+    // Впереди стены нет на любом расстоянии — int.MaxValue (в счёте g = Neutral); дальняя стена даёт MaxFaceGapMm и g = 1.
     internal static int FaceGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
         double lengthFt = line.Length;
@@ -311,7 +311,7 @@ internal static class PlanWallAxes
             UnitManager.FootToMm(lengthFt),
             DimensionThresholds.AlongProbeStepMm);
         double pieceFt = lengthFt / pieces;
-        double capMm = DimLineScore.MissingFaceGapMm;
+        double capMm = DimLineScore.MaxFaceGapMm;
         double minMm = capMm;
         double sumMm = 0;
         bool anyWall = false;

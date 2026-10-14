@@ -41,7 +41,7 @@ internal sealed record DimLine(
     // Поперечный зазор до оси стены, целые мм. Нет стены по лучу — int.MaxValue.
     public int WallAxisGapMm { get; init; }
 
-    // Зазор для счёта: только вперёд по нормали сдвига, полусумма минимума и среднего по пробам до грани стены, не больше MissingFaceGapMm; впереди стены нет — int.MaxValue (g = 0,5). Ставится вместе с WallAxisGapMm.
+    // Зазор для счёта: только вперёд по нормали сдвига, полусумма минимума и среднего по пробам до грани стены, не больше MaxFaceGapMm; впереди стены нет — int.MaxValue (g = 0,5). Ставится вместе с WallAxisGapMm.
     internal int ScoreGapMm { get; init; }
 
     // Только периметр: отступ и склейка 10. null — ось параллельной стены ещё не искали. Пусто — стены нет, отступ не запрещён.
@@ -262,7 +262,7 @@ internal sealed record DimLine(
         var score = DimLineScore.Of(
             ScoreGapMm,
             MeanIsoperimetricAreaFtSq(),
-            Rooms.Count == 0 ? 0.5 : Rooms.Average(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
+            Rooms.Count == 0 ? DimLineScore.Neutral : Rooms.Average(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
             DimensionReferenceDensity.Measure(alongMm)) with { CollisionCount = collisionCount };
         return this with { Score = score };
     }

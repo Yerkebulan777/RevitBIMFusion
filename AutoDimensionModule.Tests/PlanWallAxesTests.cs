@@ -126,13 +126,21 @@ public class PlanWallAxesTests
     }
 
     [Fact]
-    public void FaceGapMmCountsMissAndFarWallAsCap()
+    public void FaceGapMmIsMaxWhenNoWallAheadAtAnyDistance()
     {
         Assert.Equal(int.MaxValue, PlanWallAxes.FaceGapMm(Line(), []));
-        Assert.Equal(DimLineScore.MissingFaceGapMm, PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(30), HorizontalWall(-30)]));
-        Assert.Equal(610, PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(2)]));
         Assert.Equal(int.MaxValue, PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(-2)]));
     }
+
+    // Стена на 30 футов впереди — всё же стена: глубина обрезается до MaxFaceGapMm (g = 1), а не «нет стены».
+    [Fact]
+    public void FaceGapMmCapsFarWallAtMaxFaceGap()
+        => Assert.Equal(DimLineScore.MaxFaceGapMm, PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(30), HorizontalWall(-30)]));
+
+    // 2 фута = 610 мм при нулевой полутолщине.
+    [Fact]
+    public void FaceGapMmMeasuresToWallFace()
+        => Assert.Equal(610, PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(2)]));
 
     [Fact]
     public void OwnParallelWallHoldsNewAxisWithinTheLimit()

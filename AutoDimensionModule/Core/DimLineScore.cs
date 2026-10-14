@@ -14,17 +14,15 @@ internal readonly record struct DimLineScore(
     int CrowdedCount = 0,
     int CollisionCount = 0)
 {
-    internal const int MissingFaceGapMm = 5000;
+    internal const int MaxFaceGapMm = 5000;
     private const double MinGapMm = 500;
     private const double BestCenterMm = 1000;
     private const double MaxCenterMm = 10000;
     // Изопериметрическая площадь квадрата πS/4: 2,5 м² — 0, 25 м² — 1.
     private const double MinSquareM2 = 2.5;
     private const double MaxSquareM2 = 25;
-    // Помещений нет — середина шкалы площади.
-    private const double NoRooms = 0.5;
-    // Стены впереди по нормали сдвига нет — середина шкалы зазора.
-    private const double NoWall = 0.5;
+    // Нет данных — середина шкалы: помещений нет (площадь, центр) или впереди по нормали сдвига нет стены (зазор).
+    internal const double Neutral = 0.5;
     // Коллизии — стены и колонны, которые линия режет: 1 при 1 и меньше, 0 при WorstCollisions и больше.
     internal const int WorstCollisions = 10;
 
@@ -39,8 +37,8 @@ internal readonly record struct DimLineScore(
 
     public double Total => Gap + Area + Center + Density + Collision;
 
-    // int.MaxValue — стены по лучу нет.
-    internal static int GapMm(int wallGapMm) => wallGapMm == int.MaxValue ? MissingFaceGapMm : wallGapMm;
+    // Зазор до оси стены (WallAxisGapMm): int.MaxValue — стены по лучу нет, считается как MaxFaceGapMm. Зазор для счёта (ScoreGapMm) идёт мимо — в Of.
+    internal static int GapMm(int wallGapMm) => wallGapMm == int.MaxValue ? MaxFaceGapMm : wallGapMm;
 
     // isoFtSq — средняя изопериметрическая площадь, null — помещений нет. centerShare — средний коэффициент центра, 0,5 если помещений нет.
     // density — шаг и тесные размеры граней (DimensionReferenceDensity.Measure).
@@ -50,8 +48,8 @@ internal readonly record struct DimLineScore(
         double centerShare,
         DimensionReferenceDensity.Profile density)
         => new(
-            wallGapMm == int.MaxValue ? NoWall : Ramp(wallGapMm, MinGapMm, MissingFaceGapMm),
-            isoFtSq is double iso ? AreaShare(iso) : NoRooms,
+            wallGapMm == int.MaxValue ? Neutral : Ramp(wallGapMm, MinGapMm, MaxFaceGapMm),
+            isoFtSq is double iso ? AreaShare(iso) : Neutral,
             centerShare,
             density.StepMm,
             CrowdedCount: density.CrowdedCount);
