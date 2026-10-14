@@ -20,7 +20,6 @@ public sealed class LargeRoomInsulationTests
             Adopted = new Dictionary<long, string> { [2] = "probe", [4] = "reach" },
             DimensionElementIds = [1, 2, 3, 4],
             StrippedIds = [1, 2, 3, 4],
-            WeightShare = 1,
         };
 
         DimLine cleaned = Apply(line, view);
@@ -30,7 +29,6 @@ public sealed class LargeRoomInsulationTests
         Assert.Equal(BoundaryWeight.Brickwork, cleaned.Weight);
         Assert.Equal(3L, cleaned.HostId);
         Assert.Equal("кладка", cleaned.WeightWhy);
-        Assert.Null(cleaned.WeightShare);
         Assert.NotNull(cleaned.Score);
         Assert.Equal(cleaned.WithScore([], 0).Score, cleaned.Score);
         Assert.Equal([3L, 4L], cleaned.DimensionElementIds);

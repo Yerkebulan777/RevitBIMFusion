@@ -680,8 +680,6 @@ internal static class RoomLineMerger
             Chords = DistinctChords(frame.Chords, item.Chords),
             OwnBoundaryElementIds = own,
             Adopted = adopted,
-            WeightShare = ((frame.WeightShare ?? DimLineScore.WeightShare(frame.Weight))
-                + (item.WeightShare ?? DimLineScore.WeightShare(item.Weight))) / 2,
             PerpendicularOnly = frame.PerpendicularOnly && item.PerpendicularOnly,
             StrippedIds = [.. frame.StrippedIds.Union(item.StrippedIds)],
             Oppose = oppose ?? (frame.Oppose ?? item.Oppose),

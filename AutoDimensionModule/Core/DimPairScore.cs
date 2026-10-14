@@ -4,7 +4,7 @@ namespace AutoDimensionModule.Core;
 
 // Счёт пары двух линий: сумма десяти коэффициентов (r h u o s l p e t f; p, e, t, f ∈ [-1; 1], остальные ∈ [0; 1]), больше — лучше.
 // Только склейка 10: пара двух линий. На DimLine не пишется.
-// Счёт склейки = DimLineScore склейки + DimPairScore пары, до 16.
+// Счёт склейки = DimLineScore склейки + DimPairScore пары, до 15.
 internal readonly record struct DimPairScore(
     double Proximity,
     double Rooms,

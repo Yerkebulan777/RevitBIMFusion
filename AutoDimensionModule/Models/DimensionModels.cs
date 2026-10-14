@@ -74,9 +74,6 @@ internal sealed record DimLine(
     // Исход сравнения встречных нормалей при склейке: loser:gap<=winner:gap. В логе oppose=.
     internal string? Oppose { get; init; }
 
-    // Коэффициент веса в счёте: у склейки — среднее родителей. null — коэффициент Weight.
-    internal double? WeightShare { get; init; }
-
     internal double Length => AlongMax - AlongMin;
 
     // Нет помещений — null. Иначе среднее IsoperimetricAreaFtSq.
@@ -263,7 +260,6 @@ internal sealed record DimLine(
     internal DimLine WithScore(IReadOnlyList<double> alongMm, int collisionCount)
     {
         var score = DimLineScore.Of(
-            WeightShare ?? DimLineScore.WeightShare(Weight),
             ScoreGapMm,
             MeanIsoperimetricAreaFtSq(),
             Rooms.Count == 0 ? 0.5 : Rooms.Average(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),

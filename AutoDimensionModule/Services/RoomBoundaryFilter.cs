@@ -112,7 +112,6 @@ internal static class RoomBoundaryFilter
             Weight = selected.Weight,
             HostId = selected.HostId,
             WeightWhy = selected.Why,
-            WeightShare = null,
         };
     }
 

@@ -218,12 +218,12 @@ public sealed class DimensionReferenceSelectionTests
             TraceId = 20,
             PerpendicularOnly = true,
             StrippedIds = [2],
-            Score = new DimLineScore(0, 0, 0, 0, 1000),
+            Score = new DimLineScore(0, 0, 0, 1000),
         };
         DimensionReferenceSelection.Input[] inputs =
         [
             new(line, [1], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
-            new(line with { TraceId = 10, StrippedIds = [], Score = new DimLineScore(1, 0, 0, 0, 1000) },
+            new(line with { TraceId = 10, StrippedIds = [], Score = new DimLineScore(1, 0, 0, 1000) },
                 [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
         ];
 
@@ -246,7 +246,7 @@ public sealed class DimensionReferenceSelectionTests
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {
             TraceId = 1,
-            Score = new DimLineScore(0, 0, 0, 0, 1000),
+            Score = new DimLineScore(0, 0, 0, 1000),
         };
         DimensionReferenceSelection.Input[] inputs =
         [
@@ -328,14 +328,14 @@ public sealed class DimensionReferenceSelectionTests
     [InlineData(true)]
     public void GridDoesNotAffectIdenticalFaceWinnerOrDiagnostics(bool sameGrid)
     {
-        var score = new DimLineScore(0, 0, 0, 0, 0, 0, 0);
+        var score = new DimLineScore(0, 0, 0, 0, 0, 0);
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []) { Score = score, TraceId = 1 };
         var firstGrid = Candidate("grid", 3, 2000) with { Pick = new DimensionFacePick(0, 1000, 2000, 3, IsGrid: true) };
         var secondGrid = Candidate(sameGrid ? "grid" : "other-grid", 4, 3000) with { Pick = new DimensionFacePick(0, 1000, 3000, 4, IsGrid: true) };
         DimensionReferenceSelection.Input[] inputs =
         [
             new(line, [1, 2, 3], [Candidate("a", 1, 0), Candidate("b", 2, 1000), firstGrid]),
-            new(line with { TraceId = 2, Score = score with { Weight = 1 } }, [1, 2, 4],
+            new(line with { TraceId = 2, Score = score with { Gap = 1 } }, [1, 2, 4],
                 [Candidate("a", 1, 0), Candidate("b", 2, 1000), secondGrid]),
         ];
 
@@ -358,11 +358,11 @@ public sealed class DimensionReferenceSelectionTests
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {
             TraceId = 1,
-            Score = new DimLineScore(0, 0, 0, 0, 0, 0, 0),
+            Score = new DimLineScore(0, 0, 0, 0, 0, 0),
         };
         var grid = Candidate("grid", 1, 0) with { Pick = new DimensionFacePick(0, 1000, 0, 1, IsGrid: true) };
         DimensionReferenceSelection.Input[] inputs =
-            [new(line, [1], [grid]), new(line with { TraceId = 2, Score = line.Score.Value with { Weight = 1 } }, [1], [grid])];
+            [new(line, [1], [grid]), new(line with { TraceId = 2, Score = line.Score.Value with { Gap = 1 } }, [1], [grid])];
 
         var result = DimensionReferenceSelection.Evaluate(inputs);
 
@@ -384,7 +384,7 @@ public sealed class DimensionReferenceSelectionTests
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {
             TraceId = 1,
-            Score = new DimLineScore(0, 0, 0, 0, 0, 0, 0),
+            Score = new DimLineScore(0, 0, 0, 0, 0, 0),
         };
         var extra = Candidate("extra", 2, 3000) with { Pick = new DimensionFacePick(100, 1000, 3000, 2, IsGrid: extraIsGrid) };
         DimensionReferenceSelection.Input[] inputs =
