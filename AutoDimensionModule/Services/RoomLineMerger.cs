@@ -102,7 +102,7 @@ internal static class RoomLineMerger
                         // Жёсткие правила (стена между, свои стены, прижим) пару уже проверили
                         // по полным стенам выше — здесь только мягкий запас текста.
                         PairTextPacking.Result text = context.References.Packing(joined, packing, PackingBoundary(walls, joined.BoundaryRawIds));
-                        DimPairScore pairScore = PairScore(lines[head], lines[candidate], walls) with
+                        DimPairScore pairScore = PairScore(lines[head], lines[candidate]) with
                         {
                             DensityRows = text.DensityRows,
                             WallBuffer = text.WallBuffer,
@@ -113,7 +113,7 @@ internal static class RoomLineMerger
                             pairScore = pairScore with
                             {
                                 Proportion = DimPairScore.ProportionShare(joined.Score!.Value.LengthMm, joined.TransverseSpanMm(walls)),
-                                Shared = faceUsage.SharedShare(joined.ReferenceFaces, lines[head].ReferenceFaces, lines[candidate].ReferenceFaces),
+                                Unique = faceUsage.UniqueShare(joined.ReferenceFaces, lines[head].ReferenceFaces, lines[candidate].ReferenceFaces),
                             };
                         }
 
@@ -221,15 +221,14 @@ internal static class RoomLineMerger
     }
 
     // Пара left и right: вес совпадает — 1, разный — 0.
-    private static DimPairScore PairScore(DimLine left, DimLine right, IReadOnlyList<PlanWallAxes.Axis> walls)
+    private static DimPairScore PairScore(DimLine left, DimLine right)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
         double gapMm = UnitManager.FootToWholeMm(Math.Abs(pair.ItemPerpOffset - pair.Frame.PerpOffset));
         double rooms = DimPairScore.RoomsShare(left.Rooms.Count > 0, right.Rooms.Count > 0, SharesRoom(left, right));
-        double between = DimPairScore.BetweenShare(PlanWallAxes.WallBetweenCoverage(pair.Frame.Span, pair.ItemSpan, walls));
         double shift = DimPairScore.ShiftShare(left.ShiftOpposes(right));
         double weight = DimPairScore.WeightShare(left.Weight, right.Weight);
-        return DimPairScore.Of(gapMm, rooms, between, shift, weight);
+        return DimPairScore.Of(gapMm, rooms, shift, weight);
     }
 
     // Line — склейка со своими замерами и счётом линии. Pair — счёт пары, только для выбора и лога. Total — счёт склейки.

@@ -394,30 +394,6 @@ public class PlanWallAxesTests
         Assert.Null(PlanWallAxes.WallBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(1200)]));
     }
 
-    [Fact]
-    public void WallBetweenCoverageIsZeroWithoutWallBetween()
-    {
-        Assert.Equal(0, PlanWallAxes.WallBetweenCoverage(Span(0, 3000, 0), Span(0, 3000, 1200), []));
-        Assert.Equal(0, PlanWallAxes.WallBetweenCoverage(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(-300)]));
-        Assert.Equal(0, PlanWallAxes.WallBetweenCoverage(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(1200)]));
-    }
-
-    [Fact]
-    public void WallBetweenCoverageTakesTheMostCoveredLine()
-    {
-        // Стена 500…2500 между линиями: 2000 из 3000 — две трети; короткая линия 600…2400 перекрыта полностью.
-        Assert.Equal(2d / 3, PlanWallAxes.WallBetweenCoverage(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(600)]), 9);
-        Assert.Equal(1, PlanWallAxes.WallBetweenCoverage(Span(0, 3000, 0), Span(600, 2400, 1200), [ParallelWall(600)]));
-    }
-
-    [Fact]
-    public void WallBetweenCoverageJoinsWallsWithoutCountingOverlapTwice()
-    {
-        PlanWallAxes.Axis[] overlapping = [ParallelWall(600), ParallelWall(700)];
-        Assert.Equal(2d / 3, PlanWallAxes.WallBetweenCoverage(Span(0, 3000, 0), Span(0, 3000, 1200), overlapping), 9);
-        Assert.Equal(1, PlanWallAxes.WallBetweenCoverage(Span(500, 2500, 0), Span(500, 2500, 1200), overlapping));
-    }
-
     // Порог WallBetweenMaxMm (1000 мм): перекрытие 1000 мм и меньше не блокирует, больше — блокирует.
     [Theory]
     [InlineData(500, false)]

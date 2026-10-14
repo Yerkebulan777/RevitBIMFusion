@@ -151,26 +151,26 @@ public class DimLineScoreTests
     public void PairWeightIsOneWhenEqual(int left, int right, double expected) =>
         Assert.Equal(expected, DimPairScore.WeightShare((BoundaryWeight)left, (BoundaryWeight)right));
 
-    // Счёт пары — только r b p s e; линия в него не входит.
+    // Счёт пары — только r p s e; линия в него не входит.
     [Fact]
     public void PairTotalSumsOnlyPairShares()
     {
-        DimPairScore pair = DimPairScore.Of(0, rooms: 1, between: 0.5, shift: 1, weight: 1);
+        DimPairScore pair = DimPairScore.Of(0, rooms: 1, shift: 1, weight: 1);
         Assert.Equal(1, pair.Proximity);
         Assert.Equal(1, pair.WeightMatch);
-        Assert.Equal(4.5, pair.Total, 9);
-        Assert.Equal("4.5 (r1 b0.5 h0 u0 p1 s1 e1 t0 f0)", pair.ToString());
+        Assert.Equal(4, pair.Total, 9);
+        Assert.Equal("4 (r1 h0 u0 p1 s1 e1 t0 f0)", pair.ToString());
     }
 
     // Каждый счёт проходит минимум 3 отдельно; затем проверяется общий порог склейки.
     [Theory]
     [InlineData(2.99, 7, 5, "line-score 2.99<3 w2.99 g0 a0 c0 d0 l0 k0")]
-    [InlineData(7, 2.99, 5, "pair-score 2.99<3 r0 b0 h0 u0 p2.99 s0 e0 t0 f0")]
+    [InlineData(7, 2.99, 5, "pair-score 2.99<3 r0 h0 u0 p2.99 s0 e0 t0 f0")]
     [InlineData(0, 7, 0, "line-score 0<3 w0 g0 a0 c0 d0 l0 k0")]
-    [InlineData(7, 0, 0, "pair-score 0<3 r0 b0 h0 u0 p0 s0 e0 t0 f0")]
+    [InlineData(7, 0, 0, "pair-score 0<3 r0 h0 u0 p0 s0 e0 t0 f0")]
     [InlineData(3, 3, 5, null)]
     [InlineData(3, 3, 6, null)]
-    [InlineData(3, 3, 6.01, "score 6<6.01 w3 g0 a0 c0 d0 l0 k0 r0 b0 h0 u0 p3 s0 e0 t0 f0")]
+    [InlineData(3, 3, 6.01, "score 6<6.01 w3 g0 a0 c0 d0 l0 k0 r0 h0 u0 p3 s0 e0 t0 f0")]
     public void MergeScoreBelowMinimumIsRefused(double line, double pair, double minScore, string? why)
     {
         // CollisionCount: 10 — k = 0, сумма линии как раньше.
@@ -179,7 +179,7 @@ public class DimLineScoreTests
     }
 
     // Пара без коэффициентов: все 0, вес разный — e = 0.
-    private static DimPairScore Pair(double proximity = 0, double weight = 0) => new(proximity, 0, 0, 0, weight);
+    private static DimPairScore Pair(double proximity = 0, double weight = 0) => new(proximity, 0, 0, weight);
 
     // Нормали сдвига пары: в одну сторону — 1, встречные — -1.
     [Theory]
@@ -188,15 +188,7 @@ public class DimLineScoreTests
     public void ShiftShareIsOneForSameDirectionAndMinusOneForOpposed(bool opposes, double expected) =>
         Assert.Equal(expected, DimPairScore.ShiftShare(opposes));
 
-    // Стена между линиями: ровно половина — 0,5; меньше половины или стен нет — 1. Перекрытие вдоль больше WallBetweenMaxMm пару отсекает «через стену» до счёта.
-    [Theory]
-    [InlineData(0, 1)]
-    [InlineData(0.49, 1)]
-    [InlineData(0.5, 0.5)]
-    public void BetweenShareByWallCoverage(double coverage, double expected) =>
-        Assert.Equal(expected, DimPairScore.BetweenShare(coverage));
-
-    // Пропорция длины линии к просвету: квадрат, √2, золотое сечение, 1:2 — 1; в сторону уходит за ±16 % — 0; порядок сторон не важен; просвета нет — 0,5.
+    // Пропорция длины линии к просвету: квадрат, √2, золотое сечение, 1:2 — 1; в сторону уходит за ±16 % — 0; порядок сторон не важен; просвета нет — 0.
     [Theory]
     [InlineData(3000, 3000, 1)]
     [InlineData(3000, 4242.640687119285, 1)]
@@ -211,11 +203,11 @@ public class DimLineScoreTests
         Assert.Equal(expected, DimPairScore.ProportionShare(lengthMm, spanMm), 9);
 
     [Fact]
-    public void PairTotalAndFactorsIncludeProportionAndShared()
+    public void PairTotalAndFactorsIncludeProportionAndUnique()
     {
-        DimPairScore pair = DimPairScore.Of(0, rooms: 1, between: 1, shift: 1, weight: 1) with { Proportion = 0.5, Shared = 0.25 };
-        Assert.Equal(5.75, pair.Total, 9);
-        Assert.Equal("5.75 (r1 b1 h0.5 u0.25 p1 s1 e1 t0 f0)", pair.ToString());
+        DimPairScore pair = DimPairScore.Of(0, rooms: 1, shift: 1, weight: 1) with { Proportion = 0.5, Unique = 0.25 };
+        Assert.Equal(4.75, pair.Total, 9);
+        Assert.Equal("4.75 (r1 h0.5 u0.25 p1 s1 e1 t0 f0)", pair.ToString());
     }
 
     // Между √2 и золотым сечением — линейный спад по логарифму: 1,5 ближе к √2.
@@ -233,11 +225,13 @@ public class DimLineScoreTests
         usage.Add(head);
         usage.Add(partner);
         usage.Add(third);
-        Assert.Equal(0.5, usage.SharedShare([a, b], head, partner));
-        Assert.Equal(1, usage.SharedShare([a], head, partner));
-        Assert.Equal(0, usage.SharedShare([], head, partner));
+        Assert.Equal(0.5, usage.UniqueShare([a, b], head, partner));
+        Assert.Equal(0, usage.UniqueShare([a], head, partner));
+        Assert.Equal(0.5, usage.UniqueShare([c, new(9, 0, 0, 0)], head, partner));
+        Assert.Equal(1, usage.UniqueShare([new(9, 0, 0, 0)], head, partner));
+        Assert.Equal(0, usage.UniqueShare([], head, partner));
         usage.Remove(third);
-        Assert.Equal(0, usage.SharedShare([a, b], head, partner));
+        Assert.Equal(1, usage.UniqueShare([a, b], head, partner));
     }
 
     // Счёт коллизий доходит из WithScore в DimLine.Score: без граней, только k.

@@ -161,14 +161,9 @@ internal static class DimensionThresholds
     // Прежний зазор пары и сторона сдвига его не ослабляют.
     // Коллинеарные в пределах RoomMergePair.CollinearSameLineMm (50 мм) пол не проверяют: ось не сдвигается.
     public static double MergeWallAxisHardMinMm { get; set; } = 300.0;
-    // Только счёт b (`DimPairScore.BetweenShare`): доля покрытия вдоль ≥ половины → 0,5, иначе 1.
-    // Пару не режет — шлюз «через стену» это WallBetweenMaxMm.
-    public const double WallBetweenMaxShare = 0.5;
-    // Допуск к половине для счёта b: ровно половина даёт 0,5, даже с ошибкой плавающей точки.
-    public const double WallBetweenShareTolerance = 1e-9;
     // 07, 09, 10: стена строго между осями пары блокирует склейку,
     // только если перекрывает линию вдоль больше порога (целые мм, от каждой линии отдельно).
-    // Ровно порог и меньше — не блокирует; тогда доля всё ещё может дать b = 0,5 (в т.ч. на короткой линии).
+    // Ровно порог и меньше — не блокирует.
     public static double WallBetweenMaxMm { get; set; } = 1000.0;
 
     public static double MaxMergePerpMm => Math.Max(
@@ -181,8 +176,8 @@ internal static class DimensionThresholds
 
     public static double PairWallBufferMaxMm { get; set; } = 750;
 
-    // 10: счёт склейки (DimLineScore склейки + DimPairScore пары, сумма до 16) меньше порога — пары нет. Ровно порог берётся. Коллинеарные пары проходят без порога счёта.
-    public static double MergeMinScore { get; set; } = 5;
+    // 10: счёт склейки (DimLineScore склейки + DimPairScore пары, сумма до 15) меньше порога — пары нет. Ровно порог берётся. Коллинеарные пары проходят без порога счёта.
+    public static double MergeMinScore { get; set; } = 4;
 
     // 10: каждый счёт отдельно проходит минимум, высокий счёт не компенсирует низкий.
     public static double MergeComponentMinScore { get; set; } = 3;

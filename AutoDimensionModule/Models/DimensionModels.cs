@@ -68,7 +68,7 @@ internal sealed record DimLine(
     // Мировые проекции граней на Direction, по возрастанию; обновляются вместе со счётом.
     internal IReadOnlyList<double> ReferenceAlongFt { get; init; } = [];
 
-    // Те же грани ключами, без повторов и без Grid: общие грани разных линий склейка 10 считает в u. Обновляются вместе со счётом.
+    // Те же грани ключами, без повторов и без Grid: грани, повторяющиеся у других линий, склейка 10 учитывает в u. Обновляются вместе со счётом.
     internal IReadOnlyList<FaceKey> ReferenceFaces { get; init; } = [];
 
     // Исход сравнения встречных нормалей при склейке: loser:gap<=winner:gap. В логе oppose=.

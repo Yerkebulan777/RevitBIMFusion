@@ -113,7 +113,6 @@ internal static class PlanWallAxes
 
     // Стены строго между осью и прежним отрезком линии, которые вместе перекрывают её вдоль больше WallBetweenMaxMm (целые мм).
     // Линия на месте — null (между нет стен). Расстояние до стены не важно. Возвращает первую такую стену для лога.
-    // Пара целиком: WallBetween(frame, item) ?? WallBetween(item, frame) — те же стены, что у WallBetweenCoverage.
     internal static Axis? WallBetween(RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
         List<(Axis Wall, double Min, double Max)> between = WallsBetween(axis, line, walls).ToList();
@@ -125,7 +124,7 @@ internal static class PlanWallAxes
         return between.Where(w => OverlapsAlong(line, w.Min, w.Max)).Select(static w => (Axis?)w.Wall).FirstOrDefault();
     }
 
-    // Стены, чья ось строго между осями a и b (целые мм), с отрезком вдоль a.Direction. Одно правило для WallBetween и WallBetweenCoverage.
+    // Стены, чья ось строго между осями a и b (целые мм), с отрезком вдоль a.Direction.
     private static IEnumerable<(Axis Wall, double Min, double Max)> WallsBetween(
         RoomLineCornerJoin.AxisSpan a, RoomLineCornerJoin.AxisSpan b, IReadOnlyList<Axis> walls)
     {
@@ -147,14 +146,6 @@ internal static class PlanWallAxes
         }
     }
 
-    // Счёт пары: наибольшая доля отрезка одной из двух линий, которую перекрывают параллельные стены строго между их осями (целые мм).
-    // Стены считаются вместе: перекрытые вдоль куски не складываются дважды. 1 — не перекрыт хотя бы целый мм остатка; 0 — стен между линиями нет.
-    internal static double WallBetweenCoverage(RoomLineCornerJoin.AxisSpan frame, RoomLineCornerJoin.AxisSpan item, IReadOnlyList<Axis> walls)
-    {
-        List<(double Min, double Max)> between = WallsBetween(frame, item, walls).Select(static w => (w.Min, w.Max)).ToList();
-        return between.Count == 0 ? 0 : Math.Max(CoveredShare(frame, between), CoveredShare(item, between));
-    }
-
     // Длина отрезка линии, покрытая стенами вдоль (объединение, без двойного счёта), в футах.
     private static double CoveredFt(RoomLineCornerJoin.AxisSpan line, IEnumerable<(double Min, double Max)> walls)
     {
@@ -172,19 +163,6 @@ internal static class PlanWallAxes
         }
 
         return covered;
-    }
-
-    // Доля CoveredFt / длина линии. 1 — покрыта полностью (остаток < 1 мм).
-    private static double CoveredShare(RoomLineCornerJoin.AxisSpan line, IEnumerable<(double Min, double Max)> walls)
-    {
-        double length = line.AlongMax - line.AlongMin;
-        if (length <= 1e-9)
-        {
-            return 0;
-        }
-
-        double covered = CoveredFt(line, walls);
-        return UnitManager.FootToWholeMm(length - covered) <= 0 ? 1 : covered / length;
     }
 
     private static bool OverlapsAlong(RoomLineCornerJoin.AxisSpan line, double wallMin, double wallMax)
