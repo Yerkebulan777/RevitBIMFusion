@@ -58,7 +58,6 @@ internal static class RoomLineMerger
     // Лог: у каждой головы — выбор и другие допустимые склейки. Отказ стены — в строке, затем каждый perp/along с номером линии.
     private static List<DimLine> Greedy(IEnumerable<DimLine> scored, double padFt, Func<DimLine, DimLine, bool, Join> pair, DimLineContext context)
     {
-        IReadOnlyList<PlanWallAxes.Axis> walls = context.GapWalls;
         const string style = DimLineStyles.CrossMerge;
         List<DimLine> lines = [.. QueueOrder(scored)];
         var alive = new List<bool>(lines.Count);
@@ -94,39 +93,11 @@ internal static class RoomLineMerger
                 misses.Clear();
                 foreach (int candidate in near)
                 {
-                    Join join = Measure(pair(lines[head], lines[candidate], shift), context);
+                    (Join join, DimPairScore pairScore) = Evaluate(
+                        pair(lines[head], lines[candidate], shift), lines[head], lines[candidate], context, faceUsage, packing);
                     if (join.Line is DimLine joined)
                     {
-                        // Свои стены склейки из запасной границы убираем: линия стоит на них,
-                        // их ящик спереди на полутолщине давал ложный f = 0 при пустых контурах.
-                        // Жёсткие правила (стена между, свои стены, прижим) пару уже проверили
-                        // по полным стенам выше — здесь только мягкий запас текста.
-                        PairTextPacking.Result text = context.References.Packing(joined, packing, PackingBoundary(walls, joined.BoundaryRawIds));
-                        DimPairScore pairScore = PairScore(lines[head], lines[candidate]) with
-                        {
-                            DensityRows = text.DensityRows,
-                            WallBuffer = text.WallBuffer,
-                        };
-                        // Бонусы l, h и u — только если линия сама проходит минимум: иначе ScoreMiss откажет по line-score раньше.
-                        if (join.Collinear || joined.Score!.Value.Total >= DimensionThresholds.MergeLineMinScore)
-                        {
-                            double lengthMm = UnitManager.FootToWholeMm(joined.Length);
-                            pairScore = pairScore with
-                            {
-                                Length = DimPairScore.LengthShare(lengthMm),
-                                Proportion = DimPairScore.ProportionShare(lengthMm, joined.TransverseSpanMm(walls)),
-                                Unique = faceUsage.UniqueShare(joined.ReferenceFaces, lines[head].ReferenceFaces, lines[candidate].ReferenceFaces),
-                            };
-                        }
-
-                        if (!join.Collinear && ScoreMiss(joined.Score!.Value, pairScore, DimensionThresholds.MergeMinScore) is string scoreMiss)
-                        {
-                            misses.Add("#" + lines[candidate].TraceId + " " + scoreMiss);
-                        }
-                        else
-                        {
-                            options.Add(new JoinOption(candidate, joined, join.Kind, 0, pairScore, join.Oppose));
-                        }
+                        options.Add(new JoinOption(candidate, joined, join.Kind, 0, pairScore, join.Oppose));
                     }
                     else if (join.Why.Length > 0)
                     {
@@ -188,6 +159,45 @@ internal static class RoomLineMerger
             faceUsage.Add(lines[i].ReferenceFaces);
             queue.Enqueue(i);
         }
+    }
+
+    private static (Join Join, DimPairScore Pair) Evaluate(
+        Join join,
+        DimLine left,
+        DimLine right,
+        DimLineContext context,
+        FaceUsage faceUsage,
+        PairTextPacking packing)
+    {
+        join = Measure(join, context);
+        if (join.Line is not DimLine joined)
+        {
+            return (join, default);
+        }
+
+        IReadOnlyList<PlanWallAxes.Axis> walls = context.GapWalls;
+        // Свой ящик стены давал ложный f = 0; жёсткие стеновые правила уже проверили полные стены.
+        PairTextPacking.Result text = context.References.Packing(joined, packing, PackingBoundary(walls, joined.BoundaryRawIds));
+        DimPairScore pairScore = PairScore(left, right) with
+        {
+            DensityRows = text.DensityRows,
+            WallBuffer = text.WallBuffer,
+        };
+        // Бонусы l, h и u — только если линия сама проходит минимум: иначе ScoreMiss откажет по line-score раньше.
+        if (join.Collinear || joined.Score!.Value.Total >= DimensionThresholds.MergeLineMinScore)
+        {
+            double lengthMm = UnitManager.FootToWholeMm(joined.Length);
+            pairScore = pairScore with
+            {
+                Length = DimPairScore.LengthShare(lengthMm),
+                Proportion = DimPairScore.ProportionShare(lengthMm, joined.TransverseSpanMm(walls)),
+                Unique = faceUsage.UniqueShare(joined.ReferenceFaces, left.ReferenceFaces, right.ReferenceFaces),
+            };
+        }
+
+        return !join.Collinear && ScoreMiss(joined.Score!.Value, pairScore, DimensionThresholds.MergeMinScore) is string why
+            ? (Join.Miss(why), default)
+            : (join, pairScore);
     }
 
     internal static IEnumerable<DimLine> QueueOrder(IEnumerable<DimLine> scored)
