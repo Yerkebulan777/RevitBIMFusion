@@ -110,7 +110,7 @@ public sealed class LabelRaisedStepTests
     public void ChainEndUsesOppositeInnerWhenPreferredSideIsBlocked()
     {
         var origin = new LabelPoint(0, 0);
-        LayoutLabel fit = new(0, 0, 0, 10, origin, new LabelPoint(-8, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "c");
+        LayoutLabel fit = new(0, 0, 0, 10, new LabelPoint(-8, 0), new LabelPoint(-8, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "c");
         LayoutLabel terminal = new(1, 0, 1, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "c");
         XyBox[] obstacles =
         [

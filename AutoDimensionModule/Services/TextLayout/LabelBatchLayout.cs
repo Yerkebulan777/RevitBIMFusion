@@ -18,6 +18,8 @@ internal static class LabelBatchLayout
         internal readonly Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex> Indexes = [];
         internal readonly Dictionary<string, LabelCandidate>[] Created = new Dictionary<string, LabelCandidate>[labels.Count];
         internal readonly Dictionary<int, StackColumn> StackColumns = [];
+        internal readonly Dictionary<int, int[]> EdgeAnchors = [];
+        internal readonly HashSet<int> ChainEdges = [];
         internal long Checks;
         internal long PlacedConflictChecks;
         internal int OversizedObstacleCount;
@@ -40,6 +42,28 @@ internal static class LabelBatchLayout
 
     private static void Prepare(Batch batch)
     {
+        foreach (var chain in Enumerable.Range(0, batch.Labels.Count).GroupBy(i => batch.Labels[i].ChainId))
+        {
+            int[] sequence = [.. chain.OrderBy(i => batch.Labels[i].Sequence)];
+            if (sequence.Length < 2)
+            {
+                continue;
+            }
+
+            batch.ChainEdges.Add(sequence[0]);
+            batch.ChainEdges.Add(sequence[^1]);
+            if (!LabelClassifier.IsFit(batch.Labels[sequence[1]]))
+            {
+                batch.EdgeAnchors[sequence[1]] = [sequence[0]];
+            }
+
+            if (!LabelClassifier.IsFit(batch.Labels[sequence[^2]]))
+            {
+                batch.EdgeAnchors.TryGetValue(sequence[^2], out int[]? anchors);
+                batch.EdgeAnchors[sequence[^2]] = [.. anchors ?? [], sequence[^1]];
+            }
+        }
+
         for (var i = 0; i < batch.Labels.Count; i++)
         {
             LabelCandidate staff = LabelCandidates.Default(batch.Labels[i]);
@@ -115,6 +139,18 @@ internal static class LabelBatchLayout
                 return chain;
             }
 
+            int chainEdge = batch.ChainEdges.Contains(right).CompareTo(batch.ChainEdges.Contains(left));
+            if (chainEdge != 0)
+            {
+                return chainEdge;
+            }
+
+            int edgeNeighbor = batch.EdgeAnchors.ContainsKey(right).CompareTo(batch.EdgeAnchors.ContainsKey(left));
+            if (edgeNeighbor != 0)
+            {
+                return edgeNeighbor;
+            }
+
             // Половина ставится от своего края. Край цепочки занимает место вдоль линии.
             bool leftBack = batch.Roles[left].AlongPreference == AlongDirection.Negative;
             bool rightBack = batch.Roles[right].AlongPreference == AlongDirection.Negative;
@@ -136,7 +172,8 @@ internal static class LabelBatchLayout
         {
             // Пара коротких: длинный текст — первым; остальной порядок не трогаем.
             int partner = batch.Roles[first].GroupPartnerIndex;
-            if (partner >= 0 && !done[partner] && batch.Labels[partner].Length > batch.Labels[first].Length)
+            if (partner >= 0 && !done[partner] && !batch.ChainEdges.Contains(first) && !batch.EdgeAnchors.ContainsKey(first)
+                && batch.Labels[partner].Length > batch.Labels[first].Length)
             {
                 PlaceOne(batch, partner, placed, done);
             }
@@ -153,20 +190,22 @@ internal static class LabelBatchLayout
         }
 
         done[i] = true;
-        if (TrySwapColumn(batch, i, placed))
+        bool followsEdge = TryMovedEdge(batch, i, out int edgeIndex, out LabelCandidate edge);
+        if (!followsEdge && TrySwapColumn(batch, i, placed))
         {
             return;
         }
 
-        PlaceLabel(batch, i, placed);
-        int partner = batch.Roles[i].GroupPartnerIndex;
+        LabelCandidate? movedEdge = followsEdge ? edge : null;
+        PlaceLabel(batch, i, placed, edgeIndex, movedEdge);
+        int partner = followsEdge ? -1 : batch.Roles[i].GroupPartnerIndex;
         bool partnerDone = partner >= 0 && done[partner];
         if (batch.Placements[i] is { } chosen)
         {
             placed.Add(i, chosen.Envelope);
             RememberColumn(batch, i, chosen);
             // Напарник из пары не нашёл места раньше — пробуем над только что поставленным.
-            if (partnerDone && batch.Placements[partner] is null)
+            if (partnerDone && batch.Placements[partner] is null && !TryMovedEdge(batch, partner, out _, out _))
             {
                 placed.Remove(partner);
                 if (!TryBeside(batch, partner, chosen, placed))
@@ -205,11 +244,55 @@ internal static class LabelBatchLayout
         return false;
     }
 
-    private static void PlaceLabel(Batch batch, int i, PlanXyIndex placed)
+    private static bool TryMovedEdge(Batch batch, int i, out int edgeIndex, out LabelCandidate edge)
+    {
+        if (batch.EdgeAnchors.TryGetValue(i, out int[]? anchors))
+        {
+            foreach (int anchor in anchors)
+            {
+                if (batch.Placements[anchor] is { Row: 0 } moved
+                    && Math.Abs(moved.AlongShift) > LabelLayoutConfig.GeometryTolerance)
+                {
+                    edgeIndex = anchor;
+                    edge = moved;
+                    return true;
+                }
+            }
+        }
+
+        edgeIndex = -1;
+        edge = null!;
+        return false;
+    }
+
+    private static void PlaceLabel(Batch batch, int i, PlanXyIndex placed, int edgeIndex, LabelCandidate? edge)
     {
         var rejected = new List<XyBox>(8);
         batch.ObstacleRejected[i] = rejected;
         LayoutLabel label = batch.Labels[i];
+        if (edge is not null)
+        {
+            // Фактический сдвиг края важнее помещения и роли соседа; столбик выравнивается по позиции текста.
+            double shift = (edge.Position - label.DefaultPosition).Dot(label.Along);
+            batch.Traces[i].Role = batch.Roles[i] with { Preferred = shift < 0 ? AlongDirection.Negative : AlongDirection.Positive };
+            LabelCandidate anchor = edge with { AlongShift = shift };
+            for (int row = 1; row <= LabelLayoutConfig.MaxRows; row++)
+            {
+                IEnumerable<LabelCandidate> above = label.CharCount == batch.Labels[edgeIndex].CharCount
+                    ? [LabelCandidates.ColumnCandidate(label, anchor, row)]
+                    : LabelCandidates.HerringboneCandidates(label, anchor, row).Skip(1);
+                foreach (LabelCandidate candidate in above)
+                {
+                    if (candidate.AlongShift * shift >= 0 && TryAccept(batch, i, candidate, placed, rejected))
+                    {
+                        return;
+                    }
+                }
+            }
+
+            return;
+        }
+
         IEnumerable<LabelCandidate> own = LabelCandidates.Enumerate(label, batch.Roles[i], batch.Created[i]);
         IEnumerable<LabelCandidate> candidates = LabelClassifier.IsFit(label)
             ? own

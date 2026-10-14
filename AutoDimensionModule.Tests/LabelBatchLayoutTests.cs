@@ -92,5 +92,5 @@ public class LabelBatchLayoutTests
         Assert.Single(result.Plans, plan => plan.SearchStatus != LabelSolveStatus.Feasible);
 
     private static LayoutLabel Label(int id, double x, double y, double length) =>
-        new(id, 0, 0, length, new LabelPoint(x, y), new LabelPoint(x, y), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: $"c{id}");
+        new(id, id, 0, length, new LabelPoint(x, y), new LabelPoint(x, y), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: $"c{id}");
 }

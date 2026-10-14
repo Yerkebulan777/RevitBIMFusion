@@ -38,12 +38,12 @@ public sealed class LabelRoomAlongTests
         Assert.True(result.Placements[0]!.AlongShift < 0);
         Assert.Equal(1, result.Placements[1]!.Row);
         Assert.Equal(result.Placements[0]!.Side, result.Placements[1]!.Side);
-        Assert.Equal(result.Placements[0]!.AlongShift, result.Placements[1]!.AlongShift);
+        Assert.Equal(result.Placements[0]!.Position.X, result.Placements[1]!.Position.X, 9);
     }
 
-    // Центр соседа в помещении — правила помещения как прежде: своё место в комнате раньше столбика снаружи.
+    // Сосед следует сдвинутому краю, даже если столбик выходит из помещения.
     [Fact]
-    public void NeighbourInsideTheRoomKeepsRoomFirstOverEdgeColumn()
+    public void NeighbourInsideTheRoomFollowsMovedEdgeOutsideRoom()
     {
         LayoutLabel[] chain =
         [
@@ -53,7 +53,7 @@ public sealed class LabelRoomAlongTests
         ];
         LabelLayoutResult result = Run(chain);
         Assert.True(result.Placements[0]!.AlongShift < 0);
-        Assert.Equal(0, result.Placements[1]!.OutOfRoom);
+        Assert.Equal(1, result.Placements[1]!.OutOfRoom);
     }
 
     // Центры в помещении (RoomAlong нет), но сдвиг к краю выводит за комнату: столбик края сначала пробует сторону края, а не вглубь.
@@ -176,9 +176,9 @@ public sealed class LabelRoomAlongTests
         var wall = LabelQuad.FromBox(new XyBox(-3.5, -0.6, 3.5, 0.6));
         LabelLayoutResult result = LabelBatchLayout.Run([left, right], [[wall], [wall]]);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(0, result.Placements[0]!.Row);
+        Assert.True(result.Placements[0]!.Row > 0);
         Assert.Equal(0, result.Placements[1]!.Row);
-        Assert.True(result.Placements[0]!.AlongShift < 0);
+        Assert.True(result.Placements[0]!.AlongShift > 0);
         Assert.True(result.Placements[1]!.AlongShift > 0);
         Assert.True(result.Placements[0]!.Step > 0);
         Assert.True(result.Placements[1]!.Step > 0);

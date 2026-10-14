@@ -74,7 +74,7 @@ public sealed class LabelStackColumnTests
         LabelCandidate stacked = Assert.IsType<LabelCandidate>(result.Placements[1]);
         Assert.Equal(leader.Side, stacked.Side);
         Assert.True(stacked.Row > leader.Row);
-        Assert.True(Math.Abs(stacked.AlongShift - leader.AlongShift) <= chain[1].AlongPitch + LabelLayoutConfig.GeometryTolerance);
+        Assert.Equal(leader.Position.X, stacked.Position.X, 9);
     }
 
     // Сосед Fit не входит в ёлочку; остальные разреженные трёхзначные сохраняют колонку.
@@ -101,14 +101,14 @@ public sealed class LabelStackColumnTests
         Assert.Equal(0, leader.Row);
         Assert.Equal(1, result.Placements[1]!.Row);
         Assert.True(result.Placements[1]!.AlongShift < 0);
-        double pitch = chain[3].AlongPitch;
+
         LabelCandidate stacked = Assert.IsType<LabelCandidate>(result.Placements[2]);
         Assert.Equal(leader.Side, stacked.Side);
-        Assert.True(Math.Abs(stacked.AlongShift - leader.AlongShift) <= pitch + LabelLayoutConfig.GeometryTolerance);
+        Assert.Equal(leader.Position.X, stacked.Position.X, 9);
         Assert.Equal(1, stacked.Row);
     }
 
-    // Та же геометрия, CharCount==2: sparse двузначные всё ещё EdgeColumn/столбик (точное совпадение AlongShift).
+    // Та же геометрия, CharCount==2: sparse двузначные всё ещё EdgeColumn/столбик (выравнивание по позиции текста).
     [Fact]
     public void SparseTwoDigitEdgePairStillStacksAsColumn()
     {
@@ -131,7 +131,7 @@ public sealed class LabelStackColumnTests
         LabelCandidate leader = Assert.IsType<LabelCandidate>(result.Placements[2]);
         LabelCandidate stacked = Assert.IsType<LabelCandidate>(result.Placements[1]);
         Assert.Equal(0, leader.Row);
-        Assert.Equal(leader.AlongShift, stacked.AlongShift, 9);
+        Assert.Equal(leader.Position.X, stacked.Position.X, 9);
         Assert.Equal(leader.Side, stacked.Side);
         Assert.True(stacked.Row > leader.Row);
     }
@@ -268,7 +268,7 @@ public sealed class LabelStackColumnTests
         Assert.Equal(1, result.Placements[2]!.Row);
         Assert.True(result.Placements[2]!.AlongShift > 0);
         LabelCandidate stacked = Assert.IsType<LabelCandidate>(result.Placements[1]);
-        Assert.Equal(leader.AlongShift, stacked.AlongShift, 9);
+        Assert.Equal(leader.Position.X, stacked.Position.X, 9);
         Assert.Equal(leader.Side, stacked.Side);
         Assert.Equal(1, stacked.Row);
     }
@@ -333,7 +333,7 @@ public sealed class LabelStackColumnTests
         LabelCandidate leader = Assert.IsType<LabelCandidate>(result.Placements[3]);
         LabelCandidate stacked = Assert.IsType<LabelCandidate>(result.Placements[2]);
         Assert.Equal(0, leader.Row);
-        Assert.Equal(leader.AlongShift, stacked.AlongShift, 9);
+        Assert.Equal(leader.Position.X, stacked.Position.X, 9);
         Assert.Equal(leader.Side, stacked.Side);
         Assert.True(stacked.Row > leader.Row);
         Assert.True(result.Placements[1]!.AlongShift < 0);
@@ -364,7 +364,7 @@ public sealed class LabelStackColumnTests
     }
 
     [Fact]
-    public void BlockedStackLockFallsBackToTerminalStaffAlong()
+    public void BlockedEdgeColumnKeepsNeighborUnresolved()
     {
         LayoutLabel[] chain =
         [
@@ -375,28 +375,15 @@ public sealed class LabelStackColumnTests
         ];
         LabelLayoutResult free = Run(chain);
         LabelCandidate leader = Assert.IsType<LabelCandidate>(free.Placements[3]);
-        LabelRole followerRole = LabelClassifier.Classify(chain)[2];
-        LabelQuad[] blocks =
-        [
-            .. LabelCandidates.Build(chain[2], followerRole)
-                .Where(candidate =>
-                    candidate.Side == leader.Side
-                    && candidate.Row > leader.Row
-                    && Math.Abs(candidate.AlongShift - leader.AlongShift) <= LabelLayoutConfig.GeometryTolerance)
-                .Select(candidate => candidate.Frame)
-        ];
+        LabelCandidate anchor = leader with { AlongShift = (leader.Position - chain[2].DefaultPosition).Dot(chain[2].Along) };
+        LabelQuad[] blocks = [.. Enumerable.Range(1, LabelLayoutConfig.MaxRows)
+            .Select(row => LabelCandidates.ColumnCandidate(chain[2], anchor, row).Frame)];
         Assert.NotEmpty(blocks);
         IReadOnlyList<LabelQuad> empty = [];
         LabelLayoutResult result = LabelBatchLayout.Run(chain, [empty, empty, blocks, empty]);
-        Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(0, result.Placements[3]!.Row);
+        Assert.Equal(1, result.UnresolvedCount);
         Assert.Equal(leader.Position, result.Placements[3]!.Position);
-        LabelCandidate follower = Assert.IsType<LabelCandidate>(result.Placements[2]);
-        LabelCandidate freeFollower = Assert.IsType<LabelCandidate>(free.Placements[2]);
-        // Колонка на своей занята — ближняя обратная раньше дальнего сдвига на своей.
-        Assert.True(follower.Side != freeFollower.Side
-            || follower.Row != freeFollower.Row
-            || Math.Abs(follower.AlongShift - freeFollower.AlongShift) > LabelLayoutConfig.GeometryTolerance);
+        Assert.Null(result.Placements[2]);
     }
 
     // Origin ≠ DefaultPosition: после колонки ±pitch раньше тот, что ближе к засечке.

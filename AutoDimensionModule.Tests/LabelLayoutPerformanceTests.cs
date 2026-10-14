@@ -89,6 +89,12 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
             Along = i / 8 % 2 == 0 ? new LabelPoint(1, 0) : new LabelPoint(0, 1),
             Normal = i / 8 % 2 == 0 ? new LabelPoint(0, 1) : new LabelPoint(-1, 0)
         }).ToArray();
+        // Эталон проверяет общий поиск, без отдельного правила сдвинутого края: края закреплены свободными Fit.
+        labels = [.. labels, .. Enumerable.Range(0, 10).SelectMany(chain => new[]
+        {
+            Label(80 + chain * 2, 1000 + chain * 100, 1000, true) with { ChainId = chain, Sequence = -1 },
+            Label(81 + chain * 2, 1050 + chain * 100, 1000, true) with { ChainId = chain, Sequence = 8 },
+        })];
         IReadOnlyList<XyBox> walls = Enumerable.Range(0, 15).Select(_ =>
         {
             double x = random.Next(25) * 3;

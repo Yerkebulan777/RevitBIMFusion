@@ -8,7 +8,7 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelAlongPreferenceTests
 {
     [Fact]
-    public void GroupAtTheChainStartSplitsFromItsCenter()
+    public void GroupAtTheChainStartFollowsMovedEdge()
     {
         LayoutLabel[] chain =
         [
@@ -19,7 +19,7 @@ public sealed class LabelAlongPreferenceTests
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
         Assert.True(result.Placements[0]!.AlongShift < 0);
-        Assert.True(result.Placements[1]!.AlongShift > 0);
+        Assert.True(result.Placements[1]!.AlongShift < 0);
     }
 
     // Разные CharCount — не Stackable, половины разъезжаются от центра группы.
@@ -271,7 +271,7 @@ public sealed class LabelAlongPreferenceTests
         LabelCandidate stacked = result.Placements[2]!;
         Assert.Equal(leader.Side, stacked.Side);
         // Свободная колонка — сначала locked, не уход к |shift|→0.
-        Assert.Equal(leader.AlongShift, stacked.AlongShift, 9);
+        Assert.Equal(leader.Position.X, stacked.Position.X, 9);
         Assert.Equal(1, stacked.Row);
     }
 

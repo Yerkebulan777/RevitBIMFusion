@@ -35,19 +35,15 @@ public sealed class LabelLineShortTests
     }
 
     [Fact]
-    public void ChainEndsStayOnTheDimensionLineWhenFree()
+    public void TwoShortSegmentsStackAboveTheFirstPlacedEdge()
     {
         LabelLayoutResult result = Run([Short(0, 0, 0), Short(1, 0.7, 1)]);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.All(result.Placements, candidate =>
-        {
-            Assert.Equal(0, candidate!.Row);
-            Assert.Equal(1, candidate.Step);
-        });
-        Assert.True(result.Placements[0]!.AlongShift < 0);
-        Assert.True(result.Placements[1]!.AlongShift > 0);
+        Assert.Equal(0, result.Placements[1]!.Row);
+        Assert.Equal(1, result.Placements[0]!.Row);
+        Assert.Equal(result.Placements[1]!.Position.X, result.Placements[0]!.Position.X, 9);
+        AssertClear(result);
     }
-
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
