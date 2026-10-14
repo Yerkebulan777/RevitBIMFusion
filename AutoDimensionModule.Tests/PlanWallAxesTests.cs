@@ -91,32 +91,47 @@ public class PlanWallAxesTests
         Assert.Equal(int.MaxValue, gapMm);
     }
 
-    // Линия y = 0, нормаль +Y. Вперёд — грань на 1,5 футах (457 мм), назад — на 3,5 футах (1067 мм). Среднее сторон.
+    // Линия y = 0, нормаль +Y. Вперёд — грань на 1,5 футах (457 мм); стена сзади (3,5 фута) не учитывается.
     [Fact]
-    public void FaceGapMmAveragesBothSidesToNearFace()
+    public void FaceGapMmLooksOnlyAlongShiftNormal()
     {
         int gapMm = PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(2, halfWidth: 0.5), HorizontalWall(-4, halfWidth: 0.5)]);
 
-        Assert.Equal(762, gapMm);
+        Assert.Equal(457, gapMm);
     }
 
-    // 10 футов ≈ 3048 мм → три части, пробы в серединах. Простенок перед средней пробой — минимум стороны: (305 + 5000) / 2.
+    // 10 футов ≈ 3048 мм → три части, пробы в серединах. Простенок перед средней пробой: глубины 1829 / 305 / 1829,
+    // минимум 305, среднее 1321, итог — полусумма 813.
     [Fact]
-    public void FaceGapMmTakesMinimumProbePerSide()
+    public void FaceGapMmBlendsMinimumAndMeanOfProbes()
     {
         PlanWallAxes.Axis pier = new(new XYZ(4.5, 1, 0), new XYZ(1, 0, 0), 1, 0);
 
         int gapMm = PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(6), pier]);
 
-        Assert.Equal(2652, gapMm);
+        Assert.Equal(813, gapMm);
+    }
+
+    // Одна дальняя стена на 6 футов: ровный фронт (1829 мм) против фронта с простенком на 1 фут (813 мм).
+    [Fact]
+    public void FaceGapMmPrefersCleanFrontOverBumpy()
+    {
+        PlanWallAxes.Axis bump = new(new XYZ(4.5, 1, 0), new XYZ(1, 0, 0), 1, 0);
+
+        int clean = PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(6)]);
+        int bumpy = PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(6), bump]);
+
+        Assert.Equal(1829, clean);
+        Assert.True(clean > bumpy);
     }
 
     [Fact]
     public void FaceGapMmCountsMissAndFarWallAsCap()
     {
-        Assert.Equal(DimLineScore.MissingFaceGapMm, PlanWallAxes.FaceGapMm(Line(), []));
+        Assert.Equal(int.MaxValue, PlanWallAxes.FaceGapMm(Line(), []));
         Assert.Equal(DimLineScore.MissingFaceGapMm, PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(30), HorizontalWall(-30)]));
-        Assert.Equal(2805, PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(2)]));
+        Assert.Equal(610, PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(2)]));
+        Assert.Equal(int.MaxValue, PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(-2)]));
     }
 
     [Fact]

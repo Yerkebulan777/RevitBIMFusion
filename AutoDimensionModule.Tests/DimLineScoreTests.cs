@@ -32,7 +32,7 @@ public class DimLineScoreTests
     [InlineData(2750, 0.5)]
     [InlineData(5000, 1)]
     [InlineData(9000, 1)]
-    [InlineData(int.MaxValue, 1)]
+    [InlineData(int.MaxValue, 0.5)]
     public void GapRampsFrom500To5000(int wallGapMm, double expected) =>
         Assert.Equal(expected, Of(wallGapMm).Gap, 9);
 
@@ -45,14 +45,14 @@ public class DimLineScoreTests
     }
 
     [Fact]
-    public void CenterIsOneUpTo500AndZeroAtFiveMetres()
+    public void CenterIsOneUpTo1000AndZeroAtTenMetres()
     {
         Assert.Equal(0.5, Of().Center);
         Assert.Equal(1, Of(centerMm: 0).Center);
-        Assert.Equal(1, Of(centerMm: 500).Center);
-        Assert.Equal(0.5, Of(centerMm: 2750).Center, 9);
-        Assert.Equal(0, Of(centerMm: 5000).Center);
-        Assert.Equal(0, Of(centerMm: 7000).Center);
+        Assert.Equal(1, Of(centerMm: 1000).Center);
+        Assert.Equal(0.5, Of(centerMm: 5500).Center, 9);
+        Assert.Equal(0, Of(centerMm: 10000).Center);
+        Assert.Equal(0, Of(centerMm: 12000).Center);
     }
 
     // Шаг плотности: только 0 или 1. Меньше 50 мм (критический, тесные есть) — 0, 50 мм и больше — 1, без промежуточных значений.

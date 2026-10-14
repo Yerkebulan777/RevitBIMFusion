@@ -16,13 +16,15 @@ internal readonly record struct DimLineScore(
 {
     internal const int MissingFaceGapMm = 5000;
     private const double MinGapMm = 500;
-    private const double BestCenterMm = 500;
-    private const double MaxCenterMm = 5000;
+    private const double BestCenterMm = 1000;
+    private const double MaxCenterMm = 10000;
     // Изопериметрическая площадь квадрата πS/4: 2,5 м² — 0, 25 м² — 1.
     private const double MinSquareM2 = 2.5;
     private const double MaxSquareM2 = 25;
     // Помещений нет — середина шкалы площади.
     private const double NoRooms = 0.5;
+    // Стены впереди по нормали сдвига нет — середина шкалы зазора.
+    private const double NoWall = 0.5;
     // Коллизии — стены и колонны, которые линия режет: 1 при 1 и меньше, 0 при WorstCollisions и больше.
     internal const int WorstCollisions = 10;
 
@@ -48,7 +50,7 @@ internal readonly record struct DimLineScore(
         double centerShare,
         DimensionReferenceDensity.Profile density)
         => new(
-            Ramp(GapMm(wallGapMm), MinGapMm, MissingFaceGapMm),
+            wallGapMm == int.MaxValue ? NoWall : Ramp(wallGapMm, MinGapMm, MissingFaceGapMm),
             isoFtSq is double iso ? AreaShare(iso) : NoRooms,
             centerShare,
             density.StepMm,

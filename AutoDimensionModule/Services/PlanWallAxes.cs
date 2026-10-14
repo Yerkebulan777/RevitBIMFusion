@@ -300,9 +300,10 @@ internal static class PlanWallAxes
         return nearest is null ? int.MaxValue : (int)UnitManager.FootToWholeMm(nearest.Value);
     }
 
-    // Счёт DimLineScore: целые мм. Пробы в серединах равных частей около AlongProbeStepMm, лучи по нормали сдвига и против неё.
-    // У каждой стороны — минимум по пробам до ближней грани стены (ось − полутолщина), не дальше MissingFaceGapMm; стены нет — MissingFaceGapMm.
-    // Итог — среднее двух сторон.
+    // Счёт DimLineScore: целые мм. Пробы в серединах равных частей около AlongProbeStepMm, лучи только вперёд по нормали сдвига.
+    // Глубина пробы — до ближней грани стены (ось − полутолщина), не дальше MissingFaceGapMm; проба без стены — MissingFaceGapMm.
+    // Итог — полусумма минимума и среднего по пробам: минимум держит линию у стены, среднее награждает ровный просторный фронт.
+    // Ни одна проба стены не нашла — int.MaxValue (в счёте g = NoWall).
     internal static int FaceGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
         double lengthFt = line.Length;
@@ -311,21 +312,26 @@ internal static class PlanWallAxes
             DimensionThresholds.AlongProbeStepMm);
         double pieceFt = lengthFt / pieces;
         double capMm = DimLineScore.MissingFaceGapMm;
-        double frontMm = capMm;
-        double backMm = capMm;
+        double minMm = capMm;
+        double sumMm = 0;
+        bool anyWall = false;
 
         for (int index = 0; index < pieces; index++)
         {
             double along = line.AlongMin + ((index + 0.5) * pieceFt);
-            frontMm = Math.Min(frontMm, FaceMm(line, along, line.ShiftNormal, walls, capMm));
-            backMm = Math.Min(backMm, FaceMm(line, along, line.ShiftNormal.Negate(), walls, capMm));
+            double depthMm = capMm;
+            if (NearestFace(line, along, line.ShiftNormal, walls) is double ft)
+            {
+                anyWall = true;
+                depthMm = Math.Min(UnitManager.FootToMm(ft), capMm);
+            }
+
+            minMm = Math.Min(minMm, depthMm);
+            sumMm += depthMm;
         }
 
-        return (int)Math.Round((frontMm + backMm) / 2, MidpointRounding.AwayFromZero);
+        return anyWall ? (int)Math.Round((minMm + (sumMm / pieces)) / 2, MidpointRounding.AwayFromZero) : int.MaxValue;
     }
-
-    private static double FaceMm(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, IReadOnlyList<Axis> walls, double capMm)
-        => NearestFace(line, along, rayDirection, walls) is double ft ? Math.Min(UnitManager.FootToMm(ft), capMm) : capMm;
 
     // Ось ближе полутолщины — луч начался в стене, грань 0.
     private static double? NearestFace(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, IReadOnlyList<Axis> walls)
