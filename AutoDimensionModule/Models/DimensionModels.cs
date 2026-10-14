@@ -6,6 +6,9 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Models;
 
+// Грань опоры линии: хост и центр из кеша геометрии (PlanLineDimensioner.GeometryCache); double сравниваются точно.
+internal readonly record struct FaceKey(long HostId, double X, double Y, double Z);
+
 // Снимок без сырой S: offset/фильтр читают IsoperimetricAreaFtSq, шаг 06 — ещё непрямоугольность.
 // Center этапы не читают.
 internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFtSq, XYZ Center)
@@ -64,6 +67,9 @@ internal sealed record DimLine(
 
     // Мировые проекции граней на Direction, по возрастанию; обновляются вместе со счётом.
     internal IReadOnlyList<double> ReferenceAlongFt { get; init; } = [];
+
+    // Те же грани ключами, без повторов и без Grid: общие грани разных линий склейка 10 считает в u. Обновляются вместе со счётом.
+    internal IReadOnlyList<FaceKey> ReferenceFaces { get; init; } = [];
 
     // Исход сравнения встречных нормалей при склейке: loser:gap<=winner:gap. В логе oppose=.
     internal string? Oppose { get; init; }
@@ -147,6 +153,14 @@ internal sealed record DimLine(
 
     // Скалярное произведение < 0. Ноль и совпадение — не пара.
     internal bool ShiftOpposes(DimLine other) => ShiftNormal.DotProduct(other.ShiftNormal) < 0;
+
+    // Просвет между стенами поперёк линии, мм: WallAxisGapMm вперёд плюс тот же замер назад (нужен WithWallAxisGap).
+    // Стены с одной из сторон нет — 0.
+    internal double TransverseSpanMm(IReadOnlyList<PlanWallAxes.Axis> walls)
+    {
+        int backMm = PlanWallAxes.AxisGapMm(Span.Reversed, walls);
+        return WallAxisGapMm == int.MaxValue || backMm == int.MaxValue ? 0 : (double)WallAxisGapMm + backMm;
+    }
 
     // Один раз. Дальше отступ периметра и склейка 10 читают числа, список стен не обходят.
     internal DimLine WithWallAxis(IReadOnlyList<PlanWallAxes.Axis> walls)

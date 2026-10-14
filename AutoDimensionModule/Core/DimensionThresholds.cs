@@ -181,7 +181,7 @@ internal static class DimensionThresholds
 
     public static double PairWallBufferMaxMm { get; set; } = 750;
 
-    // 10: счёт склейки (DimLineScore склейки + DimPairScore пары, сумма до 14) меньше порога — пары нет. Ровно порог берётся. Коллинеарные пары проходят без порога счёта.
+    // 10: счёт склейки (DimLineScore склейки + DimPairScore пары, сумма до 16) меньше порога — пары нет. Ровно порог берётся. Коллинеарные пары проходят без порога счёта.
     public static double MergeMinScore { get; set; } = 5;
 
     // 10: каждый счёт отдельно проходит минимум, высокий счёт не компенсирует низкий.

@@ -125,6 +125,9 @@ public class DimLineScoreTests
     [InlineData(757.5, 0.5)]
     [InlineData(1500, 0)]
     [InlineData(2000, 0)]
+    [InlineData(2999, 0)]
+    [InlineData(3000, -1)]
+    [InlineData(-3500, -1)]
     [InlineData(-15, 1)]
     public void ProximityIsOneUpTo15AndZeroAt1500(double gapMm, double expected) =>
         Assert.Equal(expected, DimPairScore.ProximityShare(gapMm), 9);
@@ -148,7 +151,7 @@ public class DimLineScoreTests
     public void PairWeightIsOneWhenEqual(int left, int right, double expected) =>
         Assert.Equal(expected, DimPairScore.WeightShare((BoundaryWeight)left, (BoundaryWeight)right));
 
-    // Счёт пары — только p r b s e; линия в него не входит.
+    // Счёт пары — только r b p s e; линия в него не входит.
     [Fact]
     public void PairTotalSumsOnlyPairShares()
     {
@@ -156,18 +159,18 @@ public class DimLineScoreTests
         Assert.Equal(1, pair.Proximity);
         Assert.Equal(1, pair.WeightMatch);
         Assert.Equal(4.5, pair.Total, 9);
-        Assert.Equal("4.5 (p1 r1 b0.5 s1 e1 t0 f0)", pair.ToString());
+        Assert.Equal("4.5 (r1 b0.5 h0 u0 p1 s1 e1 t0 f0)", pair.ToString());
     }
 
     // Каждый счёт проходит минимум 3 отдельно; затем проверяется общий порог склейки.
     [Theory]
     [InlineData(2.99, 7, 5, "line-score 2.99<3 w2.99 g0 a0 c0 d0 l0 k0")]
-    [InlineData(7, 2.99, 5, "pair-score 2.99<3 p2.99 r0 b0 s0 e0 t0 f0")]
+    [InlineData(7, 2.99, 5, "pair-score 2.99<3 r0 b0 h0 u0 p2.99 s0 e0 t0 f0")]
     [InlineData(0, 7, 0, "line-score 0<3 w0 g0 a0 c0 d0 l0 k0")]
-    [InlineData(7, 0, 0, "pair-score 0<3 p0 r0 b0 s0 e0 t0 f0")]
+    [InlineData(7, 0, 0, "pair-score 0<3 r0 b0 h0 u0 p0 s0 e0 t0 f0")]
     [InlineData(3, 3, 5, null)]
     [InlineData(3, 3, 6, null)]
-    [InlineData(3, 3, 6.01, "score 6<6.01 w3 g0 a0 c0 d0 l0 k0 p3 r0 b0 s0 e0 t0 f0")]
+    [InlineData(3, 3, 6.01, "score 6<6.01 w3 g0 a0 c0 d0 l0 k0 r0 b0 h0 u0 p3 s0 e0 t0 f0")]
     public void MergeScoreBelowMinimumIsRefused(double line, double pair, double minScore, string? why)
     {
         // CollisionCount: 10 — k = 0, сумма линии как раньше.
@@ -192,6 +195,50 @@ public class DimLineScoreTests
     [InlineData(0.5, 0.5)]
     public void BetweenShareByWallCoverage(double coverage, double expected) =>
         Assert.Equal(expected, DimPairScore.BetweenShare(coverage));
+
+    // Пропорция длины линии к просвету: квадрат, √2, золотое сечение, 1:2 — 1; в сторону уходит за ±16 % — 0; порядок сторон не важен; просвета нет — 0,5.
+    [Theory]
+    [InlineData(3000, 3000, 1)]
+    [InlineData(3000, 4242.640687119285, 1)]
+    [InlineData(4854.101966249685, 3000, 1)]
+    [InlineData(3000, 6000, 1)]
+    [InlineData(6000, 3000, 1)]
+    [InlineData(3000, 9000, 0)]
+    [InlineData(3000, 3600, 0)]
+    [InlineData(0, 3000, 0)]
+    [InlineData(3000, 0, 0)]
+    public void ProportionIsOneAtArchitecturalRatios(double lengthMm, double spanMm, double expected) =>
+        Assert.Equal(expected, DimPairScore.ProportionShare(lengthMm, spanMm), 9);
+
+    [Fact]
+    public void PairTotalAndFactorsIncludeProportionAndShared()
+    {
+        DimPairScore pair = DimPairScore.Of(0, rooms: 1, between: 1, shift: 1, weight: 1) with { Proportion = 0.5, Shared = 0.25 };
+        Assert.Equal(5.75, pair.Total, 9);
+        Assert.Equal("5.75 (r1 b1 h0.5 u0.25 p1 s1 e1 t0 f0)", pair.ToString());
+    }
+
+    // Между √2 и золотым сечением — линейный спад по логарифму: 1,5 ближе к √2.
+    [Fact]
+    public void ProportionFallsLinearlyInLogBetweenRatios() =>
+        Assert.Equal(1 - Math.Abs(Math.Log(1.5 / Math.Sqrt(2))) / 0.15, DimPairScore.ProportionShare(4500, 3000), 9);
+
+    // Родители склейки (голова и сосед) общую грань не создают; нужна ещё одна живая линия. Ушедшая линия грань отдаёт.
+    [Fact]
+    public void FaceUsageIgnoresParentsAndCountsOnlyLiveOtherLines()
+    {
+        FaceKey a = new(1, 0, 0, 0), b = new(2, 1, 0, 0), c = new(3, 2, 0, 0);
+        var usage = new FaceUsage();
+        FaceKey[] head = [a, b], partner = [b], third = [a, c];
+        usage.Add(head);
+        usage.Add(partner);
+        usage.Add(third);
+        Assert.Equal(0.5, usage.SharedShare([a, b], head, partner));
+        Assert.Equal(1, usage.SharedShare([a], head, partner));
+        Assert.Equal(0, usage.SharedShare([], head, partner));
+        usage.Remove(third);
+        Assert.Equal(0, usage.SharedShare([a, b], head, partner));
+    }
 
     // Счёт коллизий доходит из WithScore в DimLine.Score: без граней, только k.
     [Fact]

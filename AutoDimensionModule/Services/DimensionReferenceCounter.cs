@@ -23,7 +23,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         if (geometry is null)
         {
             // Геометрии нет — коллизии неизвестны, считаем худшими: линия не получает лучший балл k.
-            return line.WithScore([], DimLineScore.WorstCollisions) with { ReferenceAlongFt = [] };
+            return line.WithScore([], DimLineScore.WorstCollisions) with { ReferenceAlongFt = [], ReferenceFaces = [] };
         }
 
         XYZ origin = geometry.GetEndPoint(0);
@@ -32,6 +32,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
             view, geometry, RoomLineDimensionIdCollector.CollectBoundElementIds(line), cache);
         var alongMm = new double[faces.Count];
         var alongFt = new double[faces.Count];
+        var keys = new HashSet<FaceKey>();
         for (int i = 0; i < faces.Count; i++)
         {
             // Углы грани (у Grid — концы оси) проецируются в одну опору.
@@ -40,10 +41,15 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
             double distance = delta.DotProduct(direction);
             alongMm[i] = UnitManager.FootToMm(distance);
             alongFt[i] = center.DotProduct(line.Direction);
+            // Grid общий для всего плана: как на шаге 11, общей гранью не считается.
+            if (faces[i].Host != WitnessHost.Grid)
+            {
+                keys.Add(new(faces[i].HostId, center.X, center.Y, center.Z));
+            }
         }
 
         Array.Sort(alongFt);
-        return line.WithScore(alongMm, hosts.CollisionCount(origin, geometry.GetEndPoint(1))) with { ReferenceAlongFt = alongFt };
+        return line.WithScore(alongMm, hosts.CollisionCount(origin, geometry.GetEndPoint(1))) with { ReferenceAlongFt = alongFt, ReferenceFaces = [.. keys] };
     }
 
     internal void RegisterRoomBoundary(ElementId room, IReadOnlyList<List<XYZ>> loops)

@@ -63,6 +63,7 @@ internal static class RoomLineMerger
         List<DimLine> lines = [.. QueueOrder(scored)];
         var alive = new List<bool>(lines.Count);
         var index = new PlanXyIndex(padFt);
+        var faceUsage = new FaceUsage();
         var queue = new Queue<int>();
         for (int i = 0; i < lines.Count; i++)
         {
@@ -106,6 +107,16 @@ internal static class RoomLineMerger
                             DensityRows = text.DensityRows,
                             WallBuffer = text.WallBuffer,
                         };
+                        // Бонусы h и u — только если линия сама проходит минимум: иначе ScoreMiss откажет по line-score раньше.
+                        if (join.Collinear || joined.Score!.Value.Total >= DimensionThresholds.MergeComponentMinScore)
+                        {
+                            pairScore = pairScore with
+                            {
+                                Proportion = DimPairScore.ProportionShare(joined.Score!.Value.LengthMm, joined.TransverseSpanMm(walls)),
+                                Shared = faceUsage.SharedShare(joined.ReferenceFaces, lines[head].ReferenceFaces, lines[candidate].ReferenceFaces),
+                            };
+                        }
+
                         if (!join.Collinear && ScoreMiss(joined.Score!.Value, pairScore, DimensionThresholds.MergeMinScore) is string scoreMiss)
                         {
                             misses.Add("#" + lines[candidate].TraceId + " " + scoreMiss);
@@ -148,6 +159,8 @@ internal static class RoomLineMerger
             DimLine merged = best.Line with { TraceId = context.TraceIds.Next(lines[head].TraceId, lines[partner].TraceId) };
             alive[head] = false;
             alive[partner] = false;
+            faceUsage.Remove(lines[head].ReferenceFaces);
+            faceUsage.Remove(lines[partner].ReferenceFaces);
             index.Remove(head);
             index.Remove(partner);
             lines.Add(merged);
@@ -170,6 +183,7 @@ internal static class RoomLineMerger
         void Enlist(int i)
         {
             index.Add(i, RoomLineCornerJoin.PaddedEnvelope(lines[i].Span, padFt));
+            faceUsage.Add(lines[i].ReferenceFaces);
             queue.Enqueue(i);
         }
     }
