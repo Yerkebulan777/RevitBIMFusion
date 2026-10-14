@@ -148,7 +148,12 @@ internal sealed class DimensionAlgorithmSettings
         var steps = new XElement("Steps");
         foreach (DimStepState state in Steps)
         {
-            steps.Add(new XElement("Step", new XAttribute("Name", state.Step), new XAttribute("Enabled", state.Enabled)));
+            var step = new XElement("Step", new XAttribute("Name", state.Step), new XAttribute("Enabled", state.Enabled));
+            if (state.Step == DimStep.Extend)
+            {
+                step.Add(new XAttribute("Scope", "Room"));
+            }
+            steps.Add(step);
         }
 
         var thresholds = new XElement("Thresholds");
@@ -358,6 +363,10 @@ internal sealed class DimensionAlgorithmSettings
             }
         }
 
+        bool extendWasOnPlan = element.Elements("Step").Any(static step =>
+            (string?)step.Attribute("Name") == nameof(DimStep.Extend)
+            && (string?)step.Attribute("Scope") != "Room");
+
         DimStep[] order = DefaultOrder();
         for (int i = 0; i < order.Length; i++)
         {
@@ -371,6 +380,15 @@ internal sealed class DimensionAlgorithmSettings
             // Так SmallRoom не уходит за Faces, а в переставленном порядке новый шаг остаётся рядом с соседом.
             int at = i == 0 ? 0 : read.FindIndex(state => state.Step == order[i - 1]) + 1;
             read.Insert(at, new DimStepState(step, Enabled: true));
+        }
+
+        // Старый шаг плана переносится перед проходом пар; флаг выполнения сохраняется.
+        if (extendWasOnPlan)
+        {
+            int at = read.FindIndex(static state => state.Step == DimStep.Extend);
+            DimStepState extend = read[at];
+            read.RemoveAt(at);
+            read.Insert(read.FindIndex(static state => state.Step == DimStep.SmallRoom), extend);
         }
 
         return

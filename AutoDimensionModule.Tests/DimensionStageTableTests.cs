@@ -22,8 +22,8 @@ public class DimensionStageTableTests
     [Fact]
     public void GroupsKeepDefaultOrder()
     {
-        Assert.Equal([DimStep.Weight, DimStep.Offset, DimStep.RoomMerge, DimStep.SmallRoom], DimensionSettingsCatalog.RoomSteps);
-        Assert.Equal([DimStep.Faces, DimStep.Extend, DimStep.CrossMerge], DimensionSettingsCatalog.PlanSteps);
+        Assert.Equal([DimStep.Weight, DimStep.Offset, DimStep.RoomMerge, DimStep.Extend, DimStep.SmallRoom], DimensionSettingsCatalog.RoomSteps);
+        Assert.Equal([DimStep.Faces, DimStep.CrossMerge], DimensionSettingsCatalog.PlanSteps);
         Assert.False(DimensionSettingsCatalog.IsJournalOnly(DimStep.Faces));
         Assert.False(DimensionSettingsCatalog.IsMovable(DimStep.DupRef));
     }

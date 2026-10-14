@@ -160,6 +160,68 @@ public sealed class SmallRoomFilterTests
         Assert.Equal(Math.Min(LoserTrace, WinnerTrace), Assert.Single(SmallRoom(first, second)).TraceId);
     }
 
+    // Встречные дубликаты проёма: ничья по счёту — остаётся раньше созданная (меньший TraceId),
+    // Id проигравшей не забираются — она просто удаляется.
+    [Fact]
+    public void RoomHoleOppositeTieKeepsSmallerTraceIdWithoutAdoptingIds()
+    {
+        DimLineJournal.Lines.Clear();
+        DimLine first = Line(11, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [LoserHost], MidIsoFtSq);
+        DimLine second = Line(22, yMm: 1000, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [WinnerHost], MidIsoFtSq);
+        PlanWallAxes.Axis[] extendAxes = [Wall(0, LoserHost), Wall(1000, WinnerHost), PerpWall(2000, PerpHost, 0)];
+
+        DimLine winner = Assert.Single(RoomBoundaryFilter.ApplySmallRoom(
+            [first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, [], new TraceIds())));
+
+        Assert.Equal(11, winner.TraceId);
+        Assert.Equal([LoserHost], Ids(winner));
+        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("roomhole-dup", StringComparison.Ordinal));
+    }
+
+    // Встречный RoomHole за половиной обычного порога (2000 > 1500): предпроход видит, общий проход — нет.
+    [Fact]
+    public void RoomHoleOppositeBeyondHalfThresholdStillDrops()
+    {
+        DimLineJournal.Lines.Clear();
+        DimLine first = Line(11, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [LoserHost], MidIsoFtSq);
+        DimLine second = Line(22, yMm: 2000, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [PerpHost], MidIsoFtSq);
+        PlanWallAxes.Axis[] extendAxes = [Wall(0, LoserHost), Wall(2000, WinnerHost), PerpWall(2000, PerpHost, 0)];
+
+        DimLine winner = Assert.Single(RoomBoundaryFilter.ApplySmallRoom(
+            [first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, [], new TraceIds())));
+
+        Assert.Equal(11, winner.TraceId);
+        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("roomhole-dup", StringComparison.Ordinal));
+    }
+
+    // Поперёк ровно за полным порогом (3001 > 3000): обе остаются.
+    [Fact]
+    public void RoomHoleOppositeBeyondFullThresholdKeepsBoth()
+    {
+        DimLine first = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [LoserHost], MidIsoFtSq);
+        DimLine second = Line(WinnerTrace, yMm: 3001, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [PerpHost], MidIsoFtSq);
+        PlanWallAxes.Axis[] extendAxes = [Wall(0, LoserHost), Wall(3001, WinnerHost), PerpWall(2000, PerpHost, 0)];
+
+        List<DimLine> kept = RoomBoundaryFilter.ApplySmallRoom(
+            [first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, [], new TraceIds()));
+
+        Assert.Equal(2, kept.Count);
+    }
+
+    // Проём против кладки на 2000 мм: предпроход не берёт (не обе RoomHole), общий — половина порога. Обе остаются.
+    [Fact]
+    public void RoomHoleAgainstBrickworkOppositeKeepsBoth()
+    {
+        DimLine first = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [LoserHost], MidIsoFtSq);
+        DimLine second = Line(WinnerTrace, yMm: 2000, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.Brickwork, [WinnerHost], MidIsoFtSq);
+        PlanWallAxes.Axis[] extendAxes = [Wall(0, LoserHost), Wall(2000, WinnerHost), PerpWall(2000, PerpHost, 0)];
+
+        List<DimLine> kept = RoomBoundaryFilter.ApplySmallRoom(
+            [first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, [], new TraceIds()));
+
+        Assert.Equal(2, kept.Count);
+    }
+
     [Fact]
     public void SameShiftPerpBeyondThresholdKeepsBoth()
     {

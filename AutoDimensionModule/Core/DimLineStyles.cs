@@ -13,10 +13,10 @@ public static class DimLineStyles
     public const string Weight = "04 DIM Weight";
     public const string Offset = "05 DIM Offset";
     public const string RoomMerge = "06 DIM RoomMerge";
-    public const string SmallRoom = "07 DIM SmallRoom";
-    public const string Faces = "08 DIM Faces";
+    public const string Extend = "07 DIM Extend";
+    public const string SmallRoom = "08 DIM SmallRoom";
+    public const string Faces = "09 DIM Faces";
     public const string CrossMerge = "10 DIM CrossMerge";
-    public const string Extend = "09 DIM Extend";
     public const string DupRef = "11 DIM LineSelection";
     public const string Text = "13 DIM Text";
 
@@ -28,9 +28,9 @@ public static class DimLineStyles
         Weight,
         Offset,
         RoomMerge,
+        Extend,
         SmallRoom,
         Faces,
-        Extend,
         CrossMerge,
         DupRef,
     ];
@@ -40,6 +40,9 @@ public static class DimLineStyles
     // Старые имена слоёв (не из All). Previous снимает их вместе с All.
     private static readonly string[] _former =
     [
+        "07 DIM SmallRoom",
+        "08 DIM Faces",
+        "09 DIM Extend",
         "11 DIM Winner",
         "12 DIM DupRef",
         "14 DIM Text",
@@ -62,7 +65,6 @@ public static class DimLineStyles
         "08 DIM CrossMerge",
         "09 DIM Continue",
         "10 DIM Nested",
-        "07 DIM Extend",
         "07 DIM CrossMerge",
         "10 DIM Opposite",
         "08 DIM Extend",
@@ -94,7 +96,6 @@ public static class DimLineStyles
         "07 DIM SmallWinner",
         "05 DIM RoomMerge",
         "06 DIM Offset",
-        "09 DIM Faces",
         "10 DIM LongMerge",
         "11 DIM CrossMerge",
     ];

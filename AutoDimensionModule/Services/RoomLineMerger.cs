@@ -14,9 +14,9 @@ internal static class RoomLineMerger
         DimensionThresholds.CollinearGapMm,
         DimensionThresholds.MaxMergePerpMm) + 1);
 
-    // alongGapMm / perpMm — явные лимиты вызывающего (06: ContourCollinearPerpMm оба; 07: CollinearGapMm + SmallRoomCollinearPerpMm).
+    // alongGapMm / perpMm — явные лимиты вызывающего (06: ContourCollinearPerpMm оба; 08: CollinearGapMm + SmallRoomCollinearPerpMm).
     // Стены зазора и свои стены — context: ось склейки не дальше OwnWallMaxMm от своих стен.
-    // smallRoom (07, торцы): попутные нормали — perpMm, встречные — perpMm/2, и склейка сразу получает счёт:
+    // smallRoom (08, торцы): попутные нормали — perpMm, встречные — perpMm/2, и склейка сразу получает счёт:
     // встречные читают проигравшего по счёту. Иначе (06) встречные не склеиваются, счёта нет.
     public static List<DimLine> MergeInsideRoom(
         IReadOnlyList<DimLine> roomLines,
@@ -361,7 +361,7 @@ internal static class RoomLineMerger
         return gap.Count == 0 ? text : text + " | gap " + string.Join(", ", gap);
     }
 
-    // 06 и торцы 07: до неподвижной точки, idx поглощает кандидатов с other > last. null — пара не склеивается.
+    // 06 и торцы 08: до неподвижной точки, idx поглощает кандидатов с other > last. null — пара не склеивается.
     private static List<DimLine> MergeFixedPoint(
         IReadOnlyList<DimLine> rawLines,
         TraceIds traceIds,
@@ -504,7 +504,7 @@ internal static class RoomLineMerger
         return false;
     }
 
-    // Ось — крайняя по нормали сдвига; встречные (07) — ось проигравшего по счёту. Вес — меньший приоритет (большее значение). HostId и причина — у этой линии.
+    // Ось — крайняя по нормали сдвига; встречные (08) — ось проигравшего по счёту. Вес — меньший приоритет (большее значение). HostId и причина — у этой линии.
     private static DimLine? TryMergeInside(
         DimLine left,
         DimLine right,

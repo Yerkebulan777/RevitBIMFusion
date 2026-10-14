@@ -226,7 +226,7 @@ public static class PlanDimensionCoordinator
             return Failure("Не найден наружный периметр.");
         }
 
-        // Кэш заполняет 08 Грани стен. Счёт встречных, дубли и размер читают его; пропуск шага читает грань при первом запросе.
+        // Кэш заполняет 09 Грани стен. Счёт встречных, дубли и размер читают его; пропуск шага читает грань при первом запросе.
         using var geometry = new PlanLineDimensioner.GeometryCache(run.CutZ);
         (List<DimLine> roomLines, perimeterLines) = DimensionRunProfile.Time(
             "Обработка линий помещений",

@@ -23,6 +23,7 @@ internal static class RoomBoundaryCollector
         public readonly double CutElevation = cutElevation;
         public readonly DimStepState[] Steps = steps;
         public readonly DimLineContext Context = context;
+        public readonly List<PlanWallAxes.Axis> Grids = RoomHoleTargetCollector.CollectGridAxes(view, cutElevation);
         public readonly List<DimLine> Chords = new(100);
         public readonly List<DimLine> Finish = new(100);
         public readonly Dictionary<DimStep, List<DimLine>> ByStep = [];
@@ -107,6 +108,7 @@ internal static class RoomBoundaryCollector
                 DimensionThresholds.ContourCollinearPerpMm,
                 DimensionThresholds.ContourCollinearPerpMm),
             DimStep.Offset => RoomOffsetLineBuilder.ApplyOffset(lines, state.Context.GapWalls),
+            DimStep.Extend => RoomLineWallExtender.Extend(lines, state.Grids, state.Context),
             DimStep.SmallRoom => RoomBoundaryFilter.ApplySmallRoom(lines, state.Context),
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы комнаты."),
         };

@@ -77,7 +77,7 @@ internal static class RoomLineDimensionIdCollector
                     return;
                 }
 
-                // Линия получает поперечную стену — хост соседней хорды. Свой параллельный хост (его мог снять шаг 07)
+                // Линия получает поперечную стену — хост соседней хорды. Свой параллельный хост (его мог снять шаг 08)
                 // и чужой хост квадрата угол не возвращает: иначе размер встаёт в его проём.
                 long raw = ElementIdHelper.GetRaw(id);
                 if (neighbor.Hosts.Contains(raw))
@@ -142,7 +142,7 @@ internal static class RoomLineDimensionIdCollector
 
         return [.. joinSources.SelectMany(source =>
         {
-            // Хосты линии хорды: свои и снятые шагом 07.
+            // Хосты линии хорды: свои и снятые шагом 08.
             var hosts = new HashSet<long>(source.OwnBoundaryElementIds.Select(ElementIdHelper.GetRaw));
             hosts.UnionWith(source.StrippedIds);
             return source.Chords.Select(chord => new Source(
