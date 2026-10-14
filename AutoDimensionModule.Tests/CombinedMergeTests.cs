@@ -11,14 +11,16 @@ namespace AutoDimensionModule.Tests;
 public sealed class CombinedMergeTests
 {
     [Theory]
-    [InlineData(1000, 1)]
-    [InlineData(1001, 2)]
-    public void CollinearPairsKeepAlongGapLimitWithoutMinimumScore(double gapMm, int count)
+    [InlineData(1000, 100, 2)]
+    [InlineData(1000, 0, 1)]
+    [InlineData(1001, 100, 2)]
+    [InlineData(1001, 0, 2)]
+    public void SameAxisPairsStillRequireMinimumScore(double gapMm, double minScore, int count)
     {
         double saved = DimensionThresholds.MergeMinScore;
         try
         {
-            DimensionThresholds.MergeMinScore = 100;
+            DimensionThresholds.MergeMinScore = minScore;
             Assert.Equal(count, RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000 + gapMm, 2000 + gapMm)], Context()).Count);
         }
         finally
@@ -104,6 +106,14 @@ public sealed class CombinedMergeTests
             DimensionThresholds.MergeLineMinScore = savedLine;
             DimensionThresholds.MergePairMinScore = savedPair;
         }
+    }
+
+    [Fact]
+    public void SameAxisNeighbourWinsWhenAbsoluteProximityIsEqual()
+    {
+        DimLineJournal.Lines.Clear();
+        RoomLineMerger.Merge([Line(1, 0, 4000), Line(2, 0, 4000, 100), Line(3, 0, 4000)], Context());
+        Assert.Contains("#1+#3", DimLineJournal.Lines.First(text => text.Contains("→")));
     }
 
     private static DimLineContext Context(DimensionReferenceCounter? references = null) => new(new View(), references ?? new(), [], [], new TraceIds());

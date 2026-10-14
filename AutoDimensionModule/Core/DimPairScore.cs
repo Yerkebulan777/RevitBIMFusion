@@ -2,9 +2,9 @@ using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Core;
 
-// Счёт пары двух линий: сумма одиннадцати коэффициентов (r h u o s l e p w t f; u, p, w, t, f ∈ [-1; 1], остальные ∈ [0; 1]), больше — лучше.
+// Счёт пары двух линий: сумма двенадцати коэффициентов (r h u o s l e p w t f v; u, p, w, t, f ∈ [-1; 1], остальные ∈ [0; 1]), больше — лучше.
 // Только склейка 10: пара двух линий. На DimLine не пишется.
-// Счёт склейки = DimLineScore склейки + DimPairScore пары, до 16.
+// Счёт склейки = DimLineScore склейки + DimPairScore пары, до 17.
 internal readonly record struct DimPairScore(
     double Proximity,
     double Rooms,
@@ -40,7 +40,13 @@ internal readonly record struct DimPairScore(
 
     internal double OwnWall { get; init; }
 
-    public double Total => Proximity + Rooms + Shift + WeightMatch + DensityRows + WallBuffer + Proportion + Unique + Overlap + Length + OwnWall;
+    // v: совпадение осей относительно общего поперечного допуска пары.
+    internal double Collinearity { get; init; }
+
+    public double Total => Proximity + Rooms + Shift + WeightMatch + DensityRows + WallBuffer + Proportion + Unique + Overlap + Length + OwnWall + Collinearity;
+
+    internal static double CollinearityShare(double gapMm, double limitMm)
+        => limitMm <= 0 ? gapMm == 0 ? 1 : 0 : 1 - DimLineScore.Ramp(Math.Abs(gapMm), 0, limitMm);
 
     // gapMm — |Δperp| пары, weight — совпадение веса линий (WeightShare).
     internal static DimPairScore Of(double gapMm, double rooms, double shift, double weight)
@@ -101,7 +107,8 @@ internal readonly record struct DimPairScore(
             + " s" + DimLineScore.Format(Shift) + " l" + DimLineScore.Format(Length) + " e" + DimLineScore.Format(WeightMatch)
             + " p" + DimLineScore.Format(Proximity)
             + " w" + DimLineScore.Format(OwnWall)
-            + " t" + DimLineScore.Format(DensityRows) + " f" + DimLineScore.Format(WallBuffer);
+            + " t" + DimLineScore.Format(DensityRows) + " f" + DimLineScore.Format(WallBuffer)
+            + " v" + DimLineScore.Format(Collinearity);
 
     public override string ToString() => DimLineScore.Format(Total) + " (" + Factors() + ")";
 }
