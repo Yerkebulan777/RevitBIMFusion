@@ -115,14 +115,15 @@ public class DimLineScoreTests
     [Theory]
     [InlineData(0, 1)]
     [InlineData(15, 1)]
-    [InlineData(757.5, 0.5)]
+    [InlineData(150, 1)]
+    [InlineData(825, 0.5)]
     [InlineData(1500, 0)]
     [InlineData(2000, 0)]
     [InlineData(2999, 0)]
     [InlineData(3000, -1)]
     [InlineData(-3500, -1)]
-    [InlineData(-15, 1)]
-    public void ProximityIsOneUpTo15AndZeroAt1500(double gapMm, double expected) =>
+    [InlineData(-150, 1)]
+    public void ProximityIsOneUpTo150AndZeroAt1500(double gapMm, double expected) =>
         Assert.Equal(expected, DimPairScore.ProximityShare(gapMm), 9);
 
     [Theory]
@@ -134,12 +135,12 @@ public class DimLineScoreTests
     public void RoomsShareByPairRooms(bool leftHasRoom, bool rightHasRoom, bool sharesRoom, double expected) =>
         Assert.Equal(expected, DimPairScore.RoomsShare(leftHasRoom, rightHasRoom, sharesRoom));
 
-    // Вес линий пары: совпадает — 1, разный — 0, Insulation с любым другим — -1.
+    // Вес линий пары: совпадает — 1, разный — 0.
     [Theory]
     [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Insulation, 1)]
     [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, 1)]
-    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, -1)]
-    [InlineData((int)BoundaryWeight.Auxiliary, (int)BoundaryWeight.Insulation, -1)]
+    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, 0)]
+    [InlineData((int)BoundaryWeight.Auxiliary, (int)BoundaryWeight.Insulation, 0)]
     [InlineData((int)BoundaryWeight.RoomHole, (int)BoundaryWeight.Auxiliary, 0)]
     public void PairWeightIsOneWhenEqual(int left, int right, double expected) =>
         Assert.Equal(expected, DimPairScore.WeightShare((BoundaryWeight)left, (BoundaryWeight)right));

@@ -1,5 +1,4 @@
 using System.Globalization;
-using AutoDimensionModule.Models;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
@@ -82,7 +81,7 @@ internal readonly record struct DimLineScore(
             + " c" + Format(Center) + " d" + Format(Density)
             + " k" + Format(Collision);
 
-    // Длины в логе — для сверки: длина в счёт одной линии входит (l).
+    // Длины в логе — для сверки; в счёт линии длина не входит (l — у DimPairScore).
     internal static string Trace(int leftId, int rightId, string pass, DimLineScore left, DimLineScore right, double leftLengthMm, double rightLengthMm)
     {
         int sign = Compare(left, right);

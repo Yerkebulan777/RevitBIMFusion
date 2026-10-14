@@ -2,7 +2,7 @@ using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Core;
 
-// Счёт пары двух линий: сумма десяти коэффициентов (r h u o s l p e t f; p, e, t, f ∈ [-1; 1], остальные ∈ [0; 1]), больше — лучше.
+// Счёт пары двух линий: сумма десяти коэффициентов (r h u o s l p e t f; p, t, f ∈ [-1; 1], остальные ∈ [0; 1]), больше — лучше.
 // Только склейка 10: пара двух линий. На DimLine не пишется.
 // Счёт склейки = DimLineScore склейки + DimPairScore пары, до 15.
 internal readonly record struct DimPairScore(
@@ -11,7 +11,7 @@ internal readonly record struct DimPairScore(
     double Shift,
     double WeightMatch)
 {
-    private const double BestPairGapMm = 15;
+    private const double BestPairGapMm = 150;
     private const double MaxPairGapMm = 1500;
     private const double PenaltyPairGapMm = 3000;
     // Длина линии склейки: 500 мм и короче — 0, 5000 мм и длиннее — 1.
@@ -55,10 +55,9 @@ internal readonly record struct DimPairScore(
     // Нормали сдвига пары: в одну сторону — 1, встречные — 0.
     internal static double ShiftShare(bool opposes) => !opposes ? 1 : 0;
 
-    // Вес линий пары: совпадает — 1, разный — 0, Insulation с любым другим весом — -1.
+    // Вес линий пары: совпадает — 1, разный — 0.
     internal static double WeightShare(BoundaryWeight left, BoundaryWeight right)
-        => left == right ? 1
-            : left != BoundaryWeight.Insulation && right != BoundaryWeight.Insulation ? 0 : -1;
+        => left == right ? 1 : 0;
 
     // Доля короткой линии, лежащая над длинной вдоль: overlap / shortLength. Перекрытия нет или длина 0 — 0.
     internal static double OverlapShare(double overlap, double shortLength)

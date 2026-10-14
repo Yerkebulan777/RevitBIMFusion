@@ -222,7 +222,7 @@ internal static class RoomLineMerger
         public static Join Miss(string why) => new(null, string.Empty, why);
     }
 
-    // Пара left и right: вес совпадает — 1, разный — 0.
+    // Коэффициенты пары по геометрии и весу родителей; бонусы склейки (l h u t f) добавляет вызывающий.
     private static DimPairScore PairScore(DimLine left, DimLine right)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
@@ -646,7 +646,7 @@ internal static class RoomLineMerger
 
     // Направление — биссектриса. Отрезок прежней оси переносится в этот базис, положение середины сохраняется.
     // target — новая ось в базисе рамы, нормаль сдвига берётся с её стороны.
-    // Помещения, хорды и Id — уникальные обеих; коэффициент веса — среднее двух. Ось стены ставит Placed.
+    // Помещения, хорды и Id — уникальные обеих. Ось стены ставит Placed.
     private static DimLine Build(MergeFrame pair, RoomLineCornerJoin.AxisSpan target, string? oppose = null)
     {
         DimLine frame = pair.Frame;

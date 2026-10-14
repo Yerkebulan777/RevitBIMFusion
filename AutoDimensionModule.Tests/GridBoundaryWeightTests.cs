@@ -33,7 +33,7 @@ public class GridBoundaryWeightTests
         Assert.Equal(line.WeightWhy, fresh.WeightWhy);
         Assert.Contains(gridId, fresh.BoundaryElementIds);
         Assert.Equal("reach", fresh.Adopted[gridId.Value]);
-        _ = Assert.IsType<DimLineScore>(fresh.Score);
+        Assert.NotNull(fresh.Score);
         Assert.Equal(fresh, fresh.WithBoundaryWeight(view));
     }
 

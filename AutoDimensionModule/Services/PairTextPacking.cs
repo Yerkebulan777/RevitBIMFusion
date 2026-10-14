@@ -11,7 +11,7 @@ internal sealed class PairTextPacking
     internal readonly record struct Result(int Rows, double DensityRows, double WallBuffer);
 
     internal const double Tolerance = LabelLayoutConfig.GeometryTolerance;
-    private const int PenaltyRows = 5;
+    private const int PenaltyRows = 4;
     private readonly double[] _rowEnds = new double[LabelLayoutConfig.MaxRows];
     private double[] _starts = [];
     private double[] _ends = [];
@@ -45,7 +45,7 @@ internal sealed class PairTextPacking
         }
 
         BuildStrips();
-        // 1 ряд — 1, 4 ряда — 0 (линейно), ≥ 5 рядов — штраф -1.
+        // 1 ряд — 1, 3 ряда — 0 (линейно), ≥ 4 рядов — штраф -1.
         double density = rows < PenaltyRows ? 1 - (rows - 1) / (double)(PenaltyRows - 2) : -1;
         return new Result(rows, density, 0);
     }

@@ -139,7 +139,7 @@ public class PairTextPackingTests
         double[] refs = [.. Enumerable.Range(0, referenceCount).Select(i => i * 0.01)];
         var result = Evaluate(new PairTextPacking(), refs, Frame, Metrics, []);
         Assert.Equal(rows, result.Rows);
-        double expected = rows >= 5 ? -1 : 1 - (rows - 1) / 3d;
+        double expected = rows >= 4 ? -1 : 1 - (rows - 1) / 2d;
         Assert.Equal(expected, result.DensityRows, 9);
     }
 
@@ -199,7 +199,7 @@ public class PairTextPackingTests
         double end = 2 * length;
         var result = new PairTextPacking().Evaluate([0, length, end], Frame, metrics, [], [characters, characters]);
         Assert.Equal(expectedRows, result.Rows);
-        double expected = expectedRows >= 5 ? -1 : 1 - (expectedRows - 1) / 3d;
+        double expected = expectedRows >= 4 ? -1 : 1 - (expectedRows - 1) / 2d;
         Assert.Equal(expected, result.DensityRows, 9);
     }
 
