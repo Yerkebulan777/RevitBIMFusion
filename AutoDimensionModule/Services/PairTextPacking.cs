@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
+using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -32,6 +33,14 @@ internal sealed class PairTextPacking
     private int _textCount;
     private double _halfPitch;
     private BufferSpace _space;
+    private List<DepthSpan> _depthSpans = [];
+    private List<DepthSpan> _nextDepthSpans = [];
+
+    private readonly record struct DepthBand(double Min, double Max, double TextMin, double TextMax, double OpenDepth);
+    private readonly record struct DepthSpan(double Min, double Max, double Start, double End, Segment? Obstacle)
+    {
+        internal double At(double along) => double.IsPositiveInfinity(Start) ? Start : Start + (End - Start) * (along - Min) / (Max - Min);
+    }
 
     internal Result Evaluate(
         DimLine line,
@@ -104,34 +113,31 @@ internal sealed class PairTextPacking
         double rowPitch = LabelLayoutConfig.DefaultRowPitch(metrics.Height);
         double minGap = UnitManager.MmToFoot(DimensionThresholds.PairWallBufferMinMm);
         double maxGap = UnitManager.MmToFoot(DimensionThresholds.PairWallBufferMaxMm);
-        double gap = double.PositiveInfinity;
+        double width = 0;
+        double depthSum = 0;
+        double heightSum = 0;
+        double worstGap = double.PositiveInfinity;
+        Segment? nearest = null;
         double alongPitch = LabelLayoutConfig.DefaultAlongPitch(metrics.Height);
         for (int k = 0; k < _textCount; k++)
         {
             double height = metrics.TextOffset - metrics.BottomOffset + metrics.Height + _packedRows[k] * rowPitch;
-            double limit = height + Math.Max(minGap, maxGap);
+            double limit = height + (maxGap > minGap ? maxGap : minGap + Tolerance);
             int firstStep = Math.Abs(_edgeSteps[k]);
             int lastStep = firstStep == 0 ? 0 : LabelLayoutConfig.MaxAlongSteps;
             double firstShift = LabelLayoutConfig.AlongOffset(firstStep, metrics.Height, alongPitch);
             double best = double.NegativeInfinity;
             Segment? bestObstacle = null;
+            double textStart = _starts[k] + _halfPitch;
+            double textEnd = _ends[k] - _halfPitch;
+            double start = k == 0 ? textStart : Math.Min(textStart, (_ends[k - 1] + _starts[k]) / 2);
+            double end = k + 1 == _textCount ? textEnd : Math.Max(textEnd, (_ends[k] + _starts[k + 1]) / 2);
             for (int step = firstStep; step <= lastStep; step++)
             {
                 double shift = LabelLayoutConfig.AlongOffset(step, metrics.Height, alongPitch);
                 double delta = Math.Sign(_edgeSteps[k]) * (shift - firstShift);
-                double start = _starts[k] + _halfPitch + delta;
-                double end = _ends[k] - _halfPitch + delta;
-                double current = double.PositiveInfinity;
-                Segment? obstacle = null;
-                for (int i = 0; i < boundary.Count; i++)
-                {
-                    double depth = Clearance(boundary[i], frame, start, end);
-                    if (depth < current)
-                    {
-                        current = depth;
-                        obstacle = boundary[i];
-                    }
-                }
+                var band = new DepthBand(start + delta, end + delta, textStart + delta, textEnd + delta, limit);
+                (double current, Segment? obstacle) = Clearance(boundary, frame, band);
 
                 if (current > best)
                 {
@@ -139,20 +145,25 @@ internal sealed class PairTextPacking
                     bestObstacle = obstacle;
                 }
 
-                if (best >= limit)
+                if (double.IsPositiveInfinity(best))
                 {
                     break;
                 }
             }
 
-            double textGap = best - height;
-            if (k == 0 || textGap < gap)
+            double bandWidth = end - start;
+            width += bandWidth;
+            depthSum += bandWidth * (double.IsPositiveInfinity(best) ? limit : best);
+            heightSum += bandWidth * height;
+            if (bestObstacle is not null && best - height < worstGap)
             {
-                gap = textGap;
-                _space = new BufferSpace(best, height, bestObstacle);
+                worstGap = best - height;
+                nearest = bestObstacle;
             }
         }
 
+        _space = new BufferSpace(nearest is null ? double.PositiveInfinity : depthSum / width, heightSum / width, nearest);
+        double gap = _space.GapFt;
         if (gap <= minGap)
         {
             return -1;
@@ -270,44 +281,131 @@ internal sealed class PairTextPacking
         return rows;
     }
 
-    private static double Clearance(Segment segment, Frame frame, double min, double max)
+    private (double Depth, Segment? Obstacle) Clearance(IReadOnlyList<Segment> boundary, Frame frame, DepthBand band)
     {
-        double u1 = segment.Start.Dot(frame.Along);
-        double u2 = segment.End.Dot(frame.Along);
-        if (Math.Max(u1, u2) < min || Math.Min(u1, u2) > max)
+        _depthSpans.Clear();
+        _depthSpans.Add(new(band.Min, band.Max, double.PositiveInfinity, double.PositiveInfinity, null));
+        double perpendicularSlope = Math.Tan(VectorHelper.ParallelAngle);
+        for (int i = 0; i < boundary.Count; i++)
         {
-            return double.PositiveInfinity;
-        }
-
-        double from = 0;
-        double to = 1;
-        double du = u2 - u1;
-        if (Math.Abs(du) > Tolerance)
-        {
-            double first = (min - u1) / du;
-            double last = (max - u1) / du;
-            double near = Math.Min(first, last);
-            double far = Math.Max(first, last);
-            from = Math.Max(0, near);
-            to = Math.Min(1, far);
-            if (from > to)
+            Segment segment = boundary[i];
+            double u1 = segment.Start.Dot(frame.Along);
+            double u2 = segment.End.Dot(frame.Along);
+            double v1 = segment.Start.Dot(frame.Normal) - frame.Offset;
+            double v2 = segment.End.Dot(frame.Normal) - frame.Offset;
+            if (Math.Max(v1, v2) <= Tolerance || Math.Max(u1, u2) < band.Min || Math.Min(u1, u2) > band.Max)
             {
-                return double.PositiveInfinity;
+                continue;
+            }
+
+            if (Math.Abs(u2 - u1) <= Tolerance + Math.Abs(v2 - v1) * perpendicularSlope)
+            {
+                // Перегородка, пересекающая сам текст, занимает его полосу, а не промежуток между подписями.
+                if (Math.Max(u1, u2) >= band.TextMin && Math.Min(u1, u2) <= band.TextMax)
+                {
+                    double depth = Math.Max(0, Math.Min(v1, v2));
+                    Overlay(new(band.TextMin, band.TextMax, depth, depth, segment));
+                }
+
+                continue;
+            }
+
+            if (u1 > u2)
+            {
+                (u1, u2) = (u2, u1);
+                (v1, v2) = (v2, v1);
+            }
+
+            double start = Math.Max(band.Min, u1);
+            double end = Math.Min(band.Max, u2);
+            double slope = (v2 - v1) / (u2 - u1);
+            if (v1 < 0 && v2 > 0)
+            {
+                start = Math.Max(start, u1 - v1 / slope);
+            }
+            else if (v2 < 0 && v1 > 0)
+            {
+                end = Math.Min(end, u1 - v1 / slope);
+            }
+
+            if (end - start > Tolerance)
+            {
+                Overlay(new(start, end, Math.Max(0, v1 + slope * (start - u1)), Math.Max(0, v1 + slope * (end - u1)), segment));
             }
         }
 
-        double v1 = segment.Start.Dot(frame.Normal) - frame.Offset;
-        double v2 = segment.End.Dot(frame.Normal) - frame.Offset;
-        double a = v1 + (v2 - v1) * from;
-        double b = v1 + (v2 - v1) * to;
-        // Своя грань позади оси не ограничивает запас по направлению сдвига.
-        if (Math.Max(a, b) <= Tolerance)
+        double area = 0;
+        double nearest = double.PositiveInfinity;
+        Segment? obstacle = null;
+        foreach (DepthSpan span in _depthSpans)
         {
-            return double.PositiveInfinity;
+            double depth = (span.Start + span.End) / 2;
+            double limitedDepth = Math.Min(depth, band.OpenDepth);
+            double low = Math.Min(span.Start, span.End);
+            double high = Math.Max(span.Start, span.End);
+            if (low < band.OpenDepth && high > band.OpenDepth)
+            {
+                double belowLimit = band.OpenDepth - low;
+                limitedDepth = band.OpenDepth - belowLimit * belowLimit / (2 * (high - low));
+            }
+
+            area += (span.Max - span.Min) * limitedDepth;
+            if (depth < nearest)
+            {
+                nearest = depth;
+                obstacle = span.Obstacle;
+            }
         }
 
-        double nearestDistance = Math.Min(a, b);
-        double gap = Math.Max(nearestDistance, 0);
-        return gap;
+        return (obstacle is null ? double.PositiveInfinity : area / (band.Max - band.Min), obstacle);
+    }
+
+    private void Overlay(DepthSpan incoming)
+    {
+        _nextDepthSpans.Clear();
+        foreach (DepthSpan span in _depthSpans)
+        {
+            double start = Math.Max(span.Min, incoming.Min);
+            double end = Math.Min(span.Max, incoming.Max);
+            if (end <= start)
+            {
+                _nextDepthSpans.Add(span);
+                continue;
+            }
+
+            double from = span.At(start) - incoming.At(start);
+            double to = span.At(end) - incoming.At(end);
+            if (from <= 0 && to <= 0)
+            {
+                _nextDepthSpans.Add(span);
+                continue;
+            }
+
+            if (span.Min < start)
+            {
+                _nextDepthSpans.Add(span with { Max = start, End = span.At(start) });
+            }
+
+            if (double.IsPositiveInfinity(from) || from * to >= 0)
+            {
+                DepthSpan chosen = from + to >= 0 ? incoming : span;
+                _nextDepthSpans.Add(new(start, end, chosen.At(start), chosen.At(end), chosen.Obstacle));
+            }
+            else
+            {
+                double cross = start + (end - start) * from / (from - to);
+                DepthSpan first = from > 0 ? incoming : span;
+                DepthSpan last = to > 0 ? incoming : span;
+                _nextDepthSpans.Add(new(start, cross, first.At(start), first.At(cross), first.Obstacle));
+                _nextDepthSpans.Add(new(cross, end, last.At(cross), last.At(end), last.Obstacle));
+            }
+
+            if (span.Max > end)
+            {
+                _nextDepthSpans.Add(span with { Min = end, Start = span.At(end) });
+            }
+        }
+
+        (_depthSpans, _nextDepthSpans) = (_nextDepthSpans, _depthSpans);
     }
 }

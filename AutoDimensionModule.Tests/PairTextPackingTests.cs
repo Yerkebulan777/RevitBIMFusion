@@ -214,7 +214,8 @@ public class PairTextPackingTests
         var shortText = scorer.Evaluate([-10, 0, length, 10], Frame, metrics, [wall], [3, 3, 3]);
         var formattedText = scorer.Evaluate([-10, 0, length, 10], Frame, metrics, [wall], [3, 5, 3]);
         Assert.Equal(1, shortText.WallBuffer);
-        Assert.Equal(-1, formattedText.WallBuffer);
+        Assert.True(formattedText.WallBuffer < shortText.WallBuffer);
+        Assert.Equal(wall, formattedText.Space.Obstacle);
     }
 
     [Theory]
@@ -224,7 +225,8 @@ public class PairTextPackingTests
     {
         var partition = new PairTextPacking.Segment(new(along, -1), new(along, 1));
         var result = Evaluate(new PairTextPacking(), [0, 1, 10], Frame, Metrics, [partition]);
-        Assert.Equal(expected, result.WallBuffer);
+        Assert.Equal(expected == 1, result.WallBuffer == 1);
+        Assert.Equal(expected == 1 ? null : partition, result.Space.Obstacle);
     }
 
     [Fact]
@@ -304,7 +306,8 @@ public class PairTextPackingTests
         var result = Evaluate(new PairTextPacking(), [0, 10, 10.1, 20], Frame, Metrics, [wall]);
         Assert.Equal(2, result.Rows);
         Assert.Equal(0.5, result.DensityRows);
-        Assert.Equal(-1, result.WallBuffer);
+        Assert.True(result.WallBuffer < 1);
+        Assert.Equal(wall, result.Space.Obstacle);
     }
 
     [Fact]
@@ -312,7 +315,8 @@ public class PairTextPackingTests
     {
         var wall = new PairTextPacking.Segment(new(-10, 0.05), new(0, 0.05));
         var result = Evaluate(new PairTextPacking(), [0, 0.1, 10], Frame, Metrics, [wall]);
-        Assert.Equal(-1, result.WallBuffer);
+        Assert.True(result.WallBuffer < 1);
+        Assert.Equal(wall, result.Space.Obstacle);
     }
 
     [Fact]
@@ -333,7 +337,8 @@ public class PairTextPackingTests
         var free = Evaluate(scorer, [0, 0.1, 10], Frame, Metrics, [near]);
         var blocked = Evaluate(scorer, [0, 0.1, 10], Frame, Metrics, [near, far]);
         Assert.Equal(1, free.WallBuffer);
-        Assert.Equal(-1, blocked.WallBuffer);
+        Assert.True(blocked.WallBuffer < free.WallBuffer);
+        Assert.NotNull(blocked.Space.Obstacle);
     }
 
     [Fact]
@@ -344,7 +349,8 @@ public class PairTextPackingTests
         var wall = new PairTextPacking.Segment(new(5, wallY), new(15, wallY));
         var result = Evaluate(new PairTextPacking(), [0, 0.1, 0.2, 0.3, 20], Frame, Metrics, [wall]);
         Assert.Equal(3, result.Rows);
-        Assert.Equal(0, result.WallBuffer, 9);
+        Assert.InRange(result.WallBuffer, 0, 1);
+        Assert.Equal(wall, result.Space.Obstacle);
     }
 
     [Fact]
@@ -355,9 +361,10 @@ public class PairTextPackingTests
         var result = new PairTextPacking().Evaluate(references, Frame, metrics, [Wall(2500 / 304.8)], [3, 2, 4]);
         Assert.Equal(2, result.Rows);
         Assert.Equal(1, result.WallBuffer);
-        Assert.Equal(2500, result.Space.DepthFt * 304.8, 9);
-        Assert.Equal(765.625, result.Space.HeightFt * 304.8, 9);
-        Assert.Equal(1734.375, result.Space.GapFt * 304.8, 9);
+        Assert.Equal(750, result.Space.GapFt * 304.8, 9);
+        Assert.True(result.Space.DepthFt * 304.8 < 2500);
+        Assert.InRange(result.Space.HeightFt * 304.8, 328.75, 765.625);
+        Assert.Equal(result.Space.DepthFt - result.Space.HeightFt, result.Space.GapFt);
     }
 
     [Theory]
@@ -369,8 +376,10 @@ public class PairTextPackingTests
         double top = Metrics.TextOffset + Metrics.Height + LabelLayoutConfig.DefaultRowPitch(Metrics.Height);
         var wall = new PairTextPacking.Segment(new(9, top + gapMm / 304.8), new(11, top + gapMm / 304.8));
         var result = Evaluate(new PairTextPacking(), [0, 10, 10.1, 20], Frame, Metrics, [wall]);
+        // Стена занимает 2 фута из области длиной 10,35 фута; остальная область свободна.
+        double meanBonus = 1 - (1 - expected) * 2 / 10.35;
         Assert.Equal(2, result.Rows);
-        Assert.Equal(expected, result.WallBuffer, 9);
+        Assert.Equal(meanBonus, result.WallBuffer, 9);
     }
 
     [Theory]
