@@ -70,7 +70,7 @@ internal static class DimLineJournal
     {
         if (appearance.LineStyle is GraphicsStyle graphics && graphics.GraphicsStyleCategory is Category category)
         {
-            DimStyleToggle.Hide(view, category);
+            DimStyleToggle.SetShown(view, category, shown: false);
         }
     }
 

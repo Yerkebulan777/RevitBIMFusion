@@ -45,14 +45,11 @@ public static class DimStyleToggle
         => doc.Settings.Categories.get_Item(BuiltInCategory.OST_Dimensions);
 
     internal static void SetShown(View view, Category category, bool shown)
-        => TrySet(VisibilityOwner(view, category.Id), category.Id, hide: !shown);
-
-    internal static void Hide(View view, Category category)
     {
-        TrySet(view, category.Id, hide: true);
+        TrySet(view, category.Id, hide: !shown);
         if (view.Document.GetElement(view.ViewTemplateId) is View template)
         {
-            TrySet(template, category.Id, hide: true);
+            TrySet(template, category.Id, hide: !shown);
         }
     }
 
@@ -76,40 +73,6 @@ public static class DimStyleToggle
         foreach (Category sub in category.SubCategories)
         {
             SetShown(view, sub, shown);
-        }
-    }
-
-    private static View VisibilityOwner(View view, ElementId categoryId)
-    {
-        if (CanToggle(view, categoryId))
-        {
-            return view;
-        }
-
-        if (view.Document.GetElement(view.ViewTemplateId) is View template && CanToggle(template, categoryId))
-        {
-            return template;
-        }
-
-        return view;
-    }
-
-    private static bool CanToggle(View view, ElementId categoryId)
-    {
-        if (!view.CanCategoryBeHidden(categoryId))
-        {
-            return false;
-        }
-
-        try
-        {
-            _ = view.GetCategoryHidden(categoryId);
-            return true;
-        }
-        catch (Autodesk.Revit.Exceptions.InvalidOperationException)
-        {
-            // WHY: шаблон вида владеет категорией — чтение скрытия на этом виде недоступно.
-            return false;
         }
     }
 
