@@ -45,7 +45,7 @@ namespace AutoDimensionModule.Services
 
         internal Func<DimLine, PairTextPacking.Result>? PackingResult { get; init; }
 
-        internal PairTextPacking.Result Packing(DimLine line, PairTextPacking scorer, IReadOnlyList<PairTextPacking.Segment> boundary)
+        internal PairTextPacking.Result Packing(DimLine line, PairTextPacking scorer, IReadOnlyList<PairTextPacking.Segment> boundary, IReadOnlyList<PairTextPacking.Segment> dimensionLines)
         {
             if (PackingResult is not null)
             {
@@ -63,10 +63,10 @@ namespace AutoDimensionModule.Services
                 line.PerpOffset);
             var metrics = new LabelMetrics(0.1, 0.3) { TextOffset = 0.03 };
             int[] characters = Enumerable.Repeat(3, line.ReferenceAlongFt.Count - 1).ToArray();
-            PairTextPacking.Result packing = scorer.Evaluate(line.ReferenceAlongFt, frame, metrics, [], characters);
+            PairTextPacking.Result packing = scorer.Evaluate(line.ReferenceAlongFt, frame, metrics, [.. boundary, .. dimensionLines], characters);
             return packing.Rows == 0
                 ? new(0, 1, 1)
-                : packing with { WallBuffer = scorer.WallBuffer(frame, metrics, boundary, packing.Rows) };
+                : packing;
         }
     }
 

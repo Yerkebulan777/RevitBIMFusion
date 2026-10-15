@@ -111,6 +111,16 @@ public class PairPackingMergeTests
         Assert.Contains(DimLineJournal.Lines, text => text.Contains(" f1 v1)"));
     }
 
+    [Fact]
+    public void NearbyLiveDimLineLimitsTextBufferOfAnotherPair()
+    {
+        DimLine other = Line(3, 0, 2000) with { PerpOffset = UnitManager.MmToFoot(200) };
+        DimLineJournal.Lines.Clear();
+        List<DimLine> merged = RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000, 2000), other], Context(new DimensionReferenceCounter()));
+        Assert.Single(merged);
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("#2 pair-score") && text.Contains("f-1")
+            && text.Contains("depth 200") && text.Contains("dimline #3"));
+    }
     private static DimLineContext Context(DimensionReferenceCounter references) => new(new View(), references, [], [], new TraceIds());
 
     private static DimLine Line(int id, double from, double to)

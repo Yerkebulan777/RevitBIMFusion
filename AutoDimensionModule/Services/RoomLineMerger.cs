@@ -75,6 +75,7 @@ internal static class RoomLineMerger
         var misses = new List<string>();
         var lonely = new List<string>();
         var packing = new PairTextPacking();
+        var dimensionLines = new List<PairTextPacking.Segment>();
         while (queue.Count > 0)
         {
             int head = queue.Dequeue();
@@ -93,8 +94,14 @@ internal static class RoomLineMerger
                 misses.Clear();
                 foreach (int candidate in near)
                 {
+                    Join attempt = pair(lines[head], lines[candidate], shift);
+                    if (attempt.Line is not null)
+                    {
+                        CollectDimLineBoundary(lines, alive, head, candidate, dimensionLines);
+                    }
+
                     (Join join, DimPairScore pairScore) = Evaluate(
-                        pair(lines[head], lines[candidate], shift), lines[head], lines[candidate], context, faceUsage, packing);
+                        attempt, lines[head], lines[candidate], context, faceUsage, packing, dimensionLines);
                     if (join.Line is DimLine joined)
                     {
                         options.Add(new JoinOption(candidate, joined, join.Kind, 0, pairScore, join.Oppose));
@@ -167,7 +174,8 @@ internal static class RoomLineMerger
         DimLine right,
         DimLineContext context,
         FaceUsage faceUsage,
-        PairTextPacking packing)
+        PairTextPacking packing,
+        IReadOnlyList<PairTextPacking.Segment> dimensionLines)
     {
         join = Measure(join, context);
         if (join.Line is not DimLine joined)
@@ -177,7 +185,7 @@ internal static class RoomLineMerger
 
         IReadOnlyList<PlanWallAxes.Axis> walls = context.GapWalls;
         // Свой ящик стены давал ложный f = 0; жёсткие стеновые правила уже проверили полные стены.
-        PairTextPacking.Result text = context.References.Packing(joined, packing, PackingBoundary(walls, joined.BoundaryRawIds));
+        PairTextPacking.Result text = context.References.Packing(joined, packing, PackingBoundary(walls, joined.BoundaryRawIds), dimensionLines);
         DimPairScore pairScore = PairScore(left, right) with
         {
             DensityRows = text.DensityRows,
@@ -197,9 +205,43 @@ internal static class RoomLineMerger
         }
 
         return ScoreMiss(joined.Score!.Value, pairScore, DimensionThresholds.MergeMinScore) is string why
-            ? (Join.Miss(why), default)
+            ? (Join.Miss(why + " " + PackingText(text)), default)
             : (join, pairScore);
     }
+
+    private static void CollectDimLineBoundary(IReadOnlyList<DimLine> lines, IReadOnlyList<bool> alive, int left, int right, List<PairTextPacking.Segment> boundary)
+    {
+        boundary.Clear();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (!alive[i] || i == left || i == right)
+            {
+                continue;
+            }
+
+            DimLine line = lines[i];
+            XYZ start = RoomLineCornerJoin.PointAt(line.Span, line.AlongMin);
+            XYZ end = RoomLineCornerJoin.PointAt(line.Span, line.AlongMax);
+            boundary.Add(new(new(start.X, start.Y), new(end.X, end.Y), line.TraceId));
+        }
+    }
+
+    private static string PackingText(PairTextPacking.Result text)
+    {
+        PairTextPacking.BufferSpace space = text.Space;
+        string obstacle = space.Obstacle is PairTextPacking.Segment segment
+            ? (segment.DimLineId == 0 ? "boundary " : "dimline #" + segment.DimLineId + " ")
+                + PackingPoint(segment.Start) + ".." + PackingPoint(segment.End)
+            : "none";
+        return "packing rows " + text.Rows + " depth " + PackingDistance(space.DepthFt)
+            + " height " + PackingDistance(space.HeightFt) + " gap " + PackingDistance(space.GapFt) + " " + obstacle;
+    }
+
+    private static string PackingPoint(TextLayout.LabelPoint point)
+        => PackingDistance(point.X) + "," + PackingDistance(point.Y);
+
+    private static string PackingDistance(double feet)
+        => double.IsPositiveInfinity(feet) ? "max" : UnitManager.FootToWholeMm(feet).ToString(CultureInfo.InvariantCulture);
 
     internal static IEnumerable<DimLine> QueueOrder(IEnumerable<DimLine> scored)
         => scored

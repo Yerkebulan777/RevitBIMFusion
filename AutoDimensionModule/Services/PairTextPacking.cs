@@ -6,32 +6,40 @@ namespace AutoDimensionModule.Services;
 
 internal sealed class PairTextPacking
 {
-    internal readonly record struct Segment(LabelPoint Start, LabelPoint End);
+    internal readonly record struct Segment(LabelPoint Start, LabelPoint End, int DimLineId = 0);
     internal readonly record struct Frame(LabelPoint Along, LabelPoint Normal, double Offset);
-    internal readonly record struct Result(int Rows, double DensityRows, double WallBuffer);
+    internal readonly record struct BufferSpace(double DepthFt, double HeightFt, Segment? Obstacle)
+    {
+        internal double GapFt => DepthFt - HeightFt;
+    }
+
+    internal readonly record struct Result(int Rows, double DensityRows, double WallBuffer)
+    {
+        internal BufferSpace Space { get; init; }
+    }
 
     internal const double Tolerance = LabelLayoutConfig.GeometryTolerance;
     private const int PenaltyRows = 4;
     private readonly double[] _rowEnds = new double[LabelLayoutConfig.MaxRows];
     private double[] _starts = [];
     private double[] _ends = [];
-    private double[] _stripStarts = [];
-    private double[] _stripEnds = [];
+    private int[] _firstRows = [];
+    private int[] _packedRows = [];
+    private int[] _edgeSteps = [];
     private int _textCount;
-    private int _stripCount;
     private double _halfPitch;
+    private BufferSpace _space;
 
     internal Result Evaluate(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<Segment> boundary, IReadOnlyList<int> textCharacters)
     {
         Result packing = Pack(sortedReferences, frame, metrics, textCharacters);
         double wallBuffer = WallBuffer(frame, metrics, boundary, packing.Rows);
-        return packing with { WallBuffer = wallBuffer };
+        return packing with { WallBuffer = wallBuffer, Space = _space };
     }
 
     private Result Pack(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<int> textCharacters)
     {
         _textCount = 0;
-        _stripCount = 0;
         if (frame.Along.Length < Tolerance || frame.Normal.Length < Tolerance)
         {
             return default;
@@ -44,7 +52,6 @@ internal sealed class PairTextPacking
             return default;
         }
 
-        BuildStrips();
         // 1 ряд — 1, 3 ряда — 0 (линейно), ≥ 4 рядов — штраф -1.
         double density = rows < PenaltyRows ? 1 - (rows - 1) / (double)(PenaltyRows - 2) : -1;
         return new Result(rows, density, 0);
@@ -52,37 +59,64 @@ internal sealed class PairTextPacking
 
     internal double WallBuffer(Frame frame, LabelMetrics metrics, IReadOnlyList<Segment> boundary, int rows)
     {
+        _space = default;
         if (_textCount == 0 || rows == 0)
         {
             return 0;
         }
 
-        if (boundary.Count == 0)
-        {
-            return 1;
-        }
-
-        int cappedRows = Math.Min(rows, LabelLayoutConfig.MaxRows);
         double rowPitch = LabelLayoutConfig.DefaultRowPitch(metrics.Height);
-        double height = metrics.TextOffset + cappedRows * rowPitch;
         double minGap = UnitManager.MmToFoot(DimensionThresholds.PairWallBufferMinMm);
         double maxGap = UnitManager.MmToFoot(DimensionThresholds.PairWallBufferMaxMm);
-        double limit = height + Math.Max(minGap, maxGap);
-        double clearance = double.PositiveInfinity;
-        for (int i = 0; i < boundary.Count; i++)
+        double gap = double.PositiveInfinity;
+        double alongPitch = LabelLayoutConfig.DefaultAlongPitch(metrics.Height);
+        for (int k = 0; k < _textCount; k++)
         {
-            for (int k = 0; k < _stripCount; k++)
+            double height = metrics.TextOffset - metrics.BottomOffset + metrics.Height + _packedRows[k] * rowPitch;
+            double limit = height + Math.Max(minGap, maxGap);
+            int firstStep = Math.Abs(_edgeSteps[k]);
+            int lastStep = firstStep == 0 ? 0 : LabelLayoutConfig.MaxAlongSteps;
+            double firstShift = LabelLayoutConfig.AlongOffset(firstStep, metrics.Height, alongPitch);
+            double best = double.NegativeInfinity;
+            Segment? bestObstacle = null;
+            for (int step = firstStep; step <= lastStep; step++)
             {
-                double current = Clearance(boundary[i], frame, limit, k);
-                clearance = Math.Min(clearance, current);
-                if (clearance <= Tolerance)
+                double shift = LabelLayoutConfig.AlongOffset(step, metrics.Height, alongPitch);
+                double delta = Math.Sign(_edgeSteps[k]) * (shift - firstShift);
+                double start = _starts[k] + _halfPitch + delta;
+                double end = _ends[k] - _halfPitch + delta;
+                double current = double.PositiveInfinity;
+                Segment? obstacle = null;
+                for (int i = 0; i < boundary.Count; i++)
                 {
-                    return -1;
+                    double depth = Clearance(boundary[i], frame, start, end);
+                    if (depth < current)
+                    {
+                        current = depth;
+                        obstacle = boundary[i];
+                    }
                 }
+
+                if (current > best)
+                {
+                    best = current;
+                    bestObstacle = obstacle;
+                }
+
+                if (best >= limit)
+                {
+                    break;
+                }
+            }
+
+            double textGap = best - height;
+            if (k == 0 || textGap < gap)
+            {
+                gap = textGap;
+                _space = new BufferSpace(best, height, bestObstacle);
             }
         }
 
-        double gap = clearance - height;
         if (gap <= minGap)
         {
             return -1;
@@ -102,12 +136,12 @@ internal sealed class PairTextPacking
             int size = Math.Max(capacity, doubledSize);
             _starts = new double[size];
             _ends = new double[size];
-            _stripStarts = new double[size];
-            _stripEnds = new double[size];
+            _firstRows = new int[size];
+            _packedRows = new int[size];
+            _edgeSteps = new int[size];
         }
 
         _textCount = 0;
-        _stripCount = 0;
         _halfPitch = LabelLayoutConfig.DefaultAlongPitch(metrics.Height) / 2;
         if (references.Count == 0)
         {
@@ -127,80 +161,83 @@ internal sealed class PairTextPacking
             double width = LabelLayoutConfig.ReferenceWidth(metrics.Width, text, metrics.SidePad);
             double halfWidth = width / 2 + _halfPitch;
             double center = (left + right) / 2;
+            bool shortText = right - left < width;
+            int edgeStep = 0;
+            if (shortText && (_textCount == 0 || right >= references[^1] - Tolerance))
+            {
+                double endGap = metrics.Height * LabelLayoutConfig.SegmentEndGapHeightFactor;
+                double needed = (right - left + width) / 2 + endGap;
+                double alongPitch = LabelLayoutConfig.DefaultAlongPitch(metrics.Height);
+                for (int step = 1; step <= LabelLayoutConfig.MaxAlongSteps; step++)
+                {
+                    double shift = LabelLayoutConfig.AlongOffset(step, metrics.Height, alongPitch);
+                    if (shift + Tolerance >= needed)
+                    {
+                        int sign = _textCount == 0 ? -1 : 1;
+                        center += sign * shift;
+                        edgeStep = sign * step;
+                        break;
+                    }
+                }
+            }
+
             double start = center - halfWidth;
             double end = center + halfWidth;
-            InsertInterval(start, end);
+            InsertInterval(start, end, shortText && edgeStep == 0 ? 1 : 0, edgeStep);
             left = right;
         }
     }
 
-    private void InsertInterval(double start, double end)
+    private void InsertInterval(double start, double end, int firstRow, int edgeStep)
     {
         int position = _textCount;
         while (position > 0 && _starts[position - 1] > start)
         {
             _starts[position] = _starts[position - 1];
             _ends[position] = _ends[position - 1];
+            _firstRows[position] = _firstRows[position - 1];
+            _edgeSteps[position] = _edgeSteps[position - 1];
             position--;
         }
 
         _starts[position] = start;
         _ends[position] = end;
+        _firstRows[position] = firstRow;
+        _edgeSteps[position] = edgeStep;
         _textCount++;
-    }
-
-    private void BuildStrips()
-    {
-        for (int i = 0; i < _textCount; i++)
-        {
-            double start = _starts[i] + _halfPitch;
-            double end = _ends[i] - _halfPitch;
-            if (_stripCount > 0 && start <= _stripEnds[_stripCount - 1] + Tolerance)
-            {
-                _stripEnds[_stripCount - 1] = Math.Max(_stripEnds[_stripCount - 1], end);
-                continue;
-            }
-
-            _stripStarts[_stripCount] = start;
-            _stripEnds[_stripCount] = end;
-            _stripCount++;
-        }
     }
 
     private int PackRows()
     {
+        for (int row = 0; row < _rowEnds.Length; row++)
+        {
+            _rowEnds[row] = double.NegativeInfinity;
+        }
+
         int rows = 0;
         for (int i = 0; i < _textCount; i++)
         {
-            int row = 0;
-            while (row < rows && _rowEnds[row] > _starts[i] + Tolerance)
+            int row = _firstRows[i];
+            while (row < _rowEnds.Length && _rowEnds[row] > _starts[i] + Tolerance)
             {
                 row++;
             }
 
-            if (row == rows)
+            _packedRows[i] = Math.Min(row, _rowEnds.Length - 1);
+            rows = Math.Max(rows, row + 1);
+            if (row < _rowEnds.Length)
             {
-                if (rows == _rowEnds.Length)
-                {
-                    int overflowRows = rows + 1;
-                    return overflowRows;
-                }
-
-                rows++;
+                _rowEnds[row] = _ends[i];
             }
-
-            _rowEnds[row] = _ends[i];
         }
 
         return rows;
     }
 
-    private double Clearance(Segment segment, Frame frame, double limit, int strip)
+    private static double Clearance(Segment segment, Frame frame, double min, double max)
     {
         double u1 = segment.Start.Dot(frame.Along);
         double u2 = segment.End.Dot(frame.Along);
-        double min = _stripStarts[strip];
-        double max = _stripEnds[strip];
         if (Math.Max(u1, u2) < min || Math.Min(u1, u2) > max)
         {
             return double.PositiveInfinity;
@@ -235,7 +272,6 @@ internal sealed class PairTextPacking
 
         double nearestDistance = Math.Min(a, b);
         double gap = Math.Max(nearestDistance, 0);
-        double clearance = gap <= limit ? gap : double.PositiveInfinity;
-        return clearance;
+        return gap;
     }
 }

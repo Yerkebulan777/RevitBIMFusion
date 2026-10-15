@@ -11,6 +11,7 @@ namespace AutoDimensionModule.Services;
 internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.GeometryCache cache, PlanHostSnapshot hosts, PlanViewRun run)
 {
     private readonly Dictionary<ElementId, PairTextPacking.Segment[]> _roomBoundaries = [];
+    private readonly List<PairTextPacking.Segment> _packingBoundary = [];
     private readonly Dictionary<(ElementId Type, double Length), int> _formattedCharacters = [];
     private LabelMetrics? _horizontalMetrics;
     private LabelMetrics? _verticalMetrics;
@@ -70,7 +71,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         _roomBoundaries[room] = [.. boundary];
     }
 
-    internal PairTextPacking.Result Packing(DimLine line, PairTextPacking scorer, IReadOnlyList<PairTextPacking.Segment> fallback)
+    internal PairTextPacking.Result Packing(DimLine line, PairTextPacking scorer, IReadOnlyList<PairTextPacking.Segment> fallback, IReadOnlyList<PairTextPacking.Segment> dimensionLines)
     {
         if (line.ReferenceAlongFt.Count < 2)
         {
@@ -86,14 +87,9 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         var normal = new LabelPoint(line.ShiftNormal.X, line.ShiftNormal.Y);
         var frame = new PairTextPacking.Frame(along, normal, line.PerpOffset);
         PrepareCharacters(line.ReferenceAlongFt, type);
-        // Ряды общие для всех помещений; их границы проверяются ниже.
-        PairTextPacking.Result packing = scorer.Evaluate(line.ReferenceAlongFt, frame, metrics, [], _textCharacters);
-        if (packing.Rows == 0)
-        {
-            return default;
-        }
-
-        double? buffer = null;
+        // Одно место выноса должно подходить всем помещениям одновременно.
+        _packingBoundary.Clear();
+        bool hasBoundary = false;
         foreach (RoomRef room in line.Rooms)
         {
             if (!_roomBoundaries.TryGetValue(room.Id, out PairTextPacking.Segment[]? boundary))
@@ -101,12 +97,17 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
                 continue;
             }
 
-            double current = scorer.WallBuffer(frame, metrics, boundary, packing.Rows);
-            buffer = Math.Min(buffer ?? 1, current);
+            hasBoundary = true;
+            _packingBoundary.AddRange(boundary);
         }
 
-        double wallBuffer = buffer ?? scorer.WallBuffer(frame, metrics, fallback, packing.Rows);
-        return packing with { WallBuffer = wallBuffer };
+        if (!hasBoundary)
+        {
+            _packingBoundary.AddRange(fallback);
+        }
+
+        _packingBoundary.AddRange(dimensionLines);
+        return scorer.Evaluate(line.ReferenceAlongFt, frame, metrics, _packingBoundary, _textCharacters);
     }
 
     private LabelMetrics PackingMetrics(DimensionType type)

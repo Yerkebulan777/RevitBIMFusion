@@ -112,7 +112,8 @@ public sealed class CombinedMergeTests
     public void SameAxisNeighbourWinsWhenAbsoluteProximityIsEqual()
     {
         DimLineJournal.Lines.Clear();
-        RoomLineMerger.Merge([Line(1, 0, 4000), Line(2, 0, 4000, 100), Line(3, 0, 4000)], Context());
+        var equalPacking = new DimensionReferenceCounter { PackingResult = _ => new(1, 1, 1) };
+        RoomLineMerger.Merge([Line(1, 0, 4000), Line(2, 0, 4000, 100), Line(3, 0, 4000)], Context(equalPacking));
         Assert.Contains("#1+#3", DimLineJournal.Lines.First(text => text.Contains("→")));
     }
 
