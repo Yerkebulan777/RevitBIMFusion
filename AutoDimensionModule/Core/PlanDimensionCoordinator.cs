@@ -247,8 +247,10 @@ public static class PlanDimensionCoordinator
                 DimensionSettingsCatalog.Title(DimStep.DupRef),
                 () => ApplyDuplicateLineFilter(view, roomLines, perimeterLines, geometry, hosts, run, prepared));
         }
+        LogLinesFingerprint(roomLines, perimeterLines);
         // Скоринг считал тела последним: сброс до транзакций, свежие хендлы — по запросу.
         hosts.DropSolids();
+        DimLineJournal.Snap(DimLineStyles.Text, roomLines, perimeterLines);
         if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
             {
                 DimLineJournal.Draw(doc, view, roomLines, traceIds, run);
@@ -321,6 +323,14 @@ public static class PlanDimensionCoordinator
         const string failure = "Не удалось зафиксировать транзакцию размеров.";
         // Сбой записи текста уже записан в Apply; повторную Error не создаём.
         return layoutResult.AbortTransaction ? new DimensionResult(false, failure) : Failure(failure);
+    }
+
+    // Информационная строка (не Debug): прогоны с разной отладкой и видимостью должны давать один отпечаток.
+    // Разный отпечаток при тех же настройках алгоритма — недетерминизм конвейера линий, не слоя отладки.
+    private static void LogLinesFingerprint(IReadOnlyList<DimLine> rooms, IReadOnlyList<DimLine> perimeter)
+    {
+        uint hash = DimLineLogText.Fingerprint(rooms.Concat(perimeter));
+        _logger.LogInformation("Линии после отбора: помещения {Rooms}, периметр {Perimeter}, отпечаток {Hash:X8}.", rooms.Count, perimeter.Count, hash);
     }
 
     private static DimensionResult Failure(string message, Exception? exception = null)

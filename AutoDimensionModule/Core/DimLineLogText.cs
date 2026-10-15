@@ -79,6 +79,23 @@ internal static class DimLineLogText
         => own ? "segment" : adopted is { Length: > 0 } why ? why : "?";
 
     // Набор Id линии для снимков этапов: свои — segment, принятые — с причиной.
+    // FNV-1a 32 бит по TraceId и позам, отсортированным: одинаковые линии дают один отпечаток независимо от порядка.
+    internal static uint Fingerprint(IEnumerable<DimLine> lines)
+    {
+        const uint offsetBasis = 2166136261;
+        const uint prime = 16777619;
+        string text = string.Join("\n", lines
+            .Select(static line => line.TraceId + " " + Pose(line.Direction, line.ShiftNormal, line.AlongMin, line.AlongMax, line.PerpOffset))
+            .OrderBy(static pose => pose, StringComparer.Ordinal));
+        uint hash = offsetBasis;
+        foreach (char c in text)
+        {
+            hash = (hash ^ c) * prime;
+        }
+
+        return hash;
+    }
+
     internal static string Ids(DimLine line)
     {
         HashSet<long> own = OwnIds(line);

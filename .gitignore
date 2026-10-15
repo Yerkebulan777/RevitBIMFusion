@@ -25,6 +25,9 @@ UpgradeLog*.htm
 .claude/*
 !.claude/settings.json
 !.claude/hooks/
+!.claude/commands/
+.claude/commands/*
+!.claude/commands/rebuild-revit2023.md
 .omo/
 .superpowers/
 .worktrees/

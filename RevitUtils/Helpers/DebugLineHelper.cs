@@ -31,7 +31,7 @@ public static class DebugLineHelper
 
         ICollection<ElementId> stale;
         // WHY: сборщик вида не возвращает скрытую подкатегорию, и прошлый прогон остаётся под новым.
-        using (FilteredElementCollector collector = new FilteredElementCollector(doc).OwnedByView(view.Id))
+        using (FilteredElementCollector collector = doc.CollectOwnedByView(view))
         {
             stale =
             [

@@ -212,6 +212,11 @@ public static class ViewHelper
         return collected;
     }
 
+    /// <summary>Элементы, принадлежащие виду, независимо от видимости: сборщик вида (<c>CollectElements(view.Id)</c>)
+    /// не возвращает скрытые категории и подкатегории. Для очистки следов прошлого прогона.</summary>
+    public static FilteredElementCollector CollectOwnedByView(this Document doc, View view)
+        => new FilteredElementCollector(doc).OwnedByView(view.Id);
+
     /// <summary>Элементы вида по категориям (не типы). Без изменения crop/template.</summary>
     public static IList<Element> CollectInView(View view, ICollection<BuiltInCategory> categories)
     {

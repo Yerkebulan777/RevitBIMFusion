@@ -3,6 +3,7 @@ using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
 using GeometryUtils;
 using Nice3point.Revit.Extensions;
+using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
@@ -13,11 +14,7 @@ internal static class ExistingLinearDimensionPolicy
         var keptOutlines = new List<TextOutline>();
         var deleteIds = new List<ElementId>();
         var metrics = new Dictionary<ElementId, LabelMetrics>();
-        using FilteredElementCollector collector = view.Document.CollectElements(view.Id);
-        foreach (Dimension dimension in collector
-                     .OfClass(typeof(Dimension))
-                     .Cast<Dimension>()
-                     .Where(dimension => dimension.DimensionType.StyleType == DimensionStyleType.Linear))
+        foreach (Dimension dimension in LinearDimensions(view))
         {
             if (TryReadLocked(dimension) || HasMoreGridReferences(dimension))
             {
@@ -30,6 +27,30 @@ internal static class ExistingLinearDimensionPolicy
 
         _ = view.Document.Delete(deleteIds);
         return keptOutlines;
+    }
+
+    // WHY: сборщик вида не возвращает скрытую категорию «Размеры», и размеры прошлого прогона остались бы под новыми.
+    // На зависимом виде размеры основного вида тоже видны, их прежний сборщик возвращал.
+    private static List<Dimension> LinearDimensions(View view)
+    {
+        Document doc = view.Document;
+        List<View> owners = [view];
+        if (view.GetPrimaryViewId() is { } primaryId && primaryId != ElementId.InvalidElementId && doc.GetElement(primaryId) is View primary)
+        {
+            owners.Add(primary);
+        }
+
+        var dimensions = new List<Dimension>();
+        foreach (View owner in owners)
+        {
+            using FilteredElementCollector collector = doc.CollectOwnedByView(owner);
+            dimensions.AddRange(collector
+                .OfClass(typeof(Dimension))
+                .Cast<Dimension>()
+                .Where(static dimension => dimension.DimensionType.StyleType == DimensionStyleType.Linear));
+        }
+
+        return dimensions;
     }
 
     private static void CollectOutlines(Dimension dimension, int viewScale, double cutZ, Dictionary<ElementId, LabelMetrics> metrics, List<TextOutline> outlines)

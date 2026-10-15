@@ -2,7 +2,7 @@
 
 > Алгоритм — [`AutoDimension.md`](../Docs/AutoDimension.md) · [Perimeter](../Docs/AutoDimension-Perimeter.md) · [Rooms](../Docs/AutoDimension-Rooms.md) · [TextLayout](../Docs/AutoDimension-TextLayout.md) · [Analysis](../Docs/AutoDimension-Analysis.md). Геометрия — [`GeometryUtils`](../GeometryUtils/AGENTS.md). Хелперы Revit, которые зовёт модуль, правятся вместе с ним ([frozen zone](../RevitUtils/AGENTS.md#frozen-zone)).
 
-Лента **AUTODIM** (pulldown, как EXPORT): **Run** — весь прогон; **Settings** — `DimensionSettingsWindow` ([настройки](../Docs/AutoDimension.md#настройки-алгоритма-settings)). Лог — `Logs/DIM/{RevitFileName} DIM.log`.
+Лента **AUTODIM** (pulldown, как EXPORT): **Run** — весь прогон; **Settings** — `DimensionSettingsWindow` ([настройки](../Docs/AutoDimension.md#настройки-алгоритма-settings)). Лог — `Logs/DIM/{RevitFileName} DIM.log`: `%USERPROFILE%\Documents\RevitBIMFusion\Logs\DIM\`. Почему не склеились — grep ElementId, строка `stay … | причина`.
 
 **Отладка и видимость.** Каждый этап `01`…`13` имеет свою галочку отладки (по умолчанию выключена): линии и журнал этапа независимо от видимости. Без отладки видимость этапа выключена и заблокирована; отладка разрешает видимость, но не включает её. У `03` только журнал: видимость всегда выключена и заблокирована. `14` без слоя. Галочка «Помещения» заблокирована, пока не включена отладка хотя бы одного этапа. Правка ленты, `DimStyleToggle`, `DimLineJournal.HideStage` сохраняет [правила видимости](../Docs/AutoDimension.md#видимость-слоёв).
 
