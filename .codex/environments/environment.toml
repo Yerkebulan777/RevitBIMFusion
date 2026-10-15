@@ -1,0 +1,11 @@
+version = 1
+name = "RevitBIMFusion"
+
+[setup]
+script = ""
+
+[[actions]]
+name = "rebuild-revit2023"
+icon = "run"
+command = "powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"& (Join-Path (git rev-parse --show-toplevel) 'scripts/rebuild-revit2023.ps1')\""
+platform = "win32"

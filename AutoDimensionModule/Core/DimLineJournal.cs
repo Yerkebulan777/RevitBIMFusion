@@ -235,6 +235,40 @@ internal static class DimLineJournal
                 }
             }
         }
+
+        _batches.Clear();
+    }
+
+    internal static void DrawReferences(ViewPlan view, IReadOnlyList<DimLine> lines, PlanViewRun run)
+    {
+        if (!LogManager.IsEnabled(LogLevel.Debug) || !IsDebugEnabled(DimStep.Dimensions) || lines.Count == 0)
+        {
+            return;
+        }
+
+        DebugLineHelper.PlanDebugLineAppearance appearance = StageAppearance(view, DimLineStyles.References);
+        foreach (DimLine line in lines)
+        {
+            using Line? geometry = run.ToLine(line);
+            if (geometry is null)
+            {
+                continue;
+            }
+
+            using OverrideGraphicSettings paint = Paint(line.Weight);
+            ElementId? id = DebugLineHelper.TryDraw(view.Document, view, geometry, paint, appearance.LineStyle);
+            DrawDirectionMark(view.Document, view, geometry, line, paint, appearance.LineStyle);
+            if (id is not null)
+            {
+                long raw = ElementIdHelper.GetRaw(id);
+                Drawn(DimLineStyles.References)[line.TraceId] = raw;
+                _lastDetail[line.TraceId] = raw;
+            }
+
+            Note(DimLineStyles.References, Format(line, "Отбор общих граней", string.Empty));
+        }
+
+        HideStage(view, appearance);
     }
 
     // Одна запись на секцию, заголовок «## <этап> (<строк>)»: grep по имени этапа находит его. Порядок — по слоям, «Размеры» последними.

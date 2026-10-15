@@ -1,4 +1,5 @@
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -22,7 +23,7 @@ public class ReferenceLedgerTests
     }
 
     [Fact]
-    public void EndFaceOfOtherChainGoesToItEvenIfItIsDenser()
+    public void EndFaceGoesToChainWhereItIsInternal()
     {
         // sparse: торцы 0 и 4000, проём 1000…2000 внутри. dense: торец 1000, внутри 2000.
         ChainFact sparse = Horizontal(0, -500, Cross(0, -3000, -100, 1), Jamb(1000), Jamb(2000), Cross(4000, -3000, -100, 2));
@@ -30,8 +31,8 @@ public class ReferenceLedgerTests
 
         LedgerOwner?[][] owners = ReferenceLedger.Assign([sparse, dense]);
 
-        Assert.Equal([null, new LedgerOwner(1, 0), null, null], owners[0]);
-        Assert.Equal([null, new LedgerOwner(0, 2), null], owners[1]);
+        Assert.All(owners[0], static owner => Assert.Null(owner));
+        Assert.Equal([new LedgerOwner(0, 1), new LedgerOwner(0, 2), null], owners[1]);
     }
 
     [Fact]
@@ -48,7 +49,7 @@ public class ReferenceLedgerTests
     [Fact]
     public void PerimeterKeepsFacadeOpeningEvenWhenDenser()
     {
-        ChainFact perimeter = Horizontal(0, -1500, Cross(0, -3000, -100, 1), Jamb(200), Jamb(400), Cross(625, -3000, -100, 2)) with { IsPerimeter = true };
+        ChainFact perimeter = Horizontal(0, -1500, Cross(0, -3000, -100, 1), Jamb(200), Jamb(400), Cross(625, -3000, -100, 2)) with { IsPerimeter = true, RoomCount = 0, Weight = BoundaryWeight.Insulation };
         ChainFact room = Horizontal(1, 500, Cross(-1000, 100, 3000, 3), Jamb(200), Jamb(400), Cross(3000, 100, 3000, 4));
 
         LedgerOwner?[][] owners = ReferenceLedger.Assign([perimeter, room]);
@@ -119,7 +120,7 @@ public class ReferenceLedgerTests
     public void PlacementKeepsPerimeterThenHorizontalThenVerticalEvenWhenPerimeterGives()
     {
         ChainFact room = Horizontal(0, -500, Cross(0, -3000, -100, 1), Jamb(1000), Jamb(2000), Cross(4000, -3000, -100, 2));
-        ChainFact perimeter = Horizontal(1, 500, Jamb(1000), Jamb(2000), Cross(2300, 100, 3000, 3)) with { IsPerimeter = true };
+        ChainFact perimeter = Horizontal(1, 500, Jamb(1000), Jamb(2000), Cross(2300, 100, 3000, 3)) with { IsPerimeter = true, RoomCount = 0, Weight = BoundaryWeight.Insulation };
         ChainFact vertical = Horizontal(2, 10000, Jamb(0), Jamb(5000)) with { Dx = 0, Dy = 1 };
         var placement = new ReferenceLedger.Placement([room, perimeter, vertical]);
 

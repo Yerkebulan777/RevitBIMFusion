@@ -1,0 +1,197 @@
+using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
+using Xunit;
+
+namespace AutoDimensionModule.Tests;
+
+public class ReferenceLedgerRulesTests
+{
+    [Theory]
+    [InlineData(3000, true)]
+    [InlineData(3001, false)]
+    public void NeighbourLimitIncludesThreeMetres(double gap, bool gives)
+    {
+        ChainFact dense = Chain(0, 0, 1000, 2, BoundaryWeight.Brickwork, 0, 1000, 2000, 4000);
+        ChainFact sparse = Chain(1, gap, 10, 2, BoundaryWeight.Brickwork, -500, 1000, 2000, 4500);
+
+        LedgerOwner?[][] owners = ReferenceLedger.Assign([dense, sparse]);
+
+        Assert.Equal(gives, owners[0][1] is not null);
+        Assert.Null(owners[1][1]);
+    }
+
+    [Fact]
+    public void HigherWeightPriorityWinsEvenWithDenserText()
+    {
+        ChainFact insulation = Chain(0, -500, 10000, 1, BoundaryWeight.Insulation, 0, 1000, 2000, 4000);
+        ChainFact brick = Chain(1, 500, 10, 1, BoundaryWeight.Brickwork, -500, 1000, 2000, 4500);
+
+        LedgerOwner?[][] owners = ReferenceLedger.Assign([insulation, brick]);
+
+        Assert.Null(owners[0][1]);
+        Assert.Equal(new LedgerOwner(0, 1), owners[1][1]);
+    }
+
+    [Fact]
+    public void InternalFaceWinsOverEndpointEvenWithLowerWeightPriority()
+    {
+        ChainFact end = Chain(0, -500, 10, 1, BoundaryWeight.RoomHole, 1000, 2000);
+        ChainFact inner = Chain(1, 500, 10000, 1, BoundaryWeight.Auxiliary, 0, 1000, 2000, 4000);
+
+        LedgerOwner?[][] owners = ReferenceLedger.Assign([end, inner]);
+
+        Assert.Equal([new LedgerOwner(1, 1), new LedgerOwner(1, 2)], owners[0]);
+        Assert.All(owners[1], static owner => Assert.Null(owner));
+    }
+
+    [Theory]
+    [InlineData(0, 1, 1, true)]
+    [InlineData(1, 2, 1, true)]
+    [InlineData(2, 1, 1, false)]
+    [InlineData(1, 1, 1, false)]
+    [InlineData(0, 1, 3, false)]
+    [InlineData(1, 2, 3, false)]
+    public void PerimeterProtectionRequiresInsulationAndFewerRooms(int rooms, int otherRooms, int weightValue, bool protectedLine)
+    {
+        var weight = (BoundaryWeight)weightValue;
+        ChainFact dense = Chain(0, -500, 10000, rooms, weight, 1000, 2000);
+        ChainFact sparse = Chain(1, 500, 10, otherRooms, weight, 0, 1000, 2000, 4000);
+
+        LedgerOwner?[][] owners = ReferenceLedger.Assign([dense, sparse]);
+
+        Assert.Equal(protectedLine, owners[0][0] is null);
+        Assert.Equal(protectedLine, owners[1][1] is not null);
+    }
+
+    [Fact]
+    public void SameEndpointOnBothChainsStaysOnBoth()
+    {
+        ChainFact first = Chain(0, -500, 10000, 1, BoundaryWeight.Brickwork, 1000, 2000, 4000);
+        ChainFact second = Chain(1, 500, 10, 1, BoundaryWeight.Brickwork, 1000, 2000, 4500);
+
+        LedgerOwner?[][] owners = ReferenceLedger.Assign([first, second]);
+
+        Assert.Null(owners[0][0]);
+        Assert.Null(owners[1][0]);
+    }
+
+    [Fact]
+    public void TwoPerimetersKeepSharedFacesEvenWhenInternalFacesAndTextFavourNeighbour()
+    {
+        ChainFact shortPerimeter = Chain(0, -500, 10000, 0, BoundaryWeight.Insulation, 1000, 2000);
+        ChainFact longPerimeter = Chain(1, 500, 10, 0, BoundaryWeight.Insulation, 0, 1000, 2000, 4000);
+        var placement = new ReferenceLedger.Placement([shortPerimeter, longPerimeter]);
+
+        Assert.All(placement.Owners.SelectMany(static row => row), static owner => Assert.Null(owner));
+        placement.Confirm(1, [true, true, true, true]);
+        Assert.Equal([true, true], placement.Keep(0));
+        placement.Confirm(0, [true, true]);
+        Assert.Equal([true, true, true, true], placement.Keep(1));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CrossingFaceSurvivesEndpointAndWeightRules(bool crossesBoth)
+    {
+        ChainFact first = Chain(0, -500, 10000, 1, BoundaryWeight.Auxiliary, 1000, 2000);
+        ChainFact second = Chain(1, 500, 10, 0, BoundaryWeight.Insulation, 0, 1000, 2000, 4000);
+        first = first with { Witnesses = [.. first.Witnesses.Select(w => w with { CrossesLine = true })] };
+        second = second with { Witnesses = [.. second.Witnesses.Select(w => w with { CrossesLine = crossesBoth })] };
+
+        LedgerOwner?[][] owners = ReferenceLedger.Assign([first, second]);
+
+        Assert.All(owners[0], static owner => Assert.Null(owner));
+        if (crossesBoth)
+        {
+            Assert.All(owners[1], static owner => Assert.Null(owner));
+        }
+        else
+        {
+            Assert.Equal(new LedgerOwner(0, 0), owners[1][1]);
+            Assert.Equal(new LedgerOwner(0, 1), owners[1][2]);
+        }
+    }
+
+    [Fact]
+    public void GeometricCrossingBothLinesKeepsFacesRegardlessOfWeight()
+    {
+        ChainFact first = Chain(0, -500, 10000, 1, BoundaryWeight.Auxiliary, 0, 1000, 2000, 4000);
+        ChainFact second = Chain(1, 500, 10, 0, BoundaryWeight.Insulation, -500, 1000, 2000, 4500);
+        first = first with { Witnesses = [.. first.Witnesses.Select(w => w with { PerpMinMm = -1000, PerpMaxMm = 1000 })] };
+        second = second with { Witnesses = [.. second.Witnesses.Select(w => w with { PerpMinMm = -1000, PerpMaxMm = 1000 })] };
+
+        LedgerOwner?[][] owners = ReferenceLedger.Assign([first, second]);
+
+        Assert.All(owners.SelectMany(static row => row), static owner => Assert.Null(owner));
+    }
+
+    [Theory]
+    [InlineData(false, true, true, false, 900, 2100)]
+    [InlineData(false, true, true, true, 900, 4500)]
+    [InlineData(true, true, true, false, -500, 2100)]
+    [InlineData(true, false, true, true, -500, 4500)]
+    [InlineData(false, false, true, false, 1900, 2100)]
+    public void RemovedEndsTrimToRemainingFaceWithHundredMillimetreTail(bool a, bool b, bool c, bool d, double min, double max)
+    {
+        ChainFact chain = Chain(0, -500, 10, 1, BoundaryWeight.Brickwork, 0, 1000, 2000, 4000);
+
+        var span = ReferenceLedger.Trim(chain, [a, b, c, d], -500, 4500);
+
+        Assert.Equal((min, max), span!.Value);
+    }
+
+    [Fact]
+    public void NoRemainingFaceRemovesLineAfterOwnerConfirmation()
+    {
+        ChainFact donor = Chain(0, -500, 10, 1, BoundaryWeight.Brickwork, 1000, 2000);
+        ChainFact owner = Chain(1, 500, 10, 1, BoundaryWeight.Brickwork, 0, 1000, 2000, 4000);
+        var placement = new ReferenceLedger.Placement([donor, owner]);
+
+        Assert.Equal([1, 0], placement.Order);
+        Assert.NotNull(ReferenceLedger.Trim(donor, placement.Keep(0), 500, 2500));
+        placement.Confirm(1, [true, true, true, true]);
+
+        Assert.Null(ReferenceLedger.Trim(donor, placement.Keep(0), 500, 2500));
+    }
+
+    [Fact]
+    public void UnprotectedPerimeterWaitsForRoomOwnerBeforeGivingItsFaces()
+    {
+        ChainFact perimeter = Chain(0, -500, 10, 0, BoundaryWeight.Brickwork, 1000, 2000);
+        ChainFact room = Chain(1, 500, 10, 1, BoundaryWeight.Brickwork, 0, 1000, 2000, 4000);
+        var placement = new ReferenceLedger.Placement([perimeter, room]);
+
+        Assert.Equal([1, 0], placement.Order);
+        placement.Confirm(1, [true, true, true, true]);
+        Assert.Equal([false, false], placement.Keep(0));
+    }
+
+    [Theory]
+    [InlineData(0, 1, 2)]
+    [InlineData(0, 2, 1)]
+    [InlineData(1, 0, 2)]
+    [InlineData(1, 2, 0)]
+    [InlineData(2, 0, 1)]
+    [InlineData(2, 1, 0)]
+    public void ConflictingThreeNeighbourRulesKeepFacesInsteadOfCreatingOwnershipCycle(int a, int b, int c)
+    {
+        ChainFact inner = Chain(0, -500, 10, 1, BoundaryWeight.Auxiliary, 0, 1000, 2000, 4000);
+        ChainFact priority = Chain(1, 500, 10, 2, BoundaryWeight.Insulation, -500, 1000, 2000, 4500);
+        ChainFact protectedEnd = Chain(2, 1000, 10, 1, BoundaryWeight.Insulation, 1000, 2000);
+
+        ChainFact[] chains = [inner, priority, protectedEnd];
+        LedgerOwner?[][] owners = ReferenceLedger.Assign([chains[a], chains[b], chains[c]]);
+
+        Assert.All(owners.SelectMany(static row => row), static owner => Assert.Null(owner));
+    }
+
+    private static ChainFact Chain(long id, double perp, double textWidth, int rooms, BoundaryWeight weight, params double[] positions)
+        => new(id, rooms == 0, 1, 0, perp,
+            [.. positions.Select(p => new WitnessFact(p, -100, 100, 10, WitnessHost.Along))],
+            [new LabelFact(textWidth, 250, false)], 3000, 0, 0, string.Empty, 0)
+        {
+            RoomCount = rooms,
+            Weight = weight,
+        };
+}

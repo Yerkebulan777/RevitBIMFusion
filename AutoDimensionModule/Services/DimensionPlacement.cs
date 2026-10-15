@@ -18,16 +18,19 @@ internal readonly record struct DimensionPlacementRequest(
     Line Line,
     DimensionType Type,
     TextLayoutChainAxes Layout,
-    Line DimensionLine,
     DimLine Source,
     PreparedDimensionReferences References);
+
+internal sealed record DimensionPlacementResult(
+    List<(DimLine Source, Dimension Dimension)> Created,
+    DimLine[] Lines);
 
 // Create только TryCreateDimension. Транзакция, политика и раскладка — у координатора.
 internal static class DimensionPlacement
 {
     // Созданные размеры и их линии — для шага 14 Анализ.
-    internal static List<(DimLine Source, Dimension Dimension)> CreateDimensionsInOrder(
-        View view,
+    internal static DimensionPlacementResult CreateDimensionsInOrder(
+        ViewPlan view,
         DimensionTextLayoutSession layout,
         IReadOnlyList<DimLine> perimeterLines,
         IReadOnlyList<DimLine> roomLines,
@@ -39,34 +42,61 @@ internal static class DimensionPlacement
         ChainFact[] facts = [.. requests.Select((request, index) => Fact(view.Document, layout, request, index))];
         var ledger = new ReferenceLedger.Placement(facts);
         var created = new List<(DimLine Source, Dimension Dimension)>();
+        var survivors = new DimLine?[requests.Count];
+        var changed = new List<DimLine>();
         foreach (int index in ledger.Order)
         {
             DimensionPlacementRequest request = requests[index];
             PreparedDimensionReferences placement = request.References;
             bool[] keep = ledger.Keep(index);
+            bool referencesChanged = keep.Any(static kept => !kept);
             NoteGiven(requests, request.Source, keep, ledger.Owners[index]);
             List<Reference> references = [.. placement.Faces.Where((_, k) => keep[k]).Select(static face => face.Reference)];
             string miss = MissText(placement, keep);
-            if (PlanLineDimensioner.TryCreateDimension(view, request.DimensionLine, references, request.Type, request.Source.TraceId) is Dimension dimension)
+            DimLine? source = Trim(request.Source, facts[index], keep);
+            if (source is null)
             {
+                DimLineJournal.Note(DimLineJournal.Dimensions, "#" + request.Source.TraceId + " ledger drop: нет оставшихся граней" + miss);
+                continue;
+            }
+
+            using Line? geometry = run.ToLine(source);
+            if (geometry is null)
+            {
+                continue;
+            }
+
+            bool extendStart = source.AlongMin == request.Source.AlongMin;
+            bool extendEnd = source.AlongMax == request.Source.AlongMax;
+            using Line dimensionLine = WithOverhang(geometry, extendStart, extendEnd);
+            if (PlanLineDimensioner.TryCreateDimension(view, dimensionLine, references, request.Type, source.TraceId) is Dimension dimension)
+            {
+                bool[] landed = dimension.References.Size == references.Count ? keep : Landed(view.Document, placement.Faces, keep, dimension);
+                referencesChanged |= !landed.SequenceEqual(keep);
                 if (ledger.IsOwner(index))
                 {
-                    ledger.Confirm(index, dimension.References.Size == references.Count
-                        ? keep
-                        : Landed(view.Document, placement.Faces, keep, dimension));
+                    ledger.Confirm(index, landed);
                 }
 
+                source = Trim(request.Source, facts[index], landed)!;
                 layout.Remember(dimension, request.Layout);
-                created.Add((request.Source, dimension));
+                created.Add((source, dimension));
                 DimLineJournal.NoteDimension(request.Source, ElementIdHelper.GetRaw(dimension.Id), miss);
             }
             else if (request.Source.TraceId != 0)
             {
                 DimLineJournal.Note(DimLineJournal.Dimensions, "#" + request.Source.TraceId + " nodim" + miss);
             }
+
+            survivors[index] = source;
+            if (referencesChanged)
+            {
+                changed.Add(source);
+            }
         }
 
-        return created;
+        DimLineJournal.DrawReferences(view, changed, run);
+        return new DimensionPlacementResult(created, [.. survivors.OfType<DimLine>()]);
     }
 
     private static List<DimensionPlacementRequest> Build(
@@ -95,7 +125,6 @@ internal static class DimensionPlacement
                 geometry,
                 run.TypeFor(direction),
                 new TextLayoutChainAxes(direction, line.ShiftNormal),
-                WithOverhang(geometry),
                 line,
                 selected));
         }
@@ -132,7 +161,30 @@ internal static class DimensionPlacement
             BackGapMm: 0,
             BeyondGapMm: 0,
             Room: string.Empty,
-            RoomAreaM2: 0);
+            RoomAreaM2: 0)
+        {
+            Weight = request.Source.Weight,
+            RoomCount = request.Source.Rooms.Count,
+        };
+    }
+
+    private static DimLine? Trim(DimLine source, ChainFact fact, bool[] keep)
+    {
+        bool reversed = source.Direction.X * fact.Dx + source.Direction.Y * fact.Dy < 0;
+        double min = UnitManager.FootToMm(reversed ? -source.AlongMax : source.AlongMin);
+        double max = UnitManager.FootToMm(reversed ? -source.AlongMin : source.AlongMax);
+        if (ReferenceLedger.Trim(fact, keep, min, max) is not { } span)
+        {
+            return null;
+        }
+
+        double newMin = reversed ? -span.MaxMm : span.MinMm;
+        double newMax = reversed ? -span.MinMm : span.MaxMm;
+        double oldMin = reversed ? -max : min;
+        double oldMax = reversed ? -min : max;
+        double start = newMin == oldMin ? source.AlongMin : UnitManager.MmToFoot(newMin);
+        double end = newMax == oldMax ? source.AlongMax : UnitManager.MmToFoot(newMax);
+        return source with { AlongMin = start, AlongMax = end };
     }
 
     private static void NoteGiven(IReadOnlyList<DimensionPlacementRequest> requests, DimLine source, bool[] keep, LedgerOwner?[] assignedOwners)
@@ -188,19 +240,13 @@ internal static class DimensionPlacement
         return [.. faces.Select((face, k) => keep[k] && references.Contains(face.Reference.ConvertToStableRepresentation(doc)))];
     }
 
-    private static Line WithOverhang(Line line)
+    private static Line WithOverhang(Line line, bool extendStart, bool extendEnd)
     {
-        if (!line.IsBound)
-        {
-            return line;
-        }
-
         double overhangFt = UnitManager.MmToFoot(DimensionThresholds.DimensionLineOverhangMm);
         XYZ startPoint = line.GetEndPoint(0);
         XYZ endPoint = line.GetEndPoint(1);
-        (XYZ start, XYZ end) = PlanarMath.ExtendEnds(startPoint, endPoint, overhangFt);
-        XYZ overhangStart = new(start.X, start.Y, startPoint.Z);
-        XYZ overhangEnd = new(end.X, end.Y, endPoint.Z);
+        XYZ overhangStart = extendStart ? startPoint - line.Direction * overhangFt : startPoint;
+        XYZ overhangEnd = extendEnd ? endPoint + line.Direction * overhangFt : endPoint;
         return Line.CreateBound(overhangStart, overhangEnd);
     }
 }

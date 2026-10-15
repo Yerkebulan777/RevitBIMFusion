@@ -238,7 +238,8 @@ internal static class DimensionAnalysisReport
                 "Дубли привязок: " + (Of(Metric.Opening) + Of(Metric.Full) + Of(Metric.Partial))
                     + " (проём " + Of(Metric.Opening) + ", полных " + Of(Metric.Full) + ", частичных " + Of(Metric.Partial) + ")",
                 "остались после отбора граней (`ReferenceLedger`): владелец не принял грань в `NewDimension` — смотреть `ledger` в DIM.log; "
-                    + "торцы остаются у своей цепочки; проём — у цепочки, где тексту больше места (ρ, зазор), помещение не важно",
+                    + "пересекаемый элемент сохраняет свои грани; Insulation без помещений или с меньшим их числом защищён; "
+                    + "внутренняя грань выигрывает у крайней, затем приоритет веса, при равном весе — место для текста (ρ, зазор)",
                 "[A]",
                 static verdict => verdict.Duplicates.Any(static duplicate => duplicate.Yields)),
             (Of(Metric.Over) + Of(Metric.Unresolved),

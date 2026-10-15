@@ -250,7 +250,6 @@ public static class PlanDimensionCoordinator
         LogLinesFingerprint(roomLines, perimeterLines);
         // Скоринг считал тела последним: сброс до транзакций, свежие хендлы — по запросу.
         hosts.DropSolids();
-        DimLineJournal.Snap(DimLineStyles.Text, roomLines, perimeterLines);
         if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
             {
                 DimLineJournal.Draw(doc, view, roomLines, traceIds, run);
@@ -280,9 +279,15 @@ public static class PlanDimensionCoordinator
                             hosts,
                             lockedOutlines,
                             logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Dimensions));
-                        created = DimensionRunProfile.Time(
+                        DimensionPlacementResult placement = DimensionRunProfile.Time(
                             "Размерные цепочки",
                             () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines, prepared, run));
+                        created = placement.Created;
+                        roomLines = [.. placement.Lines.Where(static line => !line.IsPerimeter)];
+                        perimeterLines = [.. placement.Lines.Where(static line => line.IsPerimeter)];
+                        DimLineJournal.Snap(DimLineStyles.Text, roomLines, perimeterLines);
+                        DimLineJournal.Draw(doc, view, [], traceIds, run);
+                        DimStyleToggle.ShowLayers(doc, view, algorithm);
                         DimensionRunProfile.Time("Чтение размерного текста", session.Snapshot);
                         return session;
                     }));

@@ -1,4 +1,5 @@
 using AutoDimensionModule.Services.TextLayout;
+using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Core;
 
@@ -42,6 +43,10 @@ internal sealed record ChainFact(
     int TraceId = 0,
     DimLineScore? Score = null)
 {
+    internal BoundaryWeight Weight { get; init; } = BoundaryWeight.Auxiliary;
+
+    internal int RoomCount { get; init; } = IsPerimeter ? 0 : 1;
+
     internal double AlongMinMm => Witnesses.Count == 0 ? 0 : Witnesses.Min(static witness => witness.AlongMm);
 
     internal double AlongMaxMm => Witnesses.Count == 0 ? 0 : Witnesses.Max(static witness => witness.AlongMm);
@@ -96,7 +101,7 @@ internal static class DimensionAnalysis
 {
     // Дубль ищется только у соседей: через одну стену или в одном помещении.
     // ponytail: постоянный порог; если данные покажут ложные пары — брать зазор до стены между линиями.
-    internal const double AdjacentPerpMm = 2000;
+    internal const double AdjacentPerpMm = 3000;
 
     // Раскладка тяжёлая: подпись отклонила столько мест.
     // ponytail: постоянный порог; подстроить по отчётам, если таблица счёта пустая или шумная.
@@ -173,7 +178,7 @@ internal static class DimensionAnalysis
         foreach (ChainDuplicate duplicate in verdict.Duplicates.Where(static duplicate => duplicate.Yields))
         {
             parts.Add(duplicate.Kind == DuplicateKind.Full
-                ? "оставить габарит: дубль " + duplicate.PartnerId
+                ? "убрать дубли: цепочка " + duplicate.PartnerId
                 : "убрать привязок: " + duplicate.Witnesses + ", дубль " + duplicate.PartnerId);
         }
 
@@ -211,13 +216,13 @@ internal static class DimensionAnalysis
         return (Share(DimLineScore.GapMm(gapMm), DimLineScore.GapMm(otherGapMm)) + Share(otherDensity, density)) / 2;
     }
 
-    // Уступает chain: периметр не уступает комнате (проёмы наружных стен — за ним), иначе меньший KeepShare, при равенстве — больший Id.
+    // При разном весе выигрывает больший приоритет; при равном — место для текста, затем меньший Id.
     // density — ρ цепочки, считается вызывающим один раз.
     internal static bool Weaker(ChainFact chain, double density, ChainFact other, double otherDensity)
     {
-        if (chain.IsPerimeter != other.IsPerimeter)
+        if (chain.Weight != other.Weight)
         {
-            return other.IsPerimeter;
+            return chain.Weight > other.Weight;
         }
 
         double keep = KeepShare(chain.FrontGapMm, density, other.FrontGapMm, otherDensity);
@@ -260,9 +265,8 @@ internal static class DimensionAnalysis
         return Math.Min(LabelLayoutConfig.MaxRows, Math.Max(0, rows));
     }
 
-    // Свои привязки, найденные у other: та же стена, то же положение вдоль. Не дубль: торец цепочки (габарит помещения остаётся у неё)
-    // и общая перпендикулярная стена, чья грань проходит через обе линии.
-    // Opening — общие только грани стен вдоль цепочки (проём, торец); Full — иначе все остальные свои есть у other: остаётся габарит.
+    // Свои привязки, найденные у other: та же стена, то же положение вдоль. Пересекаемые элементы и стена через обе линии — не дубль.
+    // Opening — общие только грани стен вдоль цепочки; Full — иначе все незащищённые свои есть у other.
     internal static (int Count, DuplicateKind Kind)? Duplicate(ChainFact chain, ChainFact other)
     {
         int own = 0;
@@ -271,7 +275,7 @@ internal static class DimensionAnalysis
         foreach (WitnessFact witness in chain.Witnesses)
         {
             bool sharedWitness = HasWitness(other, witness.AlongMm, witness.HostId);
-            if (witness.CrossesLine || IsEnd(chain, witness) || (sharedWitness && CrossesBoth(witness, chain, other)))
+            if (witness.CrossesLine || (sharedWitness && CrossesBoth(witness, chain, other)))
             {
                 continue;
             }

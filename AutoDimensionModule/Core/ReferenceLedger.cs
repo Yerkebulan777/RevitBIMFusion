@@ -1,18 +1,17 @@
 using System.Globalization;
+using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Core;
 
 // Грань Witness цепочки Chain (индексы во входном списке).
 internal readonly record struct LedgerOwner(int Chain, int Witness);
 
-/// <summary>
-/// Позиция грани — у одной цепочки. До NewDimension, по правилам дублей шага 15 (Docs/AutoDimension-Analysis.md#дубли-привязок).
-/// Торцы цепочки остаются у неё — габарит помещения не теряется. Периметр комнате не отдаёт: проёмы наружных стен — за ним.
-/// Иначе общая внутренняя грань уходит к цепочке, у которой она торец, затем — где тексту больше места (DimensionAnalysis.Weaker).
-/// Грани пересекаемого элемента остаются у своей линии; грань через обе линии — у обеих.
-/// </summary>
+// Отбор общей грани перед NewDimension; те же правила использует анализ 14.
+// Пересечение и защита Insulation важнее крайности, веса и места для текста.
 internal static class ReferenceLedger
 {
+    private const double TrimTailMm = 100;
+
     // Один цикл размещения: назначение ещё не означает, что грань встала у владельца.
     internal sealed class Placement
     {
@@ -45,9 +44,27 @@ internal static class ReferenceLedger
                     [.. chains[i].Witnesses.Where((_, k) => Owners[i][k] is null).Select(static witness => witness.AlongMm)]).StepMm;
             }
 
-            Order = [.. Enumerable.Range(0, chains.Count)
+            List<int> pending = [.. Enumerable.Range(0, chains.Count)
                 .OrderBy(i => chains[i].IsPerimeter ? 0 : Math.Abs(chains[i].Dx) >= Math.Abs(chains[i].Dy) ? 1 : 2)
                 .ThenBy(i => gives[i]).ThenBy(i => density[i])];
+            var ordered = new bool[chains.Count];
+            var order = new List<int>(chains.Count);
+            while (pending.Count > 0)
+            {
+                int position = pending.FindIndex(i => Owners[i].All(owner => owner is not LedgerOwner found || ordered[found.Chain]));
+                // Обмен разными гранями может быть взаимным: без подтверждения дубль сохраняется.
+                if (position < 0)
+                {
+                    position = 0;
+                }
+
+                int index = pending[position];
+                order.Add(index);
+                ordered[index] = true;
+                pending.RemoveAt(position);
+            }
+
+            Order = [.. order];
         }
 
         internal bool IsOwner(int chain) => _owns[chain];
@@ -101,12 +118,13 @@ internal static class ReferenceLedger
             for (int k = 0; k < witnesses.Count; k++)
             {
                 WitnessFact witness = witnesses[k];
-                row[k] = witness.CrossesLine || IsEnd(i, witness) ? null : OwnerOf(i, neighbours, witness);
+                row[k] = witness.CrossesLine ? null : OwnerOf(i, neighbours, witness);
             }
 
             owners[i] = row;
         }
 
+        RemoveCycles(owners);
         return owners;
 
         bool IsEnd(int chain, WitnessFact witness) => DimensionAnalysis.IsEnd(witness, alongMin[chain], alongMax[chain]);
@@ -119,18 +137,43 @@ internal static class ReferenceLedger
             {
                 ChainFact other = chains[j];
                 int index = DimensionAnalysis.WitnessIndex(other, witness.AlongMm, witness.HostId);
-                if (index < 0 || (chain.IsPerimeter && !other.IsPerimeter) || DimensionAnalysis.CrossesBoth(witness, chain, other))
+                if (index < 0 || DimensionAnalysis.CrossesBoth(witness, chain, other))
                 {
                     continue;
                 }
 
-                if (IsEnd(j, other.Witnesses[index]))
+                if (other.Witnesses[index].CrossesLine)
                 {
                     return new LedgerOwner(j, index);
                 }
 
+                if (Protected(chain, other))
+                {
+                    continue;
+                }
+
+                bool originalEnd = IsEnd(i, witness);
+                bool otherEnd = IsEnd(j, other.Witnesses[index]);
+                bool originalGives = Protected(other, chain)
+                    || (originalEnd && !otherEnd)
+                    || (!originalEnd && !otherEnd && DimensionAnalysis.Weaker(chain, density[i], other, density[j]));
+                if (!originalGives)
+                {
+                    continue;
+                }
+
                 int keeper = owner?.Chain ?? i;
-                if (DimensionAnalysis.Weaker(chains[keeper], density[keeper], other, density[j]))
+                ChainFact current = chains[keeper];
+                if (Protected(current, other))
+                {
+                    continue;
+                }
+
+                bool currentEnd = IsEnd(keeper, witness);
+                bool gives = Protected(other, current)
+                    || (currentEnd && !otherEnd)
+                    || (!currentEnd && !otherEnd && DimensionAnalysis.Weaker(current, density[keeper], other, density[j]));
+                if (gives)
                 {
                     owner = new LedgerOwner(j, index);
                 }
@@ -138,6 +181,63 @@ internal static class ReferenceLedger
 
             return owner;
         }
+    }
+
+    private static bool Protected(ChainFact chain, ChainFact other)
+        => chain.Weight == BoundaryWeight.Insulation && (chain.RoomCount == 0 || chain.RoomCount < other.RoomCount);
+
+    private static void RemoveCycles(LedgerOwner?[][] owners)
+    {
+        var path = new List<LedgerOwner>();
+        for (int i = 0; i < owners.Length; i++)
+        {
+            for (int k = 0; k < owners[i].Length; k++)
+            {
+                path.Clear();
+                var node = new LedgerOwner(i, k);
+                while (owners[node.Chain][node.Witness] is LedgerOwner next)
+                {
+                    int cycle = path.IndexOf(node);
+                    if (cycle >= 0)
+                    {
+                        // При противоречии правил сохраняем спорную грань у всех участников цикла.
+                        for (int p = cycle; p < path.Count; p++)
+                        {
+                            LedgerOwner member = path[p];
+                            owners[member.Chain][member.Witness] = null;
+                        }
+
+                        break;
+                    }
+
+                    path.Add(node);
+                    node = next;
+                }
+            }
+        }
+    }
+
+    internal static (double MinMm, double MaxMm)? Trim(ChainFact chain, bool[] keep, double minMm, double maxMm)
+    {
+        double min = double.PositiveInfinity;
+        double max = double.NegativeInfinity;
+        for (int k = 0; k < keep.Length; k++)
+        {
+            if (keep[k])
+            {
+                min = Math.Min(min, chain.Witnesses[k].AlongMm);
+                max = Math.Max(max, chain.Witnesses[k].AlongMm);
+            }
+        }
+
+        if (double.IsPositiveInfinity(min))
+        {
+            return null;
+        }
+
+        double start = min - chain.AlongMinMm > DimensionThresholds.CornerJoinMm ? min - TrimTailMm : minMm;
+        double end = chain.AlongMaxMm - max > DimensionThresholds.CornerJoinMm ? max + TrimTailMm : maxMm;
+        return (start, end);
     }
 
     // Подписи до раскладки: сегмент между соседними гранями, ширина рамки по числу цифр значения в мм.

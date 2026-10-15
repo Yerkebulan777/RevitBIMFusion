@@ -18,6 +18,7 @@ public static class DimLineStyles
     public const string Faces = "03 DIM Faces";
     public const string CrossMerge = "10 DIM CrossMerge";
     public const string DupRef = "11 DIM LineSelection";
+    public const string References = "12 DIM References";
     public const string Text = "13 DIM Text";
 
     internal static readonly string[] LineSnapshots =
@@ -33,6 +34,7 @@ public static class DimLineStyles
         SmallRoom,
         CrossMerge,
         DupRef,
+        References,
     ];
 
     public static readonly string[] All = [.. LineSnapshots, Text];
@@ -142,16 +144,17 @@ public static class DimLineStyles
             DimStep.CrossMerge => CrossMerge,
             DimStep.Extend => Extend,
             DimStep.DupRef => DupRef,
+            DimStep.Dimensions => References,
             DimStep.Text => Text,
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг без слоя."),
         };
 
-    // Слой снимка → этап. Dimensions и Analysis слоёв не имеют.
+    // Слой снимка → этап. Только Analysis не имеет слоя.
     internal static bool TryGetStep(string style, out DimStep step)
     {
         foreach (DimStep candidate in Enum.GetValues(typeof(DimStep)).Cast<DimStep>())
         {
-            if (candidate is DimStep.Dimensions or DimStep.Analysis)
+            if (candidate == DimStep.Analysis)
             {
                 continue;
             }
@@ -183,6 +186,7 @@ public static class DimLineStyles
             Faces => new Color(80, 70, 170),
             Extend => new Color(140, 40, 190),
             DupRef => new Color(40, 90, 140),
+            References => new Color(150, 80, 20),
             CrossMerge => new Color(190, 0, 120),
             SmallRoom => new Color(70, 130, 180),
             Text => new Color(0, 255, 0),

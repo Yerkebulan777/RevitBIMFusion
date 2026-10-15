@@ -81,7 +81,11 @@ internal static class DimensionAnalysisCollector
                 room,
                 area,
                 source.TraceId,
-                source.Score));
+                source.Score)
+            {
+                Weight = source.Weight,
+                RoomCount = source.Rooms.Count,
+            });
         }
 
         return chains;

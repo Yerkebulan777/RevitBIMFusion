@@ -1,4 +1,5 @@
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
 using CommonUtils.FileSystem;
 using Xunit;
 
@@ -22,7 +23,7 @@ public class DimensionAnalysisTests
     public void RoomChainYieldsFacadeOpeningToPerimeterEvenWhenSparser()
     {
         ChainFact room = Horizontal(1, 500, Labels(1, 100), Jamb(1000), Jamb(2000), Witness(3000, 100, 3000, 3, WitnessHost.Crossing));
-        ChainFact perimeter = Horizontal(2, -1500, Labels(4, 900), Jamb(0), Jamb(1000), Jamb(2000), Jamb(4000)) with { IsPerimeter = true };
+        ChainFact perimeter = Horizontal(2, -1500, Labels(4, 900), Jamb(0), Jamb(1000), Jamb(2000), Jamb(4000)) with { IsPerimeter = true, RoomCount = 0, Weight = BoundaryWeight.Insulation };
 
         List<ChainVerdict> verdicts = DimensionAnalysis.Analyze([room, perimeter]);
 
@@ -47,7 +48,7 @@ public class DimensionAnalysisTests
     {
         // Большое помещение (30 м², ρ 0,9) против малого (10 м², ρ 0,6): площадь не важна — малое, тексту там свободнее.
         ChainFact large = Horizontal(1, -500, Labels(4, 900), Jamb(0), Jamb(1000), Jamb(2000), Jamb(4000)) with { RoomAreaM2 = 30 };
-        ChainFact small = Horizontal(2, 500, Labels(2, 900), Jamb(1000), Jamb(2000), Witness(4000, 100, 3000, 4, WitnessHost.Crossing)) with { RoomAreaM2 = 10 };
+        ChainFact small = Horizontal(2, 500, Labels(2, 900), Witness(500, 100, 3000, 5, WitnessHost.Crossing), Jamb(1000), Jamb(2000), Witness(4000, 100, 3000, 4, WitnessHost.Crossing)) with { RoomAreaM2 = 10 };
 
         List<ChainVerdict> verdicts = DimensionAnalysis.Analyze([large, small]);
 
@@ -88,9 +89,9 @@ public class DimensionAnalysisTests
     }
 
     [Fact]
-    public void SubsetChainKeepsItsOverallAndPartnerYieldsThoseFaces()
+    public void SubsetChainYieldsEndpointsToPartnersInternalFaces()
     {
-        // Торцы — габарит помещения, не дубль. Их же внутри другой цепочки уступает она, даже если свободнее.
+        // Грани внутренние у полной цепочки: короткая отдаёт ей оба торца.
         // Общие — короткие поперечные стенки 11 и 12 (perp −100…100), не через обе линии.
         ChainFact subset = Horizontal(1, -500, Labels(1, 900), Witness(1000, -100, 100, 11, WitnessHost.Crossing), Witness(2000, -100, 100, 12, WitnessHost.Crossing));
         ChainFact full = Horizontal(2, 500, Labels(3, 100),
@@ -101,11 +102,11 @@ public class DimensionAnalysisTests
 
         List<ChainVerdict> verdicts = DimensionAnalysis.Analyze([subset, full]);
 
-        Assert.Empty(verdicts[0].Duplicates);
-        ChainDuplicate duplicate = Assert.Single(verdicts[1].Duplicates);
+        ChainDuplicate duplicate = Assert.Single(verdicts[0].Duplicates);
         Assert.Equal(DuplicateKind.Full, duplicate.Kind);
         Assert.True(duplicate.Yields);
-        Assert.StartsWith("оставить габарит: дубль 1", DimensionAnalysis.Advice(verdicts[1])[0]);
+        Assert.StartsWith("убрать дубли: цепочка 2", DimensionAnalysis.Advice(verdicts[0])[0]);
+        Assert.False(Assert.Single(verdicts[1].Duplicates).Yields);
     }
 
     [Fact]
