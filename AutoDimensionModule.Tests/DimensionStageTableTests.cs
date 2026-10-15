@@ -11,7 +11,7 @@ public class DimensionStageTableTests
     {
         DimStep[] steps = [.. Enum.GetValues(typeof(DimStep)).Cast<DimStep>()];
 
-        Assert.Equal(Enumerable.Range(1, 15), steps.Select(static step => (int)step));
+        Assert.Equal(Enumerable.Range(1, 16), steps.Select(static step => (int)step));
         Assert.Equal(steps, DimensionSettingsCatalog.Stages.Select(static stage => stage.Step));
         Assert.All(DimensionSettingsCatalog.Stages, static stage => Assert.False(string.IsNullOrWhiteSpace(stage.Title)));
         Assert.All(DimensionSettingsCatalog.Stages, static stage => Assert.False(string.IsNullOrWhiteSpace(stage.Description)));

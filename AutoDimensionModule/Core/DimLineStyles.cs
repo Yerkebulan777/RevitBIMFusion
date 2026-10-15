@@ -22,6 +22,7 @@ public static class DimLineStyles
     public const string Text = "13 DIM Text";
     public const string Analysis = "14 DIM Analysis";
     public const string ExtendAfterMerge = "15 DIM ExtendAfterMerge";
+    public const string Lines = "16 DIM Lines";
 
     internal static readonly string[] LineSnapshots =
     [
@@ -37,6 +38,7 @@ public static class DimLineStyles
         CrossMerge,
         ExtendAfterMerge,
         DupRef,
+        Lines,
         References,
     ];
 
@@ -148,6 +150,7 @@ public static class DimLineStyles
             DimStep.Extend => Extend,
             DimStep.ExtendAfterMerge => ExtendAfterMerge,
             DimStep.DupRef => DupRef,
+            DimStep.Lines => Lines,
             DimStep.Dimensions => References,
             DimStep.Text => Text,
             DimStep.Analysis => Analysis,
@@ -187,6 +190,7 @@ public static class DimLineStyles
             Extend => new Color(140, 40, 190),
             ExtendAfterMerge => new Color(150, 180, 40),
             DupRef => new Color(40, 90, 140),
+            Lines => new Color(0, 130, 100),
             References => new Color(150, 80, 20),
             CrossMerge => new Color(190, 0, 120),
             SmallRoom => new Color(70, 130, 180),

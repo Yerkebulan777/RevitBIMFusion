@@ -20,6 +20,7 @@ internal enum DimStep
     Text = 13,
     Analysis = 14,
     ExtendAfterMerge = 15,
+    Lines = 16,
 }
 
 internal enum StageGroup
@@ -103,6 +104,8 @@ internal static class DimensionSettingsCatalog
         // Строка в конце: таблица идёт в порядке enum; по умолчанию — сразу после 10.
         new(DimStep.ExtendAfterMerge, "Дотягивание концов после склейки", StageGroup.Plan,
             "После комбинированной склейки, только линии помещений: периметр не тянется. Тот же расчёт, что у 08: конец тянется к стене впереди, иначе к оси Grid. Нет цели — стоит. Счёт и плотность пишутся сразу."),
+        new(DimStep.Lines, "Размерные линии", StageGroup.Fixed,
+            "Все выжившие после 11 линии (помещения и периметр). Журнал: ElementId и prev — ElementId той же линии на предыдущем слое. Размеры не меняет."),
     ];
 
     private static readonly Dictionary<DimStep, StageInfo> _byStep = Stages.ToDictionary(static stage => stage.Step);
@@ -184,7 +187,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.RoomOffsetShortLineCorrectionMm), "Сдвиг в помещение: поправка короткой линии", Mm, [DimStep.Offset], "Вычитается из сдвига оси, если линия короче порога."),
         new(nameof(DimensionThresholds.RoomOffsetShapeComplexityMin), "Сложная форма: непрямоугольность от", Share, [DimStep.Offset], "1 − площадь контуров / площадь минимального охватывающего прямоугольника. 0 — прямоугольник. Ровно порог получает поправку.") { Max = 1 },
         new(nameof(DimensionThresholds.RoomOffsetShapeCorrectionMm), "Сложная форма: дополнительный сдвиг", Mm, [DimStep.Offset], "При непрямоугольности не ниже порога, изопериметрической площади выше 1-й ступени и зазоре не меньше её порога. Складывается с остальными поправками. Стены нет — без поправки."),
-        new(nameof(DimensionThresholds.WallAxisMinWidthMm), "Мин. толщина стены зазора и сбора Id", Mm, [DimStep.Offset, DimStep.SmallRoom, DimStep.CrossMerge, DimStep.Extend, DimStep.ExtendAfterMerge], "Для целей отверстия и зазора до оси — строго больше порога. Для пересекающих линию перпендикулярных стен в Id — не меньше порога. Витраж входит в зазор, только если виден на виде."),
+        new(nameof(DimensionThresholds.WallAxisMinWidthMm), "Мин. толщина стены зазора и сбора Id", Mm, [DimStep.Offset, DimStep.SmallRoom, DimStep.CrossMerge, DimStep.Extend, DimStep.ExtendAfterMerge], "Стены не толще порога игнорируются на всех этапах: цели, зазор до оси, сбор Id, периметр, грани размера. Витраж входит в зазор, только если виден на виде."),
         new(nameof(DimensionThresholds.AlongProbeStepMm), "Шаг проб вдоль линии", Mm, [DimStep.Finish, DimStep.Offset, DimStep.CrossMerge, DimStep.Dimensions], "Линия делится на равные части около этой длины. Границы помещений — квадрат в середине каждой части. Зазор до оси — пробы на стыках; пока частей не больше двух — середина. Зазор для счёта — середины тех же частей. Раскладка текста — даль пробы помещения вдоль: MaxAlongProbeMultiples × порог (не ниже шага ElementSearchMm).") { Min = 10 },
 
         // 07. |Δperp| и зазор между торцами — ContourCollinearPerpMm.

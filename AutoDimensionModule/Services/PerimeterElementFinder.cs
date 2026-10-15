@@ -449,6 +449,9 @@ internal static class PerimeterElementFinder
         {
             switch (element)
             {
+                case Wall wall when BoundaryWeightResolver.IsThinWall(wall):
+                    break; // тонкая стена игнорируется; case выше общего Wall
+
                 case Wall { Location: LocationCurve { Curve: Curve wallCurve } } wall:
                     AddTessellated(wall, wallCurve, wall.Width * 0.5, cutZ, footprints);
                     break;

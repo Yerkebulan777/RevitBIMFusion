@@ -56,6 +56,10 @@ internal static class BoundaryWeightResolver
     public static bool IsCurtain(Wall wall) =>
         wall.WallType?.Kind == WallKind.Curtain;
 
+    // Единый фильтр всех этапов: стена не толще WallAxisMinWidthMm игнорируется. Витраж без Width не режется.
+    public static bool IsThinWall(Wall wall) =>
+        !IsCurtain(wall) && wall.Width <= UnitManager.MmToFoot(DimensionThresholds.WallAxisMinWidthMm);
+
     private static (BoundaryWeight Weight, string Why) WeightFromWallType(Wall wall)
     {
         WallType? type = wall.WallType;
