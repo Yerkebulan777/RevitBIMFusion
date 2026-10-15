@@ -14,6 +14,7 @@ internal readonly record struct DimPairScore(
     private const double BestPairGapMm = 150;
     private const double MaxPairGapMm = 1500;
     private const double PenaltyPairGapMm = 3000;
+    private const double CollinearityMaxGapMm = 300;
     // Длина линии склейки: 500 мм и короче — 0, 5000 мм и длиннее — 1.
     private const double ShortLineMm = 500;
     private const double LongLineMm = 5000;
@@ -40,13 +41,15 @@ internal readonly record struct DimPairScore(
 
     internal double OwnWall { get; init; }
 
-    // v: совпадение осей относительно общего поперечного допуска пары.
+    // v: поперечная близость осей; продольный зазор только допускает бонус, перекрытие его не уменьшает.
     internal double Collinearity { get; init; }
 
     public double Total => Proximity + Rooms + Shift + WeightMatch + DensityRows + WallBuffer + Proportion + Unique + Overlap + Length + OwnWall + Collinearity;
 
-    internal static double CollinearityShare(double gapMm, double limitMm)
-        => limitMm <= 0 ? gapMm == 0 ? 1 : 0 : 1 - DimLineScore.Ramp(Math.Abs(gapMm), 0, limitMm);
+    internal static double CollinearityShare(double perpGapMm, double alongGapMm)
+        => alongGapMm > CollinearityMaxGapMm
+            ? 0
+            : 1 - DimLineScore.Ramp(Math.Abs(perpGapMm), 0, CollinearityMaxGapMm);
 
     // gapMm — |Δperp| пары, weight — совпадение веса линий (WeightShare).
     internal static DimPairScore Of(double gapMm, double rooms, double shift, double weight)

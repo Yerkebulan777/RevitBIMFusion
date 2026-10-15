@@ -287,7 +287,7 @@ internal static class RoomLineMerger
         return DimPairScore.Of(gapMm, rooms, shift, weight) with
         {
             Overlap = DimPairScore.OverlapShare(pair.AlongOverlap, pair.ItemLength),
-            Collinearity = DimPairScore.CollinearityShare(gapMm, MergePerpLimit(pair)),
+            Collinearity = DimPairScore.CollinearityShare(gapMm, UnitManager.FootToWholeMm(-pair.AlongOverlap)),
         };
     }
 

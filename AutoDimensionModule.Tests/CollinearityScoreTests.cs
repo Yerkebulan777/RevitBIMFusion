@@ -6,15 +6,21 @@ namespace AutoDimensionModule.Tests;
 public sealed class CollinearityScoreTests
 {
     [Theory]
-    [InlineData(0, 1000, 1)]
-    [InlineData(250, 1000, 0.75)]
-    [InlineData(500, 1000, 0.5)]
-    [InlineData(1000, 1000, 0)]
-    [InlineData(1500, 1000, 0)]
     [InlineData(0, 0, 1)]
-    [InlineData(1, 0, 0)]
-    public void BonusFallsWithDistanceRelativeToCommonLimit(double gap, double limit, double expected)
-        => Assert.Equal(expected, DimPairScore.CollinearityShare(gap, limit));
+    [InlineData(50, 0, 5.0 / 6)]
+    [InlineData(75, 0, 0.75)]
+    [InlineData(-75, 0, 0.75)]
+    [InlineData(150, 0, 0.5)]
+    [InlineData(300, 0, 0)]
+    [InlineData(301, 0, 0)]
+    [InlineData(0, 300, 1)]
+    [InlineData(75, 300, 0.75)]
+    [InlineData(0, 301, 0)]
+    [InlineData(75, 301, 0)]
+    [InlineData(0, -225, 1)]
+    [InlineData(75, -4000, 0.75)]
+    public void BonusUsesTransverseDistanceAndLongitudinalGate(double perpGap, double alongGap, double expected)
+        => Assert.Equal(expected, DimPairScore.CollinearityShare(perpGap, alongGap), 9);
 
     [Fact]
     public void BonusContributesToTotalAndJournal()
