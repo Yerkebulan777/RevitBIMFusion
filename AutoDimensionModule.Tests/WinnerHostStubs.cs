@@ -43,6 +43,8 @@ namespace AutoDimensionModule.Services
                     : [],
             };
 
+        internal Dictionary<ElementId, PairTextPacking.Segment[]> RoomBoundaries { get; } = [];
+
         internal Func<DimLine, PairTextPacking.Result>? PackingResult { get; init; }
 
         internal PairTextPacking.Result Packing(DimLine line, PairTextPacking scorer, IReadOnlyList<PairTextPacking.Segment> boundary, IReadOnlyList<PairTextPacking.Segment> dimensionLines)
@@ -52,21 +54,9 @@ namespace AutoDimensionModule.Services
                 return PackingResult(line);
             }
 
-            if (line.ReferenceAlongFt.Count < 2)
-            {
-                return new(0, 1, 1);
-            }
-
-            var frame = new PairTextPacking.Frame(
-                new(line.Direction.X, line.Direction.Y),
-                new(line.ShiftNormal.X, line.ShiftNormal.Y),
-                line.PerpOffset);
             var metrics = new LabelMetrics(0.1, 0.3) { TextOffset = 0.03 };
-            int[] characters = Enumerable.Repeat(3, line.ReferenceAlongFt.Count - 1).ToArray();
-            PairTextPacking.Result packing = scorer.Evaluate(line.ReferenceAlongFt, frame, metrics, [.. boundary, .. dimensionLines], characters);
-            return packing.Rows == 0
-                ? new(0, 1, 1)
-                : packing;
+            int[] characters = Enumerable.Repeat(3, Math.Max(0, line.ReferenceAlongFt.Count - 1)).ToArray();
+            return scorer.Evaluate(line, metrics, RoomBoundaries, boundary, dimensionLines, characters);
         }
     }
 

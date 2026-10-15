@@ -1,4 +1,6 @@
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
 using RevitUtils.Helpers;
 
@@ -20,6 +22,7 @@ internal sealed class PairTextPacking
 
     internal const double Tolerance = LabelLayoutConfig.GeometryTolerance;
     private const int PenaltyRows = 4;
+    private readonly List<Segment> _packingBoundary = [];
     private readonly double[] _rowEnds = new double[LabelLayoutConfig.MaxRows];
     private double[] _starts = [];
     private double[] _ends = [];
@@ -29,6 +32,39 @@ internal sealed class PairTextPacking
     private int _textCount;
     private double _halfPitch;
     private BufferSpace _space;
+
+    internal Result Evaluate(
+        DimLine line,
+        LabelMetrics metrics,
+        IReadOnlyDictionary<ElementId, Segment[]> roomBoundaries,
+        IReadOnlyList<Segment> fallback,
+        IReadOnlyList<Segment> dimensionLines,
+        IReadOnlyList<int> textCharacters)
+    {
+        // Одно место выноса должно подходить всем помещениям одновременно.
+        _packingBoundary.Clear();
+        bool hasBoundary = false;
+        foreach (RoomRef room in line.Rooms)
+        {
+            if (roomBoundaries.TryGetValue(room.Id, out Segment[]? boundary))
+            {
+                hasBoundary = true;
+                _packingBoundary.AddRange(boundary);
+            }
+        }
+
+        if (!hasBoundary)
+        {
+            _packingBoundary.AddRange(fallback);
+        }
+
+        _packingBoundary.AddRange(dimensionLines);
+        var frame = new Frame(
+            new(line.Direction.X, line.Direction.Y),
+            new(line.ShiftNormal.X, line.ShiftNormal.Y),
+            line.PerpOffset);
+        return Evaluate(line.ReferenceAlongFt, frame, metrics, _packingBoundary, textCharacters);
+    }
 
     internal Result Evaluate(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<Segment> boundary, IReadOnlyList<int> textCharacters)
     {

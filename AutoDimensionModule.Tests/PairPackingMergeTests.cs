@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
-using AutoDimensionModule.Services.TextLayout;
 using RevitUtils.Helpers;
 using Xunit;
 
@@ -58,24 +57,29 @@ public class PairPackingMergeTests
         var partition = new PairTextPacking.Segment(new(1, -0.5), new(1, 10));
         PairTextPacking.Segment[] firstBoundary = [partition, new(new(0, -0.5), new(0, 10)), new(new(0, -0.5), new(1, -0.5))];
         PairTextPacking.Segment[] secondBoundary = [partition, new(new(10, -0.5), new(10, 10)), new(new(1, -0.5), new(10, -0.5))];
-        var metrics = new LabelMetrics(0.1, 0.3) { TextOffset = 0.03 };
-        var references = new DimensionReferenceCounter
-        {
-            PackingResult = line =>
-            {
-                var frame = new PairTextPacking.Frame(new(line.Direction.X, line.Direction.Y), new(line.ShiftNormal.X, line.ShiftNormal.Y), line.PerpOffset);
-                var scorer = new PairTextPacking();
-                var packing = scorer.Evaluate([line.AlongMin, 1, line.AlongMax], frame, metrics, [], [3, 3]);
-                double firstBuffer = scorer.WallBuffer(frame, metrics, firstBoundary, packing.Rows);
-                double secondBuffer = scorer.WallBuffer(frame, metrics, secondBoundary, packing.Rows);
-                return packing with { WallBuffer = Math.Min(firstBuffer, secondBuffer) };
-            },
-        };
+        var references = new DimensionReferenceCounter();
+        references.RoomBoundaries[new ElementId(101)] = firstBoundary;
+        references.RoomBoundaries[new ElementId(102)] = secondBoundary;
         DimLineJournal.Lines.Clear();
         List<DimLine> merged = RoomLineMerger.Merge([first, second], Context(references));
         DimLine mergedLine = Assert.Single(merged);
         Assert.Equal(2, mergedLine.Rooms.Count);
         Assert.Contains(DimLineJournal.Lines, text => text.Contains(" t1 f1 v1)"));
+    }
+
+    [Fact]
+    public void MergePackingUsesContourOfSecondRoom()
+    {
+        var first = Line(1, 0, 1000) with { Rooms = [new(new ElementId(101), 100, XYZ.Zero)] };
+        var second = Line(2, 1000, 2000) with { Rooms = [new(new ElementId(102), 100, XYZ.Zero)] };
+        var references = new DimensionReferenceCounter();
+        references.RoomBoundaries[new ElementId(101)] = [];
+        references.RoomBoundaries[new ElementId(102)] = [new(new(-10, 200 / 304.8), new(30, 200 / 304.8))];
+
+        DimLineJournal.Lines.Clear();
+        RoomLineMerger.Merge([first, second], Context(references));
+
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("f-1"));
     }
 
     // Склейка 10 меряется полностью: параллельные стены PerpendicularOnly сняты внутри этапа (Fresh), а не только Settle после него. Порядок внутри Fresh — DimLineContextTests.
