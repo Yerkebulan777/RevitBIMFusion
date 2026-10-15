@@ -25,11 +25,6 @@ public static class DimStyleToggle
         bool any = false;
         foreach (KeyValuePair<DimStep, bool> pair in settings.Shown)
         {
-            if (pair.Key == DimStep.Analysis)
-            {
-                continue;
-            }
-
             Category? category = LineStyle(doc, DimLineStyles.Of(pair.Key));
             if (category is null)
             {

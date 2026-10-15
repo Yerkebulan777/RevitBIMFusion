@@ -97,10 +97,8 @@
               <CheckBox IsChecked="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}"
                         IsEnabled="{Binding CanToggle}" VerticalAlignment="Center" ToolTip="Выполнять шаг"/>
               <CheckBox Grid.Column="1" IsChecked="{Binding DebugEnabled, UpdateSourceTrigger=PropertyChanged}"
-                        Visibility="{Binding HasLayer, Converter={StaticResource Visible}}"
                         VerticalAlignment="Center" ToolTip="{Binding DebugTip}"/>
               <CheckBox Grid.Column="2" IsChecked="{Binding Shown, UpdateSourceTrigger=PropertyChanged}"
-                        Visibility="{Binding HasLayer, Converter={StaticResource Visible}}"
                         IsEnabled="{Binding CanShow}" ToolTipService.ShowOnDisabled="True"
                         VerticalAlignment="Center" ToolTip="{Binding ShownTip}"/>
               <TextBox x:Name="StepNumber" Grid.Column="3" Text="{Binding Order, Mode=OneWay}" IsEnabled="False"
@@ -134,7 +132,7 @@
         <Button x:Name="ButtonDown" Style="{StaticResource IconButton}" Content="▼" Click="Down_Click"
                 Margin="4,0,0,0" ToolTip="Выполнять позже"/>
         <Button DockPanel.Dock="Right" Content="Порядок по умолчанию" Click="DefaultOrder_Click"
-                ToolTip="Порядок по умолчанию: Грани стен, Границы помещений, Отсев линий по весу, Сдвиг в помещение, Склейка в помещение, Дотягивание концов, Проход пар в помещении, Комбинированная склейка. В комнате переставляются 05–09. Грани стен всегда до помещений; Комбинированная склейка — после них. Отбор размерных линий всегда после подбора граней и до размеров. Все шаги включены."/>
+                ToolTip="Порядок по умолчанию: Грани стен, Границы помещений, Отсев линий по весу, Сдвиг в помещение, Склейка в помещение, Дотягивание концов, Проход пар в помещении, Комбинированная склейка, Дотягивание концов после склейки. В комнате переставляются 05–09. Грани стен всегда до помещений; Комбинированная склейка и её дотягивание — после них. Отбор размерных линий всегда после подбора граней и до размеров. Все шаги включены."/>
       </DockPanel>
 
       <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0"

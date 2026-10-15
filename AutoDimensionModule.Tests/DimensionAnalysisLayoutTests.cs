@@ -1,0 +1,139 @@
+using AutoDimensionModule.Core;
+using AutoDimensionModule.Services;
+using AutoDimensionModule.Services.TextLayout;
+using Xunit;
+
+namespace AutoDimensionModule.Tests;
+
+public sealed class DimensionAnalysisLayoutTests
+{
+    [Fact]
+    public void AppliedFactKeepsExactAdaptedFrameAndSolverRow()
+    {
+        LayoutLabel label = Label();
+        LabelCandidate snapshot = LabelCandidates.Default(label);
+        LabelCandidate chosen = LabelCandidates.ColumnCandidate(label, snapshot, 3);
+        LabelFact fact = LabelFact.FromLayout(snapshot, chosen, applied: true, collisions: 9);
+
+        Assert.Equal(chosen, fact.Placement);
+        Assert.Equal(chosen.Frame.HalfWidth * 2 * 304.8, fact.WidthMm, 8);
+        Assert.Equal(chosen.Frame.HalfHeight * 2 * 304.8, fact.HeightMm, 8);
+        Assert.Equal(3, fact.Placement!.Row);
+        Assert.False(fact.Unresolved);
+        Assert.Equal(9, fact.Collisions);
+    }
+
+    [Fact]
+    public void UnappliedComponentUsesSnapshotEvenWhenSolverFoundCandidate()
+    {
+        LayoutLabel label = Label();
+        LabelCandidate snapshot = LabelCandidates.Default(label);
+        LabelCandidate chosen = LabelCandidates.ColumnCandidate(label, snapshot, 3);
+        LabelFact fact = LabelFact.FromLayout(snapshot, chosen, applied: false, collisions: 2);
+
+        Assert.Equal(snapshot, fact.Placement);
+        Assert.True(fact.Unresolved);
+    }
+
+    [Fact]
+    public void DenseButSuccessfullyPlacedChainIsNotReportedAsUnplaced()
+    {
+        ChainFact chain = Chain(1, [Placed(0), Placed(2)]) with { FrontGapMm = 1 };
+        ChainVerdict verdict = Assert.Single(DimensionAnalysis.Analyze([chain]));
+
+        Assert.True(verdict.Density > 1);
+        Assert.Equal(2, verdict.RowsUsed);
+        Assert.DoesNotContain(DimensionAnalysis.Advice(verdict), text => text.Contains("тесно", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TextConflictsIncludeLabelsOfSameChain()
+    {
+        ChainVerdict verdict = Assert.Single(DimensionAnalysis.Analyze([Chain(1, [Placed(0), Placed(0)])]));
+        Assert.Equal(1, verdict.Tight);
+        Assert.Contains(DimensionAnalysis.Advice(verdict), text => text.Contains("пересечения текста", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void CloseChainAxesDoNotImplyTextConflict()
+    {
+        ChainFact first = Chain(1, [Placed(0)]);
+        ChainFact second = Chain(2, [Placed(0, 10)]);
+        Assert.All(DimensionAnalysis.Analyze([first, second]), verdict => Assert.Equal(0, verdict.Tight));
+    }
+
+    [Fact]
+    public void RotatedFramesUseSolverSatInsteadOfBoundingBoxes()
+    {
+        double q = Math.Sqrt(0.5);
+        LabelCandidate first = Placed(0).Placement! with { Frame = new LabelQuad(new LabelPoint(0, 0), new LabelPoint(q, q), 2, 0.1) };
+        LabelCandidate second = first with { Frame = first.Frame with { Center = new LabelPoint(-0.4, 0.4) } };
+        Assert.True(first.Frame.Bounds.Intersects(second.Frame.Bounds));
+        Assert.False(LabelGeometry.Conflicts(first, second));
+        Assert.All(DimensionAnalysis.Analyze([Chain(1, [Fact(first)]), Chain(2, [Fact(second)])]), verdict => Assert.Equal(0, verdict.Tight));
+    }
+
+    [Fact]
+    public void ReportShowsActualRowsAndObstacleConflictWithoutWallCapacityGuess()
+    {
+        var document = new CommonUtils.FileSystem.MarkdownDocument();
+        LabelFact fact = Placed(3) with { ObstacleConflicts = 1 };
+        DimensionAnalysisReport.Upsert(document, "model — plan", DateTime.Today, 100, DimensionAnalysis.Analyze([Chain(1, [fact])]));
+        string section = document.Sections[0].Value;
+        Assert.Contains("Ряд солвера: макс.", section);
+        Assert.Contains("текст × препятствие 1", section);
+        Assert.DoesNotContain("за стеной", section);
+    }
+
+    [Fact]
+    public void MissingSolverPlacementKeepsActualSnapshotAndUnresolvedFlag()
+    {
+        LabelCandidate snapshot = LabelCandidates.Default(Label());
+        LabelFact fact = LabelFact.FromLayout(snapshot, null, applied: true, collisions: 4);
+        Assert.Equal(snapshot, fact.Placement);
+        Assert.True(fact.Unresolved);
+    }
+
+    [Fact]
+    public void FactsUsePositionsReturnedByRealSolverWithAdaptedMetrics()
+    {
+        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(0.1).ForText(new VisibleText(5, false));
+        LayoutLabel[] labels = [.. Enumerable.Range(0, 3).Select(i => Label() with
+        {
+            Id = i, Sequence = i, Length = 0.05,
+            Origin = new LabelPoint(i * 0.05, 0), DefaultPosition = new LabelPoint(i * 0.05, 0),
+            Width = metrics.Width, Height = metrics.Height, BottomOffset = metrics.BottomOffset,
+        })];
+        LabelLayoutResult solved = LabelBatchLayout.Run(labels, [.. labels.Select(static _ => (IReadOnlyList<LabelQuad>)Array.Empty<LabelQuad>())]);
+        Assert.Equal(0, solved.UnresolvedCount);
+        LabelFact[] facts = [.. labels.Select((label, i) => LabelFact.FromLayout(LabelCandidates.Default(label), solved.Placements[i], true, 0))];
+        ChainVerdict verdict = Assert.Single(DimensionAnalysis.Analyze([Chain(1, facts)]));
+        Assert.Equal(solved.Placements.Max(candidate => candidate!.Row), verdict.RowsUsed);
+        Assert.Equal(0, verdict.Tight);
+        Assert.All(facts, fact => Assert.Equal(RevitUtils.Helpers.UnitManager.FootToMm(metrics.Width), fact.WidthMm, 8));
+    }
+
+    [Fact]
+    public void OldSummaryHeuristicsAreNotReinterpretedAsSolverConflicts()
+    {
+        var document = new CommonUtils.FileSystem.MarkdownDocument();
+        DimensionAnalysisReport.Upsert(document, "old | model", DateTime.Today, 100, DimensionAnalysis.Analyze([Chain(1, [Placed(0), Placed(0)])]));
+        document.Preamble = document.Preamble.Replace("Неприменённых цепочек", "Рядов мало").Replace("Текст × препятствие", "Вынести");
+        DimensionAnalysisReport.Upsert(document, "new model", DateTime.Today, 100, []);
+        string oldRow = Assert.Single(document.Preamble.Split('\n'), line => line.StartsWith("| old", StringComparison.Ordinal));
+        Assert.StartsWith("| old \\| model |", oldRow);
+        Assert.EndsWith("| — | — | — |", oldRow.TrimEnd());
+        Assert.DoesNotContain("**Цепочек с пересечениями текста / выносок:", document.Preamble);
+    }
+    private static LayoutLabel Label() => new(0, 0, 0, 1, new LabelPoint(0, 0), new LabelPoint(0, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 2, 0.3, 0.04);
+    private static LabelFact Placed(int row, double x = 0)
+    {
+        LayoutLabel label = Label() with { DefaultPosition = new LabelPoint(x, 0) };
+        LabelCandidate snapshot = LabelCandidates.Default(label);
+        return LabelFact.FromLayout(snapshot, LabelCandidates.ColumnCandidate(label, snapshot, row), true, 0);
+    }
+    private static LabelFact Fact(LabelCandidate candidate) => new(candidate.Frame.HalfWidth * 2 * 304.8, candidate.Frame.HalfHeight * 2 * 304.8, false) { Placement = candidate };
+    private static ChainFact Chain(long id, LabelFact[] labels) => new(id, false, 1, 0, 0,
+        [new WitnessFact(0, -100, 100, 1, WitnessHost.Crossing), new WitnessFact(100, -100, 100, 2, WitnessHost.Crossing)],
+        labels, 3000, "1", 10);
+}

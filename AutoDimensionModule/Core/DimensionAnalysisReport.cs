@@ -1,5 +1,6 @@
 using CommonUtils.FileSystem;
 using CommonUtils.Helpers;
+using Microsoft.Extensions.Logging;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -22,11 +23,12 @@ internal static class DimensionAnalysisReport
         <details><summary>Обозначения</summary>
 
         - Секция — «файл — вид»; повторный Run её заменяет. [A]…[D] — шаги в Docs/AutoDimension-Analysis.md.
-        - ρ — Σ ширин текста / длина цепочки; больше 1 — в один ряд не помещается.
+        - ρ — Σ ширин адаптированных рамок / длина цепочки; больше 1 означает превышение суммарной ширины над длиной, а не отказ солвера.
         - Линия — #TraceId в DIM.log. Шаг пл. — шаг плотности, мм: наименьшее по рядам размеров подряд среднее / n; меньше CriticalDensityStepMm — плотная, размеров нет — ∞.
         - Счёт — DimLineScore, счёт одной линии: Σ и коэффициенты 0…1. В DIM.log: Зазор g, Площ. a, Центр c, Плотн. d, Элем. k. Счёт пары склейки (r h u o s l e p w t f v) — только в DIM.log.
         - Элем. — стены и колонны, которые режет линия: 1 при ≤ 1, 0 при ≥ 10.
         - Коллизии — места, отклонённые раскладкой подписи: всего / макс на подпись.
+        - Ряд солвера — максимальный фактически применённый ряд (0 — линия); занятость и пересечения — по адаптированным рамкам и правилам солвера. Неприменённая компонента проверяется в штатных позициях.
 
         </details>
         """;
@@ -54,17 +56,33 @@ internal static class DimensionAnalysisReport
         WitnessCrossings,
         DimensionCrossings,
         Tight,
-        Crowded,
-        MoveOut,
+        Incomplete,
+        Obstacles,
     }
 
     private static readonly string[] SummaryColumns =
     [
         "Файл — вид", "Прогон", "Цепочек", "Подписей", "ρ > 1", "Не разложено", "Дубли проём", "Дубли полн", "Дубли част",
-        "× выносная", "× размер", "Тесно", "Рядов мало", "Вынести",
+        "× выносная", "× размер", "Цепочек с пересечениями текста / выносок", "Неприменённых цепочек", "Текст × препятствие",
     ];
 
     private static readonly Regex CellSeparator = new(@"(?<!\\)\|", RegexOptions.CultureInvariant);
+
+    internal static bool TryWrite(string path, string heading, int viewScale, IReadOnlyList<ChainVerdict> verdicts, ILogger logger)
+    {
+        try
+        {
+            MarkdownDocument report = MarkdownDocument.Load(path);
+            Upsert(report, heading, DateTime.Now, viewScale, verdicts);
+            report.Save(path);
+            return true;
+        }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
+        {
+            logger.LogWarning(ex, "Отчёт анализа не записан: {Path}", path);
+            return false;
+        }
+    }
 
     internal static void Upsert(MarkdownDocument document, string heading, DateTime runAt, int viewScale, IReadOnlyList<ChainVerdict> verdicts)
     {
@@ -112,6 +130,16 @@ internal static class DimensionAnalysisReport
             .SkipWhile(static line => !line.StartsWith("|", StringComparison.Ordinal))
             .TakeWhile(static line => line.StartsWith("|", StringComparison.Ordinal))
             .Skip(2)];
+        // Старые три эвристики не являются результатами солвера; до нового Run их нельзя суммировать.
+        if (preamble.Contains("| Рядов мало |"))
+        {
+            for (int i = 0; i < rows.Count; i++)
+            {
+                string[] cells = CellSeparator.Split(rows[i].Trim().Trim('|'));
+                rows[i] = "|" + string.Join("|", cells.Take(cells.Length - 3)) + "| — | — | — |";
+            }
+        }
+
         string key = MarkdownTable.Row(heading);
         int index = rows.FindIndex(line => line.StartsWith(key, StringComparison.Ordinal));
         if (index >= 0)
@@ -155,7 +183,7 @@ internal static class DimensionAnalysisReport
             AppendHeader(
                 builder,
                 "LLRRRRRLL",
-                "Размер", "Помещение", "S, м²", "L, мм", "ρ", "Ряды: нужно / есть / за стеной", "× выносная", "Дубли", "Совет");
+                "Размер", "Помещение", "S, м²", "L, мм", "ρ", "Ряд солвера: макс.", "× выносная", "Дубли", "Совет");
             foreach (ChainVerdict verdict in flagged)
             {
                 ChainFact chain = verdict.Chain;
@@ -166,7 +194,7 @@ internal static class DimensionAnalysisReport
                     chain.RoomAreaM2.ToString("0.#", CultureInfo.InvariantCulture),
                     Math.Round(chain.LengthMm),
                     Ratio(verdict.Density),
-                    verdict.RowsNeeded + " / " + verdict.RowsFree + " / " + verdict.RowsBeyond,
+                    verdict.RowsUsed,
                     verdict.WitnessCrossings,
                     Lines(verdict.Duplicates.Select(Duplicate)),
                     Lines(DimensionAnalysis.Advice(verdict)));
@@ -231,7 +259,6 @@ internal static class DimensionAnalysisReport
     private static void AppendInstructions(StringBuilder builder, int[] counts, Func<Func<ChainVerdict, bool>, string>? examples)
     {
         int Of(Metric metric) => counts[(int)metric];
-        int stuck = Of(Metric.Crowded) - Of(Metric.MoveOut);
         (int Count, string Problem, string Fix, string Reference, Func<ChainVerdict, bool> Chains)[] items =
         [
             (Of(Metric.Opening) + Of(Metric.Full) + Of(Metric.Partial),
@@ -242,29 +269,24 @@ internal static class DimensionAnalysisReport
                     + "внутренняя грань выигрывает у крайней, затем приоритет веса, при равном весе — место для текста (ρ, зазор)",
                 "[A]",
                 static verdict => verdict.Duplicates.Any(static duplicate => duplicate.Yields)),
-            (Of(Metric.Over) + Of(Metric.Unresolved),
-                "Текст не помещается: ρ > 1 — " + Of(Metric.Over) + ", не разложено — " + Of(Metric.Unresolved),
-                "сдвиги вдоль линии — PAVA (точный 1D), плотный участок — шахматкой в два ряда; отступ линии = база + нужно рядов × шаг ряда",
+            (Of(Metric.Unresolved),
+                "Текст не разложен: " + Of(Metric.Unresolved),
+                "смотреть отказы реализованного солвера в DIM.log и рамки занятой зоны на 14 DIM Analysis",
                 "[B] [C.3]",
-                static verdict => verdict.Density > 1 || verdict.Chain.UnresolvedCount > 0),
-            (Of(Metric.MoveOut),
-                "Вынести за стену: " + Of(Metric.MoveOut),
-                "в помещении рядов не хватает, за стеной хватает — линию на сторону общей стены с большим запасом, грани фиксировать до переноса",
-                "[C.1]",
-                static verdict => verdict.MoveOut),
-            (stuck,
-                "Тесно, вынести некуда: " + stuck,
-                "сократить цепочку снятием дублей или делить её",
-                "[A]",
-                static verdict => verdict.Crowded && !verdict.MoveOut),
+                static verdict => verdict.Chain.UnresolvedCount > 0),
+            (Of(Metric.Obstacles),
+                "Текст пересекает препятствие: " + Of(Metric.Obstacles),
+                "проверить адаптированную рамку и препятствие, отклонившее позиции солвера",
+                "[C.2]",
+                static verdict => verdict.Chain.Labels.Any(static label => label.ObstacleConflicts > 0)),
             (Of(Metric.WitnessCrossings),
                 "Выносные режут размерные линии: " + Of(Metric.WitnessCrossings),
                 "в полосе короткая цепочка ближе к стене, длинная дальше; треки — алгоритм левого края",
                 "[C.2]",
                 static verdict => verdict.WitnessCrossings > 0),
             (Of(Metric.Tight),
-                "Тесные параллельные пары: " + Of(Metric.Tight),
-                "шаг треков не меньше 2 × высоты текста",
+                "Цепочек с пересечениями текста / выносок: " + Of(Metric.Tight),
+                "проверить итоговые рамки и выноски по правилам LabelGeometry.Conflicts",
                 "[C.2]",
                 static verdict => verdict.Tight > 0),
             (Of(Metric.DimensionCrossings),
@@ -325,7 +347,7 @@ internal static class DimensionAnalysisReport
         }
     }
 
-    // Пары считаются у обеих цепочек: размер × размер и «тесно» делятся на 2. Дубль уступает одна.
+    // Размер × размер считается у обеих цепочек; конфликты текста — число затронутых цепочек.
     private static int[] Count(IReadOnlyList<ChainVerdict> verdicts)
     {
         ChainDuplicate[] yielded = [.. verdicts.SelectMany(static verdict => verdict.Duplicates).Where(static duplicate => duplicate.Yields)];
@@ -340,9 +362,9 @@ internal static class DimensionAnalysisReport
         counts[(int)Metric.Partial] = yielded.Count(static duplicate => duplicate.Kind == DuplicateKind.Partial);
         counts[(int)Metric.WitnessCrossings] = verdicts.Sum(static verdict => verdict.WitnessCrossings);
         counts[(int)Metric.DimensionCrossings] = verdicts.Sum(static verdict => verdict.DimensionCrossings) / 2;
-        counts[(int)Metric.Tight] = verdicts.Sum(static verdict => verdict.Tight) / 2;
-        counts[(int)Metric.Crowded] = verdicts.Count(static verdict => verdict.Crowded);
-        counts[(int)Metric.MoveOut] = verdicts.Count(static verdict => verdict.MoveOut);
+        counts[(int)Metric.Tight] = verdicts.Count(static verdict => verdict.Tight > 0);
+        counts[(int)Metric.Incomplete] = verdicts.Count(static verdict => verdict.Chain.UnresolvedCount > 0);
+        counts[(int)Metric.Obstacles] = labels.Sum(static label => label.ObstacleConflicts);
         return counts;
     }
 

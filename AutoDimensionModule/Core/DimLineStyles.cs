@@ -20,6 +20,8 @@ public static class DimLineStyles
     public const string DupRef = "11 DIM LineSelection";
     public const string References = "12 DIM References";
     public const string Text = "13 DIM Text";
+    public const string Analysis = "14 DIM Analysis";
+    public const string ExtendAfterMerge = "15 DIM ExtendAfterMerge";
 
     internal static readonly string[] LineSnapshots =
     [
@@ -33,11 +35,12 @@ public static class DimLineStyles
         Extend,
         SmallRoom,
         CrossMerge,
+        ExtendAfterMerge,
         DupRef,
         References,
     ];
 
-    public static readonly string[] All = [.. LineSnapshots, Text];
+    public static readonly string[] All = [.. LineSnapshots, Text, Analysis];
 
     // Старые имена слоёв (не из All). Previous снимает их вместе с All.
     private static readonly string[] _former =
@@ -143,22 +146,19 @@ public static class DimLineStyles
             DimStep.Faces => Faces,
             DimStep.CrossMerge => CrossMerge,
             DimStep.Extend => Extend,
+            DimStep.ExtendAfterMerge => ExtendAfterMerge,
             DimStep.DupRef => DupRef,
             DimStep.Dimensions => References,
             DimStep.Text => Text,
+            DimStep.Analysis => Analysis,
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг без слоя."),
         };
 
-    // Слой снимка → этап. Только Analysis не имеет слоя.
+    // Слой снимка → этап.
     internal static bool TryGetStep(string style, out DimStep step)
     {
         foreach (DimStep candidate in Enum.GetValues(typeof(DimStep)).Cast<DimStep>())
         {
-            if (candidate == DimStep.Analysis)
-            {
-                continue;
-            }
-
             if (Of(candidate) == style)
             {
                 step = candidate;
@@ -185,11 +185,13 @@ public static class DimLineStyles
             Offset => new Color(230, 120, 0),
             Faces => new Color(80, 70, 170),
             Extend => new Color(140, 40, 190),
+            ExtendAfterMerge => new Color(150, 180, 40),
             DupRef => new Color(40, 90, 140),
             References => new Color(150, 80, 20),
             CrossMerge => new Color(190, 0, 120),
             SmallRoom => new Color(70, 130, 180),
             Text => new Color(0, 255, 0),
+            Analysis => new Color(0, 170, 220),
             _ => new Color(200, 0, 0),
         };
 

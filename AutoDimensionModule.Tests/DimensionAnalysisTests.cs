@@ -123,7 +123,7 @@ public class DimensionAnalysisTests
         // Вертикальная на X = 2500: n = (−1, 0), perp = −X; вдоль — Y.
         ChainFact vertical = new(3, false, 0, 1, -2500,
             [Witness(-1000, -3000, -2600, 6, WitnessHost.Crossing), Witness(1000, -3000, -2600, 7, WitnessHost.Crossing)],
-            Labels(1, 500), 3000, 400, int.MaxValue, "2", 10);
+            Labels(1, 500), 3000, "2", 10);
 
         List<ChainVerdict> verdicts = DimensionAnalysis.Analyze([outer, inner, vertical]);
 
@@ -131,21 +131,6 @@ public class DimensionAnalysisTests
         Assert.Equal(1, verdicts[1].WitnessCrossings);
         Assert.Equal(2, verdicts[2].DimensionCrossings);
     }
-
-    [Theory]
-    [InlineData(0.8, 0)]
-    [InlineData(1.2, 1)]
-    [InlineData(2.5, 2)]
-    public void RowsNeededAboveOneLine(double density, int rows)
-        => Assert.Equal(rows, DimensionAnalysis.RowsNeeded(density));
-
-    [Theory]
-    [InlineData(1000, 2)]
-    [InlineData(375, 0)]
-    [InlineData(200, 0)]
-    [InlineData(int.MaxValue, 7)]
-    public void RowsFitBeforeWallAxis(int gapMm, int rows)
-        => Assert.Equal(rows, DimensionAnalysis.Rows(gapMm, 250));
 
     [Fact]
     public void ReportKeepsOneSummaryRowPerSectionAndSumsInstruction()
@@ -205,7 +190,7 @@ public class DimensionAnalysisTests
     ];
 
     private static ChainFact Horizontal(long id, double perpMm, LabelFact[] labels, params WitnessFact[] witnesses)
-        => new(id, false, 1, 0, perpMm, witnesses, labels, 3000, 400, int.MaxValue, "1", 10);
+        => new(id, false, 1, 0, perpMm, witnesses, labels, 3000, "1", 10);
 
     private static WitnessFact Jamb(double alongMm) => Witness(alongMm, -100, 100, CommonWall, WitnessHost.Along);
 

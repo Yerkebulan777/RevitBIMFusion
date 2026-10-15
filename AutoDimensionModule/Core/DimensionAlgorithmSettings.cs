@@ -42,7 +42,6 @@ internal sealed class DimensionAlgorithmSettings
 
     public Dictionary<DimStep, bool> DebugEnabled { get; } = Enum.GetValues(typeof(DimStep))
         .Cast<DimStep>()
-        .Where(static step => step != DimStep.Analysis)
         .ToDictionary(static step => step, static _ => false);
 
     public bool AnyDebugEnabled => AnyDebug(DebugEnabled.Values);
@@ -75,7 +74,7 @@ internal sealed class DimensionAlgorithmSettings
     }
 
     internal static bool CanShowLayer(DimStep step, bool debugEnabled)
-        => step != DimStep.Analysis && !DimensionSettingsCatalog.IsJournalOnly(step)
+        => !DimensionSettingsCatalog.IsJournalOnly(step)
             && debugEnabled;
 
     // null shown — всё видно (как DimLineJournal без Bind). Нет ключа — скрыт.

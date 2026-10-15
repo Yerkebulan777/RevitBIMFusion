@@ -15,9 +15,9 @@ public sealed class DimensionStageDebugTests : IDisposable
     {
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
 
-        Assert.Equal(13, settings.DebugEnabled.Count);
+        Assert.Equal(15, settings.DebugEnabled.Count);
         Assert.All(settings.DebugEnabled.Values, Assert.False);
-        Assert.False(settings.DebugEnabled.ContainsKey(DimStep.Analysis));
+        Assert.True(settings.DebugEnabled.ContainsKey(DimStep.Analysis));
         Assert.False(settings.AnyDebugEnabled);
         foreach (KeyValuePair<DimStep, bool> pair in settings.Shown)
         {
@@ -35,11 +35,6 @@ public sealed class DimensionStageDebugTests : IDisposable
         string path = Path.Combine(_temp.Create(), "settings.xml");
         foreach (DimStep step in Enum.GetValues<DimStep>())
         {
-            if (step == DimStep.Analysis)
-            {
-                continue;
-            }
-
             DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
             settings.DebugEnabled[step] = debugEnabled;
             settings.Shown[step] = shown;
@@ -71,7 +66,7 @@ public sealed class DimensionStageDebugTests : IDisposable
     }
 
     [Fact]
-    public void DebugEntriesIgnoreUnknownAndAnalysisAndHonorFalse()
+    public void DebugEntriesIgnoreUnknownAndHonorAnalysisAndFalse()
     {
         string path = Path.Combine(_temp.Create(), "settings.xml");
         File.WriteAllText(path, """
@@ -88,7 +83,8 @@ public sealed class DimensionStageDebugTests : IDisposable
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-        Assert.Equal(13, loaded.DebugEnabled.Count);
+        Assert.Equal(15, loaded.DebugEnabled.Count);
+        Assert.True(loaded.DebugEnabled[DimStep.Analysis]);
         Assert.True(loaded.DebugEnabled[DimStep.SmallRoom]);
         Assert.True(loaded.AnyDebugEnabled);
         Assert.False(loaded.DebugEnabled[DimStep.Contour]);

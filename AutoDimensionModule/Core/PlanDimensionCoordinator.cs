@@ -293,7 +293,6 @@ public static class PlanDimensionCoordinator
                     }));
 
                 LabelLayoutResult solved = DimensionRunProfile.Time("Поиск позиций текста", layout.Solve);
-                labels = algorithm.AnalysisEnabled ? layout.LabelFacts(solved) : [];
                 layoutResult = DimensionRunProfile.Time(
                     "Применение позиций текста",
                     () => TransactionHelper.CreateTransaction(doc, "Apply Dimension Text", () =>
@@ -303,6 +302,11 @@ public static class PlanDimensionCoordinator
                         {
                             DebugLineHelper.PlanDebugLineAppearance text = DimLineJournal.StageAppearance(view, DimLineStyles.Text);
                             textContourLineCount = layout.DrawTextContours(view, text);
+                        }
+
+                        if (algorithm.AnalysisEnabled)
+                        {
+                            labels = layout.LabelFacts(solved, applied);
                         }
 
                         return applied;
@@ -319,7 +323,9 @@ public static class PlanDimensionCoordinator
                 DimStyleToggle.SetShown(view, DimStyleToggle.Dimensions(doc), algorithm.Shown[DimStep.Dimensions]));
             if (algorithm.AnalysisEnabled)
             {
-                DimensionRunProfile.Time("Анализ размеров", () => DimensionAnalysisCollector.Write(view, created, labels, run.CutZ));
+                DimensionRunProfile.Time("Анализ размеров", () => DimensionAnalysisCollector.Write(
+                    view, new DimensionAnalysisCollector.RunData(created, labels, run.CutZ,
+                        algorithm.DebugEnabled[DimStep.Analysis], algorithm.Shown[DimStep.Analysis])));
             }
 
             return ToDimensionResult(layoutResult);

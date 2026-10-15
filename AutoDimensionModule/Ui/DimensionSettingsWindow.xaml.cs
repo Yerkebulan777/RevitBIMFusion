@@ -84,7 +84,12 @@ public partial class DimensionSettingsWindow : Window
         AddFixed(DimStep.DupRef, PlanSection, settings);
         AddFixed(DimStep.Dimensions, DimensionsSection, settings);
         AddFixed(DimStep.Text, DimensionsSection, settings);
-        _steps.Add(new StepRow(DimStep.Analysis, DimensionsSection) { Enabled = settings.AnalysisEnabled });
+        _steps.Add(new StepRow(DimStep.Analysis, DimensionsSection)
+        {
+            Enabled = settings.AnalysisEnabled,
+            DebugEnabled = settings.DebugEnabled[DimStep.Analysis],
+            Shown = settings.Shown[DimStep.Analysis],
+        });
         foreach (StepRow row in _steps)
         {
             row.PropertyChanged += Step_PropertyChanged;
@@ -115,7 +120,7 @@ public partial class DimensionSettingsWindow : Window
     // Как у слоёв этапов: без отладки хотя бы одного этапа галочка выключена и заблокирована.
     private void UpdateRoomCategoryLock()
     {
-        bool canShow = DimensionAlgorithmSettings.AnyDebug(_steps.Where(static step => step.HasLayer).Select(static step => step.DebugEnabled));
+        bool canShow = DimensionAlgorithmSettings.AnyDebug(_steps.Select(static step => step.DebugEnabled));
         RoomCategoryBox.IsEnabled = canShow;
         if (!canShow)
         {
@@ -307,10 +312,7 @@ public partial class DimensionSettingsWindow : Window
         foreach (StepRow step in _steps)
         {
             settings.Shown[step.Step] = step.Shown;
-            if (step.HasLayer)
-            {
-                settings.DebugEnabled[step.Step] = step.DebugEnabled;
-            }
+            settings.DebugEnabled[step.Step] = step.DebugEnabled;
 
             if (step.IsMovable)
             {

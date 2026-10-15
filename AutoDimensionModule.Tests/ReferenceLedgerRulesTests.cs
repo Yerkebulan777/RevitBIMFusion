@@ -189,7 +189,7 @@ public class ReferenceLedgerRulesTests
     private static ChainFact Chain(long id, double perp, double textWidth, int rooms, BoundaryWeight weight, params double[] positions)
         => new(id, rooms == 0, 1, 0, perp,
             [.. positions.Select(p => new WitnessFact(p, -100, 100, 10, WitnessHost.Along))],
-            [new LabelFact(textWidth, 250, false)], 3000, 0, 0, string.Empty, 0)
+            [new LabelFact(textWidth, 250, false)], 3000, string.Empty, 0)
         {
             RoomCount = rooms,
             Weight = weight,

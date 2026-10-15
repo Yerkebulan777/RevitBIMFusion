@@ -41,6 +41,7 @@ public sealed class StepRow : INotifyPropertyChanged
         DimStep.DupRef => "Показывать линии, у которых все размерные грани повторяются у других линий, включая удалённые",
         DimStep.Dimensions => "Показывать размеры и изменённые линии отбора общих граней после прогона",
         DimStep.Text => "Показывать зелёный контур выбранного эталона там, куда установлен текст",
+        DimStep.Analysis => "Показывать рассчитанную занятую зону текста по адаптированному эталону и итоговым позициям солвера",
         _ => "Показывать слой после прогона",
     };
 
@@ -50,9 +51,6 @@ public sealed class StepRow : INotifyPropertyChanged
 
     // Анализ не переставляется, но выключается.
     public bool CanToggle => IsMovable || Step == DimStep.Analysis;
-
-    // У анализа нет слоя.
-    public bool HasLayer => Step != DimStep.Analysis;
 
     public bool CanShow => DimensionAlgorithmSettings.CanShowLayer(Step, DebugEnabled);
 

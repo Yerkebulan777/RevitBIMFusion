@@ -158,8 +158,6 @@ internal static class DimensionPlacement
             witnesses,
             labels,
             request.Source.WallAxisGapMm,
-            BackGapMm: 0,
-            BeyondGapMm: 0,
             Room: string.Empty,
             RoomAreaM2: 0)
         {

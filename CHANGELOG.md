@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- AutoDIM **15 Дотягивание концов после склейки**: повтор 08 сразу после 10 по умолчанию, только линии помещений (периметр не тянется). Пороги общие с 08; слой `15 DIM ExtendAfterMerge`. Старый `AutoDimensionAlgorithm.xml` без этого шага получает его включённым после 10.
+
 ### Changed
+
+- AutoDIM **14 «Анализ»**: отладка и отдельная видимость голубых рамок занятой зоны текста на `14 DIM Analysis`. Анализ использует адаптированные по эталону рамки и применённые позиции реального солвера; старая оценка запаса рядов и места за стеной заменена фактическими рядами и пересечениями. Ошибка записи `AutoDimensionAnalysis.md` не мешает рисованию рамок и не отменяет размеры. Подробнее: [анализ](Docs/AutoDimension-Analysis.md).
 
 - AutoDIM **07/10**: при выборе соседа склейки среди равных по охвату и счёту (|Δ| ≤ 1e-9) сначала нормаль сдвига вверх (+Y) или влево (−X), потом меньший `TraceId` (раньше — только `TraceId`). Общая развязка — `DimLine.CompareTieBreak`; шаг 11 (равный `Total` сохраняет обе линии) не менялся.
 - AutoDIM **09**: при ничьей счёта (|Δ| < `DimLineScoreTieShare`) победитель выбирается так: в паре — длиннее, затем нормаль сдвига вверх (+Y) или влево (−X), затем меньший `TraceId`; в дубликатах проёмов (`roomhole-dup`) — сначала нормаль вверх/влево, затем меньший `TraceId`. Раньше после длины (в дубликатах — сразу) решал только `TraceId`.
@@ -99,6 +105,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - WiX 4 per-user MSI (`Installer/`): one signed package per Revit year (`Release.Rxx` → `Output/ru-RU/RevitBIMFusion-*-Revit<year>.msi`), side by side.
 
 ### Changed
+
+- AutoDIM **14 «Анализ»**: отладка и отдельная видимость голубых рамок занятой зоны текста на `14 DIM Analysis`. Анализ использует адаптированные по эталону рамки и применённые позиции реального солвера; старая оценка запаса рядов и места за стеной заменена фактическими рядами и пересечениями. Ошибка записи `AutoDimensionAnalysis.md` не мешает рисованию рамок и не отменяет размеры. Подробнее: [анализ](Docs/AutoDimension-Analysis.md).
 
 - AutoDIM **`DimLineScore`**: a line shorter than 1000 mm counts its faces per metre as if it were 1000 mm long (`MinDensityLengthMm`). One to three faces on a short line no longer make it dense (`Critical`), so it stays in **08 Жадная склейка**, and its density share `d` rises accordingly. The same value goes to `DimLine.ReferencesPerMetre` (`refs/m=`) and the step 08 queue. Placement order still uses the real length (`DimensionReferenceDensity`). Details: [`Docs/AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md#счёт-dimlinescore).
 - AutoDIM **08 Жадная склейка** and **09 Выбор победителя**: the "nested line behind walls" rule (`behind-walls`; parallel walls between the lines together covering the shorter one) is removed from both. In **08** it is replaced by a last rule on the joined line, tried on the farthest and then the middle axis like the wall-axis rules: the joined line's face density must stay below the critical one, i.e. its mean face spacing must be greater than `ReferenceCriticalSpacingMm` (150 mm); a denser join is rejected and logged as `dense 7.5 refs/m`. Joins can no longer produce a dense line, so the `dense, stops` log suffix and the zero reach of a dense join are gone. Details: [`Docs/AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md#правила-склейки).
@@ -204,6 +212,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Structural foundation and domain models (`WallReinforcementPlan`, rebar schedules) for wall vertical reinforcement.
 
 ### Changed
+
+- AutoDIM **14 «Анализ»**: отладка и отдельная видимость голубых рамок занятой зоны текста на `14 DIM Analysis`. Анализ использует адаптированные по эталону рамки и применённые позиции реального солвера; старая оценка запаса рядов и места за стеной заменена фактическими рядами и пересечениями. Ошибка записи `AutoDimensionAnalysis.md` не мешает рисованию рамок и не отменяет размеры. Подробнее: [анализ](Docs/AutoDimension-Analysis.md).
 
 - **DrawingExportModule:**
   - Enforced strict "no partial success" invariant across all formats (PDF, DWG, NWC, IFC, DATA).

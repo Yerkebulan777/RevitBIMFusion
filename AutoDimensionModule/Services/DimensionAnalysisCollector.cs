@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
-using CommonUtils.FileSystem;
 using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
@@ -10,28 +9,77 @@ using System.IO;
 
 namespace AutoDimensionModule.Services;
 
-// Шаг 14 Анализ: созданные размеры → факты → секция AutoDimensionAnalysis.md. Модель только читается.
+// Шаг 14: факты солвера → отчёт и отладочные рамки. Размеры не меняет.
 internal static class DimensionAnalysisCollector
 {
-    // Сбой анализа прогон не валит: размеры уже закоммичены. Шаг необязательный и только читает — ловится всё, кроме фатального.
-    internal static void Write(
-        ViewPlan view,
-        IReadOnlyList<(DimLine Source, Dimension Dimension)> created,
-        IReadOnlyDictionary<ElementId, List<LabelFact>> labels,
-        double cutZ)
+    internal sealed record RunData(
+        IReadOnlyList<(DimLine Source, Dimension Dimension)> Created,
+        IReadOnlyDictionary<ElementId, List<LabelFact>> Labels,
+        double CutZ,
+        bool DebugEnabled,
+        bool Shown);
+
+    // Сбой анализа прогон не валит: размеры уже закоммичены.
+    internal static void Write(ViewPlan view, RunData run)
+    {
+        ILogger logger = CommonUtils.Logging.LoggerFactory.CreateLogger(nameof(DimensionAnalysisCollector));
+        try
+        {
+            List<ChainVerdict> verdicts = DimensionAnalysis.Analyze(Collect(view, run));
+            if (DimensionAnalysisReport.TryWrite(DimensionAnalysisReport.FilePath, Heading(view), view.Scale, verdicts, logger))
+            {
+                DimensionRunProfile.Note("Отчёт анализа: " + verdicts.Count + " цепочек → " + DimensionAnalysisReport.FilePath);
+            }
+        }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
+        {
+            logger.LogWarning(ex, "Сбой анализа: {Path}", DimensionAnalysisReport.FilePath);
+        }
+
+        if (run.DebugEnabled)
+        {
+            DrawTextZones(view, run);
+        }
+    }
+
+    private static void DrawTextZones(ViewPlan view, RunData run)
     {
         try
         {
-            List<ChainVerdict> verdicts = DimensionAnalysis.Analyze(Collect(view, created, labels, cutZ));
-            MarkdownDocument report = MarkdownDocument.Load(DimensionAnalysisReport.FilePath);
-            DimensionAnalysisReport.Upsert(report, Heading(view), DateTime.Now, view.Scale, verdicts);
-            report.Save(DimensionAnalysisReport.FilePath);
-            DimensionRunProfile.Note("Отчёт анализа: " + verdicts.Count + " цепочек → " + DimensionAnalysisReport.FilePath);
+            Document doc = view.Document;
+            int count = TransactionHelper.CreateTransaction(doc, "DIM analysis text zones", () =>
+            {
+                DebugLineHelper.PlanDebugLineAppearance appearance = DimLineJournal.StageAppearance(view, DimLineStyles.Analysis);
+                int created = 0;
+                double minLength = doc.Application.ShortCurveTolerance;
+                foreach (List<LabelFact> chain in run.Labels.Values)
+                {
+                    foreach (LabelFact label in chain)
+                    {
+                        if (label.Placement is { } placement)
+                        {
+                            created += DimensionTextLayoutSession.DrawFrame(doc, view, placement.Frame, run.CutZ, minLength, appearance);
+                        }
+                    }
+                }
+
+                if (appearance.LineStyle is GraphicsStyle style)
+                {
+                    DimStyleToggle.SetShown(view, style.GraphicsStyleCategory, run.Shown);
+                    if (run.Shown)
+                    {
+                        DimStyleToggle.SetShown(view, doc.Settings.Categories.get_Item(BuiltInCategory.OST_Lines), true);
+                    }
+                }
+
+                return created;
+            });
+            DimensionRunProfile.Note("Линии занятой зоны текста (14 DIM Analysis): " + count);
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
         {
             CommonUtils.Logging.LoggerFactory.CreateLogger(nameof(DimensionAnalysisCollector))
-                .LogWarning(ex, "Анализ не записан: {Path}", DimensionAnalysisReport.FilePath);
+                .LogWarning(ex, "Не удалось нарисовать занятую зону размерного текста.");
         }
     }
 
@@ -42,16 +90,12 @@ internal static class DimensionAnalysisCollector
         return file + " — " + view.Name;
     }
 
-    private static List<ChainFact> Collect(
-        ViewPlan view,
-        IReadOnlyList<(DimLine Source, Dimension Dimension)> created,
-        IReadOnlyDictionary<ElementId, List<LabelFact>> labels,
-        double cutZ)
+    private static List<ChainFact> Collect(ViewPlan view, RunData run)
     {
         Document doc = view.Document;
-        List<PlanWallAxes.Axis> walls = RoomHoleTargetCollector.CollectThickWallAxes(view, cutZ);
-        var chains = new List<ChainFact>(created.Count);
-        foreach ((DimLine source, Dimension dimension) in created)
+        List<PlanWallAxes.Axis> walls = RoomHoleTargetCollector.CollectThickWallAxes(view, run.CutZ);
+        var chains = new List<ChainFact>(run.Created.Count);
+        foreach ((DimLine source, Dimension dimension) in run.Created)
         {
             if (!dimension.IsValidObject || dimension.Curve is not Line curve)
             {
@@ -61,11 +105,6 @@ internal static class DimensionAnalysisCollector
             XYZ along = VectorHelper.CanonicalPlanAxis(new XYZ(curve.Direction.X, curve.Direction.Y, 0));
             XYZ normal = XYZ.BasisZ.CrossProduct(along);
             RoomLineCornerJoin.AxisSpan front = source.Span;
-            RoomLineCornerJoin.AxisSpan back = front.Reversed;
-            int backGap = PlanWallAxes.AxisGapMm(back, walls);
-            int beyondGap = backGap == int.MaxValue
-                ? int.MaxValue
-                : PlanWallAxes.AxisGapMm(back with { PerpOffset = back.PerpOffset + UnitManager.MmToFoot(backGap + 1) }, walls);
             (string room, double area) = RoomOf(doc, source);
             chains.Add(new ChainFact(
                 ElementIdHelper.GetRaw(dimension.Id),
@@ -74,10 +113,8 @@ internal static class DimensionAnalysisCollector
                 along.Y,
                 UnitManager.FootToMm(curve.Origin.DotProduct(normal)),
                 Witnesses(doc, dimension, along, normal, source.CrossingFaceReferences),
-                labels.TryGetValue(dimension.Id, out List<LabelFact>? chainLabels) ? chainLabels : [],
+                run.Labels.TryGetValue(dimension.Id, out List<LabelFact>? chainLabels) ? chainLabels : [],
                 PlanWallAxes.AxisGapMm(front, walls),
-                backGap,
-                beyondGap,
                 room,
                 area,
                 source.TraceId,

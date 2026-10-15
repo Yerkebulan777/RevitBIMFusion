@@ -41,9 +41,9 @@ internal sealed class DimensionTextLayoutSession(
         double cutZ = hosts.CutElevation;
         double minLength = doc.Application.ShortCurveTolerance;
         int createdLines = 0;
-        for (int i = 0; i < _pending.Count; i++)
+        foreach (PendingText pending in _pending)
         {
-            createdLines += DrawFrame(doc, view, _pending[i].Contour, cutZ, minLength, appearance);
+            createdLines += DrawFrame(doc, view, pending.Contour, cutZ, minLength, appearance);
         }
 
         return createdLines;
@@ -95,9 +95,18 @@ internal sealed class DimensionTextLayoutSession(
     }
 
     // Шаг 14 Анализ: подписи по размерам. Placements идут в порядке _pending.
-    internal Dictionary<ElementId, List<LabelFact>> LabelFacts(LabelLayoutResult result)
+    internal Dictionary<ElementId, List<LabelFact>> LabelFacts(LabelLayoutResult result, LabelViewApplyResult applied)
     {
         var facts = new Dictionary<ElementId, List<LabelFact>>();
+        var appliedKeys = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < result.Plans.Count && i < applied.Components.Count; i++)
+        {
+            if (!applied.AbortTransaction && applied.Components[i].Status == LabelApplyStatus.AppliedValidated)
+            {
+                appliedKeys.UnionWith(result.Plans[i].TextKeys);
+            }
+        }
+
         for (int i = 0; i < _pending.Count; i++)
         {
             PendingText pending = _pending[i];
@@ -108,11 +117,11 @@ internal sealed class DimensionTextLayoutSession(
                 facts.Add(pending.Dimension.Id, chain);
             }
 
-            chain.Add(new LabelFact(
-                UnitManager.FootToMm(pending.Label.Width),
-                UnitManager.FootToMm(pending.Label.Height),
-                chosen is null,
-                result.Traces is { } traces && i < traces.Count ? traces[i].RejectedCount : 0));
+            LabelFact fact = LabelFact.FromLayout(pending.Snapshot, chosen,
+                appliedKeys.Contains(pending.Snapshot.TextKey),
+                result.Traces is { } traces && i < traces.Count ? traces[i].RejectedCount : 0);
+            LabelQuad frame = fact.Placement!.Frame;
+            chain.Add(fact with { ObstacleConflicts = pending.Obstacles.Frames.Count(obstacle => frame.Intersects(obstacle)) });
         }
 
         return facts;
@@ -440,7 +449,7 @@ internal sealed class DimensionTextLayoutSession(
     }
 
     // Рисует ту же повёрнутую рамку, по которой раскладка проверяет занятость.
-    private static int DrawFrame(Document doc, ViewPlan view, LabelQuad frame, double cutZ, double minLength, DebugLineHelper.PlanDebugLineAppearance appearance)
+    internal static int DrawFrame(Document doc, ViewPlan view, LabelQuad frame, double cutZ, double minLength, DebugLineHelper.PlanDebugLineAppearance appearance)
     {
         LabelPoint width = frame.Axis * frame.HalfWidth;
         LabelPoint height = frame.Up * frame.HalfHeight;

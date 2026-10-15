@@ -1,5 +1,6 @@
 using AutoDimensionModule.Services.TextLayout;
 using AutoDimensionModule.Models;
+using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
@@ -22,10 +23,24 @@ internal readonly record struct WitnessFact(double AlongMm, double PerpMinMm, do
 }
 
 // Подпись сегмента после раскладки, мм. Collisions — места, отклонённые раскладкой (препятствие или подпись).
-internal readonly record struct LabelFact(double WidthMm, double HeightMm, bool Unresolved, int Collisions = 0);
+internal readonly record struct LabelFact(double WidthMm, double HeightMm, bool Unresolved, int Collisions = 0)
+{
+    internal LabelCandidate? Placement { get; init; }
+    internal int ObstacleConflicts { get; init; }
+
+    internal static LabelFact FromLayout(LabelCandidate snapshot, LabelCandidate? chosen, bool applied, int collisions)
+    {
+        LabelCandidate actual = applied && chosen is not null ? chosen : snapshot;
+        return new LabelFact(
+            UnitManager.FootToMm(actual.Frame.HalfWidth * 2),
+            UnitManager.FootToMm(actual.Frame.HalfHeight * 2),
+            !applied || chosen is null,
+            collisions) { Placement = actual };
+    }
+}
 
 // Созданная цепочка. Базис: d = (Dx, Dy) — каноническая ось, n = (−Dy, Dx); Along = P·d, Perp = P·n, мм.
-// Зазоры — до оси стены, минимум по пробам: Front — по нормали сдвига, Back — против, Beyond — от стены сзади до следующей.
+// Зазор Front — до оси стены по нормали сдвига, минимум по пробам.
 // int.MaxValue — стены нет. TraceId и Score — DimLine из DIM.log; null — линию не считали.
 internal sealed record ChainFact(
     long DimensionId,
@@ -36,8 +51,6 @@ internal sealed record ChainFact(
     IReadOnlyList<WitnessFact> Witnesses,
     IReadOnlyList<LabelFact> Labels,
     int FrontGapMm,
-    int BackGapMm,
-    int BeyondGapMm,
     string Room,
     double RoomAreaM2,
     int TraceId = 0,
@@ -52,8 +65,6 @@ internal sealed record ChainFact(
     internal double AlongMaxMm => Witnesses.Count == 0 ? 0 : Witnesses.Max(static witness => witness.AlongMm);
 
     internal double LengthMm => AlongMaxMm - AlongMinMm;
-
-    internal double TextHeightMm => Labels.Count == 0 ? 0 : Labels.Max(static label => label.HeightMm);
 
     internal int UnresolvedCount => Labels.Count(static label => label.Unresolved);
 
@@ -74,18 +85,12 @@ internal readonly record struct ChainDuplicate(long PartnerId, bool PartnerIsPer
 internal sealed record ChainVerdict(
     ChainFact Chain,
     double Density,
-    int RowsNeeded,
-    int RowsFree,
-    int RowsBeyond,
+    int RowsUsed,
     int DimensionCrossings,
     int WitnessCrossings,
     int Tight,
     IReadOnlyList<ChainDuplicate> Duplicates)
 {
-    internal bool Crowded => RowsNeeded > RowsFree;
-
-    internal bool MoveOut => Crowded && !Chain.IsPerimeter && RowsBeyond >= RowsNeeded;
-
     // Есть совет — правило одно, в DimensionAnalysis.Advice.
     internal bool HasIssue => DimensionAnalysis.Advice(this).Count > 0;
 
@@ -120,7 +125,7 @@ internal static class DimensionAnalysis
             ChainFact chain = chains[i];
             int dimensionCrossings = 0;
             int witnessCrossings = 0;
-            int tight = 0;
+            int tight = TextConflicts(chain, chain);
             var duplicates = new List<ChainDuplicate>();
             for (int j = 0; j < chains.Count; j++)
             {
@@ -130,6 +135,7 @@ internal static class DimensionAnalysis
                 }
 
                 ChainFact other = chains[j];
+                tight += TextConflicts(chain, other);
                 bool parallel = IsParallel(chain, other);
                 witnessCrossings += WitnessCrossings(chain, other, parallel);
                 if (!parallel)
@@ -143,8 +149,6 @@ internal static class DimensionAnalysis
                     continue;
                 }
 
-                double height = Math.Max(chain.TextHeightMm, other.TextHeightMm);
-                tight += height > 0 && Math.Abs(chain.PerpMm - other.PerpMm) < 2 * height ? 1 : 0;
                 if (AreNeighbours(chain, other) && Duplicate(chain, other) is (int count, DuplicateKind kind))
                 {
                     // Уступает — по тому же отбору, что до NewDimension: отдаёт other хоть одну грань.
@@ -153,15 +157,10 @@ internal static class DimensionAnalysis
                 }
             }
 
-            // Перед линией и за стеной место делится с цепочками напротив: берётся половина зазора.
-            double textHeight = chain.TextHeightMm;
-            int rowsBeyond = chain.BackGapMm == int.MaxValue ? 0 : Rows(Half(chain.BeyondGapMm), textHeight);
             verdicts.Add(new ChainVerdict(
                 chain,
                 density[i],
-                RowsNeeded(density[i]),
-                Rows(Half(chain.FrontGapMm), textHeight) + Rows(chain.BackGapMm, textHeight),
-                rowsBeyond,
+                chain.Labels.Count == 0 ? 0 : chain.Labels.Max(static label => label.Placement?.Row ?? 0),
                 dimensionCrossings,
                 witnessCrossings,
                 tight,
@@ -182,13 +181,15 @@ internal static class DimensionAnalysis
                 : "убрать привязок: " + duplicate.Witnesses + ", дубль " + duplicate.PartnerId);
         }
 
-        if (verdict.MoveOut)
+        if (verdict.Tight > 0)
         {
-            parts.Add("вынести за стену: рядов нужно " + verdict.RowsNeeded + ", за стеной " + verdict.RowsBeyond);
+            parts.Add("пересечения текста / выносок: " + verdict.Tight);
         }
-        else if (verdict.Crowded)
+
+        int obstacles = verdict.Chain.Labels.Sum(static label => label.ObstacleConflicts);
+        if (obstacles > 0)
         {
-            parts.Add("тесно: рядов нужно " + verdict.RowsNeeded + ", есть " + verdict.RowsFree);
+            parts.Add("текст × препятствие " + obstacles);
         }
 
         int unresolved = verdict.Chain.UnresolvedCount;
@@ -200,8 +201,27 @@ internal static class DimensionAnalysis
         return parts;
     }
 
-    // Лишние ряды сверх линии: ρ 1,2 → 1, ρ 2,5 → 2.
-    internal static int RowsNeeded(double density) => density <= 1 ? 0 : (int)Math.Ceiling(density) - 1;
+    private static int TextConflicts(ChainFact chain, ChainFact other)
+    {
+        int conflicts = 0;
+        for (int i = 0; i < chain.Labels.Count; i++)
+        {
+            if (chain.Labels[i].Placement is not { } first)
+            {
+                continue;
+            }
+
+            for (int j = ReferenceEquals(chain, other) ? i + 1 : 0; j < other.Labels.Count; j++)
+            {
+                if (other.Labels[j].Placement is { } second && LabelGeometry.Conflicts(first, second))
+                {
+                    conflicts++;
+                }
+            }
+        }
+
+        return conflicts;
+    }
 
     // Кому оставить общую привязку — где тексту больше места: сначала где влезает (ρ ≤ 1), затем среднее долей
     // «ρ меньше» и «зазор до стены больше». Помещение, его площадь и назначение не важны. > 0 — оставить первой, < 0 — второй.
@@ -243,26 +263,6 @@ internal static class DimensionAnalysis
     {
         double max = Math.Max(value, other);
         return max <= 0 ? 0 : (value - other) / max;
-    }
-
-    private static int Half(int gapMm) => gapMm == int.MaxValue ? gapMm : gapMm / 2;
-
-    // Ряды с шагом RowPitch до оси стены. Стены нет — потолок MaxRows.
-    internal static int Rows(int gapMm, double textHeightMm)
-    {
-        if (textHeightMm <= 0)
-        {
-            return 0;
-        }
-
-        if (gapMm == int.MaxValue)
-        {
-            return LabelLayoutConfig.MaxRows;
-        }
-
-        double pitch = textHeightMm * LabelLayoutConfig.RowPitchHeightFactor;
-        int rows = (int)Math.Floor((gapMm - textHeightMm) / pitch);
-        return Math.Min(LabelLayoutConfig.MaxRows, Math.Max(0, rows));
     }
 
     // Свои привязки, найденные у other: та же стена, то же положение вдоль. Пересекаемые элементы и стена через обе линии — не дубль.
