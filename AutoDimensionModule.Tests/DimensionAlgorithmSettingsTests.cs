@@ -100,7 +100,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         Assert.Equal(new DimStepState(DimStep.Faces, false), loaded.Steps[0]);
         Assert.Equal(DimStep.Offset, loaded.Steps[1].Step);
-        Assert.False(loaded.Steps[1].Enabled);
+        Assert.True(loaded.Steps[1].Enabled); // этап комнаты выполняется всегда
         Assert.Equal(new DimStepState(DimStep.CrossMerge, false), loaded.Steps[^2]);
         Assert.Equal(new DimStepState(DimStep.ExtendAfterMerge, true), loaded.Steps[^1]);
         Assert.True(loaded.DebugEnabled[DimStep.Faces]);
@@ -149,7 +149,9 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
         int roomStart = settings.Steps.FindIndex(static state => DimensionSettingsCatalog.IsRoomStep(state.Step));
         settings.Steps.Reverse(roomStart, DimensionSettingsCatalog.RoomSteps.Length);
-        settings.Steps[roomStart] = settings.Steps[roomStart] with { Enabled = false };
+        // Этапы комнаты всегда включены, поэтому выключение проверяем на плановом шаге.
+        int extend = settings.Steps.FindIndex(static state => state.Step == DimStep.ExtendAfterMerge);
+        settings.Steps[extend] = settings.Steps[extend] with { Enabled = false };
         settings.Values[nameof(DimensionThresholds.CollinearGapMm)] = 750.5;
         settings.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)] = 3;
 
@@ -158,6 +160,59 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         Assert.Equal(settings.Steps, loaded.Steps);
         Assert.Equal(settings.Values, loaded.Values);
+    }
+
+    [Fact]
+    public void DimensionsCategoryFallsBackToStage12LayerInOldFiles()
+    {
+        string path = Path.Combine(_temp.Create(), "legacy.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Debug><Step Name="Dimensions" Value="true"/></Debug>
+              <Shown><Layer Name="Dimensions" Value="true"/></Shown>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+        Assert.True(loaded.DimensionsCategoryShown);
+        Assert.True(loaded.Shown[DimStep.Dimensions]);
+
+        Assert.True(loaded.TrySave(path));
+        DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
+        Assert.True(reloaded.DimensionsCategoryShown);
+        Assert.True(reloaded.Shown[DimStep.Dimensions]);
+    }
+
+    [Fact]
+    public void LegacyDimensionsCategoryNeedsStage12Debug()
+    {
+        string path = Path.Combine(_temp.Create(), "legacy.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Shown><Layer Name="Dimensions" Value="true"/></Shown>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+
+        Assert.False(loaded.Shown[DimStep.Dimensions]);
+        Assert.False(loaded.DimensionsCategoryShown);
+    }
+
+    [Fact]
+    public void HiddenDimensionsCategoryStaysHiddenWhenStage12LayerIsVisible()
+    {
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
+        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
+        settings.DebugEnabled[DimStep.Dimensions] = true;
+        settings.Shown[DimStep.Dimensions] = true;
+        settings.DimensionsCategoryShown = false;
+
+        Assert.True(settings.TrySave(path));
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+
+        Assert.True(loaded.Shown[DimStep.Dimensions]);
+        Assert.False(loaded.DimensionsCategoryShown);
     }
 
     [Fact]
@@ -320,7 +375,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         DimStep[] expected = [DimStep.Faces, DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Extend, DimStep.SmallRoom, DimStep.CrossMerge, DimStep.ExtendAfterMerge];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
-        Assert.False(loaded.Steps.Single(static state => state.Step == DimStep.Extend).Enabled);
+        Assert.True(loaded.Steps.Single(static state => state.Step == DimStep.Extend).Enabled); // этап комнаты выполняется всегда
     }
 
     [Fact]

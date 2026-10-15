@@ -10,7 +10,7 @@ internal readonly record struct DimStepState(DimStep Step, bool Enabled);
 
 /// <summary>
 /// Порядок и включение шагов плана и комнаты, видимость слоёв и <see cref="DimensionThresholds"/>.
-/// AutoDimensionAlgorithm.xml хранит только отличия от умолчаний; запись через временный файл.
+/// AutoDimensionAlgorithm.xml хранит отличия от умолчаний. Исключение — корневой DimensionsCategory: он пишется всегда. Запись через временный файл.
 /// </summary>
 internal sealed class DimensionAlgorithmSettings
 {
@@ -37,7 +37,7 @@ internal sealed class DimensionAlgorithmSettings
 
     public Dictionary<string, double> Values { get; }
 
-    // Видимость после прогона: слой шага и «Размеры».
+    // Видимость слоёв после прогона. Категория «Размеры» — отдельно, в DimensionsCategoryShown.
     public Dictionary<DimStep, bool> Shown { get; }
 
     public Dictionary<DimStep, bool> DebugEnabled { get; } = Enum.GetValues(typeof(DimStep))
@@ -51,6 +51,9 @@ internal sealed class DimensionAlgorithmSettings
 
     // Категория «Помещения» после прогона и при «Применить». Не связана со слоем этапа 04 (Shown[Finish]).
     public bool RoomCategoryShown { get; set; }
+
+    // Категория «Размеры» после прогона и при «Применить». Отдельно от слоя этапа 12 (Shown[Dimensions]).
+    public bool DimensionsCategoryShown { get; set; }
 
     // Отчёт в AutoDimensionAnalysis.md после раскладки. В файл не пишется: включает пользователь
     // в Settings, держится до закрытия Revit (AnalysisThisSession).
@@ -136,6 +139,10 @@ internal sealed class DimensionAlgorithmSettings
 
         ReadShown(root.Element("Shown"), settings);
         ReadDebug(root.Element("Debug"), settings);
+        // Старый файл без своего элемента: категория «Размеры» была привязана к слою этапа 12, видимому только при его отладке.
+        settings.DimensionsCategoryShown = root.Element("DimensionsCategory") is { } dimensionsCategory
+            ? FlagOn(dimensionsCategory)
+            : settings.Shown[DimStep.Dimensions] && settings.DebugEnabled[DimStep.Dimensions];
         settings.NormalizeVisibility();
         settings.HorizontalTypeName = root.Element("HorizontalType")?.Value ?? string.Empty;
         settings.VerticalTypeName = root.Element("VerticalType")?.Value ?? string.Empty;
@@ -210,6 +217,9 @@ internal sealed class DimensionAlgorithmSettings
             root.Add(shown);
         }
 
+        // Всегда пишется: отсутствие элемента означает старый файл, где категория шла за слоем этапа 12.
+        root.Add(new XElement("DimensionsCategory", new XAttribute("Value", DimensionsCategoryShown)));
+
         if (!string.IsNullOrEmpty(HorizontalTypeName) && !string.IsNullOrEmpty(VerticalTypeName))
         {
             root.Add(new XElement("HorizontalType", HorizontalTypeName));
@@ -257,6 +267,7 @@ internal sealed class DimensionAlgorithmSettings
         if (!AnyDebugEnabled)
         {
             RoomCategoryShown = false;
+            DimensionsCategoryShown = false;
         }
 
         foreach (DimStep step in Shown.Keys.ToArray())
@@ -360,7 +371,8 @@ internal sealed class DimensionAlgorithmSettings
                 && DimensionSettingsCatalog.IsMovable(step)
                 && read.All(state => state.Step != step))
             {
-                read.Add(new DimStepState(step, FlagOn(stepElement, "Enabled")));
+                // Этапы комнаты выполняются всегда: их флажок в Settings заблокирован включённым.
+                read.Add(new DimStepState(step, FlagOn(stepElement, "Enabled") || DimensionSettingsCatalog.IsRoomStep(step)));
             }
         }
 
@@ -383,7 +395,7 @@ internal sealed class DimensionAlgorithmSettings
             read.Insert(at, new DimStepState(step, Enabled: true));
         }
 
-        // Старый шаг плана переносится перед проходом пар; флаг выполнения сохраняется.
+        // Старый шаг плана переносится перед проходом пар. Это этап комнаты, поэтому включён всегда.
         if (extendWasOnPlan)
         {
             int at = read.FindIndex(static state => state.Step == DimStep.Extend);

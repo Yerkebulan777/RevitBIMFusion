@@ -12,7 +12,7 @@ public static class DimStyleToggle
         bool committed = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
         {
             ShowLayers(doc, view, settings);
-            SetShown(view, Dimensions(doc), settings.Shown[DimStep.Dimensions]);
+            SetShown(view, Dimensions(doc), settings.DimensionsCategoryShown);
         });
         message = committed ? string.Empty : "Не удалось переключить видимость слоя.";
         return committed ? Result.Succeeded : Result.Failed;

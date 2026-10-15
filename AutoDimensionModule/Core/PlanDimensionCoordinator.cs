@@ -320,7 +320,7 @@ public static class PlanDimensionCoordinator
             }
 
             _ = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
-                DimStyleToggle.SetShown(view, DimStyleToggle.Dimensions(doc), algorithm.Shown[DimStep.Dimensions]));
+                DimStyleToggle.SetShown(view, DimStyleToggle.Dimensions(doc), algorithm.DimensionsCategoryShown));
             if (algorithm.AnalysisEnabled)
             {
                 DimensionRunProfile.Time("Анализ размеров", () => DimensionAnalysisCollector.Write(

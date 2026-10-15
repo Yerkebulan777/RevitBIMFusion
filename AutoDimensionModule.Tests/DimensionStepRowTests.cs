@@ -7,6 +7,18 @@ namespace AutoDimensionModule.Tests;
 public sealed class DimensionStepRowTests
 {
     [Fact]
+    public void RoomStepsStayEnabledAndLockedInSettings()
+    {
+        foreach (DimStep step in DimensionSettingsCatalog.RoomSteps)
+        {
+            var row = new StepRow(step, string.Empty) { Enabled = false };
+
+            Assert.False(row.CanToggle);
+            Assert.True(row.Enabled);
+        }
+    }
+
+    [Fact]
     public void SnapshotVisibilityRequiresDebugAndClearsWhenDebugIsDisabled()
     {
         foreach (DimStep step in Enum.GetValues<DimStep>())
