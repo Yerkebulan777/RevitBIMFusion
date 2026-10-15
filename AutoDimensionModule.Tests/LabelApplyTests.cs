@@ -19,7 +19,7 @@ public sealed class LabelApplyTests
     public void IncompleteComponentStaysPartialWithoutWritingAnyText()
     {
         LabelCandidate moved = Candidate("c:0", new LabelPoint(1, 0));
-        var plan = new LabelComponentPlan(["c:0", "c:1"], [moved, null], LabelSolveStatus.Unresolved, LabelRejectReason.ObstacleBlocked);
+        var plan = new LabelComponentPlan(["c:0", "c:1"], [moved, null], LabelRejectReason.ObstacleBlocked);
         var writes = new List<string>();
 
         LabelViewApplyResult view = LabelApply.Run([plan], key => Candidate(key, new LabelPoint(0, 0)), (key, _) =>
@@ -63,7 +63,7 @@ public sealed class LabelApplyTests
         };
         LabelCandidate first = Candidate("c:0", new LabelPoint(0, 2));
         LabelCandidate second = Candidate("c:1", new LabelPoint(20, 3));
-        var plan = new LabelComponentPlan(["c:0", "c:1"], [first, second], LabelSolveStatus.Feasible);
+        var plan = new LabelComponentPlan(["c:0", "c:1"], [first, second]);
         var writes = new List<(string Key, LabelCandidate Candidate)>();
 
         LabelViewApplyResult view = LabelApply.Run([plan], key => snapshots.GetValueOrDefault(key), (key, candidate) =>
@@ -89,7 +89,7 @@ public sealed class LabelApplyTests
     public void OnlyDisplacedTextWithLeaderIsWritten(bool hasLeader, double toleranceMultiple, int expectedWrites)
     {
         LabelCandidate candidate = Candidate("c:0", new LabelPoint(0, toleranceMultiple * LabelLayoutConfig.ApplyTolerance), hasLeader);
-        var plan = new LabelComponentPlan(["c:0"], [candidate], LabelSolveStatus.Feasible);
+        var plan = new LabelComponentPlan(["c:0"], [candidate]);
         int writes = 0;
 
         LabelViewApplyResult view = LabelApply.Run([plan], key => Candidate(key, new LabelPoint(0, 0)), (_, _) =>
@@ -106,8 +106,8 @@ public sealed class LabelApplyTests
     public void MissingKeyPreventsComponentWritesAndAllowsNextComponent()
     {
         var failed = new LabelComponentPlan(
-            ["c:0", "missing"], [Candidate("c:0", new LabelPoint(1, 0)), Candidate("missing", new LabelPoint(1, 0))], LabelSolveStatus.Feasible);
-        var next = new LabelComponentPlan(["next:0"], [Candidate("next:0", new LabelPoint(1, 0))], LabelSolveStatus.Feasible);
+            ["c:0", "missing"], [Candidate("c:0", new LabelPoint(1, 0)), Candidate("missing", new LabelPoint(1, 0))]);
+        var next = new LabelComponentPlan(["next:0"], [Candidate("next:0", new LabelPoint(1, 0))]);
         var writes = new List<string>();
 
         LabelViewApplyResult view = LabelApply.Run([failed, next], key => key == "missing" ? null : Candidate(key, new LabelPoint(0, 0)), (key, _) =>
@@ -131,7 +131,7 @@ public sealed class LabelApplyTests
     public void MismatchedCandidateCountFailsBeforeWriting(int candidateCount)
     {
         LabelCandidate candidate = Candidate("c:0", new LabelPoint(1, 0));
-        var plan = new LabelComponentPlan(["c:0"], Enumerable.Repeat<LabelCandidate?>(candidate, candidateCount).ToArray(), LabelSolveStatus.Feasible);
+        var plan = new LabelComponentPlan(["c:0"], Enumerable.Repeat<LabelCandidate?>(candidate, candidateCount).ToArray());
         int writes = 0;
 
         LabelViewApplyResult view = LabelApply.Run([plan], key => Candidate(key, new LabelPoint(0, 0)), (_, _) =>
@@ -151,9 +151,8 @@ public sealed class LabelApplyTests
     {
         var first = new LabelComponentPlan(
             ["c:0", "c:1", "c:2"],
-            [Candidate("c:0", new LabelPoint(1, 0)), Candidate("c:1", new LabelPoint(1, 0)), Candidate("c:2", new LabelPoint(1, 0))],
-            LabelSolveStatus.Feasible);
-        var next = new LabelComponentPlan(["next:0"], [Candidate("next:0", new LabelPoint(1, 0))], LabelSolveStatus.Feasible);
+            [Candidate("c:0", new LabelPoint(1, 0)), Candidate("c:1", new LabelPoint(1, 0)), Candidate("c:2", new LabelPoint(1, 0))]);
+        var next = new LabelComponentPlan(["next:0"], [Candidate("next:0", new LabelPoint(1, 0))]);
         var writes = new List<string>();
 
         LabelViewApplyResult view = LabelApply.Run([first, next], key => Candidate(key, new LabelPoint(0, 0)), (key, _) =>

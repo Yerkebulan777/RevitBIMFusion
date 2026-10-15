@@ -14,7 +14,6 @@ internal static class LabelBatchLayout
         internal readonly LabelCandidate? [] Placements = new LabelCandidate? [labels.Count];
         internal readonly LabelRole[] Roles = roles;
         internal readonly LabelTrace[] Traces = [.. labels.Select(static _ => new LabelTrace())];
-        internal readonly IReadOnlyList<XyBox>[] ObstacleRejected = new IReadOnlyList<XyBox>[labels.Count];
         internal readonly Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex> Indexes = [];
         internal readonly Dictionary<string, LabelCandidate>[] Created = new Dictionary<string, LabelCandidate>[labels.Count];
         internal readonly Dictionary<int, StackColumn> StackColumns = [];
@@ -69,7 +68,6 @@ internal static class LabelBatchLayout
             LabelCandidate staff = LabelCandidates.Default(batch.Labels[i]);
             batch.Defaults[i] = staff;
             batch.Created[i] = new Dictionary<string, LabelCandidate> { { staff.CandidateKey, staff } };
-            batch.ObstacleRejected[i] = [];
             batch.Traces[i].Role = batch.Roles[i];
         }
 
@@ -225,7 +223,6 @@ internal static class LabelBatchLayout
     private static bool TryBeside(Batch batch, int i, LabelCandidate anchor, PlanXyIndex placed)
     {
         LayoutLabel label = batch.Labels[i];
-        List<XyBox> rejected = batch.ObstacleRejected[i] as List<XyBox> ?? [];
         for (int row = Math.Max(1, anchor.Row + 1); row <= LabelLayoutConfig.MaxRows; row++)
         {
             IEnumerable<LabelCandidate> candidates = LabelLayoutConfig.UsesHerringbone(label.CharCount)
@@ -233,7 +230,7 @@ internal static class LabelBatchLayout
                 : [LabelCandidates.ColumnCandidate(label, anchor, row)];
             foreach (LabelCandidate candidate in candidates)
             {
-                if (candidate.OutOfRoom <= anchor.OutOfRoom && TryAccept(batch, i, candidate, placed, rejected))
+                if (candidate.OutOfRoom <= anchor.OutOfRoom && TryAccept(batch, i, candidate, placed))
                 {
                     placed.Add(i, candidate.Envelope);
                     return true;
@@ -267,8 +264,6 @@ internal static class LabelBatchLayout
 
     private static void PlaceLabel(Batch batch, int i, PlanXyIndex placed, int edgeIndex, LabelCandidate? edge)
     {
-        var rejected = new List<XyBox>(8);
-        batch.ObstacleRejected[i] = rejected;
         LayoutLabel label = batch.Labels[i];
         if (edge is not null)
         {
@@ -283,7 +278,7 @@ internal static class LabelBatchLayout
                     : LabelCandidates.HerringboneCandidates(label, anchor, row).Skip(1);
                 foreach (LabelCandidate candidate in above)
                 {
-                    if (candidate.AlongShift * shift >= 0 && TryAccept(batch, i, candidate, placed, rejected))
+                    if (candidate.AlongShift * shift >= 0 && TryAccept(batch, i, candidate, placed))
                     {
                         return;
                     }
@@ -299,7 +294,7 @@ internal static class LabelBatchLayout
             : RoomFirst(ColumnCandidates(batch, i), own);
         foreach (LabelCandidate candidate in candidates)
         {
-            if (TryAccept(batch, i, candidate, placed, rejected))
+            if (TryAccept(batch, i, candidate, placed))
             {
                 return;
             }
@@ -462,7 +457,7 @@ internal static class LabelBatchLayout
         }
     }
 
-    private static bool TryAccept(Batch batch, int i, LabelCandidate candidate, PlanXyIndex placed, List<XyBox> rejected)
+    private static bool TryAccept(Batch batch, int i, LabelCandidate candidate, PlanXyIndex placed)
     {
         LabelTrace trace = batch.Traces[i];
         LabelRole role = batch.Roles[i];
@@ -480,11 +475,6 @@ internal static class LabelBatchLayout
 
         if (!IsObstacleClear(batch, i, candidate))
         {
-            if (rejected.Count < 8)
-            {
-                rejected.Add(candidate.Box);
-            }
-
             trace.Reject(candidate, -1);
             return false;
         }
@@ -546,19 +536,19 @@ internal static class LabelBatchLayout
             unresolved++;
             unresolvedKeys.Add(key);
             unresolvedChosen.Add(null);
-            obstacleBlocked |= batch.ObstacleRejected[i] is { Count: > 0 };
+            obstacleBlocked |= batch.Traces[i].ByObstacle > 0;
         }
 
         var components = new List<LabelComponentPlan>(2);
         if (placedKeys.Count > 0)
         {
-            components.Add(new LabelComponentPlan(placedKeys, placedChosen, LabelSolveStatus.Feasible));
+            components.Add(new LabelComponentPlan(placedKeys, placedChosen));
         }
 
         if (unresolvedKeys.Count > 0)
         {
             LabelRejectReason reason = obstacleBlocked ? LabelRejectReason.ObstacleBlocked : LabelRejectReason.NoCandidate;
-            components.Add(new LabelComponentPlan(unresolvedKeys, unresolvedChosen, LabelSolveStatus.Unresolved, reason));
+            components.Add(new LabelComponentPlan(unresolvedKeys, unresolvedChosen, reason));
         }
 
         int candidateCount = batch.Created.Sum(static created => created?.Count ?? 0);

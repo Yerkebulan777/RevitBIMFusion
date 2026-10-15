@@ -81,15 +81,12 @@ public class LabelBatchLayoutTests
         Assert.Null(result.Placements[0]);
         Assert.NotNull(result.Placements[1]);
         Assert.True(result.Placements[1]!.HasLeader);
-        Assert.Equal(LabelSolveStatus.Unresolved, UnresolvedPlan(result).SearchStatus);
-        Assert.Equal(LabelSolveStatus.Feasible, AppliedPlan(result).SearchStatus);
+        LabelComponentPlan unresolved = Assert.Single(result.Plans, plan => plan.TextKeys.Contains("c0:0"));
+        Assert.Null(Assert.Single(unresolved.Chosen));
+        Assert.Equal(LabelRejectReason.ObstacleBlocked, unresolved.RejectReason);
+        LabelComponentPlan applied = Assert.Single(result.Plans, plan => plan.TextKeys.Contains("c1:0"));
+        Assert.Equal(result.Placements[1], Assert.Single(applied.Chosen));
     }
-
-    private static LabelComponentPlan AppliedPlan(LabelLayoutResult result) =>
-        Assert.Single(result.Plans, plan => plan.SearchStatus == LabelSolveStatus.Feasible);
-
-    private static LabelComponentPlan UnresolvedPlan(LabelLayoutResult result) =>
-        Assert.Single(result.Plans, plan => plan.SearchStatus != LabelSolveStatus.Feasible);
 
     private static LayoutLabel Label(int id, double x, double y, double length) =>
         new(id, id, 0, length, new LabelPoint(x, y), new LabelPoint(x, y), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: $"c{id}");

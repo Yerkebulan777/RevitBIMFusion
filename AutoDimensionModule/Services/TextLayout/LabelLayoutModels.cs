@@ -122,12 +122,6 @@ internal sealed record LabelCandidate(LabelPoint Position, LabelQuad Frame, Labe
     internal double LeaderLength => HasLeader ? (Elbow - Origin).Length + (End - Elbow).Length : 0;
 }
 
-internal enum LabelSolveStatus
-{
-    Feasible,
-    Unresolved,
-}
-
 internal enum LabelRejectReason
 {
     None,
@@ -147,7 +141,6 @@ internal enum LabelApplyStatus
 internal sealed record LabelComponentPlan(
     IReadOnlyList<string> TextKeys,
     IReadOnlyList<LabelCandidate?> Chosen,
-    LabelSolveStatus SearchStatus,
     LabelRejectReason RejectReason = LabelRejectReason.None);
 
 internal sealed record LabelApplyComponentResult(
