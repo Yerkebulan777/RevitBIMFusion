@@ -39,7 +39,7 @@ public sealed class StepRow : INotifyPropertyChanged
     {
         _ when DimensionSettingsCatalog.IsJournalOnly(Step) => "Недоступно: этап пишет только журнал, диагностические линии не рисуются",
         DimStep.DupRef => "Показывать линии, у которых все размерные грани повторяются у других линий, включая удалённые",
-        DimStep.Dimensions => "Показывать размеры и изменённые линии отбора общих граней после прогона",
+        DimStep.Dimensions => "Показывать изменённые линии отбора общих граней после прогона",
         DimStep.Text => "Показывать зелёный контур выбранного эталона там, куда установлен текст",
         DimStep.Analysis => "Показывать рассчитанную занятую зону текста по адаптированному эталону и итоговым позициям солвера",
         _ => "Показывать слой после прогона",
@@ -49,8 +49,8 @@ public sealed class StepRow : INotifyPropertyChanged
 
     public bool IsMovable => DimensionSettingsCatalog.IsMovable(Step);
 
-    // Анализ не переставляется, но выключается.
-    public bool CanToggle => IsMovable || Step == DimStep.Analysis;
+    // Анализ не переставляется, но выключается. Этапы комнаты выполняются всегда: флажок заблокирован включённым.
+    public bool CanToggle => (IsMovable || Step == DimStep.Analysis) && !DimensionSettingsCatalog.IsRoomStep(Step);
 
     public bool CanShow => DimensionAlgorithmSettings.CanShowLayer(Step, DebugEnabled);
 

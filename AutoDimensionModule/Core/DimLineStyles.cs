@@ -170,7 +170,7 @@ public static class DimLineStyles
         return false;
     }
 
-    // Имя этапа в логе — подпись из Settings, без номера слоя. Не слой этапа («Размеры», «Веса») — как есть.
+    // Имя этапа в логе — подпись из Settings, без номера слоя. Не слой этапа («Общие грани», «Веса») — как есть.
     internal static string StageName(string section)
         => TryGetStep(section, out DimStep step) ? DimensionSettingsCatalog.Title(step) : section;
 

@@ -50,19 +50,22 @@ public sealed class DimensionStageDebugTests : IDisposable
         }
     }
 
-    // Категория «Помещения» без отладки хотя бы одного этапа не показывается.
+    // Категории «Помещения» и «Размеры» без отладки хотя бы одного этапа не показываются.
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, true)]
-    public void RoomCategoryNeedsDebug(bool debugEnabled, bool expectedShown)
+    public void CategoriesNeedDebug(bool debugEnabled, bool expectedShown)
     {
         string path = Path.Combine(_temp.Create(), "settings.xml");
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
         settings.RoomCategoryShown = true;
+        settings.DimensionsCategoryShown = true;
         settings.DebugEnabled[DimStep.Contour] = debugEnabled;
         Assert.True(settings.TrySave(path));
 
-        Assert.Equal(expectedShown, DimensionAlgorithmSettings.Load(path).RoomCategoryShown);
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+        Assert.Equal(expectedShown, loaded.RoomCategoryShown);
+        Assert.Equal(expectedShown, loaded.DimensionsCategoryShown);
     }
 
     [Fact]

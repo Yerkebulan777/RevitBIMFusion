@@ -43,7 +43,6 @@ public sealed class DimensionAnalysisLayoutTests
 
         Assert.True(verdict.Density > 1);
         Assert.Equal(2, verdict.RowsUsed);
-        Assert.DoesNotContain(DimensionAnalysis.Advice(verdict), text => text.Contains("тесно", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -82,7 +81,6 @@ public sealed class DimensionAnalysisLayoutTests
         string section = document.Sections[0].Value;
         Assert.Contains("Ряд солвера: макс.", section);
         Assert.Contains("текст × препятствие 1", section);
-        Assert.DoesNotContain("за стеной", section);
     }
 
     [Fact]

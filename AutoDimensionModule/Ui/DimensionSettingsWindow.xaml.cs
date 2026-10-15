@@ -12,7 +12,7 @@ using System.Windows.Media;
 namespace AutoDimensionModule.Ui;
 
 /// <summary>
-/// Окно AUTODIM → Settings: типы H/V, порядок и включение шагов 03, 05–10, видимость слоёв и категории «Помещения», пороги <see cref="DimensionThresholds"/>.
+/// Окно AUTODIM → Settings: типы H/V, порядок и включение шагов 03, 05–10, видимость слоёв и категорий «Помещения» и «Размеры», пороги <see cref="DimensionThresholds"/>.
 /// «Применить» пишет алгоритм и типы H/V в <see cref="DimensionAlgorithmSettings.FilePath"/>.
 /// </summary>
 public partial class DimensionSettingsWindow : Window
@@ -113,18 +113,20 @@ public partial class DimensionSettingsWindow : Window
     {
         if (e.PropertyName == nameof(StepRow.DebugEnabled))
         {
-            UpdateRoomCategoryLock();
+            UpdateCategoryLocks();
         }
     }
 
-    // Как у слоёв этапов: без отладки хотя бы одного этапа галочка выключена и заблокирована.
-    private void UpdateRoomCategoryLock()
+    // Как у слоёв этапов: без отладки хотя бы одного этапа галочки категорий выключены и заблокированы.
+    private void UpdateCategoryLocks()
     {
         bool canShow = DimensionAlgorithmSettings.AnyDebug(_steps.Select(static step => step.DebugEnabled));
         RoomCategoryBox.IsEnabled = canShow;
+        DimensionsCategoryBox.IsEnabled = canShow;
         if (!canShow)
         {
             RoomCategoryBox.IsChecked = false;
+            DimensionsCategoryBox.IsChecked = false;
         }
     }
 
@@ -132,7 +134,8 @@ public partial class DimensionSettingsWindow : Window
     private void BindFlags(DimensionAlgorithmSettings settings)
     {
         RoomCategoryBox.IsChecked = settings.RoomCategoryShown;
-        UpdateRoomCategoryLock();
+        DimensionsCategoryBox.IsChecked = settings.DimensionsCategoryShown;
+        UpdateCategoryLocks();
     }
 
     private void AddFixed(DimStep step, string section, DimensionAlgorithmSettings settings)
@@ -210,6 +213,7 @@ public partial class DimensionSettingsWindow : Window
         DimStep? selected = SelectedStep?.Step;
         var flags = _steps.ToDictionary(static step => step.Step, static step => (step.Shown, step.DebugEnabled));
         bool roomCategory = RoomCategoryBox.IsChecked == true;
+        bool dimensionsCategory = DimensionsCategoryBox.IsChecked == true;
         BindSteps(DimensionAlgorithmSettings.CreateDefault());
         foreach (StepRow step in _steps)
         {
@@ -218,6 +222,7 @@ public partial class DimensionSettingsWindow : Window
         }
 
         RoomCategoryBox.IsChecked = roomCategory && RoomCategoryBox.IsEnabled;
+        DimensionsCategoryBox.IsChecked = dimensionsCategory && DimensionsCategoryBox.IsEnabled;
 
         Reselect(selected);
     }
@@ -325,6 +330,7 @@ public partial class DimensionSettingsWindow : Window
         }
 
         settings.RoomCategoryShown = RoomCategoryBox.IsChecked == true;
+        settings.DimensionsCategoryShown = DimensionsCategoryBox.IsChecked == true;
 
         foreach (ThresholdRow row in _rows)
         {

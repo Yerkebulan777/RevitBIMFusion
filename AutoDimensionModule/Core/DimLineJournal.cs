@@ -12,7 +12,7 @@ namespace AutoDimensionModule.Core;
 // #TraceId остаётся только у нерисованной.
 internal static class DimLineJournal
 {
-    internal const string Dimensions = "Размеры";
+    internal const string Dimensions = "Общие грани";
 
     // Штрих от середины — по нормали сдвига, от грани к размерной линии.
     private const double DirectionMarkMm = 50;
@@ -121,11 +121,12 @@ internal static class DimLineJournal
 
         foreach (StageBatch batch in _batches)
         {
-            // Этапы только журнала не рисуют даже при отсутствии предыдущего снимка.
-            bool draw = !DimLineStyles.TryGetStep(batch.Style, out DimStep step) || !DimensionSettingsCatalog.IsJournalOnly(step);
+            // 03 и 13 не рисуют линии снимка: 03 — только журнал, 13 — только контуры эталона (DrawTextContours).
+            bool journalOnly = DimLineStyles.TryGetStep(batch.Style, out DimStep step) && DimensionSettingsCatalog.IsJournalOnly(step);
+            bool draw = !journalOnly && batch.Style != DimLineStyles.Text;
             bool duplicateStage = batch.Style == DimLineStyles.DupRef;
-            // 05, 03 и 13 рисуют все оставшиеся, 11 — все полные дубли, независимо от прошлого снимка.
-            bool allLines = batch.Style is DimLineStyles.Weight or DimLineStyles.Faces or DimLineStyles.Text || duplicateStage;
+            // 05 рисует все оставшиеся, 11 — все полные дубли, независимо от прошлого снимка.
+            bool allLines = batch.Style == DimLineStyles.Weight || duplicateStage;
             DebugLineHelper.PlanDebugLineAppearance appearance = draw ? StageAppearance(view, batch.Style) : default;
             string stage = DimLineStyles.StageName(batch.Style);
             var absorbed = new HashSet<int>();
@@ -271,7 +272,7 @@ internal static class DimLineJournal
         HideStage(view, appearance);
     }
 
-    // Одна запись на секцию, заголовок «## <этап> (<строк>)»: grep по имени этапа находит его. Порядок — по слоям, «Размеры» последними.
+    // Одна запись на секцию, заголовок «## <этап> (<строк>)»: grep по имени этапа находит его. Порядок — по слоям, «Общие грани» последними.
     internal static void Write()
     {
         if (_log.Count == 0 || !LogManager.IsEnabled(LogLevel.Debug))
