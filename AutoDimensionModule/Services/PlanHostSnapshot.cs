@@ -64,7 +64,7 @@ internal sealed class PlanHostSnapshot : IDisposable
         foreach (Element element in ViewHelper.CollectInView(view, HostCategories))
         {
             BoundingBoxXYZ? viewBox = element.get_BoundingBox(view);
-            if (viewBox is null)
+            if (viewBox is null || (element is Wall thin && BoundaryWeightResolver.IsThinWall(thin)))
             {
                 continue;
             }

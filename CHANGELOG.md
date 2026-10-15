@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- AutoDIM log: каждая линия в журналах этапов пишется как `ElementId(tN)` — ElementId слоя и сквозной TraceId; `grep "(tN)"` находит линию на всех этапах (не рисовалась на слое — ElementId ближайшего более раннего слоя; нигде — остаётся `#N`). Неизменённые линии (`same`) тоже несут TraceId.
+
+- AutoDIM **16 Размерные линии**: отладка рисует на слое `16 DIM Lines` все выжившие после 11 линии (помещения и периметр), по которым строятся размеры. Журнал: по строке на линию — ElementId, позиция и `prev=` (ElementId предыдущего слоя), чтобы пройти историю линии по логу.
+
 - AutoDIM **15 Дотягивание концов после склейки**: повтор 08 сразу после 10 по умолчанию, только линии помещений (периметр не тянется). Пороги общие с 08; слой `15 DIM ExtendAfterMerge`. Старый `AutoDimensionAlgorithm.xml` без этого шага получает его включённым после 10.
 
 - AutoDIM **`DimLineScore`** is now a sum of five shares, each 0…1, higher is better: line weight (Insulation 1 … Invisible 0, a merge takes the mean of both lines), `WallGapMm` (500 → 0, 5000 or no wall → 1), isoperimetric area (square 2.5 m² → 0, 25 m² → 1, no rooms 0.5), room-centre distance to the line (0 → 1, 5000 mm → 0, the farthest room counts, no rooms 0.5) and face density (1 at `ReferenceBestSpacingMm`, 1500 mm, and sparser; 0 at ten times that density; linear between), also stored as `DimLine.ReferencesPerMetre` and logged as `refs/m=`. Stored in `DimLine.Score` and logged as `score=`. **09 Выбор победителя** compares the sums. Details: [`Docs/AutoDimension-Rooms.md`](Docs/AutoDimension-Rooms.md#счёт-dimlinescore).

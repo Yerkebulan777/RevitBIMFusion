@@ -73,7 +73,7 @@ internal static class RoomLineWallExtender
     }
 
     // Оси стен активного вида для дотягивания: любая LocationCurve тесселируется (дуга — несколько осей).
-    // Толщину коллектор не фильтрует: дотягивание само берёт стену не тоньше ReachMinWidthMm.
+    // Стены не толще WallAxisMinWidthMm отброшены; дотягивание дополнительно берёт стену не тоньше ReachMinWidthMm.
     internal static List<PlanWallAxes.Axis> CollectWallAxes(View view, double cutZ)
     {
         var axes = new List<PlanWallAxes.Axis>();
@@ -84,6 +84,7 @@ internal static class RoomLineWallExtender
             // Curtain wall не отдаёт Wall.Width (см. BoundaryWeightResolver.IsCurtain).
             if (element is not Wall wall
                 || BoundaryWeightResolver.IsCurtain(wall)
+                || BoundaryWeightResolver.IsThinWall(wall)
                 || wall.Location is not LocationCurve { Curve: Curve curve })
             {
                 continue;

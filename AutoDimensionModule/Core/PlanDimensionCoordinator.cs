@@ -247,6 +247,7 @@ public static class PlanDimensionCoordinator
                 DimensionSettingsCatalog.Title(DimStep.DupRef),
                 () => ApplyDuplicateLineFilter(view, roomLines, perimeterLines, geometry, hosts, run, prepared));
         }
+        DimLineJournal.Snap(DimLineStyles.Lines, roomLines, perimeterLines);
         LogLinesFingerprint(roomLines, perimeterLines);
         // Скоринг считал тела последним: сброс до транзакций, свежие хендлы — по запросу.
         hosts.DropSolids();

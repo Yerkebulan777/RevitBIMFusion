@@ -119,7 +119,7 @@ internal static class PlanLineDimensioner
     }
 
     // Тот же набор идёт в NewDimension и в счёт DimLineScore.
-    // miss — Id линии, у которого не осталось грани: gone, level, skip, curtain, skew, grid, z, clip, coplanar, noface, near, ends.
+    // miss — Id линии, у которого не осталось грани: gone, thin, level, skip, curtain, skew, grid, z, clip, coplanar, noface, near, ends.
     internal static List<PickedFace> CollectReferences(
         View view,
         Line line,
@@ -224,6 +224,11 @@ internal static class PlanLineDimensioner
 
         if (element is Wall wall)
         {
+            if (BoundaryWeightResolver.IsThinWall(wall))
+            {
+                return "thin";
+            }
+
             return IsOnPlanLevel(wall, view) ? AppendWitnesses(wall, line, cache, faces) : "level";
         }
 

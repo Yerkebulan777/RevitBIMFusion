@@ -8,8 +8,6 @@ namespace AutoDimensionModule.Services;
 // У витража нет Width, полутолщина 0. Зазор до оси его берёт. Дотягивание концов этот список не читает.
 internal static class RoomHoleTargetCollector
 {
-    private static double MinWallWidthFt => UnitManager.MmToFoot(DimensionThresholds.WallAxisMinWidthMm);
-
     public static List<PlanWallAxes.Axis> CollectGridAxes(View view, double cutZ)
     {
         var grids = new List<PlanWallAxes.Axis>();
@@ -38,13 +36,12 @@ internal static class RoomHoleTargetCollector
                 continue;
             }
 
-            bool curtain = BoundaryWeightResolver.IsCurtain(wall);
-            if (!curtain && wall.Width <= MinWallWidthFt)
+            if (BoundaryWeightResolver.IsThinWall(wall))
             {
                 continue;
             }
 
-            double halfWidth = curtain ? 0 : wall.Width / 2.0;
+            double halfWidth = BoundaryWeightResolver.IsCurtain(wall) ? 0 : wall.Width / 2.0;
             if (TryCreate(axis, halfWidth, cutZ, ElementIdHelper.GetRaw(wall.Id), out PlanWallAxes.Axis target))
             {
                 walls.Add(target);
