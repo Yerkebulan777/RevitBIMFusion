@@ -11,11 +11,20 @@ public class DimensionStageTableTests
     {
         DimStep[] steps = [.. Enum.GetValues(typeof(DimStep)).Cast<DimStep>()];
 
-        Assert.Equal(Enumerable.Range(1, 14).Append(16), steps.Select(static step => (int)step));
         Assert.Equal(steps, DimensionSettingsCatalog.Stages.Select(static stage => stage.Step));
         Assert.All(DimensionSettingsCatalog.Stages, static stage => Assert.False(string.IsNullOrWhiteSpace(stage.Title)));
         Assert.All(DimensionSettingsCatalog.Stages, static stage => Assert.False(string.IsNullOrWhiteSpace(stage.Description)));
         Assert.Equal(steps.Length, DimensionSettingsCatalog.Stages.Select(static stage => stage.Title).Distinct().Count());
+    }
+
+    // Номер — имя слоя в сохранённых моделях: 15 удалён и не переиспользуется.
+    [Fact]
+    public void StepNumbersSkipRetiredFifteen()
+    {
+        DimStep[] steps = [.. Enum.GetValues(typeof(DimStep)).Cast<DimStep>()];
+        int[] expected = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16];
+
+        Assert.Equal(expected, steps.Select(static step => (int)step));
     }
 
     // Порядок по умолчанию: файл без <Steps> берёт его, перестановка строк таблицы меняет прогон у всех.

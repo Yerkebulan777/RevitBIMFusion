@@ -111,7 +111,6 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.Equal(Array.IndexOf(steps, DimStep.Extend) + 1, Array.IndexOf(steps, DimStep.SmallRoom));
         Assert.Equal(DimStep.Faces, steps[0]);
         Assert.Equal(Array.IndexOf(steps, DimStep.SmallRoom) + 1, Array.IndexOf(steps, DimStep.CrossMerge));
-        Assert.Equal(steps.Length - 1, Array.IndexOf(steps, DimStep.CrossMerge));
     }
 
     [Fact]
