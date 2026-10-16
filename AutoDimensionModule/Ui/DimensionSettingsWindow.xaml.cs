@@ -41,7 +41,7 @@ public partial class DimensionSettingsWindow : Window
         BindSteps(settings);
         BindFlags(settings);
         ((CollectionViewSource)Resources["StepsView"]).Source = _steps;
-        FileText.Text = DimensionAlgorithmSettings.FilePath;
+        StatusText.ToolTip = DimensionAlgorithmSettings.FilePath;
         StepList.SelectedIndex = 0;
         RefreshStatus();
     }
@@ -155,7 +155,7 @@ public partial class DimensionSettingsWindow : Window
         }
 
         ParamTitle.Text = step.Order + "  " + step.Name;
-        ParamDescription.Text = step.Description;
+        ParamTitle.ToolTip = step.Description;
         List<ThresholdRow> shown = [.. _rows.Where(row => Array.IndexOf(row.Info.Steps, step.Step) >= 0)];
         ParamList.ItemsSource = shown;
         EmptyText.Visibility = shown.Count == 0 ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
@@ -163,15 +163,19 @@ public partial class DimensionSettingsWindow : Window
 
     private void Value_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
-        if (sender is not TextBox { DataContext: ThresholdRow row } box)
+        if (sender is not FrameworkElement { DataContext: ThresholdRow row })
         {
             return;
         }
 
-        box.SelectAll();
+        if (sender is TextBox box)
+        {
+            box.SelectAll();
+        }
         HintTitle.Text = row.Label;
         HintText.Text = row.Hint;
-        HintRange.Text = row.RangeText + "   ·   по умолчанию " + row.DefaultText + "   ·   " + row.StepsText;
+        HintText.ToolTip = row.DetailedHint + "\n" + row.StepsText;
+        HintRange.Text = row.RangeText + "   ·   по умолчанию " + row.DefaultText;
     }
 
     private void ResetRow_Click(object sender, RoutedEventArgs e)

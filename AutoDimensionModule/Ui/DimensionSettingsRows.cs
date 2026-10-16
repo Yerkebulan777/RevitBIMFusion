@@ -115,6 +115,7 @@ public sealed class ThresholdRow : INotifyPropertyChanged
     {
         Info = info;
         Default = DimensionAlgorithmSettings.DefaultOf(info.Name);
+        SliderValues = CreateSliderValues();
         _text = ThresholdInfo.Format(value);
         Value = value;
         IsValid = true;
@@ -132,9 +133,58 @@ public sealed class ThresholdRow : INotifyPropertyChanged
 
     public string Unit => Info.Unit;
 
-    public string Hint => Info.Hint;
+    public string Hint => Info.Summary;
+
+    // WHY: публичный источник WPF-привязки к внутреннему каталогу.
+    public string DetailedHint => Info.Hint;
 
     public string DefaultText => ThresholdInfo.Format(Default);
+
+    public IReadOnlyList<double> SliderValues { get; }
+
+    public string SliderTip
+    {
+        get
+        {
+            IEnumerable<string> positions = SliderValues.Select(ThresholdInfo.Format);
+            string scale = string.Join(" · ", positions);
+            string tip = scale + " " + Unit + "\nПо умолчанию: " + DefaultText;
+            return tip;
+        }
+    }
+
+    public double SliderPosition
+    {
+        get
+        {
+            int nearest = 2;
+            double differenceFromDefault = Value - Default;
+            double nearestDistance = Math.Abs(differenceFromDefault);
+            for (int i = 0; i < SliderValues.Count; i++)
+            {
+                double difference = Value - SliderValues[i];
+                double distance = Math.Abs(difference);
+                if (distance < nearestDistance)
+                {
+                    nearest = i;
+                    nearestDistance = distance;
+                }
+            }
+
+            return nearest;
+        }
+        set
+        {
+            int index = (int)Math.Round(value);
+            index = Math.Min(4, index);
+            index = Math.Max(0, index);
+            double selected = SliderValues[index];
+            if (!IsValid || Value != selected)
+            {
+                Text = ThresholdInfo.Format(selected);
+            }
+        }
+    }
 
     public string StepsText => "Шаги: " + string.Join(" · ", Info.Steps.Select(static step => ((int)step).ToString("00") + " " + DimensionSettingsCatalog.Title(step)));
 
@@ -169,10 +219,51 @@ public sealed class ThresholdRow : INotifyPropertyChanged
             Raise(nameof(Text));
             Raise(nameof(IsValid));
             Raise(nameof(IsModified));
+            Raise(nameof(SliderPosition));
         }
     }
 
     public void Reset() => Text = DefaultText;
+
+    private double[] CreateSliderValues()
+    {
+        double lowerDistance = Default - Info.Min;
+        double upperDistance = Info.Max - Default;
+        double boundaryDistance = Math.Min(lowerDistance, upperDistance);
+        double scaleDistance = Math.Min(Default, boundaryDistance);
+        // Края шкалы оставляют не меньше трети расстояния от стандарта до допустимых границ.
+        double limit = scaleDistance / 3;
+        double rounding = SliderRounding(limit);
+        double intervals = limit / rounding;
+        double wholeIntervals = Math.Floor(intervals);
+        double step = wholeIntervals * rounding;
+        double minimum = Default - 2 * step;
+        double lower = Default - step;
+        double upper = Default + step;
+        double maximum = Default + 2 * step;
+        double[] values = [minimum, lower, Default, upper, maximum];
+        return values;
+    }
+
+    private static double SliderRounding(double limit)
+    {
+        double logarithm = Math.Log10(limit);
+        double exponent = Math.Floor(logarithm);
+        double fraction = Math.Pow(10, exponent);
+        double rounding = limit switch
+        {
+            >= 1000 => 1000,
+            >= 500 => 500,
+            >= 100 => 100,
+            >= 10 => 10,
+            >= 5 => 5,
+            >= 1 => 1,
+            >= 0.5 => 0.5,
+            >= 0.1 => 0.1,
+            _ => fraction,
+        };
+        return rounding;
+    }
 
     private void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

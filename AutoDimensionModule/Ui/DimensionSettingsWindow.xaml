@@ -15,12 +15,12 @@
 
     <Style TargetType="Button">
       <Setter Property="MinWidth" Value="88"/>
-      <Setter Property="Height" Value="26"/>
-      <Setter Property="Padding" Value="10,0"/>
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="Padding" Value="12,0"/>
     </Style>
     <Style x:Key="IconButton" TargetType="Button">
       <Setter Property="Width" Value="28"/>
-      <Setter Property="Height" Value="26"/>
+      <Setter Property="Height" Value="28"/>
       <Setter Property="Padding" Value="0"/>
     </Style>
     <Style x:Key="ResetButton" TargetType="Button">
@@ -46,7 +46,7 @@
     </CollectionViewSource>
   </Window.Resources>
 
-  <Grid Margin="16,14,16,12">
+  <Grid Margin="16">
     <Grid.RowDefinitions>
       <RowDefinition Height="*"/>
       <RowDefinition Height="Auto"/>
@@ -58,11 +58,22 @@
     </Grid.ColumnDefinitions>
 
     <!-- Этапы -->
-    <ScrollViewer Grid.Column="0">
+    <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel>
-      <TextBlock Text="Этапы" FontSize="14" FontWeight="SemiBold"/>
-      <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,6" TextWrapping="Wrap"
-                 Text="Флажки слева: выполнять шаг, режим отладки (линии и лог этапа), видимость. 03 «Грани стен» выполняется до помещений; при отладке показывает текущие линии периметра. 11 «Отбор размерных линий» удаляет лишние цепочки по наборам граней без Grid; отладка показывает полные дубли, включая удаляемые линии. Без отладки видимость 01–11 заблокирована; 12–13 независимы. Скрытые линии тоже рисуются при отладке. ▲ ▼ двигают строку внутри группы, номер слоя не меняется."/>
+      <TextBlock Text="Этапы" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"/>
+      <Grid Margin="6,0,6,4">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="28"/>
+          <ColumnDefinition Width="28"/>
+          <ColumnDefinition Width="28"/>
+          <ColumnDefinition Width="28"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="Вкл." Style="{StaticResource Caption}" ToolTip="Выполнять этап"/>
+        <TextBlock Grid.Column="1" Text="Отл." Style="{StaticResource Caption}" ToolTip="Отладка: линии и журнал этапа"/>
+        <TextBlock Grid.Column="2" Text="Вид." Style="{StaticResource Caption}" ToolTip="Видимость отладочного слоя"/>
+        <TextBlock Grid.Column="4" Text="Этап" Style="{StaticResource Caption}"/>
+      </Grid>
 
       <ListBox x:Name="StepList" ItemsSource="{Binding Source={StaticResource StepsView}}"
                SelectionChanged="StepList_SelectionChanged" BorderBrush="{StaticResource LineBrush}"
@@ -79,7 +90,8 @@
         </ListBox.GroupStyle>
         <ListBox.ItemContainerStyle>
           <Style TargetType="ListBoxItem">
-            <Setter Property="Padding" Value="2,1"/>
+            <Setter Property="Padding" Value="4,1"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="ToolTip" Value="{Binding Description}"/>
           </Style>
         </ListBox.ItemContainerStyle>
@@ -87,10 +99,10 @@
           <DataTemplate>
             <Grid>
               <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="22"/>
-                <ColumnDefinition Width="22"/>
-                <ColumnDefinition Width="22"/>
-                <ColumnDefinition Width="32"/>
+                <ColumnDefinition Width="28"/>
+                <ColumnDefinition Width="28"/>
+                <ColumnDefinition Width="28"/>
+                <ColumnDefinition Width="28"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="12"/>
               </Grid.ColumnDefinitions>
@@ -121,42 +133,53 @@
         </ListBox.ItemTemplate>
       </ListBox>
 
-      <StackPanel Orientation="Horizontal" Margin="4,6,0,0">
-        <CheckBox x:Name="RoomCategoryBox" Content="Помещения"
-                  ToolTip="Показать категорию «Помещения» после прогона. Доступно только при включённом режиме отладки хотя бы одного этапа. Слой «Границы помещений» — отдельная галочка этапа 04." ToolTipService.ShowOnDisabled="True"/>
-        <CheckBox x:Name="DimensionsCategoryBox" Content="Размеры" Margin="16,0,0,0"
-                  ToolTip="Показать категорию «Размеры» после прогона. Доступно только при включённом режиме отладки хотя бы одного этапа. Линии отбора общих граней — отдельная галочка этапа «Общие грани»." ToolTipService.ShowOnDisabled="True"/>
-      </StackPanel>
-
-      <DockPanel Margin="0,6,0,0" LastChildFill="False">
+      <DockPanel Margin="0,8,0,0" LastChildFill="False">
         <Button x:Name="ButtonUp" Style="{StaticResource IconButton}" Content="▲" Click="Up_Click"
                 ToolTip="Выполнять раньше"/>
         <Button x:Name="ButtonDown" Style="{StaticResource IconButton}" Content="▼" Click="Down_Click"
                 Margin="4,0,0,0" ToolTip="Выполнять позже"/>
         <Button DockPanel.Dock="Right" Content="Порядок по умолчанию" Click="DefaultOrder_Click"
-                ToolTip="Порядок по умолчанию: Грани стен, Границы помещений, Отсев линий по весу, Сдвиг в помещение, Склейка в помещение, Дотягивание концов, Проход пар в помещении, Комбинированная склейка, Дотягивание концов после склейки. В комнате переставляются 05–09. Грани стен всегда до помещений; Комбинированная склейка и её дотягивание — после них. Отбор размерных линий всегда после подбора граней и до размеров. Все шаги включены."/>
+                ToolTip="Восстановить порядок и включение этапов."/>
       </DockPanel>
 
+      <Expander Header="Справка" Margin="0,8,0,0">
+        <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0" TextWrapping="Wrap"
+                   Text="Отладка — линии и журнал. Видимость включается отдельно.&#10;03 — только журнал.&#10;11 — отбор дублей; отладка показывает и удаляемые линии.&#10;▲ ▼ — порядок внутри группы."/>
+      </Expander>
+
       <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0"
-              Padding="0,8,0,0" Margin="0,8,0,0">
-        <StackPanel>
-          <TextBlock Text="Горизонтальные" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
-          <ComboBox x:Name="ComboHorizontal" Height="26" VerticalContentAlignment="Center"
-                    IsEnabled="False" ToolTip="Линейный тип горизонтальных цепочек"/>
-          <TextBlock Text="Вертикальные" Style="{StaticResource Caption}" Margin="0,8,0,4"/>
-          <ComboBox x:Name="ComboVertical" Height="26" VerticalContentAlignment="Center"
-                    IsEnabled="False" ToolTip="Линейный тип вертикальных цепочек"/>
-        </StackPanel>
+              Padding="0,12,0,0" Margin="0,12,0,0">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="112"/>
+            <ColumnDefinition Width="16"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="Видимость" FontWeight="SemiBold" Margin="0,0,0,8"/>
+            <CheckBox x:Name="RoomCategoryBox" Content="Помещения" Margin="4,0,0,8"
+                      ToolTip="Показывать помещения. Доступно при отладке. Границы — в этапе 04." ToolTipService.ShowOnDisabled="True"/>
+            <CheckBox x:Name="DimensionsCategoryBox" Content="Размеры" Margin="4,0,0,0"
+                      ToolTip="Показывать размеры. Доступно при отладке. Линии общих граней — в этапе 12." ToolTipService.ShowOnDisabled="True"/>
+          </StackPanel>
+          <StackPanel Grid.Column="2">
+            <TextBlock Text="Типы размеров" FontWeight="SemiBold" Margin="0,0,0,8"/>
+            <TextBlock Text="Горизонтальные" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+            <ComboBox x:Name="ComboHorizontal" Height="26" VerticalContentAlignment="Center"
+                      IsEnabled="False" ToolTip="Линейный тип горизонтальных цепочек"/>
+            <TextBlock Text="Вертикальные" Style="{StaticResource Caption}" Margin="0,8,0,4"/>
+            <ComboBox x:Name="ComboVertical" Height="26" VerticalContentAlignment="Center"
+                      IsEnabled="False" ToolTip="Линейный тип вертикальных цепочек"/>
+          </StackPanel>
+        </Grid>
       </Border>
     </StackPanel>
     </ScrollViewer>
 
     <!-- Параметры -->
     <DockPanel Grid.Column="2">
-        <StackPanel DockPanel.Dock="Top">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
           <TextBlock x:Name="ParamTitle" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-          <TextBlock x:Name="ParamDescription" Style="{StaticResource Caption}" Margin="0,2,0,8"
-                     TextWrapping="Wrap"/>
         </StackPanel>
 
       <!-- Подсказка по параметру в фокусе -->
@@ -164,15 +187,14 @@
               BorderThickness="1" Padding="10,8" Margin="0,8,0,0" MinHeight="58">
         <StackPanel>
           <TextBlock x:Name="HintTitle" FontWeight="SemiBold" Text="Выберите параметр"/>
-          <TextBlock x:Name="HintText" TextWrapping="Wrap" Margin="0,2,0,0"
-                     Text="Подсказка, допустимый диапазон и шаги, на которые влияет значение."/>
+          <TextBlock x:Name="HintText" TextWrapping="Wrap" Margin="0,2,0,0"/>
           <TextBlock x:Name="HintRange" Style="{StaticResource Caption}" Margin="0,2,0,0"/>
         </StackPanel>
       </Border>
 
       <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" LastChildFill="False">
-        <Button x:Name="ButtonResetStep" Content="Сбросить параметры шага" Click="ResetStep_Click"
-                ToolTip="Вернуть умолчания для параметров в списке. Общие параметры меняются и в других шагах."/>
+        <Button x:Name="ButtonResetStep" Content="Сбросить параметры" Click="ResetStep_Click"
+                ToolTip="Вернуть значения по умолчанию. Общие параметры изменятся во всех этапах."/>
       </DockPanel>
 
       <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
@@ -184,16 +206,17 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="96"/>
                 <ColumnDefinition Width="40"/>
-                <ColumnDefinition Width="92"/>
+                <ColumnDefinition Width="144"/>
                 <ColumnDefinition Width="28"/>
               </Grid.ColumnDefinitions>
               <TextBlock Text="Параметр" Style="{StaticResource Caption}"/>
               <TextBlock Grid.Column="1" Text="Значение" Style="{StaticResource Caption}"/>
-              <TextBlock Grid.Column="3" Text="По умолчанию" Style="{StaticResource Caption}"/>
+              <TextBlock Grid.Column="3" Text="Шкала" Style="{StaticResource Caption}"
+                         ToolTip="Пять позиций. По умолчанию — в центре."/>
             </Grid>
           </Border>
           <TextBlock x:Name="EmptyText" DockPanel.Dock="Top" Style="{StaticResource Caption}" Margin="10,10"
-                     Text="У этого шага нет своих параметров." Visibility="Collapsed"/>
+                     Text="Нет параметров." Visibility="Collapsed"/>
           <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <ItemsControl x:Name="ParamList" KeyboardNavigation.TabNavigation="Continue">
               <ItemsControl.ItemTemplate>
@@ -204,22 +227,22 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="96"/>
                         <ColumnDefinition Width="40"/>
-                        <ColumnDefinition Width="92"/>
+                        <ColumnDefinition Width="144"/>
                         <ColumnDefinition Width="28"/>
                       </Grid.ColumnDefinitions>
-                      <StackPanel VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="{Binding Hint}">
-                        <TextBlock x:Name="RowLabel" Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Text="{Binding StepsText}" Style="{StaticResource Caption}"
-                                   TextTrimming="CharacterEllipsis"/>
-                      </StackPanel>
+                      <TextBlock x:Name="RowLabel" Text="{Binding Label}" TextTrimming="CharacterEllipsis"
+                                 VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="{Binding DetailedHint}"/>
                       <TextBox x:Name="RowValue" Grid.Column="1" Height="24" VerticalContentAlignment="Center"
                                HorizontalContentAlignment="Right" Padding="4,0"
                                Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
                                GotKeyboardFocus="Value_GotKeyboardFocus" ToolTip="{Binding RangeText}"/>
                       <TextBlock Grid.Column="2" Text="{Binding Unit}" Margin="6,0,0,0" VerticalAlignment="Center"
                                  Foreground="{StaticResource MutedBrush}"/>
-                      <TextBlock Grid.Column="3" Text="{Binding DefaultText}" VerticalAlignment="Center"
-                                 Foreground="{StaticResource MutedBrush}"/>
+                      <Slider Grid.Column="3" Minimum="0" Maximum="4" TickFrequency="1" TickPlacement="BottomRight"
+                              IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" SmallChange="1" LargeChange="1"
+                              Value="{Binding SliderPosition, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                              VerticalAlignment="Center" Margin="8,0" ToolTip="{Binding SliderTip}"
+                              AutomationProperties.Name="{Binding Label}" GotKeyboardFocus="Value_GotKeyboardFocus"/>
                       <Button x:Name="RowReset" Grid.Column="4" Style="{StaticResource ResetButton}" Content="↺"
                               Click="ResetRow_Click" Visibility="Hidden" IsTabStop="False"/>
                     </Grid>
@@ -247,18 +270,24 @@
 
     <!-- Низ окна -->
     <Border Grid.Row="1" Grid.ColumnSpan="3" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0"
-            Margin="0,12,0,0" Padding="0,10,0,0">
-      <DockPanel LastChildFill="False">
-        <Button DockPanel.Dock="Left" Content="Сбросить всё" Click="ResetAll_Click"
+            Margin="0,16,0,0" Padding="0,12,0,0">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <Button Content="Сбросить всё" Click="ResetAll_Click"
                 ToolTip="Все параметры и порядок шагов — по умолчанию"/>
-        <StackPanel DockPanel.Dock="Left" Margin="12,0,0,0" VerticalAlignment="Center">
+        <StackPanel Grid.Column="1" Margin="16,0" VerticalAlignment="Center">
           <TextBlock x:Name="StatusText" Style="{StaticResource Caption}"/>
-          <TextBlock x:Name="FileText" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"/>
         </StackPanel>
-        <Button DockPanel.Dock="Right" Content="Отмена" IsCancel="True" Margin="8,0,0,0"/>
-        <Button x:Name="ButtonApply" DockPanel.Dock="Right" Content="Применить" Click="Apply_Click"
-                ToolTip="Записать файл (Ctrl+S) и закрыть окно. Видимость слоёв выставляется на активном виде; прогон — только по Run."/>
-      </DockPanel>
+        <Button x:Name="ButtonApply" Grid.Column="2" Content="Применить" Click="Apply_Click"
+                FontWeight="SemiBold" BorderBrush="{StaticResource AccentBrush}"
+                ToolTip="Сохранить и закрыть (Ctrl+S). Запуск — через Run."/>
+        <Button Grid.Column="3" Content="Отмена" IsCancel="True" Margin="8,0,0,0"/>
+      </Grid>
     </Border>
   </Grid>
 </Window>
