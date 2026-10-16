@@ -2,9 +2,9 @@ using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Core;
 
-// Счёт пары двух линий: сумма двенадцати коэффициентов (r h u o s l e p w t f v; u, p, w, t, f ∈ [-1; 1], остальные ∈ [0; 1]), больше — лучше.
+// Счёт пары двух линий: сумма тринадцати коэффициентов (r h u o s l e p w t f v b; u, p, w, t, f ∈ [-1; 1], остальные ∈ [0; 1]), больше — лучше.
 // Только склейка 10: пара двух линий. На DimLine не пишется.
-// Счёт склейки = DimLineScore склейки + DimPairScore пары, до 17.
+// Счёт склейки = DimLineScore склейки + DimPairScore пары, до 18.
 internal readonly record struct DimPairScore(
     double Proximity,
     double Rooms,
@@ -44,7 +44,29 @@ internal readonly record struct DimPairScore(
     // v: поперечная близость осей; продольный зазор только допускает бонус, перекрытие его не уменьшает.
     internal double Collinearity { get; init; }
 
-    public double Total => Proximity + Rooms + Shift + WeightMatch + DensityRows + WallBuffer + Proportion + Unique + Overlap + Length + OwnWall + Collinearity;
+    internal double SharedFaces { get; init; }
+
+    public double Total => Proximity + Rooms + Shift + WeightMatch + DensityRows + WallBuffer + Proportion + Unique + Overlap + Length + OwnWall + Collinearity + SharedFaces;
+
+    internal static double SharedFacesShare(IReadOnlyList<FaceKey> left, IReadOnlyList<FaceKey> right)
+    {
+        int fewer = Math.Min(left.Count, right.Count);
+        if (fewer == 0)
+        {
+            return 0;
+        }
+
+        int shared = 0;
+        foreach (FaceKey face in left)
+        {
+            if (right.Contains(face))
+            {
+                shared++;
+            }
+        }
+
+        return (double)shared / fewer;
+    }
 
     internal static double CollinearityShare(double perpGapMm, double alongGapMm)
         => alongGapMm > CollinearityMaxGapMm
@@ -111,7 +133,7 @@ internal readonly record struct DimPairScore(
             + " p" + DimLineScore.Format(Proximity)
             + " w" + DimLineScore.Format(OwnWall)
             + " t" + DimLineScore.Format(DensityRows) + " f" + DimLineScore.Format(WallBuffer)
-            + " v" + DimLineScore.Format(Collinearity);
+            + " v" + DimLineScore.Format(Collinearity) + " b" + DimLineScore.Format(SharedFaces);
 
     public override string ToString() => DimLineScore.Format(Total) + " (" + Factors() + ")";
 }

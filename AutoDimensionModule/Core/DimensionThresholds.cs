@@ -182,13 +182,13 @@ internal static class DimensionThresholds
 
     public static double PairOwnWallPenaltyGapMm { get; set; } = 3000;
 
-    // 10: счёт склейки (DimLineScore склейки + DimPairScore пары, сумма до 17) меньше порога — пары нет. Ровно порог берётся.
+    // 10: счёт склейки (DimLineScore склейки + DimPairScore пары, сумма до 18) меньше порога — пары нет. Ровно порог берётся.
     public static double MergeMinScore { get; set; } = 4;
 
     // 10: счёт линии склейки (до 5) отдельно проходит минимум, высокий счёт пары его не компенсирует.
     public static double MergeLineMinScore { get; set; } = 2.5;
 
-    // 10: счёт пары (до 12) отдельно проходит минимум, высокий счёт линии его не компенсирует.
+    // 10: счёт пары (до 13) отдельно проходит минимум, высокий счёт линии его не компенсирует.
     public static double MergePairMinScore { get; set; } = 5;
 
     // Критический шаг плотности S: ряд размеров подряд со средней длиной короче n · S — плотный (правило — DimensionReferenceDensity).
