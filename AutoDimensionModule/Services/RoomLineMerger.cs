@@ -14,10 +14,10 @@ internal static class RoomLineMerger
         DimensionThresholds.CollinearGapMm,
         DimensionThresholds.MaxMergePerpMm) + 1);
 
-    // alongGapMm / perpMm — явные лимиты вызывающего (07: ContourCollinearPerpMm оба; 09: CollinearGapMm + SmallRoomCollinearPerpMm).
+    // alongGapMm / perpMm — явные лимиты вызывающего (08: ContourCollinearPerpMm оба; 10: CollinearGapMm + SmallRoomCollinearPerpMm).
     // Стены зазора и свои стены — context: ось склейки не дальше OwnWallMaxMm от своих стен.
-    // smallRoom (09, торцы): попутные нормали — perpMm, встречные — perpMm/2, и склейка сразу получает счёт:
-    // встречные читают проигравшего по счёту. Иначе (07) встречные не склеиваются, счёта нет.
+    // smallRoom (10, торцы): попутные нормали — perpMm, встречные — perpMm/2, и склейка сразу получает счёт:
+    // встречные читают проигравшего по счёту. Иначе (08) встречные не склеиваются, счёта нет.
     public static List<DimLine> MergeInsideRoom(
         IReadOnlyList<DimLine> roomLines,
         DimLineContext context,
@@ -36,7 +36,7 @@ internal static class RoomLineMerger
         return localMerged;
     }
 
-    // 10: все пары в одной очереди с общими допусками и минимумами счёта. Invisible в проход не входит.
+    // 11: все пары в одной очереди с общими допусками и минимумами счёта. Invisible в проход не входит.
     public static List<DimLine> Merge(IReadOnlyList<DimLine> rawLines, DimLineContext context)
     {
         (List<DimLine> visible, List<DimLine> invisible) = SeparateInvisible(rawLines);
@@ -286,7 +286,7 @@ internal static class RoomLineMerger
             .OrderByDescending(static line => line.MeanIsoperimetricAreaFtSq() ?? 0)
             .ThenByDescending(static line => line.Score!.Value.DensityStepMm);
 
-    // Линия и пара любой склейки на 10 проходят свои минимумы отдельно; затем сумма — minScore.
+    // Линия и пара любой склейки на 11 проходят свои минимумы отдельно; затем сумма — minScore.
     // Ровно порог берётся. Охват (Reach) счёт не перепроверяет: соседи прошли правило как пара с головой.
     internal static string? ScoreMiss(DimLineScore line, DimPairScore pair, double minScore)
     {
@@ -479,7 +479,7 @@ internal static class RoomLineMerger
         return gap.Count == 0 ? text : text + " | gap " + string.Join(", ", gap);
     }
 
-    // 07 и торцы 09: до неподвижной точки, idx поглощает кандидатов с other > last. null — пара не склеивается.
+    // 08 и торцы 10: до неподвижной точки, idx поглощает кандидатов с other > last. null — пара не склеивается.
     private static List<DimLine> MergeFixedPoint(
         IReadOnlyList<DimLine> rawLines,
         TraceIds traceIds,
@@ -620,7 +620,7 @@ internal static class RoomLineMerger
         return false;
     }
 
-    // Ось — крайняя по нормали сдвига; встречные (09) — ось проигравшего по счёту. Вес — меньший приоритет (большее значение). HostId и причина — у этой линии.
+    // Ось — крайняя по нормали сдвига; встречные (10) — ось проигравшего по счёту. Вес — меньший приоритет (большее значение). HostId и причина — у этой линии.
     private static DimLine? TryMergeInside(
         DimLine left,
         DimLine right,
@@ -637,7 +637,7 @@ internal static class RoomLineMerger
             return null;
         }
 
-        // Ось этапа и стеновые правила — RoomMergePair (те же, что у 10).
+        // Ось этапа и стеновые правила — RoomMergePair (те же, что у 11).
         RoomLineCornerJoin.AxisSpan preferred = RoomMergePair.PreferredInside(pair);
         (RoomLineCornerJoin.AxisSpan? walled, _, _) = RoomMergePair.WallRuledAxis(
             pair, preferred, walls, context.Own, allowShift: true);
@@ -684,7 +684,7 @@ internal static class RoomLineMerger
         return TryBuildAwayFromWall(pair, walls, own, kind, shift);
     }
 
-    // Направление встречной пары выбирается от середины один раз; оси проверяются без подмены стеновой политикой 07/09.
+    // Направление встречной пары выбирается от середины один раз; оси проверяются без подмены стеновой политикой 08/10.
     private static IEnumerable<Join> TryBuildAwayFromWall(
         MergeFrame pair,
         IReadOnlyList<PlanWallAxes.Axis> walls,

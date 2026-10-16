@@ -4,7 +4,7 @@ namespace AutoDimensionModule.Core;
 
 // Счёт пары двух линий: сумма коэффициентов (Rooms Proportion Unique Overlap Shift Length Proximity OwnWall TextMargin Collinearity SharedFaces WallBetween); WallBetween ∈ {-1; 0; 1}, больше — лучше.
 // DensityRows (ряды текста) — только в логе.
-// Только склейка 10: пара двух линий. На DimLine не пишется.
+// Только склейка 11: пара двух линий. На DimLine не пишется.
 // Охват добавляется после минимумов: счёт пары до 13, склейки — до 18.
 internal readonly record struct DimPairScore(
     double Proximity,

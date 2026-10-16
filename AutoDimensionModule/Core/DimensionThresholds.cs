@@ -64,10 +64,10 @@ internal static class DimensionThresholds
     public static double IfcLoopCollinearPerpMm { get; set; } = 50.0;
     // 04: хорды одного помещения склеиваются при |Δperp| и зазоре вдоль не больше порога.
     public static double FinishCollinearMergeMm { get; set; } = 30.0;
-    // 07: торцы линий под углом [Min..Max]° на расстоянии ≤ порога сходятся в пересечение осей. Ровно порог берётся.
+    // 05: торцы линий под углом [Min..Max]° на расстоянии ≤ порога сходятся в пересечение осей. Ровно порог берётся.
     public static double RoomCornerStitchMaxGapMm { get; set; } = 300.0;
     public static double RoomCornerStitchMinDeg { get; set; } = 30.0;
-    public static double RoomCornerStitchMaxDeg { get; set; } = 60.0;
+    public static double RoomCornerStitchMaxDeg { get; set; } = 120.0;
     public static double RoomInteriorStepMm { get; set; } = 50.0;
     public static double RoomPolygonProbeMm { get; set; } = 150.0;
 
@@ -92,7 +92,7 @@ internal static class DimensionThresholds
     public static double RoomOffsetShortLineCorrectionMm { get; set; } = 150.0;
     public static double RoomOffsetShapeComplexityMin { get; set; } = 0.05;
     public static double RoomOffsetShapeCorrectionMm { get; set; } = 100.0;
-    // Цели отверстия и WallAxisGapMm — строго толще; пересекающие линию стены в Id (09/08) — не тоньше.
+    // Цели отверстия и WallAxisGapMm — строго толще; пересекающие линию стены в Id (10/09) — не тоньше.
     public static double WallAxisMinWidthMm { get; set; } = 30.0;
     // Хорда отделки, зазор до оси и зазор до грани: линия делится на равные части около этой длины.
     public static double AlongProbeStepMm { get; set; } = 1000.0;
@@ -158,19 +158,19 @@ internal static class DimensionThresholds
     public static double BrickworkMergePerpMm { get; set; } = 2000.0;
     public static double AuxiliaryMergePerpMm { get; set; } = 3000.0;
     public static double SameRoomMergePerpExtraMm { get; set; } = 500.0;
-    // Встречные нормали на 10 (сдвиг от стены — по минимуму, без порога): нормаль вверх (+Y) / влево (−X), если средняя глубина до стен там больше порога;
+    // Встречные нормали на 11 (сдвиг от стены — по минимуму, без порога): нормаль вверх (+Y) / влево (−X), если средняя глубина до стен там больше порога;
     // иначе — сторона с большей средней глубиной от средней оси (RoomMergePair.OpposeSide).
     public static double MergePreferredNormalMinDepthMm { get; set; } = 1500.0;
-    // 10: сдвинутая линия пары не ближе порога к оси параллельной стены, перекрывающей прежний отрезок.
+    // 11: сдвинутая линия пары не ближе порога к оси параллельной стены, перекрывающей прежний отрезок.
     // Граница — ближайший прежний зазор пары с той же стороны > 0 (и на месте), но не больше порога.
     // Сторона, длина и «своя» не важны.
     public static double MergeWallAxisMinMm { get; set; } = 500.0;
-    // 10: жёсткий пол. Новая ось склейки не ближе порога к оси параллельной стены, перекрывающей вдоль хоть одну линию пары.
+    // 11: жёсткий пол. Новая ось склейки не ближе порога к оси параллельной стены, перекрывающей вдоль хоть одну линию пары.
     // Ближе — сначала пробуем ось линии, затем сдвиг до порога (см. RoomMergePair.ShiftFromWall и Docs/AutoDimension-Rooms.md). Не вышло — отказ near-wall.
     // Прежний зазор пары и сторона сдвига его не ослабляют.
     // Коллинеарные в пределах RoomMergePair.CollinearSameLineMm (50 мм) пол не проверяют: ось не сдвигается.
     public static double MergeWallAxisHardMinMm { get; set; } = 300.0;
-    // 10: перекрытие стенами строго между исходными осями больше порога — штраф пары WallBetween = −1; стен строго между осями нет вообще — бонус WallBetween = +1.
+    // 11: перекрытие стенами строго между исходными осями больше порога — штраф пары WallBetween = −1; стен строго между осями нет вообще — бонус WallBetween = +1.
     // Целые мм, от каждой линии отдельно; ровно порог и меньше — WallBetween = 0.
     public static double WallBetweenMaxMm { get; set; } = 1000.0;
 
@@ -178,7 +178,7 @@ internal static class DimensionThresholds
         Math.Max(InsulationMergePerpMm, RoomHoleMergePerpMm),
         Math.Max(BrickworkMergePerpMm, AuxiliaryMergePerpMm)) + SameRoomMergePerpExtraMm;
 
-    // Проход пар 09: |разность сумм DimLineScore| меньше порога — сравниваем длину, затем TraceId.
+    // Проход пар 10: |разность сумм DimLineScore| меньше порога — сравниваем длину, затем TraceId.
     public static double DimLineScoreTieShare { get; set; } = 0.05;
     public static double PairWallBufferMinMm { get; set; } = 250;
 
@@ -188,13 +188,13 @@ internal static class DimensionThresholds
 
     public static double PairOwnWallPenaltyGapMm { get; set; } = 3000;
 
-    // 10: минимумы проверяются без ReachShare (сумма до 16); при выборе охват добавляет до 1 балла.
+    // 11: минимумы проверяются без ReachShare (сумма до 16); при выборе охват добавляет до 1 балла.
     public static double MergeMinScore { get; set; } = 4;
 
-    // 10: счёт линии склейки (до 5) отдельно проходит минимум, высокий счёт пары его не компенсирует.
+    // 11: счёт линии склейки (до 5) отдельно проходит минимум, высокий счёт пары его не компенсирует.
     public static double MergeLineMinScore { get; set; } = 2.5;
 
-    // 10: счёт пары (до 11) отдельно проходит минимум, высокий счёт линии его не компенсирует.
+    // 11: счёт пары (до 12) отдельно проходит минимум, высокий счёт линии его не компенсирует.
     public static double MergePairMinScore { get; set; } = 5;
 
     // Критический шаг плотности S: ряд размеров подряд со средней длиной короче n · S — плотный (правило — DimensionReferenceDensity).
@@ -206,7 +206,7 @@ internal static class DimensionThresholds
     // Тот же проход пар и склейка торцами до этого порога; параллельные Id остаются (полоса после SmallRoomWinnerMaxAreaM2).
     public static double SmallRoomWinnerKeepIdsMaxAreaM2 { get; set; } = 7.0;
 
-    // 09: |Δperp| пары и склейки торцами. Нормали в одну сторону — порог целиком, встречные — половина.
+    // 10: |Δperp| пары и склейки торцами. Нормали в одну сторону — порог целиком, встречные — половина.
     public static double SmallRoomCollinearPerpMm { get; set; } = 3000.0;
 
     // Вынос каждого конца перед NewDimension. Merge, отсев линий по весу и Id не меняет.

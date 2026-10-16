@@ -3,7 +3,7 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Models;
 
-// Внешний контур помещения (без дыр) и его габарит: дотягивание (08) проверяет, вошёл ли хвост линии в помещение.
+// Внешний контур помещения (без дыр) и его габарит: дотягивание (09) проверяет, вошёл ли хвост линии в помещение.
 internal sealed class RoomOutline
 {
     private readonly IReadOnlyList<XYZ> _outer;

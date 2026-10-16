@@ -5,6 +5,28 @@ namespace AutoDimensionModule.Tests;
 
 public class DimensionStageTableTests
 {
+    [Fact]
+    public void DisplayOrderHasSeparateCornerStageAndContiguousNumbers()
+    {
+        StageInfo[] ordered = [.. DimensionSettingsCatalog.Stages.OrderBy(static stage => DimensionSettingsCatalog.Number(stage.Step))];
+        string[] expected = ["Contour", "Perim", "Faces", "Finish", "CornerJoin", "Weight", "Offset", "RoomMerge", "Extend", "SmallRoom", "CrossMerge", "DupRef", "Lines", "Dimensions", "Text", "Analysis"];
+
+        Assert.Equal(expected, ordered.Select(static stage => stage.Step.ToString()));
+        Assert.Equal(Enumerable.Range(1, 16).Select(static number => number.ToString("00")), ordered.Select(static stage => DimensionSettingsCatalog.Number(stage.Step)));
+        Assert.Equal("CornerJoin", DimensionSettingsCatalog.RoomSteps[0].ToString());
+    }
+
+    [Fact]
+    public void CornerThresholdsBelongOnlyToCornerStage()
+    {
+        string[] names = [nameof(DimensionThresholds.RoomCornerStitchMinDeg), nameof(DimensionThresholds.RoomCornerStitchMaxDeg), nameof(DimensionThresholds.RoomCornerStitchMaxGapMm)];
+        foreach (string name in names)
+        {
+            ThresholdInfo info = DimensionSettingsCatalog.Items.Single(info => info.Name == name);
+            Assert.Equal(["CornerJoin"], info.Steps.Select(static step => step.ToString()));
+        }
+    }
+
     // Новый или перенумерованный этап без строки в таблице падает здесь, а не подписью step.ToString() в Settings.
     [Fact]
     public void StagesCoverEveryStepInEnumOrder()
@@ -22,7 +44,7 @@ public class DimensionStageTableTests
     public void StepNumbersSkipRetiredFifteen()
     {
         DimStep[] steps = [.. Enum.GetValues(typeof(DimStep)).Cast<DimStep>()];
-        int[] expected = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16];
+        int[] expected = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17];
 
         Assert.Equal(expected, steps.Select(static step => (int)step));
     }
@@ -31,7 +53,7 @@ public class DimensionStageTableTests
     [Fact]
     public void GroupsKeepDefaultOrder()
     {
-        Assert.Equal([DimStep.Weight, DimStep.Offset, DimStep.RoomMerge, DimStep.Extend, DimStep.SmallRoom], DimensionSettingsCatalog.RoomSteps);
+        Assert.Equal([DimStep.CornerJoin, DimStep.Weight, DimStep.Offset, DimStep.RoomMerge, DimStep.Extend, DimStep.SmallRoom], DimensionSettingsCatalog.RoomSteps);
         Assert.Equal([DimStep.Faces], DimensionSettingsCatalog.PreparationSteps);
         Assert.Equal([DimStep.CrossMerge], DimensionSettingsCatalog.PlanSteps);
         Assert.Equal(3, (int)DimStep.Faces);

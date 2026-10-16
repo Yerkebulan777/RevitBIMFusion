@@ -38,7 +38,7 @@ internal static class DimensionLineIds
             _index.Visit(XyBox.Around(point.X, point.Y, EndpointJoin), visitor);
     }
 
-    internal static bool IsCornerAt(BoundSegment own, BoundSegment neighbor, XYZ point)
+    internal static bool IsCornerAt(BoundSegment own, BoundSegment neighbor, XYZ point, bool perpendicularOnly = true)
     {
         XYZ ownDelta = own.End - own.Start;
         XYZ neighborDelta = neighbor.End - neighbor.Start;
@@ -47,9 +47,12 @@ internal static class DimensionLineIds
             return false;
         }
 
-        double alignment = Math.Abs(ownDelta.Normalize().DotProduct(neighborDelta.Normalize()));
-        return alignment < SegmentMergePredicate.AlmostEqualTolerance
-            && PointOnSegment(point, neighbor);
+        XYZ ownDirection = ownDelta.Normalize();
+        XYZ neighborDirection = neighborDelta.Normalize();
+        bool angleMatches = perpendicularOnly
+            ? SegmentMergePredicate.ArePerpendicular(ownDirection, neighborDirection)
+            : !SegmentMergePredicate.AreParallel(ownDirection, neighborDirection);
+        return angleMatches && PointOnSegment(point, neighbor);
     }
 
     private static bool PointOnSegment(XYZ point, BoundSegment segment)

@@ -49,9 +49,9 @@ internal static class RoomLineCornerJoin
         return XyBox.FromCorners(start.X, start.Y, end.X, end.Y, pad);
     }
 
-    // 07 после склейки: у пары под острым углом [RoomCornerStitchMinDeg..MaxDeg] ближайшие торцы не дальше RoomCornerStitchMaxGapMm
+    // 05 после границ: у пары с меньшим углом осей [RoomCornerStitchMinDeg..MaxDeg] ближайшие торцы не дальше RoomCornerStitchMaxGapMm
     // сходятся в пересечение осей (удлинение или подрезка). Пары — по порядку линий: торец берёт первую подходящую, сшивается один раз.
-    // Пара отменяется, если линия вывернется или станет короче минимума этапа 05. Invisible не участвует. Вход не меняется.
+    // Пара отменяется, если линия вывернется или станет короче минимума этапа 06. Invisible не участвует. Вход не меняется.
     public static List<DimLine> StitchCorners(IReadOnlyList<DimLine> input)
     {
         var lines = new List<DimLine>(input);
@@ -60,7 +60,7 @@ internal static class RoomLineCornerJoin
         double minAngleRad = DimensionThresholds.RoomCornerStitchMinDeg * Math.PI / 180;
         double cosAtMaxDeg = Math.Cos(maxAngleRad) - 1e-9;
         double cosAtMinDeg = Math.Cos(minAngleRad) + 1e-9;
-        bool logPairs = DimLineJournal.IsDebugEnabled(DimStep.RoomMerge);
+        bool logPairs = DimLineJournal.IsDebugEnabled(DimStep.CornerJoin);
         var stitched = new HashSet<(int Line, bool AtMax)>();
         for (int i = 0; i < lines.Count; i++)
         {
@@ -162,12 +162,98 @@ internal static class RoomLineCornerJoin
                         }
                     }
 
-                    DimLineJournal.Note(DimLineStyles.RoomMerge, message);
+                    DimLineJournal.Note(DimLineStyles.CornerJoin, message);
                 }
             }
         }
 
         return lines;
+    }
+
+    internal static List<DimLine> AttachIds(
+        IReadOnlyList<DimLine> lines,
+        double cutZ,
+        Func<XYZ, IList<XYZ>, IReadOnlyList<ElementId>> probe)
+    {
+        DimensionLineIds.BoundSegment[] segments = [.. lines.Select(line => new DimensionLineIds.BoundSegment(
+            PointAt(line.Span, line.AlongMin, cutZ), PointAt(line.Span, line.AlongMax, cutZ)))];
+        var neighbors = new DimensionLineIds.NeighborEndIndex(segments);
+        HashSet<long>[] hosts = [.. lines.Select(static line => new HashSet<long>(line.OwnBoundaryElementIds.Select(ElementIdHelper.GetRaw)))];
+        HashSet<ElementId>[] adopted = [.. lines.Select(static _ => new HashSet<ElementId>())];
+        var probed = new Dictionary<(int Line, long X, long Y), IReadOnlyList<ElementId>>();
+        bool log = DimLineJournal.IsDebugEnabled(DimStep.CornerJoin);
+        for (int own = 0; own < lines.Count; own++)
+        {
+            if (lines[own].Weight == BoundaryWeight.Invisible)
+            {
+                continue;
+            }
+
+            AdoptAt(segments[own].Start);
+            AdoptAt(segments[own].End);
+
+            void AdoptAt(XYZ point)
+            {
+                neighbors.CollectNear(point, hit =>
+                {
+                    if (hit == own || lines[hit].Weight == BoundaryWeight.Invisible
+                        || !DimensionLineIds.IsCornerAt(segments[own], segments[hit], point, perpendicularOnly: false))
+                    {
+                        return;
+                    }
+
+                    AdoptCandidates(ProbeAt(own, point));
+                    AdoptCandidates(ProbeAt(hit, point));
+
+                    void AdoptCandidates(IReadOnlyList<ElementId> candidates)
+                    {
+                        foreach (ElementId id in candidates)
+                        {
+                            if (id == ElementId.InvalidElementId)
+                            {
+                                continue;
+                            }
+
+                            long raw = ElementIdHelper.GetRaw(id);
+                            if (hosts[hit].Contains(raw))
+                            {
+                                adopted[own].Add(id);
+                            }
+                            if (hosts[own].Contains(raw))
+                            {
+                                adopted[hit].Add(id);
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        var result = new List<DimLine>(lines.Count);
+        for (int index = 0; index < lines.Count; index++)
+        {
+            result.Add(adopted[index].Count == 0 ? lines[index] : lines[index].WithAdopted(adopted[index], "corner"));
+        }
+        return result;
+
+        IReadOnlyList<ElementId> ProbeAt(int line, XYZ point)
+        {
+            var key = (line, (long)Math.Round(UnitManager.FootToMm(point.X)), (long)Math.Round(UnitManager.FootToMm(point.Y)));
+            if (probed.TryGetValue(key, out IReadOnlyList<ElementId>? candidates))
+            {
+                return candidates;
+            }
+
+            candidates = probe(point, [segments[line].Start, segments[line].End]);
+            probed[key] = candidates;
+            if (log)
+            {
+                string hits = string.Join(",", candidates.Where(static id => id != ElementId.InvalidElementId).Select(ElementIdHelper.GetRaw).OrderBy(static id => id));
+                DimLineJournal.Note(DimLineStyles.CornerJoin,
+                    FormattableString.Invariant($"#{lines[line].TraceId} corner-probe point={Point(point)} square={DimensionThresholds.RoomSquareMm:0.######}mm hits={hits}"));
+            }
+            return candidates;
+        }
     }
 
     private static string Geometry(DimLine line, XYZ start, XYZ end)

@@ -8,7 +8,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryFilter
 {
-    // 04: склеиваются только хорды одного веса — иначе слабый вес склейки снял бы на 05 линию стены.
+    // 04: склеиваются только хорды одного веса — иначе слабый вес склейки снял бы на 06 линию стены.
     public static List<DimLine> MergeFinishChords(IReadOnlyList<DimLine> chords, DimLineContext context)
         => [.. chords
             .GroupBy(static chord => chord.Weight)
@@ -21,10 +21,10 @@ internal static class RoomBoundaryFilter
     public static List<DimLine> DropShort(IReadOnlyList<DimLine> lines)
         => [.. lines.Where(static line => line.MeetsMinimumLength)];
 
-    // Этап 09: проход пар, затем склейка торцами. Комната одна; > KeepIdsMax — снятие Id утеплителя
+    // Этап 10: проход пар, затем склейка торцами. Комната одна; > KeepIdsMax — снятие Id утеплителя
     // и только предпроход дубликатов проёмов (без общего прохода пар).
     // ≤ MaxArea — полный проход пар (ось на проигравшем, reach, только перпендикулярные Id).
-    // MaxArea < площадь ≤ KeepIdsMax — проход пар без чистки Id. Дотягивание (08) уже собрало свои стены. Вес липкий.
+    // MaxArea < площадь ≤ KeepIdsMax — проход пар без чистки Id. Дотягивание (09) уже собрало свои стены. Вес липкий.
     public static List<DimLine> ApplySmallRoom(
         IReadOnlyList<DimLine> lines,
         DimLineContext context)
@@ -76,7 +76,7 @@ internal static class RoomBoundaryFilter
         DimLineJournal.Note(DimLineStyles.SmallRoom, "small-room " + string.Join(",", roomIds) + " " + areaM2 + "м²");
 
         List<DimLine> afterPairs = DropSmallPairs(lines, context, stripParallel);
-        // Счёт и зазоры после торцов — как после пары (жизненный цикл Score на 09).
+        // Счёт и зазоры после торцов — как после пары (жизненный цикл Score на 10).
         return [.. RoomLineMerger.MergeInsideRoom(
             afterPairs,
             context,

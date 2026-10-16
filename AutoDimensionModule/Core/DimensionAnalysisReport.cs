@@ -271,7 +271,7 @@ internal static class DimensionAnalysisReport
                 static verdict => verdict.Duplicates.Any(static duplicate => duplicate.Yields)),
             (Of(Metric.Unresolved),
                 "Текст не разложен: " + Of(Metric.Unresolved),
-                "смотреть отказы реализованного солвера в DIM.log и рамки занятой зоны на 14 DIM Analysis",
+                "смотреть отказы реализованного солвера в DIM.log и рамки занятой зоны на 16 DIM Analysis",
                 "[B] [C.3]",
                 static verdict => verdict.Chain.UnresolvedCount > 0),
             (Of(Metric.Obstacles),
@@ -291,7 +291,7 @@ internal static class DimensionAnalysisReport
                 static verdict => verdict.Tight > 0),
             (Of(Metric.DimensionCrossings),
                 "Размерные линии пересекаются: " + Of(Metric.DimensionCrossings),
-                "проверить концы после 08 Дотягивание концов (заход за ось стены) и порядок треков",
+                "проверить концы после 09 Дотягивание концов (заход за ось стены) и порядок треков",
                 "[C.2]",
                 static verdict => verdict.DimensionCrossings > 0),
         ];

@@ -10,7 +10,7 @@ using System.IO;
 
 namespace AutoDimensionModule.Services;
 
-// Шаг 14: факты солвера → отчёт и отладочные рамки. Размеры не меняет.
+// Шаг 16: факты солвера → отчёт и отладочные рамки. Размеры не меняет.
 internal static class DimensionAnalysisCollector
 {
     internal sealed record RunData(
@@ -53,7 +53,7 @@ internal static class DimensionAnalysisCollector
                 DebugLineHelper.PlanDebugLineAppearance appearance = DimLineJournal.StageAppearance(view, DimLineStyles.Analysis);
                 int created = 0;
                 double minLength = doc.Application.ShortCurveTolerance;
-                // Прогноз склейки 10 рядом с итоговыми рамками: тот же слой.
+                // Прогноз склейки 11 рядом с итоговыми рамками: тот же слой.
                 foreach ((DimLine source, _) in run.Created)
                 {
                     foreach (LabelQuad quad in source.TextForecast)
@@ -84,7 +84,7 @@ internal static class DimensionAnalysisCollector
 
                 return created;
             });
-            DimensionRunProfile.Note("Линии занятой зоны текста (14 DIM Analysis): " + count);
+            DimensionRunProfile.Note("Линии занятой зоны текста (" + DimLineStyles.Analysis + "): " + count);
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
         {

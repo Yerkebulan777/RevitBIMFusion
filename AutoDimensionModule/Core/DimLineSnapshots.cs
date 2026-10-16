@@ -122,7 +122,7 @@ internal sealed class DimLineSnapshots
         }
     }
 
-    // Партнёры шага 11: " #12,#34".
+    // Партнёры шага 12: " #12,#34".
     private static string DupWith(DimLine line)
         => line.DuplicateWith.Count == 0
             ? string.Empty

@@ -103,12 +103,12 @@ internal static class DimLineJournal
 
         foreach (DimLineSnapshots.Batch batch in _snapshots.Drain(traceIds))
         {
-            // 03 и 13 не рисуют линии снимка: 03 — только журнал, 13 — только контуры эталона (DrawTextContours).
+            // 03 и 15 не рисуют линии снимка: 03 — только журнал, 15 — только контуры эталона (DrawTextContours).
             bool journalOnly = DimLineStyles.TryGetStep(batch.Style, out DimStep step) && DimensionSettingsCatalog.IsJournalOnly(step);
             bool draw = !journalOnly && batch.Style != DimLineStyles.Text;
             bool duplicateStage = batch.Style == DimLineStyles.DupRef;
-            // 05 рисует все оставшиеся, 11 — все полные дубли, независимо от прошлого снимка.
-            // 16 — как 05, но каждая строка полная и с prev: ElementId той же линии на более раннем слое.
+            // 06 рисует все оставшиеся, 12 — все полные дубли, независимо от прошлого снимка.
+            // 13 — как 06, но каждая строка полная и с prev: ElementId той же линии на более раннем слое.
             bool fullRows = batch.Style == DimLineStyles.Lines;
             bool allLines = batch.Style == DimLineStyles.Weight || duplicateStage || fullRows;
             DebugLineHelper.PlanDebugLineAppearance appearance = draw ? StageAppearance(view, batch.Style) : default;

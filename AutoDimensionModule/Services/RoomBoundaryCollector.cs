@@ -103,16 +103,17 @@ internal static class RoomBoundaryCollector
     {
         switch (step)
         {
+            case DimStep.CornerJoin:
+                List<DimLine> stitched = RoomLineCornerJoin.StitchCorners(lines);
+                return RoomLineCornerJoin.AttachIds(stitched, state.CutElevation, state.Probe.Intersecting);
             case DimStep.Weight:
                 return RoomBoundaryFilter.DropShort(lines);
-            // Коллинеарная склейка, затем косые углы (30–60°) сшиваются; перпендикулярные не дотягиваются.
             case DimStep.RoomMerge:
-                List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
+                return RoomLineMerger.MergeInsideRoom(
                     lines,
                     state.Context,
                     DimensionThresholds.ContourCollinearPerpMm,
                     DimensionThresholds.ContourCollinearPerpMm);
-                return RoomLineCornerJoin.StitchCorners(merged);
             case DimStep.Offset:
                 return RoomOffsetLineBuilder.ApplyOffset(lines, state.Context.GapWalls);
             case DimStep.Extend:

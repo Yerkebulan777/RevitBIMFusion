@@ -4,7 +4,7 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Core;
 
 // Счёт одной линии: сумма пяти коэффициентов ∈ [0; 1] (g a c d k), больше — лучше.
-// Пишется в DimLine.Score; 09 сравнивает линии; 11 — только одинаковые наборы граней по точному Total. Пару двух линий оценивает DimPairScore.
+// Пишется в DimLine.Score; 10 сравнивает линии; 12 — только одинаковые наборы граней по точному Total. Пару двух линий оценивает DimPairScore.
 // CrowdedCount — тесные размеры (DimensionReferenceDensity), больше нуля — линия критически плотная. Счёт без граней — 0.
 internal readonly record struct DimLineScore(
     double Gap,

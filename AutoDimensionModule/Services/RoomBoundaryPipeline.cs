@@ -32,7 +32,6 @@ internal static class RoomBoundaryPipeline
                 roomSteps,
                 [.. perimeterLines],
                 context));
-        List<DimLine> joinSources = lines;
 
         foreach (DimStepState step in settings.StepsOf(StageGroup.Plan))
         {
@@ -55,12 +54,12 @@ internal static class RoomBoundaryPipeline
 
         List<DimLine> roomLines = DimensionRunProfile.Time(
             "Привязка граней к линиям",
-            () => RoomLineDimensionIdCollector.Attach(lines, joinSources, hosts));
+            () => RoomLineDimensionIdCollector.Attach(lines, hosts));
         // На выходе конвейера счёт есть у каждой линии: отбор граней и размеры его читают.
         return ([.. roomLines.Select(context.EnsureScored)], [.. perimeter.Select(context.EnsureScored)]);
     }
 
-    // Периметр входит в 10 и 11. Линия без помещений остаётся периметром.
+    // Периметр входит в 11 и 12. Линия без помещений остаётся периметром.
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) SplitPerimeter(IEnumerable<DimLine> merged)
     {
         var rooms = new List<DimLine>();

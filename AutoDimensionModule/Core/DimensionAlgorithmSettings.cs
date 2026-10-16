@@ -59,7 +59,7 @@ internal sealed class DimensionAlgorithmSettings
     // Категория «Помещения» после прогона и при «Применить». Не связана со слоем этапа 04 (Shown[Finish]).
     public bool RoomCategoryShown { get; set; }
 
-    // Категория «Размеры» после прогона и при «Применить». Отдельно от слоя этапа 12 (Shown[Dimensions]).
+    // Категория «Размеры» после прогона и при «Применить». Отдельно от слоя этапа 14 (Shown[Dimensions]).
     public bool DimensionsCategoryShown { get; set; }
 
     public bool LineSelectionEnabled { get; set; } = true;
@@ -420,6 +420,14 @@ internal sealed class DimensionAlgorithmSettings
             // Сразу после своего предшественника по умолчанию (он уже есть: порядок идёт слева направо), у первого — в начало.
             // В переставленном порядке новый шаг остаётся рядом с соседом своей группы.
             int at = i == 0 ? 0 : read.FindIndex(state => state.Step == order[i - 1]) + 1;
+            if (step == DimStep.CornerJoin)
+            {
+                int firstRoom = read.FindIndex(static state => DimensionSettingsCatalog.IsRoomStep(state.Step));
+                if (firstRoom >= 0)
+                {
+                    at = firstRoom;
+                }
+            }
             read.Insert(at, new DimStepState(step, Enabled: true));
         }
 

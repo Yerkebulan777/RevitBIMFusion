@@ -16,12 +16,12 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
     public double ItemLength => ItemAlongMax - ItemAlongMin;
     public double MidPerpOffset => (Frame.PerpOffset + ItemPerpOffset) / 2.0;
 
-    // Нормали в одну сторону — дальняя по нормали рамы. Встречные — середина; торцы 09 берут LoserAxis.
+    // Нормали в одну сторону — дальняя по нормали рамы. Встречные — середина; торцы 10 берут LoserAxis.
     public double AxisPerp => Item.ShiftOpposes(Frame)
         ? MidPerpOffset
         : Math.Max(Frame.PerpOffset, ItemPerpOffset);
 
-    // Встречные (09): ось проигравшего по счёту, как в проходе пар. Позиция — в базисе рамы.
+    // Встречные (10): ось проигравшего по счёту, как в проходе пар. Позиция — в базисе рамы.
     // Ось берётся с нормалью проигравшего: иначе новая линия смотрит на победителя.
     public (double Perp, RoomLineCornerJoin.AxisSpan Span) LoserAxis()
     {
@@ -55,7 +55,7 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
     // То же, нормали сдвига в одну сторону.
     public bool SameShiftWithin(double perpMaxMm) => ParallelWithin(perpMaxMm) && Frame.ShiftNormal.DotProduct(Item.ShiftNormal) > 0;
 
-    // Попутные нормали — полный порог, встречные — половина (09 и 10).
+    // Попутные нормали — полный порог, встречные — половина (10 и 11).
     public double ByShift(double sameShiftMm) => Item.ShiftOpposes(Frame) ? sameShiftMm / 2.0 : sameShiftMm;
 
     public bool ParallelWithinByShift(double sameShiftMm) => ParallelWithin(ByShift(sameShiftMm));
@@ -64,7 +64,7 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
     public bool CoversItem(double slackMm)
         => CoversShortLine(Frame.AlongMin, Frame.AlongMax, ItemAlongMin, ItemAlongMax, slackMm);
 
-    // Концы совпадают: каждая лежит в другой с выступом ≤ slackMm (09, пары).
+    // Концы совпадают: каждая лежит в другой с выступом ≤ slackMm (10, пары).
     public bool SameEnds(double slackMm)
         => CoversItem(slackMm) && CoversShortLine(ItemAlongMin, ItemAlongMax, Frame.AlongMin, Frame.AlongMax, slackMm);
 
@@ -88,14 +88,14 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
     }
 }
 
-// Политика пары: рама, ось этапа 07/09, стены, SmallCompare, nested (07–10 и проходы 09/11).
+// Политика пары: рама, ось этапа 08/10, стены, SmallCompare, nested (08–11 и проходы 10/12).
 // Оркестрация очередей — RoomLineMerger; Filter зовёт тот же module, не internals merger.
 internal static class RoomMergePair
 {
     // Допуск замера: линии в этом пределе уже на одной оси, склейка её не сдвигает и порогов стен не ждёт.
     internal const double CollinearSameLineMm = 50;
 
-    // Больше — sibling побеждает (09: пара и судья). Без записи в лог: его читают и пара, и судья.
+    // Больше — sibling побеждает (10: пара и судья). Без записи в лог: его читают и пара, и судья.
     internal static int SmallCompare(DimLine line, DimLine sibling)
     {
         int byScore = DimLineScore.Compare(sibling.Score!.Value, line.Score!.Value);
@@ -104,18 +104,18 @@ internal static class RoomMergePair
             return byScore;
         }
 
-        // Ничьей в паре 09 нет: длиннее (целые мм), затем нормаль вверх/влево, затем меньший TraceId.
+        // Ничьей в паре 10 нет: длиннее (целые мм), затем нормаль вверх/влево, затем меньший TraceId.
         int byLength = UnitManager.FootToWholeMm(sibling.Length).CompareTo(UnitManager.FootToWholeMm(line.Length));
         return byLength != 0 ? byLength : DimLine.CompareTieBreak(line, sibling);
     }
 
-    // Ось этапа 07/09: встречные — проигравший, попутные — дальняя по нормали.
+    // Ось этапа 08/10: встречные — проигравший, попутные — дальняя по нормали.
     internal static RoomLineCornerJoin.AxisSpan PreferredInside(MergeFrame pair)
         => pair.Item.ShiftOpposes(pair.Frame)
             ? pair.LoserAxis().Span
             : pair.SpanAt(pair.AxisPerp);
 
-    // Стеновые правила одни для всех склеек (07, 09, 10): свои стены, пол 300 мм, ось на линии, сдвиг.
+    // Стеновые правила одни для всех склеек (08, 10, 11): свои стены, пол 300 мм, ось на линии, сдвиг.
     // preferred — ось этапа (PreferredInside / PreferredPlan). Возвращает ось (сдвинута ли) или причину отказа.
     internal static (RoomLineCornerJoin.AxisSpan? Axis, bool Shifted, string Why) WallRuledAxis(
         MergeFrame pair,
@@ -209,7 +209,7 @@ internal static class RoomMergePair
         return (shifted, null);
     }
 
-    // На 10 проверяется заданная ось: запасная ось не участвует в сравнении трёх позиций.
+    // На 11 проверяется заданная ось: запасная ось не участвует в сравнении трёх позиций.
     internal static string? PlanAxisMiss(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis,
         IReadOnlyList<PlanWallAxes.Axis> walls, ILookup<long, PlanWallAxes.Axis> own)
         => pair.ParallelWithin(CollinearSameLineMm) ? null : AxisMiss(pair, axis, walls, own);
@@ -242,7 +242,7 @@ internal static class RoomMergePair
 
     // Свои стены — стены BoundaryElementId каждой линии пары. Ось не дальше OwnWallMaxMm от каждой своей параллельной стены.
     // Нормали сдвига не важны. null — стены держат.
-    // Проход пар 09 проверяет ось проигравшей до сравнения счёта: newPerp — в базисе рамы.
+    // Проход пар 10 проверяет ось проигравшей до сравнения счёта: newPerp — в базисе рамы.
     internal static string? OwnWallMiss(MergeFrame pair, double newPerp, ILookup<long, PlanWallAxes.Axis> own)
         => OwnWallAxisMiss(
             WallsOf(pair.Frame, own),
@@ -323,7 +323,7 @@ internal static class RoomMergePair
         return PlanWallAxes.AxisGapMm(middle.Reversed, walls) > PlanWallAxes.AxisGapMm(middle, walls) ? -1 : 1;
     }
 
-    // Встречные на 10: сторона нормали от средней оси по средней глубине до стен (AxisMeanGapMm) в обе стороны.
+    // Встречные на 11: сторона нормали от средней оси по средней глубине до стен (AxisMeanGapMm) в обе стороны.
     // Сторона вверх (+Y) / влево (−X) берётся, если там глубже MergePreferredNormalMinDepthMm; иначе — более глубокая, равенство — нормаль рамы.
     // 1 — нормаль рамы, −1 — обратная. Note — для лога: проигравшая, знак, победившая.
     internal static (int Side, string Note) OpposeSide(MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis> walls)

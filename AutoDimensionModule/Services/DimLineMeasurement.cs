@@ -31,7 +31,7 @@ internal static class DimLineMeasurement
             double distance = (center - origin).DotProduct(direction);
             alongMm[i] = UnitManager.FootToMm(distance);
             alongFt[i] = center.DotProduct(line.Direction);
-            // Grid общий для всего плана: как на шаге 11, общей гранью не считается.
+            // Grid общий для всего плана: как на шаге 12, общей гранью не считается.
             if (faces[i].Host != WitnessHost.Grid)
             {
                 keys.Add(new(faces[i].HostId, center.X, center.Y, center.Z));

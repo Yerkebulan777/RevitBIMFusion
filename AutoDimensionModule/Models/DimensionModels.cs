@@ -9,7 +9,7 @@ namespace AutoDimensionModule.Models;
 // Грань опоры линии: хост и центр из кеша геометрии (PlanLineDimensioner.GeometryCache); double сравниваются точно.
 internal readonly record struct FaceKey(long HostId, double X, double Y, double Z);
 
-// Снимок без сырой S: offset/фильтр читают IsoperimetricAreaFtSq, шаг 06 — ещё непрямоугольность.
+// Снимок без сырой S: offset/фильтр читают IsoperimetricAreaFtSq, шаг 07 — ещё непрямоугольность.
 // Center этапы не читают.
 internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFtSq, XYZ Center)
 {
@@ -44,34 +44,34 @@ internal sealed record DimLine(
     // Зазор для счёта: только вперёд по нормали сдвига, полусумма минимума и среднего по пробам до грани стены, не больше MaxFaceGapMm; впереди стены нет — int.MaxValue (g = 0,5). Ставится вместе с WallAxisGapMm.
     internal int ScoreGapMm { get; init; }
 
-    // Только периметр: отступ и склейка 10. null — ось параллельной стены ещё не искали. Пусто — стены нет, отступ не запрещён.
+    // Только периметр: отступ и склейка 11. null — ось параллельной стены ещё не искали. Пусто — стены нет, отступ не запрещён.
     internal IReadOnlyList<double>? WallAxes { get; init; }
 
     // Номер в логе прогона. Склейка в помещение получает новый; родителей помнит DimLineJournal.
     public int TraceId { get; init; }
 
-    // Шаг 11: число общих граней и TraceId партнёров; в логе dup=N #партнёры.
+    // Шаг 12: число общих граней и TraceId партнёров; в логе dup=N #партнёры.
     internal int DuplicateFaces { get; init; }
 
     internal int ReferenceFaceCount { get; init; }
 
     internal IReadOnlyList<int> DuplicateWith { get; init; } = [];
 
-    // Stable references шага 11: грани пересекаемых элементов, которые ledger не отдаёт.
+    // Stable references шага 12: грани пересекаемых элементов, которые ledger не отдаёт.
     internal IReadOnlyList<string> CrossingFaceReferences { get; init; } = [];
 
     internal bool AllFacesDuplicated => DuplicateFaces > 0 && DuplicateFaces == ReferenceFaceCount;
 
-    // Последний счёт одной линии (DimLineScore; счёт пары DimPairScore сюда не пишется): проход пар в помещении 09, склейка 10, дотягивание 08. null — ещё не считали. В логе score=.
+    // Последний счёт одной линии (DimLineScore; счёт пары DimPairScore сюда не пишется): проход пар в помещении 10, склейка 11, дотягивание 09. null — ещё не считали. В логе score=.
     internal DimLineScore? Score { get; init; }
 
     // Мировые проекции граней на Direction, по возрастанию; обновляются вместе со счётом.
     internal IReadOnlyList<double> ReferenceAlongFt { get; init; } = [];
 
-    // Те же грани ключами, без повторов и без Grid: грани, повторяющиеся у других линий, склейка 10 учитывает в u. Обновляются вместе со счётом.
+    // Те же грани ключами, без повторов и без Grid: грани, повторяющиеся у других линий, склейка 11 учитывает в u. Обновляются вместе со счётом.
     internal IReadOnlyList<FaceKey> ReferenceFaces { get; init; } = [];
 
-    // Прогноз текста склейки 10 (рамки по рядам + полоса средней глубины) — только при отладке 14 Analysis, рисуется там.
+    // Прогноз текста склейки 11 (рамки по рядам + полоса средней глубины) — только при отладке 16 Analysis, рисуется там.
     internal IReadOnlyList<Services.TextLayout.LabelQuad> TextForecast { get; init; } = [];
 
     // Исход сравнения встречных нормалей при склейке: loser:gap<=winner:gap. В логе oppose=.
@@ -88,7 +88,7 @@ internal sealed record DimLine(
 
     internal bool IsPerimeter => Rooms.Count == 0;
 
-    // Помещения, в которые вошёл хвост дотяга (08). Только для счёта a и c: шаги, сдвиг и раскладка читают Rooms.
+    // Помещения, в которые вошёл хвост дотяга (09). Только для счёта a и c: шаги, сдвиг и раскладка читают Rooms.
     internal IReadOnlyList<RoomRef> EnteredRooms { get; init; } = [];
 
     // Finish-хорды комнат, из которых линия выросла: по их концам Attach ищет углы. У периметра пусто.
@@ -97,7 +97,7 @@ internal sealed record DimLine(
     // Id частей хорды. Их вес уже в Weight (проём знает только сбор), WithBoundaryWeight их не переразрешает.
     internal IReadOnlyList<ElementId> OwnBoundaryElementIds { get; init; } = [];
 
-    // Победитель малого помещения (09): размер идёт только между перпендикулярными стенами. Параллельная стена
+    // Победитель малого помещения (10): размер идёт только между перпендикулярными стенами. Параллельная стена
     // в размер приносит торцы у проёмов, поэтому Attach после угла и пробы снимает её Id снова (WithPerpendicularWallsOnly).
     internal bool PerpendicularOnly { get; init; }
 
@@ -105,7 +105,7 @@ internal sealed record DimLine(
     internal IReadOnlyList<long> StrippedIds { get; init; } = [];
 
     // Принятый Id → причина для лога размера (`reach`, `corner`, `contour`, `probe`, `opposite`; пусто — «?»).
-    // Не свои: цели дотягивания, Id прохода пар 09, пробник угла; у периметра — все. Порядок — порядок приёма.
+    // Не свои: цели дотягивания, Id прохода пар 10, пробник угла; у периметра — все. Порядок — порядок приёма.
     internal IReadOnlyDictionary<long, string> Adopted { get; init; } = _emptyAdopted;
 
     private static readonly IReadOnlyDictionary<long, string> _emptyAdopted = new Dictionary<long, string>();
@@ -168,7 +168,7 @@ internal sealed record DimLine(
         return WallAxisGapMm == int.MaxValue || backMm == int.MaxValue ? 0 : (double)WallAxisGapMm + backMm;
     }
 
-    // Один раз. Дальше отступ периметра и склейка 10 читают числа, список стен не обходят.
+    // Один раз. Дальше отступ периметра и склейка 11 читают числа, список стен не обходят.
     internal DimLine WithWallAxis(IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         if (WallAxes is not null)
@@ -180,7 +180,7 @@ internal sealed record DimLine(
         return this with { WallAxes = axis is double value ? [value] : [] };
     }
 
-    // Шаги 05–10 переставляются, до сдвига WallAxisGapMm = 0: склейка и проход пар меряют зазор заново.
+    // Шаги комнаты переставляются, до сдвига WallAxisGapMm = 0: склейка и проход пар меряют зазор заново.
     internal DimLine WithWallAxisGap(IReadOnlyList<PlanWallAxes.Axis> walls)
         => this with
         {
@@ -203,7 +203,7 @@ internal sealed record DimLine(
         return this with { OwnBoundaryElementIds = ownKept, Adopted = adopted, StrippedIds = [.. StrippedIds.Union(removed)] };
     }
 
-    // axesOf — оси стены по Id (у Г-образной их несколько); тот же допуск, что у шага 09: хватает одной перпендикулярной.
+    // axesOf — оси стены по Id (у Г-образной их несколько); тот же допуск, что у шага 10: хватает одной перпендикулярной.
     // Параллельная и косая стена снимаются, снятые Id пишутся в StrippedIds. Нет осей (колонна, дуга,
     // элемент не из снимка вида) — Id остаётся.
     internal DimLine WithPerpendicularWallsOnly(Func<long, XYZ[]> axesOf)
@@ -312,7 +312,7 @@ internal sealed record DimLine(
         return Math.Abs(difference) < SegmentMergePredicate.AlmostEqualTolerance ? 0 : Math.Sign(difference);
     }
 
-    // Общая развязка ничьей счёта (07, 09, 10): нормаль вверх/влево, затем меньший TraceId (раньше создана). > 0 — sibling побеждает.
+    // Общая развязка ничьей счёта (08, 10, 11): нормаль вверх/влево, затем меньший TraceId (раньше создана). > 0 — sibling побеждает.
     internal static int CompareTieBreak(DimLine line, DimLine sibling)
     {
         int byDirection = CompareShiftDirection(line, sibling);

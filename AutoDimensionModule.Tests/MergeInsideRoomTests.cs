@@ -414,11 +414,14 @@ public sealed class MergeInsideRoomTests
     }
 
     // Горизонтальная 0…900 и вторая линия, начинающаяся в offset мм от пересечения осей (1000, 0).
-    // 45°, зазор торцов 292 мм: горизонтальная удлиняется, вторая подрезается до пересечения. 45° при 430 мм и 90° при 141 мм — без сшивания.
+    // Близкие торцы при 30°, 45°, 90° и меньшем угле 60° для направления 120° сшиваются; зазор 430 мм и угол 15° не проходят.
     [Theory]
     [InlineData(45, 212, true)]
     [InlineData(45, 354, false)]
-    [InlineData(90, 100, false)]
+    [InlineData(30, 100, true)]
+    [InlineData(90, 100, true)]
+    [InlineData(120, 100, true)]
+    [InlineData(15, 100, false)]
     public void StitchCornersMeetsAtAxisIntersection(double angleDeg, double offsetMm, bool stitched)
     {
         DimLine horizontal = Segment(1, along0: 0, along1: 900);
@@ -478,19 +481,21 @@ public sealed class MergeInsideRoomTests
     [Theory]
     [InlineData(45, 212, "joined")]
     [InlineData(45, 354, "stay gap")]
-    [InlineData(90, 100, "stay angle")]
+    [InlineData(90, 100, "joined")]
+    [InlineData(15, 100, "stay angle")]
     public void CornerJournalExplainsPairWithActualGeometry(double angleDeg, double offsetMm, string outcome)
     {
         DimLineJournal.Lines.Clear();
-        DimLineJournal.RoomMergeDebugEnabled = true;
+        DimLineJournal.CornerJoinDebugEnabled = true;
         try
         {
             _ = RoomLineCornerJoin.StitchCorners([Segment(1, along0: 0, along1: 900), Ray(2, angleDeg, offsetMm)]);
 
             string row = Assert.Single(DimLineJournal.Lines);
+            Assert.StartsWith("05 DIM CornerJoin ", row);
             Assert.Contains("#1x#2 corner " + outcome, row);
             Assert.Contains("angle=" + angleDeg.ToString(System.Globalization.CultureInfo.InvariantCulture), row);
-            Assert.Contains("limits=30..60deg/300mm", row);
+            Assert.Contains("limits=30..120deg/300mm", row);
             Assert.Contains("A dir=(1,0) ends=(0,0)..(900,0)", row);
             Assert.Contains("B dir=(", row);
             Assert.Contains("gap=", row);
@@ -501,7 +506,7 @@ public sealed class MergeInsideRoomTests
         }
         finally
         {
-            DimLineJournal.RoomMergeDebugEnabled = false;
+            DimLineJournal.CornerJoinDebugEnabled = false;
         }
     }
 
@@ -520,7 +525,7 @@ public sealed class MergeInsideRoomTests
     public void CornerJournalExplainsShortLinesAndUsedEnds()
     {
         DimLineJournal.Lines.Clear();
-        DimLineJournal.RoomMergeDebugEnabled = true;
+        DimLineJournal.CornerJoinDebugEnabled = true;
         try
         {
             _ = RoomLineCornerJoin.StitchCorners([Segment(1, 850, 1100), Ray(2, 45, 212)]);
@@ -532,7 +537,7 @@ public sealed class MergeInsideRoomTests
         }
         finally
         {
-            DimLineJournal.RoomMergeDebugEnabled = false;
+            DimLineJournal.CornerJoinDebugEnabled = false;
         }
     }
 
@@ -555,7 +560,7 @@ public sealed class MergeInsideRoomTests
         }
 
         DimLineJournal.Lines.Clear();
-        DimLineJournal.RoomMergeDebugEnabled = debugEnabled;
+        DimLineJournal.CornerJoinDebugEnabled = debugEnabled;
         try
         {
             List<DimLine> lines = RoomLineCornerJoin.StitchCorners([first, second]);
@@ -567,7 +572,7 @@ public sealed class MergeInsideRoomTests
         }
         finally
         {
-            DimLineJournal.RoomMergeDebugEnabled = false;
+            DimLineJournal.CornerJoinDebugEnabled = false;
         }
     }
 

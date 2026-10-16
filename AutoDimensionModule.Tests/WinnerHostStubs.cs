@@ -14,11 +14,13 @@ namespace AutoDimensionModule.Core
 {
     internal static class DimLineStyles
     {
-        internal const string CrossMerge = "10 DIM CrossMerge";
+        internal const string CrossMerge = "11 DIM CrossMerge";
 
-        internal const string SmallRoom = "09 DIM SmallRoom";
+        internal const string SmallRoom = "10 DIM SmallRoom";
 
-        internal const string RoomMerge = "07 DIM RoomMerge";
+        internal const string RoomMerge = "08 DIM RoomMerge";
+
+        internal const string CornerJoin = "05 DIM CornerJoin";
     }
 
     internal static class DimLineJournal
@@ -27,9 +29,9 @@ namespace AutoDimensionModule.Core
 
         internal static void Note(string section, string line) => Lines.Add(section + " " + line);
 
-        internal static bool RoomMergeDebugEnabled { get; set; }
+        internal static bool CornerJoinDebugEnabled { get; set; }
 
-        internal static bool IsDebugEnabled(DimStep step) => step == DimStep.RoomMerge && RoomMergeDebugEnabled;
+        internal static bool IsDebugEnabled(DimStep step) => step == DimStep.CornerJoin && CornerJoinDebugEnabled;
     }
 }
 

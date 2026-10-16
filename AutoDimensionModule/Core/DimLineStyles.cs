@@ -10,18 +10,19 @@ public static class DimLineStyles
     public const string Contour = "01 DIM Contour";
     public const string Perim = "02 DIM Perim";
     public const string Finish = "04 DIM Finish";
-    public const string Weight = "05 DIM Weight";
-    public const string Offset = "06 DIM Offset";
-    public const string RoomMerge = "07 DIM RoomMerge";
-    public const string Extend = "08 DIM Extend";
-    public const string SmallRoom = "09 DIM SmallRoom";
+    public const string CornerJoin = "05 DIM CornerJoin";
+    public const string Weight = "06 DIM Weight";
+    public const string Offset = "07 DIM Offset";
+    public const string RoomMerge = "08 DIM RoomMerge";
+    public const string Extend = "09 DIM Extend";
+    public const string SmallRoom = "10 DIM SmallRoom";
     public const string Faces = "03 DIM Faces";
-    public const string CrossMerge = "10 DIM CrossMerge";
-    public const string DupRef = "11 DIM LineSelection";
-    public const string References = "12 DIM References";
-    public const string Text = "13 DIM Text";
-    public const string Analysis = "14 DIM Analysis";
-    public const string Lines = "16 DIM Lines";
+    public const string CrossMerge = "11 DIM CrossMerge";
+    public const string DupRef = "12 DIM LineSelection";
+    public const string References = "14 DIM References";
+    public const string Text = "15 DIM Text";
+    public const string Analysis = "16 DIM Analysis";
+    public const string Lines = "13 DIM Lines";
 
     internal static readonly string[] LineSnapshots =
     [
@@ -29,6 +30,7 @@ public static class DimLineStyles
         Perim,
         Faces,
         Finish,
+        CornerJoin,
         Weight,
         Offset,
         RoomMerge,
@@ -45,6 +47,17 @@ public static class DimLineStyles
     // Старые имена слоёв (не из All). Previous снимает их вместе с All.
     private static readonly string[] _former =
     [
+        "05 DIM Weight",
+        "06 DIM Offset",
+        "07 DIM RoomMerge",
+        "08 DIM Extend",
+        "09 DIM SmallRoom",
+        "10 DIM CrossMerge",
+        "11 DIM LineSelection",
+        "12 DIM References",
+        "13 DIM Text",
+        "14 DIM Analysis",
+        "16 DIM Lines",
         "03 DIM Finish",
         "04 DIM Weight",
         "05 DIM Offset",
@@ -140,6 +153,7 @@ public static class DimLineStyles
             DimStep.Contour => Contour,
             DimStep.Perim => Perim,
             DimStep.Finish => Finish,
+            DimStep.CornerJoin => CornerJoin,
             DimStep.Weight => Weight,
             DimStep.RoomMerge => RoomMerge,
             DimStep.Offset => Offset,
@@ -181,6 +195,7 @@ public static class DimLineStyles
             Contour => new Color(90, 90, 90),
             Perim => new Color(0, 0, 220),
             Finish => new Color(0, 170, 170),
+            CornerJoin => new Color(150, 120, 0),
             Weight => new Color(180, 40, 40),
             RoomMerge => new Color(0, 110, 0),
             Offset => new Color(230, 120, 0),
